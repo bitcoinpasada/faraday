@@ -6,9 +6,9 @@ use faraday_kernel::{
 };
 use faraday_keys::Refusal as KeyRefusal;
 use faraday_port::Failure;
-use faraday_text::Text;
 use faraday_port::ask::Entropy as AskEntropy;
 use faraday_port::bytes::Entropy;
+use faraday_text::Text;
 
 use crate::files::Files;
 use crate::random::{POOL, TAKE_MAX, answers};
@@ -45,7 +45,7 @@ impl Feature for Session {
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
-            Msg::Press(press) => match press {},
+            Msg::Press(_) => Effects::none(),
             Msg::Given(id, change) => given(state, id, change, cx),
             Msg::Entropy(answer) => entropy(state, answer, cx),
         }
@@ -64,7 +64,7 @@ impl Feature for Session {
 
     fn refuses(_state: &State, msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
         match msg {
-            Msg::Press(press) => match *press {},
+            Msg::Press(_) => None,
             Msg::Given(..) | Msg::Entropy(..) => None,
         }
     }
@@ -197,7 +197,10 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             fx
         }
         Change::RenameWallet(rename) => {
-            if state.wallets.rename(cx.compute, rename.wallet, &rename.name) {
+            if state
+                .wallets
+                .rename(cx.compute, rename.wallet, &rename.name)
+            {
                 state.changed();
             }
             answer(id, session::Done::RenameWallet(Ok(())))

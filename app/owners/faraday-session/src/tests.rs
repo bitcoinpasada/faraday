@@ -660,3 +660,346 @@ fn codex32_strings_of_another_set_or_clashing_load_no_key() {
     let done = add_shares(&mut state, &cx, 3, &[SHARE_A, SHARE_A, SHARE_C]);
     assert!(matches!(done, session::Done::AddKey(Ok(_))));
 }
+
+// ---- the wallets ----
+
+use faraday_bip::bitcoin::bip32::DerivationPath;
+use faraday_bip::policy::WalletPolicy;
+use faraday_kernel::session::{AddRefusal, AddWallet, Confirm, FileKind, WalletSource};
+use faraday_kernel::{FileBox, WalletId};
+use faraday_text::Text;
+
+/// The extended public key of the loaded key `0` at `path`, as text.
+fn xpub(state: &State, path: &str) -> String {
+    let c = faraday_app_test::test_compute();
+    let path: DerivationPath = path.parse().unwrap_or_default();
+    match state.store.keys().xpub_at(c, 0, &path) {
+        Some(x) => x.to_string(),
+        None => panic!("no key at the path"),
+    }
+}
+
+fn fingerprint(state: &State) -> String {
+    match state.store.keys().info(0) {
+        Some(k) => String::from_utf8_lossy(&k.fingerprint.to_hex()).into_owned(),
+        None => panic!("no key"),
+    }
+}
+
+fn read(text: &str) -> WalletPolicy {
+    match faraday_intake::wallet::read_wallet(faraday_app_test::test_compute(), text) {
+        Ok(policy) => policy,
+        Err(_) => panic!("the descriptor does not read"),
+    }
+}
+
+fn add_wallet(state: &mut State, cx: &Ctx<'_>, n: u32, policy: WalletPolicy) -> seen_type::Seen {
+    give(
+        state,
+        cx,
+        n,
+        Change::AddWallet(AddWallet {
+            policy,
+            name: None,
+            source: WalletSource::Made,
+        }),
+    )
+}
+
+#[expect(
+    clippy::result_large_err,
+    reason = "the answer is the kernel's `AddRefusal`"
+)]
+fn wallet_answer(fx: seen_type::Seen) -> Result<WalletId, AddRefusal> {
+    match fx.dones.into_iter().next() {
+        Some((_, Done::Session(session::Done::AddWallet(answer)))) => answer,
+        _ => panic!("the wallet was not answered"),
+    }
+}
+
+/// The wallet of the loaded key at its own account.
+fn own_wallet(state: &State) -> WalletPolicy {
+    read(&format!(
+        "wpkh([{}/84'/0'/0']{}/0/*)",
+        fingerprint(state),
+        xpub(state, "m/84'/0'/0'")
+    ))
+}
+
+/// Invariant: A wallet of a loaded key comes in once: the same wallet again is the same handle, and each coming in is told.
+/// Regression: The same descriptor held twice, or a wallet that came in not told to the other features.
+/// Owner: app
+#[test]
+fn a_wallet_comes_in_once_and_is_told() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    add_words(&mut state, &cx, 1);
+    let policy = own_wallet(&state);
+
+    let first = add_wallet(&mut state, &cx, 2, policy.clone());
+    assert!(matches!(
+        first.outs.as_slice(),
+        [Top::Shared(Changed::Session(session::Changed::WalletCame(
+            _
+        )))]
+    ));
+    let first = wallet_answer(first).ok();
+    let again = wallet_answer(add_wallet(&mut state, &cx, 3, policy)).ok();
+    assert!(first.is_some() && first == again);
+    assert_eq!(state.wallets().len(), 1);
+    assert!(first.is_some_and(|id| state.wallet(id).is_some()));
+}
+
+/// Invariant: A wallet with a key under a loaded fingerprint that is not what that key gives at its path is refused, and so is one whose key is the key held for its backup under another fingerprint.
+/// Regression: A forged wallet comes in and its receive address or its spend is then trusted as the person's own.
+/// Owner: app
+#[test]
+fn a_wallet_with_a_forged_key_is_refused() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let key = add_words(&mut state, &cx, 1);
+
+    let forged = read(&format!(
+        "wpkh([{}/84'/0'/0']{}/0/*)",
+        fingerprint(&state),
+        xpub(&state, "m/84'/0'/1'")
+    ));
+    assert!(matches!(
+        wallet_answer(add_wallet(&mut state, &cx, 2, forged)),
+        Err(AddRefusal::Refused(Refusal::NotYourKey(_)))
+    ));
+
+    // The loaded key's own account under a fingerprint nobody has: free to come in, until the key
+    // is held for its backup.
+    let renamed = read(&format!(
+        "wpkh([deadbeef/84'/0'/0']{}/0/*)",
+        xpub(&state, "m/84'/0'/0'")
+    ));
+    let _ = give(&mut state, &cx, 3, Change::Hold(session::Hold(key)));
+    assert!(matches!(
+        wallet_answer(add_wallet(&mut state, &cx, 4, renamed)),
+        Err(AddRefusal::Refused(Refusal::NotBackedUp(_)))
+    ));
+    assert!(state.wallets().is_empty());
+}
+
+/// Invariant: A wallet of several keys one of which is not a loaded key's own comes in only through the sheet that shows its keys, and only one the session asked for.
+/// Regression: A multisig a file brought in is added with no sheet, or a sheet's confirmation is taken for a wallet never shown.
+/// Owner: app
+#[test]
+fn a_wallet_of_several_keys_comes_in_only_through_its_sheet() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    add_words(&mut state, &cx, 1);
+    let policy = read(&format!(
+        "wsh(sortedmulti(1,[{}/48'/0'/0'/2']{}/0/*,[deadbeef/48'/0'/1'/2']{}/0/*))",
+        fingerprint(&state),
+        xpub(&state, "m/48'/0'/0'/2'"),
+        xpub(&state, "m/48'/0'/1'/2'"),
+    ));
+
+    let confirm = Confirm {
+        policy: policy.clone(),
+        name: None,
+        source: WalletSource::Made,
+    };
+    // Never asked for: refused.
+    let fx = give(
+        &mut state,
+        &cx,
+        2,
+        Change::ConfirmWallet(session::ConfirmWallet(confirm.clone())),
+    );
+    assert!(matches!(
+        fx.dones.into_iter().next(),
+        Some((
+            _,
+            Done::Session(session::Done::ConfirmWallet(Err(Refusal::Unconfirmed)))
+        ))
+    ));
+
+    let asked = wallet_answer(add_wallet(&mut state, &cx, 3, policy));
+    assert!(matches!(asked, Err(AddRefusal::Unconfirmed(_))));
+    assert!(state.wallets().is_empty() && state.wallets.asked() == 1);
+
+    let fx = give(
+        &mut state,
+        &cx,
+        4,
+        Change::ConfirmWallet(session::ConfirmWallet(confirm)),
+    );
+    assert!(matches!(
+        fx.dones.into_iter().next(),
+        Some((_, Done::Session(session::Done::ConfirmWallet(Ok(_)))))
+    ));
+    assert_eq!(state.wallets().len(), 1);
+    assert_eq!(state.wallets.asked(), 0);
+}
+
+/// Invariant: A wallet is taken out when a key loaded after it shows its key forged.
+/// Regression: A wallet added before its key stays when the key comes with another xpub at the path, and signs for it.
+/// Owner: app
+#[test]
+fn a_wallet_added_before_its_key_goes_when_the_key_shows_it_forged() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    add_words(&mut state, &cx, 1);
+    let good = own_wallet(&state);
+    let forged = read(&format!(
+        "wpkh([{}/84'/0'/0']{}/0/*)",
+        fingerprint(&state),
+        xpub(&state, "m/84'/0'/1'")
+    ));
+    // A wallet is added with no key loaded; the key then comes.
+    let mut empty = started(&view);
+    assert!(wallet_answer(add_wallet(&mut empty, &cx, 1, good)).is_ok());
+    assert!(wallet_answer(add_wallet(&mut empty, &cx, 2, forged)).is_ok());
+    assert_eq!(empty.wallets().len(), 2);
+    let _ = add_words(&mut empty, &cx, 3);
+    assert_eq!(empty.wallets().len(), 1);
+}
+
+/// Invariant: After a lock the session holds no wallet, no wallet waiting for its sheet and no file; what crosses is the Outbox and the Inbox files that cannot hold a secret, moved.
+/// Regression: A lock leaves the wallets or a queued sheet in the state, or carries an Inbox file that may hold a secret.
+/// Owner: app
+#[test]
+fn a_lock_leaves_no_wallet_no_sheet_and_no_secret_file() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    add_words(&mut state, &cx, 1);
+    let own = own_wallet(&state);
+    assert!(wallet_answer(add_wallet(&mut state, &cx, 2, own)).is_ok());
+    let multi = read(&format!(
+        "wsh(sortedmulti(1,[{}/48'/0'/0'/2']{}/0/*,[deadbeef/48'/0'/1'/2']{}/0/*))",
+        fingerprint(&state),
+        xpub(&state, "m/48'/0'/0'/2'"),
+        xpub(&state, "m/48'/0'/1'/2'"),
+    ));
+    assert!(wallet_answer(add_wallet(&mut state, &cx, 3, multi)).is_err());
+    let bytes = |text: &str| faraday_port::bytes::Bytes::new(text.as_bytes().to_vec());
+    state.files.add(
+        FileBox::Inbox,
+        Text::of("words.txt"),
+        bytes("some text"),
+        FileKind::Other,
+    );
+    state.files.add(
+        FileBox::Inbox,
+        Text::of("signed.psbt"),
+        bytes("public"),
+        FileKind::Psbt,
+    );
+    let held = state.holds();
+    assert!(held.session);
+
+    let mut carried = Carried::empty();
+    Session::carry(&mut state, &mut carried);
+    let inbox = carried.take_files(FileBox::Inbox);
+    assert!(matches!(inbox.as_slice(), [(name, _)] if name.as_str() == "signed.psbt"));
+
+    state.at_lock();
+    assert!(state.wallets().is_empty() && state.wallets.asked() == 0);
+    assert!(state.inbox().is_empty() && state.outbox().is_empty());
+    assert!(!state.holds().session);
+}
+
+/// Invariant: A key held for its backup, or a sealed vault in the Outbox, marks the carry as the only copy.
+/// Regression: A lock hands on a vault or a key with no mark, and a failed keep then loses the only copy.
+/// Owner: app
+#[test]
+fn the_carry_is_the_only_copy_for_a_held_key_and_for_a_sealed_vault() {
+    let view = TestView::device();
+    let cx = view.ctx();
+
+    let mut state = started(&view);
+    let mut carried = Carried::empty();
+    Session::carry(&mut state, &mut carried);
+    assert!(!carried.only_copy());
+
+    let key = add_words(&mut state, &cx, 1);
+    let _ = give(&mut state, &cx, 2, Change::Hold(session::Hold(key)));
+    let mut carried = Carried::empty();
+    Session::carry(&mut state, &mut carried);
+    assert!(carried.only_copy());
+
+    let mut state = started(&view);
+    state.files.add(
+        FileBox::Outbox,
+        Text::of("vault.kdbx"),
+        faraday_port::bytes::Bytes::new(vec![1, 2, 3]),
+        FileKind::Vault,
+    );
+    let mut carried = Carried::empty();
+    Session::carry(&mut state, &mut carried);
+    assert!(carried.only_copy());
+    assert_eq!(carried.take_files(FileBox::Outbox).len(), 1);
+}
+
+/// Invariant: A file put in the Outbox under a name already there replaces it; renaming onto another file's name, in letters of either case, is refused; a write marks the file written only for the bytes it holds.
+/// Regression: Two files of one name in the Outbox, one written over the other on a stick, or a file marked written for other bytes.
+/// Owner: app
+#[test]
+fn the_outbox_keeps_one_file_to_a_name_and_marks_only_what_was_written() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let bytes = |text: &str| faraday_port::bytes::Bytes::new(text.as_bytes().to_vec());
+    let put = |state: &mut State, n: u32, name: &str, text: &str| {
+        let fx = give(
+            state,
+            &cx,
+            n,
+            Change::PutOutbox(session::PutOutbox {
+                name: Text::of(name),
+                bytes: bytes(text),
+            }),
+        );
+        match fx.dones.into_iter().next() {
+            Some((_, Done::Session(session::Done::PutOutbox(Ok(file))))) => file,
+            _ => panic!("the file was refused"),
+        }
+    };
+    let first = put(&mut state, 1, "a.txt", "one");
+    let _ = put(&mut state, 2, "A.TXT", "two");
+    assert_eq!(state.outbox().len(), 1);
+    let b = put(&mut state, 3, "b.txt", "three");
+    assert_eq!(state.outbox().len(), 2);
+    assert!(state.outbox().iter().all(|f| f.id != first));
+
+    let fx = give(
+        &mut state,
+        &cx,
+        4,
+        Change::RenameFile(session::RenameFile {
+            file: b,
+            name: Text::of("a.TXT"),
+        }),
+    );
+    assert!(matches!(
+        fx.dones.into_iter().next(),
+        Some((_, Done::Session(session::Done::RenameFile(Err(_)))))
+    ));
+
+    let sha = |text: &str| faraday_port::storage::Sha256(faraday_crypto::sha256(text.as_bytes()));
+    let written = |state: &mut State, n: u32, sha| {
+        let fx = give(
+            state,
+            &cx,
+            n,
+            Change::MarkWritten(session::MarkWritten { file: b, sha }),
+        );
+        matches!(
+            fx.dones.into_iter().next(),
+            Some((_, Done::Session(session::Done::MarkWritten(Ok(())))))
+        )
+    };
+    assert!(!written(&mut state, 5, sha("other")));
+    assert_eq!(state.outbox().len(), 2);
+    assert!(written(&mut state, 6, sha("three")));
+    assert_eq!(state.outbox().len(), 1);
+}

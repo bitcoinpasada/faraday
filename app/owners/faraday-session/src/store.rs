@@ -131,6 +131,13 @@ impl Store {
         self.keys.set_demo(&handouts, &public, samples.nodes);
     }
 
+    /// Every key held, in the order it came, with what the key store knows of it.
+    pub(crate) fn infos(&self) -> impl Iterator<Item = (KeyId, &faraday_keys::KeyInfo)> {
+        self.slots
+            .iter()
+            .filter_map(|s| Some((s.id, self.keys.info(self.keys.place_of(s.record)?)?)))
+    }
+
     pub(crate) fn view(&self, id: KeyId) -> Option<KeyView<'_>> {
         let slot = self.slots.iter().find(|s| s.id == id)?;
         let info = self.keys.info(self.keys.place_of(slot.record)?)?;

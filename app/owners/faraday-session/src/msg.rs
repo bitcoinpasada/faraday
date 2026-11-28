@@ -1,4 +1,4 @@
-use faraday_kernel::{AnyChange, ChangeId, Message};
+use faraday_kernel::{AnyChange, ChangeId, KeyId, Message, WalletId};
 use faraday_port::Failure;
 use faraday_port::bytes::Entropy;
 use faraday_present::Pressed;
@@ -25,6 +25,14 @@ impl From<Press> for Msg {
 
 pub use faraday_kernel::Top as Out;
 
-/// What a press on this feature's page sends.
+/// What a press on the session pane sends. The session answers none of them: the frame routes
+/// each to the feature that opens what it names (the key's, the wallet's, Files).
 #[derive(Clone, PartialEq, Pressed)]
-pub enum Press {}
+pub enum Press {
+    /// A key's row: open the key.
+    Key(KeyId),
+    /// A wallet's row: open the wallet.
+    Wallet(WalletId),
+    /// The Files row of the Waiting band.
+    Files,
+}

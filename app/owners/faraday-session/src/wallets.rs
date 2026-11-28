@@ -54,7 +54,8 @@ impl Wallets {
         self.views.iter().position(|w| w.id == id)
     }
 
-    /// The wallets that wait for their sheet.
+    /// How many wallets wait for their sheet.
+    #[cfg(test)]
     pub(crate) fn asked(&self) -> usize {
         self.asked.len()
     }
@@ -62,6 +63,10 @@ impl Wallets {
     /// Costs what `refused_before_sheet`, the dedupe and a derivation per key cost. Adds the
     /// wallet of `policy` under `name`, or says why not: refused before any sheet, held back for
     /// its sheet (`confirm`, F254) or taken from another network kind (`main`'s `add_checked`).
+    #[expect(
+        clippy::result_large_err,
+        reason = "the answer is the kernel's `AddRefusal`, moved once to the asker"
+    )]
     pub(crate) fn add(
         &mut self,
         c: &Compute,
@@ -271,9 +276,11 @@ fn reads_as_secret(c: &Compute, line: &str) -> bool {
         .any(|lang| faraday_keys::words::parse(c, *lang, line).is_ok());
     let first = line.split_whitespace().next().unwrap_or("");
     words
-        || ["xprv", "yprv", "zprv", "tprv", "uprv", "vprv", "Yprv", "Zprv", "Uprv", "Vprv"]
-            .iter()
-            .any(|p| first.starts_with(p))
+        || [
+            "xprv", "yprv", "zprv", "tprv", "uprv", "vprv", "Yprv", "Zprv", "Uprv", "Vprv",
+        ]
+        .iter()
+        .any(|p| first.starts_with(p))
 }
 
 /// A wallet or a PSBT of another network kind is refused: the network is the mode's, fixed for a

@@ -42,7 +42,7 @@ impl List {
 }
 
 /// Where a file is: the list and its place in it.
-fn lists<'a>(files: &'a Files, id: FileId) -> Option<(&'a List, usize)> {
+fn lists(files: &Files, id: FileId) -> Option<(&List, usize)> {
     [&files.inbox, &files.outbox]
         .into_iter()
         .find_map(|l| l.place(id).map(|at| (l, at)))
@@ -149,7 +149,7 @@ impl Files {
         files
     }
 
-    fn add(&mut self, to: FileBox, name: Text, bytes: Bytes, kind: FileKind) -> FileId {
+    pub(crate) fn add(&mut self, to: FileBox, name: Text, bytes: Bytes, kind: FileKind) -> FileId {
         let id = self.mint();
         let list = match to {
             FileBox::Inbox => &mut self.inbox,

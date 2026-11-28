@@ -1,4 +1,8 @@
-use core::marker::PhantomData;
+use faraday_organisms::session_pane::SessionPaneModel;
 
-/// What `present` works out for the screen (04 §2).
-pub struct Model<'s>(PhantomData<&'s ()>);
+use crate::Press;
+
+/// What `present` works out for the screen (04 §2): the session pane, as the frame places it.
+pub struct Model<'s> {
+    pub(crate) pane: SessionPaneModel<'s, Press>,
+}
