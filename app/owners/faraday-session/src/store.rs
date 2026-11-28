@@ -80,6 +80,17 @@ impl Store {
             .any(|w| matches!(w, WaitingItem::Held(held) if *held == id))
     }
 
+    /// The fingerprints of the keys held for their backup, in the order they were added
+    /// (`main`'s `Session::waiting`).
+    pub(crate) fn held_fingerprints(&self) -> Vec<faraday_bip::keys::Fingerprint> {
+        self.slots
+            .iter()
+            .filter(|s| self.held.contains(&s.record))
+            .filter_map(|s| self.keys.info(self.keys.place_of(s.record)?))
+            .map(|info| info.fingerprint)
+            .collect()
+    }
+
     /// Whether any key is held.
     pub(crate) fn any_held(&self) -> bool {
         !self.held.is_empty()

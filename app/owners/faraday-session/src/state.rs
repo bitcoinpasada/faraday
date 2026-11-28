@@ -3,17 +3,24 @@ use faraday_kernel::session::{self, FileView, KeyView, WaitingItem, WalletView};
 use faraday_kernel::{AtLock, Edits, KeyId, WalletId};
 use faraday_keys::Keys;
 
+use crate::files::Files;
 use crate::random::Random;
 use crate::store::Store;
+use crate::wallets::Wallets;
 
-/// What the session holds: the keys and which of them are held for their backup, and its
-/// randomness. The wallets, what else waits, the Inbox and the Outbox are not built yet.
+/// What the session holds: the keys and which of them are held for their backup, the wallets and
+/// the ones waiting for their sheet, the Inbox and the Outbox, and its randomness. A PSBT that
+/// waits to be signed is not built (it needs the classification of `faraday-secrets`).
 #[derive(AtLock)]
 pub struct State {
     #[lock(kept)]
     pub(crate) store: Store,
     #[lock(session)]
     pub(crate) random: Random,
+    #[lock(session)]
+    pub(crate) wallets: Wallets,
+    #[lock(session)]
+    pub(crate) files: Files,
     /// A count, never a secret.
     #[lock(public)]
     edits: Edits,
@@ -21,10 +28,12 @@ pub struct State {
 
 impl State {
     /// An empty session on `network`.
-    pub(crate) fn new(network: Network) -> State {
+    pub(crate) fn new(network: Network, files: Files) -> State {
         State {
             store: Store::new(network),
             random: Random::default(),
+            wallets: Wallets::default(),
+            files,
             edits: Edits::NONE,
         }
     }
@@ -53,11 +62,11 @@ impl session::Read for State {
     }
 
     fn wallets(&self) -> &[WalletView] {
-        &[]
+        self.wallets.views()
     }
 
-    fn wallet(&self, _id: WalletId) -> Option<&WalletView> {
-        None
+    fn wallet(&self, id: WalletId) -> Option<&WalletView> {
+        self.wallets.view(id)
     }
 
     /// The keys held for their backup; the PSBTs waiting to be signed are not built yet.
@@ -66,11 +75,11 @@ impl session::Read for State {
     }
 
     fn inbox(&self) -> &[FileView] {
-        &[]
+        self.files.inbox()
     }
 
     fn outbox(&self) -> &[FileView] {
-        &[]
+        self.files.outbox()
     }
 
     fn seeded(&self) -> bool {

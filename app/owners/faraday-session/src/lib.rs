@@ -8,6 +8,7 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+mod files;
 mod model;
 mod msg;
 mod page;
@@ -16,6 +17,7 @@ mod random;
 mod state;
 mod store;
 mod update;
+mod wallets;
 mod xprv_words;
 
 #[cfg(test)]

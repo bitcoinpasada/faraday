@@ -4,10 +4,13 @@ use faraday_kernel::{
     AnyChange, Carried, ChangeId, Ctx, Done, Effects, FactsChanged, Feature, Notice, Owner, Public,
     Top, View,
 };
+use faraday_keys::Refusal as KeyRefusal;
 use faraday_port::Failure;
+use faraday_text::Text;
 use faraday_port::ask::Entropy as AskEntropy;
 use faraday_port::bytes::Entropy;
 
+use crate::files::Files;
 use crate::random::{POOL, TAKE_MAX, answers};
 use crate::store::stick_in_the_way;
 use crate::{Msg, Out, Session, State};
@@ -22,8 +25,9 @@ impl Feature for Session {
     type Out = Out;
     type Refusal = Refusal;
 
-    fn start(_carried: &mut Carried, cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
-        let mut state = State::new(cx.view.mode.network);
+    fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
+        let files = Files::carried(cx.compute, carried);
+        let mut state = State::new(cx.view.mode.network, files);
         state.store.set_stick(stick_in_the_way(cx.view.facts));
         if cx.view.mode.practice {
             state.store.practice(cx.view.mode.samples);
@@ -66,10 +70,13 @@ impl Feature for Session {
     }
 
     /// A key held for its backup is the only copy of itself: the next build is told.
+    /// The files go across, their bytes moved (R21); and a key held, or a sealed vault in the
+    /// Outbox, is the only copy of itself: the next build is told (05 §7.4).
     fn carry(state: &mut State, into: &mut Carried) {
-        if state.store.any_held() {
+        if state.store.any_held() || state.files.holds_sealed_vault() {
             into.mark_only_copy();
         }
+        state.files.carry(into);
     }
 }
 
@@ -101,6 +108,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             if let Some(key) = came {
                 state.changed();
                 fx = fx.out(said(session::Changed::KeyCame(key)));
+                fx = fx.and(forged(state, cx));
             }
             fx
         }
@@ -142,7 +150,8 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         Change::Hold(hold) => {
             state.store.hold(hold.0);
             state.changed();
-            answer(id, session::Done::Hold(()))
+            // A key that begins to be held is checked against every wallet again.
+            answer(id, session::Done::Hold(())).and(forged(state, cx))
         }
         Change::Release(release) => {
             let released = state.store.release(release.0);
@@ -153,21 +162,114 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             }
             fx
         }
-        // The wallets, the PSBTs to sign, the files held and the network are not built yet:
-        // their changes are not answered here until they are.
-        Change::AddWallet(_)
-        | Change::ConfirmWallet(_)
-        | Change::RemoveWallet(_)
-        | Change::RenameWallet(_)
-        | Change::MarkChecked(_)
-        | Change::Follow(_)
-        | Change::Sign(_)
-        | Change::PutOutbox(_)
-        | Change::TakeFile(_)
-        | Change::RemoveFile(_)
-        | Change::RenameFile(_)
-        | Change::MarkWritten(_) => Effects::none(),
+        Change::AddWallet(add) => {
+            let added = state.wallets.add(
+                cx.compute,
+                &state.store,
+                (add.policy, add.name, add.source),
+                true,
+            );
+            let came = added.as_ref().ok().copied();
+            let mut fx = answer(id, session::Done::AddWallet(added));
+            if let Some(wallet) = came {
+                state.changed();
+                fx = fx.out(said(session::Changed::WalletCame(wallet)));
+            }
+            fx
+        }
+        Change::ConfirmWallet(confirm) => {
+            let added = state.wallets.confirm(cx.compute, &state.store, confirm.0);
+            let came = added.as_ref().ok().copied();
+            let mut fx = answer(id, session::Done::ConfirmWallet(added));
+            if let Some(wallet) = came {
+                state.changed();
+                fx = fx.out(said(session::Changed::WalletCame(wallet)));
+            }
+            fx
+        }
+        Change::RemoveWallet(remove) => {
+            let went = state.wallets.remove(remove.0);
+            let mut fx = answer(id, session::Done::RemoveWallet(Ok(())));
+            if went {
+                state.changed();
+                fx = fx.out(said(session::Changed::WalletGone(remove.0)));
+            }
+            fx
+        }
+        Change::RenameWallet(rename) => {
+            if state.wallets.rename(cx.compute, rename.wallet, &rename.name) {
+                state.changed();
+            }
+            answer(id, session::Done::RenameWallet(Ok(())))
+        }
+        Change::MarkChecked(mark) => {
+            if state.wallets.mark_checked(mark.0) {
+                state.changed();
+            }
+            answer(id, session::Done::MarkChecked(Ok(())))
+        }
+        // The network is the mode's, fixed for a build of the scope: the same kind of network
+        // is no move, another kind is refused (`wallets::follow`).
+        Change::Follow(follow) => answer(
+            id,
+            session::Done::Follow(crate::wallets::follow(state.store.keys(), Some(follow.0))),
+        ),
+        // Signing is not built: it asks, answered once all the same (A22).
+        Change::Sign(_) => answer(
+            id,
+            session::Done::Sign(Err(KeyRefusal::NotAWallet(Text::new()))),
+        ),
+        Change::PutOutbox(put) => {
+            let file = state.files.put_outbox(cx.compute, &put.name, put.bytes);
+            state.changed();
+            answer(id, session::Done::PutOutbox(Ok(file)))
+                .out(said(session::Changed::FileCame(file)))
+        }
+        Change::TakeFile(take) => answer(
+            id,
+            session::Done::TakeFile(
+                state
+                    .files
+                    .take(take.0)
+                    .ok_or_else(|| KeyRefusal::NotAWallet(Text::new())),
+            ),
+        ),
+        Change::RemoveFile(remove) => {
+            let went = state.files.remove(remove.0);
+            let mut fx = answer(id, session::Done::RemoveFile(Ok(())));
+            if went {
+                state.changed();
+                fx = fx.out(said(session::Changed::FileGone(remove.0)));
+            }
+            fx
+        }
+        Change::RenameFile(rename) => {
+            let renamed = state.files.rename(rename.file, &rename.name);
+            if renamed.is_ok() {
+                state.changed();
+            }
+            answer(id, session::Done::RenameFile(renamed))
+        }
+        Change::MarkWritten(written) => {
+            let marked = state.files.mark_written(written.file, &written.sha);
+            let mut fx = answer(id, session::Done::MarkWritten(marked.clone()));
+            if marked.is_ok() {
+                state.changed();
+                fx = fx.out(said(session::Changed::FileGone(written.file)));
+            }
+            fx
+        }
     }
+}
+
+/// The wallets a key that came, or began to be held, makes forged: each is taken out and told.
+fn forged(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let mut fx = Effects::none();
+    for wallet in state.wallets.drop_forged(cx.compute, &state.store) {
+        state.changed();
+        fx = fx.out(said(session::Changed::WalletGone(wallet)));
+    }
+    fx
 }
 
 /// A draw of `what`: `n` bytes, one pooled answer for every 32, from the pool once the seed is in

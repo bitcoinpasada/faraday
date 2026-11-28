@@ -1,0 +1,473 @@
+//! The wallets the session holds, and the rules a wallet is added under (`main`'s `wallet.rs`,
+//! `Session::add_checked` and what it calls). A wallet is public data: a policy, a name, where it
+//! came from. The keys it names are the key store's.
+
+use faraday_bip::keys::{Fingerprint, Network};
+use faraday_bip::policy::{KeyPath, Template, WalletPolicy};
+use faraday_crypto::work::Compute;
+use faraday_intake::wallet::{policy_network, wallet_name};
+use faraday_kernel::session::{AddRefusal, Confirm, WalletSource, WalletView};
+use faraday_kernel::{AtLock, Holds, WalletId};
+use faraday_keys::{Keys, Refusal};
+use faraday_text::Text;
+
+use crate::store::Store;
+
+/// What the session keeps of a wallet beside what it shows: its descriptor as the same wallet
+/// compares equal in, and the keys that were loaded and the keys held for their backup when it
+/// was last checked against them (`main`'s `Wallet::checked` and `waited`).
+struct Meta {
+    same: Text,
+    seen: Vec<Fingerprint>,
+    waited: Vec<Fingerprint>,
+}
+
+/// The wallets held, the wallets waiting to be confirmed and the descriptors the person
+/// confirmed in this build of the scope (`main`'s `wallets`, `wallet_asked` and
+/// `wallet_confirmed`).
+#[derive(Default)]
+pub(crate) struct Wallets {
+    views: Vec<WalletView>,
+    meta: Vec<Meta>,
+    next: u32,
+    /// The wallets that wait for their sheet (F254, F132), by descriptor, in the order found:
+    /// what `add` held back. The sheet's content went back to the asker with `Unconfirmed`.
+    asked: Vec<Text>,
+    confirmed: Vec<Text>,
+}
+
+/// A fingerprint as eight hex digits (`main`'s `fp_text`).
+pub(crate) fn fp_text(fp: Fingerprint) -> Text {
+    Text::from_utf8_lossy(&fp.to_hex())
+}
+
+impl Wallets {
+    pub(crate) fn views(&self) -> &[WalletView] {
+        &self.views
+    }
+
+    pub(crate) fn view(&self, id: WalletId) -> Option<&WalletView> {
+        self.views.iter().find(|w| w.id == id)
+    }
+
+    fn place(&self, id: WalletId) -> Option<usize> {
+        self.views.iter().position(|w| w.id == id)
+    }
+
+    /// The wallets that wait for their sheet.
+    pub(crate) fn asked(&self) -> usize {
+        self.asked.len()
+    }
+
+    /// Costs what `refused_before_sheet`, the dedupe and a derivation per key cost. Adds the
+    /// wallet of `policy` under `name`, or says why not: refused before any sheet, held back for
+    /// its sheet (`confirm`, F254) or taken from another network kind (`main`'s `add_checked`).
+    pub(crate) fn add(
+        &mut self,
+        c: &Compute,
+        store: &Store,
+        add: (WalletPolicy, Option<Text>, WalletSource),
+        confirm: bool,
+    ) -> Result<WalletId, AddRefusal> {
+        let (policy, name, source) = add;
+        let keys = store.keys();
+        if let Some(refusal) = refused_before_sheet(c, store, &policy, true) {
+            return Err(AddRefusal::Refused(refusal));
+        }
+        let same = same_wallet(&policy);
+        if let Some(i) = self.meta.iter().position(|m| m.same == same) {
+            // How many labels were handed out is no part of which wallet a silent payments
+            // record is: the one held takes a higher count, never a lower.
+            if let Some(held) = self.views[i].policy.silent()
+                && let Some(new) = policy.silent()
+                && new.labels > held.labels
+            {
+                let mut record = held.clone();
+                record.labels = new.labels;
+                self.views[i].policy = WalletPolicy::of_silent(record);
+            }
+            return Ok(self.views[i].id);
+        }
+        if confirm && self.held_for_sheet(keys, &policy, &same) {
+            let asked = Confirm {
+                policy,
+                name,
+                source,
+            };
+            if !self.asked.contains(&same) {
+                self.asked.push(same);
+            }
+            return Err(AddRefusal::Unconfirmed(asked));
+        }
+        let network = policy_network(&policy, keys.network());
+        follow(keys, network).map_err(AddRefusal::Refused)?;
+        let id = WalletId::minted(self.next);
+        self.next = self.next.saturating_add(1);
+        self.meta.push(Meta {
+            same,
+            seen: keys.all().map(|k| k.fingerprint).collect(),
+            waited: store.held_fingerprints(),
+        });
+        self.views.push(WalletView {
+            id,
+            name: named(c, name.as_ref()),
+            policy,
+            source,
+            checked: false,
+            network: network.unwrap_or_else(|| keys.network()),
+        });
+        Ok(id)
+    }
+
+    /// Costs what `add` costs. The person confirmed the sheet of `confirm`: it must be one the
+    /// session held back, and it is checked again before it comes in (F254).
+    pub(crate) fn confirm(
+        &mut self,
+        c: &Compute,
+        store: &Store,
+        confirm: Confirm,
+    ) -> Result<WalletId, Refusal> {
+        let same = same_wallet(&confirm.policy);
+        let Some(at) = self.asked.iter().position(|a| *a == same) else {
+            // Nothing asked for it: a wallet of several keys comes in only through the sheet
+            // that was shown.
+            return Err(Refusal::Unconfirmed);
+        };
+        self.asked.remove(at);
+        if let Some(refusal) = refused_before_sheet(c, store, &confirm.policy, true) {
+            return Err(refusal);
+        }
+        self.confirmed.push(same);
+        let Confirm {
+            policy,
+            name,
+            source,
+        } = confirm;
+        match self.add(c, store, (policy, name, source), false) {
+            Ok(id) => Ok(id),
+            Err(AddRefusal::Refused(refusal)) => Err(refusal),
+            Err(AddRefusal::Unconfirmed(_)) => Err(Refusal::Unconfirmed),
+        }
+    }
+
+    /// A wallet of several keys of which one is no loaded key's own, or one a key not of its own
+    /// spends alone, waits for its sheet, unless the session holds it or the person confirmed it
+    /// (`main`'s `held_for_sheet`).
+    fn held_for_sheet(&self, keys: &Keys, policy: &WalletPolicy, same: &Text) -> bool {
+        let outside = policy.keys().len() > 1 && !all_keys_loaded(keys, policy);
+        let other = matches!(policy.key_path(), Some(KeyPath::Other(_)));
+        (outside || other) && !self.confirmed.iter().any(|d| d == same)
+    }
+
+    pub(crate) fn remove(&mut self, id: WalletId) -> bool {
+        let Some(at) = self.place(id) else {
+            return false;
+        };
+        self.views.remove(at);
+        self.meta.remove(at);
+        true
+    }
+
+    pub(crate) fn rename(&mut self, c: &Compute, id: WalletId, name: &Text) -> bool {
+        let Some(at) = self.place(id) else {
+            return false;
+        };
+        self.views[at].name = named(c, Some(name));
+        true
+    }
+
+    pub(crate) fn mark_checked(&mut self, id: WalletId) -> bool {
+        let Some(at) = self.place(id) else {
+            return false;
+        };
+        self.views[at].checked = true;
+        true
+    }
+
+    /// Costs a key derivation per wallet key under a fingerprint loaded, or that began to be held,
+    /// since the wallet was checked, and two per loaded key for a silent payments record. Takes
+    /// out every wallet whose key under such a fingerprint is not what that key gives at its path
+    /// (a wallet added before its key), or that is under no loaded fingerprint and is a key that
+    /// began to be held for its backup since; returns those gone (`main`'s `drop_forged`). Per
+    /// event (a key came, a key is held), never per frame.
+    pub(crate) fn drop_forged(&mut self, c: &Compute, store: &Store) -> Vec<WalletId> {
+        let keys = store.keys();
+        let now: Vec<Fingerprint> = keys.all().map(|k| k.fingerprint).collect();
+        let waiting = store.held_fingerprints();
+        let mut gone = Vec::new();
+        let mut i = 0;
+        while i < self.views.len() {
+            if self.meta[i].seen == now && self.meta[i].waited == waiting {
+                i += 1;
+                continue;
+            }
+            let new = now.iter().any(|f| !self.meta[i].seen.contains(f));
+            let silent = self.views[i]
+                .policy
+                .silent()
+                .filter(|_| new)
+                .and_then(|w| other_key_gives(c, keys, w).map(|k| (k, w)))
+                .map(|(k, w)| Refusal::SilentOtherKey {
+                    key: fp_text(k),
+                    record: fp_text(w.fingerprint),
+                });
+            let forged = silent.or_else(|| forged_key(c, store, &self.views[i].policy, true));
+            if forged.is_some() {
+                gone.push(self.views[i].id);
+                self.views.remove(i);
+                self.meta.remove(i);
+            } else {
+                self.meta[i].seen.clone_from(&now);
+                self.meta[i].waited.clone_from(&waiting);
+                i += 1;
+            }
+        }
+        gone
+    }
+}
+
+impl AtLock for Wallets {
+    fn holds(&self) -> Holds {
+        Holds {
+            kept: false,
+            typed: false,
+            session: !self.views.is_empty() || !self.asked.is_empty(),
+            asks_first: None,
+        }
+    }
+
+    fn hide(&mut self) {}
+
+    /// The wallets, the sheets that wait and the descriptors confirmed all go; the handle counter
+    /// stays, so a handle is never reused.
+    fn at_lock(&mut self) {
+        self.views.clear();
+        self.meta.clear();
+        self.asked.clear();
+        self.confirmed.clear();
+    }
+}
+
+/// The name a wallet is held under: one line, cut at the most a name keeps, and none (the default
+/// name, which `present` words) for a name that reads as a secret (`main`'s `safe_name`).
+fn named(c: &Compute, name: Option<&Text>) -> Text {
+    let Some(name) = name else {
+        return Text::new();
+    };
+    let line = wallet_name(name.as_str());
+    if line.len() >= 26 && reads_as_secret(c, &line) {
+        return Text::new();
+    }
+    Text::of(&line)
+}
+
+/// A name that is seed words or an extended private key. `main` ran the text check of what a
+/// name may hold; that check is not built (`faraday-secrets`), so this holds the two cases a
+/// wallet file's name has carried.
+fn reads_as_secret(c: &Compute, line: &str) -> bool {
+    use faraday_bip::bip39::Language;
+    let words = Language::ALL
+        .iter()
+        .any(|lang| faraday_keys::words::parse(c, *lang, line).is_ok());
+    let first = line.split_whitespace().next().unwrap_or("");
+    words
+        || ["xprv", "yprv", "zprv", "tprv", "uprv", "vprv", "Yprv", "Zprv", "Uprv", "Vprv"]
+            .iter()
+            .any(|p| first.starts_with(p))
+}
+
+/// A wallet or a PSBT of another network kind is refused: the network is the mode's, fixed for a
+/// build of the scope (`main`'s `follow`, which moved an empty session).
+pub(crate) fn follow(keys: &Keys, network: Option<Network>) -> Result<(), Refusal> {
+    match network {
+        Some(n) if n.kind() != keys.network().kind() => Err(Refusal::Network {
+            offered: n,
+            loaded: keys.network(),
+        }),
+        _ => Ok(()),
+    }
+}
+
+/// Whether every key of `policy` has a fingerprint and an origin path and the fingerprint is a
+/// loaded key's: nothing in the wallet came in from outside (`main`'s `all_keys_loaded`).
+fn all_keys_loaded(keys: &Keys, policy: &WalletPolicy) -> bool {
+    policy.keys().iter().all(|k| {
+        k.path().is_some()
+            && k.fingerprint()
+                .is_some_and(|fp| keys.position(fp).is_some())
+    })
+}
+
+/// Costs `forged_key`'s derivations and the silent record's. Why `policy` is refused before any
+/// sheet asks about it (`main`'s `refused_before_sheet`). `see_waiting` as in `forged_key`.
+pub(crate) fn refused_before_sheet(
+    c: &Compute,
+    store: &Store,
+    policy: &WalletPolicy,
+    see_waiting: bool,
+) -> Option<Refusal> {
+    if let Some(w) = policy.silent()
+        && let Some(refusal) = silent_refusal(c, store.keys(), w)
+    {
+        return Some(refusal);
+    }
+    if musig_one_seed(policy) {
+        return Some(Refusal::MuSigOneSeed);
+    }
+    forged_key(c, store, policy, see_waiting)
+}
+
+/// Costs a key derivation per key of `policy` under a loaded fingerprint, and one per key held
+/// for its backup for each key under an unloaded fingerprint (none when `see_waiting` is false).
+/// The refusal for a key under a loaded fingerprint that is not what that key gives at the key's
+/// origin path (`NotYourKey`), or under no loaded fingerprint and what a key held for its backup
+/// gives there (`NotBackedUp`). Only the stated origin path is compared (`main`'s `forged_key`).
+fn forged_key(
+    c: &Compute,
+    store: &Store,
+    policy: &WalletPolicy,
+    see_waiting: bool,
+) -> Option<Refusal> {
+    let keys = store.keys();
+    let waiting = store.held_fingerprints();
+    let same = |x: faraday_bip::bitcoin::bip32::Xpub, key: &faraday_bip::policy::PolicyKey| {
+        x.public_key == key.xpub().public_key && x.chain_code == key.xpub().chain_code
+    };
+    for key in policy.keys() {
+        let (Some(fp), Some(path)) = (key.fingerprint(), key.path()) else {
+            continue;
+        };
+        let Some(i) = keys.position(fp) else {
+            // Another fingerprint over the extended public key of a key held for its backup:
+            // the hold finds a key by fingerprint, so the wallet is refused.
+            if see_waiting
+                && keys.all().enumerate().any(|(j, k)| {
+                    waiting.contains(&k.fingerprint)
+                        && keys.xpub_at(c, j, path).is_some_and(|x| same(x, key))
+                })
+            {
+                return Some(Refusal::NotBackedUp(fp_text(fp)));
+            }
+            continue;
+        };
+        if !keys.xpub_at(c, i, path).is_some_and(|x| same(x, key)) {
+            return Some(Refusal::NotYourKey(fp_text(fp)));
+        }
+    }
+    None
+}
+
+/// Costs two key derivations per loaded key with the record's fingerprint; where none matches and
+/// none differs, two per loaded key of another fingerprint, four at an account other than 0. Why
+/// silent payments record `w`, which a loaded key contradicts, is refused: the loaded key under
+/// another fingerprint that gives its points, else the key with its own fingerprint (`main`'s
+/// `check_record` and `silent_refusal`). `None` where a loaded key gives both points, or none
+/// contradicts it.
+fn silent_refusal(
+    c: &Compute,
+    keys: &Keys,
+    w: &faraday_bip::silent_wallet::SilentWallet,
+) -> Option<Refusal> {
+    let mut differs = false;
+    let mut own = false;
+    for place in 0..keys.len() {
+        let Some(info) = keys.info(place) else {
+            continue;
+        };
+        if info.fingerprint != w.fingerprint {
+            continue;
+        }
+        own = true;
+        let Some(r) = keys.silent_receiver(c, place, w.account) else {
+            continue;
+        };
+        if r.scan_public_key() == w.scan && r.spend_public_key() == w.spend {
+            return None;
+        }
+        differs = true;
+    }
+    let other = other_key_gives(c, keys, w);
+    if !own {
+        differs = other.is_some();
+    }
+    if !differs {
+        return None;
+    }
+    Some(match other {
+        Some(k) => Refusal::SilentOtherKey {
+            key: fp_text(k),
+            record: fp_text(w.fingerprint),
+        },
+        None => Refusal::SilentDiffers(fp_text(w.fingerprint)),
+    })
+}
+
+/// Costs two key derivations per loaded key (four at an account other than 0). The fingerprint of
+/// the first loaded key that gives both of the record's points, at its account or at account 0,
+/// while the record states a fingerprint of its own that no loaded key has.
+fn other_key_gives(
+    c: &Compute,
+    keys: &Keys,
+    w: &faraday_bip::silent_wallet::SilentWallet,
+) -> Option<Fingerprint> {
+    if keys.all().any(|k| k.fingerprint == w.fingerprint) {
+        return None;
+    }
+    let gives = |place: usize, account: u32| {
+        keys.silent_receiver(c, place, account)
+            .is_some_and(|r| r.scan_public_key() == w.scan && r.spend_public_key() == w.spend)
+    };
+    (0..keys.len())
+        .find(|&place| gives(place, w.account) || (w.account != 0 && gives(place, 0)))
+        .and_then(|place| keys.info(place).map(|k| k.fingerprint))
+}
+
+/// Whether `policy` is a MuSig2 wallet two of whose keys share a master fingerprint: refused
+/// wherever a wallet is added (`main`'s `musig_one_seed`).
+fn musig_one_seed(policy: &WalletPolicy) -> bool {
+    if policy.template() != Template::MuSig {
+        return false;
+    }
+    let fps: Vec<_> = policy
+        .keys()
+        .iter()
+        .filter_map(|k| k.fingerprint())
+        .collect();
+    fps.iter().enumerate().any(|(i, f)| fps[..i].contains(f))
+}
+
+/// A wallet's descriptor, the form the same wallet read from a descriptor, a wallet file or a
+/// multisig config compares equal in: every hardened step written `h`, and a `sortedmulti`'s keys
+/// in text order (`main`'s `same_wallet`, F66).
+pub(crate) fn same_wallet(policy: &WalletPolicy) -> Text {
+    let descriptor = policy.to_descriptor();
+    // A silent payments wallet is its address, and the key and account its record states: a
+    // record of another fingerprint or account over the same address is another wallet.
+    if let Some(w) = policy.silent() {
+        let mut out = Text::of(&descriptor);
+        out.push_str(&w.origin());
+        return out;
+    }
+    const OPEN: &str = "sortedmulti(";
+    let mut out = Text::new();
+    let mut rest: &str = &descriptor;
+    while let Some(at) = rest.find(OPEN) {
+        let args = &rest[at + OPEN.len()..];
+        let Some(end) = args.find(')') else { break };
+        let mut parts: Vec<&str> = args[..end].split(',').collect();
+        // The threshold stays first; only the keys after it are sorted.
+        if parts.len() > 1 {
+            parts[1..].sort_unstable();
+        }
+        out.push_str(&rest[..at + OPEN.len()]);
+        for (i, part) in parts.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            out.push_str(part);
+        }
+        rest = &args[end..];
+    }
+    out.push_str(rest);
+    out
+}

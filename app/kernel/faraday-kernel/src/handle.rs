@@ -17,6 +17,13 @@ impl KeyId {
 #[derive(Public, Copy, PartialEq, Eq, Hash)]
 pub struct WalletId(u32);
 
+impl WalletId {
+    /// The `n`th handle of a build of the lock scope; the session's alone, like `KeyId::minted`.
+    pub fn minted(n: u32) -> WalletId {
+        WalletId(n)
+    }
+}
+
 #[derive(Public, Copy, PartialEq, Eq, Hash)]
 pub struct FileId(u32);
 
