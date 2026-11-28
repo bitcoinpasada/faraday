@@ -28,6 +28,17 @@ macro_rules! words_wallet {
     wallet_these_words: "These words give {}, not a key of {}",
     /// Text in `text`. `{}`: `e`.
     wallet_not_a_wallet: "Not a wallet: {}",
+    /// Refusal in `faraday_keys::Refusal::file_text`. `{}`: the name asked for.
+    wallet_file_name_taken: "A file is already named {}",
+    /// Refusal in `faraday_keys::Refusal::file_text`.
+    wallet_no_such_file: "No such file",
+    /// Refusal in `faraday_keys::Refusal::file_text`. `{}`: the file's name.
+    wallet_file_other_bytes: "{} is not what was written",
+    /// Refusal in `faraday_keys::Refusal::file_text`.
+    /// Refusal in `faraday_keys::Refusal::file_text`.
+    wallet_file_secret_not_held: "This file holds a secret and was not held to be saved",
+    /// Refusal in `faraday_keys::Refusal::file_text`.
+    wallet_signing_unavailable: "Signing is not available yet",
     /// Text in `text`. `{}`: `network_name(*offered)`, `network_name(*loaded)`.
     wallet_is_not_the_network: "{} is not {}, the network of the loaded wallets",
     /// Refusal in `core_wallet::Refusal::message`. `{}`: the application id in hex.

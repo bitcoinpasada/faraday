@@ -8,7 +8,6 @@ use faraday_keys::Refusal as KeyRefusal;
 use faraday_port::Failure;
 use faraday_port::ask::Entropy as AskEntropy;
 use faraday_port::bytes::Entropy;
-use faraday_text::Text;
 
 use crate::files::Files;
 use crate::random::{POOL, TAKE_MAX, answers};
@@ -163,13 +162,19 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             fx
         }
         Change::AddWallet(add) => {
+            let before = state.wallets.views().len();
             let added = state.wallets.add(
                 cx.compute,
                 &state.store,
                 (add.policy, add.name, add.source),
                 true,
             );
-            let came = added.as_ref().ok().copied();
+            // A wallet already held is answered with its handle and told to no one.
+            let came = added
+                .as_ref()
+                .ok()
+                .copied()
+                .filter(|_| state.wallets.views().len() > before);
             let mut fx = answer(id, session::Done::AddWallet(added));
             if let Some(wallet) = came {
                 state.changed();
@@ -178,8 +183,13 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             fx
         }
         Change::ConfirmWallet(confirm) => {
+            let before = state.wallets.views().len();
             let added = state.wallets.confirm(cx.compute, &state.store, confirm.0);
-            let came = added.as_ref().ok().copied();
+            let came = added
+                .as_ref()
+                .ok()
+                .copied()
+                .filter(|_| state.wallets.views().len() > before);
             let mut fx = answer(id, session::Done::ConfirmWallet(added));
             if let Some(wallet) = came {
                 state.changed();
@@ -197,10 +207,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             fx
         }
         Change::RenameWallet(rename) => {
-            if state
-                .wallets
-                .rename(cx.compute, rename.wallet, &rename.name)
-            {
+            if state.wallets.rename(rename.wallet, &rename.name) {
                 state.changed();
             }
             answer(id, session::Done::RenameWallet(Ok(())))
@@ -218,24 +225,29 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             session::Done::Follow(crate::wallets::follow(state.store.keys(), Some(follow.0))),
         ),
         // Signing is not built: it asks, answered once all the same (A22).
-        Change::Sign(_) => answer(
-            id,
-            session::Done::Sign(Err(KeyRefusal::NotAWallet(Text::new()))),
-        ),
-        Change::PutOutbox(put) => {
-            let file = state.files.put_outbox(cx.compute, &put.name, put.bytes);
-            state.changed();
-            answer(id, session::Done::PutOutbox(Ok(file)))
-                .out(said(session::Changed::FileCame(file)))
-        }
+        Change::Sign(_) => answer(id, session::Done::Sign(Err(KeyRefusal::SigningUnavailable))),
+        Change::PutOutbox(put) => match state
+            .files
+            .put_outbox(cx.compute, &put.name, put.bytes, put.secret)
+        {
+            Err(refusal) => answer(id, session::Done::PutOutbox(Err(refusal))),
+            Ok(put) => {
+                let file = put.file;
+                let mut fx = answer(id, session::Done::PutOutbox(Ok(file)));
+                if put.changed {
+                    state.changed();
+                    // A replaced file is gone before its successor comes.
+                    if let Some(old) = put.replaced {
+                        fx = fx.out(said(session::Changed::FileGone(old)));
+                    }
+                    fx = fx.out(said(session::Changed::FileCame(file)));
+                }
+                fx
+            }
+        },
         Change::TakeFile(take) => answer(
             id,
-            session::Done::TakeFile(
-                state
-                    .files
-                    .take(take.0)
-                    .ok_or_else(|| KeyRefusal::NotAWallet(Text::new())),
-            ),
+            session::Done::TakeFile(state.files.take(take.0).ok_or(KeyRefusal::NoSuchFile)),
         ),
         Change::RemoveFile(remove) => {
             let went = state.files.remove(remove.0);

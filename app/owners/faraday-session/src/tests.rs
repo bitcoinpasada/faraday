@@ -894,6 +894,16 @@ fn a_lock_leaves_no_wallet_no_sheet_and_no_secret_file() {
         bytes("public"),
         FileKind::Psbt,
     );
+    let _ = give(
+        &mut state,
+        &cx,
+        4,
+        Change::PutOutbox(session::PutOutbox {
+            name: Text::of("note.txt"),
+            bytes: bytes("for the stick"),
+            secret: false,
+        }),
+    );
     let held = state.holds();
     assert!(held.session);
 
@@ -901,6 +911,15 @@ fn a_lock_leaves_no_wallet_no_sheet_and_no_secret_file() {
     Session::carry(&mut state, &mut carried);
     let inbox = carried.take_files(FileBox::Inbox);
     assert!(matches!(inbox.as_slice(), [(name, _)] if name.as_str() == "signed.psbt"));
+    // The Outbox crosses whole and is there again at the next start.
+    let mut carried_again = Carried::empty();
+    carried_again.put_file(
+        FileBox::Outbox,
+        Text::of("note.txt"),
+        bytes("for the stick"),
+    );
+    let next = Session::start(&mut carried_again, &view.ctx()).0;
+    assert!(matches!(next.outbox(), [f] if f.name.as_str() == "note.txt"));
 
     state.at_lock();
     assert!(state.wallets().is_empty() && state.wallets.asked() == 0);
@@ -927,17 +946,25 @@ fn the_carry_is_the_only_copy_for_a_held_key_and_for_a_sealed_vault() {
     Session::carry(&mut state, &mut carried);
     assert!(carried.only_copy());
 
-    let mut state = started(&view);
-    state.files.add(
-        FileBox::Outbox,
-        Text::of("vault.kdbx"),
-        faraday_port::bytes::Bytes::new(vec![1, 2, 3]),
-        FileKind::Vault,
-    );
+    // A vault file as a lock carries it: read again at the start, by what its header says.
+    let mut carried = Carried::empty();
+    carried.put_file(FileBox::Outbox, Text::of("vault.kdbx"), vault_bytes());
+    let mut state = Session::start(&mut carried, &view.ctx()).0;
+    assert!(matches!(state.outbox(), [f] if f.kind == FileKind::Vault));
     let mut carried = Carried::empty();
     Session::carry(&mut state, &mut carried);
     assert!(carried.only_copy());
     assert_eq!(carried.take_files(FileBox::Outbox).len(), 1);
+}
+
+/// The bytes of a real vault file: a published vector, read by its header.
+fn vault_bytes() -> faraday_port::bytes::Bytes {
+    faraday_port::bytes::Bytes::new(
+        include_bytes!(
+            "../../../../tools/vectors/kdbx/pykeepass-chacha20-argon2id-plain-history.kdbx"
+        )
+        .to_vec(),
+    )
 }
 
 /// Invariant: A file put in the Outbox under a name already there replaces it; renaming onto another file's name, in letters of either case, is refused; a write marks the file written only for the bytes it holds.
@@ -957,6 +984,7 @@ fn the_outbox_keeps_one_file_to_a_name_and_marks_only_what_was_written() {
             Change::PutOutbox(session::PutOutbox {
                 name: Text::of(name),
                 bytes: bytes(text),
+                secret: false,
             }),
         );
         match fx.dones.into_iter().next() {
@@ -982,7 +1010,10 @@ fn the_outbox_keeps_one_file_to_a_name_and_marks_only_what_was_written() {
     );
     assert!(matches!(
         fx.dones.into_iter().next(),
-        Some((_, Done::Session(session::Done::RenameFile(Err(_)))))
+        Some((
+            _,
+            Done::Session(session::Done::RenameFile(Err(Refusal::NameTaken(_))))
+        ))
     ));
 
     let sha = |text: &str| faraday_port::storage::Sha256(faraday_crypto::sha256(text.as_bytes()));
@@ -1002,4 +1033,274 @@ fn the_outbox_keeps_one_file_to_a_name_and_marks_only_what_was_written() {
     assert_eq!(state.outbox().len(), 2);
     assert!(written(&mut state, 6, sha("three")));
     assert_eq!(state.outbox().len(), 1);
+}
+
+// ---- the review's fixes ----
+
+fn put_change(name: &str, text: &str, secret: bool) -> Change {
+    Change::PutOutbox(session::PutOutbox {
+        name: Text::of(name),
+        bytes: faraday_port::bytes::Bytes::new(text.as_bytes().to_vec()),
+        secret,
+    })
+}
+
+fn only_done(fx: seen_type::Seen) -> session::Done {
+    match fx.dones.into_iter().next() {
+        Some((_, Done::Session(done))) => done,
+        _ => panic!("nothing was answered"),
+    }
+}
+
+const PHRASE: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon \
+                      abandon abandon about";
+const XPRV: &str = "xprv9s21ZrQH143K3QTDL4LXw2F7HEK3wJUD2nW2nRk4stbPy6cq3jPPqjiChkVvvNKmPGJxWUtg6LnF5kejMRNNU3TGtRBeJgk33yuGBxrMPHi";
+
+/// The name a wallet is held under after it is added or renamed with `name`.
+fn name_kept(name: &str, rename: bool) -> String {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    add_words(&mut state, &cx, 1);
+    let policy = own_wallet(&state);
+    let first = if rename { None } else { Some(Text::of(name)) };
+    let fx = give(
+        &mut state,
+        &cx,
+        2,
+        Change::AddWallet(AddWallet {
+            policy,
+            name: first,
+            source: WalletSource::Made,
+        }),
+    );
+    let Ok(id) = wallet_answer(fx) else {
+        panic!("the wallet was refused");
+    };
+    if rename {
+        let _ = give(
+            &mut state,
+            &cx,
+            3,
+            Change::RenameWallet(session::RenameWallet {
+                wallet: id,
+                name: Text::of(name),
+            }),
+        );
+    }
+    match state.wallet(id) {
+        Some(w) => w.name.as_str().to_owned(),
+        None => panic!("no wallet"),
+    }
+}
+
+/// Invariant: A wallet name that holds seed words or an extended private key anywhere in it, or is too long for the field, is never kept as the wallet's public name; it gets the default name, as it is added and as it is renamed.
+/// Regression: The secret check runs after the name is cut to 64 bytes, so 12 words cut to 8 stay as the name, and a key inside other text is kept.
+/// Owner: app
+#[test]
+fn a_wallet_name_that_reads_as_a_secret_is_not_kept() {
+    let long = "x".repeat(16 * 1024 + 1);
+    for rename in [false, true] {
+        assert_eq!(name_kept(PHRASE, rename), "", "the phrase was kept");
+        assert_eq!(name_kept(&format!("cold {XPRV}"), rename), "");
+        assert_eq!(name_kept(&format!("{PHRASE}\nsavings"), rename), "");
+        assert_eq!(name_kept(&long, rename), "");
+        assert_eq!(name_kept("Savings", rename), "Savings");
+    }
+}
+
+/// Invariant: A file that reads as a secret is put in the Outbox only with the person's hold, and then it is kept marked, carried across a lock with its mark and marked again at the next start.
+/// Regression: Seed words put in the Outbox are answered Ok with no mark, listed as public and carried, and come back unmarked.
+/// Owner: app
+#[test]
+fn an_outbox_secret_needs_the_persons_hold_and_keeps_its_mark_across_a_lock() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    assert!(matches!(
+        only_done(give(
+            &mut state,
+            &cx,
+            1,
+            put_change("seed.txt", PHRASE, false)
+        )),
+        session::Done::PutOutbox(Err(Refusal::SecretNotHeld))
+    ));
+    assert!(state.outbox().is_empty());
+
+    assert!(matches!(
+        only_done(give(
+            &mut state,
+            &cx,
+            2,
+            put_change("seed.txt", PHRASE, true)
+        )),
+        session::Done::PutOutbox(Ok(_))
+    ));
+    let _ = give(&mut state, &cx, 3, put_change("plain.txt", "hello", false));
+    assert!(
+        state
+            .outbox()
+            .iter()
+            .any(|f| f.name.as_str() == "seed.txt" && f.secret)
+    );
+    assert!(
+        state
+            .outbox()
+            .iter()
+            .any(|f| f.name.as_str() == "plain.txt" && !f.secret)
+    );
+
+    let mut carried = Carried::empty();
+    Session::carry(&mut state, &mut carried);
+    state.at_lock();
+    let next = Session::start(&mut carried, &view.ctx()).0;
+    assert_eq!(next.outbox().len(), 2);
+    assert!(
+        next.outbox()
+            .iter()
+            .any(|f| f.name.as_str() == "seed.txt" && f.secret)
+    );
+    assert!(
+        next.outbox()
+            .iter()
+            .any(|f| f.name.as_str() == "plain.txt" && !f.secret)
+    );
+}
+
+/// Invariant: A wallet text with any piece its reader skips (a comment, a name line) is not a wallet file to the session, so a lock drops it from the Inbox; the same wallet with nothing unread crosses.
+/// Regression: A wallet file whose comment holds seed words is classed Wallet and carried past a lock.
+/// Owner: app
+#[test]
+fn a_wallet_file_with_unread_text_is_dropped_at_a_lock() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    add_words(&mut state, &cx, 1);
+    let text = format!(
+        "wpkh([{}/84'/0'/0']{}/0/*)",
+        fingerprint(&state),
+        xpub(&state, "m/84'/0'/0'")
+    );
+    let bytes = |t: &str| faraday_port::bytes::Bytes::new(t.as_bytes().to_vec());
+    let mut carried = Carried::empty();
+    carried.put_file(FileBox::Inbox, Text::of("plain.txt"), bytes(&text));
+    carried.put_file(
+        FileBox::Inbox,
+        Text::of("noted.txt"),
+        bytes(&format!("{text}\n# seed: {PHRASE}")),
+    );
+    let next = Session::start(&mut carried, &view.ctx()).0;
+    assert!(
+        matches!(next.inbox(), [f] if f.name.as_str() == "plain.txt" && f.kind == FileKind::Wallet)
+    );
+}
+
+/// Invariant: Each refusal about a file or about signing is its own variant: a name taken, no such file, other bytes than written, and signing not available; none is "not a wallet".
+/// Regression: A rename onto a taken name, a missing file, a write for other bytes or a Sign all answer "Not a wallet".
+/// Owner: app
+#[test]
+fn file_refusals_and_sign_have_refusals_of_their_own() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let file = match only_done(give(&mut state, &cx, 1, put_change("a.txt", "one", false))) {
+        session::Done::PutOutbox(Ok(f)) => f,
+        _ => panic!("the file was refused"),
+    };
+    let _ = give(&mut state, &cx, 2, put_change("b.txt", "two", false));
+    let gone = match only_done(give(
+        &mut state,
+        &cx,
+        3,
+        put_change("c.txt", "three", false),
+    )) {
+        session::Done::PutOutbox(Ok(f)) => f,
+        _ => panic!("the file was refused"),
+    };
+    let _ = give(
+        &mut state,
+        &cx,
+        4,
+        Change::RemoveFile(session::RemoveFile(gone)),
+    );
+    assert!(matches!(
+        only_done(give(
+            &mut state,
+            &cx,
+            5,
+            Change::RenameFile(session::RenameFile {
+                file,
+                name: Text::of("B.TXT"),
+            })
+        )),
+        session::Done::RenameFile(Err(Refusal::NameTaken(_)))
+    ));
+    assert!(matches!(
+        only_done(give(
+            &mut state,
+            &cx,
+            6,
+            Change::TakeFile(session::TakeFile(gone))
+        )),
+        session::Done::TakeFile(Err(Refusal::NoSuchFile))
+    ));
+    assert!(matches!(
+        only_done(give(
+            &mut state,
+            &cx,
+            7,
+            Change::MarkWritten(session::MarkWritten {
+                file,
+                sha: faraday_port::storage::Sha256(faraday_crypto::sha256(b"other")),
+            })
+        )),
+        session::Done::MarkWritten(Err(Refusal::OtherBytes(_)))
+    ));
+    assert!(matches!(
+        only_done(give(
+            &mut state,
+            &cx,
+            8,
+            Change::Sign(session::Sign {
+                wallet: WalletId::minted(0),
+                psbt: faraday_port::bytes::Bytes::new(Vec::new()),
+                round: None,
+            })
+        )),
+        session::Done::Sign(Err(Refusal::SigningUnavailable))
+    ));
+}
+
+/// Invariant: A file put in the Outbox over one of the same name tells the old file gone before the new one came; the same file again, and a wallet already held, are told to no one and change nothing.
+/// Regression: A replace tells only the new file, leaving a stick visit holding a dead handle, and a repeat is told and counted as an edit again.
+/// Owner: app
+#[test]
+fn a_replace_tells_the_old_file_gone_and_a_repeat_tells_nothing() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let first = match only_done(give(&mut state, &cx, 1, put_change("a.txt", "one", false))) {
+        session::Done::PutOutbox(Ok(f)) => f,
+        _ => panic!("the file was refused"),
+    };
+    let edits = state.edits();
+    let fx = give(&mut state, &cx, 2, put_change("a.txt", "one", false));
+    assert!(fx.outs.is_empty() && state.edits() == edits);
+
+    let fx = give(&mut state, &cx, 3, put_change("A.txt", "two", false));
+    assert!(matches!(
+        fx.outs.as_slice(),
+        [
+            Top::Shared(Changed::Session(session::Changed::FileGone(old))),
+            Top::Shared(Changed::Session(session::Changed::FileCame(new))),
+        ] if *old == first && *new != first
+    ));
+
+    add_words(&mut state, &cx, 4);
+    let policy = own_wallet(&state);
+    let _ = add_wallet(&mut state, &cx, 5, policy.clone());
+    let edits = state.edits();
+    let again = add_wallet(&mut state, &cx, 6, policy);
+    assert!(again.outs.is_empty() && state.edits() == edits);
 }

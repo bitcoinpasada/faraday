@@ -209,9 +209,13 @@ pub struct Seed(pub Entropy);
 /// The person's own accumulator.
 pub struct AddOwn(pub EntropyBytes);
 
+/// A file put in the Outbox. `secret` is the person's hold (F129, "Hold to save without
+/// encryption"): only a file that says so may read as a secret, and it is kept in
+/// `FileView::secret`. A file that reads as a secret without it is refused.
 pub struct PutOutbox {
     pub name: Text,
     pub bytes: Bytes,
+    pub secret: bool,
 }
 
 pub struct TakeFile(pub FileId);

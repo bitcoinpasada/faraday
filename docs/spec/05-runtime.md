@@ -653,7 +653,7 @@ through `StepFlow::carry`, which the kernel's blanket impl forwards (03 §9.1).
 | Entry | Put by | Holds | Taken at start by |
 |---|---|---|---|
 | Inbox files | the session | the files of kinds that cannot hold a secret; the others are dropped at the lock (inventory `features/files-inbox.md`) | the session |
-| Outbox files and their secret marks | the session | every file waiting to go to a stick, vaults sealed at this lock among them; a plain secret the person chose to take away stays, and the next scope names it (inventory `features/lock.md`) | the session |
+| Outbox files and their secret marks | the session | every file waiting to go to a stick, vaults sealed at this lock among them; a plain secret the person chose to take away (`PutOutbox` with `secret: true`, F129) stays, its mark carried beside the Outbox as the `session.secret-out` entry, and the next scope names it (inventory `features/lock.md`) | the session |
 | held keys | the session | fingerprints and digests of keys held until their backup (`features/lock.md`, "Held keys") | the session |
 | vault summaries | the vault owner | seal counts, what was sealed or failed, a memory step not raised (`features/vault-seal.md`) | the vault owner; the lock feature's Locked sheet reads them through `vaults::Read` |
 | settings, `any_mode` | the settings owner | the person's choices, the clock's offset and whether it was checked (`features/settings-time.md`) | the settings owner |

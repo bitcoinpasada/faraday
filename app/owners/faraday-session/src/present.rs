@@ -1,4 +1,4 @@
-use faraday_kernel::session::{WalletSource, WalletView};
+use faraday_kernel::session::WalletView;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::session_pane::{Group, SessionPaneModel, SessionRow};
 use faraday_organisms::{Icon, Shown};
@@ -119,65 +119,80 @@ fn named<'s>(w: &'s WalletView, show: &Show<'s>) -> Text {
     }
 }
 
-/// Wallets: every wallet held, and where it came from.
+/// Wallets: every wallet held, in the order they came. A wallet row has no sub line until its
+/// need line is built; its source is never shown there.
 fn wallet_rows<'s>(wallets: &'s [WalletView], show: &Show<'s>) -> Vec<SessionRow<'s, Press>> {
-    let s = show.strings();
     wallets
         .iter()
         .map(|w| {
-            let source = match &w.source {
-                WalletSource::Made => Text::of(s.create_make_made_here),
-                WalletSource::TypedWords => {
-                    Text::fill(s.wallet_source_tag, &[s.spend_backup_typed_words])
-                }
-                WalletSource::TypedSeeds => Text::fill(s.wallet_source_tag, &[s.seeds_typed_seeds]),
-                WalletSource::Vault(name) | WalletSource::Named(name) => {
-                    Text::fill(s.wallet_source_tag, &[name.as_str()])
-                }
-            };
             row(
                 Icon::Wallet,
                 Shown::made(named(w, show)),
-                Shown::made(source),
+                Shown::plain(""),
                 Press::Wallet(w.id),
             )
         })
         .collect()
 }
 
-/// Waiting: each key held until its backup is written, then the files waiting to go to a stick.
+/// Waiting: a key's backup not finished, as one of the pane's jobs (`main`'s `pane_jobs`), then
+/// the Files row.
 fn waiting_rows<'s>(state: &'s State, show: &Show<'s>) -> Vec<SessionRow<'s, Press>> {
     use faraday_kernel::session::{Read, WaitingItem};
     let s = show.strings();
-    let mut rows: Vec<SessionRow<'s, Press>> = state
-        .waiting()
-        .iter()
-        .filter_map(|item| match item {
-            WaitingItem::Held(id) => {
-                let k = state.store.infos().find(|(key, _)| key == id)?.1;
-                Some(row(
-                    Icon::Keys,
-                    Shown::made(fp_text(k.fingerprint)),
-                    Shown::plain(s.mscheck_yours_waiting),
-                    Press::Key(*id),
-                ))
-            }
-            WaitingItem::Psbt(_) => None,
-        })
-        .collect();
-    let files = state.outbox().len();
-    if files > 0 {
-        let noun = if files == 1 {
-            s.compact_file_count_one
+    let mut rows: Vec<SessionRow<'s, Press>> = Vec::new();
+    // One job: the backup of the first key held, as `backup_pending` named one flow.
+    let held = state.waiting().iter().find_map(|item| match item {
+        WaitingItem::Held(id) => state
+            .store
+            .infos()
+            .find(|(key, _)| key == id)
+            .map(|(_, k)| (*id, k)),
+        WaitingItem::Psbt(_) => None,
+    });
+    if let Some((id, k)) = held {
+        let name = if k.label.is_empty() {
+            fp_text(k.fingerprint)
         } else {
-            s.compact_file_count_many
+            k.label.clone()
         };
         rows.push(row(
+            Icon::Lock,
+            Shown::made(Text::fill(s.backup_flow_home_lead, &[name.as_str()])),
+            Shown::plain(s.home_card_backup_not_finished),
+            Press::Key(id),
+        ));
+    }
+    if let Some(line) = files_count(state, show) {
+        rows.push(row(
             Icon::File,
-            Shown::made(Text::fill("{} {}", &[&files.to_string(), noun])),
+            Shown::made(line),
             Shown::plain(""),
             Press::Files,
         ));
     }
     rows
+}
+
+/// The Files row's line, as `main`'s `files_count()` said it: the Outbox "to write to the
+/// stick", else the Inbox "from the stick"; `None` when both are empty.
+fn files_count<'s>(state: &'s State, show: &Show<'s>) -> Option<Text> {
+    use faraday_kernel::session::Read;
+    let s = show.strings();
+    let (n, where_) = if !state.outbox().is_empty() {
+        (state.outbox().len(), s.medium_to_write_to_the_stick_inline)
+    } else if !state.inbox().is_empty() {
+        (state.inbox().len(), s.medium_from_the_stick_inline)
+    } else {
+        return None;
+    };
+    let noun = if n == 1 {
+        s.compact_file_count_one
+    } else {
+        s.compact_file_count_many
+    };
+    Some(Text::fill(
+        s.session_files_count,
+        &[&n.to_string(), noun, where_],
+    ))
 }

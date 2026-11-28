@@ -5,11 +5,13 @@
 use faraday_crypto::sha256;
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{FileKind, FileView};
-use faraday_kernel::{AtLock, Carried, FileBox, FileId, Holds};
+use faraday_kernel::{AtLock, Carried, CarryName, CarryValue, FileBox, FileId, Holds, Public};
 use faraday_keys::Refusal;
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::Sha256;
 use faraday_text::Text;
+
+use crate::secret_text;
 
 /// One list of files: the views and, at the same places, the bytes.
 #[derive(Default)]
@@ -46,6 +48,57 @@ fn lists(files: &Files, id: FileId) -> Option<(&List, usize)> {
     [&files.inbox, &files.outbox]
         .into_iter()
         .find_map(|l| l.place(id).map(|at| (l, at)))
+}
+
+/// What a put in the Outbox did: the file's handle, the one it replaced and whether anything
+/// changed (the same bytes again change nothing).
+pub(crate) struct Put {
+    pub file: FileId,
+    pub replaced: Option<FileId>,
+    pub changed: bool,
+}
+
+/// Whether bytes read as a secret: a wallet text holding one, or a text holding seed words or
+/// an extended private key. Fails closed until the `faraday-secrets` text classifier.
+fn reads_as_secret(bytes: &[u8]) -> bool {
+    let Ok(text) = core::str::from_utf8(bytes) else {
+        return false;
+    };
+    faraday_intake::wallet::holds_secret(text) || secret_text::may_hold_secret(text)
+}
+
+/// The names of the Outbox files the person held to save as they are (F129), carried beside the
+/// Outbox so that the next scope marks them again.
+#[derive(Public, Default)]
+pub(crate) struct SecretOut(Vec<Text>);
+
+pub(crate) const SECRET_OUT: CarryName = CarryName::new("session.secret-out", false, true);
+
+impl CarryValue for SecretOut {
+    /// Each name: its length in four bytes, then its bytes.
+    fn encode(&self) -> Bytes {
+        let mut out = Vec::new();
+        for n in &self.0 {
+            out.extend_from_slice(&(n.as_str().len() as u32).to_le_bytes());
+            out.extend_from_slice(n.as_str().as_bytes());
+        }
+        Bytes::new(out)
+    }
+
+    fn decode(mut bytes: &[u8]) -> Option<Self> {
+        let mut names = Vec::new();
+        while !bytes.is_empty() {
+            let (len, rest) = bytes.split_first_chunk::<4>()?;
+            let len = u32::from_le_bytes(*len) as usize;
+            if rest.len() < len {
+                return None;
+            }
+            let (name, rest) = rest.split_at(len);
+            names.push(Text::of(core::str::from_utf8(name).ok()?));
+            bytes = rest;
+        }
+        Some(SecretOut(names))
+    }
 }
 
 /// The files the session holds, and the count of handles it has minted.
@@ -88,6 +141,9 @@ fn kind_of(c: &Compute, bytes: &[u8]) -> FileKind {
     }
     if let Ok(text) = core::str::from_utf8(bytes)
         && !faraday_intake::wallet::holds_secret(text)
+        // Fail closed: a wallet text with any piece its reader skips (a comment, a `Name:` line,
+        // a JSON member) may hide a secret there, as `main`'s `classify_read` read `unread_texts`.
+        && faraday_intake::wallet::unread_texts(text).is_empty()
         && faraday_intake::wallet::read_wallet(c, text).is_ok()
     {
         return FileKind::Wallet;
@@ -142,9 +198,14 @@ impl Files {
                 files.add(FileBox::Inbox, name, bytes, kind);
             }
         }
+        let marks: SecretOut = from.take(SECRET_OUT).unwrap_or_default();
         for (name, bytes) in from.take_files(FileBox::Outbox) {
             let kind = kind_of(c, bytes.expose());
-            files.add(FileBox::Outbox, name, bytes, kind);
+            let secret = marks.0.iter().any(|n| n.as_str() == name.as_str());
+            let id = files.add(FileBox::Outbox, name, bytes, kind);
+            if secret && let Some(at) = files.outbox.place(id) {
+                files.outbox.views[at].secret = true;
+            }
         }
         files
     }
@@ -170,16 +231,42 @@ impl Files {
 
     /// Costs a classification. A file waiting to go to a stick. One of the same name, in letters
     /// of either case, is replaced by it (`main`'s `put_item`); the same file again is not
-    /// listed twice.
-    pub(crate) fn put_outbox(&mut self, c: &Compute, name: &Text, bytes: Bytes) -> FileId {
+    /// listed twice. A file that reads as a secret and is not held by the person (`secret`,
+    /// F129) is refused, as `main`'s `put_item` dropped one; the check is `secret_text`'s,
+    /// until the `faraday-secrets` text classifier. A held one is kept marked.
+    pub(crate) fn put_outbox(
+        &mut self,
+        c: &Compute,
+        name: &Text,
+        bytes: Bytes,
+        secret: bool,
+    ) -> Result<Put, Refusal> {
+        if !secret && reads_as_secret(bytes.expose()) {
+            return Err(Refusal::SecretNotHeld);
+        }
+        let mut replaced = None;
         if let Some(at) = self.outbox.named(name.as_str()) {
-            if self.outbox.bytes[at].expose() == bytes.expose() {
-                return self.outbox.views[at].id;
+            let same = self.outbox.bytes[at].expose() == bytes.expose();
+            if same && self.outbox.views[at].secret == secret {
+                return Ok(Put {
+                    file: self.outbox.views[at].id,
+                    replaced: None,
+                    changed: false,
+                });
             }
+            replaced = Some(self.outbox.views[at].id);
             self.outbox.remove(at);
         }
         let kind = kind_of(c, bytes.expose());
-        self.add(FileBox::Outbox, name.clone(), bytes, kind)
+        let file = self.add(FileBox::Outbox, name.clone(), bytes, kind);
+        if secret && let Some(at) = self.outbox.place(file) {
+            self.outbox.views[at].secret = true;
+        }
+        Ok(Put {
+            file,
+            replaced,
+            changed: true,
+        })
     }
 
     /// The bytes of file `id`, in a wiping buffer of their own; the file stays. `None` for a file
@@ -209,22 +296,22 @@ impl Files {
                 continue;
             };
             if list.named(name.as_str()).is_some_and(|other| other != at) {
-                return Err(Refusal::NotAWallet(name.clone()));
+                return Err(Refusal::NameTaken(name.clone()));
             }
             list.views[at].name = name.clone();
             return Ok(());
         }
-        Err(Refusal::NotAWallet(name.clone()))
+        Err(Refusal::NoSuchFile)
     }
 
     /// Outbox file `id` was written to the stick as `sha` says: it goes from the Outbox, its bytes
     /// wiped. Refused when the bytes held are not those written.
     pub(crate) fn mark_written(&mut self, id: FileId, sha: &Sha256) -> Result<(), Refusal> {
         let Some(at) = self.outbox.place(id) else {
-            return Err(Refusal::NotAWallet(Text::new()));
+            return Err(Refusal::NoSuchFile);
         };
         if sha256(self.outbox.bytes[at].expose()) != sha.0 {
-            return Err(Refusal::NotAWallet(self.outbox.views[at].name.clone()));
+            return Err(Refusal::OtherBytes(self.outbox.views[at].name.clone()));
         }
         self.outbox.remove(at);
         Ok(())
@@ -246,8 +333,15 @@ impl Files {
             }
         }
         let outbox = core::mem::take(&mut self.outbox);
+        let mut marks = SecretOut::default();
         for (view, bytes) in outbox.views.into_iter().zip(outbox.bytes) {
+            if view.secret {
+                marks.0.push(Text::of(view.name.as_str()));
+            }
             into.put_file(FileBox::Outbox, view.name, bytes);
+        }
+        if !marks.0.is_empty() {
+            into.put(SECRET_OUT, &marks);
         }
     }
 }

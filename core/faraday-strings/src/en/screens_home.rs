@@ -64,6 +64,9 @@ macro_rules! words_screens_home {
     home_all_keys: "All keys",
     /// The heading over the session pane's group of what waits.
     session_group_waiting: "Waiting",
+    /// The session pane's Files row (`main`'s `files_count`). `{}`: the count, the noun
+    /// (`compact_file_count_one` or `_many`), where they go or come from (`medium_*_inline`).
+    session_files_count: "{} {} {}",
     /// The heading over the session pane's group of wallets.
     session_group_wallets: "Wallets",
     /// The heading over the session pane's group of keys.

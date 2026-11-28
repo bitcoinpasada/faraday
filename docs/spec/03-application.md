@@ -600,6 +600,7 @@ pub mod session {
         Vault(Text),    // a vault's own wallet: the vault's name
         Named(Text),    // anything else, as read: a file's name, a search
     }
+    /// `secret` is the person's hold (F129): set only by a `PutOutbox` that says `secret: true`.
     pub struct FileView { pub id: FileId, pub name: Text, pub kind: FileKind, pub secret: bool }
     /// What a held file is, as the file classification (section 09 §4.3, `faraday-secrets`) reads it:
     /// `main`'s `wallet::FileKind`, variant for variant.
@@ -659,7 +660,9 @@ the session. **Decision: a wallet's source is one typed value, `WalletSource`.**
 source is text that the adding code sometimes words ("Made here"), and an update forms no text
 (A30); `present` words each variant, and Spend from a backup and Seeds match the typed ones.
 Turned down: `main`'s pair of a source text and an `Origin`, whose statement case would be wording
-formed in `update`. A `FileView` is public data only: its name, kind and whether it holds a
+formed in `update`. A `PutOutbox` with `secret: false` whose bytes read as a secret is refused
+(`Refusal::SecretNotHeld`), as `main`'s `put_item` dropped one; a held one is kept with
+`FileView::secret` set, and its mark is carried across a lock beside the Outbox. A `FileView` is public data only: its name, kind and whether it holds a
 secret, never its bytes or any text read from them; the bytes are taken by a change. Text read
 lossily from a file's bytes (to show it) is kept only for a file of a kind that holds no secret,
 in the state of the feature that shows it, and never in `FileView`. `View::clock`'s `offset_secs`
@@ -748,7 +751,7 @@ The session's changes, from the inventory's uses (`features/wallets.md`, `add-ke
 | `Sign` | wallet, PSBT (`Bytes`), the spend's MuSig2 round (`Option<faraday_psbt::MusigSession>`) | after the session's sign job, `Result<Signed, Refusal>`: the PSBT and the round, moved back |
 | `Draw` | what for, how many bytes | `Result<Bytes, NoRandomness>`: `n` bytes, one pooled answer for every 32, at most 26 answers |
 | `Seed`, `AddOwn` | the adapter's entropy; the person's own accumulator | `()` |
-| `PutOutbox`, `TakeFile`, `RemoveFile`, `RenameFile`, `MarkWritten` | the file's bytes (`Bytes`) | `Result<FileId, Refusal>`; `TakeFile` the bytes |
+| `PutOutbox`, `TakeFile`, `RemoveFile`, `RenameFile`, `MarkWritten` | the file's bytes (`Bytes`); `PutOutbox` also `secret: bool`, the person's hold (F129, "Hold to save without encryption") | `Result<FileId, Refusal>`; `TakeFile` the bytes |
 | `Hold`, `Release` | key and copy written | `()` |
 
 ```rust
@@ -791,6 +794,10 @@ sets the step running. The session's update checks the policy against its keys a
 Check; `Err(Unconfirmed(c))` keeps it on Keys with the confirm sheet open, whose Confirm sends
 `ConfirmWallet(c)` (F254: a wallet of several keys comes in only through the sheet that shows its
 keys); any other `Err` stays on Keys with the refusal shown.
+
+**Open:** the move of an empty session to another network (`Follow` on a session with no key and
+no wallet, as `main`'s `Session::follow` did) is not built: the session refuses a wallet or a
+`Follow` of another kind of network. It needs the runtime's mode change (05 §7.8).
 
 **Signing with a MuSig2 round.** Sign here in Spend sends
 `change(session::Sign { wallet, psbt, round: state.musig.take() }, Signing { spend, ticket }, Own::Signed)`.

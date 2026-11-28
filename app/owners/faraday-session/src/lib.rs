@@ -14,6 +14,7 @@ mod msg;
 mod page;
 mod present;
 mod random;
+mod secret_text;
 mod state;
 mod store;
 mod update;
@@ -35,5 +36,5 @@ pub use update::Refusal;
 pub struct Session;
 
 pub const JOBS: &[JobKind] = &[JobKind("session.sign")];
-pub const CARRY: &[CarryName] = &[];
+pub const CARRY: &[CarryName] = &[files::SECRET_OUT];
 pub const ANCHORS: &[Anchor] = &[];

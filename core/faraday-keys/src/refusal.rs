@@ -75,4 +75,30 @@ pub enum Refusal {
     /// fingerprint): the MuSig2 check matches one participant to each
     /// master fingerprint, so a second account of one seed never signs.
     MuSigOneSeed,
+    /// A file was named as another file of its list is: the name asked for.
+    NameTaken(Text),
+    /// No file or wallet is held under the handle asked for.
+    NoSuchFile,
+    /// The bytes held are not the bytes the stick says it wrote: the file's name.
+    OtherBytes(Text),
+    /// Signing is not available in this build.
+    SigningUnavailable,
+    /// A file read as a secret was put in the Outbox without the person's hold (F129).
+    SecretNotHeld,
+}
+
+impl Refusal {
+    /// The sentence a screen shows for the refusals about files and signing; the others are
+    /// worded where they are shown.
+    pub fn file_text(&self) -> Option<Text> {
+        use faraday_strings::EN;
+        Some(match self {
+            Refusal::NameTaken(n) => Text::fill(EN.wallet_file_name_taken, &[n]),
+            Refusal::NoSuchFile => Text::of(EN.wallet_no_such_file),
+            Refusal::OtherBytes(n) => Text::fill(EN.wallet_file_other_bytes, &[n]),
+            Refusal::SigningUnavailable => Text::of(EN.wallet_signing_unavailable),
+            Refusal::SecretNotHeld => Text::of(EN.wallet_file_secret_not_held),
+            _ => return None,
+        })
+    }
 }

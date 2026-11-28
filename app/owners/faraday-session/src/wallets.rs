@@ -11,6 +11,7 @@ use faraday_kernel::{AtLock, Holds, WalletId};
 use faraday_keys::{Keys, Refusal};
 use faraday_text::Text;
 
+use crate::secret_text;
 use crate::store::Store;
 
 /// What the session keeps of a wallet beside what it shows: its descriptor as the same wallet
@@ -115,7 +116,7 @@ impl Wallets {
         });
         self.views.push(WalletView {
             id,
-            name: named(c, name.as_ref()),
+            name: named(name.as_ref()),
             policy,
             source,
             checked: false,
@@ -173,11 +174,11 @@ impl Wallets {
         true
     }
 
-    pub(crate) fn rename(&mut self, c: &Compute, id: WalletId, name: &Text) -> bool {
+    pub(crate) fn rename(&mut self, id: WalletId, name: &Text) -> bool {
         let Some(at) = self.place(id) else {
             return false;
         };
-        self.views[at].name = named(c, Some(name));
+        self.views[at].name = named(Some(name));
         true
     }
 
@@ -254,33 +255,26 @@ impl AtLock for Wallets {
 }
 
 /// The name a wallet is held under: one line, cut at the most a name keeps, and none (the default
-/// name, which `present` words) for a name that reads as a secret (`main`'s `safe_name`).
-fn named(c: &Compute, name: Option<&Text>) -> Text {
+/// name, which `present` words) for a name that reads as a secret (`main`'s `safe_name`). The
+/// check reads the name as given and its one-line form, before the cut: a phrase cut to 64
+/// bytes is no longer a phrase to the parser, and its words would stay as the name. A name too
+/// long for the field, or holding seed words or an extended private key anywhere, is not kept.
+fn named(name: Option<&Text>) -> Text {
     let Some(name) = name else {
         return Text::new();
     };
-    let line = wallet_name(name.as_str());
-    if line.len() >= 26 && reads_as_secret(c, &line) {
+    let raw = name.as_str();
+    let line = faraday_intake::wallet::one_line(raw);
+    if secret_text::too_long(raw) {
         return Text::new();
     }
-    Text::of(&line)
-}
-
-/// A name that is seed words or an extended private key. `main` ran the text check of what a
-/// name may hold; that check is not built (`faraday-secrets`), so this holds the two cases a
-/// wallet file's name has carried.
-fn reads_as_secret(c: &Compute, line: &str) -> bool {
-    use faraday_bip::bip39::Language;
-    let words = Language::ALL
-        .iter()
-        .any(|lang| faraday_keys::words::parse(c, *lang, line).is_ok());
-    let first = line.split_whitespace().next().unwrap_or("");
-    words
-        || [
-            "xprv", "yprv", "zprv", "tprv", "uprv", "vprv", "Yprv", "Zprv", "Uprv", "Vprv",
-        ]
-        .iter()
-        .any(|p| first.starts_with(p))
+    // A name under 26 bytes is no key or seed (the shortest is 12 words).
+    for text in [raw, &*line] {
+        if text.trim().len() >= 26 && secret_text::may_hold_secret(text) {
+            return Text::new();
+        }
+    }
+    Text::of(&wallet_name(&line))
 }
 
 /// A wallet or a PSBT of another network kind is refused: the network is the mode's, fixed for a
