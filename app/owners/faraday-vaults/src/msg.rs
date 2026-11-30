@@ -27,6 +27,15 @@ pub enum Msg {
     Removed,
     #[withheld]
     Given(ChangeId, AnyChange),
+    /// The codes screen is opened over the vaults open (the frame's `Page::Codes`).
+    #[withheld]
+    Codes,
+    /// A row of the codes screen opened: the entry, in its vault, on its own page.
+    #[withheld]
+    OpenEntry(faraday_keys::vault::VaultId, usize),
+    /// Add an entry, asked on the codes screen: the entry form of the vault last shown.
+    #[withheld]
+    AddEntry,
     /// An edit of an open vault the contents page asked for: made here, where the store is, and
     /// counted.
     #[withheld]

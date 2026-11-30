@@ -7,6 +7,8 @@ pub enum Model<'s> {
     List(faraday_vault_list::Model<'s>),
     Unlock(faraday_vault_unlock::Model<'s>),
     Contents(faraday_vault_contents::Model<'s>),
+    /// One-time codes, over the vaults open.
+    Codes(faraday_totp::Model<'s>),
 }
 
 /// The vault area's sheets over a page, as 06 §4.2's `Over::Vaults` holds them: the contents'

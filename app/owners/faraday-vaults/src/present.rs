@@ -24,6 +24,10 @@ impl Present for Vaults {
                 show,
             ));
         }
+        // The codes screen is over the contents page under it.
+        if state.totp.is_up() {
+            return Model::Codes(faraday_totp::Totp::present(&state.totp, view, show));
+        }
         // The open vault's contents, once Unlock has kept it or View contents opened it.
         if state.contents.is_up() {
             return Model::Contents(faraday_vault_contents::VaultContents::present(

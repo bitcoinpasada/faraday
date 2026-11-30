@@ -297,7 +297,7 @@ pub struct State {
     #[lock(kept)]
     pub(crate) seal: faraday_vault_seal::State,
     #[lock(kept)]
-    totp: faraday_totp::State,
+    pub(crate) totp: faraday_totp::State,
     #[lock(kept)]
     gpg: faraday_gpg::State,
     /// The vaults open now, wiped at a lock.

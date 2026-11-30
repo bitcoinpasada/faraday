@@ -13,6 +13,9 @@ impl faraday_present::Page for Vaults {
             Model::Contents(contents) => ui.within(Press::Contents, |ui| {
                 faraday_vault_contents::VaultContents::draw(contents, ui);
             }),
+            Model::Codes(codes) => ui.within(Press::Totp, |ui| {
+                faraday_totp::Totp::draw(codes, ui);
+            }),
             Model::Unlock(unlock) => ui.within(Press::Unlock, |ui| {
                 faraday_vault_unlock::VaultUnlock::draw(unlock, ui);
             }),

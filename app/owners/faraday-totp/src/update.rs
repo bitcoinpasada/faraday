@@ -1,3 +1,4 @@
+use faraday_crypto::work::Work;
 use faraday_kernel::shared::Changed;
 use faraday_kernel::{Carried, Ctx, Effects, FactsChanged, Feature, Notice, Public, View, vaults};
 use faraday_keys::session::{Part, Reveal};
@@ -119,6 +120,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::Search => state.place.typing = true,
         Press::SearchClear => state.place.query.clear(),
         Press::SetTime => return Effects::none().out(Out::SetTime),
+        Press::Add => return Effects::none().out(Out::Add),
         Press::Back => leave(state),
     }
     Effects::none()
@@ -210,8 +212,6 @@ fn made(
     hidden: bool,
     named: bool,
 ) -> Option<Row> {
-    // The token for costly work: a code is one HMAC, taken here and never at drawing.
-    let _c = cx.compute;
     let store = cx.view.vaults.open();
     let t = store.totp(
         id,
@@ -221,12 +221,16 @@ fn made(
     )?;
     let r = store.records(id).get(i)?;
     let code = match t.code {
-        Ok(Some(s)) => Code::Code {
-            counter: now.map_or(0, |n| n / s.period.max(1)),
-            grouped: s.grouped,
-            left: s.left,
-            period: s.period,
-        },
+        Ok(Some(s)) => {
+            // A code is one HMAC, made here and never at drawing.
+            cx.compute.count(Work::TotpCode);
+            Code::Code {
+                counter: now.map_or(0, |n| n / s.period.max(1)),
+                grouped: s.grouped,
+                left: s.left,
+                period: s.period,
+            }
+        }
         Ok(None) if hidden => Code::Hidden,
         Ok(None) => Code::NoClock,
         Err(NotTotp::Hotp) => Code::Hotp,

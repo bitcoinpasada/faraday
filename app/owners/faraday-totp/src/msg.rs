@@ -33,6 +33,8 @@ pub enum Out {
     OpenEntry(VaultId, usize),
     /// "Set the time": the settings owner's page, opened first when no clock was checked.
     SetTime,
+    /// "Add an entry": the entry form of the vault last shown (Inside a vault's, which saves it).
+    Add,
 }
 
 /// What a press on this feature's page sends.
@@ -46,6 +48,8 @@ pub enum Press {
     SearchClear,
     /// Set the time, the top row's button.
     SetTime,
+    /// Add an entry.
+    Add,
     /// Leave the codes screen.
     Back,
 }

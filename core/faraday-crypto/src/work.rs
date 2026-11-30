@@ -62,6 +62,8 @@ pub enum Work {
     /// A key's signing context randomized from a blind: an
     /// elliptic-curve multiplication.
     Blind,
+    /// A one-time code made: one HMAC of the entry's TOTP secret.
+    TotpCode,
 }
 
 /// The token a costly function takes: proof that its caller may do

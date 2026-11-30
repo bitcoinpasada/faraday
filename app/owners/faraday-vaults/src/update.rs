@@ -2,6 +2,7 @@ use faraday_kernel::vaults::{self, Change};
 use faraday_kernel::{AnyChange, ChangeId, Done, Owner};
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, Route, View, route};
 use faraday_vault::records::kind;
+use faraday_totp::Totp;
 use faraday_vault_contents::VaultContents;
 use faraday_vault_list::VaultList;
 use faraday_vault_unlock::VaultUnlock;
@@ -47,6 +48,17 @@ impl Feature for Vaults {
                 route::<VaultContents>(&mut state.contents, m, &cx)
                     .lift(Msg::Contents, contents_out)
             }
+            Msg::Totp(m) => {
+                let reader = Reader {
+                    open: &state.open,
+                    current: state.contents.current(),
+                };
+                let cx = reading(cx, &reader);
+                route::<Totp>(&mut state.totp, m, &cx).lift(Msg::Totp, totp_out)
+            }
+            Msg::Codes => open_codes(state, cx),
+            Msg::OpenEntry(id, record) => open_entry(state, id, record, cx),
+            Msg::AddEntry => add_entry(state, cx),
             Msg::Edit(id, edit) => edit_vault(state, id, *edit, cx),
             Msg::Opened(opened) => kept(state, *opened, cx),
             Msg::Removed => Effects::none(),
@@ -57,9 +69,8 @@ impl Feature for Vaults {
                 remember_short(state);
                 fx.lift(Msg::Seal, seal_out)
             }
-            // The other children's messages are theirs to fill: inside a vault, one-time codes
-            // and GPG keys.
-            Msg::Totp(_) | Msg::Gpg(_) => Effects::none(),
+            // GPG keys are another ticket's.
+            Msg::Gpg(_) => Effects::none(),
         }
     }
 
@@ -90,7 +101,8 @@ impl Feature for Vaults {
         let reading = reading(cx, &reader);
         let contents = VaultContents::notice(&mut state.contents, notice, &reading)
             .lift(Msg::Contents, contents_out);
-        closed.and(list).and(unlock).and(contents)
+        let codes = Totp::notice(&mut state.totp, notice, &reading).lift(Msg::Totp, totp_out);
+        closed.and(list).and(unlock).and(contents).and(codes)
     }
 
     fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
@@ -213,9 +225,14 @@ fn forget_closed(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         .filter(|id| !state.open.each().iter().any(|o| o.id == *id))
         .collect();
     gone.into_iter().fold(Effects::none(), |fx, id| {
-        fx.and(Vaults::update(
+        let fx = fx.and(Vaults::update(
             state,
             Msg::Contents(faraday_vault_contents::Msg::Closed(id)),
+            cx,
+        ));
+        fx.and(Vaults::update(
+            state,
+            Msg::Totp(faraday_totp::Msg::Closed(id)),
             cx,
         ))
     })
@@ -491,3 +508,79 @@ fn contents_out(out: faraday_vault_contents::Out) -> Route<Msg, Out> {
         | faraday_vault_contents::Out::OpenWallet(_) => Route::Drop,
     }
 }
+
+/// What the codes screen tells its parent: a row opens its entry; Add an entry opens the form of
+/// the vault last shown. Set the time has no way out of the vault area yet (`Top` names no page
+/// to open), so it does nothing here; the codes screen's own rule, no code without a checked
+/// clock, does not depend on it.
+fn totp_out(out: faraday_totp::Out) -> Route<Msg, Out> {
+    match out {
+        faraday_totp::Out::OpenEntry(id, record) => Route::To(Msg::OpenEntry(id, record)),
+        faraday_totp::Out::Add => Route::To(Msg::AddEntry),
+        faraday_totp::Out::SetTime => Route::Drop,
+    }
+}
+
+/// The codes screen is shown over every vault open, each with the name its tab carries. What the
+/// contents page has on show goes off the screen first, so that no secret is held under it.
+fn open_codes(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let reader = Reader {
+        open: &state.open,
+        current: state.contents.current(),
+    };
+    let reading = reading(cx, &reader);
+    let hid = VaultContents::notice(&mut state.contents, &Notice::Hide, &reading)
+        .lift(Msg::Contents, contents_out);
+    let each = state
+        .open
+        .each()
+        .iter()
+        .map(|o| (o.id, o.file.clone()))
+        .collect();
+    hid.and(Vaults::update(
+        state,
+        Msg::Totp(faraday_totp::Msg::Show(each)),
+        cx,
+    ))
+}
+
+/// A row of the codes screen: the codes screen is left and the entry is shown in its vault, on its
+/// own page, in the kind it is (`Show` starts at the first kind, and a record's page opens only in
+/// the kind it is of).
+fn open_entry(
+    state: &mut State,
+    id: faraday_keys::vault::VaultId,
+    record: usize,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    use faraday_vault_contents::{Msg as C, Press as P};
+    let left = Vaults::update(state, Msg::Totp(faraday_totp::Press::Back.into()), cx);
+    [
+        C::Show(id),
+        C::Press(P::Kind(ENTRIES)),
+        C::Press(P::Item(record)),
+    ]
+    .into_iter()
+    .fold(left, |fx, m| {
+        fx.and(Vaults::update(state, Msg::Contents(m), cx))
+    })
+}
+
+/// Add an entry, on the codes screen: it is left, and the entry form of the vault last shown is up
+/// (Inside a vault's form, so a stick in the way refuses it there). A save goes out as that
+/// page's `Out::Edit`.
+fn add_entry(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    use faraday_vault_contents::{Msg as C, Press as P};
+    let Some(id) = state.contents.current() else {
+        return Effects::none();
+    };
+    let left = Vaults::update(state, Msg::Totp(faraday_totp::Press::Back.into()), cx);
+    [C::Show(id), C::Press(P::AddKind(ENTRIES))]
+        .into_iter()
+        .fold(left, |fx, m| {
+            fx.and(Vaults::update(state, Msg::Contents(m), cx))
+        })
+}
+
+/// The contents page's kind of entries.
+const ENTRIES: usize = 2;
