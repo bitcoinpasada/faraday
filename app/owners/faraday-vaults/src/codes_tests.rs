@@ -14,6 +14,9 @@ use faraday_vault::{Cost, Record};
 
 use crate::{Msg, State, Vaults};
 
+/// The contents page's kind of entries.
+const ENTRIES: usize = 2;
+
 /// The RFC 6238 SHA-1 secret, Base32.
 const SHA1: &str = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
 
@@ -118,12 +121,98 @@ fn the_codes_screen_reads_the_open_vaults_and_opens_its_rows() {
     drive(&mut state, totp(faraday_totp::Press::Row(0)), &cx);
     assert!(!state.totp.is_up() && !state.totp.holds_a_code());
     assert!(state.contents.holds_a_secret());
-    // Opening Codes again leaves the entry's page: nothing is held under it, and back from Codes
-    // there is no page with a code row missing.
+    // Opening Codes again covers the entry's page: nothing is held under it.
     codes(&mut state, &cx);
-    assert!(!state.contents.holds_a_secret() && !state.contents.is_up());
+    assert!(!state.contents.holds_a_secret() && state.contents.is_up());
+}
+
+/// Invariant: Back from the codes screen shows the page seen before as it was seen: an entry's page with its code, with no press needed, and an entry form half typed.
+/// Regression: opening Codes left the contents page, so Back landed on the vault list and the typed form was gone.
+/// Owner: app
+#[test]
+fn back_from_the_codes_screen_returns_to_the_page_seen_before() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = cx_at(&view);
+    let (mut state, _, at) = opened(&cx);
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::Kind(ENTRIES)),
+        &cx,
+    );
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::Item(at)),
+        &cx,
+    );
+    assert!(state.contents.holds_a_secret());
+    codes(&mut state, &cx);
+    assert!(!state.contents.holds_a_secret());
+    // A second passes under the codes screen: the covered page makes no code.
+    let notice = faraday_kernel::Notice::Facts(faraday_kernel::FactsChanged::Time);
+    let _ = seen(Vaults::notice(&mut state, &notice, &cx));
+    assert!(!state.contents.holds_a_secret());
     drive(&mut state, totp(faraday_totp::Press::Back), &cx);
-    assert!(!state.totp.is_up() && !state.contents.is_up());
+    assert!(!state.totp.is_up() && state.contents.is_up());
+    assert!(state.contents.holds_a_secret());
+    // The same with an entry form half typed on the entries list.
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::ItemBack),
+        &cx,
+    );
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::Add),
+        &cx,
+    );
+    assert!(state.contents.form_is_up());
+    let key = faraday_vault_contents::Msg::Key(faraday_port::event::Key::Char('N'));
+    drive(&mut state, Msg::Contents(key), &cx);
+    codes(&mut state, &cx);
+    assert!(state.contents.form_is_up() && !state.open.from_codes);
+    drive(&mut state, totp(faraday_totp::Press::Back), &cx);
+    assert!(state.contents.is_up() && state.contents.form_is_up());
+}
+
+/// Invariant: the entries list's and an entry's TOTP codes buttons open the codes screen through the same device check as the frame's way in, and Back returns to the page they were pressed on.
+/// Regression: the vault pages had no way to the codes screen.
+/// Owner: app
+#[test]
+fn the_codes_buttons_of_the_vault_pages_open_the_gated_codes_screen() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = cx_at(&view);
+    let (mut state, _, at) = opened(&cx);
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::Kind(ENTRIES)),
+        &cx,
+    );
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::OpenCodes),
+        &cx,
+    );
+    assert!(state.totp.is_up() && !state.totp.holds_a_code() && state.totp.asked().is_some());
+    drive(&mut state, totp(faraday_totp::Press::Back), &cx);
+    assert!(!state.totp.is_up() && state.contents.is_up());
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::Item(at)),
+        &cx,
+    );
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::OpenCodes),
+        &cx,
+    );
+    let Some(gate) = state.totp.asked() else {
+        panic!("the button's Show asked the device check")
+    };
+    assert!(!state.totp.holds_a_code());
+    drive(&mut state, Msg::Totp(faraday_totp::Msg::Cleared(gate)), &cx);
+    assert!(state.totp.holds_a_code());
+    drive(&mut state, totp(faraday_totp::Press::Back), &cx);
+    assert!(state.contents.holds_a_secret());
 }
 
 /// Invariant: Add an entry on the codes screen opens the contents page's entry form, saves through it as part 3's edit (one change counted), and shows the codes screen again after a Save or a Cancel.
@@ -156,9 +245,57 @@ fn add_an_entry_from_the_codes_screen_returns_to_it_after_save_or_cancel() {
         &cx,
     );
     assert!(!state.contents.form_is_up() && state.totp.is_up());
-    // An ordinary Add on the contents page is not the codes screen's.
-    drive(&mut state, totp(faraday_totp::Press::Back), &cx);
-    assert!(!state.open.from_codes);
+    // Escape from the form an Add an entry opened returns to the codes screen as well.
+    drive(&mut state, totp(faraday_totp::Press::Add), &cx);
+    assert!(state.open.from_codes);
+    drive(
+        &mut state,
+        Msg::Contents(faraday_vault_contents::Msg::Key(
+            faraday_port::event::Key::Escape,
+        )),
+        &cx,
+    );
+    assert!(!state.contents.form_is_up() && state.totp.is_up() && !state.open.from_codes);
+}
+
+/// Invariant: the codes screen's Add flag lives only as long as its form, so an edit after the form was given up some other way stays on the contents page.
+/// Regression: the flag outlived a form ended by another entry picked, and a later save threw the person onto the codes screen.
+/// Owner: app
+#[test]
+fn the_codes_screens_add_does_not_outlive_its_form() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = cx_at(&view);
+    let (mut state, _, at) = opened(&cx);
+    codes(&mut state, &cx);
+    drive(&mut state, totp(faraday_totp::Press::Add), &cx);
+    assert!(state.open.from_codes);
+    // Another entry picked beside the form ends it.
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::Item(at)),
+        &cx,
+    );
+    assert!(!state.contents.form_is_up() && !state.open.from_codes);
+    // An ordinary Add, saved, stays on the contents page.
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::ItemBack),
+        &cx,
+    );
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::Add),
+        &cx,
+    );
+    let key = faraday_vault_contents::Msg::Key(faraday_port::event::Key::Char('N'));
+    drive(&mut state, Msg::Contents(key), &cx);
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::FormSave),
+        &cx,
+    );
+    assert!(!state.contents.form_is_up() && !state.totp.is_up() && state.contents.is_up());
+    assert_eq!(state.open.each()[0].changes, 1);
 }
 
 /// Invariant: a lock leaves no code, neither on the codes screen nor on an entry's page, each tested while it holds one.

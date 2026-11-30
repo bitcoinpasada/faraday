@@ -27,9 +27,48 @@ impl Feature for Vaults {
     }
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        let fx = step(state, msg, cx);
+        fx.and(settle(state, cx))
+    }
+
+    fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        let fx = noticed(state, notice, cx);
+        fx.and(settle(state, cx))
+    }
+
+    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
+        None
+    }
+
+    /// What the lock did with each vault goes across (05 §7.4).
+    fn carry(state: &mut State, into: &mut Carried) {
+        <faraday_vault_seal::VaultSeal as Feature>::carry(&mut state.seal, into);
+    }
+}
+
+/// What holds after each message and notice: the contents page is covered exactly while the codes
+/// screen is up (it holds no secret and makes no code then, and keeps its item and its form), and
+/// the codes screen's Add form lives only as long as its form.
+fn settle(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    if !state.contents.form_is_up() {
+        state.open.from_codes = false;
+    }
+    let over = state.totp.is_up();
+    if over == state.contents.is_covered() {
+        return Effects::none();
+    }
+    Vaults::update(
+        state,
+        Msg::Contents(faraday_vault_contents::Msg::Cover(over)),
+        cx,
+    )
+}
+
+fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    {
         match msg {
             Msg::Given(id, change) => given(state, id, change, cx),
-            Msg::Press(press) => Self::update(state, press.into(), cx),
+            Msg::Press(press) => Vaults::update(state, press.into(), cx),
             Msg::List(m) => route::<VaultList>(&mut state.list, m, cx).lift(Msg::List, list_out),
             Msg::Unlock(m) => {
                 route::<VaultUnlock>(&mut state.unlock, m, cx).lift(Msg::Unlock, unlock_out)
@@ -47,6 +86,7 @@ impl Feature for Vaults {
                             | faraday_vault_contents::Msg::Press(
                                 faraday_vault_contents::Press::FormCancel
                             )
+                            | faraday_vault_contents::Msg::Key(faraday_port::event::Key::Escape)
                     );
                 state
                     .contents
@@ -74,7 +114,11 @@ impl Feature for Vaults {
                 let cx = reading(cx, &reader);
                 route::<Totp>(&mut state.totp, m, &cx).lift(Msg::Totp, totp_out)
             }
-            Msg::Codes => open_codes(state, cx),
+            Msg::Codes => {
+                // A form left up under the codes screen is no longer the codes screen's to end.
+                state.open.from_codes = false;
+                open_codes(state, cx)
+            }
             Msg::OpenEntry(id, record) => open_entry(state, id, record, cx),
             Msg::AddEntry => add_entry(state, cx),
             Msg::Edit(id, edit) => edit_vault(state, id, *edit, cx),
@@ -91,8 +135,10 @@ impl Feature for Vaults {
             Msg::Gpg(_) => Effects::none(),
         }
     }
+}
 
-    fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    {
         // The Lock sheet reads these, never works them out: read again once a vault changed.
         if !state.seal.sealing()
             && matches!(
@@ -121,15 +167,6 @@ impl Feature for Vaults {
             .lift(Msg::Contents, contents_out);
         let codes = Totp::notice(&mut state.totp, notice, &reading).lift(Msg::Totp, totp_out);
         closed.and(list).and(unlock).and(contents).and(codes)
-    }
-
-    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
-        None
-    }
-
-    /// What the lock did with each vault goes across (05 §7.4).
-    fn carry(state: &mut State, into: &mut Carried) {
-        <faraday_vault_seal::VaultSeal as Feature>::carry(&mut state.seal, into);
     }
 }
 
@@ -518,6 +555,9 @@ fn contents_out(out: faraday_vault_contents::Out) -> Route<Msg, Out> {
         faraday_vault_contents::Out::Create => Route::To(Msg::List(
             faraday_vault_list::Msg::Press(faraday_vault_list::Press::Create),
         )),
+        // The codes screen's way in from the entries list or an entry's page: its Show asks the
+        // device check itself, as the frame's `Msg::Codes` does.
+        faraday_vault_contents::Out::OpenCodes => Route::To(Msg::Codes),
         // Where another area opens (Explore, the backup, Convert, Wallets): the frame has no way
         // to open them from a vault yet, so none opens.
         faraday_vault_contents::Out::OpenKey(_)
@@ -545,27 +585,16 @@ fn totp_out(out: faraday_totp::Out) -> Route<Msg, Out> {
 }
 
 /// The codes screen is shown over every vault open, each with the name its tab carries. The
-/// contents page is left first, as a change of page leaves it, so that no secret is held under the
-/// codes screen and none is missing when it is back.
+/// contents page stays as it is under it (its item, its form), with no secret held (`settle`),
+/// and is as it was when the codes screen is left.
 fn open_codes(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    let reader = Reader {
-        open: &state.open,
-        current: state.contents.current(),
-    };
-    let reading = reading(cx, &reader);
-    let hid = VaultContents::notice(&mut state.contents, &Notice::Left, &reading)
-        .lift(Msg::Contents, contents_out);
     let each = state
         .open
         .each()
         .iter()
         .map(|o| (o.id, o.file.clone()))
         .collect();
-    hid.and(Vaults::update(
-        state,
-        Msg::Totp(faraday_totp::Msg::Show(each)),
-        cx,
-    ))
+    Vaults::update(state, Msg::Totp(faraday_totp::Msg::Show(each)), cx)
 }
 
 /// A row of the codes screen: the codes screen is left and the entry is shown in its vault, on its

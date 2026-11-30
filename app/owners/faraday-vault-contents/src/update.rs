@@ -99,6 +99,12 @@ fn updated(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Msg::Refresh => find(state, cx),
             // A sheet the copy put up is not covered by the Load sheet an unlock offers.
             Msg::Offer(_) if state.copy.sheet.is_some() || state.copy.hold.is_some() => {}
+            Msg::Cover(covered) => {
+                state.place.covered = covered;
+                if covered {
+                    state.hide_secrets();
+                }
+            }
             Msg::Offer(id) => {
                 state.hide_secrets();
                 return loading::offer(state, id, cx);
@@ -353,6 +359,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         }
         Press::Eye(which) => return eye(state, which),
         Press::SetTime => return Effects::none().out(Out::SetTime),
+        Press::OpenCodes => return Effects::none().out(Out::OpenCodes),
         Press::Search => {
             if kinds::searchable(state.place.category) {
                 state.place.typing = true;

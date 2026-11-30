@@ -24,6 +24,10 @@ pub enum Msg {
     /// The page is shown for a vault already open (View contents).
     #[withheld]
     Show(VaultId),
+    /// Another page covers this one (the codes screen) or no longer does: while it does, no
+    /// secret and no code is held, and what is typed or shown otherwise stays as it was.
+    #[withheld]
+    Cover(bool),
     /// The records changed under the page: what costly work found is made again.
     Refresh,
     /// The device check cleared the press that would show a secret.
@@ -82,6 +86,9 @@ pub enum Out {
     OpenWallet(WalletId),
     /// "Set the time": the settings owner's page, from an entry's code row with no clock checked.
     SetTime,
+    /// "TOTP codes": the codes screen, from the entries list or an entry's page. It asks the
+    /// device check itself.
+    OpenCodes,
     /// An edit of this open vault, for the vault composite to make and count. It may hold typed
     /// secrets, so it is withheld.
     #[withheld]
@@ -174,6 +181,8 @@ pub enum Press {
     FormCancel,
     /// The entry's code row, with no clock checked: Set the time.
     SetTime,
+    /// The entries list's or an entry's TOTP codes button: the codes screen.
+    OpenCodes,
     /// Delete the record shown: acts when held.
     HoldDelete,
     /// The key or wallet shown loads at unlock, or no longer does.

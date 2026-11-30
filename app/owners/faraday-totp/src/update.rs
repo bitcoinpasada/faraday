@@ -52,7 +52,11 @@ impl Feature for Totp {
             // The screen is no longer shown: no code is kept.
             Notice::Left => leave(state),
             // Every code comes off the screen at once; the next press brings them back.
-            Notice::Hide => state.held.hide_codes(),
+            // The device check answers again before any is made: a device may be held now.
+            Notice::Hide => {
+                state.held.hide_codes();
+                state.place.cleared = false;
+            }
             // A vault's records changed or it closed: the codes are made again.
             Notice::Shared(Changed::Vaults(
                 vaults::Changed::Edited(_) | vaults::Changed::Closed(_),
@@ -96,6 +100,11 @@ fn shown(state: &mut State, each: Vec<(VaultId, Text)>) -> Effects<Msg, Out> {
     if !state.place.up {
         return Effects::none();
     }
+    ask(state)
+}
+
+/// The device check is asked for the codes, and none is made before it answers.
+fn ask(state: &mut State) -> Effects<Msg, Out> {
     state.place.gates += 1;
     let gate = Gate(state.place.gates);
     state.place.waiting = Some(gate);
@@ -125,10 +134,19 @@ fn rebuild(state: &mut State, cx: &Ctx<'_>) {
 
 fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     // A press after the codes were hidden brings them back, and does what it was for.
+    let mut asked = Effects::none();
     if state.held.hidden && state.place.up && !matches!(press, Press::Back | Press::SetTime) {
         state.held.hidden = false;
+        // A Hide took the device check's answer with it: no code is made before a new one.
+        if !state.place.cleared && state.place.waiting.is_none() {
+            asked = ask(state);
+        }
         refresh(state, cx);
     }
+    asked.and(pressed_on(state, press))
+}
+
+fn pressed_on(state: &mut State, press: Press) -> Effects<Msg, Out> {
     match press {
         Press::Row(i) => {
             let row = state

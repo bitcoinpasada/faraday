@@ -432,3 +432,26 @@ fn no_code_is_made_before_the_device_check_clears_the_show() {
     let _ = seen(Totp::update(&mut state, Msg::Cleared(*gate), &cx));
     assert!(state.holds_a_code());
 }
+
+/// Invariant: after a Hide the next press asks the device check again, and no code is made until it answers.
+/// Regression: a Hide kept the device check's old answer, so a press made every code again while the capture device that caused the Hide was still held.
+/// Owner: app
+#[test]
+fn no_code_is_made_after_a_hide_until_the_device_check_answers_again() {
+    let h = three();
+    let mut state = State::new();
+    let _ = show(&h, &mut state, Some(59));
+    assert!(state.holds_a_code());
+    let cx = cx_at(&h, Some(59));
+    let _ = seen(Totp::notice(&mut state, &Notice::Hide, &cx));
+    assert!(!state.holds_a_code());
+    let outs = seen(Totp::update(&mut state, Msg::Press(Press::Search), &cx)).outs;
+    let [Out::Reveal(gate)] = outs.as_slice() else {
+        panic!("the press asked the device check again")
+    };
+    assert!(!state.holds_a_code());
+    tick(&h, &mut state, Some(60));
+    assert!(!state.holds_a_code());
+    let _ = seen(Totp::update(&mut state, Msg::Cleared(*gate), &cx));
+    assert!(state.holds_a_code());
+}

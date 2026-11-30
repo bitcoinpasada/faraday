@@ -33,6 +33,8 @@ pub struct Place {
     /// What a form, a prompt, a saving panel or a signing page puts over the item: while it is
     /// up no secret is on show (`area.rs:1258-1271`).
     pub(crate) aside: bool,
+    /// Another page (the codes screen) is over this one: no secret is held until it is gone.
+    pub(crate) covered: bool,
     /// Add's panel of what the session can save (a key or a wallet) is up in the kind shown.
     pub(crate) saving: bool,
     /// What costly work found about the shown vault's records, for the frame.
@@ -378,6 +380,11 @@ impl State {
             || AtLock::holds(&self.copy).typed
     }
 
+    /// Whether another page (the codes screen) is over this one.
+    pub fn is_covered(&self) -> bool {
+        self.place.covered
+    }
+
     /// Whether a form is up over the page.
     pub fn form_is_up(&self) -> bool {
         self.forms.form.is_some()
@@ -427,6 +434,7 @@ impl State {
         self.is_up()
             && self.place.item == Some(record)
             && !self.place.aside
+            && !self.place.covered
             && !self.sheet_is_up()
             && self.loads.prompt.is_none()
     }

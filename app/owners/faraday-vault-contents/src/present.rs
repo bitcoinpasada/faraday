@@ -238,6 +238,16 @@ fn list<'s>(
         .collect();
     blocks.push(Block::Rows(kinds_shown));
     add_rows(state, view, id, s, blocks);
+    // The codes of every entry in the open vaults, beside Add an entry (`main`'s list).
+    if p.category == 2 {
+        blocks.push(Block::Buttons(vec![button(
+            state,
+            view,
+            s.vault_totp_codes,
+            Style::Tonal,
+            Press::OpenCodes,
+        )]));
+    }
     if kinds::searchable(p.category) {
         blocks.push(Block::Field(FieldModel {
             label: Some(Shown::plain(match p.category {
@@ -618,6 +628,16 @@ fn item<'s>(
                 show_as_qr(state, view, (id, i), s, blocks);
             }
         }
+    }
+    // An entry with a TOTP secret leads to the codes of every entry (`main`'s entry action).
+    if r.kind() == kind::ENTRY && r.has(field::TOTP) {
+        blocks.push(Block::Buttons(vec![button(
+            state,
+            view,
+            s.vault_totp_codes,
+            Style::Text,
+            Press::OpenCodes,
+        )]));
     }
     match r.kind() {
         kind::KEY => key_actions(state, view, (id, i), r, s, blocks),
