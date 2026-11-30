@@ -64,6 +64,8 @@ enum Msg {
     Move(u8),
     /// The settings owner's mode moved to, as `Root::mode_moved` gives it.
     Moved(u8),
+    /// A move whose item sits behind more messages than a cascade may dispatch.
+    MoveBehindCascade(u8),
 }
 
 impl Message for Msg {
@@ -355,6 +357,13 @@ impl<P: Place> Feature for Probe<P> {
             Msg::Open => Effects::none().out(Top::Open),
             Msg::Lock(lock) => Effects::none().out(Top::Lock(lock)),
             Msg::Move(mode) => Effects::none().out(Top::ModeMove(mode)),
+            Msg::MoveBehindCascade(mode) => {
+                let mut fx = Effects::none();
+                for _ in 0..crate::queue::CASCADE_BOUND {
+                    fx = fx.then(Msg::Loop);
+                }
+                fx.out(Top::ModeMove(mode))
+            }
             Msg::Moved(mode) => {
                 log(format!("{name}:Moved({mode})"));
                 Effects::none()
@@ -2032,4 +2041,23 @@ fn a_move_from_the_session_locks_after_the_mode_is_given_and_the_next_build_bega
     assert_eq!(runtime.generation, before + 1);
     assert_eq!(runtime.started, faraday_kernel::Started::Moved);
     assert!(log.contains(&"app:started moved".to_string()));
+}
+
+/// Invariant: A move whose cascade reaches the bound before its item runs still gives the settings owner its mode and restarts in it.
+/// Regression: The settings owner's message queued as a plain message is dropped at the bound while the lock is carried on, so the device restarts as a move in the mode it was in.
+/// Owner: runtime
+#[test]
+fn a_move_past_the_cascade_bound_still_gives_its_mode_before_the_lock() {
+    let mut runtime = started(Device::new());
+    let before = runtime.generation;
+    send(&mut runtime, Addr::Session(Msg::MoveBehindCascade(2)));
+    assert_eq!(runtime.generation, before);
+    take_log();
+    send(&mut runtime, Addr::App(Msg::Look));
+    let log = take_log();
+    let at = |what: &str| log.iter().position(|line| line == what);
+    assert!(at("settings:Moved(2)").is_some());
+    assert!(at("settings:Moved(2)") < at("settings:carry"));
+    assert_eq!(runtime.generation, before + 1);
+    assert_eq!(runtime.started, faraday_kernel::Started::Moved);
 }

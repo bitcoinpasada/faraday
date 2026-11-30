@@ -860,7 +860,9 @@ queued lock (R27), and `Started::Moved` (no Locked sheet). Not built: the carry 
 §7.4 and the features that send `Follow` (no feature on `next` adds a wallet, takes a cosigner's key
 or opens a PSBT yet, so the first of them to be built gets the first carry row; one with no row
 stays refused, A36); and the products' `Root::mode`, which reads no carried mode yet, so a move
-restarts in the mode in use until it does.
+restarts in the mode in use until it does. It must read the carried mode before the first feature
+that sends `Follow` is built; until then a build that began as `Moved` answers no `Moves` (the
+refusal naming both networks), so a move never repeats.
 
 **Signing with a MuSig2 round.** Sign here in Spend sends
 `change(session::Sign { wallet, psbt, round: state.musig.take() }, Signing { spend, ticket }, Own::Signed)`.

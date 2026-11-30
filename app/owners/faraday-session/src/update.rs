@@ -110,6 +110,9 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         Change::ConfirmWallet(_) if state.moving() => {
             answer(id, session::Done::ConfirmWallet(Err(KeyRefusal::Moving)))
         }
+        Change::AddKept(_) if state.moving() => {
+            answer(id, session::Done::AddKept(Err(KeyRefusal::Moving)))
+        }
         Change::AddKey(add) => {
             let added = state.store.add(cx.compute, add.key, add.passphrase);
             let came = added.as_ref().ok().copied();
@@ -259,7 +262,8 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         // The network is the mode's, fixed for a build of the scope: the same kind of network
         // is no move, another kind is refused (`wallets::follow`).
         Change::Follow(follow) => {
-            let followed = crate::wallets::followed(state, &cx.view.mode, follow.0);
+            let followed =
+                crate::wallets::followed(state, &cx.view.mode, cx.view.started, follow.0);
             let mode = match followed {
                 Ok(session::Followed::Moves(network)) => cx.view.mode.offered.of_network(network),
                 _ => None,

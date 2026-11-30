@@ -1604,17 +1604,38 @@ fn a_session_that_holds_something_or_cannot_go_there_is_refused_naming_both_netw
     let fx = follow(&mut with_file, &cx, 3, Network::Testnet);
     assert_eq!(follow_answer(&fx), refused);
 
-    // Practice, whose network is Testnet, asked for Mainnet.
+    // Practice whose product offers Mainnet: only the Practice check refuses the move.
     let demo = TestView::demo();
-    let demo_cx = demo.ctx();
-    let mut practice = started(&demo);
-    let fx = follow(&mut practice, &demo_cx, 4, Network::Mainnet);
+    let practice = started(&demo);
+    let mode = faraday_kernel::Mode {
+        offered: faraday_kernel::Modes::new(&[0, 1, 2, 3, 4]),
+        ..demo.ctx().view.mode
+    };
+    assert!(mode.practice);
     assert_eq!(
-        follow_answer(&fx),
+        crate::wallets::followed(
+            &practice,
+            &mode,
+            faraday_kernel::Started::Power,
+            Network::Mainnet
+        ),
         Err(Refusal::Network {
             offered: Network::Mainnet,
             loaded: Network::Testnet
         })
+    );
+
+    // A build that began as a move moves no further.
+    let fresh = started(&view);
+    let mode = view.ctx().view.mode;
+    assert_eq!(
+        crate::wallets::followed(
+            &fresh,
+            &mode,
+            faraday_kernel::Started::Moved,
+            Network::Testnet
+        ),
+        refused
     );
 
     // The device offers Mainnet and Testnet, not this one: the demo offers no Mainnet either.
@@ -1624,7 +1645,27 @@ fn a_session_that_holds_something_or_cannot_go_there_is_refused_naming_both_netw
         ..view.ctx().view.mode
     };
     assert_eq!(
-        crate::wallets::followed(&empty, &mode, Network::Testnet),
+        crate::wallets::followed(
+            &empty,
+            &mode,
+            faraday_kernel::Started::Power,
+            Network::Testnet
+        ),
         refused
     );
+}
+
+/// Invariant: The session's answer to `Follow` comes before its move in the effects it returns, so the asker reads `Moves` and keeps its item before the lock drops the scope.
+/// Regression: `.out(Top::ModeMove)` ahead of the answer queues the lock ahead of the asker's reply, which the lock drops unread.
+/// Owner: app
+#[test]
+fn the_answer_to_a_move_comes_before_the_move() {
+    use faraday_app_test::Kind;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let fx = follow(&mut state, &cx, 1, faraday_bip::keys::Network::Testnet);
+    let done = fx.order.iter().position(|k| *k == Kind::Done);
+    let moved = fx.order.iter().position(|k| *k == Kind::Out);
+    assert!(done.is_some() && moved.is_some() && done < moved);
 }

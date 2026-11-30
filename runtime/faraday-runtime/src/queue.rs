@@ -65,7 +65,7 @@ pub(crate) enum Item<R: Root> {
     Wind,
     /// An empty session's move: the lock that restarts the scope in the mode moved to, queued
     /// behind the asker's answer and the settings owner's mode (R27).
-    Move,
+    Move(u8),
 }
 
 pub(crate) struct Queue<R: Root> {
@@ -119,7 +119,7 @@ impl<R: Root> Queue<R> {
         let outside = |item: &Item<R>| match item {
             Item::Msg(addr) | Item::Owed(addr) => !in_scope::<R>(addr.part()),
             Item::Notice(part, _) => !in_scope::<R>(*part),
-            Item::Wind | Item::Move => false,
+            Item::Wind | Item::Move(_) => false,
         };
         self.items.retain(outside);
         self.carried.retain(outside);
@@ -168,7 +168,7 @@ impl<R: Root> Runtime<R> {
                 Item::Msg(addr) | Item::Owed(addr) => self.dispatch(addr),
                 Item::Notice(part, pending) => self.dispatch_notice(part, pending),
                 Item::Wind => self.lock_next(),
-                Item::Move => self.begin_move(),
+                Item::Move(mode) => self.begin_move(mode),
             }
         }
     }
@@ -212,7 +212,7 @@ impl<R: Root> Runtime<R> {
             match item {
                 Item::Owed(addr) => self.queue.carried.push_back(Item::Owed(addr)),
                 Item::Wind => self.queue.carried.push_back(Item::Wind),
-                Item::Move => self.queue.carried.push_back(Item::Move),
+                Item::Move(mode) => self.queue.carried.push_back(Item::Move(mode)),
                 _ => {}
             }
         }

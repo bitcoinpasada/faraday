@@ -167,14 +167,16 @@ impl<R: Root> Runtime<R> {
             return;
         }
         self.moving = true;
-        let addr = self.root.mode_moved(mode);
-        self.queue.push(Item::Msg(addr));
-        self.queue.push(Item::Move);
+        // The mode rides in the item, so a cascade past the bound (R8) carries it with the move.
+        self.queue.push(Item::Move(mode));
     }
 
     /// The move's lock item reached the front: a sealing lock that carries the moved entry.
-    pub(crate) fn begin_move(&mut self) {
+    pub(crate) fn begin_move(&mut self, mode: u8) {
         if self.phase == Phase::Running && self.moving {
+            // The settings owner takes the mode first, handled here and not queued (R27).
+            let addr = self.root.mode_moved(mode);
+            self.dispatch(addr);
             self.begin_lock(Lock {
                 seal: true,
                 idle: false,
