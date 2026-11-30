@@ -175,7 +175,7 @@ impl StretchJob {
     }
 
     /// A vault to make (`faraday_vault::file::create`): the root group's
-    /// UUID `id`, named `label`, at `cost`, under one
+    /// UUID `id`, named `label` ("Vault" when empty), at `cost`, under one
     /// `passphrase`, moved in, with `random` drawn for the seal and `now`
     /// the time of the first seal.
     pub fn make(
@@ -269,6 +269,12 @@ impl StretchJob {
                 now,
             } => {
                 document = made;
+                // A vault with no name is labelled "Vault" in its own document.
+                let label = if label.is_empty() {
+                    Text::of(faraday_strings::EN.vaults_vault)
+                } else {
+                    label
+                };
                 Out::Made(fv::file::create_holding(
                     c,
                     id,

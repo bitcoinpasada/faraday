@@ -28,6 +28,8 @@ pub enum Msg {
     Used(usize, SecretText, f32),
     /// What this computer has free, MiB, when it says.
     Memory(Option<u32>),
+    /// What this computer has free at the press of Create, MiB, when it says.
+    Checked(Option<u32>),
     /// The randomness a make draws.
     #[withheld]
     Drew(Result<Bytes, NoRandomness>),

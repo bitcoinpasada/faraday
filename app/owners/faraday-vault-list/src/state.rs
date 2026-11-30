@@ -2,6 +2,7 @@ use faraday_crypto::Zeroizing;
 use faraday_kernel::{AtLock, Holds, View};
 use faraday_port::bytes::Bytes;
 use faraday_text::Text;
+use faraday_text::secret::SecretText;
 use faraday_vault::file::Error;
 
 use crate::form::Create;
@@ -14,6 +15,9 @@ pub struct State {
     pub(crate) create: Create,
     #[lock(kept)]
     pub(crate) waiting: Waiting,
+    /// The passphrase a vault being made is written under, taken at the press.
+    #[lock(kept)]
+    pub(crate) pending: Pending,
     /// What this computer says it has free, MiB: `None` while it has not said.
     #[lock(public)]
     pub(crate) free_mib: Option<u32>,
@@ -30,6 +34,7 @@ impl State {
         State {
             create: Create::none(),
             waiting: Waiting::default(),
+            pending: Pending::default(),
             free_mib: None,
             making: None,
             failed: None,
@@ -59,6 +64,38 @@ pub(crate) struct Making {
     pub(crate) typed: Text,
     /// A key file is drawn for it.
     pub(crate) key: bool,
+    /// The cost it is made at, fixed at the press.
+    pub(crate) cost: faraday_vault::Cost,
+}
+
+/// The passphrase of the vault being made, copied at the press and moved into the job when the
+/// randomness arrives; a lock, a page left or any failure wipes it.
+#[derive(Default)]
+pub(crate) struct Pending {
+    pub(crate) phrase: Option<SecretText>,
+}
+
+impl Pending {
+    pub(crate) fn clear(&mut self) {
+        self.phrase = None;
+    }
+}
+
+impl AtLock for Pending {
+    fn holds(&self) -> Holds {
+        Holds {
+            kept: false,
+            typed: self.phrase.is_some(),
+            session: false,
+            asks_first: None,
+        }
+    }
+
+    fn hide(&mut self) {}
+
+    fn at_lock(&mut self) {
+        self.clear();
+    }
 }
 
 /// A made vault's file, waiting to go to the Outbox after its key file did.

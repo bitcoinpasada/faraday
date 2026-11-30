@@ -6,7 +6,7 @@ use faraday_kernel::{AtLock, Feature};
 use faraday_pass_field::{Msg as PassMsg, update as pass_update};
 use faraday_text::secret::SecretText;
 
-use crate::cost::{LIGHT_MIB, SIZES, here_limit, need_mib, new_file_len, strongest_within};
+use crate::cost::{LIGHT_MIB, here_limit, need_mib, new_file_len};
 use crate::form::{Card, CreateForm, Step, card};
 use crate::name::{NAME_MAX, free_vault_name, label_of, vault_stem};
 use crate::problem::Problem;
@@ -141,9 +141,10 @@ fn a_new_form_starts_on_light() {
         LIGHT_MIB
     );
     assert_eq!(form.size_row(), Some(0));
-    // The Pi Zero's half of 512 MiB is 256, which a preset may reach.
-    assert_eq!(strongest_within(256), 2);
-    assert_eq!(SIZES[0].0, 0);
+    // A computer with little free memory still offers a size it can make.
+    assert!(
+        form.cost(here_limit(Some(300), new_file_len())).1 <= need_mib(LIGHT_MIB, new_file_len())
+    );
 }
 
 /// Invariant: a machine ticked or dropped clears the cost answer that no longer fits its memory.
@@ -221,6 +222,9 @@ fn a_refused_create_starts_nothing() {
     assert!(state.creating());
     let fx = seen(VaultList::update(&mut state, Msg::Press(Press::Go), &cx));
     assert!(fx.changes.is_empty() && fx.jobs.is_empty());
+    assert_eq!(fx.asks.len(), 1);
+    let fx = seen(VaultList::update(&mut state, Msg::Checked(Some(4000)), &cx));
+    assert!(fx.changes.is_empty() && fx.jobs.is_empty());
     assert_eq!(
         state.form().and_then(|f| f.error),
         Some(Problem::EveryPassphrase)
@@ -248,4 +252,129 @@ fn leaving_the_page_gives_the_form_up() {
     let _ = seen(VaultList::notice(&mut state, &Notice::Left, &cx));
     assert!(!state.creating());
     assert!(!state.holds().typed);
+}
+
+/// A seeded device view, a Create form with `abc` typed twice on the first box, and its press of Create answered.
+fn making_abc(view: &TestView) -> crate::State {
+    use crate::{Msg, Press, VaultList};
+    let cx = view.ctx();
+    let mut state = State::new();
+    let _ = seen(VaultList::update(
+        &mut state,
+        Msg::Press(Press::Create),
+        &cx,
+    ));
+    typed(state.create.form.as_mut().unwrap(), "abc", "abc");
+    // `Msg::Checked` is this and the draw's change, which the kernel does not serve yet.
+    assert!(crate::update::begin_make(&mut state, Some(4000), &cx).is_some());
+    assert!(state.busy());
+    state
+}
+
+/// Invariant: the passphrase checked at the press is the one the vault is made under: a key, a fill or a second Create while the randomness is awaited changes neither the form nor the job's passphrase.
+/// Regression: Backspace during the randomness wait made a vault under an empty or an untyped passphrase.
+/// Owner: app
+#[test]
+fn the_passphrase_checked_is_the_passphrase_used() {
+    use crate::{Msg, Press, VaultList};
+    use faraday_port::event::Key;
+    let view = TestView::device().with_seeded();
+    let cx = view.ctx();
+    let mut state = making_abc(&view);
+    assert!(state.pending.phrase.as_ref().unwrap() == "abc");
+    for _ in 0..3 {
+        let _ = seen(VaultList::update(&mut state, Msg::Key(Key::Backspace), &cx));
+    }
+    let _ = seen(VaultList::update(&mut state, Msg::Key(Key::Char('d')), &cx));
+    let _ = seen(VaultList::update(
+        &mut state,
+        Msg::Used(0, SecretText::of("other words"), 40.0),
+        &cx,
+    ));
+    let _ = seen(VaultList::update(
+        &mut state,
+        Msg::Press(Press::Create),
+        &cx,
+    ));
+    let form = state.form().unwrap();
+    assert!(form.phrases[0].ready() && !form.phrases[0].is_empty());
+    assert!(state.pending.phrase.as_ref().unwrap() == "abc");
+    assert!(state.busy());
+}
+
+/// Invariant: leaving Create gives the form up even while a vault is being made, and the make that then finds no form starts no job and holds no passphrase.
+/// Regression: a Create left during a make kept its passphrase texts in state after every failed make.
+/// Owner: app
+#[test]
+fn a_page_left_in_a_make_keeps_no_passphrase() {
+    use crate::{Msg, VaultList};
+    use faraday_kernel::Notice;
+    use faraday_port::bytes::Bytes;
+    let view = TestView::device().with_seeded();
+    let cx = view.ctx();
+    let mut state = making_abc(&view);
+    let _ = seen(VaultList::notice(&mut state, &Notice::Left, &cx));
+    assert!(!state.creating());
+    assert!(!state.holds().typed);
+    let fx = seen(VaultList::update(
+        &mut state,
+        Msg::Drew(Ok(Bytes::new(vec![7; 200]))),
+        &cx,
+    ));
+    assert!(fx.jobs.is_empty());
+    assert!(!state.busy() && !state.holds().typed);
+}
+
+/// Invariant: the memory Create judges is what the computer has free at the press, not when the form opened.
+/// Regression: a Strong vault was started on 900 MiB free because 1300 MiB were free when the form opened.
+/// Owner: app
+#[test]
+fn memory_is_read_again_at_the_press() {
+    use crate::{Msg, Press, VaultList};
+    let view = TestView::device().with_seeded();
+    let cx = view.ctx();
+    let mut state = State::new();
+    let _ = seen(VaultList::update(
+        &mut state,
+        Msg::Press(Press::Create),
+        &cx,
+    ));
+    let _ = seen(VaultList::update(&mut state, Msg::Memory(Some(1300)), &cx));
+    typed(state.create.form.as_mut().unwrap(), "abc", "abc");
+    state.create.form.as_mut().unwrap().preset = Some(4);
+    let fx = seen(VaultList::update(&mut state, Msg::Press(Press::Go), &cx));
+    assert_eq!(fx.asks.len(), 1);
+    let fx = seen(VaultList::update(&mut state, Msg::Checked(Some(900)), &cx));
+    assert!(fx.changes.is_empty() && !state.busy());
+    assert_eq!(
+        state.form().and_then(|f| f.error),
+        Some(Problem::ChooseACost)
+    );
+}
+
+/// Invariant: a refused put of the vault leaves nothing waiting and says it was not made; the key file stays in the Outbox as `main` left it.
+/// Regression: a refused vault put left the made file waiting, or no error on the form.
+/// Owner: app
+#[test]
+fn a_refused_vault_put_ends_the_make() {
+    use crate::msg::Stage;
+    use crate::{Msg, VaultList};
+    use faraday_crypto::Zeroizing;
+    use faraday_keys::Refusal;
+    use faraday_text::Text;
+    let view = TestView::device().with_seeded();
+    let cx = view.ctx();
+    let mut state = making_abc(&view);
+    state.making = None;
+    state
+        .waiting
+        .set(Text::of("a.kdbx"), Zeroizing::new(vec![1, 2, 3]));
+    let fx = seen(VaultList::update(
+        &mut state,
+        Msg::Put(Stage::Vault, Err(Refusal::NotAWallet(Text::of("x")))),
+        &cx,
+    ));
+    assert!(fx.changes.is_empty() && fx.outs.is_empty());
+    assert!(state.waiting.file.is_none() && state.waiting.name.is_none());
+    assert_eq!(state.form().and_then(|f| f.error), Some(Problem::NotMade));
 }

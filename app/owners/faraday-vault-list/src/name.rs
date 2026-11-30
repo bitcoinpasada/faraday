@@ -67,7 +67,7 @@ pub fn free_vault_name<'a>(stem: &str, names: impl Iterator<Item = &'a str> + Cl
 }
 
 /// The document's label for a typed name: trimmed, cut to `LABEL_MAX` bytes at a character
-/// boundary; `None` when empty (the caller words it as "Vault").
+/// boundary; `None` when empty (the job that makes the file words it).
 pub fn label_of(typed: &str) -> Option<&str> {
     let typed = typed.trim();
     if typed.is_empty() {
@@ -78,9 +78,4 @@ pub fn label_of(typed: &str) -> Option<&str> {
         .find(|&i| typed.is_char_boundary(i))
         .unwrap_or(0);
     Some(&typed[..end])
-}
-
-/// The label the document is made with: the name typed, cut to `LABEL_MAX`; "Vault" when empty.
-pub fn document_label(typed: &str) -> Text {
-    Text::of(label_of(typed).unwrap_or(faraday_strings::EN.vaults_vault))
 }

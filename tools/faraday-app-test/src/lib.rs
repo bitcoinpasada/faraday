@@ -23,6 +23,7 @@ mod facts;
 /// `KeyId` and `WalletId` are minted by the session owner only, which is not built yet.
 struct TestSession {
     keys: Keys,
+    seeded: bool,
 }
 
 impl session::Read for TestSession {
@@ -55,7 +56,7 @@ impl session::Read for TestSession {
     }
 
     fn seeded(&self) -> bool {
-        false
+        self.seeded
     }
 
     fn edits(&self) -> faraday_kernel::Edits {
@@ -73,6 +74,7 @@ pub struct TestView {
     mode: Mode,
     clock: Clock,
     seeds: Vec<TestSeed>,
+    seeded: bool,
     wallets: Vec<TestWallet>,
     started: Started,
 }
@@ -112,6 +114,7 @@ impl TestView {
         TestView {
             session: Box::new(TestSession {
                 keys: Keys::on(network),
+                seeded: false,
             }),
             vaults: Box::new(shared::Empty::new()),
             settings: facts::settings(),
@@ -125,6 +128,7 @@ impl TestView {
                 last_input_ms: 0,
             },
             seeds: Vec::new(),
+            seeded: false,
             wallets: Vec::new(),
             started: Started::Power,
         }
@@ -145,7 +149,24 @@ impl TestView {
             keys.add_words(test_compute(), seed.words, seed.name, None)
                 .expect("a test seed");
         }
-        self.session = Box::new(TestSession { keys });
+        self.session = Box::new(TestSession {
+            keys,
+            seeded: self.seeded,
+        });
+        self
+    }
+
+    /// The session's randomness has arrived (`Read::seeded`).
+    #[must_use]
+    pub fn with_seeded(mut self) -> Self {
+        self.seeded = true;
+        let mut keys = Keys::on(self.mode.network);
+        for seed in &self.seeds {
+            #[expect(clippy::expect_used, reason = "test support: a test seed")]
+            keys.add_words(test_compute(), seed.words, seed.name, None)
+                .expect("a test seed");
+        }
+        self.session = Box::new(TestSession { keys, seeded: true });
         self
     }
 
