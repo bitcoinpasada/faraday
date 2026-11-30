@@ -26,6 +26,8 @@ use faraday_tokens::elevation::ELEVATION_SHEET;
 use faraday_tokens::palette::{Paint, Role};
 use faraday_tokens::type_roles::TypeRole;
 
+use crate::menu::MenuLine;
+
 pub use faraday_molecules::destination::Badge;
 
 /// One destination: its icon, its label, what a press on it does, whether it is the one shown
@@ -83,6 +85,73 @@ pub struct TopBarModel<'s, A> {
     pub right: f32,
     /// The power button at the bar's right end: what it presses and its tooltip.
     pub power: Option<(A, Shown<'s>)>,
+    /// The page's tools at the bar's right end, left of the power button, in the order their rows
+    /// stand in the menu (04 §12.5).
+    pub tools: Vec<BarTool<'s, A>>,
+    /// The ⋮ and its menu; `None` where the bar has no ⋮ at all.
+    pub more: Option<More<'s, A>>,
+}
+
+/// One tool of the bar: drawn as an icon button while it fits, as a row of the menu once not.
+pub struct BarTool<'s, A> {
+    pub icon: Glyph,
+    /// Its tooltip on the bar.
+    pub tip: Shown<'s>,
+    /// Its row in the menu, saying what a press does now.
+    pub row: Shown<'s>,
+    pub press: A,
+    /// A toggled icon button's selected state.
+    pub lit: bool,
+    /// The order it goes into the menu, first 0.
+    pub goes: u8,
+}
+
+/// The ⋮ at the bar's end and the menu it opens.
+pub struct More<'s, A> {
+    /// The ⋮'s own press: the frame opens the menu.
+    pub press: A,
+    pub tip: Shown<'s>,
+    /// The frame's sheet stack holds the menu.
+    pub open: bool,
+    /// Rows over the tools that went in.
+    pub first: Vec<MenuLine<'s, A>>,
+    /// Rows under them.
+    pub last: Vec<MenuLine<'s, A>>,
+    /// Close at the sheet's foot, and the press beside the sheet.
+    pub close: A,
+    /// What Close reads.
+    pub close_label: Shown<'s>,
+}
+
+/// Where the count of the tools that went into the menu is kept (04 §12.5).
+pub const BAR_TOOLS: Anchor = Anchor {
+    scope: "faraday-organisms.nav.tools",
+    n: 1,
+};
+
+/// The indexes into `tools` of the tools in the menu: the first `count` by `goes`, in `tools`
+/// order.
+fn chosen(tools: &[BarTool<'_, impl Clone>], count: usize) -> Vec<usize> {
+    let mut by: Vec<usize> = (0..tools.len()).collect();
+    by.sort_by_key(|i| tools[*i].goes);
+    by.truncate(count);
+    by.sort_unstable();
+    by
+}
+
+/// The tools of the bar that went into the menu on the bar's last drawing, as indexes into
+/// `m.tools` (K17): the count the bar kept, which only the bar's drawing knows.
+pub fn went_in<A: Pressed>(m: &TopBarModel<'_, A>, ui: &Ui<'_, A>) -> Vec<usize> {
+    let count = ui
+        .kept_heights(BAR_TOOLS, [0; 4])
+        .and_then(|h| h.first().copied())
+        .unwrap_or(0.0);
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a small count"
+    )]
+    chosen(&m.tools, count as usize)
 }
 
 /// A destination as the bar draws it: the destination molecule, centred in the box at (x, y),
@@ -403,16 +472,58 @@ pub fn draw_top_less<A: Pressed>(
     fill_behind(m, ui, (0.0, w, APP_BAR_H));
     let title = m.title.as_str();
     let mut x = MARGIN_COMPACT;
-    let limit = match &m.power {
-        Some((action, tip)) => icon_action(
+    let stop = (m.right - taken).min(w);
+    // Where the tools begin: after the way back, if there is one.
+    let start = if m.back.is_some() {
+        GAP_SMALL + TOUCH
+    } else {
+        MARGIN_COMPACT
+    };
+    let power_w = if m.power.is_some() { TOUCH } else { 0.0 };
+    let n = m.tools.len();
+    let fits = |edge: f32| ((edge - start - m.pill_w) / TOUCH).floor().max(0.0) as usize;
+    let edge_with = (w - GAP_SMALL - TOUCH - power_w).min(stop);
+    let edge_without = (w - GAP_SMALL - power_w).min(stop);
+    let rows = m
+        .more
+        .as_ref()
+        .is_some_and(|more| !more.first.is_empty() || !more.last.is_empty());
+    let (more_shown, went) = match &m.more {
+        None => (false, 0),
+        Some(_) if rows => (true, n.saturating_sub(fits(edge_with))),
+        Some(_) if n <= fits(edge_without) => (false, 0),
+        Some(_) => (true, n.saturating_sub(fits(edge_with))),
+    };
+    ui.keep_heights(BAR_TOOLS, [0; 4], &[went as f32]);
+    let mut right = w - GAP_SMALL;
+    let mut bare = true;
+    if let (true, Some(more)) = (more_shown, &m.more) {
+        right = more_button(ui, right, more.press.clone(), &more.tip);
+        bare = false;
+    }
+    if let Some((action, tip)) = &m.power {
+        bare = false;
+        right = icon_action(
             ui,
-            (w - GAP_SMALL, APP_BAR_H / 2.0),
+            (right, APP_BAR_H / 2.0),
             Icon::Power,
             (action.clone(), false, tip),
-        ),
-        None => w,
+        );
     }
-    .min(m.right - taken);
+    let inside = chosen(&m.tools, went);
+    for (i, tool) in m.tools.iter().enumerate() {
+        if inside.contains(&i) {
+            continue;
+        }
+        bare = false;
+        right = icon_action(
+            ui,
+            (right, APP_BAR_H / 2.0),
+            tool.icon,
+            (tool.press.clone(), tool.lit, &tool.tip),
+        );
+    }
+    let limit = if bare { w } else { right }.min(stop);
     let room = |x: f32| (limit - x).max(0.0);
     let Some(back) = &m.back else {
         let first = (room(x) - m.pill_w).max(0.0);
@@ -509,6 +620,11 @@ pub fn help<A: Pressed>(ui: &mut Ui<'_, A>, right: f32, action: A, label: Shown<
         Icon::Help,
         (action, false, &label),
     )
+}
+
+/// The ⋮ of the bar: [`more`] with its tooltip as given.
+fn more_button<A: Pressed>(ui: &mut Ui<'_, A>, right: f32, action: A, tip: &Shown<'_>) -> f32 {
+    more(ui, right, action, tip.clone())
 }
 
 /// The ⋮ that opens the page's menu, its right edge at `right`, named `label` by its tooltip.
@@ -1004,6 +1120,8 @@ mod tests {
                 under: Some(PAGE),
                 right: 640.0,
                 power: None,
+                tools: Vec::new(),
+                more: None,
             };
             let mut ui = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
             draw_top(&m, &mut ui, 640.0);

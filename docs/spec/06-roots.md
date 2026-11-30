@@ -461,10 +461,9 @@ comes up by itself while it is open (the Lock sheet, IdleWarn, NewInput, Devices
 - The Settings row's press is the destination's own, `AppPress::Open`: the tour root and a person
   meet it alone, since only the menu's layer takes presses while it is open (04 §7.1).
 
-**Open:** `FrameSheet` has no `Menu` and `AppPress` no `More`; the device product presents no ⋮
-and gives its bar the power button on the small panel too; the rail and the sidebar are not
-presented (the frame model's `side` is `Side::None`), so on every window but the small panel
-nothing reaches Settings until the ⋮ and the rail are built.
+Built (the device product): `AppPress::More` and `AppPress::Lock`, `FrameSheet::Menu` lowest in the stack, a press putting the menu away first, Back only putting it away, a page change putting it away and a menu hidden under another sheet not coming back; the ⋮ with Settings on the navigation bar's windows (`screen::bar_window`: compact and not short) and Lock (while something is held) and Power off on the small panel off Home; no power button on the small panel's bar.
+
+**Open:** the ⋮'s Cancel, Add randomness and the bar's tools that did not fit, whose features are not built; the rail and the sidebar are not presented (the frame model's `side` is `Side::None`), so windows 600 dp and wider, and short compact windows that are not the small panel, reach Settings only once the frame's rail and sidebar are built.
 
 ## 5. Each product
 

@@ -76,6 +76,8 @@ pub fn sheets<'s>(
                     show,
                 )),
             )),
+            // The ⋮ menu is the product's: the screen template draws it from the bar's model.
+            FrameSheet::Menu => {}
             // The other kinds' sheets are not built.
             _ => todo!(),
         }

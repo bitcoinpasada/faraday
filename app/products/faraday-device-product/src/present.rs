@@ -1,6 +1,7 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_organisms::menu::MenuLine;
 use faraday_organisms::nav::WaysModel;
-use faraday_organisms::nav::{Badge, Dest, NavModel, Raise, SearchBarModel, TopBarModel};
+use faraday_organisms::nav::{Badge, Dest, More, NavModel, Raise, SearchBarModel, TopBarModel};
 use faraday_organisms::{ButtonModel, Icon, Shown, Style};
 use faraday_port::values::Anchor;
 use faraday_present::{Present, ScreenModel, offer};
@@ -153,6 +154,54 @@ fn ways<'s>(
     }
 }
 
+/// The top app bar's ⋮ and its rows (06 §4.5, S18). The bar's tools, Cancel and Add randomness
+/// are of features not built yet, so the rows are Settings on the navigation bar's windows and,
+/// on the small panel off Home, Lock (while something is held) and Power off.
+fn more<'s>(
+    app: &'s DeviceApp,
+    view: &View<'s>,
+    s: &'static faraday_strings::Strings,
+    small: bool,
+) -> Option<More<'s, Press>> {
+    let row = |label: &'static str, p: AppPress| {
+        MenuLine::Item(
+            Shown::plain(label),
+            offer::<Press, App>(app, &Msg::from(p.clone()), Press::App(p), view),
+            false,
+        )
+    };
+    let display = &view.facts.display;
+    let mut last = Vec::new();
+    if faraday_templates::screen::bar_window(display.width, display.height, display.dpi) {
+        last.push(row(
+            s.compact_settings,
+            AppPress::Open(dest_page(Dest_::Settings)),
+        ));
+    }
+    if small && app.frame().nav().shown() != Page::Device(faraday_device::Page::Home) {
+        let holds = view.facts.holds;
+        if holds.kept || holds.typed || holds.session {
+            last.push(row(s.compact_lock, AppPress::Lock));
+        }
+        last.push(row(s.nav_power_off, AppPress::Power));
+    }
+    if last.is_empty() {
+        return None;
+    }
+    Some(More {
+        press: Press::App(AppPress::More),
+        tip: Shown::plain(s.nav_more),
+        open: app
+            .frame()
+            .sheets()
+            .contains(&faraday_kernel::FrameSheet::Menu),
+        first: Vec::new(),
+        last,
+        close: Press::App(AppPress::Back),
+        close_label: Shown::plain(s.nav_close),
+    })
+}
+
 /// The navigation, the top app bar and, on the wide layout, the bar's search (06 §4.4). Home's
 /// model holds the page's search row only, so the bar's is built here from the same state.
 fn frame_model<'s>(app: &'s DeviceApp, view: &View<'s>, show: &Show<'s>) -> FrameModel<'s, Press> {
@@ -237,7 +286,10 @@ fn frame_model<'s>(app: &'s DeviceApp, view: &View<'s>, show: &Show<'s>) -> Fram
             in_sheet: false,
             under: None,
             right: f32::MAX,
-            power: Some((Press::App(AppPress::Power), Shown::plain(s.tip_power))),
+            // The small panel's bar has no power button: Lock and Power off are the ⋮'s rows.
+            power: (!small).then(|| (Press::App(AppPress::Power), Shown::plain(s.tip_power))),
+            tools: Vec::new(),
+            more: more(app, view, s, small),
         },
         busy: None,
         search,

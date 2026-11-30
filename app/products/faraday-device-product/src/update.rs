@@ -30,13 +30,18 @@ impl Feature for App {
             }
             Msg::Away(sheet) => {
                 take_out(state.parts().1, sheet);
+                unhide(state.parts().1);
                 Effects::none()
             }
             Msg::Front(sheet) => {
                 cover(state.parts().1, sheet);
+                if sheet.is_none() {
+                    unhide(state.parts().1);
+                }
                 Effects::none()
             }
             Msg::Open(page) => {
+                take_out(state.parts().1, FrameSheet::Menu);
                 let left = state.parts().1.nav_mut().open(page);
                 left_settings(left, state)
             }
@@ -49,7 +54,15 @@ impl Feature for App {
                 let left = state.parts().1.nav_mut().forward();
                 left_settings(left, state)
             }
-            Msg::Press(press) => Self::update(state, Msg::from(press), cx),
+            Msg::Press(AppPress::More) => {
+                cover(state.parts().1, Some(FrameSheet::Menu));
+                Effects::none()
+            }
+            // Any other press puts the menu away first, then does what it says (S17).
+            Msg::Press(press) => {
+                take_out(state.parts().1, FrameSheet::Menu);
+                Self::update(state, Msg::of_press(press), cx)
+            }
         }
     }
 
@@ -63,6 +76,10 @@ impl Feature for App {
         match msg {
             Msg::Device(m) => <faraday_device::Device as Feature>::refuses(state.device(), m, view)
                 .map(Refusal::Device),
+            Msg::Press(press) => match Msg::of_press(press.clone()) {
+                Msg::Press(_) => None,
+                other => Self::refuses(state, &other, view),
+            },
             _ => None,
         }
     }
@@ -77,6 +94,14 @@ fn cover(frame: &mut Frame<Page>, sheet: Option<FrameSheet>) {
         take_out(frame, FrameSheet::Devices);
     }
     frame.front(sheet);
+}
+
+/// A menu left on top of the stack after what stood over it went is put away: a menu hidden
+/// under another sheet does not come back (06 §4.5, S17).
+fn unhide(frame: &mut Frame<Page>) {
+    if frame.sheets().first() == Some(&FrameSheet::Menu) {
+        frame.front(None);
+    }
 }
 
 /// The sheet is taken out of the stack, whatever is over it; the others keep their places.
@@ -380,5 +405,22 @@ mod tests {
         assert_eq!(waiting(&state), Some(Gate(1)));
         assert!(state.device().devices().devices_up());
         assert_eq!(state.frame().sheets(), [FrameSheet::Devices]);
+    }
+
+    /// Invariant: A menu with another sheet over it does not come back when that sheet is put away.
+    /// Regression: The Lock sheet comes up over the open menu, and putting it away shows the menu again.
+    /// Owner: app
+    #[test]
+    fn a_menu_hidden_under_another_sheet_does_not_come_back() {
+        let view = on_a_monitor();
+        let mut state = started(&view);
+        send(&mut state, Msg::Press(AppPress::More), &view);
+        send(&mut state, Msg::Front(Some(FrameSheet::NewInput)), &view);
+        assert_eq!(
+            state.frame().sheets(),
+            [FrameSheet::NewInput, FrameSheet::Menu]
+        );
+        send(&mut state, Msg::Away(FrameSheet::NewInput), &view);
+        assert!(state.frame().sheets().is_empty());
     }
 }

@@ -22,14 +22,26 @@ pub enum Msg {
 }
 
 impl From<AppPress> for Msg {
+    /// A press reaches the app as itself: `update` puts the ⋮ menu away before it acts on any
+    /// press (06 §4.5, S17).
     fn from(press: AppPress) -> Msg {
+        Msg::Press(press)
+    }
+}
+
+impl Msg {
+    /// What a press other than the ⋮'s, Back and Forward does, as the message that does it.
+    pub(crate) fn of_press(press: AppPress) -> Msg {
         match press {
             AppPress::Device(p) => Msg::Device(p.into()),
             AppPress::Open(page) => Msg::Open(page),
             AppPress::Power => Msg::Device(faraday_device::Msg::Power(faraday_power::Msg::Show(
                 faraday_power::Which::Power,
             ))),
-            AppPress::Back | AppPress::Forward => Msg::Press(press),
+            AppPress::Lock => Msg::Device(faraday_device::Msg::Power(faraday_power::Msg::Lock {
+                asks_first: true,
+            })),
+            AppPress::More | AppPress::Back | AppPress::Forward => Msg::Press(press),
         }
     }
 }
@@ -40,8 +52,12 @@ impl From<AppPress> for Msg {
 pub enum AppPress {
     Device(faraday_device::Press),
     Open(Page),
-    /// The top bar's Power control: the Power sheet.
+    /// The top bar's Power control and the ⋮ menu's Power off: the Power sheet.
     Power,
+    /// The ⋮ menu's Lock: the Lock sheet, which asks first.
+    Lock,
+    /// The top bar's ⋮: the menu comes up (06 §4.5).
+    More,
     Back,
     Forward,
 }

@@ -149,6 +149,22 @@ impl Tour {
         Ok(())
     }
 
+    /// [`Tour::press`] on the last control drawn with this kind: Home's Settings tile is the last
+    /// of its places.
+    pub fn press_last(&mut self, kind: &str) -> Result<(), String> {
+        let hit = self
+            .last
+            .as_ref()
+            .and_then(|look| look.hits.iter().rev().find(|h| h.message == kind))
+            .ok_or_else(|| format!("no control with the press {kind} in the frame"))?;
+        let at = faraday_port::values::Point {
+            x: hit.rect.x + hit.rect.w / 2,
+            y: hit.rect.y + hit.rect.h / 2,
+        };
+        self.play.input(&[Scripted::Touch(at)]);
+        Ok(())
+    }
+
     /// Moves the scripted clock on.
     pub fn advance(&mut self, ms: u64) {
         self.play.advance(ms);
@@ -387,6 +403,8 @@ fn play(
     count: bool,
 ) -> Result<Tour, String> {
     let label = name.unwrap_or("default");
+    // A tour that names its window runs at it alone.
+    let (size, dpi) = tours::window_of(label).unwrap_or((size, dpi));
     let played = catch_unwind(AssertUnwindSafe(|| {
         let mut tour = Tour::new(
             build(command.product, Path::new(&command.kit), size, dpi)?,
@@ -423,10 +441,21 @@ fn ratchet(command: &Command, file: &str) -> Result<(), String> {
     names.extend(tours::TOURS.iter().map(|(n, _)| Some(*n)));
     for (label, size, dpi) in SIZES {
         let mut shorts = Vec::new();
-        for name in &names {
+        for name in names
+            .iter()
+            .filter(|n| n.is_none_or(|n| tours::window_of(n).is_none()))
+        {
             shorts.extend(play(command, *name, size, dpi, None, true)?.shorts);
         }
         found.extend(targets::counted(label, &shorts));
+    }
+    // The tours that name a window, at it alone.
+    for (name, size, dpi) in tours::WINDOWS {
+        let shorts = play(command, Some(name), *size, *dpi, None, true)?.shorts;
+        found.extend(targets::counted(
+            &format!("window_{}x{}", size.0, size.1),
+            &shorts,
+        ));
     }
     match targets::ratchet(&found, &held) {
         Ok(lower) => {
@@ -552,7 +581,7 @@ mod tests {
         let command = parse_from(&[]).expect("the default command line");
         // Home and the Power sheet (06 §8). Each tour joins this list when it is written; the
         // rest of the table is still its `todo!()` bodies.
-        for name in ["default", "power"] {
+        for name in ["default", "power", "settings"] {
             let played = play(&command, Some(name), (480, 640), 286, None, false);
             assert!(played.is_ok(), "{name}: {:?}", played.err());
         }

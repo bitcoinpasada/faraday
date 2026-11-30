@@ -331,8 +331,9 @@ section 03 §3.1, such as `"create.Forward"`), never by a screen position.
   panels reach Settings from the Pi's Home and the two wider ones from the rail or the sidebar.
   Held by TS16's test.
 
-**Open:** the tour table names no window; the `settings` tour is not written (it waits for the
-⋮, 06 §4.5).
+Built: the tour table names a window for a tour that needs one (`tours::WINDOWS`), the `settings` tour (Home, ⋮, More menu, Settings) at a 540 by 1200 window at 210 dpi (411 by 914 dp), and the ratchet runs it there alone.
+
+**Open:** the tour table names no window for any tour but `settings`; the other tours are not written.
 
 ### 5.2 The touch-target ratchet carries
 

@@ -10,10 +10,14 @@ mod selftest;
 pub use pills::{PillsModel, PillsPlace, StripPill};
 pub use selftest::{SelftestFailed, draw_selftest_failed};
 
+use faraday_atoms::button::ButtonModel;
 use faraday_atoms::hits::Shape;
 use faraday_atoms::{Anchor, Icon, Pressed, Shown, Ui};
+use faraday_atoms::{Offered, Style};
+use faraday_molecules::buttons::ButtonsModel;
 use faraday_molecules::status::{self, BusyModel};
 use faraday_organisms::keyboard::{self, KeyboardModel};
+use faraday_organisms::menu::{self, MenuLine, MenuModel};
 use faraday_organisms::nav::{
     self, NavModel, RailModel, SearchBarModel, SidebarModel, TopBarModel, WaysModel,
 };
@@ -25,6 +29,27 @@ use faraday_tokens::dims::{
 };
 use faraday_tokens::palette::{Role, on_selected, selected_or};
 use faraday_tokens::type_roles::TITLE_L;
+
+/// Whether a display's window is one the navigation bar stands in: compact and not short
+/// (`docs/LAYOUT.md` §2 on `main`; 06 §4.5).
+#[must_use]
+pub fn bar_window(width: u16, height: u16, dpi: u16) -> bool {
+    use faraday_tokens::dims::{Window, WindowClass};
+    let window = Window::of_px(width, height, dpi, 1.0);
+    window.class() == WindowClass::Compact && !window.short()
+}
+
+/// The open ⋮ menu's anchor: first of the sheets (04 K18), under every entry of `over`.
+pub const MENU: Anchor = Anchor {
+    scope: "faraday-templates.screen.menu",
+    n: 1,
+};
+
+/// The open ⋮ menu's scroll.
+const MENU_SCROLL: Anchor = Anchor {
+    scope: "faraday-templates.screen.menu",
+    n: 2,
+};
 
 /// The search the top app bar holds on the wide layout, with Home's first actions beside it. The
 /// small panel's page draws its own (the menu-page template's).
@@ -223,6 +248,43 @@ pub fn draw<'s, R: Pressed, O>(
         pills::draw(p, ui, w);
     }
 
+    // The ⋮ menu, the lowest of the sheets: the rows before the tools that went in, those tools'
+    // rows and the rows after them.
+    if let Some(more) = frame.top.more.as_ref().filter(|m| m.open) {
+        let mut lines = more.first.clone();
+        for i in nav::went_in(&frame.top, ui) {
+            let tool = &frame.top.tools[i];
+            lines.push(MenuLine::Item(
+                tool.row.clone(),
+                Offered::Yes(tool.press.clone()),
+                false,
+            ));
+        }
+        lines.extend(more.last.iter().cloned());
+        let model = MenuModel {
+            title: Some(more.tip.clone()),
+            icon: Icon::Ellipsis.into(),
+            lines,
+            at: None,
+            anchor: None,
+            cancel: ButtonsModel::row(vec![ButtonModel {
+                label: more.close_label.clone(),
+                style: Style::Tonal,
+                offered: Offered::Yes(more.close.clone()),
+                chosen: false,
+                icon: None,
+            }]),
+            beside: Some(more.close.clone()),
+            scroll: MENU_SCROLL,
+        };
+        ui.ox = ox;
+        ui.oy = oy;
+        ui.clear_hits();
+        ui.backdrop(MENU);
+        ui.add_sheet(MENU);
+        ui.layer += 1;
+        menu::draw_sheet(&model, ui, (w, h));
+    }
     // The sheets, the lowest first: each frosts what is under it and takes the presses alone.
     for (id, sheet) in over {
         ui.clear_hits();
@@ -336,6 +398,8 @@ mod tests {
                 under: None,
                 right: 640.0,
                 power: None,
+                tools: Vec::new(),
+                more: None,
             },
             busy: None,
             search: None,

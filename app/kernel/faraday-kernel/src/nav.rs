@@ -98,6 +98,8 @@ pub enum FrameSheet {
     Uninstall,
     LetThrough,
     How,
+    /// The top app bar's ⋮ menu: the lowest of the stack (06 §4.5).
+    Menu,
 }
 
 /// Which child holds the camera, recorded by each composite from its children's outs.

@@ -83,6 +83,7 @@ mod scan;
 mod seed_pick;
 mod seedfile;
 mod seeds;
+mod settings;
 mod signer;
 mod silent;
 mod site_tour;
@@ -172,6 +173,7 @@ pub const TOURS: &[(&str, TourFn)] = &[
     ("bootplace", bootplace::run),
     ("passseeds", passseeds::run),
     ("power", power::run),
+    ("settings", settings::run),
     ("pills", pills::run),
     ("components", components::run),
     ("host", host::run),
@@ -204,6 +206,20 @@ pub const TOURS: &[(&str, TourFn)] = &[
     ("createshares", createshares::run),
     ("codex32backup", codex32backup::run),
 ];
+
+/// The tours that walk a way only one navigation has name their window: the name, its size in
+/// pixels and its dpi (07 §5.1, TS16). The settings tour needs the navigation bar, which none of
+/// the ratchet's four sizes has: a phone, 411 by 914 dp.
+pub const WINDOWS: &[(&str, (u16, u16), u16)] = &[("settings", (540, 1200), 210)];
+
+/// The window the tour `name` names, if it names one.
+#[must_use]
+pub fn window_of(name: &str) -> Option<((u16, u16), u16)> {
+    WINDOWS
+        .iter()
+        .find(|(n, _, _)| *n == name)
+        .map(|(_, size, dpi)| (*size, *dpi))
+}
 
 /// The names of the tours, as the usage line lists them.
 #[must_use]

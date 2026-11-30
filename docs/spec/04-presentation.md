@@ -978,10 +978,9 @@ which would put a measure into the frame's state for no decision.
   sheet form whatever `Ui::compact` says; the popup's place is to be an `Anchor` the template looks
   up in the frame's anchors, as V9 asks.
 
-**Open:** the top bar model has neither `tools` nor `more`; the ⋮ (`nav::more`) is drawn by no
-template; the screen template draws no menu; the menu organism takes no form from its caller and
-its popup's place is still in pixels; the bar's tools other than the power button (the ?, the
-keyboard button, the eye, Your choices, Cancel) are not in the model.
+Built (`nav.rs`, `menu.rs`, `screen.rs`): `TopBarModel::tools` and `more`, the ⋮ drawn by the bar, the count of tools that went in kept in the motion store under `nav::BAR_TOOLS` and read by the screen template, the menu organism's `draw_sheet`, and the open menu drawn as the lowest sheet (`screen::MENU`) with Close at its foot. `More` also carries `close_label`, what Close reads.
+
+**Open:** the popup's place is still in pixels (`MenuModel::anchor`) and not an `Anchor` looked up in the frame's anchors; the bar's tools other than the power button (the ?, the keyboard button, the eye, Your choices, Cancel) are not in any product's model, because the features that draw them are not built.
 
 ## 13. Drawing stays free of costly work
 

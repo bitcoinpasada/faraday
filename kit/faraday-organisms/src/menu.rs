@@ -22,6 +22,7 @@ use faraday_tokens::palette::{Paint, Role, on_selected};
 use crate::sheet::{self, Head};
 
 /// One line of a menu.
+#[derive(Clone)]
 pub enum MenuLine<'s, A> {
     /// A group's heading, over the items after it, which stand in under it.
     Head(Shown<'s>),
@@ -271,37 +272,43 @@ fn item<A: Pressed>(
     });
 }
 
+/// Costs measuring every line. Draws the menu as a sheet in a frame `w` by `h`, its way out at
+/// its foot, whatever the window's class: what the top app bar's ⋮ opens (04 K18).
+pub fn draw_sheet<A: Pressed>(m: &MenuModel<'_, A>, ui: &mut Ui<'_, A>, (w, h): (f32, f32)) {
+    let body = |ui: &mut Ui<'_, A>, (x, y, iw): (f32, f32, f32)| {
+        let mut cy = y;
+        if let Some(t) = &m.title {
+            let head = Head {
+                icon: m.icon,
+                tone: Role::OnSurface.paint(),
+                title: t.clone(),
+            };
+            cy += sheet::sheet_head_at(ui, (x, cy, iw), &head);
+        }
+        cy += lines(m, ui, (x, cy, iw)) + GAP;
+        cy - y
+    };
+    let held = sheet::Held {
+        foot: &m.cancel,
+        beside: m.beside.as_ref(),
+        scroll: m.scroll,
+    };
+    sheet::framed_by(
+        &body,
+        &held,
+        ui,
+        (GAP, w - 2.0 * GAP),
+        (h, GAP, 2.0 * GRID),
+        (false, Role::SurfaceContainerLow),
+    );
+}
+
 /// Costs measuring every line. Draws the menu in a frame `w` by `h`: a popup under its anchor on
 /// a wide window, a sheet on the small panel. What does not fit scrolls, its edges fading into
 /// the menu's own container.
 pub fn draw<A: Pressed>(m: &MenuModel<'_, A>, ui: &mut Ui<'_, A>, (w, h): (f32, f32)) {
     if ui.compact {
-        let body = |ui: &mut Ui<'_, A>, (x, y, iw): (f32, f32, f32)| {
-            let mut cy = y;
-            if let Some(t) = &m.title {
-                let head = Head {
-                    icon: m.icon,
-                    tone: Role::OnSurface.paint(),
-                    title: t.clone(),
-                };
-                cy += sheet::sheet_head_at(ui, (x, cy, iw), &head);
-            }
-            cy += lines(m, ui, (x, cy, iw)) + GAP;
-            cy - y
-        };
-        let held = sheet::Held {
-            foot: &m.cancel,
-            beside: m.beside.as_ref(),
-            scroll: m.scroll,
-        };
-        sheet::framed_by(
-            &body,
-            &held,
-            ui,
-            (GAP, w - 2.0 * GAP),
-            (h, GAP, 2.0 * GRID),
-            (false, Role::SurfaceContainerLow),
-        );
+        draw_sheet(m, ui, (w, h));
         return;
     }
     let margin = GAP;

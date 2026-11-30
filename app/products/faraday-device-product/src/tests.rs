@@ -27,8 +27,12 @@ struct Run {
 
 impl Run {
     fn start() -> Run {
+        Run::start_at(480, 640, 286)
+    }
+
+    fn start_at(width: u16, height: u16, dpi: u16) -> Run {
         let mut fixtures = Fixtures::device(Path::new(""));
-        fixtures.display_of(480, 640, 286);
+        fixtures.display_of(width, height, dpi);
         let runtime = Runtime::new(Device, Arc::new(NoWake), Workers::Inline);
         let mut run = Run { runtime, fixtures };
         run.settle();
@@ -151,6 +155,7 @@ fn open_set_time(run: &mut Run) {
 fn back_on_set_the_time_puts_a_sheet_away_first() {
     let mut run = at_settings();
     open_set_time(&mut run);
+    run.touch(&Press::App(AppPress::More));
     run.touch(&Press::App(AppPress::Power));
     assert_eq!(run.sheets(), 1);
     run.input(Input::Back);
@@ -222,4 +227,60 @@ fn an_idle_empty_device_powers_off() {
     run.fixtures.advance(61 * 60_000);
     run.settle();
     assert!(run.fixtures.ended());
+}
+
+fn has(run: &Run, press: &Press) -> bool {
+    run.runtime.hits().iter().any(|h| h.press == *press)
+}
+
+fn settings_row() -> Press {
+    Press::App(AppPress::Open(Page::Settings(
+        faraday_settings::Page::Settings,
+    )))
+}
+
+/// Invariant: On a phone-size window, where the navigation bar is drawn, Settings is reached from Home through the top bar's menu, and the menu is gone once the page shows.
+/// Regression: Nothing but the small panel's Home reaches Settings, so the mode change, Set the time and the rest are out of reach on a phone.
+/// Owner: app
+#[test]
+fn settings_is_reached_from_the_menu_on_a_phone() {
+    let mut run = Run::start_at(540, 1200, 210);
+    assert!(!has(&run, &settings_row()));
+    run.touch(&Press::App(AppPress::More));
+    assert_eq!(run.sheets(), 1);
+    run.touch(&settings_row());
+    assert_eq!(run.page(), settings_page());
+    assert_eq!(run.sheets(), 0);
+}
+
+/// Invariant: Back with the menu open puts the menu away and leaves the page.
+/// Regression: Back goes to the page before while the menu stays up, or leaves the menu over the page it was opened on.
+/// Owner: app
+#[test]
+fn back_puts_only_the_menu_away() {
+    let mut run = Run::start_at(540, 1200, 210);
+    run.touch(&Press::App(AppPress::More));
+    run.input(Input::Back);
+    assert_eq!(run.sheets(), 0);
+    run.touch(&Press::App(AppPress::More));
+    run.touch(&settings_row());
+    run.touch(&Press::App(AppPress::More));
+    run.input(Input::Back);
+    assert_eq!(run.sheets(), 0);
+    assert_eq!(run.page(), settings_page());
+}
+
+/// Invariant: On the small panel off Home the bar has no power button, and the menu's last row is Power off, which puts the menu away and shows the Power sheet.
+/// Regression: The power button stays on the small panel's bar, or the menu's press leaves the menu up under the Power sheet.
+/// Owner: app
+#[test]
+fn the_small_panels_menu_ends_with_power_off() {
+    let mut run = at_settings();
+    let power = Press::App(AppPress::Power);
+    assert!(!has(&run, &power));
+    run.touch(&Press::App(AppPress::More));
+    assert!(has(&run, &power));
+    assert!(!has(&run, &settings_row()));
+    run.touch(&power);
+    assert_eq!(run.sheets(), 1);
 }
