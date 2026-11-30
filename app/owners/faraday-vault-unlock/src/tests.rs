@@ -317,11 +317,20 @@ fn a_stick_put_in_meanwhile_refuses_the_answer() {
 fn a_chosen_key_file_is_not_kept_as_the_made_one() {
     let view = ready_view();
     let cx = view.ctx();
+    let key = |n: u8| faraday_keys::UnlockParts::read(Some(&[n; 32])).ok();
     let mut state = picked(true);
-    state.stage = Stage::Job;
-    state.tried = true;
-    state.used_made = false;
-    state.running = Some(FileId::minted(1));
+    // The job starts through `room` with the made vault holding no key and a chosen key file read.
+    let start = |state: &mut State, chosen: u8| {
+        state.stage = Stage::Room;
+        state.owed = 1;
+        state.pending.phrase = Some(SecretText::of("abd"));
+        state.held.vault = Some(Zeroizing::new(vault_file().clone()));
+        state.held.parts = key(chosen);
+        let fx = seen(VaultUnlock::update(state, Msg::Room(Some(4096)), &cx));
+        assert_eq!(fx.jobs.len(), 1);
+    };
+    start(&mut state, 5);
+    assert!(state.tried && !state.used_made);
     let _ = seen(VaultUnlock::update(
         &mut state,
         Msg::Opened(Box::new(tried_with(5))),
@@ -333,9 +342,9 @@ fn a_chosen_key_file_is_not_kept_as_the_made_one() {
     ));
     assert!(!state.holds_made_parts());
     // The made key's own failed try gives it back for another.
-    state.stage = Stage::Job;
-    state.used_made = true;
-    state.running = Some(FileId::minted(1));
+    state.made_parts.0 = key(7);
+    start(&mut state, 5);
+    assert!(state.used_made);
     let _ = seen(VaultUnlock::update(
         &mut state,
         Msg::Opened(Box::new(tried_with(7))),
@@ -368,7 +377,7 @@ fn a_stick_arriving_empties_the_passphrase() {
     assert!(matches!(state.problem, Some(Problem::RemoveFirst)));
 }
 
-/// Invariant: a vault just made is unlocked once even while another try runs: its Open ends that try, and the made key is held for the page.
+/// Invariant: a vault just made is unlocked once even while another try runs: its Open ends that try, the made key is held for the page, and the old answer is dropped, never taken as the made vault's.
 /// Regression: a made vault's Open was dropped without a word while Unlock was busy, and its key with it (F301).
 /// Owner: app
 #[test]
@@ -401,7 +410,15 @@ fn a_made_vault_is_picked_while_busy() {
             .is_some_and(|p| p.made && p.file == FileId::minted(2))
     );
     assert!(state.holds_made_parts());
-    // The stale answer of the first try is dropped.
+    // The first try's answer is owed: nothing starts meanwhile, and the answer is dropped as
+    // stale without being taken as the made vault's.
+    assert!(state.busy());
+    let fx = seen(VaultUnlock::update(
+        &mut state,
+        Msg::Press(Press::Unlock),
+        &cx,
+    ));
+    assert!(fx.asks.is_empty());
     let fx = seen(VaultUnlock::update(
         &mut state,
         Msg::Opened(Box::new(
@@ -409,7 +426,38 @@ fn a_made_vault_is_picked_while_busy() {
         )),
         &cx,
     ));
-    assert!(fx.outs.is_empty());
+    assert!(fx.outs.is_empty() && fx.jobs.is_empty());
+    assert!(state.holds_made_parts() && !state.busy());
+    assert!(state.picked().is_some_and(|p| p.made));
+}
+
+/// Invariant: after Back during a job, the list's Open picks the vault at once and its press waits for the old answer, which is dropped.
+/// Regression: the list's Open did nothing, without a word, until the job answered.
+/// Owner: app
+#[test]
+fn an_open_after_back_during_a_job_is_taken() {
+    let view = ready_view();
+    let cx = view.ctx();
+    let mut state = picked(false);
+    state.stage = Stage::Job;
+    state.running = Some(FileId::minted(1));
+    let _ = seen(VaultUnlock::update(
+        &mut state,
+        Msg::Press(Press::Back),
+        &cx,
+    ));
+    let _ = seen(VaultUnlock::update(
+        &mut state,
+        Msg::Open(Open {
+            file: FileId::minted(2),
+            name: Text::of("b.kdbx"),
+            made: false,
+            parts: None,
+        }),
+        &cx,
+    ));
+    assert!(state.picked().is_some_and(|p| p.file == FileId::minted(2)));
+    assert!(state.busy());
 }
 
 /// Invariant: what this computer has free is read again once the vault is held, and the job starts only on that answer.
@@ -437,8 +485,10 @@ fn free_memory_is_read_again_with_the_vault_held() {
     assert_eq!(fx.asks.len(), 1);
     assert!(fx.jobs.is_empty());
     assert_eq!(state.stage, Stage::Room);
-    let fx = seen(VaultUnlock::update(&mut state, Msg::Room(Some(4096)), &cx));
+    // The press read 4096; the second reading says 50, and the job's limits are from that one.
+    let fx = seen(VaultUnlock::update(&mut state, Msg::Room(Some(50)), &cx));
     assert!(fx.jobs.len() == 1 && fx.asks.is_empty());
+    assert_eq!(state.free_mib, Some(50));
     assert_eq!(state.stage, Stage::Job);
     assert!(state.held.vault.is_none() && state.pending.phrase.is_none());
 }

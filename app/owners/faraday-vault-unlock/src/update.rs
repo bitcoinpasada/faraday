@@ -139,13 +139,14 @@ fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 /// A vault is picked: the form, an earlier pick's key file and any copy are dropped; a vault just
 /// made brings its key file's key.
 fn picked(state: &mut State, open: Open) -> Effects<Msg, Out> {
-    // A vault just made is unlocked once (F301) and is not dropped for a try under way: that
-    // try is ended, and its answers, stale now, are dropped as they come.
-    if state.busy() && !open.made {
+    // A try still under way (a press, not an answer owed after Back) is not dropped for a pick
+    // from the list. A vault just made is unlocked once (F301) and ends it. The job's own answer,
+    // owed after either, is dropped as stale when it comes: `running` is left as it is, so it
+    // is never taken for the new pick's.
+    if state.stage != Stage::Idle && !open.made {
         return Effects::none();
     }
     state.drop_all();
-    state.running = None;
     state.made_parts.0 = open.parts;
     state.pick = Some(Pick {
         file: open.file,
