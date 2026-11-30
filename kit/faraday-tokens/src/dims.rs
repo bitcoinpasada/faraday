@@ -2036,7 +2036,7 @@ pub const ICON_GLYPH_BUTTON: f32 = 18.0;
 /// A pick row's radio: the chosen dot sits this far inside the ring's
 /// inner circle (the ring, its gap and the dot's own edge: 2 + 2 + 1).
 pub const PICK_RADIO_DOT_INSET: f32 = 5.0;
-/// The gap between a button's icon and its label.
+/// The gap between a button's icon and its label, and between a sheet head's icon and its title.
 pub const ICON_GAP: f32 = GAP;
 /// The chevron at the end of whatever opens a page or details (F332): its
 /// box and its glyph, one size for every row, drawn by `Ui::row_chevron`.

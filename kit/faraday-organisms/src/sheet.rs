@@ -11,7 +11,7 @@ use faraday_atoms::region::Region;
 use faraday_atoms::{Anchor, Glyph, Pressed, Shown, Ui};
 use faraday_molecules::buttons::{self, ButtonsModel};
 use faraday_tokens::dims::{
-    BODY_M, BODY_S, BUTTON_H, DIALOG_MAX, DIALOG_MIN, DIALOG_PAD, GAP, GAP_SMALL, ICON,
+    BODY_M, BODY_S, BUTTON_H, DIALOG_MAX, DIALOG_MIN, DIALOG_PAD, GAP, GAP_SMALL, ICON, ICON_GAP,
     ICON_GLYPH_SMALL, LABEL_L, PAD, SHAPE_XL, SIDE_SHEET_PAD, TOUCH,
 };
 use faraday_tokens::elevation::ELEVATION_SHEET;
@@ -293,16 +293,21 @@ pub fn sheet_head_at<A: Pressed>(
 ) -> f32 {
     let role = sheet_head(ui.compact);
     let line = ui.line_as(role);
-    let iy = y + (ui.line(role.size, role.face.into()) - ICON) / 2.0;
+    // The glyph is drawn at the display's density in units of the layout's own: the box is at
+    // least as wide as the glyph, so the gap to the words holds at every density.
+    let glyph = ICON_GLYPH_SMALL * ui.c.scale().factor() / ui.f.max(f32::EPSILON);
+    let boxw = ICON.max(glyph);
+    let iy = y + (ui.line(role.size, role.face.into()) - boxw) / 2.0;
     ui.icon(
         x - GAP_SMALL,
         iy,
-        ICON,
+        boxw,
         head.icon,
         ICON_GLYPH_SMALL,
         head.tone,
     );
-    let at = (x + ICON, y, w - ICON);
+    let lead = boxw + ICON_GAP - GAP_SMALL;
+    let at = (x + lead, y, w - lead);
     let th = ui.showing(&head.title, |ui| {
         ui.wrap_as(at, role, Role::OnSurface, head.title.as_str())
     });
