@@ -94,7 +94,7 @@ fn a_lock_closes_every_open_vault() {
         name: Text::of("a.kdbx"),
         key_file: Some(FileId::minted(2)),
     };
-    // (The key file's removal from Files is a `change!`, still `todo!()`.)
+    // (The key file's removal from Files is a change the owner serves: the vault composite's own test of it is not written.)
     let key = crate::update::keep(&mut state, opened).ok().flatten();
     assert_eq!(key, Some(FileId::minted(2)));
     assert_eq!(state.open.each().len(), 1);

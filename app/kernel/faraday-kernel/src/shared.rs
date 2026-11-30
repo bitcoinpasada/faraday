@@ -14,25 +14,29 @@ pub mod session;
 pub mod settings;
 pub mod vaults;
 
-/// Gives a change's own type its `From` into `AnyChange` and its `shared::Change` (every body
-/// `todo!()` until the owners are written).
+/// Gives a change's own type its `From` into `AnyChange` (its owner's variant of the owner's
+/// `Change`) and its `shared::Change`: `take` reads the owner's `Done` variant of the same name,
+/// and `fault` is the answer a change gets when its owner could not answer (03 §7.3).
 macro_rules! change {
-    ($change:ty => $done:ty) => {
+    ($owner:ident, $change:ident => $done:ty, $fault:expr) => {
         impl From<$change> for $crate::shared::AnyChange {
-            fn from(_change: $change) -> $crate::shared::AnyChange {
-                todo!()
+            fn from(change: $change) -> $crate::shared::AnyChange {
+                $crate::shared::AnyChange::$owner(self::Change::$change(change))
             }
         }
 
         impl $crate::shared::Change for $change {
             type Done = $done;
 
-            fn take(_done: $crate::shared::Done) -> Result<Self::Done, $crate::shared::Done> {
-                todo!()
+            fn take(done: $crate::shared::Done) -> Result<Self::Done, $crate::shared::Done> {
+                match done {
+                    $crate::shared::Done::$owner(self::Done::$change(done)) => Ok(done),
+                    other => Err(other),
+                }
             }
 
             fn fault() -> Self::Done {
-                todo!()
+                $fault
             }
         }
     };

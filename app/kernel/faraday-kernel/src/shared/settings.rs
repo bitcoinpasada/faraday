@@ -147,4 +147,4 @@ pub enum Changed {
     Choices,
 }
 
-change!(Set => ());
+change!(Settings, Set => (), ());

@@ -788,6 +788,8 @@ The settings owner's change is `Set(Choice)`, one choice of `Settings` (`IdleLoc
 `()`; Faraday Demo's Settings page and Set the time are the owner's own pages and change it in its
 `update`, and the Starter's Appearance sends `Set` (section 06 §4.1).
 
+- Built: every change's `From`, `take` and `fault`, by the kernel's `change!` macro, which names the owner's variant. `take` reads the owner's `Done` variant of the change's own name and gives any other back; `fault` is the answer a change gets when its owner answered with another kind: `()` for the changes whose `Done` is `()`, `Draw` gives `NoRandomness::System`, `Put` gives `PutRefusal::NoVault`, `Sign` gives `Refusal::SigningUnavailable`, `AddWallet` gives `Refused(NoSuchFile)` and every other change of the session `Refusal::NoSuchFile`, the refusal that says nothing was found to act on.
+
 ### 7.4 Three cases worked through
 
 **Adding a wallet from Make a new wallet.** Continue on Keys sends

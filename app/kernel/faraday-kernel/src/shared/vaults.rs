@@ -65,5 +65,5 @@ pub enum Changed {
     Edited(VaultId),
 }
 
-change!(Put => Result<(), PutRefusal>);
-change!(Close => ());
+change!(Vaults, Put => Result<(), PutRefusal>, Err(PutRefusal::NoVault));
+change!(Vaults, Close => (), ());

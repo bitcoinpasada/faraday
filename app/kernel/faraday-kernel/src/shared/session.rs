@@ -306,24 +306,24 @@ pub enum Done {
     Release(()),
 }
 
-change!(AddKey => Result<KeyId, Refusal>);
-change!(RemoveKey => Result<(), Refusal>);
-change!(RemoveAll => Result<(), Refusal>);
-change!(AddWallet => Result<WalletId, AddRefusal>);
-change!(ConfirmWallet => Result<WalletId, Refusal>);
-change!(AddKept => Result<WalletId, Refusal>);
-change!(RemoveWallet => Result<(), Refusal>);
-change!(RenameWallet => Result<(), Refusal>);
-change!(MarkChecked => Result<(), Refusal>);
-change!(Follow => Result<Followed, Refusal>);
-change!(Sign => Result<Signed, Refusal>);
-change!(Draw => Result<Bytes, NoRandomness>);
-change!(Seed => ());
-change!(AddOwn => ());
-change!(PutOutbox => Result<FileId, Refusal>);
-change!(TakeFile => Result<Bytes, Refusal>);
-change!(RemoveFile => Result<(), Refusal>);
-change!(RenameFile => Result<(), Refusal>);
-change!(MarkWritten => Result<(), Refusal>);
-change!(Hold => ());
-change!(Release => ());
+change!(Session, AddKey => Result<KeyId, Refusal>, Err(Refusal::NoSuchFile));
+change!(Session, RemoveKey => Result<(), Refusal>, Err(Refusal::NoSuchFile));
+change!(Session, RemoveAll => Result<(), Refusal>, Err(Refusal::NoSuchFile));
+change!(Session, AddWallet => Result<WalletId, AddRefusal>, Err(AddRefusal::Refused(Refusal::NoSuchFile)));
+change!(Session, ConfirmWallet => Result<WalletId, Refusal>, Err(Refusal::NoSuchFile));
+change!(Session, AddKept => Result<WalletId, Refusal>, Err(Refusal::NoSuchFile));
+change!(Session, RemoveWallet => Result<(), Refusal>, Err(Refusal::NoSuchFile));
+change!(Session, RenameWallet => Result<(), Refusal>, Err(Refusal::NoSuchFile));
+change!(Session, MarkChecked => Result<(), Refusal>, Err(Refusal::NoSuchFile));
+change!(Session, Follow => Result<Followed, Refusal>, Err(Refusal::NoSuchFile));
+change!(Session, Sign => Result<Signed, Refusal>, Err(Refusal::SigningUnavailable));
+change!(Session, Draw => Result<Bytes, NoRandomness>, Err(NoRandomness::System));
+change!(Session, Seed => (), ());
+change!(Session, AddOwn => (), ());
+change!(Session, PutOutbox => Result<FileId, Refusal>, Err(Refusal::NoSuchFile));
+change!(Session, TakeFile => Result<Bytes, Refusal>, Err(Refusal::NoSuchFile));
+change!(Session, RemoveFile => Result<(), Refusal>, Err(Refusal::NoSuchFile));
+change!(Session, RenameFile => Result<(), Refusal>, Err(Refusal::NoSuchFile));
+change!(Session, MarkWritten => Result<(), Refusal>, Err(Refusal::NoSuchFile));
+change!(Session, Hold => (), ());
+change!(Session, Release => (), ());

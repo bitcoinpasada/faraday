@@ -1669,6 +1669,7 @@ dependencies = [
  "faraday-port",
  "faraday-selftest",
  "faraday-strings",
+ "faraday-vault",
 ]
 
 [[package]]

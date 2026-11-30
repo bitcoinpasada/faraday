@@ -45,6 +45,8 @@ enum Msg {
     Ask,
     Chain(u32),
     Given(ChangeId, Box<AnyChange>),
+    Serve,
+    Served(u32, String),
     Changed(u32),
     Mem(u32, Option<u32>),
     Typed(bool),
@@ -99,30 +101,6 @@ impl CarryValue for Token {
 }
 
 const TOKEN: CarryName = CarryName::new("test.token", false, false);
-
-/// A change the test owner is given: it sets Seal amounts.
-struct SetSeal(bool);
-
-impl From<SetSeal> for AnyChange {
-    fn from(change: SetSeal) -> AnyChange {
-        AnyChange::Settings(settings::Change::Set(settings::Set(
-            settings::Choice::SealAmounts(change.0),
-        )))
-    }
-}
-
-impl shared::Change for SetSeal {
-    type Done = ();
-
-    fn take(done: Done) -> Result<(), Done> {
-        match done {
-            Done::Settings(settings::Done::Set(())) => Ok(()),
-            other => Err(other),
-        }
-    }
-
-    fn fault() {}
-}
 
 /// An ask the test adapter answers with `Answer::Memory`.
 struct AskMem;
@@ -293,7 +271,11 @@ impl<P: Place> Feature for Probe<P> {
                 log(format!("{name}:Fan"));
                 Effects::none()
                     .then(Msg::Chain(1))
-                    .change(SetSeal(true), 7_u32, |context, ()| Msg::Changed(context))
+                    .change(
+                        settings::Set(settings::Choice::SealAmounts(true)),
+                        7_u32,
+                        |context, ()| Msg::Changed(context),
+                    )
                     .ask(AskMem, 5_u32, Msg::Mem)
             }
             Msg::Ask => Effects::none().ask(AskMem, P::INDEX, Msg::Mem),
@@ -305,13 +287,58 @@ impl<P: Place> Feature for Probe<P> {
                     Effects::none()
                 }
             }
-            Msg::Given(id, _change) => {
+            Msg::Given(id, change) => {
                 log(format!(
                     "{name}:Given, settings seen seal={}",
                     cx.view.settings.seal_amounts
                 ));
-                state.settings.seal_amounts = true;
-                Effects::none().done(id, Done::Settings(settings::Done::Set(())))
+                let done = match *change {
+                    AnyChange::Settings(_) => {
+                        state.settings.seal_amounts = true;
+                        Done::Settings(settings::Done::Set(()))
+                    }
+                    AnyChange::Vaults(_) => Done::Vaults(vaults::Done::Put(Ok(()))),
+                    // The owner answers a key's removal with the settings' answer: a wrong kind.
+                    AnyChange::Session(session::Change::RemoveKey(_)) => {
+                        Done::Settings(settings::Done::Set(()))
+                    }
+                    AnyChange::Session(_) => Done::Session(session::Done::RemoveFile(Ok(()))),
+                };
+                Effects::none().done(id, done)
+            }
+            Msg::Serve => Effects::none()
+                .change(
+                    session::RemoveFile(faraday_kernel::FileId::minted(1)),
+                    0_u32,
+                    |what, done| Msg::Served(what, format!("{done:?}")),
+                )
+                .change(
+                    vaults::Put {
+                        vault: None,
+                        record: faraday_vault::Record {
+                            kind: 0,
+                            fields: Vec::new(),
+                        },
+                    },
+                    1_u32,
+                    |what, done| Msg::Served(what, format!("{done:?}")),
+                )
+                .change(
+                    settings::Set(settings::Choice::SealAmounts(true)),
+                    2_u32,
+                    |what, done| Msg::Served(what, format!("{done:?}")),
+                )
+                .change(
+                    session::RemoveKey(faraday_kernel::KeyId::minted(1)),
+                    3_u32,
+                    |what, done| Msg::Served(what, format!("{done:?}")),
+                ),
+            Msg::Served(what, done) => {
+                log(format!(
+                    "{name}:Served {} {done}",
+                    ["session", "vaults", "settings", "wrong kind"][what as usize]
+                ));
+                Effects::none()
             }
             Msg::Changed(context) => {
                 log(format!(
@@ -636,6 +663,25 @@ fn a_change_is_served_beside_a_pending_ask() {
 
     runtime.event(Event::Answer(ids[0], Answer::Memory(Some(2))));
     assert_eq!(take_log(), ["app:Mem(5, Some(2))"]);
+}
+
+/// Invariant: A change a feature gives reaches the owner of its kind, and the owner's own answer comes back to the feature as that change's answer; an owner's answer of another kind comes back as the change's fault answer, and is noted.
+/// Regression: A change that panics, goes to another owner, or comes back as another change's answer leaves a screen on a refusal it never earned or waiting for ever.
+/// Owner: runtime
+#[test]
+fn a_change_reaches_its_owner_and_the_answer_reaches_the_feature() {
+    let mut runtime = started(Device::new());
+    send(&mut runtime, Addr::App(Msg::Serve));
+    let log = take_log();
+    for line in [
+        "app:Served session Ok(())",
+        "app:Served vaults Ok(())",
+        "app:Served settings ()",
+        "app:Served wrong kind Err(NoSuchFile)",
+    ] {
+        assert!(log.contains(&line.to_string()), "{line} in {log:?}");
+    }
+    assert!(!runtime.faults.is_empty());
 }
 
 /// Invariant: The settings owner is lent the settings as they were before the message, and every other top state sees what the owner then holds.

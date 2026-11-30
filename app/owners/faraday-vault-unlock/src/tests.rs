@@ -153,7 +153,7 @@ fn the_passphrase_checked_is_the_passphrase_used() {
     ));
     assert!(again.asks.is_empty() && again.changes.is_empty());
     // The answer: the copy is the field as it was at the press. (Asking Files for the vault is a
-    // `change!`, still `todo!()`: the step is tested up to it.)
+    // change served by the session owner: the step is tested up to it.)
     assert!(crate::update::begin(&mut state, Some(4096), &cx).is_some_and(|r| r.is_ok()));
     assert_eq!(state.pass.secret().as_str(), "abc");
     assert_eq!(

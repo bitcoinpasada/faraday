@@ -547,3 +547,90 @@ fn a_vault_file_of_the_list_is_opened() {
     ));
     assert!(fx.outs.is_empty());
 }
+
+/// Invariant: a vault made with a key file puts the key file in the Outbox as a secret first and the vault only once that is kept, and ends as made only when the vault is kept too; a refused key file puts no vault.
+/// Regression: a vault put before its key file, or after a refused one, kept a vault nobody could open, or a key file with no mark as a secret.
+/// Owner: app
+#[test]
+fn a_made_vault_puts_its_key_file_before_the_vault() {
+    use crate::msg::Stage;
+    use crate::{Msg, Out, VaultList};
+    use faraday_kernel::session::{self, Change as SessionChange};
+    use faraday_kernel::shared::{AnyChange, Done};
+    use faraday_kernel::{Fault, FileId};
+    use faraday_keys::job::StretchJob;
+    use faraday_keys::vault::SEAL_RANDOM_LEN;
+    use faraday_text::Text;
+
+    let view = TestView::device().with_seeded();
+    let cx = view.ctx();
+    let mut state = making_abc(&view);
+    let mut making = state.making.clone().unwrap();
+    making.key = true;
+    making.id = [3; 16];
+    making.cost.memory_kib = faraday_vault::file::STEPS_KIB[0];
+    making.cost.passes = 1;
+    state.making = Some(making.clone());
+    let phrase = state.pending.phrase.take().unwrap();
+    let job = StretchJob::make(
+        making.id,
+        Text::of("a"),
+        making.cost,
+        phrase,
+        faraday_crypto::Zeroizing::new([5u8; SEAL_RANDOM_LEN]),
+        None,
+    )
+    .making_key_file(&[9; 32]);
+    let stretched = job.run(faraday_app_test::test_compute());
+
+    let mut fx = seen(VaultList::update(
+        &mut state,
+        Msg::Made(Box::new(stretched)),
+        &cx,
+    ));
+    assert_eq!(fx.changes.len(), 1);
+    let (any, reply) = faraday_app_test::changed(fx.changes.remove(0));
+    let AnyChange::Session(SessionChange::PutOutbox(put)) = any else {
+        panic!("the first change is not a put in the Outbox");
+    };
+    assert!(put.secret && put.name.as_str().ends_with(".keyx"));
+    // The vault waits: nothing but the key file went.
+    assert!(state.waiting.file.is_some());
+
+    // The key file is kept: the vault goes next, not as a secret.
+    let (msg, fault) = reply(Done::Session(session::Done::PutOutbox(Ok(FileId::minted(
+        1,
+    )))));
+    assert!(fault == Fault::None);
+    let mut fx = seen(VaultList::update(&mut state, msg, &cx));
+    assert!(fx.outs.is_empty());
+    assert_eq!(fx.changes.len(), 1);
+    let (any, reply) = faraday_app_test::changed(fx.changes.remove(0));
+    let AnyChange::Session(SessionChange::PutOutbox(put)) = any else {
+        panic!("the second change is not a put in the Outbox");
+    };
+    assert!(!put.secret && put.name.as_str().ends_with(".kdbx"));
+
+    // The vault is kept: it is made.
+    let (msg, _) = reply(Done::Session(session::Done::PutOutbox(Ok(FileId::minted(
+        2,
+    )))));
+    let fx = seen(VaultList::update(&mut state, msg, &cx));
+    assert!(matches!(fx.outs.as_slice(), [Out::Made(made)] if made.file == FileId::minted(2)));
+
+    // A key file refused: no vault is put and the form says the key was not kept.
+    let mut state = making_abc(&view);
+    state
+        .waiting
+        .set(Text::of("a.kdbx"), faraday_crypto::Zeroizing::new(vec![1]));
+    let fx = seen(VaultList::update(
+        &mut state,
+        Msg::Put(Stage::KeyFile, Err(faraday_keys::Refusal::SecretNotHeld)),
+        &cx,
+    ));
+    assert!(fx.changes.is_empty() && fx.outs.is_empty());
+    assert_eq!(
+        state.form().and_then(|f| f.error),
+        Some(Problem::KeyNotKept)
+    );
+}
