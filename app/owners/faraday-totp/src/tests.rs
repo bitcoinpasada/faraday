@@ -258,17 +258,19 @@ fn hotp_and_unreadable_entries_show_a_badge_never_a_code() {
     assert_eq!(secrets, 1);
 }
 
-/// Invariant: a code is worked out once for its period and kept; the seconds left follow the clock, and the code changes when the period turns, at the boundary reading the full period.
+/// Invariant: a code is worked out once for its period and kept, one HMAC counted as costly work each time; the seconds left follow the clock, and the code changes when the period turns, at the boundary reading the full period.
 /// Regression: codes were worked out at every frame, or kept past their period.
 /// Owner: app
 #[test]
 fn a_code_is_made_once_for_its_period_and_the_time_left_follows_the_clock() {
     let h = held(&[("One", uri("totp", SHA1, "&digits=8"))]);
     let mut state = State::new();
+    faraday_app_test::forget_counts();
     let _ = show(&h, &mut state, Some(31));
     let first = code_of(&state, "One");
     assert_eq!(left_of(&state, "One"), Some(29));
     tick(&h, &mut state, Some(32));
+    assert_eq!(counted_codes(), 1);
     assert_eq!(code_of(&state, "One"), first);
     assert_eq!(left_of(&state, "One"), Some(28));
     tick(&h, &mut state, Some(59));
@@ -277,6 +279,14 @@ fn a_code_is_made_once_for_its_period_and_the_time_left_follows_the_clock() {
     assert_eq!(left_of(&state, "One"), Some(30));
     assert_eq!(code_of(&state, "One").as_deref(), Some("37359152"));
     assert_ne!(code_of(&state, "One"), first);
+    assert_eq!(counted_codes(), 2);
+}
+
+fn counted_codes() -> usize {
+    let work = faraday_app_test::counted();
+    work.iter()
+        .filter(|w| **w == faraday_crypto::work::Work::TotpCode)
+        .count()
 }
 
 /// Invariant: no code is held once the screen is left, hidden, or locked; a press after a hide brings them back.
