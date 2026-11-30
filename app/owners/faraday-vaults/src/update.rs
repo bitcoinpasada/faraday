@@ -1,6 +1,7 @@
 use faraday_kernel::vaults::{self, Change};
 use faraday_kernel::{AnyChange, ChangeId, Done, Owner};
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, View};
+use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, Route, View, route};
+use faraday_vault_list::VaultList;
 
 use crate::{Msg, Out, State, Vaults};
 
@@ -18,21 +19,21 @@ impl Feature for Vaults {
         (State::start(carried, cx), Effects::none())
     }
 
-    fn update(_state: &mut State, msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
             Msg::Given(id, change) => given(id, change),
-            Msg::Press(_)
-            | Msg::List(_)
-            | Msg::Unlock(_)
-            | Msg::Contents(_)
-            | Msg::Seal(_)
-            | Msg::Totp(_)
-            | Msg::Gpg(_) => todo!(),
+            Msg::Press(press) => Self::update(state, press.into(), cx),
+            Msg::List(m) => route::<VaultList>(&mut state.list, m, cx).lift(Msg::List, list_out),
+            // The other children's messages are theirs to fill: unlocking, inside a vault, the
+            // seal, one-time codes and GPG keys.
+            Msg::Unlock(_) | Msg::Contents(_) | Msg::Seal(_) | Msg::Totp(_) | Msg::Gpg(_) => {
+                Effects::none()
+            }
         }
     }
 
-    fn notice(_state: &mut State, _notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        Effects::none()
+    fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        VaultList::notice(&mut state.list, notice, cx).lift(Msg::List, list_out)
     }
 
     fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
@@ -48,7 +49,12 @@ fn given(id: ChangeId, change: AnyChange) -> Effects<Msg, Out> {
         AnyChange::Vaults(Change::Close(_)) => {
             Effects::none().done(id, Done::Vaults(vaults::Done::Close(())))
         }
-        // No other change is sent to this owner yet; another owner's is not this one's to answer.
+        // No vault can be open yet: a record put in goes nowhere, and says so (03 §7.3).
+        AnyChange::Vaults(Change::Put(_)) => Effects::none().done(
+            id,
+            Done::Vaults(vaults::Done::Put(Err(vaults::PutRefusal::NoVault))),
+        ),
+        // Another owner's change is not this one's to answer.
         _ => Effects::none(),
     }
 }
@@ -56,5 +62,13 @@ fn given(id: ChangeId, change: AnyChange) -> Effects<Msg, Out> {
 impl Owner for Vaults {
     fn given(id: ChangeId, change: AnyChange) -> Msg {
         Msg::Given(id, change)
+    }
+}
+
+/// What the list tells its parent: a made vault is unlocked once with its passphrase (F301),
+/// which is Unlock's; Create left needs nothing here.
+fn list_out(out: faraday_vault_list::Out) -> Route<Msg, Out> {
+    match out {
+        faraday_vault_list::Out::Made(_) | faraday_vault_list::Out::Left => Route::Drop,
     }
 }

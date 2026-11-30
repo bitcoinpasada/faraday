@@ -15,8 +15,12 @@ impl Refused for Refusal {}
 impl Present for Vaults {
     type Model<'s> = Model<'s>;
 
-    fn present<'s>(_state: &'s State, _view: &View<'s>, _show: &Show<'s>) -> Model<'s> {
-        todo!()
+    fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
+        Model(faraday_vault_list::VaultList::present(
+            &state.list,
+            view,
+            show,
+        ))
     }
 }
 
@@ -26,5 +30,6 @@ pub fn sheets<'s>(
     _view: &View<'s>,
     _show: &Show<'s>,
 ) -> Vec<(Anchor, SheetModel<'s>)> {
-    todo!()
+    // No sheet of the vault area is built yet: Lock's and the memory dialog come with theirs.
+    Vec::new()
 }

@@ -1,6 +1,29 @@
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, View};
+//! Create a vault's messages (`main`'s `vault/mod.rs:2604-2674`, `vault/act_create.rs`,
+//! `vault/stretch.rs:240-640`).
 
-use crate::{Msg, Out, State, VaultList};
+use faraday_crypto::Zeroizing;
+use faraday_crypto::work::Compute;
+use faraday_kernel::session::{Draw, PutOutbox};
+use faraday_kernel::{Carried, Ctx, Effects, Feature, Job, Notice, Public, View};
+use faraday_keys::job::StretchJob;
+use faraday_keys::vault::SEAL_RANDOM_LEN;
+use faraday_keys::{Part, Reveal};
+use faraday_pass_field as pass;
+use faraday_port::ask::Memory;
+use faraday_port::bytes::Bytes;
+use faraday_port::event::Key;
+use faraday_text::Text;
+use faraday_text::secret::SecretText;
+use faraday_vault::Cost;
+use faraday_vault::file::STEPS_KIB;
+
+use crate::cost::{LIGHT_MIB, need_mib, new_file_len};
+use crate::form::{Card, CreateForm, Focus, KeyChoice, Step, card};
+use crate::msg::Stage;
+use crate::name::{document_label, free_vault_name, vault_stem};
+use crate::problem::Problem;
+use crate::state::{Making, stick};
+use crate::{MAKE, Msg, Out, Press, State, VaultList};
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
@@ -16,15 +39,427 @@ impl Feature for VaultList {
         (State::new(), Effects::none())
     }
 
-    fn update(_state: &mut State, _msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        todo!()
+    fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        match msg {
+            Msg::Press(press) => press_on(state, press, cx),
+            Msg::Key(key) => typed(state, key, cx),
+            Msg::Used(i, words, bits) => used(state, i, &words, bits, cx),
+            Msg::Memory(free) => {
+                state.free_mib = free;
+                Effects::none()
+            }
+            Msg::Drew(drew) => drew_for(state, drew, cx),
+            Msg::Made(stretched) => made(state, *stretched, cx),
+            Msg::Put(stage, put) => put_in(state, stage, put.is_ok()),
+        }
     }
 
-    fn notice(_state: &mut State, _notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        todo!()
+    fn notice(state: &mut State, notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        match notice {
+            // No page of the feature is shown: the form is given up (`leave_create`).
+            Notice::Left => {
+                if state.making.is_none() {
+                    state.create.drop_form();
+                }
+            }
+            Notice::Hide => faraday_kernel::AtLock::hide(&mut state.create),
+            Notice::Shared(_) | Notice::Facts(_) => {}
+        }
+        Effects::none()
     }
 
     fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
-        todo!()
+        None
+    }
+}
+
+fn press_on(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let may_load = !stick(&cx.view);
+    match press {
+        Press::Create => {
+            // Every way in opens a blank form on the first passphrase, the eye closed.
+            state.create.drop_form();
+            state.create.form = Some(CreateForm::starting());
+            state.create.focus = Some(Focus::Phrase(0, false));
+            state.failed = None;
+            return Effects::none().ask(Memory, false, |_, free| Msg::Memory(free));
+        }
+        Press::Leave => {
+            if state.making.is_none() {
+                state.create.drop_form();
+                return Effects::none().out(Out::Left);
+            }
+        }
+        _ if state.making.is_some() => {}
+        Press::Card(c) => {
+            if let Some(form) = state.create.form.as_mut() {
+                let focus = card(form, state.free_mib, c, may_load, state.create.focus);
+                if let Some(focus) = focus {
+                    state.create.focus = focus;
+                }
+                if matches!(c, Card::Step(_) | Card::Next(_)) {
+                    // The eye on a passphrase closes when a step is left (F104).
+                    for field in &mut form.phrases {
+                        faraday_kernel::AtLock::hide(field);
+                    }
+                }
+            }
+        }
+        Press::Pass(i, p) => {
+            if let Some(form) = state.create.form.as_mut()
+                && let Some(field) = form.phrases.get_mut(i)
+            {
+                if let pass::Press::Box(which) = &p {
+                    state.create.focus =
+                        may_load.then_some(Focus::Phrase(i, *which == pass::Which::Again));
+                }
+                let _ = pass::update(field, pass::Msg::Press(p), cx);
+            }
+        }
+        Press::KeyMake => set_key(state, KeyChoice::Make),
+        Press::KeyNone => set_key(state, KeyChoice::None),
+        Press::Dice(i) => {
+            // The dice are refused unless keys may be loaded (`may_load_keys`).
+            if may_load && state.create.form.is_some() {
+                state.create.dice.start(i);
+                state.create.focus = Some(Focus::Dice);
+            }
+        }
+        Press::DiceClose => {
+            state.create.dice.close();
+            if matches!(state.create.focus, Some(Focus::Dice | Focus::Rolls)) {
+                state.create.focus = None;
+            }
+        }
+        Press::Go => return go(state, cx),
+    }
+    Effects::none()
+}
+
+fn set_key(state: &mut State, key: KeyChoice) {
+    if let Some(form) = state.create.form.as_mut() {
+        form.key = key;
+        form.error = None;
+    }
+}
+
+/// Use on the dice entry: fills an existing passphrase field with a non-empty phrase; Practice
+/// puts its public passphrase in place of the rolled words, which are dropped, at 0 bits.
+fn used(
+    state: &mut State,
+    i: usize,
+    words: &SecretText,
+    bits: f32,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    let public = cx.view.mode.practice;
+    if let Some(form) = state.create.form.as_mut()
+        && let Some(field) = form.phrases.get_mut(i)
+        && !words.as_str().is_empty()
+    {
+        let phrase = if public {
+            crate::PUBLIC_PASSPHRASE
+        } else {
+            words.as_str()
+        };
+        let _ = pass::update(field, pass::Msg::Fill(SecretText::of(phrase)), cx);
+        form.fill_from_dice(i, words.as_str(), bits, public);
+    }
+    Effects::none()
+}
+
+/// A key typed: on the name, or on a passphrase's box, which takes it by its own rule. Enter on
+/// the second box of the last passphrase starts Create (`vault/mod.rs:2844-2850`).
+fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some(form) = state.create.form.as_mut() else {
+        return Effects::none();
+    };
+    match state.create.focus {
+        Some(Focus::Name) => match key {
+            Key::Char(c) if !c.is_control() => form.name.push(c),
+            Key::Backspace => {
+                form.name.pop();
+            }
+            Key::Tab | Key::Enter => {
+                state.create.focus = Some(Focus::Phrase(0, false));
+            }
+            _ => {}
+        },
+        Some(Focus::Phrase(i, second)) => {
+            let last = i + 1 == form.phrases.len();
+            if key == Key::Enter && second && last {
+                return go(state, cx);
+            }
+            if key == Key::Tab {
+                state.create.focus = Some(if second {
+                    if last {
+                        Focus::Phrase(i, true)
+                    } else {
+                        Focus::Phrase(i + 1, false)
+                    }
+                } else {
+                    Focus::Phrase(i, true)
+                });
+                return Effects::none();
+            }
+            if let Some(field) = form.phrases.get_mut(i) {
+                let which = if second {
+                    pass::Which::Again
+                } else {
+                    pass::Which::First
+                };
+                let _ = pass::update(field, pass::Msg::Press(pass::Press::Box(which)), cx);
+                let _ = pass::update(field, pass::Msg::Key(key, pass::By::Hardware), cx);
+            }
+        }
+        // The dice entry's pad and rolls take their keys in the randomness feature.
+        Some(Focus::Dice | Focus::Rolls) | None => {}
+    }
+    Effects::none()
+}
+
+/// Why Create does not go on as it stands, with the step it opens, if any: the order of `main`'s
+/// `create_refusal` (`vault/mod.rs:2622-2650`) and `create_memory_refusal`
+/// (`vault/area.rs:3160-3175`).
+pub(crate) fn create_refusal(
+    form: &CreateForm,
+    stick: bool,
+    free: Option<u32>,
+) -> Option<(Option<Step>, Problem)> {
+    if stick {
+        return Some((None, Problem::RemoveFirst));
+    }
+    if let Some(n) = form
+        .steps()
+        .iter()
+        .position(|&i| !form.done[i.index()] && i != Step::Phrases)
+    {
+        return Some((Some(form.steps()[n]), Problem::FinishStep(n + 1)));
+    }
+    if form.phrases.iter().any(pass::State::is_empty) {
+        return Some((Some(Step::Phrases), Problem::EveryPassphrase));
+    }
+    if form.phrases.iter().any(|f| !f.ready()) {
+        return Some((Some(Step::Phrases), Problem::EachPassphrase));
+    }
+    // A chosen key file is read at Create: the part that reads one is Unlock's, so none is taken.
+    if matches!(form.key, KeyChoice::File(_)) {
+        return Some((None, Problem::KeyFile));
+    }
+    let here = crate::cost::here_limit(free, new_file_len());
+    let (_, mem, _) = form.cost(here);
+    match free {
+        Some(free) if need_mib(mem, new_file_len()) > free => Some((None, Problem::ChooseACost)),
+        None if mem > LIGHT_MIB => Some((None, Problem::MemoryUnknown)),
+        _ => None,
+    }
+}
+
+/// The press of Create: what refuses it, or the draw of the randomness a make needs.
+fn go(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    if state.making.is_some() {
+        return Effects::none();
+    }
+    let free = state.free_mib;
+    let Some(form) = state.create.form.as_mut() else {
+        return Effects::none();
+    };
+    if let Some((open, problem)) = create_refusal(form, stick(&cx.view), free) {
+        form.open = open.or(form.open);
+        form.error = Some(problem);
+        return Effects::none();
+    }
+    form.error = None;
+    form.done[Step::Phrases.index()] = true;
+    // A vault is never made before the session's randomness has arrived.
+    if !cx.view.session.seeded() {
+        form.error = Some(Problem::NoRandomness);
+        return Effects::none();
+    }
+    let here = crate::cost::here_limit(free, new_file_len());
+    let (_, mem, _) = form.cost(here);
+    if written_kib(mem).is_none() {
+        form.error = Some(Problem::CostNotWritten);
+        return Effects::none();
+    }
+    let key = matches!(form.key, KeyChoice::Make);
+    state.making = Some(Making {
+        typed: form.name.clone(),
+        key,
+    });
+    // The vault's id, the seal's randomness, and the key file's 32 bytes when one is drawn.
+    let n = 16 + SEAL_RANDOM_LEN + if key { 32 } else { 0 };
+    Effects::none().change(Draw { what: "vault", n }, false, |_, drew| Msg::Drew(drew))
+}
+
+/// The file's step a form's memory in MiB is exactly, KiB: any other is refused, never written
+/// as another.
+fn written_kib(mem: u32) -> Option<u32> {
+    STEPS_KIB
+        .iter()
+        .copied()
+        .find(|k| u64::from(*k) == u64::from(mem) * 1024)
+}
+
+fn drew_for(
+    state: &mut State,
+    drew: Result<Bytes, faraday_kernel::session::NoRandomness>,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    let Some(making) = state.making.clone() else {
+        return Effects::none();
+    };
+    let free = state.free_mib;
+    let Some(form) = state.create.form.as_mut() else {
+        state.making = None;
+        return Effects::none();
+    };
+    let Ok(bytes) = drew else {
+        state.making = None;
+        form.error = Some(Problem::NoRandomness);
+        return Effects::none();
+    };
+    let bytes = bytes.expose();
+    let here = crate::cost::here_limit(free, new_file_len());
+    let (_, mem, passes) = form.cost(here);
+    let Some(memory_kib) = written_kib(mem) else {
+        state.making = None;
+        form.error = Some(Problem::CostNotWritten);
+        return Effects::none();
+    };
+    let cost = Cost {
+        memory_kib,
+        passes,
+        lanes: faraday_vault::file::LANES,
+    };
+    let mut id = [0u8; 16];
+    let mut seal = Zeroizing::new([0u8; SEAL_RANDOM_LEN]);
+    if bytes.len() < 16 + SEAL_RANDOM_LEN {
+        state.making = None;
+        form.error = Some(Problem::NoRandomness);
+        return Effects::none();
+    }
+    id.copy_from_slice(&bytes[..16]);
+    seal.copy_from_slice(&bytes[16..16 + SEAL_RANDOM_LEN]);
+    // The vault's name is the database's name: 64 bytes at most; empty is "Vault".
+    let label = document_label(&making.typed);
+    let phrase = form.first_copy();
+    let job = StretchJob::make(id, label, cost, phrase, seal, now(&cx.view));
+    let job = if making.key {
+        let mut key = Zeroizing::new([0u8; 32]);
+        key.copy_from_slice(&bytes[16 + SEAL_RANDOM_LEN..16 + SEAL_RANDOM_LEN + 32]);
+        job.making_key_file(&key)
+    } else {
+        job
+    };
+    Effects::none().job(Job::new(MAKE, job, run).heavy())
+}
+
+fn run(job: StretchJob, compute: &Compute) -> Msg {
+    Msg::Made(Box::new(job.run(compute)))
+}
+
+/// The time of the vault's first seal, when the clock says.
+fn now(view: &View<'_>) -> Option<u64> {
+    view.clock.set.then_some(view.clock.unix_secs)
+}
+
+/// The stretch run's answer: the vault's file, kept with its key file or not at all.
+fn made(
+    state: &mut State,
+    stretched: faraday_keys::job::Stretched,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    let Some(making) = state.making.take() else {
+        return Effects::none();
+    };
+    let Some(form) = state.create.form.as_mut() else {
+        return Effects::none();
+    };
+    // A stick put in while the vault was made: the press's own refusal.
+    if stick(&cx.view) {
+        form.error = Some(Problem::RemoveFirst);
+        return Effects::none();
+    }
+    // A key file Create made is kept with the vault or not at all: its KeePass document must
+    // reach the Outbox, else no vault is kept.
+    let document = if making.key {
+        match stretched.key_file_document(Reveal::OutboxFile(Part::KeyFile)) {
+            Some(held) => Some(Bytes::new(held.to_vec())),
+            None if stretched.error().is_some() => None,
+            None => {
+                form.error = Some(Problem::KeyNotKept);
+                return Effects::none();
+            }
+        }
+    } else {
+        None
+    };
+    match stretched.into_made() {
+        Err(e) => {
+            state.failed = Some(e);
+            form.error = Some(Problem::NotMade);
+            Effects::none()
+        }
+        Ok(file) => {
+            let names = cx
+                .view
+                .session
+                .outbox()
+                .iter()
+                .chain(cx.view.session.inbox())
+                .map(|f| f.name.as_str());
+            let name = free_vault_name(&vault_stem(&making.typed), names);
+            state.waiting.set(name.clone(), Zeroizing::new(file));
+            match document {
+                Some(doc) => {
+                    let keyx =
+                        Text::fill("{}.keyx", &[name.strip_suffix(".kdbx").unwrap_or(&name)]);
+                    Effects::none().change(
+                        PutOutbox {
+                            name: keyx,
+                            bytes: doc,
+                        },
+                        Stage::KeyFile,
+                        Msg::Put,
+                    )
+                }
+                None => put_vault(state),
+            }
+        }
+    }
+}
+
+fn put_vault(state: &mut State) -> Effects<Msg, Out> {
+    let (Some(name), Some(file)) = (state.waiting.name.clone(), state.waiting.file.take()) else {
+        return Effects::none();
+    };
+    Effects::none().change(PutOutbox { name, bytes: file }, Stage::Vault, Msg::Put)
+}
+
+fn put_in(state: &mut State, stage: Stage, ok: bool) -> Effects<Msg, Out> {
+    match (stage, ok) {
+        (Stage::KeyFile, true) => put_vault(state),
+        (Stage::KeyFile, false) => {
+            state.waiting.clear();
+            if let Some(form) = state.create.form.as_mut() {
+                form.error = Some(Problem::KeyNotKept);
+            }
+            Effects::none()
+        }
+        (Stage::Vault, true) => {
+            let name = state.waiting.name.take().unwrap_or_default();
+            state.waiting.clear();
+            // A new vault ends locked and is unlocked once with its passphrase (F301).
+            state.create.drop_form();
+            Effects::none().out(Out::Made(name))
+        }
+        (Stage::Vault, false) => {
+            state.waiting.clear();
+            if let Some(form) = state.create.form.as_mut() {
+                form.error = Some(Problem::NotMade);
+            }
+            Effects::none()
+        }
     }
 }

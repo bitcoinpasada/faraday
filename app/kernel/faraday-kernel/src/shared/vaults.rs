@@ -1,6 +1,5 @@
 //! The vault composite's reads and changes (03 §7.2, §7.3).
 
-use faraday_keys::Refusal;
 use faraday_keys::vault::{OpenVaults, VaultId};
 use faraday_vault::Record;
 
@@ -44,8 +43,18 @@ pub enum Change {
     Close(Close),
 }
 
+/// Why a `Put` went nowhere: the vault owner's own, since `faraday_keys::Refusal` words what a key
+/// or a wallet is refused and has no case for either (03 §7.3).
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum PutRefusal {
+    /// The vault asked for is not open, or none is open and none was named.
+    NoVault,
+    /// The vault has no room for the record: the file would pass its ceiling, or be unwritable.
+    NoRoom,
+}
+
 pub enum Done {
-    Put(Result<(), Refusal>),
+    Put(Result<(), PutRefusal>),
     Close(()),
 }
 
@@ -56,5 +65,5 @@ pub enum Changed {
     Edited(VaultId),
 }
 
-change!(Put => Result<(), Refusal>);
+change!(Put => Result<(), PutRefusal>);
 change!(Close => ());
