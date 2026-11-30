@@ -223,15 +223,6 @@ pub(crate) fn advance(state: &mut State, store: &mut OpenVaults, cx: &Ctx<'_>) -
             });
             continue;
         }
-        // A Lock without saving lets go the vaults the sheet named and seals the rest.
-        if !run.seal && target.named {
-            store.close(id);
-            state.outcomes.push(Outcome {
-                name: target.name,
-                how: How::Lost(Why::Declined),
-            });
-            continue;
-        }
         // Nothing is drawn from a seed that has not arrived: a missing seed refuses, it does not
         // produce zeros (`main`'s fix a3c29e5c9).
         if !cx.view.session.seeded() {
@@ -261,7 +252,17 @@ pub(crate) fn fail(state: &mut State, target: Target, why: Why) -> Option<Next> 
         .run
         .as_ref()
         .map_or((None, false), |r| (r.close, r.idle));
+    // A Lock without saving lets go a vault the sheet named, or any while the seals wait for
+    // randomness, only where its seal cannot be made (`main`'s `may_lose`); every other seals.
+    let may_lose = target.named && state.run.as_ref().is_some_and(|r| !r.seal);
     match close {
+        Some(_) if may_lose => {
+            state.outcomes.push(Outcome {
+                name: target.name,
+                how: How::Lost(why),
+            });
+            None
+        }
         None => {
             state.run = None;
             state.outcomes.push(Outcome {
@@ -352,11 +353,11 @@ pub(crate) fn sealed(state: &mut State, store: &mut OpenVaults, done: Done, cx: 
         store.seal_ended(id, false);
         return Next::Nothing;
     }
-    let edits = state
+    let (edits, named) = state
         .run
         .as_ref()
         .and_then(|r| r.running.as_ref())
-        .map_or(0, |r| r.edits);
+        .map_or((0, false), |r| (r.edits, r.named));
     match sealed.into_file() {
         Ok(bytes) => {
             // The count the file carries and its digest, read before the vault closes.
@@ -368,7 +369,7 @@ pub(crate) fn sealed(state: &mut State, store: &mut OpenVaults, done: Done, cx: 
                     id,
                     name: name.clone(),
                     edits,
-                    named: false,
+                    named,
                 });
             }
             Next::Put {
@@ -383,7 +384,7 @@ pub(crate) fn sealed(state: &mut State, store: &mut OpenVaults, done: Done, cx: 
                 id,
                 name,
                 edits,
-                named: false,
+                named,
             },
             e,
             cx,

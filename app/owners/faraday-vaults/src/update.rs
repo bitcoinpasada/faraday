@@ -119,7 +119,8 @@ fn forget_closed(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match change {
         AnyChange::Vaults(Change::Close(close)) => {
-            // The seals wait for randomness: every changed vault may go (`main`'s `seal_waits`).
+            // The seals wait for randomness: every changed vault may be let go where its seal
+            // cannot be made (`main`'s `seal_waits`).
             let waits = {
                 let need = state.open.answers();
                 need > 0

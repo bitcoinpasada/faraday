@@ -220,7 +220,15 @@ impl Pool {
     /// R16: every queued job of the scope dropped (a seal kept at a lock), every running one asked
     /// to stop. A job of generation 0 belongs to the part outside the scope and is left alone
     /// unless `whole`, the end of the process.
-    pub(crate) fn stop_all(&mut self, keep_seals: bool, whole: bool) {
+    /// The jobs it asked to stop that were running are returned, for a lock to drop their
+    /// answers whenever they come.
+    pub(crate) fn stop_all(&mut self, keep_seals: bool, whole: bool) -> Vec<JobId> {
+        let stopped = [&self.heavy, &self.light]
+            .into_iter()
+            .filter_map(|state| state.busy.as_ref())
+            .filter(|busy| (whole || busy.id.generation != 0) && !(keep_seals && busy.seal))
+            .map(|busy| busy.id)
+            .collect();
         self.inline
             .retain(|job| !(whole || job.id.generation != 0) || (keep_seals && job.seal));
         for state in [&mut self.heavy, &mut self.light] {
@@ -229,6 +237,7 @@ impl Pool {
                 |busy| (whole || busy.id.generation != 0) && !(keep_seals && busy.seal),
             );
         }
+        stopped
     }
 
     /// Whether a job of the scope is still running, a seal included; generation 0's are not the
@@ -391,6 +400,12 @@ impl<R: Root> Runtime<R> {
         let generation = answer.id.generation;
         let current = generation == 0
             || (generation == self.generation && self.phase != crate::runtime::Phase::Closed);
+        // A job a lock stopped never answers its part, whenever it returns (`main`'s
+        // `worker.locked()`).
+        if let Some(at) = self.stopped.iter().position(|id| *id == answer.id) {
+            self.stopped.swap_remove(at);
+            return;
+        }
         let served = generation == 0 || !self.winding_down() || answer.seal;
         if self.phase == crate::runtime::Phase::Ended || !current || !served {
             return;

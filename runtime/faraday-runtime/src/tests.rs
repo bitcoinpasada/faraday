@@ -1161,6 +1161,30 @@ fn stopping_a_job_stops_it_and_a_queued_one_never_answers() {
     assert!(runtime.pool.running().is_empty());
 }
 
+/// Invariant: A job that was running when a lock began never answers its part, whenever it returns, also after the lock stopped.
+/// Regression: A make running when Lock was pressed answered after the lock stopped and the person's next Create, so the vault kept was the old press's file under the new press's name.
+/// Owner: runtime
+#[test]
+fn a_job_running_when_a_lock_began_answers_no_one_after_the_lock_stops() {
+    let mut runtime = started_on_threads();
+    send(&mut runtime, Addr::App(Msg::Hold));
+    woken_until(&mut runtime, |runtime| {
+        runtime.pool.running().iter().any(|r| r.done == 2)
+    });
+    STOP_CLOSE.set(true);
+    runtime.settle_with(|runtime| {
+        runtime.begin_lock(Lock {
+            seal: true,
+            idle: false,
+        });
+    });
+    STOP_CLOSE.set(false);
+    assert_eq!(runtime.phase(), Phase::Running);
+    woken_until(&mut runtime, |runtime| runtime.pool.running().is_empty());
+    woken_until(&mut runtime, |_| false);
+    assert!(!take_log().iter().any(|l| l.starts_with("app:Held")));
+}
+
 /// Invariant: A camera fact of a stream that is not the running one never reaches the root; the running stream's does until `CameraOff`.
 /// Regression: A frame of a stopped stream reaching a feature shows a camera the person turned off, and its bytes outlive it.
 /// Owner: runtime

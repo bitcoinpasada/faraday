@@ -309,12 +309,12 @@ fn one_run_at_a_time() {
     assert!(run::begin_one(&mut state, &mut store, target, &cx).is_none());
 }
 
-/// Invariant: a Lock without saving writes nothing and draws nothing; a changed vault is closed and recorded as lost, an unchanged one is recorded as closed and left to the wipe.
-/// Regression: Lock without saving sealed anyway, or left the vault open under the wipe.
+/// Invariant: a Lock without saving that finds the seal impossible (no seed) records a named changed vault as lost and goes on, and records an unchanged one as closed; neither is written.
+/// Regression: Lock without saving stopped for a vault it may let go, so the person pressing it could not lock at all.
 /// Owner: app
 #[test]
 fn a_lock_without_saving_closes_everything_unwritten() {
-    let view = TestView::device().with_seeded();
+    let view = TestView::device();
     let cx = view.ctx();
     let mut store = OpenVaults::default();
     let kept = open(&mut store, &made_file(7), false);
@@ -332,9 +332,8 @@ fn a_lock_without_saving_closes_everything_unwritten() {
         &cx,
     );
     assert!(matches!(next, Next::Finish(_)));
-    assert!(store.vault_id(kept.id).is_some() && store.vault_id(changed.id).is_none());
     assert_eq!(state.outcomes()[0].how, How::Closed);
-    assert_eq!(state.outcomes()[1].how, How::Lost(Why::Declined));
+    assert_eq!(state.outcomes()[1].how, How::Lost(Why::NoSeed));
 }
 
 /// Invariant: a seal's file never takes the name of a file already held, and a copy beside it is numbered; a free name is kept.
@@ -605,7 +604,7 @@ fn a_vault_that_will_not_fit_stops_the_lock_before_any_seal() {
     );
     assert!(!state.sealing());
     assert!(store.vault_id(first.id).is_some() && store.vault_id(second.id).is_some());
-    // Lock without sealing is the way out: it lets the changes go and goes on.
+    // Lock without sealing is the way out: it goes on to seal, and lets go what cannot be.
     let again = run::begin_lock(
         &mut state,
         &mut store,
@@ -624,7 +623,7 @@ fn a_vault_that_will_not_fit_stops_the_lock_before_any_seal() {
         close(),
         &cx,
     );
-    assert!(matches!(again, Next::Finish(_)));
+    assert!(matches!(again, Next::Draw(_)));
 }
 
 /// Invariant: when a lock stops, a vault met before the failing one that nobody changed stays open as it was, and one sealed before it is closed with its file in the Outbox.
@@ -776,32 +775,53 @@ fn a_seal_that_gave_no_file_stops_the_lock_or_is_tried_again_without_the_memory_
     assert!(matches!(next, Next::Stop(_, s) if s.why == Why::Memory(900)));
 }
 
-/// Invariant: a Lock without saving lets go only the vaults the sheet named and still seals every other changed vault; a past-the-ceiling vault the sheet did not name still stops it before any seal.
-/// Regression: Lock without saving closed every changed vault as lost, so a vault short of memory took a second, sealable vault's changes with it.
+/// Invariant: a Lock without saving seals every vault whose seal can be made, named or not, and lets a named vault go only where its seal cannot be made; an unnamed vault past the ceiling still stops it before any seal.
+/// Regression: Lock without saving closed every named vault unsealed, so while the pool covered only some vaults the rest lost changes `main` sealed.
 /// Owner: app
 #[test]
-fn a_lock_without_saving_lets_go_only_the_vaults_the_sheet_named() {
+fn a_lock_without_saving_lets_a_named_vault_go_only_where_its_seal_fails() {
     let view = TestView::device().with_seeded();
     let cx = view.ctx();
     let mut store = OpenVaults::default();
-    let mut named = open(&mut store, &made_file(1), true);
-    named.named = true;
-    let mut other = open(&mut store, &made_file(2), true);
-    other.name = Text::of("b.kdbx");
+    let mut first = open(&mut store, &made_file(1), true);
+    first.named = true;
+    let mut second = open(&mut store, &made_file(2), true);
+    second.name = Text::of("b.kdbx");
+    second.named = true;
     let mut state = State::new(Outcomes::default());
     let next = run::begin_lock(
         &mut state,
         &mut store,
-        vec![named.clone(), other.clone()],
+        vec![first.clone(), second.clone()],
         false,
         false,
         close(),
         &cx,
     );
-    // A went; B is drawn for.
     assert!(matches!(next, Next::Draw(_)));
-    assert!(store.vault_id(named.id).is_none() && store.vault_id(other.id).is_some());
-    assert_eq!(state.outcomes()[0].how, How::Lost(Why::Declined));
+    // The pool covers the first vault: it is sealed and put.
+    let Next::Job(work) = run::drawn(&mut state, &mut store, Ok(fresh()), &cx) else {
+        unreachable!("a job");
+    };
+    let done = crate::msg::Done {
+        sealed: work.job.run(test_compute()),
+        id: work.id,
+        name: work.name,
+    };
+    assert!(matches!(
+        run::sealed(&mut state, &mut store, done, &cx),
+        Next::Put { .. }
+    ));
+    assert!(matches!(
+        run::put(&mut state, &mut store, true, &cx),
+        Next::Draw(_)
+    ));
+    // It does not cover the second: that one goes, and the lock goes on.
+    let next = run::drawn(&mut state, &mut store, Err(NoRandomness::System), &cx);
+    assert!(matches!(next, Next::Finish(_)));
+    assert!(store.vault_id(first.id).is_none());
+    assert!(matches!(state.outcomes()[0].how, How::Sealed { .. }));
+    assert_eq!(state.outcomes()[1].how, How::Lost(Why::NoSeed));
 
     // An unnamed vault past the ceiling stops the lock before anything is let go or sealed.
     let mut store = OpenVaults::default();

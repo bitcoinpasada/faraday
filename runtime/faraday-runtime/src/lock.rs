@@ -141,7 +141,8 @@ impl<R: Root> Runtime<R> {
         self.phase = Phase::Locking;
         self.scope.lock = Some((lock, Step::Hide));
         self.hide_scope(false);
-        self.pool.stop_all(true, false);
+        let stopped = self.pool.stop_all(true, false);
+        self.stopped.extend(stopped);
         if self.tops.vaults.is_none() {
             self.scope.lock = Some((lock, Step::Seal));
             self.queue.push(Item::Wind);
@@ -270,6 +271,7 @@ impl<R: Root> Runtime<R> {
         }
         // The lock goes on: what it set aside is dropped.
         self.held.clear();
+        self.stopped.clear();
         // Step 5.
         let mut carried = Carried::empty();
         self.carry_all(&mut carried);
@@ -303,8 +305,9 @@ impl<R: Root> Runtime<R> {
         self.phase = Phase::Ending;
         self.scope.end = Some((end, Step::Hide));
         self.hide_scope(true);
-        self.pool.stop_all(false, true);
+        drop(self.pool.stop_all(false, true));
         self.held.clear();
+        self.stopped.clear();
         self.queue.push(Item::Wind);
     }
 
@@ -314,7 +317,7 @@ impl<R: Root> Runtime<R> {
         self.scope.end = Some((End::Quit, Step::Hide));
         self.scope.closing = true;
         self.hide_scope(false);
-        self.pool.stop_all(false, false);
+        drop(self.pool.stop_all(false, false));
         self.queue.push(Item::Wind);
     }
 

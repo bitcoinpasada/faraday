@@ -904,3 +904,25 @@ fn a_vault_made_with_a_chosen_key_file_takes_its_key_and_the_file_leaves_files()
     ));
     assert!(!state.pending.holds().typed && state.waiting.chosen.is_none());
 }
+
+/// Invariant: a lock that stops ends a Create make that waits for its randomness or runs, so the randomness given back after the stop makes no vault.
+/// Regression: a Create waiting for its draw when Lock was pressed went on after a stop and made its vault.
+/// Owner: app
+#[test]
+fn a_lock_that_stops_ends_a_make() {
+    use crate::{Msg, VaultList};
+    use faraday_kernel::Notice;
+    use faraday_port::bytes::Bytes;
+    let view = TestView::device().with_seeded();
+    let cx = view.ctx();
+    let mut state = making_abc(&view);
+    assert!(state.busy());
+    let _ = seen(VaultList::notice(&mut state, &Notice::LockStopped, &cx));
+    assert!(state.making.is_none());
+    let fx = seen(VaultList::update(
+        &mut state,
+        Msg::Drew(Ok(Bytes::new(vec![7; 200]))),
+        &cx,
+    ));
+    assert!(fx.jobs.is_empty());
+}

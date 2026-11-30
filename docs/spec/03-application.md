@@ -735,7 +735,7 @@ reply and routes the message to the asker. A change may move a secret in (typed 
 passphrase, a MuSig2 round): the change is moved, never kept by the runtime beyond its handing
 over; the reply's context is `Public` (A16).
 
-`vaults::Close { seal, idle }` (with `seal: false` the owner lets go only the vaults the Lock sheet named, or every changed vault while the seals wait for randomness, and seals the rest) is the one change no feature gives: only the runtime gives it, at a lock
+`vaults::Close { seal, idle }` (with `seal: false` the owner may let a vault go where its seal cannot be made: the vaults the Lock sheet named, or every changed vault while the seals wait for randomness; every vault is still drawn for and sealed first, and an unnamed one that cannot be sealed stops the lock) is the one change no feature gives: only the runtime gives it, at a lock
 (section 05, §7.2), under a reply entry of its own whose `Done` the runtime reads and never
 routes. Its `Done` is `Closed::All` (the lock goes on) or `Closed::Stopped` (a vault could not be
 sealed and stays open with its changes; the lock stops: 05 §7.2 step 3). Held by `lint-layers`' module rule: no application crate but the vault owner's names

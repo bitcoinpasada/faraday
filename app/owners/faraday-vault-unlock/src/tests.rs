@@ -572,3 +572,30 @@ fn a_press_while_the_vault_unlocks_gives_one_note() {
     }
     assert!(VaultUnlock::refuses(&state, &Msg::Press(Press::Back), &cx.view).is_none());
 }
+
+/// Invariant: a lock that stops ends an Unlock press at whatever step it was at, so the answers given back after the stop find no press and no vault is opened.
+/// Regression: an Unlock still asking for the vault's bytes when Lock was pressed went on after a stop and opened its vault on a device left alone.
+/// Owner: app
+#[test]
+fn a_lock_that_stops_ends_an_unlock_press_at_any_step() {
+    for stage in [
+        Stage::Free,
+        Stage::Vault,
+        Stage::Key,
+        Stage::Room,
+        Stage::Job,
+    ] {
+        let view = ready_view();
+        let mut state = picked(false);
+        state.pending.phrase = Some(SecretText::of("abc"));
+        state.running = Some((1, FileId::minted(1)));
+        state.stage = stage;
+        let _ = seen(VaultUnlock::notice(
+            &mut state,
+            &Notice::LockStopped,
+            &view.ctx(),
+        ));
+        assert!(!state.busy() && state.running.is_none(), "{stage:?}");
+        assert!(state.pending.phrase.is_none());
+    }
+}

@@ -408,7 +408,7 @@ of twenty-six that could not refill would stop the sixth vault's seal). The answ
 changes that come while a lock goes are set aside; if the lock stops (step 3) they are delivered,
 so no part is left waiting for one; if it goes on (step 5), they are dropped and wiped as they
 drop. Jobs are not: a job queued, running or started while a lock goes is dropped or stopped and
-its answer dropped, whether or not the lock stops, as `main`'s `job_locked` reset them. Whatever is
+its answer dropped, whether or not the lock stops and whenever it comes (the runtime keeps the ids of the running jobs it stopped), as `main`'s `job_locked` and `worker.locked()` reset them. Whatever is
 under way while an end is, is dropped.
 
 ## 4. View and Ctx
@@ -609,7 +609,7 @@ On `Top::Lock(lock)` from a state of the scope, the phase becomes `Locking`, and
    screen before the hide stays in the runtime's frame.
 2. **Stop.** Every queued job of the scope but a seal is dropped and never runs, even if the lock
    stops, as `main`'s `job_locked` reset in-flight work; every running one but a seal is
-   asked to stop and its answer is dropped (R16). A part whose job this ended ends its wait on
+   asked to stop and its answer is dropped whenever it comes, after a stop too (R16). A part whose press was under way at any step ends it on
    `Notice::LockStopped` (Create's make, Unlock). Asks' and changes' answers that come meanwhile
    are kept for a stop. A seal of one vault already running (a passphrase change, a vault made in
    a flow) runs to its end, so its vault is sealed first and the lock then goes on (inventory

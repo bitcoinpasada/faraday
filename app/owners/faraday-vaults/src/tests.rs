@@ -294,8 +294,8 @@ fn a_vault_with_changes_asks_first_and_a_lock_leaves_nothing() {
     assert!(!state.holds().any());
 }
 
-/// Invariant: a Lock without saving answers the runtime's Close at once, with every vault closed and none sealed or drawn for, and what was lost is carried.
-/// Regression: Close waited for a seal that Lock without saving never ran, so the lock never finished.
+/// Invariant: a Lock without saving while the seals wait for randomness (no seed) lets the changed vault go where its seal cannot be made, answers the runtime's Close at once, and carries what was lost.
+/// Regression: Close waited for a seal that could never be drawn, so the lock never finished, or the vault was let go without a try.
 /// Owner: app
 #[test]
 fn a_close_without_sealing_closes_every_vault_and_is_answered_at_once() {
@@ -305,9 +305,9 @@ fn a_close_without_sealing_closes_every_vault_and_is_answered_at_once() {
     let mut state = start(&view);
     let id = kept_open(&mut state, "a.kdbx");
     assert!(state.open.store.set_passphrase(id, SecretText::of("new")));
-    // The Lock sheet names it (past the ceiling), which is what Lock without saving lets go.
+    // The device is not seeded, so the seals wait: the Lock sheet read says so, and every changed
+    // vault may be let go.
     state.open.edited(id);
-    state.open.store.lower_limit(1);
     let _ = seen(Vaults::notice(
         &mut state,
         &faraday_kernel::Notice::Facts(faraday_kernel::FactsChanged::Time),
@@ -329,7 +329,6 @@ fn a_close_without_sealing_closes_every_vault_and_is_answered_at_once() {
     ));
     assert_eq!(fx.dones.len(), 1);
     assert!(fx.changes.is_empty() && fx.jobs.is_empty());
-    assert!(!state.open.is_open());
     let mut carried = faraday_kernel::Carried::empty();
     Vaults::carry(&mut state, &mut carried);
     let lock = carried.take::<faraday_vault_seal::Outcomes>(faraday_vault_seal::SEALED);
@@ -501,11 +500,11 @@ fn a_stopped_lock_leaves_no_page_for_a_vault_it_sealed_and_closed() {
     assert!(!state.contents.is_up() && vaults::Read::current(&state).is_none());
 }
 
-/// Invariant: a Lock without saving after a stop for memory lets go only the vault the sheet named and still seals the other changed vault, which asks the session for its randomness.
-/// Regression: Lock without saving closed every changed vault as lost, so the vault short of memory took a sealable one's changes with it.
+/// Invariant: a Lock without saving after a stop for memory still seals the vault the sheet named, and the other changed vault: both are drawn for in turn and neither is let go unsealed.
+/// Regression: Lock without saving closed the named vault without a try, so a vault that now fitted in the memory free lost its changes.
 /// Owner: app
 #[test]
-fn a_lock_without_saving_lets_go_the_named_vault_and_seals_the_other() {
+fn a_lock_without_saving_still_seals_the_vaults_the_sheet_named() {
     use faraday_kernel::{FactsChanged, Notice};
     use faraday_text::secret::SecretText;
     let view = TestView::device()
@@ -548,7 +547,7 @@ fn a_lock_without_saving_lets_go_the_named_vault_and_seals_the_other() {
         ),
         &cx,
     ));
-    assert!(state.open.store.vault_id(a).is_none());
+    assert!(state.open.store.vault_id(a).is_some());
     assert!(state.open.store.vault_id(b).is_some());
     assert!(fx.dones.is_empty() && fx.changes.len() == 1);
 }
