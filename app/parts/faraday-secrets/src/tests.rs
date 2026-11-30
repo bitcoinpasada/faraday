@@ -314,31 +314,52 @@ fn a_refused_save_keeps_the_file_an_earlier_save_made() {
     let mut out = secret();
     out.also = vec![(Text::of("seed-2.txt"), Bytes::new(b"two".to_vec()))];
     let _ = seen(update(&mut state, Msg::Offer(out), &cx));
-    let (earlier, fresh) = (
+    let (repeat, replacing, fresh) = (
         faraday_kernel::FileId::minted(7),
+        faraday_kernel::FileId::minted(8),
         faraday_kernel::FileId::minted(9),
     );
     state.pending = Some(crate::state::Pending {
         names: vec![
             Text::of("seed.txt"),
+            Text::of("a.txt"),
             Text::of("seed-2.txt"),
             Text::of("c.txt"),
         ],
-        waiting: 3,
+        waiting: 4,
         refused: false,
-        old: vec![earlier],
+        old: vec![repeat],
         written: Vec::new(),
         fresh: Vec::new(),
         removing: None,
         old_stays: false,
     });
-    // The repeat put is answered with the earlier file, the second is new, the third is refused.
-    assert!(outbox_step(&mut state, Some(earlier), true).is_empty());
+    // The repeat put is answered with the earlier file; the replacing put with a new file in
+    // place of an earlier one (the session already removed that one); the third is new; the
+    // fourth is refused.
+    assert!(outbox_step(&mut state, Some(repeat), true).is_empty());
+    assert!(outbox_step(&mut state, Some(replacing), true).is_empty());
     assert!(outbox_step(&mut state, Some(fresh), false).is_empty());
     assert_eq!(outbox_step(&mut state, None, false), vec![fresh]);
     assert!(state.out().is_some());
     assert_eq!(state.answer(), Some(Answer::OutboxRefused));
     assert!(state.take_finished().is_none());
+}
+
+/// Invariant: A write is marked as over an earlier file when the Outbox holds one whose name differs only in letter case, and not for another name.
+/// Regression: The check compares names exactly, so a refused save removes the new file that replaced `SEED.txt` when `seed.txt` was saved, and no copy is left.
+/// Owner: app
+#[test]
+fn a_name_in_another_case_counts_as_an_earlier_file() {
+    use faraday_kernel::session::FileView;
+    let held = [FileView {
+        id: faraday_kernel::FileId::minted(3),
+        name: Text::of("SEED.txt"),
+        kind: FileKind::Wallet,
+        secret: true,
+    }];
+    assert!(crate::update::held_before(&held, "seed.txt"));
+    assert!(!crate::update::held_before(&held, "other.txt"));
 }
 
 /// Invariant: An unprotected save finishes only once the earlier same-name files are removed, and says if one stays; with none to remove it finishes at the last write.

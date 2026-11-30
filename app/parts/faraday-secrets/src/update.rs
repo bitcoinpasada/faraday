@@ -232,12 +232,7 @@ fn unprotected_now(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Never> {
     let files =
         core::iter::once((&out.name, &out.bytes)).chain(out.also.iter().map(|(n, b)| (n, b)));
     for (name, bytes) in files {
-        let earlier = cx
-            .view
-            .session
-            .outbox()
-            .iter()
-            .any(|f| f.name.as_str().eq_ignore_ascii_case(name.as_str()));
+        let earlier = held_before(cx.view.session.outbox(), name.as_str());
         old.extend(
             cx.view
                 .session
@@ -270,6 +265,14 @@ fn unprotected_now(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Never> {
         old_stays: false,
     });
     fx
+}
+
+/// Whether the Outbox already holds a file of this name, in letters of either case (the session
+/// replaces such a file, `main`'s `put_item`).
+pub(crate) fn held_before(outbox: &[faraday_kernel::session::FileView], name: &str) -> bool {
+    outbox
+        .iter()
+        .any(|f| f.name.as_str().eq_ignore_ascii_case(name))
 }
 
 /// The removals as changes.
