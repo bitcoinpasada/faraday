@@ -213,6 +213,8 @@ fn frame_model<'s>(app: &'s DeviceApp, view: &View<'s>, show: &Show<'s>) -> Fram
     // The navigation the window gets (04 V10): the Pi's menu, the bar, the rail or the sidebar.
     let d = &view.facts.display;
     let nav = nav_of(d.width, d.height, d.dpi);
+    // The small panel (compact and short, 04 V10) is the one the Pi's menu serves.
+    let small = nav == Nav::Menu;
     // Every destination, in the rail's order (main's `rail`): Settings last, under a divider.
     let dest_of = |(dest, icon, label): (Dest_, Icon, &'static str)| {
         let press = Press::App(AppPress::Open(dest_page(dest)));
