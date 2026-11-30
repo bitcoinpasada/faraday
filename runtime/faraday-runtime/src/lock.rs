@@ -198,13 +198,20 @@ impl<R: Root> Runtime<R> {
             return;
         }
         self.scope.lock = None;
-        self.moving = false;
+        // A move's asked mode is given up. A mode change's stays asked: the Lock sheet comes up
+        // again over it, as `main`'s did (the owner's call of 2026-11-30).
+        let moved = core::mem::take(&mut self.moving);
         self.phase = Phase::Running;
-        // An asked mode (a mode change's Lock or a move) is given up: the next lock is plain.
-        if let Some(addr) = self.root.mode_cancel_asked() {
+        if moved && let Some(addr) = self.root.mode_cancel_asked() {
             self.queue.push(Item::Msg(addr));
         }
         self.notify(Pending::Stopped);
+        // What the lock set aside goes on: the jobs it held back run, and what answered while it
+        // went is given to the parts that asked.
+        self.pool.resume_parked();
+        for addr in core::mem::take(&mut self.held) {
+            self.queue.push(Item::Owed(addr));
+        }
         self.frame.want();
     }
 
@@ -261,6 +268,9 @@ impl<R: Root> Runtime<R> {
         if !self.jobs_done(false) {
             return;
         }
+        // The lock goes on: what it set aside is dropped.
+        self.pool.drop_parked();
+        self.held.clear();
         // Step 5.
         let mut carried = Carried::empty();
         self.carry_all(&mut carried);
@@ -295,6 +305,8 @@ impl<R: Root> Runtime<R> {
         self.scope.end = Some((end, Step::Hide));
         self.hide_scope(true);
         self.pool.stop_all(false, true);
+        self.pool.drop_parked();
+        self.held.clear();
         self.queue.push(Item::Wind);
     }
 

@@ -44,6 +44,7 @@ impl Feature for Vaults {
             Msg::Seal(m) => {
                 let fx = faraday_vault_seal::drive(&mut state.seal, &mut state.open.store, m, cx);
                 state.open.sync();
+                remember_short(state);
                 fx.lift(Msg::Seal, seal_out)
             }
             // The other children's messages are theirs to fill: inside a vault, one-time codes
@@ -62,12 +63,19 @@ impl Feature for Vaults {
         {
             state.open.warm(cx.compute);
         }
+        // A lock that stopped after sealing and closing some vaults: the contents page no longer
+        // lists them, so that it never shows a vault the store has closed (`main`'s `seal_close`).
+        let closed = if matches!(notice, Notice::LockStopped) {
+            forget_closed(state, cx)
+        } else {
+            Effects::none()
+        };
         let list = VaultList::notice(&mut state.list, notice, cx).lift(Msg::List, list_out);
         let unlock =
             VaultUnlock::notice(&mut state.unlock, notice, cx).lift(Msg::Unlock, unlock_out);
         let contents = VaultContents::notice(&mut state.contents, notice, cx)
             .lift(Msg::Contents, contents_out);
-        list.and(unlock).and(contents)
+        closed.and(list).and(unlock).and(contents)
     }
 
     fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
@@ -78,6 +86,30 @@ impl Feature for Vaults {
     fn carry(state: &mut State, into: &mut Carried) {
         <faraday_vault_seal::VaultSeal as Feature>::carry(&mut state.seal, into);
     }
+}
+
+/// A vault a person's lock stopped at for want of memory is remembered with what it needs.
+fn remember_short(state: &mut State) {
+    if let Some((file, mib)) = state.seal.take_short() {
+        state.open.ran_short(&file, mib);
+    }
+}
+
+/// The contents page drops each vault it lists that the store no longer holds.
+fn forget_closed(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let gone: Vec<_> = state
+        .contents
+        .listed()
+        .into_iter()
+        .filter(|id| !state.open.each().iter().any(|o| o.id == *id))
+        .collect();
+    gone.into_iter().fold(Effects::none(), |fx, id| {
+        fx.and(Vaults::update(
+            state,
+            Msg::Contents(faraday_vault_contents::Msg::Closed(id)),
+            cx,
+        ))
+    })
 }
 
 /// The change given, answered once. The runtime's Close at a lock seals every changed open vault
@@ -107,6 +139,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 cx,
             );
             state.open.sync();
+            remember_short(state);
             // A lock that stops reads the vaults again against the memory free then.
             state.open.unread();
             fx.lift(Msg::Seal, seal_out)

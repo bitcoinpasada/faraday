@@ -168,6 +168,13 @@ pub(crate) fn begin_one(
 /// The run ends here: the vault named stays open with its changes, the rest are not met, and
 /// the lock is stopped.
 fn stop(state: &mut State, close: ChangeId, name: Text, why: Why) -> Next {
+    // A person's lock that ran short of memory is remembered with the vault, so that the Lock
+    // sheet names it and offers Lock without saving.
+    if let Why::Memory(mib) = why
+        && !state.run.as_ref().is_some_and(|r| r.idle)
+    {
+        state.short = Some((name.clone(), mib));
+    }
     state.run = None;
     state.outcomes.push(Outcome {
         name: name.clone(),
@@ -367,31 +374,41 @@ pub(crate) fn sealed(state: &mut State, store: &mut OpenVaults, done: Done, cx: 
                 bytes: Bytes::new(bytes),
             }
         }
-        Err(e) => {
-            store.seal_ended(id, false);
-            let target = Target { id, name, edits };
-            if let Some(run) = state.run.as_mut() {
-                run.running = None;
-            }
-            // An idle lock that could not allocate the vault's new memory step seals it again
-            // at the file's own cost: the changes are kept, the step is not (`main`'s `sealed`).
-            let idle = state
-                .run
-                .as_ref()
-                .is_some_and(|r| r.close.is_some() && r.idle);
-            if idle && matches!(e, Error::Memory(_)) && store.has_step(id) {
-                store.clear_step(id);
-                if let Some(run) = state.run.as_mut() {
-                    run.step_dropped.push(id);
-                    run.queue.push_front(target);
-                }
-                return advance(state, store, cx);
-            }
-            match fail(state, target, why_of(&e)) {
-                Some(next) => next,
-                None => advance(state, store, cx),
-            }
+        Err(e) => job_failed(state, store, Target { id, name, edits }, e, cx),
+    }
+}
+
+/// A seal that gave no file, `e` why: the vault is let go from its sealing mark with its changes.
+/// An idle lock that could not allocate the vault's new memory step seals it again at the file's
+/// own cost: the changes are kept, the step is not (`main`'s `sealed`). Any other failure is
+/// [`fail`]'s.
+pub(crate) fn job_failed(
+    state: &mut State,
+    store: &mut OpenVaults,
+    target: Target,
+    e: Error,
+    cx: &Ctx<'_>,
+) -> Next {
+    let id = target.id;
+    store.seal_ended(id, false);
+    if let Some(run) = state.run.as_mut() {
+        run.running = None;
+    }
+    let idle = state
+        .run
+        .as_ref()
+        .is_some_and(|r| r.close.is_some() && r.idle);
+    if idle && matches!(e, Error::Memory(_)) && store.has_step(id) {
+        store.clear_step(id);
+        if let Some(run) = state.run.as_mut() {
+            run.step_dropped.push(id);
+            run.queue.push_front(target);
         }
+        return advance(state, store, cx);
+    }
+    match fail(state, target, why_of(&e)) {
+        Some(next) => next,
+        None => advance(state, store, cx),
     }
 }
 

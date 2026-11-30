@@ -24,10 +24,14 @@ impl Worded for Stopped {
             )),
             Why::CannotWrite => Line::Filled(Text::fill(s.vault_lock_unwritable, &[name.as_str()])),
             Why::NoSeed => Line::Fixed(s.no_randomness),
-            Why::Memory(mib) => Line::Filled(Text::fill(
-                s.vault_error_memory,
-                &[&Text::num(u64::from(mib))],
-            )),
+            // The vault is named with what it needs (`main`'s `vault_lock_short`).
+            Why::Memory(mib) => {
+                let need = Text::fill(s.vault_error_memory, &[&Text::num(u64::from(mib))]);
+                Line::Filled(Text::fill(
+                    s.vault_lock_short,
+                    &[name.as_str(), need.as_str()],
+                ))
+            }
             Why::Failed | Why::Declined => Line::Fixed(s.vault_error_unwritable),
         }
     }

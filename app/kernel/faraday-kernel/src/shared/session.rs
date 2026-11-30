@@ -14,6 +14,10 @@ use crate::cx::Edits;
 use crate::handle::{FileId, KeyId, WalletId};
 use crate::message::Public;
 
+/// The most random answers the session keeps waiting for a draw (`main`'s pool): a seal that
+/// needs more waits for no more than this many (the pool refills as the seals draw).
+pub const ANSWER_POOL: usize = 26;
+
 pub trait Read {
     /// Reveals are `faraday-keys`' (K-1).
     fn keys(&self) -> &Keys;

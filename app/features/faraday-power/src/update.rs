@@ -3,6 +3,7 @@ use faraday_kernel::{
 };
 
 use crate::idle;
+use crate::rules::{lock_loses, lock_short};
 use crate::{LOCKED, Locked, Msg, Out, Power, Press, State, Which};
 
 /// Why a message is refused before `update` sees it. The feature refuses nothing: every press
@@ -84,6 +85,9 @@ fn away(state: &mut State) -> Fx {
 /// The lock begins; the runtime hides, seals when it is told to and ends the scope. Nothing is
 /// asked here: the Lock sheet came before it where something would be lost.
 pub(crate) fn lock(state: &mut State, seal: bool, idle: bool) -> Fx {
+    // A mode change's Lock that stops asks again over the same mode.
+    let mode = state.mode_change();
+    state.set_lock_mode(mode);
     state.show(None);
     Effects::none().out(Out::Top(Top::Lock(Lock { seal, idle })))
 }
@@ -103,24 +107,11 @@ fn lock_asks(view: &View<'_>) -> bool {
     loses || open_vault_unsaved
 }
 
-/// Whether the session's random answers do not hold what the seals of the changed vaults draw:
-/// the seed has not arrived, or fewer answers wait than the seals take (`main`'s `seal_waits`).
-pub(crate) fn seal_waits(view: &View<'_>) -> bool {
-    let need = view.vaults.seal_answers();
-    need > 0 && (!view.session.seeded() || view.session.answers() < need)
-}
-
-/// Whether a sealing Lock would lose a vault's changes, so the Lock sheet offers Lock without
-/// sealing: a vault is past the ceiling or cannot be written, or the seals wait for randomness
-/// (`main`'s `lock_would_lose_seen`).
-pub(crate) fn lock_loses(view: &View<'_>) -> bool {
-    !view.vaults.lock_blocks().is_empty() || seal_waits(view)
-}
-
 /// A lock stopped at the seal (05 §7.2 step 3): the idle count starts over, so that an idle lock
 /// that stopped is tried again after another idle time (`main`'s `idle.set_locking(None)` and
 /// `input`). A lock the person asked for that stopped for what the sheet can say shows the sheet
-/// again, with Lock without sealing.
+/// again, with Lock without sealing, and one that began a mode change's Lock shows that sheet
+/// again with the mode still asked (`main`'s `seal_stopped`; the owner's call of 2026-11-30).
 fn stopped(state: &mut State, cx: &Ctx<'_>) -> Fx {
     let idle = state.idle_at_lock().is_some();
     state.set_since(cx.view.clock.now_ms);
@@ -128,7 +119,15 @@ fn stopped(state: &mut State, cx: &Ctx<'_>) -> Fx {
     state.set_masked(false);
     state.set_ending(false);
     state.set_idle_at_lock(None);
-    if !idle && lock_loses(&cx.view) {
+    let mode = state.take_lock_mode();
+    if idle {
+        return Effects::none();
+    }
+    if let Some(mode) = mode {
+        let fx = show(state, Which::LockAsk);
+        state.set_mode_change(Some(mode));
+        fx
+    } else if lock_loses(&cx.view) || lock_short(&cx.view) {
         show(state, Which::LockAsk)
     } else {
         Effects::none()
@@ -554,6 +553,7 @@ mod tests {
                 vec![LockBlock {
                     name: faraday_text::Text::of("a.kdbx"),
                     over: Some(3),
+                    short: None,
                 }],
                 5,
             )
@@ -581,5 +581,58 @@ mod tests {
         ))
         .outs;
         assert!(outs.is_empty() && state.sheet().is_none());
+    }
+
+    /// Invariant: With more changed vaults than the pool holds answers for, the sealing Lock is offered once the pool is full: the need is capped at the pool's size, as the pool refills while the seals draw.
+    /// Regression: Six changed vaults need thirty answers and the pool never holds more than twenty-six, so the sheet said "Waiting for randomness" for ever and offered only Lock without sealing.
+    /// Owner: app
+    #[test]
+    fn the_seals_wait_for_no_more_answers_than_the_pool_holds() {
+        use crate::rules::{lock_loses, seal_waits};
+        let full = TestView::device()
+            .with_seeded()
+            .with_answers(faraday_kernel::session::ANSWER_POOL)
+            .with_vault_seal(Vec::new(), 30);
+        assert!(!seal_waits(&full.ctx().view) && !lock_loses(&full.ctx().view));
+        let filling = TestView::device()
+            .with_seeded()
+            .with_answers(faraday_kernel::session::ANSWER_POOL - 1)
+            .with_vault_seal(Vec::new(), 30);
+        assert!(seal_waits(&filling.ctx().view));
+        let unseeded = TestView::device()
+            .with_answers(faraday_kernel::session::ANSWER_POOL)
+            .with_vault_seal(Vec::new(), 30);
+        assert!(seal_waits(&unseeded.ctx().view));
+    }
+
+    /// Invariant: A mode change's Lock that stops at a vault shows its sheet again with the mode still asked, and its Lock without sealing still locks into the mode; a plain Lock that stops on a vault short of memory shows the Lock sheet again.
+    /// Regression: A stopped lock gave the asked mode up, so Lock without sealing locked into the mode in use, or a stop for memory left a sheet with nothing on it to say why.
+    /// Owner: app
+    #[test]
+    fn a_stopped_lock_shows_its_sheet_again_over_the_mode_asked() {
+        let view = TestView::device();
+        let mut state = State::new(Some(Which::LockAsk));
+        state.set_mode_change(Some(2));
+        let began = run(&view, &mut state, Msg::Press(Press::Lock)).outs;
+        assert!(matches!(began.as_slice(), [Out::Top(Top::Lock(_))]));
+        assert_eq!(state.mode_change(), None);
+        let outs = seen(Power::notice(&mut state, &Notice::LockStopped, &view.ctx())).outs;
+        assert!(matches!(outs.as_slice(), [Out::Front(Some(_))]));
+        assert_eq!(state.sheet(), Some(Which::LockAsk));
+        assert_eq!(state.mode_change(), Some(2));
+
+        // A plain Lock, stopped on a vault short of memory: the sheet names it.
+        let short = faraday_kernel::vaults::LockBlock {
+            name: faraday_text::Text::of("a.kdbx"),
+            over: None,
+            short: Some(900),
+        };
+        let view = TestView::device().with_vault_seal(vec![short], 0);
+        let mut state = State::new(Some(Which::LockAsk));
+        let _ = run(&view, &mut state, Msg::Press(Press::Lock));
+        let outs = seen(Power::notice(&mut state, &Notice::LockStopped, &view.ctx())).outs;
+        assert!(matches!(outs.as_slice(), [Out::Front(Some(_))]));
+        assert_eq!(state.sheet(), Some(Which::LockAsk));
+        assert_eq!(state.mode_change(), None);
     }
 }

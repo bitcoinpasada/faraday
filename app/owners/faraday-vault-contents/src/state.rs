@@ -261,6 +261,12 @@ impl State {
         }
     }
 
+    /// The vaults the page lists, in the order they opened.
+    #[must_use]
+    pub fn listed(&self) -> Vec<VaultId> {
+        self.place.each.iter().map(|e| e.0).collect()
+    }
+
     /// Whether the page is up and the vault it shows.
     pub fn shown(&self) -> Option<VaultId> {
         let p = &self.place;

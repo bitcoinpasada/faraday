@@ -14,7 +14,7 @@ use crate::lock::Scope;
 use crate::log::Log;
 use crate::pool::Pool;
 use crate::queue::{Part, Queue};
-use crate::root::{OwnerState, Root};
+use crate::root::{Addr, OwnerState, Root};
 
 pub struct Runtime<R: Root> {
     pub(crate) root: R,
@@ -47,6 +47,9 @@ pub struct Runtime<R: Root> {
     pub(crate) started: Started,
     /// The lock under way is an empty session's move (§7.4).
     pub(crate) moving: bool,
+    /// What answered the scope's parts while it locked and was not delivered: given back if the
+    /// lock stops, dropped (and wiped as it drops) if it goes on (05 §7.2).
+    pub(crate) held: Vec<Addr<R>>,
     /// The notes waiting and the one on show (04 §10).
     pub(crate) notes: Notes,
     /// What the runtime dropped or refused, for diagnostics; the most recent 64.
@@ -129,6 +132,7 @@ impl<R: Root> Runtime<R> {
             mode: None,
             started: Started::Power,
             moving: false,
+            held: Vec::new(),
             notes: Notes::new(),
             faults: Vec::new(),
             marks: Vec::new(),

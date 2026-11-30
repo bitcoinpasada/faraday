@@ -419,3 +419,66 @@ fn the_lock_sheet_reads_the_vault_that_will_not_fit() {
         faraday_keys::vault::SEAL_RANDOM_LEN.div_ceil(32)
     );
 }
+
+/// Invariant: a vault whose last seal ran out of memory is named by the Lock sheet with what it needs until the vault changes, and then is read again like any other.
+/// Regression: after a memory stop the sheet named nothing and offered only the Lock that failed the same way every press.
+/// Owner: app
+#[test]
+fn a_vault_short_of_memory_is_named_until_it_changes() {
+    use faraday_kernel::vaults::Read;
+    use faraday_kernel::{FactsChanged, Notice};
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open(&mut state, "a.kdbx");
+    state.open.edited(id);
+    state.open.ran_short(&Text::of("a.kdbx"), 900);
+    let read = |state: &mut State| {
+        let _ = seen(Vaults::notice(
+            state,
+            &Notice::Facts(FactsChanged::Time),
+            &cx,
+        ));
+    };
+    read(&mut state);
+    assert_eq!(state.lock_blocks().len(), 1);
+    assert_eq!(state.lock_blocks()[0].short, Some(900));
+    assert!(state.lock_blocks()[0].over.is_none());
+    // Edited again: the vault is as new, the shortfall is forgotten.
+    state.open.edited(id);
+    read(&mut state);
+    assert!(state.lock_blocks().is_empty());
+}
+
+/// Invariant: a lock that stops after it sealed and closed a vault leaves no page for it: the contents page lists only the vaults still open and shows none the store has closed.
+/// Regression: the page kept listing the sealed vault, open and empty, and a save went to a vault the store no longer held.
+/// Owner: app
+#[test]
+fn a_stopped_lock_leaves_no_page_for_a_vault_it_sealed_and_closed() {
+    use faraday_kernel::{FileId, Notice};
+    use faraday_keys::job::StretchJob;
+    use faraday_text::secret::SecretText;
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let opened = faraday_vault_unlock::Opened {
+        stretched: StretchJob::open(made_file(), SecretText::of("abc"))
+            .run(faraday_app_test::test_compute()),
+        file: FileId::minted(1),
+        name: Text::of("a.kdbx"),
+        key_file: None,
+    };
+    let _ = seen(Vaults::update(
+        &mut state,
+        Msg::Opened(Box::new(opened)),
+        &cx,
+    ));
+    let id = state.open.each()[0].id;
+    assert_eq!(state.contents.listed(), [id]);
+    // The seal closed it in the store.
+    state.open.store.close(id);
+    state.open.sync();
+    let _ = seen(Vaults::notice(&mut state, &Notice::LockStopped, &cx));
+    assert!(state.contents.listed().is_empty());
+    assert!(!state.contents.is_up() && vaults::Read::current(&state).is_none());
+}

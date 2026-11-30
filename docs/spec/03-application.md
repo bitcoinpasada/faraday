@@ -587,6 +587,10 @@ pub mod session {
         fn inbox(&self) -> &[FileView];
         fn outbox(&self) -> &[FileView];
         fn seeded(&self) -> bool;
+        /// The random answers waiting unused, each 32 bytes: what the seals of a lock draw from.
+        /// The pool holds at most `session::ANSWER_POOL` (26); a seal that needs more waits for
+        /// no more than that, as the pool refills while the seals draw.
+        fn answers(&self) -> usize;
         /// Counts every change to what the session holds; a memo's key (section 04, V13).
         fn edits(&self) -> Edits;
     }
@@ -622,7 +626,17 @@ pub mod vaults {
         fn open(&self) -> &faraday_keys::vault::OpenVaults;  // each vault, its records and their marks
         fn current(&self) -> Option<VaultId>;                 // the vault a save goes to (main's `current`)
         fn edits(&self) -> Edits;
+        /// Each open vault the Lock sheet names, read once a vault changed and again after a
+        /// stopped lock (never worked out while drawing).
+        fn lock_blocks(&self) -> &[LockBlock];
+        /// The session's random answers the seals of the changed vaults take.
+        fn seal_answers(&self) -> usize;
     }
+    /// A vault a sealing Lock cannot seal: `over` bytes past the ceiling (`None`: it cannot be
+    /// written as it is, and the Lock would lose its changes), or `short` MiB of memory it
+    /// needed when its last seal ran out (Lock tries again, and Lock without saving is offered
+    /// beside it; kept until the vault changes).
+    pub struct LockBlock { pub name: Text, pub over: Option<usize>, pub short: Option<u32> }
     pub enum Changed { Opened(VaultId), Closed(VaultId), Edited(VaultId) }
 }
 pub mod settings {
@@ -675,7 +689,7 @@ and `set` are the runtime's copy of the settings' `offset_secs` and `checked`.
 
 - Built: the settings owner's Settings page (cards on the menu page: Mode, Appearance, Lock and power, Time, Display, What is remembered, About, and the search's words), Set the time (`faraday-settings`'s `clock`: a real date from 2020 to 2099, a 24-hour time, Set offered only once a zone is chosen, Enter setting with none, Keep this time with a clock reading) and the version (`version_label`, `version_line`, `parse_version_output`); a lock settles the mode it carried in the owner's `carry`; the Demo and Starter products route a mode change to the Lock sheet.
 
-- Built: the mode change's Lock sheet: `Top::ModeLock` carries the mode asked (`Mode::index`), the power feature keeps it with the open sheet (public, gone when the sheet closes or a lock begins) and draws "Change to X?", the list of what the lock wipes (each key with its state, wallets, the files for the stick), and "Lock and use X" (05 §1.1). **Open:** the Kept list and "Lock without sealing" in place of the sealing Lock while `seal_waits`, built with sealing.
+- Built: the mode change's Lock sheet: `Top::ModeLock` carries the mode asked (`Mode::index`), the power feature keeps it with the open sheet (public, gone when the sheet closes or a lock begins) and draws "Change to X?", the list of what the lock wipes (each key with its state, wallets, the files for the stick), and "Lock and use X" (05 §1.1). **Built:** "Lock without sealing" in place of the sealing Lock while a vault will not fit or `seal_waits`, with its lines; a Lock that stops after the sheet's Lock shows the sheet again with the mode still asked (the owner's call of 2026-11-30, matching `main`). **Open:** the Kept list.
 
 - Built: the device product draws the Settings page from the settings owner's own model (`faraday-settings`'s `anchor` by its page), and Back on Set the time goes to Settings (while no sheet is up). Leaving Settings by the navigation gives the settings owner `Notice::Left` (`Top::SettingsLeft`), so Set the time is given up. **Open:** the way in to Settings on the windows the navigation bar is not drawn in: the top app bar's ⋮ menu carries Settings where the bar is drawn and the window is not short (a phone), and the small panel's Home lists it. Windows 600 dp and wider, and short compact windows that are not the small panel, reach it once the frame presents the rail and sidebar with Settings as a destination and the short-window place (the frame's rail and sidebar).
 

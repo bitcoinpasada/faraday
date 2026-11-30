@@ -12,6 +12,7 @@ mod model;
 mod msg;
 mod page;
 mod present;
+mod rules;
 mod state;
 mod update;
 

@@ -638,3 +638,128 @@ fn a_stopped_lock_leaves_what_it_did_not_seal_open() {
     assert!(matches!(next, Next::Stop(..)));
     assert!(store.vault_id(kept.id).is_some() && store.vault_id(changed.id).is_some());
 }
+
+/// Invariant: when a lock stops, the vault sealed before the failing one is closed with its file put in the Outbox and recorded as sealed, the failing vault stays open with its changes, and the vaults not yet met are not touched.
+/// Regression: a lock that stopped at the second vault closed neither, or left the first open and already written, so the next Lock sealed it a second time.
+/// Owner: app
+#[test]
+fn a_vault_sealed_before_the_failing_one_is_closed_and_the_failing_one_stays_open() {
+    let view = TestView::device()
+        .with_seeded()
+        .with_unix_secs(1_800_000_000);
+    let cx = view.ctx();
+    let mut store = OpenVaults::default();
+    let first = open(&mut store, &made_file(1), true);
+    let mut second = open(&mut store, &made_file(2), true);
+    second.name = Text::of("b.kdbx");
+    let mut state = State::new(Outcomes::default());
+    let _ = run::begin_lock(
+        &mut state,
+        &mut store,
+        vec![first.clone(), second.clone()],
+        true,
+        false,
+        close(),
+        &cx,
+    );
+    let Next::Job(work) = run::drawn(&mut state, &mut store, Ok(fresh()), &cx) else {
+        unreachable!("a job");
+    };
+    let done = crate::msg::Done {
+        sealed: work.job.run(test_compute()),
+        id: work.id,
+        name: work.name,
+    };
+    assert!(matches!(
+        run::sealed(&mut state, &mut store, done, &cx),
+        Next::Put { .. }
+    ));
+    // The Outbox has the first file: the second vault is next, and its seal fails.
+    assert!(matches!(
+        run::put(&mut state, &mut store, true, &cx),
+        Next::Draw(_)
+    ));
+    let next = run::drawn(&mut state, &mut store, Err(NoRandomness::System), &cx);
+    assert!(matches!(next, Next::Stop(id, ref s) if id == close() && s.name.as_str() == "b.kdbx"));
+    assert!(store.vault_id(first.id).is_none());
+    assert!(store.vault_id(second.id).is_some() && store.rekeyed(second.id));
+    assert!(matches!(state.outcomes()[0].how, How::Sealed { .. }));
+    assert_eq!(state.outcomes()[1].how, How::Kept(Why::NoSeed));
+}
+
+/// Invariant: a person's lock that stops for want of memory leaves the vault and what it needs to be named by the Lock sheet, once; an idle lock that stops for memory leaves nothing, since no sheet follows it.
+/// Regression: the sheet after a memory stop named nothing and offered only the Lock that failed again.
+/// Owner: app
+#[test]
+fn a_persons_lock_that_ran_short_of_memory_leaves_the_vault_to_be_named() {
+    let (mut state, ..) = failed_in_a_lock(Why::Memory(900), false);
+    assert_eq!(state.take_short(), Some((Text::of("a.kdbx"), 900)));
+    assert_eq!(state.take_short(), None);
+    let (mut state, ..) = failed_in_a_lock(Why::Memory(900), true);
+    assert_eq!(state.take_short(), None);
+    let (mut state, ..) = failed_in_a_lock(Why::Full(3), false);
+    assert_eq!(state.take_short(), None);
+}
+
+/// Invariant: a seal that gave no file stops a person's lock with the vault open and the reason (past the ceiling, short of memory); an idle lock that ran out of memory with a new memory step waiting drops the step and seals the vault again, and without one stops.
+/// Regression: the job's own errors were never exercised: an idle lock gave up a vault's changes for a memory step nobody needed, or a person's lock let the vault go.
+/// Owner: app
+#[test]
+fn a_seal_that_gave_no_file_stops_the_lock_or_is_tried_again_without_the_memory_step() {
+    use faraday_vault::file::Error;
+    let view = TestView::device().with_seeded();
+    let cx = view.ctx();
+    let begin = |idle: bool, step: bool| {
+        let mut store = OpenVaults::default();
+        let target = open(&mut store, &made_file(1), true);
+        if step {
+            assert_eq!(store.set_step(target.id, 131_072), Some(true));
+        }
+        let mut state = State::new(Outcomes::default());
+        let _ = run::begin_lock(
+            &mut state,
+            &mut store,
+            vec![target.clone()],
+            true,
+            idle,
+            close(),
+            &cx,
+        );
+        let running = state.run.as_mut().and_then(|r| r.running.take());
+        assert_eq!(running.as_ref().map(|t| t.id), Some(target.id));
+        (state, store, target)
+    };
+
+    // A person's lock: past the ceiling and short of memory both stop it, the vault open.
+    for (e, why) in [
+        (Error::Full { over: 7 }, Why::Full(7)),
+        (Error::Memory(900), Why::Memory(900)),
+    ] {
+        let (mut state, mut store, target) = begin(false, false);
+        let next = run::job_failed(&mut state, &mut store, target.clone(), e, &cx);
+        assert!(matches!(next, Next::Stop(_, ref s) if s.why == why));
+        assert!(store.vault_id(target.id).is_some() && store.rekeyed(target.id));
+    }
+
+    // An idle lock short of memory with a new step: the step is dropped and the vault drawn for
+    // again, its changes kept.
+    let (mut state, mut store, target) = begin(true, true);
+    let next = run::job_failed(
+        &mut state,
+        &mut store,
+        target.clone(),
+        Error::Memory(900),
+        &cx,
+    );
+    assert!(matches!(next, Next::Draw(_)));
+    assert!(!store.has_step(target.id) && store.rekeyed(target.id));
+    assert_eq!(
+        state.run.as_ref().map(|r| r.step_dropped.clone()),
+        Some(vec![target.id])
+    );
+
+    // Without a step there is nothing to drop: the idle lock stops.
+    let (mut state, mut store, target) = begin(true, false);
+    let next = run::job_failed(&mut state, &mut store, target, Error::Memory(900), &cx);
+    assert!(matches!(next, Next::Stop(_, s) if s.why == Why::Memory(900)));
+}

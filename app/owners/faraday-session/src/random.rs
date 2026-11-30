@@ -6,7 +6,7 @@ use faraday_kernel::{AtLock, ChangeId, Holds};
 use faraday_port::bytes::Bytes;
 
 /// Answers kept waiting for the next draw: `main`'s pool, which kept at most twice this many.
-pub(crate) const POOL: usize = 26;
+pub(crate) const POOL: usize = faraday_kernel::session::ANSWER_POOL;
 
 /// How long a draw waits for the system's answers before it gives up (F102): a kernel that
 /// credits no generator can take many seconds on a slow board, so nothing is said sooner.

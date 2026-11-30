@@ -171,9 +171,8 @@ Files", "in <vault>" or "nowhere else", the latter in the error tone and first; 
 card or stick; Make a new wallet under way; the same list on the plain Lock sheet, which offers
 Cancel and Lock) and "Lock and use X" from it, and drops it when the sheet closes or the device locks.
 **Built:** the vault owner's `Holds::asks_first` names an open vault with changes a seal would write (`Open::holds`, `faraday-vaults`), so the Lock sheet asks first where `main`'s `lock_ask` asked for one (`idle.rs:228`).
-**Open:** the Kept list (a line for each open vault), and, with sealing, `main`'s `seal_waits`
-case: while an open vault has changes and the seal cannot be made yet, "Lock without sealing"
-takes the place of the sealing Lock, with the "Waiting for randomness" or "No randomness" line (a state's `holds()` has no view to read the seed by, so an open vault with changes asks whether or not it would seal at once). Also open:
+**Built:** `main`'s `seal_waits` case: while the pool holds fewer answers than the seals take (at most the pool's size), "Lock without sealing" takes the place of the sealing Lock, with the "Waiting for randomness" line (a state's `holds()` has no view to read the seed by, so an open vault with changes asks whether or not it would seal at once). A vault whose last seal ran short of memory is named, and Lock without saving is offered beside Lock.
+**Open:** the Kept list (a line for each open vault); the "No randomness" line, which `main` showed once the system gave none (the port always says "Waiting for randomness"). Also open:
 the unsaved keys or wallets of `main`'s open-vault case; the Create flow whose keys are kept nowhere (`lock_ends_create`), which becomes real only when that state names a
 `Loss` in `Holds::asks_first` (`faraday-create`'s port must bring its `holds`); the same Create fact is `main`'s `lock_held`, the
 one thing that holds the idle lock off (`in_progress.rs:1130`; a key held for its backup is idle-locked),
@@ -404,9 +403,12 @@ message.
 Once a lock or an end of the scope has begun (§7), the scope's orders and asks are still carried
 until the scope is dropped. What is delivered to a top state meanwhile is R16's rule (§5.4): what
 serves `Close`, every answer of generation 0, and, in a lock (not an end), the session's entropy
-answers, which refill the pool the seals draw from (a seal takes six answers a vault, so a pool
-that could not refill would stop the fifth vault's seal). A new job of the scope that is not a seal is
-dropped at once, unstarted.
+answers, which refill the pool the seals draw from (a seal takes five answers a vault, six with new entries, so a pool
+that could not refill would stop the fifth vault's seal). Whatever else comes while a lock goes
+(a job's answer, an ask's, a change's) is set aside, and so is a job that is queued or starts; if
+the lock stops (step 3) the jobs run and the answers are delivered, so no part is left waiting for
+one; if it goes on (step 5), they are dropped and wiped as they drop. While an end is under way a
+new job of the scope that is not a seal is dropped at once, unstarted, and so is every answer.
 
 ## 4. View and Ctx
 
@@ -611,8 +613,10 @@ On `Top::Lock(lock)` from a state of the scope, the phase becomes `Locking`, and
    cannot be sealed (no seed, unwritable, past the ceiling, short of memory, any other error, a
    refused Outbox put) stays open with its changes, the vaults after it are not met, a note names
    the vault, and the owner answers `Closed::Stopped`. The runtime then ends the lock where it
-   stands: phase `Running`, nothing carried, wiped or kept, the asked mode given up
-   (`Root::mode_cancel_asked`), every part told by `Notice::LockStopped`. An idle lock has no one
+   stands: phase `Running`, nothing carried, wiped or kept, every part told by
+   `Notice::LockStopped`, the jobs and answers the lock set aside given back to the parts that
+   asked. A mode change's asked mode stays asked and the Lock sheet comes up again over it, as
+   `main`'s did (the owner's call of 2026-11-30); a move's is given up (`Root::mode_cancel_asked`). An idle lock has no one
    to ask: it lets a vault it cannot seal go and goes on, but stops for a seal short of memory
    (after dropping a new memory step and sealing again at the file's own cost). A Lock without
    sealing never stops. A sealing Lock that finds a vault past the ceiling stops before it seals
@@ -724,7 +728,7 @@ through `StepFlow::carry`, which the kernel's blanket impl forwards (03 §9.1).
 | moved, `any_mode` | the runtime | that this lock was a move (`Top::ModeMove`); nothing else | the runtime, which sets `View::started` to `Moved` (§7.5) |
 
 **Built:** the vault owner's seal at a lock (`faraday-vault-seal`, driven by `faraday-vaults` for the runtime's `Close`): every changed open vault is sealed one at a time on the heavy lane (`Job::seal`) from one session `Draw`, the file goes to the Outbox under a name no held file has, the vault closes when the Outbox has it, `Close` is answered when the last is met, and what became of each vault (sealed with its count and digest, closed unwritten, lost and why) is carried as `vault-seal.sealed`; a lock the person asked for stops at a vault it cannot seal (no seed, a short or refused draw, a full or unwritable vault, memory, a refused put) with it open, and the Lock sheet names a vault past the ceiling and the seals waiting for randomness; an idle lock lets such a vault go, or stops for memory after sealing again without a new memory step.
-**Open:** the Locked sheet's vault lines (the carried outcomes are read into `faraday_vault_seal::State::last`, not yet through `vaults::Read`); the `vault-summaries` entry with seal counts, older-copy warnings and `PLAN_ANSWERS` (`seals.rs`, `summaries.rs`, `plan_store.rs`); the signed-amount and nonce records written at a seal (`AMOUNTS`, `NONCES`); the memory check before a seal (`seal_refusal`: the job's own refusal stands in); a seal that replaces an earlier copy of the same vault in the Outbox (a `FileView` has no digest: a taken name gets `-2`); the five-minute limit on a seal (the runtime's bound); the passphrase and memory dialogs and the lock of one vault after them; the vault card's Lock (the list draws files, not open vaults); the working line while a seal runs; the Locked sheet's line for a dropped memory step (carried, not drawn); while a lock is Locking, answers to other parts' asks are dropped, so a feature waiting on one after a stop waits for ever.
+**Open:** the Locked sheet's vault lines (the carried outcomes are read into `faraday_vault_seal::State::last`, not yet through `vaults::Read`); the `vault-summaries` entry with seal counts, older-copy warnings and `PLAN_ANSWERS` (`seals.rs`, `summaries.rs`, `plan_store.rs`); the signed-amount and nonce records written at a seal (`AMOUNTS`, `NONCES`); the memory check before a seal (`seal_refusal`: the job's own refusal stands in); a seal that replaces an earlier copy of the same vault in the Outbox (a `FileView` has no digest: a taken name gets `-2`); the five-minute limit on a seal (the runtime's bound); the passphrase and memory dialogs and the lock of one vault after them; the vault card's Lock (the list draws files, not open vaults); the working line while a seal runs; the Locked sheet's line for a dropped memory step (carried, not drawn); a camera stream started while a lock goes and answered after a stop is not registered with the runtime (its frames are dropped until the scanner is left).
 
 **Open:** `main`'s checked-wallets entry (`memory/mod.rs:419-430`, key `checked-wallets`: the wallets whose check passed, which stay checked across a lock). A wallet's identity that is the same across builds exists: `WalletView::policy.id()` is the content-derived `WalletId` (`faraday-bip`, `to_hex`/`from_hex`), the value `main` carries, and the session already sets `WalletView::checked`. What is missing is the session putting the ids of its checked wallets in its `carry` and marking them again after its `start`, or when a wallet is added. The wallet's descriptor is not carried: its xpubs would cross a lock that wipes the wallet, which `main` keeps only as a hash.
 

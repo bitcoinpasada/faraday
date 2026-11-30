@@ -980,6 +980,45 @@ fn the_sessions_entropy_answers_are_delivered_while_the_scope_is_locking() {
     assert_eq!(take_log(), ["session:Entropy(true)"]);
 }
 
+/// Invariant: What a part was waiting for when a lock began (an ask's answer, a job it had queued or started) is set aside, and a lock that stops gives it back, so no part waits for ever; a lock that goes on drops it.
+/// Regression: A part that asked something just before a Lock that stopped at a vault never heard the answer, so Create refused every press and Unlock stayed on its working line until the next lock.
+/// Owner: runtime
+#[test]
+fn a_lock_that_stops_gives_back_what_the_parts_were_waiting_for() {
+    let lock = Lock {
+        seal: true,
+        idle: false,
+    };
+    let mut runtime = started(Device::new());
+    let ids = asked(&send(&mut runtime, Addr::App(Msg::Ask)));
+    take_log();
+    runtime.phase = Phase::Locking;
+    runtime.scope.lock = Some((lock, crate::lock::Step::Seal));
+    // A job started while the scope locks is set aside; the ask's answer comes meanwhile.
+    send(&mut runtime, Addr::App(Msg::Job));
+    runtime.event(Event::Answer(ids[0], Answer::Memory(Some(9))));
+    assert_eq!(take_log(), Vec::<String>::new());
+    assert!(runtime.pool.take_inline().is_none());
+
+    runtime.settle_with(|runtime| runtime.lock_stopped());
+    assert!(take_log().iter().any(|l| l == "app:Mem(3, Some(9))"));
+    let _ = runtime.run_inline();
+    assert!(take_log().iter().any(|l| l == "app:Fan"));
+    assert!(runtime.held.is_empty());
+
+    // A lock that goes on drops them.
+    let mut runtime = device_that_ends_its_process();
+    let ids = asked(&send(&mut runtime, Addr::App(Msg::Ask)));
+    take_log();
+    runtime.phase = Phase::Locking;
+    runtime.scope.lock = Some((lock, crate::lock::Step::Seal));
+    runtime.event(Event::Answer(ids[0], Answer::Memory(Some(9))));
+    assert_eq!(runtime.held.len(), 1);
+    runtime.settle_with(|runtime| runtime.lock_next());
+    assert!(runtime.held.is_empty());
+    assert!(!take_log().iter().any(|l| l.contains("Mem(3")));
+}
+
 /// Invariant: A Close the vault owner answers as stopped ends the lock where it stands: the scope runs on, nothing is carried, wiped or kept, every part is told, and the next Lock runs the whole order.
 /// Regression: A vault that could not be sealed was let go and the lock wiped its changes; or a stopped lock left the scope in Locking, deaf to input, for ever.
 /// Owner: runtime

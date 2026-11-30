@@ -230,14 +230,20 @@ impl<R: Root> Runtime<R> {
             self.fault("a change answer with no change waiting");
             return;
         };
-        if !self.delivers(part) {
+        let held = !self.delivers(part);
+        if held && self.phase != Phase::Locking {
             return;
         }
         let (addr, fault) = reply(done);
         if fault == Fault::WrongKind {
             self.fault("a change answer of the wrong kind");
         }
-        self.queue.push(Item::Owed(addr));
+        // An answer that comes while the scope locks is kept for a lock that stops (05 §7.2).
+        if held {
+            self.held.push(addr);
+        } else {
+            self.queue.push(Item::Owed(addr));
+        }
     }
 
     /// `Event::Answer`: the kept reply called; an answer not in the table is dropped and wiped
@@ -263,17 +269,23 @@ impl<R: Root> Runtime<R> {
         let refill = self.phase == Phase::Locking
             && part == Part::Session
             && matches!(answer, port::Answer::Entropy(_));
-        if !self.delivers(part) && !refill {
+        let held = !self.delivers(part) && !refill;
+        if held && self.phase != Phase::Locking {
             return;
         }
-        if matches!(answer, port::Answer::Camera(Ok(_))) {
+        if matches!(answer, port::Answer::Camera(Ok(_))) && !held {
             self.scope.stream = Some(id);
         }
         let (addr, fault) = reply(answer);
         if fault == Fault::WrongKind {
             self.fault("an answer of the wrong kind");
         }
-        self.queue.push(Item::Owed(addr));
+        // An answer that comes while the scope locks is kept for a lock that stops (05 §7.2).
+        if held {
+            self.held.push(addr);
+        } else {
+            self.queue.push(Item::Owed(addr));
+        }
     }
 
     /// `Fx::Job`: opened with `into_parts` and handed to the pool, its answer addressed to the
@@ -282,7 +294,10 @@ impl<R: Root> Runtime<R> {
     fn job<M: Message>(&mut self, from: Part, job: Job<M>, wrap: fn(M) -> Addr<R>) {
         let parts = job.into_parts();
         let generation = self.gen_of(from);
-        if self.winding_down() && !parts.seal && generation != 0 {
+        // A job a part starts once the scope is ending is dropped; one started while it locks is
+        // set aside with the queued ones, to run if the lock stops (05 §7.2).
+        let aside = self.winding_down() && !parts.seal && generation != 0;
+        if aside && self.phase != Phase::Locking {
             return;
         }
         let id = self.replies.job_id(generation);
@@ -294,22 +309,24 @@ impl<R: Root> Runtime<R> {
         let run = parts.run;
         let seal = parts.seal;
         self.pool.clock(self.clock.now_ms);
-        self.pool.submit(
-            lane,
-            Queued {
+        let queued = Queued {
+            id,
+            part: from,
+            kind: parts.kind,
+            quiet: parts.quiet,
+            seal: parts.seal,
+            run: Box::new(move |compute| Answered {
                 id,
                 part: from,
-                kind: parts.kind,
-                quiet: parts.quiet,
-                seal: parts.seal,
-                run: Box::new(move |compute| Answered {
-                    id,
-                    part: from,
-                    seal,
-                    message: Box::new(wrap(run(compute))),
-                }),
-            },
-        );
+                seal,
+                message: Box::new(wrap(run(compute))),
+            }),
+        };
+        if aside {
+            self.pool.park(lane, queued);
+        } else {
+            self.pool.submit(lane, queued);
+        }
     }
 
     /// `Fx::Out`: handled as 05 §1.1 says.

@@ -43,6 +43,10 @@ pub struct State {
     pub(crate) pending: Option<(u64, [u8; 32])>,
     #[lock(public)]
     pub(crate) outcomes: Vec<Outcome>,
+    /// The vault a person's lock stopped at for want of memory, and the MiB it needs, until the
+    /// vault owner has taken it (`main`'s `Stuck::Short`).
+    #[lock(public)]
+    pub(crate) short: Option<(Text, u32)>,
     #[lock(public)]
     pub(crate) last: Outcomes,
 }
@@ -53,6 +57,7 @@ impl State {
             run: None,
             pending: None,
             outcomes: Vec::new(),
+            short: None,
             last,
         }
     }
@@ -61,6 +66,12 @@ impl State {
     /// sealing).
     pub fn sealing(&self) -> bool {
         self.run.is_some()
+    }
+
+    /// The vault a person's lock just stopped at for want of memory, with the MiB it needs: taken
+    /// once, by the vault owner, which keeps it until the vault changes.
+    pub fn take_short(&mut self) -> Option<(Text, u32)> {
+        self.short.take()
     }
 
     /// What this lock did so far.

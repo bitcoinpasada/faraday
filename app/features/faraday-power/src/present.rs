@@ -12,8 +12,9 @@ use faraday_text::Text;
 
 use crate::{
     FailedModel, HOLD_LEAVE, HOLD_RESTART, Locked, Model, Msg, Power, Press, Refusal, State, Which,
-    idle, scroll,
-    update::{lock_loses, seal_waits},
+    idle,
+    rules::{lock_loses, lock_short, seal_waits},
+    scroll,
 };
 
 impl Worded for Refusal {
@@ -214,13 +215,48 @@ fn loss_blocks<'s>(s: &Strings, view: &View<'_>, blocks: &mut Vec<Block<'s, Pres
         blocks.push(line(Text::of(s.waiting_for_randomness)));
     }
     for b in view.vaults.lock_blocks() {
-        blocks.push(line(match b.over {
-            Some(over) => Text::of(&fill(
+        blocks.push(line(match (b.short, b.over) {
+            // The last seal ran out of memory: Lock tries again (`main`'s `vault_lock_short`).
+            (Some(mib), _) => Text::of(&fill(
+                s.vault_lock_short,
+                &[
+                    b.name.as_str(),
+                    &fill(s.vault_error_memory, &[&mib.to_string()]),
+                ],
+            )),
+            (None, Some(over)) => Text::of(&fill(
                 s.vault_cannot_seal,
                 &[b.name.as_str(), &over.to_string()],
             )),
-            None => Text::of(&fill(s.vault_lock_unwritable, &[b.name.as_str()])),
+            (None, None) => Text::of(&fill(s.vault_lock_unwritable, &[b.name.as_str()])),
         }));
+    }
+}
+
+/// The buttons a Lock sheet puts between Cancel and Lock: where a sealing Lock would lose a vault
+/// Lock without sealing, in the sealing Lock's place (labelled "without saving" where a vault is
+/// also short of memory); where a vault is only short of memory, Lock without saving beside the
+/// Lock that tries again (`main`'s `lock_ask_sheet`).
+fn lock_buttons<'s>(
+    s: &Strings,
+    view: &View<'_>,
+    on: &dyn Fn(&'static str, Style, Press) -> ButtonModel<'s, Press>,
+    items: &mut Vec<ButtonModel<'s, Press>>,
+) {
+    let short = lock_short(view);
+    if lock_loses(view) {
+        let label = if short {
+            s.vault_lock_without_saving
+        } else {
+            s.vault_lock_without_sealing
+        };
+        items.push(on(label, Style::Filled, Press::LockWithoutSealing));
+    } else if short {
+        items.push(on(
+            s.vault_lock_without_saving,
+            Style::Tonal,
+            Press::LockWithoutSealing,
+        ));
     }
 }
 
@@ -324,14 +360,9 @@ impl Present for Power {
                 Some(to) => {
                     let mut items = vec![on(s.mode_not_now, Style::Tonal, Press::Away)];
                     let use_it = Shown::made(Text::of(&fill(s.mode_lock_and_use, &[to])));
-                    if lock_loses(view) {
-                        loss_blocks(s, view, &mut blocks);
-                        items.push(on(
-                            s.vault_lock_without_sealing,
-                            Style::Filled,
-                            Press::LockWithoutSealing,
-                        ));
-                    } else {
+                    loss_blocks(s, view, &mut blocks);
+                    lock_buttons(s, view, &on, &mut items);
+                    if !lock_loses(view) {
                         items.push(button(state, view, use_it, Style::Filled, Press::Lock));
                     }
                     let title = Shown::made(Text::of(&fill(s.mode_change_title, &[to])));
@@ -342,21 +373,18 @@ impl Present for Power {
                 // short memory).
                 None => {
                     // A vault the seal would lose is named, and the sealing Lock gives way to
-                    // Lock without sealing (`main`'s `lock_ask_sheet`).
-                    let last = if lock_loses(view) {
-                        loss_blocks(s, view, &mut blocks);
-                        on(
-                            s.vault_lock_without_sealing,
-                            Style::Filled,
-                            Press::LockWithoutSealing,
-                        )
-                    } else {
-                        on(s.vault_lock, Style::Filled, Press::Lock)
-                    };
+                    // Lock without sealing; one short of memory is named and Lock tries again,
+                    // beside Lock without saving (`main`'s `lock_ask_sheet`).
+                    loss_blocks(s, view, &mut blocks);
+                    let mut items = vec![on(s.lock_ask_cancel, Style::Tonal, Press::Away)];
+                    lock_buttons(s, view, &on, &mut items);
+                    if !lock_loses(view) {
+                        items.push(on(s.vault_lock, Style::Filled, Press::Lock));
+                    }
                     (
                         Titled::Line(Shown::plain(s.vault_lock)),
                         s.lock_ask_then,
-                        vec![on(s.lock_ask_cancel, Style::Tonal, Press::Away), last],
+                        items,
                     )
                 }
             },
@@ -685,6 +713,7 @@ mod tests {
         let block = |over| LockBlock {
             name: Text::of("a.kdbx"),
             over,
+            short: None,
         };
         let labels =
             |foot: &[(String, bool)]| foot.iter().map(|(l, _)| l.clone()).collect::<Vec<_>>();
@@ -725,6 +754,55 @@ mod tests {
             let (body, foot) = read(&view, mode);
             assert!(!body.iter().any(|l| l.starts_with("lost:")));
             assert!(!labels(&foot).contains(&"Lock without sealing".to_owned()));
+        }
+    }
+
+    /// Invariant: A vault whose last seal ran out of memory is named on the Lock sheet with what it needs, and the sheet offers Lock without saving beside Lock, so the person can try again or let the changes go; with a vault that would be lost as well, Lock without saving takes the sealing Lock's place.
+    /// Regression: After a seal stopped for memory the sheet named nothing and offered only Cancel and Lock, which failed the same way every press, so only a power-off got out and it lost the changes.
+    /// Owner: app
+    #[test]
+    fn a_vault_short_of_memory_is_named_with_lock_and_lock_without_saving() {
+        use faraday_kernel::vaults::LockBlock;
+        let short = LockBlock {
+            name: Text::of("a.kdbx"),
+            over: None,
+            short: Some(900),
+        };
+        let labels =
+            |foot: &[(String, bool)]| foot.iter().map(|(l, _)| l.clone()).collect::<Vec<_>>();
+        for mode in [None, Some(2)] {
+            let view = TestView::device()
+                .with_seeded()
+                .with_answers(5)
+                .with_vault_seal(vec![short.clone()], 5);
+            let (body, foot) = read(&view, mode);
+            assert!(body.contains(
+                &"lost:a.kdbx: memory is short. Needs 900\u{a0}MiB, which this computer cannot spare"
+                    .to_owned()
+            ));
+            let shown = labels(&foot);
+            assert!(shown.contains(&"Lock without saving".to_owned()));
+            assert!(!shown.contains(&"Lock without sealing".to_owned()));
+            // Lock stays, last: the plain sheet's "Lock", the mode change's "Lock and use".
+            assert!(shown.last().is_some_and(|l| l.starts_with("Lock")));
+
+            let lost = LockBlock {
+                name: Text::of("b.kdbx"),
+                over: None,
+                short: None,
+            };
+            let view = TestView::device()
+                .with_seeded()
+                .with_answers(5)
+                .with_vault_seal(vec![short.clone(), lost], 5);
+            let (_, foot) = read(&view, mode);
+            let labels = labels(&foot);
+            assert!(labels.contains(&"Lock without saving".to_owned()));
+            assert!(
+                !labels
+                    .iter()
+                    .any(|l| l == "Lock" || l.starts_with("Lock and"))
+            );
         }
     }
 

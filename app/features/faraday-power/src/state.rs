@@ -11,6 +11,10 @@ pub struct State {
     /// says "Change to X?". Public data, and still dropped with the sheet.
     #[lock(public)]
     mode_change: Option<u8>,
+    /// The mode a mode change's Lock asked for, from the press until the lock goes on or stops:
+    /// a stopped lock shows the sheet again over it.
+    #[lock(public)]
+    lock_mode: Option<u8>,
     /// The sheet the idle warning came over, which comes back when the warning is put away.
     #[lock(public)]
     under: Option<Which>,
@@ -45,6 +49,7 @@ impl State {
         State {
             sheet,
             mode_change: None,
+            lock_mode: None,
             under: None,
             since: None,
             warn_min: 0,
@@ -89,6 +94,14 @@ impl State {
     #[must_use]
     pub fn warn_min(&self) -> u64 {
         self.warn_min
+    }
+
+    pub(crate) fn set_lock_mode(&mut self, mode: Option<u8>) {
+        self.lock_mode = mode;
+    }
+
+    pub(crate) fn take_lock_mode(&mut self) -> Option<u8> {
+        self.lock_mode.take()
     }
 
     pub(crate) fn set_mode_change(&mut self, mode: Option<u8>) {

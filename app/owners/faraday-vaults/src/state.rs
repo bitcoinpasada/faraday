@@ -35,6 +35,10 @@ pub struct Open {
     blocks: Vec<LockBlock>,
     /// The session's random answers the seals of the changed vaults take.
     answers: usize,
+    /// The vaults whose last seal ran out of memory, with the MiB it needed, the store's version
+    /// and the edits at the time: named by the Lock sheet until the vault changes
+    /// (`main`'s `Stuck::Short`).
+    short: Vec<(VaultId, u32, u64, usize)>,
 }
 
 impl Open {
@@ -87,6 +91,13 @@ impl Open {
         }
         self.blocks.clear();
         self.answers = 0;
+        // A memory shortfall is kept only while the vault is as it was.
+        let each = &self.each;
+        let store = &self.store;
+        self.short.retain(|s| {
+            each.iter()
+                .any(|o| o.id == s.0 && o.changes == s.3 && store.version(o.id) == s.2)
+        });
         let changed: Vec<(VaultId, Text, usize)> = self
             .each
             .iter()
@@ -100,14 +111,37 @@ impl Open {
             if edits == 0 {
                 continue;
             }
+            if let Some(s) = self.short.iter().find(|s| s.0 == id) {
+                self.blocks.push(LockBlock {
+                    name,
+                    over: None,
+                    short: Some(s.1),
+                });
+                continue;
+            }
             let over = match faraday_vault_seal::cannot_seal(&self.store, c, id) {
                 Some(Cannot::Over(n)) => Some(n),
                 Some(Cannot::Unwritable) => None,
                 None => continue,
             };
-            self.blocks.push(LockBlock { name, over });
+            self.blocks.push(LockBlock {
+                name,
+                over,
+                short: None,
+            });
         }
         self.read = now;
+    }
+
+    /// A seal of the vault opened from `file` ran out of memory and needs `mib`: kept until the
+    /// vault changes.
+    pub(crate) fn ran_short(&mut self, file: &Text, mib: u32) {
+        if let Some(o) = self.each.iter().find(|o| o.file == *file) {
+            let entry = (o.id, mib, self.store.version(o.id), o.changes);
+            self.short.retain(|s| s.0 != o.id);
+            self.short.push(entry);
+        }
+        self.read.clear();
     }
 
     /// The next [`Open::warm`] reads again: the memory free may have changed since.
@@ -149,6 +183,7 @@ impl AtLock for Open {
         self.read.clear();
         self.blocks.clear();
         self.answers = 0;
+        self.short.clear();
     }
 }
 

@@ -38,8 +38,8 @@ pub trait Read {
     }
 }
 
-/// An open vault whose changes a sealing Lock would lose: it is past the ceiling, or cannot be
-/// written as it is.
+/// An open vault a sealing Lock names: its changes would be lost (it is past the ceiling, or
+/// cannot be written as it is), or its last seal ran out of memory (`short`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LockBlock {
     /// The file the vault was opened from.
@@ -47,6 +47,18 @@ pub struct LockBlock {
     /// The bytes its changes are over the most a vault holds; `None` where the vault cannot be
     /// written as it is.
     pub over: Option<usize>,
+    /// The memory in MiB the vault's last seal needed, where it ran out: the vault is not lost
+    /// and Lock tries again (`main`'s `Stuck::Short`). Kept until the vault changes.
+    pub short: Option<u32>,
+}
+
+impl LockBlock {
+    /// Whether a sealing Lock would lose this vault's changes (`main`'s `loses`), as against a
+    /// vault short of memory only.
+    #[must_use]
+    pub fn loses(&self) -> bool {
+        self.short.is_none()
+    }
 }
 
 /// A record into an open vault, from a feature outside the vault area (`None`: the current one).
