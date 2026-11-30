@@ -1629,7 +1629,7 @@ fn at_last(h: &Held) -> usize {
         .saturating_sub(1)
 }
 
-/// Invariant: with a stick in the way, Edit and Add of an entry or a note are refused as drawn, with the stick's words, and Rename, which types no secret, is not; a stick that comes while a form is up empties what was typed.
+/// Invariant: with a stick in the way, Edit and Add of an entry or a note are refused as drawn, with the stick's words, and Rename, which types no secret, is not; a stick that comes while a form is up gives the form up, so it is never saved half empty over the record.
 /// Regression: an entry's password was typed or edited with a stick attached, or kept typed when one came.
 /// Owner: app
 #[test]
@@ -1667,7 +1667,7 @@ fn an_entry_form_takes_no_typing_with_a_stick_in() {
         &Notice::Facts(faraday_kernel::FactsChanged::Sticks),
         &h.view.ctx(),
     ));
-    assert!(!state.holds().typed);
+    assert!(!state.holds().typed && !state.form_is_up() && !state.place.aside);
     // Nothing typed now goes in.
     type_in(&h, &mut state, "x");
     assert!(!state.holds().typed);

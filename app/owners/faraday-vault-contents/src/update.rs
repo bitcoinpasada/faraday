@@ -89,9 +89,10 @@ impl Feature for VaultContents {
             Notice::Facts(FactsChanged::Sticks) => {
                 if !loading::takes_typing(&cx.view) {
                     state.loads.stick_arrived(cx);
-                    // No field of an entry or a note keeps what was typed with a stick in.
-                    if let Some(f) = state.forms.form.as_mut().filter(|f| f.holds_secrets()) {
-                        f.wipe(Some(cx));
+                    // No field of an entry or a note keeps what was typed with a stick in: the
+                    // form is given up whole, never left half empty to be saved over the record.
+                    if state.forms.form.as_ref().is_some_and(|f| f.holds_secrets()) {
+                        state.drop_form(Some(cx));
                     }
                 }
             }
