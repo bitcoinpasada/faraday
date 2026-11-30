@@ -3,8 +3,8 @@ use faraday_keys::session::{Part, Reveal};
 use faraday_keys::vault::{OpenVaults, RecordView, VaultId};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, FieldModel, HoldModel, HoldTone, Offered, RowModel,
-    Shown, Style,
+    ButtonModel, CautionModel, CautionSize, FieldModel, HoldModel, HoldTone, Offered, QrModel,
+    RowModel, Shown, Style,
 };
 use faraday_present::{Present, offer};
 use faraday_strings::Strings;
@@ -588,6 +588,9 @@ fn item<'s>(
     }
     let allowed = state.secrets_allowed(i);
     for (which, label) in eyes(r, s) {
+        if which == Secret::Totp {
+            code_row(state, view, s, blocks);
+        }
         let text = allowed
             .then(|| on_show(state, store, id, i, r, which))
             .flatten();
@@ -611,6 +614,9 @@ fn item<'s>(
                 Style::Text,
                 Press::Eye(which),
             )]));
+            if which == Secret::Totp && state.codes.reads() {
+                show_as_qr(state, view, (id, i), s, blocks);
+            }
         }
     }
     match r.kind() {
@@ -640,6 +646,80 @@ fn item<'s>(
         Style::Text,
         Press::ItemBack,
     )]));
+}
+
+/// The row before an entry's TOTP secret: the code, live, or Set the time while no clock is
+/// checked; HOTP's or Unreadable's badge where it gives none. What is held is read, never worked
+/// out; nothing held (a sheet is over the page) draws nothing.
+fn code_row<'s>(
+    state: &'s State,
+    view: &View<'s>,
+    s: &'static Strings,
+    blocks: &mut Vec<Block<'s, Press>>,
+) {
+    use crate::code_row::What;
+    let Some(held) = state.codes.held.as_ref() else {
+        return;
+    };
+    let badge = |text: &'static str| Block::Fact {
+        label: Shown::plain(s.vault_code),
+        value: Shown::plain(text),
+        mono: false,
+    };
+    match &held.what {
+        What::Code { grouped, left, .. } => {
+            blocks.push(Block::Fact {
+                label: Shown::plain(s.vault_code),
+                value: Shown::secret(grouped.as_str()),
+                mono: true,
+            });
+            blocks.push(Block::Heading(Shown::made(Text::fill(
+                s.gpg_seconds,
+                &[Text::formatted(format_args!("{left}")).as_str()],
+            ))));
+        }
+        What::NoClock => {
+            blocks.push(Block::Heading(Shown::plain(s.vault_code)));
+            blocks.push(Block::Buttons(vec![button(
+                state,
+                view,
+                s.vault_set_the_time,
+                Style::Tonal,
+                Press::SetTime,
+            )]));
+        }
+        What::Hotp => blocks.push(badge(s.codes_hotp)),
+        What::Unreadable => blocks.push(badge(s.vault_unreadable)),
+    }
+}
+
+/// Show as QR under the entry's TOTP secret, and the code once shown. The code is the secret
+/// itself: it waits for the device check as the eye does.
+fn show_as_qr<'s>(
+    state: &'s State,
+    view: &View<'s>,
+    (id, i): (VaultId, usize),
+    s: &'static Strings,
+    blocks: &mut Vec<Block<'s, Press>>,
+) {
+    let code = state.secrets.qr(id, i);
+    blocks.push(Block::Buttons(vec![button(
+        state,
+        view,
+        if code.is_some() {
+            s.tip_hide
+        } else {
+            s.show_as_qr
+        },
+        Style::Text,
+        Press::Eye(Secret::TotpQr),
+    )]));
+    if let Some(code) = code {
+        blocks.push(Block::Code(QrModel {
+            code,
+            caption: Shown::plain(""),
+        }));
+    }
 }
 
 /// What changes the record shown, where the vault may be changed: Edit for an entry or a note,

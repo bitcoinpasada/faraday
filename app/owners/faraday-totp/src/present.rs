@@ -149,13 +149,7 @@ impl Present for Totp {
                 Style::Tonal,
                 Press::SetTime,
             ),
-            button(
-                state,
-                view,
-                s.codes_add_an_entry,
-                Style::Tonal,
-                Press::Add,
-            ),
+            button(state, view, s.codes_add_an_entry, Style::Tonal, Press::Add),
         ]));
         let p = &state.place;
         let shown = state.visible();

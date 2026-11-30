@@ -1,8 +1,8 @@
 use faraday_kernel::vaults::{self, Change};
 use faraday_kernel::{AnyChange, ChangeId, Done, Owner};
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, Route, View, route};
-use faraday_vault::records::kind;
 use faraday_totp::Totp;
+use faraday_vault::records::kind;
 use faraday_vault_contents::VaultContents;
 use faraday_vault_list::VaultList;
 use faraday_vault_unlock::VaultUnlock;
@@ -505,7 +505,9 @@ fn contents_out(out: faraday_vault_contents::Out) -> Route<Msg, Out> {
         faraday_vault_contents::Out::OpenKey(_)
         | faraday_vault_contents::Out::BackUp(_)
         | faraday_vault_contents::Out::Convert(_)
-        | faraday_vault_contents::Out::OpenWallet(_) => Route::Drop,
+        | faraday_vault_contents::Out::OpenWallet(_)
+        // Set the time: `Top` names no page to open, so it does nothing here.
+        | faraday_vault_contents::Out::SetTime => Route::Drop,
     }
 }
 

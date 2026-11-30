@@ -80,6 +80,8 @@ pub enum Out {
     Convert(Fingerprint),
     /// "Open in Wallets": the wallet the record loaded, or already held.
     OpenWallet(WalletId),
+    /// "Set the time": the settings owner's page, from an entry's code row with no clock checked.
+    SetTime,
     /// An edit of this open vault, for the vault composite to make and count. It may hold typed
     /// secrets, so it is withheld.
     #[withheld]
@@ -105,6 +107,8 @@ pub enum Secret {
     EntryNotes,
     /// An entry's TOTP secret.
     Totp,
+    /// An entry's TOTP secret as a QR code (Show as QR).
+    TotpQr,
 }
 
 /// What a press on this feature's page sends.
@@ -168,6 +172,8 @@ pub enum Press {
     FormEye,
     FormSave,
     FormCancel,
+    /// The entry's code row, with no clock checked: Set the time.
+    SetTime,
     /// Delete the record shown: acts when held.
     HoldDelete,
     /// The key or wallet shown loads at unlock, or no longer does.

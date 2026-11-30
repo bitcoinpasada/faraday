@@ -1,3 +1,4 @@
+use faraday_codec::qr::QrMatrix;
 use faraday_kernel::{AtLock, Gate, Holds};
 use faraday_keys::session::Part;
 use faraday_keys::vault::VaultId;
@@ -6,6 +7,7 @@ use faraday_text::secret::SecretText;
 use faraday_vault::records::{field, kind};
 
 use crate::copy::{Copying, Locked};
+use crate::code_row::Codes;
 use crate::form::Forms;
 use crate::load::{Load, PassSeeds, Run};
 use crate::msg::Secret;
@@ -108,6 +110,8 @@ pub(crate) struct Shown {
     pub(crate) record: usize,
     pub(crate) which: Secret,
     pub(crate) made: Option<SecretText>,
+    /// An entry's TOTP secret as a QR code, made once when shown (Show as QR).
+    pub(crate) qr: Option<Box<QrMatrix>>,
 }
 
 /// The secrets on show, never more than the selected record's own.
@@ -135,6 +139,14 @@ impl Secrets {
             .iter()
             .find(|s| s.vault == vault && s.record == record && s.which == which)
             .and_then(|s| s.made.as_ref())
+    }
+
+    /// The QR code of this record's TOTP secret, while it is on show.
+    pub(crate) fn qr(&self, vault: VaultId, record: usize) -> Option<&QrMatrix> {
+        self.shown
+            .iter()
+            .find(|s| s.vault == vault && s.record == record && s.which == Secret::TotpQr)
+            .and_then(|s| s.qr.as_deref())
     }
 
     /// Every one hidden: each text is wiped as it drops.
@@ -172,7 +184,7 @@ impl Secret {
             (kind::NOTE, Secret::Note) => (field::NOTE, Part::Note),
             (kind::ENTRY, Secret::Password) => (field::PASSWORD, Part::Password),
             (kind::ENTRY, Secret::EntryNotes) => (field::NOTES, Part::EntryNotes),
-            (kind::ENTRY, Secret::Totp) => (field::TOTP, Part::Totp),
+            (kind::ENTRY, Secret::Totp | Secret::TotpQr) => (field::TOTP, Part::Totp),
             _ => return None,
         })
     }
@@ -288,6 +300,9 @@ pub struct State {
     /// dialog. A record held may be a key: wiped at Cancel, when the page is left and at a lock.
     #[lock(kept)]
     pub(crate) copy: Copying,
+    /// The one-time code of the entry shown, held while its page shows it.
+    #[lock(shown)]
+    pub(crate) codes: Codes,
 }
 
 impl State {
@@ -298,6 +313,7 @@ impl State {
             loads: Loads::default(),
             forms: Forms::default(),
             copy: Copying::default(),
+            codes: Codes::default(),
         }
     }
 
@@ -338,6 +354,7 @@ impl State {
     /// Every secret off the screen, and none asked for waits.
     pub(crate) fn hide_secrets(&mut self) {
         self.secrets.drop_all();
+        self.codes.clear();
         self.place.waiting = None;
         self.place.waiting_notes = None;
         self.place.waiting_form = None;
@@ -348,12 +365,14 @@ impl State {
     /// check stays, for the check answers it (`device_hold`, `devices.rs:680-692`).
     pub(crate) fn hide_shown(&mut self) {
         self.secrets.drop_all();
+        AtLock::hide(&mut self.codes);
         self.place.notes_ok = false;
     }
 
     /// Whether a secret is on show, or a passphrase is typed (for a test and the Lock sheet).
     pub fn holds_a_secret(&self) -> bool {
         self.secrets.any()
+            || self.codes.any()
             || AtLock::holds(&self.loads).typed
             || AtLock::holds(&self.forms).typed
             || AtLock::holds(&self.copy).typed

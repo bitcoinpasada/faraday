@@ -37,6 +37,32 @@ impl Feature for VaultContents {
     }
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        // A press after the codes were hidden brings the entry's code back, and does what it is
+        // for.
+        if matches!(msg, Msg::Press(_)) {
+            state.codes.hidden = false;
+        }
+        let fx = updated(state, msg, cx);
+        crate::code_row::refresh(state, cx);
+        fx
+    }
+
+    fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        let fx = noticed(state, notice, cx);
+        // Each wall second moves the seconds left on, and a turned period makes the code again.
+        crate::code_row::refresh(state, cx);
+        fx
+    }
+
+    /// Loading a key is allowed only once the self-test has passed and never with a stick in the
+    /// way (`main`'s `may_load_keys`): the buttons that load are drawn as refused.
+    fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
+        refused(state, msg, view)
+    }
+}
+
+fn updated(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    {
         match msg {
             Msg::Press(press) => return pressed(state, press, cx),
             Msg::Key(key) => return typed(state, key, cx),
@@ -92,8 +118,10 @@ impl Feature for VaultContents {
         }
         Effects::none()
     }
+}
 
-    fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    {
         match notice {
             // The page is no longer shown: nothing of it is kept.
             Notice::Left => leave(state),
@@ -123,10 +151,12 @@ impl Feature for VaultContents {
         }
         Effects::none()
     }
+}
 
-    /// Loading a key is allowed only once the self-test has passed and never with a stick in the
-    /// way (`main`'s `may_load_keys`): the buttons that load are drawn as refused.
-    fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
+/// Loading a key is allowed only once the self-test has passed and never with a stick in the
+/// way (`main`'s `may_load_keys`): the buttons that load are drawn as refused.
+fn refused(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
+    {
         // An entry's or a note's form takes no typing with a stick in the way (`stick::refuses`).
         let fields = match msg {
             Msg::Press(Press::Edit | Press::AddKind(2 | 3)) => true,
@@ -322,6 +352,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             state.place.item = None;
         }
         Press::Eye(which) => return eye(state, which),
+        Press::SetTime => return Effects::none().out(Out::SetTime),
         Press::Search => {
             if kinds::searchable(state.place.category) {
                 state.place.typing = true;
@@ -469,6 +500,9 @@ fn cleared(state: &mut State, gate: Gate, cx: &Ctx<'_>) {
     let Some((number, part)) = w.which.of(r.kind()) else {
         return;
     };
+    if w.which == Secret::TotpQr {
+        return cleared_qr(state, (w.vault, w.record), cx);
+    }
     // A key's words cost a parse and are worked out once and held while shown; every other
     // secret is a flag, its text lent from the vault each frame it is drawn.
     let made = if w.which == Secret::Words {
@@ -498,7 +532,50 @@ fn cleared(state: &mut State, gate: Gate, cx: &Ctx<'_>) {
         record: w.record,
         which: w.which,
         made,
+        qr: None,
     });
+}
+
+/// Show as QR: the entry's stored `otpauth://` URI (a bare key is stored as one) as one code, held
+/// while shown and wiped with the rest. Only where the secret reads as TOTP: an HOTP or unreadable
+/// one has no code to show here (`vault_totp_view`). One QR encoding, here and never at drawing;
+/// a URI too long for one code at version 25 shows nothing.
+fn cleared_qr(state: &mut State, (vault, record): (VaultId, usize), cx: &Ctx<'_>) {
+    use faraday_codec::qr::{Ecc, Payload, encode_bounded};
+    /// The largest code written: a descriptor's.
+    const LARGEST: u8 = 25;
+    let store = cx.view.vaults.open();
+    let why = Reveal::VaultEntry(faraday_keys::session::Part::Totp);
+    if !store
+        .totp(vault, record, None, why)
+        .is_some_and(|t| t.code.is_ok())
+    {
+        return;
+    }
+    let uri = store.lend(
+        vault,
+        record,
+        faraday_vault::records::field::TOTP,
+        Reveal::VaultLent(faraday_keys::session::Part::Totp),
+    );
+    if uri.is_empty() {
+        return;
+    }
+    let code = encode_bounded(
+        cx.compute,
+        Payload::Bytes(uri.as_bytes()),
+        Ecc::Medium,
+        LARGEST,
+    );
+    if let Ok(code) = code {
+        state.secrets.shown.push(Shown {
+            vault,
+            record,
+            which: Secret::TotpQr,
+            made: None,
+            qr: Some(Box::new(code)),
+        });
+    }
 }
 
 /// A key typed in the search box. Every change to the query drops the chosen item.

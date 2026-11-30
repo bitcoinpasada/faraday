@@ -8,6 +8,7 @@
 )]
 
 mod copy;
+mod code_row;
 mod edit;
 mod editing;
 mod form;
@@ -30,6 +31,7 @@ use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
 pub use copy::{Cannot, Locked};
+pub use code_row::Codes;
 pub use edit::{Done as EditDone, Edit, Refused as EditRefused, apply};
 pub use model::Model;
 pub use msg::{Msg, Out, Press, Secret};
