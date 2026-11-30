@@ -35,14 +35,17 @@ fn a_close_is_answered_at_once_with_a_form_open() {
                 generation: 0,
                 n: 1,
             },
-            AnyChange::Vaults(Change::Close(Close { seal: true })),
+            AnyChange::Vaults(Change::Close(Close {
+                seal: true,
+                idle: false,
+            })),
         ),
         &cx,
     ));
     assert_eq!(fx.dones.len(), 1);
     assert!(matches!(
         fx.dones[0].1,
-        Done::Vaults(vaults::Done::Close(()))
+        Done::Vaults(vaults::Done::Close(vaults::Closed::All))
     ));
 }
 
@@ -249,6 +252,82 @@ fn view_contents_matches_the_file_the_vault_was_opened_from() {
     assert!(!state.contents.is_up() && state.unlock.picked().is_some());
 }
 
+/// An open vault the composite keeps, from a file made for the test.
+fn kept_open(state: &mut State, name: &str) -> faraday_keys::vault::VaultId {
+    use faraday_kernel::FileId;
+    use faraday_keys::job::StretchJob;
+    use faraday_text::secret::SecretText;
+    let stretched =
+        StretchJob::open(made_file(), SecretText::of("abc")).run(faraday_app_test::test_compute());
+    let opened = faraday_vault_unlock::Opened {
+        stretched,
+        file: FileId::minted(1),
+        name: Text::of(name),
+        key_file: None,
+    };
+    assert!(crate::update::keep(state, opened).is_ok());
+    state.open.each()[0].id
+}
+
+/// Invariant: an open vault with changes is what a lock asks about first, an unchanged one is not, and after the lock nothing of it is held.
+/// Regression: the Lock sheet never asked about a vault with unsealed changes (the open-vault case read as false), so a Lock lost them without a word.
+/// Owner: app
+#[test]
+fn a_vault_with_changes_asks_first_and_a_lock_leaves_nothing() {
+    use faraday_kernel::AtLock;
+    use faraday_text::secret::SecretText;
+    let view = TestView::device().with_selftest_passed();
+    let mut state = start(&view);
+    let id = kept_open(&mut state, "a.kdbx");
+    assert!(state.holds().kept);
+    assert!(state.holds().asks_first.is_none());
+    // An edit asks, and taken back it does not; a new passphrase asks on its own.
+    state.open.edited(id);
+    assert!(state.holds().asks_first.is_some());
+    state.open.taken_back(id);
+    assert!(state.holds().asks_first.is_none());
+    assert!(state.open.store.set_passphrase(id, SecretText::of("new")));
+    assert!(state.holds().asks_first.is_some());
+    state.at_lock();
+    assert!(!state.open.is_open());
+    assert!(state.open.store.vault_id(id).is_none());
+    assert!(!state.holds().any());
+}
+
+/// Invariant: a Lock without saving answers the runtime's Close at once, with every vault closed and none sealed or drawn for, and what was lost is carried.
+/// Regression: Close waited for a seal that Lock without saving never ran, so the lock never finished.
+/// Owner: app
+#[test]
+fn a_close_without_sealing_closes_every_vault_and_is_answered_at_once() {
+    use faraday_text::secret::SecretText;
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open(&mut state, "a.kdbx");
+    assert!(state.open.store.set_passphrase(id, SecretText::of("new")));
+    let fx = seen(Vaults::update(
+        &mut state,
+        Msg::Given(
+            ChangeId {
+                generation: 0,
+                n: 1,
+            },
+            AnyChange::Vaults(Change::Close(Close {
+                seal: false,
+                idle: false,
+            })),
+        ),
+        &cx,
+    ));
+    assert_eq!(fx.dones.len(), 1);
+    assert!(fx.changes.is_empty() && fx.jobs.is_empty());
+    assert!(!state.open.is_open());
+    let mut carried = faraday_kernel::Carried::empty();
+    Vaults::carry(&mut state, &mut carried);
+    let lock = carried.take::<faraday_vault_seal::Outcomes>(faraday_vault_seal::SEALED);
+    assert!(lock.is_some_and(|o| o.lost()));
+}
+
 /// A Light vault, made for the tests that open one.
 fn made_file() -> Vec<u8> {
     use faraday_crypto::Zeroizing;
@@ -270,4 +349,73 @@ fn made_file() -> Vec<u8> {
     .run(faraday_app_test::test_compute())
     .into_made()
     .unwrap_or_default()
+}
+
+/// Invariant: a lock the person asked for that cannot seal a changed vault (no seed) leaves it open with its changes, answers the runtime's Close as stopped with a note naming the vault, and the Lock sheet's holds still say the vault asks.
+/// Regression: the vault owner closed the vault and answered Close as done, so the lock went on and wiped changes with no word on screen.
+/// Owner: app
+#[test]
+fn a_close_that_cannot_seal_is_answered_as_stopped_and_keeps_the_vault() {
+    use faraday_kernel::AtLock;
+    use faraday_text::secret::SecretText;
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open(&mut state, "a.kdbx");
+    assert!(state.open.store.set_passphrase(id, SecretText::of("new")));
+    let fx = seen(Vaults::update(
+        &mut state,
+        Msg::Given(
+            ChangeId {
+                generation: 0,
+                n: 1,
+            },
+            AnyChange::Vaults(Change::Close(Close {
+                seal: true,
+                idle: false,
+            })),
+        ),
+        &cx,
+    ));
+    assert_eq!(fx.dones.len(), 1);
+    assert!(matches!(
+        fx.dones[0].1,
+        Done::Vaults(vaults::Done::Close(vaults::Closed::Stopped))
+    ));
+    assert_eq!(fx.notes.len(), 1);
+    assert!(state.open.is_open() && state.open.store.vault_id(id).is_some());
+    assert!(state.holds().asks_first.is_some());
+}
+
+/// Invariant: the Lock sheet reads, never works out, what a sealing Lock cannot seal: a vault past the ceiling is named with its overflow once a wall second has passed after its edit, and the answers its seal draws are counted.
+/// Regression: the sheet could not name a vault that would not fit, so a sealing Lock was offered where only Lock without sealing keeps the person's choice honest.
+/// Owner: app
+#[test]
+fn the_lock_sheet_reads_the_vault_that_will_not_fit() {
+    use faraday_kernel::vaults::Read;
+    use faraday_kernel::{FactsChanged, Notice};
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open(&mut state, "a.kdbx");
+    let _ = seen(Vaults::notice(
+        &mut state,
+        &Notice::Facts(FactsChanged::Time),
+        &cx,
+    ));
+    assert!(state.lock_blocks().is_empty() && state.seal_answers() == 0);
+    state.open.edited(id);
+    state.open.store.lower_limit(1);
+    let _ = seen(Vaults::notice(
+        &mut state,
+        &Notice::Facts(FactsChanged::Time),
+        &cx,
+    ));
+    assert_eq!(state.lock_blocks().len(), 1);
+    assert_eq!(state.lock_blocks()[0].name.as_str(), "a.kdbx");
+    assert!(state.lock_blocks()[0].over.is_some_and(|n| n > 0));
+    assert_eq!(
+        state.seal_answers(),
+        faraday_keys::vault::SEAL_RANDOM_LEN.div_ceil(32)
+    );
 }

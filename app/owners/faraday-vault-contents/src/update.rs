@@ -82,7 +82,7 @@ impl Feature for VaultContents {
                     state.loads.stick_arrived(cx);
                 }
             }
-            Notice::Shared(_) | Notice::Facts(_) => {}
+            Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
         }
         Effects::none()
     }

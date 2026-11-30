@@ -53,6 +53,9 @@ pub enum Notice<'a> {
     Shared(&'a shared::Changed),
     /// A fact in `View::facts` changed: sticks, display, cameras, time.
     Facts(FactsChanged),
+    /// A lock began and stopped at the seal: a vault could not be sealed and stays open with its
+    /// changes (05 §7.2 step 3). The scope runs on; whatever a lock under way set is undone.
+    LockStopped,
 }
 
 /// How a composite or root passes a message to a child.

@@ -1,14 +1,37 @@
 use faraday_kernel::Message;
+use faraday_kernel::session::NoRandomness;
+use faraday_keys::Refusal;
+use faraday_keys::job::Sealed;
+use faraday_keys::vault::VaultId;
+use faraday_port::bytes::Bytes;
 use faraday_present::Pressed;
+use faraday_text::Text;
 
 #[derive(Message)]
 pub enum Msg {
     Press(Press),
+    /// The session's answer to the draw for the vault being sealed.
+    #[withheld]
+    Drawn(Result<Bytes, NoRandomness>),
+    /// The worker's answer: the sealed file, or why there is none.
+    #[withheld]
+    Sealed(Box<Done>),
+    /// The Outbox took the file, or refused it.
+    #[withheld]
+    Put(Result<faraday_kernel::FileId, Refusal>),
+}
+
+/// A seal's answer: the file (encrypted, so public) or why there is none, with the vault and the
+/// name it was sealed for.
+pub struct Done {
+    pub(crate) sealed: Sealed,
+    pub(crate) id: VaultId,
+    pub(crate) name: Text,
 }
 
 impl From<Press> for Msg {
-    fn from(_press: Press) -> Msg {
-        todo!()
+    fn from(press: Press) -> Msg {
+        Msg::Press(press)
     }
 }
 
@@ -16,6 +39,6 @@ impl From<Press> for Msg {
 #[derive(Message)]
 pub enum Out {}
 
-/// What a press on this feature's page sends.
+/// What a press on this feature's page sends: none, the seal has no page of its own.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {}

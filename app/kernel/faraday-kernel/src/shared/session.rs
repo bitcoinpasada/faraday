@@ -27,6 +27,11 @@ pub trait Read {
     fn inbox(&self) -> &[FileView];
     fn outbox(&self) -> &[FileView];
     fn seeded(&self) -> bool;
+    /// How many of the system's random answers wait unused (each is 32 bytes): what the seals of
+    /// a lock draw from (`main`'s `seal_answers_ready`).
+    fn answers(&self) -> usize {
+        0
+    }
     /// Counts every change to what the session holds; a memo's key (04, V13).
     fn edits(&self) -> Edits;
 }

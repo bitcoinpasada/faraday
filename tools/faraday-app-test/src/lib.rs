@@ -24,8 +24,39 @@ mod facts;
 struct TestSession {
     keys: Keys,
     seeded: bool,
+    answers: usize,
     waiting: Vec<session::WaitingItem>,
     outbox: Vec<session::FileView>,
+}
+
+/// The vaults as the Lock sheet reads them: none open, the vaults a sealing Lock cannot seal and
+/// how many random answers the seals take.
+struct TestVaults {
+    open: shared::Empty,
+    blocks: Vec<vaults::LockBlock>,
+    answers: usize,
+}
+
+impl vaults::Read for TestVaults {
+    fn open(&self) -> &faraday_keys::vault::OpenVaults {
+        vaults::Read::open(&self.open)
+    }
+
+    fn current(&self) -> Option<faraday_keys::vault::VaultId> {
+        None
+    }
+
+    fn edits(&self) -> faraday_kernel::Edits {
+        faraday_kernel::Edits::NONE
+    }
+
+    fn lock_blocks(&self) -> &[vaults::LockBlock] {
+        &self.blocks
+    }
+
+    fn seal_answers(&self) -> usize {
+        self.answers
+    }
 }
 
 impl session::Read for TestSession {
@@ -61,6 +92,10 @@ impl session::Read for TestSession {
         self.seeded
     }
 
+    fn answers(&self) -> usize {
+        self.answers
+    }
+
     fn edits(&self) -> faraday_kernel::Edits {
         faraday_kernel::Edits::NONE
     }
@@ -77,6 +112,7 @@ pub struct TestView {
     clock: Clock,
     seeds: Vec<TestSeed>,
     seeded: bool,
+    answers: usize,
     wallets: Vec<TestWallet>,
     started: Started,
     held: u32,
@@ -122,6 +158,7 @@ impl TestView {
             session: Box::new(TestSession {
                 keys: Keys::on(network),
                 seeded: false,
+                answers: 0,
                 waiting: Vec::new(),
                 outbox: Vec::new(),
             }),
@@ -138,6 +175,7 @@ impl TestView {
             },
             seeds: Vec::new(),
             seeded: false,
+            answers: 0,
             wallets: Vec::new(),
             started: Started::Power,
             held: 0,
@@ -182,6 +220,7 @@ impl TestView {
         self.session = Box::new(TestSession {
             keys,
             seeded: self.seeded,
+            answers: self.answers,
             waiting,
             outbox,
         });
@@ -192,6 +231,26 @@ impl TestView {
     pub fn with_seeded(mut self) -> Self {
         self.seeded = true;
         self.rebuild_session();
+        self
+    }
+
+    /// The session's pool holds this many random answers (`Read::answers`).
+    #[must_use]
+    pub fn with_answers(mut self, answers: usize) -> Self {
+        self.answers = answers;
+        self.rebuild_session();
+        self
+    }
+
+    /// The Lock sheet's reads of the vaults: each of `blocks` is a vault a sealing Lock cannot
+    /// seal, and the seals take `answers` of the session's random answers.
+    #[must_use]
+    pub fn with_vault_seal(mut self, blocks: Vec<vaults::LockBlock>, answers: usize) -> Self {
+        self.vaults = Box::new(TestVaults {
+            open: shared::Empty::new(),
+            blocks,
+            answers,
+        });
         self
     }
 

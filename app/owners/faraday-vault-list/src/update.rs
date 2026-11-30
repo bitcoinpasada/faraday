@@ -72,7 +72,7 @@ impl Feature for VaultList {
                 state.pending.clear();
             }
             Notice::Hide => faraday_kernel::AtLock::hide(&mut state.create),
-            Notice::Shared(_) | Notice::Facts(_) => {}
+            Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
         }
         Effects::none()
     }

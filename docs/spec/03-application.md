@@ -164,6 +164,8 @@ pub enum Notice<'a> {
     Shared(&'a shared::Changed),
     /// A fact in `View::facts` changed: sticks, display, cameras, time, downloads, the Starter's system facts.
     Facts(FactsChanged),
+    /// A lock stopped at the seal and the scope runs on (05 §7.2 step 3).
+    LockStopped,
 }
 pub enum FactsChanged { Sticks, Display, Cameras, Time, Downloads, System }
 ```
@@ -719,9 +721,10 @@ reply and routes the message to the asker. A change may move a secret in (typed 
 passphrase, a MuSig2 round): the change is moved, never kept by the runtime beyond its handing
 over; the reply's context is `Public` (A16).
 
-`vaults::Close { seal }` is the one change no feature gives: only the runtime gives it, at a lock
+`vaults::Close { seal, idle }` is the one change no feature gives: only the runtime gives it, at a lock
 (section 05, §7.2), under a reply entry of its own whose `Done` the runtime reads and never
-routes. Held by `lint-layers`' module rule: no application crate but the vault owner's names
+routes. Its `Done` is `Closed::All` (the lock goes on) or `Closed::Stopped` (a vault could not be
+sealed and stays open with its changes; the lock stops: 05 §7.2 step 3). Held by `lint-layers`' module rule: no application crate but the vault owner's names
 `vaults::Close`.
 
 - **Rule A22.** Every change given to an owner is answered exactly once, also when refused. Held

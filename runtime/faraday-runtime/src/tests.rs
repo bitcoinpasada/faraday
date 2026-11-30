@@ -30,6 +30,8 @@ type Draw = fn(&View<'_>, &mut Ui<'_, Press>);
 thread_local! {
     static LOG: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     static DRAW: core::cell::Cell<Option<Draw>> = const { core::cell::Cell::new(None) };
+    /// The probe's vaults answer a Close as stopped (a vault that could not be sealed).
+    static STOP_CLOSE: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
 }
 
 fn log(line: String) {
@@ -49,6 +51,9 @@ enum Msg {
     Served(u32, String),
     Changed(u32),
     Mem(u32, Option<u32>),
+    /// An ask for entropy, as the session makes to keep its pool full.
+    AskEntropy,
+    Entropy(bool),
     Typed(bool),
     Look,
     Loop,
@@ -297,6 +302,9 @@ impl<P: Place> Feature for Probe<P> {
                         state.settings.seal_amounts = true;
                         Done::Settings(settings::Done::Set(()))
                     }
+                    AnyChange::Vaults(vaults::Change::Close(_)) if STOP_CLOSE.get() => {
+                        Done::Vaults(vaults::Done::Close(vaults::Closed::Stopped))
+                    }
                     AnyChange::Vaults(_) => Done::Vaults(vaults::Done::Put(Ok(()))),
                     // The owner answers a key's removal with the settings' answer: a wrong kind.
                     AnyChange::Session(session::Change::RemoveKey(_)) => {
@@ -345,6 +353,15 @@ impl<P: Place> Feature for Probe<P> {
                     "{name}:Changed({context}), settings seen seal={}",
                     cx.view.settings.seal_amounts
                 ));
+                Effects::none()
+            }
+            Msg::AskEntropy => {
+                Effects::none().ask(faraday_port::ask::Entropy, 0_u32, |_, answer| {
+                    Msg::Entropy(answer.is_ok())
+                })
+            }
+            Msg::Entropy(ok) => {
+                log(format!("{name}:Entropy({ok})"));
                 Effects::none()
             }
             Msg::Mem(context, mib) => {
@@ -409,6 +426,7 @@ impl<P: Place> Feature for Probe<P> {
             Notice::Hide => "Hide".to_string(),
             Notice::Shared(_) => "Shared".to_string(),
             Notice::Facts(facts) => format!("Facts({facts:?})"),
+            Notice::LockStopped => "LockStopped".to_string(),
         };
         log(format!("{}:notice {what}", P::NAME));
         Effects::none()
@@ -934,6 +952,63 @@ fn a_scope_that_is_locking_gets_only_what_serves_the_lock() {
     assert_eq!(take_log(), Vec::<String>::new());
     runtime.event(Event::Answer(outside[0], Answer::Memory(Some(2))));
     assert_eq!(take_log(), ["outside:Mem(4, Some(2))"]);
+}
+
+/// Invariant: While the scope is locking, the session's answers to its entropy asks are still delivered, so the pool the seals draw from keeps refilling.
+/// Regression: The session's refill answers were dropped during a lock, so the pool only shrank and the fifth changed vault's seal waited a minute and lost its changes.
+/// Owner: runtime
+#[test]
+fn the_sessions_entropy_answers_are_delivered_while_the_scope_is_locking() {
+    use faraday_port::bytes::{Entropy, EntropyBytes, EntropySource};
+    let mut runtime = started(Device::new());
+    let session: Vec<AskId> = send(&mut runtime, Addr::Session(Msg::AskEntropy))
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::Ask(id, Ask::Entropy) => Some(*id),
+            _ => None,
+        })
+        .collect();
+    take_log();
+    runtime.phase = Phase::Locking;
+    let answer = || {
+        Answer::Entropy(Ok(Entropy {
+            bytes: EntropyBytes::new([1; 32]),
+            source: EntropySource::Os,
+        }))
+    };
+    runtime.event(Event::Answer(session[0], answer()));
+    assert_eq!(take_log(), ["session:Entropy(true)"]);
+}
+
+/// Invariant: A Close the vault owner answers as stopped ends the lock where it stands: the scope runs on, nothing is carried, wiped or kept, every part is told, and the next Lock runs the whole order.
+/// Regression: A vault that could not be sealed was let go and the lock wiped its changes; or a stopped lock left the scope in Locking, deaf to input, for ever.
+/// Owner: runtime
+#[test]
+fn a_close_answered_as_stopped_leaves_the_scope_running_and_unwiped() {
+    let mut runtime = device_that_ends_its_process();
+    STOP_CLOSE.set(true);
+    let lock = Lock {
+        seal: true,
+        idle: false,
+    };
+    let effects = send(&mut runtime, Addr::App(Msg::Lock(lock)));
+    STOP_CLOSE.set(false);
+    let log = take_log();
+    assert_eq!(runtime.phase(), Phase::Running);
+    assert!(keep_asked(effects).is_none());
+    assert!(runtime.tops.app.is_some() && runtime.tops.session.is_some());
+    assert!(log.iter().any(|l| l == "session:notice LockStopped"));
+    assert!(log.iter().any(|l| l == "app:notice LockStopped"));
+    assert!(
+        !log.iter()
+            .any(|l| l.ends_with(":carry") || l.ends_with(":at_lock"))
+    );
+    assert!(runtime.scope.lock.is_none() && !runtime.moving);
+
+    // Nothing is left half done: the next Lock is the whole order.
+    let effects = send(&mut runtime, Addr::App(Msg::Lock(lock)));
+    assert!(keep_asked(effects).is_some());
+    assert!(runtime.tops.app.is_none());
 }
 
 /// Counts the wakes the lanes make.

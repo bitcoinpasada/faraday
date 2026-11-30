@@ -149,8 +149,10 @@ impl<R: Root> Runtime<R> {
         }
         let id = self.change_id_own();
         self.scope.close = Some(id);
-        let close =
-            shared::AnyChange::Vaults(vaults::Change::Close(vaults::Close { seal: lock.seal }));
+        let close = shared::AnyChange::Vaults(vaults::Change::Close(vaults::Close {
+            seal: lock.seal,
+            idle: lock.idle,
+        }));
         self.scope.lock = Some((lock, Step::Seal));
         self.queue.push(Item::Owed(Addr::Vaults(
             <R::Vaults as shared::Owner>::given(id, close),
@@ -185,6 +187,25 @@ impl<R: Root> Runtime<R> {
             self.moving = false;
             self.fault("a move's lock with the scope not running");
         }
+    }
+
+    /// Step 3 answered `Stopped`: a vault could not be sealed and stays open with its changes, so
+    /// the lock goes no further (§7.2). Nothing is carried or wiped; the scope runs on, whatever
+    /// the lock set is undone, and every part is told so (`Notice::LockStopped`).
+    pub(crate) fn lock_stopped(&mut self) {
+        if !matches!(self.scope.lock, Some((_, Step::Seal))) {
+            self.fault("a stopped Close with no lock waiting");
+            return;
+        }
+        self.scope.lock = None;
+        self.moving = false;
+        self.phase = Phase::Running;
+        // An asked mode (a mode change's Lock or a move) is given up: the next lock is plain.
+        if let Some(addr) = self.root.mode_cancel_asked() {
+            self.queue.push(Item::Msg(addr));
+        }
+        self.notify(Pending::Stopped);
+        self.frame.want();
     }
 
     /// Whether a lock or an end is waiting for the scope's jobs to return.

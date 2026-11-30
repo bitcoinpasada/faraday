@@ -36,6 +36,8 @@ pub(crate) const PARTS: [Part; 5] = [
 pub(crate) enum Pending {
     Left,
     Hide,
+    /// A lock stopped at the seal and the scope runs on.
+    Stopped,
     Shared(Arc<shared::Changed>),
     Facts(FactsChanged),
 }
@@ -46,6 +48,7 @@ impl Pending {
         match self {
             Pending::Left => Pending::Left,
             Pending::Hide => Pending::Hide,
+            Pending::Stopped => Pending::Stopped,
             Pending::Shared(changed) => Pending::Shared(Arc::clone(changed)),
             Pending::Facts(facts) => Pending::Facts(*facts),
         }

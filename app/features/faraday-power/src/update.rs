@@ -92,17 +92,47 @@ pub(crate) fn lock(state: &mut State, seal: bool, idle: bool) -> Fx {
 /// `idle.rs:213`, its five cases). A mode change is the sheet's own question and comes by
 /// `Msg::ModeLock`, whether or not anything would be lost (its file case is inside it).
 fn lock_asks(view: &View<'_>) -> bool {
-    // A Create flow whose keys are kept nowhere (`lock_ends_create`) and a vault that would lose
-    // changes (`lock_would_lose`): what the states name in `Holds::asks_first`. Open: no state
-    // sets it yet (the Create flow is a skeleton, no vault holds changes), so this is false
-    // everywhere until they do. A held key alone does not ask (the session owner's
+    // A vault with changes a seal would write (the vault owner names it) and a Create flow whose
+    // keys are kept nowhere (`lock_ends_create`; open: that state sets none yet): what the
+    // states name in `Holds::asks_first`. A held key alone does not ask (the session owner's
     // `asks_first` is none for it).
     let loses = view.facts.holds.asks_first.is_some();
-    // Open: an open vault with unsealed changes, unsaved keys or wallets (`main`'s `unsaved_now`
-    // and `vaults.open`, `idle.rs:228`): the vaults owner lists no open vault and no change count
-    // yet, so nothing reads it here.
+    // Open: unsaved keys or wallets (`main`'s `unsaved_now`, `idle.rs:228`): nothing reads them
+    // here.
     let open_vault_unsaved = false;
     loses || open_vault_unsaved
+}
+
+/// Whether the session's random answers do not hold what the seals of the changed vaults draw:
+/// the seed has not arrived, or fewer answers wait than the seals take (`main`'s `seal_waits`).
+pub(crate) fn seal_waits(view: &View<'_>) -> bool {
+    let need = view.vaults.seal_answers();
+    need > 0 && (!view.session.seeded() || view.session.answers() < need)
+}
+
+/// Whether a sealing Lock would lose a vault's changes, so the Lock sheet offers Lock without
+/// sealing: a vault is past the ceiling or cannot be written, or the seals wait for randomness
+/// (`main`'s `lock_would_lose_seen`).
+pub(crate) fn lock_loses(view: &View<'_>) -> bool {
+    !view.vaults.lock_blocks().is_empty() || seal_waits(view)
+}
+
+/// A lock stopped at the seal (05 §7.2 step 3): the idle count starts over, so that an idle lock
+/// that stopped is tried again after another idle time (`main`'s `idle.set_locking(None)` and
+/// `input`). A lock the person asked for that stopped for what the sheet can say shows the sheet
+/// again, with Lock without sealing.
+fn stopped(state: &mut State, cx: &Ctx<'_>) -> Fx {
+    let idle = state.idle_at_lock().is_some();
+    state.set_since(cx.view.clock.now_ms);
+    state.set_carried_ms(0);
+    state.set_masked(false);
+    state.set_ending(false);
+    state.set_idle_at_lock(None);
+    if !idle && lock_loses(&cx.view) {
+        show(state, Which::LockAsk)
+    } else {
+        Effects::none()
+    }
 }
 
 /// The end of the app: Quit in the app of someone's own system, else power off or restart. The
@@ -145,8 +175,8 @@ impl Feature for Power {
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Fx {
         match msg {
             // Power off asks only where something waits or Restart is offered (`main`'s
-            // `PowerAsk`, `state.rs:2532`): else the app ends at once. Open: the Secure Boot
-            // reminder and an open vault's changes are not built and read false.
+            // `PowerAsk`, `state.rs:2532`): else the app ends at once. A vault with changes asks
+            // through `asks_first`; open: the Secure Boot reminder, and the sheet's vault row and hold.
             Msg::Show(Which::Power) if nothing_waits(&cx.view) => end(state, leave(&cx.view)),
             Msg::Show(which) => show(state, which),
             Msg::Lock { asks_first: true } if lock_asks(&cx.view) => {
@@ -183,6 +213,7 @@ impl Feature for Power {
             // elsewhere): the asked mode is given up. A pressed Lock has already cleared the
             // mark.
             Notice::Left if state.mode_change().is_some() => away(state),
+            Notice::LockStopped => stopped(state, cx),
             _ => Effects::none(),
         }
     }
@@ -508,5 +539,47 @@ mod tests {
         let (state, _) = Power::start(&mut carried, &TestView::device().ctx());
         assert_eq!(state.locked(), None);
         assert_eq!(state.sheet(), None);
+    }
+
+    /// Invariant: A lock that stopped at the seal starts the idle count over, so an idle lock that stopped is tried again after another idle time and the next Lock is no idle lock; a stopped lock the person asked for shows the Lock sheet again where the sheet has something to say, and a vault it cannot seal is named.
+    /// Regression: A stopped idle lock left the count at its end, so the device never locked again; or the person's next Lock carried the idle lock's mark and opened on the Locked sheet.
+    /// Owner: app
+    #[test]
+    fn a_lock_that_stopped_starts_the_idle_count_over_and_asks_again_where_it_can() {
+        use faraday_kernel::vaults::LockBlock;
+        let view = TestView::device()
+            .with_seeded()
+            .with_answers(5)
+            .with_vault_seal(
+                vec![LockBlock {
+                    name: faraday_text::Text::of("a.kdbx"),
+                    over: Some(3),
+                }],
+                5,
+            )
+            .with_now(50_000);
+        // The idle lock stopped: nothing is shown, the counts are clear.
+        let mut state = State::new(None);
+        state.set_ending(true);
+        state.set_idle_at_lock(Some(1_800_000));
+        let outs = seen(Power::notice(&mut state, &Notice::LockStopped, &view.ctx())).outs;
+        assert!(outs.is_empty());
+        assert!(!state.ending() && state.idle_at_lock().is_none());
+        assert_eq!(state.since(), Some(50_000));
+        // The person's lock stopped on a vault that will not fit: the sheet comes back.
+        let mut state = State::new(None);
+        let outs = seen(Power::notice(&mut state, &Notice::LockStopped, &view.ctx())).outs;
+        assert!(matches!(outs.as_slice(), [Out::Front(Some(_))]));
+        assert_eq!(state.sheet(), Some(Which::LockAsk));
+        // Nothing the sheet can say: the note the vault owner put up is all.
+        let quiet = TestView::device().with_now(50_000);
+        let mut state = State::new(None);
+        let outs = seen(Power::notice(
+            &mut state,
+            &Notice::LockStopped,
+            &quiet.ctx(),
+        ))
+        .outs;
+        assert!(outs.is_empty() && state.sheet().is_none());
     }
 }

@@ -1,0 +1,492 @@
+//! A lock's seals, one open vault at a time (`main`'s `vault/seal.rs`): the front half draws the
+//! randomness and makes the job, which marks the vault sealing in the store; the back half puts
+//! the file in the Outbox, closes the vault and goes on to the next. Each step takes the store
+//! (the vault composite's, `&mut`) and says what comes next as a [`Next`]; `update.rs` turns it
+//! into effects, so that what the kernel's changes still `todo!()` is only that one conversion.
+
+use std::collections::VecDeque;
+
+use faraday_crypto::work::Compute;
+use faraday_crypto::{Zeroizing, sha256};
+use faraday_kernel::session::NoRandomness;
+use faraday_kernel::{ChangeId, Ctx};
+use faraday_keys::vault::{OpenVaults, Room, SEAL_RANDOM_LEN, VaultId};
+use faraday_port::bytes::Bytes;
+use faraday_text::Text;
+use faraday_vault::Record;
+use faraday_vault::file::{CEILING, Error};
+
+use crate::msg::Done;
+use crate::outcome::{How, Outcome, Why};
+use crate::state::{Run, State, Target};
+use crate::words::Stopped;
+
+/// The bytes one draw asks for: the seal's randomness, and 32 more the new entries' UUIDs come
+/// from when the vault has any (`main` drew them in two answers, the second only for new
+/// entries; one answer serves both and is never stored).
+pub(crate) fn draw_len(uuids: usize) -> usize {
+    SEAL_RANDOM_LEN + if uuids > 0 { 32 } else { 0 }
+}
+
+/// What the run does next.
+pub(crate) enum Next {
+    /// Nothing is waiting on this event.
+    Nothing,
+    /// Ask the session for this many random bytes.
+    Draw(usize),
+    /// Seal on the worker.
+    Job(Box<SealWork>),
+    /// Put the sealed file in the Outbox.
+    Put { name: Text, bytes: Bytes },
+    /// The queue is empty: answer the runtime's `Close`.
+    Finish(ChangeId),
+    /// A vault could not be sealed in a lock that does not let it go: it stays open with its
+    /// changes, the rest stay open untouched, and the runtime's `Close` is answered as stopped
+    /// with a note naming the vault (05 §7.2 step 3).
+    Stop(ChangeId, Stopped),
+}
+
+/// A vault's seal to run on the worker: its job, which wipes as it ends.
+pub struct SealWork {
+    pub(crate) job: faraday_keys::job::SealJob,
+    pub(crate) id: VaultId,
+    pub(crate) name: Text,
+}
+
+/// Why a sealing Lock cannot seal an open vault.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cannot {
+    /// Its contents are past the most a vault holds, by this many bytes.
+    Over(usize),
+    /// A record in it cannot be written as it is.
+    Unwritable,
+}
+
+/// Costs a walk of the records and, only where the vault does not fit, a document write. Whether
+/// the seal of open vault `id` would be refused for its size, decided on the exact count only: a
+/// vault the computer lacks the memory to count is not past anything, and goes on to the seal's
+/// own check (`main`'s `cannot_seal`).
+pub fn cannot_seal(store: &OpenVaults, c: &Compute, id: VaultId) -> Option<Cannot> {
+    let none: &[&Record] = &[];
+    match store.fit(c, id, &[], none) {
+        Room::Fits | Room::Short(_) => None,
+        Room::Full => match store.records(id).counted(c) {
+            Some(usize::MAX) => Some(Cannot::Unwritable),
+            Some(n) => {
+                let slot = store.limit_of(id).unwrap_or(CEILING);
+                (n > slot).then_some(Cannot::Over(n - slot))
+            }
+            None => None,
+        },
+    }
+}
+
+/// A lock of every open vault, `close` the runtime's change to answer when the last is met. A
+/// run already under way (a vault sealing for its passphrase change, or the card's Lock) goes on
+/// to its end first; the rest of the vaults then follow it and the change is answered at the end
+/// (05 §7.2 step 2). A sealing lock the person asked for stops before it seals anything where a
+/// vault's changes are past the ceiling (`main`'s `lock_would_lose`).
+pub(crate) fn begin_lock(
+    state: &mut State,
+    store: &mut OpenVaults,
+    targets: Vec<Target>,
+    seal: bool,
+    idle: bool,
+    close: ChangeId,
+    cx: &Ctx<'_>,
+) -> Next {
+    state.outcomes.clear();
+    match state.run.as_mut() {
+        Some(run) => {
+            run.close = Some(close);
+            run.seal = seal;
+            run.idle = idle;
+            for t in targets {
+                let known = run.running.as_ref().is_some_and(|r| r.id == t.id)
+                    || run.queue.iter().any(|q| q.id == t.id);
+                if !known {
+                    run.queue.push_back(t);
+                }
+            }
+            Next::Nothing
+        }
+        None => {
+            if seal && !idle {
+                for t in &targets {
+                    if t.edits == 0
+                        || store.vault_id(t.id).is_none()
+                        || store.read_only(t.id).is_some()
+                    {
+                        continue;
+                    }
+                    if let Some(cannot) = cannot_seal(store, cx.compute, t.id) {
+                        let why = match cannot {
+                            Cannot::Over(n) => Why::Full(n),
+                            Cannot::Unwritable => Why::CannotWrite,
+                        };
+                        return stop(state, close, t.name.clone(), why);
+                    }
+                }
+            }
+            state.run = Some(Run {
+                queue: VecDeque::from(targets),
+                running: None,
+                close: Some(close),
+                seal,
+                idle,
+                step_dropped: Vec::new(),
+            });
+            advance(state, store, cx)
+        }
+    }
+}
+
+/// Locks one open vault alone (the vault card's Lock): sealed into the Outbox when changed and
+/// closed; the rest stay open. Refused (`false`) while a run is under way, as `main`'s
+/// `vault_lock_one` is. A vault that cannot be sealed stays open with its changes.
+pub(crate) fn begin_one(
+    state: &mut State,
+    store: &mut OpenVaults,
+    target: Target,
+    cx: &Ctx<'_>,
+) -> Option<Next> {
+    if state.run.is_some() {
+        return None;
+    }
+    state.outcomes.clear();
+    state.run = Some(Run {
+        queue: VecDeque::from([target]),
+        running: None,
+        close: None,
+        seal: true,
+        idle: false,
+        step_dropped: Vec::new(),
+    });
+    Some(advance(state, store, cx))
+}
+
+/// The run ends here: the vault named stays open with its changes, the rest are not met, and
+/// the lock is stopped.
+fn stop(state: &mut State, close: ChangeId, name: Text, why: Why) -> Next {
+    state.run = None;
+    state.outcomes.push(Outcome {
+        name: name.clone(),
+        how: How::Kept(why),
+    });
+    Next::Stop(close, Stopped { name, why })
+}
+
+/// The next vault of the queue, until one needs the session or the worker. In a lock of every
+/// vault only a sealed vault is closed as the run goes: one that is let go, unchanged or
+/// read-only stays open until the wipe, so that a lock that stops later leaves it as it was
+/// (`main`'s `seal_close`).
+pub(crate) fn advance(state: &mut State, store: &mut OpenVaults, cx: &Ctx<'_>) -> Next {
+    loop {
+        let Some(run) = state.run.as_mut() else {
+            return Next::Nothing;
+        };
+        if run.running.is_some() {
+            return Next::Nothing;
+        }
+        let Some(target) = run.queue.pop_front() else {
+            let close = run.close;
+            state.run = None;
+            return match close {
+                Some(id) => Next::Finish(id),
+                None => Next::Nothing,
+            };
+        };
+        let all = run.close.is_some();
+        let id = target.id;
+        // A vault already gone from the store has nothing to seal.
+        if store.vault_id(id).is_none() {
+            continue;
+        }
+        // A read-only vault, or one nobody changed, is closed as it is: a file's bytes change
+        // only when there is something to keep.
+        let changed = target.edits != 0 || store.rekeyed(id);
+        if store.read_only(id).is_some() || !changed {
+            if !all {
+                store.close(id);
+            }
+            state.outcomes.push(Outcome {
+                name: target.name,
+                how: How::Closed,
+            });
+            continue;
+        }
+        // A Lock without saving lets the changes go.
+        if !run.seal {
+            store.close(id);
+            state.outcomes.push(Outcome {
+                name: target.name,
+                how: How::Lost(Why::Declined),
+            });
+            continue;
+        }
+        // Nothing is drawn from a seed that has not arrived: a missing seed refuses, it does not
+        // produce zeros (`main`'s fix a3c29e5c9).
+        if !cx.view.session.seeded() {
+            if let Some(next) = fail(state, target, Why::NoSeed) {
+                return next;
+            }
+            continue;
+        }
+        let Some(uuids) = store.uuid_bytes(id) else {
+            if let Some(next) = fail(state, target, Why::CannotWrite) {
+                return next;
+            }
+            continue;
+        };
+        run.running = Some(target);
+        return Next::Draw(draw_len(uuids));
+    }
+}
+
+/// A vault that could not be sealed, and the reason kept. In a lock of one vault it stays open
+/// with its changes and the run ends. In a lock of every vault the person asked for, the run
+/// ends and the lock stops with it open (the owner's call of 2026-11-30: `main` stopped there).
+/// An idle lock has no one to ask: the vault is let go and the lock goes on, but one whose seal
+/// ran out of memory stops too (`main`'s `sealed`). `None`: the run goes on.
+pub(crate) fn fail(state: &mut State, target: Target, why: Why) -> Option<Next> {
+    let (close, idle) = state
+        .run
+        .as_ref()
+        .map_or((None, false), |r| (r.close, r.idle));
+    match close {
+        None => {
+            state.run = None;
+            state.outcomes.push(Outcome {
+                name: target.name,
+                how: How::Kept(why),
+            });
+            Some(Next::Nothing)
+        }
+        Some(close) if !idle || matches!(why, Why::Memory(_)) => {
+            Some(stop(state, close, target.name, why))
+        }
+        Some(_) => {
+            state.outcomes.push(Outcome {
+                name: target.name,
+                how: How::Lost(why),
+            });
+            None
+        }
+    }
+}
+
+/// The session's answer to the draw: the job made at once, the randomness copied into the job
+/// and wiped here, none kept in the state.
+pub(crate) fn drawn(
+    state: &mut State,
+    store: &mut OpenVaults,
+    answer: Result<Bytes, NoRandomness>,
+    cx: &Ctx<'_>,
+) -> Next {
+    let Some(target) = state.run.as_mut().and_then(|r| r.running.take()) else {
+        return Next::Nothing;
+    };
+    let made = answer.ok().and_then(|bytes| {
+        let bytes = bytes.expose();
+        let n = store.uuid_bytes(target.id)?;
+        let len = draw_len(n);
+        if bytes.len() < len {
+            return None;
+        }
+        let mut random = Zeroizing::new([0u8; SEAL_RANDOM_LEN]);
+        random.copy_from_slice(&bytes[..SEAL_RANDOM_LEN]);
+        let uuids = if n == 0 {
+            Zeroizing::new(Vec::new())
+        } else {
+            uuid_bytes_from(&bytes[SEAL_RANDOM_LEN..len], n)
+        };
+        let now = cx.view.clock.set.then_some(cx.view.clock.unix_secs);
+        store.seal_job(target.id, &random, &uuids, now)
+    });
+    match made {
+        Some(job) => {
+            if let Some(run) = state.run.as_mut() {
+                run.running = Some(target.clone());
+            }
+            Next::Job(Box::new(SealWork {
+                job,
+                id: target.id,
+                name: target.name,
+            }))
+        }
+        None => {
+            // The answer was none or short, or the store gave no job: no seed is the cause
+            // unless the store refused (it did not mark the vault).
+            let why = if store.uuid_bytes(target.id).is_none() {
+                Why::CannotWrite
+            } else {
+                Why::NoSeed
+            };
+            match fail(state, target, why) {
+                Some(next) => next,
+                None => advance(state, store, cx),
+            }
+        }
+    }
+}
+
+/// The worker's answer.
+pub(crate) fn sealed(state: &mut State, store: &mut OpenVaults, done: Done, cx: &Ctx<'_>) -> Next {
+    let Done { sealed, id, name } = done;
+    let held = state
+        .run
+        .as_ref()
+        .and_then(|r| r.running.as_ref())
+        .is_some_and(|r| r.id == id);
+    if !held {
+        // The run is gone: the vault is let go as it is, its changes kept, so that it can be
+        // edited and sealed again (`main`'s `sealed` with no run).
+        store.seal_ended(id, false);
+        return Next::Nothing;
+    }
+    let edits = state
+        .run
+        .as_ref()
+        .and_then(|r| r.running.as_ref())
+        .map_or(0, |r| r.edits);
+    match sealed.into_file() {
+        Ok(bytes) => {
+            // The count the file carries and its digest, read before the vault closes.
+            let count = store.seal_state(id).map_or(1, |(_, s)| s.count + 1);
+            state.pending = Some((count, sha256(&bytes)));
+            let name = free_name(cx, name.as_str());
+            if let Some(run) = state.run.as_mut() {
+                run.running = Some(Target {
+                    id,
+                    name: name.clone(),
+                    edits,
+                });
+            }
+            Next::Put {
+                name,
+                bytes: Bytes::new(bytes),
+            }
+        }
+        Err(e) => {
+            store.seal_ended(id, false);
+            let target = Target { id, name, edits };
+            if let Some(run) = state.run.as_mut() {
+                run.running = None;
+            }
+            // An idle lock that could not allocate the vault's new memory step seals it again
+            // at the file's own cost: the changes are kept, the step is not (`main`'s `sealed`).
+            let idle = state
+                .run
+                .as_ref()
+                .is_some_and(|r| r.close.is_some() && r.idle);
+            if idle && matches!(e, Error::Memory(_)) && store.has_step(id) {
+                store.clear_step(id);
+                if let Some(run) = state.run.as_mut() {
+                    run.step_dropped.push(id);
+                    run.queue.push_front(target);
+                }
+                return advance(state, store, cx);
+            }
+            match fail(state, target, why_of(&e)) {
+                Some(next) => next,
+                None => advance(state, store, cx),
+            }
+        }
+    }
+}
+
+/// The Outbox's answer: the vault is closed once its file is held, else it stays marked as
+/// sealed-not and open (a lock of every vault the person asked for stops with it).
+pub(crate) fn put(state: &mut State, store: &mut OpenVaults, taken: bool, cx: &Ctx<'_>) -> Next {
+    let Some(target) = state.run.as_mut().and_then(|r| r.running.take()) else {
+        return Next::Nothing;
+    };
+    let pending = state.pending.take();
+    if taken {
+        let step_dropped = state
+            .run
+            .as_ref()
+            .is_some_and(|r| r.step_dropped.contains(&target.id));
+        store.seal_ended(target.id, true);
+        let (count, digest) = pending.unwrap_or((1, [0; 32]));
+        state.outcomes.push(Outcome {
+            name: target.name,
+            how: How::Sealed {
+                count,
+                digest,
+                step_dropped,
+            },
+        });
+    } else {
+        store.seal_ended(target.id, false);
+        if let Some(next) = fail(state, target, Why::Failed) {
+            return next;
+        }
+    }
+    advance(state, store, cx)
+}
+
+/// What a seal's error says as a fact: the memory and the ceiling name their figures.
+fn why_of(e: &Error) -> Why {
+    match e {
+        Error::Full { over } => Why::Full(*over),
+        Error::Memory(mib) => Why::Memory(*mib),
+        Error::ReadOnly | Error::Unwritable(_) => Why::CannotWrite,
+        _ => Why::Failed,
+    }
+}
+
+/// `n` bytes for the UUIDs of new entries and groups, from one fresh answer: SHA-256 over a
+/// domain string, the answer and a counter, block by block (`main`'s `uuid_bytes_from`). The
+/// UUIDs need to differ, not to be secret, so one answer serves any number of them.
+pub(crate) fn uuid_bytes_from(answer: &[u8], n: usize) -> Zeroizing<Vec<u8>> {
+    let mut out = Zeroizing::new(Vec::with_capacity(n + 32));
+    let mut input = Zeroizing::new(Vec::with_capacity(24 + answer.len() + 4));
+    input.extend_from_slice(b"faraday vault seal uuids");
+    input.extend_from_slice(answer);
+    input.extend_from_slice(&0u32.to_be_bytes());
+    let mut counter = 0u32;
+    while out.len() < n {
+        let tail = input.len() - 4;
+        input[tail..].copy_from_slice(&counter.to_be_bytes());
+        let block = Zeroizing::new(sha256(&input));
+        out.extend_from_slice(&*block);
+        counter += 1;
+    }
+    out.truncate(n);
+    out
+}
+
+/// The name the seal takes in the Outbox: `name` where no file waits under it in the Outbox or
+/// the Inbox, else the first `name-2.kdbx` beside it that is free. Never over a file: `main`
+/// replaces an earlier copy of the same vault, which a `FileView` cannot say it is (no digest).
+pub(crate) fn free_name(cx: &Ctx<'_>, name: &str) -> Text {
+    let taken: Vec<String> = cx
+        .view
+        .session
+        .outbox()
+        .iter()
+        .chain(cx.view.session.inbox())
+        .map(|f| f.name.as_str().to_ascii_lowercase())
+        .collect();
+    free_among(&taken, name)
+}
+
+/// `name`, or the first `name-2.kdbx` beside it, that is not among `taken` (lower case).
+pub(crate) fn free_among(taken: &[String], name: &str) -> Text {
+    if !taken.iter().any(|t| *t == name.to_ascii_lowercase()) {
+        return Text::of(name);
+    }
+    let (stem, ext) = match name.rsplit_once('.') {
+        Some((stem, ext)) => (stem, format!(".{ext}")),
+        None => (name, String::new()),
+    };
+    let mut k = 2u32;
+    loop {
+        let candidate = format!("{stem}-{k}{ext}");
+        if !taken.iter().any(|t| *t == candidate.to_ascii_lowercase()) {
+            return Text::of(&candidate);
+        }
+        k += 1;
+    }
+}

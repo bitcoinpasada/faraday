@@ -1,6 +1,14 @@
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, View};
+use faraday_crypto::work::Compute;
+use faraday_kernel::session::Draw;
+use faraday_kernel::vaults::{self, Closed};
+use faraday_kernel::{Carried, ChangeId, Ctx, Done, Effects, Feature, Job, Notice, Public, View};
+use faraday_keys::vault::{OpenVaults, VaultId};
 
-use crate::{Msg, Out, State, VaultSeal};
+use crate::msg::Done as Sealed;
+use crate::outcome::{Outcomes, SEALED};
+use crate::run::{self, Next, SealWork};
+use crate::state::Target;
+use crate::{Msg, Out, SEAL, State, VaultSeal};
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
@@ -12,19 +20,120 @@ impl Feature for VaultSeal {
     type Out = Out;
     type Refusal = Refusal;
 
-    fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
-        (State::new(), Effects::none())
+    /// What the lock before this build did is taken from the carry, once.
+    fn start(carried: &mut Carried, _cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
+        let last = carried.take::<Outcomes>(SEALED).unwrap_or_default();
+        (State::new(last), Effects::none())
     }
 
+    /// The seal's steps need the store, which only the vault composite holds `&mut`: they are
+    /// [`drive`], called by it. A press or a message that reaches here has no store and does
+    /// nothing.
     fn update(_state: &mut State, _msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        todo!()
+        Effects::none()
     }
 
     fn notice(_state: &mut State, _notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        todo!()
+        Effects::none()
     }
 
     fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
-        todo!()
+        None
     }
+
+    /// What this lock did with each vault goes across (05 §7.4).
+    fn carry(state: &mut State, into: &mut Carried) {
+        into.put(SEALED, &Outcomes(core::mem::take(&mut state.outcomes)));
+    }
+}
+
+/// The runtime's `Close` at a lock: every open vault is met in turn (sealed when changed and
+/// `seal`, else closed), and `close` is answered once, at the end.
+pub fn lock(
+    state: &mut State,
+    store: &mut OpenVaults,
+    targets: Vec<Target>,
+    seal: bool,
+    idle: bool,
+    close: ChangeId,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    effects(run::begin_lock(
+        state, store, targets, seal, idle, close, cx,
+    ))
+}
+
+/// The vault card's Lock: one vault sealed and closed. `None` while a run is under way.
+pub fn lock_one(
+    state: &mut State,
+    store: &mut OpenVaults,
+    target: Target,
+    cx: &Ctx<'_>,
+) -> Option<Effects<Msg, Out>> {
+    run::begin_one(state, store, target, cx).map(effects)
+}
+
+/// A message of the seal, with the store it works on.
+pub fn drive(
+    state: &mut State,
+    store: &mut OpenVaults,
+    msg: Msg,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    effects(match msg {
+        Msg::Press(press) => match press {},
+        Msg::Drawn(answer) => run::drawn(state, store, answer, cx),
+        Msg::Sealed(done) => run::sealed(state, store, *done, cx),
+        Msg::Put(result) => run::put(state, store, result.is_ok(), cx),
+    })
+}
+
+/// The one place a step becomes effects: the draw and the Outbox's put are kernel changes.
+pub(crate) fn effects(next: Next) -> Effects<Msg, Out> {
+    match next {
+        Next::Nothing => Effects::none(),
+        Next::Draw(n) => Effects::none().change(
+            Draw {
+                what: "vault seal",
+                n,
+            },
+            false,
+            |_, answer| Msg::Drawn(answer),
+        ),
+        Next::Job(work) => Effects::none().job(Job::new(SEAL, *work, seal).heavy().seal()),
+        Next::Put { name, bytes } => Effects::none().change(
+            faraday_kernel::session::PutOutbox {
+                name,
+                bytes,
+                secret: false,
+            },
+            false,
+            |_, result| Msg::Put(result),
+        ),
+        Next::Finish(id) => {
+            Effects::none().done(id, Done::Vaults(vaults::Done::Close(Closed::All)))
+        }
+        Next::Stop(id, stopped) => Effects::none()
+            .note(stopped)
+            .done(id, Done::Vaults(vaults::Done::Close(Closed::Stopped))),
+    }
+}
+
+/// Costs an Argon2id run and a document write ([`faraday_keys::job::SealJob::run`]).
+fn seal(work: SealWork, c: &Compute) -> Msg {
+    let SealWork { job, id, name } = work;
+    Msg::Sealed(Box::new(Sealed {
+        sealed: job.run(c),
+        id,
+        name,
+    }))
+}
+
+/// Whether `id` is one of the vault a seal run holds: a lookup for the composite's tests.
+pub fn is_sealing(state: &State, id: VaultId) -> bool {
+    state
+        .run
+        .as_ref()
+        .and_then(|r| r.running.as_ref())
+        .is_some_and(|r| r.id == id)
 }

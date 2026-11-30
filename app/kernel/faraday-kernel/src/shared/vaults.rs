@@ -1,6 +1,7 @@
 //! The vault composite's reads and changes (03 §7.2, §7.3).
 
 use faraday_keys::vault::{OpenVaults, VaultId};
+use faraday_text::Text;
 use faraday_vault::Record;
 
 use super::change;
@@ -25,6 +26,27 @@ pub trait Read {
     fn current(&self) -> Option<VaultId>;
     /// Counts every change to what the vaults hold; a memo's key.
     fn edits(&self) -> Edits;
+    /// Each open vault a sealing Lock cannot seal, as read when the vault last changed or the
+    /// lock last stopped: the Lock sheet names it and offers Lock without sealing (05 §7.2).
+    fn lock_blocks(&self) -> &[LockBlock] {
+        &[]
+    }
+    /// How many of the session's random answers the seals of the changed vaults take, for the
+    /// Lock sheet to say whether the pool holds them (`main`'s `seal_answers_needed`).
+    fn seal_answers(&self) -> usize {
+        0
+    }
+}
+
+/// An open vault whose changes a sealing Lock would lose: it is past the ceiling, or cannot be
+/// written as it is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LockBlock {
+    /// The file the vault was opened from.
+    pub name: Text,
+    /// The bytes its changes are over the most a vault holds; `None` where the vault cannot be
+    /// written as it is.
+    pub over: Option<usize>,
 }
 
 /// A record into an open vault, from a feature outside the vault area (`None`: the current one).
@@ -36,6 +58,9 @@ pub struct Put {
 /// The only change no feature gives: only the runtime gives it, at a lock (05 §7.2).
 pub struct Close {
     pub seal: bool,
+    /// The lock is the idle timer's: no one is there to ask, so a vault that cannot be sealed is
+    /// let go (`main`'s `idle_locked_after`).
+    pub idle: bool,
 }
 
 pub enum Change {
@@ -53,9 +78,19 @@ pub enum PutRefusal {
     NoRoom,
 }
 
+/// How a `Close` ended.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Closed {
+    /// Every open vault was met: the lock goes on.
+    All,
+    /// A vault could not be sealed in a lock that does not let changes go: it stays open with
+    /// them, the vaults after it stay open, and the lock stops (05 §7.2 step 3).
+    Stopped,
+}
+
 pub enum Done {
     Put(Result<(), PutRefusal>),
-    Close(()),
+    Close(Closed),
 }
 
 pub enum Changed {
@@ -66,4 +101,4 @@ pub enum Changed {
 }
 
 change!(Vaults, Put => Result<(), PutRefusal>, Err(PutRefusal::NoVault));
-change!(Vaults, Close => (), ());
+change!(Vaults, Close => Closed, Closed::All);

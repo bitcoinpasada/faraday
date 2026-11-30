@@ -69,7 +69,7 @@ impl Feature for VaultUnlock {
             // A stick arriving empties the passphrase and its copy (KEYS.md §2, "Transient
             // input"); a press under way before the job is ended, its answers dropped as stale.
             Notice::Facts(FactsChanged::Sticks) => stick_arrived(state, cx),
-            Notice::Shared(_) | Notice::Facts(_) => {}
+            Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
         }
         Effects::none()
     }

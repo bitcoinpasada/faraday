@@ -111,6 +111,10 @@ impl session::Read for State {
         self.random.seeded()
     }
 
+    fn answers(&self) -> usize {
+        self.random.ready()
+    }
+
     fn edits(&self) -> Edits {
         self.edits
     }

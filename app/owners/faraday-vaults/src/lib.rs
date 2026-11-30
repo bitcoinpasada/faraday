@@ -34,5 +34,5 @@ pub struct Vaults;
 pub use faraday_kernel::vaults::Page;
 
 pub const JOBS: &[JobKind] = &[];
-pub const CARRY: &[CarryName] = &[];
+pub const CARRY: &[CarryName] = faraday_vault_seal::CARRY;
 pub const ANCHORS: &[Anchor] = &[];

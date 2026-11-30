@@ -216,7 +216,14 @@ impl<R: Root> Runtime<R> {
         if self.scope.close == Some(id) {
             // The runtime's own change at a lock: read, never routed (§7.2 step 3).
             self.scope.close = None;
-            self.lock_next();
+            if matches!(
+                done,
+                shared::Done::Vaults(vaults::Done::Close(vaults::Closed::Stopped))
+            ) {
+                self.lock_stopped();
+            } else {
+                self.lock_next();
+            }
             return;
         }
         let Some((part, reply)) = self.replies.changes.remove(&(id.generation, id.n)) else {
@@ -250,7 +257,13 @@ impl<R: Root> Runtime<R> {
             self.fault("an answer with no ask waiting");
             return;
         };
-        if !self.delivers(part) {
+        // The session's entropy answers still refill its pool while a lock seals: a seal draws
+        // six answers a vault, and a pool that cannot refill would stop the fifth vault's seal
+        // for ever (R16).
+        let refill = self.phase == Phase::Locking
+            && part == Part::Session
+            && matches!(answer, port::Answer::Entropy(_));
+        if !self.delivers(part) && !refill {
             return;
         }
         if matches!(answer, port::Answer::Camera(Ok(_))) {
@@ -368,6 +381,7 @@ impl<R: Root> Runtime<R> {
         let notice = match &pending {
             Pending::Left => Notice::Left,
             Pending::Hide => Notice::Hide,
+            Pending::Stopped => Notice::LockStopped,
             Pending::Shared(changed) => Notice::Shared(changed),
             Pending::Facts(facts) => Notice::Facts(*facts),
         };

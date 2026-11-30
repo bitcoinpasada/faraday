@@ -64,6 +64,11 @@ impl Random {
         self.seed.is_some()
     }
 
+    /// The answers in the pool, each used once.
+    pub(crate) fn ready(&self) -> usize {
+        self.pool.len()
+    }
+
     /// The adapter answered: the session's seed first, then the pool. Whether this answer was
     /// the seed.
     pub(crate) fn arrived(&mut self, bytes: &[u8; 32]) -> bool {

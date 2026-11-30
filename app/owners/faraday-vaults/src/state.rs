@@ -1,7 +1,9 @@
-use faraday_kernel::vaults;
-use faraday_kernel::{AtLock, Carried, Ctx, Edits, Feature, Holds};
-use faraday_keys::vault::{OpenVaults, VaultId};
+use faraday_crypto::work::Compute;
+use faraday_kernel::vaults::{self, LockBlock};
+use faraday_kernel::{AtLock, Carried, Ctx, Edits, Feature, Holds, Loss};
+use faraday_keys::vault::{OpenVaults, SEAL_RANDOM_LEN, VaultId};
 use faraday_text::Text;
+use faraday_vault_seal::Cannot;
 
 use crate::summaries::Summaries;
 
@@ -15,6 +17,9 @@ pub struct OpenVault {
     pub file: Text,
     /// The file's handle: View contents on that file shows this vault.
     pub source: faraday_kernel::FileId,
+    /// The edits not taken back: what the vault holds that its file does not (`main`'s
+    /// `changes`). A new passphrase or memory step is the store's own (`rekeyed`).
+    pub changes: usize,
 }
 
 /// The open vaults, the store and the list of what is open. An open vault holds its records and
@@ -23,6 +28,13 @@ pub struct OpenVault {
 pub struct Open {
     pub(crate) store: OpenVaults,
     pub(crate) each: Vec<OpenVault>,
+    /// What the vaults were when [`Open::blocks`] and [`Open::answers`] were read: each vault, the
+    /// store's version of it and its edits not taken back.
+    read: Vec<(VaultId, u64, usize)>,
+    /// The vaults a sealing Lock cannot seal, as read (`main`'s `cannot_seal`).
+    blocks: Vec<LockBlock>,
+    /// The session's random answers the seals of the changed vaults take.
+    answers: usize,
 }
 
 impl Open {
@@ -35,6 +47,79 @@ impl Open {
     pub fn is_open(&self) -> bool {
         !self.each.is_empty()
     }
+
+    /// Whether open vault `id` holds changes a seal would write: an edit not taken back, or a
+    /// new passphrase, memory step or key file, in a vault that can be written (`main`:
+    /// `changes > 0` or `rekeyed`, and not read-only).
+    pub fn changed(&self, id: VaultId) -> bool {
+        self.store.read_only(id).is_none()
+            && (self.each.iter().any(|o| o.id == id && o.changes > 0) || self.store.rekeyed(id))
+    }
+
+    /// A record of vault `id` was put in, changed or taken out.
+    pub fn edited(&mut self, id: VaultId) {
+        if let Some(o) = self.each.iter_mut().find(|o| o.id == id) {
+            o.changes += 1;
+        }
+    }
+
+    /// An edit of vault `id` was taken back (`main`'s `Vaults::unchanged`): the count falls and
+    /// never below none.
+    pub fn taken_back(&mut self, id: VaultId) {
+        if let Some(o) = self.each.iter_mut().find(|o| o.id == id) {
+            o.changes = o.changes.saturating_sub(1);
+        }
+    }
+
+    /// Costs a walk of the records of each changed vault and, where one does not fit, a document
+    /// write (`faraday_vault_seal::cannot_seal`), but only after a vault changed since the last
+    /// read. What the Lock sheet says of the vaults (`lock_blocks`, `seal_answers`) is this read,
+    /// so that drawing works nothing out. Called where the vaults can have changed (a wall second
+    /// of the runtime, a lock that stopped).
+    pub(crate) fn warm(&mut self, c: &Compute) {
+        let now: Vec<(VaultId, u64, usize)> = self
+            .each
+            .iter()
+            .map(|o| (o.id, self.store.version(o.id), o.changes))
+            .collect();
+        if now == self.read {
+            return;
+        }
+        self.blocks.clear();
+        self.answers = 0;
+        let changed: Vec<(VaultId, Text, usize)> = self
+            .each
+            .iter()
+            .filter(|o| self.changed(o.id))
+            .map(|o| (o.id, o.file.clone(), o.changes))
+            .collect();
+        for (id, name, edits) in changed {
+            if let Some(n) = self.store.uuid_bytes(id) {
+                self.answers += SEAL_RANDOM_LEN.div_ceil(32) + usize::from(n > 0);
+            }
+            if edits == 0 {
+                continue;
+            }
+            let over = match faraday_vault_seal::cannot_seal(&self.store, c, id) {
+                Some(Cannot::Over(n)) => Some(n),
+                Some(Cannot::Unwritable) => None,
+                None => continue,
+            };
+            self.blocks.push(LockBlock { name, over });
+        }
+        self.read = now;
+    }
+
+    /// The next [`Open::warm`] reads again: the memory free may have changed since.
+    pub(crate) fn unread(&mut self) {
+        self.read.clear();
+    }
+
+    /// Forgets the vaults the store no longer holds: a seal closes a vault in the store.
+    pub(crate) fn sync(&mut self) {
+        let store = &self.store;
+        self.each.retain(|o| store.vault_id(o.id).is_some());
+    }
 }
 
 impl AtLock for Open {
@@ -43,7 +128,15 @@ impl AtLock for Open {
             kept: !self.each.is_empty(),
             typed: false,
             session: false,
-            asks_first: None,
+            // An open vault with changes a lock would not keep unless it seals: the Lock sheet
+            // asks first, as `main`'s `lock_ask` does for any vault with `changes > 0`
+            // (`idle.rs:228`). `main`'s `lock_would_lose` is the other check, made by the lock
+            // after the sheet (open: `seal_waits`, `cannot_seal`).
+            asks_first: self
+                .each
+                .iter()
+                .any(|o| self.changed(o.id))
+                .then_some(Loss("a vault with changes")),
         }
     }
 
@@ -53,6 +146,9 @@ impl AtLock for Open {
     fn at_lock(&mut self) {
         self.store.clear();
         self.each.clear();
+        self.read.clear();
+        self.blocks.clear();
+        self.answers = 0;
     }
 }
 
@@ -66,7 +162,7 @@ pub struct State {
     #[lock(kept)]
     pub(crate) contents: faraday_vault_contents::State,
     #[lock(kept)]
-    seal: faraday_vault_seal::State,
+    pub(crate) seal: faraday_vault_seal::State,
     #[lock(kept)]
     totp: faraday_totp::State,
     #[lock(kept)]
@@ -105,5 +201,13 @@ impl vaults::Read for State {
 
     fn edits(&self) -> Edits {
         Edits::NONE
+    }
+
+    fn lock_blocks(&self) -> &[LockBlock] {
+        &self.open.blocks
+    }
+
+    fn seal_answers(&self) -> usize {
+        self.open.answers
     }
 }

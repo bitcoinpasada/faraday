@@ -13,6 +13,7 @@ use faraday_text::Text;
 use crate::{
     FailedModel, HOLD_LEAVE, HOLD_RESTART, Locked, Model, Msg, Power, Press, Refusal, State, Which,
     idle, scroll,
+    update::{lock_loses, seal_waits},
 };
 
 impl Worded for Refusal {
@@ -199,6 +200,30 @@ fn wiped_block<'s>(line: Wiped) -> Block<'s, Press> {
     }
 }
 
+/// What a sealing Lock would lose, one line each in the error tone: the seals wait for randomness
+/// (`main`'s `waiting_for_randomness`), or a vault is named with how far past the ceiling its
+/// changes are, or that it cannot be written as it is.
+fn loss_blocks<'s>(s: &Strings, view: &View<'_>, blocks: &mut Vec<Block<'s, Press>>) {
+    let line = |text: Text| {
+        Block::Lost(CautionModel {
+            text: Shown::made(text),
+            size: CautionSize::Body,
+        })
+    };
+    if seal_waits(view) {
+        blocks.push(line(Text::of(s.waiting_for_randomness)));
+    }
+    for b in view.vaults.lock_blocks() {
+        blocks.push(line(match b.over {
+            Some(over) => Text::of(&fill(
+                s.vault_cannot_seal,
+                &[b.name.as_str(), &over.to_string()],
+            )),
+            None => Text::of(&fill(s.vault_lock_unwritable, &[b.name.as_str()])),
+        }));
+    }
+}
+
 /// Whether leaving takes a hold (`main`'s `power_sheet`, `sheets.rs:1894`): files wait for the
 /// stick, or a key or wallet is kept nowhere else. Open: a vault with changes also does, and no
 /// open vault can be listed with its change count yet, so that case reads false.
@@ -299,21 +324,41 @@ impl Present for Power {
                 Some(to) => {
                     let mut items = vec![on(s.mode_not_now, Style::Tonal, Press::Away)];
                     let use_it = Shown::made(Text::of(&fill(s.mode_lock_and_use, &[to])));
-                    items.push(button(state, view, use_it, Style::Filled, Press::Lock));
+                    if lock_loses(view) {
+                        loss_blocks(s, view, &mut blocks);
+                        items.push(on(
+                            s.vault_lock_without_sealing,
+                            Style::Filled,
+                            Press::LockWithoutSealing,
+                        ));
+                    } else {
+                        items.push(button(state, view, use_it, Style::Filled, Press::Lock));
+                    }
                     let title = Shown::made(Text::of(&fill(s.mode_change_title, &[to])));
                     (Titled::Line(title), s.lock_mode_keeps_nothing, items)
                 }
                 // The plain Lock: Cancel and Lock. No vault can be open yet, so "Lock without
                 // saving" is not offered (`main` offers it only with `seal_waits`, a loss or
                 // short memory).
-                None => (
-                    Titled::Line(Shown::plain(s.vault_lock)),
-                    s.lock_ask_then,
-                    vec![
-                        on(s.lock_ask_cancel, Style::Tonal, Press::Away),
-                        on(s.vault_lock, Style::Filled, Press::Lock),
-                    ],
-                ),
+                None => {
+                    // A vault the seal would lose is named, and the sealing Lock gives way to
+                    // Lock without sealing (`main`'s `lock_ask_sheet`).
+                    let last = if lock_loses(view) {
+                        loss_blocks(s, view, &mut blocks);
+                        on(
+                            s.vault_lock_without_sealing,
+                            Style::Filled,
+                            Press::LockWithoutSealing,
+                        )
+                    } else {
+                        on(s.vault_lock, Style::Filled, Press::Lock)
+                    };
+                    (
+                        Titled::Line(Shown::plain(s.vault_lock)),
+                        s.lock_ask_then,
+                        vec![on(s.lock_ask_cancel, Style::Tonal, Press::Away), last],
+                    )
+                }
             },
             Which::Locked => {
                 locked_blocks(state, view, s, &mut blocks);
@@ -628,6 +673,58 @@ mod tests {
             );
             // Neither sheet offers a lock without sealing: no vault can be open.
             assert!(foot.iter().all(|(label, _)| !label.contains("without")));
+        }
+    }
+
+    /// Invariant: The Lock sheet names each vault a sealing Lock cannot seal and how far over the ceiling it is, says when the seals wait for randomness, and in either case offers Lock without sealing in place of the sealing Lock, on the plain sheet and on a mode change's; with the answers in the pool it offers the sealing Lock alone.
+    /// Regression: The sheet offered a Lock that could only lose a vault's changes, or never named the vault, so the person could not tell what Lock without sealing would let go.
+    /// Owner: app
+    #[test]
+    fn the_lock_sheet_names_a_vault_that_will_not_fit_and_offers_lock_without_sealing() {
+        use faraday_kernel::vaults::LockBlock;
+        let block = |over| LockBlock {
+            name: Text::of("a.kdbx"),
+            over,
+        };
+        let labels =
+            |foot: &[(String, bool)]| foot.iter().map(|(l, _)| l.clone()).collect::<Vec<_>>();
+        for mode in [None, Some(2)] {
+            let view = TestView::device()
+                .with_seeded()
+                .with_answers(5)
+                .with_vault_seal(vec![block(Some(12))], 5);
+            let (body, foot) = read(&view, mode);
+            assert!(body.contains(
+                &"lost:a.kdbx cannot be sealed: its changes are 12 bytes over the most a vault holds"
+                    .to_owned()
+            ));
+            assert!(labels(&foot).contains(&"Lock without sealing".to_owned()));
+            assert!(!labels(&foot).contains(&"Lock".to_owned()));
+
+            let view = TestView::device()
+                .with_seeded()
+                .with_answers(5)
+                .with_vault_seal(vec![block(None)], 5);
+            let (body, _) = read(&view, mode);
+            assert!(body.contains(&"lost:a.kdbx: cannot be written as it is".to_owned()));
+
+            // The pool short of what the seals take: the sheet says it waits.
+            let view = TestView::device()
+                .with_seeded()
+                .with_answers(4)
+                .with_vault_seal(Vec::new(), 5);
+            let (body, foot) = read(&view, mode);
+            assert!(body.contains(&"lost:Waiting for randomness".to_owned()));
+            assert!(labels(&foot).contains(&"Lock without sealing".to_owned()));
+
+            // The pool holds them: the sealing Lock alone.
+            let view = TestView::device()
+                .with_seeded()
+                .with_answers(5)
+                .with_vault_seal(Vec::new(), 5);
+            let (body, foot) = read(&view, mode);
+            assert!(!body.iter().any(|l| l.starts_with("lost:")));
+            assert!(!labels(&foot).contains(&"Lock without sealing".to_owned()));
         }
     }
 

@@ -27,7 +27,7 @@ impl Feature for Vaults {
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
-            Msg::Given(id, change) => given(id, change),
+            Msg::Given(id, change) => given(state, id, change, cx),
             Msg::Press(press) => Self::update(state, press.into(), cx),
             Msg::List(m) => route::<VaultList>(&mut state.list, m, cx).lift(Msg::List, list_out),
             Msg::Unlock(m) => {
@@ -40,13 +40,28 @@ impl Feature for Vaults {
             }
             Msg::Opened(opened) => kept(state, *opened, cx),
             Msg::Removed => Effects::none(),
-            // The other children's messages are theirs to fill: inside a vault, the seal,
-            // one-time codes and GPG keys.
-            Msg::Seal(_) | Msg::Totp(_) | Msg::Gpg(_) => Effects::none(),
+            // The seal works on the store, which only this composite holds `&mut`.
+            Msg::Seal(m) => {
+                let fx = faraday_vault_seal::drive(&mut state.seal, &mut state.open.store, m, cx);
+                state.open.sync();
+                fx.lift(Msg::Seal, seal_out)
+            }
+            // The other children's messages are theirs to fill: inside a vault, one-time codes
+            // and GPG keys.
+            Msg::Totp(_) | Msg::Gpg(_) => Effects::none(),
         }
     }
 
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        // The Lock sheet reads these, never works them out: read again once a vault changed.
+        if !state.seal.sealing()
+            && matches!(
+                notice,
+                Notice::Facts(faraday_kernel::FactsChanged::Time) | Notice::LockStopped
+            )
+        {
+            state.open.warm(cx.compute);
+        }
         let list = VaultList::notice(&mut state.list, notice, cx).lift(Msg::List, list_out);
         let unlock =
             VaultUnlock::notice(&mut state.unlock, notice, cx).lift(Msg::Unlock, unlock_out);
@@ -58,16 +73,43 @@ impl Feature for Vaults {
     fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
         None
     }
+
+    /// What the lock did with each vault goes across (05 §7.4).
+    fn carry(state: &mut State, into: &mut Carried) {
+        <faraday_vault_seal::VaultSeal as Feature>::carry(&mut state.seal, into);
+    }
 }
 
-/// The change given, answered once. The runtime's Close at a lock is answered at once: an open
-/// vault is wiped by the lock's own step (`Open::at_lock` clears the store), and there is no seal
-/// to wait for until the seal's ticket, so without it the lock waits here and the session's keys
-/// stay (05 §7.2). A record put in goes nowhere until the vault's contents are built.
-fn given(id: ChangeId, change: AnyChange) -> Effects<Msg, Out> {
+/// The change given, answered once. The runtime's Close at a lock seals every changed open vault
+/// one at a time and is answered when the last is met (05 §7.2 step 3); it is answered at once
+/// where nothing is open or changed. A record put in goes nowhere until the vault's contents are
+/// built.
+fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match change {
-        AnyChange::Vaults(Change::Close(_)) => {
-            Effects::none().done(id, Done::Vaults(vaults::Done::Close(())))
+        AnyChange::Vaults(Change::Close(close)) => {
+            let targets = state
+                .open
+                .each()
+                .iter()
+                .map(|o| faraday_vault_seal::Target {
+                    id: o.id,
+                    name: o.file.clone(),
+                    edits: o.changes,
+                })
+                .collect();
+            let fx = faraday_vault_seal::lock(
+                &mut state.seal,
+                &mut state.open.store,
+                targets,
+                close.seal,
+                close.idle,
+                id,
+                cx,
+            );
+            state.open.sync();
+            // A lock that stops reads the vaults again against the memory free then.
+            state.open.unread();
+            fx.lift(Msg::Seal, seal_out)
         }
         // A record put in goes nowhere yet, and says so (03 §7.3).
         AnyChange::Vaults(Change::Put(_)) => Effects::none().done(
@@ -83,6 +125,11 @@ impl Owner for Vaults {
     fn given(id: ChangeId, change: AnyChange) -> Msg {
         Msg::Given(id, change)
     }
+}
+
+/// The seal tells its parent nothing: it answers the runtime's Close itself.
+fn seal_out(out: faraday_vault_seal::Out) -> Route<Msg, Out> {
+    match out {}
 }
 
 /// What the list tells its parent: a made vault is unlocked once with its passphrase (F301), a
@@ -173,7 +220,7 @@ pub(crate) fn keep(
         name,
         key_file,
     } = opened;
-    let crate::state::Open { store, each } = &mut state.open;
+    let crate::state::Open { store, each, .. } = &mut state.open;
     let (id, _facts) = store.adopt(stretched).map_err(|e| {
         // Unlock checked the answer before it came: this is not reached for a failed open.
         faraday_vault_unlock::Problem::Stopped(e, None)
@@ -194,6 +241,7 @@ pub(crate) fn keep(
         vault_id,
         file: name.clone(),
         source: file,
+        changes: 0,
     });
     state.summaries.merge(Summary {
         file: name.clone(),
