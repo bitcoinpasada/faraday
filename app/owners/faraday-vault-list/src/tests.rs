@@ -141,10 +141,10 @@ fn a_new_form_starts_on_light() {
         LIGHT_MIB
     );
     assert_eq!(form.size_row(), Some(0));
-    // A computer with little free memory still offers a size it can make.
-    assert!(
-        form.cost(here_limit(Some(300), new_file_len())).1 <= need_mib(LIGHT_MIB, new_file_len())
-    );
+    // The starting size opens on a computer with 300 MiB free.
+    let mut form = form;
+    typed(&mut form, "abc", "abc");
+    assert_eq!(create_refusal(&form, false, Some(300)), None);
 }
 
 /// Invariant: a machine ticked or dropped clears the cost answer that no longer fits its memory.
@@ -377,4 +377,17 @@ fn a_refused_vault_put_ends_the_make() {
     assert!(fx.changes.is_empty() && fx.outs.is_empty());
     assert!(state.waiting.file.is_none() && state.waiting.name.is_none());
     assert_eq!(state.form().and_then(|f| f.error), Some(Problem::NotMade));
+}
+
+/// Invariant: a lock clears the passphrase copied for a vault being made, and nothing typed is held.
+/// Regression: the make's copy of the passphrase outlived a lock.
+/// Owner: app
+#[test]
+fn a_lock_clears_the_passphrase_of_a_make() {
+    let view = TestView::device().with_seeded();
+    let mut state = making_abc(&view);
+    assert!(state.holds().typed);
+    state.at_lock();
+    assert!(state.pending.phrase.is_none());
+    assert!(!state.holds().typed);
 }
