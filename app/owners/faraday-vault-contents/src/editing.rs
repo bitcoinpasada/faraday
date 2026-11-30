@@ -234,7 +234,7 @@ pub(crate) fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, O
 /// What memory is short for: a copy of a document of `len` bytes, or the whole seal where that
 /// needs more, MiB (`main`'s `short_text`, `need_mib`: the seal's Argon2id is freed before it
 /// builds, so a seal needs the larger of the two).
-fn short_need_mib(store: &OpenVaults, id: VaultId, len: usize) -> u32 {
+pub(crate) fn short_need_mib(store: &OpenVaults, id: VaultId, len: usize) -> u32 {
     const MIB: u64 = 1024 * 1024;
     const TIMES: u64 = 16;
     const ATTACHMENT_TIMES: u64 = 3;

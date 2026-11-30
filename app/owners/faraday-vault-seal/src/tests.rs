@@ -56,6 +56,7 @@ fn open(store: &mut OpenVaults, file: &[u8], changed: bool) -> Target {
         name: Text::of("a.kdbx"),
         edits: usize::from(changed),
         named: false,
+        waits_for: Vec::new(),
     }
 }
 
@@ -575,6 +576,59 @@ fn an_idle_lock_lets_a_vault_go_unless_it_ran_out_of_memory() {
     assert!(matches!(next, Some(Next::Stop(_, s)) if s.why == Why::Memory(900)));
     assert!(!state.sealing());
     assert!(targets.iter().all(|t| store.vault_id(t.id).is_some()));
+}
+
+/// Invariant: an original whose item was moved to a vault the lock lets go unsealed is let go with it, in an idle lock and in a Lock without saving, so its last sealed file still holds the item; with no move the next vault is sealed as before.
+/// Regression: the target was let go and the original sealed without the item, which was then in neither file.
+/// Owner: app
+#[test]
+fn an_original_is_let_go_with_the_target_its_item_moved_to() {
+    for (seal, idle, named, why) in [
+        (true, true, false, Why::Failed),
+        (true, true, false, Why::CannotWrite),
+        (false, false, true, Why::Memory(900)),
+    ] {
+        for moved in [true, false] {
+            let view = TestView::device().with_seeded();
+            let cx = view.ctx();
+            let mut store = OpenVaults::default();
+            let mut original = open(&mut store, &made_file(1), true);
+            let mut target = open(&mut store, &made_file(2), true);
+            target.name = Text::of("b.kdbx");
+            target.named = named;
+            original.named = named;
+            if moved {
+                original.waits_for = vec![target.id];
+            }
+            let mut state = State::new(Outcomes::default());
+            let first = run::begin_lock(
+                &mut state,
+                &mut store,
+                vec![target.clone(), original.clone()],
+                seal,
+                idle,
+                close(),
+                &cx,
+            );
+            assert!(matches!(first, Next::Draw(_)));
+            let met = state.run.as_mut().and_then(|r| r.running.take());
+            let Some(met) = met.filter(|t| t.id == target.id) else {
+                unreachable!("the target is met first");
+            };
+            assert!(run::fail(&mut state, met, why).is_none());
+            let next = run::advance(&mut state, &mut store, &cx);
+            if moved {
+                assert!(matches!(next, Next::Finish(_)), "{why:?}");
+                assert_eq!(
+                    state.outcomes().last().map(|o| o.how),
+                    Some(How::Lost(Why::Declined))
+                );
+                assert!(store.vault_id(original.id).is_some());
+            } else {
+                assert!(matches!(next, Next::Draw(_)), "{why:?}");
+            }
+        }
+    }
 }
 
 /// Invariant: a lock the person asked for stops before it seals anything when a vault's changes are past the ceiling: nothing is drawn, no vault is closed, and the vault is named with its overflow.

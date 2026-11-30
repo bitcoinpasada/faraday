@@ -554,6 +554,7 @@ mod tests {
                     name: faraday_text::Text::of("a.kdbx"),
                     over: Some(3),
                     short: None,
+                    moved: None,
                 }],
                 5,
             )
@@ -626,6 +627,7 @@ mod tests {
             name: faraday_text::Text::of("a.kdbx"),
             over: None,
             short: Some(900),
+            moved: None,
         };
         let view = TestView::device().with_vault_seal(vec![short], 0);
         let mut state = State::new(Some(Which::LockAsk));

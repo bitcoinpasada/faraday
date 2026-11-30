@@ -58,6 +58,15 @@ impl Open {
         &self.moved
     }
 
+    /// The vaults an item moved out of `id` waits in.
+    pub(crate) fn waits_for(&self, id: VaultId) -> Vec<VaultId> {
+        self.moved
+            .iter()
+            .filter(|(o, _)| *o == id)
+            .map(|(_, t)| *t)
+            .collect()
+    }
+
     /// `ids` with each vault after the ones it waits for (`moved_order`).
     pub(crate) fn moved_order(&self, ids: Vec<VaultId>) -> Vec<VaultId> {
         fn visit(
@@ -169,6 +178,7 @@ impl Open {
                     name,
                     over: None,
                     short: Some(s.1),
+                    moved: None,
                 });
                 self.blocked.push(id);
                 continue;
@@ -185,6 +195,31 @@ impl Open {
                 name,
                 over,
                 short: None,
+                moved: None,
+            });
+            self.blocked.push(id);
+        }
+        // A vault with an item moved to a named one goes with it: its last sealed file holds the
+        // item, the target's seal does not (`main`'s `vault_lock_moved`). Repeated until no more
+        // vaults are added, so a chain of moves is named whole.
+        loop {
+            let more = self.each.iter().find_map(|o| {
+                if self.blocked.contains(&o.id) || !self.changed(o.id) {
+                    return None;
+                }
+                let target = self
+                    .waits_for(o.id)
+                    .into_iter()
+                    .find(|t| self.blocked.contains(t))?;
+                let to = self.each.iter().find(|e| e.id == target)?;
+                Some((o.id, o.file.clone(), to.file.clone()))
+            });
+            let Some((id, name, to)) = more else { break };
+            self.blocks.push(LockBlock {
+                name,
+                over: None,
+                short: None,
+                moved: Some(to),
             });
             self.blocked.push(id);
         }

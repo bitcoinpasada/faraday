@@ -18,6 +18,10 @@ pub struct Target {
     /// named this vault, or the seals wait for randomness, so it is let go. Every other changed
     /// vault is still sealed (`main`'s `lock_named`).
     pub named: bool,
+    /// The vaults an item moved out of this one waits in: this vault is sealed after them, and
+    /// let go unsealed with any of them that is, so that its last sealed file still holds the
+    /// item (`main`'s `moved_waits_for`, `docs/VAULT.md` 7.2).
+    pub waits_for: Vec<VaultId>,
 }
 
 /// The seals of one lock, or of one vault, waiting and running (`main`'s `SealRun`). Holds no
@@ -36,6 +40,8 @@ pub(crate) struct Run {
     pub(crate) idle: bool,
     /// The vaults an idle lock sealed again without their new memory step.
     pub(crate) step_dropped: Vec<VaultId>,
+    /// The vaults this run let go unsealed: an original waiting for one is let go with it.
+    pub(crate) lost: Vec<VaultId>,
 }
 
 /// What the seal holds: the run under way, what this lock did and what the last one did.

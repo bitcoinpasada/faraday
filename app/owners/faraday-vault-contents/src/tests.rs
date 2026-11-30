@@ -2546,6 +2546,28 @@ fn a_vault_unlocked_for_a_waiting_item_is_judged_like_an_open_one() {
     let _ = seen(VaultContents::update(&mut state, Msg::Closed(h.id), &cx));
     let fx = unlock(&h, &mut state);
     assert!(fx.outs.is_empty() && fx.notes.is_empty() && state.copy.wait.is_none());
+    // The screen it waited at ended with no vault (Back, the list left) or the page was left: a
+    // vault unlocked or made later, for another reason, takes nothing.
+    for how in 0..4 {
+        let mut state = waiting(&h);
+        let cx = h.view.ctx();
+        if how >= 2
+            && let Some(w) = state.copy.wait.as_mut()
+        {
+            w.new = true;
+            w.to = None;
+        }
+        if how % 2 == 0 {
+            let _ = seen(VaultContents::update(&mut state, Msg::Ended, &cx));
+        } else {
+            let _ = seen(VaultContents::notice(&mut state, &Notice::Left, &cx));
+        }
+        assert!(state.copy.wait.is_none(), "{how}");
+        let fx = unlock(&h, &mut state);
+        assert!(fx.outs.is_empty() && fx.notes.is_empty(), "{how}");
+        let fx = seen(VaultContents::update(&mut state, Msg::Made(target), &cx));
+        assert!(fx.outs.is_empty() && state.copy.wait.is_none(), "{how}");
+    }
 }
 
 /// Two vaults of one store, the first holding a mail entry and a key, the second a mail entry too.
@@ -2627,7 +2649,7 @@ fn a_move_puts_in_before_it_takes_out_and_never_loses_the_item() {
     assert_eq!((titles(&store, a), titles(&store, b)), (1, 0));
 }
 
-/// Invariant: a copy of a key a vault already holds is refused as holding it, and put in a vault that is not writable it is refused, each leaving the vault as it was.
+/// Invariant: a copy of a key a vault already holds is refused as holding it, and put in a vault that is being sealed it is refused as locked, each leaving the vault as it was.
 /// Regression: the same key was put in twice, or a refused copy was counted as a change.
 /// Owner: app
 #[test]
@@ -2651,4 +2673,28 @@ fn a_copy_of_a_held_key_is_refused_and_writes_nothing() {
         Err(Refused::Holds)
     );
     assert_eq!((store.records(b).len(), store.version(b)), before);
+    // A vault being sealed takes no record.
+    let other = store.stage(a, key, &[], false);
+    let job = store.seal_job(b, &[9; SEAL_RANDOM_LEN], &[0; 16 * 64], None);
+    assert!(job.is_some() && other.is_some());
+    let before = (store.records(b).len(), store.version(b));
+    if let Some(record) = other {
+        assert_eq!(
+            edit::apply(&mut store, c, net, b, Edit::Copy(record)),
+            Err(Refused::Locked)
+        );
+    }
+    assert_eq!((store.records(b).len(), store.version(b)), before);
+}
+
+/// Invariant: a copy refused for want of memory says the MiB it needs, as a form's refusal does.
+/// Regression: the refusal said only that memory is short, so the person could not tell what to free.
+/// Owner: app
+#[test]
+fn a_copy_refused_for_memory_says_what_it_needs() {
+    let (store, _, b) = two();
+    let why = Cannot::of(Refused::Short(1 << 30), &store, b);
+    let Some(why) = why else { panic!("a refusal") };
+    let said = why.words(&faraday_strings::EN, &Text::of("b"));
+    assert!(said.as_str().contains("16384"), "{}", said.as_str());
 }

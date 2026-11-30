@@ -46,8 +46,8 @@ pub enum Cannot {
     Full,
     /// The vault cannot be written as it is.
     Unwritable,
-    /// Memory is short.
-    Short,
+    /// Memory is short: the MiB the seal and the copy need (`main`'s `short_text`).
+    Short(u32),
     /// A move would make a ring of vaults each to be sealed after the next: the original's name.
     Ring(Text),
     /// A locked vault whose file is not in Files.
@@ -60,12 +60,12 @@ pub enum Cannot {
 
 impl Cannot {
     /// What an edit's refusal says; `None` for one that says nothing (the store took no edit).
-    pub(crate) fn of(why: Refused) -> Option<Cannot> {
+    pub(crate) fn of(why: Refused, store: &OpenVaults, to: VaultId) -> Option<Cannot> {
         Some(match why {
             Refused::Holds => Cannot::HoldsKey,
             Refused::Full => Cannot::Full,
             Refused::Unwritable => Cannot::Unwritable,
-            Refused::Short(_) => Cannot::Short,
+            Refused::Short(len) => Cannot::Short(crate::editing::short_need_mib(store, to, len)),
             _ => return None,
         })
     }
@@ -132,8 +132,8 @@ pub(crate) struct Wait {
     unread: bool,
     keeps: Vec<(u8, bool)>,
     /// The identifier of the vault it goes to; `None` for a new vault until it is made.
-    to: Option<[u8; 32]>,
-    new: bool,
+    pub(crate) to: Option<[u8; 32]>,
+    pub(crate) new: bool,
     /// The kind and the item that were shown.
     view: (usize, Option<usize>),
 }
@@ -172,7 +172,7 @@ pub(crate) struct Copying {
 
 impl Copying {
     /// The sheet and the dialog gone, nothing sent; the wait stays (it is of an unlock or a creation
-    /// that the page was left for).
+    /// that the page was left for): `Msg::Ended` and leaving the page end it.
     pub(crate) fn drop_sheets(&mut self) {
         self.sheet = None;
         self.hold = None;
@@ -282,7 +282,7 @@ fn judge(
     } else if store.holds_same(from, record, to, |r| key_identity(c, network, r)) {
         Some(Cannot::Same)
     } else if let Some(why) = edit::room(store, c, to, staged) {
-        Some(Cannot::of(why).unwrap_or(Cannot::Unwritable))
+        Some(Cannot::of(why, store, to).unwrap_or(Cannot::Unwritable))
     } else if mv && ring(&state.copy.moved, from, to) {
         Some(Cannot::Ring(from_name.clone()))
     } else {
@@ -562,7 +562,7 @@ pub(crate) fn answered(
             }
         }
         Ok(_) => return None,
-        Err(why) => match Cannot::of(*why) {
+        Err(why) => match Cannot::of(*why, cx.view.vaults.open(), sent.to) {
             Some(why) => Effects::none().note(Said::Put { name, why }),
             None => Effects::none(),
         },

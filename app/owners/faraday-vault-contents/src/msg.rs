@@ -55,6 +55,10 @@ pub enum Msg {
     /// new vault knows which it is. Sent by the vault composite.
     #[withheld]
     Made([u8; 32]),
+    /// Unlock or Create, shown for an item waiting for a vault, ended without a vault: Back, or
+    /// the list left. Sent by the vault composite; the wait ends with it.
+    #[withheld]
+    Ended,
 }
 
 impl From<Press> for Msg {

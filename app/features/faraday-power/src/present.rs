@@ -215,6 +215,13 @@ fn loss_blocks<'s>(s: &Strings, view: &View<'_>, blocks: &mut Vec<Block<'s, Pres
         blocks.push(line(Text::of(s.waiting_for_randomness)));
     }
     for b in view.vaults.lock_blocks() {
+        if let Some(target) = &b.moved {
+            blocks.push(line(Text::of(&fill(
+                s.vault_lock_moved,
+                &[b.name.as_str(), target.as_str()],
+            ))));
+            continue;
+        }
         blocks.push(line(match (b.short, b.over) {
             // The last seal ran out of memory: Lock tries again (`main`'s `vault_lock_short`).
             (Some(mib), _) => Text::of(&fill(
@@ -714,6 +721,7 @@ mod tests {
             name: Text::of("a.kdbx"),
             over,
             short: None,
+            moved: None,
         };
         let labels =
             |foot: &[(String, bool)]| foot.iter().map(|(l, _)| l.clone()).collect::<Vec<_>>();
@@ -767,6 +775,7 @@ mod tests {
             name: Text::of("a.kdbx"),
             over: None,
             short: Some(900),
+            moved: None,
         };
         let labels =
             |foot: &[(String, bool)]| foot.iter().map(|(l, _)| l.clone()).collect::<Vec<_>>();
@@ -790,6 +799,7 @@ mod tests {
                 name: Text::of("b.kdbx"),
                 over: None,
                 short: None,
+                moved: None,
             };
             let view = TestView::device()
                 .with_seeded()

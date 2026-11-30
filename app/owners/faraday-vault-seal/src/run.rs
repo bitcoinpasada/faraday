@@ -136,6 +136,7 @@ pub(crate) fn begin_lock(
                 seal,
                 idle,
                 step_dropped: Vec::new(),
+                lost: Vec::new(),
             });
             advance(state, store, cx)
         }
@@ -162,6 +163,7 @@ pub(crate) fn begin_one(
         seal: true,
         idle: false,
         step_dropped: Vec::new(),
+        lost: Vec::new(),
     });
     Some(advance(state, store, cx))
 }
@@ -210,6 +212,16 @@ pub(crate) fn advance(state: &mut State, store: &mut OpenVaults, cx: &Ctx<'_>) -
         if store.vault_id(id).is_none() {
             continue;
         }
+        // An item moved out of this vault waits in a vault the lock let go unsealed: this one is
+        // let go with it, its last sealed file still holding the item.
+        if all && target.waits_for.iter().any(|t| run.lost.contains(t)) {
+            run.lost.push(id);
+            state.outcomes.push(Outcome {
+                name: target.name,
+                how: How::Lost(Why::Declined),
+            });
+            continue;
+        }
         // A read-only vault, or one nobody changed, is closed as it is: a file's bytes change
         // only when there is something to keep.
         let changed = target.edits != 0 || store.rekeyed(id);
@@ -255,6 +267,12 @@ pub(crate) fn fail(state: &mut State, target: Target, why: Why) -> Option<Next> 
     // A Lock without saving lets go a vault the sheet named, or any while the seals wait for
     // randomness, only where its seal cannot be made (`main`'s `may_lose`); every other seals.
     let may_lose = target.named && state.run.as_ref().is_some_and(|r| !r.seal);
+    if let Some(run) = state.run.as_mut()
+        && close.is_some()
+        && (may_lose || (idle && !matches!(why, Why::Memory(_))))
+    {
+        run.lost.push(target.id);
+    }
     match close {
         Some(_) if may_lose => {
             state.outcomes.push(Outcome {
@@ -353,11 +371,13 @@ pub(crate) fn sealed(state: &mut State, store: &mut OpenVaults, done: Done, cx: 
         store.seal_ended(id, false);
         return Next::Nothing;
     }
-    let (edits, named) = state
+    let (edits, named, waits_for) = state
         .run
         .as_ref()
         .and_then(|r| r.running.as_ref())
-        .map_or((0, false), |r| (r.edits, r.named));
+        .map_or((0, false, Vec::new()), |r| {
+            (r.edits, r.named, r.waits_for.clone())
+        });
     match sealed.into_file() {
         Ok(bytes) => {
             // The count the file carries and its digest, read before the vault closes.
@@ -370,6 +390,7 @@ pub(crate) fn sealed(state: &mut State, store: &mut OpenVaults, done: Done, cx: 
                     name: name.clone(),
                     edits,
                     named,
+                    waits_for,
                 });
             }
             Next::Put {
@@ -385,6 +406,7 @@ pub(crate) fn sealed(state: &mut State, store: &mut OpenVaults, done: Done, cx: 
                 name,
                 edits,
                 named,
+                waits_for,
             },
             e,
             cx,

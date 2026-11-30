@@ -732,8 +732,8 @@ fn two_vaults(
     (a, b, mail)
 }
 
-/// Invariant: a copy counts the target as changed and not the original, a move counts both and orders the original's seal after the target's, and a move whose removal fails (the original is being sealed) keeps the item in both vaults and counts the target alone.
-/// Regression: a move counted a vault it had not changed, sealed the original first, or lost the item when its second half failed.
+/// Invariant: a copy counts the target as changed and not the original, a move counts both, and a move whose removal fails (the original is being sealed) keeps the item in both vaults and counts the target alone.
+/// Regression: a move counted a vault it had not changed or lost the item when its second half failed.
 /// Owner: app
 #[test]
 fn a_copy_and_a_move_count_the_vaults_they_changed() {
@@ -788,4 +788,80 @@ fn a_copy_and_a_move_count_the_vaults_they_changed() {
     assert_eq!((changes(&state, a), changes(&state, b)), (0, 1));
     assert_eq!((entries(&state, a), entries(&state, b)), (1, 1));
     assert!(state.open.moved().is_empty());
+}
+
+/// Invariant: after a move, the Lock sheet names the original with the target it waits for; a Lock without saving seals the target first, and when the target is let go unsealed the original is let go with it and never sealed, so its last sealed file still holds the item.
+/// Regression: the target was let go and the original sealed without the item, which was then in neither file.
+/// Owner: app
+#[test]
+fn a_lock_without_saving_lets_the_original_go_with_its_target() {
+    use faraday_kernel::vaults::Read;
+    use faraday_kernel::{FactsChanged, Notice};
+    use faraday_vault_contents::Press as P;
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_seeded()
+        .with_answers(faraday_kernel::session::ANSWER_POOL);
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let (a, b, _) = two_vaults(&view, &mut state);
+    for p in [P::MoveTo, P::CopyPick(0), P::CopyGo] {
+        drive(&mut state, contents(p), &cx);
+    }
+    // The target's seal ran short of memory: it is named, and the original with it.
+    state.seal.ran_short(b, 900);
+    super::update::remember_short(&mut state);
+    let _ = seen(Vaults::notice(
+        &mut state,
+        &Notice::Facts(FactsChanged::Time),
+        &cx,
+    ));
+    let blocks = state.lock_blocks().to_vec();
+    assert_eq!(blocks.len(), 2);
+    let original = blocks.iter().find(|l| l.name.as_str() == "a.kdbx");
+    assert!(original.is_some_and(|l| l.moved == Some(Text::of("b.kdbx")) && !l.loses()));
+    assert!(state.open.named(a) && state.open.named(b));
+    // Lock without saving: the target is sealed first; its draw fails and it is let go.
+    let fx = seen(Vaults::update(
+        &mut state,
+        Msg::Given(
+            ChangeId {
+                generation: 0,
+                n: 1,
+            },
+            AnyChange::Vaults(Change::Close(Close {
+                seal: false,
+                idle: false,
+            })),
+        ),
+        &cx,
+    ));
+    assert!(fx.dones.is_empty());
+    assert!(faraday_vault_seal::is_sealing(&state.seal, b));
+    let fx = seen(Vaults::update(
+        &mut state,
+        Msg::Seal(faraday_vault_seal::Msg::Drawn(Err(
+            faraday_kernel::session::NoRandomness::System,
+        ))),
+        &cx,
+    ));
+    assert!(!faraday_vault_seal::is_sealing(&state.seal, a));
+    assert_eq!(fx.dones.len(), 1);
+    assert!(state.open.store.vault_id(a).is_some());
+}
+
+/// Invariant: the end of Unlock or of Create, shown for an item waiting for a vault, is told to the contents page, which ends the wait.
+/// Regression: Unlock's Back and the list's Leave were dropped here, so the wait outlived its screen.
+/// Owner: app
+#[test]
+fn the_end_of_unlock_or_create_ends_the_wait_of_an_item() {
+    use faraday_kernel::Route;
+    let unlock = super::update::unlock_out(faraday_vault_unlock::Out::Left);
+    let list = super::update::list_out(faraday_vault_list::Out::Left);
+    for route in [unlock, list] {
+        assert!(matches!(
+            route,
+            Route::To(Msg::Contents(faraday_vault_contents::Msg::Ended))
+        ));
+    }
 }

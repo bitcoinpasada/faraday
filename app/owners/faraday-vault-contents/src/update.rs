@@ -54,6 +54,9 @@ impl Feature for VaultContents {
                 return fx;
             }
             Msg::Made(vault_id) => copy::made(state, vault_id),
+            // The screen the item waited at ended with no vault: nothing is copied later, from
+            // an unlock or a creation made for another reason.
+            Msg::Ended => state.copy.wait = None,
             Msg::Show(id) => {
                 // The vault the item waited for is not the one shown.
                 state.copy.wait = None;
@@ -166,9 +169,10 @@ fn leave(state: &mut State) {
     state.hide_secrets();
     state.loads.drop_all();
     state.forms.drop_all();
-    // The sheet and the record waiting at its dialog go (and are wiped); an item waiting for an
-    // unlock or a creation, which this page was left for, stays.
+    // The sheet, the record waiting at its dialog (wiped) and the wait for an unlock or a
+    // creation all go: the person presses the row again.
     state.copy.drop_sheets();
+    state.copy.wait = None;
     state.copy.sent = None;
     state.place.saving = false;
     state.place.notes_ok = false;

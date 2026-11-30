@@ -249,6 +249,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                     name: o.file.clone(),
                     edits: o.changes,
                     named: !close.seal && (waits || state.open.named(o.id)),
+                    waits_for: state.open.waits_for(o.id),
                 })
                 .collect();
             let fx = faraday_vault_seal::lock(
@@ -288,21 +289,28 @@ fn seal_out(out: faraday_vault_seal::Out) -> Route<Msg, Out> {
 }
 
 /// What the list tells its parent: a made vault is unlocked once with its passphrase (F301), a
-/// vault file of the list is opened; Create left needs nothing here.
-fn list_out(out: faraday_vault_list::Out) -> Route<Msg, Out> {
+/// vault file of the list is opened; Create left ends an item's wait.
+pub(crate) fn list_out(out: faraday_vault_list::Out) -> Route<Msg, Out> {
     match out {
         faraday_vault_list::Out::Made(made) => Route::To(Msg::Made(made)),
         faraday_vault_list::Out::Open(file, name) => Route::To(Msg::OpenFile(file, name)),
-        faraday_vault_list::Out::Left => Route::Drop,
+        // The wait of an item for a vault made ends with Create.
+        faraday_vault_list::Out::Left => Route::To(ended()),
     }
 }
 
-/// What Unlock tells its parent: a vault opened is kept; Unlock left needs nothing here.
-fn unlock_out(out: faraday_vault_unlock::Out) -> Route<Msg, Out> {
+/// What Unlock tells its parent: a vault opened is kept; Unlock left ends an item's wait.
+pub(crate) fn unlock_out(out: faraday_vault_unlock::Out) -> Route<Msg, Out> {
     match out {
         faraday_vault_unlock::Out::Opened(opened) => Route::To(Msg::Opened(opened)),
-        faraday_vault_unlock::Out::Left => Route::Drop,
+        // The wait of an item for the vault unlocked ends with Unlock.
+        faraday_vault_unlock::Out::Left => Route::To(ended()),
     }
+}
+
+/// The contents page told that the Unlock or Create an item waited at ended with no vault.
+fn ended() -> Msg {
+    Msg::Contents(faraday_vault_contents::Msg::Ended)
 }
 
 /// A vault the list made: remembered by its file's SHA-256, which links the file to the vault
