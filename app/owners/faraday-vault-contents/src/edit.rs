@@ -32,11 +32,7 @@ pub enum Edit {
     ToggleLoad(usize),
     /// The codex32 set or BIP-85 origin of key record `at` is taken off, if the vault is still at
     /// `version`.
-    Trim {
-        at: usize,
-        field: u8,
-        version: u64,
-    },
+    Trim { at: usize, field: u8, version: u64 },
 }
 
 /// What an applied edit did.
@@ -119,10 +115,7 @@ fn loads_with_wallet(
     at: usize,
 ) -> bool {
     let records = store.records(id);
-    let Some((fp, _)) = records
-        .get(at)
-        .and_then(|r| key_identity(c, network, r))
-    else {
+    let Some((fp, _)) = records.get(at).and_then(|r| key_identity(c, network, r)) else {
         return false;
     };
     records
@@ -242,9 +235,8 @@ fn form(
             if typed.trim().is_empty() {
                 None
             } else {
-                let stored = was.map(|i| {
-                    store.reveal(c, id, i, field::TOTP, Reveal::VaultEntry(Part::Totp))
-                });
+                let stored = was
+                    .map(|i| store.reveal(c, id, i, field::TOTP, Reveal::VaultEntry(Part::Totp)));
                 if stored.as_deref().is_some_and(|s| *s == *typed) {
                     Some(Zeroizing::new(typed.as_bytes().to_vec()))
                 } else {

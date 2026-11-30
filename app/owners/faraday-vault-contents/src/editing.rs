@@ -224,7 +224,12 @@ pub(crate) fn edited(
     match done {
         Err(why) => {
             // The form stays with the reason; the Trim dialog says nothing was removed.
-            if let Some(f) = state.forms.form.as_mut().filter(|f| f.saving && f.vault == id) {
+            if let Some(f) = state
+                .forms
+                .form
+                .as_mut()
+                .filter(|f| f.saving && f.vault == id)
+            {
                 f.saving = false;
                 f.error = Some(why);
                 return Effects::none();
@@ -266,7 +271,9 @@ pub(crate) fn edited(
                     Effects::none().note(Said::Deleted)
                 }
                 Done::LoadToggled => Effects::none(),
-                Done::Trimmed(number) => Effects::none().note(Said::Trimmed(number == field::KEY_CODEX32)),
+                Done::Trimmed(number) => {
+                    Effects::none().note(Said::Trimmed(number == field::KEY_CODEX32))
+                }
             }
         }
     }

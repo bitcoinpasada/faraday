@@ -60,12 +60,14 @@ pub(crate) fn page<'s>(
     s: &'static Strings,
     blocks: &mut Vec<Block<'s, Press>>,
 ) {
-    blocks.push(Block::Headline(Shown::plain(match (form.kind, form.record) {
-        (kind::SLOT_LABEL, _) => s.vault_rename_the_vault,
-        (kind::NOTE, None) => s.vault_add_a_note,
-        (kind::ENTRY, None) => s.vault_add_an_entry,
-        _ => s.vault_edit,
-    })));
+    blocks.push(Block::Headline(Shown::plain(
+        match (form.kind, form.record) {
+            (kind::SLOT_LABEL, _) => s.vault_rename_the_vault,
+            (kind::NOTE, None) => s.vault_add_a_note,
+            (kind::ENTRY, None) => s.vault_add_an_entry,
+            _ => s.vault_edit,
+        },
+    )));
     let typing = crate::loading::takes_typing(view) || !form.holds_secrets();
     for (i, f) in form.fields.iter().enumerate() {
         let focused = typing && form.focus == i;
@@ -91,7 +93,11 @@ pub(crate) fn page<'s>(
             },
         }));
     }
-    if form.fields.iter().any(|f| matches!(f.slot, Slot::Secret(_))) {
+    if form
+        .fields
+        .iter()
+        .any(|f| matches!(f.slot, Slot::Secret(_)))
+    {
         blocks.push(Block::Buttons(vec![button(
             state,
             view,

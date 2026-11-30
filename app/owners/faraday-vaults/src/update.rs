@@ -41,7 +41,8 @@ impl Feature for Vaults {
                     current: state.contents.current(),
                 };
                 let cx = reading(cx, &reader);
-                route::<VaultContents>(&mut state.contents, m, &cx).lift(Msg::Contents, contents_out)
+                route::<VaultContents>(&mut state.contents, m, &cx)
+                    .lift(Msg::Contents, contents_out)
             }
             Msg::Edit(id, edit) => edit_vault(state, id, *edit, cx),
             Msg::Opened(opened) => kept(state, *opened, cx),

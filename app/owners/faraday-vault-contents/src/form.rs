@@ -89,10 +89,12 @@ impl Form {
         for (number, secret) in rows {
             let slot = if *secret {
                 let mut pass = PassField::new(Kind::Item);
-                if let (Some(i), Some(part)) = (record.filter(|_| existing.is_some()), part_of(k, *number))
+                if let (Some(i), Some(part)) =
+                    (record.filter(|_| existing.is_some()), part_of(k, *number))
                 {
                     // A secret goes into the form only to be edited.
-                    let text = store.reveal(cx.compute, vault, i, *number, Reveal::VaultEntry(part));
+                    let text =
+                        store.reveal(cx.compute, vault, i, *number, Reveal::VaultEntry(part));
                     if !text.is_empty() {
                         let _ = faraday_pass_field::update(
                             &mut pass,

@@ -90,9 +90,15 @@ pub enum Said {
         from: Text,
     },
     /// A passphrase gave a key that is not one the wallet lacks.
-    NotAKey { got: Fingerprint, wallet: Text },
+    NotAKey {
+        got: Fingerprint,
+        wallet: Text,
+    },
     /// An entry or a note was saved, new or as it was edited.
-    Saved { note: bool, was: bool },
+    Saved {
+        note: bool,
+        was: bool,
+    },
     /// The vault's name is this (`Renamed`), or was taken away (`NameRemoved`).
     Renamed(Text),
     NameRemoved,

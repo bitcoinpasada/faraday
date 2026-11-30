@@ -601,17 +601,28 @@ pub(crate) fn offer_seeds(state: &mut State, wallet: WalletId, cx: &Ctx<'_>) -> 
             });
         }
     }
-    if !seeds.is_empty() {
-        // The list is drawn over the page: a key page's own prompt under it takes no keys.
-        state.loads.drop_prompt();
-        state.loads.pass_seeds = Some(PassSeeds {
-            wallet_name: w.name.clone(),
-            missing,
-            seeds,
-            picked: None,
-        });
-    }
+    put_seeds(state, w.name.clone(), missing, seeds);
     Effects::none()
+}
+
+/// The seeds are listed over the page: a key page's own prompt under the list takes no keys, and
+/// is dropped with what was typed in it.
+fn put_seeds(
+    state: &mut State,
+    wallet_name: Text,
+    missing: Vec<faraday_bip::keys::Fingerprint>,
+    seeds: Vec<PassSeed>,
+) {
+    if seeds.is_empty() {
+        return;
+    }
+    state.loads.drop_prompt();
+    state.loads.pass_seeds = Some(PassSeeds {
+        wallet_name,
+        missing,
+        seeds,
+        picked: None,
+    });
 }
 
 /// The key's page leads on: Explore, the backup of the wallet it belongs to, Convert. Each is
@@ -644,4 +655,20 @@ fn opens(state: &State, press: crate::Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
             .map_or_else(Effects::none, |w| Effects::none().out(Out::BackUp(w.id))),
         _ => Effects::none(),
     }
+}
+
+/// For a test: the seeds sheet put up for a seed of vault `id`.
+#[cfg(test)]
+pub(crate) fn put_seeds_for_test(state: &mut State, id: VaultId) {
+    put_seeds(
+        state,
+        Text::of("w"),
+        Vec::new(),
+        vec![PassSeed {
+            vault: id,
+            record: 0,
+            vault_name: Text::of("v"),
+            line: Text::of("l"),
+        }],
+    );
 }

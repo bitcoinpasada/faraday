@@ -317,6 +317,11 @@ impl State {
         self.secrets.any() || AtLock::holds(&self.loads).typed || AtLock::holds(&self.forms).typed
     }
 
+    /// Whether a form is up over the page.
+    pub fn form_is_up(&self) -> bool {
+        self.forms.form.is_some()
+    }
+
     /// Whether the Load sheet, or the sheet of seeds kept with no passphrase, is up.
     pub fn sheet_is_up(&self) -> bool {
         self.loads.sheet.is_some() || self.loads.pass_seeds.is_some() || self.forms.trim.is_some()

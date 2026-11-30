@@ -551,3 +551,138 @@ fn a_lock_without_saving_still_seals_the_vaults_the_sheet_named() {
     assert!(state.open.store.vault_id(b).is_some());
     assert!(fx.dones.is_empty() && fx.changes.len() == 1);
 }
+
+/// Runs `msg` and every message it sends the composite, as the runtime does.
+fn drive(state: &mut State, msg: Msg, cx: &faraday_kernel::Ctx<'_>) {
+    let mut queue = std::collections::VecDeque::from([msg]);
+    while let Some(m) = queue.pop_front() {
+        let fx = seen(Vaults::update(state, m, cx));
+        queue.extend(fx.thens);
+    }
+}
+
+fn contents(p: faraday_vault_contents::Press) -> Msg {
+    Msg::Contents(faraday_vault_contents::Msg::Press(p))
+}
+
+fn typed(state: &mut State, text: &str, cx: &faraday_kernel::Ctx<'_>) {
+    for c in text.chars() {
+        drive(
+            state,
+            Msg::Contents(faraday_vault_contents::Msg::Key(
+                faraday_port::event::Key::Char(c),
+            )),
+            cx,
+        );
+    }
+}
+
+/// Invariant: an entry saved, edited and deleted from the contents page is made in the store the composite holds and counts the vault as changed, so a lock asks first and seals it; an entry refused counts nothing; the page reads the open vaults while the composite updates, though the runtime lends it the empty readers.
+/// Regression: an edit of an open vault left it reading unchanged and a lock closed it unwritten, or the page saw no records in the composite and no form opened.
+/// Owner: app
+#[test]
+fn an_edit_from_the_contents_page_counts_the_vault_changed_where_it_was_made() {
+    use faraday_kernel::FileId;
+    use faraday_keys::job::StretchJob;
+    use faraday_text::secret::SecretText;
+    use faraday_vault::records::{field, kind};
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let opened = faraday_vault_unlock::Opened {
+        stretched: StretchJob::open(made_file(), SecretText::of("abc"))
+            .run(faraday_app_test::test_compute()),
+        file: FileId::minted(1),
+        name: Text::of("a.kdbx"),
+        key_file: None,
+    };
+    drive(&mut state, Msg::Opened(Box::new(opened)), &cx);
+    let id = state.open.each()[0].id;
+    assert!(!state.open.changed(id));
+    let first = state
+        .open
+        .store
+        .insert(id, Record::new(kind::ENTRY).with(field::TITLE, b"Bank"));
+    drive(
+        &mut state,
+        Msg::Contents(faraday_vault_contents::Msg::Refresh),
+        &cx,
+    );
+    // The page opens the entry from the composite's own store: Edit, a letter, Save.
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::Kind(2)),
+        &cx,
+    );
+    let Some(first) = first else {
+        panic!("inserted")
+    };
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::Item(first)),
+        &cx,
+    );
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::Edit),
+        &cx,
+    );
+    assert!(state.contents.form_is_up());
+    typed(&mut state, "2", &cx);
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::FormSave),
+        &cx,
+    );
+    assert!(!state.contents.form_is_up());
+    assert_eq!(
+        state
+            .open
+            .store
+            .records(id)
+            .get(first)
+            .and_then(|r| r.public_text(field::TITLE)),
+        Some("Bank2")
+    );
+    assert!(state.open.changed(id) && state.open.each()[0].changes == 1);
+    assert!(vaults::Read::open(&state).records(id).len() >= 2);
+    // A new entry with no title is refused: the form stays and nothing is counted.
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::ItemBack),
+        &cx,
+    );
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::Add),
+        &cx,
+    );
+    assert!(state.contents.form_is_up());
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::FormSave),
+        &cx,
+    );
+    assert!(state.contents.form_is_up());
+    assert_eq!(state.open.each()[0].changes, 1);
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::FormCancel),
+        &cx,
+    );
+    // Delete is counted once, where it was made.
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::Item(first)),
+        &cx,
+    );
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::HoldDelete),
+        &cx,
+    );
+    assert_eq!(state.open.each()[0].changes, 2);
+    assert!(state.open.store.records(id).get(first).is_none());
+    // A change a lock would write: the vault asks first.
+    assert!(faraday_kernel::AtLock::holds(&state).asks_first.is_some());
+}

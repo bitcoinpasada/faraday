@@ -1466,3 +1466,576 @@ fn a_finished_load_leaves_another_vaults_sheet_up() {
     assert!(state.loads.run.is_none());
     assert!(state.sheet_is_up());
 }
+
+// Part 3: forms and edits.
+
+use crate::edit::{self, Done as Made, Edit, Refused};
+
+/// Types `text`, as the keys of a person.
+fn type_in(h: &Held, state: &mut State, text: &str) {
+    let cx = h.view.ctx();
+    for c in text.chars() {
+        let _ = seen(VaultContents::update(state, Msg::Key(Key::Char(c)), &cx));
+    }
+}
+
+fn key(h: &Held, state: &mut State, k: Key) {
+    let cx = h.view.ctx();
+    let _ = seen(VaultContents::update(state, Msg::Key(k), &cx));
+}
+
+/// Presses and gives back the edits the press handed up.
+fn press_edits(h: &Held, state: &mut State, p: Press) -> Vec<(VaultId, Edit)> {
+    let cx = h.view.ctx();
+    let fx = seen(VaultContents::update(state, Msg::Press(p), &cx));
+    fx.outs
+        .into_iter()
+        .filter_map(|o| match o {
+            Out::Edit(id, e) => Some((id, *e)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn answered(h: &Held, state: &mut State, done: Result<Made, Refused>) {
+    let cx = h.view.ctx();
+    let _ = seen(VaultContents::update(state, Msg::Edited(h.id, done), &cx));
+}
+
+/// The entry form open on a new entry: title "Bank2", then the password field typed "pw1".
+fn typed_entry(h: &Held, state: &mut State) {
+    press(h, state, Press::Kind(2));
+    press(h, state, Press::Add);
+    type_in(h, state, "Bank2");
+    key(h, state, Key::Tab);
+    key(h, state, Key::Tab);
+    type_in(h, state, "pw1");
+}
+
+/// Invariant: what is typed into an entry's secret field is held only by the form, is on the lock's list of typed secrets while it is there, and is wiped when the form is given up, the page left or a lock comes.
+/// Regression: a password typed into a form stayed in the app's state after Cancel, after Back, or into a lock.
+/// Owner: app
+#[test]
+fn a_typed_secret_is_wiped_when_its_form_closes_the_page_is_left_or_a_lock_comes() {
+    let h = held();
+    let mut state = open(&h);
+    typed_entry(&h, &mut state);
+    assert!(state.holds().typed && state.holds_a_secret() && state.place.aside);
+    press(&h, &mut state, Press::FormCancel);
+    assert!(!state.holds().typed && state.forms.form.is_none() && !state.place.aside);
+    // The page left.
+    typed_entry(&h, &mut state);
+    press(&h, &mut state, Press::Back);
+    assert!(!state.holds().typed && state.forms.form.is_none());
+    // A lock.
+    let mut state = open(&h);
+    typed_entry(&h, &mut state);
+    assert!(state.holds().typed);
+    state.at_lock();
+    assert!(!state.holds().typed && state.forms.form.is_none() && !state.place.aside);
+}
+
+/// Invariant: no secret is on show while a form is up over the record, and Edit never puts the record's secrets on the page.
+/// Regression: a password stayed on show under the form that edits it, or came on while the form was up.
+/// Owner: app
+#[test]
+fn no_secret_shows_while_a_form_is_up() {
+    let h = held();
+    let mut state = open(&h);
+    let bank = at(&h, kind::ENTRY, 0);
+    press(&h, &mut state, Press::Kind(2));
+    press(&h, &mut state, Press::Item(bank));
+    eye(&h, &mut state, Secret::Password);
+    assert!(state.holds_a_secret() && secret_drawn(&h, &state));
+    press(&h, &mut state, Press::Edit);
+    assert!(state.forms.form.is_some());
+    assert!(!state.secrets.any() && !secret_drawn(&h, &state));
+    eye(&h, &mut state, Secret::Password);
+    assert!(!state.secrets.any());
+    // The form was filled with what the record holds, and it is the form's alone.
+    assert!(state.holds().typed);
+    press(&h, &mut state, Press::FormCancel);
+    assert!(!state.holds().typed);
+    eye(&h, &mut state, Secret::Password);
+    assert!(state.secrets.any());
+}
+
+/// Invariant: Save hands one edit up with each field as it was typed, and the form stays, unsaved twice, until the vault answers: a refusal keeps the form with its reason, an answer closes it, wipes it and shows the new record.
+/// Regression: the form closed before the vault said it was saved, so a refused entry was lost, or Save twice made two entries.
+/// Owner: app
+#[test]
+fn save_hands_one_edit_up_and_the_form_waits_for_the_answer() {
+    let h = held();
+    let mut state = open(&h);
+    typed_entry(&h, &mut state);
+    let mut edits = press_edits(&h, &mut state, Press::FormSave);
+    assert_eq!(edits.len(), 1);
+    let Some((
+        id,
+        Edit::Form {
+            at,
+            kind: k,
+            fields,
+        },
+    )) = edits.pop()
+    else {
+        panic!("a form edit")
+    };
+    assert!(id == h.id && at.is_none() && k == kind::ENTRY);
+    let value = |n: u8| {
+        fields
+            .iter()
+            .find(|f| f.0 == n)
+            .map(|f| String::from_utf8_lossy(&f.1).into_owned())
+    };
+    assert_eq!(value(field::TITLE).as_deref(), Some("Bank2"));
+    assert_eq!(value(field::PASSWORD).as_deref(), Some("pw1"));
+    // Pressed again before the answer: nothing more goes up.
+    assert!(press_edits(&h, &mut state, Press::FormSave).is_empty());
+    assert!(state.forms.form.is_some());
+    // Refused: the form stays, with the reason, and can be saved again.
+    answered(&h, &mut state, Err(Refused::Full));
+    assert!(
+        state
+            .forms
+            .form
+            .as_ref()
+            .is_some_and(|f| f.error == Some(Refused::Full) && !f.saving)
+    );
+    assert_eq!(press_edits(&h, &mut state, Press::FormSave).len(), 1);
+    // Made: the form is gone with what was typed, and the new record is the one shown.
+    let new = at_last(&h);
+    answered(
+        &h,
+        &mut state,
+        Ok(Made::Saved {
+            at: new,
+            was: false,
+            note: false,
+        }),
+    );
+    assert!(state.forms.form.is_none() && !state.holds().typed && !state.place.aside);
+    assert!(state.place.item == Some(new) && state.place.category == 2);
+}
+
+fn at_last(h: &Held) -> usize {
+    h.view
+        .ctx()
+        .view
+        .vaults
+        .open()
+        .records(h.id)
+        .len()
+        .saturating_sub(1)
+}
+
+/// Invariant: with a stick in the way, Edit and Add of an entry or a note are refused as drawn, with the stick's words, and Rename, which types no secret, is not; a stick that comes while a form is up empties what was typed.
+/// Regression: an entry's password was typed or edited with a stick attached, or kept typed when one came.
+/// Owner: app
+#[test]
+fn an_entry_form_takes_no_typing_with_a_stick_in() {
+    let h = held();
+    let mut state = open(&h);
+    press(&h, &mut state, Press::Kind(2));
+    let refuses = |h: &Held, state: &State, p: Press| {
+        <VaultContents as faraday_kernel::Feature>::refuses(
+            state,
+            &Msg::Press(p),
+            &h.view.ctx().view,
+        )
+    };
+    assert!(refuses(&h, &state, Press::Edit).is_none());
+    assert!(refuses(&h, &state, Press::Add).is_none());
+    typed_entry(&h, &mut state);
+    assert!(state.holds().typed);
+    let Held { view, id, second } = h;
+    let h = Held {
+        view: view.with_sticks(vec![faraday_port::storage::StickInfo {
+            id: faraday_port::storage::StickId(Text::of("s")),
+            label: Text::of("s"),
+            boot: false,
+            serial: None,
+            files: Vec::new(),
+            vaults: Vec::new(),
+            make: Default::default(),
+        }]),
+        id,
+        second,
+    };
+    let _ = seen(VaultContents::notice(
+        &mut state,
+        &Notice::Facts(faraday_kernel::FactsChanged::Sticks),
+        &h.view.ctx(),
+    ));
+    assert!(!state.holds().typed);
+    // Nothing typed now goes in.
+    type_in(&h, &mut state, "x");
+    assert!(!state.holds().typed);
+    for p in [
+        Press::Edit,
+        Press::Add,
+        Press::AddKind(2),
+        Press::AddKind(3),
+    ] {
+        assert!(matches!(
+            refuses(&h, &state, p),
+            Some(crate::Refusal::Fields(_))
+        ));
+    }
+    assert!(refuses(&h, &state, Press::Rename).is_none());
+    assert!(refuses(&h, &state, Press::AddKind(0)).is_none());
+}
+
+/// Invariant: Delete and Load at unlock hand an edit of the record shown up, Delete only from the record's page, and neither a vault that is not shown nor a kind that does not load is edited.
+/// Regression: a record was deleted or toggled from a list, or a note was marked to load at unlock.
+/// Owner: app
+#[test]
+fn delete_and_load_at_unlock_edit_only_the_record_shown() {
+    let h = held();
+    let mut state = open(&h);
+    let note = at(&h, kind::NOTE, 0);
+    let wallet = at(&h, kind::WALLET, 0);
+    press(&h, &mut state, Press::Kind(3));
+    assert!(press_edits(&h, &mut state, Press::HoldDelete).is_empty());
+    press(&h, &mut state, Press::Item(note));
+    assert!(press_edits(&h, &mut state, Press::ToggleLoad).is_empty());
+    let mut edits = press_edits(&h, &mut state, Press::HoldDelete);
+    assert!(matches!(edits.pop(), Some((id, Edit::Delete(i))) if id == h.id && i == note));
+    press(&h, &mut state, Press::Kind(1));
+    press(&h, &mut state, Press::Item(wallet));
+    let mut edits = press_edits(&h, &mut state, Press::ToggleLoad);
+    assert!(matches!(edits.pop(), Some((_, Edit::ToggleLoad(i))) if i == wallet));
+}
+
+/// Invariant: Trim asks first for a seed that has the field, hands the edit up at the version it was asked at, and Cancel hands nothing up; a seed without the field is not asked about.
+/// Regression: Remove went ahead with no dialog, or on a seed that had nothing to remove, or after Cancel.
+/// Owner: app
+#[test]
+fn trim_asks_first_and_cancel_removes_nothing() {
+    let mut store = OpenVaults::default();
+    let stretched = StretchJob::open(file().clone(), SecretText::of("abc")).run(test_compute());
+    let Ok((id, _)) = store.adopt(stretched) else {
+        panic!("the vault file opens")
+    };
+    let m = faraday_keys::words::parse(test_compute(), Language::English, WORDS).ok();
+    let Some(m) = m else { panic!("words") };
+    let seed = store.insert(
+        id,
+        Record::new(kind::KEY)
+            .with(field::KEY, &words_payload(&m))
+            .with(field::KEY_CODEX32, b"ms10"),
+    );
+    let h = Held {
+        view: TestView::device()
+            .with_selftest_passed()
+            .with_vaults(Box::new(Shelf(store, Some(id)))),
+        id,
+        second: id,
+    };
+    let Some(seed) = seed else { panic!("inserted") };
+    let mut state = open(&h);
+    press(&h, &mut state, Press::Item(seed));
+    // No origin on this seed: nothing is asked.
+    press(&h, &mut state, Press::TrimAsk(field::KEY_CHILD));
+    assert!(state.forms.trim.is_none());
+    press(&h, &mut state, Press::TrimAsk(field::KEY_CODEX32));
+    assert!(state.forms.trim.is_some() && state.sheet_is_up());
+    press(&h, &mut state, Press::TrimCancel);
+    assert!(state.forms.trim.is_none() && press_edits(&h, &mut state, Press::TrimGo).is_empty());
+    press(&h, &mut state, Press::TrimAsk(field::KEY_CODEX32));
+    let mut edits = press_edits(&h, &mut state, Press::TrimGo);
+    let version = h.view.ctx().view.vaults.open().version(id);
+    assert!(matches!(
+        edits.pop(),
+        Some((_, Edit::Trim { at, field: f, version: v }))
+            if at == seed && f == field::KEY_CODEX32 && v == version
+    ));
+    assert!(state.forms.trim.is_none());
+}
+
+/// Invariant: a vault with nothing to load leaves another vault's Load sheet up, as it was.
+/// Regression: a second vault kept with nothing to load closed the first vault's Load sheet.
+/// Owner: app
+#[test]
+fn a_vault_with_nothing_to_load_leaves_anothers_sheet_up() {
+    let h = loadable_n(&[], true, false, true);
+    let mut state = offered(&h);
+    assert!(state.loads.sheet.as_ref().is_some_and(|l| l.vault == h.id));
+    let cx = h.view.ctx();
+    let _ = seen(VaultContents::update(&mut state, Msg::Offer(h.second), &cx));
+    assert!(state.loads.sheet.as_ref().is_some_and(|l| l.vault == h.id));
+}
+
+/// Invariant: the sheet of seeds taking the page drops the passphrase typed on a key's page under it, with what was typed, so a key typed meanwhile goes nowhere and Enter loads nothing.
+/// Regression: a key page's prompt stayed up under the seeds sheet and took the keys typed for the sheet.
+/// Owner: app
+#[test]
+fn the_seeds_sheet_drops_a_key_pages_passphrase() {
+    let h = loadable_with(&[], true, false);
+    let mut state = prompted(&h);
+    crate::loading::put_seeds_for_test(&mut state, h.id);
+    assert!(state.loads.prompt.is_none() && state.loads.pass_seeds.is_some());
+    assert!(!state.holds_a_secret());
+}
+
+fn held_store() -> (OpenVaults, VaultId) {
+    let mut store = OpenVaults::default();
+    let stretched = StretchJob::open(file().clone(), SecretText::of("abc")).run(test_compute());
+    let Ok((id, _)) = store.adopt(stretched) else {
+        panic!("the vault file opens")
+    };
+    (store, id)
+}
+
+fn form_of(k: u8, at: Option<usize>, fields: &[(u8, &str)]) -> Edit {
+    Edit::Form {
+        at,
+        kind: k,
+        fields: fields
+            .iter()
+            .map(|(n, t)| (*n, Zeroizing::new(t.as_bytes().to_vec())))
+            .collect(),
+    }
+}
+
+/// Invariant: an entry with no title, a note with no text, a TOTP field that is no key, and a GPG or Secure Boot record made here are each refused and leave the vault as it was; an entry saved is the record the form described.
+/// Regression: Save wrote an empty entry, a TOTP secret that reads as nothing, or a GPG key no flow had made.
+/// Owner: app
+#[test]
+fn a_form_is_saved_only_as_vault_form_save_saved_it() {
+    let (mut store, id) = held_store();
+    let net = faraday_bip::keys::Network::Mainnet;
+    let c = test_compute();
+    let before = store.records(id).len();
+    let refused = |store: &mut OpenVaults, e: Edit| edit::apply(store, c, net, id, e);
+    assert_eq!(
+        refused(
+            &mut store,
+            form_of(kind::ENTRY, None, &[(field::TITLE, "  ")])
+        ),
+        Err(Refused::EntryNeedsTitle)
+    );
+    assert_eq!(
+        refused(&mut store, form_of(kind::NOTE, None, &[(field::NOTE, "")])),
+        Err(Refused::NoteEmpty)
+    );
+    assert_eq!(
+        refused(
+            &mut store,
+            form_of(
+                kind::ENTRY,
+                None,
+                &[(field::TITLE, "T"), (field::TOTP, "not a key!")]
+            )
+        ),
+        Err(Refused::NotATotpKey)
+    );
+    for k in [kind::GPG, kind::SECURE_BOOT] {
+        assert_eq!(
+            refused(&mut store, form_of(k, None, &[(1, "x")])),
+            Err(Refused::Kind)
+        );
+    }
+    assert_eq!(store.records(id).len(), before);
+    let made = refused(
+        &mut store,
+        form_of(
+            kind::ENTRY,
+            None,
+            &[
+                (field::TITLE, "Bank"),
+                (field::USERNAME, "ann"),
+                (field::PASSWORD, "hunter2"),
+                (field::URL, ""),
+                (field::TOTP, "JBSWY3DPEHPK3PXP"),
+            ],
+        ),
+    );
+    let Ok(Made::Saved {
+        at,
+        was: false,
+        note: false,
+    }) = made
+    else {
+        panic!("saved")
+    };
+    assert_eq!(store.records(id).len(), before + 1);
+    let r = store.records(id).get(at);
+    assert!(r.is_some_and(|r| r.public_text(field::TITLE) == Some("Bank") && !r.has(field::URL)));
+    // A TOTP left as it was stays as it was, though it reads as no key here; a new one must read.
+    let odd = store.insert(
+        id,
+        Record::new(kind::ENTRY)
+            .with(field::TITLE, b"Old")
+            .with(field::TOTP, b"not a key!"),
+    );
+    let Some(odd) = odd else { panic!("inserted") };
+    let again = refused(
+        &mut store,
+        form_of(
+            kind::ENTRY,
+            Some(odd),
+            &[(field::TITLE, "Old"), (field::TOTP, "not a key!")],
+        ),
+    );
+    assert!(matches!(again, Ok(Made::Saved { was: true, .. })));
+    assert_eq!(
+        refused(
+            &mut store,
+            form_of(
+                kind::ENTRY,
+                Some(odd),
+                &[(field::TITLE, "Old"), (field::TOTP, "another!")]
+            ),
+        ),
+        Err(Refused::NotATotpKey)
+    );
+}
+
+/// Invariant: the vault's name is trimmed, cut to 64 bytes on a character, put first and replaced, and an empty one takes it away; Delete of a place that is not there and Load at unlock of a note are refused, and a key that loads with a wallet of its vault has no setting of its own.
+/// Regression: Rename kept two names or cut a character in two, Delete of a stale place was counted as an edit, and a note or a wallet's seed was marked to load.
+/// Owner: app
+#[test]
+fn rename_delete_and_load_at_unlock_edit_as_main_did() {
+    let (mut store, id) = held_store();
+    let net = faraday_bip::keys::Network::Mainnet;
+    let c = test_compute();
+    let label = |store: &OpenVaults| {
+        store
+            .records(id)
+            .of(kind::SLOT_LABEL)
+            .map(|(_, r)| r.public_text(field::LABEL).unwrap_or("").to_owned())
+            .collect::<Vec<_>>()
+    };
+    let name = format!("  {}  ", "é".repeat(40));
+    let done = edit::apply(&mut store, c, net, id, Edit::Rename(Text::of(&name)));
+    assert!(matches!(done, Ok(Made::Renamed(_))));
+    assert_eq!(label(&store), ["é".repeat(32)]);
+    let _ = edit::apply(&mut store, c, net, id, Edit::Rename(Text::of("Home")));
+    assert_eq!(label(&store), ["Home"]);
+    assert!(matches!(
+        edit::apply(&mut store, c, net, id, Edit::Rename(Text::of(" "))),
+        Ok(Made::Renamed(n)) if n.is_empty()
+    ));
+    assert!(label(&store).is_empty());
+    assert_eq!(
+        edit::apply(&mut store, c, net, id, Edit::Delete(99)),
+        Err(Refused::NoRecord)
+    );
+    let note = store.insert(id, Record::new(kind::NOTE).with(field::NOTE, b"n"));
+    let Some(note) = note else { panic!("inserted") };
+    assert_eq!(
+        edit::apply(&mut store, c, net, id, Edit::ToggleLoad(note)),
+        Err(Refused::NotLoadable)
+    );
+    // A key a wallet of the vault names has no setting of its own.
+    let m = faraday_keys::words::parse(test_compute(), Language::English, WORDS).ok();
+    let Some(m) = m else { panic!("words") };
+    let key = store.insert(
+        id,
+        Record::new(kind::KEY).with(field::KEY, &words_payload(&m)),
+    );
+    let Some(key) = key else { panic!("inserted") };
+    let was = store
+        .records(id)
+        .get(key)
+        .is_some_and(|r| r.loads_at_unlock());
+    assert_eq!(
+        edit::apply(&mut store, c, net, id, Edit::ToggleLoad(key)),
+        Ok(Made::LoadToggled)
+    );
+    assert_eq!(
+        store.records(id).get(key).map(|r| r.loads_at_unlock()),
+        Some(!was)
+    );
+    assert_eq!(
+        edit::apply(&mut store, c, net, id, Edit::Delete(note)),
+        Ok(Made::Deleted)
+    );
+    // A vault that is not open takes no edit.
+    let mut other = OpenVaults::default();
+    assert_eq!(
+        edit::apply(&mut other, c, net, id, Edit::Delete(0)),
+        Err(Refused::Locked)
+    );
+}
+
+/// Invariant: Remove takes the codex32 set or the BIP-85 origin off a seed and nothing else, only while the vault is at the version the dialog was asked at.
+/// Regression: Remove went ahead after the vault changed under the dialog, or took the seed's words with it.
+/// Owner: app
+#[test]
+fn trim_takes_off_only_the_field_and_only_at_the_version_asked() {
+    let (mut store, id) = held_store();
+    let net = faraday_bip::keys::Network::Mainnet;
+    let c = test_compute();
+    let m = faraday_keys::words::parse(test_compute(), Language::English, WORDS).ok();
+    let Some(m) = m else { panic!("words") };
+    let key = store.insert(
+        id,
+        Record::new(kind::KEY)
+            .with(field::KEY, &words_payload(&m))
+            .with(field::KEY_CODEX32, b"ms10"),
+    );
+    let Some(key) = key else { panic!("inserted") };
+    let version = store.version(id);
+    store.insert(id, Record::new(kind::NOTE).with(field::NOTE, b"n"));
+    let trim = |version| Edit::Trim {
+        at: key,
+        field: field::KEY_CODEX32,
+        version,
+    };
+    assert_eq!(
+        edit::apply(&mut store, c, net, id, trim(version)),
+        Err(Refused::TrimRefused)
+    );
+    assert!(
+        store
+            .records(id)
+            .get(key)
+            .is_some_and(|r| r.has(field::KEY_CODEX32))
+    );
+    let now = store.version(id);
+    assert_eq!(
+        edit::apply(&mut store, c, net, id, trim(now)),
+        Ok(Made::Trimmed(field::KEY_CODEX32))
+    );
+    assert!(
+        store
+            .records(id)
+            .get(key)
+            .is_some_and(|r| !r.has(field::KEY_CODEX32) && r.has(field::KEY))
+    );
+}
+
+/// Invariant: a key that a wallet of its vault names loads with the wallet and has no setting of its own; a key no wallet names has one.
+/// Regression: Load at unlock was toggled for a seed of a wallet (F62), so the wallet and its seed disagreed at the next unlock.
+/// Owner: app
+#[test]
+fn a_seed_of_a_wallet_of_its_vault_has_no_load_setting_of_its_own() {
+    let (mut store, id) = held_store();
+    let net = faraday_bip::keys::Network::Mainnet;
+    let c = test_compute();
+    let key = |words: &str| {
+        let m = faraday_keys::words::parse(test_compute(), Language::English, words).ok();
+        m.map(|m| Record::new(kind::KEY).with(field::KEY, &words_payload(&m)))
+    };
+    let seed = key(test_seeds()[0].words).and_then(|r| store.insert(id, r));
+    let loose = key(WORDS).and_then(|r| store.insert(id, r));
+    let (Some(seed), Some(loose)) = (seed, loose) else {
+        panic!("inserted")
+    };
+    store.insert(
+        id,
+        Record::new(kind::WALLET)
+            .with(field::WALLET, savings().as_bytes())
+            .with(field::WALLET_NAME, b"Savings"),
+    );
+    assert_eq!(
+        edit::apply(&mut store, c, net, id, Edit::ToggleLoad(seed)),
+        Err(Refused::LoadsWithWallet)
+    );
+    assert_eq!(
+        edit::apply(&mut store, c, net, id, Edit::ToggleLoad(loose)),
+        Ok(Made::LoadToggled)
+    );
+}
