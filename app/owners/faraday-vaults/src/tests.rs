@@ -305,6 +305,14 @@ fn a_close_without_sealing_closes_every_vault_and_is_answered_at_once() {
     let mut state = start(&view);
     let id = kept_open(&mut state, "a.kdbx");
     assert!(state.open.store.set_passphrase(id, SecretText::of("new")));
+    // The Lock sheet names it (past the ceiling), which is what Lock without saving lets go.
+    state.open.edited(id);
+    state.open.store.lower_limit(1);
+    let _ = seen(Vaults::notice(
+        &mut state,
+        &faraday_kernel::Notice::Facts(faraday_kernel::FactsChanged::Time),
+        &cx,
+    ));
     let fx = seen(Vaults::update(
         &mut state,
         Msg::Given(
@@ -330,12 +338,17 @@ fn a_close_without_sealing_closes_every_vault_and_is_answered_at_once() {
 
 /// A Light vault, made for the tests that open one.
 fn made_file() -> Vec<u8> {
+    made_file_of(7)
+}
+
+/// A Light vault of its own identifier.
+fn made_file_of(id: u8) -> Vec<u8> {
     use faraday_crypto::Zeroizing;
     use faraday_keys::job::StretchJob;
     use faraday_keys::vault::SEAL_RANDOM_LEN;
     use faraday_text::secret::SecretText;
     StretchJob::make(
-        [7; 16],
+        [id; 16],
         Text::of("t"),
         faraday_vault::Cost {
             memory_kib: 64 * 1024,
@@ -420,19 +433,23 @@ fn the_lock_sheet_reads_the_vault_that_will_not_fit() {
     );
 }
 
-/// Invariant: a vault whose last seal ran out of memory is named by the Lock sheet with what it needs until the vault changes, and then is read again like any other.
+/// Invariant: a vault whose last seal ran out of memory, changed by a new passphrase alone or by edits, is named by the Lock sheet with what it needs until the vault changes, and then is read again like any other.
 /// Regression: after a memory stop the sheet named nothing and offered only the Lock that failed the same way every press.
 /// Owner: app
 #[test]
 fn a_vault_short_of_memory_is_named_until_it_changes() {
     use faraday_kernel::vaults::Read;
     use faraday_kernel::{FactsChanged, Notice};
+    use faraday_text::secret::SecretText;
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = start(&view);
     let id = kept_open(&mut state, "a.kdbx");
-    state.open.edited(id);
-    state.open.ran_short(&Text::of("a.kdbx"), 900);
+    // Changed by a new passphrase alone: no record was edited.
+    assert!(state.open.store.set_passphrase(id, SecretText::of("new")));
+    // The seal stopped for memory; the composite takes it from the seal after the step.
+    state.seal.ran_short(id, 900);
+    super::update::remember_short(&mut state);
     let read = |state: &mut State| {
         let _ = seen(Vaults::notice(
             state,
@@ -444,8 +461,9 @@ fn a_vault_short_of_memory_is_named_until_it_changes() {
     assert_eq!(state.lock_blocks().len(), 1);
     assert_eq!(state.lock_blocks()[0].short, Some(900));
     assert!(state.lock_blocks()[0].over.is_none());
-    // Edited again: the vault is as new, the shortfall is forgotten.
-    state.open.edited(id);
+    assert!(state.open.named(id));
+    // Changed again: the vault is as new, the shortfall is forgotten.
+    assert!(state.open.store.set_passphrase(id, SecretText::of("newer")));
     read(&mut state);
     assert!(state.lock_blocks().is_empty());
 }
@@ -481,4 +499,56 @@ fn a_stopped_lock_leaves_no_page_for_a_vault_it_sealed_and_closed() {
     let _ = seen(Vaults::notice(&mut state, &Notice::LockStopped, &cx));
     assert!(state.contents.listed().is_empty());
     assert!(!state.contents.is_up() && vaults::Read::current(&state).is_none());
+}
+
+/// Invariant: a Lock without saving after a stop for memory lets go only the vault the sheet named and still seals the other changed vault, which asks the session for its randomness.
+/// Regression: Lock without saving closed every changed vault as lost, so the vault short of memory took a sealable one's changes with it.
+/// Owner: app
+#[test]
+fn a_lock_without_saving_lets_go_the_named_vault_and_seals_the_other() {
+    use faraday_kernel::{FactsChanged, Notice};
+    use faraday_text::secret::SecretText;
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_seeded()
+        .with_answers(faraday_kernel::session::ANSWER_POOL);
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let a = kept_open(&mut state, "a.kdbx");
+    assert!(state.open.store.set_passphrase(a, SecretText::of("new")));
+    // A second vault, from a second file.
+    let second = faraday_vault_unlock::Opened {
+        stretched: faraday_keys::job::StretchJob::open(made_file_of(8), SecretText::of("abc"))
+            .run(faraday_app_test::test_compute()),
+        file: faraday_kernel::FileId::minted(2),
+        name: Text::of("b.kdbx"),
+        key_file: None,
+    };
+    assert!(crate::update::keep(&mut state, second).is_ok());
+    let b = state.open.each()[1].id;
+    state.open.edited(b);
+    state.seal.ran_short(a, 900);
+    super::update::remember_short(&mut state);
+    let _ = seen(Vaults::notice(
+        &mut state,
+        &Notice::Facts(FactsChanged::Time),
+        &cx,
+    ));
+    let fx = seen(Vaults::update(
+        &mut state,
+        Msg::Given(
+            ChangeId {
+                generation: 0,
+                n: 1,
+            },
+            AnyChange::Vaults(Change::Close(Close {
+                seal: false,
+                idle: false,
+            })),
+        ),
+        &cx,
+    ));
+    assert!(state.open.store.vault_id(a).is_none());
+    assert!(state.open.store.vault_id(b).is_some());
+    assert!(fx.dones.is_empty() && fx.changes.len() == 1);
 }

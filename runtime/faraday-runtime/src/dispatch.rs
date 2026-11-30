@@ -294,10 +294,8 @@ impl<R: Root> Runtime<R> {
     fn job<M: Message>(&mut self, from: Part, job: Job<M>, wrap: fn(M) -> Addr<R>) {
         let parts = job.into_parts();
         let generation = self.gen_of(from);
-        // A job a part starts once the scope is ending is dropped; one started while it locks is
-        // set aside with the queued ones, to run if the lock stops (05 §7.2).
-        let aside = self.winding_down() && !parts.seal && generation != 0;
-        if aside && self.phase != Phase::Locking {
+        // A job a part starts once the scope locks or ends is dropped, unstarted (R16).
+        if self.winding_down() && !parts.seal && generation != 0 {
             return;
         }
         let id = self.replies.job_id(generation);
@@ -309,24 +307,22 @@ impl<R: Root> Runtime<R> {
         let run = parts.run;
         let seal = parts.seal;
         self.pool.clock(self.clock.now_ms);
-        let queued = Queued {
-            id,
-            part: from,
-            kind: parts.kind,
-            quiet: parts.quiet,
-            seal: parts.seal,
-            run: Box::new(move |compute| Answered {
+        self.pool.submit(
+            lane,
+            Queued {
                 id,
                 part: from,
-                seal,
-                message: Box::new(wrap(run(compute))),
-            }),
-        };
-        if aside {
-            self.pool.park(lane, queued);
-        } else {
-            self.pool.submit(lane, queued);
-        }
+                kind: parts.kind,
+                quiet: parts.quiet,
+                seal: parts.seal,
+                run: Box::new(move |compute| Answered {
+                    id,
+                    part: from,
+                    seal,
+                    message: Box::new(wrap(run(compute))),
+                }),
+            },
+        );
     }
 
     /// `Fx::Out`: handled as 05 §1.1 says.

@@ -72,7 +72,15 @@ impl Feature for VaultList {
                 state.pending.clear();
             }
             Notice::Hide => faraday_kernel::AtLock::hide(&mut state.create),
-            Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
+            // A make whose job a lock stopped is over: the job was dropped or its answer is, so the
+            // page does not wait for it (`main`'s `job_locked`). One still waiting for its
+            // randomness is answered after the stop.
+            Notice::LockStopped => {
+                if state.pending.phrase.is_none() {
+                    state.making = None;
+                }
+            }
+            Notice::Shared(_) | Notice::Facts(_) => {}
         }
         Effects::none()
     }

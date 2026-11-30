@@ -55,6 +55,7 @@ fn open(store: &mut OpenVaults, file: &[u8], changed: bool) -> Target {
         id,
         name: Text::of("a.kdbx"),
         edits: usize::from(changed),
+        named: false,
     }
 }
 
@@ -317,7 +318,9 @@ fn a_lock_without_saving_closes_everything_unwritten() {
     let cx = view.ctx();
     let mut store = OpenVaults::default();
     let kept = open(&mut store, &made_file(7), false);
-    let changed = open(&mut store, &made_file(8), true);
+    let mut changed = open(&mut store, &made_file(8), true);
+    // The Lock sheet named it.
+    changed.named = true;
     let mut state = State::new(Outcomes::default());
     let next = run::begin_lock(
         &mut state,
@@ -606,7 +609,16 @@ fn a_vault_that_will_not_fit_stops_the_lock_before_any_seal() {
     let again = run::begin_lock(
         &mut state,
         &mut store,
-        vec![first, second],
+        vec![
+            Target {
+                named: true,
+                ..first
+            },
+            Target {
+                named: true,
+                ..second
+            },
+        ],
         false,
         false,
         close(),
@@ -692,8 +704,8 @@ fn a_vault_sealed_before_the_failing_one_is_closed_and_the_failing_one_stays_ope
 /// Owner: app
 #[test]
 fn a_persons_lock_that_ran_short_of_memory_leaves_the_vault_to_be_named() {
-    let (mut state, ..) = failed_in_a_lock(Why::Memory(900), false);
-    assert_eq!(state.take_short(), Some((Text::of("a.kdbx"), 900)));
+    let (mut state, _, targets, _) = failed_in_a_lock(Why::Memory(900), false);
+    assert_eq!(state.take_short(), Some((targets[0].id, 900)));
     assert_eq!(state.take_short(), None);
     let (mut state, ..) = failed_in_a_lock(Why::Memory(900), true);
     assert_eq!(state.take_short(), None);
@@ -762,4 +774,51 @@ fn a_seal_that_gave_no_file_stops_the_lock_or_is_tried_again_without_the_memory_
     let (mut state, mut store, target) = begin(true, false);
     let next = run::job_failed(&mut state, &mut store, target, Error::Memory(900), &cx);
     assert!(matches!(next, Next::Stop(_, s) if s.why == Why::Memory(900)));
+}
+
+/// Invariant: a Lock without saving lets go only the vaults the sheet named and still seals every other changed vault; a past-the-ceiling vault the sheet did not name still stops it before any seal.
+/// Regression: Lock without saving closed every changed vault as lost, so a vault short of memory took a second, sealable vault's changes with it.
+/// Owner: app
+#[test]
+fn a_lock_without_saving_lets_go_only_the_vaults_the_sheet_named() {
+    let view = TestView::device().with_seeded();
+    let cx = view.ctx();
+    let mut store = OpenVaults::default();
+    let mut named = open(&mut store, &made_file(1), true);
+    named.named = true;
+    let mut other = open(&mut store, &made_file(2), true);
+    other.name = Text::of("b.kdbx");
+    let mut state = State::new(Outcomes::default());
+    let next = run::begin_lock(
+        &mut state,
+        &mut store,
+        vec![named.clone(), other.clone()],
+        false,
+        false,
+        close(),
+        &cx,
+    );
+    // A went; B is drawn for.
+    assert!(matches!(next, Next::Draw(_)));
+    assert!(store.vault_id(named.id).is_none() && store.vault_id(other.id).is_some());
+    assert_eq!(state.outcomes()[0].how, How::Lost(Why::Declined));
+
+    // An unnamed vault past the ceiling stops the lock before anything is let go or sealed.
+    let mut store = OpenVaults::default();
+    let mut named = open(&mut store, &made_file(1), true);
+    named.named = true;
+    let other = open(&mut store, &made_file(2), true);
+    store.lower_limit(1);
+    let mut state = State::new(Outcomes::default());
+    let next = run::begin_lock(
+        &mut state,
+        &mut store,
+        vec![named.clone(), other],
+        false,
+        false,
+        close(),
+        &cx,
+    );
+    assert!(matches!(next, Next::Stop(..)));
+    assert!(store.vault_id(named.id).is_some());
 }

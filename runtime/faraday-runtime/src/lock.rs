@@ -206,9 +206,9 @@ impl<R: Root> Runtime<R> {
             self.queue.push(Item::Msg(addr));
         }
         self.notify(Pending::Stopped);
-        // What the lock set aside goes on: the jobs it held back run, and what answered while it
-        // went is given to the parts that asked.
-        self.pool.resume_parked();
+        // What answered the parts' asks and changes while the lock went is given to the parts that
+        // asked. Jobs are not: those queued or running when the lock began were stopped, as
+        // `main`'s `job_locked` reset them, and each part ends its wait on `LockStopped`.
         for addr in core::mem::take(&mut self.held) {
             self.queue.push(Item::Owed(addr));
         }
@@ -269,7 +269,6 @@ impl<R: Root> Runtime<R> {
             return;
         }
         // The lock goes on: what it set aside is dropped.
-        self.pool.drop_parked();
         self.held.clear();
         // Step 5.
         let mut carried = Carried::empty();
@@ -305,7 +304,6 @@ impl<R: Root> Runtime<R> {
         self.scope.end = Some((end, Step::Hide));
         self.hide_scope(true);
         self.pool.stop_all(false, true);
-        self.pool.drop_parked();
         self.held.clear();
         self.queue.push(Item::Wind);
     }

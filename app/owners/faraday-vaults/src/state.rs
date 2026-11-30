@@ -33,6 +33,8 @@ pub struct Open {
     read: Vec<(VaultId, u64, usize)>,
     /// The vaults a sealing Lock cannot seal, as read (`main`'s `cannot_seal`).
     blocks: Vec<LockBlock>,
+    /// The vaults `blocks` names, by handle.
+    blocked: Vec<VaultId>,
     /// The session's random answers the seals of the changed vaults take.
     answers: usize,
     /// The vaults whose last seal ran out of memory, with the MiB it needed, the store's version
@@ -50,6 +52,16 @@ impl Open {
     /// Whether a vault is open.
     pub fn is_open(&self) -> bool {
         !self.each.is_empty()
+    }
+
+    /// Whether the Lock sheet names vault `id`, as read: a Lock without saving lets it go.
+    pub(crate) fn named(&self, id: VaultId) -> bool {
+        self.blocked.contains(&id)
+    }
+
+    /// The session's random answers the seals of the changed vaults take, as read.
+    pub(crate) fn answers(&self) -> usize {
+        self.answers
     }
 
     /// Whether open vault `id` holds changes a seal would write: an edit not taken back, or a
@@ -90,6 +102,7 @@ impl Open {
             return;
         }
         self.blocks.clear();
+        self.blocked.clear();
         self.answers = 0;
         // A memory shortfall is kept only while the vault is as it was.
         let each = &self.each;
@@ -108,15 +121,18 @@ impl Open {
             if let Some(n) = self.store.uuid_bytes(id) {
                 self.answers += SEAL_RANDOM_LEN.div_ceil(32) + usize::from(n > 0);
             }
-            if edits == 0 {
-                continue;
-            }
+            // A memory shortfall comes first: a vault changed only by a new passphrase or memory
+            // step has no edits and is still the likeliest to run short.
             if let Some(s) = self.short.iter().find(|s| s.0 == id) {
                 self.blocks.push(LockBlock {
                     name,
                     over: None,
                     short: Some(s.1),
                 });
+                self.blocked.push(id);
+                continue;
+            }
+            if edits == 0 {
                 continue;
             }
             let over = match faraday_vault_seal::cannot_seal(&self.store, c, id) {
@@ -129,16 +145,17 @@ impl Open {
                 over,
                 short: None,
             });
+            self.blocked.push(id);
         }
         self.read = now;
     }
 
-    /// A seal of the vault opened from `file` ran out of memory and needs `mib`: kept until the
+    /// A seal of vault `id` ran out of memory and needs `mib`: kept until the
     /// vault changes.
-    pub(crate) fn ran_short(&mut self, file: &Text, mib: u32) {
-        if let Some(o) = self.each.iter().find(|o| o.file == *file) {
-            let entry = (o.id, mib, self.store.version(o.id), o.changes);
-            self.short.retain(|s| s.0 != o.id);
+    pub(crate) fn ran_short(&mut self, id: VaultId, mib: u32) {
+        if let Some(o) = self.each.iter().find(|o| o.id == id) {
+            let entry = (id, mib, self.store.version(id), o.changes);
+            self.short.retain(|s| s.0 != id);
             self.short.push(entry);
         }
         self.read.clear();
@@ -182,6 +199,7 @@ impl AtLock for Open {
         self.each.clear();
         self.read.clear();
         self.blocks.clear();
+        self.blocked.clear();
         self.answers = 0;
         self.short.clear();
     }

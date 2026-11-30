@@ -69,7 +69,15 @@ impl Feature for VaultUnlock {
             // A stick arriving empties the passphrase and its copy (KEYS.md §2, "Transient
             // input"); a press under way before the job is ended, its answers dropped as stale.
             Notice::Facts(FactsChanged::Sticks) => stick_arrived(state, cx),
-            Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
+            // An unlock whose job a lock stopped is over: its answer is dropped, and it must not
+            // open its vault after the stop (`main`'s `job_locked`).
+            Notice::LockStopped => {
+                if state.stage == Stage::Job {
+                    state.running = None;
+                    state.end_press();
+                }
+            }
+            Notice::Shared(_) | Notice::Facts(_) => {}
         }
         Effects::none()
     }

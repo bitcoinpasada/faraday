@@ -89,9 +89,9 @@ impl Feature for Vaults {
 }
 
 /// A vault a person's lock stopped at for want of memory is remembered with what it needs.
-fn remember_short(state: &mut State) {
-    if let Some((file, mib)) = state.seal.take_short() {
-        state.open.ran_short(&file, mib);
+pub(crate) fn remember_short(state: &mut State) {
+    if let Some((id, mib)) = state.seal.take_short() {
+        state.open.ran_short(id, mib);
     }
 }
 
@@ -119,6 +119,14 @@ fn forget_closed(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match change {
         AnyChange::Vaults(Change::Close(close)) => {
+            // The seals wait for randomness: every changed vault may go (`main`'s `seal_waits`).
+            let waits = {
+                let need = state.open.answers();
+                need > 0
+                    && (!cx.view.session.seeded()
+                        || cx.view.session.answers()
+                            < need.min(faraday_kernel::session::ANSWER_POOL))
+            };
             let targets = state
                 .open
                 .each()
@@ -127,6 +135,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                     id: o.id,
                     name: o.file.clone(),
                     edits: o.changes,
+                    named: !close.seal && (waits || state.open.named(o.id)),
                 })
                 .collect();
             let fx = faraday_vault_seal::lock(

@@ -111,9 +111,10 @@ pub(crate) fn begin_lock(
             Next::Nothing
         }
         None => {
-            if seal && !idle {
+            if !idle {
                 for t in &targets {
-                    if t.edits == 0
+                    if t.named
+                        || t.edits == 0
                         || store.vault_id(t.id).is_none()
                         || store.read_only(t.id).is_some()
                     {
@@ -124,7 +125,7 @@ pub(crate) fn begin_lock(
                             Cannot::Over(n) => Why::Full(n),
                             Cannot::Unwritable => Why::CannotWrite,
                         };
-                        return stop(state, close, t.name.clone(), why);
+                        return stop(state, close, t.id, t.name.clone(), why);
                     }
                 }
             }
@@ -167,13 +168,13 @@ pub(crate) fn begin_one(
 
 /// The run ends here: the vault named stays open with its changes, the rest are not met, and
 /// the lock is stopped.
-fn stop(state: &mut State, close: ChangeId, name: Text, why: Why) -> Next {
+fn stop(state: &mut State, close: ChangeId, id: VaultId, name: Text, why: Why) -> Next {
     // A person's lock that ran short of memory is remembered with the vault, so that the Lock
     // sheet names it and offers Lock without saving.
     if let Why::Memory(mib) = why
         && !state.run.as_ref().is_some_and(|r| r.idle)
     {
-        state.short = Some((name.clone(), mib));
+        state.short = Some((id, mib));
     }
     state.run = None;
     state.outcomes.push(Outcome {
@@ -222,8 +223,8 @@ pub(crate) fn advance(state: &mut State, store: &mut OpenVaults, cx: &Ctx<'_>) -
             });
             continue;
         }
-        // A Lock without saving lets the changes go.
-        if !run.seal {
+        // A Lock without saving lets go the vaults the sheet named and seals the rest.
+        if !run.seal && target.named {
             store.close(id);
             state.outcomes.push(Outcome {
                 name: target.name,
@@ -270,7 +271,7 @@ pub(crate) fn fail(state: &mut State, target: Target, why: Why) -> Option<Next> 
             Some(Next::Nothing)
         }
         Some(close) if !idle || matches!(why, Why::Memory(_)) => {
-            Some(stop(state, close, target.name, why))
+            Some(stop(state, close, target.id, target.name, why))
         }
         Some(_) => {
             state.outcomes.push(Outcome {
@@ -367,6 +368,7 @@ pub(crate) fn sealed(state: &mut State, store: &mut OpenVaults, done: Done, cx: 
                     id,
                     name: name.clone(),
                     edits,
+                    named: false,
                 });
             }
             Next::Put {
@@ -374,7 +376,18 @@ pub(crate) fn sealed(state: &mut State, store: &mut OpenVaults, done: Done, cx: 
                 bytes: Bytes::new(bytes),
             }
         }
-        Err(e) => job_failed(state, store, Target { id, name, edits }, e, cx),
+        Err(e) => job_failed(
+            state,
+            store,
+            Target {
+                id,
+                name,
+                edits,
+                named: false,
+            },
+            e,
+            cx,
+        ),
     }
 }
 

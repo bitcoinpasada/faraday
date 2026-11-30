@@ -980,11 +980,13 @@ fn the_sessions_entropy_answers_are_delivered_while_the_scope_is_locking() {
     assert_eq!(take_log(), ["session:Entropy(true)"]);
 }
 
-/// Invariant: What a part was waiting for when a lock began (an ask's answer, a job it had queued or started) is set aside, and a lock that stops gives it back, so no part waits for ever; a lock that goes on drops it.
-/// Regression: A part that asked something just before a Lock that stopped at a vault never heard the answer, so Create refused every press and Unlock stayed on its working line until the next lock.
+/// Invariant: An ask's answer that comes while the scope locks is given back to the part if the lock stops and dropped if it goes on; a job queued when the lock began is dropped and never runs after a stop.
+/// Regression: A part that asked something just before a Lock that stopped never heard the answer and waited for ever; or a queued Unlock ran after an idle lock stopped and opened its vault on a device left alone.
 /// Owner: runtime
 #[test]
-fn a_lock_that_stops_gives_back_what_the_parts_were_waiting_for() {
+fn a_lock_that_stops_gives_back_answers_and_runs_no_job_it_dropped() {
+    use crate::pool::{Answered, JobId, Lane, Queued};
+    use crate::queue::Part;
     let lock = Lock {
         seal: true,
         idle: false,
@@ -994,19 +996,40 @@ fn a_lock_that_stops_gives_back_what_the_parts_were_waiting_for() {
     take_log();
     runtime.phase = Phase::Locking;
     runtime.scope.lock = Some((lock, crate::lock::Step::Seal));
-    // A job started while the scope locks is set aside; the ask's answer comes meanwhile.
-    send(&mut runtime, Addr::App(Msg::Job));
     runtime.event(Event::Answer(ids[0], Answer::Memory(Some(9))));
     assert_eq!(take_log(), Vec::<String>::new());
-    assert!(runtime.pool.take_inline().is_none());
-
     runtime.settle_with(|runtime| runtime.lock_stopped());
     assert!(take_log().iter().any(|l| l == "app:Mem(3, Some(9))"));
-    let _ = runtime.run_inline();
-    assert!(take_log().iter().any(|l| l == "app:Fan"));
     assert!(runtime.held.is_empty());
 
-    // A lock that goes on drops them.
+    // A job queued when the lock began is dropped by it: a lock that stops does not run it.
+    let mut runtime = started(Device::new());
+    let generation = runtime.generation;
+    let id = JobId { generation, n: 9 };
+    runtime.pool.submit(
+        Lane::Light,
+        Queued {
+            id,
+            part: Part::App,
+            kind: JobKind("test.job"),
+            quiet: false,
+            seal: false,
+            run: Box::new(move |_| Answered {
+                id,
+                part: Part::App,
+                seal: false,
+                message: Box::new(Addr::<Device>::App(Msg::Fan)),
+            }),
+        },
+    );
+    STOP_CLOSE.set(true);
+    runtime.settle_with(|runtime| runtime.begin_lock(lock));
+    STOP_CLOSE.set(false);
+    assert_eq!(runtime.phase(), Phase::Running);
+    let _ = runtime.run_inline();
+    assert!(!take_log().iter().any(|l| l == "app:Fan"));
+
+    // A lock that goes on drops the answers.
     let mut runtime = device_that_ends_its_process();
     let ids = asked(&send(&mut runtime, Addr::App(Msg::Ask)));
     take_log();

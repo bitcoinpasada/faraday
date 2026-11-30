@@ -131,24 +131,14 @@ impl LaneState {
         }
     }
 
-    /// Takes out the queued jobs `drop_it` names, and asks the running one to stop if `stop_it`
-    /// does. The queued ones taken out are given back.
-    fn stop_where(
-        &mut self,
-        drop_it: impl Fn(&Queued) -> bool,
-        stop_it: impl Fn(&Busy) -> bool,
-    ) -> Vec<Queued> {
-        let (taken, kept): (VecDeque<Queued>, VecDeque<Queued>) =
-            core::mem::take(&mut self.waiting)
-                .into_iter()
-                .partition(|job| drop_it(job));
-        self.waiting = kept;
+    /// Drops the queued jobs `drop_it` names, and asks the running one to stop if `stop_it` does.
+    fn stop_where(&mut self, drop_it: impl Fn(&Queued) -> bool, stop_it: impl Fn(&Busy) -> bool) {
+        self.waiting.retain(|job| !drop_it(job));
         if let Some(busy) = &self.busy
             && stop_it(busy)
         {
             busy.signal.stop.store(true, Ordering::Release);
         }
-        taken.into()
     }
 }
 
@@ -158,9 +148,6 @@ pub(crate) struct Pool {
     light: LaneState,
     /// `Workers::Inline`'s jobs, in the order given: run on the root's thread between events.
     inline: VecDeque<Queued>,
-    /// The queued jobs a lock set aside, in the order they were queued: given back to their lanes
-    /// if the lock stops, dropped if it goes on (05 §7.2).
-    parked: Vec<(Lane, Queued)>,
     answers: Receiver<Answered>,
     next: u32,
     now_ms: u64,
@@ -183,7 +170,6 @@ impl Pool {
             heavy,
             light,
             inline: VecDeque::new(),
-            parked: Vec::new(),
             answers,
             next: 0,
             now_ms: 0,
@@ -224,10 +210,10 @@ impl Pool {
         self.inline
             .retain(|job| !(job.part == part && job.kind == kind));
         for state in [&mut self.heavy, &mut self.light] {
-            drop(state.stop_where(
+            state.stop_where(
                 |job| job.part == part && job.kind == kind,
                 |busy| busy.part == part && busy.kind == kind,
-            ));
+            );
         }
     }
 
@@ -235,47 +221,14 @@ impl Pool {
     /// to stop. A job of generation 0 belongs to the part outside the scope and is left alone
     /// unless `whole`, the end of the process.
     pub(crate) fn stop_all(&mut self, keep_seals: bool, whole: bool) {
-        // A lock sets the queued jobs aside, so that a lock that stops can give them back; an end
-        // drops them.
-        let park = keep_seals && !whole;
-        let dropped = |job: &Queued| (whole || job.id.generation != 0) && !(keep_seals && job.seal);
-        let (gone, kept): (VecDeque<Queued>, VecDeque<Queued>) = core::mem::take(&mut self.inline)
-            .into_iter()
-            .partition(|job| dropped(job));
-        self.inline = kept;
-        if park {
-            self.parked
-                .extend(gone.into_iter().map(|job| (Lane::Light, job)));
-        }
-        for (lane, state) in [
-            (Lane::Heavy, &mut self.heavy),
-            (Lane::Light, &mut self.light),
-        ] {
-            let taken = state.stop_where(
-                |job| dropped(job),
+        self.inline
+            .retain(|job| !(whole || job.id.generation != 0) || (keep_seals && job.seal));
+        for state in [&mut self.heavy, &mut self.light] {
+            state.stop_where(
+                |job| (whole || job.id.generation != 0) && !(keep_seals && job.seal),
                 |busy| (whole || busy.id.generation != 0) && !(keep_seals && busy.seal),
             );
-            if park {
-                self.parked.extend(taken.into_iter().map(|job| (lane, job)));
-            }
         }
-    }
-
-    /// A lock stopped: the jobs it set aside are queued again, in the order they were.
-    pub(crate) fn resume_parked(&mut self) {
-        for (lane, job) in core::mem::take(&mut self.parked) {
-            self.submit(lane, job);
-        }
-    }
-
-    /// A job a part started while the scope locks: set aside with the queued ones.
-    pub(crate) fn park(&mut self, lane: Lane, job: Queued) {
-        self.parked.push((lane, job));
-    }
-
-    /// A lock goes on: the jobs it set aside are dropped.
-    pub(crate) fn drop_parked(&mut self) {
-        self.parked.clear();
     }
 
     /// Whether a job of the scope is still running, a seal included; generation 0's are not the
@@ -439,17 +392,10 @@ impl<R: Root> Runtime<R> {
         let current = generation == 0
             || (generation == self.generation && self.phase != crate::runtime::Phase::Closed);
         let served = generation == 0 || !self.winding_down() || answer.seal;
-        if self.phase == crate::runtime::Phase::Ended || !current {
-            return;
-        }
-        // A job's answer that comes while the scope locks is kept for a lock that stops
-        // (05 §7.2); while it ends, it is dropped.
-        let held = !served && self.phase == crate::runtime::Phase::Locking;
-        if !served && !held {
+        if self.phase == crate::runtime::Phase::Ended || !current || !served {
             return;
         }
         match answer.message.downcast::<Addr<R>>() {
-            Ok(addr) if held => self.held.push(*addr),
             Ok(addr) => self.queue.push(Item::Owed(*addr)),
             Err(_) => self.fault("a job's answer of another root"),
         }

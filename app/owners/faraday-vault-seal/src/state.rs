@@ -14,6 +14,10 @@ pub struct Target {
     pub name: Text,
     /// The edits of the vault not taken back (the vault area's count).
     pub edits: usize,
+    /// In a lock that does not seal (Lock without saving or without sealing): the Lock sheet
+    /// named this vault, or the seals wait for randomness, so it is let go. Every other changed
+    /// vault is still sealed (`main`'s `lock_named`).
+    pub named: bool,
 }
 
 /// The seals of one lock, or of one vault, waiting and running (`main`'s `SealRun`). Holds no
@@ -25,7 +29,8 @@ pub(crate) struct Run {
     pub(crate) running: Option<Target>,
     /// The runtime's `Close`, answered once when the queue is empty (05 §7.2 step 3).
     pub(crate) close: Option<ChangeId>,
-    /// Whether the lock seals (a Lock without saving closes without writing).
+    /// Whether the lock seals. A lock that does not (Lock without saving) lets go only the
+    /// vaults it names (`Target::named`) and seals the rest.
     pub(crate) seal: bool,
     /// The lock is the idle timer's: no one is there to ask, so what cannot be sealed is let go.
     pub(crate) idle: bool,
@@ -46,7 +51,7 @@ pub struct State {
     /// The vault a person's lock stopped at for want of memory, and the MiB it needs, until the
     /// vault owner has taken it (`main`'s `Stuck::Short`).
     #[lock(public)]
-    pub(crate) short: Option<(Text, u32)>,
+    pub(crate) short: Option<(VaultId, u32)>,
     #[lock(public)]
     pub(crate) last: Outcomes,
 }
@@ -70,8 +75,16 @@ impl State {
 
     /// The vault a person's lock just stopped at for want of memory, with the MiB it needs: taken
     /// once, by the vault owner, which keeps it until the vault changes.
-    pub fn take_short(&mut self) -> Option<(Text, u32)> {
+    pub fn take_short(&mut self) -> Option<(VaultId, u32)> {
         self.short.take()
+    }
+
+    /// A seal of vault `id` ran out of memory and needs `mib`: what a person's lock that stopped
+    /// there leaves (`run::stop`), for a test of the composite's wiring to leave without a worker
+    /// that can run short.
+    #[doc(hidden)]
+    pub fn ran_short(&mut self, id: VaultId, mib: u32) {
+        self.short = Some((id, mib));
     }
 
     /// What this lock did so far.

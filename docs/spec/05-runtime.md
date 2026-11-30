@@ -404,11 +404,12 @@ Once a lock or an end of the scope has begun (§7), the scope's orders and asks 
 until the scope is dropped. What is delivered to a top state meanwhile is R16's rule (§5.4): what
 serves `Close`, every answer of generation 0, and, in a lock (not an end), the session's entropy
 answers, which refill the pool the seals draw from (a seal takes five answers a vault, six with new entries, so a pool
-that could not refill would stop the fifth vault's seal). Whatever else comes while a lock goes
-(a job's answer, an ask's, a change's) is set aside, and so is a job that is queued or starts; if
-the lock stops (step 3) the jobs run and the answers are delivered, so no part is left waiting for
-one; if it goes on (step 5), they are dropped and wiped as they drop. While an end is under way a
-new job of the scope that is not a seal is dropped at once, unstarted, and so is every answer.
+of twenty-six that could not refill would stop the sixth vault's seal). The answers to a part's asks and
+changes that come while a lock goes are set aside; if the lock stops (step 3) they are delivered,
+so no part is left waiting for one; if it goes on (step 5), they are dropped and wiped as they
+drop. Jobs are not: a job queued, running or started while a lock goes is dropped or stopped and
+its answer dropped, whether or not the lock stops, as `main`'s `job_locked` reset them. Whatever is
+under way while an end is, is dropped.
 
 ## 4. View and Ctx
 
@@ -539,12 +540,14 @@ running one has its stop flag set, and its answer, when it returns, is handled a
 
 - **Rule R16.** No job's input outlives the scope that made it (A28). When the scope ends, by a
   lock that ends the process or one that does not, by an end or by the Starter's Close, the
-  runtime drops every queued job of it (at a lock, but a seal), sets the stop flag of every running
+  runtime drops every queued job of it (at a lock, but a seal; a job a part starts meanwhile too), sets the stop flag of every running
   one (at a lock, but a seal's), and waits until each has returned. While the scope is `Locking` or `Ending`, one rule
   says what is delivered: what serves `Close` (the vault owner's asks, changes and seal jobs,
   their answers and `Done`s, and `Close`'s own `Done`, which the runtime reads), and every answer
-  of generation 0. Every other answer and job answer of the scope is dropped unread and wipes as it
-  drops, so its inputs (a signing job's keys behind the key store's `Arc`, a typed passphrase, a
+  of generation 0. Every job answer of the scope is dropped unread and wipes as it drops, and
+  so is every other answer while the scope ends; while it locks, an ask's or a change's answer is
+  set aside, given back to its part if the lock stops (§7.2 step 3) and dropped and wiped at step 4
+  if it goes on. So its inputs (a signing job's keys behind the key store's `Arc`, a typed passphrase, a
   MuSig2 round) are gone before the next scope is built, and nothing handled after the hide puts a
   secret back on the screen. This replaces `main`'s rebuild, in which the old app's worker thread
   ran its job to the end beside the new app (`faraday/faraday-core/src/worker.rs`, inventory
@@ -562,6 +565,10 @@ The runtime knows the running camera stream: the `AskId` of the `camera::On` ans
   `Root::fact` sees it, and its bytes wipe as they drop (P21). At the start of a lock the runtime
   itself appends `Order::CameraOff` if a stream runs. Held by a test of the runtime: a frame after
   `CameraOff` reaches no feature.
+  **Open:** a camera `Started` answer that comes while a lock goes is held, not registered, and
+  given back after a stop with `scope.stream` still none; the next lock then sends no `CameraOff`
+  and the stream outlives it. The scanner's feature must register the stream when it is given
+  back, and a held `Started` that is dropped must order `CameraOff`, before it lands.
 
 ## 6. The memo
 
@@ -600,8 +607,11 @@ On `Top::Lock(lock)` from a state of the scope, the phase becomes `Locking`, and
    stream runs (R17); every `Input` is dropped from now on. The frame after this event is painted
    whole, and the motion state of every component is dropped, so no pixel and no fade image of the
    screen before the hide stays in the runtime's frame.
-2. **Stop.** Every queued job of the scope but a seal is dropped; every running one but a seal is
-   asked to stop (R16). A seal of one vault already running (a passphrase change, a vault made in
+2. **Stop.** Every queued job of the scope but a seal is dropped and never runs, even if the lock
+   stops, as `main`'s `job_locked` reset in-flight work; every running one but a seal is
+   asked to stop and its answer is dropped (R16). A part whose job this ended ends its wait on
+   `Notice::LockStopped` (Create's make, Unlock). Asks' and changes' answers that come meanwhile
+   are kept for a stop. A seal of one vault already running (a passphrase change, a vault made in
    a flow) runs to its end, so its vault is sealed first and the lock then goes on (inventory
    `features/lock.md`).
 3. **Seal.** The runtime gives the vault owner the change `vaults::Close { seal: lock.seal }`,
@@ -728,7 +738,7 @@ through `StepFlow::carry`, which the kernel's blanket impl forwards (03 §9.1).
 | moved, `any_mode` | the runtime | that this lock was a move (`Top::ModeMove`); nothing else | the runtime, which sets `View::started` to `Moved` (§7.5) |
 
 **Built:** the vault owner's seal at a lock (`faraday-vault-seal`, driven by `faraday-vaults` for the runtime's `Close`): every changed open vault is sealed one at a time on the heavy lane (`Job::seal`) from one session `Draw`, the file goes to the Outbox under a name no held file has, the vault closes when the Outbox has it, `Close` is answered when the last is met, and what became of each vault (sealed with its count and digest, closed unwritten, lost and why) is carried as `vault-seal.sealed`; a lock the person asked for stops at a vault it cannot seal (no seed, a short or refused draw, a full or unwritable vault, memory, a refused put) with it open, and the Lock sheet names a vault past the ceiling and the seals waiting for randomness; an idle lock lets such a vault go, or stops for memory after sealing again without a new memory step.
-**Open:** the Locked sheet's vault lines (the carried outcomes are read into `faraday_vault_seal::State::last`, not yet through `vaults::Read`); the `vault-summaries` entry with seal counts, older-copy warnings and `PLAN_ANSWERS` (`seals.rs`, `summaries.rs`, `plan_store.rs`); the signed-amount and nonce records written at a seal (`AMOUNTS`, `NONCES`); the memory check before a seal (`seal_refusal`: the job's own refusal stands in); a seal that replaces an earlier copy of the same vault in the Outbox (a `FileView` has no digest: a taken name gets `-2`); the five-minute limit on a seal (the runtime's bound); the passphrase and memory dialogs and the lock of one vault after them; the vault card's Lock (the list draws files, not open vaults); the working line while a seal runs; the Locked sheet's line for a dropped memory step (carried, not drawn); a camera stream started while a lock goes and answered after a stop is not registered with the runtime (its frames are dropped until the scanner is left).
+**Open:** the Locked sheet's vault lines (the carried outcomes are read into `faraday_vault_seal::State::last`, not yet through `vaults::Read`); the `vault-summaries` entry with seal counts, older-copy warnings and `PLAN_ANSWERS` (`seals.rs`, `summaries.rs`, `plan_store.rs`); the signed-amount and nonce records written at a seal (`AMOUNTS`, `NONCES`); the memory check before a seal (`seal_refusal`: the job's own refusal stands in); a seal that replaces an earlier copy of the same vault in the Outbox (a `FileView` has no digest: a taken name gets `-2`); the five-minute limit on a seal (the runtime's bound); the passphrase and memory dialogs and the lock of one vault after them; the vault card's Lock (the list draws files, not open vaults); the working line while a seal runs; the Locked sheet's line for a dropped memory step (carried, not drawn); the camera stream held across a stop (§5.5 Open).
 
 **Open:** `main`'s checked-wallets entry (`memory/mod.rs:419-430`, key `checked-wallets`: the wallets whose check passed, which stay checked across a lock). A wallet's identity that is the same across builds exists: `WalletView::policy.id()` is the content-derived `WalletId` (`faraday-bip`, `to_hex`/`from_hex`), the value `main` carries, and the session already sets `WalletView::checked`. What is missing is the session putting the ids of its checked wallets in its `carry` and marking them again after its `start`, or when a wallet is added. The wallet's descriptor is not carried: its xpubs would cross a lock that wipes the wallet, which `main` keeps only as a hash.
 
@@ -982,7 +992,7 @@ pub struct KeptImage<'a> { pub id: ComponentId, pub taken_at: u64, pub secret: b
 | R11, R12, R15 | stale and wrong answers of asks, changes and jobs dropped and wiped | a runtime test with a test allocator |
 | R13 | an owner's own slot in its `View` is empty | the borrow checker; the runtime |
 | R14 | the clean latch is the process's | a runtime test; the stick adapter |
-| R16 | no job's input outlives its scope; what a locking or ending scope is delivered | a runtime test with a job that blocks until stopped |
+| R16 | no job's input outlives its scope; what a locking or ending scope is delivered (a job dropped at a lock for good, an ask's answer given back after a stop) | a runtime test with a job that blocks until stopped |
 | R17 | facts of a stopped stream dropped | a runtime test |
 | R18 | not used (R5 holds the memo's entries) | |
 | R19, R20 | the lock's order; the frame cleared before the scope drops | a runtime test over a recording root; the buffer type |
