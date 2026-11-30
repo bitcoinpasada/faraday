@@ -410,6 +410,8 @@ macro_rules! words_vault {
     load_sheet_load_count: "Load {}",
     /// Two counts joined, "2 wallets and 1 key". `{}`: each.
     load_sheet_and: "{} and {}",
+    /// Said when a key's Load is pressed before the self-test has passed.
+    vault_load_after_selftest: "Keys load once the self-test has passed",
     /// Title of the sheet of seeds an open vault keeps with no
     /// passphrase, from a wallet short of a key (F62).
     pass_seeds_title: "Seeds with no passphrase stored",

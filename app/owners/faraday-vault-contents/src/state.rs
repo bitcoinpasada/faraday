@@ -5,7 +5,9 @@ use faraday_text::Text;
 use faraday_text::secret::SecretText;
 use faraday_vault::records::{field, kind};
 
+use crate::load::{Load, PassSeeds, Run};
 use crate::msg::Secret;
+use faraday_pass_field::State as PassField;
 
 /// Where a person is inside the vaults open: which vault, which kind, which item, what is typed
 /// in the search box. Nothing here is a secret; a lock leaves none of it.
@@ -166,6 +168,60 @@ impl Secret {
     }
 }
 
+/// A passphrase being typed for a key record's load: the field, and the record it is for. Never
+/// kept past the press that loads, or the page.
+pub(crate) struct Prompt {
+    pub(crate) pass: PassField,
+    pub(crate) vault: VaultId,
+    pub(crate) record: usize,
+}
+
+/// Loading into the session: the Load sheet, the sheet of seeds with no passphrase, the
+/// passphrase typed, and the load under way.
+#[derive(Default)]
+pub(crate) struct Loads {
+    pub(crate) sheet: Option<Load>,
+    pub(crate) pass_seeds: Option<PassSeeds>,
+    pub(crate) prompt: Option<Prompt>,
+    pub(crate) run: Option<Run>,
+    /// The loads started so far: an answer of another is stale.
+    pub(crate) n: u32,
+}
+
+impl Loads {
+    /// The page is left: nothing of a load is kept, a job's answer will find none to answer.
+    pub(crate) fn drop_all(&mut self) {
+        let n = self.n;
+        *self = Loads::default();
+        self.n = n;
+    }
+}
+
+impl AtLock for Loads {
+    fn holds(&self) -> Holds {
+        Holds {
+            kept: false,
+            typed: self
+                .prompt
+                .as_ref()
+                .is_some_and(|p| AtLock::holds(&p.pass).typed),
+            session: false,
+            asks_first: None,
+        }
+    }
+
+    /// The eye of a passphrase being typed closes; what was typed stays.
+    fn hide(&mut self) {
+        if let Some(p) = self.prompt.as_mut() {
+            AtLock::hide(&mut p.pass);
+        }
+    }
+
+    fn at_lock(&mut self) {
+        self.drop_all();
+    }
+}
+
 /// What the contents page holds: where the person is, and the secrets on show. A lock wipes both.
 #[derive(AtLock)]
 pub struct State {
@@ -173,6 +229,8 @@ pub struct State {
     pub(crate) place: Place,
     #[lock(shown)]
     pub(crate) secrets: Secrets,
+    #[lock(kept)]
+    pub(crate) loads: Loads,
 }
 
 impl State {
@@ -180,6 +238,7 @@ impl State {
         State {
             place: Place::default(),
             secrets: Secrets::default(),
+            loads: Loads::default(),
         }
     }
 
@@ -218,9 +277,14 @@ impl State {
         self.place.notes_ok = false;
     }
 
-    /// Whether a secret is on show (for a test and the Lock sheet).
+    /// Whether a secret is on show, or a passphrase is typed (for a test and the Lock sheet).
     pub fn holds_a_secret(&self) -> bool {
-        self.secrets.any()
+        self.secrets.any() || AtLock::holds(&self.loads).typed
+    }
+
+    /// Whether the Load sheet, or the sheet of seeds kept with no passphrase, is up.
+    pub fn sheet_is_up(&self) -> bool {
+        self.loads.sheet.is_some() || self.loads.pass_seeds.is_some()
     }
 
     /// A form, a prompt, a saving panel or signing is up over the item: the page shows no secret.
@@ -236,6 +300,10 @@ impl State {
     /// Whether a secret of record `i` of the vault shown may be on show now: the page is up on
     /// that record's own page and nothing is put over it.
     pub(crate) fn secrets_allowed(&self, record: usize) -> bool {
-        self.is_up() && self.place.item == Some(record) && !self.place.aside
+        self.is_up()
+            && self.place.item == Some(record)
+            && !self.place.aside
+            && !self.sheet_is_up()
+            && self.loads.prompt.is_none()
     }
 }

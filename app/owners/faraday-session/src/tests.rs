@@ -1757,3 +1757,214 @@ fn a_session_holding_anything_the_restart_loses_is_not_moved() {
         Ok(session::Followed::Moves(Network::Testnet))
     );
 }
+
+/// A vault holding the words of [`WORDS`] as a key record, loaded for `network` as a vault's load
+/// job works it out.
+fn vault_load(network: faraday_bip::keys::Network) -> faraday_keys::job::KeysLoaded {
+    use faraday_crypto::Zeroizing;
+    use faraday_keys::job::StretchJob;
+    use faraday_keys::vault::{OpenVaults, SEAL_RANDOM_LEN};
+    use faraday_vault::records::{field, kind, words_payload};
+    use faraday_vault::{Cost, Record};
+    let c = faraday_app_test::test_compute();
+    let made = StretchJob::make(
+        [7; 16],
+        faraday_text::Text::of("t"),
+        Cost {
+            memory_kib: 64 * 1024,
+            passes: 3,
+            lanes: faraday_vault::file::LANES,
+        },
+        SecretText::of("abc"),
+        Zeroizing::new([9; SEAL_RANDOM_LEN]),
+        None,
+    )
+    .run(c)
+    .into_made()
+    .unwrap_or_default();
+    let mut store = OpenVaults::default();
+    let Ok((vault, _)) = store.adopt(StretchJob::open(made, SecretText::of("abc")).run(c)) else {
+        panic!("the vault file opens")
+    };
+    let Ok(m) = faraday_keys::words::parse(c, faraday_bip::bip39::Language::English, WORDS) else {
+        panic!("the words parse")
+    };
+    store.insert(
+        vault,
+        Record::new(kind::KEY).with(field::KEY, &words_payload(&m)),
+    );
+    let at: std::collections::BTreeSet<usize> =
+        store.records(vault).of(kind::KEY).map(|(i, _)| i).collect();
+    store
+        .load_job(c, network, vault, &at, &Default::default())
+        .run(c)
+}
+
+/// Invariant: The keys a vault's load worked out come in under handles, once each: a key already
+/// held, a stick attached and a load worked out on another network each leave the keys as they
+/// were and say why.
+/// Regression: The load adds a key twice, past a stick, or on a session of another network, or
+/// hands back no handle for the key it added.
+/// Owner: app
+#[test]
+fn a_vaults_loaded_keys_come_in_once_and_the_refusals_stand() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+
+    let fx = give(
+        &mut state,
+        &cx,
+        1,
+        Change::AddLoaded(session::AddLoaded(vault_load(
+            faraday_bip::keys::Network::Mainnet,
+        ))),
+    );
+    let [(_, Done::Session(session::Done::AddLoaded(Ok(loaded))))] = fx.dones.as_slice() else {
+        panic!("the load was answered")
+    };
+    assert_eq!(loaded.keys.len(), 1);
+    assert!(loaded.refused.is_empty());
+    assert_eq!(state.keys().len(), 1);
+
+    // The same key again: left out as held, nothing added.
+    let fx = give(
+        &mut state,
+        &cx,
+        2,
+        Change::AddLoaded(session::AddLoaded(vault_load(
+            faraday_bip::keys::Network::Mainnet,
+        ))),
+    );
+    let [(_, Done::Session(session::Done::AddLoaded(Ok(again))))] = fx.dones.as_slice() else {
+        panic!("the load was answered")
+    };
+    assert!(again.keys.is_empty());
+    assert!(matches!(again.refused.as_slice(), [Refusal::Duplicate(_)]));
+    assert_eq!(state.keys().len(), 1);
+
+    // Another network than the session's: no key, and the answer says so.
+    let mut other = started(&view);
+    let fx = give(
+        &mut other,
+        &cx,
+        3,
+        Change::AddLoaded(session::AddLoaded(vault_load(
+            faraday_bip::keys::Network::Testnet,
+        ))),
+    );
+    let [(_, Done::Session(session::Done::AddLoaded(Ok(wrong))))] = fx.dones.as_slice() else {
+        panic!("the load was answered")
+    };
+    assert!(wrong.keys.is_empty());
+    assert!(matches!(
+        wrong.refused.as_slice(),
+        [Refusal::Network { .. }]
+    ));
+    assert_eq!(other.keys().len(), 0);
+
+    // A stick attached: left out.
+    let mut stuck = started(&view);
+    stuck.store.set_stick(Some("stick"));
+    let fx = give(
+        &mut stuck,
+        &cx,
+        4,
+        Change::AddLoaded(session::AddLoaded(vault_load(
+            faraday_bip::keys::Network::Mainnet,
+        ))),
+    );
+    let [(_, Done::Session(session::Done::AddLoaded(Ok(none))))] = fx.dones.as_slice() else {
+        panic!("the load was answered")
+    };
+    assert!(none.keys.is_empty());
+    assert!(matches!(
+        none.refused.as_slice(),
+        [Refusal::StickAttached(_)]
+    ));
+    assert_eq!(stuck.keys().len(), 0);
+}
+
+/// The open vaults a view reads: one store.
+struct Shelf(faraday_keys::vault::OpenVaults);
+
+impl faraday_kernel::vaults::Read for Shelf {
+    fn open(&self) -> &faraday_keys::vault::OpenVaults {
+        &self.0
+    }
+    fn current(&self) -> Option<faraday_keys::vault::VaultId> {
+        None
+    }
+    fn edits(&self) -> faraday_kernel::Edits {
+        faraday_kernel::Edits::NONE
+    }
+}
+
+/// Invariant: one codex32 string typed of a two-share set loads the key when an open vault keeps
+/// the set's other string, and is refused (as one string of a set that needs two) with no vault
+/// open.
+/// Regression: the open vaults' strings are left out of the count, so a set a person holds
+/// across the vault and the page cannot be loaded, or a vault's strings of another seed join it.
+/// Owner: app
+#[test]
+fn a_codex32_string_typed_joins_the_open_vaults_strings_of_its_set() {
+    use faraday_crypto::Zeroizing;
+    use faraday_keys::job::StretchJob;
+    use faraday_keys::vault::{OpenVaults, SEAL_RANDOM_LEN};
+    use faraday_vault::records::{field, kind};
+    use faraday_vault::{Cost, Record};
+    let c = faraday_app_test::test_compute();
+    let made = StretchJob::make(
+        [7; 16],
+        faraday_text::Text::of("t"),
+        Cost {
+            memory_kib: 64 * 1024,
+            passes: 3,
+            lanes: faraday_vault::file::LANES,
+        },
+        SecretText::of("abc"),
+        Zeroizing::new([9; SEAL_RANDOM_LEN]),
+        None,
+    )
+    .run(c)
+    .into_made()
+    .unwrap_or_default();
+    let mut store = OpenVaults::default();
+    let Ok((vault, _)) = store.adopt(StretchJob::open(made, SecretText::of("abc")).run(c)) else {
+        panic!("the vault file opens")
+    };
+    let fp = fingerprint_of_seed(&hex("d1808e096b35b209ca12132b264662a5"));
+    store.insert(
+        vault,
+        Record::new(kind::CODEX32_SHARE)
+            .with(
+                field::CODEX32_STRING,
+                b"ms12namecacdefghjklmnpqrstuvwxyz023ftr2gdzmpy6pn",
+            )
+            .with(field::CODEX32_KEY, &fp.0),
+    );
+    let with_vault = TestView::device().with_vaults(Box::new(Shelf(store)));
+    let cx = with_vault.ctx();
+    let mut state = started(&with_vault);
+    let done = add_shares(
+        &mut state,
+        &cx,
+        1,
+        &["ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm"],
+    );
+    assert!(matches!(done, session::Done::AddKey(Ok(_))));
+    assert_eq!(state.keys().first().map(|k| k.fingerprint), Some(fp));
+
+    // The same string with no vault open is one string of a set that needs two.
+    let bare = TestView::device();
+    let cx = bare.ctx();
+    let mut state = started(&bare);
+    let done = add_shares(
+        &mut state,
+        &cx,
+        1,
+        &["ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm"],
+    );
+    assert!(matches!(done, session::Done::AddKey(Err(_))));
+    assert!(state.keys().is_empty());
+}

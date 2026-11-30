@@ -1,0 +1,630 @@
+//! The updates of a load: the sheet's presses, the job that works the keys out, the session's
+//! answers and what is said when it is done. `main`'s `load_sheet_act`, `vault_load_record`,
+//! `pass_seed_try`, `load_job::start`, `loaded` and `vault_load_wallets`.
+
+use std::collections::BTreeSet;
+
+use faraday_kernel::session::{AddKept, AddLoaded, Loaded, WalletSource};
+use faraday_kernel::{Ctx, Effects, Job, WalletId};
+use faraday_keys::Refusal;
+use faraday_keys::job::{KeysJob, KeysLoaded};
+use faraday_keys::vault::VaultId;
+use faraday_pass_field::{Kind, State as PassField};
+use faraday_text::Text;
+use faraday_vault::records::{field, kind};
+
+use crate::load::{Load, PassSeed, PassSeeds, Run};
+use crate::said::{Said, Why};
+use crate::state::{Prompt, State};
+use crate::{LOAD, Msg, Out};
+
+/// The vault a load press is for: the sheet's, else the one shown.
+fn vault_of(state: &State, sheet: bool) -> Option<VaultId> {
+    if sheet {
+        state.loads.sheet.as_ref().map(|l| l.vault)
+    } else {
+        state.current()
+    }
+}
+
+/// A vault was kept: its Load sheet is offered when it holds something the session lacks.
+pub(crate) fn offer(state: &mut State, id: VaultId, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let store = cx.view.vaults.open();
+    let version = store.version(id);
+    let found: &[_] = match state.place.found.vault {
+        Some((v, ver)) if v == id && ver == version => &state.place.found.keys,
+        _ => &[],
+    };
+    let s = &faraday_strings::EN;
+    state.loads.sheet = Load::open(cx.compute, &cx.view, id, &state.place.each, found, s);
+    Effects::none()
+}
+
+/// A press of the sheet or of a record's own Load.
+pub(crate) fn pressed(state: &mut State, press: crate::Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    use crate::Press as P;
+    match press {
+        P::LoadTick(r) => tick(state, r, cx),
+        P::LoadPassphrase(r, n) => {
+            if let Some(load) = state.loads.sheet.as_mut() {
+                let view = load.view(&cx.view);
+                let known = view
+                    .cards
+                    .iter()
+                    .flat_map(|c| c.seeds.iter())
+                    .chain(view.keys.iter())
+                    .any(|s| s.record == r && n < s.passphrases.len());
+                if known {
+                    load.choice.insert(r, n);
+                }
+            }
+        }
+        P::LoadTickAll => {
+            if let Some(load) = state.loads.sheet.as_mut() {
+                let view = load.view(&cx.view);
+                if view.any_ticked() {
+                    load.ticked.clear();
+                } else {
+                    load.ticked.extend(view.tickable_records());
+                }
+            }
+        }
+        P::LoadTicked => {
+            if !cx.view.facts.may_load_keys() || state.loads.run.is_some() {
+                return Effects::none();
+            }
+            let Some(load) = state.loads.sheet.as_ref() else {
+                return Effects::none();
+            };
+            let view = load.view(&cx.view);
+            if !view.any_ticked() {
+                return Effects::none();
+            }
+            let set = view.to_load();
+            return start(state, cx, &set, Start::sheet());
+        }
+        P::LoadNotNow => state.loads.sheet = None,
+        P::Load => return load_selected(state, cx),
+        P::LoadWithPassphrase => prompt_selected(state, cx),
+        P::Pass(p) => {
+            if let Some(prompt) = state.loads.prompt.as_mut() {
+                let _ = faraday_pass_field::update(
+                    &mut prompt.pass,
+                    faraday_pass_field::Msg::Press(p),
+                    cx,
+                );
+            }
+        }
+        P::PassLoad => return load_with_passphrase(state, cx),
+        P::PassCancel => {
+            state.loads.prompt = None;
+        }
+        P::SeedPick(k) => pick_seed(state, k),
+        P::OpenKey | P::BackUp | P::Convert => return opens(state, press, cx),
+        P::OpenWallet => return open_wallet(state, cx),
+        _ => {}
+    }
+    Effects::none()
+}
+
+/// A tick on a wallet's card or a key of the Keys card.
+fn tick(state: &mut State, r: usize, cx: &Ctx<'_>) {
+    let Some(load) = state.loads.sheet.as_mut() else {
+        return;
+    };
+    let view = load.view(&cx.view);
+    if !view.tickable_records().contains(&r) {
+        return;
+    }
+    // A card's own tick replaces its seeds' ticks alone.
+    for c in view.cards.iter().filter(|c| c.record == r) {
+        for s in &c.seeds {
+            load.ticked.remove(&s.record);
+        }
+    }
+    let was = view.cards.iter().any(|c| c.record == r && c.ticked)
+        || view.keys.iter().any(|k| k.record == r && k.ticked);
+    if was {
+        load.ticked.remove(&r);
+    } else {
+        load.ticked.insert(r);
+    }
+}
+
+/// What a load starts with.
+#[derive(Clone, Default)]
+pub(crate) struct Start {
+    sheet: bool,
+    open: bool,
+    wanted: Vec<faraday_bip::keys::Fingerprint>,
+    wallet_name: Text,
+    from_seeds: bool,
+}
+
+impl Start {
+    fn sheet() -> Start {
+        Start {
+            sheet: true,
+            ..Start::default()
+        }
+    }
+}
+
+/// Costs the store read into a job and a parse of each wallet record in `set`. A load of the
+/// records `set` names of the vault: its keys are stretched in a job, and its wallets come in
+/// once the keys are in (no job for wallets alone).
+fn start(state: &mut State, cx: &Ctx<'_>, set: &BTreeSet<usize>, how: Start) -> Effects<Msg, Out> {
+    if !cx.view.facts.may_load_keys() || state.loads.run.is_some() {
+        return Effects::none();
+    }
+    let Some(id) = vault_of(state, how.sheet) else {
+        return Effects::none();
+    };
+    let store = cx.view.vaults.open();
+    let mut wallets = Vec::new();
+    for (i, r) in store.records(id).of(kind::WALLET) {
+        if !set.contains(&i) {
+            continue;
+        }
+        let Some(text) = r.public_text(field::WALLET) else {
+            continue;
+        };
+        if let Ok(policy) = faraday_intake::wallet::read_wallet(cx.compute, text) {
+            let name = match r.public_text(field::WALLET_NAME) {
+                Some(n) if !n.trim().is_empty() => Text::of(n),
+                _ => Text::of(faraday_strings::EN.vaults_wallet),
+            };
+            wallets.push((policy, name));
+        }
+    }
+    let chosen = state
+        .loads
+        .sheet
+        .as_ref()
+        .filter(|_| how.sheet)
+        .map(|l| l.choice.clone())
+        .unwrap_or_default();
+    let job = store.load_job(cx.compute, cx.view.mode.network, id, set, &chosen);
+    begin(state, cx, id, job, wallets, how)
+}
+
+fn begin(
+    state: &mut State,
+    cx: &Ctx<'_>,
+    id: VaultId,
+    job: KeysJob,
+    wallets: Vec<(faraday_bip::policy::WalletPolicy, Text)>,
+    how: Start,
+) -> Effects<Msg, Out> {
+    state.loads.n = state.loads.n.wrapping_add(1);
+    let n = state.loads.n;
+    let empty = job.is_empty();
+    state.loads.run = Some(Run {
+        n,
+        vault: id,
+        version: cx.view.vaults.open().version(id),
+        wallets,
+        sheet: how.sheet,
+        open: how.open,
+        wanted: how.wanted,
+        wallet_name: how.wallet_name,
+        from_seeds: how.from_seeds,
+        key_fp: None,
+        wallet_refused: None,
+        keys_in: 0,
+        wallets_in: 0,
+        waiting: 0,
+        refused: None,
+        opened: None,
+    });
+    if empty {
+        return add_wallets(state, cx);
+    }
+    Effects::none().job(Job::new(LOAD, (job, n), work).heavy())
+}
+
+fn work((job, n): (KeysJob, u32), c: &faraday_crypto::work::Compute) -> Msg {
+    Msg::Worked(n, Box::new(job.run(c)))
+}
+
+/// The job's answer, on the main thread. Dropped, and wiped, where the vault is no longer open as
+/// it was or the load is not the one asked for.
+pub(crate) fn worked(
+    state: &mut State,
+    n: u32,
+    loaded: KeysLoaded,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    let still = state.loads.run.as_ref().is_some_and(|r| {
+        r.n == n
+            && cx.view.vaults.open().version(r.vault) == r.version
+            && state.place.each.iter().any(|e| e.0 == r.vault)
+    });
+    if !still {
+        if state.loads.run.as_ref().is_some_and(|r| r.n == n) {
+            state.loads.run = None;
+        }
+        return Effects::none();
+    }
+    let Some(run) = state.loads.run.as_ref() else {
+        return Effects::none();
+    };
+    // A passphrase typed for a wallet's missing key loads only a key the wallet lacks; any other
+    // key it gives loads nothing and the field says which it gave (`pass_seed_try`).
+    if !run.wanted.is_empty() {
+        let got = loaded.fingerprints();
+        if let Some(fp) = got.iter().find(|f| !run.wanted.contains(f)) {
+            let said = Said::NotAKey {
+                got: *fp,
+                wallet: run.wallet_name.clone(),
+            };
+            state.loads.run = None;
+            return Effects::none().note(said);
+        }
+    }
+    Effects::none().change(AddLoaded(loaded), n, Msg::Added)
+}
+
+/// The session's answer to the keys.
+pub(crate) fn added(
+    state: &mut State,
+    n: u32,
+    done: Result<Loaded, Refusal>,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    let card = matches!(cx.view.facts.medium, faraday_port::values::Medium::SdCard);
+    let Some(run) = state.loads.run.as_mut().filter(|r| r.n == n) else {
+        return Effects::none();
+    };
+    match done {
+        Ok(l) => {
+            run.keys_in = l.keys.len();
+            run.key_fp = l
+                .keys
+                .last()
+                .and_then(|k| cx.view.session.key(*k))
+                .map(|k| k.fingerprint);
+            run.refused = l.refused.first().map(|e| Why::of(e, card));
+        }
+        Err(e) => run.refused = Some(Why::of(&e, card)),
+    }
+    add_wallets(state, cx)
+}
+
+/// The wallets of the load come in, after its keys, through the session's named way (F254): every
+/// refusal before the sheet stands.
+fn add_wallets(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some(run) = state.loads.run.as_mut() else {
+        return Effects::none();
+    };
+    let wallets = std::mem::take(&mut run.wallets);
+    run.waiting = wallets.len();
+    let n = run.n;
+    if wallets.is_empty() {
+        return finish(state, cx);
+    }
+    let from = vault_name(state, state.loads.run.as_ref().map(|r| r.vault));
+    let mut fx = Effects::none();
+    for (policy, name) in wallets {
+        fx = fx.change(
+            AddKept {
+                policy,
+                name: Some(name.clone()),
+                source: WalletSource::Vault(from.clone()),
+            },
+            (n, name),
+            kept_msg,
+        );
+    }
+    fx
+}
+
+fn kept_msg((n, name): (u32, Text), done: Result<WalletId, Refusal>) -> Msg {
+    Msg::Kept(n, name, done)
+}
+
+fn vault_name(state: &State, id: Option<VaultId>) -> Text {
+    id.and_then(|id| state.place.each.iter().find(|e| e.0 == id))
+        .map(|e| e.1.clone())
+        .unwrap_or_default()
+}
+
+/// The session's answer to a wallet of the load.
+pub(crate) fn kept(
+    state: &mut State,
+    n: u32,
+    name: Text,
+    done: Result<WalletId, Refusal>,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    let card = matches!(cx.view.facts.medium, faraday_port::values::Medium::SdCard);
+    let Some(run) = state.loads.run.as_mut().filter(|r| r.n == n) else {
+        return Effects::none();
+    };
+    run.waiting = run.waiting.saturating_sub(1);
+    match done {
+        Ok(id) => {
+            run.wallets_in += 1;
+            run.opened = Some(id);
+        }
+        // A kept MuSig2 wallet two of whose keys are one seed's, or a wallet with a loaded key's
+        // fingerprint and another xpub, is left out, and the note says why; any other refusal is
+        // silent (`silent_refused`).
+        Err(e @ (Refusal::MuSigOneSeed | Refusal::NotYourKey(_) | Refusal::NotBackedUp(_))) => {
+            run.wallet_refused = Some((name, Why::of(&e, card)));
+        }
+        Err(_) => {}
+    }
+    if run.waiting == 0 {
+        finish(state, cx)
+    } else {
+        Effects::none()
+    }
+}
+
+/// The load is done: the sheet closes, a wallet it was asked to open is opened, and the note says
+/// what came in or why not.
+fn finish(state: &mut State, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some(run) = state.loads.run.take() else {
+        return Effects::none();
+    };
+    if run.sheet {
+        state.loads.sheet = None;
+    }
+    state.loads.prompt = None;
+    if run.from_seeds {
+        state.loads.pass_seeds = None;
+    }
+    let from = vault_name(state, Some(run.vault));
+    let (keys, wallets) = (run.keys_in, run.wallets_in);
+    let said = match (run.wallet_refused, run.refused) {
+        (Some((name, why)), _) => Some(Said::Refused {
+            wallet: Some(name),
+            why,
+            keys,
+            wallets,
+            from,
+        }),
+        (None, Some(why)) if keys == 0 && wallets == 0 => Some(Said::Refused {
+            wallet: None,
+            why,
+            keys,
+            wallets,
+            from,
+        }),
+        (None, _) if keys == 1 && wallets == 0 && run.key_fp.is_some() => {
+            run.key_fp.map(Said::KeyLoaded)
+        }
+        (None, _) if keys + wallets > 0 && !run.open => Some(Said::Loaded {
+            keys,
+            wallets,
+            from,
+        }),
+        _ => None,
+    };
+    let mut fx = Effects::none();
+    if let Some(said) = said {
+        fx = fx.note(said);
+    }
+    if run.open
+        && let Some(id) = run.opened
+    {
+        fx = fx.out(Out::OpenWallet(id));
+    }
+    fx
+}
+
+/// The key or wallet record on the page, with its vault.
+fn selected(state: &State, cx: &Ctx<'_>) -> Option<(VaultId, usize, u8)> {
+    let id = state.shown()?;
+    let i = state.place.item?;
+    let k = cx.view.vaults.open().records(id).get(i)?.kind();
+    Some((id, i, k))
+}
+
+/// "Load into session" on a key's page.
+fn load_selected(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    match selected(state, cx) {
+        Some((_, i, kind::KEY)) => start(state, cx, &BTreeSet::from([i]), Start::default()),
+        _ => Effects::none(),
+    }
+}
+
+/// "Open in Wallets" on a wallet's page: the record's wallet comes in with no sheet (it is the
+/// person's own, sealed by them: F254), and Wallets opens on it.
+pub(crate) fn open_wallet(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    match selected(state, cx) {
+        Some((_, i, kind::WALLET)) => start(
+            state,
+            cx,
+            &BTreeSet::from([i]),
+            Start {
+                open: true,
+                ..Start::default()
+            },
+        ),
+        _ => Effects::none(),
+    }
+}
+
+/// "Load with a passphrase" on a key's page: a field to type its passphrase in.
+fn prompt_selected(state: &mut State, cx: &Ctx<'_>) {
+    if !cx.view.facts.may_load_keys() {
+        return;
+    }
+    let Some((vault, record, kind::KEY)) = selected(state, cx) else {
+        return;
+    };
+    let reads = state
+        .place
+        .found
+        .of(vault, cx.view.vaults.open().version(vault), record)
+        .is_some_and(|k| k.2.is_some());
+    let stored = cx
+        .view
+        .vaults
+        .open()
+        .records(vault)
+        .get(record)
+        .is_some_and(|r| r.has(field::KEY_PASSPHRASE));
+    if reads && !stored {
+        state.loads.prompt = Some(Prompt {
+            pass: PassField::new(Kind::Bip39),
+            vault,
+            record,
+        });
+    }
+}
+
+/// Load with the passphrase typed: the key it gives loads only where the load allows it; the
+/// passphrase is taken at the press and never kept.
+fn load_with_passphrase(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    if !cx.view.facts.may_load_keys() || state.loads.run.is_some() {
+        return Effects::none();
+    }
+    let Some(prompt) = state.loads.prompt.take() else {
+        return Effects::none();
+    };
+    if prompt.pass.is_empty() {
+        state.loads.prompt = Some(prompt);
+        return Effects::none();
+    }
+    let (wanted, wallet_name, from_seeds) = match state.loads.pass_seeds.as_ref() {
+        Some(p) => (p.missing.clone(), p.wallet_name.clone(), true),
+        None => (Vec::new(), Text::new(), false),
+    };
+    let store = cx.view.vaults.open();
+    let Some(job) = store.passphrase_job(
+        cx.compute,
+        cx.view.mode.network,
+        prompt.vault,
+        prompt.record,
+        prompt.pass.secret().as_str(),
+    ) else {
+        return Effects::none();
+    };
+    // The field is wiped as it drops; what the job holds wipes with the job.
+    drop(prompt.pass);
+    begin(
+        state,
+        cx,
+        prompt.vault,
+        job,
+        Vec::new(),
+        Start {
+            wanted,
+            wallet_name,
+            from_seeds,
+            ..Start::default()
+        },
+    )
+}
+
+/// A seed of the sheet of seeds with no passphrase is picked: its field comes up.
+fn pick_seed(state: &mut State, k: usize) {
+    let Some(p) = state.loads.pass_seeds.as_mut() else {
+        return;
+    };
+    let Some(seed) = p.seeds.get(k) else {
+        return;
+    };
+    p.picked = Some(k);
+    state.loads.prompt = Some(Prompt {
+        pass: PassField::new(Kind::Bip39),
+        vault: seed.vault,
+        record: seed.record,
+    });
+}
+
+/// A wallet is short of a key: the seeds the open vaults keep with no passphrase are listed.
+/// Costs a fingerprint for each key record and a parse of each wallet record, once.
+pub(crate) fn offer_seeds(state: &mut State, wallet: WalletId, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some(w) = cx.view.session.wallet(wallet) else {
+        return Effects::none();
+    };
+    let keys = cx.view.session.keys();
+    let held = |fp: faraday_bip::keys::Fingerprint| keys.all().any(|k| k.fingerprint == fp);
+    let missing: Vec<_> = w
+        .policy
+        .keys()
+        .iter()
+        .filter_map(|k| k.fingerprint())
+        .filter(|f| !held(*f))
+        .collect();
+    let store = cx.view.vaults.open();
+    let network = cx.view.mode.network;
+    let mut seeds = Vec::new();
+    for (id, name) in &state.place.each {
+        // The fingerprints the vault's wallets name: such a key loads with its wallet.
+        let in_wallet: Vec<_> = store
+            .records(*id)
+            .of(kind::WALLET)
+            .filter_map(|(_, r)| r.public_text(field::WALLET))
+            .filter_map(|t| faraday_intake::wallet::read_wallet(cx.compute, t).ok())
+            .flat_map(|p| {
+                p.keys()
+                    .iter()
+                    .filter_map(|k| k.fingerprint())
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        for (i, r) in store.records(*id).of(kind::KEY) {
+            if r.has(field::KEY_PASSPHRASE) || store.record_word_count(cx.compute, r).is_none() {
+                continue;
+            }
+            let Some((fp, _)) = faraday_keys::vault::key_identity(cx.compute, network, r) else {
+                continue;
+            };
+            if held(fp) || in_wallet.contains(&fp) {
+                continue;
+            }
+            seeds.push(PassSeed {
+                vault: *id,
+                record: i,
+                vault_name: name.clone(),
+                line: crate::load::key_line(fp, r.public_text(field::KEY_LABEL).unwrap_or("")),
+            });
+        }
+    }
+    if !seeds.is_empty() {
+        state.loads.pass_seeds = Some(PassSeeds {
+            wallet_name: w.name.clone(),
+            missing,
+            seeds,
+            picked: None,
+        });
+    }
+    Effects::none()
+}
+
+/// The key's page leads on: Explore, the backup of the wallet it belongs to, Convert. Each is
+/// another area's, named by an `Out`.
+fn opens(state: &State, press: crate::Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some((vault, i, kind::KEY)) = selected(state, cx) else {
+        return Effects::none();
+    };
+    let Some(fp) = state
+        .place
+        .found
+        .of(vault, cx.view.vaults.open().version(vault), i)
+        .and_then(|k| crate::load::parse_fp(k.1.as_str()))
+    else {
+        return Effects::none();
+    };
+    // Only a key the session holds leads on.
+    if !cx.view.session.keys().all().any(|k| k.fingerprint == fp) {
+        return Effects::none();
+    }
+    match press {
+        crate::Press::OpenKey => Effects::none().out(Out::OpenKey(fp)),
+        crate::Press::Convert => Effects::none().out(Out::Convert(fp)),
+        crate::Press::BackUp => cx
+            .view
+            .session
+            .wallets()
+            .iter()
+            .find(|w| w.policy.keys().iter().any(|k| k.fingerprint() == Some(fp)))
+            .map_or_else(Effects::none, |w| Effects::none().out(Out::BackUp(w.id))),
+        _ => Effects::none(),
+    }
+}

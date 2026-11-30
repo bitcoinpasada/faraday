@@ -717,6 +717,28 @@ pub struct KeysLoaded {
     pub(crate) refused: Vec<Refusal>,
 }
 
+impl KeysLoaded {
+    /// The network the keys were worked out on.
+    pub fn network(&self) -> Network {
+        self.network
+    }
+
+    /// The fingerprints of the keys worked out, in the order they are added: public.
+    pub fn fingerprints(&self) -> Vec<Fingerprint> {
+        self.items.iter().map(|k| k.entry.fingerprint()).collect()
+    }
+
+    /// Why a key of the load was left out in the job, the first reason.
+    pub fn first_refusal(&self) -> Option<&Refusal> {
+        self.refused.first()
+    }
+
+    /// Nothing was worked out and nothing left out.
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty() && self.refused.is_empty()
+    }
+}
+
 /// What the keys a load added give at the origin paths of the wallets'
 /// keys ([`KeysJob::check_at`]): public. A wallet key under one of these
 /// fingerprints is checked against it instead of a derivation of its own.

@@ -110,16 +110,37 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         Change::ConfirmWallet(_) if state.moving() => {
             answer(id, session::Done::ConfirmWallet(Err(KeyRefusal::Moving)))
         }
+        Change::AddLoaded(_) if state.moving() => {
+            answer(id, session::Done::AddLoaded(Err(KeyRefusal::Moving)))
+        }
         Change::AddKept(_) if state.moving() => {
             answer(id, session::Done::AddKept(Err(KeyRefusal::Moving)))
         }
         Change::AddKey(add) => {
-            let added = state.store.add(cx.compute, add.key, add.passphrase);
+            let added = state
+                .store
+                .add(cx.compute, add.key, add.passphrase, cx.view.vaults.open());
             let came = added.as_ref().ok().copied();
             let mut fx = answer(id, session::Done::AddKey(added));
             if let Some(key) = came {
                 state.changed();
                 fx = fx.out(said(session::Changed::KeyCame(key)));
+                fx = fx.and(forged(state, cx));
+            }
+            fx
+        }
+        Change::AddLoaded(add) => {
+            let (keys, refused) = state.store.add_loaded(cx.compute, add.0);
+            let came = keys.clone();
+            let mut fx = answer(
+                id,
+                session::Done::AddLoaded(Ok(session::Loaded { keys, refused })),
+            );
+            if !came.is_empty() {
+                state.changed();
+                for key in came {
+                    fx = fx.out(said(session::Changed::KeyCame(key)));
+                }
                 fx = fx.and(forged(state, cx));
             }
             fx

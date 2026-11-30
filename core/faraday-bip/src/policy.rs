@@ -738,6 +738,52 @@ impl WalletPolicy {
         }
     }
 
+    /// The descriptor in the form the same wallet read from a descriptor, a wallet file or a
+    /// multisig config compares equal in: every hardened step written `h`, and a `sortedmulti`'s
+    /// keys in text order (F66). A silent payments wallet is its address with the key and account
+    /// its record states: a record of another fingerprint or account over the same address is
+    /// another wallet.
+    pub fn same_text(&self) -> Text {
+        let descriptor = self.to_descriptor();
+        if let Some(w) = self.silent() {
+            let mut out = Text::of(&descriptor);
+            out.push_str(&w.origin());
+            return out;
+        }
+        const OPEN: &str = "sortedmulti(";
+        let mut out = Text::new();
+        let mut rest: &str = &descriptor;
+        while let Some(at) = rest.find(OPEN) {
+            let args = &rest[at + OPEN.len()..];
+            let Some(end) = args.find(')') else { break };
+            let mut parts: Vec<&str> = args[..end].split(',').collect();
+            // The threshold stays first; only the keys after it are sorted.
+            if parts.len() > 1 {
+                parts[1..].sort_unstable();
+            }
+            out.push_str(&rest[..at + OPEN.len()]);
+            for (i, part) in parts.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                out.push_str(part);
+            }
+            rest = &args[end..];
+        }
+        out.push_str(rest);
+        out
+    }
+
+    /// Whether this is a MuSig2 wallet two of whose keys share a master fingerprint: refused
+    /// wherever a wallet is added.
+    pub fn musig_one_seed(&self) -> bool {
+        if self.template() != Template::MuSig {
+            return false;
+        }
+        let fps: Vec<_> = self.keys().iter().filter_map(|k| k.fingerprint()).collect();
+        fps.iter().enumerate().any(|(i, f)| fps[..i].contains(f))
+    }
+
     /// The descriptor template, with `@i` in place of every key.
     pub fn template_text(&self) -> Text {
         if self.script.is_some() {

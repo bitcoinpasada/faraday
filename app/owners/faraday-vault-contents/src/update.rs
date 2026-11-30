@@ -1,4 +1,3 @@
-use faraday_bip::keys::Network;
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Gate, Notice, Public, View};
 use faraday_keys::session::Reveal;
 use faraday_keys::vault::{VaultId, key_identity};
@@ -8,13 +7,19 @@ use faraday_text::secret::SecretText;
 use faraday_vault::records::kind;
 
 use crate::kinds;
+use crate::loading;
 use crate::msg::Secret;
 use crate::state::{Found, Shown, Waiting};
 use crate::{Msg, Out, Press, State, VaultContents};
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
-pub enum Refusal {}
+pub enum Refusal {
+    /// A stick is attached: keys load with none. True where the medium is a card.
+    Stick(bool),
+    /// The self-test has not passed.
+    NoSelfTest,
+}
 
 impl Feature for VaultContents {
     type State = State;
@@ -29,7 +34,7 @@ impl Feature for VaultContents {
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
             Msg::Press(press) => return pressed(state, press, cx),
-            Msg::Key(key) => typed(state, key),
+            Msg::Key(key) => return typed(state, key, cx),
             Msg::Cleared(gate) => cleared(state, gate, cx),
             Msg::Open(id, name) => {
                 opened(state, id, name);
@@ -46,6 +51,14 @@ impl Feature for VaultContents {
                 find(state, cx);
             }
             Msg::Refresh => find(state, cx),
+            Msg::Offer(id) => {
+                state.hide_secrets();
+                return loading::offer(state, id, cx);
+            }
+            Msg::PassSeeds(wallet) => return loading::offer_seeds(state, wallet, cx),
+            Msg::Worked(n, loaded) => return loading::worked(state, n, *loaded, cx),
+            Msg::Added(n, done) => return loading::added(state, n, done, cx),
+            Msg::Kept(n, name, done) => return loading::kept(state, n, name, done, cx),
         }
         Effects::none()
     }
@@ -67,14 +80,38 @@ impl Feature for VaultContents {
         Effects::none()
     }
 
-    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
-        None
+    /// Loading a key is allowed only once the self-test has passed and never with a stick in the
+    /// way (`main`'s `may_load_keys`): the buttons that load are drawn as refused.
+    fn refuses(_state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
+        let loads = matches!(
+            msg,
+            Msg::Press(
+                Press::LoadTicked
+                    | Press::Load
+                    | Press::LoadWithPassphrase
+                    | Press::PassLoad
+                    | Press::OpenWallet
+            )
+        );
+        if !loads || view.facts.may_load_keys() {
+            return None;
+        }
+        let sticks = &view.facts.sticks;
+        if sticks.attached || !sticks.listed.is_empty() {
+            Some(Refusal::Stick(matches!(
+                view.facts.medium,
+                faraday_port::values::Medium::SdCard
+            )))
+        } else {
+            Some(Refusal::NoSelfTest)
+        }
     }
 }
 
 /// The page is left: no secret on show, nothing chosen, nothing typed.
 fn leave(state: &mut State) {
     state.hide_secrets();
+    state.loads.drop_all();
     state.place.notes_ok = false;
     let p = &mut state.place;
     p.up = false;
@@ -147,7 +184,7 @@ fn find(state: &mut State, cx: &Ctx<'_>) {
     }
     let mut keys = Vec::new();
     for (i, r) in store.records(id).of(kind::KEY) {
-        let Some((fp, _)) = key_identity(cx.compute, Network::Mainnet, r) else {
+        let Some((fp, _)) = key_identity(cx.compute, cx.view.mode.network, r) else {
             continue;
         };
         keys.push((
@@ -198,6 +235,25 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             state.hide_secrets();
         }
         Press::Back => leave(state),
+        Press::LoadTick(_)
+        | Press::LoadPassphrase(..)
+        | Press::LoadTickAll
+        | Press::LoadTicked
+        | Press::LoadNotNow
+        | Press::Load
+        | Press::LoadWithPassphrase
+        | Press::Pass(_)
+        | Press::PassLoad
+        | Press::PassCancel
+        | Press::SeedPick(_)
+        | Press::OpenKey
+        | Press::BackUp
+        | Press::Convert
+        | Press::OpenWallet => {
+            // Something is put over the page: no secret stays on show under it.
+            state.hide_secrets();
+            return loading::pressed(state, press, cx);
+        }
     }
     Effects::none()
 }
@@ -316,9 +372,27 @@ fn cleared(state: &mut State, gate: Gate, cx: &Ctx<'_>) {
 }
 
 /// A key typed in the search box. Every change to the query drops the chosen item.
-fn typed(state: &mut State, key: Key) {
+fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    // A passphrase being typed for a load takes the keys, by its own rule; Enter loads.
+    if state.loads.prompt.is_some() && state.is_up() {
+        if key == Key::Enter {
+            return loading::pressed(state, Press::PassLoad, cx);
+        }
+        if let Some(prompt) = state.loads.prompt.as_mut() {
+            let first = faraday_pass_field::Msg::Press(faraday_pass_field::Press::Box(
+                faraday_pass_field::Which::First,
+            ));
+            let _ = faraday_pass_field::update(&mut prompt.pass, first, cx);
+            let _ = faraday_pass_field::update(
+                &mut prompt.pass,
+                faraday_pass_field::Msg::Key(key, faraday_pass_field::By::Hardware),
+                cx,
+            );
+        }
+        return Effects::none();
+    }
     if !state.place.typing || !state.is_up() {
-        return;
+        return Effects::none();
     }
     let changed = match key {
         Key::Char(c) if !c.is_control() => {
@@ -336,4 +410,5 @@ fn typed(state: &mut State, key: Key) {
         state.place.item = None;
         state.hide_secrets();
     }
+    Effects::none()
 }

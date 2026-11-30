@@ -702,6 +702,8 @@ def _wherever_rules(c, sf, crates, r, port, values_mod):
                 for line in sf.hits("faraday_kernel", ("vaults", "Close")):
                     r.add("A22", f"{sf.where}:{line}", "no application crate but the vault owner's names `vaults::Close`")
             if c.name not in ADD_KEPT_CRATES:
+                for line in sf.hits("faraday_kernel", ("session", "AddLoaded")):
+                    r.add("A22", f"{sf.where}:{line}", "only the session owner and the vault crates name `session::AddLoaded`, the one way a vault's keys come in")
                 for line in sf.hits("faraday_kernel", ("session", "AddKept")):
                     r.add("A22", f"{sf.where}:{line}", "only the session owner, the vault crates and the samples' crate name `session::AddKept`, the one way a wallet comes in past F254's sheet")
     # S6: a root builds no port Event.

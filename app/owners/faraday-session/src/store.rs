@@ -159,6 +159,7 @@ impl Store {
         c: &Compute,
         key: KeyInput,
         passphrase: Option<SecretText>,
+        vaults: &faraday_keys::vault::OpenVaults,
     ) -> Result<KeyId, Refusal> {
         let fp = match key {
             KeyInput::Words(words) => {
@@ -180,7 +181,7 @@ impl Store {
                     }
                 }
             }
-            KeyInput::Shares(shares) => self.add_shares(c, &shares, passphrase.as_ref())?,
+            KeyInput::Shares(shares) => self.add_shares(c, &shares, passphrase.as_ref(), vaults)?,
         };
         let record = self
             .keys
@@ -194,6 +195,38 @@ impl Store {
         Ok(id)
     }
 
+    /// Costs what `Keys::adopt_loaded_derived` costs. The keys a vault's load job worked out
+    /// (`AddLoaded`), each under a handle: the handles of those that joined, and why the others
+    /// were left out. A load worked out on another network than the session's adds none and says
+    /// so, as `main`'s did (fix 6004da064); a key the store refuses (a stick attached, not one of
+    /// the demo's, already held) is left out.
+    pub(crate) fn add_loaded(
+        &mut self,
+        c: &Compute,
+        loaded: faraday_keys::job::KeysLoaded,
+    ) -> (Vec<KeyId>, Vec<Refusal>) {
+        if loaded.network() != self.keys.network() {
+            let refusal = Refusal::Network {
+                offered: loaded.network(),
+                loaded: self.keys.network(),
+            };
+            return (Vec::new(), vec![refusal]);
+        }
+        let (fingerprints, _derived, refused) = self.keys.adopt_loaded_derived(c, loaded);
+        let mut ids = Vec::with_capacity(fingerprints.len());
+        for fp in fingerprints {
+            let Some(record) = self.keys.find(fp).map(|info| info.id) else {
+                continue;
+            };
+            let id = KeyId::minted(self.next);
+            self.next = self.next.saturating_add(1);
+            self.slots.push(Slot { id, record });
+            ids.push(id);
+        }
+        self.sync();
+        (ids, refused)
+    }
+
     /// Costs what `add_seed` costs and a recovery of the shares. The key the strings or the
     /// words make: SLIP-39 shares with their passphrase, codex32 strings with none. A codex32
     /// key keeps the plain facts of its set and the strings typed, as `main`'s did.
@@ -202,6 +235,7 @@ impl Store {
         c: &Compute,
         shares: &[SecretText],
         passphrase: Option<&SecretText>,
+        vaults: &faraday_keys::vault::OpenVaults,
     ) -> Result<faraday_bip::keys::Fingerprint, Refusal> {
         let words = |e: Text| Refusal::Words(e);
         let codex = shares
@@ -232,6 +266,12 @@ impl Store {
             typed.push(Codex32::parse(share.as_str().trim()).map_err(strings)?);
         }
         typed = one_set(typed)?;
+        // The open vaults' strings of the set join those typed where those typed are fewer than k
+        // (`docs/CODEX32.md` §9.5): once the two make k, the key loads with its set's facts and
+        // strings. `None` while the vaults' strings do not make up k.
+        if let Some(loaded) = vaults.codex32_with_typed(c, &mut self.keys, &typed, "") {
+            return loaded;
+        }
         let seed = codex32_seed(&typed).map_err(strings)?;
         let fp = self.keys.add_seed(c, &seed, "")?;
         let texts: Vec<Text> = typed

@@ -8,10 +8,14 @@
 )]
 
 mod kinds;
+mod load;
+mod loading;
 mod model;
 mod msg;
 mod page;
 mod present;
+mod said;
+mod sheets;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -22,12 +26,16 @@ use faraday_port::values::Anchor;
 
 pub use model::Model;
 pub use msg::{Msg, Out, Press, Secret};
+pub use said::{Said, Why};
+pub use sheets::{LOAD_SHEET, PASS_SHEET, sheet};
 pub use state::{Place, Secrets, State};
 pub use update::Refusal;
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct VaultContents;
 
-pub const JOBS: &[JobKind] = &[];
+/// The job that works a load's keys out over the open vault.
+pub const LOAD: JobKind = JobKind("vault-contents.load");
+pub const JOBS: &[JobKind] = &[LOAD];
 pub const CARRY: &[CarryName] = &[];
-pub const ANCHORS: &[Anchor] = &[];
+pub const ANCHORS: &[Anchor] = &[LOAD_SHEET, PASS_SHEET];

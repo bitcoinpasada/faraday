@@ -40,12 +40,16 @@ impl Present for Vaults {
     }
 }
 
-/// The vault area's sheets on show, each with its anchor, the lowest first (06 §4.2).
+/// The vault area's sheets on show, each with its anchor, the lowest first (06 §4.2): the
+/// contents' Load sheet and sheet of seeds kept with no passphrase. Lock's and the memory dialog
+/// come with theirs.
 pub fn sheets<'s>(
-    _state: &'s State,
-    _view: &View<'s>,
-    _show: &Show<'s>,
+    state: &'s State,
+    view: &View<'s>,
+    show: &Show<'s>,
 ) -> Vec<(Anchor, SheetModel<'s>)> {
-    // No sheet of the vault area is built yet: Lock's and the memory dialog come with theirs.
-    Vec::new()
+    faraday_vault_contents::sheet(&state.contents, view, show)
+        .map(|(anchor, dialog)| (anchor, SheetModel(dialog)))
+        .into_iter()
+        .collect()
 }

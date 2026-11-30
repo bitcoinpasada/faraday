@@ -360,6 +360,13 @@ pub(crate) struct Entry {
     owes_blind: bool,
 }
 
+impl Entry {
+    /// The key's fingerprint: public.
+    pub(crate) fn fingerprint(&self) -> Fingerprint {
+        self.info.fingerprint
+    }
+}
+
 /// One sample New key hands out (`docs/MODES.md` §7): public data.
 #[derive(Debug, Clone, Copy)]
 pub struct Handout {

@@ -211,8 +211,19 @@ fn show_contents(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let Some(open) = state.open.each().last() else {
         return Effects::none();
     };
-    let msg = faraday_vault_contents::Msg::Open(open.id, open.file.clone());
-    Vaults::update(state, Msg::Contents(msg), cx)
+    let (id, name) = (open.id, open.file.clone());
+    let shown = Vaults::update(
+        state,
+        Msg::Contents(faraday_vault_contents::Msg::Open(id, name)),
+        cx,
+    );
+    // The unlock offers what the vault holds to load (`mod.rs:load_sheet_offer`).
+    let offered = Vaults::update(
+        state,
+        Msg::Contents(faraday_vault_contents::Msg::Offer(id)),
+        cx,
+    );
+    shown.and(offered)
 }
 
 /// A vault file of the list is opened: the contents of the vault already open from it, else
@@ -247,5 +258,11 @@ fn contents_out(out: faraday_vault_contents::Out) -> Route<Msg, Out> {
         // The device check's gate has no route out of the vault area yet (the device composite
         // drops `Cleared`): no answer comes, so no secret is shown. It fails closed.
         faraday_vault_contents::Out::Reveal(_) => Route::Drop,
+        // Where another area opens (Explore, the backup, Convert, Wallets): the frame has no way
+        // to open them from a vault yet, so none opens.
+        faraday_vault_contents::Out::OpenKey(_)
+        | faraday_vault_contents::Out::BackUp(_)
+        | faraday_vault_contents::Out::Convert(_)
+        | faraday_vault_contents::Out::OpenWallet(_) => Route::Drop,
     }
 }

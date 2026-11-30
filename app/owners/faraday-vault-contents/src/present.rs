@@ -15,8 +15,19 @@ use crate::msg::Secret;
 use crate::{Model, Msg, Press, Refusal, State, VaultContents};
 
 impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        match *self {}
+    fn words(&self, show: &Show<'_>) -> Line {
+        let s = show.strings();
+        match self {
+            Refusal::Stick(card) => Line::Filled(Text::fill(
+                s.stick_keys_keys_load,
+                &[if *card {
+                    s.medium_card_or_stick_inline
+                } else {
+                    s.medium_stick_inline
+                }],
+            )),
+            Refusal::NoSelfTest => Line::Fixed(s.vault_load_after_selftest),
+        }
     }
 }
 
@@ -506,6 +517,17 @@ fn item<'s>(
             )]));
         }
     }
+    match r.kind() {
+        kind::KEY => key_actions(state, view, (id, i), r, s, blocks),
+        kind::WALLET => blocks.push(Block::Buttons(vec![button(
+            state,
+            view,
+            s.vault_open_in_wallets,
+            Style::Text,
+            Press::OpenWallet,
+        )])),
+        _ => {}
+    }
     blocks.push(Block::Buttons(vec![button(
         state,
         view,
@@ -513,4 +535,116 @@ fn item<'s>(
         Style::Text,
         Press::ItemBack,
     )]));
+}
+
+/// A key record's page says whether the session holds it, and leads on: Load, Load with a
+/// passphrase, and once it is loaded, its page in Explore, the backup of the wallet it belongs to
+/// and Convert (`main`'s `key_rows`).
+fn key_actions<'s>(
+    state: &'s State,
+    view: &View<'s>,
+    (id, i): (VaultId, usize),
+    r: RecordView<'_>,
+    s: &'static Strings,
+    blocks: &mut Vec<Block<'s, Press>>,
+) {
+    let found = state.place.found.of(id, view.vaults.open().version(id), i);
+    let fp = found.and_then(|k| crate::load::parse_fp(k.1.as_str()));
+    let loaded = fp.is_some_and(|f| view.session.keys().all().any(|k| k.fingerprint == f));
+    blocks.push(Block::Fact {
+        label: Shown::plain(s.vault_in_this_session),
+        value: Shown::plain(if loaded {
+            s.vault_loaded
+        } else {
+            s.vault_not_loaded
+        }),
+        mono: false,
+    });
+    // A passphrase being typed for this key takes the place of its actions.
+    if let Some(prompt) = state
+        .loads
+        .prompt
+        .as_ref()
+        .filter(|p| p.record == i && p.vault == id)
+    {
+        blocks.push(Block::Heading(Shown::plain(s.pass_seeds_passphrase)));
+        blocks.push(Block::Pass(faraday_present::pass_model(
+            prompt
+                .pass
+                .read(faraday_pass_field::Which::First, true, view.mode.practice),
+            Press::Pass,
+        )));
+        blocks.push(Block::Buttons(vec![
+            ButtonModel {
+                label: Shown::plain(s.pass_seeds_load),
+                style: Style::Filled,
+                offered: if prompt.pass.is_empty() {
+                    Offered::No
+                } else {
+                    gate(state, view, Press::PassLoad)
+                },
+                chosen: false,
+                icon: None,
+            },
+            button(
+                state,
+                view,
+                s.pass_seeds_cancel,
+                Style::Text,
+                Press::PassCancel,
+            ),
+        ]));
+        return;
+    }
+    let mut actions = Vec::new();
+    if !loaded {
+        actions.push(button(
+            state,
+            view,
+            s.vault_load_into_session,
+            Style::Tonal,
+            Press::Load,
+        ));
+        if found.is_some_and(|k| k.2.is_some()) && !r.has(field::KEY_PASSPHRASE) {
+            actions.push(button(
+                state,
+                view,
+                s.vault_load_with_a_passphrase,
+                Style::Text,
+                Press::LoadWithPassphrase,
+            ));
+        }
+    } else if let Some(fp) = fp {
+        actions.push(button(
+            state,
+            view,
+            s.vault_open_the_key,
+            Style::Tonal,
+            Press::OpenKey,
+        ));
+        if view
+            .session
+            .wallets()
+            .iter()
+            .any(|w| w.policy.keys().iter().any(|k| k.fingerprint() == Some(fp)))
+        {
+            actions.push(button(
+                state,
+                view,
+                s.vault_back_it_up,
+                Style::Text,
+                Press::BackUp,
+            ));
+        }
+        actions.push(button(
+            state,
+            view,
+            s.convert_way_in,
+            Style::Text,
+            Press::Convert,
+        ));
+    }
+    if !actions.is_empty() {
+        blocks.push(Block::Buttons(actions));
+    }
 }

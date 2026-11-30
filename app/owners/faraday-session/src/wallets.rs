@@ -3,7 +3,7 @@
 //! came from. The keys it names are the key store's.
 
 use faraday_bip::keys::{Fingerprint, Network};
-use faraday_bip::policy::{KeyPath, Template, WalletPolicy};
+use faraday_bip::policy::{KeyPath, WalletPolicy};
 use faraday_crypto::work::Compute;
 use faraday_intake::wallet::{policy_network, wallet_name};
 use faraday_kernel::session::{AddRefusal, Confirm, WalletSource, WalletView};
@@ -481,49 +481,12 @@ fn other_key_gives(
 /// Whether `policy` is a MuSig2 wallet two of whose keys share a master fingerprint: refused
 /// wherever a wallet is added (`main`'s `musig_one_seed`).
 fn musig_one_seed(policy: &WalletPolicy) -> bool {
-    if policy.template() != Template::MuSig {
-        return false;
-    }
-    let fps: Vec<_> = policy
-        .keys()
-        .iter()
-        .filter_map(|k| k.fingerprint())
-        .collect();
-    fps.iter().enumerate().any(|(i, f)| fps[..i].contains(f))
+    policy.musig_one_seed()
 }
 
 /// A wallet's descriptor, the form the same wallet read from a descriptor, a wallet file or a
 /// multisig config compares equal in: every hardened step written `h`, and a `sortedmulti`'s keys
 /// in text order (`main`'s `same_wallet`, F66).
 pub(crate) fn same_wallet(policy: &WalletPolicy) -> Text {
-    let descriptor = policy.to_descriptor();
-    // A silent payments wallet is its address, and the key and account its record states: a
-    // record of another fingerprint or account over the same address is another wallet.
-    if let Some(w) = policy.silent() {
-        let mut out = Text::of(&descriptor);
-        out.push_str(&w.origin());
-        return out;
-    }
-    const OPEN: &str = "sortedmulti(";
-    let mut out = Text::new();
-    let mut rest: &str = &descriptor;
-    while let Some(at) = rest.find(OPEN) {
-        let args = &rest[at + OPEN.len()..];
-        let Some(end) = args.find(')') else { break };
-        let mut parts: Vec<&str> = args[..end].split(',').collect();
-        // The threshold stays first; only the keys after it are sorted.
-        if parts.len() > 1 {
-            parts[1..].sort_unstable();
-        }
-        out.push_str(&rest[..at + OPEN.len()]);
-        for (i, part) in parts.iter().enumerate() {
-            if i > 0 {
-                out.push(',');
-            }
-            out.push_str(part);
-        }
-        rest = &args[end..];
-    }
-    out.push_str(rest);
-    out
+    policy.same_text()
 }

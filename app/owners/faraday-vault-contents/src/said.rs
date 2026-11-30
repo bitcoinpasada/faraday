@@ -1,0 +1,159 @@
+//! What a load says when it is done or refused, as `main` toasted it: typed here, worded where a
+//! `Show` is (`Worded`), never in `update`.
+
+use faraday_bip::keys::{Fingerprint, Network};
+use faraday_kernel::{Line, Public, Show, Worded};
+use faraday_keys::Refusal;
+use faraday_strings::Strings;
+use faraday_text::Text;
+
+/// Why a key or a wallet was left out of a load: the refusals `main` worded (`Refusal::text`),
+/// kept as plain facts.
+#[derive(Public)]
+pub enum Why {
+    /// A stick is attached; true where the medium is a card.
+    Stick(bool),
+    Duplicate(Fingerprint),
+    Words(Text),
+    NotAllowed(Text),
+    Network(Network, Network),
+    NotYourKey(Text),
+    NotBackedUp(Text),
+    MuSigOneSeed,
+    /// Waiting for the person to confirm, or the session is moving: nothing more to say.
+    Other,
+}
+
+impl Why {
+    /// `card`: the medium the device boots from is a card.
+    pub(crate) fn of(refusal: &Refusal, card: bool) -> Why {
+        match refusal {
+            Refusal::StickAttached(_) => Why::Stick(card),
+            Refusal::Duplicate(fp) => Why::Duplicate(*fp),
+            Refusal::Words(t) => Why::Words(t.clone()),
+            Refusal::NotAllowed(t) => Why::NotAllowed(t.clone()),
+            Refusal::Network { offered, loaded } => Why::Network(*offered, *loaded),
+            Refusal::NotYourKey(t) => Why::NotYourKey(t.clone()),
+            Refusal::NotBackedUp(t) => Why::NotBackedUp(t.clone()),
+            Refusal::MuSigOneSeed => Why::MuSigOneSeed,
+            _ => Why::Other,
+        }
+    }
+
+    pub(crate) fn words(&self, s: &'static Strings) -> Text {
+        match self {
+            Why::Stick(card) => Text::fill(
+                s.stick_keys_keys_load,
+                &[if *card {
+                    s.medium_card_or_stick_inline
+                } else {
+                    s.medium_stick_inline
+                }],
+            ),
+            Why::Duplicate(fp) => {
+                Text::fill(s.wallet_is_already_loaded, &[&crate::load::fp_text(*fp)])
+            }
+            Why::Words(e) => Text::fill(s.wallet_not_a_valid, &[e]),
+            Why::NotAllowed(t) => Text::fill(s.wallet_is_not_a_key, &[t]),
+            Why::Network(offered, loaded) => Text::fill(
+                s.wallet_is_not_the_network,
+                &[
+                    faraday_strings::network_name(*offered),
+                    faraday_strings::network_name(*loaded),
+                ],
+            ),
+            Why::NotYourKey(t) => Text::fill(s.wallet_not_your_key, &[t]),
+            Why::NotBackedUp(t) => Text::fill(s.wallet_not_backed_up, &[t]),
+            Why::MuSigOneSeed => Text::of(s.wallet_musig_one_seed),
+            Why::Other => Text::new(),
+        }
+    }
+}
+
+/// A note a load leaves.
+#[derive(Public)]
+pub enum Said {
+    /// Keys and wallets came in, from the vault of this name.
+    Loaded {
+        keys: usize,
+        wallets: usize,
+        from: Text,
+    },
+    /// A key was loaded.
+    KeyLoaded(Fingerprint),
+    /// Something was left out: a wallet by name, or a key, with what else came in.
+    Refused {
+        wallet: Option<Text>,
+        why: Why,
+        keys: usize,
+        wallets: usize,
+        from: Text,
+    },
+    /// A passphrase gave a key that is not one the wallet lacks.
+    NotAKey { got: Fingerprint, wallet: Text },
+}
+
+fn counts(s: &Strings, keys: usize, wallets: usize, from: &Text) -> Option<Text> {
+    let seeds = |k: usize| {
+        if k == 1 {
+            s.vaults_seed_inline
+        } else {
+            s.vaults_seeds
+        }
+    };
+    let walls = |k: usize| {
+        if k == 1 {
+            s.vaults_wallet_inline
+        } else {
+            s.vaults_wallets_inline
+        }
+    };
+    let n = |k: usize| Text::num(k as u64);
+    match (keys, wallets) {
+        (0, 0) => None,
+        (k, 0) => Some(Text::fill(s.vaults_loaded, &[&n(k), seeds(k)])),
+        (0, w) => {
+            let what = Text::formatted(format_args!("{w} {}", walls(w)));
+            Some(Text::fill(s.vaults_loaded_note, &[&what, from]))
+        }
+        (k, w) => Some(Text::fill(
+            s.vaults_and_loaded,
+            &[&n(k), seeds(k), &n(w), walls(w)],
+        )),
+    }
+}
+
+impl Worded for Said {
+    fn words(&self, show: &Show<'_>) -> Line {
+        let s = show.strings();
+        let text = match self {
+            Said::Loaded {
+                keys,
+                wallets,
+                from,
+            } => counts(s, *keys, *wallets, from).unwrap_or_default(),
+            Said::KeyLoaded(fp) => {
+                Text::fill(s.vaults_key_is_loaded, &[&crate::load::fp_text(*fp)])
+            }
+            Said::Refused {
+                wallet,
+                why,
+                keys,
+                wallets,
+                from,
+            } => {
+                let why = why.words(s);
+                match (wallet, counts(s, *keys, *wallets, from)) {
+                    (Some(w), Some(done)) => Text::fill(s.vaults_loaded_refused, &[&done, w, &why]),
+                    (Some(w), None) => Text::fill(s.vaults_refused, &[w, &why]),
+                    (None, _) => why,
+                }
+            }
+            Said::NotAKey { got, wallet } => Text::fill(
+                s.pass_seeds_not_a_key,
+                &[&crate::load::fp_text(*got), wallet],
+            ),
+        };
+        Line::Filled(text)
+    }
+}

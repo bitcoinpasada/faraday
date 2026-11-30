@@ -1,4 +1,8 @@
-use faraday_kernel::{Gate, Message};
+use faraday_bip::keys::Fingerprint;
+use faraday_kernel::session::Loaded;
+use faraday_kernel::{Gate, Message, WalletId};
+use faraday_keys::Refusal;
+use faraday_keys::job::KeysLoaded;
 use faraday_keys::vault::VaultId;
 use faraday_port::event::Key;
 use faraday_present::Pressed;
@@ -22,6 +26,22 @@ pub enum Msg {
     Refresh,
     /// The device check cleared the press that would show a secret.
     Cleared(Gate),
+    /// A vault was kept: its Load sheet is offered when it holds something the session lacks.
+    #[withheld]
+    Offer(VaultId),
+    /// A wallet is short of a key: the sheet of seeds kept with no passphrase is offered. Sent by
+    /// the wallets area when it opens.
+    #[withheld]
+    PassSeeds(WalletId),
+    /// The load's job worked the keys out: the keys of load `n`, to be added on the main thread.
+    #[withheld]
+    Worked(u32, Box<KeysLoaded>),
+    /// The session's answer to the keys of load `n`.
+    #[withheld]
+    Added(u32, Result<Loaded, Refusal>),
+    /// The session's answer to the wallet of this name in load `n`.
+    #[withheld]
+    Kept(u32, faraday_text::Text, Result<WalletId, Refusal>),
 }
 
 impl From<Press> for Msg {
@@ -35,6 +55,14 @@ impl From<Press> for Msg {
 pub enum Out {
     /// A press that would show a secret: the device check answers `Cleared` (06 §7).
     Reveal(Gate),
+    /// "Open the key": the key's page in Explore. By its fingerprint, as `main` named it.
+    OpenKey(Fingerprint),
+    /// "Back it up": the backup of the wallet the loaded key belongs to.
+    BackUp(WalletId),
+    /// "Write it in another form": Convert, opened on the key.
+    Convert(Fingerprint),
+    /// "Open in Wallets": the wallet the record loaded, or already held.
+    OpenWallet(WalletId),
 }
 
 /// A secret of a record, behind an eye.
@@ -73,4 +101,32 @@ pub enum Press {
     SearchClear,
     /// Leave the contents page.
     Back,
+    /// The Load sheet: tick or untick a wallet's card or a key of the Keys card, by its record.
+    LoadTick(usize),
+    /// The Load sheet: the `n`th passphrase kept for the key record.
+    LoadPassphrase(usize, usize),
+    /// The Load sheet: tick everything that can be, or untick everything.
+    LoadTickAll,
+    /// The Load sheet: load what is ticked.
+    LoadTicked,
+    /// The Load sheet: load nothing and leave the vault open.
+    LoadNotNow,
+    /// Load the selected key or wallet record into the session.
+    Load,
+    /// The key's page: load it with a passphrase typed now.
+    LoadWithPassphrase,
+    /// The passphrase prompt's own box, and Load, and Cancel.
+    Pass(faraday_pass_field::Press),
+    PassLoad,
+    PassCancel,
+    /// The sheet of seeds kept with no passphrase: the seed at this place in the sheet's list.
+    SeedPick(usize),
+    /// The key's page: its page in Explore.
+    OpenKey,
+    /// The key's page: the backup of the wallet it belongs to.
+    BackUp,
+    /// The key's page: Convert, on this key.
+    Convert,
+    /// The wallet's page: the wallet in Wallets.
+    OpenWallet,
 }

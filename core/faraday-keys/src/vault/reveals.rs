@@ -690,6 +690,39 @@ impl OpenVaults {
         job
     }
 
+    /// Costs a parse of the record's words. The part of
+    /// [`OpenVaults::load_key_with_passphrase`] that stretches the key, as a job for the worker:
+    /// key record `at` of open vault `id` with `passphrase` typed for it, in place of any kept.
+    /// It holds secrets and gives none back; `None` where the record holds no words.
+    pub fn passphrase_job(
+        &self,
+        c: &Compute,
+        network: Network,
+        id: VaultId,
+        at: usize,
+        passphrase: &str,
+    ) -> Option<KeysJob> {
+        let r = self.slot(id)?.records.get(at)?;
+        if r.kind != kind::KEY {
+            return None;
+        }
+        let m = record_words(c, r)?;
+        let mut job = KeysJob::new(network);
+        job.words.push(WordsToLoad {
+            phrase: crate::texts::wiped_bytes(phrase_of(&m).as_bytes()),
+            mnemonic: m,
+            own: Some(crate::texts::wiped_bytes(passphrase.as_bytes())),
+            chosen: 0,
+            label: crate::texts::wiped_bytes(r.text(field::KEY_LABEL).unwrap_or("").as_bytes()),
+            codex32: codex32_set_of(r),
+            child: child_of_of(r),
+            xor: xor_of_record(r),
+            slip39: slip39_of_record(r),
+            online: faraday_vault::records::is_made_online(r),
+        });
+        Some(job)
+    }
+
     /// Costs a parse of the record's words, and what `add_mnemonic` or
     /// `add_seed` costs. Loads key record `at` of open vault `id` into
     /// `keys`. `None` where the record is no key record, or holds neither

@@ -84,6 +84,15 @@ pub struct Facts {
     pub system: SystemFacts,
 }
 
+impl Facts {
+    /// Whether loading a key is allowed now: only once the self-test has passed, and never with a
+    /// stick in the way (`main`'s `may_load_keys`).
+    pub fn may_load_keys(&self) -> bool {
+        matches!(self.selftest, SelfTest::Passed)
+            && !(self.sticks.attached || !self.sticks.listed.is_empty())
+    }
+}
+
 /// The sticks the runtime knows of (`SticksFact`).
 pub struct Sticks {
     pub attached: bool,

@@ -147,8 +147,9 @@ fn eye(h: &Held, state: &mut State, which: Secret) {
         &cx,
     ));
     for out in fx.outs {
-        let Out::Reveal(gate) = out;
-        let _ = seen(VaultContents::update(state, Msg::Cleared(gate), &cx));
+        if let Out::Reveal(gate) = out {
+            let _ = seen(VaultContents::update(state, Msg::Cleared(gate), &cx));
+        }
     }
 }
 
@@ -703,4 +704,434 @@ fn a_stale_find_is_not_drawn() {
     state.place.found.vault = state.place.found.vault.map(|(id, v)| (id, v + 1));
     let stale = page_text(&h, &state);
     assert!(!stale.contains("words") && stale.contains("Key"), "{stale}");
+}
+
+// ---- loading into the session ----
+
+use faraday_kernel::session::{self, AddKept, Change as SessionChange, Loaded};
+use faraday_kernel::{AnyChange, Done, WalletId};
+use faraday_keys::Refusal;
+use faraday_testkit::{TestSeed, savings, test_seeds};
+
+/// A vault holding the three test seeds as key records, a loose key (`WORDS`) and the 2-of-3 over
+/// the test seeds as a wallet record, with a session that holds the test seeds `held` names.
+fn loadable(held: &[usize], selftest: bool) -> Held {
+    loadable_with(held, selftest, false)
+}
+
+/// As `loadable`, the session holding the loose key too when `loose`.
+fn loadable_with(held: &[usize], selftest: bool, loose: bool) -> Held {
+    let mut store = OpenVaults::default();
+    let stretched = StretchJob::open(file().clone(), SecretText::of("abc")).run(test_compute());
+    let Ok((id, _)) = store.adopt(stretched) else {
+        panic!("the vault file opens")
+    };
+    let key = |words: &str| {
+        let m = faraday_keys::words::parse(test_compute(), Language::English, words).ok();
+        m.map(|m| Record::new(kind::KEY).with(field::KEY, &words_payload(&m)))
+    };
+    for seed in test_seeds() {
+        if let Some(r) = key(seed.words) {
+            store.insert(id, r);
+        }
+    }
+    if let Some(r) = key(WORDS) {
+        store.insert(id, r);
+    }
+    store.insert(
+        id,
+        Record::new(kind::WALLET)
+            .with(field::WALLET, savings().as_bytes())
+            .with(field::WALLET_NAME, b"Savings"),
+    );
+    let mut view = TestView::device();
+    if selftest {
+        view = view.with_selftest_passed();
+    }
+    for n in held {
+        let seed: TestSeed = test_seeds()[*n];
+        view = view.with_key(seed);
+    }
+    if loose {
+        view = view.with_key(TestSeed {
+            name: "Loose",
+            words: WORDS,
+        });
+    }
+    Held {
+        view: view.with_vaults(Box::new(Shelf(store, Some(id)))),
+        id,
+        second: id,
+    }
+}
+
+fn offered(h: &Held) -> State {
+    let mut state = open(h);
+    let cx = h.view.ctx();
+    let _ = seen(VaultContents::update(&mut state, Msg::Offer(h.id), &cx));
+    state
+}
+
+/// The loadable vault's wallet record and key record `n` (the test seeds first, then the loose key).
+fn record(h: &Held, k: u8, n: usize) -> usize {
+    at(h, k, n)
+}
+
+fn session_done(d: session::Done) -> Done {
+    Done::Session(d)
+}
+
+fn loaded(keys: usize) -> Loaded {
+    Loaded {
+        keys: (0..keys as u32)
+            .map(faraday_kernel::KeyId::minted)
+            .collect(),
+        refused: Vec::new(),
+    }
+}
+
+/// Invariant: the Load sheet is offered only for what a vault holds that the session lacks, each
+/// wallet's card with the seeds the vault keeps for it, a key in no wallet on the Keys card, and
+/// everything that loads at unlock ticked, except what the session already holds.
+/// Regression: the sheet is offered with everything loaded, or ticks a key the session has, or
+/// puts a key of a wallet on the Keys card too.
+/// Owner: app
+#[test]
+fn the_load_sheet_offers_only_what_the_session_lacks() {
+    let h = loadable(&[0], true);
+    let state = offered(&h);
+    assert!(state.sheet_is_up());
+    h.view.showing(|view, _| {
+        let Some(load) = state.loads.sheet.as_ref() else {
+            panic!("the sheet is up")
+        };
+        let v = load.view(view);
+        assert_eq!(v.cards.len(), 1);
+        let seeds = &v.cards[0].seeds;
+        assert_eq!(seeds.len(), 3);
+        assert_eq!(seeds.iter().filter(|s| s.loaded).count(), 1);
+        // The wallet and the loose key are ticked; the seeds on the card load with it.
+        assert!(v.cards[0].ticked && !v.cards[0].done);
+        assert_eq!(v.keys.len(), 1);
+        assert!(v.keys[0].ticked);
+        assert_eq!(v.to_load().len(), 1 + 2 + 1);
+    });
+
+    // Everything the vault keys is held: nothing to offer.
+    let all = loadable(&[0, 1, 2], true);
+    let mut keys_only = open(&all);
+    let cx = all.view.ctx();
+    // The loose key is not held, so the sheet is still offered; a vault with no key or wallet
+    // offers none.
+    let _ = seen(VaultContents::update(
+        &mut keys_only,
+        Msg::Offer(all.id),
+        &cx,
+    ));
+    assert!(keys_only.sheet_is_up());
+    let plain = held();
+    let mut state = open(&plain);
+    let cx = plain.view.ctx();
+    let _ = seen(VaultContents::update(
+        &mut state,
+        Msg::Offer(plain.second),
+        &cx,
+    ));
+    assert!(!state.sheet_is_up());
+}
+
+/// Invariant: Load ticked loads the keys in a job over the open vault and the wallets as the
+/// session's named way (`AddKept`) once the keys are in; the sheet closes and the load says what
+/// came in. Not now loads nothing; a tick that names no card changes nothing.
+/// Regression: a wallet is added before its keys, a key is added without the job, or the sheet
+/// stays up after a load.
+/// Owner: app
+#[test]
+fn load_ticked_loads_keys_then_wallets_and_closes_the_sheet() {
+    let h = loadable(&[0], true);
+    let mut state = offered(&h);
+    let cx = h.view.ctx();
+
+    // Not now: nothing loads, the sheet is gone.
+    let mut not_now = offered(&h);
+    let fx = seen(VaultContents::update(
+        &mut not_now,
+        Msg::Press(Press::LoadNotNow),
+        &cx,
+    ));
+    assert!(!not_now.sheet_is_up() && fx.jobs.is_empty() && fx.changes.is_empty());
+
+    // A tick for a record no card names changes nothing.
+    let was = state.loads.sheet.as_ref().map(|l| l.ticked.clone());
+    let _ = seen(VaultContents::update(
+        &mut state,
+        Msg::Press(Press::LoadTick(999)),
+        &cx,
+    ));
+    assert_eq!(state.loads.sheet.as_ref().map(|l| l.ticked.clone()), was);
+
+    let mut fx = seen(VaultContents::update(
+        &mut state,
+        Msg::Press(Press::LoadTicked),
+        &cx,
+    ));
+    // The keys are worked out in a job, and nothing is added before it answers.
+    assert_eq!((fx.jobs.len(), fx.changes.len()), (1, 0));
+    let Some(job) = fx.jobs.pop() else {
+        panic!("a job")
+    };
+    let (kind_of_job, worked) = faraday_app_test::work(job);
+    assert_eq!(kind_of_job, crate::LOAD);
+    let mut fx = seen(VaultContents::update(&mut state, worked, &cx));
+    let Some(change) = fx.changes.pop() else {
+        panic!("the keys go to the session")
+    };
+    let (any, reply) = faraday_app_test::changed(change);
+    // The two seeds the session lacks and the loose key; the held seed is not worked out again.
+    let AnyChange::Session(SessionChange::AddLoaded(session::AddLoaded(keys))) = any else {
+        panic!("AddLoaded")
+    };
+    assert_eq!(keys.fingerprints().len(), 3);
+    let (msg, _) = reply(session_done(session::Done::AddLoaded(Ok(loaded(3)))));
+    let mut fx = seen(VaultContents::update(&mut state, msg, &cx));
+    // The wallet comes in as the named way, named for the vault, after the keys.
+    assert_eq!(fx.changes.len(), 1);
+    let Some(change) = fx.changes.pop() else {
+        panic!("the wallet")
+    };
+    let (any, reply) = faraday_app_test::changed(change);
+    let AnyChange::Session(SessionChange::AddKept(AddKept { name, source, .. })) = any else {
+        panic!("AddKept")
+    };
+    assert_eq!(name.as_ref().map(|n| n.as_str()), Some("Savings"));
+    assert!(matches!(source, session::WalletSource::Vault(_)));
+    let (msg, _) = reply(session_done(session::Done::AddKept(Ok(WalletId::minted(
+        0,
+    )))));
+    let fx = seen(VaultContents::update(&mut state, msg, &cx));
+    assert!(!state.sheet_is_up() && state.loads.run.is_none());
+    assert_eq!(fx.notes.len(), 1);
+}
+
+/// Invariant: loading a key is refused until the self-test has passed and while a stick is in the
+/// way, and starts no job and sends no change; a wallet the session refuses (two keys of one
+/// seed) says why and does not open.
+/// Regression: Load goes ahead with a stick attached, or before the self-test, or a refused
+/// wallet is opened as if it had come in.
+/// Owner: app
+#[test]
+fn a_load_is_refused_before_the_self_test_or_with_a_stick_and_a_refused_wallet_is_said() {
+    let h = loadable(&[], false);
+    let mut state = offered(&h);
+    let cx = h.view.ctx();
+    h.view.showing(|view, _| {
+        assert!(VaultContents::refuses(&state, &Msg::Press(Press::LoadTicked), view).is_some());
+        assert!(VaultContents::refuses(&state, &Msg::Press(Press::Load), view).is_some());
+    });
+    let fx = seen(VaultContents::update(
+        &mut state,
+        Msg::Press(Press::LoadTicked),
+        &cx,
+    ));
+    assert!(fx.jobs.is_empty() && fx.changes.is_empty() && state.loads.run.is_none());
+
+    // A wallet record on its page: Open in Wallets, and the session refuses it.
+    let h = loadable(&[], true);
+    let mut state = open(&h);
+    let cx = h.view.ctx();
+    press(&h, &mut state, Press::Kind(1));
+    let wallet = record(&h, kind::WALLET, 0);
+    press(&h, &mut state, Press::Item(wallet));
+    let mut fx = seen(VaultContents::update(
+        &mut state,
+        Msg::Press(Press::OpenWallet),
+        &cx,
+    ));
+    let Some(change) = fx.changes.pop() else {
+        panic!("the wallet goes to the session")
+    };
+    let msg = faraday_app_test::done(
+        change,
+        session_done(session::Done::AddKept(Err(Refusal::MuSigOneSeed))),
+    );
+    let fx = seen(VaultContents::update(&mut state, msg, &cx));
+    assert!(fx.outs.is_empty());
+    assert_eq!(fx.notes.len(), 1);
+
+    // The same wallet when the session takes it: Wallets opens on it.
+    let mut fx = seen(VaultContents::update(
+        &mut state,
+        Msg::Press(Press::OpenWallet),
+        &cx,
+    ));
+    let Some(change) = fx.changes.pop() else {
+        panic!("the wallet goes to the session")
+    };
+    let msg = faraday_app_test::done(
+        change,
+        session_done(session::Done::AddKept(Ok(WalletId::minted(4)))),
+    );
+    let fx = seen(VaultContents::update(&mut state, msg, &cx));
+    assert!(matches!(fx.outs.as_slice(), [Out::OpenWallet(w)] if *w == WalletId::minted(4)));
+}
+
+/// Invariant: a load's answer is dropped, and its keys wiped, when the vault is no longer open as
+/// it was, the page was left or a lock came: nothing is sent to the session.
+/// Regression: a key the person did not load reaches the session after the vault closed or the
+/// scope locked.
+/// Owner: app
+#[test]
+fn a_stale_load_answer_reaches_no_session() {
+    let h = loadable(&[], true);
+    let cx = h.view.ctx();
+    let start = |state: &mut State| {
+        let mut fx = seen(VaultContents::update(
+            state,
+            Msg::Press(Press::LoadTicked),
+            &cx,
+        ));
+        let Some(job) = fx.jobs.pop() else {
+            panic!("a job")
+        };
+        faraday_app_test::work(job).1
+    };
+    // The vault closed under the job.
+    let mut state = offered(&h);
+    let worked = start(&mut state);
+    let _ = seen(VaultContents::update(&mut state, Msg::Closed(h.id), &cx));
+    let fx = seen(VaultContents::update(&mut state, worked, &cx));
+    assert!(fx.changes.is_empty());
+    // The page was left.
+    let mut state = offered(&h);
+    let worked = start(&mut state);
+    let _ = seen(VaultContents::update(
+        &mut state,
+        Msg::Press(Press::Back),
+        &cx,
+    ));
+    let fx = seen(VaultContents::update(&mut state, worked, &cx));
+    assert!(fx.changes.is_empty());
+    // A lock.
+    let mut state = offered(&h);
+    let worked = start(&mut state);
+    AtLock::at_lock(&mut state);
+    let fx = seen(VaultContents::update(&mut state, worked, &cx));
+    assert!(fx.changes.is_empty() && !state.sheet_is_up());
+}
+
+/// Invariant: a key page leads on to Explore, the backup and Convert only once the session holds
+/// the key, and says another area's name by an `Out`; a key not loaded leads nowhere.
+/// Regression: Open the key opens for a key the session does not hold.
+/// Owner: app
+#[test]
+fn a_key_page_leads_on_only_once_the_key_is_loaded() {
+    // The loose key (`WORDS`) is the fourth key record of the vault.
+    for (loose_held, leads) in [(false, false), (true, true)] {
+        let h = loadable_with(&[], true, loose_held);
+        let loose = at(&h, kind::KEY, 3);
+        let mut state = open(&h);
+        let cx = h.view.ctx();
+        press(&h, &mut state, Press::Kind(0));
+        press(&h, &mut state, Press::Item(loose));
+        let fx = seen(VaultContents::update(
+            &mut state,
+            Msg::Press(Press::OpenKey),
+            &cx,
+        ));
+        assert_eq!(fx.outs.len(), usize::from(leads));
+        let fx = seen(VaultContents::update(
+            &mut state,
+            Msg::Press(Press::Convert),
+            &cx,
+        ));
+        assert_eq!(fx.outs.len(), usize::from(leads));
+        // The key page offers Load only while the key is not in the session.
+        let loadable_here = h.view.showing(|view, show| {
+            let model = <VaultContents as faraday_present::Present>::present(&state, view, show);
+            model.0.0.iter().any(|b| {
+                matches!(b, Block::Buttons(bs) if bs.iter().any(|x| x.label.as_str() == show.strings().vault_load_into_session))
+            })
+        });
+        assert_eq!(loadable_here, !leads);
+    }
+}
+
+/// Invariant: a passphrase typed for a seed loads the key it gives only where the wallet that
+/// asked lacks that key; any other key loads nothing, and the typed passphrase is taken at the
+/// press and held nowhere.
+/// Regression: a passphrase that gives another key than the wallet's loads it anyway, or the
+/// typed passphrase stays in the field after the press.
+/// Owner: app
+#[test]
+fn a_passphrase_loads_only_a_key_the_wallet_lacks_and_is_never_kept() {
+    use crate::load::{PassSeed, PassSeeds};
+    let h = loadable_with(&[], true, false);
+    let loose = at(&h, kind::KEY, 3);
+    let cx = h.view.ctx();
+    let typed = |state: &mut State| {
+        for c in "pass".chars() {
+            let _ = seen(VaultContents::update(state, Msg::Key(Key::Char(c)), &cx));
+        }
+    };
+    // The wallet lacks a key that "pass" does not give: it loads nothing and says so.
+    let mut state = open(&h);
+    state.loads.pass_seeds = Some(PassSeeds {
+        wallet_name: Text::of("Savings"),
+        missing: vec![faraday_bip::keys::Fingerprint([1, 2, 3, 4])],
+        seeds: vec![PassSeed {
+            vault: h.id,
+            record: loose,
+            vault_name: Text::of("a.kdbx"),
+            line: Text::of("seed"),
+        }],
+        picked: None,
+    });
+    press(&h, &mut state, Press::SeedPick(0));
+    typed(&mut state);
+    assert!(state.holds_a_secret());
+    let mut fx = seen(VaultContents::update(
+        &mut state,
+        Msg::Press(Press::PassLoad),
+        &cx,
+    ));
+    // Taken at the press: nothing typed is held while the key is worked out.
+    assert!(!state.holds_a_secret());
+    let Some(job) = fx.jobs.pop() else {
+        panic!("a job")
+    };
+    let fx = seen(VaultContents::update(
+        &mut state,
+        faraday_app_test::work(job).1,
+        &cx,
+    ));
+    assert!(fx.changes.is_empty());
+    assert_eq!(fx.notes.len(), 1);
+
+    // With no wallet asking, the key the passphrase gives goes to the session.
+    let mut state = open(&h);
+    press(&h, &mut state, Press::Kind(0));
+    press(&h, &mut state, Press::Item(loose));
+    press(&h, &mut state, Press::LoadWithPassphrase);
+    typed(&mut state);
+    let mut fx = seen(VaultContents::update(
+        &mut state,
+        Msg::Press(Press::PassLoad),
+        &cx,
+    ));
+    let Some(job) = fx.jobs.pop() else {
+        panic!("a job")
+    };
+    let mut fx = seen(VaultContents::update(
+        &mut state,
+        faraday_app_test::work(job).1,
+        &cx,
+    ));
+    let Some(change) = fx.changes.pop() else {
+        panic!("the key goes to the session")
+    };
+    let (any, _) = faraday_app_test::changed(change);
+    let AnyChange::Session(SessionChange::AddLoaded(session::AddLoaded(keys))) = any else {
+        panic!("AddLoaded")
+    };
+    assert_eq!(keys.fingerprints().len(), 1);
 }

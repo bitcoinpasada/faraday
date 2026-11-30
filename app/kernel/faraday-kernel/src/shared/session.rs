@@ -188,6 +188,19 @@ pub struct AddKept {
     pub source: WalletSource,
 }
 
+/// The keys a vault's load job worked out, moved in whole with what their records say of them
+/// (a codex32 set, a parent, Seed XOR, SLIP-39, made online): the one way a vault's keys come in,
+/// since a key's words do not leave `faraday-keys` (F70). The session adds each key the store
+/// takes, and refuses the whole set worked out on another network.
+pub struct AddLoaded(pub faraday_keys::job::KeysLoaded);
+
+/// What `AddLoaded` added: the handles of the keys that joined, in the order they came, and why
+/// each key of the load was left out.
+pub struct Loaded {
+    pub keys: Vec<KeyId>,
+    pub refused: Vec<Refusal>,
+}
+
 pub struct RemoveWallet(pub WalletId);
 
 pub struct RenameWallet {
@@ -261,6 +274,7 @@ pub enum Change {
     AddWallet(AddWallet),
     ConfirmWallet(ConfirmWallet),
     AddKept(AddKept),
+    AddLoaded(AddLoaded),
     RemoveWallet(RemoveWallet),
     RenameWallet(RenameWallet),
     MarkChecked(MarkChecked),
@@ -289,6 +303,7 @@ pub enum Done {
     AddWallet(Result<WalletId, AddRefusal>),
     ConfirmWallet(Result<WalletId, Refusal>),
     AddKept(Result<WalletId, Refusal>),
+    AddLoaded(Result<Loaded, Refusal>),
     RemoveWallet(Result<(), Refusal>),
     RenameWallet(Result<(), Refusal>),
     MarkChecked(Result<(), Refusal>),
@@ -312,6 +327,7 @@ change!(Session, RemoveAll => Result<(), Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, AddWallet => Result<WalletId, AddRefusal>, Err(AddRefusal::Refused(Refusal::NoSuchFile)));
 change!(Session, ConfirmWallet => Result<WalletId, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, AddKept => Result<WalletId, Refusal>, Err(Refusal::NoSuchFile));
+change!(Session, AddLoaded => Result<Loaded, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, RemoveWallet => Result<(), Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, RenameWallet => Result<(), Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, MarkChecked => Result<(), Refusal>, Err(Refusal::NoSuchFile));
