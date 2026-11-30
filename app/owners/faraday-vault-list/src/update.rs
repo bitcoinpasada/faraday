@@ -540,7 +540,7 @@ fn run(job: StretchJob, compute: &Compute) -> Msg {
 
 /// The time of the vault's first seal, when the clock says.
 fn now(view: &View<'_>) -> Option<u64> {
-    view.clock.set.then_some(view.clock.unix_secs)
+    view.clock.checked()
 }
 
 /// The stretch run's answer: the vault's file, kept with its key file or not at all.

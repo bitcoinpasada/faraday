@@ -7,7 +7,6 @@ use faraday_port::event::Key;
 use faraday_text::Text;
 use faraday_vault::records::{field, kind};
 
-use crate::clock;
 use crate::state::{Code, Row};
 use crate::{Msg, Out, Press, State, Totp};
 
@@ -88,7 +87,7 @@ fn shown(state: &mut State, each: Vec<(VaultId, Text)>, cx: &Ctx<'_>) -> Effects
     state.place.query.clear();
     state.place.typing = false;
     refresh(state, cx);
-    if state.place.up && clock::now(&cx.view).is_none() {
+    if state.place.up && cx.view.clock.checked().is_none() {
         return Effects::none().out(Out::SetTime);
     }
     Effects::none()
@@ -147,7 +146,7 @@ fn refresh(state: &mut State, cx: &Ctx<'_>) {
         state.held.clear();
         return;
     }
-    let now = clock::now(&cx.view);
+    let now = cx.view.clock.checked();
     let store = cx.view.vaults.open();
     let versions: Vec<(VaultId, u64)> = state
         .place

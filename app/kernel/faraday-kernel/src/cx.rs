@@ -148,6 +148,38 @@ pub struct Clock {
     pub last_input_ms: u64,
 }
 
+impl Clock {
+    /// A reading below this (2020-01-01) is not a time: the Pi has no clock chip and starts at 1970.
+    pub const FLOOR: u64 = 1_577_836_800;
+
+    /// Now, in Unix seconds, where the time is known: the reading corrected by the offset a time
+    /// set by hand gives it, or, with an offset and no reading, the adapter's ticks counted on from
+    /// Set. With no offset, a reading below [`Clock::FLOOR`] is not known.
+    pub fn known(&self) -> Option<u64> {
+        let raw = if self.unix_secs != 0 {
+            self.unix_secs
+        } else if self.offset_secs != 0 {
+            self.now_ms / 1000
+        } else {
+            return None;
+        };
+        if self.offset_secs != 0 {
+            let at = i64::try_from(raw)
+                .unwrap_or(i64::MAX)
+                .saturating_add(self.offset_secs);
+            Some(u64::try_from(at).unwrap_or(0))
+        } else {
+            (raw >= Self::FLOOR).then_some(raw)
+        }
+    }
+
+    /// Now where the time is known and the person set or kept it this power-on: the one time a
+    /// stamp or a code may use.
+    pub fn checked(&self) -> Option<u64> {
+        if self.set { self.known() } else { None }
+    }
+}
+
 pub struct Running {
     pub kind: JobKind,
     pub began_ms: u64,

@@ -5,7 +5,6 @@ use faraday_present::{Present, offer};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
-use crate::clock;
 use crate::state::{Code, Row};
 use crate::{Model, Msg, Press, Refusal, State, Totp};
 
@@ -136,7 +135,7 @@ impl Present for Totp {
         let zone = view.settings.zone_min.unwrap_or(0);
         blocks.push(Block::Fact {
             label: Shown::made(Text::fill(s.codes_now_utc, &[offset_text(zone).as_str()])),
-            value: match clock::known(view) {
+            value: match view.clock.known() {
                 Some(now) => Shown::made(time_of_day(now, zone)),
                 None => Shown::plain(s.codes_not_known),
             },

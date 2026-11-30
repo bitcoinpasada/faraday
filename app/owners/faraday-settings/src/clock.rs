@@ -5,9 +5,6 @@
 use faraday_kernel::{Clock, Public};
 use faraday_text::Text;
 
-/// A computer clock below this (2020-01-01) is not a reading: a person's offset is what counts.
-pub const CLOCK_FLOOR: u64 = 1_577_836_800;
-
 /// Which of Set the time's two fields typing goes to.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Focus {
@@ -246,24 +243,10 @@ pub(crate) fn time_text(unix_secs: u64) -> Text {
 }
 
 /// Now on this computer's clock, Unix seconds: the reading corrected by the offset a time set by
-/// hand gives it. With no offset, a reading below [`CLOCK_FLOOR`] is not known; with one and no
+/// hand gives it. With no offset, a reading below [`Clock::FLOOR`] is not known; with one and no
 /// reading, the time counts on from Set by the adapter's own ticks.
 pub(crate) fn now(clock: &Clock) -> Option<u64> {
-    let raw = if clock.unix_secs != 0 {
-        clock.unix_secs
-    } else if clock.offset_secs != 0 {
-        clock.now_ms / 1000
-    } else {
-        return None;
-    };
-    if clock.offset_secs != 0 {
-        let at = i64::try_from(raw)
-            .unwrap_or(i64::MAX)
-            .saturating_add(clock.offset_secs);
-        Some(u64::try_from(at).unwrap_or(0))
-    } else {
-        (raw >= CLOCK_FLOOR).then_some(raw)
-    }
+    clock.known()
 }
 
 /// What the time starts from when it is not the computer's clock: no reading at all, or a time

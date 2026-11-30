@@ -309,7 +309,7 @@ pub(crate) fn drawn(
         } else {
             uuid_bytes_from(&bytes[SEAL_RANDOM_LEN..len], n)
         };
-        let now = cx.view.clock.set.then_some(cx.view.clock.unix_secs);
+        let now = cx.view.clock.checked();
         store.seal_job(target.id, &random, &uuids, now)
     });
     match made {

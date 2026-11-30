@@ -1,5 +1,7 @@
 use super::*;
 
+const CLOCK_FLOOR: u64 = Clock::FLOOR;
+
 fn clock(unix_secs: u64, offset_secs: i64, now_ms: u64) -> Clock {
     Clock {
         now_ms,
@@ -132,4 +134,22 @@ fn a_clock_below_the_floor_is_not_known_until_the_person_sets_it() {
     assert_eq!(now(&clock(0, offset, 70_000)), Some(1_790_000_060));
     assert_eq!(source(&clock(0, offset, 0)), Some(Source::CountedFromSet));
     assert_eq!(source(&clock(CLOCK_FLOOR, 0, 0)), None);
+}
+
+/// Invariant: The time a vault is stamped with is the checked one: a time set by hand on a clock reading 1970 gives the set time, and a time not set or kept this power-on gives no stamp.
+/// Regression: Vaults were stamped with the raw reading, 1970 plus uptime on a Pi without a clock chip, or the hour a clock gave unchecked.
+/// Owner: app
+#[test]
+fn a_hand_set_time_on_a_clock_reading_1970_is_what_a_vault_is_stamped_with() {
+    let offset = offset_for(1_790_000_000, 0, &clock(40, 0, 10_000));
+    let mut set = clock(40, offset, 10_000);
+    set.set = true;
+    assert_eq!(set.checked(), Some(1_790_000_000));
+    let mut unchecked = clock(CLOCK_FLOOR + 5, 0, 10_000);
+    assert_eq!(unchecked.checked(), None);
+    unchecked.set = true;
+    assert_eq!(unchecked.checked(), Some(CLOCK_FLOOR + 5));
+    let mut early = clock(40, 0, 10_000);
+    early.set = true;
+    assert_eq!(early.checked(), None);
 }
