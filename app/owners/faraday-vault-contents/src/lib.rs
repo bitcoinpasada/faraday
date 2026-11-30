@@ -15,6 +15,7 @@ mod edit;
 mod editing;
 mod form;
 mod form_page;
+mod key_file;
 mod kinds;
 mod load;
 mod loading;
@@ -25,6 +26,7 @@ mod present;
 mod said;
 mod sheets;
 mod state;
+mod stick;
 #[cfg(test)]
 mod tests;
 mod update;
@@ -35,11 +37,13 @@ use faraday_port::values::Anchor;
 pub use code_row::Codes;
 pub use copy::{Cannot, Locked};
 pub use edit::{Done as EditDone, Edit, Refused as EditRefused, apply};
+pub use key_file::{KeyApplied, KeyEdit, KeyRefused, apply_key_file};
 pub use model::Model;
 pub use msg::{Msg, Out, Press, Secret};
-pub use said::{Said, Why};
+pub use said::{KeyWhy, Said, Why};
 pub use sheets::{
-    COPY_SHEET, DELETE_HOLD, LOAD_SHEET, PASS_SHEET, SAVE_ALSO_SHEET, TRIM_SHEET, sheet,
+    COPY_SHEET, DELETE_HOLD, KEY_SHEET, LOAD_SHEET, PASS_SHEET, SAVE_ALSO_SHEET, SAVE_HOLD,
+    SAVE_SHEET, TRIM_SHEET, sheet,
 };
 pub use state::{Place, Secrets, State};
 pub use update::Refusal;
@@ -58,4 +62,7 @@ pub const ANCHORS: &[Anchor] = &[
     DELETE_HOLD,
     COPY_SHEET,
     SAVE_ALSO_SHEET,
+    SAVE_SHEET,
+    SAVE_HOLD,
+    KEY_SHEET,
 ];

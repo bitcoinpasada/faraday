@@ -43,6 +43,21 @@ pub const SAVE_ALSO_SHEET: Anchor = Anchor {
     scope: "vault-contents.SaveAlso",
     n: 6,
 };
+/// Save to a stick's popup.
+pub const SAVE_SHEET: Anchor = Anchor {
+    scope: "vault-contents.SaveToStick",
+    n: 7,
+};
+/// The hold that saves a key's words or SeedQR without encryption.
+pub const SAVE_HOLD: Anchor = Anchor {
+    scope: "vault-contents.SaveHold",
+    n: 8,
+};
+/// The open vault's ⋮ menu, its Key file dialog and the list a key file is chosen from.
+pub const KEY_SHEET: Anchor = Anchor {
+    scope: "vault-contents.KeyFile",
+    n: 9,
+};
 /// Where the sheets' scroll stands.
 const SCROLL: Anchor = Anchor {
     scope: "vault-contents.SheetScroll",
@@ -106,6 +121,12 @@ pub fn sheet<'s>(
     show: &Show<'s>,
 ) -> Option<(Anchor, DialogModel<'s, Press>)> {
     let s = show.strings();
+    if state.stick.save.is_some() {
+        return Some((SAVE_SHEET, save_sheet(state, view, s)));
+    }
+    if state.key.more.is_some() {
+        return Some((KEY_SHEET, key_sheet(state, view, s)));
+    }
     if state.copy.hold.is_some() {
         return Some((SAVE_ALSO_SHEET, save_also(state, view, s)));
     }
@@ -563,4 +584,192 @@ fn pass_seeds<'s>(
         true,
     )];
     dialog(body, foot, Some(Press::PassCancel))
+}
+
+/// What a line of Save to a stick's popup is called.
+fn save_label(what: crate::stick::What, s: &'static Strings) -> Text {
+    use crate::stick::What;
+    match what {
+        What::Words => Text::of(s.board_words),
+        What::SeedQr => Text::of(s.board_seedqr),
+        What::Descriptor => Text::of(s.vault_descriptor),
+        What::Core => Text::fill(s.board_software_file, &[s.app_bitcoin_core]),
+        What::Bsms => Text::fill(s.board_software_file, &[s.app_nunchuk]),
+    }
+}
+
+/// Save to a stick (`stick_save_sheet`): for a key, the line that says what the stick gives
+/// whoever finds it, first; then each form with its files' names, ticked or not; Save and Cancel.
+/// With a secret ticked, Save asks the hold that saves without encryption first (F129).
+fn save_sheet<'s>(
+    state: &'s State,
+    view: &View<'s>,
+    s: &'static Strings,
+) -> DialogModel<'s, Press> {
+    let Some(save) = state.stick.save.as_ref() else {
+        return dialog(Vec::new(), Vec::new(), None);
+    };
+    if save.asking {
+        let noun = match view.facts.medium {
+            faraday_port::values::Medium::SdCard => s.medium_card_or_stick_inline,
+            _ => s.medium_stick_inline,
+        };
+        let names = Text::joined(&save.secret_names(), ", ");
+        let body = vec![
+            Block::Headline(Shown::plain(s.plain_title)),
+            Block::Heading(Shown::made(Text::fill(
+                s.plain_goes_on,
+                &[names.as_str(), noun, noun],
+            ))),
+            Block::Heading(Shown::made(Text::fill(s.plain_as_safe, &[noun]))),
+            Block::Heading(Shown::made(Text::fill(
+                s.plain_stick_exposed,
+                &[noun, noun],
+            ))),
+            Block::Hold(faraday_organisms::HoldModel {
+                label: Shown::plain(s.plain_hold),
+                tone: faraday_organisms::HoldTone::Warning,
+                id: SAVE_HOLD,
+                offered: gate(state, view, Press::SaveHold),
+            }),
+        ];
+        let foot = vec![button(
+            state,
+            view,
+            s.vault_cancel,
+            Style::Tonal,
+            Press::SaveCancel,
+            true,
+        )];
+        return dialog(body, foot, Some(Press::SaveCancel));
+    }
+    let mut body = vec![Block::Headline(Shown::plain(s.vault_save_to_a_stick))];
+    if save.seed {
+        body.push(Block::Heading(Shown::plain(s.vault_anyone_who_finds)));
+    }
+    let rows = save
+        .lines
+        .iter()
+        .enumerate()
+        .map(|(k, l)| {
+            row(
+                Shown::made(save_label(l.what, s)),
+                Text::joined(&l.names, ", "),
+                None,
+                gate(state, view, Press::SaveTick(k)),
+                l.ticked,
+            )
+        })
+        .collect();
+    body.push(Block::Rows(rows));
+    let foot = vec![
+        button(
+            state,
+            view,
+            s.vault_cancel,
+            Style::Tonal,
+            Press::SaveCancel,
+            true,
+        ),
+        button(
+            state,
+            view,
+            s.vault_save,
+            Style::Filled,
+            Press::SaveGo,
+            save.any_ticked(),
+        ),
+    ];
+    dialog(body, foot, Some(Press::SaveCancel))
+}
+
+/// The open vault's ⋮ (`more::menu_sheet`, `more::dialog`): the menu's one line, **Key file**;
+/// then what the next seal writes, the warning, the three ways to change it and **Cancel**; or
+/// the list of the files of Files a key file can be chosen from.
+fn key_sheet<'s>(state: &'s State, view: &View<'s>, s: &'static Strings) -> DialogModel<'s, Press> {
+    use crate::key_file::More;
+    let Some(more) = state.key.more else {
+        return dialog(Vec::new(), Vec::new(), None);
+    };
+    let cancel = || {
+        button(
+            state,
+            view,
+            s.vault_cancel,
+            Style::Tonal,
+            Press::KeyCancel,
+            true,
+        )
+    };
+    let plain_row = |label: &'static str, press: Press| {
+        row(
+            Shown::plain(label),
+            Text::new(),
+            None,
+            gate(state, view, press),
+            false,
+        )
+    };
+    match more {
+        More::Menu => {
+            let name = state
+                .current()
+                .map(|id| crate::present::vault_name(state, view, id))
+                .unwrap_or_default();
+            let body = vec![
+                Block::Headline(Shown::made(name)),
+                Block::Rows(vec![plain_row(s.vault_key_file, Press::KeyAsk)]),
+            ];
+            dialog(body, vec![cancel()], Some(Press::KeyCancel))
+        }
+        More::Key => {
+            let has = state
+                .current()
+                .is_some_and(|id| view.vaults.open().needs(id) == Some(true));
+            let next = Text::fill(
+                s.vault_next_seal_key_file,
+                &[if has {
+                    s.vault_next_seal_a_key_file
+                } else {
+                    s.vault_next_seal_none
+                }],
+            );
+            let mut rows = vec![
+                plain_row(s.vault_make_key_file, Press::KeyMake),
+                plain_row(s.vault_choose_a_file, Press::KeyChoose),
+            ];
+            if has {
+                rows.push(plain_row(s.vault_remove_key_file, Press::KeyRemove));
+            }
+            let body = vec![
+                Block::Headline(Shown::plain(s.vault_key_file)),
+                Block::Heading(Shown::made(next)),
+                Block::Heading(Shown::plain(s.vault_key_file_warning)),
+                Block::Rows(rows),
+            ];
+            dialog(body, vec![cancel()], Some(Press::KeyCancel))
+        }
+        More::Pick => {
+            let rows: Vec<RowModel<'s, Press>> = view
+                .session
+                .inbox()
+                .iter()
+                .filter(|f| f.kind != faraday_kernel::session::FileKind::Vault)
+                .map(|f| {
+                    row(
+                        Shown::made(f.name.clone()),
+                        Text::new(),
+                        None,
+                        gate(state, view, Press::KeyPick(f.id, f.name.clone())),
+                        false,
+                    )
+                })
+                .collect();
+            let body = vec![
+                Block::Headline(Shown::plain(s.vault_choose_a_file)),
+                Block::Rows(rows),
+            ];
+            dialog(body, vec![cancel()], Some(Press::KeyCancel))
+        }
+    }
 }

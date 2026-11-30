@@ -816,6 +816,34 @@ mod tests {
         }
     }
 
+    /// Invariant: A vault past the ceiling and another that only waits for it (an item moved out of it) leave the Lock sheet's one button reading "Lock without sealing"; only a vault short of memory makes it read "Lock without saving".
+    /// Regression: The moved vault counted as short of memory, so the sheet's button read "Lock without saving" over a vault that was only over the ceiling.
+    /// Owner: app
+    #[test]
+    fn a_moved_vault_does_not_make_the_lock_sheet_say_memory_is_short() {
+        use faraday_kernel::vaults::LockBlock;
+        let over = LockBlock {
+            name: Text::of("b.kdbx"),
+            over: Some(7),
+            short: None,
+            moved: None,
+        };
+        let moved = LockBlock {
+            name: Text::of("a.kdbx"),
+            over: None,
+            short: None,
+            moved: Some(Text::of("b.kdbx")),
+        };
+        let view = TestView::device()
+            .with_seeded()
+            .with_answers(5)
+            .with_vault_seal(vec![over, moved], 5);
+        let (_, foot) = read(&view, None);
+        let labels: Vec<_> = foot.iter().map(|(l, _)| l.as_str()).collect();
+        assert!(labels.contains(&"Lock without sealing"));
+        assert!(!labels.contains(&"Lock without saving"));
+    }
+
     /// Invariant: The Power sheet offers plain Restart and Power off while nothing would be lost, and with a file waiting for the stick or a key kept nowhere else it offers only Holds to restart and to power off (no plain button beside them), under the Power head and a "Wiped from memory" list; Faraday Demo offers no Restart.
     /// Regression: One press leaves over a waiting file or an only copy, or the hold is offered with nothing to lose, or the desktop app offers a restart.
     /// Owner: app

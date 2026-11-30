@@ -865,3 +865,87 @@ fn the_end_of_unlock_or_create_ends_the_wait_of_an_item() {
         ));
     }
 }
+
+fn pending(
+    state: &State,
+    id: faraday_keys::vault::VaultId,
+    n: u32,
+    made: bool,
+) -> crate::state::KeyPend {
+    let o = state.open.each().iter().find(|o| o.id == id);
+    crate::state::KeyPend {
+        vault_id: o.map(|o| o.vault_id).unwrap_or_default(),
+        vault_file: Text::of("a.kdbx"),
+        file: faraday_kernel::FileId::minted(n),
+        made,
+    }
+}
+
+/// Invariant: a made key's `.keyx` stays in the Outbox once its vault is sealed and leaves it when the vault is let go unsealed, a chosen file leaves Files once the vault is sealed and stays when it is let go, and a vault still open keeps both.
+/// Regression: a lock that let a vault go left a `.keyx` for a key no vault was written under, or a sealed vault's own `.keyx` was removed and the vault could not be opened.
+/// Owner: app
+#[test]
+fn a_key_files_files_follow_the_seal_of_their_vault() {
+    let view = TestView::device().with_selftest_passed();
+    let mut state = start(&view);
+    for (sealed, expected) in [(true, 8), (false, 9)] {
+        let id = kept_open(&mut state, "a.kdbx");
+        state.open.key_files = vec![pending(&state, id, 9, true), pending(&state, id, 8, false)];
+        // Open: both are kept.
+        assert!(state.open.settle_keys(|_| sealed).is_empty());
+        assert_eq!(state.open.key_files.len(), 2);
+        // Closed: the file the seal's outcome does not need goes.
+        state.open.store.close(id);
+        state.open.sync();
+        let gone = state.open.settle_keys(|file| sealed && file == "a.kdbx");
+        assert_eq!(gone, [faraday_kernel::FileId::minted(expected)]);
+        assert!(state.open.key_files.is_empty());
+    }
+}
+
+/// Invariant: a new key file of a vault takes back the earlier made key's `.keyx` from the Outbox, a chosen file stays in Files, and a made key whose `.keyx` the person removed from the Outbox is taken back before the seal, so that the seal never writes a key with no document.
+/// Regression: the old `.keyx` stayed in the Outbox beside the new one, or a seal wrote a key whose only copy had been deleted and the vault could not be opened.
+/// Owner: app
+#[test]
+fn a_new_key_file_replaces_the_old_and_a_deleted_keyx_takes_its_key_back() {
+    use faraday_kernel::session::Change as SessionChange;
+    let view = TestView::device().with_selftest_passed().with_seeded();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open(&mut state, "a.kdbx");
+    assert!(state.open.store.make_key_file(id, &[1; 32]));
+    state.open.key_files = vec![pending(&state, id, 9, true)];
+    // Another key file: the earlier `.keyx` leaves the Outbox.
+    let fx = seen(Vaults::update(
+        &mut state,
+        Msg::KeyFile(1, id, Box::new(faraday_vault_contents::KeyEdit::Remove)),
+        &cx,
+    ));
+    let mut removed = Vec::new();
+    for c in fx.changes {
+        if let (AnyChange::Session(SessionChange::RemoveFile(r)), _) = faraday_app_test::changed(c)
+        {
+            removed.push(r.0);
+        }
+    }
+    assert_eq!(removed, [faraday_kernel::FileId::minted(9)]);
+    assert!(state.open.key_files.is_empty());
+    // A made key whose `.keyx` is no longer in the Outbox is taken back at the lock.
+    assert!(state.open.store.make_key_file(id, &[2; 32]));
+    state.open.key_files = vec![pending(&state, id, 10, true)];
+    let _ = seen(Vaults::update(
+        &mut state,
+        Msg::Given(
+            ChangeId {
+                generation: 0,
+                n: 1,
+            },
+            AnyChange::Vaults(Change::Close(Close {
+                seal: true,
+                idle: false,
+            })),
+        ),
+        &cx,
+    ));
+    assert!(!state.open.store.key_file_made(id) && state.open.key_files.is_empty());
+}

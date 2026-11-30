@@ -122,6 +122,11 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Msg::OpenEntry(id, record) => open_entry(state, id, record, cx),
             Msg::AddEntry => add_entry(state, cx),
             Msg::Edit(id, edit) => edit_vault(state, id, *edit, cx),
+            Msg::KeyFile(ticket, id, edit) => key_file(state, ticket, id, *edit, cx),
+            Msg::KeyPending(id, file) => {
+                key_pending(state, id, file);
+                Effects::none()
+            }
             Msg::Opened(opened) => kept(state, *opened, cx),
             Msg::Removed => Effects::none(),
             // The seal works on the store, which only this composite holds `&mut`.
@@ -129,7 +134,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 let fx = faraday_vault_seal::drive(&mut state.seal, &mut state.open.store, m, cx);
                 state.open.sync();
                 remember_short(state);
-                fx.lift(Msg::Seal, seal_out)
+                fx.lift(Msg::Seal, seal_out).and(settle_key_files(state))
             }
             // GPG keys are another ticket's.
             Msg::Gpg(_) => Effects::none(),
@@ -232,6 +237,113 @@ fn edit_vault(
     )
 }
 
+/// An edit of open vault `id`'s key file the contents page asked for: made on the store (which
+/// counts it itself, `OpenVaults::rekeyed`), and answered to the page. A key file made or chosen
+/// before is let go: a made key's `.keyx` leaves the Outbox, a chosen file stays in Files.
+fn key_file(
+    state: &mut State,
+    ticket: u32,
+    id: faraday_keys::vault::VaultId,
+    edit: faraday_vault_contents::KeyEdit,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    use faraday_vault_contents::{KeyApplied, KeyEdit};
+    let chosen = match &edit {
+        KeyEdit::Choose { file, .. } => Some(*file),
+        _ => None,
+    };
+    let done = faraday_vault_contents::apply_key_file(&mut state.open.store, id, edit);
+    let mut fx = Effects::none();
+    let open = state
+        .open
+        .each()
+        .iter()
+        .find(|o| o.id == id)
+        .map(|o| (o.vault_id, o.file.clone()));
+    if let (Some((vault_id, vault_file)), Ok(applied)) = (open, &done) {
+        // The key file the vault had pending is replaced, or taken back.
+        let (gone, kept): (Vec<_>, Vec<_>) = core::mem::take(&mut state.open.key_files)
+            .into_iter()
+            .partition(|k| k.vault_id == vault_id);
+        state.open.key_files = kept;
+        for old in gone.into_iter().filter(|k| k.made) {
+            fx = fx.change(
+                faraday_kernel::session::RemoveFile(old.file),
+                false,
+                |_, _| Msg::Removed,
+            );
+        }
+        if let (KeyApplied::Chosen(_), Some(file)) = (applied, chosen) {
+            state.open.key_files.push(crate::state::KeyPend {
+                vault_id,
+                vault_file,
+                file,
+                made: false,
+            });
+        }
+    }
+    fx.and(Vaults::update(
+        state,
+        Msg::Contents(faraday_vault_contents::Msg::KeyApplied(ticket, done)),
+        cx,
+    ))
+}
+
+/// The `.keyx` of vault `id`'s made key is in the Outbox as `file`.
+fn key_pending(state: &mut State, id: faraday_keys::vault::VaultId, file: faraday_kernel::FileId) {
+    let Some(o) = state.open.each().iter().find(|o| o.id == id) else {
+        return;
+    };
+    let entry = crate::state::KeyPend {
+        vault_id: o.vault_id,
+        vault_file: o.file.clone(),
+        file,
+        made: true,
+    };
+    state.open.key_files.push(entry);
+}
+
+/// A made key whose `.keyx` was taken out of the Outbox is taken back before a seal, so that the
+/// next seal writes the vault's own components and not a key with no document (`main`'s
+/// `outbox_removed`).
+fn take_back_lost_keys(state: &mut State, cx: &Ctx<'_>) {
+    let outbox: Vec<_> = cx.view.session.outbox().iter().map(|f| f.id).collect();
+    let (lost, kept): (Vec<_>, Vec<_>) = core::mem::take(&mut state.open.key_files)
+        .into_iter()
+        .partition(|k| k.made && !outbox.contains(&k.file));
+    state.open.key_files = kept;
+    for k in lost {
+        if let Some(id) = state
+            .open
+            .each()
+            .iter()
+            .find(|o| o.vault_id == k.vault_id)
+            .map(|o| o.id)
+        {
+            state.open.store.unmake_key_file(id);
+        }
+    }
+}
+
+/// The key files of vaults the lock has met: a vault that is closed was sealed (its seal wrote the
+/// key, so a made key's `.keyx` stays and a chosen file leaves Files) or let go unsealed (a made
+/// key's `.keyx` leaves the Outbox and a chosen file stays in Files), as the seal's outcome says
+/// (`main`'s `drop_gone` and `sealed`). A vault still open keeps its entries.
+fn settle_key_files(state: &mut State) -> Effects<Msg, Out> {
+    use faraday_vault_seal::How;
+    let outcomes = state.seal.outcomes();
+    let gone = state.open.settle_keys(|file| {
+        outcomes
+            .iter()
+            .any(|o| o.name.as_str() == file && matches!(o.how, How::Sealed { .. }))
+    });
+    gone.into_iter().fold(Effects::none(), |fx, file| {
+        fx.change(faraday_kernel::session::RemoveFile(file), false, |_, _| {
+            Msg::Removed
+        })
+    })
+}
+
 /// A vault a person's lock stopped at for want of memory is remembered with what it needs.
 pub(crate) fn remember_short(state: &mut State) {
     if let Some((id, mib)) = state.seal.take_short() {
@@ -300,6 +412,7 @@ fn forget_closed(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match change {
         AnyChange::Vaults(Change::Close(close)) => {
+            take_back_lost_keys(state, cx);
             // The seals wait for randomness: every changed vault may be let go where its seal
             // cannot be made (`main`'s `seal_waits`).
             let waits = {
@@ -337,7 +450,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             remember_short(state);
             // A lock that stops reads the vaults again against the memory free then.
             state.open.unread();
-            fx.lift(Msg::Seal, seal_out)
+            fx.lift(Msg::Seal, seal_out).and(settle_key_files(state))
         }
         // A record put in goes nowhere yet, and says so (03 §7.3).
         AnyChange::Vaults(Change::Put(_)) => Effects::none().done(
@@ -550,6 +663,10 @@ fn contents_out(out: faraday_vault_contents::Out) -> Route<Msg, Out> {
         faraday_vault_contents::Out::Reveal(_) => Route::Drop,
         // The store is this composite's: the edit is made here and the page told.
         faraday_vault_contents::Out::Edit(id, edit) => Route::To(Msg::Edit(id, edit)),
+        faraday_vault_contents::Out::KeyFile(ticket, id, edit) => {
+            Route::To(Msg::KeyFile(ticket, id, edit))
+        }
+        faraday_vault_contents::Out::KeyPending(id, file) => Route::To(Msg::KeyPending(id, file)),
         // A copy or a move waits for a vault: its unlock, or a vault made for it.
         faraday_vault_contents::Out::Unlock(file, name) => Route::To(Msg::OpenFile(file, name)),
         faraday_vault_contents::Out::Create => Route::To(Msg::List(

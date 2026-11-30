@@ -9,8 +9,10 @@ use faraday_vault::records::{field, kind};
 use crate::code_row::Codes;
 use crate::copy::{Copying, Locked};
 use crate::form::Forms;
+use crate::key_file::KeyFiles;
 use crate::load::{Load, PassSeeds, Run};
 use crate::msg::Secret;
+use crate::stick::Stick;
 use faraday_pass_field::State as PassField;
 
 /// Where a person is inside the vaults open: which vault, which kind, which item, what is typed
@@ -305,6 +307,12 @@ pub struct State {
     /// The one-time code of the entry shown, held while its page shows it.
     #[lock(shown)]
     pub(crate) codes: Codes,
+    /// Save to a stick's popup and the Outbox writes it made: public file bytes and names only.
+    #[lock(kept)]
+    pub(crate) stick: Stick,
+    /// The ⋮'s menu and key file dialog, and the step of a key file under way. It holds no key.
+    #[lock(kept)]
+    pub(crate) key: KeyFiles,
 }
 
 impl State {
@@ -316,6 +324,8 @@ impl State {
             forms: Forms::default(),
             copy: Copying::default(),
             codes: Codes::default(),
+            stick: Stick::default(),
+            key: KeyFiles::default(),
         }
     }
 
@@ -397,6 +407,8 @@ impl State {
             || self.forms.trim.is_some()
             || self.copy.sheet.is_some()
             || self.copy.hold.is_some()
+            || self.stick.save.is_some()
+            || self.key.more.is_some()
     }
 
     /// A form, a saving panel or signing is up over the item: the page shows no secret. The one

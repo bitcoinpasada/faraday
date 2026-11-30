@@ -8,6 +8,7 @@ use faraday_port::event::Key;
 use faraday_present::Pressed;
 
 use crate::edit::{Done, Edit, Refused as EditRefused};
+use crate::key_file::{KeyApplied, KeyEdit, KeyRefused};
 
 #[derive(Message)]
 pub enum Msg {
@@ -63,6 +64,25 @@ pub enum Msg {
     /// the list left. Sent by the vault composite; the wait ends with it.
     #[withheld]
     Ended,
+    /// An Outbox write of Save to a stick answered.
+    #[withheld]
+    StickPut(Result<FileId, Refusal>),
+    /// The session's 32 bytes for the key file of step `n`.
+    #[withheld]
+    KeyDrew(
+        u32,
+        Result<faraday_port::bytes::Bytes, faraday_kernel::session::NoRandomness>,
+    ),
+    /// The bytes of the file chosen as a key file, for step `n`.
+    #[withheld]
+    KeyRead(u32, Result<faraday_port::bytes::Bytes, Refusal>),
+    /// What came of the key file edit of step `n` that the page handed up (`Out::KeyFile`): sent
+    /// by the vault composite, which made it.
+    #[withheld]
+    KeyApplied(u32, Result<KeyApplied, KeyRefused>),
+    /// The `.keyx` of step `n` was put in the Outbox, or refused.
+    #[withheld]
+    KeyPut(u32, Result<FileId, Refusal>),
 }
 
 impl From<Press> for Msg {
@@ -97,6 +117,14 @@ pub enum Out {
     Unlock(FileId, faraday_text::Text),
     /// Create a vault: an item waits for it to be copied or moved into it.
     Create,
+    /// An edit of the key file of this open vault, for step `n`, for the vault composite to make
+    /// (`KeyApplied` answers). It holds a key or a file's bytes, so it is withheld.
+    #[withheld]
+    KeyFile(u32, VaultId, Box<KeyEdit>),
+    /// The `.keyx` of this vault's made key file is in the Outbox as this file: the composite
+    /// takes it out again if the vault is let go unsealed.
+    #[withheld]
+    KeyPending(VaultId, FileId),
 }
 
 /// A secret of a record, behind an eye.
@@ -205,4 +233,23 @@ pub enum Press {
     /// The dialog that asks before a second share of a set is saved.
     SaveAlsoContinue,
     SaveAlsoCancel,
+    /// The key or wallet shown: Save to a stick, its popup.
+    SaveToStick,
+    /// The popup's `k`th line, ticked or unticked.
+    SaveTick(usize),
+    /// The popup's Save, and the hold that saves a seed without encryption.
+    SaveGo,
+    SaveHold,
+    SaveCancel,
+    /// The ⋮: its menu.
+    More,
+    /// The menu's Key file.
+    KeyAsk,
+    /// The key file dialog's three rows and its Cancel.
+    KeyMake,
+    KeyChoose,
+    KeyRemove,
+    KeyCancel,
+    /// A file of the list a key file is chosen from.
+    KeyPick(FileId, faraday_text::Text),
 }

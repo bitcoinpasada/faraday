@@ -1,0 +1,413 @@
+//! Save to a stick (`main`'s `vault_stick_save_open`, `vault_stick_save_ask`,
+//! `vault_stick_save_write`, `vault/out.rs`): a key record's words (and its SeedQR, for English
+//! words) or a wallet record's public files go to the Outbox, for the stick. Nothing is stored in
+//! the vault.
+//!
+//! A key's words and SeedQR are made only when Save is held, from the record, and are never held
+//! here before: the popup holds the names of its files, never their bytes. They reach the Outbox
+//! only as a secret let out (`PutOutbox` with `secret`, the person's hold, F129, `main`'s
+//! `outbox_secret(OutReason::VaultStick)`). A wallet's files are public, made when the popup
+//! opens and kept until it closes.
+
+use faraday_bip::bip39::{Language, Mnemonic};
+use faraday_bip::policy::{Template, Wrapper};
+use faraday_codec::{png, seedqr};
+use faraday_crypto::Zeroizing;
+use faraday_kernel::session::PutOutbox;
+use faraday_kernel::{AtLock, Ctx, Effects, FileId, Holds};
+use faraday_keys::session::{Part, Reveal};
+use faraday_keys::vault::VaultId;
+use faraday_port::bytes::Bytes;
+use faraday_text::Text;
+use faraday_vault::records::{field, kind};
+
+use crate::said::Said;
+use crate::{Msg, Out, State};
+
+/// What a file of the popup is made from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum What {
+    /// The key's words, one line.
+    Words,
+    /// The key's SeedQR, as a picture.
+    SeedQr,
+    /// The wallet's descriptor.
+    Descriptor,
+    /// The wallet's `importdescriptors` file for Bitcoin Core.
+    Core,
+    /// The wallet's BIP 129 record (Nunchuk), for a multisig script.
+    Bsms,
+}
+
+impl What {
+    /// Whether the file is a secret: made at Save, and let out unprotected.
+    pub(crate) fn secret(self) -> bool {
+        matches!(self, What::Words | What::SeedQr)
+    }
+}
+
+/// One line of the popup: a form, the files it is written as, ticked or not.
+pub(crate) struct Line {
+    pub(crate) what: What,
+    /// The files' names.
+    pub(crate) names: Vec<Text>,
+    /// A wallet's files, made when the popup opened: public, so kept until it closes. Empty for
+    /// a seed's, which are made at Save.
+    pub(crate) made: Vec<(Text, Vec<u8>)>,
+    pub(crate) ticked: bool,
+}
+
+/// Save to a stick's popup.
+pub(crate) struct Save {
+    /// The vault and the record of it, and the version of the vault the popup was opened at.
+    pub(crate) vault: VaultId,
+    pub(crate) record: usize,
+    pub(crate) version: u64,
+    /// The record is a key: the popup says what the stick gives whoever finds it.
+    pub(crate) seed: bool,
+    pub(crate) lines: Vec<Line>,
+    /// The hold that saves without encryption is up (a secret is ticked).
+    pub(crate) asking: bool,
+}
+
+impl Save {
+    pub(crate) fn any_ticked(&self) -> bool {
+        self.lines.iter().any(|l| l.ticked)
+    }
+
+    /// The names of the secret files ticked.
+    pub(crate) fn secret_names(&self) -> Vec<Text> {
+        self.lines
+            .iter()
+            .filter(|l| l.ticked && l.what.secret())
+            .flat_map(|l| l.names.iter().cloned())
+            .collect()
+    }
+}
+
+/// The Outbox writes of one save, still to be answered.
+pub(crate) struct Pending {
+    waiting: usize,
+    names: Vec<Text>,
+    refused: bool,
+    seed: bool,
+}
+
+/// What Save to a stick holds: the popup, and the writes it made.
+#[derive(Default)]
+pub(crate) struct Stick {
+    pub(crate) save: Option<Save>,
+    pending: Option<Pending>,
+}
+
+impl AtLock for Stick {
+    fn holds(&self) -> Holds {
+        Holds {
+            kept: false,
+            typed: false,
+            session: false,
+            asks_first: None,
+        }
+    }
+
+    fn hide(&mut self) {}
+
+    fn at_lock(&mut self) {
+        *self = Stick::default();
+    }
+}
+
+impl Stick {
+    /// The popup is given up.
+    pub(crate) fn close(&mut self) {
+        self.save = None;
+    }
+}
+
+/// A seed's words, one line, as Add a key reads them, in a buffer sized first to the bytes of
+/// these words in their own list (a Japanese or Korean word takes three bytes a letter), so that
+/// no copy is left behind by a reallocation. Wiped when dropped (`main`'s `out::words_line`).
+pub(crate) fn words_line(m: &Mnemonic) -> Zeroizing<Vec<u8>> {
+    let lang = m.language();
+    let len = m
+        .indices()
+        .iter()
+        .map(|i| lang.word(*i).len() + 1)
+        .sum::<usize>();
+    let mut v = Zeroizing::new(Vec::with_capacity(len.max(1)));
+    for (k, i) in m.indices().iter().enumerate() {
+        if k > 0 {
+            v.push(b' ');
+        }
+        v.extend_from_slice(lang.word(*i).as_bytes());
+    }
+    v.push(b'\n');
+    v
+}
+
+/// The name seed form `what` of the seed with fingerprint `fp` is written as on a stick:
+/// `seed-{fp}.txt`, `seedqr-{fp}.png`, the fingerprint in lower case (`main`'s
+/// `seed_stick_name`).
+pub(crate) fn seed_name(what: What, fp: &str) -> Option<Text> {
+    let fp: Text = fp.chars().flat_map(char::to_lowercase).collect();
+    match what {
+        What::Words => Some(Text::fill("seed-{}.txt", &[&fp])),
+        What::SeedQr => Some(Text::fill("seedqr-{}.png", &[&fp])),
+        _ => None,
+    }
+}
+
+/// A wallet's name in lower case, anything but letters and digits a hyphen: what its public files
+/// are named by (`main`'s `file_stem`).
+fn file_stem(name: &str) -> Text {
+    name.chars()
+        .flat_map(char::to_lowercase)
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect()
+}
+
+/// A SeedQR as a picture, `scale` pixels a module as `main`'s picture made it: 640 pixels across
+/// at most. `None` for words of another list than English, which SeedQR does not number.
+fn seedqr_picture(c: &faraday_crypto::work::Compute, m: &Mnemonic) -> Option<Zeroizing<Vec<u8>>> {
+    if m.language() != Language::English {
+        return None;
+    }
+    let matrix = seedqr::encode_seedqr(c, m).ok()?;
+    let modules = matrix.size() + 2 * faraday_codec::qr::QUIET_ZONE;
+    let scale = (640 / modules.max(1)).max(1);
+    Some(Zeroizing::new(png::qr_png(&matrix, scale)))
+}
+
+/// Opens Save to a stick for the record shown: a key's words and SeedQR names, both ticked; a
+/// wallet's files, made now, the descriptor alone ticked.
+pub(crate) fn open(state: &mut State, cx: &Ctx<'_>) {
+    let (Some(id), Some(i)) = (state.current(), state.place.item) else {
+        return;
+    };
+    if state.forms.form.is_some() || state.sheet_is_up() || state.key.more.is_some() {
+        return;
+    }
+    let store = cx.view.vaults.open();
+    let version = store.version(id);
+    let Some(r) = store.records(id).get(i) else {
+        return;
+    };
+    let lines = match r.kind() {
+        kind::KEY => {
+            let Some(fp) = state.place.found.of(id, version, i).map(|k| k.1.clone()) else {
+                return;
+            };
+            // Only a key with words: the language is read here and the words dropped at once.
+            let Some(language) = store
+                .words_of(cx.compute, r, Reveal::BackupStick(Part::Words))
+                .map(|m| m.language())
+            else {
+                return;
+            };
+            [What::Words, What::SeedQr]
+                .into_iter()
+                .filter(|w| *w != What::SeedQr || language == Language::English)
+                .filter_map(|w| {
+                    Some(Line {
+                        what: w,
+                        names: vec![seed_name(w, fp.as_str())?],
+                        made: Vec::new(),
+                        ticked: true,
+                    })
+                })
+                .collect::<Vec<_>>()
+        }
+        kind::WALLET => {
+            let Some(text) = r.public_text(field::WALLET) else {
+                return;
+            };
+            let Ok(policy) = faraday_intake::wallet::read_wallet(cx.compute, text) else {
+                return;
+            };
+            let name = crate::kinds::public_title(r).filter(|n| !n.is_empty());
+            let stem = file_stem(name.unwrap_or("wallet"));
+            let descriptor = policy.to_descriptor_checksummed();
+            let mut lines = vec![public(
+                What::Descriptor,
+                Text::fill("{}-descriptor.txt", &[&stem]),
+                format!("{}\n", descriptor.as_str()).into_bytes(),
+                true,
+            )];
+            if policy.silent().is_none() {
+                lines.push(public(
+                    What::Core,
+                    Text::fill("{}-bitcoin-core.json", &[&stem]),
+                    faraday_bip::core_import::import_descriptors(
+                        descriptor.as_str(),
+                        faraday_bip::core_import::Rescan::Start,
+                    )
+                    .into_bytes(),
+                    false,
+                ));
+            }
+            if matches!(
+                policy.template(),
+                Template::Multi {
+                    wrapper: Wrapper::Wsh | Wrapper::ShWsh,
+                    ..
+                }
+            ) && let Ok(first) = policy.address_at(cx.compute, cx.view.mode.network, false, 0)
+            {
+                let record = faraday_bip::bsms::DescriptorRecord {
+                    policy: policy.clone(),
+                    paths: vec![Text::of("/0/*"), Text::of("/1/*")],
+                    first_address: Text::of(&first.to_string()),
+                    network: cx.view.mode.network,
+                };
+                lines.push(public(
+                    What::Bsms,
+                    Text::fill("{}-bsms.txt", &[&stem]),
+                    record.to_text().as_str().as_bytes().to_vec(),
+                    false,
+                ));
+            }
+            lines
+        }
+        _ => return,
+    };
+    if lines.is_empty() {
+        return;
+    }
+    // Something is put over the item: no secret stays on show under it.
+    state.hide_secrets();
+    state.stick.save = Some(Save {
+        vault: id,
+        record: i,
+        version,
+        seed: r.kind() == kind::KEY,
+        lines,
+        asking: false,
+    });
+}
+
+fn public(what: What, name: Text, bytes: Vec<u8>, ticked: bool) -> Line {
+    Line {
+        what,
+        names: vec![name.clone()],
+        made: vec![(name, bytes)],
+        ticked,
+    }
+}
+
+/// A line of the popup ticked, or unticked.
+pub(crate) fn tick(state: &mut State, k: usize) {
+    if let Some(save) = state.stick.save.as_mut().filter(|s| !s.asking)
+        && let Some(line) = save.lines.get_mut(k)
+    {
+        line.ticked = !line.ticked;
+    }
+}
+
+/// **Save**: a secret ticked asks the hold first (F129); public files alone are written at once.
+pub(crate) fn go(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some(save) = state.stick.save.as_mut().filter(|s| s.any_ticked()) else {
+        return Effects::none();
+    };
+    if save.lines.iter().any(|l| l.ticked && l.what.secret()) {
+        save.asking = true;
+        return Effects::none();
+    }
+    write(state, cx)
+}
+
+/// The hold was held, or no secret is ticked: the ticked files go to the Outbox, a key's words and
+/// SeedQR picture made now from the record. The popup closes.
+pub(crate) fn write(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some(save) = state.stick.save.take() else {
+        return Effects::none();
+    };
+    let store = cx.view.vaults.open();
+    // The record is what the popup was opened on: the vault is as it was.
+    let record = store
+        .records(save.vault)
+        .get(save.record)
+        .filter(|r| store.version(save.vault) == save.version && r.kind() == kind::KEY);
+    let words = record.and_then(|r| store.words_of(cx.compute, r, Reveal::OutboxFile(Part::Words)));
+    let stale = save.seed && words.is_none();
+    let mut fx = Effects::none();
+    let mut names = Vec::new();
+    for line in save.lines.into_iter().filter(|l| l.ticked) {
+        let files: Vec<(Text, Bytes)> = match line.what {
+            What::Words | What::SeedQr => {
+                let (Some(m), Some(name)) = (words.as_ref(), line.names.first()) else {
+                    continue;
+                };
+                let m: &Mnemonic = m;
+                let bytes = if line.what == What::Words {
+                    Some(words_line(m))
+                } else {
+                    seedqr_picture(cx.compute, m)
+                };
+                // Moved, not copied: the wiping buffer's bytes are the Outbox write's own.
+                let Some(mut bytes) = bytes else { continue };
+                vec![(name.clone(), Bytes::new(core::mem::take(&mut *bytes)))]
+            }
+            What::Descriptor | What::Core | What::Bsms => line
+                .made
+                .into_iter()
+                .map(|(n, b)| (n, Bytes::new(b)))
+                .collect(),
+        };
+        for (name, bytes) in files {
+            names.push(name.clone());
+            fx = fx.change(
+                PutOutbox {
+                    name,
+                    bytes,
+                    // A secret let out unprotected, the person's hold; public files are not.
+                    secret: line.what.secret(),
+                },
+                false,
+                |_, done| Msg::StickPut(done),
+            );
+        }
+    }
+    if stale {
+        return Effects::none().note(Said::SaveChanged);
+    }
+    if names.is_empty() {
+        return fx;
+    }
+    state.stick.pending = Some(Pending {
+        waiting: names.len(),
+        names,
+        refused: false,
+        seed: save.seed,
+    });
+    fx
+}
+
+/// One Outbox write answered: once every one is, the person is told what waits for the stick, or
+/// that the Outbox refused.
+pub(crate) fn put(
+    state: &mut State,
+    done: Result<FileId, faraday_keys::Refusal>,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    let Some(p) = state.stick.pending.as_mut() else {
+        return Effects::none();
+    };
+    p.waiting = p.waiting.saturating_sub(1);
+    p.refused |= done.is_err();
+    if p.waiting > 0 {
+        return Effects::none();
+    }
+    let Some(p) = state.stick.pending.take() else {
+        return Effects::none();
+    };
+    let card = matches!(cx.view.facts.medium, faraday_port::values::Medium::SdCard);
+    // The Outbox refuses nothing a hold or a public file sends: none is said of it.
+    if p.refused {
+        return Effects::none();
+    }
+    Effects::none().note(Said::SavedToStick {
+        names: p.names,
+        seed: p.seed,
+        card,
+    })
+}

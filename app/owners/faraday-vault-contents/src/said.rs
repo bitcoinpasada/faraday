@@ -125,6 +125,49 @@ pub enum Said {
         name: Text,
         why: Cannot,
     },
+    /// These files wait in the Outbox for the stick; `seed`: one of them is a seed's, let out
+    /// unprotected. `card`: the medium is a card.
+    SavedToStick {
+        names: Vec<Text>,
+        seed: bool,
+        card: bool,
+    },
+    /// The vault changed under the Save to a stick popup, or the record lost its words: nothing
+    /// was saved.
+    SaveChanged,
+    /// The session gave no randomness for a key file.
+    NoRandomness,
+    /// A key file change was made: the next seal writes it.
+    KeyFileNextSeal,
+    /// The key file made could not be put in the Outbox: the vault keeps the key file it had.
+    KeyNotKept,
+    /// The key file chosen is no longer in Files.
+    KeyFileGone(Text),
+    /// The file chosen is not a key file, and why.
+    KeyFileRefused {
+        why: KeyWhy,
+        name: Text,
+    },
+}
+
+/// Why a file chosen as a key file is refused.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum KeyWhy {
+    Empty,
+    /// It is a vault.
+    Database,
+    Damaged,
+}
+
+impl KeyWhy {
+    pub(crate) fn of(e: faraday_vault::kdbx::keyfile::KeyFileError) -> KeyWhy {
+        use faraday_vault::kdbx::keyfile::KeyFileError as E;
+        match e {
+            E::Empty => KeyWhy::Empty,
+            E::Database => KeyWhy::Database,
+            E::Damaged => KeyWhy::Damaged,
+        }
+    }
 }
 
 impl Cannot {
@@ -230,6 +273,37 @@ impl Worded for Said {
                 &[name, &why.words(s, name)],
             ),
             Said::Put { name, why } => why.words(s, name),
+            Said::SavedToStick { names, seed, card } => {
+                let on = if *card {
+                    s.medium_for_the_card_or_stick_inline
+                } else {
+                    s.medium_for_the_stick_inline
+                };
+                match (names.as_slice(), seed) {
+                    ([name], true) => Text::fill(s.secrets_waits_unprotected, &[name, on]),
+                    (more, true) => Text::fill(
+                        s.secrets_wait_unprotected,
+                        &[&Text::num(more.len() as u64), on],
+                    ),
+                    ([name], false) => Text::fill(s.toast_out_waits, &[name, on]),
+                    (more, false) => {
+                        Text::fill(s.toast_out_files_wait, &[&Text::num(more.len() as u64), on])
+                    }
+                }
+            }
+            Said::SaveChanged => Text::of(s.vault_copy_changed),
+            Said::NoRandomness => Text::of(s.no_randomness),
+            Said::KeyFileNextSeal => Text::of(s.vault_key_file_next_seal),
+            Said::KeyNotKept => Text::of(s.vault_key_file_not_kept_open),
+            Said::KeyFileGone(name) => faraday_keys::parts::key_file_gone_line(name, s),
+            Said::KeyFileRefused { why, name } => {
+                let line = match why {
+                    KeyWhy::Empty => s.vault_key_file_empty,
+                    KeyWhy::Database => s.vault_key_file_vault,
+                    KeyWhy::Damaged => s.vault_key_file_damaged,
+                };
+                Text::fill(line, &[name])
+            }
         };
         Line::Filled(text)
     }

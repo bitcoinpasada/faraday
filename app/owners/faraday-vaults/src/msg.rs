@@ -43,6 +43,17 @@ pub enum Msg {
         faraday_keys::vault::VaultId,
         Box<faraday_vault_contents::Edit>,
     ),
+    /// An edit of an open vault's key file the contents page asked for, for step `n`: made here,
+    /// where the store is.
+    #[withheld]
+    KeyFile(
+        u32,
+        faraday_keys::vault::VaultId,
+        Box<faraday_vault_contents::KeyEdit>,
+    ),
+    /// The `.keyx` of an open vault's made key file is in the Outbox as this file.
+    #[withheld]
+    KeyPending(faraday_keys::vault::VaultId, FileId),
 }
 
 impl From<Press> for Msg {

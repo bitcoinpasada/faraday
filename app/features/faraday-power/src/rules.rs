@@ -25,5 +25,5 @@ pub(crate) fn lock_loses(view: &View<'_>) -> bool {
 
 /// Whether a vault is named for the memory its last seal ran short of (`main`'s `blocks.short`).
 pub(crate) fn lock_short(view: &View<'_>) -> bool {
-    view.vaults.lock_blocks().iter().any(|b| !b.loses())
+    view.vaults.lock_blocks().iter().any(|b| b.short.is_some())
 }

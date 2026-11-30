@@ -22,6 +22,20 @@ pub struct OpenVault {
     pub changes: usize,
 }
 
+/// A key file the next seal of an open vault writes, whose file is in the Outbox or in Files.
+#[derive(Clone, Debug)]
+pub struct KeyPend {
+    /// The vault, by its identifier: its handle in the store is gone when it closes.
+    pub vault_id: [u8; 32],
+    /// The file the vault was opened from, by which the seal names it in its outcome.
+    pub vault_file: Text,
+    /// The `.keyx` of a made key in the Outbox, or the file of Files that was chosen.
+    pub file: faraday_kernel::FileId,
+    /// A made key's `.keyx` leaves the Outbox where the vault is let go unsealed; a chosen file
+    /// leaves Files once the vault is sealed.
+    pub made: bool,
+}
+
 /// The open vaults, the store and the list of what is open. An open vault holds its records and
 /// its key file's key: a lock closes every one and wipes them.
 #[derive(Default)]
@@ -48,6 +62,9 @@ pub struct Open {
     /// The entry form up on the contents page came from the codes screen's Add an entry: the
     /// codes screen is shown again when it is saved or cancelled.
     pub(crate) from_codes: bool,
+    /// The key files the next seals write and the files that go with them, until the seal
+    /// settles each (`main`'s `key_outbox` and `key_chosen`).
+    pub(crate) key_files: Vec<KeyPend>,
 }
 
 impl Open {
@@ -95,6 +112,27 @@ impl Open {
             visit(&self.moved, id, &ids, &mut done, &mut out);
         }
         out
+    }
+
+    /// The key files of vaults the lock has met: one whose vault is closed is settled (a vault
+    /// still open keeps its entries), and the files that go with it are returned. A vault closed
+    /// after its seal wrote its key (`sealed` says so by the name of the file it was opened from)
+    /// keeps a made key's `.keyx` and sheds a chosen file; one let go unsealed sheds the `.keyx` and
+    /// keeps the chosen file in Files (`main`'s `drop_gone` and `sealed`).
+    pub(crate) fn settle_keys(
+        &mut self,
+        sealed: impl Fn(&str) -> bool,
+    ) -> Vec<faraday_kernel::FileId> {
+        let mut gone = Vec::new();
+        let all = core::mem::take(&mut self.key_files);
+        for k in all {
+            if self.each.iter().any(|o| o.vault_id == k.vault_id) {
+                self.key_files.push(k);
+            } else if sealed(k.vault_file.as_str()) != k.made {
+                gone.push(k.file);
+            }
+        }
+        gone
     }
 
     /// The vaults open, in the order they opened.
@@ -286,6 +324,7 @@ impl AtLock for Open {
         self.short.clear();
         self.moved.clear();
         self.from_codes = false;
+        self.key_files.clear();
     }
 }
 

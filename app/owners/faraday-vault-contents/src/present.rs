@@ -170,13 +170,18 @@ fn head<'s>(
 ) {
     let store = view.vaults.open();
     if store.read_only(id).is_none() && state.place.item.is_none() {
-        blocks.push(Block::Buttons(vec![button(
+        let mut actions = vec![button(
             state,
             view,
             s.vault_rename,
             Style::Text,
             Press::Rename,
-        )]));
+        )];
+        // The ⋮: Key file, where the vault may be changed and is not being sealed.
+        if !store.is_locked(id) {
+            actions.push(button(state, view, s.tip_more, Style::Text, Press::More));
+        }
+        blocks.push(Block::Buttons(actions));
     }
     if let Some(why) = store.read_only(id) {
         let line = match why {
@@ -641,13 +646,22 @@ fn item<'s>(
     }
     match r.kind() {
         kind::KEY => key_actions(state, view, (id, i), r, s, blocks),
-        kind::WALLET => blocks.push(Block::Buttons(vec![button(
-            state,
-            view,
-            s.vault_open_in_wallets,
-            Style::Text,
-            Press::OpenWallet,
-        )])),
+        kind::WALLET => blocks.push(Block::Buttons(vec![
+            button(
+                state,
+                view,
+                s.vault_open_in_wallets,
+                Style::Text,
+                Press::OpenWallet,
+            ),
+            button(
+                state,
+                view,
+                s.vault_save_to_a_stick,
+                Style::Text,
+                Press::SaveToStick,
+            ),
+        ])),
         _ => {}
     }
     edit_actions(
@@ -938,6 +952,16 @@ fn key_actions<'s>(
             s.convert_way_in,
             Style::Text,
             Press::Convert,
+        ));
+    }
+    // Save to a stick, for a key with words (`main`'s `reads`).
+    if found.is_some_and(|k| k.2.is_some()) {
+        actions.push(button(
+            state,
+            view,
+            s.vault_save_to_a_stick,
+            Style::Text,
+            Press::SaveToStick,
         ));
     }
     if !actions.is_empty() {

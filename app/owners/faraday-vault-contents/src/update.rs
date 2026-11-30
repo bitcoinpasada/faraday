@@ -8,10 +8,12 @@ use faraday_vault::records::kind;
 
 use crate::copy;
 use crate::editing;
+use crate::key_file;
 use crate::kinds;
 use crate::loading;
 use crate::msg::Secret;
 use crate::state::{Found, Shown, Waiting};
+use crate::stick;
 use crate::{Msg, Out, Press, State, VaultContents};
 
 /// Why a message is refused before `update` sees it.
@@ -113,6 +115,17 @@ fn updated(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Msg::Worked(n, loaded) => return loading::worked(state, n, *loaded, cx),
             Msg::Added(n, done) => return loading::added(state, n, done, cx),
             Msg::Kept(n, name, done) => return loading::kept(state, n, name, done, cx),
+            Msg::StickPut(done) => return stick::put(state, done, cx),
+            Msg::KeyDrew(ticket, drew) => return key_file::drew(state, ticket, drew),
+            Msg::KeyRead(ticket, got) => return key_file::read(state, ticket, got),
+            Msg::KeyPut(ticket, done) => return key_file::put(state, ticket, done),
+            Msg::KeyApplied(ticket, done) => {
+                return if state.key.undoing(ticket) {
+                    key_file::undone(state, ticket)
+                } else {
+                    key_file::applied(state, ticket, done, cx)
+                };
+            }
             Msg::Edited(id, done) => {
                 let fx = match copy::answered(state, id, &done, cx) {
                     Some(fx) => fx,
@@ -136,6 +149,8 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
                 state.hide_shown();
                 // A sheet over the copy's is its Cancel.
                 state.copy.drop_sheets();
+                state.stick.close();
+                state.key.more = None;
                 state.loads.drop_prompt();
                 // Notes is the page up: its first lines wait for the device check again.
                 if state.is_up() && state.place.category == 3 && state.place.item.is_none() {
@@ -210,6 +225,8 @@ fn leave(state: &mut State) {
     state.copy.drop_sheets();
     state.copy.wait = None;
     state.copy.sent = None;
+    state.stick.close();
+    state.key.drop_all();
     state.place.saving = false;
     state.place.notes_ok = false;
     let p = &mut state.place;
@@ -255,6 +272,10 @@ fn shown(state: &mut State, at: usize) {
 
 fn closed(state: &mut State, id: VaultId) {
     let was = state.current();
+    if state.stick.save.as_ref().is_some_and(|s| s.vault == id) {
+        state.stick.close();
+    }
+    state.key.drop_vault(id);
     state.hide_secrets();
     state.loads.drop_prompt();
     if state.forms.form.as_ref().is_some_and(|f| f.vault == id) {
@@ -380,6 +401,22 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::CopyCancel => copy::close(state),
         Press::SaveAlsoContinue => return copy::save_also(state, true, cx),
         Press::SaveAlsoCancel => return copy::save_also(state, false, cx),
+        Press::SaveToStick => stick::open(state, cx),
+        Press::SaveTick(k) => stick::tick(state, k),
+        Press::SaveGo => return stick::go(state, cx),
+        Press::SaveHold => {
+            if state.stick.save.as_ref().is_some_and(|s| s.asking) {
+                return stick::write(state, cx);
+            }
+        }
+        Press::SaveCancel => state.stick.close(),
+        Press::More => key_file::ask(state, cx),
+        Press::KeyAsk => key_file::key_ask(state, cx),
+        Press::KeyMake => return key_file::make(state, cx),
+        Press::KeyChoose => key_file::choose(state, cx),
+        Press::KeyRemove => return key_file::remove(state, cx),
+        Press::KeyCancel => key_file::cancel(state),
+        Press::KeyPick(file, name) => return key_file::pick(state, file, name, cx),
         Press::Add
         | Press::AddKind(_)
         | Press::Edit
