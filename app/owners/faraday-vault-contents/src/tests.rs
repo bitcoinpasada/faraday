@@ -721,6 +721,11 @@ fn loadable(held: &[usize], selftest: bool) -> Held {
 
 /// As `loadable`, the session holding the loose key too when `loose`.
 fn loadable_with(held: &[usize], selftest: bool, loose: bool) -> Held {
+    loadable_n(held, selftest, loose, false)
+}
+
+/// As `loadable_with`, with a second, empty vault open too when `two`.
+fn loadable_n(held: &[usize], selftest: bool, loose: bool, two: bool) -> Held {
     let mut store = OpenVaults::default();
     let stretched = StretchJob::open(file().clone(), SecretText::of("abc")).run(test_compute());
     let Ok((id, _)) = store.adopt(stretched) else {
@@ -730,6 +735,14 @@ fn loadable_with(held: &[usize], selftest: bool, loose: bool) -> Held {
         let m = faraday_keys::words::parse(test_compute(), Language::English, words).ok();
         m.map(|m| Record::new(kind::KEY).with(field::KEY, &words_payload(&m)))
     };
+    let mut second = id;
+    if two {
+        let again = StretchJob::open(file().clone(), SecretText::of("abc")).run(test_compute());
+        let Ok((b, _)) = store.adopt(again) else {
+            panic!("the vault file opens")
+        };
+        second = b;
+    }
     for seed in test_seeds() {
         if let Some(r) = key(seed.words) {
             store.insert(id, r);
@@ -761,7 +774,7 @@ fn loadable_with(held: &[usize], selftest: bool, loose: bool) -> Held {
     Held {
         view: view.with_vaults(Box::new(Shelf(store, Some(id)))),
         id,
-        second: id,
+        second,
     }
 }
 
@@ -790,11 +803,8 @@ fn loaded(keys: usize) -> Loaded {
     }
 }
 
-/// Invariant: the Load sheet is offered only for what a vault holds that the session lacks, each
-/// wallet's card with the seeds the vault keeps for it, a key in no wallet on the Keys card, and
-/// everything that loads at unlock ticked, except what the session already holds.
-/// Regression: the sheet is offered with everything loaded, or ticks a key the session has, or
-/// puts a key of a wallet on the Keys card too.
+/// Invariant: the Load sheet is offered only for what a vault holds that the session lacks, each wallet's card with the seeds the vault keeps for it, a key in no wallet on the Keys card, and everything that loads at unlock ticked, except what the session already holds.
+/// Regression: the sheet is offered with everything loaded, or ticks a key the session has, or puts a key of a wallet on the Keys card too.
 /// Owner: app
 #[test]
 fn the_load_sheet_offers_only_what_the_session_lacks() {
@@ -840,11 +850,8 @@ fn the_load_sheet_offers_only_what_the_session_lacks() {
     assert!(!state.sheet_is_up());
 }
 
-/// Invariant: Load ticked loads the keys in a job over the open vault and the wallets as the
-/// session's named way (`AddKept`) once the keys are in; the sheet closes and the load says what
-/// came in. Not now loads nothing; a tick that names no card changes nothing.
-/// Regression: a wallet is added before its keys, a key is added without the job, or the sheet
-/// stays up after a load.
+/// Invariant: Load ticked loads the keys in a job over the open vault and the wallets as the session's named way (`AddKept`) once the keys are in; the sheet closes and the load says what came in. Not now loads nothing; a tick that names no card changes nothing.
+/// Regression: a wallet is added before its keys, a key is added without the job, or the sheet stays up after a load.
 /// Owner: app
 #[test]
 fn load_ticked_loads_keys_then_wallets_and_closes_the_sheet() {
@@ -913,11 +920,8 @@ fn load_ticked_loads_keys_then_wallets_and_closes_the_sheet() {
     assert_eq!(fx.notes.len(), 1);
 }
 
-/// Invariant: loading a key is refused until the self-test has passed and while a stick is in the
-/// way, and starts no job and sends no change; a wallet the session refuses (two keys of one
-/// seed) says why and does not open.
-/// Regression: Load goes ahead with a stick attached, or before the self-test, or a refused
-/// wallet is opened as if it had come in.
+/// Invariant: loading a key is refused until the self-test has passed and while a stick is in the way, and starts no job and sends no change; a wallet the session refuses (two keys of one seed) says why and does not open.
+/// Regression: Load goes ahead with a stick attached, or before the self-test, or a refused wallet is opened as if it had come in.
 /// Owner: app
 #[test]
 fn a_load_is_refused_before_the_self_test_or_with_a_stick_and_a_refused_wallet_is_said() {
@@ -975,10 +979,8 @@ fn a_load_is_refused_before_the_self_test_or_with_a_stick_and_a_refused_wallet_i
     assert!(matches!(fx.outs.as_slice(), [Out::OpenWallet(w)] if *w == WalletId::minted(4)));
 }
 
-/// Invariant: a load's answer is dropped, and its keys wiped, when the vault is no longer open as
-/// it was, the page was left or a lock came: nothing is sent to the session.
-/// Regression: a key the person did not load reaches the session after the vault closed or the
-/// scope locked.
+/// Invariant: a load's answer is dropped, and its keys wiped, when the vault is no longer open as it was, the page was left or a lock came: nothing is sent to the session.
+/// Regression: a key the person did not load reaches the session after the vault closed or the scope locked.
 /// Owner: app
 #[test]
 fn a_stale_load_answer_reaches_no_session() {
@@ -1019,8 +1021,7 @@ fn a_stale_load_answer_reaches_no_session() {
     assert!(fx.changes.is_empty() && !state.sheet_is_up());
 }
 
-/// Invariant: a key page leads on to Explore, the backup and Convert only once the session holds
-/// the key, and says another area's name by an `Out`; a key not loaded leads nowhere.
+/// Invariant: a key page leads on to Explore, the backup and Convert only once the session holds the key, and says another area's name by an `Out`; a key not loaded leads nowhere.
 /// Regression: Open the key opens for a key the session does not hold.
 /// Owner: app
 #[test]
@@ -1056,11 +1057,8 @@ fn a_key_page_leads_on_only_once_the_key_is_loaded() {
     }
 }
 
-/// Invariant: a passphrase typed for a seed loads the key it gives only where the wallet that
-/// asked lacks that key; any other key loads nothing, and the typed passphrase is taken at the
-/// press and held nowhere.
-/// Regression: a passphrase that gives another key than the wallet's loads it anyway, or the
-/// typed passphrase stays in the field after the press.
+/// Invariant: a passphrase typed for a seed loads the key it gives only where the wallet that asked lacks that key; any other key loads nothing, and the typed passphrase is taken at the press and held nowhere.
+/// Regression: a passphrase that gives another key than the wallet's loads it anyway, or the typed passphrase stays in the field after the press.
 /// Owner: app
 #[test]
 fn a_passphrase_loads_only_a_key_the_wallet_lacks_and_is_never_kept() {
@@ -1155,12 +1153,8 @@ fn prompted(h: &Held) -> State {
     state
 }
 
-/// Invariant: a passphrase typed for a key's load is dropped, with what was typed, when the person
-/// leaves that key's page by any way (another tab, kind or item, Back from the item, the vault
-/// closed, the page left, a hide or a lock); nothing typed afterwards reaches it, and Enter loads
-/// nothing.
-/// Regression: the passphrase stays in the app's state after its screen is gone, still takes the
-/// keys typed in the search box, and loads the key on Enter.
+/// Invariant: a passphrase typed for a key's load is dropped, with what was typed, when the person leaves that key's page by any way (another tab, kind or item, Back from the item, the vault closed, the page left, a hide or a lock); nothing typed afterwards reaches it, and Enter loads nothing.
+/// Regression: the passphrase stays in the app's state after its screen is gone, still takes the keys typed in the search box, and loads the key on Enter.
 /// Owner: app
 #[test]
 fn a_load_passphrase_is_dropped_wherever_the_person_leaves_its_key() {
@@ -1220,10 +1214,8 @@ fn a_load_passphrase_is_dropped_wherever_the_person_leaves_its_key() {
     assert_eq!(state.place.query.as_str(), "a");
 }
 
-/// Invariant: a stick arriving empties the passphrase typed for a load, and the field is drawn as
-/// taking no typing while a stick is in.
-/// Regression: the passphrase typed before a stick came in is still there when the stick is out
-/// again and loads the key; the field is drawn as taking typing with a stick in.
+/// Invariant: a stick arriving empties the passphrase typed for a load, and the field is drawn as taking no typing while a stick is in.
+/// Regression: the passphrase typed before a stick came in is still there when the stick is out again and loads the key; the field is drawn as taking typing with a stick in.
 /// Owner: app
 #[test]
 fn a_stick_arriving_empties_the_load_passphrase() {
@@ -1265,10 +1257,8 @@ fn a_stick_arriving_empties_the_load_passphrase() {
     assert_eq!(untyped, [true]);
 }
 
-/// Invariant: a sheet load's answer is dropped, and its keys wiped, unless the sheet is still up
-/// for the vault it was started on; another vault's sheet is not closed by it.
-/// Regression: Not now, or a second vault's sheet, does not stop the answer: its keys still reach
-/// the session, and the finish closes the sheet the person never answered.
+/// Invariant: a sheet load's answer is dropped, and its keys wiped, unless the sheet is still up for the vault it was started on; another vault's sheet is not closed by it.
+/// Regression: Not now, or a second vault's sheet, does not stop the answer: its keys still reach the session, and the finish closes the sheet the person never answered.
 /// Owner: app
 #[test]
 fn a_sheet_loads_answer_is_dropped_once_its_sheet_is_gone() {
@@ -1303,10 +1293,8 @@ fn a_sheet_loads_answer_is_dropped_once_its_sheet_is_gone() {
     assert!(state.sheet_is_up());
 }
 
-/// Invariant: the sheet of seeds with no passphrase, for a wallet that lacks no key, accepts no
-/// key: whatever a passphrase gives is refused as not the wallet's.
-/// Regression: with nothing missing the wanted check is skipped, and any key the passphrase gives
-/// loads.
+/// Invariant: the sheet of seeds with no passphrase, for a wallet that lacks no key, accepts no key: whatever a passphrase gives is refused as not the wallet's.
+/// Regression: with nothing missing the wanted check is skipped, and any key the passphrase gives loads.
 /// Owner: app
 #[test]
 fn a_seeds_sheet_with_nothing_missing_refuses_every_key() {
@@ -1351,10 +1339,8 @@ fn a_seeds_sheet_with_nothing_missing_refuses_every_key() {
     assert_eq!(fx.notes.len(), 1);
 }
 
-/// Invariant: every press that loads is refused, as drawn, before the self-test has passed and
-/// while a stick is in the way, the passphrase presses included, and the stick's refusal says it.
-/// Regression: Load with a passphrase, or its Load, is offered with a stick in, or before the
-/// self-test.
+/// Invariant: every press that loads is refused, as drawn, before the self-test has passed and while a stick is in the way, the passphrase presses included, and the stick's refusal says it.
+/// Regression: Load with a passphrase, or its Load, is offered with a stick in, or before the self-test.
 /// Owner: app
 #[test]
 fn every_load_press_is_refused_before_the_self_test_and_with_a_stick() {
@@ -1399,4 +1385,84 @@ fn every_load_press_is_refused_before_the_self_test_and_with_a_stick() {
             ));
         }
     });
+}
+
+/// Invariant: with two vaults open, closing the vault a load passphrase was typed on drops that passphrase, and the other vault stays shown.
+/// Regression: the passphrase typed on a key of a closed vault stays in the app's state, hidden, and takes keys later.
+/// Owner: app
+#[test]
+fn closing_the_vault_of_a_load_passphrase_drops_it() {
+    let h = loadable_n(&[], true, false, true);
+    let cx = h.view.ctx();
+    // Back to the first vault's key page, its passphrase typed there.
+    let mut state = {
+        let mut s = open(&h);
+        let _ = seen(VaultContents::update(
+            &mut s,
+            Msg::Open(h.second, Text::of("b.kdbx")),
+            &cx,
+        ));
+        let _ = seen(VaultContents::update(&mut s, Msg::Show(h.id), &cx));
+        let loose = at(&h, kind::KEY, 3);
+        press(&h, &mut s, Press::Kind(0));
+        press(&h, &mut s, Press::Item(loose));
+        press(&h, &mut s, Press::LoadWithPassphrase);
+        for c in "hunter2".chars() {
+            let _ = seen(VaultContents::update(&mut s, Msg::Key(Key::Char(c)), &cx));
+        }
+        s
+    };
+    assert!(state.holds_a_secret());
+    let _ = seen(VaultContents::update(&mut state, Msg::Closed(h.id), &cx));
+    assert!(!state.holds_a_secret());
+    assert!(state.loads.prompt.is_none());
+    assert_eq!(state.current(), Some(h.second));
+}
+
+/// Invariant: a sheet load that finishes after another vault's sheet replaced its own closes nothing of that sheet, and says what came in.
+/// Regression: the finish closes the sheet the person never answered, since it only asks whether the load had a sheet.
+/// Owner: app
+#[test]
+fn a_finished_load_leaves_another_vaults_sheet_up() {
+    let h = loadable(&[], true);
+    let cx = h.view.ctx();
+    let other = held().second;
+    let mut state = offered(&h);
+    let mut fx = seen(VaultContents::update(
+        &mut state,
+        Msg::Press(Press::LoadTicked),
+        &cx,
+    ));
+    let Some(job) = fx.jobs.pop() else {
+        panic!("a job")
+    };
+    let mut fx = seen(VaultContents::update(
+        &mut state,
+        faraday_app_test::work(job).1,
+        &cx,
+    ));
+    // The answer passed: the keys go to the session. Meanwhile another vault's sheet replaces it.
+    if let Some(sheet) = state.loads.sheet.as_mut() {
+        sheet.vault = other;
+    }
+    let Some(change) = fx.changes.pop() else {
+        panic!("the keys go to the session")
+    };
+    let msg = faraday_app_test::done(
+        change,
+        session_done(session::Done::AddLoaded(Ok(loaded(1)))),
+    );
+    let mut fx = seen(VaultContents::update(&mut state, msg, &cx));
+    // The wallets come in, and the load finishes on the last answer.
+    let mut n = 4;
+    while let Some(change) = fx.changes.pop() {
+        n += 1;
+        let msg = faraday_app_test::done(
+            change,
+            session_done(session::Done::AddKept(Ok(WalletId::minted(n)))),
+        );
+        fx = seen(VaultContents::update(&mut state, msg, &cx));
+    }
+    assert!(state.loads.run.is_none());
+    assert!(state.sheet_is_up());
 }

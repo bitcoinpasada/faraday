@@ -1800,11 +1800,8 @@ fn vault_load(network: faraday_bip::keys::Network) -> faraday_keys::job::KeysLoa
         .run(c)
 }
 
-/// Invariant: The keys a vault's load worked out come in under handles, once each: a key already
-/// held, a stick attached and a load worked out on another network each leave the keys as they
-/// were and say why.
-/// Regression: The load adds a key twice, past a stick, or on a session of another network, or
-/// hands back no handle for the key it added.
+/// Invariant: The keys a vault's load worked out come in under handles, once each: a key already held, a stick attached and a load worked out on another network each leave the keys as they were and say why.
+/// Regression: The load adds a key twice, past a stick, or on a session of another network, or hands back no handle for the key it added.
 /// Owner: app
 #[test]
 fn a_vaults_loaded_keys_come_in_once_and_the_refusals_stand() {
@@ -1885,10 +1882,8 @@ fn a_vaults_loaded_keys_come_in_once_and_the_refusals_stand() {
     assert_eq!(stuck.keys().len(), 0);
 }
 
-/// Invariant: In Practice a vault's loaded keys come in only where they are published samples; a
-/// vault's own key is left out as not allowed.
-/// Regression: A load from a vault reaches Practice's session past the samples' list, as the typed
-/// way is not the only way a key comes in.
+/// Invariant: In Practice a vault's loaded keys come in only where they are published samples; a vault's own key is left out as not allowed.
+/// Regression: A load from a vault reaches Practice's session past the samples' list, as the typed way is not the only way a key comes in.
 /// Owner: app
 #[test]
 fn practice_takes_no_loaded_key_that_is_not_a_sample() {
@@ -1927,11 +1922,8 @@ impl faraday_kernel::vaults::Read for Shelf {
     }
 }
 
-/// Invariant: one codex32 string typed of a two-share set loads the key when an open vault keeps
-/// the set's other string, and is refused (as one string of a set that needs two) with no vault
-/// open.
-/// Regression: the open vaults' strings are left out of the count, so a set a person holds
-/// across the vault and the page cannot be loaded.
+/// Invariant: one codex32 string typed of a two-share set loads the key when an open vault keeps the set's other string, and is refused (as one string of a set that needs two) with no vault open.
+/// Regression: the open vaults' strings are left out of the count, so a set a person holds across the vault and the page cannot be loaded.
 /// Owner: app
 #[test]
 fn a_codex32_string_typed_joins_the_open_vaults_strings_of_its_set() {
