@@ -20,6 +20,30 @@ use faraday_tokens::type_roles::sheet_head;
 
 use crate::content::{self, Content};
 
+/// The tone of a sheet's head, as `HoldTone` is a hold's: a feature names what it means and never
+/// a palette role.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HeadTone {
+    /// A plain question or notice.
+    Plain,
+    /// What goes on or has happened.
+    Primary,
+    /// What wants care.
+    Warning,
+}
+
+impl HeadTone {
+    /// The paint of the head's icon and title.
+    #[must_use]
+    pub fn paint(self) -> Paint {
+        match self {
+            HeadTone::Plain => Role::OnSurface.paint(),
+            HeadTone::Primary => Role::Primary.paint(),
+            HeadTone::Warning => Role::Warning.paint(),
+        }
+    }
+}
+
 /// A sheet's title: its icon and its words.
 pub struct Head<'s> {
     pub icon: Glyph,

@@ -1,10 +1,9 @@
 use faraday_kernel::session::{WaitingItem, WalletSource};
 use faraday_kernel::{Line, Refused, SelfTest, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::sheet::{DialogModel, Head, SheetModel};
+use faraday_organisms::sheet::{DialogModel, Head, HeadTone, SheetModel};
 use faraday_organisms::{
-    ButtonModel, ButtonsModel, CautionModel, CautionSize, HoldModel, HoldTone, Icon, Paint, Role,
-    Shown, Style,
+    ButtonModel, ButtonsModel, CautionModel, CautionSize, HoldModel, HoldTone, Icon, Shown, Style,
 };
 use faraday_port::values::{Anchor, Medium};
 use faraday_present::{Present, offer};
@@ -220,9 +219,9 @@ impl Present for Power {
         let Some(which) = state.sheet() else {
             return Model { sheet: None };
         };
-        let head = |icon: Icon, tone: Paint, title: &'static str| Head {
+        let head = |icon: Icon, tone: HeadTone, title: &'static str| Head {
             icon: icon.into(),
-            tone,
+            tone: tone.paint(),
             title: Shown::plain(title),
         };
         let mut holds = Vec::new();
@@ -285,7 +284,7 @@ impl Present for Power {
                 (
                     Titled::Head(head(
                         Icon::Power,
-                        Role::OnSurface.paint(),
+                        HeadTone::Plain,
                         if restart { s.power_title } else { leave },
                     )),
                     then,
@@ -325,7 +324,7 @@ impl Present for Power {
                     s.locked_not_locked
                 };
                 (
-                    Titled::Head(head(Icon::Lock, Role::Primary.paint(), title)),
+                    Titled::Head(head(Icon::Lock, HeadTone::Primary, title)),
                     "",
                     vec![on(s.locked_continue, Style::Filled, Press::Away)],
                 )
@@ -335,7 +334,7 @@ impl Present for Power {
                 (
                     Titled::Head(head(
                         Icon::Lock,
-                        Role::Warning.paint(),
+                        HeadTone::Warning,
                         s.idle_warn_locking_soon,
                     )),
                     "",

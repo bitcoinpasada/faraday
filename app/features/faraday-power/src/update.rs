@@ -48,6 +48,7 @@ fn leave(view: &View<'_>) -> End {
 /// is held until its backup is written, and Restart is not offered (Faraday Demo).
 fn nothing_waits(view: &View<'_>) -> bool {
     !view.facts.abilities.restart_computer
+        && view.facts.holds.asks_first.is_none()
         && view.session.outbox().is_empty()
         && !view
             .session
@@ -133,12 +134,12 @@ impl Feature for Power {
         }
     }
 
-    /// What this lock was: the idle timer's, with the time it waited, or the person's.
+    /// What this lock was: only the idle timer's lock is written, with the time it waited; a lock
+    /// the person asked for writes nothing (`main`'s `idle_kept`).
     fn carry(state: &mut State, into: &mut Carried) {
-        into.put(
-            LOCKED,
-            &state.idle_at_lock().map_or(Locked::Asked, Locked::Idle),
-        );
+        if let Some(ms) = state.idle_at_lock() {
+            into.put(LOCKED, &Locked::Idle(ms));
+        }
     }
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Fx {
@@ -392,7 +393,15 @@ mod tests {
         let outs = run(&TestView::demo(), &mut state, Msg::Show(Which::Power)).outs;
         assert_eq!(ended(&outs), Some(End::Quit));
         assert_eq!(state.sheet(), None);
-        for view in [TestView::demo().with_outbox_file(), TestView::device()] {
+        let loses = faraday_kernel::Holds {
+            asks_first: Some(faraday_kernel::Loss("a key kept nowhere")),
+            ..faraday_kernel::Holds::NONE
+        };
+        for view in [
+            TestView::demo().with_outbox_file(),
+            TestView::demo().with_holds(loses),
+            TestView::device(),
+        ] {
             let mut state = State::new(None);
             let outs = run(&view, &mut state, Msg::Show(Which::Power)).outs;
             assert!(matches!(outs.as_slice(), [Out::Front(Some(_))]));

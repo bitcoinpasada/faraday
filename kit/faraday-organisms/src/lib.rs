@@ -44,4 +44,4 @@ pub use faraday_molecules::row::RowModel;
 pub use faraday_molecules::status::BusyModel;
 pub use faraday_molecules::time_zone::{TimeZoneKind, TimeZoneModel};
 pub use faraday_molecules::words::WordGridModel;
-pub use faraday_tokens::palette::{Paint, Role};
+pub use faraday_tokens::palette::Paint;
