@@ -29,6 +29,7 @@ pub use faraday_atoms::button::ButtonModel;
 pub use faraday_atoms::field::FieldModel;
 pub use faraday_atoms::hold::{HoldModel, HoldTone};
 pub use faraday_atoms::kind_probe;
+pub use faraday_atoms::mark::NameSuffix;
 pub use faraday_molecules::address::AddressModel;
 pub use faraday_molecules::appearance::{AppearanceModel, Segments, TextSizeModel};
 pub use faraday_molecules::buttons::ButtonsModel;

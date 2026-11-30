@@ -1,11 +1,13 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::menu::MenuLine;
 use faraday_organisms::nav::WaysModel;
-use faraday_organisms::nav::{Badge, Dest, More, NavModel, Raise, SearchBarModel, TopBarModel};
-use faraday_organisms::{ButtonModel, Icon, Shown, Style};
+use faraday_organisms::nav::{
+    Badge, Dest, More, NavModel, RailModel, Raise, SearchBarModel, SidebarModel, TopBarModel,
+};
+use faraday_organisms::{ButtonModel, Icon, NameSuffix, Offered, Shown, Style};
 use faraday_port::values::Anchor;
 use faraday_present::{Present, ScreenModel, offer};
-use faraday_templates::screen::{BarSearch, FrameModel, Notice};
+use faraday_templates::screen::{BarSearch, FrameModel, Nav, Notice, SIDEBAR_W, Side, nav_of};
 
 use crate::{App, AppPress, Body, DeviceApp, Msg, Over, Page, Press, Refusal};
 
@@ -208,40 +210,77 @@ fn frame_model<'s>(app: &'s DeviceApp, view: &View<'s>, show: &Show<'s>) -> Fram
     let s = show.strings();
     let shown = app.frame().nav().shown();
     let here = under(shown);
-    // The small panel's Home is the Pi's menu: its places are the page's, so no bottom bar.
-    let small = faraday_home::small_panel(&view.facts.display);
-    let dests: Vec<_> = if small && shown == Page::Device(faraday_device::Page::Home) {
-        Vec::new()
-    } else {
-        vec![
-            (Dest_::Home, Icon::House, s.compact_home),
-            (Dest_::Check, Icon::Verify, s.compact_check),
-            (Dest_::Wallets, Icon::Wallet, s.compact_wallets),
-            (Dest_::Files, Icon::File, s.compact_files),
-            (Dest_::Vaults, Icon::Vault, s.compact_vaults),
-            (Dest_::Tools, Icon::Tools, s.compact_tools),
-            (Dest_::Settings, Icon::Settings, s.compact_settings),
-        ]
-        .into_iter()
-        .map(|(dest, icon, label)| {
-            let press = Press::App(AppPress::Open(dest_page(dest)));
-            Dest {
-                icon: icon.into(),
-                label: Shown::plain(label),
-                offered: offer::<Press, App>(
-                    app,
-                    &Msg::from(AppPress::Open(dest_page(dest))),
-                    press,
-                    view,
-                ),
-                current: here == Some(dest),
-                badge: Badge::None,
-                flows: 0,
-                // The bar keeps five destinations; Check and Settings are the rail's (`main`).
-                bar: !matches!(dest, Dest_::Check | Dest_::Settings),
-            }
-        })
-        .collect()
+    // The navigation the window gets (04 V10): the Pi's menu, the bar, the rail or the sidebar.
+    let d = &view.facts.display;
+    let nav = nav_of(d.width, d.height, d.dpi);
+    // Every destination, in the rail's order (main's `rail`): Settings last, under a divider.
+    let dest_of = |(dest, icon, label): (Dest_, Icon, &'static str)| {
+        let press = Press::App(AppPress::Open(dest_page(dest)));
+        Dest {
+            icon: icon.into(),
+            label: Shown::plain(label),
+            offered: offer::<Press, App>(
+                app,
+                &Msg::from(AppPress::Open(dest_page(dest))),
+                press,
+                view,
+            ),
+            current: here == Some(dest),
+            badge: Badge::None,
+            flows: 0,
+            // The bar keeps five destinations; Check and Settings are the rail's (`main`).
+            bar: !matches!(dest, Dest_::Check | Dest_::Settings),
+        }
+    };
+    let all = [
+        (Dest_::Home, Icon::House, s.compact_home),
+        (Dest_::Check, Icon::Verify, s.compact_check),
+        (Dest_::Wallets, Icon::Wallet, s.compact_wallets),
+        (Dest_::Files, Icon::File, s.compact_files),
+        (Dest_::Vaults, Icon::Vault, s.compact_vaults),
+        (Dest_::Tools, Icon::Tools, s.compact_tools),
+        (Dest_::Settings, Icon::Settings, s.compact_settings),
+    ];
+    let many = || Shown::plain(s.nav_badge_many);
+    // The rail and the sidebar carry the destinations, so the foot's bar has none; the Pi's
+    // Home is the menu of places, so no bar there either.
+    let (dests, side) = match nav {
+        Nav::Rail => {
+            let (top, under) = all.split_at(all.len() - 1);
+            let rail = RailModel {
+                nav: NavModel {
+                    dests: top.iter().copied().map(dest_of).collect(),
+                    many: many(),
+                },
+                under: under.iter().copied().map(dest_of).collect(),
+                foot: Vec::new(),
+                // Scan has no press in the device app yet.
+                button: None,
+                mark: true,
+            };
+            (Vec::new(), Side::Rail(rail))
+        }
+        Nav::Sidebar => {
+            let sidebar = SidebarModel {
+                w: SIDEBAR_W,
+                raised: true,
+                suffix: NameSuffix::Offline,
+                tabs: all.iter().copied().map(dest_of).collect(),
+                many: many(),
+                // Scan has no press in the device app yet: drawn dimmed, taking none.
+                scan: ButtonModel {
+                    label: Shown::plain(s.home_scan),
+                    style: Style::Tonal,
+                    offered: Offered::No,
+                    chosen: false,
+                    icon: Some(Icon::Scan),
+                },
+                lock_held: None,
+            };
+            (Vec::new(), Side::Sidebar(sidebar))
+        }
+        Nav::Menu if shown == Page::Device(faraday_device::Page::Home) => (Vec::new(), Side::None),
+        Nav::Menu | Nav::Bar => (all.iter().copied().map(dest_of).collect(), Side::None),
     };
     let title = match here {
         Some(Dest_::Home) => s.compact_home,
@@ -274,7 +313,7 @@ fn frame_model<'s>(app: &'s DeviceApp, view: &View<'s>, show: &Show<'s>) -> Fram
     FrameModel {
         nav: NavModel {
             dests,
-            many: Shown::plain(s.nav_badge_many),
+            many: many(),
         },
         top: TopBarModel {
             // The Back link's words are the page behind's name, which the memo will hold once a
@@ -293,7 +332,7 @@ fn frame_model<'s>(app: &'s DeviceApp, view: &View<'s>, show: &Show<'s>) -> Fram
         },
         busy: None,
         search,
-        side: faraday_templates::screen::Side::None,
+        side,
         keyboard: None,
         pills: None,
         tip: None,
@@ -336,5 +375,43 @@ mod tests {
             let model = screen(&app, &settings, view, show);
             assert!(matches!(model.body, Body::Settings(_)));
         });
+    }
+
+    /// What reaches Settings on a display of `width` x `height` at `dpi`: the rail or sidebar
+    /// destination, the bar's, or Home's own place (the Pi's menu), and whether a rail is drawn.
+    fn settings_from(width: u16, height: u16, dpi: u16) -> (&'static str, bool) {
+        let view = TestView::device().with_display(width, height).with_dpi(dpi);
+        let cx = view.ctx();
+        let (app, _) = <App as Feature>::start(&mut Carried::empty(), &cx);
+        view.showing(|view, show| {
+            let model = frame_model(&app, view, show);
+            let opens = |d: &Dest<'_, Press>| {
+                matches!(
+                    d.offered,
+                    Offered::Yes(Press::App(AppPress::Open(Page::Settings(_))))
+                )
+            };
+            match &model.side {
+                Side::Rail(r) => ("rail", r.under.iter().chain(&r.nav.dests).any(opens)),
+                Side::Sidebar(s) => ("sidebar", s.tabs.iter().any(opens)),
+                Side::None if model.nav.dests.iter().any(opens) => ("bar", true),
+                // The Pi's Home lists Settings as a place of its own.
+                Side::None => ("menu", faraday_home::small_panel(&view.facts.display)),
+            }
+        })
+    }
+
+    /// Invariant: Settings is reached on every window size: from the rail, the sidebar, the bar or Home's menu, and the rail is not drawn on a phone-size window.
+    /// Regression: The frame presents no rail or sidebar, so no control reaches Settings on a window 600 dp wide or wider or on a short compact one.
+    /// Owner: app
+    #[test]
+    fn settings_is_reached_on_every_window() {
+        assert_eq!(settings_from(1024, 600, 170), ("rail", true));
+        assert_eq!(settings_from(1280, 800, 160), ("sidebar", true));
+        assert_eq!(settings_from(500, 400, 96), ("rail", true));
+        assert_eq!(settings_from(500, 400, 160), ("menu", true));
+        assert_eq!(settings_from(480, 640, 286), ("menu", true));
+        // A phone-size window has the bar and no rail; its Settings is the ⋮ menu's.
+        assert_eq!(settings_from(1080, 2400, 420).0, "bar");
     }
 }

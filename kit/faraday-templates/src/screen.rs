@@ -58,6 +58,38 @@ pub struct BarSearch<'s, A> {
     pub ways: Option<WaysModel<'s, A>>,
 }
 
+/// The sidebar's width, which the sidebar's model carries.
+pub use faraday_tokens::dims::SIDEBAR_W;
+
+/// The navigation a window gets, by its size (`docs/LAYOUT.md` §3; `main`'s `Nav::of`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Nav {
+    /// Compact and short (the Pi's panel): Home is the menu of places; no rail, no bar on it.
+    Menu,
+    /// Compact, not short, not low: the bar at the foot.
+    Bar,
+    /// Medium and expanded, and a low window that is not compact and short: the rail.
+    Rail,
+    /// Large and extra large, not low: the sidebar.
+    Sidebar,
+}
+
+/// The navigation of a display of `width` x `height` pixels at `dpi`, text at its standard size.
+pub fn nav_of(width: u16, height: u16, dpi: u16) -> Nav {
+    use faraday_tokens::dims::{Window, WindowClass};
+    let window = Window::of_px(width, height, dpi, 1.0);
+    let class = window.class();
+    if class == WindowClass::Compact && window.short() {
+        Nav::Menu
+    } else if class >= WindowClass::Large && !window.low() {
+        Nav::Sidebar
+    } else if class == WindowClass::Compact && !window.low() {
+        Nav::Bar
+    } else {
+        Nav::Rail
+    }
+}
+
 /// What stands at the window's left edge, beside the page.
 pub enum Side<'s, R> {
     /// Nothing: the small panel's page is the whole width.

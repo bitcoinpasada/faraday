@@ -968,6 +968,9 @@ pub const HOST_MARK_LAYER: f32 = STATE_DRAG;
 /// and low windows).
 pub const RAIL_W: f32 = 80.0;
 
+/// The sidebar's width, at the left of a large window that is not low.
+pub const SIDEBAR_W: f32 = 240.0;
+
 /// The navigation bar's height, across a compact window's foot.
 pub const NAV_BAR_H: f32 = 80.0;
 

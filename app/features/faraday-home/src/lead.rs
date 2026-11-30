@@ -5,6 +5,7 @@ use faraday_kernel::{Public, View};
 use faraday_organisms::Icon;
 use faraday_port::values::Display;
 use faraday_strings::Strings;
+use faraday_templates::screen::{Nav, nav_of};
 use faraday_text::Text;
 
 use crate::Press;
@@ -21,13 +22,10 @@ pub enum Going {
     Backup,
 }
 
-/// Whether the display is the small panel's class: under 3.5 inches across its diagonal, the
-/// class whose Home is the Pi's menu (`main`'s Pi menu model, 04 V10).
+/// Whether the display gets the Pi's menu for Home: a compact window that is short, as `main`'s
+/// `Nav::Menu` (04 V10).
 pub fn small_panel(display: &Display) -> bool {
-    let (w, h) = (u64::from(display.width), u64::from(display.height));
-    let dpi = u64::from(display.dpi.max(1));
-    // diagonal / dpi < 3.5, squared and doubled twice to stay in integers.
-    (w * w + h * h) * 4 < (7 * dpi) * (7 * dpi)
+    nav_of(display.width, display.height, display.dpi) == Nav::Menu
 }
 
 /// The job Home leads with: its icon, its line, the line under it, the label of the button it
@@ -193,11 +191,11 @@ mod tests {
         assert!(pick(jobs(), &[Going::Backup, Going::Spend, Going::Create]).is_none());
     }
 
-    /// Invariant: The small panel's Home is chosen by the display's physical size: under 3.5 inches across the diagonal.
-    /// Regression: The Pi's panel gets the wide Home, or a phone-size window gets the Pi's.
+    /// Invariant: The Pi's menu is Home on a compact window that is short, whatever its density, and on no other.
+    /// Regression: A short compact window gets the wide Home, with no way to Settings, or a phone-size window gets the Pi's.
     /// Owner: app
     #[test]
-    fn the_small_panel_is_under_three_and_a_half_inches() {
+    fn the_menu_is_home_on_a_short_compact_window() {
         let display = |width, height, dpi| Display {
             width,
             height,
@@ -207,8 +205,10 @@ mod tests {
             external: false,
             preview: None,
         };
+        assert!(small_panel(&display(500, 400, 160)));
         assert!(small_panel(&display(480, 640, 286)));
         assert!(!small_panel(&display(1280, 800, 96)));
         assert!(!small_panel(&display(1080, 2400, 420)));
+        assert!(!small_panel(&display(500, 400, 96)));
     }
 }

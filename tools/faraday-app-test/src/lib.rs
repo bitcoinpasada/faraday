@@ -295,6 +295,13 @@ impl TestView {
         self
     }
 
+    /// The display's density, in dots per inch, in the facts.
+    #[must_use]
+    pub fn with_dpi(mut self, dpi: u16) -> Self {
+        self.facts.display.dpi = dpi;
+        self
+    }
+
     /// The machine the adapter read at start, changed by `f`.
     #[must_use]
     pub fn with_machine(mut self, f: impl FnOnce(&mut port::event::Machine)) -> Self {
