@@ -60,7 +60,7 @@ fn machine(k: usize, s: &Strings) -> (&'static str, &'static str, &'static str) 
     }
 }
 
-fn preset_name(k: usize, s: &Strings) -> &'static str {
+pub(crate) fn preset_name(k: usize, s: &Strings) -> &'static str {
     match k {
         0 => s.vaults_light,
         1 => s.vaults_pi_zero,
@@ -72,7 +72,7 @@ fn preset_name(k: usize, s: &Strings) -> &'static str {
 }
 
 /// A machine as the summary names it, long or short.
-fn name_of(w: Weakest, short: bool, s: &Strings) -> Text {
+pub(crate) fn name_of(w: Weakest, short: bool, s: &Strings) -> Text {
     match w {
         Weakest::ThisComputer => Text::of(s.vaults_this_computer_name),
         Weakest::Machine(k) => {

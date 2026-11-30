@@ -464,7 +464,7 @@ fn a_new_vault_press_during_a_make_gives_a_note() {
     assert!(VaultList::refuses(&state, &Msg::Press(Press::Create), &cx.view).is_none());
 }
 
-/// Invariant: a failed make says why the file could not be made, in the words of the vault crate's refusal; with no reason it says the file was not made.
+/// Invariant: a failed make says why the file could not be made, in the words of the vault crate's refusal; a file the Outbox refused says so.
 /// Regression: every failed make showed the one line for a file saved with an inner stream this build does not read.
 /// Owner: app
 #[test]
@@ -482,7 +482,7 @@ fn a_failed_make_is_worded_by_its_reason() {
         said(Some(Error::Full { over: 1 })).as_str(),
         EN.vault_error_full
     );
-    assert_eq!(said(None).as_str(), EN.vault_error_read_back);
+    assert_eq!(said(None).as_str(), EN.vault_not_put_in_files);
 }
 
 /// Invariant: Create warns, at its foot, when this computer cannot allocate the cost chosen and when a machine chosen gives less than the cost needs.
@@ -503,12 +503,26 @@ fn the_foot_warns_of_a_cost_the_machines_cannot_open() {
         .iter()
         .filter(|b| matches!(b, Block::Lost(_)))
         .count();
-    let said = blocks
-        .iter()
-        .filter(|b| matches!(b, Block::Caution(_)))
-        .count();
     assert_eq!(lost, 1, "this computer cannot allocate it");
-    assert!(said >= 1, "a machine chosen gives less");
+    let en = &faraday_strings::EN;
+    let here = crate::cost::here_limit(state.free_mib, new_file_len());
+    let (k, mem, _) = form.cost(here);
+    let (weakest, limit) = crate::cost::weakest_of(here, form.not_here, &form.on);
+    let mismatch = faraday_text::Text::fill(
+        en.vault_memory_mismatch,
+        &[
+            &faraday_text::Text::of(crate::steps::preset_name(k, en)),
+            &crate::steps::mib_text(mem, en),
+            &crate::steps::name_of(weakest, false, en),
+            &crate::steps::mib_text(limit, en),
+        ],
+    );
+    assert!(
+        blocks
+            .iter()
+            .any(|b| matches!(b, Block::Caution(m) if m.text.as_str() == mismatch.as_str())),
+        "the cost is over what the weakest machine gives"
+    );
     form.preset = Some(0);
     state.free_mib = Some(4000);
     let blocks = crate::steps::warnings(&state, &form, &faraday_strings::EN);

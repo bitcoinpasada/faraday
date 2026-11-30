@@ -142,11 +142,6 @@ fn press_on(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
                 state.create.focus = None;
             }
         }
-        Press::UseSample => {
-            if cx.view.mode.practice {
-                return Effects::none().out(Out::UseSample);
-            }
-        }
         Press::Go => return go(state),
     }
     Effects::none()

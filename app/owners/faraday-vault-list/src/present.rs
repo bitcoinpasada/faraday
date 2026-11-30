@@ -45,9 +45,9 @@ pub fn problem_line(p: Problem, medium: Medium, failed: Option<&Error>, s: &Stri
         Problem::EachPassphrase => Text::of(s.vaults_each_passphrase),
         Problem::KeyFile => Text::of(s.vault_error_other_inner),
         // The reason the file could not be made; with none (the Outbox refused it), that it was
-        // not made.
+        // put in the Outbox.
         Problem::NotMade => {
-            failed.map_or_else(|| Text::of(s.vault_error_read_back), |e| error_line(e, s))
+            failed.map_or_else(|| Text::of(s.vault_not_put_in_files), |e| error_line(e, s))
         }
         Problem::ChooseACost => Text::of(s.vaults_choose_a_cost),
         Problem::MemoryUnknown => Text::fill(
@@ -164,29 +164,18 @@ fn list<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> Content<'s, 
         });
     }
     let mut blocks = vec![Block::Heading(Shown::plain(s.vault_vaults))];
-    let rows_empty = rows.is_empty();
-    if rows_empty {
+    if rows.is_empty() {
         blocks.push(Block::Heading(Shown::plain(s.vault_no_vault_in_files)));
     } else {
         blocks.push(Block::Rows(rows));
     }
-    let mut buttons = vec![button(
+    let buttons = vec![button(
         state,
         view,
         s.vault_new_vault,
         Style::Filled,
         Press::Create,
     )];
-    // Faraday Demo with no vault in Files offers a sample (`samples::put::offer`).
-    if view.mode.practice && rows_empty {
-        buttons.push(button(
-            state,
-            view,
-            s.use_a_sample,
-            Style::Tonal,
-            Press::UseSample,
-        ));
-    }
     blocks.push(Block::Buttons(buttons));
     Content(blocks)
 }

@@ -69,8 +69,6 @@ impl Owner for Vaults {
 /// which is Unlock's; Create left needs nothing here.
 fn list_out(out: faraday_vault_list::Out) -> Route<Msg, Out> {
     match out {
-        faraday_vault_list::Out::Made(_)
-        | faraday_vault_list::Out::UseSample
-        | faraday_vault_list::Out::Left => Route::Drop,
+        faraday_vault_list::Out::Made(_) | faraday_vault_list::Out::Left => Route::Drop,
     }
 }

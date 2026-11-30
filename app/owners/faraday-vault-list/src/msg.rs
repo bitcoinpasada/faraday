@@ -53,8 +53,6 @@ pub enum Out {
     /// A vault was made and is in the Outbox, locked: the file's name, to be unlocked once with
     /// its passphrase (F301).
     Made(Text),
-    /// Faraday Demo's sample vault was asked for (the product puts it in Files).
-    UseSample,
     /// Create was left.
     Left,
 }
@@ -76,8 +74,6 @@ pub enum Press {
     Dice(usize),
     /// Close the dice entry.
     DiceClose,
-    /// Faraday Demo's sample vault, offered while no vault is in Files.
-    UseSample,
     /// Make the vault.
     Go,
     /// Leave Create.

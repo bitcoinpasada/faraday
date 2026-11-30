@@ -806,6 +806,8 @@ macro_rules! words_vault {
     /// Under Unlock and Lock: the contents are more than the largest vault holds.
     vault_error_full: "The contents are more than a vault can hold",
     /// A toast at Lock, Create a vault and the KeePass export: the file made did not read back, so it was not given.
+    /// Create a vault: the vault was made but the Outbox did not take its file.
+    vault_not_put_in_files: "The vault was made, but its file could not be put in Files, For the stick. No vault was kept.",
     vault_error_read_back: "The vault file was not made, because it did not read back. Nothing was lost.",
     /// Under Lock: a change that cannot be written.
     vault_error_unwritable: "That change cannot be written to this vault",

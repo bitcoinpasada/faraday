@@ -328,7 +328,7 @@ class Sources(Base):
         self.clean([port, k("use faraday_port::values::Display;\n")])
 
     def test_runtime_orders_and_owner_names(self):
-        """Invariant: Only the runtime names `Order::Exit`, `Order::Clean`, `Ask::Keep` and `Ask::Forget`, only an owner names `Top::Shared`, `Fx::Done` and `Effects::done`, and only the vault owner `vaults::Close`.
+        """Invariant: Only the runtime names `Order::Exit`, `Order::Clean`, `Ask::Keep` and `Ask::Forget`, only an owner names `Top::Shared`, `Fx::Done` and `Effects::done`, only the vault owner `vaults::Close`, and only the session, the vault crates and the strip `session::AddKept`.
         Regression: A feature marks the process clean or ends the scope itself.
         Owner: tool"""
         port, kernel = Crate("faraday-port", "port", no_std=True), app("faraday-kernel", "kernel", deps=["faraday-port"])
@@ -351,6 +351,9 @@ class Sources(Base):
         self.refused("A24", [port, kernel, f("use faraday_kernel::Effects;\nfn a() { let _ = Effects::done; }\n")])
         self.clean([port, kernel, f("use faraday_kernel::Effects;\nfn a(e: Effects<u8, u8>) { let _ = e.done(1, 2); }\n", owner=True)])
         self.refused("A22", [port, kernel, f("use faraday_kernel::shared::vaults;\nfn a() { let _ = vaults::Close; }\n")])
+        kept = "use faraday_kernel::shared::session;\nfn a(p: u8) { let _ = session::AddKept { policy: p }; }\n"
+        self.refused("A22", [port, kernel, f(kept)])
+        self.clean([port, kernel, app("faraday-vault-list", "feature", deps=["faraday-kernel", "faraday-port"], files={"src/lib.rs": kept})])
 
     def test_root_builds_no_event(self):
         """Invariant: A root crate makes no `port::Event`.
