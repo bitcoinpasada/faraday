@@ -2039,3 +2039,219 @@ fn a_seed_of_a_wallet_of_its_vault_has_no_load_setting_of_its_own() {
         Ok(Made::LoadToggled)
     );
 }
+
+/// The headings drawn on the page now, as text.
+fn headings_drawn(h: &Held, state: &State) -> Vec<String> {
+    h.view.showing(|view, show| {
+        let model = <VaultContents as faraday_present::Present>::present(state, view, show);
+        model
+            .0
+            .0
+            .iter()
+            .filter_map(|b| match b {
+                Block::Heading(s) => Some(s.as_str().to_owned()),
+                _ => None,
+            })
+            .collect()
+    })
+}
+
+/// Invariant: the form's eye over a stored secret (Edit) opens only when the device check clears it, and shows nothing while it is unanswered; a new record's form opens at once.
+/// Regression: Edit then the form's eye drew the stored password with a capture or remote device held, where the item page's eye showed nothing.
+/// Owner: app
+#[test]
+fn the_forms_eye_over_a_stored_secret_waits_for_the_device_check() {
+    let h = held();
+    let mut state = open(&h);
+    let bank = at(&h, kind::ENTRY, 0);
+    press(&h, &mut state, Press::Kind(2));
+    press(&h, &mut state, Press::Item(bank));
+    press(&h, &mut state, Press::Edit);
+    let cx = h.view.ctx();
+    let fx = seen(VaultContents::update(
+        &mut state,
+        Msg::Press(Press::FormEye),
+        &cx,
+    ));
+    let gates: Vec<_> = fx
+        .outs
+        .iter()
+        .filter_map(|o| match o {
+            Out::Reveal(g) => Some(*g),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(gates.len(), 1);
+    assert!(state.forms.form.as_ref().is_some_and(|f| !f.eye_open()));
+    // A stale answer opens nothing; the answer of its own gate does.
+    let _ = seen(VaultContents::update(
+        &mut state,
+        Msg::Cleared(Gate(gates[0].0 + 7)),
+        &cx,
+    ));
+    assert!(state.forms.form.as_ref().is_some_and(|f| !f.eye_open()));
+    let _ = seen(VaultContents::update(
+        &mut state,
+        Msg::Cleared(gates[0]),
+        &cx,
+    ));
+    assert!(state.forms.form.as_ref().is_some_and(|f| f.eye_open()));
+    // Shut again at once.
+    press(&h, &mut state, Press::FormEye);
+    assert!(state.forms.form.as_ref().is_some_and(|f| !f.eye_open()));
+    // A new record holds only what was typed: no check.
+    press(&h, &mut state, Press::FormCancel);
+    press(&h, &mut state, Press::Add);
+    assert!(press_outs(&h, &mut state, Press::FormEye).is_empty());
+    assert!(state.forms.form.as_ref().is_some_and(|f| f.eye_open()));
+}
+
+fn press_outs(h: &Held, state: &mut State, p: Press) -> Vec<Out> {
+    let cx = h.view.ctx();
+    seen(VaultContents::update(state, Msg::Press(p), &cx)).outs
+}
+
+/// Invariant: Enter in a note's text and in an entry's Notes types a line break and saves nothing; Enter in any other field moves on, and a line break is typed into no other field.
+/// Regression: a note could not take a second line, and Enter in it saved the half-typed note.
+/// Owner: app
+#[test]
+fn enter_in_a_notes_field_types_a_line_break() {
+    let h = held();
+    let mut state = open(&h);
+    press(&h, &mut state, Press::Kind(3));
+    press(&h, &mut state, Press::Add);
+    type_in(&h, &mut state, "one");
+    key(&h, &mut state, Key::Enter);
+    type_in(&h, &mut state, "two");
+    assert!(state.forms.form.is_some());
+    let mut edits = press_edits(&h, &mut state, Press::FormSave);
+    let Some((_, Edit::Form { fields, .. })) = edits.pop() else {
+        panic!("a form edit")
+    };
+    assert_eq!(
+        fields.iter().find(|f| f.0 == field::NOTE).map(|f| &f.1[..]),
+        Some(&b"one\ntwo"[..])
+    );
+    // An entry: Enter moves from the title to the next field, and types a line break in Notes
+    // only.
+    press(&h, &mut state, Press::FormCancel);
+    press(&h, &mut state, Press::Kind(2));
+    press(&h, &mut state, Press::Add);
+    key(&h, &mut state, Key::Enter);
+    assert_eq!(state.forms.form.as_ref().map(|f| f.focus), Some(1));
+    key(&h, &mut state, Key::Char('\n'));
+    key(&h, &mut state, Key::Enter);
+    key(&h, &mut state, Key::Char('\n'));
+    assert_eq!(state.forms.form.as_ref().map(|f| f.focus), Some(2));
+    key(&h, &mut state, Key::Enter);
+    key(&h, &mut state, Key::Enter);
+    key(&h, &mut state, Key::Char('x'));
+    key(&h, &mut state, Key::Enter);
+    key(&h, &mut state, Key::Char('y'));
+    let Some(f) = state.forms.form.as_ref() else {
+        panic!("the form is up")
+    };
+    assert_eq!(f.focus, 4);
+    let edit = f.edit();
+    let Edit::Form { fields, .. } = edit else {
+        panic!("a form edit")
+    };
+    let value = |n: u8| {
+        fields
+            .iter()
+            .find(|f| f.0 == n)
+            .map(|f| String::from_utf8_lossy(&f.1).into_owned())
+    };
+    assert_eq!(value(field::NOTES).as_deref(), Some("x\ny"));
+    assert_eq!(value(field::PASSWORD).as_deref(), Some(""));
+    assert_eq!(value(field::USERNAME).as_deref(), Some(""));
+}
+
+/// Invariant: a record opened while Add's panel is up takes the panel down, so its eyes ask the device check.
+/// Regression: Bitcoin keys, Add, then a key's row left the page aside, so the eye of its words did nothing and nothing said why.
+/// Owner: app
+#[test]
+fn opening_a_record_gives_up_add_s_panel() {
+    let h = held();
+    let mut state = open(&h);
+    let key_at = at(&h, kind::KEY, 0);
+    press(&h, &mut state, Press::Kind(0));
+    press(&h, &mut state, Press::Add);
+    assert!(state.place.saving && state.place.aside);
+    press(&h, &mut state, Press::Item(key_at));
+    assert!(!state.place.saving && !state.place.aside);
+    let outs = press_outs(&h, &mut state, Press::Eye(Secret::Words));
+    assert!(outs.iter().any(|o| matches!(o, Out::Reveal(_))));
+}
+
+/// Invariant: a Save refused for want of memory says what a copy needs and what the computer has free.
+/// Regression: the refusal said only that memory is short, where it had said how much was needed and free.
+/// Owner: app
+#[test]
+fn a_save_short_of_memory_says_what_is_needed_and_free() {
+    let h = held();
+    let mut state = open(&h);
+    typed_entry(&h, &mut state);
+    let _ = press_edits(&h, &mut state, Press::FormSave);
+    let cx = h.view.ctx();
+    let fx = seen(VaultContents::update(
+        &mut state,
+        Msg::Edited(h.id, Err(Refused::Short(100 * 1024 * 1024))),
+        &cx,
+    ));
+    assert!(!fx.asks.is_empty());
+    let _ = seen(VaultContents::update(
+        &mut state,
+        Msg::Memory(Some(512)),
+        &cx,
+    ));
+    let said = headings_drawn(&h, &state);
+    assert!(
+        said.iter()
+            .any(|t| t.contains("1.6\u{a0}GiB") && t.contains("512")),
+        "{said:?}"
+    );
+}
+
+/// Invariant: a Rename of a vault being sealed is refused and writes nothing, so the vault is not counted as changed.
+/// Regression: Rename answered "Renamed" for a vault whose seal was running, with no label written.
+/// Owner: app
+#[test]
+fn rename_of_a_vault_being_sealed_is_refused() {
+    let (mut store, id) = held_store();
+    let net = faraday_bip::keys::Network::Mainnet;
+    let c = test_compute();
+    let named = |s: &OpenVaults| s.records(id).of(kind::SLOT_LABEL).count();
+    let before = (named(&store), store.version(id));
+    let job = store.seal_job(id, &[9; SEAL_RANDOM_LEN], &[0; 16 * 64], None);
+    assert!(job.is_some());
+    assert_eq!(
+        edit::apply(&mut store, c, net, id, Edit::Rename(Text::of("Home"))),
+        Err(Refused::Locked)
+    );
+    assert_eq!((named(&store), store.version(id)), before);
+}
+
+/// Invariant: a Delete in one vault leaves the Load sheet of another vault up.
+/// Regression: Delete in vault A dropped the load of vault B, so B's keys never loaded and nothing said why.
+/// Owner: app
+#[test]
+fn delete_drops_only_its_own_vaults_load() {
+    use crate::load::Load;
+    let h = held();
+    let mut state = open(&h);
+    let sheet = |vault| Load {
+        vault,
+        name: Text::of("v"),
+        wallets: Vec::new(),
+        keys: Vec::new(),
+        ticked: Default::default(),
+        choice: Default::default(),
+    };
+    state.loads.sheet = Some(sheet(h.second));
+    answered(&h, &mut state, Ok(Made::Deleted));
+    assert!(state.loads.sheet.is_some());
+    state.loads.sheet = Some(sheet(h.id));
+    answered(&h, &mut state, Ok(Made::Deleted));
+    assert!(state.loads.sheet.is_none());
+}

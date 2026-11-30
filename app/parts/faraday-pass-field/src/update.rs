@@ -4,7 +4,7 @@ use faraday_kernel::{Ctx, Effects, Message, Never, Public};
 use faraday_port::event::Key;
 use faraday_text::secret::SecretText;
 
-use crate::kind::Refused;
+use crate::kind::{Kind, Refused};
 use crate::state::{Last, State, Which};
 
 /// What a press on this part sends; its owner's `Press` holds it.
@@ -120,7 +120,8 @@ fn key_in(state: &mut State, key: Key, stick: bool) -> Last {
     }
     match key {
         // A control character is no key of a field.
-        Key::Char(c) if c.is_control() => Last::Ignored,
+        // (A vault item's field takes a line break: a note, an entry's notes.)
+        Key::Char(c) if c.is_control() && !(c == '\n' && state.kind == Kind::Item) => Last::Ignored,
         Key::Char(c) if !state.kind.takes(c) => Last::Refused(Refused::Ascii),
         Key::Char(c) => {
             let most = state.kind.most();

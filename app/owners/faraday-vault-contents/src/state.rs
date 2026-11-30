@@ -41,6 +41,9 @@ pub struct Place {
     pub(crate) notes_ok: bool,
     /// The gate asked for the notes' first lines, waiting for the device check.
     pub(crate) waiting_notes: Option<Gate>,
+    /// The gate asked for the form's eye over text filled from a record, waiting for the device
+    /// check.
+    pub(crate) waiting_form: Option<Gate>,
     /// The gates asked for so far.
     pub(crate) gates: u32,
 }
@@ -214,6 +217,27 @@ impl Loads {
         }
     }
 
+    /// The records of vault `id` moved (a Delete, a Rename): what names one of its records by
+    /// place is dropped, and a load of another vault goes on.
+    pub(crate) fn drop_vault(&mut self, id: VaultId) {
+        if self.sheet.as_ref().is_some_and(|l| l.vault == id) {
+            self.sheet = None;
+        }
+        if self
+            .pass_seeds
+            .as_ref()
+            .is_some_and(|p| p.seeds.iter().any(|s| s.vault == id))
+        {
+            self.pass_seeds = None;
+        }
+        if self.prompt.as_ref().is_some_and(|p| p.vault == id) {
+            self.prompt = None;
+        }
+        if self.run.as_ref().is_some_and(|r| r.vault == id) {
+            self.run = None;
+        }
+    }
+
     /// The page is left: nothing of a load is kept, a job's answer will find none to answer.
     pub(crate) fn drop_all(&mut self) {
         let n = self.n;
@@ -302,6 +326,7 @@ impl State {
         self.secrets.drop_all();
         self.place.waiting = None;
         self.place.waiting_notes = None;
+        self.place.waiting_form = None;
     }
 
     /// A hide that comes over the page (a sheet, the idle warning, a capture device): every
@@ -342,6 +367,7 @@ impl State {
         self.forms.close_form(cx);
         self.place.saving = false;
         self.place.aside = false;
+        self.place.waiting_form = None;
     }
 
     /// A passphrase typed for a load is on the screen it was asked on: keys go to it only there.

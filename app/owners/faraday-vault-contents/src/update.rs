@@ -40,6 +40,11 @@ impl Feature for VaultContents {
             Msg::Press(press) => return pressed(state, press, cx),
             Msg::Key(key) => return typed(state, key, cx),
             Msg::Cleared(gate) => cleared(state, gate, cx),
+            Msg::Memory(free) => {
+                if let Some(m) = state.forms.form.as_mut().and_then(|f| f.memory.as_mut()) {
+                    m.free = free;
+                }
+            }
             Msg::Open(id, name) => {
                 opened(state, id, name);
                 find(state, cx);
@@ -366,6 +371,7 @@ fn choose(state: &mut State, i: usize, cx: &Ctx<'_>) {
     // Another record's page: nothing of the last is kept on show.
     state.hide_secrets();
     state.loads.drop_prompt();
+    state.drop_form(Some(cx));
     state.place.item = Some(i);
     state.place.typing = false;
 }
@@ -403,6 +409,14 @@ fn eye(state: &mut State, which: Secret) -> Effects<Msg, Out> {
 /// The device check cleared the press: the secret is revealed, if the page is still where the
 /// press was.
 fn cleared(state: &mut State, gate: Gate, cx: &Ctx<'_>) {
+    if state.place.waiting_form == Some(gate) {
+        state.place.waiting_form = None;
+        let up = state.is_up();
+        if let Some(f) = state.forms.form.as_mut().filter(|f| up && !f.eye_open()) {
+            f.toggle_eye(cx);
+        }
+        return;
+    }
     if state.place.waiting_notes == Some(gate) {
         state.place.waiting_notes = None;
         state.place.notes_ok = state.is_up() && state.place.category == 3;

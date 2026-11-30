@@ -41,6 +41,15 @@ pub(crate) struct Form {
     pub(crate) error: Option<Refused>,
     /// A Save is with the vault owner and has not been answered.
     pub(crate) saving: bool,
+    /// After a Save refused for want of memory: what a copy needs and what this computer has free
+    /// when it says (`main`'s `short_text`), MiB.
+    pub(crate) memory: Option<Memory>,
+}
+
+/// What a Save short of memory needs and what is free, MiB.
+pub(crate) struct Memory {
+    pub(crate) need: u32,
+    pub(crate) free: Option<u32>,
 }
 
 /// What a key typed into a form came to.
@@ -124,6 +133,7 @@ impl Form {
             focus: 0,
             error: None,
             saving: false,
+            memory: None,
         })
     }
 
@@ -155,6 +165,14 @@ impl Form {
         }
     }
 
+    /// Whether the focused field is multiline: a note's text, an entry's Notes.
+    fn multiline(&self) -> bool {
+        self.fields.get(self.focus).is_some_and(|f| {
+            (self.kind == kind::NOTE && f.number == field::NOTE)
+                || (self.kind == kind::ENTRY && f.number == field::NOTES)
+        })
+    }
+
     /// One key into the focused field. Tab and Shift-Tab move; Enter moves, and on the last field
     /// saves; Escape gives the form up. A field of a secret takes its characters by `pass_field`'s
     /// own rule, a public one any non-control character.
@@ -170,7 +188,8 @@ impl Form {
                 return Typed::Nothing;
             }
             Key::Escape => return Typed::Cancel,
-            Key::Enter if !stick => {
+            // Enter in a note's text and an entry's notes types a line break; Save is the button.
+            Key::Enter if !stick && !self.multiline() => {
                 if self.focus >= last {
                     return Typed::Save;
                 }
@@ -180,11 +199,18 @@ impl Form {
             _ => {}
         }
         let secret = self.holds_secrets();
+        let multiline = self.multiline();
         let Some(f) = self.fields.get_mut(self.focus) else {
             return Typed::Nothing;
         };
         match &mut f.slot {
             Slot::Secret(p) => {
+                // Only a multiline field takes a line break; no other field is sent one.
+                let key = match key {
+                    Key::Enter if multiline => Key::Char('\n'),
+                    Key::Char('\n') if !multiline => return Typed::Nothing,
+                    k => k,
+                };
                 let _ = faraday_pass_field::update(p, PassMsg::Key(key, By::Hardware), cx);
             }
             // With a stick attached no field of an entry or note takes typing (`stick::refuses`).

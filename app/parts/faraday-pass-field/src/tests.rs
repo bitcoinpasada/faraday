@@ -57,6 +57,23 @@ fn each_kind_takes_the_characters_of_its_standard() {
     }
 }
 
+/// Invariant: A vault item's field takes a line break and no other control character; every other kind refuses the line break as before.
+/// Regression: A note's second line cannot be typed, or a line break slips into a passphrase.
+/// Owner: app
+#[test]
+fn only_an_item_field_takes_a_line_break() {
+    let mut s = State::new(Kind::Item);
+    assert_eq!(key(&mut s, Key::Char('a')), Last::Typed);
+    assert_eq!(key(&mut s, Key::Char('\n')), Last::Typed);
+    assert_eq!(key(&mut s, Key::Char('\u{7}')), Last::Ignored);
+    assert_eq!(s.secret().as_str(), "a\n");
+    for kind in [Kind::Bip39, Kind::Vault, Kind::KefRead, Kind::CoreWallet] {
+        let mut s = State::new(kind);
+        assert_eq!(key(&mut s, Key::Char('\n')), Last::Ignored);
+        assert_eq!(s.secret().as_str(), "");
+    }
+}
+
 /// Invariant: A character past the kind's most is refused as too long: 256 bytes for BIP-39, the Krux make's most, 1024 for a Core wallet, none for the rest.
 /// Regression: A Krux read's passphrase is capped at the Krux make's most, or a BIP-39 passphrase grows past what the standard takes.
 /// Owner: app

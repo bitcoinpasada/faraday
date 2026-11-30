@@ -137,7 +137,7 @@ pub fn apply(
 ) -> Result<Done, Refused> {
     // The store takes no edit of a vault that is not open, is read-only or is being sealed: each
     // arm below says so by its own refusal as well, but a refusal here names it first.
-    if store.facts(id).is_none() || store.read_only(id).is_some() {
+    if store.facts(id).is_none() || store.is_locked(id) {
         return Err(Refused::Locked);
     }
     match edit {
@@ -152,12 +152,15 @@ pub fn apply(
                 cut.push(ch);
             }
             store.remove_where(id, |r| r.kind() == kind::SLOT_LABEL);
-            if !cut.is_empty() {
-                store.insert_at(
+            // Counted only where the store took it.
+            if !cut.is_empty()
+                && !store.insert_at(
                     id,
                     0,
                     Record::new(kind::SLOT_LABEL).with(field::LABEL, cut.as_bytes()),
-                );
+                )
+            {
+                return Err(Refused::Locked);
             }
             Ok(Done::Renamed(Text::of(&cut)))
         }

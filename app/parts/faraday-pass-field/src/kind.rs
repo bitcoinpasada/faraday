@@ -22,7 +22,8 @@ pub enum Kind {
     /// A Bitcoin Core wallet's passphrase: any non-control character, 1024 bytes.
     CoreWallet,
     /// A secret field of a vault's entry or note (a password, notes, a TOTP secret, a note's
-    /// text): any non-control character, no most.
+    /// text): any non-control character and a line break, no most. (A field that is one line
+    /// is never sent the line break: `faraday-vault-contents`.)
     Item,
 }
 
@@ -31,9 +32,8 @@ impl Kind {
     pub(crate) fn takes(self, c: char) -> bool {
         match self {
             Kind::Bip39 | Kind::KefMake | Kind::Lightning => (' '..='~').contains(&c),
-            Kind::KefRead | Kind::Vault | Kind::Kdbx | Kind::CoreWallet | Kind::Item => {
-                !c.is_control()
-            }
+            Kind::Item => !c.is_control() || c == '\n',
+            Kind::KefRead | Kind::Vault | Kind::Kdbx | Kind::CoreWallet => !c.is_control(),
         }
     }
 

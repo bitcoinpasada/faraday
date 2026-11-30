@@ -28,6 +28,9 @@ pub enum Msg {
     Refresh,
     /// The device check cleared the press that would show a secret.
     Cleared(Gate),
+    /// What this computer has free, MiB, when it says: asked when a Save was refused for want of
+    /// memory, to say what is needed against it.
+    Memory(Option<u32>),
     /// A vault was kept: its Load sheet is offered when it holds something the session lacks.
     #[withheld]
     Offer(VaultId),

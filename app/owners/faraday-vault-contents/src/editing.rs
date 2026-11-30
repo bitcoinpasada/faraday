@@ -3,13 +3,15 @@
 //! changes the vault hands an `Edit` up (`Out::Edit`), the vault composite makes it and counts it,
 //! and the answer is `Msg::Edited` (`edit.rs`).
 
-use faraday_kernel::{Ctx, Effects};
+use faraday_kernel::{Ctx, Effects, Gate};
+use faraday_keys::vault::OpenVaults;
 use faraday_keys::vault::VaultId;
+use faraday_port::ask::Memory as AskMemory;
 use faraday_port::event::Key;
 use faraday_vault::records::{field, kind};
 
 use crate::edit::{Done, Edit, Refused};
-use crate::form::{Form, Trim, Typed};
+use crate::form::{Form, Memory, Trim, Typed};
 use crate::kinds;
 use crate::loading;
 use crate::said::Said;
@@ -52,12 +54,7 @@ pub(crate) fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<
             }
             Effects::none()
         }
-        Press::FormEye => {
-            if let Some(f) = state.forms.form.as_mut() {
-                f.toggle_eye(cx);
-            }
-            Effects::none()
-        }
+        Press::FormEye => form_eye(state, cx),
         Press::FormSave => save(state),
         Press::FormCancel => {
             state.drop_form(Some(cx));
@@ -94,6 +91,26 @@ pub(crate) fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<
         }
         _ => Effects::none(),
     }
+}
+
+/// The form's eye. Shut, it shuts at once. Over text filled from a record (Edit) it opens only
+/// when the device check clears it, as the item page's eye does (a capture or remote device held
+/// shows nothing); until the vault area routes that check, nothing shows. A new record's form holds
+/// only what was typed, which opens at once.
+fn form_eye(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some(f) = state.forms.form.as_mut() else {
+        return Effects::none();
+    };
+    if f.eye_open() || f.record.is_none() || !f.holds_secrets() {
+        f.toggle_eye(cx);
+        state.place.waiting_form = None;
+        return Effects::none();
+    }
+    let p = &mut state.place;
+    p.gates += 1;
+    let gate = Gate(p.gates);
+    p.waiting_form = Some(gate);
+    Effects::none().out(Out::Reveal(gate))
 }
 
 /// Add in the kind shown (`main`'s `V::Add`). An entry or a note opens its form. A key or a wallet
@@ -214,6 +231,27 @@ pub(crate) fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, O
     }
 }
 
+/// What memory is short for: a copy of a document of `len` bytes, or the whole seal where that
+/// needs more, MiB (`main`'s `short_text`, `need_mib`: the seal's Argon2id is freed before it
+/// builds, so a seal needs the larger of the two).
+fn short_need_mib(store: &OpenVaults, id: VaultId, len: usize) -> u32 {
+    const MIB: u64 = 1024 * 1024;
+    const TIMES: u64 = 16;
+    const ATTACHMENT_TIMES: u64 = 3;
+    const APP_MIB: u32 = 100;
+    let mib = |bytes: u64| u32::try_from(bytes.div_ceil(MIB)).unwrap_or(u32::MAX);
+    let copy = mib(TIMES.saturating_mul(len as u64));
+    let seal = match (store.next_cost(id), store.held(id)) {
+        (Some(cost), Some((document, attachments))) => (cost.memory_kib / 1024)
+            .max(mib(TIMES.saturating_mul(document as u64).saturating_add(
+                ATTACHMENT_TIMES.saturating_mul(attachments as u64),
+            )))
+            .saturating_add(APP_MIB),
+        _ => 0,
+    };
+    seal.max(copy)
+}
+
 /// What came of an edit the vault composite made (or refused).
 pub(crate) fn edited(
     state: &mut State,
@@ -232,6 +270,14 @@ pub(crate) fn edited(
             {
                 f.saving = false;
                 f.error = Some(why);
+                f.memory = None;
+                if let Refused::Short(len) = why {
+                    f.memory = Some(Memory {
+                        need: short_need_mib(cx.view.vaults.open(), id, len),
+                        free: None,
+                    });
+                    return Effects::none().ask(AskMemory, false, |_, free| Msg::Memory(free));
+                }
                 return Effects::none();
             }
             if why == Refused::TrimRefused {
@@ -257,7 +303,7 @@ pub(crate) fn edited(
                 }
                 Done::Renamed(name) => {
                     // The records moved up by one: nothing that named one by its place stays.
-                    state.loads.drop_all();
+                    state.loads.drop_vault(id);
                     state.place.item = None;
                     if name.is_empty() {
                         Effects::none().note(Said::NameRemoved)
@@ -266,7 +312,7 @@ pub(crate) fn edited(
                     }
                 }
                 Done::Deleted => {
-                    state.loads.drop_all();
+                    state.loads.drop_vault(id);
                     state.place.item = None;
                     Effects::none().note(Said::Deleted)
                 }
