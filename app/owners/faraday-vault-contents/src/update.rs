@@ -255,22 +255,35 @@ fn cleared(state: &mut State, gate: Gate, cx: &Ctx<'_>) {
     let Some((number, part)) = w.which.of(r.kind()) else {
         return;
     };
-    let lent = store.reveal(
-        cx.compute,
-        w.vault,
-        w.record,
-        number,
-        Reveal::VaultEntry(part),
-    );
-    let text: &str = &lent;
-    if text.is_empty() {
-        return;
-    }
+    // A key's words cost a parse and are worked out once and held while shown; every other
+    // secret is a flag, its text lent from the vault each frame it is drawn.
+    let made = if w.which == Secret::Words {
+        let words = store.reveal(
+            cx.compute,
+            w.vault,
+            w.record,
+            number,
+            Reveal::VaultEntry(part),
+        );
+        let text: &str = &words;
+        if text.is_empty() {
+            return;
+        }
+        Some(SecretText::of(text))
+    } else {
+        if store
+            .lend(w.vault, w.record, number, Reveal::VaultLent(part))
+            .is_empty()
+        {
+            return;
+        }
+        None
+    };
     state.secrets.shown.push(Shown {
         vault: w.vault,
         record: w.record,
         which: w.which,
-        text: SecretText::of(text),
+        made,
     });
 }
 

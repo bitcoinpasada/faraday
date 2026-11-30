@@ -1,5 +1,6 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_keys::vault::{RecordView, VaultId};
+use faraday_keys::session::{Part, Reveal};
+use faraday_keys::vault::{OpenVaults, RecordView, VaultId};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, FieldModel, Offered, RowModel, Shown, Style,
@@ -44,13 +45,13 @@ fn button<'s>(
 fn row<'s>(
     state: &State,
     view: &View<'_>,
-    headline: Text,
+    headline: Shown<'s>,
     supporting: Text,
     press: Press,
     chosen: bool,
 ) -> RowModel<'s, Press> {
     RowModel {
-        headline: Shown::made(headline),
+        headline,
         supporting: Shown::made(supporting),
         trailing: None,
         offered: gate(state, view, press),
@@ -87,7 +88,7 @@ impl Present for VaultContents {
                     row(
                         state,
                         view,
-                        name.clone(),
+                        Shown::made(name.clone()),
                         Text::of(""),
                         Press::Tab(i),
                         i == p.at,
@@ -168,7 +169,7 @@ fn list<'s>(
                 row(
                     state,
                     view,
-                    Text::of(kinds::name(s, k)),
+                    Shown::plain(kinds::name(s, k)),
                     Text::formatted(format_args!("{n}")),
                     Press::Kind(k),
                     k == p.category,
@@ -210,16 +211,47 @@ fn list<'s>(
         .into_iter()
         .filter_map(|i| {
             let r = store.records(id).get(i)?;
-            let (title, line) = heading(state, (id, store.version(id)), r, i, s);
+            let (title, line) = heading(state, store, (id, store.version(id)), r, i, s);
             Some(row(state, view, title, line, Press::Item(i), false))
         })
         .collect();
     blocks.push(Block::Rows(rows));
 }
 
-/// An item's title and its line, from public fields only: a note's text is a secret and is not
-/// drawn in a list, whatever `main` did (`screen.rs:1549`).
-fn heading(
+/// An item's title and its line. A note's title is its first line, up to 40 characters, with
+/// "Note · {n} characters" under it: a secret put on screen, lent from the open vault for the
+/// frame and never copied or kept, as `main` drew it (`screen.rs:1545-1561`, `item_heading_of`).
+/// Every other kind's is from public fields.
+fn heading<'s>(
+    state: &State,
+    store: &'s OpenVaults,
+    at: (VaultId, u64),
+    r: RecordView<'_>,
+    i: usize,
+    s: &'static Strings,
+) -> (Shown<'s>, Text) {
+    if r.kind() == kind::NOTE {
+        let note = store.lend(at.0, i, field::NOTE, Reveal::VaultLent(Part::Note));
+        let first = note.lines().next().unwrap_or("");
+        let end = first
+            .char_indices()
+            .nth(40)
+            .map_or(first.len(), |(at, _)| at);
+        let line = Text::fill(
+            s.vault_note_characters,
+            &[&Text::num(note.chars().count() as u64)],
+        );
+        return match &first[..end] {
+            "" => (Shown::plain(s.vault_note), line),
+            t => (Shown::secret(t), line),
+        };
+    }
+    let (title, line) = public_heading(state, at, r, i, s);
+    (Shown::made(title), line)
+}
+
+/// A title and a line from public fields only.
+fn public_heading(
     state: &State,
     (id, version): (VaultId, u64),
     r: RecordView<'_>,
@@ -313,7 +345,6 @@ fn heading(
                 Text::joined(&parts, " · "),
             )
         }
-        kind::NOTE => (Text::of(s.vault_note), Text::of("")),
         kind::GPG => (
             Text::of(kinds::public_title(r).unwrap_or(s.vault_gpg_key)),
             Text::of(s.vault_gpg_key),
@@ -367,6 +398,27 @@ fn eyes(r: RecordView<'_>, s: &'static Strings) -> Vec<(Secret, &'static str)> {
 /// The dots a secret is hidden behind: always the same, whatever the secret's length.
 const DOTS: &str = "••••••••••••••••••••••••";
 
+/// The text of a secret that is on show: a key's words, worked out once and held; any other
+/// field lent from the open vault for this frame. `None` when it is not on show or the field is
+/// gone.
+fn on_show<'s>(
+    state: &'s State,
+    store: &'s OpenVaults,
+    id: VaultId,
+    i: usize,
+    r: RecordView<'_>,
+    which: Secret,
+) -> Option<&'s str> {
+    if !state.secrets.is_shown(id, i, which) {
+        return None;
+    }
+    if which == Secret::Words {
+        return state.secrets.made(id, i, which).map(|t| t.as_str());
+    }
+    let (number, part) = which.of(r.kind())?;
+    Some(store.lend(id, i, number, Reveal::VaultLent(part))).filter(|t| !t.is_empty())
+}
+
 /// A record's page: its public facts, and its secrets behind an eye. A secret is drawn only here,
 /// for the selected record, and never while a form, a prompt, saving or signing is up.
 fn item<'s>(
@@ -388,8 +440,14 @@ fn item<'s>(
         )]));
         return;
     };
-    let (title, line) = heading(state, (id, store.version(id)), r, i, s);
-    blocks.push(Block::Heading(Shown::made(title)));
+    // A note's first line heads its page as it heads its row, but not while something is put
+    // over the page.
+    let (title, line) = if r.kind() == kind::NOTE && !state.secrets_allowed(i) {
+        (Shown::plain(s.vault_note), Text::new())
+    } else {
+        heading(state, store, (id, store.version(id)), r, i, s)
+    };
+    blocks.push(Block::Heading(title));
     if !line.is_empty() {
         blocks.push(Block::Heading(Shown::made(line)));
     }
@@ -418,11 +476,13 @@ fn item<'s>(
     }
     let allowed = state.secrets_allowed(i);
     for (which, label) in eyes(r, s) {
-        let text = allowed.then(|| state.secrets.text(id, i, which)).flatten();
+        let text = allowed
+            .then(|| on_show(state, store, id, i, r, which))
+            .flatten();
         blocks.push(Block::Fact {
             label: Shown::plain(label),
             value: match text {
-                Some(t) => Shown::secret(t.as_str()),
+                Some(t) => Shown::secret(t),
                 None => Shown::plain(DOTS),
             },
             mono: true,

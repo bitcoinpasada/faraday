@@ -305,6 +305,58 @@ fn a_secret_leaves_a_record_only_through_a_reveal_that_names_it() {
     );
 }
 
+/// Invariant: a stored secret is lent for drawing, with no work and no copy, only for the lent reason that names its own field's part; every other reason, part, field or record gives an empty text.
+/// Regression: the lent reveal gave an entry's password for another part, a public field, a key's words, or a reason that is not the lent one.
+/// Owner: faraday-keys
+#[test]
+fn a_lent_reveal_gives_a_secret_field_only_for_its_own_part() {
+    let c = compute();
+    let file = made_with(&c, "pass", vec![entry()]);
+    let mut store = store();
+    let (id, _) = store.unlock(&c, file, "pass").expect("opens");
+    let lent = |number, why| store.lend(id, AT, number, why).to_string();
+    assert_eq!(
+        lent(field::PASSWORD, Reveal::VaultLent(Part::Password)),
+        "hunter2"
+    );
+    assert_eq!(
+        lent(field::NOTES, Reveal::VaultLent(Part::EntryNotes)),
+        "recovery code 1234"
+    );
+    assert_eq!(
+        lent(field::PASSWORD, Reveal::VaultLent(Part::EntryNotes)),
+        "",
+        "another part is not the password"
+    );
+    assert_eq!(
+        lent(field::PASSWORD, Reveal::VaultEntry(Part::Password)),
+        "",
+        "the entry reveal is not the lent one"
+    );
+    assert_eq!(
+        lent(field::PASSWORD, Reveal::Words),
+        "",
+        "a reason that is not a vault's lends nothing"
+    );
+    assert_eq!(
+        lent(field::TITLE, Reveal::VaultLent(Part::Password)),
+        "",
+        "a public field is read as public"
+    );
+    assert_eq!(
+        store
+            .lend(
+                id,
+                AT + 40,
+                field::PASSWORD,
+                Reveal::VaultLent(Part::Password)
+            )
+            .to_string(),
+        "",
+        "a record that is not there"
+    );
+}
+
 /// A GPG key made at 1,780,000,000 with no revocation kept yet, as a key
 /// made before revocations were kept.
 fn gpg_key() -> Record {

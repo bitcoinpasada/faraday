@@ -92,6 +92,7 @@ fn held() -> Held {
         .with(field::TITLE, b"Mail")
         .with(field::PASSWORD, b"swordfish"));
     put(Record::new(kind::NOTE).with(field::NOTE, b"first line\nsecond"));
+    put(Record::new(kind::NOTE).with(field::NOTE, "é".repeat(60).as_bytes()));
     // An entry with notes and a TOTP secret; a passphrase record; a recovery sheet.
     put(Record::new(kind::ENTRY)
         .with(field::TITLE, b"Cloud")
@@ -176,6 +177,22 @@ fn secret_drawn(h: &Held, state: &State) -> bool {
     })
 }
 
+/// The secret facts drawn on the page now, as text.
+fn secrets_drawn(h: &Held, state: &State) -> Vec<String> {
+    h.view.showing(|view, show| {
+        let model = <VaultContents as faraday_present::Present>::present(state, view, show);
+        model
+            .0
+            .0
+            .iter()
+            .filter_map(|b| match b {
+                Block::Fact { value, .. } if value.is_secret() => Some(value.as_str().to_owned()),
+                _ => None,
+            })
+            .collect()
+    })
+}
+
 /// Invariant: a secret is on show only on the selected record's own page: not from a list, not after another record is chosen, and not while a form, a prompt, saving or signing is up.
 /// Regression: a password or a note showed in a list row, or stayed on show when another record was chosen or a form opened over the page.
 /// Owner: app
@@ -193,8 +210,7 @@ fn a_secret_shows_only_on_the_selected_records_own_page() {
     assert!(!secret_drawn(&h, &state));
     eye(&h, &mut state, Secret::Password);
     assert!(state.holds_a_secret() && secret_drawn(&h, &state));
-    let shown = state.secrets.text(h.id, bank, Secret::Password);
-    assert_eq!(shown.map(SecretText::as_str), Some("hunter2"));
+    assert_eq!(secrets_drawn(&h, &state), ["hunter2"]);
     // Another record's page: the first record's secret is wiped.
     press(&h, &mut state, Press::Item(mail));
     assert!(!state.holds_a_secret() && !secret_drawn(&h, &state));
@@ -245,47 +261,58 @@ fn a_shown_secret_is_wiped_when_hidden_left_or_locked() {
     let mut state = open(&h);
     press(&h, &mut state, Press::Kind(3));
     show(&mut state, note, Secret::Note);
-    assert_eq!(
-        state
-            .secrets
-            .text(h.id, note, Secret::Note)
-            .map(SecretText::as_str),
-        Some("first line\nsecond")
-    );
+    assert_eq!(secrets_drawn(&h, &state), ["first line\nsecond"]);
     assert!(state.holds().typed);
     state.at_lock();
     assert!(!state.holds_a_secret() && !state.holds().typed);
     assert!(!state.is_up() && state.current().is_none());
 }
 
-/// Invariant: a note's text, a secret, is never drawn in a list row, and a key's words are shown only behind their eye.
-/// Regression: a note's text, a secret, was drawn in a list row, with no eye (whether a note's first line may head its row, as `main` drew it, waits on the owner).
+/// Invariant: a note's row shows its first line, up to 40 characters, and "{n} characters" under it, lent from the open vault and drawn as a secret, as `main` drew it; Notes has no search bar; a key's words are shown only behind their eye.
+/// Regression: a note's row read only "Note" (the port left `main`'s heading out), showed more than 40 characters or the whole text, or a note's heading was drawn as no secret.
 /// Owner: app
 #[test]
-fn a_list_row_holds_no_secret() {
+fn a_notes_row_shows_its_first_line_and_its_length() {
     let h = held();
     let mut state = open(&h);
     press(&h, &mut state, Press::Kind(3));
-    let heading = h.view.showing(|view, show| {
-        let model = <VaultContents as faraday_present::Present>::present(&state, view, show);
-        model
-            .0
-            .0
-            .iter()
-            .filter_map(|b| match b {
-                Block::Rows(rows) => Some(
-                    rows.iter()
-                        .map(|r| format!("{} {}", r.headline.as_str(), r.supporting.as_str()))
-                        .collect::<Vec<_>>()
-                        .join("|"),
-                ),
-                _ => None,
-            })
-            .collect::<Vec<_>>()
-            .join("|")
-    });
-    assert!(!heading.contains("first line"));
-    assert!(heading.contains("Note"), "the note's row is listed");
+    let rows = |state: &State| {
+        h.view.showing(|view, show| {
+            let model = <VaultContents as faraday_present::Present>::present(state, view, show);
+            let mut out = Vec::new();
+            let mut field = false;
+            for b in &model.0.0 {
+                match b {
+                    Block::Rows(rows) => out.extend(rows.iter().map(|r| {
+                        (
+                            r.headline.as_str().to_owned(),
+                            r.headline.is_secret(),
+                            r.supporting.as_str().to_owned(),
+                        )
+                    })),
+                    Block::Field(_) => field = true,
+                    _ => {}
+                }
+            }
+            (out, field)
+        })
+    };
+    let (listed, field) = rows(&state);
+    assert!(!field, "Notes has no search bar");
+    assert!(
+        listed.contains(&(
+            "first line".to_owned(),
+            true,
+            "Note · 17 characters".to_owned()
+        )),
+        "{listed:?}"
+    );
+    // A first line longer than 40 characters is cut there; its length is of the whole text.
+    let cut = "é".repeat(40);
+    assert!(
+        listed.contains(&(cut, true, "Note · 60 characters".to_owned())),
+        "{listed:?}"
+    );
     // The key's words, on its page.
     press(&h, &mut state, Press::Kind(0));
     let key = at(&h, kind::KEY, 0);
@@ -294,10 +321,12 @@ fn a_list_row_holds_no_secret() {
     assert_eq!(
         state
             .secrets
-            .text(h.id, key, Secret::Words)
+            .made(h.id, key, Secret::Words)
             .map(SecretText::as_str),
-        Some(WORDS)
+        Some(WORDS),
+        "a key's words cost a parse: worked out once and held while shown"
     );
+    assert_eq!(secrets_drawn(&h, &state), [WORDS]);
 }
 
 /// Invariant: search matches the public title, live and without regard to case, in Wallets, Entries and GPG keys alone, and typing is taken only once the box is pressed.
@@ -312,7 +341,7 @@ fn search_matches_public_titles_in_three_kinds() {
     assert_eq!(crate::kinds::items(store, h.id, 2, "zzz").len(), 0);
     assert_eq!(crate::kinds::items(store, h.id, 1, "sav").len(), 1);
     // Notes and keys are not searched: the query leaves them all.
-    assert_eq!(crate::kinds::items(store, h.id, 3, "zzz").len(), 2);
+    assert_eq!(crate::kinds::items(store, h.id, 3, "zzz").len(), 3);
     assert_eq!(crate::kinds::items(store, h.id, 0, "zzz").len(), 2);
     // Typing goes to the box once it is pressed, and drops the item and its secret.
     let mut state = open(&h);
@@ -473,6 +502,35 @@ fn every_kind_of_shown_secret_is_gone_after_a_lock_and_after_leaving() {
             }
             assert!(!state.holds_a_secret(), "{which:?} gone");
         }
+    }
+}
+
+/// Invariant: while an eye is open the page's state holds only which field is shown, never its text: the text of a stored field is lent from the open vault each frame it is drawn, and only a key's words, which cost a parse, are held.
+/// Regression: the page kept a copy of a password, notes, TOTP secret, note or stored passphrase while its eye was open (a new kept copy of a secret `main` lent).
+/// Owner: app
+#[test]
+fn an_open_eye_keeps_a_flag_and_no_copy_of_a_stored_field() {
+    let h = held();
+    let cases = [
+        (0, kind::PASSPHRASE, 0, Secret::Passphrase, "correct horse"),
+        (2, kind::ENTRY, 0, Secret::Password, "hunter2"),
+        (2, kind::ENTRY, 2, Secret::EntryNotes, "recovery codes"),
+        (2, kind::ENTRY, 2, Secret::Totp, "JBSWY3DPEHPK3PXP"),
+        (3, kind::NOTE, 0, Secret::Note, "first line\nsecond"),
+    ];
+    for (k, t, nth, which, text) in cases {
+        let mut state = open(&h);
+        let i = at(&h, t, nth);
+        press(&h, &mut state, Press::Kind(k));
+        press(&h, &mut state, Press::Item(i));
+        eye(&h, &mut state, which);
+        assert!(state.holds_a_secret(), "{which:?} shown");
+        assert!(
+            state.secrets.shown.iter().all(|s| s.made.is_none()),
+            "{which:?} holds no text"
+        );
+        assert!(state.secrets.made(h.id, i, which).is_none());
+        assert!(secrets_drawn(&h, &state).iter().any(|d| d == text));
     }
 }
 

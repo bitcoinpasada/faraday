@@ -286,6 +286,41 @@ impl OpenVaults {
         }
     }
 
+    /// Cheap: a lookup. Field `number` of record `i` of open vault `id`, the
+    /// store's own text lent for as long as the borrow of the store lives, for
+    /// the reason `why`, which must be `Reveal::VaultLent` of the field's
+    /// part: a key's stored passphrase, a passphrase record's passphrase, an
+    /// entry's password, TOTP secret or notes, a note's text. Empty where the
+    /// field is not secret, is not there, is a key's words (they cost a parse:
+    /// [`OpenVaults::reveal`]), or `why` names another reason or part. Nothing
+    /// is copied: the text is drawn from this borrow and never kept.
+    pub fn lend(&self, id: VaultId, i: usize, number: u8, why: Reveal) -> &str {
+        let Reveal::VaultLent(part) = why else {
+            return "";
+        };
+        let Some(r) = self.slot(id).and_then(|s| s.records.get(i)) else {
+            return "";
+        };
+        if !is_secret(r.kind, number) {
+            return "";
+        }
+        let wanted = match (r.kind, number) {
+            (kind::KEY, field::KEY_PASSPHRASE) | (kind::PASSPHRASE, field::PASSPHRASE) => {
+                Part::Passphrase
+            }
+            (kind::NOTE, field::NOTE) => Part::Note,
+            (kind::ENTRY, field::PASSWORD) => Part::Password,
+            (kind::ENTRY, field::NOTES) => Part::EntryNotes,
+            (kind::ENTRY, field::TOTP) => Part::Totp,
+            _ => return "",
+        };
+        if part == wanted {
+            r.text(number).unwrap_or("")
+        } else {
+            ""
+        }
+    }
+
     // ---- entries ----
 
     /// Cheap: one HMAC. The code entry `i` of open vault `id` gives at

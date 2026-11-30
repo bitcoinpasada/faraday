@@ -82,13 +82,15 @@ impl AtLock for Place {
     }
 }
 
-/// One secret on show: the record it is of, which of its secrets, and the text, held while it is
-/// shown and wiped when it is hidden (F195).
+/// One secret on show: the record it is of and which of its secrets, a flag and no text. The
+/// text of a stored field is lent from the open vault each frame it is drawn
+/// (`OpenVaults::lend`) and never kept. Only what costs work to make, a key's words, is worked
+/// out once in `update` and held in `made` while shown, wiped when hidden (F195).
 pub(crate) struct Shown {
     pub(crate) vault: VaultId,
     pub(crate) record: usize,
     pub(crate) which: Secret,
-    pub(crate) text: SecretText,
+    pub(crate) made: Option<SecretText>,
 }
 
 /// The secrets on show, never more than the selected record's own.
@@ -110,11 +112,12 @@ impl Secrets {
             .any(|s| s.vault == vault && s.record == record && s.which == which)
     }
 
-    pub(crate) fn text(&self, vault: VaultId, record: usize, which: Secret) -> Option<&SecretText> {
+    /// The text worked out for this secret, which only a key's words have.
+    pub(crate) fn made(&self, vault: VaultId, record: usize, which: Secret) -> Option<&SecretText> {
         self.shown
             .iter()
             .find(|s| s.vault == vault && s.record == record && s.which == which)
-            .map(|s| &s.text)
+            .and_then(|s| s.made.as_ref())
     }
 
     /// Every one hidden: each text is wiped as it drops.
@@ -163,7 +166,7 @@ impl Secret {
 pub struct State {
     #[lock(kept)]
     pub(crate) place: Place,
-    #[lock(kept)]
+    #[lock(shown)]
     pub(crate) secrets: Secrets,
 }
 

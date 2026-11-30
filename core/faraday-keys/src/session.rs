@@ -141,6 +141,12 @@ pub enum Reveal {
     /// record: a key's words or passphrase, an entry's password, TOTP
     /// secret or notes, a note's text.
     VaultEntry(Part),
+    /// A secret field of a record of an open vault, lent for drawing while its eye is open
+    /// (`OpenVaults::lend`): a key's stored passphrase, a passphrase record's passphrase,
+    /// an entry's password, TOTP secret or notes, a note's text. It lends the stored text
+    /// itself and needs no [`Compute`]: no copy is made or kept, so the page that shows it
+    /// holds only which field is on show. A key's words cost a parse and are not lent.
+    VaultLent(Part),
     /// An unprotected file to the Outbox.
     OutboxFile(Part),
     /// The backup flow writing words, a passphrase or a SeedQR picture to
@@ -203,9 +209,13 @@ impl Reveal {
         Some(match self {
             Reveal::Passphrase
             | Reveal::VaultEntry(Part::Passphrase)
+            | Reveal::VaultLent(Part::Passphrase)
             | Reveal::OutboxFile(Part::Passphrase)
             | Reveal::BackupStick(Part::Passphrase) => Part::Passphrase,
-            Reveal::VaultEntry(p) | Reveal::OutboxFile(p) | Reveal::BackupStick(p) => p,
+            Reveal::VaultEntry(p)
+            | Reveal::VaultLent(p)
+            | Reveal::OutboxFile(p)
+            | Reveal::BackupStick(p) => p,
             Reveal::SeedShown
             | Reveal::ExtendedPrivateKey
             | Reveal::AddressKey
