@@ -405,7 +405,8 @@ pub struct View<'a> {
     pub started: Started,                   // how this build of the scope began (section 05, §7.5)
 }
 
-pub enum Started { Power, Lock, Rebuilt }   // Rebuilt: in process after a failed keep (section 05, §7.6)
+pub enum Started { Power, Lock, Rebuilt, Moved }   // Rebuilt: in process after a failed keep (section 05, §7.6);
+                                                   // Moved: after an empty session's move (§7.4)
 
 /// What `update` reads: the view, and the token for costly work.
 pub struct Ctx<'a> {
@@ -748,7 +749,8 @@ The session's changes, from the inventory's uses (`features/wallets.md`, `add-ke
 | `RemoveKey`, `RemoveAll` | | `Result<(), Refusal>` |
 | `AddWallet` | policy, name, source | `Result<WalletId, AddRefusal>`; `AddRefusal::Unconfirmed(Confirm)` for a wallet of several keys (F254) |
 | `AddKept` | policy, name, source | `Result<WalletId, Refusal>`: the one named way a wallet comes in with no sheet (F254), for a vault's own wallets and the public samples; every refusal before the sheet stands. Only the session, the vault crates (`faraday-vault-list`, `-unlock`, `-contents`, `faraday-vaults`) and `faraday-strip` (Practice's samples) name it, held by `lint-layers` (A22) |
-| `ConfirmWallet`, `RemoveWallet`, `RenameWallet`, `MarkChecked`, `Follow(Network)` | | `Result<_, Refusal>` |
+| `ConfirmWallet`, `RemoveWallet`, `RenameWallet`, `MarkChecked` | | `Result<_, Refusal>` |
+| `Follow(Network)` | | `Result<Followed, Refusal>`: `Same`, or `Moves(Network)` where the empty session moves (§7.4) |
 | `Sign` | wallet, PSBT (`Bytes`), the spend's MuSig2 round (`Option<faraday_psbt::MusigSession>`) | after the session's sign job, `Result<Signed, Refusal>`: the PSBT and the round, moved back |
 | `Draw` | what for, how many bytes | `Result<Bytes, NoRandomness>`: `n` bytes, one pooled answer for every 32, at most 26 answers |
 | `Seed`, `AddOwn` | the adapter's entropy; the person's own accumulator | `()` |
@@ -786,19 +788,75 @@ The settings owner's change is `Set(Choice)`, one choice of `Settings` (`IdleLoc
 `()`; Faraday Demo's Settings page and Set the time are the owner's own pages and change it in its
 `update`, and the Starter's Appearance sends `Set` (section 06 §4.1).
 
-### 7.4 Two cases worked through
+### 7.4 Three cases worked through
 
 **Adding a wallet from Make a new wallet.** Continue on Keys sends
 `change(session::AddWallet { policy, name: None, source }, Making { ticket }, Own::Added)` and
-sets the step running. The session's update checks the policy against its keys and network
-(`Follow` where the session is empty) and answers. `Own::Added(making, Ok(id))` moves the flow to
-Check; `Err(Unconfirmed(c))` keeps it on Keys with the confirm sheet open, whose Confirm sends
-`ConfirmWallet(c)` (F254: a wallet of several keys comes in only through the sheet that shows its
-keys); any other `Err` stays on Keys with the refusal shown.
+sets the step running. The session's update checks the policy against its keys and network (a
+network of another kind is refused; only `Follow` moves the session, below) and answers.
+`Own::Added(making, Ok(id))` moves the flow to Check; `Err(Unconfirmed(c))` keeps it on Keys with
+the confirm sheet open, whose Confirm sends `ConfirmWallet(c)` (F254: a wallet of several keys
+comes in only through the sheet that shows its keys); any other `Err` stays on Keys with the
+refusal shown.
 
-**Open:** the move of an empty session to another network (`Follow` on a session with no key and
-no wallet, as `main`'s `Session::follow` did) is not built: the session refuses a wallet or a
-`Follow` of another kind of network. It needs the runtime's mode change (05 §7.8).
+**Moving an empty session to another network** (`main`'s F81: a wallet or a transaction of
+another network moves a session that holds no key and no wallet, is not in Practice, and whose
+product offers that network's mode). A feature that takes in something on a network of its own (a
+wallet; a cosigner's account key in a slot of Make a new wallet; a PSBT opened in Spend) sends
+`change(session::Follow(network), ..)` before the change that takes it. The session answers once,
+first, and in the same update:
+
+```rust
+/// `Follow`'s answer (the kernel's `shared::session`): `Done::Follow(Result<Followed, Refusal>)`.
+pub enum Followed {
+    /// The network is of the session's kind: go on and send the change that takes it.
+    Same,
+    /// The session moves: the scope restarts in this network's mode (section 05, §1.1).
+    Moves(Network),
+}
+```
+
+- `Ok(Same)`: the network is of the kind of `view.mode.network`.
+- `Ok(Moves(network))` when all of these hold: the session holds no key and no wallet; Files holds
+  no file of a kind a lock drops (`features/files-inbox.md`), so the restart loses nothing the
+  Lock sheet would have listed; `view.mode.practice` is false; `view.mode.offered` has the
+  network's mode (§11; a network's mode is never Practice); no move was answered in this build.
+  The session then returns `Out::Top(Top::ModeMove(index))` after the `Done`, and the runtime
+  restarts the scope in that mode (section 05, §1.1).
+- `Err(Refusal::Network { offered, loaded })` otherwise, naming both networks, as now.
+
+On `Ok(Moves(_))` the feature keeps what it took in for its carry (section 05, §7.4) and asks
+nothing more. Once it has answered `Moves`, the session refuses `AddKey`, `AddWallet`,
+`ConfirmWallet` and `Follow` with `Refusal::Moving` until the scope ends, which is within the same
+event (section 05, R7), so nothing comes into the session that the restart would drop. In the next
+build `view.started` is `Started::Moved` (`Rebuilt` after a failed keep, section 05 §7.6); the
+feature takes its entry at start and returns `Out::Open` of its page among its start's effects,
+handled as one event after every start (section 05, §7.5 step 4), as Back up is opened by
+`Out::Open(Page::Backup)` (§6.1); it then takes the item in again as if it had just been offered: it sends `Follow` (now `Same`) and then
+its change, so a wallet of several keys is shown on F254's confirm sheet once, in the new mode, and
+nothing comes into the session at start without the change. `AddWallet`, `ConfirmWallet` and
+`Sign` never move the session: a network of another kind is refused with `Refusal::Network`,
+whichever feature sent them.
+
+**Decision: the move is a restart of the scope with no sheet, and the item that asked for the
+network crosses it.** Reason: since the network is fixed for a build of the scope (§11), a move is
+a mode change, and a mode change is a lock; on an empty session that lock loses nothing, so, as
+`main` moved in place with no lock (F81), the person sees no question and ends on the item they
+offered, in the new mode. Turned down: the mode change's Lock sheet ("Change to X?", then a restart
+and the item offered again), which asks a question with nothing to lose behind it and makes the
+person scan or open the item twice.
+
+- **Rule A36.** Only a feature that carries what it took in (a row of section 05 §7.4's table)
+  sends `session::Follow`, and on `Ok(Moves(_))` it keeps that item in its state in the same
+  update that reads the answer (a `Then` would queue behind the lock and be dropped) and puts it
+  at its next `carry`. Held by an
+  update test of each such feature (a `Moves` answer, then `carry`, puts its entry; a start with
+  the entry sends `Follow` and its change again) and an update test of the session's `Follow` per
+  answer and of `Refusal::Moving`.
+
+**Open:** not built: the session refuses a wallet or a `Follow` of another kind of network, and
+nothing sends `Follow`. The move needs `Followed`, `Mode::offered`, `Started::Moved`,
+`Top::ModeMove` and the carry rows of section 05 §7.4.
 
 **Signing with a MuSig2 round.** Sign here in Spend sends
 `change(session::Sign { wallet, psbt, round: state.musig.take() }, Signing { spend, ticket }, Own::Signed)`.
@@ -1074,7 +1132,18 @@ pub enum Drawn { Dimmed, AsUsual }
 ```rust
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct Mode { pub network: Network, pub practice: bool, pub online: bool,
-                  pub samples: Option<&'static PracticeSamples> }  // None outside Practice
+                  pub samples: Option<&'static PracticeSamples>,   // None outside Practice
+                  pub offered: Modes }                             // the product's list (06 S9)
+
+/// The modes a product offers, by `Mode::index` (0 Practice, 1 Mainnet, 2 Testnet, 3 Signet,
+/// 4 Regtest), given by the product crate with the mode.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub struct Modes(u8);
+impl Modes {
+    pub fn has(self, index: u8) -> bool;
+    /// The mode a network is, when offered: Mainnet, Testnet, Signet or Regtest, never Practice.
+    pub fn of_network(self, network: Network) -> Option<u8>;
+}
 
 /// The published samples Practice takes, as data the product gives (Faraday Demo builds it from
 /// `faraday-samples`; the device gives none).
@@ -1090,6 +1159,12 @@ pub struct Handout { pub name: &'static str, pub words: u8, pub plain: [u8; 4],
 The root picks the mode a build of the scope starts in (Faraday Demo, also in the Starter: Testnet,
 Practice, online); a person's change of mode is kept in the carry and takes effect at the lock it
 asks for, as on `main` (inventory `features/settings-time.md`, `features/practice-demo.md`).
+
+`Mode::offered` is section 06 S9's list, written once, in the product crate that builds the mode.
+The settings owner's mode sheet lists the modes from it, and the session's `Follow` (§7.4) moves
+only to a mode it has. Reason: the two readers then cannot disagree about what the product offers.
+Turned down: working the list out from `online` in each reader, which writes S9's list again in
+every one of them.
 
 - **Rule A32.** Practice makes no secret a person could take away. A feature whose press would
   make one returns `Refusal::Practice` from `refuses` when `view.mode.practice`; `route` then
@@ -1142,6 +1217,7 @@ hold a secret (P14).
 | A32, A33 | Practice refuses at the gate and at the key boundary | update tests; `faraday-keys` |
 | A34 | a secret file written whole or not at all | the port's types; the adapters; an adapter test |
 | A35 | only the owners build `faraday-keys`' jobs and views, and call `Job::heavy` and `Job::seal` | `clippy.toml` |
+| A36 | only a feature that carries its item sends `Follow`, and carries it on `Moves` | update tests of each such feature and of the session |
 
 ## Changes asked of earlier sections
 
@@ -1166,6 +1242,9 @@ hold a secret (P14).
 
 ## Questions for later sections
 
+- Section 06: S9 (each product fixes its modes) is held also by `Mode::offered` (§11), which
+  the product crate fills from the same list `Root::mode` keeps.
+- Section 07: the tests table needs rows for A36 (who sends `Follow`, and carries on `Moves`).
 - Section 04: the step-flow template's model filled from `StepFlow` (§9.2), the memo of a
   `present` (A18), and how a note's words reach the snackbar organism.
 - Section 05: the runtime's serving of changes (§7.3) beside asks; the order of a lock (`hide`,

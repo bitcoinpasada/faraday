@@ -57,6 +57,11 @@ pub trait Root: Sized + 'static {
     /// The mode change's Lock sheet closed without locking (`Top::ModeCancel`): the message that
     /// gives the asked mode up. Default `None`.
     fn mode_cancel_asked(&self) -> Option<Addr<Self>> { None }
+    /// An empty session moves (`Top::ModeMove`, §1.1): the settings owner's message that takes
+    /// `mode` as the mode the next build starts in, with no sheet. No default: a root whose
+    /// session can move gives the settings owner this message, or the move would lock in the
+    /// mode in use.
+    fn mode_moved(&self, mode: u8) -> Addr<Self>;
     /// The window's close button, as a message (desktop roots).
     fn close_asked(&self) -> Option<Addr<Self>>;
     /// Present then draw (04 §1, V5): the app's frame and the page its navigation shows,
@@ -141,6 +146,10 @@ pub enum Top {
     /// That Lock sheet closed any other way than by its Lock: `Root::mode_cancel_asked`'s message
     /// gives the asked mode up.
     ModeCancel,
+    /// The session owner only: the session is empty and moves to the network of a `Follow`
+    /// (section 03, §7.4). Carries the mode (`Mode::index`, never 0). The runtime queues
+    /// `Root::mode_moved`'s message, then a lock, behind what is already queued (R27).
+    ModeMove(u8),
     /// The app's navigation left the settings owner's page: the runtime gives the settings owner
     /// `Notice::Left` (§2.3), so the frame and the owner's own page stay in step (06 §4.4).
     SettingsLeft,
@@ -179,12 +188,35 @@ vault can be open yet, so the sheet offers Not now and Lock and use X alone. Rea
 state, and both are already an `Out` in section 03's routing. Turned down: new `Fx` variants for
 lock and broadcast, which would give every feature a way to skip its parents.
 
+**Decision: a move reaches the settings owner as a message through the root, and its lock waits
+its turn in the queue.** On `Top::ModeMove(mode)` the runtime pushes `Root::mode_moved(mode)`'s
+message (the settings owner's `Msg::Moved(mode)`, which sets the mode asked and marks it pending,
+as the Lock sheet's Lock does, and sends nothing) and then a lock item, `Lock { seal: true, idle:
+false }` marked as a move, at the back of the queue. The session returns the move after its
+`Done`, so in R7's order the asker first reads `Followed::Moves` and keeps its item, the settings
+owner then takes the mode, and only then the lock begins (§7.2), whose step 5 carries the item and
+the mode. The lock item puts the runtime's moved entry in the carry (§7.4); a Locked sheet is not
+shown after it (§7.5). Reason: the two hooks of the mode change, `mode_lock_asked` and
+`mode_cancel_asked`, are already messages through the root, which is the one crate that knows the
+settings owner's messages, so the runtime names no feature (R1); and a lock begun at once, as
+`Top::Lock` is, would drop the asker's answer unread (A23) before it could keep its item. Turned
+down: a `Notice::ModeAsked(u8)` from the runtime, a notice every top state would receive and only
+the settings owner read, beside two hooks that already do the same work as messages.
+
 - **Rule R6.** Only the runtime emits `Order::Exit`, `Order::Clean`, `Ask::Keep` and
   `Ask::Forget`. No application crate names them (`port::Exit` included), and only an owner's
   crate names `Top::Shared`. Held by `lint-layers`' module rule. A Lock pressed anywhere reaches
   the runtime as `Top::Lock`, so no press can end a scope without the hide, the seal and
   `at_lock` of §7.2, no feature can mark the process clean, and no feature can hand the carry to
   an adapter or erase it.
+- **Rule R27.** A move's lock begins only after every message queued before `Top::ModeMove`, and
+  the settings owner's `Msg::Moved`, are handled; a `Top::ModeMove` from any part but the session
+  owner, with mode 0, with a mode `View::mode.offered` lacks, or while the scope is not `Running`,
+  is dropped and noted, and nothing locks. Held by a runtime test over a test root whose session
+  answers `Moves` to a recording asker (the asker's answer, then the mode, then `carry`). A
+  session that checked `Mode::offered` as section 03 §7.4 says never sends a move the runtime
+  drops; if one is dropped, the session goes on refusing with `Moving` until the next lock, so
+  nothing comes in on the network it meant to leave.
 - A `Top::Lock` or `Top::End` while one is under way is dropped and noted. A `Top::Open` in a
   root whose `Outside` is `Nothing`, or while the scope is built, is dropped and noted.
 
@@ -599,7 +631,7 @@ belongs to a screen the lock ends. Turned down: waiting for every running job to
 `main` does, which keeps a signing job's copy of the keys live for its whole run.
 
 - **Rule R19.** The steps above run in this order at every lock, by every way a lock is asked
-  (Lock, the Lock sheet, the idle lock, a mode change). Held by a test of the runtime over a test
+  (Lock, the Lock sheet, the idle lock, a mode change, an empty session's move). Held by a test of the runtime over a test
   root whose features record the calls they get.
 - **Rule R20.** The frame buffer is cleared before the scope is dropped (P13): the first frame
   after the hide is painted whole, and at step 7 the buffer is zeroed and the call list (which
@@ -671,16 +703,33 @@ through `StepFlow::carry`, which the kernel's blanket impl forwards (03 §9.1).
 | held keys | the session | fingerprints and digests of keys held until their backup (`features/lock.md`, "Held keys") | the session |
 | vault summaries | the vault owner | seal counts, what was sealed or failed, a memory step not raised (`features/vault-seal.md`) | the vault owner; the lock feature's Locked sheet reads them through `vaults::Read` |
 | settings, `any_mode` | the settings owner | the person's choices, the clock's offset and whether it was checked (`features/settings-time.md`) | the settings owner |
-| mode, `any_mode` | the settings owner | always written: the mode asked for once the Lock sheet asked for it (`Top::ModeLock`) and was not closed without its Lock (`Top::ModeCancel`), else the mode in use (`main`'s `next_mode.unwrap_or(in_use)`) | `Root::mode` (§7.5) |
+| mode, `any_mode` | the settings owner | always written: the mode asked for once the Lock sheet asked for it (`Top::ModeLock`) and was not closed without its Lock (`Top::ModeCancel`), or the mode an empty session moves to (`Top::ModeMove`, given by `Root::mode_moved`'s message); else the mode in use (`main`'s `next_mode.unwrap_or(in_use)`) | `Root::mode` (§7.5) |
 | the backup flow, `first` | the backup flow | its plan, its stage, which keys it holds, by fingerprint; no key material (`features/backup-flow.md`) | the backup flow |
 | write waiting | the stick visit | a "Lock and write": names and hashes, no bytes (`features/files-inbox.md`) | the stick visit |
 | input counts, `any_mode` | the devices feature | kept out, beside presses, wrong letters (`features/devices-inputs.md`) | the devices feature |
 | what was locked, `power.locked` | the lock feature | whether the idle timer locked and the milliseconds without input it came after (asked: none); the Locked sheet and the idle power-off count on from it until input. The Locked sheet's other lines are read from the Outbox, which the session carries. Only an idle lock writes the entry for the next build to open on the Locked sheet; a lock the person asked for, a mode change's lock and an entry that cannot be read start on no sheet (`main`: `idle_kept`, `idle_locked`) | the lock feature |
+| the wallet offered, `any_mode` | each feature that takes in a wallet and sends `Follow` (03 §7.4, A36) | after `Followed::Moves` only: the wallet's policy (`WalletPolicy`, public keys and origins), its name and source, the step it was on | the same feature |
+| the cosigner offered, `any_mode` | Make a new wallet | after `Followed::Moves` only: its slots (each a source or a cosigner's account key, public), the slot that asked, its step | Make a new wallet |
+| the PSBT offered, `any_mode` | Spend | after `Followed::Moves` only: the PSBT's bytes, no larger than Spend takes in, and the name of the file or scan it came from | Spend |
+| moved, `any_mode` | the runtime | that this lock was a move (`Top::ModeMove`); nothing else | the runtime, which sets `View::started` to `Moved` (§7.5) |
 
 **Open:** `main`'s checked-wallets entry (`memory/mod.rs:419-430`, key `checked-wallets`: the wallets whose check passed, which stay checked across a lock). A wallet's identity that is the same across builds exists: `WalletView::policy.id()` is the content-derived `WalletId` (`faraday-bip`, `to_hex`/`from_hex`), the value `main` carries, and the session already sets `WalletView::checked`. What is missing is the session putting the ids of its checked wallets in its `carry` and marking them again after its `start`, or when a wallet is added. The wallet's descriptor is not carried: its xpubs would cross a lock that wipes the wallet, which `main` keeps only as a hash.
 
 A feature not in this table carries nothing: what it holds goes with the scope. A feature that
 carries has its row here.
+
+The three offered entries are what a move keeps of the person's work (03 §7.4). Each is `Public`
+(R21): a wallet's policy holds public keys only, and a PSBT holds no private key. Each is put only
+in the build that answered `Moves`, so it crosses one lock, a move, and never a plain lock. Its
+feature takes it in again through the session at start, as if just offered; it is never added
+from the carry directly. On the device a move is a lock that ends the process (§7.6): if the Keep
+fails and nothing is an only copy, the process ends with no carry, the next start is a power-on in
+the root's mode, and the item is lost; the person offers it again. Where an only copy is held (a
+sealed vault in the Outbox), the scope is rebuilt in process as `Rebuilt`, in the mode moved to, and
+the feature takes its item as after a kept carry: it reads its entry, not `View::started`. Decision: the item crosses as an
+entry of its feature, not as a file of the Inbox. Reason: an item scanned from a QR code is in no
+file, and only the session's crate puts files (R21). Turned down: putting each offered item in the
+Inbox, which would show a scanned wallet in Files as if the person had saved it.
 
 The session sets `only_copy` in its `carry` whenever a key is held for its backup or the Outbox
 holds a sealed vault, whether sealed at this lock or carried from an earlier one. Held by an
@@ -706,8 +755,11 @@ At `Start`, the part outside the scope is built first, with generation 0: in the
 settings owner and `Outside`, after which the phase is `Closed` until `Top::Open` (§7.9). Each
 build of the scope takes the next generation.
 
-`View::started` tells features how this build began: `Power` (no carry), `Lock`, or `Rebuilt`
-(§7.6). After `Lock` the lock feature opens on the Locked sheet only when the idle timer locked.
+`View::started` tells features how this build began: `Power` (no carry), `Lock`, `Rebuilt`
+(§7.6), or `Moved` (the carry holds the runtime's moved entry, §7.4). After `Lock` the lock feature
+opens on the Locked sheet only when the idle timer locked. After a move it shows no Locked sheet:
+nothing was locked that the person asked to lock, and the page shown is the feature's whose item
+crossed. `Rebuilt` wins over `Moved` where both hold; the Locked sheet then says why.
 
 ### 7.6 Where the carry waits, and the rebuild in process
 
@@ -922,9 +974,12 @@ pub struct KeptImage<'a> { pub id: ComponentId, pub taken_at: u64, pub secret: b
 | R24 | only kinds and `Public` messages are logged | the compiler |
 | R25 | a check reads the frame, its kept images and the marks, never state | the signature; R4 |
 | R26 | the part outside the scope has generation 0 and is lent empty readers | the runtime's dispatch; a runtime test with one scope and one outside part |
+| R27 | a move's lock waits behind the asker's answer and the settings owner's mode; only the session moves | a runtime test over a recording root |
 
 ## Questions for later sections
 
+- Section 07: a row for R27 (a move's lock waits behind the asker's answer and the settings
+  owner's mode) in the tests table.
 - Section 07: the runtime tests named here (a test root that records calls, a job that blocks
   until stopped, a test allocator that sees wiped bytes, a test root with one scope and one outside
   part) and where they live.
