@@ -391,3 +391,127 @@ fn a_lock_clears_the_passphrase_of_a_make() {
     assert!(state.pending.phrase.is_none());
     assert!(!state.holds().typed);
 }
+
+/// Invariant: a vault is never made before the session's randomness has arrived: Create says so, draws nothing and holds no passphrase.
+/// Regression: a vault was made from a seed and a key file drawn before the system's randomness came.
+/// Owner: app
+#[test]
+fn a_vault_is_not_made_before_the_randomness() {
+    use crate::{Msg, Press, VaultList};
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = State::new();
+    let _ = seen(VaultList::update(
+        &mut state,
+        Msg::Press(Press::Create),
+        &cx,
+    ));
+    typed(state.create.form.as_mut().unwrap(), "abc", "abc");
+    assert!(crate::update::begin_make(&mut state, Some(4000), &cx).is_none());
+    assert_eq!(
+        state.form().and_then(|f| f.error),
+        Some(Problem::NoRandomness)
+    );
+    assert!(!state.busy() && state.pending.phrase.is_none());
+}
+
+/// Invariant: a custom memory that is not one of the file's steps is refused, never written as another.
+/// Regression: a memory between two steps was written as the step below it, and the vault was cheaper than stated.
+/// Owner: app
+#[test]
+fn a_memory_off_the_file_s_steps_is_refused() {
+    use crate::cost::CUSTOM;
+    use crate::{Msg, Press, VaultList};
+    let view = TestView::device().with_seeded();
+    let cx = view.ctx();
+    let mut state = State::new();
+    let _ = seen(VaultList::update(
+        &mut state,
+        Msg::Press(Press::Create),
+        &cx,
+    ));
+    typed(state.create.form.as_mut().unwrap(), "abc", "abc");
+    {
+        let form = state.create.form.as_mut().unwrap();
+        form.preset = Some(CUSTOM);
+        form.memory = 100;
+    }
+    assert!(crate::update::begin_make(&mut state, Some(4000), &cx).is_none());
+    assert_eq!(
+        state.form().and_then(|f| f.error),
+        Some(Problem::CostNotWritten)
+    );
+    assert!(!state.busy() && state.pending.phrase.is_none());
+}
+
+/// Invariant: New vault pressed while an abandoned make runs is refused with a note, not dropped; the press that opens the form is offered again when it ends.
+/// Regression: after leaving Create during a make, New vault did nothing for tens of seconds and said nothing.
+/// Owner: app
+#[test]
+fn a_new_vault_press_during_a_make_gives_a_note() {
+    use crate::{Msg, Press, Refusal, VaultList};
+    use faraday_kernel::Notice;
+    let view = TestView::device().with_seeded();
+    let cx = view.ctx();
+    let mut state = making_abc(&view);
+    let _ = seen(VaultList::notice(&mut state, &Notice::Left, &cx));
+    assert!(!state.creating() && state.busy());
+    assert!(matches!(
+        VaultList::refuses(&state, &Msg::Press(Press::Create), &cx.view),
+        Some(Refusal::Making(..))
+    ));
+    state.making = None;
+    assert!(VaultList::refuses(&state, &Msg::Press(Press::Create), &cx.view).is_none());
+}
+
+/// Invariant: a failed make says why the file could not be made, in the words of the vault crate's refusal; with no reason it says the file was not made.
+/// Regression: every failed make showed the one line for a file saved with an inner stream this build does not read.
+/// Owner: app
+#[test]
+fn a_failed_make_is_worded_by_its_reason() {
+    use crate::present::problem_line;
+    use faraday_port::values::Medium;
+    use faraday_strings::EN;
+    use faraday_vault::file::Error;
+    let said = |e: Option<Error>| problem_line(Problem::NotMade, Medium::Stick, e.as_ref(), &EN);
+    assert_eq!(
+        said(Some(Error::ReadOnly)).as_str(),
+        EN.vault_error_read_only
+    );
+    assert_eq!(
+        said(Some(Error::Full { over: 1 })).as_str(),
+        EN.vault_error_full
+    );
+    assert_eq!(said(None).as_str(), EN.vault_error_read_back);
+}
+
+/// Invariant: Create warns, at its foot, when this computer cannot allocate the cost chosen and when a machine chosen gives less than the cost needs.
+/// Regression: a Strong vault for a Pi Zero 2 W was offered with no word that it would not open there.
+/// Owner: app
+#[test]
+fn the_foot_warns_of_a_cost_the_machines_cannot_open() {
+    use crate::cost::CUSTOM;
+    use faraday_organisms::content::Block;
+    let view = TestView::device();
+    let mut state = State::new();
+    let mut form = CreateForm::starting();
+    // Strong on Light's machines, on a computer with little free.
+    form.preset = Some(CUSTOM - 1);
+    state.free_mib = Some(300);
+    let blocks = crate::steps::warnings(&state, &form, &faraday_strings::EN);
+    let lost = blocks
+        .iter()
+        .filter(|b| matches!(b, Block::Lost(_)))
+        .count();
+    let said = blocks
+        .iter()
+        .filter(|b| matches!(b, Block::Caution(_)))
+        .count();
+    assert_eq!(lost, 1, "this computer cannot allocate it");
+    assert!(said >= 1, "a machine chosen gives less");
+    form.preset = Some(0);
+    state.free_mib = Some(4000);
+    let blocks = crate::steps::warnings(&state, &form, &faraday_strings::EN);
+    assert!(blocks.iter().all(|b| !matches!(b, Block::Lost(_))));
+    let _ = view;
+}

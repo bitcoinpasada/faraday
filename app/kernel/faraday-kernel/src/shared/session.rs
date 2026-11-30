@@ -180,6 +180,14 @@ pub struct AddWallet {
 
 pub struct ConfirmWallet(pub Confirm);
 
+/// The named way a wallet comes in with no sheet (F254, `main`'s `add_kept`): the person's own
+/// records, a vault's wallets and the public samples. The session's other refusals stand.
+pub struct AddKept {
+    pub policy: WalletPolicy,
+    pub name: Option<Text>,
+    pub source: WalletSource,
+}
+
 pub struct RemoveWallet(pub WalletId);
 
 pub struct RenameWallet {
@@ -243,6 +251,7 @@ pub enum Change {
     RemoveAll(RemoveAll),
     AddWallet(AddWallet),
     ConfirmWallet(ConfirmWallet),
+    AddKept(AddKept),
     RemoveWallet(RemoveWallet),
     RenameWallet(RenameWallet),
     MarkChecked(MarkChecked),
@@ -270,6 +279,7 @@ pub enum Done {
     RemoveAll(Result<(), Refusal>),
     AddWallet(Result<WalletId, AddRefusal>),
     ConfirmWallet(Result<WalletId, Refusal>),
+    AddKept(Result<WalletId, Refusal>),
     RemoveWallet(Result<(), Refusal>),
     RenameWallet(Result<(), Refusal>),
     MarkChecked(Result<(), Refusal>),
@@ -292,6 +302,7 @@ change!(RemoveKey => Result<(), Refusal>);
 change!(RemoveAll => Result<(), Refusal>);
 change!(AddWallet => Result<WalletId, AddRefusal>);
 change!(ConfirmWallet => Result<WalletId, Refusal>);
+change!(AddKept => Result<WalletId, Refusal>);
 change!(RemoveWallet => Result<(), Refusal>);
 change!(RenameWallet => Result<(), Refusal>);
 change!(MarkChecked => Result<(), Refusal>);

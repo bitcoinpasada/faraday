@@ -839,6 +839,49 @@ fn a_wallet_of_several_keys_comes_in_only_through_its_sheet() {
     assert_eq!(state.wallets.asked(), 0);
 }
 
+/// Invariant: A vault's own wallet and a public sample come in past the sheet through the one named way, and every refusal before the sheet stands.
+/// Regression: The named way asks for a sheet no one can answer, or lets in a wallet of a key held for its backup.
+/// Owner: app
+#[test]
+fn the_named_way_past_the_sheet_keeps_the_other_refusals() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let key = add_words(&mut state, &cx, 1);
+    let kept = |policy: WalletPolicy| {
+        Change::AddKept(session::AddKept {
+            policy,
+            name: None,
+            source: WalletSource::Vault(faraday_text::Text::from_utf8_lossy(b"v")),
+        })
+    };
+    let answer = |fx: seen_type::Seen| match fx.dones.into_iter().next() {
+        Some((_, Done::Session(session::Done::AddKept(answer)))) => answer,
+        _ => panic!("the wallet was not answered"),
+    };
+    let policy = read(&format!(
+        "wsh(sortedmulti(1,[{}/48'/0'/0'/2']{}/0/*,[deadbeef/48'/0'/1'/2']{}/0/*))",
+        fingerprint(&state),
+        xpub(&state, "m/48'/0'/0'/2'"),
+        xpub(&state, "m/48'/0'/1'/2'"),
+    ));
+    // The same wallet asks for a sheet through `AddWallet`, and comes in with none here.
+    assert!(answer(give(&mut state, &cx, 2, kept(policy))).is_ok());
+    assert_eq!(state.wallets().len(), 1);
+    assert_eq!(state.wallets.asked(), 0);
+
+    // A key held for its backup still refuses a wallet under a forged fingerprint.
+    let renamed = read(&format!(
+        "wpkh([deadbeef/84'/0'/0']{}/0/*)",
+        xpub(&state, "m/84'/0'/0'")
+    ));
+    let _ = give(&mut state, &cx, 3, Change::Hold(session::Hold(key)));
+    assert!(matches!(
+        answer(give(&mut state, &cx, 4, kept(renamed))),
+        Err(Refusal::NotBackedUp(_))
+    ));
+}
+
 /// Invariant: A wallet is taken out when a key loaded after it shows its key forged.
 /// Regression: A wallet added before its key stays when the key comes with another xpub at the path, and signs for it.
 /// Owner: app

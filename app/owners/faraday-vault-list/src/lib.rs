@@ -17,6 +17,7 @@ mod page;
 mod present;
 mod problem;
 mod state;
+mod steps;
 mod strength;
 #[cfg(test)]
 mod tests;

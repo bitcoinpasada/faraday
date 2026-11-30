@@ -747,6 +747,7 @@ The session's changes, from the inventory's uses (`features/wallets.md`, `add-ke
 | `AddKey` | the key as a `KeyInput` (below) and its passphrase (`SecretText`) | `Result<KeyId, faraday_keys::Refusal>` |
 | `RemoveKey`, `RemoveAll` | | `Result<(), Refusal>` |
 | `AddWallet` | policy, name, source | `Result<WalletId, AddRefusal>`; `AddRefusal::Unconfirmed(Confirm)` for a wallet of several keys (F254) |
+| `AddKept` | policy, name, source | `Result<WalletId, Refusal>`: the one named way a wallet comes in with no sheet (F254), for a vault's own wallets and the public samples; every refusal before the sheet stands |
 | `ConfirmWallet`, `RemoveWallet`, `RenameWallet`, `MarkChecked`, `Follow(Network)` | | `Result<_, Refusal>` |
 | `Sign` | wallet, PSBT (`Bytes`), the spend's MuSig2 round (`Option<faraday_psbt::MusigSession>`) | after the session's sign job, `Result<Signed, Refusal>`: the PSBT and the round, moved back |
 | `Draw` | what for, how many bytes | `Result<Bytes, NoRandomness>`: `n` bytes, one pooled answer for every 32, at most 26 answers |

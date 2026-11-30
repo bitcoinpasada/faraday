@@ -182,6 +182,32 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             }
             fx
         }
+        Change::AddKept(add) => {
+            // No sheet (F254's named way); every refusal before it stands.
+            let added = state
+                .wallets
+                .add(
+                    cx.compute,
+                    &state.store,
+                    (add.policy, add.name, add.source),
+                    false,
+                )
+                .map_err(|refusal| match refusal {
+                    session::AddRefusal::Refused(refusal) => refusal,
+                    session::AddRefusal::Unconfirmed(_) => KeyRefusal::Unconfirmed,
+                });
+            let came = added
+                .as_ref()
+                .ok()
+                .filter(|(_, came)| came.changed())
+                .map(|(w, _)| *w);
+            let mut fx = answer(id, session::Done::AddKept(added.map(|(w, _)| w)));
+            if let Some(wallet) = came {
+                state.changed();
+                fx = fx.out(said(session::Changed::WalletCame(wallet)));
+            }
+            fx
+        }
         Change::ConfirmWallet(confirm) => {
             let added = state.wallets.confirm(cx.compute, &state.store, confirm.0);
             let came = added

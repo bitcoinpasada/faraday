@@ -27,7 +27,11 @@ use crate::{MAKE, Msg, Out, Press, State, VaultList};
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
-pub enum Refusal {}
+pub enum Refusal {
+    /// A vault is being made, one the page was left from included: a New vault press says so
+    /// once (A9), with the memory and passes it is made at.
+    Making(u32, u32),
+}
 
 impl Feature for VaultList {
     type State = State;
@@ -69,8 +73,14 @@ impl Feature for VaultList {
         Effects::none()
     }
 
-    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
-        None
+    fn refuses(state: &State, msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
+        match (msg, &state.making) {
+            (Msg::Press(Press::Create), Some(making)) => Some(Refusal::Making(
+                making.cost.memory_kib / 1024,
+                making.cost.passes,
+            )),
+            _ => None,
+        }
     }
 }
 
@@ -130,6 +140,11 @@ fn press_on(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
             state.create.dice.close();
             if matches!(state.create.focus, Some(Focus::Dice | Focus::Rolls)) {
                 state.create.focus = None;
+            }
+        }
+        Press::UseSample => {
+            if cx.view.mode.practice {
+                return Effects::none().out(Out::UseSample);
             }
         }
         Press::Go => return go(state),
