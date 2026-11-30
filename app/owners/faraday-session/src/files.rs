@@ -60,7 +60,9 @@ pub(crate) struct Put {
 /// Costs a second classification when the bytes are not UTF-8. Whether bytes read as a secret:
 /// `faraday-secrets` classified them as a kind anyone who has the file can use (`main`'s
 /// `put_item`). Bytes that are not UTF-8 are read again with each stray byte made a space, so
-/// that one of them does not hide a seed: fail closed.
+/// that one stray byte in otherwise ASCII text does not hide a seed. Text in another encoding
+/// (Latin-1 accents, UTF-16) loses its letters in that read and passes as public, as on `main`,
+/// which refuses and marks no non-UTF-8 file.
 fn reads_as_secret(c: &Compute, name: &str, bytes: &[u8], kind: FileKind) -> bool {
     if exposure(kind) == Exposure::Secret {
         return true;

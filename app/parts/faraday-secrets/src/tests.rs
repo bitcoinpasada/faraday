@@ -336,6 +336,36 @@ fn an_unprotected_save_says_when_an_old_file_stays() {
     }
 }
 
+/// Invariant: An unprotected save of the same name and bytes again, which the session answers with the file already there, leaves that file and says saved.
+/// Regression: The save removes the same-name file it was just answered with, so a second unprotected save empties the Outbox.
+/// Owner: app
+#[test]
+fn a_repeated_unprotected_save_keeps_its_file() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = State::new();
+    let _ = seen(update(&mut state, Msg::Offer(secret()), &cx));
+    let id = faraday_kernel::FileId::minted(7);
+    state.pending = Some(crate::state::Pending {
+        names: vec![Text::of("seed.txt")],
+        waiting: 1,
+        refused: false,
+        old: vec![id],
+        written: Vec::new(),
+        removing: None,
+        old_stays: false,
+    });
+    assert!(outbox_step(&mut state, Some(id)).is_empty());
+    assert!(state.out().is_none());
+    assert_eq!(
+        state.take_finished(),
+        Some(Finished::Unprotected {
+            names: vec![Text::of("seed.txt")],
+            old_stays: false
+        })
+    );
+}
+
 /// Invariant: A key's vault record is marked written on an online computer when the key was made online or the app's mode is online, and carries its pending backup mark while the key is held.
 /// Regression: A seed picked into the vault in Faraday Demo loses the mark that it was handled on an online computer, because only the key's own fact was read.
 /// Owner: app

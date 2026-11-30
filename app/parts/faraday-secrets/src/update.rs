@@ -304,7 +304,12 @@ pub(crate) fn outbox_step(
         state.pending = None;
         return written;
     }
-    let old = core::mem::take(&mut pending.old);
+    // A put of the same name and bytes is answered with the file already there: that one was
+    // just saved and stays.
+    let written = core::mem::take(&mut pending.written);
+    let mut old = core::mem::take(&mut pending.old);
+    old.retain(|id| !written.contains(id));
+    pending.written = written;
     if old.is_empty() {
         finish_unprotected(state);
     } else {

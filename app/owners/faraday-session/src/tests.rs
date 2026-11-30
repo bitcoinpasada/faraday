@@ -912,13 +912,16 @@ fn a_lock_leaves_no_wallet_no_sheet_and_no_secret_file() {
     assert!(matches!(inbox.as_slice(), [(name, _)] if name.as_str() == "signed.psbt"));
     // The Outbox the session put crosses whole and is there again at the next start.
     let outbox = carried.take_files(FileBox::Outbox);
-    assert!(matches!(outbox.as_slice(), [(name, _)] if name.as_str() == "note.txt"));
+    assert!(matches!(
+        outbox.as_slice(),
+        [(name, bytes)] if name.as_str() == "note.txt" && bytes.expose() == b"for the stick"
+    ));
     let mut carried_again = Carried::empty();
     for (name, bytes) in outbox {
         carried_again.put_file(FileBox::Outbox, name, bytes);
     }
     let next = Session::start(&mut carried_again, &view.ctx()).0;
-    assert!(matches!(next.outbox(), [f] if f.name.as_str() == "note.txt"));
+    assert!(matches!(next.outbox(), [f] if f.name.as_str() == "note.txt" && !f.secret));
 
     state.at_lock();
     assert!(state.wallets().is_empty() && state.wallets.asked() == 0);
@@ -1267,6 +1270,20 @@ fn a_wallet_file_with_unread_text_is_dropped_at_a_lock() {
     );
 }
 
+/// A carried value cut short, which no reader accepts.
+#[derive(faraday_kernel::Public)]
+struct Garbled;
+
+impl faraday_kernel::CarryValue for Garbled {
+    fn encode(&self) -> faraday_port::bytes::Bytes {
+        faraday_port::bytes::Bytes::new(vec![5, 0, 0, 0, b'a'])
+    }
+
+    fn decode(_: &[u8]) -> Option<Self> {
+        None
+    }
+}
+
 /// Invariant: An Outbox file that reads as a secret when a lock carries it is marked at the next start, though no mark was carried with it.
 /// Regression: A file that crossed a lock unmarked comes back listed as public, so it is saved or carried as one (R22).
 /// Owner: app
@@ -1274,6 +1291,9 @@ fn a_wallet_file_with_unread_text_is_dropped_at_a_lock() {
 fn an_outbox_file_that_reads_as_a_secret_is_marked_at_the_restore() {
     let view = TestView::device();
     let mut carried = Carried::empty();
+    // The marks entry is there and cannot be read (05 R22): `take` gives nothing, so only what
+    // the bytes read as marks a file. A held file that reads as public comes back unmarked.
+    carried.put(crate::files::SECRET_OUT, &Garbled);
     let bytes = |t: &str| faraday_port::bytes::Bytes::new(t.as_bytes().to_vec());
     carried.put_file(FileBox::Outbox, Text::of("seed.txt"), bytes(PHRASE));
     carried.put_file(FileBox::Outbox, Text::of("plain.txt"), bytes("hello"));
