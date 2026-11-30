@@ -98,6 +98,12 @@ impl State {
         self.page
     }
 
+    /// Whether Set the time takes a Tab: a field is focused and the zone list is not open. Where
+    /// it takes none, the root leaves Tab to the focus ring.
+    pub fn takes_tab(&self) -> bool {
+        !self.form.zones() && self.form.focus().is_some()
+    }
+
     pub(crate) fn show(&mut self, page: Page) {
         self.page = page;
     }

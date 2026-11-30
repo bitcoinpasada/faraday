@@ -160,6 +160,22 @@ fn back_on_set_the_time_puts_a_sheet_away_first() {
     assert_eq!(run.page(), settings_page());
 }
 
+/// Invariant: With the zone list open on Set the time, Tab moves the focus ring, which Enter then presses.
+/// Regression: The root takes every Tab on Set the time and the settings owner ignores it with the list open, so Tab moves nothing and the list cannot be reached by keyboard.
+/// Owner: app
+#[test]
+fn tab_with_the_zone_list_open_moves_the_focus() {
+    let list = Press::Settings(faraday_settings::Press::ZoneList(true));
+    let mut run = at_settings();
+    open_set_time(&mut run);
+    run.scroll_to(&list);
+    run.touch(&list);
+    assert!(!run.runtime.hits().iter().any(|h| h.press == list));
+    run.input(Input::Key(faraday_port::event::Key::Tab));
+    run.input(Input::Key(faraday_port::event::Key::Enter));
+    assert!(run.runtime.hits().iter().any(|h| h.press == list));
+}
+
 /// Invariant: Settings opened again after leaving Set the time by the bar is Settings, not Set the time with what was typed.
 /// Regression: The frame shows Settings while the settings owner keeps Set the time, so the page drawn is the owner's and not the one the navigation names.
 /// Owner: app
