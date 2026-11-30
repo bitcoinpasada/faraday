@@ -483,9 +483,11 @@ How the lift is stored is the kit's. A press is matched against the last frame d
 draws a frame after a press is handled before it matches the next press, so a press always meets
 what the person saw (section 05 gives the loop).
 
-A key goes to `reach` first: a key that moves the focus along the Tab order or presses the
-focused target is taken there. A key the frame's focus does not take, and every other input,
-goes to `Root::input` (section 05). Scrolling is the runtime's motion and sends no message
+A key goes to `reach` first: a key that presses the focused target, if the last frame still
+offers it, is taken there (a covered control's focus is dropped and the key goes on). Tab and
+Back-tab go to `Root::input` first, a page's own fields or a sheet that takes the next input; the
+focus moves along the Tab order only where the root gives no message for them. A key the frame's
+focus does not take, and every other input, goes to `Root::input` (section 05). Scrolling is the runtime's motion and sends no message
 (§8.1).
 
 ### 7.2 Two kinds of layout fact

@@ -450,7 +450,10 @@ macro_rules! test_root {
                 _input: &port::event::Input,
             ) -> Option<Addr<Self>> {
                 ROOT_INPUTS.with(|n| n.set(n.get() + 1));
-                None
+                // Tab is taken (a page's own field) while the test says so.
+                (TAKES_TAB.with(std::cell::Cell::get)
+                    && matches!(_input, port::event::Input::Key(port::event::Key::Tab)))
+                .then_some(Addr::App(Msg::Look))
             }
 
             fn fact(&self, _tops: &Tops<'_, Self>, _fact: Stream) -> Option<Addr<Self>> {
@@ -477,6 +480,9 @@ macro_rules! test_root {
 }
 
 thread_local! {
+    /// How many inputs reached `Root::input` on this thread.
+    static TAKES_TAB: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+
     /// How many inputs reached `Root::input` on this thread.
     static ROOT_INPUTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
@@ -1520,9 +1526,27 @@ fn enter_does_not_press_a_control_a_sheet_has_covered_and_goes_to_the_root() {
     assert_eq!(runtime.frame.pointer.focused, None);
     assert_eq!(ROOT_INPUTS.with(std::cell::Cell::get), before + 1);
 
-    // Tab reaches the root too, so a sheet that takes the next input takes it.
+    // Tab reaches the root first, so a sheet that takes the next input takes it.
     key(&mut runtime, Key::Tab, true);
     assert_eq!(ROOT_INPUTS.with(std::cell::Cell::get), before + 2);
+}
+
+/// Invariant: Tab goes to the root first: where the root takes it (a page's own fields) the focus ring stays, and where the root takes nothing the ring moves along the Tab order.
+/// Regression: Tab moves the ring and also reaches the root, so Set the time's fields switch while the ring walks off them.
+/// Owner: runtime
+#[test]
+fn tab_moves_the_focus_only_where_the_root_takes_nothing() {
+    use port::event::Key;
+    let mut runtime = drawing(draw_two_buttons);
+    at(&mut runtime, 1_000);
+    TAKES_TAB.with(|t| t.set(true));
+    key(&mut runtime, Key::Tab, true);
+    assert_eq!(runtime.frame.pointer.focused, None, "the root took Tab");
+    TAKES_TAB.with(|t| t.set(false));
+    key(&mut runtime, Key::Tab, true);
+    assert_eq!(runtime.frame.pointer.focused, Some(Press(true)));
+    key(&mut runtime, Key::Tab, true);
+    assert_eq!(runtime.frame.pointer.focused, Some(Press(false)));
 }
 
 /// The region's offset and stretch the store holds, units.

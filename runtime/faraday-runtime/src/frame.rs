@@ -789,15 +789,18 @@ impl<R: Root> Runtime<R> {
 
     /// Tab and Back-tab move the focus along the last frame's `reach` order and Enter presses
     /// the focused control, if the last frame still offers it; any other key is the root's
-    /// (§2.2), and so is Enter with no control to press. The root sees Tab too: a sheet that
-    /// takes the next input (the idle warning) takes it, as nothing it reaches is beneath.
+    /// (§2.2), and so is Enter with no control to press. Tab and Back-tab go to the root first, and
+    /// the focus moves only if the root takes nothing (`root_takes` says whether it did).
     fn key(&mut self, key: Key) {
         match key {
             Key::Tab | Key::BackTab => {
                 self.frame.key_hold = None;
                 self.frame.hold_sent = false;
-                self.move_focus(key == Key::BackTab);
-                self.root_input(&Input::Key(key));
+                // The root first (a page's own fields, a sheet that takes the next input); the
+                // focus moves only where it takes nothing.
+                if !self.root_takes(&Input::Key(key)) {
+                    self.move_focus(key == Key::BackTab);
+                }
             }
             Key::Enter | Key::Char(' ') => match self.focus_reachable() {
                 // A hold is pressed by holding it (F136): the key held down fills it over the
@@ -863,12 +866,19 @@ impl<R: Root> Runtime<R> {
 
     /// Input the last frame did not take is `Root::input`'s.
     fn root_input(&mut self, input: &Input) {
+        self.root_takes(input);
+    }
+
+    /// `Root::input`, and whether the root took it: it gave a message to send.
+    fn root_takes(&mut self, input: &Input) -> bool {
         let Some(tops) = Tops::lend(&self.tops) else {
-            return;
+            return false;
         };
-        if let Some(addr) = self.root.input(&tops, input) {
-            self.queue.push(Item::Msg(addr));
-        }
+        let Some(addr) = self.root.input(&tops, input) else {
+            return false;
+        };
+        self.queue.push(Item::Msg(addr));
+        true
     }
 
     /// §2.2: what an `Input` becomes. Every `Input` is dropped while the scope is locking or
