@@ -210,7 +210,7 @@ fn list<'s>(
         .into_iter()
         .filter_map(|i| {
             let r = store.records(id).get(i)?;
-            let (title, line) = heading(state, r, i, s);
+            let (title, line) = heading(state, (id, store.version(id)), r, i, s);
             Some(row(state, view, title, line, Press::Item(i), false))
         })
         .collect();
@@ -219,10 +219,16 @@ fn list<'s>(
 
 /// An item's title and its line, from public fields only: a note's text is a secret and is not
 /// drawn in a list, whatever `main` did (`screen.rs:1549`).
-fn heading(state: &State, r: RecordView<'_>, i: usize, s: &'static Strings) -> (Text, Text) {
+fn heading(
+    state: &State,
+    (id, version): (VaultId, u64),
+    r: RecordView<'_>,
+    i: usize,
+    s: &'static Strings,
+) -> (Text, Text) {
     match r.kind() {
         kind::KEY => {
-            let known = state.place.found.of(i);
+            let known = state.place.found.of(id, version, i);
             let title = known.map_or_else(|| Text::of(s.vault_key), |k| k.1.clone());
             let mut line = known
                 .and_then(|k| k.2)
@@ -239,7 +245,44 @@ fn heading(state: &State, r: RecordView<'_>, i: usize, s: &'static Strings) -> (
             }
             (title, line)
         }
-        kind::WALLET | kind::WALLET_SHARE => {
+        kind::WALLET_SHARE => {
+            let n = |f: u8| {
+                r.public(f)
+                    .and_then(|b| b.first())
+                    .map_or_else(Text::new, |b| Text::formatted(format_args!("{b}")))
+            };
+            let name = kinds::public_title(r)
+                .filter(|n| !n.is_empty())
+                .unwrap_or(s.vault_wallet);
+            (
+                Text::fill(
+                    s.backup_flow_vault_share,
+                    &[
+                        &Text::of(name),
+                        &n(field::SHARE_NUMBER),
+                        &n(field::SHARE_OF),
+                    ],
+                ),
+                Text::new(),
+            )
+        }
+        kind::PASSPHRASE => (
+            Text::fill(
+                s.plan_passphrase_label,
+                &[&key_fp(r, field::PASSPHRASE_KEY)],
+            ),
+            Text::new(),
+        ),
+        kind::SHEET => {
+            let (_, name, _) = faraday_keys::vault::sheet_parts(r);
+            let title = if name.is_empty() {
+                Text::of(s.vault_recovery_sheet)
+            } else {
+                name.clone()
+            };
+            (title, Text::fill(s.vault_recovery_sheet_n, &[&name]))
+        }
+        kind::WALLET => {
             let name = kinds::public_title(r)
                 .filter(|n| !n.is_empty())
                 .unwrap_or(s.vault_wallet);
@@ -276,7 +319,15 @@ fn heading(state: &State, r: RecordView<'_>, i: usize, s: &'static Strings) -> (
             Text::of(s.vault_gpg_key),
         ),
         kind::SECURE_BOOT => (Text::of(s.vault_secure_boot), Text::of("")),
-        _ => (Text::of(s.vault_key), Text::of("")),
+        _ => (Text::of(s.vault_record), Text::of("")),
+    }
+}
+
+/// The key fingerprint a record names in public field `number`, as hex.
+fn key_fp(r: RecordView<'_>, number: u8) -> Text {
+    match r.public(number).and_then(|b| <[u8; 4]>::try_from(b).ok()) {
+        Some(fp) => Text::formatted(format_args!("{}", faraday_bip::keys::Fingerprint(fp))),
+        None => Text::new(),
     }
 }
 
@@ -337,7 +388,7 @@ fn item<'s>(
         )]));
         return;
     };
-    let (title, line) = heading(state, r, i, s);
+    let (title, line) = heading(state, (id, store.version(id)), r, i, s);
     blocks.push(Block::Heading(Shown::made(title)));
     if !line.is_empty() {
         blocks.push(Block::Heading(Shown::made(line)));
@@ -357,7 +408,12 @@ fn item<'s>(
             fact(s.vault_url, r.public_text(field::URL), false);
         }
         kind::WALLET => fact(s.vault_wallet, r.public_text(field::WALLET), true),
-        kind::SHEET => fact(s.vault_note, r.public_text(field::SHEET), true),
+        kind::SHEET => {
+            // A layout payload, read as `main` read it: the descriptor, the name, the note.
+            let (d, _, note) = faraday_keys::vault::sheet_parts(r);
+            fact(s.vault_descriptor, Some(d.as_str()), true);
+            fact(s.vault_note, Some(note.as_str()), false);
+        }
         _ => {}
     }
     let allowed = state.secrets_allowed(i);

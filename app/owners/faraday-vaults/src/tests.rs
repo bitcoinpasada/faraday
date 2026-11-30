@@ -211,6 +211,44 @@ fn an_opened_vault_shows_its_contents_and_a_lock_ends_them() {
     assert!(vaults::Read::current(&state).is_none());
 }
 
+/// Invariant: View contents shows the vault opened from that very file, and another file of the same name goes to Unlock.
+/// Regression: View contents on a different vault's file of the same name showed the open vault's records under it.
+/// Owner: app
+#[test]
+fn view_contents_matches_the_file_the_vault_was_opened_from() {
+    use faraday_kernel::FileId;
+    use faraday_keys::job::StretchJob;
+    use faraday_text::secret::SecretText;
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let opened = faraday_vault_unlock::Opened {
+        stretched: StretchJob::open(made_file(), SecretText::of("abc"))
+            .run(faraday_app_test::test_compute()),
+        file: FileId::minted(1),
+        name: Text::of("a.kdbx"),
+        key_file: None,
+    };
+    let _ = seen(Vaults::update(
+        &mut state,
+        Msg::Opened(Box::new(opened)),
+        &cx,
+    ));
+    let _ = seen(Vaults::update(
+        &mut state,
+        Msg::Contents(faraday_vault_contents::Msg::Press(
+            faraday_vault_contents::Press::Back,
+        )),
+        &cx,
+    ));
+    let _ = seen(Vaults::update(
+        &mut state,
+        Msg::OpenFile(FileId::minted(2), Text::of("a.kdbx")),
+        &cx,
+    ));
+    assert!(!state.contents.is_up() && state.unlock.picked().is_some());
+}
+
 /// A Light vault, made for the tests that open one.
 fn made_file() -> Vec<u8> {
     use faraday_crypto::Zeroizing;

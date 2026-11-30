@@ -1,4 +1,4 @@
-use faraday_kernel::{AtLock, Holds};
+use faraday_kernel::{AtLock, Gate, Holds};
 use faraday_keys::session::Part;
 use faraday_keys::vault::VaultId;
 use faraday_text::Text;
@@ -29,6 +29,18 @@ pub struct Place {
     pub(crate) aside: bool,
     /// What costly work found about the shown vault's records, for the frame.
     pub(crate) found: Found,
+    /// An eye pressed and waiting for the device check to clear it (`devices.rs:~598-643`).
+    pub(crate) waiting: Option<Waiting>,
+    /// The gates asked for so far.
+    pub(crate) gates: u32,
+}
+
+/// A secret asked for, held until the device check answers for its gate.
+pub(crate) struct Waiting {
+    pub(crate) gate: Gate,
+    pub(crate) vault: VaultId,
+    pub(crate) record: usize,
+    pub(crate) which: Secret,
 }
 
 /// The fingerprint and word count of each key record of one vault at one version of it.
@@ -39,7 +51,16 @@ pub(crate) struct Found {
 }
 
 impl Found {
-    pub(crate) fn of(&self, i: usize) -> Option<&(usize, Text, Option<usize>)> {
+    /// What was found for record `i`, only where it was found for this vault at this version.
+    pub(crate) fn of(
+        &self,
+        vault: VaultId,
+        version: u64,
+        i: usize,
+    ) -> Option<&(usize, Text, Option<usize>)> {
+        if self.vault != Some((vault, version)) {
+            return None;
+        }
         self.keys.iter().find(|k| k.0 == i)
     }
 }
@@ -174,6 +195,12 @@ impl State {
         self.place.each.get(self.place.at).map(|e| e.0)
     }
 
+    /// Every secret off the screen, and none asked for waits.
+    pub(crate) fn hide_secrets(&mut self) {
+        self.secrets.drop_all();
+        self.place.waiting = None;
+    }
+
     /// Whether a secret is on show (for a test and the Lock sheet).
     pub fn holds_a_secret(&self) -> bool {
         self.secrets.any()
@@ -185,7 +212,7 @@ impl State {
     pub(crate) fn set_aside(&mut self, aside: bool) {
         self.place.aside = aside;
         if aside {
-            self.secrets.drop_all();
+            self.hide_secrets();
         }
     }
 

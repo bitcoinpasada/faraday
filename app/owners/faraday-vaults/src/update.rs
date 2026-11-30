@@ -169,7 +169,7 @@ pub(crate) fn keep(
 ) -> Result<Option<faraday_kernel::FileId>, faraday_vault_unlock::Problem> {
     let faraday_vault_unlock::Opened {
         stretched,
-        file: _,
+        file,
         name,
         key_file,
     } = opened;
@@ -193,6 +193,7 @@ pub(crate) fn keep(
         id,
         vault_id,
         file: name.clone(),
+        source: file,
     });
     state.summaries.merge(Summary {
         file: name.clone(),
@@ -222,7 +223,7 @@ fn open_file(
     name: faraday_text::Text,
     cx: &Ctx<'_>,
 ) -> Effects<Msg, Out> {
-    if let Some(open) = state.open.each().iter().find(|o| o.file == name) {
+    if let Some(open) = state.open.each().iter().find(|o| o.source == file) {
         let msg = faraday_vault_contents::Msg::Show(open.id);
         return Vaults::update(state, Msg::Contents(msg), cx);
     }
@@ -240,7 +241,11 @@ fn open_file(
     )
 }
 
-/// What the contents page tells its parent: nothing yet.
+/// What the contents page tells its parent: a press that would show a secret.
 fn contents_out(out: faraday_vault_contents::Out) -> Route<Msg, Out> {
-    match out {}
+    match out {
+        // The device check's gate has no route out of the vault area yet (the device composite
+        // drops `Cleared`): no answer comes, so no secret is shown. It fails closed.
+        faraday_vault_contents::Out::Reveal(_) => Route::Drop,
+    }
 }

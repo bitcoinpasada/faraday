@@ -1,5 +1,5 @@
 use faraday_bip::keys::Network;
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, View};
+use faraday_kernel::{Carried, Ctx, Effects, Feature, Gate, Notice, Public, View};
 use faraday_keys::session::Reveal;
 use faraday_keys::vault::{VaultId, key_identity};
 use faraday_port::event::Key;
@@ -9,7 +9,7 @@ use faraday_vault::records::kind;
 
 use crate::kinds;
 use crate::msg::Secret;
-use crate::state::{Found, Shown};
+use crate::state::{Found, Shown, Waiting};
 use crate::{Msg, Out, Press, State, VaultContents};
 
 /// Why a message is refused before `update` sees it.
@@ -28,8 +28,9 @@ impl Feature for VaultContents {
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
-            Msg::Press(press) => pressed(state, press, cx),
+            Msg::Press(press) => return pressed(state, press, cx),
             Msg::Key(key) => typed(state, key),
+            Msg::Cleared(gate) => cleared(state, gate, cx),
             Msg::Open(id, name) => {
                 opened(state, id, name);
                 find(state, cx);
@@ -40,7 +41,10 @@ impl Feature for VaultContents {
                     find(state, cx);
                 }
             }
-            Msg::Closed(id) => closed(state, id),
+            Msg::Closed(id) => {
+                closed(state, id);
+                find(state, cx);
+            }
             Msg::Refresh => find(state, cx),
         }
         Effects::none()
@@ -51,7 +55,7 @@ impl Feature for VaultContents {
             // The page is no longer shown: nothing of it is kept.
             Notice::Left => leave(state),
             // Secrets come off the screen at once; what was typed stays.
-            Notice::Hide => state.secrets.drop_all(),
+            Notice::Hide => state.hide_secrets(),
             Notice::Shared(_) | Notice::Facts(_) => {}
         }
         Effects::none()
@@ -64,7 +68,7 @@ impl Feature for VaultContents {
 
 /// The page is left: no secret on show, nothing chosen, nothing typed.
 fn leave(state: &mut State) {
-    state.secrets.drop_all();
+    state.hide_secrets();
     let p = &mut state.place;
     p.up = false;
     p.item = None;
@@ -91,7 +95,7 @@ fn opened(state: &mut State, id: VaultId, name: Text) {
 
 /// The `at`th vault's page is up, at its first kind, with nothing chosen.
 fn shown(state: &mut State, at: usize) {
-    state.secrets.drop_all();
+    state.hide_secrets();
     let p = &mut state.place;
     p.at = at;
     p.up = true;
@@ -103,20 +107,22 @@ fn shown(state: &mut State, at: usize) {
 }
 
 fn closed(state: &mut State, id: VaultId) {
-    state.secrets.shown.retain(|s| s.vault != id);
+    let was = state.current();
+    state.hide_secrets();
     let p = &mut state.place;
-    let was = p.each.get(p.at).map(|e| e.0);
     p.each.retain(|e| e.0 != id);
     if p.each.is_empty() {
         leave(state);
         state.place.at = 0;
         return;
     }
-    if was == Some(id) || p.at >= p.each.len() {
-        p.at = 0;
-        p.item = None;
-        state.secrets.drop_all();
-    }
+    // The vault shown stays shown where it is still open, at its new place; else the first.
+    p.at = was
+        .filter(|w| *w != id)
+        .and_then(|w| p.each.iter().position(|e| e.0 == w))
+        .unwrap_or(0);
+    p.item = None;
+    p.category = 0;
 }
 
 /// The fingerprint and word count of each key record of the vault shown, worked out once for
@@ -148,7 +154,7 @@ fn find(state: &mut State, cx: &Ctx<'_>) {
     };
 }
 
-fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) {
+fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match press {
         Press::Tab(i) => {
             if i < state.place.each.len() {
@@ -158,7 +164,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) {
         }
         Press::Kind(k) => {
             if k < kinds::KINDS.len() {
-                state.secrets.drop_all();
+                state.hide_secrets();
                 state.place.category = k;
                 state.place.item = None;
                 state.place.typing = false;
@@ -166,10 +172,10 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) {
         }
         Press::Item(i) => choose(state, i, cx),
         Press::ItemBack => {
-            state.secrets.drop_all();
+            state.hide_secrets();
             state.place.item = None;
         }
-        Press::Eye(which) => eye(state, which, cx),
+        Press::Eye(which) => return eye(state, which),
         Press::Search => {
             if kinds::searchable(state.place.category) {
                 state.place.typing = true;
@@ -178,10 +184,11 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) {
         Press::SearchClear => {
             state.place.query.clear();
             state.place.item = None;
-            state.secrets.drop_all();
+            state.hide_secrets();
         }
         Press::Back => leave(state),
     }
+    Effects::none()
 }
 
 /// A record's page, only for a record of the kind shown.
@@ -197,43 +204,72 @@ fn choose(state: &mut State, i: usize, cx: &Ctx<'_>) {
         return;
     }
     // Another record's page: nothing of the last is kept on show.
-    state.secrets.drop_all();
+    state.hide_secrets();
     state.place.item = Some(i);
     state.place.typing = false;
 }
 
-/// The eye of one secret: on show while held, wiped when hidden. It opens only on the selected
-/// record's own page, and never while a form, a prompt, saving or signing is up.
-fn eye(state: &mut State, which: Secret, cx: &Ctx<'_>) {
+/// The eye of one secret: hidden at once where it is on show; otherwise the press waits for the
+/// device check (a capture or remote device held shows nothing, `main`'s `device_holds`), and the
+/// secret comes on `Cleared`. It opens only on the selected record's own page, and never while a
+/// form, a prompt, saving or signing is up.
+fn eye(state: &mut State, which: Secret) -> Effects<Msg, Out> {
     let (Some(id), Some(i)) = (state.current(), state.place.item) else {
-        return;
+        return Effects::none();
     };
     if !state.secrets_allowed(i) {
-        return;
+        return Effects::none();
     }
     if state.secrets.is_shown(id, i, which) {
         state
             .secrets
             .shown
             .retain(|s| !(s.vault == id && s.record == i && s.which == which));
+        return Effects::none();
+    }
+    let p = &mut state.place;
+    p.gates += 1;
+    let gate = Gate(p.gates);
+    p.waiting = Some(Waiting {
+        gate,
+        vault: id,
+        record: i,
+        which,
+    });
+    Effects::none().out(Out::Reveal(gate))
+}
+
+/// The device check cleared the press: the secret is revealed, if the page is still where the
+/// press was.
+fn cleared(state: &mut State, gate: Gate, cx: &Ctx<'_>) {
+    let Some(w) = state.place.waiting.take_if(|w| w.gate == gate) else {
+        return;
+    };
+    if state.current() != Some(w.vault) || !state.secrets_allowed(w.record) {
         return;
     }
     let store = cx.view.vaults.open();
-    let Some(r) = store.records(id).get(i) else {
+    let Some(r) = store.records(w.vault).get(w.record) else {
         return;
     };
-    let Some((number, part)) = which.of(r.kind()) else {
+    let Some((number, part)) = w.which.of(r.kind()) else {
         return;
     };
-    let lent = store.reveal(cx.compute, id, i, number, Reveal::VaultEntry(part));
+    let lent = store.reveal(
+        cx.compute,
+        w.vault,
+        w.record,
+        number,
+        Reveal::VaultEntry(part),
+    );
     let text: &str = &lent;
     if text.is_empty() {
         return;
     }
     state.secrets.shown.push(Shown {
-        vault: id,
-        record: i,
-        which,
+        vault: w.vault,
+        record: w.record,
+        which: w.which,
         text: SecretText::of(text),
     });
 }
@@ -257,6 +293,6 @@ fn typed(state: &mut State, key: Key) {
     };
     if changed {
         state.place.item = None;
-        state.secrets.drop_all();
+        state.hide_secrets();
     }
 }

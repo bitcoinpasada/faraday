@@ -13,6 +13,8 @@ pub struct OpenVault {
     pub vault_id: [u8; 32],
     /// The file it was opened from.
     pub file: Text,
+    /// The file's handle: View contents on that file shows this vault.
+    pub source: faraday_kernel::FileId,
 }
 
 /// The open vaults, the store and the list of what is open. An open vault holds its records and

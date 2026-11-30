@@ -1,4 +1,4 @@
-use faraday_kernel::Message;
+use faraday_kernel::{Gate, Message};
 use faraday_keys::vault::VaultId;
 use faraday_port::event::Key;
 use faraday_present::Pressed;
@@ -20,6 +20,8 @@ pub enum Msg {
     Show(VaultId),
     /// The records changed under the page: what costly work found is made again.
     Refresh,
+    /// The device check cleared the press that would show a secret.
+    Cleared(Gate),
 }
 
 impl From<Press> for Msg {
@@ -30,7 +32,10 @@ impl From<Press> for Msg {
 
 /// What the feature tells its parent.
 #[derive(Message)]
-pub enum Out {}
+pub enum Out {
+    /// A press that would show a secret: the device check answers `Cleared` (06 §7).
+    Reveal(Gate),
+}
 
 /// A secret of a record, behind an eye.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
