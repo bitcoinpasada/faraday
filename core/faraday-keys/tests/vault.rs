@@ -305,55 +305,138 @@ fn a_secret_leaves_a_record_only_through_a_reveal_that_names_it() {
     );
 }
 
-/// Invariant: a stored secret is lent for drawing, with no work and no copy, only for the lent reason that names its own field's part; every other reason, part, field or record gives an empty text.
-/// Regression: the lent reveal gave an entry's password for another part, a public field, a key's words, or a reason that is not the lent one.
+/// Invariant: a stored secret is lent for drawing, with no work and no copy, only for the lent reason that names its own field's part; every other reason, part, field or record gives an empty text, a key's words included; and no other reveal (a session key's, a vault record's, a GPG revocation) accepts the lent reason.
+/// Regression: the lent reveal gave an entry's password for another part, a public field, a key's words, or a reason that is not the lent one; or `Reveal::part` mapped the lent reason so `Keys::reveal`, `OpenVaults::reveal` or the revocation file gave a secret for it.
 /// Owner: faraday-keys
 #[test]
 fn a_lent_reveal_gives_a_secret_field_only_for_its_own_part() {
     let c = compute();
-    let file = made_with(&c, "pass", vec![entry()]);
+    let m = Mnemonic::parse(&c, Language::English, ABANDON).expect("the words");
+    let records = vec![
+        entry(),
+        Record::new(kind::KEY)
+            .with(field::KEY, &faraday_vault::records::words_payload(&m))
+            .with(field::KEY_PASSPHRASE, b"extra"),
+        Record::new(kind::NOTE).with(field::NOTE, b"a note"),
+        Record::new(kind::PASSPHRASE)
+            .with(field::PASSPHRASE_KEY, &[1, 2, 3, 4])
+            .with(field::PASSPHRASE, b"phrase"),
+        Record::new(kind::ENTRY)
+            .with(field::TITLE, b"Codes")
+            .with(field::TOTP, b"JBSWY3DPEHPK3PXP"),
+        gpg_key(),
+    ];
+    let file = made_with(&c, "pass", records);
     let mut store = store();
     let (id, _) = store.unlock(&c, file, "pass").expect("opens");
-    let lent = |number, why| store.lend(id, AT, number, why).to_string();
+    let key = first(&store, id, kind::KEY);
+    let gpg = first(&store, id, kind::GPG);
+    let note = first(&store, id, kind::NOTE);
+    let phrase = first(&store, id, kind::PASSPHRASE);
+    let totp = store
+        .records(id)
+        .of(kind::ENTRY)
+        .nth(1)
+        .expect("the second entry")
+        .0;
+    let lent = |i, number, why| store.lend(id, i, number, why).to_string();
+    let own = Reveal::VaultLent;
+    assert_eq!(lent(AT, field::PASSWORD, own(Part::Password)), "hunter2");
     assert_eq!(
-        lent(field::PASSWORD, Reveal::VaultLent(Part::Password)),
-        "hunter2"
-    );
-    assert_eq!(
-        lent(field::NOTES, Reveal::VaultLent(Part::EntryNotes)),
+        lent(AT, field::NOTES, own(Part::EntryNotes)),
         "recovery code 1234"
     );
+    assert_eq!(lent(totp, field::TOTP, own(Part::Totp)), "JBSWY3DPEHPK3PXP");
+    assert_eq!(lent(note, field::NOTE, own(Part::Note)), "a note");
     assert_eq!(
-        lent(field::PASSWORD, Reveal::VaultLent(Part::EntryNotes)),
+        lent(phrase, field::PASSPHRASE, own(Part::Passphrase)),
+        "phrase"
+    );
+    assert_eq!(
+        lent(key, field::KEY_PASSPHRASE, own(Part::Passphrase)),
+        "extra"
+    );
+    assert_eq!(
+        lent(key, field::KEY, own(Part::Words)),
+        "",
+        "words cost a parse"
+    );
+    assert_eq!(lent(key, field::KEY, own(Part::Passphrase)), "");
+    assert_eq!(lent(key, field::KEY, own(Part::SeedQr)), "");
+    assert_eq!(
+        lent(AT, field::PASSWORD, own(Part::EntryNotes)),
         "",
         "another part is not the password"
     );
     assert_eq!(
-        lent(field::PASSWORD, Reveal::VaultEntry(Part::Password)),
+        lent(AT, field::PASSWORD, Reveal::VaultEntry(Part::Password)),
         "",
         "the entry reveal is not the lent one"
     );
+    assert_eq!(lent(AT, field::PASSWORD, Reveal::Words), "");
     assert_eq!(
-        lent(field::PASSWORD, Reveal::Words),
-        "",
-        "a reason that is not a vault's lends nothing"
-    );
-    assert_eq!(
-        lent(field::TITLE, Reveal::VaultLent(Part::Password)),
+        lent(AT, field::TITLE, own(Part::Password)),
         "",
         "a public field is read as public"
     );
     assert_eq!(
-        store
-            .lend(
-                id,
-                AT + 40,
-                field::PASSWORD,
-                Reveal::VaultLent(Part::Password)
-            )
-            .to_string(),
+        lent(AT + 40, field::PASSWORD, own(Part::Password)),
         "",
         "a record that is not there"
+    );
+
+    // No other reveal takes the lent reason.
+    let mut keys = Keys::on(Network::Mainnet);
+    keys.add_mnemonic(&c, &m, "pp", "k", None).expect("loads");
+    for part in [Part::Words, Part::Passphrase, Part::Revocation] {
+        assert_eq!(&*keys.reveal(0, own(part)), "", "{part:?}");
+    }
+    assert_eq!(
+        &*store.reveal(&c, id, key, field::KEY, own(Part::Words)),
+        ""
+    );
+    assert_eq!(
+        &*store.reveal(&c, id, key, field::KEY_PASSPHRASE, own(Part::Passphrase)),
+        ""
+    );
+    assert!(
+        store
+            .words_of(
+                &c,
+                store.records(id).get(key).expect("key"),
+                own(Part::Words)
+            )
+            .is_none()
+    );
+    assert!(
+        store
+            .gpg_new_revocation_file(
+                id,
+                gpg,
+                0,
+                faraday_pgp::Reason::Unspecified,
+                "",
+                Reveal::OutboxFile(Part::Revocation)
+            )
+            .is_some(),
+        "the file's own reason does"
+    );
+    assert!(
+        store
+            .gpg_revocation_file(id, gpg, own(Part::Revocation))
+            .is_none()
+    );
+    assert!(
+        store
+            .gpg_new_revocation_file(
+                id,
+                gpg,
+                0,
+                faraday_pgp::Reason::Unspecified,
+                "",
+                own(Part::Revocation)
+            )
+            .is_none()
     );
 }
 

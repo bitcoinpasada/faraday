@@ -268,14 +268,19 @@ fn a_shown_secret_is_wiped_when_hidden_left_or_locked() {
     assert!(!state.is_up() && state.current().is_none());
 }
 
-/// Invariant: a note's row shows its first line, up to 40 characters, and "{n} characters" under it, lent from the open vault and drawn as a secret, as `main` drew it; Notes has no search bar; a key's words are shown only behind their eye.
-/// Regression: a note's row read only "Note" (the port left `main`'s heading out), showed more than 40 characters or the whole text, or a note's heading was drawn as no secret.
+/// Invariant: a note's row shows its first line, up to 40 characters, and "{n} characters" under it, lent from the open vault and drawn as a secret, as `main` drew it, only once the device check has answered for Notes: until then it reads "Note" with the count, so a capture or remote device held shows no note text; Notes has no search bar.
+/// Regression: a note's row read only "Note", showed more than 40 characters or the whole text, was drawn as no secret, or drew the first line with no device check while a capture device was held.
 /// Owner: app
 #[test]
 fn a_notes_row_shows_its_first_line_and_its_length() {
     let h = held();
     let mut state = open(&h);
-    press(&h, &mut state, Press::Kind(3));
+    let cx = h.view.ctx();
+    let fx = seen(VaultContents::update(
+        &mut state,
+        Msg::Press(Press::Kind(3)),
+        &cx,
+    ));
     let rows = |state: &State| {
         h.view.showing(|view, show| {
             let model = <VaultContents as faraday_present::Present>::present(state, view, show);
@@ -297,6 +302,24 @@ fn a_notes_row_shows_its_first_line_and_its_length() {
             (out, field)
         })
     };
+    // The device check holds the press: no note text is drawn in any row.
+    let [Out::Reveal(gate)] = fx.outs.as_slice() else {
+        panic!("one gate asked")
+    };
+    let (held_back, _) = rows(&state);
+    assert!(
+        held_back.iter().all(|(_, secret, _)| !secret),
+        "{held_back:?}"
+    );
+    assert!(
+        held_back
+            .iter()
+            .any(|(t, _, line)| t == "Note" && line == "Note · 17 characters"),
+        "{held_back:?}"
+    );
+    assert!(!format!("{held_back:?}").contains("first line"));
+    // The device check answers: the first lines come.
+    let _ = seen(VaultContents::update(&mut state, Msg::Cleared(*gate), &cx));
     let (listed, field) = rows(&state);
     assert!(!field, "Notes has no search bar");
     assert!(
@@ -313,6 +336,11 @@ fn a_notes_row_shows_its_first_line_and_its_length() {
         listed.contains(&(cut, true, "Note · 60 characters".to_owned())),
         "{listed:?}"
     );
+    // A hide takes the lines off again and asks the device check again.
+    let fx = seen(VaultContents::notice(&mut state, &Notice::Hide, &cx));
+    assert!(matches!(fx.outs.as_slice(), [Out::Reveal(_)]));
+    let (hidden, _) = rows(&state);
+    assert!(hidden.iter().all(|(_, secret, _)| !secret), "{hidden:?}");
     // The key's words, on its page.
     press(&h, &mut state, Press::Kind(0));
     let key = at(&h, kind::KEY, 0);
@@ -466,6 +494,35 @@ fn an_eye_waits_for_its_gate() {
     };
     let _ = seen(VaultContents::update(&mut state, Msg::Cleared(gate), &cx));
     assert!(state.holds_a_secret());
+}
+
+/// Invariant: a hide that comes over the page (a sheet, the Devices sheet included) takes every shown secret off but keeps the press that waits for the device check, which then answers it.
+/// Regression: the Devices sheet's hide dropped the press that waited under it, so the eye never opened; or a password stayed drawn under the sheet.
+/// Owner: app
+#[test]
+fn a_hide_keeps_the_press_that_waits_for_the_device_check() {
+    let h = held();
+    let mut state = open(&h);
+    let cx = h.view.ctx();
+    let cloud = at(&h, kind::ENTRY, 2);
+    press(&h, &mut state, Press::Kind(2));
+    press(&h, &mut state, Press::Item(cloud));
+    eye(&h, &mut state, Secret::Totp);
+    assert!(state.holds_a_secret());
+    let fx = seen(VaultContents::update(
+        &mut state,
+        Msg::Press(Press::Eye(Secret::EntryNotes)),
+        &cx,
+    ));
+    let [Out::Reveal(gate)] = fx.outs.as_slice() else {
+        panic!("a gate asked")
+    };
+    let _ = seen(VaultContents::notice(&mut state, &Notice::Hide, &cx));
+    assert!(!state.holds_a_secret() && !secret_drawn(&h, &state));
+    // The check answers: the press that waited shows alone.
+    let _ = seen(VaultContents::update(&mut state, Msg::Cleared(*gate), &cx));
+    assert!(state.secrets.is_shown(h.id, cloud, Secret::EntryNotes));
+    assert!(!state.secrets.is_shown(h.id, cloud, Secret::Totp));
 }
 
 /// Invariant: every kind of secret the page shows (a key's words, a stored passphrase, an entry's password, notes and TOTP secret, a note's text) is held only while shown and is gone after a lock.

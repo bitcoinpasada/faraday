@@ -55,7 +55,13 @@ impl Feature for VaultContents {
             // The page is no longer shown: nothing of it is kept.
             Notice::Left => leave(state),
             // Secrets come off the screen at once; what was typed stays.
-            Notice::Hide => state.hide_secrets(),
+            Notice::Hide => {
+                state.hide_shown();
+                // Notes is the page up: its first lines wait for the device check again.
+                if state.is_up() && state.place.category == 3 && state.place.item.is_none() {
+                    return ask_notes(state);
+                }
+            }
             Notice::Shared(_) | Notice::Facts(_) => {}
         }
         Effects::none()
@@ -69,6 +75,7 @@ impl Feature for VaultContents {
 /// The page is left: no secret on show, nothing chosen, nothing typed.
 fn leave(state: &mut State) {
     state.hide_secrets();
+    state.place.notes_ok = false;
     let p = &mut state.place;
     p.up = false;
     p.item = None;
@@ -96,6 +103,7 @@ fn opened(state: &mut State, id: VaultId, name: Text) {
 /// The `at`th vault's page is up, at its first kind, with nothing chosen.
 fn shown(state: &mut State, at: usize) {
     state.hide_secrets();
+    state.place.notes_ok = false;
     let p = &mut state.place;
     p.at = at;
     p.up = true;
@@ -168,6 +176,9 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 state.place.category = k;
                 state.place.item = None;
                 state.place.typing = false;
+                if k == 3 {
+                    return ask_notes(state);
+                }
             }
         }
         Press::Item(i) => choose(state, i, cx),
@@ -189,6 +200,18 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::Back => leave(state),
     }
     Effects::none()
+}
+
+/// Notes is up: the first line of each note waits for the device check, as the eye does.
+fn ask_notes(state: &mut State) -> Effects<Msg, Out> {
+    let p = &mut state.place;
+    if p.notes_ok || p.waiting_notes.is_some() {
+        return Effects::none();
+    }
+    p.gates += 1;
+    let gate = Gate(p.gates);
+    p.waiting_notes = Some(gate);
+    Effects::none().out(Out::Reveal(gate))
 }
 
 /// A record's page, only for a record of the kind shown.
@@ -242,6 +265,11 @@ fn eye(state: &mut State, which: Secret) -> Effects<Msg, Out> {
 /// The device check cleared the press: the secret is revealed, if the page is still where the
 /// press was.
 fn cleared(state: &mut State, gate: Gate, cx: &Ctx<'_>) {
+    if state.place.waiting_notes == Some(gate) {
+        state.place.waiting_notes = None;
+        state.place.notes_ok = state.is_up() && state.place.category == 3;
+        return;
+    }
     let Some(w) = state.place.waiting.take_if(|w| w.gate == gate) else {
         return;
     };

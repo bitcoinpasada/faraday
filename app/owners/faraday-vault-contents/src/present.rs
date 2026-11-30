@@ -232,7 +232,11 @@ fn heading<'s>(
 ) -> (Shown<'s>, Text) {
     if r.kind() == kind::NOTE {
         let note = store.lend(at.0, i, field::NOTE, Reveal::VaultLent(Part::Note));
-        let first = note.lines().next().unwrap_or("");
+        let first = if state.place.notes_ok {
+            note.lines().next().unwrap_or("")
+        } else {
+            ""
+        };
         let end = first
             .char_indices()
             .nth(40)
@@ -442,11 +446,12 @@ fn item<'s>(
     };
     // A note's first line heads its page as it heads its row, but not while something is put
     // over the page.
-    let (title, line) = if r.kind() == kind::NOTE && !state.secrets_allowed(i) {
-        (Shown::plain(s.vault_note), Text::new())
-    } else {
-        heading(state, store, (id, store.version(id)), r, i, s)
-    };
+    let (title, line) =
+        if r.kind() == kind::NOTE && !(state.secrets_allowed(i) && state.place.notes_ok) {
+            (Shown::plain(s.vault_note), Text::new())
+        } else {
+            heading(state, store, (id, store.version(id)), r, i, s)
+        };
     blocks.push(Block::Heading(title));
     if !line.is_empty() {
         blocks.push(Block::Heading(Shown::made(line)));

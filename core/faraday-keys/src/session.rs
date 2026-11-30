@@ -209,14 +209,12 @@ impl Reveal {
         Some(match self {
             Reveal::Passphrase
             | Reveal::VaultEntry(Part::Passphrase)
-            | Reveal::VaultLent(Part::Passphrase)
             | Reveal::OutboxFile(Part::Passphrase)
             | Reveal::BackupStick(Part::Passphrase) => Part::Passphrase,
-            Reveal::VaultEntry(p)
-            | Reveal::VaultLent(p)
-            | Reveal::OutboxFile(p)
-            | Reveal::BackupStick(p) => p,
-            Reveal::SeedShown
+            Reveal::VaultEntry(p) | Reveal::OutboxFile(p) | Reveal::BackupStick(p) => p,
+            // Only `OpenVaults::lend` takes this reason: every other reveal refuses it.
+            Reveal::VaultLent(_)
+            | Reveal::SeedShown
             | Reveal::ExtendedPrivateKey
             | Reveal::AddressKey
             | Reveal::KefCode => return None,

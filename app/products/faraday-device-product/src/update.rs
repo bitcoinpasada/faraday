@@ -92,11 +92,11 @@ impl Feature for App {
 }
 
 /// A sheet that comes over the page takes every secret off the screen, and they stay off when it
-/// is put away (`main`'s `shown_here`, `area.rs:1258-1271`). The Devices and New input sheets are
-/// the device check's own and hold a press that waits under them, which this would drop.
+/// is put away (`main`'s `shown_here`, `area.rs:1258-1271`), under Devices and New input too: a
+/// page's press that waits under the Devices sheet is kept by the page's own hide.
 fn hide_under(sheet: Option<FrameSheet>) -> Effects<Msg, Top> {
     match sheet {
-        Some(FrameSheet::Devices | FrameSheet::NewInput) | None => Effects::none(),
+        None => Effects::none(),
         Some(_) => Effects::none().out(Top::Hide),
     }
 }
@@ -468,25 +468,29 @@ mod tests {
         assert!(state.frame().sheets().is_empty());
     }
 
-    /// Invariant: A sheet that comes over the page (Lock, Power, the menu, any but the device check's own) tells every feature to take its secrets off the screen; the Devices and New input sheets do not, for they hold a press that waits under them.
-    /// Regression: A password shown inside a vault stayed held when the Lock or Power sheet came over the page and was on show again after Cancel, where `main` had hidden it.
+    /// Invariant: Every sheet that comes over the page (Lock, Power, the menu, Devices, New input) tells every feature to take its secrets off the screen; putting the sheet away tells nothing.
+    /// Regression: A password shown inside a vault stayed held when a sheet came over the page, and under New input or Devices stayed drawn, where `main` dropped it.
     /// Owner: app
     #[test]
-    fn a_sheet_over_the_page_hides_secrets_but_the_device_check_does_not() {
+    fn every_sheet_over_the_page_hides_secrets() {
         let view = on_a_monitor();
         let mut state = started(&view);
-        let hides = |state: &mut DeviceApp, sheet: FrameSheet| {
-            seen(route::<App>(state, Msg::Front(Some(sheet)), &view.ctx()))
+        let hides = |state: &mut DeviceApp, sheet: Option<FrameSheet>| {
+            seen(route::<App>(state, Msg::Front(sheet), &view.ctx()))
                 .outs
                 .iter()
                 .any(|o| matches!(o, Top::Hide))
         };
-        for sheet in [FrameSheet::LockAsk, FrameSheet::Power, FrameSheet::Guide] {
-            assert!(hides(&mut state, sheet), "{sheet:?}");
+        for sheet in [
+            FrameSheet::LockAsk,
+            FrameSheet::Power,
+            FrameSheet::Guide,
+            FrameSheet::Devices,
+            FrameSheet::NewInput,
+        ] {
+            assert!(hides(&mut state, Some(sheet)), "{sheet:?}");
         }
-        for sheet in [FrameSheet::Devices, FrameSheet::NewInput] {
-            assert!(!hides(&mut state, sheet), "{sheet:?}");
-        }
+        assert!(!hides(&mut state, None));
     }
 
     /// Invariant: The app's carry reaches the lock feature: after the lock feature began an idle lock, the carry the app puts holds what was locked and the idle time, for the next build to start from; the devices' counts go the same way.

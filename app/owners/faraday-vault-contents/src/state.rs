@@ -31,6 +31,11 @@ pub struct Place {
     pub(crate) found: Found,
     /// An eye pressed and waiting for the device check to clear it (`devices.rs:~598-643`).
     pub(crate) waiting: Option<Waiting>,
+    /// The device check has cleared the notes' first lines for this page: until it has, a note's
+    /// row reads "Note" and its length (`device_holds` held the page, `devices.rs:598-643`).
+    pub(crate) notes_ok: bool,
+    /// The gate asked for the notes' first lines, waiting for the device check.
+    pub(crate) waiting_notes: Option<Gate>,
     /// The gates asked for so far.
     pub(crate) gates: u32,
 }
@@ -202,6 +207,15 @@ impl State {
     pub(crate) fn hide_secrets(&mut self) {
         self.secrets.drop_all();
         self.place.waiting = None;
+        self.place.waiting_notes = None;
+    }
+
+    /// A hide that comes over the page (a sheet, the idle warning, a capture device): every
+    /// secret and every note's first line goes off the screen. A press waiting for the device
+    /// check stays, for the check answers it (`device_hold`, `devices.rs:680-692`).
+    pub(crate) fn hide_shown(&mut self) {
+        self.secrets.drop_all();
+        self.place.notes_ok = false;
     }
 
     /// Whether a secret is on show (for a test and the Lock sheet).
