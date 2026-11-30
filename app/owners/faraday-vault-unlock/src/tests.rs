@@ -205,9 +205,10 @@ fn a_lock_wipes_what_unlock_holds() {
     typed(&mut state, "abc", &view);
     state.pending.phrase = Some(SecretText::of("abc"));
     state.held.vault = Some(Zeroizing::new(vec![1, 2, 3]));
-    state.held.parts = faraday_keys::UnlockParts::read(None).ok();
-    state.made_parts.0 = faraday_keys::UnlockParts::read(None).ok();
+    state.held.parts = faraday_keys::UnlockParts::read(Some(&[7; 32])).ok();
+    state.made_parts.0 = faraday_keys::UnlockParts::read(Some(&[8; 32])).ok();
     assert!(state.holds_a_secret());
+    assert!(state.holds_made_parts());
     state.at_lock();
     assert!(!state.holds_a_secret());
     assert!(!state.holds_made_parts());
@@ -266,12 +267,9 @@ fn an_open_is_handed_up_and_a_wrong_passphrase_is_said() {
     }
 }
 
-/// Invariant: a stick put in while the job ran refuses the answer, and the vault just made keeps its key for another try.
-/// Regression: the key file of a made vault was used up by an unlock a stick refused.
-/// Owner: app
-#[test]
-fn a_stick_put_in_meanwhile_refuses_the_answer() {
-    let info = faraday_port::storage::StickInfo {
+/// A stick, as the view lists one.
+fn a_stick() -> faraday_port::storage::StickInfo {
+    faraday_port::storage::StickInfo {
         id: faraday_port::storage::StickId(Text::of("s")),
         label: Text::of("s"),
         boot: false,
@@ -279,21 +277,192 @@ fn a_stick_put_in_meanwhile_refuses_the_answer() {
         files: Vec::new(),
         vaults: Vec::new(),
         make: Default::default(),
-    };
+    }
+}
+
+/// A failed try of the Light vault with `key`'s key file, as a job answers it.
+fn tried_with(key: u8) -> faraday_keys::job::Stretched {
+    StretchJob::open(vault_file().clone(), SecretText::of("abd"))
+        .keyed(faraday_keys::UnlockParts::read(Some(&[key; 32])).expect("a 32-byte key file"))
+        .run(test_compute())
+}
+
+/// Invariant: a stick put in while the job ran refuses the answer, and the vault just made keeps its key file's key for another try.
+/// Regression: the key file of a made vault was used up by an unlock a stick refused.
+/// Owner: app
+#[test]
+fn a_stick_put_in_meanwhile_refuses_the_answer() {
     let stick = TestView::device()
         .with_selftest_passed()
-        .with_sticks(vec![info]);
+        .with_sticks(vec![a_stick()]);
     let cx = stick.ctx();
     let mut state = picked(true);
     state.stage = Stage::Job;
+    state.used_made = true;
     state.running = Some(FileId::minted(1));
-    let stretched =
-        StretchJob::open(vault_file().clone(), SecretText::of("abc")).run(test_compute());
     let fx = seen(VaultUnlock::update(
         &mut state,
-        Msg::Opened(Box::new(stretched)),
+        Msg::Opened(Box::new(tried_with(7))),
         &cx,
     ));
     assert!(fx.outs.is_empty());
     assert!(matches!(state.problem, Some(Problem::RemoveFirst)));
+    assert!(state.holds_made_parts());
+}
+
+/// Invariant: a try that did not use the made vault's key file's key never gives a key file back as the made one, so the person's own choice is not overridden.
+/// Regression: a made vault tried with a key file the person chose kept that key file as its own and used it again after the choice was cleared.
+/// Owner: app
+#[test]
+fn a_chosen_key_file_is_not_kept_as_the_made_one() {
+    let view = ready_view();
+    let cx = view.ctx();
+    let mut state = picked(true);
+    state.stage = Stage::Job;
+    state.tried = true;
+    state.used_made = false;
+    state.running = Some(FileId::minted(1));
+    let _ = seen(VaultUnlock::update(
+        &mut state,
+        Msg::Opened(Box::new(tried_with(5))),
+        &cx,
+    ));
+    assert!(matches!(
+        state.problem,
+        Some(Problem::Wrong { key_file: true })
+    ));
+    assert!(!state.holds_made_parts());
+    // The made key's own failed try gives it back for another.
+    state.stage = Stage::Job;
+    state.used_made = true;
+    state.running = Some(FileId::minted(1));
+    let _ = seen(VaultUnlock::update(
+        &mut state,
+        Msg::Opened(Box::new(tried_with(7))),
+        &cx,
+    ));
+    assert!(state.holds_made_parts());
+}
+
+/// Invariant: a stick arriving empties the passphrase typed and its copy.
+/// Regression: a passphrase typed before a stick was attached was still there to be used once the stick was out (KEYS.md §2, "Transient input").
+/// Owner: app
+#[test]
+fn a_stick_arriving_empties_the_passphrase() {
+    let view = ready_view();
+    let mut state = picked(false);
+    typed(&mut state, "abc", &view);
+    state.pending.phrase = Some(SecretText::of("abc"));
+    state.stage = Stage::Vault;
+    state.owed = 1;
+    assert!(state.holds_a_secret());
+    let stick = TestView::device()
+        .with_selftest_passed()
+        .with_sticks(vec![a_stick()]);
+    let _ = seen(VaultUnlock::notice(
+        &mut state,
+        &Notice::Facts(faraday_kernel::FactsChanged::Sticks),
+        &stick.ctx(),
+    ));
+    assert!(!state.holds_a_secret());
+    assert!(matches!(state.problem, Some(Problem::RemoveFirst)));
+}
+
+/// Invariant: a vault just made is unlocked once even while another try runs: its Open ends that try, and the made key is held for the page.
+/// Regression: a made vault's Open was dropped without a word while Unlock was busy, and its key with it (F301).
+/// Owner: app
+#[test]
+fn a_made_vault_is_picked_while_busy() {
+    let view = ready_view();
+    let cx = view.ctx();
+    let mut state = picked(false);
+    state.stage = Stage::Job;
+    state.running = Some(FileId::minted(1));
+    let open = |made, id| Open {
+        file: FileId::minted(id),
+        name: Text::of("b.kdbx"),
+        made,
+        parts: faraday_keys::UnlockParts::read(Some(&[7; 32])).ok(),
+    };
+    let _ = seen(VaultUnlock::update(
+        &mut state,
+        Msg::Open(open(false, 2)),
+        &cx,
+    ));
+    assert!(state.picked().is_some_and(|p| p.file == FileId::minted(1)));
+    let _ = seen(VaultUnlock::update(
+        &mut state,
+        Msg::Open(open(true, 2)),
+        &cx,
+    ));
+    assert!(
+        state
+            .picked()
+            .is_some_and(|p| p.made && p.file == FileId::minted(2))
+    );
+    assert!(state.holds_made_parts());
+    // The stale answer of the first try is dropped.
+    let fx = seen(VaultUnlock::update(
+        &mut state,
+        Msg::Opened(Box::new(
+            StretchJob::open(vault_file().clone(), SecretText::of("abc")).run(test_compute()),
+        )),
+        &cx,
+    ));
+    assert!(fx.outs.is_empty());
+}
+
+/// Invariant: what this computer has free is read again once the vault is held, and the job starts only on that answer.
+/// Regression: the job's memory limits used the figure read before the vault was copied, so they were looser than the memory really left.
+/// Owner: app
+#[test]
+fn free_memory_is_read_again_with_the_vault_held() {
+    let view = ready_view();
+    let cx = view.ctx();
+    let mut state = picked(false);
+    typed(&mut state, "abc", &view);
+    let first = seen(VaultUnlock::update(
+        &mut state,
+        Msg::Press(Press::Unlock),
+        &cx,
+    ));
+    assert_eq!(first.asks.len(), 1);
+    assert!(crate::update::begin(&mut state, Some(4096), &cx).is_some_and(|r| r.is_ok()));
+    state.owed += 1;
+    let fx = seen(VaultUnlock::update(
+        &mut state,
+        Msg::Vault(Ok(Bytes::new(vault_file().clone()))),
+        &cx,
+    ));
+    assert_eq!(fx.asks.len(), 1);
+    assert!(fx.jobs.is_empty());
+    assert_eq!(state.stage, Stage::Room);
+    let fx = seen(VaultUnlock::update(&mut state, Msg::Room(Some(4096)), &cx));
+    assert!(fx.jobs.len() == 1 && fx.asks.is_empty());
+    assert_eq!(state.stage, Stage::Job);
+    assert!(state.held.vault.is_none() && state.pending.phrase.is_none());
+}
+
+/// Invariant: the open's memory limits come from the free memory it is given: too little is a memory refusal, enough opens the vault, and none given leaves the file's own length to decide.
+/// Regression: a document that needed more than the memory free was parsed, or a vault that fits was refused (F206 point 4).
+/// Owner: app
+#[test]
+fn the_open_s_limits_follow_the_free_memory() {
+    let view = ready_view();
+    let mode = &view.ctx().view.mode;
+    let run = |free| {
+        crate::update::open_job(
+            Zeroizing::new(vault_file().clone()),
+            SecretText::of("abc"),
+            free,
+            mode,
+        )
+        .run(test_compute())
+    };
+    assert!(matches!(
+        run(Some(50)).error(),
+        Some(faraday_vault::file::Error::Memory(_))
+    ));
+    assert!(run(Some(4096)).error().is_none());
+    assert!(run(None).error().is_none());
 }

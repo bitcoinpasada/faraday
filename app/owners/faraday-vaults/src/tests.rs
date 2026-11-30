@@ -102,7 +102,8 @@ fn a_lock_closes_every_open_vault() {
     state
         .open
         .store
-        .hold_made_parts(faraday_keys::UnlockParts::read(None).ok());
+        .hold_made_parts(faraday_keys::UnlockParts::read(Some(&[7; 32])).ok());
+    assert!(state.open.store.has_made_parts());
     assert!(state.holds().kept);
     state.at_lock();
     assert!(!state.open.is_open());
@@ -130,6 +131,36 @@ fn a_made_vault_is_unlocked_once() {
     let pick = state.unlock.picked().cloned();
     assert!(pick.is_some_and(|p| p.made && p.name.as_str() == "a.kdbx"));
     assert_eq!(state.summaries.all()[0].copies, vec![[5; 32]]);
+}
+
+/// Invariant: the same vault from a second copy is refused naming the one open, and only the first stays open.
+/// Regression: a second copy of an open vault was kept beside the first, with its records and key held twice.
+/// Owner: app
+#[test]
+fn the_same_vault_from_another_copy_is_refused() {
+    use faraday_kernel::FileId;
+    use faraday_keys::job::StretchJob;
+    use faraday_text::secret::SecretText;
+    use faraday_vault_unlock::Problem;
+    let view = TestView::device().with_selftest_passed();
+    let mut state = start(&view);
+    let file = made_file();
+    let opened = |name: &str, id: u32| faraday_vault_unlock::Opened {
+        stretched: StretchJob::open(file.clone(), SecretText::of("abc"))
+            .run(faraday_app_test::test_compute()),
+        file: FileId::minted(id),
+        name: Text::of(name),
+        key_file: None,
+    };
+    assert!(crate::update::keep(&mut state, opened("a.kdbx", 1)).is_ok());
+    let again = crate::update::keep(&mut state, opened("copy.kdbx", 2));
+    assert!(matches!(
+        again,
+        Err(Problem::AlreadyOpen { label, file }) if label.as_str() == "a.kdbx" && file.as_str() == "a.kdbx"
+    ));
+    assert_eq!(state.open.each().len(), 1);
+    assert_eq!(state.summaries.all().len(), 1);
+    assert!(state.open.store.vault_id(state.open.each()[0].id).is_some());
 }
 
 /// A Light vault, made for the tests that open one.

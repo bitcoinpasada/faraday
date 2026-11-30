@@ -16,7 +16,15 @@ impl Present for Vaults {
     type Model<'s> = Model<'s>;
 
     fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
-        Model(faraday_vault_list::VaultList::present(
+        // Unlock's page shows while a vault is picked: it ends when the person leaves it.
+        if state.unlock.picked().is_some() {
+            return Model::Unlock(faraday_vault_unlock::VaultUnlock::present(
+                &state.unlock,
+                view,
+                show,
+            ));
+        }
+        Model::List(faraday_vault_list::VaultList::present(
             &state.list,
             view,
             show,

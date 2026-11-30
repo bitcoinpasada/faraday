@@ -92,7 +92,7 @@ pub fn problem_line(p: &Problem, noun: &str, s: &Strings) -> Text {
     match p {
         Problem::RemoveFirst => Text::fill(s.vaults_remove_to_unlock, &[noun]),
         Problem::TypeThePassphrase => Text::of(s.vaults_type_the_passphrase),
-        Problem::VaultGone => Text::of(s.vault_error_not_kdbx),
+        Problem::VaultGone => Text::of(s.vault_gone),
         Problem::KeyGone(name) => Text::fill(s.vault_key_file_gone, &[name.as_str()]),
         Problem::KeyFile(fault, name) => {
             let line = match fault {

@@ -29,6 +29,8 @@ pub enum Msg {
     Open(Open),
     /// What this computer has free at the press, MiB, when it says.
     Checked(Option<u32>),
+    /// What this computer has free once the copies are held, MiB, when it says: the job's limits.
+    Room(Option<u32>),
     /// The vault file's bytes, from Files.
     #[withheld]
     Vault(Result<Bytes, faraday_keys::Refusal>),

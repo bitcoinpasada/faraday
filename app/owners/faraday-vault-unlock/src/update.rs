@@ -4,7 +4,7 @@
 use faraday_crypto::Zeroizing;
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::TakeFile;
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Job, Notice, Public, View};
+use faraday_kernel::{Carried, Ctx, Effects, FactsChanged, Feature, Job, Notice, Public, View};
 use faraday_keys::UnlockParts;
 use faraday_keys::job::{Budget, Parsed, StretchJob, Stretched};
 use faraday_pass_field as pass;
@@ -38,6 +38,7 @@ impl Feature for VaultUnlock {
             Msg::Key(key) => typed(state, key, cx),
             Msg::Open(open) => picked(state, open),
             Msg::Checked(free) => checked(state, free, cx),
+            Msg::Room(free) => room(state, free, cx),
             Msg::Vault(got) => vault_read(state, got, cx),
             Msg::KeyFile(got) => key_read(state, got, cx),
             Msg::Opened(stretched) => opened(state, *stretched, cx),
@@ -54,7 +55,7 @@ impl Feature for VaultUnlock {
         }
     }
 
-    fn notice(state: &mut State, notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match notice {
             // The page is not shown: the form, the copy and the key file are given up. A job in
             // flight is answered and dropped as stale (`opened`).
@@ -62,6 +63,9 @@ impl Feature for VaultUnlock {
                 state.drop_all();
             }
             Notice::Hide => faraday_kernel::AtLock::hide(&mut state.pass),
+            // A stick arriving empties the passphrase and its copy (KEYS.md §2, "Transient
+            // input"); a press under way before the job is ended, its answers dropped as stale.
+            Notice::Facts(FactsChanged::Sticks) => stick_arrived(state, cx),
             Notice::Shared(_) | Notice::Facts(_) => {}
         }
         Effects::none()
@@ -69,6 +73,24 @@ impl Feature for VaultUnlock {
 
     fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
         None
+    }
+}
+
+/// A stick in the way: what was typed and what the press copied are given up. A job already
+/// running holds its own copy and is refused at its answer.
+fn stick_arrived(state: &mut State, cx: &Ctx<'_>) {
+    let sticks = &cx.view.facts.sticks;
+    if !(sticks.attached || !sticks.listed.is_empty()) {
+        return;
+    }
+    let _ = pass::update(&mut state.pass, pass::Msg::Clear, cx);
+    state.pending.phrase = None;
+    if matches!(
+        state.stage,
+        Stage::Free | Stage::Vault | Stage::Key | Stage::Room
+    ) {
+        state.end_press();
+        state.problem = Some(Problem::RemoveFirst);
     }
 }
 
@@ -117,10 +139,13 @@ fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 /// A vault is picked: the form, an earlier pick's key file and any copy are dropped; a vault just
 /// made brings its key file's key.
 fn picked(state: &mut State, open: Open) -> Effects<Msg, Out> {
-    if state.busy() {
+    // A vault just made is unlocked once (F301) and is not dropped for a try under way: that
+    // try is ended, and its answers, stale now, are dropped as they come.
+    if state.busy() && !open.made {
         return Effects::none();
     }
     state.drop_all();
+    state.running = None;
     state.made_parts.0 = open.parts;
     state.pick = Some(Pick {
         file: open.file,
@@ -244,39 +269,63 @@ fn key_fault(e: KeyFileError) -> KeyFault {
 
 /// The memory refusal, then the job: the vault's file and the passphrase moved to the worker.
 fn start(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    let Some(pick) = state.pick.clone() else {
+    if state.pick.is_none() {
         return fail(state, Problem::VaultGone);
-    };
-    let Some(file) = state.held.vault.take() else {
+    }
+    let Some(file) = state.held.vault.as_ref() else {
         return fail(state, Problem::VaultGone);
     };
     // A stick put in meanwhile is the press's own refusal.
     if !may_load(&cx.view) {
         return fail(state, Problem::RemoveFirst);
     }
-    let facts = match faraday_vault::file::inspect(&file) {
+    let facts = match faraday_vault::file::inspect(file) {
         Ok(facts) => facts,
         Err(e) => return fail(state, Problem::Stopped(e, state.free_mib)),
     };
-    let free = state.free_mib;
-    if let Some(problem) =
-        crate::need::refusal(free, facts.header.cost.memory_kib / 1024, facts.len)
-    {
+    if let Some(problem) = crate::need::refusal(
+        state.free_mib,
+        facts.header.cost.memory_kib / 1024,
+        facts.len,
+    ) {
         return fail(state, problem);
+    }
+    // The open's own limits use what is free once the vault and the key file are held, as
+    // `main` reads it again right before `open_job`.
+    state.stage = Stage::Room;
+    state.owed += 1;
+    Effects::none().ask(Memory, false, |_, free| Msg::Room(free))
+}
+
+/// What this computer has free with the copies held: the job's memory limits are worked out from
+/// it, and the job starts.
+fn room(state: &mut State, free: Option<u32>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    state.owed = state.owed.saturating_sub(1);
+    if state.stage != Stage::Room {
+        return Effects::none();
+    }
+    let Some(pick) = state.pick.clone() else {
+        return fail(state, Problem::VaultGone);
+    };
+    let Some(file) = state.held.vault.take() else {
+        return fail(state, Problem::VaultGone);
+    };
+    if !may_load(&cx.view) {
+        return fail(state, Problem::RemoveFirst);
     }
     let Some(phrase) = state.pending.phrase.take() else {
         return fail(state, Problem::TypeThePassphrase);
     };
     // A vault just made unlocks with the key file it was made with; else the one chosen.
-    let parts = state
-        .made_parts
-        .0
-        .take()
+    let made = state.made_parts.0.take();
+    state.used_made = made.is_some();
+    let parts = made
         .or_else(|| state.held.parts.take())
         .unwrap_or_else(|| UnlockParts::from(faraday_vault::kdbx::Components::none()));
     state.tried = parts.has_key_file();
     state.held.clear();
     let job = open_job(file, phrase, free, &cx.view.mode).keyed(parts);
+    state.free_mib = free.or(state.free_mib);
     state.stage = Stage::Job;
     state.running = Some(pick.file);
     Effects::none().job(Job::new(UNLOCK, job, run).heavy())
@@ -291,7 +340,7 @@ fn run(job: StretchJob, compute: &Compute) -> Msg {
 /// for a compressed file what its plaintext may take, each against the same function as the
 /// check before it (`need_mib`). A computer that gives no figure leaves the file's own length to
 /// decide (`main`'s `open_job`).
-fn open_job(
+pub(crate) fn open_job(
     file: Zeroizing<Vec<u8>>,
     passphrase: faraday_text::secret::SecretText,
     free: Option<u32>,
@@ -302,7 +351,7 @@ fn open_job(
         return StretchJob::open(file, passphrase).with_identities(network);
     };
     const MIB: usize = 1024 * 1024;
-    // What is free beside the app: the copy of the file the job holds is out of it already.
+    // What is free beside the app: `free` was read after the copy the job holds was made.
     let room = (free as usize)
         .saturating_mul(MIB)
         .saturating_sub(APP_MIB as usize * MIB);
@@ -337,7 +386,8 @@ fn opened(state: &mut State, mut stretched: Stretched, cx: &Ctx<'_>) -> Effects<
         return Effects::none();
     }
     state.stage = Stage::Idle;
-    let made = state.pick.as_ref().is_some_and(|p| p.made);
+    // Only a try that used the made key gives it back (`main`'s `unlock_made`).
+    let made = std::mem::take(&mut state.used_made);
     let back = stretched.take_back_parts();
     if !may_load(&cx.view) {
         // The key held is not used up by a try the stick refused, one that would have worked

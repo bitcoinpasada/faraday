@@ -65,15 +65,16 @@ impl Feature for Vaults {
     }
 }
 
-/// The change given, answered once. No vault can be open yet, so the runtime's Close at a lock
-/// has nothing to seal or close and is answered at once: without it the lock waits at the seal
-/// and the session's keys stay (05 §7.2). The vault tickets replace this with sealing.
+/// The change given, answered once. The runtime's Close at a lock is answered at once: an open
+/// vault is wiped by the lock's own step (`Open::at_lock` clears the store), and there is no seal
+/// to wait for until the seal's ticket, so without it the lock waits here and the session's keys
+/// stay (05 §7.2). A record put in goes nowhere until the vault's contents are built.
 fn given(id: ChangeId, change: AnyChange) -> Effects<Msg, Out> {
     match change {
         AnyChange::Vaults(Change::Close(_)) => {
             Effects::none().done(id, Done::Vaults(vaults::Done::Close(())))
         }
-        // No vault can be open yet: a record put in goes nowhere, and says so (03 §7.3).
+        // A record put in goes nowhere yet, and says so (03 §7.3).
         AnyChange::Vaults(Change::Put(_)) => Effects::none().done(
             id,
             Done::Vaults(vaults::Done::Put(Err(vaults::PutRefusal::NoVault))),

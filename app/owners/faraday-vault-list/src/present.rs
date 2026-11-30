@@ -43,7 +43,7 @@ pub fn problem_line(p: Problem, medium: Medium, failed: Option<&Error>, s: &Stri
         Problem::FinishStep(n) => Text::fill(s.vaults_finish_step, &[&Text::num(n as u64)]),
         Problem::EveryPassphrase => Text::of(s.vaults_every_passphrase),
         Problem::EachPassphrase => Text::of(s.vaults_each_passphrase),
-        Problem::KeyFile => Text::of(s.vault_error_other_inner),
+        Problem::KeyFile => Text::of(s.vault_create_key_file_not_taken),
         // The reason the file could not be made; with none (the Outbox refused it), that it was
         // put in the Outbox.
         Problem::NotMade => {

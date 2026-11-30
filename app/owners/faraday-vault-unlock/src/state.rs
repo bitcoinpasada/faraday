@@ -33,6 +33,8 @@ pub enum Stage {
     Vault,
     /// The key file's bytes were asked of Files.
     Key,
+    /// What is free was asked again, with the copies held, for the job's limits.
+    Room,
     /// The job runs.
     Job,
 }
@@ -68,6 +70,9 @@ pub struct State {
     /// What this computer had free at the press, MiB.
     #[lock(public)]
     pub(crate) free_mib: Option<u32>,
+    /// Whether the unlock last started used the made vault's key file's key.
+    #[lock(public)]
+    pub(crate) used_made: bool,
     /// Whether the unlock last tried used a key file.
     #[lock(public)]
     pub(crate) tried: bool,
@@ -89,6 +94,7 @@ impl State {
             owed: 0,
             running: None,
             free_mib: None,
+            used_made: false,
             tried: false,
             problem: None,
         }
@@ -115,6 +121,7 @@ impl State {
         self.key_file = None;
         self.stage = Stage::Idle;
         self.tried = false;
+        self.used_made = false;
         self.problem = None;
     }
 
