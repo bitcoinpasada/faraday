@@ -433,28 +433,79 @@ fn no_code_is_made_before_the_device_check_clears_the_show() {
     assert!(state.holds_a_code());
 }
 
-/// Invariant: after a Hide the next press asks the device check again, and no code is made until it answers.
-/// Regression: a Hide kept the device check's old answer, so a press made every code again while the capture device that caused the Hide was still held.
+/// The press the page draws to show the codes, if it draws one.
+fn show_press(h: &Held, state: &State) -> Option<Press> {
+    h.view.showing(|view, show| {
+        let model = <Totp as Present>::present(state, view, show);
+        model.0.0.iter().find_map(|b| match b {
+            Block::Buttons(bs) => bs.iter().find_map(|b| match &b.offered {
+                faraday_organisms::Offered::Yes(p) if *p == Press::Show => Some(p.clone()),
+                _ => None,
+            }),
+            _ => None,
+        })
+    })
+}
+
+/// Invariant: after a Hide and a second the page draws a Show the codes press that asks the device check, and only its answer brings the codes back; Add an entry never asks.
+/// Regression: a Hide and a second left a screen with nothing to press that asked the device check, and a Search press the page did not draw was what the test pressed.
 /// Owner: app
 #[test]
-fn no_code_is_made_after_a_hide_until_the_device_check_answers_again() {
+fn the_drawn_show_the_codes_press_asks_after_a_hide_and_its_answer_brings_the_codes_back() {
     let h = three();
     let mut state = State::new();
     let _ = show(&h, &mut state, Some(59));
-    assert!(state.holds_a_code());
+    assert!(state.holds_a_code() && show_press(&h, &state).is_none());
     let cx = cx_at(&h, Some(59));
     let _ = seen(Totp::notice(&mut state, &Notice::Hide, &cx));
-    assert!(!state.holds_a_code());
-    // A second passes while the Hide is over the screen.
     tick(&h, &mut state, Some(60));
     let cx = cx_at(&h, Some(60));
-    let outs = seen(Totp::update(&mut state, Msg::Press(Press::Search), &cx)).outs;
-    let [Out::Reveal(gate)] = outs.as_slice() else {
-        panic!("the press asked the device check again")
+    assert!(!state.holds_a_code());
+    // Add an entry does not ask.
+    let outs = seen(Totp::update(&mut state, Msg::Press(Press::Add), &cx)).outs;
+    assert!(matches!(outs.as_slice(), [Out::Add]));
+    let Some(press) = show_press(&h, &state) else {
+        panic!("the page draws a press that shows the codes")
     };
+    let outs = seen(Totp::update(&mut state, Msg::Press(press), &cx)).outs;
+    let [Out::Reveal(gate)] = outs.as_slice() else {
+        panic!("the press asked the device check")
+    };
+    tick(&h, &mut state, Some(61));
     assert!(!state.holds_a_code());
-    tick(&h, &mut state, Some(60));
-    assert!(!state.holds_a_code());
+    let cx = cx_at(&h, Some(61));
     let _ = seen(Totp::update(&mut state, Msg::Cleared(*gate), &cx));
+    assert!(state.holds_a_code() && show_press(&h, &state).is_none());
+}
+
+/// Invariant: a Show the codes press asks the device check again each time, the new gate replacing a gate nobody answers, and only the latest answer shows the codes.
+/// Regression: after a Cancel at the Devices sheet the screen kept a gate that would never be answered and no press asked again.
+/// Owner: app
+#[test]
+fn a_show_the_codes_press_asks_again_after_an_unanswered_gate() {
+    let h = three();
+    let mut state = State::new();
+    let cx = cx_at(&h, Some(59));
+    let outs = seen(Totp::update(
+        &mut state,
+        Msg::Show(vec![(h.id, Text::of("a.kdbx"))]),
+        &cx,
+    ))
+    .outs;
+    let [Out::Reveal(first)] = outs.as_slice() else {
+        panic!("one gate asked")
+    };
+    // The Devices sheet was cancelled: the gate is never answered, and the page draws the press.
+    let Some(press) = show_press(&h, &state) else {
+        panic!("the page draws a press that shows the codes")
+    };
+    let outs = seen(Totp::update(&mut state, Msg::Press(press), &cx)).outs;
+    let [Out::Reveal(second)] = outs.as_slice() else {
+        panic!("a new ask")
+    };
+    assert_ne!(first, second);
+    let _ = seen(Totp::update(&mut state, Msg::Cleared(*first), &cx));
+    assert!(!state.holds_a_code());
+    let _ = seen(Totp::update(&mut state, Msg::Cleared(*second), &cx));
     assert!(state.holds_a_code());
 }

@@ -134,21 +134,21 @@ fn rebuild(state: &mut State, cx: &Ctx<'_>) {
 
 fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     // A press after the codes were hidden brings them back, and does what it was for.
-    let mut asked = Effects::none();
-    // A press with no device check answer held (a Hide took it, whatever a second did to the rows
-    // since) asks again, and no code is made before it is answered.
-    if state.place.up
-        && !state.place.cleared
-        && state.place.waiting.is_none()
-        && !matches!(press, Press::Back | Press::SetTime)
-    {
-        asked = ask(state);
-    }
     if state.held.hidden && state.place.up && !matches!(press, Press::Back | Press::SetTime) {
         state.held.hidden = false;
         refresh(state, cx);
     }
-    asked.and(pressed_on(state, press))
+    // Show the codes asks the device check each time it is pressed while no answer holds: the new
+    // gate replaces the old, so a Cancel at the Devices sheet never leaves a dead one. No code is
+    // made before the answer.
+    if press == Press::Show {
+        return if state.place.up && !state.place.cleared {
+            ask(state)
+        } else {
+            Effects::none()
+        };
+    }
+    pressed_on(state, press)
 }
 
 fn pressed_on(state: &mut State, press: Press) -> Effects<Msg, Out> {
@@ -166,6 +166,7 @@ fn pressed_on(state: &mut State, press: Press) -> Effects<Msg, Out> {
         Press::SearchClear => state.place.query.clear(),
         Press::SetTime => return Effects::none().out(Out::SetTime),
         Press::Add => return Effects::none().out(Out::Add),
+        Press::Show => {}
         Press::Back => leave(state),
     }
     Effects::none()

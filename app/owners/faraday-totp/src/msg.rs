@@ -55,6 +55,8 @@ pub enum Press {
     SetTime,
     /// Add an entry.
     Add,
+    /// Show the codes: asks the device check, as often as it is pressed while no answer holds.
+    Show,
     /// Leave the codes screen.
     Back,
 }

@@ -648,6 +648,8 @@ macro_rules! words_common {
     /// Line in `compact`.
     codes_no_totp_entries: "No entries with a TOTP secret",
     /// Line in place of the rows while the device check has not cleared the codes.
+    /// Button asking the device check for the codes.
+    codes_show_the_codes: "Show the codes",
     codes_waiting_for_the_check: "Codes wait for the device check",
     /// The codes screen's search bar's placeholder.
     codes_search: "Search codes",
