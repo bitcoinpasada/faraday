@@ -25,7 +25,7 @@ use faraday_port::values::Anchor;
 pub use model::Model;
 pub use msg::{Msg, Open, Opened, Out, Press};
 pub use need::{APP_MIB, LIGHT_MIB, Need, need_mib};
-pub use problem::{KeyFault, Problem};
+pub use problem::Problem;
 pub use state::{KeyFile, MadeParts, Pick, Stage, State};
 pub use update::Refusal;
 pub use words::{error_text, mib_text, problem_line};

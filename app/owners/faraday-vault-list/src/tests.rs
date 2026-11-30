@@ -473,7 +473,8 @@ fn a_failed_make_is_worded_by_its_reason() {
     use faraday_port::values::Medium;
     use faraday_strings::EN;
     use faraday_vault::file::Error;
-    let said = |e: Option<Error>| problem_line(Problem::NotMade, Medium::Stick, e.as_ref(), &EN);
+    let said =
+        |e: Option<Error>| problem_line(Problem::NotMade, "", Medium::Stick, e.as_ref(), &EN);
     assert_eq!(
         said(Some(Error::ReadOnly)).as_str(),
         EN.vault_error_read_only
@@ -633,4 +634,239 @@ fn a_made_vault_puts_its_key_file_before_the_vault() {
         state.form().and_then(|f| f.error),
         Some(Problem::KeyNotKept)
     );
+}
+
+/// A Create form with `abc` typed twice and the key file `k.key` (file 7 of Files) chosen.
+fn choosing_key_file(view: &TestView) -> crate::State {
+    use crate::form::KeyChoice;
+    use crate::{Msg, Press, VaultList};
+    use faraday_kernel::FileId;
+    use faraday_text::Text;
+    let cx = view.ctx();
+    let mut state = State::new();
+    let _ = seen(VaultList::update(
+        &mut state,
+        Msg::Press(Press::Create),
+        &cx,
+    ));
+    typed(state.create.form.as_mut().unwrap(), "abc", "abc");
+    let _ = seen(VaultList::update(
+        &mut state,
+        Msg::Press(Press::KeyFile(FileId::minted(7), Text::of("k.key"))),
+        &cx,
+    ));
+    assert!(matches!(
+        state.form().map(|f| &f.key),
+        Some(KeyChoice::File(f, _)) if *f == FileId::minted(7)
+    ));
+    state
+}
+
+/// The press of Create answered with what this computer has free: the effects it gives.
+fn pressed_go(
+    state: &mut crate::State,
+    view: &TestView,
+    free: Option<u32>,
+) -> faraday_app_test::Seen<crate::Msg, crate::Out> {
+    use crate::{Msg, VaultList};
+    seen(VaultList::update(state, Msg::Checked(free), &view.ctx()))
+}
+
+/// Answers the one change in `fx` as the session would, and gives what the feature does next.
+fn answered(
+    state: &mut crate::State,
+    view: &TestView,
+    mut fx: faraday_app_test::Seen<crate::Msg, crate::Out>,
+    done: faraday_kernel::shared::Done,
+) -> faraday_app_test::Seen<crate::Msg, crate::Out> {
+    use crate::VaultList;
+    assert_eq!(fx.changes.len(), 1);
+    let (_, reply) = faraday_app_test::changed(fx.changes.remove(0));
+    let (msg, _) = reply(done);
+    seen(VaultList::update(state, msg, &view.ctx()))
+}
+
+fn took(
+    got: Result<faraday_port::bytes::Bytes, faraday_keys::Refusal>,
+) -> faraday_kernel::shared::Done {
+    faraday_kernel::shared::Done::Session(faraday_kernel::session::Done::TakeFile(got))
+}
+
+/// Invariant: a key file chosen from Files is read at the press of Create, after the passphrases and before the memory, and is refused as `main` refuses it (gone, empty, a vault, damaged), naming it, with nothing held and no vault made.
+/// Regression: Create refused every chosen key file without reading it, or read it before the passphrases or kept its key after a refusal.
+/// Owner: app
+#[test]
+fn a_chosen_key_file_is_read_in_main_s_order_and_refused_as_main_refuses_it() {
+    use crate::VaultList;
+    use faraday_kernel::AtLock;
+    use faraday_kernel::FileId;
+    use faraday_kernel::session::Change as SessionChange;
+    use faraday_kernel::shared::AnyChange;
+    use faraday_keys::Refusal;
+    use faraday_port::bytes::Bytes;
+    use faraday_vault::kdbx::keyfile::KeyFileError;
+    let view = TestView::device().with_seeded();
+    let cx = view.ctx();
+
+    // The passphrases come first: a passphrase not typed twice alike reads nothing.
+    let mut state = choosing_key_file(&view);
+    typed(state.create.form.as_mut().unwrap(), "other", "abc");
+    let fx = pressed_go(&mut state, &view, Some(4000));
+    assert!(fx.changes.is_empty() && !state.busy());
+    assert_eq!(
+        state.form().and_then(|f| f.error),
+        Some(Problem::EachPassphrase)
+    );
+
+    // Then the file is asked of Files, and the form takes nothing until it answers.
+    let refused = |got, want: Problem, name: &str| {
+        let mut state = choosing_key_file(&view);
+        let mut fx = pressed_go(&mut state, &view, Some(4000));
+        assert!(state.busy() && state.making.is_none());
+        assert_eq!(fx.changes.len(), 1);
+        let (any, reply) = faraday_app_test::changed(fx.changes.remove(0));
+        assert!(matches!(
+            any,
+            AnyChange::Session(SessionChange::TakeFile(t)) if t.0 == FileId::minted(7)
+        ));
+        let (msg, _) = reply(took(got));
+        let fx = seen(VaultList::update(&mut state, msg, &cx));
+        assert!(fx.changes.is_empty() && fx.jobs.is_empty());
+        let form = state.form().unwrap();
+        assert_eq!(form.error, Some(want));
+        assert_eq!(form.key_name(), name);
+        // Nothing is made, held or owed.
+        assert!(!state.busy());
+        assert!(state.pending.phrase.is_none() && !state.pending.holds().typed);
+    };
+    refused(Err(Refusal::NoSuchFile), Problem::KeyGone, "k.key");
+    refused(
+        Ok(Bytes::new(Vec::new())),
+        Problem::KeyFile(KeyFileError::Empty),
+        "k.key",
+    );
+    refused(
+        Ok(Bytes::new(vec![0x03, 0xD9, 0xA2, 0x9A, 1, 2, 3, 4])),
+        Problem::KeyFile(KeyFileError::Database),
+        "k.key",
+    );
+
+    // The memory is judged after the file: a good key file, a cost this computer cannot allocate.
+    let mut state = choosing_key_file(&view);
+    state.create.form.as_mut().unwrap().preset = Some(3);
+    let need = need_mib(512, new_file_len());
+    let fx = pressed_go(&mut state, &view, Some(need - 1));
+    let fx = answered(
+        &mut state,
+        &view,
+        fx,
+        took(Ok(Bytes::new(b"key file bytes".to_vec()))),
+    );
+    assert!(fx.changes.is_empty());
+    assert_eq!(
+        state.form().and_then(|f| f.error),
+        Some(Problem::ChooseACost)
+    );
+    assert!(!state.busy() && !state.pending.holds().typed);
+
+    // A stale answer (a press the page was left from) is dropped with its bytes.
+    let mut state = choosing_key_file(&view);
+    let _ = pressed_go(&mut state, &view, Some(4000));
+    state.reading = None;
+    let fx = seen(VaultList::update(
+        &mut state,
+        crate::Msg::KeyRead(1, Ok(Bytes::new(b"key file bytes".to_vec()))),
+        &cx,
+    ));
+    assert!(fx.changes.is_empty() && !state.pending.holds().typed);
+}
+
+/// Invariant: a vault made with a key file chosen from Files is written under that key, comes to its one unlock holding that key (moved, never copied), and the file leaves Files only once the vault is kept; the key is gone at a lock and when the page is left.
+/// Regression: a chosen key file was refused, or taken out of Files before the vault was kept, or its key outlived a lock.
+/// Owner: app
+#[test]
+fn a_vault_made_with_a_chosen_key_file_takes_its_key_and_the_file_leaves_files() {
+    use crate::{Out, VaultList};
+    use faraday_kernel::session::{self, Change as SessionChange};
+    use faraday_kernel::shared::{AnyChange, Done};
+    use faraday_kernel::{AtLock, FileId, Notice};
+    use faraday_keys::vault::SEAL_RANDOM_LEN;
+    use faraday_port::bytes::Bytes;
+    let view = TestView::device().with_seeded();
+    let cx = view.ctx();
+    let mut state = choosing_key_file(&view);
+    let fx = pressed_go(&mut state, &view, Some(4000));
+    let fx = answered(
+        &mut state,
+        &view,
+        fx,
+        took(Ok(Bytes::new(b"key file bytes".to_vec()))),
+    );
+    // The key is held, and the draw asks for no key file of its own.
+    assert!(state.pending.holds().typed && state.making.is_some());
+    assert_eq!(fx.changes.len(), 1);
+    let mut fx = fx;
+    let (any, reply) = faraday_app_test::changed(fx.changes.remove(0));
+    let AnyChange::Session(SessionChange::Draw(draw)) = any else {
+        panic!("the change is not a draw");
+    };
+    assert_eq!(draw.n, 16 + SEAL_RANDOM_LEN);
+
+    // A lock and a page left wipe the key (a copy of the state at this point is not kept).
+    let mut locked = choosing_key_file(&view);
+    let fx2 = pressed_go(&mut locked, &view, Some(4000));
+    let _ = answered(
+        &mut locked,
+        &view,
+        fx2,
+        took(Ok(Bytes::new(b"key file bytes".to_vec()))),
+    );
+    assert!(locked.pending.holds().typed);
+    AtLock::at_lock(&mut locked);
+    assert!(!locked.pending.holds().typed);
+    let mut left = choosing_key_file(&view);
+    let fx2 = pressed_go(&mut left, &view, Some(4000));
+    let _ = answered(
+        &mut left,
+        &view,
+        fx2,
+        took(Ok(Bytes::new(b"key file bytes".to_vec()))),
+    );
+    let _ = seen(VaultList::notice(&mut left, &Notice::Left, &cx));
+    assert!(!left.pending.holds().typed);
+
+    // The randomness arrives: the job writes the vault under the key.
+    let (msg, _) = reply(Done::Session(session::Done::Draw(Ok(Bytes::new(vec![
+        7;
+        16 + SEAL_RANDOM_LEN
+    ])))));
+    let mut fx = seen(VaultList::update(&mut state, msg, &cx));
+    assert!(state.pending.job_key.is_none() && state.pending.made_key.is_some());
+    assert_eq!(fx.jobs.len(), 1);
+    let (_, msg) = faraday_app_test::work(fx.jobs.remove(0));
+    let mut fx = seen(VaultList::update(&mut state, msg, &cx));
+    // No key file of Create's own is put: the vault alone goes, not as a secret.
+    assert_eq!(fx.changes.len(), 1);
+    let (any, reply) = faraday_app_test::changed(fx.changes.remove(0));
+    let AnyChange::Session(SessionChange::PutOutbox(put)) = any else {
+        panic!("the change is not a put in the Outbox");
+    };
+    assert!(!put.secret && put.name.as_str().ends_with(".kdbx"));
+    // Nothing leaves Files before the vault is kept.
+    assert!(state.waiting.chosen == Some(FileId::minted(7)));
+    let (msg, _) = reply(Done::Session(session::Done::PutOutbox(Ok(FileId::minted(
+        2,
+    )))));
+    let mut fx = seen(VaultList::update(&mut state, msg, &cx));
+    assert!(matches!(
+        fx.outs.as_slice(),
+        [Out::Made(made)] if made.parts.as_ref().is_some_and(faraday_keys::UnlockParts::has_key_file)
+    ));
+    assert_eq!(fx.changes.len(), 1);
+    let (any, _) = faraday_app_test::changed(fx.changes.remove(0));
+    assert!(matches!(
+        any,
+        AnyChange::Session(SessionChange::RemoveFile(r)) if r.0 == FileId::minted(7)
+    ));
+    assert!(!state.pending.holds().typed && state.waiting.chosen.is_none());
 }

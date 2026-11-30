@@ -7,7 +7,7 @@ use faraday_vault::file::Error;
 use faraday_vault::kdbx::Error as Kdbx;
 use faraday_vault::kdbx::Unsupported;
 
-use crate::problem::{KeyFault, Problem};
+use crate::problem::Problem;
 
 /// Memory in MiB as a person reads it.
 pub fn mib_text(mib: u32, s: &Strings) -> Text {
@@ -93,14 +93,9 @@ pub fn problem_line(p: &Problem, noun: &str, s: &Strings) -> Text {
         Problem::RemoveFirst => Text::fill(s.vaults_remove_to_unlock, &[noun]),
         Problem::TypeThePassphrase => Text::of(s.vaults_type_the_passphrase),
         Problem::VaultGone => Text::of(s.vault_gone),
-        Problem::KeyGone(name) => Text::fill(s.vault_key_file_gone, &[name.as_str()]),
+        Problem::KeyGone(name) => faraday_keys::parts::key_file_gone_line(name.as_str(), s),
         Problem::KeyFile(fault, name) => {
-            let line = match fault {
-                KeyFault::Empty => s.vault_key_file_empty,
-                KeyFault::Database => s.vault_key_file_vault,
-                KeyFault::Damaged => s.vault_key_file_damaged,
-            };
-            Text::fill(line, &[name.as_str()])
+            faraday_keys::parts::key_file_line(*fault, name.as_str(), s)
         }
         Problem::Memory { need, free } => Text::fill(
             s.vaults_needs_this_computer,

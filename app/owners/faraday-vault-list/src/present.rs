@@ -33,7 +33,13 @@ impl Worded for Refusal {
 impl Refused for Refusal {}
 
 /// The form's error line: what Create says is wrong, in the words of the strings.
-pub fn problem_line(p: Problem, medium: Medium, failed: Option<&Error>, s: &Strings) -> Text {
+pub fn problem_line(
+    p: Problem,
+    key_name: &str,
+    medium: Medium,
+    failed: Option<&Error>,
+    s: &Strings,
+) -> Text {
     let noun = match medium {
         Medium::SdCard => s.medium_card_or_stick_inline,
         Medium::Stick | Medium::Desktop => s.medium_stick_inline,
@@ -43,7 +49,8 @@ pub fn problem_line(p: Problem, medium: Medium, failed: Option<&Error>, s: &Stri
         Problem::FinishStep(n) => Text::fill(s.vaults_finish_step, &[&Text::num(n as u64)]),
         Problem::EveryPassphrase => Text::of(s.vaults_every_passphrase),
         Problem::EachPassphrase => Text::of(s.vaults_each_passphrase),
-        Problem::KeyFile => Text::of(s.vault_create_key_file_not_taken),
+        Problem::KeyGone => faraday_keys::parts::key_file_gone_line(key_name, s),
+        Problem::KeyFile(e) => faraday_keys::parts::key_file_line(e, key_name, s),
         // The reason the file could not be made; with none (the Outbox refused it), that it was
         // put in the Outbox.
         Problem::NotMade => {
@@ -285,7 +292,13 @@ fn create<'s>(
         }));
     }
     if let Some(p) = form.error {
-        let line = problem_line(p, view.facts.medium, state.failed.as_ref(), s);
+        let line = problem_line(
+            p,
+            form.key_name(),
+            view.facts.medium,
+            state.failed.as_ref(),
+            s,
+        );
         blocks.push(Block::Lost(faraday_organisms::CautionModel {
             text: Shown::made(line),
             size: faraday_organisms::CautionSize::Body,

@@ -3,7 +3,7 @@
 
 use faraday_crypto::Zeroizing;
 use faraday_crypto::work::Compute;
-use faraday_kernel::session::{Draw, PutOutbox};
+use faraday_kernel::session::{Draw, PutOutbox, RemoveFile, TakeFile};
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Job, Notice, Public, View};
 use faraday_keys::job::StretchJob;
 use faraday_keys::vault::SEAL_RANDOM_LEN;
@@ -56,6 +56,8 @@ impl Feature for VaultList {
             Msg::Drew(drew) => drew_for(state, drew, cx),
             Msg::Made(stretched) => made(state, *stretched, cx),
             Msg::Put(stage, put) => put_in(state, stage, put.ok()),
+            Msg::KeyRead(ticket, got) => key_read(state, ticket, got, cx),
+            Msg::Removed => Effects::none(),
         }
     }
 
@@ -88,12 +90,12 @@ fn press_on(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
     let may_load = !stick(&cx.view);
     match press {
         Press::Leave => {
-            if state.making.is_none() {
+            if !state.busy() {
                 state.create.drop_form();
                 return Effects::none().out(Out::Left);
             }
         }
-        _ if state.making.is_some() => {}
+        _ if state.busy() => {}
         Press::Open(file) => {
             let name = cx
                 .view
@@ -141,6 +143,21 @@ fn press_on(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
             }
         }
         Press::KeyMake => set_key(state, KeyChoice::Make),
+        Press::KeyFile(file, name) => {
+            let same = state
+                .create
+                .form
+                .as_ref()
+                .is_some_and(|f| matches!(f.key, KeyChoice::File(chosen, _) if chosen == file));
+            set_key(
+                state,
+                if same {
+                    KeyChoice::None
+                } else {
+                    KeyChoice::File(file, name)
+                },
+            );
+        }
         Press::KeyNone => set_key(state, KeyChoice::None),
         Press::Dice(i) => {
             // The dice are refused unless keys may be loaded (`may_load_keys`).
@@ -177,7 +194,7 @@ fn used(
     cx: &Ctx<'_>,
 ) -> Effects<Msg, Out> {
     // The passphrase was taken at the press: the form takes no fill while a vault is made.
-    if state.making.is_some() {
+    if state.busy() {
         return Effects::none();
     }
     let public = cx.view.mode.practice;
@@ -199,7 +216,7 @@ fn used(
 /// A key typed: on the name, or on a passphrase's box, which takes it by its own rule. Enter on
 /// the second box of the last passphrase starts Create (`vault/mod.rs:2844-2850`).
 fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    if state.making.is_some() {
+    if state.busy() {
         return Effects::none();
     }
     let Some(form) = state.create.form.as_mut() else {
@@ -251,12 +268,17 @@ fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 
 /// Why Create does not go on as it stands, with the step it opens, if any: the order of `main`'s
 /// `create_refusal` (`vault/mod.rs:2622-2650`) and `create_memory_refusal`
-/// (`vault/area.rs:3160-3175`).
+/// (`vault/area.rs:3160-3175`), with the chosen key file's read between them (`check`).
 pub(crate) fn create_refusal(
     form: &CreateForm,
     stick: bool,
     free: Option<u32>,
 ) -> Option<(Option<Step>, Problem)> {
+    before_key(form, stick).or_else(|| after_key(form, free))
+}
+
+/// What refuses Create before a chosen key file is read: a stick, a step not done, a passphrase.
+fn before_key(form: &CreateForm, stick: bool) -> Option<(Option<Step>, Problem)> {
     if stick {
         return Some((None, Problem::RemoveFirst));
     }
@@ -273,10 +295,11 @@ pub(crate) fn create_refusal(
     if form.phrases.iter().any(|f| !f.ready()) {
         return Some((Some(Step::Phrases), Problem::EachPassphrase));
     }
-    // A chosen key file is read at Create: the part that reads one is Unlock's, so none is taken.
-    if matches!(form.key, KeyChoice::File(_)) {
-        return Some((None, Problem::KeyFile));
-    }
+    None
+}
+
+/// What refuses Create once a chosen key file is read: the memory this computer has free.
+fn after_key(form: &CreateForm, free: Option<u32>) -> Option<(Option<Step>, Problem)> {
     let here = crate::cost::here_limit(free, new_file_len());
     let (_, mem, _) = form.cost(here);
     match free {
@@ -288,21 +311,83 @@ pub(crate) fn create_refusal(
 
 /// The press of Create: what this computer has free now is asked, and the refusals run on it.
 fn go(state: &mut State) -> Effects<Msg, Out> {
-    if state.making.is_some() || state.create.form.is_none() {
+    if state.busy() || state.create.form.is_none() {
         return Effects::none();
     }
     Effects::none().ask(Memory, false, |_, free| Msg::Checked(free))
 }
 
-/// The answer to the press: what refuses it, or the passphrase taken for the job and the draw of
-/// the randomness a make needs (`vault_create_check`, `vault/mod.rs:2604-2650`).
+/// The answer to the press: what refuses it, or the chosen key file asked of Files once the
+/// refusals before it pass, or the passphrase taken for the job and the draw of the randomness a
+/// make needs (`vault_create_check`, `vault/mod.rs:2604-2650`).
 fn checked(state: &mut State, free: Option<u32>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    if state.busy() {
+        return Effects::none();
+    }
+    // `main` reads the chosen key file where `create_refusal` stands on it: after the passphrases,
+    // before the memory.
+    let file = state.create.form.as_ref().and_then(|form| match &form.key {
+        KeyChoice::File(file, _) if before_key(form, stick(&cx.view)).is_none() => Some(*file),
+        _ => None,
+    });
+    if let Some(file) = file {
+        state.free_mib = free;
+        state.ticket = state.ticket.wrapping_add(1);
+        state.reading = Some(state.ticket);
+        return Effects::none().change(TakeFile(file), state.ticket, |ticket, got| {
+            Msg::KeyRead(ticket, got)
+        });
+    }
+    draw_after(state, free, cx)
+}
+
+fn draw_after(state: &mut State, free: Option<u32>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match begin_make(state, free, cx) {
         Some(n) => {
             Effects::none().change(Draw { what: "vault", n }, false, |_, drew| Msg::Drew(drew))
         }
         None => Effects::none(),
     }
+}
+
+/// The chosen key file's bytes: refused as `main` refuses it (gone, empty, a vault, damaged),
+/// naming it, with nothing made; else its key is held for the job and for the vault's one unlock,
+/// and the refusals after it run.
+fn key_read(
+    state: &mut State,
+    ticket: u32,
+    got: Result<Bytes, faraday_keys::Refusal>,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    // An answer of an earlier press, or of a page left meanwhile, is dropped with its bytes.
+    if state.reading != Some(ticket) {
+        return Effects::none();
+    }
+    state.reading = None;
+    let Some(form) = state.create.form.as_mut() else {
+        return Effects::none();
+    };
+    let Ok(bytes) = got else {
+        form.error = Some(Problem::KeyGone);
+        return Effects::none();
+    };
+    // Read twice: the job takes one key and the made vault's unlock the other.
+    let read = |bytes: &Bytes| faraday_keys::UnlockParts::read(Some(bytes.expose()));
+    match (read(&bytes), read(&bytes)) {
+        (Ok(job), Ok(made)) => {
+            state.pending.job_key = Some(job);
+            state.pending.made_key = Some(made);
+        }
+        (Err(e), _) | (_, Err(e)) => {
+            form.error = Some(Problem::KeyFile(e));
+            return Effects::none();
+        }
+    }
+    let effects = draw_after(state, state.free_mib, cx);
+    if state.making.is_none() {
+        state.pending.clear();
+    }
+    effects
 }
 
 /// The refusals, then the make's state and the size of the draw it waits for.
@@ -315,6 +400,10 @@ pub(crate) fn begin_make(state: &mut State, free: Option<u32>, cx: &Ctx<'_>) -> 
     if let Some((open, problem)) = create_refusal(form, stick(&cx.view), free) {
         form.open = open.or(form.open);
         form.error = Some(problem);
+        return None;
+    }
+    // A chosen key file is read before the make goes on: `key_read` holds its key.
+    if matches!(form.key, KeyChoice::File(..)) && state.pending.job_key.is_none() {
         return None;
     }
     form.error = None;
@@ -331,6 +420,10 @@ pub(crate) fn begin_make(state: &mut State, free: Option<u32>, cx: &Ctx<'_>) -> 
         return None;
     };
     let key = matches!(form.key, KeyChoice::Make);
+    let file = match &form.key {
+        KeyChoice::File(file, _) => Some(*file),
+        KeyChoice::None | KeyChoice::Make => None,
+    };
     // The passphrase checked is the passphrase used: copied here, and the form takes no key or
     // fill while the vault is made.
     state.pending.phrase = Some(form.first_copy());
@@ -338,6 +431,7 @@ pub(crate) fn begin_make(state: &mut State, free: Option<u32>, cx: &Ctx<'_>) -> 
         id: [0; 16],
         typed: form.name.clone(),
         key,
+        file,
         cost: Cost {
             memory_kib,
             passes,
@@ -361,6 +455,22 @@ fn written_kib(mem: u32) -> Option<u32> {
 fn drew_for(
     state: &mut State,
     drew: Result<Bytes, faraday_kernel::session::NoRandomness>,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    // The chosen key file's key is moved out of state here, whatever happens next.
+    let job_key = state.pending.job_key.take();
+    let effects = drew_with(state, drew, job_key, cx);
+    // A make that did not start keeps no key for the unlock of a vault never made.
+    if state.making.is_none() {
+        state.pending.clear();
+    }
+    effects
+}
+
+fn drew_with(
+    state: &mut State,
+    drew: Result<Bytes, faraday_kernel::session::NoRandomness>,
+    job_key: Option<faraday_keys::UnlockParts>,
     cx: &Ctx<'_>,
 ) -> Effects<Msg, Out> {
     let Some(making) = state.making.clone() else {
@@ -405,6 +515,14 @@ fn drew_for(
         let mut key = Zeroizing::new([0u8; 32]);
         key.copy_from_slice(&bytes[16 + SEAL_RANDOM_LEN..16 + SEAL_RANDOM_LEN + 32]);
         job.making_key_file(&key)
+    } else if making.file.is_some() {
+        // A key file chosen from Files: the vault is written under its key.
+        let Some(parts) = job_key else {
+            state.making = None;
+            form.error = Some(Problem::NotMade);
+            return Effects::none();
+        };
+        job.keyed(parts)
     } else {
         job
     };
@@ -426,6 +544,8 @@ fn made(
     stretched: faraday_keys::job::Stretched,
     cx: &Ctx<'_>,
 ) -> Effects<Msg, Out> {
+    // The chosen key file's key, kept for the vault's one unlock: gone with the make that fails.
+    let made_key = state.pending.made_key.take();
     let Some(making) = state.making.take() else {
         return Effects::none();
     };
@@ -470,9 +590,13 @@ fn made(
             // key file drawn for it, the key, read once and moved.
             state.waiting.id = making.id;
             state.waiting.sha = faraday_crypto::sha256(&file);
-            state.waiting.parts = document
-                .as_ref()
-                .and_then(|d| faraday_keys::UnlockParts::read(Some(d.expose())).ok());
+            state.waiting.parts = match making.file {
+                Some(_) => made_key,
+                None => document
+                    .as_ref()
+                    .and_then(|d| faraday_keys::UnlockParts::read(Some(d.expose())).ok()),
+            };
+            state.waiting.chosen = making.file;
             state.waiting.set(name.clone(), Zeroizing::new(file));
             match document {
                 Some(doc) => {
@@ -526,6 +650,8 @@ fn put_in(
         }
         (Stage::Vault, Some(file)) => {
             let name = state.waiting.name.take().unwrap_or_default();
+            // The key file chosen is the vault's now: it leaves Files with the vault.
+            let chosen = state.waiting.chosen.take();
             let made = crate::Made {
                 name,
                 file,
@@ -536,7 +662,11 @@ fn put_in(
             state.waiting.clear();
             // A new vault ends locked and is unlocked once with its passphrase (F301).
             state.create.drop_form();
-            Effects::none().out(Out::Made(Box::new(made)))
+            let fx = Effects::none().out(Out::Made(Box::new(made)));
+            match chosen {
+                Some(key) => fx.change(RemoveFile(key), false, |_, _| Msg::Removed),
+                None => fx,
+            }
         }
         (Stage::Vault, None) => {
             // The key file stays in the Outbox, as `main` left it: it never removed one, and a

@@ -11,16 +11,19 @@ use faraday_pass_field as pass;
 use faraday_port::ask::Memory;
 use faraday_port::event::Key;
 use faraday_vault::file::Error;
-use faraday_vault::kdbx::keyfile::KeyFileError;
 
 use crate::need::{APP_MIB, Need, need_mib};
-use crate::problem::{KeyFault, Problem};
+use crate::problem::Problem;
 use crate::state::{KeyFile, Pick, Stage, may_load};
 use crate::{Msg, Open, Opened, Out, Press, State, UNLOCK, VaultUnlock};
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
-pub enum Refusal {}
+pub enum Refusal {
+    /// A press is under way or a job's answer is owed: only Back and the eye are taken (A26),
+    /// and any other press says the vault is being unlocked.
+    Busy,
+}
 
 impl Feature for VaultUnlock {
     type State = State;
@@ -71,8 +74,12 @@ impl Feature for VaultUnlock {
         Effects::none()
     }
 
-    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
-        None
+    fn refuses(state: &State, msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
+        match msg {
+            Msg::Press(Press::Back | Press::Pass(pass::Press::Eye)) => None,
+            Msg::Press(_) if state.busy() => Some(Refusal::Busy),
+            _ => None,
+        }
     }
 }
 
@@ -256,15 +263,7 @@ fn key_read(
             state.held.parts = Some(parts);
             start(state, cx)
         }
-        Err(e) => fail(state, Problem::KeyFile(key_fault(e), key.name)),
-    }
-}
-
-fn key_fault(e: KeyFileError) -> KeyFault {
-    match e {
-        KeyFileError::Empty => KeyFault::Empty,
-        KeyFileError::Database => KeyFault::Database,
-        KeyFileError::Damaged => KeyFault::Damaged,
+        Err(e) => fail(state, Problem::KeyFile(e, key.name)),
     }
 }
 

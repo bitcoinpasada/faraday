@@ -77,8 +77,6 @@ macro_rules! words_vault {
     vault_key_file_gone: "{} is no longer in Files.",
     /// Under Unlock: the vault file picked is no longer in Files.
     vault_gone: "The vault is no longer in Files.",
-    /// Under Create: a key file chosen in Files is not taken for a new vault.
-    vault_create_key_file_not_taken: "A key file chosen from Files is not used to make a vault.",
     /// The toast when the confirmation sheet Add to vault asked is held
     /// and its vault is closed or another is the current one. `{}`: the
     /// file's name.

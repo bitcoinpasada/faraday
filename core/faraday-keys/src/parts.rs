@@ -10,6 +10,8 @@ use faraday_vault as fv;
 use fv::kdbx::keyfile::{self, KeyFileError};
 
 use crate::vault::OpenVaults;
+use faraday_strings::Strings;
+use faraday_text::Text;
 
 /// A key file's key, as an open or a make takes it.
 pub struct UnlockParts(pub(crate) fv::kdbx::Components);
@@ -28,6 +30,22 @@ impl UnlockParts {
     pub fn has_key_file(&self) -> bool {
         self.0.has_key_file()
     }
+}
+
+/// What a refused key file says, naming the file (`main`'s `unlock_keys::key_file_line`): the one
+/// wording of Unlock and Create a vault, which both read a chosen file by [`UnlockParts::read`].
+pub fn key_file_line(e: KeyFileError, name: &str, s: &Strings) -> Text {
+    let line = match e {
+        KeyFileError::Empty => s.vault_key_file_empty,
+        KeyFileError::Database => s.vault_key_file_vault,
+        KeyFileError::Damaged => s.vault_key_file_damaged,
+    };
+    Text::fill(line, &[name])
+}
+
+/// What is said of a chosen key file that is no longer in Files, naming it.
+pub fn key_file_gone_line(name: &str, s: &Strings) -> Text {
+    Text::fill(s.vault_key_file_gone, &[name])
 }
 
 impl From<fv::kdbx::Components> for UnlockParts {

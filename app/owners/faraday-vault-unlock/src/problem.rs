@@ -1,14 +1,7 @@
 //! Why an unlock did not go on, as the page words it (`main`'s `unlock_error`).
 
 use faraday_vault::file::Error;
-
-/// A key file refused, by what `UnlockParts::read` found.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum KeyFault {
-    Empty,
-    Database,
-    Damaged,
-}
+use faraday_vault::kdbx::keyfile::KeyFileError;
 
 /// Why the last unlock stopped. Public facts only: no passphrase, no key file's bytes.
 #[derive(Clone, Debug)]
@@ -22,7 +15,7 @@ pub enum Problem {
     /// The key file chosen is no longer in Files: its name.
     KeyGone(faraday_text::Text),
     /// The key file chosen is refused: why, and its name.
-    KeyFile(KeyFault, faraday_text::Text),
+    KeyFile(KeyFileError, faraday_text::Text),
     /// This computer has not the memory free: what it needs and what it has, MiB.
     Memory { need: u32, free: u32 },
     /// This computer does not say what it has free, and the vault is over Light: its memory, MiB.

@@ -189,7 +189,7 @@ fn a_refused_key_file_names_it_and_holds_nothing() {
     assert!(fx.jobs.is_empty());
     assert!(matches!(
         &state.problem,
-        Some(Problem::KeyFile(crate::KeyFault::Empty, name)) if name.as_str() == "k.key"
+        Some(Problem::KeyFile(faraday_vault::kdbx::keyfile::KeyFileError::Empty, name)) if name.as_str() == "k.key"
     ));
     assert!(state.pending.phrase.is_none() && state.held.vault.is_none());
     assert!(!state.busy());
@@ -515,4 +515,32 @@ fn the_open_s_limits_follow_the_free_memory() {
     ));
     assert!(run(Some(4096)).error().is_none());
     assert!(run(None).error().is_none());
+}
+
+/// Invariant: while a press is under way or a job's answer is owed, only Back and the eye are taken; any other press is refused with one note, the vault is being unlocked, and changes nothing.
+/// Regression: a press on a key file or on Unlock while the vault unlocked was dropped without a word.
+/// Owner: app
+#[test]
+fn a_press_while_the_vault_unlocks_gives_one_note() {
+    use crate::Refusal;
+    let view = ready_view();
+    let mut state = picked(false);
+    let cx = view.ctx();
+    let key = Msg::Press(Press::KeyPick(FileId::minted(2), Text::of("k.key")));
+    assert!(VaultUnlock::refuses(&state, &key, &cx.view).is_none());
+    state.stage = Stage::Job;
+    state.running = Some(FileId::minted(1));
+    for press in [
+        Press::KeyPick(FileId::minted(2), Text::of("k.key")),
+        Press::Unlock,
+        Press::Pass(pass::Press::Box(pass::Which::First)),
+    ] {
+        assert!(matches!(
+            VaultUnlock::refuses(&state, &Msg::Press(press), &cx.view),
+            Some(Refusal::Busy)
+        ));
+    }
+    for press in [Press::Back, Press::Pass(pass::Press::Eye)] {
+        assert!(VaultUnlock::refuses(&state, &Msg::Press(press), &cx.view).is_none());
+    }
 }

@@ -11,8 +11,10 @@ use crate::words::problem_line;
 use crate::{Model, Msg, Press, Refusal, State, VaultUnlock};
 
 impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        match *self {}
+    fn words(&self, show: &Show<'_>) -> Line {
+        match *self {
+            Refusal::Busy => Line::Filled(Text::of(show.strings().working_vault_open)),
+        }
     }
 }
 

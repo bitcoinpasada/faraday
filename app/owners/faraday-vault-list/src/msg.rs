@@ -39,6 +39,11 @@ pub enum Msg {
     /// A file put in the Outbox.
     #[withheld]
     Put(Stage, Result<FileId, faraday_keys::Refusal>),
+    /// The chosen key file's bytes, from Files, for the press whose ticket this is.
+    #[withheld]
+    KeyRead(u32, Result<Bytes, faraday_keys::Refusal>),
+    /// The chosen key file left Files: nothing is left to do.
+    Removed,
 }
 
 impl From<Press> for Msg {
@@ -84,6 +89,8 @@ pub enum Press {
     Pass(usize, faraday_pass_field::Press),
     /// The key file Create makes.
     KeyMake,
+    /// A file of Files chosen as the key file; the one chosen already is taken away.
+    KeyFile(FileId, Text),
     /// No key file.
     KeyNone,
     /// Open the dice entry for passphrase `i`.

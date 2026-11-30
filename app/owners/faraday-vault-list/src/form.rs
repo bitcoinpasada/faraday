@@ -2,7 +2,7 @@
 //! `vault/area.rs:2104-2249` and `vault/act_create.rs`). The form holds typed passphrases, so it
 //! is wiped at a lock ([`Create`]).
 
-use faraday_kernel::{AtLock, Holds, Public};
+use faraday_kernel::{AtLock, FileId, Holds, Public};
 use faraday_pass_field::{Kind, State as PassField};
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
@@ -60,8 +60,8 @@ pub enum KeyChoice {
     None,
     /// A key file drawn at Create.
     Make,
-    /// This file in Files, read at Create.
-    File(Text),
+    /// This file in Files (its handle and name), read at Create.
+    File(FileId, Text),
 }
 
 /// What the dice made for passphrase `i`: its strength holds while the field still holds those
@@ -94,6 +94,14 @@ pub struct CreateForm {
 }
 
 impl CreateForm {
+    /// The name of the key file chosen, or none.
+    pub fn key_name(&self) -> &str {
+        match &self.key {
+            KeyChoice::File(_, name) => name.as_str(),
+            KeyChoice::None | KeyChoice::Make => "",
+        }
+    }
+
     /// A new form: on the default size, Light, 64 MiB, which opens on every machine; it opens on
     /// the name and passphrases since the size has a default.
     pub fn starting() -> CreateForm {

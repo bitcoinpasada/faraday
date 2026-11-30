@@ -1,5 +1,5 @@
 use faraday_crypto::Zeroizing;
-use faraday_kernel::{AtLock, Holds, View};
+use faraday_kernel::{AtLock, FileId, Holds, View};
 use faraday_port::bytes::Bytes;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
@@ -24,6 +24,13 @@ pub struct State {
     /// The vault being made: its typed name, and whether a key file is drawn for it.
     #[lock(public)]
     pub(crate) making: Option<Making>,
+    /// The press of Create waits for the chosen key file's bytes: the ticket of its ask, so that
+    /// an answer of an earlier press is dropped (A25).
+    #[lock(public)]
+    pub(crate) reading: Option<u32>,
+    /// The last ticket given.
+    #[lock(public)]
+    pub(crate) ticket: u32,
     /// Why the last make failed, for the form's line.
     #[lock(public)]
     pub(crate) failed: Option<Error>,
@@ -37,6 +44,8 @@ impl State {
             pending: Pending::default(),
             free_mib: None,
             making: None,
+            reading: None,
+            ticket: 0,
             failed: None,
         }
     }
@@ -51,9 +60,9 @@ impl State {
         self.create.form.as_ref()
     }
 
-    /// Whether a vault is being made.
+    /// Whether a vault is being made or its key file is being read: the form takes nothing.
     pub fn busy(&self) -> bool {
-        self.making.is_some()
+        self.making.is_some() || self.reading.is_some()
     }
 }
 
@@ -66,6 +75,8 @@ pub(crate) struct Making {
     pub(crate) typed: Text,
     /// A key file is drawn for it.
     pub(crate) key: bool,
+    /// The key file chosen from Files for it: it leaves Files with the vault.
+    pub(crate) file: Option<FileId>,
     /// The cost it is made at, fixed at the press.
     pub(crate) cost: faraday_vault::Cost,
 }
@@ -75,11 +86,18 @@ pub(crate) struct Making {
 #[derive(Default)]
 pub(crate) struct Pending {
     pub(crate) phrase: Option<SecretText>,
+    /// The chosen key file's key, for the job that writes the vault under it.
+    pub(crate) job_key: Option<faraday_keys::UnlockParts>,
+    /// The same key, read once more for the vault's one unlock once it is made (F301): the key
+    /// file's key of a made vault is moved to Unlock, never copied.
+    pub(crate) made_key: Option<faraday_keys::UnlockParts>,
 }
 
 impl Pending {
     pub(crate) fn clear(&mut self) {
         self.phrase = None;
+        self.job_key = None;
+        self.made_key = None;
     }
 }
 
@@ -87,7 +105,7 @@ impl AtLock for Pending {
     fn holds(&self) -> Holds {
         Holds {
             kept: false,
-            typed: self.phrase.is_some(),
+            typed: self.phrase.is_some() || self.job_key.is_some() || self.made_key.is_some(),
             session: false,
             asks_first: None,
         }
@@ -110,6 +128,8 @@ pub(crate) struct Waiting {
     pub(crate) id: [u8; 16],
     pub(crate) sha: [u8; 32],
     pub(crate) parts: Option<faraday_keys::UnlockParts>,
+    /// The key file chosen from Files, which leaves Files once the vault is kept.
+    pub(crate) chosen: Option<FileId>,
 }
 
 impl Waiting {
@@ -122,6 +142,7 @@ impl Waiting {
         self.name = None;
         self.file = None;
         self.parts = None;
+        self.chosen = None;
     }
 }
 
