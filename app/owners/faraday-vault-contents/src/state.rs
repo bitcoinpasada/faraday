@@ -6,8 +6,8 @@ use faraday_text::Text;
 use faraday_text::secret::SecretText;
 use faraday_vault::records::{field, kind};
 
-use crate::copy::{Copying, Locked};
 use crate::code_row::Codes;
+use crate::copy::{Copying, Locked};
 use crate::form::Forms;
 use crate::load::{Load, PassSeeds, Run};
 use crate::msg::Secret;

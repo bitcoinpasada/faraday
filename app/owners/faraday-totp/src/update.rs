@@ -135,12 +135,17 @@ fn rebuild(state: &mut State, cx: &Ctx<'_>) {
 fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     // A press after the codes were hidden brings them back, and does what it was for.
     let mut asked = Effects::none();
+    // A press with no device check answer held (a Hide took it, whatever a second did to the rows
+    // since) asks again, and no code is made before it is answered.
+    if state.place.up
+        && !state.place.cleared
+        && state.place.waiting.is_none()
+        && !matches!(press, Press::Back | Press::SetTime)
+    {
+        asked = ask(state);
+    }
     if state.held.hidden && state.place.up && !matches!(press, Press::Back | Press::SetTime) {
         state.held.hidden = false;
-        // A Hide took the device check's answer with it: no code is made before a new one.
-        if !state.place.cleared && state.place.waiting.is_none() {
-            asked = ask(state);
-        }
         refresh(state, cx);
     }
     asked.and(pressed_on(state, press))

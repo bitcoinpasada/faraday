@@ -445,6 +445,9 @@ fn no_code_is_made_after_a_hide_until_the_device_check_answers_again() {
     let cx = cx_at(&h, Some(59));
     let _ = seen(Totp::notice(&mut state, &Notice::Hide, &cx));
     assert!(!state.holds_a_code());
+    // A second passes while the Hide is over the screen.
+    tick(&h, &mut state, Some(60));
+    let cx = cx_at(&h, Some(60));
     let outs = seen(Totp::update(&mut state, Msg::Press(Press::Search), &cx)).outs;
     let [Out::Reveal(gate)] = outs.as_slice() else {
         panic!("the press asked the device check again")

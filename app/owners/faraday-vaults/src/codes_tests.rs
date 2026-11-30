@@ -317,3 +317,39 @@ fn a_lock_leaves_no_code_on_the_codes_screen_or_the_entrys_page() {
     state.at_lock();
     assert!(!state.contents.holds_a_secret());
 }
+
+/// Invariant: an Add an entry the contents page refuses (a stick in the way) leaves the person on the codes screen, with the page under it as it was.
+/// Regression: Add an entry took the codes screen down and reset the page before the refusal, leaving the person on the Entries list.
+/// Owner: app
+#[test]
+fn a_refused_add_an_entry_leaves_the_codes_screen_up() {
+    let view = TestView::device().with_selftest_passed().with_sticks(vec![
+        faraday_port::storage::StickInfo {
+            id: faraday_port::storage::StickId(Text::of("s")),
+            label: Text::of("s"),
+            boot: false,
+            serial: None,
+            files: Vec::new(),
+            vaults: Vec::new(),
+            make: Default::default(),
+        },
+    ]);
+    let cx = cx_at(&view);
+    let (mut state, _, at) = opened(&cx);
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::Kind(ENTRIES)),
+        &cx,
+    );
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::Item(at)),
+        &cx,
+    );
+    codes(&mut state, &cx);
+    drive(&mut state, totp(faraday_totp::Press::Add), &cx);
+    assert!(state.totp.is_up() && state.totp.holds_a_code());
+    assert!(!state.contents.form_is_up() && !state.open.from_codes);
+    drive(&mut state, totp(faraday_totp::Press::Back), &cx);
+    assert!(state.contents.holds_a_secret());
+}

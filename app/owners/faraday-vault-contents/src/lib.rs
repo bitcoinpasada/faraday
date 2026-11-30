@@ -7,10 +7,10 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
-mod copy;
 mod code_row;
 #[cfg(test)]
 mod code_tests;
+mod copy;
 mod edit;
 mod editing;
 mod form;
@@ -32,8 +32,8 @@ mod update;
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
-pub use copy::{Cannot, Locked};
 pub use code_row::Codes;
+pub use copy::{Cannot, Locked};
 pub use edit::{Done as EditDone, Edit, Refused as EditRefused, apply};
 pub use model::Model;
 pub use msg::{Msg, Out, Press, Secret};

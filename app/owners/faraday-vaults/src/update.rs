@@ -627,6 +627,23 @@ fn add_entry(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let Some(id) = state.contents.current() else {
         return Effects::none();
     };
+    // A vault that is read-only, or a stick in the way, refuses the form: the person stays on the
+    // codes screen, as `main` left them.
+    let reader = Reader {
+        open: &state.open,
+        current: state.contents.current(),
+    };
+    let reading = reading(cx, &reader);
+    let refused = state.open.store.read_only(id).is_some()
+        || VaultContents::refuses(
+            &state.contents,
+            &C::Press(P::AddKind(ENTRIES)),
+            &reading.view,
+        )
+        .is_some();
+    if refused {
+        return Effects::none();
+    }
     let left = Vaults::update(state, Msg::Totp(faraday_totp::Press::Back.into()), cx);
     let fx = [C::Show(id), C::Press(P::AddKind(ENTRIES))]
         .into_iter()

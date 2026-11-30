@@ -173,7 +173,9 @@ impl Present for Totp {
             }
         }
         if shown.is_empty() {
-            blocks.push(Block::Heading(Shown::plain(if p.query.is_empty() {
+            blocks.push(Block::Heading(Shown::plain(if !p.cleared {
+                s.codes_waiting_for_the_check
+            } else if p.query.is_empty() {
                 s.codes_no_totp_entries
             } else {
                 s.codes_search_none
