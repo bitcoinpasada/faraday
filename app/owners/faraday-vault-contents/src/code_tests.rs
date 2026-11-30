@@ -168,6 +168,7 @@ fn page(r: &Rig, state: &State) -> (Vec<String>, bool) {
                 Block::Buttons(buttons) => {
                     out.extend(buttons.iter().map(|b| b.label.as_str().to_owned()));
                 }
+                Block::Heading(t) => out.push(t.as_str().to_owned()),
                 Block::Code(_) => qr = true,
                 _ => {}
             }
@@ -197,17 +198,21 @@ fn eye(r: &Rig, state: &mut State, which: Secret, at: Option<u64>) {
 fn an_entry_shows_its_code_once_for_each_period_and_none_without_a_checked_clock() {
     let r = rig();
     forget_counts();
-    let mut state = on_page(&r, r.code, Some(59));
+    let state = on_page(&r, r.code, Some(59));
     assert_eq!(code_drawn(&r, &state).as_deref(), Some("287082"));
     assert_eq!(totp_work(), 1);
-    // The clock's second moves on inside the period: the same code, no more work.
-    tick(&r, &mut state, Some(59));
-    let _ = page(&r, &state);
-    assert_eq!(totp_work(), 1);
+    // The clock's second moves on inside the period: the same code, the seconds left follow it,
+    // no more work.
+    let mut state = on_page(&r, r.code, Some(31));
+    assert!(page(&r, &state).0.contains(&"29 seconds".to_owned()));
+    tick(&r, &mut state, Some(32));
+    assert!(page(&r, &state).0.contains(&"28 seconds".to_owned()));
+    assert_eq!(code_drawn(&r, &state).as_deref(), Some("287082"));
+    assert_eq!(totp_work(), 2);
     // The period turned: the code of RFC 4226's table for SHA-1 at 1111111109.
     tick(&r, &mut state, Some(1_111_111_109));
     assert_eq!(code_drawn(&r, &state).as_deref(), Some("081804"));
-    assert_eq!(totp_work(), 2);
+    assert_eq!(totp_work(), 3);
     // No checked clock: no code is worked out; the row leads to Set the time.
     forget_counts();
     let mut state = on_page(&r, r.code, None);

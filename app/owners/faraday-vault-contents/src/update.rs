@@ -552,11 +552,12 @@ fn cleared_qr(state: &mut State, (vault, record): (VaultId, usize), cx: &Ctx<'_>
     {
         return;
     }
-    let uri = store.lend(
+    let uri = store.reveal(
+        cx.compute,
         vault,
         record,
         faraday_vault::records::field::TOTP,
-        Reveal::VaultLent(faraday_keys::session::Part::Totp),
+        why,
     );
     if uri.is_empty() {
         return;

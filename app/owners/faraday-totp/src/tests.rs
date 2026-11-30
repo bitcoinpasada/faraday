@@ -108,14 +108,27 @@ fn cx_at(h: &Held, at: Option<u64>) -> Ctx<'_> {
     cx
 }
 
+/// Shows the screen and answers its gate as the device check does when nothing is held.
 fn show(h: &Held, state: &mut State, at: Option<u64>) -> Vec<Out> {
     let cx = cx_at(h, at);
-    seen(Totp::update(
+    let mut outs = seen(Totp::update(
         state,
         Msg::Show(vec![(h.id, Text::of("a.kdbx"))]),
         &cx,
     ))
-    .outs
+    .outs;
+    let gates: Vec<_> = outs
+        .iter()
+        .filter_map(|o| match o {
+            Out::Reveal(g) => Some(*g),
+            _ => None,
+        })
+        .collect();
+    outs.retain(|o| !matches!(o, Out::Reveal(_)));
+    for g in gates {
+        outs.extend(seen(Totp::update(state, Msg::Cleared(g), &cx)).outs);
+    }
+    outs
 }
 
 fn tick(h: &Held, state: &mut State, at: Option<u64>) {
@@ -228,6 +241,9 @@ fn no_code_is_worked_out_without_a_checked_clock() {
         Msg::Show(vec![(h.id, Text::of("a"))]),
         &cx,
     ));
+    if let Some(gate) = state.asked() {
+        let _ = seen(Totp::update(&mut state, Msg::Cleared(gate), &cx));
+    }
     assert!(!state.holds_a_code());
     // Once the clock is checked, the next second brings the codes.
     tick(&h, &mut state, Some(59));
@@ -385,4 +401,34 @@ fn a_row_opens_its_own_entry_under_a_search_and_an_edit_makes_the_rows_again() {
     // A vault that closes takes its rows.
     let _ = seen(Totp::update(&mut state, Msg::Closed(h.id), &cx));
     assert!(!state.is_up() && state.held.rows.is_empty());
+}
+
+/// Invariant: showing the codes asks the device check first and no code is made, kept or drawn before it answers; an answer for another gate makes none.
+/// Regression: the codes screen worked out and drew every code with a capture or remote device held under the Devices sheet.
+/// Owner: app
+#[test]
+fn no_code_is_made_before_the_device_check_clears_the_show() {
+    let h = three();
+    let mut state = State::new();
+    let cx = cx_at(&h, Some(59));
+    let outs = seen(Totp::update(
+        &mut state,
+        Msg::Show(vec![(h.id, Text::of("a.kdbx"))]),
+        &cx,
+    ))
+    .outs;
+    let [Out::Reveal(gate)] = outs.as_slice() else {
+        panic!("one gate asked")
+    };
+    assert!(!state.holds_a_code() && state.held.rows.is_empty());
+    tick(&h, &mut state, Some(59));
+    assert!(state.held.rows.is_empty());
+    let _ = seen(Totp::update(
+        &mut state,
+        Msg::Cleared(faraday_kernel::Gate(gate.0 + 1)),
+        &cx,
+    ));
+    assert!(!state.holds_a_code());
+    let _ = seen(Totp::update(&mut state, Msg::Cleared(*gate), &cx));
+    assert!(state.holds_a_code());
 }

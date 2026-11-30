@@ -37,16 +37,34 @@ impl Feature for Vaults {
             Msg::Made(made) => made_vault(state, *made, cx),
             Msg::OpenFile(file, name) => open_file(state, file, name, cx),
             Msg::Contents(m) => {
+                // The form that Add an entry opened on the codes screen's behalf ends with its
+                // Save or Cancel: the codes screen is shown again, as `main` left it behind the
+                // form.
+                let ends = state.open.from_codes
+                    && matches!(
+                        m,
+                        faraday_vault_contents::Msg::Edited(..)
+                            | faraday_vault_contents::Msg::Press(
+                                faraday_vault_contents::Press::FormCancel
+                            )
+                    );
                 state
                     .contents
                     .know(locked_vaults(state, cx), state.open.moved().to_vec());
-                let reader = Reader {
-                    open: &state.open,
-                    current: state.contents.current(),
+                let fx = {
+                    let reader = Reader {
+                        open: &state.open,
+                        current: state.contents.current(),
+                    };
+                    let cx = reading(cx, &reader);
+                    route::<VaultContents>(&mut state.contents, m, &cx)
+                        .lift(Msg::Contents, contents_out)
                 };
-                let cx = reading(cx, &reader);
-                route::<VaultContents>(&mut state.contents, m, &cx)
-                    .lift(Msg::Contents, contents_out)
+                if ends && !state.contents.form_is_up() {
+                    state.open.from_codes = false;
+                    return fx.and(open_codes(state, cx));
+                }
+                fx
             }
             Msg::Totp(m) => {
                 let reader = Reader {
@@ -520,18 +538,22 @@ fn totp_out(out: faraday_totp::Out) -> Route<Msg, Out> {
         faraday_totp::Out::OpenEntry(id, record) => Route::To(Msg::OpenEntry(id, record)),
         faraday_totp::Out::Add => Route::To(Msg::AddEntry),
         faraday_totp::Out::SetTime => Route::Drop,
+        // The device check's gate has no route out of the vault area yet (the device composite
+        // drops `Cleared`): no answer comes, so no code is made. It fails closed.
+        faraday_totp::Out::Reveal(_) => Route::Drop,
     }
 }
 
-/// The codes screen is shown over every vault open, each with the name its tab carries. What the
-/// contents page has on show goes off the screen first, so that no secret is held under it.
+/// The codes screen is shown over every vault open, each with the name its tab carries. The
+/// contents page is left first, as a change of page leaves it, so that no secret is held under the
+/// codes screen and none is missing when it is back.
 fn open_codes(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let reader = Reader {
         open: &state.open,
         current: state.contents.current(),
     };
     let reading = reading(cx, &reader);
-    let hid = VaultContents::notice(&mut state.contents, &Notice::Hide, &reading)
+    let hid = VaultContents::notice(&mut state.contents, &Notice::Left, &reading)
         .lift(Msg::Contents, contents_out);
     let each = state
         .open
@@ -577,11 +599,14 @@ fn add_entry(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         return Effects::none();
     };
     let left = Vaults::update(state, Msg::Totp(faraday_totp::Press::Back.into()), cx);
-    [C::Show(id), C::Press(P::AddKind(ENTRIES))]
+    let fx = [C::Show(id), C::Press(P::AddKind(ENTRIES))]
         .into_iter()
         .fold(left, |fx, m| {
             fx.and(Vaults::update(state, Msg::Contents(m), cx))
-        })
+        });
+    // Only a form that came up is the codes screen's to end.
+    state.open.from_codes = state.contents.form_is_up();
+    fx
 }
 
 /// The contents page's kind of entries.

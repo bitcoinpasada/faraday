@@ -1,4 +1,4 @@
-use faraday_kernel::Message;
+use faraday_kernel::{Gate, Message};
 use faraday_keys::vault::VaultId;
 use faraday_port::event::Key;
 use faraday_present::Pressed;
@@ -17,6 +17,8 @@ pub enum Msg {
     /// A vault was closed (its slot is gone): its rows go.
     #[withheld]
     Closed(VaultId),
+    /// The device check cleared the Show that asked for the codes (06 §7).
+    Cleared(Gate),
 }
 
 impl From<Press> for Msg {
@@ -33,6 +35,9 @@ pub enum Out {
     OpenEntry(VaultId, usize),
     /// "Set the time": the settings owner's page, opened first when no clock was checked.
     SetTime,
+    /// Showing the codes would show secrets: the device check answers `Cleared`; no code is made
+    /// before it.
+    Reveal(Gate),
     /// "Add an entry": the entry form of the vault last shown (Inside a vault's, which saves it).
     Add,
 }

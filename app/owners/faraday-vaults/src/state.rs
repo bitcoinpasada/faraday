@@ -45,6 +45,9 @@ pub struct Open {
     /// `moved`): the first must be sealed after the second, or the item is in neither file. Each
     /// pair goes when either vault closes.
     moved: Vec<(VaultId, VaultId)>,
+    /// The entry form up on the contents page came from the codes screen's Add an entry: the
+    /// codes screen is shown again when it is saved or cancelled.
+    pub(crate) from_codes: bool,
 }
 
 impl Open {
@@ -282,6 +285,7 @@ impl AtLock for Open {
         self.answers = 0;
         self.short.clear();
         self.moved.clear();
+        self.from_codes = false;
     }
 }
 

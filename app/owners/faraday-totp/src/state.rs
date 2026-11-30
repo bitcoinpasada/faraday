@@ -108,6 +108,12 @@ pub struct Place {
     /// The search box's text and whether typing goes to it.
     pub(crate) query: Text,
     pub(crate) typing: bool,
+    /// The device check cleared the Show: until then no code is made.
+    pub(crate) cleared: bool,
+    /// The gate the Show asked for, waiting for the device check.
+    pub(crate) waiting: Option<faraday_kernel::Gate>,
+    /// The gates asked for so far.
+    pub(crate) gates: u32,
 }
 
 impl AtLock for Place {
@@ -154,6 +160,11 @@ impl State {
             .filter(|(_, r)| want.is_empty() || r.title.as_str().to_lowercase().contains(&want))
             .map(|(i, _)| i)
             .collect()
+    }
+
+    /// The gate the screen's Show waits on, for the device check to answer.
+    pub fn asked(&self) -> Option<faraday_kernel::Gate> {
+        self.place.waiting
     }
 
     /// A code is held in clear.

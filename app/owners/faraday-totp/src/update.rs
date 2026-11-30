@@ -1,4 +1,5 @@
 use faraday_crypto::work::Work;
+use faraday_kernel::Gate;
 use faraday_kernel::shared::Changed;
 use faraday_kernel::{Carried, Ctx, Effects, FactsChanged, Feature, Notice, Public, View, vaults};
 use faraday_keys::session::{Part, Reveal};
@@ -32,7 +33,8 @@ impl Feature for Totp {
                 typed(state, key);
                 Effects::none()
             }
-            Msg::Show(each) => shown(state, each, cx),
+            Msg::Show(each) => shown(state, each),
+            Msg::Cleared(gate) => cleared(state, gate, cx),
             Msg::Closed(id) => {
                 state.place.each.retain(|e| e.0 != id);
                 if state.place.each.is_empty() {
@@ -77,18 +79,38 @@ fn leave(state: &mut State) {
     state.place.up = false;
     state.place.query.clear();
     state.place.typing = false;
+    state.place.cleared = false;
+    state.place.waiting = None;
 }
 
-/// The screen is shown over these vaults: the codes are worked out once. With no clock checked
-/// this power-on the person is sent to Set the time first (`main`'s `open_codes`).
-fn shown(state: &mut State, each: Vec<(VaultId, Text)>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+/// The screen is shown over these vaults: it asks the device check first (a capture or remote
+/// device held shows nothing) and no code is made before it answers.
+fn shown(state: &mut State, each: Vec<(VaultId, Text)>) -> Effects<Msg, Out> {
     state.held.clear();
     state.place.each = each;
     state.place.up = !state.place.each.is_empty();
     state.place.query.clear();
     state.place.typing = false;
+    state.place.cleared = false;
+    state.place.waiting = None;
+    if !state.place.up {
+        return Effects::none();
+    }
+    state.place.gates += 1;
+    let gate = Gate(state.place.gates);
+    state.place.waiting = Some(gate);
+    Effects::none().out(Out::Reveal(gate))
+}
+
+/// The device check cleared the Show: the codes are worked out once. With no clock checked this
+/// power-on the person is sent to Set the time first (`main`'s `open_codes`).
+fn cleared(state: &mut State, gate: Gate, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    if state.place.waiting.take_if(|w| *w == gate).is_none() || !state.place.up {
+        return Effects::none();
+    }
+    state.place.cleared = true;
     refresh(state, cx);
-    if state.place.up && cx.view.clock.checked().is_none() {
+    if cx.view.clock.checked().is_none() {
         return Effects::none().out(Out::SetTime);
     }
     Effects::none()
@@ -144,7 +166,7 @@ fn typed(state: &mut State, key: Key) {
 /// rows' codes up to date: each period of each entry is worked out once, the seconds left
 /// follow the clock, and a row made for a clock that was not known is made again once it is.
 fn refresh(state: &mut State, cx: &Ctx<'_>) {
-    if !state.place.up {
+    if !state.place.up || !state.place.cleared {
         state.held.clear();
         return;
     }
