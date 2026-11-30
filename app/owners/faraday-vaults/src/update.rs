@@ -6,7 +6,7 @@ use faraday_vault_contents::VaultContents;
 use faraday_vault_list::VaultList;
 use faraday_vault_unlock::VaultUnlock;
 
-use crate::state::OpenVault;
+use crate::state::{OpenVault, Reader};
 use crate::summaries::{Summary, hex_id};
 
 use crate::{Msg, Out, State, Vaults};
@@ -36,8 +36,14 @@ impl Feature for Vaults {
             Msg::Made(made) => made_vault(state, *made, cx),
             Msg::OpenFile(file, name) => open_file(state, file, name, cx),
             Msg::Contents(m) => {
-                route::<VaultContents>(&mut state.contents, m, cx).lift(Msg::Contents, contents_out)
+                let reader = Reader {
+                    open: &state.open,
+                    current: state.contents.current(),
+                };
+                let cx = reading(cx, &reader);
+                route::<VaultContents>(&mut state.contents, m, &cx).lift(Msg::Contents, contents_out)
             }
+            Msg::Edit(id, edit) => edit_vault(state, id, *edit, cx),
             Msg::Opened(opened) => kept(state, *opened, cx),
             Msg::Removed => Effects::none(),
             // The seal works on the store, which only this composite holds `&mut`.
@@ -73,7 +79,12 @@ impl Feature for Vaults {
         let list = VaultList::notice(&mut state.list, notice, cx).lift(Msg::List, list_out);
         let unlock =
             VaultUnlock::notice(&mut state.unlock, notice, cx).lift(Msg::Unlock, unlock_out);
-        let contents = VaultContents::notice(&mut state.contents, notice, cx)
+        let reader = Reader {
+            open: &state.open,
+            current: state.contents.current(),
+        };
+        let reading = reading(cx, &reader);
+        let contents = VaultContents::notice(&mut state.contents, notice, &reading)
             .lift(Msg::Contents, contents_out);
         closed.and(list).and(unlock).and(contents)
     }
@@ -86,6 +97,58 @@ impl Feature for Vaults {
     fn carry(state: &mut State, into: &mut Carried) {
         <faraday_vault_seal::VaultSeal as Feature>::carry(&mut state.seal, into);
     }
+}
+
+/// The context the composite's children update in: the same, with the open vaults read from
+/// this composite's own state, which the runtime cannot lend while it holds it `&mut`.
+fn reading<'a>(cx: &'a Ctx<'_>, vaults: &'a dyn faraday_kernel::vaults::Read) -> Ctx<'a> {
+    let v = &cx.view;
+    Ctx {
+        view: View {
+            session: v.session,
+            vaults,
+            settings: v.settings,
+            facts: v.facts,
+            mode: v.mode,
+            clock: faraday_kernel::Clock {
+                now_ms: v.clock.now_ms,
+                unix_secs: v.clock.unix_secs,
+                offset_secs: v.clock.offset_secs,
+                set: v.clock.set,
+                last_input_ms: v.clock.last_input_ms,
+            },
+            running: v.running,
+            started: v.started,
+        },
+        compute: cx.compute,
+    }
+}
+
+/// An edit of open vault `id` the contents page asked for: made on the store, counted as a change
+/// of the vault only where it was made (a refused edit leaves the vault unchanged, so a lock does
+/// not write it), and answered to the page. A change that cannot be sealed is named by the Lock
+/// sheet on the next read.
+fn edit_vault(
+    state: &mut State,
+    id: faraday_keys::vault::VaultId,
+    edit: faraday_vault_contents::Edit,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    let done = faraday_vault_contents::apply(
+        &mut state.open.store,
+        cx.compute,
+        cx.view.mode.network,
+        id,
+        edit,
+    );
+    if done.is_ok() {
+        state.open.edited(id);
+    }
+    Vaults::update(
+        state,
+        Msg::Contents(faraday_vault_contents::Msg::Edited(id, done)),
+        cx,
+    )
 }
 
 /// A vault a person's lock stopped at for want of memory is remembered with what it needs.
@@ -349,6 +412,8 @@ fn contents_out(out: faraday_vault_contents::Out) -> Route<Msg, Out> {
         // The device check's gate has no route out of the vault area yet (the device composite
         // drops `Cleared`): no answer comes, so no secret is shown. It fails closed.
         faraday_vault_contents::Out::Reveal(_) => Route::Drop,
+        // The store is this composite's: the edit is made here and the page told.
+        faraday_vault_contents::Out::Edit(id, edit) => Route::To(Msg::Edit(id, edit)),
         // Where another area opens (Explore, the backup, Convert, Wallets): the frame has no way
         // to open them from a vault yet, so none opens.
         faraday_vault_contents::Out::OpenKey(_)

@@ -69,10 +69,10 @@ impl<'s> Read<'s> {
 
     /// Practice's `faraday` chip is offered: only in Practice, never for a KeePass prompt (its
     /// minimum is a rule the sample is under), and only while this field and the other of a pair
-    /// are empty, so it never writes over what was typed.
+    /// are empty, so it never writes over what was typed. An entry's or a note's field has none.
     pub fn chip(&self) -> bool {
         self.practice
-            && self.state.kind() != Kind::Kdbx
+            && !matches!(self.state.kind(), Kind::Kdbx | Kind::Item)
             && self.text().is_empty()
             && !self.state.other_typed(self.which)
     }

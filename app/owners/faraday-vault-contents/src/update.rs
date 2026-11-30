@@ -6,6 +6,7 @@ use faraday_text::Text;
 use faraday_text::secret::SecretText;
 use faraday_vault::records::kind;
 
+use crate::editing;
 use crate::kinds;
 use crate::loading;
 use crate::msg::Secret;
@@ -19,6 +20,9 @@ pub enum Refusal {
     Stick(bool),
     /// The self-test has not passed.
     NoSelfTest,
+    /// A stick is attached: no field of an entry or a note takes typing. True where the medium
+    /// is a card.
+    Fields(bool),
 }
 
 impl Feature for VaultContents {
@@ -59,6 +63,11 @@ impl Feature for VaultContents {
             Msg::Worked(n, loaded) => return loading::worked(state, n, *loaded, cx),
             Msg::Added(n, done) => return loading::added(state, n, done, cx),
             Msg::Kept(n, name, done) => return loading::kept(state, n, name, done, cx),
+            Msg::Edited(id, done) => {
+                let fx = editing::edited(state, id, done, cx);
+                find(state, cx);
+                return fx;
+            }
         }
         Effects::none()
     }
@@ -80,6 +89,10 @@ impl Feature for VaultContents {
             Notice::Facts(FactsChanged::Sticks) => {
                 if !loading::takes_typing(&cx.view) {
                     state.loads.stick_arrived(cx);
+                    // No field of an entry or a note keeps what was typed with a stick in.
+                    if let Some(f) = state.forms.form.as_mut().filter(|f| f.holds_secrets()) {
+                        f.wipe(Some(cx));
+                    }
                 }
             }
             Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
@@ -89,7 +102,19 @@ impl Feature for VaultContents {
 
     /// Loading a key is allowed only once the self-test has passed and never with a stick in the
     /// way (`main`'s `may_load_keys`): the buttons that load are drawn as refused.
-    fn refuses(_state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
+    fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
+        // An entry's or a note's form takes no typing with a stick in the way (`stick::refuses`).
+        let fields = match msg {
+            Msg::Press(Press::Edit | Press::AddKind(2 | 3)) => true,
+            Msg::Press(Press::Add) => matches!(state.place.category, 2 | 3),
+            _ => false,
+        };
+        if fields && !loading::takes_typing(view) {
+            return Some(Refusal::Fields(matches!(
+                view.facts.medium,
+                faraday_port::values::Medium::SdCard
+            )));
+        }
         let loads = matches!(
             msg,
             Msg::Press(
@@ -119,6 +144,8 @@ impl Feature for VaultContents {
 fn leave(state: &mut State) {
     state.hide_secrets();
     state.loads.drop_all();
+    state.forms.drop_all();
+    state.place.saving = false;
     state.place.notes_ok = false;
     let p = &mut state.place;
     p.up = false;
@@ -148,6 +175,8 @@ fn opened(state: &mut State, id: VaultId, name: Text) {
 fn shown(state: &mut State, at: usize) {
     state.hide_secrets();
     state.loads.drop_prompt();
+    state.drop_form(None);
+    state.forms.trim = None;
     state.place.notes_ok = false;
     let p = &mut state.place;
     p.at = at;
@@ -163,6 +192,12 @@ fn closed(state: &mut State, id: VaultId) {
     let was = state.current();
     state.hide_secrets();
     state.loads.drop_prompt();
+    if state.forms.form.as_ref().is_some_and(|f| f.vault == id) {
+        state.drop_form(None);
+    }
+    if state.forms.trim.as_ref().is_some_and(|t| t.vault == id) {
+        state.forms.trim = None;
+    }
     let p = &mut state.place;
     p.each.retain(|e| e.0 != id);
     if p.each.is_empty() {
@@ -192,10 +227,27 @@ fn find(state: &mut State, cx: &Ctx<'_>) {
         return;
     }
     let mut keys = Vec::new();
+    let mut with_wallet = Vec::new();
+    // The fingerprints the vault's wallets name, parsed once for this version of the vault.
+    let wallets: Vec<_> = store
+        .records(id)
+        .of(kind::WALLET)
+        .filter_map(|(_, w)| w.public_text(faraday_vault::records::field::WALLET))
+        .filter_map(|t| faraday_intake::wallet::read_wallet(cx.compute, t).ok())
+        .flat_map(|p| {
+            p.keys()
+                .iter()
+                .filter_map(|k| k.fingerprint())
+                .collect::<Vec<_>>()
+        })
+        .collect();
     for (i, r) in store.records(id).of(kind::KEY) {
         let Some((fp, _)) = key_identity(cx.compute, cx.view.mode.network, r) else {
             continue;
         };
+        if wallets.contains(&fp) {
+            with_wallet.push(i);
+        }
         keys.push((
             i,
             Text::formatted(format_args!("{fp}")),
@@ -205,6 +257,7 @@ fn find(state: &mut State, cx: &Ctx<'_>) {
     state.place.found = Found {
         vault: Some((id, version)),
         keys,
+        with_wallet,
     };
 }
 
@@ -218,6 +271,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         }
         Press::Kind(k) => {
             if k < kinds::KINDS.len() {
+                state.drop_form(Some(cx));
                 state.hide_secrets();
                 state.loads.drop_prompt();
                 state.place.category = k;
@@ -230,6 +284,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         }
         Press::Item(i) => choose(state, i, cx),
         Press::ItemBack => {
+            state.drop_form(Some(cx));
             state.hide_secrets();
             state.loads.drop_prompt();
             state.place.item = None;
@@ -247,6 +302,19 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             state.loads.drop_prompt();
         }
         Press::Back => leave(state),
+        Press::Add
+        | Press::AddKind(_)
+        | Press::Edit
+        | Press::Rename
+        | Press::FormFocus(_)
+        | Press::FormEye
+        | Press::FormSave
+        | Press::FormCancel
+        | Press::HoldDelete
+        | Press::ToggleLoad
+        | Press::TrimAsk(_)
+        | Press::TrimGo
+        | Press::TrimCancel => return editing::pressed(state, press, cx),
         Press::LoadTick(_)
         | Press::LoadPassphrase(..)
         | Press::LoadTickAll
@@ -386,6 +454,10 @@ fn cleared(state: &mut State, gate: Gate, cx: &Ctx<'_>) {
 
 /// A key typed in the search box. Every change to the query drops the chosen item.
 fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    // A form up over the page takes every key.
+    if state.is_up() && state.forms.form.is_some() {
+        return editing::typed(state, key, cx);
+    }
     // A passphrase being typed for a load takes the keys, by its own rule; Enter loads.
     if state.is_up() && state.prompt_shown() {
         if key == Key::Enter {

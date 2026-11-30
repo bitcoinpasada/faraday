@@ -5,6 +5,7 @@ use faraday_text::Text;
 use faraday_text::secret::SecretText;
 use faraday_vault::records::{field, kind};
 
+use crate::form::Forms;
 use crate::load::{Load, PassSeeds, Run};
 use crate::msg::Secret;
 use faraday_pass_field::State as PassField;
@@ -29,6 +30,8 @@ pub struct Place {
     /// What a form, a prompt, a saving panel or a signing page puts over the item: while it is
     /// up no secret is on show (`area.rs:1258-1271`).
     pub(crate) aside: bool,
+    /// Add's panel of what the session can save (a key or a wallet) is up in the kind shown.
+    pub(crate) saving: bool,
     /// What costly work found about the shown vault's records, for the frame.
     pub(crate) found: Found,
     /// An eye pressed and waiting for the device check to clear it (`devices.rs:~598-643`).
@@ -55,6 +58,9 @@ pub(crate) struct Waiting {
 pub(crate) struct Found {
     pub(crate) vault: Option<(VaultId, u64)>,
     pub(crate) keys: Vec<(usize, Text, Option<usize>)>,
+    /// The key records that are seeds of a wallet of the same vault: they load with the wallet and
+    /// have no setting of their own (F62).
+    pub(crate) with_wallet: Vec<usize>,
 }
 
 impl Found {
@@ -250,6 +256,9 @@ pub struct State {
     pub(crate) secrets: Secrets,
     #[lock(kept)]
     pub(crate) loads: Loads,
+    /// The form and the Trim dialog: what is typed in them is wiped at a lock.
+    #[lock(kept)]
+    pub(crate) forms: Forms,
 }
 
 impl State {
@@ -258,6 +267,7 @@ impl State {
             place: Place::default(),
             secrets: Secrets::default(),
             loads: Loads::default(),
+            forms: Forms::default(),
         }
     }
 
@@ -304,22 +314,29 @@ impl State {
 
     /// Whether a secret is on show, or a passphrase is typed (for a test and the Lock sheet).
     pub fn holds_a_secret(&self) -> bool {
-        self.secrets.any() || AtLock::holds(&self.loads).typed
+        self.secrets.any() || AtLock::holds(&self.loads).typed || AtLock::holds(&self.forms).typed
     }
 
     /// Whether the Load sheet, or the sheet of seeds kept with no passphrase, is up.
     pub fn sheet_is_up(&self) -> bool {
-        self.loads.sheet.is_some() || self.loads.pass_seeds.is_some()
+        self.loads.sheet.is_some() || self.loads.pass_seeds.is_some() || self.forms.trim.is_some()
     }
 
-    /// A form, a prompt, a saving panel or signing is up over the item: the page shows no secret.
-    /// The page that opens one calls this when it is built; until then only a test does.
-    #[cfg(test)]
+    /// A form, a saving panel or signing is up over the item: the page shows no secret. The one
+    /// place `Place::aside` is set. (A prompt is read by `secrets_allowed` as it stands.)
     pub(crate) fn set_aside(&mut self, aside: bool) {
         self.place.aside = aside;
         if aside {
             self.hide_secrets();
         }
+    }
+
+    /// The form, or Add's panel, is given up: what was typed in the form is wiped, and nothing is
+    /// put over the item.
+    pub(crate) fn drop_form(&mut self, cx: Option<&faraday_kernel::Ctx<'_>>) {
+        self.forms.close_form(cx);
+        self.place.saving = false;
+        self.place.aside = false;
     }
 
     /// A passphrase typed for a load is on the screen it was asked on: keys go to it only there.

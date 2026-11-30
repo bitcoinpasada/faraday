@@ -243,6 +243,36 @@ impl State {
     }
 }
 
+/// What the vault composite's own children read of it while it updates: the runtime lends a
+/// composite's own update the empty readers (it holds the state `&mut`), so its children read the
+/// open vaults through this, from the same fields.
+pub(crate) struct Reader<'a> {
+    pub(crate) open: &'a Open,
+    pub(crate) current: Option<VaultId>,
+}
+
+impl vaults::Read for Reader<'_> {
+    fn open(&self) -> &OpenVaults {
+        &self.open.store
+    }
+
+    fn current(&self) -> Option<VaultId> {
+        self.current
+    }
+
+    fn edits(&self) -> Edits {
+        Edits::NONE
+    }
+
+    fn lock_blocks(&self) -> &[LockBlock] {
+        &self.open.blocks
+    }
+
+    fn seal_answers(&self) -> usize {
+        self.open.answers
+    }
+}
+
 impl vaults::Read for State {
     fn open(&self) -> &OpenVaults {
         &self.open.store

@@ -23,6 +23,16 @@ pub const PASS_SHEET: Anchor = Anchor {
     scope: "vault-contents.PassSeeds",
     n: 1,
 };
+/// The dialog that asks before a seed's codex32 set or BIP-85 origin is taken off.
+pub const TRIM_SHEET: Anchor = Anchor {
+    scope: "vault-contents.Trim",
+    n: 3,
+};
+/// The hold that deletes the record shown.
+pub const DELETE_HOLD: Anchor = Anchor {
+    scope: "vault-contents.DeleteHold",
+    n: 4,
+};
 /// Where the sheets' scroll stands.
 const SCROLL: Anchor = Anchor {
     scope: "vault-contents.SheetScroll",
@@ -86,6 +96,9 @@ pub fn sheet<'s>(
     show: &Show<'s>,
 ) -> Option<(Anchor, DialogModel<'s, Press>)> {
     let s = show.strings();
+    if state.forms.trim.is_some() {
+        return Some((TRIM_SHEET, trim_sheet(state, view, s)));
+    }
     if state.loads.pass_seeds.is_some() {
         return Some((PASS_SHEET, pass_seeds(state, view, s)));
     }
@@ -94,6 +107,47 @@ pub fn sheet<'s>(
         .sheet
         .as_ref()
         .map(|_| (LOAD_SHEET, load_sheet(state, view, s)))
+}
+
+/// The Trim dialog: what is removed, from which vault, and that copies sealed before still hold
+/// it (`trim::draw`).
+fn trim_sheet<'s>(
+    state: &'s State,
+    view: &View<'s>,
+    s: &'static Strings,
+) -> DialogModel<'s, Press> {
+    let Some(t) = state.forms.trim.as_ref() else {
+        return dialog(Vec::new(), Vec::new(), None);
+    };
+    let name = crate::present::vault_name(state, view, t.vault);
+    let (title, line) = if t.field == faraday_vault::records::field::KEY_CODEX32 {
+        (s.vault_trim_codex32, s.vault_trim_codex32_line)
+    } else {
+        (s.vault_trim_child, s.vault_trim_child_line)
+    };
+    let body = vec![
+        Block::Headline(Shown::plain(title)),
+        Block::Heading(Shown::made(Text::fill(line, &[&name, &name]))),
+    ];
+    let foot = vec![
+        button(
+            state,
+            view,
+            s.vault_copy_cancel,
+            Style::Tonal,
+            Press::TrimCancel,
+            true,
+        ),
+        button(
+            state,
+            view,
+            s.vault_trim_go,
+            Style::Filled,
+            Press::TrimGo,
+            true,
+        ),
+    ];
+    dialog(body, foot, Some(Press::TrimCancel))
 }
 
 fn dialog<'s>(

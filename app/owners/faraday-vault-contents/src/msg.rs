@@ -7,6 +7,8 @@ use faraday_keys::vault::VaultId;
 use faraday_port::event::Key;
 use faraday_present::Pressed;
 
+use crate::edit::{Done, Edit, Refused as EditRefused};
+
 #[derive(Message)]
 pub enum Msg {
     Press(Press),
@@ -42,6 +44,10 @@ pub enum Msg {
     /// The session's answer to the wallet of this name in load `n`.
     #[withheld]
     Kept(u32, faraday_text::Text, Result<WalletId, Refusal>),
+    /// What came of the edit of this vault the page handed up (`Out::Edit`): sent by the vault
+    /// composite, which made it.
+    #[withheld]
+    Edited(VaultId, Result<Done, EditRefused>),
 }
 
 impl From<Press> for Msg {
@@ -63,6 +69,10 @@ pub enum Out {
     Convert(Fingerprint),
     /// "Open in Wallets": the wallet the record loaded, or already held.
     OpenWallet(WalletId),
+    /// An edit of this open vault, for the vault composite to make and count. It may hold typed
+    /// secrets, so it is withheld.
+    #[withheld]
+    Edit(VaultId, Box<Edit>),
 }
 
 /// A secret of a record, behind an eye.
@@ -129,4 +139,26 @@ pub enum Press {
     Convert,
     /// The wallet's page: the wallet in Wallets.
     OpenWallet,
+    /// Add an item of the kind shown: its form, or the panel of what the session can save.
+    Add,
+    /// Add an item of this kind (an index of the kinds), as the empty vault's buttons do.
+    AddKind(usize),
+    /// Edit the entry or note shown.
+    Edit,
+    /// Rename the vault.
+    Rename,
+    /// The box of the form's `n`th field: typing goes to it.
+    FormFocus(usize),
+    /// The eye of the form's secret fields.
+    FormEye,
+    FormSave,
+    FormCancel,
+    /// Delete the record shown: acts when held.
+    HoldDelete,
+    /// The key or wallet shown loads at unlock, or no longer does.
+    ToggleLoad,
+    /// Ask before taking this field (`KEY_CODEX32` or `KEY_CHILD`) off the seed shown.
+    TrimAsk(u8),
+    TrimGo,
+    TrimCancel,
 }

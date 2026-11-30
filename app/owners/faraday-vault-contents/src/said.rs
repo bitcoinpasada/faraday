@@ -91,6 +91,17 @@ pub enum Said {
     },
     /// A passphrase gave a key that is not one the wallet lacks.
     NotAKey { got: Fingerprint, wallet: Text },
+    /// An entry or a note was saved, new or as it was edited.
+    Saved { note: bool, was: bool },
+    /// The vault's name is this (`Renamed`), or was taken away (`NameRemoved`).
+    Renamed(Text),
+    NameRemoved,
+    /// The record was taken out of the vault.
+    Deleted,
+    /// The codex32 set (`true`) or the BIP-85 origin (`false`) was taken off a seed.
+    Trimmed(bool),
+    /// The vault changed under the Trim dialog, or the seed lacks the field: nothing was removed.
+    TrimRefused,
 }
 
 fn counts(s: &Strings, keys: usize, wallets: usize, from: &Text) -> Option<Text> {
@@ -153,6 +164,21 @@ impl Worded for Said {
                 s.pass_seeds_not_a_key,
                 &[&crate::load::fp_text(*got), wallet],
             ),
+            Said::Saved { note, was } => Text::of(match (note, was) {
+                (true, true) => s.vault_note_saved,
+                (true, false) => s.vault_note_added,
+                (false, true) => s.vault_entry_saved,
+                (false, false) => s.vault_entry_added,
+            }),
+            Said::Renamed(name) => Text::fill(s.vault_renamed_to, &[name]),
+            Said::NameRemoved => Text::of(s.vault_name_removed),
+            Said::Deleted => Text::of(s.vaults_deleted_toast),
+            Said::Trimmed(codex32) => Text::of(if *codex32 {
+                s.vault_trimmed_codex32
+            } else {
+                s.vault_trimmed_child
+            }),
+            Said::TrimRefused => Text::of(s.vault_trim_refused),
         };
         Line::Filled(text)
     }

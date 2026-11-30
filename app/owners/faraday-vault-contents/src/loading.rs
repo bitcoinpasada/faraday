@@ -36,7 +36,11 @@ pub(crate) fn offer(state: &mut State, id: VaultId, cx: &Ctx<'_>) -> Effects<Msg
         _ => &[],
     };
     let s = &faraday_strings::EN;
-    state.loads.sheet = Load::open(cx.compute, &cx.view, id, &state.place.each, found, s);
+    // A vault with nothing to load leaves another vault's sheet as it is (`main`'s
+    // `load_sheet_offer` returns false and shows nothing).
+    if let Some(sheet) = Load::open(cx.compute, &cx.view, id, &state.place.each, found, s) {
+        state.loads.sheet = Some(sheet);
+    }
     Effects::none()
 }
 
@@ -598,6 +602,8 @@ pub(crate) fn offer_seeds(state: &mut State, wallet: WalletId, cx: &Ctx<'_>) -> 
         }
     }
     if !seeds.is_empty() {
+        // The list is drawn over the page: a key page's own prompt under it takes no keys.
+        state.loads.drop_prompt();
         state.loads.pass_seeds = Some(PassSeeds {
             wallet_name: w.name.clone(),
             missing,

@@ -3,13 +3,15 @@ use faraday_keys::session::{Part, Reveal};
 use faraday_keys::vault::{OpenVaults, RecordView, VaultId};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, FieldModel, Offered, RowModel, Shown, Style,
+    ButtonModel, CautionModel, CautionSize, FieldModel, HoldModel, HoldTone, Offered, RowModel,
+    Shown, Style,
 };
 use faraday_present::{Present, offer};
 use faraday_strings::Strings;
 use faraday_text::Text;
 use faraday_vault::records::{field, kind};
 
+use crate::form_page;
 use crate::kinds;
 use crate::msg::Secret;
 use crate::{Model, Msg, Press, Refusal, State, VaultContents};
@@ -27,6 +29,14 @@ impl Worded for Refusal {
                 }],
             )),
             Refusal::NoSelfTest => Line::Fixed(s.vault_load_after_selftest),
+            Refusal::Fields(card) => Line::Filled(Text::fill(
+                s.vaults_fields_with_stick,
+                &[if *card {
+                    s.medium_card_or_stick_inline
+                } else {
+                    s.medium_stick_inline
+                }],
+            )),
         }
     }
 }
@@ -108,10 +118,12 @@ impl Present for VaultContents {
                 .collect();
             blocks.push(Block::Rows(tabs));
         }
-        blocks.push(Block::Heading(Shown::made(
-            p.each.get(p.at).map(|e| e.1.clone()).unwrap_or_default(),
-        )));
-        head(view, id, s, &mut blocks);
+        blocks.push(Block::Heading(Shown::made(vault_name(state, view, id))));
+        if let Some(form) = state.forms.form.as_ref().filter(|f| f.vault == id) {
+            form_page::page(state, view, form, s, &mut blocks);
+            return Model(Content(blocks));
+        }
+        head(state, view, id, s, &mut blocks);
         match p.item {
             Some(i) => item(state, view, id, i, s, &mut blocks),
             None => list(state, view, id, s, &mut blocks),
@@ -127,9 +139,45 @@ impl Present for VaultContents {
     }
 }
 
-/// Why the vault is read-only, and how many of its items this device could not read.
-fn head(view: &View<'_>, id: VaultId, s: &'static Strings, blocks: &mut Vec<Block<'_, Press>>) {
+/// The name the vault shows: its label where it has one, else the file it was opened from.
+pub(crate) fn vault_name(state: &State, view: &View<'_>, id: VaultId) -> Text {
+    view.vaults
+        .open()
+        .records(id)
+        .of(kind::SLOT_LABEL)
+        .find_map(|(_, r)| r.public_text(field::LABEL))
+        .filter(|l| !l.is_empty())
+        .map(Text::of)
+        .or_else(|| {
+            state
+                .place
+                .each
+                .iter()
+                .find(|e| e.0 == id)
+                .map(|e| e.1.clone())
+        })
+        .unwrap_or_default()
+}
+
+/// Rename, where the vault may be changed; and why the vault is read-only, and how many of its
+/// items this device could not read.
+fn head<'s>(
+    state: &State,
+    view: &View<'s>,
+    id: VaultId,
+    s: &'static Strings,
+    blocks: &mut Vec<Block<'s, Press>>,
+) {
     let store = view.vaults.open();
+    if store.read_only(id).is_none() && state.place.item.is_none() {
+        blocks.push(Block::Buttons(vec![button(
+            state,
+            view,
+            s.vault_rename,
+            Style::Text,
+            Press::Rename,
+        )]));
+    }
     if let Some(why) = store.read_only(id) {
         let line = match why {
             faraday_vault::kdbx::items::ReadOnly::Newer(_) => s.vault_read_only_newer,
@@ -189,6 +237,7 @@ fn list<'s>(
         })
         .collect();
     blocks.push(Block::Rows(kinds_shown));
+    add_rows(state, view, id, s, blocks);
     if kinds::searchable(p.category) {
         blocks.push(Block::Field(FieldModel {
             label: Some(Shown::plain(match p.category {
@@ -227,6 +276,53 @@ fn list<'s>(
         })
         .collect();
     blocks.push(Block::Rows(rows));
+}
+
+/// What adds to the vault, where it may be changed: a button for each kind that holds nothing
+/// yet in an empty vault, and Add for the kind shown. A key or a wallet put up the panel of what
+/// the session can save; a GPG key and Secure Boot keys are made by their flows.
+fn add_rows<'s>(
+    state: &State,
+    view: &View<'s>,
+    id: VaultId,
+    s: &'static Strings,
+    blocks: &mut Vec<Block<'s, Press>>,
+) {
+    let store = view.vaults.open();
+    if store.read_only(id).is_some() || state.place.item.is_some() {
+        return;
+    }
+    let label = |k: usize| match k {
+        0 => s.vault_save_a_bitcoin,
+        1 => s.vault_save_a_wallet,
+        2 => s.vault_add_an_entry,
+        3 => s.vault_add_a_note,
+        4 => s.vault_make_a_gpg_key,
+        _ => s.vault_make_secure_boot,
+    };
+    let empty = (0..kinds::KINDS.len()).all(|k| kinds::count(store, id, k) == 0);
+    if empty {
+        let each = (0..kinds::KINDS.len())
+            .filter(|k| !matches!(k, 4 | 5))
+            .map(|k| button(state, view, label(k), Style::Tonal, Press::AddKind(k)))
+            .collect();
+        blocks.push(Block::Buttons(each));
+        return;
+    }
+    let k = state.place.category;
+    if !matches!(k, 4 | 5) {
+        blocks.push(Block::Buttons(vec![button(
+            state,
+            view,
+            label(k),
+            Style::Tonal,
+            Press::Add,
+        )]));
+    }
+    if state.place.saving {
+        // What the session holds that can be saved comes with the keep choices.
+        blocks.push(Block::Heading(Shown::plain(label(k))));
+    }
 }
 
 /// An item's title and its line. A note's title is its first line, up to 40 characters, with
@@ -528,6 +624,9 @@ fn item<'s>(
         )])),
         _ => {}
     }
+    if store.read_only(id).is_none() {
+        edit_actions(state, view, (id, i), r, s, blocks);
+    }
     blocks.push(Block::Buttons(vec![button(
         state,
         view,
@@ -535,6 +634,76 @@ fn item<'s>(
         Style::Text,
         Press::ItemBack,
     )]));
+}
+
+/// What changes the record shown, where the vault may be changed: Edit for an entry or a note,
+/// Load at unlock for a key (not one that loads with a wallet of this vault, F62) or a wallet,
+/// Remove for a seed's codex32 set and BIP-85 origin, and Delete, which acts when held.
+fn edit_actions<'s>(
+    state: &State,
+    view: &View<'s>,
+    (id, i): (VaultId, usize),
+    r: RecordView<'_>,
+    s: &'static Strings,
+    blocks: &mut Vec<Block<'s, Press>>,
+) {
+    if state.forms.form.is_some() {
+        return;
+    }
+    let mut actions = Vec::new();
+    match r.kind() {
+        kind::ENTRY | kind::NOTE => {
+            actions.push(button(state, view, s.vault_edit, Style::Tonal, Press::Edit));
+        }
+        _ => {}
+    }
+    let version = view.vaults.open().version(id);
+    let alone = r.kind() == kind::WALLET
+        || (r.kind() == kind::KEY
+            && state.place.found.vault == Some((id, version))
+            && !state.place.found.with_wallet.contains(&i));
+    if alone {
+        actions.push(button(
+            state,
+            view,
+            if r.loads_at_unlock() {
+                s.vault_dont_load_at_unlock
+            } else {
+                s.vault_load_at_unlock
+            },
+            Style::Text,
+            Press::ToggleLoad,
+        ));
+    }
+    if r.kind() == kind::KEY {
+        if r.has(field::KEY_CODEX32) {
+            actions.push(button(
+                state,
+                view,
+                s.vault_trim_codex32,
+                Style::Text,
+                Press::TrimAsk(field::KEY_CODEX32),
+            ));
+        }
+        if r.has(field::KEY_CHILD) {
+            actions.push(button(
+                state,
+                view,
+                s.vault_trim_child,
+                Style::Text,
+                Press::TrimAsk(field::KEY_CHILD),
+            ));
+        }
+    }
+    if !actions.is_empty() {
+        blocks.push(Block::Buttons(actions));
+    }
+    blocks.push(Block::Hold(HoldModel {
+        label: Shown::plain(s.vault_hold_to_delete),
+        tone: HoldTone::Error,
+        id: crate::sheets::DELETE_HOLD,
+        offered: gate(state, view, Press::HoldDelete),
+    }));
 }
 
 /// A key record's page says whether the session holds it, and leads on: Load, Load with a

@@ -21,6 +21,9 @@ pub enum Kind {
     Kdbx,
     /// A Bitcoin Core wallet's passphrase: any non-control character, 1024 bytes.
     CoreWallet,
+    /// A secret field of a vault's entry or note (a password, notes, a TOTP secret, a note's
+    /// text): any non-control character, no most.
+    Item,
 }
 
 impl Kind {
@@ -28,7 +31,9 @@ impl Kind {
     pub(crate) fn takes(self, c: char) -> bool {
         match self {
             Kind::Bip39 | Kind::KefMake | Kind::Lightning => (' '..='~').contains(&c),
-            Kind::KefRead | Kind::Vault | Kind::Kdbx | Kind::CoreWallet => !c.is_control(),
+            Kind::KefRead | Kind::Vault | Kind::Kdbx | Kind::CoreWallet | Kind::Item => {
+                !c.is_control()
+            }
         }
     }
 
@@ -38,7 +43,7 @@ impl Kind {
             Kind::Bip39 => Some(faraday_bip::bip39::MAX_PASSPHRASE_BYTES),
             Kind::KefMake => Some(faraday_keys::kef::PASSPHRASE_MAX),
             Kind::CoreWallet => Some(1024),
-            Kind::KefRead | Kind::Lightning | Kind::Vault | Kind::Kdbx => None,
+            Kind::KefRead | Kind::Lightning | Kind::Vault | Kind::Kdbx | Kind::Item => None,
         }
     }
 }

@@ -27,6 +27,10 @@ pub enum Msg {
     Removed,
     #[withheld]
     Given(ChangeId, AnyChange),
+    /// An edit of an open vault the contents page asked for: made here, where the store is, and
+    /// counted.
+    #[withheld]
+    Edit(faraday_keys::vault::VaultId, Box<faraday_vault_contents::Edit>),
 }
 
 impl From<Press> for Msg {
