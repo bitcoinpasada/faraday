@@ -42,6 +42,9 @@ pub enum Msg {
     /// The chosen key file's bytes, from Files, for the press whose ticket this is.
     #[withheld]
     KeyRead(u32, Result<Bytes, faraday_keys::Refusal>),
+    /// The chosen key file's bytes again, for the made vault's one unlock.
+    #[withheld]
+    KeyAgain(Result<Bytes, faraday_keys::Refusal>),
     /// The chosen key file left Files: nothing is left to do.
     Removed,
 }

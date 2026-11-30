@@ -66,7 +66,11 @@ pub struct State {
     pub(crate) owed: u8,
     /// The vault a job runs on, until its answer comes (a stale one is dropped).
     #[lock(public)]
-    pub(crate) running: Option<FileId>,
+    pub(crate) running: Option<(u32, FileId)>,
+    /// The last ticket given to a job: each job's answer carries its own, so an abandoned one is
+    /// never taken for a later pick's.
+    #[lock(public)]
+    pub(crate) ticket: u32,
     /// What this computer had free at the press, MiB.
     #[lock(public)]
     pub(crate) free_mib: Option<u32>,
@@ -93,6 +97,7 @@ impl State {
             stage: Stage::Idle,
             owed: 0,
             running: None,
+            ticket: 0,
             free_mib: None,
             used_made: false,
             tried: false,
@@ -123,6 +128,14 @@ impl State {
         self.tried = false;
         self.used_made = false;
         self.problem = None;
+    }
+
+    /// The page is left or Back is pressed: as `drop_all`, and a job still running is abandoned at
+    /// once (`main`'s Back made its answer stale and ended the busy state); its answer is dropped
+    /// by its ticket.
+    pub(crate) fn abandon(&mut self) {
+        self.drop_all();
+        self.running = None;
     }
 
     /// An unlock ends where it stands, the page kept: what the press read is dropped.

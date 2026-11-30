@@ -224,7 +224,7 @@ fn a_page_left_keeps_nothing_and_a_stale_answer_is_dropped() {
     typed(&mut state, "abc", &view);
     let cx = view.ctx();
     state.pending.phrase = Some(SecretText::of("abc"));
-    state.running = Some(FileId::minted(1));
+    state.running = Some((1, FileId::minted(1)));
     state.stage = Stage::Job;
     let _ = seen(VaultUnlock::notice(&mut state, &Notice::Left, &cx));
     assert!(!state.holds_a_secret());
@@ -233,7 +233,7 @@ fn a_page_left_keeps_nothing_and_a_stale_answer_is_dropped() {
         StretchJob::open(vault_file().clone(), SecretText::of("abc")).run(test_compute());
     let fx = seen(VaultUnlock::update(
         &mut state,
-        Msg::Opened(Box::new(stretched)),
+        Msg::Opened(1, Box::new(stretched)),
         &cx,
     ));
     assert!(fx.outs.is_empty());
@@ -250,12 +250,12 @@ fn an_open_is_handed_up_and_a_wrong_passphrase_is_said() {
     for (phrase, works) in [("abd", false), ("abc", true)] {
         let mut state = picked(false);
         state.stage = Stage::Job;
-        state.running = Some(FileId::minted(1));
+        state.running = Some((1, FileId::minted(1)));
         let stretched =
             StretchJob::open(vault_file().clone(), SecretText::of(phrase)).run(test_compute());
         let fx = seen(VaultUnlock::update(
             &mut state,
-            Msg::Opened(Box::new(stretched)),
+            Msg::Opened(1, Box::new(stretched)),
             &cx,
         ));
         assert_eq!(fx.outs.len(), usize::from(works));
@@ -299,10 +299,10 @@ fn a_stick_put_in_meanwhile_refuses_the_answer() {
     let mut state = picked(true);
     state.stage = Stage::Job;
     state.used_made = true;
-    state.running = Some(FileId::minted(1));
+    state.running = Some((1, FileId::minted(1)));
     let fx = seen(VaultUnlock::update(
         &mut state,
-        Msg::Opened(Box::new(tried_with(7))),
+        Msg::Opened(1, Box::new(tried_with(7))),
         &cx,
     ));
     assert!(fx.outs.is_empty());
@@ -331,9 +331,10 @@ fn a_chosen_key_file_is_not_kept_as_the_made_one() {
     };
     start(&mut state, 5);
     assert!(state.tried && !state.used_made);
+    let t = state.ticket;
     let _ = seen(VaultUnlock::update(
         &mut state,
-        Msg::Opened(Box::new(tried_with(5))),
+        Msg::Opened(t, Box::new(tried_with(5))),
         &cx,
     ));
     assert!(matches!(
@@ -345,9 +346,10 @@ fn a_chosen_key_file_is_not_kept_as_the_made_one() {
     state.made_parts.0 = key(7);
     start(&mut state, 5);
     assert!(state.used_made);
+    let t = state.ticket;
     let _ = seen(VaultUnlock::update(
         &mut state,
-        Msg::Opened(Box::new(tried_with(7))),
+        Msg::Opened(t, Box::new(tried_with(7))),
         &cx,
     ));
     assert!(state.holds_made_parts());
@@ -386,7 +388,7 @@ fn a_made_vault_is_picked_while_busy() {
     let cx = view.ctx();
     let mut state = picked(false);
     state.stage = Stage::Job;
-    state.running = Some(FileId::minted(1));
+    state.running = Some((1, FileId::minted(1)));
     let open = |made, id| Open {
         file: FileId::minted(id),
         name: Text::of("b.kdbx"),
@@ -421,9 +423,12 @@ fn a_made_vault_is_picked_while_busy() {
     assert!(fx.asks.is_empty());
     let fx = seen(VaultUnlock::update(
         &mut state,
-        Msg::Opened(Box::new(
-            StretchJob::open(vault_file().clone(), SecretText::of("abc")).run(test_compute()),
-        )),
+        Msg::Opened(
+            1,
+            Box::new(
+                StretchJob::open(vault_file().clone(), SecretText::of("abc")).run(test_compute()),
+            ),
+        ),
         &cx,
     ));
     assert!(fx.outs.is_empty() && fx.jobs.is_empty());
@@ -431,33 +436,54 @@ fn a_made_vault_is_picked_while_busy() {
     assert!(state.picked().is_some_and(|p| p.made));
 }
 
-/// Invariant: after Back during a job, the list's Open picks the vault at once and its press waits for the old answer, which is dropped.
-/// Regression: the list's Open did nothing, without a word, until the job answered.
+/// Invariant: after Back during a job the page is free at once: the list's Open picks the vault and its press starts, and the abandoned job's answer is dropped by its ticket, never taken for the new pick's job, even for the same vault.
+/// Regression: after Back the page stayed busy, every press saying the vault unlocks, until the abandoned job ended.
 /// Owner: app
 #[test]
-fn an_open_after_back_during_a_job_is_taken() {
+fn an_open_after_back_during_a_job_is_taken_and_the_old_answer_is_dropped() {
     let view = ready_view();
     let cx = view.ctx();
     let mut state = picked(false);
     state.stage = Stage::Job;
-    state.running = Some(FileId::minted(1));
+    state.running = Some((1, FileId::minted(1)));
+    state.ticket = 1;
     let _ = seen(VaultUnlock::update(
         &mut state,
         Msg::Press(Press::Back),
         &cx,
     ));
-    let _ = seen(VaultUnlock::update(
+    assert!(!state.busy());
+    let open = |id| Open {
+        file: FileId::minted(id),
+        name: Text::of("a.kdbx"),
+        made: false,
+        parts: None,
+    };
+    let _ = seen(VaultUnlock::update(&mut state, Msg::Open(open(2)), &cx));
+    assert!(state.picked().is_some_and(|p| p.file == FileId::minted(2)));
+    assert!(!state.busy());
+    // The same vault again, and its own job running under the next ticket.
+    let _ = seen(VaultUnlock::update(&mut state, Msg::Open(open(1)), &cx));
+    state.stage = Stage::Job;
+    state.ticket = 2;
+    state.running = Some((2, FileId::minted(1)));
+    let opened = || {
+        Box::new(StretchJob::open(vault_file().clone(), SecretText::of("abc")).run(test_compute()))
+    };
+    let fx = seen(VaultUnlock::update(
         &mut state,
-        Msg::Open(Open {
-            file: FileId::minted(2),
-            name: Text::of("b.kdbx"),
-            made: false,
-            parts: None,
-        }),
+        Msg::Opened(1, opened()),
         &cx,
     ));
-    assert!(state.picked().is_some_and(|p| p.file == FileId::minted(2)));
-    assert!(state.busy());
+    assert!(fx.outs.is_empty());
+    assert!(state.busy() && state.stage == Stage::Job);
+    let fx = seen(VaultUnlock::update(
+        &mut state,
+        Msg::Opened(2, opened()),
+        &cx,
+    ));
+    assert_eq!(fx.outs.len(), 1);
+    assert!(!state.busy());
 }
 
 /// Invariant: what this computer has free is read again once the vault is held, and the job starts only on that answer.
@@ -517,30 +543,32 @@ fn the_open_s_limits_follow_the_free_memory() {
     assert!(run(None).error().is_none());
 }
 
-/// Invariant: while a press is under way or a job's answer is owed, only Back and the eye are taken; any other press is refused with one note, the vault is being unlocked, and changes nothing.
+/// Invariant: while a press is under way or a job's answer is owed, only Back is taken; any other press, the eye included, is refused with one note, "Unlocking the vault", and changes nothing.
 /// Regression: a press on a key file or on Unlock while the vault unlocked was dropped without a word.
 /// Owner: app
 #[test]
 fn a_press_while_the_vault_unlocks_gives_one_note() {
     use crate::Refusal;
+    use faraday_kernel::{Line, Worded};
     let view = ready_view();
     let mut state = picked(false);
     let cx = view.ctx();
     let key = Msg::Press(Press::KeyPick(FileId::minted(2), Text::of("k.key")));
     assert!(VaultUnlock::refuses(&state, &key, &cx.view).is_none());
     state.stage = Stage::Job;
-    state.running = Some(FileId::minted(1));
+    state.running = Some((1, FileId::minted(1)));
     for press in [
         Press::KeyPick(FileId::minted(2), Text::of("k.key")),
         Press::Unlock,
         Press::Pass(pass::Press::Box(pass::Which::First)),
+        Press::Pass(pass::Press::Eye),
     ] {
-        assert!(matches!(
-            VaultUnlock::refuses(&state, &Msg::Press(press), &cx.view),
-            Some(Refusal::Busy)
-        ));
+        let refused = VaultUnlock::refuses(&state, &Msg::Press(press), &cx.view);
+        let Some(refusal @ Refusal::Busy) = refused else {
+            panic!("a press while the vault unlocks is not refused");
+        };
+        let said = view.showing(|_, show| refusal.words(show));
+        assert!(matches!(said, Line::Filled(t) if t.as_str() == "Unlocking the vault"));
     }
-    for press in [Press::Back, Press::Pass(pass::Press::Eye)] {
-        assert!(VaultUnlock::refuses(&state, &Msg::Press(press), &cx.view).is_none());
-    }
+    assert!(VaultUnlock::refuses(&state, &Msg::Press(Press::Back), &cx.view).is_none());
 }

@@ -750,6 +750,13 @@ fn a_chosen_key_file_is_read_in_main_s_order_and_refused_as_main_refuses_it() {
         Problem::KeyFile(KeyFileError::Database),
         "k.key",
     );
+    refused(
+        Ok(Bytes::new(
+            b"<KeyFile><Meta><Version>1.0</Version></Meta></KeyFile>".to_vec(),
+        )),
+        Problem::KeyFile(KeyFileError::Damaged),
+        "k.key",
+    );
 
     // The memory is judged after the file: a good key file, a cost this computer cannot allocate.
     let mut state = choosing_key_file(&view);
@@ -769,16 +776,22 @@ fn a_chosen_key_file_is_read_in_main_s_order_and_refused_as_main_refuses_it() {
     );
     assert!(!state.busy() && !state.pending.holds().typed);
 
-    // A stale answer (a press the page was left from) is dropped with its bytes.
+    // The page left while the file is asked of Files: the answer is dropped with its bytes.
     let mut state = choosing_key_file(&view);
     let _ = pressed_go(&mut state, &view, Some(4000));
-    state.reading = None;
+    assert!(state.busy());
+    let _ = seen(VaultList::notice(
+        &mut state,
+        &faraday_kernel::Notice::Left,
+        &cx,
+    ));
+    assert!(!state.busy());
     let fx = seen(VaultList::update(
         &mut state,
         crate::Msg::KeyRead(1, Ok(Bytes::new(b"key file bytes".to_vec()))),
         &cx,
     ));
-    assert!(fx.changes.is_empty() && !state.pending.holds().typed);
+    assert!(fx.changes.is_empty() && !state.pending.holds().typed && !state.busy());
 }
 
 /// Invariant: a vault made with a key file chosen from Files is written under that key, comes to its one unlock holding that key (moved, never copied), and the file leaves Files only once the vault is kept; the key is gone at a lock and when the page is left.
@@ -841,7 +854,7 @@ fn a_vault_made_with_a_chosen_key_file_takes_its_key_and_the_file_leaves_files()
         16 + SEAL_RANDOM_LEN
     ])))));
     let mut fx = seen(VaultList::update(&mut state, msg, &cx));
-    assert!(state.pending.job_key.is_none() && state.pending.made_key.is_some());
+    assert!(state.pending.job_key.is_none() && !state.pending.holds().typed);
     assert_eq!(fx.jobs.len(), 1);
     let (_, msg) = faraday_app_test::work(fx.jobs.remove(0));
     let mut fx = seen(VaultList::update(&mut state, msg, &cx));
@@ -852,12 +865,33 @@ fn a_vault_made_with_a_chosen_key_file_takes_its_key_and_the_file_leaves_files()
         panic!("the change is not a put in the Outbox");
     };
     assert!(!put.secret && put.name.as_str().ends_with(".kdbx"));
+    // The vault is written under the key: its passphrase alone is refused, with the key it opens.
+    let file = put.bytes.expose().to_vec();
+    let open = |key: Option<&[u8]>| {
+        let job = faraday_keys::job::StretchJob::open(file.clone(), SecretText::of("abc"));
+        let job = match key {
+            Some(k) => job.keyed(faraday_keys::UnlockParts::read(Some(k)).unwrap()),
+            None => job,
+        };
+        job.run(faraday_app_test::test_compute()).error()
+    };
+    assert!(open(None).is_some());
+    assert!(open(Some(b"other key file")).is_some());
+    assert!(open(Some(b"key file bytes")).is_none());
     // Nothing leaves Files before the vault is kept.
     assert!(state.waiting.chosen == Some(FileId::minted(7)));
     let (msg, _) = reply(Done::Session(session::Done::PutOutbox(Ok(FileId::minted(
         2,
     )))));
-    let mut fx = seen(VaultList::update(&mut state, msg, &cx));
+    let fx = seen(VaultList::update(&mut state, msg, &cx));
+    // The key file is read again from Files for the vault's one unlock, as `main` did.
+    assert!(fx.outs.is_empty());
+    let mut fx = answered(
+        &mut state,
+        &view,
+        fx,
+        took(Ok(Bytes::new(b"key file bytes".to_vec()))),
+    );
     assert!(matches!(
         fx.outs.as_slice(),
         [Out::Made(made)] if made.parts.as_ref().is_some_and(faraday_keys::UnlockParts::has_key_file)

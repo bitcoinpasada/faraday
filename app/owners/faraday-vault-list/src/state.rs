@@ -88,16 +88,12 @@ pub(crate) struct Pending {
     pub(crate) phrase: Option<SecretText>,
     /// The chosen key file's key, for the job that writes the vault under it.
     pub(crate) job_key: Option<faraday_keys::UnlockParts>,
-    /// The same key, read once more for the vault's one unlock once it is made (F301): the key
-    /// file's key of a made vault is moved to Unlock, never copied.
-    pub(crate) made_key: Option<faraday_keys::UnlockParts>,
 }
 
 impl Pending {
     pub(crate) fn clear(&mut self) {
         self.phrase = None;
         self.job_key = None;
-        self.made_key = None;
     }
 }
 
@@ -105,7 +101,7 @@ impl AtLock for Pending {
     fn holds(&self) -> Holds {
         Holds {
             kept: false,
-            typed: self.phrase.is_some() || self.job_key.is_some() || self.made_key.is_some(),
+            typed: self.phrase.is_some() || self.job_key.is_some(),
             session: false,
             asks_first: None,
         }
@@ -130,6 +126,9 @@ pub(crate) struct Waiting {
     pub(crate) parts: Option<faraday_keys::UnlockParts>,
     /// The key file chosen from Files, which leaves Files once the vault is kept.
     pub(crate) chosen: Option<FileId>,
+    /// The made vault, kept while the chosen key file is read again from Files for its one unlock
+    /// (as `main` read it after the make): it holds no key until that answer.
+    pub(crate) made: Option<crate::Made>,
 }
 
 impl Waiting {
@@ -143,6 +142,7 @@ impl Waiting {
         self.file = None;
         self.parts = None;
         self.chosen = None;
+        self.made = None;
     }
 }
 

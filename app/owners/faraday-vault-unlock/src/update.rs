@@ -20,8 +20,8 @@ use crate::{Msg, Open, Opened, Out, Press, State, UNLOCK, VaultUnlock};
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
 pub enum Refusal {
-    /// A press is under way or a job's answer is owed: only Back and the eye are taken (A26),
-    /// and any other press says the vault is being unlocked.
+    /// A press is under way or a job's answer is owed: only Back is taken, as `main` took only
+    /// Back, Cancel and Lock, and any other press says the vault is being unlocked.
     Busy,
 }
 
@@ -44,7 +44,7 @@ impl Feature for VaultUnlock {
             Msg::Room(free) => room(state, free, cx),
             Msg::Vault(got) => vault_read(state, got, cx),
             Msg::KeyFile(got) => key_read(state, got, cx),
-            Msg::Opened(stretched) => opened(state, *stretched, cx),
+            Msg::Opened(ticket, stretched) => opened(state, ticket, *stretched, cx),
             Msg::Refused(problem) => {
                 state.problem = Some(problem);
                 state.stage = Stage::Idle;
@@ -63,7 +63,7 @@ impl Feature for VaultUnlock {
             // The page is not shown: the form, the copy and the key file are given up. A job in
             // flight is answered and dropped as stale (`opened`).
             Notice::Left => {
-                state.drop_all();
+                state.abandon();
             }
             Notice::Hide => faraday_kernel::AtLock::hide(&mut state.pass),
             // A stick arriving empties the passphrase and its copy (KEYS.md §2, "Transient
@@ -76,7 +76,7 @@ impl Feature for VaultUnlock {
 
     fn refuses(state: &State, msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
         match msg {
-            Msg::Press(Press::Back | Press::Pass(pass::Press::Eye)) => None,
+            Msg::Press(Press::Back) => None,
             Msg::Press(_) if state.busy() => Some(Refusal::Busy),
             _ => None,
         }
@@ -105,7 +105,7 @@ fn press_on(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
     // Nothing is pressed while a press is under way, but leaving.
     match press {
         Press::Back => {
-            state.drop_all();
+            state.abandon();
             return Effects::none().out(Out::Left);
         }
         _ if state.busy() => return Effects::none(),
@@ -327,12 +327,13 @@ fn room(state: &mut State, free: Option<u32>, cx: &Ctx<'_>) -> Effects<Msg, Out>
     let job = open_job(file, phrase, free, &cx.view.mode).keyed(parts);
     state.free_mib = free.or(state.free_mib);
     state.stage = Stage::Job;
-    state.running = Some(pick.file);
-    Effects::none().job(Job::new(UNLOCK, job, run).heavy())
+    state.ticket = state.ticket.wrapping_add(1);
+    state.running = Some((state.ticket, pick.file));
+    Effects::none().job(Job::new(UNLOCK, (state.ticket, job), run).heavy())
 }
 
-fn run(job: StretchJob, compute: &Compute) -> Msg {
-    Msg::Opened(Box::new(job.run(compute)))
+fn run((ticket, job): (u32, StretchJob), compute: &Compute) -> Msg {
+    Msg::Opened(ticket, Box::new(job.run(compute)))
 }
 
 /// The job that opens `file` under `passphrase`, with the memory it may take worked out from what
@@ -380,9 +381,19 @@ pub(crate) fn open_job(
 /// The job's answer. A stale one (the page left, the lock) is dropped and wiped as it drops; one
 /// a stick put in meanwhile is refused and gives the made key back; a failed open says why and
 /// keeps the key file for another try; an open that worked goes up to the vault area.
-fn opened(state: &mut State, mut stretched: Stretched, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    let ran = state.running.take();
-    if state.stage != Stage::Job || state.pick.as_ref().map(|p| p.file) != ran {
+fn opened(
+    state: &mut State,
+    ticket: u32,
+    mut stretched: Stretched,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    // Only the answer of the job the page still waits for is taken; Back already ended any other.
+    if state.running.is_some_and(|(t, _)| t == ticket) {
+        let ran = state.running.take().map(|(_, file)| file);
+        if state.stage != Stage::Job || state.pick.as_ref().map(|p| p.file) != ran {
+            return Effects::none();
+        }
+    } else {
         return Effects::none();
     }
     state.stage = Stage::Idle;

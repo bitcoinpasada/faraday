@@ -39,7 +39,7 @@ pub enum Msg {
     KeyFile(Result<Bytes, faraday_keys::Refusal>),
     /// The stretch run's answer.
     #[withheld]
-    Opened(Box<Stretched>),
+    Opened(u32, Box<Stretched>),
     /// The vault area could not keep the opened vault.
     #[withheld]
     Refused(Problem),

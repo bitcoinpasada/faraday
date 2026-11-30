@@ -57,6 +57,7 @@ impl Feature for VaultList {
             Msg::Made(stretched) => made(state, *stretched, cx),
             Msg::Put(stage, put) => put_in(state, stage, put.ok()),
             Msg::KeyRead(ticket, got) => key_read(state, ticket, got, cx),
+            Msg::KeyAgain(got) => key_again(state, got),
             Msg::Removed => Effects::none(),
         }
     }
@@ -66,6 +67,7 @@ impl Feature for VaultList {
             // No page of the feature is shown: the form is given up, a make in flight or not
             // (`leave_create`); the make then finds no form and is dropped.
             Notice::Left => {
+                state.reading = None;
                 state.create.drop_form();
                 state.pending.clear();
             }
@@ -371,14 +373,11 @@ fn key_read(
         form.error = Some(Problem::KeyGone);
         return Effects::none();
     };
-    // Read twice: the job takes one key and the made vault's unlock the other.
-    let read = |bytes: &Bytes| faraday_keys::UnlockParts::read(Some(bytes.expose()));
-    match (read(&bytes), read(&bytes)) {
-        (Ok(job), Ok(made)) => {
-            state.pending.job_key = Some(job);
-            state.pending.made_key = Some(made);
-        }
-        (Err(e), _) | (_, Err(e)) => {
+    // The vault's one unlock reads the file again from Files once the vault is made, as `main`
+    // did: only the job's key is held meanwhile.
+    match faraday_keys::UnlockParts::read(Some(bytes.expose())) {
+        Ok(job) => state.pending.job_key = Some(job),
+        Err(e) => {
             form.error = Some(Problem::KeyFile(e));
             return Effects::none();
         }
@@ -544,8 +543,6 @@ fn made(
     stretched: faraday_keys::job::Stretched,
     cx: &Ctx<'_>,
 ) -> Effects<Msg, Out> {
-    // The chosen key file's key, kept for the vault's one unlock: gone with the make that fails.
-    let made_key = state.pending.made_key.take();
     let Some(making) = state.making.take() else {
         return Effects::none();
     };
@@ -590,8 +587,9 @@ fn made(
             // key file drawn for it, the key, read once and moved.
             state.waiting.id = making.id;
             state.waiting.sha = faraday_crypto::sha256(&file);
+            // A chosen key file's key is read again from Files after the vault is kept.
             state.waiting.parts = match making.file {
-                Some(_) => made_key,
+                Some(_) => None,
                 None => document
                     .as_ref()
                     .and_then(|d| faraday_keys::UnlockParts::read(Some(d.expose())).ok()),
@@ -650,8 +648,6 @@ fn put_in(
         }
         (Stage::Vault, Some(file)) => {
             let name = state.waiting.name.take().unwrap_or_default();
-            // The key file chosen is the vault's now: it leaves Files with the vault.
-            let chosen = state.waiting.chosen.take();
             let made = crate::Made {
                 name,
                 file,
@@ -659,14 +655,16 @@ fn put_in(
                 sha: state.waiting.sha,
                 parts: state.waiting.parts.take(),
             };
-            state.waiting.clear();
             // A new vault ends locked and is unlocked once with its passphrase (F301).
             state.create.drop_form();
-            let fx = Effects::none().out(Out::Made(Box::new(made)));
-            match chosen {
-                Some(key) => fx.change(RemoveFile(key), false, |_, _| Msg::Removed),
-                None => fx,
+            // A key file chosen is the vault's now: read again for that unlock, then it leaves
+            // Files with the vault.
+            if let Some(key) = state.waiting.chosen {
+                state.waiting.made = Some(made);
+                return Effects::none().change(TakeFile(key), false, |_, got| Msg::KeyAgain(got));
             }
+            state.waiting.clear();
+            Effects::none().out(Out::Made(Box::new(made)))
         }
         (Stage::Vault, None) => {
             // The key file stays in the Outbox, as `main` left it: it never removed one, and a
@@ -678,4 +676,20 @@ fn put_in(
             Effects::none()
         }
     }
+}
+
+/// The chosen key file read again for the made vault's one unlock: its key goes to Unlock with
+/// the vault, and the file leaves Files. A file no longer there leaves the vault to be unlocked
+/// by whoever has the key (`main` read it with `.ok()` too).
+fn key_again(state: &mut State, got: Result<Bytes, faraday_keys::Refusal>) -> Effects<Msg, Out> {
+    let (Some(mut made), Some(key)) = (state.waiting.made.take(), state.waiting.chosen) else {
+        return Effects::none();
+    };
+    state.waiting.clear();
+    made.parts = got
+        .ok()
+        .and_then(|b| faraday_keys::UnlockParts::read(Some(b.expose())).ok());
+    Effects::none()
+        .out(Out::Made(Box::new(made)))
+        .change(RemoveFile(key), false, |_, _| Msg::Removed)
 }
