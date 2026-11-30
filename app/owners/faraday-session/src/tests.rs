@@ -894,16 +894,10 @@ fn a_lock_leaves_no_wallet_no_sheet_and_no_secret_file() {
         bytes("public"),
         FileKind::Psbt,
     );
-    let _ = give(
-        &mut state,
-        &cx,
-        4,
-        Change::PutOutbox(session::PutOutbox {
-            name: Text::of("note.txt"),
-            bytes: bytes("for the stick"),
-            secret: false,
-        }),
-    );
+    assert!(matches!(
+        only_done(give(&mut state, &cx, 4, put_change("note.txt", "for the stick", false))),
+        session::Done::PutOutbox(Ok(_))
+    ));
     let held = state.holds();
     assert!(held.session);
 
@@ -911,13 +905,13 @@ fn a_lock_leaves_no_wallet_no_sheet_and_no_secret_file() {
     Session::carry(&mut state, &mut carried);
     let inbox = carried.take_files(FileBox::Inbox);
     assert!(matches!(inbox.as_slice(), [(name, _)] if name.as_str() == "signed.psbt"));
-    // The Outbox crosses whole and is there again at the next start.
+    // The Outbox the session put crosses whole and is there again at the next start.
+    let outbox = carried.take_files(FileBox::Outbox);
+    assert!(matches!(outbox.as_slice(), [(name, _)] if name.as_str() == "note.txt"));
     let mut carried_again = Carried::empty();
-    carried_again.put_file(
-        FileBox::Outbox,
-        Text::of("note.txt"),
-        bytes("for the stick"),
-    );
+    for (name, bytes) in outbox {
+        carried_again.put_file(FileBox::Outbox, name, bytes);
+    }
     let next = Session::start(&mut carried_again, &view.ctx()).0;
     assert!(matches!(next.outbox(), [f] if f.name.as_str() == "note.txt"));
 
@@ -1054,6 +1048,21 @@ fn only_done(fx: seen_type::Seen) -> session::Done {
 
 const PHRASE: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon \
                       abandon abandon about";
+/// The same twelve words as a numbered list, as a seed is usually written down.
+const NUMBERED: &str = "1. abandon 2. abandon 3. abandon 4. abandon 5. abandon 6. abandon \
+                        7. abandon 8. abandon 9. abandon 10. abandon 11. abandon 12. about";
+/// Two of the short shapes `main` refused: a WIF key and a codex32 secret.
+const WIF: &str = "KwDiBf89QgGbjEhKnhXJuH7LrciVrZi3qYjgd9M7rFU73sVHnoWn";
+const CODEX32: &str = "ms10testsxxxxxxxxxxxxxxxxxxxxxxxxxx4nzvca9cmczlw";
+
+fn put_bytes(name: &str, bytes: &[u8], secret: bool) -> Change {
+    Change::PutOutbox(session::PutOutbox {
+        name: Text::of(name),
+        bytes: faraday_port::bytes::Bytes::new(bytes.to_vec()),
+        secret,
+    })
+}
+
 const XPRV: &str = "xprv9s21ZrQH143K3QTDL4LXw2F7HEK3wJUD2nW2nRk4stbPy6cq3jPPqjiChkVvvNKmPGJxWUtg6LnF5kejMRNNU3TGtRBeJgk33yuGBxrMPHi";
 
 /// The name a wallet is held under after it is added or renamed with `name`.
@@ -1094,7 +1103,7 @@ fn name_kept(name: &str, rename: bool) -> String {
     }
 }
 
-/// Invariant: A wallet name that holds seed words or an extended private key anywhere in it, or is too long for the field, is never kept as the wallet's public name; it gets the default name, as it is added and as it is renamed.
+/// Invariant: A wallet name that holds seed words (numbered or not), a key of the short shapes `main` refused or an extended private key anywhere in it, or is too long for the field, is never kept as the wallet's public name; it gets the default name, as it is added and as it is renamed.
 /// Regression: The secret check runs after the name is cut to 64 bytes, so 12 words cut to 8 stay as the name, and a key inside other text is kept.
 /// Owner: app
 #[test]
@@ -1105,6 +1114,9 @@ fn a_wallet_name_that_reads_as_a_secret_is_not_kept() {
         assert_eq!(name_kept(&format!("cold {XPRV}"), rename), "");
         assert_eq!(name_kept(&format!("{PHRASE}\nsavings"), rename), "");
         assert_eq!(name_kept(&long, rename), "");
+        assert_eq!(name_kept(NUMBERED, rename), "", "the numbered phrase was kept");
+        assert_eq!(name_kept(WIF, rename), "");
+        assert_eq!(name_kept(CODEX32, rename), "");
         assert_eq!(name_kept("Savings", rename), "Savings");
     }
 }
@@ -1126,6 +1138,23 @@ fn an_outbox_secret_needs_the_persons_hold_and_keeps_its_mark_across_a_lock() {
         )),
         session::Done::PutOutbox(Err(Refusal::SecretNotHeld))
     ));
+    assert!(state.outbox().is_empty());
+    // A numbered list, a text with one byte that is no UTF-8 and a codex32 secret are refused as
+    // well (a bare WIF key is a text file to `main`'s classifier, so it is a name's case only).
+    let mut stray = PHRASE.as_bytes().to_vec();
+    stray.push(0xFF);
+    let cases = [
+        NUMBERED.replace(". ", "\n").into_bytes(),
+        stray,
+        CODEX32.as_bytes().to_vec(),
+    ];
+    for (n, bytes) in (10..).zip(&cases) {
+        let done = only_done(give(&mut state, &cx, n, put_bytes("seed.txt", bytes, false)));
+        assert!(
+            matches!(done, session::Done::PutOutbox(Err(Refusal::SecretNotHeld))),
+            "case {n} was kept"
+        );
+    }
     assert!(state.outbox().is_empty());
 
     assert!(matches!(
@@ -1190,10 +1219,102 @@ fn a_wallet_file_with_unread_text_is_dropped_at_a_lock() {
         Text::of("noted.txt"),
         bytes(&format!("{text}\n# seed: {PHRASE}")),
     );
-    let next = Session::start(&mut carried, &view.ctx()).0;
-    assert!(
-        matches!(next.inbox(), [f] if f.name.as_str() == "plain.txt" && f.kind == FileKind::Wallet)
+    // A checksummed descriptor and a JSON wallet are public, as on `main`: their unread text
+    // holds no secret.
+    let sum = faraday_bip::descriptor::descriptor_checksum(&text)
+        .map(|s| String::from_utf8_lossy(&s).into_owned())
+        .unwrap_or_default();
+    carried.put_file(
+        FileBox::Inbox,
+        Text::of("checked.txt"),
+        bytes(&format!("{text}#{sum}")),
     );
+    carried.put_file(
+        FileBox::Inbox,
+        Text::of("export.json"),
+        bytes(&format!("{{\"name\":\"Savings\",\"descriptor\":\"{text}\"}}")),
+    );
+    let next = Session::start(&mut carried, &view.ctx()).0;
+    let mut kept: Vec<_> = next
+        .inbox()
+        .iter()
+        .map(|f| (f.name.as_str().to_owned(), f.kind))
+        .collect();
+    kept.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(
+        kept,
+        [
+            ("checked.txt".to_owned(), FileKind::Wallet),
+            ("export.json".to_owned(), FileKind::Wallet),
+            ("plain.txt".to_owned(), FileKind::Wallet),
+        ]
+    );
+}
+
+/// Invariant: An Outbox file that reads as a secret when a lock carries it is marked at the next start, though no mark was carried with it.
+/// Regression: A file that crossed a lock unmarked comes back listed as public, so it is saved or carried as one (R22).
+/// Owner: app
+#[test]
+fn an_outbox_file_that_reads_as_a_secret_is_marked_at_the_restore() {
+    let view = TestView::device();
+    let mut carried = Carried::empty();
+    let bytes = |t: &str| faraday_port::bytes::Bytes::new(t.as_bytes().to_vec());
+    carried.put_file(FileBox::Outbox, Text::of("seed.txt"), bytes(PHRASE));
+    carried.put_file(FileBox::Outbox, Text::of("plain.txt"), bytes("hello"));
+    let next = Session::start(&mut carried, &view.ctx()).0;
+    assert!(next
+        .outbox()
+        .iter()
+        .any(|f| f.name.as_str() == "seed.txt" && f.secret));
+    assert!(next
+        .outbox()
+        .iter()
+        .any(|f| f.name.as_str() == "plain.txt" && !f.secret));
+}
+
+/// A silent payments wallet of a key no one loaded, with `labels` handed out.
+fn silent_wallet(labels: u32) -> WalletPolicy {
+    use faraday_bip::bitcoin::secp256k1::PublicKey;
+    use faraday_bip::keys::{Fingerprint, Network};
+    use faraday_bip::silent_wallet::SilentWallet;
+    // The points of the generator and its double: public keys, not any key's.
+    let point = |hex: &str| {
+        let bytes: Vec<u8> = (0..hex.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap_or(0))
+            .collect();
+        PublicKey::from_slice(&bytes).expect("a point")
+    };
+    WalletPolicy::of_silent(SilentWallet {
+        network: Network::Mainnet,
+        fingerprint: Fingerprint([0xde, 0xad, 0xbe, 0xef]),
+        account: 0,
+        scan: point("0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"),
+        spend: point("02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5"),
+        labels,
+    })
+}
+
+/// Invariant: A silent payments wallet already held and added again with more labels is raised, counted as an edit and told as the wallet came; the same wallet again is not.
+/// Regression: A raise of the label count changes the wallet and tells no one, so the pane and the saved session keep the old count.
+/// Owner: app
+#[test]
+fn a_silent_wallet_raised_with_more_labels_is_an_edit() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let first = add_wallet(&mut state, &cx, 1, silent_wallet(1));
+    assert!(wallet_answer(first).is_ok());
+    let edits = state.edits();
+    let repeat = add_wallet(&mut state, &cx, 2, silent_wallet(1));
+    assert!(repeat.outs.is_empty() && state.edits() == edits);
+    let raised = add_wallet(&mut state, &cx, 3, silent_wallet(3));
+    assert!(state.edits() != edits);
+    assert!(matches!(
+        raised.outs.as_slice(),
+        [Top::Shared(Changed::Session(session::Changed::WalletCame(_)))]
+    ));
+    assert_eq!(state.wallets().len(), 1);
 }
 
 /// Invariant: Each refusal about a file or about signing is its own variant: a name taken, no such file, other bytes than written, and signing not available; none is "not a wallet".

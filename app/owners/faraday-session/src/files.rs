@@ -9,9 +9,8 @@ use faraday_kernel::{AtLock, Carried, CarryName, CarryValue, FileBox, FileId, Ho
 use faraday_keys::Refusal;
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::Sha256;
+use faraday_secrets::{Exposure, classify, exposure, may_be_secret};
 use faraday_text::Text;
-
-use crate::secret_text;
 
 /// One list of files: the views and, at the same places, the bytes.
 #[derive(Default)]
@@ -58,13 +57,18 @@ pub(crate) struct Put {
     pub changed: bool,
 }
 
-/// Whether bytes read as a secret: a wallet text holding one, or a text holding seed words or
-/// an extended private key. Fails closed until the `faraday-secrets` text classifier.
-fn reads_as_secret(bytes: &[u8]) -> bool {
-    let Ok(text) = core::str::from_utf8(bytes) else {
-        return false;
-    };
-    faraday_intake::wallet::holds_secret(text) || secret_text::may_hold_secret(text)
+/// Costs a second classification when the bytes are not UTF-8. Whether bytes read as a secret:
+/// `faraday-secrets` classified them as a kind anyone who has the file can use (`main`'s
+/// `put_item`). Bytes that are not UTF-8 are read again with each stray byte made a space, so
+/// that one of them does not hide a seed: fail closed.
+fn reads_as_secret(c: &Compute, name: &str, bytes: &[u8], kind: FileKind) -> bool {
+    if exposure(kind) == Exposure::Secret {
+        return true;
+    }
+    core::str::from_utf8(bytes).is_err() && {
+        let lossy = String::from_utf8_lossy(bytes).replace('\u{FFFD}', " ");
+        exposure(classify(c, name, lossy.as_bytes())) == Exposure::Secret
+    }
 }
 
 /// The names of the Outbox files the person held to save as they are (F129), carried beside the
@@ -109,48 +113,6 @@ pub(crate) struct Files {
     next: u32,
 }
 
-/// Whether a file of this kind may hold a secret: the secret kinds, and text or a file Faraday
-/// does not read, which it cannot tell. A lock drops these from the Inbox (`main`'s
-/// `FileKind::may_be_secret`).
-pub(crate) fn may_be_secret(kind: FileKind) -> bool {
-    matches!(
-        kind,
-        FileKind::Words
-            | FileKind::SeedPart
-            | FileKind::KeyLine
-            | FileKind::SecretWallet
-            | FileKind::KeyWithSecret
-            | FileKind::KruxCode
-            | FileKind::Entries
-            | FileKind::CoreWallet
-            | FileKind::Text
-            | FileKind::Other
-    )
-}
-
-/// Costs a header read, a PSBT parse or a wallet read. What the file is, as far as the session
-/// reads it: a sealed vault, a PSBT, a wallet's description. Anything else is `Other`, which may
-/// hold a secret, so a lock drops it from the Inbox. The full classification (`main`'s
-/// `classify_read`) belongs to `faraday-secrets`, which is not built.
-fn kind_of(c: &Compute, bytes: &[u8]) -> FileKind {
-    if faraday_vault::file::inspect(bytes).is_ok() {
-        return FileKind::Vault;
-    }
-    if faraday_psbt::Psbt::parse_bytes(c, bytes).is_ok() {
-        return FileKind::Psbt;
-    }
-    if let Ok(text) = core::str::from_utf8(bytes)
-        && !faraday_intake::wallet::holds_secret(text)
-        // Fail closed: a wallet text with any piece its reader skips (a comment, a `Name:` line,
-        // a JSON member) may hide a secret there, as `main`'s `classify_read` read `unread_texts`.
-        && faraday_intake::wallet::unread_texts(text).is_empty()
-        && faraday_intake::wallet::read_wallet(c, text).is_ok()
-    {
-        return FileKind::Wallet;
-    }
-    FileKind::Other
-}
-
 /// `name` as a free name in `list`: itself, or `stem-2.ext`, `stem-3.ext` (`main`'s one
 /// case-insensitive name finder).
 fn free_name(list: &List, name: &str) -> Text {
@@ -191,7 +153,7 @@ impl Files {
     pub(crate) fn carried(c: &Compute, from: &mut Carried) -> Files {
         let mut files = Files::default();
         for (name, bytes) in from.take_files(FileBox::Inbox) {
-            let kind = kind_of(c, bytes.expose());
+            let kind = classify(c, name.as_str(), bytes.expose());
             // What was carried was public; a file that now reads as one that may hold a secret
             // is not kept.
             if !may_be_secret(kind) {
@@ -200,8 +162,10 @@ impl Files {
         }
         let marks: SecretOut = from.take(SECRET_OUT).unwrap_or_default();
         for (name, bytes) in from.take_files(FileBox::Outbox) {
-            let kind = kind_of(c, bytes.expose());
-            let secret = marks.0.iter().any(|n| n.as_str() == name.as_str());
+            let kind = classify(c, name.as_str(), bytes.expose());
+            // A file the person held, or one that reads as a secret now: both keep the mark.
+            let secret = marks.0.iter().any(|n| n.as_str() == name.as_str())
+                || reads_as_secret(c, name.as_str(), bytes.expose(), kind);
             let id = files.add(FileBox::Outbox, name, bytes, kind);
             if secret && let Some(at) = files.outbox.place(id) {
                 files.outbox.views[at].secret = true;
@@ -232,8 +196,7 @@ impl Files {
     /// Costs a classification. A file waiting to go to a stick. One of the same name, in letters
     /// of either case, is replaced by it (`main`'s `put_item`); the same file again is not
     /// listed twice. A file that reads as a secret and is not held by the person (`secret`,
-    /// F129) is refused, as `main`'s `put_item` dropped one; the check is `secret_text`'s,
-    /// until the `faraday-secrets` text classifier. A held one is kept marked.
+    /// F129) is refused, as `main`'s `put_item` dropped one. A held one is kept marked.
     pub(crate) fn put_outbox(
         &mut self,
         c: &Compute,
@@ -241,7 +204,8 @@ impl Files {
         bytes: Bytes,
         secret: bool,
     ) -> Result<Put, Refusal> {
-        if !secret && reads_as_secret(bytes.expose()) {
+        let kind = classify(c, name.as_str(), bytes.expose());
+        if !secret && reads_as_secret(c, name.as_str(), bytes.expose(), kind) {
             return Err(Refusal::SecretNotHeld);
         }
         let mut replaced = None;
@@ -257,7 +221,6 @@ impl Files {
             replaced = Some(self.outbox.views[at].id);
             self.outbox.remove(at);
         }
-        let kind = kind_of(c, bytes.expose());
         let file = self.add(FileBox::Outbox, name.clone(), bytes, kind);
         if secret && let Some(at) = self.outbox.place(file) {
             self.outbox.views[at].secret = true;

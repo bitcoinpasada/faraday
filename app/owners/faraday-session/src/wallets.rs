@@ -9,9 +9,9 @@ use faraday_intake::wallet::{policy_network, wallet_name};
 use faraday_kernel::session::{AddRefusal, Confirm, WalletSource, WalletView};
 use faraday_kernel::{AtLock, Holds, WalletId};
 use faraday_keys::{Keys, Refusal};
+use faraday_secrets::{SecretKind, TextCheck, check};
 use faraday_text::Text;
 
-use crate::secret_text;
 use crate::store::Store;
 
 /// What the session keeps of a wallet beside what it shows: its descriptor as the same wallet
@@ -40,6 +40,24 @@ pub(crate) struct Wallets {
 /// A fingerprint as eight hex digits (`main`'s `fp_text`).
 pub(crate) fn fp_text(fp: Fingerprint) -> Text {
     Text::from_utf8_lossy(&fp.to_hex())
+}
+
+/// What an `add` did to the wallets held.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Came {
+    /// A wallet not held before.
+    New,
+    /// A silent payments wallet already held, raised to a higher count of labels.
+    Raised,
+    /// A wallet already held, unchanged.
+    Same,
+}
+
+impl Came {
+    /// Whether the session's wallets changed.
+    pub(crate) fn changed(self) -> bool {
+        self != Came::Same
+    }
 }
 
 impl Wallets {
@@ -74,7 +92,7 @@ impl Wallets {
         store: &Store,
         add: (WalletPolicy, Option<Text>, WalletSource),
         confirm: bool,
-    ) -> Result<WalletId, AddRefusal> {
+    ) -> Result<(WalletId, Came), AddRefusal> {
         let (policy, name, source) = add;
         let keys = store.keys();
         if let Some(refusal) = refused_before_sheet(c, store, &policy, true) {
@@ -84,6 +102,7 @@ impl Wallets {
         if let Some(i) = self.meta.iter().position(|m| m.same == same) {
             // How many labels were handed out is no part of which wallet a silent payments
             // record is: the one held takes a higher count, never a lower.
+            let mut came = Came::Same;
             if let Some(held) = self.views[i].policy.silent()
                 && let Some(new) = policy.silent()
                 && new.labels > held.labels
@@ -91,8 +110,9 @@ impl Wallets {
                 let mut record = held.clone();
                 record.labels = new.labels;
                 self.views[i].policy = WalletPolicy::of_silent(record);
+                came = Came::Raised;
             }
-            return Ok(self.views[i].id);
+            return Ok((self.views[i].id, came));
         }
         if confirm && self.held_for_sheet(keys, &policy, &same) {
             let asked = Confirm {
@@ -116,13 +136,13 @@ impl Wallets {
         });
         self.views.push(WalletView {
             id,
-            name: named(name.as_ref()),
+            name: named(c, name.as_ref()),
             policy,
             source,
             checked: false,
             network: network.unwrap_or_else(|| keys.network()),
         });
-        Ok(id)
+        Ok((id, Came::New))
     }
 
     /// Costs what `add` costs. The person confirmed the sheet of `confirm`: it must be one the
@@ -132,7 +152,7 @@ impl Wallets {
         c: &Compute,
         store: &Store,
         confirm: Confirm,
-    ) -> Result<WalletId, Refusal> {
+    ) -> Result<(WalletId, Came), Refusal> {
         let same = same_wallet(&confirm.policy);
         let Some(at) = self.asked.iter().position(|a| *a == same) else {
             // Nothing asked for it: a wallet of several keys comes in only through the sheet
@@ -150,7 +170,7 @@ impl Wallets {
             source,
         } = confirm;
         match self.add(c, store, (policy, name, source), false) {
-            Ok(id) => Ok(id),
+            Ok(added) => Ok(added),
             Err(AddRefusal::Refused(refusal)) => Err(refusal),
             Err(AddRefusal::Unconfirmed(_)) => Err(Refusal::Unconfirmed),
         }
@@ -174,11 +194,11 @@ impl Wallets {
         true
     }
 
-    pub(crate) fn rename(&mut self, id: WalletId, name: &Text) -> bool {
+    pub(crate) fn rename(&mut self, c: &Compute, id: WalletId, name: &Text) -> bool {
         let Some(at) = self.place(id) else {
             return false;
         };
-        self.views[at].name = named(Some(name));
+        self.views[at].name = named(c, Some(name));
         true
     }
 
@@ -255,23 +275,26 @@ impl AtLock for Wallets {
 }
 
 /// The name a wallet is held under: one line, cut at the most a name keeps, and none (the default
-/// name, which `present` words) for a name that reads as a secret (`main`'s `safe_name`). The
-/// check reads the name as given and its one-line form, before the cut: a phrase cut to 64
-/// bytes is no longer a phrase to the parser, and its words would stay as the name. A name too
-/// long for the field, or holding seed words or an extended private key anywhere, is not kept.
-fn named(name: Option<&Text>) -> Text {
+/// name, which `present` words) for a name that reads as a secret (`main`'s `safe_name`). Costs
+/// the text check of `faraday-secrets` on the name as given and on its one-line form, before the
+/// cut: a phrase cut to 64 bytes is no longer a phrase to the parser, and its words would stay as
+/// the name. A name under 26 bytes is no key or seed (the shortest is 12 words); a compact
+/// SeedQR's size is the size of a plain name and is not refused.
+fn named(c: &Compute, name: Option<&Text>) -> Text {
     let Some(name) = name else {
         return Text::new();
     };
     let raw = name.as_str();
     let line = faraday_intake::wallet::one_line(raw);
-    if secret_text::too_long(raw) {
-        return Text::new();
-    }
-    // A name under 26 bytes is no key or seed (the shortest is 12 words).
-    for text in [raw, &*line] {
-        if text.trim().len() >= 26 && secret_text::may_hold_secret(text) {
-            return Text::new();
+    for (i, text) in [raw, &*line].into_iter().enumerate() {
+        if text.trim().len() >= 26 && (i == 0 || text != raw) {
+            match check(c, text) {
+                TextCheck::Secret(SecretKind::CompactSeedQr) => {}
+                TextCheck::Secret(_) | TextCheck::Inside(_) | TextCheck::TooLong => {
+                    return Text::new();
+                }
+                _ => {}
+            }
         }
     }
     Text::of(&wallet_name(&line))

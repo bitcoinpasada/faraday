@@ -14,7 +14,6 @@ mod msg;
 mod page;
 mod present;
 mod random;
-mod secret_text;
 mod state;
 mod store;
 mod update;

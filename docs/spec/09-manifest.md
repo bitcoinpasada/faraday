@@ -496,7 +496,7 @@ pub enum SecretKind { SeedWords, SeedQr, CompactSeedQr, Codex32Secret, Codex32Sh
 
 **Built:** `faraday-pass-field`: the kinds, the stick rule, the pair, the eye and its wait for a hardware passphrase, the wipes, and its `Read` (which the presentation kernel's `pass_model` maps to the kit's `PassModel`, whose box and eye are offered or not).
 
-**Built:** `faraday-secrets`: file classification (`classify`, `exposure`), the text check (`check`, `TextCheck`, `SecretKind`) and the Secret out sheet's state and messages; the sheet's write to the Outbox waits for the session's `PutOutbox` change to be served (the kernel's changes are not yet); the unprotected file's secret mark is open until `PutOutbox` carries it, and `main`'s `made` (a convert set's public facts) has no place until the convert feature is built.
+**Built:** `faraday-secrets`: file classification (`classify`, `exposure`), the text check (`check`, `TextCheck`, `SecretKind`) and the Secret out sheet's state and messages; the sheet's write to the Outbox waits for the session's `PutOutbox` change to be served (the kernel's changes are not yet); the unprotected file goes to the Outbox with `PutOutbox { secret: true }`, as `main`'s `outbox_secret`, and `main`'s `made` (a convert set's public facts) has no place until the convert feature is built.
 
 This answers section 03's question: **the making of a key is the part `faraday-key-making`**,
 embedded by New key and by Make a new wallet. Parts embed parts (asked of section 01 below).
@@ -561,7 +561,7 @@ In `app/owners/`, `owner = true`. Their crates may call `Job::heavy` and `Job::s
 
 | Crate | Role | Holds | Adds (normal) | Inventory |
 |---|---|---|---|---|
-| `faraday-session` | feature | the key store, wallets, what waits, Inbox and Outbox, the session's randomness, keys held for backup (03 §7.1); `impl session::Read` | keys, bip, crypto, entropy, psbt, intake, paper, vault, text | `wallets.md` (the session), `files-inbox.md` (Inbox, Outbox), `randomness.md` (the session's), `lock.md` (held for backup) |
+| `faraday-session` | feature | the key store, wallets, what waits, Inbox and Outbox, the session's randomness, keys held for backup (03 §7.1); `impl session::Read` | keys, bip, crypto, entropy, psbt, intake, paper, vault, text, secrets | `wallets.md` (the session), `files-inbox.md` (Inbox, Outbox), `randomness.md` (the session's), `lock.md` (held for backup) |
 | `faraday-settings` | feature | the person's choices, Set the time, the settings file (03 §7.2) | paper, text | `settings-time.md` |
 | `faraday-vaults` | composite | the open vaults and the vault features; `impl vaults::Read` | keys, vault, and its six children | the vault area |
 | `faraday-vault-list` | feature | the list and Create a vault | keys, vault, bip, codec, pass-field | `vault-list-create.md` |

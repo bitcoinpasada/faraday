@@ -1853,6 +1853,7 @@ dependencies = [
  "faraday-port",
  "faraday-present",
  "faraday-psbt",
+ "faraday-secrets",
  "faraday-strings",
  "faraday-templates",
  "faraday-text",

@@ -242,6 +242,8 @@ fn unprotected_now(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Never> {
             PutOutbox {
                 name: name.clone(),
                 bytes: Bytes::new(bytes.expose().clone()),
+                // The person held "save without encryption" (F129): the file is kept marked.
+                secret: true,
             },
             false,
             |_, done| Msg::Outbox(done),
