@@ -1,5 +1,6 @@
-use faraday_kernel::{AnyChange, ChangeId, Message};
+use faraday_kernel::{AnyChange, ChangeId, FileId, Message};
 use faraday_present::Pressed;
+use faraday_text::Text;
 
 #[derive(Message)]
 #[expect(
@@ -14,6 +15,16 @@ pub enum Msg {
     Totp(faraday_totp::Msg),
     Gpg(faraday_gpg::Msg),
     Press(Press),
+    /// A vault the list made, in the Outbox and locked (F301).
+    #[withheld]
+    Made(Box<faraday_vault_list::Made>),
+    /// A vault file of the list is opened.
+    OpenFile(FileId, Text),
+    /// A vault Unlock opened, to be kept.
+    #[withheld]
+    Opened(Box<faraday_vault_unlock::Opened>),
+    /// The key file Unlock used was taken out of Files.
+    Removed,
     #[withheld]
     Given(ChangeId, AnyChange),
 }
@@ -24,7 +35,7 @@ impl From<Press> for Msg {
     fn from(press: Press) -> Msg {
         match press {
             Press::List(p) => Msg::List(p.into()),
-            Press::Unlock(p) => match p {},
+            Press::Unlock(p) => Msg::Unlock(p.into()),
             Press::Contents(p) => match p {},
             Press::Seal(p) => match p {},
             Press::Totp(p) => match p {},

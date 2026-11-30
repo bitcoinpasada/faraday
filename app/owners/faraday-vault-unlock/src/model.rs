@@ -1,4 +1,6 @@
-use core::marker::PhantomData;
+use faraday_organisms::content::Content;
 
-/// What `present` works out for the screen (04 §2).
-pub struct Model<'s>(PhantomData<&'s ()>);
+use crate::Press;
+
+/// What `present` works out for the screen (04 §2): the page's blocks.
+pub struct Model<'s>(pub Content<'s, Press>);

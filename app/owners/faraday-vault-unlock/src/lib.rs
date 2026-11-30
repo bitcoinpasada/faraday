@@ -1,8 +1,7 @@
-//! A shared owner (feature): Unlock (Job::heavy).
+//! A shared owner (feature): Unlock a vault with its passphrase or key file (Job::heavy).
 //! Section 09 §4.4 and §4.5: the feature's shape, `impl shared::Owner` where it is a top state,
 //! its `Press`; the vaults and the settings re-export the kernel's `Page`.
 
-#![expect(dead_code, reason = "the fields are read once the bodies are written")]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -10,22 +9,33 @@
 
 mod model;
 mod msg;
+mod need;
 mod page;
 mod present;
+mod problem;
 mod state;
+#[cfg(test)]
+mod tests;
 mod update;
+mod words;
 
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
 pub use model::Model;
-pub use msg::{Msg, Out, Press};
-pub use state::State;
+pub use msg::{Msg, Open, Opened, Out, Press};
+pub use need::{APP_MIB, LIGHT_MIB, Need, need_mib};
+pub use problem::{KeyFault, Problem};
+pub use state::{KeyFile, MadeParts, Pick, Stage, State};
 pub use update::Refusal;
+pub use words::{error_text, mib_text, problem_line};
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct VaultUnlock;
 
-pub const JOBS: &[JobKind] = &[JobKind("vault-unlock.stretch")];
+/// The Argon2id run that opens a vault, on the heavy lane.
+pub const UNLOCK: JobKind = JobKind("vault-unlock.stretch");
+
+pub const JOBS: &[JobKind] = &[UNLOCK];
 pub const CARRY: &[CarryName] = &[];
 pub const ANCHORS: &[Anchor] = &[];

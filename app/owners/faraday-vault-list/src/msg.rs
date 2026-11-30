@@ -47,12 +47,28 @@ impl From<Press> for Msg {
     }
 }
 
+/// A vault made and put in the Outbox, locked: to be unlocked once with its passphrase (F301).
+pub struct Made {
+    /// The file's name in the Outbox.
+    pub name: Text,
+    /// The file's handle.
+    pub file: FileId,
+    /// The vault's id, which names it in its own document.
+    pub id: [u8; 16],
+    /// The file's SHA-256: the vault's first copy.
+    pub sha: [u8; 32],
+    /// The key file's key of a vault made with a key file, moved: not copied.
+    pub parts: Option<faraday_keys::UnlockParts>,
+}
+
 /// What the feature tells its parent.
 #[derive(Message)]
 pub enum Out {
-    /// A vault was made and is in the Outbox, locked: the file's name, to be unlocked once with
-    /// its passphrase (F301).
-    Made(Text),
+    /// A vault was made and is in the Outbox.
+    #[withheld]
+    Made(Box<Made>),
+    /// A vault file of the list is opened: its handle and name.
+    Open(FileId, Text),
     /// Create was left.
     Left,
 }
@@ -78,4 +94,6 @@ pub enum Press {
     Go,
     /// Leave Create.
     Leave,
+    /// Open the vault file `FileId`: it is unlocked, or opens if it is.
+    Open(FileId),
 }

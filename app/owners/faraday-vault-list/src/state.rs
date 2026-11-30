@@ -60,6 +60,8 @@ impl State {
 /// A vault being made: public facts of the press.
 #[derive(Clone, Debug)]
 pub(crate) struct Making {
+    /// The vault's id, drawn with its seal's randomness: the summary's identifier.
+    pub(crate) id: [u8; 16],
     /// The name typed.
     pub(crate) typed: Text,
     /// A key file is drawn for it.
@@ -103,6 +105,11 @@ impl AtLock for Pending {
 pub(crate) struct Waiting {
     pub(crate) name: Option<Text>,
     pub(crate) file: Option<Bytes>,
+    /// What the vault area is told with the vault: its id, the file's SHA-256 and the key file's
+    /// key of a vault made with one, for its one unlock (F301).
+    pub(crate) id: [u8; 16],
+    pub(crate) sha: [u8; 32],
+    pub(crate) parts: Option<faraday_keys::UnlockParts>,
 }
 
 impl Waiting {
@@ -114,6 +121,7 @@ impl Waiting {
     pub(crate) fn clear(&mut self) {
         self.name = None;
         self.file = None;
+        self.parts = None;
     }
 }
 
@@ -121,7 +129,7 @@ impl AtLock for Waiting {
     fn holds(&self) -> Holds {
         Holds {
             kept: false,
-            typed: self.file.is_some(),
+            typed: self.file.is_some() || self.parts.is_some(),
             session: false,
             asks_first: None,
         }

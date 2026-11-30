@@ -29,7 +29,7 @@ use faraday_port::values::Anchor;
 pub use cost::{CUSTOM, LIGHT_MIB, PRESETS, SIZES, need_mib};
 pub use form::{Card, CreateForm, Focus, KeyChoice, Step};
 pub use model::Model;
-pub use msg::{Msg, Out, Press};
+pub use msg::{Made, Msg, Out, Press};
 pub use name::{LABEL_MAX, NAME_MAX, free_vault_name, vault_stem};
 pub use problem::Problem;
 pub use state::State;

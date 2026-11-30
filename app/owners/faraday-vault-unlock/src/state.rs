@@ -1,13 +1,226 @@
-use faraday_kernel::AtLock;
+use faraday_crypto::Zeroizing;
+use faraday_kernel::{AtLock, FileId, Holds, SelfTest};
+use faraday_keys::UnlockParts;
+use faraday_pass_field::{Kind, State as PassField};
+use faraday_text::Text;
+use faraday_text::secret::SecretText;
 
+use crate::problem::Problem;
+
+/// The vault picked to unlock.
+#[derive(Clone, Debug)]
+pub struct Pick {
+    pub file: FileId,
+    pub name: Text,
+    /// It is the vault just made: Unlock says why it asks (F301).
+    pub made: bool,
+}
+
+/// The key file chosen from Files: its handle and name. Nothing of it is read until Unlock.
+#[derive(Clone, Debug)]
+pub struct KeyFile {
+    pub file: FileId,
+    pub name: Text,
+}
+
+/// Where an unlock stands between the press and the job's answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stage {
+    Idle,
+    /// The press asked what this computer has free.
+    Free,
+    /// The vault's bytes were asked of Files.
+    Vault,
+    /// The key file's bytes were asked of Files.
+    Key,
+    /// The job runs.
+    Job,
+}
+
+/// What Unlock holds. The passphrase, the copy the job takes, the vault's bytes, the key file's
+/// key and the made vault's key are secrets or kept for one: a lock wipes each.
 #[derive(AtLock)]
 pub struct State {
+    /// The passphrase typed. Frozen from the press to the job's end.
+    #[lock(kept)]
+    pub(crate) pass: PassField,
+    /// The passphrase taken at the press, moved into the job.
+    #[lock(kept)]
+    pub(crate) pending: Pending,
+    /// What the press has read so far: the vault's bytes and the chosen key file's key.
+    #[lock(kept)]
+    pub(crate) held: Held,
+    /// The key file's key of the vault just made, kept for its one unlock (F301).
+    #[lock(kept)]
+    pub(crate) made_parts: MadeParts,
     #[lock(public)]
-    skeleton: (),
+    pub(crate) pick: Option<Pick>,
+    #[lock(public)]
+    pub(crate) key_file: Option<KeyFile>,
+    #[lock(public)]
+    pub(crate) stage: Stage,
+    /// Answers asked for and not yet given: no press is taken while one is owed.
+    #[lock(public)]
+    pub(crate) owed: u8,
+    /// The vault a job runs on, until its answer comes (a stale one is dropped).
+    #[lock(public)]
+    pub(crate) running: Option<FileId>,
+    /// What this computer had free at the press, MiB.
+    #[lock(public)]
+    pub(crate) free_mib: Option<u32>,
+    /// Whether the unlock last tried used a key file.
+    #[lock(public)]
+    pub(crate) tried: bool,
+    /// Why the last press stopped.
+    #[lock(public)]
+    pub(crate) problem: Option<Problem>,
 }
 
 impl State {
     pub(crate) fn new() -> State {
-        State { skeleton: () }
+        State {
+            pass: PassField::new(Kind::Vault),
+            pending: Pending::default(),
+            held: Held::default(),
+            made_parts: MadeParts::default(),
+            pick: None,
+            key_file: None,
+            stage: Stage::Idle,
+            owed: 0,
+            running: None,
+            free_mib: None,
+            tried: false,
+            problem: None,
+        }
     }
+
+    /// Whether a press is under way or a job's answer is owed: nothing is typed, picked or
+    /// pressed meanwhile.
+    pub fn busy(&self) -> bool {
+        self.stage != Stage::Idle || self.owed > 0 || self.running.is_some()
+    }
+
+    /// The vault picked, if any.
+    pub fn picked(&self) -> Option<&Pick> {
+        self.pick.as_ref()
+    }
+
+    /// The page is left, or a pick is made: nothing of an earlier try is kept.
+    pub(crate) fn drop_all(&mut self) {
+        AtLock::at_lock(&mut self.pass);
+        self.pending.phrase = None;
+        self.held.clear();
+        self.made_parts.0 = None;
+        self.pick = None;
+        self.key_file = None;
+        self.stage = Stage::Idle;
+        self.tried = false;
+        self.problem = None;
+    }
+
+    /// An unlock ends where it stands, the page kept: what the press read is dropped.
+    pub(crate) fn end_press(&mut self) {
+        self.pending.phrase = None;
+        self.held.clear();
+        self.stage = Stage::Idle;
+    }
+}
+
+/// The passphrase of the unlock, copied at the press and moved into the job.
+#[derive(Default)]
+pub(crate) struct Pending {
+    pub(crate) phrase: Option<SecretText>,
+}
+
+impl AtLock for Pending {
+    fn holds(&self) -> Holds {
+        Holds {
+            kept: false,
+            typed: self.phrase.is_some(),
+            session: false,
+            asks_first: None,
+        }
+    }
+
+    fn hide(&mut self) {}
+
+    fn at_lock(&mut self) {
+        self.phrase = None;
+    }
+}
+
+/// What the press has read: the vault's bytes (encrypted, but wiped as every file's copy is) and
+/// the chosen key file's key.
+#[derive(Default)]
+pub(crate) struct Held {
+    pub(crate) vault: Option<Zeroizing<Vec<u8>>>,
+    pub(crate) parts: Option<UnlockParts>,
+}
+
+impl Held {
+    pub(crate) fn clear(&mut self) {
+        self.vault = None;
+        self.parts = None;
+    }
+}
+
+impl AtLock for Held {
+    fn holds(&self) -> Holds {
+        Holds {
+            kept: false,
+            typed: self.parts.is_some() || self.vault.is_some(),
+            session: false,
+            asks_first: None,
+        }
+    }
+
+    fn hide(&mut self) {}
+
+    fn at_lock(&mut self) {
+        self.clear();
+    }
+}
+
+/// The key file's key of the vault just made.
+#[derive(Default)]
+pub struct MadeParts(pub(crate) Option<UnlockParts>);
+
+impl AtLock for MadeParts {
+    fn holds(&self) -> Holds {
+        Holds {
+            kept: false,
+            typed: self.0.is_some(),
+            session: false,
+            asks_first: None,
+        }
+    }
+
+    fn hide(&mut self) {}
+
+    fn at_lock(&mut self) {
+        self.0 = None;
+    }
+}
+
+impl State {
+    /// Whether a made vault's key is held (for a test).
+    pub fn holds_made_parts(&self) -> bool {
+        self.made_parts.0.is_some()
+    }
+
+    /// Whether a typed passphrase, its copy, or what the press read is held (for a test).
+    pub fn holds_a_secret(&self) -> bool {
+        AtLock::holds(&self.pass).typed
+            || self.pending.phrase.is_some()
+            || AtLock::holds(&self.held).typed
+            || self.made_parts.0.is_some()
+    }
+}
+
+/// Loading a key is allowed now: only once the self-test has passed, and never with a stick in
+/// the way (`may_load_keys`, `main`'s `inputs.rs:1095`).
+pub(crate) fn may_load(view: &faraday_kernel::View<'_>) -> bool {
+    let sticks = &view.facts.sticks;
+    matches!(view.facts.selftest, SelfTest::Passed)
+        && !(sticks.attached || !sticks.listed.is_empty())
 }

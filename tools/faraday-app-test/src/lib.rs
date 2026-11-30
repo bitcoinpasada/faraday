@@ -266,6 +266,13 @@ impl TestView {
         self
     }
 
+    /// The self-test has passed: a key may be loaded (`may_load_keys`).
+    #[must_use]
+    pub fn with_selftest_passed(mut self) -> Self {
+        self.facts.selftest = faraday_kernel::SelfTest::Passed;
+        self
+    }
+
     /// The samples Practice takes, as the product gives them.
     #[must_use]
     pub fn with_samples(mut self, samples: &'static faraday_kernel::PracticeSamples) -> Self {

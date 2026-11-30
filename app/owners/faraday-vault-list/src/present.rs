@@ -157,10 +157,10 @@ fn list<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> Content<'s, 
             headline: Shown::made(file.name.clone()),
             supporting: Shown::plain(""),
             trailing: None,
-            offered: Offered::No,
+            offered: gate(state, view, Press::Open(file.id)),
             chosen: false,
             whole: false,
-            chevron: false,
+            chevron: true,
         });
     }
     let mut blocks = vec![Block::Heading(Shown::plain(s.vault_vaults))];

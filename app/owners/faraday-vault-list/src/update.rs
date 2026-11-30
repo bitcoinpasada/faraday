@@ -55,7 +55,7 @@ impl Feature for VaultList {
             Msg::Checked(free) => checked(state, free, cx),
             Msg::Drew(drew) => drew_for(state, drew, cx),
             Msg::Made(stretched) => made(state, *stretched, cx),
-            Msg::Put(stage, put) => put_in(state, stage, put.is_ok()),
+            Msg::Put(stage, put) => put_in(state, stage, put.ok()),
         }
     }
 
@@ -94,6 +94,19 @@ fn press_on(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
             }
         }
         _ if state.making.is_some() => {}
+        Press::Open(file) => {
+            let name = cx
+                .view
+                .session
+                .outbox()
+                .iter()
+                .chain(cx.view.session.inbox())
+                .find(|f| f.id == file)
+                .map(|f| f.name.clone());
+            if let Some(name) = name {
+                return Effects::none().out(Out::Open(file, name));
+            }
+        }
         Press::Create => {
             // Every way in opens a blank form on the first passphrase, the eye closed.
             state.create.drop_form();
@@ -322,6 +335,7 @@ pub(crate) fn begin_make(state: &mut State, free: Option<u32>, cx: &Ctx<'_>) -> 
     // fill while the vault is made.
     state.pending.phrase = Some(form.first_copy());
     state.making = Some(Making {
+        id: [0; 16],
         typed: form.name.clone(),
         key,
         cost: Cost {
@@ -379,6 +393,9 @@ fn drew_for(
         return Effects::none();
     }
     id.copy_from_slice(&bytes[..16]);
+    if let Some(m) = state.making.as_mut() {
+        m.id = id;
+    }
     seal.copy_from_slice(&bytes[16..16 + SEAL_RANDOM_LEN]);
     // The vault's name is the database's name: 64 bytes at most; empty is left to the job, which
     // words it (A30).
@@ -449,6 +466,13 @@ fn made(
                 .chain(cx.view.session.inbox())
                 .map(|f| f.name.as_str());
             let name = free_vault_name(&vault_stem(&making.typed), names);
+            // What the vault area is told with the vault: its id, the file's SHA-256 and, for a
+            // key file drawn for it, the key, read once and moved.
+            state.waiting.id = making.id;
+            state.waiting.sha = faraday_crypto::sha256(&file);
+            state.waiting.parts = document
+                .as_ref()
+                .and_then(|d| faraday_keys::UnlockParts::read(Some(d.expose())).ok());
             state.waiting.set(name.clone(), Zeroizing::new(file));
             match document {
                 Some(doc) => {
@@ -486,24 +510,35 @@ fn put_vault(state: &mut State) -> Effects<Msg, Out> {
     )
 }
 
-fn put_in(state: &mut State, stage: Stage, ok: bool) -> Effects<Msg, Out> {
-    match (stage, ok) {
-        (Stage::KeyFile, true) => put_vault(state),
-        (Stage::KeyFile, false) => {
+fn put_in(
+    state: &mut State,
+    stage: Stage,
+    put: Option<faraday_kernel::FileId>,
+) -> Effects<Msg, Out> {
+    match (stage, put) {
+        (Stage::KeyFile, Some(_)) => put_vault(state),
+        (Stage::KeyFile, None) => {
             state.waiting.clear();
             if let Some(form) = state.create.form.as_mut() {
                 form.error = Some(Problem::KeyNotKept);
             }
             Effects::none()
         }
-        (Stage::Vault, true) => {
+        (Stage::Vault, Some(file)) => {
             let name = state.waiting.name.take().unwrap_or_default();
+            let made = crate::Made {
+                name,
+                file,
+                id: state.waiting.id,
+                sha: state.waiting.sha,
+                parts: state.waiting.parts.take(),
+            };
             state.waiting.clear();
             // A new vault ends locked and is unlocked once with its passphrase (F301).
             state.create.drop_form();
-            Effects::none().out(Out::Made(name))
+            Effects::none().out(Out::Made(Box::new(made)))
         }
-        (Stage::Vault, false) => {
+        (Stage::Vault, None) => {
             // The key file stays in the Outbox, as `main` left it: it never removed one, and a
             // retry names its files past it (`free_vault_name`).
             state.waiting.clear();

@@ -1,7 +1,12 @@
 use faraday_kernel::vaults::{self, Change};
 use faraday_kernel::{AnyChange, ChangeId, Done, Owner};
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, Route, View, route};
+use faraday_vault::records::kind;
 use faraday_vault_list::VaultList;
+use faraday_vault_unlock::VaultUnlock;
+
+use crate::state::OpenVault;
+use crate::summaries::{Summary, hex_id};
 
 use crate::{Msg, Out, State, Vaults};
 
@@ -24,16 +29,35 @@ impl Feature for Vaults {
             Msg::Given(id, change) => given(id, change),
             Msg::Press(press) => Self::update(state, press.into(), cx),
             Msg::List(m) => route::<VaultList>(&mut state.list, m, cx).lift(Msg::List, list_out),
-            // The other children's messages are theirs to fill: unlocking, inside a vault, the
-            // seal, one-time codes and GPG keys.
-            Msg::Unlock(_) | Msg::Contents(_) | Msg::Seal(_) | Msg::Totp(_) | Msg::Gpg(_) => {
-                Effects::none()
+            Msg::Unlock(m) => {
+                route::<VaultUnlock>(&mut state.unlock, m, cx).lift(Msg::Unlock, unlock_out)
             }
+            Msg::Made(made) => made_vault(state, *made, cx),
+            Msg::OpenFile(file, name) => Self::update(
+                state,
+                Msg::Unlock(faraday_vault_unlock::Msg::Open(
+                    faraday_vault_unlock::Open {
+                        file,
+                        name,
+                        made: false,
+                        parts: None,
+                    },
+                )),
+                cx,
+            ),
+            Msg::Opened(opened) => kept(state, *opened, cx),
+            Msg::Removed => Effects::none(),
+            // The other children's messages are theirs to fill: inside a vault, the seal,
+            // one-time codes and GPG keys.
+            Msg::Contents(_) | Msg::Seal(_) | Msg::Totp(_) | Msg::Gpg(_) => Effects::none(),
         }
     }
 
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        VaultList::notice(&mut state.list, notice, cx).lift(Msg::List, list_out)
+        let list = VaultList::notice(&mut state.list, notice, cx).lift(Msg::List, list_out);
+        let unlock =
+            VaultUnlock::notice(&mut state.unlock, notice, cx).lift(Msg::Unlock, unlock_out);
+        list.and(unlock)
     }
 
     fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
@@ -65,10 +89,120 @@ impl Owner for Vaults {
     }
 }
 
-/// What the list tells its parent: a made vault is unlocked once with its passphrase (F301),
-/// which is Unlock's; Create left needs nothing here.
+/// What the list tells its parent: a made vault is unlocked once with its passphrase (F301), a
+/// vault file of the list is opened; Create left needs nothing here.
 fn list_out(out: faraday_vault_list::Out) -> Route<Msg, Out> {
     match out {
-        faraday_vault_list::Out::Made(_) | faraday_vault_list::Out::Left => Route::Drop,
+        faraday_vault_list::Out::Made(made) => Route::To(Msg::Made(made)),
+        faraday_vault_list::Out::Open(file, name) => Route::To(Msg::OpenFile(file, name)),
+        faraday_vault_list::Out::Left => Route::Drop,
     }
+}
+
+/// What Unlock tells its parent: a vault opened is kept; Unlock left needs nothing here.
+fn unlock_out(out: faraday_vault_unlock::Out) -> Route<Msg, Out> {
+    match out {
+        faraday_vault_unlock::Out::Opened(opened) => Route::To(Msg::Opened(opened)),
+        faraday_vault_unlock::Out::Left => Route::Drop,
+    }
+}
+
+/// A vault the list made: remembered by its file's SHA-256, which links the file to the vault
+/// (`stretch.rs:600-640`), and handed to Unlock with the key file's key it was made with, to be
+/// unlocked once with its passphrase (F301).
+fn made_vault(
+    state: &mut State,
+    made: faraday_vault_list::Made,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    state.summaries.merge(Summary {
+        file: made.name.clone(),
+        id: hex_id(&made.id),
+        name: made.name.clone(),
+        entries: 0,
+        copies: vec![made.sha],
+        parents: Vec::new(),
+    });
+    let open = faraday_vault_unlock::Open {
+        file: made.file,
+        name: made.name,
+        made: true,
+        parts: made.parts,
+    };
+    Vaults::update(
+        state,
+        Msg::Unlock(faraday_vault_unlock::Msg::Open(open)),
+        cx,
+    )
+}
+
+/// A vault Unlock opened: kept in the store, unless the same vault is open from another copy,
+/// which is refused naming the one open. The key file it opened with leaves Files.
+fn kept(
+    state: &mut State,
+    opened: faraday_vault_unlock::Opened,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    match keep(state, opened) {
+        Err(problem) => Vaults::update(
+            state,
+            Msg::Unlock(faraday_vault_unlock::Msg::Refused(problem)),
+            cx,
+        ),
+        Ok(key_file) => {
+            // Nothing of the passphrase or the key file is remembered, and the key file's copy
+            // in Files is gone.
+            let fx = Vaults::update(state, Msg::Unlock(faraday_vault_unlock::Msg::Kept), cx);
+            match key_file {
+                Some(key) => fx.change(faraday_kernel::session::RemoveFile(key), false, |_, _| {
+                    Msg::Removed
+                }),
+                None => fx,
+            }
+        }
+    }
+}
+
+/// The store takes the opened vault and the summary is written; the key file it opened with, to
+/// be taken out of Files, or why the vault is not kept.
+pub(crate) fn keep(
+    state: &mut State,
+    opened: faraday_vault_unlock::Opened,
+) -> Result<Option<faraday_kernel::FileId>, faraday_vault_unlock::Problem> {
+    let faraday_vault_unlock::Opened {
+        stretched,
+        file: _,
+        name,
+        key_file,
+    } = opened;
+    let crate::state::Open { store, each } = &mut state.open;
+    let (id, _facts) = store.adopt(stretched).map_err(|e| {
+        // Unlock checked the answer before it came: this is not reached for a failed open.
+        faraday_vault_unlock::Problem::Stopped(e, None)
+    })?;
+    let vault_id = store.vault_id(id).unwrap_or_default();
+    // The same vault from another copy: refused, naming the one open.
+    if let Some(open) = each.iter().find(|o| o.vault_id == vault_id) {
+        let problem = faraday_vault_unlock::Problem::AlreadyOpen {
+            label: open.file.clone(),
+            file: open.file.clone(),
+        };
+        store.close(id);
+        return Err(problem);
+    }
+    let entries = store.records(id).of(kind::ENTRY).count();
+    each.push(OpenVault {
+        id,
+        vault_id,
+        file: name.clone(),
+    });
+    state.summaries.merge(Summary {
+        file: name.clone(),
+        id: vault_id,
+        name,
+        entries,
+        copies: Vec::new(),
+        parents: Vec::new(),
+    });
+    Ok(key_file)
 }

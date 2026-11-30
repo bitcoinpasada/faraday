@@ -2395,6 +2395,7 @@ name = "faraday-vault-unlock"
 version = "0.0.0"
 dependencies = [
  "faraday-app-test",
+ "faraday-crypto",
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",
@@ -2403,6 +2404,7 @@ dependencies = [
  "faraday-present",
  "faraday-strings",
  "faraday-templates",
+ "faraday-text",
  "faraday-vault",
 ]
 
@@ -2411,6 +2413,7 @@ name = "faraday-vaults"
 version = "0.0.0"
 dependencies = [
  "faraday-app-test",
+ "faraday-crypto",
  "faraday-gpg",
  "faraday-kernel",
  "faraday-keys",
@@ -2419,6 +2422,7 @@ dependencies = [
  "faraday-present",
  "faraday-strings",
  "faraday-templates",
+ "faraday-text",
  "faraday-totp",
  "faraday-vault",
  "faraday-vault-contents",

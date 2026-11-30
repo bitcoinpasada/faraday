@@ -529,3 +529,21 @@ fn the_foot_warns_of_a_cost_the_machines_cannot_open() {
     assert!(blocks.iter().all(|b| !matches!(b, Block::Lost(_))));
     let _ = view;
 }
+
+/// Invariant: Open on a vault file of the list asks the vault area to open that file by its name, and does nothing while a vault is made.
+/// Regression: a vault's row was a plain line, so a locked vault could not be opened from the list.
+/// Owner: app
+#[test]
+fn a_vault_file_of_the_list_is_opened() {
+    use faraday_kernel::FileId;
+    let view = TestView::device().with_seeded();
+    let cx = view.ctx();
+    let mut state = State::new();
+    // The view lists no files: a file not there is not opened.
+    let fx = seen(<crate::VaultList as Feature>::update(
+        &mut state,
+        crate::Msg::Press(crate::Press::Open(FileId::minted(1))),
+        &cx,
+    ));
+    assert!(fx.outs.is_empty());
+}

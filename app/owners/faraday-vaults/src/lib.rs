@@ -12,6 +12,7 @@ mod msg;
 mod page;
 mod present;
 mod state;
+mod summaries;
 #[cfg(test)]
 mod tests;
 mod update;
@@ -22,7 +23,8 @@ use faraday_port::values::Anchor;
 pub use model::{Model, SheetModel};
 pub use msg::{Msg, Out, Press};
 pub use present::sheets;
-pub use state::State;
+pub use state::{Open, OpenVault, State};
+pub use summaries::{Summaries, Summary, hex_id};
 pub use update::Refusal;
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
