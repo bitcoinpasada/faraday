@@ -136,7 +136,7 @@ impl Present for Totp {
         let zone = view.settings.zone_min.unwrap_or(0);
         blocks.push(Block::Fact {
             label: Shown::made(Text::fill(s.codes_now_utc, &[offset_text(zone).as_str()])),
-            value: match clock::now(view) {
+            value: match clock::known(view) {
                 Some(now) => Shown::made(time_of_day(now, zone)),
                 None => Shown::plain(s.codes_not_known),
             },

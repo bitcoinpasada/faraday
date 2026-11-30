@@ -305,10 +305,14 @@ fn held_codes_are_gone_after_leaving_hiding_and_a_lock() {
     // A second passes while hidden: nothing comes back by itself.
     tick(&h, &mut state, Some(60));
     assert!(!state.holds_a_code());
-    // A press does, and opens nothing.
+    // A press brings them back and does what it was for: a row opens its entry.
     let fx = seen(Totp::update(&mut state, Msg::Press(Press::Row(0)), &cx));
-    assert!(fx.outs.is_empty());
+    assert!(matches!(fx.outs.as_slice(), [Out::OpenEntry(..)]));
     assert!(state.holds_a_code());
+    // Search focuses after a hide too.
+    state.hide();
+    let _ = seen(Totp::update(&mut state, Msg::Press(Press::Search), &cx));
+    assert!(state.holds_a_code() && state.place.typing);
     up(&mut state);
     assert!(state.holds().typed);
     state.at_lock();
@@ -347,16 +351,27 @@ fn a_row_opens_its_own_entry_under_a_search_and_an_edit_makes_the_rows_again() {
         &cx,
     ));
     assert_eq!(drawn(&h, &state).len(), 3);
-    // An edit: the rows are made over.
-    state.held.rows.clear();
+    // An edit the store sees: One's secret changed and an entry added. A code kept from before
+    // would still be the old one.
+    let before = code_of(&state, "One");
+    let edited = held(&[
+        ("One", uri("totp", SHA256, "&digits=8&algorithm=SHA256")),
+        ("Two", uri("totp", SHA256, "&digits=8&algorithm=SHA256")),
+        ("Three", uri("totp", SHA512, "&digits=8&algorithm=SHA512")),
+        ("Four", uri("totp", SHA1, "&digits=8")),
+    ]);
+    assert_eq!(edited.id, h.id);
+    let cx2 = cx_at(&edited, Some(59));
     let _ = seen(Totp::notice(
         &mut state,
         &Notice::Shared(&faraday_kernel::shared::Changed::Vaults(
             vaults::Changed::Edited(h.id),
         )),
-        &cx,
+        &cx2,
     ));
-    assert_eq!(state.held.rows.len(), 3);
+    assert_eq!(state.held.rows.len(), 4);
+    assert_eq!(code_of(&state, "One").as_deref(), Some("46119246"));
+    assert_ne!(code_of(&state, "One"), before);
     // A vault that closes takes its rows.
     let _ = seen(Totp::update(&mut state, Msg::Closed(h.id), &cx));
     assert!(!state.is_up() && state.held.rows.is_empty());

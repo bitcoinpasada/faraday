@@ -102,11 +102,10 @@ fn rebuild(state: &mut State, cx: &Ctx<'_>) {
 }
 
 fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    // A press after the codes were hidden brings them back, and does nothing else.
+    // A press after the codes were hidden brings them back, and does what it was for.
     if state.held.hidden && state.place.up && !matches!(press, Press::Back | Press::SetTime) {
         state.held.hidden = false;
         refresh(state, cx);
-        return Effects::none();
     }
     match press {
         Press::Row(i) => {

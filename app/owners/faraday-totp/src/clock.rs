@@ -11,10 +11,13 @@ const CLOCK_FLOOR: u64 = 1_577_836_800;
 /// corrected by the offset a time set by hand gives it; with no offset a reading below the
 /// floor is not known.
 pub(crate) fn now(view: &View<'_>) -> Option<u64> {
+    view.clock.set.then(|| known(view)).flatten()
+}
+
+/// Now where the clock reads a time, checked or not: what the top row shows (`main`'s
+/// `clock_now`), so the person can see the reading they would keep.
+pub(crate) fn known(view: &View<'_>) -> Option<u64> {
     let c = &view.clock;
-    if !c.set {
-        return None;
-    }
     let raw = if c.unix_secs != 0 {
         c.unix_secs
     } else if c.offset_secs != 0 {
