@@ -817,9 +817,14 @@ pub enum Followed {
 ```
 
 - `Ok(Same)`: the network is of the kind of `view.mode.network`.
-- `Ok(Moves(network))` when all of these hold: the session holds no key and no wallet; Files holds
-  no file of a kind a lock drops (`features/files-inbox.md`), so the restart loses nothing the
-  Lock sheet would have listed; `view.mode.practice` is false; `view.mode.offered` has the
+- `Ok(Moves(network))` when all of these hold: the session holds nothing the restart would lose,
+  so it loses nothing the Lock sheet would have listed: no key, no wallet, no file of a kind a lock
+  drops (`features/files-inbox.md`), none of the session's own holds (the person's own
+  randomness, a wallet waiting on its confirm sheet, a key's backup hold left after the key was
+  removed), and no other part's `Holds::asks_first` in `view.facts.holds` (a Create flow's keys
+  kept nowhere, an open vault with unsealed changes). A secret typed in another flow
+  (`Holds::typed`) does not refuse. The owner's call, 2026-11-30: `main`'s empty test counted keys
+  and wallets alone because `main` moved in place, and a move here is a sealing lock with no sheet; `view.mode.practice` is false; `view.mode.offered` has the
   network's mode (§11; a network's mode is never Practice); no move was answered in this build.
   The session then returns `Out::Top(Top::ModeMove(index))` after the `Done`, and the runtime
   restarts the scope in that mode (section 05, §1.1).

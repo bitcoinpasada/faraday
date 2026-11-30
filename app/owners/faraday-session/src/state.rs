@@ -52,10 +52,15 @@ impl State {
         self.moving = true;
     }
 
-    /// Whether the session holds nothing a lock would lose: no key, no wallet and no file of a
-    /// kind a lock drops.
+    /// Whether the session holds nothing its restart would lose (the owner's call, 2026-11-30):
+    /// no key or wallet, no file a lock drops, and nothing any of its parts holds: the person's
+    /// own randomness, a wallet waiting on its sheet, a key's backup hold. A secret typed
+    /// elsewhere (`Holds::typed`) does not refuse; no part of the session sets it.
     pub(crate) fn empty(&self) -> bool {
-        self.store.keys().is_empty() && self.wallets.views().is_empty() && !self.files.drops()
+        self.store.keys().is_empty()
+            && self.wallets.views().is_empty()
+            && !self.files.drops()
+            && !AtLock::holds(self).any()
     }
 
     /// The session held something different: a memo keyed by `edits` is worked out again.

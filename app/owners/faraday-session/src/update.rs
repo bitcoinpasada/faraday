@@ -262,8 +262,13 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         // The network is the mode's, fixed for a build of the scope: the same kind of network
         // is no move, another kind is refused (`wallets::follow`).
         Change::Follow(follow) => {
-            let followed =
-                crate::wallets::followed(state, &cx.view.mode, cx.view.started, follow.0);
+            let followed = crate::wallets::followed(
+                state,
+                &cx.view.mode,
+                cx.view.started,
+                cx.view.facts.holds.asks_first.is_some(),
+                follow.0,
+            );
             let mode = match followed {
                 Ok(session::Followed::Moves(network)) => cx.view.mode.offered.of_network(network),
                 _ => None,

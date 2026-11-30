@@ -319,6 +319,7 @@ pub(crate) fn followed(
     state: &crate::State,
     mode: &faraday_kernel::Mode,
     started: faraday_kernel::Started,
+    others_ask: bool,
     network: Network,
 ) -> Result<faraday_kernel::session::Followed, Refusal> {
     use faraday_kernel::session::Followed;
@@ -330,6 +331,7 @@ pub(crate) fn followed(
         Err(refused) => {
             // A build that began as a move moves no further: the root has not read the mode moved to.
             if started != faraday_kernel::Started::Moved
+                && !others_ask
                 && state.empty()
                 && !mode.practice
                 && mode.offered.of_network(network).is_some()

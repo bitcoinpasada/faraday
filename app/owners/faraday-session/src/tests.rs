@@ -1617,6 +1617,7 @@ fn a_session_that_holds_something_or_cannot_go_there_is_refused_naming_both_netw
             &practice,
             &mode,
             faraday_kernel::Started::Power,
+            false,
             Network::Mainnet
         ),
         Err(Refusal::Network {
@@ -1633,6 +1634,7 @@ fn a_session_that_holds_something_or_cannot_go_there_is_refused_naming_both_netw
             &fresh,
             &mode,
             faraday_kernel::Started::Moved,
+            false,
             Network::Testnet
         ),
         refused
@@ -1649,6 +1651,7 @@ fn a_session_that_holds_something_or_cannot_go_there_is_refused_naming_both_netw
             &empty,
             &mode,
             faraday_kernel::Started::Power,
+            false,
             Network::Testnet
         ),
         refused
@@ -1668,4 +1671,89 @@ fn the_answer_to_a_move_comes_before_the_move() {
     let done = fx.order.iter().position(|k| *k == Kind::Done);
     let moved = fx.order.iter().position(|k| *k == Kind::Out);
     assert!(done.is_some() && moved.is_some() && done < moved);
+}
+
+/// What the move test's empty Mainnet device answers to `Follow(Testnet)`.
+fn follow_testnet(state: &mut State, cx: &Ctx<'_>, n: u32) -> Result<session::Followed, Refusal> {
+    follow_answer(&follow(state, cx, n, faraday_bip::keys::Network::Testnet))
+}
+
+/// Invariant: A session that holds anything its restart would lose, though it has no key, no wallet and no file a lock drops, answers no `Moves`: the person's own randomness, a wallet waiting on its confirm sheet, a key's backup hold left after the key was removed, and another part's `asks_first`; a secret typed in another flow does not refuse (the owner's call, 2026-11-30).
+/// Regression: `main`'s `follow` (wallet.rs:898) counted keys and wallets alone because it moved in place; the move's sealing lock with no sheet silently lost the randomness the person rolled, the wallet they were asked to confirm, the hold of a key's backup and an open vault's changes.
+/// Owner: app
+#[test]
+fn a_session_holding_anything_the_restart_loses_is_not_moved() {
+    use faraday_bip::keys::Network;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let refused = Err(Refusal::Network {
+        offered: Network::Testnet,
+        loaded: Network::Mainnet,
+    });
+
+    // The person's own randomness.
+    let mut state = started(&view);
+    let _ = give(
+        &mut state,
+        &cx,
+        1,
+        Change::AddOwn(session::AddOwn(EntropyBytes::new([9; 32]))),
+    );
+    assert_eq!(follow_testnet(&mut state, &cx, 2), refused);
+
+    // A key held for its backup, then removed: the hold stays.
+    let mut state = started(&view);
+    let key = add_words(&mut state, &cx, 1);
+    let _ = give(&mut state, &cx, 2, Change::Hold(session::Hold(key)));
+    let _ = give(
+        &mut state,
+        &cx,
+        3,
+        Change::RemoveKey(session::RemoveKey(key)),
+    );
+    assert_eq!(state.keys().len(), 0);
+    assert_eq!(follow_testnet(&mut state, &cx, 4), refused);
+
+    // A wallet waiting on its confirm sheet, its key since removed.
+    let mut state = started(&view);
+    let key = add_words(&mut state, &cx, 1);
+    let policy = read(&format!(
+        "wsh(sortedmulti(1,[{}/48'/0'/0'/2']{}/0/*,[deadbeef/48'/0'/1'/2']{}/0/*))",
+        fingerprint(&state),
+        xpub(&state, "m/48'/0'/0'/2'"),
+        xpub(&state, "m/48'/0'/1'/2'"),
+    ));
+    let asked = wallet_answer(add_wallet(&mut state, &cx, 2, policy));
+    assert!(matches!(asked, Err(AddRefusal::Unconfirmed(_))));
+    let _ = give(
+        &mut state,
+        &cx,
+        3,
+        Change::RemoveKey(session::RemoveKey(key)),
+    );
+    assert!(state.wallets.asked() == 1 && state.keys().is_empty());
+    assert_eq!(follow_testnet(&mut state, &cx, 4), refused);
+
+    // Another part asks first at a lock (a Create flow's keys kept nowhere, an open vault).
+    let fresh = started(&view);
+    assert_eq!(
+        crate::wallets::followed(
+            &fresh,
+            &cx.view.mode,
+            faraday_kernel::Started::Power,
+            true,
+            Network::Testnet
+        ),
+        refused
+    );
+    assert_eq!(
+        crate::wallets::followed(
+            &fresh,
+            &cx.view.mode,
+            faraday_kernel::Started::Power,
+            false,
+            Network::Testnet
+        ),
+        Ok(session::Followed::Moves(Network::Testnet))
+    );
 }
