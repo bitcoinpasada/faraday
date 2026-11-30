@@ -9,6 +9,8 @@
 
 mod copy;
 mod code_row;
+#[cfg(test)]
+mod code_tests;
 mod edit;
 mod editing;
 mod form;
