@@ -170,7 +170,11 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             );
             // A wallet already held is answered with its handle and told to no one; one raised
             // to more silent payments labels is a change of the wallet held.
-            let came = added.as_ref().ok().filter(|(_, came)| came.changed()).map(|(w, _)| *w);
+            let came = added
+                .as_ref()
+                .ok()
+                .filter(|(_, came)| came.changed())
+                .map(|(w, _)| *w);
             let mut fx = answer(id, session::Done::AddWallet(added.map(|(w, _)| w)));
             if let Some(wallet) = came {
                 state.changed();
@@ -180,7 +184,11 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         }
         Change::ConfirmWallet(confirm) => {
             let added = state.wallets.confirm(cx.compute, &state.store, confirm.0);
-            let came = added.as_ref().ok().filter(|(_, came)| came.changed()).map(|(w, _)| *w);
+            let came = added
+                .as_ref()
+                .ok()
+                .filter(|(_, came)| came.changed())
+                .map(|(w, _)| *w);
             let mut fx = answer(id, session::Done::ConfirmWallet(added.map(|(w, _)| w)));
             if let Some(wallet) = came {
                 state.changed();
@@ -198,7 +206,10 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             fx
         }
         Change::RenameWallet(rename) => {
-            if state.wallets.rename(cx.compute, rename.wallet, &rename.name) {
+            if state
+                .wallets
+                .rename(cx.compute, rename.wallet, &rename.name)
+            {
                 state.changed();
             }
             answer(id, session::Done::RenameWallet(Ok(())))

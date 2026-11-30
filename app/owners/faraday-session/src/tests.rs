@@ -895,7 +895,12 @@ fn a_lock_leaves_no_wallet_no_sheet_and_no_secret_file() {
         FileKind::Psbt,
     );
     assert!(matches!(
-        only_done(give(&mut state, &cx, 4, put_change("note.txt", "for the stick", false))),
+        only_done(give(
+            &mut state,
+            &cx,
+            4,
+            put_change("note.txt", "for the stick", false)
+        )),
         session::Done::PutOutbox(Ok(_))
     ));
     let held = state.holds();
@@ -1114,7 +1119,11 @@ fn a_wallet_name_that_reads_as_a_secret_is_not_kept() {
         assert_eq!(name_kept(&format!("cold {XPRV}"), rename), "");
         assert_eq!(name_kept(&format!("{PHRASE}\nsavings"), rename), "");
         assert_eq!(name_kept(&long, rename), "");
-        assert_eq!(name_kept(NUMBERED, rename), "", "the numbered phrase was kept");
+        assert_eq!(
+            name_kept(NUMBERED, rename),
+            "",
+            "the numbered phrase was kept"
+        );
         assert_eq!(name_kept(WIF, rename), "");
         assert_eq!(name_kept(CODEX32, rename), "");
         assert_eq!(name_kept("Savings", rename), "Savings");
@@ -1149,7 +1158,12 @@ fn an_outbox_secret_needs_the_persons_hold_and_keeps_its_mark_across_a_lock() {
         CODEX32.as_bytes().to_vec(),
     ];
     for (n, bytes) in (10..).zip(&cases) {
-        let done = only_done(give(&mut state, &cx, n, put_bytes("seed.txt", bytes, false)));
+        let done = only_done(give(
+            &mut state,
+            &cx,
+            n,
+            put_bytes("seed.txt", bytes, false),
+        ));
         assert!(
             matches!(done, session::Done::PutOutbox(Err(Refusal::SecretNotHeld))),
             "case {n} was kept"
@@ -1232,7 +1246,9 @@ fn a_wallet_file_with_unread_text_is_dropped_at_a_lock() {
     carried.put_file(
         FileBox::Inbox,
         Text::of("export.json"),
-        bytes(&format!("{{\"name\":\"Savings\",\"descriptor\":\"{text}\"}}")),
+        bytes(&format!(
+            "{{\"name\":\"Savings\",\"descriptor\":\"{text}\"}}"
+        )),
     );
     let next = Session::start(&mut carried, &view.ctx()).0;
     let mut kept: Vec<_> = next
@@ -1262,14 +1278,16 @@ fn an_outbox_file_that_reads_as_a_secret_is_marked_at_the_restore() {
     carried.put_file(FileBox::Outbox, Text::of("seed.txt"), bytes(PHRASE));
     carried.put_file(FileBox::Outbox, Text::of("plain.txt"), bytes("hello"));
     let next = Session::start(&mut carried, &view.ctx()).0;
-    assert!(next
-        .outbox()
-        .iter()
-        .any(|f| f.name.as_str() == "seed.txt" && f.secret));
-    assert!(next
-        .outbox()
-        .iter()
-        .any(|f| f.name.as_str() == "plain.txt" && !f.secret));
+    assert!(
+        next.outbox()
+            .iter()
+            .any(|f| f.name.as_str() == "seed.txt" && f.secret)
+    );
+    assert!(
+        next.outbox()
+            .iter()
+            .any(|f| f.name.as_str() == "plain.txt" && !f.secret)
+    );
 }
 
 /// A silent payments wallet of a key no one loaded, with `labels` handed out.
@@ -1312,7 +1330,9 @@ fn a_silent_wallet_raised_with_more_labels_is_an_edit() {
     assert!(state.edits() != edits);
     assert!(matches!(
         raised.outs.as_slice(),
-        [Top::Shared(Changed::Session(session::Changed::WalletCame(_)))]
+        [Top::Shared(Changed::Session(session::Changed::WalletCame(
+            _
+        )))]
     ));
     assert_eq!(state.wallets().len(), 1);
 }
