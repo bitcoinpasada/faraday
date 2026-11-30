@@ -354,6 +354,10 @@ class Sources(Base):
         kept = "use faraday_kernel::shared::session;\nfn a(p: u8) { let _ = session::AddKept { policy: p }; }\n"
         self.refused("A22", [port, kernel, f(kept)])
         self.clean([port, kernel, app("faraday-vault-list", "feature", deps=["faraday-kernel", "faraday-port"], files={"src/lib.rs": kept})])
+        loaded = "use faraday_kernel::shared::session;\nfn a(k: u8) { let _ = session::AddLoaded(k); }\n"
+        self.refused("A22", [port, kernel, f(loaded)])
+        self.refused("A22", [port, kernel, app("faraday-strip", "feature", deps=["faraday-kernel", "faraday-port"], files={"src/lib.rs": loaded})])
+        self.clean([port, kernel, app("faraday-vault-contents", "feature", deps=["faraday-kernel", "faraday-port"], files={"src/lib.rs": loaded})])
 
     def test_root_builds_no_event(self):
         """Invariant: A root crate makes no `port::Event`.

@@ -174,6 +174,9 @@ pub(crate) struct Prompt {
     pub(crate) pass: PassField,
     pub(crate) vault: VaultId,
     pub(crate) record: usize,
+    /// Asked by the sheet of seeds for a wallet, not by a key's page: the page's changes do not
+    /// drop it.
+    pub(crate) for_wallet: bool,
 }
 
 /// Loading into the session: the Load sheet, the sheet of seeds with no passphrase, the
@@ -189,6 +192,22 @@ pub(crate) struct Loads {
 }
 
 impl Loads {
+    /// The passphrase typed on a key's page is dropped, with what was typed in it (`main`'s
+    /// `drop_prompt`): leaving the record it was asked on gives it up. The sheet of seeds' own
+    /// prompt stays.
+    pub(crate) fn drop_prompt(&mut self) {
+        if self.prompt.as_ref().is_some_and(|p| !p.for_wallet) {
+            self.prompt = None;
+        }
+    }
+
+    /// A stick is in the way: what was typed for a load is emptied.
+    pub(crate) fn stick_arrived(&mut self, cx: &faraday_kernel::Ctx<'_>) {
+        if let Some(p) = self.prompt.as_mut() {
+            let _ = faraday_pass_field::update(&mut p.pass, faraday_pass_field::Msg::Clear, cx);
+        }
+    }
+
     /// The page is left: nothing of a load is kept, a job's answer will find none to answer.
     pub(crate) fn drop_all(&mut self) {
         let n = self.n;
@@ -295,6 +314,17 @@ impl State {
         if aside {
             self.hide_secrets();
         }
+    }
+
+    /// A passphrase typed for a load is on the screen it was asked on: keys go to it only there.
+    pub(crate) fn prompt_shown(&self) -> bool {
+        self.loads.prompt.as_ref().is_some_and(|p| {
+            if p.for_wallet {
+                self.loads.pass_seeds.is_some()
+            } else {
+                self.current() == Some(p.vault) && self.place.item == Some(p.record)
+            }
+        })
     }
 
     /// Whether a secret of record `i` of the vault shown may be on show now: the page is up on

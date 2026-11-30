@@ -1,4 +1,4 @@
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Gate, Notice, Public, View};
+use faraday_kernel::{Carried, Ctx, Effects, FactsChanged, Feature, Gate, Notice, Public, View};
 use faraday_keys::session::Reveal;
 use faraday_keys::vault::{VaultId, key_identity};
 use faraday_port::event::Key;
@@ -63,16 +63,23 @@ impl Feature for VaultContents {
         Effects::none()
     }
 
-    fn notice(state: &mut State, notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match notice {
             // The page is no longer shown: nothing of it is kept.
             Notice::Left => leave(state),
             // Secrets come off the screen at once; what was typed stays.
             Notice::Hide => {
                 state.hide_shown();
+                state.loads.drop_prompt();
                 // Notes is the page up: its first lines wait for the device check again.
                 if state.is_up() && state.place.category == 3 && state.place.item.is_none() {
                     return ask_notes(state);
+                }
+            }
+            // A stick arriving empties a passphrase typed for a load, as Unlock's.
+            Notice::Facts(FactsChanged::Sticks) => {
+                if !loading::takes_typing(&cx.view) {
+                    state.loads.stick_arrived(cx);
                 }
             }
             Notice::Shared(_) | Notice::Facts(_) => {}
@@ -140,6 +147,7 @@ fn opened(state: &mut State, id: VaultId, name: Text) {
 /// The `at`th vault's page is up, at its first kind, with nothing chosen.
 fn shown(state: &mut State, at: usize) {
     state.hide_secrets();
+    state.loads.drop_prompt();
     state.place.notes_ok = false;
     let p = &mut state.place;
     p.at = at;
@@ -154,6 +162,7 @@ fn shown(state: &mut State, at: usize) {
 fn closed(state: &mut State, id: VaultId) {
     let was = state.current();
     state.hide_secrets();
+    state.loads.drop_prompt();
     let p = &mut state.place;
     p.each.retain(|e| e.0 != id);
     if p.each.is_empty() {
@@ -210,6 +219,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::Kind(k) => {
             if k < kinds::KINDS.len() {
                 state.hide_secrets();
+                state.loads.drop_prompt();
                 state.place.category = k;
                 state.place.item = None;
                 state.place.typing = false;
@@ -221,6 +231,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::Item(i) => choose(state, i, cx),
         Press::ItemBack => {
             state.hide_secrets();
+            state.loads.drop_prompt();
             state.place.item = None;
         }
         Press::Eye(which) => return eye(state, which),
@@ -233,6 +244,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             state.place.query.clear();
             state.place.item = None;
             state.hide_secrets();
+            state.loads.drop_prompt();
         }
         Press::Back => leave(state),
         Press::LoadTick(_)
@@ -284,6 +296,7 @@ fn choose(state: &mut State, i: usize, cx: &Ctx<'_>) {
     }
     // Another record's page: nothing of the last is kept on show.
     state.hide_secrets();
+    state.loads.drop_prompt();
     state.place.item = Some(i);
     state.place.typing = false;
 }
@@ -374,7 +387,7 @@ fn cleared(state: &mut State, gate: Gate, cx: &Ctx<'_>) {
 /// A key typed in the search box. Every change to the query drops the chosen item.
 fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     // A passphrase being typed for a load takes the keys, by its own rule; Enter loads.
-    if state.loads.prompt.is_some() && state.is_up() {
+    if state.is_up() && state.prompt_shown() {
         if key == Key::Enter {
             return loading::pressed(state, Press::PassLoad, cx);
         }

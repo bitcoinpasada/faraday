@@ -40,6 +40,12 @@ pub(crate) fn offer(state: &mut State, id: VaultId, cx: &Ctx<'_>) -> Effects<Msg
     Effects::none()
 }
 
+/// The pass field takes typing: no stick is in the way.
+pub(crate) fn takes_typing(view: &faraday_kernel::View<'_>) -> bool {
+    let sticks = &view.facts.sticks;
+    !(sticks.attached || !sticks.listed.is_empty())
+}
+
 /// A press of the sheet or of a record's own Load.
 pub(crate) fn pressed(state: &mut State, press: crate::Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     use crate::Press as P;
@@ -237,6 +243,7 @@ pub(crate) fn worked(
 ) -> Effects<Msg, Out> {
     let still = state.loads.run.as_ref().is_some_and(|r| {
         r.n == n
+            && (!r.sheet || state.loads.sheet.as_ref().map(|l| l.vault) == Some(r.vault))
             && cx.view.vaults.open().version(r.vault) == r.version
             && state.place.each.iter().any(|e| e.0 == r.vault)
     });
@@ -251,7 +258,7 @@ pub(crate) fn worked(
     };
     // A passphrase typed for a wallet's missing key loads only a key the wallet lacks; any other
     // key it gives loads nothing and the field says which it gave (`pass_seed_try`).
-    if !run.wanted.is_empty() {
+    if run.from_seeds {
         let got = loaded.fingerprints();
         if let Some(fp) = got.iter().find(|f| !run.wanted.contains(f)) {
             let said = Said::NotAKey {
@@ -368,7 +375,9 @@ fn finish(state: &mut State, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let Some(run) = state.loads.run.take() else {
         return Effects::none();
     };
-    if run.sheet {
+    // Only the sheet the load was for closes: another vault's, offered meanwhile, is the person's
+    // to answer.
+    if run.sheet && state.loads.sheet.as_ref().map(|l| l.vault) == Some(run.vault) {
         state.loads.sheet = None;
     }
     state.loads.prompt = None;
@@ -472,6 +481,7 @@ fn prompt_selected(state: &mut State, cx: &Ctx<'_>) {
             pass: PassField::new(Kind::Bip39),
             vault,
             record,
+            for_wallet: false,
         });
     }
 }
@@ -533,6 +543,7 @@ fn pick_seed(state: &mut State, k: usize) {
         pass: PassField::new(Kind::Bip39),
         vault: seed.vault,
         record: seed.record,
+        for_wallet: true,
     });
 }
 

@@ -1135,3 +1135,268 @@ fn a_passphrase_loads_only_a_key_the_wallet_lacks_and_is_never_kept() {
     };
     assert_eq!(keys.fingerprints().len(), 1);
 }
+
+/// A key's page with "Load with a passphrase" up and "hunter2" typed in it, on the loose key.
+fn prompted(h: &Held) -> State {
+    let loose = at(h, kind::KEY, 3);
+    let mut state = open(h);
+    press(h, &mut state, Press::Kind(0));
+    press(h, &mut state, Press::Item(loose));
+    press(h, &mut state, Press::LoadWithPassphrase);
+    let cx = h.view.ctx();
+    for c in "hunter2".chars() {
+        let _ = seen(VaultContents::update(
+            &mut state,
+            Msg::Key(Key::Char(c)),
+            &cx,
+        ));
+    }
+    assert!(state.holds_a_secret());
+    state
+}
+
+/// Invariant: a passphrase typed for a key's load is dropped, with what was typed, when the person
+/// leaves that key's page by any way (another tab, kind or item, Back from the item, the vault
+/// closed, the page left, a hide or a lock); nothing typed afterwards reaches it, and Enter loads
+/// nothing.
+/// Regression: the passphrase stays in the app's state after its screen is gone, still takes the
+/// keys typed in the search box, and loads the key on Enter.
+/// Owner: app
+#[test]
+fn a_load_passphrase_is_dropped_wherever_the_person_leaves_its_key() {
+    let h = loadable_with(&[], true, false);
+    let cx = h.view.ctx();
+    let other = at(&h, kind::KEY, 0);
+    type Leave<'a> = Box<dyn Fn(&mut State) + 'a>;
+    let leaves: [(&str, Leave<'_>); 8] = [
+        ("tab", Box::new(|s| press(&h, s, Press::Tab(0)))),
+        ("kind", Box::new(|s| press(&h, s, Press::Kind(1)))),
+        ("item", Box::new(|s| press(&h, s, Press::Item(other)))),
+        (
+            "back from the item",
+            Box::new(|s| press(&h, s, Press::ItemBack)),
+        ),
+        (
+            "closed",
+            Box::new(|s| {
+                let _ = seen(VaultContents::update(s, Msg::Closed(h.id), &cx));
+            }),
+        ),
+        ("back", Box::new(|s| press(&h, s, Press::Back))),
+        (
+            "hide",
+            Box::new(|s| {
+                let _ = seen(VaultContents::notice(s, &Notice::Hide, &cx));
+            }),
+        ),
+        ("lock", Box::new(AtLock::at_lock)),
+    ];
+    for (how, leave) in leaves {
+        let mut state = prompted(&h);
+        leave(&mut state);
+        assert!(!state.holds_a_secret(), "{how}");
+        // Typed on, in the search box or at Enter: nothing is loaded.
+        press(&h, &mut state, Press::Search);
+        for key in [Key::Char('a'), Key::Enter] {
+            let fx = seen(VaultContents::update(&mut state, Msg::Key(key), &cx));
+            assert!(fx.jobs.is_empty() && fx.changes.is_empty(), "{how}");
+        }
+        assert!(
+            state.loads.run.is_none() && !state.holds_a_secret(),
+            "{how}"
+        );
+    }
+    // The failing input: the kind changes, then the search is typed in; the passphrase is gone and
+    // the text is the search's.
+    let mut state = prompted(&h);
+    press(&h, &mut state, Press::Kind(2));
+    press(&h, &mut state, Press::Search);
+    let _ = seen(VaultContents::update(
+        &mut state,
+        Msg::Key(Key::Char('a')),
+        &cx,
+    ));
+    assert!(state.loads.prompt.is_none());
+    assert_eq!(state.place.query.as_str(), "a");
+}
+
+/// Invariant: a stick arriving empties the passphrase typed for a load, and the field is drawn as
+/// taking no typing while a stick is in.
+/// Regression: the passphrase typed before a stick came in is still there when the stick is out
+/// again and loads the key; the field is drawn as taking typing with a stick in.
+/// Owner: app
+#[test]
+fn a_stick_arriving_empties_the_load_passphrase() {
+    let h = loadable_with(&[], true, false);
+    let mut state = prompted(&h);
+    let Held { view, id, second } = h;
+    let h = Held {
+        view: view.with_sticks(vec![faraday_port::storage::StickInfo {
+            id: faraday_port::storage::StickId(Text::of("s")),
+            label: Text::of("s"),
+            boot: false,
+            serial: None,
+            files: Vec::new(),
+            vaults: Vec::new(),
+            make: Default::default(),
+        }]),
+        id,
+        second,
+    };
+    let _ = seen(VaultContents::notice(
+        &mut state,
+        &Notice::Facts(faraday_kernel::FactsChanged::Sticks),
+        &h.view.ctx(),
+    ));
+    assert!(!state.holds_a_secret());
+    // The field is still up, empty, and drawn as taking no typing.
+    let untyped = h.view.showing(|view, show| {
+        let model = <VaultContents as faraday_present::Present>::present(&state, view, show);
+        model
+            .0
+            .0
+            .iter()
+            .filter_map(|b| match b {
+                Block::Pass(m) => Some(matches!(m.press, faraday_organisms::Offered::No)),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(untyped, [true]);
+}
+
+/// Invariant: a sheet load's answer is dropped, and its keys wiped, unless the sheet is still up
+/// for the vault it was started on; another vault's sheet is not closed by it.
+/// Regression: Not now, or a second vault's sheet, does not stop the answer: its keys still reach
+/// the session, and the finish closes the sheet the person never answered.
+/// Owner: app
+#[test]
+fn a_sheet_loads_answer_is_dropped_once_its_sheet_is_gone() {
+    let h = loadable(&[], true);
+    let cx = h.view.ctx();
+    let other = held().second;
+    let start = |state: &mut State| {
+        let mut fx = seen(VaultContents::update(
+            state,
+            Msg::Press(Press::LoadTicked),
+            &cx,
+        ));
+        let Some(job) = fx.jobs.pop() else {
+            panic!("a job")
+        };
+        faraday_app_test::work(job).1
+    };
+    // Not now before the job answers.
+    let mut state = offered(&h);
+    let worked = start(&mut state);
+    press(&h, &mut state, Press::LoadNotNow);
+    let fx = seen(VaultContents::update(&mut state, worked, &cx));
+    assert!(fx.changes.is_empty() && fx.notes.is_empty() && state.loads.run.is_none());
+    // A second vault's sheet is offered meanwhile: kept, and the answer is dropped.
+    let mut state = offered(&h);
+    let worked = start(&mut state);
+    if let Some(sheet) = state.loads.sheet.as_mut() {
+        sheet.vault = other;
+    }
+    let fx = seen(VaultContents::update(&mut state, worked, &cx));
+    assert!(fx.changes.is_empty() && state.loads.run.is_none());
+    assert!(state.sheet_is_up());
+}
+
+/// Invariant: the sheet of seeds with no passphrase, for a wallet that lacks no key, accepts no
+/// key: whatever a passphrase gives is refused as not the wallet's.
+/// Regression: with nothing missing the wanted check is skipped, and any key the passphrase gives
+/// loads.
+/// Owner: app
+#[test]
+fn a_seeds_sheet_with_nothing_missing_refuses_every_key() {
+    use crate::load::{PassSeed, PassSeeds};
+    let h = loadable_with(&[], true, false);
+    let loose = at(&h, kind::KEY, 3);
+    let cx = h.view.ctx();
+    let mut state = open(&h);
+    state.loads.pass_seeds = Some(PassSeeds {
+        wallet_name: Text::of("Savings"),
+        missing: Vec::new(),
+        seeds: vec![PassSeed {
+            vault: h.id,
+            record: loose,
+            vault_name: Text::of("a.kdbx"),
+            line: Text::of("seed"),
+        }],
+        picked: None,
+    });
+    press(&h, &mut state, Press::SeedPick(0));
+    for c in "pass".chars() {
+        let _ = seen(VaultContents::update(
+            &mut state,
+            Msg::Key(Key::Char(c)),
+            &cx,
+        ));
+    }
+    let mut fx = seen(VaultContents::update(
+        &mut state,
+        Msg::Press(Press::PassLoad),
+        &cx,
+    ));
+    let Some(job) = fx.jobs.pop() else {
+        panic!("a job")
+    };
+    let fx = seen(VaultContents::update(
+        &mut state,
+        faraday_app_test::work(job).1,
+        &cx,
+    ));
+    assert!(fx.changes.is_empty());
+    assert_eq!(fx.notes.len(), 1);
+}
+
+/// Invariant: every press that loads is refused, as drawn, before the self-test has passed and
+/// while a stick is in the way, the passphrase presses included, and the stick's refusal says it.
+/// Regression: Load with a passphrase, or its Load, is offered with a stick in, or before the
+/// self-test.
+/// Owner: app
+#[test]
+fn every_load_press_is_refused_before_the_self_test_and_with_a_stick() {
+    let loads = [
+        Press::LoadTicked,
+        Press::Load,
+        Press::LoadWithPassphrase,
+        Press::PassLoad,
+        Press::OpenWallet,
+    ];
+    let h = loadable(&[], false);
+    let state = open(&h);
+    h.view.showing(|view, _| {
+        for p in &loads {
+            assert!(matches!(
+                VaultContents::refuses(&state, &Msg::Press(p.clone()), view),
+                Some(crate::Refusal::NoSelfTest)
+            ));
+        }
+        assert!(VaultContents::refuses(&state, &Msg::Press(Press::Back), view).is_none());
+    });
+    let h = loadable(&[], true);
+    let Held { view, id, second } = h;
+    let h = Held {
+        view: view.with_sticks(vec![faraday_port::storage::StickInfo {
+            id: faraday_port::storage::StickId(Text::of("s")),
+            label: Text::of("s"),
+            boot: false,
+            serial: None,
+            files: Vec::new(),
+            vaults: Vec::new(),
+            make: Default::default(),
+        }]),
+        id,
+        second,
+    };
+    h.view.showing(|view, _| {
+        for p in &loads {
+            assert!(matches!(
+                VaultContents::refuses(&state, &Msg::Press(p.clone()), view),
+                Some(crate::Refusal::Stick(_))
+            ));
+        }
+    });
+}

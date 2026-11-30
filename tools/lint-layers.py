@@ -620,6 +620,10 @@ class SourceFile:
 # that answers it, the vault crates (a vault's own wallets) and the strip (Practice's samples).
 ADD_KEPT_CRATES = {"faraday-session", "faraday-vault-list", "faraday-vault-unlock", "faraday-vault-contents", "faraday-vaults", "faraday-strip"}
 
+# The crates that may send `session::AddLoaded` (a vault's keys, whole): the session that answers it
+# and the vault crates. The strip reads the vaults and sends no keys.
+ADD_LOADED_CRATES = ADD_KEPT_CRATES - {"faraday-strip"}
+
 
 def check_sources(crates, root, r):
     port = next((c for c in crates.values() if c.layer == "port"), None)
@@ -701,9 +705,10 @@ def _wherever_rules(c, sf, crates, r, port, values_mod):
             if c.name != "faraday-vaults":
                 for line in sf.hits("faraday_kernel", ("vaults", "Close")):
                     r.add("A22", f"{sf.where}:{line}", "no application crate but the vault owner's names `vaults::Close`")
-            if c.name not in ADD_KEPT_CRATES:
+            if c.name not in ADD_LOADED_CRATES:
                 for line in sf.hits("faraday_kernel", ("session", "AddLoaded")):
                     r.add("A22", f"{sf.where}:{line}", "only the session owner and the vault crates name `session::AddLoaded`, the one way a vault's keys come in")
+            if c.name not in ADD_KEPT_CRATES:
                 for line in sf.hits("faraday_kernel", ("session", "AddKept")):
                     r.add("A22", f"{sf.where}:{line}", "only the session owner, the vault crates and the samples' crate name `session::AddKept`, the one way a wallet comes in past F254's sheet")
     # S6: a root builds no port Event.

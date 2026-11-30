@@ -1885,6 +1885,33 @@ fn a_vaults_loaded_keys_come_in_once_and_the_refusals_stand() {
     assert_eq!(stuck.keys().len(), 0);
 }
 
+/// Invariant: In Practice a vault's loaded keys come in only where they are published samples; a
+/// vault's own key is left out as not allowed.
+/// Regression: A load from a vault reaches Practice's session past the samples' list, as the typed
+/// way is not the only way a key comes in.
+/// Owner: app
+#[test]
+fn practice_takes_no_loaded_key_that_is_not_a_sample() {
+    let view = TestView::demo();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let fx = give(
+        &mut state,
+        &cx,
+        1,
+        Change::AddLoaded(session::AddLoaded(vault_load(cx.view.mode.network))),
+    );
+    let [(_, Done::Session(session::Done::AddLoaded(Ok(loaded))))] = fx.dones.as_slice() else {
+        panic!("the load was answered")
+    };
+    assert!(loaded.keys.is_empty());
+    assert!(matches!(
+        loaded.refused.as_slice(),
+        [Refusal::NotAllowed(_)]
+    ));
+    assert_eq!(state.keys().len(), 0);
+}
+
 /// The open vaults a view reads: one store.
 struct Shelf(faraday_keys::vault::OpenVaults);
 
@@ -1904,7 +1931,7 @@ impl faraday_kernel::vaults::Read for Shelf {
 /// the set's other string, and is refused (as one string of a set that needs two) with no vault
 /// open.
 /// Regression: the open vaults' strings are left out of the count, so a set a person holds
-/// across the vault and the page cannot be loaded, or a vault's strings of another seed join it.
+/// across the vault and the page cannot be loaded.
 /// Owner: app
 #[test]
 fn a_codex32_string_typed_joins_the_open_vaults_strings_of_its_set() {
