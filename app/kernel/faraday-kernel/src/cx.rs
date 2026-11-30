@@ -18,6 +18,7 @@ use faraday_strings::Strings;
 use faraday_text::Text;
 
 use crate::effects::{JobKind, Note};
+use crate::lock::Holds;
 use crate::message::Public;
 use crate::shared::{Settings, session, vaults};
 
@@ -73,6 +74,10 @@ pub struct Facts {
     pub selftest: SelfTest,
     /// The runtime's clean marker (05, R14).
     pub clean: bool,
+    /// What every top state holds now, merged: the runtime reads each `holds()` after each event
+    /// and sets it with the clean marker. Not latched: it falls when what was held goes (the idle
+    /// lock and the Lock sheet read it, 05 §4.3).
+    pub holds: Holds,
     /// The Starter's system facts, latest of each.
     pub system: SystemFacts,
 }

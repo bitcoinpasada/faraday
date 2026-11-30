@@ -32,6 +32,33 @@ pub struct Holds {
     pub asks_first: Option<Loss>,
 }
 
+impl Holds {
+    /// Holds nothing.
+    pub const NONE: Holds = Holds {
+        kept: false,
+        typed: false,
+        session: false,
+        asks_first: None,
+    };
+
+    /// What two states hold together: each flag set where either sets it, the first loss named.
+    #[must_use]
+    pub fn merge(self, other: Holds) -> Holds {
+        Holds {
+            kept: self.kept || other.kept,
+            typed: self.typed || other.typed,
+            session: self.session || other.session,
+            asks_first: self.asks_first.or(other.asks_first),
+        }
+    }
+
+    /// Whether a lock would wipe or lose anything (`main`'s `holds().any()`).
+    #[must_use]
+    pub fn any(self) -> bool {
+        self.kept || self.typed || self.session || self.asks_first.is_some()
+    }
+}
+
 /// What a lock would lose, for the Lock sheet.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Loss(pub &'static str);

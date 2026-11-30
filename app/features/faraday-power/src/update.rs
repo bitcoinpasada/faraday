@@ -1,7 +1,8 @@
 use faraday_kernel::{
-    Carried, Ctx, Effects, End, Feature, Lock, Notice, Public, Started, Top, View,
+    Carried, Ctx, Effects, End, FactsChanged, Feature, Lock, Notice, Public, Started, Top, View,
 };
 
+use crate::idle;
 use crate::{Msg, Out, Power, Press, State, Which};
 
 /// Why a message is refused before `update` sees it. The feature refuses nothing: every press
@@ -12,10 +13,10 @@ pub enum Refusal {}
 /// The highest number a mode asked for has (`Top::ModeLock`).
 const MODES: u8 = 4;
 
-type Fx = Effects<Msg, Out>;
+pub(crate) type Fx = Effects<Msg, Out>;
 
 /// The sheet comes up.
-fn show(state: &mut State, which: Which) -> Fx {
+pub(crate) fn show(state: &mut State, which: Which) -> Fx {
     // Another sheet over a mode change's Lock sheet gives the asked mode up.
     let cancel = give_up(state, which != Which::LockAsk);
     state.show(Some(which));
@@ -24,7 +25,7 @@ fn show(state: &mut State, which: Which) -> Fx {
 
 /// The mode change's mark is cleared, and the settings owner told, when `leaving`: every way out
 /// of the mode change's Lock sheet but its Lock presses sends it.
-fn give_up(state: &mut State, leaving: bool) -> Fx {
+pub(crate) fn give_up(state: &mut State, leaving: bool) -> Fx {
     if leaving && state.mode_change().is_some() {
         state.set_mode_change(None);
         Effects::none().out(Out::Top(Top::ModeCancel))
@@ -40,7 +41,12 @@ fn away(state: &mut State) -> Fx {
             // A Lock sheet that asked for a mode change closes without it: the asked mode is
             // given up.
             let cancel = state.mode_change().is_some();
-            state.show(None);
+            // The idle warning put away brings the sheet it came over back.
+            if state.sheet() == Some(Which::IdleWarn) {
+                idle::warning_away(state);
+            } else {
+                state.show(None);
+            }
             let fx = Effects::none().out(Out::Front(None));
             if cancel {
                 fx.out(Out::Top(Top::ModeCancel))
@@ -54,14 +60,29 @@ fn away(state: &mut State) -> Fx {
 
 /// The lock begins; the runtime hides, seals when it is told to and ends the scope. Nothing is
 /// asked here: the Lock sheet came before it where something would be lost.
-fn lock(state: &mut State, seal: bool) -> Fx {
+pub(crate) fn lock(state: &mut State, seal: bool, idle: bool) -> Fx {
     state.show(None);
-    Effects::none().out(Out::Top(Top::Lock(Lock { seal, idle: false })))
+    Effects::none().out(Out::Top(Top::Lock(Lock { seal, idle })))
+}
+
+/// Whether a Lock the person asked for shows the Lock sheet first (`main`'s `lock_ask`,
+/// `idle.rs:213`, its five cases). A mode change is the sheet's own question and comes by
+/// `Msg::ModeLock`, whether or not anything would be lost (its file case is inside it).
+fn lock_asks(view: &View<'_>) -> bool {
+    // A Create flow whose keys are kept nowhere (`lock_ends_create`) and a vault that would lose
+    // changes (`lock_would_lose`): what the states name in `Holds::asks_first`. A held key alone
+    // does not ask (the session owner's `asks_first` is none for it).
+    let loses = view.facts.holds.asks_first.is_some();
+    // Open: an open vault with unsealed changes, unsaved keys or wallets (`main`'s `unsaved_now`
+    // and `vaults.open`, `idle.rs:228`): the vaults owner lists no open vault and no change count
+    // yet, so nothing reads it here.
+    let open_vault_unsaved = false;
+    loses || open_vault_unsaved
 }
 
 /// The end of the app: Quit in the app of someone's own system, else power off or restart. The
 /// Power sheet asks first where something would be lost; with nothing held it does not.
-fn end(state: &mut State, end: End) -> Fx {
+pub(crate) fn end(state: &mut State, end: End) -> Fx {
     let cancel = give_up(state, true);
     state.show(None);
     cancel.out(Out::Top(Top::End(end)))
@@ -87,7 +108,7 @@ impl Feature for Power {
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Fx {
         match msg {
             Msg::Show(which) => show(state, which),
-            Msg::Lock { asks_first: true } => {
+            Msg::Lock { asks_first: true } if lock_asks(&cx.view) => {
                 // A plain Lock sheet replaces the mode change's.
                 let cancel = give_up(state, true);
                 cancel.and(show(state, Which::LockAsk))
@@ -101,10 +122,12 @@ impl Feature for Power {
                 state.set_mode_change(Some(mode));
                 fx
             }
+            // Nothing to lose: the lock begins at once.
+            Msg::Lock { asks_first: true } => give_up(state, true).and(lock(state, true, false)),
             // A lock asked for anywhere is no mode change: the sheet that asked for one ends.
-            Msg::Lock { asks_first: false } => give_up(state, true).and(lock(state, true)),
-            Msg::Press(Press::Lock) => lock(state, true),
-            Msg::Press(Press::LockWithoutSealing) => lock(state, false),
+            Msg::Lock { asks_first: false } => give_up(state, true).and(lock(state, true, false)),
+            Msg::Press(Press::Lock) => lock(state, true, false),
+            Msg::Press(Press::LockWithoutSealing) => lock(state, false, false),
             Msg::Press(Press::Away) => away(state),
             Msg::Press(Press::Restart) => end(state, End::RestartComputer),
             Msg::Press(Press::PowerOff) => end(
@@ -118,9 +141,10 @@ impl Feature for Power {
         }
     }
 
-    /// The feature holds no secret and no screen: every notice leaves its sheet as it is.
-    fn notice(state: &mut State, notice: &Notice<'_>, _cx: &Ctx<'_>) -> Fx {
+    /// The sheets are the feature's; the idle timers run once a wall second.
+    fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Fx {
         match notice {
+            Notice::Facts(FactsChanged::Time) => idle::tick(state, cx),
             // The Lock sheet of a mode change closed any other way than its Lock (Back, a press
             // elsewhere): the asked mode is given up. A pressed Lock has already cleared the
             // mark.
@@ -194,6 +218,18 @@ mod tests {
             }))]
         ));
 
+        // Nothing held: a Lock the person asked for begins at once.
+        let mut state = State::new(None);
+        let nothing = run(&view, &mut state, Msg::Lock { asks_first: true }).outs;
+        assert!(matches!(
+            nothing.as_slice(),
+            [Out::Top(Top::Lock(Lock { seal: true, .. }))]
+        ));
+
+        let view = TestView::device().with_holds(faraday_kernel::Holds {
+            asks_first: Some(faraday_kernel::Loss("a key kept nowhere")),
+            ..faraday_kernel::Holds::NONE
+        });
         let mut state = State::new(None);
         let asked = run(&view, &mut state, Msg::Lock { asks_first: true }).outs;
         assert!(matches!(

@@ -180,6 +180,14 @@ mod tests {
         }
     }
 
+    /// A key kept nowhere: a Lock asks first.
+    fn something_to_lose() -> faraday_kernel::Holds {
+        faraday_kernel::Holds {
+            asks_first: Some(faraday_kernel::Loss("a key kept nowhere")),
+            ..faraday_kernel::Holds::NONE
+        }
+    }
+
     /// A machine whose screen is an ordinary monitor, so no reminder is due at start.
     fn on_a_monitor() -> TestView {
         TestView::device().with_machine(|m| {
@@ -243,7 +251,7 @@ mod tests {
     /// Owner: app
     #[test]
     fn a_lock_sheet_drops_the_press_that_waited_under_the_devices_sheet() {
-        let view = on_a_monitor();
+        let view = on_a_monitor().with_holds(something_to_lose());
         let mut state = started(&view);
         send(
             &mut state,
@@ -315,7 +323,7 @@ mod tests {
     /// Owner: app
     #[test]
     fn a_sheet_put_away_by_name_leaves_what_is_over_it() {
-        let view = on_a_monitor();
+        let view = on_a_monitor().with_holds(something_to_lose());
         let mut state = started(&view);
         send(&mut state, Msg::Front(Some(FrameSheet::NewInput)), &view);
         send(

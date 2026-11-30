@@ -163,7 +163,11 @@ card or stick; Make a new wallet under way; the same list on the plain Lock shee
 Cancel and Lock) and "Lock and use X" from it, and drops it when the sheet closes or the device locks.
 **Open:** the Kept list (a line for each open vault), and, with sealing, `main`'s `seal_waits`
 case: while an open vault has changes and the seal cannot be made yet, "Lock without sealing"
-takes the place of the sealing Lock, with the "Waiting for randomness" or "No randomness" line. No
+takes the place of the sealing Lock, with the "Waiting for randomness" or "No randomness" line. Also open:
+`main`'s open-vault case of `lock_ask` (`idle.rs:228`: an open vault with unsealed changes or
+unsaved keys or wallets), which no state reads yet, so a plain Lock asks first only for what
+`Facts::holds` names (a Create flow kept nowhere, a vault that would lose changes) and the idle
+lock's `flow_screen` guard on power-off is not read either. No
 vault can be open yet, so the sheet offers Not now and Lock and use X alone. Reason: a lock must pass through the runtime's order (§7.2) and a broadcast must reach every top
 state, and both are already an `Out` in section 03's routing. Turned down: new `Fx` variants for
 lock and broadcast, which would give every feature a way to skip its parents.
@@ -409,6 +413,9 @@ when the value changes, and gives it to features as
   `Facts::clean`. The latch is the process's: it stays set across an in-process rebuild, so a
   rebuilt scope is never clean. Held by a test of the runtime (typed text, then `at_lock`, stays
   not clean) and the stick adapter's hold on sticks (section 02, §8).
+- Built: `Facts::holds` is the merge of every top state's `holds()`, set with the marker after each
+  event and not latched; the idle lock, the idle warning and the Lock sheet's ask read it (the
+  power feature's `lock_asks` and `idle::tick`), so a secret typed with no key loaded still locks.
 
 ## 5. Workers
 

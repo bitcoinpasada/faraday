@@ -192,3 +192,18 @@ fn a_mode_change_lock_finishes() {
     assert_eq!(run.runtime.phase(), Phase::Ended);
     assert!(run.fixtures.kept().is_some());
 }
+
+/// Invariant: An offline device with nothing held powers itself off once the idle power-off time has passed without input.
+/// Regression: The idle timers never run in the product, or the device stays on for good.
+/// Owner: app
+/// Holds: main `state.rs:2655-2671` (`idle_tick`, the power-off branch).
+#[test]
+fn an_idle_empty_device_powers_off() {
+    let mut run = Run::start();
+    run.fixtures.advance(1_000);
+    run.settle();
+    assert!(!run.fixtures.ended());
+    run.fixtures.advance(61 * 60_000);
+    run.settle();
+    assert!(run.fixtures.ended());
+}

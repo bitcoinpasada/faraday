@@ -44,8 +44,9 @@ pub enum Msg {
     Press(Press),
     /// The parent shows a sheet: the Power control's, the idle warning's.
     Show(Which),
-    /// A Lock was asked for anywhere: with `asks_first` (what the parent read of `holds`) the
-    /// Lock sheet comes first, else the lock begins.
+    /// A Lock was asked for anywhere: with `asks_first`, the Lock sheet comes first where the
+    /// feature reads something a lock would lose (`Facts::holds`, `main`'s `lock_ask`), else the
+    /// lock begins; without it the lock begins at once.
     Lock {
         asks_first: bool,
     },

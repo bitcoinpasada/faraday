@@ -23,6 +23,8 @@ mod facts;
 /// `KeyId` and `WalletId` are minted by the session owner only, which is not built yet.
 struct TestSession {
     keys: Keys,
+    waiting: Vec<session::WaitingItem>,
+    outbox: Vec<session::FileView>,
 }
 
 impl session::Read for TestSession {
@@ -43,7 +45,7 @@ impl session::Read for TestSession {
     }
 
     fn waiting(&self) -> &[session::WaitingItem] {
-        &[]
+        &self.waiting
     }
 
     fn inbox(&self) -> &[session::FileView] {
@@ -51,7 +53,7 @@ impl session::Read for TestSession {
     }
 
     fn outbox(&self) -> &[session::FileView] {
-        &[]
+        &self.outbox
     }
 
     fn seeded(&self) -> bool {
@@ -75,6 +77,9 @@ pub struct TestView {
     seeds: Vec<TestSeed>,
     wallets: Vec<TestWallet>,
     started: Started,
+    held: u32,
+    outbox: u32,
+    running: Vec<faraday_kernel::Running>,
 }
 
 impl TestView {
@@ -112,6 +117,8 @@ impl TestView {
         TestView {
             session: Box::new(TestSession {
                 keys: Keys::on(network),
+                waiting: Vec::new(),
+                outbox: Vec::new(),
             }),
             vaults: Box::new(shared::Empty::new()),
             settings: facts::settings(),
@@ -127,6 +134,9 @@ impl TestView {
             seeds: Vec::new(),
             wallets: Vec::new(),
             started: Started::Power,
+            held: 0,
+            outbox: 0,
+            running: Vec::new(),
         }
     }
 
@@ -145,7 +155,88 @@ impl TestView {
             keys.add_words(test_compute(), seed.words, seed.name, None)
                 .expect("a test seed");
         }
-        self.session = Box::new(TestSession { keys });
+        self.session = Box::new(TestSession {
+            keys,
+            waiting: self.waiting_items(),
+            outbox: self.outbox_items(),
+        });
+        self
+    }
+
+    fn outbox_items(&self) -> Vec<session::FileView> {
+        (0..self.outbox)
+            .map(|n| session::FileView {
+                id: faraday_kernel::FileId::minted(n),
+                name: Default::default(),
+                kind: session::FileKind::Psbt,
+                secret: false,
+            })
+            .collect()
+    }
+
+    /// A file waits in the Outbox.
+    #[must_use]
+    pub fn with_outbox_file(mut self) -> Self {
+        self.outbox += 1;
+        let keys = Keys::on(self.mode.network);
+        self.session = Box::new(TestSession {
+            keys,
+            waiting: self.waiting_items(),
+            outbox: self.outbox_items(),
+        });
+        self
+    }
+
+    fn waiting_items(&self) -> Vec<session::WaitingItem> {
+        (0..self.held)
+            .map(|n| session::WaitingItem::Held(faraday_kernel::KeyId::minted(n)))
+            .collect()
+    }
+
+    /// A key is held for its backup (`WaitingItem::Held`): the session lists it as waiting.
+    #[must_use]
+    pub fn with_held_key(mut self) -> Self {
+        self.held += 1;
+        let keys = Keys::on(self.mode.network);
+        self.session = Box::new(TestSession {
+            keys,
+            waiting: self.waiting_items(),
+            outbox: self.outbox_items(),
+        });
+        self
+    }
+
+    /// What every top state holds, as the runtime merges it into `Facts::holds`.
+    #[must_use]
+    pub fn with_holds(mut self, holds: faraday_kernel::Holds) -> Self {
+        self.facts.holds = holds;
+        self
+    }
+
+    /// The last input came at `last_input_ms`.
+    #[must_use]
+    pub fn with_last_input(mut self, last_input_ms: u64) -> Self {
+        self.clock.last_input_ms = last_input_ms;
+        self
+    }
+
+    /// The settings' idle lock and idle power-off, in minutes (0: never).
+    #[must_use]
+    pub fn with_idle(mut self, lock_min: u16, off_min: u16) -> Self {
+        self.settings.idle_lock_min = lock_min;
+        self.settings.idle_off_min = off_min;
+        self
+    }
+
+    /// A job runs, of `kind`.
+    #[must_use]
+    pub fn with_running(mut self, kind: JobKind) -> Self {
+        self.running.push(faraday_kernel::Running {
+            kind,
+            began_ms: 0,
+            done: 0,
+            of: 0,
+        });
         self
     }
 
@@ -225,7 +316,7 @@ impl TestView {
                     set: self.clock.set,
                     last_input_ms: self.clock.last_input_ms,
                 },
-                running: &[],
+                running: &self.running,
                 started: self.started,
             },
             compute: test_compute(),

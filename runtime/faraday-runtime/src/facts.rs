@@ -1,7 +1,7 @@
 //! `Facts` kept from port facts, `View` and `Show` built (05 §4).
 
 use faraday_kernel::{
-    AtLock, Clock, Downloads, Facts, FactsChanged, Memo, Mode, NoteUp, Running, SelfTest, Show,
+    AtLock, Clock, Downloads, Facts, FactsChanged, Holds, Memo, Mode, NoteUp, Running, SelfTest, Show,
     Started, Sticks, SystemFacts, View, session, shared, vaults,
 };
 use faraday_port as port;
@@ -80,6 +80,7 @@ impl Kept {
                 entropy_source: None,
                 selftest: SelfTest::NotRun,
                 clean: true,
+                holds: Holds::NONE,
                 system: SystemFacts {
                     computer: None,
                     disks: Vec::new(),
@@ -277,6 +278,9 @@ impl<R: Root> Runtime<R> {
             tops.app.as_ref().map(AtLock::holds),
             tops.outside.as_ref().map(AtLock::holds),
         ];
+        // What the features read of `holds` (not latched): set before the marker's own early
+        // return, which is about the marker only.
+        self.facts.facts.holds = holds.iter().flatten().fold(Holds::NONE, |a, h| a.merge(*h));
         let busy = holds.iter().flatten().any(|h| h.kept || h.typed);
         if busy {
             self.facts.tainted = true;
