@@ -23,6 +23,7 @@ mod facts;
 /// `KeyId` and `WalletId` are minted by the session owner only, which is not built yet.
 struct TestSession {
     keys: Keys,
+    seeded: bool,
     waiting: Vec<session::WaitingItem>,
     outbox: Vec<session::FileView>,
 }
@@ -57,7 +58,7 @@ impl session::Read for TestSession {
     }
 
     fn seeded(&self) -> bool {
-        false
+        self.seeded
     }
 
     fn edits(&self) -> faraday_kernel::Edits {
@@ -75,6 +76,7 @@ pub struct TestView {
     mode: Mode,
     clock: Clock,
     seeds: Vec<TestSeed>,
+    seeded: bool,
     wallets: Vec<TestWallet>,
     started: Started,
     held: u32,
@@ -117,6 +119,7 @@ impl TestView {
         TestView {
             session: Box::new(TestSession {
                 keys: Keys::on(network),
+                seeded: false,
                 waiting: Vec::new(),
                 outbox: Vec::new(),
             }),
@@ -132,6 +135,7 @@ impl TestView {
                 last_input_ms: 0,
             },
             seeds: Vec::new(),
+            seeded: false,
             wallets: Vec::new(),
             started: Started::Power,
             held: 0,
@@ -175,9 +179,18 @@ impl TestView {
             .collect();
         self.session = Box::new(TestSession {
             keys,
+            seeded: self.seeded,
             waiting,
             outbox,
         });
+    }
+
+    /// The session's randomness has arrived (`Read::seeded`).
+    #[must_use]
+    pub fn with_seeded(mut self) -> Self {
+        self.seeded = true;
+        self.rebuild_session();
+        self
     }
 
     /// A file waits in the Outbox.

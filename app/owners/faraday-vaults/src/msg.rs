@@ -19,8 +19,17 @@ pub enum Msg {
 }
 
 impl From<Press> for Msg {
-    fn from(_press: Press) -> Msg {
-        todo!()
+    /// The other children's pages press nothing yet; the ticket that fills one routes its press
+    /// here as the list's is.
+    fn from(press: Press) -> Msg {
+        match press {
+            Press::List(p) => Msg::List(p.into()),
+            Press::Unlock(p) => match p {},
+            Press::Contents(p) => match p {},
+            Press::Seal(p) => match p {},
+            Press::Totp(p) => match p {},
+            Press::Gpg(p) => match p {},
+        }
     }
 }
 

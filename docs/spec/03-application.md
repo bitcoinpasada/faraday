@@ -777,7 +777,7 @@ area (`features/child-keys.md`, `silent-payments.md`, `secrets.md`, `wallet-back
 
 | Change | Moves in | Done |
 |---|---|---|
-| `Put` | the vault (`None`: the current one) and a record (`faraday_vault::Record`, which may hold a secret) | `Result<(), faraday_keys::Refusal>`: no vault open, no room |
+| `Put` | the vault (`None`: the current one) and a record (`faraday_vault::Record`, which may hold a secret) | `Result<(), PutRefusal>`: `NoVault` (none open, or not the one named), `NoRoom`; the vault owner's own enum in `faraday_kernel::vaults`, since `faraday_keys::Refusal` has no case for either |
 | `Close` | `seal`; the runtime's alone (above) | `()` |
 
 The settings owner's change is `Set(Choice)`, one choice of `Settings` (`IdleLock`, `IdleOff`,

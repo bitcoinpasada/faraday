@@ -1,0 +1,393 @@
+//! Create a vault's form and what a press on one of its cards changes (`main`'s
+//! `vault/area.rs:2104-2249` and `vault/act_create.rs`). The form holds typed passphrases, so it
+//! is wiped at a lock ([`Create`]).
+
+use faraday_kernel::{AtLock, Holds, Public};
+use faraday_pass_field::{Kind, State as PassField};
+use faraday_text::Text;
+use faraday_text::secret::SecretText;
+
+use crate::cost::{
+    CUSTOM, CUSTOM_MEMORY, CUSTOM_START_MIB, DEFAULT_SIZE, MACHINE_MIB, PRESETS, SIZES, Weakest,
+    here_limit, machine_seconds, new_file_len, strongest_within, weakest_of,
+};
+use crate::dice::Dice;
+use crate::problem::Problem;
+
+/// Create's steps. The place in a `done` array is `index`.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Step {
+    /// The machines it will be opened on.
+    Where,
+    /// The Argon2id cost.
+    Cost,
+    /// The name and the passphrases.
+    Phrases,
+    /// One of two presets, standing for the first two steps until Customise opens them.
+    Preset,
+}
+
+impl Step {
+    /// How many steps there are.
+    pub const COUNT: usize = 4;
+
+    pub(crate) fn index(self) -> usize {
+        match self {
+            Step::Where => 0,
+            Step::Cost => 1,
+            Step::Phrases => 2,
+            Step::Preset => 3,
+        }
+    }
+}
+
+/// What typing goes to.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Focus {
+    /// The vault's name.
+    Name,
+    /// Passphrase `i`'s first field, or its second (`true`).
+    Phrase(usize, bool),
+    /// A dice-entry pad.
+    Dice,
+    /// The rolls typed.
+    Rolls,
+}
+
+/// The key file Create is asked to make the vault need. Nothing is made or read until Create.
+#[derive(Public, PartialEq, Eq)]
+pub enum KeyChoice {
+    None,
+    /// A key file drawn at Create.
+    Make,
+    /// This file in Files, read at Create.
+    File(Text),
+}
+
+/// What the dice made for passphrase `i`: its strength holds while the field still holds those
+/// words.
+struct DiceMade {
+    words: SecretText,
+    bits: f32,
+}
+
+/// Create a vault's form.
+pub struct CreateForm {
+    pub(crate) open: Option<Step>,
+    pub(crate) done: [bool; Step::COUNT],
+    pub(crate) customise: bool,
+    /// The machines chosen, in `MACHINE_MIB`'s order.
+    pub(crate) on: [bool; 5],
+    /// This computer is not one the vault is sized for.
+    pub(crate) not_here: bool,
+    /// The preset chosen, `CUSTOM` for Custom; `None` takes the suggestion.
+    pub(crate) preset: Option<usize>,
+    /// A custom cost's memory, MiB.
+    pub(crate) memory: u32,
+    /// The vault's name, which its file is named after. Not a secret.
+    pub(crate) name: Text,
+    /// Each passphrase, typed twice.
+    pub(crate) phrases: Vec<PassField>,
+    from_dice: Vec<Option<DiceMade>>,
+    pub(crate) error: Option<Problem>,
+    pub(crate) key: KeyChoice,
+}
+
+impl CreateForm {
+    /// A new form: on the default size, Light, 64 MiB, which opens on every machine; it opens on
+    /// the name and passphrases since the size has a default.
+    pub fn starting() -> CreateForm {
+        let mut done = [false; Step::COUNT];
+        done[Step::Preset.index()] = true;
+        let (preset, on) = SIZES[DEFAULT_SIZE];
+        CreateForm {
+            open: Some(Step::Phrases),
+            done,
+            customise: false,
+            on,
+            not_here: false,
+            preset: Some(preset),
+            memory: CUSTOM_START_MIB,
+            name: Text::default(),
+            phrases: vec![PassField::pair(Kind::Vault)],
+            from_dice: vec![None],
+            error: None,
+            key: KeyChoice::None,
+        }
+    }
+
+    /// The steps shown, in order: the preset and the passphrases, or, once Customise is pressed,
+    /// the two cards the preset stands for in its place.
+    pub fn steps(&self) -> &'static [Step] {
+        if self.customise {
+            &[Step::Where, Step::Cost, Step::Phrases]
+        } else {
+            &[Step::Preset, Step::Phrases]
+        }
+    }
+
+    /// Passphrase `i`'s own bits, known only while it is the words the dice made: a typed
+    /// passphrase's strength is not measured, nor is Practice's public one.
+    pub fn phrase_bits(&self, i: usize, public: &str) -> Option<f32> {
+        let made = self.from_dice.get(i)?.as_ref()?;
+        let field = self.phrases.get(i)?;
+        let same = field.ready() && field.secret().as_str() == made.words.as_str();
+        (same && made.words.as_str() != public).then_some(made.bits)
+    }
+
+    /// The preset in force: the one chosen, else the largest the weakest machine gives.
+    pub fn preset_in_force(&self, here: u32) -> usize {
+        self.preset
+            .unwrap_or_else(|| strongest_within(weakest_of(here, self.not_here, &self.on).1))
+    }
+
+    /// The cost in force: its place (`CUSTOM` for a custom one), memory in MiB and passes.
+    pub fn cost(&self, here: u32) -> (usize, u32, u32) {
+        match self.preset_in_force(here) {
+            CUSTOM => (CUSTOM, self.memory, faraday_vault::file::PASSES),
+            k => (k, PRESETS[k].0, PRESETS[k].1),
+        }
+    }
+
+    /// The size row chosen, while the preset and machines are one of `SIZES`.
+    pub fn size_row(&self) -> Option<usize> {
+        SIZES
+            .iter()
+            .position(|(p, on)| self.preset == Some(*p) && self.on == *on && !self.not_here)
+    }
+
+    /// The unlock time on each machine chosen, slowest first, and this computer's first unless
+    /// dropped: for the summary to word.
+    pub fn times(&self, here: u32, here_seconds: f64) -> Vec<(Option<Weakest>, f64)> {
+        let (_, mem, passes) = self.cost(here);
+        let mut times = Vec::new();
+        if !self.not_here {
+            times.push((Some(Weakest::ThisComputer), here_seconds));
+        }
+        for k in (0..MACHINE_MIB.len()).rev().filter(|&k| self.on[k]) {
+            times.push((Some(Weakest::Machine(k)), machine_seconds(k, mem, passes)));
+        }
+        times
+    }
+
+    /// The first passphrase's text for a job, a copy that wipes with the job.
+    pub(crate) fn first_copy(&self) -> SecretText {
+        self.phrases
+            .first()
+            .map_or_else(SecretText::new, PassField::job_copy)
+    }
+
+    /// Fills passphrase `i` with `words`, as the dice made them, `bits` strong.
+    pub(crate) fn fill_from_dice(&mut self, i: usize, words: &str, bits: f32, public: bool) {
+        let (words, bits) = if public {
+            (crate::PUBLIC_PASSPHRASE, 0.0)
+        } else {
+            (words, bits)
+        };
+        if let (Some(_), Some(slot)) = (self.phrases.get(i), self.from_dice.get_mut(i)) {
+            *slot = Some(DiceMade {
+                words: SecretText::of(words),
+                bits,
+            });
+        }
+    }
+
+    pub(crate) fn wipe(&mut self) {
+        for field in &mut self.phrases {
+            AtLock::at_lock(field);
+        }
+        self.from_dice.clear();
+        self.name = Text::default();
+    }
+
+    fn holds_secret(&self) -> bool {
+        self.phrases.iter().any(PassField::holds_any)
+    }
+}
+
+/// Whether the answer of step `later` still holds after an earlier one changed: the unlock cost
+/// while its memory is within what the machines chosen can open; the passphrases and the name
+/// always.
+pub(crate) fn later_fits(form: &CreateForm, free: Option<u32>, later: Step) -> bool {
+    match later {
+        Step::Cost => {
+            let here = here_limit(free, new_file_len());
+            form.cost(here).1 <= weakest_of(here, form.not_here, &form.on).1
+        }
+        _ => true,
+    }
+}
+
+/// After step `changed` was answered again: the later answers that no longer fit are cleared,
+/// their steps to be gone through again.
+pub(crate) fn keep_what_fits(form: &mut CreateForm, free: Option<u32>, changed: Step) {
+    let later: Vec<Step> = form
+        .steps()
+        .iter()
+        .copied()
+        .skip_while(|&s| s != changed)
+        .skip(1)
+        .filter(|&k| !later_fits(form, free, k))
+        .collect();
+    for k in later {
+        form.done[k.index()] = false;
+    }
+}
+
+/// A press on one of the form's cards. Returns the focus to take, `Some(None)` to drop it.
+pub(crate) fn card(
+    form: &mut CreateForm,
+    free: Option<u32>,
+    press: Card,
+    may_load: bool,
+    current: Option<Focus>,
+) -> Option<Option<Focus>> {
+    let mut focus = None;
+    match press {
+        Card::Step(k) => {
+            // A step left with the passphrases open has been reached.
+            if form.open == Some(Step::Phrases) && k != Step::Phrases {
+                form.done[Step::Phrases.index()] = true;
+            }
+            form.open = Some(k);
+            if k == Step::Phrases {
+                focus = Some(Some(Focus::Phrase(0, false)));
+            } else if matches!(current, Some(Focus::Phrase(..) | Focus::Name)) {
+                // Typing goes nowhere on a card with no field.
+                focus = Some(None);
+            }
+        }
+        Card::Next(k) => {
+            form.done[k.index()] = true;
+            // The first step not done; with all done, the one after this, or this one: a step is
+            // always open.
+            let order = form.steps();
+            let after = order
+                .iter()
+                .position(|&i| i == k)
+                .and_then(|p| order.get(p + 1));
+            form.open = order
+                .iter()
+                .copied()
+                .find(|i| !form.done[i.index()])
+                .or(after.copied())
+                .or(Some(k));
+            form.error = None;
+            if form.open == Some(Step::Phrases) {
+                focus = Some(Some(Focus::Phrase(0, false)));
+            }
+        }
+        Card::Here => {
+            form.not_here = !form.not_here;
+            form.error = None;
+            keep_what_fits(form, free, Step::Where);
+        }
+        Card::Machine(k) => {
+            if k < form.on.len() {
+                form.on[k] = !form.on[k];
+                form.error = None;
+            }
+            keep_what_fits(form, free, Step::Where);
+        }
+        Card::Preset(k) => {
+            form.preset = Some(k.min(CUSTOM));
+            form.error = None;
+            keep_what_fits(form, free, Step::Cost);
+        }
+        Card::SizeRow(k) => {
+            if let Some(&(preset, on)) = SIZES.get(k) {
+                form.preset = Some(preset);
+                form.on = on;
+                form.not_here = false;
+                form.error = None;
+            }
+        }
+        Card::Customise => {
+            // The two cards open on the preset's values, to be walked through in order.
+            form.customise = true;
+            for k in [Step::Where, Step::Cost] {
+                form.done[k.index()] = false;
+            }
+            form.open = Some(Step::Where);
+            form.error = None;
+            focus = Some(None);
+        }
+        Card::Memory(k) => {
+            form.memory = CUSTOM_MEMORY[k.min(CUSTOM_MEMORY.len() - 1)];
+            form.preset = Some(CUSTOM);
+        }
+        Card::Focus(i, second) => {
+            focus = Some(may_load.then_some(Focus::Phrase(i, second)));
+        }
+        Card::Name => focus = Some(Some(Focus::Name)),
+    }
+    focus
+}
+
+/// A press on the form's cards (`main`'s `VaultAction::C*`).
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Card {
+    Step(Step),
+    Next(Step),
+    Here,
+    Machine(usize),
+    Preset(usize),
+    SizeRow(usize),
+    Customise,
+    Memory(usize),
+    Focus(usize, bool),
+    Name,
+}
+
+/// What a lock does to the form: the form goes, with its typed passphrases and the dice rolls.
+/// A newtype, since a state marked for a lock must itself be wiped by one.
+pub struct Create {
+    pub(crate) form: Option<CreateForm>,
+    pub(crate) dice: Dice,
+    pub(crate) focus: Option<Focus>,
+}
+
+impl Create {
+    pub(crate) fn none() -> Create {
+        Create {
+            form: None,
+            dice: Dice::default(),
+            focus: None,
+        }
+    }
+
+    /// Ends the form: nothing of it is kept, dice and focus included.
+    pub(crate) fn drop_form(&mut self) {
+        if let Some(form) = self.form.as_mut() {
+            form.wipe();
+        }
+        self.form = None;
+        self.dice.close();
+        self.focus = None;
+    }
+}
+
+impl AtLock for Create {
+    fn holds(&self) -> Holds {
+        Holds {
+            kept: false,
+            // Typed passphrases, and the dice rolls: the passphrase they make.
+            typed: self.form.as_ref().is_some_and(CreateForm::holds_secret) || self.dice.holds(),
+            session: false,
+            asks_first: None,
+        }
+    }
+
+    /// Nothing typed leaves the screen's reach but what was typed stays: the eyes close.
+    fn hide(&mut self) {
+        if let Some(form) = self.form.as_mut() {
+            for field in &mut form.phrases {
+                AtLock::hide(field);
+            }
+        }
+    }
+
+    fn at_lock(&mut self) {
+        self.drop_form();
+    }
+}

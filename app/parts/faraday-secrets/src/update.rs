@@ -40,7 +40,7 @@ pub enum Msg {
     /// `Unprotected`, with where it goes named by the owner (the stick's noun).
     UnprotectedOn(Text),
     #[withheld]
-    Put(Result<(), faraday_keys::Refusal>),
+    Put(Result<(), faraday_kernel::vaults::PutRefusal>),
     #[withheld]
     Removed(Result<(), faraday_keys::Refusal>),
     #[withheld]

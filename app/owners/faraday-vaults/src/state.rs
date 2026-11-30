@@ -6,7 +6,7 @@ use faraday_keys::vault::{OpenVaults, VaultId};
 #[derive(AtLock)]
 pub struct State {
     #[lock(kept)]
-    list: faraday_vault_list::State,
+    pub(crate) list: faraday_vault_list::State,
     #[lock(kept)]
     unlock: faraday_vault_unlock::State,
     #[lock(kept)]
