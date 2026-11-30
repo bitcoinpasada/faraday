@@ -675,9 +675,9 @@ through `StepFlow::carry`, which the kernel's blanket impl forwards (03 §9.1).
 | the backup flow, `first` | the backup flow | its plan, its stage, which keys it holds, by fingerprint; no key material (`features/backup-flow.md`) | the backup flow |
 | write waiting | the stick visit | a "Lock and write": names and hashes, no bytes (`features/files-inbox.md`) | the stick visit |
 | input counts, `any_mode` | the devices feature | kept out, beside presses, wrong letters (`features/devices-inputs.md`) | the devices feature |
-| what was locked, `power.locked` | the lock feature | whether the idle timer locked and the milliseconds without input it came after (asked: none); the Locked sheet and the idle power-off count on from it until input. The Locked sheet's other lines are read from the Outbox, which the session carries; an entry that cannot be read starts as asked | the lock feature |
+| what was locked, `power.locked` | the lock feature | whether the idle timer locked and the milliseconds without input it came after (asked: none); the Locked sheet and the idle power-off count on from it until input. The Locked sheet's other lines are read from the Outbox, which the session carries. Only an idle lock writes the entry for the next build to open on the Locked sheet; a lock the person asked for, a mode change's lock and an entry that cannot be read start on no sheet (`main`: `idle_kept`, `idle_locked`) | the lock feature |
 
-**Open:** `main`'s checked-wallets entry (`memory/mod.rs:419-430`, key `checked-wallets`: the wallets whose check passed, which stay checked across a lock). A `WalletId` is minted per build (`WalletId::minted`) and the session carries no wallets, so a carried id names nothing in the next build; it needs a wallet identity that is the same across builds (its descriptor, as the session's own `Meta::same`) on the session's `WalletView`, and the session putting and taking the mark. The mark itself is on `WalletView::checked` and is not carried.
+**Open:** `main`'s checked-wallets entry (`memory/mod.rs:419-430`, key `checked-wallets`: the wallets whose check passed, which stay checked across a lock). A wallet's identity that is the same across builds exists: `WalletView::policy.id()` is the content-derived `WalletId` (`faraday-bip`, `to_hex`/`from_hex`), the value `main` carries, and the session already sets `WalletView::checked`. What is missing is the session putting the ids of its checked wallets in its `carry` and marking them again after its `start`, or when a wallet is added. The wallet's descriptor is not carried: its xpubs would cross a lock that wipes the wallet, which `main` keeps only as a hash.
 
 A feature not in this table carries nothing: what it holds goes with the scope. A feature that
 carries has its row here.
@@ -707,7 +707,7 @@ settings owner and `Outside`, after which the phase is `Closed` until `Top::Open
 build of the scope takes the next generation.
 
 `View::started` tells features how this build began: `Power` (no carry), `Lock`, or `Rebuilt`
-(§7.6), which the lock feature's Locked sheet words.
+(§7.6). After `Lock` the lock feature opens on the Locked sheet only when the idle timer locked.
 
 ### 7.6 Where the carry waits, and the rebuild in process
 

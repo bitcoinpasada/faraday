@@ -34,6 +34,28 @@ pub(crate) fn give_up(state: &mut State, leaving: bool) -> Fx {
     }
 }
 
+/// How the app ends when it is told to leave: Quit in the app of someone's own system, else
+/// power off.
+fn leave(view: &View<'_>) -> End {
+    if view.mode.online {
+        End::Quit
+    } else {
+        End::PowerOff
+    }
+}
+
+/// Whether leaving loses nothing and offers nothing to ask: no file waits in the Outbox, no key
+/// is held until its backup is written, and Restart is not offered (Faraday Demo).
+fn nothing_waits(view: &View<'_>) -> bool {
+    !view.facts.abilities.restart_computer
+        && view.session.outbox().is_empty()
+        && !view
+            .session
+            .waiting()
+            .iter()
+            .any(|w| matches!(w, faraday_kernel::session::WaitingItem::Held(_)))
+}
+
 /// The sheet goes away, when one is up.
 fn away(state: &mut State) -> Fx {
     match state.sheet() {
@@ -96,17 +118,18 @@ impl Feature for Power {
     type Out = Out;
     type Refusal = Refusal;
 
-    /// After a lock the next app opens on the Locked sheet, and the idle time the lock carried
-    /// counts on toward the power-off; after a power-on, on nothing. An entry that cannot be read
-    /// is the plain asked lock: no idle time, and the sheet says only that it was locked.
+    /// After the idle timer's lock the next app opens on the Locked sheet, and the idle time the
+    /// lock carried counts on toward the power-off. After a lock the person asked for, a mode
+    /// change, an entry that cannot be read, a power-on or a rebuild it opens on nothing (main
+    /// shows the sheet only after an idle lock).
     fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, Fx) {
         let locked = carried.take(LOCKED);
-        match cx.view.started {
-            Started::Lock => (
-                State::after_lock(locked.unwrap_or(Locked::Asked)),
+        match (cx.view.started, locked) {
+            (Started::Lock, Some(Locked::Idle(ms))) => (
+                State::after_lock(Locked::Idle(ms)),
                 Effects::none().out(Out::Front(Some(Which::Locked.frame()))),
             ),
-            Started::Power | Started::Rebuilt => (State::new(None), Effects::none()),
+            _ => (State::new(None), Effects::none()),
         }
     }
 
@@ -120,6 +143,10 @@ impl Feature for Power {
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Fx {
         match msg {
+            // Power off asks only where something waits or Restart is offered (`main`'s
+            // `PowerAsk`, `state.rs:2532`): else the app ends at once. Open: the Secure Boot
+            // reminder and an open vault's changes are not built and read false.
+            Msg::Show(Which::Power) if nothing_waits(&cx.view) => end(state, leave(&cx.view)),
             Msg::Show(which) => show(state, which),
             Msg::Lock { asks_first: true } if lock_asks(&cx.view) => {
                 // A plain Lock sheet replaces the mode change's.
@@ -143,14 +170,7 @@ impl Feature for Power {
             Msg::Press(Press::LockWithoutSealing) => lock(state, false, false),
             Msg::Press(Press::Away) => away(state),
             Msg::Press(Press::Restart) => end(state, End::RestartComputer),
-            Msg::Press(Press::PowerOff) => end(
-                state,
-                if cx.view.mode.online {
-                    End::Quit
-                } else {
-                    End::PowerOff
-                },
-            ),
+            Msg::Press(Press::PowerOff) => end(state, leave(&cx.view)),
         }
     }
 
@@ -286,13 +306,17 @@ mod tests {
         assert!(again.is_empty());
     }
 
-    /// Invariant: The app that follows a lock opens on the Locked sheet, and one that follows a power-on opens on none.
-    /// Regression: The next app after a lock shows no word that it was locked.
+    /// Invariant: The app that follows an idle lock opens on the Locked sheet; one that follows a lock the person asked for, or a power-on, opens on none.
+    /// Regression: The next app after an idle lock shows no word that it was locked, or one after an asked lock opens on a Locked sheet (main opens on nothing).
     /// Owner: app
     #[test]
     fn the_app_after_a_lock_opens_on_the_locked_sheet() {
         let view = TestView::device().with_started(Started::Lock);
-        let (state, fx) = Power::start(&mut Carried::empty(), &view.ctx());
+        let mut idle = State::new(None);
+        idle.set_idle_at_lock(Some(1));
+        let mut into = Carried::empty();
+        Power::carry(&mut idle, &mut into);
+        let (state, fx) = Power::start(&mut into, &view.ctx());
         assert_eq!(state.sheet(), Some(Which::Locked));
         assert!(matches!(
             seen(fx).outs.as_slice(),
@@ -358,6 +382,24 @@ mod tests {
         assert!(!plain.iter().any(|o| matches!(o, Out::Top(Top::ModeCancel))));
     }
 
+    /// Invariant: Power off in Faraday Demo with nothing waiting and no Restart offered quits at once, with no sheet; with a file waiting, or where Restart is offered, the Power sheet comes up.
+    /// Regression: Quit asks first with nothing to lose, or leaves at once over a file in the Outbox.
+    /// Owner: app
+    /// Holds: main `state.rs:2532` (`Action::PowerAsk`).
+    #[test]
+    fn power_off_ends_at_once_only_when_nothing_waits_and_no_restart_is_offered() {
+        let mut state = State::new(None);
+        let outs = run(&TestView::demo(), &mut state, Msg::Show(Which::Power)).outs;
+        assert_eq!(ended(&outs), Some(End::Quit));
+        assert_eq!(state.sheet(), None);
+        for view in [TestView::demo().with_outbox_file(), TestView::device()] {
+            let mut state = State::new(None);
+            let outs = run(&view, &mut state, Msg::Show(Which::Power)).outs;
+            assert!(matches!(outs.as_slice(), [Out::Front(Some(_))]));
+            assert_eq!(state.sheet(), Some(Which::Power));
+        }
+    }
+
     /// Invariant: Every way out of a mode change's Lock sheet but its Lock presses gives the asked mode up: another sheet over it, a plain lock, a Lock sheet of the ordinary kind.
     /// Regression: The mark clears without telling the settings owner, so a later lock applies a mode nobody confirmed.
     /// Owner: app
@@ -411,7 +453,7 @@ mod tests {
         assert_eq!(state.sheet(), None);
     }
 
-    /// Invariant: What a lock was crosses it: an idle lock after some idle time starts the next build on the Locked sheet counting on from that time; a lock the person asked for, an entry that cannot be read and no entry start it as a plain lock with no time carried.
+    /// Invariant: What a lock was crosses it: an idle lock after some idle time starts the next build on the Locked sheet counting on from that time; a lock the person asked for, an entry that cannot be read and no entry start it on no sheet with no time carried.
     /// Regression: The idle power-off after a lock waits the full time again, or an entry that cannot be read stops the start or counts a wrong time.
     /// Owner: app
     /// Holds: 05 §7.4 (what was locked), R22; main `memory/mod.rs:394` (`idle_kept`) and `idle.rs:73` (`followed_lock`).
@@ -428,9 +470,11 @@ mod tests {
         let (state, _) = Power::start(&mut begun(Some(45 * 60_000)), &view.ctx());
         assert_eq!(state.locked(), Some(Locked::Idle(45 * 60_000)));
         assert_eq!(state.carried_ms(), 45 * 60_000);
-        let (state, _) = Power::start(&mut begun(None), &view.ctx());
-        assert_eq!(state.locked(), Some(Locked::Asked));
+        let (state, fx) = Power::start(&mut begun(None), &view.ctx());
+        assert_eq!(state.locked(), None);
+        assert_eq!(state.sheet(), None);
         assert_eq!(state.carried_ms(), 0);
+        assert!(seen(fx).outs.is_empty());
 
         #[derive(Public)]
         struct Garbage(Vec<u8>);
@@ -446,9 +490,9 @@ mod tests {
             let mut carried = Carried::empty();
             carried.put(LOCKED, &Garbage(bytes));
             let (state, fx) = Power::start(&mut carried, &view.ctx());
-            assert_eq!(state.locked(), Some(Locked::Asked));
-            assert_eq!(state.sheet(), Some(Which::Locked));
-            assert!(!seen(fx).outs.is_empty());
+            assert_eq!(state.locked(), None);
+            assert_eq!(state.sheet(), None);
+            assert!(seen(fx).outs.is_empty());
         }
         // After a power-on, a stray entry is dropped and nothing shows.
         let mut carried = begun(Some(1));

@@ -1,9 +1,7 @@
 use faraday_devices::Devices;
 use faraday_guide_sheet::GuideSheet;
 use faraday_home::Home;
-use faraday_kernel::{
-    Carried, Ctx, Effects, End, Feature, Notice, Public, Route, Top, View, route,
-};
+use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, Route, Top, View, route};
 use faraday_power::Power;
 
 use crate::{Device, Msg, Out, Page, State};
@@ -97,11 +95,16 @@ impl Feature for Device {
     }
 }
 
-/// A Lock sheet is up: the one a lock asked for, or the one after it.
+/// One of Power's sheets is up over what is open: the Lock sheet a lock asked for, the one after
+/// a lock, or the Power sheet (the Devices sheet's Power off asks it).
 fn lock_up(state: &State) -> bool {
     matches!(
         state.power.sheet(),
-        Some(faraday_power::Which::LockAsk | faraday_power::Which::Locked)
+        Some(
+            faraday_power::Which::LockAsk
+                | faraday_power::Which::Locked
+                | faraday_power::Which::Power
+        )
     )
 }
 
@@ -176,7 +179,10 @@ pub(crate) fn devices_out(out: faraday_devices::Out) -> Route<Msg, Out> {
         D::Front(sheet) => Route::Up(Out::Front(sheet)),
         D::Away(sheet) => Route::Up(Out::Away(sheet)),
         D::Hide => Route::Up(Out::Top(Top::Hide)),
-        D::PowerOff => Route::Up(Out::Top(Top::End(End::PowerOff))),
+        // The Power dialog asks first where something would be lost (`main`'s `PowerAsk`).
+        D::PowerOff => Route::To(Msg::Power(faraday_power::Msg::Show(
+            faraday_power::Which::Power,
+        ))),
         // The features that wait for the check are not built: no gate is open to answer.
         D::Cleared(_) => Route::Drop,
     }

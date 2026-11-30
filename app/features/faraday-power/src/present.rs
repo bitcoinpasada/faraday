@@ -319,7 +319,7 @@ impl Present for Power {
             Which::Locked => {
                 locked_blocks(state, view, s, &mut blocks);
                 // Not locked: the idle power-off was held back by files, nothing was locked.
-                let title = if state.locked().is_some() {
+                let title = if matches!(state.locked(), Some(Locked::Idle(_))) {
                     s.locked_locked
                 } else {
                     s.locked_not_locked
@@ -700,9 +700,9 @@ mod tests {
         let (body, _) = read_state(&view(121_000), &after);
         assert!(body.iter().any(|l| l.contains("Powers off in 28:00")));
 
-        // A lock the person asked for: "Locked", no idle time to count on.
-        let (body, _) = read_state(&view(1000), &State::after_lock(Locked::Asked));
-        assert_eq!(body[0], "head:Locked");
+        // The idle power-off held back after a lock the person asked for: nothing idle locked.
+        let (body, _) = read_state(&waiting, &State::after_lock(Locked::Asked));
+        assert_eq!(body[0], "head:Not locked");
         assert!(!body.iter().any(|l| l.contains("Locked after")));
     }
 }
