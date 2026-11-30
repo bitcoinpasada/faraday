@@ -387,7 +387,7 @@ impl<P: Place> Owner for Probe<P> {
     }
 }
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone, PartialEq, Debug)]
 struct Press(bool);
 
 impl Pressed for Press {
@@ -449,6 +449,7 @@ macro_rules! test_root {
                 _tops: &Tops<'_, Self>,
                 _input: &port::event::Input,
             ) -> Option<Addr<Self>> {
+                ROOT_INPUTS.with(|n| n.set(n.get() + 1));
                 None
             }
 
@@ -473,6 +474,11 @@ macro_rules! test_root {
             }
         }
     };
+}
+
+thread_local! {
+    /// How many inputs reached `Root::input` on this thread.
+    static ROOT_INPUTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 test_root!(Device, Nothing, false);
@@ -778,7 +784,8 @@ fn downloads_and_system_facts_are_told_to_every_top_state() {
 #[test]
 fn a_hiding_press_records_the_hides_mark() {
     use port::event::{Input, Key};
-    let mut runtime = started(Device::new());
+    let mut runtime = drawing(draw_two_buttons);
+    at(&mut runtime, 1_000);
     runtime.frame.pointer.focused = Some(Press(true));
     runtime.event(Event::Input(Input::Key(Key::Enter)));
     assert_eq!(runtime.seen().marks, [crate::Mark::Hides]);
@@ -1311,6 +1318,25 @@ fn draw_region(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
     });
 }
 
+/// Two controls on the page, one a hiding press.
+fn draw_two_buttons(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    ui.set_page(PAGE);
+    ui.hit(10.0, 10.0, 100.0, 60.0, Press(true));
+    ui.hit(10.0, 200.0, 100.0, 60.0, Press(false));
+}
+
+/// A control on the page, and from the fifth second a sheet over it that takes it out of reach.
+fn draw_button_then_sheet(view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    draw_two_buttons(view, ui);
+    if view.clock.now_ms >= 5_000 {
+        ui.clear_hits();
+        ui.backdrop(SHEET);
+        ui.add_sheet(SHEET);
+        ui.layer += 1;
+        ui.hit(10.0, 400.0, 100.0, 60.0, Press(false));
+    }
+}
+
 fn draw_hold(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
     ui.set_page(PAGE);
     let model = faraday_atoms::hold::HoldModel {
@@ -1469,6 +1495,34 @@ fn a_hold_held_by_key_sends_once_at_its_end_and_none_when_let_go_early() {
     at(&mut runtime, 40_000);
     key(&mut runtime, Key::Char(' '), false);
     assert_eq!(presses(), 0, "once for the key");
+}
+
+/// Invariant: A control the person had focused is not pressed by Enter once a sheet is over it: the focus is dropped and the key goes to the root, which is how the idle warning takes it.
+/// Regression: Enter presses a control under the idle warning, or under any sheet, while the warning stays up.
+/// Owner: runtime
+#[test]
+fn enter_does_not_press_a_control_a_sheet_has_covered_and_goes_to_the_root() {
+    use port::event::Key;
+    let mut runtime = drawing(draw_button_then_sheet);
+    at(&mut runtime, 1_000);
+    key(&mut runtime, Key::Tab, true);
+    assert_eq!(runtime.frame.pointer.focused, Some(Press(true)));
+    // The page's control is pressed by Enter while it is on offer.
+    take_log();
+    key(&mut runtime, Key::Enter, true);
+    assert_eq!(presses(), 1);
+
+    at(&mut runtime, 6_000);
+    let before = ROOT_INPUTS.with(std::cell::Cell::get);
+    take_log();
+    key(&mut runtime, Key::Enter, true);
+    assert_eq!(presses(), 0, "the control under the sheet is not pressed");
+    assert_eq!(runtime.frame.pointer.focused, None);
+    assert_eq!(ROOT_INPUTS.with(std::cell::Cell::get), before + 1);
+
+    // Tab reaches the root too, so a sheet that takes the next input takes it.
+    key(&mut runtime, Key::Tab, true);
+    assert_eq!(ROOT_INPUTS.with(std::cell::Cell::get), before + 2);
 }
 
 /// The region's offset and stretch the store holds, units.

@@ -768,16 +768,38 @@ impl<R: Root> Runtime<R> {
         }
     }
 
+    /// Whether the control a key would press is one the last frame still offers: a sheet raised
+    /// over the page takes the controls beneath it out of `reach`, and the focus on one of them
+    /// is dropped, not pressed.
+    fn focus_reachable(&mut self) -> Option<R::Press> {
+        let focused = self.frame.pointer.focused.clone()?;
+        let reachable = self.frame.out.as_ref().is_some_and(|out| {
+            out.reach
+                .iter()
+                .any(|&i| out.hits.get(i).is_some_and(|hit| hit.press == focused))
+        });
+        if reachable {
+            Some(focused)
+        } else {
+            self.frame.pointer.focused = None;
+            self.frame.want();
+            None
+        }
+    }
+
     /// Tab and Back-tab move the focus along the last frame's `reach` order and Enter presses
-    /// the focused control; any other key is the root's (§2.2).
+    /// the focused control, if the last frame still offers it; any other key is the root's
+    /// (§2.2), and so is Enter with no control to press. The root sees Tab too: a sheet that
+    /// takes the next input (the idle warning) takes it, as nothing it reaches is beneath.
     fn key(&mut self, key: Key) {
         match key {
             Key::Tab | Key::BackTab => {
                 self.frame.key_hold = None;
                 self.frame.hold_sent = false;
                 self.move_focus(key == Key::BackTab);
+                self.root_input(&Input::Key(key));
             }
-            Key::Enter | Key::Char(' ') => match self.frame.pointer.focused.clone() {
+            Key::Enter | Key::Char(' ') => match self.focus_reachable() {
                 // A hold is pressed by holding it (F136): the key held down fills it over the
                 // hold's time; a repeat of the key does not begin it again.
                 Some(press) if self.frame.is_hold(&press) => {
