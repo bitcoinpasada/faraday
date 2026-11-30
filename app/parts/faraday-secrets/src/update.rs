@@ -44,7 +44,9 @@ pub enum Msg {
     #[withheld]
     Removed(Result<(), faraday_keys::Refusal>),
     #[withheld]
-    Outbox(Result<faraday_kernel::FileId, faraday_keys::Refusal>),
+    /// An Outbox write answered, and whether a file of that name (in letters of either case) was
+    /// there before it.
+    Outbox(Result<faraday_kernel::FileId, faraday_keys::Refusal>, bool),
 }
 
 impl From<Press> for Msg {
@@ -118,7 +120,7 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
             }
             Effects::none()
         }
-        Msg::Outbox(done) => outbox_answered(state, done.ok()),
+        Msg::Outbox(done, earlier) => outbox_answered(state, done.ok(), earlier),
         Msg::Removed(done) => removed_answered(state, done.is_ok()),
     }
 }
@@ -230,6 +232,12 @@ fn unprotected_now(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Never> {
     let files =
         core::iter::once((&out.name, &out.bytes)).chain(out.also.iter().map(|(n, b)| (n, b)));
     for (name, bytes) in files {
+        let earlier = cx
+            .view
+            .session
+            .outbox()
+            .iter()
+            .any(|f| f.name.as_str().eq_ignore_ascii_case(name.as_str()));
         old.extend(
             cx.view
                 .session
@@ -245,8 +253,8 @@ fn unprotected_now(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Never> {
                 // The person held "save without encryption" (F129): the file is kept marked.
                 secret: true,
             },
-            false,
-            |_, done| Msg::Outbox(done),
+            earlier,
+            |earlier, done| Msg::Outbox(done, earlier),
         );
         names.push(name.clone());
     }
@@ -257,6 +265,7 @@ fn unprotected_now(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Never> {
         refused: false,
         old,
         written: Vec::new(),
+        fresh: Vec::new(),
         removing: None,
         old_stays: false,
     });
@@ -273,24 +282,35 @@ fn removing(ids: Vec<faraday_kernel::FileId>) -> Effects<Msg, Never> {
 }
 
 /// One Outbox write answered, with the file it made.
-fn outbox_answered(state: &mut State, made: Option<faraday_kernel::FileId>) -> Effects<Msg, Never> {
-    removing(outbox_step(state, made))
+fn outbox_answered(
+    state: &mut State,
+    made: Option<faraday_kernel::FileId>,
+    earlier: bool,
+) -> Effects<Msg, Never> {
+    removing(outbox_step(state, made, earlier))
 }
 
 /// The state's side of [`outbox_answered`]: the files to remove now. When the last write is in and
 /// every one was accepted, those are the earlier files of the same names, and the sheet finishes
 /// once those answers are in. When any was refused the save is all or nothing: those are the
-/// files this save wrote, the secret stays on the sheet and the refusal is said.
+/// files this save newly made (not a file the session answered a repeat put with, nor one that
+/// replaced an earlier file, as `earlier` says), the secret stays on the sheet and the refusal is said.
 pub(crate) fn outbox_step(
     state: &mut State,
     made: Option<faraday_kernel::FileId>,
+    earlier: bool,
 ) -> Vec<faraday_kernel::FileId> {
     let Some(pending) = state.pending.as_mut() else {
         return Vec::new();
     };
     pending.waiting = pending.waiting.saturating_sub(1);
     match made {
-        Some(id) => pending.written.push(id),
+        Some(id) => {
+            pending.written.push(id);
+            if !earlier {
+                pending.fresh.push(id);
+            }
+        }
         None => {
             pending.refused = true;
             state.answer = Some(Answer::OutboxRefused);
@@ -300,9 +320,9 @@ pub(crate) fn outbox_step(
         return Vec::new();
     }
     if pending.refused {
-        let written = core::mem::take(&mut pending.written);
+        let fresh = core::mem::take(&mut pending.fresh);
         state.pending = None;
-        return written;
+        return fresh;
     }
     // A put of the same name and bytes is answered with the file already there: that one was
     // just saved and stays.

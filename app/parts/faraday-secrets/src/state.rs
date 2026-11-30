@@ -54,6 +54,9 @@ pub(crate) struct Pending {
     pub(crate) old: Vec<faraday_kernel::FileId>,
     /// The files this save has written so far.
     pub(crate) written: Vec<faraday_kernel::FileId>,
+    /// Those of them that no earlier file of the name was there for: the only ones a refused
+    /// save removes.
+    pub(crate) fresh: Vec<faraday_kernel::FileId>,
     /// Removals of earlier files still to be answered, once every write is in.
     pub(crate) removing: Option<usize>,
     /// An earlier file could not be removed.

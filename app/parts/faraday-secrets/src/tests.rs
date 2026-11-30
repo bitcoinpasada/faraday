@@ -288,15 +288,54 @@ fn a_refused_outbox_write_keeps_the_secret_and_removes_what_was_written() {
         refused: false,
         old: Vec::new(),
         written: Vec::new(),
+        fresh: Vec::new(),
         removing: None,
         old_stays: false,
     });
     // The first is in; the second is refused.
     let first = faraday_kernel::FileId::minted(1);
-    assert!(outbox_step(&mut state, Some(first)).is_empty());
+    assert!(outbox_step(&mut state, Some(first), false).is_empty());
     assert!(state.take_finished().is_none());
     // The one file written is removed again; nothing is left from this save.
-    assert_eq!(outbox_step(&mut state, None), vec![first]);
+    assert_eq!(outbox_step(&mut state, None, false), vec![first]);
+    assert!(state.out().is_some());
+    assert_eq!(state.answer(), Some(Answer::OutboxRefused));
+    assert!(state.take_finished().is_none());
+}
+
+/// Invariant: A refused save removes only the files it newly made: not the file an earlier save made, which a repeat put was answered with, and not the file of a put that replaced one; the earlier file stays and the sheet shows the refusal.
+/// Regression: A refused later put of a save removes every id written, including the earlier unprotected save's `seed.txt`, so no copy of it is left in the Outbox.
+/// Owner: app
+#[test]
+fn a_refused_save_keeps_the_file_an_earlier_save_made() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = State::new();
+    let mut out = secret();
+    out.also = vec![(Text::of("seed-2.txt"), Bytes::new(b"two".to_vec()))];
+    let _ = seen(update(&mut state, Msg::Offer(out), &cx));
+    let (earlier, fresh) = (
+        faraday_kernel::FileId::minted(7),
+        faraday_kernel::FileId::minted(9),
+    );
+    state.pending = Some(crate::state::Pending {
+        names: vec![
+            Text::of("seed.txt"),
+            Text::of("seed-2.txt"),
+            Text::of("c.txt"),
+        ],
+        waiting: 3,
+        refused: false,
+        old: vec![earlier],
+        written: Vec::new(),
+        fresh: Vec::new(),
+        removing: None,
+        old_stays: false,
+    });
+    // The repeat put is answered with the earlier file, the second is new, the third is refused.
+    assert!(outbox_step(&mut state, Some(earlier), true).is_empty());
+    assert!(outbox_step(&mut state, Some(fresh), false).is_empty());
+    assert_eq!(outbox_step(&mut state, None, false), vec![fresh]);
     assert!(state.out().is_some());
     assert_eq!(state.answer(), Some(Answer::OutboxRefused));
     assert!(state.take_finished().is_none());
@@ -318,10 +357,11 @@ fn an_unprotected_save_says_when_an_old_file_stays() {
             refused: false,
             old: vec![faraday_kernel::FileId::minted(7)],
             written: Vec::new(),
+            fresh: Vec::new(),
             removing: None,
             old_stays: false,
         });
-        let old = outbox_step(&mut state, Some(faraday_kernel::FileId::minted(8)));
+        let old = outbox_step(&mut state, Some(faraday_kernel::FileId::minted(8)), false);
         assert_eq!(old, vec![faraday_kernel::FileId::minted(7)]);
         assert!(state.out().is_some() && state.take_finished().is_none());
         removed_step(&mut state, removed_ok);
@@ -352,10 +392,11 @@ fn a_repeated_unprotected_save_keeps_its_file() {
         refused: false,
         old: vec![id],
         written: Vec::new(),
+        fresh: Vec::new(),
         removing: None,
         old_stays: false,
     });
-    assert!(outbox_step(&mut state, Some(id)).is_empty());
+    assert!(outbox_step(&mut state, Some(id), true).is_empty());
     assert!(state.out().is_none());
     assert_eq!(
         state.take_finished(),
