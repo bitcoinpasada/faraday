@@ -957,6 +957,8 @@ macro_rules! words_vault {
     vault_trimmed_child: "BIP-85 origin removed",
     /// Toast when Remove does nothing because the vault changed under the dialog.
     vault_trim_refused: "Nothing was removed. The vault changed.",
+    /// Toast when Save to a stick writes nothing because the vault changed under its popup.
+    vault_save_changed: "Nothing was saved. The vault changed.",
     /// Toast after an entry is added.
     vault_entry_added: "Entry added",
     /// Toast after an entry is changed.

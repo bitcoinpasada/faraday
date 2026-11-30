@@ -291,7 +291,7 @@ impl Worded for Said {
                     }
                 }
             }
-            Said::SaveChanged => Text::of(s.vault_copy_changed),
+            Said::SaveChanged => Text::of(s.vault_save_changed),
             Said::NoRandomness => Text::of(s.no_randomness),
             Said::KeyFileNextSeal => Text::of(s.vault_key_file_next_seal),
             Said::KeyNotKept => Text::of(s.vault_key_file_not_kept_open),

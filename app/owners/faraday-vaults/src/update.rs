@@ -134,7 +134,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 let fx = faraday_vault_seal::drive(&mut state.seal, &mut state.open.store, m, cx);
                 state.open.sync();
                 remember_short(state);
-                fx.lift(Msg::Seal, seal_out).and(settle_key_files(state))
+                settle_key_files(state).and(fx.lift(Msg::Seal, seal_out))
             }
             // GPG keys are another ticket's.
             Msg::Gpg(_) => Effects::none(),
@@ -333,9 +333,9 @@ fn settle_key_files(state: &mut State) -> Effects<Msg, Out> {
     use faraday_vault_seal::How;
     let outcomes = state.seal.outcomes();
     let gone = state.open.settle_keys(|file| {
-        outcomes
-            .iter()
-            .any(|o| o.name.as_str() == file && matches!(o.how, How::Sealed { .. }))
+        outcomes.iter().any(|o| {
+            matches!(o.how, How::Sealed { .. }) && crate::state::written_as(file, o.name.as_str())
+        })
     });
     gone.into_iter().fold(Effects::none(), |fx, file| {
         fx.change(faraday_kernel::session::RemoveFile(file), false, |_, _| {
@@ -450,7 +450,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             remember_short(state);
             // A lock that stops reads the vaults again against the memory free then.
             state.open.unread();
-            fx.lift(Msg::Seal, seal_out).and(settle_key_files(state))
+            settle_key_files(state).and(fx.lift(Msg::Seal, seal_out))
         }
         // A record put in goes nowhere yet, and says so (03 §7.3).
         AnyChange::Vaults(Change::Put(_)) => Effects::none().done(

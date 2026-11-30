@@ -36,6 +36,33 @@ pub struct KeyPend {
     pub made: bool,
 }
 
+/// Whether the seal's outcome `outcome` is for the vault opened from `vault_file`: the seal
+/// names the file it wrote after the vault's own, with a number before the extension where that
+/// name was taken (`a.kdbx`, then `a-2.kdbx`; `faraday-vault-seal`'s `free_name`). A name that
+/// could be another vault's counts as this one's: a made key's `.keyx` is then kept for a vault
+/// that was let go, an extra file, and never removed from a vault that was sealed under it.
+pub(crate) fn written_as(vault_file: &str, outcome: &str) -> bool {
+    if vault_file.eq_ignore_ascii_case(outcome) {
+        return true;
+    }
+    let (stem, ext) = match vault_file.rsplit_once('.') {
+        Some((stem, ext)) => (stem, format!(".{ext}")),
+        None => (vault_file, String::new()),
+    };
+    outcome
+        .len()
+        .checked_sub(ext.len())
+        .and_then(|cut| outcome.get(..cut).zip(outcome.get(cut..)))
+        .filter(|(_, tail)| tail.eq_ignore_ascii_case(&ext))
+        .and_then(|(head, _)| head.get(..stem.len()).zip(head.get(stem.len()..)))
+        .is_some_and(|(s, number)| {
+            s.eq_ignore_ascii_case(stem)
+                && number
+                    .strip_prefix('-')
+                    .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        })
+}
+
 /// The open vaults, the store and the list of what is open. An open vault holds its records and
 /// its key file's key: a lock closes every one and wipes them.
 #[derive(Default)]

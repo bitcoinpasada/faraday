@@ -932,6 +932,11 @@ fn a_new_key_file_replaces_the_old_and_a_deleted_keyx_takes_its_key_back() {
     assert!(state.open.key_files.is_empty());
     // A made key whose `.keyx` is no longer in the Outbox is taken back at the lock.
     assert!(state.open.store.make_key_file(id, &[2; 32]));
+    // Its document is taken: the vault counts as changed, so the lock seals it, and a key taken
+    // back is no change at all.
+    let reveal = faraday_keys::session::Reveal::OutboxFile(faraday_keys::session::Part::KeyFile);
+    assert!(state.open.store.key_file_document(id, reveal).is_some());
+    assert!(state.open.store.rekeyed(id));
     state.open.key_files = vec![pending(&state, id, 10, true)];
     let _ = seen(Vaults::update(
         &mut state,
@@ -948,4 +953,18 @@ fn a_new_key_file_replaces_the_old_and_a_deleted_keyx_takes_its_key_back() {
         &cx,
     ));
     assert!(!state.open.store.key_file_made(id) && state.open.key_files.is_empty());
+    assert!(!state.open.store.rekeyed(id));
+}
+
+/// Invariant: the name the seal gave the file it wrote (the vault's own, or the first free `-2`, `-3` beside it) is recognised as the vault's, and another file's name is not.
+/// Regression: a sealed vault whose file was written as `a-2.kdbx` was taken for one let go, and the `.keyx` it was sealed under was removed from the Outbox, so the vault could not be opened.
+/// Owner: app
+#[test]
+fn the_seals_outcome_is_matched_to_the_vault_under_the_name_it_wrote() {
+    use crate::state::written_as;
+    assert!(written_as("a.kdbx", "a.kdbx") && written_as("A.kdbx", "a.KDBX"));
+    assert!(written_as("a.kdbx", "a-2.kdbx") && written_as("a.kdbx", "a-17.kdbx"));
+    assert!(!written_as("a.kdbx", "b-2.kdbx") && !written_as("a.kdbx", "a-x.kdbx"));
+    assert!(!written_as("a.kdbx", "a-.kdbx") && !written_as("a.kdbx", "a2.kdbx"));
+    assert!(!written_as("a.kdbx", "ab.kdbx") && !written_as("a.kdbx", "a-2.txt"));
 }
