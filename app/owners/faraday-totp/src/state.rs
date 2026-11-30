@@ -1,13 +1,163 @@
-use faraday_kernel::AtLock;
+use faraday_kernel::{AtLock, Holds};
+use faraday_keys::vault::VaultId;
+use faraday_text::Text;
+
+/// What one row shows in place of its title: the code and its time left, or the badge saying why
+/// there is none. Never `Clone`, never printed: the code is wiping text and lives only here.
+#[expect(
+    clippy::enum_variant_names,
+    reason = "the variant that holds a code is named for it beside the badges"
+)]
+pub(crate) enum Code {
+    /// The code at one period of the entry, grouped for reading.
+    Code {
+        grouped: Text,
+        /// Seconds until it changes, kept up by the clock's second.
+        left: u32,
+        /// The period it lasts, in seconds.
+        period: u64,
+        /// Which period of the clock it was worked out for: `now / period`.
+        counter: u64,
+    },
+    /// A counter-based entry: no code.
+    Hotp,
+    /// A secret this does not read (a Steam URI, a repeated parameter): no code.
+    Unreadable,
+    /// The clock is not known or was not checked: no code was worked out.
+    NoClock,
+    /// The code was taken off the screen (the idle warning, a sheet over the page); the next
+    /// press works it out again.
+    Hidden,
+}
+
+/// One entry with a TOTP secret in an open vault, as the list draws it.
+pub(crate) struct Row {
+    pub(crate) vault: VaultId,
+    pub(crate) record: usize,
+    /// The vault's name where more than one is open, else empty.
+    pub(crate) vault_name: Text,
+    pub(crate) title: Text,
+    pub(crate) account: Text,
+    pub(crate) code: Code,
+}
+
+/// The codes worked out for the screen, held for it to read: every entry with a TOTP secret
+/// whatever the search query (which filters at drawing), made once for each period of each
+/// entry and again after an edit. Dropped when the screen is left, hidden or locked.
+#[derive(Default)]
+pub(crate) struct Held {
+    pub(crate) rows: Vec<Row>,
+    /// Each vault the rows were made over, with the version of its records then.
+    pub(crate) versions: Vec<(VaultId, u64)>,
+    /// The codes were taken off the screen; nothing is worked out until a press.
+    pub(crate) hidden: bool,
+}
+
+impl Held {
+    /// Whether any row holds a code in clear.
+    pub(crate) fn any(&self) -> bool {
+        self.rows
+            .iter()
+            .any(|r| matches!(r.code, Code::Code { .. }))
+    }
+
+    /// Every code gone, each wiped as it drops; the rows stay to be drawn without one.
+    pub(crate) fn hide_codes(&mut self) {
+        for r in &mut self.rows {
+            if matches!(r.code, Code::Code { .. }) {
+                r.code = Code::Hidden;
+            }
+        }
+        self.hidden = true;
+    }
+
+    /// Every row gone.
+    pub(crate) fn clear(&mut self) {
+        self.rows.clear();
+        self.versions.clear();
+        self.hidden = false;
+    }
+}
+
+impl AtLock for Held {
+    fn holds(&self) -> Holds {
+        Holds {
+            kept: false,
+            typed: self.any(),
+            session: false,
+            asks_first: None,
+        }
+    }
+
+    fn hide(&mut self) {
+        self.hide_codes();
+    }
+
+    fn at_lock(&mut self) {
+        self.clear();
+    }
+}
+
+/// Where a person is on the screen. Nothing here is a secret.
+#[derive(Default)]
+pub struct Place {
+    /// The vaults open, in the order they opened, with the name each shows.
+    pub(crate) each: Vec<(VaultId, Text)>,
+    /// The screen is up.
+    pub(crate) up: bool,
+    /// The search box's text and whether typing goes to it.
+    pub(crate) query: Text,
+    pub(crate) typing: bool,
+}
+
+impl AtLock for Place {
+    fn holds(&self) -> Holds {
+        Holds::NONE
+    }
+
+    fn hide(&mut self) {}
+
+    fn at_lock(&mut self) {
+        *self = Place::default();
+    }
+}
 
 #[derive(AtLock)]
 pub struct State {
-    #[lock(public)]
-    skeleton: (),
+    #[lock(kept)]
+    pub(crate) place: Place,
+    #[lock(shown)]
+    pub(crate) held: Held,
 }
 
 impl State {
     pub(crate) fn new() -> State {
-        State { skeleton: () }
+        State {
+            place: Place::default(),
+            held: Held::default(),
+        }
+    }
+
+    /// The codes screen is up: what the vault composite reads to draw it.
+    pub fn is_up(&self) -> bool {
+        self.place.up
+    }
+
+    /// The rows the search leaves, by place in the list: those whose public title holds the query
+    /// (live, case-insensitive); every row for an empty query.
+    pub(crate) fn visible(&self) -> Vec<usize> {
+        let want = self.place.query.as_str().to_lowercase();
+        self.held
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| want.is_empty() || r.title.as_str().to_lowercase().contains(&want))
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    /// A code is held in clear.
+    pub fn holds_a_code(&self) -> bool {
+        self.held.any()
     }
 }

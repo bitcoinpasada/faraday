@@ -1,20 +1,196 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_present::Present;
+use faraday_organisms::content::{Block, Content};
+use faraday_organisms::{ButtonModel, FieldModel, Offered, RowModel, Shown, Style};
+use faraday_present::{Present, offer};
+use faraday_strings::Strings;
+use faraday_text::Text;
 
-use crate::{Model, Refusal, State, Totp};
+use crate::clock;
+use crate::state::{Code, Row};
+use crate::{Model, Msg, Press, Refusal, State, Totp};
 
 impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Line {
-        todo!()
+        match *self {}
     }
 }
 
 impl Refused for Refusal {}
 
+fn gate(state: &State, view: &View<'_>, press: Press) -> Offered<Press> {
+    offer::<Press, Totp>(state, &Msg::Press(press.clone()), press, view)
+}
+
+fn button<'s>(
+    state: &State,
+    view: &View<'_>,
+    label: &'static str,
+    style: Style,
+    press: Press,
+) -> ButtonModel<'s, Press> {
+    ButtonModel {
+        label: Shown::plain(label),
+        style,
+        offered: gate(state, view, press),
+        chosen: false,
+        icon: None,
+    }
+}
+
+/// A zone offset, minutes east of UTC, as `+02:00`: the sign always written.
+fn offset_text(zone_min: i16) -> Text {
+    let sign = if zone_min < 0 { '-' } else { '+' };
+    let abs = zone_min.unsigned_abs();
+    Text::formatted(format_args!("{sign}{:02}:{:02}", abs / 60, abs % 60))
+}
+
+/// The time of day in the person's zone, `hh:mm:ss`.
+fn time_of_day(unix_secs: u64, zone_min: i16) -> Text {
+    let local = i64::try_from(unix_secs)
+        .unwrap_or(i64::MAX)
+        .saturating_add(i64::from(zone_min) * 60);
+    let s = u64::try_from(local).unwrap_or(0) % 86_400;
+    Text::formatted(format_args!(
+        "{:02}:{:02}:{:02}",
+        s / 3600,
+        (s / 60) % 60,
+        s % 60
+    ))
+}
+
+/// The line under a row's code: its title, its account, its vault's name where more than one is
+/// open and, for a code, the seconds it has left.
+fn line(r: &Row, s: &Strings) -> Text {
+    let title = if r.title.is_empty() {
+        s.codes_entry
+    } else {
+        r.title.as_str()
+    };
+    let left = match &r.code {
+        Code::Code { left, .. } => Some(Text::fill(
+            s.gpg_seconds,
+            &[Text::formatted(format_args!("{left}")).as_str()],
+        )),
+        _ => None,
+    };
+    let parts: Vec<&str> = [
+        Some(title),
+        Some(r.account.as_str()),
+        Some(r.vault_name.as_str()),
+        left.as_ref().map(Text::as_str),
+    ]
+    .into_iter()
+    .flatten()
+    .filter(|p| !p.is_empty())
+    .collect();
+    Text::joined(&parts, " · ")
+}
+
+fn row<'s>(
+    state: &State,
+    view: &View<'_>,
+    s: &'static Strings,
+    r: &'s Row,
+    at: usize,
+) -> RowModel<'s, Press> {
+    let (headline, supporting) = match &r.code {
+        Code::Code { grouped, .. } => (Shown::secret(grouped.as_str()), line(r, s)),
+        Code::Hotp => (Shown::plain(s.codes_hotp), line(r, s)),
+        Code::Unreadable => (Shown::plain(s.codes_unreadable), line(r, s)),
+        Code::NoClock => (Shown::plain(s.codes_set_the_time_first), line(r, s)),
+        // Taken off the screen: the title only, until a press brings the codes back.
+        Code::Hidden => (
+            Shown::made(Text::of(if r.title.is_empty() {
+                s.codes_entry
+            } else {
+                r.title.as_str()
+            })),
+            Text::joined(
+                &[r.account.as_str(), r.vault_name.as_str()]
+                    .into_iter()
+                    .filter(|p| !p.is_empty())
+                    .collect::<Vec<_>>(),
+                " · ",
+            ),
+        ),
+    };
+    RowModel {
+        headline,
+        supporting: Shown::made(supporting),
+        trailing: None,
+        offered: gate(state, view, Press::Row(at)),
+        chosen: false,
+        whole: false,
+        chevron: false,
+    }
+}
+
 impl Present for Totp {
     type Model<'s> = Model<'s>;
 
-    fn present<'s>(_state: &'s State, _view: &View<'s>, _show: &Show<'s>) -> Model<'s> {
-        todo!()
+    fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
+        let s = show.strings();
+        let mut blocks = Vec::new();
+        blocks.push(Block::Heading(Shown::plain(s.codes_totp_codes)));
+        // The top row: the person's local time and zone, and Set the time.
+        let zone = view.settings.zone_min.unwrap_or(0);
+        blocks.push(Block::Fact {
+            label: Shown::made(Text::fill(s.codes_now_utc, &[offset_text(zone).as_str()])),
+            value: match clock::now(view) {
+                Some(now) => Shown::made(time_of_day(now, zone)),
+                None => Shown::plain(s.codes_not_known),
+            },
+            mono: false,
+        });
+        blocks.push(Block::Buttons(vec![button(
+            state,
+            view,
+            s.codes_set_the_time,
+            Style::Tonal,
+            Press::SetTime,
+        )]));
+        let p = &state.place;
+        let shown = state.visible();
+        // The search box is there only with rows or a query.
+        if !state.held.rows.is_empty() || !p.query.is_empty() {
+            blocks.push(Block::Field(FieldModel {
+                label: Some(Shown::plain(s.codes_search)),
+                text: Shown::plain(&p.query),
+                focused: p.typing,
+                error: None,
+                offered: gate(state, view, Press::Search),
+            }));
+            if !p.query.is_empty() {
+                blocks.push(Block::Buttons(vec![button(
+                    state,
+                    view,
+                    s.vault_search_clear,
+                    Style::Text,
+                    Press::SearchClear,
+                )]));
+            }
+        }
+        if shown.is_empty() {
+            blocks.push(Block::Heading(Shown::plain(if p.query.is_empty() {
+                s.codes_no_totp_entries
+            } else {
+                s.codes_search_none
+            })));
+        } else {
+            let rows = shown
+                .iter()
+                .enumerate()
+                .filter_map(|(at, i)| Some(row(state, view, s, state.held.rows.get(*i)?, at)))
+                .collect();
+            blocks.push(Block::Rows(rows));
+        }
+        blocks.push(Block::Buttons(vec![button(
+            state,
+            view,
+            s.vault_back,
+            Style::Text,
+            Press::Back,
+        )]));
+        Model(Content(blocks))
     }
 }

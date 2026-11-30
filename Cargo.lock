@@ -2253,6 +2253,7 @@ name = "faraday-totp"
 version = "0.0.0"
 dependencies = [
  "faraday-app-test",
+ "faraday-crypto",
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",

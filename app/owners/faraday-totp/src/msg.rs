@@ -1,21 +1,51 @@
 use faraday_kernel::Message;
+use faraday_keys::vault::VaultId;
+use faraday_port::event::Key;
 use faraday_present::Pressed;
+use faraday_text::Text;
 
 #[derive(Message)]
 pub enum Msg {
     Press(Press),
+    /// A key typed in the search box.
+    #[withheld]
+    Key(Key),
+    /// The codes screen is shown over the vaults open, each with the name its file carries
+    /// (sent by the vault composite): the codes are worked out once.
+    #[withheld]
+    Show(Vec<(VaultId, Text)>),
+    /// A vault was closed (its slot is gone): its rows go.
+    #[withheld]
+    Closed(VaultId),
 }
 
 impl From<Press> for Msg {
-    fn from(_press: Press) -> Msg {
-        todo!()
+    fn from(press: Press) -> Msg {
+        Msg::Press(press)
     }
 }
 
 /// What the feature tells its parent.
 #[derive(Message)]
-pub enum Out {}
+pub enum Out {
+    /// A row's press: the entry opens in its vault (Inside a vault, on the record).
+    #[withheld]
+    OpenEntry(VaultId, usize),
+    /// "Set the time": the settings owner's page, opened first when no clock was checked.
+    SetTime,
+}
 
 /// What a press on this feature's page sends.
 #[derive(Clone, PartialEq, Pressed)]
-pub enum Press {}
+pub enum Press {
+    /// The row at this place in the list drawn.
+    Row(usize),
+    /// The search box, to type in it.
+    Search,
+    /// The search box emptied.
+    SearchClear,
+    /// Set the time, the top row's button.
+    SetTime,
+    /// Leave the codes screen.
+    Back,
+}

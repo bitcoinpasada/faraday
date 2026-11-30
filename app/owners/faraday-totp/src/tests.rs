@@ -1,0 +1,363 @@
+//! One-time codes: what is worked out and when, the badges, and what the screen holds.
+
+use std::sync::OnceLock;
+
+use faraday_app_test::{TestView, seen, test_compute};
+use faraday_crypto::Zeroizing;
+use faraday_kernel::{AtLock, Ctx, Edits, Feature, Notice, vaults};
+use faraday_keys::job::StretchJob;
+use faraday_keys::vault::{OpenVaults, SEAL_RANDOM_LEN, VaultId};
+use faraday_organisms::content::Block;
+use faraday_present::Present;
+use faraday_text::Text;
+use faraday_text::secret::SecretText;
+use faraday_vault::records::{field, kind};
+use faraday_vault::{Cost, Record};
+
+use crate::state::Code;
+use crate::{Msg, Out, Press, State, Totp};
+
+/// The RFC 6238 secrets, Base32 without padding: 20, 32 and 64 bytes of "1234567890".
+const SHA1: &str = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+const SHA256: &str = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA";
+const SHA512: &str = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNA";
+
+fn file() -> &'static Vec<u8> {
+    static FILE: OnceLock<Vec<u8>> = OnceLock::new();
+    FILE.get_or_init(|| {
+        StretchJob::make(
+            [7; 16],
+            Text::of("t"),
+            Cost {
+                memory_kib: 64 * 1024,
+                passes: 3,
+                lanes: faraday_vault::file::LANES,
+            },
+            SecretText::of("abc"),
+            Zeroizing::new([9; SEAL_RANDOM_LEN]),
+            None,
+        )
+        .run(test_compute())
+        .into_made()
+        .unwrap_or_default()
+    })
+}
+
+struct Shelf(OpenVaults);
+
+impl vaults::Read for Shelf {
+    fn open(&self) -> &OpenVaults {
+        &self.0
+    }
+    fn current(&self) -> Option<VaultId> {
+        None
+    }
+    fn edits(&self) -> Edits {
+        Edits::NONE
+    }
+}
+
+struct Held {
+    view: TestView,
+    id: VaultId,
+}
+
+fn uri(kind: &str, secret: &str, rest: &str) -> String {
+    format!("otpauth://{kind}/Acct?secret={secret}{rest}")
+}
+
+/// A vault holding these entries (title, TOTP field), and a note and a plain entry beside them.
+fn held(entries: &[(&str, String)]) -> Held {
+    let mut store = OpenVaults::default();
+    let stretched = StretchJob::open(file().clone(), SecretText::of("abc")).run(test_compute());
+    let Ok((id, _)) = store.adopt(stretched) else {
+        panic!("the vault file opens")
+    };
+    store.insert(
+        id,
+        Record::new(kind::ENTRY)
+            .with(field::TITLE, b"Plain")
+            .with(field::PASSWORD, b"hunter2"),
+    );
+    store.insert(id, Record::new(kind::NOTE).with(field::NOTE, b"a note"));
+    for (title, totp) in entries {
+        store.insert(
+            id,
+            Record::new(kind::ENTRY)
+                .with(field::TITLE, title.as_bytes())
+                .with(field::USERNAME, b"ann")
+                .with(field::TOTP, totp.as_bytes()),
+        );
+    }
+    Held {
+        view: TestView::device().with_vaults(Box::new(Shelf(store))),
+        id,
+    }
+}
+
+/// The view's context with the clock checked and reading `at` (Unix seconds), or not checked.
+fn cx_at(h: &Held, at: Option<u64>) -> Ctx<'_> {
+    let mut cx = h.view.ctx();
+    if let Some(t) = at {
+        cx.view.clock.set = true;
+        cx.view.clock.unix_secs = 1_790_000_000;
+        cx.view.clock.offset_secs = i64::try_from(t).unwrap_or(0) - 1_790_000_000;
+    } else {
+        cx.view.clock.set = false;
+    }
+    cx
+}
+
+fn show(h: &Held, state: &mut State, at: Option<u64>) -> Vec<Out> {
+    let cx = cx_at(h, at);
+    seen(Totp::update(
+        state,
+        Msg::Show(vec![(h.id, Text::of("a.kdbx"))]),
+        &cx,
+    ))
+    .outs
+}
+
+fn tick(h: &Held, state: &mut State, at: Option<u64>) {
+    let cx = cx_at(h, at);
+    let _ = seen(Totp::notice(
+        state,
+        &Notice::Facts(faraday_kernel::FactsChanged::Time),
+        &cx,
+    ));
+}
+
+/// The codes held by title, spaces taken out; `None` for a row with no code.
+fn codes(state: &State) -> Vec<(String, Option<String>)> {
+    state
+        .held
+        .rows
+        .iter()
+        .map(|r| {
+            let code = match &r.code {
+                Code::Code { grouped, .. } => Some(grouped.as_str().replace(' ', "")),
+                _ => None,
+            };
+            (r.title.as_str().to_owned(), code)
+        })
+        .collect()
+}
+
+fn code_of(state: &State, title: &str) -> Option<String> {
+    codes(state)
+        .into_iter()
+        .find(|(t, _)| t == title)
+        .and_then(|c| c.1)
+}
+
+fn left_of(state: &State, title: &str) -> Option<u32> {
+    state.held.rows.iter().find_map(|r| match &r.code {
+        Code::Code { left, .. } if r.title.as_str() == title => Some(*left),
+        _ => None,
+    })
+}
+
+/// The headline of each row drawn, and whether it is drawn as a secret.
+fn drawn(h: &Held, state: &State) -> Vec<(String, bool)> {
+    h.view.showing(|view, show| {
+        let model = <Totp as Present>::present(state, view, show);
+        model
+            .0
+            .0
+            .iter()
+            .filter_map(|b| match b {
+                Block::Rows(rows) => Some(
+                    rows.iter()
+                        .map(|r| (r.headline.as_str().to_owned(), r.headline.is_secret()))
+                        .collect::<Vec<_>>(),
+                ),
+                _ => None,
+            })
+            .flatten()
+            .collect()
+    })
+}
+
+fn three() -> Held {
+    held(&[
+        ("One", uri("totp", SHA1, "&digits=8&algorithm=SHA1")),
+        ("Two", uri("totp", SHA256, "&digits=8&algorithm=SHA256")),
+        ("Three", uri("totp", SHA512, "&digits=8&algorithm=SHA512")),
+    ])
+}
+
+/// Invariant: a code on the screen is the RFC 6238 code of the entry's secret at the clock's time, for each of its three algorithms.
+/// Regression: a code worked out with the wrong counter or algorithm would show a code the service refuses.
+/// Owner: app
+#[test]
+fn the_codes_are_the_rfc_6238_vectors() {
+    let h = three();
+    let mut state = State::new();
+    let _ = show(&h, &mut state, Some(59));
+    assert_eq!(code_of(&state, "One").as_deref(), Some("94287082"));
+    assert_eq!(code_of(&state, "Two").as_deref(), Some("46119246"));
+    assert_eq!(code_of(&state, "Three").as_deref(), Some("90693936"));
+    // Only entries with a TOTP secret have a row.
+    assert_eq!(state.held.rows.len(), 3);
+    let mut later = State::new();
+    let _ = show(&h, &mut later, Some(1_111_111_109));
+    assert_eq!(code_of(&later, "One").as_deref(), Some("07081804"));
+    assert_eq!(code_of(&later, "Two").as_deref(), Some("68084774"));
+    assert_eq!(code_of(&later, "Three").as_deref(), Some("25091201"));
+}
+
+/// Invariant: with the clock not known or not checked this power-on no code is worked out or drawn, the row says to set the time, and showing the screen asks for Set the time.
+/// Regression: codes were once worked out at a fixed time and shown as if right (the clock-unknown fix).
+/// Owner: app
+#[test]
+fn no_code_is_worked_out_without_a_checked_clock() {
+    let h = three();
+    let mut state = State::new();
+    let outs = show(&h, &mut state, None);
+    assert!(matches!(outs.as_slice(), [Out::SetTime]));
+    assert!(codes(&state).iter().all(|c| c.1.is_none()));
+    assert!(!state.holds_a_code());
+    assert!(drawn(&h, &state).iter().all(|(_, secret)| !secret));
+    // A clock that reads before the floor, with no offset set, is not known either.
+    let mut cx = h.view.ctx();
+    cx.view.clock.set = true;
+    cx.view.clock.unix_secs = 1_000;
+    cx.view.clock.offset_secs = 0;
+    let _ = seen(Totp::update(
+        &mut state,
+        Msg::Show(vec![(h.id, Text::of("a"))]),
+        &cx,
+    ));
+    assert!(!state.holds_a_code());
+    // Once the clock is checked, the next second brings the codes.
+    tick(&h, &mut state, Some(59));
+    assert_eq!(code_of(&state, "One").as_deref(), Some("94287082"));
+}
+
+/// Invariant: a counter-based entry and an entry whose secret is not read show a badge and never a code, with the clock right.
+/// Regression: a Steam URI was read with its encoder ignored and showed a 6-digit code Steam refuses.
+/// Owner: app
+#[test]
+fn hotp_and_unreadable_entries_show_a_badge_never_a_code() {
+    let h = held(&[
+        ("Counter", uri("hotp", SHA1, "&counter=1")),
+        ("Steam", uri("totp", SHA1, "&encoder=steam")),
+        ("Steam upper", uri("totp", SHA1, "&encoder=STEAM")),
+        ("Twice", uri("totp", SHA1, "&secret=JBSWY3DPEHPK3PXP")),
+        ("Fine", uri("totp", SHA1, "")),
+    ]);
+    let mut state = State::new();
+    let _ = show(&h, &mut state, Some(1_790_000_000));
+    let by = codes(&state);
+    assert_eq!(by.len(), 5);
+    assert!(by[..4].iter().all(|c| c.1.is_none()));
+    assert!(by[4].1.is_some());
+    assert!(matches!(state.held.rows[0].code, Code::Hotp));
+    assert!(matches!(state.held.rows[1].code, Code::Unreadable));
+    let secrets = drawn(&h, &state).iter().filter(|d| d.1).count();
+    assert_eq!(secrets, 1);
+}
+
+/// Invariant: a code is worked out once for its period and kept; the seconds left follow the clock, and the code changes when the period turns, at the boundary reading the full period.
+/// Regression: codes were worked out at every frame, or kept past their period.
+/// Owner: app
+#[test]
+fn a_code_is_made_once_for_its_period_and_the_time_left_follows_the_clock() {
+    let h = held(&[("One", uri("totp", SHA1, "&digits=8"))]);
+    let mut state = State::new();
+    let _ = show(&h, &mut state, Some(31));
+    let first = code_of(&state, "One");
+    assert_eq!(left_of(&state, "One"), Some(29));
+    tick(&h, &mut state, Some(32));
+    assert_eq!(code_of(&state, "One"), first);
+    assert_eq!(left_of(&state, "One"), Some(28));
+    tick(&h, &mut state, Some(59));
+    assert_eq!(left_of(&state, "One"), Some(1));
+    tick(&h, &mut state, Some(60));
+    assert_eq!(left_of(&state, "One"), Some(30));
+    assert_eq!(code_of(&state, "One").as_deref(), Some("37359152"));
+    assert_ne!(code_of(&state, "One"), first);
+}
+
+/// Invariant: no code is held once the screen is left, hidden, or locked; a press after a hide brings them back.
+/// Regression: a held code stayed in the app's state after Back, the idle warning or a lock.
+/// Owner: app
+#[test]
+fn held_codes_are_gone_after_leaving_hiding_and_a_lock() {
+    let h = three();
+    let up = |state: &mut State| {
+        *state = State::new();
+        let _ = show(&h, state, Some(59));
+        assert!(state.holds_a_code());
+    };
+    let mut state = State::new();
+    up(&mut state);
+    let cx = cx_at(&h, Some(59));
+    let _ = seen(Totp::update(&mut state, Msg::Press(Press::Back), &cx));
+    assert!(!state.holds_a_code() && !state.is_up() && state.held.rows.is_empty());
+    up(&mut state);
+    let _ = seen(Totp::notice(&mut state, &Notice::Left, &cx));
+    assert!(!state.holds_a_code() && state.held.rows.is_empty());
+    up(&mut state);
+    state.hide();
+    assert!(!state.holds_a_code());
+    assert!(drawn(&h, &state).iter().all(|(_, secret)| !secret));
+    // A second passes while hidden: nothing comes back by itself.
+    tick(&h, &mut state, Some(60));
+    assert!(!state.holds_a_code());
+    // A press does, and opens nothing.
+    let fx = seen(Totp::update(&mut state, Msg::Press(Press::Row(0)), &cx));
+    assert!(fx.outs.is_empty());
+    assert!(state.holds_a_code());
+    up(&mut state);
+    assert!(state.holds().typed);
+    state.at_lock();
+    assert!(!state.holds_a_code() && state.held.rows.is_empty());
+    assert!(!state.holds().typed);
+    // The notice that hides secrets does the same.
+    up(&mut state);
+    let _ = seen(Totp::notice(&mut state, &Notice::Hide, &cx));
+    assert!(!state.holds_a_code());
+}
+
+/// Invariant: the search keeps the rows whose title holds the query, a press on a row opens that entry in its vault whatever the search, and an edit of the vault makes the rows again.
+/// Regression: a row's press opened the entry at its place before the search.
+/// Owner: app
+#[test]
+fn a_row_opens_its_own_entry_under_a_search_and_an_edit_makes_the_rows_again() {
+    let h = three();
+    let mut state = State::new();
+    let _ = show(&h, &mut state, Some(59));
+    let cx = cx_at(&h, Some(59));
+    let _ = seen(Totp::update(&mut state, Msg::Press(Press::Search), &cx));
+    for c in "thr".chars() {
+        let _ = seen(Totp::update(
+            &mut state,
+            Msg::Key(faraday_port::event::Key::Char(c)),
+            &cx,
+        ));
+    }
+    assert_eq!(drawn(&h, &state).len(), 1);
+    let want = state.held.rows[2].record;
+    let fx = seen(Totp::update(&mut state, Msg::Press(Press::Row(0)), &cx));
+    assert!(matches!(fx.outs.as_slice(), [Out::OpenEntry(v, r)] if *v == h.id && *r == want));
+    let _ = seen(Totp::update(
+        &mut state,
+        Msg::Press(Press::SearchClear),
+        &cx,
+    ));
+    assert_eq!(drawn(&h, &state).len(), 3);
+    // An edit: the rows are made over.
+    state.held.rows.clear();
+    let _ = seen(Totp::notice(
+        &mut state,
+        &Notice::Shared(&faraday_kernel::shared::Changed::Vaults(
+            vaults::Changed::Edited(h.id),
+        )),
+        &cx,
+    ));
+    assert_eq!(state.held.rows.len(), 3);
+    // A vault that closes takes its rows.
+    let _ = seen(Totp::update(&mut state, Msg::Closed(h.id), &cx));
+    assert!(!state.is_up() && state.held.rows.is_empty());
+}
