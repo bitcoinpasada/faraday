@@ -1,8 +1,8 @@
 //! `Facts` kept from port facts, `View` and `Show` built (05 §4).
 
 use faraday_kernel::{
-    AtLock, Clock, Downloads, Facts, FactsChanged, Holds, Memo, Mode, NoteUp, Running, SelfTest, Show,
-    Started, Sticks, SystemFacts, View, session, shared, vaults,
+    AtLock, Clock, Downloads, Facts, FactsChanged, Holds, Memo, Mode, NoteUp, Running, SelfTest,
+    Show, Started, Sticks, SystemFacts, View, session, shared, vaults,
 };
 use faraday_port as port;
 use faraday_port::event::{

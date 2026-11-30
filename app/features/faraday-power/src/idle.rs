@@ -122,7 +122,6 @@ pub(crate) fn warning_away(state: &mut State) {
     state.show(back);
 }
 
-
 #[cfg(test)]
 mod tests {
     use faraday_app_test::{Seen, TestView, seen};
