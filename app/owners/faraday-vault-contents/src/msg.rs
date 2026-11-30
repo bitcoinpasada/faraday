@@ -1,6 +1,6 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::Loaded;
-use faraday_kernel::{Gate, Message, WalletId};
+use faraday_kernel::{FileId, Gate, Message, WalletId};
 use faraday_keys::Refusal;
 use faraday_keys::job::KeysLoaded;
 use faraday_keys::vault::VaultId;
@@ -51,6 +51,10 @@ pub enum Msg {
     /// composite, which made it.
     #[withheld]
     Edited(VaultId, Result<Done, EditRefused>),
+    /// A vault was made: the identifier it will be unlocked under, so that an item waiting for a
+    /// new vault knows which it is. Sent by the vault composite.
+    #[withheld]
+    Made([u8; 32]),
 }
 
 impl From<Press> for Msg {
@@ -76,6 +80,10 @@ pub enum Out {
     /// secrets, so it is withheld.
     #[withheld]
     Edit(VaultId, Box<Edit>),
+    /// Unlock the vault of this file: an item waits for it to be copied or moved into it.
+    Unlock(FileId, faraday_text::Text),
+    /// Create a vault: an item waits for it to be copied or moved into it.
+    Create,
 }
 
 /// A secret of a record, behind an eye.
@@ -164,4 +172,18 @@ pub enum Press {
     TrimAsk(u8),
     TrimGo,
     TrimCancel,
+    /// Copy the item shown into another vault: the sheet of the vaults it can go to.
+    CopyTo,
+    /// Move the item shown into another vault (not from one open to read only).
+    MoveTo,
+    /// The sheet's `n`th vault (open, locked or a new one).
+    CopyPick(usize),
+    /// The sheet's `k`th seed field kept or left out of the copy.
+    CopyKeep(usize),
+    /// The dialog's Copy or Move.
+    CopyGo,
+    CopyCancel,
+    /// The dialog that asks before a second share of a set is saved.
+    SaveAlsoContinue,
+    SaveAlsoCancel,
 }

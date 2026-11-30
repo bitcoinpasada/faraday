@@ -624,9 +624,15 @@ fn item<'s>(
         )])),
         _ => {}
     }
-    if store.read_only(id).is_none() {
-        edit_actions(state, view, (id, i), r, s, blocks);
-    }
+    edit_actions(
+        state,
+        view,
+        (id, i),
+        r,
+        s,
+        store.read_only(id).is_none(),
+        blocks,
+    );
     blocks.push(Block::Buttons(vec![button(
         state,
         view,
@@ -638,13 +644,15 @@ fn item<'s>(
 
 /// What changes the record shown, where the vault may be changed: Edit for an entry or a note,
 /// Load at unlock for a key (not one that loads with a wallet of this vault, F62) or a wallet,
-/// Remove for a seed's codex32 set and BIP-85 origin, and Delete, which acts when held.
+/// Remove for a seed's codex32 set and BIP-85 origin, and Delete, which acts when held; only where
+/// the vault may be changed (`writable`). Copy to is offered anywhere, Move to only there.
 fn edit_actions<'s>(
     state: &State,
     view: &View<'s>,
     (id, i): (VaultId, usize),
     r: RecordView<'_>,
     s: &'static Strings,
+    writable: bool,
     blocks: &mut Vec<Block<'s, Press>>,
 ) {
     if state.forms.form.is_some() {
@@ -652,7 +660,7 @@ fn edit_actions<'s>(
     }
     let mut actions = Vec::new();
     match r.kind() {
-        kind::ENTRY | kind::NOTE => {
+        kind::ENTRY | kind::NOTE if writable => {
             actions.push(button(state, view, s.vault_edit, Style::Tonal, Press::Edit));
         }
         _ => {}
@@ -662,7 +670,7 @@ fn edit_actions<'s>(
         || (r.kind() == kind::KEY
             && state.place.found.vault == Some((id, version))
             && !state.place.found.with_wallet.contains(&i));
-    if alone {
+    if alone && writable {
         actions.push(button(
             state,
             view,
@@ -675,7 +683,7 @@ fn edit_actions<'s>(
             Press::ToggleLoad,
         ));
     }
-    if r.kind() == kind::KEY {
+    if r.kind() == kind::KEY && writable {
         if r.has(field::KEY_CODEX32) {
             actions.push(button(
                 state,
@@ -695,8 +703,25 @@ fn edit_actions<'s>(
             ));
         }
     }
-    if !actions.is_empty() {
-        blocks.push(Block::Buttons(actions));
+    actions.push(button(
+        state,
+        view,
+        s.vault_copy_to,
+        Style::Text,
+        Press::CopyTo,
+    ));
+    if writable {
+        actions.push(button(
+            state,
+            view,
+            s.vault_move_to,
+            Style::Text,
+            Press::MoveTo,
+        ));
+    }
+    blocks.push(Block::Buttons(actions));
+    if !writable {
+        return;
     }
     blocks.push(Block::Hold(HoldModel {
         label: Shown::plain(s.vault_hold_to_delete),

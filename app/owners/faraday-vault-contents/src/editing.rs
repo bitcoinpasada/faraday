@@ -316,7 +316,8 @@ pub(crate) fn edited(
                     state.place.item = None;
                     Effects::none().note(Said::Deleted)
                 }
-                Done::LoadToggled => Effects::none(),
+                // A copy or a move is answered by `copy::answered`.
+                Done::LoadToggled | Done::Copied | Done::Moved { .. } => Effects::none(),
                 Done::Trimmed(number) => {
                     Effects::none().note(Said::Trimmed(number == field::KEY_CODEX32))
                 }

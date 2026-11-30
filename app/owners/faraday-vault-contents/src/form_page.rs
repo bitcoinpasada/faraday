@@ -44,6 +44,7 @@ pub(crate) fn why(s: &'static Strings, refused: Refused) -> &'static str {
         | Refused::NoRecord
         | Refused::LoadsWithWallet
         | Refused::NotLoadable
+        | Refused::Holds
         | Refused::TrimRefused => "",
     }
 }

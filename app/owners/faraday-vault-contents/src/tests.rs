@@ -16,6 +16,7 @@ use faraday_text::secret::SecretText;
 use faraday_vault::records::{field, kind, words_payload};
 use faraday_vault::{Cost, Record};
 
+use crate::copy::{Cannot, Dest, Hold, Locked};
 use crate::msg::Secret;
 use crate::{Msg, Out, Press, State, VaultContents};
 
@@ -68,6 +69,11 @@ struct Held {
 }
 
 fn held() -> Held {
+    held_with(None, None)
+}
+
+/// The same, with a record more in the first vault and one more in the second.
+fn held_with(first: Option<Record>, second_extra: Option<Record>) -> Held {
     let mut store = OpenVaults::default();
     let stretched = StretchJob::open(file().clone(), SecretText::of("abc")).run(test_compute());
     let Ok((id, _)) = store.adopt(stretched) else {
@@ -111,6 +117,12 @@ fn held() -> Held {
         .with(field::WALLET_NAME, b"Savings"));
     if let Some(m) = &mnemonic {
         put(Record::new(kind::KEY).with(field::KEY, &words_payload(m)));
+    }
+    if let Some(r) = first {
+        store.insert(id, r);
+    }
+    if let Some(r) = second_extra {
+        store.insert(second, r);
     }
     let shelf = Shelf(store, Some(id));
     Held {
@@ -2254,4 +2266,389 @@ fn delete_drops_only_its_own_vaults_load() {
     state.loads.sheet = Some(sheet(h.id));
     answered(&h, &mut state, Ok(Made::Deleted));
     assert!(state.loads.sheet.is_none());
+}
+
+/// Both vaults on the page, the first shown, its entry `title` chosen.
+fn with_both(h: &Held, title: &str) -> State {
+    let mut state = open(h);
+    let cx = h.view.ctx();
+    let _ = seen(VaultContents::update(
+        &mut state,
+        Msg::Open(h.second, Text::of("b.kdbx")),
+        &cx,
+    ));
+    press(h, &mut state, Press::Tab(0));
+    press(h, &mut state, Press::Kind(2));
+    let i = cx
+        .view
+        .vaults
+        .open()
+        .records(h.id)
+        .of(kind::ENTRY)
+        .find(|(_, r)| r.public_text(field::TITLE) == Some(title))
+        .map(|(i, _)| i);
+    press(h, &mut state, Press::Item(i.unwrap_or(0)));
+    state
+}
+
+fn copy_outs(h: &Held, state: &mut State, p: Press) -> (Vec<(VaultId, Edit)>, usize) {
+    let cx = h.view.ctx();
+    let fx = seen(VaultContents::update(state, Msg::Press(p), &cx));
+    let said = fx.notes.len();
+    let edits = fx
+        .outs
+        .into_iter()
+        .filter_map(|o| match o {
+            Out::Edit(id, e) => Some((id, *e)),
+            _ => None,
+        })
+        .collect();
+    (edits, said)
+}
+
+/// Invariant: Copy to lists the other open vaults and a new vault, and picking one hands up one copy of the item addressed to that vault, which the page itself never writes.
+/// Regression: the sheet wrote into the target from the page, or offered the vault the item is in, or left a vault that could not take it pressable.
+/// Owner: app
+#[test]
+fn a_copy_goes_up_as_one_edit_to_the_vault_chosen() {
+    let h = held();
+    let mut state = with_both(&h, "Mail");
+    press(&h, &mut state, Press::CopyTo);
+    let Some(sheet) = state.copy.sheet.as_ref() else {
+        panic!("the sheet is up")
+    };
+    assert!(matches!(
+        sheet.rows.iter().map(|r| r.to).collect::<Vec<_>>()[..],
+        [Dest::Open(to), Dest::New] if to == h.second
+    ));
+    assert!(sheet.rows.iter().all(|r| r.why.is_none()));
+    let (edits, _) = copy_outs(&h, &mut state, Press::CopyPick(0));
+    assert!(matches!(&edits[..], [(to, Edit::Copy(_))] if *to == h.second));
+    assert!(state.copy.sheet.is_none());
+}
+
+/// Invariant: a vault that already holds the item is dimmed with its reason and takes no press, and a move over a ring of pending moves says to lock the other vault first.
+/// Regression: the same item was copied twice into one vault, or a move made two vaults each wait for the other's seal.
+/// Owner: app
+#[test]
+fn a_vault_holding_the_item_or_making_a_ring_takes_no_press() {
+    let bank = Record::new(kind::ENTRY)
+        .with(field::TITLE, b"Bank")
+        .with(field::USERNAME, b"ann")
+        .with(field::PASSWORD, b"hunter2");
+    let h = held_with(None, Some(bank));
+    let mut state = with_both(&h, "Bank");
+    press(&h, &mut state, Press::CopyTo);
+    let row = |state: &State| {
+        state
+            .copy
+            .sheet
+            .as_ref()
+            .and_then(|s| s.rows.first())
+            .map(|r| r.why.is_some())
+    };
+    assert_eq!(row(&state), Some(true));
+    assert!(copy_outs(&h, &mut state, Press::CopyPick(0)).0.is_empty());
+    // A ring: an item already moved from the second vault into the first waits for the first.
+    let h = held();
+    let mut state = with_both(&h, "Mail");
+    state.know(Vec::new(), vec![(h.second, h.id)]);
+    press(&h, &mut state, Press::CopyTo);
+    assert_eq!(row(&state), Some(false));
+    press(&h, &mut state, Press::CopyCancel);
+    press(&h, &mut state, Press::MoveTo);
+    assert_eq!(row(&state), Some(true));
+    assert!(matches!(
+        state
+            .copy
+            .sheet
+            .as_ref()
+            .and_then(|s| s.rows[0].why.as_ref()),
+        Some(Cannot::Ring(_))
+    ));
+}
+
+/// Invariant: a move always asks first, hands up one move at the version the sheet was made at, and Cancel at the dialog hands up nothing.
+/// Regression: a move went ahead with no dialog, or at a version other than the one its place was taken at.
+/// Owner: app
+#[test]
+fn a_move_asks_first_and_goes_up_at_the_version_of_its_sheet() {
+    let h = held();
+    let mut state = with_both(&h, "Mail");
+    press(&h, &mut state, Press::MoveTo);
+    let (edits, _) = copy_outs(&h, &mut state, Press::CopyPick(0));
+    assert!(edits.is_empty() && state.copy.sheet.as_ref().is_some_and(|s| s.ask == Some(0)));
+    press(&h, &mut state, Press::CopyCancel);
+    assert!(copy_outs(&h, &mut state, Press::CopyGo).0.is_empty());
+    press(&h, &mut state, Press::MoveTo);
+    let _ = copy_outs(&h, &mut state, Press::CopyPick(0));
+    let (edits, _) = copy_outs(&h, &mut state, Press::CopyGo);
+    let version = h.view.ctx().view.vaults.open().version(h.id);
+    assert!(matches!(
+        &edits[..],
+        [(from, Edit::Move { to, version: v, .. })] if *from == h.id && *to == h.second && *v == version
+    ));
+}
+
+/// Invariant: an original that changed since the sheet was made refuses the copy with a toast and writes nothing.
+/// Regression: the copy took whatever was at the place the sheet had named, an item other than the one chosen.
+/// Owner: app
+#[test]
+fn a_changed_original_refuses_the_copy() {
+    let h = held();
+    let mut state = with_both(&h, "Mail");
+    press(&h, &mut state, Press::CopyTo);
+    if let Some(s) = state.copy.sheet.as_mut() {
+        s.version += 1;
+    }
+    let (edits, said) = copy_outs(&h, &mut state, Press::CopyPick(0));
+    assert!(edits.is_empty() && said == 1 && state.copy.sheet.is_none());
+}
+
+/// The page with a share of a set held by the second vault waiting at its dialog, as picking the
+/// second vault leaves it (`relates` is the keys crate's own, tested there).
+fn with_share_waiting() -> (Held, State) {
+    let a = Record::new(kind::CODEX32_SHARE)
+        .with(
+            field::CODEX32_STRING,
+            b"ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm",
+        )
+        .with(field::CODEX32_KEY, b"name");
+    let h = held_with(Some(a), None);
+    let mut state = open(&h);
+    let cx = h.view.ctx();
+    let _ = seen(VaultContents::update(
+        &mut state,
+        Msg::Open(h.second, Text::of("b.kdbx")),
+        &cx,
+    ));
+    press(&h, &mut state, Press::Tab(0));
+    let record = h
+        .view
+        .ctx()
+        .view
+        .vaults
+        .open()
+        .records(h.id)
+        .of(kind::CODEX32_SHARE)
+        .next()
+        .map_or(0, |r| r.0);
+    let staged = h
+        .view
+        .ctx()
+        .view
+        .vaults
+        .open()
+        .stage(h.id, record, &[], false);
+    state.copy.hold = staged.map(|record| Hold {
+        id: h.second,
+        name: Text::of("b.kdbx"),
+        record,
+        moved: None,
+    });
+    (h, state)
+}
+
+/// Invariant: a record waiting at the dialog for a share of a set is held and listed as a typed secret, Cancel, leaving the page and a lock each drop it, and Continue hands it up for the vault it waits for.
+/// Regression: a record waiting at a dialog outlived its dialog, or Continue saved it into another vault.
+/// Owner: app
+#[test]
+fn a_share_waiting_at_its_dialog_is_dropped_with_it_and_goes_up_on_continue() {
+    for how in 0..4 {
+        let (h, mut state) = with_share_waiting();
+        assert!(state.copy.hold.is_some());
+        assert!(AtLock::holds(&state).typed && state.holds_a_secret());
+        match how {
+            0 => {
+                let (edits, _) = copy_outs(&h, &mut state, Press::SaveAlsoContinue);
+                assert!(matches!(&edits[..], [(to, Edit::Copy(_))] if *to == h.second));
+            }
+            1 => press(&h, &mut state, Press::SaveAlsoCancel),
+            2 => {
+                let cx = h.view.ctx();
+                let _ = seen(VaultContents::notice(&mut state, &Notice::Left, &cx));
+            }
+            _ => AtLock::at_lock(&mut state),
+        }
+        assert!(state.copy.hold.is_none() && !AtLock::holds(&state).typed);
+    }
+}
+
+/// Invariant: a vault unlocked for an item waiting for it is judged as an open vault is: the copy goes up, a standing sheet or a changed original is toasted with its reason, and an original that closed ends it with no word.
+/// Regression: an item waited past its original's change and was put in as the item that had been chosen, or a refusal said nothing.
+/// Owner: app
+#[test]
+fn a_vault_unlocked_for_a_waiting_item_is_judged_like_an_open_one() {
+    let h = held();
+    let target = h.view.ctx().view.vaults.open().vault_id(h.second);
+    let Some(target) = target else {
+        panic!("the second vault is open")
+    };
+    let waiting = |h: &Held| {
+        let mut state = open(h);
+        press(h, &mut state, Press::Kind(2));
+        press(h, &mut state, Press::Item(at(h, kind::ENTRY, 0)));
+        state.know(
+            vec![Locked {
+                id: target,
+                name: Text::of("b"),
+                file: Some((faraday_kernel::FileId::minted(5), Text::of("b.kdbx"))),
+            }],
+            Vec::new(),
+        );
+        press(h, &mut state, Press::CopyTo);
+        let cx = h.view.ctx();
+        let fx = seen(VaultContents::update(
+            &mut state,
+            Msg::Press(Press::CopyPick(0)),
+            &cx,
+        ));
+        assert!(fx.outs.iter().any(|o| matches!(o, Out::Unlock(..))));
+        assert!(state.copy.wait.is_some() && state.copy.sheet.is_none());
+        state
+    };
+    let unlock = |h: &Held, state: &mut State| {
+        let cx = h.view.ctx();
+        seen(VaultContents::update(
+            state,
+            Msg::Open(h.second, Text::of("b.kdbx")),
+            &cx,
+        ))
+    };
+    // As it was: the copy goes up.
+    let mut state = waiting(&h);
+    let fx = unlock(&h, &mut state);
+    assert!(
+        fx.outs.iter().any(
+            |o| matches!(o, Out::Edit(to, e) if *to == h.second && matches!(**e, Edit::Copy(_)))
+        )
+    );
+    // A sheet standing: nothing goes up, and a toast says why.
+    let mut state = waiting(&h);
+    state.loads.pass_seeds = Some(crate::load::PassSeeds {
+        wallet_name: Text::new(),
+        missing: Vec::new(),
+        seeds: Vec::new(),
+        picked: None,
+    });
+    let fx = unlock(&h, &mut state);
+    assert!(fx.outs.is_empty() && fx.notes.len() == 1);
+    // A changed original: refused with a toast.
+    let mut state = waiting(&h);
+    if let Some(w) = state.copy.wait.as_mut() {
+        w.version += 1;
+    }
+    let fx = unlock(&h, &mut state);
+    assert!(fx.outs.is_empty() && fx.notes.len() == 1);
+    // An original that closed: no word.
+    let mut state = waiting(&h);
+    let cx = h.view.ctx();
+    let _ = seen(VaultContents::update(&mut state, Msg::Closed(h.id), &cx));
+    let fx = unlock(&h, &mut state);
+    assert!(fx.outs.is_empty() && fx.notes.is_empty() && state.copy.wait.is_none());
+}
+
+/// Two vaults of one store, the first holding a mail entry and a key, the second a mail entry too.
+fn two() -> (OpenVaults, VaultId, VaultId) {
+    let mut store = OpenVaults::default();
+    let mut ids = Vec::new();
+    for _ in 0..2 {
+        let stretched = StretchJob::open(file().clone(), SecretText::of("abc")).run(test_compute());
+        let Ok((id, _)) = store.adopt(stretched) else {
+            panic!("the vault file opens")
+        };
+        ids.push(id);
+    }
+    store.insert(ids[0], Record::new(kind::ENTRY).with(field::TITLE, b"Mail"));
+    let mnemonic = faraday_keys::words::parse(test_compute(), Language::English, WORDS).ok();
+    if let Some(m) = &mnemonic {
+        store.insert(
+            ids[0],
+            Record::new(kind::KEY).with(field::KEY, &words_payload(m)),
+        );
+    }
+    (store, ids[0], ids[1])
+}
+
+/// Invariant: a move puts the record into the target before it takes the item out of the original, the item leaves only where the original is as it was and takes the removal, and otherwise the record stays in both, counted for the target alone.
+/// Regression: a move removed the item first, or a move whose second half failed lost the item, or counted a vault it did not change.
+/// Owner: app
+#[test]
+fn a_move_puts_in_before_it_takes_out_and_never_loses_the_item() {
+    let titles = |s: &OpenVaults, id| s.records(id).of(kind::ENTRY).count();
+    let go = |s: &mut OpenVaults, (a, b): (VaultId, VaultId), version: Option<u64>| {
+        let mail = s.records(a).of(kind::ENTRY).next().map_or(0, |r| r.0);
+        let Some(record) = s.stage(a, mail, &[], false) else {
+            panic!("staged")
+        };
+        let version = version.unwrap_or_else(|| s.version(a));
+        edit::apply(
+            s,
+            test_compute(),
+            faraday_bip::keys::Network::Mainnet,
+            a,
+            Edit::Move {
+                to: b,
+                at: mail,
+                version,
+                record,
+            },
+        )
+    };
+    // The original changed meanwhile: the record is put in and stays, a copy.
+    let (mut store, a, b) = two();
+    let stale = store.version(a) + 1;
+    assert_eq!(
+        go(&mut store, (a, b), Some(stale)),
+        Ok(Made::Moved { to: b, left: false })
+    );
+    assert_eq!((titles(&store, a), titles(&store, b)), (1, 1));
+    // The original is being sealed: nothing can be taken out of it, and nothing is lost.
+    let (mut store, a, b) = two();
+    let job = store.seal_job(a, &[9; SEAL_RANDOM_LEN], &[0; 16 * 64], None);
+    assert!(job.is_some());
+    assert_eq!(
+        go(&mut store, (a, b), None),
+        Ok(Made::Moved { to: b, left: false })
+    );
+    assert_eq!((titles(&store, a), titles(&store, b)), (1, 1));
+    // As it was: the item leaves.
+    let (mut store, a, b) = two();
+    assert_eq!(
+        go(&mut store, (a, b), None),
+        Ok(Made::Moved { to: b, left: true })
+    );
+    assert_eq!((titles(&store, a), titles(&store, b)), (0, 1));
+    // The target takes nothing (sealing): the move is refused whole and the item stays.
+    let (mut store, a, b) = two();
+    let job = store.seal_job(b, &[9; SEAL_RANDOM_LEN], &[0; 16 * 64], None);
+    assert!(job.is_some());
+    assert_eq!(go(&mut store, (a, b), None), Err(Refused::Locked));
+    assert_eq!((titles(&store, a), titles(&store, b)), (1, 0));
+}
+
+/// Invariant: a copy of a key a vault already holds is refused as holding it, and put in a vault that is not writable it is refused, each leaving the vault as it was.
+/// Regression: the same key was put in twice, or a refused copy was counted as a change.
+/// Owner: app
+#[test]
+fn a_copy_of_a_held_key_is_refused_and_writes_nothing() {
+    let (mut store, a, b) = two();
+    let (c, net) = (test_compute(), faraday_bip::keys::Network::Mainnet);
+    let key = store.records(a).of(kind::KEY).next().map_or(0, |r| r.0);
+    let Some(record) = store.stage(a, key, &[], false) else {
+        panic!("staged")
+    };
+    assert_eq!(
+        edit::apply(&mut store, c, net, b, Edit::Copy(record)),
+        Ok(Made::Copied)
+    );
+    let before = (store.records(b).len(), store.version(b));
+    let Some(record) = store.stage(a, key, &[], false) else {
+        panic!("staged")
+    };
+    assert_eq!(
+        edit::apply(&mut store, c, net, b, Edit::Copy(record)),
+        Err(Refused::Holds)
+    );
+    assert_eq!((store.records(b).len(), store.version(b)), before);
 }

@@ -686,3 +686,106 @@ fn an_edit_from_the_contents_page_counts_the_vault_changed_where_it_was_made() {
     // A change a lock would write: the vault asks first.
     assert!(faraday_kernel::AtLock::holds(&state).asks_first.is_some());
 }
+
+/// Two vaults open and shown on the contents page, the first with a mail entry the page has chosen.
+fn two_vaults(
+    view: &TestView,
+    state: &mut State,
+) -> (
+    faraday_keys::vault::VaultId,
+    faraday_keys::vault::VaultId,
+    usize,
+) {
+    use faraday_kernel::FileId;
+    use faraday_keys::job::StretchJob;
+    use faraday_text::secret::SecretText;
+    use faraday_vault::records::{field, kind};
+    let cx = view.ctx();
+    for (n, name) in [(7u8, "a.kdbx"), (8, "b.kdbx")] {
+        let opened = faraday_vault_unlock::Opened {
+            stretched: StretchJob::open(made_file_of(n), SecretText::of("abc"))
+                .run(faraday_app_test::test_compute()),
+            file: FileId::minted(u32::from(n)),
+            name: Text::of(name),
+            key_file: None,
+        };
+        drive(state, Msg::Opened(Box::new(opened)), &cx);
+    }
+    let (a, b) = (state.open.each()[0].id, state.open.each()[1].id);
+    let mail = state
+        .open
+        .store
+        .insert(a, Record::new(kind::ENTRY).with(field::TITLE, b"Mail"))
+        .unwrap_or(0);
+    drive(
+        state,
+        Msg::Contents(faraday_vault_contents::Msg::Refresh),
+        &cx,
+    );
+    for p in [
+        faraday_vault_contents::Press::Tab(0),
+        faraday_vault_contents::Press::Kind(2),
+        faraday_vault_contents::Press::Item(mail),
+    ] {
+        drive(state, contents(p), &cx);
+    }
+    (a, b, mail)
+}
+
+/// Invariant: a copy counts the target as changed and not the original, a move counts both and orders the original's seal after the target's, and a move whose removal fails (the original is being sealed) keeps the item in both vaults and counts the target alone.
+/// Regression: a move counted a vault it had not changed, sealed the original first, or lost the item when its second half failed.
+/// Owner: app
+#[test]
+fn a_copy_and_a_move_count_the_vaults_they_changed() {
+    use faraday_vault_contents::Press as P;
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let entries = |s: &State, id| {
+        s.open
+            .store
+            .records(id)
+            .of(faraday_vault::records::kind::ENTRY)
+            .count()
+    };
+    // A copy.
+    let mut state = start(&view);
+    let (a, b, _) = two_vaults(&view, &mut state);
+    for p in [P::CopyTo, P::CopyPick(0)] {
+        drive(&mut state, contents(p), &cx);
+    }
+    let changes = |s: &State, id| {
+        s.open
+            .each()
+            .iter()
+            .find(|o| o.id == id)
+            .map_or(0, |o| o.changes)
+    };
+    assert_eq!((changes(&state, a), changes(&state, b)), (0, 1));
+    assert_eq!((entries(&state, a), entries(&state, b)), (1, 1));
+    // A move: both counted, the original sealed after the target.
+    let mut state = start(&view);
+    let (a, b, _) = two_vaults(&view, &mut state);
+    for p in [P::MoveTo, P::CopyPick(0), P::CopyGo] {
+        drive(&mut state, contents(p), &cx);
+    }
+    assert_eq!((changes(&state, a), changes(&state, b)), (1, 1));
+    assert_eq!((entries(&state, a), entries(&state, b)), (0, 1));
+    assert_eq!(state.open.moved_order(vec![a, b]), vec![b, a]);
+    // A move whose original begins to seal before the answer: the target has it, the original keeps it.
+    let mut state = start(&view);
+    let (a, b, _) = two_vaults(&view, &mut state);
+    for p in [P::MoveTo, P::CopyPick(0)] {
+        drive(&mut state, contents(p), &cx);
+    }
+    let job = state.open.store.seal_job(
+        a,
+        &[9; faraday_keys::vault::SEAL_RANDOM_LEN],
+        &[0; 16 * 64],
+        None,
+    );
+    assert!(job.is_some());
+    drive(&mut state, contents(P::CopyGo), &cx);
+    assert_eq!((changes(&state, a), changes(&state, b)), (0, 1));
+    assert_eq!((entries(&state, a), entries(&state, b)), (1, 1));
+    assert!(state.open.moved().is_empty());
+}

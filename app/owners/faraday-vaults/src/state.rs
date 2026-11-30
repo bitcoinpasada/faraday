@@ -41,9 +41,50 @@ pub struct Open {
     /// and the edits at the time: named by the Lock sheet until the vault changes
     /// (`main`'s `Stuck::Short`).
     short: Vec<(VaultId, u32, u64, usize)>,
+    /// Items moved out of the first vault into the second and not sealed there yet (`main`'s
+    /// `moved`): the first must be sealed after the second, or the item is in neither file. Each
+    /// pair goes when either vault closes.
+    moved: Vec<(VaultId, VaultId)>,
 }
 
 impl Open {
+    /// An item moved from `from` into `to` waits for `to`'s seal.
+    pub(crate) fn moved_add(&mut self, from: VaultId, to: VaultId) {
+        self.moved.push((from, to));
+    }
+
+    /// The items moved out of one vault into another and not sealed yet, as the page reads them.
+    pub(crate) fn moved(&self) -> &[(VaultId, VaultId)] {
+        &self.moved
+    }
+
+    /// `ids` with each vault after the ones it waits for (`moved_order`).
+    pub(crate) fn moved_order(&self, ids: Vec<VaultId>) -> Vec<VaultId> {
+        fn visit(
+            moved: &[(VaultId, VaultId)],
+            id: VaultId,
+            all: &[VaultId],
+            done: &mut Vec<VaultId>,
+            out: &mut Vec<VaultId>,
+        ) {
+            if done.contains(&id) {
+                return;
+            }
+            done.push(id);
+            for &(o, t) in moved {
+                if o == id && all.contains(&t) {
+                    visit(moved, t, all, done, out);
+                }
+            }
+            out.push(id);
+        }
+        let (mut out, mut done) = (Vec::new(), Vec::new());
+        for &id in &ids {
+            visit(&self.moved, id, &ids, &mut done, &mut out);
+        }
+        out
+    }
+
     /// The vaults open, in the order they opened.
     pub fn each(&self) -> &[OpenVault] {
         &self.each
@@ -170,6 +211,9 @@ impl Open {
     pub(crate) fn sync(&mut self) {
         let store = &self.store;
         self.each.retain(|o| store.vault_id(o.id).is_some());
+        let each = &self.each;
+        self.moved
+            .retain(|&(o, t)| each.iter().any(|e| e.id == o) && each.iter().any(|e| e.id == t));
     }
 }
 
@@ -202,6 +246,7 @@ impl AtLock for Open {
         self.blocked.clear();
         self.answers = 0;
         self.short.clear();
+        self.moved.clear();
     }
 }
 

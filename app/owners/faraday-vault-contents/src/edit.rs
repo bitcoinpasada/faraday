@@ -9,7 +9,7 @@ use faraday_bip::keys::Network;
 use faraday_crypto::Zeroizing;
 use faraday_crypto::work::Compute;
 use faraday_keys::session::{Part, Reveal};
-use faraday_keys::vault::{NotSet, OpenVaults, VaultId, key_identity};
+use faraday_keys::vault::{NotSet, OpenVaults, Room, Staged, VaultId, key_identity};
 use faraday_text::Text;
 use faraday_vault::Record;
 use faraday_vault::records::{field, kind};
@@ -33,6 +33,17 @@ pub enum Edit {
     /// The codex32 set or BIP-85 origin of key record `at` is taken off, if the vault is still at
     /// `version`.
     Trim { at: usize, field: u8, version: u64 },
+    /// A copy of an item of another vault goes into this one (`vault_put_in`).
+    Copy(Staged),
+    /// The item at place `at` of this vault, as it was at `version`, goes into vault `to` and then
+    /// leaves this one; where this vault is no longer at `version`, or the store takes no removal
+    /// from it, the record stays here and only the copy is made.
+    Move {
+        to: VaultId,
+        at: usize,
+        version: u64,
+        record: Staged,
+    },
 }
 
 /// What an applied edit did.
@@ -51,6 +62,14 @@ pub enum Done {
     LoadToggled,
     /// The codex32 set (`field::KEY_CODEX32`) or the origin (`field::KEY_CHILD`) was taken off.
     Trimmed(u8),
+    /// The copy was put in.
+    Copied,
+    /// The record was put into vault `to`; `left` is whether the item then left the original, which
+    /// it does only where the original was as it was and the store took the removal.
+    Moved {
+        to: VaultId,
+        left: bool,
+    },
 }
 
 /// Why an edit was not made. Nothing was written and the vault was not counted as changed.
@@ -81,6 +100,8 @@ pub enum Refused {
     NotLoadable,
     /// The vault changed since the person was asked, or the record lacks the field.
     TrimRefused,
+    /// The vault already holds this key.
+    Holds,
 }
 
 impl From<NotSet> for Refused {
@@ -135,6 +156,22 @@ pub fn apply(
     id: VaultId,
     edit: Edit,
 ) -> Result<Done, Refused> {
+    // A move puts the record in before it takes the item out, so the item is never in neither
+    // vault; where the original cannot be changed any more the record is a copy, not lost.
+    if let Edit::Move {
+        to,
+        at,
+        version,
+        record,
+    } = edit
+    {
+        put(store, c, to, record)?;
+        let left = store.facts(id).is_some()
+            && !store.is_locked(id)
+            && store.version(id) == version
+            && store.remove(id, at);
+        return Ok(Done::Moved { to, left });
+    }
     // The store takes no edit of a vault that is not open, is read-only or is being sealed: each
     // arm below says so by its own refusal as well, but a refusal here names it first.
     if store.facts(id).is_none() || store.is_locked(id) {
@@ -188,6 +225,8 @@ pub fn apply(
                 Err(Refused::Locked)
             }
         }
+        Edit::Copy(record) => put(store, c, id, record).map(|_| Done::Copied),
+        Edit::Move { .. } => Err(Refused::Kind),
         Edit::Trim { at, field, version } => {
             if store.drop_custom(id, at, field, version) {
                 Ok(Done::Trimmed(field))
@@ -196,6 +235,38 @@ pub fn apply(
             }
         }
     }
+}
+
+/// Costs a document write (and a copy of it where one is needed to count). Why open vault `id` does
+/// not take `record`, or `None` where it does: not writable, memory short, past the ceiling by an
+/// exact count, or a record the seal refuses (`vault_refuses`).
+pub fn room(store: &OpenVaults, c: &Compute, id: VaultId, record: &Staged) -> Option<Refused> {
+    match store.fit(c, id, &[], &[record]) {
+        Room::Fits => None,
+        Room::Short(len) => Some(Refused::Short(len)),
+        Room::Full if store.read_only(id).is_some() => Some(Refused::Unwritable),
+        // One more count, which memory may now be short for: never said full for it.
+        Room::Full => match store.records(id).counted(c) {
+            Some(usize::MAX) => Some(Refused::Unwritable),
+            Some(_) => Some(Refused::Full),
+            None => Some(Refused::Short(store.held(id).map_or(0, |h| h.0))),
+        },
+    }
+}
+
+/// `vault_put_in`: `record` goes last in open vault `id`, which must be writable, not already hold
+/// the same key and have room. Counted by the caller only where this is `Ok`.
+fn put(store: &mut OpenVaults, c: &Compute, id: VaultId, record: Staged) -> Result<usize, Refused> {
+    if store.facts(id).is_none() || store.is_locked(id) || store.read_only(id).is_some() {
+        return Err(Refused::Locked);
+    }
+    if store.holds_key(id, &record) {
+        return Err(Refused::Holds);
+    }
+    if let Some(why) = room(store, c, id, &record) {
+        return Err(why);
+    }
+    store.insert(id, record).ok_or(Refused::Locked)
 }
 
 /// `vault_form_save`'s refusals and write for an entry or a note (`vault/mod.rs:2036-2122`). A

@@ -6,6 +6,7 @@ use faraday_text::Text;
 use faraday_text::secret::SecretText;
 use faraday_vault::records::kind;
 
+use crate::copy;
 use crate::editing;
 use crate::kinds;
 use crate::loading;
@@ -47,19 +48,28 @@ impl Feature for VaultContents {
             }
             Msg::Open(id, name) => {
                 opened(state, id, name);
+                // An item waiting for this vault goes to it, before the Load sheet is offered.
+                let fx = copy::unlocked(state, id, cx);
                 find(state, cx);
+                return fx;
             }
+            Msg::Made(vault_id) => copy::made(state, vault_id),
             Msg::Show(id) => {
+                // The vault the item waited for is not the one shown.
+                state.copy.wait = None;
                 if let Some(at) = state.place.each.iter().position(|e| e.0 == id) {
                     shown(state, at);
                     find(state, cx);
                 }
             }
             Msg::Closed(id) => {
+                copy::closed(state, id);
                 closed(state, id);
                 find(state, cx);
             }
             Msg::Refresh => find(state, cx),
+            // A sheet the copy put up is not covered by the Load sheet an unlock offers.
+            Msg::Offer(_) if state.copy.sheet.is_some() || state.copy.hold.is_some() => {}
             Msg::Offer(id) => {
                 state.hide_secrets();
                 return loading::offer(state, id, cx);
@@ -69,7 +79,10 @@ impl Feature for VaultContents {
             Msg::Added(n, done) => return loading::added(state, n, done, cx),
             Msg::Kept(n, name, done) => return loading::kept(state, n, name, done, cx),
             Msg::Edited(id, done) => {
-                let fx = editing::edited(state, id, done, cx);
+                let fx = match copy::answered(state, id, &done, cx) {
+                    Some(fx) => fx,
+                    None => editing::edited(state, id, done, cx),
+                };
                 find(state, cx);
                 return fx;
             }
@@ -84,6 +97,8 @@ impl Feature for VaultContents {
             // Secrets come off the screen at once; what was typed stays.
             Notice::Hide => {
                 state.hide_shown();
+                // A sheet over the copy's is its Cancel.
+                state.copy.drop_sheets();
                 state.loads.drop_prompt();
                 // Notes is the page up: its first lines wait for the device check again.
                 if state.is_up() && state.place.category == 3 && state.place.item.is_none() {
@@ -151,6 +166,10 @@ fn leave(state: &mut State) {
     state.hide_secrets();
     state.loads.drop_all();
     state.forms.drop_all();
+    // The sheet and the record waiting at its dialog go (and are wiped); an item waiting for an
+    // unlock or a creation, which this page was left for, stays.
+    state.copy.drop_sheets();
+    state.copy.sent = None;
     state.place.saving = false;
     state.place.notes_ok = false;
     let p = &mut state.place;
@@ -268,6 +287,9 @@ fn find(state: &mut State, cx: &Ctx<'_>) {
 }
 
 fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    // Any press on the page means it was reached another way than the unlock or creation an item
+    // waited for.
+    state.copy.wait = None;
     match press {
         Press::Tab(i) => {
             if i < state.place.each.len() {
@@ -308,6 +330,14 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             state.loads.drop_prompt();
         }
         Press::Back => leave(state),
+        Press::CopyTo => copy::open(state, false, cx),
+        Press::MoveTo => copy::open(state, true, cx),
+        Press::CopyPick(n) => return copy::pick(state, n, cx),
+        Press::CopyKeep(k) => copy::keep(state, k, cx),
+        Press::CopyGo => return copy::go(state, cx),
+        Press::CopyCancel => copy::close(state),
+        Press::SaveAlsoContinue => return copy::save_also(state, true, cx),
+        Press::SaveAlsoCancel => return copy::save_also(state, false, cx),
         Press::Add
         | Press::AddKind(_)
         | Press::Edit

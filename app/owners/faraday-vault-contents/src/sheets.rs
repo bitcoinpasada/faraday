@@ -33,6 +33,16 @@ pub const DELETE_HOLD: Anchor = Anchor {
     scope: "vault-contents.DeleteHold",
     n: 4,
 };
+/// The sheet of vaults an item can be copied or moved to, and the dialog that confirms it.
+pub const COPY_SHEET: Anchor = Anchor {
+    scope: "vault-contents.CopyTo",
+    n: 5,
+};
+/// The dialog that asks before a second share of a set is saved.
+pub const SAVE_ALSO_SHEET: Anchor = Anchor {
+    scope: "vault-contents.SaveAlso",
+    n: 6,
+};
 /// Where the sheets' scroll stands.
 const SCROLL: Anchor = Anchor {
     scope: "vault-contents.SheetScroll",
@@ -96,6 +106,12 @@ pub fn sheet<'s>(
     show: &Show<'s>,
 ) -> Option<(Anchor, DialogModel<'s, Press>)> {
     let s = show.strings();
+    if state.copy.hold.is_some() {
+        return Some((SAVE_ALSO_SHEET, save_also(state, view, s)));
+    }
+    if state.copy.sheet.is_some() {
+        return Some((COPY_SHEET, copy_sheet(state, view, s)));
+    }
     if state.forms.trim.is_some() {
         return Some((TRIM_SHEET, trim_sheet(state, view, s)));
     }
@@ -148,6 +164,186 @@ fn trim_sheet<'s>(
         ),
     ];
     dialog(body, foot, Some(Press::TrimCancel))
+}
+
+/// The dialog that asks before a second share of a set is saved: it names the vault.
+fn save_also<'s>(state: &'s State, view: &View<'s>, s: &'static Strings) -> DialogModel<'s, Press> {
+    let Some(h) = state.copy.hold.as_ref() else {
+        return dialog(Vec::new(), Vec::new(), None);
+    };
+    let body = vec![
+        Block::Headline(Shown::plain(s.vault_save_also_head)),
+        Block::Heading(Shown::made(Text::fill(s.vault_holds_share, &[&h.name]))),
+    ];
+    let foot = vec![
+        button(
+            state,
+            view,
+            s.vault_save_also_cancel,
+            Style::Tonal,
+            Press::SaveAlsoCancel,
+            true,
+        ),
+        button(
+            state,
+            view,
+            s.vault_save_also_continue,
+            Style::Filled,
+            Press::SaveAlsoContinue,
+            true,
+        ),
+    ];
+    dialog(body, foot, Some(Press::SaveAlsoCancel))
+}
+
+/// The sheet of vaults the item can go to, each with why it cannot where it cannot, the seed's keep
+/// choices above them; or, with a row pressed that needs it, the dialog that asks first.
+fn copy_sheet<'s>(
+    state: &'s State,
+    view: &View<'s>,
+    s: &'static Strings,
+) -> DialogModel<'s, Press> {
+    let Some(c) = state.copy.sheet.as_ref() else {
+        return dialog(Vec::new(), Vec::new(), None);
+    };
+    if let Some(name) = c.asked() {
+        return copy_ask(state, view, s, c, name);
+    }
+    let mut body = vec![Block::Headline(Shown::plain(if c.mv {
+        s.vault_move_title
+    } else {
+        s.vault_copy_title
+    }))];
+    if !c.keeps.is_empty() {
+        let rows = c
+            .keeps
+            .iter()
+            .enumerate()
+            .map(|(k, &(number, kept))| {
+                row(
+                    Shown::plain(if number == faraday_vault::records::field::KEY_CODEX32 {
+                        s.vault_copy_keep_codex32
+                    } else {
+                        s.vault_copy_keep_child
+                    }),
+                    Text::new(),
+                    None,
+                    gate(state, view, Press::CopyKeep(k)),
+                    kept,
+                )
+            })
+            .collect();
+        body.push(Block::Rows(rows));
+    }
+    let rows = c
+        .rows
+        .iter()
+        .enumerate()
+        .map(|(n, r)| {
+            let name = match r.to {
+                crate::copy::Dest::Open(_) => r.name.clone(),
+                crate::copy::Dest::Locked(_) => Text::fill(s.vaults_unlock, &[&r.name]),
+                crate::copy::Dest::New => Text::of(s.vault_copy_new),
+            };
+            let why = r
+                .why
+                .as_ref()
+                .map(|w| w.words(s, &r.name))
+                .unwrap_or_default();
+            row(
+                Shown::made(name),
+                why,
+                None,
+                if r.why.is_none() {
+                    gate(state, view, Press::CopyPick(n))
+                } else {
+                    Offered::No
+                },
+                false,
+            )
+        })
+        .collect();
+    body.push(Block::Rows(rows));
+    let foot = vec![button(
+        state,
+        view,
+        s.vault_copy_cancel,
+        Style::Tonal,
+        Press::CopyCancel,
+        true,
+    )];
+    dialog(body, foot, Some(Press::CopyCancel))
+}
+
+/// The dialog a move always puts up, and a copy that leaves data behind.
+fn copy_ask<'s>(
+    state: &'s State,
+    view: &View<'s>,
+    s: &'static Strings,
+    c: &crate::copy::CopyTo,
+    name: &Text,
+) -> DialogModel<'s, Press> {
+    let name = if name.is_empty() {
+        Text::of(s.vault_copy_new)
+    } else {
+        name.clone()
+    };
+    let line = if c.mv {
+        let mut line = Text::fill(s.vault_move_line, &[&name, &c.from_name, &c.from_name]);
+        for &(number, _) in c.keeps.iter().filter(|k| !k.1) {
+            let said = if number == faraday_vault::records::field::KEY_CODEX32 {
+                s.vault_move_no_codex32
+            } else {
+                s.vault_move_no_child
+            };
+            line = Text::formatted(format_args!(
+                "{} {}",
+                line.as_str(),
+                Text::fill(said, &[&c.from_name]).as_str()
+            ));
+        }
+        if c.unread {
+            line = Text::formatted(format_args!(
+                "{} {}",
+                line.as_str(),
+                Text::fill(s.vault_move_unread, &[&c.from_name]).as_str()
+            ));
+        }
+        line
+    } else {
+        Text::fill(s.vault_copy_unread, &[&c.from_name])
+    };
+    let body = vec![
+        Block::Headline(Shown::plain(if c.mv {
+            s.vault_move_head
+        } else {
+            s.vault_copy_unread_head
+        })),
+        Block::Heading(Shown::made(line)),
+    ];
+    let foot = vec![
+        button(
+            state,
+            view,
+            s.vault_copy_cancel,
+            Style::Tonal,
+            Press::CopyCancel,
+            true,
+        ),
+        button(
+            state,
+            view,
+            if c.mv {
+                s.vault_move_go
+            } else {
+                s.vault_copy_go
+            },
+            Style::Filled,
+            Press::CopyGo,
+            true,
+        ),
+    ];
+    dialog(body, foot, Some(Press::CopyCancel))
 }
 
 fn dialog<'s>(

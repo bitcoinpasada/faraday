@@ -7,6 +7,7 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+mod copy;
 mod edit;
 mod editing;
 mod form;
@@ -28,11 +29,14 @@ mod update;
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
+pub use copy::{Cannot, Locked};
 pub use edit::{Done as EditDone, Edit, Refused as EditRefused, apply};
 pub use model::Model;
 pub use msg::{Msg, Out, Press, Secret};
 pub use said::{Said, Why};
-pub use sheets::{DELETE_HOLD, LOAD_SHEET, PASS_SHEET, TRIM_SHEET, sheet};
+pub use sheets::{
+    COPY_SHEET, DELETE_HOLD, LOAD_SHEET, PASS_SHEET, SAVE_ALSO_SHEET, TRIM_SHEET, sheet,
+};
 pub use state::{Place, Secrets, State};
 pub use update::Refusal;
 
@@ -43,4 +47,11 @@ pub struct VaultContents;
 pub const LOAD: JobKind = JobKind("vault-contents.load");
 pub const JOBS: &[JobKind] = &[LOAD];
 pub const CARRY: &[CarryName] = &[];
-pub const ANCHORS: &[Anchor] = &[LOAD_SHEET, PASS_SHEET, TRIM_SHEET, DELETE_HOLD];
+pub const ANCHORS: &[Anchor] = &[
+    LOAD_SHEET,
+    PASS_SHEET,
+    TRIM_SHEET,
+    DELETE_HOLD,
+    COPY_SHEET,
+    SAVE_ALSO_SHEET,
+];

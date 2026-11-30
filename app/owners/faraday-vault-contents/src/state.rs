@@ -5,6 +5,7 @@ use faraday_text::Text;
 use faraday_text::secret::SecretText;
 use faraday_vault::records::{field, kind};
 
+use crate::copy::{Copying, Locked};
 use crate::form::Forms;
 use crate::load::{Load, PassSeeds, Run};
 use crate::msg::Secret;
@@ -283,6 +284,10 @@ pub struct State {
     /// The form and the Trim dialog: what is typed in them is wiped at a lock.
     #[lock(kept)]
     pub(crate) forms: Forms,
+    /// Copy to and Move to: the sheet, the item waiting for an unlock, the record waiting at its
+    /// dialog. A record held may be a key: wiped at Cancel, when the page is left and at a lock.
+    #[lock(kept)]
+    pub(crate) copy: Copying,
 }
 
 impl State {
@@ -292,6 +297,7 @@ impl State {
             secrets: Secrets::default(),
             loads: Loads::default(),
             forms: Forms::default(),
+            copy: Copying::default(),
         }
     }
 
@@ -299,6 +305,14 @@ impl State {
     #[must_use]
     pub fn listed(&self) -> Vec<VaultId> {
         self.place.each.iter().map(|e| e.0).collect()
+    }
+
+    /// What the vault composite knows that the page cannot read: the vaults this session knows that
+    /// are locked, with the file that unlocks each, and the items moved out of one open vault into
+    /// another and not sealed yet. Told before each message the page is given.
+    pub fn know(&mut self, locked: Vec<Locked>, moved: Vec<(VaultId, VaultId)>) {
+        self.copy.locked = locked;
+        self.copy.moved = moved;
     }
 
     /// Whether the page is up and the vault it shows.
@@ -339,7 +353,10 @@ impl State {
 
     /// Whether a secret is on show, or a passphrase is typed (for a test and the Lock sheet).
     pub fn holds_a_secret(&self) -> bool {
-        self.secrets.any() || AtLock::holds(&self.loads).typed || AtLock::holds(&self.forms).typed
+        self.secrets.any()
+            || AtLock::holds(&self.loads).typed
+            || AtLock::holds(&self.forms).typed
+            || AtLock::holds(&self.copy).typed
     }
 
     /// Whether a form is up over the page.
@@ -349,7 +366,11 @@ impl State {
 
     /// Whether the Load sheet, or the sheet of seeds kept with no passphrase, is up.
     pub fn sheet_is_up(&self) -> bool {
-        self.loads.sheet.is_some() || self.loads.pass_seeds.is_some() || self.forms.trim.is_some()
+        self.loads.sheet.is_some()
+            || self.loads.pass_seeds.is_some()
+            || self.forms.trim.is_some()
+            || self.copy.sheet.is_some()
+            || self.copy.hold.is_some()
     }
 
     /// A form, a saving panel or signing is up over the item: the page shows no secret. The one

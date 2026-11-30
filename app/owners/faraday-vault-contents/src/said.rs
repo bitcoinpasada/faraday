@@ -7,6 +7,8 @@ use faraday_keys::Refusal;
 use faraday_strings::Strings;
 use faraday_text::Text;
 
+use crate::copy::Cannot;
+
 /// Why a key or a wallet was left out of a load: the refusals `main` worded (`Refusal::text`),
 /// kept as plain facts.
 #[derive(Public)]
@@ -108,6 +110,38 @@ pub enum Said {
     Trimmed(bool),
     /// The vault changed under the Trim dialog, or the seed lacks the field: nothing was removed.
     TrimRefused,
+    /// The item was copied into the vault of this name.
+    Copied(Text),
+    /// The item was moved into the vault of this name.
+    Moved(Text),
+    /// Nothing was copied or moved into the vault of this name, and why.
+    CopyRefused {
+        mv: bool,
+        name: Text,
+        why: Cannot,
+    },
+    /// The vault of this name did not take the record, and why.
+    Put {
+        name: Text,
+        why: Cannot,
+    },
+}
+
+impl Cannot {
+    pub(crate) fn words(&self, s: &'static Strings, name: &Text) -> Text {
+        match self {
+            Cannot::ReadOnly => Text::of(s.vault_error_read_only),
+            Cannot::Same => Text::of(s.vault_copy_holds),
+            Cannot::HoldsKey => Text::fill(s.vault_holds_key, &[name]),
+            Cannot::Full => Text::of(s.vaults_slot_too_small),
+            Cannot::Unwritable => Text::of(s.vaults_cannot_write),
+            Cannot::Short => Text::of(s.vaults_memory_short),
+            Cannot::Ring(from) => Text::fill(s.vault_move_ring, &[from]),
+            Cannot::NoFile => Text::of(s.vault_copy_no_file),
+            Cannot::Changed => Text::of(s.vault_copy_changed),
+            Cannot::SheetUp => Text::of(s.vault_copy_sheet_up),
+        }
+    }
 }
 
 fn counts(s: &Strings, keys: usize, wallets: usize, from: &Text) -> Option<Text> {
@@ -185,6 +219,17 @@ impl Worded for Said {
                 s.vault_trimmed_child
             }),
             Said::TrimRefused => Text::of(s.vault_trim_refused),
+            Said::Copied(name) => Text::fill(s.vault_copied_to, &[name]),
+            Said::Moved(name) => Text::fill(s.vault_moved_to, &[name]),
+            Said::CopyRefused { mv, name, why } => Text::fill(
+                if *mv {
+                    s.vault_move_refused
+                } else {
+                    s.vault_copy_refused
+                },
+                &[name, &why.words(s, name)],
+            ),
+            Said::Put { name, why } => why.words(s, name),
         };
         Line::Filled(text)
     }

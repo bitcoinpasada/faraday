@@ -36,6 +36,9 @@ impl Feature for Vaults {
             Msg::Made(made) => made_vault(state, *made, cx),
             Msg::OpenFile(file, name) => open_file(state, file, name, cx),
             Msg::Contents(m) => {
+                state
+                    .contents
+                    .know(locked_vaults(state, cx), state.open.moved().to_vec());
                 let reader = Reader {
                     open: &state.open,
                     current: state.contents.current(),
@@ -142,8 +145,18 @@ fn edit_vault(
         id,
         edit,
     );
-    if done.is_ok() {
-        state.open.edited(id);
+    match &done {
+        // The record was put into `to`, and the item left `id` only where the store took the
+        // removal: each vault is counted as changed only where it was.
+        Ok(faraday_vault_contents::EditDone::Moved { to, left }) => {
+            state.open.edited(*to);
+            if *left {
+                state.open.edited(id);
+                state.open.moved_add(id, *to);
+            }
+        }
+        Ok(_) => state.open.edited(id),
+        Err(_) => {}
     }
     Vaults::update(
         state,
@@ -157,6 +170,38 @@ pub(crate) fn remember_short(state: &mut State) {
     if let Some((id, mib)) = state.seal.take_short() {
         state.open.ran_short(id, mib);
     }
+}
+
+/// The locked vaults this session knows, as the contents page lists them for Copy to: each with the
+/// vault file in Files that unlocks it, if one is at hand. A file is matched by its name (the file
+/// the vault was last seen in); a file's content hash is not known here.
+fn locked_vaults(state: &State, cx: &Ctx<'_>) -> Vec<faraday_vault_contents::Locked> {
+    let session = cx.view.session;
+    state
+        .summaries
+        .all()
+        .iter()
+        .filter(|s| !state.open.each().iter().any(|o| o.vault_id == s.id))
+        .map(|s| {
+            let file = session
+                .outbox()
+                .iter()
+                .chain(session.inbox())
+                .filter(|f| f.kind == faraday_kernel::session::FileKind::Vault)
+                .filter(|f| !state.open.each().iter().any(|o| o.source == f.id))
+                .find(|f| f.name.as_str().eq_ignore_ascii_case(s.file.as_str()))
+                .map(|f| (f.id, f.name.clone()));
+            faraday_vault_contents::Locked {
+                id: s.id,
+                name: if s.name.is_empty() {
+                    s.file.clone()
+                } else {
+                    s.name.clone()
+                },
+                file,
+            }
+        })
+        .collect()
 }
 
 /// The contents page drops each vault it lists that the store no longer holds.
@@ -192,10 +237,13 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                         || cx.view.session.answers()
                             < need.min(faraday_kernel::session::ANSWER_POOL))
             };
-            let targets = state
+            // An original is sealed after the target its item was moved to.
+            let order = state
                 .open
-                .each()
+                .moved_order(state.open.each().iter().map(|o| o.id).collect());
+            let targets = order
                 .iter()
+                .filter_map(|id| state.open.each().iter().find(|o| o.id == *id))
                 .map(|o| faraday_vault_seal::Target {
                     id: o.id,
                     name: o.file.clone(),
@@ -265,9 +313,10 @@ fn made_vault(
     made: faraday_vault_list::Made,
     cx: &Ctx<'_>,
 ) -> Effects<Msg, Out> {
+    let made_id = hex_id(&made.id);
     state.summaries.merge(Summary {
         file: made.name.clone(),
-        id: hex_id(&made.id),
+        id: made_id,
         name: made.name.clone(),
         entries: 0,
         copies: vec![made.sha],
@@ -279,11 +328,17 @@ fn made_vault(
         made: true,
         parts: made.parts,
     };
-    Vaults::update(
+    // An item waiting for a new vault learns which vault it is.
+    let told = Vaults::update(
+        state,
+        Msg::Contents(faraday_vault_contents::Msg::Made(made_id)),
+        cx,
+    );
+    told.and(Vaults::update(
         state,
         Msg::Unlock(faraday_vault_unlock::Msg::Open(open)),
         cx,
-    )
+    ))
 }
 
 /// A vault Unlock opened: kept in the store, unless the same vault is open from another copy,
@@ -415,6 +470,11 @@ fn contents_out(out: faraday_vault_contents::Out) -> Route<Msg, Out> {
         faraday_vault_contents::Out::Reveal(_) => Route::Drop,
         // The store is this composite's: the edit is made here and the page told.
         faraday_vault_contents::Out::Edit(id, edit) => Route::To(Msg::Edit(id, edit)),
+        // A copy or a move waits for a vault: its unlock, or a vault made for it.
+        faraday_vault_contents::Out::Unlock(file, name) => Route::To(Msg::OpenFile(file, name)),
+        faraday_vault_contents::Out::Create => Route::To(Msg::List(
+            faraday_vault_list::Msg::Press(faraday_vault_list::Press::Create),
+        )),
         // Where another area opens (Explore, the backup, Convert, Wallets): the frame has no way
         // to open them from a vault yet, so none opens.
         faraday_vault_contents::Out::OpenKey(_)
