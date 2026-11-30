@@ -903,6 +903,86 @@ template says where (K8).
   the room, the card split and the one-column and small-panel forms. A menu page's width and
   columns are the template's alone (08 §3.2).
 
+### 12.5 The top app bar's ⋮ and its menu
+
+Material 3's small top app bar puts the page's actions that do not fit, and what has no button
+of its own, in an overflow menu behind a ⋮ at the bar's end (m3.material.io, Components, Top app
+bar; the menu itself: Components, Menus). `main` has one such ⋮ (`docs/LAYOUT.md` §3 and §8,
+DESIGN §4.1; `nav::screen::app_bar` and `menu_sheet`, `compact::tools`, `tools_from` and
+`overflow_sheet`; inventory `features/small-panel.md`, `ui-navigation.md`, `ui-sheets.md`). Which
+rows it holds is the product's (section 06 §4.5); this section gives the kit's part.
+
+```rust
+/// In the kit's organisms (`nav`). The top app bar's model, as built, with two more fields.
+pub struct TopBarModel<'s, A> {
+    // back, title, pill_w, item_name, in_sheet, under, right, power: as built
+    /// The page's tools at the bar's right end, left of the power button, in the order their rows
+    /// stand in the menu (`main`: Your choices, the ?, the keyboard button, the eye).
+    pub tools: Vec<BarTool<'s, A>>,
+    /// The ⋮ and its menu; `None` where the bar has no ⋮ at all (a step that must not be left).
+    pub more: Option<More<'s, A>>,
+}
+
+/// One tool of the bar: drawn as an icon button while it fits, as a row of the menu once not.
+pub struct BarTool<'s, A> {
+    pub icon: Glyph,
+    pub tip: Shown<'s>,        // its tooltip on the bar
+    pub row: Shown<'s>,        // its row in the menu, saying what a press does now ("Hide keyboard")
+    pub press: A,
+    pub lit: bool,             // a toggled icon button's selected state (the keyboard up)
+    pub goes: u8,              // the order it goes into the menu, first 0 (`main`: the ?, Your
+                               // choices, the keyboard button, the eye)
+}
+
+/// The ⋮ at the bar's end and the menu it opens.
+pub struct More<'s, A> {
+    pub press: A,              // the ⋮'s own press: the frame opens the menu (06 §4.5)
+    pub tip: Shown<'s>,        // "More"
+    pub open: bool,            // the frame's sheet stack holds the menu
+    pub first: Vec<MenuLine<'s, A>>,   // rows over the tools that went in (Cancel, Add randomness)
+    pub last: Vec<MenuLine<'s, A>>,    // rows under them (Settings; Lock and Power off)
+    pub close: A,              // Close at the sheet's foot, and the press beside it
+}
+```
+
+- **Rule K17.** The ⋮ stands at the bar's end, the power button left of it, then the tools (the ?
+  rightmost of them), then the mode pill at the end of the first line. It is drawn where `first`
+  or `last` has a row or a tool went in, and not otherwise. A tool goes in, in the order of
+  `goes`, while the bar's tools would reach the way back's target, the mode pill keeping its room;
+  in the menu the tools that went in stand between `first` and `last`, in their order in `tools`.
+  Its press and its rows are the model's; only which tools went in is the kit's. Held by the
+  model's types and kit tests of the top app bar (a tool that does not fit is a row of the menu
+  and takes its press there; one that fits is not in the menu).
+
+**Decision: which tools went into the menu is a fact of the drawing, kept in the motion store under
+the bar's anchor, and the screen template, which draws both the bar and the open menu, reads it
+there.** Reason: `main` measures the bar while drawing it and carries the answer in the ⋮'s press
+(`MenuPress::Open(Some(Overflow))`), which V9 and V15 do not allow; the count is read only by the
+next drawing of the same template, which is the motion store's case (V15), and no update decides
+anything on it. Turned down: a `Laid` fact sent to the frame for `present` to build the rows from,
+which would put a measure into the frame's state for no decision.
+
+- **Rule K18.** The open menu is drawn by the screen template as a sheet is (§12.4): over the
+  scrim, the lowest of the sheets (under every entry of `ScreenModel::over`), the only layer that
+  takes presses while nothing is over it, its anchor (a constant of the template's crate) first in
+  `FrameOut::sheets`. It is the menu organism's sheet form on every layout that shows the ⋮, which
+  are all one-column layouts on `main` (its `ui.compact` is `one_column()`): its head the ⋮ glyph
+  and "More", its rows, and Close at its foot. `close` is also the press beside it. Held by the
+  screen template's tests (the open menu takes the presses and the page under it none) and the
+  screens check (07 §5.3), which sees the sheet come and go.
+- Rows are `MenuLine::Item`, with no tick: no row of this menu is a choice that stays chosen. The
+  keyboard reaches the rows as it reaches any sheet (Tab and Shift+Tab, Enter or Space to press;
+  Escape is the app's Back, which puts the menu away, 06 §4.3).
+- The menu organism as built draws a sheet only where `Ui::compact` (the small panel) and takes
+  its popup's place from `MenuModel::anchor` in pixels. For this menu the template asks for the
+  sheet form whatever `Ui::compact` says; the popup's place is to be an `Anchor` the template looks
+  up in the frame's anchors, as V9 asks.
+
+**Open:** the top bar model has neither `tools` nor `more`; the ⋮ (`nav::more`) is drawn by no
+template; the screen template draws no menu; the menu organism takes no form from its caller and
+its popup's place is still in pixels; the bar's tools other than the power button (the ?, the
+keyboard button, the eye, Your choices, Cancel) are not in the model.
+
 ## 13. Drawing stays free of costly work
 
 The rule, from the inventory's settling of `main`'s writes while drawing (inventory
@@ -984,6 +1064,8 @@ How `main`'s cases land (inventory file in brackets):
 | V24, K16 | hiding presses marked; kept images the runtime's, flagged | `#[derive(Pressed)]`; `Mark::Hides` in `Seen::marks`; the runtime; the screens check (07 §5.3) |
 | K13, K15 | sheets are features' pages; pages draw controls only as models | K3; K6; K7 |
 | K14 | Material 3 in Faraday's look | `lint-tokens`; review |
+| K17 | the ⋮ at the bar's end; tools go into its menu by `goes` where they do not fit | the model's types; kit tests of the top app bar |
+| K18 | the open ⋮ menu is the lowest sheet, drawn by the screen template as a sheet | the screen template's tests; the screens check (07 §5.3) |
 
 ## Questions for later sections
 

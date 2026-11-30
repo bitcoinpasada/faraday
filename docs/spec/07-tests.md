@@ -314,11 +314,25 @@ A tour has no assertion on what a screen shows.
   frame). No app or kit crate carries a hook for tours. Held by R4 and `lint-layers`.
 - **Rule TS16.** Every tour runs to its end. A test of the tour root (Owner `root`) runs each
   tour at one small size with no pictures and fails on a tour that stops early; this is the
-  check of the scripts themselves, and the screens check of §5.3 runs in the same pass. Held by
-  that test, in `just`.
+  check of the scripts themselves, and the screens check of §5.3 runs in the same pass. A tour
+  that walks a way only one navigation has names its window (size and dpi) in the tour table,
+  and that test and the touch-target walk of §5.2 run it at that window alone. Held by that
+  test, in `just`.
 
 A tour's exceptions and counted presses name a press by its message's kind (`Message::kind()`,
 section 03 §3.1, such as `"create.Forward"`), never by a screen position.
+
+- **Rule TS23.** The `settings` tour reaches Settings as a person does on the navigation bar's
+  windows, through the top app bar's ⋮ menu (06 §4.5): Home, then the ⋮ pressed by its kind
+  (`"faraday-device-product.More"`), a picture of the open menu, then its Settings row pressed
+  by its kind (`"faraday-device-product.Open"`, alone in the frame's hits while the menu is the
+  top layer), and a picture of Settings. It names a phone-size window of the bar's class
+  (`main`'s `docs/LAYOUT.md` §2), since none of §5.2's four sizes has the bar: the two small
+  panels reach Settings from the Pi's Home and the two wider ones from the rail or the sidebar.
+  Held by TS16's test.
+
+**Open:** the tour table names no window; the `settings` tour is not written (it waits for the
+⋮, 06 §4.5).
 
 ### 5.2 The touch-target ratchet carries
 
@@ -565,7 +579,8 @@ also that press's A10 test: one test, not two.
 | TS10 | journeys are smoke tests | the header; review |
 | TS11 | no token in a test | `lint-test-headers` (check 7) |
 | TS12 to TS14 | no library behaviour, no geometry, no wording | review; A30 |
-| TS15, TS16 | tours read the frame only and run to their end | R4; the tour root's test |
+| TS15, TS16 | tours read the frame only and run to their end; a tour may name its window | R4; the tour root's test |
+| TS23 | the settings tour reaches Settings through the ⋮ menu on the bar's window | TS16's test |
 | §5.2 | press targets at Material's floor | `lint-touch-targets`; `structure.ratchet-raised` |
 | TS17 | the screens check's events | the tour root; the derive |
 | §5.4 | every Check tool row has a Tools tile | the compiler |

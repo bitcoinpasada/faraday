@@ -315,7 +315,7 @@ pub enum Over<'s> { Device(device::Over<'s>), Vaults(vaults::SheetModel<'s>), Fr
 pub enum Press { Settings(settings::Press), Session(session::Press), Vaults(vaults::Press), App(AppPress) }
 /// `device_app::Press`: what a press on the app's frame or the device composite's page sends.
 #[derive(Pressed)]
-pub enum AppPress { Device(device::Press), Open(device_app::Page), Back }  // a destination; the top bar's Back
+pub enum AppPress { Device(device::Press), Open(device_app::Page), More, Back }  // a destination; the ⋮ (§4.5); the top bar's Back
 
 // Faraday Demo's: the online app's page or an owner's, presented by the product.
 pub enum Body<'s> { Online(online::Body<'s>), Vaults(vaults::Model<'s>), Settings(settings::Model<'s>) }
@@ -402,14 +402,69 @@ app's) is built in the product's press by a `lift: fn(online::Press) -> R` the p
 | App name | FARADAY OFFLINE | FARADAY DEMO | the Starter's top bar; the Demo's frame under it |
 | Power control | Power off | Quit | the window's close (Linux) |
 | Strip at the foot | none | the strip (not with `--panel`) | the Demo's strip while it shows |
-| Frame sheets | IdleWarn, NewInput, Devices, Lock and Power, Guide | the same, NewInput never shown | the Starter's Restart, Uninstall, LetThrough, How, Guide sheets |
+| Frame sheets | IdleWarn, NewInput, Devices, Lock and Power, Guide, the ⋮ menu | the same, NewInput never shown | the Starter's Restart, Uninstall, LetThrough, How, Guide sheets, its ⋮ menu |
+| ⋮ menu (§4.5) | Settings on the bar's windows; Lock and Power off on the small panel; Cancel and the tools that do not fit | the same, Quit for Power off | Uninstall, Remove the boot entry |
 
 The frame sheets are those of the features held directly by the device composite (power, devices,
 guide) and of the Starter's own. Their feature says it shows or puts away a sheet by
 `Out::Front(Some(sheet))` and `Out::Front(None)`; the frame keeps the stack, never reads it from
 the feature (A7). The stack's order, top first: the Lock sheet (and LockAsk), then IdleWarn, then
-NewInput, Devices, Power and Guide, then a feature's own sheet. The idle warning covers every
-sheet but a lock's own; the sheets under it come back when it is put away.
+NewInput, Devices, Power and Guide, then a feature's own sheet, then the ⋮ menu (§4.5). The idle
+warning covers every sheet but a lock's own; the sheets under it come back when it is put away.
+
+### 4.5 The ⋮ menu
+
+`main`'s top app bar has a ⋮ at its end (`docs/LAYOUT.md` §3 and §8, DESIGN §4.1; inventory
+`features/small-panel.md`, `screen-frame.md`). It is the
+navigation bar's way to Settings: Material 3 gives the bar three to five destinations, the bar
+keeps Home, Wallets, Files, Vaults and Tools (Transfer in place of Tools in Faraday Demo), and
+Check is Home's tile there (`main`'s decision on Check's place, F255). On the other windows it
+holds what the bar has no room for, and on the small panel Lock and Power off.
+
+The kernel's `FrameSheet` gains `Menu`, last in its order, so the menu is the lowest frame sheet.
+It opens only over the bare page, since the bar is under the scrim of any sheet; a sheet that
+comes up by itself while it is open (the Lock sheet, IdleWarn, NewInput, Devices) stands over it.
+
+- **Rule S17.** The ⋮'s press (`AppPress::More`) brings `FrameSheet::Menu` up. While the stack
+  holds the menu, every press the app routes puts it away first: Back (the menu's Close, a press
+  beside it, Escape, the app's Back) puts it away and does nothing more (§4.3), and a row's press
+  puts it away and then does what the row says, as `main`'s `nav_menu` closes its sheet before it
+  acts. A change of the shown page puts it away too. A lock builds the frame again without it.
+  Held by update tests of the product crate (a row reaches its page or sheet with the menu gone;
+  Back puts away the menu and does not leave the page).
+- **Rule S18.** The device app's menu has these rows, in this order, each only where its case
+  holds; the frame presents them into `More::first` and `More::last` (section 04 §12.5) and the
+  tools into `TopBarModel::tools`. Held by update tests of the product crate over the frame's
+  model, one per row's case.
+
+| Row | Where | A press |
+|---|---|---|
+| **Cancel** | the small panel and a window under 600 dp wide, on a page that can be cancelled (first row; the bar then has no Cancel) | does what Cancel on the bar does |
+| **Add randomness** | the small panel, on a step whose press draws the system's randomness; the ⋮ is drawn there even where the tools fit, and the ? goes in with it | opens Add randomness as the Randomness row does |
+| the bar's tools that went in | where they do not fit (04 K17): **Your choices**, **Guide**, **Show keyboard** or **Hide keyboard**, **Show sheets** or **Hide sheets** | does what the tool's button does |
+| **Settings** | the navigation bar's windows (compact and not short), on every page with the top app bar (not a step flow's own bar) | shows Settings (`AppPress::Open(Settings)`) |
+| **Lock** | the small panel, on every page but Home, while something is held | the Lock sheet (LockAsk), as Home's foot's Lock |
+| **Power off** | the small panel, on every page but Home | the Power sheet, as Home's foot's Power off |
+
+- Which pages show the ⋮: on the navigation bar's windows every page with the top app bar, Home
+  included, for Settings, and a step flow's bar where it holds Cancel or a tool that did not fit;
+  on the small panel every page but Home (the Pi's Home lists Settings among its places and has
+  Lock and Power off at its foot); on the rail's windows a bar whose tools do not fit, Settings
+  being the rail's destination under a divider; never with the expanded rail, where Settings is a
+  destination of the sidebar. Not on a step that must not be left (a stick being written, a key
+  being made), where nothing on the bar leads away (`TopBarModel::more` is `None`).
+- On the small panel the bar has no power button: Lock and Power off are the ⋮'s last rows
+  (`main`'s `power_in_menu`); every other window has the power button and no Lock or Power off row.
+- Faraday Demo and the Starter's Demo have the same menu (the online app's frame), Power off read
+  as Quit; the Starter's own bar has its own ⋮ (Uninstall while installed, Remove the boot entry
+  while offered, not drawn when it holds nothing; `docs/STARTER.md` §3.1d on `main`).
+- The Settings row's press is the destination's own, `AppPress::Open`: the tour root and a person
+  meet it alone, since only the menu's layer takes presses while it is open (04 §7.1).
+
+**Open:** `FrameSheet` has no `Menu` and `AppPress` no `More`; the device product presents no ⋮
+and gives its bar the power button on the small panel too; the rail and the sidebar are not
+presented (the frame model's `side` is `Side::None`), so on every window but the small panel
+nothing reaches Settings until the ⋮ and the rail are built.
 
 ## 5. Each product
 
@@ -634,6 +689,8 @@ scripted `Input`. It reads the runtime's frame (R4) and writes a picture at each
 | S14 | each stream fact to one feature | an exhaustive `match`; routing tests of the product crate |
 | S15 | each root carries its abilities | A17; the adapters' tests |
 | S16 | tours and journeys build product crates' models | S5; `lint-layers` |
+| S17 | the ⋮ menu is the lowest frame sheet; a press puts it away first | update tests of the product crate |
+| S18 | the device app's menu rows, by case | update tests of the product crate over the frame's model |
 
 ## Questions for later sections
 
