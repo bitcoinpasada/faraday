@@ -25,6 +25,29 @@ pub(crate) fn lock_at(lock_min: u16) -> Option<(u64, u64)> {
     })
 }
 
+/// The milliseconds without input: from the later of this build's first second and the last
+/// input, and the idle time the lock before this build carried until input comes (`main`'s
+/// `Idle::ms`).
+pub(crate) fn idle_ms(state: &State, view: &View<'_>) -> u64 {
+    let now = view.clock.now_ms;
+    let since = state.since().unwrap_or(now);
+    let carried = if view.clock.last_input_ms > since {
+        0
+    } else {
+        state.carried_ms()
+    };
+    now.saturating_sub(since.max(view.clock.last_input_ms))
+        .saturating_add(carried)
+}
+
+/// The idle time the power-off comes after, where the device will power off by itself: offline,
+/// nothing lockable and no file waiting (`main`'s `idle_off_at`, `stick/settings.rs:414`). Open:
+/// the `flow_screen` guard is not read.
+pub(crate) fn power_off_ms(view: &View<'_>, files_wait: bool) -> Option<u64> {
+    (view.settings.idle_off_min > 0 && !view.mode.online && !view.facts.holds.any() && !files_wait)
+        .then(|| u64::from(view.settings.idle_off_min) * MINUTE)
+}
+
 /// The idle timers, once a second (`main`'s `idle_tick`, `state.rs:2572`).
 pub(crate) fn tick(state: &mut State, cx: &Ctx<'_>) -> Fx {
     let view = &cx.view;
@@ -35,10 +58,16 @@ pub(crate) fn tick(state: &mut State, cx: &Ctx<'_>) -> Fx {
     // A job that runs holds the idle count (`main`'s `hold_idle`, `compute.rs:465`).
     if !view.running.is_empty() {
         state.set_since(now);
+        state.set_carried_ms(0);
         return Effects::none();
     }
     state.set_since(since);
-    let idle = now.saturating_sub(since.max(view.clock.last_input_ms));
+    // Input since this build began ends the idle time the lock before it carried (`main`'s
+    // `Idle::input`); until then it counts on.
+    if view.clock.last_input_ms > since {
+        state.set_carried_ms(0);
+    }
+    let idle = idle_ms(state, view);
     let at = lock_at(view.settings.idle_lock_min);
     // Input starts every one-time step over (no warning comes sooner than this).
     if idle < FRESH_MS {
@@ -71,6 +100,7 @@ pub(crate) fn tick(state: &mut State, cx: &Ctx<'_>) -> Fx {
         // to seal them are lost, as the warning before it said. It is no mode change: the sheet
         // that asked for one ends with it (`state.rs:2641`).
         state.set_ending(true);
+        state.set_idle_at_lock(Some(idle));
         return give_up(state, true).and(lock(state, true, true));
     }
     // Powered off after the idle time with nothing to lose (`state.rs:2655`): offline, nothing
@@ -340,5 +370,82 @@ mod tests {
         let (outs, state) = off(&|| TestView::device().with_outbox_file());
         assert!(!outs.iter().any(|o| matches!(o, Out::Top(Top::End(_)))));
         assert_eq!(state.sheet(), Some(Which::Locked));
+    }
+
+    /// Invariant: An idle lock carries the idle time it came after, and the build after it powers off at the idle power-off time counted from the last input, not from its own start; input ends the carried time.
+    /// Regression: The device waits the full power-off time again after the lock, or counts the carried time after the person has touched it.
+    /// Owner: app
+    /// Holds: main `idle.rs:66-90` (`Idle::ms` across `followed_lock`, reset by `input`).
+    #[test]
+    fn the_power_off_counts_on_from_the_idle_lock() {
+        let mut locking = State::new(None);
+        let view = |now| {
+            TestView::device()
+                .with_idle(30, 60)
+                .with_holds(kept())
+                .with_now(now)
+        };
+        let _ = tick_at(&mut locking, &view(0));
+        let outs = tick_at(&mut locking, &view(30 * MIN)).outs;
+        assert!(locked_idle(&outs));
+        assert_eq!(locking.idle_at_lock(), Some(30 * MIN));
+
+        let mut next = State::after_lock(crate::Locked::Idle(30 * MIN));
+        let quiet = |now| TestView::device().with_idle(30, 60).with_now(now);
+        assert!(tick_at(&mut next, &quiet(5000)).outs.is_empty());
+        assert!(tick_at(&mut next, &quiet(5000 + 29 * MIN)).outs.is_empty());
+        let outs = tick_at(&mut next, &quiet(5000 + 30 * MIN)).outs;
+        assert!(matches!(
+            outs.as_slice(),
+            [Out::Top(Top::End(End::PowerOff))]
+        ));
+
+        // Input after the build began: the count starts over.
+        let mut touched = State::after_lock(crate::Locked::Idle(30 * MIN));
+        let _ = tick_at(&mut touched, &quiet(5000));
+        let outs = tick_at(
+            &mut touched,
+            &quiet(5000 + 30 * MIN).with_last_input(5000 + 10 * MIN),
+        )
+        .outs;
+        assert!(outs.is_empty());
+        assert_eq!(touched.carried_ms(), 0);
+    }
+
+    /// Invariant: The idle warning sheet says the whole minutes without input it came up at and the minutes to the lock, over what is kept nowhere else and what powers off.
+    /// Regression: The warning shows no countdown, or a minute count that changes under the person's eyes.
+    /// Owner: app
+    /// Holds: main `sheets.rs:1705-1755` (`idle_warn_sheet`, `idle_warn_no_input`).
+    #[test]
+    fn the_warning_says_the_minutes_without_input_and_to_the_lock() {
+        let mut state = State::new(None);
+        let view = |now| {
+            TestView::device()
+                .with_idle(30, 60)
+                .with_holds(kept())
+                .with_now(now)
+        };
+        let _ = tick_at(&mut state, &view(0));
+        let _ = tick_at(&mut state, &view(26 * MIN));
+        assert_eq!(state.warn_min(), 26);
+        let said = view(27 * MIN).showing(|view, show| {
+            let model = <Power as faraday_present::Present>::present(&state, view, show);
+            let sheet = model.sheet.expect("the warning is up").sheet;
+            sheet
+                .body
+                .0
+                .iter()
+                .filter_map(|b| match b {
+                    faraday_organisms::content::Block::Fact { label, .. } => {
+                        Some(label.as_str().to_owned())
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        });
+        assert!(said.contains(
+            &"No input for 26 minutes · locks at 30 minutes without input · any key or touch keeps it"
+                .to_owned()
+        ));
     }
 }

@@ -1,14 +1,20 @@
 use faraday_kernel::session::{WaitingItem, WalletSource};
 use faraday_kernel::{Line, Refused, SelfTest, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::sheet::{DialogModel, SheetModel};
-use faraday_organisms::{ButtonModel, ButtonsModel, CautionModel, CautionSize, Shown, Style};
-use faraday_port::values::Medium;
+use faraday_organisms::sheet::{DialogModel, Head, SheetModel};
+use faraday_organisms::{
+    ButtonModel, ButtonsModel, CautionModel, CautionSize, HoldModel, HoldTone, Icon, Paint, Role,
+    Shown, Style,
+};
+use faraday_port::values::{Anchor, Medium};
 use faraday_present::{Present, offer};
 use faraday_strings::{Strings, fill};
 use faraday_text::Text;
 
-use crate::{FailedModel, Model, Msg, Power, Press, Refusal, State, Which, scroll};
+use crate::{
+    FailedModel, HOLD_LEAVE, HOLD_RESTART, Locked, Model, Msg, Power, Press, Refusal, State, Which,
+    idle, scroll,
+};
 
 impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Line {
@@ -148,6 +154,60 @@ fn wiped(s: &Strings, view: &View<'_>) -> Vec<Wiped> {
     lines
 }
 
+/// The medium's words for where a file comes from, mid-sentence.
+fn from_the(medium: Medium, s: &Strings) -> &'static str {
+    match medium {
+        Medium::SdCard => s.medium_from_the_card_or_stick_inline,
+        Medium::Stick | Medium::Desktop => s.medium_from_the_stick_inline,
+    }
+}
+
+/// Whole minutes, with their noun (`main`'s `minutes`).
+fn minutes(s: &Strings, n: u64) -> String {
+    let noun = if n == 1 {
+        s.idle_warn_minute
+    } else {
+        s.idle_warn_minutes
+    };
+    format!("{n} {noun}")
+}
+
+/// A count and its noun, singular or plural.
+fn counted(n: usize, one: &'static str, many: &'static str) -> (String, &'static str) {
+    (n.to_string(), if n == 1 { one } else { many })
+}
+
+/// `m:ss`, rounded up (`main`'s `clock_text`).
+fn clock(ms: u64) -> String {
+    let secs = ms.div_ceil(1000);
+    format!("{}:{:02}", secs / 60, secs % 60)
+}
+
+/// One line of what a lock wipes, as a block: in the error tone where it is kept nowhere else.
+fn wiped_block<'s>(line: Wiped) -> Block<'s, Press> {
+    let Wiped { line, nowhere } = line;
+    if nowhere {
+        Block::Lost(CautionModel {
+            text: Shown::made(line),
+            size: CautionSize::Body,
+        })
+    } else {
+        Block::Fact {
+            label: Shown::made(line),
+            value: Shown::plain(""),
+            mono: false,
+        }
+    }
+}
+
+/// Whether leaving takes a hold (`main`'s `power_sheet`, `sheets.rs:1894`): files wait for the
+/// stick, or a key or wallet is kept nowhere else. Open: a vault with changes also does, and no
+/// open vault can be listed with its change count yet, so that case reads false.
+fn needs_hold(view: &View<'_>, lines: &[Wiped]) -> bool {
+    let vault_changes = false;
+    !view.session.outbox().is_empty() || vault_changes || lines.iter().any(|l| l.nowhere)
+}
+
 impl Present for Power {
     type Model<'s> = Model<'s>;
 
@@ -160,26 +220,74 @@ impl Present for Power {
         let Some(which) = state.sheet() else {
             return Model { sheet: None };
         };
+        let head = |icon: Icon, tone: Paint, title: &'static str| Head {
+            icon: icon.into(),
+            tone,
+            title: Shown::plain(title),
+        };
+        let mut holds = Vec::new();
+        let mut blocks = Vec::new();
         // The title, what happens next and the buttons, Cancel first and the main one last.
         let (title, then, items) = match which {
             Which::Power => {
+                // Restart is offered where the computer can restart (`main`'s `offers_restart`,
+                // `action.rs:1193`: not in an app on someone's own system).
+                let restart = view.facts.abilities.restart_computer;
                 let leave = if online {
                     s.power_quit
                 } else {
                     s.power_power_off
                 };
+                let lines = wiped(s, view);
+                let hold = needs_hold(view, &lines);
                 let mut items = vec![on(s.power_cancel, Style::Tonal, Press::Away)];
-                if !online {
-                    items.push(on(s.power_restart, Style::Tonal, Press::Restart));
+                if hold {
+                    // With something to lose, leaving takes a hold: no plain button beside it.
+                    let held = |label: &'static str, id: Anchor, press: Press| {
+                        Block::Hold(HoldModel {
+                            label: Shown::plain(label),
+                            tone: HoldTone::Error,
+                            id,
+                            offered: offer::<Press, Power>(
+                                state,
+                                &Msg::Press(press.clone()),
+                                press,
+                                view,
+                            ),
+                        })
+                    };
+                    if restart {
+                        holds.push(held(s.power_hold_restart, HOLD_RESTART, Press::Restart));
+                    }
+                    let label = if online {
+                        s.power_hold_quit
+                    } else {
+                        s.power_hold_power_off
+                    };
+                    holds.push(held(label, HOLD_LEAVE, Press::PowerOff));
+                } else {
+                    if restart {
+                        items.push(on(s.power_restart, Style::Tonal, Press::Restart));
+                    }
+                    items.push(on(leave, Style::Filled, Press::PowerOff));
                 }
-                items.push(on(leave, Style::Filled, Press::PowerOff));
-                let then = if online {
+                if !lines.is_empty() {
+                    blocks.push(Block::Heading(Shown::plain(s.kept_sections_wiped)));
+                    blocks.extend(lines.into_iter().map(wiped_block));
+                }
+                let then = if restart {
+                    s.power_the_computer_restarts
+                } else if online {
                     s.power_app_closes
                 } else {
-                    s.power_the_computer_restarts
+                    s.power_the_computer
                 };
                 (
-                    Shown::plain(if online { leave } else { s.power_title }),
+                    Titled::Head(head(
+                        Icon::Power,
+                        Role::OnSurface.paint(),
+                        if restart { s.power_title } else { leave },
+                    )),
                     then,
                     items,
                 )
@@ -193,14 +301,14 @@ impl Present for Power {
                     let mut items = vec![on(s.mode_not_now, Style::Tonal, Press::Away)];
                     let use_it = Shown::made(Text::of(&fill(s.mode_lock_and_use, &[to])));
                     items.push(button(state, view, use_it, Style::Filled, Press::Lock));
-                    let head = Shown::made(Text::of(&fill(s.mode_change_title, &[to])));
-                    (head, s.lock_mode_keeps_nothing, items)
+                    let title = Shown::made(Text::of(&fill(s.mode_change_title, &[to])));
+                    (Titled::Line(title), s.lock_mode_keeps_nothing, items)
                 }
                 // The plain Lock: Cancel and Lock. No vault can be open yet, so "Lock without
                 // saving" is not offered (`main` offers it only with `seal_waits`, a loss or
                 // short memory).
                 None => (
-                    Shown::plain(s.vault_lock),
+                    Titled::Line(Shown::plain(s.vault_lock)),
                     s.lock_ask_then,
                     vec![
                         on(s.lock_ask_cancel, Style::Tonal, Press::Away),
@@ -208,48 +316,57 @@ impl Present for Power {
                     ],
                 ),
             },
-            Which::Locked => (
-                Shown::plain(s.locked_locked),
-                "",
-                vec![on(s.locked_continue, Style::Filled, Press::Away)],
-            ),
-            Which::IdleWarn => (
-                Shown::plain(s.idle_warn_locking_soon),
-                "",
-                vec![on(s.idle_warn_keep_working, Style::Filled, Press::Away)],
-            ),
+            Which::Locked => {
+                locked_blocks(state, view, s, &mut blocks);
+                // Not locked: the idle power-off was held back by files, nothing was locked.
+                let title = if state.locked().is_some() {
+                    s.locked_locked
+                } else {
+                    s.locked_not_locked
+                };
+                (
+                    Titled::Head(head(Icon::Lock, Role::Primary.paint(), title)),
+                    "",
+                    vec![on(s.locked_continue, Style::Filled, Press::Away)],
+                )
+            }
+            Which::IdleWarn => {
+                idle_warn_blocks(state, view, s, &mut blocks);
+                (
+                    Titled::Head(head(
+                        Icon::Lock,
+                        Role::Warning.paint(),
+                        s.idle_warn_locking_soon,
+                    )),
+                    "",
+                    vec![on(s.idle_warn_keep_working, Style::Filled, Press::Away)],
+                )
+            }
         };
-        let mut blocks = vec![Block::Headline(title)];
+        let (head, headline) = match title {
+            Titled::Head(h) => (Some(h), None),
+            Titled::Line(t) => (None, Some(t)),
+        };
+        let mut body = Vec::new();
+        body.extend(headline.map(Block::Headline));
         // Every lock the sheet asks about says what it wipes.
         if which == Which::LockAsk {
             let lines = wiped(s, view);
             if !lines.is_empty() {
-                blocks.push(Block::Heading(Shown::plain(s.kept_sections_wiped)));
-                for Wiped { line, nowhere } in lines {
-                    // Nowhere else is in the error tone, as `main` draws it.
-                    blocks.push(if nowhere {
-                        Block::Lost(CautionModel {
-                            text: Shown::made(line),
-                            size: CautionSize::Body,
-                        })
-                    } else {
-                        Block::Fact {
-                            label: Shown::made(line),
-                            value: Shown::plain(""),
-                            mono: false,
-                        }
-                    });
-                }
+                body.push(Block::Heading(Shown::plain(s.kept_sections_wiped)));
+                body.extend(lines.into_iter().map(wiped_block));
             }
         }
+        body.extend(blocks);
         if !then.is_empty() {
-            blocks.push(Block::Heading(Shown::plain(then)));
+            body.push(Block::Heading(Shown::plain(then)));
         }
+        body.extend(holds);
         Model {
             sheet: Some(DialogModel {
                 sheet: SheetModel {
-                    head: None,
-                    body: Content(blocks),
+                    head,
+                    body: Content(body),
                     foot: ButtonsModel::row(items),
                     beside: Some(Press::Away),
                     scroll: scroll(which),
@@ -258,6 +375,155 @@ impl Present for Power {
             }),
         }
     }
+}
+
+/// How a sheet is titled: by a head with its icon, or by a headline.
+enum Titled<'s> {
+    Head(Head<'s>),
+    Line(Shown<'s>),
+}
+
+/// What the Locked sheet says (`main`'s `locked_sheet`, `sheets.rs:1809`): after an idle lock,
+/// that it was one; the power-off countdown where the device will power off; and where files wait
+/// in the Outbox, that the device stays on and which files. Open: the vault lines (changes lost,
+/// a memory step dropped) read the vault owner's summaries, which are not built.
+fn locked_blocks<'s>(
+    state: &State,
+    view: &View<'s>,
+    s: &Strings,
+    blocks: &mut Vec<Block<'s, Press>>,
+) {
+    let neutral = |text: &'static str| Block::Fact {
+        label: Shown::plain(text),
+        value: Shown::plain(""),
+        mono: false,
+    };
+    if matches!(state.locked(), Some(Locked::Idle(_))) {
+        blocks.push(neutral(s.locked_locked_after));
+    }
+    let files = view.session.outbox();
+    if let Some(off) = idle::power_off_ms(view, !files.is_empty()) {
+        let left = off.saturating_sub(idle::idle_ms(state, view));
+        let line = fill(s.locked_power_off_countdown, &[&clock(left)]);
+        blocks.push(Block::Fact {
+            label: Shown::made(Text::of(&line)),
+            value: Shown::plain(""),
+            mono: false,
+        });
+    }
+    if files.is_empty() {
+        return;
+    }
+    let n = files.len().to_string();
+    let line = fill(s.locked_no_power_off, &[&n, for_the(view.facts.medium, s)]);
+    blocks.push(Block::Caution(CautionModel {
+        text: Shown::made(Text::of(&line)),
+        size: CautionSize::Body,
+    }));
+    let secrets = files.iter().filter(|f| f.secret).count();
+    if secrets > 0 {
+        let line = fill(s.locked_secret_waiting, &[&secrets.to_string()]);
+        blocks.push(Block::Lost(CautionModel {
+            text: Shown::made(Text::of(&line)),
+            size: CautionSize::Body,
+        }));
+    }
+    for file in files.iter().take(5) {
+        blocks.push(if file.secret {
+            Block::Lost(CautionModel {
+                text: Shown::made(file.name.clone()),
+                size: CautionSize::Body,
+            })
+        } else {
+            Block::Fact {
+                label: Shown::made(file.name.clone()),
+                value: Shown::plain(""),
+                mono: true,
+            }
+        });
+    }
+}
+
+/// What the idle warning says (`main`'s `idle_warn_sheet`, `sheets.rs:1705`): the minutes without
+/// input and when it locks, what is wiped, what is kept nowhere else, the files kept, and what
+/// follows. Open: the vault rows (the open vaults and the changes sealed) read no open vault.
+fn idle_warn_blocks<'s>(
+    state: &State,
+    view: &View<'s>,
+    s: &Strings,
+    blocks: &mut Vec<Block<'s, Press>>,
+) {
+    let fact = |label: &'static str, value: String| Block::Fact {
+        label: Shown::plain(label),
+        value: Shown::made(Text::of(&value)),
+        mono: false,
+    };
+    let said = fill(
+        s.idle_warn_no_input,
+        &[
+            &minutes(s, state.warn_min()),
+            &minutes(s, u64::from(view.settings.idle_lock_min)),
+        ],
+    );
+    blocks.push(Block::Fact {
+        label: Shown::made(Text::of(&said)),
+        value: Shown::plain(""),
+        mono: false,
+    });
+    let (keys, key) = counted(
+        view.session.keys().all().count(),
+        s.idle_warn_key,
+        s.idle_warn_keys,
+    );
+    let (wallets, wallet) = counted(
+        view.session.wallets().len(),
+        s.idle_warn_wallet,
+        s.idle_warn_wallets,
+    );
+    let (vaults, vault) = counted(0, s.idle_warn_vault, s.idle_warn_vaults);
+    blocks.push(fact(
+        s.idle_warn_wiped,
+        fill(
+            s.idle_warn_open,
+            &[&keys, key, &wallets, wallet, &vaults, vault],
+        ),
+    ));
+    let nowhere: Vec<String> = wiped(s, view)
+        .into_iter()
+        .filter(|l| l.nowhere)
+        .filter_map(|l| l.line.as_str().split(" \u{b7} ").next().map(str::to_owned))
+        .collect();
+    if !nowhere.is_empty() {
+        blocks.push(Block::Lost(CautionModel {
+            text: Shown::made(Text::of(&format!(
+                "{}: {}",
+                s.idle_warn_nowhere,
+                nowhere.join(", ")
+            ))),
+            size: CautionSize::Body,
+        }));
+    }
+    let medium = view.facts.medium;
+    blocks.push(fact(
+        s.idle_warn_kept,
+        format!(
+            "{} {} \u{b7} {} {}",
+            view.session.inbox().len(),
+            from_the(medium, s),
+            view.session.outbox().len(),
+            for_the(medium, s)
+        ),
+    ));
+    let off = view.settings.idle_off_min;
+    let then = if off == 0 || view.mode.online {
+        String::from(s.idle_warn_no_power)
+    } else {
+        fill(
+            s.idle_warn_power_off,
+            &[&off.to_string(), for_the(medium, s)],
+        )
+    };
+    blocks.push(fact(s.idle_warn_then, then));
 }
 
 impl Power {
@@ -296,20 +562,27 @@ mod tests {
     fn read(view: &TestView, mode: Option<u8>) -> (Vec<String>, Vec<(String, bool)>) {
         let mut state = State::new(Some(Which::LockAsk));
         state.set_mode_change(mode);
+        read_state(view, &state)
+    }
+
+    /// A sheet as `read` gives it, with its head's title first as `head:`, from any state.
+    fn read_state(view: &TestView, state: &State) -> (Vec<String>, Vec<(String, bool)>) {
         view.showing(|view, show| {
-            let model = <Power as Present>::present(&state, view, show);
+            let model = <Power as Present>::present(state, view, show);
             let sheet = model.sheet.expect("the Lock sheet is up").sheet;
             let body = sheet
-                .body
-                .0
+                .head
                 .iter()
-                .map(|b| match b {
+                .map(|h| format!("head:{}", h.title.as_str()))
+                .chain(sheet.body.0.iter().map(|b| match b {
                     Block::Headline(t) => format!("headline:{}", t.as_str()),
                     Block::Heading(t) => format!("heading:{}", t.as_str()),
                     Block::Fact { label, .. } => format!("fact:{}", label.as_str()),
                     Block::Lost(c) => format!("lost:{}", c.text.as_str()),
+                    Block::Caution(c) => format!("caution:{}", c.text.as_str()),
+                    Block::Hold(h) => format!("hold:{}", h.label.as_str()),
                     _ => "other".to_owned(),
-                })
+                }))
                 .collect();
             let foot = sheet
                 .foot
@@ -357,5 +630,79 @@ mod tests {
             // Neither sheet offers a lock without sealing: no vault can be open.
             assert!(foot.iter().all(|(label, _)| !label.contains("without")));
         }
+    }
+
+    /// Invariant: The Power sheet offers plain Restart and Power off while nothing would be lost, and with a file waiting for the stick or a key kept nowhere else it offers only Holds to restart and to power off (no plain button beside them), under the Power head and a "Wiped from memory" list; Faraday Demo offers no Restart.
+    /// Regression: One press leaves over a waiting file or an only copy, or the hold is offered with nothing to lose, or the desktop app offers a restart.
+    /// Owner: app
+    /// Holds: main `sheets.rs:1871-1925` (`power_sheet`); the vault-changes case is open.
+    #[test]
+    fn leaving_takes_a_hold_only_where_something_would_be_lost() {
+        let sheet = State::new(Some(Which::Power));
+        let (body, foot) = read_state(&TestView::device(), &sheet);
+        assert_eq!(body[0], "head:Power");
+        assert!(!body.iter().any(|l| l.starts_with("hold:")));
+        let labels: Vec<_> = foot.iter().map(|(l, _)| l.as_str()).collect();
+        assert_eq!(labels, ["Cancel", "Restart", "Power off"]);
+
+        for view in [
+            TestView::device().with_outbox_file(),
+            TestView::device().with_key(test_seeds()[0]),
+        ] {
+            let (body, foot) = read_state(&view, &sheet);
+            assert!(body.contains(&"hold:Hold to restart".to_owned()));
+            assert!(body.contains(&"hold:Hold to power off".to_owned()));
+            assert!(body.contains(&"heading:Wiped from memory".to_owned()));
+            let labels: Vec<_> = foot.iter().map(|(l, _)| l.as_str()).collect();
+            assert_eq!(labels, ["Cancel"]);
+        }
+
+        let (body, foot) = read_state(&TestView::demo().with_outbox_file(), &sheet);
+        assert!(body.contains(&"hold:Hold to quit".to_owned()));
+        assert!(!body.iter().any(|l| l.contains("restart")));
+        assert_eq!(foot.len(), 1);
+        let (_, foot) = read_state(&TestView::demo(), &sheet);
+        assert_eq!(foot.last().map(|f| f.0.as_str()), Some("Quit"));
+        assert!(!foot.iter().any(|(l, _)| l == "Restart"));
+    }
+
+    /// Invariant: The Locked sheet raised by the idle power-off with files waiting and no lock before it says "Not locked", with the no-power-off line and the files; after an idle lock it says "Locked", why, and the power-off countdown that continues from the idle time the lock carried.
+    /// Regression: The sheet says "Locked" when nothing was locked, or leaves out the files that keep the device on, or the countdown restarts at the full time.
+    /// Owner: app
+    /// Holds: main `sheets.rs:1809-1868` (`locked_sheet`), `idle.rs:66-90` (`followed_lock`, `ms`).
+    #[test]
+    fn the_locked_sheet_says_whether_a_lock_happened_and_lists_the_waiting_files() {
+        let waiting = TestView::device().with_outbox_file();
+        let (body, _) = read_state(&waiting, &State::new(Some(Which::Locked)));
+        assert_eq!(body[0], "head:Not locked");
+        assert!(
+            body.iter()
+                .any(|l| l.contains("no power-off until written"))
+        );
+        assert!(
+            body.iter()
+                .any(|l| l.starts_with("fact:") || l.starts_with("lost:"))
+        );
+        assert!(!body.iter().any(|l| l.contains("Powers off in")));
+
+        // An idle lock after 30 minutes, power-off at 60: the device has 30 minutes left, less
+        // what has passed since.
+        let mut after = State::after_lock(Locked::Idle(30 * 60_000));
+        after.set_since(1000);
+        let view = |now| TestView::device().with_idle(30, 60).with_now(now);
+        let (body, _) = read_state(&view(1000), &after);
+        assert_eq!(body[0], "head:Locked");
+        assert!(
+            body.iter()
+                .any(|l| l.contains("Locked after a time without input"))
+        );
+        assert!(body.contains(&"fact:Powers off in 30:00 without input".to_owned()));
+        let (body, _) = read_state(&view(121_000), &after);
+        assert!(body.iter().any(|l| l.contains("Powers off in 28:00")));
+
+        // A lock the person asked for: "Locked", no idle time to count on.
+        let (body, _) = read_state(&view(1000), &State::after_lock(Locked::Asked));
+        assert_eq!(body[0], "head:Locked");
+        assert!(!body.iter().any(|l| l.contains("Locked after")));
     }
 }

@@ -171,7 +171,10 @@ vault that would lose changes (`lock_would_lose`), which become real only when t
 `faraday-create`'s port must bring its `holds`); the same Create fact is `main`'s `lock_held`, the
 one thing that holds the idle lock off (`in_progress.rs:1130`; a key held for its backup is idle-locked),
 which the idle lock reads as false until then; and the idle lock's `flow_screen` guard on
-power-off. No
+power-off. Also open for the same reason (no open vault can be listed with its change count): the Power sheet's
+hold for a vault with changes (`main`'s `sheets.rs:1894`), which reads false, the idle warning's vault rows (the open
+vaults and the changes sealed) and the Locked sheet's vault lines (changes lost, a memory step dropped); and the Secure Boot
+reminder and the BIOS key row of the Power sheet. No
 vault can be open yet, so the sheet offers Not now and Lock and use X alone. Reason: a lock must pass through the runtime's order (§7.2) and a broadcast must reach every top
 state, and both are already an `Out` in section 03's routing. Turned down: new `Fx` variants for
 lock and broadcast, which would give every feature a way to skip its parents.
@@ -672,7 +675,9 @@ through `StepFlow::carry`, which the kernel's blanket impl forwards (03 §9.1).
 | the backup flow, `first` | the backup flow | its plan, its stage, which keys it holds, by fingerprint; no key material (`features/backup-flow.md`) | the backup flow |
 | write waiting | the stick visit | a "Lock and write": names and hashes, no bytes (`features/files-inbox.md`) | the stick visit |
 | input counts, `any_mode` | the devices feature | kept out, beside presses, wrong letters (`features/devices-inputs.md`) | the devices feature |
-| what was locked | the lock feature | idle or asked, the names for the Locked sheet | the lock feature |
+| what was locked, `power.locked` | the lock feature | whether the idle timer locked and the milliseconds without input it came after (asked: none); the Locked sheet and the idle power-off count on from it until input. The Locked sheet's other lines are read from the Outbox, which the session carries; an entry that cannot be read starts as asked | the lock feature |
+
+**Open:** `main`'s checked-wallets entry (`memory/mod.rs:419-430`, key `checked-wallets`: the wallets whose check passed, which stay checked across a lock). A `WalletId` is minted per build (`WalletId::minted`) and the session carries no wallets, so a carried id names nothing in the next build; it needs a wallet identity that is the same across builds (its descriptor, as the session's own `Meta::same`) on the session's `WalletView`, and the session putting and taking the mark. The mark itself is on `WalletView::checked` and is not carried.
 
 A feature not in this table carries nothing: what it holds goes with the scope. A feature that
 carries has its row here.

@@ -1,6 +1,6 @@
 use faraday_kernel::AtLock;
 
-use crate::Which;
+use crate::{Locked, Which};
 
 /// The sheet on show. A lock leaves it (the next build starts over).
 #[derive(AtLock)]
@@ -28,6 +28,16 @@ pub struct State {
     /// The idle lock or the idle power-off was begun: it is not begun twice.
     #[lock(public)]
     ending: bool,
+    /// What the lock before this build was, when this build follows one.
+    #[lock(public)]
+    locked: Option<Locked>,
+    /// The milliseconds without input the lock before this build carried, counted on toward the
+    /// idle power-off until the first input.
+    #[lock(public)]
+    carried_ms: u64,
+    /// The idle time the idle lock began after: what the lock carries.
+    #[lock(public)]
+    idle_at_lock: Option<u64>,
 }
 
 impl State {
@@ -40,7 +50,21 @@ impl State {
             warn_min: 0,
             masked: false,
             ending: false,
+            locked: None,
+            carried_ms: 0,
+            idle_at_lock: None,
         }
+    }
+
+    /// The build that follows a lock: the Locked sheet up, and the idle time counted on.
+    pub(crate) fn after_lock(locked: Locked) -> State {
+        let mut state = State::new(Some(Which::Locked));
+        state.carried_ms = match locked {
+            Locked::Idle(ms) => ms,
+            Locked::Asked => 0,
+        };
+        state.locked = Some(locked);
+        state
     }
 
     /// The sheet on show, if one is.
@@ -108,5 +132,27 @@ impl State {
 
     pub(crate) fn set_ending(&mut self, ending: bool) {
         self.ending = ending;
+    }
+
+    /// What the lock before this build was; `None` when this build does not follow one.
+    #[must_use]
+    pub fn locked(&self) -> Option<Locked> {
+        self.locked
+    }
+
+    pub(crate) fn carried_ms(&self) -> u64 {
+        self.carried_ms
+    }
+
+    pub(crate) fn set_carried_ms(&mut self, ms: u64) {
+        self.carried_ms = ms;
+    }
+
+    pub(crate) fn idle_at_lock(&self) -> Option<u64> {
+        self.idle_at_lock
+    }
+
+    pub(crate) fn set_idle_at_lock(&mut self, ms: Option<u64>) {
+        self.idle_at_lock = ms;
     }
 }

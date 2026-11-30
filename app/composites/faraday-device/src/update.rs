@@ -78,6 +78,14 @@ impl Feature for Device {
             )
     }
 
+    /// Each child that is built puts what it carries, in the order the composite holds them
+    /// (05 §7.4): the lock feature's what was locked, and the devices' input counts. The other
+    /// children are not built and carry nothing.
+    fn carry(state: &mut State, into: &mut Carried) {
+        <Power as Feature>::carry(&mut state.power, into);
+        <Devices as Feature>::carry(&mut state.devices, into);
+    }
+
     fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
         match msg {
             Msg::Home(m) => Home::refuses(&state.home, m, view).map(|r| match r {}),

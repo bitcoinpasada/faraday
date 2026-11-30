@@ -7,6 +7,7 @@
 )]
 
 mod idle;
+mod locked;
 mod model;
 mod msg;
 mod page;
@@ -17,6 +18,7 @@ mod update;
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
+pub use locked::{LOCKED, Locked};
 pub use model::{FailedModel, Model};
 pub use msg::{Msg, Out, Press, Which};
 pub use state::State;
@@ -26,7 +28,16 @@ pub use update::Refusal;
 pub struct Power;
 
 pub const JOBS: &[JobKind] = &[];
-pub const CARRY: &[CarryName] = &[];
+pub const CARRY: &[CarryName] = &[LOCKED];
+/// The Power sheet's Hold to restart and Hold to leave.
+pub(crate) const HOLD_RESTART: Anchor = Anchor {
+    scope: "power.HoldRestart",
+    n: 5,
+};
+pub(crate) const HOLD_LEAVE: Anchor = Anchor {
+    scope: "power.HoldLeave",
+    n: 6,
+};
 /// Where a sheet's scroll stands, keyed in the motion store beside the sheet's own anchor.
 pub(crate) fn scroll(which: Which) -> Anchor {
     Anchor {

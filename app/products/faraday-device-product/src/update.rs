@@ -72,6 +72,12 @@ impl Feature for App {
         <faraday_device::Device as Feature>::notice(device, notice, cx).lift(Msg::Device, out)
     }
 
+    /// What the lock leaves the next build: the device composite's children carry (05 §7.4).
+    fn carry(state: &mut DeviceApp, into: &mut Carried) {
+        let (device, _) = state.parts();
+        <faraday_device::Device as Feature>::carry(device, into);
+    }
+
     fn refuses(state: &DeviceApp, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
         match msg {
             Msg::Device(m) => <faraday_device::Device as Feature>::refuses(state.device(), m, view)
@@ -422,5 +428,36 @@ mod tests {
         );
         send(&mut state, Msg::Away(FrameSheet::NewInput), &view);
         assert!(state.frame().sheets().is_empty());
+    }
+
+    /// Invariant: The app's carry reaches the lock feature: after the lock feature began an idle lock, the carry the app puts holds what was locked and the idle time, for the next build to start from; the devices' counts go the same way.
+    /// Regression: The product's `carry` is the default, so nothing the features put crosses a lock.
+    /// Owner: app
+    /// Holds: 05 §7.4 (the app composite calls each child's `carry`).
+    #[test]
+    fn the_apps_carry_reaches_its_features() {
+        let view = |now| {
+            TestView::device()
+                .with_idle(30, 60)
+                .with_now(now)
+                .with_holds(faraday_kernel::Holds {
+                    kept: true,
+                    ..faraday_kernel::Holds::NONE
+                })
+        };
+        let mut state = started(&view(0));
+        let tick = faraday_kernel::Notice::Facts(faraday_kernel::FactsChanged::Time);
+        let _ = <App as Feature>::notice(&mut state, &tick, &view(0).ctx());
+        let _ = <App as Feature>::notice(&mut state, &tick, &view(30 * 60_000).ctx());
+        let mut into = Carried::empty();
+        <App as Feature>::carry(&mut state, &mut into);
+        assert_eq!(
+            into.take::<faraday_power::Locked>(faraday_power::LOCKED),
+            Some(faraday_power::Locked::Idle(30 * 60_000))
+        );
+        assert!(
+            into.take::<faraday_devices::Counts>(faraday_devices::COUNTS)
+                .is_some()
+        );
     }
 }

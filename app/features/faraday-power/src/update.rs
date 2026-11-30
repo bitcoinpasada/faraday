@@ -3,7 +3,7 @@ use faraday_kernel::{
 };
 
 use crate::idle;
-use crate::{Msg, Out, Power, Press, State, Which};
+use crate::{LOCKED, Locked, Msg, Out, Power, Press, State, Which};
 
 /// Why a message is refused before `update` sees it. The feature refuses nothing: every press
 /// on its sheets is an answer to what the sheet says.
@@ -96,15 +96,26 @@ impl Feature for Power {
     type Out = Out;
     type Refusal = Refusal;
 
-    /// After a lock the next app opens on the Locked sheet; after a power-on, on nothing.
-    fn start(_carried: &mut Carried, cx: &Ctx<'_>) -> (State, Fx) {
+    /// After a lock the next app opens on the Locked sheet, and the idle time the lock carried
+    /// counts on toward the power-off; after a power-on, on nothing. An entry that cannot be read
+    /// is the plain asked lock: no idle time, and the sheet says only that it was locked.
+    fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, Fx) {
+        let locked = carried.take(LOCKED);
         match cx.view.started {
             Started::Lock => (
-                State::new(Some(Which::Locked)),
+                State::after_lock(locked.unwrap_or(Locked::Asked)),
                 Effects::none().out(Out::Front(Some(Which::Locked.frame()))),
             ),
             Started::Power | Started::Rebuilt => (State::new(None), Effects::none()),
         }
+    }
+
+    /// What this lock was: the idle timer's, with the time it waited, or the person's.
+    fn carry(state: &mut State, into: &mut Carried) {
+        into.put(
+            LOCKED,
+            &state.idle_at_lock().map_or(Locked::Asked, Locked::Idle),
+        );
     }
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Fx {
@@ -397,6 +408,52 @@ mod tests {
         let mut state = State::new(None);
         let outs = run(&view, &mut state, Msg::ModeLock(9)).outs;
         assert!(matches!(outs.as_slice(), [Out::Top(Top::ModeCancel)]));
+        assert_eq!(state.sheet(), None);
+    }
+
+    /// Invariant: What a lock was crosses it: an idle lock after some idle time starts the next build on the Locked sheet counting on from that time; a lock the person asked for, an entry that cannot be read and no entry start it as a plain lock with no time carried.
+    /// Regression: The idle power-off after a lock waits the full time again, or an entry that cannot be read stops the start or counts a wrong time.
+    /// Owner: app
+    /// Holds: 05 §7.4 (what was locked), R22; main `memory/mod.rs:394` (`idle_kept`) and `idle.rs:73` (`followed_lock`).
+    #[test]
+    fn what_was_locked_crosses_the_lock_and_an_unreadable_entry_starts_as_asked() {
+        let view = TestView::device().with_started(Started::Lock);
+        let begun = |idle: Option<u64>| {
+            let mut state = State::new(None);
+            state.set_idle_at_lock(idle);
+            let mut into = Carried::empty();
+            Power::carry(&mut state, &mut into);
+            into
+        };
+        let (state, _) = Power::start(&mut begun(Some(45 * 60_000)), &view.ctx());
+        assert_eq!(state.locked(), Some(Locked::Idle(45 * 60_000)));
+        assert_eq!(state.carried_ms(), 45 * 60_000);
+        let (state, _) = Power::start(&mut begun(None), &view.ctx());
+        assert_eq!(state.locked(), Some(Locked::Asked));
+        assert_eq!(state.carried_ms(), 0);
+
+        #[derive(Public)]
+        struct Garbage(Vec<u8>);
+        impl faraday_kernel::CarryValue for Garbage {
+            fn encode(&self) -> faraday_port::bytes::Bytes {
+                faraday_port::bytes::Bytes::new(self.0.clone())
+            }
+            fn decode(_: &[u8]) -> Option<Self> {
+                None
+            }
+        }
+        for bytes in [vec![], vec![1, 2, 3], vec![7], vec![0, 0]] {
+            let mut carried = Carried::empty();
+            carried.put(LOCKED, &Garbage(bytes));
+            let (state, fx) = Power::start(&mut carried, &view.ctx());
+            assert_eq!(state.locked(), Some(Locked::Asked));
+            assert_eq!(state.sheet(), Some(Which::Locked));
+            assert!(!seen(fx).outs.is_empty());
+        }
+        // After a power-on, a stray entry is dropped and nothing shows.
+        let mut carried = begun(Some(1));
+        let (state, _) = Power::start(&mut carried, &TestView::device().ctx());
+        assert_eq!(state.locked(), None);
         assert_eq!(state.sheet(), None);
     }
 }
