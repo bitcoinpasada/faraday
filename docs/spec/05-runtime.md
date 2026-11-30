@@ -165,9 +165,13 @@ Cancel and Lock) and "Lock and use X" from it, and drops it when the sheet close
 case: while an open vault has changes and the seal cannot be made yet, "Lock without sealing"
 takes the place of the sealing Lock, with the "Waiting for randomness" or "No randomness" line. Also open:
 `main`'s open-vault case of `lock_ask` (`idle.rs:228`: an open vault with unsealed changes or
-unsaved keys or wallets), which no state reads yet, so a plain Lock asks first only for what
-`Facts::holds` names (a Create flow kept nowhere, a vault that would lose changes) and the idle
-lock's `flow_screen` guard on power-off is not read either. No
+unsaved keys or wallets); the Create flow whose keys are kept nowhere (`lock_ends_create`) and the
+vault that would lose changes (`lock_would_lose`), which become real only when those states name a
+`Loss` in `Holds::asks_first` (no state sets it yet, so a plain Lock locks at once everywhere, and
+`faraday-create`'s port must bring its `holds`); the same Create fact is `main`'s `lock_held`, the
+one thing that holds the idle lock off (`in_progress.rs:1130`; a key held for its backup is idle-locked),
+which the idle lock reads as false until then; and the idle lock's `flow_screen` guard on
+power-off. No
 vault can be open yet, so the sheet offers Not now and Lock and use X alone. Reason: a lock must pass through the runtime's order (§7.2) and a broadcast must reach every top
 state, and both are already an `Out` in section 03's routing. Turned down: new `Fx` variants for
 lock and broadcast, which would give every feature a way to skip its parents.

@@ -1,8 +1,7 @@
 //! The idle lock: what `main`'s `idle_tick` (`state.rs:2572`) and `lock_at` (`idle.rs:153`) do,
 //! run once each wall second from `Notice::Facts(Time)`.
 
-use faraday_kernel::session::WaitingItem;
-use faraday_kernel::{Ctx, Effects, End, Top};
+use faraday_kernel::{Ctx, Effects, End, Top, View};
 
 use crate::update::{Fx, end, give_up, lock, show};
 use crate::{Out, State, Which};
@@ -46,13 +45,7 @@ pub(crate) fn tick(state: &mut State, cx: &Ctx<'_>) -> Fx {
         state.set_masked(false);
         state.set_ending(false);
     }
-    // A key held for its backup: no warning and no lock (`main`'s `lock_held`, begun and kept
-    // nowhere; here the session's waiting list, which the Lock sheet does not widen to).
-    let held = view
-        .session
-        .waiting()
-        .iter()
-        .any(|w| matches!(w, WaitingItem::Held(_)));
+    let held = lock_held(view);
     // Whether a lock would wipe anything (`main`'s `lockable`, `idle.rs:181`).
     let lockable = view.facts.holds.any();
     if held {
@@ -100,16 +93,31 @@ pub(crate) fn tick(state: &mut State, cx: &Ctx<'_>) -> Fx {
     Effects::none()
 }
 
+/// Whether the idle lock holds off (`main`'s `lock_held`, `in_progress.rs:1130`): a Make a new
+/// wallet flow begun with its keys kept nowhere, and nothing else: a key held for its backup is
+/// idle-locked like any other. Open: no state says so yet (`faraday-create`'s `MakeWallet` is a
+/// skeleton), so the idle lock never holds off; when it is built the Lock sheet's ask
+/// (`lock_asks`) reads the same fact, as `main`'s `lock_ends_create` does.
+fn lock_held(_view: &View<'_>) -> bool {
+    false
+}
+
 /// The idle warning comes up over any sheet but a lock's own (a code on the QR sheet goes too),
 /// and the sheet under it is remembered; every secret on show goes off the screen once
 /// (`state.rs:2606`).
 fn warn_up(state: &mut State, idle: u64) -> Fx {
-    if matches!(
-        state.sheet(),
-        Some(Which::IdleWarn | Which::LockAsk | Which::Locked)
-    ) {
+    if matches!(state.sheet(), Some(Which::LockAsk | Which::Locked)) {
         return Effects::none();
     }
+    // Already up: what a page showed since the last input goes off the screen once more.
+    if state.sheet() == Some(Which::IdleWarn) {
+        if state.masked() {
+            return Effects::none();
+        }
+        state.set_masked(true);
+        return Effects::none().out(Out::Top(Top::Hide));
+    }
+    state.set_masked(true);
     let under = state.sheet();
     let fx = show(state, Which::IdleWarn);
     state.warn_over(under, idle / MINUTE);
@@ -233,12 +241,12 @@ mod tests {
         assert!(locked_idle(&tick_at(&mut state, &later).outs));
     }
 
-    /// Invariant: A key held for its backup gets no warning and no idle lock; the words on show go off the screen once at the warning time.
-    /// Regression: The idle lock wipes a key before its backup is written.
+    /// Invariant: A key held for its backup is idle-locked like any other: the warning comes and the lock follows; only a Make a new wallet flow with its keys kept nowhere holds the idle lock off, and that is not built.
+    /// Regression: A held key keeps the device from ever locking, so it stays in memory while the person is away.
     /// Owner: app
-    /// Holds: main `state.rs:2587-2600` (`lock_held`, `mask_held_once`).
+    /// Holds: main `in_progress.rs:1130` (`lock_held` is the Create flow alone) and `state.rs:2572`.
     #[test]
-    fn a_held_key_gets_no_idle_lock() {
+    fn a_key_held_for_its_backup_is_idle_locked() {
         let view = |now| {
             TestView::device()
                 .with_holds(kept())
@@ -247,12 +255,58 @@ mod tests {
         };
         let mut state = State::new(None);
         let _ = tick_at(&mut state, &view(0));
-        let masked = tick_at(&mut state, &view(25 * MIN)).outs;
-        assert!(hid(&masked));
-        assert!(!locked_idle(&masked));
-        assert!(tick_at(&mut state, &view(26 * MIN)).outs.is_empty());
-        assert!(tick_at(&mut state, &view(45 * MIN)).outs.is_empty());
-        assert_eq!(state.sheet(), None);
+        let warned = tick_at(&mut state, &view(25 * MIN)).outs;
+        assert!(hid(&warned));
+        assert_eq!(state.sheet(), Some(Which::IdleWarn));
+        assert!(locked_idle(&tick_at(&mut state, &view(30 * MIN)).outs));
+    }
+
+    /// Invariant: The idle warning put away brings back the sheet it came over, and the warning that comes again after input hides what is on show again.
+    /// Regression: The Power sheet is lost under a warning, or a second warning leaves what a page showed since on the screen.
+    /// Owner: app
+    /// Holds: main `idle.rs:174` (`put_away_idle_warning`) and `state.rs:2606` (`secrets_off_screen` at every warning).
+    #[test]
+    fn the_warning_put_away_brings_back_its_sheet_and_the_next_one_hides_again() {
+        let view = |now, input| {
+            TestView::device()
+                .with_holds(kept())
+                .with_last_input(input)
+                .with_now(now)
+        };
+        let mut state = State::new(Some(Which::Power));
+        let _ = tick_at(&mut state, &view(0, 0));
+        assert!(hid(&tick_at(&mut state, &view(25 * MIN, 0)).outs));
+        assert_eq!(state.sheet(), Some(Which::IdleWarn));
+        // Once per input: the next second says nothing more.
+        assert!(
+            tick_at(&mut state, &view(25 * MIN + 1000, 0))
+                .outs
+                .is_empty()
+        );
+
+        let _ = run_away(&mut state);
+        assert_eq!(state.sheet(), Some(Which::Power));
+        assert_eq!(state.under(), None);
+
+        // Input at 26 minutes, then a quiet stretch to the warning again.
+        let _ = tick_at(&mut state, &view(26 * MIN + 1000, 26 * MIN));
+        assert!(
+            tick_at(&mut state, &view(26 * MIN + 40_000, 26 * MIN))
+                .outs
+                .is_empty()
+        );
+        assert!(hid(&tick_at(&mut state, &view(51 * MIN, 26 * MIN)).outs));
+        assert_eq!(state.sheet(), Some(Which::IdleWarn));
+        assert_eq!(state.under(), Some(Which::Power));
+    }
+
+    fn run_away(state: &mut State) -> Seen<crate::Msg, Out> {
+        let view = TestView::device();
+        seen(Power::update(
+            state,
+            crate::Msg::Press(crate::Press::Away),
+            &view.ctx(),
+        ))
     }
 
     /// Invariant: The device powers off at the idle power-off time only when offline, with nothing lockable and the Outbox empty; a waiting file keeps the Locked sheet up instead.
@@ -280,6 +334,9 @@ mod tests {
             })
         });
         assert!(!outs.iter().any(|o| matches!(o, Out::Top(Top::End(_)))));
+        // Something held with the idle lock set to never: no power-off, and no lock either.
+        let (outs, _) = off(&|| TestView::device().with_idle(0, 60).with_holds(kept()));
+        assert!(outs.is_empty());
         let (outs, state) = off(&|| TestView::device().with_outbox_file());
         assert!(!outs.iter().any(|o| matches!(o, Out::Top(Top::End(_)))));
         assert_eq!(state.sheet(), Some(Which::Locked));

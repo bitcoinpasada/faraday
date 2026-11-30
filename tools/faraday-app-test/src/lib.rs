@@ -144,65 +144,55 @@ impl TestView {
     /// the same through `Keys::add_words`, which is not built yet). Panics on words the keys
     /// refuse: a test names its seeds from `faraday-testkit`.
     #[must_use]
+    pub fn with_key(mut self, words: TestSeed) -> Self {
+        self.seeds.push(words);
+        self.rebuild_session();
+        self
+    }
+
+    /// The session from what the builders added: the seeds' keys, the held keys, the Outbox
+    /// files, whatever the order they were called in.
     #[expect(
         clippy::expect_used,
         reason = "test support: a test seed the keys refuse is the test's own mistake"
     )]
-    pub fn with_key(mut self, words: TestSeed) -> Self {
-        self.seeds.push(words);
+    fn rebuild_session(&mut self) {
         let mut keys = Keys::on(self.mode.network);
         for seed in &self.seeds {
             keys.add_words(test_compute(), seed.words, seed.name, None)
                 .expect("a test seed");
         }
-        self.session = Box::new(TestSession {
-            keys,
-            waiting: self.waiting_items(),
-            outbox: self.outbox_items(),
-        });
-        self
-    }
-
-    fn outbox_items(&self) -> Vec<session::FileView> {
-        (0..self.outbox)
+        let waiting = (0..self.held)
+            .map(|n| session::WaitingItem::Held(faraday_kernel::KeyId::minted(n)))
+            .collect();
+        let outbox = (0..self.outbox)
             .map(|n| session::FileView {
                 id: faraday_kernel::FileId::minted(n),
                 name: Default::default(),
                 kind: session::FileKind::Psbt,
                 secret: false,
             })
-            .collect()
+            .collect();
+        self.session = Box::new(TestSession {
+            keys,
+            waiting,
+            outbox,
+        });
     }
 
     /// A file waits in the Outbox.
     #[must_use]
     pub fn with_outbox_file(mut self) -> Self {
         self.outbox += 1;
-        let keys = Keys::on(self.mode.network);
-        self.session = Box::new(TestSession {
-            keys,
-            waiting: self.waiting_items(),
-            outbox: self.outbox_items(),
-        });
+        self.rebuild_session();
         self
-    }
-
-    fn waiting_items(&self) -> Vec<session::WaitingItem> {
-        (0..self.held)
-            .map(|n| session::WaitingItem::Held(faraday_kernel::KeyId::minted(n)))
-            .collect()
     }
 
     /// A key is held for its backup (`WaitingItem::Held`): the session lists it as waiting.
     #[must_use]
     pub fn with_held_key(mut self) -> Self {
         self.held += 1;
-        let keys = Keys::on(self.mode.network);
-        self.session = Box::new(TestSession {
-            keys,
-            waiting: self.waiting_items(),
-            outbox: self.outbox_items(),
-        });
+        self.rebuild_session();
         self
     }
 

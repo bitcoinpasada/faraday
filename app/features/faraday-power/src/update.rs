@@ -70,8 +70,10 @@ pub(crate) fn lock(state: &mut State, seal: bool, idle: bool) -> Fx {
 /// `Msg::ModeLock`, whether or not anything would be lost (its file case is inside it).
 fn lock_asks(view: &View<'_>) -> bool {
     // A Create flow whose keys are kept nowhere (`lock_ends_create`) and a vault that would lose
-    // changes (`lock_would_lose`): what the states name in `Holds::asks_first`. A held key alone
-    // does not ask (the session owner's `asks_first` is none for it).
+    // changes (`lock_would_lose`): what the states name in `Holds::asks_first`. Open: no state
+    // sets it yet (the Create flow is a skeleton, no vault holds changes), so this is false
+    // everywhere until they do. A held key alone does not ask (the session owner's
+    // `asks_first` is none for it).
     let loses = view.facts.holds.asks_first.is_some();
     // Open: an open vault with unsealed changes, unsaved keys or wallets (`main`'s `unsaved_now`
     // and `vaults.open`, `idle.rs:228`): the vaults owner lists no open vault and no change count

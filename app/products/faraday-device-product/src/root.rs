@@ -1,5 +1,5 @@
 use faraday_bip::keys::Network;
-use faraday_kernel::{Carried, Facts, Mode, Public, Show, View};
+use faraday_kernel::{Carried, Facts, FrameSheet, Mode, Public, Show, View};
 use faraday_organisms::Ui;
 use faraday_port::event::{Input, Key};
 use faraday_runtime::{Addr, Nothing, Root, Stream, Tops};
@@ -77,6 +77,13 @@ impl Root for Device {
         let home_shown = app.frame().sheets().is_empty()
             && app.frame().nav().shown() == Page::Device(faraday_device::Page::Home);
         let home = |m| Addr::App(Msg::Device(faraday_device::Msg::Home(m)));
+        // The idle warning takes the next key and puts itself away, and the key does nothing
+        // else (06 gates table; `main`'s `put_away_idle_warning`).
+        if warning_takes(app.frame().sheets().first(), input) {
+            return Some(Addr::App(Msg::Device(faraday_device::Msg::Power(
+                faraday_power::Msg::Press(faraday_power::Press::Away),
+            ))));
+        }
         // Typing on Set the time goes to its fields (06 §4.3), and Back to Settings: while no
         // sheet is up, since Back goes first to the top sheet of the frame's stack.
         let set_time = app.frame().sheets().is_empty()
@@ -148,9 +155,36 @@ impl Root for Device {
     }
 }
 
+/// Whether the idle warning on top of the frame's stack takes this input: every key, and Back
+/// and Forward. The sheet is the top layer, so no press behind it is met.
+fn warning_takes(top: Option<&FrameSheet>, input: &Input) -> bool {
+    top == Some(&FrameSheet::IdleWarn)
+        && matches!(input, Input::Key(_) | Input::Back | Input::Forward)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Invariant: The idle warning takes every key, Back and Forward and puts itself away, and no input takes a sheet that is not the warning.
+    /// Regression: Forward or a letter navigates the page under the warning while the warning stays up saying "Locking soon".
+    /// Owner: app
+    /// Holds: main `lib.rs:1186-1270` (each input calls `put_away_idle_warning`).
+    #[test]
+    fn the_idle_warning_takes_every_key_and_puts_itself_away() {
+        let warn = Some(&FrameSheet::IdleWarn);
+        for input in [
+            Input::Key(Key::Char('a')),
+            Input::Key(Key::Enter),
+            Input::Key(Key::Tab),
+            Input::Back,
+            Input::Forward,
+        ] {
+            assert!(warning_takes(warn, &input));
+            assert!(!warning_takes(Some(&FrameSheet::Power), &input));
+            assert!(!warning_takes(None, &input));
+        }
+    }
 
     /// Invariant: Settings' Lock and Power off buttons reach the power feature, which asks first, and every other Settings press stays with the settings owner.
     /// Regression: Lock on Settings locks with no question, or Power off does nothing because the settings owner takes a press that is not its own.

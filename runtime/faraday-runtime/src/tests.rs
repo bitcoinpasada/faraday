@@ -689,6 +689,19 @@ fn the_process_stays_not_clean_once_a_secret_was_typed() {
     assert!(!runtime.facts.facts.clean);
 }
 
+/// Invariant: What the top states hold is told to the features as it is now: it rises with a typed secret and falls when it is let go, while the process stays not clean.
+/// Regression: The held fact is latched like the clean marker, so the idle lock and the Lock sheet read a secret that is gone.
+/// Owner: runtime
+#[test]
+fn what_is_held_falls_when_it_is_let_go_and_clean_does_not_return() {
+    let mut runtime = started(Device::new());
+    let _ = send(&mut runtime, Addr::App(Msg::Typed(true)));
+    assert!(runtime.facts.facts.holds.typed);
+    let _ = send(&mut runtime, Addr::App(Msg::Typed(false)));
+    assert!(!runtime.facts.facts.holds.typed);
+    assert!(!runtime.facts.facts.clean);
+}
+
 /// Invariant: A second `Start` in a process is dropped and builds nothing.
 /// Regression: Building the model again at a second `Start` drops what the person has open.
 /// Owner: runtime
