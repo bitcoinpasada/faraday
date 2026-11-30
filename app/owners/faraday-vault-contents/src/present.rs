@@ -1,20 +1,395 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_present::Present;
+use faraday_keys::vault::{RecordView, VaultId};
+use faraday_organisms::content::{Block, Content};
+use faraday_organisms::{
+    ButtonModel, CautionModel, CautionSize, FieldModel, Offered, RowModel, Shown, Style,
+};
+use faraday_present::{Present, offer};
+use faraday_strings::Strings;
+use faraday_text::Text;
+use faraday_vault::records::{field, kind};
 
-use crate::{Model, Refusal, State, VaultContents};
+use crate::kinds;
+use crate::msg::Secret;
+use crate::{Model, Msg, Press, Refusal, State, VaultContents};
 
 impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Line {
-        todo!()
+        match *self {}
     }
 }
 
 impl Refused for Refusal {}
 
+fn gate(state: &State, view: &View<'_>, press: Press) -> Offered<Press> {
+    offer::<Press, VaultContents>(state, &Msg::Press(press.clone()), press, view)
+}
+
+fn button<'s>(
+    state: &State,
+    view: &View<'_>,
+    label: &'static str,
+    style: Style,
+    press: Press,
+) -> ButtonModel<'s, Press> {
+    ButtonModel {
+        label: Shown::plain(label),
+        style,
+        offered: gate(state, view, press),
+        chosen: false,
+        icon: None,
+    }
+}
+
+fn row<'s>(
+    state: &State,
+    view: &View<'_>,
+    headline: Text,
+    supporting: Text,
+    press: Press,
+    chosen: bool,
+) -> RowModel<'s, Press> {
+    RowModel {
+        headline: Shown::made(headline),
+        supporting: Shown::made(supporting),
+        trailing: None,
+        offered: gate(state, view, press),
+        chosen,
+        whole: false,
+        chevron: false,
+    }
+}
+
 impl Present for VaultContents {
     type Model<'s> = Model<'s>;
 
-    fn present<'s>(_state: &'s State, _view: &View<'s>, _show: &Show<'s>) -> Model<'s> {
-        todo!()
+    fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
+        let s = show.strings();
+        let mut blocks = Vec::new();
+        let Some(id) = state.shown() else {
+            blocks.push(Block::Heading(Shown::plain(s.vault_no_vault_is_open)));
+            blocks.push(Block::Buttons(vec![button(
+                state,
+                view,
+                s.vault_back,
+                Style::Text,
+                Press::Back,
+            )]));
+            return Model(Content(blocks));
+        };
+        let p = &state.place;
+        if p.each.len() > 1 {
+            let tabs = p
+                .each
+                .iter()
+                .enumerate()
+                .map(|(i, (_, name))| {
+                    row(
+                        state,
+                        view,
+                        name.clone(),
+                        Text::of(""),
+                        Press::Tab(i),
+                        i == p.at,
+                    )
+                })
+                .collect();
+            blocks.push(Block::Rows(tabs));
+        }
+        blocks.push(Block::Heading(Shown::made(
+            p.each.get(p.at).map(|e| e.1.clone()).unwrap_or_default(),
+        )));
+        head(view, id, s, &mut blocks);
+        match p.item {
+            Some(i) => item(state, view, id, i, s, &mut blocks),
+            None => list(state, view, id, s, &mut blocks),
+        }
+        blocks.push(Block::Buttons(vec![button(
+            state,
+            view,
+            s.vault_back,
+            Style::Text,
+            Press::Back,
+        )]));
+        Model(Content(blocks))
     }
+}
+
+/// Why the vault is read-only, and how many of its items this device could not read.
+fn head(view: &View<'_>, id: VaultId, s: &'static Strings, blocks: &mut Vec<Block<'_, Press>>) {
+    let store = view.vaults.open();
+    if let Some(why) = store.read_only(id) {
+        let line = match why {
+            faraday_vault::kdbx::items::ReadOnly::Newer(_) => s.vault_read_only_newer,
+            faraday_vault::kdbx::items::ReadOnly::Ambiguous(_) => s.vault_read_only_settings,
+        };
+        blocks.push(Block::Caution(CautionModel {
+            text: Shown::plain(line),
+            size: CautionSize::Body,
+        }));
+    }
+    let unread = store.unreadable(id);
+    if !unread.is_empty() {
+        blocks.push(Block::Heading(Shown::made(Text::fill(
+            s.vault_not_read,
+            &[&Text::num(unread.len() as u64)],
+        ))));
+        let rows = unread
+            .iter()
+            .map(|u| RowModel {
+                headline: Shown::made(Text::of(u.title.as_str())),
+                supporting: Shown::plain(""),
+                trailing: None,
+                offered: Offered::No,
+                chosen: false,
+                whole: false,
+                chevron: false,
+            })
+            .collect();
+        blocks.push(Block::Rows(rows));
+    }
+}
+
+/// The kinds the vault holds, the search box and the records of the kind chosen.
+fn list<'s>(
+    state: &'s State,
+    view: &View<'s>,
+    id: VaultId,
+    s: &'static Strings,
+    blocks: &mut Vec<Block<'s, Press>>,
+) {
+    let store = view.vaults.open();
+    let p = &state.place;
+    // A kind is listed only when it holds something or is the one chosen (`screen.rs:2086-2112`).
+    let kinds_shown = (0..kinds::KINDS.len())
+        .filter_map(|k| {
+            let n = kinds::count(store, id, k);
+            (n > 0 || k == p.category).then(|| {
+                row(
+                    state,
+                    view,
+                    Text::of(kinds::name(s, k)),
+                    Text::formatted(format_args!("{n}")),
+                    Press::Kind(k),
+                    k == p.category,
+                )
+            })
+        })
+        .collect();
+    blocks.push(Block::Rows(kinds_shown));
+    if kinds::searchable(p.category) {
+        blocks.push(Block::Field(FieldModel {
+            label: Some(Shown::plain(match p.category {
+                1 => s.vault_search_wallets,
+                2 => s.vault_search_entries,
+                _ => s.vault_search_gpg_keys,
+            })),
+            text: Shown::plain(&p.query),
+            focused: p.typing,
+            error: None,
+            offered: gate(state, view, Press::Search),
+        }));
+        if !p.query.is_empty() {
+            blocks.push(Block::Buttons(vec![button(
+                state,
+                view,
+                s.vault_search_clear,
+                Style::Text,
+                Press::SearchClear,
+            )]));
+        }
+    }
+    let found = kinds::items(store, id, p.category, p.query.as_str());
+    if found.is_empty() {
+        if !p.query.is_empty() {
+            blocks.push(Block::Heading(Shown::plain(s.vault_search_none)));
+        }
+        return;
+    }
+    let rows = found
+        .into_iter()
+        .filter_map(|i| {
+            let r = store.records(id).get(i)?;
+            let (title, line) = heading(state, r, i, s);
+            Some(row(state, view, title, line, Press::Item(i), false))
+        })
+        .collect();
+    blocks.push(Block::Rows(rows));
+}
+
+/// An item's title and its line, from public fields only: a note's text is a secret and is not
+/// drawn in a list, whatever `main` did (`screen.rs:1549`).
+fn heading(state: &State, r: RecordView<'_>, i: usize, s: &'static Strings) -> (Text, Text) {
+    match r.kind() {
+        kind::KEY => {
+            let known = state.place.found.of(i);
+            let title = known.map_or_else(|| Text::of(s.vault_key), |k| k.1.clone());
+            let mut line = known
+                .and_then(|k| k.2)
+                .map(|n| Text::fill(s.vault_words_n, &[&Text::num(n as u64)]))
+                .unwrap_or_else(|| Text::of(s.vault_master_seed));
+            let label = r.public_text(field::KEY_LABEL).unwrap_or("");
+            if !label.is_empty() {
+                line.push_str(" · ");
+                line.push_str(label);
+            }
+            if !r.loads_at_unlock() {
+                line.push_str(" · ");
+                line.push_str(s.vault_not_loaded_at_unlock_inline);
+            }
+            (title, line)
+        }
+        kind::WALLET | kind::WALLET_SHARE => {
+            let name = kinds::public_title(r)
+                .filter(|n| !n.is_empty())
+                .unwrap_or(s.vault_wallet);
+            let mut line = Text::of(s.vault_wallet);
+            if r.kind() == kind::WALLET && !r.loads_at_unlock() {
+                line.push_str(" · ");
+                line.push_str(s.vault_not_loaded_at_unlock_inline);
+            }
+            (Text::of(name), line)
+        }
+        kind::ENTRY => {
+            let mut parts = Vec::new();
+            if r.has(field::PASSWORD) {
+                parts.push(s.vault_password);
+            }
+            if r.has(field::TOTP) {
+                parts.push(s.vault_totp);
+            }
+            if parts.is_empty() {
+                parts.push(s.vault_entry);
+            }
+            (
+                Text::of(
+                    kinds::public_title(r)
+                        .filter(|t| !t.is_empty())
+                        .unwrap_or(s.vault_entry),
+                ),
+                Text::joined(&parts, " · "),
+            )
+        }
+        kind::NOTE => (Text::of(s.vault_note), Text::of("")),
+        kind::GPG => (
+            Text::of(kinds::public_title(r).unwrap_or(s.vault_gpg_key)),
+            Text::of(s.vault_gpg_key),
+        ),
+        kind::SECURE_BOOT => (Text::of(s.vault_secure_boot), Text::of("")),
+        _ => (Text::of(s.vault_key), Text::of("")),
+    }
+}
+
+/// The secrets a record of this kind keeps behind an eye, and the label of each.
+fn eyes(r: RecordView<'_>, s: &'static Strings) -> Vec<(Secret, &'static str)> {
+    let mut out = Vec::new();
+    let mut add = |has: bool, which: Secret, label: &'static str| {
+        if has {
+            out.push((which, label));
+        }
+    };
+    match r.kind() {
+        kind::KEY => {
+            add(r.has(field::KEY), Secret::Words, s.vault_words);
+            add(
+                r.has(field::KEY_PASSPHRASE),
+                Secret::Passphrase,
+                s.vault_passphrase,
+            );
+        }
+        kind::PASSPHRASE => add(
+            r.has(field::PASSPHRASE),
+            Secret::Passphrase,
+            s.vault_passphrase,
+        ),
+        kind::NOTE => add(r.has(field::NOTE), Secret::Note, s.vault_note),
+        kind::ENTRY => {
+            add(r.has(field::PASSWORD), Secret::Password, s.vault_password);
+            add(r.has(field::NOTES), Secret::EntryNotes, s.vault_notes);
+            add(r.has(field::TOTP), Secret::Totp, s.vault_totp_secret);
+        }
+        _ => {}
+    }
+    out
+}
+
+/// The dots a secret is hidden behind: always the same, whatever the secret's length.
+const DOTS: &str = "••••••••••••••••••••••••";
+
+/// A record's page: its public facts, and its secrets behind an eye. A secret is drawn only here,
+/// for the selected record, and never while a form, a prompt, saving or signing is up.
+fn item<'s>(
+    state: &'s State,
+    view: &View<'s>,
+    id: VaultId,
+    i: usize,
+    s: &'static Strings,
+    blocks: &mut Vec<Block<'s, Press>>,
+) {
+    let store = view.vaults.open();
+    let Some(r) = store.records(id).get(i) else {
+        blocks.push(Block::Buttons(vec![button(
+            state,
+            view,
+            s.vault_back,
+            Style::Text,
+            Press::ItemBack,
+        )]));
+        return;
+    };
+    let (title, line) = heading(state, r, i, s);
+    blocks.push(Block::Heading(Shown::made(title)));
+    if !line.is_empty() {
+        blocks.push(Block::Heading(Shown::made(line)));
+    }
+    let mut fact = |label: &'static str, value: Option<&str>, mono: bool| {
+        if let Some(v) = value.filter(|v| !v.is_empty()) {
+            blocks.push(Block::Fact {
+                label: Shown::plain(label),
+                value: Shown::made(Text::of(v)),
+                mono,
+            });
+        }
+    };
+    match r.kind() {
+        kind::ENTRY => {
+            fact(s.vault_username, r.public_text(field::USERNAME), false);
+            fact(s.vault_url, r.public_text(field::URL), false);
+        }
+        kind::WALLET => fact(s.vault_wallet, r.public_text(field::WALLET), true),
+        kind::SHEET => fact(s.vault_note, r.public_text(field::SHEET), true),
+        _ => {}
+    }
+    let allowed = state.secrets_allowed(i);
+    for (which, label) in eyes(r, s) {
+        let text = allowed.then(|| state.secrets.text(id, i, which)).flatten();
+        blocks.push(Block::Fact {
+            label: Shown::plain(label),
+            value: match text {
+                Some(t) => Shown::secret(t.as_str()),
+                None => Shown::plain(DOTS),
+            },
+            mono: true,
+        });
+        if allowed {
+            blocks.push(Block::Buttons(vec![button(
+                state,
+                view,
+                if text.is_some() {
+                    s.tip_hide
+                } else {
+                    s.tip_show
+                },
+                Style::Text,
+                Press::Eye(which),
+            )]));
+        }
+    }
+    blocks.push(Block::Buttons(vec![button(
+        state,
+        view,
+        s.vault_back,
+        Style::Text,
+        Press::ItemBack,
+    )]));
 }

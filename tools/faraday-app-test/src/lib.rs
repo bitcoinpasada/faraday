@@ -268,6 +268,13 @@ impl TestView {
         self
     }
 
+    /// The vaults the view reads: the composite's state, or a stand-in holding open vaults.
+    #[must_use]
+    pub fn with_vaults(mut self, vaults: Box<dyn vaults::Read>) -> Self {
+        self.vaults = vaults;
+        self
+    }
+
     /// The self-test has passed: a key may be loaded (`may_load_keys`).
     #[must_use]
     pub fn with_selftest_passed(mut self) -> Self {

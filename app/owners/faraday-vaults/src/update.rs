@@ -2,6 +2,7 @@ use faraday_kernel::vaults::{self, Change};
 use faraday_kernel::{AnyChange, ChangeId, Done, Owner};
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, Route, View, route};
 use faraday_vault::records::kind;
+use faraday_vault_contents::VaultContents;
 use faraday_vault_list::VaultList;
 use faraday_vault_unlock::VaultUnlock;
 
@@ -33,23 +34,15 @@ impl Feature for Vaults {
                 route::<VaultUnlock>(&mut state.unlock, m, cx).lift(Msg::Unlock, unlock_out)
             }
             Msg::Made(made) => made_vault(state, *made, cx),
-            Msg::OpenFile(file, name) => Self::update(
-                state,
-                Msg::Unlock(faraday_vault_unlock::Msg::Open(
-                    faraday_vault_unlock::Open {
-                        file,
-                        name,
-                        made: false,
-                        parts: None,
-                    },
-                )),
-                cx,
-            ),
+            Msg::OpenFile(file, name) => open_file(state, file, name, cx),
+            Msg::Contents(m) => {
+                route::<VaultContents>(&mut state.contents, m, cx).lift(Msg::Contents, contents_out)
+            }
             Msg::Opened(opened) => kept(state, *opened, cx),
             Msg::Removed => Effects::none(),
             // The other children's messages are theirs to fill: inside a vault, the seal,
             // one-time codes and GPG keys.
-            Msg::Contents(_) | Msg::Seal(_) | Msg::Totp(_) | Msg::Gpg(_) => Effects::none(),
+            Msg::Seal(_) | Msg::Totp(_) | Msg::Gpg(_) => Effects::none(),
         }
     }
 
@@ -57,7 +50,9 @@ impl Feature for Vaults {
         let list = VaultList::notice(&mut state.list, notice, cx).lift(Msg::List, list_out);
         let unlock =
             VaultUnlock::notice(&mut state.unlock, notice, cx).lift(Msg::Unlock, unlock_out);
-        list.and(unlock)
+        let contents = VaultContents::notice(&mut state.contents, notice, cx)
+            .lift(Msg::Contents, contents_out);
+        list.and(unlock).and(contents)
     }
 
     fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
@@ -154,6 +149,8 @@ fn kept(
             // Nothing of the passphrase or the key file is remembered, and the key file's copy
             // in Files is gone.
             let fx = Vaults::update(state, Msg::Unlock(faraday_vault_unlock::Msg::Kept), cx);
+            // The vault kept is shown: Unlock ends in its contents (`mod.rs:1212`).
+            let fx = fx.and(show_contents(state, cx));
             match key_file {
                 Some(key) => fx.change(faraday_kernel::session::RemoveFile(key), false, |_, _| {
                     Msg::Removed
@@ -206,4 +203,44 @@ pub(crate) fn keep(
         parents: Vec::new(),
     });
     Ok(key_file)
+}
+
+/// The vault open last has its tab and its page up.
+fn show_contents(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some(open) = state.open.each().last() else {
+        return Effects::none();
+    };
+    let msg = faraday_vault_contents::Msg::Open(open.id, open.file.clone());
+    Vaults::update(state, Msg::Contents(msg), cx)
+}
+
+/// A vault file of the list is opened: the contents of the vault already open from it, else
+/// Unlock.
+fn open_file(
+    state: &mut State,
+    file: faraday_kernel::FileId,
+    name: faraday_text::Text,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    if let Some(open) = state.open.each().iter().find(|o| o.file == name) {
+        let msg = faraday_vault_contents::Msg::Show(open.id);
+        return Vaults::update(state, Msg::Contents(msg), cx);
+    }
+    Vaults::update(
+        state,
+        Msg::Unlock(faraday_vault_unlock::Msg::Open(
+            faraday_vault_unlock::Open {
+                file,
+                name,
+                made: false,
+                parts: None,
+            },
+        )),
+        cx,
+    )
+}
+
+/// What the contents page tells its parent: nothing yet.
+fn contents_out(out: faraday_vault_contents::Out) -> Route<Msg, Out> {
+    match out {}
 }

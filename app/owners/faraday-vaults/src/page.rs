@@ -10,6 +10,9 @@ impl faraday_present::Page for Vaults {
             Model::List(list) => ui.within(Press::List, |ui| {
                 faraday_vault_list::VaultList::draw(list, ui);
             }),
+            Model::Contents(contents) => ui.within(Press::Contents, |ui| {
+                faraday_vault_contents::VaultContents::draw(contents, ui);
+            }),
             Model::Unlock(unlock) => ui.within(Press::Unlock, |ui| {
                 faraday_vault_unlock::VaultUnlock::draw(unlock, ui);
             }),

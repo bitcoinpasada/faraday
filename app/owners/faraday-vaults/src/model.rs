@@ -1,11 +1,12 @@
 use core::marker::PhantomData;
 
 /// What `present` works out for the screen (04 §2): Unlock's page while a vault is picked to
-/// unlock (the list's Open, or a vault just made, F301), else the list's page, which Create is
+/// unlock (the list's Open, or a vault just made, F301), else the contents of the vault open, else the list's page, which Create is
 /// part of; the other children's pages come with their tickets.
 pub enum Model<'s> {
     List(faraday_vault_list::Model<'s>),
     Unlock(faraday_vault_unlock::Model<'s>),
+    Contents(faraday_vault_contents::Model<'s>),
 }
 
 /// The vault area's sheets over a page, as 06 §4.2's `Over::Vaults` holds them.

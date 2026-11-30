@@ -62,7 +62,7 @@ pub struct State {
     #[lock(kept)]
     pub(crate) unlock: faraday_vault_unlock::State,
     #[lock(kept)]
-    contents: faraday_vault_contents::State,
+    pub(crate) contents: faraday_vault_contents::State,
     #[lock(kept)]
     seal: faraday_vault_seal::State,
     #[lock(kept)]
@@ -98,7 +98,7 @@ impl vaults::Read for State {
     }
 
     fn current(&self) -> Option<VaultId> {
-        None
+        self.contents.current()
     }
 
     fn edits(&self) -> Edits {

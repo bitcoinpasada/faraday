@@ -36,7 +36,7 @@ impl From<Press> for Msg {
         match press {
             Press::List(p) => Msg::List(p.into()),
             Press::Unlock(p) => Msg::Unlock(p.into()),
-            Press::Contents(p) => match p {},
+            Press::Contents(p) => Msg::Contents(p.into()),
             Press::Seal(p) => match p {},
             Press::Totp(p) => match p {},
             Press::Gpg(p) => match p {},

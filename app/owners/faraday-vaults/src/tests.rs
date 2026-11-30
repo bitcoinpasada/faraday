@@ -163,6 +163,54 @@ fn the_same_vault_from_another_copy_is_refused() {
     assert!(state.open.store.vault_id(state.open.each()[0].id).is_some());
 }
 
+/// Invariant: a vault Unlock kept ends on its contents page, View contents on a vault already open shows it again instead of asking for its passphrase, and a lock leaves no page and no current vault.
+/// Regression: an opened vault showed the list again with no way into its records, or View contents asked a second passphrase of a vault already open.
+/// Owner: app
+#[test]
+fn an_opened_vault_shows_its_contents_and_a_lock_ends_them() {
+    use faraday_kernel::{AtLock, FileId};
+    use faraday_keys::job::StretchJob;
+    use faraday_text::secret::SecretText;
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let opened = faraday_vault_unlock::Opened {
+        stretched: StretchJob::open(made_file(), SecretText::of("abc"))
+            .run(faraday_app_test::test_compute()),
+        file: FileId::minted(1),
+        name: Text::of("a.kdbx"),
+        key_file: None,
+    };
+    let _ = seen(Vaults::update(
+        &mut state,
+        Msg::Opened(Box::new(opened)),
+        &cx,
+    ));
+    assert!(state.contents.is_up());
+    assert_eq!(
+        vaults::Read::current(&state),
+        state.open.each().first().map(|o| o.id)
+    );
+    // Back leaves the page; opening the same file shows it, with no Unlock between.
+    let _ = seen(Vaults::update(
+        &mut state,
+        Msg::Contents(faraday_vault_contents::Msg::Press(
+            faraday_vault_contents::Press::Back,
+        )),
+        &cx,
+    ));
+    assert!(!state.contents.is_up());
+    let _ = seen(Vaults::update(
+        &mut state,
+        Msg::OpenFile(FileId::minted(1), Text::of("a.kdbx")),
+        &cx,
+    ));
+    assert!(state.contents.is_up() && state.unlock.picked().is_none());
+    state.at_lock();
+    assert!(!state.contents.is_up());
+    assert!(vaults::Read::current(&state).is_none());
+}
+
 /// A Light vault, made for the tests that open one.
 fn made_file() -> Vec<u8> {
     use faraday_crypto::Zeroizing;

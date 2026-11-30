@@ -1,13 +1,197 @@
-use faraday_kernel::AtLock;
+use faraday_kernel::{AtLock, Holds};
+use faraday_keys::session::Part;
+use faraday_keys::vault::VaultId;
+use faraday_text::Text;
+use faraday_text::secret::SecretText;
+use faraday_vault::records::{field, kind};
 
+use crate::msg::Secret;
+
+/// Where a person is inside the vaults open: which vault, which kind, which item, what is typed
+/// in the search box. Nothing here is a secret; a lock leaves none of it.
+#[derive(Default)]
+pub struct Place {
+    /// The vaults open, in the order they opened, with the name each shows.
+    pub(crate) each: Vec<(VaultId, Text)>,
+    /// The vault shown: an index of `each`.
+    pub(crate) at: usize,
+    /// The page is up.
+    pub(crate) up: bool,
+    /// The kind chosen, an index of `crate::kinds::KINDS`.
+    pub(crate) category: usize,
+    /// The record whose page is up, an index into the vault's records.
+    pub(crate) item: Option<usize>,
+    /// The search box's text and whether typing goes to it.
+    pub(crate) query: Text,
+    pub(crate) typing: bool,
+    /// What a form, a prompt, a saving panel or a signing page puts over the item: while it is
+    /// up no secret is on show (`area.rs:1258-1271`).
+    pub(crate) aside: bool,
+    /// What costly work found about the shown vault's records, for the frame.
+    pub(crate) found: Found,
+}
+
+/// The fingerprint and word count of each key record of one vault at one version of it.
+#[derive(Default)]
+pub(crate) struct Found {
+    pub(crate) vault: Option<(VaultId, u64)>,
+    pub(crate) keys: Vec<(usize, Text, Option<usize>)>,
+}
+
+impl Found {
+    pub(crate) fn of(&self, i: usize) -> Option<&(usize, Text, Option<usize>)> {
+        self.keys.iter().find(|k| k.0 == i)
+    }
+}
+
+impl AtLock for Place {
+    fn holds(&self) -> Holds {
+        Holds {
+            kept: false,
+            typed: false,
+            session: false,
+            asks_first: None,
+        }
+    }
+
+    fn hide(&mut self) {}
+
+    fn at_lock(&mut self) {
+        *self = Place::default();
+    }
+}
+
+/// One secret on show: the record it is of, which of its secrets, and the text, held while it is
+/// shown and wiped when it is hidden (F195).
+pub(crate) struct Shown {
+    pub(crate) vault: VaultId,
+    pub(crate) record: usize,
+    pub(crate) which: Secret,
+    pub(crate) text: SecretText,
+}
+
+/// The secrets on show, never more than the selected record's own.
+#[derive(Default)]
+pub struct Secrets {
+    pub(crate) shown: Vec<Shown>,
+}
+
+impl Secrets {
+    /// Whether any secret is on show.
+    pub fn any(&self) -> bool {
+        !self.shown.is_empty()
+    }
+
+    /// Whether this secret of this record is on show.
+    pub(crate) fn is_shown(&self, vault: VaultId, record: usize, which: Secret) -> bool {
+        self.shown
+            .iter()
+            .any(|s| s.vault == vault && s.record == record && s.which == which)
+    }
+
+    pub(crate) fn text(&self, vault: VaultId, record: usize, which: Secret) -> Option<&SecretText> {
+        self.shown
+            .iter()
+            .find(|s| s.vault == vault && s.record == record && s.which == which)
+            .map(|s| &s.text)
+    }
+
+    /// Every one hidden: each text is wiped as it drops.
+    pub(crate) fn drop_all(&mut self) {
+        self.shown.clear();
+    }
+}
+
+impl AtLock for Secrets {
+    fn holds(&self) -> Holds {
+        Holds {
+            kept: false,
+            typed: self.any(),
+            session: false,
+            asks_first: None,
+        }
+    }
+
+    fn hide(&mut self) {
+        self.drop_all();
+    }
+
+    fn at_lock(&mut self) {
+        self.drop_all();
+    }
+}
+
+impl Secret {
+    /// The field of a record of kind `k` this secret is, and the part a reveal names for it.
+    pub(crate) fn of(self, k: u8) -> Option<(u8, Part)> {
+        Some(match (k, self) {
+            (kind::KEY, Secret::Words) => (field::KEY, Part::Words),
+            (kind::KEY, Secret::Passphrase) => (field::KEY_PASSPHRASE, Part::Passphrase),
+            (kind::PASSPHRASE, Secret::Passphrase) => (field::PASSPHRASE, Part::Passphrase),
+            (kind::NOTE, Secret::Note) => (field::NOTE, Part::Note),
+            (kind::ENTRY, Secret::Password) => (field::PASSWORD, Part::Password),
+            (kind::ENTRY, Secret::EntryNotes) => (field::NOTES, Part::EntryNotes),
+            (kind::ENTRY, Secret::Totp) => (field::TOTP, Part::Totp),
+            _ => return None,
+        })
+    }
+}
+
+/// What the contents page holds: where the person is, and the secrets on show. A lock wipes both.
 #[derive(AtLock)]
 pub struct State {
-    #[lock(public)]
-    skeleton: (),
+    #[lock(kept)]
+    pub(crate) place: Place,
+    #[lock(kept)]
+    pub(crate) secrets: Secrets,
 }
 
 impl State {
     pub(crate) fn new() -> State {
-        State { skeleton: () }
+        State {
+            place: Place::default(),
+            secrets: Secrets::default(),
+        }
+    }
+
+    /// Whether the page is up and the vault it shows.
+    pub fn shown(&self) -> Option<VaultId> {
+        let p = &self.place;
+        if p.up {
+            p.each.get(p.at).map(|e| e.0)
+        } else {
+            None
+        }
+    }
+
+    /// Whether the contents page is up.
+    pub fn is_up(&self) -> bool {
+        self.place.up && !self.place.each.is_empty()
+    }
+
+    /// The vault the next record goes to: the one shown.
+    pub fn current(&self) -> Option<VaultId> {
+        self.place.each.get(self.place.at).map(|e| e.0)
+    }
+
+    /// Whether a secret is on show (for a test and the Lock sheet).
+    pub fn holds_a_secret(&self) -> bool {
+        self.secrets.any()
+    }
+
+    /// A form, a prompt, a saving panel or signing is up over the item: the page shows no secret.
+    /// The page that opens one calls this when it is built; until then only a test does.
+    #[cfg(test)]
+    pub(crate) fn set_aside(&mut self, aside: bool) {
+        self.place.aside = aside;
+        if aside {
+            self.secrets.drop_all();
+        }
+    }
+
+    /// Whether a secret of record `i` of the vault shown may be on show now: the page is up on
+    /// that record's own page and nothing is put over it.
+    pub(crate) fn secrets_allowed(&self, record: usize) -> bool {
+        self.is_up() && self.place.item == Some(record) && !self.place.aside
     }
 }

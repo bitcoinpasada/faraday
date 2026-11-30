@@ -24,6 +24,14 @@ impl Present for Vaults {
                 show,
             ));
         }
+        // The open vault's contents, once Unlock has kept it or View contents opened it.
+        if state.contents.is_up() {
+            return Model::Contents(faraday_vault_contents::VaultContents::present(
+                &state.contents,
+                view,
+                show,
+            ));
+        }
         Model::List(faraday_vault_list::VaultList::present(
             &state.list,
             view,
