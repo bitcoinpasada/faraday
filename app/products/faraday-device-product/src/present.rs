@@ -409,6 +409,7 @@ mod tests {
         assert_eq!(settings_from(1024, 600, 170), ("rail", true));
         assert_eq!(settings_from(1280, 800, 160), ("sidebar", true));
         assert_eq!(settings_from(500, 400, 96), ("rail", true));
+        assert_eq!(settings_from(400, 500, 160), ("rail", true));
         assert_eq!(settings_from(500, 400, 160), ("menu", true));
         assert_eq!(settings_from(480, 640, 286), ("menu", true));
         // A phone-size window has the bar and no rail; its Settings is the ⋮ menu's.

@@ -618,6 +618,10 @@ The target's room (F202): the count of targets assumes the room `faraday_devices
 
 **Open:** a device held back panics when it is announced, because the code's draw waits for the session's changes (`todo!()`), so a keyboard plugged in after start panics before its notice shows; no root resolves where a held device's press landed into `Msg::Hit`, sends `Msg::Aimed` or `Msg::Room`, so no pointer or touchscreen can be let in by targets and no target is drawn at its place; main's quiet Enter, which lets a lone pointer in from a trusted keyboard once the line was drawn and the keyboard was quiet, is not ported and the sheet does not mention it; the list of what was plugged in at start shows as a toast, not as a notice that stays.
 
+Built: the device frame presents the navigation by the window's size (`faraday_templates::screen::nav_of`, `main`'s `Nav::of`): the rail on a medium or expanded window and on a low one that is not compact and short, with Settings under its divider; the sidebar on a large window that is not low, Settings its last tab; the bar on a compact window that is not short or low; on a compact short window Home is the Pi's menu of places (Settings among them, `faraday_home::small_panel`). Every one of them opens Settings by `AppPress::Open`.
+
+**Open:** the sidebar's Scan is drawn dimmed and takes no press, and the rail has no Scan button, because the device app has no Scan press; the sidebar's lock tag (what holds the idle lock) and the rail's foot (Lock, Power off) are not presented.
+
 ## 8. The tour root
 
 The tour root builds any of the three product crates' models over the tour root's fixture
