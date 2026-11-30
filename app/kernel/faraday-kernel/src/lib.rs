@@ -29,7 +29,7 @@ pub mod __private {
 }
 
 pub use cx::{
-    Clock, Ctx, Derived, Downloads, Edits, Facts, FactsChanged, Handout, Memo, Mode, NoteUp,
+    Clock, Ctx, Derived, Downloads, Edits, Facts, FactsChanged, Handout, Memo, Mode, Modes, NoteUp,
     PracticeSamples, Running, SelfTest, Show, Slot, Started, Sticks, SystemFacts, View,
 };
 pub use effects::{
@@ -41,7 +41,7 @@ pub use flow::{
     Back, CancelOffer, Ending, Flow, FlowFx, FlowMsg, FlowRefusal, StepFlow, Steps, Width,
 };
 pub use handle::{FileId, Gate, KeyId, SampleAsk, ScanFor, Ticket, Tool, Waiting, WalletId};
-pub use lock::{AtLock, Carried, CarryName, CarryValue, FileBox, Holds, Loss};
+pub use lock::{AtLock, Carried, CarryName, CarryValue, FileBox, Holds, Loss, MOVED, Moved};
 pub use message::{Message, Never, Public};
 pub use nav::{Frame, FrameSheet, Holder, Nav};
 pub use shared::{AnyChange, Change, ChangeId, Done, Owner, session, settings, vaults};

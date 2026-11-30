@@ -151,19 +151,13 @@ fn card<'s>(state: &State, view: &View<'s>, show: &Show<'s>, p: Part) -> Content
     Content(blocks)
 }
 
-/// The modes this product offers, from S9: a Practice and no Mainnet online, a Mainnet and no
-/// Practice on the device.
-fn offered(online: bool) -> [ModeAsked; 4] {
-    [
-        if online {
-            ModeAsked::Practice
-        } else {
-            ModeAsked::Mainnet
-        },
-        ModeAsked::Testnet,
-        ModeAsked::Signet,
-        ModeAsked::Regtest,
-    ]
+/// The modes this product offers, from S9, as `Mode::offered` gives them, in the order of
+/// `Mode::index`.
+fn offered(modes: faraday_kernel::Modes) -> Vec<ModeAsked> {
+    (0..=4u8)
+        .filter(|&i| modes.has(i))
+        .map(ModeAsked::of_index)
+        .collect()
 }
 
 fn mode_name(s: &Strings, m: ModeAsked) -> &'static str {
@@ -178,7 +172,7 @@ fn mode_name(s: &Strings, m: ModeAsked) -> &'static str {
 
 fn mode<'s>(view: &View<'s>, s: &Strings, blocks: &mut Vec<Block<'s, Press>>, state: &State) {
     let in_use = ModeAsked::of_index(view.mode.index());
-    let all = offered(view.mode.online);
+    let all = offered(view.mode.offered);
     let items = all
         .iter()
         .map(|&m| (Shown::plain(mode_name(s, m)), Press::ModeAsk(m)))

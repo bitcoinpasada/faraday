@@ -10,7 +10,7 @@ use faraday_crypto::work::{Compute, Hooks, Work};
 use faraday_kernel::shared;
 use faraday_kernel::{
     AskFor, ChangeFor, ChangeReply, Clock, Ctx, Effects, Facts, Fx, Job, JobKind, Memo, Message,
-    Mode, Note, Reply, Show, Started, View, ViewOrder, session, vaults,
+    Mode, Modes, Note, Reply, Show, Started, View, ViewOrder, session, vaults,
 };
 use faraday_keys::Keys;
 use faraday_port as port;
@@ -96,6 +96,7 @@ impl TestView {
                 practice: false,
                 online: false,
                 samples: None,
+                offered: Modes::new(&[1, 2, 3, 4]),
             },
         )
     }
@@ -111,6 +112,7 @@ impl TestView {
                 practice: true,
                 online: true,
                 samples: None,
+                offered: Modes::new(&[0, 2, 3, 4]),
             },
         )
     }

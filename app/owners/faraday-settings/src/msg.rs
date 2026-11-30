@@ -25,6 +25,9 @@ pub enum Msg {
     Enter,
     /// Escape on Set the time: the list of zones closes, else Back.
     Escape,
+    /// An empty session moves (`Top::ModeMove`, 05 §1.1): this mode (`Mode::index`) is the one the
+    /// next build starts in, with no Lock sheet.
+    Moved(u8),
     #[withheld]
     Given(ChangeId, AnyChange),
 }

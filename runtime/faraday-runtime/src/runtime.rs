@@ -45,6 +45,8 @@ pub struct Runtime<R: Root> {
     pub(crate) mode: Option<Mode>,
     /// How the scope's build began (§7.5).
     pub(crate) started: Started,
+    /// The lock under way is an empty session's move (§7.4).
+    pub(crate) moving: bool,
     /// The notes waiting and the one on show (04 §10).
     pub(crate) notes: Notes,
     /// What the runtime dropped or refused, for diagnostics; the most recent 64.
@@ -126,6 +128,7 @@ impl<R: Root> Runtime<R> {
             },
             mode: None,
             started: Started::Power,
+            moving: false,
             notes: Notes::new(),
             faults: Vec::new(),
             marks: Vec::new(),

@@ -60,6 +60,10 @@ enum Msg {
     End(End),
     /// A carry that holds an only copy, as the session puts (§7.6).
     Hold1,
+    /// The session's move to this mode (`Top::ModeMove`).
+    Move(u8),
+    /// The settings owner's mode moved to, as `Root::mode_moved` gives it.
+    Moved(u8),
 }
 
 impl Message for Msg {
@@ -260,6 +264,9 @@ impl<P: Place> Feature for Probe<P> {
 
     fn start(carried: &mut Carried, _cx: &Ctx<'_>) -> (ProbeState<P>, Effects<Msg, Top>) {
         log(format!("{}:start", P::NAME));
+        if _cx.view.started == faraday_kernel::Started::Moved {
+            log(format!("{}:started moved", P::NAME));
+        }
         if P::NAME == "app"
             && let Some(Token(token)) = carried.take::<Token>(TOKEN)
         {
@@ -347,6 +354,11 @@ impl<P: Place> Feature for Probe<P> {
             ))),
             Msg::Open => Effects::none().out(Top::Open),
             Msg::Lock(lock) => Effects::none().out(Top::Lock(lock)),
+            Msg::Move(mode) => Effects::none().out(Top::ModeMove(mode)),
+            Msg::Moved(mode) => {
+                log(format!("{name}:Moved({mode})"));
+                Effects::none()
+            }
             Msg::End(end) => Effects::none().out(Top::End(end)),
             Msg::Hold1 => {
                 state.only_copy = true;
@@ -437,6 +449,7 @@ macro_rules! test_root {
                     practice: false,
                     online: false,
                     samples: None,
+                    offered: faraday_kernel::Modes::new(&[1, 2]),
                 }
             }
 
@@ -458,6 +471,10 @@ macro_rules! test_root {
 
             fn fact(&self, _tops: &Tops<'_, Self>, _fact: Stream) -> Option<Addr<Self>> {
                 None
+            }
+
+            fn mode_moved(&self, mode: u8) -> Addr<Self> {
+                Addr::Settings(Msg::Moved(mode))
             }
 
             fn close_asked(&self) -> Option<Addr<Self>> {
@@ -1987,4 +2004,32 @@ fn a_scrolled_list_under_a_resting_pointer_says_what_it_moved() {
         last = now;
     }
     assert!(said >= 6, "frames that said what they moved: {said}");
+}
+
+/// Invariant: A move from the session to an offered mode gives the settings owner the mode, then locks, and the next build began as `Moved`; a move from any other part, to Practice or to a mode the product does not offer, locks nothing.
+/// Regression: A move lock begun at once drops the asker's answer unread; one that any part may begin, or that goes to a mode not offered, restarts the device where the person asked nothing.
+/// Owner: runtime
+#[test]
+fn a_move_from_the_session_locks_after_the_mode_is_given_and_the_next_build_began_moved() {
+    let mut runtime = started(Device::new());
+    let before = runtime.generation;
+    for (part, mode) in [(true, 2), (false, 0), (false, 3)] {
+        let addr = if part {
+            Addr::App(Msg::Move(mode))
+        } else {
+            Addr::Session(Msg::Move(mode))
+        };
+        send(&mut runtime, addr);
+        assert_eq!(runtime.generation, before);
+        assert_eq!(runtime.phase(), Phase::Running);
+    }
+    take_log();
+    send(&mut runtime, Addr::Session(Msg::Move(2)));
+    let log = take_log();
+    let at = |what: &str| log.iter().position(|line| line == what);
+    assert!(at("settings:Moved(2)") < at("settings:carry"));
+    assert!(at("settings:Moved(2)").is_some());
+    assert_eq!(runtime.generation, before + 1);
+    assert_eq!(runtime.started, faraday_kernel::Started::Moved);
+    assert!(log.contains(&"app:started moved".to_string()));
 }

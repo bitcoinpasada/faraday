@@ -83,6 +83,9 @@ pub enum Refusal {
     OtherBytes(Text),
     /// Signing is not available in this build.
     SigningUnavailable,
+    /// An empty session has moved to another network and the scope restarts in its mode (03
+    /// §7.4): no key, wallet or further move is taken until it has.
+    Moving,
     /// A file read as a secret was put in the Outbox without the person's hold (F129).
     SecretNotHeld,
 }

@@ -199,6 +199,15 @@ pub struct MarkChecked(pub WalletId);
 
 pub struct Follow(pub Network);
 
+/// `Follow`'s answer (03 §7.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Followed {
+    /// The network is of the session's kind: go on and send the change that takes it.
+    Same,
+    /// The session moves: the scope restarts in this network's mode (05 §1.1).
+    Moves(Network),
+}
+
 pub struct Sign {
     pub wallet: WalletId,
     pub psbt: Bytes,
@@ -283,7 +292,7 @@ pub enum Done {
     RemoveWallet(Result<(), Refusal>),
     RenameWallet(Result<(), Refusal>),
     MarkChecked(Result<(), Refusal>),
-    Follow(Result<(), Refusal>),
+    Follow(Result<Followed, Refusal>),
     Sign(Result<Signed, Refusal>),
     Draw(Result<Bytes, NoRandomness>),
     Seed(()),
@@ -306,7 +315,7 @@ change!(AddKept => Result<WalletId, Refusal>);
 change!(RemoveWallet => Result<(), Refusal>);
 change!(RenameWallet => Result<(), Refusal>);
 change!(MarkChecked => Result<(), Refusal>);
-change!(Follow => Result<(), Refusal>);
+change!(Follow => Result<Followed, Refusal>);
 change!(Sign => Result<Signed, Refusal>);
 change!(Draw => Result<Bytes, NoRandomness>);
 change!(Seed => ());

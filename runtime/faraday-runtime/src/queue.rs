@@ -63,6 +63,9 @@ pub(crate) enum Item<R: Root> {
     /// The runtime's own: the next step of a lock or an end (§7.2, §7.7), after the notices queued
     /// before it.
     Wind,
+    /// An empty session's move: the lock that restarts the scope in the mode moved to, queued
+    /// behind the asker's answer and the settings owner's mode (R27).
+    Move,
 }
 
 pub(crate) struct Queue<R: Root> {
@@ -116,7 +119,7 @@ impl<R: Root> Queue<R> {
         let outside = |item: &Item<R>| match item {
             Item::Msg(addr) | Item::Owed(addr) => !in_scope::<R>(addr.part()),
             Item::Notice(part, _) => !in_scope::<R>(*part),
-            Item::Wind => false,
+            Item::Wind | Item::Move => false,
         };
         self.items.retain(outside);
         self.carried.retain(outside);
@@ -165,6 +168,7 @@ impl<R: Root> Runtime<R> {
                 Item::Msg(addr) | Item::Owed(addr) => self.dispatch(addr),
                 Item::Notice(part, pending) => self.dispatch_notice(part, pending),
                 Item::Wind => self.lock_next(),
+                Item::Move => self.begin_move(),
             }
         }
     }
@@ -208,6 +212,7 @@ impl<R: Root> Runtime<R> {
             match item {
                 Item::Owed(addr) => self.queue.carried.push_back(Item::Owed(addr)),
                 Item::Wind => self.queue.carried.push_back(Item::Wind),
+                Item::Move => self.queue.carried.push_back(Item::Move),
                 _ => {}
             }
         }

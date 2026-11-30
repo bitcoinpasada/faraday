@@ -100,6 +100,16 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         return Effects::none();
     };
     match change {
+        Change::AddKey(_) if state.moving() => {
+            answer(id, session::Done::AddKey(Err(KeyRefusal::Moving)))
+        }
+        Change::AddWallet(_) if state.moving() => answer(
+            id,
+            session::Done::AddWallet(Err(session::AddRefusal::Refused(KeyRefusal::Moving))),
+        ),
+        Change::ConfirmWallet(_) if state.moving() => {
+            answer(id, session::Done::ConfirmWallet(Err(KeyRefusal::Moving)))
+        }
         Change::AddKey(add) => {
             let added = state.store.add(cx.compute, add.key, add.passphrase);
             let came = added.as_ref().ok().copied();
@@ -248,10 +258,20 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         }
         // The network is the mode's, fixed for a build of the scope: the same kind of network
         // is no move, another kind is refused (`wallets::follow`).
-        Change::Follow(follow) => answer(
-            id,
-            session::Done::Follow(crate::wallets::follow(state.store.keys(), Some(follow.0))),
-        ),
+        Change::Follow(follow) => {
+            let followed = crate::wallets::followed(state, &cx.view.mode, follow.0);
+            let mode = match followed {
+                Ok(session::Followed::Moves(network)) => cx.view.mode.offered.of_network(network),
+                _ => None,
+            };
+            let mut fx = answer(id, session::Done::Follow(followed));
+            // The move is returned after the answer, so the asker keeps its item first (R27).
+            if let Some(mode) = mode {
+                state.move_answered();
+                fx = fx.out(Top::ModeMove(mode));
+            }
+            fx
+        }
         // Signing is not built: it asks, answered once all the same (A22).
         Change::Sign(_) => answer(id, session::Done::Sign(Err(KeyRefusal::SigningUnavailable))),
         Change::PutOutbox(put) => match state

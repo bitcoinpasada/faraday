@@ -98,6 +98,13 @@ impl Feature for Settings {
             Msg::Tab => key(state, Key::Tab, cx),
             Msg::Enter => key(state, Key::Enter, cx),
             Msg::Escape => key(state, Key::Escape, cx),
+            // A move: the mode of a network is the next build's, and no sheet is asked.
+            Msg::Moved(index) => {
+                if (1..=4).contains(&index) {
+                    state.moved(ModeAsked::of_index(index));
+                }
+                Effects::none()
+            }
             Msg::Read(_, bytes) => {
                 if state.look() != Look::Asked {
                     return Effects::none();
@@ -434,6 +441,25 @@ mod tests {
         let mut carried = Carried::empty();
         Settings::carry(state, &mut carried);
         carried
+    }
+
+    /// Invariant: An empty session's move gives the settings owner the mode, and the next lock starts the build in it with no sheet asked; a move to Practice or to no mode changes nothing.
+    /// Regression: A move whose mode reaches no owner locks in the mode in use, so the Testnet wallet the person scanned is refused again after the restart.
+    /// Owner: app
+    #[test]
+    fn a_move_sets_the_mode_the_next_build_starts_in() {
+        let view = TestView::device();
+        let mut state = started();
+        let moved = seen(route::<Settings>(&mut state, Msg::Moved(0), &view.ctx()));
+        assert!(moved.outs.is_empty());
+        let _ = route::<Settings>(&mut state, Msg::Moved(9), &view.ctx());
+        let mut carried = lock_carry(&mut state);
+        assert_eq!(carried.take::<ModeAsked>(MODE), Some(ModeAsked::Mainnet));
+
+        let moved = seen(route::<Settings>(&mut state, Msg::Moved(2), &view.ctx()));
+        assert!(moved.outs.is_empty());
+        let mut carried = lock_carry(&mut state);
+        assert_eq!(carried.take::<ModeAsked>(MODE), Some(ModeAsked::Testnet));
     }
 
     /// Invariant: A lock with no mode change begun starts the next build in the mode in use, and only the Lock sheet's own mode change starts it in another.

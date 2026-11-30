@@ -87,6 +87,10 @@ pub enum Top {
     /// The Lock sheet that asked for a mode change closed without its Lock: the settings owner
     /// gives the asked mode up.
     ModeCancel,
+    /// The session owner only: the session is empty and moves to the network of a `Follow`
+    /// (03 §7.4). Carries the mode (`Mode::index`, never 0). The runtime queues
+    /// `Root::mode_moved`'s message, then a lock, behind what is already queued (R27).
+    ModeMove(u8),
     /// The app's navigation left the settings owner's page (06 §4.4): the settings owner is given
     /// `Notice::Left`, as a feature whose page was left is by the navigation (A13).
     SettingsLeft,

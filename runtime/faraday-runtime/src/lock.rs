@@ -5,8 +5,8 @@ use core::borrow::Borrow;
 use faraday_atoms::MotionStore;
 use faraday_crypto::work::Compute;
 use faraday_kernel::{
-    AtLock, Carried, Clock, Ctx, Effects, End, Facts, Feature, Holds, Line, Lock, Mode, Note,
-    Public, Running, Show, Started, Worded, shared, vaults,
+    AtLock, Carried, Clock, Ctx, Effects, End, Facts, Feature, Holds, Line, Lock, MOVED, Mode,
+    Moved, Note, Public, Running, Show, Started, Worded, shared, vaults,
 };
 use faraday_port as port;
 
@@ -157,6 +157,34 @@ impl<R: Root> Runtime<R> {
         )));
     }
 
+    /// `Top::ModeMove` (R27): the settings owner's message, then the move's lock item, behind
+    /// what is queued. Dropped and noted from any part but the session, with mode 0 or a mode the
+    /// scope's `Mode::offered` lacks, or while the scope is not running.
+    pub(crate) fn queue_move(&mut self, from: Part, mode: u8) {
+        let offered = self.mode.is_some_and(|m| mode != 0 && m.offered.has(mode));
+        if from != Part::Session || self.phase != Phase::Running || !offered || self.moving {
+            self.fault("a ModeMove that cannot be taken");
+            return;
+        }
+        self.moving = true;
+        let addr = self.root.mode_moved(mode);
+        self.queue.push(Item::Msg(addr));
+        self.queue.push(Item::Move);
+    }
+
+    /// The move's lock item reached the front: a sealing lock that carries the moved entry.
+    pub(crate) fn begin_move(&mut self) {
+        if self.phase == Phase::Running && self.moving {
+            self.begin_lock(Lock {
+                seal: true,
+                idle: false,
+            });
+        } else {
+            self.moving = false;
+            self.fault("a move's lock with the scope not running");
+        }
+    }
+
     /// Whether a lock or an end is waiting for the scope's jobs to return.
     pub(crate) fn waiting_for_jobs(&self) -> bool {
         matches!(self.scope.lock, Some((_, Step::Wait)))
@@ -213,6 +241,9 @@ impl<R: Root> Runtime<R> {
         // Step 5.
         let mut carried = Carried::empty();
         self.carry_all(&mut carried);
+        if self.moving {
+            carried.put(MOVED, &Moved);
+        }
         let mode = {
             let mut probe = carried.entries_only();
             self.root.mode(&mut probe, &self.facts.facts)
@@ -421,6 +452,14 @@ impl<R: Root> Runtime<R> {
             Some(carry) => self.carry_in(carry),
             None => Carried::empty(),
         };
+        // The runtime's own entry says this build follows a move; a failed keep wins (§7.5).
+        let moved = carried.take::<Moved>(MOVED).is_some();
+        let started = if started == Started::Lock && moved {
+            Started::Moved
+        } else {
+            started
+        };
+        self.moving = false;
         self.generation += 1;
         self.replies.new_generation();
         let mode = self.root.mode(&mut carried, &self.facts.facts);

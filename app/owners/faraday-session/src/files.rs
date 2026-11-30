@@ -287,6 +287,11 @@ impl Files {
         self.outbox.views.iter().any(|v| v.kind == FileKind::Vault)
     }
 
+    /// Whether a file of the Inbox is one a lock drops.
+    pub(crate) fn drops(&self) -> bool {
+        AtLock::holds(self).session
+    }
+
     /// What one build leaves the next: each file of the Outbox, and each of the Inbox of a kind
     /// that cannot hold a secret, its bytes moved. The Inbox's other files are dropped, wiped
     /// (`main`'s `dropped_at_lock`).

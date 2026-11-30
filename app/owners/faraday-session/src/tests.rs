@@ -1508,3 +1508,123 @@ fn a_replace_tells_the_old_file_gone_and_a_repeat_tells_nothing() {
     let again = add_wallet(&mut state, &cx, 6, policy);
     assert!(again.outs.is_empty() && state.edits() == edits);
 }
+
+fn follow(
+    state: &mut State,
+    cx: &Ctx<'_>,
+    n: u32,
+    network: faraday_bip::keys::Network,
+) -> seen_type::Seen {
+    give(state, cx, n, Change::Follow(session::Follow(network)))
+}
+
+fn follow_answer(fx: &seen_type::Seen) -> Result<session::Followed, Refusal> {
+    match fx.dones.first() {
+        Some((_, Done::Session(session::Done::Follow(answer)))) => answer.clone(),
+        _ => panic!("the follow was not answered"),
+    }
+}
+
+/// Invariant: An empty session that is not in Practice, asked to follow a network of another kind its product offers, answers `Moves` once, the move goes up after the answer, and any key, wallet or further Follow is then refused as moving; a network of the session's kind is `Same` and moves nothing.
+/// Regression: `main`'s `follow` (wallet.rs:898) moved an empty session in place; losing the move leaves a Testnet wallet refused on an empty device, and a session that goes on taking keys after the answer loses them at the restart.
+/// Owner: app
+#[test]
+fn an_empty_session_moves_once_and_then_takes_nothing() {
+    use faraday_bip::keys::Network;
+    use session::Followed;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+
+    let same = follow(&mut state, &cx, 1, Network::Mainnet);
+    assert_eq!(follow_answer(&same), Ok(Followed::Same));
+    assert!(same.outs.is_empty());
+
+    let moves = follow(&mut state, &cx, 2, Network::Testnet);
+    assert_eq!(follow_answer(&moves), Ok(Followed::Moves(Network::Testnet)));
+    assert!(matches!(moves.outs.as_slice(), [Top::ModeMove(2)]));
+
+    let again = follow(&mut state, &cx, 3, Network::Signet);
+    assert_eq!(follow_answer(&again), Err(Refusal::Moving));
+    assert!(again.outs.is_empty());
+    let key = give(
+        &mut state,
+        &cx,
+        4,
+        Change::AddKey(AddKey {
+            key: KeyInput::Words(SecretText::of(WORDS)),
+            passphrase: None,
+        }),
+    );
+    assert!(matches!(
+        key.dones.as_slice(),
+        [(
+            _,
+            Done::Session(session::Done::AddKey(Err(Refusal::Moving)))
+        )]
+    ));
+    assert_eq!(state.keys().len(), 0);
+    let mut other = started(&view);
+    add_words(&mut other, &cx, 1);
+    let wallet = add_wallet(&mut state, &cx, 5, own_wallet(&other));
+    assert!(matches!(
+        wallet_answer(wallet),
+        Err(AddRefusal::Refused(Refusal::Moving))
+    ));
+}
+
+/// Invariant: A session with a key, in Practice, with a file a lock drops, or whose product does not offer the network's mode, is refused as before, naming both networks, and moves nothing.
+/// Regression: `main`'s `follow` (wallet.rs:898) refused a loaded session; a move that restarts a session holding a key, a file or a Practice build loses them without a sheet.
+/// Owner: app
+#[test]
+fn a_session_that_holds_something_or_cannot_go_there_is_refused_naming_both_networks() {
+    use faraday_bip::keys::Network;
+    let refused = Err(Refusal::Network {
+        offered: Network::Testnet,
+        loaded: Network::Mainnet,
+    });
+
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    add_words(&mut state, &cx, 1);
+    let fx = follow(&mut state, &cx, 2, Network::Testnet);
+    assert_eq!(follow_answer(&fx), refused);
+    assert!(fx.outs.is_empty());
+
+    // A file a lock drops: a seed phrase in the Inbox.
+    let mut with_file = started(&view);
+    with_file.files.add(
+        FileBox::Inbox,
+        Text::of("seed.txt"),
+        faraday_port::bytes::Bytes::new(PHRASE.as_bytes().to_vec()),
+        FileKind::Words,
+    );
+    assert!(with_file.files.drops());
+    let fx = follow(&mut with_file, &cx, 3, Network::Testnet);
+    assert_eq!(follow_answer(&fx), refused);
+
+    // Practice, whose network is Testnet, asked for Mainnet.
+    let demo = TestView::demo();
+    let demo_cx = demo.ctx();
+    let mut practice = started(&demo);
+    let fx = follow(&mut practice, &demo_cx, 4, Network::Mainnet);
+    assert_eq!(
+        follow_answer(&fx),
+        Err(Refusal::Network {
+            offered: Network::Mainnet,
+            loaded: Network::Testnet
+        })
+    );
+
+    // The device offers Mainnet and Testnet, not this one: the demo offers no Mainnet either.
+    let empty = started(&view);
+    let mode = faraday_kernel::Mode {
+        offered: faraday_kernel::Modes::new(&[1]),
+        ..view.ctx().view.mode
+    };
+    assert_eq!(
+        crate::wallets::followed(&empty, &mode, Network::Testnet),
+        refused
+    );
+}

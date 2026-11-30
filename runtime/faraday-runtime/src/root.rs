@@ -47,6 +47,11 @@ pub trait Root: Sized + 'static {
     fn mode_cancel_asked(&self) -> Option<Addr<Self>> {
         None
     }
+    /// An empty session moves (`Top::ModeMove`, 05 §1.1): the settings owner's message that takes
+    /// `mode` as the mode the next build starts in, with no sheet. No default: a root whose
+    /// session can move gives the settings owner this message, or the move would lock in the
+    /// mode in use.
+    fn mode_moved(&self, mode: u8) -> Addr<Self>;
     /// The window's close button, as a message (desktop roots).
     fn close_asked(&self) -> Option<Addr<Self>>;
     /// Present then draw (04 §1, V5): the app's frame and the page its navigation shows,

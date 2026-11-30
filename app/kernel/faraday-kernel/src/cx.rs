@@ -50,6 +50,8 @@ pub enum Started {
     Lock,
     /// In process after a failed keep (05 §7.6).
     Rebuilt,
+    /// After an empty session's move (03 §7.4, 05 §7.4): no Locked sheet is shown.
+    Moved,
 }
 
 /// What `update` reads: the view, and the token for costly work.
@@ -153,6 +155,47 @@ pub struct Mode {
     /// What Practice takes (03 §11, A33), as the product that offers it gives it: `None` in
     /// every mode that is not Practice, and the session takes no key in a Practice given none.
     pub samples: Option<&'static PracticeSamples>,
+    /// The modes the product offers (06 S9), given by the product with the mode.
+    pub offered: Modes,
+}
+
+/// The modes a product offers, by `Mode::index` (0 Practice, 1 Mainnet, 2 Testnet, 3 Signet,
+/// 4 Regtest), given by the product crate with the mode.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub struct Modes(u8);
+
+impl Modes {
+    /// The modes of these indexes; an index above 4 is no mode and is left out.
+    #[must_use]
+    pub const fn new(indexes: &[u8]) -> Modes {
+        let mut bits = 0u8;
+        let mut i = 0;
+        while i < indexes.len() {
+            if indexes[i] <= 4 {
+                bits |= 1 << indexes[i];
+            }
+            i += 1;
+        }
+        Modes(bits)
+    }
+
+    /// Whether the mode of this `Mode::index` is offered.
+    #[must_use]
+    pub fn has(self, index: u8) -> bool {
+        index <= 4 && self.0 & (1 << index) != 0
+    }
+
+    /// The mode a network is, when offered: Mainnet, Testnet, Signet or Regtest, never Practice.
+    #[must_use]
+    pub fn of_network(self, network: Network) -> Option<u8> {
+        let index = match network {
+            Network::Mainnet => 1,
+            Network::Testnet => 2,
+            Network::Signet => 3,
+            Network::Regtest => 4,
+        };
+        self.has(index).then_some(index)
+    }
 }
 
 /// The published samples Practice takes, as data the product gives at the build of the scope:

@@ -1,5 +1,5 @@
 use faraday_bip::keys::Network;
-use faraday_kernel::{Carried, Facts, Mode, Public, Show, View};
+use faraday_kernel::{Carried, Facts, Mode, Modes, Public, Show, View};
 use faraday_organisms::Ui;
 use faraday_port::event::Input;
 use faraday_runtime::{Addr, Root, Stream, Tops};
@@ -21,30 +21,37 @@ pub struct StarterOptions {
 }
 
 /// S9: Practice (the default; Testnet), Testnet, Signet, Regtest; never Mainnet.
+/// The modes the product offers (S9), the list every `Mode` of `MODES` carries.
+const OFFERED: Modes = Modes::new(&[0, 2, 3, 4]);
+
 pub const MODES: &[Mode] = &[
     Mode {
         network: Network::Testnet,
         practice: true,
         online: true,
         samples: None,
+        offered: OFFERED,
     },
     Mode {
         network: Network::Testnet,
         practice: false,
         online: true,
         samples: None,
+        offered: OFFERED,
     },
     Mode {
         network: Network::Signet,
         practice: false,
         online: true,
         samples: None,
+        offered: OFFERED,
     },
     Mode {
         network: Network::Regtest,
         practice: false,
         online: true,
         samples: None,
+        offered: OFFERED,
     },
 ];
 
@@ -81,6 +88,11 @@ impl Root for Starter {
         Some(Addr::App(faraday_online::Msg::Device(
             faraday_device::Msg::Power(faraday_power::Msg::ModeLock(mode)),
         )))
+    }
+
+    /// An empty session moves: the settings owner takes the mode, and no sheet is asked.
+    fn mode_moved(&self, mode: u8) -> Addr<Self> {
+        Addr::Settings(faraday_settings::Msg::Moved(mode))
     }
 
     /// The mode change's Lock sheet closed without locking: the asked mode is given up.

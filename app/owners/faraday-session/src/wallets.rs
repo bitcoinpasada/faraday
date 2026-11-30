@@ -312,6 +312,30 @@ pub(crate) fn follow(keys: &Keys, network: Option<Network>) -> Result<(), Refusa
     }
 }
 
+/// `Follow`'s answer (03 §7.4): `Same` for a network of the session's kind; `Moves` where the
+/// session is empty, is not Practice and its product offers that network's mode; else the
+/// refusal naming both networks.
+pub(crate) fn followed(
+    state: &crate::State,
+    mode: &faraday_kernel::Mode,
+    network: Network,
+) -> Result<faraday_kernel::session::Followed, Refusal> {
+    use faraday_kernel::session::Followed;
+    if state.moving() {
+        return Err(Refusal::Moving);
+    }
+    match follow(state.store.keys(), Some(network)) {
+        Ok(()) => Ok(Followed::Same),
+        Err(refused) => {
+            if state.empty() && !mode.practice && mode.offered.of_network(network).is_some() {
+                Ok(Followed::Moves(network))
+            } else {
+                Err(refused)
+            }
+        }
+    }
+}
+
 /// Whether every key of `policy` has a fingerprint and an origin path and the fingerprint is a
 /// loaded key's: nothing in the wallet came in from outside (`main`'s `all_keys_loaded`).
 fn all_keys_loaded(keys: &Keys, policy: &WalletPolicy) -> bool {

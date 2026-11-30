@@ -71,6 +71,23 @@ pub struct Carried {
     only_copy: bool,
 }
 
+/// The runtime's own entry (05 §7.4): this lock was an empty session's move.
+pub const MOVED: CarryName = CarryName::new("runtime.moved", false, true);
+
+/// What the runtime's moved entry holds: nothing but that it is there.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub struct Moved;
+
+impl CarryValue for Moved {
+    fn encode(&self) -> Bytes {
+        Bytes::new(vec![1])
+    }
+
+    fn decode(bytes: &[u8]) -> Option<Self> {
+        (bytes == [1]).then_some(Moved)
+    }
+}
+
 /// One named entry: the encoding of a `Public` value, with the flags of its name.
 struct Entry {
     name: Text,

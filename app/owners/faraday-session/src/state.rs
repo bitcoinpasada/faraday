@@ -21,6 +21,9 @@ pub struct State {
     pub(crate) wallets: Wallets,
     #[lock(session)]
     pub(crate) files: Files,
+    /// Whether a move was answered in this build: the scope restarts and takes nothing more.
+    #[lock(public)]
+    moving: bool,
     /// A count, never a secret.
     #[lock(public)]
     edits: Edits,
@@ -34,8 +37,25 @@ impl State {
             random: Random::default(),
             wallets: Wallets::default(),
             files,
+            moving: false,
             edits: Edits::NONE,
         }
+    }
+
+    /// Whether a move was answered in this build.
+    pub(crate) fn moving(&self) -> bool {
+        self.moving
+    }
+
+    /// A move was answered: nothing more comes in before the lock.
+    pub(crate) fn move_answered(&mut self) {
+        self.moving = true;
+    }
+
+    /// Whether the session holds nothing a lock would lose: no key, no wallet and no file of a
+    /// kind a lock drops.
+    pub(crate) fn empty(&self) -> bool {
+        self.store.keys().is_empty() && self.wallets.views().is_empty() && !self.files.drops()
     }
 
     /// The session held something different: a memo keyed by `edits` is worked out again.

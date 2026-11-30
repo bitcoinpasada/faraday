@@ -201,6 +201,12 @@ impl State {
         }
     }
 
+    /// An empty session moves to this mode: the next build starts in it, with no Lock sheet.
+    pub(crate) fn moved(&mut self, mode: ModeAsked) {
+        self.asked = Some(mode);
+        self.pending = true;
+    }
+
     /// The lock that was just carried makes the mode it carried the one in use, and the pick and
     /// its Lock sheet are done with. An owner that outlives the scope (the Starter's) needs no
     /// later notice to know it; a lock that fails to keep is put right by `refresh`.

@@ -854,9 +854,13 @@ person scan or open the item twice.
   the entry sends `Follow` and its change again) and an update test of the session's `Follow` per
   answer and of `Refusal::Moving`.
 
-**Open:** not built: the session refuses a wallet or a `Follow` of another kind of network, and
-nothing sends `Follow`. The move needs `Followed`, `Mode::offered`, `Started::Moved`,
-`Top::ModeMove` and the carry rows of section 05 §7.4.
+**Open:** built: `Followed`, `Mode::offered` (read by the settings owner's mode sheet), the
+session's `Follow` and `Refusal::Moving`, `Top::ModeMove` with `Root::mode_moved` and the runtime's
+queued lock (R27), and `Started::Moved` (no Locked sheet). Not built: the carry rows of section 05
+§7.4 and the features that send `Follow` (no feature on `next` adds a wallet, takes a cosigner's key
+or opens a PSBT yet, so the first of them to be built gets the first carry row; one with no row
+stays refused, A36); and the products' `Root::mode`, which reads no carried mode yet, so a move
+restarts in the mode in use until it does.
 
 **Signing with a MuSig2 round.** Sign here in Spend sends
 `change(session::Sign { wallet, psbt, round: state.musig.take() }, Signing { spend, ticket }, Own::Signed)`.
