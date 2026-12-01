@@ -4,9 +4,12 @@
 use faraday_app_test::{TestView, done, seen};
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::{Done, NoRandomness};
-use faraday_kernel::{AtLock, Back, Done as Answer, FlowMsg, StepFlow};
+use faraday_kernel::{AtLock, Back, Done as Answer, FlowMsg, Gate, StepFlow};
+use faraday_organisms::Offered;
+use faraday_organisms::content::Block;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
+use faraday_present::{FlowPress, ShowFlow};
 use faraday_testkit::TestSeed;
 
 use crate::target::{ROWS, Slip, slip_fits};
@@ -67,6 +70,16 @@ fn own_of(msg: FlowMsg<Step, Own>) -> Own {
         FlowMsg::Own(own) => own,
         _ => panic!("an answer is the flow's own message"),
     }
+}
+
+/// Show pressed and the device check's answer given, as the product does.
+fn opened(c: &mut Convert, v: &TestView) {
+    let fx = press(c, v, Press::Show);
+    let gate = match fx.outs.as_slice() {
+        [Out::Reveal(g)] => *g,
+        _ => panic!("one reveal asked"),
+    };
+    let _ = StepFlow::own(c, Own::Cleared(gate), &v.ctx());
 }
 
 /// A flow on key `i`, the target made.
@@ -188,7 +201,7 @@ fn a_lock_wipes_the_value_and_the_idle_warning_only_closes_the_eye() {
     let v = view(&[TWELVE]);
     let mut c = made(&v, 0, Target::Words);
     assert!(c.holds_value());
-    let _ = press(&mut c, &v, Press::Show);
+    opened(&mut c, &v);
     assert!(c.shown().is_some_and(|t| t == TWELVE));
     let _ = press(&mut c, &v, Press::Check);
     let _ = StepFlow::own(&mut c, Own::Typed(Key::Char('a')), &v.ctx());
@@ -196,7 +209,7 @@ fn a_lock_wipes_the_value_and_the_idle_warning_only_closes_the_eye() {
     AtLock::hide(&mut c);
     assert!(c.shown().is_none() && c.holds_value());
     assert!(matches!(c.eye, Eye::Shut));
-    let _ = press(&mut c, &v, Press::Show);
+    opened(&mut c, &v);
     assert!(c.shown().is_some());
     AtLock::at_lock(&mut c);
     assert!(!AtLock::holds(&c).any());
@@ -275,17 +288,167 @@ fn the_settings_keep_to_their_bounds() {
         let _ = press(&mut c, &v, Press::K(-1));
     }
     assert_eq!((c.k, c.n), (0, 1));
-    // Groups grow to 16 and no further; a press the draw cannot pay for is not taken.
+    // Groups and shares grow to 16 at most, and a press the draw cannot pay for is not taken: the
+    // shape stays as it was, and some press is refused before every group holds 16.
+    let mut refused_one = false;
     for _ in 0..20 {
+        let before = c.slip.len();
         let _ = press(&mut c, &v, Press::Slip(Slip::Groups(1)));
+        assert_eq!(c.slip.len(), (before + 1).min(16));
     }
-    assert!(c.slip.len() <= 16);
-    let before = (c.slip_t, c.slip.clone());
+    let shape = |c: &Convert, by: Slip| {
+        let (g, n) = match by {
+            Slip::N(g, _) => (usize::from(g), true),
+            Slip::K(g, _) => (usize::from(g), false),
+            Slip::Groups(_) | Slip::GroupK(_) => (0, true),
+        };
+        let (k_of, n_of) = c.slip[g];
+        (if n { n_of } else { k_of }, n_of)
+    };
     for g in 0..16u8 {
-        for _ in 0..16 {
-            let _ = press(&mut c, &v, Press::Slip(Slip::N(g, 1)));
+        for by in [Slip::N(g, 1), Slip::K(g, 1)] {
+            for _ in 0..16 {
+                let fits = slip_fits(32, c.slip_t, &c.slip, by);
+                let before = (c.slip_t, c.slip.clone());
+                let _ = press(&mut c, &v, Press::Slip(by));
+                // A press that does not fit leaves the shape as it was.
+                assert!(fits || (c.slip_t, c.slip.clone()) == before, "{g}");
+                refused_one |= !fits && shape(&c, by).0 < 16;
+                assert!(crate::target::slip_need(32, c.slip_t, &c.slip) <= crate::target::TAKE_MAX);
+            }
         }
     }
-    assert!(!slip_fits(32, c.slip_t, &c.slip, Slip::N(15, 1)) || c.slip != before.1);
-    assert!(crate::target::slip_need(32, c.slip_t, &c.slip) <= crate::target::TAKE_MAX);
+    assert!(refused_one, "the draw could pay for every share");
+}
+
+/// Every press a card draws as live or refused, with whether it is live.
+fn drawn(c: &Convert, v: &TestView) -> Vec<(Press, bool)> {
+    let cx = v.ctx();
+    faraday_app_test::with_show(|show| {
+        let mut out = Vec::new();
+        for block in c.card(&cx.view, show).0 {
+            match block {
+                Block::Choose(choice) => {
+                    for row in choice.rows {
+                        if let FlowPress::Own(p) = row.press {
+                            out.push((p, choice.enabled));
+                        }
+                    }
+                }
+                Block::Rows(rows) => {
+                    for row in rows {
+                        match row.offered {
+                            Offered::Yes(FlowPress::Own(p)) => out.push((p, true)),
+                            Offered::Refused(FlowPress::Own(p), _) => out.push((p, false)),
+                            _ => {}
+                        }
+                    }
+                }
+                Block::Buttons(list) => {
+                    for b in list {
+                        match b.offered {
+                            Offered::Yes(FlowPress::Own(p)) => out.push((p, true)),
+                            Offered::Refused(FlowPress::Own(p), _) => out.push((p, false)),
+                            _ => {}
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        out
+    })
+}
+
+/// Every text a card shows as a fact's value.
+fn facts(c: &Convert, v: &TestView) -> Vec<String> {
+    let cx = v.ctx();
+    faraday_app_test::with_show(|show| {
+        c.card(&cx.view, show)
+            .0
+            .into_iter()
+            .filter_map(|b| match b {
+                Block::Fact { value, .. } => Some(value.as_str().to_string()),
+                _ => None,
+            })
+            .collect()
+    })
+}
+
+/// Invariant: The From card draws a row for each loaded key and the To card a row for each target the chosen key allows; a press the cards draw live is one the flow takes, and the rows that only say why a form is not offered take none.
+/// Regression: The To card draws SeedQR for an 18-word key, a row that presses another key, or a line-only row as a press.
+/// Owner: app
+#[test]
+fn the_from_and_to_cards_draw_only_what_the_key_allows() {
+    let v = view(&[TWELVE, EIGHTEEN]);
+    let mut c = Convert::new(None);
+    let keys: Vec<_> = drawn(&c, &v).into_iter().map(|(p, _)| p).collect();
+    assert!(keys == vec![Press::Key(fp(&v, 0)), Press::Key(fp(&v, 1))]);
+    let _ = press(&mut c, &v, Press::Key(fp(&v, 1)));
+    let rows = drawn(&c, &v);
+    assert!(!rows.is_empty());
+    for (p, live) in &rows {
+        assert_eq!(refused(&c, &v, p.clone()).is_none(), *live);
+        assert!(*p != Press::To(row(Target::SeedQr)));
+        assert!(*p != Press::To(row(Target::CompactSeedQr)));
+    }
+    assert!(
+        rows.iter()
+            .any(|(p, _)| *p == Press::To(row(Target::Words)))
+    );
+    assert!(
+        rows.iter()
+            .all(|(p, _)| matches!(p, Press::To(i) if ROWS[usize::from(*i)].target().is_some()))
+    );
+}
+
+/// Invariant: A codex32 split is not offered: Settings draws no threshold or count, and a replayed press on either is refused.
+/// Regression: The port splits a codex32 set without the identifiers other sets on the device carry, which `main` passed, so it may repeat one.
+/// Owner: app
+#[test]
+fn a_codex32_split_is_not_offered_without_the_identifiers_in_use() {
+    let v = view(&[TWELVE]);
+    let mut c = Convert::new(None);
+    // A key made of words has no 16 or 32 byte seed, so the card is put at Settings as the press
+    // on the row of a key loaded from codex32 leaves it.
+    (c.target, c.settings, c.at) = (Some(Target::Codex32), true, Step::Settings);
+    let presses = drawn(&c, &v);
+    assert!(presses.iter().any(|(p, _)| *p == Press::Make));
+    assert!(
+        presses
+            .iter()
+            .all(|(p, _)| !matches!(p, Press::K(_) | Press::N(_)))
+    );
+    for p in [Press::K(1), Press::N(1)] {
+        assert_eq!(refused(&c, &v, p), Some(Refusal::NotOffered));
+    }
+}
+
+/// Invariant: The value is on no card until Show is pressed and the device check has answered that press; the answer of another gate, or one that comes after Back, shows nothing, and Hide takes no check.
+/// Regression: Show opens the value at once, or a stale answer after Back shows a value the card no longer holds.
+/// Owner: app
+#[test]
+fn the_value_shows_only_after_the_device_check_clears_show() {
+    let v = view(&[TWELVE]);
+    let mut c = made(&v, 0, Target::Words);
+    assert!(!facts(&c, &v).iter().any(|f| f.contains("approve")));
+    let fx = press(&mut c, &v, Press::Show);
+    let gate = match fx.outs.as_slice() {
+        [Out::Reveal(g)] => *g,
+        _ => panic!("one reveal asked"),
+    };
+    assert!(c.shown().is_none());
+    let _ = StepFlow::own(&mut c, Own::Cleared(Gate::app(9)), &v.ctx());
+    assert!(c.shown().is_none());
+    let _ = press(&mut c, &v, Press::Show);
+    let _ = StepFlow::own(&mut c, Own::Cleared(gate), &v.ctx());
+    assert!(facts(&c, &v).iter().any(|f| f.contains("approve")));
+    // Hide asks nothing.
+    let fx = press(&mut c, &v, Press::Show);
+    assert!(fx.outs.is_empty() && c.shown().is_none());
+    // An ask that waits while the card is left is dropped.
+    let _ = press(&mut c, &v, Press::Show);
+    let _ = StepFlow::back(&mut c);
+    let _ = StepFlow::own(&mut c, Own::Cleared(gate), &v.ctx());
+    assert!(c.shown().is_none() && !c.holds_value());
 }

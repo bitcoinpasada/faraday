@@ -12,7 +12,7 @@ pub(crate) mod built {
     pub(crate) const ADD_KEY: bool = true;
     pub(crate) const KRUX: bool = false;
     pub(crate) const BIP85: bool = false;
-    pub(crate) const CONVERT: bool = false;
+    pub(crate) const CONVERT: bool = true;
     pub(crate) const VANITY: bool = false;
     pub(crate) const SECURE_BOOT: bool = false;
 }

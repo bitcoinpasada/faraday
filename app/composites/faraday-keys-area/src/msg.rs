@@ -29,6 +29,8 @@ pub enum Msg {
     /// The scan feature read this text: the child that asked for a scan is told, and no other.
     #[withheld]
     Scanned(SecretText),
+    /// Explore opened Convert a seed on a key: it opens on To with the key chosen.
+    OpenConvert(faraday_convert::Fingerprint),
     /// New key chose a key already held: Add a key opens on the form of this code.
     OpenAddKey(u8),
 }

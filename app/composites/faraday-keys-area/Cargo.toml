@@ -29,6 +29,7 @@ faraday-app-test = { path = "../../../tools/faraday-app-test" }
 faraday-key-making = { path = "../../parts/faraday-key-making" }
 faraday-bip = { path = "../../../core/faraday-bip" }
 faraday-keys = { path = "../../../core/faraday-keys" }
+faraday-testkit = { path = "../../../tools/faraday-testkit" }
 
 [lints]
 workspace = true

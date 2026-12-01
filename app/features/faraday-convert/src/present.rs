@@ -1,12 +1,11 @@
 use faraday_bip::bip39::Language;
 use faraday_bip::keys::{Fingerprint, Network};
-use faraday_keys::KeyInfo;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
+use faraday_keys::KeyInfo;
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, ChoiceModel, FieldModel, Offered, OptionRow, QrModel,
-    RowModel,
-    Shown, Style,
+    RowModel, Shown, Style,
 };
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
@@ -194,10 +193,9 @@ impl Convert {
     /// The Standard fact of a result: the target's, with what the settings made it.
     fn standard(&self, s: &'static Strings, target: Target, seed_len: Option<usize>) -> Text {
         match target {
-            Target::SeedXor => Text::fill(
-                s.convert_xor_standard,
-                &[&Text::num(u64::from(self.parts))],
-            ),
+            Target::SeedXor => {
+                Text::fill(s.convert_xor_standard, &[&Text::num(u64::from(self.parts))])
+            }
             Target::Codex32 if self.settings && self.k > 0 => Text::fill(
                 s.convert_codex32_set,
                 &[&Text::num(u64::from(self.k)), &Text::num(u64::from(self.n))],
@@ -351,10 +349,7 @@ impl Convert {
             view,
             Shown::plain(s.convert_slip39_groups),
             self.slip.len(),
-            (
-                Press::Slip(Slip::Groups(-1)),
-                Press::Slip(Slip::Groups(1)),
-            ),
+            (Press::Slip(Slip::Groups(-1)), Press::Slip(Slip::Groups(1))),
             fits(Slip::Groups(1)),
         ));
         if !one {
@@ -362,10 +357,7 @@ impl Convert {
                 view,
                 Shown::plain(s.convert_slip39_groups_needed),
                 usize::from(self.slip_t),
-                (
-                    Press::Slip(Slip::GroupK(-1)),
-                    Press::Slip(Slip::GroupK(1)),
-                ),
+                (Press::Slip(Slip::GroupK(-1)), Press::Slip(Slip::GroupK(1))),
                 fits(Slip::GroupK(1)),
             ));
         }
@@ -388,10 +380,7 @@ impl Convert {
                     view,
                     Shown::made(needed),
                     usize::from(k),
-                    (
-                        Press::Slip(Slip::K(g8, -1)),
-                        Press::Slip(Slip::K(g8, 1)),
-                    ),
+                    (Press::Slip(Slip::K(g8, -1)), Press::Slip(Slip::K(g8, 1))),
                     fits(Slip::K(g8, 1)),
                 ));
             }
@@ -399,10 +388,7 @@ impl Convert {
                 view,
                 Shown::made(made),
                 usize::from(n),
-                (
-                    Press::Slip(Slip::N(g8, -1)),
-                    Press::Slip(Slip::N(g8, 1)),
-                ),
+                (Press::Slip(Slip::N(g8, -1)), Press::Slip(Slip::N(g8, 1))),
                 fits(Slip::N(g8, 1)),
             ));
         }
@@ -443,11 +429,7 @@ impl Convert {
     }
 
     /// Check my copy while it is open: the copy typed back as dots with its count.
-    fn check_blocks<'s>(
-        &self,
-        view: &View<'_>,
-        s: &'static Strings,
-    ) -> Vec<Block<'s, Pressing>> {
+    fn check_blocks<'s>(&self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
         let Some(typed) = self.typed() else {
             return Vec::new();
         };
@@ -484,9 +466,9 @@ impl Convert {
     fn result_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
         let mut blocks = Vec::new();
         match self.failed {
-            Some(crate::Failed::NotSameWallet) => blocks.push(Block::Heading(Shown::plain(
-                s.convert_not_same_wallet,
-            ))),
+            Some(crate::Failed::NotSameWallet) => {
+                blocks.push(Block::Heading(Shown::plain(s.convert_not_same_wallet)))
+            }
             Some(crate::Failed::NotGiven) => {
                 blocks.push(Block::Heading(Shown::plain(s.convert_not_given)))
             }
@@ -499,12 +481,21 @@ impl Convert {
                 Style::Tonal,
                 Press::Another,
             ),
-            self.button(view, Shown::plain(s.convert_done), Style::Tonal, Press::Done),
+            self.button(
+                view,
+                Shown::plain(s.convert_done),
+                Style::Tonal,
+                Press::Done,
+            ),
         ]));
         blocks
     }
 
-    fn value_blocks<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
+    fn value_blocks<'s>(
+        &'s self,
+        view: &View<'s>,
+        s: &'static Strings,
+    ) -> Vec<Block<'s, Pressing>> {
         let Some(target) = self.target else {
             return Vec::new();
         };
@@ -570,7 +561,10 @@ impl Convert {
             s.convert_standard,
             self.standard(s, target, info.seed_len),
         ));
-        blocks.push(fact(s.convert_restores_in, Text::of(restores_in(s, target))));
+        blocks.push(fact(
+            s.convert_restores_in,
+            Text::of(restores_in(s, target)),
+        ));
         blocks.push(fact(
             s.convert_fingerprint,
             Text::fill(s.convert_same_as_source, &[&fp_text(info.fingerprint)]),
@@ -640,11 +634,7 @@ impl ShowFlow for Convert {
         })
     }
 
-    fn card<'s>(
-        &'s self,
-        view: &View<'s>,
-        show: &Show<'s>,
-    ) -> Content<'s, FlowPress<Step, Press>> {
+    fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, FlowPress<Step, Press>> {
         let s = show.strings();
         Content(match self.at {
             Step::From => self.from_card(view, s),

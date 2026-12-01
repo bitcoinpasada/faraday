@@ -24,6 +24,7 @@ mod value;
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
+pub use faraday_bip::keys::Fingerprint;
 pub use model::Model;
 pub use msg::{Msg, Out, Own, Press};
 pub use state::{Convert, Failed, State};
