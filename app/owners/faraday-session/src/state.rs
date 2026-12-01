@@ -30,6 +30,10 @@ pub struct State {
     /// The `WithPassphrase` changes whose job has not answered: ids only, never a secret.
     #[lock(public)]
     pass_jobs: Vec<faraday_kernel::ChangeId>,
+    /// The `Compare` whose job has not answered: its id only, never a value; a newer one takes
+    /// its place and the older job's answer is dropped.
+    #[lock(public)]
+    compare_job: Option<faraday_kernel::ChangeId>,
 }
 
 impl State {
@@ -43,6 +47,7 @@ impl State {
             moving: false,
             edits: Edits::NONE,
             pass_jobs: Vec::new(),
+            compare_job: None,
         }
     }
 
@@ -59,6 +64,26 @@ impl State {
     /// The jobs a lock stopped: they never answer, so each is answered by the session itself.
     pub(crate) fn pass_jobs_stopped(&mut self) -> Vec<faraday_kernel::ChangeId> {
         core::mem::take(&mut self.pass_jobs)
+    }
+
+    /// A `Compare` job is out for `id`, and no older one answers any more.
+    pub(crate) fn compare_job_out(&mut self, id: faraday_kernel::ChangeId) {
+        self.compare_job = Some(id);
+    }
+
+    /// Whether `id` is the compare asked last and not yet answered.
+    pub(crate) fn compare_job_is(&self, id: faraday_kernel::ChangeId) -> bool {
+        self.compare_job == Some(id)
+    }
+
+    /// The compare out is answered, or none is wanted.
+    pub(crate) fn compare_job_done(&mut self) {
+        self.compare_job = None;
+    }
+
+    /// The compare a lock stopped: it never answers, so the session answers it itself.
+    pub(crate) fn compare_job_stopped(&mut self) -> Option<faraday_kernel::ChangeId> {
+        self.compare_job.take()
     }
 
     /// Whether a move was answered in this build.

@@ -319,6 +319,59 @@ pub struct CheckPassphrase {
     pub passphrase: SecretText,
 }
 
+/// The seed a `Compare` reads (My seed makes my wallet's Compare with the wallet app's).
+pub enum CompareSeed {
+    /// A loaded key, named by its handle: the session's own job reads it.
+    Loaded(KeyId),
+    /// The key a check holds, which the flow holds in a store of its own: its words and
+    /// passphrase moved in, worked out again in the job (a PBKDF2, twice with a passphrase) and
+    /// wiped as it ends.
+    Words {
+        words: SecretText,
+        passphrase: Option<SecretText>,
+    },
+    /// The same for a key made of a master seed with no words (a SLIP-39 or codex32 backup, a
+    /// scanned seed): the bytes moved in and wiped as the job ends.
+    Seed(Bytes),
+}
+
+/// What a key, an address or a wallet the person gives is held against: the seed and the account
+/// picked of it (public values, as the Result shows them). `main`'s `Job::SeedCompare`.
+pub struct Compare {
+    pub seed: CompareSeed,
+    /// The seed's fingerprint, the passphrase applied.
+    pub fingerprint: Fingerprint,
+    /// The same words' fingerprint with no passphrase, where one was given.
+    pub without: Option<Fingerprint>,
+    /// The account's path.
+    pub derivation: faraday_bip::bitcoin::bip32::DerivationPath,
+    /// The account's path as the Result writes it, `m/84h/0h/0h`.
+    pub path: Text,
+    /// The account's extended public key.
+    pub xpub: faraday_bip::bitcoin::bip32::Xpub,
+    /// The script the account's addresses are of.
+    pub kind: faraday_bip::keys::ScriptType,
+    /// The account is a multisig cosigner's (BIP-48).
+    pub cosigner: bool,
+    /// The value typed, scanned or taken from a file.
+    pub text: Text,
+}
+
+/// What a `Compare` answers: public values only.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Compared {
+    /// The value is this seed's, with the line saying more where there is one.
+    Matches(Option<Text>),
+    /// It is not, with the line saying more where there is one, and whether the line is a
+    /// warning (an origin names this seed and its key is not).
+    Differs(Option<Text>, bool),
+    /// The value is none the comparison takes.
+    Refused(Text),
+    /// The value is a secret or too long a value: refused, and the field it came from is to be
+    /// emptied.
+    Secret(Text),
+}
+
 /// What `WithPassphrase` does with the key the words and the passphrase make.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum PassphraseThen {
@@ -489,6 +542,7 @@ pub enum Change {
     RenameWallet(RenameWallet),
     MarkChecked(MarkChecked),
     CheckPassphrase(CheckPassphrase),
+    Compare(Compare),
     WithPassphrase(WithPassphrase),
     Follow(Follow),
     Sign(Sign),
@@ -522,6 +576,7 @@ pub enum Done {
     RenameWallet(Result<(), Refusal>),
     MarkChecked(Result<(), Refusal>),
     CheckPassphrase(bool),
+    Compare(Result<Compared, Refusal>),
     WithPassphrase(Result<PassphrasedKey, Refusal>),
     Follow(Result<Followed, Refusal>),
     Sign(Result<Signed, NotSigned>),
@@ -550,6 +605,7 @@ change!(Session, RemoveWallet => Result<(), Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, RenameWallet => Result<(), Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, MarkChecked => Result<(), Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, CheckPassphrase => bool, false);
+change!(Session, Compare => Result<Compared, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, WithPassphrase => Result<PassphrasedKey, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, Follow => Result<Followed, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, Sign => Result<Signed, NotSigned>, Err(NotSigned {
