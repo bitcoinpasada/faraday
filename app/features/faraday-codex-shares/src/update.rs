@@ -93,6 +93,10 @@ impl Feature for CodexShares {
                 *state = State::new();
                 Effects::none().out(Out::Done)
             }
+            Msg::Back => {
+                state.step_back();
+                Effects::none()
+            }
             // Cancel puts the worksheet away: what it held is dropped, and wipes.
             Msg::Press(Press::Cancel) => {
                 *state = State::new();
@@ -232,6 +236,7 @@ impl Feature for CodexShares {
             )
             | Msg::Key(_)
             | Msg::Typed(_)
+            | Msg::Back
             | Msg::Begin(_)
             | Msg::Given { .. }
             | Msg::Sample(_)

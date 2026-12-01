@@ -23,6 +23,14 @@ pub enum Msg {
     OpenAddKey(u8),
 }
 
+impl Msg {
+    /// Back on the worksheet: one card back.
+    #[must_use]
+    pub fn sheet_back() -> Msg {
+        Msg::CodexShares(faraday_codex_shares::Msg::Back)
+    }
+}
+
 impl From<Press> for Msg {
     /// A child whose page presses nothing yet has no arm that reaches it; the ticket that gives
     /// it a press routes it here as the flows' are.

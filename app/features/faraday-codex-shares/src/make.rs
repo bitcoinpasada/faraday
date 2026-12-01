@@ -898,6 +898,17 @@ impl Make {
         }
     }
 
+    /// Back to card `card`, an earlier one: what the flow holds stays, and the sheets are
+    /// masked again when it goes back past the first entry card (§6.4.6).
+    pub(crate) fn go_back_to(&mut self, card: Card) {
+        if self.work.is_some() && card.index() < Card::Enter.index() {
+            self.mask();
+        }
+        self.open = Some(card);
+        self.note = None;
+        self.cell = None;
+    }
+
     /// The flow is left or put aside: the sheets are masked (§6.4.6).
     pub fn mask(&mut self) {
         self.five.stop();

@@ -26,6 +26,12 @@ impl Msg {
         Msg::Keys(faraday_keys_area::Msg::Left)
     }
 
+    /// Back on New key's worksheet: one card back.
+    #[must_use]
+    pub fn sheet_back() -> Msg {
+        Msg::Keys(faraday_keys_area::Msg::sheet_back())
+    }
+
     /// The Devices sheet is put away without an answer: what waited under it is dropped.
     #[must_use]
     pub fn devices_away() -> Msg {

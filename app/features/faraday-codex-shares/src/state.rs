@@ -4,7 +4,7 @@
 use faraday_kernel::{AtLock, Holds};
 
 use crate::make::Make;
-use crate::types::Begin;
+use crate::types::{Begin, Card};
 
 /// The feature's state: the flow, never `Clone` or `Debug`.
 pub struct State {
@@ -25,6 +25,26 @@ impl State {
     #[must_use]
     pub fn open(&self) -> bool {
         self.open
+    }
+
+    /// The card before the open one, where Back goes: none on the first card, and none once the
+    /// key is loaded (the Made card is the end).
+    #[must_use]
+    pub fn card_before(&self) -> Option<Card> {
+        let open = self.make.open()?;
+        if !self.open || self.make.locked() {
+            return None;
+        }
+        crate::screen::cards(&self.make)
+            .take_while(|&c| c != open)
+            .last()
+    }
+
+    /// Back goes one card back, rolls and strings kept.
+    pub(crate) fn step_back(&mut self) {
+        if let Some(card) = self.card_before() {
+            self.make.go_back_to(card);
+        }
     }
 
     /// The flow.

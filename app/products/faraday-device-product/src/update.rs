@@ -177,6 +177,12 @@ fn back(state: &mut DeviceApp, cx: &Ctx<'_>) -> Effects<Msg, Top> {
             state.parts().1.front(None);
             Effects::none()
         }
+        // New key's worksheet goes back a card at a time; its first card's Back leaves the page.
+        None if matches!(state.frame().nav().shown(), Page::Device(p) if p.is_new_key())
+            && state.device().keys().codex_shares().card_before().is_some() =>
+        {
+            Effects::none().then(Msg::Device(faraday_device::Msg::sheet_back()))
+        }
         None => {
             let left = state.parts().1.nav_mut().back();
             left_settings(left, state)
@@ -389,7 +395,10 @@ mod tests {
     fn leaving_new_keys_page_drops_the_worksheet() {
         let view = TestView::device();
         let mut state = rolled(&view);
-        send(&mut state, Msg::Press(AppPress::Back), &view);
+        // Back goes a card at a time (Enter, Entropy, Identifier, Scheme); the first card's leaves.
+        for _ in 0..4 {
+            send(&mut state, Msg::Press(AppPress::Back), &view);
+        }
         let sheet = state.device().keys().codex_shares();
         assert!(!sheet.open() && !sheet.make().entered_any() && sheet.make().seq_len() == 0);
         let mut state = rolled(&view);
@@ -400,6 +409,35 @@ mod tests {
         );
         let sheet = state.device().keys().codex_shares();
         assert!(!sheet.open() && sheet.make().seq_len() == 0);
+    }
+
+    /// Invariant: Back on a later card of the codex32 worksheet shows the card before with the rolls still there; on the first card it leaves New key's page and nothing of the worksheet is held.
+    /// Regression: Back on any card leaves the page and drops the worksheet with the person's rolls.
+    /// Owner: app
+    #[test]
+    fn back_goes_one_card_at_a_time() {
+        use faraday_codex_shares::Card;
+        let view = TestView::device();
+        let mut state = rolled(&view);
+        let new_key = state.frame().nav().shown();
+        send(&mut state, Msg::Press(AppPress::Back), &view);
+        let sheet = state.device().keys().codex_shares();
+        assert_eq!(sheet.make().open(), Some(Card::Entropy));
+        assert!(sheet.open() && sheet.make().seq_len() > 0);
+        assert_eq!(state.frame().nav().shown(), new_key);
+        send(&mut state, Msg::Press(AppPress::Back), &view);
+        assert_eq!(
+            state.device().keys().codex_shares().make().open(),
+            Some(Card::Identifier)
+        );
+        send(&mut state, Msg::Press(AppPress::Back), &view);
+        let sheet = state.device().keys().codex_shares();
+        assert_eq!(sheet.make().open(), Some(Card::Scheme));
+        assert!(sheet.make().seq_len() > 0);
+        send(&mut state, Msg::Press(AppPress::Back), &view);
+        let sheet = state.device().keys().codex_shares();
+        assert!(!sheet.open() && !sheet.make().entered_any() && sheet.make().seq_len() == 0);
+        assert_ne!(state.frame().nav().shown(), new_key);
     }
 
     fn devices(msg: faraday_devices::Msg) -> Msg {

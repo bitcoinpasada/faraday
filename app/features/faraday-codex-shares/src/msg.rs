@@ -21,6 +21,8 @@ pub enum Msg {
     /// character), so the variant is withheld from the log.
     #[withheld]
     Key(Key),
+    /// The app's Back: one card back, what the flow holds kept.
+    Back,
     /// The flow begun fresh: the identifiers taken, the scheme fixed or not, the dice kept.
     Begin(Begin),
     /// The flow begun on strings typed into Add a key's codex32 form, and the strongest mark
