@@ -41,6 +41,8 @@ pub(crate) struct Random {
     in_flight: usize,
     /// When the wait for the seed began: the build of the scope (F102).
     born_ms: u64,
+    /// The signing passes seeded so far: a count, never a secret.
+    sign_draws: u64,
 }
 
 /// The answers `n` bytes take: one for every 32.
@@ -125,6 +127,17 @@ impl Random {
     pub(crate) fn draw(&self, what: &[u8], count: &[u8]) -> Option<Secret<[u8; 32]>> {
         let seed = self.seed.as_ref()?;
         Some(hash(&[what, seed.expose(), count]))
+    }
+
+    /// The seed a signing pass draws a MuSig2 round's secret nonces from: the session's seed
+    /// hashed with a count of the passes, so a nonce shared again is never the one shared before
+    /// (`main`'s `Fresh::sign_seed`). `None` until the session is seeded; a lock starts the count
+    /// again with the seed.
+    pub(crate) fn sign_seed(&mut self) -> Option<faraday_crypto::Zeroizing<[u8; 32]>> {
+        self.seed.as_ref()?;
+        self.sign_draws += 1;
+        let drawn = self.draw(b"faraday sign seed", &self.sign_draws.to_le_bytes())?;
+        Some(faraday_crypto::Zeroizing::new(*drawn.expose()))
     }
 
     /// `n` bytes for `what`, one pooled answer for every 32 (the last cut to length), each hashed

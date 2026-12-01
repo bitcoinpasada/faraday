@@ -14,6 +14,7 @@ mod msg;
 mod page;
 mod present;
 mod random;
+mod signing;
 mod state;
 mod store;
 mod update;
@@ -34,6 +35,6 @@ pub use update::Refusal;
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct Session;
 
-pub const JOBS: &[JobKind] = &[JobKind("session.sign"), update::PASS_CHECK];
+pub const JOBS: &[JobKind] = &[signing::SIGN, signing::SIGN_MESSAGE, update::PASS_CHECK];
 pub const CARRY: &[CarryName] = &[files::SECRET_OUT];
 pub const ANCHORS: &[Anchor] = &[];

@@ -75,6 +75,10 @@ impl Feature for Session {
             Msg::Given(id, change) => given(state, id, change, cx),
             Msg::Entropy(answer) => entropy(state, answer, cx),
             Msg::PassChecked(id, matched) => answer(id, session::Done::CheckPassphrase(matched)),
+            Msg::Signed(id, done) => crate::signing::signed(id, done),
+            Msg::MessageSigned(id, fingerprint, answered) => {
+                crate::signing::message_signed(state, id, fingerprint, answered)
+            }
         }
     }
 
@@ -92,7 +96,11 @@ impl Feature for Session {
     fn refuses(_state: &State, msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
         match msg {
             Msg::Press(_) => None,
-            Msg::Given(..) | Msg::Entropy(..) | Msg::PassChecked(..) => None,
+            Msg::Given(..)
+            | Msg::Entropy(..)
+            | Msg::PassChecked(..)
+            | Msg::Signed(..)
+            | Msg::MessageSigned(..) => None,
         }
     }
 
@@ -357,8 +365,9 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             }
             fx
         }
-        // Signing is not built: it asks, answered once all the same (A22).
-        Change::Sign(_) => answer(id, session::Done::Sign(Err(KeyRefusal::SigningUnavailable))),
+        // A moved-in PSBT and round are answered once, and the round comes back whole (A22).
+        Change::Sign(sign) => crate::signing::sign(state, id, sign, cx),
+        Change::SignMessage(sign) => crate::signing::sign_message(state, id, sign),
         Change::PutOutbox(put) => match state
             .files
             .put_outbox(cx.compute, &put.name, put.bytes, put.secret)
