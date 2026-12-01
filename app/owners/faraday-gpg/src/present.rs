@@ -397,7 +397,13 @@ fn sign_blocks<'s>(
         }
     }
     blocks.push(Block::Buttons(vec![
-        button(state, view, s.gpg_sign_tick_all, Style::Tonal, Press::TickAll),
+        button(
+            state,
+            view,
+            s.gpg_sign_tick_all,
+            Style::Tonal,
+            Press::TickAll,
+        ),
         button(state, view, s.vault_sign, Style::Filled, Press::SignSheet),
     ]));
     if !page.sheet {
@@ -429,19 +435,17 @@ fn sign_blocks<'s>(
     let label = match chosen {
         0 => Shown::plain(s.vault_hold_to_sign),
         1 => Shown::plain(s.vault_hold_to_sign_1_file),
-        n => Shown::made(Text::fill(s.vault_hold_to_sign_files, &[&Text::num(n as u64)])),
+        n => Shown::made(Text::fill(
+            s.vault_hold_to_sign_files,
+            &[&Text::num(n as u64)],
+        )),
     };
     blocks.push(Block::Hold(HoldModel {
         label,
         tone: HoldTone::Primary,
         id: crate::SIGN_HOLD,
         offered: if now.is_some() && chosen > 0 {
-            offer::<Press, Gpg>(
-                state,
-                &Msg::Press(Press::SignHold),
-                Press::SignHold,
-                view,
-            )
+            offer::<Press, Gpg>(state, &Msg::Press(Press::SignHold), Press::SignHold, view)
         } else {
             Offered::No
         },

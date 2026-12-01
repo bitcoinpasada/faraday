@@ -971,20 +971,34 @@ fn the_hold_signs_a_ticked_file_only_while_it_is_unchanged_and_its_signature_is_
     let fx = hold_signing(&mut state, &h, &[ticked]);
     let cx = cx_at(&h, Some(THEN + DAY));
     let mut fx = read_all(&mut state, &h, fx, &[ticked]);
-    assert!(fx.notes.is_empty(), "nothing is told before the signature is placed");
-    let put = fx.changes.pop().expect("the signature is offered to the Outbox");
+    assert!(
+        fx.notes.is_empty(),
+        "nothing is told before the signature is placed"
+    );
+    let put = fx
+        .changes
+        .pop()
+        .expect("the signature is offered to the Outbox");
     let (any, reply) = faraday_app_test::changed(put);
     let AnyChange::Session(session::Change::PutOutbox(put)) = any else {
         panic!("a file for the Outbox")
     };
     assert_eq!(put.name.as_str(), "a.txt.asc");
-    assert!(put.bytes.expose().starts_with(b"-----BEGIN PGP SIGNATURE-----"));
+    assert!(
+        put.bytes
+            .expose()
+            .starts_with(b"-----BEGIN PGP SIGNATURE-----")
+    );
     let msg = reply(Done::Session(session::Done::PutOutbox(Ok(
         faraday_kernel::FileId::minted(500),
     ))))
     .0;
     let told = seen(route::<Gpg>(&mut state, msg, &cx));
-    assert_eq!(told.notes.len(), 1, "the person is told one signature waits");
+    assert_eq!(
+        told.notes.len(),
+        1,
+        "the person is told one signature waits"
+    );
     // The file changed after it was ticked: not signed, and the person is told.
     let (h, mut state) = signing(&["a.txt"], &[]);
     let fx = hold_signing(&mut state, &h, &[ticked]);
@@ -1018,7 +1032,8 @@ fn only_the_listing_asked_is_taken_and_a_lock_takes_it_away() {
     assert!(stale.changes.is_empty());
     assert!(state.sign.as_ref().is_some_and(|p| p.files.is_empty()));
     // An answer for a file the page did not ask for is dropped too.
-    let (any, reply) = faraday_app_test::changed(second.changes.into_iter().next().expect("a read"));
+    let (any, reply) =
+        faraday_app_test::changed(second.changes.into_iter().next().expect("a read"));
     let AnyChange::Session(session::Change::ReadFile(read)) = any else {
         panic!("a file is read")
     };
@@ -1071,7 +1086,10 @@ fn a_public_key_chosen_from_files_begins_the_restore_it_names() {
     let second = seen(route::<Gpg>(&mut state, Msg::Choose(bob, Vec::new()), &cx));
     let late = answer_read(first, Some(&certificate_of(&key)));
     drop(route::<Gpg>(&mut state, late, &cx));
-    assert!(!state.is_restoring(), "the earlier choice is no longer asked");
+    assert!(
+        !state.is_restoring(),
+        "the earlier choice is no longer asked"
+    );
     let answer = answer_read(second, Some(&certificate_of(&key)));
     drop(route::<Gpg>(&mut state, answer, &cx));
     assert!(state.is_restoring());

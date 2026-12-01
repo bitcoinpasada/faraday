@@ -602,7 +602,8 @@ fn sign_sheet(state: &mut State, cx: &Ctx<'_>) {
     let Some(page) = state.sign.as_mut() else {
         return;
     };
-    if key.is_none_or(|k| k.fingerprint != page.key) || page.chosen(cx.view.session.inbox()).is_empty()
+    if key.is_none_or(|k| k.fingerprint != page.key)
+        || page.chosen(cx.view.session.inbox()).is_empty()
     {
         return;
     }
@@ -627,7 +628,11 @@ fn sign_hold(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let Some(facts) = gpg_facts(r) else {
         return Effects::none();
     };
-    if state.sign.as_ref().is_some_and(|p| p.key != facts.fingerprint) {
+    if state
+        .sign
+        .as_ref()
+        .is_some_and(|p| p.key != facts.fingerprint)
+    {
         end_sign(state);
         return Effects::none();
     }
@@ -715,11 +720,11 @@ fn signed_read(
         .any(|f| f.name.as_str() == out.as_str());
     match read {
         Ok(bytes) if unchanged && !exists => {
-            if let Some(sig) = cx
-                .view
-                .vaults
-                .open()
-                .gpg_sign_armored(vault, record, bytes.expose(), run.now)
+            if let Some(sig) =
+                cx.view
+                    .vaults
+                    .open()
+                    .gpg_sign_armored(vault, record, bytes.expose(), run.now)
             {
                 run.placing += 1;
                 let put = PutOutbox {
@@ -727,9 +732,8 @@ fn signed_read(
                     bytes: Bytes::new(sig.as_str().as_bytes().to_vec()),
                     secret: false,
                 };
-                fx = Effects::none().change(put, ticket, |ticket, done| {
-                    Msg::Put(ticket, done.is_ok())
-                });
+                fx = Effects::none()
+                    .change(put, ticket, |ticket, done| Msg::Put(ticket, done.is_ok()));
             }
         }
         _ if !unchanged => {

@@ -1,9 +1,9 @@
 use faraday_kernel::vaults::GpgRefusal;
 use faraday_kernel::{FileId, Gate, Message, Public, ScanFor, Ticket};
-use faraday_port::bytes::Bytes;
 use faraday_keys::gpg::Restored;
 use faraday_keys::vault::VaultId;
 use faraday_port::Text;
+use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_present::Pressed;
 

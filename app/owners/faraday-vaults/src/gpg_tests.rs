@@ -340,7 +340,10 @@ fn a_gpg_keys_item_opens_the_keys_page_and_back_shows_the_item_again() {
         })
     };
     let _ = drive(&mut state, Msg::Contents(C::Show(id)), &cx);
-    assert!(!on_gpg_page(&state), "the list of keys is not the key's page");
+    assert!(
+        !on_gpg_page(&state),
+        "the list of keys is not the key's page"
+    );
     let _ = drive(&mut state, Msg::Contents(C::Press(P::Kind(4))), &cx);
     let _ = drive(&mut state, Msg::Contents(C::Press(P::Item(at))), &cx);
     assert_eq!(state.gpg.shown(), Some((id, at)));
