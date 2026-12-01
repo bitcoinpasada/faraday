@@ -220,6 +220,22 @@ fn a_lock_wipes_the_dice_rolls() {
     let _ = answered(s, Ok(vec![0u8; 32]));
 }
 
+/// Invariant: An answer to a draw that arrives after the entry was closed is dropped: keys still reach the page and nothing is held.
+/// Regression: The late answer was kept by the roller of a closed entry, so the entry read as open and took the page's keys, and the bytes stayed held.
+/// Owner: app
+#[test]
+fn a_late_answer_after_close_is_dropped() {
+    let view = demo();
+    let mut state = offered();
+    open(&mut state, &view, 0);
+    let s = pad(&mut state, &view, Pad::Roller(Act::Roll));
+    let msg = answered(s, Ok(vec![0u8; 32]));
+    let _ = pad(&mut state, &view, Pad::Close);
+    let _ = run(&mut state, &view, msg);
+    assert!(!state.dice.is_open());
+    assert!(!state.holds().typed);
+}
+
 /// Invariant: The words the rolls make go into the passphrase with nothing between them, so the same rolls make the passphrase `main` made.
 /// Regression: The words were joined with a space and a vault's passphrase from the same rolls differed.
 /// Owner: app

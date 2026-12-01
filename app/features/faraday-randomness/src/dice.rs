@@ -125,7 +125,7 @@ pub struct DiceEntry {
 impl DiceEntry {
     /// Whether the entry is open.
     pub fn is_open(&self) -> bool {
-        self.open.is_some() || self.roller.holds()
+        self.open.is_some()
     }
 
     /// The tag it was opened for.
@@ -324,6 +324,6 @@ impl DiceEntry {
 
     /// Whether rolls or an answer are held.
     pub(crate) fn holds(&self) -> bool {
-        self.open.is_some()
+        self.open.is_some() || self.roller.holds()
     }
 }

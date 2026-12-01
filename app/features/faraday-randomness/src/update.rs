@@ -274,6 +274,10 @@ fn ask_draw(state: &mut State) -> Effects<Msg, Out> {
 /// give (no seed in a minute), stops where it is.
 fn drew(state: &mut State, answer: Result<Bytes, NoRandomness>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     state.drawing = false;
+    // An answer the roller no longer wants (the entry was closed or used meanwhile) is dropped.
+    if !state.dice.roller().wants_draw() {
+        return Effects::none();
+    }
     match answer {
         Ok(bytes) => {
             state.dice.roller_mut().supply(bytes.expose());
