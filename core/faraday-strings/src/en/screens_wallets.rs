@@ -51,6 +51,8 @@ macro_rules! words_screens_wallets {
     /// Text in `wallets`.
     wallets_no_wallet_loaded: "No wallet loaded",
     /// Line in `wallets`.
+    wallets_checking_passphrase: "Checking the passphrase",
+    /// Line in `wallets`.
     wallets_enter_keeps: "Enter keeps it · Esc leaves it",
     /// Button in `wallets`.
     wallets_rename: "Rename",

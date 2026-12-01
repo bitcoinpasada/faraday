@@ -15,6 +15,9 @@ pub enum Msg {
     /// The adapter's answer to the entropy the session asked for itself.
     #[withheld]
     Entropy(Result<Entropy, Failure>),
+    /// A passphrase check's job ended: the change it answers and whether the passphrase matched.
+    #[withheld]
+    PassChecked(ChangeId, bool),
 }
 
 impl From<Press> for Msg {

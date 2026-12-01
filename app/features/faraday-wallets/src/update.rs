@@ -1,14 +1,12 @@
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::shared::session::RenameWallet;
+use faraday_kernel::shared::session::{CheckPassphrase, RenameWallet};
 use faraday_kernel::shared::{Changed, session};
-use faraday_kernel::{
-    Carried, Ctx, Effects, Feature, Job, Notice, Public, ScanFor, View, WalletId,
-};
+use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, ScanFor, View, WalletId};
 use faraday_pass_field as pass;
 use faraday_port::event::Key;
 use faraday_text::Text;
 
-use crate::chart::{self, Field, NoteChange, PASS_CHECK};
+use crate::chart::{self, Field, NoteChange};
 use crate::{Msg, Out, Page, Press, State, Wallets};
 
 /// Why a message is refused before `update` sees it.
@@ -16,6 +14,8 @@ use crate::{Msg, Out, Page, Press, State, Wallets};
 pub enum Refusal {
     /// The wallet the press is for is not held any more: a press drawn before it left.
     Gone,
+    /// A press while the chart's passphrase is checked: only Escape is taken.
+    Checking,
 }
 
 /// The fingerprints of the keys loaded now.
@@ -59,11 +59,11 @@ fn chart_key(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             NoteChange::VaultName(v, Text::of(name))
         }),
         Field::Passphrase { key: fp, .. } => {
-            // A check running takes no second Enter and no key: only Escape, which ends it.
+            // A check waiting for the session takes no key but Escape, which ends it: its answer
+            // is dropped (the session's job runs to its end and wipes what it holds).
             if state.chart_checking() {
                 if key == Key::Escape {
                     state.chart_close();
-                    return Effects::none().stop(PASS_CHECK);
                 }
                 return Effects::none();
             }
@@ -76,13 +76,15 @@ fn chart_key(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                     let Some((ticket, typed)) = state.chart_check_begin() else {
                         return Effects::none();
                     };
-                    // A key not loaded compares as different: no job, the typed passphrase wiped.
-                    let Some(input) = chart::pass_check(cx.view.session.keys(), ticket, fp, typed)
-                    else {
-                        let _ = state.chart_check_end(ticket);
-                        return Effects::none();
-                    };
-                    Effects::none().job(Job::new(PASS_CHECK, input, chart::run_pass_check))
+                    // The session works the check out: a key not loaded is answered as different.
+                    Effects::none().change(
+                        CheckPassphrase {
+                            key: fp,
+                            passphrase: typed,
+                        },
+                        ticket,
+                        |ticket, matched| Msg::PassChecked { ticket, matched },
+                    )
                 }
                 pass::Last::Escape => {
                     state.chart_close();
@@ -207,17 +209,13 @@ impl Feature for Wallets {
     }
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        // A press but its own closes the chart's open field, and a passphrase typed in it; a check
-        // running for it is stopped.
-        let mut stop = false;
+        // A press but its own closes the chart's open field, and a passphrase typed in it.
         if let Msg::Press(p) = &msg
             && !matches!(p, Press::Chart { .. } | Press::Tick { .. })
         {
-            stop = state.chart_checking();
             state.chart_close();
         }
-        let fx = step(state, msg, cx);
-        if stop { fx.stop(PASS_CHECK) } else { fx }
+        step(state, msg, cx)
     }
 
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
@@ -249,13 +247,9 @@ impl Feature for Wallets {
             },
             Notice::Left => {
                 state.rename_cancel();
-                // The typed passphrase goes with the page that asked for it, and a check running
-                // for it is stopped.
-                let stop = state.chart_checking();
+                // The typed passphrase goes with the page that asked for it; a check waiting is
+                // forgotten, its answer dropped.
                 state.chart_close();
-                if stop {
-                    return Effects::none().stop(PASS_CHECK);
-                }
             }
             Notice::Shared(Changed::Vaults(_) | Changed::Settings(_))
             | Notice::Hide
@@ -266,6 +260,10 @@ impl Feature for Wallets {
     }
 
     fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
+        // A26: while the check waits, every press is refused.
+        if matches!(msg, Msg::Press(_)) && state.chart_checking() {
+            return Some(Refusal::Checking);
+        }
         match msg {
             Msg::Press(Press::Tick { wallet, .. }) => (view.session.wallet(*wallet).is_none()
                 || !state.holds_wallet(*wallet))

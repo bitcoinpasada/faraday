@@ -34,6 +34,6 @@ pub use update::Refusal;
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct Session;
 
-pub const JOBS: &[JobKind] = &[JobKind("session.sign")];
+pub const JOBS: &[JobKind] = &[JobKind("session.sign"), update::PASS_CHECK];
 pub const CARRY: &[CarryName] = &[files::SECRET_OUT];
 pub const ANCHORS: &[Anchor] = &[];

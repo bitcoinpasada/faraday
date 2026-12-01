@@ -1,18 +1,44 @@
+use faraday_bip::keys::Fingerprint;
+use faraday_crypto::work::Compute;
 use faraday_kernel::session::{self, Change, NoRandomness};
 use faraday_kernel::shared;
 use faraday_kernel::{
     AnyChange, Carried, ChangeId, Ctx, Done, Effects, FactsChanged, Feature, Notice, Owner, Public,
     Top, View,
 };
-use faraday_keys::Refusal as KeyRefusal;
+use faraday_kernel::{Job, JobKind};
+use faraday_keys::{Keys, Refusal as KeyRefusal};
 use faraday_port::Failure;
 use faraday_port::ask::Entropy as AskEntropy;
 use faraday_port::bytes::Entropy;
+use faraday_text::secret::SecretText;
 
 use crate::files::Files;
 use crate::random::{POOL, TAKE_MAX, answers};
 use crate::store::stick_in_the_way;
 use crate::{Msg, Out, Session, State};
+
+/// The job that checks a typed passphrase against a loaded key.
+pub(crate) const PASS_CHECK: JobKind = JobKind("session.pass_check");
+
+/// The job's input: the change it answers, the fingerprint to make, the store holding the one key
+/// with its words (for the job's time) and the typed passphrase; all wiped as the job ends.
+struct PassCheck {
+    id: ChangeId,
+    fp: [u8; 4],
+    keys: Keys,
+    typed: SecretText,
+}
+
+/// Costs a PBKDF2 (BIP 39's 2048 rounds of HMAC-SHA512) and an elliptic-curve multiplication:
+/// whether the passphrase makes the fingerprint from the words of the key.
+fn run_pass_check(job: PassCheck, c: &Compute) -> Msg {
+    let matched = job
+        .keys
+        .fingerprint_with(c, 0, job.typed.as_str())
+        .is_some_and(|made| made == Fingerprint(job.fp));
+    Msg::PassChecked(job.id, matched)
+}
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
@@ -48,6 +74,7 @@ impl Feature for Session {
             Msg::Press(_) => Effects::none(),
             Msg::Given(id, change) => given(state, id, change, cx),
             Msg::Entropy(answer) => entropy(state, answer, cx),
+            Msg::PassChecked(id, matched) => answer(id, session::Done::CheckPassphrase(matched)),
         }
     }
 
@@ -65,7 +92,7 @@ impl Feature for Session {
     fn refuses(_state: &State, msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
         match msg {
             Msg::Press(_) => None,
-            Msg::Given(..) | Msg::Entropy(..) => None,
+            Msg::Given(..) | Msg::Entropy(..) | Msg::PassChecked(..) => None,
         }
     }
 
@@ -280,6 +307,27 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 state.changed();
             }
             answer(id, session::Done::RenameWallet(Ok(())))
+        }
+        Change::CheckPassphrase(check) => {
+            // A key not loaded, or whose words are not held, compares as different: no job.
+            let view = state
+                .store
+                .keys()
+                .position_of(check.key)
+                .and_then(|i| state.store.keys().compare_view(Some(i)));
+            match view {
+                None => answer(id, session::Done::CheckPassphrase(false)),
+                Some(keys) => Effects::none().job(Job::new(
+                    PASS_CHECK,
+                    PassCheck {
+                        id,
+                        fp: check.key,
+                        keys,
+                        typed: check.passphrase,
+                    },
+                    run_pass_check,
+                )),
+            }
         }
         Change::MarkChecked(mark) => {
             if state.wallets.mark_checked(mark.0) {

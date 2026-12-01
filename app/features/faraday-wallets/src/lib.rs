@@ -53,7 +53,7 @@ pub(crate) const SCROLL: Anchor = Anchor {
     n: 2,
 };
 
-pub const JOBS: &[JobKind] = &[chart::PASS_CHECK];
+pub const JOBS: &[JobKind] = &[];
 pub const CARRY: &[CarryName] = &[];
 /// Each page and sheet (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[

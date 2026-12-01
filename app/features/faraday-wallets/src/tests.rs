@@ -1,7 +1,7 @@
 //! The Wallets feature's rules: what vouches for each key of a wallet of several keys, the
 //! person's ticks, a name typed, the chart's passphrase, and what a lock leaves.
 
-use faraday_app_test::{TestView, seen, test_compute, work};
+use faraday_app_test::{TestView, seen, test_compute};
 use faraday_bip::bitcoin::bip32::DerivationPath;
 use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
@@ -552,12 +552,23 @@ fn key_seen(held: &Held, state: &mut State, key: Key) -> faraday_app_test::Seen<
     seen(Wallets::update(state, Msg::Key(key), &cx))
 }
 
-/// A key, with the job it starts run to its end and its answer given back: what the person sees.
+/// A key, with the session's answer to the check it asks given back at once: what the person
+/// sees. The stand-in session says a match for the passphrase `faraday` on a key other than
+/// `[0; 4]` (the session's own check is tested in `faraday-session`).
 fn key(held: &Held, state: &mut State, key: Key) -> Vec<Out> {
     let mut fx = key_seen(held, state, key);
     let mut outs = std::mem::take(&mut fx.outs);
-    for job in fx.jobs {
-        let (_, answer) = work(job);
+    for change in fx.changes {
+        let (request, reply) = faraday_app_test::changed(change);
+        let faraday_kernel::shared::AnyChange::Session(session::Change::CheckPassphrase(check)) =
+            request
+        else {
+            continue;
+        };
+        let matched = check.passphrase.as_str() == "faraday" && check.key != [0; 4];
+        let (answer, _) = reply(faraday_kernel::shared::Done::Session(
+            session::Done::CheckPassphrase(matched),
+        ));
         outs.extend(answered(held, state, answer).outs);
     }
     outs
@@ -1126,64 +1137,98 @@ fn a_typed_key_is_never_public() {
     assert!(Msg::Press(Press::Make).public().is_some());
 }
 
-/// Invariant: The chart's passphrase is checked in a job: Enter starts one and the field takes no key and no second Enter while it runs; the answer marks the line Checked, and nothing holds the passphrase once the answer is in.
-/// Regression: The check ran inside update, stalling the screen for the key stretch, or a second Enter started a second check.
+/// The reply that answers the change `fx` carries, with `matched`.
+fn reply_of(fx: &mut faraday_app_test::Seen<Msg, Out>, matched: bool) -> Msg {
+    let (_, reply) = faraday_app_test::changed(fx.changes.remove(0));
+    reply(faraday_kernel::shared::Done::Session(
+        session::Done::CheckPassphrase(matched),
+    ))
+    .0
+}
+
+/// Invariant: The chart's passphrase is checked by the session and not in update: Enter asks it and marks nothing; while it works the field takes no key and every press is refused but Escape; the answer marks the line Checked and nothing typed is held after.
+/// Regression: The check ran inside update, stalling the screen for the key stretch, or a second Enter asked a second check, or a press during the wait closed the field under the check.
 /// Owner: app
 #[test]
-fn the_passphrase_check_is_a_job_and_the_field_waits_for_it() {
+fn the_passphrase_check_is_asked_of_the_session_and_the_field_waits_for_it() {
     let (held, mut state, id, fp) = pass_check();
     open_pass(&held, &mut state, id, fp);
     keys(&held, &mut state, "faraday");
     let mut fx = key_seen(&held, &mut state, Key::Enter);
     assert!(fx.outs.is_empty(), "nothing is marked before the answer");
-    assert_eq!(fx.jobs.len(), 1);
+    assert_eq!(fx.changes.len(), 1);
     assert!(state.chart_checking());
+    // No key and no second Enter while it waits.
     assert!(
-        !state.holds().typed,
-        "the passphrase has left the field for the job"
+        key_seen(&held, &mut state, Key::Char('x'))
+            .changes
+            .is_empty()
     );
-    // No second press while it runs.
-    assert!(key_seen(&held, &mut state, Key::Char('x')).jobs.is_empty());
-    assert!(key_seen(&held, &mut state, Key::Enter).jobs.is_empty());
-    let (_, answer) = work(fx.jobs.remove(0));
+    assert!(key_seen(&held, &mut state, Key::Enter).changes.is_empty());
+    // Every press is refused, the chart's own included, and the check goes on.
+    let view = TestView::demo();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    let press = Msg::Press(Press::Chart {
+        wallet: id,
+        field: Field::Holder(fp),
+    });
+    assert!(matches!(
+        Wallets::refuses(&state, &press, &cx.view),
+        Some(crate::Refusal::Checking)
+    ));
+    assert!(state.chart_checking());
+    let answer = reply_of(&mut fx, true);
     let outs = answered(&held, &mut state, answer).outs;
     assert!(matches!(
         outs.as_slice(),
         [Out::Notes(w, NoteChange::Check { .. })] if *w == id
     ));
     assert!(!state.chart_checking());
-    assert!(!state.holds().typed);
+    assert!(
+        !state.holds().typed,
+        "nothing typed is held after the answer"
+    );
+    assert!(Wallets::refuses(&state, &press, &cx.view).is_none());
 }
 
-/// Invariant: An answer of the passphrase check that arrives after the person left the page, pressed elsewhere or the device locked is dropped: nothing is marked, and nothing holds the passphrase.
-/// Regression: A late answer marked a line Checked for a chart the person had closed, or for a later chart's check.
+/// Invariant: Escape while the check waits closes the field, and the answer that comes after is dropped: no line is marked.
+/// Regression: Escape left the check taking effect, marking a line Checked after the person closed the field.
 /// Owner: app
 #[test]
-fn a_late_passphrase_answer_is_dropped() {
+fn escape_while_the_check_waits_drops_its_answer() {
+    let (held, mut state, id, fp) = pass_check();
+    open_pass(&held, &mut state, id, fp);
+    keys(&held, &mut state, "faraday");
+    let mut fx = key_seen(&held, &mut state, Key::Enter);
+    assert!(key_seen(&held, &mut state, Key::Escape).outs.is_empty());
+    assert!(state.chart().is_none());
+    let answer = reply_of(&mut fx, true);
+    assert!(answered(&held, &mut state, answer).outs.is_empty());
+}
+
+/// Invariant: An answer of the passphrase check that comes after the person left the page or the device locked is dropped: nothing is marked, and nothing typed is held.
+/// Regression: A late answer marked a line Checked for a chart that was gone after a leave or a lock.
+/// Owner: app
+#[test]
+fn a_passphrase_answer_after_leaving_or_a_lock_is_dropped() {
     use faraday_kernel::Notice;
-    let ends: [fn(&Held, &mut State); 3] = [
+    let ends: [fn(&Held, &mut State); 2] = [
         |held, state| {
             let view = TestView::demo();
             let mut cx = view.ctx();
             cx.view.session = held;
-            let fx = seen(Wallets::notice(state, &Notice::Left, &cx));
-            assert_eq!(fx.stops.len(), 1, "the job is asked to stop");
+            let _ = Wallets::notice(state, &Notice::Left, &cx);
         },
         |_, state| state.at_lock(),
-        |held, state| {
-            let view = TestView::demo();
-            let mut cx = view.ctx();
-            cx.view.session = held;
-            let _ = Wallets::update(state, Msg::Press(Press::Rename(WalletId::minted(1))), &cx);
-        },
     ];
     for end in ends {
         let (held, mut state, id, fp) = pass_check();
         open_pass(&held, &mut state, id, fp);
         keys(&held, &mut state, "faraday");
         let mut fx = key_seen(&held, &mut state, Key::Enter);
-        let (_, answer) = work(fx.jobs.remove(0));
         end(&held, &mut state);
+        let answer = reply_of(&mut fx, true);
         assert!(answered(&held, &mut state, answer).outs.is_empty());
         assert!(!state.holds().typed);
     }
@@ -1198,13 +1243,13 @@ fn an_answer_of_an_earlier_chart_is_not_taken_by_the_next() {
     open_pass(&held, &mut state, id, fp);
     keys(&held, &mut state, "faraday");
     let mut first = key_seen(&held, &mut state, Key::Enter);
-    let (_, old) = work(first.jobs.remove(0));
-    assert!(key_seen(&held, &mut state, Key::Escape).stops.len() == 1);
+    let _ = key_seen(&held, &mut state, Key::Escape);
     open_pass(&held, &mut state, id, fp);
     keys(&held, &mut state, "faraday");
     let mut second = key_seen(&held, &mut state, Key::Enter);
+    let old = reply_of(&mut first, true);
     assert!(answered(&held, &mut state, old).outs.is_empty());
     assert!(state.chart_checking());
-    let (_, new) = work(second.jobs.remove(0));
+    let new = reply_of(&mut second, true);
     assert_eq!(answered(&held, &mut state, new).outs.len(), 1);
 }

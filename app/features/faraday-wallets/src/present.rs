@@ -14,6 +14,7 @@ impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
         match self {
             Refusal::Gone => Line::Fixed(show.strings().wallets_no_wallet_loaded),
+            Refusal::Checking => Line::Fixed(show.strings().wallets_checking_passphrase),
         }
     }
 }

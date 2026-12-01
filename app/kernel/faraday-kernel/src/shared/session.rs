@@ -227,6 +227,15 @@ pub struct RenameWallet {
 
 pub struct MarkChecked(pub WalletId);
 
+/// Whether the passphrase makes the fingerprint `key` from the words of the loaded key with that
+/// fingerprint: the session works it out in a job of its own (a key's words never leave it), and
+/// answers `true` for a match; false for a key not loaded or with no words. The passphrase is
+/// moved in and wiped when the job ends.
+pub struct CheckPassphrase {
+    pub key: [u8; 4],
+    pub passphrase: SecretText,
+}
+
 pub struct Follow(pub Network);
 
 /// `Follow`'s answer (03 §7.4).
@@ -351,6 +360,7 @@ pub enum Change {
     RemoveWallet(RemoveWallet),
     RenameWallet(RenameWallet),
     MarkChecked(MarkChecked),
+    CheckPassphrase(CheckPassphrase),
     Follow(Follow),
     Sign(Sign),
     Draw(Draw),
@@ -380,6 +390,7 @@ pub enum Done {
     RemoveWallet(Result<(), Refusal>),
     RenameWallet(Result<(), Refusal>),
     MarkChecked(Result<(), Refusal>),
+    CheckPassphrase(bool),
     Follow(Result<Followed, Refusal>),
     Sign(Result<Signed, Refusal>),
     Draw(Result<Bytes, NoRandomness>),
@@ -404,6 +415,7 @@ change!(Session, AddLoaded => Result<Loaded, Refusal>, Err(Refusal::NoSuchFile))
 change!(Session, RemoveWallet => Result<(), Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, RenameWallet => Result<(), Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, MarkChecked => Result<(), Refusal>, Err(Refusal::NoSuchFile));
+change!(Session, CheckPassphrase => bool, false);
 change!(Session, Follow => Result<Followed, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, Sign => Result<Signed, Refusal>, Err(Refusal::SigningUnavailable));
 change!(Session, Draw => Result<Bytes, NoRandomness>, Err(NoRandomness::System));

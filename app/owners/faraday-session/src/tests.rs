@@ -2193,3 +2193,58 @@ fn a_codex32_string_typed_joins_the_open_vaults_strings_of_its_set() {
     assert!(matches!(done, session::Done::AddKey(Err(_))));
     assert!(state.keys().is_empty());
 }
+
+/// Invariant: A passphrase check is worked out in a job and answered once, with its change: true when the passphrase makes the loaded key's fingerprint, false when it does not and for a key not loaded (no job).
+/// Regression: The check ran in update (stalling the screen for the key stretch), answered true for any passphrase, or answered a key not loaded with a job that never ends.
+/// Owner: app
+#[test]
+fn a_passphrase_check_is_a_job_answered_with_whether_it_matches() {
+    use faraday_app_test::work;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let _ = add_words(&mut state, &cx, 1);
+    let fp = state
+        .store
+        .keys()
+        .all()
+        .next()
+        .map_or([0; 4], |k| k.fingerprint.0);
+    let check = |state: &mut State, n: u32, key: [u8; 4], pass: &str| {
+        give(
+            state,
+            &cx,
+            n,
+            Change::CheckPassphrase(session::CheckPassphrase {
+                key,
+                passphrase: SecretText::of(pass),
+            }),
+        )
+    };
+    // The key made with no passphrase matches the empty one and no other.
+    let mut fx = check(&mut state, 2, fp, "");
+    assert!(
+        fx.dones.is_empty(),
+        "nothing is answered before the job ends"
+    );
+    assert_eq!(fx.jobs.len(), 1);
+    let (_, msg) = work(fx.jobs.remove(0));
+    let fx = seen(Session::update(&mut state, msg, &cx));
+    assert!(matches!(
+        fx.dones.as_slice(),
+        [(i, Done::Session(session::Done::CheckPassphrase(true)))] if *i == id(2)
+    ));
+    let mut fx = check(&mut state, 3, fp, "wrong");
+    let (_, msg) = work(fx.jobs.remove(0));
+    let fx = seen(Session::update(&mut state, msg, &cx));
+    assert!(matches!(
+        fx.dones.as_slice(),
+        [(i, Done::Session(session::Done::CheckPassphrase(false)))] if *i == id(3)
+    ));
+    let fx = check(&mut state, 4, [0; 4], "");
+    assert!(fx.jobs.is_empty());
+    assert!(matches!(
+        fx.dones.as_slice(),
+        [(_, Done::Session(session::Done::CheckPassphrase(false)))]
+    ));
+}
