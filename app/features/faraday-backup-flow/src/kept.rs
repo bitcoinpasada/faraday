@@ -16,8 +16,8 @@ use crate::flow::BackupFlow;
 use crate::kind::{Kind, Step};
 use crate::live::Live;
 use crate::plan::{Plan, PublicOn, Target, VaultPlan};
-use crate::wallet;
 use crate::sticks::{Bound, Confirm, Pick, Sealed, Slot, Subject, VaultRead, Written};
+use crate::wallet;
 
 /// The kept state's version: a flow written by another version is not read.
 const VERSION: &str = "3";

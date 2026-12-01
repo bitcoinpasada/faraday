@@ -8,8 +8,7 @@ use crate::flow::Dropped;
 use crate::holds::{HOLDS, Holds};
 use crate::kept::{KEPT, Kept};
 use crate::kind::Kind;
-use crate::present::Said;
-use crate::{BackupFlow, Out, Own, Step};
+use crate::{BackupFlow, Out, Own, Said, Step};
 
 /// Why a step or a message is refused.
 #[derive(Public)]
@@ -133,9 +132,7 @@ impl StepFlow for BackupFlow {
     /// carried (or none that reads) is a flow at Where as a GPG key's. A flow that did not read
     /// is dropped, and one notice says so.
     fn start(carried: &mut Carried, _cx: &Ctx<'_>) -> (BackupFlow, FlowFx<BackupFlow>) {
-        let (flow, dropped) = carried
-            .take::<Kept>(KEPT)
-            .map_or((None, 0), |k| k.flow());
+        let (flow, dropped) = carried.take::<Kept>(KEPT).map_or((None, 0), |k| k.flow());
         let fx = if dropped > 0 {
             FlowFx::<BackupFlow>::none().note(Said::Dropped)
         } else {

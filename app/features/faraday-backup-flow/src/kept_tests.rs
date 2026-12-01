@@ -4,8 +4,8 @@
 use faraday_app_test::{TestView, seen};
 use faraday_bip::policy::WalletId;
 use faraday_kernel::{AtLock, Carried, StepFlow};
-use faraday_port::storage::Carry;
 use faraday_port::bytes::Bytes;
+use faraday_port::storage::Carry;
 use faraday_port::storage::StickMake;
 use faraday_text::Text;
 
@@ -15,8 +15,8 @@ use crate::holds::{HOLDS, Holds};
 use crate::kept::{self, KEPT, Kept};
 use crate::kind::{Kind, Step};
 use crate::receipt::{Receipt, ReceiptFile};
-use crate::wallet::{Again, ReadBack, SeedKept, WalletPart};
 use crate::sticks::{Bound, Confirm, Pick, Sealed, Subject, Written};
+use crate::wallet::{Again, ReadBack, SeedKept, WalletPart};
 
 fn t(s: &str) -> Text {
     Text::of(s)
@@ -378,7 +378,10 @@ fn a_wallet_backup_made_and_unwritten_is_carried_and_finished_after_the_lock() {
     let was = wallet_made();
     let want = was.wallet.as_ref().expect("part");
     assert_eq!(w.checksum, want.checksum);
-    assert_eq!((&w.id, &w.name, &w.held), (&want.id, &want.name, &want.held));
+    assert_eq!(
+        (&w.id, &w.name, &w.held),
+        (&want.id, &want.name, &want.held)
+    );
     assert_eq!((&w.base, &w.sealed), (&want.base, &want.sealed));
     assert_eq!((&w.before, &w.others), (&want.before, &want.others));
     assert!(w.shape == want.shape);
@@ -411,7 +414,10 @@ fn every_backup_in_progress_is_carried_across_a_lock() {
     let kept: Kept = carried.take(KEPT).expect("carried");
     let (g, dropped) = kept.flow();
     let mut g = g.expect("reads");
-    assert_eq!((g.kind, g.step, g.beside.len(), dropped), (Kind::Gpg, Step::Write, 1, 0));
+    assert_eq!(
+        (g.kind, g.step, g.beside.len(), dropped),
+        (Kind::Gpg, Step::Write, 1, 0)
+    );
     assert!(g.on_screen && !g.beside[0].on_screen);
     assert!(g.beside[0].kind.is_wallet() && g.beside[0].waiting());
     // A second lock carries both again.
@@ -458,7 +464,13 @@ fn a_backup_that_cannot_be_carried_is_named_in_one_notice() {
 fn an_entry_that_cannot_be_read_starts_a_fresh_flow() {
     let v = TestView::device();
     let cx = v.ctx();
-    for body in [&format!("version\t2\nflow\tgpg\t{}\t1\t0\tab12\tAlice\t1\n", Step::Make.n()), "\u{1}"] {
+    for body in [
+        &format!(
+            "version\t2\nflow\tgpg\t{}\t1\t0\tab12\tAlice\t1\n",
+            Step::Make.n()
+        ),
+        "\u{1}",
+    ] {
         let mut carried = carry_of(body);
         let (f, fx) = <BackupFlow as StepFlow>::start(&mut carried, &cx);
         assert!(!f.begun() && f.kind == Kind::Gpg && f.beside.is_empty());
@@ -495,7 +507,11 @@ fn a_wallet_flow_is_read_only_with_a_wallet_part_that_reads() {
     }
     let (flows, _) = read(&good.replace("wagain\t1\t9", "wagain\t1\t10"));
     assert_eq!(flows.len(), 1, "the kind folded into Single key is read");
-    assert_eq!(read(&format!("{good}restore\t00\n")).1, 1, "a restore line spoils its flow");
+    assert_eq!(
+        read(&format!("{good}restore\t00\n")).1,
+        1,
+        "a restore line spoils its flow"
+    );
 }
 
 /// Invariant: The keys that wait for their backup (a GPG key, Secure Boot keys, a wallet's held keys) are carried in an entry of their own, so a lock whose flow entry does not read still carries each key's kind, id, name, held fingerprints and wallet id, and the next lock carries them again.
@@ -514,7 +530,11 @@ fn the_holds_outlive_a_flow_entry_that_does_not_read() {
     let (mut f, _) = <BackupFlow as StepFlow>::start(&mut carried, &cx);
     assert!(!f.begun() && f.beside.is_empty());
     assert_eq!(f.holds.len(), 2);
-    let w = f.holds.iter().find(|h| h.kind == Kind::Wallet).expect("the wallet's hold");
+    let w = f
+        .holds
+        .iter()
+        .find(|h| h.kind == Kind::Wallet)
+        .expect("the wallet's hold");
     assert_eq!(w.id.as_str(), "ab12");
     assert_eq!(w.held, vec![t("0a1b2c3d"), t("4e5f6a7b")]);
     assert_eq!(w.wallet.as_str(), "ab".repeat(32));

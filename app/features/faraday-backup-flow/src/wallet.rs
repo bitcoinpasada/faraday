@@ -312,7 +312,9 @@ pub(crate) fn read_line(
         }
         ["wqr", name, sha] => match hex_array(sha) {
             Some(sha) => {
-                part(wallet).readback.push((Text::of(name), ReadBack::Codes(sha)));
+                part(wallet)
+                    .readback
+                    .push((Text::of(name), ReadBack::Codes(sha)));
                 true
             }
             None => false,

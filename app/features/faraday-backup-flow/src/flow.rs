@@ -8,11 +8,11 @@ use faraday_kernel::AtLock;
 use faraday_text::Text;
 
 use crate::edit::{self, Declined, PlaceSlots, Rules};
+use crate::holds::Hold;
 use crate::kind::{Kind, Step};
 use crate::live::Live;
 use crate::plan::{Plan, PublicOn, Target, VaultPlan};
 use crate::sticks::{Sealed, Slot, Subject};
-use crate::holds::Hold;
 use crate::wallet::WalletPart;
 
 /// One flow.

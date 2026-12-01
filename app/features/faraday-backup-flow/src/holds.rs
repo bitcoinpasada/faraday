@@ -124,7 +124,10 @@ impl BackupFlow {
     pub(crate) fn holds_to_carry(&self) -> Holds {
         let mut out: Vec<Hold> = Vec::new();
         let flows = core::iter::once(self).chain(self.beside.iter());
-        for h in flows.filter_map(Hold::of).chain(self.holds.iter().map(Hold::copy)) {
+        for h in flows
+            .filter_map(Hold::of)
+            .chain(self.holds.iter().map(Hold::copy))
+        {
             if !out.iter().any(|o| o.kind == h.kind && o.id == h.id) {
                 out.push(h);
             }
@@ -138,7 +141,11 @@ impl BackupFlow {
         self.holds = holds
             .0
             .into_iter()
-            .filter(|h| !core::iter::once(&*self).chain(self.beside.iter()).any(|f| h.is_of(f)))
+            .filter(|h| {
+                !core::iter::once(&*self)
+                    .chain(self.beside.iter())
+                    .any(|f| h.is_of(f))
+            })
             .collect();
     }
 }

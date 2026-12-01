@@ -9,7 +9,7 @@ use faraday_text::Text;
 use crate::edit;
 use crate::kind::Kind;
 use crate::plan::Target;
-use crate::{Answer, BackupFlow, Press, Refusal, Step};
+use crate::{Answer, BackupFlow, Press, Refusal, Said, Step};
 
 type P = FlowPress<Step, Press>;
 
@@ -27,13 +27,6 @@ impl Worded for Refusal {
 }
 
 impl Refused for Refusal {}
-
-/// What the flow tells the person once, apart from a refusal.
-#[derive(faraday_kernel::Public, Copy, PartialEq, Eq)]
-pub enum Said {
-    /// A kept backup did not read and was dropped, as `main` said it.
-    Dropped,
-}
 
 impl Worded for Said {
     fn words(&self, show: &Show<'_>) -> Line {

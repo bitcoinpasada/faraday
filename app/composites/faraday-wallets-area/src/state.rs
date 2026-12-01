@@ -62,7 +62,8 @@ impl State {
     /// nothing yet but the backup flow's: it says once that a kept backup was dropped, and the
     /// composite lifts that.
     pub(crate) fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, FlowFx) {
-        let (backup_flow, flow_fx) = <faraday_backup_flow::BackupFlow as Feature>::start(carried, cx);
+        let (backup_flow, flow_fx) =
+            <faraday_backup_flow::BackupFlow as Feature>::start(carried, cx);
         let state = State {
             wallets: <faraday_wallets::Wallets as Feature>::start(carried, cx).0,
             create: <faraday_create::MakeWallet as Feature>::start(carried, cx).0,
