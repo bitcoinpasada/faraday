@@ -2426,11 +2426,17 @@ mod signing {
     /// A spend of a miniscript wallet whose device key is at account 1 of BIP 48's script 2,
     /// which no standard account of the key covers: 100 000 sat in, 99 000 out, the wallet's
     /// receive script with its witness script and key origins filled in.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the witness script of a miniscript wallet, which the policy type does not give"
+    )]
     fn account_one_spend(state: &State, policy: &WalletPolicy) -> faraday_port::bytes::Bytes {
         use faraday_bip::bitcoin::absolute::LockTime;
         use faraday_bip::bitcoin::bip32::ChildNumber;
         use faraday_bip::bitcoin::transaction::Version;
-        use faraday_bip::bitcoin::{Amount, OutPoint, ScriptBuf, Sequence, Transaction, TxIn, TxOut};
+        use faraday_bip::bitcoin::{
+            Amount, OutPoint, ScriptBuf, Sequence, Transaction, TxIn, TxOut,
+        };
         use faraday_bip::miniscript::descriptor::{Descriptor, DescriptorPublicKey};
         let _ = state;
         let c = faraday_app_test::test_compute();
@@ -2483,15 +2489,15 @@ mod signing {
             ChildNumber::from_normal_idx(0).unwrap_or(ChildNumber::Normal { index: 0 }),
             ChildNumber::from_normal_idx(0).unwrap_or(ChildNumber::Normal { index: 0 }),
         ];
-        let secp = faraday_bip::bitcoin::secp256k1::Secp256k1::verification_only();
-        for key in policy.keys() {
-            let (Some(fp), Some(path), xpub) = (key.fingerprint(), key.path(), key.xpub()) else {
-                continue;
-            };
-            if let Ok(child) = xpub.derive_pub(&secp, &at) {
+        for (fp, key) in policy.keys_at(false, 0) {
+            let origin = policy
+                .key(fp)
+                .and_then(|k| k.path())
+                .map(|path| path.clone().extend(at));
+            if let Some(origin) = origin {
                 psbt.inputs[0]
                     .bip32_derivation
-                    .insert(child.public_key, (fp.into(), path.clone().extend(at)));
+                    .insert(key.inner, (fp.into(), origin));
             }
         }
         faraday_port::bytes::Bytes::new(faraday_psbt::Psbt::from(psbt).to_bytes())
@@ -2883,8 +2889,6 @@ mod signing {
     /// Owner: app
     #[test]
     fn bip322_signs_the_published_vectors() {
-        use faraday_bip::bitcoin::PrivateKey;
-        use faraday_bip::bitcoin::bip32::Xpriv;
         // The vectors file's first two cases, `smp` (the BIP's own mark) removed; the 71-byte form, which is the low-R one this device writes.
         let cases = [
             (
@@ -2897,20 +2901,8 @@ mod signing {
             ),
         ];
         let address = "bc1q9vza2e8x573nczrlzms0wvx3gsqjx7vavgkx0l";
-        let wif = match PrivateKey::from_wif("L3VFeEujGtevx9w18HD1fhRbCH67Az2dpCymeRE1SoPK6XQtaN2k")
-        {
-            Ok(wif) => wif,
-            Err(_) => panic!("the WIF does not read"),
-        };
-        // A master key whose key is the WIF's: version, depth 0, no parent, child 0, any chain code.
-        let mut raw = vec![0x04, 0x88, 0xAD, 0xE4, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-        raw.extend([7u8; 32]);
-        raw.push(0);
-        raw.extend(wif.inner.secret_bytes());
-        let xprv = match Xpriv::decode(&raw) {
-            Ok(x) => x.to_string(),
-            Err(_) => panic!("the master key does not build"),
-        };
+        // The BIP's WIF as a master key: depth 0, no parent, child 0, a chain code of sevens.
+        let xprv = "xprv9s21ZrQH143K28R2wd667RHH4jRK5oEyhWQyzPYNyNXY4XQDTAA9VY1umrQcuXVXrNNc7QWsExsVfCD21mchr6RNPKVxG92QZNdiSgpKNh4";
         let view = TestView::device();
         let cx = view.ctx();
         let mut state = started(&view);
@@ -2919,7 +2911,7 @@ mod signing {
             &cx,
             1,
             Change::AddKey(AddKey {
-                key: KeyInput::Xprv(SecretText::of(&xprv)),
+                key: KeyInput::Xprv(SecretText::of(xprv)),
                 passphrase: None,
             }),
         );
