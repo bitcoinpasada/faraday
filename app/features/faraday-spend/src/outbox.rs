@@ -6,7 +6,7 @@
 //! part file of the same transaction replaces its earlier pass.
 
 use faraday_kernel::session::{FileView, PutOutbox, RemoveFile, TakeFile};
-use faraday_kernel::{Ctx, FlowFx, FlowMsg};
+use faraday_kernel::{Ctx, FileId, FlowFx, FlowMsg};
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
 
@@ -44,6 +44,9 @@ pub(crate) struct OutWait {
     pub(crate) bytes: Option<Vec<u8>>,
     /// The part file's name was recorded before this pass.
     pub(crate) recorded: bool,
+    /// The file of that name that was read: its answer is used only while that file still waits
+    /// under the name (`main` worked a plan out again where the Outbox changed under it).
+    pub(crate) read: Option<FileId>,
 }
 
 faraday_kernel::plain_at_lock!(OutWait);
@@ -215,6 +218,7 @@ impl Spend {
             name: name.clone(),
             bytes: None,
             recorded,
+            read: None,
         });
         FlowFx::<Spend>::none().change(
             PutOutbox {
@@ -254,6 +258,7 @@ impl Spend {
             name,
             bytes: Some(bytes),
             recorded,
+            read: Some(id),
         });
         FlowFx::<Spend>::none().change(TakeFile(id), ticket, |ticket, got| {
             FlowMsg::Own(Own::Waiting { ticket, got })
@@ -284,6 +289,12 @@ impl Spend {
         };
         let w = self.outs.remove(at);
         let waiting = got.ok();
+        // The answer holds only while the file read still waits under the name, as read; where
+        // the Outbox changed under it, what to do is worked out again from what waits now.
+        let unchanged = named(cx.view.session.outbox(), w.name.as_str()).map(|f| f.id) == w.read;
+        if !unchanged {
+            return self.worked_again(cx, w);
+        }
         if w.piece == Piece::Part {
             return self.part_decided(cx, w, waiting.as_ref().map(|b| &**b.expose()));
         }
@@ -301,6 +312,16 @@ impl Spend {
         }
         let free = free_name(cx.view.session.outbox(), w.name.as_str());
         self.put_out(w.piece, Text::of(&free), bytes, w.recorded)
+    }
+
+    /// A file whose plan was made against a file that has since gone or been replaced: planned
+    /// again against the Outbox as it is.
+    fn worked_again(&mut self, cx: &Ctx<'_>, w: OutWait) -> FlowFx<Spend> {
+        match (w.piece, w.bytes) {
+            (Piece::Part, _) => self.part_out(cx),
+            (piece, Some(bytes)) => self.put_beside(cx, piece, w.name, bytes, w.recorded),
+            (_, None) => FlowFx::<Spend>::none(),
+        }
     }
 
     /// Puts the spend's result files in the Outbox once it is finished and reviewed; one the
@@ -369,6 +390,7 @@ impl Spend {
             name,
             bytes: None,
             recorded,
+            read: waiting.map(|f| f.id),
         };
         match (waiting, o.work.complete, recorded) {
             // Nothing waiting and nothing to put: nothing to do.

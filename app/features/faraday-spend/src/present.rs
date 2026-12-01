@@ -9,7 +9,7 @@ impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
         match self {
             // A press with no spend open: no PSBT is there to act on.
-            Refusal::NoSpend => Line::Fixed(show.strings().start_spend_not_a_psbt),
+            Refusal::NoSpend => Line::Fixed(show.strings().spend_no_transaction),
         }
     }
 }
