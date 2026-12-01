@@ -95,3 +95,19 @@ pub(crate) fn default_out(state: &State, cx: &Ctx<'_>) -> Vec<Text> {
     }
     out
 }
+
+/// The Inbox's files the stick shown holds already, by name: their rows cannot be ticked.
+pub(crate) fn held_on_stick(
+    state: &State,
+    view: &faraday_kernel::View<'_>,
+) -> Vec<faraday_text::Text> {
+    let Some(stick) = view.facts.sticks.listed.get(state.shown) else {
+        return Vec::new();
+    };
+    view.session
+        .inbox()
+        .iter()
+        .filter(|f| stick.files.iter().any(|(n, _)| *n == f.name))
+        .map(|f| f.name.clone())
+        .collect()
+}

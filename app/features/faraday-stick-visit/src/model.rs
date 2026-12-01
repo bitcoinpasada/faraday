@@ -7,8 +7,8 @@ use crate::Press;
 
 /// What `present` works out for the screen (04 §2): the visit's page and the sheet on show.
 pub struct Model<'s> {
-    pub(crate) page: Page,
-    pub(crate) sheet: Option<DialogModel<'static, Press>>,
+    pub(crate) page: Box<Page>,
+    pub(crate) sheet: Option<Box<DialogModel<'static, Press>>>,
     pub(crate) held: PhantomData<&'s ()>,
 }
 

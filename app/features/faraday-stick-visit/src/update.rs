@@ -164,7 +164,7 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
             Effects::none()
         }
         Press::Inbox(i) => {
-            let held = held_on_stick(state, &cx.view);
+            let held = ticks::held_on_stick(state, &cx.view);
             let name = cx
                 .view
                 .session
@@ -206,23 +206,10 @@ fn toggle(list: &mut Vec<faraday_text::Text>, name: &faraday_text::Text) {
     }
 }
 
-/// The Inbox's files the stick shown holds already, by name: their rows cannot be ticked.
-pub(crate) fn held_on_stick(state: &State, view: &View<'_>) -> Vec<faraday_text::Text> {
-    let Some(stick) = view.facts.sticks.listed.get(state.shown) else {
-        return Vec::new();
-    };
-    view.session
-        .inbox()
-        .iter()
-        .filter(|f| stick.files.iter().any(|(n, _)| *n == f.name))
-        .map(|f| f.name.clone())
-        .collect()
-}
-
 /// Select all of In Faraday: every Outbox file but an unprotected secret, and every Inbox file
 /// that is no secret and not on the stick already; or none, where all of those are chosen.
 fn out_all(state: &mut State, cx: &faraday_kernel::Ctx<'_>) {
-    let held = held_on_stick(state, &cx.view);
+    let held = ticks::held_on_stick(state, &cx.view);
     let out: Vec<faraday_text::Text> = cx
         .view
         .session

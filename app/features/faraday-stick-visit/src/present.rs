@@ -153,7 +153,7 @@ fn faraday(
         ))));
     }
     // The Inbox's files, written from here to the stick.
-    let held = crate::update::held_on_stick(state, view);
+    let held = crate::ticks::held_on_stick(state, view);
     let inbox = view.session.inbox();
     if !inbox.is_empty() {
         let head = text!("{} · {}", words::from_box(s, m), inbox.len());
@@ -448,14 +448,14 @@ impl Present for StickVisit {
             })
             .collect();
         Model {
-            page: Page {
+            page: Box::new(Page {
                 tabs: Content(vec![Block::Buttons(tabs)]),
                 tab_stick: state.tab_stick,
                 faraday: faraday(state, view, s, stick, usable),
                 stick: stick_column(state, view, s, stick, usable),
                 log: Content(log),
-            },
-            sheet: crate::sheets::sheet(state, view, s),
+            }),
+            sheet: crate::sheets::sheet(state, view, s).map(Box::new),
             held: PhantomData,
         }
     }
