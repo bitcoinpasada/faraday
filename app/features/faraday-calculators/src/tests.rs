@@ -162,6 +162,43 @@ fn units_take_an_amount_down_to_one_satoshi() {
     assert_eq!(s.text(), "0");
 }
 
+/// Invariant: A digit typed on Units shows in the amount's tab and field and moves every unit's conversion.
+/// Regression: A digit typed on Units drew nothing different, so the amount and its conversions never showed.
+/// Owner: app
+#[test]
+fn a_digit_typed_on_units_shows_and_converts() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut s = State::new();
+    let _ = press(&mut s, &cx, Press::Tool(Tool::Units));
+    let shown = |s: &State| {
+        faraday_app_test::with_show(|show| {
+            let m = <Calculators as faraday_present::Present>::present(s, &cx.view, show);
+            (
+                m.amounts
+                    .iter()
+                    .map(|a| a.label.as_str().to_owned())
+                    .collect::<Vec<_>>(),
+                m.field.text.to_owned(),
+                m.lines
+                    .iter()
+                    .map(|l| l.value.as_str().to_owned())
+                    .collect::<Vec<_>>(),
+            )
+        })
+    };
+    let (tabs, field, lines) = shown(&s);
+    assert_eq!(
+        (tabs[0].as_str(), field.as_str(), lines[1].as_str()),
+        ("0 sat", "", "0.00000000")
+    );
+    type_text(&mut s, &cx, "150");
+    let (tabs, field, lines) = shown(&s);
+    assert_eq!(tabs[0], "150 sat");
+    assert_eq!(field, "150");
+    assert_eq!(lines, ["150", "0.00000150", "0.00150", "1.50"]);
+}
+
 /// Invariant: Typing into Units stops at a thousand characters too, and an amount of that many digits reads as every satoshi there will be.
 /// Regression: Units was exempt from the typing limit, so it took up to the field's cap, and its amount of twenty digits read as nothing.
 /// Owner: app

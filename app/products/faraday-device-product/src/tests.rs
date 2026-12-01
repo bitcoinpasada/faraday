@@ -1091,6 +1091,7 @@ fn typed_characters_reach_the_wallets_and_tools_fields() {
     assert!(typing_changes(Tool::CheckAddress, "check address"));
     assert!(typing_changes(Tool::ReadCoreWallet, "core wallet"));
     assert!(typing_changes(Tool::Hashes, "hashes"));
+    assert!(typing_changes(Tool::Units, "units"));
 }
 
 /// Invariant: A character typed on Explore, with its path box pressed, reaches the path and the page draws it.
