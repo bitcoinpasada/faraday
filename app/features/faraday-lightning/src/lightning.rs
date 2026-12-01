@@ -98,19 +98,22 @@ pub enum LightningOwn {
 }
 
 /// The private key is on screen. Unlike a bare `bool`, hiding takes it off.
-struct Shown(bool);
+enum Shown {
+    Hidden,
+    On,
+}
 
 impl AtLock for Shown {
     fn holds(&self) -> Holds {
-        Holds::secret(self.0)
+        Holds::secret(matches!(self, Shown::On))
     }
 
     fn hide(&mut self) {
-        self.0 = false;
+        *self = Shown::Hidden;
     }
 
     fn at_lock(&mut self) {
-        self.0 = false;
+        *self = Shown::Hidden;
     }
 }
 
@@ -146,7 +149,7 @@ impl LightningFlow {
             pass: faraday_pass_field::State::new(Kind::Lightning),
             node: Wiped::new(None, |n| Holds::secret(n.is_some()), |n| *n = None),
             error: None,
-            shown: Shown(false),
+            shown: Shown::Hidden,
         }
     }
 
@@ -172,7 +175,7 @@ impl LightningFlow {
     }
 
     pub fn shown(&self) -> bool {
-        self.shown.0
+        matches!(self.shown, Shown::On)
     }
 
     /// Everything the page held is dropped, as a fresh page: the node, the words, the
@@ -183,7 +186,7 @@ impl LightningFlow {
 
     /// A node set or dropped: the private key goes back off the screen (`main`'s `set_node`).
     fn set_node(&mut self, node: Option<Node>) {
-        self.shown.0 = false;
+        self.shown = Shown::Hidden;
         *self.node = node;
     }
 
@@ -349,7 +352,7 @@ impl StepFlow for LightningFlow {
     }
 
     fn back(&mut self) -> Back {
-        self.shown.0 = false;
+        self.shown = Shown::Hidden;
         match self.at {
             LightningStep::Node => {
                 self.at = if self.source == Some(NodeSource::CoreLightning) {
@@ -422,10 +425,10 @@ impl StepFlow for LightningFlow {
             }
             LightningOwn::Cleared(gate) => {
                 if gate == node_gate() && self.node.is_some() {
-                    self.shown.0 = true;
+                    self.shown = Shown::On;
                 }
             }
-            LightningOwn::Hide => self.shown.0 = false,
+            LightningOwn::Hide => self.shown = Shown::Hidden,
             LightningOwn::Another => {
                 self.forget(cx);
                 self.source = None;
@@ -438,7 +441,7 @@ impl StepFlow for LightningFlow {
 
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<LightningFlow> {
         match n {
-            Notice::Hide => self.shown.0 = false,
+            Notice::Hide => self.shown = Shown::Hidden,
             // A stick arriving: no keys load, and the words, the passphrase and the node go.
             Notice::Facts(FactsChanged::Sticks) if stick(&cx.view) => {
                 self.forget(cx);
