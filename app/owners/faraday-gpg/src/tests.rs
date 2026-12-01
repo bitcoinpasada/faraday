@@ -497,3 +497,286 @@ fn restore_is_refused_in_practice_and_with_a_stick_in_the_way() {
         "the self-test has not passed"
     );
 }
+
+/// An open vault holding `key` as an older Faraday kept it: with no revocation certificate.
+fn held_old(key: &Made) -> Held {
+    use faraday_keys::vault::IntoRecord;
+    let mut store = OpenVaults::default();
+    let stretched = StretchJob::open(file().clone(), SecretText::of("abc")).run(test_compute());
+    let Ok((id, _)) = store.adopt(stretched) else {
+        panic!("the vault file opens")
+    };
+    let mut record = (&key.key).into_record();
+    record.set(gpg_field::REVOCATION, &[]);
+    let at = store.insert(id, record).expect("the key goes in");
+    Held {
+        view: TestView::device()
+            .with_selftest_passed()
+            .with_vaults(Box::new(Shelf(store))),
+        id,
+        at,
+        second: None,
+    }
+}
+
+/// The context at `at`, with the clock as the person set it this power-on.
+fn checked_cx(h: &Held, at: Option<u32>) -> Ctx<'_> {
+    let mut cx = cx_at(h, at);
+    cx.view.clock.set = true;
+    cx
+}
+
+/// The edit a press sent to the vault owner, if any.
+fn sent(fx: &mut faraday_app_test::Seen<Msg, Out>) -> Option<faraday_kernel::vaults::GpgEdit> {
+    fx.changes.iter().position(|_| true).and_then(|n| {
+        match faraday_app_test::changed(fx.changes.remove(n)).0 {
+            faraday_kernel::AnyChange::Vaults(faraday_kernel::vaults::Change::GpgEdit(e)) => {
+                Some(e)
+            }
+            _ => None,
+        }
+    })
+}
+
+/// Invariant: Renew asks the vault owner only with a term chosen, a checked clock and a key not revoked, counts the new term from now, signs one second after the last signature when the clock is within four seconds of it, and refuses a clock earlier than that; with the clock not checked it opens Set the time and sends nothing.
+/// Regression: a renewal went out with no term chosen, over a revoked key or at a clock before the last signature, which GnuPG's "Time conflict" refuses and a verifier ignores.
+/// Owner: app
+#[test]
+fn renew_is_refused_as_gnupg_refuses_it_and_counts_its_term_from_now() {
+    use faraday_kernel::vaults::GpgChange;
+    let key = made("Ann <ann@example.org>", 0);
+    let h = held(Some(&key), None);
+    let mut state = State::new();
+    let now = THEN + 400 * DAY;
+    let cx = checked_cx(&h, Some(now));
+    drop(Gpg::update(&mut state, Msg::Show(h.id, h.at), &cx));
+    // No term chosen.
+    assert_eq!(
+        Gpg::refuses(&state, &Msg::Press(Press::Renew), &cx.view),
+        Some(Refusal::ChooseTerm)
+    );
+    drop(Gpg::update(&mut state, Press::Term(2).into(), &cx));
+    // A clock not checked opens Set the time, with nothing sent.
+    let unchecked = cx_at(&h, Some(now));
+    assert_eq!(
+        Gpg::refuses(&state, &Msg::Press(Press::Renew), &unchecked.view),
+        None
+    );
+    let fx = seen(route::<Gpg>(&mut state, Press::Renew.into(), &unchecked));
+    assert!(matches!(fx.outs.as_slice(), [Out::SetTime]));
+    assert!(fx.changes.is_empty());
+    // Two years from now, counted from the key's creation.
+    let mut fx = seen(route::<Gpg>(&mut state, Press::Renew.into(), &cx));
+    let edit = sent(&mut fx).expect("the vault owner is asked");
+    assert_eq!((edit.vault, edit.record), (h.id, h.at));
+    assert_eq!(
+        edit.edit,
+        GpgChange::Renew {
+            at: now,
+            expiry: 400 * DAY + 2 * rules::YEAR
+        }
+    );
+    // Never is a term too, and is only made by choosing it.
+    drop(Gpg::update(&mut state, Press::Term(0).into(), &cx));
+    let mut fx = seen(route::<Gpg>(&mut state, Press::Renew.into(), &cx));
+    assert_eq!(
+        sent(&mut fx).map(|e| e.edit),
+        Some(GpgChange::Renew { at: now, expiry: 0 })
+    );
+    // A clock a few seconds before the key's own signatures: signed one second after them.
+    let early = checked_cx(&h, Some(THEN - 2));
+    let mut fx = seen(route::<Gpg>(&mut state, Press::Renew.into(), &early));
+    assert_eq!(
+        sent(&mut fx).map(|e| e.edit),
+        Some(GpgChange::Renew {
+            at: THEN + 1,
+            expiry: 0
+        })
+    );
+    // Ten seconds before: a time conflict, nothing sent.
+    let conflict = checked_cx(&h, Some(THEN - 10));
+    assert_eq!(
+        Gpg::refuses(&state, &Msg::Press(Press::Renew), &conflict.view),
+        Some(Refusal::TimeConflict)
+    );
+    // A revoked key renews nothing.
+    let revoked = held(Some(&key), Some(THEN + 5));
+    let mut state = State::new();
+    let cx = checked_cx(&revoked, Some(now));
+    drop(Gpg::update(
+        &mut state,
+        Msg::Show(revoked.id, revoked.at),
+        &cx,
+    ));
+    drop(Gpg::update(&mut state, Press::Term(1).into(), &cx));
+    assert_eq!(
+        Gpg::refuses(&state, &Msg::Press(Press::Renew), &cx.view),
+        Some(Refusal::Revoked(THEN + 5))
+    );
+}
+
+/// Invariant: a renewed key's public file is offered to the Outbox under its own name unless a file of that name waits there, the choice of term is spent, and a refusal of the vault owner is told once and spends nothing.
+/// Regression: a renewal wrote the record and a second press renewed again for the term left chosen, or a waiting file of the same name was replaced.
+/// Owner: app
+#[test]
+fn a_renewed_keys_file_goes_to_the_outbox_unless_its_name_waits() {
+    use faraday_kernel::session::Change as SessionChange;
+    use faraday_kernel::shared::{AnyChange, Done};
+    let key = made("Ann <ann@example.org>", 0);
+    let renew = |h: &Held| {
+        let mut state = State::new();
+        let cx = checked_cx(h, Some(THEN + DAY));
+        drop(Gpg::update(&mut state, Msg::Show(h.id, h.at), &cx));
+        drop(Gpg::update(&mut state, Press::Term(1).into(), &cx));
+        let msg = Msg::Edited(crate::Which::Renew(1), Ok(()));
+        let fx = seen(Gpg::update(&mut state, msg, &cx));
+        (state, fx)
+    };
+    let h = held(Some(&key), None);
+    let (state, mut fx) = renew(&h);
+    assert_eq!(state.term, None, "the choice is spent");
+    assert_eq!(fx.notes.len(), 1);
+    let put = fx.changes.pop().expect("the file is offered");
+    let AnyChange::Session(SessionChange::PutOutbox(put)) = faraday_app_test::changed(put).0 else {
+        panic!("a file for the Outbox")
+    };
+    assert!(put.name.as_str().starts_with("ann-") && put.name.as_str().ends_with(".asc"));
+    assert!(
+        put.bytes
+            .expose()
+            .starts_with(b"-----BEGIN PGP PUBLIC KEY BLOCK-----")
+    );
+    assert!(!put.secret);
+    // A file of that name waits already, in other letters: nothing is put over it.
+    let taken = held_in(
+        TestView::device()
+            .with_selftest_passed()
+            .with_outbox_named(&put.name.as_str().to_uppercase()),
+        Some(&key),
+        None,
+    );
+    let (_, fx) = renew(&taken);
+    assert!(fx.changes.is_empty());
+    assert_eq!(fx.notes.len(), 1, "the person is told it exists");
+    // The vault owner refused: told once, and the choice stays.
+    let mut state = State::new();
+    let cx = checked_cx(&h, Some(THEN + DAY));
+    drop(Gpg::update(&mut state, Msg::Show(h.id, h.at), &cx));
+    drop(Gpg::update(&mut state, Press::Term(1).into(), &cx));
+    let msg = Msg::Edited(
+        crate::Which::Renew(1),
+        Err(faraday_kernel::vaults::GpgRefusal::NoRoom),
+    );
+    let fx = seen(Gpg::update(&mut state, msg, &cx));
+    assert_eq!((fx.notes.len(), fx.changes.len()), (1, 0));
+    assert_eq!(state.term, Some(1));
+    let _ = Done::Vaults;
+}
+
+/// Invariant: marking a key revoked needs a known clock and sends the time; keeping a revocation sends only with a checked clock and only for a record that keeps none; a key made here keeps one, so nothing is sent for it.
+/// Regression: a key marked revoked at the Unix epoch, a revocation made while the clock was a guess, or a second revocation certificate made over the first.
+/// Owner: app
+#[test]
+fn marking_revoked_and_keeping_a_revocation_ask_only_when_they_should() {
+    use faraday_kernel::vaults::GpgChange;
+    let key = made("Ann <ann@example.org>", 0);
+    let h = held(Some(&key), None);
+    let mut state = State::new();
+    let cx = checked_cx(&h, Some(THEN + DAY));
+    drop(Gpg::update(&mut state, Msg::Show(h.id, h.at), &cx));
+    let none = cx_at(&h, None);
+    assert_eq!(
+        Gpg::refuses(&state, &Msg::Press(Press::MarkRevoked), &none.view),
+        Some(Refusal::NoClock)
+    );
+    let mut fx = seen(route::<Gpg>(&mut state, Press::MarkRevoked.into(), &cx));
+    assert_eq!(
+        sent(&mut fx).map(|e| e.edit),
+        Some(GpgChange::MarkRevoked(THEN + DAY))
+    );
+    // A key made here keeps its revocation: nothing to make.
+    let fx = seen(route::<Gpg>(&mut state, Press::KeepRevocation.into(), &cx));
+    assert!(fx.changes.is_empty());
+    // One an older Faraday made has none: with a checked clock it is made at that time, and with
+    // a clock only guessed, not.
+    let old = held_old(&key);
+    let mut state = State::new();
+    let cx = checked_cx(&old, Some(THEN + DAY));
+    drop(Gpg::update(&mut state, Msg::Show(old.id, old.at), &cx));
+    let mut fx = seen(route::<Gpg>(&mut state, Press::KeepRevocation.into(), &cx));
+    assert_eq!(
+        sent(&mut fx).map(|e| e.edit),
+        Some(GpgChange::KeepRevocation(THEN + DAY))
+    );
+    let guess = cx_at(&old, Some(THEN + DAY));
+    let fx = seen(route::<Gpg>(
+        &mut state,
+        Press::KeepRevocation.into(),
+        &guess,
+    ));
+    assert!(fx.changes.is_empty());
+}
+
+/// Invariant: the camera is asked for a paperkey's code only while a restore is under way and outside Practice, and a code that comes when none was asked for, or a second one for the same ask, is dropped.
+/// Regression: a scan answered after the restore was left, or twice, wrote a stranger's lines over the person's own.
+/// Owner: app
+#[test]
+fn a_paperkey_scan_answers_only_the_ask_that_asked() {
+    let key = made("Ann <ann@example.org>", 0);
+    let text = paperkey_of(&key);
+    let h = held(None, None);
+    let cx = cx_at(&h, Some(THEN + DAY));
+    let mut state = State::new();
+    assert_eq!(
+        Gpg::refuses(&state, &Msg::Press(Press::Scan), &cx.view),
+        Some(Refusal::NoRestore)
+    );
+    drop(Gpg::update(
+        &mut state,
+        Msg::Begin(certificate_of(&key), Vec::new()),
+        &cx,
+    ));
+    // A code nobody asked for.
+    drop(Gpg::update(
+        &mut state,
+        Msg::Code(text.clone().into_bytes()),
+        &cx,
+    ));
+    assert_eq!(state.restore.as_ref().map(|l| l.checked()), Some(0));
+    let fx = seen(route::<Gpg>(&mut state, Press::Scan.into(), &cx));
+    assert!(matches!(
+        fx.outs.as_slice(),
+        [Out::Scan(faraday_kernel::ScanFor::Text)]
+    ));
+    drop(Gpg::update(
+        &mut state,
+        Msg::Code(text.clone().into_bytes()),
+        &cx,
+    ));
+    let taken = state.restore.as_ref().map(|l| l.checked());
+    assert!(taken > Some(0), "the asked scan is taken");
+    // The same code again with no ask out: dropped, nothing more is taken.
+    drop(Gpg::update(
+        &mut state,
+        Msg::Code(b"00 04 ff".to_vec()),
+        &cx,
+    ));
+    assert_eq!(state.restore.as_ref().map(|l| l.checked()), taken);
+    let demo = held_in(TestView::demo(), None, None);
+    assert_eq!(
+        Gpg::refuses(&state, &Msg::Press(Press::Scan), &demo.view.ctx().view),
+        Some(Refusal::Practice)
+    );
+}
+
+/// Invariant: a time read in the person's zone moves by the zone's minutes east of UTC, none until a zone is chosen reading as UTC, so a key made at 22:13 UTC reads as the next day two hours east of it.
+/// Regression: dates printed in UTC for a person in another zone, a day off near midnight.
+/// Owner: app
+#[test]
+fn a_time_reads_in_the_persons_zone() {
+    let date = |zone: Option<i16>| faraday_pgp::utc_date(rules::local_secs(u64::from(THEN), zone));
+    assert_eq!(date(None).as_str(), "2023-11-14");
+    assert_eq!(date(Some(0)).as_str(), "2023-11-14");
+    assert_eq!(date(Some(120)).as_str(), "2023-11-15");
+    assert_eq!(date(Some(-300)).as_str(), "2023-11-14");
+}
