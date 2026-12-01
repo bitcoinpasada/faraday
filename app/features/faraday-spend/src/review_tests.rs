@@ -294,6 +294,29 @@ fn review_shows_the_keys_while_any_is_not_checked() {
     );
 }
 
+/// Invariant: A wallet that passed its Check step still shows the keys no loaded key vouches for as not checked, with their count: only a key's own tick makes it checked (F286).
+/// Regression: The wallet-level flag turns every unheld key green, so Review says "Every key checked" for a wallet whose keys nobody compared.
+/// Owner: app
+#[test]
+fn a_wallet_that_passed_its_check_step_still_shows_its_unchecked_keys() {
+    let (unsigned_bytes, _) = faraday_testkit::spend().expect("the Savings spend");
+    let tv = TestView::demo()
+        .with_key(test_seeds()[1])
+        .with_loaded_wallet(kits()[0].clone())
+        .with_checked_wallet(kits()[0].id);
+    let s = at_review(&tv, unsigned_bytes);
+    let lines = drawn_lines(&s, &tv);
+    assert!(
+        has(
+            &lines,
+            "plain",
+            Text::fill(EN.keycheck_line_many, &["2"]).as_str()
+        ),
+        "{lines:?}"
+    );
+    assert!(!lines.iter().any(|(k, _)| *k == "good"), "{lines:?}");
+}
+
 /// Invariant: A height lock that holds is a plain line on Review, "Locked until" and the block.
 /// Regression: A transaction that cannot be sent before a far block is signed with the lock shown nowhere.
 /// Owner: app

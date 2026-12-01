@@ -133,6 +133,8 @@ pub struct TestView {
     answers: usize,
     wallets: Vec<TestWallet>,
     loaded: Vec<TestWallet>,
+    /// The ids of the loaded wallets whose Check step was passed here (`WalletView.checked`).
+    checked: Vec<&'static str>,
     started: Started,
     held: u32,
     outbox: Vec<String>,
@@ -220,6 +222,7 @@ impl TestView {
             answers: 0,
             wallets: Vec::new(),
             loaded: Vec::new(),
+            checked: Vec::new(),
             started: Started::Power,
             held: 0,
             outbox: Vec::new(),
@@ -286,7 +289,7 @@ impl TestView {
                 )
                 .expect("a test wallet"),
                 source: session::WalletSource::Named(faraday_port::Text::of(kit.id)),
-                checked: false,
+                checked: self.checked.contains(&kit.id),
                 network: self.mode.network,
             })
             .collect::<Vec<_>>();
@@ -440,6 +443,14 @@ impl TestView {
     #[must_use]
     pub fn with_loaded_wallet(mut self, kit: TestWallet) -> Self {
         self.loaded.push(kit);
+        self.rebuild_session();
+        self
+    }
+
+    /// The loaded wallet `id` has passed its Check step here (`WalletView.checked`).
+    #[must_use]
+    pub fn with_checked_wallet(mut self, id: &'static str) -> Self {
+        self.checked.push(id);
         self.rebuild_session();
         self
     }

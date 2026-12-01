@@ -54,12 +54,13 @@ pub(crate) fn worked_out(
     let wallet = held.wallet_for(cx, &spend.psbt);
     let wallet_id = wallet.and_then(|w| held.id(w));
     let complete = spend.finished.is_some() || spend.finish().is_ok();
-    // Every key of a wallet of several keys, as Review shows them: where the person went through
-    // the wallet's keys, the ones no loaded key vouches for read checked.
+    // Every key of a wallet of several keys, as Review shows them: only a key's own tick makes it
+    // checked, never the wallet's Check step (F286; `main`'s `KeyChecks::apply`), as
+    // `Rows::of_descriptor` does.
     let key_rows = wallet
         .and_then(|w| cx.view.session.wallets().get(w))
         .filter(|w| w.policy.keys().len() > 1)
-        .map(|w| crate::register::key_rows(cx, held, &w.policy, w.checked))
+        .map(|w| crate::register::key_rows(cx, held, &w.policy, false))
         .unwrap_or_default();
     let pays = inspection
         .outputs

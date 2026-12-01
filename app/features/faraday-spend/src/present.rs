@@ -407,6 +407,7 @@ impl Spend {
             focused: ask.typing,
             error: ask.refused.as_ref().map(|why| Shown::made(why.words(s))),
             offered: self.offered(view, Press::RegisterField),
+            edit: None,
         }));
         if let Some(rows) = &ask.rows {
             let list = rows
