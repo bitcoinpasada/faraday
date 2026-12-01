@@ -174,10 +174,90 @@ pub enum NoRandomness {
     TooLong,
 }
 
-/// What `Sign` is answered with: the PSBT and the spend's MuSig2 round, moved back.
+/// `Sign`'s answer. `MusigSession` is `faraday-psbt`'s: never `Clone`, its secret nonces wiped
+/// when it drops, each taken out by value when it signs. `signing` is public: each signature
+/// written with the input and the fingerprint that made it (`signed_inputs`, what Spend shows as
+/// signed here), the public nonces written for this device's keys (`nonces_written`, what a
+/// version 2 file's older nonce is replaced by), `nonces_shared` and `complete`.
 pub struct Signed {
     pub psbt: Bytes,
     pub round: Option<MusigSession>,
+    pub signing: faraday_psbt::SignResult,
+}
+
+/// `Sign`'s refusal: why, and the round moved in, moved back whole (`main` put the round back
+/// from every answer and took it only once no refusal was left).
+pub struct NotSigned {
+    pub why: SignRefusal,
+    pub round: Option<MusigSession>,
+}
+
+/// Why `Sign` signed nothing: `main`'s refusals of the Sign press and of `Session::sign_job`,
+/// typed. Public data only.
+#[derive(Clone, PartialEq, Eq)]
+pub enum SignRefusal {
+    /// The signing keys held for their backup (`sign_here_backup_first`).
+    BackupFirst(Vec<Fingerprint>),
+    /// No key the session holds signs this PSBT (`wallet_no_signing_key`).
+    NoSigningKey,
+    /// The PSBT has a MuSig2 input and the session is not seeded (`no_randomness`).
+    NoRandomness,
+    /// `Network`; `SigningUnavailable` is the `fault`.
+    Keys(Refusal),
+    /// The signing's own refusal (`main`'s `sign_error_text`).
+    Psbt(faraday_psbt::Error),
+}
+
+/// `SignMessage`: where it signs, the message and the format.
+pub struct SignMessage {
+    pub at: MessageAt,
+    pub text: Text,
+    pub format: faraday_psbt::message::Format,
+}
+
+/// Where a message is signed: `main`'s two ways in.
+#[derive(Clone, PartialEq, Eq)]
+pub enum MessageAt {
+    /// Receive address `index` of a single-key wallet (`main`'s `Session::sign_message`). The
+    /// receive chain only, held by this type: a wallet's change address is signed as `Key`.
+    Wallet { wallet: WalletId, index: u32 },
+    /// A loaded key's address at its full path, found by Check an address (`main`'s
+    /// `Session::sign_message_at`): a single-key wallet's change address, or an address of a
+    /// key's standard account outside any wallet. `address` is the address found.
+    Key {
+        fingerprint: Fingerprint,
+        path: faraday_bip::bitcoin::bip32::DerivationPath,
+        script: faraday_bip::keys::ScriptType,
+        address: Text,
+    },
+}
+
+/// Why `SignMessage` signed nothing: `main`'s refusals of its two signing calls and of the
+/// press, typed. Public data only.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum MessageRefusal {
+    /// The key is held for its backup (`message_waits_backup`).
+    Held(Fingerprint),
+    /// No wallet under the handle (`wallet_no_such_wallet`); also the `fault`.
+    Gone,
+    /// Not a single-key wallet, or its policy names no key.
+    NotSingle,
+    /// The wallet's key has no master fingerprint.
+    NoFingerprint,
+    /// The wallet's key has no origin path.
+    NoOrigin,
+    /// No key of that fingerprint in the session.
+    NotLoaded(Fingerprint),
+    /// An index of 2^31 or more (no normal child).
+    Index,
+    /// `Wallet`: the key signs for another address than the wallet's.
+    NotYourKey(Fingerprint),
+    /// `Key`: the key gives no public key at the path.
+    CannotDerive(Fingerprint),
+    /// `Key`: the key gives another address at the path.
+    NotThisAddress(Fingerprint),
+    /// The signing's own refusal (a format the script cannot sign).
+    Format(faraday_psbt::message::Error),
 }
 
 pub struct AddKey {
@@ -251,6 +331,8 @@ pub struct Sign {
     pub wallet: WalletId,
     pub psbt: Bytes,
     pub round: Option<MusigSession>,
+    /// The holdable dangers the person held past on Review (F136).
+    pub accepted: Vec<faraday_psbt::WarningKind>,
 }
 
 pub struct Draw {
@@ -363,6 +445,7 @@ pub enum Change {
     CheckPassphrase(CheckPassphrase),
     Follow(Follow),
     Sign(Sign),
+    SignMessage(SignMessage),
     Draw(Draw),
     Seed(Seed),
     AddOwn(AddOwn),
@@ -392,7 +475,8 @@ pub enum Done {
     MarkChecked(Result<(), Refusal>),
     CheckPassphrase(bool),
     Follow(Result<Followed, Refusal>),
-    Sign(Result<Signed, Refusal>),
+    Sign(Result<Signed, NotSigned>),
+    SignMessage(Result<faraday_psbt::message::Signed, MessageRefusal>),
     Draw(Result<Bytes, NoRandomness>),
     Seed(()),
     AddOwn(()),
@@ -417,7 +501,11 @@ change!(Session, RenameWallet => Result<(), Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, MarkChecked => Result<(), Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, CheckPassphrase => bool, false);
 change!(Session, Follow => Result<Followed, Refusal>, Err(Refusal::NoSuchFile));
-change!(Session, Sign => Result<Signed, Refusal>, Err(Refusal::SigningUnavailable));
+change!(Session, Sign => Result<Signed, NotSigned>, Err(NotSigned {
+    why: SignRefusal::Keys(Refusal::SigningUnavailable),
+    round: None,
+}));
+change!(Session, SignMessage => Result<faraday_psbt::message::Signed, MessageRefusal>, Err(MessageRefusal::Gone));
 change!(Session, Draw => Result<Bytes, NoRandomness>, Err(NoRandomness::System));
 change!(Session, Seed => (), ());
 change!(Session, AddOwn => (), ());
