@@ -601,7 +601,7 @@ fn an_image_is_signable_only_as_a_releases_boot_program() {
 }
 
 /// Invariant: A boot program of a release older than the Faraday running is refused as older, naming both versions; the release the running Faraday is, or a pre-release build of it, is not refused.
-/// Regression: The running version was the crate's own `0.0.0`, so a release older than the Faraday checking passed.
+/// Regression: The version compared was not the running one, so a release older than the Faraday checking passed.
 /// Owner: app
 #[test]
 fn a_release_older_than_the_running_faraday_is_refused() {

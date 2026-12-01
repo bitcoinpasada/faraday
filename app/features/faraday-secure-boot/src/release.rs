@@ -76,7 +76,7 @@ fn has_version(running: &str) -> bool {
 
 /// Costs a hash of the sums and three Ed25519 verifications for each release key, and a
 /// SHA-256 of `image`. The image as a release's boot program, at least as new as the Faraday
-/// whose version is `running` (what About shows, from the view's settings),
+/// whose version is `running` (the view's settings' version),
 /// against the sums and signature taken beside it. `is_efi` is whether the Inbox classified
 /// the file as an EFI image: `main` took a SHA-256 for such a file alone, and the rest was
 /// `NotImage`.

@@ -36,9 +36,11 @@ pub struct Settings {
     pub seal_amounts: bool,
     /// Remembered: the nonce check's history.
     pub nonce_history: bool,
-    /// The running Faraday's version, the one About shows. Not a choice: the settings owner
-    /// sets it from its `VERSION` when it starts, and the file never holds it. Empty only in a
-    /// `Settings` no owner has made (the first-start values below).
+    /// The running Faraday's version: the settings owner sets it from its `VERSION` (the crate's
+    /// own version, `0.0.0` on every crate until the product has a release version) when it
+    /// starts; it is not what About shows when a build ID is set. Not a choice, and the file
+    /// never holds it. Empty only in a `Settings` no owner has made (the first-start values
+    /// below). Empty or `0.0.0` is no version a release can be compared with.
     pub version: &'static str,
 }
 
