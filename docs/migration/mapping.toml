@@ -2554,7 +2554,7 @@ feature = ["decode"]
 [[module]]
 main = "faraday/faraday-core/src/decode/screen.rs"
 fate = "port"
-next = ["app/features/faraday-decode/src/model.rs", "app/features/faraday-decode/src/present.rs"]
+next = ["app/features/faraday-decode/src/model.rs", "app/features/faraday-decode/src/page.rs", "app/features/faraday-decode/src/present.rs"]
 feature = ["decode"]
 
 [[module]]
