@@ -92,6 +92,20 @@ fn thousands(n: u64) -> Text {
     Text::of(&out)
 }
 
+/// A span of seconds as the search card words it.
+fn seconds_text(s: &'static Strings, secs: u64) -> String {
+    match secs {
+        0..=59 => format!("{secs} s"),
+        60..=3599 => Text::fill(s.vanity_min, &[&Text::num(secs / 60)])
+            .as_str()
+            .to_string(),
+        3600..=86_399 => format!("{} h", secs / 3600),
+        _ => Text::fill(s.vanity_days, &[&Text::num(secs / 86_400)])
+            .as_str()
+            .to_string(),
+    }
+}
+
 fn fact<'s>(label: Said<'s>, value: Said<'s>, mono: bool) -> Block<'s, Pressing> {
     Block::Fact { label, value, mono }
 }
@@ -253,7 +267,7 @@ impl Vanity {
                         s.vanity_found_account,
                         &[
                             &Text::num(u64::from(f.account)),
-                            &thousands(f.counter.saturating_add(1)),
+                            &thousands(f.counter.saturating_sub(self.cursor).saturating_add(1)),
                         ],
                     )),
                     Said::plain(""),
@@ -320,6 +334,31 @@ impl Vanity {
                 Said::plain(""),
                 false,
             ));
+            let tried = crate::state::tries(view, self.cursor).unwrap_or(self.tried);
+            let net = view.session.keys().network();
+            let elapsed = view.clock.now_ms.saturating_sub(self.began_ms);
+            let rate = (tried > 0 && elapsed > 0).then(|| tried as f64 * 1000.0 / elapsed as f64);
+            let rate_text = rate.map_or_else(
+                || Text::of(s.vanity_measuring),
+                |r| Text::fill(s.vanity_a_second, &[&thousands(r as u64)]),
+            );
+            let left = rate
+                .and_then(|r| {
+                    vanity::expected_seconds(
+                        vanity::expected_candidates(self.prefix(), self.kind(), net),
+                        r,
+                    )
+                })
+                .map(|t| Text::fill(s.vanity_about_expected, &[&Text::of(&seconds_text(s, t))]));
+            let left = left.map_or_else(String::new, |t| format!(" {}", t.as_str()));
+            blocks.push(fact(
+                Said::made(Text::fill(
+                    s.vanity_tried,
+                    &[&thousands(tried), &rate_text, &Text::of(&left)],
+                )),
+                Said::plain(""),
+                false,
+            ));
             blocks.push(Block::Buttons(vec![self.button(
                 view,
                 Said::plain(s.vanity_stop),
@@ -379,6 +418,7 @@ impl ShowFlow for Vanity {
             Answer::Prefix(t) => Line::Filled(Text::of(t.as_str())),
             Answer::Address(t) => Line::Filled(Text::of(t.as_str())),
             Answer::BackUp => Line::Fixed(s.glance_back_up_before),
+            Answer::Tried(n) => Line::Filled(Text::fill(s.vanity_tried_count, &[&thousands(*n)])),
         })
     }
 

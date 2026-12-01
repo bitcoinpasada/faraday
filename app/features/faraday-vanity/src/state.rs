@@ -1,6 +1,6 @@
 use faraday_bip::keys::{Fingerprint, Network};
 use faraday_bip::vanity::{self, Kind};
-use faraday_kernel::{AtLock, Flow, Holds, Waiting};
+use faraday_kernel::{AtLock, Flow, Holds, JobKind, Waiting};
 use faraday_port::Text;
 use faraday_text::secret::SecretText;
 use faraday_text_field::{Rules, State as Field};
@@ -15,6 +15,15 @@ pub(crate) struct Found {
     pub(crate) account: u32,
     pub(crate) address: Text,
     pub(crate) suffix: SecretText,
+}
+
+/// The session's search job, whose running entry carries the counter a slice starts at.
+const SEARCH_JOB: JobKind = JobKind("session.search");
+
+/// This search's tries so far: the counter the running slice started at, less where the search began.
+pub(crate) fn tries(v: &faraday_kernel::View<'_>, cursor: u64) -> Option<u64> {
+    let job = v.running.iter().find(|j| j.kind == SEARCH_JOB)?;
+    Some(u64::from(job.done).saturating_sub(cursor))
 }
 
 /// Whether the key `fp` waits for its backup.
@@ -39,6 +48,10 @@ pub struct Vanity {
     /// The first counter the next search tries: 0, or just past the last find.
     pub(crate) cursor: u64,
     pub(crate) running: bool,
+    /// When the search began, on the frame clock, for its rate.
+    pub(crate) began_ms: u64,
+    /// This search's tries, as the last time notice read them from the running job.
+    pub(crate) tried: u64,
     pub(crate) found: Option<Found>,
     /// The find's key waits for its backup, as the session said at the find and at each time notice.
     pub(crate) held: bool,
@@ -89,6 +102,8 @@ impl Vanity {
             field: Field::new(Rules::any().capped(MAX_PREFIX)),
             cursor: 0,
             running: false,
+            began_ms: 0,
+            tried: 0,
             found: None,
             held: false,
             shown: false,
@@ -140,6 +155,7 @@ impl Vanity {
         self.found = None;
         self.held = false;
         self.running = true;
+        self.tried = 0;
         self.shown = false;
     }
 }

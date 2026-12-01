@@ -15,7 +15,7 @@ use faraday_text::secret::SecretText;
 use faraday_text_field::{Last, Msg as FieldMsg};
 
 use crate::names;
-use crate::state::{Found, held};
+use crate::state::{Found, held, tries};
 use crate::{Out, Own, Press, Vanity};
 
 /// The flow's steps, in order.
@@ -91,6 +91,8 @@ pub enum Answer {
     Prefix(Text),
     Address(Text),
     BackUp,
+    /// This search's tries so far.
+    Tried(u64),
 }
 
 /// The gate the suffix's Show is asked under.
@@ -200,6 +202,7 @@ impl Vanity {
         }
         self.error = None;
         self.begin();
+        self.began_ms = cx.view.clock.now_ms;
         self.at = Step::Search;
         Ok(self.search(cx))
     }
@@ -272,8 +275,10 @@ impl Vanity {
             self.failed = Some(Refusal::NoKey);
             return Fx::none();
         };
-        let label = keys
-            .info(place)
+        // Named after the loaded key, as `main` named it, though the policy is the key's at `fp`.
+        let label = self
+            .key
+            .and_then(|k| keys.find(k))
             .map(|k| k.label.clone())
             .unwrap_or_default();
         let key = match keys.key_text(cx.compute, place, &Spec::Single(script, account)) {
@@ -344,22 +349,18 @@ impl Vanity {
         }
     }
 
-    /// The key the suffix made is in the session: the find's suffix is done with (it is the new
-    /// key's passphrase now), and the key's wallet follows.
+    /// The key the suffix made is in the session and its wallet follows. The find keeps its
+    /// suffix: the card still tells the person to write it down, and a refused wallet or a second
+    /// Use needs it.
     fn key_added(&mut self, id: KeyId, cx: &Ctx<'_>) -> Fx {
         let fp = cx.view.session.key(id).map(|k| k.fingerprint);
-        let fx = match fp {
+        match fp {
             Some(fp) if self.kind() != Kind::Silent => self.add_wallet(cx, fp, 0),
             _ => {
                 self.using = false;
                 Fx::none().out(Out::Leave(Ending::Finished))
             }
-        };
-        if let Some(f) = &mut self.found {
-            f.suffix = SecretText::of("");
         }
-        self.shown = false;
-        fx
     }
 
     fn again(&mut self) {
@@ -407,6 +408,7 @@ impl StepFlow for Vanity {
                 Some(f) if self.key.is_some() => {
                     Some(Answer::Address(Text::of(f.address.as_str())))
                 }
+                None if self.running => Some(Answer::Tried(self.tried)),
                 _ => None,
             },
         }
@@ -627,6 +629,11 @@ impl StepFlow for Vanity {
             Notice::Facts(FactsChanged::Time) => {
                 if self.found.is_some() {
                     self.held = held(&cx.view, self.key);
+                }
+                if self.running
+                    && let Some(n) = tries(&cx.view, self.cursor)
+                {
+                    self.tried = n;
                 }
             }
             Notice::Left => {
