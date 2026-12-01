@@ -536,6 +536,7 @@ impl MakeWallet {
         }
         if d.xpub_slot == Some(slot_n) {
             blocks.push(Block::Field(faraday_organisms::FieldModel {
+                edit: None,
                 label: Some(Shown::plain(s.create_type_xpub)),
                 text: Shown::made(Text::of(&self.xpub.read(0).shown())),
                 focused: true,

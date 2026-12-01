@@ -255,6 +255,7 @@ fn list<'s>(
     }
     if kinds::searchable(p.category) {
         blocks.push(Block::Field(FieldModel {
+            edit: None,
             label: Some(Shown::plain(match p.category {
                 1 => s.vault_search_wallets,
                 2 => s.vault_search_entries,

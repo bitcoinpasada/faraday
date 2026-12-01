@@ -324,6 +324,7 @@ fn given_first<'s>(m: &Make, out: &mut Vec<Block<'s, Press>>, note: Option<Shown
 /// The Identifier card: the four characters typed, and Suggest where it is offered.
 fn identifier<'s>(m: &Make, out: &mut Vec<Block<'s, Press>>, note: Option<Shown<'s>>) {
     out.push(Block::Field(FieldModel {
+        edit: None,
         label: Some(Shown::plain(EN.codex32_identifier)),
         text: Shown::made(m.identifier()),
         focused: m.work().is_none(),

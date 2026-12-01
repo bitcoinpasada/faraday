@@ -27,6 +27,23 @@ pub struct FieldModel<'s, A> {
     pub error: Option<Shown<'s>>,
     /// The press that focuses it.
     pub offered: Offered<A>,
+    /// Where the caret and the selection are in `text`, and how far into the whole text it
+    /// starts, when the field's owner keeps them (the text-field part does); `None` reads
+    /// [`Ui::edit`].
+    pub edit: Option<FieldEdit>,
+}
+
+/// A field's caret and selection as its owner keeps them, for a `text` that may be only a window
+/// of what is typed: worked out by the owner when the text changes, only read while drawing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct FieldEdit {
+    /// The characters of the typed text before `text`: what a press or a drag placed in `text`
+    /// is counted from.
+    pub first: usize,
+    /// The caret in `text`; at its end when `None`.
+    pub caret: Option<usize>,
+    /// The selection's other end in `text`, while something is selected.
+    pub anchor: Option<usize>,
 }
 
 /// Draws the field with its label's top-left at (x, y), `w` wide. Returns the height it takes.
@@ -54,6 +71,17 @@ pub fn draw<A: Pressed>(
         ui.offered(&m.offered, |ui, press, off| match press {
             Some(action) if !off => {
                 ui.hit_drawn(x, top, w, fh, action.clone());
+                let host = m.edit.map(|e| {
+                    std::mem::replace(
+                        &mut ui.edit,
+                        Edit {
+                            field: None,
+                            caret: e.caret,
+                            anchor: e.anchor,
+                        },
+                    )
+                });
+                let before = ui.fields.len();
                 ui.typed(
                     x + FIELD_PAD,
                     top,
@@ -66,6 +94,12 @@ pub fn draw<A: Pressed>(
                     m.focused,
                     action,
                 );
+                if let (Some(e), Some(host)) = (m.edit, host) {
+                    ui.edit = host;
+                    for f in &mut ui.fields[before..] {
+                        f.first += e.first;
+                    }
+                }
             }
             press => {
                 ui.field_box_off((x, top, w));

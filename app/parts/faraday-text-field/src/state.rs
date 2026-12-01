@@ -8,6 +8,7 @@ use faraday_text::secret::SecretText;
 use crate::edit::Edit;
 use crate::lines::Line;
 use crate::rules::{Refused, Rules};
+use crate::window::Window;
 
 /// What the last key or press did to the field (`main`'s `edit_key` answer): the owner reads it
 /// after routing, since a part tells its owner nothing by an out.
@@ -36,6 +37,8 @@ pub struct State {
     pub(crate) rules: Rules,
     pub(crate) text: SecretText,
     pub(crate) edit: Edit,
+    /// What is in view, worked out when the text or the caret changes.
+    pub(crate) window: Window,
     pub(crate) shift: bool,
     /// Where the last frame drew each line of the field's characters.
     pub(crate) lines: Vec<Line>,
@@ -55,6 +58,7 @@ impl State {
             rules,
             text: SecretText::new(),
             edit: Edit::default(),
+            window: Window::default(),
             shift: false,
             lines: Vec::new(),
             caret_at: 0,
@@ -116,6 +120,7 @@ impl State {
     pub(crate) fn clear(&mut self) {
         self.text.clear();
         self.edit = Edit::default();
+        self.window = Window::default();
         self.shift = false;
         self.lines.clear();
         self.caret_drawn = None;

@@ -156,6 +156,7 @@ impl Present for Totp {
         // The search box is there only with rows or a query.
         if !state.held.rows.is_empty() || !p.query.is_empty() {
             blocks.push(Block::Field(FieldModel {
+                edit: None,
                 label: Some(Shown::plain(s.codes_search)),
                 text: Shown::plain(&p.query),
                 focused: p.typing,

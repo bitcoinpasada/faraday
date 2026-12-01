@@ -246,6 +246,7 @@ fn create<'s>(
         )]));
     }
     blocks.push(Block::Field(FieldModel {
+        edit: None,
         label: Some(Shown::plain(s.vault_name)),
         text: Shown::made(form.name.clone()),
         focused: state.create.focus == Some(Focus::Name),

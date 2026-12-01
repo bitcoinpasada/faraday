@@ -66,11 +66,13 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
         Msg::Key(key) => {
             state.caret_at = now;
             state.last = key_in(state, key);
+            state.relayout();
         }
         Msg::Shift(held) => state.shift = held,
         Msg::Placed { from, at, double } => {
             state.caret_at = now;
             place(state, from, at, double);
+            state.relayout();
         }
         Msg::Drawn(lines) => state.lines = lines,
         Msg::CaretDrawn(shown) => state.caret_drawn = shown,
@@ -79,6 +81,7 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
             if state.rules.most.is_none_or(|m| text.len() <= m) {
                 state.text.set(text.as_str());
                 state.edit = Edit::default();
+                state.relayout();
             } else {
                 state.last = Last::Refused(Refused::TooLong);
             }
@@ -87,6 +90,7 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
         Msg::Focus => {
             state.edit = Edit::default();
             state.caret_at = now;
+            state.relayout();
         }
     }
     Effects::none()

@@ -28,7 +28,7 @@ pub use faraday_atoms::{
 };
 
 pub use faraday_atoms::button::{ButtonModel, Look};
-pub use faraday_atoms::field::FieldModel;
+pub use faraday_atoms::field::{FieldEdit, FieldModel};
 pub use faraday_atoms::hold::{HoldModel, HoldTone};
 pub use faraday_atoms::kind_probe;
 pub use faraday_atoms::mark::NameSuffix;
