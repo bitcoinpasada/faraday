@@ -1,6 +1,6 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::{ButtonModel, Offered, RowModel, Shown, Style};
+use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, RowModel, Shown, Style};
 use faraday_port::values::Medium;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow, refused};
 use faraday_strings::Strings;
@@ -8,6 +8,7 @@ use faraday_text::Text;
 
 use crate::edit;
 use crate::kind::Kind;
+use crate::lock_list::Wiped;
 use crate::plan::Target;
 use crate::{Answer, BackupFlow, Press, Refusal, Said, Step};
 
@@ -57,7 +58,7 @@ fn vault_names(s: &Strings, vs: &[usize]) -> Text {
     Text::joined(&names, ", ")
 }
 
-fn kind_name(s: &Strings, kind: Kind) -> &'static str {
+pub(crate) fn kind_name(s: &Strings, kind: Kind) -> &'static str {
     match kind {
         Kind::Gpg => s.backup_flow_kind_gpg,
         Kind::SecureBoot => s.backup_flow_kind_sb,
@@ -283,6 +284,19 @@ impl BackupFlow {
                 value: Shown::made(Text::joined(&places, ", ")),
                 mono: false,
             });
+            // The other choice, while no file is chosen or known for the vault.
+            if !vp.found() {
+                blocks.push(Block::Buttons(vec![button(
+                    Shown::plain(if vp.existing {
+                        s.backup_flow_new_vault
+                    } else {
+                        s.backup_flow_existing_vault
+                    }),
+                    Style::Tonal,
+                    Offered::Yes(own(Press::VaultExisting(v))),
+                    false,
+                )]));
+            }
         }
         let refusal = (sticks < min).then_some(Refusal::AtLeast(min));
         blocks.push(Block::Buttons(vec![button(
@@ -407,7 +421,7 @@ impl BackupFlow {
         ]
     }
 
-    fn lock_card<'s>(&self, s: &Strings) -> Vec<Block<'s, P>> {
+    fn lock_card<'s>(&self, view: &View<'s>, s: &Strings) -> Vec<Block<'s, P>> {
         let mut blocks = Vec::new();
         if !self.kind.is_wallet()
             && let Some(sub) = &self.subject
@@ -420,6 +434,34 @@ impl BackupFlow {
                 )),
                 mono: false,
             });
+        }
+        let list = self.lock_list(view, s);
+        if !list.kept.is_empty() {
+            blocks.push(Block::Heading(Shown::plain(s.backup_flow_kept)));
+            for line in list.kept {
+                blocks.push(Block::Fact {
+                    label: Shown::made(line),
+                    value: Shown::plain(""),
+                    mono: false,
+                });
+            }
+        }
+        if !list.wiped.is_empty() {
+            blocks.push(Block::Heading(Shown::plain(s.backup_flow_wiped)));
+            for Wiped { line, nowhere } in list.wiped {
+                blocks.push(if nowhere {
+                    Block::Lost(CautionModel {
+                        text: Shown::made(line),
+                        size: CautionSize::Body,
+                    })
+                } else {
+                    Block::Fact {
+                        label: Shown::made(line),
+                        value: Shown::plain(""),
+                        mono: false,
+                    }
+                });
+            }
         }
         blocks.push(Block::Buttons(vec![button(
             Shown::plain(s.backup_flow_lock_and_write),
@@ -549,7 +591,7 @@ impl ShowFlow for BackupFlow {
             Step::Sticks => self.sticks_card(view, s),
             Step::Vaults => self.vaults_card(s),
             Step::Make => self.make_card(s),
-            Step::Lock => self.lock_card(s),
+            Step::Lock => self.lock_card(view, s),
             Step::Write => self.write_card(view, s),
             Step::Done => self.done_card(view, s),
         })

@@ -172,6 +172,16 @@ impl BackupFlow {
         None
     }
 
+    /// Vault `v` is an existing one instead of a new one, or the other way: as `main`, only
+    /// while no file is chosen or known for it (`found`), and a vault the plan lacks is left.
+    pub(crate) fn toggle_existing(&mut self, v: usize) {
+        if let Some(vp) = self.plan.vaults.get_mut(v)
+            && !vp.found()
+        {
+            vp.existing = !vp.existing;
+        }
+    }
+
     /// The stick of place `p` carries the key's public files. Not for a wallet, a place past the
     /// end or one with no stick, and not once a stick that carries them is written.
     pub(crate) fn public_at(&mut self, p: usize) {
