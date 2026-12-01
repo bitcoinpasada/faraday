@@ -1,22 +1,109 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_port::values::Anchor;
+use faraday_present::Present;
 
 use crate::{Body, Over, Page, Refusal, State};
 
 impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        todo!()
+    fn words(&self, show: &Show<'_>) -> Line {
+        match self {
+            Refusal::Wallets(r) => r.words(show),
+            Refusal::Create(r) => r.words(show),
+            Refusal::Restore(r) => r.words(show),
+            Refusal::Seeds(r) => r.words(show),
+            Refusal::PublicFiles(r) => r.words(show),
+            Refusal::CoreImport(r) => r.words(show),
+            Refusal::Addresses(r) => r.words(show),
+            Refusal::Silent(r) => r.words(show),
+            Refusal::Backup(r) => r.words(show),
+            Refusal::BackupFlow(r) => r.words(show),
+            Refusal::BackupsList(r) => r.words(show),
+            Refusal::SpendBackup(r) => r.words(show),
+        }
     }
 }
 
 impl Refused for Refusal {}
 
-/// What `present` works out for the page the frame's navigation shows.
-pub fn body<'s>(_state: &'s State, _page: Page, _view: &View<'s>, _show: &Show<'s>) -> Body<'s> {
-    todo!()
+/// What `present` works out for the page the frame's navigation shows: the child that owns it.
+pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) -> Body<'s> {
+    match page {
+        Page::WalletsStart => Body::WalletsStart(faraday_wallets::Wallets::present(
+            &state.wallets,
+            view,
+            show,
+        )),
+        Page::Wallets => Body::Wallets(faraday_wallets::Wallets::present(
+            &state.wallets,
+            view,
+            show,
+        )),
+        Page::Create => Body::Create(faraday_create::MakeWallet::present(
+            &state.create,
+            view,
+            show,
+        )),
+        Page::Restore => Body::Restore(faraday_restore::Restore::present(
+            &state.restore,
+            view,
+            show,
+        )),
+        Page::CoreWallet => Body::CoreWallet(faraday_core_import::CoreImport::present(
+            &state.core_import,
+            view,
+            show,
+        )),
+        Page::Explore => Body::Explore(faraday_addresses::Addresses::present(
+            &state.addresses,
+            view,
+            show,
+        )),
+        Page::CheckAddress => Body::CheckAddress(faraday_addresses::Addresses::present(
+            &state.addresses,
+            view,
+            show,
+        )),
+        Page::Silent => Body::Silent(faraday_silent::Silent::present(&state.silent, view, show)),
+        Page::Backup => Body::Backup(faraday_backup::BackUp::present(&state.backup, view, show)),
+        Page::BackupFlow => Body::BackupFlow(faraday_backup_flow::BackupFlow::present(
+            &state.backup_flow,
+            view,
+            show,
+        )),
+        Page::Backups => Body::Backups(faraday_backups_list::BackupsList::present(
+            &state.backups_list,
+            view,
+            show,
+        )),
+        Page::SpendBackup => Body::SpendBackup(faraday_spend_backup::SpendBackup::present(
+            &state.spend_backup,
+            view,
+            show,
+        )),
+    }
 }
 
-/// The sheets over the page, each with its anchor, the lowest first.
+/// The page's anchor: its child's.
+#[must_use]
+pub fn anchor(page: Page) -> Anchor {
+    match page {
+        Page::WalletsStart => faraday_wallets::ANCHORS[0],
+        Page::Wallets => faraday_wallets::ANCHORS[1],
+        Page::Create => faraday_create::ANCHORS[0],
+        Page::Restore => faraday_restore::ANCHORS[0],
+        Page::CoreWallet => faraday_core_import::ANCHORS[0],
+        Page::Explore => faraday_addresses::ANCHORS[0],
+        Page::CheckAddress => faraday_addresses::ANCHORS[1],
+        Page::Silent => faraday_silent::ANCHORS[0],
+        Page::Backup => faraday_backup::ANCHORS[0],
+        Page::BackupFlow => faraday_backup_flow::ANCHORS[0],
+        Page::Backups => faraday_backups_list::ANCHORS[0],
+        Page::SpendBackup => faraday_spend_backup::ANCHORS[0],
+    }
+}
+
+/// The sheets over the page, each with its anchor, the lowest first. The seed sheets (SeedRead
+/// and Sweep) are a child's that has no way yet to tell it is up, so none comes up until it has.
 pub fn over<'s>(_state: &'s State, _view: &View<'s>, _show: &Show<'s>) -> Vec<(Anchor, Over<'s>)> {
-    todo!()
+    Vec::new()
 }

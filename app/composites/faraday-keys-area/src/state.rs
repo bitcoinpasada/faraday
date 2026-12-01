@@ -1,25 +1,40 @@
 use faraday_kernel::{AtLock, Carried, Ctx, Feature};
 
+/// Whether a child is built: its `update`, `notice`, `refuses` and `carry` are no longer stubs.
+/// A child that is not built is told nothing and answers nothing, so no message or notice of
+/// its reaches a `todo!()`; the ticket that builds a child sets its line to `true` (09 §4.6).
+pub(crate) mod built {
+    pub(crate) const KEYGEN: bool = false;
+    pub(crate) const RANDOMNESS: bool = false;
+    pub(crate) const CODEX_SHARES: bool = false;
+    pub(crate) const ADD_KEY: bool = false;
+    pub(crate) const KRUX: bool = false;
+    pub(crate) const BIP85: bool = false;
+    pub(crate) const CONVERT: bool = false;
+    pub(crate) const VANITY: bool = false;
+    pub(crate) const SECURE_BOOT: bool = false;
+}
+
 #[derive(AtLock)]
 pub struct State {
     #[lock(kept)]
-    keygen: faraday_keygen::State,
+    pub(crate) keygen: faraday_keygen::State,
     #[lock(kept)]
-    randomness: faraday_randomness::State,
+    pub(crate) randomness: faraday_randomness::State,
     #[lock(kept)]
-    codex_shares: faraday_codex_shares::State,
+    pub(crate) codex_shares: faraday_codex_shares::State,
     #[lock(kept)]
-    add_key: faraday_add_key::State,
+    pub(crate) add_key: faraday_add_key::State,
     #[lock(kept)]
-    krux: faraday_krux::State,
+    pub(crate) krux: faraday_krux::State,
     #[lock(kept)]
-    bip85: faraday_bip85::State,
+    pub(crate) bip85: faraday_bip85::State,
     #[lock(kept)]
-    convert: faraday_convert::State,
+    pub(crate) convert: faraday_convert::State,
     #[lock(kept)]
-    vanity: faraday_vanity::State,
+    pub(crate) vanity: faraday_vanity::State,
     #[lock(kept)]
-    secure_boot: faraday_secure_boot::State,
+    pub(crate) secure_boot: faraday_secure_boot::State,
 }
 
 impl State {

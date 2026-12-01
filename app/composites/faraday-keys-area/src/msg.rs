@@ -18,8 +18,20 @@ pub enum Msg {
 }
 
 impl From<Press> for Msg {
-    fn from(_press: Press) -> Msg {
-        todo!()
+    /// A child whose page presses nothing yet has no arm that reaches it; the ticket that gives
+    /// it a press routes it here as the flows' are.
+    fn from(press: Press) -> Msg {
+        match press {
+            Press::KeyGen(p) => Msg::KeyGen(p.into()),
+            Press::Randomness(p) => match p {},
+            Press::CodexShares(p) => match p {},
+            Press::AddKey(p) => match p {},
+            Press::Krux(p) => Msg::Krux(p.into()),
+            Press::Bip85(p) => Msg::Bip85(p.into()),
+            Press::Convert(p) => Msg::Convert(p.into()),
+            Press::Vanity(p) => Msg::Vanity(p.into()),
+            Press::SecureBoot(p) => match p {},
+        }
     }
 }
 

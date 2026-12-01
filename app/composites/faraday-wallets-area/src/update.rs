@@ -1,10 +1,30 @@
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, View};
+use faraday_kernel::{Carried, Ctx, Effects, Feature, Message, Notice, Public, Route, View, route};
 
-use crate::{Msg, Out, State, Wallets};
+use crate::state::built;
+use crate::{Msg, Out, Page, State, Wallets};
 
-/// Why a message is refused before `update` sees it.
+/// Why a message is refused before `update` sees it: the child's own refusal.
 #[derive(Public)]
-pub enum Refusal {}
+pub enum Refusal {
+    Wallets(<faraday_wallets::Wallets as Feature>::Refusal),
+    /// Boxed: this refusal is far larger than the others.
+    Create(Box<<faraday_create::MakeWallet as Feature>::Refusal>),
+    Restore(<faraday_restore::Restore as Feature>::Refusal),
+    Seeds(<faraday_seeds::Seeds as Feature>::Refusal),
+    PublicFiles(<faraday_public_files::PublicFiles as Feature>::Refusal),
+    CoreImport(<faraday_core_import::CoreImport as Feature>::Refusal),
+    Addresses(<faraday_addresses::Addresses as Feature>::Refusal),
+    Silent(<faraday_silent::Silent as Feature>::Refusal),
+    Backup(<faraday_backup::BackUp as Feature>::Refusal),
+    BackupFlow(<faraday_backup_flow::BackupFlow as Feature>::Refusal),
+    BackupsList(<faraday_backups_list::BackupsList as Feature>::Refusal),
+    SpendBackup(<faraday_spend_backup::SpendBackup as Feature>::Refusal),
+}
+
+/// What a child that is built does; a child that is not built does nothing.
+fn when<M: Message, O: Message>(built: bool, fx: impl FnOnce() -> Effects<M, O>) -> Effects<M, O> {
+    if built { fx() } else { Effects::none() }
+}
 
 impl Feature for Wallets {
     type State = State;
@@ -16,15 +36,338 @@ impl Feature for Wallets {
         (State::start(carried, cx), Effects::none())
     }
 
-    fn update(_state: &mut State, _msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        todo!()
+    fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        match msg {
+            Msg::Wallets(m) => when(built::WALLETS, || {
+                route::<faraday_wallets::Wallets>(&mut state.wallets, m, cx)
+                    .lift(Msg::Wallets, wallets_out)
+            }),
+            Msg::Create(m) => when(built::CREATE, || {
+                route::<faraday_create::MakeWallet>(&mut state.create, m, cx)
+                    .lift(Msg::Create, create_out)
+            }),
+            Msg::Restore(m) => when(built::RESTORE, || {
+                route::<faraday_restore::Restore>(&mut state.restore, m, cx)
+                    .lift(Msg::Restore, restore_out)
+            }),
+            Msg::Seeds(m) => when(built::SEEDS, || {
+                route::<faraday_seeds::Seeds>(&mut state.seeds, m, cx).lift(Msg::Seeds, seeds_out)
+            }),
+            Msg::PublicFiles(m) => when(built::PUBLIC_FILES, || {
+                route::<faraday_public_files::PublicFiles>(&mut state.public_files, m, cx)
+                    .lift(Msg::PublicFiles, public_files_out)
+            }),
+            Msg::CoreImport(m) => when(built::CORE_IMPORT, || {
+                route::<faraday_core_import::CoreImport>(&mut state.core_import, m, cx)
+                    .lift(Msg::CoreImport, core_import_out)
+            }),
+            Msg::Addresses(m) => when(built::ADDRESSES, || {
+                route::<faraday_addresses::Addresses>(&mut state.addresses, m, cx)
+                    .lift(Msg::Addresses, addresses_out)
+            }),
+            Msg::Silent(m) => when(built::SILENT, || {
+                route::<faraday_silent::Silent>(&mut state.silent, m, cx)
+                    .lift(Msg::Silent, silent_out)
+            }),
+            Msg::Backup(m) => when(built::BACKUP, || {
+                route::<faraday_backup::BackUp>(&mut state.backup, m, cx)
+                    .lift(Msg::Backup, backup_out)
+            }),
+            Msg::BackupFlow(m) => when(built::BACKUP_FLOW, || {
+                route::<faraday_backup_flow::BackupFlow>(&mut state.backup_flow, m, cx)
+                    .lift(Msg::BackupFlow, backup_flow_out)
+            }),
+            Msg::BackupsList(m) => when(built::BACKUPS_LIST, || {
+                route::<faraday_backups_list::BackupsList>(&mut state.backups_list, m, cx)
+                    .lift(Msg::BackupsList, backups_list_out)
+            }),
+            Msg::SpendBackup(m) => when(built::SPEND_BACKUP, || {
+                route::<faraday_spend_backup::SpendBackup>(&mut state.spend_backup, m, cx)
+                    .lift(Msg::SpendBackup, spend_backup_out)
+            }),
+            Msg::Press(press) => Self::update(state, Msg::from(press), cx),
+        }
     }
 
-    fn notice(_state: &mut State, _notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        todo!()
+    /// Every notice goes to each child that is built, in order (03 A21).
+    fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        let mut fx = Effects::none();
+        fx = fx.and(when(built::WALLETS, || {
+            <faraday_wallets::Wallets as Feature>::notice(&mut state.wallets, notice, cx)
+                .lift(Msg::Wallets, wallets_out)
+        }));
+        fx = fx.and(when(built::CREATE, || {
+            <faraday_create::MakeWallet as Feature>::notice(&mut state.create, notice, cx)
+                .lift(Msg::Create, create_out)
+        }));
+        fx = fx.and(when(built::RESTORE, || {
+            <faraday_restore::Restore as Feature>::notice(&mut state.restore, notice, cx)
+                .lift(Msg::Restore, restore_out)
+        }));
+        fx = fx.and(when(built::SEEDS, || {
+            <faraday_seeds::Seeds as Feature>::notice(&mut state.seeds, notice, cx)
+                .lift(Msg::Seeds, seeds_out)
+        }));
+        fx = fx.and(when(built::PUBLIC_FILES, || {
+            <faraday_public_files::PublicFiles as Feature>::notice(
+                &mut state.public_files,
+                notice,
+                cx,
+            )
+            .lift(Msg::PublicFiles, public_files_out)
+        }));
+        fx = fx.and(when(built::CORE_IMPORT, || {
+            <faraday_core_import::CoreImport as Feature>::notice(&mut state.core_import, notice, cx)
+                .lift(Msg::CoreImport, core_import_out)
+        }));
+        fx = fx.and(when(built::ADDRESSES, || {
+            <faraday_addresses::Addresses as Feature>::notice(&mut state.addresses, notice, cx)
+                .lift(Msg::Addresses, addresses_out)
+        }));
+        fx = fx.and(when(built::SILENT, || {
+            <faraday_silent::Silent as Feature>::notice(&mut state.silent, notice, cx)
+                .lift(Msg::Silent, silent_out)
+        }));
+        fx = fx.and(when(built::BACKUP, || {
+            <faraday_backup::BackUp as Feature>::notice(&mut state.backup, notice, cx)
+                .lift(Msg::Backup, backup_out)
+        }));
+        fx = fx.and(when(built::BACKUP_FLOW, || {
+            <faraday_backup_flow::BackupFlow as Feature>::notice(&mut state.backup_flow, notice, cx)
+                .lift(Msg::BackupFlow, backup_flow_out)
+        }));
+        fx = fx.and(when(built::BACKUPS_LIST, || {
+            <faraday_backups_list::BackupsList as Feature>::notice(
+                &mut state.backups_list,
+                notice,
+                cx,
+            )
+            .lift(Msg::BackupsList, backups_list_out)
+        }));
+        fx = fx.and(when(built::SPEND_BACKUP, || {
+            <faraday_spend_backup::SpendBackup as Feature>::notice(
+                &mut state.spend_backup,
+                notice,
+                cx,
+            )
+            .lift(Msg::SpendBackup, spend_backup_out)
+        }));
+        fx
     }
 
-    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
-        todo!()
+    /// Each child that is built puts what it carries, in the order the composite holds them.
+    fn carry(state: &mut State, into: &mut Carried) {
+        if built::WALLETS {
+            <faraday_wallets::Wallets as Feature>::carry(&mut state.wallets, into);
+        }
+        if built::CREATE {
+            <faraday_create::MakeWallet as Feature>::carry(&mut state.create, into);
+        }
+        if built::RESTORE {
+            <faraday_restore::Restore as Feature>::carry(&mut state.restore, into);
+        }
+        if built::SEEDS {
+            <faraday_seeds::Seeds as Feature>::carry(&mut state.seeds, into);
+        }
+        if built::PUBLIC_FILES {
+            <faraday_public_files::PublicFiles as Feature>::carry(&mut state.public_files, into);
+        }
+        if built::CORE_IMPORT {
+            <faraday_core_import::CoreImport as Feature>::carry(&mut state.core_import, into);
+        }
+        if built::ADDRESSES {
+            <faraday_addresses::Addresses as Feature>::carry(&mut state.addresses, into);
+        }
+        if built::SILENT {
+            <faraday_silent::Silent as Feature>::carry(&mut state.silent, into);
+        }
+        if built::BACKUP {
+            <faraday_backup::BackUp as Feature>::carry(&mut state.backup, into);
+        }
+        if built::BACKUP_FLOW {
+            <faraday_backup_flow::BackupFlow as Feature>::carry(&mut state.backup_flow, into);
+        }
+        if built::BACKUPS_LIST {
+            <faraday_backups_list::BackupsList as Feature>::carry(&mut state.backups_list, into);
+        }
+        if built::SPEND_BACKUP {
+            <faraday_spend_backup::SpendBackup as Feature>::carry(&mut state.spend_backup, into);
+        }
+    }
+
+    fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
+        match msg {
+            Msg::Wallets(m) if built::WALLETS => {
+                faraday_wallets::Wallets::refuses(&state.wallets, m, view).map(Refusal::Wallets)
+            }
+            Msg::Create(m) if built::CREATE => {
+                faraday_create::MakeWallet::refuses(&state.create, m, view)
+                    .map(|r| Refusal::Create(Box::new(r)))
+            }
+            Msg::Restore(m) if built::RESTORE => {
+                faraday_restore::Restore::refuses(&state.restore, m, view).map(Refusal::Restore)
+            }
+            Msg::Seeds(m) if built::SEEDS => {
+                faraday_seeds::Seeds::refuses(&state.seeds, m, view).map(Refusal::Seeds)
+            }
+            Msg::PublicFiles(m) if built::PUBLIC_FILES => {
+                faraday_public_files::PublicFiles::refuses(&state.public_files, m, view)
+                    .map(Refusal::PublicFiles)
+            }
+            Msg::CoreImport(m) if built::CORE_IMPORT => {
+                faraday_core_import::CoreImport::refuses(&state.core_import, m, view)
+                    .map(Refusal::CoreImport)
+            }
+            Msg::Addresses(m) if built::ADDRESSES => {
+                faraday_addresses::Addresses::refuses(&state.addresses, m, view)
+                    .map(Refusal::Addresses)
+            }
+            Msg::Silent(m) if built::SILENT => {
+                faraday_silent::Silent::refuses(&state.silent, m, view).map(Refusal::Silent)
+            }
+            Msg::Backup(m) if built::BACKUP => {
+                faraday_backup::BackUp::refuses(&state.backup, m, view).map(Refusal::Backup)
+            }
+            Msg::BackupFlow(m) if built::BACKUP_FLOW => {
+                faraday_backup_flow::BackupFlow::refuses(&state.backup_flow, m, view)
+                    .map(Refusal::BackupFlow)
+            }
+            Msg::BackupsList(m) if built::BACKUPS_LIST => {
+                faraday_backups_list::BackupsList::refuses(&state.backups_list, m, view)
+                    .map(Refusal::BackupsList)
+            }
+            Msg::SpendBackup(m) if built::SPEND_BACKUP => {
+                faraday_spend_backup::SpendBackup::refuses(&state.spend_backup, m, view)
+                    .map(Refusal::SpendBackup)
+            }
+            Msg::Wallets(_)
+            | Msg::Create(_)
+            | Msg::Restore(_)
+            | Msg::Seeds(_)
+            | Msg::PublicFiles(_)
+            | Msg::CoreImport(_)
+            | Msg::Addresses(_)
+            | Msg::Silent(_)
+            | Msg::Backup(_)
+            | Msg::BackupFlow(_)
+            | Msg::BackupsList(_)
+            | Msg::SpendBackup(_)
+            | Msg::Press(_) => None,
+        }
+    }
+}
+
+/// What Wallets asks of the composite.
+fn wallets_out(out: faraday_wallets::Out) -> Route<Msg, Out> {
+    use faraday_wallets::Out as W;
+    match out {
+        W::Open(page) => Route::Up(Out::Open(match page {
+            faraday_wallets::Page::WalletsStart => Page::WalletsStart,
+            faraday_wallets::Page::Wallets => Page::Wallets,
+        })),
+        W::Scan(scan) => Route::Up(Out::Scan(scan)),
+        W::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+    }
+}
+
+/// What Create asks of the composite.
+fn create_out(out: faraday_create::Out) -> Route<Msg, Out> {
+    use faraday_create::Out as C;
+    match out {
+        C::Leave(ending) => Route::Up(Out::Leave(ending)),
+        C::Scan(scan) => Route::Up(Out::Scan(scan)),
+        C::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+        // Nothing of the device composite takes a wallet's check or a move of money yet.
+        C::Checked { .. } | C::MoveMoney { .. } => Route::Drop,
+    }
+}
+
+/// What Restore asks of the composite.
+fn restore_out(out: faraday_restore::Out) -> Route<Msg, Out> {
+    use faraday_restore::Out as R;
+    match out {
+        R::Leave(ending) => Route::Up(Out::Leave(ending)),
+        R::Scan(scan) => Route::Up(Out::Scan(scan)),
+        R::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+    }
+}
+
+/// What The seed sheets asks of the composite.
+fn seeds_out(out: faraday_seeds::Out) -> Route<Msg, Out> {
+    use faraday_seeds::Out as S;
+    match out {
+        S::Scan(scan) => Route::Up(Out::Scan(scan)),
+        S::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+    }
+}
+
+/// What Public files asks of the composite.
+fn public_files_out(out: faraday_public_files::Out) -> Route<Msg, Out> {
+    match out {}
+}
+
+/// What The Core wallet import asks of the composite.
+fn core_import_out(out: faraday_core_import::Out) -> Route<Msg, Out> {
+    use faraday_core_import::Out as C;
+    match out {
+        C::Leave(ending) => Route::Up(Out::Leave(ending)),
+        C::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+    }
+}
+
+/// What Explore and Check an address asks of the composite.
+fn addresses_out(out: faraday_addresses::Out) -> Route<Msg, Out> {
+    use faraday_addresses::Out as A;
+    match out {
+        A::Open(page) => Route::Up(Out::Open(match page {
+            faraday_addresses::Page::Explore => Page::Explore,
+            faraday_addresses::Page::CheckAddress => Page::CheckAddress,
+        })),
+        A::Scan(scan) => Route::Up(Out::Scan(scan)),
+    }
+}
+
+/// What Silent payments asks of the composite.
+fn silent_out(out: faraday_silent::Out) -> Route<Msg, Out> {
+    use faraday_silent::Out as S;
+    match out {
+        S::Leave(ending) => Route::Up(Out::Leave(ending)),
+        S::Scan(scan) => Route::Up(Out::Scan(scan)),
+    }
+}
+
+/// What Back up asks of the composite.
+fn backup_out(out: faraday_backup::Out) -> Route<Msg, Out> {
+    use faraday_backup::Out as B;
+    match out {
+        B::Open(faraday_backup::Page::Backup) => Route::Up(Out::Open(Page::Backup)),
+        B::Leave(ending) => Route::Up(Out::Leave(ending)),
+        B::Scan(scan) => Route::Up(Out::Scan(scan)),
+        B::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+    }
+}
+
+/// What The backup flow asks of the composite.
+fn backup_flow_out(out: faraday_backup_flow::Out) -> Route<Msg, Out> {
+    use faraday_backup_flow::Out as B;
+    match out {
+        B::Leave(ending) => Route::Up(Out::Leave(ending)),
+        B::Scan(scan) => Route::Up(Out::Scan(scan)),
+        B::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+    }
+}
+
+/// What The backups list asks of the composite.
+fn backups_list_out(out: faraday_backups_list::Out) -> Route<Msg, Out> {
+    match out {}
+}
+
+/// What The spend backup asks of the composite.
+fn spend_backup_out(out: faraday_spend_backup::Out) -> Route<Msg, Out> {
+    use faraday_spend_backup::Out as S;
+    match out {
+        S::Leave(ending) => Route::Up(Out::Leave(ending)),
+        S::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+        S::Sample(sample) => Route::Up(Out::Sample(sample)),
     }
 }

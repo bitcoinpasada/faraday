@@ -11,6 +11,8 @@ mod msg;
 mod page;
 mod present;
 mod state;
+#[cfg(test)]
+mod tests;
 mod update;
 
 use faraday_kernel::{CarryName, JobKind, Public};
@@ -18,7 +20,7 @@ use faraday_port::values::Anchor;
 
 pub use model::{Body, Over};
 pub use msg::{Msg, Out, Press};
-pub use present::{body, over};
+pub use present::{anchor, body, over};
 pub use state::State;
 pub use update::Refusal;
 

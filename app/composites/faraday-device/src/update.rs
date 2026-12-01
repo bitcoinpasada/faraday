@@ -2,7 +2,9 @@ use faraday_devices::Devices;
 use faraday_guide_sheet::GuideSheet;
 use faraday_home::Home;
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, Route, Top, View, route};
+use faraday_keys_area::Keys;
 use faraday_power::Power;
+use faraday_wallets_area::Wallets as WalletsArea;
 
 use crate::{Device, Msg, Out, Page, State};
 
@@ -11,6 +13,10 @@ use crate::{Device, Msg, Out, Page, State};
 pub enum Refusal {
     /// The device check's: a virtual machine is never let through, and the sheet asks first.
     Devices(faraday_devices::Refusal),
+    /// A child of the keys area's.
+    Keys(faraday_keys_area::Refusal),
+    /// A child of the wallets area's.
+    Wallets(faraday_wallets_area::Refusal),
 }
 
 impl Feature for Device {
@@ -45,20 +51,21 @@ impl Feature for Device {
                 route::<Devices>(&mut state.devices, m, cx).lift(Msg::Devices, devices_out)
             }
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
+            Msg::Keys(m) => route::<Keys>(&mut state.keys, m, cx).lift(Msg::Keys, keys_out),
+            Msg::Wallets(m) => {
+                route::<WalletsArea>(&mut state.wallets, m, cx).lift(Msg::Wallets, wallets_out)
+            }
             // The features and areas below are not built: no page of theirs is shown and no
             // sheet of theirs comes up, so no message of theirs arrives.
-            Msg::Scan(_)
-            | Msg::Keys(_)
-            | Msg::Wallets(_)
-            | Msg::Signing(_)
-            | Msg::Checks(_)
-            | Msg::Tools(_)
-            | Msg::Files(_) => todo!(),
+            Msg::Scan(_) | Msg::Signing(_) | Msg::Checks(_) | Msg::Tools(_) | Msg::Files(_) => {
+                todo!()
+            }
         }
     }
 
     /// Every notice goes to each child that is built, in order (03 A21); the other children are
-    /// not built and take none.
+    /// not built and take none. The keys and wallets areas take it on to the children of theirs
+    /// that are built.
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         <Home as Feature>::notice(&mut state.home, notice, cx)
             .lift(Msg::Home, home_out)
@@ -74,6 +81,11 @@ impl Feature for Device {
                 <GuideSheet as Feature>::notice(&mut state.guide, notice, cx)
                     .lift(Msg::Guide, guide_out),
             )
+            .and(<Keys as Feature>::notice(&mut state.keys, notice, cx).lift(Msg::Keys, keys_out))
+            .and(
+                <WalletsArea as Feature>::notice(&mut state.wallets, notice, cx)
+                    .lift(Msg::Wallets, wallets_out),
+            )
     }
 
     /// Each child that is built puts what it carries, in the order the composite holds them
@@ -82,6 +94,8 @@ impl Feature for Device {
     fn carry(state: &mut State, into: &mut Carried) {
         <Power as Feature>::carry(&mut state.power, into);
         <Devices as Feature>::carry(&mut state.devices, into);
+        <Keys as Feature>::carry(&mut state.keys, into);
+        <WalletsArea as Feature>::carry(&mut state.wallets, into);
     }
 
     fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
@@ -90,6 +104,8 @@ impl Feature for Device {
             Msg::Power(m) => Power::refuses(&state.power, m, view).map(|r| match r {}),
             Msg::Guide(m) => GuideSheet::refuses(&state.guide, m, view).map(|r| match r {}),
             Msg::Devices(m) => Devices::refuses(&state.devices, m, view).map(Refusal::Devices),
+            Msg::Keys(m) => Keys::refuses(&state.keys, m, view).map(Refusal::Keys),
+            Msg::Wallets(m) => WalletsArea::refuses(&state.wallets, m, view).map(Refusal::Wallets),
             _ => None,
         }
     }
@@ -186,5 +202,32 @@ pub(crate) fn devices_out(out: faraday_devices::Out) -> Route<Msg, Out> {
         // A gate is asked only from outside the app, by a top state's `Top::Reveal` (the vault
         // owner's), so every answer goes up for the root to give to the one that asked.
         D::Cleared(gate) => Route::Up(Out::Top(Top::Cleared(gate))),
+    }
+}
+
+/// What the keys area asks of the composite: its page, ending, camera and sample go up, and a
+/// press that would show a secret goes to the device check. A scan is not taken yet: the scan
+/// feature has no message that opens it.
+pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
+    use faraday_keys_area::Out as K;
+    match out {
+        K::Open(page) => Route::Up(Out::Open(Page::Keys(page))),
+        K::Leave(ending) => Route::Up(Out::Leave(ending)),
+        K::Scan(_) => Route::Drop,
+        K::Camera(on) => Route::Up(Out::Camera(on)),
+        K::Reveal(gate) => Route::To(Msg::Devices(faraday_devices::Msg::Reveal(gate))),
+        K::Sample(sample) => Route::Up(Out::Sample(sample)),
+    }
+}
+
+/// What the wallets area asks of the composite, as the keys area's.
+pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
+    use faraday_wallets_area::Out as W;
+    match out {
+        W::Open(page) => Route::Up(Out::Open(Page::Wallets(page))),
+        W::Leave(ending) => Route::Up(Out::Leave(ending)),
+        W::Scan(_) => Route::Drop,
+        W::Reveal(gate) => Route::To(Msg::Devices(faraday_devices::Msg::Reveal(gate))),
+        W::Sample(sample) => Route::Up(Out::Sample(sample)),
     }
 }

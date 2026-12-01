@@ -8,20 +8,25 @@ impl Drawn<Press> for Body<'_> {
     fn draw(&self, ui: &mut Ui<'_, Press>) {
         match self {
             Body::Home(model) => ui.within(Press::Home, |ui| Home::draw(model, ui)),
-            // The areas' pages are not built.
-            Body::Keys(_)
-            | Body::Wallets(_)
-            | Body::Signing(_)
-            | Body::Checks(_)
-            | Body::Tools(_)
-            | Body::Files(_) => todo!(),
+            Body::Keys(body) => ui.within(Press::Keys, |ui| body.draw(ui)),
+            Body::Wallets(body) => ui.within(Press::Wallets, |ui| body.draw(ui)),
+            // The other areas' pages are not built.
+            Body::Signing(_) | Body::Checks(_) | Body::Tools(_) | Body::Files(_) => todo!(),
         }
     }
 }
 
 impl Drawn<Press> for Over<'_> {
-    fn draw(&self, _ui: &mut Ui<'_, Press>) {
-        // No sheet of the scan feature or the areas comes up yet.
-        todo!()
+    fn draw(&self, ui: &mut Ui<'_, Press>) {
+        match self {
+            Over::Keys(over) => ui.within(Press::Keys, |ui| over.draw(ui)),
+            Over::Wallets(over) => ui.within(Press::Wallets, |ui| over.draw(ui)),
+            // No sheet of the scan feature or the other areas comes up yet.
+            Over::Scan(_)
+            | Over::Signing(_)
+            | Over::Checks(_)
+            | Over::Tools(_)
+            | Over::Files(_) => todo!(),
+        }
     }
 }

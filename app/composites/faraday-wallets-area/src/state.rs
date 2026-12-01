@@ -1,31 +1,49 @@
 use faraday_kernel::{AtLock, Carried, Ctx, Feature};
 
+/// Whether a child is built: its `update`, `notice`, `refuses` and `carry` are no longer stubs.
+/// A child that is not built is told nothing and answers nothing, so no message or notice of
+/// its reaches a `todo!()`; the ticket that builds a child sets its line to `true` (09 §4.6).
+pub(crate) mod built {
+    pub(crate) const WALLETS: bool = false;
+    pub(crate) const CREATE: bool = false;
+    pub(crate) const RESTORE: bool = false;
+    pub(crate) const SEEDS: bool = false;
+    pub(crate) const PUBLIC_FILES: bool = false;
+    pub(crate) const CORE_IMPORT: bool = false;
+    pub(crate) const ADDRESSES: bool = false;
+    pub(crate) const SILENT: bool = false;
+    pub(crate) const BACKUP: bool = false;
+    pub(crate) const BACKUP_FLOW: bool = false;
+    pub(crate) const BACKUPS_LIST: bool = false;
+    pub(crate) const SPEND_BACKUP: bool = false;
+}
+
 #[derive(AtLock)]
 pub struct State {
     #[lock(kept)]
-    wallets: faraday_wallets::State,
+    pub(crate) wallets: faraday_wallets::State,
     #[lock(kept)]
-    create: faraday_create::State,
+    pub(crate) create: faraday_create::State,
     #[lock(kept)]
-    restore: faraday_restore::State,
+    pub(crate) restore: faraday_restore::State,
     #[lock(kept)]
-    seeds: faraday_seeds::State,
+    pub(crate) seeds: faraday_seeds::State,
     #[lock(kept)]
-    public_files: faraday_public_files::State,
+    pub(crate) public_files: faraday_public_files::State,
     #[lock(kept)]
-    core_import: faraday_core_import::State,
+    pub(crate) core_import: faraday_core_import::State,
     #[lock(kept)]
-    addresses: faraday_addresses::State,
+    pub(crate) addresses: faraday_addresses::State,
     #[lock(kept)]
-    silent: faraday_silent::State,
+    pub(crate) silent: faraday_silent::State,
     #[lock(kept)]
-    backup: faraday_backup::State,
+    pub(crate) backup: faraday_backup::State,
     #[lock(kept)]
-    backup_flow: faraday_backup_flow::State,
+    pub(crate) backup_flow: faraday_backup_flow::State,
     #[lock(kept)]
-    backups_list: faraday_backups_list::State,
+    pub(crate) backups_list: faraday_backups_list::State,
     #[lock(kept)]
-    spend_backup: faraday_spend_backup::State,
+    pub(crate) spend_backup: faraday_spend_backup::State,
 }
 
 impl State {

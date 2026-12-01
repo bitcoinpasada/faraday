@@ -693,6 +693,8 @@ page; its fields come with the port. A composite with no sheet of its own has an
 cannot be made: `enum Over<'s> { #[doc(hidden)] None(Never, PhantomData<&'s ()>) }` (`faraday-checks-area`,
 `faraday-signing-area`, `faraday-tools-area`).
 
+**Built:** `faraday-keys-area` and `faraday-wallets-area`: each routes a message, a notice, a carry and a refusal to its child's `Feature` and lifts the child's outs (a page opened, an ending, a scan, a reveal, a sample, the camera), presents the page a child owns (`body`, `anchor`) and draws it (`Drawn`), and `faraday-device` routes both areas' messages, notices, carries and refusals, presents and draws their pages, and sends a child's `Out::Reveal` on to the device check. **Open:** every child of both areas is still a stub, so each composite's `built` list (`state.rs`) names no child, and a message or notice for a child not on it does nothing; the ticket that builds a child puts it on that list. A page whose child is a stub still has no model, so the Home presses that open Create a wallet and Restore a wallet show nothing until those children are built; a scan a child asks for is dropped until the scan feature takes a message that opens it; the answer to a child's reveal ask has no message to reach the child by, and neither has a wallet's `Checked` or `MoveMoney` from Create a wallet; the worksheet, Secure Boot keys and seed sheets are not shown, since their children name no way to tell they are up; the step-flow children's `update` is the runner of the step-flow ticket.
+
 Its normal edges: the feature base, its eleven direct children's crates. Dev: app-test.
 
 ### 4.7 The online composite, the Starter's composite and their features

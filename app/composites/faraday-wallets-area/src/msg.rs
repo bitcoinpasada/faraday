@@ -21,8 +21,23 @@ pub enum Msg {
 }
 
 impl From<Press> for Msg {
-    fn from(_press: Press) -> Msg {
-        todo!()
+    /// A child whose page presses nothing yet has no arm that reaches it; the ticket that gives
+    /// it a press routes it here as the flows' are.
+    fn from(press: Press) -> Msg {
+        match press {
+            Press::Wallets(p) => match p {},
+            Press::Create(p) => Msg::Create(p.into()),
+            Press::Restore(p) => Msg::Restore(p.into()),
+            Press::Seeds(p) => match p {},
+            Press::PublicFiles(p) => match p {},
+            Press::CoreImport(p) => Msg::CoreImport(p.into()),
+            Press::Addresses(p) => match p {},
+            Press::Silent(p) => Msg::Silent(p.into()),
+            Press::Backup(p) => Msg::Backup(p.into()),
+            Press::BackupFlow(p) => Msg::BackupFlow(p.into()),
+            Press::BackupsList(p) => match p {},
+            Press::SpendBackup(p) => Msg::SpendBackup(p.into()),
+        }
     }
 }
 

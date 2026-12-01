@@ -11,6 +11,8 @@ impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
         match self {
             Refusal::Devices(r) => r.words(show),
+            Refusal::Keys(r) => r.words(show),
+            Refusal::Wallets(r) => r.words(show),
         }
     }
 }
@@ -21,13 +23,12 @@ impl Refused for Refusal {}
 pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) -> Body<'s> {
     match page {
         Page::Home => Body::Home(Box::new(Home::present(&state.home, view, show))),
-        // The areas' pages are not built.
-        Page::Keys(_)
-        | Page::Wallets(_)
-        | Page::Signing(_)
-        | Page::Checks(_)
-        | Page::Tools(_)
-        | Page::Files(_) => todo!(),
+        Page::Keys(page) => Body::Keys(faraday_keys_area::body(&state.keys, page, view, show)),
+        Page::Wallets(page) => {
+            Body::Wallets(faraday_wallets_area::body(&state.wallets, page, view, show))
+        }
+        // The other areas' pages are not built.
+        Page::Signing(_) | Page::Checks(_) | Page::Tools(_) | Page::Files(_) => todo!(),
     }
 }
 
@@ -40,10 +41,17 @@ pub fn notices(state: &State, show: &Show<'_>) -> Vec<(faraday_text::Text, Press
         .collect()
 }
 
-/// The sheets over the page, each with its anchor, the lowest first. The scan sheet and the
-/// areas' own sheets come up only with the features that show them, which are not built.
-pub fn over<'s>(_state: &'s State, _view: &View<'s>, _show: &Show<'s>) -> Vec<(Anchor, Over<'s>)> {
-    Vec::new()
+/// The sheets over the page, each with its anchor, the lowest first: the keys and wallets areas'
+/// own. The scan sheet and the other areas' come up only with the features that show them, which
+/// are not built.
+pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anchor, Over<'s>)> {
+    let keys = faraday_keys_area::over(&state.keys, view, show)
+        .into_iter()
+        .map(|(anchor, over)| (anchor, Over::Keys(over)));
+    let wallets = faraday_wallets_area::over(&state.wallets, view, show)
+        .into_iter()
+        .map(|(anchor, over)| (anchor, Over::Wallets(over)));
+    keys.chain(wallets).collect()
 }
 
 /// The page's anchor: the motion store's scope and the page turn's.
@@ -51,12 +59,9 @@ pub fn over<'s>(_state: &'s State, _view: &View<'s>, _show: &Show<'s>) -> Vec<(A
 pub fn anchor(page: Page) -> Anchor {
     match page {
         Page::Home => faraday_home::ANCHORS[0],
-        // The areas' pages are not built.
-        Page::Keys(_)
-        | Page::Wallets(_)
-        | Page::Signing(_)
-        | Page::Checks(_)
-        | Page::Tools(_)
-        | Page::Files(_) => todo!(),
+        Page::Keys(page) => faraday_keys_area::anchor(page),
+        Page::Wallets(page) => faraday_wallets_area::anchor(page),
+        // The other areas' pages are not built.
+        Page::Signing(_) | Page::Checks(_) | Page::Tools(_) | Page::Files(_) => todo!(),
     }
 }

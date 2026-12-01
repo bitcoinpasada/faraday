@@ -1,10 +1,35 @@
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, View};
+use faraday_add_key::AddKey;
+use faraday_bip85::Bip85;
+use faraday_codex_shares::CodexShares;
+use faraday_convert::Convert;
+use faraday_kernel::{Carried, Ctx, Effects, Feature, Message, Notice, Public, Route, View, route};
+use faraday_keygen::KeyGen;
+use faraday_krux::Krux;
+use faraday_randomness::Randomness;
+use faraday_secure_boot::SecureBoot;
+use faraday_vanity::Vanity;
 
+use crate::state::built;
 use crate::{Keys, Msg, Out, State};
 
-/// Why a message is refused before `update` sees it.
+/// Why a message is refused before `update` sees it: the child's own refusal.
 #[derive(Public)]
-pub enum Refusal {}
+pub enum Refusal {
+    KeyGen(<KeyGen as Feature>::Refusal),
+    Randomness(<Randomness as Feature>::Refusal),
+    CodexShares(<CodexShares as Feature>::Refusal),
+    AddKey(<AddKey as Feature>::Refusal),
+    Krux(<Krux as Feature>::Refusal),
+    Bip85(<Bip85 as Feature>::Refusal),
+    Convert(<Convert as Feature>::Refusal),
+    Vanity(<Vanity as Feature>::Refusal),
+    SecureBoot(<SecureBoot as Feature>::Refusal),
+}
+
+/// What a child that is built does; a child that is not built does nothing.
+fn when<M: Message, O: Message>(built: bool, fx: impl FnOnce() -> Effects<M, O>) -> Effects<M, O> {
+    if built { fx() } else { Effects::none() }
+}
 
 impl Feature for Keys {
     type State = State;
@@ -16,15 +41,223 @@ impl Feature for Keys {
         (State::start(carried, cx), Effects::none())
     }
 
-    fn update(_state: &mut State, _msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        todo!()
+    fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        match msg {
+            Msg::KeyGen(m) => when(built::KEYGEN, || {
+                route::<KeyGen>(&mut state.keygen, m, cx).lift(Msg::KeyGen, keygen_out)
+            }),
+            Msg::Randomness(m) => when(built::RANDOMNESS, || {
+                route::<Randomness>(&mut state.randomness, m, cx)
+                    .lift(Msg::Randomness, randomness_out)
+            }),
+            Msg::CodexShares(m) => when(built::CODEX_SHARES, || {
+                route::<CodexShares>(&mut state.codex_shares, m, cx)
+                    .lift(Msg::CodexShares, codex_shares_out)
+            }),
+            Msg::AddKey(m) => when(built::ADD_KEY, || {
+                route::<AddKey>(&mut state.add_key, m, cx).lift(Msg::AddKey, add_key_out)
+            }),
+            Msg::Krux(m) => when(built::KRUX, || {
+                route::<Krux>(&mut state.krux, m, cx).lift(Msg::Krux, krux_out)
+            }),
+            Msg::Bip85(m) => when(built::BIP85, || {
+                route::<Bip85>(&mut state.bip85, m, cx).lift(Msg::Bip85, bip85_out)
+            }),
+            Msg::Convert(m) => when(built::CONVERT, || {
+                route::<Convert>(&mut state.convert, m, cx).lift(Msg::Convert, convert_out)
+            }),
+            Msg::Vanity(m) => when(built::VANITY, || {
+                route::<Vanity>(&mut state.vanity, m, cx).lift(Msg::Vanity, vanity_out)
+            }),
+            Msg::SecureBoot(m) => when(built::SECURE_BOOT, || {
+                route::<SecureBoot>(&mut state.secure_boot, m, cx)
+                    .lift(Msg::SecureBoot, secure_boot_out)
+            }),
+            Msg::Press(press) => Self::update(state, Msg::from(press), cx),
+        }
     }
 
-    fn notice(_state: &mut State, _notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        todo!()
+    /// Every notice goes to each child that is built, in order (03 A21).
+    fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        when(built::KEYGEN, || {
+            <KeyGen as Feature>::notice(&mut state.keygen, notice, cx).lift(Msg::KeyGen, keygen_out)
+        })
+        .and(when(built::RANDOMNESS, || {
+            <Randomness as Feature>::notice(&mut state.randomness, notice, cx)
+                .lift(Msg::Randomness, randomness_out)
+        }))
+        .and(when(built::CODEX_SHARES, || {
+            <CodexShares as Feature>::notice(&mut state.codex_shares, notice, cx)
+                .lift(Msg::CodexShares, codex_shares_out)
+        }))
+        .and(when(built::ADD_KEY, || {
+            <AddKey as Feature>::notice(&mut state.add_key, notice, cx)
+                .lift(Msg::AddKey, add_key_out)
+        }))
+        .and(when(built::KRUX, || {
+            <Krux as Feature>::notice(&mut state.krux, notice, cx).lift(Msg::Krux, krux_out)
+        }))
+        .and(when(built::BIP85, || {
+            <Bip85 as Feature>::notice(&mut state.bip85, notice, cx).lift(Msg::Bip85, bip85_out)
+        }))
+        .and(when(built::CONVERT, || {
+            <Convert as Feature>::notice(&mut state.convert, notice, cx)
+                .lift(Msg::Convert, convert_out)
+        }))
+        .and(when(built::VANITY, || {
+            <Vanity as Feature>::notice(&mut state.vanity, notice, cx).lift(Msg::Vanity, vanity_out)
+        }))
+        .and(when(built::SECURE_BOOT, || {
+            <SecureBoot as Feature>::notice(&mut state.secure_boot, notice, cx)
+                .lift(Msg::SecureBoot, secure_boot_out)
+        }))
     }
 
-    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
-        todo!()
+    /// Each child that is built puts what it carries, in the order the composite holds them.
+    fn carry(state: &mut State, into: &mut Carried) {
+        if built::KEYGEN {
+            <KeyGen as Feature>::carry(&mut state.keygen, into);
+        }
+        if built::RANDOMNESS {
+            <Randomness as Feature>::carry(&mut state.randomness, into);
+        }
+        if built::CODEX_SHARES {
+            <CodexShares as Feature>::carry(&mut state.codex_shares, into);
+        }
+        if built::ADD_KEY {
+            <AddKey as Feature>::carry(&mut state.add_key, into);
+        }
+        if built::KRUX {
+            <Krux as Feature>::carry(&mut state.krux, into);
+        }
+        if built::BIP85 {
+            <Bip85 as Feature>::carry(&mut state.bip85, into);
+        }
+        if built::CONVERT {
+            <Convert as Feature>::carry(&mut state.convert, into);
+        }
+        if built::VANITY {
+            <Vanity as Feature>::carry(&mut state.vanity, into);
+        }
+        if built::SECURE_BOOT {
+            <SecureBoot as Feature>::carry(&mut state.secure_boot, into);
+        }
+    }
+
+    fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
+        match msg {
+            Msg::KeyGen(m) if built::KEYGEN => {
+                KeyGen::refuses(&state.keygen, m, view).map(Refusal::KeyGen)
+            }
+            Msg::Randomness(m) if built::RANDOMNESS => {
+                Randomness::refuses(&state.randomness, m, view).map(Refusal::Randomness)
+            }
+            Msg::CodexShares(m) if built::CODEX_SHARES => {
+                CodexShares::refuses(&state.codex_shares, m, view).map(Refusal::CodexShares)
+            }
+            Msg::AddKey(m) if built::ADD_KEY => {
+                AddKey::refuses(&state.add_key, m, view).map(Refusal::AddKey)
+            }
+            Msg::Krux(m) if built::KRUX => Krux::refuses(&state.krux, m, view).map(Refusal::Krux),
+            Msg::Bip85(m) if built::BIP85 => {
+                Bip85::refuses(&state.bip85, m, view).map(Refusal::Bip85)
+            }
+            Msg::Convert(m) if built::CONVERT => {
+                Convert::refuses(&state.convert, m, view).map(Refusal::Convert)
+            }
+            Msg::Vanity(m) if built::VANITY => {
+                Vanity::refuses(&state.vanity, m, view).map(Refusal::Vanity)
+            }
+            Msg::SecureBoot(m) if built::SECURE_BOOT => {
+                SecureBoot::refuses(&state.secure_boot, m, view).map(Refusal::SecureBoot)
+            }
+            Msg::KeyGen(_)
+            | Msg::Randomness(_)
+            | Msg::CodexShares(_)
+            | Msg::AddKey(_)
+            | Msg::Krux(_)
+            | Msg::Bip85(_)
+            | Msg::Convert(_)
+            | Msg::Vanity(_)
+            | Msg::SecureBoot(_)
+            | Msg::Press(_) => None,
+        }
+    }
+}
+
+/// What New key asks of the composite: its ending, scan and reveal go up.
+fn keygen_out(out: faraday_keygen::Out) -> Route<Msg, Out> {
+    use faraday_keygen::Out as K;
+    match out {
+        K::Leave(ending) => Route::Up(Out::Leave(ending)),
+        K::Scan(scan) => Route::Up(Out::Scan(scan)),
+        K::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+    }
+}
+
+/// What randomness asks of the composite: nothing.
+fn randomness_out(out: faraday_randomness::Out) -> Route<Msg, Out> {
+    match out {}
+}
+
+/// What the codex32 worksheet asks of the composite: a sample goes up.
+fn codex_shares_out(out: faraday_codex_shares::Out) -> Route<Msg, Out> {
+    match out {
+        faraday_codex_shares::Out::Sample(sample) => Route::Up(Out::Sample(sample)),
+    }
+}
+
+/// What Add a key asks of the composite: its scan and reveal go up.
+fn add_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
+    use faraday_add_key::Out as A;
+    match out {
+        A::Scan(scan) => Route::Up(Out::Scan(scan)),
+        A::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+    }
+}
+
+/// What the Krux codes flow asks of the composite: its ending, scan and reveal go up.
+fn krux_out(out: faraday_krux::Out) -> Route<Msg, Out> {
+    use faraday_krux::Out as K;
+    match out {
+        K::Leave(ending) => Route::Up(Out::Leave(ending)),
+        K::Scan(scan) => Route::Up(Out::Scan(scan)),
+        K::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+    }
+}
+
+/// What the BIP-85 flow asks of the composite: its ending, scan and reveal go up.
+fn bip85_out(out: faraday_bip85::Out) -> Route<Msg, Out> {
+    use faraday_bip85::Out as B;
+    match out {
+        B::Leave(ending) => Route::Up(Out::Leave(ending)),
+        B::Scan(scan) => Route::Up(Out::Scan(scan)),
+        B::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+    }
+}
+
+/// What the Convert flow asks of the composite: its ending, scan and reveal go up.
+fn convert_out(out: faraday_convert::Out) -> Route<Msg, Out> {
+    use faraday_convert::Out as C;
+    match out {
+        C::Leave(ending) => Route::Up(Out::Leave(ending)),
+        C::Scan(scan) => Route::Up(Out::Scan(scan)),
+        C::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+    }
+}
+
+/// What the Vanity flow asks of the composite: its ending and reveal go up.
+fn vanity_out(out: faraday_vanity::Out) -> Route<Msg, Out> {
+    use faraday_vanity::Out as V;
+    match out {
+        V::Leave(ending) => Route::Up(Out::Leave(ending)),
+        V::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+    }
+}
+
+/// What the Secure Boot keys flow asks of the composite: its reveal goes up.
+fn secure_boot_out(out: faraday_secure_boot::Out) -> Route<Msg, Out> {
+    match out {
+        faraday_secure_boot::Out::Reveal(gate) => Route::Up(Out::Reveal(gate)),
     }
 }

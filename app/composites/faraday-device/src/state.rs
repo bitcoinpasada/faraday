@@ -16,9 +16,9 @@ pub struct State {
     #[lock(kept)]
     pub(crate) guide: faraday_guide_sheet::State,
     #[lock(kept)]
-    keys: faraday_keys_area::State,
+    pub(crate) keys: faraday_keys_area::State,
     #[lock(kept)]
-    wallets: faraday_wallets_area::State,
+    pub(crate) wallets: faraday_wallets_area::State,
     #[lock(kept)]
     signing: faraday_signing_area::State,
     #[lock(kept)]
