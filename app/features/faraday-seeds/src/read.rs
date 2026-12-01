@@ -102,6 +102,10 @@ pub struct Sheet {
     /// The passphrase that job hashes: a choice loads under it and no other, whatever the fields
     /// hold when the answer comes.
     pub(crate) job_pass: Option<SecretText>,
+    /// The job out is the add of the key the session makes: it holds the sheet, and a press, a
+    /// key, a stick or Cancel meanwhile would drop the answer with the made key loaded and not in
+    /// its slot.
+    pub(crate) add_out: bool,
 }
 
 impl Sheet {
@@ -136,6 +140,7 @@ impl Sheet {
             kef: o.kef,
             job: None,
             job_pass: None,
+            add_out: false,
         }
     }
 
@@ -144,6 +149,7 @@ impl Sheet {
     pub(crate) fn cancel_job(&mut self) {
         self.job = None;
         self.job_pass = None;
+        self.add_out = false;
         self.with = None;
     }
 

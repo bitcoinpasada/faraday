@@ -92,6 +92,7 @@ impl Feature for Session {
                 Effects::none()
             }
             Notice::Facts(FactsChanged::Time) => waited(state, cx),
+            Notice::LockStopped => crate::passphrase::stopped(state),
             _ => Effects::none(),
         }
     }

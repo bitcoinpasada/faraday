@@ -34,7 +34,7 @@ fn run(work: Work, c: &Compute) -> Msg {
 
 /// The change: a refusal answered with no job for a key not loaded or without words (`main`'s
 /// `add_with_passphrase` refused it as `Words`), else the job.
-pub(crate) fn start(state: &State, id: ChangeId, change: WithPassphrase) -> Effects<Msg, Out> {
+pub(crate) fn start(state: &mut State, id: ChangeId, change: WithPassphrase) -> Effects<Msg, Out> {
     let WithPassphrase {
         key,
         passphrase,
@@ -54,8 +54,24 @@ pub(crate) fn start(state: &State, id: ChangeId, change: WithPassphrase) -> Effe
             id,
             session::Done::WithPassphrase(Err(Refusal::Words(Text::of("")))),
         ),
-        Some(job) => Effects::none().job(Job::new(WITH_PASSPHRASE, Work { id, then, job }, run)),
+        Some(job) => {
+            state.pass_job_out(id);
+            Effects::none().job(Job::new(WITH_PASSPHRASE, Work { id, then, job }, run))
+        }
     }
+}
+
+/// A lock stopped at the seal: the jobs it dropped never answer (05 §7.2), so each is answered
+/// with a refusal and the part that asked ends its wait.
+pub(crate) fn stopped(state: &mut State) -> Effects<Msg, Out> {
+    let mut fx = Effects::none();
+    for id in state.pass_jobs_stopped() {
+        fx = fx.and(crate::update::answer(
+            id,
+            session::Done::WithPassphrase(Err(Refusal::Moving)),
+        ));
+    }
+    fx
 }
 
 /// The job ended. `Fingerprint` answers the key's fingerprint; `Add` adds the key beside the
@@ -67,6 +83,7 @@ pub(crate) fn made(
     loaded: KeysLoaded,
     cx: &faraday_kernel::Ctx<'_>,
 ) -> Effects<Msg, Out> {
+    state.pass_job_done(id);
     let done = |made| crate::update::answer(id, session::Done::WithPassphrase(made));
     let Some(fingerprint) = loaded.fingerprints().first().copied() else {
         let why = loaded

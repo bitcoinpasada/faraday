@@ -3630,3 +3630,37 @@ mod signing {
         ));
     }
 }
+
+/// Invariant: A lock that stops at the seal ends the wait of a passphrase job it dropped: the change is answered once with a refusal, and a job that already answered is not answered again.
+/// Regression: A lock stopped at the seal left the seeds sheet waiting for an add that never answered, with Cancel and every press ignored.
+/// Owner: app
+#[test]
+fn a_stopped_lock_answers_the_passphrase_jobs_it_dropped() {
+    use faraday_kernel::session::PassphraseThen::Add;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let _ = add_words(&mut state, &cx, 1);
+    let plain = loaded_fingerprint(&state);
+    // One job answers before the lock, one is still out when it stops.
+    let answered = with_passphrase(&mut state, &cx, 2, plain, "a", Add);
+    assert!(answered.is_ok());
+    let fx = give(
+        &mut state,
+        &cx,
+        3,
+        Change::WithPassphrase(session::WithPassphrase {
+            key: plain,
+            passphrase: SecretText::of("b"),
+            then: Add,
+        }),
+    );
+    assert_eq!(fx.jobs.len(), 1);
+    let fx = seen(Session::notice(&mut state, &Notice::LockStopped, &cx));
+    assert!(matches!(
+        fx.dones.as_slice(),
+        [(i, Done::Session(session::Done::WithPassphrase(Err(_))))] if *i == id(3)
+    ));
+    let fx = seen(Session::notice(&mut state, &Notice::LockStopped, &cx));
+    assert!(fx.dones.is_empty(), "each job is answered once");
+}

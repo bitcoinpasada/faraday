@@ -105,7 +105,10 @@ impl Feature for Seeds {
                     && let Some(s) = state.read_mut().sheet.as_mut()
                 {
                     let _ = pass::update(&mut s.pass, pass::Msg::Clear, cx);
-                    s.cancel_job();
+                    // An add already out keeps its ticket: its answer still takes the key.
+                    if !s.add_out {
+                        s.cancel_job();
+                    }
                 }
             }
             Notice::Facts(
@@ -285,6 +288,10 @@ fn close(state: &mut State) {
 }
 
 fn press(state: &mut State, p: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    // While the add is out the sheet holds: Cancel and the rest wait for the answer.
+    if state.read().sheet().is_some_and(|s| s.add_out) {
+        return Effects::none();
+    }
     match p {
         Press::Plain => choose(state, false, cx),
         Press::WithPass => {
@@ -519,6 +526,7 @@ fn finish(
                     let key = s.loaded.map_or([0; 4], |fp| fp.0);
                     // The sheet stays busy until the add is answered, and only that answer counts.
                     s.job = Some(ticket);
+                    s.add_out = true;
                     return Effects::none().change(
                         WithPassphrase {
                             key,
@@ -543,6 +551,7 @@ fn finish(
                 let key = KeyInput::Words(SecretText::of(words.as_str()));
                 let passphrase = with_pass.then_some(passphrase);
                 s.job = Some(ticket);
+                s.add_out = true;
                 return Effects::none().change(
                     AddKey { key, passphrase },
                     (ticket, wallet, n),
@@ -578,6 +587,7 @@ fn finish(
     if let (Source::Loaded(plain), None, false) = (&s.source, &s.spend, passphrase.is_empty()) {
         let plain = *plain;
         s.job = Some(ticket);
+        s.add_out = true;
         return Effects::none().change(
             WithPassphrase {
                 key: plain.0,
@@ -614,6 +624,7 @@ fn passphrased(
         return Effects::none();
     }
     s.job = None;
+    s.add_out = false;
     match done {
         Passphrased::Refused(why) => {
             s.problem = Some(ReadProblem::Taken(why));
@@ -678,6 +689,7 @@ fn added(
         return Effects::none();
     }
     s.job = None;
+    s.add_out = false;
     match done {
         Added::Key(key) => {
             close(state);
@@ -712,6 +724,10 @@ fn typed_pass(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let Some(s) = state.read_mut().sheet.as_mut() else {
         return Effects::none();
     };
+    // The add is out: a key would drop its answer.
+    if s.add_out {
+        return Effects::none();
+    }
     // With the fields hidden only Enter counts: it loads the seed plain.
     if !s.adding {
         return if key == Key::Enter {
