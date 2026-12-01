@@ -7,8 +7,9 @@ use crate::Press;
 /// scan sheet.
 pub enum Model<'s> {
     Closed,
-    Scan(Sheet<'s>),
-    Qr(QrSheet<'s>),
+    // Boxed: the sheets are large, and composites hold a `Model` in an enum beside small ones.
+    Scan(Box<Sheet<'s>>),
+    Qr(Box<QrSheet<'s>>),
 }
 
 /// One choice of the Qr sheet: its words, whether it is the one made, and its press.

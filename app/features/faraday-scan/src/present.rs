@@ -142,7 +142,7 @@ impl Present for Scan {
 
     fn present<'s>(state: &'s State, view: &View<'s>, _show: &Show<'s>) -> Model<'s> {
         if let Some(q) = state.qr() {
-            return Model::Qr(qr_sheet(q, view));
+            return Model::Qr(Box::new(qr_sheet(q, view)));
         }
         let Some(ask) = state.ask else {
             return Model::Closed;
@@ -169,7 +169,7 @@ impl Present for Scan {
                     ),
                 ];
                 foot.extend(ways(state, view, card));
-                Model::Scan(Sheet {
+                Model::Scan(Box::new(Sheet {
                     title: title(ask),
                     state: Text::new(),
                     parts: None,
@@ -190,7 +190,7 @@ impl Present for Scan {
                         .then_some(EN.read_need_no_stick),
                     }),
                     foot,
-                })
+                }))
             }
             None => {
                 // The line inside the picture: what the scan last said, else what the camera
@@ -200,7 +200,7 @@ impl Present for Scan {
                     None if state.stream.is_none() => Text::of(EN.scan_starting_the_camera),
                     None => Text::of(EN.scan_hold_the_code),
                 };
-                Model::Scan(Sheet {
+                Model::Scan(Box::new(Sheet {
                     title: title(ask),
                     state: line,
                     parts: read.parts_read(),
@@ -214,7 +214,7 @@ impl Present for Scan {
                         foot.push(on(EN.scan_cancel, Style::Outlined, Press::Cancel));
                         foot
                     },
-                })
+                }))
             }
         }
     }
