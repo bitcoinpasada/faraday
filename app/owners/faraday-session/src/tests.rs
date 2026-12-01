@@ -4975,4 +4975,61 @@ mod kef {
         ));
         assert!(run_late(&mut state, &end.ctx(), out).dones.is_empty());
     }
+// ---- what the Inbox's files give together ----
+
+const OTHER_WORDS: &str = "legal winner thank year wave sausage worth useful legal winner thank yellow";
+
+/// Invariant: The Inbox says which wallet file describes a wallet the session already holds, which words file makes a seed that is not loaded, and drops both when the file is removed or the session locks.
+/// Regression: Load was offered for a wallet already loaded and a seed from a deleted or locked-away file stayed listed, because what the files give was worked out once and kept.
+/// Owner: app
+#[test]
+fn the_inbox_finds_what_its_files_give_and_forgets_it_with_them() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let _ = add_words(&mut state, &cx, 1);
+    let own = format!(
+        "wpkh([{}/84'/0'/0']{}/0/*)",
+        fingerprint(&state),
+        xpub(&state, "m/84'/0'/0'")
+    );
+    let loaded = wallet_answer(add_wallet(&mut state, &cx, 2, read(&own))).ok();
+    assert!(loaded.is_some(), "the wallet is added");
+    let wallet_file = arrive(&mut state, &cx, 3, "own-wallet.txt", own.as_bytes());
+    let seed_file = arrive(&mut state, &cx, 4, "other.txt", OTHER_WORDS.as_bytes());
+    let found = state.found();
+    let w = found
+        .wallets
+        .iter()
+        .find(|w| w.files.contains(&wallet_file.file))
+        .expect("the wallet file is read");
+    assert_eq!(w.loaded, loaded);
+    assert_eq!(found.loaded_for(wallet_file.file), loaded);
+    assert_eq!(w.seeds_here, 1, "the loaded key is its seed");
+    let seed = found
+        .seeds
+        .iter()
+        .find(|s| s.files.contains(&seed_file.file))
+        .expect("the words file makes a seed");
+    assert!(!seed.loaded);
+    assert_eq!(seed.label.as_str(), "other");
+    assert!(found.seeds.iter().any(|s| s.loaded && s.files.is_empty()));
+    let _ = give(
+        &mut state,
+        &cx,
+        5,
+        Change::RemoveFile(session::RemoveFile(seed_file.file)),
+    );
+    assert!(
+        state
+            .found()
+            .seeds
+            .iter()
+            .all(|s| !s.files.contains(&seed_file.file))
+    );
+    let _ = arrive(&mut state, &cx, 6, "again.txt", OTHER_WORDS.as_bytes());
+    assert!(state.found().seeds.iter().any(|s| !s.loaded));
+    state.at_lock();
+    let after = state.found();
+    assert!(after.wallets.is_empty() && after.seeds.is_empty() && after.xpubs.is_empty());
 }

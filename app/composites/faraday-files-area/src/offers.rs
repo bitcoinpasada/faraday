@@ -3,7 +3,7 @@
 //! which this composite asks for with an out (`Out::Open`); the page that answers is the
 //! parent's to route.
 
-use faraday_kernel::session::{FileKind, FileView};
+use faraday_kernel::session::{FileKind, FileView, Found, WaitingItem};
 use faraday_kernel::{FileId, Public, View};
 use faraday_strings::EN;
 use faraday_text::Text;
@@ -45,6 +45,8 @@ pub enum Offer {
     AddToVault(FileId),
     /// Show the file as QR codes.
     ShowQr(FileId),
+    /// Back up the loaded wallet the file describes.
+    BackUp(FileId),
 }
 
 impl Offer {
@@ -66,7 +68,8 @@ impl Offer {
             | Offer::OpenCode(f)
             | Offer::ReadWallet(f)
             | Offer::AddToVault(f)
-            | Offer::ShowQr(f) => Some(f),
+            | Offer::ShowQr(f)
+            | Offer::BackUp(f) => Some(f),
             Offer::RestoreShares => None,
         }
     }
@@ -91,14 +94,30 @@ pub(crate) fn label(offer: Offer, shares: usize) -> Text {
         Offer::ReadWallet(_) => Text::of(EN.inbox_actions_read_wallet),
         Offer::AddToVault(_) => Text::of(EN.add_to_vault_button),
         Offer::ShowQr(_) => Text::of(EN.show_as_qr),
+        Offer::BackUp(_) => Text::of(EN.backups_back_up),
     }
 }
 
-/// The offers of a file waiting for the stick, likeliest first.
-pub(crate) fn outbox(file: &FileView) -> Vec<Offer> {
+/// Whether an Outbox file can go as a QR transfer (`main`'s `qr_fits`): what a wallet reads goes
+/// as itself, anything else in the file envelope. A vault goes by stick only, whatever its size.
+/// A file whose length the session does not give is not offered (`len` is `None`).
+pub(crate) fn qr_fits(kind: FileKind, len: Option<usize>) -> bool {
+    match kind {
+        FileKind::Vault => false,
+        FileKind::Psbt
+        | FileKind::Wallet
+        | FileKind::Key
+        | FileKind::Message
+        | FileKind::Share => true,
+        _ => len.is_some_and(|n| n != 0 && n <= faraday_qr::envelope::MAX_FILE),
+    }
+}
+
+/// The offers of a file waiting for the stick, likeliest first; `len` is its length in bytes.
+pub(crate) fn outbox(file: &FileView, len: Option<usize>) -> Vec<Offer> {
     let id = file.id;
     let mut list = Vec::new();
-    if file.kind != FileKind::Vault {
+    if qr_fits(file.kind, len) {
         list.push(Offer::ShowQr(id));
     }
     if matches!(file.kind, FileKind::Psbt | FileKind::Transaction) {
@@ -110,20 +129,25 @@ pub(crate) fn outbox(file: &FileView) -> Vec<Offer> {
 
 /// The offers of a file that came from the stick, likeliest first.
 pub(crate) fn inbox(view: &View<'_>, file: &FileView) -> Vec<Offer> {
+    inbox_with(view, file, view.session.found())
+}
+
+/// [`inbox`] with what the Inbox's files give together named, which decides Load and Check an
+/// address for a wallet file.
+pub(crate) fn inbox_with(view: &View<'_>, file: &FileView, found: &Found) -> Vec<Offer> {
     let id = file.id;
-    let vault_open = view.vaults.open().ids().next().is_some();
+    // Add to vault only while a vault is open (`main`'s `vault_way` is `None`).
+    let vault_open = view
+        .vaults
+        .current()
+        .is_some_and(|now| view.vaults.open().ids().any(|v| v == now));
     let into_vault = move || vault_open.then_some(Offer::AddToVault(id));
     match file.kind {
         FileKind::Psbt => vec![Offer::CheckSigner(id), Offer::Decode(id)],
         FileKind::Transaction => vec![Offer::Decode(id), Offer::CheckSigner(id)],
-        FileKind::Wallet => vec![Offer::LoadWallet(id), Offer::SpendFromBackup(id)]
-            .into_iter()
-            .chain(into_vault())
-            .collect(),
-        FileKind::SecretWallet => vec![Offer::LoadWallet(id)]
-            .into_iter()
-            .chain(into_vault())
-            .collect(),
+        FileKind::Wallet | FileKind::SecretWallet => {
+            wallet(file.kind == FileKind::Wallet, found, id, into_vault())
+        }
         FileKind::Key | FileKind::KeyWithSecret => vec![Offer::UseKey(id)],
         FileKind::KeyLine => vec![Offer::LoadKey(id)],
         FileKind::Words => [
@@ -146,8 +170,8 @@ pub(crate) fn inbox(view: &View<'_>, file: &FileView) -> Vec<Offer> {
         FileKind::Share => vec![Offer::RestoreShares],
         FileKind::Message => vec![Offer::CheckMessage(id)],
         FileKind::Text => {
-            let signs = !view.session.keys().is_empty();
-            signs
+            signs_messages(view)
+                
                 .then_some(Offer::SignMessage(id))
                 .into_iter()
                 .chain([Offer::CheckAddress(id)])
@@ -166,6 +190,51 @@ pub(crate) fn inbox(view: &View<'_>, file: &FileView) -> Vec<Offer> {
         | FileKind::Gpg
         | FileKind::Other => Vec::new(),
     }
+}
+
+/// A wallet file, in `main`'s order. Load the wallet and Add to vault only while its wallet is
+/// not loaded (the wallet decides, not the file's name); Check an address and Back up only for
+/// a loaded wallet's file; Spend from backup for a file the flow takes as a wallet file, which a
+/// secret one is not.
+fn wallet(plain: bool, found: &Found, id: FileId, vault: Option<Offer>) -> Vec<Offer> {
+    let loaded = found.loaded_for(id).is_some();
+    let mut list = Vec::new();
+    if loaded {
+        list.push(Offer::CheckAddress(id));
+        if plain {
+            list.push(Offer::BackUp(id));
+        }
+    } else {
+        list.push(Offer::LoadWallet(id));
+        list.extend(vault);
+    }
+    if plain {
+        list.push(Offer::SpendFromBackup(id));
+    }
+    list
+}
+
+/// Whether Sign this message is offered for a text file: a single-key wallet whose key is loaded
+/// and not held for its backup (`main`'s `message_offered`, the same rule as the Sign a message
+/// flow's wallet list in `faraday-messages`).
+fn signs_messages(view: &View<'_>) -> bool {
+    view.session.wallets().iter().any(|w| {
+        let keys = w.policy.keys();
+        let single = w.policy.silent().is_none()
+            && keys.len() == 1
+            && matches!(
+                &*w.policy.template_text(),
+                "pkh(@0/**)" | "sh(wpkh(@0/**))" | "wpkh(@0/**)" | "tr(@0/**)"
+            );
+        let Some(fp) = keys.first().and_then(|k| k.fingerprint()).map(|f| f.0) else {
+            return false;
+        };
+        let held = view.session.waiting().iter().any(|item| {
+            matches!(item, WaitingItem::Held(id)
+                if view.session.key(*id).is_some_and(|k| k.held && k.fingerprint.0 == fp))
+        });
+        single && view.session.keys().position_of(fp).is_some() && !held
+    })
 }
 
 /// How many share files the Inbox holds: the number the share set's offer says.

@@ -4,19 +4,23 @@
 
 use faraday_crypto::sha256;
 use faraday_crypto::work::Compute;
-use faraday_kernel::session::{Arrival, Arrived, FileKind, FileView};
+use faraday_kernel::session::{Arrival, Arrived, FileKind, FileView, Found, WalletView};
 use faraday_kernel::{AtLock, Carried, CarryName, CarryValue, FileBox, FileId, Holds, Public};
-use faraday_keys::Refusal;
+use faraday_keys::{Keys, Refusal};
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::Sha256;
 use faraday_secrets::{Exposure, classify, exposure, may_be_secret};
 use faraday_text::Text;
+
+use crate::found::{self, Gives};
 
 /// One list of files: the views and, at the same places, the bytes.
 #[derive(Default)]
 struct List {
     views: Vec<FileView>,
     bytes: Vec<Bytes>,
+    /// What each file gave when it came in, at the same places: public facts only.
+    gives: Vec<Gives>,
 }
 
 impl List {
@@ -34,11 +38,13 @@ impl List {
     fn push(&mut self, view: FileView, bytes: Bytes) {
         self.views.push(view);
         self.bytes.push(bytes);
+        self.gives.push(Gives::default());
     }
 
     fn remove(&mut self, at: usize) {
         self.views.remove(at);
         self.bytes.remove(at);
+        self.gives.remove(at);
     }
 }
 
@@ -121,6 +127,9 @@ pub(crate) struct Files {
     inbox: List,
     outbox: List,
     next: u32,
+    /// What the Inbox's files give together, worked out when files, wallets or keys change
+    /// (`refresh`); public facts only, and gone at a lock with the files.
+    found: Found,
 }
 
 /// `name` as a free name in `list`: itself, or `stem-2.ext`, `stem-3.ext` (`main`'s one
@@ -150,6 +159,25 @@ impl Files {
 
     pub(crate) fn outbox(&self) -> &[FileView] {
         &self.outbox.views
+    }
+
+    /// The length of the bytes of file `id`, in either list.
+    pub(crate) fn len_of(&self, id: FileId) -> Option<usize> {
+        let (list, at) = lists(self, id)?;
+        Some(list.bytes[at].expose().len())
+    }
+
+    /// What the Inbox's files give together, as of the last `refresh`.
+    pub(crate) fn found(&self) -> &Found {
+        &self.found
+    }
+
+    /// Puts what the Inbox's files gave together with the session's wallets and keys again.
+    /// Cheap (no derivation: each file was read when it came in); asked when any of the three
+    /// changes.
+    pub(crate) fn refresh(&mut self, wallets: &[WalletView], keys: &Keys) {
+        let files: Vec<_> = self.inbox.views.iter().zip(&self.inbox.gives).collect();
+        self.found = found::assemble(&files, wallets, keys);
     }
 
     fn mint(&mut self) -> FileId {
@@ -235,6 +263,7 @@ impl Files {
             };
         };
         self.inbox.views[at].secret = secret;
+        self.inbox.gives[at] = found::read(c, name.as_str(), self.inbox.bytes[at].expose(), kind);
         Arrived {
             file,
             name: self.inbox.views[at].name.clone(),
@@ -433,5 +462,6 @@ impl AtLock for Files {
     fn at_lock(&mut self) {
         self.inbox = List::default();
         self.outbox = List::default();
+        self.found = Found::default();
     }
 }

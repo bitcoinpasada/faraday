@@ -11,6 +11,7 @@
 mod compare;
 mod files;
 mod kef;
+mod found;
 mod model;
 mod msg;
 mod page;

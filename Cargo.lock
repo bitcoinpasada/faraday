@@ -1066,9 +1066,11 @@ dependencies = [
  "faraday-port",
  "faraday-present",
  "faraday-public-files",
+ "faraday-qr",
  "faraday-stick-visit",
  "faraday-strings",
  "faraday-templates",
+ "faraday-testkit",
  "faraday-text",
  "faraday-zeroing",
 ]

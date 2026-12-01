@@ -116,6 +116,14 @@ impl State {
         self.edits = self.edits.after();
     }
 
+    /// The Inbox's found wallets, seeds and keys worked out again, when anything changed since
+    /// `before` (the `edits` a message began at).
+    pub(crate) fn refresh_found(&mut self, before: Edits) {
+        if self.edits != before {
+            self.files.refresh(self.wallets.views(), self.store.keys());
+        }
+    }
+
     /// The keys' signing contexts blinded again from the session's seed, when the seed arrives
     /// and whenever the person's randomness changes it (`docs/KEYS.md` §2).
     pub(crate) fn reblind(&mut self, c: &faraday_crypto::work::Compute) {
@@ -153,6 +161,14 @@ impl session::Read for State {
 
     fn outbox(&self) -> &[FileView] {
         self.files.outbox()
+    }
+
+    fn file_len(&self, id: faraday_kernel::FileId) -> Option<usize> {
+        self.files.len_of(id)
+    }
+
+    fn found(&self) -> &session::Found {
+        self.files.found()
     }
 
     fn seeded(&self) -> bool {

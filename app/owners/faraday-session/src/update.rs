@@ -70,7 +70,8 @@ impl Feature for Session {
     }
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        match msg {
+        let before = session::Read::edits(&*state);
+        let fx = match msg {
             Msg::Press(_) => Effects::none(),
             Msg::Given(id, change) => given(state, id, change, cx),
             Msg::Entropy(answer) => entropy(state, answer, cx),
@@ -86,7 +87,9 @@ impl Feature for Session {
             Msg::MessageSigned(id, fingerprint, answered) => {
                 crate::signing::message_signed(state, id, fingerprint, answered)
             }
-        }
+        };
+        state.refresh_found(before);
+        fx
     }
 
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {

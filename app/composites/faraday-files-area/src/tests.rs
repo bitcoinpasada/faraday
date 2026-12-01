@@ -554,3 +554,100 @@ fn a_file_that_comes_in_is_put_in_the_inbox() {
     );
     assert_eq!(fx.notes.len(), 1);
 }
+
+/// The offers of the one file in the Inbox of `view`.
+fn inbox_offers(view: &TestView) -> Vec<Offer> {
+    let ctx = view.ctx();
+    let file = &ctx.view.session.inbox()[0];
+    crate::offers::inbox(&ctx.view, file)
+}
+
+/// Invariant: Show as QR is offered for an Outbox file only where `main` offered it: never for a vault, always for what a wallet reads, and for any other file only when it is not empty and no longer than the file envelope carries (256 KiB), or when its length is not known.
+/// Regression: Show as QR was offered for every Outbox file but a vault, so a 300 KiB file opened a QR transfer that could not be made.
+/// Owner: app
+#[test]
+fn show_as_qr_is_offered_only_where_main_offered_it() {
+    use crate::offers::outbox;
+    let file = |kind| session::FileView {
+        id: FileId::minted(1),
+        name: faraday_text::Text::of("f"),
+        kind,
+        secret: false,
+    };
+    let qr = |kind, len| outbox(&file(kind), len).contains(&Offer::ShowQr(FileId::minted(1)));
+    assert!(qr(FileKind::Other, Some(256 * 1024)));
+    assert!(!qr(FileKind::Other, Some(256 * 1024 + 1)));
+    assert!(!qr(FileKind::Other, Some(0)));
+    assert!(!qr(FileKind::Other, None));
+    assert!(!qr(FileKind::Vault, Some(100)));
+    assert!(qr(FileKind::Psbt, Some(1_000_000)));
+    assert!(qr(FileKind::Wallet, None));
+}
+
+/// Invariant: A wallet file's menu offers Load the wallet and Add to vault only while its wallet is not loaded, and Check an address and Back up only for a loaded wallet's file.
+/// Regression: Load the wallet was offered for a wallet already loaded, so a second press loaded nothing and said nothing.
+/// Owner: app
+#[test]
+fn a_wallet_file_is_loaded_only_while_its_wallet_is_not() {
+    use faraday_kernel::session::{Found, FoundWallet};
+    let view = TestView::device().with_inbox_file("w.txt", FileKind::Wallet);
+    let ctx = view.ctx();
+    let file = &ctx.view.session.inbox()[0];
+    let id = file.id;
+    let found = |loaded| Found {
+        wallets: vec![FoundWallet {
+            name: faraday_text::Text::of("W"),
+            descriptor: faraday_text::Text::of("d"),
+            files: vec![id],
+            keys: Vec::new(),
+            needed: 1,
+            seeds_here: 0,
+            loaded,
+        }],
+        ..Found::default()
+    };
+    let not_loaded = crate::offers::inbox_with(&ctx.view, file, &found(None));
+    assert_eq!(
+        not_loaded,
+        vec![Offer::LoadWallet(id), Offer::SpendFromBackup(id)]
+    );
+    let loaded = crate::offers::inbox_with(
+        &ctx.view,
+        file,
+        &found(Some(faraday_kernel::WalletId::minted(0))),
+    );
+    assert_eq!(
+        loaded,
+        vec![
+            Offer::CheckAddress(id),
+            Offer::BackUp(id),
+            Offer::SpendFromBackup(id)
+        ]
+    );
+}
+
+/// Invariant: Sign this message is offered for a text file only while a single-key wallet's key is loaded and not held for its backup.
+/// Regression: Sign this message was offered whenever any key was loaded, so a multisig wallet's key or a key still held opened a Sign flow with nothing to sign.
+/// Owner: app
+#[test]
+fn sign_this_message_is_offered_only_for_a_single_key_wallet_whose_key_is_free() {
+    use faraday_bip::keys::Network;
+    let seeds = faraday_testkit::test_seeds();
+    let kits = faraday_testkit::kits();
+    let base = || TestView::device_on(Network::Testnet).with_inbox_file("n.txt", FileKind::Text);
+    let signs = |view: &TestView| {
+        let id = view.ctx().view.session.inbox()[0].id;
+        inbox_offers(view).contains(&Offer::SignMessage(id))
+    };
+    assert!(!signs(&base()), "no key");
+    assert!(!signs(&base().with_key(seeds[0])), "a key and no wallet");
+    let multisig = base()
+        .with_key(seeds[0])
+        .with_loaded_wallet(kits[0].clone());
+    assert!(!signs(&multisig), "a multisig wallet");
+    let single = base()
+        .with_key(seeds[0])
+        .with_loaded_wallet(kits[1].clone());
+    assert!(signs(&single), "a single-key wallet over a loaded key");
+    assert!(!signs(&single.with_held_key()), "a key held for its backup");
+}

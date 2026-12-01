@@ -48,7 +48,7 @@ pub(crate) fn loses(file: &FileView, in_outbox: bool) -> bool {
 /// The offers the menu of file `id` draws: its per-kind lines.
 pub(crate) fn offered(view: &View<'_>, id: FileId) -> Vec<crate::Offer> {
     match held(view, id) {
-        Some((true, f)) => crate::offers::outbox(f),
+        Some((true, f)) => crate::offers::outbox(f, view.session.file_len(id)),
         Some((false, f)) => crate::offers::inbox(view, f),
         None => Vec::new(),
     }

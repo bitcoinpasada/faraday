@@ -1,0 +1,220 @@
+//! What the Inbox's files give together (`main`'s `found_in`, `inbox.rs`): the wallets they
+//! describe, the seeds their words make and the account keys no wallet uses, each by the
+//! handle of the file it came from. A file is read once, when it comes in, and only public facts
+//! are kept of it (a descriptor's keys, a seed's fingerprint, an account key's text); `assemble`
+//! puts them together with the session's own wallets and keys whenever any of the three changes,
+//! never while drawing, and the session owner wipes the result at a lock with the files.
+
+use faraday_bip::bitcoin::bip32::ChildNumber;
+use faraday_bip::keys::Fingerprint;
+use faraday_bip::policy::PolicyKey;
+use faraday_crypto::work::Compute;
+use faraday_kernel::session::{
+    FileKind, FileView, Found, FoundSeed, FoundWallet, FoundXpub, WalletView,
+};
+use faraday_keys::Keys;
+use faraday_text::Text;
+
+use crate::wallets::same_wallet;
+
+/// What one Inbox file gave when it came in: public facts only, never its bytes or a word of it.
+#[derive(Default)]
+pub(crate) struct Gives {
+    wallet: Option<GivenWallet>,
+    seed: Option<Fingerprint>,
+    xpub: Option<GivenXpub>,
+}
+
+struct GivenWallet {
+    name: Text,
+    descriptor: Text,
+    keys: Vec<Fingerprint>,
+    needed: usize,
+}
+
+struct GivenXpub {
+    key: Text,
+    fingerprint: Fingerprint,
+    path: Text,
+    /// The key as the descriptors of a wallet write it, to tell whether a wallet here uses it.
+    xpub: Text,
+}
+
+/// A file name without its extension.
+fn stem(name: &str) -> Text {
+    match name.rfind('.') {
+        Some(i) if i > 0 => Text::of(&name[..i]),
+        _ => Text::of(name),
+    }
+}
+
+/// The name the wallet file `file`, reading `text`, gives its wallet, on one line: the one the
+/// text carries, or else the file's name in words (`main`'s `file_wallet_name`).
+fn file_wallet_name(file: &str, text: &str) -> Text {
+    let name = stem(file);
+    let mut words = Text::new();
+    for (n, w) in name
+        .strip_suffix("-wallet")
+        .unwrap_or(&name)
+        .split(['-', '_'])
+        .enumerate()
+    {
+        if n > 0 {
+            words.push(' ');
+        }
+        words.push_str(&Text::first_uppercase(w));
+    }
+    let carried = faraday_intake::wallet::carried_name(text).unwrap_or(words);
+    let one = faraday_intake::wallet::one_line(&carried);
+    Text::of(&faraday_intake::wallet::wallet_name(&one))
+}
+
+/// Costs what `read_wallet` costs for a wallet file, a PBKDF2 and a master key for a words file
+/// (`fingerprint_of_words`), and base58 decodes for a key file. What the file gives, read once.
+pub(crate) fn read(c: &Compute, name: &str, bytes: &[u8], kind: FileKind) -> Gives {
+    let Ok(text) = core::str::from_utf8(bytes) else {
+        return Gives::default();
+    };
+    match kind {
+        FileKind::Wallet | FileKind::SecretWallet => {
+            let wallet = faraday_intake::wallet::read_wallet(c, text)
+                .ok()
+                .filter(|p| p.silent().is_none())
+                .map(|policy| GivenWallet {
+                    name: file_wallet_name(name, text),
+                    descriptor: same_wallet(&policy),
+                    keys: policy.keys().iter().filter_map(PolicyKey::fingerprint).collect(),
+                    needed: policy.quorum().map_or(1, |(need, _)| need),
+                });
+            Gives {
+                wallet,
+                ..Gives::default()
+            }
+        }
+        FileKind::Words => Gives {
+            seed: faraday_keys::identity::fingerprint_of_words(c, &faraday_intake::file_words(text), "").ok(),
+            ..Gives::default()
+        },
+        FileKind::Key | FileKind::KeyWithSecret => Gives {
+            xpub: read_xpub(text),
+            ..Gives::default()
+        },
+        _ => Gives::default(),
+    }
+}
+
+/// The account key a key file gives that a wallet could be made of: one with its origin, of a
+/// single-key purpose (BIP-45, 48 and 87 are a cosigner's key, not a wallet on its own).
+fn read_xpub(text: &str) -> Option<GivenXpub> {
+    let key = faraday_secrets::read_key(text)?;
+    let parsed = PolicyKey::parse(&key).ok()?;
+    let (fingerprint, path) = (parsed.fingerprint()?, parsed.path()?);
+    let purpose = path.into_iter().next().map(|c| match c {
+        ChildNumber::Hardened { index } | ChildNumber::Normal { index } => *index,
+    });
+    if matches!(purpose, Some(45 | 48 | 87)) {
+        return None;
+    }
+    let mut shown = Text::new();
+    for ch in format!("m/{path}").chars() {
+        shown.push(if ch == '\'' { 'h' } else { ch });
+    }
+    Some(GivenXpub {
+        key: Text::of(&key),
+        fingerprint,
+        path: shown,
+        xpub: Text::of(&parsed.xpub().to_string()),
+    })
+}
+
+/// What the files, the session's wallets and its keys give together: wallets once each by
+/// descriptor (a file's, then the session's own, so a seed one names is not a potential wallet),
+/// seeds once each by fingerprint (the files', then the loaded keys), and the account keys no
+/// wallet here uses and no seed here gives.
+pub(crate) fn assemble(
+    files: &[(&FileView, &Gives)],
+    wallets: &[WalletView],
+    keys: &Keys,
+) -> Found {
+    let mut found = Found::default();
+    let loaded = |descriptor: &Text| {
+        wallets
+            .iter()
+            .find(|w| w.policy.silent().is_none() && same_wallet(&w.policy) == *descriptor)
+            .map(|w| w.id)
+    };
+    for (view, gives) in files {
+        let Some(seed) = gives.seed else { continue };
+        match found.seeds.iter_mut().find(|s| s.fingerprint == seed) {
+            Some(s) => s.files.push(view.id),
+            None => found.seeds.push(FoundSeed {
+                fingerprint: seed,
+                label: stem(view.name.as_str()),
+                files: vec![view.id],
+                loaded: false,
+            }),
+        }
+    }
+    for key in keys.all() {
+        match found.seeds.iter_mut().find(|s| s.fingerprint == key.fingerprint) {
+            Some(s) => s.loaded = true,
+            None => found.seeds.push(FoundSeed {
+                fingerprint: key.fingerprint,
+                label: key.label.clone(),
+                files: Vec::new(),
+                loaded: true,
+            }),
+        }
+    }
+    for (view, gives) in files {
+        let Some(w) = &gives.wallet else { continue };
+        match found.wallets.iter_mut().find(|f| f.descriptor == w.descriptor) {
+            Some(f) => f.files.push(view.id),
+            None => found.wallets.push(FoundWallet {
+                name: w.name.clone(),
+                descriptor: w.descriptor.clone(),
+                files: vec![view.id],
+                keys: w.keys.clone(),
+                needed: w.needed,
+                seeds_here: 0,
+                loaded: loaded(&w.descriptor),
+            }),
+        }
+    }
+    for w in wallets.iter().filter(|w| w.policy.silent().is_none()) {
+        let descriptor = same_wallet(&w.policy);
+        if found.wallets.iter().all(|f| f.descriptor != descriptor) {
+            found.wallets.push(FoundWallet {
+                name: w.name.clone(),
+                descriptor,
+                files: Vec::new(),
+                keys: w.policy.keys().iter().filter_map(PolicyKey::fingerprint).collect(),
+                needed: w.policy.quorum().map_or(1, |(need, _)| need),
+                seeds_here: 0,
+                loaded: Some(w.id),
+            });
+        }
+    }
+    let seeds: Vec<Fingerprint> = found.seeds.iter().map(|s| s.fingerprint).collect();
+    for w in &mut found.wallets {
+        w.seeds_here = w.keys.iter().filter(|k| seeds.contains(k)).count();
+    }
+    for (view, gives) in files {
+        let Some(x) = &gives.xpub else { continue };
+        if found.wallets.iter().any(|w| w.descriptor.contains(x.xpub.as_str()))
+            || seeds.contains(&x.fingerprint)
+        {
+            continue;
+        }
+        match found.xpubs.iter_mut().find(|f| f.key == x.key) {
+            Some(f) => f.files.push(view.id),
+            None => found.xpubs.push(FoundXpub {
+                key: x.key.clone(),
+                fingerprint: x.fingerprint,
+                path: x.path.clone(),
+                files: vec![view.id],
+            }),
+        }
+    }
+    found
+}
