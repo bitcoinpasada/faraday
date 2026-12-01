@@ -447,7 +447,12 @@ fn out_of(fx: Fx) -> Vec<Offer> {
         .into_iter()
         .filter_map(|o| match o {
             Out::Open(offer) => Some(offer),
-            Out::Scan(_) | Out::Reveal(_) => None,
+            Out::Scan(_)
+            | Out::Reveal(_)
+            | Out::Show
+            | Out::LockFirst
+            | Out::Pulled
+            | Out::Lock => None,
         })
         .collect()
 }
@@ -1483,4 +1488,57 @@ fn a_sheet_and_zeroing_end_when_the_page_is_left_or_the_stick_is_pulled() {
         &gone.ctx(),
     ));
     assert!(sheet_presses(&state, &gone).is_empty());
+}
+
+/// The outs a stick coming or going sends up, as the composite lifts them.
+fn visit_outs(state: &mut State, view: &TestView) -> Vec<Out> {
+    use faraday_kernel::FactsChanged;
+    seen(Files::notice(
+        state,
+        &Notice::Facts(FactsChanged::Sticks),
+        &view.ctx(),
+    ))
+    .outs
+}
+
+/// Invariant: A stick that comes in over a clean process tells the parent to show the Files page, one that comes in over a process holding something a lock loses tells it to show the Lock sheet and shows nothing, and the last one going tells it so.
+/// Regression: The composite dropped the visit's outs, so a stick plugged in showed nothing and an unclean process was never offered Lock.
+/// Owner: app
+#[test]
+fn a_stick_coming_and_going_is_told_to_the_parent() {
+    let none = TestView::device();
+    let with = TestView::device().with_sticks(vec![a_stick("a", false, &[("x.txt", 1)])]);
+    let mut state = start(&none);
+    let outs = visit_outs(&mut state, &with);
+    assert!(outs.iter().any(|o| matches!(o, Out::Show)));
+    assert!(!outs.iter().any(|o| matches!(o, Out::LockFirst)));
+    let outs = visit_outs(&mut state, &none);
+    assert!(outs.iter().any(|o| matches!(o, Out::Pulled)));
+
+    let unclean = with_stick_unclean();
+    let mut state = start(&none);
+    let outs = visit_outs(&mut state, &unclean);
+    assert!(outs.iter().any(|o| matches!(o, Out::LockFirst)));
+    assert!(!outs.iter().any(|o| matches!(o, Out::Show)));
+}
+
+fn with_stick_unclean() -> TestView {
+    TestView::device()
+        .with_sticks(vec![a_stick("a", false, &[("x.txt", 1)])])
+        .with_unclean()
+}
+
+/// Invariant: The visit's Lock button asks the parent for the lock, once.
+/// Regression: The composite dropped the visit's Lock, so the Lock card's and the Write out sheet's button did nothing.
+/// Owner: app
+#[test]
+fn the_visits_lock_button_asks_the_parent_for_the_lock() {
+    let view = TestView::device().with_sticks(vec![a_stick("a", false, &[("x.txt", 1)])]);
+    let mut state = start(&view);
+    let fx = send(
+        &mut state,
+        &view,
+        Msg::Press(Press::StickVisit(faraday_stick_visit::Press::Lock)),
+    );
+    assert_eq!(fx.outs.iter().filter(|o| matches!(o, Out::Lock)).count(), 1);
 }

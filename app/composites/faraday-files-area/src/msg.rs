@@ -59,6 +59,15 @@ pub enum Out {
     /// A file's menu opens another feature's page for the file: the parent routes it to the
     /// feature that answers.
     Open(Offer),
+    /// A stick came in and the visit is what Files shows: the parent shows the Files page.
+    Show,
+    /// A stick came in while the process holds something a lock loses: the parent shows the Lock
+    /// sheet, as `main` did, and the visit is not offered.
+    LockFirst,
+    /// The last stick went.
+    Pulled,
+    /// The Lock card's or the Write out sheet's Lock: the parent asks the lock.
+    Lock,
 }
 
 /// What a press on a child's page sends.

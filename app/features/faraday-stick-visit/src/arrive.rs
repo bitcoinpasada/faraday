@@ -141,8 +141,16 @@ pub(crate) fn arrived(state: &mut State, cx: &Ctx<'_>) -> Fx {
         state.inn_own.clear();
     }
     state.tab_stick = true;
-    Effects::none()
-        .out(Out::Show)
+    // The boot stick alone at its first look leaves the page as it is (`main`'s
+    // `import_keeps_home`); the visit is still taken, so the stick's files wait in Files.
+    let sticks = &cx.view.facts.sticks.listed;
+    let keeps_page = first_look && !sticks.is_empty() && sticks.iter().all(|s| s.boot);
+    let shows = if keeps_page {
+        Effects::none()
+    } else {
+        Effects::none().out(Out::Show)
+    };
+    shows
         .and(crate::write::write_waiting(state, cx))
         .and(crate::same_ask::ask(state, cx))
 }

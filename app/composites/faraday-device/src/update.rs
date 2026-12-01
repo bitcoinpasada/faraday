@@ -552,6 +552,18 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
         // A file's offer opens another feature's page for that file; no feature here takes a file
         // yet, so it is dropped (09 §4, faraday-files-area's Open line).
         F::Open(_) => Route::Drop,
+        // The stick visit's outs: a stick that came in shows the Files page; one that came in
+        // while a lock would lose something shows the Lock sheet (`main`'s
+        // `lock_sheet_replaces_devices`, through Power's own message, so the sheet under it ends
+        // its ask); the visit's Lock asks the lock as any other Lock does.
+        F::Show => Route::Up(Out::Open(Page::FILES)),
+        F::LockFirst => Route::To(Msg::Power(faraday_power::Msg::Show(
+            faraday_power::Which::LockAsk,
+        ))),
+        F::Lock => Route::To(Msg::Power(faraday_power::Msg::Lock { asks_first: true })),
+        // `main` took the person back to the page saved on the visit or unlocked a vault sealed
+        // for it; no page or vault is kept here, so nothing waits for the pull.
+        F::Pulled => Route::Drop,
     }
 }
 
