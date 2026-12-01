@@ -1186,3 +1186,109 @@ fn a_plan_kept_in_no_vault_deletes_only_the_flows_left_out_vaults() {
     give(&mut state, 3, save(&answers, vec![b], vec![a]));
     assert_eq!((plans(&state, a), plans(&state, b)), (1, 0));
 }
+
+/// A plan save of `policy` with every field empty or default, for the tests that save one.
+fn plan_save(
+    policy: &faraday_bip::policy::WalletPolicy,
+    shape: &faraday_plan::Shape,
+    flow: Vec<faraday_keys::vault::VaultId>,
+) -> faraday_kernel::vaults::PlanSave {
+    faraday_kernel::vaults::PlanSave {
+        wallet_text: policy.to_descriptor_checksummed().to_string(),
+        policy: policy.clone(),
+        held: Vec::new(),
+        shape: shape.clone(),
+        medium: String::from("USB sticks"),
+        answers: faraday_plan::Answers::defaults(shape),
+        names: Vec::new(),
+        notes: None,
+        edits: Vec::new(),
+        flow,
+        left_out: Vec::new(),
+    }
+}
+
+/// Invariant: a plan save into two open vaults where the second refuses (it is sealing) writes nothing into the first and counts neither vault changed, and the person is told it was refused.
+/// Regression: each vault was written as it was checked, so a refusal at the second left the plan in the first and the two vaults disagreed.
+/// Owner: app
+#[test]
+fn a_plan_save_one_vault_refuses_writes_no_other_vault() {
+    use faraday_kernel::vaults::{Plan, PlanChange, PlanRefusal};
+    use faraday_vault::records::kind;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let a = kept_open(&mut state, "a.kdbx");
+    let b = kept_open_of(&mut state, "b.kdbx", 8, 2);
+    let (policy, shape) = plan_wallet();
+    let job = state.open.store.seal_job(
+        b,
+        &[9; faraday_keys::vault::SEAL_RANDOM_LEN],
+        &[0; 16 * 64],
+        None,
+    );
+    assert!(job.is_some());
+    let fx = seen(Vaults::update(
+        &mut state,
+        Msg::Given(
+            ChangeId {
+                generation: 0,
+                n: 1,
+            },
+            AnyChange::Vaults(Change::Plan(Plan(Box::new(PlanChange::Save(Box::new(
+                plan_save(&policy, &shape, vec![a, b]),
+            )))))),
+        ),
+        &cx,
+    ));
+    assert!(matches!(
+        fx.dones[0].1,
+        Done::Vaults(vaults::Done::Plan(Err(PlanRefusal::Unwritable)))
+    ));
+    let plans = |id| state.open.store.records(id).of(kind::PLAN).count();
+    assert_eq!((plans(a), plans(b)), (0, 0));
+    assert!(!state.open.changed(a) && !state.open.changed(b));
+}
+
+/// Invariant: a chart note given with the plan the chart shows, where no open vault keeps the wallet's plan, saves that plan into the current vault with the note in its record; the note alone is refused where no plan comes with it.
+/// Regression: the note was refused for want of a kept plan, so a note on a wallet whose plan sat only in a Backups record was lost.
+/// Owner: app
+#[test]
+fn a_chart_note_with_no_keeper_saves_the_plan_with_the_note() {
+    use faraday_kernel::vaults::{NoteEdit, Plan, PlanChange, PlanNotes, PlanRefusal};
+    use faraday_vault::records::{field, kind};
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open(&mut state, "a.kdbx");
+    let (policy, shape) = plan_wallet();
+    let mut give = |plan: Option<Box<faraday_kernel::vaults::PlanSave>>, n: u32| {
+        let change = PlanChange::Notes(Box::new(PlanNotes {
+            policy: policy.clone(),
+            edit: NoteEdit::Holder([1, 2, 3, 4], Text::of("Alice")),
+            plan,
+        }));
+        let fx = seen(Vaults::update(
+            &mut state,
+            Msg::Given(
+                ChangeId { generation: 0, n },
+                AnyChange::Vaults(Change::Plan(Plan(Box::new(change)))),
+            ),
+            &cx,
+        ));
+        match &fx.dones[0].1 {
+            Done::Vaults(vaults::Done::Plan(r)) => *r,
+            _ => unreachable!(),
+        }
+    };
+    assert_eq!(give(None, 1), Err(PlanRefusal::NoVault));
+    assert_eq!(
+        give(Some(Box::new(plan_save(&policy, &shape, Vec::new()))), 2),
+        Ok(())
+    );
+    let noted = state.open.store.records(id).of(kind::PLAN).any(|(_, r)| {
+        r.public_all(field::PLAN_NOTE)
+            .any(|n| n.starts_with(b"holder 01020304"))
+    });
+    assert!(noted && state.open.changed(id));
+}

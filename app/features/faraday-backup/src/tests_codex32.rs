@@ -899,3 +899,49 @@ fn a_rebuild_that_drops_the_item_leaves_no_string_shown() {
     assert_eq!(flow.open_codex(), None);
     assert!(flow.codex().item(0).is_some_and(|s| s.shown().is_none()));
 }
+
+/// Invariant: Make share, drawn once the strings are typed in, is drawn refused with the one reason where a vault keeps the wallet's plan for the other key order, and the press the screen draws on it is refused; with no such plan it is offered.
+/// Regression: Make share was refused only through the checklist's gate, so the key order's refusal was never drawn on the card and the press went through over the other order's plan.
+/// Owner: app
+#[test]
+fn make_share_is_drawn_refused_over_a_plan_of_the_other_key_order() {
+    let view = TestView::device();
+    let held = held(SEED);
+    let cx = on(&view, &held);
+    let mut flow = on_codex(&cx);
+    let _ = flow.own(Own::SetAdd, &cx);
+    type_set(&mut flow, &cx, &[SHARE_A, SHARE_C]);
+    let label = EN.c32_make_share.split('{').next().unwrap_or("");
+    assert!(!drawn_refused(&flow, &cx, label));
+    assert!(
+        buttons(&flow, &cx)
+            .iter()
+            .any(|(l, _)| l.starts_with(label))
+    );
+    // A vault's plan for the other key order is found by a save that was refused.
+    let _ = flow.own(
+        Own::PlanSaved(Err(faraday_kernel::vaults::PlanRefusal::OtherOrder)),
+        &cx,
+    );
+    assert!(drawn_refused(&flow, &cx, label));
+    let press = with_show(|show| {
+        flow.card(&cx.view, show)
+            .0
+            .into_iter()
+            .find_map(|b| match b {
+                Block::Buttons(list) => list.into_iter().find_map(|b| match b.offered {
+                    faraday_organisms::Offered::Refused(p, _) => Some(p),
+                    _ => None,
+                }),
+                _ => None,
+            })
+    });
+    let Some(FlowPress::Own(press)) = press else {
+        panic!("a refused Make share is drawn")
+    };
+    let own = Own::from(press);
+    assert!(matches!(
+        flow.refuses(&own, &cx.view),
+        Some(crate::Refusal::OtherKeyOrder)
+    ));
+}
