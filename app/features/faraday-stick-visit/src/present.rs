@@ -135,7 +135,8 @@ fn faraday(
                     (&f.name, Text::of(words::kind_name(s, f.kind))),
                     Some(tag),
                     state.out.contains(&f.name),
-                    (usable && u16::try_from(i).is_ok()).then_some(Press::Out(i as u16)),
+                    (usable && !view.facts.held_files.holds(&f.name) && u16::try_from(i).is_ok())
+                        .then_some(Press::Out(i as u16)),
                 )
             })
             .collect();

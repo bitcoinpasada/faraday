@@ -573,6 +573,16 @@ impl TestView {
         self
     }
 
+    /// Files the top states hold for something under way (a file in a backup), as the runtime
+    /// collects them into `Facts::held_files`.
+    #[must_use]
+    pub fn with_held_files(mut self, names: &[&str]) -> Self {
+        for n in names {
+            self.facts.held_files.add(n);
+        }
+        self
+    }
+
     /// The session holds what was made or typed: the runtime's clean marker is down.
     #[must_use]
     pub fn with_unclean(mut self) -> Self {

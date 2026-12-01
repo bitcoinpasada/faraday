@@ -5,6 +5,7 @@ use crate::effects::Effects;
 use crate::feature::{Feature, Notice};
 use crate::lock::{AtLock, Carried, Holds, Loss};
 use crate::message::{Message, Public};
+use crate::shared::HeldFiles;
 use crate::words::{Drawn, Line, Refused, Worded};
 
 pub trait StepFlow: AtLock + Sized + 'static {
@@ -45,6 +46,11 @@ pub trait StepFlow: AtLock + Sized + 'static {
     fn cancelled(&mut self) -> Ending;
     /// At a lock: what the next build's `start` needs. Most flows carry nothing.
     fn carry(&mut self, _into: &mut Carried) {}
+    /// The files this flow holds for something under way, beside what its fields hold
+    /// (`AtLock::held_files`, which `Flow` calls through this).
+    fn held_in(&self, into: &mut HeldFiles) {
+        AtLock::held_files(self, into);
+    }
 }
 
 pub enum FlowMsg<S, M> {
@@ -133,6 +139,10 @@ impl<F: StepFlow> AtLock for Flow<F> {
 
     fn at_lock(&mut self) {
         self.inner.at_lock();
+    }
+
+    fn held_files(&self, into: &mut HeldFiles) {
+        self.inner.held_in(into);
     }
 }
 

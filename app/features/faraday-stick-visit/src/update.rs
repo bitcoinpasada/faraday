@@ -166,7 +166,14 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
             Effects::none()
         }
         Press::Out(i) => {
-            if let Some(f) = cx.view.session.outbox().get(usize::from(i)) {
+            // A file in a backup is listed and not ticked (`main`'s `in_the_backup`).
+            if let Some(f) = cx
+                .view
+                .session
+                .outbox()
+                .get(usize::from(i))
+                .filter(|f| !cx.view.facts.held_files.holds(&f.name))
+            {
                 toggle(&mut state.out, &f.name);
             }
             Effects::none()
@@ -262,6 +269,7 @@ fn out_all(state: &mut State, cx: &faraday_kernel::Ctx<'_>) {
         .outbox()
         .iter()
         .filter(|f| !f.secret)
+        .filter(|f| !cx.view.facts.held_files.holds(&f.name))
         .map(|f| f.name.clone())
         .collect();
     let inbox: Vec<faraday_text::Text> = cx

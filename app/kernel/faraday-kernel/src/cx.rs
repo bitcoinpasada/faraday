@@ -20,7 +20,7 @@ use faraday_text::Text;
 use crate::effects::{JobKind, Note};
 use crate::lock::Holds;
 use crate::message::Public;
-use crate::shared::{Settings, session, vaults};
+use crate::shared::{HeldFiles, Settings, session, vaults};
 
 /// What `refuses`, `update` and `present` read. Shared borrows only; no `Compute` and no
 /// wording.
@@ -80,6 +80,9 @@ pub struct Facts {
     /// and sets it with the clean marker. Not latched: it falls when what was held goes (the idle
     /// lock and the Lock sheet read it, 05 §4.3).
     pub holds: Holds,
+    /// The files every top state holds for something under way (a file in a backup), collected
+    /// with `holds` after each event; read-only, and not latched (03 §2.3).
+    pub held_files: HeldFiles,
     /// The Starter's system facts, latest of each.
     pub system: SystemFacts,
 }

@@ -728,3 +728,42 @@ fn a_damaged_receipt_reads_as_none_or_without_the_file() {
     let r = Receipt::decode(body.as_bytes()).expect("reads");
     assert_eq!((r.time, r.files.len()), (None, 1));
 }
+
+/// Invariant: A made flow that is not done names the files it keeps for its writes (its vaults as sealed, its public files, each stick's other files), the flow shown and the ones beside it, and a flow not made or done names none; a lock still wipes the flow.
+/// Regression: The visit lists a copy the backup keeps as free to write out, because the names stopped at the flow wrapper or at the flows beside, or a finished backup keeps naming its files.
+/// Owner: app
+#[test]
+fn a_made_flow_names_the_files_it_keeps_for_its_writes_until_it_is_done() {
+    use faraday_kernel::shared::HeldFiles;
+    let mut shown = made();
+    shown.public = vec![t("pub.asc")];
+    shown.beside = vec![wallet_made()];
+    shown.beside[0].sealing[0].name = t("wallet.fvault");
+    let mut carried = Carried::empty();
+    StepFlow::carry(&mut shown, &mut carried);
+    let v = TestView::device();
+    let cx = v.ctx();
+    let (mut state, _) = <BackupFlow as faraday_kernel::Feature>::start(&mut carried, &cx);
+    let mut held = HeldFiles::none();
+    AtLock::held_files(&state, &mut held);
+    for name in ["vault.fvault", "a.asc", "pub.asc", "wallet.fvault"] {
+        assert!(held.holds(name), "{name}");
+    }
+    assert!(!held.holds("old.txt"));
+    // A lock clears what it cleared before: the flows beside are emptied, the flow's own public
+    // fields stay for the carry, and the names read are not kept anywhere.
+    state.at_lock();
+    assert!(state.inner().beside.is_empty());
+    let mut after = HeldFiles::none();
+    AtLock::held_files(&state, &mut after);
+    assert!(after.holds("vault.fvault") && !after.holds("wallet.fvault"));
+    let mut open = made();
+    open.step = Step::Done;
+    let mut unmade = made();
+    unmade.made = false;
+    for f in [open, unmade] {
+        let mut none = HeldFiles::none();
+        StepFlow::held_in(&f, &mut none);
+        assert!(!none.holds("vault.fvault") && !none.holds("a.asc"));
+    }
+}

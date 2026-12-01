@@ -1,5 +1,6 @@
 //! `Facts` kept from port facts, `View` and `Show` built (05 §4).
 
+use faraday_kernel::shared::HeldFiles;
 use faraday_kernel::{
     AtLock, Clock, Downloads, Facts, FactsChanged, Holds, Memo, Mode, NoteUp, Running, SelfTest,
     Show, Started, Sticks, SystemFacts, View, session, shared, vaults,
@@ -81,6 +82,7 @@ impl Kept {
                 selftest: SelfTest::NotRun,
                 clean: true,
                 holds: Holds::NONE,
+                held_files: HeldFiles::none(),
                 system: SystemFacts {
                     computer: None,
                     disks: Vec::new(),
@@ -282,6 +284,15 @@ impl<R: Root> Runtime<R> {
         // What the features read of `holds` (not latched): set before the marker's own early
         // return, which is about the marker only.
         self.facts.facts.holds = holds.iter().flatten().fold(Holds::NONE, |a, h| a.merge(*h));
+        // The files held for something under way, collected afresh: a read of names, kept only
+        // here, apart from the clearing of a lock.
+        let held = &mut self.facts.facts.held_files;
+        held.clear();
+        tops.settings.iter().for_each(|t| t.held_files(held));
+        tops.session.iter().for_each(|t| t.held_files(held));
+        tops.vaults.iter().for_each(|t| t.held_files(held));
+        tops.app.iter().for_each(|t| t.held_files(held));
+        tops.outside.iter().for_each(|t| t.held_files(held));
         let busy = holds.iter().flatten().any(|h| h.kept || h.typed);
         if busy {
             self.facts.tainted = true;

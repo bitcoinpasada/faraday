@@ -67,6 +67,11 @@ impl StepFlow for BackupFlow {
     type Refusal = Refusal;
     type Answer = Answer;
 
+    fn held_in(&self, into: &mut faraday_kernel::shared::HeldFiles) {
+        self.held_files_of(into);
+        self.beside.iter().for_each(|f| f.held_files_of(into));
+    }
+
     fn steps(&self) -> Steps<Step> {
         Steps {
             list: self.steps_list(),

@@ -1313,6 +1313,28 @@ fn an_unprotected_secret_is_not_ticked_to_go_out() {
     assert_eq!(state.out, vec![Text::of("pub.psbt")]);
 }
 
+/// Invariant: A file held in a backup under way is not ticked to go out, by default, by its row or by Select all; the others are.
+/// Regression: The visit ticked a copy the backup flow keeps for its writes, and Write sent it to a stick the flow does not name.
+/// Owner: app
+#[test]
+fn a_file_in_a_backup_is_not_ticked_to_go_out() {
+    let view = TestView::device()
+        .with_sticks(vec![stick("a", false, &[])])
+        .with_outbox_named("kept.gpg")
+        .with_outbox_named("free.psbt")
+        .with_held_files(&["kept.gpg"]);
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &view);
+    assert_eq!(state.out, vec![Text::of("free.psbt")]);
+    let _ = run(&mut state, &view, Msg::Press(Press::Out(0)));
+    assert_eq!(state.out, vec![Text::of("free.psbt")]);
+    state.out.clear();
+    let _ = run(&mut state, &view, Msg::Press(Press::OutAll));
+    assert_eq!(state.out, vec![Text::of("free.psbt")]);
+    let _ = run(&mut state, &view, Msg::Press(Press::Out(1)));
+    assert!(state.out.is_empty());
+}
+
 /// Invariant: A secret file of the Inbox is not ticked to be written out, by its row or by Select all.
 /// Regression: An Inbox secret was ticked and written to a stick.
 /// Owner: app
