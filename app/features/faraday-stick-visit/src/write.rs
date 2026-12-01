@@ -525,7 +525,6 @@ pub(crate) fn take_write(state: &mut State, offered: &[Text], cx: &Ctx<'_>) -> F
 fn planned(state: &mut State, send: &Send, sha: Sha256, cx: &Ctx<'_>) -> Fx {
     let ask = &send.ask;
     if ask.ticket != state.plan_ticket
-        || state.sheet != Some(Sheet::WriteOut)
         || !state.plan_names.contains(&ask.name)
         || state.plan.iter().any(|(n, _)| *n == ask.name)
     {
@@ -562,7 +561,6 @@ fn planned(state: &mut State, send: &Send, sha: Sha256, cx: &Ctx<'_>) -> Fx {
 pub(crate) fn give_up(state: &mut State) {
     state.lock_to_write = None;
     state.plan.clear();
-    state.plan_names.clear();
     state.plan_ticket = state.plan_ticket.wrapping_add(1);
     state.scope = None;
     state.expect.clear();

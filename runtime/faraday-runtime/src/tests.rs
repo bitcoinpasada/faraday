@@ -445,6 +445,9 @@ impl<P: Place> Feature for Probe<P> {
     fn carry(state: &mut ProbeState<P>, into: &mut Carried) {
         log(format!("{}:carry", P::NAME));
         if P::NAME == "app" {
+            if into.idle() {
+                log("app:carry idle".to_string());
+            }
             into.put(TOKEN, &Token(7));
             if state.only_copy {
                 into.mark_only_copy();
@@ -1328,6 +1331,23 @@ fn an_in_process_lock_resets_the_adapters_and_rebuilds_from_the_carry() {
     assert_eq!(runtime.generation, before + 1);
     assert_eq!(runtime.started, faraday_kernel::Started::Lock);
     assert!(take_log().contains(&"app:carried 7".to_string()));
+}
+
+/// Invariant: Every part's `carry` is told whether the lock it carries for is the idle timer's, and only then.
+/// Regression: The idle lock was told to no part, so a press waiting through a lock (a "Lock and write") survived a lock nobody pressed.
+/// Owner: runtime
+#[test]
+fn a_part_is_told_when_the_lock_it_carries_for_is_the_idle_timers() {
+    for idle in [false, true] {
+        let mut runtime = started(Device::new());
+        take_log();
+        send(
+            &mut runtime,
+            Addr::App(Msg::Lock(Lock { seal: false, idle })),
+        );
+        let told = take_log().contains(&"app:carry idle".to_string());
+        assert_eq!(told, idle, "idle: {idle}");
+    }
 }
 
 /// Invariant: A lock with a job running asks it to stop and waits for it; the job's answer is delivered to no top state and the lock then finishes.
