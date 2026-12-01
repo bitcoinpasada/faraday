@@ -311,6 +311,8 @@ fn path_page<'s>(
     ];
     if of.is_some_and(|o| super::make::offered(view, o)) {
         nav.push(btn(s.explore_make_wallet, ExplorePress::Make, false));
+    } else if of.is_some_and(|o| super::make::existing(view, o).is_some()) {
+        nav.push(btn(s.explore_open_wallet, ExplorePress::OpenWallet, false));
     }
     items.push(Item::Buttons(nav));
     made_notes(items, s, state, view);
@@ -326,11 +328,10 @@ fn made_notes(items: &mut Vec<Item<'_>>, s: &Strings, state: &State, view: &View
         && view.session.wallets().iter().any(|w| w.id == m.id)
     {
         items.push(Item::Good(m.name.clone()));
-        items.push(Item::Buttons(vec![btn(
-            s.made_wallet_done,
-            ExplorePress::MadeDone,
-            false,
-        )]));
+        items.push(Item::Buttons(vec![
+            btn(s.explore_open_wallet, ExplorePress::OpenWallet, false),
+            btn(s.made_wallet_done, ExplorePress::MadeDone, false),
+        ]));
     }
 }
 

@@ -18,7 +18,7 @@ use faraday_text::secret::SecretText;
 use faraday_text_field::{Last, Msg as FieldMsg};
 
 use super::find::{FIND, QUERY_MAX, Search, Step, page};
-use super::make::{address_of, offered, prepare};
+use super::make::{address_of, existing, offered, prepare};
 use super::shown::{Eye, address_path, xprv_path};
 use super::state::{AccountOf, Explore, ListOf, Made, MakeWhy, ReadOf, Reading, preset, script_of};
 use super::{ExplorePress, PRESETS, Tab};
@@ -109,6 +109,15 @@ fn apply(state: &mut State, p: ExplorePress, cx: &Ctx<'_>) -> Fx {
         }
         ExplorePress::Eye(eye) => open_eye(state, cx, eye),
         ExplorePress::Make => return make(state, cx),
+        ExplorePress::OpenWallet => {
+            let at = account_of(e, &cx.view).and_then(|o| existing(&cx.view, &o));
+            let made = e.made().map(|m| m.id);
+            let loaded = |id: &WalletId| cx.view.session.wallets().iter().any(|w| w.id == *id);
+            return match at.or(made).filter(loaded) {
+                Some(id) => Effects::none().out(Out::OpenWallet(id)),
+                None => Effects::none(),
+            };
+        }
         ExplorePress::MadeDone => {
             e.set_made(None);
             e.set_make_error(None);

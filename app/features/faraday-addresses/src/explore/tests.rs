@@ -448,3 +448,31 @@ fn a_secret_in_a_payment_links_message_is_refused() {
     assert!(matches!(state.explore().note(), Some(Why::Secret(_))));
     assert!(state.explore().query_field().is_empty());
 }
+
+/// Invariant: The wallet Explore made is offered to open, and pressing it sends the kernel's open of that wallet; with no wallet made nothing is sent.
+/// Regression: The made wallet's note offered only Done, so the person had no way over to the wallet.
+/// Owner: app
+#[test]
+fn the_made_wallet_is_opened_from_explore() {
+    let spending = kits().into_iter().find(|k| k.id == "spending").unwrap();
+    let view = TestView::device_on(Network::Testnet)
+        .with_selftest_passed()
+        .with_loaded_wallet(spending)
+        .with_key(TestSeed {
+            name: "abandon",
+            words: WORDS,
+        });
+    let id = view.ctx().view.session.wallets()[0].id;
+    let mut state = opened(&view);
+    assert!(
+        press(&mut state, &view, X::OpenWallet).outs.is_empty(),
+        "nothing is made yet"
+    );
+    let mut fx = press(&mut state, &view, X::Make);
+    let (_, reply) = changed(fx.changes.pop().unwrap());
+    let (made, _) = reply(Done::Session(session::Done::AddWallet(Ok(id))));
+    let _ = deliver(&mut state, &view, made);
+    assert!(drawn(&view, &state).contains(&Press::Explore(X::OpenWallet)));
+    let fx = press(&mut state, &view, X::OpenWallet);
+    assert!(matches!(fx.outs.as_slice(), [Out::OpenWallet(w)] if *w == id));
+}

@@ -8,7 +8,7 @@ use faraday_bip::bitcoin::{Address, CompressedPublicKey, NetworkKind};
 use faraday_bip::keys::ScriptType;
 use faraday_bip::policy::{Template, WalletPolicy};
 use faraday_kernel::session::{AddWallet, WalletSource};
-use faraday_kernel::{Ctx, View};
+use faraday_kernel::{Ctx, View, WalletId};
 use faraday_keys::Spec;
 use faraday_text::{Text, text};
 
@@ -44,14 +44,14 @@ fn standard(account: &DerivationPath, script: ScriptType, coin: u32) -> bool {
     )
 }
 
-/// Whether a loaded wallet is a single key of this key's account and script.
-fn wallet_exists(
+/// The loaded wallet that is a single key of this key's account and script.
+fn wallet_of(
     view: &View<'_>,
     fp: faraday_bip::keys::Fingerprint,
     account: &DerivationPath,
     script: ScriptType,
-) -> bool {
-    view.session.wallets().iter().any(|w| {
+) -> Option<WalletId> {
+    view.session.wallets().iter().find(|w| {
         let p = &w.policy;
         let [key] = p.keys() else {
             return false;
@@ -61,6 +61,22 @@ fn wallet_exists(
             && key.fingerprint() == Some(fp)
             && key.path() == Some(account)
     })
+    .map(|w| w.id)
+}
+
+/// The wallet already made at this account: a loaded key's standard account that a wallet is.
+pub(crate) fn existing(view: &View<'_>, of: &AccountOf) -> Option<WalletId> {
+    let (Some(fp), true) = (of.key, of.loaded) else {
+        return None;
+    };
+    let account = of.account.as_str().parse::<DerivationPath>().ok()?;
+    let script = of.script.kind();
+    let coin = view.session.keys().network().coin_type();
+    if standard(&account, script, coin) {
+        wallet_of(view, fp, &account, script)
+    } else {
+        None
+    }
 }
 
 /// Whether Make a wallet is offered at this account: a loaded key, a standard single-key account,
@@ -74,7 +90,7 @@ pub(crate) fn offered(view: &View<'_>, of: &AccountOf) -> bool {
     };
     let script = of.script.kind();
     let coin = view.session.keys().network().coin_type();
-    standard(&account, script, coin) && !wallet_exists(view, fp, &account, script)
+    standard(&account, script, coin) && wallet_of(view, fp, &account, script).is_none()
 }
 
 /// Costs two key derivations, a descriptor parse and an address. The wallet to add at `of`, or why
