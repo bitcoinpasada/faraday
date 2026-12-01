@@ -7,6 +7,7 @@ use faraday_kernel::{
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_text::Text;
+use faraday_zeroing::Zeroing;
 
 use crate::names;
 use crate::rename;
@@ -34,6 +35,11 @@ pub enum Refusal {
     ImportListing,
     /// The boot import's own refusal.
     BootImport(<faraday_boot_import::BootImport as Feature>::Refusal),
+    /// What zeroing said, as a line for the person.
+    Said(faraday_zeroing::Said, bool),
+    /// Delete files or zeroing's own refusal: a file the boot import still reads, or a hold that
+    /// a tap does not give.
+    Zeroing(<Zeroing as Feature>::Refusal),
 }
 
 /// What the boot import asks of the composite: nothing is answered yet. The frame owns what the
@@ -58,8 +64,37 @@ fn boot_out(out: faraday_boot_import::Out) -> Route<Msg, Out> {
 fn visit_out(out: faraday_stick_visit::Out) -> Route<Msg, Out> {
     use faraday_stick_visit::Out as V;
     match out {
+        V::DeleteFiles(stick) => Route::To(Msg::Zeroing(faraday_zeroing::Msg::Open {
+            stick,
+            chosen: Vec::new(),
+        })),
         V::Scan(_) | V::Show | V::LockFirst | V::Pulled | V::Lock => Route::Drop,
     }
+}
+
+/// What delete and zeroing tell the composite. A file deleted leaves the boot import's list at
+/// once. The whole partition's emptying and the lines of the visit's log have no taker here: the
+/// parent has no backup flow to forget copies, and the visit has no message for a line.
+fn zeroing_out(out: faraday_zeroing::Out) -> Route<Msg, Out> {
+    use faraday_zeroing::Out as Z;
+    match out {
+        Z::Deleted { stick, name, .. } => Route::To(Msg::BootImport(
+            faraday_boot_import::Msg::Dropped(stick, name),
+        )),
+        Z::Log(said, ok) => Route::To(Msg::ZeroingSaid(said, ok)),
+        Z::Emptied { .. } => Route::Drop,
+    }
+}
+
+/// The files the boot import still reads, told to zeroing as they stand: it refuses to delete or
+/// zero them.
+fn tell_reading(state: &mut State, cx: &Ctx<'_>) {
+    let reading = state.boot_import.reading();
+    let _ = route::<Zeroing>(
+        &mut state.zeroing,
+        faraday_zeroing::Msg::Reading(reading),
+        cx,
+    );
 }
 
 /// Whether the visit's message is refused: Copy while the boot import's list is up (`main`'s
@@ -123,11 +158,15 @@ impl Feature for Files {
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
-            // Zeroing is not routed yet: the ticket that builds it routes its messages here.
-            Msg::Zeroing(_) => Effects::none(),
+            Msg::ZeroingSaid(said, ok) => Effects::none().note(Refusal::Said(said, ok)),
+            Msg::Zeroing(m) => {
+                route::<Zeroing>(&mut state.zeroing, m, cx).lift(Msg::Zeroing, zeroing_out)
+            }
             Msg::BootImport(m) => {
-                route::<faraday_boot_import::BootImport>(&mut state.boot_import, m, cx)
-                    .lift(Msg::BootImport, boot_out)
+                let fx = route::<faraday_boot_import::BootImport>(&mut state.boot_import, m, cx)
+                    .lift(Msg::BootImport, boot_out);
+                tell_reading(state, cx);
+                fx
             }
             Msg::StickVisit(m) => {
                 route::<faraday_stick_visit::StickVisit>(&mut state.stick_visit, m, cx)
@@ -178,9 +217,20 @@ impl Feature for Files {
             )
             | Notice::Facts(_) => {}
         }
-        // The boot import and the visit hear every notice: a stick arriving is a fact they read.
-        <faraday_boot_import::BootImport as Feature>::notice(&mut state.boot_import, notice, cx)
-            .lift(Msg::BootImport, boot_out)
+        // The boot import, the visit and zeroing hear every notice: a stick arriving or going is a
+        // fact they read.
+        let import = <faraday_boot_import::BootImport as Feature>::notice(
+            &mut state.boot_import,
+            notice,
+            cx,
+        )
+        .lift(Msg::BootImport, boot_out);
+        tell_reading(state, cx);
+        import
+            .and(
+                <Zeroing as Feature>::notice(&mut state.zeroing, notice, cx)
+                    .lift(Msg::Zeroing, zeroing_out),
+            )
             .and(
                 <faraday_stick_visit::StickVisit as Feature>::notice(
                     &mut state.stick_visit,
@@ -246,8 +296,12 @@ impl Feature for Files {
                 faraday_boot_import::BootImport::refuses(&state.boot_import, m, view)
                     .map(Refusal::BootImport)
             }
-            Msg::Zeroing(_)
-            | Msg::Press(_)
+            Msg::Press(crate::Press::Zeroing(p)) => {
+                Zeroing::refuses(&state.zeroing, &faraday_zeroing::Msg::from(p.clone()), view)
+                    .map(Refusal::Zeroing)
+            }
+            Msg::Zeroing(m) => Zeroing::refuses(&state.zeroing, m, view).map(Refusal::Zeroing),
+            Msg::ZeroingSaid(..)
             | Msg::Key(_)
             | Msg::Renamed(..)
             | Msg::Read(..)

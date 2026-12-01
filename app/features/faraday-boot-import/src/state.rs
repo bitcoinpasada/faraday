@@ -354,6 +354,19 @@ impl State {
             })
     }
 
+    /// Every file the import still waits for the read of, by its stick and its name: what Delete
+    /// and zeroing are told, so they refuse these files and the stick.
+    #[must_use]
+    pub fn reading(&self) -> Vec<(StickId, Text)> {
+        self.import.as_ref().map_or_else(Vec::new, |i| {
+            i.files
+                .iter()
+                .filter(|f| f.state == Staged::Reading)
+                .map(|f| (i.stick.clone(), f.name.clone()))
+                .collect()
+        })
+    }
+
     /// The vault the sheet offers: the first of those the import brought still locked.
     pub(crate) fn offered(&self) -> Option<&Text> {
         self.import.as_ref()?.unlocking.as_ref()?.first()

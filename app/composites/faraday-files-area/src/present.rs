@@ -2,7 +2,7 @@ use faraday_kernel::session::{FileKind, FileView};
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::{Icon, Offered, Shown};
 use faraday_port::values::Anchor;
-use faraday_present::offer;
+use faraday_present::{Present, offer};
 use faraday_strings::EN;
 use faraday_templates::menu_page::{Body as Section_, Face, Mark, MenuPageModel, Section};
 use faraday_text::Text;
@@ -19,6 +19,8 @@ impl Worded for Refusal {
             Refusal::StickVisit(r) => r.words(show),
             Refusal::ImportListing => Line::Fixed(EN.stick_visit_import_listing),
             Refusal::BootImport(r) => r.words(show),
+            Refusal::Zeroing(r) => r.words(show),
+            Refusal::Said(said, _) => said.words(show),
         }
     }
 }
@@ -159,9 +161,21 @@ pub fn anchor(page: Page) -> Anchor {
 
 /// The sheets over the page, each with its anchor, the lowest first: the file menu, the Rename
 /// popup or the Details sheet, whichever is up.
-pub fn over<'s>(state: &'s State, view: &View<'s>, _show: &Show<'s>) -> Vec<(Anchor, Over<'s>)> {
-    sheets::sheet(state, view)
+pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anchor, Over<'s>)> {
+    let mut sheets: Vec<(Anchor, Over<'s>)> = sheets::sheet(state, view)
         .map(|dialog| (crate::ANCHORS[1], Over::File(dialog)))
         .into_iter()
-        .collect()
+        .collect();
+    // Delete files and Zeroing: the sheet of the child, over the page.
+    if state.zeroing.busy() {
+        sheets.push((
+            faraday_zeroing::ANCHORS[0],
+            Over::Zeroing(<faraday_zeroing::Zeroing as Present>::present(
+                &state.zeroing,
+                view,
+                show,
+            )),
+        ));
+    }
+    sheets
 }

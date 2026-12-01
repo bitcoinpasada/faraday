@@ -20,6 +20,9 @@ impl Drawn<Press> for Over<'_> {
                 let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
                 sheet::dialog(dialog, ui, (0.0, w, h));
             }
+            Over::Zeroing(model) => ui.within(Press::Zeroing, |ui| {
+                <faraday_zeroing::Zeroing as faraday_present::Page>::draw(model, ui)
+            }),
         }
     }
 }

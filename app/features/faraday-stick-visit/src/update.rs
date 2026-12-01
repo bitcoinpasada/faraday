@@ -93,7 +93,7 @@ impl Feature for StickVisit {
         }
     }
 
-    fn refuses(_state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
+    fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
         match msg {
             Msg::Visit(origin) => {
                 if view.facts.sticks.listed.is_empty() {
@@ -101,6 +101,17 @@ impl Feature for StickVisit {
                 }
                 let held = view.facts.holds.kept || view.facts.holds.typed;
                 (*origin == Origin::Elsewhere && held).then_some(Refusal::SecretHeld)
+            }
+            // Delete files is offered on a usable stick only: no key or secret held, nothing
+            // typed, a clean process (the visit's own `usable`).
+            Msg::Press(Press::DeleteFiles) => {
+                let stick = view.facts.sticks.listed.get(state.shown);
+                let held = view.facts.holds.kept || view.facts.holds.typed;
+                if stick.is_none() {
+                    Some(Refusal::NoStick)
+                } else {
+                    (held || !view.facts.clean).then_some(Refusal::SecretHeld)
+                }
             }
             Msg::Press(_)
             | Msg::Camera(_)
@@ -198,6 +209,15 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
             Effects::none()
         }
         Press::Lock => Effects::none().out(Out::Lock),
+        Press::DeleteFiles => cx
+            .view
+            .facts
+            .sticks
+            .listed
+            .get(state.shown)
+            .map_or_else(Effects::none, |s| {
+                Effects::none().out(Out::DeleteFiles(s.id.clone()))
+            }),
         Press::Copy => copy::copy(state, cx),
         Press::Write => write::ask(state, cx, None),
         Press::Replace => write::answer_taken(state, cx, true),

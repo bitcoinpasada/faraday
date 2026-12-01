@@ -80,11 +80,11 @@ pub enum Out {
 }
 
 /// What the feature tells in the visit's log.
-#[derive(Clone, Debug)]
+#[derive(faraday_kernel::Public, PartialEq, Eq)]
 pub enum Said {
     Deleted(Text),
     NameOnly(Text),
-    NotDeleted(Text, Failure),
+    NotDeleted(Text, Kind),
     FreeZeroed(Text),
     PartitionZeroed(Text),
     PartitionPasses(Text, u8),
@@ -93,11 +93,106 @@ pub enum Said {
 }
 
 /// Why zeroing stopped.
-#[derive(Clone, Debug)]
+#[derive(faraday_kernel::Public, PartialEq, Eq)]
 pub enum Why {
     /// The stick went; the medium's noun names what was pulled.
-    Pulled(Medium),
-    Failed(Failure),
+    Pulled(Pulled),
+    Failed(Kind),
+}
+
+/// The medium that was pulled: one variant for each `Medium`.
+#[derive(faraday_kernel::Public, Copy, PartialEq, Eq)]
+pub enum Pulled {
+    Stick,
+    SdCard,
+    Desktop,
+}
+
+impl From<Medium> for Pulled {
+    fn from(medium: Medium) -> Pulled {
+        match medium {
+            Medium::Stick => Pulled::Stick,
+            Medium::SdCard => Pulled::SdCard,
+            Medium::Desktop => Pulled::Desktop,
+        }
+    }
+}
+
+impl From<Pulled> for Medium {
+    fn from(pulled: Pulled) -> Medium {
+        match pulled {
+            Pulled::Stick => Medium::Stick,
+            Pulled::SdCard => Medium::SdCard,
+            Pulled::Desktop => Medium::Desktop,
+        }
+    }
+}
+
+/// A failure, one variant for each `Failure` with what it holds (the port's own is not `Public`).
+#[derive(faraday_kernel::Public, PartialEq, Eq)]
+pub enum Kind {
+    Unsupported,
+    Unavailable,
+    Busy,
+    Silent,
+    Gone,
+    TooLarge,
+    NoRoom,
+    ReadOnly,
+    NotFat,
+    Malformed,
+    Empty,
+    Declined,
+    Adapter,
+    LeftBehind(Text),
+    /// The operating system's code.
+    Os(i32),
+}
+
+impl From<&Failure> for Kind {
+    fn from(failure: &Failure) -> Kind {
+        match failure {
+            Failure::Unsupported => Kind::Unsupported,
+            Failure::Unavailable => Kind::Unavailable,
+            Failure::Busy => Kind::Busy,
+            Failure::Silent => Kind::Silent,
+            Failure::Gone => Kind::Gone,
+            Failure::TooLarge => Kind::TooLarge,
+            Failure::NoRoom => Kind::NoRoom,
+            Failure::ReadOnly => Kind::ReadOnly,
+            Failure::NotFat => Kind::NotFat,
+            Failure::Malformed => Kind::Malformed,
+            Failure::Empty => Kind::Empty,
+            Failure::Declined => Kind::Declined,
+            Failure::Adapter => Kind::Adapter,
+            Failure::LeftBehind(name) => Kind::LeftBehind(name.clone()),
+            Failure::Os(code) => Kind::Os(code.0),
+        }
+    }
+}
+
+impl Kind {
+    /// The failure this is, to word it.
+    #[must_use]
+    pub fn failure(&self) -> Failure {
+        match self {
+            Kind::Unsupported => Failure::Unsupported,
+            Kind::Unavailable => Failure::Unavailable,
+            Kind::Busy => Failure::Busy,
+            Kind::Silent => Failure::Silent,
+            Kind::Gone => Failure::Gone,
+            Kind::TooLarge => Failure::TooLarge,
+            Kind::NoRoom => Failure::NoRoom,
+            Kind::ReadOnly => Failure::ReadOnly,
+            Kind::NotFat => Failure::NotFat,
+            Kind::Malformed => Failure::Malformed,
+            Kind::Empty => Failure::Empty,
+            Kind::Declined => Failure::Declined,
+            Kind::Adapter => Failure::Adapter,
+            Kind::LeftBehind(name) => Failure::LeftBehind(name.clone()),
+            Kind::Os(code) => Failure::Os(faraday_port::ask::OsError(*code)),
+        }
+    }
 }
 
 /// What a press on this feature's sheets sends.

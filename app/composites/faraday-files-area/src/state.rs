@@ -95,7 +95,7 @@ pub struct State {
     #[lock(kept)]
     pub(crate) stick_visit: faraday_stick_visit::State,
     #[lock(kept)]
-    zeroing: faraday_zeroing::State,
+    pub(crate) zeroing: faraday_zeroing::State,
     #[lock(session)]
     pub(crate) menus: Menus,
 }

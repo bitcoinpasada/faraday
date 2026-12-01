@@ -15,8 +15,9 @@ pub enum Body<'s> {
 }
 
 /// The sheets over a page: the file menu, the Rename popup or the Details sheet of a file, which
-/// are never up together. A child's sheet (the boot import's, a stick visit's, zeroing's) is
-/// added by the ticket that builds the child.
+/// are never up together; and the Delete files or Zeroing sheet of zeroing. A child's sheet (the
+/// boot import's, a stick visit's) is added by the ticket that builds the child.
 pub enum Over<'s> {
     File(DialogModel<'s, Press>),
+    Zeroing(faraday_zeroing::Model<'s>),
 }
