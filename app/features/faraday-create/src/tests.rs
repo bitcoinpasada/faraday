@@ -4,6 +4,7 @@
 
 use faraday_app_test::{Seen, TestView, changed, seen, test_compute};
 use faraday_bip::keys::{Fingerprint, Network};
+use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::session::{
     AddRefusal, Confirm, Done, Follow, Followed, KeyView, WalletSource, WalletView,
 };
@@ -37,6 +38,26 @@ impl Session {
             keys,
             wallets: Vec::new(),
         }
+    }
+
+    /// A wallet of `kind` over keys `seeds` (places in this session), `m` to sign, at `account`.
+    fn wallet(&self, id: u32, kind: NewKind, seeds: &[usize], m: usize, account: u32) -> WalletView {
+        let texts: Vec<Text> = seeds.iter().map(|i| self.text(*i, kind, account)).collect();
+        let policy = WalletPolicy::parse_any(test_compute(), &kind.descriptor(m, &texts))
+            .expect("a policy");
+        WalletView {
+            id: WalletId::minted(id),
+            name: Text::of("Held"),
+            policy,
+            source: WalletSource::Made,
+            checked: false,
+            network: Network::Mainnet,
+        }
+    }
+
+    fn with_wallets(mut self, wallets: Vec<WalletView>) -> Session {
+        self.wallets = wallets;
+        self
     }
 
     fn fp(&self, i: usize) -> Fingerprint {
@@ -518,4 +539,136 @@ fn a_lock_leaves_the_flow_empty_and_its_state_unprintable() {
     <MakeWallet as NotClone<_>>::probe();
     <MakeWallet as NotDebug<_>>::probe();
     <Own as NotClone<_>>::probe();
+}
+
+/// A flow with the two keys in their slots, made as wallet 0 against a session with no wallet.
+fn made_two(tv: &TestView, s: &Session) -> MakeWallet {
+    let c = cx(tv, s);
+    let mut f = MakeWallet::new();
+    multi_keys(&mut f, &c);
+    here(&mut f, &c, 0, s.fp(0));
+    here(&mut f, &c, 1, s.fp(1));
+    let mut fx = forward(&mut f, &c).expect("ready");
+    let _ = answer(
+        &mut f,
+        &c,
+        &mut fx,
+        session_done(Done::AddWallet(Ok(WalletId::minted(0)))),
+        |_| {},
+    );
+    assert_eq!(f.at, Step::Check);
+    f
+}
+
+/// Invariant: Check's Path Change takes back a wallet this flow added only while it is the session's last wallet and Back up has not begun; the session removes it, and the keys stay in their slots with the account card open.
+/// Regression: A wallet another flow added after this one, or one Back up has begun on, is removed from under that flow, or the keys are lost with the wallet.
+/// Owner: app
+#[test]
+fn a_made_wallet_is_taken_back_only_while_nothing_uses_it() {
+    let (tv, s) = (view(), Session::of(&[0, 1]));
+    let mut f = made_two(&tv, &s);
+    let mine = s.wallet(0, NewKind::Multi, &[0, 1], 2, 0);
+    let later = s.wallet(1, NewKind::Multi, &[0, 1], 2, 1);
+    // Another wallet came after it: not offered.
+    let after = Session::of(&[0, 1]).with_wallets(vec![
+        s.wallet(0, NewKind::Multi, &[0, 1], 2, 0),
+        later,
+    ]);
+    let c = cx(&tv, &after);
+    assert!(matches!(
+        refused(&f, &c, Press::TakeBack),
+        Some(Refusal::NotOffered)
+    ));
+    // It is the last: the session removes it and the card with the account opens.
+    let last = Session::of(&[0, 1]).with_wallets(vec![mine]);
+    let c = cx(&tv, &last);
+    let mut fx = press(&mut f, &c, Press::TakeBack);
+    let after = answer(
+        &mut f,
+        &c,
+        &mut fx,
+        session_done(Done::RemoveWallet(Ok(()))),
+        |ch| assert!(matches!(some_change(ch), session::Change::RemoveWallet(_))),
+    );
+    assert!(after.changes.is_empty());
+    assert!(!f.draft.built());
+    assert_eq!(f.at, Step::Quorum);
+    assert_eq!(f.draft.filled(), 2, "the keys stay in their slots");
+    // Back up begun on a wallet: not offered, whatever the session lists.
+    let mut g = made_two(&tv, &s);
+    let c = cx(&tv, &last);
+    let mut fx = forward(&mut g, &c).expect("Check marks");
+    let _ = answer(
+        &mut g,
+        &c,
+        &mut fx,
+        session_done(Done::MarkChecked(Ok(()))),
+        |_| {},
+    );
+    assert!(matches!(
+        refused(&g, &c, Press::TakeBack),
+        Some(Refusal::NotOffered)
+    ));
+}
+
+/// Invariant: New wallet from a held wallet fills the kind, the quorum and the keys the session holds, at the lowest account those keys and that kind have no wallet at, and opens on Keys.
+/// Regression: The new wallet is made at the held wallet's own account, so the session is given the same wallet again, or its slots are empty.
+/// Owner: app
+#[test]
+fn a_wallet_made_from_a_held_one_takes_the_next_free_account() {
+    let (tv, s) = (view(), Session::of(&[0, 1]));
+    let held = Session::of(&[0, 1]);
+    let s = s.with_wallets(vec![held.wallet(7, NewKind::Multi, &[0, 1], 2, 0)]);
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::new();
+    let _ = seen(StepFlow::own(&mut f, Own::From(WalletId::minted(7)), &c));
+    assert_eq!(f.at, Step::Keys);
+    assert_eq!(f.draft.kind, NewKind::Multi);
+    assert_eq!((f.draft.m, f.draft.n), (2, 2));
+    assert_eq!(f.draft.account, 1);
+    assert_eq!(f.draft.filled(), 2);
+}
+
+/// Invariant: A cosigner's key of a network the session is not on is not put in a slot: the session restarts on that network and the slot stays empty, with no refusal shown.
+/// Regression: The key is kept in a slot of a session that has since moved to another network, so the wallet made of it is refused or made on the wrong network.
+/// Owner: app
+#[test]
+fn a_cosigner_of_another_network_leaves_the_slot_empty() {
+    let other = Session::of(&[2]);
+    let text = other.text(0, NewKind::Multi, 0);
+    let (tv, s) = (view(), Session::of(&[0]));
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::new();
+    multi_keys(&mut f, &c);
+    let mut fx = seen(StepFlow::own(&mut f, Own::Offered(text), &c));
+    let after = answer(
+        &mut f,
+        &c,
+        &mut fx,
+        session_done(Done::Follow(Ok(Followed::Moves(Network::Testnet)))),
+        |_| {},
+    );
+    assert!(after.changes.is_empty());
+    assert_eq!(f.draft.filled(), 0);
+    assert!(f.failed.is_none());
+}
+
+/// Invariant: The same key in two slots stops the make whatever way it came: a held key and the same key's text given as a cosigner's are refused as one signer twice, and nothing is sent to the session.
+/// Regression: The make takes a wallet that repeats a signer, so a quorum of two is signed by one key.
+/// Owner: app
+#[test]
+fn the_same_key_twice_stops_the_make() {
+    let (tv, s) = (view(), Session::of(&[0, 1]));
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::new();
+    multi_keys(&mut f, &c);
+    here(&mut f, &c, 0, s.fp(0));
+    let _ = press(&mut f, &c, Press::SlotLater(1));
+    cosigner(&mut f, &c, &s.text(0, NewKind::Multi, 0));
+    assert_eq!(f.draft.filled(), 2);
+    assert!(matches!(
+        forward(&mut f, &c),
+        Err(Refusal::Cosigner(CosignerRefusal::SameKeyTwice))
+    ));
+    assert!(!f.running());
 }
