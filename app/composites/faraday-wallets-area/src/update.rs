@@ -70,15 +70,8 @@ impl Feature for Wallets {
                     .lift(Msg::Silent, silent_out)
             }),
             Msg::Backup(m) => when(built::BACKUP, || {
-                let from_create = state.backup.inner().after_create();
-                route::<faraday_backup::BackUp>(&mut state.backup, m, cx).lift(
-                    Msg::Backup,
-                    if from_create {
-                        backup_out_create
-                    } else {
-                        backup_out
-                    },
-                )
+                route::<faraday_backup::BackUp>(&mut state.backup, m, cx)
+                    .lift(Msg::Backup, backup_out)
             }),
             Msg::BackupFlow(m) => when(built::BACKUP_FLOW, || {
                 route::<faraday_backup_flow::BackupFlow>(&mut state.backup_flow, m, cx)
@@ -136,15 +129,8 @@ impl Feature for Wallets {
                 .lift(Msg::Silent, silent_out)
         }));
         fx = fx.and(when(built::BACKUP, || {
-            let from_create = state.backup.inner().after_create();
-            <faraday_backup::BackUp as Feature>::notice(&mut state.backup, notice, cx).lift(
-                Msg::Backup,
-                if from_create {
-                    backup_out_create
-                } else {
-                    backup_out
-                },
-            )
+            <faraday_backup::BackUp as Feature>::notice(&mut state.backup, notice, cx)
+                .lift(Msg::Backup, backup_out)
         }));
         fx = fx.and(when(built::BACKUP_FLOW, || {
             <faraday_backup_flow::BackupFlow as Feature>::notice(&mut state.backup_flow, notice, cx)
@@ -384,26 +370,16 @@ fn silent_out(out: faraday_silent::Out) -> Route<Msg, Out> {
     }
 }
 
-/// What Back up asks of the composite.
+/// What Back up asks of the composite. A checklist finished from Make a new wallet's end card
+/// ends that creation (`main`'s `flow_finished_on`); any other end goes up as it is.
 pub(crate) fn backup_out(out: faraday_backup::Out) -> Route<Msg, Out> {
-    backup_routed(out, false)
-}
-
-/// What the Back up begun from Make a new wallet asks of the composite: only its finish ends
-/// the creation (`main`'s `flow_finished_on`).
-pub(crate) fn backup_out_create(out: faraday_backup::Out) -> Route<Msg, Out> {
-    backup_routed(out, true)
-}
-
-fn backup_routed(out: faraday_backup::Out, from_create: bool) -> Route<Msg, Out> {
     use faraday_backup::Out as B;
     match out {
         B::Open(faraday_backup::Page::Backup) => Route::Up(Out::Open(Page::Backup)),
-        // The checklist finished: Make a new wallet is told, and ends its creation and the Lock
-        // question about its keys, then sends the end up.
-        B::Leave(faraday_kernel::Ending::Finished) if built::CREATE && from_create => Route::To(
-            Msg::Create(faraday_kernel::FlowMsg::Own(faraday_create::Own::BackedUp)),
-        ),
+        B::Finished(faraday_backup::From::Create) if built::CREATE => Route::To(Msg::Create(
+            faraday_kernel::FlowMsg::Own(faraday_create::Own::BackedUp),
+        )),
+        B::Finished(_) => Route::Up(Out::Leave(faraday_kernel::Ending::Finished)),
         B::Leave(ending) => Route::Up(Out::Leave(ending)),
         B::Scan(scan) => Route::Up(Out::Scan(scan)),
         B::Reveal(gate) => Route::Up(Out::Reveal(gate)),

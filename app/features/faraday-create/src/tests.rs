@@ -526,11 +526,19 @@ fn a_lock_leaves_the_flow_empty_and_its_state_unprintable() {
     multi_keys(&mut f, &c);
     here(&mut f, &c, 1, s.fp(0));
     let _ = press(&mut f, &c, Press::KeyOnCard(0));
+    // The generator is the way drawn: ask it, and its answer is an entry.
     let _ = StepFlow::own(
         &mut f,
         Own::Making(faraday_key_making::Msg::Press(
-            faraday_key_making::Press::Roll(3),
+            faraday_key_making::Press::Draw,
         )),
+        &c,
+    );
+    let _ = StepFlow::own(
+        &mut f,
+        Own::Making(faraday_key_making::Msg::Drawn(Ok(
+            faraday_port::bytes::Bytes::new(vec![5; 32]),
+        ))),
         &c,
     );
     assert!(f.card.as_ref().is_some_and(|k| k.making.entered_any()));
@@ -924,4 +932,22 @@ fn the_lock_asks_until_back_up_has_finished() {
         [Out::Leave(faraday_kernel::Ending::Finished)]
     ));
     assert!(AtLock::holds(&f).asks_first.is_none());
+}
+
+/// Invariant: The card for a key made on this device opens on the device's generator, the one way drawn live: it is the selected way and its Generator press is drawn.
+/// Regression: The card opened on the dice words, a way not drawn on this branch, so the only row drawn was unselected and no Generator press was there until the person chose Device.
+/// Owner: app
+#[test]
+fn the_key_card_opens_on_the_generator() {
+    use faraday_key_making::{Press as P, Way};
+    let (tv, s) = (view(), Session::of(&[0]));
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::new();
+    let _ = press(&mut f, &c, Press::Kind(NewKind::Multi.index()));
+    let _ = forward(&mut f, &c).expect("Quorum");
+    let _ = press(&mut f, &c, Press::KeyOnCard(0));
+    assert_eq!(f.card.as_ref().map(|c| c.making.way()), Some(Way::Device));
+    let drawn = drawn_presses(&f, &tv, &s);
+    assert!(drawn.contains(&Press::Making(P::Way(Way::Device.index()))));
+    assert!(drawn.contains(&Press::Making(P::Draw)));
 }

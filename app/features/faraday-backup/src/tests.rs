@@ -151,10 +151,14 @@ fn mainnet_spending(path: &str) -> Held {
 }
 
 pub(crate) fn begun(cx: &Ctx<'_>) -> BackUp {
+    begun_from(cx, From::Wallet)
+}
+
+fn begun_from(cx: &Ctx<'_>, from: From) -> BackUp {
     let (mut flow, _) = <BackUp as StepFlow>::start(&mut Carried::empty(), cx);
     let own = Own::Begin {
         wallet: WalletId::minted(0),
-        from: From::Wallet,
+        from,
     };
     assert!(flow.refuses(&own, &cx.view).is_none());
     let out = seen(flow.own(own, cx)).outs;
@@ -247,15 +251,22 @@ fn on_past_an_item_needs_it_done_except_the_templates_and_the_envelopes() {
     assert!(flow.forward(&cx).is_ok());
 }
 
-/// Invariant: The checklist ends the backup only when every item is done: with items left Done is refused, and with all done it ends the flow as Finished.
-/// Regression: Done on the checklist ended the backup with items left.
+/// Invariant: The checklist ends the backup only when every item is done: with items left Done is refused, and with all done it ends the flow as Finished, naming where the backup was begun from.
+/// Regression: Done on the checklist ended the backup with items left, or its end did not say where it was begun, so a creation that stood was ended by a backup of another wallet.
 /// Owner: app
 #[test]
 fn the_backup_ends_only_when_every_item_is_done() {
+    for from in [From::Wallet, From::Create] {
+        finished_from(from);
+    }
+}
+
+fn finished_from(from: From) {
     let view = TestView::device();
     let held = held("Spending", true, 0);
     let cx = on(&view, &held);
-    let mut flow = begun(&cx);
+    let begun_from_kind = core::mem::discriminant(&from);
+    let mut flow = begun_from(&cx, from);
     // A plan that keeps the wallet's description nowhere has the three items that can be done
     // here: the templates, the copy and the envelopes.
     let mut answers = flow.answers().clone();
@@ -282,10 +293,10 @@ fn the_backup_ends_only_when_every_item_is_done() {
     let Ok(fx) = flow.forward(&cx) else {
         panic!("items are left: {:?}", flow.rows());
     };
-    assert!(matches!(
-        seen(fx).outs.as_slice(),
-        [Out::Leave(Ending::Finished)]
-    ));
+    let outs = seen(fx).outs;
+    assert!(
+        matches!(outs.as_slice(), [Out::Finished(f)] if core::mem::discriminant(f) == begun_from_kind)
+    );
 }
 
 /// Invariant: A key that already has a set of Seed XOR parts is not split again while the plan's old sets are not read: the press that starts the split is refused before anything is drawn, and parts made for it that arrive anyway are dropped with the toast, never refused.

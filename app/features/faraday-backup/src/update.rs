@@ -127,7 +127,7 @@ impl StepFlow for BackUp {
                 Ok(FlowFx::<BackUp>::none())
             }
             (Stage::Checklist, None) if self.all_done() => {
-                Ok(FlowFx::<BackUp>::none().out(Out::Leave(Ending::Finished)))
+                Ok(FlowFx::<BackUp>::none().out(self.finished()))
             }
             (Stage::Checklist, None) => Err(Refusal::ItemsLeft),
         }

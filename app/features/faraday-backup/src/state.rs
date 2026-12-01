@@ -2,11 +2,11 @@ use faraday_bip::keys::Fingerprint;
 use faraday_kernel::{AtLock, Ctx, Flow, Holds, View, WalletId};
 use faraday_plan::{Answers, At, Edit, Item, Mapped, Shape, What, sets};
 
-use crate::From;
 use crate::board::{BoardState, BoardView};
 use crate::checklist::{self, Marks, Row};
 use crate::codex32::Codex;
 use crate::shape::{kept_key, seed_fingerprints, shape_of};
+use crate::{From, Out};
 
 /// What a backup under way holds that a lock loses and that is no secret: it is "something a
 /// lock loses" (`Holds::session`) from its first change until the lock, and a lock puts back
@@ -195,12 +195,22 @@ impl BackUp {
         }
     }
 
+    /// Where it was begun from, as the finishing `Out` names it.
+    pub(crate) fn finished(&self) -> Out {
+        match *self.from {
+            Some(From::Create) => Out::Finished(From::Create),
+            Some(From::Wallet) => Out::Finished(From::Wallet),
+            Some(From::Vault) => Out::Finished(From::Vault),
+            None => Out::Leave(faraday_kernel::Ending::Finished),
+        }
+    }
+
     pub(crate) fn wallet(&self) -> Option<WalletId> {
         *self.wallet
     }
 
     /// Whether the backup was begun from the wallet just made: its card says what comes then.
-    pub fn after_create(&self) -> bool {
+    pub(crate) fn after_create(&self) -> bool {
         matches!(*self.from, Some(From::Create))
     }
 

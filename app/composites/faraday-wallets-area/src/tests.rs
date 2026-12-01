@@ -440,7 +440,7 @@ fn a_checked_wallet_begins_its_backup_and_a_finished_backup_ends_the_creation() 
     // The Back up begun from Create ends the creation: the message reaches Make a new wallet,
     // which answers with the end of the flow.
     let Route::To(told) =
-        crate::update::backup_out_create(faraday_backup::Out::Leave(Ending::Finished))
+        crate::update::backup_out(faraday_backup::Out::Finished(faraday_backup::From::Create))
     else {
         panic!("a finished Back up from Create is told to Make a new wallet");
     };
@@ -457,13 +457,16 @@ fn a_checked_wallet_begins_its_backup_and_a_finished_backup_ends_the_creation() 
             .iter()
             .any(|o| matches!(o, Out::Leave(Ending::Finished)))
     );
-    // Any other Back up, and any other end, goes up as it is.
+    // A Back up begun from a wallet or a vault, and any other end, goes up as it is: a creation
+    // that stands is not told, so its Lock question stays.
+    for from in [faraday_backup::From::Wallet, faraday_backup::From::Vault] {
+        assert!(matches!(
+            crate::update::backup_out(faraday_backup::Out::Finished(from)),
+            Route::Up(Out::Leave(Ending::Finished))
+        ));
+    }
     assert!(matches!(
-        crate::update::backup_out(faraday_backup::Out::Leave(Ending::Finished)),
-        Route::Up(Out::Leave(Ending::Finished))
-    ));
-    assert!(matches!(
-        crate::update::backup_out_create(faraday_backup::Out::Leave(Ending::Left)),
+        crate::update::backup_out(faraday_backup::Out::Leave(Ending::Left)),
         Route::Up(_)
     ));
 }

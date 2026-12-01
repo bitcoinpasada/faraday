@@ -121,6 +121,8 @@ pub enum Out {
     Open(Page),
     /// The flow ended.
     Leave(Ending),
+    /// The checklist finished, and the backup was begun from here.
+    Finished(From),
     /// Ask for a scan.
     Scan(ScanFor),
     /// A press that would show a secret.
