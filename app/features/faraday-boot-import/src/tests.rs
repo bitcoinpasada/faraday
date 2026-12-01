@@ -3,7 +3,7 @@
 //! code asking before it loads, and a lock leaving nothing.
 
 use faraday_app_test::{TestView, seen};
-use faraday_kernel::{AtLock, Carried, Effects, Feature, Notice, FactsChanged};
+use faraday_kernel::{AtLock, Carried, Effects, FactsChanged, Feature, Notice};
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_port::storage::{Codes, StickId, StickInfo, StickMake, StorageAnswer, StorageAsk};
@@ -127,9 +127,12 @@ fn import_all(
     outcomes
 }
 
-fn brought(outcomes: &mut Vec<faraday_app_test::Seen<Msg, Out>>) -> Option<crate::Brought> {
+fn brought(outcomes: &mut [faraday_app_test::Seen<Msg, Out>]) -> Option<crate::Brought> {
     outcomes.iter_mut().find_map(|o| {
-        let at = o.outs.iter().position(|out| matches!(out, Out::Brought(_)))?;
+        let at = o
+            .outs
+            .iter()
+            .position(|out| matches!(out, Out::Brought(_)))?;
         match o.outs.remove(at) {
             Out::Brought(b) => Some(b),
             _ => None,
@@ -152,7 +155,12 @@ fn the_first_look_lists_the_files_but_not_the_settings_file_and_reads_nothing() 
         ["notes.txt", "spend.psbt", "seed.png", "old.kdbx"]
     );
     let import = state.import.as_ref().expect("an import");
-    assert!(import.files.iter().all(|f| f.state == Staged::Listed && import.ticked(f)));
+    assert!(
+        import
+            .files
+            .iter()
+            .all(|f| f.state == Staged::Listed && import.ticked(f))
+    );
     assert!(import.skip.is_empty());
 }
 
@@ -221,7 +229,10 @@ fn import_is_refused_unless_every_condition_holds() {
     // Nothing is ticked.
     let mut none = started(&view).0;
     let _ = press(&mut none, &view, Press::All);
-    assert!(matches!(refuses(&none, &view), Some(Refusal::NothingTicked)));
+    assert!(matches!(
+        refuses(&none, &view),
+        Some(Refusal::NothingTicked)
+    ));
     // Already pressed.
     let mut again = started(&view).0;
     let _ = press(&mut again, &view, Press::Go);
@@ -302,7 +313,10 @@ fn what_is_read_is_handed_on_and_not_kept() {
     assert_eq!(brought.files.len(), 1);
     assert_eq!(brought.files[0].bytes.expose(), b"seed words");
     assert_eq!(brought.not_read, 1);
-    assert!(brought.keys_wait, "the stick is still in: keys wait for the pull");
+    assert!(
+        brought.keys_wait,
+        "the stick is still in: keys wait for the pull"
+    );
     assert!(!state.open(), "no vault waits, so nothing is left");
     assert!(!state.holds().typed);
 }
@@ -320,7 +334,10 @@ fn a_stick_pulled_during_the_reads_fails_them() {
     let (msg, _) = first(read_ok(b"abcd"));
     let _ = deliver(&mut state, &view, msg);
     let id = StickId(Text::of("sdb1"));
-    assert!(state.reads(&id, Some("B.TXT")), "FAT names match whatever their case");
+    assert!(
+        state.reads(&id, Some("B.TXT")),
+        "FAT names match whatever their case"
+    );
     assert!(!state.reads(&StickId(Text::of("sdc1")), Some("b.txt")));
     let gone = TestView::device();
     let s = seen(BootImport::notice(
@@ -384,8 +401,16 @@ fn a_code_that_reads_as_a_seed_or_as_text_asks_before_it_loads() {
     );
     // The digits come in at once, as the words, and the text waits.
     let mut state = started(&view).0;
-    let mut outcomes = import_all(&mut state, &view, |_| Vec::new(), &[SEEDQR_DIGITS.as_bytes(), text]);
-    assert!(brought(&mut outcomes).is_none(), "the text waits for its answer");
+    let mut outcomes = import_all(
+        &mut state,
+        &view,
+        |_| Vec::new(),
+        &[SEEDQR_DIGITS.as_bytes(), text],
+    );
+    assert!(
+        brought(&mut outcomes).is_none(),
+        "the text waits for its answer"
+    );
     assert_eq!(state.asks.len(), 1);
     let s = press(&mut state, &view, Press::Leave);
     let mut outs = vec![s];
@@ -410,7 +435,12 @@ fn a_code_that_reads_as_a_seed_or_as_text_asks_before_it_loads() {
 #[test]
 fn a_vault_waits_for_its_passphrase_until_the_stick_is_pulled() {
     use faraday_kernel::Feature as _;
-    let view = with(stick("sdb1", true, &[("a.kdbx", 5000), ("b.kdbx", 6000)], &["a.kdbx", "b.kdbx"]));
+    let view = with(stick(
+        "sdb1",
+        true,
+        &[("a.kdbx", 5000), ("b.kdbx", 6000)],
+        &["a.kdbx", "b.kdbx"],
+    ));
     let mut state = started(&view).0;
     let mut outcomes = import_all(&mut state, &view, |_| b"vault bytes".to_vec(), &[]);
     let handed = brought(&mut outcomes).expect("handed on");
@@ -479,7 +509,11 @@ fn the_seeds_brought_in_with_the_stick_in_load_as_it_is_pulled() {
             _ => None,
         })
         .collect();
-    assert_eq!(names, [vec![Text::of("words.txt")]], "a PSBT never holds a key");
+    assert_eq!(
+        names,
+        [vec![Text::of("words.txt")]],
+        "a PSBT never holds a key"
+    );
     assert!(state.load_after.is_empty());
 }
 
@@ -500,7 +534,10 @@ fn a_lock_leaves_nothing_of_the_import() {
         let (msg, _) = reply(answer);
         let _ = deliver(&mut state, &view, msg);
     }
-    assert!(state.holds().typed, "a read file and a waiting code are held");
+    assert!(
+        state.holds().typed,
+        "a read file and a waiting code are held"
+    );
     let pulled = TestView::device().with_selftest_passed();
     let _ = deliver(&mut state, &pulled, Msg::Key(Key::Char('x')));
     state.at_lock();

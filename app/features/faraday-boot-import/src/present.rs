@@ -9,7 +9,6 @@ use faraday_strings::Strings;
 
 use crate::kind::{Kind, size_text, stick_kind};
 use crate::state::{Import, Said, Staged, StagedFile, Why};
-use crate::update::offered;
 use crate::{BootImport, Model, Msg, Press, Refusal, State, Step};
 
 /// What the medium the machine started from is called where a sentence says it.
@@ -147,10 +146,7 @@ fn count_line(import: &Import, s: &Strings) -> Text {
             .count();
         return Text::fill(
             s.boot_import_files_read,
-            &[
-                &(asked - reading).to_string(),
-                &asked.to_string(),
-            ],
+            &[&(asked - reading).to_string(), &asked.to_string()],
         );
     }
     let (mut vaults, mut psbts, mut other) = (0usize, 0usize, 0usize);
@@ -166,7 +162,11 @@ fn count_line(import: &Import, s: &Strings) -> Text {
     let part = |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
     let mut parts = Vec::new();
     if vaults > 0 {
-        parts.push(part(vaults, s.boot_import_vault_inline, s.boot_import_vaults));
+        parts.push(part(
+            vaults,
+            s.boot_import_vault_inline,
+            s.boot_import_vaults,
+        ));
     }
     if psbts > 0 {
         parts.push(part(psbts, s.boot_import_psbt, s.boot_import_psbts));
@@ -212,7 +212,7 @@ impl Present for BootImport {
                 content: Content(blocks),
             };
         };
-        if let Some(vault) = offered(state) {
+        if let Some(vault) = state.offered() {
             let size = import
                 .files
                 .iter()
@@ -225,9 +225,7 @@ impl Present for BootImport {
             });
             if view.facts.may_load_keys() {
                 blocks.push(Block::Pass(pass_model(
-                    state
-                        .pass
-                        .read(Which::First, true, view.mode.practice),
+                    state.pass.read(Which::First, true, view.mode.practice),
                     Press::Pass,
                 )));
             } else {
@@ -237,8 +235,20 @@ impl Present for BootImport {
                 ))));
             }
             blocks.push(Block::Buttons(vec![
-                button(state, view, s.boot_import_cancel, Style::Text, Press::Cancel),
-                button(state, view, s.boot_import_unlock, Style::Filled, Press::Submit),
+                button(
+                    state,
+                    view,
+                    s.boot_import_cancel,
+                    Style::Text,
+                    Press::Cancel,
+                ),
+                button(
+                    state,
+                    view,
+                    s.boot_import_unlock,
+                    Style::Filled,
+                    Press::Submit,
+                ),
             ]));
             return Model {
                 step: Step::Vault,

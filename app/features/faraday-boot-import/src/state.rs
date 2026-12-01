@@ -4,10 +4,10 @@
 
 use faraday_kernel::{AtLock, Underway, plain_at_lock};
 use faraday_pass_field as pass;
+use faraday_port::Failure;
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::{StickId, StickInfo};
-use faraday_port::Failure;
 
 use crate::kind::{free_name, is_settings, stem, stick_kind};
 
@@ -194,7 +194,7 @@ impl Import {
 
     /// Whether the file is not unticked: every file is ticked until the person unticks it.
     pub(crate) fn ticked(&self, f: &StagedFile) -> bool {
-        !self.skip.iter().any(|n| *n == f.name)
+        !self.skip.contains(&f.name)
     }
 
     /// A file is enabled while Import is not pressed and it is listed.
@@ -216,9 +216,7 @@ impl Import {
 
     /// Whether some enabled file is ticked.
     pub(crate) fn some_ticked(&self) -> bool {
-        self.files
-            .iter()
-            .any(|f| self.enabled(f) && self.ticked(f))
+        self.files.iter().any(|f| self.enabled(f) && self.ticked(f))
     }
 
     /// Whether a ticked file's name suggests it may hold a key: the Import button then says it
@@ -317,6 +315,11 @@ impl State {
                         && name.is_none_or(|n| f.name.eq_ignore_ascii_case(n))
                 })
             })
+    }
+
+    /// The vault the sheet offers: the first of those the import brought still locked.
+    pub(crate) fn offered(&self) -> Option<&Text> {
+        self.import.as_ref()?.unlocking.as_ref()?.first()
     }
 
     /// Whether an import waits, in any step.

@@ -83,7 +83,7 @@ fn go_refusal(state: &State, view: &View<'_>) -> Option<Refusal> {
 /// Whether the vault offered may be unlocked: a vault waits, keys may load and the eye has been
 /// opened once where the keyboard typed.
 fn submit_refusal(state: &State, view: &View<'_>) -> Option<Refusal> {
-    if offered(state).is_none() {
+    if state.offered().is_none() {
         return Some(Refusal::NoVault);
     }
     if !matches!(view.facts.selftest, SelfTest::Passed) {
@@ -93,11 +93,6 @@ fn submit_refusal(state: &State, view: &View<'_>) -> Option<Refusal> {
         return Some(Refusal::PullStick(card(view)));
     }
     state.pass.waits().then_some(Refusal::Eye)
-}
-
-/// The vault the sheet offers: the first of those the import brought still locked.
-pub(crate) fn offered(state: &State) -> Option<&Text> {
-    state.import.as_ref()?.unlocking.as_ref()?.first()
 }
 
 impl Feature for BootImport {
@@ -190,7 +185,9 @@ fn look(state: &mut State, cx: &Ctx<'_>) -> Fx {
         return Effects::none();
     }
     state.looked = true;
-    if !cx.view.facts.clean || state.import.is_some() || crate::state::own_files(boot).next().is_none()
+    if !cx.view.facts.clean
+        || state.import.is_some()
+        || crate::state::own_files(boot).next().is_none()
     {
         return Effects::none();
     }
@@ -215,7 +212,12 @@ fn sticks(state: &mut State, cx: &Ctx<'_>) -> Fx {
     if state.import.is_none() {
         fx = look(state, cx);
     } else if let Some(import) = state.import.as_mut() {
-        let here = view.facts.sticks.listed.iter().find(|s| s.id == import.stick);
+        let here = view
+            .facts
+            .sticks
+            .listed
+            .iter()
+            .find(|s| s.id == import.stick);
         let boot = view.facts.sticks.listed.iter().find(|s| s.boot);
         match (here, import.in_stick) {
             // Stayed in: a file deleted or written leaves the list; new files never join.
@@ -241,7 +243,11 @@ fn sticks(state: &mut State, cx: &Ctx<'_>) -> Fx {
             // Pulled: what was not answered never will be.
             (None, true) => {
                 import.in_stick = false;
-                for f in import.files.iter_mut().filter(|f| f.state == Staged::Reading) {
+                for f in import
+                    .files
+                    .iter_mut()
+                    .filter(|f| f.state == Staged::Reading)
+                {
                     f.state = Staged::Failed(Why::Gone);
                 }
                 clear_pass(state, cx);
@@ -315,7 +321,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
         Press::Submit => submit(state),
         Press::Cancel => {
             clear_pass(state, cx);
-            match offered(state).cloned() {
+            match state.offered().cloned() {
                 Some(name) => unlocked(state, &name),
                 None => Effects::none(),
             }
@@ -443,7 +449,11 @@ fn codes(state: &mut State, reading: &Reading, answer: Result<Codes, Failure>, c
                         });
                         asked += 1;
                     } else if let Some(text) = faraday_intake::seedqr_words(code) {
-                        import.push_words(&reading.name, from, Bytes::new(text.as_bytes().to_vec()));
+                        import.push_words(
+                            &reading.name,
+                            from,
+                            Bytes::new(text.as_bytes().to_vec()),
+                        );
                         words += 1;
                     }
                 }
@@ -506,7 +516,10 @@ fn answer(state: &mut State, load: bool, cx: &Ctx<'_>) -> Fx {
 /// vaults into Files, locked, each then offered its Unlock.
 fn finish(state: &mut State, cx: &Ctx<'_>) -> Fx {
     let State {
-        import, asks, load_after, ..
+        import,
+        asks,
+        load_after,
+        ..
     } = state;
     let Some(imp) = import.as_mut() else {
         return Effects::none();
@@ -563,7 +576,7 @@ fn finish(state: &mut State, cx: &Ctx<'_>) -> Fx {
 
 /// The vault offered is unlocked with the passphrase typed.
 fn submit(state: &mut State) -> Fx {
-    let Some(vault) = offered(state).cloned() else {
+    let Some(vault) = state.offered().cloned() else {
         return Effects::none();
     };
     let passphrase = core::mem::replace(&mut state.pass, pass::State::new(pass::Kind::Vault));
@@ -572,7 +585,7 @@ fn submit(state: &mut State) -> Fx {
 
 /// A key typed for the passphrase; Enter unlocks the vault offered where Unlock is not refused.
 fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Fx {
-    if offered(state).is_none() {
+    if state.offered().is_none() {
         return Effects::none();
     }
     let _ = pass::update(&mut state.pass, pass::Msg::Key(key, pass::By::Hardware), cx);
@@ -589,7 +602,7 @@ fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Fx {
 
 /// The vault was unlocked: it is no longer offered.
 fn unlocked(state: &mut State, name: &Text) -> Fx {
-    if offered(state) != Some(name) {
+    if state.offered() != Some(name) {
         return Effects::none();
     }
     let mut fx = Effects::none();
