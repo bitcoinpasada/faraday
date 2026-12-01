@@ -441,6 +441,19 @@ macro_rules! words_screens_backup {
     /// Row of a vault's checklist item for a vault left out of keeping a
     /// copy of the backup plan.
     vault_item_plan_not_kept: "Backup plan: not kept here",
+    // ----- the checklist's refusals (faraday-backup) -----
+    /// Refusal of Back up: the wallet is not loaded.
+    backup_wallet_not_loaded: "The wallet is not loaded",
+    /// Refusal of an item that is not on the checklist.
+    backup_item_not_listed: "This item is not on the checklist",
+    /// Refusal of on, from an item that is not done.
+    backup_item_not_done: "This item is not done yet",
+    /// Refusal of Done on the checklist while items are left.
+    backup_items_left: "Items are left on the checklist",
+    /// Refusal of the checklist: a vault of the plan holds no seed.
+    backup_vault_holds_nothing: "A vault of the plan holds no seed",
+    /// Your choices: the checklist's answer. `{}`: the items done, the items.
+    backup_items_done: "{} of {} items done",
         }
     };
 }

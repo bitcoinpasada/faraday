@@ -541,14 +541,33 @@ fn from_create(o: create::Out) -> Route<Msg, Out> {
     }
 }
 // create::Out::MoveMoney { from: WalletId } and spend_backup::Own::Begin { from: WalletId }:
-// the wallet the money is moved from. backup::From names where Back up was begun: as built it
-// has the one variant, Create; a variant is added with the entry that begins Back up from
-// elsewhere (inventory features/wallet-backup.md).
+// the wallet the money is moved from. backup::From names where Back up was begun: Create (the
+// wallet just made), Wallet (a wallet's page or the Backups list) and Vault (a vault's contents);
+// a variant is added with the entry that begins Back up from elsewhere (inventory
+// features/wallet-backup.md).
 ```
 
 `backup::Own::Begin` answers with `Out::Open(Page::Backup)` among its effects, which the
 composite sends up and the root's navigation shows. Create never names Back up's types (A5); the
 composite is the one place the hand-over is written, and its test is one routing test.
+
+- Built: Back up's checklist (`faraday-backup`): `Own::Begin` reads the wallet's shape from the
+  session (its seeds by the fingerprints of its keys, which a key with words or a known set
+  places, the quorum, whether its description splits) and starts from the plan's defaults and the
+  keys' sets; Make the checklist is refused for a seed kept nowhere or a vault with no seed; each
+  item opens only once every item before it is done (the one after an undone item names it and
+  takes no press); the templates and the envelopes are done by their own press, any other item
+  is left only when done; a Seed XOR set made again is refused where the plan has no old set it
+  could keep, and the first set of a key joins the plan; a lock, or the wallet going, ends the
+  backup.
+- **Open:** the plan's questions and the board (the plan stage has Make the checklist alone); the
+  codex32 item; the item cards (the shown seed and SeedQR, the typed-back check of the words, the
+  passphrase and the Seed XOR parts, the scan, Krux codes, the vault, seed files, sheets, public
+  files, the descriptor, Sticks) and their done marks, which an item reads as not done until each
+  is built (Copy, Passphrase and Seed XOR parts take theirs from the matches the cards send);
+  the quick paper backup; the wallet done card; saving the plan into the open vaults and the
+  Backups record; the shape's ways to spend, a Taproot multisig's split and the flow-kept
+  shape of a backup past its lock.
 
 ## 7. The shared owners: the session, the vaults, the settings
 

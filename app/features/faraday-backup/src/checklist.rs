@@ -1,0 +1,198 @@
+//! The checklist: the plan's items in order, each with its title and done mark, and what an
+//! item waits for (`docs/WALLETS.md` §13).
+
+use faraday_kernel::Public;
+use faraday_plan::{Answers, Item, Mapped, Shape};
+use faraday_text::Text;
+
+/// What a title says, without its words: the words are `present`'s.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Templates,
+    Copy,
+    Codex32,
+    Parts,
+    Passphrase,
+    Vault,
+    SeedFiles,
+    KefCode,
+    Shares,
+    Wallet,
+    PublicFiles,
+    ShowDescriptor,
+    Envelopes,
+    Sticks,
+    SticksCards,
+}
+
+/// An item's title as a value: its kind and what the words fill in.
+#[derive(Public)]
+pub struct Title {
+    pub(crate) kind: Kind,
+    /// The blank templates the plan prints, for Templates; the vault's number, for a vault.
+    pub(crate) n: usize,
+    /// The seed's name, or the names of a vault's seeds joined.
+    pub(crate) names: Text,
+}
+
+impl Title {
+    fn plain(kind: Kind) -> Title {
+        Title {
+            kind,
+            n: 0,
+            names: Text::new(),
+        }
+    }
+
+    fn of_seed(kind: Kind, name: &Text) -> Title {
+        Title {
+            kind,
+            n: 0,
+            names: name.clone(),
+        }
+    }
+}
+
+/// One line of the checklist.
+#[derive(Debug, Clone)]
+pub(crate) struct Row {
+    pub(crate) item: Item,
+    pub(crate) done: bool,
+    pub(crate) title: Title,
+}
+
+/// What the person has done in this visit that the plan does not show.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Marks {
+    /// The blank templates are printed from Faraday Starter.
+    pub(crate) printed: bool,
+    /// The descriptor was shown to the watch-only software.
+    pub(crate) shown: bool,
+    /// One envelope per place is ready.
+    pub(crate) envelopes: bool,
+    /// The seeds whose copy by hand was checked.
+    pub(crate) copied: Vec<usize>,
+    /// The seeds whose passphrase on paper was checked.
+    pub(crate) phrased: Vec<usize>,
+    /// Each Seed XOR part typed back right: the seed and the part.
+    pub(crate) parts: Vec<(usize, usize)>,
+}
+
+/// Whether item `item` is done, by what the person did and the plan's parts: `parts[i]` is how
+/// many parts seed `i`'s Seed XOR set has, none where it has no set.
+pub(crate) fn done(item: Item, marks: &Marks, parts: &[usize]) -> bool {
+    match item {
+        Item::Templates => marks.printed,
+        Item::Copy(i) => marks.copied.contains(&i),
+        Item::Passphrase(i) => marks.phrased.contains(&i),
+        Item::Parts(i) => {
+            let n = parts.get(i).copied().unwrap_or(0);
+            n > 0 && (0..n).all(|j| marks.parts.contains(&(i, j)))
+        }
+        Item::ShowDescriptor => marks.shown,
+        Item::Envelopes => marks.envelopes,
+        // These are done by what they write or save, which the checklist reads once the
+        // writers are built: until then they are not done.
+        Item::Codex32(_)
+        | Item::Vault(_)
+        | Item::SeedFiles
+        | Item::KefCode(_)
+        | Item::Sheets
+        | Item::PublicFiles
+        | Item::Sticks => false,
+    }
+}
+
+/// The rows of the checklist the plan asks for, each with its done mark.
+pub(crate) fn rows(
+    shape: &Shape,
+    answers: &Answers,
+    mapped: &Mapped,
+    marks: &Marks,
+    parts: &[usize],
+    cards: bool,
+) -> Vec<Row> {
+    faraday_plan::checklist_on(shape, answers, mapped)
+        .into_iter()
+        .map(|item| Row {
+            item,
+            done: done(item, marks, parts),
+            title: title(item, shape, answers, mapped, cards),
+        })
+        .collect()
+}
+
+/// The place of the first row not done: the rows after it wait for it.
+pub(crate) fn waiting(rows: &[Row]) -> Option<usize> {
+    rows.iter().position(|r| !r.done)
+}
+
+/// Whether row `at` may open: every row before it is done.
+pub(crate) fn reachable(rows: &[Row], at: usize) -> bool {
+    at < rows.len() && rows[..at].iter().all(|r| r.done)
+}
+
+/// The blank templates the plan prints: those of the words, the codex32 strings and the Krux
+/// codes, at least one.
+pub(crate) fn templates(shape: &Shape, answers: &Answers, mapped: &Mapped) -> usize {
+    let words = faraday_plan::templates_on(shape, mapped);
+    let c32: usize = faraday_plan::codex32::templates_of(answers, mapped)
+        .iter()
+        .map(|&(_, _, n)| n)
+        .sum();
+    let kef: usize = shape
+        .here()
+        .into_iter()
+        .map(|i| faraday_plan::kef_paper_places(mapped, i))
+        .sum();
+    (words + c32 + kef).max(1)
+}
+
+/// The title of `item`, as the plan stands.
+pub(crate) fn title(
+    item: Item,
+    shape: &Shape,
+    answers: &Answers,
+    mapped: &Mapped,
+    cards: bool,
+) -> Title {
+    let seed = |i: usize| {
+        shape
+            .seeds
+            .get(i)
+            .map_or_else(Text::new, |s| s.name.clone())
+    };
+    match item {
+        Item::Templates => Title {
+            kind: Kind::Templates,
+            n: templates(shape, answers, mapped),
+            names: Text::new(),
+        },
+        Item::Codex32(i) => Title::of_seed(Kind::Codex32, &seed(i)),
+        Item::Copy(i) => Title::of_seed(Kind::Copy, &seed(i)),
+        Item::Parts(i) => Title::of_seed(Kind::Parts, &seed(i)),
+        Item::Passphrase(i) => Title::of_seed(Kind::Passphrase, &seed(i)),
+        Item::KefCode(i) => Title::of_seed(Kind::KefCode, &seed(i)),
+        Item::Vault(v) => {
+            let names: Vec<Text> = answers
+                .vault_seeds(shape, v)
+                .into_iter()
+                .map(seed)
+                .collect();
+            let names: Vec<&str> = names.iter().map(Text::as_str).collect();
+            Title {
+                kind: Kind::Vault,
+                n: v + 1,
+                names: Text::joined(&names, ", "),
+            }
+        }
+        Item::SeedFiles => Title::plain(Kind::SeedFiles),
+        Item::Sheets if answers.split && shape.splits => Title::plain(Kind::Shares),
+        Item::Sheets => Title::plain(Kind::Wallet),
+        Item::PublicFiles => Title::plain(Kind::PublicFiles),
+        Item::Sticks if cards => Title::plain(Kind::SticksCards),
+        Item::Sticks => Title::plain(Kind::Sticks),
+        Item::ShowDescriptor => Title::plain(Kind::ShowDescriptor),
+        Item::Envelopes => Title::plain(Kind::Envelopes),
+    }
+}

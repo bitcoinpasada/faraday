@@ -1,33 +1,198 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_organisms::content::Content;
-use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
+use faraday_organisms::content::{Block, Content};
+use faraday_organisms::{ButtonModel, Offered, RowModel, Shown, Style};
+use faraday_plan::Item;
+use faraday_present::{ChoiceLine, FlowPress, ShowFlow, refused};
+use faraday_strings::EN;
+use faraday_text::Text;
 
+use crate::checklist::{Kind, Row, Title};
+use crate::state::Stage;
 use crate::{Answer, BackUp, Press, Refusal, Step};
+
+/// An item's title, in words.
+fn title_text(t: &Title) -> Text {
+    let n = Text::num(t.n as u64);
+    let one = |template: &str| Text::fill(template, &[t.names.as_str()]);
+    match t.kind {
+        Kind::Templates => Text::fill(
+            EN.item_title_print_blank,
+            &[
+                n.as_str(),
+                if t.n == 1 {
+                    EN.item_title_template_inline
+                } else {
+                    EN.item_title_templates
+                },
+            ],
+        ),
+        Kind::Copy => one(EN.item_title_copy_seed),
+        Kind::Codex32 => one(EN.c32_item_title),
+        Kind::Parts => one(EN.item_title_parts),
+        Kind::Passphrase => one(EN.item_title_passphrase),
+        Kind::KefCode => one(EN.item_title_kef),
+        Kind::Vault if t.names.is_empty() => Text::fill(EN.item_title_vault_number, &[n.as_str()]),
+        Kind::Vault => Text::fill(EN.item_title_vault, &[n.as_str(), t.names.as_str()]),
+        Kind::SeedFiles => Text::of(EN.item_title_the_seeds),
+        Kind::Shares => Text::of(EN.item_title_the_shares),
+        Kind::Wallet => Text::of(EN.item_title_the_wallet),
+        Kind::PublicFiles => Text::of(EN.item_title_the_public),
+        Kind::ShowDescriptor => Text::of(EN.item_title_show_descriptor),
+        Kind::Envelopes => Text::of(EN.item_title_one_envelope),
+        Kind::Sticks => Text::of(EN.medium_write_to_sticks),
+        Kind::SticksCards => Text::of(EN.medium_write_to_cards_or_sticks),
+    }
+}
 
 impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Line {
-        todo!()
+        match self {
+            Refusal::NoWallet => Line::Fixed(EN.backup_wallet_not_loaded),
+            Refusal::NotListed => Line::Fixed(EN.backup_item_not_listed),
+            Refusal::Waits(title) => {
+                Line::Filled(Text::fill(EN.backup_after, &[title_text(title).as_str()]))
+            }
+            Refusal::NotDone => Line::Fixed(EN.backup_item_not_done),
+            Refusal::ItemsLeft => Line::Fixed(EN.backup_items_left),
+            Refusal::KeptNowhere(line) => Line::Filled(line.clone()),
+            Refusal::EmptyVault => Line::Fixed(EN.backup_vault_holds_nothing),
+            Refusal::NoMoreOldParts => Line::Fixed(EN.paper_old_too_many),
+        }
     }
 }
 
 impl Refused for Refusal {}
 
+type Press2 = FlowPress<Step, Press>;
+
+fn button<'s>(
+    label: &'static str,
+    style: Style,
+    offered: Offered<Press2>,
+) -> ButtonModel<'s, Press2> {
+    ButtonModel {
+        label: Shown::plain(label),
+        style,
+        offered,
+        chosen: false,
+        icon: None,
+    }
+}
+
+/// A row of the checklist: its title; under it what it waits for, or Done once it is.
+fn row<'s>(at: usize, r: &'s Row, waits: Option<&Text>, reachable: bool) -> RowModel<'s, Press2> {
+    let supporting = match (r.done, waits) {
+        (true, _) => Shown::plain(EN.backup_done),
+        (false, Some(first)) if !reachable => {
+            Shown::made(Text::fill(EN.backup_after, &[first.as_str()]))
+        }
+        (false, _) => Shown::plain(""),
+    };
+    RowModel {
+        headline: Shown::made(title_text(&r.title)),
+        supporting,
+        trailing: None,
+        // An item waiting for one before it takes no press.
+        offered: if reachable {
+            Offered::Yes(FlowPress::Own(Press::Open(at)))
+        } else {
+            Offered::No
+        },
+        chosen: false,
+        whole: false,
+        chevron: reachable,
+    }
+}
+
 impl ShowFlow for BackUp {
     type Press = Press;
 
-    fn title(&self, _s: Step, _show: &Show<'_>) -> Line {
-        todo!()
+    fn title(&self, s: Step, _show: &Show<'_>) -> Line {
+        match s {
+            Step::Plan | Step::Checklist => Line::Fixed(EN.backup_back_up_a_wallet),
+            Step::Item => match self.open_row().and_then(|n| self.rows().get(n)) {
+                Some(r) => Line::Filled(title_text(&r.title)),
+                None => Line::Fixed(EN.backup_back_up_a_wallet),
+            },
+        }
     }
 
-    fn choice(&self, _a: &Answer, _show: &Show<'_>) -> ChoiceLine {
-        todo!()
+    fn choice(&self, a: &Answer, _show: &Show<'_>) -> ChoiceLine {
+        ChoiceLine(Line::Filled(Text::fill(
+            EN.backup_items_done,
+            &[
+                Text::num(a.done as u64).as_str(),
+                Text::num(a.of as u64).as_str(),
+            ],
+        )))
     }
 
     fn card<'s>(
         &'s self,
-        _view: &View<'s>,
+        view: &View<'s>,
         _show: &Show<'s>,
     ) -> Content<'s, FlowPress<Step, Press>> {
-        todo!()
+        let Some(wallet) = self.wallet().and_then(|id| view.session.wallet(id)) else {
+            return Content(Vec::new());
+        };
+        let heading = Block::Heading(Shown::made(Text::fill(
+            EN.backup_back_up,
+            &[wallet.name.as_str()],
+        )));
+        match (self.stage(), self.open_row()) {
+            (Stage::Plan, _) => {
+                let offered = match self.checklist_refusal() {
+                    None => Offered::Yes(FlowPress::Own(Press::Checklist)),
+                    Some(r) => Offered::Refused(FlowPress::Own(Press::Checklist), refused(&r)),
+                };
+                Content(vec![
+                    heading,
+                    Block::Buttons(vec![button(
+                        EN.plan_make_the_checklist,
+                        Style::Filled,
+                        offered,
+                    )]),
+                ])
+            }
+            (Stage::Checklist, None) => {
+                let first = self
+                    .waiting()
+                    .and_then(|n| self.rows().get(n))
+                    .map(|r| title_text(&r.title));
+                let rows = self
+                    .rows()
+                    .iter()
+                    .enumerate()
+                    .map(|(i, r)| row(i, r, first.as_ref(), self.reachable(i)))
+                    .collect();
+                let mut blocks = vec![heading];
+                if self.after_create() {
+                    blocks.push(Block::Heading(Shown::plain(EN.backup_then_wallets)));
+                }
+                blocks.push(Block::Rows(rows));
+                Content(blocks)
+            }
+            (Stage::Checklist, Some(n)) => {
+                let Some(r) = self.rows().get(n) else {
+                    return Content(vec![heading]);
+                };
+                let last = n + 1 == self.rows().len();
+                let label = if last || (matches!(r.item, Item::Templates) && !r.done) {
+                    EN.item_action_done
+                } else {
+                    EN.item_action_continue
+                };
+                let offered = match self.next_refusal(n) {
+                    None => Offered::Yes(FlowPress::Own(Press::Next(n))),
+                    Some(refusal) => {
+                        Offered::Refused(FlowPress::Own(Press::Next(n)), refused(&refusal))
+                    }
+                };
+                Content(vec![
+                    Block::Heading(Shown::made(title_text(&r.title))),
+                    Block::Buttons(vec![button(label, Style::Filled, offered)]),
+                ])
+            }
+        }
     }
 }
