@@ -93,6 +93,9 @@ pub struct FileGiven {
     pub(crate) from_text: bool,
     /// The file is held and is not what the proof states (its hash is not known here).
     pub(crate) differs: bool,
+    /// The held key line file the session compared (never read here): asked again where another
+    /// proof comes in.
+    pub(crate) keyline: Option<FileId>,
 }
 
 impl FileGiven {

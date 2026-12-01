@@ -543,3 +543,31 @@ fn a_secret_key_line_file_gives_the_result_main_gave() {
     assert!(f.file.is_none() && f.result().is_none());
     assert_eq!(f.refused[1], Some(Why::FileGone));
 }
+
+/// Invariant: A key line file the session said was neither the proof's text nor its whole hash is asked of the session again, never read, when another proof is picked, and the old answer is not the new proof's Result.
+/// Regression: The Neither answer stayed on the file, so every later proof, even the one that stamps that file, gave "This is not the file the proof states".
+/// Owner: app
+#[test]
+fn another_proof_asks_the_session_about_a_key_line_file_again() {
+    let mut f = digest_from_key_line(HeldDigest::Neither);
+    assert_eq!(verdict(&f), Some(Verdict::FileDiffers));
+    let v = view();
+    let cx = v.ctx();
+    let ticket = f.waiting.begin();
+    let fx = faraday_app_test::seen(f.own(
+        Own::Taken {
+            ticket,
+            which: Which::Proof,
+            id: FileId::minted(PROOF_ID),
+            name: Text::of("h.txt.ots"),
+            again: false,
+            bytes: Ok(Bytes::new(PROOF.to_vec())),
+        },
+        &cx,
+    ));
+    assert_eq!(fx.changes.len(), 1, "the session is asked again");
+    assert!(
+        f.file.is_none() && f.result().is_none(),
+        "the old answer is dropped"
+    );
+}

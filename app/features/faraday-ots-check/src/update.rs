@@ -184,6 +184,20 @@ impl OtsCheck {
                     proof,
                 });
                 self.refused[0] = None;
+                // A key line file the session compared is asked of the session again with this
+                // proof's digest, never read; under a proof that is not SHA-256 it is dropped.
+                if let Some(held) = self.file.as_ref().and_then(|f| f.keyline.map(|k| (k, f))) {
+                    let (k, f) = held;
+                    let name = match &f.name {
+                        Named::File(n) | Named::DigestFrom(n) => n.duplicate(),
+                        Named::Typed | Named::Scanned => Text::default(),
+                    };
+                    self.file = None;
+                    self.shown = None;
+                    let fx = self.ask_digest(k, name);
+                    self.advance(Step::Proof);
+                    return fx;
+                }
                 let fx = self.judge(c);
                 self.advance(Step::Proof);
                 fx
@@ -256,6 +270,7 @@ impl OtsCheck {
             digest_only: false,
             from_text: false,
             differs: false,
+            keyline: None,
         };
         // A file that is the proof's SHA-256 written as text is that digest, with the file's
         // name as its source; a file whose own hash matches is the file.
@@ -295,6 +310,7 @@ impl OtsCheck {
                         digest_only: true,
                         from_text: false,
                         differs: false,
+                        keyline: None,
                     });
                     self.refused[1] = None;
                     let fx = self.judge(cx.compute);
@@ -492,7 +508,7 @@ impl StepFlow for OtsCheck {
             }
             Own::Matched {
                 ticket,
-                id: _,
+                id,
                 name,
                 held,
             } => {
@@ -509,6 +525,7 @@ impl StepFlow for OtsCheck {
                     digest_only: true,
                     from_text: false,
                     differs: false,
+                    keyline: Some(id),
                 };
                 match held {
                     HeldDigest::Gone => {
