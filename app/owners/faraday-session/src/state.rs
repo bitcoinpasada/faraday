@@ -33,6 +33,9 @@ pub struct State {
     /// The Krux open, seal and timed run out: ids and stop flags, never a value.
     #[lock(session)]
     pub(crate) kef: crate::kef::Kef,
+    /// The vanity search out: its id and stop flag, never a value.
+    #[lock(session)]
+    pub(crate) search: crate::search::Searches,
     /// The `Compare` whose job has not answered: its id only, never a value; a newer one takes
     /// its place and the older job's answer is dropped.
     #[lock(public)]
@@ -51,6 +54,7 @@ impl State {
             edits: Edits::NONE,
             pass_jobs: Vec::new(),
             kef: crate::kef::Kef::default(),
+            search: crate::search::Searches::default(),
             compare_job: None,
         }
     }

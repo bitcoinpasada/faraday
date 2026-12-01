@@ -617,6 +617,61 @@ pub struct StopKef(pub KefJob);
 /// started because an open or a seal is out; an open or a seal stops it as it starts.
 pub struct KefTime;
 
+/// Which dial a [`Search`] turns (`main`'s `faraday_keys::Dial`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SearchDial {
+    /// The account index below the key's own master.
+    Account,
+    /// A suffix on the key's passphrase, over its words.
+    Passphrase,
+}
+
+/// A vanity search over a loaded key (03 §7.3): the first address of the key made to begin with
+/// `prefix`, tried from `from` in the dial's own order, in rounds, until a find, the end of the
+/// counters, a [`StopSearch`], a newer search, a moving session or a lock. `main`'s vanity grind.
+/// The prefix is as the feature checked it; a prefix no address can begin with ends as
+/// [`Searched::Exhausted`], as `main`'s did.
+pub struct Search {
+    pub key: KeyId,
+    pub dial: SearchDial,
+    pub kind: faraday_bip::vanity::Kind,
+    pub prefix: Text,
+    /// The first counter to try: 0, or just past the last find.
+    pub from: u64,
+}
+
+/// Stops the search out, if any: its job stops at the end of its round and its ask is answered
+/// [`Searched::Stopped`] at once, so a late find is dropped.
+pub struct StopSearch;
+
+/// What a search found. The suffix is a secret (the passphrase dial's) and wipes as it drops; it
+/// is moved to the asker and the owner keeps none.
+pub struct Found {
+    /// Where the candidate sat in the dial's own order.
+    pub counter: u64,
+    /// The account the address was made at; 0 on the passphrase dial.
+    pub account: u32,
+    pub address: Text,
+    /// The characters appended to the key's passphrase; empty on the account dial.
+    pub suffix: SecretText,
+}
+
+/// What a [`Search`] answers.
+pub enum Searched {
+    Found(Found),
+    /// Every counter was tried with no find (or the prefix cannot begin an address).
+    Exhausted,
+    /// The key is not loaded, or its words are not held (the passphrase dial turns them).
+    NoKey,
+    /// The passphrase dial over a key with a passphrase of its own: refused here, though `main`
+    /// appended the suffix to it.
+    Passphrased,
+    /// A moving session takes no search.
+    Moving,
+    /// Stopped by a stop, a newer search or a lock; a search stopped for a lock is answered so.
+    Stopped,
+}
+
 /// What `WithPassphrase` does with the key the words and the passphrase make.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum PassphraseThen {
@@ -830,6 +885,8 @@ pub enum Change {
     SealKef(SealKef),
     StopKef(StopKef),
     KefTime(KefTime),
+    Search(Search),
+    StopSearch(StopSearch),
     Follow(Follow),
     Sign(Sign),
     SignMessage(SignMessage),
@@ -871,6 +928,8 @@ pub enum Done {
     SealKef(Result<Vec<u8>, SealFailure>),
     StopKef(()),
     KefTime(Option<u64>),
+    Search(Searched),
+    StopSearch(()),
     Follow(Result<Followed, Refusal>),
     Sign(Result<Signed, NotSigned>),
     SignMessage(Result<faraday_psbt::message::Signed, MessageRefusal>),
@@ -907,6 +966,8 @@ change!(Session, OpenKef => Result<KefOpened, OpenFailure>, Err(OpenFailure::Sto
 change!(Session, SealKef => Result<Vec<u8>, SealFailure>, Err(SealFailure::Stopped));
 change!(Session, StopKef => (), ());
 change!(Session, KefTime => Option<u64>, None);
+change!(Session, Search => Searched, Searched::Stopped);
+change!(Session, StopSearch => (), ());
 change!(Session, Follow => Result<Followed, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, Sign => Result<Signed, NotSigned>, Err(NotSigned {
     why: SignRefusal::Keys(Refusal::SigningUnavailable),

@@ -37,6 +37,9 @@ pub enum Msg {
         ChangeId,
         Result<Vec<u8>, faraday_kernel::session::SealFailure>,
     ),
+    /// A vanity search's job ended: the change it answers and what it found.
+    #[withheld]
+    Searched(ChangeId, faraday_kernel::session::Searched),
     /// The timed run ended: the change it answers and whether it ran to its end.
     #[withheld]
     KefTimed(ChangeId, bool),

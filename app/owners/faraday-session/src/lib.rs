@@ -18,6 +18,7 @@ mod page;
 mod passphrase;
 mod present;
 mod random;
+mod search;
 mod signing;
 mod state;
 mod store;
@@ -48,6 +49,7 @@ pub const JOBS: &[JobKind] = &[
     kef::KEF_OPEN,
     kef::KEF_SEAL,
     kef::KEF_TIME,
+    search::SEARCH,
 ];
 pub const CARRY: &[CarryName] = &[files::SECRET_OUT];
 pub const ANCHORS: &[Anchor] = &[];

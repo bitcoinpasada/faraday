@@ -5337,3 +5337,347 @@ fn an_arrival_read_as_a_secret_is_marked_and_a_public_file_beside_it_is_carried(
     assert_eq!(kept.len(), 1);
     assert_eq!(kept[0].0.as_str(), "notes.txt");
 }
+
+mod search {
+    use super::*;
+    use faraday_app_test::{work, work_stopped};
+    use faraday_bip::keys::ScriptType;
+    use faraday_bip::vanity::Kind;
+    use faraday_kernel::session::{Found, Search, SearchDial, Searched, StopSearch};
+    use faraday_text::Text;
+
+    /// BIP 84's published first receive address of the account `m/84'/0'/0'` of the twelve words.
+    const RECEIVE_0: &str = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu";
+    const NATIVE: Kind = Kind::Script(ScriptType::NativeSegwit);
+
+    fn search(key: KeyId, dial: SearchDial, prefix: &str, from: u64) -> Change {
+        Change::Search(Search {
+            key,
+            dial,
+            kind: NATIVE,
+            prefix: Text::of(prefix),
+            from,
+        })
+    }
+
+    fn searched(fx: &seen_type::Seen) -> Option<(&ChangeId, &Searched)> {
+        match fx.dones.as_slice() {
+            [(i, Done::Session(session::Done::Search(s)))] => Some((i, s)),
+            _ => None,
+        }
+    }
+
+    /// What the one search says once its job has run (the one job of `fx`).
+    fn finished(state: &mut State, cx: &Ctx<'_>, mut fx: seen_type::Seen) -> seen_type::Seen {
+        assert!(
+            fx.dones.is_empty(),
+            "nothing is answered before the job ends"
+        );
+        let (_, msg) = work(fx.jobs.remove(0));
+        seen(Session::update(state, msg, cx))
+    }
+
+    fn found(fx: &seen_type::Seen, n: u32) -> &Found {
+        match searched(fx) {
+            Some((i, Searched::Found(f))) if *i == id(n) => f,
+            _ => panic!("no find answered for the search"),
+        }
+    }
+
+    /// The engine's own find over the owner's store, in one slice: what `main` found by ticks.
+    fn engine(
+        state: &State,
+        cx: &Ctx<'_>,
+        dial: faraday_keys::Dial,
+        prefix: &str,
+    ) -> (u64, u32, String, String) {
+        let out = state
+            .store
+            .keys()
+            .vanity_grind(cx.compute, 0, dial, NATIVE, prefix, 0, 100_000)
+            .expect("a grind");
+        let f = out.find.expect("the engine finds it");
+        (
+            f.counter,
+            f.account,
+            f.address.as_str().to_string(),
+            f.suffix.as_str().to_string(),
+        )
+    }
+
+    /// Invariant: A search on the account dial answers the find of the one slice `main` tested by ticks, counted across the job's rounds: the published first address of the twelve words' account 0 for its first character, and the engine's own find for a prefix that takes several rounds.
+    /// Regression: The job restarted each round at its first counter, answered a counter relative to the round, or answered another account's address.
+    /// Owner: app
+    #[test]
+    fn an_account_search_finds_what_main_found() {
+        let view = TestView::device();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let key = add_words(&mut state, &cx, 1);
+        let fx = give(
+            &mut state,
+            &cx,
+            2,
+            search(key, SearchDial::Account, "bc1qc", 0),
+        );
+        let fx = finished(&mut state, &cx, fx);
+        let f = found(&fx, 2);
+        assert_eq!(
+            (f.counter, f.account, f.address.as_str()),
+            (0, 0, RECEIVE_0)
+        );
+        assert!(f.suffix.as_str().is_empty());
+        let (counter, account, address, _) =
+            engine(&state, &cx, faraday_keys::Dial::Account, "bc1qqq");
+        assert!(counter >= 32, "the find takes more than one round");
+        let fx = give(
+            &mut state,
+            &cx,
+            3,
+            search(key, SearchDial::Account, "bc1qqq", 0),
+        );
+        let fx = finished(&mut state, &cx, fx);
+        let f = found(&fx, 3);
+        assert_eq!(
+            (f.counter, f.account, f.address.as_str()),
+            (counter, account, address.as_str())
+        );
+        // The next search starts just past a find.
+        let fx = give(
+            &mut state,
+            &cx,
+            4,
+            search(key, SearchDial::Account, "bc1qqq", counter + 1),
+        );
+        let fx = finished(&mut state, &cx, fx);
+        assert!(found(&fx, 4).counter > counter);
+    }
+
+    /// Invariant: A search on the passphrase dial answers the suffix and the address the engine finds for the words, as `main` did, and an answer holds no suffix on the account dial.
+    /// Regression: The suffix was dropped or taken from another candidate, or the dial's counter was not appended to the key's own (empty) passphrase.
+    /// Owner: app
+    #[test]
+    fn a_passphrase_search_finds_what_main_found() {
+        let view = TestView::device();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let key = add_words(&mut state, &cx, 1);
+        let (counter, account, address, suffix) =
+            engine(&state, &cx, faraday_keys::Dial::Passphrase, "bc1qq");
+        let fx = give(
+            &mut state,
+            &cx,
+            2,
+            search(key, SearchDial::Passphrase, "bc1qq", 0),
+        );
+        let fx = finished(&mut state, &cx, fx);
+        let f = found(&fx, 2);
+        assert_eq!(
+            (f.counter, f.account, f.address.as_str()),
+            (counter, account, address.as_str())
+        );
+        assert_eq!(f.suffix.as_str(), suffix);
+        assert!(!suffix.is_empty());
+    }
+
+    /// Invariant: A search with no counter left to try, or a prefix no address can begin with, answers every counter tried, as `main` showed it.
+    /// Regression: The job went on past the end of the counters, or a refused prefix answered a find or nothing.
+    /// Owner: app
+    #[test]
+    fn a_search_with_nothing_left_to_try_is_exhausted() {
+        let view = TestView::device();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let key = add_words(&mut state, &cx, 1);
+        for (n, prefix, from) in [(2, "bc1qc", 1u64 << 31), (3, "bc1qb", 0)] {
+            let fx = give(
+                &mut state,
+                &cx,
+                n,
+                search(key, SearchDial::Account, prefix, from),
+            );
+            let fx = finished(&mut state, &cx, fx);
+            assert!(matches!(searched(&fx), Some((i, Searched::Exhausted)) if *i == id(n)));
+        }
+    }
+
+    /// Invariant: A search is refused for a key that is not held and for the passphrase dial over a key with a passphrase of its own, with no job; the account dial turns such a key's own master.
+    /// Regression: A search over a missing key started a job, or the passphrase dial searched without the key's own passphrase and found addresses of another key.
+    /// Owner: app
+    #[test]
+    fn a_search_over_no_key_or_a_passphrased_key_is_refused() {
+        let view = TestView::device();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let gone = KeyId::minted(99);
+        let fx = give(
+            &mut state,
+            &cx,
+            1,
+            search(gone, SearchDial::Account, "bc1qc", 0),
+        );
+        assert!(fx.jobs.is_empty());
+        assert!(matches!(searched(&fx), Some((i, Searched::NoKey)) if *i == id(1)));
+        let fx = give(
+            &mut state,
+            &cx,
+            2,
+            Change::AddKey(AddKey {
+                key: KeyInput::Words(SecretText::of(WORDS)),
+                passphrase: Some(SecretText::of("TREZOR")),
+            }),
+        );
+        let Some((_, Done::Session(session::Done::AddKey(Ok(held))))) = fx.dones.into_iter().next()
+        else {
+            panic!("the key was refused");
+        };
+        let fx = give(
+            &mut state,
+            &cx,
+            3,
+            search(held, SearchDial::Passphrase, "bc1qc", 0),
+        );
+        assert!(fx.jobs.is_empty());
+        assert!(matches!(searched(&fx), Some((i, Searched::Passphrased)) if *i == id(3)));
+        let fx = give(
+            &mut state,
+            &cx,
+            4,
+            search(held, SearchDial::Account, "bc1qc", 0),
+        );
+        assert_eq!(fx.jobs.len(), 1);
+    }
+
+    /// Invariant: A stop answers the search out as stopped at once and the stop itself once, its job's late find is delivered to no one, and a job that finds its stop asked ends with no find.
+    /// Regression: A stopped search still delivered its find, or the stop left the ask unanswered, or the job went on to find after its stop.
+    /// Owner: app
+    #[test]
+    fn a_stopped_search_is_answered_and_its_late_find_dropped() {
+        let view = TestView::device();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let key = add_words(&mut state, &cx, 1);
+        let mut out = give(
+            &mut state,
+            &cx,
+            2,
+            search(key, SearchDial::Account, "bc1qc", 0),
+        );
+        let fx = give(&mut state, &cx, 3, Change::StopSearch(StopSearch));
+        assert!(matches!(
+            fx.dones.as_slice(),
+            [
+                (i, Done::Session(session::Done::Search(Searched::Stopped))),
+                (j, Done::Session(session::Done::StopSearch(()))),
+            ] if *i == id(2) && *j == id(3)
+        ));
+        let (_, msg) = work(out.jobs.remove(0));
+        assert!(
+            matches!(msg, Msg::Searched(_, Searched::Stopped)),
+            "the job sees its stop"
+        );
+        assert!(seen(Session::update(&mut state, msg, &cx)).dones.is_empty());
+        let fx = give(&mut state, &cx, 4, Change::StopSearch(StopSearch));
+        assert!(
+            matches!(fx.dones.as_slice(), [(j, Done::Session(session::Done::StopSearch(())))] if *j == id(4))
+        );
+        // A job whose compute token was asked to stop (a lock) ends the same way.
+        let mut out = give(
+            &mut state,
+            &cx,
+            5,
+            search(key, SearchDial::Account, "bc1qc", 0),
+        );
+        let (_, msg) = work_stopped(out.jobs.remove(0));
+        assert!(matches!(msg, Msg::Searched(_, Searched::Stopped)));
+    }
+
+    /// Invariant: A newer search answers the one out as stopped at once and is the only one answered; a search asked while the session moves is refused and stops the one out.
+    /// Regression: Two finds were answered, the older's find showed under the newer search, or a moving session started a job.
+    /// Owner: app
+    #[test]
+    fn a_newer_search_drops_the_older_one() {
+        let view = TestView::device();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let key = add_words(&mut state, &cx, 1);
+        let mut older = give(
+            &mut state,
+            &cx,
+            2,
+            search(key, SearchDial::Account, "bc1qc", 0),
+        );
+        let mut newer = give(
+            &mut state,
+            &cx,
+            3,
+            search(key, SearchDial::Account, "bc1qc", 0),
+        );
+        assert!(matches!(
+            newer.dones.as_slice(),
+            [(i, Done::Session(session::Done::Search(Searched::Stopped)))] if *i == id(2)
+        ));
+        let (_, msg) = work(older.jobs.remove(0));
+        assert!(seen(Session::update(&mut state, msg, &cx)).dones.is_empty());
+        let (_, msg) = work(newer.jobs.remove(0));
+        let fx = seen(Session::update(&mut state, msg, &cx));
+        found(&fx, 3);
+        let mut out = give(
+            &mut state,
+            &cx,
+            4,
+            search(key, SearchDial::Account, "bc1qc", 0),
+        );
+        state.move_answered();
+        let fx = give(
+            &mut state,
+            &cx,
+            5,
+            search(key, SearchDial::Account, "bc1qc", 0),
+        );
+        assert!(fx.jobs.is_empty());
+        assert!(matches!(
+            fx.dones.as_slice(),
+            [
+                (i, Done::Session(session::Done::Search(Searched::Stopped))),
+                (j, Done::Session(session::Done::Search(Searched::Moving))),
+            ] if *i == id(4) && *j == id(5)
+        ));
+        let (_, msg) = work(out.jobs.remove(0));
+        assert!(seen(Session::update(&mut state, msg, &cx)).dones.is_empty());
+    }
+
+    /// Invariant: A lock answers the search out as stopped once and delivers no find after it, a find of a search the restarted session never asked included.
+    /// Regression: A search was left unanswered at a lock, or its find (and the passphrase suffix in it) reached the asker after the lock.
+    /// Owner: app
+    #[test]
+    fn a_lock_stops_the_search_and_no_find_follows() {
+        let view = TestView::device();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let key = add_words(&mut state, &cx, 1);
+        let mut out = give(
+            &mut state,
+            &cx,
+            2,
+            search(key, SearchDial::Passphrase, "bc1qq", 0),
+        );
+        let fx = seen(Session::notice(&mut state, &Notice::LockStopped, &cx));
+        assert!(matches!(searched(&fx), Some((i, Searched::Stopped)) if *i == id(2)));
+        let fx = seen(Session::notice(&mut state, &Notice::LockStopped, &cx));
+        assert!(fx.dones.is_empty(), "each search is answered once");
+        let (_, msg) = work(out.jobs.remove(0));
+        assert!(seen(Session::update(&mut state, msg, &cx)).dones.is_empty());
+        // The session a lock restarts never answers the find of a search asked before it.
+        let mut out = give(
+            &mut state,
+            &cx,
+            3,
+            search(key, SearchDial::Passphrase, "bc1qq", 0),
+        );
+        let mut fresh = started(&view);
+        let (_, msg) = work(out.jobs.remove(0));
+        assert!(matches!(msg, Msg::Searched(_, Searched::Found(_))));
+        assert!(seen(Session::update(&mut fresh, msg, &cx)).dones.is_empty());
+    }
+}
