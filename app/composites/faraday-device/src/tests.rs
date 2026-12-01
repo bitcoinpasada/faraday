@@ -606,26 +606,47 @@ fn what_the_camera_reads_for_the_vault_owner_goes_up_with_its_ticket() {
     assert!(settle(&mut state, read("00 04 ff"), &cx).is_empty());
 }
 
-/// Invariant: The stick visit's outs the files area passes up reach the device as `main` did: a stick that came in shows the Files page, one that came in over something a lock loses shows the Lock sheet through Power's own message, and the visit's Lock asks the lock with its sheet first.
-/// Regression: The files area's visit outs had no arm, so a stick plugged in opened nothing, an unclean process was never offered Lock and the Lock button did nothing.
+/// Invariant: The stick visit's outs the files area passes up reach the device as `main` did, by what a person sees: a stick that came in shows the Files page, one that came in over something a lock loses raises Power's Lock sheet, and the visit's Lock begins the lock, or asks first with the sheet where the process holds something a lock loses.
+/// Regression: The files area's visit outs had no arm in the device, so a stick plugged in opened nothing, an unclean process was never offered Lock and the Lock button did nothing.
 /// Owner: app
 #[test]
 fn the_stick_visits_outs_show_the_page_and_ask_the_lock() {
     use crate::update::files_out;
     use faraday_files_area::Out as F;
-    use faraday_kernel::Route;
+    use faraday_kernel::{Holds, Loss, Route, Top};
+    let to = |out| match files_out(out) {
+        Route::To(msg) => msg,
+        _ => panic!("the out is a message of the device's"),
+    };
     assert!(matches!(
         files_out(F::Show),
         Route::Up(Out::Open(p)) if p == crate::Page::FILES
     ));
+
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Device::start(&mut Carried::empty(), &cx).0;
+    let _ = settle(&mut state, to(F::LockFirst), &cx);
     assert!(matches!(
-        files_out(F::LockFirst),
-        Route::To(Msg::Power(faraday_power::Msg::Show(
-            faraday_power::Which::LockAsk
-        )))
+        state.power().sheet(),
+        Some(faraday_power::Which::LockAsk)
     ));
+
+    let mut state = Device::start(&mut Carried::empty(), &cx).0;
+    let outs = settle(&mut state, to(F::Lock), &cx);
+    assert!(outs.iter().any(|o| matches!(o, Out::Top(Top::Lock(_)))));
+    assert!(state.power().sheet().is_none());
+
+    let holding = TestView::device().with_holds(Holds {
+        asks_first: Some(Loss("a key kept nowhere")),
+        ..Holds::NONE
+    });
+    let cx = holding.ctx();
+    let mut state = Device::start(&mut Carried::empty(), &cx).0;
+    let outs = settle(&mut state, to(F::Lock), &cx);
+    assert!(!outs.iter().any(|o| matches!(o, Out::Top(Top::Lock(_)))));
     assert!(matches!(
-        files_out(F::Lock),
-        Route::To(Msg::Power(faraday_power::Msg::Lock { asks_first: true }))
+        state.power().sheet(),
+        Some(faraday_power::Which::LockAsk)
     ));
 }
