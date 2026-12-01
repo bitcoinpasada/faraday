@@ -442,8 +442,7 @@ pub(crate) fn start(
     let source = match seed {
         CompareSeed::Loaded(key) => state
             .store
-            .keys()
-            .position_of(key)
+            .place(key)
             .and_then(|i| state.store.keys().compare_view(Some(i)))
             .map(Source::Loaded),
         CompareSeed::Words { words, passphrase } => Some(Source::Words(
