@@ -1083,7 +1083,7 @@ area (`features/child-keys.md`, `silent-payments.md`, `secrets.md`, `wallet-back
 | `Close` | `seal`; the runtime's alone (above) | `()` |
 | `Plan` | a wallet's backup plan to save (`PlanSave`) or its notes to edit (`PlanNotes`), boxed in `PlanChange` | `Result<(), PlanRefusal>`: `NoVault`, `Unwritable` (locked or read-only), `OtherOrder` (a vault keeps the plan for the other key order), `NoRoom`; one refusal writes nothing anywhere (§6) |
 | `NoteNonces` | a transaction's id (`tx: [u8; 32]`) and the entries its nonce check found valid (`Vec<NonceEntry>`) | `()`: answered also when nothing is kept (the setting off, no vault open, nothing new); §7.5 |
-| `NoteAmounts` | a transaction's hash (`tx: [u8; 32]`) and the amounts its inputs stated (`Vec<u64>`) | `()`: answered also when nothing is kept (the setting off, the transaction already noted); §7.7 |
+| `NoteAmounts` | a transaction's hash (`tx: [u8; 32]`) and the amounts its inputs stated (`Vec<u64>`) | `()`: answered also when nothing is kept (the transaction already noted); §7.7 |
 | `RaiseLabels` | a silent payments wallet's policy (`WalletPolicy`) and the label count handed out (`u32`) | `Result<(), LabelsRefusal>`: `NoVault` (no open vault holds the wallet's record) or `NotAll` with each vault not raised and why; §7.6 |
 
 The settings owner's change is `Set(Choice)`, one choice of `Settings` (`IdleLock`, `IdleOff`,
@@ -1188,7 +1188,7 @@ key and the inspection, under `ctx.compute`; `main` reused Spend's inspection wh
 | `Keys(Network { .. })` | the PSBT is on a network of another kind (§7.4 above) | |
 | `BackupFirst(fps)` | a key the inspection names (`participating_keys`) is held for its backup: every such key, in that order | `sign_here_backup_first` |
 | `NoRandomness` | an input of the PSBT has a MuSig2 field (`main`'s `spend_opens_round`) and the session is not seeded (`Read::seeded`) | `no_randomness` |
-| `OtherAmounts` | the same transaction was signed before and now states other amounts, with no override; compared against §7.7's `Amounts` through `view.vaults.amounts().refused(..)`, whatever the setting says | `sign_here_this_transaction` (`amounts_refused`) |
+| `OtherAmounts` | the same transaction was signed before and now states other amounts, with no override; compared against §7.7's `Amounts` through `view.vaults.amounts().refused(..)`, whatever the setting says. **Open:** not built (§7.7's Open): `Sign` does not read `refused` yet and `SignRefusal` has no `OtherAmounts`; until it is built nothing refuses this | `sign_here_this_transaction` (`amounts_refused`) |
 | `NoSigningKey` | no key the inspection names is held by the session | `wallet_no_signing_key` |
 
 The signing keys are the inspection's `participating_keys` that the session holds, as in `main`.
@@ -1525,8 +1525,8 @@ on, as `main`'s was. As on `main` it governs the seal alone:
 - Turned on: what waits is written at the next seal, if the setting is still on then.
 
 **A vault closed, and a lock.** A vault closed lets go of what was read from it; what waits stays
-until a lock. What waits is carried across a lock as `main`'s memory was: the entry
-`vault-seal.signed-amounts` (`any_mode`, 05 §7.4), a `Public` list of each waiting transaction's hash
+until a lock. What was noted this power-on, written into a vault or not (`pending` is never emptied by a seal), is carried across a lock as `main`'s memory was: the entry
+`vault-seal.signed-amounts` (`any_mode`, 05 §7.4), a `Public` list of each noted transaction's hash
 and amounts, put by the owner's `carry` and taken in its `start`, which restores them oldest first
 under the 1,000 cap. What an open vault held is not carried: the vault holds it. The amounts are a
 `#[lock(session)]` field of the composite's state: not secret, and what waits alone holds nothing a
