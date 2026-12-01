@@ -1086,12 +1086,11 @@ fn with_a_key() -> TestView {
 
 /// The press of the key's button on the Contents card.
 fn key_button(k: &Krux, v: &TestView) -> Press {
-    let label = cards(k, v)
+    cards(k, v)
         .1
         .into_iter()
         .find_map(|(l, p)| l.starts_with("Words of ").then_some(p))
-        .expect("a pressable key");
-    label
+        .expect("a pressable key")
 }
 
 /// Invariant: With a loaded key picked on Contents and Make pressed, the session is asked to seal the key itself (never its words or entropy) under the fingerprint id, after one draw that holds the IV and the count's number only; and a key the session cannot give is said to be none.

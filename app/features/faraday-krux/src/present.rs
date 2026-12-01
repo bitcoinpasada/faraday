@@ -40,7 +40,7 @@ impl Refused for Refusal {}
 /// The time the count takes here, from the milliseconds the timed run took: "under a second",
 /// "about 12 s", "about 3 min" (`main`'s `time_text`).
 fn time_text(s: &'static Strings, count: u32, rate_ms: u64) -> Text {
-    let ms = u64::from(count) * rate_ms / crate::update::TIMED_ROUNDS;
+    let ms = u64::from(count) * rate_ms / crate::state::TIMED_ROUNDS;
     if ms < 1000 {
         Text::of(s.kef_under_a_second)
     } else if ms < 120_000 {
@@ -513,7 +513,7 @@ impl Krux {
                 };
                 let fp = key.fingerprint.0;
                 let source = Source::Key(id, fp);
-                let ok = crate::update::key_offer(view, id).is_some();
+                let ok = crate::state::key_offer(view, id).is_some();
                 offered |= ok;
                 let label = Text::fill(
                     s.kef_tool_key_sum,

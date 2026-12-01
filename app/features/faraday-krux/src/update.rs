@@ -11,7 +11,7 @@ use faraday_keys::kef::WRITTEN_VERSIONS;
 
 use crate::read::{Go, Landing, OpenFailure, Read, Stage};
 use crate::rules::{Code, IdChoice, Problem, sizes};
-use crate::state::{Made, Said, Slot, Source};
+use crate::state::{Made, Said, Slot, Source, key_offer};
 use crate::{Krux, Out, Own, Press};
 
 /// The most bytes of typed text a code holds (`faraday_kef::COMPRESS_MAX`).
@@ -67,18 +67,6 @@ fn position(s: Step) -> usize {
 fn stick(view: &View<'_>) -> bool {
     let s = &view.facts.sticks;
     s.attached || !s.listed.is_empty()
-}
-
-/// The rounds of the session's timed run (`faraday-session`'s `TIMED_ROUNDS`).
-pub(crate) const TIMED_ROUNDS: u64 = 50_000;
-
-/// A loaded key a code can be made of: its master fingerprint and the bytes its entropy has (16
-/// for 12 words, 32 for 24). The words themselves are never read here.
-pub(crate) fn key_offer(view: &View<'_>, id: faraday_kernel::KeyId) -> Option<([u8; 4], usize)> {
-    let fp = view.session.key(id)?.fingerprint;
-    let info = view.session.keys().all().find(|k| k.fingerprint == fp)?;
-    info.kef_offered()
-        .then(|| (fp.0, if info.word_count == Some(12) { 16 } else { 32 }))
 }
 
 impl Krux {
