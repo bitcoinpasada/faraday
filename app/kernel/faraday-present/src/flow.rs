@@ -1,10 +1,14 @@
 //! The step-flow template filled from `StepFlow` (04 §5).
 
-use faraday_kernel::{Flow, FlowMsg, Line, Show, StepFlow, View};
-use faraday_organisms::content::Content;
-use faraday_organisms::{Pressed, Ui};
-use faraday_templates::flow::FlowModel;
+use faraday_kernel::{CancelOffer, Flow, FlowMsg, Line, Show, StepFlow, View, Width, Worded};
+use faraday_organisms::content::{Block, Content};
+use faraday_organisms::sheet::{DialogModel, SheetModel};
+use faraday_organisms::{ButtonModel, ButtonsModel, Offered, Pressed, Shown, Style, Ui};
+use faraday_port::values::Anchor;
+use faraday_templates::flow::{self, ChoiceRow, FlowModel, FlowWords};
+use faraday_text::Text;
 
+use crate::help::offer;
 use crate::stages::{Page, Present};
 
 /// What only the flow can say: written in its present module.
@@ -54,8 +58,17 @@ pub enum FlowPress<S, P> {
 }
 
 impl<S, M: From<P>, P> From<FlowPress<S, P>> for FlowMsg<S, M> {
-    fn from(_press: FlowPress<S, P>) -> Self {
-        todo!()
+    fn from(press: FlowPress<S, P>) -> Self {
+        match press {
+            FlowPress::Forward => FlowMsg::Forward,
+            FlowPress::Back => FlowMsg::Back,
+            FlowPress::ForwardAgain => FlowMsg::ForwardAgain,
+            FlowPress::Open(step) => FlowMsg::Open(step),
+            FlowPress::Cancel => FlowMsg::Cancel,
+            FlowPress::CancelSure => FlowMsg::CancelSure,
+            FlowPress::CancelNot => FlowMsg::CancelNot,
+            FlowPress::Own(own) => FlowMsg::Own(own.into()),
+        }
     }
 }
 
@@ -70,8 +83,8 @@ where
     where
         Self: 's;
 
-    fn present<'s>(_s: &'s Flow<F>, _view: &View<'s>, _show: &Show<'s>) -> Self::Model<'s> {
-        todo!()
+    fn present<'s>(s: &'s Flow<F>, view: &View<'s>, show: &Show<'s>) -> Self::Model<'s> {
+        fill(s, view, show)
     }
 }
 
@@ -82,8 +95,8 @@ where
     type Press = PressOf<F>;
 
     /// The step-flow template.
-    fn draw(_model: &Self::Model<'_>, _ui: &mut Ui<'_, PressOf<F>>) {
-        todo!()
+    fn draw(model: &Self::Model<'_>, ui: &mut Ui<'_, PressOf<F>>) {
+        flow::draw(model, ui);
     }
 }
 
@@ -93,12 +106,122 @@ where
     reason = "V12: this fill is the one caller of FlowModel::new and its with_* methods"
 )]
 pub fn fill<'s, F: ShowFlow>(
-    _flow: &'s Flow<F>,
-    _view: &View<'s>,
-    _show: &Show<'s>,
+    flow: &'s Flow<F>,
+    view: &View<'s>,
+    show: &Show<'s>,
 ) -> FlowModel<'s, PressOf<F>>
 where
     <F as StepFlow>::Own: From<<F as ShowFlow>::Press>,
 {
-    todo!()
+    let inner = flow.inner();
+    let strings = show.strings();
+    let at = inner.at();
+    let steps = inner.steps();
+    let place = steps.list.iter().position(|s| *s == at);
+    let number = Text::num(place.map_or(1, |n| n as u64 + 1));
+    let heading = if steps.known {
+        let of = Text::num(steps.list.len() as u64);
+        Shown::made(Text::fill(
+            strings.flow_step_count,
+            &[number.as_str(), of.as_str()],
+        ))
+    } else {
+        Shown::made(Text::fill(strings.flow_step_number, &[number.as_str()]))
+    };
+    let gate = |msg: FlowMsg<F::Step, F::Own>, press: PressOf<F>| {
+        offer::<PressOf<F>, F>(flow, &msg, press, view)
+    };
+    let words = FlowWords {
+        your_choices: Shown::plain(strings.flow_your_choices),
+        back: Shown::plain(strings.flow_back),
+        cancel: Shown::plain(strings.flow_cancel),
+    };
+    let step = Anchor {
+        scope: "flow step",
+        n: place.map_or(0, |n| u32::try_from(n).unwrap_or(u32::MAX)),
+    };
+    let mut model = FlowModel::new(
+        heading,
+        shown(inner.title(at, show)),
+        inner.card(view, show),
+        gate(FlowMsg::Back, FlowPress::Back),
+        width(inner.width(at)),
+        step,
+        words,
+    );
+    let choices = steps
+        .list
+        .iter()
+        .map(|&s| {
+            let answer = match inner.answer(s) {
+                Some(a) => shown(inner.choice(&a, show).0),
+                None => Shown::plain(strings.flow_not_chosen_yet),
+            };
+            ChoiceRow {
+                title: shown(inner.title(s, show)),
+                answer,
+                offered: gate(FlowMsg::Open(s), FlowPress::Open(s)),
+                current: s == at,
+                mono: false,
+            }
+        })
+        .collect();
+    model = model.with_choices(choices);
+    if let Some(under) = inner.under(view, show) {
+        model = model.with_under(under);
+    }
+    if inner.cancel() != CancelOffer::NotOffered {
+        model = model.with_cancel(gate(FlowMsg::Cancel, FlowPress::Cancel));
+    }
+    if let Some(loss) = flow.asking() {
+        let lost = Text::fill(strings.flow_cancel_loses, &[loss.0]);
+        let button = |label: &'static str, style: Style, press: PressOf<F>| ButtonModel {
+            label: Shown::plain(label),
+            style,
+            offered: Offered::Yes(press),
+            chosen: false,
+            icon: None,
+        };
+        model = model.with_asking(Box::new(DialogModel {
+            sheet: SheetModel {
+                head: None,
+                body: Content(vec![Block::Headline(Shown::made(lost))]),
+                foot: ButtonsModel::row(vec![
+                    button(strings.flow_keep_going, Style::Text, FlowPress::CancelNot),
+                    button(
+                        strings.flow_cancel_the_flow,
+                        Style::Filled,
+                        FlowPress::CancelSure,
+                    ),
+                ]),
+                beside: Some(FlowPress::CancelNot),
+                scroll: Anchor {
+                    scope: "flow asking",
+                    n: 0,
+                },
+            },
+            want: 0.0,
+        }));
+    }
+    if let Some(refusal) = flow.refused() {
+        model = model.with_refused(shown(refusal.words(show)));
+    }
+    model
+}
+
+/// A worded line as the kit's text, owned where the line is made.
+fn shown<'s>(line: Line) -> Shown<'s> {
+    match line {
+        Line::Fixed(text) => Shown::plain(text),
+        Line::Filled(text) => Shown::made(text),
+    }
+}
+
+/// The kernel's width as the template's.
+fn width(w: Width) -> flow::Width {
+    match w {
+        Width::Column => flow::Width::Column,
+        Width::Wide => flow::Width::Wide,
+        Width::Full => flow::Width::Full,
+    }
 }

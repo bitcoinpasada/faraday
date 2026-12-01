@@ -1563,6 +1563,7 @@ dependencies = [
  "faraday-port",
  "faraday-strings",
  "faraday-templates",
+ "faraday-text",
 ]
 
 [[package]]

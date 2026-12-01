@@ -1,0 +1,429 @@
+//! The step-flow runner and its fill, over a test flow of three steps.
+
+use faraday_app_test::{TestView, seen, with_show};
+use faraday_kernel::{
+    AtLock, Back, CancelOffer, Carried, CarryName, CarryValue, Ctx, Drawn, Effects, Ending,
+    Feature, Flow, FlowFx, FlowMsg, FlowRefusal, Holds, Line, Loss, Message, Notice, Public,
+    Refused, Show, StepFlow, Steps, View, Width, Worded, route,
+};
+use faraday_organisms::Pressed;
+use faraday_organisms::content::Content;
+use faraday_port::bytes::Bytes;
+
+use crate::flow::{ChoiceLine, FlowPress, ShowFlow};
+
+#[derive(Public, Copy, PartialEq, Eq)]
+enum Step {
+    A,
+    B,
+    C,
+}
+
+const ALL: [Step; 3] = [Step::A, Step::B, Step::C];
+
+#[derive(Message)]
+enum Own {
+    Go,
+    Skip,
+}
+
+#[derive(Message)]
+enum Out {
+    Ended(Ending),
+}
+
+impl From<Ending> for Out {
+    fn from(e: Ending) -> Out {
+        Out::Ended(e)
+    }
+}
+
+#[derive(Public, Copy, PartialEq, Eq)]
+struct Nope;
+
+impl Worded for Nope {
+    fn words(&self, _show: &Show<'_>) -> Line {
+        Line::Fixed("Not now")
+    }
+}
+
+impl Refused for Nope {}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Pressed)]
+enum Press {
+    Go,
+}
+
+impl From<Press> for Own {
+    fn from(_: Press) -> Own {
+        Own::Go
+    }
+}
+
+/// What a test sets before the flow starts, carried in as the next build's start reads it.
+#[derive(Public, Copy, PartialEq, Eq)]
+struct Setup(u8);
+
+const SETUP: CarryName = CarryName::new("test.setup", false, true);
+const MARK: CarryName = CarryName::new("test.mark", false, true);
+const RUNNING: u8 = 1;
+const STOP_AT_B: u8 = 2;
+const CANCEL_ASKS: u8 = 4;
+const CANCEL_NOT_OFFERED: u8 = 8;
+const FORWARD_BLOCKED: u8 = 16;
+const GO_DENIED: u8 = 32;
+
+impl CarryValue for Setup {
+    fn encode(&self) -> Bytes {
+        Bytes::new(vec![self.0])
+    }
+    fn decode(bytes: &[u8]) -> Option<Setup> {
+        bytes.first().map(|b| Setup(*b))
+    }
+}
+
+#[derive(Public, Copy, PartialEq, Eq)]
+struct Mark(u8);
+
+impl CarryValue for Mark {
+    fn encode(&self) -> Bytes {
+        Bytes::new(vec![self.0])
+    }
+    fn decode(bytes: &[u8]) -> Option<Mark> {
+        bytes.first().map(|b| Mark(*b))
+    }
+}
+
+struct Two {
+    at: usize,
+    setup: u8,
+    hides: u32,
+    notices: u32,
+    went: u32,
+    mark: u8,
+}
+
+impl Two {
+    fn on(&self, bit: u8) -> bool {
+        self.setup & bit != 0
+    }
+}
+
+impl AtLock for Two {
+    fn holds(&self) -> Holds {
+        Holds::NONE
+    }
+    fn hide(&mut self) {
+        self.hides += 1;
+    }
+    fn at_lock(&mut self) {
+        self.mark = 0;
+    }
+}
+
+impl StepFlow for Two {
+    type Step = Step;
+    type Own = Own;
+    type Out = Out;
+    type Refusal = Nope;
+    type Answer = u8;
+
+    fn steps(&self) -> Steps<Step> {
+        Steps {
+            list: ALL.to_vec(),
+            known: true,
+        }
+    }
+    fn at(&self) -> Step {
+        ALL[self.at]
+    }
+    fn answer(&self, s: Step) -> Option<u8> {
+        (s != Step::C).then_some(1)
+    }
+    fn back_stop(&self) -> Option<Step> {
+        self.on(STOP_AT_B).then_some(Step::B)
+    }
+    fn running(&self) -> bool {
+        self.on(RUNNING)
+    }
+    fn begun(&self) -> bool {
+        self.at > 0
+    }
+    fn cancel(&self) -> CancelOffer {
+        if self.on(CANCEL_NOT_OFFERED) {
+            CancelOffer::NotOffered
+        } else if self.on(CANCEL_ASKS) {
+            CancelOffer::Ask(Loss("the step's work"))
+        } else {
+            CancelOffer::Now
+        }
+    }
+    fn width(&self, _s: Step) -> Width {
+        Width::Column
+    }
+
+    fn start(carried: &mut Carried, _cx: &Ctx<'_>) -> (Two, FlowFx<Two>) {
+        let setup = carried.take::<Setup>(SETUP).map_or(0, |s| s.0);
+        let two = Two {
+            at: 0,
+            setup,
+            hides: 0,
+            notices: 0,
+            went: 0,
+            mark: 7,
+        };
+        (two, Effects::none())
+    }
+    fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<Two>, Nope> {
+        if self.on(FORWARD_BLOCKED) {
+            return Err(Nope);
+        }
+        if self.at + 1 == ALL.len() {
+            return Ok(Effects::none().out(Ending::Finished.into()));
+        }
+        self.at += 1;
+        Ok(Effects::none())
+    }
+    fn back(&mut self) -> Back {
+        if self.at == 0 {
+            return Back::Leave;
+        }
+        self.at -= 1;
+        Back::Stepped
+    }
+    fn open(&mut self, s: Step) -> bool {
+        match ALL.iter().position(|x| *x == s) {
+            Some(n) => {
+                self.at = n;
+                true
+            }
+            None => false,
+        }
+    }
+    fn own(&mut self, m: Own, _cx: &Ctx<'_>) -> FlowFx<Two> {
+        match m {
+            Own::Go => self.went += 1,
+            Own::Skip => self.at = 2,
+        }
+        Effects::none()
+    }
+    fn notice(&mut self, _n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<Two> {
+        self.notices += 1;
+        Effects::none()
+    }
+    fn refuses(&self, m: &Own, _view: &View<'_>) -> Option<Nope> {
+        (self.on(GO_DENIED) && matches!(m, Own::Go)).then_some(Nope)
+    }
+    fn cancelled(&mut self) -> Ending {
+        Ending::Cancelled
+    }
+    fn carry(&mut self, into: &mut Carried) {
+        into.put(MARK, &Mark(self.mark));
+    }
+}
+
+impl ShowFlow for Two {
+    type Press = Press;
+
+    fn title(&self, _s: Step, _show: &Show<'_>) -> Line {
+        Line::Fixed("A step")
+    }
+    fn choice(&self, _a: &u8, _show: &Show<'_>) -> ChoiceLine {
+        ChoiceLine(Line::Fixed("Chosen"))
+    }
+    fn card<'s>(
+        &'s self,
+        _view: &View<'s>,
+        _show: &Show<'s>,
+    ) -> Content<'s, FlowPress<Step, Press>> {
+        Content(Vec::new())
+    }
+}
+
+type Msg = FlowMsg<Step, Own>;
+
+fn started(setup: u8) -> Flow<Two> {
+    let tv = TestView::device();
+    let cx = tv.ctx();
+    let mut carried = Carried::empty();
+    carried.put(SETUP, &Setup(setup));
+    <Two as Feature>::start(&mut carried, &cx).0
+}
+
+/// One message through `route`: the flow's effects seen, and how many notes and outs.
+fn sent(flow: &mut Flow<Two>, msg: Msg) -> (usize, Vec<Ending>) {
+    let tv = TestView::device();
+    let cx = tv.ctx();
+    let s = seen(route::<Two>(flow, msg, &cx));
+    let ends = s.outs.into_iter().map(|Out::Ended(e)| e).collect();
+    (s.notes.len(), ends)
+}
+
+fn at(flow: &Flow<Two>) -> Step {
+    flow.inner().at()
+}
+
+/// Invariant: A step flow that moves to another step takes any secret its old step showed off the screen at once, whether the person pressed Forward or an answer moved it on.
+/// Regression: The runner stopped calling `hide` when the step changed.
+/// Owner: app
+#[test]
+fn a_step_that_changes_hides_what_the_old_one_showed() {
+    let mut flow = started(0);
+    assert!(sent(&mut flow, FlowMsg::Forward).1.is_empty());
+    assert_eq!(at(&flow), Step::B);
+    assert_eq!(flow.inner().hides, 1);
+    sent(&mut flow, FlowMsg::Own(Own::Skip));
+    assert_eq!(at(&flow), Step::C);
+    assert_eq!(flow.inner().hides, 2);
+    sent(&mut flow, FlowMsg::Own(Own::Go));
+    assert_eq!(flow.inner().went, 1);
+    assert_eq!(flow.inner().hides, 2);
+}
+
+/// Invariant: Back and Open while the step is working are refused with one note and change nothing, and Back to a step before the back stop is refused the same way.
+/// Regression: The runner's refusal of Back and Open was dropped, so a press went to the flow.
+/// Owner: app
+#[test]
+fn a_refused_press_gives_one_note_and_changes_nothing() {
+    let mut running = started(RUNNING);
+    assert!(sent(&mut running, FlowMsg::Forward).1.is_empty());
+    for msg in [FlowMsg::Back, FlowMsg::Open(Step::A), FlowMsg::Cancel] {
+        let (notes, ends) = sent(&mut running, msg);
+        assert_eq!((notes, ends.len()), (1, 0));
+        assert_eq!(at(&running), Step::B);
+    }
+    let mut stopped = started(STOP_AT_B);
+    sent(&mut stopped, FlowMsg::Forward);
+    sent(&mut stopped, FlowMsg::Forward);
+    assert_eq!(at(&stopped), Step::C);
+    assert_eq!(sent(&mut stopped, FlowMsg::Back).0, 1);
+    assert_eq!(sent(&mut stopped, FlowMsg::Open(Step::B)).0, 1);
+    assert_eq!(sent(&mut stopped, FlowMsg::Open(Step::A)).0, 1);
+    assert_eq!(at(&stopped), Step::C);
+}
+
+/// Invariant: A flow's own refusal of one of its messages gives one note and the flow does not see the message.
+/// Regression: The runner answered `refuses` with nothing, so the flow's own gate was skipped.
+/// Owner: app
+#[test]
+fn the_flows_own_refusal_stops_its_message() {
+    let mut flow = started(GO_DENIED);
+    assert_eq!(sent(&mut flow, FlowMsg::Own(Own::Go)).0, 1);
+    assert_eq!(flow.inner().went, 0);
+    assert_eq!(sent(&mut flow, FlowMsg::Own(Own::Skip)).0, 0);
+}
+
+/// Invariant: A Forward the step refuses stays where it is and its refusal stays at the foot until the next press.
+/// Regression: The runner dropped the refusal from `forward`, or kept it past the next message.
+/// Owner: app
+#[test]
+fn a_refused_forward_shows_at_the_foot_until_the_next_press() {
+    let mut flow = started(FORWARD_BLOCKED);
+    assert_eq!(sent(&mut flow, FlowMsg::Forward).0, 0);
+    assert_eq!(at(&flow), Step::A);
+    assert!(flow.refused().is_some());
+    sent(&mut flow, FlowMsg::Own(Own::Go));
+    assert!(flow.refused().is_none());
+}
+
+/// Invariant: Back from the first step leaves the flow, and a step Back left is the one the mouse's forward button opens again.
+/// Regression: The runner ended the flow at Back from any step, or forgot the step Back left.
+/// Owner: app
+#[test]
+fn back_leaves_from_the_first_step_and_forward_again_reopens() {
+    let mut flow = started(0);
+    assert_eq!(sent(&mut flow, FlowMsg::Back).1, vec![Ending::Left]);
+    sent(&mut flow, FlowMsg::Forward);
+    sent(&mut flow, FlowMsg::Forward);
+    assert_eq!(at(&flow), Step::C);
+    sent(&mut flow, FlowMsg::Back);
+    assert_eq!(at(&flow), Step::B);
+    assert_eq!(flow.again(), Some(Step::C));
+    sent(&mut flow, FlowMsg::ForwardAgain);
+    assert_eq!(at(&flow), Step::C);
+    assert_eq!(flow.again(), None);
+}
+
+/// Invariant: Cancel ends the flow at once where it asks nothing, waits for the person's answer where it asks, and is refused where the flow offers none.
+/// Regression: The runner ended the flow at Cancel without asking, or at Keep going.
+/// Owner: app
+#[test]
+fn cancel_asks_where_the_flow_asks() {
+    let mut now = started(0);
+    assert_eq!(sent(&mut now, FlowMsg::Cancel).1, vec![Ending::Cancelled]);
+
+    let mut asks = started(CANCEL_ASKS);
+    assert!(sent(&mut asks, FlowMsg::Cancel).1.is_empty());
+    assert!(asks.asking().is_some());
+    assert!(sent(&mut asks, FlowMsg::CancelNot).1.is_empty());
+    assert!(asks.asking().is_none());
+    sent(&mut asks, FlowMsg::Cancel);
+    assert_eq!(
+        sent(&mut asks, FlowMsg::CancelSure).1,
+        vec![Ending::Cancelled]
+    );
+    assert!(asks.asking().is_none());
+
+    let mut none = started(CANCEL_NOT_OFFERED);
+    assert_eq!(sent(&mut none, FlowMsg::Cancel).0, 1);
+}
+
+/// Invariant: Every notice reaches the flow, and a notice that the flow's pages were left or that secrets must go takes its secrets off the screen.
+/// Regression: The blanket impl answered notices with nothing, or hid only at a step change.
+/// Owner: app
+#[test]
+fn notices_reach_the_flow_and_left_hides() {
+    let mut flow = started(0);
+    let tv = TestView::device();
+    let cx = tv.ctx();
+    let _ = <Two as Feature>::notice(&mut flow, &Notice::LockStopped, &cx);
+    assert_eq!((flow.inner().notices, flow.inner().hides), (1, 0));
+    let _ = <Two as Feature>::notice(&mut flow, &Notice::Left, &cx);
+    let _ = <Two as Feature>::notice(&mut flow, &Notice::Hide, &cx);
+    assert_eq!((flow.inner().notices, flow.inner().hides), (3, 2));
+}
+
+/// Invariant: At a lock a flow carries only what its own `carry` puts in, and the wipe leaves nothing of it in the state.
+/// Regression: The blanket impl's `carry` put nothing in, or `at_lock` did not reach the flow's state.
+/// Owner: app
+#[test]
+fn a_lock_carries_what_the_flow_says_and_wipes_the_rest() {
+    let mut flow = started(0);
+    let mut into = Carried::empty();
+    <Two as Feature>::carry(&mut flow, &mut into);
+    assert_eq!(into.take::<Mark>(MARK), Some(Mark(7)));
+    assert_eq!(into.take::<Mark>(MARK), None);
+    flow.at_lock();
+    assert_eq!(flow.inner().mark, 0);
+}
+
+/// Invariant: A flow's messages are logged under their own names, and a press on a step's row opens that step.
+/// Regression: A press on a step's row was turned into a Forward.
+/// Owner: app
+#[test]
+fn presses_become_the_messages_they_name() {
+    let open: Msg = FlowPress::<Step, Press>::Open(Step::B).into();
+    assert!(matches!(open, FlowMsg::Open(Step::B)));
+    assert_eq!(open.kind(), "flow.Open");
+    let own: Msg = FlowPress::<Step, Press>::Own(Press::Go).into();
+    assert!(matches!(own, FlowMsg::Own(Own::Go)));
+}
+
+/// Invariant: A step flow in each of its states, one with the Cancel dialog asking and one with a refusal at the foot, is filled into the template and its refusals are worded.
+/// Regression: The fill read a step or a refusal the flow does not hold, and failed.
+/// Owner: app
+#[test]
+fn a_flow_is_filled_for_its_current_step() {
+    let mut flow = started(CANCEL_ASKS);
+    sent(&mut flow, FlowMsg::Forward);
+    sent(&mut flow, FlowMsg::Cancel);
+    let tv = TestView::device();
+    tv.showing(|view, show| drop(crate::flow::fill(&flow, view, show)));
+    with_show(|show| {
+        assert!(matches!(
+            FlowRefusal::<Nope>::BackStop.words(show),
+            Line::Fixed(_)
+        ));
+    });
+    assert_eq!(FlowRefusal::Own(Nope).drawn(), Drawn::Dimmed);
+}

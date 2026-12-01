@@ -19,3 +19,6 @@ pub use flow::{ChoiceLine, FlowPress, PressOf, ShowFlow, fill};
 pub use help::{busy, line, offer, pass_model, refused};
 pub use screen::{Drawn, ScreenModel, draw};
 pub use stages::{Page, Present};
+
+#[cfg(test)]
+mod tests;

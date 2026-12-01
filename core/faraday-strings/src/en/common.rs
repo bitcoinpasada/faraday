@@ -1534,6 +1534,16 @@ macro_rules! words_common {
     storage_answer_rename: "an answer that is not a rename",
     /// The note after a lock whose carry could not be kept: what the scope carried is lost.
     lock_keep_lost: "What the lock carried over was lost.",
+    /// Back button of a step flow's page.
+    flow_back: "Back",
+    /// Headline of a step flow's Cancel dialog. `{}`: what the cancel loses.
+    flow_cancel_loses: "Cancel and lose {}?",
+    /// The note when a step flow's Back, Open or Cancel is pressed while its step is working.
+    flow_refused_running: "Wait until this step is done",
+    /// The note when a step flow's Back or Open would reach a step it cannot return to.
+    flow_refused_back_stop: "This step cannot be reopened",
+    /// The note when a step flow's Cancel is pressed where the flow offers none.
+    flow_refused_not_offered: "This cannot be cancelled",
         }
     };
 }

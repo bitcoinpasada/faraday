@@ -63,11 +63,29 @@ pub type FlowFx<F> =
 
 impl<S: Public, M: Message> Message for FlowMsg<S, M> {
     fn kind(&self) -> &'static str {
-        todo!()
+        match self {
+            FlowMsg::Forward => "flow.Forward",
+            FlowMsg::Back => "flow.Back",
+            FlowMsg::ForwardAgain => "flow.ForwardAgain",
+            FlowMsg::Open(_) => "flow.Open",
+            FlowMsg::Cancel => "flow.Cancel",
+            FlowMsg::CancelSure => "flow.CancelSure",
+            FlowMsg::CancelNot => "flow.CancelNot",
+            FlowMsg::Own(m) => m.kind(),
+        }
     }
 
     fn public(&self) -> Option<&dyn core::fmt::Debug> {
-        todo!()
+        match self {
+            FlowMsg::Forward => Some(&"Forward"),
+            FlowMsg::Back => Some(&"Back"),
+            FlowMsg::ForwardAgain => Some(&"ForwardAgain"),
+            FlowMsg::Open(s) => Some(s),
+            FlowMsg::Cancel => Some(&"Cancel"),
+            FlowMsg::CancelSure => Some(&"CancelSure"),
+            FlowMsg::CancelNot => Some(&"CancelNot"),
+            FlowMsg::Own(m) => m.public(),
+        }
     }
 }
 
@@ -124,14 +142,22 @@ pub enum FlowRefusal<R: Refused> {
 }
 
 impl<R: Refused> Worded for FlowRefusal<R> {
-    fn words(&self, _show: &crate::cx::Show<'_>) -> Line {
-        todo!()
+    fn words(&self, show: &crate::cx::Show<'_>) -> Line {
+        match self {
+            FlowRefusal::Running => Line::Fixed(show.strings().flow_refused_running),
+            FlowRefusal::BackStop => Line::Fixed(show.strings().flow_refused_back_stop),
+            FlowRefusal::NotOffered => Line::Fixed(show.strings().flow_refused_not_offered),
+            FlowRefusal::Own(r) => r.words(show),
+        }
     }
 }
 
 impl<R: Refused> Refused for FlowRefusal<R> {
     fn drawn(&self) -> Drawn {
-        todo!()
+        match self {
+            FlowRefusal::Running | FlowRefusal::BackStop | FlowRefusal::NotOffered => Drawn::Dimmed,
+            FlowRefusal::Own(r) => r.drawn(),
+        }
     }
 }
 
@@ -154,27 +180,147 @@ impl<F: StepFlow> Feature for F {
     }
 
     fn update(
-        _state: &mut Self::State,
-        _msg: Self::Msg,
-        _cx: &Ctx<'_>,
+        state: &mut Self::State,
+        msg: Self::Msg,
+        cx: &Ctx<'_>,
     ) -> Effects<Self::Msg, Self::Out> {
-        todo!()
+        state.refused = None;
+        let before = state.inner.at();
+        let fx = match msg {
+            FlowMsg::Forward => {
+                state.again = None;
+                match state.inner.forward(cx) {
+                    Ok(fx) => fx,
+                    Err(refusal) => {
+                        state.refused = Some(refusal);
+                        Effects::none()
+                    }
+                }
+            }
+            FlowMsg::Back => match state.inner.back() {
+                Back::Stepped => {
+                    state.again = Some(before);
+                    Effects::none()
+                }
+                Back::Leave => Effects::none().out(Ending::Left.into()),
+            },
+            FlowMsg::ForwardAgain => match state.again.take() {
+                Some(step) => {
+                    state.inner.open(step);
+                    Effects::none()
+                }
+                None => Effects::none(),
+            },
+            FlowMsg::Open(step) => {
+                state.again = None;
+                state.inner.open(step);
+                Effects::none()
+            }
+            FlowMsg::Cancel => match state.inner.cancel() {
+                CancelOffer::Now => Effects::none().out(state.inner.cancelled().into()),
+                CancelOffer::Ask(loss) => {
+                    state.asking = Some(loss);
+                    Effects::none()
+                }
+                CancelOffer::NotOffered => Effects::none(),
+            },
+            FlowMsg::CancelSure => match state.asking.take() {
+                Some(_) => Effects::none().out(state.inner.cancelled().into()),
+                None => Effects::none(),
+            },
+            FlowMsg::CancelNot => {
+                state.asking = None;
+                Effects::none()
+            }
+            FlowMsg::Own(own) => {
+                state.again = None;
+                state.inner.own(own, cx)
+            }
+        };
+        if state.inner.at() != before {
+            state.inner.hide();
+        }
+        fx
     }
 
     fn notice(
-        _state: &mut Self::State,
-        _notice: &Notice<'_>,
-        _cx: &Ctx<'_>,
+        state: &mut Self::State,
+        notice: &Notice<'_>,
+        cx: &Ctx<'_>,
     ) -> Effects<Self::Msg, Self::Out> {
-        todo!()
+        let before = state.inner.at();
+        let fx = state.inner.notice(notice, cx);
+        match notice {
+            Notice::Left | Notice::Hide => state.inner.hide(),
+            Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {
+                if state.inner.at() != before {
+                    state.inner.hide();
+                }
+            }
+        }
+        fx
     }
 
-    fn refuses(_state: &Self::State, _msg: &Self::Msg, _view: &View<'_>) -> Option<Self::Refusal> {
-        todo!()
+    fn refuses(state: &Self::State, msg: &Self::Msg, view: &View<'_>) -> Option<Self::Refusal> {
+        let inner = &state.inner;
+        match msg {
+            FlowMsg::Forward | FlowMsg::CancelSure | FlowMsg::CancelNot => None,
+            FlowMsg::Back => {
+                if inner.running() {
+                    return Some(FlowRefusal::Running);
+                }
+                let steps = inner.steps().list;
+                let here = steps.iter().position(|s| *s == inner.at())?;
+                match here.checked_sub(1) {
+                    Some(target) => reaches(inner, &steps, target).err(),
+                    None => inner.back_stop().map(|_| FlowRefusal::BackStop),
+                }
+            }
+            FlowMsg::ForwardAgain => {
+                let step = state.again?;
+                refuse_open(inner, step)
+            }
+            FlowMsg::Open(step) => refuse_open(inner, *step),
+            FlowMsg::Cancel => {
+                if inner.running() {
+                    Some(FlowRefusal::Running)
+                } else if inner.cancel() == CancelOffer::NotOffered {
+                    Some(FlowRefusal::NotOffered)
+                } else {
+                    None
+                }
+            }
+            FlowMsg::Own(own) => inner.refuses(own, view).map(FlowRefusal::Own),
+        }
     }
 
-    fn carry(_state: &mut Self::State, _into: &mut Carried) {
-        todo!()
+    fn carry(state: &mut Self::State, into: &mut Carried) {
+        state.inner.carry(into);
+    }
+}
+
+/// Open and ForwardAgain: refused while the step runs and to the back stop or before.
+fn refuse_open<F: StepFlow>(inner: &F, step: F::Step) -> Option<FlowRefusal<F::Refusal>> {
+    if inner.running() {
+        return Some(FlowRefusal::Running);
+    }
+    let steps = inner.steps().list;
+    let target = steps.iter().position(|s| *s == step)?;
+    reaches(inner, &steps, target).err()
+}
+
+/// Whether Back or Open may reach the step at `target`: not at or before the back stop.
+fn reaches<F: StepFlow>(
+    inner: &F,
+    steps: &[F::Step],
+    target: usize,
+) -> Result<(), FlowRefusal<F::Refusal>> {
+    let stop = inner
+        .back_stop()
+        .and_then(|stop| steps.iter().position(|s| *s == stop));
+    match stop {
+        Some(stop) if target <= stop => Err(FlowRefusal::BackStop),
+        Some(_) | None => Ok(()),
     }
 }
 
