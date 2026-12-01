@@ -31,5 +31,5 @@ pub use public::{public_kind, unknown_kind};
 pub use secret::{
     bare_xprv, is_compact_text, message_secret_kind, on_a_word_list, secret_kind, secret_text_kind,
 };
-pub use state::{Fed, Note, State, TOO_FINE_PASSES, TOO_FINE_TENTHS, Whole, Why};
+pub use state::{Fed, Note, Pasted, State, TOO_FINE_PASSES, TOO_FINE_TENTHS, Whole, Why};
 pub use update::{Msg, Press, Read, update};

@@ -120,7 +120,15 @@ impl Present for Scan {
                     state: line,
                     parts: read.parts_read(),
                     card: None,
-                    foot: vec![on(EN.scan_cancel, Style::Outlined, Press::Cancel)],
+                    foot: {
+                        let mut foot = Vec::new();
+                        // Paste only where the shell has a clipboard.
+                        if state.pastes() && view.facts.abilities.clipboard {
+                            foot.push(on(EN.scan_paste, Style::Outlined, Press::Paste));
+                        }
+                        foot.push(on(EN.scan_cancel, Style::Outlined, Press::Cancel));
+                        foot
+                    },
                 })
             }
         }

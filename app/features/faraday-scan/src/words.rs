@@ -6,7 +6,7 @@ use faraday_qr::bbqr::{Error as Bbqr, Malformed};
 use faraday_qr::registry;
 use faraday_qr::specter::Fault;
 use faraday_qr::{Refusal, envelope};
-use faraday_scan_part::{Fact, Kind, Note, Progress, Way, Which, Why};
+use faraday_scan_part::{Fact, Kind, Note, Pasted, Progress, Way, Which, Why};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
@@ -17,6 +17,7 @@ pub fn note(note: &Note, s: &'static Strings) -> Text {
         Note::NewUr => Text::of(s.ur_feed_new_qr),
         Note::Refused(why) => why_text(why, s),
         Note::TooFine => Text::of(s.storage_event_too_fine),
+        Note::NothingToPaste => Text::of(s.pasted_nothing),
     }
 }
 
@@ -51,6 +52,12 @@ pub fn why_text(why: &Why, s: &'static Strings) -> Text {
         Why::UrUnknown(t) => Text::fill(s.read_code_ur_unknown, &[t]),
         Why::Registry(e) => registry_text(e, s),
         Why::NotHere(kind) => not_here(*kind, s),
+        Why::Pasted(p) => Text::of(match p {
+            Pasted::Words => s.pasted_words,
+            Pasted::PrivateKey => s.pasted_private_key,
+            Pasted::SeedQr => s.pasted_seedqr,
+            Pasted::Share => s.pasted_share,
+        }),
     }
 }
 

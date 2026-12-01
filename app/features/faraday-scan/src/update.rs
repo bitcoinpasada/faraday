@@ -1,4 +1,5 @@
 use faraday_kernel::{Carried, Ctx, Effects, Facts, Feature, Notice, Public, ScanFor, View};
+use faraday_port::ask::Clipboard;
 use faraday_port::bytes::Bytes;
 use faraday_scan_part::{Around, Fed, asked};
 use faraday_text::secret::SecretText;
@@ -10,6 +11,22 @@ fn stick_in(facts: &Facts) -> bool {
     facts.sticks.attached || !facts.sticks.listed.is_empty()
 }
 
+/// What a scan took in: a code the decoder read, or the clipboard's text.
+enum Input {
+    Code(Bytes),
+    Pasted(Bytes),
+}
+
+/// Paste: where the shell has a clipboard and the scan is not a copy check, the clipboard is
+/// asked for; its answer comes back with this ticket.
+fn paste(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    if !cx.view.facts.abilities.clipboard || !state.pastes() {
+        return Effects::none();
+    }
+    let ticket = state.pasting.begin();
+    Effects::none().ask(Clipboard, ticket, Msg::Pasted)
+}
+
 /// One press on the sheet. The part decides the eye, a way over and Scan again; what the part
 /// gives up (a way taken, a scan to begin again) leaves here.
 fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
@@ -17,8 +34,11 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::Eye => Some(faraday_scan_part::Press::Eye),
         Press::Go(i) => Some(faraday_scan_part::Press::Go(i)),
         Press::Again => Some(faraday_scan_part::Press::Again),
-        Press::Cancel => None,
+        Press::Cancel | Press::Paste => None,
     };
+    if press == Press::Paste {
+        return paste(state, cx);
+    }
     let Some(own) = own else {
         state.end();
         return Effects::none().out(Out::Camera(false));
@@ -78,7 +98,7 @@ impl Feature for Scan {
                 let Some(ask) = state.ask.filter(|_| state.stream == Some(stream)) else {
                     return Effects::none();
                 };
-                code_read(state, ask, code, cx)
+                code_read(state, ask, Input::Code(code), cx)
             }
             Msg::Pass {
                 stream,
@@ -97,6 +117,15 @@ impl Feature for Scan {
                 Effects::none()
             }
             Msg::Press(press) => pressed(state, press, cx),
+            Msg::Pasted(ticket, answer) => {
+                // A late answer, or one of a scan that has ended, is dropped.
+                let Some(ask) = state.ask.filter(|_| state.pasting.take(ticket)) else {
+                    return Effects::none();
+                };
+                // A clipboard that gave nothing is a clipboard with nothing in it.
+                let text = answer.map_or_else(|_| Bytes::new(Vec::new()), |t| Bytes::new(t.as_str().as_bytes().to_vec()));
+                code_read(state, ask, Input::Pasted(text), cx)
+            }
         }
     }
 
@@ -116,7 +145,7 @@ impl Feature for Scan {
             Press::Again => {
                 (state.part.card().is_some() && stick_in(facts)).then_some(Refusal::StickIn)
             }
-            Press::Eye | Press::Cancel => None,
+            Press::Eye | Press::Cancel | Press::Paste => None,
         }
     }
 }
@@ -125,13 +154,11 @@ impl Feature for Scan {
 /// the ask takes goes to the parent as text and the camera goes off, one it does not take is
 /// shown as the read card with the camera off, and a part or a refusal leaves the camera on
 /// with the line the part keeps.
-fn code_read(
-    state: &mut State,
-    ask: ScanFor,
-    code: faraday_port::bytes::Bytes,
-    cx: &Ctx<'_>,
-) -> Effects<Msg, Out> {
-    let msg = faraday_scan_part::Msg::Code { code, ask };
+fn code_read(state: &mut State, ask: ScanFor, input: Input, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let msg = match input {
+        Input::Code(code) => faraday_scan_part::Msg::Code { code, ask },
+        Input::Pasted(text) => faraday_scan_part::Msg::Paste { text, ask },
+    };
     let _ = faraday_scan_part::update(&mut state.part, msg, cx);
     match state.part.take_fed() {
         Some(Fed::Whole(whole)) => {

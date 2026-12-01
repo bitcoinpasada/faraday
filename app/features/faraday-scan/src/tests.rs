@@ -269,3 +269,47 @@ fn the_cards_presses_take_a_way_scan_again_or_end_the_scan() {
         <Scan as Feature>::refuses(&s, &Msg::Press(Press::Go(0)), &cx.view).is_none()
     );
 }
+
+/// Invariant: Paste asks the clipboard only where the shell has one and the scan is not a copy check; its answer is read as a code of the scan, and an answer of an earlier Paste, or one after the scan ended, is dropped.
+/// Regression: Paste is offered or asked with no clipboard, or a late clipboard answer is taken by a scan it was not asked for.
+/// Owner: app
+#[test]
+fn paste_asks_the_clipboard_and_takes_only_its_own_answer() {
+    let demo = TestView::demo().with_selftest_passed();
+    let cx = demo.ctx();
+    let ask = |state: &mut State, press: Press| {
+        seen(<Scan as Feature>::update(state, Msg::Press(press), &cx))
+    };
+    // A copy check never pastes; no clipboard, no ask.
+    let mut s = started(&demo);
+    let _ = send(&mut s, &demo, Msg::Ask(ScanFor::Text));
+    assert!(ask(&mut s, Press::Paste).asks.is_empty());
+    let device = TestView::device().with_selftest_passed();
+    let mut bare = started(&device);
+    let _ = send(&mut bare, &device, Msg::Ask(ScanFor::Any));
+    let dcx = device.ctx();
+    let none = seen(<Scan as Feature>::update(
+        &mut bare,
+        Msg::Press(Press::Paste),
+        &dcx,
+    ));
+    assert!(none.asks.is_empty());
+    // With a clipboard the first ask is answered; the second answer of the same ticket is late.
+    let mut s = started(&demo);
+    let _ = send(&mut s, &demo, Msg::Ask(ScanFor::Key));
+    let mut first = ask(&mut s, Press::Paste);
+    assert_eq!(first.asks.len(), 1);
+    let first = first.asks.remove(0);
+    let msg = faraday_app_test::answer(
+        first,
+        faraday_port::Answer::Clipboard(Ok(SecretText::of(WORDS))),
+    );
+    let Msg::Pasted(ticket, text) = msg else {
+        panic!("the clipboard's answer is Pasted");
+    };
+    let outs = send(&mut s, &demo, Msg::Pasted(ticket, text));
+    assert_eq!(read_text(&outs), Some(WORDS));
+    // The scan is over: the same ticket's answer, again, is late.
+    let late = Msg::Pasted(ticket, Ok(SecretText::of(WORDS)));
+    assert!(send(&mut s, &demo, late).is_empty());
+}

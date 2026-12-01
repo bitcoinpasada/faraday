@@ -1,4 +1,4 @@
-use faraday_kernel::{Message, ScanFor};
+use faraday_kernel::{Message, ScanFor, Ticket};
 use faraday_port::AskId;
 use faraday_port::bytes::Bytes;
 use faraday_scan_part::{Gone, Kind};
@@ -23,6 +23,9 @@ pub enum Msg {
         stream: AskId,
         code: Bytes,
     },
+    /// The clipboard's answer to Paste, of the ticket that asked: the text, or why there is none.
+    #[withheld]
+    Pasted(Ticket, Result<SecretText, faraday_port::Failure>),
     /// What one scan pass of a stream saw of a code (`CameraFact::Seen`): it read, it looked at
     /// the whole frame, and how fine the modules were in tenths of a pixel.
     #[withheld]
@@ -68,4 +71,6 @@ pub enum Press {
     Again,
     /// Cancel or Done: the scan ends and the camera goes off.
     Cancel,
+    /// Paste: the clipboard's text is read as a code (where the shell has a clipboard).
+    Paste,
 }

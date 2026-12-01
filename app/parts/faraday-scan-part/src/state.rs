@@ -11,7 +11,7 @@ use faraday_qr::{Refusal, Step};
 
 use crate::card::{Card, Gone};
 use crate::parts::{self, Parts, Progress, UrFed, UrWhy, Which};
-use crate::{Kind, message_secret_kind, public_kind, secret_kind};
+use crate::{Kind, message_secret_kind, on_a_word_list, public_kind, secret_kind};
 
 /// Passes in a row that see a code too fine to read before the sheet says so.
 pub const TOO_FINE_PASSES: u32 = 3;
@@ -38,6 +38,21 @@ pub enum Why {
     Registry(faraday_qr::registry::Error),
     /// A code of this kind is not used here ("A transaction to sign · not used here").
     NotHere(Kind),
+    /// Text pasted that holds a secret: named, never taken.
+    Pasted(Pasted),
+}
+
+/// The secret a pasted text holds (`main`'s `pasted_secret`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pasted {
+    /// A seed's words, of any list Faraday reads, checksum or not.
+    Words,
+    /// A private key: an xprv, a silent payments spend key, a WIF.
+    PrivateKey,
+    /// A SeedQR's digits.
+    SeedQr,
+    /// A codex32 string or a SLIP-39 share.
+    Share,
 }
 
 /// The last thing worth saying about what was read.
@@ -51,6 +66,8 @@ pub enum Note {
     Refused(Why),
     /// A code in view for several passes of the whole frame, too fine for the camera.
     TooFine,
+    /// Paste found nothing to paste.
+    NothingToPaste,
 }
 
 /// A whole code, once its parts are together: what it is, its name when it brought one, its
@@ -412,6 +429,38 @@ impl State {
         })
     }
 
+    /// Costs what [`Self::feed`] costs and what `secret_text` and `seed_in_code` cost. The
+    /// clipboard's text, asked for by Paste: nothing says so; a secret is refused and named
+    /// (`main`'s `pasted_secret`, `docs/QR.md` §8 item 5); anything else goes where a QR the
+    /// camera read goes. A scan that loads a seed (`Key`, `Any`) takes a seed's own forms as
+    /// typed or scanned (F75), refusing only a private key; its words go on as one space
+    /// between each, in lower case.
+    pub fn paste(&mut self, c: &Compute, ask: ScanFor, text: &[u8]) -> Fed {
+        let raw = Text::from_utf8_lossy(text);
+        let t = raw.trim();
+        if t.is_empty() {
+            self.note = Some(Note::NothingToPaste);
+            return Fed::Waiting;
+        }
+        let seeds = matches!(ask, ScanFor::Key | ScanFor::Any);
+        if let Some(why) = pasted_secret(c, t, seeds) {
+            return self.refuse(Why::Pasted(why));
+        }
+        self.note = None;
+        if seeds && t.contains(char::is_whitespace) {
+            let lower = Text::lowercase(t);
+            if let Some(words) = faraday_intake::seed_in_code(c, lower.as_bytes()) {
+                return self.feed(c, ask, words.as_bytes());
+            }
+        }
+        // A text that reads as a signed message is taken as pasted: it may end in the white
+        // space the trim drops, and that was signed.
+        if faraday_secrets::classify(c, "", text) == faraday_kernel::session::FileKind::Message {
+            return self.feed(c, ask, text);
+        }
+        self.feed(c, ask, t.as_bytes())
+    }
+
     fn refuse(&mut self, why: Why) -> Fed {
         self.note = Some(Note::Refused(why.clone()));
         Fed::Refused(why)
@@ -424,6 +473,39 @@ fn secret_of(c: &Compute, how: Secrets, code: &[u8]) -> Option<Kind> {
         Secrets::Message => message_secret_kind(c, code),
         Secrets::Named | Secrets::Routed | Secrets::Whole => secret_kind(c, code),
     }
+}
+
+/// Costs a codex32 and a SLIP-39 parse and a WIF's checksum. The secret a pasted text holds: a
+/// seed's words, a SeedQR's digits, an extended private key, a WIF, a codex32 string or a SLIP-39
+/// share. A scan that loads a seed (`seeds`) refuses only a private key.
+fn pasted_secret(c: &Compute, text: &str, seeds: bool) -> Option<Pasted> {
+    let t = text.trim();
+    let words: Vec<&str> = t.split_whitespace().collect();
+    if !seeds && matches!(words.len(), 12 | 15 | 18 | 21 | 24) && on_a_word_list(&words).is_some() {
+        return Some(Pasted::Words);
+    }
+    match faraday_intake::secret_text(c, t) {
+        Some(faraday_intake::TextSecret::Words) if !seeds => return Some(Pasted::Words),
+        Some(
+            faraday_intake::TextSecret::ExtendedPrivateKey
+            | faraday_intake::TextSecret::SilentSpendKey
+            | faraday_intake::TextSecret::Wif,
+        ) => return Some(Pasted::PrivateKey),
+        _ => {}
+    }
+    if faraday_keys::identity::is_wif(t) {
+        return Some(Pasted::PrivateKey);
+    }
+    if seeds {
+        return None;
+    }
+    if matches!(t.len(), 48 | 96) && t.bytes().all(|b| b.is_ascii_digit()) {
+        return Some(Pasted::SeedQr);
+    }
+    let lower = Text::lowercase(t);
+    (faraday_bip::codex32::Codex32::parse(&lower).is_ok()
+        || faraday_bip::slip39::Share::parse(&lower).is_ok())
+    .then_some(Pasted::Share)
 }
 
 /// A PSBT in its binary form.

@@ -32,6 +32,13 @@ pub enum Msg {
         code: Bytes,
         ask: ScanFor,
     },
+    /// The clipboard's text, which Paste asked for, for a scan asked for `ask`. Withheld: it may
+    /// be a seed.
+    #[withheld]
+    Paste {
+        text: Bytes,
+        ask: ScanFor,
+    },
     /// What one scan pass saw of a code: it read, it looked at the whole frame, and how fine the
     /// modules were in tenths of a pixel.
     Pass {
@@ -58,6 +65,10 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
         Msg::End => state.end(),
         Msg::Code { code, ask } => {
             let fed = state.feed(cx.compute, ask, code.expose());
+            state.fed = Some(fed);
+        }
+        Msg::Paste { text, ask } => {
+            let fed = state.paste(cx.compute, ask, text.expose());
             state.fed = Some(fed);
         }
         Msg::Pass {

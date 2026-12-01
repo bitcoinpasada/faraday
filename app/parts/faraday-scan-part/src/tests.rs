@@ -10,7 +10,7 @@ use faraday_qr::{Refusal, specter};
 use faraday_secrets::{SecretKind, TextCheck};
 
 use crate::{
-    Around, Fed, Kind, Msg, Note, Press, State, VaultWay, Way, Which, Whole, Why, secret_kind,
+    Around, Fed, Kind, Msg, Note, Pasted, Press, State, VaultWay, Way, Which, Whole, Why, secret_kind,
     update,
 };
 
@@ -512,4 +512,39 @@ fn a_file_with_secret_text_beside_it_is_named_not_carded() {
         whole(feed(&mut s, ScanFor::Any, key)).kind(),
         Kind::AccountKey
     );
+}
+
+fn pasted(s: &mut State, ask: ScanFor, text: &str) -> Fed {
+    s.paste(test_compute(), ask, text.as_bytes())
+}
+
+/// Invariant: Paste says nothing when the clipboard is empty; refuses and names a seed's words, a SeedQR, a private key and a share on a scan that loads no seed, and only a private key on one that does; a seed pasted as words in capitals and with extra white space is taken as scanned words.
+/// Regression: A pasted seed reaches a flow that takes none, or a scanner that loads a seed refuses the words a person pasted.
+/// Owner: app
+#[test]
+fn paste_refuses_a_secret_by_name_and_takes_a_seed_where_one_is_loaded() {
+    let mut s = State::new();
+    assert!(matches!(pasted(&mut s, ScanFor::Any, "  \n"), Fed::Waiting));
+    assert_eq!(s.note(), Some(&Note::NothingToPaste));
+    let refused = |fed: Fed| match fed {
+        Fed::Refused(Why::Pasted(p)) => Some(p),
+        _ => None,
+    };
+    assert_eq!(refused(pasted(&mut s, ScanFor::File, WORDS)), Some(Pasted::Words));
+    assert_eq!(refused(pasted(&mut s, ScanFor::File, SEEDQR)), Some(Pasted::SeedQr));
+    assert_eq!(refused(pasted(&mut s, ScanFor::File, CODEX32_SHARE)), Some(Pasted::Share));
+    for ask in [ScanFor::File, ScanFor::Key, ScanFor::Any] {
+        assert_eq!(refused(pasted(&mut s, ask, WIF)), Some(Pasted::PrivateKey));
+        assert_eq!(refused(pasted(&mut s, ask, XPRV)), Some(Pasted::PrivateKey));
+    }
+    let shouted = format!("  {}\n", WORDS.to_uppercase().replace(' ', "  "));
+    let Fed::Whole(w) = pasted(&mut s, ScanFor::Key, &shouted) else {
+        panic!("a seed pasted on a key scan is taken");
+    };
+    assert_eq!(w.bytes(), WORDS.as_bytes());
+    assert_eq!(w.kind(), Kind::SeedWords);
+    assert!(matches!(
+        pasted(&mut s, ScanFor::Address, "a note"),
+        Fed::Whole(_)
+    ));
 }
