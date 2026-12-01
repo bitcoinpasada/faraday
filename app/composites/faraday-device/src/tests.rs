@@ -605,3 +605,27 @@ fn what_the_camera_reads_for_the_vault_owner_goes_up_with_its_ticket() {
     state.at_lock();
     assert!(settle(&mut state, read("00 04 ff"), &cx).is_empty());
 }
+
+/// Invariant: The stick visit's outs the files area passes up reach the device as `main` did: a stick that came in shows the Files page, one that came in over something a lock loses shows the Lock sheet through Power's own message, and the visit's Lock asks the lock with its sheet first.
+/// Regression: The files area's visit outs had no arm, so a stick plugged in opened nothing, an unclean process was never offered Lock and the Lock button did nothing.
+/// Owner: app
+#[test]
+fn the_stick_visits_outs_show_the_page_and_ask_the_lock() {
+    use crate::update::files_out;
+    use faraday_files_area::Out as F;
+    use faraday_kernel::Route;
+    assert!(matches!(
+        files_out(F::Show),
+        Route::Up(Out::Open(p)) if p == crate::Page::FILES
+    ));
+    assert!(matches!(
+        files_out(F::LockFirst),
+        Route::To(Msg::Power(faraday_power::Msg::Show(
+            faraday_power::Which::LockAsk
+        )))
+    ));
+    assert!(matches!(
+        files_out(F::Lock),
+        Route::To(Msg::Power(faraday_power::Msg::Lock { asks_first: true }))
+    ));
+}

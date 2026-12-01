@@ -59,8 +59,9 @@ fn boot_out(out: faraday_boot_import::Out) -> Route<Msg, Out> {
     }
 }
 
-/// What the stick visit asks of the composite. The frame owns what the visit shows, the Lock
-/// card and the Pull sheet's end; the visit asks no scan.
+/// What the stick visit asks of the composite: what it asks to show, lock or end goes up to the
+/// parent, which owns the page, the Lock sheet and the lock. The visit asks no scan (it has no
+/// answer to take one), so a scan it asked would be dropped.
 fn visit_out(out: faraday_stick_visit::Out) -> Route<Msg, Out> {
     use faraday_stick_visit::Out as V;
     match out {
@@ -68,7 +69,11 @@ fn visit_out(out: faraday_stick_visit::Out) -> Route<Msg, Out> {
             stick,
             chosen: Vec::new(),
         })),
-        V::Scan(_) | V::Show | V::LockFirst | V::Pulled | V::Lock => Route::Drop,
+        V::Scan(_) => Route::Drop,
+        V::Show => Route::Up(Out::Show),
+        V::LockFirst => Route::Up(Out::LockFirst),
+        V::Pulled => Route::Up(Out::Pulled),
+        V::Lock => Route::Up(Out::Lock),
     }
 }
 
