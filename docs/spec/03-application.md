@@ -582,7 +582,8 @@ composite is the one place the hand-over is written, and its test is one routing
   route the board's edits through its refusals; the edits the board records (`edits()`, `added()`)
   and `kef_dropped` (the Krux code of a seed that cannot have one, when a saved plan is read back)
   are read by nothing until the plan is saved and read back; the board's drag (a chip carried across the boxes by the pointer, `board_down`, `board_move`,
-  `board_up` and `board_key`), the narrow column's Add sheet, the geometry of `main`'s board (the
+  `board_up` and `board_key`), taking a picked-up chip off the plan by pressing the list (a placed
+  chip comes off with its × or the menu's Take off), the narrow column's Add sheet, the geometry of `main`'s board (the
   organism draws one column of boxes), the names typed with a vault open, the marks that follow a
   vault's stick, the sheet-waiting save without encryption, and a tour that reaches the board;
   the plan's questions; the
