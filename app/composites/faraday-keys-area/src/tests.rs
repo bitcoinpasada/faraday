@@ -645,6 +645,27 @@ fn a_message_reaches_vanity_and_a_lock_wipes_it() {
     assert!(!state.holds().any());
 }
 
+/// Invariant: A message to Krux codes reaches it through the keys area, its scan ask goes up, the code scanned opens a read, and a lock closes the read.
+/// Regression: The keys area left Krux's line at `false`, so its presses did nothing and a code read there survived a lock.
+/// Owner: app
+#[test]
+fn a_message_reaches_krux_and_a_lock_wipes_it() {
+    use faraday_krux::{Own as KOwn, Press as KPress};
+    // Krux's version 20 code (`tools/vectors/kef/krux_codes.json`) as the scanner reads it.
+    const CODE: &str = "S*VS6+0.7RT-$XFK16VWY16TJ4A*9V9DD/C/$KUZDRI+LMQZ4YT8BSP5W92TT";
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    let krux = |own| Msg::Krux(FlowMsg::Own(own));
+    let scan = settle(&mut state, krux(KOwn::Press(KPress::Scan)), &cx);
+    assert!(matches!(scan.as_slice(), [Out::Scan(ScanFor::Krux)]));
+    let _ = settle(&mut state, Msg::Scanned(SecretText::of(CODE)), &cx);
+    assert!(state.krux.inner().read().is_some());
+    state.at_lock();
+    assert!(!state.holds().any());
+    assert!(state.krux.inner().read().is_none());
+}
+
 /// Invariant: A key's words typed on Add a key are gone when the person leaves a page of the keys area.
 /// Regression: The area's `Msg::Left` told only the worksheet, so Add a key kept the typed words after a page was left and the next page's person read them.
 /// Owner: app
