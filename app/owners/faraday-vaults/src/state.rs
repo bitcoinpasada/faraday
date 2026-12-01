@@ -1,8 +1,11 @@
 use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
-use faraday_kernel::vaults::{self, Amounts, KeptIn, KeptOf, LockBlock, Nonces};
+use faraday_bip::keys::Fingerprint;
+use faraday_kernel::vaults::{
+    self, Amounts, KeptIn, KeptOf, LockBlock, Nonces, VaultKey, VaultKeys,
+};
 use faraday_kernel::{AtLock, Carried, Ctx, Edits, Feature, Gate, Holds, Loss, Public};
-use faraday_keys::vault::{OpenVaults, SEAL_RANDOM_LEN, VaultId};
+use faraday_keys::vault::{OpenVaults, SEAL_RANDOM_LEN, VaultId, key_identity};
 use faraday_text::Text;
 use faraday_vault::records::{field, kind};
 use faraday_vault_seal::Cannot;
@@ -91,6 +94,10 @@ pub struct Open {
     kept_read: Option<(Vec<(VaultId, u64)>, Edits)>,
     /// Which open vault holds each session wallet and key, as read.
     kept_in: Vec<KeptIn>,
+    /// What the vaults were when [`Open::keys`] was read: each vault and the store's version.
+    keys_read: Option<Vec<(VaultId, u64)>>,
+    /// Each open vault's shown name and key records with the fingerprint each loads as, as read.
+    keys: Vec<VaultKeys>,
     /// The vaults whose last seal ran out of memory, with the MiB it needed, the store's version
     /// and the edits at the time: named by the Lock sheet until the vault changes
     /// (`main`'s `Stuck::Short`).
@@ -359,6 +366,7 @@ impl Open {
     /// does (`main`'s `wallets_wiped` and `key_vault`): what the Lock card and the Power sheet
     /// say is kept is this read, never worked out while drawing.
     pub(crate) fn warm_kept(&mut self, c: &Compute, session: &dyn faraday_kernel::session::Read) {
+        self.warm_keys(c, session.keys());
         let now = (
             self.each
                 .iter()
@@ -420,6 +428,64 @@ impl Open {
         }
         self.kept_in = held;
         self.kept_read = Some(now);
+    }
+
+    /// Costs a parse of each key record's words and a PBKDF2 and two elliptic-curve multiplications
+    /// for each (and one PBKDF2 for each passphrase kept alone), but only after a vault was opened,
+    /// changed or closed since the last read. Each open vault's name and the fingerprint each of
+    /// its key records loads as: with the record's own passphrase, else the first passphrase an
+    /// open vault keeps alone for the words, else none, as the load's job applies them. What
+    /// Convert lists is this read, never worked out while it updates or draws.
+    fn warm_keys(&mut self, c: &Compute, session_keys: &faraday_keys::Keys) {
+        let now: Vec<(VaultId, u64)> = self
+            .each
+            .iter()
+            .map(|o| (o.id, self.store.version(o.id)))
+            .collect();
+        if self.keys_read.as_ref() == Some(&now) {
+            return;
+        }
+        let network = session_keys.network();
+        let any_passphrase = self
+            .each
+            .iter()
+            .any(|o| self.store.records(o.id).of(kind::PASSPHRASE).next().is_some());
+        let mut out = Vec::new();
+        for o in &self.each {
+            let mut keys = Vec::new();
+            for (record, r) in self.store.records(o.id).of(kind::KEY) {
+                let kept = if any_passphrase {
+                    self.store
+                        .passphrases_of_key(c, session_keys, o.id, record)
+                        .first()
+                        .and_then(|&(v, at)| self.store.records(v).get(at))
+                        .and_then(|p| p.public(field::PASSPHRASE_KEY))
+                        .and_then(|b| <[u8; 4]>::try_from(b).ok())
+                        .map(Fingerprint)
+                } else {
+                    None
+                };
+                let Some(fingerprint) = kept.or_else(|| key_identity(c, network, r).map(|k| k.0))
+                else {
+                    continue;
+                };
+                keys.push(VaultKey {
+                    record,
+                    fingerprint,
+                });
+            }
+            out.push(VaultKeys {
+                vault: o.id,
+                version: now
+                    .iter()
+                    .find(|n| n.0 == o.id)
+                    .map_or(0, |n| n.1),
+                name: self.vault_label(o),
+                keys,
+            });
+        }
+        self.keys = out;
+        self.keys_read = Some(now);
     }
 
     /// The name the vault shows: its label where it has one, else the file it was opened from.
@@ -500,6 +566,8 @@ impl AtLock for Open {
         self.unsealed.clear();
         self.kept_read = None;
         self.kept_in.clear();
+        self.keys_read = None;
+        self.keys.clear();
         self.short.clear();
         self.moved.clear();
         self.from_codes = false;
@@ -601,6 +669,10 @@ impl vaults::Read for Reader<'_> {
         &self.open.kept_in
     }
 
+    fn vault_keys(&self) -> &[VaultKeys] {
+        &self.open.keys
+    }
+
     fn unsealed(&self) -> &[Text] {
         &self.open.unsealed
     }
@@ -641,6 +713,10 @@ impl vaults::Read for State {
 
     fn kept_in(&self) -> &[KeptIn] {
         &self.open.kept_in
+    }
+
+    fn vault_keys(&self) -> &[VaultKeys] {
+        &self.open.keys
     }
 
     fn unsealed(&self) -> &[Text] {

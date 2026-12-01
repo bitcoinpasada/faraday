@@ -1048,6 +1048,10 @@ fn kept(
                 signed::opened(state, cx.view.settings.seal_amounts, id);
             }
             let mut fx = history::told(state, before);
+            // What the vault keeps is read before the owners that follow vaults are told.
+            if !state.seal.sealing() {
+                state.open.warm_kept(cx.compute, cx.view.session);
+            }
             // The vault is open: told to every owner that follows vaults (03 §7).
             if let Some(id) = state.open.each().last().map(|o| o.id) {
                 fx = fx.out(Out::Shared(faraday_kernel::shared::Changed::Vaults(

@@ -5,13 +5,12 @@
 //! lines that name it.
 
 use faraday_bip::keys::Fingerprint;
-use faraday_crypto::work::Compute;
 use faraday_kernel::session::VaultKeyRefusal;
 use faraday_kernel::{Public, View};
 use faraday_keys::Refusal as KeysRefusal;
-use faraday_keys::vault::{VaultId, key_identity};
+use faraday_keys::vault::VaultId;
 use faraday_text::Text;
-use faraday_vault::records::{field, kind};
+use faraday_vault::records::field;
 
 /// One key record of an open vault whose key the session does not hold. Nothing here is a secret.
 #[derive(Public, PartialEq, Eq)]
@@ -21,7 +20,7 @@ pub struct VaultKeyRow {
     pub(crate) fingerprint: Fingerprint,
     /// The fingerprint and the record's label, as the Keys card names it.
     pub(crate) line: Text,
-    /// The vault's label, else a plain "Vault".
+    /// The name the vault shows: its label, else the file it was opened from.
     pub(crate) vault_name: Text,
 }
 
@@ -62,44 +61,47 @@ impl NoVaultKey {
     }
 }
 
-/// Costs a PBKDF2 and two elliptic-curve multiplications for each key record of each open vault.
-/// The key records of the open vaults whose key the session does not hold, in the vaults' order.
-pub(crate) fn rows(c: &Compute, view: &View<'_>) -> Vec<VaultKeyRow> {
+/// The key records of the open vaults, as the vault owner read them (`vaults::Read::vault_keys`:
+/// the fingerprint each loads as, the name the vault shows), in the vaults' order. A key the
+/// session holds is listed too and left out where it is drawn. Each fingerprint is listed once,
+/// under the first vault that keeps it. A vault read at another version than the open one is
+/// left out until the vault owner reads it again.
+pub(crate) fn rows(view: &View<'_>) -> Vec<VaultKeyRow> {
     let open = view.vaults.open();
-    let network = view.session.keys().network();
     let mut out: Vec<VaultKeyRow> = Vec::new();
-    for vault in open.ids() {
-        let records = open.records(vault);
-        let name = records
-            .of(kind::SLOT_LABEL)
-            .find_map(|(_, r)| r.public_text(field::LABEL))
-            .filter(|l| !l.is_empty())
-            .map_or_else(|| Text::of(faraday_strings::EN.vaults_vault), Text::of);
-        for (record, r) in records.of(kind::KEY) {
-            let Some((fingerprint, _)) = key_identity(c, network, r) else {
-                continue;
-            };
-            let held = view
-                .session
-                .keys()
-                .all()
-                .any(|k| k.fingerprint == fingerprint);
-            if held || out.iter().any(|o| o.fingerprint == fingerprint) {
+    for read in view.vaults.vault_keys() {
+        if !open.ids().any(|v| v == read.vault) || open.version(read.vault) != read.version {
+            continue;
+        }
+        for key in &read.keys {
+            let fingerprint = key.fingerprint;
+            if out.iter().any(|o| o.fingerprint == fingerprint) {
                 continue;
             }
-            let label = r.public_text(field::KEY_LABEL).unwrap_or("").trim();
+            let label = open
+                .records(read.vault)
+                .get(key.record)
+                .and_then(|r| r.public_text(field::KEY_LABEL))
+                .unwrap_or("")
+                .trim()
+                .to_owned();
             let f = Text::formatted(format_args!("{fingerprint}"));
-            let line = if label.is_empty() || label.eq_ignore_ascii_case(f.as_str()) {
+            let label = if label.is_empty() {
+                faraday_strings::EN.vaults_seed
+            } else {
+                label.as_str()
+            };
+            let line = if label.eq_ignore_ascii_case(f.as_str()) {
                 f
             } else {
                 Text::formatted(format_args!("{} \u{b7} {label}", f.as_str()))
             };
             out.push(VaultKeyRow {
-                vault,
-                record,
+                vault: read.vault,
+                record: key.record,
                 fingerprint,
                 line,
-                vault_name: name.clone(),
+                vault_name: read.name.clone(),
             });
         }
     }

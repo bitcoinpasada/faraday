@@ -662,6 +662,65 @@ fn a_delete_on_the_contents_page_reaches_the_read_at_once() {
     assert_eq!(state.unsealed().len(), 1);
 }
 
+/// Invariant: the vault owner reads each open vault's name and the fingerprint each key record loads as, a passphrase kept alone in an open vault applied, so that the fingerprint read is the one the load makes.
+/// Regression: A key whose passphrase is kept alone was read as the key without it, so Convert listed a fingerprint that loads as another key and the load was refused.
+/// Owner: app
+#[test]
+fn the_open_vaults_say_which_fingerprint_each_key_record_loads_as() {
+    use faraday_kernel::vaults::Read;
+    use faraday_kernel::{FactsChanged, Notice};
+    use faraday_vault::Record;
+    use faraday_vault::records::{field, kind, words_payload};
+    const WORDS: &str =
+        "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open(&mut state, "a.kdbx");
+    let Ok(m) = faraday_keys::words::parse(cx.compute, faraday_bip::bip39::Language::English, WORDS)
+    else {
+        panic!("the words parse")
+    };
+    let made = |passphrase: &str| {
+        let mut keys = faraday_keys::Keys::on(cx.view.session.keys().network());
+        keys.add_words_with(cx.compute, WORDS, passphrase, "", None)
+            .expect("the words make a key")
+    };
+    let (bare, kept) = (made(""), made("x"));
+    assert_ne!(bare, kept);
+    let at = state
+        .open
+        .store
+        .insert(id, Record::new(kind::KEY).with(field::KEY, &words_payload(&m)))
+        .expect("room");
+    let read = |state: &mut State| {
+        let _ = seen(Vaults::notice(
+            state,
+            &Notice::Facts(FactsChanged::Time),
+            &cx,
+        ));
+        state
+            .vault_keys()
+            .iter()
+            .flat_map(|v| v.keys.iter().map(|k| (k.record, k.fingerprint)))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(read(&mut state), vec![(at, bare)]);
+    // The label the vault was made with, as the vault shows it.
+    assert_eq!(state.vault_keys()[0].name.as_str(), "t");
+    state
+        .open
+        .store
+        .insert(
+            id,
+            Record::new(kind::PASSPHRASE)
+                .with(field::PASSPHRASE, b"x")
+                .with(field::PASSPHRASE_KEY, &kept.0),
+        )
+        .expect("room");
+    assert_eq!(read(&mut state), vec![(at, kept)]);
+}
+
 /// Invariant: a key loaded with a BIP-39 passphrase is read as kept in a vault only where the vault's record stores that passphrase, not where it holds the words alone, while the same words with no passphrase are kept by that record.
 /// Regression: a key whose passphrase the vault did not hold read as "in {vault}", and a lock wiped the only copy of it.
 /// Owner: app

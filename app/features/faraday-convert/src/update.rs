@@ -942,7 +942,7 @@ impl StepFlow for Convert {
             _ => None,
         };
         let mut flow = Convert::new(key);
-        flow.vault_keys = vault_key::rows(cx.compute, &cx.view);
+        flow.vault_keys = vault_key::rows(&cx.view);
         (flow, FlowFx::<Convert>::none())
     }
 
@@ -1069,7 +1069,7 @@ impl StepFlow for Convert {
                 | FactsChanged::System,
             ) => {}
             Notice::Shared(Changed::Vaults(_)) => {
-                self.vault_keys = vault_key::rows(cx.compute, &cx.view);
+                self.vault_keys = vault_key::rows(&cx.view);
             }
             Notice::Shared(Changed::Settings(_)) => {}
             Notice::Shared(Changed::Session(

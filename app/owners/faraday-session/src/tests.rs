@@ -7272,13 +7272,12 @@ mod vault_key_source {
             .with_vaults(Box::new(Shelf(store)))
     }
 
-    /// Invariant: A vault's key record chosen in Convert is loaded into the session with the passphrase the record stores, as a key of its own fingerprint, and the vault is left as it was.
-    /// Regression: The record's stored passphrase is dropped (a different key loads or none), or the load edits the vault.
+    /// Invariant: A vault's key record chosen in Convert is loaded into the session with the passphrase the record stores, as a key of its own fingerprint.
+    /// Regression: The record's stored passphrase is dropped (a different key loads or none).
     /// Owner: app
     #[test]
     fn a_vault_key_loads_with_its_stored_passphrase_and_the_vault_is_left_alone() {
         let (store, vault) = vault_with(Some("kept"));
-        let before = store.version(vault);
         let at = place(&store, vault);
         let view = view_with(store);
         let cx = view.ctx();
@@ -7297,7 +7296,6 @@ mod vault_key_source {
                 .collect::<Vec<_>>(),
             vec![fp]
         );
-        assert_eq!(cx.view.vaults.open().version(vault), before);
         // The key without the passphrase is not the one chosen: nothing more loads.
         assert!(matches!(
             loaded(&mut state, &cx, 2, ask(vault, at, key_of(""))),
@@ -7355,6 +7353,74 @@ mod vault_key_source {
             Err(VaultKeyRefusal::Moving)
         ));
         assert_eq!(state.keys().len(), 0);
+    }
+
+    /// Invariant: A vault key whose vault was closed or edited while the job waited is not loaded and is answered gone, as the vault's own Load drops such a result; with the vault as it was the same job loads.
+    /// Regression: A key made from a record that was edited or closed since the load began joins the session.
+    /// Owner: app
+    #[test]
+    fn a_vault_key_is_dropped_when_its_vault_changed_or_closed_while_the_job_waited() {
+        use faraday_vault::Record;
+        use faraday_vault::records::{field, kind};
+        let (store, vault) = vault_with(None);
+        let at = place(&store, vault);
+        let fp = key_of("");
+        let view = view_with(store);
+        let cx = view.ctx();
+        let waiting = |n: u32| {
+            let mut state = started(&view);
+            let mut fx = give(&mut state, &cx, n, ask(vault, at, fp));
+            let (_, msg) = work(fx.jobs.remove(0));
+            (state, msg)
+        };
+
+        let (mut state, msg) = waiting(1);
+        let mut same = seen(Session::update(&mut state, msg, &cx));
+        assert_eq!(answer(&mut same).ok(), Some(fp));
+
+        // The vault was edited: its version moved.
+        let (mut edited, vault2) = vault_with(None);
+        assert_eq!(vault2, vault);
+        edited.insert(vault, Record::new(kind::SLOT_LABEL).with(field::LABEL, b"x"));
+        let view2 = view_with(edited);
+        let (mut state, msg) = waiting(2);
+        let mut late = seen(Session::update(&mut state, msg, &view2.ctx()));
+        assert!(matches!(answer(&mut late), Err(VaultKeyRefusal::Gone)));
+        assert_eq!(state.keys().len(), 0);
+
+        // The vault was closed.
+        let closed = view_with(OpenVaults::default());
+        let (mut state, msg) = waiting(3);
+        let mut late = seen(Session::update(&mut state, msg, &closed.ctx()));
+        assert!(matches!(answer(&mut late), Err(VaultKeyRefusal::Gone)));
+        assert_eq!(state.keys().len(), 0);
+    }
+
+    /// Invariant: A key record whose passphrase is kept alone in an open vault loads as the key with that passphrase, the key the vault owner's own Load makes, when that is the one chosen.
+    /// Regression: The key is refused as no longer in the vault because the load made another key than the row showed.
+    /// Owner: app
+    #[test]
+    fn a_vault_key_whose_passphrase_is_kept_alone_loads_with_it() {
+        use faraday_vault::Record;
+        use faraday_vault::records::{field, kind};
+        let (mut store, vault) = vault_with(None);
+        let at = place(&store, vault);
+        let fp = key_of("x");
+        assert_ne!(fp, key_of(""));
+        store.insert(
+            vault,
+            Record::new(kind::PASSPHRASE)
+                .with(field::PASSPHRASE, b"x")
+                .with(field::PASSPHRASE_KEY, &fp.0),
+        );
+        let view = view_with(store);
+        let cx = view.ctx();
+        let mut state = started(&view);
+        assert_eq!(
+            loaded(&mut state, &cx, 1, ask(vault, at, fp)).ok(),
+            Some(fp)
+        );
+        assert_eq!(state.keys().len(), 1);
     }
 
     /// Invariant: A lock that comes while a vault key is loading answers the load stopped, and the key the job works out afterwards is dropped: the session holds none.

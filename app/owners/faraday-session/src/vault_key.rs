@@ -5,17 +5,20 @@
 //! stretches the record's words with the passphrase it stores, and joins the key as `AddLoaded`
 //! joins a vault's keys, so the stick, Practice, network and duplicate refusals are the store's
 //! own. The vault is only read: it stays open and unchanged. The owner keeps the ids of the loads
-//! out and the fingerprint each was chosen for, never a secret; a lock drops them and the late
-//! result is dropped, and wiped, when it comes.
+//! out, the vault and its version each started from and the fingerprint each was chosen for, never
+//! a secret; a lock drops them and the late result is dropped, and wiped, when it comes, as is
+//! one whose vault closed or changed while the job waited (the vault owner's own Load does the
+//! same).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use faraday_bip::keys::Fingerprint;
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{self, LoadVaultKey, VaultKeyRefusal};
-use faraday_kernel::{AtLock, ChangeId, Ctx, Effects, Job, JobKind};
+use faraday_kernel::{AtLock, ChangeId, Public, Ctx, Effects, Job, JobKind};
 use faraday_keys::Refusal;
 use faraday_keys::job::{KeysJob, KeysLoaded};
+use faraday_keys::vault::VaultId;
 
 use crate::store::stick_in_the_way;
 use crate::{Msg, Out, State};
@@ -23,11 +26,21 @@ use crate::{Msg, Out, State};
 /// The job that stretches the record's words and makes the key's master key.
 pub(crate) const VAULT_KEY: JobKind = JobKind("session.vault_key");
 
-/// The loads out: ids and the fingerprint each was chosen for, public values.
+/// A load out: its id, the vault and the version of it the job was built from, and the fingerprint
+/// chosen. Public values.
+#[derive(Public, PartialEq, Eq)]
+struct LoadOut {
+    id: ChangeId,
+    vault: VaultId,
+    version: u64,
+    chosen: Fingerprint,
+}
+
+/// The loads out, public values.
 #[derive(AtLock, Default)]
 pub(crate) struct VaultKeys {
     #[lock(public)]
-    out: Vec<(ChangeId, Fingerprint)>,
+    out: Vec<LoadOut>,
 }
 
 /// The job's input: what the key store built, wiped as the job ends.
@@ -56,8 +69,8 @@ pub(crate) fn moving(id: ChangeId) -> Effects<Msg, Out> {
 /// it comes.
 pub(crate) fn stopped(state: &mut State) -> Effects<Msg, Out> {
     let mut fx = Effects::none();
-    for (id, _) in core::mem::take(&mut state.vault_keys.out) {
-        fx = fx.and(refused(id, VaultKeyRefusal::Stopped));
+    for load in core::mem::take(&mut state.vault_keys.out) {
+        fx = fx.and(refused(load.id, VaultKeyRefusal::Stopped));
     }
     fx
 }
@@ -91,7 +104,12 @@ pub(crate) fn start(
     if job.is_empty() {
         return refused(id, VaultKeyRefusal::Gone);
     }
-    state.vault_keys.out.push((id, fingerprint));
+    state.vault_keys.out.push(LoadOut {
+        id,
+        vault,
+        version: cx.view.vaults.open().version(vault),
+        chosen: fingerprint,
+    });
     Effects::none().job(
         Job::new(
             VAULT_KEY,
@@ -106,8 +124,9 @@ pub(crate) fn start(
     )
 }
 
-/// The job ended. Dropped, and wiped, unless its load is still out; a key of another fingerprint
-/// than the one chosen is not added; else the key joins and the answer is its fingerprint (a key
+/// The job ended. Dropped, and wiped, unless its load is still out; a vault closed or changed
+/// since the job was built answers `Gone`; a key of another fingerprint than the one chosen is
+/// not added; else the key joins and the answer is its fingerprint (a key
 /// already held answers the same).
 pub(crate) fn loaded(
     state: &mut State,
@@ -116,12 +135,18 @@ pub(crate) fn loaded(
     loaded: KeysLoaded,
     cx: &Ctx<'_>,
 ) -> Effects<Msg, Out> {
-    let Some(at) = state.vault_keys.out.iter().position(|(i, _)| *i == id) else {
+    let Some(at) = state.vault_keys.out.iter().position(|l| l.id == id) else {
         return Effects::none();
     };
-    state.vault_keys.out.remove(at);
+    let load = state.vault_keys.out.remove(at);
     if state.moving() {
         return refused(id, VaultKeyRefusal::Moving);
+    }
+    let open = cx.view.vaults.open();
+    if !open.ids().any(|v| v == load.vault) || open.version(load.vault) != load.version {
+        // The vault closed, or was edited, while the job waited: the key it made is not the
+        // record's now.
+        return refused(id, VaultKeyRefusal::Gone);
     }
     if loaded.fingerprints().first() != Some(&chosen) {
         // The record is not the key the person chose (it moved), or made no key.

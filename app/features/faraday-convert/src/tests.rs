@@ -1117,12 +1117,15 @@ mod vault_key {
 
     type Ask = ChangeFor<FlowMsg<Step, Own>>;
 
-    /// The open vaults a test gives the view.
-    struct Shelf(OpenVaults);
+    /// The open vaults a test gives the view, and what the vault owner read of their keys.
+    struct Shelf(OpenVaults, Vec<faraday_kernel::vaults::VaultKeys>);
 
     impl faraday_kernel::vaults::Read for Shelf {
         fn open(&self) -> &OpenVaults {
             &self.0
+        }
+        fn vault_keys(&self) -> &[faraday_kernel::vaults::VaultKeys] {
+            &self.1
         }
         fn current(&self) -> Option<VaultId> {
             None
@@ -1138,6 +1141,11 @@ mod vault_key {
     )]
     /// A vault open with the key of `ABOUT` kept, labelled "Cold".
     fn kept() -> (OpenVaults, VaultId) {
+        kept_labelled(b"Cold")
+    }
+
+    /// A vault open with the key of `ABOUT` kept, with the label given.
+    fn kept_labelled(label: &[u8]) -> (OpenVaults, VaultId) {
         use faraday_crypto::Zeroizing;
         use faraday_keys::job::StretchJob;
         use faraday_keys::vault::SEAL_RANDOM_LEN;
@@ -1172,9 +1180,28 @@ mod vault_key {
             id,
             Record::new(kind::KEY)
                 .with(field::KEY, &words_payload(&m))
-                .with(field::KEY_LABEL, b"Cold"),
+                .with(field::KEY_LABEL, label),
         );
         (store, id)
+    }
+
+    /// The shelf the vault owner would read for `store`: its one key, named "Vault A".
+    fn shelf(store: OpenVaults, id: VaultId) -> Shelf {
+        let read = faraday_kernel::vaults::VaultKeys {
+            vault: id,
+            version: store.version(id),
+            name: faraday_text::Text::of("Vault A"),
+            keys: vec![faraday_kernel::vaults::VaultKey {
+                record: store
+                    .records(id)
+                    .of(faraday_vault::records::kind::KEY)
+                    .map(|(i, _)| i)
+                    .next()
+                    .unwrap_or_default(),
+                fingerprint: about(),
+            }],
+        };
+        Shelf(store, vec![read])
     }
 
     fn about() -> Fingerprint {
@@ -1184,9 +1211,10 @@ mod vault_key {
     }
 
     fn with_vault() -> TestView {
+        let (store, id) = kept();
         TestView::device()
             .with_selftest_passed()
-            .with_vaults(Box::new(Shelf(kept().0)))
+            .with_vaults(Box::new(shelf(store, id)))
     }
 
     fn opened_flow(v: &TestView) -> Convert {
@@ -1209,7 +1237,7 @@ mod vault_key {
         seen(StepFlow::own(c, own_of(msg), &v.ctx()))
     }
 
-    /// Invariant: The key of an open vault is listed under From by its fingerprint and label and the vault's name; pressing it asks the session to load that record, and the answer of the live ticket makes the loaded key the source and opens To with a note naming the vault, while an older ticket's answer does nothing.
+    /// Invariant: The key of an open vault is listed under From by its fingerprint and label and the name the vault owner gives the vault; pressing it asks the session to load that record, and the answer of the live ticket makes the loaded key the source and opens To with a note naming the fingerprint and that vault, while an older ticket's answer does nothing.
     /// Regression: The row is lost, the press loads a record other than the one shown, or an answer asked before the last chooses a key.
     /// Owner: app
     #[test]
@@ -1219,7 +1247,8 @@ mod vault_key {
         let fp = about();
         assert_eq!(c.vault_keys.len(), 1);
         assert_eq!(c.vault_keys[0].fingerprint, fp);
-        assert!(c.vault_keys[0].line.as_str().ends_with("Cold"));
+        assert_eq!(c.vault_keys[0].line.as_str(), format!("{fp} \u{b7} Cold"));
+        assert_eq!(c.vault_keys[0].vault_name.as_str(), "Vault A");
 
         let first = ask(&mut c, &v);
         let (any, _) = faraday_app_test::changed(first);
@@ -1245,13 +1274,15 @@ mod vault_key {
 
         let old = ask(&mut c, &v);
         let live = ask(&mut c, &v);
-        let loaded = TestView::device()
-            .with_selftest_passed()
-            .with_vaults(Box::new(Shelf(kept().0)))
-            .with_key(seed(ABOUT));
+        let loaded = with_vault().with_key(seed(ABOUT));
         assert!(answered(&mut c, &loaded, old, Ok(fp)).notes.is_empty() && c.key.is_none());
         let fx = answered(&mut c, &loaded, live, Ok(fp));
         assert_eq!(fx.notes.len(), 1);
+        let said = loaded.showing(|_, show| fx.notes[0].words(show));
+        assert!(
+            matches!(&said, faraday_kernel::words::Line::Filled(t) if t.as_str() == format!("{fp} loaded from Vault A")),
+            "the note names the key and the vault"
+        );
         assert_eq!((c.key, c.aezeed, c.at), (Some(fp), false, Step::To));
         assert!(c.done[Step::From.index()]);
     }
@@ -1282,6 +1313,30 @@ mod vault_key {
         assert_eq!(
             StepFlow::refuses(&c, &own, &stuck.ctx().view),
             Some(Refusal::Stick)
+        );
+    }
+
+    /// Invariant: A key the session holds when Convert opens is still a vault row, so that it is listed again as soon as it is removed from the session; a key with no label is named "Seed".
+    /// Regression: A key held at open was left out of the rows, and removing it from the session while Convert was open never brought its row back.
+    /// Owner: app
+    #[test]
+    fn a_held_vault_key_keeps_its_row_and_a_key_with_no_label_reads_seed() {
+        let (store, id) = kept();
+        let held = TestView::device()
+            .with_selftest_passed()
+            .with_key(seed(ABOUT))
+            .with_vaults(Box::new(shelf(store, id)));
+        let c = opened_flow(&held);
+        let fp = about();
+        assert_eq!(c.vault_keys.len(), 1);
+        let (store, id) = kept_labelled(b"");
+        let bare = TestView::device()
+            .with_selftest_passed()
+            .with_vaults(Box::new(shelf(store, id)));
+        let c = opened_flow(&bare);
+        assert_eq!(
+            c.vault_keys[0].line.as_str(),
+            format!("{fp} \u{b7} {}", faraday_strings::EN.vaults_seed)
         );
     }
 }
