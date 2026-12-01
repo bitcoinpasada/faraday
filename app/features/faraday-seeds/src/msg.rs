@@ -89,16 +89,18 @@ pub enum Msg {
         step: Step,
         fp: Option<Fingerprint>,
     },
-    /// The key store's answer to a key added for a wallet's missing key (the wallet, the key's
-    /// place in it).
+    /// The key store's answer to a key added for a wallet's missing key (the sheet's ticket, the
+    /// wallet, the key's place in it).
     Added {
+        ticket: u32,
         wallet: WalletId,
         n: usize,
         done: Added,
     },
     /// The session's answer to the key a loaded key's words and a passphrase make, added for Use
-    /// loaded (the loaded key it was made of).
+    /// loaded (the sheet's ticket, the loaded key it was made of).
     Passphrased {
+        ticket: u32,
         plain: Fingerprint,
         done: Passphrased,
     },

@@ -61,8 +61,17 @@ impl Feature for Seeds {
             Msg::Back => Effects::none().out(Out::Camera(false)),
             Msg::Paused => paused(state, cx),
             Msg::Worked { ticket, step, fp } => worked(state, ticket, step, fp, cx),
-            Msg::Added { wallet, n, done } => added(state, wallet, n, done),
-            Msg::Passphrased { plain, done } => passphrased(state, plain, done),
+            Msg::Added {
+                ticket,
+                wallet,
+                n,
+                done,
+            } => added(state, ticket, wallet, n, done),
+            Msg::Passphrased {
+                ticket,
+                plain,
+                done,
+            } => passphrased(state, ticket, plain, done),
             Msg::Made(m) => made(state, m),
             Msg::Put(_) => Effects::none(),
             Msg::Slide { id, value } => {
@@ -435,7 +444,8 @@ fn choose(state: &mut State, with_pass: bool, cx: &Ctx<'_>) -> Effects<Msg, Out>
     // A loaded key with no passphrase is its own fingerprint: no job.
     if let (Source::Loaded(fp), false) = (&s.source, with_pass) {
         let fp = *fp;
-        return finish(state, false, fp, SecretText::new(), cx);
+        let ticket = state.read_mut().ticket();
+        return finish(state, ticket, false, fp, SecretText::new(), cx);
     }
     let passphrase = if with_pass {
         s.pass.job_copy()
@@ -480,7 +490,7 @@ fn worked(
             Effects::none()
         }
         Step::Choose { with_pass } => match fp {
-            Some(fp) => finish(state, with_pass, fp, hashed, cx),
+            Some(fp) => finish(state, ticket, with_pass, fp, hashed, cx),
             None => Effects::none(),
         },
     }
@@ -489,6 +499,7 @@ fn worked(
 /// Loads the seed as chosen, with its key `fp`, under `passphrase`: the one the job hashed.
 fn finish(
     state: &mut State,
+    ticket: u32,
     with_pass: bool,
     fp: Fingerprint,
     passphrase: SecretText,
@@ -506,14 +517,17 @@ fn finish(
                     // A loaded key's words stay in the session, which adds the key they make
                     // with the passphrase beside it.
                     let key = s.loaded.map_or([0; 4], |fp| fp.0);
+                    // The sheet stays busy until the add is answered, and only that answer counts.
+                    s.job = Some(ticket);
                     return Effects::none().change(
                         WithPassphrase {
                             key,
                             passphrase,
                             then: PassphraseThen::Add,
                         },
-                        (wallet, n),
-                        |(wallet, n), done| Msg::Added {
+                        (ticket, wallet, n),
+                        |(ticket, wallet, n), done| Msg::Added {
+                            ticket,
                             wallet,
                             n,
                             done: match done {
@@ -528,10 +542,12 @@ fn finish(
                 };
                 let key = KeyInput::Words(SecretText::of(words.as_str()));
                 let passphrase = with_pass.then_some(passphrase);
+                s.job = Some(ticket);
                 return Effects::none().change(
                     AddKey { key, passphrase },
-                    (wallet, n),
-                    |(wallet, n), done| Msg::Added {
+                    (ticket, wallet, n),
+                    |(ticket, wallet, n), done| Msg::Added {
+                        ticket,
                         wallet,
                         n,
                         done: match done {
@@ -561,14 +577,16 @@ fn finish(
     // passphrase make and adds it beside the loaded one; the sheet stays until it answers.
     if let (Source::Loaded(plain), None, false) = (&s.source, &s.spend, passphrase.is_empty()) {
         let plain = *plain;
+        s.job = Some(ticket);
         return Effects::none().change(
             WithPassphrase {
                 key: plain.0,
                 passphrase,
                 then: PassphraseThen::Add,
             },
-            plain,
-            |plain, done| Msg::Passphrased {
+            (ticket, plain),
+            |(ticket, plain), done| Msg::Passphrased {
+                ticket,
                 plain,
                 done: match done {
                     Ok(k) => Passphrased::Key(k.fingerprint),
@@ -582,10 +600,20 @@ fn finish(
 
 /// The session's answer to the key added for Use loaded: it is taken into the piece's slot, and
 /// the loaded key it was made of is no longer ticked; a refusal stays on the sheet.
-fn passphrased(state: &mut State, plain: Fingerprint, done: Passphrased) -> Effects<Msg, Out> {
+fn passphrased(
+    state: &mut State,
+    ticket: u32,
+    plain: Fingerprint,
+    done: Passphrased,
+) -> Effects<Msg, Out> {
     let Some(s) = state.read_mut().sheet.as_mut() else {
         return Effects::none();
     };
+    // An answer for another sheet or an earlier press is dropped, and closes nothing.
+    if s.job != Some(ticket) {
+        return Effects::none();
+    }
+    s.job = None;
     match done {
         Passphrased::Refused(why) => {
             s.problem = Some(ReadProblem::Taken(why));
@@ -638,6 +666,7 @@ fn take_out(state: &mut State, passphrase: SecretText, fp: Fingerprint) -> Effec
 /// The key store's answer to a key added for a wallet's missing key.
 fn added(
     state: &mut State,
+    ticket: u32,
     wallet: faraday_kernel::WalletId,
     n: usize,
     done: Added,
@@ -645,6 +674,10 @@ fn added(
     let Some(s) = state.read_mut().sheet.as_mut() else {
         return Effects::none();
     };
+    if s.job != Some(ticket) {
+        return Effects::none();
+    }
+    s.job = None;
     match done {
         Added::Key(key) => {
             close(state);
