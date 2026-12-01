@@ -1,7 +1,7 @@
 use faraday_bip::keys::{Fingerprint, Network};
 use faraday_bip::policy::WalletPolicy;
 use faraday_bip::silent_wallet::SilentWallet;
-use faraday_kernel::{AtLock, Edits, FileId, Flow, Public, WalletId};
+use faraday_kernel::{AtLock, Derived, Edits, FileId, Flow, Public, View, WalletId};
 use faraday_keys::vault::VaultId;
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
@@ -97,7 +97,7 @@ pub struct Silent {
     pub(crate) wallet: Option<WalletId>,
     /// The page's work, kept by what it was derived from; worked out in `update` only.
     #[lock(public)]
-    pub(crate) shown: Option<(ShownOf, Shown)>,
+    pub(crate) shown: Derived<ShownOf, Shown>,
     /// The session's answer to the wallet added is awaited.
     #[lock(public)]
     pub(crate) adding: bool,
@@ -122,7 +122,7 @@ impl Silent {
             told: Vec::new(),
             pending: Vec::new(),
             wallet: None,
-            shown: None,
+            shown: Derived::default(),
             adding: false,
             gather: None,
             answered: None,
@@ -156,8 +156,21 @@ impl Silent {
         }
     }
 
-    pub(crate) fn shown(&self) -> Option<&Shown> {
-        self.shown.as_ref().map(|(_, s)| s)
+    /// What the page's work was done for, as the view stands.
+    pub(crate) fn shown_of(&self, view: &View<'_>) -> ShownOf {
+        ShownOf {
+            key: self.key,
+            label: self.label,
+            wallet: self.wallet,
+            edits: view.session.edits(),
+            network: view.session.keys().network(),
+            vaults: view.vaults.edits(),
+        }
+    }
+
+    /// The page's work, where it was worked out for what the view holds now.
+    pub(crate) fn shown<'a>(&'a self, view: &View<'_>) -> Option<&'a Shown> {
+        self.shown.get(&self.shown_of(view))
     }
 }
 

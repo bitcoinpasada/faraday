@@ -20,7 +20,7 @@ use faraday_vault::records::{field, kind};
 
 use crate::check::{RecordCheck, check_record, stepped};
 use crate::payment::{Verdict, answer, is_transaction, read_with};
-use crate::state::{Gather, Shown, ShownOf, fp_text, same_record};
+use crate::state::{Gather, Shown, fp_text, same_record};
 use crate::{Out, Own, Press, Silent, Toast};
 
 /// The flow's steps, in order.
@@ -149,19 +149,12 @@ impl Silent {
 
     /// Works the page out again if what it was derived from changed.
     fn refresh(&mut self, cx: &Ctx<'_>) {
-        let of = ShownOf {
-            key: self.key,
-            label: self.label,
-            wallet: self.wallet,
-            edits: cx.view.session.edits(),
-            network: cx.view.session.keys().network(),
-            vaults: cx.view.vaults.edits(),
-        };
-        if self.shown.as_ref().is_some_and(|(was, _)| *was == of) {
+        let of = self.shown_of(&cx.view);
+        if self.shown.get(&of).is_some() {
             return;
         }
         let (shown, _) = self.work(cx);
-        self.shown = Some((of, shown));
+        self.shown.put(of, shown);
     }
 
     /// The most labels `rec`'s record has handed out: in the session's wallets, in the open
@@ -193,11 +186,13 @@ impl Silent {
     fn handed(&self, view: &View<'_>) -> u32 {
         let record = self.record(view).map_or(0, |r| r.labels);
         let live = self
-            .shown()
+            .shown(view)
             .and_then(|s| s.record.as_ref())
             .and_then(WalletPolicy::silent)
             .map_or(0, |r| self.counted(view, r));
-        record.max(live).max(self.shown().map_or(0, |s| s.handed))
+        record
+            .max(live)
+            .max(self.shown(view).map_or(0, |s| s.handed))
     }
 
     /// Each record with labels counted, once, at its highest count: the session's wallets and
@@ -354,6 +349,7 @@ impl Silent {
         let Some(spending) = read_with(gather.bytes[at].expose(), others) else {
             return FlowFx::<Silent>::none().note(Toast::NotATransaction);
         };
+        self.refresh(cx);
         let receiver = self.work(cx).1;
         let checked = answer(&spending, receiver.as_ref(), self.handed(&cx.view));
         let needs = spending.waiting_for().map(|t| Text::of(&t.to_string()));
@@ -382,22 +378,25 @@ impl Silent {
             }
             Press::LabelUp | Press::LabelDown => {
                 let delta = if press == Press::LabelUp { 1 } else { -1 };
+                self.refresh(cx);
                 let before = self.handed(&cx.view);
+                // The page's record, read while the page is still of the label it was worked out
+                // for.
+                let page = self
+                    .shown(&cx.view)
+                    .and_then(|s| s.record.as_ref())
+                    .and_then(WalletPolicy::silent)
+                    .cloned();
                 self.label = stepped(self.label, before, delta);
                 // A label past the count is handed out: kept for the session whichever page is
                 // open next, and raised in the open vaults' records so that a restart does not
                 // give it again (03 §7.6).
-                let raised = (self.label > before)
-                    .then(|| {
-                        self.shown()
-                            .and_then(|s| s.record.as_ref())
-                            .and_then(WalletPolicy::silent)
-                            .map(|rec| SilentWallet {
-                                labels: self.label,
-                                ..rec.clone()
-                            })
-                    })
-                    .flatten();
+                let raised = page
+                    .filter(|_| self.label > before)
+                    .map(|rec| SilentWallet {
+                        labels: self.label,
+                        ..rec
+                    });
                 if let Some(rec) = &raised {
                     self.keep(rec);
                 }
@@ -703,7 +702,7 @@ impl StepFlow for Silent {
         let Own::Press(p) = m else {
             return None;
         };
-        let shown = self.shown();
+        let shown = self.shown(view);
         let usable = shown.is_some_and(|s| s.keyed && !s.held);
         match p {
             Press::Key(_) => None,
