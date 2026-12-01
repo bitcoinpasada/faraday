@@ -1,5 +1,8 @@
 use faraday_bip::keys::Network;
-use faraday_kernel::{Carried, Facts, FrameSheet, Gate, Mode, Modes, Public, Show, View};
+use faraday_kernel::feature::ScanText;
+use faraday_kernel::{
+    Carried, Facts, FrameSheet, Gate, Mode, Modes, Public, ScanFor, Show, Ticket, View,
+};
 use faraday_organisms::Ui;
 use faraday_port::event::{Input, Key};
 use faraday_runtime::{Addr, Nothing, Root, Stream, Tops};
@@ -210,6 +213,20 @@ impl Root for Device {
         (page == faraday_vaults::Page::Codes).then_some(Addr::Vaults(faraday_vaults::Msg::Codes))
     }
 
+    /// The vault owner's camera ask: the device's scan opens, and what it reads goes back to the
+    /// owner with this ticket.
+    fn scan_asked(&self, ticket: Ticket, scan: ScanFor) -> Option<Addr<Self>> {
+        Some(Addr::App(Msg::Device(faraday_device::Msg::AreaAsked(
+            faraday_device::Area::Vaults(ticket),
+            faraday_device::Ask::Scan(scan),
+        ))))
+    }
+
+    /// What the camera read for the vault owner's ask.
+    fn scan_read(&self, ticket: Ticket, text: ScanText) -> Option<Addr<Self>> {
+        Some(Addr::Vaults(faraday_vaults::Msg::Scanned(ticket, text)))
+    }
+
     /// Set the time is the settings owner's page: the frame shows Settings, which the owner then
     /// puts on Set the time.
     fn set_time_asked(&self) -> Vec<Addr<Self>> {
@@ -334,6 +351,29 @@ mod tests {
             Device.cleared(gate),
             Some(Addr::Vaults(faraday_vaults::Msg::Cleared(_)))
         ));
+    }
+
+    /// Invariant: The vault owner's camera ask opens the device's scan for that ticket's asker, and what the scan read goes back to the vault owner with the ticket; no other top state is given it.
+    /// Regression: The vault owner's paperkey scan reached no camera, or its answer went to a top state that had not asked.
+    /// Owner: app
+    #[test]
+    fn the_vault_owners_camera_ask_and_its_answer_keep_their_ticket() {
+        let ticket = faraday_kernel::Waiting::default().begin();
+        let Some(Addr::App(Msg::Device(faraday_device::Msg::AreaAsked(
+            faraday_device::Area::Vaults(t),
+            faraday_device::Ask::Scan(ScanFor::Text),
+        )))) = Device.scan_asked(ticket, ScanFor::Text)
+        else {
+            panic!("the scan opens for the vault owner")
+        };
+        assert_eq!(t, ticket);
+        let Some(Addr::Vaults(faraday_vaults::Msg::Scanned(t, text))) =
+            Device.scan_read(ticket, ScanText::of("00 04 ff"))
+        else {
+            panic!("the read goes to the vault owner")
+        };
+        assert_eq!(t, ticket);
+        assert_eq!(text.as_str(), "00 04 ff");
     }
 
     /// Invariant: The codes screen is opened by the vault owner when the frame shows it, and Set the time from a vault page shows Settings and then puts the settings owner on Set the time.

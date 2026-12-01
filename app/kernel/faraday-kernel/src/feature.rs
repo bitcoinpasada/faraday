@@ -74,6 +74,10 @@ pub fn route<F: Feature>(
     }
 }
 
+/// What a scan read, for `Top::ScanRead`: a wiping text, so the runtime names it without a
+/// dependency of its own.
+pub use faraday_text::secret::SecretText as ScanText;
+
 /// In the kernel's `feature` module: what the top states tell the runtime.
 #[derive(Message)]
 pub enum Top {
@@ -120,6 +124,16 @@ pub enum Top {
     /// each message of `Root::set_time_asked` in turn, the app's page and the settings owner's
     /// Set the time.
     SetTime,
+    /// The vault owner asks the camera for a code (the paperkey's): the runtime gives
+    /// `Root::scan_asked`'s message to the app, which records the ticket with the asking area.
+    /// What the scan reads comes back as `ScanRead` with the same ticket; with no such message,
+    /// no scan opens and nothing comes back.
+    ScanAsked(crate::Ticket, crate::ScanFor),
+    /// What the scan the vault owner asked for read, for the ticket that asked: the runtime gives
+    /// `Root::scan_read`'s message to the vault owner, which takes it only for the ask it has
+    /// out. Withheld: the text is a secret.
+    #[withheld]
+    ScanRead(crate::Ticket, ScanText),
     /// The Starter only: build the lock scope, after `PrepareDemoSticks` answers `Ok`.
     Open,
 }

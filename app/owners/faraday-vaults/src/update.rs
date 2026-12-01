@@ -99,6 +99,18 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 Some(gate) => Effects::none().out(Out::Reveal(gate)),
                 None => Effects::none(),
             },
+            Msg::ScanAsked(scan) => {
+                let ticket = state.scan.begin();
+                Effects::none().out(Out::ScanAsked(ticket, scan))
+            }
+            // Only the ask this composite has out is answered; a late answer, or one for another
+            // ask, is dropped (and wiped with the text).
+            Msg::Scanned(ticket, text) => {
+                if !state.scan.take(ticket) {
+                    return Effects::none();
+                }
+                Vaults::update(state, Msg::Gpg(faraday_gpg::Msg::Code(text)), cx)
+            }
             Msg::Cleared(gate) => match state.gates.answer(gate) {
                 Some((Asker::Contents, inner)) => Vaults::update(
                     state,
@@ -213,6 +225,10 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 
 fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     {
+        // The pages are left: the camera ask of the GPG page ends, and its late answer is dropped.
+        if matches!(notice, Notice::Left) {
+            state.scan.forget();
+        }
         // The nonce history follows the setting as it is read at each change of the choices.
         let before = state.nonces.generation();
         if matches!(
@@ -1208,6 +1224,9 @@ impl Seen {
 /// A key of an open vault whose page was opened is shown on the GPG page (`main` shows the key's
 /// page where its item is opened); any other page of the contents puts it away.
 fn key_page(state: &mut State, seen: Seen, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    if !matches!(seen, Seen::Neither) {
+        state.scan.forget();
+    }
     let reader = Reader {
         open: &state.open,
         current: state.contents.current(),
@@ -1257,7 +1276,9 @@ fn gpg_out(out: faraday_gpg::Out) -> Route<Msg, Out> {
         // The signing page, the camera's holder and the plan's vaults a restored key is kept in
         // (the backup flow's) are not built under the vault composite: nothing is signed, no scan
         // is opened and no key is kept from here yet.
-        faraday_gpg::Out::Scan(_) | faraday_gpg::Out::Restored(_) => Route::Drop,
+        faraday_gpg::Out::Restored(_) => Route::Drop,
+        // The paperkey's code is read by the camera: the composite asks with a ticket of its own.
+        faraday_gpg::Out::Scan(scan) => Route::To(Msg::ScanAsked(scan)),
     }
 }
 

@@ -157,6 +157,8 @@ impl Feature for Device {
                     ),
                     // The files area takes no answer to its reveal yet: it has no message for one.
                     Some(Area::Files) => Effects::none(),
+                    // The vault owner's reveal goes up by the gate; it asks for a scan only.
+                    Some(Area::Vaults(_)) => Effects::none(),
                     None => Effects::none().out(Out::Top(Top::Cleared(gate))),
                 }
             }
@@ -186,6 +188,10 @@ impl Feature for Device {
                 ),
                 // The files area takes no answer to its scan yet: it has no message for one.
                 Some(Area::Files) => Effects::none(),
+                // What the camera read goes up to the vault owner, with the ticket it asked with.
+                Some(Area::Vaults(ticket)) => {
+                    Effects::none().out(Out::Top(Top::ScanRead(ticket, text)))
+                }
                 None => Effects::none(),
             },
             Msg::Signing(m) => {
@@ -302,7 +308,9 @@ fn dropped_ask(state: &mut State) -> Effects<Msg, Out> {
         }
         // The signing area asks for no reveal, so it has none to drop.
         Some(Area::Tools) => Effects::none().then(Msg::Tools(faraday_tools_area::Msg::Dropped)),
-        Some(Area::Signing | Area::Checks | Area::Files) | None => Effects::none(),
+        Some(Area::Signing | Area::Checks | Area::Files | Area::Vaults(_)) | None => {
+            Effects::none()
+        }
     }
 }
 

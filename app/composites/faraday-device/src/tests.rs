@@ -569,3 +569,39 @@ fn explore_is_told_it_is_shown_and_the_wallets_area_can_open_a_tool() {
         )))
     ));
 }
+
+/// Invariant: What the camera reads for the vault owner's ask goes up to the root once, with the ticket the vault owner asked with and as secret text; a read nobody asked for, a second read, and one after a lock go nowhere.
+/// Regression: The composite had no area for the vault owner, so a paperkey's scan was read and dropped, or an answer went to another area's ask.
+/// Owner: app
+#[test]
+fn what_the_camera_reads_for_the_vault_owner_goes_up_with_its_ticket() {
+    use faraday_kernel::{ScanFor, Top, Waiting};
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Device::start(&mut Carried::empty(), &cx).0;
+    let ticket = Waiting::default().begin();
+    let read = |text: &str| Msg::Scanned(SecretText::of(text));
+    // Nobody asked: nothing goes up.
+    assert!(settle(&mut state, read("00 04 ff"), &cx).is_empty());
+    let _ = settle(
+        &mut state,
+        Msg::AreaAsked(crate::Area::Vaults(ticket), crate::Ask::Scan(ScanFor::Text)),
+        &cx,
+    );
+    let up = settle(&mut state, read("00 04 ff"), &cx);
+    let [Out::Top(Top::ScanRead(t, text))] = up.as_slice() else {
+        panic!("the read goes up once")
+    };
+    assert_eq!(*t, ticket);
+    assert_eq!(text.as_str(), "00 04 ff");
+    // The ask was answered: a second read has no asker.
+    assert!(settle(&mut state, read("00 04 ff"), &cx).is_empty());
+    // An ask then a lock: the late read has no asker.
+    let _ = settle(
+        &mut state,
+        Msg::AreaAsked(crate::Area::Vaults(ticket), crate::Ask::Scan(ScanFor::Text)),
+        &cx,
+    );
+    state.at_lock();
+    assert!(settle(&mut state, read("00 04 ff"), &cx).is_empty());
+}

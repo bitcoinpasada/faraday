@@ -122,6 +122,11 @@ impl State {
         self.restore.is_some()
     }
 
+    /// How many lines of the paperkey the restore under way has checked; none with no restore.
+    pub fn lines_checked(&self) -> usize {
+        self.restore.as_ref().map_or(0, |live| live.checked())
+    }
+
     /// The gate the eye waits on, for the device check to answer.
     pub fn asked(&self) -> Option<Gate> {
         self.waiting

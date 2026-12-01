@@ -23,6 +23,14 @@ pub enum Msg {
     /// A child asks the device check to show a secret: the composite asks with a gate of its own.
     #[withheld]
     Asked(crate::Asker, faraday_kernel::Gate),
+    /// The GPG page asks the camera for a paperkey's code: a ticket of the composite's own is
+    /// asked with, and the answer is taken only for it.
+    #[withheld]
+    ScanAsked(faraday_kernel::ScanFor),
+    /// What the camera read for the ask of this ticket (`Top::ScanRead`): the paperkey's code, if
+    /// the ask is still out. Withheld: the text is a secret.
+    #[withheld]
+    Scanned(faraday_kernel::Ticket, faraday_text::secret::SecretText),
     /// A vault the list made, in the Outbox and locked (F301).
     #[withheld]
     Made(Box<faraday_vault_list::Made>),

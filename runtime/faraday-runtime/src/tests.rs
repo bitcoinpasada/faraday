@@ -77,6 +77,12 @@ enum Msg {
     Moved(u8),
     /// A move whose item sits behind more messages than a cascade may dispatch.
     MoveBehindCascade(u8),
+    /// The vault part asks the camera (`Top::ScanAsked`), and the app's scan answers (`ScanRead`).
+    AskScan,
+    ReadScan,
+    /// The root's messages for them: the app opens its scan, the vault part gets the text.
+    ScanOpened,
+    ScanGot(String),
 }
 
 impl Message for Msg {
@@ -420,6 +426,22 @@ impl<P: Place> Feature for Probe<P> {
                 Effects::none()
             }
             Msg::End(end) => Effects::none().out(Top::End(end)),
+            Msg::AskScan => Effects::none().out(Top::ScanAsked(
+                faraday_kernel::Waiting::default().begin(),
+                faraday_kernel::ScanFor::Text,
+            )),
+            Msg::ReadScan => Effects::none().out(Top::ScanRead(
+                faraday_kernel::Waiting::default().begin(),
+                faraday_kernel::feature::ScanText::of("00 04 ff"),
+            )),
+            Msg::ScanOpened => {
+                log(format!("{name}:ScanOpened"));
+                Effects::none()
+            }
+            Msg::ScanGot(text) => {
+                log(format!("{name}:ScanGot({text})"));
+                Effects::none()
+            }
             Msg::Hold1 => {
                 state.only_copy = true;
                 Effects::none()
@@ -539,6 +561,22 @@ macro_rules! test_root {
 
             fn mode_moved(&self, mode: u8) -> Addr<Self> {
                 Addr::Settings(Msg::Moved(mode))
+            }
+
+            fn scan_asked(
+                &self,
+                _ticket: faraday_kernel::Ticket,
+                _scan: faraday_kernel::ScanFor,
+            ) -> Option<Addr<Self>> {
+                Some(Addr::App(Msg::ScanOpened))
+            }
+
+            fn scan_read(
+                &self,
+                _ticket: faraday_kernel::Ticket,
+                text: faraday_kernel::feature::ScanText,
+            ) -> Option<Addr<Self>> {
+                Some(Addr::Vaults(Msg::ScanGot(text.as_str().to_owned())))
             }
 
             fn close_asked(&self) -> Option<Addr<Self>> {
@@ -2513,4 +2551,25 @@ fn a_note_that_the_vault_pages_were_left_gives_the_vault_part_its_notice() {
     let log = take_log();
     assert!(log.contains(&"vaults:notice Left".to_string()));
     assert!(!log.contains(&"settings:notice Left".to_string()));
+}
+
+/// Invariant: The vault part's camera ask reaches the app through the root's hook, and what the scan read reaches the vault part through the root's other hook, each once and to no other part.
+/// Regression: The runtime had no step for the vault part's `Top::ScanAsked` and `Top::ScanRead`, so the paperkey's camera never opened and its code never came back.
+/// Owner: runtime
+#[test]
+fn the_vault_parts_camera_ask_and_its_answer_go_through_the_roots_hooks() {
+    let mut runtime = started(Device::new());
+    take_log();
+    send(&mut runtime, Addr::Vaults(Msg::AskScan));
+    let log = take_log();
+    assert_eq!(log.iter().filter(|l| *l == "app:ScanOpened").count(), 1);
+    send(&mut runtime, Addr::App(Msg::ReadScan));
+    let log = take_log();
+    assert_eq!(
+        log.iter()
+            .filter(|l| *l == "vaults:ScanGot(00 04 ff)")
+            .count(),
+        1
+    );
+    assert!(!log.iter().any(|l| l.starts_with("settings:ScanGot")));
 }

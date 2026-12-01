@@ -2562,6 +2562,7 @@ dependencies = [
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",
+ "faraday-pgp",
  "faraday-plan",
  "faraday-port",
  "faraday-present",

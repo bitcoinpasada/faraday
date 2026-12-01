@@ -392,6 +392,16 @@ impl<R: Root> Runtime<R> {
                     self.queue.push(Item::Msg(addr));
                 }
             }
+            Top::ScanAsked(ticket, scan) => {
+                if let Some(addr) = self.root.scan_asked(ticket, scan) {
+                    self.queue.push(Item::Msg(addr));
+                }
+            }
+            Top::ScanRead(ticket, text) => {
+                if let Some(addr) = self.root.scan_read(ticket, text) {
+                    self.queue.push(Item::Msg(addr));
+                }
+            }
             Top::Open => {
                 if has_outside::<R>() && self.phase == Phase::Closed {
                     self.build_scope(None);

@@ -1,7 +1,7 @@
 //! Which area asked for the device check or for a scan, so the answer goes back to that area and
 //! to no other (03 A7).
 
-use faraday_kernel::{AtLock, Gate, Public, ScanFor, plain_at_lock};
+use faraday_kernel::{AtLock, Gate, Public, ScanFor, Ticket, plain_at_lock};
 
 /// The areas that ask.
 #[derive(Public, Copy, PartialEq, Eq)]
@@ -12,6 +12,9 @@ pub enum Area {
     Checks,
     Tools,
     Files,
+    /// The vault owner, which asked the camera for a paperkey's code, with its ticket: the code
+    /// goes back to it with that ticket, and it takes it only for the ask it has out.
+    Vaults(Ticket),
 }
 
 /// What an area asks.

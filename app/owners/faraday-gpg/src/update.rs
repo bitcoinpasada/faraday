@@ -70,11 +70,11 @@ impl Feature for Gpg {
                 Effects::none()
             }
             // Only the scan this feature asked for is answered; another, or a late one, is not.
-            Msg::Code(bytes) => {
+            Msg::Code(text) => {
                 if let Some(live) = state.restore.as_mut()
                     && std::mem::take(&mut live.scanning)
                 {
-                    live.code(&bytes);
+                    live.code(text.as_str().as_bytes());
                 }
                 Effects::none()
             }

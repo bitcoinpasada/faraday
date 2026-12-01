@@ -36,7 +36,7 @@ pub enum Msg {
     Placed(bool),
     /// A paperkey code was scanned: its lines are taken at once in place of those typed.
     #[withheld]
-    Code(Vec<u8>),
+    Code(faraday_kernel::feature::ScanText),
     /// A file of the Inbox was read for the signing page's list, for the ticket that asked.
     #[withheld]
     Listed(Ticket, FileId, Result<Bytes, ()>),
