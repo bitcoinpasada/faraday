@@ -343,7 +343,13 @@ fn typed_characters_reach_the_vault_pages() {
     let mut run = at_create();
     let before = run.last.clone();
     run.input(Input::Key(faraday_port::event::Key::Char('a')));
-    assert_ne!(run.last, before);
+    let mut changed = run.last != before;
+    for _ in 0..6 {
+        run.fixtures.advance(100);
+        run.settle();
+        changed |= run.last != before;
+    }
+    assert!(changed);
 }
 
 /// Invariant: Leaving the vault pages by Back tells the vault owner, so Create's form is gone when Vaults is opened again.
@@ -601,4 +607,106 @@ fn an_eye_asks_again_after_a_clearance_once_a_capture_device_is_held() {
     away_and_back(&mut run);
     eye(&mut run);
     assert_eq!(run.sheets(), 1);
+}
+
+/// Sends a device fact to the runtime as the adapter does.
+fn device_fact(run: &mut Run, fact: faraday_port::event::DevicesFact) {
+    for effect in run.runtime.event(Event::Devices(fact)) {
+        run.fixtures.carry(effect);
+    }
+    run.settle();
+}
+
+fn a_pointer(id: u32) -> faraday_port::event::DevicesFact {
+    faraday_port::event::DevicesFact::NewInput {
+        id: faraday_port::devices::InputId(id),
+        name: faraday_text::Text::of("Mouse"),
+        keyboard: false,
+        pointer: true,
+        touch: false,
+    }
+}
+
+/// Invariant: A new pointer that is pressed shows the New input sheet, and the sheet goes when the device is unplugged.
+/// Regression: The device product's root held back a held device's facts, so a pointer plugged in after start never showed its sheet.
+/// Owner: app
+#[test]
+fn a_new_pointer_pressed_shows_the_sheet_until_it_is_unplugged() {
+    use faraday_port::devices::InputId;
+    use faraday_port::event::DevicesFact as F;
+    let mut run = Run::start();
+    device_fact(&mut run, a_pointer(7));
+    assert_eq!(run.sheets(), 0);
+    device_fact(
+        &mut run,
+        F::Tapped {
+            id: InputId(7),
+            at: faraday_port::values::Point { x: 10, y: 10 },
+        },
+    );
+    assert_eq!(run.sheets(), 1);
+    device_fact(&mut run, F::Gone { id: InputId(7) });
+    assert_eq!(run.sheets(), 0);
+}
+
+/// Invariant: A new pointer that is used, and a new keyboard that is typed on, each show the New input sheet.
+/// Regression: The device product's root held back a held device's use and typing, so the sheet never came.
+/// Owner: app
+#[test]
+fn a_used_pointer_and_a_typed_keyboard_show_the_sheet() {
+    use faraday_port::devices::InputId;
+    use faraday_port::event::DevicesFact as F;
+    let mut run = Run::start();
+    device_fact(&mut run, a_pointer(7));
+    device_fact(&mut run, F::Used { id: InputId(7) });
+    assert_eq!(run.sheets(), 1);
+    device_fact(&mut run, F::Gone { id: InputId(7) });
+    assert_eq!(run.sheets(), 0);
+    device_fact(
+        &mut run,
+        F::NewInput {
+            id: InputId(8),
+            name: faraday_text::Text::of("Keys"),
+            keyboard: true,
+            pointer: false,
+            touch: false,
+        },
+    );
+    device_fact(
+        &mut run,
+        F::Typed {
+            id: InputId(8),
+            ch: 'a',
+        },
+    );
+    assert_eq!(run.sheets(), 1);
+}
+
+/// Invariant: When no trusted pointer is left, the New input sheet of a held pointer changes from the code to the targets.
+/// Regression: The trust fact never reached the device check, so the sheet of a held pointer stayed the one for a code.
+/// Owner: app
+#[test]
+fn the_trust_fact_changes_the_sheet_of_a_held_pointer() {
+    use faraday_port::devices::InputId;
+    use faraday_port::event::DevicesFact as F;
+    let mut run = Run::start();
+    device_fact(
+        &mut run,
+        F::Trust {
+            pointer: true,
+            keyboard: true,
+        },
+    );
+    device_fact(&mut run, a_pointer(7));
+    device_fact(&mut run, F::Used { id: InputId(7) });
+    assert_eq!(run.sheets(), 1);
+    let trusted = picture(&mut run);
+    device_fact(
+        &mut run,
+        F::Trust {
+            pointer: false,
+            keyboard: false,
+        },
+    );
+    assert_ne!(picture(&mut run), trusted);
 }

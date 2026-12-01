@@ -144,19 +144,21 @@ impl Root for Device {
             Stream::Devices(fact) => fact,
             Stream::Camera(_) | Stream::Host(_) | Stream::System(_) => return None,
         };
+        // Every device fact goes to the device check. A held-back device's first press only brings
+        // up its sheet (`Msg::Tapped`); where later presses landed (`Msg::Hit`) needs the frame's
+        // targets, which a fact does not carry (06 §7, Open).
         match fact {
-            F::Usb(_) | F::Screen(_) | F::BootUsb(_) | F::Trust { .. } => Some(Addr::App(
-                Msg::Device(faraday_device::Msg::Devices(fact.into())),
-            )),
-            // A held-back device's facts are not passed: the code's draw of a device announced
-            // waits for the session's changes (`todo!()`), so announcing one would panic, and
-            // `Tapped` needs the root to resolve it into `Msg::Hit`. The device stays held back,
-            // which fails closed (06 §7, Open).
-            F::NewInput { .. }
+            F::Usb(_)
+            | F::Screen(_)
+            | F::BootUsb(_)
+            | F::NewInput { .. }
             | F::Typed { .. }
             | F::Tapped { .. }
             | F::Used { .. }
-            | F::Gone { .. } => None,
+            | F::Gone { .. }
+            | F::Trust { .. } => Some(Addr::App(Msg::Device(faraday_device::Msg::Devices(
+                fact.into(),
+            )))),
         }
     }
 
