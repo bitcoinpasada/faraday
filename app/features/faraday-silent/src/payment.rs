@@ -5,6 +5,7 @@
 //! receiver that scans holds the scan private key and is dropped with the call.
 
 use faraday_kernel::Public;
+use faraday_kernel::session::FileKind;
 use faraday_keys::silent::Receiver;
 use faraday_port::Text;
 use faraday_psbt::transaction::{Spending, is_signed};
@@ -98,6 +99,11 @@ pub(crate) fn answer(
                 .collect(),
         ),
     })
+}
+
+/// Whether a file of the Inbox may be, or hold, a transaction to check.
+pub(crate) fn is_transaction(kind: FileKind) -> bool {
+    matches!(kind, FileKind::Transaction | FileKind::Psbt)
 }
 
 /// An amount in bitcoin with eight decimals.

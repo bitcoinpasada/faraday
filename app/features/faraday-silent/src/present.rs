@@ -6,9 +6,8 @@ use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
 
 use crate::check::RecordCheck;
-use crate::payment::{Checked, btc};
+use crate::payment::{Checked, btc, is_transaction};
 use crate::state::fp_text;
-use crate::update::is_transaction;
 use crate::{Answer, Own, Press, Refusal, Silent, Step, Toast};
 
 type Pressing = FlowPress<Step, Press>;
@@ -57,7 +56,11 @@ fn checked_line(r: &Checked, s: &Strings) -> Text {
     match r {
         Checked::Paid(paid) => {
             let n = paid.len();
-            let noun = if n == 1 { s.silent_output } else { s.silent_outputs };
+            let noun = if n == 1 {
+                s.silent_output
+            } else {
+                s.silent_outputs
+            };
             Text::fill(s.silent_pays_this_wallet, &[&Text::num(n as u64), noun])
         }
         Checked::NotPaid => Text::of(s.silent_pays_nothing),

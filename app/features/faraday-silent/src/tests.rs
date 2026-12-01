@@ -1,19 +1,19 @@
 //! A silent payments record against the loaded keys, the page's refusals and what a lock wipes.
 
 use faraday_app_test::{TestView, changed, seen, test_compute};
+use faraday_bip::bitcoin::{
+    Amount, OutPoint, ScriptBuf, Sequence, Transaction, TxIn, TxOut, Witness, absolute::LockTime,
+    consensus::encode::serialize, transaction::Version,
+};
 use faraday_bip::keys::{Fingerprint, Network};
 use faraday_bip::silent_wallet::SilentWallet;
-use faraday_bip::bitcoin::{
-    Amount, OutPoint, ScriptBuf, Sequence, Transaction, TxIn, TxOut, Witness,
-    absolute::LockTime, consensus::encode::serialize, transaction::Version,
-};
 use faraday_kernel::session::{self, FileKind};
 use faraday_kernel::shared::{AnyChange, Done};
 use faraday_kernel::{AtLock, Carried, Feature, FileId, FlowMsg, StepFlow, WalletId};
-use faraday_port::bytes::Bytes;
-use faraday_vault::records::{field, kind};
 use faraday_keys::Keys;
+use faraday_port::bytes::Bytes;
 use faraday_testkit::test_seeds;
+use faraday_vault::records::{field, kind};
 
 use crate::check::{RecordCheck, check_record, stepped};
 use crate::{Own, Press, Refusal, Silent, Step};
@@ -178,7 +178,10 @@ fn seed_view() -> TestView {
 fn record_on_device() -> SilentWallet {
     let mut keys = Keys::on(Network::Mainnet);
     let seed = test_seeds().into_iter().next().expect("a seed");
-    assert!(keys.add_words(test_compute(), seed.words, seed.name, None).is_ok());
+    assert!(
+        keys.add_words(test_compute(), seed.words, seed.name, None)
+            .is_ok()
+    );
     let mut w = record_of(&keys, 0);
     w.network = Network::Mainnet;
     w
@@ -216,7 +219,11 @@ fn a_wallet_whose_key_is_not_loaded_is_shown_unchecked() {
     let view = TestView::device().with_silent_wallet(record_on_device());
     let mut state = started(&view);
     let cx = view.ctx();
-    let _ = Silent::update(&mut state, FlowMsg::Own(Own::Wallet(WalletId::minted(0))), &cx);
+    let _ = Silent::update(
+        &mut state,
+        FlowMsg::Own(Own::Wallet(WalletId::minted(0))),
+        &cx,
+    );
     let shown = state.inner().shown().expect("shown");
     assert_eq!(shown.check, Some(RecordCheck::Unchecked));
     assert!(shown.address.as_ref().is_some_and(|a| a.starts_with("sp1")));
@@ -235,13 +242,25 @@ fn a_key_is_chosen_by_its_fingerprint() {
     let view = TestView::device()
         .with_key(seeds.next().expect("a seed"))
         .with_key(seeds.next().expect("a seed"));
-    let second = view.ctx().view.session.keys().info(1).expect("a key").fingerprint;
+    let second = view
+        .ctx()
+        .view
+        .session
+        .keys()
+        .info(1)
+        .expect("a key")
+        .fingerprint;
     let mut state = started(&view);
     pick(&mut state, &view, Press::Key(Fingerprint([9, 9, 9, 9])));
     assert_eq!(state.inner().at(), Step::Key);
     pick(&mut state, &view, Press::Key(second));
     assert_eq!(state.inner().at(), Step::Address);
-    assert!(state.inner().answer(Step::Key).is_some_and(|a| matches!(a, crate::Answer::Key(f) if f == second)));
+    assert!(
+        state
+            .inner()
+            .answer(Step::Key)
+            .is_some_and(|a| matches!(a, crate::Answer::Key(f) if f == second))
+    );
 }
 
 /// Invariant: The record file goes to the Outbox as `silent-<fingerprint>.txt`, as a file anyone may read, holding the record, and the person is told it waits for the stick.
@@ -253,7 +272,11 @@ fn the_record_file_goes_to_the_outbox_and_the_person_is_told() {
     let mut state = started(&view);
     pick(&mut state, &view, Press::Key(first_fp(&view)));
     let cx = view.ctx();
-    let mut fx = seen(Silent::update(&mut state, FlowMsg::Own(Own::Press(Press::Record)), &cx));
+    let mut fx = seen(Silent::update(
+        &mut state,
+        FlowMsg::Own(Own::Press(Press::Record)),
+        &cx,
+    ));
     assert_eq!(fx.changes.len(), 1);
     let change = fx.changes.remove(0);
     let (any, reply) = changed(change);
@@ -265,7 +288,9 @@ fn the_record_file_goes_to_the_outbox_and_the_person_is_told() {
     assert_eq!(&*put.name, &*format!("silent-{}.txt", &*fp));
     let text = String::from_utf8(put.bytes.expose().clone()).expect("text");
     assert_eq!(SilentWallet::parse(&text), Some(record_on_device()));
-    let (msg, _) = reply(Done::Session(session::Done::PutOutbox(Ok(FileId::minted(0)))));
+    let (msg, _) = reply(Done::Session(session::Done::PutOutbox(Ok(FileId::minted(
+        0,
+    )))));
     let fx = seen(Silent::update(&mut state, msg, &cx));
     assert_eq!(fx.notes.len(), 1);
 }
@@ -279,7 +304,11 @@ fn a_refused_add_as_a_wallet_is_told_and_can_be_pressed_again() {
     let mut state = started(&view);
     pick(&mut state, &view, Press::Key(first_fp(&view)));
     let cx = view.ctx();
-    let mut fx = seen(Silent::update(&mut state, FlowMsg::Own(Own::Press(Press::AddWallet)), &cx));
+    let mut fx = seen(Silent::update(
+        &mut state,
+        FlowMsg::Own(Own::Press(Press::AddWallet)),
+        &cx,
+    ));
     let session::Change::AddWallet(add) = session_change(fx.changes.remove(0)) else {
         panic!("a wallet added");
     };
@@ -302,7 +331,11 @@ fn the_scan_key_goes_into_the_vault_under_its_title() {
     let mut state = started(&view);
     pick(&mut state, &view, Press::Key(first_fp(&view)));
     let cx = view.ctx();
-    let mut fx = seen(Silent::update(&mut state, FlowMsg::Own(Own::Press(Press::ScanVault)), &cx));
+    let mut fx = seen(Silent::update(
+        &mut state,
+        FlowMsg::Own(Own::Press(Press::ScanVault)),
+        &cx,
+    ));
     let (any, _) = changed(fx.changes.remove(0));
     let AnyChange::Vaults(faraday_kernel::vaults::Change::Put(put)) = any else {
         panic!("a record put in the vault");
@@ -361,7 +394,11 @@ fn check_press(
     files: &[(FileId, Vec<u8>)],
 ) -> usize {
     let cx = view.ctx();
-    let fx = seen(Silent::update(state, FlowMsg::Own(Own::Press(Press::Check(file))), &cx));
+    let fx = seen(Silent::update(
+        state,
+        FlowMsg::Own(Own::Press(Press::Check(file))),
+        &cx,
+    ));
     let asked = fx.changes.len();
     let mut messages = Vec::new();
     for change in fx.changes {
@@ -369,8 +406,13 @@ fn check_press(
         let AnyChange::Session(session::Change::TakeFile(take)) = any else {
             panic!("a file taken");
         };
-        let bytes = files.iter().find(|(f, _)| *f == take.0).map(|(_, b)| b.clone());
-        let got = bytes.map(Bytes::new).ok_or(faraday_keys::Refusal::NoSuchFile);
+        let bytes = files
+            .iter()
+            .find(|(f, _)| *f == take.0)
+            .map(|(_, b)| b.clone());
+        let got = bytes
+            .map(Bytes::new)
+            .ok_or(faraday_keys::Refusal::NoSuchFile);
         messages.push(reply(Done::Session(session::Done::TakeFile(got))).0);
     }
     for m in messages {
@@ -402,7 +444,12 @@ fn a_file_that_is_no_transaction_is_told_so() {
     let view = inbox_view();
     let mut state = started(&view);
     pick(&mut state, &view, Press::Key(first_fp(&view)));
-    let asked = check_press(&mut state, &view, tx_file(), &[(tx_file(), b"not a transaction".to_vec())]);
+    let asked = check_press(
+        &mut state,
+        &view,
+        tx_file(),
+        &[(tx_file(), b"not a transaction".to_vec())],
+    );
     assert_eq!(asked, 2);
     assert!(state.inner().answered.is_none());
     assert!(state.inner().gather.is_none());
@@ -420,7 +467,10 @@ fn a_transaction_missing_its_previous_output_says_what_it_needs() {
     check_press(&mut state, &view, tx_file(), &[(tx_file(), serialize(&tx))]);
     let v = state.inner().answered.as_ref().expect("an answer");
     assert!(v.checked.is_none());
-    assert_eq!(v.needs.as_deref(), Some(&*funding().compute_txid().to_string()));
+    assert_eq!(
+        v.needs.as_deref(),
+        Some(&*funding().compute_txid().to_string())
+    );
 }
 
 /// Invariant: The previous transaction another Inbox file holds is taken, and a spend of a key's output with no signature in it is told as not signed.
@@ -432,7 +482,10 @@ fn a_previous_transaction_in_another_file_completes_the_check() {
     let mut state = started(&view);
     pick(&mut state, &view, Press::Key(first_fp(&view)));
     let tx = tx_of(&funding(), Witness::new());
-    let files = [(tx_file(), serialize(&tx)), (prev_file(), serialize(&funding()))];
+    let files = [
+        (tx_file(), serialize(&tx)),
+        (prev_file(), serialize(&funding())),
+    ];
     check_press(&mut state, &view, tx_file(), &files);
     let v = state.inner().answered.as_ref().expect("an answer");
     assert_eq!(v.checked, Some(crate::Checked::Unsigned));
@@ -448,7 +501,11 @@ fn a_lock_empties_the_files_read_for_a_check() {
     let mut state = started(&view);
     pick(&mut state, &view, Press::Key(first_fp(&view)));
     let cx = view.ctx();
-    let fx = seen(Silent::update(&mut state, FlowMsg::Own(Own::Press(Press::Check(tx_file()))), &cx));
+    let fx = seen(Silent::update(
+        &mut state,
+        FlowMsg::Own(Own::Press(Press::Check(tx_file()))),
+        &cx,
+    ));
     let mut changes = fx.changes.into_iter();
     let (_, reply) = changed(changes.next().expect("a file asked for"));
     let got = Ok(Bytes::new(b"half".to_vec()));

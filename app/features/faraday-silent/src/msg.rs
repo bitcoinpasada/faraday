@@ -2,8 +2,8 @@ use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::AddRefusal;
 use faraday_kernel::vaults::PutRefusal;
 use faraday_kernel::{Ending, FileId, FlowMsg, Message, Public, ScanFor, WalletId};
-use faraday_port::bytes::Bytes;
 use faraday_port::Text;
+use faraday_port::bytes::Bytes;
 use faraday_present::Pressed;
 
 use crate::Step;

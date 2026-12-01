@@ -1,13 +1,11 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
 use faraday_bip::silent_wallet::{MAX_LABELS, SilentWallet};
-use faraday_kernel::session::{
-    AddWallet, FileKind, PutOutbox, TakeFile, WaitingItem, WalletSource,
-};
+use faraday_kernel::session::{AddWallet, PutOutbox, TakeFile, WaitingItem, WalletSource};
 use faraday_kernel::vaults::Put;
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Notice, Public, StepFlow, Steps,
-    View, Width,
+    Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Notice, Public, StepFlow,
+    Steps, View, Width,
 };
 use faraday_keys::silent::Receiver;
 use faraday_keys::{Part, Reveal};
@@ -18,7 +16,7 @@ use faraday_vault::Record;
 use faraday_vault::records::{field, kind};
 
 use crate::check::{RecordCheck, check_record, stepped};
-use crate::payment::{Verdict, answer, read_with};
+use crate::payment::{Verdict, answer, is_transaction, read_with};
 use crate::state::{Gather, Shown, ShownOf, fp_text};
 use crate::{Out, Own, Press, Silent, Toast};
 
@@ -60,11 +58,6 @@ pub enum Refusal {
 #[derive(Public)]
 pub enum Answer {
     Key(Fingerprint),
-}
-
-/// Whether a file of the Inbox may be, or hold, a transaction to check.
-pub(crate) fn is_transaction(kind: FileKind) -> bool {
-    matches!(kind, FileKind::Transaction | FileKind::Psbt)
 }
 
 /// Whether the key waits for its backup.
@@ -460,9 +453,8 @@ impl StepFlow for Silent {
                 FlowFx::<Silent>::none()
             }
             Own::Taken(id, got) => self.taken(id, got, cx),
-            Own::Written(name, true) => {
-                FlowFx::<Silent>::none().note(Toast::Waits(name, cx.view.facts.medium == Medium::SdCard))
-            }
+            Own::Written(name, true) => FlowFx::<Silent>::none()
+                .note(Toast::Waits(name, cx.view.facts.medium == Medium::SdCard)),
             Own::Written(_, false) => FlowFx::<Silent>::none(),
             Own::Put(fp, Ok(())) => FlowFx::<Silent>::none().note(Toast::InVault(fp_text(fp))),
             Own::Put(_, Err(_)) => FlowFx::<Silent>::none().note(Toast::NoVault),

@@ -830,8 +830,15 @@ fn a_message_reaches_silent_payments() {
     cx.view.mode.network = Network::Testnet;
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
     assert_eq!(state.silent.inner().at(), faraday_silent::Step::Key);
+    let fingerprint = cx
+        .view
+        .session
+        .keys()
+        .info(0)
+        .map(|k| k.fingerprint)
+        .expect("a key");
     let press = Msg::Silent(FlowMsg::Own(faraday_silent::Own::Press(
-        faraday_silent::Press::Key(0),
+        faraday_silent::Press::Key(fingerprint),
     )));
     let _ = Wallets::update(&mut state, press, &cx);
     assert_eq!(state.silent.inner().at(), faraday_silent::Step::Address);
@@ -848,8 +855,15 @@ fn silent_payments_holds_no_secret_in_the_wallets_area() {
     cx.view.session = &held;
     cx.view.mode.network = Network::Testnet;
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    let fingerprint = cx
+        .view
+        .session
+        .keys()
+        .info(0)
+        .map(|k| k.fingerprint)
+        .expect("a key");
     let press = Msg::Silent(FlowMsg::Own(faraday_silent::Own::Press(
-        faraday_silent::Press::Key(0),
+        faraday_silent::Press::Key(fingerprint),
     )));
     let _ = Wallets::update(&mut state, press, &cx);
     assert!(!state.holds().any());
