@@ -1,6 +1,9 @@
 use faraday_bip::keys::{Fingerprint, Network};
 use faraday_crypto::work::Compute;
-use faraday_kernel::session::{AddKey, AddRefusal, AddWallet, KeyInput, PutOutbox, WalletSource};
+use faraday_kernel::session::{
+    AddKey, AddRefusal, AddWallet, KeyInput, PassphraseThen, PassphrasedKey, PutOutbox, WalletSource,
+    WithPassphrase,
+};
 use faraday_kernel::{
     Carried, Ctx, Effects, FactsChanged, Feature, Job, JobKind, Notice, Public, View,
 };
@@ -11,7 +14,7 @@ use faraday_port::values::Medium;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
-use crate::msg::{Added, Chosen, Made, Piece, Scanned, Step};
+use crate::msg::{Added, Chosen, Made, Passphrased, Piece, Scanned, Step};
 use crate::read::{Opening, Problem as ReadProblem, Sheet as ReadSheet, Source};
 use crate::shape::cosigner_key;
 use crate::state::Lacks;
@@ -59,6 +62,7 @@ impl Feature for Seeds {
             Msg::Paused => paused(state, cx),
             Msg::Worked { ticket, step, fp } => worked(state, ticket, step, fp, cx),
             Msg::Added { wallet, n, done } => added(state, wallet, n, done),
+            Msg::Passphrased { plain, done } => passphrased(state, plain, done),
             Msg::Made(m) => made(state, m),
             Msg::Put(_) => Effects::none(),
             Msg::Slide { id, value } => {
@@ -375,19 +379,35 @@ fn work(w: Work, c: &Compute) -> Msg {
 }
 
 /// Starts the job for the words the camera read; the passphrase it hashes is kept on the sheet
-/// for the answer. A loaded key's words stay in the session, which has no job for a passphrase
-/// yet: that is refused, never worked out here.
+/// for the answer. A loaded key's words stay in the session: it works the key out in its own job
+/// (`WithPassphrase`, answering the fingerprint and adding nothing).
 fn start(state: &mut State, step: Step, passphrase: SecretText, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let network = network_of(&cx.view);
     let ticket = state.read_mut().ticket();
     let Some(s) = state.read_mut().sheet.as_mut() else {
         return Effects::none();
     };
-    let Source::Words(words) = &s.source else {
-        if matches!(step, Step::Choose { .. }) {
-            s.problem = Some(ReadProblem::Taken(Taken::Other));
+    let words = match &s.source {
+        Source::Words(words) => words,
+        Source::Loaded(fp) => {
+            let key = fp.0;
+            s.job = Some(ticket);
+            s.job_pass = Some(SecretText::of(passphrase.as_str()));
+            return Effects::none().change(
+                WithPassphrase {
+                    key,
+                    passphrase,
+                    label: Text::new(),
+                    then: PassphraseThen::Fingerprint,
+                },
+                (ticket, step),
+                |(ticket, step), done| Msg::Worked {
+                    ticket,
+                    step,
+                    fp: done.ok().map(|k| k.fingerprint),
+                },
+            );
         }
-        return Effects::none();
     };
     let words = SecretText::of(words.as_str());
     s.job = Some(ticket);
@@ -484,8 +504,27 @@ fn finish(
         match found(view, wallet, fp) {
             Found::Missing(n) => {
                 let Source::Words(words) = &s.source else {
-                    // A loaded key's own words are the session's: the screen that asked adds it.
-                    return take_out(state, passphrase, fp);
+                    // A loaded key's words stay in the session, which adds the key they make
+                    // with the passphrase beside it.
+                    let key = s.loaded.map_or([0; 4], |fp| fp.0);
+                    return Effects::none().change(
+                        WithPassphrase {
+                            key,
+                            passphrase,
+                            label: Text::new(),
+                            then: PassphraseThen::Add,
+                        },
+                        (wallet, n),
+                        |(wallet, n), done| Msg::Added {
+                            wallet,
+                            n,
+                            done: match done {
+                                Ok(PassphrasedKey { key: Some(id), .. }) => Added::Key(id),
+                                Ok(PassphrasedKey { key: None, .. }) => Added::Refused(Taken::Other),
+                                Err(e) => Added::Refused(taken(&e)),
+                            },
+                        },
+                    );
                 };
                 let key = KeyInput::Words(SecretText::of(words.as_str()));
                 let passphrase = with_pass.then_some(passphrase);
@@ -518,7 +557,56 @@ fn finish(
             }
         }
     }
+    // Use loaded with a passphrase: the session works out the key the loaded key's words and the
+    // passphrase make and adds it beside the loaded one; the sheet stays until it answers.
+    if let (Source::Loaded(plain), None, false) = (&s.source, &s.spend, passphrase.is_empty()) {
+        let plain = *plain;
+        let label = view
+            .session
+            .keys()
+            .key_label(plain)
+            .map(|l| Text::fill(faraday_strings::EN.seed_read_key_passphrase, &[&Text::of(l)]))
+            .unwrap_or_default();
+        return Effects::none().change(
+            WithPassphrase {
+                key: plain.0,
+                passphrase,
+                label,
+                then: PassphraseThen::Add,
+            },
+            plain,
+            |plain, done| Msg::Passphrased {
+                plain,
+                done: match done {
+                    Ok(k) => Passphrased::Key(k.fingerprint),
+                    Err(e) => Passphrased::Refused(taken(&e)),
+                },
+            },
+        );
+    }
     take_out(state, passphrase, fp)
+}
+
+/// The session's answer to the key added for Use loaded: it is taken into the piece's slot, and
+/// the loaded key it was made of is no longer ticked; a refusal stays on the sheet.
+fn passphrased(state: &mut State, plain: Fingerprint, done: Passphrased) -> Effects<Msg, Out> {
+    let Some(s) = state.read_mut().sheet.as_mut() else {
+        return Effects::none();
+    };
+    match done {
+        Passphrased::Refused(why) => {
+            s.problem = Some(ReadProblem::Taken(why));
+            Effects::none()
+        }
+        Passphrased::Key(fp) => {
+            close(state);
+            if !state.shape_mut().take(fp.0) {
+                return Effects::none();
+            }
+            state.shape_mut().untick(plain.0);
+            Effects::none().out(Out::Took(fp))
+        }
+    }
 }
 
 /// The sheet closes and the choice goes to the screen that asked; a loaded key with no

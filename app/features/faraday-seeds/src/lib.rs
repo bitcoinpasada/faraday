@@ -31,7 +31,7 @@ use faraday_port::values::Anchor;
 
 pub use kind::{MULTI, NewKind, SINGLE, normal_path};
 pub use model::Model;
-pub use msg::{Added, Chosen, Made, Msg, Out, Piece, Press, Scanned, Step};
+pub use msg::{Added, Chosen, Made, Msg, Out, Passphrased, Piece, Press, Scanned, Step};
 pub use read::{
     ForSpendBackup, Opening, Problem as ReadProblem, Read, ReadAs, Sheet as ReadSheet, Source,
 };

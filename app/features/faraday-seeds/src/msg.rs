@@ -42,6 +42,16 @@ pub enum Added {
     Refused(Taken),
 }
 
+/// What the session answered to the key a loaded key's words and a typed passphrase make, added
+/// beside the loaded one.
+#[derive(Public, PartialEq)]
+pub enum Passphrased {
+    /// The key is held: its fingerprint.
+    Key(Fingerprint),
+    /// The key store refused.
+    Refused(Taken),
+}
+
 /// What the session answered to the wallet the typed seeds make.
 pub enum Made {
     Wallet(WalletId),
@@ -85,6 +95,12 @@ pub enum Msg {
         wallet: WalletId,
         n: usize,
         done: Added,
+    },
+    /// The session's answer to the key a loaded key's words and a passphrase make, added for Use
+    /// loaded (the loaded key it was made of).
+    Passphrased {
+        plain: Fingerprint,
+        done: Passphrased,
     },
     /// The session's answer to the wallet the seeds make.
     #[withheld]
