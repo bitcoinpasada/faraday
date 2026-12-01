@@ -28,7 +28,7 @@ types (A1).
 | `message` | `Message`, `Public`, `Never`, the derives (§3) |
 | `effects` | `Effects`, `Fx`, `AskFor`, `ChangeFor`, `Job`, `Route`, `Note`, `ViewOrder` (§4) |
 | `cx` | `Ctx`, `View`, `Facts`, `Mode`, `Clock`, `Running`, `Started` (§5); `Show`, `Memo`, `Slot`, `Edits`, `Derived` (section 04, §3, §6, §13) |
-| `shared` | `Change`, `Done`, `ChangeId`, `Owner`, `Empty` (the empty readers, A19), and the read traits and change types of the session, the vaults and the settings (§7) |
+| `shared` | `Change`, `Done`, `ChangeId`, `Owner`, `Empty` (the empty readers, A19), `HeldFiles` (the files held for a backup, §2.3), and the read traits and change types of the session, the vaults and the settings (§7) |
 | `flow` | `StepFlow`, `Flow`, `FlowMsg`, `Steps`, `CancelOffer`, `Ending` (§9) |
 | `lock` | `AtLock`, `Holds`, `Loss` (§2.3); `Carried`, `CarryName`, `CarryValue` (section 05, §7.3) |
 | `nav` | `Nav<P>`, the one navigation every frame uses (section 06, §4.3) |
@@ -120,6 +120,12 @@ pub trait AtLock {
     /// Wipe what a lock wipes. Called after the seal and the carry, before
     /// the scope's states are dropped (section 05, §7.2).
     fn at_lock(&mut self);
+    /// Add the names of the files this state holds for something under way
+    /// (a file in a backup). Reads names and keeps none past the call, apart
+    /// from the clearing of a lock; holds none by default. The runtime
+    /// collects it into `Facts::held_files` after each event, and the
+    /// stick visit reads that.
+    fn held_files(&self, _into: &mut HeldFiles) {}
 }
 
 pub struct Holds {
