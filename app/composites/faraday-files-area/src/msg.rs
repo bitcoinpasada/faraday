@@ -1,6 +1,7 @@
 use faraday_kernel::{FileId, Gate, Message, ScanFor, Ticket};
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
+use faraday_port::storage::StickId;
 use faraday_present::Pressed;
 use faraday_text::Text;
 
@@ -88,6 +89,10 @@ pub enum FilesPress {
     Remove(FileId),
     /// The hold on the Delete sheet, held through.
     DeleteHold,
+    /// **Delete files** of the stick the visit shows, drawn on the Files page whatever the stick's
+    /// card or the boot import's list draws: the Delete sheet opens on that stick with nothing
+    /// ticked. The stick is named by its handle.
+    DeleteFiles(StickId),
     /// A per-kind line of the menu: another feature's page for the file.
     Offer(Offer),
     /// A row of the Inbox panel (Load the wallet, Make a wallet): the same, for what the files
