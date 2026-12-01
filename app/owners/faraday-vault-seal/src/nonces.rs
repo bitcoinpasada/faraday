@@ -189,8 +189,15 @@ pub fn write(
             _ => break,
         }
     }
-    // Trimmed only on an exact count past the ceiling, one count for each pass: a vault the seal
-    // refuses for another reason, or that memory is too short to count, loses nothing here.
+    make_room(store, c, id);
+    true
+}
+
+/// Costs one count of the vault's document for each pass, and a document write. Trimmed only on an
+/// exact count past the ceiling, one count for each pass: a vault the seal refuses for another
+/// reason, or that memory is too short to count, loses nothing here. While past it, a nonce record
+/// leaves before any signed amounts, the oldest first (`docs/VAULT.md` §5).
+pub(crate) fn make_room(store: &mut OpenVaults, c: &Compute, id: VaultId) {
     let limit = store.limit_of(id).unwrap_or(faraday_vault::file::CEILING);
     while store.read_only(id).is_none()
         && store
@@ -213,5 +220,4 @@ pub fn write(
             _ => break,
         }
     }
-    true
 }

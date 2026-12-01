@@ -13,6 +13,10 @@ use crate::cx::Edits;
 use crate::lock::{AtLock, Holds};
 use crate::message::Public;
 
+mod amounts;
+
+pub use amounts::{AMOUNTS_CAP, Amounts, SignedAmounts};
+
 /// The vault area's pages, the vault composite's and its children's (06 §4.2). The kernel's, so
 /// that the online app's `Nav` names them without an edge to an owner (09 §4.5).
 #[derive(Public, Copy, PartialEq, Eq)]
@@ -45,6 +49,11 @@ pub trait Read {
     /// `Off` outside the vault owner and with no vault open.
     fn nonces(&self) -> Nonces {
         Nonces::default()
+    }
+    /// The signed amounts (03 §7.7): an owned copy whose maps are shared. Empty outside the vault
+    /// owner.
+    fn amounts(&self) -> Amounts {
+        Amounts::default()
     }
 }
 
@@ -162,6 +171,13 @@ pub struct NoteNonces {
     pub entries: Vec<NonceEntry>,
 }
 
+/// What a transaction signed here stated for its inputs, to be noted (03 §7.7). Answered `()` in
+/// every case: what is not noted is not an error.
+pub struct NoteAmounts {
+    pub tx: [u8; 32],
+    pub amounts: Vec<u64>,
+}
+
 /// A silent payments wallet has handed out `labels` labels: every open vault's record of the
 /// same wallet is raised to that count, never lowered (03 §7.6).
 pub struct RaiseLabels {
@@ -186,6 +202,7 @@ pub enum Change {
     Close(Close),
     Plan(Plan),
     NoteNonces(NoteNonces),
+    NoteAmounts(NoteAmounts),
     /// Boxed: a wallet's policy is large.
     RaiseLabels(Box<RaiseLabels>),
     /// Boxed: two policies are large.
@@ -288,6 +305,7 @@ pub enum Done {
     Close(Closed),
     Plan(Result<(), PlanRefusal>),
     NoteNonces(()),
+    NoteAmounts(()),
     RaiseLabels(Result<(), LabelsRefusal>),
     KeepTicks(Result<(), TicksRefusal>),
 }
@@ -305,6 +323,7 @@ change!(Vaults, Put => Result<(), PutRefusal>, Err(PutRefusal::NoVault));
 change!(Vaults, Close => Closed, Closed::All);
 change!(Vaults, Plan => Result<(), PlanRefusal>, Err(PlanRefusal::NoVault));
 change!(Vaults, NoteNonces => (), ());
+change!(Vaults, NoteAmounts => (), ());
 change!(Vaults, RaiseLabels => Result<(), LabelsRefusal>, Err(LabelsRefusal::NoVault));
 change!(Vaults, KeepTicks => Result<(), TicksRefusal>, Err(TicksRefusal::NoVault));
 

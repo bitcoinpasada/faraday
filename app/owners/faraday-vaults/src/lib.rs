@@ -17,6 +17,9 @@ mod model;
 mod msg;
 mod page;
 mod present;
+mod signed;
+#[cfg(test)]
+mod signed_tests;
 mod state;
 mod summaries;
 #[cfg(test)]

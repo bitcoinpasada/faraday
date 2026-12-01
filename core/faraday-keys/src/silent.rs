@@ -3,12 +3,12 @@
 
 use faraday_bip::bitcoin::Transaction;
 use faraday_bip::bitcoin::secp256k1::{All, PublicKey, Secp256k1};
-use faraday_bip::keys::{MasterKey, Network};
+use faraday_bip::keys::{Fingerprint, MasterKey, Network};
 use faraday_bip::silent as bip352;
 use faraday_crypto::work::Compute;
 use faraday_text::Text;
 
-use crate::{Held, Part, Reveal};
+use crate::{Held, Part, Reveal, fp_text};
 
 pub use faraday_bip::silent::Payment;
 
@@ -72,6 +72,23 @@ impl Receiver {
         }
         let k = self.0.scan_key_text().ok()?;
         Some(Held::of(crate::texts::wiped(k.as_str())))
+    }
+
+    /// The scan key as a vault note: a title line naming the key `fingerprint`
+    /// (`silent_silent_payments_scan`), then the scan key as
+    /// [`Receiver::scan_key`] gives it, in a buffer wiped on drop. `None` for
+    /// a reason `scan_key` refuses.
+    pub fn scan_key_note(&self, why: Reveal, fingerprint: Fingerprint) -> Option<Held<Text>> {
+        let key = self.scan_key(why)?;
+        let title = Text::fill(
+            faraday_strings::EN.silent_silent_payments_scan,
+            &[&*fp_text(fingerprint)],
+        );
+        let mut note = Text::with_room(title.len() + 1 + key.as_str().len());
+        note.push_str(&title);
+        note.push('\n');
+        note.push_str(key.as_str());
+        Some(Held::of(note))
     }
 
     /// The scan key as BIP-392's descriptor, `sp([fp/352h/coinh/accounth]spscan1q…)`,

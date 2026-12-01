@@ -1,20 +1,502 @@
-use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Public, StepFlow, Steps, View, Width,
+use faraday_bip::keys::Fingerprint;
+use faraday_bip::policy::WalletPolicy;
+use faraday_bip::silent_wallet::{MAX_LABELS, SilentWallet};
+use faraday_kernel::session::{
+    AddRefusal, AddWallet, PutOutbox, TakeFile, WaitingItem, WalletSource,
 };
+use faraday_kernel::vaults::{LabelsRefusal, Put, RaiseLabels, Unraised};
+use faraday_kernel::{
+    Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Notice, Public, StepFlow,
+    Steps, View, Width,
+};
+use faraday_keys::silent::Receiver;
+use faraday_keys::{Part, Reveal};
+use faraday_port::Text;
+use faraday_port::bytes::Bytes;
+use faraday_port::values::Medium;
+use faraday_vault::Record;
+use faraday_vault::records::{field, kind};
 
-use crate::{Out, Own, Silent};
+use crate::check::{RecordCheck, check_record, stepped};
+use crate::payment::{Verdict, answer, is_transaction, read_with};
+use crate::state::{Gather, Shown, ShownOf, fp_text, same_record};
+use crate::{Out, Own, Press, Silent, Toast};
 
 /// The flow's steps, in order.
 #[derive(Public, Copy, PartialEq, Eq)]
-pub enum Step {}
+pub enum Step {
+    /// Which loaded key.
+    Key,
+    /// The address, and a label.
+    Address,
+    /// The scan key.
+    ScanKey,
+    /// Whether a transaction pays the page's key.
+    Check,
+}
+
+const STEPS: [Step; 4] = [Step::Key, Step::Address, Step::ScanKey, Step::Check];
 
 /// Why a step or a message is refused.
 #[derive(Public)]
-pub enum Refusal {}
+pub enum Refusal {
+    /// Next on Key before a key is chosen.
+    NoKey,
+    /// The page has no address to work on: its key waits for its backup, its record differs, or
+    /// no loaded key gives it.
+    NoAddress,
+    /// The press would make a secret a person could take away (A32).
+    Practice,
+    /// The wallet's page is its own wallet already.
+    IsWallet,
+    /// The session's answer to the wallet added is awaited.
+    Adding,
+    /// Add as a wallet with no record to add: no loaded key gives it (`main`'s "Load the key
+    /// first").
+    LoadTheKey,
+}
 
 /// The value an answered step shows in Your choices.
 #[derive(Public)]
-pub struct Answer;
+pub enum Answer {
+    Key(Fingerprint),
+}
+
+/// Whether the key waits for its backup.
+pub(crate) fn held(view: &View<'_>, fp: Fingerprint) -> bool {
+    view.session.waiting().iter().any(|w| match w {
+        WaitingItem::Held(id) => view.session.key(*id).is_some_and(|k| k.fingerprint == fp),
+        WaitingItem::Psbt(_) => false,
+    })
+}
+
+impl Silent {
+    /// The record of the wallet the flow is the page of.
+    fn record(&self, view: &View<'_>) -> Option<SilentWallet> {
+        let w = view.session.wallet(self.wallet?)?;
+        w.policy.silent().cloned()
+    }
+
+    /// Costs what `check_record` costs on a wallet's page (a derivation per loaded key, four at
+    /// an account other than 0), two on a key's page. The page's public values, and the receiver
+    /// that gives the address, on a wallet's page only from a key that gives both the record's
+    /// points (a fingerprint is four bytes; the wallet is the two points).
+    fn work(&self, cx: &Ctx<'_>) -> (Shown, Option<Receiver>) {
+        let view = &cx.view;
+        let keys = view.session.keys();
+        if self.wallet.is_some() {
+            let Some(w) = self.record(view) else {
+                return (empty(), None);
+            };
+            let (check, r) = check_record(cx.compute, keys, &w);
+            let held = held(view, w.fingerprint);
+            let address = if held || check == RecordCheck::Differs {
+                None
+            } else if let Some(r) = &r {
+                r.address(self.label)
+            } else if self.label == 0 {
+                // Unchecked: the record's own address, which is the address without a label.
+                Some(Text::of(&w.address()))
+            } else {
+                None
+            };
+            let shown = Shown {
+                check: Some(check),
+                address,
+                keyed: r.is_some(),
+                held,
+                handed: self.counted(view, &w),
+                record: Some(WalletPolicy::of_silent(w)),
+            };
+            return (shown, r);
+        }
+        let Some(fp) = self.key else {
+            return (empty(), None);
+        };
+        let held = held(view, fp);
+        let r = keys
+            .position(fp)
+            .and_then(|place| keys.silent_receiver(cx.compute, place, 0));
+        let address = if held {
+            None
+        } else {
+            r.as_ref().and_then(|r| r.address(self.label))
+        };
+        // The record of this key at account 0: what the session's wallets, the open vaults' wallet
+        // records and the pages so far have handed out for it, as `main`'s `silent_count_start`
+        // took it.
+        let record = r.as_ref().map(|r| SilentWallet {
+            network: r.network(),
+            fingerprint: fp,
+            account: 0,
+            scan: r.scan_public_key(),
+            spend: r.spend_public_key(),
+            labels: 0,
+        });
+        let handed = record.as_ref().map_or(0, |rec| self.counted(view, rec));
+        let record = record.map(WalletPolicy::of_silent);
+        let shown = Shown {
+            check: None,
+            address,
+            keyed: r.is_some(),
+            held,
+            handed,
+            record,
+        };
+        (shown, r)
+    }
+
+    /// Works the page out again if what it was derived from changed.
+    fn refresh(&mut self, cx: &Ctx<'_>) {
+        let of = ShownOf {
+            key: self.key,
+            label: self.label,
+            wallet: self.wallet,
+            edits: cx.view.session.edits(),
+            network: cx.view.session.keys().network(),
+            vaults: cx.view.vaults.edits(),
+        };
+        if self.shown.as_ref().is_some_and(|(was, _)| *was == of) {
+            return;
+        }
+        let (shown, _) = self.work(cx);
+        self.shown = Some((of, shown));
+    }
+
+    /// The most labels `rec`'s record has handed out: in the session's wallets, in the open
+    /// vaults' wallet records (03 §7.6) and by this session's pages.
+    fn counted(&self, view: &View<'_>, rec: &SilentWallet) -> u32 {
+        let session = view
+            .session
+            .wallets()
+            .iter()
+            .filter_map(|w| w.policy.silent())
+            .filter(|w| same_record(w, rec))
+            .map(|w| w.labels);
+        let store = view.vaults.open();
+        let vaults = store.ids().flat_map(|id| {
+            store
+                .records(id)
+                .of(kind::WALLET)
+                .filter_map(|(_, r)| r.public_text(field::WALLET).and_then(SilentWallet::parse))
+                .filter(|w| same_record(w, rec))
+                .map(|w| w.labels)
+                .collect::<Vec<_>>()
+        });
+        session.chain(vaults).fold(self.count(rec), u32::max)
+    }
+
+    /// The most labels any record, session wallet, open vault or earlier press has handed out for
+    /// the page. The vaults are read at the call, since the cache's key does not move when a vault
+    /// opens, closes or changes (03 §7.6).
+    fn handed(&self, view: &View<'_>) -> u32 {
+        let record = self.record(view).map_or(0, |r| r.labels);
+        let live = self
+            .shown()
+            .and_then(|s| s.record.as_ref())
+            .and_then(WalletPolicy::silent)
+            .map_or(0, |r| self.counted(view, r));
+        record.max(live).max(self.shown().map_or(0, |s| s.handed))
+    }
+
+    /// Sends again each raise a vault could not take for want of memory or a seal that could not
+    /// write, as `main` did at every press and storage event.
+    fn again(&self, fx: FlowFx<Silent>) -> FlowFx<Silent> {
+        self.pending
+            .iter()
+            .fold(fx, |fx, sent| raise(fx, sent.clone()))
+    }
+
+    /// The vault owner's answer to the count `sent`: each refusal is told once (a read-only or
+    /// full vault, until its version moves; another, until the count is raised in that record
+    /// again); one that memory or the seal caused is kept for its record and sent again.
+    fn raised(
+        &mut self,
+        sent: WalletPolicy,
+        done: Result<(), LabelsRefusal>,
+        view: &View<'_>,
+    ) -> FlowFx<Silent> {
+        let same = |a: &WalletPolicy, b: &WalletPolicy| match (a.silent(), b.silent()) {
+            (Some(a), Some(b)) => same_record(a, b),
+            _ => false,
+        };
+        let labels = |p: &WalletPolicy| p.silent().map(|w| w.labels);
+        let refused = match done {
+            Ok(()) => {
+                self.told.retain(|(_, _, _, t)| !same(t, &sent));
+                self.pending
+                    .retain(|p| !(same(p, &sent) && labels(p) <= labels(&sent)));
+                return FlowFx::<Silent>::none();
+            }
+            Err(LabelsRefusal::NoVault) => return FlowFx::<Silent>::none(),
+            Err(LabelsRefusal::NotAll(refused)) => refused,
+        };
+        if refused
+            .iter()
+            .any(|r| matches!(r.why, Unraised::Short(_) | Unraised::Unwritable))
+        {
+            match self.pending.iter_mut().find(|p| same(p, &sent)) {
+                Some(p) if labels(p) < labels(&sent) => *p = sent.clone(),
+                Some(_) => {}
+                None => self.pending.push(sent.clone()),
+            }
+        } else {
+            self.pending
+                .retain(|p| !(same(p, &sent) && labels(p) <= labels(&sent)));
+        }
+        let store = view.vaults.open();
+        let mut tell = Vec::new();
+        for r in refused {
+            // A vault being sealed is sent again when it changes: not told.
+            if r.why == Unraised::Sealing {
+                continue;
+            }
+            let held = matches!(r.why, Unraised::ReadOnly | Unraised::NoRoom);
+            let version = store.version(r.vault);
+            let told = self.told.iter().position(|(v, n, h, t)| {
+                *v == r.vault
+                    && *h == held
+                    && if held {
+                        same(t, &sent) && *n == version
+                    } else {
+                        *t == sent
+                    }
+            });
+            if told.is_some() {
+                continue;
+            }
+            if held {
+                self.told
+                    .retain(|(v, _, h, t)| !(*v == r.vault && *h && same(t, &sent)));
+            }
+            self.told.push((r.vault, version, held, sent.clone()));
+            let name = store
+                .records(r.vault)
+                .of(kind::SLOT_LABEL)
+                .find_map(|(_, rec)| rec.public_text(field::LABEL))
+                .filter(|l| !l.is_empty())
+                .map(Text::of);
+            tell.push((name, r.why));
+        }
+        if tell.is_empty() {
+            FlowFx::<Silent>::none()
+        } else {
+            FlowFx::<Silent>::none().note(Toast::NotSaved(tell))
+        }
+    }
+
+    /// The record of the key the page gives, as a wallet.
+    fn wallet_of(&self, view: &View<'_>, r: &Receiver) -> Option<SilentWallet> {
+        let fingerprint = self.key?;
+        let account = self.record(view).map_or(0, |w| w.account);
+        Some(SilentWallet {
+            network: r.network(),
+            fingerprint,
+            account,
+            scan: r.scan_public_key(),
+            spend: r.spend_public_key(),
+            labels: self.handed(view).max(self.label),
+        })
+    }
+
+    /// A file's bytes came for the check under way; with the last one, the check is worked out.
+    fn taken(&mut self, id: FileId, got: Option<Bytes>, cx: &Ctx<'_>) -> FlowFx<Silent> {
+        let Some(gather) = self.gather.as_mut() else {
+            return FlowFx::<Silent>::none();
+        };
+        gather.waiting = gather.waiting.saturating_sub(1);
+        if let Some(bytes) = got {
+            gather.ids.push(id);
+            gather.bytes.push(bytes);
+        }
+        if gather.waiting > 0 {
+            return FlowFx::<Silent>::none();
+        }
+        let Some(gather) = self.gather.take() else {
+            return FlowFx::<Silent>::none();
+        };
+        let Some(at) = gather.ids.iter().position(|f| *f == gather.chosen) else {
+            return FlowFx::<Silent>::none().note(Toast::NotATransaction);
+        };
+        let others = gather
+            .bytes
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i != at)
+            .map(|(_, b)| b.expose().as_slice());
+        let Some(spending) = read_with(gather.bytes[at].expose(), others) else {
+            return FlowFx::<Silent>::none().note(Toast::NotATransaction);
+        };
+        let receiver = self.work(cx).1;
+        let checked = answer(&spending, receiver.as_ref(), self.handed(&cx.view));
+        let needs = spending.waiting_for().map(|t| Text::of(&t.to_string()));
+        self.answered = Some(Verdict {
+            name: gather.name.clone(),
+            checked,
+            needs,
+        });
+        FlowFx::<Silent>::none()
+    }
+
+    fn press(&mut self, press: Press, cx: &Ctx<'_>) -> FlowFx<Silent> {
+        match press {
+            Press::Key(fp) => {
+                self.answered = None;
+                self.gather = None;
+                if cx.view.session.keys().position(fp).is_none() {
+                    return FlowFx::<Silent>::none();
+                }
+                self.key = Some(fp);
+                self.wallet = None;
+                self.label = 0;
+                self.at = Step::Address;
+                self.refresh(cx);
+                FlowFx::<Silent>::none()
+            }
+            Press::LabelUp | Press::LabelDown => {
+                let delta = if press == Press::LabelUp { 1 } else { -1 };
+                let before = self.handed(&cx.view);
+                self.label = stepped(self.label, before, delta);
+                // A label past the count is handed out: kept for the session whichever page is
+                // open next, and raised in the open vaults' records so that a restart does not
+                // give it again (03 §7.6).
+                let raised = (self.label > before)
+                    .then(|| {
+                        self.shown()
+                            .and_then(|s| s.record.as_ref())
+                            .and_then(WalletPolicy::silent)
+                            .map(|rec| SilentWallet {
+                                labels: self.label,
+                                ..rec.clone()
+                            })
+                    })
+                    .flatten();
+                if let Some(rec) = &raised {
+                    self.keep(rec);
+                }
+                self.refresh(cx);
+                match raised {
+                    Some(rec) => raise(FlowFx::<Silent>::none(), WalletPolicy::of_silent(rec)),
+                    None => FlowFx::<Silent>::none(),
+                }
+            }
+            Press::Record => {
+                let (_, r) = self.work(cx);
+                let Some(w) = r.and_then(|r| self.wallet_of(&cx.view, &r)) else {
+                    return FlowFx::<Silent>::none();
+                };
+                // A file's name is the record's content, formed here as the Outbox's other names
+                // are (`sweep-final.txn`), not a screen's text.
+                let name = Text::fill("silent-{}.txt", &[&fp_text(w.fingerprint)]);
+                FlowFx::<Silent>::none().change(
+                    PutOutbox {
+                        name: name.clone(),
+                        bytes: Bytes::new(w.to_text().into_bytes()),
+                        secret: false,
+                    },
+                    name,
+                    |name, done| FlowMsg::Own(Own::Written(name, done.is_ok())),
+                )
+            }
+            Press::ScanVault => {
+                let (_, r) = self.work(cx);
+                let (Some(r), Some(fp)) = (r, self.key) else {
+                    return FlowFx::<Silent>::none();
+                };
+                // The note's title line and the key are made by the keys' own function.
+                let Some(note) = r.scan_key_note(Reveal::VaultEntry(Part::ScanKey), fp) else {
+                    return FlowFx::<Silent>::none();
+                };
+                FlowFx::<Silent>::none().change(
+                    Put {
+                        vault: None,
+                        record: Record::new(kind::NOTE).with(field::NOTE, note.as_bytes()),
+                    },
+                    fp,
+                    |fp, done| FlowMsg::Own(Own::Put(fp, done)),
+                )
+            }
+            Press::Check(file) => {
+                if self.gather.is_some() {
+                    return FlowFx::<Silent>::none();
+                }
+                let inbox = cx.view.session.inbox();
+                let Some(chosen) = inbox.iter().find(|f| f.id == file) else {
+                    return FlowFx::<Silent>::none();
+                };
+                // The chosen file, and every other transaction or PSBT the Inbox holds: a previous
+                // transaction of it may be among them.
+                let mut fx = FlowFx::<Silent>::none();
+                let mut waiting = 0;
+                let ids = core::iter::once(file).chain(
+                    inbox
+                        .iter()
+                        .filter(|f| f.id != file && is_transaction(f.kind))
+                        .map(|f| f.id),
+                );
+                for id in ids {
+                    waiting += 1;
+                    fx = fx.change(TakeFile(id), id, |id, done| {
+                        FlowMsg::Own(Own::Taken(id, done.ok()))
+                    });
+                }
+                self.gather = Some(Gather {
+                    chosen: file,
+                    name: chosen.name.clone(),
+                    waiting,
+                    ids: Vec::new(),
+                    bytes: Vec::new(),
+                });
+                self.answered = None;
+                fx
+            }
+            Press::AddWallet => {
+                if self.adding {
+                    return FlowFx::<Silent>::none();
+                }
+                let (_, r) = self.work(cx);
+                let Some(w) = r.and_then(|r| self.wallet_of(&cx.view, &r)) else {
+                    return FlowFx::<Silent>::none();
+                };
+                let name = fp_text(w.fingerprint);
+                self.adding = true;
+                FlowFx::<Silent>::none().change(
+                    AddWallet {
+                        policy: WalletPolicy::of_silent(w),
+                        name: None,
+                        source: WalletSource::Named(name),
+                    },
+                    (),
+                    |(), done| FlowMsg::Own(Own::Added(done.map_err(Box::new))),
+                )
+            }
+        }
+    }
+}
+
+/// `fx` and the raise of `sent`'s count in the open vaults' records.
+fn raise(fx: FlowFx<Silent>, sent: WalletPolicy) -> FlowFx<Silent> {
+    let labels = sent.silent().map_or(0, |w| w.labels);
+    fx.change(
+        RaiseLabels {
+            labels,
+            policy: sent.clone(),
+        },
+        sent,
+        |sent, done| FlowMsg::Own(Own::Raised(Box::new(sent), done)),
+    )
+}
+
+fn empty() -> Shown {
+    Shown {
+        check: None,
+        address: None,
+        keyed: false,
+        held: false,
+        handed: 0,
+        record: None,
+    }
+}
 
 impl StepFlow for Silent {
     type Step = Step;
@@ -24,66 +506,191 @@ impl StepFlow for Silent {
     type Answer = Answer;
 
     fn steps(&self) -> Steps<Step> {
-        todo!()
+        Steps {
+            list: STEPS.to_vec(),
+            known: true,
+        }
     }
 
     fn at(&self) -> Step {
-        todo!()
+        self.at
     }
 
-    fn answer(&self, _s: Step) -> Option<Answer> {
-        todo!()
+    fn answer(&self, s: Step) -> Option<Answer> {
+        match s {
+            Step::Key => self.key.map(Answer::Key),
+            Step::Address | Step::ScanKey | Step::Check => None,
+        }
     }
 
     fn back_stop(&self) -> Option<Step> {
-        todo!()
+        None
     }
 
     fn running(&self) -> bool {
-        todo!()
+        false
     }
 
     fn begun(&self) -> bool {
-        todo!()
+        self.key.is_some()
     }
 
     fn cancel(&self) -> CancelOffer {
-        todo!()
+        CancelOffer::Now
     }
 
     fn width(&self, _s: Step) -> Width {
-        todo!()
+        Width::Column
     }
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (Silent, FlowFx<Silent>) {
         (Silent::new(), FlowFx::<Silent>::none())
     }
 
-    fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<Silent>, Refusal> {
-        todo!()
+    fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<Silent>, Refusal> {
+        match self.at {
+            Step::Key => {
+                if self.key.is_none() {
+                    return Err(Refusal::NoKey);
+                }
+                self.at = Step::Address;
+                self.refresh(cx);
+                Ok(FlowFx::<Silent>::none())
+            }
+            Step::Address => {
+                self.at = Step::ScanKey;
+                Ok(FlowFx::<Silent>::none())
+            }
+            Step::ScanKey => {
+                self.at = Step::Check;
+                Ok(FlowFx::<Silent>::none())
+            }
+            Step::Check => Ok(FlowFx::<Silent>::none().out(Out::Leave(Ending::Finished))),
+        }
     }
 
     fn back(&mut self) -> Back {
-        todo!()
+        match self.at {
+            Step::Key => Back::Leave,
+            Step::Address => {
+                self.at = Step::Key;
+                Back::Stepped
+            }
+            Step::ScanKey => {
+                self.at = Step::Address;
+                Back::Stepped
+            }
+            Step::Check => {
+                self.at = Step::ScanKey;
+                Back::Stepped
+            }
+        }
     }
 
-    fn open(&mut self, _s: Step) -> bool {
-        todo!()
+    fn open(&mut self, s: Step) -> bool {
+        if s != Step::Key && self.key.is_none() {
+            return false;
+        }
+        self.at = s;
+        true
     }
 
-    fn own(&mut self, _m: Own, _cx: &Ctx<'_>) -> FlowFx<Silent> {
-        todo!()
+    fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<Silent> {
+        match m {
+            Own::Press(p) => {
+                if self.refuses(&Own::Press(p.clone()), &cx.view).is_some() {
+                    return FlowFx::<Silent>::none();
+                }
+                let fx = self.press(p, cx);
+                self.again(fx)
+            }
+            Own::Wallet(id) => {
+                self.answered = None;
+                self.gather = None;
+                let Some(w) = cx
+                    .view
+                    .session
+                    .wallet(id)
+                    .and_then(|w| w.policy.silent().cloned())
+                else {
+                    return FlowFx::<Silent>::none();
+                };
+                self.key = Some(w.fingerprint);
+                self.wallet = Some(id);
+                self.label = 0;
+                self.at = Step::Address;
+                self.refresh(cx);
+                FlowFx::<Silent>::none()
+            }
+            Own::Taken(id, got) => self.taken(id, got, cx),
+            Own::Raised(sent, done) => self.raised(*sent, done, &cx.view),
+            Own::Written(name, true) => FlowFx::<Silent>::none()
+                .note(Toast::Waits(name, cx.view.facts.medium == Medium::SdCard)),
+            Own::Written(_, false) => FlowFx::<Silent>::none(),
+            Own::Put(fp, Ok(())) => FlowFx::<Silent>::none().note(Toast::InVault(fp)),
+            Own::Put(_, Err(_)) => FlowFx::<Silent>::none().note(Toast::NoVault),
+            Own::Added(done) => {
+                self.adding = false;
+                FlowFx::<Silent>::none().note(match done {
+                    Ok(_) => Toast::Added,
+                    Err(e) => not_added(*e),
+                })
+            }
+        }
     }
 
-    fn notice(&mut self, _n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<Silent> {
-        todo!()
+    fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Silent> {
+        match n {
+            Notice::Shared(_) => {
+                self.refresh(cx);
+                return self.again(FlowFx::<Silent>::none());
+            }
+            Notice::Left | Notice::Hide | Notice::Facts(_) | Notice::LockStopped => {}
+        }
+        FlowFx::<Silent>::none()
     }
 
-    fn refuses(&self, _m: &Own, _view: &View<'_>) -> Option<Refusal> {
-        todo!()
+    fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
+        let Own::Press(p) = m else {
+            return None;
+        };
+        let shown = self.shown();
+        let usable = shown.is_some_and(|s| s.keyed && !s.held);
+        match p {
+            Press::Key(_) => None,
+            Press::LabelUp => (!usable || self.label >= MAX_LABELS).then_some(Refusal::NoAddress),
+            Press::LabelDown => (!usable || self.label == 0).then_some(Refusal::NoAddress),
+            Press::Record => (!usable).then_some(Refusal::NoAddress),
+            Press::Check(_) => None,
+            Press::ScanVault => {
+                if view.mode.practice {
+                    Some(Refusal::Practice)
+                } else {
+                    (!usable).then_some(Refusal::NoAddress)
+                }
+            }
+            Press::AddWallet => {
+                if self.wallet.is_some() {
+                    Some(Refusal::IsWallet)
+                } else if self.adding {
+                    Some(Refusal::Adding)
+                } else {
+                    (!usable).then_some(Refusal::LoadTheKey)
+                }
+            }
+        }
     }
 
     fn cancelled(&mut self) -> Ending {
-        todo!()
+        Ending::Cancelled
     }
+}
+
+/// The toast of a wallet the session refused: its own refusal, so the words are `main`'s.
+pub(crate) fn not_added(refusal: AddRefusal) -> Toast {
+    Toast::NotAdded(Box::new(match refusal {
+        AddRefusal::Refused(why) => why,
+        // The wallet waits for its confirmation: the keys' own refusal for that.
+        AddRefusal::Unconfirmed(_) => faraday_keys::Refusal::Unconfirmed,
+    }))
 }

@@ -1,10 +1,112 @@
-use faraday_kernel::{AtLock, Flow};
+use faraday_bip::keys::{Fingerprint, Network};
+use faraday_bip::policy::WalletPolicy;
+use faraday_bip::silent_wallet::SilentWallet;
+use faraday_kernel::{AtLock, Edits, FileId, Flow, Public, WalletId};
+use faraday_keys::vault::VaultId;
+use faraday_port::Text;
+use faraday_port::bytes::Bytes;
 
-/// The flow's own state.
+use crate::Step;
+use crate::check::RecordCheck;
+use crate::payment::Verdict;
+
+/// What the page's work was done for: the cache's key. A change of any of it works the page out
+/// again.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub(crate) struct ShownOf {
+    pub(crate) key: Option<Fingerprint>,
+    pub(crate) label: u32,
+    pub(crate) wallet: Option<WalletId>,
+    /// Every change to what the session holds: keys, wallets, holds.
+    pub(crate) edits: Edits,
+    pub(crate) network: Network,
+    /// Every change to what the open vaults hold: their wallet records' counts.
+    pub(crate) vaults: Edits,
+}
+
+/// What the page shows of its key: public values only. The receiver that made them is never kept,
+/// since it holds the scan private key.
+#[derive(Public)]
+pub(crate) struct Shown {
+    /// How the wallet's record stands; none on a key's page.
+    pub(crate) check: Option<RecordCheck>,
+    /// The address at the label shown; none where the key waits for its backup, where the record
+    /// differs and where no loaded key gives it.
+    pub(crate) address: Option<Text>,
+    /// A loaded key gives the record's points (or, on a key's page, the key is loaded): labels,
+    /// the scan key and the record file are possible.
+    pub(crate) keyed: bool,
+    /// The key waits for its backup.
+    pub(crate) held: bool,
+    /// The most labels the record (a wallet's page) or the session's silent wallet for the key
+    /// (a key's page) has handed out.
+    pub(crate) handed: u32,
+    /// The record the page is of (the wallet's, or the key's at account 0): its identity, public
+    /// values only. None where no loaded key gives the points of a key's page.
+    pub(crate) record: Option<WalletPolicy>,
+}
+
+/// The transaction files being read for a check: the one chosen and every other the Inbox holds
+/// that might be a previous transaction of it. A transaction is public; the buffers are wiping
+/// ones all the same, emptied at a lock.
+#[derive(AtLock)]
+pub(crate) struct Gather {
+    /// The file chosen.
+    #[lock(public)]
+    pub(crate) chosen: FileId,
+    /// Its name.
+    #[lock(public)]
+    pub(crate) name: Text,
+    /// Files whose bytes are still to come.
+    #[lock(public)]
+    pub(crate) waiting: u32,
+    /// The files read so far, and, in the same order, their bytes.
+    #[lock(public)]
+    pub(crate) ids: Vec<FileId>,
+    #[lock(typed)]
+    pub(crate) bytes: Vec<Bytes>,
+}
+
+/// The flow's own state: public values only (a fingerprint, label counts, an address). A lock
+/// resets all of it; no secret is kept.
 #[derive(AtLock)]
 pub struct Silent {
     #[lock(public)]
-    skeleton: (),
+    pub(crate) at: Step,
+    /// The key, by its fingerprint.
+    #[lock(public)]
+    pub(crate) key: Option<Fingerprint>,
+    /// The label shown: 0 for none, else 1 to `MAX_LABELS`.
+    #[lock(public)]
+    pub(crate) label: u32,
+    /// The most labels this session's pages have handed out for each record (fingerprint, account,
+    /// scan and spend points), kept whichever page is open and never lowered.
+    #[lock(public)]
+    pub(crate) handed_out: Vec<WalletPolicy>,
+    /// The raises a vault refused that were told: by vault, the vault's version when told, whether
+    /// the refusal holds until the vault changes (read-only, no room) and the record sent. One that
+    /// holds is told once until the vault's version moves; another, until the count is raised again.
+    #[lock(public)]
+    pub(crate) told: Vec<(VaultId, u64, bool, WalletPolicy)>,
+    /// The raises a vault could not take for want of memory or a seal that could not write, one
+    /// for each record at its highest count: each sent again at the next press and storage event.
+    #[lock(public)]
+    pub(crate) pending: Vec<WalletPolicy>,
+    /// The session wallet this is the page of, once there is one.
+    #[lock(public)]
+    pub(crate) wallet: Option<WalletId>,
+    /// The page's work, kept by what it was derived from; worked out in `update` only.
+    #[lock(public)]
+    pub(crate) shown: Option<(ShownOf, Shown)>,
+    /// The session's answer to the wallet added is awaited.
+    #[lock(public)]
+    pub(crate) adding: bool,
+    /// The files being read for a check of a payment.
+    #[lock(typed)]
+    pub(crate) gather: Option<Gather>,
+    /// What the last check of a payment came to: public values.
+    #[lock(public)]
+    pub(crate) answered: Option<Verdict>,
 }
 
 /// The state of the flow: the kernel's part and the flow's own.
@@ -12,6 +114,65 @@ pub type State = Flow<Silent>;
 
 impl Silent {
     pub(crate) fn new() -> Silent {
-        Silent { skeleton: () }
+        Silent {
+            at: Step::Key,
+            key: None,
+            label: 0,
+            handed_out: Vec::new(),
+            told: Vec::new(),
+            pending: Vec::new(),
+            wallet: None,
+            shown: None,
+            adding: false,
+            gather: None,
+            answered: None,
+        }
     }
+
+    /// The most labels handed out for `rec`'s record in this session.
+    pub(crate) fn count(&self, rec: &SilentWallet) -> u32 {
+        self.handed_out
+            .iter()
+            .filter_map(WalletPolicy::silent)
+            .filter(|w| same_record(w, rec))
+            .map(|w| w.labels)
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// Keeps `rec.labels` as the record's count unless a higher one is kept.
+    pub(crate) fn keep(&mut self, rec: &SilentWallet) {
+        let at = self
+            .handed_out
+            .iter()
+            .position(|p| p.silent().is_some_and(|w| same_record(w, rec)));
+        match at {
+            Some(i)
+                if self.handed_out[i]
+                    .silent()
+                    .is_some_and(|w| w.labels >= rec.labels) => {}
+            Some(i) => self.handed_out[i] = WalletPolicy::of_silent(rec.clone()),
+            None => self.handed_out.push(WalletPolicy::of_silent(rec.clone())),
+        }
+    }
+
+    pub(crate) fn shown(&self) -> Option<&Shown> {
+        self.shown.as_ref().map(|(_, s)| s)
+    }
+}
+
+/// Whether two records are the same wallet: the same key, account and points.
+pub(crate) fn same_record(a: &SilentWallet, b: &SilentWallet) -> bool {
+    a.fingerprint == b.fingerprint
+        && a.account == b.account
+        && a.scan == b.scan
+        && a.spend == b.spend
+}
+
+pub(crate) fn fp_text(fp: Fingerprint) -> Text {
+    let mut out = Text::new();
+    for byte in fp.0 {
+        out.push_str(&format!("{byte:02x}"));
+    }
+    out
 }

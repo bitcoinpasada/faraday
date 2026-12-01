@@ -7,7 +7,7 @@
 )]
 
 use faraday_bip::bip39::{Language, Mnemonic};
-use faraday_keys::vault::{Names, OpenVaults};
+use faraday_keys::vault::{Names, OpenVaults, VaultId};
 use faraday_strings::EN;
 use faraday_text::{Text, text};
 use faraday_vault::Record;
@@ -79,6 +79,35 @@ fn kdbx_vault(
         .run(&c)
         .into_file()
         .map_err(|e| text!("{e:?}"))
+}
+
+/// An open vault under the test passphrase holding `records`, as the vault owner holds one.
+pub fn open_vault_of(records: Vec<Record>) -> Result<(OpenVaults, VaultId), Text> {
+    let c = compute();
+    let cost = faraday_vault::Cost {
+        memory_kib: *faraday_vault::kdbx::MEMORY_KIB.start(),
+        passes: 1,
+        lanes: 1,
+    };
+    let file = faraday_vault::file::create(
+        &c,
+        [0x7c; 16],
+        "Test vault",
+        cost,
+        VAULT_PASSPHRASE,
+        &[0x7c; faraday_vault::kdbx::RANDOM_LEN],
+        None,
+    )
+    .map_err(|e| text!("{e:?}"))?;
+    let mut store = OpenVaults::default();
+    store.set_names(names());
+    let (id, _) = store
+        .unlock(&c, file, VAULT_PASSPHRASE)
+        .map_err(|e| text!("{e:?}"))?;
+    for r in records {
+        store.insert(id, r).ok_or_else(|| Text::of("not kept"))?;
+    }
+    Ok((store, id))
 }
 
 /// The test vault, sealed.

@@ -1964,7 +1964,9 @@ dependencies = [
  "faraday-psbt",
  "faraday-strings",
  "faraday-templates",
+ "faraday-testkit",
  "faraday-vault",
+ "serde_json",
 ]
 
 [[package]]

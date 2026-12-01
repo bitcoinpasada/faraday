@@ -816,3 +816,59 @@ fn a_note_the_chart_makes_goes_to_the_vault_owner() {
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
     assert_eq!(seen(Wallets::update(&mut state, msg, &cx)).changes.len(), 1);
 }
+
+/// Invariant: A message for Silent payments reaches it: a loaded key pressed moves the flow to its Address card.
+/// Regression: The composite left Silent marked as not built, so a press on its page was dropped and the page stayed on the Key card.
+/// Owner: app
+#[test]
+fn a_message_reaches_silent_payments() {
+    use faraday_kernel::StepFlow;
+    let view = TestView::device();
+    let held = spending();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    cx.view.mode.network = Network::Testnet;
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    assert_eq!(state.silent.inner().at(), faraday_silent::Step::Key);
+    let fingerprint = cx
+        .view
+        .session
+        .keys()
+        .info(0)
+        .map(|k| k.fingerprint)
+        .expect("a key");
+    let press = Msg::Silent(FlowMsg::Own(faraday_silent::Own::Press(
+        faraday_silent::Press::Key(fingerprint),
+    )));
+    let _ = Wallets::update(&mut state, press, &cx);
+    assert_eq!(state.silent.inner().at(), faraday_silent::Step::Address);
+}
+
+/// Invariant: The wallets area holds no secret for Silent payments after it shows an address: a lock has nothing of the flow to wipe, and the area reports none held.
+/// Regression: The flow kept the receiver of the key on its page, which holds the scan private key, in the area's state.
+/// Owner: app
+#[test]
+fn silent_payments_holds_no_secret_in_the_wallets_area() {
+    let view = TestView::device();
+    let held = spending();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    cx.view.mode.network = Network::Testnet;
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    let fingerprint = cx
+        .view
+        .session
+        .keys()
+        .info(0)
+        .map(|k| k.fingerprint)
+        .expect("a key");
+    let press = Msg::Silent(FlowMsg::Own(faraday_silent::Own::Press(
+        faraday_silent::Press::Key(fingerprint),
+    )));
+    let _ = Wallets::update(&mut state, press, &cx);
+    // The page is reached first: with Silent switched off the press is dropped and nothing is
+    // held either way, so the claim would pass over a page that was never opened.
+    use faraday_kernel::StepFlow;
+    assert_eq!(state.silent.inner().at(), faraday_silent::Step::Address);
+    assert!(!state.holds().any());
+}
