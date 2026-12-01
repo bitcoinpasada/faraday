@@ -165,7 +165,10 @@ impl StepFlow for BackUp {
         let fx = self.own_step(m, cx);
         // What changes the plan after Make the checklist saved it is saved too, as `main` saved
         // the edits that followed.
-        if self.begun() && self.saved() && self.stage() == Stage::Checklist && *self.answers() != before
+        if self.begun()
+            && self.saved()
+            && self.stage() == Stage::Checklist
+            && *self.answers() != before
         {
             return fx.and(self.plan_fx(cx));
         }

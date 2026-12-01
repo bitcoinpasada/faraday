@@ -133,7 +133,11 @@ pub fn build(store: &OpenVaults, c: &Compute, id: VaultId, src: &PlanSource<'_>)
         .with(field::PLAN_WALLET, src.wallet_text.as_bytes())
         .with(field::PLAN_ANSWERS, text.as_bytes());
     let old_names: Vec<Text> = first
-        .map(|r| r.public_all(field::PLAN_PLACE).map(Text::from_utf8_lossy).collect())
+        .map(|r| {
+            r.public_all(field::PLAN_PLACE)
+                .map(Text::from_utf8_lossy)
+                .collect()
+        })
         .unwrap_or_default();
     for p in 0..answers.places {
         let given = src.names.get(p).map_or("", |n| n.trim());

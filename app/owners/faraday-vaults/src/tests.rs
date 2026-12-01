@@ -267,8 +267,8 @@ fn kept_open_of(
     use faraday_kernel::FileId;
     use faraday_keys::job::StretchJob;
     use faraday_text::secret::SecretText;
-    let stretched =
-        StretchJob::open(made_file_of(vault), SecretText::of("abc")).run(faraday_app_test::test_compute());
+    let stretched = StretchJob::open(made_file_of(vault), SecretText::of("abc"))
+        .run(faraday_app_test::test_compute());
     let opened = faraday_vault_unlock::Opened {
         stretched,
         file: FileId::minted(file),
@@ -276,7 +276,12 @@ fn kept_open_of(
         key_file: None,
     };
     assert!(crate::update::keep(state, opened).is_ok());
-    state.open.each().last().map(|o| o.id).unwrap_or_else(|| unreachable!())
+    state
+        .open
+        .each()
+        .last()
+        .map(|o| o.id)
+        .unwrap_or_else(|| unreachable!())
 }
 
 /// Invariant: an open vault with changes is what a lock asks about first, an unchanged one is not, and after the lock nothing of it is held.
@@ -1177,8 +1182,7 @@ fn a_plan_kept_in_no_vault_deletes_only_the_flows_left_out_vaults() {
     answers.unkept = (0..answers.vaults_made(&shape).len().max(1)).collect();
     give(&mut state, 2, save(&answers, Vec::new(), Vec::new()));
     assert_eq!((plans(&state, a), plans(&state, b)), (1, 1));
-    // The flow's vault left out loses its plan where the save writes another vault.
-    answers.unkept.clear();
+    // The flow's vault left out loses its plan; the vault the flow keeps it in keeps its own.
     give(&mut state, 3, save(&answers, vec![b], vec![a]));
     assert_eq!((plans(&state, a), plans(&state, b)), (1, 0));
 }

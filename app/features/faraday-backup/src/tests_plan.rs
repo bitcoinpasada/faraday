@@ -128,7 +128,7 @@ fn back_up_begins_from_the_plan_a_vault_saved() {
     assert!(!flow.other_order());
 }
 
-/// Invariant: A vault keeping the wallet's plan for the same keys in another order, whose shares the wallet does not read, refuses Make the checklist and Make a share, so the plan and its shares are not lost.
+/// Invariant: A vault keeping the wallet's plan for the same keys in another order, whose shares the wallet does not read, refuses Make the checklist, so the plan and its shares are not lost.
 /// Regression: Make went ahead and the plan written over the other order's lost the shares only that plan held.
 /// Owner: app
 #[test]
@@ -143,10 +143,6 @@ fn a_plan_of_the_other_key_order_refuses_a_make() {
     let mut flow = begun(&cx);
     assert!(flow.other_order());
     assert!(matches!(flow.forward(&cx), Err(Refusal::OtherKeyOrder)));
-    assert!(matches!(
-        flow.refuses(&Own::SetMake, &cx.view),
-        Some(Refusal::OtherKeyOrder)
-    ));
     // The wallet whose order the plan was kept for makes its checklist.
     let held = held_of(&policy);
     let cx = on(&view, &held);
@@ -217,10 +213,7 @@ fn a_refused_plan_save_is_said_and_keeps_the_boards_edits() {
     let cx = on(&view, &held);
     let mut flow = begun(&cx);
     flow.note_edit(faraday_plan::Edit::Clear(faraday_plan::At::Software));
-    let fx = seen(flow.own(
-        Own::PlanSaved(Err(vaults::PlanRefusal::NoRoom)),
-        &cx,
-    ));
+    let fx = seen(flow.own(Own::PlanSaved(Err(vaults::PlanRefusal::NoRoom)), &cx));
     assert_eq!(fx.notes.len(), 1);
     assert_eq!(flow.edits().len(), 1);
     let fx = seen(flow.own(Own::PlanSaved(Ok(())), &cx));

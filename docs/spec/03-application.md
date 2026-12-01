@@ -641,21 +641,28 @@ composite is the one place the hand-over is written, and its test is one routing
   `reads_for`, `note_in_order`), and the owner builds the record from the answers and the map, writes
   it over the wallet's old record only where the new one fits, forgets a wallet's records, edits the
   notes of a record in place (`edit_notes`), and leaves a record kept for the other key order alone
-  (`plan_refused`). The kernel's `vaults::Plan` change (save, forget, notes) is answered by the vault
-  composite, which writes into each open vault that keeps the wallet's plan, else the current vault,
-  and counts a vault changed where it wrote. Back up reads the open vaults at Begin: the last saved plan
-  that reads for the wallet is its starting answers (without the Krux code of a seed here that cannot
-  have one), Make the checklist and Make a share are refused while a vault keeps the plan for the
-  other key order, and Make the checklist asks the owner to save the plan (or to forget it, where the
-  answers keep it in no vault). The chart's `Out::Notes` goes from `faraday-wallets-area` to the
-  owner as a notes change.
-- **Open:** `main`'s `plan_save_vaults` and `plan_left_out` (which open vaults of the wallet's flow a plan
-  is saved into and left out of) are not ported: a plan is saved into the vaults that keep it, else the
-  current one, and the places' names are not kept (Back up has none yet); a plan is saved at Make the
-  checklist only, not after the later edits of the board or the quick steps; a refused save says nothing
-  to the person (`main` toasts it); the Backups record's seals line is not written; the chart's note on
-  a plan kept for the other key order is refused, not renumbered; a parse of each plan record is paid at
-  Begin.
+  (`plan_refused`). The kernel's `vaults::Plan` change (save, notes) is answered by the vault
+  composite: a save goes into every open vault that keeps the wallet's plan, else the current one,
+  and into the flow's other open vaults, and a vault the answers leave out loses its plan only where
+  the change names it (`left_out`; outside a flow nothing is left out, so nothing is deleted); every
+  vault is checked (open, writable, room, not keeping the other key order's plan) before any is
+  written, so one refusal writes nothing anywhere; a vault is counted changed where it wrote. A save
+  keeps the places' names and the `held` lines the record held, and follows the board's edits in the
+  notes. A chart note for a wallet no open vault keeps saves the plan its Backups record holds into
+  the current vault with the note, and edits only the record kept for the wallet's own key order. A
+  refused save is said (the vault is full, cannot be written, or keeps the other key order's plan).
+  Back up reads the open vaults at Begin and again when they change: the last saved plan that reads
+  for the wallet is its starting answers (without the Krux code of a seed here that cannot have one),
+  and Make the checklist and Make a share are refused while a vault keeps the plan for the other key
+  order. Make the checklist asks the owner to save the plan, and what changes the plan after that
+  (a set or parts made) is saved again. The chart's `Out::Notes` goes from `faraday-wallets-area` to
+  the owner as a notes change.
+- **Open:** the Backups record's seals line is not written; a parse of each plan record is paid at
+  Begin; a chart note on a plan kept for the other key order is refused, not renumbered; the
+  flow's own open vaults (`flow`, `left_out`) are named by no flow yet, so Back up sends none; the
+  quick paper backup, Keep the words only and the note fixes after new parts or shares are not saved
+  with the plan; the places' names are kept but not yet typed; no refusal is tested with a vault
+  holding the most a vault can (it needs 128 MiB).
 - **Open:** the lock's limits on the board (paper and files stay as made, only the last place and a
   stick of a vault alone go) are in the board's model but in force nowhere: nothing sends
   `Own::PastLock`, and the flow that writes the backup (its lock) must send `PastLock(true)` and

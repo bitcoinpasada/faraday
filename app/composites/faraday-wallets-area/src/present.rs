@@ -1,8 +1,8 @@
 use faraday_kernel::vaults::PlanRefusal;
-use faraday_strings::EN;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_port::values::Anchor;
 use faraday_present::Present;
+use faraday_strings::EN;
 
 use crate::state::built;
 use crate::{Body, Over, Page, Refusal, State};
