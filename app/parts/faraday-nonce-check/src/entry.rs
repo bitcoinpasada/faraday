@@ -43,7 +43,12 @@ pub fn partial_name(p: &VerifiedPartial) -> Text {
     let hex = b"0123456789abcdef";
     p.participant.serialize()[1..33]
         .iter()
-        .flat_map(|b| [hex[usize::from(b >> 4)] as char, hex[usize::from(b & 15)] as char])
+        .flat_map(|b| {
+            [
+                hex[usize::from(b >> 4)] as char,
+                hex[usize::from(b & 15)] as char,
+            ]
+        })
         .take(8)
         .collect()
 }

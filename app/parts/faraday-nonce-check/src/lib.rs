@@ -18,6 +18,6 @@ mod make;
 mod tests;
 
 pub use check::{Headline, NonceCheck, NonceRow, Rest, Unmatched, UsedBefore};
-pub use compare::{Held, Kind, Other, counting, judge_others, shares};
+pub use compare::{Held, Kind, Other, Review, counting, judge_others, shares};
 pub use entry::{entry_of_partial, entry_of_signature, partial_entries, partial_name};
 pub use make::{Worked, make};

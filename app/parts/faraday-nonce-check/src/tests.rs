@@ -4,15 +4,16 @@ use faraday_kernel::vaults::{History, NonceEntry, Nonces};
 use faraday_psbt::SigKind;
 use faraday_psbt::musig::VerifiedPartial;
 use faraday_psbt::verify::{
-    Determinism, InputSignatures, NonceMode, NonceReuse, SigKey, SignaturePresent, Unchecked, Verdict,
+    Determinism, InputSignatures, NonceMode, NonceReuse, SigKey, SignaturePresent, Unchecked,
+    Verdict,
 };
 use faraday_text::Text;
 
-use faraday_bip::bitcoin::hashes::Hash as _;
 use super::*;
 use crate::check::{NonceCheck, NonceRow, Rest, Unmatched, UsedBefore};
-use crate::compare::{Held, Kind, counting, judge_others, shares};
+use crate::compare::{Held, Kind, Review, counting, judge_others, shares};
 use crate::make::{Worked, make};
+use faraday_bip::bitcoin::hashes::Hash as _;
 
 fn row(input: usize, verdict: Verdict) -> NonceRow {
     NonceRow {
@@ -308,8 +309,8 @@ fn a_reused_nonce_holds_the_check_back() {
 /// A PSBT of one input whose taproot key path states the key of `bip340_vector_0` and its place.
 fn one_input_psbt(states_place: bool) -> faraday_psbt::Psbt {
     use faraday_psbt::bitcoin::{
-        Amount, OutPoint, ScriptBuf, Sequence, Transaction, TxIn, TxOut, Witness, absolute,
-        bip32, transaction,
+        Amount, OutPoint, ScriptBuf, Sequence, Transaction, TxIn, TxOut, Witness, absolute, bip32,
+        transaction,
     };
     let tx = Transaction {
         version: transaction::Version::TWO,
@@ -335,12 +336,14 @@ fn one_input_psbt(states_place: bool) -> faraday_psbt::Psbt {
             x,
             (
                 Vec::new(),
-                (bip32::Fingerprint::from([1, 2, 3, 4]), bip32::DerivationPath::master()),
+                (
+                    bip32::Fingerprint::from([1, 2, 3, 4]),
+                    bip32::DerivationPath::master(),
+                ),
             ),
         );
     }
-    faraday_psbt::Psbt::parse_bytes(&faraday_crypto::work::Compute::unchecked(), &inner.serialize())
-        .unwrap()
+    faraday_psbt::Psbt::parse_bytes(faraday_app_test::test_compute(), &inner.serialize()).unwrap()
 }
 
 /// Invariant: A signature enters the nonce history only where its key is proved here at the place the input states: a file's own key with a fingerprint it states is never kept on its word.
@@ -441,7 +444,10 @@ fn a_recomputed_signature_is_matched_by_input_key_leaf_and_bytes() {
     finalized.fingerprint = Some(faraday_bip::keys::Fingerprint([1, 2, 3, 4]));
     finalized.ours = true;
     finalized.finalized = true;
-    assert_eq!(rows_of(&[], &finalized).unmatched, Some(Unmatched::Finalized));
+    assert_eq!(
+        rows_of(&[], &finalized).unmatched,
+        Some(Unmatched::Finalized)
+    );
 }
 
 const ORIGINAL: &str = include_str!("../../../../tools/vectors/psbt/bump-core-original.psbt");
@@ -449,8 +455,7 @@ const REPLACEMENT: &str = include_str!("../../../../tools/vectors/psbt/bump-core
 const ORIGINAL_TX: &str = include_str!("../../../../tools/vectors/psbt/bump-core-original.tx");
 
 fn read(text: &str) -> faraday_psbt::Psbt {
-    faraday_psbt::Psbt::read(&faraday_crypto::work::Compute::unchecked(), text.trim().as_bytes())
-        .unwrap()
+    faraday_psbt::Psbt::read(faraday_app_test::test_compute(), text.trim().as_bytes()).unwrap()
 }
 
 fn spent(p: &faraday_psbt::Psbt) -> Vec<faraday_psbt::bitcoin::OutPoint> {
@@ -462,6 +467,20 @@ fn spent(p: &faraday_psbt::Psbt) -> Vec<faraday_psbt::bitcoin::OutPoint> {
         .collect();
     v.sort();
     v
+}
+
+fn review<'a>(
+    open: &'a faraday_psbt::Psbt,
+    seen: &'a faraday_psbt::Inspection,
+    files: &'a [Held<'a>],
+) -> Review<'a> {
+    Review {
+        open,
+        open_v2: false,
+        inspection: seen,
+        files,
+        loaded: &[],
+    }
 }
 
 /// Bitcoin Core's original payment as a file of Files, whose facts are those kept when it came in.
@@ -529,13 +548,13 @@ fn only_other_transactions_sharing_an_outpoint_count_once_each() {
 /// Owner: app
 #[test]
 fn bitcoin_cores_original_is_judged_from_its_psbt_and_from_its_finished_transaction() {
-    let c = faraday_crypto::work::Compute::unchecked();
+    let c = faraday_app_test::test_compute();
     let original = read(ORIGINAL);
     let replacement = read(REPLACEMENT);
     let o_spent = spent(&original);
     let look = |p: &faraday_psbt::Psbt| {
         faraday_psbt::inspect(
-            &faraday_crypto::work::Compute::unchecked(),
+            faraday_app_test::test_compute(),
             p,
             &faraday_psbt::Context {
                 network: faraday_bip::keys::Network::Regtest,
@@ -548,10 +567,18 @@ fn bitcoin_cores_original_is_judged_from_its_psbt_and_from_its_finished_transact
     let seen = look(&replacement);
     let tx_bytes = faraday_crypto::hex::decode_vec(ORIGINAL_TX.trim()).unwrap();
     let files = [
-        held("a.psbt", Kind::Psbt, ORIGINAL.trim().as_bytes(), &o_spent, &original),
+        held(
+            "a.psbt",
+            Kind::Psbt,
+            ORIGINAL.trim().as_bytes(),
+            &o_spent,
+            &original,
+        ),
         held("a.tx", Kind::Transaction, &tx_bytes, &o_spent, &original),
     ];
-    let mut by_psbt = judge_others(&c, &replacement, false, &seen, &files[..1], &[], look, |_| Vec::new());
+    let mut by_psbt = judge_others(c, &review(&replacement, &seen, &files[..1]), look, |_| {
+        Vec::new()
+    });
     assert_eq!(by_psbt.len(), 1);
     let one = by_psbt.remove(0);
     assert_eq!((one.index, one.name.as_str()), (0, "a.psbt"));
@@ -559,12 +586,15 @@ fn bitcoin_cores_original_is_judged_from_its_psbt_and_from_its_finished_transact
     assert_eq!(one.outcome, faraday_psbt::bump::Outcome::CannotTell);
 
     // The same transaction, finished: its amounts come from the review.
-    let by_tx = judge_others(&c, &replacement, false, &seen, &files[1..], &[], look, |_| Vec::new());
+    let by_tx = judge_others(c, &review(&replacement, &seen, &files[1..]), look, |_| {
+        Vec::new()
+    });
     assert_eq!(by_tx.len(), 1);
     assert_eq!(by_tx[0].outcome, one.outcome);
     assert_eq!(by_tx[0].bump.original_fee, one.bump.original_fee);
+    assert!(by_tx[0].bump.original_fee.is_some());
 
     // A file that is neither reads as nothing.
     let junk = [held("j", Kind::Psbt, b"junk", &o_spent, &original)];
-    assert!(judge_others(&c, &replacement, false, &seen, &junk, &[], look, |_| Vec::new()).is_empty());
+    assert!(judge_others(c, &review(&replacement, &seen, &junk), look, |_| Vec::new()).is_empty());
 }

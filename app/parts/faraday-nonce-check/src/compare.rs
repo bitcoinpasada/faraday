@@ -61,7 +61,8 @@ pub struct Other {
 pub fn counting(files: &[Held<'_>], txid: Txid, outpoints: &[OutPoint]) -> Vec<(usize, Txid)> {
     let mut chosen: Vec<(usize, Txid)> = Vec::new();
     for (place, file) in files.iter().enumerate() {
-        if !matches!(file.kind, Kind::Psbt | Kind::Transaction) || !shares(file.outpoints, outpoints)
+        if !matches!(file.kind, Kind::Psbt | Kind::Transaction)
+            || !shares(file.outpoints, outpoints)
         {
             continue;
         }
@@ -99,6 +100,21 @@ pub fn shares(a: &[OutPoint], b: &[OutPoint]) -> bool {
     false
 }
 
+/// What is under review and what it is compared with.
+#[derive(Clone, Copy)]
+pub struct Review<'a> {
+    /// The PSBT under review, the replacement.
+    pub open: &'a Psbt,
+    /// Whether it came as version 2.
+    pub open_v2: bool,
+    /// Its inspection.
+    pub inspection: &'a Inspection,
+    /// The files of Files, Inbox then Outbox.
+    pub files: &'a [Held<'a>],
+    /// The fingerprints of the keys held.
+    pub loaded: &'a [Fingerprint],
+}
+
 /// Costs a PSBT read and what `inspect` costs for each other file that counts, and, for a
 /// finished transaction, what `amounts_in` costs. The review's results, one per other
 /// transaction in `files`, each with the original taken from its file and the PSBT under
@@ -109,14 +125,17 @@ pub fn shares(a: &[OutPoint], b: &[OutPoint]) -> bool {
 /// where the session knows them.
 pub fn judge_others(
     c: &Compute,
-    open: &Psbt,
-    open_v2: bool,
-    inspection: &Inspection,
-    files: &[Held<'_>],
-    loaded: &[Fingerprint],
+    review: &Review<'_>,
     mut inspect: impl FnMut(&Psbt) -> Inspection,
     mut amounts_in: impl FnMut(&Transaction) -> Vec<Option<TxOut>>,
 ) -> Vec<Other> {
+    let Review {
+        open,
+        open_v2,
+        inspection,
+        files,
+        loaded,
+    } = *review;
     let txid = open.unsigned_tx().compute_txid();
     let mut spent: Vec<OutPoint> = open
         .unsigned_tx()
