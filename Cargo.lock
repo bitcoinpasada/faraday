@@ -945,6 +945,7 @@ version = "0.0.0"
 dependencies = [
  "faraday-app-test",
  "faraday-bip",
+ "faraday-bip85",
  "faraday-codex-shares",
  "faraday-device",
  "faraday-devices",
@@ -963,7 +964,9 @@ dependencies = [
  "faraday-templates",
  "faraday-testkit",
  "faraday-text",
+ "faraday-tools-area",
  "faraday-totp",
+ "faraday-vanity",
  "faraday-vault-contents",
  "faraday-vault-list",
  "faraday-vault-unlock",

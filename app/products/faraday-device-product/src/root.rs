@@ -85,6 +85,10 @@ impl Root for Device {
             && app.frame().nav().shown() == Page::Device(faraday_device::Page::Home);
         let vaults_shown =
             app.frame().sheets().is_empty() && matches!(app.frame().nav().shown(), Page::Vaults(_));
+        let device_page = match app.frame().nav().shown() {
+            Page::Device(page) if app.frame().sheets().is_empty() => Some(page),
+            _ => None,
+        };
         let home = |m| Addr::App(Msg::Device(faraday_device::Msg::Home(m)));
         // The idle warning takes the next key and puts itself away, and the key does nothing
         // else (06 gates table; `main`'s `put_away_idle_warning`).
@@ -132,6 +136,12 @@ impl Root for Device {
             // Typing on Home goes to the bar's search (06 §4.3).
             Input::Key(Key::Char(c)) if home_shown => Some(home(faraday_home::Msg::Typed(*c))),
             Input::Key(Key::Backspace) if home_shown => Some(home(faraday_home::Msg::Erase)),
+            // Typing on a page of the device app goes to the feature whose field it holds.
+            // Tab and Shift-Tab stay with the focus ring; Enter goes only where the feature
+            // uses it (Vanity's Start, Child keys' Next).
+            Input::Key(k) if device_page.is_some_and(|page| device_takes(page, k)) => {
+                device_page.map(|page| Addr::App(Msg::Device(faraday_device::Msg::Key(page, *k))))
+            }
             _ => None,
         }
     }
@@ -239,6 +249,17 @@ impl Root for Device {
 fn warning_takes(top: Option<&FrameSheet>, input: &Input) -> bool {
     top == Some(&FrameSheet::IdleWarn)
         && matches!(input, Input::Key(_) | Input::Back | Input::Forward)
+}
+
+/// Whether a key typed on this page of the device app goes to its feature rather than the focus
+/// ring.
+fn device_takes(page: faraday_device::Page, key: &Key) -> bool {
+    use faraday_keys_area::Page as K;
+    match key {
+        Key::Char(_) | Key::Backspace | Key::Delete | Key::SelectAll => true,
+        Key::Enter => matches!(page, faraday_device::Page::Keys(K::Vanity | K::Bip85)),
+        _ => false,
+    }
 }
 
 #[cfg(test)]
