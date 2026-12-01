@@ -5,12 +5,10 @@
 //! A35: a feature builds no signing job). `SignOwn::Sign` runs every refusal and ends at
 //! `SignRefusal::Unavailable`.
 
-use faraday_kernel::session::{
-    MessageAt, MessageRefusal, SignMessage, WaitingItem, WalletView,
-};
+use faraday_kernel::session::{MessageAt, MessageRefusal, SignMessage, WaitingItem, WalletView};
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Message, Notice, Public, ScanFor,
-    StepFlow, Steps, View, WalletId, Width,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Message, Notice, Public,
+    ScanFor, StepFlow, Steps, View, WalletId, Width,
 };
 use faraday_port::Text;
 use faraday_psbt::message::{Error, Format as Standard, Signed, verify};

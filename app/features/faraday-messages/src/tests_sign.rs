@@ -10,28 +10,35 @@ use faraday_port::Text;
 use faraday_port::event::Key;
 use faraday_psbt::message::{Error, Format as Standard, Signed};
 
-use crate::tests::{NESTED, OF_SPENDING, SPENDING, Session, session, wallet, with_cx};
+use crate::tests::{NESTED, OF_SPENDING, SPENDING, session, wallet, with_cx};
 use crate::{Format, SignFlow, SignOwn, SignRefusal};
 
 type Made = Result<Signed, MessageRefusal>;
 
-/// What the key behind the wallet signs for `index` of its receive chain, as the session owner's
-/// job does (`faraday-session`'s `signed_message`).
-fn signed_by_key(s: &Session, n: u32, index: u32, message: &str, format: Standard) -> Made {
-    let c = faraday_app_test::test_compute();
-    let policy = &s.wallets[n as usize].policy;
-    let key = &policy.keys()[0];
-    let fp = key.fingerprint().expect("the test wallet has an origin");
-    let path = key
-        .path()
-        .expect("the test wallet has a path")
-        .child(faraday_psbt::bitcoin::bip32::ChildNumber::from_normal_idx(0).expect("child 0"))
-        .child(faraday_psbt::bitcoin::bip32::ChildNumber::from_normal_idx(index).expect("child"));
-    let place = s.keys.position(fp).expect("the key is loaded");
-    s.keys
-        .sign_message(c, place, &path, policy.script_type(), message, format)
-        .expect("the key is loaded")
-        .map_err(MessageRefusal::Format)
+/// What the session owner's job signs (`faraday-session`'s `signed_message`) for the test key's
+/// wallets, kept as made: a feature's test does not hold a key (A35, the key boundary).
+/// Spending (native SegWit, BIP-322) at receive 0 and 1, and the nested wallet (BIP-137) at 0.
+const SPENDING_0: (&str, &str) = (
+    "tb1qv0a20kkj63gek9mldffmgvqxjpjz6m72s2e3h5",
+    "AkcwRAIgUIKdT47NLKUQk+J8JvDw93oHYvxT7Wukl/lioLEws3ECIGtFd/029cz/eydICk8BN4B0xXYWeUBmIJQsm6ndJICLASEDnZT+//fW1nFOdloLFinYvXJdMhTVMFh1KaIGyifNSJg=",
+);
+const SPENDING_1: (&str, &str) = (
+    "tb1quhr7yc89v4m0hzhy26uaj0m63h5qxlmptfy797",
+    "AkcwRAIgTbohwDPj2XSQB+LWS0gdBtMKrpgY2f2k/aEYby6mbOICIDNB0XXxWVL+GPUPk2eSNj/+4DRq70CYrK7GrnO/I2uJASECeOyXcer4Ngv3PI0afOh3o6uvvIQAi+ekTOD0X0yVAOQ=",
+);
+/// Spending's receive 0, signed for "Another".
+const SPENDING_0_OTHER: &str = "AkcwRAIgLkJLFn0UluMIDOQ44OCfgnUoz3W0RHmr0fVFP8A/c8ACIH7M9TQ5XVglTRcxF4dTVGhIm+7KxDY3J5T8sNfJk5l9ASEDnZT+//fW1nFOdloLFinYvXJdMhTVMFh1KaIGyifNSJg=";
+const NESTED_0: (&str, &str) = (
+    "2MvebkrABdCnLUkTaLMfGs8jXFrPjeq2xrD",
+    "IxzGxdzy+nlsJ7W5JBtuLsKZrJnvbcAFJknLZj4xcrhhXNAhjydoWSdp6xnQ4L/qUpnPU0JPl/ufLfktfYOD9Kg=",
+);
+
+fn signed_as(of: (&str, &str), format: Standard) -> Made {
+    Ok(Signed {
+        address: Text::of(of.0),
+        signature: Text::of(of.1),
+        format,
+    })
 }
 
 fn own_of(msg: FlowMsg<crate::SignStep, SignOwn>) -> SignOwn {
@@ -86,13 +93,13 @@ fn spoken(why: SignRefusal) -> String {
 fn a_signature_made_for_the_address_asked_is_shown() {
     let s = session(&[OF_SPENDING], false);
     with_cx(&s, |cx| {
-        let made = signed_by_key(&s, SPENDING, 0, "Hello World", Standard::Bip322);
+        let made = signed_as(SPENDING_0, Standard::Bip322);
         let flow = signed_with(cx, SPENDING, "Hello World", made.clone());
         let shown = flow.signature().map(|g| g.signature.clone());
         assert_eq!(shown, made.ok().map(|m| m.signature));
         assert_eq!(flow.problem(), None);
         assert!(!flow.message().is_empty());
-        let made = signed_by_key(&s, NESTED, 0, "Hello World", Standard::Bip137);
+        let made = signed_as(NESTED_0, Standard::Bip137);
         let flow = signed_with(cx, NESTED, "Hello World", made.clone());
         assert_eq!(
             flow.signature().map(|g| (g.signature.clone(), g.format)),
@@ -108,18 +115,18 @@ fn a_signature_made_for_the_address_asked_is_shown() {
 fn a_signature_that_does_not_verify_is_not_shown() {
     let s = session(&[OF_SPENDING], false);
     with_cx(&s, |cx| {
-        let other_message = signed_by_key(&s, SPENDING, 0, "Another", Standard::Bip322);
+        let other_message = signed_as((SPENDING_0.0, SPENDING_0_OTHER), Standard::Bip322);
         let flow = signed_with(cx, SPENDING, "Hello World", other_message);
         assert!(flow.signature().is_none());
         assert!(matches!(
             flow.problem(),
             Some(SignRefusal::Signing(crate::Why::Invalid))
         ));
-        let other_address = signed_by_key(&s, SPENDING, 1, "Hello World", Standard::Bip322);
+        let other_address = signed_as(SPENDING_1, Standard::Bip322);
         let flow = signed_with(cx, SPENDING, "Hello World", other_address);
         assert!(flow.signature().is_none());
         assert!(matches!(flow.problem(), Some(SignRefusal::NotYourKey(_))));
-        let mut junk = signed_by_key(&s, SPENDING, 0, "Hello World", Standard::Bip322);
+        let mut junk = signed_as(SPENDING_0, Standard::Bip322);
         if let Ok(j) = junk.as_mut() {
             j.signature = Text::of(&faraday_psbt::base64::encode(&[7u8; 65]));
         }
@@ -140,10 +147,19 @@ fn each_refusal_of_the_session_is_worded() {
     let cases: [(MessageRefusal, String); 12] = [
         (MessageRefusal::Held(fp), words.message_waits_backup.into()),
         (MessageRefusal::Gone, words.wallet_no_such_wallet.into()),
-        (MessageRefusal::NotSingle, words.message_single_key_only.into()),
-        (MessageRefusal::NoFingerprint, words.wallet_the_wallet_s_xpub.into()),
+        (
+            MessageRefusal::NotSingle,
+            words.message_single_key_only.into(),
+        ),
+        (
+            MessageRefusal::NoFingerprint,
+            words.wallet_the_wallet_s_xpub.into(),
+        ),
         (MessageRefusal::NoOrigin, words.wallet_the_wallet_s.into()),
-        (MessageRefusal::NotLoaded(fp), words.wallet_the_wallet_s_key.into()),
+        (
+            MessageRefusal::NotLoaded(fp),
+            words.wallet_the_wallet_s_key.into(),
+        ),
         (MessageRefusal::Index, words.wallet_the_wallet_s.into()),
         (
             MessageRefusal::NotYourKey(fp),
@@ -215,7 +231,7 @@ fn the_receive_address_follows_the_wallet_and_the_index() {
 fn a_change_drops_the_signature_and_a_late_answer() {
     let s = session(&[OF_SPENDING], false);
     with_cx(&s, |cx| {
-        let made = signed_by_key(&s, SPENDING, 0, "Hello World", Standard::Bip322);
+        let made = signed_as(SPENDING_0, Standard::Bip322);
         let changes: [SignOwn; 4] = [
             SignOwn::Index(1),
             SignOwn::Message(Text::of("Hello")),
@@ -230,10 +246,8 @@ fn a_change_drops_the_signature_and_a_late_answer() {
         }
         let mut flow = ready(cx, SPENDING, "Hello World");
         let mut asked = seen(flow.own(SignOwn::Sign, cx));
-        let _ = flow.own(
-            SignOwn::Field(faraday_text_field::Msg::Key(Key::Char('!'))),
-            cx,
-        );
+        // A change that leaves the signature verifying: only the answer's lateness refuses it.
+        let _ = flow.own(SignOwn::Format(Format::Bip137), cx);
         deliver(&mut flow, cx, &mut asked, made);
         assert!(flow.signature().is_none());
     });
@@ -249,13 +263,15 @@ fn a_typed_message_is_what_is_signed_and_a_lock_empties_it() {
         let mut flow = SignFlow::new();
         let _ = flow.own(SignOwn::Wallet(wallet(SPENDING)), cx);
         for c in "bacon".chars() {
-            let _ = flow.own(SignOwn::Field(faraday_text_field::Msg::Key(Key::Char(c))), cx);
+            let _ = flow.own(
+                SignOwn::Field(faraday_text_field::Msg::Key(Key::Char(c))),
+                cx,
+            );
         }
         assert_eq!(flow.message().secret().as_str(), "bacon");
         let mut asked = seen(flow.own(SignOwn::Sign, cx));
         let (change, _) = changed(asked.changes.remove(0));
-        let faraday_kernel::shared::AnyChange::Session(session::Change::SignMessage(sign)) =
-            change
+        let faraday_kernel::shared::AnyChange::Session(session::Change::SignMessage(sign)) = change
         else {
             panic!("the session owner is asked to sign a message");
         };
@@ -290,5 +306,48 @@ fn opened_from_a_key_it_offers_that_keys_wallets_alone() {
         assert_eq!(flow.chosen().map(|c| c.0), Some(wallet(SPENDING)));
         let _ = flow.own(begin(Some([9, 9, 9, 9])), cx);
         assert_eq!(flow.chosen(), None);
+    });
+}
+
+/// Invariant: Sign is refused, with its own words, for a single-key wallet whose key is a bare extended key with no origin: the key's fingerprint is not known, so nothing is signed.
+/// Regression: A wallet whose key has no origin is signed with a guessed fingerprint or path.
+/// Owner: app
+#[test]
+fn a_key_with_no_origin_is_not_signed_with() {
+    let mut s = session(&[OF_SPENDING], false);
+    let bare = {
+        let d = &s.wallets[SPENDING as usize].policy;
+        let text = faraday_testkit::kits()[1].descriptor.clone();
+        let _ = d;
+        // `wpkh([fingerprint/path]xpub/<0;1>/*)` without its origin.
+        let (open, close) = (text.find('['), text.find(']'));
+        match (open, close) {
+            (Some(o), Some(c)) => format!("{}{}", &text[..o], &text[c + 1..]),
+            _ => text,
+        }
+    };
+    let policy =
+        faraday_bip::policy::WalletPolicy::parse_any(faraday_app_test::test_compute(), &bare)
+            .expect("a bare extended key is a wallet's key");
+    s.wallets.push(faraday_kernel::session::WalletView {
+        id: wallet(7),
+        name: Text::of("bare"),
+        policy,
+        source: faraday_kernel::session::WalletSource::Made,
+        checked: true,
+        network: faraday_bip::keys::Network::Testnet,
+    });
+    with_cx(&s, |cx| {
+        let mut flow = SignFlow::new();
+        let _ = flow.own(SignOwn::Wallet(wallet(7)), cx);
+        let _ = flow.own(SignOwn::Message(Text::of("Hello World")), cx);
+        assert_eq!(
+            flow.refuses(&SignOwn::Sign, &cx.view),
+            Some(SignRefusal::NoOrigin)
+        );
+        assert_eq!(
+            flow.refuses(&SignOwn::Wallet(wallet(7)), &cx.view),
+            Some(SignRefusal::KeyNotHeld)
+        );
     });
 }

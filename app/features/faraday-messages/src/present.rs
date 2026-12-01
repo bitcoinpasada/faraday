@@ -95,13 +95,11 @@ impl Present for Messages {
                 view,
                 show,
             ))),
-            Page::CheckMessage => {
-                Model::Check(Box::new(<CheckFlow as Present>::present(
-                    &state.check,
-                    view,
-                    show,
-                )))
-            }
+            Page::CheckMessage => Model::Check(Box::new(<CheckFlow as Present>::present(
+                &state.check,
+                view,
+                show,
+            ))),
         }
     }
 }
