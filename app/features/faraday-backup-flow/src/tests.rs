@@ -8,6 +8,7 @@ use crate::edit::{
     self, Declined, Gated, PlaceSlots, Rules, add_place, also_vault, can_continue,
     ignored_while_writing, place_vault, remove_place, together,
 };
+use crate::BackupFlow;
 use crate::kind::Kind;
 use crate::plan::{Plan, Target, VaultPlan, stick_target, target_stick};
 use crate::seed_names::{seed_stick_file_of, seed_stick_name};
@@ -438,4 +439,19 @@ fn a_kind_reads_back_from_its_code_and_category() {
         Some(Kind::SecureBoot)
     );
     assert_eq!(Kind::of_category(Kind::Wallet.category()), None);
+}
+
+/// Invariant: A stale press of An existing vault, for a vault the plan lacks or one already found, changes nothing.
+/// Regression: A press that arrived after the plan shrank, or after the vault was found, flipped a vault that no longer offered the choice or panicked past the list.
+/// Owner: app
+#[test]
+fn a_stale_press_of_an_existing_vault_changes_nothing() {
+    let mut f = BackupFlow::new(Kind::Gpg);
+    f.plan.vaults = vec![VaultPlan::default()];
+    f.toggle_existing(7);
+    assert_eq!(f.plan.vaults.len(), 1);
+    assert!(!f.plan.vaults[0].existing);
+    f.plan.vaults[0].salt = Some([1; 32]);
+    f.toggle_existing(0);
+    assert!(!f.plan.vaults[0].existing);
 }

@@ -280,12 +280,7 @@ fn a_press_puts_a_vault_of_the_plan_into_an_existing_one_and_back() {
     assert!(f.plan.vaults[0].existing);
     let _ = f.own(Own::VaultExisting(0), &cx);
     assert!(!f.plan.vaults[0].existing);
-    // A vault the plan lacks is left alone.
-    let _ = f.own(Own::VaultExisting(7), &cx);
-    assert_eq!(f.plan.vaults.len(), 1);
-    // A vault found has no choice left.
+    // A vault found has no choice left drawn.
     f.plan.vaults[0].salt = Some([1; 32]);
     assert!(!own_presses(&f, &cx.view).contains(&Press::VaultExisting(0)));
-    let _ = f.own(Own::VaultExisting(0), &cx);
-    assert!(!f.plan.vaults[0].existing);
 }
