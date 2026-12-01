@@ -58,6 +58,9 @@ fn words(text: &str) -> Mnemonic {
 const ABANDON: &str =
     "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 
+/// Invariant: The fingerprint of the "abandon … about" words is 73c5da0a as BIP-84 publishes it, the same words with doubled spaces give the same fingerprint, a passphrase gives another, and words of no list are refused.
+/// Regression: Extra spaces between typed words changed the fingerprint, or a passphrase was left out of it.
+/// Owner: domain
 #[test]
 fn the_abandon_words_have_the_fingerprint_the_bips_publish() {
     let c = compute();
@@ -73,6 +76,9 @@ fn the_abandon_words_have_the_fingerprint_the_bips_publish() {
     assert!(identity::fingerprint_of_words(&c, "abandon abandon", "").is_err());
 }
 
+/// Invariant: A master key's identity is the same on every network and differs for another passphrase over the same words.
+/// Regression: The identity was the fingerprint alone or took in the network, so one key on Testnet read as another or two keys passed as one.
+/// Owner: domain
 #[test]
 fn a_master_key_is_told_from_another_by_all_of_its_identity() {
     let c = compute();
@@ -89,6 +95,9 @@ fn a_master_key_is_told_from_another_by_all_of_its_identity() {
     assert_ne!(id, with);
 }
 
+/// Invariant: Every BIP-85 child the BIP publishes (its words of each length, WIF, xprv, hex, base64 and base85 passwords) is derived from the BIP's master as published, and a word count BIP-85 does not define gives none.
+/// Regression: A child was derived on another path or encoded otherwise, so it differed from the BIP's vectors, or an undefined word count gave a child.
+/// Owner: domain
 #[test]
 fn bip85_children_are_the_ones_the_bip_publishes() {
     let c = compute();
@@ -152,6 +161,9 @@ fn record(case: &str) -> impl Fn(&str) -> &'static str + use<> {
     }
 }
 
+/// Invariant: A BIP-137 message signed with the published Trezor key gives the published native segwit address and a signature that verifies for it, as the published signature does, and not for another message.
+/// Regression: The signature was made over another digest or with another header byte, so wallets and the published record would not verify it.
+/// Owner: domain
 #[test]
 fn a_message_signed_by_the_published_key_verifies_for_its_address() {
     let c = compute();
@@ -184,6 +196,9 @@ fn a_message_signed_by_the_published_key_verifies_for_its_address() {
     assert!(faraday_psbt::message::verify(&address, "another", &signed.signature).is_err());
 }
 
+/// Invariant: Every receiving case of BIP-352's vectors gives the published silent payment address and the published labelled address for each label but the change label.
+/// Regression: The address or a labelled address was built from the wrong tweak or key order and differed from the BIP's vectors.
+/// Owner: domain
 #[test]
 fn a_silent_payment_address_is_the_one_bip352_publishes() {
     let secp = Secp256k1::new();
@@ -228,6 +243,9 @@ fn a_silent_payment_address_is_the_one_bip352_publishes() {
     assert!(checked > 0);
 }
 
+/// Invariant: A held key's silent payment receiver uses the spend and scan keys of BIP-352's paths, its address starts sp1q, and its scan key leaves only for the outbox's scan-key reason.
+/// Regression: The receiver used another path's keys, or its scan key was given for any reason that asked.
+/// Owner: domain
 #[test]
 fn a_silent_wallet_comes_from_the_paths_the_bip_names() {
     let c = compute();
@@ -258,6 +276,9 @@ fn a_silent_wallet_comes_from_the_paths_the_bip_names() {
     );
 }
 
+/// Invariant: A TOTP key shows RFC 6238's published SHA-1 codes at their times with a 30-second period and the time left in it, nothing without a time, and a counter-based key is refused as no TOTP key.
+/// Regression: The code, period or time left was worked out from the wrong time step, or a HOTP key was shown as a TOTP code.
+/// Owner: domain
 /// Two of RFC 6238's SHA-1 vectors (secret "12345678901234567890"), six
 /// digits: the vault crate holds the whole published table, this holds
 /// that the shown code, period and time left are read from it.
@@ -279,6 +300,9 @@ fn totp_codes_are_the_ones_rfc_6238_publishes() {
     ));
 }
 
+/// Invariant: Keys added from words keep their fingerprint, word count, label and passphrase, give back the words as loaded, refuse the same key twice, tell keys with the same words, and tell the key a passphrase would make before it is added.
+/// Regression: A key added again was held twice, a passphrase compared loosely, or the same entropy on another word list was taken for the same words.
+/// Owner: domain
 #[test]
 fn keys_added_from_words_come_back_with_their_fingerprint_and_word_count() {
     use faraday_keys::{Keys, Part, Reveal};
@@ -337,6 +361,9 @@ fn keys_added_from_words_come_back_with_their_fingerprint_and_word_count() {
     assert_eq!(keys[0].fingerprint, other);
 }
 
+/// Invariant: A key loaded from master seed bytes has no word count and no words to reveal, and a seed longer than 64 bytes is refused.
+/// Regression: A seed key revealed words made from its bytes, or a seed longer than BIP-32 allows was loaded.
+/// Owner: domain
 #[test]
 fn a_key_from_a_master_seed_has_no_words_to_show() {
     use faraday_keys::{Keys, Reveal};
@@ -353,6 +380,9 @@ fn a_key_from_a_master_seed_has_no_words_to_show() {
     assert!(keys.add_seed(&c, &[1u8; 65], "Too long").is_err());
 }
 
+/// Invariant: A copy of a key's words is compared by word number: it matches, is wrong at the first word that differs or is missing, or is another seed when it is whole words of another checksum.
+/// Regression: A copy short of a word read as right, or one wrong word read as another seed.
+/// Owner: domain
 #[test]
 fn a_copy_of_the_words_is_compared_by_their_numbers() {
     use faraday_keys::{CopyCheck, Keys};
@@ -391,6 +421,9 @@ fn a_copy_of_the_words_is_compared_by_their_numbers() {
     assert_eq!(keys.words_match(&c, 3, &right), None);
 }
 
+/// Invariant: A key's vault record carries its passphrase and flags only when asked to keep the passphrase, and the words' own identity stays the published one beside the key with its passphrase.
+/// Regression: The passphrase went into every record of the key, or the record named the key's identity without its passphrase.
+/// Owner: domain
 #[test]
 fn the_vault_record_of_a_key_holds_its_words_and_passphrase_when_asked() {
     use faraday_keys::{Keys, Part, Reveal};
@@ -473,6 +506,9 @@ mod explore {
         keys
     }
 
+    /// Invariant: Explore shows BIP-32 test vector 1's root xprv and its m/0h/1 xprv for the vector's seed.
+    /// Regression: The xprv shown was derived or encoded otherwise than BIP-32 publishes.
+    /// Owner: domain
     #[test]
     fn the_root_extended_private_key_is_bip32s_vector_1() {
         let c = compute();
@@ -495,6 +531,9 @@ mod explore {
         );
     }
 
+    /// Invariant: Explore shows the "abandon" words' m/84h/0h/0h account key as BIP-84's published zprv, written under BIP-32's xprv version with the same 78 bytes.
+    /// Regression: The account key was derived on another path or written with the zprv version.
+    /// Owner: domain
     #[test]
     fn the_account_extended_private_key_is_bip84s() {
         let c = compute();
@@ -511,6 +550,9 @@ mod explore {
         assert_eq!(ours[4..], published[4..]);
     }
 
+    /// Invariant: Explore's private key of the first BIP-84 address is BIP-84's published compressed mainnet WIF and pays to its published address.
+    /// Regression: The WIF was uncompressed, of another network or of another index, so it paid to another address.
+    /// Owner: domain
     #[test]
     fn the_first_addresss_private_key_pays_to_bip84s_first_address() {
         let c = compute();
@@ -533,6 +575,9 @@ mod explore {
         );
     }
 
+    /// Invariant: A codex32 key's seed is shown as BIP-93's vector 2 writes it: the seed alone with no set known, then the secret and both shares once its set facts and shares are kept, and a lone share is not kept.
+    /// Regression: A share that alone cannot be shown to be of the seed was kept and shown, or the secret was written otherwise than BIP-93's vector.
+    /// Owner: domain
     #[test]
     fn a_codex32_keys_seed_is_shown_as_bip93_writes_it() {
         let c = compute();
@@ -647,6 +692,9 @@ mod explore {
         (keys, shares, stranger)
     }
 
+    /// Invariant: A codex32 share of another seed with the key's set header is not kept for the key, alone or beside a right share, and is never shown with its seed.
+    /// Regression: A share with the same header but of another seed was kept and shown as the key's.
+    /// Owner: domain
     #[test]
     fn a_share_of_another_seed_is_not_kept_for_a_key() {
         let c = compute();
@@ -660,6 +708,9 @@ mod explore {
         assert!(shown.iter().all(|s| s.as_str() != stranger));
     }
 
+    /// Invariant: Given a stranger share and the key's own share at the same index, the key's two shares are kept and shown and the stranger is not.
+    /// Regression: The first share at an index was kept whether or not it recovered the seed, dropping the right one.
+    /// Owner: domain
     #[test]
     fn the_right_shares_are_kept_beside_a_wrong_one_at_the_same_index() {
         let c = compute();
@@ -675,6 +726,9 @@ mod explore {
         assert!(!shown.contains(&stranger.as_str()));
     }
 
+    /// Invariant: Explore's xprv, address key and seed views are given only for their own reason, its reasons lend no stored words or passphrase, and a key of words has no seed to show.
+    /// Regression: A view was given for any reason, or Explore's reasons revealed a key's words or passphrase.
+    /// Owner: domain
     #[test]
     fn each_reason_gives_only_its_own_secret() {
         let c = compute();
@@ -763,6 +817,9 @@ fn all(c: &Compute, keys: &Keys, why: Reveal) -> [Result<String, Convert>; 4] {
     ]
 }
 
+/// Invariant: A key of words converts to BIP-39's published seed and xprv with the passphrase TREZOR, and is refused SLIP-39 and codex32.
+/// Regression: A key of words was converted to SLIP-39 or codex32 from its BIP-39 seed, a set no other wallet would restore to the same key.
+/// Owner: domain
 /// BIP-39's published vector, with the passphrase TREZOR: the seed and the
 /// xprv; SLIP-39 and codex32 are not made from words.
 #[test]
@@ -780,6 +837,9 @@ fn a_key_of_words_gives_its_seed_and_xprv_and_no_slip39_or_codex32() {
     assert_eq!(codex, Err(Convert::Words));
 }
 
+/// Invariant: A key loaded from a published master secret writes it back as hex and its published xprv, and its SLIP-39 1 of 1 and codex32 each load as a key with the same fingerprint.
+/// Regression: A conversion of a seed key wrote another seed, so what it loads was another wallet.
+/// Owner: domain
 /// A key loaded from a published master secret writes it back as hex and
 /// its published xprv; its 1 of 1 and codex32 each load as a new key with
 /// the same fingerprint.
@@ -823,6 +883,9 @@ fn a_key_of_seed_bytes_converts_to_the_same_wallet() {
     }
 }
 
+/// Invariant: Every share of a codex32 set made of a key reads, and the last threshold of them recovers the key's seed as the first do.
+/// Regression: A share of the set was made with a bad checksum or another seed, so some subsets recovered another wallet.
+/// Owner: domain
 /// Every share of a codex32 set of a key reads, and the last `k` recover
 /// the key as the first `k` do.
 #[test]
@@ -845,6 +908,9 @@ fn a_codex32_set_of_a_key_recovers_the_same_wallet() {
     }
 }
 
+/// Invariant: A codex32 set made of a key takes none of the identifiers other sets on the device carry, whatever the randomness drew.
+/// Regression: The drawn identifier was used as it came, so two sets on the device could share one and their shares mix.
+/// Owner: domain
 /// A codex32 set made for a key takes none of the identifiers other sets
 /// on the device carry, whatever the randomness drew.
 #[test]
@@ -870,6 +936,9 @@ fn a_codex32_set_of_a_key_never_takes_an_identifier_already_taken() {
     assert!(third != first && third != second);
 }
 
+/// Invariant: Where every identifier sharing the draw's first three characters is taken, a codex32 set of a key still gets one that is none of them.
+/// Regression: The search for a free identifier stepped only within the draw's run and gave a taken one or none.
+/// Owner: domain
 /// Where every identifier that shares the draw's first three characters is
 /// taken, the set still gets one that is none of them.
 #[test]
@@ -900,6 +969,9 @@ fn a_codex32_set_finds_a_free_identifier_when_a_whole_run_of_them_is_taken() {
     assert!(!run.contains(&got), "{got:?}");
 }
 
+/// Invariant: A codex32 set of a key takes its identifier from the randomness, never the fingerprint's nor the key's own set's, a different one for other randomness, while the secret alone keeps the fingerprint's and a draw too short is refused.
+/// Regression: Each set of a key took the fingerprint's identifier, so shares of two sets of one seed were told as one set.
+/// Owner: domain
 /// A codex32 set of a key takes its identifier from the randomness: never
 /// the fingerprint's nor the key's own set's, a different one for other
 /// randomness, and shares of two such sets do not recover a seed together.
@@ -961,6 +1033,9 @@ fn a_codex32_set_of_a_key_has_an_identifier_of_its_own_each_time() {
     );
 }
 
+/// Invariant: Seed XOR is given for a key on the English list only, and a key from BIP-39's published Japanese vector is refused whatever randomness is given.
+/// Regression: Seed XOR parts were made for a key of another list in English words, a different seed.
+/// Owner: domain
 /// Seed XOR is given for a key on the English list only: a published
 /// Japanese BIP-39 vector key is refused, whatever randomness is given.
 #[test]
@@ -1011,6 +1086,9 @@ fn slip39_set(
         .map(|h| h.release())
 }
 
+/// Invariant: Every two shares of a SLIP-39 2 of 3 set of each published 16- and 32-byte master secret recover that secret through SLIP-39's decoder.
+/// Regression: A share of the set was made over another secret or with a bad digest, so some pairs recovered nothing or another seed.
+/// Owner: domain
 /// Every two of a 2 of 3 set of each published master secret (16 and 32
 /// bytes) recover that secret through SLIP-39's decoder.
 #[test]
@@ -1029,6 +1107,9 @@ fn a_slip39_two_of_three_of_a_key_recovers_the_seed_from_any_two() {
     assert!(lengths.contains(&16) && lengths.contains(&32));
 }
 
+/// Invariant: A SLIP-39 set of groups recovers the seed from every pair of groups with each group's threshold of members, and one member short of a group recovers nothing.
+/// Regression: The group threshold or a member threshold was not met by the set made, so a qualifying subset failed or a short one recovered.
+/// Owner: domain
 /// A groups shape: every pair of groups, with each group's threshold of
 /// members, recovers the seed; one share short of a group does not.
 #[test]
@@ -1067,6 +1148,9 @@ fn a_slip39_set_of_groups_recovers_the_seed_from_every_qualifying_subset() {
     }
 }
 
+/// Invariant: A SLIP-39 set is refused for a key of words, another seed length, another reason, a shape SLIP-39 does not take and too little randomness, and the same randomness gives the same set.
+/// Regression: A set was made for a key of words or an unsupported shape, or more randomness was read than given.
+/// Owner: domain
 /// What the set refuses: a key of words, another length, another reason, a
 /// shape SLIP-39 does not take and too little randomness; and the same
 /// randomness gives the same set.
@@ -1134,6 +1218,9 @@ fn a_slip39_set_is_refused_for_the_wrong_key_reason_shape_or_randomness() {
     );
 }
 
+/// Invariant: On a test network a key's converted master key is written as a tprv.
+/// Regression: The master key was written as an xprv whatever the network, which a test wallet would refuse.
+/// Owner: domain
 /// On a test network the master key is a tprv.
 #[test]
 fn a_test_network_gives_a_tprv() {
@@ -1150,6 +1237,9 @@ fn a_test_network_gives_a_tprv() {
     assert!(x.starts_with("tprv"));
 }
 
+/// Invariant: Every conversion of a key (hex, xprv, SLIP-39, codex32) is given only for the paper form's reason.
+/// Regression: A conversion was given for any reason asked, so another screen could read a key's master secret.
+/// Owner: domain
 /// Any reason but the paper form gives nothing, from any of the four.
 #[test]
 fn another_reason_gives_nothing() {
@@ -1183,6 +1273,9 @@ fn written(keys: &Keys, c: &Compute, form: WordsForm) -> Result<String, Convert>
         .map(|h| h.release().as_str().to_string())
 }
 
+/// Invariant: A key of BIP-39's 12- and 24-word English vectors is written as its words, its entropy, each word's number and each word's first four letters as the vector gives them.
+/// Regression: A way of writing the words was off by one in the word numbers or cut the starts otherwise.
+/// Owner: domain
 /// BIP-39's vectors for 12 and 24 English words: each way of writing the
 /// words, against the vector's entropy and words.
 #[test]
@@ -1220,6 +1313,9 @@ fn a_key_of_words_is_written_as_the_words_the_entropy_the_numbers_and_the_starts
     }
 }
 
+/// Invariant: A key of BIP-39's vectors is written as a SeedQR of four digits per word number and as a CompactSeedQR matrix of the words with their count.
+/// Regression: The SeedQR digits or the CompactSeedQR bits were of another word order or count.
+/// Owner: domain
 /// SeedQR and CompactSeedQR of BIP-39's vectors: the matrix is the one this
 /// crate's encoder makes of the words, with the word count; the digits are
 /// each word's number, four to a word. That a scanner reads the matrix is
@@ -1260,6 +1356,9 @@ fn a_key_of_words_is_written_as_a_seedqr_and_a_compact_seedqr() {
     );
 }
 
+/// Invariant: A key of 15, 18 or 21 words is given no SeedQR, and is told so rather than as another wallet.
+/// Regression: A SeedQR was drawn for a length SeedQR does not define, which no signer would read as the same key.
+/// Owner: domain
 /// SeedQR is defined on 12 and 24 words: a key of 15, 18 or 21 words is not
 /// given one, and says so rather than "not the same wallet".
 #[test]
@@ -1283,6 +1382,9 @@ fn a_key_of_another_length_than_12_or_24_words_has_no_seedqr() {
     }
 }
 
+/// Invariant: A key on another word list is written as its words, entropy and numbers but has no SeedQR and no starts, and a key with no words has none of them.
+/// Regression: A key of another list was given a SeedQR or four-letter starts that read as English words.
+/// Owner: domain
 /// A key on another list is written as its words, entropy and numbers,
 /// but has no SeedQR and no starts; a key with no words has none of them.
 #[test]
@@ -1344,6 +1446,9 @@ fn another_list_gives_words_and_numbers_but_no_codes_or_starts_and_seed_bytes_gi
 
 const XOR: &str = include_str!("../../../tools/vectors/xor/coldcard.json");
 
+/// Invariant: With Coldcard's published first Seed XOR parts given as the random ones, the last part is the one Coldcard publishes, and every part is words on the list.
+/// Regression: The last part was the XOR of the wrong bytes or had a bad checksum, so the parts did not restore on a Coldcard.
+/// Owner: domain
 /// Coldcard's published Seed XOR examples: with the first parts given as
 /// the random ones, the last part is the one Coldcard publishes, and every
 /// part is words on the list.
@@ -1374,6 +1479,9 @@ fn seed_xor_gives_coldcards_published_parts() {
     }
 }
 
+/// Invariant: Seed XOR is made only for the paper form, of 2 to 4 parts, from a key of words with enough randomness, and each refusal says which.
+/// Regression: Seed XOR parts were made for another reason or count, or from too little randomness.
+/// Owner: domain
 /// Seed XOR is made only for the paper form, 2 to 4 parts, a key of words
 /// and enough randomness; each refusal says which.
 #[test]
@@ -1409,6 +1517,9 @@ fn seed_xor_is_refused_for_the_wrong_reason() {
     );
 }
 
+/// Invariant: A key's seed length is known without its bytes: none for a key of words, the byte count for a seed key.
+/// Regression: The seed length read the seed's bytes or reported 64 for a key of words.
+/// Owner: domain
 /// A key's seed length is known without its bytes: none for words.
 #[test]
 fn a_key_knows_how_long_its_seed_is() {
@@ -1455,6 +1566,9 @@ mod aezeed_source {
         keys.aezeed_hold(read).map(|_| ())
     }
 
+    /// Invariant: An aezeed held for Convert is held as a source and not as a key, its 16 bytes of entropy are the BIP-32 seed, and its hex, xprv, SLIP-39 1 of 1, codex32 and SLIP-39 set each read back to that entropy, for the paper form only.
+    /// Regression: The aezeed's conversion used its cipher text or LND's derivation instead of its entropy, or it was loaded as a key.
+    /// Owner: domain
     #[test]
     fn the_entropy_is_the_bip_32_seed_and_each_target_reads_back_to_it() {
         let c = compute();
@@ -1520,6 +1634,9 @@ mod aezeed_source {
         );
     }
 
+    /// Invariant: An aezeed held with its passphrase gives the birthday LND's vector carries.
+    /// Regression: The aezeed birthday was read from the wrong bytes or day count.
+    /// Owner: domain
     #[test]
     fn the_birthday_is_the_one_the_vector_carries() {
         let mut keys = Keys::on(Network::Testnet);
@@ -1527,6 +1644,9 @@ mod aezeed_source {
         assert_eq!(keys.aezeed_birthday(), Some((2018, 3, 22)));
     }
 
+    /// Invariant: An aezeed with a wrong passphrase or a bad checksum is refused and nothing is held.
+    /// Regression: A failed aezeed read left a source or a secret held.
+    /// Owner: domain
     #[test]
     fn a_wrong_passphrase_or_a_bad_checksum_holds_nothing() {
         let mut keys = Keys::on(Network::Testnet);
@@ -1538,6 +1658,9 @@ mod aezeed_source {
         assert!(!keys.holds_secret());
     }
 
+    /// Invariant: An aezeed is not held while a stick is attached.
+    /// Regression: An aezeed was read and held with a stick attached, where a secret takes no typing.
+    /// Owner: domain
     #[test]
     fn a_stick_attached_holds_nothing() {
         let mut keys = Keys::on(Network::Testnet);
@@ -1546,6 +1669,9 @@ mod aezeed_source {
         assert!(keys.aezeed_birthday().is_none());
     }
 
+    /// Invariant: A held aezeed gives the conversions and no public key derived from it.
+    /// Regression: The aezeed source answered an xpub ask as a loaded key does.
+    /// Owner: domain
     /// The held aezeed gives the conversions and nothing else: no public
     /// key is derived from it.
     #[test]
@@ -1561,6 +1687,9 @@ mod aezeed_source {
         );
     }
 
+    /// Invariant: Forgetting the aezeed or clearing the keys drops the held aezeed, and no conversion is given after.
+    /// Regression: The aezeed stayed held after it was forgotten or the keys were cleared.
+    /// Owner: domain
     #[test]
     fn forgetting_or_clearing_drops_it() {
         let c = compute();
@@ -1580,6 +1709,9 @@ mod aezeed_source {
     }
 }
 
+/// Invariant: A WIF is told from other text, and a text of many megabytes is not one.
+/// Regression: A very long text was decoded whole as a WIF candidate.
+/// Owner: domain
 /// A WIF is told from other text, and a text far longer than any key is
 /// not one.
 #[test]
@@ -1618,6 +1750,9 @@ mod kef_entropy {
         keys
     }
 
+    /// Invariant: A Krux code of a 12- or 24-word English key seals its 16 or 32 bytes of entropy.
+    /// Regression: The Krux code sealed the BIP-39 seed or the words' text instead of their entropy.
+    /// Owner: domain
     #[test]
     fn a_12_and_a_24_word_seed_give_16_and_32_bytes_of_entropy() {
         let c = compute();
@@ -1631,12 +1766,18 @@ mod kef_entropy {
         assert_eq!(&held[..], &[0u8; 16][..]);
     }
 
+    /// Invariant: A key of 15 words is given no Krux code entropy.
+    /// Regression: Entropy was given for a word count a Krux code does not take.
+    /// Owner: domain
     #[test]
     fn a_seed_of_15_words_is_refused() {
         let c = compute();
         assert!(with(FIFTEEN).kef_entropy(&c, 0, Reveal::KefCode).is_none());
     }
 
+    /// Invariant: A seed key with no words, or a key not held, gives no Krux code entropy.
+    /// Regression: A seed key's bytes or another key's entropy were given for the Krux code.
+    /// Owner: domain
     #[test]
     fn a_key_with_no_words_or_no_such_key_gives_nothing() {
         let c = compute();
@@ -1647,6 +1788,9 @@ mod kef_entropy {
         assert!(keys.kef_entropy(&c, 7, Reveal::KefCode).is_none());
     }
 
+    /// Invariant: Krux code entropy is given only for the Krux code's reason, and that reason lends no stored text.
+    /// Regression: The entropy was given for the words' or seed's reasons, or the Krux reason revealed the key's words.
+    /// Owner: domain
     #[test]
     fn another_reason_gets_nothing_and_this_one_lends_no_text() {
         let c = compute();
@@ -1663,6 +1807,9 @@ mod kef_entropy {
     }
 }
 
+/// Invariant: A job view of the keys gives the same infos and xpubs as the keys and reveals no words, passphrase or paper form.
+/// Regression: The view handed to a job carried the words or passphrase of the keys.
+/// Owner: domain
 #[test]
 fn a_job_view_holds_the_masters_and_no_words() {
     let c = compute();
@@ -1684,6 +1831,9 @@ fn a_job_view_holds_the_masters_and_no_words() {
     assert!(!keys.reveal(0, Reveal::Words).is_empty());
 }
 
+/// Invariant: A key with a passphrase gives, beside its own fingerprint, the published fingerprint of its words alone.
+/// Regression: The words' fingerprint was the key's with its passphrase.
+/// Owner: domain
 #[test]
 fn a_key_with_a_passphrase_gives_the_fingerprint_of_its_words_alone() {
     let c = compute();
@@ -1701,6 +1851,9 @@ fn a_key_with_a_passphrase_gives_the_fingerprint_of_its_words_alone() {
     assert_eq!(format!("{published}"), "73c5da0a");
 }
 
+/// Invariant: A held key is found by its id at its place until it is removed, and the places of the keys after it move up.
+/// Regression: A removed key's id still found a place, or another key kept a stale place.
+/// Owner: domain
 #[test]
 fn a_key_is_found_by_its_id_until_it_is_removed() {
     let c = compute();
@@ -1725,7 +1878,7 @@ fn a_key_is_found_by_its_id_until_it_is_removed() {
 
 /// Invariant: The passphrase dial of a vanity search over a key with a passphrase of its own appends the suffix to that passphrase, as `main` did: the address found is the first address of the key the words make with the key's passphrase and the suffix.
 /// Regression: The search view dropped the key's own passphrase, so the dial grew its suffix from an empty passphrase and found addresses of another key.
-/// Owner: keys
+/// Owner: domain
 #[test]
 fn a_passphrase_search_over_a_passphrased_key_appends_to_its_passphrase() {
     use faraday_bip::vanity::Kind;

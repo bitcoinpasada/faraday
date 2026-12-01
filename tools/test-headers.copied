@@ -161,7 +161,6 @@ core/faraday-keys/tests/codex32.rs
 core/faraday-keys/tests/core_wallet.rs
 core/faraday-keys/tests/gpg_entry.rs
 core/faraday-keys/tests/hsm_secret.rs
-core/faraday-keys/tests/operations.rs
 core/faraday-keys/tests/round_trips.rs
 core/faraday-keys/tests/saved_identity.rs
 core/faraday-keys/tests/slip39_set.rs
