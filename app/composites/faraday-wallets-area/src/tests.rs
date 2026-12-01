@@ -871,6 +871,8 @@ fn silent_payments_holds_no_secret_in_the_wallets_area() {
     use faraday_kernel::StepFlow;
     assert_eq!(state.silent.inner().at(), faraday_silent::Step::Address);
     assert!(!state.holds().any());
+}
+
 /// Invariant: A lock carries the backups in progress through the wallets area: after it the one that was shown is shown, the other is beside it, and a carried backup that does not read is named once in a notice the area passes on.
 /// Regression: The area throws away what its backup flow's start tells, so a backup dropped at a lock goes unsaid, or it starts the flow without what the last build carried.
 /// Owner: app
