@@ -20,7 +20,7 @@ use faraday_port::values::Anchor;
 
 pub use model::Model;
 pub use msg::{Msg, Out, Own, Press};
-pub use state::{App, Bip85, State};
+pub use state::{App, Bip85, State, To};
 pub use update::{Answer, Refusal, Step, Toast};
 
 pub const JOBS: &[JobKind] = &[];

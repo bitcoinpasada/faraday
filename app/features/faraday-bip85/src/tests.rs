@@ -567,3 +567,46 @@ fn a_save_the_vault_refuses_says_why_in_the_vaults_words() {
         assert_eq!(drawn, EN.vaults_slot_too_small);
     });
 }
+
+/// Invariant: Load as a key is drawn for child words only and asks "Record it as a child seed?" first; the answer sends the session one change naming the key, the word count, the index and the answer, with no words in it, and Practice refuses it.
+/// Regression: Load went to the session unasked, sent the wrong index or word count, was drawn for a password, or worked in Practice.
+/// Owner: app
+#[test]
+fn load_as_a_key_asks_then_sends_the_child_to_the_session() {
+    let (s, fp) = session();
+    let tv = TestView::device_on(Network::Mainnet);
+    with_cx(&s, &tv, |cx| {
+        let mut flow = Bip85::new();
+        to_value(&mut flow, fp, 4, 21, cx);
+        assert_eq!(drawn(&flow, cx, EN.bip85_load_as_a_key), None);
+
+        for record in [false, true] {
+            let mut flow = Bip85::new();
+            to_value(&mut flow, fp, 0, 18, cx);
+            assert_eq!(drawn(&flow, cx, EN.bip85_load_as_a_key), Some(Drawn::Live));
+            let _ = flow.own(Own::Press(Press::Index(true)), cx);
+            let asked = seen(flow.own(Own::Press(Press::Load), cx));
+            assert!(asked.changes.is_empty(), "the answer comes first");
+            assert_eq!(flow.asking, Some(crate::To::Load));
+            let mut sent = seen(flow.own(Own::Press(Press::Record(record)), cx));
+            assert_eq!(sent.changes.len(), 1);
+            match changed(sent.changes.remove(0)).0 {
+                AnyChange::Session(session::Change::AddChild(add)) => {
+                    assert_eq!(add.parent, Fingerprint(fp));
+                    assert_eq!((add.words, add.index, add.record), (18, 1, record));
+                }
+                _ => panic!("a child added as a key"),
+            }
+        }
+    });
+    let practice = TestView::demo();
+    with_cx(&s, &practice, |cx| {
+        let mut flow = Bip85::new();
+        flow.key = Some(fp);
+        flow.at = Step::Value;
+        assert_eq!(
+            drawn(&flow, cx, EN.bip85_load_as_a_key),
+            Some(Drawn::Refused)
+        );
+    });
+}

@@ -7,7 +7,7 @@ use faraday_port::Text;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
 
-use crate::state::Child;
+use crate::state::{Child, To};
 use crate::{Answer, App, Bip85, Press, Refusal, Step, Toast};
 
 impl Worded for Refusal {
@@ -42,6 +42,21 @@ impl Worded for Toast {
                 PutRefusal::Unwritable => Text::of(s.vaults_cannot_write),
                 PutRefusal::Short(_) => Text::of(s.vaults_memory_short),
                 PutRefusal::NoVault => Text::of(s.bip85_no_vault_is_open),
+            }),
+            Toast::KeyAdded(fp) => Line::Filled(Text::fill(
+                s.bip85_key_added,
+                &[&fp_text(faraday_bip::keys::Fingerprint(*fp))],
+            )),
+            Toast::NotAdded(why) => Line::Filled(match why {
+                faraday_keys::Refusal::Duplicate(fp) => Text::fill(
+                    s.wallet_is_already_loaded,
+                    &[&Text::formatted(format_args!("{fp}"))],
+                ),
+                faraday_keys::Refusal::StickAttached(noun) => {
+                    Text::fill(s.stick_keys_keys_load, &[*noun])
+                }
+                faraday_keys::Refusal::Words(t) => Text::fill(s.wallet_not_a_valid, &[t]),
+                _ => Text::of(s.wallet_not_a_valid),
             }),
             Toast::InVault(app, key, index) => {
                 let title = Bip85::title_of(*app, *key, *index);
@@ -212,10 +227,13 @@ impl Bip85 {
     }
 
     fn value_card<'s>(&'s self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
-        if self.asking {
+        if let Some(to) = self.asking {
             let parent = self.key.map(|f| fp_text(faraday_bip::keys::Fingerprint(f)));
             let line = Text::fill(
-                s.bip85_record_vault,
+                match to {
+                    To::Vault => s.bip85_record_vault,
+                    To::Load => s.bip85_record_load,
+                },
                 &[
                     &Text::num(u64::from(self.index().unwrap_or(0))),
                     &parent.unwrap_or_default(),
@@ -251,6 +269,43 @@ impl Bip85 {
                 Shown::plain("\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}")
             }
         };
+        let mut buttons = vec![
+            button(
+                self,
+                view,
+                Shown::plain(if shown { s.bip85_hide } else { s.bip85_show }),
+                Style::Tonal,
+                Press::Show,
+                false,
+            ),
+            button(
+                self,
+                view,
+                self.save_label(view, s),
+                Style::Filled,
+                Press::Save,
+                false,
+            ),
+        ];
+        // Only child words load as a key.
+        if self.app == App::Words {
+            buttons.push(button(
+                self,
+                view,
+                Shown::plain(s.bip85_load_as_a_key),
+                Style::Tonal,
+                Press::Load,
+                false,
+            ));
+        }
+        buttons.push(button(
+            self,
+            view,
+            Shown::plain(s.bip85_another),
+            Style::Tonal,
+            Press::Another,
+            false,
+        ));
         vec![
             Block::Fact {
                 label: Shown::plain(s.bip85_path),
@@ -262,32 +317,7 @@ impl Bip85 {
                 value,
                 mono: true,
             },
-            Block::Buttons(vec![
-                button(
-                    self,
-                    view,
-                    Shown::plain(if shown { s.bip85_hide } else { s.bip85_show }),
-                    Style::Tonal,
-                    Press::Show,
-                    false,
-                ),
-                button(
-                    self,
-                    view,
-                    self.save_label(view, s),
-                    Style::Filled,
-                    Press::Save,
-                    false,
-                ),
-                button(
-                    self,
-                    view,
-                    Shown::plain(s.bip85_another),
-                    Style::Tonal,
-                    Press::Another,
-                    false,
-                ),
-            ]),
+            Block::Buttons(buttons),
         ]
     }
 }

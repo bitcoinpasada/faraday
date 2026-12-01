@@ -2,6 +2,7 @@
 
 use faraday_bip::bip39::Language;
 use faraday_bip::bip85::MAX_INDEX;
+use faraday_kernel::session::AddChild;
 use faraday_kernel::vaults::{Put, PutRefusal};
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Gate, Notice, Public, StepFlow,
@@ -14,7 +15,7 @@ use faraday_port::event::Key;
 use faraday_vault::Record;
 use faraday_vault::records::{self, field, kind};
 
-use crate::state::Child;
+use crate::state::{Child, To};
 use crate::{App, Bip85, Out, Own, Press};
 
 /// The flow's steps, in order.
@@ -60,6 +61,10 @@ pub enum Toast {
     Refused(PutRefusal, Option<Text>),
     /// The value is in the vault, under the title of this application, key and index.
     InVault(App, Option<[u8; 4]>, u32),
+    /// The child is a key of the session now, by its fingerprint.
+    KeyAdded([u8; 4]),
+    /// The session refused the child as a key.
+    NotAdded(faraday_keys::Refusal),
 }
 
 /// The value an answered step shows in Your choices.
@@ -79,7 +84,7 @@ impl Bip85 {
     fn changed(&mut self) {
         self.child = Child::Hidden;
         self.revealing = false;
-        self.asking = false;
+        self.asking = None;
         self.ticket = self.ticket.wrapping_add(1);
     }
 
@@ -228,10 +233,18 @@ impl Bip85 {
                 self.at = if key.is_some() { Step::App } else { Step::Key };
             }
             Press::Save => return self.save(cx),
-            Press::Record(record) => {
-                if self.asking {
-                    self.asking = false;
-                    return self.put(cx, record);
+            Press::Record(record) => match self.asking.take() {
+                Some(To::Vault) => return self.put(cx, record),
+                Some(To::Load) => return self.load(record),
+                None => {}
+            },
+            Press::Load => {
+                if self.at == Step::Value
+                    && self.app == App::Words
+                    && self.derive_possible()
+                    && self.child_of().is_some()
+                {
+                    self.asking = Some(To::Load);
                 }
             }
         }
@@ -249,10 +262,31 @@ impl Bip85 {
             return FlowFx::<Bip85>::none();
         }
         if self.child_of().is_some() {
-            self.asking = true;
+            self.asking = Some(To::Vault);
             return FlowFx::<Bip85>::none();
         }
         self.put(cx, false)
+    }
+
+    /// The child words as a key of the session, under the live ticket: the session derives them
+    /// itself, no words come here. They carry the mark of the key they come from, and are
+    /// recorded as a child seed of it only when `record`.
+    fn load(&mut self, record: bool) -> FlowFx<Bip85> {
+        let (Some(parent), Some(index), Ok(words)) =
+            (self.key, self.index(), u8::try_from(self.length))
+        else {
+            return FlowFx::<Bip85>::none();
+        };
+        FlowFx::<Bip85>::none().change(
+            AddChild {
+                parent: faraday_bip::keys::Fingerprint(parent),
+                words,
+                index,
+                record,
+            },
+            self.ticket,
+            |ticket, done| FlowMsg::Own(Own::Loaded(ticket, done)),
+        )
     }
 
     /// The record into the vault, under the live ticket.
@@ -428,6 +462,18 @@ impl StepFlow for Bip85 {
                     Err(why) => FlowFx::<Bip85>::none().note(put_refused(why, &cx.view)),
                 }
             }
+            Own::Loaded(ticket, done) => {
+                if ticket != self.ticket {
+                    return FlowFx::<Bip85>::none();
+                }
+                match done {
+                    Ok(key) => match cx.view.session.key(key) {
+                        Some(k) => FlowFx::<Bip85>::none().note(Toast::KeyAdded(k.fingerprint.0)),
+                        None => FlowFx::<Bip85>::none(),
+                    },
+                    Err(why) => FlowFx::<Bip85>::none().note(Toast::NotAdded(why)),
+                }
+            }
         }
     }
 
@@ -445,7 +491,8 @@ impl StepFlow for Bip85 {
             Own::Press(Press::Show) if view.mode.practice => Some(Refusal::Practice),
             Own::Press(Press::Save) if view.mode.practice => Some(Refusal::Practice),
             Own::Press(Press::Save) if view.vaults.current().is_none() => Some(Refusal::NoVault),
-            Own::Press(_) | Own::Key(_) | Own::Cleared(_) | Own::Put(..) => None,
+            Own::Press(Press::Load) if view.mode.practice => Some(Refusal::Practice),
+            Own::Press(_) | Own::Key(_) | Own::Cleared(_) | Own::Put(..) | Own::Loaded(..) => None,
         }
     }
 

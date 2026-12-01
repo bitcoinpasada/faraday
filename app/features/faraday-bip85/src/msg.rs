@@ -18,6 +18,8 @@ pub enum Own {
     Cleared(Gate),
     /// The open vault's answer to the record put, by the ticket of the ask.
     Put(u32, Result<(), faraday_kernel::vaults::PutRefusal>),
+    /// The session's answer to the child added as a key, by the ticket of the ask.
+    Loaded(u32, Result<faraday_kernel::KeyId, faraday_keys::Refusal>),
 }
 
 /// What the flow tells its parent.
@@ -52,6 +54,8 @@ pub enum Press {
     Show,
     /// Save the value into the open vault.
     Save,
+    /// Load the child words as a key of the session.
+    Load,
     /// The answer to "Record it as a child seed?".
     Record(bool),
     /// Start again on the same key.

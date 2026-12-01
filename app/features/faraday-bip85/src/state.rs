@@ -43,6 +43,15 @@ impl App {
     }
 }
 
+/// Where child words go once "Record it as a child seed?" is answered.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum To {
+    /// Into the open vault.
+    Vault,
+    /// As a key of the session.
+    Load,
+}
+
 /// The child on show: gone when hidden, when its card is left and at a lock. Hand-written: an
 /// enum (rule A11).
 pub(crate) enum Child {
@@ -90,9 +99,9 @@ pub struct Bip85 {
     /// The device check was asked, under this ticket.
     #[lock(public)]
     pub(crate) revealing: bool,
-    /// Child words wait at "Record it as a child seed?".
+    /// Child words wait at "Record it as a child seed?", to go where this says.
     #[lock(public)]
-    pub(crate) asking: bool,
+    pub(crate) asking: Option<To>,
 }
 
 /// The state of the flow: the kernel's part and the flow's own.
@@ -110,7 +119,7 @@ impl Bip85 {
             child: Child::Hidden,
             ticket: 0,
             revealing: false,
-            asking: false,
+            asking: None,
         }
     }
 

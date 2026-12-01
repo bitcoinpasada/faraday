@@ -1296,6 +1296,50 @@ impl Keys {
         Ok(fp)
     }
 
+    /// Costs what `bip85::child` and `add_words` cost. Adds the key BIP-85's English words
+    /// child of `words` words at `index` below key `i` is, as `main`'s Load as a key did: the
+    /// child's words never leave this function, it is noted as a child of key `i` (a published
+    /// or online-made parent makes it so), and it is recorded as a child seed (`set_child_of`)
+    /// only when `record`. A stick attached and a child already held are refused as `add_words`
+    /// refuses them; a key not loaded, with an application length BIP-85 does not take, or an
+    /// index it does not take is refused as `Words`.
+    pub fn add_bip85_child(
+        &mut self,
+        c: &Compute,
+        i: usize,
+        words: usize,
+        index: u32,
+        record: bool,
+    ) -> Result<Fingerprint, Refusal> {
+        self.no_stick()?;
+        let parent = self
+            .entries
+            .get(i)
+            .ok_or_else(|| Refusal::Words(Text::of("")))?
+            .info
+            .fingerprint;
+        let value = self
+            .secrets(i)
+            .and_then(|s| crate::bip85::child(c, s.master, crate::bip85::App::Words(words), index))
+            .ok_or_else(|| Refusal::Words(Text::of("")))?;
+        let fp = self.add_words(c, value.as_str(), "", None)?;
+        drop(value);
+        self.note_child(parent, fp);
+        if record
+            && let Some(at) = self.position_of(fp.0)
+            && let Ok(w) = u8::try_from(words)
+        {
+            let of = faraday_vault::child::ChildOf {
+                parent: parent.0,
+                language: 0,
+                words: w,
+                index,
+            };
+            self.set_child_of(at, Some(of));
+        }
+        Ok(fp)
+    }
+
     /// Drops key `i`.
     pub fn remove(&mut self, i: usize) {
         if i < self.entries.len() {

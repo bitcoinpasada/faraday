@@ -174,6 +174,9 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         Change::AddFound(_) if state.moving() => {
             answer(id, session::Done::AddFound(Err(KeyRefusal::Moving)))
         }
+        Change::AddChild(_) if state.moving() => {
+            answer(id, session::Done::AddChild(Err(KeyRefusal::Moving)))
+        }
         Change::AddWallet(_) if state.moving() => answer(
             id,
             session::Done::AddWallet(Err(session::AddRefusal::Refused(KeyRefusal::Moving))),
@@ -213,6 +216,23 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 .add(cx.compute, add.key, add.passphrase, cx.view.vaults.open());
             let came = added.as_ref().ok().copied();
             let mut fx = answer(id, session::Done::AddKey(added));
+            if let Some(key) = came {
+                state.changed();
+                fx = fx.out(said(session::Changed::KeyCame(key)));
+                fx = fx.and(forged(state, cx));
+            }
+            fx
+        }
+        Change::AddChild(add) => {
+            let added = state.store.add_child(
+                cx.compute,
+                add.parent,
+                usize::from(add.words),
+                add.index,
+                add.record,
+            );
+            let came = added.as_ref().ok().copied();
+            let mut fx = answer(id, session::Done::AddChild(added));
             if let Some(key) = came {
                 state.changed();
                 fx = fx.out(said(session::Changed::KeyCame(key)));
