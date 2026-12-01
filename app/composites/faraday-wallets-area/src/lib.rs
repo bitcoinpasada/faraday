@@ -7,6 +7,8 @@
 )]
 
 mod asked;
+#[cfg(test)]
+mod held_tests;
 mod model;
 mod msg;
 mod page;

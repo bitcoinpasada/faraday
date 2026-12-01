@@ -1335,6 +1335,28 @@ fn a_file_in_a_backup_is_not_ticked_to_go_out() {
     assert!(state.out.is_empty());
 }
 
+/// Invariant: With several vault files waiting, the one vault ticked for this stick is chosen among all of them, and where it is held in a backup no vault is ticked (as `main` chose); the held vault is never ticked.
+/// Regression: The default ticks chose among the free vaults only, ticking another vault where `main` ticked none, or ticked a held vault.
+/// Owner: app
+#[test]
+fn the_default_vault_is_chosen_among_all_and_a_held_one_leaves_none_ticked() {
+    let view = TestView::device()
+        .with_sticks(vec![stick("a", false, &[])])
+        .with_outbox_vault("wallet.fvault")
+        .with_outbox_vault("other.fvault")
+        .with_held_files(&["wallet.fvault"]);
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &view);
+    assert!(state.out.is_empty(), "{:?}", state.out);
+    let free = TestView::device()
+        .with_sticks(vec![stick("a", false, &[])])
+        .with_outbox_vault("wallet.fvault")
+        .with_outbox_vault("other.fvault");
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &free);
+    assert_eq!(state.out, vec![Text::of("wallet.fvault")]);
+}
+
 /// Invariant: A secret file of the Inbox is not ticked to be written out, by its row or by Select all.
 /// Regression: An Inbox secret was ticked and written to a stick.
 /// Owner: app

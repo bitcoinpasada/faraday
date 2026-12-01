@@ -76,7 +76,6 @@ pub(crate) fn default_out(state: &State, cx: &Ctx<'_>) -> Vec<Text> {
     let vaults: Vec<&Text> = outbox
         .iter()
         .filter(|f| f.kind == FileKind::Vault && !f.secret)
-        .filter(|f| !cx.view.facts.held_files.holds(&f.name))
         .map(|f| &f.name)
         .collect();
     if vaults.len() > 1 {

@@ -174,3 +174,77 @@ fn name_taken_draws_overwrite_only_with_the_hash() {
         assert!(presses.contains(&Press::Beside) && presses.contains(&Press::Cancel));
     }
 }
+
+/// What the page's Outbox rows say: each row's headline, its trailing tag and whether it has a press.
+fn outbox_rows(state: &State, view: &TestView) -> Vec<(String, String, bool)> {
+    view.showing(|v, show| {
+        let model = crate::present::faraday(
+            state,
+            v,
+            show.strings(),
+            v.facts.sticks.listed.first(),
+            true,
+        );
+        model
+            .0
+            .iter()
+            .filter_map(|b| match b {
+                faraday_organisms::content::Block::Rows(rows) => Some(rows),
+                _ => None,
+            })
+            .flatten()
+            .map(|r| {
+                (
+                    r.headline.as_str().to_owned(),
+                    r.trailing
+                        .as_ref()
+                        .map(|(t, _)| t.as_str().to_owned())
+                        .unwrap_or_default(),
+                    !matches!(r.offered, faraday_organisms::Offered::No),
+                )
+            })
+            .collect()
+    })
+}
+
+fn select_all_label(state: &State, view: &TestView) -> String {
+    view.showing(|v, show| {
+        let model = crate::present::faraday(
+            state,
+            v,
+            show.strings(),
+            v.facts.sticks.listed.first(),
+            true,
+        );
+        model
+            .0
+            .iter()
+            .filter_map(|b| match b {
+                faraday_organisms::content::Block::Buttons(bs) => Some(bs),
+                _ => None,
+            })
+            .flatten()
+            .map(|b| b.label.as_str().to_owned())
+            .find(|l| l.contains("elect all"))
+            .unwrap_or_default()
+    })
+}
+
+/// Invariant: A file held in a backup is drawn tagged "In the backup" with no press, never "Ready"; and Select all reads "Unselect all" once every other file is ticked, as pressing it would clear them.
+/// Regression: The row said Ready on a file that cannot be ticked, and the button said Select all although pressing it cleared the ticks.
+/// Owner: app
+#[test]
+fn a_file_in_a_backup_is_drawn_tagged_and_not_counted_by_select_all() {
+    let v = TestView::device()
+        .with_sticks(vec![stick(&[])])
+        .with_outbox_named("kept.gpg")
+        .with_outbox_named("free.psbt")
+        .with_held_files(&["kept.gpg"]);
+    let state = arrived(&v);
+    let rows = outbox_rows(&state, &v);
+    let kept = rows.iter().find(|r| r.0 == "kept.gpg").expect("row");
+    let free = rows.iter().find(|r| r.0 == "free.psbt").expect("row");
+    assert_eq!((kept.1.as_str(), kept.2), ("In the backup", false));
+    assert_eq!((free.1.as_str(), free.2), ("Ready", true));
+    assert_eq!(select_all_label(&state, &v), "Unselect all");
+}

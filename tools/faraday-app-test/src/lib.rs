@@ -163,6 +163,7 @@ pub struct TestView {
     inbox: Vec<(String, session::FileKind)>,
     /// The names of the files (either box) held as an unprotected secret.
     secret_files: Vec<String>,
+    vault_files: Vec<String>,
     /// The silent payments records the session holds as wallets.
     silent: Vec<faraday_bip::silent_wallet::SilentWallet>,
     running: Vec<faraday_kernel::Running>,
@@ -268,6 +269,7 @@ impl TestView {
             outbox: Vec::new(),
             inbox: Vec::new(),
             secret_files: Vec::new(),
+            vault_files: Vec::new(),
             silent: Vec::new(),
             running: Vec::new(),
             edits: faraday_kernel::Edits::NONE,
@@ -356,7 +358,11 @@ impl TestView {
             .map(|n| session::FileView {
                 id: faraday_kernel::FileId::minted(n as u32),
                 name: faraday_port::Text::of(&self.outbox[n]),
-                kind: session::FileKind::Psbt,
+                kind: if self.vault_files.contains(&self.outbox[n]) {
+                    session::FileKind::Vault
+                } else {
+                    session::FileKind::Psbt
+                },
                 secret: self.secret_files.contains(&self.outbox[n]),
             })
             .collect();
@@ -528,6 +534,15 @@ impl TestView {
         self.outbox.push(name.to_string());
         self.rebuild_session();
         self
+    }
+
+    /// A vault file waits in the Outbox.
+    #[must_use]
+    pub fn with_outbox_vault(self, name: &str) -> Self {
+        let mut view = self.with_outbox_named(name);
+        view.vault_files.push(name.to_string());
+        view.rebuild_session();
+        view
     }
 
     /// A file waits in the Inbox: its name and what it reads as. The file's `FileId` is
