@@ -1197,3 +1197,40 @@ fn new_key_is_walked_to_lock_in_by_presses_alone() {
     run.scroll_to(&lock);
     run.touch(&lock);
 }
+
+/// Vanity on the loaded key, its search on the account dial for `bc1q` and one character begun.
+fn vanity_searched(c: char) -> Run {
+    use faraday_present::FlowPress;
+    use faraday_vanity::Press as P;
+    let mut run = with_the_key_loaded();
+    open_keys_page(&mut run, faraday_kernel::Tool::Vanity);
+    run.touch_where(keys_press(|k| {
+        matches!(k, KeysPress::Vanity(FlowPress::Own(P::Key(_))))
+    }));
+    run.touch_where(keys_press(|k| {
+        matches!(k, KeysPress::Vanity(FlowPress::Own(P::Dial(1))))
+    }));
+    run.touch_where(keys_press(|k| {
+        matches!(k, KeysPress::Vanity(FlowPress::Own(P::Script(2))))
+    }));
+    run.rest();
+    run.input(Input::Key(faraday_port::event::Key::Char(c)));
+    run.input(Input::Key(faraday_port::event::Key::Enter));
+    run.rest();
+    run
+}
+
+/// Invariant: On the session as the device runs it, a search over a loaded key that waits for no backup runs as the session's job, finds an address, and Use adds the wallet and ends the flow.
+/// Regression: The feature named only keys waiting for their backup, so on the real session a search over an ordinary loaded key never began, which the test session's fake hid.
+/// Owner: app
+#[test]
+fn a_search_over_a_loaded_key_finds_and_use_adds_its_wallet() {
+    use faraday_present::FlowPress;
+    use faraday_vanity::Press as P;
+    let use_find = keys_press(|k| matches!(k, KeysPress::Vanity(FlowPress::Own(P::Use))));
+    let mut run = vanity_searched('q');
+    assert!(run.draws_where(&use_find), "the search found an address");
+    run.touch_where(&use_find);
+    run.rest();
+    assert!(!run.draws_where(&use_find), "Use ended the flow");
+}
