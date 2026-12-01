@@ -47,8 +47,18 @@ impl Drawn<Press> for Over<'_> {
                     faraday_organisms::sheet::dialog(&sheet.0, ui, (0.0, w, h));
                 },
             ),
-            // The device check's and the guide's sheets are not built yet.
-            Over::Frame(_) => todo!(),
+            // The device check's sheet, which a vault page's eye waits behind where a keyboard or
+            // screen that can capture is held (06 §7).
+            Over::Frame(FrameSheetModel::Devices(model)) => {
+                ui.within(
+                    |p| device_press(faraday_device::Press::Devices(p)),
+                    |ui| {
+                        <faraday_devices::Devices as Page>::draw(model, ui);
+                    },
+                );
+            }
+            // The guide's sheet is not built yet.
+            Over::Frame(FrameSheetModel::Guide(_)) => todo!(),
         }
     }
 }
