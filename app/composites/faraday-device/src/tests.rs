@@ -917,3 +917,70 @@ fn a_press_with_no_sheet_open_does_nothing() {
     }
     assert!(secret_presses(&state, &cx).is_empty());
 }
+
+/// Invariant: A file's offer the Files area sends up opens the feature that takes the file: Decode and Check a signer are given the file at once, Check an address and Read a wallet file open their page and then choose the file on it, and an offer no feature takes is not drawn by the Files area (`routed`) and routes nowhere.
+/// Regression: The device dropped every offer of a file's menu, so Decode, Check a signer, Check an address and Read a wallet file did nothing for a file of the Inbox.
+/// Owner: app
+#[test]
+fn a_file_offer_reaches_the_feature_that_takes_the_file() {
+    use crate::update::{files_out, offer_route};
+    use faraday_files_area::Offer;
+    use faraday_kernel::Route;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Device::start(&mut Carried::empty(), &cx).0;
+    let id = faraday_kernel::FileId::minted(7);
+    // The Files area's out reaches the device's own message for the offer.
+    assert!(matches!(
+        files_out(faraday_files_area::Out::Open(Offer::Decode(id))),
+        Route::To(Msg::Offered(Offer::Decode(f))) if f == id
+    ));
+    // Decode and Check a signer give the file to Decode, which shows its page once it has read it.
+    for offer in [Offer::Decode(id), Offer::CheckSigner(id)] {
+        let fx = seen(Device::update(&mut state, Msg::Offered(offer), &cx));
+        assert!(fx.outs.is_empty());
+        assert!(matches!(
+            fx.thens.as_slice(),
+            [Msg::Signing(faraday_signing_area::Msg::Decode(_))]
+        ));
+    }
+    // Check an address and Read a wallet file open their page, then choose the file on it.
+    for (offer, page) in [
+        (
+            Offer::CheckAddress(id),
+            faraday_wallets_area::Page::CheckAddress,
+        ),
+        (
+            Offer::ReadWallet(id),
+            faraday_wallets_area::Page::CoreWallet,
+        ),
+    ] {
+        let fx = seen(Device::update(&mut state, Msg::Offered(offer), &cx));
+        assert!(matches!(fx.outs.as_slice(), [Out::Open(p)] if *p == crate::Page::Wallets(page)));
+        assert!(matches!(fx.thens.as_slice(), [Msg::Wallets(_)]));
+    }
+    // The area draws exactly the offers the device routes.
+    for offer in [
+        Offer::Decode(id),
+        Offer::CheckSigner(id),
+        Offer::LoadWallet(id),
+        Offer::SpendFromBackup(id),
+        Offer::UseKey(id),
+        Offer::LoadKey(id),
+        Offer::Restore(id),
+        Offer::SpendFromWords(id),
+        Offer::CheckBackup(id),
+        Offer::RestoreShares,
+        Offer::CheckMessage(id),
+        Offer::SignMessage(id),
+        Offer::CheckAddress(id),
+        Offer::OpenCode(id),
+        Offer::ReadWallet(id),
+        Offer::AddToVault(id),
+        Offer::ShowQr(id),
+        Offer::BackUp(id),
+        Offer::MakeWallet(id),
+    ] {
+        assert_eq!(offer.routed(), offer_route(offer).is_some());
+    }
+}

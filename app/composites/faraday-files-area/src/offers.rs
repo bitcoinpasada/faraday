@@ -78,6 +78,36 @@ impl Offer {
     }
 }
 
+impl Offer {
+    /// Whether a feature built on this branch takes the file the offer is for: the offers of
+    /// features not built here are not drawn, so no line of the menu is a press that does
+    /// nothing. The device composite routes exactly these (its test holds the two together).
+    #[must_use]
+    pub fn routed(self) -> bool {
+        match self {
+            Offer::Decode(_)
+            | Offer::CheckSigner(_)
+            | Offer::CheckAddress(_)
+            | Offer::ReadWallet(_) => true,
+            Offer::LoadWallet(_)
+            | Offer::SpendFromBackup(_)
+            | Offer::UseKey(_)
+            | Offer::LoadKey(_)
+            | Offer::Restore(_)
+            | Offer::SpendFromWords(_)
+            | Offer::CheckBackup(_)
+            | Offer::RestoreShares
+            | Offer::CheckMessage(_)
+            | Offer::SignMessage(_)
+            | Offer::OpenCode(_)
+            | Offer::AddToVault(_)
+            | Offer::ShowQr(_)
+            | Offer::BackUp(_)
+            | Offer::MakeWallet(_) => false,
+        }
+    }
+}
+
 /// The words of an offer's line; the share set's says how many files it restores from.
 pub(crate) fn label(offer: Offer, shares: usize) -> Text {
     match offer {

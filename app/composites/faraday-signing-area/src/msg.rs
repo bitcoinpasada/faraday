@@ -19,6 +19,20 @@ pub enum Msg {
     Scanned(SecretText),
 }
 
+impl Msg {
+    /// A held transaction or PSBT is given to Decode (its Decode page, or Check a signer's with
+    /// `signer_check`): the file is read and the page opens on it.
+    #[must_use]
+    pub fn decode_file(id: faraday_kernel::FileId, signer_check: bool) -> Msg {
+        let page = if signer_check {
+            faraday_decode::Page::SignerCheck
+        } else {
+            faraday_decode::Page::Decode
+        };
+        Msg::Decode(faraday_decode::Msg::File(id, page))
+    }
+}
+
 impl From<Press> for Msg {
     /// Each child's press goes to that child.
     fn from(press: Press) -> Msg {

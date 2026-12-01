@@ -213,6 +213,16 @@ impl Feature for Device {
             Msg::Files(m) => when(built::FILES, || {
                 route::<Files>(&mut state.files, m, cx).lift(Msg::Files, files_out)
             }),
+            Msg::Offered(offer) => match offer_route(offer) {
+                Some((page, msg)) => {
+                    let fx = Effects::none().then(msg);
+                    match page {
+                        Some(page) => fx.out(Out::Open(page)),
+                        None => fx,
+                    }
+                }
+                None => Effects::none(),
+            },
             Msg::Secrets(m) => secrets(state, m, cx),
             Msg::SecretsLeft => {
                 <faraday_secrets::State as AtLock>::at_lock(&mut state.secrets);
@@ -603,9 +613,9 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
     match out {
         F::Scan(scan) => Route::To(Msg::AreaAsked(Area::Files, Ask::Scan(scan))),
         F::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Files, Ask::Reveal(gate))),
-        // A file's offer opens another feature's page for that file; no feature here takes a file
-        // yet, so it is dropped (09 §4, faraday-files-area's Open line).
-        F::Open(_) => Route::Drop,
+        // A file's offer opens the feature that takes the file; an offer of a feature not built
+        // here is not drawn (`Offer::routed`), so none is dropped by this arm but a stale one.
+        F::Open(offer) => Route::To(Msg::Offered(offer)),
         // The stick visit's outs: a stick that came in shows the Files page; one that came in
         // while a lock would lose something shows the Lock sheet (`main`'s
         // `lock_sheet_replaces_devices`, through Power's own message, so the sheet under it ends
@@ -618,6 +628,47 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
         // `main` took the person back to the page saved on the visit or unlocked a vault sealed
         // for it; no page or vault is kept here, so nothing waits for the pull.
         F::Pulled => Route::Drop,
+    }
+}
+
+/// The page and the message that give a file's offer to its feature, for the offers a feature
+/// built here takes (`Offer::routed`). Decode and Check a signer show their own page once the
+/// file is read; Check an address and Read a wallet file open their page and choose the file on
+/// it. `None` for an offer no feature takes yet.
+pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Page>, Msg)> {
+    use faraday_files_area::Offer as O;
+    match offer {
+        O::Decode(id) => Some((
+            None,
+            Msg::Signing(faraday_signing_area::Msg::decode_file(id, false)),
+        )),
+        O::CheckSigner(id) => Some((
+            None,
+            Msg::Signing(faraday_signing_area::Msg::decode_file(id, true)),
+        )),
+        O::CheckAddress(id) => Some((
+            Some(Page::Wallets(faraday_wallets_area::Page::CheckAddress)),
+            Msg::Wallets(faraday_wallets_area::Msg::check_address_file(id)),
+        )),
+        O::ReadWallet(id) => Some((
+            Some(Page::Wallets(faraday_wallets_area::Page::CoreWallet)),
+            Msg::Wallets(faraday_wallets_area::Msg::read_wallet_file(id)),
+        )),
+        O::LoadWallet(_)
+        | O::SpendFromBackup(_)
+        | O::UseKey(_)
+        | O::LoadKey(_)
+        | O::Restore(_)
+        | O::SpendFromWords(_)
+        | O::CheckBackup(_)
+        | O::RestoreShares
+        | O::CheckMessage(_)
+        | O::SignMessage(_)
+        | O::OpenCode(_)
+        | O::AddToVault(_)
+        | O::ShowQr(_)
+        | O::BackUp(_)
+        | O::MakeWallet(_) => None,
     }
 }
 
