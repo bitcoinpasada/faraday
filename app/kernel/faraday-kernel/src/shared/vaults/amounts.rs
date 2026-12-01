@@ -27,7 +27,7 @@ impl SignedAmounts {
     /// Costs a txid per input with a previous transaction. What a PSBT states: the SHA-256 of its
     /// unsigned transaction and the amount each input states, as the PSBT's own checks read them
     /// (`main`'s `memory::stated`). None when any input states no amount: nothing is then
-    /// refused or noted. The one rule the session's `Sign` and Spend's note both use.
+    /// noted, and `Sign` asks `Amounts::knows` of the hash instead. The one rule the session's `Sign` and Spend's note both use.
     #[must_use]
     pub fn stated(psbt: &faraday_psbt::Psbt) -> Option<Self> {
         let inner = psbt.inner();

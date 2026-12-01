@@ -1507,7 +1507,7 @@ record) and a copy in Spend's crate (it has no edge to `faraday-vault`).
 Before))` for a transaction signed here, an open vault's record named before one noted here, and
 `None` otherwise; `refused(&tx, &amounts)` gives `Some(Before)` where the transaction was signed
 with amounts other than `amounts`, in an open vault's record or here, and `None` otherwise,
-whatever the setting says. `knows(&tx)` says whether the transaction was signed here, in an open vault's record or noted here: `Sign` refuses a known transaction that states no amount for some input, as it refuses other amounts (a coordinator that strips an input's amount on the second round gets no signature), and a transaction not known is not refused for a missing amount. `remembered()` counts the transactions held and waiting, each once. The copy
+whatever the setting says. `knows(&tx)` says whether the transaction was signed here, in an open vault's record or noted here: `Sign` refuses a known transaction that states no amount for some input, as it refuses other amounts (a coordinator that strips an input's amount on the second round gets no signature), and a transaction not known is not refused by this check for a missing amount (the PSBT's own missing-UTXO danger still stops it). `remembered()` counts the transactions held and waiting, each once. The copy
 shares its maps (`Arc`), as `nonces()` does.
 
 **What fills it.**
@@ -1522,7 +1522,7 @@ shares its maps (`Arc`), as `nonces()` does.
   `main`'s did, and what waits is written into the vaults open at the next seal.
 - Who sends `NoteAmounts`: Spend, after `Sign`'s answer, with the transaction's hash and the amounts
   its inputs stated.
-- Who refuses: the session, at `Sign`, reading `view.vaults.amounts().refused(..)`; it answers
+- Who refuses: the session, at `Sign`, reading `view.vaults.amounts().refused(..)` and `knows(..)`; it answers
   `SignRefusal::OtherAmounts` (§7.4's Sign refusals), after `BackupFirst` and `NoRandomness` and before
   `NoSigningKey`, as on `main`. Spend sends no refusal of its own and sends `Sign` as before.
 

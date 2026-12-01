@@ -3096,7 +3096,7 @@ mod signing {
     }
 
     /// Invariant: A transaction signed before that comes back with the amount of an input the device does not sign missing is refused and nothing is signed, whether the record is noted here or held by an open vault, again after a lock; one never signed before is not refused for it and one stating the same amounts signs.
-    /// Regression: A coordinator strips the amount of another party's segwit v0 input on the second round and Sign, finding no amounts to compare, signs what it refused with the amounts stated (the two-round fee attack), or refuses a transaction never signed for a missing amount.
+    /// Regression: A coordinator strips the amount of another party's segwit v0 input on the second round and only the PSBT's missing-UTXO danger stops it, not the other-amounts refusal that holds with no override (the two-round fee attack), or Sign refuses a transaction never signed for a missing amount.
     /// Owner: app
     #[test]
     fn a_signed_transaction_with_an_amount_stripped_is_refused() {
