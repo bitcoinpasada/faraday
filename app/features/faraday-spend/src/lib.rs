@@ -17,6 +17,7 @@ mod model;
 mod msg;
 mod open;
 mod present;
+mod problem;
 mod read;
 mod review;
 mod spend;
@@ -25,6 +26,9 @@ mod update;
 mod words;
 mod work;
 
+#[cfg(test)]
+mod tests;
+
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
@@ -32,9 +36,10 @@ pub use kind::{Kind, Step, needed, opens_round};
 pub use model::Model;
 pub use msg::{Msg, Out, Own, Press};
 pub use open::Open;
+pub use problem::{NotOpened, Problem};
 pub use read::{is_silent_payment_psbt, read_psbt, read_psbt_kept};
 pub use review::{Stop, review_stop, sign_is_stopped};
-pub use spend::{Signing, Spend as Transaction, Written};
+pub use spend::{Signing, Spending, Written};
 pub use state::{Spend, State};
 pub use update::{Answer, Refusal};
 pub use work::Work;

@@ -10,7 +10,7 @@ use faraday_psbt::v2::{
     OUT_SP_V0_LABEL, PsbtV2,
 };
 
-use crate::spend::Spend;
+use crate::spend::Spending;
 
 /// Costs a PSBT parse (through `parse_bytes`, `parse_base64` and
 /// `PsbtV2::to_v0`). Reads a PSBT from a file's bytes, binary or base64,
@@ -24,7 +24,7 @@ pub fn read_psbt(cx: &Ctx<'_>, bytes: &[u8]) -> Option<Psbt> {
 /// `PsbtV2::to_v0`). [`read_psbt`], with a version 2 PSBT as read
 /// beside the version 0 PSBT it is signed as: `faraday_psbt` and
 /// `bitcoin` sign version 0, and what goes back out is version 2 again
-/// ([`Spend::out_bytes`]). A version 2 PSBT with an output that has no
+/// ([`Spending::out_bytes`]). A version 2 PSBT with an output that has no
 /// script yet, a silent payment's, has no transaction to sign and is
 /// not read here; nor is one with any BIP-375 silent payment field,
 /// which the device does not sign ([`is_silent_payment_psbt`]).
@@ -88,13 +88,13 @@ pub fn is_silent_payment_psbt(cx: &Ctx<'_>, bytes: &[u8]) -> bool {
         .is_some_and(|v2| v2.has_silent_fields())
 }
 
-impl Spend {
+impl Spending {
     /// Starts a spend from a PSBT read with [`read_psbt_kept`]: `v2` is
     /// the version 2 PSBT as read, when it came as one.
-    pub fn new_kept(psbt: Psbt, v2: Option<PsbtV2>, source: &str) -> Spend {
-        Spend {
+    pub fn new_kept(psbt: Psbt, v2: Option<PsbtV2>, source: &str) -> Spending {
+        Spending {
             v2,
-            ..Spend::new(psbt, source)
+            ..Spending::new(psbt, source)
         }
     }
 

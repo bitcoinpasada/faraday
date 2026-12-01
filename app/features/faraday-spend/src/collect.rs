@@ -1,5 +1,5 @@
 //! Collecting another device's signatures into the spend, and the refusals of a file that states
-//! something false (`main`'s `Spend::collect`, `file_lies`, `keep_own_over_file`, `settle_finals`,
+//! something false (`main`'s `Spending::collect`, `file_lies`, `keep_own_over_file`, `settle_finals`,
 //! `file_witness_refusal`, `refusal_of`).
 
 use faraday_bip::bitcoin::Transaction;
@@ -12,16 +12,16 @@ use faraday_strings::EN;
 
 use crate::held::Held;
 use crate::read::read_psbt;
-use crate::spend::Spend;
+use crate::spend::Spending;
 
 /// The line of the strings file about input `i`.
 fn at_input(wording: &str, i: usize) -> Text {
     Text::fill(wording, &[&Text::num(i as u64)])
 }
 
-impl Spend {
+impl Spending {
     /// Costs what `read_psbt`, `signers` and `inspect` cost, what
-    /// [`Spend::refused`] costs for the file read, and what
+    /// [`Spending::refused`] costs for the file read, and what
     /// `keep_own_over_file` costs per input. Adds the
     /// signatures another device put on a copy of this transaction. A PSBT
     /// for any other transaction is refused, never merged, and so is one
@@ -184,7 +184,7 @@ impl Spend {
         refusal_of(self.psbt.inner()).map(FinalRefusal::text)
     }
 
-    /// Costs what [`Spend::refused`] costs, and a finalize of a copy.
+    /// Costs what [`Spending::refused`] costs, and a finalize of a copy.
     /// Finishes the transaction when it has enough signatures.
     pub fn finish(&mut self) -> Result<(), Text> {
         if self.nonce_hold {
@@ -205,7 +205,7 @@ impl Spend {
     }
 
     /// Why the transaction cannot be finished yet, when it cannot.
-    /// `refused` is what [`Spend::refused`] said for this PSBT, kept where
+    /// `refused` is what [`Spending::refused`] said for this PSBT, kept where
     /// the spend changes (`SpendState::refused`): a lookup, and costly
     /// work of the finalize of a copy.
     pub fn finish_reason(&self, refused: Option<&str>) -> Option<Text> {
@@ -610,4 +610,3 @@ impl FinalRefusal {
         }
     }
 }
-

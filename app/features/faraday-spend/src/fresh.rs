@@ -7,7 +7,7 @@ use faraday_port::Text;
 use faraday_psbt::{Inspection, MusigSessionView, Psbt};
 
 use crate::held::Held;
-use crate::spend::{Signing, Spend};
+use crate::spend::{Signing, Spending};
 
 /// A spend read anew: everything that is a function of its PSBT and the session.
 pub(crate) struct Fresh {
@@ -27,12 +27,12 @@ pub(crate) struct Fresh {
 }
 
 /// Costs an inspection, the aggregation of a MuSig2 round, a second inspection when it gained a
-/// signature, `Spend::signing`, `wallet_for` and a finalize of a copy. Reads `spend` and the
+/// signature, `Spending::signing`, `wallet_for` and a finalize of a copy. Reads `spend` and the
 /// session as they are, and finishes the transaction in `spend` when it has the signatures.
 pub(crate) fn worked_out(
     cx: &Ctx<'_>,
     held: &Held<'_>,
-    spend: &mut Spend,
+    spend: &mut Spending,
     view: Option<&MusigSessionView>,
 ) -> Fresh {
     let edits = cx.view.session.edits();

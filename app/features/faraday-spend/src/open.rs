@@ -24,11 +24,7 @@ impl Open {
         Open {
             under: Underway,
             work,
-            round: Wiped::new(
-                None,
-                |r| Holds::secret(r.is_some()),
-                |r| *r = None,
-            ),
+            round: Wiped::new(None, |r| Holds::secret(r.is_some()), |r| *r = None),
         }
     }
 
@@ -44,7 +40,11 @@ impl Open {
     }
 
     /// A signing's answer kept: the round it left, where the spend still holds the PSBT `from`.
-    pub(crate) fn keep_round(&mut self, from: &faraday_psbt::Psbt, round: Option<MusigSession>) -> bool {
+    pub(crate) fn keep_round(
+        &mut self,
+        from: &faraday_psbt::Psbt,
+        round: Option<MusigSession>,
+    ) -> bool {
         if self.work.spend.psbt != *from {
             return false;
         }

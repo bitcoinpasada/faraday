@@ -1,17 +1,17 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::{Sign, WaitingItem};
 use faraday_kernel::{
-    Back, CancelOffer, FlowMsg, Carried, Ctx, Ending, FlowFx, Loss, Notice, Public, StepFlow, Steps, View,
-    Width,
+    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Loss, Notice, Public, StepFlow,
+    Steps, View, Width,
 };
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
-use faraday_strings::EN;
 
 use crate::fresh::worked_out;
 use crate::held::Held;
 use crate::kind::{Kind, opens_round};
 use crate::open::Open;
+use crate::problem::{NotOpened, Problem};
 use crate::state::Pending;
 use crate::work::Work;
 use crate::{Out, Own, Press, Spend};
@@ -219,7 +219,7 @@ impl Spend {
             return;
         };
         let held = Held::of(cx);
-        let mut spend = crate::spend::Spend::new_kept(psbt, v2, name.as_str());
+        let mut spend = crate::spend::Spending::new_kept(psbt, v2, name.as_str());
         let fresh = worked_out(cx, &held, &mut spend, None);
         self.open = Some(Open::new(Work::opened_with(spend, fresh)));
         self.pending = None;
@@ -228,11 +228,11 @@ impl Spend {
 
     /// Why an offered file does not open: not a PSBT, or a silent payment's.
     #[must_use]
-    pub fn why_not(cx: &Ctx<'_>, bytes: &[u8]) -> &'static str {
+    pub fn why_not(cx: &Ctx<'_>, bytes: &[u8]) -> NotOpened {
         if crate::read::is_silent_payment_psbt(cx, bytes) {
-            EN.start_spend_silent_payments
+            NotOpened::SilentPayments
         } else {
-            EN.start_spend_not_a_psbt
+            NotOpened::NotAPsbt
         }
     }
 
@@ -242,13 +242,19 @@ impl Spend {
         };
         let held = Held::of(cx);
         let before = o.work.spend.clone();
-        match o.work.spend.collect(cx, &held, bytes.expose(), name.as_str()) {
+        match o
+            .work
+            .spend
+            .collect(cx, &held, bytes.expose(), name.as_str())
+        {
             Err(why) => {
                 o.work.spend = before;
-                o.work.error = Some(why);
+                o.work.error = Some(Problem::Refused(why));
             }
             Ok(added) => {
-                o.work.error = added.is_empty().then(|| Text::fill(EN.collect_has_nothing, &[name.as_str()]));
+                o.work.error = added
+                    .is_empty()
+                    .then(|| Problem::NothingFrom(Text::of(name.as_str())));
                 o.work.inspected = None;
             }
         }
@@ -289,23 +295,29 @@ impl Spend {
             .map(|fp| fp.to_string())
             .collect();
         if !backup.is_empty() {
-            o.work.error = Some(Text::fill(EN.sign_here_backup_first, &[&backup.join(", ")]));
+            o.work.error = Some(Problem::BackupFirst(backup));
             o.work.open = Some(Step::Signers);
             return none;
         }
         // A MuSig2 round opened here draws secret nonces from a seed of the session's: nothing
         // is drawn without one.
         if opens_round(&o.work.inspection) && !session.seeded() {
-            o.work.error = Some(Text::of(EN.no_randomness));
+            o.work.error = Some(Problem::NoRandomness);
             return none;
         }
         let held = Held::of(cx);
         let Some(wallet) = o.work.wallet.and_then(|w| held.id(w)) else {
-            o.work.error = Some(Text::of(EN.wallet_no_signing_key));
+            o.work.error = Some(Problem::NoSigningKey);
             return none;
         };
-        if !o.work.inspection.participating_keys.iter().any(|fp| held.holds(*fp)) {
-            o.work.error = Some(Text::of(EN.wallet_no_signing_key));
+        if !o
+            .work
+            .inspection
+            .participating_keys
+            .iter()
+            .any(|fp| held.holds(*fp))
+        {
+            o.work.error = Some(Problem::NoSigningKey);
             return none;
         }
         let from = o.work.spend.psbt.clone();
@@ -332,7 +344,10 @@ impl Spend {
         done: Result<faraday_kernel::session::Signed, faraday_keys::Refusal>,
         cx: &Ctx<'_>,
     ) {
-        let Some(p) = self.pending.take().filter(|p| p.ticket == ticket) else {
+        if self.pending.as_ref().is_none_or(|p| p.ticket != ticket) {
+            return;
+        }
+        let Some(p) = self.pending.take() else {
             return;
         };
         let Some(o) = self.open.as_mut() else {
@@ -340,7 +355,10 @@ impl Spend {
         };
         match done {
             Err(e) => {
-                o.work.error = Some(e.file_text().unwrap_or_else(|| Text::of(EN.wallet_no_signing_key)));
+                o.work.error = Some(
+                    e.file_text()
+                        .map_or(Problem::NoSigningKey, Problem::Signing),
+                );
             }
             Ok(signed) => {
                 if !o.keep_round(&p.from, signed.round) {
@@ -354,7 +372,9 @@ impl Spend {
                 let before: Vec<Fingerprint> = o.work.signers.clone();
                 let prior = o.work.spend.psbt.clone();
                 let changed = psbt != prior;
-                o.work.spend.take_signed(psbt, Vec::new(), Vec::new(), !changed);
+                o.work
+                    .spend
+                    .take_signed(psbt, Vec::new(), Vec::new(), !changed);
                 let mut spend = o.work.spend.clone();
                 let view = o.view();
                 let fresh = worked_out(cx, &held, &mut spend, view.as_ref());

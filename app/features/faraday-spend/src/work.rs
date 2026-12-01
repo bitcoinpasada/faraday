@@ -5,12 +5,12 @@
 use faraday_kernel::{Edits, plain_at_lock};
 use faraday_port::Text;
 use faraday_psbt::{Detail, Inspection, Level, Psbt, WarningKind};
-use faraday_strings::EN;
 
 use crate::fresh::Fresh;
 use crate::kind::{Kind, Step, needed};
+use crate::problem::Problem;
 use crate::review::{Stop, review_stop};
-use crate::spend::{Signing, Spend};
+use crate::spend::{Signing, Spending};
 use faraday_bip::keys::Fingerprint;
 
 /// What Review showed of an inspection: every warning but a MuSig2 nonce replaced, and the keys
@@ -22,12 +22,12 @@ pub(crate) struct ReviewShown {
 
 /// A transaction being signed, with its flow's state.
 pub struct Work {
-    pub(crate) spend: Spend,
+    pub(crate) spend: Spending,
     pub(crate) open: Option<Step>,
     pub(crate) done: [bool; 10],
     /// The holdable dangers held on Review (F136), passed to signing.
     pub(crate) held: Vec<WarningKind>,
-    pub(crate) error: Option<Text>,
+    pub(crate) error: Option<Problem>,
     pub(crate) inspection: Inspection,
     /// What the inspection is of: the PSBT and the session's edits.
     pub(crate) inspected: Option<(Psbt, Edits)>,
@@ -49,7 +49,7 @@ plain_at_lock!(Work);
 
 impl Work {
     /// A spend opened on `spend`, worked out as `fresh` says; its open step is set by `settle`.
-    pub(crate) fn opened_with(spend: Spend, fresh: Fresh) -> Work {
+    pub(crate) fn opened_with(spend: Spending, fresh: Fresh) -> Work {
         let mut w = Work {
             refused: None,
             spend,
@@ -128,7 +128,11 @@ impl Work {
 
     /// Review is owed again where the PSBT changed since it was gone through.
     pub(crate) fn review_lapse(&mut self) {
-        if self.reviewed.as_ref().is_some_and(|p| *p != self.spend.psbt) {
+        if self
+            .reviewed
+            .as_ref()
+            .is_some_and(|p| *p != self.spend.psbt)
+        {
             self.reviewed = None;
         }
     }
@@ -193,7 +197,10 @@ impl Work {
             .position(|&n| owed(n))
             .or_else(|| self.steps.iter().position(|&n| n == Step::Transaction))
             .unwrap_or(0);
-        Some((self.steps.get(i).copied().unwrap_or(Step::Transaction), i + 1))
+        Some((
+            self.steps.get(i).copied().unwrap_or(Step::Transaction),
+            i + 1,
+        ))
     }
 
     /// Collect is done and the spend complete: Finish opens, or Review first where it is owed.
@@ -203,7 +210,7 @@ impl Work {
             None => self.open = Some(Step::Finish),
             Some((owed, place)) => {
                 self.open = Some(owed);
-                self.error = Some(finish_first(place));
+                self.error = Some(Problem::FinishFirst(place));
             }
         }
     }
@@ -213,15 +220,14 @@ impl Work {
         let Some(why) = review_stop(&self.inspection, &self.held) else {
             return false;
         };
-        self.error = Some(Text::of(why.words()));
+        self.error = Some(Problem::Stopped(why));
         true
     }
 
     /// The fee hold: the holdable dangers are held, only where a fee is what stops Review, on the
     /// inspection as it is now. Whether it held.
     pub(crate) fn hold(&mut self, edits: Edits) -> bool {
-        if !self.inspected_for(edits)
-            || review_stop(&self.inspection, &[]) != Some(Stop::HoldFirst)
+        if !self.inspected_for(edits) || review_stop(&self.inspection, &[]) != Some(Stop::HoldFirst)
         {
             return false;
         }
@@ -260,7 +266,7 @@ impl Work {
             .collect();
         if let Some(pos) = before.iter().position(|&n| !self.done[n.index()]) {
             self.open = Some(before[pos]);
-            self.error = Some(finish_first(pos + 1));
+            self.error = Some(Problem::FinishFirst(pos + 1));
             return true;
         }
         false
@@ -342,9 +348,4 @@ impl Work {
     pub fn needed_for(policy: &faraday_bip::policy::WalletPolicy) -> usize {
         needed(policy)
     }
-}
-
-/// "Finish step N first".
-pub(crate) fn finish_first(place: usize) -> Text {
-    Text::fill(EN.primary_finish_step, &[&Text::num(place as u64)])
 }

@@ -1,5 +1,5 @@
 //! The transaction being signed: the PSBT as it stands, what was signed here and what was
-//! collected, and the tally of who signed it (`main`'s `wallet::Spend`, `Spend::signing`).
+//! collected, and the tally of who signed it (`main`'s `wallet::Spending`, `Spending::signing`).
 
 use faraday_bip::bitcoin::Transaction;
 use faraday_bip::bitcoin::Txid;
@@ -15,7 +15,7 @@ use crate::kind::Kind;
 
 /// One transaction being signed, from the moment it is loaded.
 #[derive(Clone)]
-pub struct Spend {
+pub struct Spending {
     /// The PSBT as it stands: every signature collected so far.
     pub psbt: Psbt,
     /// The file it came from.
@@ -64,7 +64,7 @@ pub struct Written {
 }
 
 /// What one participant of a MuSig2 wallet is on one open input
-/// ([`Spend::signing`]).
+/// ([`Spending::signing`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Partial {
     /// The input carries the aggregate signature, verified under the
@@ -126,7 +126,7 @@ impl Tally {
     }
 }
 
-/// What [`Spend::signing`] says of a spend.
+/// What [`Spending::signing`] says of a spend.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Signing {
     /// The masters with a signature counted on every open input.
@@ -141,11 +141,11 @@ pub struct Signing {
     pub failed: Vec<Fingerprint>,
 }
 
-impl Spend {
+impl Spending {
     /// Starts a spend from a PSBT file.
-    pub fn new(psbt: Psbt, source: &str) -> Spend {
+    pub fn new(psbt: Psbt, source: &str) -> Spending {
         let txid = psbt.unsigned_tx().compute_txid();
-        Spend {
+        Spending {
             psbt,
             source: Text::of(source),
             txid,
@@ -355,7 +355,7 @@ impl Spend {
 
     /// Costs what `derives` costs per signature row. Adds to `per_input` the
     /// master of each valid signature row on an open input that no MuSig2
-    /// wallet holds, once it is proven (see [`Spend::signing`]).
+    /// wallet holds, once it is proven (see [`Spending::signing`]).
     fn count_rows(
         &self,
         cx: &Ctx<'_>,
@@ -410,7 +410,7 @@ impl Spend {
         }
     }
 
-    /// Costs what [`Spend::signers_by`] costs, and what `musig_states`
+    /// Costs what [`Spending::signers_by`] costs, and what `musig_states`
     /// costs per open input of a MuSig2 wallet. The signers, and the masters
     /// still to sign: one the PSBT names on an input not yet final that
     /// has no signature counted there, per input (so two inputs of two
@@ -462,8 +462,13 @@ impl Spend {
             // An input of a MuSig2 wallet is signed by its participants,
             // each by its own key, never by a row's stated key.
             if let Some(w) = owners[*i].filter(|w| is_musig(*w)) {
-                let t =
-                    Tally::of(&self.musig_states(cx, inspection, musig, &held.wallets()[w].policy, *i));
+                let t = Tally::of(&self.musig_states(
+                    cx,
+                    inspection,
+                    musig,
+                    &held.wallets()[w].policy,
+                    *i,
+                ));
                 per_input[*i] = t.counted.clone();
                 tallies[*i] = Some(t);
             }
@@ -526,7 +531,7 @@ impl Spend {
         }
     }
 
-    /// Costs what [`Spend::signing`] costs. The masters with a signature
+    /// Costs what [`Spending::signing`] costs. The masters with a signature
     /// counted or a partial in the file, which is what a file added.
     pub(crate) fn counted(
         &self,

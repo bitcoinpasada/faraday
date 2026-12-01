@@ -81,7 +81,11 @@ impl<'a> Held<'a> {
     fn wallet_at(&self, cx: &Ctx<'_>, spk: &ScriptBuf, places: &[(bool, u32)]) -> Option<usize> {
         self.wallets.iter().position(|w| {
             places.iter().any(|(change, index)| {
-                w.policy.script_at(cx.compute, *change, *index).ok().as_ref() == Some(spk)
+                w.policy
+                    .script_at(cx.compute, *change, *index)
+                    .ok()
+                    .as_ref()
+                    == Some(spk)
             })
         })
     }
