@@ -34,7 +34,6 @@ impl Worded for Said {
     }
 }
 
-
 /// What the field says under it for a text it did not take.
 fn why_words(show: &Show<'_>, why: Why) -> &'static str {
     let s = show.strings();
@@ -99,7 +98,9 @@ fn locktime_text(show: &Show<'_>, n: u32) -> Text {
     let s = show.strings();
     match n {
         0 => Text::of(s.decode_0_none),
-        n if n < 500_000_000 => Text::fill(s.decode_block_height, &[Text::num(u64::from(n)).as_str()]),
+        n if n < 500_000_000 => {
+            Text::fill(s.decode_block_height, &[Text::num(u64::from(n)).as_str()])
+        }
         n => Text::fill(s.decode_unix_time, &[Text::num(u64::from(n)).as_str()]),
     }
 }
@@ -177,7 +178,10 @@ fn whose(show: &Show<'_>, view: &View<'_>, out: &DecodedOutput) -> (Text, Tone) 
             } else {
                 s.decode_back_to_receive
             };
-            (Text::fill(template, &[name.as_str(), index.as_str()]), Tone::Ours)
+            (
+                Text::fill(template, &[name.as_str(), index.as_str()]),
+                Tone::Ours,
+            )
         }
         None => (Text::of(s.decode_pays_from_loaded), Tone::Away),
     }
@@ -186,7 +190,9 @@ fn whose(show: &Show<'_>, view: &View<'_>, out: &DecodedOutput) -> (Text, Tone) 
 fn amounts_text(show: &Show<'_>, from: &AmountsFrom) -> Text {
     let s = show.strings();
     match from {
-        AmountsFrom::Psbt(Source::File(name)) => Text::fill(s.decode_amounts_from, &[name.as_str()]),
+        AmountsFrom::Psbt(Source::File(name)) => {
+            Text::fill(s.decode_amounts_from, &[name.as_str()])
+        }
         AmountsFrom::Psbt(Source::Typed) => {
             Text::fill(s.decode_amounts_from, &[s.decode_typed_source])
         }
@@ -233,7 +239,11 @@ fn result(show: &Show<'_>, view: &View<'_>, on: &OnShow) -> model::Apart {
             false,
         ),
         (s.decode_fee, fee, false),
-        (s.decode_amounts_in, amounts_text(show, &d.amounts_from), false),
+        (
+            s.decode_amounts_in,
+            amounts_text(show, &d.amounts_from),
+            false,
+        ),
     ];
     let inputs = d
         .inputs
@@ -281,9 +291,15 @@ fn result(show: &Show<'_>, view: &View<'_>, on: &OnShow) -> model::Apart {
         },
         source: source_text(show, &d.source),
         facts,
-        inputs_heading: Text::fill(s.decode_inputs, &[Text::num(d.inputs.len() as u64).as_str()]),
+        inputs_heading: Text::fill(
+            s.decode_inputs,
+            &[Text::num(d.inputs.len() as u64).as_str()],
+        ),
         inputs,
-        outputs_heading: Text::fill(s.decode_outputs, &[Text::num(d.outputs.len() as u64).as_str()]),
+        outputs_heading: Text::fill(
+            s.decode_outputs,
+            &[Text::num(d.outputs.len() as u64).as_str()],
+        ),
         outputs,
         hex,
     }

@@ -1,6 +1,4 @@
-use faraday_kernel::{
-    Carried, Ctx, Effects, Feature, Message, Notice, Public, Route, View, route,
-};
+use faraday_kernel::{Carried, Ctx, Effects, Feature, Message, Notice, Public, Route, View, route};
 
 use crate::state::built;
 use crate::{Msg, Out, Page, Signing, State};

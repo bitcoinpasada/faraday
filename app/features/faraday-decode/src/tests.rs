@@ -121,7 +121,10 @@ fn a_fee_is_stated_only_from_every_input_amount() {
     // One input's amount stated and covering the outputs, another's not: no fee.
     let mut two = tx.clone();
     two.input.push(two.input[0].clone());
-    assert_eq!(no_wallets(&two, &[all[0].clone(), None]).map(|d| d.fee), Ok(None));
+    assert_eq!(
+        no_wallets(&two, &[all[0].clone(), None]).map(|d| d.fee),
+        Ok(None)
+    );
 }
 
 /// Invariant: Amounts come only from a PSBT whose unsigned transaction is exactly this one, and PSBTs stating different amounts give none.
@@ -265,7 +268,12 @@ fn a_typed_transaction_is_drawn_with_its_id_inputs_outputs_and_sequence() {
         "f4184fc596403b9d638783cf57adfe4c75c605f6356fbc91338530e9831e9e16"
     );
     assert_eq!((a.inputs.len(), a.outputs.len()), (1, 2));
-    assert!(a.inputs[0].under.as_str().starts_with("Sequence 0xffffffff · final"));
+    assert!(
+        a.inputs[0]
+            .under
+            .as_str()
+            .starts_with("Sequence 0xffffffff · final")
+    );
     let fee = a.facts.iter().find(|f| f.0 == "Fee").map(|f| f.1.as_str());
     assert_eq!(fee, Some("Not stated: the amounts going in are not here"));
     assert!(a.hex.is_none());
@@ -292,7 +300,18 @@ fn a_sequence_of_replace_by_fee_is_worded_and_the_hex_is_whole() {
         show_hex: true,
     });
     let a = apart(&view, &state);
-    assert!(a.inputs[0].under.as_str().starts_with("Sequence 0xfffffffd · replace-by-fee"));
-    let hex: String = a.hex.as_ref().map_or(String::new(), |h| h.as_str().split(' ').collect());
-    assert_eq!(hex, faraday_bip::bitcoin::consensus::encode::serialize_hex(&tx));
+    assert!(
+        a.inputs[0]
+            .under
+            .as_str()
+            .starts_with("Sequence 0xfffffffd · replace-by-fee")
+    );
+    let hex: String = a
+        .hex
+        .as_ref()
+        .map_or(String::new(), |h| h.as_str().split(' ').collect());
+    assert_eq!(
+        hex,
+        faraday_bip::bitcoin::consensus::encode::serialize_hex(&tx)
+    );
 }

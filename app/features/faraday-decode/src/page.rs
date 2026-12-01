@@ -40,10 +40,7 @@ fn line_row(l: &Row) -> RowModel<'_, Press> {
     RowModel {
         headline: Shown::plain(&l.head),
         supporting: Shown::plain(&l.under),
-        trailing: l
-            .amount
-            .as_ref()
-            .map(|a| (Shown::plain(a), tone(l.tone))),
+        trailing: l.amount.as_ref().map(|a| (Shown::plain(a), tone(l.tone))),
         offered: Offered::No,
         chosen: false,
         whole: l.whole,
