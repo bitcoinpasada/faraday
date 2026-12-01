@@ -3,6 +3,7 @@ use faraday_keys::fp_text;
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{ButtonModel, FieldModel, Offered, RowModel, Shown, Style};
 use faraday_port::Text;
+use faraday_vault::records::{field, kind};
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
 
@@ -28,7 +29,10 @@ impl Worded for Toast {
         let s = show.strings();
         match self {
             Toast::NoVault => Line::Fixed(s.bip85_no_vault_is_open),
-            Toast::InVault(title) => Line::Filled(Text::fill(s.bip85_is_in_the_vault, &[title])),
+            Toast::InVault(app, key, index) => {
+                let title = Bip85::title_of(*app, *key, *index);
+                Line::Filled(Text::fill(s.bip85_is_in_the_vault, &[&title]))
+            }
         }
     }
 }
@@ -38,7 +42,7 @@ type Pressed = FlowPress<Step, Press>;
 fn button<'s>(
     flow: &Bip85,
     view: &View<'_>,
-    label: &'static str,
+    label: Shown<'s>,
     style: Style,
     press: Press,
     chosen: bool,
@@ -49,7 +53,7 @@ fn button<'s>(
         Some(why) => Offered::Refused(FlowPress::Own(press), faraday_present::refused(&why)),
     };
     ButtonModel {
-        label: Shown::plain(label),
+        label,
         style,
         offered,
         chosen,
@@ -72,6 +76,23 @@ fn next<'s>(s: &'static Strings, on: bool) -> Block<'s, Pressed> {
 }
 
 impl Bip85 {
+    /// "Save into" the open vault's name: its label, where it has one.
+    fn save_label<'s>(&self, view: &View<'_>, s: &'static Strings) -> Shown<'s> {
+        let name = view.vaults.current().and_then(|id| {
+            view.vaults
+                .open()
+                .records(id)
+                .of(kind::SLOT_LABEL)
+                .find_map(|(_, r)| r.public_text(field::LABEL))
+                .filter(|l| !l.is_empty())
+                .map(Text::of)
+        });
+        match name {
+            Some(name) => Shown::made(Text::fill(s.bip85_save_into, &[&name])),
+            None => Shown::plain(s.bip85_save),
+        }
+    }
+
     fn length_label(&self, s: &'static Strings) -> Option<Text> {
         let fmt = match self.app {
             App::Words => s.bip85_words,
@@ -201,7 +222,7 @@ impl Bip85 {
                     button(
                         self,
                         view,
-                        s.bip85_record_no,
+                        Shown::plain(s.bip85_record_no),
                         Style::Tonal,
                         Press::Record(false),
                         false,
@@ -209,7 +230,7 @@ impl Bip85 {
                     button(
                         self,
                         view,
-                        s.bip85_record_yes,
+                        Shown::plain(s.bip85_record_yes),
                         Style::Tonal,
                         Press::Record(true),
                         false,
@@ -239,7 +260,7 @@ impl Bip85 {
                 button(
                     self,
                     view,
-                    if shown { s.bip85_hide } else { s.bip85_show },
+                    Shown::plain(if shown { s.bip85_hide } else { s.bip85_show }),
                     Style::Tonal,
                     Press::Show,
                     false,
@@ -247,7 +268,7 @@ impl Bip85 {
                 button(
                     self,
                     view,
-                    s.bip85_save_into,
+                    self.save_label(view, s),
                     Style::Filled,
                     Press::Save,
                     false,
@@ -255,7 +276,7 @@ impl Bip85 {
                 button(
                     self,
                     view,
-                    s.bip85_another,
+                    Shown::plain(s.bip85_another),
                     Style::Tonal,
                     Press::Another,
                     false,

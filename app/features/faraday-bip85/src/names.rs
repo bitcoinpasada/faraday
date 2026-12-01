@@ -18,17 +18,17 @@ impl Bip85 {
 
     /// What the value is called where it is kept.
     pub(crate) fn title(&self) -> Text {
-        let fp = self
-            .key
+        Bip85::title_of(self.app, self.key, self.index().unwrap_or(0))
+    }
+
+    /// The title of the value of `app` from `key` at `index`.
+    pub(crate) fn title_of(app: App, key: Option<[u8; 4]>, index: u32) -> Text {
+        let fp = key
             .map(|f| faraday_keys::fp_text(Fingerprint(f)))
             .unwrap_or_default();
         Text::fill(
             EN.bip85_bip_85_index,
-            &[
-                Bip85::app_name(self.app),
-                &fp,
-                &Text::num(u64::from(self.index().unwrap_or(0))),
-            ],
+            &[Bip85::app_name(app), &fp, &Text::num(u64::from(index))],
         )
     }
 }

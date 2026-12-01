@@ -1,15 +1,29 @@
 //! Child keys' rules: what the flow derives for the published vectors, what an index takes, and
 //! when the value is gone.
 
-use faraday_app_test::{TestView, seen, test_compute};
-use faraday_bip::keys::Network;
+use std::str::FromStr;
+
+use faraday_app_test::{TestView, changed, seen, test_compute, with_show};
+use faraday_bip::bitcoin::bip32::{ChildNumber, DerivationPath, Xpriv};
+use faraday_bip::bitcoin::hashes::{Hash, HashEngine, Hmac, HmacEngine, sha512};
+use faraday_bip::bitcoin::secp256k1::Secp256k1;
+use faraday_bip::keys::{Fingerprint, Network};
 use faraday_kernel::session::{self, FileView, KeyView, WaitingItem, WalletView};
-use faraday_kernel::{AtLock, Ctx, Edits, KeyId, Notice, StepFlow, WalletId};
+use faraday_kernel::shared::AnyChange;
+use faraday_kernel::vaults::{self, Change as VaultChange};
+use faraday_kernel::{AtLock, Ctx, Edits, KeyId, Line, Notice, StepFlow, WalletId, Worded};
 use faraday_keys::Keys;
+use faraday_keys::vault::{OpenVaults, VaultId};
+use faraday_organisms::Offered;
+use faraday_organisms::content::Block;
 use faraday_port::event::Key;
+use faraday_present::ShowFlow;
+use faraday_strings::EN;
+use faraday_vault::Record;
+use faraday_vault::records::{self, field, kind};
 
 use crate::state::Child;
-use crate::{Bip85, Out, Own, Press, Refusal, Step};
+use crate::{App, Bip85, Out, Own, Press, Refusal, Step, Toast};
 
 /// BIP-85's published test vectors (`tools/vectors/bip85/vectors.json`): name, application, length, value.
 const CASES: &[(&str, u8, usize, &str)] = &[
@@ -97,6 +111,116 @@ fn session() -> (Session, [u8; 4]) {
         .add_xprv(test_compute(), master, "vectors")
         .expect("the published master loads");
     (Session { keys }, fp.0)
+}
+
+/// The same, the key noted as made on an online computer.
+fn session_made_online() -> (Session, [u8; 4]) {
+    let (mut s, fp) = session();
+    s.keys.note_made_online(Fingerprint(fp));
+    (s, fp)
+}
+
+struct Shelf(OpenVaults, VaultId);
+
+impl vaults::Read for Shelf {
+    fn open(&self) -> &OpenVaults {
+        &self.0
+    }
+    fn current(&self) -> Option<VaultId> {
+        Some(self.1)
+    }
+    fn edits(&self) -> Edits {
+        Edits::NONE
+    }
+}
+
+/// A device view with an open vault named "Test vault".
+fn with_vault() -> TestView {
+    let (store, id) = faraday_testkit::open_vault_of(Vec::new()).expect("a vault");
+    TestView::device_on(Network::Mainnet).with_vaults(Box::new(Shelf(store, id)))
+}
+
+/// How a control is drawn.
+#[derive(Debug, PartialEq, Eq)]
+enum Drawn {
+    Live,
+    Refused,
+    Off,
+}
+
+/// Every button the card draws: its label and how it is drawn.
+fn buttons(flow: &Bip85, cx: &Ctx<'_>) -> Vec<(String, Drawn)> {
+    with_show(|show| {
+        let mut out = Vec::new();
+        for block in ShowFlow::card(flow, &cx.view, show).0 {
+            if let Block::Buttons(list) = block {
+                out.extend(list.into_iter().map(|b| {
+                    let how = match b.offered {
+                        Offered::Yes(_) => Drawn::Live,
+                        Offered::Refused(..) => Drawn::Refused,
+                        Offered::No => Drawn::Off,
+                    };
+                    (b.label.as_str().to_owned(), how)
+                }));
+            }
+        }
+        out
+    })
+}
+
+/// How the card draws the button with `label`.
+fn drawn(flow: &Bip85, cx: &Ctx<'_>, label: &str) -> Option<Drawn> {
+    buttons(flow, cx)
+        .into_iter()
+        .find_map(|(l, how)| (l == label).then_some(how))
+}
+
+/// The value of the card's fact under `label`.
+fn fact(flow: &Bip85, cx: &Ctx<'_>, label: &str) -> Option<String> {
+    with_show(|show| {
+        ShowFlow::card(flow, &cx.view, show)
+            .0
+            .into_iter()
+            .find_map(|block| match block {
+                Block::Fact { label: l, value, .. } if l.as_str() == label => {
+                    Some(value.as_str().to_owned())
+                }
+                _ => None,
+            })
+    })
+}
+
+/// BIP-85's entropy at `path` (all hardened, after the purpose), worked out with rust-bitcoin's
+/// own BIP-32 and HMAC rather than Faraday's.
+fn reference_entropy(path: &[u32]) -> [u8; 64] {
+    let mut steps = vec![ChildNumber::from_hardened_idx(83_696_968).expect("the purpose")];
+    steps.extend(
+        path.iter()
+            .map(|n| ChildNumber::from_hardened_idx(*n).expect("a hardened index")),
+    );
+    let master = Xpriv::from_str(MASTER).expect("the published master");
+    let k = master
+        .derive_priv(&Secp256k1::new(), &DerivationPath::from(steps))
+        .expect("a child")
+        .private_key
+        .secret_bytes();
+    let mut engine = HmacEngine::<sha512::Hash>::new(b"bip-entropy-from-k");
+    engine.input(&k);
+    Hmac::from_engine(engine).to_byte_array()
+}
+
+fn hex_of(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The `Put` record a flow's change carries.
+fn put_record(fx: faraday_app_test::Seen<crate::Msg, Out>) -> Record {
+    let mut fx = fx;
+    assert_eq!(fx.changes.len(), 1, "one record put");
+    match changed(fx.changes.remove(0)).0 {
+        AnyChange::Vaults(VaultChange::Put(put)) => put.record,
+        _ => panic!("a record put into the vault"),
+    }
 }
 
 fn with_cx<R>(s: &Session, tv: &TestView, f: impl FnOnce(&Ctx<'_>) -> R) -> R {
@@ -238,5 +362,182 @@ fn a_shown_child_goes_and_a_late_answer_shows_nothing() {
         let _ = flow.own(Own::Press(Press::Index(true)), cx);
         let _ = flow.own(Own::Cleared(gate), cx);
         assert!(!flow.shown());
+    });
+}
+
+/// BIP-85's published paths for `CASES`, in the same order.
+const PATHS: [&str; 8] = [
+    "m/83696968'/39'/0'/12'/0'",
+    "m/83696968'/39'/0'/18'/0'",
+    "m/83696968'/39'/0'/24'/0'",
+    "m/83696968'/2'/0'",
+    "m/83696968'/32'/0'",
+    "m/83696968'/128169'/64'/0'",
+    "m/83696968'/707764'/21'/0'",
+    "m/83696968'/707785'/12'/0'",
+];
+
+/// Invariant: The Value card names the derivation path BIP-85 publishes for each application, and the index typed or stepped to is the one derived and the one in the path.
+/// Regression: The derivation took index 0 whatever the person chose, or the path shown and written into the vault's note named another index or purpose than the value came from.
+/// Owner: app
+#[test]
+fn the_index_chosen_is_the_one_derived_and_shown() {
+    // The reference is checked against BIP-85's published case at index 1 (its own raw
+    // entropy, path m/83696968'/0'/1'), so its value at another index stands for the standard's.
+    assert_eq!(
+        hex_of(&reference_entropy(&[0, 1])),
+        "70c6e3e8ebee8dc4c0dbba66076819bb8c09672527c4277ca8729532ad711872218f826919f6b67218adde99018a6df9095ab2b58d803b5b93ec9802085a690e"
+    );
+    let (s, fp) = session();
+    let tv = TestView::device_on(Network::Mainnet);
+    with_cx(&s, &tv, |cx| {
+        for ((name, app, length, _), path) in CASES.iter().zip(PATHS) {
+            let mut flow = Bip85::new();
+            to_value(&mut flow, fp, *app, *length, cx);
+            assert_eq!(fact(&flow, cx, EN.bip85_path).as_deref(), Some(path), "{name}");
+        }
+
+        let mut flow = Bip85::new();
+        to_value(&mut flow, fp, 3, 64, cx);
+        let at_zero = eye(&mut flow, cx).expect("a value");
+        assert!(flow.open(Step::Index));
+        for _ in 0..7 {
+            let _ = flow.own(Own::Press(Press::Index(true)), cx);
+        }
+        assert!(flow.forward(cx).is_ok());
+        assert_eq!(
+            fact(&flow, cx, EN.bip85_path).as_deref(),
+            Some("m/83696968'/128169'/64'/7'")
+        );
+        let at_seven = eye(&mut flow, cx).expect("a value");
+        assert_ne!(at_seven, at_zero);
+        assert_eq!(
+            at_seven,
+            hex_of(&reference_entropy(&[128_169, 64, 7])[..64])
+        );
+    });
+}
+
+/// Invariant: A typed index BIP-85 does not take leaves the Index step unanswered, so the Value card cannot be opened from Your choices, and Enter on the Index card continues as Next does.
+/// Regression: The Index step stayed answered after an edit made the index invalid, so the Value card opened on an index of 0, and Enter did nothing against the card's line "Enter continues".
+/// Owner: app
+#[test]
+fn an_invalid_index_does_not_open_the_value_card_and_enter_continues() {
+    let (s, fp) = session();
+    let tv = TestView::device_on(Network::Mainnet);
+    with_cx(&s, &tv, |cx| {
+        let mut flow = Bip85::new();
+        to_value(&mut flow, fp, 0, 24, cx);
+        assert!(flow.open(Step::Index));
+        assert_eq!(flow.at, Step::Index);
+        for c in "5555555555".chars() {
+            let _ = flow.own(Own::Key(Key::Char(c)), cx);
+        }
+        assert!(flow.index().is_none());
+        assert_eq!(drawn(&flow, cx, EN.bip85_continue), Some(Drawn::Off));
+        let _ = flow.open(Step::Value);
+        assert_eq!(flow.at, Step::Index, "the Value row opens nothing");
+        let _ = flow.own(Own::Key(Key::Enter), cx);
+        assert_eq!(flow.at, Step::Index, "Enter is refused as Next is");
+
+        let _ = flow.own(Own::Key(Key::Backspace), cx);
+        assert_eq!(flow.index.as_str(), "555555555");
+        let _ = flow.own(Own::Key(Key::Enter), cx);
+        assert_eq!(flow.at, Step::Value);
+    });
+}
+
+/// Invariant: Next on the Key card is drawn off until a key is picked and refused by the flow; a refused Save is drawn refused with no vault open and live, naming the vault, with one open.
+/// Regression: Next went on with no key, or Save was offered with no vault open, or its label read "Save into {}" with the placeholder unfilled.
+/// Owner: app
+#[test]
+fn the_key_is_needed_and_save_names_the_open_vault() {
+    let (s, fp) = session();
+    let tv = TestView::device_on(Network::Mainnet);
+    with_cx(&s, &tv, |cx| {
+        let mut flow = Bip85::new();
+        assert_eq!(drawn(&flow, cx, EN.bip85_continue), Some(Drawn::Off));
+        assert!(matches!(flow.forward(cx), Err(Refusal::NoKey)));
+        to_value(&mut flow, fp, 0, 12, cx);
+        assert_eq!(drawn(&flow, cx, EN.bip85_save), Some(Drawn::Refused));
+    });
+    let tv = with_vault();
+    with_cx(&s, &tv, |cx| {
+        let mut flow = Bip85::new();
+        to_value(&mut flow, fp, 0, 12, cx);
+        assert_eq!(drawn(&flow, cx, "Save into Test vault"), Some(Drawn::Live));
+    });
+}
+
+/// Invariant: What Save puts into the vault is a password as an entry, words as a key, anything else as a note; the child seed mark is written only when the person answers Yes, and the made-online mark only for a key made online.
+/// Regression: Words were recorded as a child seed of their parent after No, a kind took another kind's arm, or the mark of a key made online was dropped.
+/// Owner: app
+#[test]
+fn save_puts_the_kind_and_marks_main_does() {
+    let (s, fp) = session();
+    let tv = with_vault();
+    with_cx(&s, &tv, |cx| {
+        let mut flow = Bip85::new();
+        to_value(&mut flow, fp, 4, 21, cx);
+        let rec = put_record(seen(flow.own(Own::Press(Press::Save), cx)));
+        assert_eq!(rec.kind, kind::ENTRY);
+        assert_eq!(rec.field(field::PASSWORD), Some(CASES[6].3.as_bytes()));
+
+        for app in [3u8, 1] {
+            let mut flow = Bip85::new();
+            to_value(&mut flow, fp, app, if app == 3 { 64 } else { 0 }, cx);
+            let rec = put_record(seen(flow.own(Own::Press(Press::Save), cx)));
+            assert_eq!(rec.kind, kind::NOTE);
+        }
+
+        for (answer, child) in [(false, false), (true, true)] {
+            let mut flow = Bip85::new();
+            to_value(&mut flow, fp, 0, 12, cx);
+            let asked = seen(flow.own(Own::Press(Press::Save), cx));
+            assert!(asked.changes.is_empty(), "words ask before they are put");
+            let rec = put_record(seen(flow.own(Own::Press(Press::Record(answer)), cx)));
+            assert_eq!(rec.kind, kind::KEY);
+            assert_eq!(rec.field(field::KEY_CHILD).is_some(), child);
+            assert!(!records::is_made_online(&rec));
+        }
+    });
+    let (online, fp) = session_made_online();
+    with_cx(&online, &tv, |cx| {
+        let mut flow = Bip85::new();
+        to_value(&mut flow, fp, 0, 12, cx);
+        let _ = flow.own(Own::Press(Press::Save), cx);
+        let rec = put_record(seen(flow.own(Own::Press(Press::Record(false)), cx)));
+        assert!(records::is_made_online(&rec));
+    });
+}
+
+/// Invariant: A saved value's toast says its title is in the vault, and an answer of the vault that is not of the live ask says nothing.
+/// Regression: The toast carried no title, or an answer to a value since edited toasted the new value.
+/// Owner: app
+#[test]
+fn the_toast_names_the_value_that_was_saved() {
+    let (s, fp) = session();
+    let tv = with_vault();
+    with_cx(&s, &tv, |cx| {
+        let mut flow = Bip85::new();
+        to_value(&mut flow, fp, 3, 64, cx);
+        let ticket = flow.ticket;
+        assert!(
+            seen(flow.own(Own::Put(ticket, Ok(())), cx)).notes.len() == 1,
+            "the live ask is toasted"
+        );
+        assert!(
+            seen(flow.own(Own::Put(ticket.wrapping_sub(1), Ok(())), cx))
+                .notes
+                .is_empty()
+        );
+        with_show(|show| match Toast::InVault(App::Hex, Some(fp), 7).words(show) {
+            Line::Filled(t) => {
+                assert!(t.as_str().contains("index 7"), "{}", t.as_str());
+                assert!(t.as_str().contains(EN.bip85_app_hex), "{}", t.as_str());
+                assert!(t.as_str().ends_with("is in the vault"), "{}", t.as_str());
+            }
+            Line::Fixed(_) => panic!("a toast that names its value"),
+        });
     });
 }

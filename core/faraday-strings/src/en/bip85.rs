@@ -445,6 +445,8 @@ macro_rules! words_bip85 {
     bip85_path: "Path",
     /// Text in `card`. `{}`: `v.name`.
     bip85_save_into: "Save into {}",
+    /// Text in `card`: the save button where the open vault has no name to show.
+    bip85_save: "Save",
     /// Text in `card`.
     bip85_load_as_a_key: "Load as a key",
     /// Text in `card`.

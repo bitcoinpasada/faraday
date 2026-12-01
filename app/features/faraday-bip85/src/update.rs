@@ -56,8 +56,8 @@ pub enum Refusal {
 #[derive(Public)]
 pub enum Toast {
     NoVault,
-    /// The value is in the vault, under this title.
-    InVault(Text),
+    /// The value is in the vault, under the title of this application, key and index.
+    InVault(App, Option<[u8; 4]>, u32),
 }
 
 /// The value an answered step shows in Your choices.
@@ -139,11 +139,20 @@ impl Bip85 {
         self.done[..s.place()].iter().all(|d| *d)
     }
 
-    fn type_key(&mut self, key: Key) {
+    /// The Index step is answered only while the index is one BIP-85 takes (`main`'s `settle`).
+    fn settle(&mut self) {
+        self.done[Step::Index.place()] = self.index().is_some();
+    }
+
+    fn type_key(&mut self, key: Key, cx: &Ctx<'_>) {
         if self.at != Step::Index {
             return;
         }
         match key {
+            Key::Enter => {
+                // As Next: a refusal leaves the card as it is, its error line showing.
+                let _ = self.forward(cx);
+            }
             Key::Char(c) if c.is_ascii_digit() => {
                 if self.index.as_str() == "0" {
                     self.index.clear();
@@ -152,10 +161,12 @@ impl Bip85 {
                     self.index.push(c);
                 }
                 self.changed();
+                self.settle();
             }
             Key::Backspace => {
                 self.index.pop();
                 self.changed();
+                self.settle();
             }
             _ => {}
         }
@@ -195,6 +206,7 @@ impl Bip85 {
                 let next = (now + if up { 1 } else { -1 }).clamp(0, i64::from(MAX_INDEX));
                 self.index = Text::of(&next.to_string());
                 self.changed();
+                self.settle();
             }
             Press::Show => {
                 if self.shown() {
@@ -385,7 +397,7 @@ impl StepFlow for Bip85 {
         match m {
             Own::Press(p) => self.press(p, cx),
             Own::Key(k) => {
-                self.type_key(k);
+                self.type_key(k, cx);
                 FlowFx::<Bip85>::none()
             }
             Own::Cleared(g) => {
@@ -405,7 +417,11 @@ impl StepFlow for Bip85 {
                     return FlowFx::<Bip85>::none();
                 }
                 match done {
-                    Ok(()) => FlowFx::<Bip85>::none().note(Toast::InVault(self.title())),
+                    Ok(()) => FlowFx::<Bip85>::none().note(Toast::InVault(
+                        self.app,
+                        self.key,
+                        self.index().unwrap_or(0),
+                    )),
                     Err(_) => FlowFx::<Bip85>::none().note(Toast::NoVault),
                 }
             }

@@ -615,6 +615,7 @@ dependencies = [
  "faraday-present",
  "faraday-strings",
  "faraday-templates",
+ "faraday-testkit",
  "faraday-vault",
 ]
 
