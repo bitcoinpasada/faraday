@@ -53,7 +53,10 @@ fn row<'a>(label: &'a Text, press: Press) -> RowModel<'a, Press> {
 fn content<'a>(m: &'a Model<'a>) -> Content<'a, Press> {
     let mut b = vec![Block::Heading(Shown::plain(m.words.calculators))];
     b.push(buttons(&m.tools));
-    if !m.modes.is_empty() {
+    // Units' unit row goes under its amount, so the amount, what is typed and its field are drawn
+    // before the unit buttons push them off a small panel.
+    let units = m.tool == crate::Tool::Units;
+    if !m.modes.is_empty() && !units {
         b.push(buttons(&m.modes));
     }
     if !m.amounts.is_empty() {
@@ -91,6 +94,9 @@ fn content<'a>(m: &'a Model<'a>) -> Content<'a, Press> {
             ways.push(button(m.words.scan, Style::Outlined, Press::Scan));
         }
         b.push(Block::Buttons(ways));
+        if !m.modes.is_empty() && units {
+            b.push(buttons(&m.modes));
+        }
         if !m.files.is_empty() {
             b.push(Block::Rows(
                 m.files
