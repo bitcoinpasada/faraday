@@ -41,7 +41,11 @@ impl Live {
         let cert = Certificate::read(file).map_err(|r| Fault::of(&r))?;
         Ok(Live {
             fingerprint: cert.fingerprint(),
-            user_id: cert.user_ids().first().map(Text::duplicate).unwrap_or_default(),
+            user_id: cert
+                .user_ids()
+                .first()
+                .map(Text::duplicate)
+                .unwrap_or_default(),
             set: Restore::new(cert),
             typed: Text::new(),
             error: None,

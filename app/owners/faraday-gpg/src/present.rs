@@ -41,14 +41,12 @@ impl Worded for Unusable {
         let s = show.strings();
         match self {
             Unusable::NoClock => Line::Fixed(s.gpg_this_computer_s),
-            Unusable::Revoked(t) => Line::Filled(Text::fill(
-                s.gpg_revoked,
-                &[&utc_date(u64::from(*t))],
-            )),
-            Unusable::Expired(t) => Line::Filled(Text::fill(
-                s.gpg_expired,
-                &[&utc_date(u64::from(*t))],
-            )),
+            Unusable::Revoked(t) => {
+                Line::Filled(Text::fill(s.gpg_revoked, &[&utc_date(u64::from(*t))]))
+            }
+            Unusable::Expired(t) => {
+                Line::Filled(Text::fill(s.gpg_expired, &[&utc_date(u64::from(*t))]))
+            }
             Unusable::Future(fp, secs) => Line::Filled(Text::fill(
                 s.gpg_future,
                 &[&rules::key_id(fp), &span(s, *secs)],
@@ -68,9 +66,7 @@ fn fault_text(s: &Strings, f: &Fault, names: &[(faraday_keys::vault::VaultId, Te
         Fault::NoUserId => Text::of(s.gpg_restore_no_user_id),
         Fault::Format(v) => Text::fill(s.gpg_restore_format, &[&num(u32::from(*v))]),
         Fault::OtherKey(fp) => Text::fill(s.gpg_restore_other_key, &[&fingerprint_text(fp)]),
-        Fault::OtherSubkey(fp) => {
-            Text::fill(s.gpg_restore_other_subkey, &[&fingerprint_text(fp)])
-        }
+        Fault::OtherSubkey(fp) => Text::fill(s.gpg_restore_other_subkey, &[&fingerprint_text(fp)]),
         Fault::Count(n) => Text::fill(s.gpg_restore_count, &[&Text::num(*n as u64)]),
         Fault::Protected => Text::of(s.gpg_restore_protected),
         Fault::CrcAll => Text::of(s.gpg_restore_crc_all),
@@ -159,14 +155,15 @@ fn key_blocks<'s>(
         value: if facts.expiry == 0 {
             Shown::plain(s.gpg_never)
         } else {
-            Shown::made(utc_date(
-                u64::from(facts.created) + u64::from(facts.expiry),
-            ))
+            Shown::made(utc_date(u64::from(facts.created) + u64::from(facts.expiry)))
         },
         mono: false,
     });
     if let Some(t) = rules::revoked_at(r) {
-        blocks.push(lost(Text::fill(s.vault_revoked_date, &[&utc_date(u64::from(t))])));
+        blocks.push(lost(Text::fill(
+            s.vault_revoked_date,
+            &[&utc_date(u64::from(t))],
+        )));
     }
     let shown = state
         .paperkey

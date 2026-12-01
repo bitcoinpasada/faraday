@@ -2,8 +2,8 @@
 //! the key's term, the clock, a small text and the names a key's files take. Nothing here
 //! holds a secret; the packets are `faraday-pgp`'s.
 
-use faraday_keys::vault::{GpgFacts, RecordView, gpg_field};
 use faraday_kernel::Public;
+use faraday_keys::vault::{GpgFacts, RecordView, gpg_field};
 use faraday_port::Text;
 
 /// A new key's term in years, as `gpg --quick-generate-key` makes it with no expiry given.

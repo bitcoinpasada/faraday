@@ -25,7 +25,10 @@ fn paperkey_wipe(p: &mut Option<Paperkey>) {
 
 /// What a lock does to a restore under way: the lines typed and checked are a secret, and go.
 fn restore_held(r: &Option<Live>) -> Holds {
-    Holds::secret(r.as_ref().is_some_and(|l| l.checked() > 0 || !l.typed.is_empty()))
+    Holds::secret(
+        r.as_ref()
+            .is_some_and(|l| l.checked() > 0 || !l.typed.is_empty()),
+    )
 }
 
 fn restore_wipe(r: &mut Option<Live>) {

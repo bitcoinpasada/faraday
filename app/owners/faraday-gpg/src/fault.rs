@@ -2,8 +2,8 @@
 //! (`docs/GPG-PAPERKEY.md` §4.4). `faraday-pgp`'s and `faraday-keys`' refusals are theirs and are
 //! not `Public`, so each is read once into this.
 
-use faraday_keys::gpg::{CodeRefused, LineError, LineRefused};
 use faraday_kernel::Public;
+use faraday_keys::gpg::{CodeRefused, LineError, LineRefused};
 use faraday_keys::vault::VaultId;
 use faraday_pgp::Refusal;
 use faraday_port::Text;
