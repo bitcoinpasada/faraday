@@ -1090,8 +1090,73 @@ fn key_button(k: &Krux, v: &TestView) -> Press {
     cards(k, v)
         .1
         .into_iter()
-        .find_map(|(l, p)| l.starts_with("Words of ").then_some(p))
+        .find_map(|(l, p)| l.ends_with(faraday_strings::EN.kef_tool_key).then_some(p))
         .expect("a pressable key")
+}
+
+/// The press of the button of the key named `name` on the Contents card.
+fn named_key_button(k: &Krux, v: &TestView, name: &str) -> Press {
+    cards(k, v)
+        .1
+        .into_iter()
+        .find_map(|(l, p)| {
+            (l.ends_with(faraday_strings::EN.kef_tool_key) && l.contains(name)).then_some(p)
+        })
+        .expect("a pressable key of that name")
+}
+
+/// What the Code card draws for the code of the key `pick` presses, sealed without a fault.
+fn code_card_of_key(v: &TestView, pick: impl Fn(&Krux, &TestView) -> Press) -> Vec<Drawn> {
+    let mut k = Krux::new();
+    k.at = Step::Contents;
+    let chosen = pick(&k, v);
+    let _ = press(&mut k, v, chosen);
+    assert!(StepFlow::forward(&mut k, &v.ctx()).is_ok());
+    for msg in [
+        PassMsg::Fill(SecretText::of("one")),
+        PassMsg::FillAgain(SecretText::of("one")),
+    ] {
+        let _ = give(&mut k, v, Own::Pass(Slot::Make, msg));
+    }
+    let (change, answer) = asked(press(&mut k, v, Press::Make));
+    assert!(matches!(change, Change::Draw(_)));
+    let fx = give(
+        &mut k,
+        v,
+        answer(Done::Draw(Ok(Bytes::new((1..=16).collect())))),
+    );
+    let (change, sealed) = asked(fx);
+    assert!(matches!(change, Change::SealKef(_)));
+    let _ = give(&mut k, v, sealed(Done::SealKef(Ok(unhex(CODE_20)))));
+    assert_eq!(k.at, Step::Code);
+    drawn(&k, v)
+}
+
+/// Invariant: The Code card of a key with no passphrase draws no line saying the code leaves the passphrase out, as the code holds all that key is.
+/// Regression: The words-only line is drawn for every key, so a key with no passphrase is told of one it does not have.
+/// Owner: app
+#[test]
+fn a_key_without_a_passphrase_has_no_words_only_line_on_the_code_card() {
+    let card = code_card_of_key(&with_a_key(), key_button);
+    assert!(card.contains(&Drawn::Code));
+    assert!(!card.contains(&Drawn::Heading(
+        faraday_strings::EN.kef_tool_words_only.to_string()
+    )));
+}
+
+/// Invariant: The Code card of a key that has a passphrase says the code holds the words only, not the passphrase.
+/// Regression: The words-only line is never drawn, so a person who made a code of a passphrase key thinks the passphrase is in it.
+/// Owner: app
+#[test]
+fn a_key_with_a_passphrase_says_on_the_code_card_that_the_code_holds_the_words_only() {
+    let v = with_a_key()
+        .with_passphrase_key(0, "a passphrase")
+        .with_held_key();
+    let card = code_card_of_key(&v, |k, v| named_key_button(k, v, "passphrased"));
+    assert!(card.contains(&Drawn::Code));
+    assert!(card.contains(&Drawn::Heading(
+        faraday_strings::EN.kef_tool_words_only.to_string()
+    )));
 }
 
 /// Invariant: With a loaded key picked on Contents (its closed line names the key, and no words-only line is drawn there) and Make pressed, the session is asked to seal the key itself (never its words or entropy) under the fingerprint id, after one draw that holds the IV and the count's number only; and a key the session cannot give is said as 12 or 24 English words.
@@ -1123,6 +1188,12 @@ fn a_code_is_sealed_from_the_loaded_key_under_its_fingerprint() {
         faraday_kernel::Line::Fixed(_) => panic!("filled with the key"),
     });
     assert!(line.starts_with("Words of ") && line.contains(&format!("Words of {name} · ")));
+    let button = cards(&k, &v).1;
+    assert!(
+        button
+            .iter()
+            .any(|(l, _)| l.ends_with(strings.kef_tool_key) && l.contains(&name))
+    );
     assert!(StepFlow::forward(&mut k, &v.ctx()).is_ok());
     assert_eq!(k.at, Step::Make);
     assert_eq!(k.source, source);

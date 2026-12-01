@@ -4902,8 +4902,8 @@ mod kef {
     #[test]
     fn a_code_from_a_key_is_the_code_krux_seals_for_its_words() {
         // Made by Krux's own `kef.py` (selfcustody/krux tag v26.09.0, commit
-        // 2b20e3370169731a0d89839a4113ad9a1b732078, `tools/reference/krux/`), through
-        // `tools/crosscheck/area_kef.py`'s `krux_seal_pass(b"correct horse", bytes(16), 20,
+        // 2b20e3370169731a0d89839a4113ad9a1b732078, `tools/reference/krux/` on `main`, not on this
+        // branch), through `main`'s `tools/crosscheck/area_kef.py`'s `krux_seal_pass(b"correct horse", bytes(16), 20,
         // b"73c5da0a", 10000, bytes([3]) * 12)`: the id is the master fingerprint of the
         // words "abandon ... about" as Krux writes it.
         const KRUX: &str = "0837336335646130611400000103030303030303030303030353bfec8e3ae638c51cad3186ee21a29ff3d1bc22";

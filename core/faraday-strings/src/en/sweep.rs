@@ -496,6 +496,8 @@ macro_rules! words_sweep {
     kef_tool_not_this_key: "Not 12 or 24 English words",
     /// Contents, closed: a key's words. `{}`: the key's name, then its fingerprint.
     kef_tool_key_sum: "Words of {} · {}",
+    /// Contents: a loaded key's button. `{}`: its fingerprint, then its name.
+    kef_tool_key_pick: "{} · {} · This key's words",
     /// The Code card: the key has a passphrase, which the code does not hold.
     kef_tool_words_only: "The code holds the words only, not the passphrase.",
     /// Contents: the typed text's field label.

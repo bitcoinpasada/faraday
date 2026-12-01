@@ -518,8 +518,8 @@ impl Krux {
                 let ok = crate::state::key_offer(view, id).is_some();
                 offered |= ok;
                 let label = Text::fill(
-                    s.kef_tool_key_sum,
-                    &[key.name, &faraday_crypto::hex::encode_string(&fp)],
+                    s.kef_tool_key_pick,
+                    &[&faraday_crypto::hex::encode_string(&fp), key.name],
                 );
                 let press = Press::Source(source);
                 let own = Own::from(press.clone());

@@ -357,8 +357,8 @@ impl TestView {
             keys.aezeed_hold(read).expect("a test aezeed");
         }
         assert!(
-            self.held as usize <= self.seeds.len(),
-            "a held key is a loaded key: add the seed with `with_key` first"
+            self.held as usize <= self.seeds.len() + self.passphrased.len(),
+            "a held key is a loaded key: add the seed with `with_key` (or `with_passphrase_key`) first"
         );
         let waiting = (0..self.held)
             .map(|n| session::WaitingItem::Held(faraday_kernel::KeyId::minted(n)))
