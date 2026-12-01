@@ -272,8 +272,8 @@ mod tests {
     /// Owner: app
     #[test]
     fn the_vault_owners_reveal_goes_to_the_device_check_and_back() {
-        let gate = Gate::of_vaults(4).unwrap_or(Gate(0));
-        assert!(Device.cleared(Gate(4)).is_none());
+        let gate = Gate::of_vaults(4).unwrap_or(Gate::app(0));
+        assert!(Device.cleared(Gate::app(4)).is_none());
         assert!(matches!(
             Device.reveal_asked(gate),
             Some(Addr::App(Msg::Device(faraday_device::Msg::Devices(

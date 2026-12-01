@@ -477,7 +477,7 @@ fn ask_notes(state: &mut State) -> Effects<Msg, Out> {
         return Effects::none();
     }
     p.gates += 1;
-    let gate = Gate(p.gates);
+    let gate = Gate::app(p.gates);
     p.waiting_notes = Some(gate);
     Effects::none().out(Out::Reveal(gate))
 }
@@ -522,7 +522,7 @@ fn eye(state: &mut State, which: Secret) -> Effects<Msg, Out> {
     }
     let p = &mut state.place;
     p.gates += 1;
-    let gate = Gate(p.gates);
+    let gate = Gate::app(p.gates);
     p.waiting = Some(Waiting {
         gate,
         vault: id,

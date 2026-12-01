@@ -488,7 +488,7 @@ fn an_eye_waits_for_its_gate() {
     // Another gate's answer shows nothing; neither does the right one once another record is up.
     let _ = seen(VaultContents::update(
         &mut state,
-        Msg::Cleared(Gate(gate.0 + 1)),
+        Msg::Cleared(Gate::app(gate.get() + 1)),
         &cx,
     ));
     assert!(!state.holds_a_secret());
@@ -2099,7 +2099,7 @@ fn the_forms_eye_over_a_stored_secret_waits_for_the_device_check() {
     // A stale answer opens nothing; the answer of its own gate does.
     let _ = seen(VaultContents::update(
         &mut state,
-        Msg::Cleared(Gate(gates[0].0 + 7)),
+        Msg::Cleared(Gate::app(gates[0].get() + 7)),
         &cx,
     ));
     assert!(state.forms.form.as_ref().is_some_and(|f| !f.eye_open()));

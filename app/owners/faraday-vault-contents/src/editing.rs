@@ -108,7 +108,7 @@ fn form_eye(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     }
     let p = &mut state.place;
     p.gates += 1;
-    let gate = Gate(p.gates);
+    let gate = Gate::app(p.gates);
     p.waiting_form = Some(gate);
     Effects::none().out(Out::Reveal(gate))
 }

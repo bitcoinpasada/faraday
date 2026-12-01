@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 use faraday_app_test::{TestView, counted, forget_counts, seen, test_compute};
 use faraday_crypto::Zeroizing;
 use faraday_crypto::work::Work;
-use faraday_kernel::{AtLock, Ctx, Edits, FactsChanged, Feature, Gate, Notice, vaults};
+use faraday_kernel::{AtLock, Ctx, Edits, FactsChanged, Feature, Notice, vaults};
 use faraday_keys::job::StretchJob;
 use faraday_keys::vault::{OpenVaults, SEAL_RANDOM_LEN, VaultId};
 use faraday_organisms::content::Block;
@@ -296,7 +296,7 @@ fn show_as_qr_waits_for_the_device_check_and_is_hidden_by_a_second_press() {
     let at = Some(59);
     let mut state = on_page(&r, r.code, at);
     let outs = press(&r, &mut state, Press::Eye(Secret::TotpQr), at);
-    assert!(matches!(outs.as_slice(), [Out::Reveal(Gate(_))]));
+    assert!(matches!(outs.as_slice(), [Out::Reveal(_)]));
     assert!(!page(&r, &state).1);
     eye(&r, &mut state, Secret::TotpQr, at);
     assert!(page(&r, &state).1);

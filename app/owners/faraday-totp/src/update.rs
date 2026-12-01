@@ -106,7 +106,7 @@ fn shown(state: &mut State, each: Vec<(VaultId, Text)>) -> Effects<Msg, Out> {
 /// The device check is asked for the codes, and none is made before it answers.
 fn ask(state: &mut State) -> Effects<Msg, Out> {
     state.place.gates += 1;
-    let gate = Gate(state.place.gates);
+    let gate = Gate::app(state.place.gates);
     state.place.waiting = Some(gate);
     Effects::none().out(Out::Reveal(gate))
 }

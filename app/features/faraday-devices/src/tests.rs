@@ -277,19 +277,19 @@ fn a_touchscreen_needs_every_target_and_three_misses_keep_it_out() {
 #[test]
 fn a_reveal_waits_only_while_something_is_held() {
     let mut state = state_on(&machine());
-    let out = run(&mut state, Msg::Reveal(Gate(1))).outs;
-    assert_eq!(cleared(&out), Some(Gate(1)));
+    let out = run(&mut state, Msg::Reveal(Gate::app(1))).outs;
+    assert_eq!(cleared(&out), Some(Gate::app(1)));
 
     let _ = run(&mut state, Msg::Usb(vec![usb("PiKVM", 3, 0x1d6b, 0x0104)]));
-    let out = run(&mut state, Msg::Reveal(Gate(2))).outs;
+    let out = run(&mut state, Msg::Reveal(Gate::app(2))).outs;
     assert_eq!(cleared(&out), None);
     // A second press replaces the first.
-    let _ = run(&mut state, Msg::Reveal(Gate(3)));
+    let _ = run(&mut state, Msg::Reveal(Gate::app(3)));
     // The device is pulled, but stays named until Check again.
     let _ = run(&mut state, Msg::Usb(vec![]));
     assert!(state.check().holding());
     let out = run(&mut state, Msg::Press(Press::Check)).outs;
-    assert_eq!(cleared(&out), Some(Gate(3)));
+    assert_eq!(cleared(&out), Some(Gate::app(3)));
 }
 
 /// Invariant: What waited for the check is dropped when the sheet is replaced or cancelled, never answered later.
@@ -299,7 +299,7 @@ fn a_reveal_waits_only_while_something_is_held() {
 fn a_waiting_press_is_dropped_when_the_sheet_goes() {
     let mut state = state_on(&machine());
     let _ = run(&mut state, Msg::Usb(vec![usb("PiKVM", 3, 0x1d6b, 0x0104)]));
-    let _ = run(&mut state, Msg::Reveal(Gate(1)));
+    let _ = run(&mut state, Msg::Reveal(Gate::app(1)));
     let view = TestView::device();
     let _ = seen(<Devices as Feature>::notice(
         &mut state,
@@ -307,7 +307,7 @@ fn a_waiting_press_is_dropped_when_the_sheet_goes() {
         &view.ctx(),
     ));
     assert_eq!(state.waiting(), None);
-    let _ = run(&mut state, Msg::Reveal(Gate(2)));
+    let _ = run(&mut state, Msg::Reveal(Gate::app(2)));
     let out = run(&mut state, Msg::Press(Press::Cancel)).outs;
     assert_eq!(cleared(&out), None);
     assert_eq!(state.waiting(), None);
@@ -325,12 +325,12 @@ fn a_receiver_reminds_once() {
     )
     .outs;
     assert!(!fronted(&out));
-    let out = run(&mut state, Msg::Reveal(Gate(1))).outs;
+    let out = run(&mut state, Msg::Reveal(Gate::app(1))).outs;
     assert_eq!(cleared(&out), None);
     let out = run(&mut state, Msg::Press(Press::Understood)).outs;
-    assert_eq!(cleared(&out), Some(Gate(1)));
-    let out = run(&mut state, Msg::Reveal(Gate(2))).outs;
-    assert_eq!(cleared(&out), Some(Gate(2)));
+    assert_eq!(cleared(&out), Some(Gate::app(1)));
+    let out = run(&mut state, Msg::Reveal(Gate::app(2))).outs;
+    assert_eq!(cleared(&out), Some(Gate::app(2)));
 }
 
 /// Invariant: A held keyboard's code and what it typed are gone after a lock, and a lock carries only the door's counts, clamped to their limits.
@@ -439,12 +439,12 @@ fn check_again_holds_the_press_while_a_reminder_is_due() {
         ..usb("Wireless Receiver", 3, 0x046d, 0xc52b)
     };
     let _ = run(&mut state, Msg::Usb(vec![kvm, receiver.clone()]));
-    let _ = run(&mut state, Msg::Reveal(Gate(1)));
+    let _ = run(&mut state, Msg::Reveal(Gate::app(1)));
     // The KVM is pulled; the receiver stays.
     let _ = run(&mut state, Msg::Usb(vec![receiver]));
     let out = run(&mut state, Msg::Press(Press::Check)).outs;
     assert_eq!(cleared(&out), None);
-    assert_eq!(state.waiting(), Some(Gate(1)));
+    assert_eq!(state.waiting(), Some(Gate::app(1)));
     assert!(state.devices_up());
     let view = TestView::device();
     let ctx = view.ctx();
@@ -477,7 +477,7 @@ fn check_again_holds_the_press_while_a_reminder_is_due() {
             .any(|s| s == faraday_strings::EN.devices_understood)
     );
     let out = run(&mut state, Msg::Press(Press::Understood)).outs;
-    assert_eq!(cleared(&out), Some(Gate(1)));
+    assert_eq!(cleared(&out), Some(Gate::app(1)));
 }
 
 /// Invariant: A target is counted from the least room the New input dialog can leave, so a blind device's chance is no better than a keyboard's on any display.

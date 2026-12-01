@@ -425,7 +425,7 @@ fn no_code_is_made_before_the_device_check_clears_the_show() {
     assert!(state.held.rows.is_empty());
     let _ = seen(Totp::update(
         &mut state,
-        Msg::Cleared(faraday_kernel::Gate(gate.0 + 1)),
+        Msg::Cleared(faraday_kernel::Gate::app(gate.get() + 1)),
         &cx,
     ));
     assert!(!state.holds_a_code());

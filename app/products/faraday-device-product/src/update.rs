@@ -290,7 +290,7 @@ mod tests {
     fn a_vault_ask_waits_for_a_held_capture_device_and_is_answered_up() {
         use faraday_runtime::Root;
         let view = on_a_monitor();
-        let gate = Gate::of_vaults(1).unwrap_or(Gate(0));
+        let gate = Gate::of_vaults(1).unwrap_or(Gate::app(0));
         let ask = |state: &mut DeviceApp, msg: Msg| {
             let mut outs = Vec::new();
             let mut waiting = vec![msg];
@@ -416,10 +416,10 @@ mod tests {
         );
         send(
             &mut state,
-            devices(faraday_devices::Msg::Reveal(Gate(1))),
+            devices(faraday_devices::Msg::Reveal(Gate::app(1))),
             &view,
         );
-        assert_eq!(waiting(&state), Some(Gate(1)));
+        assert_eq!(waiting(&state), Some(Gate::app(1)));
         assert!(state.frame().sheets().contains(&FrameSheet::Devices));
 
         send(
@@ -450,7 +450,7 @@ mod tests {
         );
         send(
             &mut state,
-            devices(faraday_devices::Msg::Reveal(Gate(1))),
+            devices(faraday_devices::Msg::Reveal(Gate::app(1))),
             &view,
         );
         send(&mut state, Msg::Press(AppPress::Back), &view);
@@ -459,11 +459,11 @@ mod tests {
         assert!(!state.device().devices().devices_up());
         send(
             &mut state,
-            devices(faraday_devices::Msg::Reveal(Gate(2))),
+            devices(faraday_devices::Msg::Reveal(Gate::app(2))),
             &view,
         );
         assert_eq!(state.frame().sheets(), [FrameSheet::Devices]);
-        assert_eq!(waiting(&state), Some(Gate(2)));
+        assert_eq!(waiting(&state), Some(Gate::app(2)));
 
         // A New input sheet over it stays.
         send(&mut state, Msg::Front(Some(FrameSheet::NewInput)), &view);
@@ -520,7 +520,7 @@ mod tests {
         );
         send(
             &mut state,
-            devices(faraday_devices::Msg::Reveal(Gate(1))),
+            devices(faraday_devices::Msg::Reveal(Gate::app(1))),
             &view,
         );
         send(
@@ -533,7 +533,7 @@ mod tests {
             devices(faraday_devices::Press::Check.into()),
             &view,
         );
-        assert_eq!(waiting(&state), Some(Gate(1)));
+        assert_eq!(waiting(&state), Some(Gate::app(1)));
         assert!(state.device().devices().devices_up());
         assert_eq!(state.frame().sheets(), [FrameSheet::Devices]);
     }

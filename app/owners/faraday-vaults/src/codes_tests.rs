@@ -413,7 +413,7 @@ fn the_device_check_answers_the_child_that_asked_and_no_other() {
     assert_eq!(asked.len(), 1);
     // Nothing shows before the answer, and a gate nobody asked shows nothing.
     assert!(!draws_qr(&view, &state));
-    drive(&mut state, Msg::Cleared(faraday_kernel::Gate(99)), &cx);
+    drive(&mut state, Msg::Cleared(faraday_kernel::Gate::app(99)), &cx);
     assert!(!draws_qr(&view, &state));
     drive(&mut state, Msg::Cleared(asked[0]), &cx);
     assert!(draws_qr(&view, &state));
