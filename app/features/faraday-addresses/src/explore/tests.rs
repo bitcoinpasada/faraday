@@ -292,7 +292,7 @@ fn paste(state: &mut State, view: &TestView, text: &str) {
 }
 
 /// Invariant: A paste into the search is reduced to its address from a payment link and taken; empty, a secret, text of other characters and text over ninety characters are each refused with their words and the search cleared.
-/// Regression: A pasted seed's words went into the search box, or a link was searched whole.
+/// Regression: A pasted seed's words went into the search box, a link was searched whole, or a private key that was the address of a payment link with a query went into the box.
 /// Owner: app
 #[test]
 fn a_paste_into_the_search_is_checked() {
@@ -303,6 +303,25 @@ fn a_paste_into_the_search_is_checked() {
     assert!(state.explore().note().is_none());
     paste(&mut state, &view, "  ");
     assert_eq!(state.explore().note(), Some(Why::PastedNothing));
+    for link in [
+        "bitcoin:5HueCGU8rMjxEXxiPuD5BDku4MkFqeZyd4dZ1jvhTVqvbTLvyTJ?amount=1",
+        "bitcoin:5HueCGU8rMjxEXxiPuD5BDku4MkFqeZyd4dZ1jvhTVqvbTLvyTJ?label=a&amount=1",
+    ] {
+        paste(&mut state, &view, link);
+        assert!(
+            matches!(state.explore().note(), Some(Why::Secret(_))),
+            "{link}"
+        );
+        assert!(
+            !state
+                .explore()
+                .query_field()
+                .secret()
+                .as_str()
+                .contains("5HueCG"),
+            "{link}"
+        );
+    }
     paste(&mut state, &view, WORDS);
     assert!(matches!(state.explore().note(), Some(Why::Secret(_))));
     paste(&mut state, &view, "not an address");
@@ -367,6 +386,23 @@ fn script_buttons(view: &TestView, state: &State) -> Vec<(String, X)> {
     })
 }
 
+/// The labels of the script buttons drawn chosen.
+fn chosen_scripts(view: &TestView, state: &State) -> Vec<String> {
+    view.showing(|v, s| {
+        let m = Addresses::present_explore(state, v, s);
+        m.items
+            .iter()
+            .filter_map(|i| match i {
+                crate::explore::present::Item::Buttons(b) => Some(b),
+                _ => None,
+            })
+            .flatten()
+            .filter(|b| matches!(b.press, X::Script(_)) && b.chosen)
+            .map(|b| b.label.as_str().to_owned())
+            .collect()
+    })
+}
+
 /// Invariant: At a path that names no script, each script button drawn sets the script it is named for: its address is of that script and it is the one drawn chosen.
 /// Regression: The buttons were drawn in one order and pressed in another, so Taproot set Nested SegWit and Legacy set Taproot.
 /// Owner: app
@@ -393,6 +429,7 @@ fn a_script_button_sets_the_script_it_names() {
             "{label}: {rows:?}"
         );
         assert!(drawn(&view, &state).contains(&Press::Explore(p.clone())));
+        assert_eq!(chosen_scripts(&view, &state), [label], "{label}");
     }
 }
 

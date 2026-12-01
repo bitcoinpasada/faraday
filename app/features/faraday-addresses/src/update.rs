@@ -187,7 +187,12 @@ fn checked(state: &mut State, cx: &Ctx<'_>, text: &str) -> Fx {
         state.refuse(Why::PastedNothing);
         return fx;
     }
-    if let Some(secret) = pasted_secret(cx.compute, t) {
+    // The whole text and the address cut from a link are each checked: the shared check does not
+    // split a link's address from its query.
+    let cut_address = faraday_codec::bip21::parse(t).map_or(t, |u| u.address);
+    if let Some(secret) =
+        pasted_secret(cx.compute, t).or_else(|| pasted_secret(cx.compute, cut_address))
+    {
         clear_field(state, cx);
         state.refuse(Why::Secret(secret));
         return fx;

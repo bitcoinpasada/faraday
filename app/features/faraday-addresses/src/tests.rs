@@ -195,6 +195,27 @@ fn a_secret_is_refused_and_the_field_emptied() {
     assert!(!state.holds().typed);
 }
 
+/// Invariant: A private key that is the address of a payment link with a query is refused naming it, and the field is emptied.
+/// Regression: The shared check does not split a link's address from its query, so the key was kept in the field.
+/// Owner: app
+#[test]
+fn a_key_in_a_payment_link_is_refused() {
+    let view = view();
+    let mut state = State::new();
+    for link in [
+        "bitcoin:5HueCGU8rMjxEXxiPuD5BDku4MkFqeZyd4dZ1jvhTVqvbTLvyTJ?amount=1",
+        "bitcoin:5HueCGU8rMjxEXxiPuD5BDku4MkFqeZyd4dZ1jvhTVqvbTLvyTJ?label=a&amount=1",
+    ] {
+        let _ = pasted(&mut state, &view, link);
+        assert_eq!(
+            state.refusal(),
+            Some(Why::Secret(Secret::PrivateKey)),
+            "{link}"
+        );
+        assert!(state.field().is_empty() && !state.holds().typed, "{link}");
+    }
+}
+
 /// Invariant: After a lock the typed text is gone, whatever page the person was on.
 /// Regression: A lock left an address, or a secret mistyped into the field, in the state.
 /// Owner: app
