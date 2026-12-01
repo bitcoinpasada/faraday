@@ -21,8 +21,12 @@ faraday-organisms = { path = "../../../kit/faraday-organisms" }
 faraday-templates = { path = "../../../kit/faraday-templates" }
 faraday-bip = { path = "../../../core/faraday-bip" }
 faraday-samples = { path = "../../../core/faraday-samples" }
+faraday-home = { path = "../../features/faraday-home" }
+faraday-devices = { path = "../../features/faraday-devices" }
+faraday-keys-area = { path = "../../composites/faraday-keys-area" }
 
 [dev-dependencies]
+faraday-strip = { path = "../../features/faraday-strip" }
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
 faraday-fixture-adapters = { path = "../../../tools/faraday-fixture-adapters" }
 
