@@ -2,8 +2,8 @@ use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::{self, Draw, NoRandomness};
 use faraday_kernel::shared::Changed;
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, Notice, Public, StepFlow, Steps,
-    Ticket, View, Width,
+    Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, Gate, Notice, Public, StepFlow,
+    Steps, Ticket, View, Width,
 };
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
@@ -65,6 +65,11 @@ pub enum Said {
     NoRandomness,
 }
 
+/// The gate Show is asked under: the device check answers it before the value shows.
+pub(crate) fn reveal() -> Gate {
+    Gate::app(1)
+}
+
 fn stick_in_the_way(view: &View<'_>) -> bool {
     view.facts.sticks.attached || !view.facts.sticks.listed.is_empty()
 }
@@ -102,6 +107,7 @@ impl Convert {
     /// Drops the value and what is typed to check it.
     fn drop_value(&mut self) {
         self.held = None;
+        self.revealing = false;
         self.eye = Eye::Shut;
         self.check = None;
         self.found = None;
@@ -138,7 +144,7 @@ impl Convert {
         self.at = Step::To;
     }
 
-    fn groups_made(&self) -> Vec<u8> {
+    pub(crate) fn groups_made(&self) -> Vec<u8> {
         if self.target == Some(Target::SlipSet) {
             self.slip.iter().map(|g| g.1).collect()
         } else {
@@ -403,12 +409,13 @@ impl Convert {
             }
             Press::Show => {
                 if self.held.is_some() {
-                    self.eye = if matches!(self.eye, Eye::Open(_)) {
-                        Eye::Shut
+                    if matches!(self.eye, Eye::Open(_)) {
+                        self.eye = Eye::Shut;
                     } else {
-                        Eye::Open(Text::new())
-                    };
-                    self.refresh_eye();
+                        // The value shows only once the device check has cleared the press.
+                        self.revealing = true;
+                        return none().out(Out::Reveal(reveal()));
+                    }
                 }
             }
             Press::Check => self.toggle_check(),
@@ -593,6 +600,14 @@ impl StepFlow for Convert {
                 FlowFx::<Convert>::none()
             }
             Own::Drew { ticket, answer } => self.drew(ticket, answer, cx),
+            Own::Cleared(gate) => {
+                if self.revealing && gate == reveal() && self.at == Step::Result {
+                    self.eye = Eye::Open(Text::new());
+                    self.refresh_eye();
+                }
+                self.revealing = false;
+                FlowFx::<Convert>::none()
+            }
         }
     }
 
@@ -641,7 +656,7 @@ impl StepFlow for Convert {
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
         let waiting = self.draw.live();
         match m {
-            Own::Drew { .. } => None,
+            Own::Drew { .. } | Own::Cleared(_) => None,
             Own::Typed(key) => {
                 let typing = matches!(
                     key,
@@ -666,7 +681,10 @@ impl StepFlow for Convert {
                     Some(_) => None,
                     None => Some(Refusal::NotOffered),
                 },
-                Press::Parts(_) | Press::K(_) | Press::N(_) | Press::Slip(_) | Press::Make => {
+                // A split codex32 set is made without the identifiers other sets carry, which
+                // `main` passed: not offered until they are (Open).
+                Press::K(_) | Press::N(_) => Some(Refusal::NotOffered),
+                Press::Parts(_) | Press::Slip(_) | Press::Make => {
                     (self.at != Step::Settings || !self.settings).then_some(Refusal::NotOffered)
                 }
                 Press::Part(_) => self.part_of().is_none().then_some(Refusal::NotOffered),

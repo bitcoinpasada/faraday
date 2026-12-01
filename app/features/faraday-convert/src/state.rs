@@ -41,6 +41,9 @@ pub struct Convert {
     pub(crate) checkable: bool,
     #[lock(public)]
     pub(crate) failed: Option<Failed>,
+    /// A press on Show waits on the device check.
+    #[lock(public)]
+    pub(crate) revealing: bool,
     /// The Paths fact: each path the loaded wallets use from the key, worked out on the press.
     #[lock(public)]
     pub(crate) paths: Vec<(Text, Text)>,
@@ -88,6 +91,7 @@ impl Convert {
             part: 0,
             checkable: false,
             failed: None,
+            revealing: false,
             paths: Vec::new(),
             parts: 2,
             slip_t: 1,

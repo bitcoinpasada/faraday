@@ -119,6 +119,12 @@ impl Target {
         matches!(self, Target::SeedXor | Target::SlipSet)
     }
 
+    /// Whether the value carries no list: numbers and entropy are the words' own, so another
+    /// list's must be named.
+    pub(crate) fn lacks_list(self) -> bool {
+        matches!(self, Target::HexEntropy | Target::WordNumbers)
+    }
+
     pub(crate) fn is_code(self) -> bool {
         matches!(self, Target::SeedQr | Target::CompactSeedQr)
     }

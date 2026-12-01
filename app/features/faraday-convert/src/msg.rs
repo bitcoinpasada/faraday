@@ -24,6 +24,8 @@ pub enum Own {
         ticket: Ticket,
         answer: Result<Bytes, NoRandomness>,
     },
+    /// The device check's answer to a press that would show the value.
+    Cleared(Gate),
 }
 
 /// What the flow tells its parent.
