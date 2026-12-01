@@ -506,7 +506,7 @@ fn add_its_passphrase_waits_for_keys_to_load_and_asks_only_for_a_stray() {
 }
 
 /// Invariant: The passphrase question's Yes asks the passphrase sheet only while a guess is asking; with none it does nothing. No goes on to Taproot, and Again drops the guess and opens the camera (Scan more) or, with a seed held, the passphrase sheet that replaces it (Type a passphrase).
-/// Regression: A stale Yes opened a passphrase sheet that added a key for no guess, or Again left a wallet guessed from seeds chosen after its guess was dropped, or opened the wrong thing.
+/// Regression: A stale Yes, with no guess or after No, opened a passphrase sheet that added a key for no guess, or Again left a wallet guessed from seeds chosen after its guess was dropped, or opened the wrong thing.
 /// Owner: app
 #[test]
 fn the_question_asks_only_while_a_guess_asks_and_again_drops_the_guess() {
@@ -540,12 +540,27 @@ fn the_question_asks_only_while_a_guess_asks_and_again_drops_the_guess() {
         Some(Stepped::Way(way(Kind::Taproot, false)))
     );
     assert_eq!(s.guess_way(), Some(way(Kind::Taproot, false)));
+    // The question was answered: its Yes, pressed again after it left the screen, asks nothing.
+    let fx = seen(StepFlow::own(&mut s, Own::Passphrase(true), &cx));
+    assert!(fx.outs.is_empty(), "the guess no longer asks");
 
     for (scan, want_scan) in [(true, true), (false, false)] {
         let mut a = SpendBackup::new();
         a.came_in(Came::Seed(fps[0]));
         a.everything_pressed(Some(fps[0]));
         a.choose(id);
+        // Again is drawn once every way was tried: walk the guess to its end first.
+        for _ in 0..16 {
+            if a.guess(Standing::Guessed).is_some_and(|g| g.none()) {
+                break;
+            }
+            if a.guess(Standing::Guessed).is_some_and(|g| g.asking()) {
+                let _ = a.passphrase_no();
+            } else {
+                let _ = a.no_money();
+            }
+        }
+        assert!(a.guess(Standing::Guessed).is_some_and(|g| g.none()));
         let fx = seen(StepFlow::own(&mut a, Own::Again(scan), &cx));
         assert!(a.guess(Standing::Guessed).is_none());
         assert_eq!(a.wallet(), None);
