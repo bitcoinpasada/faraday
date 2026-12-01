@@ -154,10 +154,10 @@ fn secrets_of(ask: ScanFor) -> Secrets {
         | ScanFor::Xpub(_)
         | ScanFor::Krux
         | ScanFor::Address => Secrets::Named,
-        ScanFor::Message => Secrets::Message,
+        ScanFor::Message | ScanFor::CheckMessage => Secrets::Message,
         ScanFor::Any => Secrets::Routed,
         ScanFor::Sweep => Secrets::Sweep,
-        ScanFor::Key | ScanFor::Text => Secrets::Whole,
+        ScanFor::Key | ScanFor::Text | ScanFor::Entries | ScanFor::Paperkey => Secrets::Whole,
     }
 }
 

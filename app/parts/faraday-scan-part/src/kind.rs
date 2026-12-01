@@ -230,14 +230,23 @@ pub fn asked(ask: ScanFor, kind: Kind) -> bool {
         ScanFor::Key => kind.route() != Route::Other,
         // Sweep takes a WIF and then its PSBT (`main`'s `sweep_scanned`).
         ScanFor::Sweep => matches!(kind, Kind::Wif | Kind::Psbt),
-        // Sign a message takes plain text alone (`main`'s `message_scanned`); Check a message's
-        // need of a signed message waits for a second `ScanFor`.
+        // Sign a message takes plain text alone (`main`'s `message_scanned`); Check a message
+        // takes a signed message and plain text (`main`'s Files scan, which carded it with the
+        // Check way).
         ScanFor::Message => kind == Kind::Text,
+        ScanFor::CheckMessage => matches!(kind, Kind::Message | Kind::Text),
+        // A vault's setup code scan takes a TOTP code and vault entries; the paperkey scan
+        // hands every code to the restore, which checks each line (`main`'s
+        // `entry_code_scanned`, `gpg_paperkey_scanned`).
+        ScanFor::Entries => matches!(kind, Kind::Totp | Kind::Entries),
+        ScanFor::Paperkey => true,
     }
 }
 
 /// Whether reading `kind` for a scan asked for `ask` loads a key, which waits for the stick to
 /// be out (`main` refused it at the scanner, before dispatch).
 pub fn loads_a_key(ask: ScanFor, kind: Kind) -> bool {
-    matches!(ask, ScanFor::Key | ScanFor::Any | ScanFor::Krux) && kind.route() != Route::Other
+    // The paperkey scan reads nothing while a stick is in, whatever the code is.
+    ask == ScanFor::Paperkey
+        || matches!(ask, ScanFor::Key | ScanFor::Any | ScanFor::Krux) && kind.route() != Route::Other
 }

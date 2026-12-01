@@ -271,7 +271,7 @@ impl StepFlow for CheckFlow {
                 None => FlowFx::<CheckFlow>::none(),
             },
             CheckOwn::Scan => {
-                FlowFx::<CheckFlow>::none().out(Out::Scan(faraday_kernel::ScanFor::Message))
+                FlowFx::<CheckFlow>::none().out(Out::Scan(faraday_kernel::ScanFor::CheckMessage))
             }
         }
     }

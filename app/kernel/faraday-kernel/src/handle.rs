@@ -96,7 +96,10 @@ pub enum ScanFor {
     Key,
     Wallet,
     Address,
+    /// Sign a message's scan: plain text alone.
     Message,
+    /// Check a message's scan: a signed message, or plain text.
+    CheckMessage,
     Text,
     /// A Krux encrypted code (`docs/KEF.md`): the scan answers its bytes whole.
     Krux,
@@ -108,6 +111,11 @@ pub enum ScanFor {
     Cosigner,
     /// Key n's xpub (from 1), for Restore's key slot.
     Xpub(u8),
+    /// A vault's Scan a setup code: a TOTP setup code or vault entries, no Paste.
+    Entries,
+    /// Restore a GPG key's Scan the paperkey: every code goes to the restore to check, no Paste,
+    /// and none is read while a stick is in.
+    Paperkey,
 }
 
 /// A feature's ask to show a secret; the device composite routes it to devices, and back

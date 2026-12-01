@@ -417,6 +417,7 @@ fn paste_is_drawn_only_where_main_drew_it() {
         ScanFor::Wallet,
         ScanFor::Address,
         ScanFor::Message,
+        ScanFor::CheckMessage,
         ScanFor::File,
         ScanFor::Any,
     ] {
@@ -424,9 +425,11 @@ fn paste_is_drawn_only_where_main_drew_it() {
         let _ = send(&mut s, &demo, Msg::Ask(ask));
         assert!(foot_presses(&s, &demo).contains(&Press::Paste), "{ask:?}");
     }
-    let mut s = started(&demo);
-    let _ = send(&mut s, &demo, Msg::Ask(ScanFor::Text));
-    assert!(!foot_presses(&s, &demo).contains(&Press::Paste));
+    for ask in [ScanFor::Text, ScanFor::Entries, ScanFor::Paperkey] {
+        let mut s = started(&demo);
+        let _ = send(&mut s, &demo, Msg::Ask(ask));
+        assert!(!foot_presses(&s, &demo).contains(&Press::Paste), "{ask:?}");
+    }
     let device = TestView::device().with_selftest_passed();
     let mut s = started(&device);
     let _ = send(&mut s, &device, Msg::Ask(ScanFor::Any));
@@ -680,4 +683,79 @@ fn a_krux_scan_takes_a_krux_code_and_nothing_else() {
         ))
     );
     assert!(!s.pastes());
+}
+
+/// A signed message's text: an address, a signature line and the message, ending in a line end.
+fn signed_message() -> String {
+    format!(
+        "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq\nH{}=\nhello\n",
+        "A".repeat(86)
+    )
+}
+
+/// Invariant: Check a message's scan hands up a signed message with its white space and plain text as they were read, and names every secret kind as `main` did; a code of another kind is carded.
+/// Regression: Check a message shares Sign a message's scan, which cards a signed message with a way the device drops, or hands a secret up as the message.
+/// Owner: app
+#[test]
+fn check_a_messages_scan_takes_a_signed_message_and_names_a_secret() {
+    let signed = signed_message();
+    let (outs, card) = read_for(ScanFor::CheckMessage, &signed);
+    assert_eq!(read_text(&outs), Some(signed.as_str()));
+    assert!(!card);
+    let (outs, card) = read_for(ScanFor::CheckMessage, "a note");
+    assert_eq!(read_text(&outs), Some("a note"));
+    assert!(!card);
+    for text in [CODEX32_SHARE, WORDS, WIF, OTPAUTH] {
+        let (outs, card) = read_for(ScanFor::CheckMessage, text);
+        assert!(outs.is_empty() && !card, "{text}");
+    }
+    let (outs, card) = read_for(ScanFor::CheckMessage, "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq");
+    assert!(outs.len() == 1 && card);
+}
+
+/// Invariant: A vault's setup-code scan hands up a TOTP setup code and carries any other code as the read card, and draws no Paste.
+/// Regression: The vault entry's scan shares Add a key's, which takes a seed and draws Paste, or hands up a code the vault cannot take.
+/// Owner: app
+#[test]
+fn a_vaults_setup_code_scan_takes_a_totp_code_alone() {
+    let (outs, card) = read_for(ScanFor::Entries, OTPAUTH);
+    assert_eq!(read_text(&outs), Some(OTPAUTH));
+    assert!(!card);
+    let (outs, card) = read_for(ScanFor::Entries, XPUB);
+    assert!(read_text(&outs).is_none() && card);
+    let (outs, card) = read_for(ScanFor::Entries, WORDS);
+    assert!(read_text(&outs).is_none() && card);
+}
+
+/// Invariant: The paperkey scan hands up every code to the restore to check, reads nothing while a stick is in, and draws no Paste.
+/// Regression: The paperkey scan is a copy check that reads with a stick in, or carries a code its restore never sees.
+/// Owner: app
+#[test]
+fn the_paperkey_scan_hands_up_every_code_and_reads_none_with_a_stick_in() {
+    for text in [HEX_LINE, "not a paperkey line", XPUB] {
+        let (outs, card) = read_for(ScanFor::Paperkey, text);
+        assert_eq!(read_text(&outs), Some(text));
+        assert!(!card);
+    }
+    let stuck = TestView::device()
+        .with_selftest_passed()
+        .with_stick_attached();
+    let mut s = started(&stuck);
+    let _ = send(&mut s, &stuck, Msg::Ask(ScanFor::Paperkey));
+    let _ = send(&mut s, &stuck, Msg::Streaming(stream(1)));
+    let outs = send(
+        &mut s,
+        &stuck,
+        Msg::Code {
+            stream: stream(1),
+            code: code(HEX_LINE),
+        },
+    );
+    assert!(outs.is_empty() && s.open());
+    assert_eq!(
+        s.read().note(),
+        Some(&faraday_scan_part::Note::Refused(
+            faraday_scan_part::Why::StickIn
+        ))
+    );
 }

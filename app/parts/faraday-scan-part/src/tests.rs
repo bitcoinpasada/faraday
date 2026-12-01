@@ -664,3 +664,30 @@ fn the_message_scan_names_every_secret_kind() {
         );
     }
 }
+
+/// Invariant: Check a message's scan takes a signed message and plain text, and no other kind of code, and names every secret kind.
+/// Regression: Check a message's scan takes plain text alone, so a signed message is carded with a way the device drops, or a codex32 string is carded with ways to add it as a key.
+/// Owner: app
+#[test]
+fn the_check_scan_takes_a_signed_message_and_names_every_secret_kind() {
+    let mut s = State::new();
+    let address = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq";
+    let signed = format!("{address}\nH{}=\nhello", "A".repeat(86));
+    let w = whole(feed(&mut s, ScanFor::CheckMessage, &signed));
+    assert_eq!(w.kind(), Kind::Message);
+    assert!(asked(ScanFor::CheckMessage, w.kind()));
+    let w = whole(feed(&mut s, ScanFor::CheckMessage, "a note"));
+    assert!(asked(ScanFor::CheckMessage, w.kind()));
+    let w = whole(feed(&mut s, ScanFor::CheckMessage, address));
+    assert!(!asked(ScanFor::CheckMessage, w.kind()));
+    for (text, kind) in [
+        (CODEX32_SECRET, Kind::Codex32Secret),
+        (SLIP39, Kind::Slip39Share),
+        (OTPAUTH, Kind::Totp),
+    ] {
+        assert_eq!(
+            refused(feed(&mut s, ScanFor::CheckMessage, text)),
+            Why::Secret(kind)
+        );
+    }
+}
