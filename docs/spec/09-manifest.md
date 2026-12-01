@@ -448,6 +448,7 @@ the organisms' re-exports (K7).
 | `screen` | `ScreenModel`, `Drawn`, `draw` (04 §4) |
 | `flow` | `ShowFlow`, `FlowPress`, the blanket `Present` and `Page` for every `ShowFlow`, `fill` (04 §5) |
 | `help` | `offer`, `line`, `busy`, `pass_model`, `refused` (04 §2; `Refused::drawn` to the kit's `Drawn`) |
+| `lock_read` | `Wiped`, `keys_and_wallets`, `seal_waits`: what a lock keeps and wipes, worded once for the Lock card and the Power sheet from the vaults' read (03 §7, `KeptIn`) |
 
 ```rust
 pub fn offer<P: Pressed, F: Feature>(state: &F::State, msg: &F::Msg, press: P, view: &View<'_>) -> Offered<P>;

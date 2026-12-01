@@ -774,6 +774,10 @@ pub mod vaults {
         /// drawing: the Lock card and the Power sheet say "in {vault}" from it
         /// (`faraday_present::lock_read`, `main`'s `wallets_wiped` and `key_vault`).
         fn kept_in(&self) -> &[KeptIn];
+        /// Each open vault holding changes a seal would write, by the name it shows, read when a
+        /// vault changed (and at once after an edit on its contents page): a power off, which
+        /// does not seal, loses them, so the Power sheet names each and asks for a hold.
+        fn unsealed(&self) -> &[Text];
         /// The nonce history (§7.5): an owned copy whose maps are shared (`Arc`), so a job
         /// takes it; cheap. `Nonces::default()` (`Off`) outside the scope and with no vault open.
         fn nonces(&self) -> Nonces;
@@ -834,6 +838,10 @@ pub mod vaults {
     /// needed when its last seal ran out (Lock tries again, and Lock without saving is offered
     /// beside it; kept until the vault changes).
     pub struct LockBlock { pub name: Text, pub over: Option<usize>, pub short: Option<u32> }
+    /// What an open vault holds a copy of: a session wallet or key, by its handle. `KeptIn` names
+    /// the vault by the name it shows.
+    pub enum KeptOf { Wallet(WalletId), Key(faraday_keys::KeyId) }
+    pub struct KeptIn { pub of: KeptOf, pub vault: Text }
     /// `Opened` and `Closed` are sent by the vault owner: `Opened` where it keeps a vault Unlock
     /// or Create opened (`kept`), `Closed` where a seal lets one go and at a lock that goes on.
     /// `Nonces`: the nonce history's generation moved (§7.5).
