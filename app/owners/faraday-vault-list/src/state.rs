@@ -1,5 +1,5 @@
 use faraday_crypto::Zeroizing;
-use faraday_kernel::{AtLock, FileId, Holds, View};
+use faraday_kernel::{AtLock, FileId, Holds, Public, View};
 use faraday_port::bytes::Bytes;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
@@ -67,7 +67,7 @@ impl State {
 }
 
 /// A vault being made: public facts of the press.
-#[derive(Clone, Debug)]
+#[derive(Public)]
 pub(crate) struct Making {
     /// The vault's id, drawn with its seal's randomness: the summary's identifier.
     pub(crate) id: [u8; 16],

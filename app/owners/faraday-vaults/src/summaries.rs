@@ -2,10 +2,11 @@
 //! `VaultSummary`, `vault/area.rs:3422`): written when a vault is made or unlocked, never read
 //! back from a secret. The kept-state encoding and the seal counts are the seal's.
 
+use faraday_kernel::Public;
 use faraday_text::Text;
 
 /// What is remembered of one vault.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Public, PartialEq, Eq)]
 pub struct Summary {
     /// The file it was last seen in.
     pub file: Text,
@@ -32,7 +33,7 @@ pub fn hex_id(id: &[u8; 16]) -> [u8; 32] {
 }
 
 /// The vaults remembered.
-#[derive(Default)]
+#[derive(Default, Public)]
 pub struct Summaries(pub(crate) Vec<Summary>);
 
 impl Summaries {

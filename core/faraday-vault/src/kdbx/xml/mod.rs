@@ -171,7 +171,11 @@ pub(crate) fn valid_ref(name: &[u8]) -> bool {
 }
 
 /// What a reader refuses, naming what it found.
-#[derive(Debug, Clone, PartialEq, Eq)]
+///
+/// `Debug` shows the length of the bytes of `Encoding`, `Entity` and `ProcessingInstruction`,
+/// never the bytes: they are read from the decrypted document, where they may be a fragment of
+/// what a person wrote.
+#[derive(Clone, PartialEq, Eq)]
 #[allow(clippy::disallowed_methods, reason = "a derived Clone of public data")]
 pub enum Refused {
     /// Not well formed XML.
@@ -206,6 +210,27 @@ pub enum Refused {
     /// The reader's charge passed the memory the caller allows it: the
     /// bytes charged when it stopped.
     Memory(usize),
+}
+
+impl core::fmt::Debug for Refused {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::NotWellFormed => f.write_str("NotWellFormed"),
+            Self::NotUtf8 => f.write_str("NotUtf8"),
+            Self::Encoding(b) => write!(f, "Encoding({} bytes)", b.len()),
+            Self::DocType => f.write_str("DocType"),
+            Self::Entity(b) => write!(f, "Entity({} bytes)", b.len()),
+            Self::ProcessingInstruction(b) => write!(f, "ProcessingInstruction({} bytes)", b.len()),
+            Self::AfterRoot => f.write_str("AfterRoot"),
+            Self::TooDeep => f.write_str("TooDeep"),
+            Self::Base64(w) => f.debug_tuple("Base64").field(w).finish(),
+            Self::NotText => f.write_str("NotText"),
+            Self::Uuid => f.write_str("Uuid"),
+            Self::Structure(w) => f.debug_tuple("Structure").field(w).finish(),
+            Self::TooLarge => f.write_str("TooLarge"),
+            Self::Memory(n) => f.debug_tuple("Memory").field(n).finish(),
+        }
+    }
 }
 
 type R<T> = Result<T, Refused>;

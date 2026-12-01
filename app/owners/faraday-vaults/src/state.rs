@@ -1,6 +1,6 @@
 use faraday_crypto::work::Compute;
 use faraday_kernel::vaults::{self, LockBlock};
-use faraday_kernel::{AtLock, Carried, Ctx, Edits, Feature, Gate, Holds, Loss};
+use faraday_kernel::{AtLock, Carried, Ctx, Edits, Feature, Gate, Holds, Loss, Public};
 use faraday_keys::vault::{OpenVaults, SEAL_RANDOM_LEN, VaultId};
 use faraday_text::Text;
 use faraday_vault_seal::Cannot;
@@ -457,7 +457,7 @@ impl vaults::Read for State {
 }
 
 /// The child of the vault composite that asked the device check to show a secret.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Public, Copy, PartialEq, Eq)]
 pub enum Asker {
     Contents,
     Totp,
@@ -468,7 +468,7 @@ pub enum Asker {
 /// and keeps whose it was: an answer is given to the one child that asked, by the composite's
 /// gate, and an answer with no entry (a stale one, or one after a lock built the state again)
 /// shows nothing.
-#[derive(Default)]
+#[derive(Default, Public)]
 pub struct Gates {
     last: u32,
     /// (the composite's gate, the child, the child's gate), the oldest first.

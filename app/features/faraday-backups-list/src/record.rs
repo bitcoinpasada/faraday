@@ -2,11 +2,12 @@
 //! (`main`'s `backups/mod.rs:25-190`). Public data only: fingerprints, 32-byte master ids, file
 //! hashes and names; a place's name is never in the bytes a lock keeps.
 
+use faraday_kernel::Public;
 use faraday_plan::{At, Note, Tag, What};
 use faraday_text::{Text, text};
 
 /// What this power-on saw of one wallet's backup.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Public, Default, PartialEq, Eq)]
 pub struct Record {
     /// The wallet's descriptor checksum: what a person reads, and what a locked vault's summary
     /// knows.
@@ -44,7 +45,7 @@ pub struct Record {
 pub type CopyRead = ([u8; 32], [u8; 32]);
 
 /// A copy checked, as a record holds it until the vault keeps it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Public, PartialEq, Eq)]
 pub struct Dated {
     /// The place, by number from zero.
     pub place: usize,
@@ -62,7 +63,7 @@ pub struct Dated {
 }
 
 /// A Krux code made in a wallet's backup, as its record keeps it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Public, PartialEq, Eq)]
 pub struct KefMark {
     pub png: Option<Text>,
     pub file: Text,
@@ -79,7 +80,7 @@ pub struct KefMark {
 }
 
 /// One place of the map.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Public, PartialEq, Eq)]
 pub struct Spot {
     pub at: At,
     /// What it holds, as the map names it.

@@ -1203,8 +1203,10 @@ version = "0.0.0"
 dependencies = [
  "faraday-bip",
  "faraday-crypto",
+ "faraday-forms",
  "faraday-kernel-derive",
  "faraday-keys",
+ "faraday-plan",
  "faraday-port",
  "faraday-psbt",
  "faraday-strings",

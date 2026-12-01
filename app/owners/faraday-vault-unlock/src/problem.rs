@@ -1,10 +1,11 @@
 //! Why an unlock did not go on, as the page words it (`main`'s `unlock_error`).
 
+use faraday_kernel::Public;
 use faraday_vault::file::Error;
 use faraday_vault::kdbx::keyfile::KeyFileError;
 
 /// Why the last unlock stopped. Public facts only: no passphrase, no key file's bytes.
-#[derive(Clone, Debug)]
+#[derive(Public)]
 pub enum Problem {
     /// A stick is in the way, or the self-test has not passed (`may_load_keys`).
     RemoveFirst,

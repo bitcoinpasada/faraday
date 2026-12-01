@@ -2,13 +2,14 @@
 //! bound to it, what was written, and why a stick is refused. None of it is secret: names, sizes,
 //! SHA-256 of vault bytes, labels and serials.
 
+use faraday_kernel::Public;
 use faraday_port::storage::StickMake;
 use faraday_text::Text;
 
 use crate::plan::Target;
 
 /// How a vault is kept at a place's stick, decided at Bring in the sticks.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Public, PartialEq, Eq)]
 pub enum Pick {
     /// Written beside what the stick holds, under a free name.
     New,
@@ -17,7 +18,7 @@ pub enum Pick {
 }
 
 /// How the person confirmed a stick's place.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Public, Copy, PartialEq, Eq)]
 pub enum Confirm {
     /// A tap: it reads differently from every stick already bound.
     Tap,
@@ -26,7 +27,7 @@ pub enum Confirm {
 }
 
 /// One vault file a stick holds, as it was read.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Public, PartialEq, Eq)]
 pub struct VaultRead {
     /// Its name on the stick.
     pub name: Text,
@@ -37,7 +38,7 @@ pub struct VaultRead {
 }
 
 /// What Bring in the sticks kept of a stick.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Public, PartialEq, Eq)]
 pub struct Bound {
     /// Its volume label.
     pub label: Text,
@@ -65,7 +66,7 @@ pub struct Bound {
 }
 
 /// What a written stick holds.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Public, PartialEq, Eq)]
 pub struct Written {
     /// The stick's id when it was written (not kept across a lock: a stick put back is another
     /// id).
@@ -82,7 +83,7 @@ pub struct Written {
 }
 
 /// One stick the flow asks for, in order.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Public, PartialEq, Eq)]
 pub struct Slot {
     /// What it is for.
     pub target: Target,
@@ -110,7 +111,7 @@ impl Slot {
 }
 
 /// What the key is known by once made: the public value, as hex, and the name it is shown under.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Public, PartialEq, Eq)]
 pub struct Subject {
     /// The public value, hex: the GPG primary key's fingerprint, the Secure Boot owner GUID.
     pub id: Text,
@@ -119,7 +120,7 @@ pub struct Subject {
 }
 
 /// What a sealing of a vault was, which a stick is written with.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Public, PartialEq, Eq)]
 pub struct Sealed {
     /// The plan's vault.
     pub vault: usize,

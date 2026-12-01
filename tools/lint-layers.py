@@ -781,6 +781,93 @@ def _a9(c, crates, feature_like, r):
                 r.add("A9", f"{sf.where}:{line}", f"`{'::'.join(p)}`: only {p[0].replace('_', '-')} names its own `update`")
 
 
+# A11: a struct derives `AtLock`. These keep a hand-written impl, keyed by crate, then by the file
+# (under `src/`) and the type, for the reason given: a `holds` read off a condition across fields, a
+# state rebuilt whole, or a type's own wipe method. A struct leaves the list when it is switched to
+# the derive. Not caught: an impl written by a `macro_rules!` (the token after `for` is `$`), which
+# no struct in the tree uses; a macro that writes one is reviewed as a new macro.
+HAND_WRITTEN_AT_LOCK = {
+    "faraday_backup": {
+        "state.rs:Lost": "a value the lock rebuilds from its own `fresh` function and holds only while `up`; there is no field to mark",
+        "codex32/mod.rs:Strings": "`holds` is typed if any of four collections is non-empty, and `hide` clears the shown, qr and revealing fields by what is typed: conditions across fields",
+        "codex32/mod.rs:Codex": "a list of `Strings` items: it folds their `holds` and reaches each in turn, which no field mark says",
+    },
+    "faraday_codex_shares": {
+        "state.rs:State": "`holds` is `make.holds_any()` and `hide` masks the sheets and puts the code away; the lock rebuilds the state whole",
+    },
+    "faraday_create": {
+        "state.rs:MakeWallet": "`holds` reads the card's entered keys and asks first when the keys are kept nowhere; `hide` reaches into the card",
+    },
+    "faraday_devices": {
+        "inputs.rs:Inputs": "held devices are wiped one by one and `holds` reads whether a device has a code",
+    },
+    "faraday_restore": {
+        "state.rs:Restore": "the lock rebuilds the state whole (`Restore::new`) and it holds nothing secret",
+    },
+    "faraday_seeds": {
+        "read.rs:Read": "`holds` reads whether a sheet or a carried passphrase exists; `hide` reaches into the sheet's passphrase",
+        "shape.rs:Shape": "the lock rebuilds the state whole and `holds` reads what a cosigner typed",
+        "sweep.rs:Sweep": "`holds` reads whether a key was typed or read; `hide` clears the typed key only",
+    },
+    "faraday_wallets": {
+        "state.rs:Cards": "`holds` is session if any held card has a tick; the lock clears the list and `shown`, not field by field",
+        "state.rs:Rename": "a tuple struct over `Option<..>` whose `holds` is whether it is `Some`; its field type has no `AtLock` of its own",
+        "state.rs:Open": "`holds` is typed from the chart's pass field and session from `Some`; `hide` reaches inside the `Option`",
+    },
+    "faraday_session": {
+        "store.rs:Store": "`holds` reads whether the key store holds secret material and whether anything is held; the lock clears the store through its own method",
+        "wallets.rs:Wallets": "`holds` is session if views or asked are non-empty; the lock clears several collections through the type's own rules",
+        "files.rs:Files": "`holds` reads each inbox view's kind and secret flag",
+        "random.rs:Random": "`holds` is session while an own source exists; the lock puts it back",
+    },
+    "faraday_totp": {
+        "state.rs:Held": "`holds` is `any()` over the codes held; `hide` and the lock call the type's own methods",
+        "state.rs:Place": "holds nothing and the lock rebuilds it whole (`Place::default()`); its fields are plain data with no `AtLock` leaf",
+    },
+    "faraday_vault_contents": {
+        "code_row.rs:Codes": "`holds` is `any()` over the codes; `hide` and the lock reset several fields differently",
+        "copy.rs:Copying": "`holds` reads whether a hold is set; the lock rebuilds it whole",
+        "export.rs:Exports": "`holds` reads the prompt's pass field; `hide` calls the type's own `hide`",
+        "key_file.rs:KeyFiles": "holds nothing and the lock rebuilds it whole; its fields (`More`, `Wait`) have no `AtLock` of their own",
+        "stick.rs:Stick": "holds nothing and the lock rebuilds it whole; its fields (`Save`, `Pending`) have no `AtLock` of their own",
+        "form.rs:Forms": "`holds` reads whether a secret slot is typed; `hide` reaches each secret slot of the form's fields",
+        "state.rs:Place": "holds nothing and the lock rebuilds it whole; its fields are plain data with no `AtLock` leaf",
+        "state.rs:Secrets": "`holds`, `hide` and the lock all go through the type's own `any()` and `drop_all()`",
+        "state.rs:Loads": "`holds` reads the prompt's pass field; `hide` reaches it",
+    },
+    "faraday_vault_list": {
+        "form.rs:Create": "`holds` reads the form's secret fields and the dice; `hide` reaches each phrase field of the form",
+        "state.rs:Pending": "`holds` is whether either `Option` is `Some`; the lock clears through the type's own `clear()`, and `UnlockParts` has no `AtLock` leaf",
+        "state.rs:Waiting": "`holds` is whether either `Option` is `Some`; the lock clears through the type's own `clear()`",
+    },
+    "faraday_vault_unlock": {
+        "state.rs:Held": "`holds` is whether either `Option` is `Some`; the lock clears through the type's own `clear()`",
+        "state.rs:MadeParts": "a tuple struct over `Option<UnlockParts>`, held while `Some`; `UnlockParts` has no `AtLock` leaf",
+    },
+    "faraday_vaults": {
+        "state.rs:Open": "`holds` is kept while vaults are open and asks first when one has changes; it reads the store, not one field's own `holds`",
+    },
+    "faraday_key_making": {
+        "state.rs:State": "`holds` is `entered_any()` across fields and `hide` resets `shown` and the pass field",
+    },
+    "faraday_pass_field": {
+        "state.rs:State": "`holds` is `holds_any()` and the lock is the type's own `clear()`; the state wraps a wiping text type",
+    },
+    "faraday_secrets": {
+        "state.rs:State": "`holds` is typed unless the output still waits to be visited; the lock is `clear()`",
+    },
+    "faraday_ways_in": {
+        "state.rs:State": "the lock also resets `form` and `other_forms`, which hold nothing, beside the grid",
+    },
+    "faraday_text_field": {
+        "state.rs:State": "`holds` is whether the text is non-empty; the lock is `clear()`",
+    },
+    "faraday_word_grid": {
+        "state.rs:State": "`holds` is `holds_any()` and the lock is `wipe()`, over several cells",
+    },
+}
+
+
 def _impl_rows(toks):
     """(trait name, type name, line) for each `impl Trait for Type` in a token list."""
     out = []
@@ -832,6 +919,18 @@ def _owner_rules(c, sfs, r):
             r.add("V12", f"{sf.where}:{line}", f"`impl {tr} for {ty}`, a type that implements `StepFlow`: a flow writes only `ShowFlow`")
     if c.role == "kernel":
         return
+    structs = set()
+    for sf in sfs:
+        for i, t in enumerate(sf.toks[:-1]):
+            if t.kind == "id" and t.text in ("struct", "type"):
+                structs.add(sf.toks[i + 1].text)  # a type alias counts: it names a struct
+            if t.kind == "id" and t.text == "AtLock" and i + 1 < len(sf.toks) and sf.toks[i + 1].text == "as":
+                r.add("A11", f"{sf.where}:{t.line}", "`AtLock` imported under another name: the A11 check reads `impl AtLock for`")
+    allowed = HAND_WRITTEN_AT_LOCK.get(c.ident, {})
+    for sf, tr, ty, line in rows:
+        key = f"{sf.where.split('/src/', 1)[-1]}:{ty}"
+        if tr == "AtLock" and ty in structs and key not in allowed:
+            r.add("A11", f"{sf.where}:{line}", f"`impl AtLock for {ty}`, a struct: derive `AtLock` and mark each field (an enum may write it by hand); a struct whose lock rule a derive cannot say is named in HAND_WRITTEN_AT_LOCK with why")
     locked = {ty for _, tr, ty, _ in rows if tr == "AtLock"}
     for sf in sfs:
         toks = sf.toks

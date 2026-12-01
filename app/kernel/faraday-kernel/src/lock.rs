@@ -451,6 +451,10 @@ pub struct Wiped<T> {
     value: T,
     held: fn(&T) -> Holds,
     wipe: fn(&mut T),
+    /// Made by `dropped`: it holds nothing from its wipe until it is written to again.
+    by_drop: bool,
+    /// A lock has wiped it and nothing has written to it since.
+    spent: bool,
 }
 
 impl<T> Wiped<T> {
@@ -458,7 +462,13 @@ impl<T> Wiped<T> {
     /// nothing checks them: a `held` that says nothing, or a `wipe` that leaves the value
     /// standing, leaves a secret behind a lock, so each must match what the type holds.
     pub fn new(value: T, held: fn(&T) -> Holds, wipe: fn(&mut T)) -> Self {
-        Wiped { value, held, wipe }
+        Wiped {
+            value,
+            held,
+            wipe,
+            by_drop: false,
+            spent: false,
+        }
     }
 
     /// The value, out of its wrapper.
@@ -468,14 +478,16 @@ impl<T> Wiped<T> {
 }
 
 impl<T: faraday_crypto::Zeroize + faraday_crypto::ZeroizeOnDrop> Wiped<T> {
-    /// A secret that wipes itself, held for as long as it exists. Hold it in an `Option` or a
-    /// `Vec` (a lock wipes it, then drops it); alone in a struct it would still count as held
-    /// after a lock.
+    /// A secret that wipes itself, held from the time it is made until a lock wipes it; it holds
+    /// nothing after that, alone in a struct as in an `Option` or a `Vec`, until it is written to
+    /// again (through `DerefMut`).
     pub fn dropped(value: T) -> Self {
         Wiped {
             value,
             held: |_| Holds::secret(true),
             wipe: faraday_crypto::Zeroize::zeroize,
+            by_drop: true,
+            spent: false,
         }
     }
 }
@@ -490,12 +502,16 @@ impl<T> core::ops::Deref for Wiped<T> {
 
 impl<T> core::ops::DerefMut for Wiped<T> {
     fn deref_mut(&mut self) -> &mut T {
+        self.spent = false;
         &mut self.value
     }
 }
 
 impl<T> AtLock for Wiped<T> {
     fn holds(&self) -> Holds {
+        if self.by_drop && self.spent {
+            return Holds::NONE;
+        }
         (self.held)(&self.value)
     }
 
@@ -503,5 +519,6 @@ impl<T> AtLock for Wiped<T> {
 
     fn at_lock(&mut self) {
         (self.wipe)(&mut self.value);
+        self.spent = true;
     }
 }

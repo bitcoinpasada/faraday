@@ -1,5 +1,5 @@
 use faraday_crypto::Zeroizing;
-use faraday_kernel::{AtLock, FileId, Holds, SelfTest};
+use faraday_kernel::{AtLock, FileId, Holds, Public, SelfTest};
 use faraday_keys::UnlockParts;
 use faraday_pass_field::{Kind, State as PassField};
 use faraday_text::Text;
@@ -8,7 +8,7 @@ use faraday_text::secret::SecretText;
 use crate::problem::Problem;
 
 /// The vault picked to unlock.
-#[derive(Clone, Debug)]
+#[derive(Public)]
 pub struct Pick {
     pub file: FileId,
     pub name: Text,
@@ -17,14 +17,14 @@ pub struct Pick {
 }
 
 /// The key file chosen from Files: its handle and name. Nothing of it is read until Unlock.
-#[derive(Clone, Debug)]
+#[derive(Public)]
 pub struct KeyFile {
     pub file: FileId,
     pub name: Text,
 }
 
 /// Where an unlock stands between the press and the job's answer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Public, Copy, PartialEq, Eq)]
 pub enum Stage {
     Idle,
     /// The press asked what this computer has free.
@@ -147,26 +147,10 @@ impl State {
 }
 
 /// The passphrase of the unlock, copied at the press and moved into the job.
-#[derive(Default)]
+#[derive(Default, AtLock)]
 pub(crate) struct Pending {
+    #[lock(typed)]
     pub(crate) phrase: Option<SecretText>,
-}
-
-impl AtLock for Pending {
-    fn holds(&self) -> Holds {
-        Holds {
-            kept: false,
-            typed: self.phrase.is_some(),
-            session: false,
-            asks_first: None,
-        }
-    }
-
-    fn hide(&mut self) {}
-
-    fn at_lock(&mut self) {
-        self.phrase = None;
-    }
 }
 
 /// What the press has read: the vault's bytes (encrypted, but wiped as every file's copy is) and

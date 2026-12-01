@@ -3,14 +3,15 @@
 use crate::message::Public;
 
 /// Back, Forward, the page a flow was begun from and the resume on a tab.
-pub struct Nav<P: Copy + Eq> {
+#[derive(Public)]
+pub struct Nav<P: Copy + Eq + Public> {
     shown: P,
     back: Vec<P>,
     forward: Vec<P>,
     begun: Vec<(P, P)>,
 }
 
-impl<P: Copy + Eq> Nav<P> {
+impl<P: Copy + Eq + Public> Nav<P> {
     pub fn new(home: P) -> Self {
         Nav {
             shown: home,
@@ -106,13 +107,14 @@ pub enum FrameSheet {
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct Holder(pub u8);
 
-pub struct Frame<P: Copy + Eq> {
+#[derive(Public)]
+pub struct Frame<P: Copy + Eq + Public> {
     nav: Nav<P>,
     sheets: Vec<FrameSheet>,
     camera: Option<Holder>,
 }
 
-impl<P: Copy + Eq> Frame<P> {
+impl<P: Copy + Eq + Public> Frame<P> {
     /// A frame showing `home`, with no sheet and no camera holder.
     pub fn new(home: P) -> Self {
         Frame {
