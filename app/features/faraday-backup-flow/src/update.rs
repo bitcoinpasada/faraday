@@ -2,11 +2,7 @@ use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Public, StepFlow, Steps, View, Width,
 };
 
-use crate::{BackupFlow, Out, Own};
-
-/// The flow's steps, in order.
-#[derive(Public, Copy, PartialEq, Eq)]
-pub enum Step {}
+use crate::{BackupFlow, Out, Own, Step};
 
 /// Why a step or a message is refused.
 #[derive(Public)]
