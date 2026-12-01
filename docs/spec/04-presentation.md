@@ -658,6 +658,15 @@ buffers (02 P13).
   fade reads the kept copy instead and the card's secret leaves state at once.
 - So the incoming card of the fade is drawn live each frame, and a card that shows a secret is
   never drawn live from state after the step has changed.
+- Built: a step change (`FrameOut::step`, set by the step-flow template through `Ui::set_step`, differing
+  between two frames of one page) fades through in `STEP_FADE_MS` (300 ms): for `STEP_FADE_OUT_MS`
+  (48 ms) the frame shown is the one kept picture of the frame before, faded to the surface, and
+  then the live frame fades in; the picture is emptied when the fade out ends, at another change,
+  a lock, a hide or an end, the page left, and Reduce motion shows the change at once. While the
+  picture is read the frame counts as one that shows a secret where its source did, so no frost or
+  moved rows are kept of it.
+  **Open:** the page turn (`Turn::Page`) and its kept frames; the fade covers the whole display, not
+  only the step's card.
 
 ## 9. Drawn text after the frame is painted
 

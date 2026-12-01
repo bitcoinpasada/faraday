@@ -522,6 +522,7 @@ fn wide<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f32
         }
     }
     ui.anchor(m.step);
+    ui.set_step(m.step);
     let clip = ui.rect(view.0, view.1, view.2, view.3);
     let open = ui.region_open(Region::new(card_scroll(m.step), clip));
     let mut used = column(m, ui, (x, cy, w), (false, under));

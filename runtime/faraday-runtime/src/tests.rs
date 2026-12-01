@@ -2064,6 +2064,167 @@ fn no_frost_of_a_secret_is_kept_and_none_outlives_a_lock() {
     );
 }
 
+// A step's fade through (04 §8.3, V19, F337).
+
+thread_local! {
+    /// The step the test flow draws, and the steps (by bit) that show a secret.
+    static STEP_N: core::cell::Cell<u32> = const { core::cell::Cell::new(0) };
+    static SECRET_STEPS: core::cell::Cell<u32> = const { core::cell::Cell::new(0) };
+    /// The flow's page is another page.
+    static PAGE_LEFT: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+    /// A sheet is drawn over the flow.
+    static STEP_SHEET: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+
+/// A step flow's page: its step anchor set, a picture that differs from step to step.
+fn draw_step(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    let n = STEP_N.get();
+    ui.set_page(if PAGE_LEFT.get() { REGION } else { PAGE });
+    ui.set_step(faraday_atoms::Anchor {
+        scope: "test step",
+        n,
+    });
+    ui.shadow(20.0, 20.0, 100.0 + 40.0 * n as f32, 200.0, 8.0, 4);
+    if SECRET_STEPS.get() & (1 << n) != 0 {
+        ui.showing(&faraday_atoms::Shown::secret("abandon"), |_| {});
+    }
+    if STEP_SHEET.get() {
+        ui.backdrop(SHEET);
+        ui.add_sheet(SHEET);
+        ui.layer += 1;
+    }
+}
+
+/// A runtime on step 0, drawn at 1 000 ms, with the steps in `secret` showing a secret.
+fn on_a_step(secret: &[u32]) -> Runtime<Device> {
+    STEP_N.set(0);
+    PAGE_LEFT.set(false);
+    STEP_SHEET.set(false);
+    SECRET_STEPS.set(secret.iter().fold(0, |m, n| m | (1 << n)));
+    let mut runtime = drawing(draw_step);
+    at(&mut runtime, 1_000);
+    runtime
+}
+
+/// Moves to step `n` at `now_ms`.
+fn to_step(runtime: &mut Runtime<Device>, n: u32, now_ms: u64) {
+    STEP_N.set(n);
+    at(runtime, now_ms);
+}
+
+/// How many kept images show a secret, and how many there are.
+fn kept_secret(runtime: &Runtime<Device>) -> (usize, usize) {
+    let kept = runtime.seen().kept;
+    (kept.iter().filter(|k| k.secret).count(), kept.len())
+}
+
+/// Invariant: A step change away from a card that shows a secret fades through: for the first 48 ms the screen shows the old card from the one kept picture (the Motion speed setting, Relaxed here, does not lengthen it), at the 48th the picture is empty and the live card fades in, and at 300 ms the card is shown whole.
+/// Regression: The step is drawn at once, so the first frame after the change is the new card; or the fade out is scaled by the Speed setting so the picture is still kept at 48 ms; or the picture is kept for the whole fade.
+/// Owner: runtime
+#[test]
+fn a_step_change_fades_out_from_one_kept_picture_for_48_ms() {
+    let mut runtime = on_a_step(&[0]);
+    let old = pixels(&mut runtime);
+    to_step(&mut runtime, 1, 2_000);
+    let first = pixels(&mut runtime);
+    assert_eq!(first, old, "the old card is shown at the change");
+    assert_eq!(kept_secret(&runtime), (1, 1));
+    at(&mut runtime, 2_024);
+    let mid = pixels(&mut runtime);
+    assert_ne!(mid, old, "faded");
+    assert_eq!(kept_secret(&runtime), (1, 1), "still read at 24 ms");
+    at(&mut runtime, 2_047);
+    assert_eq!(kept_secret(&runtime), (1, 1), "still read at 47 ms");
+    at(&mut runtime, 2_048);
+    assert_eq!(
+        kept_secret(&runtime),
+        (0, 0),
+        "emptied when the fade out ends"
+    );
+    assert_eq!(
+        runtime.frame.pace(),
+        port::values::Pace::Moving,
+        "the fade in goes on"
+    );
+    at(&mut runtime, 2_150);
+    let into = pixels(&mut runtime);
+    at(&mut runtime, 2_300);
+    let live = pixels(&mut runtime);
+    assert_ne!(into, live, "not yet whole at 150 ms");
+    assert_eq!(runtime.frame.pace(), port::values::Pace::Rest);
+    assert_ne!(live, old);
+}
+
+/// Invariant: The kept picture of a step's fade out is empty when the fade is cut short: by another step change, a lock, an end of the scope, or the page left.
+/// Regression: A fade cut short leaves its picture of the secret card on the heap until its 300 ms is up.
+/// Owner: runtime
+#[test]
+fn a_fade_cut_short_leaves_no_kept_picture() {
+    let mut runtime = on_a_step(&[0, 1]);
+    to_step(&mut runtime, 1, 2_000);
+    assert_eq!(kept_secret(&runtime), (1, 1));
+    to_step(&mut runtime, 2, 2_010);
+    // The second change fades from what was on screen, which still carries the first.
+    let (secret, kept) = kept_secret(&runtime);
+    assert_eq!((secret, kept), (1, 1), "one picture, never two");
+    at(&mut runtime, 2_070);
+    assert_eq!(kept_secret(&runtime), (0, 0), "ended");
+
+    let mut runtime = on_a_step(&[0]);
+    to_step(&mut runtime, 1, 2_000);
+    PAGE_LEFT.set(true);
+    at(&mut runtime, 2_010);
+    assert_eq!(kept_secret(&runtime), (0, 0), "the page left");
+
+    let mut runtime = on_a_step(&[0]);
+    to_step(&mut runtime, 1, 2_000);
+    assert_eq!(kept_secret(&runtime), (1, 1));
+    send(
+        &mut runtime,
+        Addr::App(Msg::Lock(Lock {
+            seal: false,
+            idle: true,
+        })),
+    );
+    assert_eq!(kept_secret(&runtime), (0, 0), "a lock");
+
+    let mut runtime = on_a_step(&[0]);
+    to_step(&mut runtime, 1, 2_000);
+    assert_eq!(kept_secret(&runtime), (1, 1));
+    send(&mut runtime, Addr::App(Msg::End(End::PowerOff)));
+    assert_eq!(kept_secret(&runtime), (0, 0), "an end hides the scope");
+}
+
+/// Invariant: A step change towards a card that shows a secret fades through, the incoming card drawn live, and no copy of it is kept.
+/// Regression: The fade from a plain card towards a secret one keeps a picture of the secret card, or does not run.
+/// Owner: runtime
+#[test]
+fn a_fade_towards_a_secret_card_keeps_no_copy_of_it() {
+    let mut runtime = on_a_step(&[1]);
+    let old = pixels(&mut runtime);
+    to_step(&mut runtime, 1, 2_000);
+    assert_eq!(pixels(&mut runtime), old, "the fade runs");
+    for ms in (2_000..2_400).step_by(8) {
+        at(&mut runtime, ms);
+        assert_eq!(kept_secret(&runtime).0, 0, "at {ms} ms");
+    }
+    assert!(runtime.frame.last().is_some_and(|out| out.secret));
+}
+
+/// Invariant: A frame faded out from a secret card is not kept as a frost under a sheet drawn during the fade, and no frame is kept past the fade's end.
+/// Regression: A sheet opened during the fade keeps the faded secret card as its frost.
+/// Owner: runtime
+#[test]
+fn no_frost_is_kept_of_a_fade_from_a_secret_card() {
+    let mut runtime = on_a_step(&[0]);
+    to_step(&mut runtime, 1, 2_000);
+    STEP_SHEET.set(true);
+    at(&mut runtime, 2_010);
+    let kept = runtime.seen().kept;
+    assert!(kept.iter().all(|k| k.id.1.scope == "test step"), "no frost");
+    assert_eq!(runtime.frame.frosts.len(), 0);
+}
+
 // Moved frames (04 K16): a scroll that only moves a region puts back the rows it kept and paints
 // the strip the move uncovered.
 

@@ -30,6 +30,18 @@ impl<R: Root> Runtime<R> {
                     secret: k.secret,
                     pixels: k.pixels.expose().as_slice(),
                 }))
+                .chain(
+                    self.frame
+                        .fade
+                        .iter()
+                        .filter(|f| !f.pixels.expose().is_empty())
+                        .map(|f| KeptImage {
+                            id: ComponentId(f.page, f.step),
+                            taken_at: f.began_ms,
+                            secret: f.secret,
+                            pixels: f.pixels.expose().as_slice(),
+                        }),
+                )
                 .collect(),
             page: out.map_or(NO_PAGE, |out| out.page),
             sheets: out.map_or(&[], |out| out.sheets.as_slice()),

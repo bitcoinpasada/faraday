@@ -446,6 +446,12 @@ const GLIDE_TAU_MS: f32 = 45.0;
 const RUBBER: f32 = 0.55;
 /// The longest step an advance takes, so a frame the panel missed does not throw the content.
 pub const MAX_STEP_MS: u64 = 50;
+/// How long a step's fade through lasts (04 §8.3): Material's medium 2, the template's `STEP_MS`.
+/// The Motion speed setting does not scale it.
+pub const STEP_FADE_MS: u64 = faraday_tokens::motion::MOTION_MEDIUM2;
+/// How much of it the fade out takes: the only time the kept picture of the old card is read
+/// (04 V19, F337).
+pub const STEP_FADE_OUT_MS: u64 = 48;
 /// The step assumed for the first move of a pan or a coast, which has none before it.
 pub const FIRST_STEP_MS: u64 = 16;
 /// How old the last move of a pan may be and still count as the fingers moving.

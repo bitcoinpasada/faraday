@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 
 use faraday_atoms::{
     Anchor, ComponentId, FrameOut, KeptFrost, KeptRows, Laid, Pan, Pointer, Theme, Ui,
-    motion::{FIRST_STEP_MS, MAX_STEP_MS},
+    motion::{FIRST_STEP_MS, MAX_STEP_MS, STEP_FADE_MS, STEP_FADE_OUT_MS},
 };
 use faraday_crypto::Secret;
 use faraday_draw::canvas::{Calls, Canvas};
@@ -89,6 +89,26 @@ impl KeptRegion {
     }
 }
 
+/// A step's fade through, begun and not over (04 §8.3, V19, F337): the picture of the last frame
+/// before the step changed, kept in a wiping buffer (02 P13) for the fade out alone.
+pub(crate) struct StepFade {
+    pub(crate) page: Anchor,
+    pub(crate) step: Anchor,
+    pub(crate) began_ms: u64,
+    /// The frame the picture was copied from showed a secret.
+    pub(crate) secret: bool,
+    /// The picture: empty once the fade out has ended or was cut short.
+    pub(crate) pixels: Secret<Vec<u8>>,
+}
+
+impl StepFade {
+    fn wipe(&mut self) {
+        let pixels = self.pixels.expose_mut();
+        pixels.fill(0);
+        pixels.clear();
+    }
+}
+
 /// The most regions whose rows are kept.
 const MOVING_REGIONS: usize = 4;
 
@@ -119,6 +139,8 @@ pub(crate) struct Painted<R: Root> {
     /// The rows of the regions that move, as the last frame drew them (K16); replaced at each
     /// frame, and none outlives a lock, a hide, the page or a sheet.
     pub(crate) rows: Vec<KeptRegion>,
+    /// The step fade running, with the one kept picture it fades out from (V19).
+    pub(crate) fade: Option<StepFade>,
     /// Nothing but a region's motion asked for the frame about to be drawn.
     motion_only: bool,
     /// The last frame drew a control hovered or pressed: the rows it kept carry the tint.
@@ -176,6 +198,7 @@ impl<R: Root> Painted<R> {
             wanted: false,
             frosts: Vec::new(),
             rows: Vec::new(),
+            fade: None,
             motion_only: false,
             last_hot: false,
             since: Since::Nothing,
@@ -273,7 +296,75 @@ impl<R: Root> Painted<R> {
             kept.wipe();
         }
         self.rows.clear();
+        self.end_fade();
         self.since = Since::Whole;
+    }
+
+    /// Wipes the step fade's picture and ends the fade.
+    fn end_fade(&mut self) {
+        if let Some(mut fade) = self.fade.take() {
+            fade.wipe();
+        }
+    }
+
+    /// A step change fades through (04 §8.3, V19): the frame drawn is the one kept picture of the
+    /// frame before, faded out to the surface for the first `STEP_FADE_OUT_MS`, then the live
+    /// frame faded in. A change of the step on one page begins it; another change, the page left,
+    /// a lock (`keeping` clear) or the Motion setting off ends it, and the picture is wiped when
+    /// the fade out has run, whichever comes first. Where the frame before showed a secret, the
+    /// frames of the fade out are marked as showing one, so nothing else keeps them.
+    fn step_fade(
+        &mut self,
+        out: &mut FrameOut<R::Press>,
+        canvas: &mut Canvas,
+        now_ms: u64,
+        (still, keeping): (bool, bool),
+        len: usize,
+    ) {
+        let change = match (&self.out, out.step) {
+            (Some(last), Some(step)) => {
+                last.page == out.page && last.step.is_some_and(|was| was != step)
+            }
+            _ => false,
+        };
+        let live = self.fade.as_ref().is_some_and(|f| {
+            keeping && !still && !change && f.page == out.page && Some(f.step) == out.step
+        });
+        if !live {
+            let secret = self.out.as_ref().is_some_and(|last| last.secret);
+            self.end_fade();
+            if change && keeping && !still && self.buffer.expose().len() == len {
+                self.fade = Some(StepFade {
+                    page: out.page,
+                    step: out.step.unwrap_or(out.page),
+                    began_ms: now_ms,
+                    secret,
+                    pixels: Secret::new(self.buffer.expose().clone()),
+                });
+            }
+        }
+        let Some(fade) = &mut self.fade else { return };
+        let elapsed = now_ms.saturating_sub(fade.began_ms);
+        if elapsed >= STEP_FADE_MS {
+            self.end_fade();
+            return;
+        }
+        let whole = canvas.bounds();
+        if elapsed < STEP_FADE_OUT_MS && fade.pixels.expose().len() == len {
+            canvas.fade_region(whole, fade.pixels.expose(), 0.0);
+            canvas.fade_to_background(
+                whole,
+                (0, 0),
+                1.0 - elapsed as f32 / STEP_FADE_OUT_MS as f32,
+            );
+            out.secret |= fade.secret;
+        } else {
+            fade.wipe();
+            let into =
+                (elapsed - STEP_FADE_OUT_MS) as f32 / (STEP_FADE_MS - STEP_FADE_OUT_MS) as f32;
+            canvas.fade_to_background(whole, (0, 0), into);
+        }
+        out.pace = Pace::Moving;
     }
 
     /// Whether a frame may put back the rows it kept: nothing but a region's motion asked for
@@ -285,6 +376,7 @@ impl<R: Root> Painted<R> {
             return false;
         }
         only_motion
+            && self.fade.is_none()
             && self.motion_only
             && self.pointer.hovered.is_none()
             && self.pointer.pressed.is_none()
@@ -315,6 +407,7 @@ impl<R: Root> Painted<R> {
         for made in out.rows.drain(..) {
             let mut rows = made.rows;
             let new = keeping
+                && self.fade.is_none()
                 && !out.secret
                 && out.sheets.is_empty()
                 && rows.len() == len_of(made.view)
@@ -365,6 +458,7 @@ impl<R: Root> Painted<R> {
         for made in out.frosts.drain(..) {
             let mut pixels = made.pixels;
             let new = keeping
+                && self.fade.is_none()
                 && !out.secret
                 && pixels.len() == len
                 && made.page == out.page
@@ -655,6 +749,8 @@ impl<R: Root> Runtime<R> {
         let mut out = ui.finish();
         drop(lent_frosts);
         drop(lent_rows);
+        let still = settings.appearance.motion == Some(settings::MotionStyle::Off);
+        frame.step_fade(&mut out, &mut canvas, clock.now_ms, (still, keeping), size);
         frame.keep_frosts(&mut out, clock.now_ms, keeping, size);
         frame.keep_rows(&mut out, (clock.now_ms, scale), keeping, size);
         frame.slid(&out);
@@ -1091,7 +1187,7 @@ impl<R: Root> Runtime<R> {
         };
         let f = self.scale().max(0.1);
         let panning = self.frame.pan.map(|p| p.id);
-        if self.motion.advance(dt, f, panning) {
+        if self.motion.advance(dt, f, panning) || self.frame.fade.is_some() {
             self.frame.want_motion();
         }
     }

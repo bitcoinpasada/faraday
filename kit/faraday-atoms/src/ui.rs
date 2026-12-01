@@ -117,6 +117,8 @@ pub struct Ui<'f, A: Pressed> {
     /// The page drawn and the sheets over it, set by the templates.
     pub(crate) page: Anchor,
     pub(crate) sheets: Vec<Anchor>,
+    /// The step of the step flow drawn, set by its template (04 §8.3).
+    pub(crate) step: Option<Anchor>,
     /// A secret was drawn (04 §11).
     pub(crate) secret: bool,
     /// Motion wants another frame.
@@ -227,6 +229,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             laid: Vec::new(),
             page: Anchor { scope: "", n: 0 },
             sheets: Vec::new(),
+            step: None,
             secret: false,
             moving: false,
             ink,
@@ -280,6 +283,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             reach: self.tab,
             page: self.page,
             sheets: self.sheets,
+            step: self.step,
             back: self.back,
             anchors: self.anchors,
             regions: self.regions,
@@ -355,6 +359,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             laid: Vec::new(),
             page: self.page,
             sheets: Vec::new(),
+            step: None,
             secret: false,
             moving: false,
             ink: self.ink,
@@ -393,6 +398,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             anchors,
             laid,
             sheets,
+            step,
             secret,
             moving,
             caret_drawn,
@@ -427,6 +433,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
         self.laid
             .extend(laid.into_iter().map(|(id, fact, p)| (id, fact, lift(p))));
         self.sheets.extend(sheets);
+        self.step = step.or(self.step);
         self.secret |= secret;
         self.moving |= moving;
         self.caret_drawn |= caret_drawn;
@@ -470,6 +477,12 @@ impl<'f, A: Pressed> Ui<'f, A> {
     /// The page this frame draws, set by the screen template (04 §4).
     pub fn set_page(&mut self, id: Anchor) {
         self.page = id;
+    }
+
+    /// The step of the step flow drawn, set by the flow template: a change of it between two
+    /// frames of one page is a step change, which fades through (04 §8.3).
+    pub fn set_step(&mut self, id: Anchor) {
+        self.step = Some(id);
     }
 
     /// A sheet drawn over the page, lowest first, set by the screen template.

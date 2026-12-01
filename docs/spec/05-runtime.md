@@ -353,6 +353,10 @@ and when the note on show changes, the runtime draws one frame, in this order (0
    (03 §2.2).
 7. The frame is kept for a fade or a sheet's frost only when its `secret` flag is clear, but as
    a step fade's source, emptied when that fade out ends or is cut short (04 V19, F337).
+   Built: `Painted::fade` (`StepFade`) holds that one picture in a wiping buffer, shown in
+   `Runtime::seen().kept` while it is read; `Painted::step_fade` begins, runs and ends it in `draw`
+   after `Root::frame`, and `drop_kept` (a lock, a hide, an end) wipes it. **Open:** the page
+   turn's kept frames.
 
 The frame keeps its hit targets, focus, pointer state and the kit's motion state (K5) until the
 next frame. No model or state holds any of them (V3).

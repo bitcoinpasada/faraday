@@ -18,6 +18,9 @@ pub struct FrameOut<R: Pressed> {
     pub page: Anchor,
     /// The sheets drawn over it, lowest first, set by the same.
     pub sheets: Vec<Anchor>,
+    /// The step of the step flow drawn, set by its template: the runtime fades through a change
+    /// of it (04 §8.3, V19).
+    pub step: Option<Anchor>,
     /// The screen's back link and the index in `hits` of its own press: the mouse's back button.
     pub back: Option<(R, usize)>,
     pub anchors: Vec<(Anchor, Rect)>,
