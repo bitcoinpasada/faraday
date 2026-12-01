@@ -3030,6 +3030,64 @@ mod signing {
         assert!(demo_answer(&mut state, &cx, 2).is_ok());
     }
 
+    /// The demo transaction with every input's amount stripped: the same unsigned transaction.
+    fn stripped_demo() -> faraday_port::bytes::Bytes {
+        let mut psbt = psbt_of(DEMO);
+        for input in &mut psbt.inner_mut().inputs {
+            input.witness_utxo = None;
+            input.non_witness_utxo = None;
+        }
+        faraday_port::bytes::Bytes::new(psbt.to_bytes())
+    }
+
+    /// Invariant: A transaction signed before that comes back with an input's amount missing is refused and nothing is signed, whatever the setting says and again after a lock; one never signed before is not refused for it.
+    /// Regression: A coordinator strips an amount on the second round and the amounts compared are never read (the fee attack past the other-amounts refusal), or a transaction never signed is refused for a missing amount.
+    /// Owner: app
+    #[test]
+    fn a_signed_transaction_with_an_amount_missing_is_refused() {
+        for on in [true, false] {
+            let view = remembering(false, on);
+            let cx = view.ctx();
+            let mut state = started(&view);
+            add_words(&mut state, &cx, 1);
+            let strip = || sign_change(stripped_demo(), None, vec![]);
+            assert!(matches!(
+                signed(&mut state, &cx, 2, strip()),
+                Err(NotSigned {
+                    why: SignRefusal::OtherAmounts,
+                    ..
+                })
+            ));
+            state.at_lock();
+            add_words(&mut state, &cx, 3);
+            assert!(matches!(
+                signed(&mut state, &cx, 4, strip()),
+                Err(NotSigned {
+                    why: SignRefusal::OtherAmounts,
+                    ..
+                })
+            ));
+            // The same amounts still sign.
+            assert!(demo_answer(&mut state, &cx, 5).is_ok());
+        }
+        let fresh = regtest();
+        let cx = fresh.ctx();
+        let mut state = started(&fresh);
+        add_words(&mut state, &cx, 1);
+        assert!(!matches!(
+            signed(
+                &mut state,
+                &cx,
+                2,
+                sign_change(stripped_demo(), None, vec![])
+            ),
+            Err(NotSigned {
+                why: SignRefusal::OtherAmounts,
+                ..
+            })
+        ));
+    }
+
     /// Invariant: The refusal of other amounts comes before the one that no key of the session signs the transaction.
     /// Regression: A session with no key says it holds no signing key for a transaction it would first refuse for its amounts, or the amounts are never read.
     /// Owner: app

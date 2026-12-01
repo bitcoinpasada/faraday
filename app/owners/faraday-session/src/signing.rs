@@ -168,11 +168,15 @@ pub(crate) fn sign(
     if inspection.inputs.iter().any(|i| i.musig.is_some()) && !state.random.seeded() {
         return not_signed(id, SignRefusal::NoRandomness, round);
     }
-    // The same transaction stating other amounts than when it was signed is refused, with no
-    // override, whatever the setting says (`main`'s `amounts_refused`).
-    if let Some(SignedAmounts { tx, amounts }) = SignedAmounts::stated(&psbt)
-        && cx.view.vaults.amounts().refused(&tx, &amounts).is_some()
-    {
+    // The same transaction stating other amounts than when it was signed, or no amount for some
+    // input of a transaction signed before, is refused, with no override, whatever the setting
+    // says (`main`'s `amounts_refused`; 03 §7.4).
+    let known = cx.view.vaults.amounts();
+    let other = match SignedAmounts::stated(&psbt) {
+        Some(SignedAmounts { tx, amounts }) => known.refused(&tx, &amounts).is_some(),
+        None => known.knows(&SignedAmounts::hash_of(&psbt)),
+    };
+    if other {
         return not_signed(id, SignRefusal::OtherAmounts, round);
     }
     let selection: Vec<Fingerprint> = inspection

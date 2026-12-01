@@ -1203,7 +1203,7 @@ key and the inspection, under `ctx.compute`; `main` reused Spend's inspection wh
 | `Keys(Network { .. })` | the PSBT is on a network of another kind (§7.4 above) | |
 | `BackupFirst(fps)` | a key the inspection names (`participating_keys`) is held for its backup: every such key, in that order | `sign_here_backup_first` |
 | `NoRandomness` | an input of the PSBT has a MuSig2 field (`main`'s `spend_opens_round`) and the session is not seeded (`Read::seeded`) | `no_randomness` |
-| `OtherAmounts` | the same transaction was signed before and now states other amounts, with no override; compared against §7.7's `Amounts` through `view.vaults.amounts().refused(..)`, whatever the setting says. Built (§7.7) | `sign_here_this_transaction` (`amounts_refused`) |
+| `OtherAmounts` | the same transaction was signed before and now states other amounts, or states no amount for some input (the unsigned transaction's hash is known to `view.vaults.amounts().knows(..)`), with no override; compared against §7.7's `Amounts` through `refused(..)`, whatever the setting says. A transaction never signed here and missing an amount is not refused for it. Built (§7.7) | `sign_here_this_transaction` (`amounts_refused`) |
 | `NoSigningKey` | no key the inspection names is held by the session | `wallet_no_signing_key` |
 
 The signing keys are the inspection's `participating_keys` that the session holds, as in `main`.
@@ -1507,7 +1507,7 @@ record) and a copy in Spend's crate (it has no edge to `faraday-vault`).
 Before))` for a transaction signed here, an open vault's record named before one noted here, and
 `None` otherwise; `refused(&tx, &amounts)` gives `Some(Before)` where the transaction was signed
 with amounts other than `amounts`, in an open vault's record or here, and `None` otherwise,
-whatever the setting says. `remembered()` counts the transactions held and waiting, each once. The copy
+whatever the setting says. `knows(&tx)` says whether the transaction was signed here, in an open vault's record or noted here: `Sign` refuses a known transaction that states no amount for some input, as it refuses other amounts (a coordinator that strips an input's amount on the second round gets no signature), and a transaction not known is not refused for a missing amount. `remembered()` counts the transactions held and waiting, each once. The copy
 shares its maps (`Arc`), as `nonces()` does.
 
 **What fills it.**

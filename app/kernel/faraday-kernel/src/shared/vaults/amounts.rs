@@ -31,12 +31,18 @@ impl SignedAmounts {
     #[must_use]
     pub fn stated(psbt: &faraday_psbt::Psbt) -> Option<Self> {
         let inner = psbt.inner();
-        let tx = sha256::Hash::hash(&serialize(&inner.unsigned_tx)).to_byte_array();
+        let tx = Self::hash_of(psbt);
         let amounts = faraday_psbt::verify::spent_outputs(inner)
             .into_iter()
             .map(|out| out.map(|o| o.value.to_sat()))
             .collect::<Option<Vec<u64>>>()?;
         Some(Self { tx, amounts })
+    }
+
+    /// The SHA-256 of a PSBT's unsigned transaction, the key the signed amounts are kept by.
+    #[must_use]
+    pub fn hash_of(psbt: &faraday_psbt::Psbt) -> [u8; 32] {
+        sha256::Hash::hash(&serialize(&psbt.inner().unsigned_tx)).to_byte_array()
     }
 }
 
@@ -85,6 +91,15 @@ impl Amounts {
                     .any(|e| e.tx == *tx && e.amounts.as_slice() != amounts)
                     .then_some(Before::Here)
             })
+    }
+
+    /// Costs a map lookup per open vault. Whether `tx` was signed before, in an open vault's record
+    /// or noted here: what `Sign` asks when a PSBT states no amount for some input, which it
+    /// refuses for a transaction known (03 §7.4).
+    #[must_use]
+    pub fn knows(&self, tx: &[u8; 32]) -> bool {
+        self.held.iter().any(|(_, h)| h.contains_key(tx))
+            || self.pending.iter().any(|e| e.tx == *tx)
     }
 
     /// Costs a map lookup per open vault. The amounts `tx` was signed with, and where, an open
