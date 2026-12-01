@@ -192,6 +192,13 @@ impl Adapters for Desktop {
                     Answer::System(SystemAnswer::PrepareDemoSticks(made)),
                 ));
             }
+            // The desktop changes no setting of the machine.
+            Effect::Ask(id, Ask::Settings(_)) => {
+                self.ready.push_back(Event::Answer(
+                    id,
+                    Answer::Settings(Err(Failure::Unsupported)),
+                ));
+            }
             Effect::Order(Order::ToggleStick(StickId(name))) => self.toggle(name.as_str()),
             Effect::Order(Order::Exit(faraday_port::order::Exit::Reset(generation))) => {
                 if let Ok(mut g) = self.reset.lock() {
