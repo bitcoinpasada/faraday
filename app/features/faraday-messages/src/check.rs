@@ -176,7 +176,7 @@ impl StepFlow for CheckFlow {
     type Own = CheckOwn;
     type Out = Out;
     type Refusal = CheckRefusal;
-    type Answer = bool;
+    type Answer = Text;
 
     fn steps(&self) -> Steps<CheckStep> {
         Steps {
@@ -189,9 +189,10 @@ impl StepFlow for CheckFlow {
         self.at
     }
 
-    /// The pick is answered once a message is on show.
-    fn answer(&self, s: CheckStep) -> Option<bool> {
-        (s == CheckStep::Pick && self.outcome.is_some()).then_some(true)
+    /// The pick is answered once a message is on show, by the name it came under.
+    fn answer(&self, s: CheckStep) -> Option<Text> {
+        let (name, _) = self.shown()?;
+        (s == CheckStep::Pick).then(|| name.duplicate())
     }
 
     fn back_stop(&self) -> Option<CheckStep> {

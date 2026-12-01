@@ -1,6 +1,6 @@
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, Route, View, route};
 
-use crate::{CheckFlow, Messages, Msg, Out, SignFlow, State};
+use crate::{CheckFlow, Messages, Msg, Out, Page, SignFlow, State};
 
 /// Why a message is refused before `update` sees it: each flow's own refusals are noted by
 /// `route` on that flow, so none is the feature's.
@@ -16,16 +16,28 @@ impl Feature for Messages {
     fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
         let (sign, _) = <SignFlow as Feature>::start(carried, cx);
         let (check, _) = <CheckFlow as Feature>::start(carried, cx);
-        (State { sign, check }, Effects::none())
+        (
+            State {
+                page: Page::Message,
+                sign,
+                check,
+            }, Effects::none())
     }
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
-            Msg::Sign(m) => route::<SignFlow>(&mut state.sign, m, cx).lift(Msg::Sign, Route::Up),
+            Msg::Sign(m) => {
+                state.page = Page::Message;
+                route::<SignFlow>(&mut state.sign, m, cx).lift(Msg::Sign, Route::Up)
+            }
             Msg::Check(m) => {
+                state.page = Page::CheckMessage;
                 route::<CheckFlow>(&mut state.check, m, cx).lift(Msg::Check, Route::Up)
             }
-            Msg::Press(press) => match press {},
+            Msg::Show(page) => {
+                state.page = page;
+                Effects::none()
+            }
         }
     }
 

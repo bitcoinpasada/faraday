@@ -1,0 +1,19 @@
+//! Faraday's English words for signing and checking messages, beside the lines `common.rs`
+//! already holds for them.
+
+macro_rules! words_messages {
+    ([$next:ident $($rest:ident)*] $($acc:tt)*) => {
+        $next! {
+            [$($rest)*]
+            $($acc)*
+    /// The Format card's BIP-322 choice.
+    messages_bip_322: "BIP-322",
+    /// The Format card's BIP-137 choice.
+    messages_bip_137: "BIP-137",
+    /// Button on the Address card: the address one before.
+    messages_previous_address: "Previous address",
+    /// Button on the Address card: the address one after.
+    messages_next_address: "Next address",
+        }
+    };
+}

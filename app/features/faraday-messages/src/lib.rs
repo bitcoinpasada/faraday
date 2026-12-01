@@ -20,6 +20,8 @@ mod sign;
 mod state;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_screens;
 mod update;
 
 use faraday_kernel::{CarryName, JobKind, Public};
@@ -29,7 +31,7 @@ pub use check::{
     CheckFlow, CheckOwn, CheckRefusal, CheckStep, Found, Outcome, Report, Verdict, Why,
 };
 pub use model::Model;
-pub use msg::{Msg, Out, Press};
+pub use msg::{CheckPress, Msg, Out, Press, SignPress};
 pub use sign::{Format, SignAnswer, SignFlow, SignOwn, SignRefusal, SignStep};
 pub use state::State;
 pub use update::Refusal;

@@ -13,9 +13,9 @@ use faraday_testkit::{kits, test_seeds};
 use crate::{CheckFlow, CheckOwn, Format, Outcome, SignFlow, SignOwn, SignRefusal, Verdict, Why};
 
 /// A session with keys, wallets and held keys, which the test view's own does not give.
-struct Session {
-    keys: Keys,
-    wallets: Vec<WalletView>,
+pub(crate) struct Session {
+    pub(crate) keys: Keys,
+    pub(crate) wallets: Vec<WalletView>,
     held: Vec<(KeyId, Fingerprint, Text)>,
     waiting: Vec<WaitingItem>,
 }
@@ -58,12 +58,12 @@ impl session::Read for Session {
 }
 
 const SAVINGS: u32 = 0;
-const SPENDING: u32 = 1;
-const NESTED: u32 = 2;
+pub(crate) const SPENDING: u32 = 1;
+pub(crate) const NESTED: u32 = 2;
 
 /// The test wallets on testnet: Savings (2 of 3), Spending (native SegWit over test seed 1) and
 /// a nested SegWit one over the same key. Key one is loaded unless `loaded` is empty.
-fn session(loaded: &[usize], held: bool) -> Session {
+pub(crate) fn session(loaded: &[usize], held: bool) -> Session {
     let c = test_compute();
     let mut keys = Keys::on(Network::Testnet);
     let mut fingerprints = Vec::new();
@@ -109,16 +109,16 @@ fn session(loaded: &[usize], held: bool) -> Session {
 }
 
 /// The key of test seed 1 is the one the Spending wallet is over.
-const OF_SPENDING: usize = 0;
+pub(crate) const OF_SPENDING: usize = 0;
 
-fn with_cx<R>(s: &Session, f: impl FnOnce(&Ctx<'_>) -> R) -> R {
+pub(crate) fn with_cx<R>(s: &Session, f: impl FnOnce(&Ctx<'_>) -> R) -> R {
     let tv = TestView::demo();
     let mut cx = tv.ctx();
     cx.view.session = s;
     f(&cx)
 }
 
-fn wallet(n: u32) -> WalletId {
+pub(crate) fn wallet(n: u32) -> WalletId {
     WalletId::minted(n)
 }
 
@@ -240,7 +240,7 @@ const TREZOR_ADDRESS: &str = "bc1qannfxke2tfd4l7vhepehpvt05y83v3qsf6nfkk";
 const TREZOR_MESSAGE: &str = "This is an example of a signed message.";
 const TREZOR_SIGNATURE_HEX: &str = "28b55d7600d9e9a7e2a49155ddf3cfdb8e796c207faab833010fa41fb7828889bc47cf62348a7aaa0923c0832a589fab541e8f12eb54fb711c90e2307f0f66b194";
 
-fn trezor(message: &str) -> Text {
+pub(crate) fn trezor(message: &str) -> Text {
     let bytes = faraday_crypto::hex::decode_exact::<65>(TREZOR_SIGNATURE_HEX).unwrap_or([0; 65]);
     faraday_psbt::message::signed_text(
         TREZOR_ADDRESS,
@@ -383,6 +383,7 @@ fn a_lock_empties_the_message_and_the_check() {
     let s = session(&[OF_SPENDING], false);
     with_cx(&s, |cx| {
         let mut state = crate::State {
+            page: crate::Page::Message,
             sign: <SignFlow as faraday_kernel::Feature>::start(
                 &mut faraday_kernel::Carried::empty(),
                 cx,

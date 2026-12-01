@@ -1,18 +1,22 @@
 use faraday_kernel::{Ending, FlowMsg, Message, ScanFor, WalletId};
-use faraday_present::Pressed;
+use faraday_present::{PressOf, Pressed};
 
-use crate::{CheckOwn, CheckStep, Page, SignOwn, SignStep};
+use crate::{CheckFlow, CheckOwn, CheckStep, Format, Page, SignFlow, SignOwn, SignStep};
 
 #[derive(Message)]
 pub enum Msg {
     Sign(FlowMsg<SignStep, SignOwn>),
     Check(FlowMsg<CheckStep, CheckOwn>),
-    Press(Press),
+    /// Show a page of the feature: its flow stands as it was left.
+    Show(Page),
 }
 
 impl From<Press> for Msg {
     fn from(press: Press) -> Msg {
-        match press {}
+        match press {
+            Press::Sign(p) => Msg::Sign(p.into()),
+            Press::Check(p) => Msg::Check(p.into()),
+        }
     }
 }
 
@@ -35,6 +39,53 @@ impl From<Ending> for Out {
     }
 }
 
-/// What a press on this feature's page sends. The screens are not built.
+/// What a press on Sign a message's own controls sends.
 #[derive(Clone, PartialEq, Pressed)]
-pub enum Press {}
+pub enum SignPress {
+    /// A wallet's row.
+    Wallet(WalletId),
+    /// The receive address one before or after.
+    Index(i8),
+    Scan,
+    Format(Format),
+    Sign,
+    Another,
+}
+
+impl From<SignPress> for SignOwn {
+    fn from(press: SignPress) -> SignOwn {
+        match press {
+            SignPress::Wallet(id) => SignOwn::Wallet(id),
+            SignPress::Index(by) => SignOwn::Index(by),
+            SignPress::Scan => SignOwn::Scan,
+            SignPress::Format(f) => SignOwn::Format(f),
+            SignPress::Sign => SignOwn::Sign,
+            SignPress::Another => SignOwn::Another,
+        }
+    }
+}
+
+/// What a press on Check a signed message's own controls sends.
+#[derive(Clone, PartialEq, Pressed)]
+pub enum CheckPress {
+    Scan,
+    Another,
+    OpenWallet,
+}
+
+impl From<CheckPress> for CheckOwn {
+    fn from(press: CheckPress) -> CheckOwn {
+        match press {
+            CheckPress::Scan => CheckOwn::Scan,
+            CheckPress::Another => CheckOwn::Another,
+            CheckPress::OpenWallet => CheckOwn::OpenWallet,
+        }
+    }
+}
+
+/// What a press on this feature's page sends: the flow shown's.
+#[derive(Clone, PartialEq, Pressed)]
+pub enum Press {
+    Sign(PressOf<SignFlow>),
+    Check(PressOf<CheckFlow>),
+}

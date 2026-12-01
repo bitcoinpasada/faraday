@@ -97,6 +97,9 @@ pub struct SignFlow {
     /// Opened from a key's details: the wallets of that key alone, by fingerprint.
     #[lock(public)]
     of_key: Option<[u8; 4]>,
+    /// The chosen wallet's name, kept for the choice line (a wallet's name is public).
+    #[lock(public)]
+    named: Text,
     /// The receive address's index.
     #[lock(public)]
     index: u32,
@@ -138,7 +141,7 @@ pub enum SignOwn {
 /// The value an answered step shows.
 #[derive(Public, PartialEq, Eq)]
 pub enum SignAnswer {
-    Wallet(WalletId),
+    Wallet(Text),
     Written(Text),
     Format(Format),
 }
@@ -190,7 +193,7 @@ pub(crate) fn offered(view: &View<'_>) -> Vec<WalletId> {
 }
 
 /// What a wallet pick is refused for (`screens/message.rs:134-152`).
-fn pick(view: &View<'_>, id: WalletId) -> Option<SignRefusal> {
+pub(crate) fn pick(view: &View<'_>, id: WalletId) -> Option<SignRefusal> {
     let Some(w) = view.session.wallet(id) else {
         return Some(SignRefusal::NoSuchWallet);
     };
@@ -235,6 +238,7 @@ impl SignFlow {
             done: [false; 4],
             wallet: None,
             of_key: None,
+            named: Text::default(),
             index: 0,
             text: Text::default(),
             format: Format::Bip322,
@@ -248,6 +252,14 @@ impl SignFlow {
         if let Some(n) = ORDER.into_iter().find(|n| !self.done[n.index()]) {
             self.at = n;
         }
+    }
+
+    /// Keeps the chosen wallet's name for the choice line.
+    fn name_wallet(&mut self, view: &View<'_>) {
+        self.named = match self.wallet.and_then(|id| view.session.wallet(id)) {
+            Some(w) => w.name.duplicate(),
+            None => Text::default(),
+        };
     }
 
     /// Any change before the signature drops it.
@@ -319,7 +331,7 @@ impl StepFlow for SignFlow {
 
     fn answer(&self, s: SignStep) -> Option<SignAnswer> {
         match s {
-            SignStep::Address => self.wallet.map(SignAnswer::Wallet),
+            SignStep::Address => self.wallet.map(|_| SignAnswer::Wallet(self.named.duplicate())),
             SignStep::Text => (!self.text.is_empty())
                 .then(|| SignAnswer::Written(Text::of(self.text.lines().next().unwrap_or("")))),
             SignStep::Format => {
@@ -389,6 +401,7 @@ impl StepFlow for SignFlow {
                 self.of_key = of_key;
                 let chosen = wallet.filter(|id| offered(&cx.view).contains(id));
                 self.wallet = chosen.or_else(|| offered(&cx.view).first().copied());
+                self.name_wallet(&cx.view);
                 if chosen.is_some() {
                     self.done[SignStep::Address.index()] = true;
                     self.at = SignStep::Text;
@@ -397,6 +410,7 @@ impl StepFlow for SignFlow {
             }
             SignOwn::Wallet(id) => {
                 self.wallet = Some(id);
+                self.name_wallet(&cx.view);
                 self.index = 0;
                 self.drop_signature();
                 self.fit_format(&cx.view);
@@ -424,6 +438,7 @@ impl StepFlow for SignFlow {
                 *self = SignFlow::new();
                 self.of_key = of_key;
                 self.wallet = offered(&cx.view).first().copied();
+                self.name_wallet(&cx.view);
                 self.fit_format(&cx.view);
             }
         }
