@@ -1,0 +1,206 @@
+//! The Qr sheet: a thing to show made into the codes that carry it, shown one at a time or in
+//! turn, with the format, the part size and the pace to choose (`main`'s `QrView`,
+//! `docs/QR.md`). What to show is the opener's: it holds the wallet, key or file, and hands it
+//! over as a `QrShow`; the refusals of what it may show stay with it.
+
+use faraday_kernel::Ctx;
+use faraday_qr::send::{self, Error, Format, Made, PARTS, SPEEDS, Source};
+use faraday_text::Text;
+
+/// What to show: the opener's request.
+pub struct QrShow {
+    /// What the code holds, as the title.
+    pub title: Text,
+    pub source: Source,
+    /// Whoever scans it can use it: a secret's view offers no format and is closed by a hide.
+    pub secret: bool,
+    /// A caution under the title, never in a picture.
+    pub caution: Option<Text>,
+    /// The text the code holds, shown whole under it so it can be read against the code.
+    pub whole: Option<Text>,
+    /// One static code with no choice of format, speed or size.
+    pub one_code: bool,
+}
+
+/// The view on show: its codes and the choices made. Wiped with its codes, source and text when
+/// dropped.
+pub struct QrView {
+    show: QrShow,
+    format: Format,
+    /// Index into `send::PARTS`.
+    part: usize,
+    /// Index into `send::SPEEDS`.
+    speed: usize,
+    made: Made,
+    frames: Vec<faraday_codec::qr::QrMatrix>,
+    /// When the first frame went up, from the clock the view reads.
+    since_ms: u64,
+}
+
+/// The index of the speed nearest `ms`, as the settings hold it.
+fn speed_of(ms: u32) -> usize {
+    SPEEDS.iter().position(|s| *s == u64::from(ms)).unwrap_or(0)
+}
+
+impl QrView {
+    /// Costs a QR encoding. The view as a UR in the medium part size, at the pace the settings
+    /// keep.
+    pub fn open(cx: &Ctx<'_>, show: QrShow) -> Result<QrView, Error> {
+        let format = Format::Ur;
+        let part = 1;
+        let (made, frames) = send::frames(cx.compute, &show.source, format, PARTS[part])?;
+        Ok(QrView {
+            show,
+            format,
+            part,
+            speed: speed_of(cx.view.settings.qr_frame_ms),
+            made,
+            frames,
+            since_ms: cx.view.clock.now_ms,
+        })
+    }
+
+    /// Costs a QR encoding. The same thing in another format; the view as it was when none can
+    /// be made.
+    pub fn format(&mut self, cx: &Ctx<'_>, i: usize) -> Result<(), Error> {
+        let Some(format) = self.formats().get(i).copied() else {
+            return Ok(());
+        };
+        self.remake(cx, format, self.part)
+    }
+
+    /// Costs a QR encoding. The same thing in parts of another size.
+    pub fn part_size(&mut self, cx: &Ctx<'_>, i: usize) -> Result<(), Error> {
+        if i >= PARTS.len() || self.show.one_code {
+            return Ok(());
+        }
+        self.remake(cx, self.format, i)
+    }
+
+    fn remake(&mut self, cx: &Ctx<'_>, format: Format, part: usize) -> Result<(), Error> {
+        let (made, frames) = send::frames(cx.compute, &self.show.source, format, PARTS[part])?;
+        self.format = format;
+        self.part = part;
+        self.made = made;
+        self.frames = frames;
+        self.since_ms = cx.view.clock.now_ms;
+        Ok(())
+    }
+
+    /// The pace: a frame every `SPEEDS[i]` ms. Returns the pace in ms for the settings to keep.
+    pub fn speed(&mut self, i: usize, now_ms: u64) -> Option<u32> {
+        let ms = *SPEEDS.get(i)?;
+        self.speed = i;
+        self.since_ms = now_ms;
+        u32::try_from(ms).ok()
+    }
+
+    /// The formats offered: Specter's numbered parts carry text alone; a secret's view is UR
+    /// alone; a one-code view has no choice.
+    pub fn formats(&self) -> Vec<Format> {
+        if self.show.one_code || self.show.secret {
+            return Vec::new();
+        }
+        Format::ALL
+            .into_iter()
+            .filter(|f| *f != Format::Parts || self.show.source.is_text())
+            .collect()
+    }
+
+    pub fn format_now(&self) -> Format {
+        self.format
+    }
+
+    pub fn part_now(&self) -> usize {
+        self.part
+    }
+
+    pub fn speed_now(&self) -> usize {
+        self.speed
+    }
+
+    pub fn one_code(&self) -> bool {
+        self.show.one_code
+    }
+
+    pub fn secret(&self) -> bool {
+        self.show.secret
+    }
+
+    pub fn title(&self) -> &Text {
+        &self.show.title
+    }
+
+    pub fn caution(&self) -> Option<&Text> {
+        self.show.caution.as_ref()
+    }
+
+    pub fn whole(&self) -> Option<&Text> {
+        self.show.whole.as_ref()
+    }
+
+    pub fn made(&self) -> Made {
+        self.made
+    }
+
+    pub fn count(&self) -> usize {
+        self.frames.len()
+    }
+
+    /// The frame on show at `now_ms`: each is up for the pace, in turn, the first from when the
+    /// view was made.
+    pub fn frame_at(&self, now_ms: u64) -> usize {
+        let n = self.frames.len().max(1) as u64;
+        let each = SPEEDS.get(self.speed).copied().unwrap_or(SPEEDS[0]).max(1);
+        usize::try_from((now_ms.saturating_sub(self.since_ms) / each) % n).unwrap_or(0)
+    }
+
+    pub fn code(&self, i: usize) -> Option<&faraday_codec::qr::QrMatrix> {
+        self.frames.get(i)
+    }
+}
+
+/// Why the sender made no codes, as a note holds it.
+#[derive(faraday_kernel::Public, Copy, PartialEq, Eq)]
+pub enum Fault {
+    TooLargeForBbqr,
+    Code,
+    Envelope(Enveloped),
+}
+
+/// Why a Faraday file envelope was refused.
+#[derive(faraday_kernel::Public, Copy, PartialEq, Eq)]
+pub enum Enveloped {
+    Size,
+    Kind,
+    Name,
+    TooLarge,
+    NotEnvelope,
+    NoName,
+    NoKind,
+    NoData,
+    NotBase64,
+    Mismatch,
+}
+
+impl From<Error> for Fault {
+    fn from(e: Error) -> Fault {
+        use faraday_qr::envelope::Error as E;
+        match e {
+            Error::TooLargeForBbqr => Fault::TooLargeForBbqr,
+            Error::Code => Fault::Code,
+            Error::Envelope(e) => Fault::Envelope(match e {
+                E::Size => Enveloped::Size,
+                E::Kind => Enveloped::Kind,
+                E::Name => Enveloped::Name,
+                E::TooLarge => Enveloped::TooLarge,
+                E::NotEnvelope => Enveloped::NotEnvelope,
+                E::NoName => Enveloped::NoName,
+                E::NoKind => Enveloped::NoKind,
+                E::NoData => Enveloped::NoData,
+                E::NotBase64 => Enveloped::NotBase64,
+                E::Mismatch => Enveloped::Mismatch,
+            }),
+        }
+    }
+}

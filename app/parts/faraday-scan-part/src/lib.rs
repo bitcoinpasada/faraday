@@ -2,33 +2,40 @@
 //! classification.
 //! Section 09 §4.3: `State` (fields private), `Msg`, `Press`, `update`, a `Read<'s>` view for its
 //! owner's `present`, and `AtLock` for `State`.
+//!
+//! A code the camera's decoder read comes in as `Msg::Code`; its parts (a multi-part UR, BBQr,
+//! numbered parts) are put together here, a secret the scan names is refused, a whole code is
+//! classified (`Kind`), and the owner takes what it gave (`State::take_fed`): handed on to the
+//! flow that asked for it, or put up as the read card (`State::show`) with the ways over. The
+//! part holds no wording: its refusals, notes and kinds are values the owner words.
 
-#![expect(dead_code, reason = "the fields are read once the bodies are written")]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
-use core::marker::PhantomData;
+mod card;
+mod files;
+mod key_file;
+mod kind;
+mod parts;
+mod public;
+mod secret;
+mod share;
+mod state;
+#[cfg(test)]
+mod tests;
+mod update;
+mod words;
 
-use faraday_kernel::{AtLock, Ctx, Effects, Message, Never};
-
-#[derive(AtLock)]
-pub struct State {
-    #[lock(public)]
-    skeleton: (),
-}
-
-#[derive(Message)]
-pub enum Msg {}
-
-/// What a press on this part sends; its owner's `Press` holds it.
-#[derive(Clone, PartialEq, Debug)]
-pub enum Press {}
-
-pub fn update(_state: &mut State, _msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Never> {
-    todo!()
-}
-
-/// The read view the owner's `present` maps to a kit model.
-pub struct Read<'s>(PhantomData<&'s State>);
+pub use card::{Around, Card, Fact, Gone, VaultWay, Way};
+pub use files::{LineForm, TEXT_MAX, classify, line_form};
+pub use key_file::{read_key, read_keys};
+pub use kind::{Kind, Piece, Route, asked, loads_a_key};
+pub use parts::{Progress, Which};
+pub use public::{public_kind, unknown_kind};
+pub use secret::{
+    bare_xprv, is_compact_text, message_secret_kind, on_a_word_list, secret_kind, secret_text_kind,
+};
+pub use state::{Fed, Note, Pasted, State, TOO_FINE_PASSES, TOO_FINE_TENTHS, Whole, Why};
+pub use update::{Msg, Press, Read, update};

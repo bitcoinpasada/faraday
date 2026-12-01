@@ -1,20 +1,234 @@
-use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_present::Present;
+use faraday_kernel::{Facts, Line, Refused, ScanFor, Show, View, Worded};
+use faraday_organisms::{Offered, Style};
+use faraday_present::{Present, offer};
+use faraday_qr::send::Format;
+use faraday_scan_part::{Card, Way};
+use faraday_strings::EN;
+use faraday_text::Text;
 
-use crate::{Model, Refusal, Scan, State};
+use crate::model::{CardView, Chip, Foot, QrSheet, Sheet};
+use crate::{Model, Msg, Press, QrView, Refusal, Said, Scan, State, label, way};
 
 impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Line {
-        todo!()
+        match self {
+            Refusal::StickIn => Line::Fixed(EN.read_need_no_stick),
+        }
     }
 }
 
 impl Refused for Refusal {}
 
+/// The scanner is titled for what its opener asked for.
+fn title(ask: ScanFor) -> Text {
+    if let ScanFor::Xpub(n) = ask {
+        return Text::fill(EN.scan_title_xpub, &[&Text::num(u64::from(n))]);
+    }
+    Text::of(match ask {
+        ScanFor::Psbt => EN.scan_title_psbt,
+        ScanFor::Key => EN.scan_scan_a_seedqr,
+        ScanFor::Sweep => EN.catalog_sweep_key,
+        ScanFor::Cosigner => EN.scan_title_cosigner,
+        ScanFor::Krux => EN.scan_title_krux,
+        ScanFor::Wallet => EN.scan_title_description,
+        ScanFor::Address => EN.scan_title_address,
+        ScanFor::Message => EN.message_scan_title,
+        ScanFor::Text => EN.scan_scan_your_copy,
+        ScanFor::File => EN.scan_scan_what_you,
+        ScanFor::Any => EN.scan_scan_a_qr_code,
+        // Named above, before the match: its title carries the key's number.
+        ScanFor::Xpub(_) => EN.scan_title_xpub,
+    })
+}
+
+fn stick_in(facts: &Facts) -> bool {
+    facts.sticks.attached || !facts.sticks.listed.is_empty()
+}
+
+/// The ways over, the last filled; one that loads a key is dimmed (offered with the refusal)
+/// while a stick is in.
+fn ways(state: &State, view: &View<'_>, card: &Card) -> Vec<Foot> {
+    let last = card.ways().len().saturating_sub(1);
+    card.ways()
+        .iter()
+        .enumerate()
+        .map(|(i, w)| {
+            let press = Press::Go(i);
+            Foot {
+                label: way(w, &EN),
+                style: if i == last {
+                    Style::Filled
+                } else {
+                    Style::Tonal
+                },
+                offered: offer::<Press, Scan>(state, &Msg::Press(press.clone()), press, view),
+            }
+        })
+        .collect()
+}
+
+/// The Qr sheet of the view on show: the frame its turn has come to, and the choices.
+fn qr_sheet<'s>(q: &'s QrView, view: &View<'s>) -> QrSheet<'s> {
+    let chip = |label, on, press| Chip { label, on, press };
+    let mut rows = Vec::new();
+    let formats = q.formats();
+    if !formats.is_empty() {
+        rows.push(
+            formats
+                .iter()
+                .enumerate()
+                .map(|(i, f)| {
+                    let label = match f {
+                        Format::Ur => EN.qr_ur,
+                        Format::Bbqr => EN.qr_bbqr,
+                        Format::Parts => EN.qr_parts,
+                    };
+                    chip(label, *f == q.format_now(), Press::QrFormat(i))
+                })
+                .collect(),
+        );
+    }
+    if !q.one_code() && q.count() > 1 {
+        rows.push(
+            [EN.qr_small, EN.qr_medium, EN.qr_large]
+                .into_iter()
+                .enumerate()
+                .map(|(i, l)| chip(l, i == q.part_now(), Press::QrPart(i)))
+                .collect(),
+        );
+        rows.push(
+            [EN.qr_speed_2, EN.qr_speed_3, EN.qr_speed_5]
+                .into_iter()
+                .enumerate()
+                .map(|(i, l)| chip(l, i == q.speed_now(), Press::QrSpeed(i)))
+                .collect(),
+        );
+    }
+    let at = q.frame_at(view.clock.now_ms);
+    let made = crate::made(q.made(), &EN);
+    let subtitle = if q.count() > 1 {
+        Text::fill(
+            EN.qr_frame_count,
+            &[
+                &made,
+                &Text::num(at as u64 + 1),
+                &Text::num(q.count() as u64),
+            ],
+        )
+    } else {
+        made
+    };
+    QrSheet {
+        title: q.title(),
+        subtitle,
+        caution: q.caution(),
+        tag: if q.secret() {
+            EN.qr_secret_whoever_scans
+        } else {
+            EN.qr_public_safe_to_scan
+        },
+        code: q.code(at),
+        whole: q.whole(),
+        rows,
+        done: Foot {
+            label: Text::of(EN.qr_done),
+            style: Style::Filled,
+            offered: Offered::Yes(Press::QrDone),
+        },
+    }
+}
+
 impl Present for Scan {
     type Model<'s> = Model<'s>;
 
-    fn present<'s>(_state: &'s State, _view: &View<'s>, _show: &Show<'s>) -> Model<'s> {
-        todo!()
+    fn present<'s>(state: &'s State, view: &View<'s>, _show: &Show<'s>) -> Model<'s> {
+        if let Some(q) = state.qr() {
+            return Model::Qr(Box::new(qr_sheet(q, view)));
+        }
+        let Some(ask) = state.ask else {
+            return Model::Closed;
+        };
+        let read = state.read();
+        let on = |label: &'static str, style, press: Press| Foot {
+            label: Text::of(label),
+            style,
+            offered: offer::<Press, Scan>(state, &Msg::Press(press.clone()), press, view),
+        };
+        match read.card() {
+            Some(card) => {
+                let (kind, secret) = (card.kind(), card.masked());
+                let mut foot = vec![
+                    on(EN.read_again, Style::Text, Press::Again),
+                    on(
+                        if card.filed().is_some() {
+                            EN.scan_done
+                        } else {
+                            EN.scan_cancel
+                        },
+                        Style::Outlined,
+                        Press::Cancel,
+                    ),
+                ];
+                foot.extend(ways(state, view, card));
+                Model::Scan(Box::new(Sheet {
+                    title: title(ask),
+                    state: Text::new(),
+                    parts: None,
+                    card: Some(CardView {
+                        label: EN.read_label,
+                        kind: label(kind, &EN),
+                        secret: kind.secret(),
+                        facts: card.facts().iter().map(|f| crate::fact(f, &EN)).collect(),
+                        masked: secret,
+                        mask: EN.read_text_masked,
+                        eye: match secret {
+                            Some((_, true)) => EN.tip_hide,
+                            _ => EN.tip_show,
+                        },
+                        not_kept: card.not_kept().then_some(EN.read_not_kept),
+                        stick_in: (stick_in(view.facts)
+                            && card.ways().iter().any(Way::loads_a_key))
+                        .then_some(EN.read_need_no_stick),
+                    }),
+                    foot,
+                }))
+            }
+            None => {
+                // The line inside the picture: what the scan last said, else what the camera
+                // is doing.
+                let line = match read.note() {
+                    Some(note) => crate::note(note, &EN),
+                    None if state.stream.is_none() => Text::of(EN.scan_starting_the_camera),
+                    None => Text::of(EN.scan_hold_the_code),
+                };
+                Model::Scan(Box::new(Sheet {
+                    title: title(ask),
+                    state: line,
+                    parts: read.parts_read(),
+                    card: None,
+                    foot: {
+                        let mut foot = Vec::new();
+                        // Paste only where the shell has a clipboard.
+                        if state.pastes() && view.facts.abilities.clipboard {
+                            foot.push(on(EN.scan_paste, Style::Outlined, Press::Paste));
+                        }
+                        foot.push(on(EN.scan_cancel, Style::Outlined, Press::Cancel));
+                        foot
+                    },
+                }))
+            }
+        }
+    }
+}
+
+impl Worded for Said {
+    fn words(&self, _show: &Show<'_>) -> Line {
+        match self {
+            Said::Cannot(fault) => {
+                let why = crate::words::cannot(*fault, &EN);
+                Line::Filled(Text::fill(EN.open_qr_cannot_make, &[why]))
+            }
+            Said::NothingToPaste => Line::Filled(Text::of(EN.pasted_nothing)),
+        }
     }
 }

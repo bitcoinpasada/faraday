@@ -1,0 +1,683 @@
+//! The scan feature: what a code read in the scan's stream does, and what a late or foreign one
+//! does not.
+
+use faraday_app_test::{TestView, seen};
+use faraday_kernel::{AtLock, Carried, Feature, ScanFor, route};
+use faraday_port::AskId;
+use faraday_port::bytes::Bytes;
+use faraday_text::secret::SecretText;
+
+use faraday_present::Present;
+
+use crate::{Model, Msg, Out, Press, Scan, State};
+
+/// BIP 93's test vector 2, a codex32 share.
+const CODEX32_SHARE: &str = "ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm";
+const WIF: &str = "KwDiBf89QgGbjEhKnhXJuH7LrciVrZi3qYjgd9M7rFU73sVHnoWn";
+const XPUB: &str = "xpub661MyMwAqRbcFtXgS5sYJABqqG9YLmC4Q1Rdap9gSE8NqtwybGhePY2gZ29ESFjqJoCu1Rupje8YtGqsefD265TMg7usUDFdp6W1EGMcet8";
+const HEX_LINE: &str = "abababababababababababababababababababababababababababababababab";
+const OTPAUTH: &str = "otpauth://totp/Mail:me?secret=JBSWY3DPEHPK3PXP&issuer=Mail";
+
+const WORDS: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon \
+                     abandon abandon about";
+
+fn stream(n: u32) -> AskId {
+    AskId { generation: 1, n }
+}
+
+fn code(text: &str) -> Bytes {
+    Bytes::new(text.as_bytes().to_vec())
+}
+
+fn started(view: &TestView) -> State {
+    let cx = view.ctx();
+    let mut carried = Carried::empty();
+    <Scan as Feature>::start(&mut carried, &cx).0
+}
+
+fn send(state: &mut State, view: &TestView, msg: Msg) -> Vec<Out> {
+    let cx = view.ctx();
+    seen(route::<Scan>(state, msg, &cx)).outs
+}
+
+fn read_text(outs: &[Out]) -> Option<&str> {
+    outs.iter().find_map(|o| match o {
+        Out::Read(t) => Some(t.as_str()),
+        Out::Camera(_) | Out::Code(..) | Out::Way(_) => None,
+    })
+}
+
+/// Invariant: A code of the stream the scan reads is taken: a seed read for a key scan goes to the asker as text and the camera goes off; a code of any other stream, one that comes before the camera named its stream and one after the scan has ended is dropped and says nothing.
+/// Regression: A late code of an earlier stream answers a scan that has since been asked again, or a code after the scan ended reaches the asker.
+/// Owner: app
+#[test]
+fn a_code_is_taken_only_from_the_stream_the_scan_reads() {
+    let view = TestView::device().with_selftest_passed();
+    let mut s = started(&view);
+    let outs = send(&mut s, &view, Msg::Ask(ScanFor::Key));
+    assert!(matches!(outs.as_slice(), [Out::Camera(true)]));
+    // The camera has not named its stream yet.
+    assert!(
+        send(
+            &mut s,
+            &view,
+            Msg::Code {
+                stream: stream(1),
+                code: code(WORDS)
+            }
+        )
+        .is_empty()
+    );
+    let _ = send(&mut s, &view, Msg::Streaming(stream(2)));
+    // Another stream's code is dropped.
+    assert!(
+        send(
+            &mut s,
+            &view,
+            Msg::Code {
+                stream: stream(1),
+                code: code(WORDS)
+            }
+        )
+        .is_empty()
+    );
+    let outs = send(
+        &mut s,
+        &view,
+        Msg::Code {
+            stream: stream(2),
+            code: code(WORDS),
+        },
+    );
+    assert_eq!(read_text(&outs), Some(WORDS));
+    assert!(outs.iter().any(|o| matches!(o, Out::Camera(false))));
+    // The scan is over: the same stream's next code is late.
+    assert!(
+        send(
+            &mut s,
+            &view,
+            Msg::Code {
+                stream: stream(2),
+                code: code(WORDS)
+            }
+        )
+        .is_empty()
+    );
+}
+
+/// Invariant: A scan asked again after an earlier one starts from nothing: the earlier scan's stream is forgotten, so its code is dropped.
+/// Regression: A code of the first scan's stream is taken by the scan asked for next.
+/// Owner: app
+#[test]
+fn a_scan_asked_again_forgets_the_stream_of_the_one_before() {
+    let view = TestView::device().with_selftest_passed();
+    let mut s = started(&view);
+    let _ = send(&mut s, &view, Msg::Ask(ScanFor::Key));
+    let _ = send(&mut s, &view, Msg::Streaming(stream(1)));
+    let _ = send(&mut s, &view, Msg::Ask(ScanFor::Key));
+    assert!(
+        send(
+            &mut s,
+            &view,
+            Msg::Code {
+                stream: stream(1),
+                code: code(WORDS)
+            }
+        )
+        .is_empty()
+    );
+}
+
+/// Invariant: A code the scan names a secret and does not take (a seed read for a file) leaves the camera on and sends nothing up; a code the ask does not take is shown as a card with the camera off, and a lock drops the card with the code on it.
+/// Regression: A seed read for a file reaches the asker, or a card with a seed on it survives a lock.
+/// Owner: app
+#[test]
+fn a_code_the_ask_does_not_take_is_refused_or_carded_and_a_lock_drops_it() {
+    let view = TestView::device().with_selftest_passed();
+    let mut s = started(&view);
+    let _ = send(&mut s, &view, Msg::Ask(ScanFor::File));
+    let _ = send(&mut s, &view, Msg::Streaming(stream(1)));
+    let outs = send(
+        &mut s,
+        &view,
+        Msg::Code {
+            stream: stream(1),
+            code: code(WORDS),
+        },
+    );
+    assert!(outs.is_empty());
+    assert!(s.read().note().is_some());
+    // A PSBT scan reading a plain note: not taken, so the card stands in the picture's place.
+    let _ = send(&mut s, &view, Msg::Ask(ScanFor::Psbt));
+    let _ = send(&mut s, &view, Msg::Streaming(stream(2)));
+    let outs = send(
+        &mut s,
+        &view,
+        Msg::Code {
+            stream: stream(2),
+            code: code("a note, not a PSBT"),
+        },
+    );
+    assert!(matches!(outs.as_slice(), [Out::Camera(false)]));
+    assert!(s.read().card().is_some());
+    assert!(s.holds().typed);
+    s.at_lock();
+    assert!(s.read().card().is_none());
+    assert!(!s.open());
+}
+
+/// Invariant: What a person sees of the text the decoder read through the old route is unchanged: the camera goes off and the text goes up.
+/// Regression: The parent that asked for a scan is never answered.
+/// Owner: app
+#[test]
+fn read_text_goes_up_and_the_camera_goes_off() {
+    let view = TestView::device();
+    let mut s = started(&view);
+    let _ = send(&mut s, &view, Msg::Ask(ScanFor::Text));
+    let outs = send(&mut s, &view, Msg::Read(SecretText::of("abc")));
+    assert_eq!(read_text(&outs), Some("abc"));
+    assert!(outs.iter().any(|o| matches!(o, Out::Camera(false))));
+}
+
+const PSBT_V2: &str = "70736274ff01020402000000010401010105010201fb040200000000010e200b0ad921419c1c8719735d72dc739f9ea9e0638d1fe4c1eef0f9944084815fc8010f0400000000000103080008af2f000000000104160014c430f64c4756da310dbd1a085572ef299926272c000103088bbdeb0b0000000001041600144dd193ac964a56ac1b9e1cca8454fe2f474f851300";
+
+fn unhex(hex: &str) -> Vec<u8> {
+    (0..hex.len())
+        .step_by(2)
+        .filter_map(|i| u8::from_str_radix(hex.get(i..i + 2)?, 16).ok())
+        .collect()
+}
+
+/// A scan for `ask` that read `text` and stands on the card.
+fn carded(view: &TestView, ask: ScanFor, text: &str) -> State {
+    let mut s = started(view);
+    let _ = send(&mut s, view, Msg::Ask(ask));
+    let _ = send(&mut s, view, Msg::Streaming(stream(1)));
+    let outs = send(
+        &mut s,
+        view,
+        Msg::Code {
+            stream: stream(1),
+            code: code(text),
+        },
+    );
+    assert!(matches!(outs.as_slice(), [Out::Camera(false)]));
+    s
+}
+
+/// Invariant: A whole code the ask takes that is no UTF-8, a PSBT in its binary form, goes up as its bytes and what it is, and the camera goes off; it is not shown as a card.
+/// Regression: A raw binary PSBT or Krux code is shown as a card, or dropped, because only text goes up.
+/// Owner: app
+#[test]
+fn a_whole_code_that_is_no_utf_8_goes_up_as_its_bytes() {
+    let view = TestView::device().with_selftest_passed();
+    let mut s = started(&view);
+    let _ = send(&mut s, &view, Msg::Ask(ScanFor::Psbt));
+    let _ = send(&mut s, &view, Msg::Streaming(stream(1)));
+    let raw = unhex(PSBT_V2);
+    assert!(core::str::from_utf8(&raw).is_err());
+    let outs = send(
+        &mut s,
+        &view,
+        Msg::Code {
+            stream: stream(1),
+            code: Bytes::new(raw.clone()),
+        },
+    );
+    let [Out::Camera(false), Out::Code(kind, bytes)] = outs.as_slice() else {
+        panic!("not the camera off and the code: {}", outs.len());
+    };
+    assert_eq!(*kind, faraday_scan_part::Kind::Psbt);
+    assert_eq!(bytes.expose(), &raw);
+    assert!(!s.open());
+}
+
+/// Invariant: A way over taken from the read card goes up with the code and ends the scan, and nothing of the code stays in the scan's state; Scan again turns the camera on afresh and forgets the stream; Cancel ends the scan with the camera off; while a stick is in, Scan again is refused and says why.
+/// Regression: A press on the card does nothing, the code stays held after a way, or Scan again keeps the first scan's stream.
+/// Owner: app
+#[test]
+fn the_cards_presses_take_a_way_scan_again_or_end_the_scan() {
+    let view = TestView::device().with_selftest_passed();
+    // A way over.
+    let mut s = carded(&view, ScanFor::Psbt, "a note, not a PSBT");
+    let outs = send(&mut s, &view, Msg::Press(Press::Go(0)));
+    assert!(matches!(outs.as_slice(), [Out::Way(_)]));
+    assert!(!s.open());
+    assert!(s.read().card().is_none());
+    // A share read for a PSBT scan is a secret: after its way nothing of it is held.
+    let mut s = carded(&view, ScanFor::Psbt, CODEX32_SHARE);
+    assert!(s.holds().typed);
+    let outs = send(&mut s, &view, Msg::Press(Press::Go(0)));
+    assert!(matches!(outs.as_slice(), [Out::Way(_)]));
+    assert!(!s.holds().typed);
+    // Scan again.
+    let mut s = carded(&view, ScanFor::Psbt, "a note, not a PSBT");
+    let outs = send(&mut s, &view, Msg::Press(Press::Again));
+    assert!(matches!(outs.as_slice(), [Out::Camera(true)]));
+    assert!(s.open() && s.read().card().is_none());
+    assert!(
+        send(
+            &mut s,
+            &view,
+            Msg::Code {
+                stream: stream(1),
+                code: code("a note, not a PSBT")
+            }
+        )
+        .is_empty()
+    );
+    // Cancel.
+    let mut s = carded(&view, ScanFor::Psbt, "a note, not a PSBT");
+    let outs = send(&mut s, &view, Msg::Press(Press::Cancel));
+    assert!(matches!(outs.as_slice(), [Out::Camera(false)]));
+    assert!(!s.open() && s.read().card().is_none());
+    // A stick in the way of Scan again.
+    let stuck = TestView::device()
+        .with_selftest_passed()
+        .with_stick_attached();
+    let s = carded(&view, ScanFor::Psbt, "a note, not a PSBT");
+    let cx = stuck.ctx();
+    assert!(<Scan as Feature>::refuses(&s, &Msg::Press(Press::Again), &cx.view).is_some());
+    assert!(<Scan as Feature>::refuses(&s, &Msg::Press(Press::Go(0)), &cx.view).is_none());
+}
+
+/// Invariant: Paste asks the clipboard and reads its answer as a code of the scan; the answer of an earlier Paste, and one that comes after the scan ended, is dropped.
+/// Regression: A late clipboard answer is taken by a scan it was not asked for.
+/// Owner: app
+#[test]
+fn paste_asks_the_clipboard_and_takes_only_its_own_answer() {
+    let demo = TestView::demo().with_selftest_passed();
+    let cx = demo.ctx();
+    let ask = |state: &mut State, press: Press| seen(route::<Scan>(state, Msg::Press(press), &cx));
+    // Each Paste asks again; an answer of the earlier ask is late while the scan is still open,
+    // the answer of the later one is taken.
+    let mut s = started(&demo);
+    let _ = send(&mut s, &demo, Msg::Ask(ScanFor::Key));
+    assert!(foot_presses(&s, &demo).contains(&Press::Paste));
+    let mut first = ask(&mut s, Press::Paste);
+    let mut second = ask(&mut s, Press::Paste);
+    assert_eq!((first.asks.len(), second.asks.len()), (1, 1));
+    let answered = |fx: &mut faraday_app_test::Seen<Msg, Out>| {
+        faraday_app_test::answer(
+            fx.asks.remove(0),
+            faraday_port::Answer::Clipboard(Ok(SecretText::of(WORDS))),
+        )
+    };
+    let early = answered(&mut first);
+    let later = answered(&mut second);
+    assert!(send(&mut s, &demo, early).is_empty());
+    assert!(s.open());
+    let outs = send(&mut s, &demo, later);
+    assert_eq!(read_text(&outs), Some(WORDS));
+    // An answer that comes after the scan was cancelled is dropped.
+    let _ = send(&mut s, &demo, Msg::Ask(ScanFor::Key));
+    let mut third = ask(&mut s, Press::Paste);
+    let late = answered(&mut third);
+    let _ = send(&mut s, &demo, Msg::Press(Press::Cancel));
+    assert!(send(&mut s, &demo, late).is_empty());
+}
+
+fn long_text() -> faraday_text::Text {
+    faraday_text::Text::of(&"wsh(sortedmulti(2,[73c5da0a/48h/0h/0h/2h]xpub661MyMwAqRbcFtXgS5sYJABqqG9YLmC4Q1Rdap9gSE8NqtwybGhePY2gZ29ESFjqJoCu1Rupje8YtGqsefD265TMg7usUDFdp6W1EGMcet8)) ".repeat(20))
+}
+
+fn shown(title: &str, text: faraday_text::Text, secret: bool) -> crate::QrShow {
+    crate::QrShow {
+        title: faraday_text::Text::of(title),
+        source: faraday_qr::send::Source::Text(text),
+        secret,
+        caution: None,
+        whole: None,
+        one_code: false,
+    }
+}
+
+/// Invariant: A long text is shown as codes in turn, each up for the pace the settings keep; choosing the pace puts the frames on that pace and asks the settings to keep it; a larger part size makes fewer frames; numbered parts are offered for text and a secret's view offers no format.
+/// Regression: The animation stays on its first code, a pace chosen is lost, or a secret's view offers a format that shows it in the clear.
+/// Owner: app
+#[test]
+fn a_long_text_is_shown_in_turn_at_the_pace_chosen() {
+    let view = TestView::device().with_selftest_passed().with_now(10_000);
+    let mut s = started(&view);
+    let cx = view.ctx();
+    let _ = <Scan as Feature>::update(
+        &mut s,
+        Msg::Show(shown("Descriptor", long_text(), false)),
+        &cx,
+    );
+    let q = s.qr().expect("the view is on show");
+    let n = q.count();
+    assert!(n > 1);
+    // The settings' pace is 500 ms: the second code is up from 500 ms on.
+    assert_eq!(q.frame_at(10_000), 0);
+    assert_eq!(q.frame_at(10_499), 0);
+    assert_eq!(q.frame_at(10_500), 1);
+    assert_eq!(q.formats().len(), 3);
+    // The 5 a second pace is 200 ms a frame, and the settings are asked to keep it.
+    let fx = seen(<Scan as Feature>::update(
+        &mut s,
+        Msg::Press(Press::QrSpeed(2)),
+        &cx,
+    ));
+    assert_eq!(fx.changes.len(), 1);
+    assert_eq!(s.qr().map(|q| q.frame_at(10_200)), Some(1));
+    // A larger part size makes fewer frames.
+    let _ = send(&mut s, &view, Msg::Press(Press::QrPart(2)));
+    assert!(s.qr().is_some_and(|q| q.count() < n));
+    // A secret's view offers no format.
+    let _ = <Scan as Feature>::update(&mut s, Msg::Show(shown("Key", long_text(), true)), &cx);
+    assert!(s.qr().is_some_and(|q| q.formats().is_empty()));
+}
+
+/// Invariant: A secret's code goes off the screen with the idle warning and with a lock; a public one stays through the warning and goes with a lock; Done puts it away.
+/// Regression: A secret's code stays on the screen after the idle warning hid secrets, or after a lock.
+/// Owner: app
+#[test]
+fn a_secrets_code_goes_with_the_idle_warning_and_every_code_with_a_lock() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut s = started(&view);
+    let _ = <Scan as Feature>::update(&mut s, Msg::Show(shown("Key", long_text(), true)), &cx);
+    s.hide();
+    assert!(s.qr().is_none());
+    let _ = <Scan as Feature>::update(&mut s, Msg::Show(shown("Key", long_text(), false)), &cx);
+    s.hide();
+    assert!(s.qr().is_some());
+    s.at_lock();
+    assert!(s.qr().is_none());
+    let _ = <Scan as Feature>::update(&mut s, Msg::Show(shown("Key", long_text(), false)), &cx);
+    let _ = send(&mut s, &view, Msg::Press(Press::QrDone));
+    assert!(s.qr().is_none());
+}
+
+/// The foot's presses of the scan on show, or none while no sheet is.
+fn foot_presses(s: &State, view: &TestView) -> Vec<Press> {
+    view.showing(|v, show| match <Scan as Present>::present(s, v, show) {
+        Model::Scan(sheet) => sheet
+            .foot
+            .iter()
+            .filter_map(|f| match &f.offered {
+                faraday_organisms::Offered::Yes(p) => Some(p.clone()),
+                _ => None,
+            })
+            .collect(),
+        Model::Closed | Model::Qr(_) => Vec::new(),
+    })
+}
+
+/// Invariant: Paste is drawn on a scan only where the shell has a clipboard and the scan is not a copy check (Check my copy compares what the camera reads); every other ask draws it.
+/// Regression: Paste is drawn on the copy check's scan, or on a shell with no clipboard, where `main` drew none. The vault entry's, Krux code's and GPG paperkey's scans, where `main` drew none, draw it until the asker says which scan it is (the manifest's Open line).
+/// Owner: app
+#[test]
+fn paste_is_drawn_only_where_main_drew_it() {
+    let demo = TestView::demo().with_selftest_passed();
+    for ask in [
+        ScanFor::Psbt,
+        ScanFor::Key,
+        ScanFor::Wallet,
+        ScanFor::Address,
+        ScanFor::Message,
+        ScanFor::File,
+        ScanFor::Any,
+    ] {
+        let mut s = started(&demo);
+        let _ = send(&mut s, &demo, Msg::Ask(ask));
+        assert!(foot_presses(&s, &demo).contains(&Press::Paste), "{ask:?}");
+    }
+    let mut s = started(&demo);
+    let _ = send(&mut s, &demo, Msg::Ask(ScanFor::Text));
+    assert!(!foot_presses(&s, &demo).contains(&Press::Paste));
+    let device = TestView::device().with_selftest_passed();
+    let mut s = started(&device);
+    let _ = send(&mut s, &device, Msg::Ask(ScanFor::Any));
+    assert!(!foot_presses(&s, &device).contains(&Press::Paste));
+}
+
+/// Invariant: Pasting nothing says "Nothing to paste" once, as a note that goes with its time, and the scan's own line does not keep it.
+/// Regression: The words stay under the picture until the next code, where `main` showed them a short while.
+/// Owner: app
+#[test]
+fn nothing_to_paste_is_a_note_and_not_a_kept_line() {
+    let demo = TestView::demo().with_selftest_passed();
+    let cx = demo.ctx();
+    let mut s = started(&demo);
+    let _ = send(&mut s, &demo, Msg::Ask(ScanFor::Key));
+    let mut fx = seen(<Scan as Feature>::update(
+        &mut s,
+        Msg::Press(Press::Paste),
+        &cx,
+    ));
+    let msg = faraday_app_test::answer(
+        fx.asks.remove(0),
+        faraday_port::Answer::Clipboard(Ok(SecretText::of("  "))),
+    );
+    let fx = seen(<Scan as Feature>::update(&mut s, msg, &cx));
+    assert_eq!(fx.notes.len(), 1);
+    assert!(s.read().note().is_none());
+    assert!(s.open());
+}
+
+/// Invariant: The read card names a secret kind in the warning tone and a public kind plainly.
+/// Regression: A codex32 share read is drawn as a plain fact, like an address, so nothing on the card warns that it is a secret.
+/// Owner: app
+#[test]
+fn a_secret_kind_on_the_card_is_in_the_warning_tone() {
+    let view = TestView::device().with_selftest_passed();
+    let tone = |ask: ScanFor, text: &str| {
+        let s = carded(&view, ask, text);
+        view.showing(|v, show| match <Scan as Present>::present(&s, v, show) {
+            Model::Scan(sheet) => sheet.card.map(|c| c.secret),
+            Model::Closed | Model::Qr(_) => None,
+        })
+    };
+    assert_eq!(tone(ScanFor::Psbt, CODEX32_SHARE), Some(true));
+    assert_eq!(tone(ScanFor::Psbt, "a note, not a PSBT"), Some(false));
+}
+
+/// Invariant: A scan for a file takes no secret: a setup code is carded with its ways and nothing goes up; a code for a key scan with a stick in is refused with its line, the camera stays on and nothing goes up.
+/// Regression: A setup code read for a file reaches the asker, or a seed is carried into a key scan while a stick is in.
+/// Owner: app
+#[test]
+fn a_file_scan_cards_a_setup_code_and_a_key_scan_waits_for_the_stick() {
+    let view = TestView::device().with_selftest_passed();
+    let s = carded(&view, ScanFor::File, OTPAUTH);
+    assert!(s.read().card().is_some_and(|c| !c.ways().is_empty()));
+    let stuck = TestView::device()
+        .with_selftest_passed()
+        .with_stick_attached();
+    let mut s = started(&stuck);
+    let _ = send(&mut s, &stuck, Msg::Ask(ScanFor::Key));
+    let _ = send(&mut s, &stuck, Msg::Streaming(stream(1)));
+    let outs = send(
+        &mut s,
+        &stuck,
+        Msg::Code {
+            stream: stream(1),
+            code: code(WORDS),
+        },
+    );
+    assert!(outs.is_empty());
+    assert!(s.open() && s.read().card().is_none());
+    assert_eq!(
+        s.read().note(),
+        Some(&faraday_scan_part::Note::Refused(
+            faraday_scan_part::Why::StickIn
+        ))
+    );
+    assert!(!s.holds().typed);
+}
+
+/// Invariant: Sign a message's scan hands up the code's own text, white space and all, and refuses a code that is no UTF-8; the message is what was scanned.
+/// Regression: A code holding "hello" and a line end is signed as "hello", or a binary code is signed as its lossy text.
+/// Owner: app
+#[test]
+fn the_message_scan_hands_up_the_codes_own_text() {
+    let view = TestView::device().with_selftest_passed();
+    let mut s = started(&view);
+    let _ = send(&mut s, &view, Msg::Ask(ScanFor::Message));
+    let _ = send(&mut s, &view, Msg::Streaming(stream(1)));
+    let sent = |s: &mut State, bytes: &[u8]| {
+        send(
+            s,
+            &view,
+            Msg::Code {
+                stream: stream(1),
+                code: Bytes::new(bytes.to_vec()),
+            },
+        )
+    };
+    assert!(sent(&mut s, &[0x68, 0xff, 0x69]).is_empty());
+    assert!(s.open());
+    let outs = sent(&mut s, b"hello\n");
+    assert_eq!(read_text(&outs), Some("hello\n"));
+}
+
+/// Invariant: Restore's key slot scan is titled with the number of the key it reads.
+/// Regression: The title shows the unfilled "{}" of its words.
+/// Owner: app
+#[test]
+fn a_key_slot_scan_is_titled_with_its_number() {
+    let view = TestView::device().with_selftest_passed();
+    let mut s = started(&view);
+    let _ = send(&mut s, &view, Msg::Ask(ScanFor::Xpub(2)));
+    let title = view.showing(|v, show| match <Scan as Present>::present(&s, v, show) {
+        Model::Scan(sheet) => sheet.title.as_str().to_string(),
+        Model::Closed | Model::Qr(_) => String::new(),
+    });
+    assert!(title.contains('2') && !title.contains("{}"), "{title}");
+}
+
+/// A scan for `ask` that read `text`: what went up and whether a card stands.
+fn read_for(ask: ScanFor, text: &str) -> (Vec<Out>, bool) {
+    let view = TestView::device().with_selftest_passed();
+    let mut s = started(&view);
+    let _ = send(&mut s, &view, Msg::Ask(ask));
+    let _ = send(&mut s, &view, Msg::Streaming(stream(1)));
+    let outs = send(
+        &mut s,
+        &view,
+        Msg::Code {
+            stream: stream(1),
+            code: code(text),
+        },
+    );
+    (outs, s.read().card().is_some())
+}
+
+/// Invariant: Sweep's scan hands up a WIF and nothing else that is a secret; seed words are named and the camera stays on.
+/// Regression: Sweep's scan cards the WIF it is for, or hands seed words up to the sheet that takes a private key alone.
+/// Owner: app
+#[test]
+fn sweeps_scan_hands_up_a_wif_and_not_a_seed() {
+    let (outs, card) = read_for(ScanFor::Sweep, WIF);
+    assert_eq!(read_text(&outs), Some(WIF));
+    assert!(!card);
+    let (outs, card) = read_for(ScanFor::Sweep, WORDS);
+    assert!(outs.is_empty() && !card);
+}
+
+/// Invariant: A key slot's scan hands up an account key and a cosigner's scan hands up an account key alone; a wallet description read for a cosigner is carded.
+/// Regression: A cosigner's scan hands up a whole wallet description, as the wallet scan does.
+/// Owner: app
+#[test]
+fn a_cosigner_scan_hands_up_an_account_key_alone() {
+    let (outs, _) = read_for(ScanFor::Cosigner, XPUB);
+    assert_eq!(read_text(&outs), Some(XPUB));
+    let (outs, _) = read_for(ScanFor::Xpub(2), XPUB);
+    assert_eq!(read_text(&outs), Some(XPUB));
+    let wallet = format!("wpkh([73c5da0a/84h/0h/0h]{XPUB}/<0;1>/*)");
+    let (outs, card) = read_for(ScanFor::Cosigner, &wallet);
+    assert!(read_text(&outs).is_none() && card);
+    let (outs, _) = read_for(ScanFor::Wallet, &wallet);
+    assert_eq!(read_text(&outs), Some(wallet.as_str()));
+}
+
+/// Invariant: Sign a message's scan names a codex32 string and takes no signed message; Sweep's scan names a codex32 string and a setup code; a 64-digit hex code on a PSBT scan is carded as text, not refused as a key.
+/// Regression: A hex code is refused as a private key on a PSBT scan, a codex32 string or setup code is carded on Sweep's or Sign a message's scan, or a signed message goes up as the message.
+/// Owner: app
+#[test]
+fn a_secret_a_scan_takes_none_of_is_named_not_carded() {
+    let (outs, card) = read_for(ScanFor::Psbt, HEX_LINE);
+    assert!(outs.len() == 1 && card);
+    for text in [CODEX32_SHARE, OTPAUTH] {
+        let (outs, card) = read_for(ScanFor::Sweep, text);
+        assert!(outs.is_empty() && !card, "{text}");
+    }
+    let (outs, card) = read_for(ScanFor::Message, CODEX32_SHARE);
+    assert!(outs.is_empty() && !card);
+    let signed = format!(
+        "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq\nH{}=\nhello",
+        "A".repeat(86)
+    );
+    let (outs, _) = read_for(ScanFor::Message, &signed);
+    assert!(read_text(&outs).is_none());
+}
+
+/// A Krux envelope: its raw bytes, which are no text.
+fn krux_envelope() -> Vec<u8> {
+    faraday_codec::kef::VERSIONS
+        .iter()
+        .find_map(|v| faraday_codec::kef::wrap(b"id", *v, 100_000, &[0xff; 64]).ok())
+        .expect("a version that fits")
+}
+
+/// Invariant: Scan a Krux code takes a Krux code alone: its text form goes up as text and its raw bytes as a code, anything else is refused with "That is not a Krux code" and the camera stays on, a code with a stick in is refused with the stick line, and Paste is not drawn.
+/// Regression: A Krux scan cards a seed or a PSBT with ways to use it, hands a code up with a stick in, or draws Paste.
+/// Owner: app
+#[test]
+fn a_krux_scan_takes_a_krux_code_and_nothing_else() {
+    let bytes = krux_envelope();
+    let text = faraday_codec::kef::encode(faraday_codec::kef::Form::Base43, &bytes).expect("text");
+    let view = TestView::device().with_selftest_passed();
+    let (outs, _) = read_for(ScanFor::Krux, &text);
+    assert_eq!(read_text(&outs), Some(text.as_str()));
+    let mut s = started(&view);
+    let _ = send(&mut s, &view, Msg::Ask(ScanFor::Krux));
+    let _ = send(&mut s, &view, Msg::Streaming(stream(1)));
+    let sent = |s: &mut State, view: &TestView, b: &[u8]| {
+        send(
+            s,
+            view,
+            Msg::Code {
+                stream: stream(1),
+                code: Bytes::new(b.to_vec()),
+            },
+        )
+    };
+    // A seed is named as one, anything else is "not a Krux code"; the camera stays on.
+    for other in [CODEX32_SHARE, WORDS, XPUB, HEX_LINE] {
+        assert!(sent(&mut s, &view, other.as_bytes()).is_empty());
+        assert!(s.open() && s.read().card().is_none());
+        assert!(matches!(
+            s.read().note(),
+            Some(faraday_scan_part::Note::Refused(
+                faraday_scan_part::Why::NotKrux | faraday_scan_part::Why::Secret(_)
+            ))
+        ));
+    }
+    let _ = sent(&mut s, &view, XPUB.as_bytes());
+    assert_eq!(
+        s.read().note(),
+        Some(&faraday_scan_part::Note::Refused(
+            faraday_scan_part::Why::NotKrux
+        ))
+    );
+    let outs = sent(&mut s, &view, &bytes);
+    assert!(
+        matches!(outs.as_slice(), [Out::Camera(false), Out::Code(kind, _)] if *kind == faraday_scan_part::Kind::Kef)
+    );
+    let stuck = TestView::device()
+        .with_selftest_passed()
+        .with_stick_attached();
+    let mut s = started(&stuck);
+    let _ = send(&mut s, &stuck, Msg::Ask(ScanFor::Krux));
+    let _ = send(&mut s, &stuck, Msg::Streaming(stream(1)));
+    assert!(sent(&mut s, &stuck, text.as_bytes()).is_empty());
+    assert_eq!(
+        s.read().note(),
+        Some(&faraday_scan_part::Note::Refused(
+            faraday_scan_part::Why::StickIn
+        ))
+    );
+    assert!(!s.pastes());
+}

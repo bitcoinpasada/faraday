@@ -1,13 +1,13 @@
 //! What a text holds that may not leave the device or be compared: a
 //! secret (F236). The device's own classifier, reused: the whole text is
-//! put through [`scan::secret_kind`] and read as a file, and so is
+//! put through [`faraday_scan_part::secret_kind`] and read as a file, and so is
 //! every part of it a secret can hide in (a token, a run of digits, a run
 //! of words, an armoured key). Transfer's Send text refuses what it finds,
 //! and so does My seed makes my wallet's Compare with the wallet app's.
 
-use crate::files::{self, LineForm};
+use faraday_scan_part::{Kind, LineForm, classify, line_form};
+
 use crate::kind::{Exposure, SecretKind, exposure};
-use crate::scan;
 use faraday_bip::bip39::Language;
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::FileKind;
@@ -37,7 +37,7 @@ pub enum TextCheck {
 }
 
 /// Costs a classification of the whole text as a file and, per part of
-/// it, what `scan::secret_kind` costs: a checksum or a parse for a
+/// it, what `faraday_scan_part::secret_kind` costs: a checksum or a parse for a
 /// part that can be a secret, a lookup for each word. What is refused in
 /// `text`: the device's classifier on the whole and on every part a secret
 /// can hide in, a part of the shape of a key whether or not its checksum
@@ -53,17 +53,17 @@ pub fn check(c: &Compute, text: &str) -> TextCheck {
     }
     let cleaned = without_invisible(t);
     let t = cleaned.as_deref().unwrap_or(t).trim();
-    if let Some(kind) = scan::secret_kind(c, t.as_bytes()) {
+    if let Some(kind) = named(faraday_scan_part::secret_kind(c, t.as_bytes())) {
         // A key among other words is found in the text, not the text.
         if kind == SecretKind::Xprv && t.split_whitespace().nth(1).is_some() {
             return TextCheck::Inside(kind);
         }
         return TextCheck::Secret(kind);
     }
-    let file = files::classify(c, "text.txt", t.as_bytes());
+    let file = classify(c, "text.txt", t.as_bytes());
     // Bare hex the Inbox lists as a hex seed is shown or refused by its
     // length below (a 64-digit hash is not refused): only a file is held.
-    let hex_line = files::line_form(c, t) == Some(LineForm::HexSeed);
+    let hex_line = line_form(c, t) == Some(LineForm::HexSeed);
     if exposure(file) == Exposure::Secret && !hex_line {
         return TextCheck::Secret(file_secret(file));
     }
@@ -89,6 +89,47 @@ fn without_invisible(t: &str) -> Option<Text> {
     } else {
         None
     }
+}
+
+/// The secret kind the scanner named, as Send text names it: the scanner's classifier is the one,
+/// so what a scan calls a secret this refuses. A kind of the scanner that is no secret cannot come
+/// from its secret classifier.
+fn named(kind: Option<Kind>) -> Option<SecretKind> {
+    Some(match kind? {
+        Kind::SeedWords => SecretKind::SeedWords,
+        Kind::SeedQr => SecretKind::SeedQr,
+        Kind::CompactSeedQr => SecretKind::CompactSeedQr,
+        Kind::Codex32Secret => SecretKind::Codex32Secret,
+        Kind::Codex32Share => SecretKind::Codex32Share,
+        Kind::Slip39Share => SecretKind::Slip39Share,
+        Kind::BadChecksum => SecretKind::BadChecksum,
+        Kind::Aezeed => SecretKind::Aezeed,
+        Kind::Wif => SecretKind::Wif,
+        Kind::Xprv => SecretKind::Xprv,
+        Kind::UrSeed => SecretKind::UrSeed,
+        Kind::Nostr => SecretKind::Nostr,
+        Kind::SpendKey => SecretKind::SpendKey,
+        Kind::Paperkey => SecretKind::Paperkey,
+        Kind::Totp => SecretKind::Totp,
+        Kind::Entries => SecretKind::Entries,
+        Kind::Psbt
+        | Kind::Transaction
+        | Kind::Wallet
+        | Kind::SplitSheets
+        | Kind::AccountKey
+        | Kind::Address
+        | Kind::PaymentRequest
+        | Kind::SilentAddress
+        | Kind::Message
+        | Kind::Gpg
+        | Kind::File
+        | Kind::Labels
+        | Kind::Invoice
+        | Kind::Web
+        | Kind::Kef
+        | Kind::Text
+        | Kind::Unreadable => return None,
+    })
 }
 
 /// What a file kind that is a secret is called.
@@ -172,7 +213,7 @@ fn add_labelled<'a>(parts: &mut Vec<&'a str>, piece: &'a str) {
     }
 }
 
-/// Costs what `scan::secret_text_kind` costs, for each part of a
+/// Costs what `faraday_scan_part::secret_text_kind` costs, for each part of a
 /// token long enough to be a key, and a classification for one that
 /// holds a private key's letters. Each whitespace-separated token, whole,
 /// trimmed of the punctuation round it, cut at the signs that join a
@@ -227,11 +268,13 @@ fn tokens(c: &Compute, t: &str) -> Option<TextCheck> {
             if seed_hex(part) {
                 return Some(TextCheck::SeedHex);
             }
-            if let Some(kind) = scan::secret_text_kind(c, part).or_else(|| shape(part)) {
+            if let Some(kind) =
+                named(faraday_scan_part::secret_text_kind(c, part)).or_else(|| shape(part))
+            {
                 return Some(TextCheck::Inside(kind));
             }
             if Text::ascii_lowercase(part).contains("prv")
-                && exposure(files::classify(c, "part.txt", part.as_bytes())) == Exposure::Secret
+                && exposure(classify(c, "part.txt", part.as_bytes())) == Exposure::Secret
             {
                 return Some(TextCheck::Inside(SecretKind::Xprv));
             }
@@ -398,7 +441,7 @@ fn is_mark(ch: char) -> bool {
     )
 }
 
-/// Costs what `scan::secret_text_kind` costs for a run found. Eleven
+/// Costs what `faraday_scan_part::secret_text_kind` costs for a run found. Eleven
 /// or more words in a row of one BIP-39 list, checksum or not, or nineteen
 /// or more of the SLIP-39 list: a seed one word short is most of a seed.
 /// Also twelve words in a row of which eleven are on one BIP-39 list, or
@@ -503,7 +546,7 @@ fn longest_run(ws: &[Text], on_list: impl Fn(&str) -> bool) -> usize {
     best
 }
 
-/// Costs what `scan::secret_text_kind` costs, up to ten times. The
+/// Costs what `faraday_scan_part::secret_text_kind` costs, up to ten times. The
 /// name of a run of 11 or more words: what the classifier says of its
 /// first and its last 12, 15, 18, 21 or 24 words, else words that fail
 /// their checksum.
@@ -514,7 +557,7 @@ fn run_kind(c: &Compute, run: &[Text]) -> SecretKind {
         }
         for at in [0, run.len() - n] {
             let joined = Text::joined(&run[at..at + n], " ");
-            if let Some(kind) = scan::secret_text_kind(c, &joined) {
+            if let Some(kind) = named(faraday_scan_part::secret_text_kind(c, &joined)) {
                 return kind;
             }
         }

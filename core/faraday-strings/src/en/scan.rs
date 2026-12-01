@@ -5,6 +5,12 @@ macro_rules! words_scan {
         $next! {
             [$($rest)*]
             $($acc)*
+    /// The read card's field while the eye is shut: the text is not shown.
+    read_text_masked: "••••••••",
+    /// The read card's line for an account key: `{}` its master's fingerprint, `{}` the path.
+    read_account_fact: "{} · m/{}",
+    /// The line under a QR view of bytes in a UR that are no file.
+    qr_ur_bytes_name: "ur:bytes",
     /// A read card's button: an account key is filed, Make a new wallet opens.
     read_go_use_key: "Make a wallet with it",
     // ----- A scanned code refused (faraday-core/src/qr_view.rs, faraday-qr's kinds) -----
@@ -44,6 +50,8 @@ macro_rules! words_scan {
     scan_refused_bbqr_text: "A BBQr text that is not UTF-8",
     /// Under the scanner.
     scan_refused_bbqr_json: "BBQr JSON that is not UTF-8",
+    /// Under the scanner: the UR registry type a PSBT is, named in `ur_registry_shape`.
+    ur_registry_psbt_name: "PSBT",
     /// Under the scanner: a UR registry type refused. `{}`: the UR type, or PSBT.
     ur_registry_shape: "The {} in that code is not in the registry's shape",
     /// Under the scanner: a UR registry type refused.
@@ -284,6 +292,8 @@ macro_rules! words_scan {
     scan_title_xpub: "Scan Key {}'s xpub",
     /// A scanner's title: Restore's seeds card.
     scan_title_cosigner: "Scan a cosigner's key",
+    /// A scanner's title: a Krux encrypted code.
+    scan_title_krux: "Scan a Krux code",
     /// A scanner's title: Spend's Scan a copy, the Spend tab's Scan it and Scan the PSBT, Tools' Sign a transaction.
     scan_title_psbt: "Scan the PSBT",
     /// A scanner's title: Tools' Decode a transaction.

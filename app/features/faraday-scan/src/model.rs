@@ -1,4 +1,75 @@
-use core::marker::PhantomData;
+use faraday_organisms::{Offered, Style};
+use faraday_text::Text;
 
-/// What `present` works out for the screen (04 §2).
-pub struct Model<'s>(PhantomData<&'s ()>);
+use crate::Press;
+
+/// What `present` works out for the screen (04 §2): nothing while no scan is open, else the
+/// scan sheet.
+pub enum Model<'s> {
+    Closed,
+    // Boxed: the sheets are large, and composites hold a `Model` in an enum beside small ones.
+    Scan(Box<Sheet<'s>>),
+    Qr(Box<QrSheet<'s>>),
+}
+
+/// One choice of the Qr sheet: its words, whether it is the one made, and its press.
+pub struct Chip {
+    pub(crate) label: &'static str,
+    pub(crate) on: bool,
+    pub(crate) press: Press,
+}
+
+/// The Qr sheet: the title, what the codes are, the code on show now and the choices.
+pub struct QrSheet<'s> {
+    pub(crate) title: &'s Text,
+    /// What the codes are, with the frame count when there are several.
+    pub(crate) subtitle: Text,
+    pub(crate) caution: Option<&'s Text>,
+    /// Whether scanning it is safe, said beside the code itself.
+    pub(crate) tag: &'static str,
+    pub(crate) code: Option<&'s faraday_codec::qr::QrMatrix>,
+    pub(crate) whole: Option<&'s Text>,
+    /// Format, part size and speed, each a row, none where there is no choice.
+    pub(crate) rows: Vec<Vec<Chip>>,
+    pub(crate) done: Foot,
+}
+
+/// The scan sheet: its title for what was asked, the picture's line and bar, or the read card in
+/// place of the picture, and the foot.
+pub struct Sheet<'s> {
+    pub(crate) title: Text,
+    /// The line inside the picture.
+    pub(crate) state: Text,
+    /// How far a transfer in parts is, for the bar inside the picture.
+    pub(crate) parts: Option<f32>,
+    pub(crate) card: Option<CardView<'s>>,
+    /// The foot: Scan again (on a card), Cancel or Done, then the ways over, the last filled.
+    pub(crate) foot: Vec<Foot>,
+}
+
+/// The read card.
+pub struct CardView<'s> {
+    pub(crate) label: &'static str,
+    /// The kind read, as the card names it.
+    pub(crate) kind: &'static str,
+    /// The kind read is a secret: its line is in the warning tone.
+    pub(crate) secret: bool,
+    pub(crate) facts: Vec<Text>,
+    /// The unrecognised text, its eye, and whether it is shown.
+    pub(crate) masked: Option<(&'s str, bool)>,
+    /// What the field shows while the eye is shut.
+    pub(crate) mask: &'static str,
+    /// The eye's words: show, or hide again.
+    pub(crate) eye: &'static str,
+    /// The line that says the code is not kept, where it is not.
+    pub(crate) not_kept: Option<&'static str>,
+    /// The line that says a stick is in the way of a way that loads a key.
+    pub(crate) stick_in: Option<&'static str>,
+}
+
+/// A button of the foot, its words and whether it is offered.
+pub struct Foot {
+    pub(crate) label: Text,
+    pub(crate) style: Style,
+    pub(crate) offered: Offered<Press>,
+}

@@ -1,11 +1,169 @@
-use faraday_organisms::Ui;
+//! The scan sheet: its title, the camera's picture with the line and bar over it or the read
+//! card in its place, and the foot with Scan again, Cancel or Done and the ways over. A control
+//! is drawn only where its press does something.
 
+use faraday_organisms::content::{self, Block, Content};
+use faraday_organisms::viewfinder::{self, ViewfinderModel};
+use faraday_organisms::{
+    BODY_M, ButtonModel, CautionModel, CautionSize, FieldModel, FlowText, Icon, Offered, QrModel,
+    Shown, Style, Ui,
+};
+use faraday_templates::menu_page::page_span;
+use faraday_templates::screen::page_room;
+
+use crate::model::{CardView, Foot, QrSheet, Sheet};
 use crate::{Model, Press, Scan};
+
+/// The picture's height for its width.
+const PICTURE_RATIO: f32 = 0.75;
+
+fn buttons<'a>(foot: &'a [Foot]) -> Block<'a, Press> {
+    Block::Buttons(
+        foot.iter()
+            .map(|f| ButtonModel {
+                label: Shown::plain(&f.label),
+                style: f.style,
+                offered: f.offered.clone(),
+                chosen: false,
+                icon: None,
+            })
+            .collect(),
+    )
+}
+
+fn para<'a>(text: Shown<'a>) -> Block<'a, Press> {
+    Block::Para(FlowText {
+        runs: vec![(text, false)],
+        role: BODY_M,
+    })
+}
+
+/// The read card: what was read, the facts that say which one, the text behind its eye.
+fn card<'a>(c: &'a CardView<'a>) -> Vec<Block<'a, Press>> {
+    // What was read: a secret kind is in the warning tone (`main`'s read card).
+    let mut blocks = if c.secret {
+        vec![
+            para(Shown::plain(c.label)),
+            Block::Caution(CautionModel {
+                text: Shown::plain(c.kind),
+                size: CautionSize::Body,
+            }),
+        ]
+    } else {
+        vec![Block::Fact {
+            label: Shown::plain(c.label),
+            value: Shown::plain(c.kind),
+            mono: false,
+        }]
+    };
+    for fact in &c.facts {
+        blocks.push(para(Shown::plain(fact)));
+    }
+    if let Some((text, shown)) = c.masked {
+        // The text sits in a field that takes no typing, as `main`'s secret field did.
+        blocks.push(Block::Field(FieldModel {
+            edit: None,
+            label: None,
+            text: if shown {
+                Shown::secret(text)
+            } else {
+                Shown::plain(c.mask)
+            },
+            focused: false,
+            error: None,
+            offered: Offered::No,
+        }));
+        blocks.push(Block::Buttons(vec![ButtonModel {
+            label: Shown::plain(c.eye),
+            style: Style::Text,
+            offered: faraday_organisms::Offered::Yes(Press::Eye),
+            chosen: false,
+            icon: Some(if shown { Icon::EyeOff } else { Icon::Eye }),
+        }]));
+    }
+    for line in [c.not_kept, c.stick_in].into_iter().flatten() {
+        blocks.push(para(Shown::plain(line)));
+    }
+    blocks
+}
+
+fn sheet(s: &Sheet<'_>, ui: &mut Ui<'_, Press>) {
+    let (cw, _) = page_room(ui);
+    let (x, w) = page_span(ui.compact, 0.0, cw);
+    let head = Content(vec![Block::Headline(Shown::plain(&s.title))]);
+    let mut y = content::draw(&head, ui, (x, 0.0, w)) + 12.0;
+    match &s.card {
+        Some(c) => {
+            let body = Content(card(c));
+            y += content::draw(&body, ui, (x, y, w)) + 12.0;
+        }
+        None => {
+            let mut m = ViewfinderModel::new(Shown::plain(&s.state));
+            m.parts = s.parts;
+            let h = w * PICTURE_RATIO;
+            viewfinder::draw(&m, ui, (x, y, w, h));
+            y += h + 12.0;
+        }
+    }
+    let foot = Content(vec![buttons(&s.foot)]);
+    content::draw(&foot, ui, (x, y, w));
+}
+
+/// The Qr sheet: its title, what the codes are, a caution, whether scanning is safe, the code
+/// itself, the text it holds whole and the choices.
+fn qr_sheet(s: &QrSheet<'_>, ui: &mut Ui<'_, Press>) {
+    let (cw, _) = page_room(ui);
+    let (x, w) = page_span(ui.compact, 0.0, cw);
+    let mut blocks = vec![
+        Block::Headline(Shown::plain(s.title)),
+        Block::Fact {
+            label: Shown::plain(""),
+            value: Shown::plain(&s.subtitle),
+            mono: false,
+        },
+    ];
+    if let Some(c) = s.caution {
+        blocks.push(para(Shown::plain(c)));
+    }
+    blocks.push(para(Shown::plain(s.tag)));
+    if let Some(code) = s.code {
+        blocks.push(Block::Code(QrModel {
+            code,
+            caption: Shown::plain(""),
+        }));
+    }
+    if let Some(whole) = s.whole {
+        blocks.push(Block::Fact {
+            label: Shown::plain(""),
+            value: Shown::plain(whole),
+            mono: true,
+        });
+    }
+    for row in &s.rows {
+        blocks.push(Block::Buttons(
+            row.iter()
+                .map(|c| ButtonModel {
+                    label: Shown::plain(c.label),
+                    style: Style::Outlined,
+                    offered: faraday_organisms::Offered::Yes(c.press.clone()),
+                    chosen: c.on,
+                    icon: None,
+                })
+                .collect(),
+        ));
+    }
+    blocks.push(buttons(core::slice::from_ref(&s.done)));
+    content::draw(&Content(blocks), ui, (x, 0.0, w));
+}
 
 impl faraday_present::Page for Scan {
     type Press = Press;
 
-    fn draw(_model: &Model<'_>, _ui: &mut Ui<'_, Press>) {
-        todo!()
+    fn draw(model: &Model<'_>, ui: &mut Ui<'_, Press>) {
+        match model {
+            Model::Closed => {}
+            Model::Scan(s) => sheet(s, ui),
+            Model::Qr(s) => qr_sheet(s, ui),
+        }
     }
 }

@@ -1,0 +1,347 @@
+//! The read card (`main`'s `scan_read::ReadCard`, `Way` and `Faraday::read_card`,
+//! `docs/SCANNING.md` §5): what a scanner read that it hands over or names, shown in place of the
+//! camera's picture. What it says is worked out once, at the read; drawing reads it. The code is
+//! kept here, in memory wiped when the card goes, until a way over takes it.
+
+use faraday_crypto::work::Compute;
+use faraday_port::Text;
+use faraday_port::bytes::Bytes;
+use faraday_text::secret::SecretText;
+
+use crate::{Kind, Route, Whole, bare_xprv};
+
+/// A way over from the read card to the flow that takes what was read (`docs/SCANNING.md` §4.2,
+/// §7.3). The ways that need a loaded wallet (an address found, looked further for, made a wallet
+/// of or signed from) are not here yet.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Way {
+    /// A seed to the seed sheet; a codex32 secret to its form, loaded.
+    Key,
+    /// A codex32 or SLIP-39 share to its form.
+    Share,
+    /// A WIF private key to the Sweep sheet.
+    Sweep,
+    /// An LND aezeed to Lightning, typed in.
+    Lightning,
+    /// A TOTP setup code or vault entries into the open vault, named.
+    AddTo(Text),
+    /// Vault file n unlocked first, named; the code carried through.
+    Unlock(usize, Text),
+    /// Create a vault, the code not kept.
+    MakeVault,
+    /// A PSBT filed, and its spend.
+    Sign,
+    /// A PSBT of the spend under way, its signatures collected.
+    Collect,
+    /// A finished transaction filed, and decoded.
+    Decode,
+    /// A wallet description filed, and loaded.
+    Wallet,
+    /// Split sheets filed, and the wallet restored from them.
+    Restore,
+    /// A signed message filed, and checked.
+    Check,
+    /// A Lightning invoice into Decode a Lightning invoice; the tool files nothing.
+    Invoice,
+    /// Text into Sign a message as the message, a single-key wallet loaded.
+    SignMessage,
+    /// Text into the open vault as a note.
+    Note,
+    /// A public kind filed.
+    Keep,
+    /// An account key filed: Make a new wallet opens, its Keys card listing it.
+    UseKey,
+    /// A GPG public key filed: Restore a GPG key opens from it.
+    RestoreGpg,
+    /// A Krux encrypted code: its passphrase is asked.
+    Open,
+    /// A Krux encrypted code that is something else: it goes on as an unknown code.
+    NotEncrypted,
+}
+
+impl Way {
+    /// Whether it loads a key or opens a passphrase field for one (a Krux code), and so waits for
+    /// the stick to be out.
+    pub fn loads_a_key(&self) -> bool {
+        matches!(
+            self,
+            Way::Key | Way::Share | Way::Sweep | Way::Open | Way::AddTo(_)
+        )
+    }
+}
+
+/// What a TOTP setup code or vault entries go to: into the open vault; with a vault in Files and
+/// none open, unlocking it first; with none, making one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum VaultWay {
+    /// The open vault, named.
+    AddTo(Text),
+    /// The first vault in Files, named, to be unlocked first.
+    Unlock(Text),
+    /// No vault: Create a vault.
+    Make,
+}
+
+/// What the owner knows that the card's ways depend on. The part holds no session, so each is
+/// asked of the owner when a code is read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Around {
+    /// Where a setup code or entries go.
+    pub vault: VaultWay,
+    /// A vault is open: text may go in as a note.
+    pub vault_open: bool,
+    /// The PSBT is of the spend under way: its signatures are collected.
+    pub same_spend: bool,
+    /// A single-key wallet is loaded: text may be signed as a message.
+    pub signs_messages: bool,
+    /// The seed check is the page: it never loads a key, so its card has no way over for a key
+    /// line.
+    pub seed_check: bool,
+    /// An armoured GPG public key that Restore a GPG key opens from.
+    pub gpg_restorable: bool,
+    /// A Krux code whose header reads: it is asked for its passphrase or let go on as it is.
+    pub krux_readable: bool,
+}
+
+impl Around {
+    /// Nothing known: no vault, no spend, no wallet, no Krux header.
+    pub fn none() -> Around {
+        Around {
+            vault: VaultWay::Make,
+            vault_open: false,
+            same_spend: false,
+            signs_messages: false,
+            seed_check: false,
+            gpg_restorable: false,
+            krux_readable: false,
+        }
+    }
+}
+
+/// A line of fact on the card, never a secret's value.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Fact {
+    /// "Share C of NAME · 2 needed": which share of which set a share read is, and how many make
+    /// the key.
+    Share { index: Text, id: Text, needed: Text },
+    /// "73c5da0a · m/48h/1h/0h/2h": an account key's master and path.
+    Account { master: Text, path: Option<Text> },
+}
+
+/// The read card.
+pub struct Card {
+    kind: Kind,
+    facts: Vec<Fact>,
+    ways: Vec<Way>,
+    not_kept: bool,
+    code: Bytes,
+    masked: Option<SecretText>,
+    shown: bool,
+    named: Option<Text>,
+    ext: &'static str,
+    filed: Option<usize>,
+}
+
+/// What a way over takes with it when the card goes.
+pub struct Gone {
+    pub way: Way,
+    pub kind: Kind,
+    code: Bytes,
+    pub named: Option<Text>,
+    pub ext: &'static str,
+    pub filed: Option<usize>,
+}
+
+impl Gone {
+    /// The code read, wiped when this is dropped.
+    pub fn code(&self) -> &[u8] {
+        self.code.expose()
+    }
+}
+
+impl Card {
+    /// Costs a codex32 or a SLIP-39 parse for a share. The read card for `whole`, worked out
+    /// once: its facts and its ways over (`main`'s `read_card`).
+    pub fn of(_c: &Compute, whole: Whole, around: &Around) -> Card {
+        let kind = whole.kind();
+        let text = Text::of(Text::from_utf8_lossy(whole.bytes()).trim());
+        let mut facts = Vec::new();
+        let mut not_kept = false;
+        let ways = match kind {
+            k if matches!(k.route(), Route::Load(_)) => vec![Way::Key],
+            k if matches!(k.route(), Route::Part(_)) => {
+                facts.extend(share_fact(&text));
+                vec![Way::Share]
+            }
+            // The seed check never loads a key: its card has no way over.
+            k if matches!(k.route(), Route::Line(_)) && bare_xprv(&text) && !around.seed_check => {
+                vec![Way::Key]
+            }
+            Kind::Wif => vec![Way::Sweep],
+            Kind::Aezeed => vec![Way::Lightning],
+            Kind::Totp | Kind::Entries => {
+                let way = match &around.vault {
+                    VaultWay::AddTo(v) => Way::AddTo(v.clone()),
+                    VaultWay::Unlock(v) => Way::Unlock(0, v.clone()),
+                    VaultWay::Make => Way::MakeVault,
+                };
+                not_kept = way == Way::MakeVault;
+                vec![way]
+            }
+            Kind::Psbt => vec![if around.same_spend {
+                Way::Collect
+            } else {
+                Way::Sign
+            }],
+            Kind::Transaction => vec![Way::Decode],
+            Kind::Wallet => vec![Way::Wallet],
+            Kind::SplitSheets => vec![Way::Restore],
+            Kind::AccountKey => {
+                facts.extend(crate::read_key(&text).and_then(|key| account_fact(&key)));
+                vec![Way::UseKey]
+            }
+            k if k.route() == Route::Sheet => {
+                if around.krux_readable {
+                    vec![Way::NotEncrypted, Way::Open]
+                } else {
+                    Vec::new()
+                }
+            }
+            Kind::Invoice => vec![Way::Invoice],
+            Kind::Message => vec![Way::Check],
+            Kind::Gpg if around.gpg_restorable => vec![Way::RestoreGpg],
+            Kind::Gpg | Kind::File => vec![Way::Keep],
+            Kind::Text => {
+                let mut ways = vec![Way::Keep];
+                if around.vault_open {
+                    ways.push(Way::Note);
+                }
+                // A single-key wallet signs it as a message; text that is not valid UTF-8 is
+                // not one.
+                if around.signs_messages && core::str::from_utf8(whole.bytes()).is_ok() {
+                    ways.push(Way::SignMessage);
+                }
+                ways
+            }
+            _ => Vec::new(),
+        };
+        // Unrecognised text is shown masked behind its eye, kept here as read so drawing makes
+        // nothing.
+        let masked = (kind == Kind::Text).then(|| SecretText::of(&text));
+        let (named, ext, mut data) = whole.into_parts();
+        Card {
+            kind,
+            facts,
+            ways,
+            not_kept,
+            code: Bytes::new(core::mem::take(&mut *data)),
+            masked,
+            shown: false,
+            named,
+            ext,
+            filed: None,
+        }
+    }
+
+    /// What was read.
+    pub fn kind(&self) -> Kind {
+        self.kind
+    }
+
+    /// The lines that say which one it is.
+    pub fn facts(&self) -> &[Fact] {
+        &self.facts
+    }
+
+    /// The ways over, the one filled last.
+    pub fn ways(&self) -> &[Way] {
+        &self.ways
+    }
+
+    /// The code is not carried on ("Not kept · scan it again once the vault is open").
+    pub fn not_kept(&self) -> bool {
+        self.not_kept
+    }
+
+    /// The unrecognised text, to be shown behind its eye, and whether the eye is open.
+    pub fn masked(&self) -> Option<(&str, bool)> {
+        self.masked.as_ref().map(|t| (t.as_str(), self.shown))
+    }
+
+    /// The Inbox file Home's Scan put it in, already there: Done in place of Cancel.
+    pub fn filed(&self) -> Option<usize> {
+        self.filed
+    }
+
+    /// Notes the Inbox file the code was put in.
+    pub fn set_filed(&mut self, at: usize) {
+        self.filed = Some(at);
+    }
+
+    /// The eye: the masked text shown, or hidden again.
+    pub(crate) fn toggle_eye(&mut self) {
+        self.shown = !self.shown;
+    }
+
+    /// The text masked again (a lock's hide).
+    pub(crate) fn hide(&mut self) {
+        self.shown = false;
+    }
+
+    /// Takes way `i` and the code with it, the card gone.
+    pub(crate) fn take_way(self, i: usize) -> Option<Gone> {
+        let way = self.ways.get(i)?.clone();
+        Some(Gone {
+            way,
+            kind: self.kind,
+            code: self.code,
+            named: self.named,
+            ext: self.ext,
+            filed: self.filed,
+        })
+    }
+
+    /// Whether the card holds a secret: the code of a secret kind, or text kept to be shown.
+    pub(crate) fn holds_secret(&self) -> bool {
+        self.kind.secret() || self.masked.is_some()
+    }
+}
+
+/// Costs a codex32 or a SLIP-39 parse. "Share C of NAME · 2 needed": which share of which set a
+/// share read is, and how many make the key.
+fn share_fact(text: &str) -> Option<Fact> {
+    if let Ok(s) = faraday_bip::codex32::Codex32::parse(text) {
+        let id: Text = Text::from_utf8_lossy(&s.identifier())
+            .chars()
+            .flat_map(char::to_uppercase)
+            .collect();
+        let index = char::to_ascii_uppercase(&char::from(s.share_index()));
+        return Some(Fact::Share {
+            index: Text::of(&index.to_string()),
+            id,
+            needed: Text::of(&s.threshold().to_string()),
+        });
+    }
+    let lower: Text = text.chars().flat_map(char::to_lowercase).collect();
+    let s = faraday_bip::slip39::Share::parse(&lower).ok()?;
+    Some(Fact::Share {
+        index: Text::of(&(u64::from(s.member_index()) + 1).to_string()),
+        id: Text::of(&s.identifier().to_string()),
+        needed: Text::of(&s.member_threshold().to_string()),
+    })
+}
+
+/// "73c5da0a · m/48h/1h/0h/2h": an account key's master and path, from its first line's origin.
+fn account_fact(key: &str) -> Option<Fact> {
+    let origin = key.strip_prefix('[')?.split(']').next()?;
+    Some(match origin.split_once('/') {
+        Some((fp, path)) => Fact::Account {
+            master: Text::of(fp),
+            path: Some(Text::of(path)),
+        },
+        None => Fact::Account {
+            master: Text::of(origin),
+            path: None,
+        },
+    })
+}

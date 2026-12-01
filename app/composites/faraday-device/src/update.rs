@@ -515,5 +515,8 @@ pub(crate) fn scan_out(out: faraday_scan::Out) -> Route<Msg, Out> {
     match out {
         faraday_scan::Out::Camera(on) => Route::Up(Out::Camera(on)),
         faraday_scan::Out::Read(text) => Route::To(Msg::Scanned(text)),
+        // A whole code that is no UTF-8 and a way over from the read card have no area to take
+        // them yet: nothing here answers them.
+        faraday_scan::Out::Code(..) | faraday_scan::Out::Way(_) => Route::Drop,
     }
 }
