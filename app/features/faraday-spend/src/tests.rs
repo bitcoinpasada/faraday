@@ -8,7 +8,7 @@ use faraday_psbt::MusigSession;
 use faraday_strings::EN;
 use faraday_testkit::{kits, spend, unsigned};
 
-use crate::{Own, Spend};
+use crate::{Cause, Own, Problem, Spend};
 
 fn offered(cx: &Ctx<'_>, bytes: Vec<u8>) -> Spend {
     let mut s = Spend::new();
@@ -88,6 +88,10 @@ fn a_file_for_another_transaction_is_refused() {
         &cx,
     );
     let open = s.open().expect("opened");
+    assert_eq!(
+        open.work.error,
+        Some(Problem::Refused(Cause::OtherTransaction("other.psbt".into())))
+    );
     assert!(
         open.work
             .error
@@ -107,7 +111,8 @@ fn an_unsigned_spend_is_not_finished() {
     let mut s = offered(&cx, unsigned(&kits()[0]).expect("a spend"));
     let open = s.open.as_mut().expect("opened");
     let why = open.work.spend.finish().expect_err("not finished");
-    assert_eq!(why.as_str(), EN.wallet_not_enough_signatures);
+    assert_eq!(why, Cause::NotEnoughSignatures);
+    assert_eq!(why.words().as_str(), EN.wallet_not_enough_signatures);
     assert!(open.work.spend.finished.is_none());
 }
 

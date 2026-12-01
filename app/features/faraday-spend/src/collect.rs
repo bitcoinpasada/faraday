@@ -8,16 +8,11 @@ use faraday_bip::keys::Fingerprint;
 use faraday_kernel::Ctx;
 use faraday_port::Text;
 use faraday_psbt::Psbt;
-use faraday_strings::EN;
 
 use crate::held::Held;
+use crate::problem::Cause;
 use crate::read::read_psbt;
 use crate::spend::Spending;
-
-/// The line of the strings file about input `i`.
-fn at_input(wording: &str, i: usize) -> Text {
-    Text::fill(wording, &[&Text::num(i as u64)])
-}
 
 impl Spending {
     /// Costs what `read_psbt`, `signers` and `inspect` cost, what
@@ -35,10 +30,10 @@ impl Spending {
         held: &Held<'_>,
         bytes: &[u8],
         source: &str,
-    ) -> Result<Vec<Fingerprint>, Text> {
-        let other = (read_psbt(cx, bytes)).ok_or_else(|| Text::of(EN.wallet_not_a_psbt))?;
+    ) -> Result<Vec<Fingerprint>, Cause> {
+        let other = (read_psbt(cx, bytes)).ok_or(Cause::NotAPsbt)?;
         if other.unsigned_tx().compute_txid() != self.txid {
-            return Err(Text::fill(EN.wallet_psbt_other_transaction, &[source]));
+            return Err(Cause::OtherTransaction(source.into()));
         }
         // An input's sighash field: none written, SIGHASH_ALL and taproot's
         // DEFAULT ask the same.
@@ -52,7 +47,7 @@ impl Spending {
             .zip(&self.psbt.inner().inputs)
             .any(|(o, s)| asked(o.sighash_type) != asked(s.sighash_type));
         if asks_other {
-            return Err(Text::fill(EN.wallet_sighash_field_other, &[source]));
+            return Err(Cause::SighashFieldOther(source.into()));
         }
         // The incoming file on its own, so a failing witness in it, and
         // none in the spend's own PSBT, is what it is blamed for.
@@ -64,7 +59,7 @@ impl Spending {
         if let Some(i) = (0..self.psbt.inner().inputs.len())
             .find(|i| faraday_psbt::verify::witness_shape_mismatch(self.psbt.inner(), *i))
         {
-            return Err(at_input(EN.psbt_warn_witness_mismatch, i));
+            return Err(Cause::WitnessMismatch(i));
         }
         // A file that lies is refused and named, whatever the spend's own
         // copy holds: an input of it that states something false on its
@@ -72,7 +67,12 @@ impl Spending {
         // previous transaction of the right txid the spend holds. The
         // spend's own PSBT stays as it was.
         if let Some((i, bare)) = file_lies(self.psbt.inner(), other.inner()) {
-            return Err(lie_refusal(source, i, bare));
+            let source = String::from(source);
+            return Err(if bare {
+                Cause::OutputsDiffer(source, i)
+            } else {
+                Cause::FileStatesFalse(source, i)
+            });
         }
         let before = self.counted(cx, held, None);
         let mut merged = self.psbt.inner().clone();
@@ -114,7 +114,7 @@ impl Spending {
         let own_inputs = merged.inputs.clone();
         merged
             .combine(incoming)
-            .map_err(|e| Text::fill(EN.wallet_cannot_combine, &[&Text::of(&e.to_string())]))?;
+            .map_err(|e| Cause::CannotCombine(e.to_string()))?;
         for (input, (prev, witness)) in merged.inputs.iter_mut().zip(stated) {
             input.non_witness_utxo = prev;
             input.witness_utxo = witness;
@@ -129,17 +129,15 @@ impl Spending {
         if let Some(i) = (0..merged.inputs.len())
             .find(|&i| !own_false[i] && faraday_psbt::verify::states_false(&merged, i))
         {
-            return Err(at_input(EN.psbt_final_prev_disagree, i));
+            return Err(Cause::PrevDisagree(i));
         }
         // `combine` keeps the fields it has no type for, MuSig2's among them.
         let merged = Psbt::from(merged);
         // A final input that cannot stand, rows or none, is no signing: the
         // spend's own PSBT holding one blames no file.
         match refusal_of(merged.inner()) {
-            Some(FinalRefusal::Signature(_)) => {
-                return Err(Text::fill(EN.wallet_a_signature, &[source]));
-            }
-            Some(FinalRefusal::Text(why)) => return Err(why),
+            Some(FinalRefusal::Signature(_)) => return Err(Cause::BadSignature(source.into())),
+            Some(FinalRefusal::Other(why)) => return Err(why),
             None => {}
         }
         let inspection = held.inspect(cx, &merged);
@@ -147,14 +145,14 @@ impl Spending {
             .present_signatures()
             .any(|s| s.verdict.is_invalid())
         {
-            return Err(Text::fill(EN.wallet_a_signature, &[source]));
+            return Err(Cause::BadSignature(source.into()));
         }
         if inspection
             .warnings
             .iter()
             .any(|w| matches!(w.kind, faraday_psbt::WarningKind::SighashMismatch { .. }))
         {
-            return Err(Text::fill(EN.wallet_sighash_other, &[source]));
+            return Err(Cause::SighashOther(source.into()));
         }
         self.psbt = merged;
         let added: Vec<Fingerprint> = (self.counted(cx, held, Some(&inspection)))
@@ -180,15 +178,15 @@ impl Spending {
     /// is not the one it spends or lacks the output, final or not. A PSBT
     /// read with one reaches `finish` without `collect`. Drawing reads
     /// `SpendState::refused`, kept from this, and not this.
-    pub fn refused(&self) -> Option<Text> {
-        refusal_of(self.psbt.inner()).map(FinalRefusal::text)
+    pub fn refused(&self) -> Option<Cause> {
+        refusal_of(self.psbt.inner()).map(FinalRefusal::cause)
     }
 
     /// Costs what [`Spending::refused`] costs, and a finalize of a copy.
     /// Finishes the transaction when it has enough signatures.
-    pub fn finish(&mut self) -> Result<(), Text> {
+    pub fn finish(&mut self) -> Result<(), Cause> {
         if self.nonce_hold {
-            return Err(Text::of(EN.spend_nonce_held));
+            return Err(Cause::NonceHeld);
         }
         if let Some(why) = self.refused() {
             return Err(why);
@@ -199,8 +197,8 @@ impl Spending {
                 self.finished = Some(tx);
                 Ok(())
             }
-            Ok(None) => Err(Text::of(EN.wallet_not_enough_signatures)),
-            Err(e) => Err(crate::words::sign_error_text(&e)),
+            Ok(None) => Err(Cause::NotEnoughSignatures),
+            Err(e) => Err(Cause::Sign(e)),
         }
     }
 
@@ -208,18 +206,18 @@ impl Spending {
     /// `refused` is what [`Spending::refused`] said for this PSBT, kept where
     /// the spend changes (`SpendState::refused`): a lookup, and costly
     /// work of the finalize of a copy.
-    pub fn finish_reason(&self, refused: Option<&str>) -> Option<Text> {
+    pub fn finish_reason(&self, refused: Option<&Cause>) -> Option<Cause> {
         if self.nonce_hold {
-            return Some(Text::of(EN.spend_nonce_held));
+            return Some(Cause::NonceHeld);
         }
         if let Some(why) = refused {
-            return Some(Text::of(why));
+            return Some(why.clone());
         }
         let mut copy = self.psbt.clone();
         match faraday_psbt::finalize(&mut copy) {
             Ok(Some(_)) => None,
-            Ok(None) => Some(Text::of(EN.wallet_script_unsatisfied)),
-            Err(e) => Some(crate::words::sign_error_text(&e)),
+            Ok(None) => Some(Cause::ScriptUnsatisfied),
+            Err(e) => Some(Cause::Sign(e)),
         }
     }
 
@@ -271,18 +269,6 @@ fn file_lies(
             ))
         .then_some((i, true))
     })
-}
-
-/// Why a file is refused for an input it states different outputs for: a
-/// bare `witness_utxo` against the spend's, neither proven (`bare`), or a
-/// statement its previous transaction does not bear out.
-fn lie_refusal(source: &str, input: usize, bare: bool) -> Text {
-    let why = if bare {
-        EN.wallet_outputs_differ_unproven
-    } else {
-        EN.wallet_file_states_false
-    };
-    Text::fill(why, &[source, &Text::num(input as u64)])
 }
 
 /// Where `keep_own_over_file` finds the spend and a file at odds with no
@@ -509,16 +495,14 @@ fn differ_final<T: PartialEq>(own: &Option<T>, file: &Option<T>) -> bool {
 impl Conflict {
     /// The refusal of the file `source`: the spend and it differ, and it is
     /// not said to be the one that is wrong.
-    fn refusal(self, source: &str) -> Text {
-        let (why, i) = match self {
-            Conflict::Finals(i) => (EN.wallet_finals_differ, i),
-            Conflict::Rows(i) => (EN.wallet_signature_unchecked, i),
-            Conflict::Scripts(i) => (EN.wallet_scripts_differ, i),
-            Conflict::False(i) => {
-                return Text::fill(EN.psbt_final_prev_disagree, &[&Text::num(i as u64)]);
-            }
-        };
-        Text::fill(why, &[source, &Text::num(i as u64)])
+    fn refusal(self, source: &str) -> Cause {
+        let source = String::from(source);
+        match self {
+            Conflict::Finals(i) => Cause::FinalsDiffer(source, i),
+            Conflict::Rows(i) => Cause::SignatureUnchecked(source, i),
+            Conflict::Scripts(i) => Cause::ScriptsDiffer(source, i),
+            Conflict::False(i) => Cause::PrevDisagree(i),
+        }
     }
 }
 
@@ -530,19 +514,16 @@ fn has_final(input: &faraday_bip::bitcoin::psbt::Input) -> bool {
 /// Why a cosigner's file is refused for a final input that fails its
 /// output: a signature the output refuses names the file as a bad
 /// signature does; any other fault is the input's.
-fn file_witness_refusal(file: &faraday_bip::bitcoin::Psbt, source: &str) -> Option<Text> {
+fn file_witness_refusal(file: &faraday_bip::bitcoin::Psbt, source: &str) -> Option<Cause> {
     use faraday_psbt::verify::{final_signature_wrong, witness_mismatch, witness_shape_mismatch};
     let i = (0..file.inputs.len()).find(|i| witness_mismatch(file, *i))?;
     if witness_shape_mismatch(file, i) {
-        return Some(at_input(EN.psbt_warn_witness_mismatch, i));
+        return Some(Cause::WitnessMismatch(i));
     }
     if final_signature_wrong(file, i) {
-        return Some(Text::fill(EN.wallet_a_signature, &[source]));
+        return Some(Cause::BadSignature(source.into()));
     }
-    Some(Text::fill(
-        EN.psbt_final_signature_refused,
-        &[&Text::num(i as u64)],
-    ))
+    Some(Cause::FinalSignatureRefused(i))
 }
 
 /// Costs a copy of the whole file for the signature checks of every input
@@ -561,30 +542,30 @@ fn refusal_of(psbt: &faraday_bip::bitcoin::Psbt) -> Option<FinalRefusal> {
     // One copy of the file for the signature checks of every input.
     let mut pass: Option<faraday_psbt::verify::Pass> = None;
     (0..psbt.inputs.len()).find_map(|i| {
-        let text = |t: &str| Some(FinalRefusal::Text(Text::fill(t, &[&Text::num(i as u64)])));
+        let other = |cause: Cause| Some(FinalRefusal::Other(cause));
         // The script refuses the final fields: a signature of the file's
         // where one reads wrong, else the fields alone.
         let fields = |i: usize, pass: &mut Option<faraday_psbt::verify::Pass>| {
-            let line = Text::fill(EN.psbt_final_signature_refused, &[&Text::num(i as u64)]);
+            let cause = Cause::FinalSignatureRefused(i);
             if pass
                 .get_or_insert_with(|| faraday_psbt::verify::Pass::new(psbt))
                 .final_signature_wrong(psbt, i)
             {
-                Some(FinalRefusal::Signature(line))
+                Some(FinalRefusal::Signature(cause))
             } else {
-                Some(FinalRefusal::Text(line))
+                Some(FinalRefusal::Other(cause))
             }
         };
         if faraday_psbt::verify::witness_shape_mismatch(psbt, i) {
-            text(EN.psbt_warn_witness_mismatch)
+            other(Cause::WitnessMismatch(i))
         } else if faraday_psbt::verify::witness_mismatch(psbt, i) {
             fields(i, &mut pass)
         } else if faraday_psbt::verify::utxos_disagree(psbt, i) {
-            text(EN.psbt_final_prev_disagree)
+            other(Cause::PrevDisagree(i))
         } else if faraday_psbt::verify::final_unread(psbt, i) {
-            text(EN.psbt_final_prev_unread)
+            other(Cause::PrevUnread(i))
         } else if faraday_psbt::verify::states_false(psbt, i) {
-            text(EN.psbt_prev_false)
+            other(Cause::PrevFalse(i))
         } else if pass
             .get_or_insert_with(|| faraday_psbt::verify::Pass::new(psbt))
             .final_invalid(psbt, i)
@@ -599,14 +580,14 @@ fn refusal_of(psbt: &faraday_bip::bitcoin::Psbt) -> Option<FinalRefusal> {
 /// Why a PSBT's final input cannot stand: a signature the output refuses
 /// (`collect` names the file that brings one), or another fault.
 enum FinalRefusal {
-    Signature(Text),
-    Text(Text),
+    Signature(Cause),
+    Other(Cause),
 }
 
 impl FinalRefusal {
-    fn text(self) -> Text {
+    fn cause(self) -> Cause {
         match self {
-            FinalRefusal::Signature(t) | FinalRefusal::Text(t) => t,
+            FinalRefusal::Signature(c) | FinalRefusal::Other(c) => c,
         }
     }
 }

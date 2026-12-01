@@ -3,7 +3,7 @@
 //! ([`crate::work::Work::take`]) (`main`'s `signing/fresh.rs`). Public data and verdicts, no key.
 
 use faraday_kernel::{Ctx, Edits, WalletId};
-use faraday_port::Text;
+use crate::problem::Cause;
 use faraday_psbt::{Inspection, MusigSessionView, Psbt};
 
 use crate::held::Held;
@@ -16,7 +16,7 @@ pub(crate) struct Fresh {
     /// The PSBT as read, after any aggregation.
     pub(crate) psbt: Psbt,
     pub(crate) inspection: Inspection,
-    pub(crate) refused: Option<Text>,
+    pub(crate) refused: Option<Cause>,
     pub(crate) signing: Signing,
     /// The loaded wallet the transaction spends from.
     pub(crate) wallet: Option<usize>,

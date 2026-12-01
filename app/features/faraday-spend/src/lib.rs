@@ -36,7 +36,7 @@ pub use kind::{Kind, Step, needed, opens_round};
 pub use model::Model;
 pub use msg::{Msg, Out, Own, Press};
 pub use open::Open;
-pub use problem::{NotOpened, Problem};
+pub use problem::{Cause, NotOpened, Problem};
 pub use read::{is_silent_payment_psbt, read_psbt, read_psbt_kept};
 pub use review::{Stop, review_stop, sign_is_stopped};
 pub use spend::{Signing, Spending, Written};

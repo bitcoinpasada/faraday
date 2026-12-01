@@ -7,6 +7,8 @@ use faraday_psbt::Reason as R;
 use faraday_psbt::musig::Error as M;
 use faraday_strings::EN;
 
+use crate::problem::Cause;
+
 fn n(v: usize) -> Text {
     Text::of(&v.to_string())
 }
@@ -85,5 +87,38 @@ pub(crate) fn reason_text(r: R) -> &'static str {
         R::MusigInternalNotAggregate => EN.psbt_reason_musig_internal,
         R::MusigNoTweak => EN.psbt_reason_musig_no_tweak,
         R::MusigNotWalletAddress => EN.psbt_reason_musig_not_wallet,
+    }
+}
+
+impl Cause {
+    /// The refusal in the strings file's words.
+    #[must_use]
+    pub fn words(&self) -> Text {
+        let at = |line: &str, input: usize| Text::fill(line, &[&n(input)]);
+        let named = |line: &str, source: &str| Text::fill(line, &[source]);
+        let named_at =
+            |line: &str, source: &str, input: usize| Text::fill(line, &[source, &n(input)]);
+        match self {
+            Cause::NotAPsbt => Text::of(EN.wallet_not_a_psbt),
+            Cause::OtherTransaction(s) => named(EN.wallet_psbt_other_transaction, s),
+            Cause::SighashFieldOther(s) => named(EN.wallet_sighash_field_other, s),
+            Cause::CannotCombine(e) => named(EN.wallet_cannot_combine, e),
+            Cause::BadSignature(s) => named(EN.wallet_a_signature, s),
+            Cause::SighashOther(s) => named(EN.wallet_sighash_other, s),
+            Cause::OutputsDiffer(s, i) => named_at(EN.wallet_outputs_differ_unproven, s, *i),
+            Cause::FileStatesFalse(s, i) => named_at(EN.wallet_file_states_false, s, *i),
+            Cause::FinalsDiffer(s, i) => named_at(EN.wallet_finals_differ, s, *i),
+            Cause::SignatureUnchecked(s, i) => named_at(EN.wallet_signature_unchecked, s, *i),
+            Cause::ScriptsDiffer(s, i) => named_at(EN.wallet_scripts_differ, s, *i),
+            Cause::PrevDisagree(i) => at(EN.psbt_final_prev_disagree, *i),
+            Cause::WitnessMismatch(i) => at(EN.psbt_warn_witness_mismatch, *i),
+            Cause::FinalSignatureRefused(i) => at(EN.psbt_final_signature_refused, *i),
+            Cause::PrevUnread(i) => at(EN.psbt_final_prev_unread, *i),
+            Cause::PrevFalse(i) => at(EN.psbt_prev_false, *i),
+            Cause::NonceHeld => Text::of(EN.spend_nonce_held),
+            Cause::NotEnoughSignatures => Text::of(EN.wallet_not_enough_signatures),
+            Cause::ScriptUnsatisfied => Text::of(EN.wallet_script_unsatisfied),
+            Cause::Sign(e) => sign_error_text(e),
+        }
     }
 }

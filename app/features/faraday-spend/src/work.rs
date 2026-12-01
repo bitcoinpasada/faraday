@@ -3,12 +3,11 @@
 //! Holds no secret: the MuSig2 round is `Open`'s.
 
 use faraday_kernel::{Edits, plain_at_lock};
-use faraday_port::Text;
 use faraday_psbt::{Detail, Inspection, Level, Psbt, WarningKind};
 
 use crate::fresh::Fresh;
 use crate::kind::{Kind, Step, needed};
-use crate::problem::Problem;
+use crate::problem::{Cause, Problem};
 use crate::review::{Stop, review_stop};
 use crate::spend::{Signing, Spending};
 use faraday_bip::keys::Fingerprint;
@@ -40,7 +39,7 @@ pub struct Work {
     pub(crate) needed: usize,
     pub(crate) complete: bool,
     pub(crate) opened: bool,
-    pub(crate) refused: Option<Text>,
+    pub(crate) refused: Option<Cause>,
     reviewed: Option<Psbt>,
     shown: Option<ReviewShown>,
 }

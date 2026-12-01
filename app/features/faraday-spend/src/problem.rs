@@ -19,8 +19,8 @@ pub enum Problem {
     NoRandomness,
     /// No key held here takes part.
     NoSigningKey,
-    /// A file collected or a finish refused: the refusal, worded where it was found.
-    Refused(Text),
+    /// A file collected or a finish refused: the refusal.
+    Refused(Cause),
     /// A collected file brings nothing: its name.
     NothingFrom(Text),
     /// The session refused the signing or the signing failed: its words.
@@ -40,9 +40,56 @@ impl Problem {
             Problem::NoRandomness => Text::of(EN.no_randomness),
             Problem::NoSigningKey => Text::of(EN.wallet_no_signing_key),
             Problem::NothingFrom(name) => Text::fill(EN.collect_has_nothing, &[name.as_str()]),
-            Problem::Refused(t) | Problem::Signing(t) => Text::of(t.as_str()),
+            Problem::Refused(cause) => cause.words(),
+            Problem::Signing(t) => Text::of(t.as_str()),
         }
     }
+}
+
+/// Why a collected file or a finish is refused, as a fact; `words` says it in the strings file's
+/// words (A30: the domain forms no text). Names are the file's: where it came from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Cause {
+    /// The file is no PSBT.
+    NotAPsbt,
+    /// The file is for another transaction: its name.
+    OtherTransaction(String),
+    /// The file asks another sighash of an input: its name.
+    SighashFieldOther(String),
+    /// The merge failed: what the PSBT library said.
+    CannotCombine(String),
+    /// A signature of the file is not valid: its name.
+    BadSignature(String),
+    /// The file carries a signature under another sighash than the input asks for: its name.
+    SighashOther(String),
+    /// The file's output for an input differs from the spend's, neither proven: name and input.
+    OutputsDiffer(String, usize),
+    /// The file states an output its previous transaction does not bear out: name and input.
+    FileStatesFalse(String, usize),
+    /// Two different final witnesses for an input: name and input.
+    FinalsDiffer(String, usize),
+    /// A row of the file's cannot be checked: name and input.
+    SignatureUnchecked(String, usize),
+    /// Two different scripts for one control block: name and input.
+    ScriptsDiffer(String, usize),
+    /// An input's output and its previous transaction disagree.
+    PrevDisagree(usize),
+    /// An input's final fields do not match its output.
+    WitnessMismatch(usize),
+    /// A final input's script refuses its fields.
+    FinalSignatureRefused(usize),
+    /// A final input's previous output does not read.
+    PrevUnread(usize),
+    /// An input states an output its previous transaction does not have.
+    PrevFalse(usize),
+    /// The nonce check holds the spend.
+    NonceHeld,
+    /// Not enough signatures to finish.
+    NotEnoughSignatures,
+    /// The script is not yet satisfied.
+    ScriptUnsatisfied,
+    /// The PSBT library refused to sign or finish.
+    Sign(faraday_psbt::Error),
 }
 
 /// Why an offered file does not open.
