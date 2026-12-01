@@ -399,8 +399,21 @@ class Sources(Base):
         self.refused("A7", [app("f", "feature", files={"src/lib.rs": bad})])
         derived = "#[derive(AtLock)]\npub struct State(pub u8);\n"
         self.refused("A7", [app("f", "feature", files={"src/lib.rs": derived})])
-        good = "pub struct State { pub(crate) keys: u8, c: u8 }\nimpl AtLock for State {}\n"
+        good = "#[derive(AtLock)]\npub struct State { pub(crate) keys: u8, c: u8 }\n"
         self.clean([app("f", "feature", files={"src/lib.rs": good})])
+
+    def test_a_struct_derives_at_lock(self):
+        """Invariant: A struct outside the kernel derives `AtLock`; a hand-written impl is refused unless listed, and an enum may write it.
+        Regression: A state's hand-written `AtLock` forgets a new field, so a lock leaves it behind.
+        Owner: tool"""
+        by_hand = "pub struct State { a: u8 }\nimpl AtLock for State {}\n"
+        self.refused("A11", [app("f", "feature", files={"src/lib.rs": by_hand})])
+        renamed = "use faraday_kernel::AtLock as Lock;\n"
+        self.refused("A11", [app("f", "feature", files={"src/lib.rs": renamed})])
+        alias = "pub struct State { a: u8 }\ntype S = State;\nimpl AtLock for S {}\n"
+        self.refused("A11", [app("f", "feature", files={"src/lib.rs": alias})])
+        an_enum = "pub enum Step { A }\nimpl AtLock for Step {}\n"
+        self.clean([app("f", "feature", files={"src/lib.rs": an_enum})])
 
 
 class ModuleRule(Base):
