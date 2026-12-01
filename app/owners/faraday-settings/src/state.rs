@@ -63,6 +63,10 @@ impl State {
         on_stick: Option<String>,
         in_use: ModeAsked,
     ) -> State {
+        let settings = Settings {
+            version: crate::VERSION,
+            ..settings
+        };
         State {
             settings,
             look,

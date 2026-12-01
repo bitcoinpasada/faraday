@@ -6,11 +6,6 @@ use faraday_kernel::Public;
 use faraday_port::Text;
 use faraday_sb::release::{self, Refusal, Release, ReleaseKey};
 
-/// The Faraday that is checking: a release must be at least as new. The product's own version
-/// is not yet a fact of the view, so this is the crate's (the workspace gives each crate the
-/// same until a release sets them).
-pub(crate) const RUNNING: &str = env!("CARGO_PKG_VERSION");
-
 /// The test release key (`tools/vectors/release-sums`), in this crate's own tests alone.
 #[cfg(test)]
 pub(crate) const TEST_CERTIFICATE: &[u8] =
@@ -70,7 +65,8 @@ impl From<&Refusal> for Judged {
 }
 
 /// Costs a hash of the sums and three Ed25519 verifications for each release key, and a
-/// SHA-256 of `image`. The image as a release's boot program, at least as new as this Faraday,
+/// SHA-256 of `image`. The image as a release's boot program, at least as new as the Faraday
+/// whose version is `running` (what About shows, from the view's settings),
 /// against the sums and signature taken beside it. `is_efi` is whether the Inbox classified
 /// the file as an EFI image: `main` took a SHA-256 for such a file alone, and the rest was
 /// `NotImage`.
@@ -79,6 +75,7 @@ pub(crate) fn check(
     image: &[u8],
     sums: Option<&[u8]>,
     signature: Option<&[u8]>,
+    running: &str,
 ) -> Result<Release, Refusal> {
     if !is_efi {
         return Err(Refusal::NotImage);
@@ -88,7 +85,7 @@ pub(crate) fn check(
         sums,
         signature,
         &keys(),
-        RUNNING,
+        running,
     )
 }
 
@@ -98,8 +95,9 @@ pub(crate) fn judge(
     image: &[u8],
     sums: Option<&[u8]>,
     signature: Option<&[u8]>,
+    running: &str,
 ) -> Judged {
-    match check(is_efi, image, sums, signature) {
+    match check(is_efi, image, sums, signature, running) {
         Ok(r) => Judged::Release(Text::of(r.version())),
         Err(r) => Judged::from(&r),
     }

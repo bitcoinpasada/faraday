@@ -38,8 +38,19 @@ fn asc_file() -> FileId {
 
 /// The clock the person set: the time is asked, and known.
 fn at(view: &TestView) -> Ctx<'_> {
+    at_running(view, "0.9.0")
+}
+
+/// The same, with the Faraday of this version running.
+fn at_running<'a>(view: &'a TestView, version: &'static str) -> Ctx<'a> {
+    let settings: &'static faraday_kernel::settings::Settings =
+        Box::leak(Box::new(faraday_kernel::settings::Settings {
+            version,
+            ..Default::default()
+        }));
     let mut cx = view.ctx();
     cx.view.clock.set = true;
+    cx.view.settings = settings;
     cx
 }
 
@@ -510,8 +521,13 @@ fn enrolment_is_for_the_keys_named_not_the_first_in_the_vault() {
 
 /// What a Pick of the image and its files gives.
 fn picked(files: &[(&str, FileKind)], asc: &'static [u8]) -> Judged {
+    picked_by(files, asc, "0.9.0")
+}
+
+/// The same, with the Faraday of `running` checking.
+fn picked_by(files: &[(&str, FileKind)], asc: &'static [u8], running: &'static str) -> Judged {
     let (view, subject) = device(files);
-    let cx = at(&view);
+    let cx = at_running(&view, running);
     let mut state = opened(&cx, &subject, false);
     let _ = press(&mut state, Press::Images, &cx);
     let fx = press(&mut state, Press::Pick(image()), &cx);
@@ -532,6 +548,21 @@ fn an_image_is_signable_only_as_a_releases_boot_program() {
     assert_eq!(picked(&RELEASE, ASC_OTHER), Judged::NotSigned);
     let not_image = [("BOOTX64.EFI", FileKind::Other), RELEASE[1], RELEASE[2]];
     assert_eq!(picked(&not_image, ASC), Judged::NotImage);
+}
+
+/// Invariant: A boot program of a release older than the Faraday running is refused as older, naming both versions; the release the running Faraday is, or a pre-release build of it, is not refused.
+/// Regression: The running version was the crate's own `0.0.0`, so a release older than the Faraday checking passed.
+/// Owner: app
+#[test]
+fn a_release_older_than_the_running_faraday_is_refused() {
+    assert_eq!(
+        picked_by(&RELEASE, ASC, "1.2.0"),
+        Judged::Older(Text::of("0.9.0"), Text::of("1.2.0"))
+    );
+    assert_eq!(
+        picked_by(&RELEASE, ASC, "0.9.0-rc1"),
+        Judged::Release(Text::of("0.9.0"))
+    );
 }
 
 /// Invariant: Hold to sign checks the Inbox as it is when held: sums taken away after the image was picked refuse the signing, with no draw.

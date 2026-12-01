@@ -298,7 +298,7 @@ fn collect(state: &mut State, view: &View<'_>, file: FileId, then: Then) -> Fx {
     ];
     if c.complete() {
         // Nothing to take: a file that is no image, and no sums beside it.
-        return judged(state, c);
+        return judged(state, c, view.settings.version);
     }
     let ticket = state.begin(Stage::Collect(c));
     let mut fx = Effects::none();
@@ -447,7 +447,13 @@ fn sign(
     let Some(bytes) = c.image.bytes() else {
         return Effects::none();
     };
-    let Ok(release) = release::check(c.efi, bytes, c.sums.bytes(), c.signature.bytes()) else {
+    let Ok(release) = release::check(
+        c.efi,
+        bytes,
+        c.sums.bytes(),
+        c.signature.bytes(),
+        view.settings.version,
+    ) else {
         return Effects::none();
     };
     let signed = view
@@ -504,16 +510,17 @@ fn taken_for(
     let Some(Stage::Collect(c)) = state.take(ticket) else {
         return Effects::none();
     };
-    judged(state, c)
+    judged(state, c, view.settings.version)
 }
 
 /// The image judged: shown on the Sign page, or signed.
-fn judged(state: &mut State, c: Collect) -> Fx {
+fn judged(state: &mut State, c: Collect, running: &str) -> Fx {
     let verdict = judge(
         c.efi,
         c.image.bytes().unwrap_or(&[]),
         c.sums.bytes(),
         c.signature.bytes(),
+        running,
     );
     match c.then {
         Then::Pick => {

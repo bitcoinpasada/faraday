@@ -36,6 +36,10 @@ pub struct Settings {
     pub seal_amounts: bool,
     /// Remembered: the nonce check's history.
     pub nonce_history: bool,
+    /// The running Faraday's version, the one About shows. Not a choice: the settings owner
+    /// sets it from its `VERSION` when it starts, and the file never holds it. Empty only in a
+    /// `Settings` no owner has made (the first-start values below).
+    pub version: &'static str,
 }
 
 /// 05 §4.1: the values of a first start, which the settings owner starts from and the runtime
@@ -61,6 +65,7 @@ impl Default for Settings {
             rotation: Orientation::Landscape,
             seal_amounts: true,
             nonce_history: false,
+            version: "",
         }
     }
 }
