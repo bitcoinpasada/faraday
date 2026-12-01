@@ -1,20 +1,290 @@
+use faraday_crypto::work::Compute;
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Public, StepFlow, Steps, View, Width,
+    Back, CancelOffer, Carried, Ctx, Effects, Ending, FileId, FlowFx, Notice, Public, ScanFor,
+    StepFlow, Steps, Ticket, View, Width, session::TakeFile,
 };
+use faraday_ots::{HashOp, Proof};
+use faraday_port::Text;
+use faraday_port::bytes::Bytes;
 
-use crate::{OtsCheck, Out, Own};
+use crate::read::{
+    FIELD_CHARS, HashName, JOB_BYTES, Why, header_bytes, hex_of, hex_text_digest, network_of,
+    parse_header, shown, unhex,
+};
+use crate::state::{Field, FileGiven, HeaderGiven, Named, ProofGiven, Verdict, Which};
+use crate::{HASH, Msg, OtsCheck, Out, Own};
 
 /// The flow's steps, in order.
 #[derive(Public, Copy, PartialEq, Eq)]
-pub enum Step {}
+pub enum Step {
+    Proof,
+    File,
+    Header,
+    Result,
+}
+
+const ORDER: [Step; 4] = [Step::Proof, Step::File, Step::Header, Step::Result];
 
 /// Why a step or a message is refused.
 #[derive(Public)]
-pub enum Refusal {}
+pub enum Refusal {
+    /// A file is being read or hashed.
+    Busy,
+    /// The file chosen is no longer held.
+    FileGone,
+    /// The file chosen may hold a secret and is not offered.
+    Secret,
+}
 
 /// The value an answered step shows in Your choices.
 #[derive(Public)]
-pub struct Answer;
+pub enum Answer {
+    Named(Named),
+    Verdict(Verdict),
+}
+
+impl OtsCheck {
+    fn index(step: Step) -> usize {
+        ORDER.iter().position(|s| *s == step).unwrap_or(0)
+    }
+
+    /// Moves on to the next card that is not filled, or to the Result.
+    fn advance(&mut self, from: Step) {
+        self.typing = None;
+        let next = ORDER[Self::index(from) + 1..]
+            .iter()
+            .copied()
+            .find(|k| *k == Step::Result || !self.filled(*k))
+            .unwrap_or(Step::Result);
+        self.at = next;
+        if self.shown.is_none() && self.at == Step::Result {
+            self.at = ORDER[..3]
+                .iter()
+                .copied()
+                .find(|k| !self.filled(*k))
+                .unwrap_or(Step::Result);
+        }
+    }
+
+    fn reset(&mut self) {
+        *self = OtsCheck::new();
+    }
+
+    fn proof_op(&self) -> Option<HashOp> {
+        self.proof.as_ref().map(|p| p.proof.file_op())
+    }
+
+    /// Asks for a held file's bytes.
+    fn ask(&mut self, which: Which, id: FileId, name: Text, again: bool) -> FlowFx<OtsCheck> {
+        let ticket = self.waiting.begin();
+        Effects::none().change(
+            TakeFile(id),
+            (ticket, which, id, name, again),
+            |(ticket, which, id, name, again), done| {
+                Msg::Own(Own::Taken {
+                    ticket,
+                    which,
+                    id,
+                    name,
+                    again,
+                    bytes: done.map_err(|_| ()),
+                })
+            },
+        )
+    }
+
+    /// Costs what `shown` costs: makes the Result once all three are in, drops it while one is
+    /// not, and asks for the file again where the proof names a hash it was not given under.
+    fn judge(&mut self, c: &Compute) -> FlowFx<OtsCheck> {
+        if let (Some(p), Some(f)) = (&self.proof, &self.file)
+            && let Some(id) = f.id
+            && f.digest(p.proof.file_op()).is_none()
+        {
+            let name = match &f.name {
+                Named::File(n) | Named::DigestFrom(n) => n.duplicate(),
+                Named::Typed | Named::Scanned => Text::default(),
+            };
+            self.shown = None;
+            return self.ask(Which::File, id, name, true);
+        }
+        self.shown = match (&self.proof, &self.file, &self.header) {
+            (Some(p), Some(f), Some(h)) => Some(shown(c, &p.proof, f, &h.header)),
+            _ => None,
+        };
+        if self.shown.is_some() {
+            self.at = Step::Result;
+        }
+        Effects::none()
+    }
+
+    /// Costs `Proof::parse`.
+    fn take_proof(
+        &mut self,
+        c: &Compute,
+        id: FileId,
+        name: Text,
+        bytes: &[u8],
+    ) -> FlowFx<OtsCheck> {
+        match Proof::parse(c, bytes) {
+            Ok(proof) => {
+                self.proof = Some(ProofGiven {
+                    name: Named::File(name),
+                    id: Some(id),
+                    proof,
+                });
+                self.refused[0] = None;
+                let fx = self.judge(c);
+                self.advance(Step::Proof);
+                fx
+            }
+            Err(e) => {
+                self.proof = None;
+                self.shown = None;
+                self.refused[0] = Some(Why::from(e));
+                Effects::none()
+            }
+        }
+    }
+
+    /// Takes a header from a file, a scan or typed text; whether it was taken.
+    fn take_header(
+        &mut self,
+        cx: &Ctx<'_>,
+        (name, id): (Named, Option<FileId>),
+        bytes: &[u8],
+        raw_ok: bool,
+    ) -> bool {
+        let parsed = match (
+            network_of(cx.view.mode.network.name()),
+            header_bytes(bytes, raw_ok),
+        ) {
+            (None, _) => Err(Why::UnknownNetwork),
+            (_, None) => Err(Why::NotAHeader),
+            (Some(n), Some(b)) => parse_header(n, &b),
+        };
+        match parsed {
+            Ok(header) => {
+                self.header = Some(HeaderGiven { name, id, header });
+                self.refused[2] = None;
+                // A fresh value from a file or a scan leaves no older typed text.
+                let _ = self.judge(cx.compute);
+                self.advance(Step::Header);
+                true
+            }
+            Err(why) => {
+                self.header = None;
+                self.shown = None;
+                self.refused[2] = Some(why);
+                false
+            }
+        }
+    }
+
+    fn hashed(
+        &mut self,
+        c: &Compute,
+        (id, name, again): (FileId, Text, bool),
+        (op, digest, text_digest): (HashName, Vec<u8>, Option<Vec<u8>>),
+    ) -> FlowFx<OtsCheck> {
+        if again {
+            if let Some(f) = self.file.as_mut()
+                && f.id == Some(id)
+                && !f.digest_only
+            {
+                f.digests.push((op, digest));
+                return self.judge(c);
+            }
+            return Effects::none();
+        }
+        let mut given = FileGiven {
+            name: Named::File(name),
+            id: Some(id),
+            digests: vec![(op, digest)],
+            digest_only: false,
+            from_text: false,
+        };
+        // A file that is the proof's SHA-256 written as text is that digest, with the file's
+        // name as its source; a file whose own hash matches is the file.
+        if let Some(p) = &self.proof {
+            let want = p.proof.file_digest();
+            if p.proof.file_op() == HashOp::Sha256
+                && given.digest(HashOp::Sha256) != Some(want)
+                && text_digest.as_deref() == Some(want)
+                && let Named::File(n) = &given.name
+            {
+                given.name = Named::DigestFrom(n.duplicate());
+                given.digests = vec![(HashName::Sha256, want.to_vec())];
+                given.id = None;
+                given.digest_only = true;
+                given.from_text = true;
+                self.hash_text = hex_of(want);
+            }
+        }
+        if !given.digest_only {
+            self.hash_text = Text::default();
+        }
+        self.file = Some(given);
+        self.refused[1] = None;
+        let fx = self.judge(c);
+        self.advance(Step::File);
+        fx
+    }
+
+    fn take_typed(&mut self, cx: &Ctx<'_>, f: Field) -> FlowFx<OtsCheck> {
+        match f {
+            Field::Hash => match unhex(&self.hash_text, 32) {
+                Some(d) => {
+                    self.file = Some(FileGiven {
+                        name: Named::Typed,
+                        id: None,
+                        digests: vec![(HashName::Sha256, d)],
+                        digest_only: true,
+                        from_text: false,
+                    });
+                    self.refused[1] = None;
+                    let fx = self.judge(cx.compute);
+                    self.advance(Step::File);
+                    fx
+                }
+                None => {
+                    self.file = None;
+                    self.shown = None;
+                    self.refused[1] = Some(Why::NotAHash);
+                    Effects::none()
+                }
+            },
+            Field::Header => {
+                let text = self.header_text.duplicate();
+                self.take_header(cx, (Named::Typed, None), text.as_bytes(), false);
+                Effects::none()
+            }
+        }
+    }
+}
+
+/// The work of a file over [`JOB_BYTES`], and the same inline below it.
+fn digest_of(op: HashName, bytes: &Bytes, c: &Compute) -> (Vec<u8>, Option<Vec<u8>>) {
+    (
+        op.op().digest_whole(c, bytes.expose()),
+        hex_text_digest(bytes.expose()),
+    )
+}
+
+fn hash_work(
+    (ticket, id, name, again, op, bytes): (Ticket, FileId, Text, bool, HashName, Bytes),
+    c: &Compute,
+) -> Msg {
+    let (digest, text_digest) = digest_of(op, &bytes, c);
+    Msg::Own(Own::Hashed {
+        ticket,
+        id,
+        name,
+        again,
+        op,
+        digest,
+        text_digest,
+    })
+}
 
 impl StepFlow for OtsCheck {
     type Step = Step;
@@ -24,66 +294,232 @@ impl StepFlow for OtsCheck {
     type Answer = Answer;
 
     fn steps(&self) -> Steps<Step> {
-        todo!()
+        Steps {
+            list: ORDER.to_vec(),
+            known: true,
+        }
     }
 
     fn at(&self) -> Step {
-        todo!()
+        self.at
     }
 
-    fn answer(&self, _s: Step) -> Option<Answer> {
-        todo!()
+    fn answer(&self, s: Step) -> Option<Answer> {
+        match s {
+            Step::Proof => self
+                .proof
+                .as_ref()
+                .map(|g| Answer::Named(clone_named(&g.name))),
+            Step::File => self
+                .file
+                .as_ref()
+                .map(|g| Answer::Named(clone_named(&g.name))),
+            Step::Header => self
+                .header
+                .as_ref()
+                .map(|g| Answer::Named(clone_named(&g.name))),
+            Step::Result => self.shown.as_ref().map(|r| Answer::Verdict(r.verdict)),
+        }
     }
 
     fn back_stop(&self) -> Option<Step> {
-        todo!()
+        None
     }
 
     fn running(&self) -> bool {
-        todo!()
+        false
     }
 
     fn begun(&self) -> bool {
-        todo!()
+        self.proof.is_some() || self.file.is_some() || self.header.is_some()
     }
 
     fn cancel(&self) -> CancelOffer {
-        todo!()
+        CancelOffer::Now
     }
 
     fn width(&self, _s: Step) -> Width {
-        todo!()
+        Width::Column
     }
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (OtsCheck, FlowFx<OtsCheck>) {
         (OtsCheck::new(), FlowFx::<OtsCheck>::none())
     }
 
+    /// Moves on to the next card that is not filled.
     fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<OtsCheck>, Refusal> {
-        todo!()
+        self.advance(self.at);
+        Ok(FlowFx::<OtsCheck>::none())
     }
 
+    /// Back leaves the tool, as `main`'s did: what was checked goes with it.
     fn back(&mut self) -> Back {
-        todo!()
+        self.reset();
+        Back::Leave
     }
 
-    fn open(&mut self, _s: Step) -> bool {
-        todo!()
+    /// A card is always open: pressing the open one does nothing.
+    fn open(&mut self, s: Step) -> bool {
+        if self.at != s {
+            self.at = s;
+            self.typing = None;
+        }
+        true
     }
 
-    fn own(&mut self, _m: Own, _cx: &Ctx<'_>) -> FlowFx<OtsCheck> {
-        todo!()
+    fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<OtsCheck> {
+        let c = cx.compute;
+        match m {
+            Own::Pick(which, id) => {
+                let Some(file) = cx.view.session.inbox().iter().find(|f| f.id == id) else {
+                    return Effects::none();
+                };
+                let name = file.name.duplicate();
+                self.ask(which, id, name, false)
+            }
+            Own::Taken {
+                ticket,
+                which,
+                id,
+                name,
+                again,
+                bytes,
+            } => {
+                if !self.waiting.take(ticket) {
+                    return Effects::none();
+                }
+                let Ok(bytes) = bytes else {
+                    // The file is gone: the card says so.
+                    let k = match which {
+                        Which::Proof => 0,
+                        Which::File => 1,
+                        Which::Header => 2,
+                    };
+                    match which {
+                        Which::Proof => self.proof = None,
+                        Which::File => self.file = None,
+                        Which::Header => self.header = None,
+                    }
+                    self.shown = None;
+                    self.refused[k] = Some(Why::FileGone);
+                    return Effects::none();
+                };
+                match which {
+                    Which::Proof => self.take_proof(c, id, name, bytes.expose()),
+                    Which::Header => {
+                        self.header_text = Text::default();
+                        self.take_header(cx, (Named::File(name), Some(id)), bytes.expose(), true);
+                        Effects::none()
+                    }
+                    Which::File => {
+                        let op = HashName::of(self.proof_op().unwrap_or(HashOp::Sha256));
+                        // The ticket is spent: the hash is a new ask where it is a job.
+                        let big = bytes.expose().len() > JOB_BYTES;
+                        if big {
+                            let ticket = self.waiting.begin();
+                            return Effects::none().job(faraday_kernel::Job::new(
+                                HASH,
+                                (ticket, id, name, again, op, bytes),
+                                hash_work,
+                            ));
+                        }
+                        let (digest, text_digest) = digest_of(op, &bytes, c);
+                        self.hashed(c, (id, name, again), (op, digest, text_digest))
+                    }
+                }
+            }
+            Own::Hashed {
+                ticket,
+                id,
+                name,
+                again,
+                op,
+                digest,
+                text_digest,
+            } => {
+                if !self.waiting.take(ticket) {
+                    return Effects::none();
+                }
+                self.hashed(c, (id, name, again), (op, digest, text_digest))
+            }
+            Own::Focus(f) => {
+                self.typing = Some(f);
+                Effects::none()
+            }
+            Own::Edit(f, text) => {
+                if self.typing != Some(f) || text.len() > FIELD_CHARS {
+                    return Effects::none();
+                }
+                match f {
+                    Field::Hash => {
+                        self.hash_text = text;
+                        self.file = None;
+                        self.refused[1] = None;
+                    }
+                    Field::Header => {
+                        self.header_text = text;
+                        self.header = None;
+                        self.refused[2] = None;
+                    }
+                }
+                self.shown = None;
+                Effects::none()
+            }
+            Own::Use(f) => self.take_typed(cx, f),
+            Own::Scan => {
+                self.scanning = true;
+                Effects::none().out(Out::Scan(ScanFor::Text))
+            }
+            Own::Scanned(text) => {
+                if !self.scanning {
+                    return Effects::none();
+                }
+                self.scanning = false;
+                self.header_text = Text::default();
+                self.take_header(cx, (Named::Scanned, None), text.as_bytes(), true);
+                Effects::none()
+            }
+            Own::Another => {
+                self.reset();
+                Effects::none()
+            }
+        }
     }
 
-    fn notice(&mut self, _n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<OtsCheck> {
-        todo!()
+    fn notice(&mut self, n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<OtsCheck> {
+        match n {
+            // The tool ends once it is not on show.
+            Notice::Left => self.reset(),
+            Notice::Hide | Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
+        }
+        FlowFx::<OtsCheck>::none()
     }
 
-    fn refuses(&self, _m: &Own, _view: &View<'_>) -> Option<Refusal> {
-        todo!()
+    fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
+        match m {
+            // Answers are matched to their ticket instead.
+            Own::Taken { .. } | Own::Hashed { .. } | Own::Scanned(_) => None,
+            _ if self.waiting.live() => Some(Refusal::Busy),
+            Own::Pick(_, id) => match view.session.inbox().iter().find(|f| f.id == *id) {
+                None => Some(Refusal::FileGone),
+                Some(f) if f.secret => Some(Refusal::Secret),
+                Some(_) => None,
+            },
+            Own::Focus(_) | Own::Edit(..) | Own::Use(_) | Own::Scan | Own::Another => None,
+        }
     }
 
     fn cancelled(&mut self) -> Ending {
-        todo!()
+        self.reset();
+        Ending::Cancelled
+    }
+}
+
+fn clone_named(n: &Named) -> Named {
+    match n {
+        Named::File(t) => Named::File(t.duplicate()),
+        Named::Typed => Named::Typed,
+        Named::Scanned => Named::Scanned,
+        Named::DigestFrom(t) => Named::DigestFrom(t.duplicate()),
     }
 }
