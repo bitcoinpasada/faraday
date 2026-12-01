@@ -6,7 +6,12 @@ use faraday_key_making::{Press as Making, Way};
 use faraday_keygen::{Own, Press as KeyPress, STARTS, Step};
 use faraday_port::event::Key;
 
-use crate::{Keys, Msg};
+use faraday_kernel::session::OwnSource;
+use faraday_organisms::content::Block;
+use faraday_randomness::Press;
+use faraday_strings::EN;
+
+use crate::{Body, Keys, Msg, Page, body};
 
 /// Invariant: A message to a child of the keys area that is not built is answered with nothing, so a press or a stray message never reaches a stub's `todo!()`.
 /// Regression: the composite routed every message to its child, and a message to New key panicked in its stub update.
@@ -98,4 +103,69 @@ fn a_lock_wipes_add_a_key() {
     state.at_lock();
     assert!(!state.holds().any());
     assert!(!state.add_key.typed());
+}
+
+/// The labels of the sources the Add randomness page draws as chosen, and whether it draws Add.
+fn randomness_drawn(state: &crate::State, view: &TestView) -> (Vec<String>, bool) {
+    view.showing(|view, show| {
+        let Body::Randomness(model) = body(state, Page::Randomness, view, show) else {
+            panic!("not the Randomness body");
+        };
+        let mut chosen = Vec::new();
+        let mut add = false;
+        for block in &model.0.0 {
+            if let Block::Buttons(items) = block {
+                for item in items {
+                    if item.chosen {
+                        chosen.push(item.label.as_str().to_owned());
+                    }
+                    add |= item.label.as_str() == EN.own_add;
+                }
+            }
+        }
+        (chosen, add)
+    })
+}
+
+fn randomness(state: &mut crate::State, view: &TestView, press: faraday_randomness::Press) {
+    let _ = seen(Keys::update(
+        state,
+        Msg::Press(crate::Press::Randomness(press)),
+        &view.ctx(),
+    ));
+}
+
+/// Invariant: A press on the Add randomness page reaches the randomness child and changes what the page draws: the source pressed is drawn as chosen and a roll makes Add appear.
+/// Regression: The randomness child was listed as not built, so its page drew the same whatever was pressed.
+/// Owner: app
+#[test]
+fn a_press_on_add_randomness_changes_the_page() {
+    let view = TestView::device();
+    let mut state = Keys::start(&mut Carried::empty(), &view.ctx()).0;
+    assert_eq!(randomness_drawn(&state, &view), (Vec::new(), false));
+    randomness(&mut state, &view, Press::Source(OwnSource::Dice));
+    randomness(&mut state, &view, Press::Typing(false));
+    randomness(&mut state, &view, Press::Roll(3));
+    assert_eq!(
+        randomness_drawn(&state, &view),
+        (
+            vec![EN.own_source_dice.to_owned(), EN.keygen_buttons.to_owned()],
+            true
+        )
+    );
+}
+
+/// Invariant: A lock wipes the rolls the person had entered on Add randomness: the page is drawn with no source chosen and no batch to add.
+/// Regression: The composite kept the randomness child's state across a lock and the batch was still there afterwards.
+/// Owner: app
+#[test]
+fn a_lock_wipes_what_add_randomness_held() {
+    let view = TestView::device();
+    let mut state = Keys::start(&mut Carried::empty(), &view.ctx()).0;
+    randomness(&mut state, &view, Press::Source(OwnSource::Dice));
+    randomness(&mut state, &view, Press::Typing(false));
+    randomness(&mut state, &view, Press::Roll(3));
+    assert!(randomness_drawn(&state, &view).1);
+    faraday_kernel::AtLock::at_lock(&mut state);
+    assert_eq!(randomness_drawn(&state, &view), (Vec::new(), false));
 }

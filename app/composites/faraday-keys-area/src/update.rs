@@ -198,9 +198,16 @@ fn keygen_out(out: faraday_keygen::Out) -> Route<Msg, Out> {
     }
 }
 
-/// What randomness asks of the composite: nothing.
+/// What randomness asks of the composite: the camera goes up, and leaving ends the page. The
+/// dice entry's words are Create a vault's, which this composite does not hold: nothing here
+/// opens the entry, so there are none to route.
 fn randomness_out(out: faraday_randomness::Out) -> Route<Msg, Out> {
-    match out {}
+    use faraday_randomness::Out as R;
+    match out {
+        R::Camera(on) => Route::Up(Out::Camera(on)),
+        R::Left => Route::Up(Out::Leave(faraday_kernel::Ending::Left)),
+        R::Used { .. } => Route::Drop,
+    }
 }
 
 /// What the codex32 worksheet asks of the composite: a sample goes up.

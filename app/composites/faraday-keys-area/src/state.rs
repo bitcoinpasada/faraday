@@ -5,7 +5,7 @@ use faraday_kernel::{AtLock, Carried, Ctx, Feature};
 /// its reaches a `todo!()`; the ticket that builds a child sets its line to `true` (09 §4.6).
 pub(crate) mod built {
     pub(crate) const KEYGEN: bool = true;
-    pub(crate) const RANDOMNESS: bool = false;
+    pub(crate) const RANDOMNESS: bool = true;
     pub(crate) const CODEX_SHARES: bool = false;
     pub(crate) const ADD_KEY: bool = true;
     pub(crate) const KRUX: bool = false;

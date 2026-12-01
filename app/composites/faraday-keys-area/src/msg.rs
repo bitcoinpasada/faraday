@@ -23,7 +23,7 @@ impl From<Press> for Msg {
     fn from(press: Press) -> Msg {
         match press {
             Press::KeyGen(p) => Msg::KeyGen(p.into()),
-            Press::Randomness(p) => match p {},
+            Press::Randomness(p) => Msg::Randomness(p.into()),
             Press::CodexShares(p) => match p {},
             Press::AddKey(p) => Msg::AddKey(p.into()),
             Press::Krux(p) => Msg::Krux(p.into()),
