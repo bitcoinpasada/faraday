@@ -4782,6 +4782,10 @@ mod kef {
             progress: |_, _| {},
         });
         let run_stopped = |state: &mut State, cx: &Ctx<'_>, mut fx: seen_type::Seen| {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the test runs the job with a token whose stop was asked, as the runtime does at a lock"
+            )]
             let parts = fx.jobs.remove(0).into_parts();
             seen(Session::update(state, (parts.run)(&stopped), cx))
         };

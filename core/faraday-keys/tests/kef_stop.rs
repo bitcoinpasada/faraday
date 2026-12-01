@@ -36,7 +36,7 @@ fn seal(c: &Compute) -> Result<Vec<u8>, SealError> {
 
 /// Invariant: A job whose run is asked to stop, as a lock asks it, ends without its answer, though its own progress flag was never set.
 /// Regression: The seal and the open looked only at their own flag, so a lock waited for the whole PBKDF2.
-/// Owner: faraday-keys
+/// Owner: domain
 #[test]
 fn a_seal_and_an_open_end_without_their_answer_when_the_run_is_asked_to_stop() {
     let code = seal(&compute(false)).expect("a code");
