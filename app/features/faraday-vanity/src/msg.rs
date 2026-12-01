@@ -1,4 +1,7 @@
-use faraday_kernel::{Ending, FlowMsg, Gate, Message};
+use faraday_kernel::session::{AddRefusal, PassphrasedKey};
+use faraday_kernel::{Ending, FlowMsg, Gate, Message, Ticket, WalletId};
+use faraday_keys::Refusal as KeysRefusal;
+use faraday_bip::keys::Fingerprint;
 use faraday_present::Pressed;
 
 use crate::Step;
@@ -8,7 +11,24 @@ pub type Msg = FlowMsg<Step, Own>;
 
 /// The flow's own messages (presses on a step's card, answers).
 #[derive(Message)]
-pub enum Own {}
+pub enum Own {
+    /// A press of the flow's own.
+    Press(Press),
+    /// A character typed on the Characters card (an address character is no secret).
+    Typed(char),
+    /// Backspace on the Characters card.
+    Erase,
+    /// Enter on the Characters card: Start.
+    Enter,
+    /// The device check cleared the gate the suffix's Show was asked under.
+    Cleared(Gate),
+    /// The session's answer to the key the found passphrase makes, with the ask's ticket.
+    Passphrased(Ticket, Result<PassphrasedKey, KeysRefusal>),
+    /// The session's answer to the key held for its backup.
+    Held,
+    /// The session's answer to the wallet added, with the ask's ticket.
+    Added(Ticket, Result<WalletId, Box<AddRefusal>>),
+}
 
 /// What the flow tells its parent.
 #[derive(Message)]
@@ -17,20 +37,43 @@ pub enum Out {
     Leave(Ending),
     /// A press that would show a secret.
     Reveal(Gate),
+    /// Add a key: the Key card's button.
+    AddKey,
 }
 
 impl core::convert::From<Ending> for Out {
-    fn from(_ending: Ending) -> Out {
-        todo!()
+    fn from(ending: Ending) -> Out {
+        Out::Leave(ending)
     }
 }
 
 /// What a press on one of the flow's own controls sends.
 #[derive(Clone, PartialEq, Pressed)]
-pub enum Press {}
+pub enum Press {
+    /// A loaded key, by its fingerprint.
+    Key(Fingerprint),
+    /// The dial, by its place in `Dial::ALL`.
+    Dial(u8),
+    /// The kind of address, by its place in `Kind::ALL`.
+    Script(u8),
+    /// Start searching.
+    Start,
+    /// Stop searching.
+    Stop,
+    /// Show or hide the passphrase suffix of a find.
+    Show,
+    /// Open the wallet the find belongs to.
+    Use,
+    /// Start again on the same key.
+    Another,
+    /// Leave the tool.
+    Done,
+    /// The Key card's Add a key.
+    AddKey,
+}
 
 impl core::convert::From<Press> for Own {
-    fn from(_press: Press) -> Own {
-        todo!()
+    fn from(press: Press) -> Own {
+        Own::Press(press)
     }
 }
