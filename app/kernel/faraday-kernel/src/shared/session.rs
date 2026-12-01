@@ -36,6 +36,11 @@ pub trait Read {
     fn answers(&self) -> usize {
         0
     }
+    /// What the person added of their own in this session, counted as it was taken (not secret;
+    /// the session owner wipes it at a lock).
+    fn own_counts(&self) -> OwnCounts {
+        OwnCounts::default()
+    }
     /// Counts every change to what the session holds; a memo's key (04, V13).
     fn edits(&self) -> Edits;
 }
@@ -245,8 +250,51 @@ pub struct Draw {
 /// The adapter's entropy.
 pub struct Seed(pub Entropy);
 
-/// The person's own accumulator.
-pub struct AddOwn(pub EntropyBytes);
+/// A source a person adds randomness from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OwnSource {
+    /// Camera frames; the count is frames.
+    Camera,
+    /// Dice rolls; the count is rolls.
+    Dice,
+    /// Coin flips; the count is flips.
+    Coins,
+    /// Cards drawn; the count is cards.
+    Cards,
+    /// Pointer moves and keys typed; the count is events.
+    PointerKeys,
+}
+
+/// What a person added in this session, counted as it was taken: a count says what was taken, not
+/// how strong it is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OwnCounts {
+    pub camera_frames: u32,
+    pub dice_rolls: u32,
+    pub coin_flips: u32,
+    pub cards: u32,
+    pub pointer_keys: u32,
+    /// Batches taken in all.
+    pub times: u32,
+    /// The last batch taken: its source and its count.
+    pub last: Option<(OwnSource, u32)>,
+}
+
+impl OwnCounts {
+    /// Whether anything was added.
+    pub fn any(&self) -> bool {
+        self.times > 0
+    }
+}
+
+/// A batch of the person's own randomness: what it came from, how many entries it holds and its
+/// commitment, which goes into the person's accumulator. A batch of nothing adds no randomness
+/// and is neither counted nor mixed.
+pub struct AddOwn {
+    pub source: OwnSource,
+    pub n: u32,
+    pub commitment: EntropyBytes,
+}
 
 /// A file put in the Outbox. `secret` is the person's hold (F129, "Hold to save without
 /// encryption"): only a file that says so may read as a secret, and it is kept in

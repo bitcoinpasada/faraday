@@ -174,9 +174,14 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             answer(id, session::Done::Seed(())).and(serve(state))
         }
         Change::AddOwn(own) => {
-            state.random.own_add(own.0.expose());
-            state.changed();
-            state.reblind(cx.compute);
+            // A batch of nothing changes nothing: no count, no mix, no reblind.
+            if state
+                .random
+                .own_add(own.source, own.n, own.commitment.expose())
+            {
+                state.changed();
+                state.reblind(cx.compute);
+            }
             answer(id, session::Done::AddOwn(()))
         }
         Change::Draw(draw) => draw_for(state, id, draw, cx),

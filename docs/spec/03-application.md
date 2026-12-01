@@ -615,6 +615,9 @@ pub mod session {
         /// The pool holds at most `session::ANSWER_POOL` (26); a seal that needs more waits for
         /// no more than that, as the pool refills while the seals draw.
         fn answers(&self) -> usize;
+        /// What the person added of their own, counted by source as each batch was taken, with
+        /// the last batch (not secret): the session owner keeps it and a lock wipes it.
+        fn own_counts(&self) -> OwnCounts;
         /// Counts every change to what the session holds; a memo's key (section 04, V13).
         fn edits(&self) -> Edits;
     }

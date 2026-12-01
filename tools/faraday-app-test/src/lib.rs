@@ -384,6 +384,13 @@ impl TestView {
         self
     }
 
+    /// The cameras the adapter lists.
+    #[must_use]
+    pub fn with_cameras(mut self, cameras: Vec<port::camera::CameraInfo>) -> Self {
+        self.facts.cameras = cameras;
+        self
+    }
+
     /// With the test `Compute`.
     #[must_use]
     pub fn ctx(&self) -> Ctx<'_> {

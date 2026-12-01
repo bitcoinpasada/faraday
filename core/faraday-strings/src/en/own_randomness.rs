@@ -66,6 +66,10 @@ macro_rules! words_own_randomness {
     own_coin_keys: "Type H or T · Backspace takes one back · Enter adds",
     /// Keyboard hint under the camera.
     own_camera_keys: "Space takes a picture",
+    /// A press on the Camera source where no camera is found.
+    own_no_camera: "No camera found",
+    /// A press on the Pointer and keys source where the product offers none.
+    own_no_pointer_keys: "No pointer and keys here",
     /// Source choice, on the desktop.
     own_source_pointer_keys: "Pointer and keys",
     /// Inside Pointer and keys' area.

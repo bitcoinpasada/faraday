@@ -1,21 +1,69 @@
 use faraday_kernel::Message;
+use faraday_kernel::session::OwnSource;
+use faraday_port::ask::AskId;
+use faraday_port::bytes::Bytes;
+use faraday_port::camera::{Failure, Started};
+use faraday_port::event::Key;
 use faraday_present::Pressed;
 
 #[derive(Message)]
 pub enum Msg {
     Press(Press),
+    /// A key typed on the page.
+    #[withheld]
+    Key(Key),
+    /// A camera frame's luma, of a stream the holder is told of (06 §6.2).
+    #[withheld]
+    Frame {
+        stream: AskId,
+        luma: Bytes,
+    },
+    /// The camera's answer to being turned on.
+    Camera(Result<Started, Failure>),
+    /// The session took a batch.
+    Added,
 }
 
 impl From<Press> for Msg {
-    fn from(_press: Press) -> Msg {
-        todo!()
+    fn from(press: Press) -> Msg {
+        Msg::Press(press)
     }
 }
 
 /// What the feature tells its parent.
 #[derive(Message)]
-pub enum Out {}
+pub enum Out {
+    /// The camera on or off (06 §6.2).
+    Camera(bool),
+    /// Add randomness was left.
+    Left,
+}
 
 /// What a press on this feature's page sends.
 #[derive(Clone, PartialEq, Pressed)]
-pub enum Press {}
+pub enum Press {
+    /// Choose a source.
+    Source(OwnSource),
+    /// A die's face, 1 to 6.
+    Roll(u8),
+    /// A coin: heads (`true`) or tails.
+    Flip(bool),
+    /// A card's rank, 0 (ace) to 12 (king), picked before its suit.
+    Rank(u8),
+    /// A card's suit, 0 to 3, which draws the card.
+    Suit(u8),
+    /// Take the camera's newest frame.
+    Frame,
+    /// Dice: the rolls are typed (`true`) or pressed as buttons.
+    Typing(bool),
+    /// Take back the batch's last entry.
+    Undo,
+    /// Forget the batch.
+    Clear,
+    /// Add the batch to the session.
+    Add,
+    /// After an Add: take another batch, with the same source.
+    Another,
+    /// Leave.
+    Back,
+}

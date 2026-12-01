@@ -75,7 +75,11 @@ fn a_lock_leaves_the_session_holding_nothing() {
         &mut state,
         &cx,
         4,
-        Change::AddOwn(session::AddOwn(EntropyBytes::new([9; 32]))),
+        Change::AddOwn(session::AddOwn {
+            source: session::OwnSource::Dice,
+            n: 6,
+            commitment: EntropyBytes::new([9; 32]),
+        }),
     );
     let held = state.holds();
     assert!(held.kept && held.session && held.asks_first.is_none());
@@ -89,6 +93,40 @@ fn a_lock_leaves_the_session_holding_nothing() {
     assert!(state.key(key).is_none());
     assert!(state.waiting().is_empty());
     assert!(!state.seeded());
+}
+
+/// Invariant: The session counts what the person added by source, counts a batch of nothing as nothing, and loses the counts at a lock.
+/// Regression: A batch of no entries is counted or mixed, the counts keep the last batch wrongly, or they survive a lock.
+/// Owner: app
+#[test]
+fn the_persons_own_batches_are_counted_and_lost_at_a_lock() {
+    use faraday_kernel::session::{OwnSource, Read};
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let batch = |source, n| {
+        Change::AddOwn(session::AddOwn {
+            source,
+            n,
+            commitment: EntropyBytes::new([5; 32]),
+        })
+    };
+    let _ = give(&mut state, &cx, 1, batch(OwnSource::Dice, 0));
+    assert!(!state.own_counts().any() && !state.holds().session);
+
+    let _ = give(&mut state, &cx, 2, batch(OwnSource::Dice, 6));
+    let _ = give(&mut state, &cx, 3, batch(OwnSource::Coins, 1));
+    let _ = give(&mut state, &cx, 4, batch(OwnSource::Dice, 2));
+    let counts = state.own_counts();
+    assert_eq!(
+        (counts.dice_rolls, counts.coin_flips, counts.times),
+        (8, 1, 3)
+    );
+    assert_eq!(counts.last, Some((OwnSource::Dice, 2)));
+
+    state.at_lock();
+    assert!(!state.own_counts().any());
+    assert_eq!(state.own_counts().last, None);
 }
 
 /// Invariant: A key put on hold reads as held until its backup is released, and the release is told to the other features.
@@ -333,7 +371,7 @@ fn a_draw_is_the_answer_hashed_with_its_purpose_and_the_persons_own() {
     assert_ne!(plain, other);
 
     let mut own = Random::default();
-    own.own_add(&[5; 32]);
+    let _ = own.own_add(faraday_kernel::session::OwnSource::Dice, 1, &[5; 32]);
     assert!(own.arrived(&[1; 32]));
     assert!(!own.arrived(&[3; 32]));
     let mixed = own.take_bytes("a", 32).map(|b| b.expose().clone());
@@ -1697,7 +1735,11 @@ fn a_session_holding_anything_the_restart_loses_is_not_moved() {
         &mut state,
         &cx,
         1,
-        Change::AddOwn(session::AddOwn(EntropyBytes::new([9; 32]))),
+        Change::AddOwn(session::AddOwn {
+            source: session::OwnSource::Dice,
+            n: 6,
+            commitment: EntropyBytes::new([9; 32]),
+        }),
     );
     assert_eq!(follow_testnet(&mut state, &cx, 2), refused);
 

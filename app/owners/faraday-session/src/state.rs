@@ -115,6 +115,10 @@ impl session::Read for State {
         self.random.ready()
     }
 
+    fn own_counts(&self) -> session::OwnCounts {
+        self.random.own_counts()
+    }
+
     fn edits(&self) -> Edits {
         self.edits
     }

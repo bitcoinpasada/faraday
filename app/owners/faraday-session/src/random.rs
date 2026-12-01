@@ -2,6 +2,7 @@
 //! accumulator (`randomness.md`; `main`'s `fresh.rs`).
 
 use faraday_crypto::Secret;
+use faraday_kernel::session::{OwnCounts, OwnSource};
 use faraday_kernel::{AtLock, ChangeId, Holds};
 use faraday_port::bytes::Bytes;
 
@@ -32,6 +33,8 @@ pub(crate) struct Random {
     pool: Vec<Secret<[u8; 32]>>,
     /// SHA-256 chained over what the person added; `None` before the first.
     own: Option<Secret<[u8; 32]>>,
+    /// What the person added, counted for the status lines; not secret.
+    counts: OwnCounts,
     /// The draws waiting, first come first served.
     waiting: Vec<Waiting>,
     /// Entropy asks of the session's own that are not answered yet.
@@ -88,7 +91,11 @@ impl Random {
 
     /// The person added a batch of their own: hashed into the accumulator, and the seed, when
     /// there is one, hashed again with it.
-    pub(crate) fn own_add(&mut self, commitment: &[u8; 32]) {
+    /// A batch of nothing is refused: it adds no randomness, so it is neither counted nor mixed.
+    pub(crate) fn own_add(&mut self, source: OwnSource, n: u32, commitment: &[u8; 32]) -> bool {
+        if n == 0 {
+            return false;
+        }
         let zero = [0u8; 32];
         let before = self.own.as_ref().map_or(&zero, |acc| acc.expose());
         let acc = hash(&[b"faraday own", before, commitment]);
@@ -96,6 +103,22 @@ impl Random {
             self.seed = Some(reseed(seed.expose(), acc.expose()));
         }
         self.own = Some(acc);
+        let c = &mut self.counts;
+        let count = match source {
+            OwnSource::Camera => &mut c.camera_frames,
+            OwnSource::Dice => &mut c.dice_rolls,
+            OwnSource::Coins => &mut c.coin_flips,
+            OwnSource::Cards => &mut c.cards,
+            OwnSource::PointerKeys => &mut c.pointer_keys,
+        };
+        *count = count.saturating_add(n);
+        c.times = c.times.saturating_add(1);
+        c.last = Some((source, n));
+        true
+    }
+
+    pub(crate) fn own_counts(&self) -> OwnCounts {
+        self.counts
     }
 
     /// `what` hashed with the session's seed and `count`; `None` before the seed arrived.
