@@ -27,6 +27,16 @@ pub enum Refusal {
     SelfTest,
 }
 
+/// What the key store is told when a stick is in the way: the medium's noun in its line, as
+/// `main` told it (the Stick refusal's own line picks the same noun).
+fn stick_noun(view: &View<'_>) -> Option<&'static str> {
+    stick_in_the_way(view).then_some(if view.facts.medium == Medium::SdCard {
+        faraday_strings::EN.medium_card_or_stick_inline
+    } else {
+        faraday_strings::EN.medium_stick_inline
+    })
+}
+
 /// A stick is in the way of keys: one is listed, or the kernel shows storage attached.
 fn stick_in_the_way(view: &View<'_>) -> bool {
     let sticks = &view.facts.sticks;
@@ -149,6 +159,8 @@ impl StepFlow for Flow {
                     self.adding = false;
                     let _ = pass::update(&mut self.pass, pass::Msg::Clear, cx);
                     if self.open == step::PASSPHRASE && self.facts.is_none() {
+                        // A re-read card kept the key for the read: no card reaches it now.
+                        self.keys.check_forget();
                         self.open = step::SEED;
                     }
                 }
@@ -275,7 +287,8 @@ fn reset_cards(f: &mut Flow, from: u8, forget: bool) {
     }
     if from == step::SEED {
         f.scanning = false;
-        *f.ways.grid_mut() = grid::State::new(false);
+        let on_keys = f.ways.grid().on_keys();
+        *f.ways.grid_mut() = grid::State::new(on_keys);
         f.words.clear();
         f.typed = false;
         f.typing = false;
@@ -299,7 +312,8 @@ fn reset_cards(f: &mut Flow, from: u8, forget: bool) {
 
 /// The words are taken: the Passphrase card opens.
 fn take_words(f: &mut Flow, text: &str) {
-    *f.ways.grid_mut() = grid::State::new(false);
+    let on_keys = f.ways.grid().on_keys();
+    *f.ways.grid_mut() = grid::State::new(on_keys);
     reset_cards(f, step::PASSPHRASE, true);
     f.words = SecretText::of(text);
     f.typed = true;
@@ -352,8 +366,7 @@ fn read(f: &mut Flow, with: bool, cx: &Ctx<'_>) {
     } else {
         SecretText::new()
     };
-    f.keys
-        .set_stick_attached(stick_in_the_way(&cx.view).then_some(""));
+    f.keys.set_stick_attached(stick_noun(&cx.view));
     let got = if f.words.is_empty() {
         f.keys.check_reread(cx.compute, passphrase.as_str())
     } else {
@@ -390,8 +403,7 @@ fn scanned(
     if !f.begun || !core::mem::take(&mut f.scanning) {
         return FlowFx::<Flow>::none();
     }
-    f.keys
-        .set_stick_attached(stick_in_the_way(&cx.view).then_some(""));
+    f.keys.set_stick_attached(stick_noun(&cx.view));
     match f
         .keys
         .check_read(cx.compute, words.as_str(), passphrase.as_str())

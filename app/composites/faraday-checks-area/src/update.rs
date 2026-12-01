@@ -4,8 +4,8 @@ use faraday_kernel::{
 };
 use faraday_text::secret::SecretText;
 
-use crate::state::built;
 use crate::state::Menu;
+use crate::state::built;
 use crate::{Checks, Msg, Out, Page, Press, State};
 
 /// Why a message is refused before `update` sees it.

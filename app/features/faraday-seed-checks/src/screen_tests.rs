@@ -33,6 +33,8 @@ struct Drawn {
     caret: Option<usize>,
     /// The codes shown: the caption and the side in modules.
     codes: Vec<(String, usize)>,
+    /// The seed words drawn in the cells and the pills that are not marked secret.
+    exposed: Vec<String>,
 }
 
 fn drawn(state: &State, view: &TestView) -> Drawn {
@@ -46,6 +48,7 @@ fn drawn(state: &State, view: &TestView) -> Drawn {
             wrong: Vec::new(),
             caret: None,
             codes: Vec::new(),
+            exposed: Vec::new(),
         };
         for b in &card.0 {
             match b {
@@ -82,16 +85,30 @@ fn drawn(state: &State, view: &TestView) -> Drawn {
                             .filter(|c| matches!(c.tone, faraday_organisms::Tone::Wrong))
                             .map(|c| c.word.as_str().to_owned()),
                     );
+                    d.exposed.extend(
+                        cells
+                            .iter()
+                            .filter(|c| !c.word.as_str().is_empty() && !c.word.is_secret())
+                            .map(|c| c.word.as_str().to_owned()),
+                    );
                     d.caret = cells.iter().position(|c| c.caret.is_some());
                     if !candidates.as_str().is_empty() {
                         d.headings.push(candidates.as_str().to_owned());
                     }
                 }
-                Block::Words(WordGridModel::Pills { words, .. }) => d.controls.extend(
-                    words
-                        .iter()
-                        .map(|p| (p.word.as_str().to_owned(), Offered::Yes(p.press.clone()))),
-                ),
+                Block::Words(WordGridModel::Pills { words, .. }) => {
+                    d.exposed.extend(
+                        words
+                            .iter()
+                            .filter(|p| !p.word.is_secret())
+                            .map(|p| p.word.as_str().to_owned()),
+                    );
+                    d.controls.extend(
+                        words
+                            .iter()
+                            .map(|p| (p.word.as_str().to_owned(), Offered::Yes(p.press.clone()))),
+                    );
+                }
                 Block::Code(q) => d.codes.push((q.caption.as_str().to_owned(), q.code.size())),
                 Block::Heading(h) => d.headings.push(h.as_str().to_owned()),
                 _ => {}
@@ -385,4 +402,127 @@ fn the_results_codes_are_shown_by_a_press_and_dropped_with_the_account() {
     assert!(tap(&mut s, &view, EN.seed_check_another_account));
     assert!(tap(&mut s, &view, EN.explore_native_segwit));
     assert!(drawn(&s, &view).codes.is_empty());
+}
+
+/// Starts the flow on the word keyboard and takes `ABOUT` through the candidate pills, each word
+/// by its first letters.
+fn keyed_taken(view: &TestView) -> State {
+    let mut s = blank(view);
+    let _ = seen(<SeedChecks as Feature>::update(
+        &mut s,
+        Msg::Own(Own::Begin {
+            for_check: false,
+            on_keys: true,
+        }),
+        &view.ctx(),
+    ));
+    assert!(tap(&mut s, view, EN.forms_bip_39_words));
+    for word in ABOUT.split(' ') {
+        type_in(&mut s, &word[..4.min(word.len())], view);
+        assert!(tap(&mut s, view, word), "no pill for {word}");
+    }
+    s
+}
+
+/// Invariant: On the word keyboard the seed words taken in the cells and the candidate pills are drawn marked secret, so a kept copy of the frame is refused.
+/// Regression: The keyed grid drew the words as plain text, so the frame under a sheet or a page turn kept eleven seed words unmarked.
+/// Owner: app
+#[test]
+fn the_keyed_grids_words_and_pills_are_drawn_secret() {
+    let view = TestView::device();
+    let mut s = blank(&view);
+    let _ = seen(<SeedChecks as Feature>::update(
+        &mut s,
+        Msg::Own(Own::Begin {
+            for_check: false,
+            on_keys: true,
+        }),
+        &view.ctx(),
+    ));
+    assert!(tap(&mut s, &view, EN.forms_bip_39_words));
+    type_in(&mut s, "aband", &view);
+    let d = drawn(&s, &view);
+    assert!(d.controls.iter().any(|(l, _)| l == "abandon"));
+    assert!(d.exposed.is_empty(), "pills drawn plain: {:?}", d.exposed);
+    assert!(tap(&mut s, &view, "abandon"));
+    let d = drawn(&s, &view);
+    assert_eq!(d.cells.len(), 1);
+    assert!(d.exposed.is_empty(), "cells drawn plain: {:?}", d.exposed);
+}
+
+/// Invariant: A person who began on the word keyboard still has it for the next seed: after the words are taken, read and Another seed is pressed, and after a step back to the Seed card, candidates are offered as pills.
+/// Regression: Taking the words rebuilt the grid on the computer's keys, so the second seed could not be typed on the word keyboard.
+/// Owner: app
+#[test]
+fn the_word_keyboard_is_kept_for_the_next_seed() {
+    let view = TestView::device();
+    let mut s = keyed_taken(&view);
+    assert!(tap(&mut s, &view, EN.seed_check_continue));
+    assert!(tap(&mut s, &view, EN.seed_check_no_passphrase));
+    assert!(tap(&mut s, &view, EN.explore_native_segwit));
+    // A step back to the Seed card.
+    assert!(choose(&mut s, &view, Step::Seed));
+    type_in(&mut s, "aband", &view);
+    assert!(tap(&mut s, &view, "abandon"), "no pill after a step back");
+    // Another seed.
+    let mut s = keyed_taken(&view);
+    assert!(tap(&mut s, &view, EN.seed_check_continue));
+    assert!(tap(&mut s, &view, EN.seed_check_no_passphrase));
+    assert!(tap(&mut s, &view, EN.explore_native_segwit));
+    assert!(tap(&mut s, &view, EN.seed_check_another_seed));
+    type_in(&mut s, "aband", &view);
+    assert!(tap(&mut s, &view, "abandon"), "no pill for another seed");
+}
+
+/// Invariant: In Practice a seed that is not a sample is refused with the line `main` drew, naming its fingerprint and saying Practice takes only samples, with no placeholder left in it.
+/// Regression: The card drew "Not a valid seed: {}" for a valid seed, with the braces unfilled.
+/// Owner: app
+#[test]
+fn practice_refuses_a_seed_that_is_not_a_sample_in_main_words() {
+    let view = TestView::demo();
+    let mut s = blank(&view);
+    let _ = seen(<SeedChecks as Feature>::update(
+        &mut s,
+        Msg::Own(Own::OpenFile {
+            words: Some(SecretText::of(ABOUT)),
+            on_keys: false,
+        }),
+        &view.ctx(),
+    ));
+    assert!(tap(&mut s, &view, EN.seed_check_no_passphrase));
+    let d = drawn(&s, &view);
+    let line = d
+        .headings
+        .iter()
+        .find(|h| h.contains("Practice takes only samples"))
+        .unwrap_or_else(|| panic!("no refusal line in {:?}", d.headings));
+    assert!(!line.contains("{}") && !line.starts_with(' '));
+}
+
+/// Invariant: With a stick in, reading a seed is refused with the line that names the stick: "Keys load only with no stick attached".
+/// Regression: The key store was told an empty noun, so the line read "Keys load only with no  attached".
+/// Owner: app
+#[test]
+fn a_stick_refusal_from_the_key_store_names_the_stick() {
+    let none = TestView::device();
+    let stick = TestView::device().with_stick_attached();
+    let mut s = blank(&none);
+    let _ = seen(<SeedChecks as Feature>::update(
+        &mut s,
+        Msg::Own(Own::OpenFile {
+            words: Some(SecretText::of(ABOUT)),
+            on_keys: false,
+        }),
+        &none.ctx(),
+    ));
+    assert!(tap(&mut s, &stick, EN.seed_check_no_passphrase));
+    let d = drawn(&s, &stick);
+    assert!(
+        d.headings
+            .iter()
+            .any(|h| h.contains(EN.medium_stick_inline) && h.contains("attached")),
+        "{:?}",
+        d.headings
+    );
+    assert!(d.headings.iter().all(|h| !h.contains("  ")));
 }

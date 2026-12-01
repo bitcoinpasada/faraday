@@ -217,6 +217,26 @@ fn a_stick_arriving_clears_the_words_and_passphrase() {
     assert_eq!(open(&s), step::SEED);
 }
 
+/// Invariant: A stick arriving while the Passphrase card waits to read the key again leaves the flow holding no key: the card is gone, so nothing may keep the check.
+/// Regression: The key stayed held after the card that reached it was left for the Seed card.
+/// Owner: app
+#[test]
+fn a_stick_arriving_on_a_reread_card_drops_the_key() {
+    let none = TestView::device();
+    let stick = TestView::device().with_stick_attached();
+    let mut s = resulted(&none, Account::NativeSegwit);
+    send(&mut s, FlowMsg::Open(Step::Passphrase), &none);
+    assert_eq!(open(&s), step::PASSPHRASE);
+    assert!(s.holds().kept);
+    let _ = seen(<SeedChecks as Feature>::notice(
+        &mut s,
+        &Notice::Facts(FactsChanged::Sticks),
+        &stick.ctx(),
+    ));
+    assert_eq!(open(&s), step::SEED);
+    assert!(!s.holds().kept);
+}
+
 /// Invariant: A lock leaves nothing: the words, the passphrase typed and the key the check holds are gone, and reading the Passphrase card again finds no key.
 /// Regression: A lock leaves the seed of a check in the flow, so the next person at the device reads a key's account.
 /// Owner: app

@@ -57,6 +57,8 @@ macro_rules! words_explore {
     seed_check_words_n: "{} words",
     /// The Seed card's action of My seed makes my wallet.
     seed_check_continue: "Continue",
+    /// The Seed card's refusal of a key the store refuses for a reason it has no line for.
+    seed_check_not_valid: "Not a valid seed",
     /// A choice on the Passphrase card of My seed makes my wallet.
     seed_check_no_passphrase: "No passphrase",
     /// A choice on the Passphrase card of My seed makes my wallet.

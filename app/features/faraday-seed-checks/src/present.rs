@@ -78,7 +78,15 @@ fn problem_text(p: &Problem, s: &'static Strings) -> Text {
             faraday_keys::Refusal::StickAttached(noun) => {
                 Text::fill(s.stick_keys_keys_load, &[*noun])
             }
-            _ => Text::of(s.wallet_not_a_valid),
+            faraday_keys::Refusal::NotAllowed(fp) => Text::fill(s.wallet_is_not_a_key, &[fp]),
+            faraday_keys::Refusal::Network { offered, loaded } => Text::fill(
+                s.wallet_is_not_the_network,
+                &[
+                    faraday_strings::network_name(*offered),
+                    faraday_strings::network_name(*loaded),
+                ],
+            ),
+            _ => Text::of(s.seed_check_not_valid),
         },
         Problem::Path(e) => Text::of(e.words()),
     }
@@ -228,7 +236,7 @@ fn typing_blocks<'s>(
         // become are the pills.
         layout = Layout::Keyed;
         cells.extend(keys.committed_indices().enumerate().map(|(i, w)| WordCell {
-            word: Shown::plain(language.word(w)),
+            word: Shown::secret(language.word(w)),
             tone: Tone::Taken,
             caret: None,
             places: Places::End { index: i },
@@ -311,7 +319,7 @@ fn typing_blocks<'s>(
             .iter()
             .enumerate()
             .map(|(n, &w)| Pill {
-                word: Shown::plain(language.word(w)),
+                word: Shown::secret(language.word(w)),
                 press: FlowPress::Own(Press::Candidate(n.min(usize::from(u8::MAX)) as u8)),
             })
             .collect::<Vec<_>>();

@@ -61,19 +61,13 @@ pub fn pin_on(rows: bool, pin: usize, n: usize) -> usize {
 }
 
 /// The words' BIP-39 numbers a drawn SeedQR holds, wiped when dropped, never copied or printed.
-pub struct Numbers(Vec<u16>);
+pub struct Numbers(zeroize::Zeroizing<Vec<u16>>);
 
 impl Numbers {
     /// The numbers, in order.
     #[must_use]
     pub fn as_slice(&self) -> &[u16] {
         &self.0
-    }
-}
-
-impl Drop for Numbers {
-    fn drop(&mut self) {
-        self.0.fill(0);
     }
 }
 
@@ -92,7 +86,7 @@ pub fn copy_indices(bytes: &[u8]) -> Option<Numbers> {
         if !matches!(bytes.len(), 48 | 96) {
             return None;
         }
-        let mut out = Numbers(Vec::with_capacity(bytes.len() / 4));
+        let mut out = Numbers(zeroize::Zeroizing::new(Vec::with_capacity(bytes.len() / 4)));
         for chunk in bytes.chunks(4) {
             let v = chunk
                 .iter()
@@ -105,7 +99,7 @@ pub fn copy_indices(bytes: &[u8]) -> Option<Numbers> {
         return Some(out);
     }
     let m = from_compact_seedqr(bytes, faraday_bip::bip39::Language::English).ok()?;
-    Some(Numbers(m.indices().to_vec()))
+    Some(Numbers(zeroize::Zeroizing::new(m.indices().to_vec())))
 }
 
 /// What a check types into.
