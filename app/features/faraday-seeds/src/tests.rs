@@ -1473,7 +1473,10 @@ fn a_key_typed_before_a_scan_is_gone_once_the_scanned_key_is_taken() {
     let (typed, scanned) = (wif(1, NetworkKind::Main), wif(2, NetworkKind::Main));
     let mut only = State::new();
     sweep_with(&mut only, &view, &scanned);
-    let want = only.sweep().sheet().and_then(|s| s.name().map(str::to_owned));
+    let want = only
+        .sweep()
+        .sheet()
+        .and_then(|s| s.name().map(str::to_owned));
     assert!(want.is_some());
     let mut state = State::new();
     routed(&mut state, &view, Msg::Press(Press::SweepOpen));
