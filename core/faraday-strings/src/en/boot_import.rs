@@ -32,7 +32,7 @@ macro_rules! words_boot_import {
     boot_import_not_a_psbt: "Not a PSBT, a descriptor, an xpub or a signed message",
     /// Text in `import_codes`: a picture's codes are none a seed; the other kinds are the
     /// scanner's and not read here.
-    boot_import_codes_not_a_seed: "Its codes are not a seed",
+    boot_import_codes_not_a_seed: "Its codes are not read here",
     /// Text in `import_go`, after "Not read: ": no free memory is known.
     boot_import_memory_unknown: "this computer does not say how much memory it has free",
     /// Text in `import_codes`.

@@ -67,7 +67,8 @@ pub struct Brought {
     /// No key may load now (the self-test has not passed, or a stick is in): the files that may
     /// hold one load as soon as keys may (`Out::LoadAfterPull`). The loader leaves a file of one
     /// xprv or one hex line to be opened, as `main` did: a hex file may be a hash (KEY-FORMS
-    /// §6.3), so `Found::name` of such a file is never loaded at the pull.
+    /// §6.3), so `Found::name` of such a file is never loaded, neither when Import hands it on
+    /// nor at the pull (`main`'s `boot_import/mod.rs:1406` and `:1521`).
     pub keys_wait: bool,
     /// Files Import asked for and could not read.
     pub not_read: usize,

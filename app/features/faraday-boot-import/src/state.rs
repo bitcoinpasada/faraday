@@ -30,7 +30,7 @@ pub(crate) enum Why {
 pub(crate) enum Said {
     /// The picture held no QR code.
     NoCode,
-    /// Nothing came of its codes: they are not a seed, and the other kinds are the scanner's.
+    /// Nothing came of its codes: none is a SeedQR (a words QR, a share or an xprv is not read here: the scanner's).
     NotRead,
     /// This many codes, of which the seeds' words are in.
     Seeds { codes: usize, words: usize },

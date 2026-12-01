@@ -935,7 +935,7 @@ fn the_list_draws_select_all_and_unselect_all() {
     assert!(state.import.as_ref().is_some_and(|i| i.skip.is_empty()));
 }
 
-/// Invariant: A picture's codes that are not a seed are not called anything the import did not read them as.
+/// Invariant: A picture's codes that are not a SeedQR are said to be not read here, never named as a kind they may be.
 /// Regression: A picture holding a PSBT's code was drawn as "Not a PSBT, a descriptor, an xpub or a signed message".
 /// Owner: app
 #[test]
@@ -952,7 +952,7 @@ fn a_picture_whose_code_is_not_a_seed_does_not_claim_what_it_is() {
     }
     let lines = row_lines(&state, &view);
     let png = lines.iter().find(|l| l.0 == "spend.png").expect("listed");
-    assert_eq!(png.1, "Its codes are not a seed");
+    assert_eq!(png.1, "Its codes are not read here");
 }
 
 /// Invariant: A file Faraday deletes on the import's stick, or writes over, leaves the list at once and with none left the import ends; once Import is pressed the files are the import's.
@@ -982,8 +982,8 @@ fn a_file_faraday_writes_over_leaves_the_list() {
     assert!(!state.open());
 }
 
-/// Invariant: With the stick in the list says to remove it, that a key loads as it is pulled and, after a secret was held, that Import is off; with it out, to put it back; a card says "card or stick" where a stick says "stick".
-/// Regression: The list lost the lines about the pull, or named a card "SD card" where it is pulled.
+/// Invariant: With the stick in the list says to remove it, that a key loads as it is pulled and, after a secret was held, that Import is off; with it out, to put it back.
+/// Regression: The list lost the lines about the pull.
 /// Owner: app
 #[test]
 fn the_list_words_the_pull_and_the_medium() {

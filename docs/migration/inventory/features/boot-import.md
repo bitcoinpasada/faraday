@@ -69,6 +69,7 @@ it loads. Decisions: the boot stick import (F60) and F130.
 
 - `Go` (Import) is refused unless the stick is in, `clean_now`, not asked yet, the listing is held and still the stick's, and some enabled file is ticked (`import_may_go`, `faraday/faraday-core/src/boot_import/mod.rs:1073-1087`).
 - A file is enabled only while Import is not pressed and it is Listed; ticks apply only to enabled files (`~1151, 1213`). A tick names its file, not its place.
+- A file of one xprv or one hex line is never loaded, at Import or at the pull: it is left to be opened, since a hex file may be a hash (KEY-FORMS §6.3; `faraday/faraday-core/src/boot_import/mod.rs:1406, 1521`).
 - A file of a kind Faraday does not read is listed NotRead, not enabled (`~636-640`). The settings file is never listed (`~628, 241`).
 - Only the listing the import knows is followed: a listed file gone or at another size leaves the list; new files never join (`~258-269, 662-676`). FAT names match regardless of case (`~275-282, 694`).
 - The stick out with a differing listing ends the import (`~708-719, 760-763`). A non-boot stick never keeps Home (`~746-748`). The tile is not up while a secret is held (`~786`).
