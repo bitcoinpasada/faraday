@@ -2,7 +2,8 @@ use faraday_bip::keys::{Fingerprint, ScriptType};
 use faraday_kernel::{Line, Public, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    ButtonModel, FieldModel, Listed, Offered, QrModel, RowModel, Shown, Style, WordGridModel,
+    ButtonModel, FieldModel, Layout, Offered, Pill, Places, QrModel, RowModel, Shown, Style, Tone,
+    WordCell, WordGridModel,
 };
 use faraday_pass_field as pass;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow, pass_model};
@@ -215,67 +216,106 @@ fn typing_blocks<'s>(
         })
         .collect();
     blocks.push(Block::Buttons(counts));
-    let mut taken: Vec<Listed<'s>> = Vec::new();
-    let mut typing: &'s str = "";
+    let boxes = read.boxes();
+    let mut cells: Vec<WordCell<'s>> = Vec::new();
     let mut candidates: Vec<u16> = Vec::new();
+    let mut none_match = false;
+    let current;
+    let layout;
     if let Some(keys) = read.keys() {
-        taken.extend(keys.committed_indices().enumerate().map(|(i, w)| Listed {
+        // A list with a keyboard of its own: the words taken are cells, the keys typed for the next
+        // one are not shown (they would be a secret held as made text), and the words they can
+        // become are the pills.
+        layout = Layout::Keyed;
+        cells.extend(keys.committed_indices().enumerate().map(|(i, w)| WordCell {
             word: Shown::plain(language.word(w)),
-            number: Shown::made(Text::formatted(format_args!("{}", i + 1))),
+            tone: Tone::Taken,
+            caret: None,
+            places: Places::End { index: i },
         }));
+        current = cells.len();
+        cells.push(WordCell {
+            word: Shown::plain(""),
+            tone: Tone::Typing,
+            caret: Some(0),
+            places: Places::End { index: current },
+        });
         candidates.extend(keys.candidates());
     } else {
+        // The words typed: each is a cell, one the list does not hold in the wrong tone, and the
+        // one being typed has the caret at its end.
+        layout = Layout::Typed;
         let text = read.typed();
         let mut parts = text.split(' ');
         let last = parts.next_back().unwrap_or("");
-        taken.extend(parts.enumerate().map(|(i, w)| Listed {
-            word: Shown::secret(w),
-            number: Shown::made(Text::formatted(format_args!("{}", i + 1))),
-        }));
-        typing = last;
+        let mut first = 0;
+        for word in parts.filter(|w| !w.is_empty()) {
+            let tone = if faraday_word_grid::typed_index(language, word).is_some() {
+                Tone::Taken
+            } else {
+                Tone::Wrong
+            };
+            cells.push(WordCell {
+                word: Shown::secret(word),
+                tone,
+                caret: None,
+                places: Places::Chars { first },
+            });
+            first += word.chars().count() + 1;
+        }
+        current = cells.len();
         candidates.extend(
             faraday_word_grid::typed_candidates(language, last)
                 .into_iter()
                 .take(faraday_word_grid::MAX_CANDIDATES),
         );
+        none_match = !last.is_empty() && candidates.is_empty();
+        cells.push(WordCell {
+            word: Shown::secret(last),
+            tone: if none_match { Tone::Wrong } else { Tone::Typing },
+            caret: Some(last.chars().count()),
+            places: Places::Chars { first },
+        });
     }
     blocks.push(Block::Heading(Shown::made(Text::fill(
         s.seed_check_words_n,
         &[&Text::num(read.filled() as u64)],
     ))));
-    if !taken.is_empty() {
-        blocks.push(Block::Words(WordGridModel::Listed(taken)));
-    }
-    if !typing.is_empty() {
-        blocks.push(Block::Heading(Shown::secret(typing)));
-    }
-    if read.keys().is_some() {
-        let pills = candidates
-            .iter()
-            .enumerate()
-            .map(|(n, &w)| {
-                let label: &'static str = language.word(w);
-                button(
-                    f,
-                    view,
-                    label,
-                    Style::Tonal,
-                    Press::Candidate(n.min(usize::from(u8::MAX)) as u8),
-                )
-            })
-            .collect::<Vec<_>>();
-        if !pills.is_empty() {
-            blocks.push(Block::Buttons(pills));
-        }
-    } else if !candidates.is_empty() && !typing.is_empty() {
-        let line = candidates
+    let line = if read.keys().is_none() && !candidates.is_empty() {
+        candidates
             .iter()
             .map(|&w| language.word(w))
             .collect::<Vec<_>>()
-            .join(" ");
-        blocks.push(Block::Heading(Shown::made(Text::formatted(format_args!(
-            "{line}"
-        )))));
+            .join(" ")
+    } else {
+        String::new()
+    };
+    // The kit's grid places a caret by a press on a cell; this part has no message for that, so
+    // the cells take no press.
+    blocks.push(Block::Words(WordGridModel::Cells {
+        layout,
+        boxes,
+        cells,
+        current,
+        offered: Offered::No,
+        never: Shown::plain(""),
+        candidates: Shown::made(Text::formatted(format_args!("{line}"))),
+        none_match,
+    }));
+    if read.keys().is_some() {
+        let words = candidates
+            .iter()
+            .enumerate()
+            .map(|(n, &w)| Pill {
+                word: Shown::plain(language.word(w)),
+                press: FlowPress::Own(Press::Candidate(n.min(usize::from(u8::MAX)) as u8)),
+            })
+            .collect::<Vec<_>>();
+        blocks.push(Block::Words(WordGridModel::Pills {
+            line: Shown::plain(""),
+            hint: Shown::plain(""),
+            words,
+        }));
     }
     blocks.push(Block::Buttons(vec![button(
         f,

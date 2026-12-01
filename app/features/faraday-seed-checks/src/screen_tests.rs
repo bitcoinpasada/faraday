@@ -28,6 +28,9 @@ struct Drawn {
     /// The words in the grid's cells, in place order, and the headings drawn.
     cells: Vec<(String, String)>,
     headings: Vec<String>,
+    /// The words drawn in the wrong tone, and the cell the caret stands in.
+    wrong: Vec<String>,
+    caret: Option<usize>,
     /// The codes shown: the caption and the side in modules.
     codes: Vec<(String, usize)>,
 }
@@ -40,6 +43,8 @@ fn drawn(state: &State, view: &TestView) -> Drawn {
             facts: Vec::new(),
             cells: Vec::new(),
             headings: Vec::new(),
+            wrong: Vec::new(),
+            caret: None,
             codes: Vec::new(),
         };
         for b in &card.0 {
@@ -60,6 +65,32 @@ fn drawn(state: &State, view: &TestView) -> Drawn {
                     words
                         .iter()
                         .map(|w| (w.number.as_str().to_owned(), w.word.as_str().to_owned())),
+                ),
+                Block::Words(WordGridModel::Cells {
+                    cells, candidates, ..
+                }) => {
+                    d.cells.extend(
+                        cells
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, c)| !c.word.as_str().is_empty())
+                            .map(|(k, c)| ((k + 1).to_string(), c.word.as_str().to_owned())),
+                    );
+                    d.wrong.extend(
+                        cells
+                            .iter()
+                            .filter(|c| matches!(c.tone, faraday_organisms::Tone::Wrong))
+                            .map(|c| c.word.as_str().to_owned()),
+                    );
+                    d.caret = cells.iter().position(|c| c.caret.is_some());
+                    if !candidates.as_str().is_empty() {
+                        d.headings.push(candidates.as_str().to_owned());
+                    }
+                }
+                Block::Words(WordGridModel::Pills { words, .. }) => d.controls.extend(
+                    words
+                        .iter()
+                        .map(|p| (p.word.as_str().to_owned(), Offered::Yes(p.press.clone()))),
                 ),
                 Block::Code(q) => d.codes.push((q.caption.as_str().to_owned(), q.code.size())),
                 Block::Heading(h) => d.headings.push(h.as_str().to_owned()),
@@ -277,8 +308,8 @@ fn a_scan_answer_is_read_once_and_only_when_asked() {
     assert!(s.flow().is_some_and(|f| f.facts.is_none()));
 }
 
-/// Invariant: Words typed on the computer's keys land in the grid's cells in their places, the word being typed is drawn with the words it can become, and a count chip pressed is a press the screen takes.
-/// Regression: The Seed card draws no cell, so a person types words that are nowhere on the screen and cannot see which place they are in.
+/// Invariant: Words typed on the computer's keys land in the grid's numbered cells in their places, the caret stands in the cell of the word being typed, a word the list does not hold is drawn in the wrong tone, the words the typing can become are a line under the grid, and a count chip pressed is a press the screen takes.
+/// Regression: The Seed card draws no cell or draws a word in the wrong place, so a person cannot see which place they are in or that a word is misspelt.
 /// Owner: app
 #[test]
 fn a_word_typed_lands_in_its_cell() {
@@ -287,11 +318,20 @@ fn a_word_typed_lands_in_its_cell() {
     assert!(tap(&mut s, &view, EN.forms_bip_39_words));
     type_in(&mut s, "abandon aba", &view);
     let d = drawn(&s, &view);
-    assert_eq!(d.cells, vec![("1".to_owned(), "abandon".to_owned())]);
-    assert!(d.headings.iter().any(|h| h == "aba"));
+    assert_eq!(
+        d.cells,
+        vec![
+            ("1".to_owned(), "abandon".to_owned()),
+            ("2".to_owned(), "aba".to_owned())
+        ]
+    );
+    assert_eq!(d.caret, Some(1));
     assert!(d.headings.iter().any(|h| h.contains("abandon")));
-    type_in(&mut s, "ndon ", &view);
-    assert_eq!(drawn(&s, &view).cells.len(), 2);
+    type_in(&mut s, "ndon zzzz ", &view);
+    let d = drawn(&s, &view);
+    assert_eq!(d.cells.len(), 3);
+    assert_eq!(d.wrong, vec!["zzzz".to_owned()]);
+    assert_eq!(d.caret, Some(3), "the caret is in the next, empty cell");
     assert!(tap(&mut s, &view, &format!("{} words", 15)));
 }
 
