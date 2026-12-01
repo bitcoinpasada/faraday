@@ -616,6 +616,10 @@ impl vaults::Read for State {
         &self.open.unsealed
     }
 
+    fn key_files_used(&self) -> &[Text] {
+        self.unlock.key_files_used()
+    }
+
     fn nonces(&self) -> Nonces {
         self.nonces.clone()
     }

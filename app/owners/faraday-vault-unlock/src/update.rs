@@ -126,6 +126,9 @@ fn press_on(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
         }
         Press::KeyPick(file, name) => {
             let same = state.key_file.as_ref().is_some_and(|k| k.file == file);
+            if !same {
+                state.note_key_file(name.clone());
+            }
             state.key_file = (!same).then_some(KeyFile { file, name });
             state.problem = None;
         }

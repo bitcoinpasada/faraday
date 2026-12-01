@@ -173,6 +173,10 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             }
             Msg::Opened(opened) => kept(state, *opened, cx),
             Msg::Removed => Effects::none(),
+            Msg::KeyFileUsed(name) => {
+                state.unlock.note_key_file(name);
+                Effects::none()
+            }
             // The seal works on the store, which only this composite holds `&mut`.
             Msg::Seal(m) => {
                 let fx = faraday_vault_seal::drive(&mut state.seal, &mut state.open.store, m, cx);
@@ -839,6 +843,7 @@ pub(crate) fn list_out(out: faraday_vault_list::Out) -> Route<Msg, Out> {
         faraday_vault_list::Out::Made(made) => Route::To(Msg::Made(made)),
         faraday_vault_list::Out::Open(file, name) => Route::To(Msg::OpenFile(file, name)),
         // The wait of an item for a vault made ends with Create.
+        faraday_vault_list::Out::KeyFileUsed(name) => Route::To(Msg::KeyFileUsed(name)),
         faraday_vault_list::Out::Left => Route::To(ended()),
     }
 }
@@ -1043,6 +1048,7 @@ fn contents_out(out: faraday_vault_contents::Out) -> Route<Msg, Out> {
         }
         faraday_vault_contents::Out::KeyPending(id, file) => Route::To(Msg::KeyPending(id, file)),
         // A copy or a move waits for a vault: its unlock, or a vault made for it.
+        faraday_vault_contents::Out::KeyFileUsed(name) => Route::To(Msg::KeyFileUsed(name)),
         faraday_vault_contents::Out::Unlock(file, name) => Route::To(Msg::OpenFile(file, name)),
         faraday_vault_contents::Out::Create => Route::To(Msg::List(
             faraday_vault_list::Msg::Press(faraday_vault_list::Press::Create),

@@ -77,6 +77,9 @@ pub enum Out {
     Made(Box<Made>),
     /// A vault file of the list is opened: its handle and name.
     Open(FileId, Text),
+    /// A file of Files was chosen as Create's key file: its name, for the vaults' list of key
+    /// files used (a stick's Delete files takes a hold for them).
+    KeyFileUsed(Text),
     /// Create was left.
     Left,
 }

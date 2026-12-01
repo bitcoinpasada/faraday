@@ -106,6 +106,8 @@ macro_rules! words_stick {
     stick_wipe_stopping: "Stopping",
     /// Text in `zeroing_sheet`.
     stick_wipe_stop: "Stop",
+    /// Said when the Delete sheet's button is tapped where it is a hold.
+    stick_wipe_hold_needed: "Hold the button to do this",
         }
     };
 }
