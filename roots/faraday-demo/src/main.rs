@@ -77,7 +77,6 @@ fn main() -> ExitCode {
     run(&mut rt, adapters, &gate)
 }
 
-
 /// The window and the desktop adapter (which holds the folder sticks and the storage over them)
 /// behind one value, both woken by the loop's waker.
 fn adapters(
@@ -88,11 +87,7 @@ fn adapters(
 ) -> Result<DemoAdapters, String> {
     let window = Window::open(window, Arc::clone(waker))
         .map_err(|failure| format!("the window did not open: {failure:?}"))?;
-    let desktop = Desktop::new(
-        Text::of(sticks),
-        downloads.map(Text::of),
-        Arc::clone(waker),
-    );
+    let desktop = Desktop::new(Text::of(sticks), downloads.map(Text::of), Arc::clone(waker));
     Ok(DemoAdapters {
         window,
         desktop,
