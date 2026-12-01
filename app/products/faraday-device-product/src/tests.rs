@@ -423,8 +423,10 @@ impl Run {
     )]
     fn ink(&mut self) -> Vec<(String, bool)> {
         self.runtime.record_ink(true);
-        self.fixtures.advance(100);
-        self.settle();
+        for _ in 0..5 {
+            self.fixtures.advance(100);
+            self.settle();
+        }
         let ink = self.runtime.seen().ink.map(|i| i.0.clone());
         ink.unwrap_or_default()
             .into_iter()
