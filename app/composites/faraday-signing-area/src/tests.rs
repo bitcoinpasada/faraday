@@ -103,3 +103,12 @@ fn a_scan_answer_comes_back_to_decode_once() {
     let _ = Signing::update(&mut state, Msg::Scanned(SecretText::of(tx)), &cx);
     assert!(!shown(&state));
 }
+
+/// Invariant: What Decode is sent, a press included, is withheld from a log and a replay at the composite, as the text it may carry is.
+/// Regression: The composite's Decode variant was public, so Decode's withheld message read as public one level up.
+/// Owner: app
+#[test]
+fn what_decode_is_sent_is_never_public() {
+    use faraday_kernel::Message;
+    assert!(Msg::Decode(faraday_decode::Msg::Pasted(SecretText::of("0100"))).public().is_none());
+}

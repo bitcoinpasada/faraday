@@ -11,6 +11,8 @@ pub enum Msg {
     Press(Press),
     /// A key, a pointer press, Shift or what the last frame drew, for Type it's field: the
     /// text-field part's own message (the caret, a character mended in the middle, Enter as Next).
+    /// Withheld: it carries typed characters and a fill, which may be a mistyped secret.
+    #[withheld]
     Field(faraday_text_field::Msg),
     /// The clipboard's text, for the field. Withheld, as the text typed is.
     #[withheld]

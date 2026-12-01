@@ -7,6 +7,8 @@ use crate::Page;
 #[derive(Message)]
 pub enum Msg {
     Spend(faraday_spend::Msg),
+    /// Withheld: Decode's own message carries the typed text, the clipboard's and a scan's.
+    #[withheld]
     Decode(faraday_decode::Msg),
     Messages(faraday_messages::Msg),
     Press(Press),

@@ -267,6 +267,16 @@ fn a_character_is_mended_mid_text_and_enter_is_next() {
     assert!(state.shown().is_some());
 }
 
+/// Invariant: A key or a fill typed into Decode's field is withheld from a log and a replay: the message never reads as public.
+/// Regression: The field's message was a public variant, so the characters of a mistyped secret travelled as public.
+/// Owner: app
+#[test]
+fn a_typed_key_is_never_public() {
+    use faraday_kernel::Message;
+    assert!(Msg::Field(FieldMsg::Key(Key::Char('x'))).public().is_none());
+    assert!(Msg::Press(Press::Next).public().is_some());
+}
+
 /// Invariant: Only a PSBT or a transaction is taken from the field, a transaction only as hex, and the text stays whether it is read or not.
 /// Regression: Any text was decoded, or text that is no hex but whose bytes happen to be a transaction was, or the text was dropped when it was refused.
 /// Owner: app
