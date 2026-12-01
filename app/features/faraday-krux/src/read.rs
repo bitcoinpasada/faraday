@@ -101,29 +101,33 @@ pub struct Read {
 
 /// The eye over the note or bytes: closed, or open. A hide (every step change) closes it.
 #[derive(Default)]
-pub struct Eye(bool);
+pub enum Eye {
+    #[default]
+    Shut,
+    Open,
+}
 
 impl Eye {
     pub fn is_open(&self) -> bool {
-        self.0
+        matches!(self, Self::Open)
     }
 
     pub fn open(&mut self) {
-        self.0 = true;
+        *self = Self::Open;
     }
 }
 
 impl AtLock for Eye {
     fn holds(&self) -> Holds {
-        Holds::secret(self.0)
+        Holds::secret(self.is_open())
     }
 
     fn hide(&mut self) {
-        self.0 = false;
+        *self = Self::Shut;
     }
 
     fn at_lock(&mut self) {
-        self.0 = false;
+        *self = Self::Shut;
     }
 }
 
