@@ -163,7 +163,7 @@ pub(crate) fn begun(cx: &Ctx<'_>) -> BackUp {
 }
 
 /// The checklist stage of a begun backup.
-fn checklist(cx: &Ctx<'_>) -> BackUp {
+pub(crate) fn checklist(cx: &Ctx<'_>) -> BackUp {
     let mut flow = begun(cx);
     assert!(flow.forward(cx).is_ok());
     assert_eq!(flow.at(), Step::Checklist);

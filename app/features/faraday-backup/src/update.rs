@@ -1,12 +1,14 @@
 use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Public, StepFlow, Steps, View, Width,
+    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Public, ScanFor, StepFlow, Steps,
+    View, Width,
 };
 use faraday_plan::sets;
 use faraday_plan::xor::Xor;
 use faraday_plan::{Answers, Item};
 
 use crate::checklist::Title;
+use crate::codex32::SetAction;
 use crate::state::Stage;
 use crate::{BackUp, Out, Own, Page};
 
@@ -43,6 +45,10 @@ pub enum Refusal {
     NoMoreOldParts,
     /// The flow is past its lock: paper and files stay as made.
     FilesAfterLock,
+    /// Practice makes no string of a set: it is an online computer.
+    Practice,
+    /// Add a share, Replace and Rotate the set: nothing types the strings in or sends the draw yet.
+    SetNeedsInput,
 }
 
 /// The value an answered step shows in Your choices.
@@ -222,6 +228,87 @@ impl StepFlow for BackUp {
                 FlowFx::<BackUp>::none()
             }
             Own::PartsMade { seed, parts } => self.parts_made(seed, parts, cx),
+            Own::StringsMade { seed, strings } => {
+                self.c32_made(seed, strings);
+                FlowFx::<BackUp>::none()
+            }
+            Own::OpenString(j) => {
+                self.c32_open(j);
+                FlowFx::<BackUp>::none()
+            }
+            Own::StringKey(key) => {
+                self.c32_key(key);
+                FlowFx::<BackUp>::none()
+            }
+            Own::StringScanned(text) => {
+                self.c32_scanned(&text);
+                FlowFx::<BackUp>::none()
+            }
+            Own::StringNext => {
+                self.c32_next(cx);
+                FlowFx::<BackUp>::none()
+            }
+            Own::StringSkip => {
+                self.c32_skip(cx);
+                FlowFx::<BackUp>::none()
+            }
+            Own::StringList => {
+                self.c32_list();
+                FlowFx::<BackUp>::none()
+            }
+            Own::SetAdd => self.set_action(SetAction::Add),
+            Own::SetReplace(j) => self.set_action(SetAction::Replace(j)),
+            Own::SetRotate => self.set_action(SetAction::Rotate),
+            Own::SetMark { j, mark } => self.set_action(SetAction::Mark(j, mark)),
+            Own::SetCounted => self.set_action(SetAction::Counted),
+            Own::SetDestroyed(j) => self.set_action(SetAction::Destroyed(j)),
+            Own::SetLeave => self.set_action(SetAction::Leave),
+            // The string shows only once the device check has cleared the press.
+            Own::ShowString(j) => {
+                if self.c32_ask_show(j) {
+                    FlowFx::<BackUp>::none().out(Out::Reveal(BackUp::c32_gate()))
+                } else {
+                    FlowFx::<BackUp>::none()
+                }
+            }
+            Own::HideString => {
+                self.c32_hide();
+                FlowFx::<BackUp>::none()
+            }
+            Own::Cleared(gate) => {
+                self.c32_cleared(gate);
+                FlowFx::<BackUp>::none()
+            }
+            Own::SetK(d) => self.set_action(SetAction::K(d)),
+            Own::SetN(d) => self.set_action(SetAction::N(d)),
+            Own::SetMake => {
+                self.c32_make(cx);
+                FlowFx::<BackUp>::none()
+            }
+            Own::SetDrawn(random) => {
+                self.c32_drawn(random.expose(), cx);
+                FlowFx::<BackUp>::none()
+            }
+            Own::Qr => {
+                self.c32_qr(cx);
+                FlowFx::<BackUp>::none()
+            }
+            Own::BlockAt(b) => {
+                self.c32_mark(b);
+                FlowFx::<BackUp>::none()
+            }
+            Own::Rows(r) => {
+                self.c32_mark_rows(r);
+                FlowFx::<BackUp>::none()
+            }
+            // Only a string made here has a drawn copy to scan.
+            Own::ScanCopy => {
+                if self.c32_can_scan() {
+                    FlowFx::<BackUp>::none().out(Out::Scan(ScanFor::Text))
+                } else {
+                    FlowFx::<BackUp>::none()
+                }
+            }
         }
     }
 
@@ -275,9 +362,33 @@ impl StepFlow for BackUp {
             // A press the board takes and does nothing with changes nothing; the lines the lock
             // gives come with the press (`note`), after what a press lets go.
             Own::Board(_) | Own::PastLock(_) => None,
+            Own::SetAdd | Own::SetReplace(_) | Own::SetRotate | Own::SetMake => {
+                BackUp::c32_refusal(m, view)
+            }
             // An answer (the split's result) is never refused (03 section 2.2): `parts_made`
             // drops one that no longer applies and says so.
             Own::PartsMade { .. }
+            | Own::StringsMade { .. }
+            | Own::OpenString(_)
+            | Own::StringKey(_)
+            | Own::StringScanned(_)
+            | Own::StringNext
+            | Own::StringSkip
+            | Own::StringList
+            | Own::SetMark { .. }
+            | Own::SetCounted
+            | Own::SetDestroyed(_)
+            | Own::SetLeave
+            | Own::ShowString(_)
+            | Own::HideString
+            | Own::Cleared(_)
+            | Own::ScanCopy
+            | Own::SetK(_)
+            | Own::SetN(_)
+            | Own::SetDrawn(_)
+            | Own::Qr
+            | Own::BlockAt(_)
+            | Own::Rows(_)
             | Own::Shown
             | Own::Copied { .. }
             | Own::Phrased { .. }
@@ -292,6 +403,11 @@ impl StepFlow for BackUp {
 }
 
 impl BackUp {
+    fn set_action(&mut self, action: SetAction) -> FlowFx<BackUp> {
+        self.c32_set(action);
+        FlowFx::<BackUp>::none()
+    }
+
     /// Why the plan is not made into the checklist: a key kept nowhere or a vault with no seed.
     pub(crate) fn checklist_refusal(&self) -> Option<Refusal> {
         // A checklist of no backup (none begun, or one ended) is refused.

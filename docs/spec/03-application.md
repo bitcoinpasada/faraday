@@ -565,6 +565,37 @@ composite is the one place the hand-over is written, and its test is one routing
   joins the plan; the shape carries the stated quorum and ways to spend, the shares of a key
   loaded without words, and the text-file reading of a held silent payments wallet; a backup
   under way is held until the lock (`holds().session`), and a lock or the wallet going ends it.
+- Built: the codex32 item (`faraday-backup`, `codex32/`): a key with a codex32 set places its
+  strings on paper at the start; the item lists the strings placed (checked, skipped or not
+  checked) and opens one to type back; a string is checked only at its full length (box for box
+  against a string made here, else its checksum and its threshold, identifier and index), a
+  scanned copy counts only when it equals a string made here, strings typed back count once they
+  rebuild the key (`faraday-keys`) and a share is never proved by the secret (`prove`), Skip asks
+  once and skips on the second press, and the item is done when every string placed is checked or
+  skipped; the strings made and typed back are `SecretText`, held as typed (`holds().typed`) and
+  wiped at a lock; the stick names of a string and its Codex32QR (`stick_names`) and the rules of
+  rotating a set and of the next free index are exported.
+- Built: the codex32 item's set actions up to the string made: **Add a share** and **Replace**
+  take the next index the set has not used (`next_index`) or the one replaced, **Rotate the set**
+  marks each old string held, lost or exposed and counts those out of reach (`rotation`: from the
+  threshold of strings on, rotating is not enough), and the held strings are marked destroyed;
+  the string made shows only after `Out::Reveal(gate)` is answered with `Own::Cleared(gate)` (the
+  gate of the app's own space), and **Scan my copy** asks for `ScanFor::Text` on a string made
+  here of 48 characters alone (the Codex32QR's); a string shown is put away when another item is
+  opened. The set's actions are drawn for a split set alone (a threshold of 2 or more) and are
+  drawn refused (`Refusal::SetNeedsInput`, Rule A10) until their input has a sender, so no walk to
+  destroying a paper string can start; the Make press is refused in Practice (`Refusal::Practice`).
+- Built: the codex32 item's Make press: **Make share E** takes the strings typed in (a held
+  string typed whole, its checksum and header holding), refuses before the threshold of them
+  (`Note::TypeMore`) and strings that do not rebuild the key (`Note::NotThisSeed`), derives the
+  share at the index asked through `faraday-keys` (`codex32_derive`) and joins it to the plan's
+  form; **Make the new set** takes the threshold and strings chosen (2 to 9, up to 31) and a
+  new identifier of four characters (the old set's and any rotated away refused), asks for the
+  draw (`codex32_random_len`) and splits the seed with `Own::SetDrawn` (a draw too short makes
+  nothing), the new set becoming the plan's set for the seed and replacing the item's strings;
+  the string shown has the **Codex32QR** chip at 48 characters, drawn after
+  the device check cleared the string, as the QR copy grid with its Blocks and Rows and the
+  squares the sheet prints grey.
 - Built: the backup board (`faraday-backup` `board/`, drawn by the kit's board organism): the plan stage
   shows the places with their paper and sticks, the vaults on a stick, the watch-only software and the
   list of what can be placed, read-only until Customize backup, the ready plans first. Its rules and
@@ -576,6 +607,20 @@ composite is the one place the hand-over is written, and its test is one routing
   warnings (a threshold of 1 stays refused); the board's state is held until the lock and a lock
   leaves nothing of it. A press on a drawn chip, its x, its dots and its forms, and on a box, are the
   board's presses (`Press::Board`).
+- **Open:** the codex32 item's: **Add a share**, **Replace** and **Rotate the set** stay refused
+  (drawn so, A10) until the typed strings have a sender (a keyboard that draws the typed field,
+  the field stays `Offered::No`, and nothing turns a key event into `Own::StringKey`) and the
+  draw has one (`Own::SetDrawn`); `Own::StringsMade` has none; the refusal past a flow's lock of
+  the three starts and of Make (`main`'s `c32_lock_refusal` reads the rule live and key-wide: the
+  backup's locked flow, or any made, not done flow of any wallet holding the seed; the board's
+  `PastLock` flag is this backup's alone, and the code reads it but it is no claim of that rule);
+  the refusal of a Make while the saved plan is kept for the other key order (the plan records
+  of the open vaults are not read here yet); the "how many strings are there" stepper of a set
+  with unknown strings (`main`'s `c32_exist`, with its past-lock refusal and the note of more
+  unknown strings); the session's record of a set or a share made (its facts, the strings kept
+  and the saved plan), the dating of strings in the Backups record, and the composite's carrying
+  of the reveal's answer and of the scan's text to the item (the composite has no message for
+  either yet).
 - **Open:** the lock's limits on the board (paper and files stay as made, only the last place and a
   stick of a vault alone go) are in the board's model but in force nowhere: nothing sends
   `Own::PastLock`, and the flow that writes the backup (its lock) must send `PastLock(true)` and
@@ -587,7 +632,7 @@ composite is the one place the hand-over is written, and its test is one routing
   organism draws one column of boxes), the names typed with a vault open, the marks that follow a
   vault's stick, the sheet-waiting save without encryption, and a tour that reaches the board;
   the plan's questions; the
-  codex32 item; the item cards (the shown seed and SeedQR, the typed-back check of the words, the
+  item cards (the shown seed and SeedQR, the typed-back check of the words, the
   passphrase and the Seed XOR parts, the scan, Krux codes, the vault, seed files, sheets, public
   files, the descriptor, Sticks) and their done marks, which an item reads as not done until each
   is built (Copy, Passphrase and Seed XOR parts take theirs from the matches the cards send);

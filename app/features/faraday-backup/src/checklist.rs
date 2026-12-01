@@ -76,11 +76,15 @@ pub(crate) struct Marks {
     pub(crate) phrased: Vec<usize>,
     /// Each Seed XOR part typed back right: the seed and the part.
     pub(crate) parts: Vec<(usize, usize)>,
+    /// Each codex32 string checked or skipped past: the seed and the string's index.
+    pub(crate) strings: Vec<(usize, usize)>,
+    /// Those of them skipped past, not checked.
+    pub(crate) skipped: Vec<(usize, usize)>,
 }
 
 /// Whether item `item` is done, by what the person did and the plan's parts: `parts[i]` is how
 /// many parts seed `i`'s Seed XOR set has, none where it has no set.
-pub(crate) fn done(item: Item, marks: &Marks, parts: &[usize]) -> bool {
+pub(crate) fn done(item: Item, marks: &Marks, parts: &[usize], paper: &[Vec<usize>]) -> bool {
     match item {
         Item::Templates => marks.printed,
         Item::Copy(i) => marks.copied.contains(&i),
@@ -93,8 +97,12 @@ pub(crate) fn done(item: Item, marks: &Marks, parts: &[usize]) -> bool {
         Item::Envelopes => marks.envelopes,
         // These are done by what they write or save, which the checklist reads once the
         // writers are built: until then they are not done.
-        Item::Codex32(_)
-        | Item::Vault(_)
+        // Every string placed on paper checked, typed back or skipped (`docs/CODEX32.md` §9.4).
+        Item::Codex32(i) => {
+            let paper = paper.get(i).map_or(&[][..], Vec::as_slice);
+            !paper.is_empty() && paper.iter().all(|&j| marks.strings.contains(&(i, j)))
+        }
+        Item::Vault(_)
         | Item::SeedFiles
         | Item::KefCode(_)
         | Item::Sheets
@@ -110,13 +118,14 @@ pub(crate) fn rows(
     mapped: &Mapped,
     marks: &Marks,
     parts: &[usize],
+    paper: &[Vec<usize>],
     cards: bool,
 ) -> Vec<Row> {
     faraday_plan::checklist_on(shape, answers, mapped)
         .into_iter()
         .map(|item| Row {
             item,
-            done: done(item, marks, parts),
+            done: done(item, marks, parts, paper),
             title: title(item, shape, answers, mapped, cards),
         })
         .collect()

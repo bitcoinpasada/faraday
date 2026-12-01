@@ -9,7 +9,7 @@ use faraday_keys::Keys;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
-use crate::{Msg, Wallets, over};
+use crate::{Msg, State, Wallets, over};
 
 /// Invariant: A message to a child of the wallets area that is not built is answered with nothing, so a press or a stray message never reaches a stub's `todo!()`.
 /// Regression: the composite routed every message to its child, and a message to Create a wallet panicked in its stub update.
@@ -295,4 +295,86 @@ fn a_press_on_the_board_reaches_back_up_and_a_lock_wipes_the_board() {
     assert!(opened(&state));
     state.at_lock();
     assert!(state.backup.inner().view().is_none());
+}
+
+/// BIP 93's vector 2: the seed of a 2 of n set `NAME`, and its share `a`.
+const VECTOR_SEED: [u8; 16] = [
+    0xd1, 0x80, 0x8e, 0x09, 0x6b, 0x35, 0xb2, 0x09, 0xca, 0x12, 0x13, 0x2b, 0x26, 0x46, 0x62, 0xa5,
+];
+const SHARE_A: &str = "ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm";
+
+/// A mainnet key of the vector's seed with its codex32 set on paper, and its wallet.
+fn with_codex_set() -> Held {
+    let c = test_compute();
+    let mut keys = Keys::on(Network::Mainnet);
+    let fp = keys.add_seed(c, &VECTOR_SEED, "Vector").expect("a key");
+    assert!(keys.set_codex32(
+        0,
+        Some(faraday_vault::codex32::SetFacts {
+            threshold: 2,
+            identifier: *b"name",
+            length: 48,
+            unknown: 0,
+            strings: vec![
+                (b'a', faraday_vault::codex32::State::Made),
+                (b'c', faraday_vault::codex32::State::Made)
+            ],
+        })
+    ));
+    let derivation: faraday_bip::bitcoin::bip32::DerivationPath =
+        "m/84'/0'/0'".parse().expect("a path");
+    let xpub = keys.xpub_at(c, 0, &derivation).expect("an xpub");
+    let descriptor = format!("wpkh([{fp}/84h/0h/0h]{xpub}/<0;1>/*)");
+    let policy = WalletPolicy::parse_any(c, &descriptor).expect("a wallet");
+    let wallets = vec![WalletView {
+        id: WalletId::minted(0),
+        name: Text::of("Spending"),
+        policy,
+        source: WalletSource::Made,
+        checked: true,
+        network: Network::Mainnet,
+    }];
+    Held { keys, wallets }
+}
+
+fn own(m: faraday_backup::Own) -> Msg {
+    Msg::Backup(FlowMsg::Own(m))
+}
+
+/// The share `a` index value of the set.
+fn index_a() -> usize {
+    faraday_plan::codex32::index_of(b'a').expect("an index")
+}
+
+/// Invariant: A string typed on the codex32 item of the backup the wallets area holds is wiped by the area's lock, and nothing of it is held after.
+/// Regression: The item's strings were held outside what the backup's lock wipes, so a string typed back on the codex32 card was still held after a lock.
+/// Owner: app
+#[test]
+fn a_lock_wipes_the_strings_typed_on_the_codex32_item_the_area_holds() {
+    use faraday_backup::Own;
+    let view = TestView::device();
+    let held = with_codex_set();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    cx.view.mode.network = Network::Mainnet;
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    for m in [
+        begin(),
+        checklist(),
+        own(Own::Open(faraday_plan::Item::Templates)),
+        own(Own::Next(faraday_plan::Item::Templates)),
+        own(Own::OpenString(index_a())),
+    ] {
+        let _ = Wallets::update(&mut state, m, &cx);
+    }
+    let typed = |state: &State| state.holds().typed;
+    let before = typed(&state);
+    for ch in SHARE_A.chars().skip(3).take(5) {
+        let key = own(Own::StringKey(faraday_port::event::Key::Char(ch)));
+        assert!(Wallets::refuses(&state, &key, &cx.view).is_none());
+        let _ = Wallets::update(&mut state, key, &cx);
+    }
+    assert!(!before && typed(&state));
+    state.at_lock();
+    assert!(!state.holds().any());
 }

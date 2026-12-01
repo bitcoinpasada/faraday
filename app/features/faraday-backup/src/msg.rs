@@ -1,9 +1,11 @@
 use faraday_kernel::{Ending, FlowMsg, Gate, Message, ScanFor, WalletId};
 use faraday_plan::Item;
+use faraday_port::event::Key;
 use faraday_present::Pressed;
+use faraday_text::secret::SecretText;
 
 use crate::board::BoardPress;
-use crate::{Page, Step};
+use crate::{Mark, Page, Step};
 
 /// What a flow's `update` takes: the runner's messages and the flow's own.
 pub type Msg = FlowMsg<Step, Own>;
@@ -40,6 +42,65 @@ pub enum Own {
     /// order of the parts: they are the seed's set now, and its old set is kept where the plan
     /// can keep it.
     PartsMade { seed: usize, parts: Vec<[u8; 4]> },
+    /// Seed `seed`'s codex32 strings were made here, each with its share index (a bech32
+    /// value): the item compares what is typed back with them, and a scan counts only when it
+    /// equals one.
+    #[withheld]
+    StringsMade {
+        seed: usize,
+        strings: Vec<(usize, SecretText)>,
+    },
+    /// String `j` of the open codex32 item is to be typed back.
+    OpenString(usize),
+    /// A key of the codex32 keyboard on the open string.
+    #[withheld]
+    StringKey(Key),
+    /// What the camera read off the Codex32QR drawn of the open string.
+    #[withheld]
+    StringScanned(SecretText),
+    /// **Continue** on the open string.
+    StringNext,
+    /// **Skip** on the open string: a first press asks, a second goes on.
+    StringSkip,
+    /// Back to the codex32 item's list of strings.
+    StringList,
+    /// **Add a share** to the set.
+    SetAdd,
+    /// **Replace** the string at this index.
+    SetReplace(usize),
+    /// **Rotate the set**.
+    SetRotate,
+    /// Old string `j` of a rotation is marked.
+    SetMark { j: usize, mark: Mark },
+    /// The old strings are marked: count them.
+    SetCounted,
+    /// Old string `j` is destroyed.
+    SetDestroyed(usize),
+    /// Leave the set action.
+    SetLeave,
+    /// Show the string made here at this index, once the device check clears the press.
+    ShowString(usize),
+    /// Hide the string shown.
+    HideString,
+    /// The device check answered a gate.
+    Cleared(Gate),
+    /// Scan the drawn copy of the open string.
+    ScanCopy,
+    /// The new set's threshold, one more or one fewer.
+    SetK(i8),
+    /// The new set's strings, one more or one fewer.
+    SetN(i8),
+    /// **Make share E** or **Make the new set**.
+    SetMake,
+    /// The draw the new set waited for.
+    #[withheld]
+    SetDrawn(faraday_crypto::Secret<Vec<u8>>),
+    /// **Codex32 string** · **Codex32QR**: the string shown as a code to copy by hand, or back.
+    Qr,
+    /// A block (or, marked by rows, a row) of the Codex32QR marked.
+    BlockAt(usize),
+    /// The Codex32QR marked row by row (`true`) or block by block.
+    Rows(bool),
 }
 
 /// Where a backup was begun from (03 §6.1).
@@ -83,6 +144,46 @@ pub enum Press {
     Next(Item),
     /// A press on the board (boxed: the largest press would otherwise size every page's model).
     Board(Box<BoardPress>),
+    /// String `j` of the codex32 item is to be typed back.
+    OpenString(usize),
+    /// Continue on the open string.
+    StringNext,
+    /// Skip the open string.
+    StringSkip,
+    /// Back to the list of strings.
+    StringList,
+    /// Add a share to the set.
+    SetAdd,
+    /// Replace the string at this index.
+    SetReplace(usize),
+    /// Rotate the set.
+    SetRotate,
+    /// Mark old string `j` of a rotation.
+    SetMark(usize, Mark),
+    /// Count the marks.
+    SetCounted,
+    /// Old string `j` is destroyed.
+    SetDestroyed(usize),
+    /// Leave the set action.
+    SetLeave,
+    /// Show the string made here at this index.
+    ShowString(usize),
+    /// Hide the string shown.
+    HideString,
+    /// Scan the drawn copy of the open string.
+    ScanCopy,
+    /// The new set's threshold, one more or one fewer.
+    SetK(i8),
+    /// The new set's strings, one more or one fewer.
+    SetN(i8),
+    /// **Make share E** or **Make the new set**.
+    SetMake,
+    /// The string shown as a code to copy by hand, or back.
+    Qr,
+    /// A block (or row) of the Codex32QR marked.
+    BlockAt(usize),
+    /// The Codex32QR marked by rows or blocks.
+    Rows(bool),
 }
 
 impl core::convert::From<Press> for Own {
@@ -92,6 +193,26 @@ impl core::convert::From<Press> for Own {
             Press::Open(n) => Own::Open(n),
             Press::Next(n) => Own::Next(n),
             Press::Board(p) => Own::Board(*p),
+            Press::OpenString(j) => Own::OpenString(j),
+            Press::StringNext => Own::StringNext,
+            Press::StringSkip => Own::StringSkip,
+            Press::StringList => Own::StringList,
+            Press::SetAdd => Own::SetAdd,
+            Press::SetReplace(j) => Own::SetReplace(j),
+            Press::SetRotate => Own::SetRotate,
+            Press::SetMark(j, mark) => Own::SetMark { j, mark },
+            Press::SetCounted => Own::SetCounted,
+            Press::SetDestroyed(j) => Own::SetDestroyed(j),
+            Press::SetLeave => Own::SetLeave,
+            Press::ShowString(j) => Own::ShowString(j),
+            Press::HideString => Own::HideString,
+            Press::ScanCopy => Own::ScanCopy,
+            Press::SetK(d) => Own::SetK(d),
+            Press::SetN(d) => Own::SetN(d),
+            Press::SetMake => Own::SetMake,
+            Press::Qr => Own::Qr,
+            Press::BlockAt(b) => Own::BlockAt(b),
+            Press::Rows(r) => Own::Rows(r),
         }
     }
 }
