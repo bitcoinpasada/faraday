@@ -55,6 +55,14 @@ impl Feature for Decode {
                 }
                 Effects::none()
             }
+            Msg::Scanned(text) => {
+                state.close_result();
+                state.open_typed();
+                if let Some(t) = state.typed_mut() {
+                    t.paste(text.as_str());
+                }
+                next(state, cx)
+            }
             Msg::File(id, back) => take(id, back),
             Msg::Taken(id, back, Ok(bytes)) => {
                 let source = file_name(cx, id).map_or(Source::Typed, Source::File);
@@ -77,6 +85,17 @@ impl Feature for Decode {
 
     fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
         None
+    }
+}
+
+/// Costs what `tx::read` and `show` cost: the field's text is read.
+fn next(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some(t) = state.typed_mut() else {
+        return Effects::none();
+    };
+    match t.next(cx.compute) {
+        Some(read) => show(state, cx, read, Source::Typed, Page::Decode),
+        None => Effects::none().note(Said::Why(Why::NotATransaction)),
     }
 }
 
@@ -110,23 +129,19 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
             }
             Effects::none()
         }
-        Press::Next => {
-            let Some(t) = state.typed_mut() else {
-                return Effects::none();
-            };
-            match t.next(cx.compute) {
-                Some(read) => show(state, cx, read, Source::Typed, Page::Decode),
-                None => Effects::none().note(Said::Why(Why::NotATransaction)),
-            }
-        }
+        Press::Next => next(state, cx),
         Press::Hex => {
             state.toggle_hex();
             Effects::none()
         }
-        Press::Back => {
-            state.close_result();
-            Effects::none()
-        }
+        // Back goes to the page that opened Decode: the nonce check or the signer check that
+        // sent the transaction here, or, for one chosen on Decode's own landing, the page that
+        // opened Decode (as `main`'s landing).
+        Press::Back => match state.close_result() {
+            Some(Page::Decode) => Effects::none().out(Out::Leave),
+            Some(page) => Effects::none().out(Out::Open(page)),
+            None => Effects::none(),
+        },
         Press::File(id) => take(id, Page::Decode),
         Press::Scan => Effects::none().out(Out::Scan(ScanFor::Psbt)),
     }

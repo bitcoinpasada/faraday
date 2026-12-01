@@ -253,7 +253,7 @@ fn result(show: &Show<'_>, view: &View<'_>, on: &OnShow) -> model::Apart {
             head: text!("{i} · {}:{}", input.outpoint.0, input.outpoint.1),
             under: input_line(show, input),
             amount: input.amount.map(|a| btc(show, a)),
-            tone: Tone::Plain,
+            whose: None,
             whole: false,
         })
         .collect();
@@ -267,9 +267,9 @@ fn result(show: &Show<'_>, view: &View<'_>, on: &OnShow) -> model::Apart {
                     .address
                     .as_ref()
                     .map_or(Text::new(), |a| grouped(&a.to_string())),
-                under: text!("{} · {}", kind_name(show, o.kind), whose.as_str()),
+                under: Text::of(kind_name(show, o.kind)),
                 amount: Some(btc(show, o.amount)),
-                tone,
+                whose: Some((whose, tone)),
                 whole: true,
             }
         })
@@ -331,7 +331,7 @@ impl Present for Decode {
                 .filter(|f| f.kind == FileKind::Transaction)
                 .map(|f| (f.id, f.name.duplicate()))
                 .collect(),
-            typed: state.typed().map(|t| Typing { text: t.text() }),
+            typed: state.typed().map(|t| Typing { text: t.window() }),
             why: state
                 .typed()
                 .and_then(|t| t.refused())

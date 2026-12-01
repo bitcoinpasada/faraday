@@ -839,6 +839,7 @@ dependencies = [
  "faraday-psbt",
  "faraday-strings",
  "faraday-templates",
+ "faraday-testkit",
  "faraday-text",
 ]
 
@@ -1944,6 +1945,7 @@ dependencies = [
  "faraday-spend",
  "faraday-strings",
  "faraday-templates",
+ "faraday-text",
 ]
 
 [[package]]

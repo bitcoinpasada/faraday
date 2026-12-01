@@ -1,5 +1,6 @@
 use faraday_kernel::{Ending, Message, ScanFor};
 use faraday_present::{FlowPress, Pressed};
+use faraday_text::secret::SecretText;
 
 use crate::Page;
 
@@ -9,6 +10,11 @@ pub enum Msg {
     Decode(faraday_decode::Msg),
     Messages(faraday_messages::Msg),
     Press(Press),
+    /// Decode asked for a scan: the answer comes back to it.
+    DecodeAsked(ScanFor),
+    /// The camera's answer to the scan in flight.
+    #[withheld]
+    Scanned(SecretText),
 }
 
 impl From<Press> for Msg {

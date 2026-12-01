@@ -3,7 +3,8 @@
 
 use faraday_organisms::content::{self, Block, Content};
 use faraday_organisms::{
-    BODY_M, ButtonModel, FieldModel, FlowText, Offered, Paint, Role, RowModel, Shown, Style, Ui,
+    BODY_M, ButtonModel, CautionModel, CautionSize, FieldModel, FlowText, Offered, Role, RowModel,
+    Shown, Style, Ui,
 };
 use faraday_templates::menu_page::page_span;
 use faraday_templates::screen::page_room;
@@ -28,19 +29,14 @@ fn para<'s>(text: &'static str) -> Block<'s, Press> {
     })
 }
 
-fn tone(t: Tone) -> Paint {
-    match t {
-        Tone::Plain => Role::OnSurface.paint(),
-        Tone::Ours => Role::Ok.paint(),
-        Tone::Away => Role::Warning.paint(),
-    }
-}
-
 fn line_row(l: &Row) -> RowModel<'_, Press> {
     RowModel {
         headline: Shown::plain(&l.head),
         supporting: Shown::plain(&l.under),
-        trailing: l.amount.as_ref().map(|a| (Shown::plain(a), tone(l.tone))),
+        trailing: l
+            .amount
+            .as_ref()
+            .map(|a| (Shown::plain(a), Role::OnSurface.paint())),
         offered: Offered::No,
         chosen: false,
         whole: l.whole,
@@ -111,7 +107,21 @@ fn result<'a>(r: &'a Apart) -> Content<'a, Press> {
     blocks.push(Block::Heading(Shown::plain(&r.inputs_heading)));
     blocks.push(Block::Rows(r.inputs.iter().map(line_row).collect()));
     blocks.push(Block::Heading(Shown::plain(&r.outputs_heading)));
-    blocks.push(Block::Rows(r.outputs.iter().map(line_row).collect()));
+    // An output's "whose" line stands under its row in the warning or good tone, where `main`
+    // coloured it: the row's one trailing paint is the amount's.
+    for o in &r.outputs {
+        blocks.push(Block::Rows(vec![line_row(o)]));
+        if let Some((words, tone)) = &o.whose {
+            let line = CautionModel {
+                text: Shown::plain(words),
+                size: CautionSize::Label,
+            };
+            blocks.push(match tone {
+                Tone::Ours => Block::Good(line),
+                Tone::Away => Block::Caution(line),
+            });
+        }
+    }
     blocks.push(Block::Buttons(vec![
         button(
             if r.words.hex_shown {

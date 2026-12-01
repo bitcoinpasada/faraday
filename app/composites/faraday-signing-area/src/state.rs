@@ -17,6 +17,9 @@ pub struct State {
     pub(crate) decode: faraday_decode::State,
     #[lock(kept)]
     pub(crate) messages: faraday_messages::State,
+    /// Decode's scan is in flight: the answer is its, once. A flag, no secret.
+    #[lock(public)]
+    pub(crate) decode_scan: bool,
 }
 
 impl State {
@@ -27,6 +30,7 @@ impl State {
             spend: <faraday_spend::Spend as Feature>::start(carried, cx).0,
             decode: <faraday_decode::Decode as Feature>::start(carried, cx).0,
             messages: <faraday_messages::Messages as Feature>::start(carried, cx).0,
+            decode_scan: false,
         }
     }
 }

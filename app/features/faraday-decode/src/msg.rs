@@ -17,6 +17,9 @@ pub enum Msg {
     /// The clipboard's text, for the field. Withheld, as the text typed is.
     #[withheld]
     Pasted(SecretText),
+    /// A scan's answer: the text is read as if typed, and Next pressed.
+    #[withheld]
+    Scanned(SecretText),
     /// A held file is decoded: the file, and the page Back returns to.
     File(FileId, Page),
     /// The session's answer to a file asked for.
@@ -37,6 +40,8 @@ pub enum Out {
     Open(Page),
     /// Ask for a scan.
     Scan(ScanFor),
+    /// Back from a transaction that Decode's own landing opened: to the page that opened Decode.
+    Leave,
 }
 
 /// What a press on this feature's page sends.

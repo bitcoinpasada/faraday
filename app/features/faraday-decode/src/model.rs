@@ -39,7 +39,8 @@ pub struct Landing<'s> {
 
 /// Type it's field, open.
 pub struct Typing<'s> {
-    /// A mistyped secret, so shown as one.
+    /// The end of what is typed (`typed::WINDOW_CHARS` characters at most), worked out when the
+    /// text changes; a mistyped secret, so shown as one.
     pub text: &'s str,
 }
 
@@ -50,15 +51,15 @@ pub struct Row {
     /// What is under it.
     pub under: Text,
     pub amount: Option<Text>,
-    /// An output that pays out of the loaded wallets is a warning; one back to a wallet is good.
-    pub tone: Tone,
+    /// An output's "whose" line under its row: a payment away from the loaded wallets is a
+    /// warning, one back to a wallet is good (`Tone`); none for an input.
+    pub whose: Option<(Text, Tone)>,
     /// The head is an address in groups of four: in the mono face, never cut.
     pub whole: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Tone {
-    Plain,
     Ours,
     Away,
 }
