@@ -202,7 +202,10 @@ fn a_record_shows_the_address_the_vectors_publish_for_its_keys() {
             FlowMsg::Own(Own::Wallet(WalletId::minted(0))),
             &cx,
         );
-        let address = state.inner().shown().and_then(|s| s.address.clone());
+        let address = state
+            .inner()
+            .shown(&cx.view)
+            .and_then(|s| s.address.clone());
         let published = test["expected"]["addresses"][0]
             .as_str()
             .expect("an address");

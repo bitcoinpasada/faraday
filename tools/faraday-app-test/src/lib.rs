@@ -32,6 +32,7 @@ struct TestSession {
     outbox: Vec<session::FileView>,
     /// The session's wallets: the loaded ones, then the silent payments records.
     wallets: Vec<session::WalletView>,
+    edits: faraday_kernel::Edits,
 }
 
 /// The vaults as the Lock sheet reads them: none open, the vaults a sealing Lock cannot seal and
@@ -115,7 +116,7 @@ impl session::Read for TestSession {
     }
 
     fn edits(&self) -> faraday_kernel::Edits {
-        faraday_kernel::Edits::NONE
+        self.edits
     }
 }
 
@@ -143,6 +144,8 @@ pub struct TestView {
     /// The silent payments records the session holds as wallets.
     silent: Vec<faraday_bip::silent_wallet::SilentWallet>,
     running: Vec<faraday_kernel::Running>,
+    /// What the session's edit count has moved to.
+    edits: faraday_kernel::Edits,
 }
 
 impl TestView {
@@ -205,6 +208,7 @@ impl TestView {
                 inbox: Vec::new(),
                 outbox: Vec::new(),
                 wallets: Vec::new(),
+                edits: faraday_kernel::Edits::NONE,
             }),
             vaults: Box::new(shared::Empty::new()),
             settings: facts::settings(),
@@ -229,7 +233,15 @@ impl TestView {
             inbox: Vec::new(),
             silent: Vec::new(),
             running: Vec::new(),
+            edits: faraday_kernel::Edits::NONE,
         }
+    }
+
+    /// The session's edit count moves, as it does for a change nobody is told of (a file
+    /// renamed, a backup marked checked): nothing else of the session differs.
+    pub fn edit_session(&mut self) {
+        self.edits = self.edits.after();
+        self.rebuild_session();
     }
 
     /// The key the words give, added to the session's keys (the session owner's `AddKey` does
@@ -315,6 +327,7 @@ impl TestView {
             inbox,
             outbox,
             wallets,
+            edits: self.edits,
         });
     }
 

@@ -190,7 +190,7 @@ fn refused(
         s.open().map(|o| o.work.error.clone()),
         s.open().map(|o| o.work.wallet)
     );
-    let ticket = s.ticket;
+    let ticket = s.pending.as_ref().expect("a signing out").ticket;
     let cx = tv.ctx();
     let fp = cx.view.session.keys().key_refs(cx.compute)[0].fingerprint;
     let round = with_round.then(|| {
@@ -257,7 +257,7 @@ fn a_signed_answer_shows_its_keys_as_signed_here() {
     let mut s = reviewed(&tv, unsigned_bytes);
     let sent = signings(press(&mut s, &tv, Press::SignHere));
     assert_eq!(sent.len(), 1);
-    let ticket = s.ticket;
+    let ticket = s.pending.as_ref().expect("a signing out").ticket;
     let _ = s.own(
         Own::Signed {
             ticket,
@@ -305,7 +305,7 @@ fn puts(fx: FlowFx<Spend>) -> usize {
 
 /// The answer of a signing that wrote nothing: the bytes sent, no key signed, no round.
 fn answered_with_nothing(tv: &TestView, s: &mut Spend, bytes: Vec<u8>) -> FlowFx<Spend> {
-    let ticket = s.ticket;
+    let ticket = s.pending.as_ref().expect("a signing out").ticket;
     s.own(
         Own::Signed {
             ticket,
@@ -405,7 +405,7 @@ fn a_signing_notes_what_it_stated_and_a_pass_of_nonces_notes_nothing() {
     let mut s = reviewed(&tv, unsigned_bytes);
     assert_eq!(signings(press(&mut s, &tv, Press::SignHere)).len(), 1);
     let sent = s.open().expect("a spend").work.spend.psbt.clone();
-    let ticket = s.ticket;
+    let ticket = s.pending.as_ref().expect("a signing out").ticket;
     let fx = s.own(
         Own::Signed {
             ticket,
@@ -474,7 +474,7 @@ fn a_pass_of_nonces_alone_notes_nothing() {
     let bytes = musig_unsigned().expect("a MuSig2 spend");
     let mut s = reviewed(&tv, bytes.clone());
     assert_eq!(signings(press(&mut s, &tv, Press::SignHere)).len(), 1);
-    let ticket = s.ticket;
+    let ticket = s.pending.as_ref().expect("a signing out").ticket;
     let round = MusigSession::new(
         s.open()
             .map(|o| o.work.spend.psbt.unsigned_tx().compute_txid())

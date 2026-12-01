@@ -179,7 +179,7 @@ impl Silent {
         s: &'static Strings,
     ) -> Vec<Block<'s, Pressing>> {
         let mut blocks = Vec::new();
-        let Some(shown) = self.shown() else {
+        let Some(shown) = self.shown(view) else {
             return blocks;
         };
         match (&shown.address, shown.held, shown.check) {

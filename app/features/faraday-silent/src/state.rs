@@ -1,7 +1,7 @@
 use faraday_bip::keys::{Fingerprint, Network};
 use faraday_bip::policy::WalletPolicy;
 use faraday_bip::silent_wallet::SilentWallet;
-use faraday_kernel::{AtLock, Edits, FileId, Flow, Public, WalletId};
+use faraday_kernel::{AtLock, Derived, FileId, Flow, Public, View, WalletId};
 use faraday_keys::vault::VaultId;
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
@@ -11,17 +11,21 @@ use crate::check::RecordCheck;
 use crate::payment::Verdict;
 
 /// What the page's work was done for: the cache's key. A change of any of it works the page out
-/// again.
-#[derive(Public, Copy, PartialEq, Eq)]
+/// again. It holds what the work reads and not the session's whole edit count, which moves with
+/// changes the page is sent no notice of (a file renamed, a backup marked checked, the entropy
+/// pool refilled): the page then stays as it was.
+#[derive(Public, PartialEq, Eq)]
 pub(crate) struct ShownOf {
     pub(crate) key: Option<Fingerprint>,
     pub(crate) label: u32,
     pub(crate) wallet: Option<WalletId>,
-    /// Every change to what the session holds: keys, wallets, holds.
-    pub(crate) edits: Edits,
+    /// The wallet's record, labels counted, where the page is a wallet's.
+    pub(crate) record: Option<WalletPolicy>,
+    /// The fingerprints of the loaded keys, in their order: what the addresses are derived from.
+    pub(crate) loaded: Vec<Fingerprint>,
+    /// The page's key waits for its backup.
+    pub(crate) held: bool,
     pub(crate) network: Network,
-    /// Every change to what the open vaults hold: their wallet records' counts.
-    pub(crate) vaults: Edits,
 }
 
 /// What the page shows of its key: public values only. The receiver that made them is never kept,
@@ -97,7 +101,7 @@ pub struct Silent {
     pub(crate) wallet: Option<WalletId>,
     /// The page's work, kept by what it was derived from; worked out in `update` only.
     #[lock(public)]
-    pub(crate) shown: Option<(ShownOf, Shown)>,
+    pub(crate) shown: Derived<ShownOf, Shown>,
     /// The session's answer to the wallet added is awaited.
     #[lock(public)]
     pub(crate) adding: bool,
@@ -122,7 +126,7 @@ impl Silent {
             told: Vec::new(),
             pending: Vec::new(),
             wallet: None,
-            shown: None,
+            shown: Derived::default(),
             adding: false,
             gather: None,
             answered: None,
@@ -156,8 +160,34 @@ impl Silent {
         }
     }
 
-    pub(crate) fn shown(&self) -> Option<&Shown> {
-        self.shown.as_ref().map(|(_, s)| s)
+    /// What the page's work was done for, as the view stands.
+    pub(crate) fn shown_of(&self, view: &View<'_>) -> ShownOf {
+        let keys = view.session.keys();
+        let record = self.wallet.and_then(|id| {
+            let w = view.session.wallet(id)?;
+            Some(w.policy.clone())
+        });
+        let fp = record
+            .as_ref()
+            .and_then(WalletPolicy::silent)
+            .map(|w| w.fingerprint)
+            .or(self.key);
+        ShownOf {
+            key: self.key,
+            label: self.label,
+            wallet: self.wallet,
+            record,
+            loaded: (0..keys.len())
+                .filter_map(|i| keys.info(i).map(|k| k.fingerprint))
+                .collect(),
+            held: fp.is_some_and(|fp| crate::update::held(view, fp)),
+            network: keys.network(),
+        }
+    }
+
+    /// The page's work, where it was worked out for what the view holds now.
+    pub(crate) fn shown<'a>(&'a self, view: &View<'_>) -> Option<&'a Shown> {
+        self.shown.get(&self.shown_of(view))
     }
 }
 

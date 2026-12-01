@@ -123,10 +123,16 @@ fn a_key_picked_gives_its_address_and_labels() {
     let mut state = started(&cx_view);
     pick(&mut state, &cx_view, Press::Key(first_fp(&cx_view)));
     assert_eq!(state.inner().at(), Step::Address);
-    let plain = state.inner().shown().and_then(|s| s.address.clone());
+    let plain = state
+        .inner()
+        .shown(&cx_view.ctx().view)
+        .and_then(|s| s.address.clone());
     assert!(plain.is_some_and(|a| a.starts_with("sp1") || a.starts_with("tsp1")));
     pick(&mut state, &cx_view, Press::LabelUp);
-    let labelled = state.inner().shown().and_then(|s| s.address.clone());
+    let labelled = state
+        .inner()
+        .shown(&cx_view.ctx().view)
+        .and_then(|s| s.address.clone());
     assert!(labelled.is_some());
 }
 
@@ -165,7 +171,12 @@ fn the_page_holds_no_secret_once_it_shows_an_address() {
     let mut state = started(&view);
     pick(&mut state, &view, Press::Key(first_fp(&view)));
     pick(&mut state, &view, Press::LabelUp);
-    assert!(state.inner().shown().is_some_and(|s| s.address.is_some()));
+    assert!(
+        state
+            .inner()
+            .shown(&view.ctx().view)
+            .is_some_and(|s| s.address.is_some())
+    );
     assert!(!state.holds().any());
 }
 
@@ -208,7 +219,7 @@ fn a_key_that_waits_for_its_backup_gives_no_address() {
     let mut state = started(&view);
     let fp = first_fp(&view);
     pick(&mut state, &view, Press::Key(fp));
-    let shown = state.inner().shown().expect("shown");
+    let shown = state.inner().shown(&view.ctx().view).expect("shown");
     assert!(shown.held);
     assert!(shown.address.is_none());
     for press in [
@@ -219,6 +230,25 @@ fn a_key_that_waits_for_its_backup_gives_no_address() {
     ] {
         assert!(refused(&state, &view, press));
     }
+}
+
+/// Invariant: A change to the session that sends the page no notice (a file renamed, a backup marked checked) leaves the page showing its address and taking its presses.
+/// Regression: The page's work was keyed on the session's whole edit count and read back only under it, so such a change blanked the Address card and refused "+" (the key held the count).
+/// Owner: app
+#[test]
+fn a_session_change_the_page_is_not_told_of_leaves_it_as_it_was() {
+    let mut view = seed_view();
+    let mut state = started(&view);
+    pick(&mut state, &view, Press::Key(first_fp(&view)));
+    pick(&mut state, &view, Press::LabelUp);
+    pick(&mut state, &view, Press::LabelUp);
+    assert_eq!(state.inner().label, 2);
+    view.edit_session();
+    let shown = state.inner().shown(&view.ctx().view).expect("shown");
+    assert!(shown.address.is_some());
+    assert!(!refused(&state, &view, Press::LabelUp));
+    pick(&mut state, &view, Press::LabelUp);
+    assert_eq!(state.inner().label, 3);
 }
 
 /// Invariant: A wallet whose key is not loaded shows its own address, checked as unchecked, with no label, scan key or record file offered.
@@ -234,7 +264,7 @@ fn a_wallet_whose_key_is_not_loaded_is_shown_unchecked() {
         FlowMsg::Own(Own::Wallet(WalletId::minted(0))),
         &cx,
     );
-    let shown = state.inner().shown().expect("shown");
+    let shown = state.inner().shown(&view.ctx().view).expect("shown");
     assert_eq!(shown.check, Some(RecordCheck::Unchecked));
     assert!(shown.address.as_ref().is_some_and(|a| a.starts_with("sp1")));
     assert!(!shown.keyed);
@@ -673,11 +703,11 @@ fn an_unchecked_record_gives_no_address_under_a_label() {
     pick(&mut state, &keyed, Press::LabelUp);
     pick(&mut state, &keyed, Press::LabelUp);
     assert_eq!(state.inner().label, 2);
-    // The key is unloaded: the same wallet, checked against no key.
+    // The key is unloaded: the same wallet, checked against no key, and the page is told.
     let bare = TestView::device().with_silent_wallet(record_on_device());
-    pick(&mut state, &bare, Press::LabelDown);
-    let shown = state.inner().shown().expect("shown");
-    assert_eq!(state.inner().label, 1);
+    let _ = told_opened(&mut state, &bare, vault_view_id(0).1);
+    let shown = state.inner().shown(&bare.ctx().view).expect("shown");
+    assert_eq!(state.inner().label, 2);
     assert_eq!(shown.check, Some(RecordCheck::Unchecked));
     assert!(shown.address.is_none());
 }
