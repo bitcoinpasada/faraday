@@ -9,15 +9,6 @@ use crate::{Dial, Refusal as Why, Step};
 
 /// The longest prefix a person types: a whole Taproot address on a test network.
 pub(crate) const MAX_PREFIX: usize = vanity::MAX_ADDRESS_CHARS;
-/// Candidates one time notice tests on the account dial: a fixed share of about 100 ms on the
-/// device, not worked out from the gap between notices (which is the runtime's wall second and
-/// counts the idle wait).
-pub(crate) const ACCOUNT_SHARE: u64 = 32;
-/// Candidates one time notice tests for a silent payment code (two derivations each).
-pub(crate) const SILENT_SHARE: u64 = 16;
-/// Candidates one time notice tests on the passphrase dial: one PBKDF2 is about a share.
-pub(crate) const PASSPHRASE_SHARE: u64 = 1;
-
 /// What a search found: the address is public; the suffix is part of a passphrase.
 pub(crate) struct Found {
     pub(crate) counter: u64,
@@ -45,11 +36,8 @@ pub struct Vanity {
     pub(crate) script: u8,
     /// The characters typed, the kind's fixed part first: the text-field part's field.
     pub(crate) field: Field,
+    /// The first counter the next search tries: 0, or just past the last find.
     pub(crate) cursor: u64,
-    pub(crate) tested: u64,
-    pub(crate) elapsed_ms: u64,
-    pub(crate) last_ms: u64,
-    pub(crate) exhausted: bool,
     pub(crate) running: bool,
     pub(crate) found: Option<Found>,
     /// The find's key waits for its backup, as the session said at the find and at each time notice.
@@ -100,10 +88,6 @@ impl Vanity {
             script: 2,
             field: Field::new(Rules::any().capped(MAX_PREFIX)),
             cursor: 0,
-            tested: 0,
-            elapsed_ms: 0,
-            last_ms: 0,
-            exhausted: false,
             running: false,
             found: None,
             held: false,
@@ -147,47 +131,16 @@ impl Vanity {
             && vanity::can_begin(text, self.kind(), net)
     }
 
-    /// Candidates one time notice tests: a fixed share, whatever the clock says.
-    pub(crate) fn share(&self) -> u64 {
-        match (self.dial, self.kind()) {
-            (Dial::Passphrase, _) => PASSPHRASE_SHARE,
-            (Dial::Account, Kind::Silent) => SILENT_SHARE,
-            (Dial::Account, Kind::Script(_)) => ACCOUNT_SHARE,
-        }
-    }
-
-    /// Candidates a second, measured over the ticks so far.
-    pub(crate) fn per_second(&self) -> Option<f64> {
-        (self.elapsed_ms > 0 && self.tested > 0)
-            .then(|| self.tested as f64 * 1000.0 / self.elapsed_ms as f64)
-    }
-
-    /// Starts the run: at zero, or just past the last find.
-    pub(crate) fn begin(&mut self, now_ms: u64) {
+    /// Starts the run: at zero, or just past the last find. The session's job does the work.
+    pub(crate) fn begin(&mut self) {
         self.cursor = self
             .found
             .as_ref()
             .map_or(0, |f| f.counter.saturating_add(1));
-        self.tested = 0;
-        self.elapsed_ms = 0;
-        self.last_ms = now_ms;
-        self.exhausted = false;
         self.found = None;
         self.held = false;
         self.running = true;
         self.shown = false;
-    }
-
-    /// Takes what one notice's work did; a notice that tested nothing found every counter tried.
-    pub(crate) fn ticked(&mut self, tested: u64, now_ms: u64) {
-        let span = now_ms.saturating_sub(self.last_ms);
-        self.last_ms = now_ms;
-        self.tested += tested;
-        self.cursor += tested;
-        self.elapsed_ms += span;
-        if tested == 0 {
-            self.exhausted = true;
-        }
     }
 }
 

@@ -1,6 +1,6 @@
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::session::{AddRefusal, PassphrasedKey};
-use faraday_kernel::{Ending, FlowMsg, Gate, Message, Ticket, WalletId};
+use faraday_kernel::session::{AddRefusal, Searched};
+use faraday_kernel::{Ending, FlowMsg, Gate, KeyId, Message, Ticket, WalletId};
 use faraday_keys::Refusal as KeysRefusal;
 use faraday_present::Pressed;
 
@@ -20,10 +20,14 @@ pub enum Own {
     Field(faraday_text_field::Msg),
     /// The device check cleared the gate the suffix's Show was asked under.
     Cleared(Gate),
-    /// The session's answer to the key the found passphrase makes, with the ask's ticket.
-    Passphrased(Ticket, Result<PassphrasedKey, KeysRefusal>),
+    /// The search job's answer, with the ask's ticket.
+    Searched(Ticket, Searched),
+    /// The session's answer to the key the found suffix makes, with the ask's ticket.
+    KeyAdded(Ticket, Result<KeyId, KeysRefusal>),
     /// The session's answer to the key held for its backup.
     Held,
+    /// The session's answer to a search stopped.
+    Stopped,
     /// The session's answer to the wallet added, with the ask's ticket.
     Added(Ticket, Result<WalletId, Box<AddRefusal>>),
 }
