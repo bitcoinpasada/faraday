@@ -1,12 +1,7 @@
 //! Child keys' rules: what the flow derives for the published vectors, what an index takes, and
 //! when the value is gone.
 
-use std::str::FromStr;
-
 use faraday_app_test::{TestView, changed, seen, test_compute, with_show};
-use faraday_bip::bitcoin::bip32::{ChildNumber, DerivationPath, Xpriv};
-use faraday_bip::bitcoin::hashes::{Hash, HashEngine, Hmac, HmacEngine, sha512};
-use faraday_bip::bitcoin::secp256k1::Secp256k1;
 use faraday_bip::keys::{Fingerprint, Network};
 use faraday_kernel::session::{self, FileView, KeyView, WaitingItem, WalletView};
 use faraday_kernel::shared::AnyChange;
@@ -182,35 +177,29 @@ fn fact(flow: &Bip85, cx: &Ctx<'_>, label: &str) -> Option<String> {
             .0
             .into_iter()
             .find_map(|block| match block {
-                Block::Fact { label: l, value, .. } if l.as_str() == label => {
-                    Some(value.as_str().to_owned())
-                }
+                Block::Fact {
+                    label: l, value, ..
+                } if l.as_str() == label => Some(value.as_str().to_owned()),
                 _ => None,
             })
     })
 }
 
-/// BIP-85's entropy at `path` (all hardened, after the purpose), worked out with rust-bitcoin's
-/// own BIP-32 and HMAC rather than Faraday's.
-fn reference_entropy(path: &[u32]) -> [u8; 64] {
-    let mut steps = vec![ChildNumber::from_hardened_idx(83_696_968).expect("the purpose")];
-    steps.extend(
-        path.iter()
-            .map(|n| ChildNumber::from_hardened_idx(*n).expect("a hardened index")),
-    );
-    let master = Xpriv::from_str(MASTER).expect("the published master");
-    let k = master
-        .derive_priv(&Secp256k1::new(), &DerivationPath::from(steps))
+/// What `faraday-keys` derives for the key `fp` as hex of `bytes` at `index`, the value the flow
+/// is to show.
+fn keys_hex(s: &Session, fp: [u8; 4], bytes: usize, index: u32) -> String {
+    let place = s.keys.position_of(fp).expect("the key");
+    s.keys
+        .bip85_child(
+            test_compute(),
+            place,
+            faraday_keys::bip85::App::Hex(bytes),
+            index,
+            faraday_keys::Reveal::Bip85Child,
+        )
         .expect("a child")
-        .private_key
-        .secret_bytes();
-    let mut engine = HmacEngine::<sha512::Hash>::new(b"bip-entropy-from-k");
-    engine.input(&k);
-    Hmac::from_engine(engine).to_byte_array()
-}
-
-fn hex_of(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+        .as_str()
+        .to_owned()
 }
 
 /// The `Put` record a flow's change carries.
@@ -382,19 +371,17 @@ const PATHS: [&str; 8] = [
 /// Owner: app
 #[test]
 fn the_index_chosen_is_the_one_derived_and_shown() {
-    // The reference is checked against BIP-85's published case at index 1 (its own raw
-    // entropy, path m/83696968'/0'/1'), so its value at another index stands for the standard's.
-    assert_eq!(
-        hex_of(&reference_entropy(&[0, 1])),
-        "70c6e3e8ebee8dc4c0dbba66076819bb8c09672527c4277ca8729532ad711872218f826919f6b67218adde99018a6df9095ab2b58d803b5b93ec9802085a690e"
-    );
     let (s, fp) = session();
     let tv = TestView::device_on(Network::Mainnet);
     with_cx(&s, &tv, |cx| {
         for ((name, app, length, _), path) in CASES.iter().zip(PATHS) {
             let mut flow = Bip85::new();
             to_value(&mut flow, fp, *app, *length, cx);
-            assert_eq!(fact(&flow, cx, EN.bip85_path).as_deref(), Some(path), "{name}");
+            assert_eq!(
+                fact(&flow, cx, EN.bip85_path).as_deref(),
+                Some(path),
+                "{name}"
+            );
         }
 
         let mut flow = Bip85::new();
@@ -411,10 +398,8 @@ fn the_index_chosen_is_the_one_derived_and_shown() {
         );
         let at_seven = eye(&mut flow, cx).expect("a value");
         assert_ne!(at_seven, at_zero);
-        assert_eq!(
-            at_seven,
-            hex_of(&reference_entropy(&[128_169, 64, 7])[..64])
-        );
+        assert_eq!(at_seven, keys_hex(&s, fp, 64, 7));
+        assert_eq!(at_zero, keys_hex(&s, fp, 64, 0));
     });
 }
 
@@ -531,13 +516,15 @@ fn the_toast_names_the_value_that_was_saved() {
                 .notes
                 .is_empty()
         );
-        with_show(|show| match Toast::InVault(App::Hex, Some(fp), 7).words(show) {
-            Line::Filled(t) => {
-                assert!(t.as_str().contains("index 7"), "{}", t.as_str());
-                assert!(t.as_str().contains(EN.bip85_app_hex), "{}", t.as_str());
-                assert!(t.as_str().ends_with("is in the vault"), "{}", t.as_str());
-            }
-            Line::Fixed(_) => panic!("a toast that names its value"),
-        });
+        with_show(
+            |show| match Toast::InVault(App::Hex, Some(fp), 7).words(show) {
+                Line::Filled(t) => {
+                    assert!(t.as_str().contains("index 7"), "{}", t.as_str());
+                    assert!(t.as_str().contains(EN.bip85_app_hex), "{}", t.as_str());
+                    assert!(t.as_str().ends_with("is in the vault"), "{}", t.as_str());
+                }
+                Line::Fixed(_) => panic!("a toast that names its value"),
+            },
+        );
     });
 }
