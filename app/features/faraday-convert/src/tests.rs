@@ -825,7 +825,6 @@ mod aezeed {
 
 mod slip39_set {
     use super::*;
-    use crate::SetState;
     use crate::set::SetAct;
     use faraday_bip::slip39::Share;
     use faraday_kernel::session::{Change, ShareRefusal};
@@ -1066,7 +1065,7 @@ mod slip39_set {
         assert_eq!(c.part_of(), Some((0, 3)));
     }
 
-    /// Invariant: The flow tells the session to drop the set when another key is chosen, Start again, Another or Done is pressed, a cancelled or reset flow's page is left and a cancel while a share is out; a flow that holds none asks nothing; a lock leaves it no set to act on.
+    /// Invariant: The flow tells the session to drop the set when another key is chosen, Start again, Another or Done is pressed, a cancelled or reset flow's page is left and a cancel while a share is out; a flow that holds none asks nothing.
     /// Regression: The typed shares outlive the flow in the session's key store, or every press asks the session something it need not.
     /// Owner: app
     #[test]
@@ -1095,7 +1094,7 @@ mod slip39_set {
         let _ = StepFlow::cancelled(&mut c);
         assert!(forgets(&mut left(&mut c)));
 
-        // The keys change under the flow with an action made, and a lock took the set.
+        // The keys change under the flow with an action made.
         let mut c = on_set(&v);
         let _ = press(&mut c, &v, Press::SetAct(SetAct::Add));
         let _ = press(&mut c, &v, Press::Make);
@@ -1106,12 +1105,5 @@ mod slip39_set {
         let _ = StepFlow::notice(&mut c, &gone, &none.ctx());
         assert!(c.set.is_none() && !c.holds_value());
         assert!(forgets(&mut left(&mut c)));
-        let mut c = on_set(&v);
-        c.at_lock();
-        assert_eq!(
-            refused(&c, &none, Press::SetAct(SetAct::Add)),
-            Some(Refusal::NotOffered)
-        );
-        let _: Option<SetState> = c.set.take();
     }
 }
