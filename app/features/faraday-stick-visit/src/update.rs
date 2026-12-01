@@ -4,7 +4,7 @@ use faraday_port::storage::StickId;
 use faraday_text::Text;
 
 use crate::arrive::{self, Fx};
-use crate::state::{Logged, Origin, Sheet};
+use crate::state::{Origin, Sheet};
 use crate::wait::{WRITE_WAITING, WriteWait};
 use crate::{Msg, Out, Press, State, StickVisit, copy, pills, same_ask, ticks, write};
 
@@ -57,8 +57,8 @@ impl Feature for StickVisit {
             } => copy::put_answer(state, &ask, own, size, kept, cx),
             Msg::Marked => Effects::none(),
             Msg::Deleted { stick, name } => deleted(state, &stick, &name, cx),
-            Msg::Said(line, ok) => {
-                state.log.push(Logged::Said(line, ok));
+            Msg::Said(line) => {
+                state.log.push(line);
                 Effects::none()
             }
         }

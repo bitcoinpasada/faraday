@@ -451,7 +451,7 @@ impl Present for StickVisit {
             .rev()
             .take(2)
             .map(|l| {
-                let (t, ok) = words::logged(s, m, l);
+                let (t, ok) = words::logged(show, m, l);
                 if ok {
                     Block::Good(caution(t))
                 } else {

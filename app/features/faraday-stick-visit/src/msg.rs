@@ -5,7 +5,7 @@ use faraday_port::storage::{Codes, Sha256, StickId};
 use faraday_present::Pressed;
 use faraday_text::Text;
 
-use crate::state::{Ask, Origin, Send, Sent};
+use crate::state::{Ask, Logged, Origin, Send, Sent};
 
 #[derive(Message)]
 pub enum Msg {
@@ -63,8 +63,9 @@ pub enum Msg {
         stick: StickId,
         name: Text,
     },
-    /// A line of the log from zeroing, made when it was said, and whether it went well.
-    Said(Text, bool),
+    /// A line zeroing said of a delete or a zeroing, for the log.
+    #[withheld]
+    Said(Logged),
 }
 
 /// What the Inbox did with a file the visit put there.

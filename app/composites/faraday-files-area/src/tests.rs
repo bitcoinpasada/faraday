@@ -1375,31 +1375,25 @@ fn delete_files_is_drawn_on_the_visit_for_a_usable_stick_and_opens_the_shown_one
     }
 }
 
-/// Invariant: a failed delete (with its failure), a file removed by name with its bytes left, and a zeroing stopped partway because its stick was pulled each reach the stick visit's log as the line zeroing said, in `main`'s words and no other, and a file deleted reaches the visit as deleted from its stick.
+/// Invariant: a failed delete (with its failure), a file removed by name with its bytes left, and a zeroing stopped partway because its stick was pulled each reach the stick visit's log as that line, with the failure the port gave and no other, and a file deleted reaches the visit as deleted from its stick.
 /// Regression: The composite sent zeroing's log lines to the person as notes, so a failed delete or a stopped zeroing was not in the visit's log, and a deleted file stayed ticked in the visit.
 /// Owner: app
 #[test]
 fn what_zeroing_says_reaches_the_visits_log() {
     use faraday_port::storage::{StorageAnswer, Wiped};
     use faraday_port::{Answer, Failure};
+    use faraday_stick_visit::Logged;
     use faraday_stick_visit::Msg as Visit;
-    use faraday_zeroing::{Kind, Pulled, Said, Why};
     /// What the visit is sent after `thens` run through the composite: its log lines and the
     /// files it is told are deleted, with no note on the way.
-    fn to_visit(
-        state: &mut State,
-        view: &TestView,
-        thens: Vec<Msg>,
-    ) -> (Vec<(String, bool)>, Vec<String>) {
+    fn to_visit(state: &mut State, view: &TestView, thens: Vec<Msg>) -> (Vec<Logged>, Vec<String>) {
         let (mut said, mut gone) = (Vec::new(), Vec::new());
         let mut queue = thens;
         while !queue.is_empty() {
             let mut next = Vec::new();
             for then in queue {
                 match &then {
-                    Msg::StickVisit(Visit::Said(line, ok)) => {
-                        said.push((line.as_str().to_owned(), *ok));
-                    }
+                    Msg::StickVisit(Visit::Said(line)) => said.push(line.clone()),
                     Msg::StickVisit(Visit::Deleted { name, .. }) => {
                         gone.push(name.as_str().to_owned());
                     }
@@ -1415,17 +1409,15 @@ fn what_zeroing_says_reaches_the_visits_log() {
     }
     let view = TestView::device().with_sticks(vec![a_stick("a", false, &[("n.txt", 3)])]);
     let name = || faraday_text::Text::of("n.txt");
-    for (answer, line, ok, deleted) in [
+    for (answer, line, deleted) in [
         (
             StorageAnswer::Wiped(Err(Failure::Gone)),
-            Said::NotDeleted(name(), Kind::Gone),
-            false,
+            Logged::NotDeleted(name(), Failure::Gone),
             false,
         ),
         (
             StorageAnswer::Wiped(Ok(Wiped::NameOnly)),
-            Said::NameOnly(name()),
-            true,
+            Logged::NameOnly(name()),
             true,
         ),
     ] {
@@ -1442,7 +1434,7 @@ fn what_zeroing_says_reaches_the_visits_log() {
         let said = reply(Answer::Storage(answer)).0;
         let fx = send(&mut state, &view, said);
         let (said, gone) = to_visit(&mut state, &view, fx.thens);
-        assert_eq!(said, vec![(line.line().as_str().to_owned(), ok)]);
+        assert_eq!(said, vec![line]);
         assert_eq!(
             gone,
             if deleted {
@@ -1466,8 +1458,13 @@ fn what_zeroing_says_reaches_the_visits_log() {
         &gone.ctx(),
     ));
     let (said, _) = to_visit(&mut state, &gone, fx.thens);
-    let pulled = Said::StoppedBy(0, Why::Pulled(Pulled::Stick)).line();
-    assert_eq!(said, vec![(pulled.as_str().to_owned(), false)]);
+    assert_eq!(
+        said,
+        vec![Logged::StoppedPulled(
+            0,
+            faraday_port::values::Medium::Stick
+        )]
+    );
 }
 
 /// Invariant: a vault among the files chosen is a hold, not a tap: the sheet's tapped button is refused with a note and asks the stick nothing.

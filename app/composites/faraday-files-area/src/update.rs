@@ -86,10 +86,9 @@ fn zeroing_out(out: faraday_zeroing::Out) -> Route<Msg, Out> {
     use faraday_zeroing::Out as Z;
     match out {
         Z::Deleted { stick, name, .. } => Route::To(Msg::ZeroingDeleted(stick, name)),
-        Z::Log(said, ok) => Route::To(Msg::StickVisit(faraday_stick_visit::Msg::Said(
-            said.line(),
-            ok,
-        ))),
+        Z::Log(said, _) => Route::To(Msg::StickVisit(faraday_stick_visit::Msg::Said(logged(
+            said,
+        )))),
         Z::Emptied { .. } => Route::Drop,
     }
 }
@@ -504,4 +503,21 @@ fn edit(state: &mut State, f: impl FnOnce(&mut Text)) {
     };
     f(&mut r.stem);
     r.refused = None;
+}
+
+/// What zeroing said, as the visit's log keeps it: the same facts, as the visit words them.
+fn logged(said: faraday_zeroing::Said) -> faraday_stick_visit::Logged {
+    use faraday_stick_visit::Logged as L;
+    use faraday_zeroing::{Said as Z, Why};
+    match said {
+        Z::Deleted(name) => L::Deleted(name),
+        Z::NameOnly(name) => L::NameOnly(name),
+        Z::NotDeleted(name, kind) => L::NotDeleted(name, kind.failure()),
+        Z::FreeZeroed(label) => L::FreeZeroed(label),
+        Z::PartitionZeroed(label) => L::PartitionZeroed(label),
+        Z::PartitionPasses(label, passes) => L::PartitionPasses(label, passes),
+        Z::Stopped(percent) => L::Stopped(percent),
+        Z::StoppedBy(percent, Why::Pulled(pulled)) => L::StoppedPulled(percent, pulled.into()),
+        Z::StoppedBy(percent, Why::Failed(kind)) => L::StoppedFailed(percent, kind.failure()),
+    }
 }

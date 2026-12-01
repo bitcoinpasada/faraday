@@ -1566,43 +1566,84 @@ fn a_deleted_file_leaves_the_ticks_of_its_stick_only() {
     assert_eq!(state.inn_own.len(), 1);
 }
 
-/// Invariant: A line zeroing said reaches the visit's log as it was said, good or bad, and is drawn there beside the lines of a write or a copy.
-/// Regression: A failed delete or a stopped zeroing was not in the visit's log, so the person was never told it had failed.
+/// Invariant: What zeroing said of a delete or a zeroing is in the visit's log, and the page draws the last two lines in `main`'s words, newest first: a failed delete with the kernel's words for the failure, a zeroing stopped by a pulled stick or a failed step, as bad news, and a delete as good.
+/// Regression: A failed delete or a stopped zeroing was told only as a note and was not in the visit's log.
 /// Owner: app
 #[test]
-fn what_zeroing_said_is_in_the_visits_log() {
+fn what_zeroing_said_is_drawn_in_the_visits_log() {
+    use faraday_kernel::{Line, Worded};
+    use faraday_organisms::content::Block;
+    use faraday_port::Failure;
+    use faraday_port::values::Medium;
+    use faraday_present::Present;
     let view = TestView::device().with_sticks(vec![stick("a", false, &[("x.txt", 1)])]);
-    let mut state = State::new(None);
-    let _ = run(
-        &mut state,
-        &view,
-        Msg::Said(Text::of("x.txt could not be deleted: gone"), false),
-    );
-    let _ = run(
-        &mut state,
-        &view,
-        Msg::Said(Text::of("Stopped at 40%"), false),
-    );
-    let _ = run(
-        &mut state,
-        &view,
-        Msg::Said(Text::of("y.txt deleted"), true),
-    );
-    let words: Vec<(String, bool)> = state
-        .log
-        .iter()
-        .map(|l| {
-            let (t, ok) =
-                crate::words::logged(&faraday_strings::EN, faraday_port::values::Medium::Stick, l);
-            (t.as_str().to_owned(), ok)
+    let drawn = |lines: Vec<Logged>| -> Vec<(bool, String)> {
+        let mut state = State::new(None);
+        for line in lines {
+            let _ = run(&mut state, &view, Msg::Said(line));
+        }
+        view.showing(|v, show| {
+            StickVisit::present(&state, v, show)
+                .page
+                .log
+                .0
+                .iter()
+                .map(|b| match b {
+                    Block::Good(c) => (true, c.text.as_str().to_owned()),
+                    Block::Lost(c) => (false, c.text.as_str().to_owned()),
+                    _ => panic!("a log line is good or lost"),
+                })
+                .collect()
         })
-        .collect();
+    };
+    let kernel = |f: Failure| {
+        view.showing(|_, show| match f.words(show) {
+            Line::Fixed(t) => t.to_owned(),
+            Line::Filled(t) => t.as_str().to_owned(),
+        })
+    };
+    let en = &faraday_strings::EN;
+    let fill = |t: &str, a: &[&str]| Text::fill(t, a).as_str().to_owned();
+
+    let first = drawn(vec![
+        Logged::StoppedPulled(40, Medium::Stick),
+        Logged::NotDeleted(Text::of("x.txt"), Failure::Gone),
+        Logged::Deleted(Text::of("y.txt")),
+    ]);
     assert_eq!(
-        words,
+        first,
         vec![
-            ("x.txt could not be deleted: gone".to_owned(), false),
-            ("Stopped at 40%".to_owned(), false),
-            ("y.txt deleted".to_owned(), true),
+            (true, fill(en.stick_wipe_deleted, &["y.txt"])),
+            (
+                false,
+                fill(
+                    en.stick_wipe_not_deleted,
+                    &["x.txt", &kernel(Failure::Gone)]
+                )
+            ),
+        ]
+    );
+    let second = drawn(vec![
+        Logged::StoppedFailed(7, Failure::ReadOnly),
+        Logged::StoppedPulled(40, Medium::Stick),
+    ]);
+    assert_eq!(
+        second,
+        vec![
+            (
+                false,
+                fill(
+                    en.stick_wipe_stopped,
+                    &[
+                        "40",
+                        &fill(en.stick_wipe_the_was, &[en.medium_stick_inline])
+                    ]
+                )
+            ),
+            (
+                false,
+                fill(en.stick_wipe_stopped, &["7", &kernel(Failure::ReadOnly)])
+            ),
         ]
     );
 }
