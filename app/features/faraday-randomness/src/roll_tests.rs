@@ -2,7 +2,7 @@
 
 use faraday_app_test::{Seen, TestView, changed, seen};
 use faraday_kernel::session::{self, NoRandomness};
-use faraday_kernel::{AnyChange, AtLock, Done, route};
+use faraday_kernel::{AnyChange, AtLock, Done, Message, route};
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 
@@ -18,6 +18,7 @@ fn offered() -> State {
     State::new(Offers {
         pointer_keys: false,
         roller: true,
+        ..Offers::default()
     })
 }
 
@@ -26,7 +27,7 @@ fn run(state: &mut State, view: &TestView, msg: Msg) -> Seen<Msg, Out> {
 }
 
 fn pad(state: &mut State, view: &TestView, p: Pad) -> Seen<Msg, Out> {
-    run(state, view, Msg::Press(Press::Dice(p)))
+    run(state, view, Msg::from(Press::Dice(p)))
 }
 
 fn open(state: &mut State, view: &TestView, tag: usize) {
@@ -152,7 +153,8 @@ fn use_hands_over_the_words_and_the_entry_is_gone() {
         ] => {
             assert_eq!(*tag, 7);
             let words = dice_words("1111166666", faraday_bip::diceware::List::Large);
-            assert_eq!(phrase.as_str(), words.join(" "));
+            assert_eq!(phrase.as_str(), words.concat());
+            assert_eq!(phrase.as_str(), "abacuszoom");
             assert_eq!(words.len(), 2);
             assert!(
                 (*bits - 2.0 * faraday_bip::diceware::List::Large.bits_per_word()).abs() < 0.01
@@ -189,8 +191,8 @@ fn rolls_are_read_in_the_lists_order() {
     assert!(dice_words("1111", list).is_empty());
 }
 
-/// Invariant: A lock wipes the dice rolls and the roller's answer, and the entry is closed; nothing is handed to a host.
-/// Regression: A lock left the rolls of a passphrase being made in the feature.
+/// Invariant: A lock wipes the dice rolls and the roller's answer, and the entry is closed; nothing is handed to a host. The answer is gone when a roller opened after the lock has to ask the session for bytes again.
+/// Regression: A lock left the rolls of a passphrase being made, or the unused bytes of the roller's answer, in the feature.
 /// Owner: app
 #[test]
 fn a_lock_wipes_the_dice_rolls() {
@@ -200,11 +202,63 @@ fn a_lock_wipes_the_dice_rolls() {
     let _ = pad(&mut state, &view, Pad::Face(4));
     let _ = run(&mut state, &view, Msg::Key(Key::Char('5')));
     assert_eq!(rolls(&state), "45");
+    // The roller is given an answer and uses one byte of it: the rest is held.
+    let s = pad(&mut state, &view, Pad::Roller(Act::Roll));
+    let msg = answered(s, Ok(vec![0u8; 32]));
+    let _ = run(&mut state, &view, msg);
     assert!(state.holds().typed);
+    // With bytes still held, another roll asks for none.
+    let held = pad(&mut state, &view, Pad::Roller(Act::Roll));
+    assert!(held.changes.is_empty());
     state.at_lock();
     assert!(!state.holds().typed);
     assert_eq!(rolls(&state), "");
     assert!(!state.dice.is_open());
+    // After the lock the old answer is not used: the roller asks for a new one.
+    open(&mut state, &view, 0);
+    let s = pad(&mut state, &view, Pad::Roller(Act::Roll));
+    let _ = answered(s, Ok(vec![0u8; 32]));
+}
+
+/// Invariant: The words the rolls make go into the passphrase with nothing between them, so the same rolls make the passphrase `main` made.
+/// Regression: The words were joined with a space and a vault's passphrase from the same rolls differed.
+/// Owner: app
+#[test]
+fn dice_words_land_in_the_passphrase_field_with_no_spaces() {
+    let view = demo();
+    let mut state = offered();
+    open(&mut state, &view, 3);
+    for face in [1, 1, 1, 1, 1, 6, 6, 6, 6, 6] {
+        let _ = pad(&mut state, &view, Pad::Face(face));
+    }
+    match pad(&mut state, &view, Pad::Use).outs.as_slice() {
+        [Out::Used { phrase, .. }] => assert_eq!(phrase.as_str(), "abacuszoom"),
+        _ => panic!("Use gave the host no words"),
+    }
+}
+
+/// Invariant: A die's face, a coin, a card and a pad face reach the feature only as withheld messages, never the public `Msg::Press`, and a roll sent by the public variant is not taken.
+/// Regression: `From<Press>` sent every press to `Msg::Press`, so the person's rolls were public messages (spec rule V6).
+/// Owner: app
+#[test]
+fn rolls_reach_the_feature_only_through_a_withheld_message() {
+    let view = demo();
+    let mut state = offered();
+    open(&mut state, &view, 0);
+    for p in [
+        Press::Roll(3),
+        Press::Flip(true),
+        Press::Rank(2),
+        Press::Suit(1),
+        Press::Dice(Pad::Face(4)),
+    ] {
+        assert!(Msg::from(p).public().is_none());
+    }
+    assert!(Msg::from(Press::Back).public().is_some());
+    let _ = run(&mut state, &view, Msg::Press(Press::Dice(Pad::Face(4))));
+    assert_eq!(rolls(&state), "");
+    let _ = pad(&mut state, &view, Pad::Face(4));
+    assert_eq!(rolls(&state), "4");
 }
 
 /// Invariant: A five-dice click fills a character exactly as the same faces typed would: the faces in the booklet's order, a byte of 252 or more thrown away, and every face marked as this computer's.

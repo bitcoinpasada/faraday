@@ -169,3 +169,40 @@ fn a_lock_wipes_what_add_randomness_held() {
     faraday_kernel::AtLock::at_lock(&mut state);
     assert_eq!(randomness_drawn(&state, &view), (Vec::new(), false));
 }
+
+/// Invariant: Add randomness offers no Camera source while the keys area routes no camera frames to it, whether or not a camera is attached, and a press of it is refused.
+/// Regression: The camera was offered, so the person turned it on and no picture ever reached the page.
+/// Owner: app
+#[test]
+fn add_randomness_offers_no_camera_where_frames_are_not_routed() {
+    use faraday_port::camera::{CameraId, CameraInfo};
+    let view = TestView::device().with_cameras(vec![CameraInfo {
+        id: CameraId(faraday_port::Text::of("cam")),
+        name: faraday_port::Text::of("Camera"),
+    }]);
+    let state = Keys::start(&mut Carried::empty(), &view.ctx()).0;
+    let labels: Vec<String> = view.showing(|view, show| {
+        let Body::Randomness(model) = body(&state, Page::Randomness, view, show) else {
+            panic!("not the Randomness body");
+        };
+        model
+            .0
+            .0
+            .iter()
+            .filter_map(|b| match b {
+                Block::Buttons(items) => Some(
+                    items
+                        .iter()
+                        .map(|i| i.label.as_str().to_owned())
+                        .collect::<Vec<_>>(),
+                ),
+                _ => None,
+            })
+            .flatten()
+            .collect()
+    });
+    assert!(labels.iter().any(|l| l == EN.own_source_dice));
+    assert!(!labels.iter().any(|l| l == EN.own_source_camera));
+    let press = Msg::from(crate::Press::Randomness(Press::Source(OwnSource::Camera)));
+    assert!(Keys::refuses(&state, &press, &view.ctx().view).is_some());
+}

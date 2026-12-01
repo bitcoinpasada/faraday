@@ -12,6 +12,9 @@ pub struct Offers {
     pub pointer_keys: bool,
     /// The one-die roller is offered (Faraday Demo's Practice).
     pub roller: bool,
+    /// The host does not route the camera's frames to the feature, so Camera is not offered as
+    /// a source and is refused.
+    pub no_camera: bool,
 }
 
 /// Where the camera's stream is.

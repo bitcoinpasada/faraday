@@ -31,7 +31,7 @@ fn run(state: &mut State, view: &TestView, msg: Msg) -> Seen<Msg, Out> {
 }
 
 fn press(state: &mut State, view: &TestView, p: Press) -> Seen<Msg, Out> {
-    run(state, view, Msg::Press(p))
+    run(state, view, Msg::from(p))
 }
 
 fn typed(state: &mut State, view: &TestView, c: char) -> Seen<Msg, Out> {
@@ -314,6 +314,7 @@ fn pointer_and_keys_is_offered_by_the_product_and_flushed_on_leaving() {
     let offers = Offers {
         pointer_keys: true,
         roller: false,
+        ..Offers::default()
     };
     let mut state = State::new(offers);
     let _ = press(&mut state, &view, Press::Source(OwnSource::PointerKeys));
@@ -363,6 +364,7 @@ fn a_lock_wipes_every_held_batch() {
     let offers = Offers {
         pointer_keys: true,
         roller: false,
+        ..Offers::default()
     };
     // The entries of each source, one at a time, then pointer events and a frame.
     for source in [OwnSource::Dice, OwnSource::Coins, OwnSource::Cards] {

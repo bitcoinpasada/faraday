@@ -43,7 +43,11 @@ impl State {
     pub(crate) fn start(carried: &mut Carried, cx: &Ctx<'_>) -> State {
         State {
             keygen: <faraday_keygen::KeyGen as Feature>::start(carried, cx).0,
-            randomness: <faraday_randomness::Randomness as Feature>::start(carried, cx).0,
+            // The camera's frames are not routed to the page yet: it offers no Camera.
+            randomness: faraday_randomness::State::new(faraday_randomness::Offers {
+                no_camera: true,
+                ..Default::default()
+            }),
             codex_shares: <faraday_codex_shares::CodexShares as Feature>::start(carried, cx).0,
             add_key: <faraday_add_key::AddKey as Feature>::start(carried, cx).0,
             krux: <faraday_krux::Krux as Feature>::start(carried, cx).0,

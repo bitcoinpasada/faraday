@@ -4,8 +4,8 @@
 use faraday_bip::diceware::List;
 use faraday_organisms::content::Block;
 use faraday_organisms::{
-    ButtonModel, Face, FieldModel, Listed, Look, Offered, PadModel, Pressed, Shown, Style,
-    WordGridModel,
+    ButtonModel, CautionModel, CautionSize, Face, FieldModel, Listed, Look, Offered, PadModel,
+    Pressed, Shown, Style, WordGridModel,
 };
 use faraday_strings::{EN, fill};
 use faraday_text::Text;
@@ -119,8 +119,15 @@ pub fn blocks<'s, A: Pressed>(
         out.push(para(Shown::plain(EN.vault_no_word_yet)));
     }
     let (line, strong) = strength(ask.cost_bits, rolls, list);
-    let _ = strong;
-    out.push(para(Shown::made(Text::of(&line))));
+    let line = Shown::made(Text::of(&line));
+    out.push(if strong {
+        Block::Good(CautionModel {
+            text: line,
+            size: CautionSize::Body,
+        })
+    } else {
+        para(line)
+    });
     out.push(para(Shown::made(Text::of(&dice_aim(list)))));
     if ask.roller {
         out.push(Block::Buttons(roller_buttons(entry, &ask.wrap)));

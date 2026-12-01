@@ -13,6 +13,11 @@ use crate::roller::Sim;
 #[derive(Message)]
 pub enum Msg {
     Press(Press),
+    /// A press that carries what the person rolled, flipped or drew: a die's face, a coin, a
+    /// card's rank or suit, a pad face of the dice entry. Withheld from the log (spec rule V6);
+    /// `From<Press>` puts these presses here and `Msg::Press` never holds one.
+    #[withheld]
+    Typed(Press),
     /// A key typed on the page.
     #[withheld]
     Key(Key),
@@ -33,7 +38,11 @@ pub enum Msg {
 
 impl From<Press> for Msg {
     fn from(press: Press) -> Msg {
-        Msg::Press(press)
+        if press.secret() {
+            Msg::Typed(press)
+        } else {
+            Msg::Press(press)
+        }
     }
 }
 
@@ -86,4 +95,18 @@ pub enum Press {
     DiceOpen(usize),
     /// A press on the dice entry or its roller.
     Dice(Pad),
+}
+
+impl Press {
+    /// Whether the press carries what the person rolled, flipped or drew (spec rule V6).
+    pub fn secret(&self) -> bool {
+        matches!(
+            self,
+            Press::Roll(_)
+                | Press::Flip(_)
+                | Press::Rank(_)
+                | Press::Suit(_)
+                | Press::Dice(Pad::Face(_))
+        )
+    }
 }

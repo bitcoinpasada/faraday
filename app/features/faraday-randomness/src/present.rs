@@ -51,7 +51,7 @@ pub(crate) fn plain_button<'s, A>(
 }
 
 fn gate(state: &State, view: &View<'_>, press: Press) -> Offered<Press> {
-    offer::<Press, Randomness>(state, &Msg::Press(press.clone()), press, view)
+    offer::<Press, Randomness>(state, &Msg::from(press.clone()), press, view)
 }
 
 fn button<'s>(
@@ -171,7 +171,10 @@ impl Present for Randomness {
             sources
                 .into_iter()
                 .filter(|(s, _)| match s {
-                    OwnSource::Camera => !view.facts.cameras.is_empty() || page.wants_camera(),
+                    OwnSource::Camera => {
+                        !state.offers.no_camera
+                            && (!view.facts.cameras.is_empty() || page.wants_camera())
+                    }
                     OwnSource::PointerKeys => state.offers.pointer_keys,
                     _ => true,
                 })

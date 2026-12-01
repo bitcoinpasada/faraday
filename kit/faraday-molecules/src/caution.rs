@@ -37,6 +37,11 @@ pub fn draw_error<A: Pressed>(
     draw_in(m, ui, at, Role::Error)
 }
 
+/// The same line in the good tone: a strength reached.
+pub fn draw_ok<A: Pressed>(m: &CautionModel<'_>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) -> f32 {
+    draw_in(m, ui, at, Role::Ok)
+}
+
 fn draw_in<A: Pressed>(
     m: &CautionModel<'_>,
     ui: &mut Ui<'_, A>,

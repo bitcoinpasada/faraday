@@ -98,7 +98,7 @@ pub struct Pressed {
 pub struct Used {
     /// The host's tag the entry was opened with.
     pub tag: usize,
-    /// The words joined; empty when the rolls made none.
+    /// The words joined with no space; empty when the rolls made none.
     pub phrase: SecretText,
     /// Their bits.
     pub bits: f32,
@@ -125,7 +125,7 @@ pub struct DiceEntry {
 impl DiceEntry {
     /// Whether the entry is open.
     pub fn is_open(&self) -> bool {
-        self.open.is_some()
+        self.open.is_some() || self.roller.holds()
     }
 
     /// The tag it was opened for.
@@ -251,10 +251,8 @@ impl DiceEntry {
         let sim = self.roller.sim(words.len() * list.dice_per_word());
         self.roller.reset();
         let mut phrase = SecretText::new();
-        for (i, w) in words.iter().enumerate() {
-            if i > 0 {
-                phrase.push(' ');
-            }
+        // The words join with nothing between them, as `main` makes the passphrase.
+        for w in &words {
             phrase.push_str(w);
         }
         Some(Used {

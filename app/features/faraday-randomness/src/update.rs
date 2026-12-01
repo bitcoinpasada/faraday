@@ -37,7 +37,9 @@ impl Feature for Randomness {
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
-            Msg::Press(press) => pressed(state, press, cx),
+            // A press that carries a roll reaches `Msg` only as `Typed`.
+            Msg::Press(press) if press.secret() => Effects::none(),
+            Msg::Press(press) | Msg::Typed(press) => pressed(state, press, cx),
             Msg::Key(key) if state.dice.is_open() => dice_key(state, &key, cx),
             Msg::Key(key) => typed(state, &key, cx),
             Msg::Frame { stream, luma } => {
@@ -87,7 +89,8 @@ impl Feature for Randomness {
     fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
         match msg {
             Msg::Press(Press::Source(OwnSource::Camera))
-                if view.facts.cameras.is_empty() && !state.page.wants_camera() =>
+                if state.offers.no_camera
+                    || (view.facts.cameras.is_empty() && !state.page.wants_camera()) =>
             {
                 Some(Refusal::NoCamera)
             }
@@ -98,6 +101,7 @@ impl Feature for Randomness {
                 Some(Refusal::NoRoller)
             }
             Msg::Press(_)
+            | Msg::Typed(_)
             | Msg::Key(_)
             | Msg::Frame { .. }
             | Msg::Camera(_)

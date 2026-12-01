@@ -49,7 +49,7 @@ fn tap(state: &mut State, view: &TestView, label: &str) -> Seen<Msg, Out> {
         .find(|(l, _, _)| l == label)
         .unwrap_or_else(|| panic!("no button {label} on the screen"));
     match found.2 {
-        Offered::Yes(p) | Offered::Refused(p, _) => run(state, view, Msg::Press(p)),
+        Offered::Yes(p) | Offered::Refused(p, _) => run(state, view, Msg::from(p)),
         Offered::No => panic!("{label} takes no press"),
     }
 }
@@ -97,7 +97,7 @@ fn card_pad(state: &State, view: &TestView) -> (Keys, Keys) {
 }
 
 fn pressed(state: &mut State, view: &TestView, p: Press) -> Seen<Msg, Out> {
-    run(state, view, Msg::Press(p))
+    run(state, view, Msg::from(p))
 }
 
 /// Invariant: Add is on the screen only once the batch holds an entry; pressing it hands the batch to the session and the screen then offers Done and Another in place of the sources.
@@ -240,6 +240,7 @@ fn use_these_words_is_offered_with_the_first_whole_word() {
     let mut state = State::new(Offers {
         pointer_keys: false,
         roller: true,
+        ..Offers::default()
     });
     let _ = run(&mut state, &view, Msg::Press(Press::DiceOpen(4)));
     let use_offer = |s: &State| {
@@ -284,12 +285,13 @@ fn the_tick_lands_the_tumble_on_the_rolled_face() {
     let mut state = State::new(Offers {
         pointer_keys: false,
         roller: true,
+        ..Offers::default()
     });
     let _ = run(&mut state, &view, Msg::Press(Press::DiceOpen(0)));
     let mut s = run(
         &mut state,
         &view,
-        Msg::Press(Press::Dice(Pad::Roller(Act::Roll))),
+        Msg::from(Press::Dice(Pad::Roller(Act::Roll))),
     );
     let (any, reply) = changed(s.changes.remove(0));
     assert!(matches!(any, AnyChange::Session(session::Change::Draw(_))));
@@ -315,4 +317,28 @@ fn the_tick_lands_the_tumble_on_the_rolled_face() {
 
 fn rolls_of(state: &State) -> String {
     state.dice.rolls().to_string()
+}
+
+/// Invariant: The dice entry's strength line is in the good tone once the words reach 77 bits and in the plain tone before.
+/// Regression: The strength line was always plain, so reaching the strong passphrase showed no sign.
+/// Owner: app
+#[test]
+fn the_strength_line_turns_good_at_77_bits() {
+    let view = demo();
+    let mut state = State::new(Offers::default());
+    let _ = run(&mut state, &view, Msg::Press(Press::DiceOpen(0)));
+    let good = |s: &State| {
+        dice_entry_blocks(&s.dice, s.focus, &ask())
+            .iter()
+            .any(|b| matches!(b, Block::Good(_)))
+    };
+    // Five words of the EFF long list are 64.6 bits, six 77.5.
+    for _ in 0..25 {
+        let _ = pressed(&mut state, &view, Press::Dice(Pad::Face(1)));
+    }
+    assert!(!good(&state));
+    for _ in 0..5 {
+        let _ = pressed(&mut state, &view, Press::Dice(Pad::Face(1)));
+    }
+    assert!(good(&state));
 }

@@ -282,6 +282,11 @@ impl Roller {
         }
     }
 
+    /// Whether the roller still holds bytes of an answer it has not used.
+    pub fn holds(&self) -> bool {
+        self.pool.n > 0
+    }
+
     /// Whether the roller waits for 32 bytes of randomness: values are due and it has none.
     pub fn wants_draw(&self) -> bool {
         self.left > 0 && self.pool.starved()
