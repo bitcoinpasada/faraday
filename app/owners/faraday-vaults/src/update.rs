@@ -30,12 +30,16 @@ impl Feature for Vaults {
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         let fx = step(state, msg, cx);
-        fx.and(settle(state, cx))
+        let fx = fx.and(settle(state, cx));
+        state.open.refresh_unsealed();
+        fx
     }
 
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         let fx = noticed(state, notice, cx);
-        fx.and(settle(state, cx))
+        let fx = fx.and(settle(state, cx));
+        state.open.refresh_unsealed();
+        fx
     }
 
     fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {

@@ -87,13 +87,17 @@ impl BackupFlow {
             });
             // Each vault with changes that wait for it, unless a line above names it already
             // (`main`'s `kept_wiped_now`).
+            // A vault named by two blocks of one name takes two lines; each block removes one.
+            let mut named: Vec<&Text> = view
+                .vaults
+                .lock_blocks()
+                .iter()
+                .filter(|b| b.loses())
+                .map(|b| &b.name)
+                .collect();
             for name in view.vaults.unsealed() {
-                if view
-                    .vaults
-                    .lock_blocks()
-                    .iter()
-                    .any(|b| b.loses() && b.name == *name)
-                {
+                if let Some(at) = named.iter().position(|n| **n == *name) {
+                    named.remove(at);
                     continue;
                 }
                 out.wiped.push(Wiped {

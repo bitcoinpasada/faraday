@@ -252,3 +252,27 @@ fn the_card_names_each_vault_whose_changes_wait_for_randomness() {
         .with_answers(3);
     assert!(wiped_of(&f, &ready).is_empty());
 }
+
+/// Invariant: A vault the seals cannot write that shows a label is named once on the card, by its label, where the seals also wait for randomness.
+/// Regression: The block named the vault by its file and the unsealed line by its label, so a labelled vault stood on the card twice.
+/// Owner: app
+#[test]
+fn a_labelled_vault_the_lock_would_lose_is_named_once_on_the_card() {
+    let f = made("Work key", 2, 0);
+    let view = TestView::device()
+        .with_vault_seal(
+            vec![LockBlock {
+                name: Text::of("Home"),
+                over: Some(12),
+                short: None,
+                moved: None,
+            }],
+            3,
+        )
+        .with_unsealed_vaults(&["Home"]);
+    let named = wiped_of(&f, &view)
+        .into_iter()
+        .filter(|(l, _)| l.starts_with("Home "))
+        .count();
+    assert_eq!(named, 1);
+}
