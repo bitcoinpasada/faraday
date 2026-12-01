@@ -13,7 +13,7 @@ impl From<Press> for Msg {
     fn from(press: Press) -> Msg {
         match press {
             Press::Files(p) => match p {},
-            Press::BootImport(p) => match p {},
+            Press::BootImport(p) => Msg::BootImport(p.into()),
             Press::StickVisit(p) => match p {},
             Press::Zeroing(p) => Msg::Zeroing(p.into()),
         }
