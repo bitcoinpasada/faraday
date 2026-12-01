@@ -208,7 +208,7 @@ fn the_files_text_reads_back_and_writes_only_what_was_chosen() {
         idle_lock_min: 5,
         idle_off_min: 20,
         zone_min: Some(-210),
-        seal_amounts: true,
+        seal_amounts: false,
         nonce_history: true,
         offset_secs: 90,
         checked: true,
@@ -224,7 +224,7 @@ fn the_files_text_reads_back_and_writes_only_what_was_chosen() {
     assert_eq!(back.appearance, chosen.appearance);
     assert_eq!(back.zone_min, Some(-210));
     // What the file does not hold stays as the device had it.
-    assert!(!back.seal_amounts && !back.nonce_history && !back.checked);
+    assert!(back.seal_amounts && !back.nonce_history && !back.checked);
 }
 
 /// Invariant: A file cannot set what the device chooses each session: the Remembered choices, the clock's offset or whether it was checked.
@@ -233,9 +233,9 @@ fn the_files_text_reads_back_and_writes_only_what_was_chosen() {
 #[test]
 fn a_file_cannot_set_what_it_never_held() {
     let s = from_stick(&file(
-        "seal-amounts=true\nnonce-history=true\nseal_amounts=1\nnonce_history=1\noffset=100\nchecked=true\noffset_secs=5\nnetwork=mainnet\n",
+        "seal-amounts=false\nnonce-history=true\nseal_amounts=0\nnonce_history=1\noffset=100\nchecked=true\noffset_secs=5\nnetwork=mainnet\n",
     ));
-    assert!(!s.seal_amounts && !s.nonce_history && !s.checked);
+    assert!(s.seal_amounts && !s.nonce_history && !s.checked);
     assert_eq!(s.offset_secs, 0);
 }
 
