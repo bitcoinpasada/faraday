@@ -20,7 +20,7 @@ use faraday_atoms::{Anchor, Pressed, Ui};
 use faraday_tokens::dims::{
     self, CODEX32_CELL_CHAR_PART, CODEX32_CELL_FIT_MAX, CODEX32_CELL_FIT_MIN,
     CODEX32_CELL_FIT_STEP, CODEX32_CELL_NOTE, CODEX32_CELL_NOTE_INSET, CODEX32_CELL_NOTE_RISE,
-    CODEX32_FRONT_STROKE, CODEX32_MARK_GAP, CODEX32_SHEET_BOLD, CODEX32_SHEET_GAP, WindowClass,
+    CODEX32_FRONT_STROKE, CODEX32_MARK_GAP, CODEX32_SHEET_BOLD, CODEX32_SHEET_GAP,
 };
 use faraday_tokens::palette::{Paint, Role};
 
@@ -31,8 +31,7 @@ const PREFIX: &[u8] = b"MS1";
 const MASK: &str = "\u{2022}";
 
 /// What drawing reads of a checksum worksheet: its shape, and its cells through the closures the
-/// owner of the worksheet lends, never copied.
-#[derive(Clone, Copy)]
+/// owner of the worksheet lends (each holds a borrow of it), never copied.
 pub struct Paper<'a> {
     /// Characters in the string, `ms1` included.
     pub chars: usize,
@@ -47,15 +46,15 @@ pub struct Paper<'a> {
     /// What the final row must read.
     pub target: &'static [u8],
     /// The box of sum row `j`'s first cell.
-    pub sum_box: &'a dyn Fn(usize) -> usize,
+    pub sum_box: Box<dyn Fn(usize) -> usize + 'a>,
     /// Characters step `j` takes.
-    pub width: &'a dyn Fn(usize) -> usize,
+    pub width: Box<dyn Fn(usize) -> usize + 'a>,
     /// The character given at box `b`.
-    pub symbol: &'a dyn Fn(usize) -> Option<u8>,
+    pub symbol: Box<dyn Fn(usize) -> Option<u8> + 'a>,
     /// Cell `i` of sum row `j` (row `steps`: the final row).
-    pub sum: &'a dyn Fn(usize, usize) -> Option<u8>,
+    pub sum: Box<dyn Fn(usize, usize) -> Option<u8> + 'a>,
     /// Cell `i` of lookup row `j`.
-    pub lookup: &'a dyn Fn(usize, usize) -> Option<u8>,
+    pub lookup: Box<dyn Fn(usize, usize) -> Option<u8> + 'a>,
 }
 
 impl Paper<'_> {
@@ -85,8 +84,6 @@ pub struct WorksheetModel<'s, A> {
     pub region: Anchor,
     /// A value 0 to 31 as the character the booklet writes.
     pub char_of: fn(u8) -> char,
-    /// The window's class: the cell and character sizes of the view.
-    pub class: WindowClass,
     /// The cell where the whole sheet fits the room, or none: then it is drawn in a view.
     pub fit: Option<f32>,
     /// The tallest the view is, where the room gives less than the class does.
@@ -99,8 +96,10 @@ pub struct WorksheetModel<'s, A> {
     pub hide: bool,
     /// Only the final row (Check a string's first look).
     pub only_final: bool,
+    /// The sheet's number, for the cells' presses.
+    pub sheet: u8,
     /// What a press on a cell sends, where a press opens its working.
-    pub press: Option<&'s dyn Fn(Spot) -> A>,
+    pub press: Option<fn(u8, Spot) -> A>,
 }
 
 /// Where a checksum worksheet's cells are, by the cell's side: pure arithmetic on box and row
@@ -252,7 +251,7 @@ impl<A> Lay<'_, '_, A> {
 
     /// Box `b` of the string, bolded and numbered, in row `r`.
     fn given(&mut self, b: usize, r: usize, pink: bool) {
-        let p = self.m.paper;
+        let p = &self.m.paper;
         let text = if b <= 3 {
             Some((
                 char::from(PREFIX[b - 1]).to_string(),
@@ -299,8 +298,8 @@ impl<A> Lay<'_, '_, A> {
 
     /// The first row and the residue of `ms` under it.
     fn head(&mut self) {
-        let p = self.m.paper;
-        for b in 1..=head_last(&p) {
+        let p = &self.m.paper;
+        for b in 1..=head_last(p) {
             self.given(b, 0, false);
         }
         self.mark(4, 1, "+");
@@ -312,7 +311,7 @@ impl<A> Lay<'_, '_, A> {
     /// Step `j`: its `=` row, the leading cells lettered from `lettered` and the characters it
     /// brings down at its end, and its `+` row.
     fn step(&mut self, j: usize, lettered: usize) {
-        let p = self.m.paper;
+        let p = &self.m.paper;
         let (len, last_data) = (p.len, p.last_data);
         let (r, start) = (2 + 2 * j, (p.sum_box)(j));
         let width = (p.width)(j);
@@ -342,7 +341,7 @@ impl<A> Lay<'_, '_, A> {
     /// The final row, in row `r`: what it reads, worked out, or, until it is, what it must read,
     /// faint, as the booklet's verification sheet prints it.
     fn last(&mut self, r: usize) {
-        let p = self.m.paper;
+        let p = &self.m.paper;
         let (fin, start) = (p.steps, (p.sum_box)(p.steps));
         self.mark(start, r, "=");
         for (i, &want) in p.target.iter().enumerate() {
@@ -390,9 +389,10 @@ pub fn draw<A: Pressed>(
     (x, y, w): (f32, f32, f32),
 ) -> f32 {
     let p = &m.paper;
+    let class = ui.class();
     // The final row alone is always in its view.
     let fit = m.fit.filter(|_| !m.only_final);
-    let g = Geom::at(fit.unwrap_or_else(|| dims::codex32_cell(m.class)));
+    let g = Geom::at(fit.unwrap_or_else(|| dims::codex32_cell(class)));
     let (cw, ch) = if m.only_final {
         // The final row alone, from the column left of its first cell, where its `=` stands.
         (g.size(p).0, g.cell + 2.0 * g.pad)
@@ -411,7 +411,7 @@ pub fn draw<A: Pressed>(
     } else {
         (
             w,
-            ch.min(m.cap.unwrap_or_else(|| dims::codex32_sheet_view(m.class))),
+            ch.min(m.cap.unwrap_or_else(|| dims::codex32_sheet_view(class))),
         )
     };
     let max = ((cw - sx - vw).max(0.0), (ch - vh).max(0.0));
@@ -429,7 +429,7 @@ pub fn draw<A: Pressed>(
             && cy + oy + g.cell >= y + py
             && cy + oy <= y + py + vh
     };
-    let size = fit.map_or(dims::codex32_cell_char(m.class), |c| {
+    let size = fit.map_or(dims::codex32_cell_char(class), |c| {
         c * CODEX32_CELL_CHAR_PART
     });
     // The sheet is the booklet's grid: its cells are sized for the characters they hold, so what
@@ -473,7 +473,7 @@ pub fn draw<A: Pressed>(
             ui.press(
                 Shape::new(d.x + ox, d.y + oy, g.cell, g.cell, 0.0),
                 ink.paint(),
-                press(spot),
+                press(m.sheet, spot),
             );
         }
         ui.fixed_text(|ui| one(ui, d, (ox, oy), g.cell, size));
@@ -596,5 +596,81 @@ fn one<A: Pressed>(ui: &mut Ui<'_, A>, d: &Drawn, (ox, oy): (f32, f32), s: f32, 
     if let Some(l) = &d.letter {
         let lh = ui.line(note, W::R);
         ui.text(x + inset, y + s - lh, note, W::R, note_c, l);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use faraday_atoms::ui::testing::{P, at_rest, canvas, frame};
+
+    fn char_of(v: u8) -> char {
+        char::from(b'a' + v % 26)
+    }
+
+    /// A worksheet of one step: 20 boxes, 13 of checksum, every cell holding a value.
+    fn paper<'a>() -> Paper<'a> {
+        Paper {
+            chars: 20,
+            len: 13,
+            steps: 1,
+            last_data: 7,
+            hrp: b"ab",
+            target: b"cdefghijklmno",
+            sum_box: Box::new(|j| 4 + 7 * j),
+            width: Box::new(|_| 4),
+            symbol: Box::new(|b| u8::try_from(b).ok()),
+            sum: Box::new(|_, i| u8::try_from(i).ok()),
+            lookup: Box::new(|_, i| u8::try_from(i).ok()),
+        }
+    }
+
+    fn model<'a>(hide: bool) -> WorksheetModel<'a, P> {
+        WorksheetModel {
+            paper: paper(),
+            region: Anchor {
+                scope: "test.Worksheet",
+                n: 0,
+            },
+            char_of,
+            fit: Some(24.0),
+            cap: None,
+            pan_x: 0.0,
+            front: Some(5),
+            hide,
+            only_final: false,
+            sheet: 2,
+            press: Some(|sheet, spot| P(sheet + matches!(spot, Spot::Sum(..)) as u8)),
+        }
+    }
+
+    /// Invariant: A sheet's cells take a press that opens their working, and none while the sheet is masked.
+    /// Regression: A masked sheet whose cells still open a working that shows the characters.
+    /// Owner: kit
+    #[test]
+    fn cells_take_presses_and_a_masked_sheet_takes_none() {
+        let mut c = canvas(160);
+        let shown = frame(&mut c, &at_rest(None), |ui| {
+            draw(&model(false), ui, (0.0, 0.0, 600.0));
+        });
+        assert!(shown.hits.iter().any(|h| h.press == P(3)));
+        assert!(shown.hits.iter().any(|h| h.press == P(2)));
+        let mut c = canvas(160);
+        let masked = frame(&mut c, &at_rest(None), |ui| {
+            draw(&model(true), ui, (0.0, 0.0, 600.0));
+        });
+        assert!(masked.hits.is_empty());
+    }
+
+    /// Invariant: The leading cells are lettered as the booklet letters them: a to z, then aa, ab.
+    /// Regression: A letter that repeats or skips at the 27th cell.
+    /// Owner: kit
+    #[test]
+    fn the_leading_cells_are_lettered_as_the_booklet_letters_them() {
+        let l: Vec<String> = [0, 1, 25, 26, 27, 31, 57]
+            .iter()
+            .map(|&n| letter(n))
+            .collect();
+        assert_eq!(l, ["a", "b", "z", "aa", "ab", "af", "bf"]);
     }
 }

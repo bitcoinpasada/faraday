@@ -6,6 +6,7 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+mod body;
 pub mod correct;
 mod make;
 mod model;
@@ -37,4 +38,4 @@ pub struct CodexShares;
 
 pub const JOBS: &[JobKind] = &[];
 pub const CARRY: &[CarryName] = &[];
-pub const ANCHORS: &[Anchor] = &[];
+pub const ANCHORS: &[Anchor] = &[body::SHEET];

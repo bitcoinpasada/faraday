@@ -101,7 +101,7 @@ fn strings_title(m: &Make) -> Text {
 }
 
 /// The split's words: "2 of 3", or "None, the secret alone".
-fn split_text(m: &Make) -> Text {
+pub(crate) fn split_text(m: &Make) -> Text {
     match m.k_n() {
         (0, _) => Text::of(EN.codex32_split_alone),
         // Add a share does not know how many strings the set has.
@@ -418,9 +418,11 @@ pub(crate) fn blocks<'s>(m: &'s Make, note: Option<Shown<'s>>) -> Vec<Block<'s, 
             Card::Entropy => entropy(m, &mut out, note),
             Card::Enter => {
                 roller(m, &mut out);
-                foot(m, &mut out, note);
+                crate::body::enter(m, note, &mut out);
             }
-            Card::Sheets | Card::Strings | Card::Made => foot(m, &mut out, note),
+            Card::Sheets => crate::body::sheets(m, note, &mut out),
+            Card::Strings => crate::body::strings(m, note, &mut out),
+            Card::Made => crate::body::made(m, note, &mut out),
         }
     }
     out
