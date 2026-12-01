@@ -18,6 +18,8 @@ faraday-psbt = { path = "../../../core/faraday-psbt" }
 
 [dev-dependencies]
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
+faraday-testkit = { path = "../../../tools/faraday-testkit" }
+faraday-bip = { path = "../../../core/faraday-bip" }
 
 [lints]
 workspace = true
