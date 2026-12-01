@@ -181,7 +181,14 @@ fn a_list_with_its_own_keyboard_is_typed_on_it() {
     assert!(s.keys().is_none());
     for (at, lang) in LANGUAGES.iter().enumerate() {
         press(&mut s, Press::Language(at as u8));
-        assert_eq!(s.keys().is_some(), crate::on_screen(*lang));
+        let on_own_keyboard = matches!(
+            lang,
+            Language::Japanese
+                | Language::Korean
+                | Language::ChineseSimplified
+                | Language::ChineseTraditional
+        );
+        assert_eq!(s.keys().is_some(), on_own_keyboard, "{lang:?}");
     }
 }
 

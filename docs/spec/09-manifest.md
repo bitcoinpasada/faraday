@@ -628,7 +628,7 @@ marked. Every row adds the feature base.
 | `faraday-keygen` | keys | `keygen-flow.md` | KeyGen | key-making, pass-field, bip, crypto, entropy, keys |
 | `faraday-randomness` | keys | `randomness.md` | Randomness | bip, entropy |
 | `faraday-codex-shares` | keys | `codex-shares.md` | the worksheet in KeyGen and Entry | bip, codec, crypto, entropy, keys |
-| `faraday-add-key` | keys | `add-key.md` | Entry | ways-in, word-grid, pass-field, bip, entropy, intake, keys, vault |
+| `faraday-add-key` | keys | `add-key.md` | Entry | ways-in, word-grid, pass-field, forms, text, bip, entropy, intake, keys, vault |
 | `faraday-krux` | keys | `krux-codes.md` | KefTool | pass-field, codec, crypto, intake, keys, kef |
 | `faraday-bip85` | keys | `child-keys.md` | Bip85 | bip, crypto, keys, vault |
 | `faraday-convert` | keys | `convert.md` | Convert | bip, codec, crypto, keys, vault |
