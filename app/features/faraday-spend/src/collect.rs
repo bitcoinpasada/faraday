@@ -235,7 +235,7 @@ impl Spending {
 /// `witness_utxo` `own` states where neither side holds a previous
 /// transaction of the right txid (a bare one proves nothing: the spend
 /// keeps its value and the file is refused, neither proven).
-fn file_lies(
+pub(crate) fn file_lies(
     own: &faraday_bip::bitcoin::Psbt,
     file: &faraday_bip::bitcoin::Psbt,
 ) -> Option<(usize, bool)> {

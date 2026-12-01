@@ -66,7 +66,7 @@ pub struct Written {
 /// What one participant of a MuSig2 wallet is on one open input
 /// ([`Spending::signing`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Partial {
+pub(crate) enum Partial {
     /// The input carries the aggregate signature, verified under the
     /// output key: everyone's.
     Aggregate,
@@ -87,15 +87,15 @@ enum Partial {
 /// is only as far along as its worst key (two accounts of one master are
 /// two participants).
 #[derive(Debug, Clone, Default)]
-struct Tally {
-    counted: Vec<Fingerprint>,
-    to_sign: Vec<Fingerprint>,
-    in_file: Vec<Fingerprint>,
-    failed: Vec<Fingerprint>,
+pub(crate) struct Tally {
+    pub(crate) counted: Vec<Fingerprint>,
+    pub(crate) to_sign: Vec<Fingerprint>,
+    pub(crate) in_file: Vec<Fingerprint>,
+    pub(crate) failed: Vec<Fingerprint>,
 }
 
 impl Tally {
-    fn of(states: &[(Fingerprint, Partial)]) -> Tally {
+    pub(crate) fn of(states: &[(Fingerprint, Partial)]) -> Tally {
         let mut t = Tally::default();
         let mut seen: Vec<Fingerprint> = Vec::new();
         for (fp, _) in states {

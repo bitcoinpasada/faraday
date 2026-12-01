@@ -134,7 +134,7 @@ pub struct TestView {
     wallets: Vec<TestWallet>,
     started: Started,
     held: u32,
-    outbox: u32,
+    outbox: Vec<String>,
     /// The Inbox's files, by name and kind (a test answers the read of one itself).
     inbox: Vec<(String, session::FileKind)>,
     /// The silent payments records the session holds as wallets.
@@ -220,7 +220,7 @@ impl TestView {
             wallets: Vec::new(),
             started: Started::Power,
             held: 0,
-            outbox: 0,
+            outbox: Vec::new(),
             inbox: Vec::new(),
             silent: Vec::new(),
             running: Vec::new(),
@@ -252,10 +252,10 @@ impl TestView {
         let waiting = (0..self.held)
             .map(|n| session::WaitingItem::Held(faraday_kernel::KeyId::minted(n)))
             .collect();
-        let outbox = (0..self.outbox)
+        let outbox = (0..self.outbox.len())
             .map(|n| session::FileView {
-                id: faraday_kernel::FileId::minted(n),
-                name: Default::default(),
+                id: faraday_kernel::FileId::minted(n as u32),
+                name: faraday_port::Text::of(&self.outbox[n]),
                 kind: session::FileKind::Psbt,
                 secret: false,
             })
@@ -325,8 +325,16 @@ impl TestView {
 
     /// A file waits in the Outbox.
     #[must_use]
-    pub fn with_outbox_file(mut self) -> Self {
-        self.outbox += 1;
+    pub fn with_outbox_file(self) -> Self {
+        self.with_outbox_named("")
+    }
+
+    /// A file of this name waits in the Outbox. Its handle is its place among the Outbox's files,
+    /// so a test that lists the same name after another file gives it another handle (the file was
+    /// replaced).
+    #[must_use]
+    pub fn with_outbox_named(mut self, name: &str) -> Self {
+        self.outbox.push(name.to_string());
         self.rebuild_session();
         self
     }

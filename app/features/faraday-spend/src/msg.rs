@@ -84,6 +84,8 @@ pub enum Press {
     RegisterField,
     /// The register sheet reads the keys as reading `k`.
     RegisterReading(u8),
+    /// Tick key `i` of the register sheet as compared with its own device.
+    RegisterTick(u8),
     /// Register the wallet the spend defines (a hold).
     RegisterHold,
     /// Close the register sheet.

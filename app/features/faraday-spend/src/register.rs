@@ -8,6 +8,7 @@
 
 use faraday_bip::bitcoin::bip32::DerivationPath;
 use faraday_bip::keys::Fingerprint;
+use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::session::{AddRefusal, AddWallet, ConfirmWallet, WalletSource};
 use faraday_kernel::{Ctx, FlowFx, FlowMsg, Public, WalletId};
 use faraday_port::Text;
@@ -53,6 +54,113 @@ pub struct RegisterAsk {
     /// The reading chosen, by its place in the offer's readings: the first, `sortedmulti`, until
     /// the person picks the other.
     pub reading: usize,
+    /// The wallet the reading chosen writes, as the confirmation sheet shows it: each cosigner's
+    /// row and the descriptor's checksum, worked out when the sheet opens and the reading changes
+    /// (`main`'s `Rows`); `None` where the descriptor does not read as a wallet.
+    pub rows: Option<Rows>,
+}
+
+/// What a cosigner's row says of the keys loaded here and of the person (`main`'s `Mark`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mark {
+    /// A loaded key's extended key at the path.
+    Yours,
+    /// The person ticked it as compared with its own device.
+    Checked,
+    /// Nothing vouches for it.
+    Unchecked,
+    /// The fingerprint is a loaded key's, the key at the path is not.
+    Wrong,
+}
+
+/// One cosigner's row (`main`'s `KeyRow`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeyRow {
+    /// The key's place in the wallet, from 1.
+    pub number: usize,
+    pub fingerprint: Option<Fingerprint>,
+    pub path: Option<DerivationPath>,
+    /// The extended public key whole.
+    pub xpub: String,
+    pub mark: Mark,
+}
+
+/// The rows of the register sheet, worked out once.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rows {
+    pub keys: Vec<KeyRow>,
+    /// The descriptor's checksum.
+    pub checksum: String,
+}
+
+impl Rows {
+    /// Costs a key derivation for each key of the wallet `descriptor` writes under a loaded
+    /// fingerprint, and its checksum. `None` where it does not read as a wallet.
+    pub(crate) fn of_descriptor(cx: &Ctx<'_>, descriptor: &str) -> Option<Rows> {
+        let policy = WalletPolicy::from_descriptor(cx.compute, descriptor).ok()?;
+        let held = Held::of(cx);
+        let keys = held.keys();
+        let keys = policy
+            .keys()
+            .iter()
+            .enumerate()
+            .map(|(i, k)| {
+                let (fp, path) = (k.fingerprint(), k.path());
+                let mark = match (fp, path) {
+                    (Some(fp), Some(path)) => match keys.position(fp) {
+                        None => Mark::Unchecked,
+                        Some(at) => match keys.xpub_at(cx.compute, at, path) {
+                            Some(x)
+                                if x.public_key == k.xpub().public_key
+                                    && x.chain_code == k.xpub().chain_code =>
+                            {
+                                Mark::Yours
+                            }
+                            _ => Mark::Wrong,
+                        },
+                    },
+                    _ => Mark::Unchecked,
+                };
+                KeyRow {
+                    number: i + 1,
+                    fingerprint: fp,
+                    path: path.cloned(),
+                    xpub: k.xpub().to_string(),
+                    mark,
+                }
+            })
+            .collect();
+        Some(Rows {
+            keys,
+            checksum: policy.checksum().to_string(),
+        })
+    }
+
+    /// Toggles the person's tick of key `i` where it is theirs to tick.
+    pub(crate) fn tick(&mut self, i: usize) {
+        if let Some(k) = self.keys.get_mut(i) {
+            k.mark = match k.mark {
+                Mark::Unchecked => Mark::Checked,
+                Mark::Checked => Mark::Unchecked,
+                other => other,
+            };
+        }
+    }
+
+    /// The person's ticks, one per key.
+    #[must_use]
+    pub fn ticks(&self) -> Vec<bool> {
+        self.keys.iter().map(|k| k.mark == Mark::Checked).collect()
+    }
+
+    /// How many keys nothing vouches for (`main`'s `keys_unchecked`).
+    #[must_use]
+    pub fn unchecked(&self) -> usize {
+        self.keys
+            .iter()
+            .filter(|k| k.mark == Mark::Unchecked)
+            .count()
+    }
 }
 
 faraday_kernel::plain_at_lock!(RegisterAsk);
@@ -65,6 +173,7 @@ impl RegisterAsk {
             typing: false,
             refused: None,
             reading: 0,
+            rows: None,
         }
     }
 
@@ -129,16 +238,54 @@ pub(crate) fn name_of_file(file: &str) -> String {
 #[derive(Public)]
 pub enum Said {
     /// The wallet is registered: its name.
-    Registered(Text),
+    Registered {
+        name: Text,
+        /// How many of the wallet's keys nothing vouches for.
+        unchecked: usize,
+        /// The person's ticks of the wallet's keys, one per key, for the wallets' key checks.
+        ticks: Vec<bool>,
+    },
 }
 
 impl Spend {
     /// Opens the register sheet over the open spend, where the inspection offers one.
-    pub(crate) fn register_open(&mut self) {
+    pub(crate) fn register_open(&mut self, cx: &Ctx<'_>) {
         if let Some(o) = self.open.as_mut()
             && o.work.inspection.register.is_some()
         {
             o.work.register = Some(RegisterAsk::new(o.work.spend.source.as_str()));
+        }
+        self.register_rows(cx, 0);
+    }
+
+    /// Costs what `Rows::of_descriptor` costs: the sheet's rows for reading `k`, worked out at
+    /// the press so that drawing only reads.
+    fn register_rows(&mut self, cx: &Ctx<'_>, k: usize) {
+        let Some(o) = self.open.as_mut() else {
+            return;
+        };
+        let descriptor = o
+            .work
+            .inspection
+            .register
+            .as_ref()
+            .and_then(|r| r.readings.get(k))
+            .map(|r| r.descriptor.clone());
+        let rows = descriptor.and_then(|d| Rows::of_descriptor(cx, &d));
+        if let Some(ask) = o.work.register.as_mut() {
+            ask.rows = rows;
+        }
+    }
+
+    /// The tick of key `i` of the sheet's rows was pressed.
+    pub(crate) fn register_tick(&mut self, i: usize) {
+        if let Some(rows) = self
+            .open
+            .as_mut()
+            .and_then(|o| o.work.register.as_mut())
+            .and_then(|a| a.rows.as_mut())
+        {
+            rows.tick(i);
         }
     }
 
@@ -150,11 +297,12 @@ impl Spend {
     }
 
     /// The sheet reads the policy as reading `k` of the offer's.
-    pub(crate) fn register_reading(&mut self, k: u8) {
+    pub(crate) fn register_reading(&mut self, k: u8, cx: &Ctx<'_>) {
         if let Some(ask) = self.open.as_mut().and_then(|o| o.work.register.as_mut()) {
             ask.reading = usize::from(k);
             ask.refused = None;
         }
+        self.register_rows(cx, usize::from(k));
     }
 
     pub(crate) fn register_cancel(&mut self) {
@@ -281,7 +429,16 @@ impl Spend {
             return FlowFx::<Spend>::none();
         };
         let name = ask.name_or(&fallback);
+        let (unchecked, ticks) = ask
+            .rows
+            .as_ref()
+            .map(|r| (r.unchecked(), r.ticks()))
+            .unwrap_or_default();
         self.refresh(cx);
-        FlowFx::<Spend>::none().note(Said::Registered(Text::of(&name)))
+        FlowFx::<Spend>::none().note(Said::Registered {
+            name: Text::of(&name),
+            unchecked,
+            ticks,
+        })
     }
 }

@@ -136,6 +136,25 @@ fn funding(script_pubkey: ScriptBuf) -> Transaction {
     }
 }
 
+/// The unsigned spend of a multisig test wallet with its cosigners' account keys written into the
+/// PSBT's global map with their origins (BIP 174), the way a coordinator fills one in: the PSBT
+/// that offers to register its wallet.
+pub(crate) fn registrable_psbt(kit: &TestWallet) -> Result<Psbt, Text> {
+    let c = compute();
+    let policy =
+        WalletPolicy::parse_any(&c, &kit.descriptor).map_err(|e| text!("{}: {e:?}", kit.id))?;
+    let mut psbt = unsigned_psbt(kit)?;
+    for key in policy.keys() {
+        let (Some(fp), Some(path)) = (key.fingerprint(), key.path()) else {
+            return Err(text!("{}: a key with no origin", kit.id));
+        };
+        psbt.inner_mut()
+            .xpub
+            .insert(*key.xpub(), (fp.into(), path.clone()));
+    }
+    Ok(psbt)
+}
+
 /// The unsigned spend of a test wallet, as a `Psbt`.
 pub(crate) fn unsigned_psbt(kit: &TestWallet) -> Result<Psbt, Text> {
     let c = compute();

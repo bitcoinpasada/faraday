@@ -209,6 +209,12 @@ pub fn unsigned(kit: &TestWallet) -> Result<Vec<u8>, KitError> {
     Ok(psbts::unsigned_psbt(kit)?.to_bytes())
 }
 
+/// A spend of the multisig wallet with its cosigners' keys and origins in the PSBT's global map:
+/// the PSBT whose wallet it offers to register, as PSBT bytes.
+pub fn registrable(kit: &TestWallet) -> Result<Vec<u8>, KitError> {
+    Ok(psbts::registrable_psbt(kit)?.to_bytes())
+}
+
 /// The Savings spend: the unsigned and the cosigned PSBT bytes.
 pub fn spend() -> Result<(Vec<u8>, Vec<u8>), KitError> {
     let kits = kits();

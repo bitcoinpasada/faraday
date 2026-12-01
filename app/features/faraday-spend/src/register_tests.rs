@@ -1,0 +1,167 @@
+//! The register sheet: what it draws, what its hold sends to the session, and what is said once
+//! the wallet is in.
+
+use faraday_app_test::TestView;
+use faraday_kernel::session::{AddRefusal, Confirm, WalletSource};
+use faraday_kernel::shared::AnyChange;
+use faraday_kernel::shared::session::{Change, Done};
+use faraday_kernel::{FlowFx, StepFlow, WalletId, Worded};
+use faraday_organisms::Offered;
+use faraday_organisms::content::Block;
+use faraday_port::bytes::Bytes;
+use faraday_present::{FlowPress, ShowFlow};
+use faraday_testkit::{kits, registrable, test_seeds};
+
+use crate::register::Mark;
+use crate::{Own, Press, Said, Spend};
+
+fn offered(tv: &TestView, name: &str) -> Spend {
+    let mut s = Spend::new();
+    let _ = s.own(
+        Own::Offer {
+            name: faraday_port::Text::of(name),
+            bytes: Bytes::new(registrable(&kits()[0]).expect("a PSBT with its cosigners' keys")),
+        },
+        &tv.ctx(),
+    );
+    // Register is offered on Review, the Transaction step.
+    assert!(StepFlow::open(&mut s, crate::Step::Transaction));
+    s
+}
+
+/// The presses the card draws, live or refused.
+fn drawn(s: &Spend, tv: &TestView) -> Vec<Press> {
+    tv.showing(|view, show| {
+        let mut out = Vec::new();
+        let mut push = |o: Offered<FlowPress<crate::Step, Press>>| {
+            if let Offered::Yes(FlowPress::Own(p)) | Offered::Refused(FlowPress::Own(p), _) = o {
+                out.push(p);
+            }
+        };
+        for block in ShowFlow::card(s, view, show).0 {
+            match block {
+                Block::Buttons(list) => list.into_iter().for_each(|b| push(b.offered)),
+                Block::Rows(rows) => rows.into_iter().for_each(|r| push(r.offered)),
+                Block::Hold(h) => push(h.offered),
+                Block::Field(f) => push(f.offered),
+                _ => {}
+            }
+        }
+        out
+    })
+}
+
+/// What a press sends the session, as its change.
+fn changes(fx: FlowFx<Spend>) -> Vec<(AnyChange, faraday_kernel::ChangeReply<crate::Msg>)> {
+    faraday_app_test::seen(fx)
+        .changes
+        .into_iter()
+        .map(faraday_app_test::changed)
+        .collect()
+}
+
+fn press(s: &mut Spend, tv: &TestView, p: Press) -> FlowFx<Spend> {
+    assert!(drawn(s, tv).contains(&p), "a press the screen does not draw");
+    s.own(Own::Press(p), &tv.ctx())
+}
+
+/// Invariant: A PSBT that carries every cosigner's key draws Register, the sheet it opens draws each cosigner's key with Yours where a loaded key is that cosigner, a tick where nothing vouches for it, the checksum, the hold and Cancel, and a PSBT with no cosigner keys draws no Register.
+/// Regression: Register is drawn for a spend with nothing to register, or the sheet lacks the keys the person is to compare, so a wallet is registered without its keys read.
+/// Owner: app
+#[test]
+fn the_register_sheet_draws_each_cosigners_key_and_its_mark() {
+    let tv = TestView::demo().with_key(test_seeds()[0]);
+    let mut s = offered(&tv, "savings-unsigned.psbt");
+    assert!(drawn(&s, &tv).contains(&Press::RegisterOpen));
+    let _ = press(&mut s, &tv, Press::RegisterOpen);
+    let rows = s.open().expect("opened").work.register.as_ref().expect("sheet").rows.clone().expect("rows");
+    let marks: Vec<Mark> = rows.keys.iter().map(|k| k.mark).collect();
+    assert_eq!(marks, [Mark::Unchecked, Mark::Unchecked, Mark::Yours]);
+    assert!(!rows.checksum.is_empty());
+    let on_sheet = drawn(&s, &tv);
+    assert!(on_sheet.contains(&Press::RegisterHold));
+    assert!(on_sheet.contains(&Press::RegisterCancel));
+    assert!(on_sheet.contains(&Press::RegisterField));
+    // Only a key nothing vouches for is ticked: the loaded key's row offers no tick.
+    assert!(!on_sheet.contains(&Press::RegisterTick(2)));
+    assert!(on_sheet.contains(&Press::RegisterTick(0)));
+    let _ = press(&mut s, &tv, Press::RegisterCancel);
+    assert!(s.open().expect("opened").work.register.is_none());
+    // A PSBT that carries no cosigner keys offers no sheet.
+    let bare = {
+        let mut s = Spend::new();
+        let _ = s.own(
+            Own::Offer {
+                name: faraday_port::Text::of("pay.psbt"),
+                bytes: Bytes::new(faraday_testkit::unsigned(&kits()[0]).expect("a spend")),
+            },
+            &tv.ctx(),
+        );
+        assert!(StepFlow::open(&mut s, crate::Step::Transaction));
+        s
+    };
+    assert!(!drawn(&bare, &tv).contains(&Press::RegisterOpen));
+}
+
+/// Invariant: The hold on the register sheet is the wallet's one confirmation: the session is asked to add the wallet as the sheet's name and the PSBT's file name give it, a refusal that the wallet is unconfirmed is answered by confirming it at once, and the sheet closes and says so once the session has it; with no key of the wallet loaded no sheet is offered.
+/// Regression: The hold asks for a second confirmation sheet, or the wallet is added with a key the person never compared, or a hold with none of the person's keys registers a wallet that signs nothing.
+/// Owner: app
+#[test]
+fn the_hold_registers_and_confirms_the_wallet_at_once() {
+    let tv = TestView::demo().with_key(test_seeds()[0]);
+    let mut s = offered(&tv, "savings-unsigned.psbt");
+    let _ = press(&mut s, &tv, Press::RegisterOpen);
+    let _ = press(&mut s, &tv, Press::RegisterTick(0));
+    let mut sent = changes(press(&mut s, &tv, Press::RegisterHold));
+    assert_eq!(sent.len(), 1, "one wallet to add expected");
+    let (any, reply) = sent.remove(0);
+    let AnyChange::Session(Change::AddWallet(add)) = any else {
+        panic!("a wallet to add expected");
+    };
+    assert_eq!(add.name.as_ref().map(|n| n.as_str()), Some("Savings Unsigned"));
+    assert!(matches!(&add.source, WalletSource::Named(n) if n.as_str() == "savings-unsigned.psbt"));
+    // The session wants the wallet confirmed: the hold was that confirmation.
+    let confirm = Confirm {
+        policy: add.policy,
+        name: add.name,
+        source: add.source,
+    };
+    let (msg, _) = reply(faraday_kernel::shared::Done::Session(Done::AddWallet(Err(
+        AddRefusal::Unconfirmed(confirm),
+    ))));
+    let faraday_kernel::FlowMsg::Own(own) = msg else {
+        panic!("an own message");
+    };
+    let next = changes(s.own(own, &tv.ctx()));
+    assert!(matches!(
+        &next[..],
+        [(AnyChange::Session(Change::ConfirmWallet(_)), _)]
+    ));
+    // Once the session has it, the sheet closes and the keys not checked are said.
+    let told = faraday_app_test::seen(s.own(Own::Confirmed(Ok(WalletId::minted(0))), &tv.ctx()));
+    assert!(s.open().expect("opened").work.register.is_none());
+    assert_eq!(told.notes.len(), 1);
+    // No key of the wallet is loaded: nothing offers the sheet, so no hold can register it.
+    let none = TestView::demo();
+    let s = offered(&none, "savings-unsigned.psbt");
+    assert!(!drawn(&s, &none).contains(&Press::RegisterOpen));
+}
+
+/// Invariant: What is said of a registered wallet counts the keys nothing vouches for, as the wallets' keycheck says it, and the person's ticks go out with it for the wallets' own key checks.
+/// Regression: A wallet registered with two keys not compared is said to be simply registered, or the ticks the person made on the sheet are lost.
+/// Owner: app
+#[test]
+fn a_registered_wallet_says_how_many_keys_are_not_checked() {
+    let said = |unchecked| Said::Registered {
+        name: faraday_port::Text::of("Savings"),
+        unchecked,
+        ticks: vec![false, true, false],
+    };
+    let words = |s: &Said| faraday_app_test::with_show(|show| match s.words(show) {
+        faraday_kernel::Line::Fixed(t) => t.to_string(),
+        faraday_kernel::Line::Filled(t) => t.to_string(),
+    });
+    assert_eq!(words(&said(0)), "Savings registered");
+    assert_eq!(words(&said(1)), "Savings registered · 1 key not checked");
+    assert_eq!(words(&said(2)), "Savings registered · 2 keys not checked");
+}

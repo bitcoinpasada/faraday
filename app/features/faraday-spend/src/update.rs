@@ -28,7 +28,7 @@ pub enum Refusal {
 
 /// The value an answered step shows in Your choices.
 #[derive(Public)]
-pub struct Answer;
+pub struct Answer(pub Step);
 
 impl StepFlow for Spend {
     type Step = Step;
@@ -66,7 +66,7 @@ impl StepFlow for Spend {
         self.open
             .as_ref()
             .filter(|o| o.work.done[s.index()])
-            .map(|_| Answer)
+            .map(|_| Answer(s))
     }
 
     /// Back may not reach the steps before Sign once a key here has signed, nor before Nonces once
@@ -181,7 +181,7 @@ impl Spend {
             Own::Press(Press::SignedToOutbox) => self.signed_out(cx),
             Own::Press(Press::TxToOutbox) => self.tx_out(cx),
             Own::Press(Press::RegisterOpen) => {
-                self.register_open();
+                self.register_open(cx);
                 FlowFx::<Spend>::none()
             }
             Own::Press(Press::RegisterField) => {
@@ -189,7 +189,11 @@ impl Spend {
                 FlowFx::<Spend>::none()
             }
             Own::Press(Press::RegisterReading(k)) => {
-                self.register_reading(k);
+                self.register_reading(k, cx);
+                FlowFx::<Spend>::none()
+            }
+            Own::Press(Press::RegisterTick(i)) => {
+                self.register_tick(usize::from(i));
                 FlowFx::<Spend>::none()
             }
             Own::Press(Press::RegisterHold) => self.register_hold(cx),
@@ -271,6 +275,18 @@ impl Spend {
             .and_then(|id| cx.view.session.wallet(id))
             .is_some_and(|w| w.checked);
         o.work.settle(kind, checked);
+        o.work.wallet_name = o
+            .work
+            .wallet
+            .and_then(|w| held.wallets().get(w))
+            .map(|w| w.name.clone());
+        o.work.held_here = o
+            .work
+            .inspection
+            .participating_keys
+            .iter()
+            .filter(|fp| held.holds(**fp))
+            .count();
     }
 
     /// Opens `bytes` as a spend: a file that is no PSBT, or a silent payment's, is refused with

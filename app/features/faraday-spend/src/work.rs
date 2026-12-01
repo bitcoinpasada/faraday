@@ -36,6 +36,10 @@ pub struct Work {
     pub(crate) in_file: Vec<Fingerprint>,
     pub(crate) failed: Vec<Fingerprint>,
     pub(crate) wallet: Option<usize>,
+    /// The loaded wallet's name, and how many of the keys taking part are held here, as Your
+    /// choices says them: kept in step by `refresh`, so that drawing only reads.
+    pub(crate) wallet_name: Option<Text>,
+    pub(crate) held_here: usize,
     pub(crate) steps: Vec<Step>,
     pub(crate) needed: usize,
     pub(crate) complete: bool,
@@ -71,6 +75,8 @@ impl Work {
             in_file: Vec::new(),
             failed: Vec::new(),
             wallet: None,
+            wallet_name: None,
+            held_here: 0,
             steps: Vec::new(),
             needed: 1,
             complete: false,
