@@ -772,6 +772,8 @@ pub mod vaults {
         /// The nonce history (§7.5): an owned copy whose maps are shared (`Arc`), so a job
         /// takes it; cheap. `Nonces::default()` (`Off`) outside the scope and with no vault open.
         fn nonces(&self) -> Nonces;
+        /// The signed amounts (§7.7): an owned copy whose maps are shared, as `nonces` is.
+        fn amounts(&self) -> Amounts;
     }
     /// One signature that verified: the x of its key, the x of its nonce point (ECDSA's `r`,
     /// BIP-340's `R.x`; a MuSig2 partial's first public nonce) and the message it verified
@@ -1081,6 +1083,7 @@ area (`features/child-keys.md`, `silent-payments.md`, `secrets.md`, `wallet-back
 | `Close` | `seal`; the runtime's alone (above) | `()` |
 | `Plan` | a wallet's backup plan to save (`PlanSave`) or its notes to edit (`PlanNotes`), boxed in `PlanChange` | `Result<(), PlanRefusal>`: `NoVault`, `Unwritable` (locked or read-only), `OtherOrder` (a vault keeps the plan for the other key order), `NoRoom`; one refusal writes nothing anywhere (§6) |
 | `NoteNonces` | a transaction's id (`tx: [u8; 32]`) and the entries its nonce check found valid (`Vec<NonceEntry>`) | `()`: answered also when nothing is kept (the setting off, no vault open, nothing new); §7.5 |
+| `NoteAmounts` | a transaction's hash (`tx: [u8; 32]`) and the amounts its inputs stated (`Vec<u64>`) | `()`: answered also when nothing is kept (the transaction already noted); §7.7 |
 | `RaiseLabels` | a silent payments wallet's policy (`WalletPolicy`) and the label count handed out (`u32`) | `Result<(), LabelsRefusal>`: `NoVault` (no open vault holds the wallet's record) or `NotAll` with each vault not raised and why; §7.6 |
 
 The settings owner's change is `Set(Choice)`, one choice of `Settings` (`IdleLock`, `IdleOff`,
@@ -1185,8 +1188,8 @@ key and the inspection, under `ctx.compute`; `main` reused Spend's inspection wh
 | `Keys(Network { .. })` | the PSBT is on a network of another kind (§7.4 above) | |
 | `BackupFirst(fps)` | a key the inspection names (`participating_keys`) is held for its backup: every such key, in that order | `sign_here_backup_first` |
 | `NoRandomness` | an input of the PSBT has a MuSig2 field (`main`'s `spend_opens_round`) and the session is not seeded (`Read::seeded`) | `no_randomness` |
+| `OtherAmounts` | the same transaction was signed before and now states other amounts, with no override; compared against §7.7's `Amounts` through `view.vaults.amounts().refused(..)`, whatever the setting says. **Open:** not built (§7.7's Open): `Sign` does not read `refused` yet and `SignRefusal` has no `OtherAmounts`; until it is built nothing refuses this | `sign_here_this_transaction` (`amounts_refused`) |
 | `NoSigningKey` | no key the inspection names is held by the session | `wallet_no_signing_key` |
-| `OtherAmounts` | the same transaction was signed before and now states other amounts, with no override. **Open:** not built; its owner is the vault owner's signed-amount memory (the amounts signed, kept under the `seal_amounts` setting), a later change; until it is built nothing refuses this | `sign_here_this_transaction` (`amounts_refused`) |
 
 The signing keys are the inspection's `participating_keys` that the session holds, as in `main`.
 `wallet` names the spend's wallet; the signing does not read it, and a wallet no longer in the
@@ -1270,6 +1273,8 @@ work that, as a job, uses the masters behind the same `Arc` as `Sign` and keeps 
 update out of it. Turned down: `main`'s call in the press's own update with the compute token,
 which A35 now refuses (`Keys::sign_message`), since a feature would sign past the session's
 refusals.
+
+**Open:** the refusal to sign the same transaction again with other amounts is the session's `Sign`, reading §7.7's `Amounts` (the owner is built), and the note after the answer is Spend's.
 
 ### 7.5 The nonce history
 
@@ -1466,6 +1471,108 @@ until a ticket sends them; until then it retries at the next label handed out. *
 test:** `NotSet::Full` becoming `NoRoom` (a made vault cannot be brought to its ceiling), `Short` and `Unwritable` (a memory shortfall and an unwritable record cannot be made
 from a made vault) and the read-only vault (a read-only document cannot be made without a hand-built
 file); the retry rule above is the feature's.
+
+### 7.7 The signed amounts
+
+A transaction signed here is signed once with the amounts its inputs stated: a coordinator that
+shows one amount for an input to get a signature and another for the same transaction after it is
+the two-round attack (`main`'s `docs/WALLETS.md` §3.3). What Spend compares against is the signed
+amounts: the amounts each open vault holds in its signed-amount records (`main`'s `docs/VAULT.md`
+§7, record type 10, `faraday.signed.{tx}`), and the amounts noted here since, waiting for a seal.
+`{tx}` is the SHA-256 of the unsigned transaction.
+
+**Decision: the signed amounts are the vault owner's, held in the vault composite's state beside
+the nonce history (§7.5), and their types are the kernel's (`shared::vaults`, `Amounts`,
+`SignedAmounts`).** Reason: the same as §7.5's: their life follows the open vaults, only the owner
+reads and writes a vault record, and Spend, which reads them, reaches the kernel and not the owner.
+The record's codec (`title_of`, `record_of`, `read`, `lacks`, `write`) and the carried entry's (`Waiting`) are
+`faraday-vault-seal`'s `amounts`, beside the nonce codec. Turned down: the session (it holds no vault
+record) and a copy in Spend's crate (it has no edge to `faraday-vault`).
+
+**What `View` lends.** `view.vaults.amounts()` answers: `signed(&tx)` gives `Some((amounts,
+Before))` for a transaction signed here, an open vault's record named before one noted here, and
+`None` otherwise; `refused(&tx, &amounts)` gives `Some(Before)` where the transaction was signed
+with amounts other than `amounts`, in an open vault's record or here, and `None` otherwise,
+whatever the setting says. `remembered()` counts the transactions held and waiting, each once. The copy
+shares its maps (`Arc`), as `nonces()` does.
+
+**What fills it.**
+
+- A vault opened, whatever the setting says: the owner reads the vault's
+  signed-amount records into `held`, one map per vault, in the step where it keeps what Unlock
+  opened (§7.5). A vault whose custom data is read-only or ambiguous gives no entries.
+- `NoteAmounts { tx, amounts }`, whatever the setting says: `tx` joins `pending` unless it is there
+  already (the first amounts noted stay, as on `main`). `pending` holds at most 1,000 transactions
+  (`main`'s `MAX`): past it the oldest goes first. Nothing else changes anything. The change is
+  answered `()` in every case (A22). A vault need not be open: the comparison guards the session as
+  `main`'s did, and what waits is written into the vaults open at the next seal.
+- Who sends `NoteAmounts`: Spend, after `Sign`'s answer, with the transaction's hash and the amounts
+  its inputs stated.
+- Who refuses: the session, at `Sign`, reading `view.vaults.amounts().refused(..)`; it answers
+  `Refusal::OtherAmounts` (§7.4's Sign refusals), after `BackupFirst` and `NoRandomness` and before
+  `NoSigningKey`, as on `main`. Spend sends no refusal of its own and sends `Sign` as before.
+
+There is no notice: a feature reads `amounts()` when it needs it.
+
+**The setting.** The owner reads `view.settings.seal_amounts` at each open, at
+`Notice::Shared(Settings(Choices))` and at `start`, against the value it last read; its default is
+on, as `main`'s was. As on `main` it governs the seal alone:
+
+- Off: nothing is written into a vault at a seal, and what waits does not make a vault changed
+  (`lacks` is false). What is read from a vault, what is noted and what is compared (`refused`,
+  `signed`) work as with it on, so a transaction signed with the setting off is still refused with
+  other amounts.
+- Turned on: what waits is written at the next seal, if the setting is still on then.
+
+**A vault closed, and a lock.** A vault closed lets go of what was read from it; what waits stays
+until a lock. What was noted this power-on, written into a vault or not (`pending` is never emptied by a seal), is carried across a lock as `main`'s memory was: the entry
+`vault-seal.signed-amounts` (`any_mode`, 05 §7.4), a `Public` list of each noted transaction's hash
+and amounts, put by the owner's `carry` and taken in its `start`, which restores them oldest first
+under the 1,000 cap. What an open vault held is not carried: the vault holds it. The amounts are a
+`#[lock(session)]` field of the composite's state: not secret, and what waits alone holds nothing a
+lock would lose (`holds` counts only what was read from an open vault, so it does not keep the idle
+power-off from running). `at_lock` empties the field after `carry` (A12). A Lock without sealing
+carries what waits and loses what the vaults it lets go held.
+
+**What is written at a seal.** At every seal: in `Close` with the setting on, before the seal
+targets are built, and in the vault card's Lock of one vault (`faraday_vaults::lock_one`), before
+that vault's seal; for each vault so sealed that is neither read-only nor of read-only custom data:
+
+- each transaction in `pending` that the vault has no record of becomes one signed-amount record,
+  never replacing the vault's own;
+- a transaction whose record in this vault does not read (an unreadable value under that title) is
+  not written to this vault;
+- while the vault is past its ceiling by an exact count, the oldest nonce record leaves, and when
+  none is left the oldest signed-amount record (`main`'s `docs/VAULT.md` §5; the same trim as
+  §7.5's).
+
+A vault that gains a record is changed, and is sealed as any changed vault is; `seal_answers` and
+`lock_blocks` count it so (§7.5's marks cover both histories).
+
+- **Rule A40.** The signed amounts are the vault owner's alone: only it reads and writes
+  signed-amount records, and only it changes an `Amounts` (its changers `read_vault`, `note`,
+  `keep_open` and `set_on` are named in the application directories' `clippy.toml`
+  `disallowed-methods` and allowed in the owners'; a feature's tests build one with `of_entries`,
+  behind the `testkit` feature). With the setting off only the write at a seal stops;
+  after `at_lock` it is empty and what waited is in its carried entry. Held by update tests of the
+  owner: a note read back after a seal when the sealed file is opened again, the setting off
+  (compared and noted, not written) and on again, a session with no vault, a vault closed and what
+  waits carried across a lock and read back at start.
+- **Rule A41.** A sealing `Close`, and the vault card's Lock of one vault, write what waits into every
+  writable vault sealed, as above, before it seals, and a vault that only this changes is sealed; a
+  record the vault holds is never replaced. Held by update tests of the owner: a sealing lock, a
+  vault locked alone and a transaction the vault holds left as it was. **Not held by a test:** an
+  unreadable record and a read-only vault (§7.5's reason) and the ceiling's trim of signed amounts
+  (a made vault cannot be brought to its ceiling).
+
+**Open:** built: `Amounts`, `NoteAmounts`, `vaults::Read::amounts`, the record's codec and the write
+at a sealing `Close` and at a vault's own Lock (`faraday-vault-seal` `amounts`, `faraday-vaults`
+`signed`), read where the owner keeps what Unlock opened and followed at `Settings(Choices)`, with what waits carried across a lock. Not built: the refusal itself. The session's `Sign` calls `view.vaults.amounts().refused(&tx_hash,
+&stated)` after `BackupFirst` and `NoRandomness` and before `NoSigningKey`, and answers `Refusal::OtherAmounts` (string
+`sign_here_this_transaction`) on `Some`; the hash is the SHA-256 of the unsigned transaction and
+`stated` the amounts of the inputs, only when every input states one (`main`'s `memory::stated`);
+Spend sends `NoteAmounts` with the same two after `Sign`'s answer. The Settings page's count
+reads `remembered()` when that page is built.
 
 ## 8. Worker answers
 
@@ -1827,6 +1934,7 @@ hold a secret (P14).
 | A36 | only a feature that carries its item sends `Follow`, and carries it on `Moves` | update tests of each such feature and of the session |
 | A37, A38 | the nonce history is the vault owner's, kept only while the setting is on and a vault is open, written at a sealing lock | `lint-layers` (owner edges); `clippy.toml`; update tests of the vault owner |
 | A39 | a silent payments wallet's label count in a vault is raised, never lowered | update tests of the vault owner |
+| A40, A41 | the signed amounts are the vault owner's, compared and noted whatever the setting says, written (setting on only) at a sealing lock and at a vault's own Lock, never over a record the vault holds | `lint-layers` (owner edges); `clippy.toml`; update tests of the vault owner |
 
 ## Changes asked of earlier sections
 

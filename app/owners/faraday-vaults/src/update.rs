@@ -10,7 +10,7 @@ use faraday_vault_unlock::VaultUnlock;
 
 use crate::state::{Asker, OpenVault, Reader};
 use crate::summaries::{Summary, hex_id};
-use crate::{history, labels};
+use crate::{history, labels, signed};
 
 use crate::{Msg, Out, State, Vaults};
 
@@ -45,6 +45,7 @@ impl Feature for Vaults {
     /// What the lock did with each vault goes across (05 §7.4).
     fn carry(state: &mut State, into: &mut Carried) {
         <faraday_vault_seal::VaultSeal as Feature>::carry(&mut state.seal, into);
+        signed::carry(state, into);
     }
 }
 
@@ -125,6 +126,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                         open: &state.open,
                         current: state.contents.current(),
                         nonces: &state.nonces,
+                        amounts: &state.amounts,
                     };
                     let cx = reading(cx, &reader);
                     route::<VaultContents>(&mut state.contents, m, &cx)
@@ -141,6 +143,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                     open: &state.open,
                     current: state.contents.current(),
                     nonces: &state.nonces,
+                    amounts: &state.amounts,
                 };
                 let cx = reading(cx, &reader);
                 route::<Totp>(&mut state.totp, m, &cx).lift(Msg::Totp, totp_out)
@@ -166,6 +169,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 state.open.sync();
                 let before = state.nonces.generation();
                 history::closed(state);
+                signed::closed(state);
                 remember_short(state);
                 settle_key_files(state)
                     .and(fx.lift(Msg::Seal, seal_out))
@@ -188,6 +192,7 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
             ))
         ) {
             history::follow_setting(state, cx.view.settings.nonce_history);
+            signed::follow_setting(state, cx.view.settings.seal_amounts);
         }
         let setting = history::told(state, before);
         // The Lock sheet reads these, never works them out: read again once a vault changed.
@@ -213,6 +218,7 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
             open: &state.open,
             current: state.contents.current(),
             nonces: &state.nonces,
+            amounts: &state.amounts,
         };
         let reading = reading(cx, &reader);
         let contents = VaultContents::notice(&mut state.contents, notice, &reading)
@@ -473,6 +479,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             // targets are built; a vault that gained a record is sealed as any changed one.
             if close.seal {
                 history::seal(state, cx.compute);
+                signed::seal(state, cx.compute);
             }
             // The seals wait for randomness: every changed vault may be let go where its seal
             // cannot be made (`main`'s `seal_waits`).
@@ -510,6 +517,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             state.open.sync();
             let before = state.nonces.generation();
             history::closed(state);
+            signed::closed(state);
             remember_short(state);
             // A lock that stops reads the vaults again against the memory free then.
             state.open.unread();
@@ -535,6 +543,11 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 .done(id, Done::Vaults(vaults::Done::NoteNonces(())))
                 .and(history::told(state, before))
         }
+        // A signed transaction's amounts noted (03 §7.7), answered `()` in every case.
+        AnyChange::Vaults(Change::NoteAmounts(note)) => {
+            signed::note(state, note.tx, &note.amounts);
+            Effects::none().done(id, Done::Vaults(vaults::Done::NoteAmounts(())))
+        }
         // A silent payments wallet's label count raised in every vault holding it (03 §7.6).
         AnyChange::Vaults(Change::RaiseLabels(raise)) => {
             let (answer, raised) = labels::raise(state, &raise, cx.compute);
@@ -558,6 +571,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
 pub fn lock_one(state: &mut State, id: VaultId, cx: &Ctx<'_>) -> Option<Effects<Msg, Out>> {
     state.open.each().iter().find(|o| o.id == id)?;
     history::seal_one(state, cx.compute, id);
+    signed::seal_one(state, cx.compute, id);
     let o = state.open.each().iter().find(|o| o.id == id)?;
     let target = faraday_vault_seal::Target {
         id,
@@ -572,6 +586,7 @@ pub fn lock_one(state: &mut State, id: VaultId, cx: &Ctx<'_>) -> Option<Effects<
     state.open.sync();
     let before = state.nonces.generation();
     history::closed(state);
+    signed::closed(state);
     remember_short(state);
     Some(
         settle_key_files(state)
@@ -817,6 +832,7 @@ fn kept(
             let before = state.nonces.generation();
             if let Some(id) = state.open.each().last().map(|o| o.id) {
                 history::opened(state, cx.view.settings.nonce_history, id);
+                signed::opened(state, cx.view.settings.seal_amounts, id);
             }
             let fx = history::told(state, before);
             // Nothing of the passphrase or the key file is remembered, and the key file's copy
@@ -1021,6 +1037,7 @@ fn add_entry(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         open: &state.open,
         current: state.contents.current(),
         nonces: &state.nonces,
+        amounts: &state.amounts,
     };
     let reading = reading(cx, &reader);
     let refused = state.open.store.read_only(id).is_some()

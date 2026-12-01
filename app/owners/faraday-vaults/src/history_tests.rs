@@ -121,25 +121,22 @@ fn a_noted_nonce_is_found_used_before_after_a_seal_and_a_reopen() {
     assert!(state.open.changed(id));
     let fx = close(&mut state, &cx, true);
     assert!(fx.dones.len() + fx.changes.len() + fx.jobs.len() > 0);
-    let written = nonce_records(&state, id);
-    assert_eq!(written.len(), 1);
-    // A later session: the same vault read again from its records.
+    assert_eq!(nonce_records(&state, id).len(), 1);
+    // A later session opens the sealed file through Unlock's answer.
     let mut later = start(&view);
-    let again = crate::update::keep(&mut later, opened_of("a.kdbx", 7, 1));
-    assert!(again.is_ok());
+    let _ = seen(Vaults::update(
+        &mut later,
+        Msg::Opened(Box::new(crate::tests::reopened(
+            &mut state, id, "a.kdbx", 1,
+        ))),
+        &cx,
+    ));
     let id = later
         .open
         .each()
         .last()
         .map(|o| o.id)
         .unwrap_or_else(|| unreachable!());
-    for (tx, entries) in written {
-        later
-            .open
-            .store
-            .insert(id, faraday_vault_seal::nonces::record_of(&tx, &entries));
-    }
-    crate::history::opened(&mut later, true, id);
     let before = vaults::Read::nonces(&later);
     assert_eq!(before.history(), History::Clean { vaults: 1 });
     assert_eq!(before.used_before(&entry(4), &[]), Some(Before::Vault(id)));
@@ -191,7 +188,8 @@ fn with_the_setting_off_nothing_is_read_noted_or_written_and_what_waited_is_kept
         Some(Before::Here)
     );
     let _ = close(&mut state, &cx, true);
-    assert_eq!(nonce_records(&state, id).len(), 1);
+    let written = nonce_records(&state, id);
+    assert_eq!(written.len(), 1);
 }
 
 /// Invariant: a vault closed lets go of the entries read from it, the last vault closed lets go of what waits, and a lock leaves the history holding nothing.
@@ -531,7 +529,8 @@ fn a_vault_locked_alone_gets_what_waits() {
     let _ = note(&mut state, &cx, 9, vec![entry(3)]);
     assert!(nonce_records(&state, id).is_empty());
     let _ = crate::lock_one(&mut state, id, &cx);
-    assert_eq!(nonce_records(&state, id).len(), 1);
+    let written = nonce_records(&state, id);
+    assert_eq!(written.len(), 1);
 }
 
 /// Invariant: a vault the card's Lock closes at once (nothing to write into it) leaves the owner's list and the history, and the last one leaves nothing waiting.
