@@ -42,9 +42,6 @@ use crate::pace::{Pacer, TICK};
 use crate::panel::Panel;
 use crate::view::View;
 
-/// The window's title.
-const TITLE: &str = "Faraday";
-
 /// The name the desktop knows the window by: the `.desktop` file's and the window class.
 const APP_ID: &str = "app.faradayoffline.FaradayDemo";
 
@@ -57,8 +54,28 @@ const SMALLEST: (f64, f64) = (640.0, 400.0);
 /// How long `open` waits for the window system to show the window.
 const OPENING: Duration = Duration::from_secs(10);
 
+/// The window icon: 8-bit RGBA pixels, row by row, decoded by the root.
+#[derive(Clone)]
+pub struct Icon {
+    pub rgba: Vec<u8>,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// What the window calls itself, given by the root (the adapter holds no strings).
+#[derive(Clone)]
+pub struct Look {
+    /// The title of a window of any size.
+    pub title: String,
+    /// The title of a window standing for a device's panel; its `{}` is the panel's inches.
+    pub panel_title: String,
+    /// The icon the window system shows on X11; none leaves the system's own.
+    pub icon: Option<Icon>,
+}
+
 /// The window's command line, as the adapter takes it.
 pub struct WindowOptions {
+    pub look: Look,
     pub size: Option<(u16, u16)>,
     pub panel: Option<Text>,
     pub aspect: Option<Text>,
@@ -108,6 +125,7 @@ impl Window {
             size,
             panel,
             o.timings,
+            o.look,
             Lens::new(camera::Camera::new(None, o.no_camera)),
         );
         // The window system shows the window on its first passes.
@@ -213,6 +231,8 @@ struct Shell {
     panel: Option<Panel>,
     /// The preview of a device's size, as the app last chose it; none with `--panel`.
     preview: Option<Preview>,
+    /// The title and icon the root gave.
+    look: Look,
     /// The window and its surface.
     view: Option<View>,
     /// Why the window could not open.
@@ -242,8 +262,9 @@ struct Shell {
 }
 
 impl Shell {
-    fn new(size: (u32, u32), panel: Option<Panel>, timings: bool, lens: Lens) -> Shell {
+    fn new(size: (u32, u32), panel: Option<Panel>, timings: bool, look: Look, lens: Lens) -> Shell {
         Shell {
+            look,
             size,
             panel,
             preview: panel.is_none().then_some(Preview { chosen: None }),
@@ -302,21 +323,21 @@ impl Shell {
                     .map_or(1.0, |m| m.scale_factor());
                 let size = LogicalSize::new(f64::from(w) / scale, f64::from(h) / scale);
                 OsWindow::default_attributes()
-                    .with_title(TITLE)
+                    .with_title(self.look.panel_title.replace("{}", &p.inches.to_string()))
                     .with_inner_size(size)
                     .with_min_inner_size(size)
                     .with_max_inner_size(size)
                     .with_resizable(false)
             }
             None => OsWindow::default_attributes()
-                .with_title(TITLE)
+                .with_title(self.look.title.as_str())
                 .with_inner_size(LogicalSize::new(
                     f64::from(self.size.0),
                     f64::from(self.size.1),
                 ))
                 .with_min_inner_size(LogicalSize::new(SMALLEST.0, SMALLEST.1)),
         };
-        view::identify(attributes, APP_ID, &[])
+        view::identify(attributes, APP_ID, self.look.icon.as_ref())
     }
 
     /// Shows a frame, and keeps what is needed to show it again.

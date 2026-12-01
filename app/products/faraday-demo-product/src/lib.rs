@@ -21,3 +21,13 @@ pub use faraday_kernel::settings::TextSize;
 pub use model::{Body, Over};
 pub use practice::practice_samples;
 pub use press::Press;
+
+/// The Demo window's title, and its title when standing for a device's panel (its `{}` is the
+/// panel's inches), for the root to hand the window.
+#[must_use]
+pub fn window_titles() -> (&'static str, &'static str) {
+    (
+        faraday_strings::EN.desktop_title,
+        faraday_strings::EN.desktop_title_panel,
+    )
+}
