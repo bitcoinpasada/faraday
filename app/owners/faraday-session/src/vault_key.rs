@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use faraday_bip::keys::Fingerprint;
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{self, LoadVaultKey, VaultKeyRefusal};
-use faraday_kernel::{AtLock, ChangeId, Public, Ctx, Effects, Job, JobKind};
+use faraday_kernel::{AtLock, ChangeId, Ctx, Effects, Job, JobKind, Public};
 use faraday_keys::Refusal;
 use faraday_keys::job::{KeysJob, KeysLoaded};
 use faraday_keys::vault::VaultId;

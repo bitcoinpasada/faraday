@@ -671,13 +671,13 @@ fn the_open_vaults_say_which_fingerprint_each_key_record_loads_as() {
     use faraday_kernel::{FactsChanged, Notice};
     use faraday_vault::Record;
     use faraday_vault::records::{field, kind, words_payload};
-    const WORDS: &str =
-        "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+    const WORDS: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = start(&view);
     let id = kept_open(&mut state, "a.kdbx");
-    let Ok(m) = faraday_keys::words::parse(cx.compute, faraday_bip::bip39::Language::English, WORDS)
+    let Ok(m) =
+        faraday_keys::words::parse(cx.compute, faraday_bip::bip39::Language::English, WORDS)
     else {
         panic!("the words parse")
     };
@@ -691,7 +691,10 @@ fn the_open_vaults_say_which_fingerprint_each_key_record_loads_as() {
     let at = state
         .open
         .store
-        .insert(id, Record::new(kind::KEY).with(field::KEY, &words_payload(&m)))
+        .insert(
+            id,
+            Record::new(kind::KEY).with(field::KEY, &words_payload(&m)),
+        )
         .expect("room");
     let read = |state: &mut State| {
         let _ = seen(Vaults::notice(

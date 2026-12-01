@@ -1135,15 +1135,15 @@ mod vault_key {
         }
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "A35: the vaults' owner opens a vault; the test opens one to read its key records"
-    )]
     /// A vault open with the key of `ABOUT` kept, labelled "Cold".
     fn kept() -> (OpenVaults, VaultId) {
         kept_labelled(b"Cold")
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "A35: the vaults' owner opens a vault; the test opens one to read its key records"
+    )]
     /// A vault open with the key of `ABOUT` kept, with the label given.
     fn kept_labelled(label: &[u8]) -> (OpenVaults, VaultId) {
         use faraday_crypto::Zeroizing;

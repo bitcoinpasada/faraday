@@ -7381,7 +7381,10 @@ mod vault_key_source {
         // The vault was edited: its version moved.
         let (mut edited, vault2) = vault_with(None);
         assert_eq!(vault2, vault);
-        edited.insert(vault, Record::new(kind::SLOT_LABEL).with(field::LABEL, b"x"));
+        edited.insert(
+            vault,
+            Record::new(kind::SLOT_LABEL).with(field::LABEL, b"x"),
+        );
         let view2 = view_with(edited);
         let (mut state, msg) = waiting(2);
         let mut late = seen(Session::update(&mut state, msg, &view2.ctx()));

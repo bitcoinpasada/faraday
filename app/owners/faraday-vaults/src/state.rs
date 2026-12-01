@@ -1,6 +1,6 @@
+use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
-use faraday_bip::keys::Fingerprint;
 use faraday_kernel::vaults::{
     self, Amounts, KeptIn, KeptOf, LockBlock, Nonces, VaultKey, VaultKeys,
 };
@@ -446,10 +446,13 @@ impl Open {
             return;
         }
         let network = session_keys.network();
-        let any_passphrase = self
-            .each
-            .iter()
-            .any(|o| self.store.records(o.id).of(kind::PASSPHRASE).next().is_some());
+        let any_passphrase = self.each.iter().any(|o| {
+            self.store
+                .records(o.id)
+                .of(kind::PASSPHRASE)
+                .next()
+                .is_some()
+        });
         let mut out = Vec::new();
         for o in &self.each {
             let mut keys = Vec::new();
@@ -476,10 +479,7 @@ impl Open {
             }
             out.push(VaultKeys {
                 vault: o.id,
-                version: now
-                    .iter()
-                    .find(|n| n.0 == o.id)
-                    .map_or(0, |n| n.1),
+                version: now.iter().find(|n| n.0 == o.id).map_or(0, |n| n.1),
                 name: self.vault_label(o),
                 keys,
             });
