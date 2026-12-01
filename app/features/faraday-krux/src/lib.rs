@@ -8,6 +8,8 @@
 )]
 
 mod model;
+mod read;
+mod rules;
 mod msg;
 mod present;
 mod state;
@@ -17,6 +19,8 @@ use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
 pub use model::Model;
+pub use read::{Landing, OpenFailure, Read, Stage};
+pub use rules::{Code, IdChoice, Options, Problem, side, sizes, unhex, is_note_text, COUNT_ASKED, DEPTH_MAX};
 pub use msg::{Msg, Out, Own, Press};
 pub use state::{Krux, State};
 pub use update::{Answer, Refusal, Step};
