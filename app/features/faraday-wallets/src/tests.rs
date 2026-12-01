@@ -384,6 +384,40 @@ fn a_lock_leaves_nothing_held() {
     assert!(state.renaming().is_none());
 }
 
+/// Invariant: A name half typed is something a lock loses and no secret, and nothing of it is held after a lock, with no tick taken.
+/// Regression: A rename under way is not counted as held, so a lock goes unasked and the name is left for the next person.
+/// Owner: app
+#[test]
+fn a_name_half_typed_is_held_until_a_lock() {
+    let view = demo_with(&[]);
+    let id = WalletId::minted(1);
+    let mut state = state_with(&view, id);
+    assert!(!state.holds().any());
+    state.rename_begin(id, "Sav");
+    let held = state.holds();
+    assert!(held.session && !held.typed && !held.kept);
+    state.at_lock();
+    assert!(!state.holds().any());
+    assert!(state.renaming().is_none());
+}
+
+/// Invariant: A chart's field open on a wallet is something a lock loses and no secret until a passphrase is typed, and nothing of it is held after a lock, with no tick taken.
+/// Regression: An open chart field is not counted as held, so a lock goes unasked and the field stays open for the next person.
+/// Owner: app
+#[test]
+fn an_open_chart_field_is_held_until_a_lock() {
+    let view = demo_with(&[]);
+    let id = WalletId::minted(1);
+    let mut state = state_with(&view, id);
+    state.chart_open(id, Field::Holder([1, 2, 3, 4]));
+    assert!(state.chart().is_some());
+    let held = state.holds();
+    assert!(held.session && !held.typed && !held.kept);
+    state.at_lock();
+    assert!(!state.holds().any());
+    assert!(state.chart().is_none());
+}
+
 fn xor_part(seed: usize, part: usize) -> What {
     What::Written(faraday_plan::Written {
         form: KeyForm::Xor,

@@ -451,6 +451,19 @@ fn a_receiver_reminds_once() {
     assert_eq!(cleared(&out), Some(Gate::app(2)));
 }
 
+/// Invariant: A device kept out until it is unplugged is off the kept-out list after a lock.
+/// Regression: A lock leaves the names of kept-out devices on the list for the next person.
+/// Owner: app
+#[test]
+fn a_lock_empties_the_list_of_devices_kept_out() {
+    let mut state = state_on(&machine());
+    keyboard(&mut state, 7);
+    assert!(state.inputs_mut().ignore(7));
+    assert_eq!(state.inputs().ignored().len(), 1);
+    state.at_lock();
+    assert!(state.inputs().ignored().is_empty());
+}
+
 /// Invariant: A held keyboard's code and what it typed are gone after a lock, and a lock carries only the door's counts, clamped to their limits.
 /// Regression: A code outlives the lock, or an edited file raises a count past its limit.
 /// Owner: app

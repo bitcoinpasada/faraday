@@ -792,10 +792,10 @@ HAND_WRITTEN_AT_LOCK = {
         "codex32/mod.rs:Strings": "`hide` puts the string away and, only when nothing is typed, returns to the list (`list()`: resets `at`, `found` and the skip caution): a condition across `typed` and the view fields; the lock rebuilds it by `Strings::new(seed)`, which keeps `seed`",
     },
     "faraday_codex_shares": {
-        "state.rs:State": "its one field `make` is a worksheet (`Make`) whose `holds_any`, `mask` and `hide_qr` are conditions across about twenty of its fields and which has no `AtLock`; `open` goes back to false by the lock rebuilding the state whole",
+        "state.rs:State": "`make` is a worksheet (`Make`, no `AtLock`) whose `holds_any` reads eight of its fields and whose `mask` and `hide_qr` reset others; `open` goes back to false by the lock rebuilding the state whole",
     },
     "faraday_create": {
-        "state.rs:MakeWallet": "`holds` asks first when the draft's keys are kept nowhere (`keys_kept_nowhere`, read across `draft`, `card` and `confirm`); the lock rebuilds the state whole, and a test holds that every field is back at its start",
+        "state.rs:MakeWallet": "`asks_first` comes from a condition inside `Draft` (`keys_kept_nowhere`: `built()`, what is unchosen, `filled()`), and `Draft` has no `AtLock`; `typed` reads `card.making.entered_any()`, `hide` resets `card.revealing`, and `at` must go back to `Kind` with the state rebuilt whole",
     },
     "faraday_restore": {
         "state.rs:Restore": "holds nothing secret; the lock rebuilds it whole (`Restore::new`: `m` and `n` start at 1) and its test holds that each field, `kind` and `at` included, is back at its start, which a `public` mark (left standing) would break and no field type here resets to a start value",
