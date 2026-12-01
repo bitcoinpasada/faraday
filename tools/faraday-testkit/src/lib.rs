@@ -14,6 +14,7 @@ mod psbts;
 mod vault;
 
 pub use bip352::{VectorReceiver, psbt_paying};
+pub use vault::open_vault_of;
 
 /// One test seed: its name and its words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -9,8 +9,12 @@ use faraday_bip::keys::{Fingerprint, Network};
 use faraday_bip::silent_wallet::SilentWallet;
 use faraday_kernel::session::{self, FileKind};
 use faraday_kernel::shared::{AnyChange, Done};
-use faraday_kernel::{AtLock, Carried, Feature, FileId, FlowMsg, StepFlow, WalletId, Worded};
+use faraday_kernel::vaults::{self, Change as VaultChange};
+use faraday_kernel::{
+    AtLock, Carried, Edits, Feature, FileId, FlowMsg, StepFlow, WalletId, Worded,
+};
 use faraday_keys::Keys;
+use faraday_keys::vault::{OpenVaults, VaultId};
 use faraday_port::bytes::Bytes;
 use faraday_testkit::test_seeds;
 use faraday_vault::records::{field, kind};
@@ -603,7 +607,7 @@ fn check_a_payment_finds_a_label_the_session_wallet_handed_out() {
     assert!(paid(inbox_view().with_silent_wallet(handed_three())));
 }
 
-/// Invariant: Opening a wallet's page keeps the count of labels the page already handed out.
+/// Invariant: Opening a wallet's page keeps the count of labels the key's page already handed out.
 /// Regression: Opening the wallet's page set the count to the record's, so the next "+" handed out a label twice.
 /// Owner: app
 #[test]
@@ -614,14 +618,40 @@ fn opening_a_wallets_page_keeps_the_count() {
     for _ in 0..3 {
         pick(&mut state, &view, Press::LabelUp);
     }
-    assert_eq!(state.inner().labels, 3);
     let cx = view.ctx();
     let _ = Silent::update(
         &mut state,
         FlowMsg::Own(Own::Wallet(WalletId::minted(0))),
         &cx,
     );
-    assert_eq!(state.inner().labels, 3);
+    pick(&mut state, &view, Press::LabelUp);
+    assert_eq!(state.inner().label, 4);
+}
+
+/// Invariant: A wallet's page left for its key's page, then used again, never hands out a label it handed out.
+/// Regression: Pressing the key after a wallet's page reset the count to the wallet's own, so the next "+" gave label 3 again (the reset at a press of a key).
+/// Owner: app
+#[test]
+fn leaving_a_wallets_page_keeps_the_labels_it_handed_out() {
+    let view = seed_view().with_silent_wallet(record_on_device());
+    let mut state = started(&view);
+    let cx = view.ctx();
+    let _ = Silent::update(
+        &mut state,
+        FlowMsg::Own(Own::Wallet(WalletId::minted(0))),
+        &cx,
+    );
+    pick(&mut state, &view, Press::LabelUp);
+    pick(&mut state, &view, Press::LabelUp);
+    assert_eq!(state.inner().label, 2);
+    pick(&mut state, &view, Press::Key(first_fp(&view)));
+    pick(&mut state, &view, Press::LabelUp);
+    assert_eq!(state.inner().label, 3);
+    let _ = Silent::update(
+        &mut state,
+        FlowMsg::Own(Own::Wallet(WalletId::minted(0))),
+        &cx,
+    );
     pick(&mut state, &view, Press::LabelUp);
     assert_eq!(state.inner().label, 4);
 }
@@ -677,4 +707,100 @@ fn another_key_starts_from_its_own_label_count() {
     assert_eq!(recorded_labels(&mut state, &view), 0);
     pick(&mut state, &view, Press::LabelUp);
     assert_eq!(state.inner().label, 1);
+}
+
+/// Invariant: Going back to a key after another never hands out a label the key already handed out in the session.
+/// Regression: Choosing another key reset the count, so key A, "+" three times, key B, key A, "+" gave label 1 again (the reset at a press of a key).
+/// Owner: app
+#[test]
+fn going_back_to_a_key_keeps_the_labels_it_handed_out() {
+    let mut seeds = test_seeds().into_iter();
+    let view = TestView::device()
+        .with_key(seeds.next().expect("a seed"))
+        .with_key(seeds.next().expect("a seed"));
+    let second = view
+        .ctx()
+        .view
+        .session
+        .keys()
+        .info(1)
+        .expect("a key")
+        .fingerprint;
+    let mut state = started(&view);
+    pick(&mut state, &view, Press::Key(first_fp(&view)));
+    for _ in 0..3 {
+        pick(&mut state, &view, Press::LabelUp);
+    }
+    pick(&mut state, &view, Press::Key(second));
+    pick(&mut state, &view, Press::Key(first_fp(&view)));
+    pick(&mut state, &view, Press::LabelUp);
+    assert_eq!(state.inner().label, 4);
+}
+
+struct Shelf(OpenVaults, VaultId);
+
+impl vaults::Read for Shelf {
+    fn open(&self) -> &OpenVaults {
+        &self.0
+    }
+    fn current(&self) -> Option<VaultId> {
+        Some(self.1)
+    }
+    fn edits(&self) -> Edits {
+        Edits::NONE
+    }
+}
+
+/// A view with the first key loaded and an open vault holding the key's wallet record at `labels`.
+fn vault_view(labels: u32) -> TestView {
+    let record = SilentWallet {
+        labels,
+        ..record_on_device()
+    };
+    let (store, id) = faraday_testkit::open_vault_of(vec![
+        faraday_vault::Record::new(kind::WALLET).with(field::WALLET, record.to_text().as_bytes()),
+    ])
+    .expect("a vault");
+    seed_view().with_vaults(Box::new(Shelf(store, id)))
+}
+
+/// Invariant: A key's page counts the labels an open vault's wallet record for the key holds, so a label given before a lock is not given again.
+/// Regression: The page read only the session's wallets, so a vault record at 5 left the first "+" at label 1 (no read of the open vaults in the count).
+/// Owner: app
+#[test]
+fn a_key_page_starts_past_the_labels_an_open_vault_record_holds() {
+    let view = vault_view(5);
+    let mut state = started(&view);
+    pick(&mut state, &view, Press::Key(first_fp(&view)));
+    pick(&mut state, &view, Press::LabelUp);
+    assert_eq!(state.inner().label, 6);
+}
+
+/// Invariant: A label handed out is raised in the open vaults' records with the new count, and a press that hands out none sends nothing.
+/// Regression: Nothing was sent, so a record in an open vault kept its old count and a restart gave the label again (no `RaiseLabels` on "+").
+/// Owner: app
+#[test]
+fn a_label_handed_out_is_raised_in_the_open_vaults() {
+    let view = vault_view(5);
+    let mut state = started(&view);
+    pick(&mut state, &view, Press::Key(first_fp(&view)));
+    let cx = view.ctx();
+    let mut fx = seen(Silent::update(
+        &mut state,
+        FlowMsg::Own(Own::Press(Press::LabelUp)),
+        &cx,
+    ));
+    let AnyChange::Vaults(VaultChange::RaiseLabels(raise)) = changed(fx.changes.remove(0)).0 else {
+        panic!("a count raised");
+    };
+    assert_eq!(raise.labels, 6);
+    assert_eq!(raise.policy.silent().map(|w| w.labels), Some(6));
+    // Down and up again hands out nothing new.
+    let _ = Silent::update(&mut state, FlowMsg::Own(Own::Press(Press::LabelDown)), &cx);
+    let fx = seen(Silent::update(
+        &mut state,
+        FlowMsg::Own(Own::Press(Press::LabelUp)),
+        &cx,
+    ));
+    assert!(fx.changes.is_empty());
 }

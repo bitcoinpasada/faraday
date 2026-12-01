@@ -4,7 +4,7 @@ use faraday_bip::silent_wallet::{MAX_LABELS, SilentWallet};
 use faraday_kernel::session::{
     AddRefusal, AddWallet, PutOutbox, TakeFile, WaitingItem, WalletSource,
 };
-use faraday_kernel::vaults::Put;
+use faraday_kernel::vaults::{Put, RaiseLabels};
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Notice, Public, StepFlow,
     Steps, View, Width,
@@ -19,7 +19,7 @@ use faraday_vault::records::{field, kind};
 
 use crate::check::{RecordCheck, check_record, stepped};
 use crate::payment::{Verdict, answer, is_transaction, read_with};
-use crate::state::{Gather, Shown, ShownOf, fp_text};
+use crate::state::{Gather, Shown, ShownOf, fp_text, same_record};
 use crate::{Out, Own, Press, Silent, Toast};
 
 /// The flow's steps, in order.
@@ -105,7 +105,8 @@ impl Silent {
                 address,
                 keyed: r.is_some(),
                 held,
-                handed: w.labels,
+                handed: self.counted(view, &w),
+                record: Some(WalletPolicy::of_silent(w)),
             };
             return (shown, r);
         }
@@ -121,26 +122,26 @@ impl Silent {
         } else {
             r.as_ref().and_then(|r| r.address(self.label))
         };
-        // The most the session's silent wallet for this key (the same points at account 0) has
-        // handed out, as `main`'s `silent_count_start` took it.
-        let handed = r.as_ref().map_or(0, |r| {
-            let (scan, spend) = (r.scan_public_key(), r.spend_public_key());
-            view.session
-                .wallets()
-                .iter()
-                .filter_map(|w| w.policy.silent())
-                .filter(|w| w.fingerprint == fp && w.account == 0)
-                .filter(|w| w.scan == scan && w.spend == spend)
-                .map(|w| w.labels)
-                .max()
-                .unwrap_or(0)
+        // The record of this key at account 0: what the session's wallets, the open vaults' wallet
+        // records and the pages so far have handed out for it, as `main`'s `silent_count_start`
+        // took it.
+        let record = r.as_ref().map(|r| SilentWallet {
+            network: r.network(),
+            fingerprint: fp,
+            account: 0,
+            scan: r.scan_public_key(),
+            spend: r.spend_public_key(),
+            labels: 0,
         });
+        let handed = record.as_ref().map_or(0, |rec| self.counted(view, rec));
+        let record = record.map(WalletPolicy::of_silent);
         let shown = Shown {
             check: None,
             address,
             keyed: r.is_some(),
             held,
             handed,
+            record,
         };
         (shown, r)
     }
@@ -153,6 +154,7 @@ impl Silent {
             wallet: self.wallet,
             edits: cx.view.session.edits(),
             network: cx.view.session.keys().network(),
+            vaults: cx.view.vaults.edits(),
         };
         if self.shown.as_ref().is_some_and(|(was, _)| *was == of) {
             return;
@@ -161,12 +163,39 @@ impl Silent {
         self.shown = Some((of, shown));
     }
 
-    /// The most labels any record, session wallet or earlier press has handed out.
+    /// The most labels `rec`'s record has handed out: in the session's wallets, in the open
+    /// vaults' wallet records (03 §7.6) and by this session's pages.
+    fn counted(&self, view: &View<'_>, rec: &SilentWallet) -> u32 {
+        let session = view
+            .session
+            .wallets()
+            .iter()
+            .filter_map(|w| w.policy.silent())
+            .filter(|w| same_record(w, rec))
+            .map(|w| w.labels);
+        let store = view.vaults.open();
+        let vaults = store.ids().flat_map(|id| {
+            store
+                .records(id)
+                .of(kind::WALLET)
+                .filter_map(|(_, r)| r.public_text(field::WALLET).and_then(SilentWallet::parse))
+                .filter(|w| same_record(w, rec))
+                .map(|w| w.labels)
+                .collect::<Vec<_>>()
+        });
+        session.chain(vaults).fold(self.count(rec), u32::max)
+    }
+
+    /// The most labels any record, session wallet, vault or earlier press has handed out for the
+    /// page.
     fn handed(&self, view: &View<'_>) -> u32 {
         let record = self.record(view).map_or(0, |r| r.labels);
-        self.labels
-            .max(record)
-            .max(self.shown().map_or(0, |s| s.handed))
+        let kept = self
+            .shown()
+            .and_then(|s| s.record.as_ref())
+            .and_then(WalletPolicy::silent)
+            .map_or(0, |r| self.count(r));
+        record.max(kept).max(self.shown().map_or(0, |s| s.handed))
     }
 
     /// The record of the key the page gives, as a wallet.
@@ -230,11 +259,6 @@ impl Silent {
                 if cx.view.session.keys().position(fp).is_none() {
                     return FlowFx::<Silent>::none();
                 }
-                // Another key, or leaving a wallet's page, starts from its own count: the labels
-                // kept so far were another key's or another account's.
-                if self.key != Some(fp) || self.wallet.is_some() {
-                    self.labels = 0;
-                }
                 self.key = Some(fp);
                 self.wallet = None;
                 self.label = 0;
@@ -244,10 +268,37 @@ impl Silent {
             }
             Press::LabelUp | Press::LabelDown => {
                 let delta = if press == Press::LabelUp { 1 } else { -1 };
-                self.label = stepped(self.label, self.handed(&cx.view), delta);
-                self.labels = self.labels.max(self.label);
+                let before = self.handed(&cx.view);
+                self.label = stepped(self.label, before, delta);
+                // A label past the count is handed out: kept for the session whichever page is
+                // open next, and raised in the open vaults' records so that a restart does not
+                // give it again (03 §7.6).
+                let raised = (self.label > before)
+                    .then(|| {
+                        self.shown()
+                            .and_then(|s| s.record.as_ref())
+                            .and_then(WalletPolicy::silent)
+                            .map(|rec| SilentWallet {
+                                labels: self.label,
+                                ..rec.clone()
+                            })
+                    })
+                    .flatten();
+                if let Some(rec) = &raised {
+                    self.keep(rec);
+                }
                 self.refresh(cx);
-                FlowFx::<Silent>::none()
+                match raised {
+                    Some(rec) => FlowFx::<Silent>::none().change(
+                        RaiseLabels {
+                            labels: rec.labels,
+                            policy: WalletPolicy::of_silent(rec),
+                        },
+                        (),
+                        |(), done| FlowMsg::Own(Own::Raised(done)),
+                    ),
+                    None => FlowFx::<Silent>::none(),
+                }
             }
             Press::Record => {
                 let (_, r) = self.work(cx);
@@ -350,6 +401,7 @@ fn empty() -> Shown {
         keyed: false,
         held: false,
         handed: 0,
+        record: None,
     }
 }
 
@@ -469,15 +521,6 @@ impl StepFlow for Silent {
                 else {
                     return FlowFx::<Silent>::none();
                 };
-                // The count never goes down: the page of this key (at account 0) or this wallet
-                // already handed out as many as it did.
-                let same = self.wallet == Some(id)
-                    || (self.wallet.is_none() && self.key == Some(w.fingerprint) && w.account == 0);
-                self.labels = if same {
-                    self.labels.max(w.labels)
-                } else {
-                    w.labels
-                };
                 self.key = Some(w.fingerprint);
                 self.wallet = Some(id);
                 self.label = 0;
@@ -486,6 +529,8 @@ impl StepFlow for Silent {
                 FlowFx::<Silent>::none()
             }
             Own::Taken(id, got) => self.taken(id, got, cx),
+            // Nothing is worded for a refusal yet (09 Open): the count is kept in the session.
+            Own::Raised(_) => FlowFx::<Silent>::none(),
             Own::Written(name, true) => FlowFx::<Silent>::none()
                 .note(Toast::Waits(name, cx.view.facts.medium == Medium::SdCard)),
             Own::Written(_, false) => FlowFx::<Silent>::none(),

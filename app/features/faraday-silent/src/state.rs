@@ -1,4 +1,6 @@
 use faraday_bip::keys::{Fingerprint, Network};
+use faraday_bip::policy::WalletPolicy;
+use faraday_bip::silent_wallet::SilentWallet;
 use faraday_kernel::{AtLock, Edits, FileId, Flow, Public, WalletId};
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
@@ -17,6 +19,8 @@ pub(crate) struct ShownOf {
     /// Every change to what the session holds: keys, wallets, holds.
     pub(crate) edits: Edits,
     pub(crate) network: Network,
+    /// Every change to what the open vaults hold: their wallet records' counts.
+    pub(crate) vaults: Edits,
 }
 
 /// What the page shows of its key: public values only. The receiver that made them is never kept,
@@ -36,6 +40,9 @@ pub(crate) struct Shown {
     /// The most labels the record (a wallet's page) or the session's silent wallet for the key
     /// (a key's page) has handed out.
     pub(crate) handed: u32,
+    /// The record the page is of (the wallet's, or the key's at account 0): its identity, public
+    /// values only. None where no loaded key gives the points of a key's page.
+    pub(crate) record: Option<WalletPolicy>,
 }
 
 /// The transaction files being read for a check: the one chosen and every other the Inbox holds
@@ -71,9 +78,10 @@ pub struct Silent {
     /// The label shown: 0 for none, else 1 to `MAX_LABELS`.
     #[lock(public)]
     pub(crate) label: u32,
-    /// Labels handed out so far in this flow.
+    /// The most labels this session's pages have handed out for each record (fingerprint, account,
+    /// scan and spend points), kept whichever page is open and never lowered.
     #[lock(public)]
-    pub(crate) labels: u32,
+    pub(crate) handed_out: Vec<WalletPolicy>,
     /// The session wallet this is the page of, once there is one.
     #[lock(public)]
     pub(crate) wallet: Option<WalletId>,
@@ -100,7 +108,7 @@ impl Silent {
             at: Step::Key,
             key: None,
             label: 0,
-            labels: 0,
+            handed_out: Vec::new(),
             wallet: None,
             shown: None,
             adding: false,
@@ -109,9 +117,44 @@ impl Silent {
         }
     }
 
+    /// The most labels handed out for `rec`'s record in this session.
+    pub(crate) fn count(&self, rec: &SilentWallet) -> u32 {
+        self.handed_out
+            .iter()
+            .filter_map(WalletPolicy::silent)
+            .filter(|w| same_record(w, rec))
+            .map(|w| w.labels)
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// Keeps `rec.labels` as the record's count unless a higher one is kept.
+    pub(crate) fn keep(&mut self, rec: &SilentWallet) {
+        let at = self
+            .handed_out
+            .iter()
+            .position(|p| p.silent().is_some_and(|w| same_record(w, rec)));
+        match at {
+            Some(i)
+                if self.handed_out[i]
+                    .silent()
+                    .is_some_and(|w| w.labels >= rec.labels) => {}
+            Some(i) => self.handed_out[i] = WalletPolicy::of_silent(rec.clone()),
+            None => self.handed_out.push(WalletPolicy::of_silent(rec.clone())),
+        }
+    }
+
     pub(crate) fn shown(&self) -> Option<&Shown> {
         self.shown.as_ref().map(|(_, s)| s)
     }
+}
+
+/// Whether two records are the same wallet: the same key, account and points.
+pub(crate) fn same_record(a: &SilentWallet, b: &SilentWallet) -> bool {
+    a.fingerprint == b.fingerprint
+        && a.account == b.account
+        && a.scan == b.scan
+        && a.spend == b.spend
 }
 
 pub(crate) fn fp_text(fp: Fingerprint) -> Text {

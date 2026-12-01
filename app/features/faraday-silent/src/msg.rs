@@ -1,6 +1,6 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::AddRefusal;
-use faraday_kernel::vaults::PutRefusal;
+use faraday_kernel::vaults::{LabelsRefusal, PutRefusal};
 use faraday_kernel::{Ending, FileId, FlowMsg, Message, Public, ScanFor, WalletId};
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
@@ -25,6 +25,8 @@ pub enum Own {
     /// The session's answer to a file's bytes asked for, for a check of a payment: none where the
     /// file is gone.
     Taken(FileId, Option<Bytes>),
+    /// The vault owner's answer to a label count raised in the open vaults' records.
+    Raised(Result<(), LabelsRefusal>),
     /// The session's answer to the wallet added.
     Added(Result<WalletId, Box<AddRefusal>>),
 }
