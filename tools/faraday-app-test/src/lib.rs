@@ -470,6 +470,13 @@ impl TestView {
         self
     }
 
+    /// The kernel shows storage attached that the disk process has not listed.
+    #[must_use]
+    pub fn with_stick_attached(mut self) -> Self {
+        self.facts.sticks.attached = true;
+        self
+    }
+
     /// The vaults the view reads: the composite's state, or a stand-in holding open vaults.
     #[must_use]
     pub fn with_vaults(mut self, vaults: Box<dyn vaults::Read>) -> Self {

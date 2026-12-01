@@ -432,11 +432,12 @@ pub fn needed(w: &WalletView) -> (usize, bool) {
     }
 }
 
-/// Why a stick's files cannot be copied now (`main`'s `stick_row`): no stick is in, or something
-/// secret is held or a vault is open and the lock comes first.
+/// Why a stick's files cannot be copied now (`main`'s `stick_row`): no stick is listed (storage
+/// attached but not listed is none), or something secret is held or a vault is open and the lock
+/// comes first.
 fn stick_refusal(view: &View<'_>) -> Option<Refusal> {
     let sticks = &view.facts.sticks;
-    if !(sticks.attached || !sticks.listed.is_empty()) {
+    if sticks.listed.is_empty() {
         return Some(Refusal::NoStick);
     }
     (view.session.keys().holds_secret() || view.vaults.current().is_some())

@@ -961,9 +961,14 @@ fn loaded_keys() -> Keys {
 }
 
 fn loaded_keys_on(network: Network) -> Keys {
+    loaded_seeds_on(network, 3)
+}
+
+/// The first `n` test seeds loaded, in order.
+fn loaded_seeds_on(network: Network, n: usize) -> Keys {
     let c = test_compute();
     let mut keys = Keys::on(network);
-    for seed in test_seeds() {
+    for seed in test_seeds().into_iter().take(n) {
         assert!(keys.add_words(c, seed.words, seed.name, None).is_ok());
     }
     keys
@@ -1147,6 +1152,68 @@ fn copy_files_from_a_stick_waits_for_a_stick_and_for_a_lock() {
     assert!(matches!(asked.outs.as_slice(), [Out::Ask(Ask::Stick)]));
 }
 
+/// The vaults with one open and nothing else changed.
+struct Shelf(
+    faraday_keys::vault::OpenVaults,
+    faraday_keys::vault::VaultId,
+);
+
+impl faraday_kernel::vaults::Read for Shelf {
+    fn open(&self) -> &faraday_keys::vault::OpenVaults {
+        &self.0
+    }
+    fn current(&self) -> Option<faraday_keys::vault::VaultId> {
+        Some(self.1)
+    }
+    fn edits(&self) -> faraday_kernel::Edits {
+        faraday_kernel::Edits::NONE
+    }
+}
+
+/// Invariant: With a stick in and a vault open but no secret held, Copy files in from a stick is refused with Lock beside it, and asks for nothing.
+/// Regression: The refusal read only the held secrets, so with a vault open the stick's files were taken in before Lock, which `main` refused (the `|| view.vaults.current().is_some()` half of `stick_refusal`).
+/// Owner: app
+#[test]
+fn copy_files_from_a_stick_waits_for_a_lock_with_a_vault_open() {
+    let (store, id) = faraday_testkit::open_vault_of(Vec::new()).expect("a vault");
+    let open = TestView::device()
+        .with_sticks(vec![stick()])
+        .with_vaults(Box::new(Shelf(store, id)));
+    let mut flow = started(&open);
+    let _ = press(&mut flow, &open, "Start");
+    let d = drawn(&flow, &open);
+    assert_eq!(
+        d.iter().find(|d| d.0 == COPY_FILES).map(|d| d.2),
+        Some(false)
+    );
+    assert!(d.iter().any(|d| d.0 == "Lock"));
+    let refused = press(&mut flow, &open, COPY_FILES);
+    assert!(refused.outs.is_empty() && refused.notes.len() == 1);
+}
+
+/// Invariant: Storage the kernel shows attached but the disk process has not listed is no stick in: Copy files in from a stick is refused as with none, with no Lock beside it though a secret is held, and asks for nothing.
+/// Regression: The refusal counted attached storage as a stick (`sticks.attached ||` in `stick_refusal`), so the button asked for a stick that was not there and, with a seed held, drew Lock-first where `main` said Plug the stick in.
+/// Owner: app
+#[test]
+fn copy_files_from_a_stick_is_refused_as_none_while_it_is_attached_but_not_listed() {
+    for held in [false, true] {
+        let mut tv = TestView::device().with_stick_attached();
+        if held {
+            tv = tv.with_key(test_seeds()[0]);
+        }
+        let mut flow = started(&tv);
+        let _ = press(&mut flow, &tv, "Start");
+        let d = drawn(&flow, &tv);
+        assert_eq!(
+            d.iter().find(|d| d.0 == COPY_FILES).map(|d| d.2),
+            Some(false)
+        );
+        assert!(!d.iter().any(|d| d.0 == "Lock"));
+        let refused = press(&mut flow, &tv, COPY_FILES);
+        assert!(refused.outs.is_empty() && refused.notes.len() == 1);
+    }
+}
+
 /// Invariant: Bring's copy from a stick is refused with no stick or with a secret held, with Lock beside it where a stick is in, and asks for the stick otherwise.
 /// Regression: Bring offered the stick with a key held, as What do you have? did.
 /// Owner: app
@@ -1233,7 +1300,7 @@ fn a_psbt_waiting_for_the_wallet_is_not_a_spend_under_way() {
 fn that_s_everything_carries_the_seed_through_the_guess() {
     let tv = TestView::device();
     let (mut held, fps) = held_session();
-    held.keys = loaded_keys_on(Network::Testnet);
+    held.keys = loaded_seeds_on(Network::Testnet, 1);
     let mut s = SpendBackup::new();
     s.came_in(Came::Seed(fps[0]));
     SpendBackup::card(&mut s, Page::Holding);
@@ -1247,7 +1314,7 @@ fn that_s_everything_carries_the_seed_through_the_guess() {
     ));
     assert_eq!(s.guess_key(), Some(fps[0]));
 
-    // The made wallet is chosen, and two more keys are loaded before No money shows.
+    // The made wallet is chosen, and two other seeds are loaded after it before No money shows.
     let id = typed_wallet(1, &mut held);
     s.choose(id);
     SpendBackup::card(&mut s, Page::Check);
