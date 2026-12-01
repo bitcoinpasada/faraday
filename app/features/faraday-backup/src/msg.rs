@@ -1,4 +1,5 @@
 use faraday_kernel::{Ending, FlowMsg, Gate, Message, ScanFor, WalletId};
+use faraday_plan::Item;
 use faraday_present::Pressed;
 
 use crate::{Page, Step};
@@ -13,10 +14,15 @@ pub enum Own {
     Begin { wallet: WalletId, from: From },
     /// The plan is made into the checklist.
     Checklist,
-    /// Open the checklist's row `n`.
-    Open(usize),
-    /// Row `n` is done: on to the next.
-    Next(usize),
+    /// Open the row of this item, by what it is: a press from a frame drawn before the rows
+    /// changed opens no other item.
+    Open(Item),
+    /// This item is done: on to the next.
+    Next(Item),
+    /// Seed `seed` is to be split again into Seed XOR parts: refused here, before anything is
+    /// drawn, where the plan cannot keep the set the key has. The split itself comes with the
+    /// Seed XOR card.
+    MakeParts { seed: usize },
     /// The descriptor was shown to the watch-only software.
     Shown,
     /// Seed `seed`'s copy by hand matched.
@@ -66,10 +72,10 @@ impl core::convert::From<Ending> for Out {
 pub enum Press {
     /// Make the checklist.
     Checklist,
-    /// Open the checklist's row `n`.
-    Open(usize),
-    /// Row `n` is done: on to the next.
-    Next(usize),
+    /// Open the row of this item.
+    Open(Item),
+    /// This item is done: on to the next.
+    Next(Item),
 }
 
 impl core::convert::From<Press> for Own {

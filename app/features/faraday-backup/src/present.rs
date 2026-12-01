@@ -80,7 +80,7 @@ fn button<'s>(
 }
 
 /// A row of the checklist: its title; under it what it waits for, or Done once it is.
-fn row<'s>(at: usize, r: &'s Row, waits: Option<&Text>, reachable: bool) -> RowModel<'s, Press2> {
+fn row<'s>(r: &'s Row, waits: Option<&Text>, reachable: bool) -> RowModel<'s, Press2> {
     let supporting = match (r.done, waits) {
         (true, _) => Shown::plain(EN.backup_done),
         (false, Some(first)) if !reachable => {
@@ -94,7 +94,7 @@ fn row<'s>(at: usize, r: &'s Row, waits: Option<&Text>, reachable: bool) -> RowM
         trailing: None,
         // An item waiting for one before it takes no press.
         offered: if reachable {
-            Offered::Yes(FlowPress::Own(Press::Open(at)))
+            Offered::Yes(FlowPress::Own(Press::Open(r.item)))
         } else {
             Offered::No
         },
@@ -163,7 +163,7 @@ impl ShowFlow for BackUp {
                     .rows()
                     .iter()
                     .enumerate()
-                    .map(|(i, r)| row(i, r, first.as_ref(), self.reachable(i)))
+                    .map(|(i, r)| row(r, first.as_ref(), self.reachable(i)))
                     .collect();
                 let mut blocks = vec![heading];
                 if self.after_create() {
@@ -182,10 +182,10 @@ impl ShowFlow for BackUp {
                 } else {
                     EN.item_action_continue
                 };
-                let offered = match self.next_refusal(n) {
-                    None => Offered::Yes(FlowPress::Own(Press::Next(n))),
+                let offered = match self.next_refusal(r.item) {
+                    None => Offered::Yes(FlowPress::Own(Press::Next(r.item))),
                     Some(refusal) => {
-                        Offered::Refused(FlowPress::Own(Press::Next(n)), refused(&refusal))
+                        Offered::Refused(FlowPress::Own(Press::Next(r.item)), refused(&refusal))
                     }
                 };
                 Content(vec![

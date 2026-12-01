@@ -93,11 +93,42 @@ fn held(name: &str, load: bool, parts: usize) -> Held {
     Held { keys, wallets }
 }
 
-/// A context over `held` in place of the empty session of the test view.
+/// A context over `held` in place of the empty session of the test view, in the mode of the
+/// network the session's keys are on: a session's keys are on its mode's network, so no other
+/// pairing is a state the product reaches.
 fn on<'a>(view: &'a TestView, held: &'a Held) -> Ctx<'a> {
     let mut cx = view.ctx();
     cx.view.session = held;
+    cx.view.mode.network = held.keys.network();
     cx
+}
+
+/// The first test seed's single-key native SegWit wallet on Mainnet, at the standard account.
+fn mainnet_spending(path: &str) -> Held {
+    let c = test_compute();
+    let mut keys = Keys::on(Network::Mainnet);
+    for s in faraday_testkit::test_seeds() {
+        assert!(keys.add_words(c, s.words, s.name, None).is_ok());
+    }
+    let fp = keys.all().next().map(|k| k.fingerprint);
+    let derivation: faraday_bip::bitcoin::bip32::DerivationPath = path.parse().expect("a path");
+    let xpub = keys
+        .xpub_at(c, 0, &derivation)
+        .expect("the first key's xpub");
+    let origin = path.trim_start_matches("m/").replace('\'', "h");
+    let descriptor = format!("wpkh([{}/{origin}]{xpub}/<0;1>/*)", fp.expect("a key"));
+    let policy = WalletPolicy::parse_any(c, &descriptor).expect("a wallet");
+    Held {
+        keys,
+        wallets: vec![WalletView {
+            id: WalletId::minted(0),
+            name: Text::of("Spending"),
+            policy,
+            source: WalletSource::Made,
+            checked: true,
+            network: Network::Mainnet,
+        }],
+    }
 }
 
 fn begun(cx: &Ctx<'_>) -> BackUp {
@@ -157,14 +188,20 @@ fn an_item_waiting_on_an_undone_one_takes_no_press_and_says_what_it_waits_for() 
             Text::fill(EN.backup_after, &[rows[0].headline.as_str()]).as_str()
         );
     });
-    match flow.refuses(&Own::Open(1), &cx.view) {
+    match flow.refuses(&Own::Open(items(&flow)[1]), &cx.view) {
         Some(Refusal::Waits(title)) => assert_eq!(title.kind, crate::Kind::Templates),
         other => panic!("not refused as waiting: {:?}", other.is_some()),
     }
-    assert!(flow.refuses(&Own::Open(0), &cx.view).is_none());
+    assert!(
+        flow.refuses(&Own::Open(Item::Templates), &cx.view)
+            .is_none()
+    );
     // The templates are done by their own press, which opens the next item.
-    assert!(flow.refuses(&Own::Next(0), &cx.view).is_none());
-    let _ = flow.own(Own::Next(0), &cx);
+    assert!(
+        flow.refuses(&Own::Next(Item::Templates), &cx.view)
+            .is_none()
+    );
+    let _ = flow.own(Own::Next(Item::Templates), &cx);
     assert_eq!(flow.open_row(), Some(1));
     assert_eq!(flow.at(), Step::Item);
 }
@@ -178,16 +215,16 @@ fn on_past_an_item_needs_it_done_except_the_templates_and_the_envelopes() {
     let held = held("Spending", true, 0);
     let cx = on(&view, &held);
     let mut flow = checklist(&cx);
-    let _ = flow.own(Own::Next(0), &cx);
+    let _ = flow.own(Own::Next(Item::Templates), &cx);
     assert!(matches!(items(&flow)[1], Item::Copy(0)));
     // The copy is not checked: no way on, and Done on the checklist is refused.
     assert!(matches!(
-        flow.refuses(&Own::Next(1), &cx.view),
+        flow.refuses(&Own::Next(Item::Copy(0)), &cx.view),
         Some(Refusal::NotDone)
     ));
     assert!(matches!(flow.forward(&cx), Err(Refusal::NotDone)));
     let _ = flow.own(Own::Copied { seed: 0 }, &cx);
-    assert!(flow.refuses(&Own::Next(1), &cx.view).is_none());
+    assert!(flow.refuses(&Own::Next(Item::Copy(0)), &cx.view).is_none());
     assert!(flow.forward(&cx).is_ok());
 }
 
@@ -211,15 +248,17 @@ fn the_backup_ends_only_when_every_item_is_done() {
         [Item::Templates, Item::Copy(0), Item::Envelopes]
     );
     assert!(matches!(flow.forward(&cx), Err(Refusal::ItemsLeft)));
-    let _ = flow.own(Own::Next(0), &cx);
+    let _ = flow.own(Own::Next(Item::Templates), &cx);
+    // The copy opened and is done: Continue goes on to the envelopes, which open.
     let _ = flow.own(Own::Copied { seed: 0 }, &cx);
-    assert!(matches!(flow.forward(&cx), Err(Refusal::NotDone)) || flow.open_row().is_some());
-    let _ = flow.own(Own::Next(1), &cx);
+    assert_eq!(flow.open_row(), Some(1));
+    assert!(flow.forward(&cx).is_ok());
+    assert_eq!(flow.open_row(), Some(2));
     // Only the envelopes are left, and the checklist does not end under them.
     assert!(!flow.rows()[2].done);
     let _ = flow.back();
     assert!(matches!(flow.forward(&cx), Err(Refusal::ItemsLeft)));
-    let _ = flow.own(Own::Next(2), &cx);
+    let _ = flow.own(Own::Next(Item::Envelopes), &cx);
     let _ = flow.back();
     let Ok(fx) = flow.forward(&cx) else {
         panic!("items are left: {:?}", flow.rows());
@@ -230,32 +269,31 @@ fn the_backup_ends_only_when_every_item_is_done() {
     ));
 }
 
-/// Invariant: A key that already has a set of Seed XOR parts is split again only where the plan can keep the old set: past the old sets the plan keeps, new parts are refused and the plan is left as it was.
-/// Regression: Making new parts again for a key whose plan could keep no more old sets dropped parts the person still held on paper.
+/// Invariant: A key that already has a set of Seed XOR parts is not split again while the plan's old sets are not read: the press that starts the split is refused before anything is drawn, and parts made for it that arrive anyway are dropped with the toast, never refused.
+/// Regression: Making new parts again counted the old sets of this visit alone, so a key whose saved plan keeps four old sets took a fifth and the plan dropped parts the person still held on paper; a made set was refused after its randomness was drawn.
 /// Owner: app
 #[test]
-fn seed_xor_parts_are_not_made_again_where_the_plan_keeps_no_old_set() {
+fn seed_xor_parts_are_not_made_again_for_a_key_that_has_a_set() {
     let view = TestView::device();
     let held = held("Spending", true, 2);
     let cx = on(&view, &held);
     let mut flow = begun(&cx);
     assert_eq!(flow.parts_of(0), 2);
-    let made = |n: u8| Own::PartsMade {
-        seed: 0,
-        parts: vec![[n, 1, 1, 1], [n, 2, 2, 2]],
-    };
-    // The plan keeps up to four old sets of a seed.
-    for n in 1..=faraday_plan::xor::MAX_OLD_SETS as u8 {
-        assert!(flow.refuses(&made(n), &cx.view).is_none());
-        let _ = flow.own(made(n), &cx);
-    }
-    let before = flow.answers().clone();
     assert!(matches!(
-        flow.refuses(&made(9), &cx.view),
+        flow.refuses(&Own::MakeParts { seed: 0 }, &cx.view),
         Some(Refusal::NoMoreOldParts)
     ));
-    let _ = flow.own(made(9), &cx);
+    // The answer is never refused: it is dropped, the plan is as it was and the person is told.
+    let made = Own::PartsMade {
+        seed: 0,
+        parts: vec![[1, 1, 1, 1], [1, 2, 2, 2]],
+    };
+    assert!(flow.refuses(&made, &cx.view).is_none());
+    let before = flow.answers().clone();
+    let told = seen(flow.own(made, &cx));
     assert_eq!(*flow.answers(), before);
+    assert_eq!(told.notes.len(), 1);
+    assert_eq!(flow.parts_of(0), 2);
 }
 
 /// Invariant: A key with no set of Seed XOR parts takes its first set into the plan, and the Seed XOR item is done only when every part of the set was typed back.
@@ -271,6 +309,10 @@ fn the_seed_xor_item_is_done_when_every_part_is_typed_back() {
         seed: 0,
         parts: vec![[1, 1, 1, 1], [2, 2, 2, 2]],
     };
+    assert!(
+        flow.refuses(&Own::MakeParts { seed: 0 }, &cx.view)
+            .is_none()
+    );
     assert!(flow.refuses(&own, &cx.view).is_none());
     let _ = flow.own(own, &cx);
     assert!(flow.answers().xor(0).is_some());
@@ -342,10 +384,209 @@ fn a_lock_leaves_nothing_of_the_backup() {
     let _ = flow.own(Own::PartChecked { seed: 0, part: 0 }, &cx);
     let _ = flow.own(Own::Copied { seed: 0 }, &cx);
     assert!(flow.begun());
+    assert!(flow.holds().session);
     flow.at_lock();
     assert!(!flow.begun());
     assert!(flow.rows().is_empty());
     assert!(!flow.holds().any());
     assert_eq!(*flow.answers(), faraday_plan::Answers::default());
     assert!(flow.marks().copied.is_empty() && flow.marks().parts.is_empty());
+}
+
+/// Invariant: A checklist of no backup is refused and never finishes: with no wallet begun, or after the wallet went, Make the checklist is refused and Done ends nothing as Finished; an item not on the checklist is refused.
+/// Regression: A Make the checklist press from a frame before the wallet went made a checklist of no rows, and Done then ended the backup as Finished, a backup never done.
+/// Owner: app
+#[test]
+fn a_checklist_of_no_backup_is_refused_and_never_finishes() {
+    let view = TestView::device();
+    let held = held("Spending", true, 0);
+    let cx = on(&view, &held);
+    let (flow, _) = <BackUp as StepFlow>::start(&mut Carried::empty(), &cx);
+    assert!(matches!(
+        flow.refuses(&Own::Checklist, &cx.view),
+        Some(Refusal::NoWallet)
+    ));
+    assert!(matches!(
+        flow.refuses(&Own::Next(Item::Envelopes), &cx.view),
+        Some(Refusal::NotListed)
+    ));
+    assert!(matches!(
+        flow.refuses(&Own::Open(Item::Templates), &cx.view),
+        Some(Refusal::NotListed)
+    ));
+    // The wallet goes, and a press from the frame before arrives.
+    let mut flow = checklist(&cx);
+    let changed = shared::Changed::Session(session::Changed::WalletGone(WalletId::minted(0)));
+    let _ = flow.notice(&Notice::Shared(&changed), &cx);
+    assert!(matches!(
+        flow.refuses(&Own::Checklist, &cx.view),
+        Some(Refusal::NoWallet)
+    ));
+    let _ = flow.own(Own::Checklist, &cx);
+    assert_eq!(flow.at(), Step::Plan);
+    assert!(matches!(flow.forward(&cx), Err(Refusal::NoWallet)));
+    // A checklist with no rows is not done.
+    flow.set_stage(crate::state::Stage::Checklist);
+    assert!(matches!(flow.forward(&cx), Err(Refusal::ItemsLeft)));
+}
+
+/// Invariant: A backup under way is something a lock loses: it holds while a wallet is begun and holds nothing before it and after the lock.
+/// Regression: The backup's lock was written by hand and always said it held nothing, so the idle lock and the Lock sheet read a begun backup as nothing to lose.
+/// Owner: app
+#[test]
+fn a_backup_under_way_is_held_until_the_lock() {
+    let view = TestView::device();
+    let held = held("Spending", true, 0);
+    let cx = on(&view, &held);
+    let (mut flow, _) = <BackUp as StepFlow>::start(&mut Carried::empty(), &cx);
+    assert!(!flow.holds().any());
+    let own = Own::Begin {
+        wallet: WalletId::minted(0),
+        from: From::Wallet,
+    };
+    let _ = flow.own(own, &cx);
+    assert!(flow.holds().session);
+    flow.at_lock();
+    assert!(!flow.holds().any());
+}
+
+/// Invariant: A key that goes closes the open item, and a press for an item addressed by what it is marks no other item done once the rows have changed.
+/// Regression: Rows were addressed by place, so after a key went a press from the old frame marked the envelopes done from another item's card, and the open item stayed open under another.
+/// Owner: app
+#[test]
+fn a_key_that_goes_closes_the_open_item_and_a_stale_press_marks_nothing() {
+    let view = TestView::device();
+    let mut held = held("Savings", true, 0);
+    let mut flow = {
+        let cx = on(&view, &held);
+        let mut flow = begun(&cx);
+        let mut answers = flow.answers().clone();
+        answers.wallet = [false; 4];
+        flow.set_answers(answers, &cx);
+        assert!(flow.forward(&cx).is_ok());
+        let _ = flow.own(Own::Next(Item::Templates), &cx);
+        let _ = flow.own(Own::Copied { seed: 0 }, &cx);
+        let _ = flow.own(Own::Next(Item::Copy(0)), &cx);
+        assert_eq!(
+            flow.open_row().map(|n| items(&flow)[n]),
+            Some(Item::Copy(1))
+        );
+        flow
+    };
+    // The first seed's key goes: its copy is no longer listed.
+    held.keys.remove(0);
+    let cx = on(&view, &held);
+    let gone =
+        shared::Changed::Session(session::Changed::KeyGone(faraday_kernel::KeyId::minted(0)));
+    let _ = flow.notice(&Notice::Shared(&gone), &cx);
+    assert!(!items(&flow).contains(&Item::Copy(0)));
+    assert_eq!(flow.open_row(), None);
+    assert_eq!(flow.at(), Step::Checklist);
+    // A press built before, for the item that is no longer listed, does nothing.
+    assert!(matches!(
+        flow.refuses(&Own::Next(Item::Copy(0)), &cx.view),
+        Some(Refusal::NotListed)
+    ));
+    let _ = flow.own(Own::Next(Item::Copy(0)), &cx);
+    assert!(!flow.marks().envelopes);
+}
+
+/// Invariant: A single-key wallet at the standard account of its network is rebuilt from its words alone and the plan does not keep its description, on Testnet and on Mainnet; another account needs the description.
+/// Regression: Every test ran a Mainnet view over Testnet keys, a pairing the product cannot hold, so the words-alone shape of a Testnet wallet was never read.
+/// Owner: app
+#[test]
+fn a_wallet_its_seed_alone_gives_back_needs_no_description_on_either_network() {
+    let view = TestView::device();
+    let testnet = held("Spending", true, 0);
+    let cx = on(&view, &testnet);
+    assert!(!begun(&cx).shape().seed_alone_fails);
+    let mainnet = mainnet_spending("m/84'/0'/0'");
+    let cx = on(&view, &mainnet);
+    assert!(!begun(&cx).shape().seed_alone_fails);
+    let other = mainnet_spending("m/84'/0'/1'");
+    let cx = on(&view, &other);
+    assert!(begun(&cx).shape().seed_alone_fails);
+}
+
+/// Invariant: A silent payments wallet whose key is here is planned with its description as the text file only, and one whose key is not here is not.
+/// Regression: The shape always said the description may be a QR code, so a held silent payments wallet was planned with the picture its key must never make.
+/// Owner: app
+#[test]
+fn a_held_silent_payments_wallet_is_planned_with_its_description_as_text() {
+    use faraday_bip::bitcoin::secp256k1::PublicKey;
+    let view = TestView::device();
+    let mut held = held("Spending", true, 0);
+    let fp = held
+        .keys
+        .all()
+        .next()
+        .map(|k| k.fingerprint)
+        .expect("a key");
+    // The points of the generator and its double: public keys, not any key's.
+    let point = |hex: &str| {
+        let bytes: Vec<u8> = (0..hex.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap_or(0))
+            .collect();
+        PublicKey::from_slice(&bytes).expect("a point")
+    };
+    let silent = |fingerprint| {
+        let record = faraday_bip::silent_wallet::SilentWallet {
+            network: Network::Testnet,
+            fingerprint,
+            account: 0,
+            scan: point("0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"),
+            spend: point("02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5"),
+            labels: 0,
+        };
+        WalletView {
+            id: WalletId::minted(1),
+            name: Text::of("Silent"),
+            policy: WalletPolicy::of_silent(record),
+            source: WalletSource::Made,
+            checked: true,
+            network: Network::Testnet,
+        }
+    };
+    let here = silent(fp);
+    let away = silent(faraday_bip::keys::Fingerprint([0xde, 0xad, 0xbe, 0xef]));
+    held.wallets.push(here);
+    held.wallets.push(away);
+    let cx = on(&view, &held);
+    assert!(crate::shape::shape_of(&cx.view, &held.wallets[1]).text_files);
+    assert!(!crate::shape::shape_of(&cx.view, &held.wallets[2]).text_files);
+}
+
+/// Invariant: A script that states a quorum is planned with that quorum, a Taproot multisig's included.
+/// Regression: Every wallet but a plain multisig was planned as needing every seed, so a place holding two of a 2-of-3 Taproot multisig's keys read as unable to spend and the check did not warn of theft.
+/// Owner: app
+#[test]
+fn a_taproot_multisig_is_planned_with_its_stated_quorum() {
+    let view = TestView::device();
+    let mut held = held("Savings", true, 0);
+    let c = test_compute();
+    let keys: Vec<String> = faraday_testkit::kits()
+        .into_iter()
+        .find(|k| k.name == "Savings")
+        .map(|k| {
+            k.descriptor
+                .split('#')
+                .next()
+                .unwrap_or_default()
+                .split(['(', ','])
+                .filter(|p| p.starts_with('['))
+                .map(|p| p.trim_end_matches(')').to_string())
+                .collect()
+        })
+        .unwrap_or_default();
+    assert_eq!(keys.len(), 3);
+    let nums = "50929b74c1a04954b78b4b6035e97a5e078a5a0f28ec96d547bfee9ace803ac0";
+    let descriptor = format!(
+        "tr({nums},sortedmulti_a(2,{},{},{}))",
+        keys[0], keys[1], keys[2]
+    );
+    let policy = WalletPolicy::parse_any(c, &descriptor).expect("a Taproot multisig");
+    held.wallets[0].policy = policy;
+    let cx = on(&view, &held);
+    assert_eq!(crate::shape::shape_of(&cx.view, &held.wallets[0]).m, 2);
 }

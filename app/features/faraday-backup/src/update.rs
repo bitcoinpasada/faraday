@@ -2,9 +2,9 @@ use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Public, StepFlow, Steps, View, Width,
 };
-use faraday_plan::Answers;
 use faraday_plan::sets;
 use faraday_plan::xor::Xor;
+use faraday_plan::{Answers, Item};
 
 use crate::checklist::Title;
 use crate::state::Stage;
@@ -114,7 +114,8 @@ impl StepFlow for BackUp {
         match (self.stage(), self.open_row()) {
             (Stage::Plan, _) => self.make_checklist(cx),
             (Stage::Checklist, Some(n)) => {
-                self.next(n)?;
+                let item = self.rows().get(n).map(|r| r.item);
+                self.next(item.ok_or(Refusal::NotListed)?)?;
                 Ok(FlowFx::<BackUp>::none())
             }
             (Stage::Checklist, None) if self.all_done() => {
@@ -159,18 +160,19 @@ impl StepFlow for BackUp {
                 Ok(fx) => fx,
                 Err(_) => FlowFx::<BackUp>::none(),
             },
-            Own::Open(n) => {
-                if self.reachable(n) {
+            Own::Open(item) => {
+                if let Some(n) = self.index_of(item).filter(|&n| self.reachable(n)) {
                     self.set_open(Some(n));
                 }
                 FlowFx::<BackUp>::none()
             }
-            Own::Next(n) => {
-                if self.next(n).is_err() {
-                    return FlowFx::<BackUp>::none();
-                }
+            Own::Next(item) => {
+                // A refusal leaves the state as it was.
+                let _ = self.next(item);
                 FlowFx::<BackUp>::none()
             }
+            // The split's job comes with the Seed XOR card: the press is only screened here.
+            Own::MakeParts { .. } => FlowFx::<BackUp>::none(),
             Own::Shown => {
                 self.marks_mut().shown = true;
                 self.remark();
@@ -200,10 +202,7 @@ impl StepFlow for BackUp {
                 self.remark();
                 FlowFx::<BackUp>::none()
             }
-            Own::PartsMade { seed, parts } => {
-                self.parts_made(seed, parts, cx);
-                FlowFx::<BackUp>::none()
-            }
+            Own::PartsMade { seed, parts } => self.parts_made(seed, parts, cx),
         }
     }
 
@@ -213,6 +212,10 @@ impl StepFlow for BackUp {
                 session::Changed::KeyCame(_)
                 | session::Changed::KeyGone(_)
                 | session::Changed::HeldReleased(_) => {
+                    // The open item closes when a key goes, as on `main`.
+                    if !matches!(changed, session::Changed::KeyCame(_)) {
+                        self.set_open(None);
+                    }
                     if self.begun() && !self.keys_changed(cx) {
                         self.end();
                         return FlowFx::<BackUp>::none().out(Out::Leave(Ending::Left));
@@ -244,10 +247,16 @@ impl StepFlow for BackUp {
                 .is_none()
                 .then_some(Refusal::NoWallet),
             Own::Checklist => self.checklist_refusal(),
-            Own::Open(n) => self.open_refusal(*n),
-            Own::Next(n) => self.next_refusal(*n),
-            Own::PartsMade { seed, parts } => self.parts_refusal(*seed, parts, view),
-            Own::Shown | Own::Copied { .. } | Own::Phrased { .. } | Own::PartChecked { .. } => None,
+            Own::Open(item) => self.open_refusal(*item),
+            Own::Next(item) => self.next_refusal(*item),
+            Own::MakeParts { seed } => self.parts_refusal(*seed),
+            // An answer (the split's result) is never refused (03 section 2.2): `parts_made`
+            // drops one that no longer applies and says so.
+            Own::PartsMade { .. }
+            | Own::Shown
+            | Own::Copied { .. }
+            | Own::Phrased { .. }
+            | Own::PartChecked { .. } => None,
         }
     }
 
@@ -260,7 +269,10 @@ impl StepFlow for BackUp {
 impl BackUp {
     /// Why the plan is not made into the checklist: a key kept nowhere or a vault with no seed.
     pub(crate) fn checklist_refusal(&self) -> Option<Refusal> {
-        let mapped = self.mapped()?;
+        // A checklist of no backup (none begun, or one ended) is refused.
+        let Some(mapped) = self.mapped() else {
+            return Some(Refusal::NoWallet);
+        };
         let seeds: Vec<usize> = (0..self.shape().seeds.len()).collect();
         if let Some(line) = faraday_plan::kept_nowhere_on(self.shape(), mapped, &seeds) {
             return Some(Refusal::KeptNowhere(line));
@@ -276,11 +288,12 @@ impl BackUp {
         Ok(FlowFx::<BackUp>::none())
     }
 
-    /// Why row `n` does not open: it is not on the checklist, or an item before it is not done.
-    fn open_refusal(&self, n: usize) -> Option<Refusal> {
-        if n >= self.rows().len() {
+    /// Why the row of `item` does not open: it is not on the checklist, or an item before it is
+    /// not done.
+    fn open_refusal(&self, item: Item) -> Option<Refusal> {
+        let Some(n) = self.index_of(item) else {
             return Some(Refusal::NotListed);
-        }
+        };
         if self.reachable(n) {
             return None;
         }
@@ -288,34 +301,32 @@ impl BackUp {
         Some(Refusal::Waits(self.rows()[first].title.clone()))
     }
 
-    /// Why row `n` is not left for the next: an item needs to be done first, but the templates
-    /// and the envelopes are settled by the step itself.
-    pub(crate) fn next_refusal(&self, n: usize) -> Option<Refusal> {
-        let row = self.rows().get(n)?;
-        let settled = matches!(
-            row.item,
-            faraday_plan::Item::Templates | faraday_plan::Item::Envelopes
-        );
+    /// Why `item` is not left for the next: an item needs to be done first, but the templates
+    /// and the envelopes are settled by the step itself. An item not on the checklist is refused.
+    pub(crate) fn next_refusal(&self, item: Item) -> Option<Refusal> {
+        let Some(row) = self.index_of(item).and_then(|n| self.rows().get(n)) else {
+            return Some(Refusal::NotListed);
+        };
+        let settled = matches!(item, Item::Templates | Item::Envelopes);
         (!row.done && !settled).then_some(Refusal::NotDone)
     }
 
-    /// Leaves row `n`: the templates and the envelopes are done by this press, and the next
-    /// item not done opens; any other item is done already and the one after it opens.
-    fn next(&mut self, n: usize) -> Result<(), Refusal> {
-        if let Some(refusal) = self.next_refusal(n) {
+    /// Leaves the row of `item`: the templates and the envelopes are done by this press, and the
+    /// next item not done opens; any other item is done already and the one after it opens.
+    fn next(&mut self, item: Item) -> Result<(), Refusal> {
+        if let Some(refusal) = self.next_refusal(item) {
             return Err(refusal);
         }
-        let settled = self.rows().get(n).map(|r| r.item);
-        match settled {
-            Some(faraday_plan::Item::Templates) => self.marks_mut().printed = true,
-            Some(faraday_plan::Item::Envelopes) => self.marks_mut().envelopes = true,
+        let Some(n) = self.index_of(item) else {
+            return Err(Refusal::NotListed);
+        };
+        match item {
+            Item::Templates => self.marks_mut().printed = true,
+            Item::Envelopes => self.marks_mut().envelopes = true,
             _ => {}
         }
         self.remark();
-        let after = if matches!(
-            settled,
-            Some(faraday_plan::Item::Templates | faraday_plan::Item::Envelopes)
-        ) {
+        let after = if matches!(item, Item::Templates | Item::Envelopes) {
             self.waiting()
         } else {
             Some(n + 1).filter(|&k| k < self.rows().len())
@@ -324,53 +335,36 @@ impl BackUp {
         Ok(())
     }
 
-    /// Why seed `seed`'s new set of parts is not taken: its key already has a set, and the plan
-    /// has none of it, or could not keep it as an old set beside the new one.
-    fn parts_refusal(&self, seed: usize, parts: &[[u8; 4]], view: &View<'_>) -> Option<Refusal> {
-        if self.parts_of(seed) == 0 {
-            // A key with no set takes its first one.
-            let _ = view;
-            return None;
-        }
-        let mut trial = self.answers().clone();
-        let new = Xor {
-            seed,
-            parts: parts.to_vec(),
-        };
-        let had = trial.xor(seed).is_some();
-        if !had || trial.make_new_parts(self.shape(), seed, new).is_none() {
-            return Some(Refusal::NoMoreOldParts);
-        }
-        None
+    /// Why seed `seed` is not split again: its key already has a set, and the plan's old sets are
+    /// not read here (the saved plan is not loaded yet), so that room for the set as an old one
+    /// cannot be known. A key with no set takes its first.
+    fn parts_refusal(&self, seed: usize) -> Option<Refusal> {
+        (self.parts_of(seed) > 0).then_some(Refusal::NoMoreOldParts)
     }
 
-    /// Seed `seed` is split into `parts` now: its first set joins the plan, or its set is
-    /// replaced and the old one is kept where the plan can keep it. What `refuses` screened
-    /// is not applied.
-    fn parts_made(&mut self, seed: usize, parts: Vec<[u8; 4]>, cx: &Ctx<'_>) {
-        if self.parts_refusal(seed, &parts, &cx.view).is_some() {
-            return;
+    /// Seed `seed` was split into `parts`: the first set of a key joins the plan. An answer that
+    /// no longer applies (the key has a set by now) is dropped, and the person is told.
+    fn parts_made(&mut self, seed: usize, parts: Vec<[u8; 4]>, cx: &Ctx<'_>) -> FlowFx<BackUp> {
+        if self.wallet().is_none() {
+            // The backup ended while the parts were being made: nothing to join them to.
+            return FlowFx::<BackUp>::none();
+        }
+        if self.parts_refusal(seed).is_some() {
+            return FlowFx::<BackUp>::none().note(Refusal::NoMoreOldParts);
         }
         let new = Xor { seed, parts };
         let mut answers: Answers = self.answers().clone();
-        if self.parts_of(seed) == 0 {
-            let (mut xor, slip39) = self.set_facts(&cx.view);
-            if let Some(slot) = xor.get_mut(seed) {
-                *slot = Some(faraday_vault::xor::XorFacts {
-                    parts: new.parts.clone(),
-                });
-            }
-            sets::sync_placed(&mut answers, self.shape(), &xor, &slip39);
-        } else if answers
-            .make_new_parts(self.shape(), seed, new.clone())
-            .is_none()
-        {
-            return;
+        let (mut xor, slip39) = self.set_facts(&cx.view);
+        if let Some(slot) = xor.get_mut(seed) {
+            *slot = Some(faraday_vault::xor::XorFacts {
+                parts: new.parts.clone(),
+            });
         }
+        sets::sync_placed(&mut answers, self.shape(), &xor, &slip39);
         // The seed's checked parts were of the set before.
         self.marks_mut().parts.retain(|&(s, _)| s != seed);
-        let count = new.parts.len();
-        self.set_part_count(seed, count);
+        self.set_part_count(seed, new.parts.len());
         self.set_answers(answers, cx);
+        FlowFx::<BackUp>::none()
     }
 }

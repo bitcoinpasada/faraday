@@ -1,7 +1,8 @@
 //! What a wallet's plan is for, read from the wallet and the keys the session holds.
 
 use faraday_bip::keys::{Fingerprint, Network, ScriptType};
-use faraday_bip::policy::{Template, WalletPolicy};
+use faraday_bip::policy::{KeyPath, Template, WalletPolicy};
+use faraday_bip::spend::Lock;
 use faraday_kernel::View;
 use faraday_kernel::session::WalletView;
 use faraday_plan::{Seed, Shape};
@@ -39,16 +40,56 @@ fn splits(policy: &WalletPolicy) -> bool {
         && distinct == policy.keys().len()
 }
 
-/// The signatures the wallet needs, in seeds. A script that states a quorum gives it; a wallet
-/// whose ways to spend are not worked out needs every seed, so the plan never reads it as
+/// What the seeds of the wallet must do to spend: the signatures needed, and the ways to spend as
+/// masks of seed places (`main`'s `Session::spend_ways`). Where the script states a quorum, that
+/// quorum, a Taproot multisig's and a tree's key-path-held leaf included. A MuSig2 wallet needs
+/// every seed. A script with several ways to spend lists them, each as the seeds it needs. A
+/// wallet whose ways cannot be worked out needs every seed, so the plan never reads it as
 /// rebuilding from fewer.
-fn needed(policy: &WalletPolicy, seeds: usize) -> usize {
-    let all = seeds.max(1);
-    match policy.template() {
-        Template::Single { .. } => 1,
-        Template::Multi { threshold, .. } => threshold.clamp(1, all),
-        _ => all,
+fn spend_ways(policy: &WalletPolicy, fps: &[Fingerprint]) -> (usize, Vec<u64>) {
+    let another_key_spends = matches!(policy.key_path(), Some(KeyPath::Other(_)));
+    let stated = policy
+        .quorum()
+        .or_else(|| policy.tapscript_quorum())
+        .or_else(|| {
+            if another_key_spends {
+                policy.leaf_quorum()
+            } else {
+                None
+            }
+        });
+    if let Some((m, _)) = stated {
+        return (m, Vec::new());
     }
+    let all = fps.len().max(1);
+    if fps.len() <= 1 {
+        return (1, Vec::new());
+    }
+    let keys = policy.keys();
+    // Each way as the seeds it needs; a way through a key with no seed of its own, or past 64
+    // seeds, cannot be met by seeds.
+    let paths: Vec<u64> = policy
+        .spend_paths()
+        .iter()
+        // No seed can supply a hash's preimage, nor a way that needs no key.
+        .filter(|p| !p.keys.is_empty() && !p.locks.contains(&Lock::Preimage))
+        .filter_map(|p| {
+            p.keys.iter().try_fold(0u64, |mask, &k| {
+                let fp = keys.get(k)?.fingerprint()?;
+                let i = fps.iter().position(|&f| f == fp)?;
+                (i < 64).then_some(mask | 1 << i)
+            })
+        })
+        .collect();
+    if matches!(policy.template(), Template::MuSig) || paths.is_empty() {
+        return (all, Vec::new());
+    }
+    let fewest = paths
+        .iter()
+        .map(|p| p.count_ones() as usize)
+        .min()
+        .unwrap_or(1);
+    (fewest, paths)
 }
 
 /// The wallet's seed alone gives it back when Restore, made from that seed with nothing assumed
@@ -87,20 +128,26 @@ pub(crate) fn shape_of(view: &View<'_>, w: &WalletView) -> Shape {
             Seed {
                 name: Text::from_utf8_lossy(&fp.to_hex()),
                 here: key.is_some(),
-                shares: false,
+                shares: key.is_none() && view.session.keys().all().any(|k| k.fingerprint == fp),
                 passphrase: key.is_some_and(|k| k.has_passphrase),
             }
         })
         .collect();
+    let (m, paths) = spend_ways(policy, &fps);
+    // A silent payments wallet whose key is here is planned with its description as the text
+    // file only: its picture is never made while the key is held.
+    let text_files = policy
+        .silent()
+        .is_some_and(|r| kept_key(view, r.fingerprint).is_some());
     Shape {
-        paths: Vec::new(),
-        m: needed(policy, seeds.len()),
+        paths,
+        m: m.clamp(1, seeds.len().max(1)),
         keys: policy.keys().len().max(1),
         seeds,
         splits: splits(policy),
         vaults: 0,
         seed_alone_fails: !seed_alone_gives(policy, view.mode.network),
-        text_files: false,
+        text_files,
         silent: policy.silent().is_some(),
         said: false,
     }

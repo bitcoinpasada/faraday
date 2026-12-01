@@ -1,59 +1,131 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::{AtLock, Ctx, Flow, Holds, View, WalletId};
-use faraday_plan::{Answers, Mapped, Shape, sets};
+use faraday_plan::{Answers, Item, Mapped, Shape, sets};
 
 use crate::From;
 use crate::checklist::{self, Marks, Row};
 use crate::shape::{kept_key, seed_fingerprints, shape_of};
 
-/// The flow's own state.
-///
-/// It holds no secret: what a copy, a part or a codex32 string shows or takes in comes with the
-/// cards that handle it, and each such card holds it in a wiping type of its own.
-pub struct BackUp {
-    /// The wallet backed up.
-    wallet: Option<WalletId>,
-    /// Where it was begun from.
-    from: Option<From>,
-    /// Which stage the backup is at.
-    stage: Stage,
-    /// The plan's answers.
-    answers: Answers,
-    /// What the plan is for, as the session's keys leave it.
-    shape: Shape,
-    /// The plan mapped: worked out when the answers or the shape change, read by `present`.
-    mapped: Option<Mapped>,
-    /// The fingerprint of each seed of the wallet.
-    fps: Vec<Fingerprint>,
-    /// How many parts each seed's Seed XOR set has, none where it has no set.
-    parts: Vec<usize>,
-    /// What the person did that the plan does not show.
-    marks: Marks,
-    /// The checklist's rows.
-    rows: Vec<Row>,
-    /// The row whose card is open.
-    open: Option<usize>,
+/// What a backup under way holds that a lock loses and that is no secret: it is "something a
+/// lock loses" (`Holds::session`) from its first change until the lock, and a lock puts back
+/// what it started as.
+pub(crate) struct Lost<T> {
+    value: T,
+    up: bool,
+    fresh: fn() -> T,
 }
 
-/// The two stages of a wallet's backup (`wallet-backup.md`): the plan, then its checklist.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Stage {
-    Plan,
-    Checklist,
+impl<T> Lost<T> {
+    fn new(fresh: fn() -> T) -> Lost<T> {
+        Lost {
+            value: fresh(),
+            up: false,
+            fresh,
+        }
+    }
+
+    pub(crate) fn set(&mut self, value: T) {
+        self.value = value;
+        self.up = true;
+    }
 }
 
-/// A lock ends the backup, as it does on `main`: nothing of the wallet, its plan or what was
-/// checked stays (the Backups record keeps what the person did, on its own). Nothing the backup
-/// holds is a secret that stays on screen across a step, so what a hide takes off is none.
-impl AtLock for BackUp {
+impl<T> core::ops::Deref for Lost<T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        &self.value
+    }
+}
+
+impl<T> core::ops::DerefMut for Lost<T> {
+    fn deref_mut(&mut self) -> &mut T {
+        self.up = true;
+        &mut self.value
+    }
+}
+
+impl<T> AtLock for Lost<T> {
     fn holds(&self) -> Holds {
-        Holds::NONE
+        Holds {
+            session: self.up,
+            ..Holds::NONE
+        }
     }
 
     fn hide(&mut self) {}
 
     fn at_lock(&mut self) {
-        self.end();
+        self.value = (self.fresh)();
+        self.up = false;
+    }
+}
+
+/// The flow's own state.
+///
+/// It holds no secret: what a copy, a part or a codex32 string shows or takes in comes with the
+/// cards that handle it, and each such card holds it in a wiping type of its own. A backup under
+/// way is something a lock loses (A11): every field says so, and a lock ends the backup as it
+/// does on `main`, where nothing of the wallet, its plan or what was checked stays (the Backups
+/// record keeps what the person did, on its own).
+#[derive(AtLock)]
+pub struct BackUp {
+    /// The wallet backed up.
+    #[lock(session)]
+    wallet: Lost<Option<WalletId>>,
+    /// Where it was begun from.
+    #[lock(session)]
+    from: Lost<Option<From>>,
+    /// Which stage the backup is at.
+    #[lock(session)]
+    stage: Lost<Stage>,
+    /// The plan's answers.
+    #[lock(session)]
+    answers: Lost<Answers>,
+    /// What the plan is for, as the session's keys leave it.
+    #[lock(session)]
+    shape: Lost<Shape>,
+    /// The plan mapped: worked out when the answers or the shape change, read by `present`.
+    #[lock(session)]
+    mapped: Lost<Option<Mapped>>,
+    /// The fingerprint of each seed of the wallet.
+    #[lock(session)]
+    fps: Lost<Vec<Fingerprint>>,
+    /// How many parts each seed's Seed XOR set has, none where it has no set.
+    #[lock(session)]
+    parts: Lost<Vec<usize>>,
+    /// What the person did that the plan does not show.
+    #[lock(session)]
+    marks: Lost<Marks>,
+    /// The checklist's rows.
+    #[lock(session)]
+    rows: Lost<Vec<Row>>,
+    /// The item whose card is open: by what it is, so that a change of rows moves no press onto
+    /// another item.
+    #[lock(session)]
+    open: Lost<Option<Item>>,
+}
+
+/// The two stages of a wallet's backup (`wallet-backup.md`): the plan, then its checklist.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum Stage {
+    #[default]
+    Plan,
+    Checklist,
+}
+
+fn empty_shape() -> Shape {
+    Shape {
+        paths: Vec::new(),
+        m: 1,
+        keys: 1,
+        seeds: Vec::new(),
+        splits: false,
+        vaults: 0,
+        seed_alone_fails: false,
+        text_files: false,
+        silent: false,
+        said: false,
     }
 }
 
@@ -63,47 +135,36 @@ pub type State = Flow<BackUp>;
 impl BackUp {
     pub(crate) fn new() -> BackUp {
         BackUp {
-            wallet: None,
-            from: None,
-            stage: Stage::Plan,
-            answers: Answers::default(),
-            shape: Shape {
-                paths: Vec::new(),
-                m: 1,
-                keys: 1,
-                seeds: Vec::new(),
-                splits: false,
-                vaults: 0,
-                seed_alone_fails: false,
-                text_files: false,
-                silent: false,
-                said: false,
-            },
-            mapped: None,
-            fps: Vec::new(),
-            parts: Vec::new(),
-            marks: Marks::default(),
-            rows: Vec::new(),
-            open: None,
+            wallet: Lost::new(|| None),
+            from: Lost::new(|| None),
+            stage: Lost::new(Stage::default),
+            answers: Lost::new(Answers::default),
+            shape: Lost::new(empty_shape),
+            mapped: Lost::new(|| None),
+            fps: Lost::new(Vec::new),
+            parts: Lost::new(Vec::new),
+            marks: Lost::new(Marks::default),
+            rows: Lost::new(Vec::new),
+            open: Lost::new(|| None),
         }
     }
 
     pub(crate) fn wallet(&self) -> Option<WalletId> {
-        self.wallet
+        *self.wallet
     }
 
     /// Whether the backup was begun from the wallet just made: its card says what comes then.
     pub(crate) fn after_create(&self) -> bool {
-        matches!(self.from, Some(From::Create))
+        matches!(*self.from, Some(From::Create))
     }
 
     pub(crate) fn stage(&self) -> Stage {
-        self.stage
+        *self.stage
     }
 
     pub(crate) fn set_stage(&mut self, stage: Stage) {
-        self.stage = stage;
-        self.open = None;
+        self.stage.set(stage);
+        self.open.set(None);
     }
 
     pub(crate) fn answers(&self) -> &Answers {
@@ -115,15 +176,21 @@ impl BackUp {
     }
 
     pub(crate) fn mapped(&self) -> Option<&Mapped> {
-        self.mapped.as_ref()
+        (*self.mapped).as_ref()
     }
 
     pub(crate) fn rows(&self) -> &[Row] {
         &self.rows
     }
 
+    /// The place of the row whose card is open.
     pub(crate) fn open_row(&self) -> Option<usize> {
-        self.open
+        (*self.open).and_then(|item| self.index_of(item))
+    }
+
+    /// The place of the row of `item`, none where the checklist does not list it.
+    pub(crate) fn index_of(&self, item: Item) -> Option<usize> {
+        self.rows.iter().position(|r| r.item == item)
     }
 
     #[cfg(test)]
@@ -149,7 +216,8 @@ impl BackUp {
 
     /// Opens row `n`, or closes the open one.
     pub(crate) fn set_open(&mut self, n: Option<usize>) {
-        self.open = n;
+        let item = n.and_then(|n| self.rows.get(n)).map(|r| r.item);
+        self.open.set(item);
     }
 
     /// The first row not done: the rows after it wait for it.
@@ -161,35 +229,37 @@ impl BackUp {
         checklist::reachable(&self.rows, n)
     }
 
+    /// Whether every item is done: a checklist with no items is no backup, so it is not done.
     pub(crate) fn all_done(&self) -> bool {
-        self.waiting().is_none()
+        !self.rows.is_empty() && self.waiting().is_none()
     }
 
     /// Takes up wallet `id`: its shape, the plan's answers it starts from and its checklist.
     /// False where the wallet is not loaded.
     pub(crate) fn begin(&mut self, id: WalletId, from: From, cx: &Ctx<'_>) -> bool {
         *self = BackUp::new();
-        self.wallet = Some(id);
-        self.from = Some(from);
+        self.wallet.set(Some(id));
+        self.from.set(Some(from));
         if !self.read_shape(&cx.view) {
             *self = BackUp::new();
             return false;
         }
-        self.answers = Answers::defaults(&self.shape);
+        let mut answers = Answers::defaults(&self.shape);
         let (xor, slip39) = self.set_facts(&cx.view);
-        sets::sync_placed(&mut self.answers, &self.shape, &xor, &slip39);
+        sets::sync_placed(&mut answers, &self.shape, &xor, &slip39);
+        self.answers.set(answers);
         self.rebuild(cx);
         true
     }
 
     /// The shape and the seeds as the session's keys are now. False where the wallet is gone.
     fn read_shape(&mut self, view: &View<'_>) -> bool {
-        let Some(wallet) = self.wallet.and_then(|id| view.session.wallet(id)) else {
+        let Some(wallet) = (*self.wallet).and_then(|id| view.session.wallet(id)) else {
             return false;
         };
-        self.shape = shape_of(view, wallet);
-        self.fps = seed_fingerprints(&wallet.policy);
-        self.parts = self
+        self.shape.set(shape_of(view, wallet));
+        self.fps.set(seed_fingerprints(&wallet.policy));
+        let parts = self
             .fps
             .iter()
             .map(|&fp| {
@@ -198,6 +268,7 @@ impl BackUp {
                     .map_or(0, |x| x.parts.len())
             })
             .collect();
+        self.parts.set(parts);
         true
     }
 
@@ -228,7 +299,7 @@ impl BackUp {
     pub(crate) fn rebuild(&mut self, cx: &Ctx<'_>) {
         let mapped = Mapped::of(cx.compute, &self.shape, &self.answers);
         let cards = matches!(cx.view.facts.medium, faraday_port::values::Medium::SdCard);
-        self.rows = checklist::rows(
+        let rows = checklist::rows(
             &self.shape,
             &self.answers,
             &mapped,
@@ -236,8 +307,16 @@ impl BackUp {
             &self.parts,
             cards,
         );
-        self.mapped = Some(mapped);
-        self.open = self.open.filter(|&n| checklist::reachable(&self.rows, n));
+        self.rows.set(rows);
+        self.mapped.set(Some(mapped));
+        self.keep_open();
+    }
+
+    /// The open item closes once it is no longer listed or no longer the next to do.
+    fn keep_open(&mut self) {
+        if self.open.is_some() && self.open_row().is_none_or(|n| !self.reachable(n)) {
+            self.open.set(None);
+        }
     }
 
     /// A key came or went: the shape is read again and the rows with it. False where the wallet
@@ -252,16 +331,16 @@ impl BackUp {
 
     /// Replaces the plan's answers and works the checklist out again.
     pub(crate) fn set_answers(&mut self, answers: Answers, cx: &Ctx<'_>) {
-        self.answers = answers;
+        self.answers.set(answers);
         self.rebuild(cx);
     }
 
     /// Recomputes the rows' done marks from what was done, without working the map out again.
     pub(crate) fn remark(&mut self) {
-        for r in &mut self.rows {
+        for r in self.rows.iter_mut() {
             r.done = checklist::done(r.item, &self.marks, &self.parts);
         }
-        self.open = self.open.filter(|&n| checklist::reachable(&self.rows, n));
+        self.keep_open();
     }
 
     /// Ends the backup: nothing of the wallet stays.
