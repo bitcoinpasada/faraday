@@ -699,6 +699,29 @@ fn a_key_with_a_passphrase_is_kept_only_where_the_vault_holds_its_passphrase() {
     let kept: Vec<_> = state.kept_in().iter().map(|k| k.of).collect();
     assert_eq!(kept, vec![KeptOf::Key(plain)]);
     assert!(!kept.contains(&KeptOf::Key(with_pass)));
+    // A record that stores the passphrase too keeps the key that has it.
+    let stored = cx
+        .view
+        .session
+        .keys()
+        .key_record(
+            cx.compute,
+            1,
+            None,
+            true,
+            &[],
+            Reveal::VaultEntry(Part::Words),
+        )
+        .expect("the key's record with its passphrase");
+    state.open.store.insert(id, stored.release()).expect("room");
+    state.open.edited(id);
+    let _ = seen(Vaults::notice(
+        &mut state,
+        &Notice::Facts(FactsChanged::Time),
+        &cx,
+    ));
+    let kept: Vec<_> = state.kept_in().iter().map(|k| k.of).collect();
+    assert!(kept.contains(&KeptOf::Key(with_pass)), "{kept:?}");
 }
 
 /// Invariant: a vault whose last seal ran out of memory, changed by a new passphrase alone or by edits, is named by the Lock sheet with what it needs until the vault changes, and then is read again like any other.

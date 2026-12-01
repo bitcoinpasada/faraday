@@ -109,7 +109,7 @@ fn a_key_with_no_other_copy_is_listed_in_the_error_colour_and_an_empty_session_l
 /// Regression: The lock sheet lost a vault's changes with no line on the card, or named a vault that loses nothing.
 /// Owner: app
 #[test]
-fn files_held_keys_and_vaults_that_would_be_lost_are_listed_as_they_are_so() {
+fn files_and_vaults_that_would_be_lost_are_listed_as_they_are_so() {
     let block = |name: &str, over, short| LockBlock {
         name: Text::of(name),
         over,
