@@ -1020,7 +1020,10 @@ fn the_hold_signs_a_ticked_file_only_while_it_is_unchanged_and_its_signature_is_
     let (h, mut state) = signing(&["a.txt"], &["A.TXT.ASC"]);
     let fx = hold_signing(&mut state, &h, &[ticked]);
     let fx = read_all(&mut state, &h, fx, &[ticked]);
-    assert!(fx.changes.is_empty(), "a file of that name in other letters is not replaced");
+    assert!(
+        fx.changes.is_empty(),
+        "a file of that name in other letters is not replaced"
+    );
     assert_eq!(fx.notes.len(), 1);
 }
 
@@ -1045,11 +1048,19 @@ fn only_the_listing_asked_is_taken_and_leaving_or_a_lock_takes_it_away() {
     };
     assert_eq!(id, a);
     let again = || Ok(faraday_port::bytes::Bytes::new(b"one".to_vec()));
-    drop(route::<Gpg>(&mut state, Msg::Listed(ticket, x, again()), &cx));
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Listed(ticket, x, again()),
+        &cx,
+    ));
     assert_eq!(files(&state), 0);
     // The file asked for is listed once, however often it is answered.
     drop(route::<Gpg>(&mut state, Msg::Listed(ticket, a, bytes), &cx));
-    drop(route::<Gpg>(&mut state, Msg::Listed(ticket, a, again()), &cx));
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Listed(ticket, a, again()),
+        &cx,
+    ));
     assert_eq!(files(&state), 1);
     assert!(state.holds().typed, "the files read are held");
     // Left takes the page and what it read away; so does a lock.
@@ -1094,19 +1105,31 @@ fn the_hold_signs_nothing_without_its_sheet_a_clock_or_the_key_it_was_opened_for
     // Ticked, but no sheet: the hold asks for nothing.
     let mut state = State::new();
     page(&mut state, true);
-    assert!(nothing(seen(route::<Gpg>(&mut state, Press::SignHold.into(), &cx))));
+    assert!(nothing(seen(route::<Gpg>(
+        &mut state,
+        Press::SignHold.into(),
+        &cx
+    ))));
     // The sheet up, then no clock: the hold asks for nothing.
     drop(route::<Gpg>(&mut state, Press::SignSheet.into(), &cx));
     assert!(state.sign.as_ref().is_some_and(|p| p.sheet));
     let no_clock = cx_at(&h, None);
-    assert!(nothing(seen(route::<Gpg>(&mut state, Press::SignHold.into(), &no_clock))));
+    assert!(nothing(seen(route::<Gpg>(
+        &mut state,
+        Press::SignHold.into(),
+        &no_clock
+    ))));
     // Another key shown after the page was opened and a file ticked: nothing is signed.
     let mut state = State::new();
     page(&mut state, true);
     let second = h.second.expect("a second key");
     drop(route::<Gpg>(&mut state, Msg::Show(h.id, second), &cx));
     drop(route::<Gpg>(&mut state, Press::SignSheet.into(), &cx));
-    assert!(nothing(seen(route::<Gpg>(&mut state, Press::SignHold.into(), &cx))));
+    assert!(nothing(seen(route::<Gpg>(
+        &mut state,
+        Press::SignHold.into(),
+        &cx
+    ))));
 }
 
 /// The one `ReadFile` of `fx` answered with `bytes` (or no file), the message that comes back.
