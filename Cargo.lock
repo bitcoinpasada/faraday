@@ -646,12 +646,16 @@ dependencies = [
  "faraday-codec",
  "faraday-crypto",
  "faraday-kernel",
+ "faraday-keys",
  "faraday-organisms",
  "faraday-port",
  "faraday-present",
+ "faraday-secrets",
  "faraday-strings",
  "faraday-templates",
+ "faraday-testkit",
  "faraday-text",
+ "faraday-text-field",
  "faraday-ways-in",
 ]
 
