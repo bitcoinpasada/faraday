@@ -166,10 +166,10 @@ id = "deps.page"
 title = "a direct dependency added has its page in docs/deps/"
 source = ["CLAUDE.md"]
 when = ["**/Cargo.toml"]
-lines = '^\+(?!(name|version|edition|license|description|publish|rust-version|authors|default-run|default-features|features|resolver|members|repository|readme|exclude|include|build|path|harness|test|bench|doc|crate-type|required-features|workspace|optional|package|git|branch|rev|tag)\b)(?!.*\bpath\s*=)[a-z][a-z0-9_-]*\s*=\s*(\{|")'
+lines = '^\+(?!(name|version|edition|license|description|publish|rust-version|authors|default-run|default-features|features|resolver|members|repository|readme|exclude|include|build|path|harness|test|bench|doc|crate-type|required-features|workspace|optional|package|git|branch|rev|tag|layer|role|owner|level|process|wording|boundary|checks|reexports|values|ships|offline|online|no_std)\b)(?!.*\bpath\s*=)[a-z][a-z0-9_-]*\s*=\s*(\{|")'
 kind = "pair"
 with = ["docs/deps/*.md"]
-misses = "a version bump of an existing dependency also matches; the page of the new name is not matched by name; a path dependency on a workspace crate has no page and is not matched"
+misses = "a version bump of an existing dependency also matches; the page of the new name is not matched by name; a path dependency on a workspace crate has no page and is not matched; the keys of [package.metadata.faraday] are skipped by name, so a dependency named like one of them is not matched"
 
 [[rule]]
 id = "builds.docs"
