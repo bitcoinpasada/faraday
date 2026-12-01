@@ -1,18 +1,21 @@
 //! Spend from a backup's rules: what the intake takes and refuses, which wallet a seed or a file
 //! opens, how the guess walks the kinds, what a press changes and what a lock leaves.
 
-use faraday_app_test::{Seen, TestView, seen, test_compute};
+use faraday_app_test::{Seen, TestView, seen, test_compute, with_show};
 use faraday_bip::keys::{Fingerprint, Network};
 use faraday_bip::policy::WalletPolicy;
+use faraday_kernel::session::{self, WaitingItem};
 use faraday_kernel::session::{FileKind, WalletSource, WalletView};
 use faraday_kernel::{
-    Carried, Ending, Feature, FileId, FlowMsg, KeyId, ScanFor, StepFlow, WalletId, route,
+    Carried, Ctx, Ending, Feature, FileId, FlowMsg, KeyId, ScanFor, StepFlow, WalletId, route,
 };
 use faraday_keys::Keys;
 use faraday_organisms::Offered;
 use faraday_organisms::content::Block;
 use faraday_present::{FlowPress, ShowFlow};
+use faraday_strings::EN;
 use faraday_testkit::{savings, test_seeds};
+use faraday_text::Text;
 
 use crate::guess::{Guess, GuessWay, Kind, Stepped};
 use crate::intake::{
@@ -24,7 +27,7 @@ use crate::slots::{Found, found, held_toward_quorum, slots};
 use crate::state::{Asked, SpendBackup, Standing};
 use crate::tab::{Came, Open, Page, Question, Route};
 use crate::update::Refusal;
-use crate::{Ask, Msg, Out, Press, State, Step};
+use crate::{Ask, Msg, Out, Own, Press, State, Step};
 
 const SLIP39: &str = "duckling enlarge academic academic agency result length solution fridge kidney coal piece deal husband erode duke ajar critical decision keyboard";
 const CODEX32: &str = "ms10testsxxxxxxxxxxxxxxxxxxxxxxxxxx4nzvca9cmczlw";
@@ -390,8 +393,8 @@ fn the_question_follows_what_came_in() {
 /// Owner: app
 #[test]
 fn no_money_walks_the_single_ways_and_lists_each_once() {
-    let mut g = Guess::single(Some(KeyId::minted(4)));
-    assert_eq!(g.key(), Some(KeyId::minted(4)));
+    let mut g = Guess::single(Some(Fingerprint([4; 4])));
+    assert_eq!(g.key(), Some(Fingerprint([4; 4])));
     assert_eq!(g.total(), 5);
     assert_eq!(g.way(0), way(Kind::NativeSegwit, false));
     assert_eq!(g.no_money(), Stepped::Asking);
@@ -465,7 +468,7 @@ fn a_guess_of_several_keys_tries_its_own_shape_first_then_each_kind_once() {
 #[test]
 fn a_loaded_seed_with_a_passphrase_is_refused_where_the_guess_asks_for_it() {
     let mut s = SpendBackup::new();
-    s.everything_pressed(Some(KeyId::minted(0)));
+    s.everything_pressed(Some(Fingerprint([0; 4])));
     s.choose(WalletId::minted(3));
     assert_eq!(s.no_money(), Some(Stepped::Asking));
 
@@ -497,7 +500,7 @@ fn a_guess_ends_with_its_wallet_or_its_key() {
     let a = Fingerprint([1; 4]);
     let b = Fingerprint([2; 4]);
     let mut s = SpendBackup::new();
-    s.guess_start(Guess::single(Some(KeyId::minted(1))));
+    s.guess_start(Guess::single(Some(Fingerprint([1; 4]))));
     assert!(s.guess(Standing::Guessed).is_some());
     assert!(s.guess(Standing::Described).is_none());
     assert!(s.guess(Standing::None).is_none());
@@ -693,9 +696,13 @@ fn started(tv: &TestView) -> State {
 
 /// Every control the card draws by its label: the press it sends, or the refusal's words.
 fn drawn(flow: &State, tv: &TestView) -> Vec<(String, FlowPress<Step, Press>, bool)> {
-    tv.showing(|view, show| {
+    drawn_in(flow.inner(), &tv.ctx())
+}
+
+fn drawn_in(flow: &SpendBackup, cx: &Ctx<'_>) -> Vec<(String, FlowPress<Step, Press>, bool)> {
+    with_show(|show| {
         let mut out = Vec::new();
-        for block in ShowFlow::card(flow.inner(), view, show).0 {
+        for block in ShowFlow::card(flow, &cx.view, show).0 {
             if let Block::Buttons(buttons) = block {
                 for b in buttons {
                     match b.offered {
@@ -712,16 +719,73 @@ fn drawn(flow: &State, tv: &TestView) -> Vec<(String, FlowPress<Step, Press>, bo
     })
 }
 
+/// Everything the card says: its headings, facts, cautions and button labels, in order.
+fn said_in(flow: &SpendBackup, cx: &Ctx<'_>) -> Vec<String> {
+    with_show(|show| {
+        let mut out = Vec::new();
+        for block in ShowFlow::card(flow, &cx.view, show).0 {
+            match block {
+                Block::Heading(t) => out.push(t.as_str().to_owned()),
+                Block::Fact { value, .. } => out.push(value.as_str().to_owned()),
+                Block::Caution(c) => out.push(c.text.as_str().to_owned()),
+                Block::Buttons(buttons) => {
+                    out.extend(buttons.iter().map(|b| b.label.as_str().to_owned()));
+                }
+                _ => {}
+            }
+        }
+        out
+    })
+}
+
+fn said(flow: &State, tv: &TestView) -> Vec<String> {
+    said_in(flow.inner(), &tv.ctx())
+}
+
+/// The rows the card draws: headline, supporting line and the press where it is offered.
+fn rows_in(
+    flow: &SpendBackup,
+    cx: &Ctx<'_>,
+) -> Vec<(String, String, Option<FlowPress<Step, Press>>)> {
+    with_show(|show| {
+        let mut out = Vec::new();
+        for block in ShowFlow::card(flow, &cx.view, show).0 {
+            if let Block::Rows(rows) = block {
+                for r in rows {
+                    let press = match r.offered {
+                        Offered::Yes(p) => Some(p),
+                        Offered::Refused(..) | Offered::No => None,
+                    };
+                    out.push((
+                        r.headline.as_str().to_owned(),
+                        r.supporting.as_str().to_owned(),
+                        press,
+                    ));
+                }
+            }
+        }
+        out
+    })
+}
+
 fn press(flow: &mut State, tv: &TestView, label: &str) -> Seen<Msg, Out> {
-    let found = drawn(flow, tv)
+    press_in(flow, &tv.ctx(), label)
+}
+
+fn press_in(flow: &mut State, cx: &Ctx<'_>, label: &str) -> Seen<Msg, Out> {
+    let found = drawn_in(flow.inner(), cx)
         .into_iter()
         .find(|(l, _, _)| l == label)
         .unwrap_or_else(|| panic!("the card draws no {label} to press"));
-    seen(route::<SpendBackup>(flow, found.1.into(), &tv.ctx()))
+    seen(route::<SpendBackup>(flow, found.1.into(), cx))
 }
 
 fn send(flow: &mut State, tv: &TestView, msg: Msg) -> Seen<Msg, Out> {
     seen(route::<SpendBackup>(flow, msg, &tv.ctx()))
+}
+
+fn send_in(flow: &mut State, cx: &Ctx<'_>, msg: Msg) -> Seen<Msg, Out> {
+    seen(route::<SpendBackup>(flow, msg, cx))
 }
 
 /// Invariant: The map's Start moves to What do you have?, which draws the two ways in and Not sure; the map is where the flow begins.
@@ -744,7 +808,7 @@ fn the_map_starts_the_walk_and_what_do_you_have_draws_the_ways_in() {
     }
 }
 
-/// Invariant: Type the words is drawn refused while keys may not load, and a press of it asks nothing; once they may load it asks the key store.
+/// Invariant: Type the words is drawn refused while keys may not load, and a press of it asks nothing but says why; once they may load it asks the key store.
 /// Regression: Type the words reaches the key store with a stick in the way or the self-test not passed, as `main` refused it.
 /// Owner: app
 #[test]
@@ -757,6 +821,9 @@ fn type_the_words_waits_until_keys_may_load() {
         .find(|d| d.0 == "Type the words you have")
         .map(|d| d.2);
     assert_eq!(words, Some(false));
+    let refused = press(&mut flow, &blocked, "Type the words you have");
+    assert!(refused.outs.is_empty());
+    assert_eq!(refused.notes.len(), 1);
     let free = TestView::device().with_selftest_passed();
     let mut flow = started(&free);
     let _ = press(&mut flow, &free, "Start");
@@ -781,19 +848,21 @@ fn scan_asks_for_anything_and_not_sure_opens_the_list() {
     assert!(!flow.inner().help());
 }
 
-/// Invariant: More about this shows a card's longer text and Less about this folds it; the card's own pages say nothing more until it is open.
-/// Regression: The text is always shown, so the lead is lost in it, or the press changes the wrong card's text.
+/// Invariant: More about this shows a card's longer text and Less about this folds it; the card says nothing more until it is open.
+/// Regression: The text is always shown, so the lead is lost in it, or the press swaps the label and shows no text.
 /// Owner: app
 #[test]
 fn more_about_this_opens_and_folds_a_card() {
     let tv = TestView::device();
     let mut flow = started(&tv);
-    let before = drawn(&flow, &tv).len();
+    let longer = EN.spend_backup_anyone_who_reads;
+    assert!(!said(&flow, &tv).iter().any(|t| t == longer));
     let _ = press(&mut flow, &tv, "More about this");
     assert!(drawn(&flow, &tv).iter().any(|d| d.0 == "Less about this"));
-    assert_eq!(drawn(&flow, &tv).len(), before);
+    assert!(said(&flow, &tv).iter().any(|t| t == longer));
     let _ = press(&mut flow, &tv, "Less about this");
     assert!(drawn(&flow, &tv).iter().any(|d| d.0 == "More about this"));
+    assert!(!said(&flow, &tv).iter().any(|t| t == longer));
 }
 
 /// Invariant: Your choices opens a page that needs a wallet only with one chosen, and the last page's Done ends the flow as finished.
@@ -832,4 +901,461 @@ fn the_last_page_locks_powers_off_and_starts_over() {
     ));
     let _ = press(&mut flow, &tv, "Start over");
     assert_eq!(flow.inner().at(), Step::Holding);
+}
+
+// ---- cards drawn with what the session holds ----
+
+/// What the session holds for these tests: three loaded keys and the savings wallet of the test
+/// kit, with whatever a test adds to it.
+struct Held {
+    keys: Keys,
+    wallets: Vec<WalletView>,
+    waiting: Vec<WaitingItem>,
+    held: Vec<(KeyId, Fingerprint)>,
+    inbox: Vec<session::FileView>,
+    name: Text,
+}
+
+impl session::Read for Held {
+    fn keys(&self) -> &Keys {
+        &self.keys
+    }
+    fn key(&self, id: KeyId) -> Option<session::KeyView<'_>> {
+        self.held
+            .iter()
+            .find(|(k, _)| *k == id)
+            .map(|(_, fingerprint)| session::KeyView {
+                fingerprint: *fingerprint,
+                name: &self.name,
+                held: true,
+                sample: false,
+                made_online: false,
+            })
+    }
+    fn wallets(&self) -> &[WalletView] {
+        &self.wallets
+    }
+    fn wallet(&self, id: WalletId) -> Option<&WalletView> {
+        self.wallets.iter().find(|w| w.id == id)
+    }
+    fn waiting(&self) -> &[WaitingItem] {
+        &self.waiting
+    }
+    fn inbox(&self) -> &[session::FileView] {
+        &self.inbox
+    }
+    fn outbox(&self) -> &[session::FileView] {
+        &[]
+    }
+    fn seeded(&self) -> bool {
+        false
+    }
+    fn edits(&self) -> faraday_kernel::Edits {
+        faraday_kernel::Edits::NONE
+    }
+}
+
+/// The three test seeds loaded on Mainnet. They are Faraday's published samples, so the session
+/// warns of them and holds their wallets' addresses back until the person answers.
+fn loaded_keys() -> Keys {
+    loaded_keys_on(Network::Mainnet)
+}
+
+fn loaded_keys_on(network: Network) -> Keys {
+    let c = test_compute();
+    let mut keys = Keys::on(network);
+    for seed in test_seeds() {
+        assert!(keys.add_words(c, seed.words, seed.name, None).is_ok());
+    }
+    keys
+}
+
+fn held_session() -> (Held, [Fingerprint; 3]) {
+    // No key is loaded: the wallet's keys are read from its own policy, and nothing is warned of.
+    let keys = Keys::on(Network::Mainnet);
+    let (wallet, fps) = wallet_of(&keys);
+    (
+        Held {
+            keys,
+            wallets: vec![wallet],
+            waiting: Vec::new(),
+            held: Vec::new(),
+            inbox: Vec::new(),
+            name: Text::of("key"),
+        },
+        fps,
+    )
+}
+
+fn savings_id() -> WalletId {
+    WalletId::minted(0)
+}
+
+/// The flow opened on What do you have? with the savings wallet in the session, then that wallet
+/// chosen: Check the money.
+fn at_check(cx: &Ctx<'_>) -> State {
+    let mut flow = <SpendBackup as Feature>::start(&mut Carried::empty(), cx).0;
+    let _ = press_in(&mut flow, cx, "Start");
+    let _ = send_in(&mut flow, cx, FlowMsg::Own(Own::Choose(savings_id())));
+    assert_eq!(flow.inner().at(), Step::Check);
+    flow
+}
+
+/// The receive and change addresses of the savings wallet, as the card would draw them.
+fn addresses_of(flow: &State) -> Vec<String> {
+    let lines = flow.inner().lines();
+    let lines = lines.unwrap_or_else(|| panic!("the wallet's addresses are listed"));
+    lines
+        .receive()
+        .iter()
+        .chain(lines.change())
+        .map(|t| t.as_str().to_owned())
+        .collect()
+}
+
+/// Invariant: Check the money lists a wallet's receive and change addresses and offers "Yes, my money shows" only for a wallet whose key does not wait on the published-words caution; for one that does, nothing is drawn and the forward press marks nothing checked.
+/// Regression: A wallet of a published seed on Mainnet had its addresses listed, which anyone can spend from, and "Yes" marked it checked.
+/// Owner: app
+#[test]
+fn check_the_money_draws_nothing_for_a_wallet_awaiting_the_published_words_caution() {
+    let tv = TestView::device();
+    let (mut held, _) = held_session();
+    {
+        let mut cx = tv.ctx();
+        cx.view.session = &held;
+        let flow = at_check(&cx);
+        let said = said_in(flow.inner(), &cx);
+        for a in addresses_of(&flow) {
+            assert!(said.contains(&a), "the first addresses are drawn");
+        }
+        assert!(said.iter().any(|t| t == EN.spend_backup_yes_my_money));
+    }
+    held.keys = loaded_keys();
+    assert!(held.keys.published_pending().is_some());
+    let mut cx = tv.ctx();
+    cx.view.session = &held;
+    let mut flow = at_check(&cx);
+    let said = said_in(flow.inner(), &cx);
+    assert_eq!(said, ["More about this"]);
+    let forward = send_in(&mut flow, &cx, FlowMsg::Forward);
+    assert!(forward.outs.is_empty());
+    assert_eq!(flow.inner().at(), Step::Check);
+}
+
+/// Invariant: Check the money draws the "Back up before you receive" line in place of the addresses of a wallet one of whose keys is held for its backup, and offers no "Yes, my money shows" for it.
+/// Regression: A wallet with a key made here and not yet backed up had its receive addresses listed and was marked checked.
+/// Owner: app
+#[test]
+fn check_the_money_hides_the_addresses_of_a_wallet_with_a_key_held_for_its_backup() {
+    let tv = TestView::device();
+    let (mut held, fps) = held_session();
+    held.waiting = vec![WaitingItem::Held(KeyId::minted(0))];
+    held.held = vec![(KeyId::minted(0), fps[1])];
+    let mut cx = tv.ctx();
+    cx.view.session = &held;
+    let mut flow = at_check(&cx);
+    let said = said_in(flow.inner(), &cx);
+    let warning = said
+        .iter()
+        .filter(|t| *t == EN.glance_back_up_before)
+        .count();
+    assert_eq!(warning, 2, "the receive and the change list each say it");
+    for a in addresses_of(&flow) {
+        assert!(!said.contains(&a));
+    }
+    assert!(!said.iter().any(|t| t == EN.spend_backup_yes_my_money));
+    let forward = send_in(&mut flow, &cx, FlowMsg::Forward);
+    assert!(forward.outs.is_empty());
+
+    // A key held that is none of the wallet's hides nothing.
+    held.held = vec![(KeyId::minted(0), Fingerprint([9; 4]))];
+    let mut cx = tv.ctx();
+    cx.view.session = &held;
+    let flow = at_check(&cx);
+    assert!(
+        said_in(flow.inner(), &cx)
+            .iter()
+            .any(|t| t == EN.spend_backup_yes_my_money)
+    );
+}
+
+/// Invariant: "Yes, my money shows" on Check the money marks the wallet checked and moves on.
+/// Regression: The forward press of the card sends nothing, so a wallet is never marked checked.
+/// Owner: app
+#[test]
+fn yes_my_money_shows_marks_the_wallet_checked() {
+    let tv = TestView::device();
+    let (held, _) = held_session();
+    let mut cx = tv.ctx();
+    cx.view.session = &held;
+    let mut flow = at_check(&cx);
+    let yes = press_in(&mut flow, &cx, EN.spend_backup_yes_my_money);
+    assert!(matches!(yes.outs.as_slice(), [Out::Checked(id)] if *id == savings_id()));
+    assert_eq!(flow.inner().at(), Step::Write);
+}
+
+fn stick() -> faraday_port::storage::StickInfo {
+    faraday_port::storage::StickInfo {
+        id: faraday_port::storage::StickId(Text::of("stick")),
+        label: Text::of("STICK"),
+        boot: false,
+        serial: None,
+        files: Vec::new(),
+        vaults: Vec::new(),
+        make: faraday_port::storage::StickMake::default(),
+    }
+}
+
+const COPY_FILES: &str = "Copy files in from a stick";
+
+/// Invariant: Copy files in from a stick is drawn refused with no stick in; with a stick and a secret held it is refused and a Lock button stands beside it, and with a stick and nothing held it asks for the stick.
+/// Regression: The stick's button was offered with no stick and with a key held, so the files of a stick were taken in with a secret in memory, which `main` refused until Lock.
+/// Owner: app
+#[test]
+fn copy_files_from_a_stick_waits_for_a_stick_and_for_a_lock() {
+    let none = TestView::device();
+    let mut flow = started(&none);
+    let _ = press(&mut flow, &none, "Start");
+    let d = drawn(&flow, &none);
+    assert_eq!(
+        d.iter().find(|d| d.0 == COPY_FILES).map(|d| d.2),
+        Some(false)
+    );
+    assert!(!d.iter().any(|d| d.0 == "Lock"));
+    let refused = press(&mut flow, &none, COPY_FILES);
+    assert!(refused.outs.is_empty() && refused.notes.len() == 1);
+
+    let held = TestView::device()
+        .with_sticks(vec![stick()])
+        .with_key(test_seeds()[0]);
+    let mut flow = started(&held);
+    let _ = press(&mut flow, &held, "Start");
+    let d = drawn(&flow, &held);
+    assert_eq!(
+        d.iter().find(|d| d.0 == COPY_FILES).map(|d| d.2),
+        Some(false)
+    );
+    assert!(d.iter().any(|d| d.0 == "Lock"));
+    let refused = press(&mut flow, &held, COPY_FILES);
+    assert!(refused.outs.is_empty() && refused.notes.len() == 1);
+    let lock = press(&mut flow, &held, "Lock");
+    assert!(matches!(lock.outs.as_slice(), [Out::Ask(Ask::Lock)]));
+
+    let clear = TestView::device().with_sticks(vec![stick()]);
+    let mut flow = started(&clear);
+    let _ = press(&mut flow, &clear, "Start");
+    let asked = press(&mut flow, &clear, COPY_FILES);
+    assert!(matches!(asked.outs.as_slice(), [Out::Ask(Ask::Stick)]));
+}
+
+/// Invariant: Bring's copy from a stick is refused with no stick or with a secret held, with Lock beside it where a stick is in, and asks for the stick otherwise.
+/// Regression: Bring offered the stick with a key held, as What do you have? did.
+/// Owner: app
+#[test]
+fn bring_copies_from_a_stick_only_with_a_stick_in_and_nothing_held() {
+    let at_bring = |tv: &TestView, keys: bool| {
+        let (mut held, _) = held_session();
+        if keys {
+            held.keys = loaded_keys();
+        }
+        let mut cx = tv.ctx();
+        cx.view.session = &held;
+        let mut flow = at_check(&cx);
+        let _ = send_in(&mut flow, &cx, FlowMsg::Open(Step::Bring));
+        let d = drawn_in(flow.inner(), &cx);
+        let copy = d.iter().find(|d| d.0 == COPY_FILES).map(|d| d.2);
+        let lock = d.iter().any(|d| d.0 == "Lock");
+        let pressed = press_in(&mut flow, &cx, COPY_FILES);
+        (copy, lock, pressed.outs.len(), pressed.notes.len())
+    };
+    let with_stick = TestView::device().with_sticks(vec![stick()]);
+    // No stick: refused with its words, no Lock.
+    assert_eq!(
+        at_bring(&TestView::device(), false),
+        (Some(false), false, 0, 1)
+    );
+    // A stick and keys held: refused, Lock beside.
+    assert_eq!(at_bring(&with_stick, true), (Some(false), true, 0, 1));
+    // A stick and nothing held: the press asks for the stick.
+    assert_eq!(at_bring(&with_stick, false), (Some(true), false, 1, 0));
+}
+
+/// Presses the button the bare state draws with this label: its effects, or `None` where the card
+/// draws it refused.
+fn press_state(s: &mut SpendBackup, cx: &Ctx<'_>, label: &str) -> Option<Seen<Msg, Out>> {
+    let (_, press, offered) = drawn_in(s, cx)
+        .into_iter()
+        .find(|(l, _, _)| l == label)
+        .unwrap_or_else(|| panic!("the card draws no {label} to press"));
+    if !offered {
+        return None;
+    }
+    let FlowPress::Own(press) = press else {
+        panic!("{label} is a press of the card");
+    };
+    let own = Own::from(press);
+    assert!(StepFlow::refuses(s, &own, &cx.view).is_none());
+    Some(seen(StepFlow::own(s, own, cx)))
+}
+
+fn typed_wallet(id: u32, held: &mut Held) -> WalletId {
+    let (mut wallet, _) = wallet_of(&held.keys);
+    wallet.id = WalletId::minted(id);
+    wallet.source = WalletSource::TypedSeeds;
+    held.wallets.push(wallet);
+    WalletId::minted(id)
+}
+
+/// Invariant: A transaction waiting in the session for the wallet is not a spend under way: opened from the wallet's card, the walk stops on Write, where the transaction is brought in, and does not go past it to Put everything away.
+/// Regression: A waiting PSBT counted as a spend, so Bring and Write read as done and the card opened on the last page.
+/// Owner: app
+#[test]
+fn a_psbt_waiting_for_the_wallet_is_not_a_spend_under_way() {
+    let tv = TestView::device();
+    let (mut held, _) = held_session();
+    held.wallets[0].checked = true;
+    held.waiting = vec![WaitingItem::Psbt(savings_id())];
+    let mut cx = tv.ctx();
+    cx.view.session = &held;
+    let mut flow = <SpendBackup as Feature>::start(&mut Carried::empty(), &cx).0;
+    let _ = send_in(
+        &mut flow,
+        &cx,
+        FlowMsg::Own(Own::Begin { from: savings_id() }),
+    );
+    assert!(flow.inner().from_card());
+    assert_eq!(flow.inner().at(), Step::Write);
+}
+
+/// Invariant: That's everything on one seed that came in makes the guess from that seed, and every later way is made from it, though other keys have come into the session since.
+/// Regression: The guess recorded no key, so the next way was made from whichever key came last.
+/// Owner: app
+#[test]
+fn that_s_everything_carries_the_seed_through_the_guess() {
+    let tv = TestView::device();
+    let (mut held, fps) = held_session();
+    held.keys = loaded_keys_on(Network::Testnet);
+    let mut s = SpendBackup::new();
+    s.came_in(Came::Seed(fps[0]));
+    SpendBackup::card(&mut s, Page::Holding);
+    let mut cx = tv.ctx();
+    cx.view.session = &held;
+    let first = press_state(&mut s, &cx, EN.spend_backup_that_s_everything);
+    let want = way(Kind::NativeSegwit, false);
+    assert!(matches!(
+        first.as_ref().map(|f| f.outs.as_slice()),
+        Some([Out::Remake(w, Some(fp))]) if *w == want && *fp == fps[0]
+    ));
+    assert_eq!(s.guess_key(), Some(fps[0]));
+
+    // The made wallet is chosen, and two more keys are loaded before No money shows.
+    let id = typed_wallet(1, &mut held);
+    s.choose(id);
+    SpendBackup::card(&mut s, Page::Check);
+    held.keys = loaded_keys_on(Network::Testnet);
+    let mut cx = tv.ctx();
+    cx.view.session = &held;
+    assert!(
+        press_state(&mut s, &cx, EN.spend_backup_no_money_shows).is_some_and(|f| f.outs.is_empty())
+    );
+    let next = press_state(&mut s, &cx, EN.spend_backup_no_button);
+    assert!(matches!(
+        next.as_ref().map(|f| f.outs.as_slice()),
+        Some([Out::Remake(w, Some(fp))]) if *w == way(Kind::Taproot, false) && *fp == fps[0]
+    ));
+}
+
+/// Invariant: No money on the same wallet takes the addresses back to the first three on each chain, though five more were asked for before.
+/// Regression: The list was only ever extended, so the card kept every address shown after the count had been reset.
+/// Owner: app
+#[test]
+fn no_money_takes_the_address_list_back_to_three() {
+    let tv = TestView::device();
+    let (mut held, _) = held_session();
+    let id = typed_wallet(1, &mut held);
+    let mut s = SpendBackup::new();
+    s.guess_start(Guess::several(Kind::Multi));
+    s.choose(id);
+    SpendBackup::card(&mut s, Page::Check);
+    let mut cx = tv.ctx();
+    cx.view.session = &held;
+    let facts = |s: &SpendBackup| {
+        with_show(|show| {
+            ShowFlow::card(s, &cx.view, show)
+                .0
+                .iter()
+                .filter(|b| matches!(b, Block::Fact { mono: true, .. }))
+                .count()
+        })
+    };
+    assert!(press_state(&mut s, &cx, EN.spend_backup_show_more_addresses).is_some());
+    assert!(press_state(&mut s, &cx, EN.spend_backup_show_more_addresses).is_some());
+    assert_eq!(facts(&s), 26);
+    assert!(matches!(
+        press_state(&mut s, &cx, EN.spend_backup_no_money_shows)
+            .as_ref()
+            .map(|f| f.outs.as_slice()),
+        Some([Out::Remake(..)])
+    ));
+    assert_eq!(s.wallet(), Some(id));
+    assert_eq!(facts(&s), 6);
+}
+
+/// Invariant: What do you have? lists the wallets the session holds, each with how many of its keys are here, and a press on one chooses it and opens Check the money.
+/// Regression: The wallets of the session were not drawn on the card, or choosing one left the person on What do you have?.
+/// Owner: app
+#[test]
+fn what_do_you_have_lists_the_wallets_and_choosing_one_opens_check_the_money() {
+    let tv = TestView::device();
+    let (mut held, _) = held_session();
+    held.keys = loaded_keys();
+    let mut cx = tv.ctx();
+    cx.view.session = &held;
+    let mut flow = <SpendBackup as Feature>::start(&mut Carried::empty(), &cx).0;
+    let _ = press_in(&mut flow, &cx, "Start");
+    let rows = rows_in(flow.inner(), &cx);
+    let [(_, supporting, Some(press))] = rows.as_slice() else {
+        panic!("one wallet, offered");
+    };
+    assert!(supporting.contains("3 of 3 keys here"), "{supporting}");
+    let _ = seen(route::<SpendBackup>(&mut flow, press.clone().into(), &cx));
+    assert_eq!(flow.inner().wallet(), Some(savings_id()));
+    assert_eq!(flow.inner().at(), Step::Check);
+}
+
+/// Invariant: Bring lists the PSBTs in Files, and only them, each to use, and a press on one asks to sign it.
+/// Regression: A file of another kind was listed as a transaction, or the row's press asked for nothing.
+/// Owner: app
+#[test]
+fn bring_lists_the_psbts_in_files_and_a_press_uses_one() {
+    let tv = TestView::device();
+    let (mut held, _) = held_session();
+    for (n, (name, kind)) in [
+        ("pay.psbt", session::FileKind::Psbt),
+        ("notes", session::FileKind::Sheet),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        held.inbox.push(session::FileView {
+            id: FileId::minted(u32::try_from(n).unwrap_or(0)),
+            name: Text::of(name),
+            kind,
+            secret: false,
+        });
+    }
+    let mut cx = tv.ctx();
+    cx.view.session = &held;
+    let mut flow = at_check(&cx);
+    let _ = send_in(&mut flow, &cx, FlowMsg::Open(Step::Bring));
+    let rows = rows_in(flow.inner(), &cx);
+    let [(name, supporting, Some(press))] = rows.as_slice() else {
+        panic!("one PSBT, offered");
+    };
+    assert_eq!(
+        (name.as_str(), supporting.as_str()),
+        ("pay.psbt", EN.spend_backup_use_this_one)
+    );
+    let used = seen(route::<SpendBackup>(&mut flow, press.clone().into(), &cx));
+    assert!(matches!(used.outs.as_slice(), [Out::UsePsbt(id)] if *id == FileId::minted(0)));
 }

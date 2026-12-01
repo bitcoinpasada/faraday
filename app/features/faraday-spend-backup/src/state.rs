@@ -239,6 +239,12 @@ impl SpendBackup {
         self.no_description
     }
 
+    /// The seed a one-key guess is made from.
+    #[must_use]
+    pub fn guess_key(&self) -> Option<Fingerprint> {
+        self.guess.as_ref().and_then(Guess::key)
+    }
+
     /// The guessed wallet's ways, and the one tried now: only while the wallet chosen is the one
     /// guessed from seeds alone.
     #[must_use]
@@ -369,7 +375,7 @@ impl SpendBackup {
     }
 
     /// That's everything: one seed opens as a single-key wallet, guessed from now on.
-    pub fn everything_pressed(&mut self, key: Option<faraday_kernel::KeyId>) {
+    pub fn everything_pressed(&mut self, key: Option<Fingerprint>) {
         self.error = None;
         self.everything = true;
         self.guess = Some(Guess::single(key));
@@ -621,7 +627,9 @@ impl SpendBackup {
         if self.from_card && !a.ready {
             self.from_card = false;
         }
-        if self.guess.is_some() && !a.guessed {
+        // A guess is of the wallet it made: gone with it. One begun by That's everything has no
+        // wallet yet, and waits for the one made from its key.
+        if self.guess.is_some() && self.wallet.is_some() && !a.guessed {
             self.guess = None;
         }
         let open = match self.open {
@@ -644,6 +652,7 @@ impl SpendBackup {
     /// The wallet chosen is gone from the session.
     pub fn drop_wallet(&mut self) {
         self.wallet = None;
+        self.guess = None;
     }
 
     /// Done with the open page: closed, and the next one that is not done opens.
@@ -677,6 +686,7 @@ impl SpendBackup {
             },
         };
         for (change, list) in [(false, &mut lines.receive), (true, &mut lines.change)] {
+            list.truncate(want);
             while list.len() < want {
                 let Ok(index) = u32::try_from(list.len()) else {
                     break;

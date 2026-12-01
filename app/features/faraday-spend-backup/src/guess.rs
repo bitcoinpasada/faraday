@@ -1,7 +1,8 @@
 //! A wallet worked out from seeds alone, and the kinds tried on Check the money (`main`'s
 //! `Guess`, `guess_way`, `guess_total`, `spend_backup_no_money`, `spend_backup_guess_step`).
 
-use faraday_kernel::{KeyId, Public};
+use faraday_bip::keys::Fingerprint;
+use faraday_kernel::Public;
 
 /// The kinds a guessed wallet is made as.
 #[derive(Public, Copy, PartialEq, Eq)]
@@ -59,7 +60,7 @@ pub struct Guess {
     /// Several keys: the multisig kinds, else the single-key ways.
     multi: bool,
     /// A single-key guess: the key it was made from. Its other kinds are made from this key only.
-    key: Option<KeyId>,
+    key: Option<Fingerprint>,
     /// Several keys: the place in the multisig kinds of the one the seeds were shaped as, tried
     /// first.
     first: usize,
@@ -89,7 +90,7 @@ impl Guess {
 
     /// A guess of one key.
     #[must_use]
-    pub fn single(key: Option<KeyId>) -> Guess {
+    pub fn single(key: Option<Fingerprint>) -> Guess {
         Guess {
             key,
             ..Guess::default()
@@ -103,7 +104,7 @@ impl Guess {
 
     /// The key a single-key guess was made from.
     #[must_use]
-    pub fn key(&self) -> Option<KeyId> {
+    pub fn key(&self) -> Option<Fingerprint> {
         self.key
     }
 

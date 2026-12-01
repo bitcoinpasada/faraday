@@ -96,8 +96,9 @@ pub enum Out {
     Rebuild,
     /// Sign the PSBT in this file of Files.
     UsePsbt(FileId),
-    /// Make the wallet again as this way of the guess, from the seeds.
-    Remake(GuessWay),
+    /// Make the wallet again as this way of the guess, from the seeds; a guess of one key says
+    /// which: the fingerprint of the seed it began from.
+    Remake(GuessWay, Option<Fingerprint>),
     /// The wallet is checked this power-on: "Yes, my money shows".
     Checked(WalletId),
     /// Show the wallet as a QR code.

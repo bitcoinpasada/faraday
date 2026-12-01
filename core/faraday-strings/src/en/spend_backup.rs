@@ -6,6 +6,8 @@ macro_rules! words_spend_backup {
             [$($rest)*]
             $($acc)*
     // ----- spend_backup (faraday-core/src/spend_backup/mod.rs) -----
+    /// Text in the map's stops. `{}`: where the stop is done, what it is.
+    spend_backup_place_and_stop: "{} · {}",
     /// Text in `Answer::Wallet`: Your choices' line of What do you have? once a wallet is open.
     spend_backup_wallet_open: "Wallet open",
     /// Text in `WORDS_SOURCE`.

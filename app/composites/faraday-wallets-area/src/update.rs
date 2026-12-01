@@ -561,7 +561,7 @@ fn spend_backup_out(out: faraday_spend_backup::Out) -> Route<Msg, Out> {
         | S::UseFile(_)
         | S::Rebuild
         | S::UsePsbt(_)
-        | S::Remake(_)
+        | S::Remake(..)
         | S::Checked(_)
         | S::ShowWallet(_) => Route::Drop,
     }

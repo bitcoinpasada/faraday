@@ -1,12 +1,13 @@
+use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::{self, WalletView};
 use faraday_kernel::shared::Changed;
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Public, StepFlow, Steps, View, Width,
 };
 
-use crate::around::Around;
+use crate::around::{Around, Withheld, withheld};
 use crate::slots::{held_toward_quorum, slots};
-use crate::tab::{Open, Page};
+use crate::tab::{Came, Open, Page};
 use crate::{Ask, GuessWay, Out, Own, SpendBackup, Stepped};
 
 /// The flow's steps, in order: the tab's pages (`main`'s `page`), Starting from the stick being
@@ -69,6 +70,10 @@ pub enum Refusal {
     /// Keys load only with the self-test passed and no stick in the way: Type the words and Add
     /// its passphrase wait.
     KeysMayNotLoad,
+    /// No stick is plugged in to copy from.
+    NoStick,
+    /// A secret is held or a vault is open: Faraday asks to lock before a stick goes in.
+    LockFirst,
 }
 
 /// The value an answered step shows in Your choices.
@@ -116,10 +121,25 @@ impl SpendBackup {
         self.list(cx.compute, wallet.as_ref().map(|(id, p, n)| (*id, p, *n)));
     }
 
+    /// The one seed that came in and is still held, when exactly one is: That's everything's key.
+    fn seed_held(&self, view: &View<'_>) -> Option<Fingerprint> {
+        let mut held = self.came().iter().filter_map(|c| match c {
+            Came::Seed(fp) if view.session.keys().find(*fp).is_some() => Some(*fp),
+            Came::Seed(_) | Came::File(_) => None,
+        });
+        match (held.next(), held.next()) {
+            (Some(fp), None) => Some(fp),
+            _ => None,
+        }
+    }
+
     /// What the guess asks of the wallets: the wallet made again as the next way.
     fn remake(&self, stepped: Option<Stepped>) -> FlowFx<SpendBackup> {
         match stepped {
-            Some(Stepped::Way(way)) => FlowFx::<SpendBackup>::none().out(Out::Remake(way)),
+            Some(Stepped::Way(way)) => {
+                let key = self.guess_key();
+                FlowFx::<SpendBackup>::none().out(Out::Remake(way, key))
+            }
             Some(Stepped::Done | Stepped::Asking) | None => FlowFx::<SpendBackup>::none(),
         }
     }
@@ -208,6 +228,15 @@ impl StepFlow for SpendBackup {
             Page::Map | Page::Check | Page::Write | Page::Bring => {}
         }
         let a = self.around(&cx.view);
+        // A wallet whose addresses are held back shows no money to say yes to.
+        if page == Page::Check
+            && !self.from_card()
+            && self
+                .chosen(&cx.view)
+                .is_some_and(|w| withheld(w, &cx.view) != Withheld::No)
+        {
+            return Ok(FlowFx::<SpendBackup>::none());
+        }
         // "Yes, my money shows": this wallet is checked this power-on. "It is loaded" says less.
         let checked = (page == Page::Check && !self.from_card())
             .then(|| self.wallet())
@@ -270,13 +299,17 @@ impl StepFlow for SpendBackup {
                 fx
             }
             Own::Everything => {
-                // The session's view holds no handle for a key by its fingerprint.
-                let key = None;
+                // That's everything is drawn only with one seed of the envelope still held: its
+                // fingerprint is the key every way of the guess is made from.
+                let key = self.seed_held(&cx.view);
                 self.everything_pressed(key);
-                fx.out(Out::Remake(GuessWay {
-                    kind: crate::Kind::NativeSegwit,
-                    passphrase: false,
-                }))
+                fx.out(Out::Remake(
+                    GuessWay {
+                        kind: crate::Kind::NativeSegwit,
+                        passphrase: false,
+                    },
+                    key,
+                ))
             }
             Own::NoDescription => {
                 self.no_description_pressed();
@@ -359,6 +392,7 @@ impl StepFlow for SpendBackup {
                 Some(Refusal::KeyNotTaken)
             }
             Own::TypeWords if !view.facts.may_load_keys() => Some(Refusal::KeysMayNotLoad),
+            Own::Stick => stick_refusal(view),
             Own::Begin { .. }
             | Own::Scan
             | Own::ScanPsbt
@@ -376,7 +410,6 @@ impl StepFlow for SpendBackup {
             | Own::UseFile(_)
             | Own::Rebuild
             | Own::UsePsbt(_)
-            | Own::Stick
             | Own::Lock
             | Own::ShowWallet
             | Own::StartOver
@@ -397,4 +430,15 @@ pub fn needed(w: &WalletView) -> (usize, bool) {
         Some((m, _)) => (m, true),
         None => (1, false),
     }
+}
+
+/// Why a stick's files cannot be copied now (`main`'s `stick_row`): no stick is in, or something
+/// secret is held or a vault is open and the lock comes first.
+fn stick_refusal(view: &View<'_>) -> Option<Refusal> {
+    let sticks = &view.facts.sticks;
+    if !(sticks.attached || !sticks.listed.is_empty()) {
+        return Some(Refusal::NoStick);
+    }
+    (view.session.keys().holds_secret() || view.vaults.current().is_some())
+        .then_some(Refusal::LockFirst)
 }

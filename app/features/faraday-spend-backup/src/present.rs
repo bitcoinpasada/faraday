@@ -1,14 +1,14 @@
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View};
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::{ButtonModel, Offered, RowModel, Shown, Style};
+use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, RowModel, Shown, Style};
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
 use crate::Lines;
 use crate::Refusal;
-use crate::around::{Around, strays};
+use crate::around::{Around, Withheld, strays, withheld};
 use crate::{Answer, Came, Kind, Own, Page, Press, Question, SpendBackup, Step, slots};
 
 impl faraday_kernel::Worded for Refusal {
@@ -17,6 +17,14 @@ impl faraday_kernel::Worded for Refusal {
         match self {
             Refusal::NotASeed => Line::Fixed(s.spend_backup_not_a_seedqr),
             Refusal::KeyNotTaken => Line::Fixed(s.seeds_not_taken),
+            Refusal::NoStick => Line::Filled(Text::fill(
+                s.spend_backup_plug_medium,
+                &[s.medium_card_or_stick_inline],
+            )),
+            Refusal::LockFirst => Line::Filled(Text::fill(
+                s.spend_backup_faraday_asks,
+                &[s.medium_a_card_or_stick_inline],
+            )),
             Refusal::KeysMayNotLoad => Line::Filled(Text::fill(
                 s.act_remove_the_first,
                 &[s.medium_card_or_stick_inline],
@@ -54,6 +62,14 @@ fn button<'s>(
         chosen: false,
         icon: None,
     }
+}
+
+/// Where an address would be, while a key of the wallet waits for its backup.
+fn back_up_first<'s>(s: &'s Strings) -> Block<'s, Pressed> {
+    Block::Caution(CautionModel {
+        text: Shown::plain(s.glance_back_up_before),
+        size: CautionSize::Body,
+    })
 }
 
 /// A button that moves on: the flow's Forward.
@@ -285,7 +301,10 @@ impl SpendBackup {
         for ((head, what), place) in stops.into_iter().zip(places) {
             blocks.push(Block::Fact {
                 label: Shown::plain(head),
-                value: Shown::made(Text::fill("{} · {}", &[place, what.as_str()])),
+                value: Shown::made(Text::fill(
+                    s.spend_backup_place_and_stop,
+                    &[place, what.as_str()],
+                )),
                 mono: false,
             });
         }
@@ -343,16 +362,12 @@ impl SpendBackup {
                     icon: None,
                 });
             }
-            ways.push(ButtonModel {
-                label: Shown::made(Text::fill(
-                    s.spend_backup_copy_files_button,
-                    &[a_noun(s, view)],
-                )),
-                style: Style::Outlined,
-                offered: Offered::Yes(FlowPress::Own(Press::Stick)),
-                chosen: false,
-                icon: None,
-            });
+            self.stick_ways(
+                &mut ways,
+                view,
+                Text::fill(s.spend_backup_copy_files_button, &[a_noun(s, view)]),
+                s,
+            );
         }
         blocks.push(Block::Buttons(ways));
         blocks.push(Block::Buttons(vec![button(
@@ -596,7 +611,9 @@ impl SpendBackup {
                 ),
             ]));
             blocks.push(say(s.spend_backup_receive_address));
-            if let Some(first) = Lines::first_receive(self.lines()) {
+            if withheld(wallet, view) == Withheld::Held {
+                blocks.push(back_up_first(s));
+            } else if let Some(first) = Lines::first_receive(self.lines()) {
                 blocks.push(Block::Fact {
                     label: Shown::plain(s.spend_backup_receive),
                     value: Shown::made(Text::of(first.as_str())),
@@ -607,6 +624,11 @@ impl SpendBackup {
                 s.spend_backup_it_is_loaded,
                 Style::Filled,
             )]));
+            return blocks;
+        }
+        // Nothing of a wallet whose key waits on the published-words caution.
+        let hold = withheld(wallet, view);
+        if hold == Withheld::Caution {
             return blocks;
         }
         let standing = Around::of(self, view).standing();
@@ -686,6 +708,10 @@ impl SpendBackup {
                 (s.spend_backup_change, lines.change()),
             ] {
                 blocks.push(say(head));
+                if hold == Withheld::Held {
+                    blocks.push(back_up_first(s));
+                    continue;
+                }
                 for a in list {
                     blocks.push(Block::Fact {
                         label: Shown::plain(""),
@@ -714,9 +740,11 @@ impl SpendBackup {
                 Press::NoMoney,
             ));
         }
-        left.push(forward(s.spend_backup_yes_my_money, Style::Filled));
+        // Money that cannot be looked for is not said to show.
+        if hold == Withheld::No {
+            left.push(forward(s.spend_backup_yes_my_money, Style::Filled));
+        }
         blocks.push(Block::Buttons(left));
-        let _ = wallet;
         blocks
     }
 
@@ -731,6 +759,39 @@ impl SpendBackup {
                 Style::Filled,
             )]),
         ]
+    }
+
+    /// The stick's button, gated by the flow's own refusal, and beside it Lock where Faraday asks to
+    /// lock first.
+    fn stick_ways<'s>(
+        &self,
+        ways: &mut Vec<ButtonModel<'s, Pressed>>,
+        view: &View<'s>,
+        label: Text,
+        s: &'s Strings,
+    ) {
+        let press = Press::Stick;
+        let refusal = <SpendBackup as StepFlow>::refuses(self, &Own::from(press.clone()), view);
+        let offered = match &refusal {
+            None => Offered::Yes(FlowPress::Own(press.clone())),
+            Some(why) => Offered::Refused(FlowPress::Own(press), faraday_present::refused(why)),
+        };
+        ways.push(ButtonModel {
+            label: Shown::made(label),
+            style: Style::Outlined,
+            offered,
+            chosen: false,
+            icon: None,
+        });
+        if refusal == Some(Refusal::LockFirst) {
+            ways.push(button(
+                self,
+                view,
+                s.spend_backup_lock,
+                Style::Outlined,
+                Press::Lock,
+            ));
+        }
     }
 
     /// Bring the transaction: scan it, copy it in, or one already in Files.
@@ -755,20 +816,19 @@ impl SpendBackup {
                 Press::Sample,
             ));
         }
-        ways.push(ButtonModel {
-            label: Shown::made(Text::fill(
+        self.stick_ways(
+            &mut ways,
+            view,
+            Text::fill(
                 if self.from_card() {
                     s.spend_backup_on_medium
                 } else {
                     s.spend_backup_copy_psbt_button
                 },
                 &[a_noun(s, view)],
-            )),
-            style: Style::Outlined,
-            offered: Offered::Yes(FlowPress::Own(Press::Stick)),
-            chosen: false,
-            icon: None,
-        });
+            ),
+            s,
+        );
         let mut blocks = vec![Block::Buttons(ways)];
         let files: Vec<_> = view
             .session

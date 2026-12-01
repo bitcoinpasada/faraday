@@ -3,8 +3,8 @@
 //! view.
 
 use faraday_bip::keys::Fingerprint;
+use faraday_kernel::View;
 use faraday_kernel::session::{WaitingItem, WalletSource, WalletView};
-use faraday_kernel::{View, WalletId};
 
 use crate::slots::{Found, found, slots};
 use crate::state::{Asked, SpendBackup, Standing};
@@ -17,7 +17,7 @@ pub struct Around {
     pub ready: bool,
     /// The chosen wallet is checked this power-on.
     pub checked: bool,
-    /// A transaction to sign waits for the chosen wallet.
+    /// A spend is open from the chosen wallet.
     pub spend: bool,
     /// The chosen wallet came from a description (not typed words or seeds).
     pub described: bool,
@@ -33,12 +33,6 @@ impl Around {
     #[must_use]
     pub fn of(state: &SpendBackup, view: &View<'_>) -> Around {
         let chosen = state.wallet().and_then(|id| view.session.wallet(id));
-        let waiting = |id: WalletId| {
-            view.session
-                .waiting()
-                .iter()
-                .any(|w| matches!(w, WaitingItem::Psbt(p) if *p == id))
-        };
         let seeds_here = state
             .came()
             .iter()
@@ -50,7 +44,9 @@ impl Around {
         Around {
             ready: chosen.is_some(),
             checked: chosen.is_some_and(|w| w.checked),
-            spend: chosen.is_some_and(|w| waiting(w.id)),
+            // No spend is open in what the view shows: `faraday-spend` publishes it. A PSBT that
+            // waits is not one under way (`main` read `wallets.spend()`).
+            spend: false,
             described: chosen.is_some_and(|w| !typed(w)),
             guessed: chosen.is_some_and(typed),
             wallets: !view.session.wallets().is_empty(),
@@ -110,4 +106,35 @@ pub fn strays(state: &SpendBackup, view: &View<'_>) -> Vec<Fingerprint> {
         .filter(|fp| view.session.keys().find(*fp).is_some())
         .filter(|fp| found(&slots, *fp) == Found::None)
         .collect()
+}
+
+/// Whether a wallet's addresses may be listed (`main`'s `awaits_caution`, `receive_held_on`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Withheld {
+    /// Nothing holds them back.
+    No,
+    /// One of the wallet's keys waits on the published-words caution: nothing is drawn.
+    Caution,
+    /// One of the wallet's keys is held until its backup is written: the rows say to back up
+    /// first.
+    Held,
+}
+
+/// What holds back the addresses of `wallet`, if anything: the caution first.
+#[must_use]
+pub fn withheld(wallet: &WalletView, view: &View<'_>) -> Withheld {
+    let keys = view.session.keys();
+    let slots = slots(wallet, keys);
+    let has = |fp: Fingerprint| slots.iter().any(|s| s.fingerprint == Some(fp));
+    if keys.published_pending().is_some_and(has) {
+        return Withheld::Caution;
+    }
+    let held = view.session.waiting().iter().any(|w| match w {
+        WaitingItem::Held(id) => view
+            .session
+            .key(*id)
+            .is_some_and(|k| k.held && has(k.fingerprint)),
+        WaitingItem::Psbt(_) => false,
+    });
+    if held { Withheld::Held } else { Withheld::No }
 }
