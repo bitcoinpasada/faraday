@@ -12,6 +12,8 @@ macro_rules! words_sweep {
     catalog_sweep_key_line: "A paper wallet's or a WIF key's coins, to your wallet",
     /// The Sweep sheet's field label.
     sweep_field: "Private key (WIF)",
+    /// The Sweep sheet's button that opens its scanner, for the key and then the PSBT.
+    sweep_scan: "Scan",
     /// The Sweep sheet's button that reads the key typed.
     sweep_use: "Use this key",
     /// The Sweep sheet's way out, which wipes the key.

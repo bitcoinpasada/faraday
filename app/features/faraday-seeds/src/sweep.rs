@@ -113,6 +113,8 @@ pub struct Sheet {
     pub(crate) typing: bool,
     /// The key being swept, in a store of the sheet's own.
     pub(crate) keys: Keys,
+    /// The sheet's Scan asked and has no answer yet: a code for the sweep arrives only then.
+    pub(crate) scanning: bool,
     pub(crate) problem: Option<Problem>,
     pub(crate) review: Option<Review>,
     pub(crate) signed: Option<Signed>,
@@ -126,6 +128,7 @@ impl Sheet {
             typed: SecretText::new(),
             typing: true,
             keys: Keys::on(network),
+            scanning: false,
             problem: None,
             review: None,
             signed: None,
@@ -157,6 +160,12 @@ impl Sheet {
     #[must_use]
     pub fn typed_count(&self) -> usize {
         self.typed.as_str().chars().count()
+    }
+
+    /// Whether the sheet's scanner is asked and waits for a code.
+    #[must_use]
+    pub fn scanning(&self) -> bool {
+        self.scanning
     }
 
     /// Typing goes to the field.
