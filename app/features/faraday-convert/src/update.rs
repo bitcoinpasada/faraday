@@ -1,5 +1,5 @@
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::session::{self, Draw, NoRandomness};
+use faraday_kernel::session::{self, AezeedRefusal, Draw, ForgetAezeed, NoRandomness, ReadAezeed};
 use faraday_kernel::shared::Changed;
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, Gate, Notice, Public, StepFlow,
@@ -14,6 +14,7 @@ use crate::state::Failed;
 use crate::target::{ROWS, Slip, TAKE_MAX, Target, slip_after, slip_fits, slip_need};
 use crate::value::{Eye, Typed, WORDS, copy_is};
 use crate::{Convert, Out, Own, Press};
+use faraday_text::secret::SecretText;
 
 /// The flow's steps, in order: Settings only where the target pressed has any.
 #[derive(Public, Copy, PartialEq, Eq)]
@@ -60,9 +61,23 @@ pub enum Answer {
 }
 
 /// What the flow tells with a note: nothing else changes.
-#[derive(Public, Copy, PartialEq, Eq)]
+#[derive(Public, PartialEq, Eq)]
 pub enum Said {
     NoRandomness,
+    /// An aezeed read held nothing.
+    Aezeed(NoAezeed),
+}
+
+/// Why an aezeed read held nothing, as the entry words it.
+#[derive(Public, PartialEq, Eq)]
+pub enum NoAezeed {
+    /// The words typed are not 24 (their number).
+    Count(usize),
+    /// The word at this place, from 1, is not on the list.
+    NotInList(usize),
+    /// The keys' own words: a stick attached, not an aezeed for this passphrase, a published
+    /// sample node or a node that is a wallet's.
+    Refused(Text),
 }
 
 /// The gate Show is asked under: the device check answers it before the value shows.
@@ -84,17 +99,39 @@ fn row_for(c: &Convert, view: &View<'_>, place: u8) -> Option<Target> {
     key_for(c, view, target).map(|_| target)
 }
 
+/// The place and facts of the source chosen, if it is still there: the aezeed the session holds
+/// (`Keys::AEZEED_SOURCE`), or the loaded key of the fingerprint.
+fn source_of<'k>(
+    c: &Convert,
+    keys: &'k faraday_keys::Keys,
+) -> Option<(usize, &'k faraday_keys::KeyInfo)> {
+    let i = if c.aezeed {
+        faraday_keys::Keys::AEZEED_SOURCE
+    } else {
+        keys.position_of(c.key?.0)?
+    };
+    let info = keys.source_info(i)?;
+    (!c.aezeed || Some(info.fingerprint) == c.key).then_some((i, info))
+}
+
 /// The place of the key chosen, if `target` is a row that applies to it.
 fn key_for(c: &Convert, view: &View<'_>, target: Target) -> Option<usize> {
     let keys = view.session.keys();
-    let i = keys.position_of(c.key?.0)?;
-    let info = keys.info(i)?;
+    let (i, info) = source_of(c, keys)?;
     ROWS.iter()
         .any(|r| r.target() == Some(target) && r.applies(info))
         .then_some(i)
 }
 
 impl Convert {
+    /// The place and facts of the source chosen, if it is still there.
+    pub(crate) fn source<'k>(
+        &self,
+        keys: &'k faraday_keys::Keys,
+    ) -> Option<(usize, &'k faraday_keys::KeyInfo)> {
+        source_of(self, keys)
+    }
+
     fn order(&self) -> Vec<Step> {
         let mut order = vec![Step::From, Step::To];
         if self.settings && self.target.is_some() {
@@ -135,6 +172,7 @@ impl Convert {
     /// Chooses `key`, and To opens. Another key starts a SLIP-39 shape afresh.
     fn choose(&mut self, key: Fingerprint) {
         self.drop_result(false);
+        self.aezeed = false;
         if self.key != Some(key) {
             self.slip_t = 1;
             self.slip = vec![(2, 3)];
@@ -142,6 +180,62 @@ impl Convert {
         self.key = Some(key);
         self.done[Step::From.index()] = true;
         self.at = Step::To;
+    }
+
+    /// The aezeed the session now holds, whose seed has fingerprint `key`, is the source, and To
+    /// opens.
+    fn choose_aezeed(&mut self, key: Fingerprint) {
+        self.choose(key);
+        self.aezeed = true;
+        self.owed = true;
+    }
+
+    /// The session is told to drop the aezeed it holds, if this flow holds or asked for one.
+    fn forget_aezeed(&mut self) -> FlowFx<Convert> {
+        if self.owed || self.aezeed || self.reading.live() {
+            self.owed = false;
+            FlowFx::<Convert>::none().change(ForgetAezeed, 0u8, |_, ()| {
+                faraday_kernel::FlowMsg::Own(Own::Forgot)
+            })
+        } else {
+            FlowFx::<Convert>::none()
+        }
+    }
+
+    /// The typed aezeed words and passphrase are given to the session to read and hold. A read
+    /// still out is answered by the session as stopped and its ticket no longer counts.
+    fn read_aezeed(&mut self, words: SecretText, passphrase: SecretText) -> FlowFx<Convert> {
+        let ticket = self.reading.begin();
+        self.owed = true;
+        FlowFx::<Convert>::none().change(
+            ReadAezeed { words, passphrase },
+            ticket,
+            |ticket, answer| faraday_kernel::FlowMsg::Own(Own::Aezeed { ticket, answer }),
+        )
+    }
+
+    /// The session's answer to the read: the aezeed it holds is the source, or the note says why
+    /// none is.
+    fn aezeed_read(
+        &mut self,
+        ticket: Ticket,
+        answer: Result<Fingerprint, AezeedRefusal>,
+    ) -> FlowFx<Convert> {
+        let none = FlowFx::<Convert>::none();
+        if !self.reading.take(ticket) {
+            return none;
+        }
+        match answer {
+            Ok(fp) => {
+                self.choose_aezeed(fp);
+                none
+            }
+            Err(AezeedRefusal::Count(n)) => none.note(Said::Aezeed(NoAezeed::Count(n))),
+            Err(AezeedRefusal::NotInList(k)) => none.note(Said::Aezeed(NoAezeed::NotInList(k))),
+            Err(AezeedRefusal::Refused(why)) => none.note(Said::Aezeed(NoAezeed::Refused(why))),
+            // Said by the press that stopped it, or by a session that is moving.
+            Err(AezeedRefusal::Moving | AezeedRefusal::Stopped) => none,
+        }
     }
 
     pub(crate) fn groups_made(&self) -> Vec<u8> {
@@ -170,11 +264,8 @@ impl Convert {
     }
 
     fn seed_len(&self, view: &View<'_>) -> usize {
-        let keys = view.session.keys();
-        self.key
-            .and_then(|k| keys.position_of(k.0))
-            .and_then(|i| keys.info(i))
-            .and_then(|k| k.seed_len)
+        source_of(self, view.session.keys())
+            .and_then(|(_, k)| k.seed_len)
             .unwrap_or(32)
     }
 
@@ -300,7 +391,7 @@ impl Convert {
             return;
         };
         let keys = cx.view.session.keys();
-        let Some(info) = keys.info(i) else {
+        let Some(info) = keys.source_info(i) else {
             return;
         };
         let given = make::convert(keys, cx.compute, i, target, &self.shape(settings), random);
@@ -350,7 +441,9 @@ impl Convert {
         match p {
             Press::Key(fp) => {
                 if cx.view.session.keys().position_of(fp.0).is_some() {
+                    let forgot = self.forget_aezeed();
                     self.choose(fp);
+                    return forgot;
                 }
             }
             Press::OtherForms => self.other_forms = !self.other_forms,
@@ -430,15 +523,18 @@ impl Convert {
                 }
             }
             Press::Another => {
-                // Only a key still loaded is carried in.
-                let key = self
-                    .key
-                    .filter(|fp| cx.view.session.keys().position_of(fp.0).is_some());
+                // Only a key still loaded is carried in; an aezeed starts at From.
+                let forgot = self.forget_aezeed();
+                let key = self.key.filter(|fp| {
+                    !self.aezeed && cx.view.session.keys().position_of(fp.0).is_some()
+                });
                 self.reset(key);
+                return forgot;
             }
             Press::Done => {
+                let forgot = self.forget_aezeed();
                 self.reset(None);
-                return none().out(Out::Leave(Ending::Finished));
+                return forgot.out(Out::Leave(Ending::Finished));
             }
         }
         none()
@@ -448,8 +544,13 @@ impl Convert {
     fn reset(&mut self, key: Option<Fingerprint>) {
         let mut draw = core::mem::take(&mut self.draw);
         draw.forget();
+        let mut reading = core::mem::take(&mut self.reading);
+        reading.forget();
+        let owed = self.owed;
         *self = Convert::new(key);
         self.draw = draw;
+        self.reading = reading;
+        self.owed = owed;
     }
 }
 
@@ -553,8 +654,9 @@ impl StepFlow for Convert {
                 None => Err(Refusal::NoTarget),
             },
             Step::Result => {
+                let forgot = self.forget_aezeed();
                 self.reset(None);
-                Ok(FlowFx::<Convert>::none().out(Out::Leave(Ending::Finished)))
+                Ok(forgot.out(Out::Leave(Ending::Finished)))
             }
         }
     }
@@ -602,6 +704,9 @@ impl StepFlow for Convert {
                 FlowFx::<Convert>::none()
             }
             Own::Drew { ticket, answer } => self.drew(ticket, answer, cx),
+            Own::ReadAezeed { words, passphrase } => self.read_aezeed(words, passphrase),
+            Own::Aezeed { ticket, answer } => self.aezeed_read(ticket, answer),
+            Own::Forgot => FlowFx::<Convert>::none(),
             Own::Cleared(gate) => {
                 if self.revealing && gate == reveal() && self.at == Step::Result {
                     self.eye = Eye::Open(Text::new());
@@ -614,8 +719,12 @@ impl StepFlow for Convert {
     }
 
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Convert> {
+        let mut fx = FlowFx::<Convert>::none();
         match n {
-            Notice::Left => self.reset(None),
+            Notice::Left => {
+                fx = self.forget_aezeed();
+                self.reset(None);
+            }
             Notice::Hide | Notice::LockStopped => {}
             Notice::Facts(FactsChanged::Sticks) => {
                 // A stick attached: the copy typed goes.
@@ -644,21 +753,32 @@ impl StepFlow for Convert {
                 | session::Changed::Network(_),
             )) => {
                 // Keys and wallets changed: the result's paths and key may be stale.
+                let keys = cx.view.session.keys();
+                let aezeed = self.aezeed
+                    && keys
+                        .source_info(faraday_keys::Keys::AEZEED_SOURCE)
+                        .map(|k| k.fingerprint)
+                        == self.key;
                 let key = self
                     .key
-                    .filter(|fp| cx.view.session.keys().position_of(fp.0).is_some());
+                    .filter(|fp| aezeed || keys.position_of(fp.0).is_some());
                 if key != self.key || self.held.is_some() || self.target.is_some() {
                     self.reset(key);
+                    self.aezeed = aezeed && key.is_some();
                 }
             }
         }
-        FlowFx::<Convert>::none()
+        fx
     }
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
         let waiting = self.draw.live();
         match m {
-            Own::Drew { .. } | Own::Cleared(_) => None,
+            Own::Drew { .. }
+            | Own::Cleared(_)
+            | Own::ReadAezeed { .. }
+            | Own::Aezeed { .. }
+            | Own::Forgot => None,
             Own::Typed(key) => {
                 let typing = matches!(
                     key,

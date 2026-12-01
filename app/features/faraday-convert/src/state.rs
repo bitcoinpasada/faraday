@@ -76,6 +76,18 @@ pub struct Convert {
     /// The session's answer to the randomness asked.
     #[lock(session)]
     pub(crate) draw: Waiting,
+    /// The source is the aezeed the session holds (`Keys::AEZEED_SOURCE`), not a loaded key;
+    /// `key` is then the fingerprint of its seed.
+    #[lock(public)]
+    pub(crate) aezeed: bool,
+    /// The session may hold an aezeed this flow asked for or chose and has not yet sent a forget
+    /// for. It outlives a reset, so a cancel or a keys-changed reset still sends the forget at
+    /// the next `Notice::Left`.
+    #[lock(public)]
+    pub(crate) owed: bool,
+    /// The session's answer to the aezeed read asked.
+    #[lock(session)]
+    pub(crate) reading: Waiting,
 }
 
 /// The state of the flow: the kernel's part and the flow's own.
@@ -108,6 +120,9 @@ impl Convert {
             eye: Eye::Shut,
             check: None,
             draw: Waiting::default(),
+            aezeed: false,
+            owed: false,
+            reading: Waiting::default(),
         }
     }
 

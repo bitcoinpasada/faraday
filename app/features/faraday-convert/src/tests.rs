@@ -547,3 +547,278 @@ fn the_choice_names_the_extended_key_by_the_networks_form() {
     assert_eq!(named(Network::Mainnet), "xprv");
     assert_eq!(named(Network::Testnet), "tprv");
 }
+
+mod aezeed {
+    use super::*;
+    use crate::make::{Shape, convert};
+    use faraday_app_test::test_compute;
+    use faraday_kernel::session::{AezeedRefusal, Change};
+    use faraday_kernel::{AnyChange, ChangeFor};
+    use faraday_keys::Keys;
+    use faraday_text::secret::SecretText;
+
+    // A seed LND's own aezeed package made at the production cost (`tools/reference/aezeed`): a published node, held on the test network.
+    const LND: &str = "above judge emerge veteran reform crunch system all snap please \
+        shoulder vault hurt city quarter cover enlist swear success suggest drink wagon enrich body";
+    const ENTROPY: &str = "81b637d86359e6960de795e41e0b4cfd";
+
+    type Ask = ChangeFor<FlowMsg<Step, Own>>;
+
+    /// The words typed to the flow: the one change it asks of the session.
+    fn typed(c: &mut Convert, v: &TestView) -> Ask {
+        let mut fx = seen(StepFlow::own(
+            c,
+            Own::ReadAezeed {
+                words: SecretText::of(LND),
+                passphrase: SecretText::of(""),
+            },
+            &v.ctx(),
+        ));
+        assert_eq!(fx.changes.len(), 1);
+        fx.changes.remove(0)
+    }
+
+    /// The session's answer to a read the flow asked, sent back in as the runtime does.
+    fn answered(
+        c: &mut Convert,
+        v: &TestView,
+        ask: Ask,
+        answer: Result<Fingerprint, AezeedRefusal>,
+    ) -> Seen {
+        let msg = done(ask, Answer::Session(Done::ReadAezeed(answer)));
+        seen(StepFlow::own(c, own_of(msg), &v.ctx()))
+    }
+
+    /// A flow whose read was answered with the aezeed held.
+    fn holding(v: &TestView, fp: Fingerprint) -> Convert {
+        let mut c = Convert::new(None);
+        let ask = typed(&mut c, v);
+        let _ = answered(&mut c, v, ask, Ok(fp));
+        c
+    }
+
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "A35: the session owner builds this job; the test holds the source it would hold, to convert from it"
+    )]
+    fn held_keys() -> Keys {
+        let mut keys = Keys::on(Network::Testnet);
+        let mut idx = [0u16; 24];
+        for (slot, w) in idx.iter_mut().zip(LND.split_whitespace()) {
+            *slot = faraday_bip::bip39::Language::English
+                .index_of(w)
+                .expect("a word of the list");
+        }
+        let read = keys
+            .aezeed_seed_job(&idx, SecretText::of(""))
+            .run(test_compute());
+        keys.aezeed_hold(read).expect("LND's sample is held");
+        keys
+    }
+
+    fn forgets(fx: &mut Seen) -> bool {
+        match fx.changes.pop() {
+            Some(ask) => {
+                let (any, _) = faraday_app_test::changed(ask);
+                fx.changes.is_empty() && matches!(any, AnyChange::Session(Change::ForgetAezeed(_)))
+            }
+            None => false,
+        }
+    }
+
+    /// Invariant: Typed aezeed words and their passphrase go to the session as one read, moved in; the answer of the live ticket makes the aezeed the source and opens To, an older ticket's answer or a refusal does not, and a refusal is a note.
+    /// Regression: The flow opens on a source the session did not hold, takes the answer of a read asked before the last, or loses the refusal of the words.
+    /// Owner: app
+    #[test]
+    fn a_read_is_asked_by_ticket_and_the_live_answer_opens_the_source() {
+        let v = view(&[TWELVE]);
+        let fp = Fingerprint([1, 2, 3, 4]);
+        let mut c = Convert::new(None);
+        let first = typed(&mut c, &v);
+        let (any, _) = faraday_app_test::changed(first);
+        let AnyChange::Session(Change::ReadAezeed(read)) = any else {
+            panic!("the flow asks the session to read the aezeed");
+        };
+        assert_eq!((read.words.as_str(), read.passphrase.as_str()), (LND, ""));
+
+        let old = typed(&mut c, &v);
+        let newer = typed(&mut c, &v);
+        let stale = answered(&mut c, &v, old, Ok(fp));
+        assert!(stale.notes.is_empty() && c.key.is_none() && !c.aezeed);
+        let refused = answered(&mut c, &v, newer, Err(AezeedRefusal::Count(23)));
+        assert_eq!(refused.notes.len(), 1);
+        assert!(c.key.is_none() && !c.aezeed && c.at == Step::From);
+
+        let live = typed(&mut c, &v);
+        let _ = answered(&mut c, &v, live, Ok(fp));
+        assert_eq!((c.key, c.aezeed, c.at), (Some(fp), true, Step::To));
+        assert!(c.done[Step::From.index()]);
+    }
+
+    /// Invariant: A flow that holds the aezeed (or has a read out) tells the session to forget it when another key is chosen, Another or Done is pressed, or the page is left; a flow that holds none asks nothing.
+    /// Regression: The aezeed outlives the flow in the session's key store, or every press asks the session something it need not.
+    /// Owner: app
+    #[test]
+    fn the_flow_forgets_the_aezeed_where_main_did() {
+        let v = view(&[TWELVE]);
+        let fp = Fingerprint([1, 2, 3, 4]);
+        let mut c = holding(&v, fp);
+        assert!(forgets(&mut press(&mut c, &v, Press::Another)));
+        assert_eq!((c.key, c.aezeed, c.at), (None, false, Step::From));
+
+        let mut c = holding(&v, fp);
+        let key = super::fp(&v, 0);
+        assert!(forgets(&mut press(&mut c, &v, Press::Key(key))));
+        assert_eq!((c.key, c.aezeed), (Some(key), false));
+
+        let mut c = holding(&v, fp);
+        let mut fx = press(&mut c, &v, Press::Done);
+        assert!(matches!(fx.outs.as_slice(), [Out::Leave(_)]));
+        assert!(forgets(&mut fx));
+
+        let mut c = holding(&v, fp);
+        let mut left = seen(StepFlow::notice(&mut c, &Notice::Left, &v.ctx()));
+        assert!(forgets(&mut left));
+
+        // A read asked and not yet answered is forgotten too; a flow with neither asks nothing.
+        let mut c = Convert::new(None);
+        let _ask = typed(&mut c, &v);
+        let mut left = seen(StepFlow::notice(&mut c, &Notice::Left, &v.ctx()));
+        assert!(forgets(&mut left));
+        let mut plain = made(&v, 0, Target::SeedHex);
+        assert!(press(&mut plain, &v, Press::Another).changes.is_empty());
+    }
+
+    /// Invariant: An aezeed the session holds converts from its own place as `main` did: its 16 bytes of entropy are the seed hex, its master key is the extended key, and the rows of the words and of a SeedQR do not apply to it.
+    /// Regression: The aezeed is converted from a loaded key's place, from its cipher text, or offered a row that needs words.
+    /// Owner: app
+    #[test]
+    fn the_aezeed_converts_from_its_own_source() {
+        let keys = held_keys();
+        let c = test_compute();
+        let at = Keys::AEZEED_SOURCE;
+        let shape = Shape {
+            parts: 2,
+            k: 0,
+            n: 1,
+            slip_t: 1,
+            slip: &[(2, 3)],
+        };
+        let hex = convert(&keys, c, at, Target::SeedHex, &shape, &[]).ok();
+        let shown = hex.and_then(|v| v.display(&[], 0, &crate::value::WORDS));
+        assert_eq!(shown.as_ref().map(|t| t.as_str()), Some(ENTROPY));
+        let xprv = convert(&keys, c, at, Target::Xprv, &shape, &[]).ok();
+        let shown = xprv.and_then(|v| v.display(&[], 0, &crate::value::WORDS));
+        assert!(shown.is_some_and(|t| t.as_str().starts_with("tprv")));
+        let info = keys.source_info(at).expect("held");
+        let offered = |t: Target| {
+            ROWS.iter()
+                .any(|r| r.target() == Some(t) && r.applies(info))
+        };
+        assert!(offered(Target::SeedHex) && offered(Target::Xprv));
+        assert!(!offered(Target::Words) && !offered(Target::SeedQr));
+    }
+
+    /// Invariant: A flow on the aezeed offers no row once the session no longer holds it (a lock, a forget by another flow), and offers the rows again for a loaded key.
+    /// Regression: A row is made from a source that is gone, or from the loaded key of the same fingerprint.
+    /// Owner: app
+    #[test]
+    fn a_source_the_session_dropped_offers_no_row() {
+        let v = view(&[TWELVE]);
+        let c = holding(&v, fp(&v, 0));
+        assert_eq!(
+            refused(&c, &v, Press::To(row(Target::SeedHex))),
+            Some(Refusal::NotOffered)
+        );
+        let mut loaded = Convert::new(None);
+        let _ = press(&mut loaded, &v, Press::Key(fp(&v, 0)));
+        assert!(refused(&loaded, &v, Press::To(row(Target::SeedHex))).is_none());
+    }
+
+    /// A view whose session holds the aezeed, beside one loaded key.
+    fn holding_view() -> TestView {
+        let mut v = TestView::device_on(Network::Testnet).with_selftest_passed();
+        v = v.with_key(seed(TWELVE));
+        v.with_aezeed(LND)
+    }
+
+    /// The flow after the session's answer of the aezeed it holds.
+    fn on_aezeed(v: &TestView) -> Convert {
+        let fp = v
+            .ctx()
+            .view
+            .session
+            .keys()
+            .source_info(Keys::AEZEED_SOURCE)
+            .map(|k| k.fingerprint)
+            .expect("the aezeed is held");
+        holding(v, fp)
+    }
+
+    /// Invariant: A cancelled Convert, a Convert reset by a change of the keys, and a cancel while the read is still out each still tell the session to forget the aezeed when the page is left.
+    /// Regression: A reset drops what the flow owes the session, so the aezeed read stays in the key store (or lands there late) after its screen is gone.
+    /// Owner: app
+    #[test]
+    fn a_cancel_or_a_reset_still_owes_the_forget_at_the_leave() {
+        let v = holding_view();
+        let left = |c: &mut Convert| seen(StepFlow::notice(c, &Notice::Left, &v.ctx()));
+
+        // Cancelled after the read: the aezeed is held and the flow was reset.
+        let mut c = on_aezeed(&v);
+        let _ = StepFlow::cancelled(&mut c);
+        assert!(forgets(&mut left(&mut c)));
+        // Once sent, it is not sent again.
+        assert!(left(&mut c).changes.is_empty());
+
+        // Cancelled while the read is out.
+        let mut c = Convert::new(None);
+        let _ask = typed(&mut c, &v);
+        let _ = StepFlow::cancelled(&mut c);
+        assert!(forgets(&mut left(&mut c)));
+
+        // The keys change under a flow with a read out and a target made.
+        let mut c = made(&v, 0, Target::SeedHex);
+        let _ask = typed(&mut c, &v);
+        let gone = Notice::Shared(&faraday_kernel::shared::Changed::Session(
+            faraday_kernel::session::Changed::KeyGone(faraday_kernel::KeyId::minted(0)),
+        ));
+        let _ = StepFlow::notice(&mut c, &gone, &v.ctx());
+        assert!(c.target.is_none());
+        assert!(forgets(&mut left(&mut c)));
+    }
+
+    /// Invariant: A press on a row of the held aezeed makes the conversion from it: its 16 bytes of entropy are the seed hex, and a SLIP-39 set on it asks for the randomness of a 16-byte seed.
+    /// Regression: The flow looks the source up as a loaded key's place, so the aezeed makes nothing and a set on it is sized for 32 bytes.
+    /// Owner: app
+    #[test]
+    fn a_row_pressed_on_the_held_aezeed_converts_it() {
+        let v = holding_view();
+        let mut c = on_aezeed(&v);
+        let _ = press(&mut c, &v, Press::To(row(Target::SeedHex)));
+        assert_eq!((c.holds_value(), c.at), (true, Step::Result));
+        let shown = c
+            .held
+            .as_ref()
+            .and_then(|h| h.display(&[], 0, &crate::value::WORDS));
+        assert_eq!(shown.as_ref().map(|t| t.as_str()), Some(ENTROPY));
+
+        let ctx = v.ctx();
+        let shape = Shape {
+            parts: 2,
+            k: 0,
+            n: 1,
+            slip_t: 1,
+            slip: &[(2, 3)],
+        };
+        let need = crate::make::need(
+            ctx.view.session.keys(),
+            Keys::AEZEED_SOURCE,
+            Target::SlipSet,
+            &shape,
+        );
+        assert_eq!(
+            need,
+            faraday_keys::slip39_random_len(16, 1, &crate::target::groups(&[(2, 3)]))
+        );
+    }
+}

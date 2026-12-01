@@ -40,6 +40,9 @@ pub struct State {
     /// its place and the older job's answer is dropped.
     #[lock(public)]
     compare_job: Option<faraday_kernel::ChangeId>,
+    /// The aezeed read out: its id only, never a value.
+    #[lock(session)]
+    pub(crate) aezeed: crate::aezeed::Aezeeds,
 }
 
 impl State {
@@ -56,6 +59,7 @@ impl State {
             kef: crate::kef::Kef::default(),
             search: crate::search::Searches::default(),
             compare_job: None,
+            aezeed: crate::aezeed::Aezeeds::default(),
         }
     }
 

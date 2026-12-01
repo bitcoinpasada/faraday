@@ -29,7 +29,7 @@ pub use model::Model;
 pub use msg::{Msg, Out, Own, Press};
 pub use state::{Convert, Failed, State};
 pub use target::{NotOffered, ROWS, Row, Slip, Target, What};
-pub use update::{Answer, Refusal, Said, Step};
+pub use update::{Answer, NoAezeed, Refusal, Said, Step};
 
 pub const JOBS: &[JobKind] = &[];
 pub const CARRY: &[CarryName] = &[];

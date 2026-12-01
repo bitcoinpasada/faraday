@@ -13,7 +13,7 @@ use faraday_text::Text;
 
 use crate::target::{NotOffered, ROWS, Slip, What};
 use crate::value::place_in;
-use crate::{Answer, Convert, Own, Press, Refusal, Said, Step, Target};
+use crate::{Answer, Convert, NoAezeed, Own, Press, Refusal, Said, Step, Target};
 
 type Pressing = FlowPress<Step, Press>;
 
@@ -133,6 +133,16 @@ impl Worded for Said {
     fn words(&self, show: &Show<'_>) -> Line {
         match self {
             Said::NoRandomness => Line::Fixed(show.strings().no_randomness),
+            Said::Aezeed(NoAezeed::Count(n)) => Line::Filled(Text::fill(
+                show.strings().lightning_an_aezeed,
+                &[&Text::num(*n as u64)],
+            )),
+            Said::Aezeed(NoAezeed::NotInList(k)) => Line::Filled(Text::fill(
+                show.strings().lightning_word_not_in_list,
+                &[&Text::num(*k as u64)],
+            )),
+            // The keys' own words, filled already.
+            Said::Aezeed(NoAezeed::Refused(why)) => Line::Filled(Text::of(why.as_str())),
         }
     }
 }
@@ -241,18 +251,31 @@ impl Convert {
     }
 
     fn keys_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
-        let rows = view
-            .session
-            .keys()
+        let keys = view.session.keys();
+        let mut rows: Vec<_> = keys
             .all()
             .map(|k| OptionRow {
                 name: Shown::made(fp_text(k.fingerprint)),
                 line: Shown::made(source(s, k)),
-                on: self.key == Some(k.fingerprint),
+                on: !self.aezeed && self.key == Some(k.fingerprint),
                 press: FlowPress::Own(Press::Key(k.fingerprint)),
                 tip: None,
             })
             .collect();
+        // The aezeed the session holds for this flow is not a key: its row opens To.
+        if let Some((_, info)) = self.source(keys).filter(|_| self.aezeed) {
+            rows.push(OptionRow {
+                name: Shown::made(Text::formatted(format_args!(
+                    "{} \u{b7} {}",
+                    fp_text(info.fingerprint).as_str(),
+                    s.convert_lnd_aezeed
+                ))),
+                line: Shown::plain(s.convert_from_aezeed),
+                on: true,
+                press: FlowPress::Forward,
+                tip: None,
+            });
+        }
         vec![Block::Choose(ChoiceModel {
             rows,
             more: None,
@@ -262,11 +285,7 @@ impl Convert {
 
     fn to_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
         let keys = view.session.keys();
-        let Some(info) = self
-            .key
-            .and_then(|fp| keys.position_of(fp.0))
-            .and_then(|i| keys.info(i))
-        else {
+        let Some((_, info)) = self.source(keys) else {
             return Vec::new();
         };
         let network = keys.network();
@@ -500,11 +519,7 @@ impl Convert {
             return Vec::new();
         };
         let keys = view.session.keys();
-        let Some(info) = self
-            .key
-            .and_then(|fp| keys.position_of(fp.0))
-            .and_then(|i| keys.info(i))
-        else {
+        let Some((_, info)) = self.source(keys) else {
             return Vec::new();
         };
         let mut blocks = Vec::new();
@@ -565,14 +580,26 @@ impl Convert {
             s.convert_restores_in,
             Text::of(restores_in(s, target)),
         ));
+        // No key was loaded for an aezeed, so there is no source to be the same as.
         blocks.push(fact(
             s.convert_fingerprint,
-            Text::fill(s.convert_same_as_source, &[&fp_text(info.fingerprint)]),
+            if self.aezeed {
+                fp_text(info.fingerprint)
+            } else {
+                Text::fill(s.convert_same_as_source, &[&fp_text(info.fingerprint)])
+            },
         ));
         if target.lacks_list() && info.language != Language::English {
             blocks.push(fact(s.convert_word_list, Text::of(info.language.name())));
         }
-        let paths = if self.paths.is_empty() {
+        let paths = if self.aezeed {
+            let coin = Text::of(if view.session.keys().network() == Network::Mainnet {
+                "0"
+            } else {
+                "1"
+            });
+            Text::fill(s.convert_aezeed_paths, &[&coin, &coin, &coin])
+        } else if self.paths.is_empty() {
             Text::of(s.convert_no_wallet)
         } else {
             let mut joined = Text::new();
@@ -585,6 +612,18 @@ impl Convert {
             joined
         };
         blocks.push(fact(s.convert_paths, paths));
+        if let Some((y, m, d)) = view
+            .session
+            .keys()
+            .aezeed_birthday()
+            .filter(|_| self.aezeed)
+        {
+            blocks.push(fact(
+                s.convert_birthday,
+                Text::formatted(format_args!("{y}-{m:02}-{d:02}")),
+            ));
+            blocks.push(fact(s.convert_channels, Text::of(s.convert_aezeed_onchain)));
+        }
         if info.has_passphrase {
             blocks.push(fact(
                 s.convert_passphrase,
