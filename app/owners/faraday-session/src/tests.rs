@@ -6531,7 +6531,7 @@ mod aezeed_source {
         ));
     }
 
-    /// Invariant: A read before the self-test has passed, or with a stick attached, is refused before any work, as every way a key comes in is, and holds nothing.
+    /// Invariant: A read before the self-test has passed, or with a stick attached, is refused before any work, as every way a key comes in is, with the sentence the keys' own refusal says, and holds nothing.
     /// Regression: The owner starts the stretch and holds an aezeed while keys may not load, which `main` refused.
     /// Owner: app
     #[test]
@@ -6540,18 +6540,28 @@ mod aezeed_source {
         let stick = TestView::device_on(Network::Testnet)
             .with_selftest_passed()
             .with_stick_attached();
-        for view in [&early, &stick] {
+        let noun = crate::store::stick_in_the_way(stick.ctx().view.facts).expect("a stick in");
+        let stick_line =
+            faraday_text::Text::fill(faraday_strings::EN.stick_keys_keys_load, &[noun]);
+        for (view, said) in [
+            (&early, faraday_strings::EN.vault_load_after_selftest),
+            (&stick, stick_line.as_str()),
+        ] {
             let cx = view.ctx();
             let mut state = started(view);
             let fx = give(&mut state, &cx, 1, read(LND, ""));
             assert!(fx.jobs.is_empty(), "no stretch is started");
-            assert!(matches!(
-                fx.dones.as_slice(),
-                [(
-                    _,
-                    Done::Session(session::Done::ReadAezeed(Err(AezeedRefusal::Refused(_))))
-                )]
-            ));
+            match fx.dones.as_slice() {
+                [
+                    (
+                        _,
+                        Done::Session(session::Done::ReadAezeed(Err(AezeedRefusal::Refused(line)))),
+                    ),
+                ] => {
+                    assert_eq!(line.as_str(), said);
+                }
+                other => panic!("expected the read refused, got {} answers", other.len()),
+            }
             assert_eq!(held_hex(&state), None);
         }
     }

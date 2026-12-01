@@ -100,17 +100,22 @@ pub(crate) fn read(
     let older = replaced(state);
     // As `main` opened the aezeed entry only when keys may load: a stick in the way or a
     // self-test not yet passed refuses before any work, and the words are dropped unread.
-    let refusal = if let Some(line) = stick_in_the_way(cx.view.facts) {
-        Some(line)
+    let refusal = if let Some(noun) = stick_in_the_way(cx.view.facts) {
+        Some(faraday_text::Text::fill(
+            faraday_strings::EN.stick_keys_keys_load,
+            &[noun],
+        ))
     } else if !cx.view.facts.may_load_keys() {
-        Some(faraday_strings::EN.vault_load_after_selftest)
+        Some(faraday_text::Text::of(
+            faraday_strings::EN.vault_load_after_selftest,
+        ))
     } else {
         None
     };
     if let Some(line) = refusal {
         return older.and(crate::update::answer(
             id,
-            session::Done::ReadAezeed(Err(AezeedRefusal::Refused(faraday_text::Text::of(line)))),
+            session::Done::ReadAezeed(Err(AezeedRefusal::Refused(line))),
         ));
     }
     let ReadAezeed { words, passphrase } = change;
