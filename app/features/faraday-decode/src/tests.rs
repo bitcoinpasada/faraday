@@ -118,6 +118,10 @@ fn a_fee_is_stated_only_from_every_input_amount() {
         script_pubkey: tx.output[0].script_pubkey.clone(),
     })];
     assert_eq!(no_wallets(&tx, &short).map(|d| d.fee), Ok(None));
+    // One input's amount stated and covering the outputs, another's not: no fee.
+    let mut two = tx.clone();
+    two.input.push(two.input[0].clone());
+    assert_eq!(no_wallets(&two, &[all[0].clone(), None]).map(|d| d.fee), Ok(None));
 }
 
 /// Invariant: Amounts come only from a PSBT whose unsigned transaction is exactly this one, and PSBTs stating different amounts give none.
