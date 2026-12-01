@@ -148,7 +148,11 @@ impl Tools {
 pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) -> Body<'s> {
     match page {
         Page::Catalog => Body::Catalog(Box::new(Tools::catalog(state, view, show))),
-        Page::Tools => Body::Tools(Calculators::present(&state.calculators, view, show)),
+        Page::Tools => Body::Tools(Box::new(Calculators::present(
+            &state.calculators,
+            view,
+            show,
+        ))),
         Page::Lightning => Body::Lightning(Lightning::present(&state.lightning, view, show)),
         Page::Invoice => Body::Invoice(Lightning::present(&state.lightning, view, show)),
         Page::OtsCheck => Body::OtsCheck(Box::new(OtsCheck::present(&state.ots_check, view, show))),
