@@ -232,6 +232,25 @@ fn a_key_that_waits_for_its_backup_gives_no_address() {
     }
 }
 
+/// Invariant: A change to the session that sends the page no notice (a file renamed, a backup marked checked) leaves the page showing its address and taking its presses.
+/// Regression: The page's work was keyed on the session's whole edit count and read back only under it, so such a change blanked the Address card and refused "+" (the key held the count).
+/// Owner: app
+#[test]
+fn a_session_change_the_page_is_not_told_of_leaves_it_as_it_was() {
+    let mut view = seed_view();
+    let mut state = started(&view);
+    pick(&mut state, &view, Press::Key(first_fp(&view)));
+    pick(&mut state, &view, Press::LabelUp);
+    pick(&mut state, &view, Press::LabelUp);
+    assert_eq!(state.inner().label, 2);
+    view.edit_session();
+    let shown = state.inner().shown(&view.ctx().view).expect("shown");
+    assert!(shown.address.is_some());
+    assert!(!refused(&state, &view, Press::LabelUp));
+    pick(&mut state, &view, Press::LabelUp);
+    assert_eq!(state.inner().label, 3);
+}
+
 /// Invariant: A wallet whose key is not loaded shows its own address, checked as unchecked, with no label, scan key or record file offered.
 /// Regression: A wallet record with no key loaded was shown as checked, or without its address.
 /// Owner: app
