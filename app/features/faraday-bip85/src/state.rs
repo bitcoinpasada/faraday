@@ -121,6 +121,11 @@ impl Bip85 {
             .filter(|i| *i <= faraday_bip::bip85::MAX_INDEX)
     }
 
+    /// The key picked, by its fingerprint.
+    pub fn key(&self) -> Option<[u8; 4]> {
+        self.key
+    }
+
     /// The value is on show.
     pub fn shown(&self) -> bool {
         matches!(self.child, Child::Shown(_))
