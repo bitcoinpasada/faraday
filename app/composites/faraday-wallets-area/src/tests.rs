@@ -587,18 +587,21 @@ fn move_the_money_reaches_an_unbuilt_child_and_nothing_happens() {
     assert!(seen(fx).order.is_empty());
 }
 
-/// Invariant: A press on the Backups page opens only a page that is built: Restore opens its page, and Make a new wallet, whose page is not built, opens nothing and reaches no stub.
-/// Regression: Make a new wallet opened Create, which is not built, and the next frame panicked in its stub.
+/// Invariant: A press on the Backups page opens the page it names: Make a new wallet opens Create and Restore opens Restore, both built.
+/// Regression: Make a new wallet opened Create while it was not built, and the next frame panicked in its stub.
 /// Owner: app
 #[test]
-fn a_press_on_the_backups_page_opens_only_a_built_page() {
+fn a_press_on_the_backups_page_opens_the_page_it_names() {
     use crate::{Out, Page, Press};
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
     let press = |p| Msg::from(Press::BackupsList(p));
     let fx = Wallets::update(&mut state, press(faraday_backups_list::Press::Make), &cx);
-    assert!(seen(fx).outs.is_empty());
+    assert!(matches!(
+        seen(fx).outs.as_slice(),
+        [Out::Open(Page::Create)]
+    ));
     let fx = Wallets::update(&mut state, press(faraday_backups_list::Press::Restore), &cx);
     assert!(matches!(
         seen(fx).outs.as_slice(),
