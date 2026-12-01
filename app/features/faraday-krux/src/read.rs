@@ -249,7 +249,8 @@ fn names_something(c: &faraday_crypto::work::Compute, bytes: &[u8]) -> bool {
     use faraday_kernel::session::FileKind;
     match faraday_secrets::classify(c, "", bytes) {
         FileKind::Text | FileKind::KeyLine | FileKind::Other => {
-            faraday_codec::classify::classify(bytes) != faraday_codec::classify::PayloadKind::Unknown
+            faraday_codec::classify::classify(bytes)
+                != faraday_codec::classify::PayloadKind::Unknown
         }
         _ => true,
     }

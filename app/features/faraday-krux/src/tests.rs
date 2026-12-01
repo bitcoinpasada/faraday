@@ -395,7 +395,8 @@ fn the_read_card_draws_the_header_and_the_passphrase_and_no_open() {
     let v = view();
     let mut k = on_a_read(&v);
     let card = drawn(&k, &v);
-    let count = faraday_text::Text::fill(strings.kef_count_only, &[&faraday_text::Text::num(10_000)]);
+    let count =
+        faraday_text::Text::fill(strings.kef_count_only, &[&faraday_text::Text::num(10_000)]);
     let id = faraday_text::Text::fill(strings.kef_id_line, &[&faraday_text::Text::of("an id")]);
     assert_eq!(card[0], Drawn::Heading(count.as_str().to_string()));
     assert_eq!(card[1], Drawn::Heading(id.as_str().to_string()));
