@@ -24,19 +24,23 @@ mod read;
 mod register;
 mod review;
 mod spend;
-mod table;
 mod state;
+mod table;
 mod update;
 mod warnings;
 mod words;
 mod work;
 
 #[cfg(test)]
+mod outbox_tests;
+#[cfg(test)]
 mod register_tests;
 #[cfg(test)]
 mod review_tests;
 #[cfg(test)]
 mod rule_tests;
+#[cfg(test)]
+mod sign_tests;
 #[cfg(test)]
 mod tests;
 

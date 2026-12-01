@@ -212,10 +212,15 @@ impl Spend {
                 self.offer(&name, &bytes, cx);
                 FlowFx::<Spend>::none()
             }
+            // A part file is planned only where the PSBT changed (`main`: `spend.psbt != input`).
             Own::Collect { name, bytes } => {
-                self.collect(&name, &bytes, cx);
-                self.part_out(cx)
+                if self.collect(&name, &bytes, cx) {
+                    self.part_out(cx)
+                } else {
+                    FlowFx::<Spend>::none()
+                }
             }
+            // And for a signing only where it wrote something or opened a round.
             Own::Signed { ticket, done } => {
                 if self.signed(ticket, done, cx) {
                     self.part_out(cx)
@@ -231,10 +236,7 @@ impl Spend {
                 let (taken_back, _lifted) = o.work.apply_nonce_hold(held);
                 self.take_back(cx, &taken_back)
             }
-            Own::Put { ticket, ok } => {
-                self.put_answered(ticket, ok);
-                FlowFx::<Spend>::none()
-            }
+            Own::Put { ticket, ok } => self.put_answered(ticket, ok, cx),
             Own::Waiting { ticket, got } => self.waiting_answered(ticket, got, cx),
             Own::TakenBack => FlowFx::<Spend>::none(),
         }
@@ -314,12 +316,14 @@ impl Spend {
         }
     }
 
-    fn collect(&mut self, name: &Text, bytes: &Bytes, cx: &Ctx<'_>) {
+    /// Whether the PSBT changed.
+    fn collect(&mut self, name: &Text, bytes: &Bytes, cx: &Ctx<'_>) -> bool {
         let Some(o) = self.open.as_mut() else {
-            return;
+            return false;
         };
         let held = Held::of(cx);
         let before = o.work.spend.clone();
+        let mut changed = false;
         match o
             .work
             .spend
@@ -330,8 +334,9 @@ impl Spend {
                 o.work.error = Some(Problem::Refused(why));
             }
             Ok(added) => {
-                o.work.error = added
-                    .is_empty()
+                changed = o.work.spend.psbt != before.psbt;
+                // As `main`: nothing is said to be missing from a file that merged something.
+                o.work.error = (added.is_empty() && !changed)
                     .then(|| Problem::NothingFrom(Text::of(name.as_str())));
                 o.work.inspected = None;
             }
@@ -342,6 +347,7 @@ impl Spend {
         {
             o.work.open_finish();
         }
+        changed
     }
 
     /// Signs with the keys held here: the refusals first, then the session is asked.
@@ -492,7 +498,7 @@ impl Spend {
                 } else {
                     o.work.open = Some(Step::Nonces);
                 }
-                applied = true;
+                applied = nonce_only || o.work.spend.psbt != prior;
             }
         }
         self.refresh(cx);

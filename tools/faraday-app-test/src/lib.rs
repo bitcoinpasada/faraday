@@ -30,7 +30,7 @@ struct TestSession {
     waiting: Vec<session::WaitingItem>,
     inbox: Vec<session::FileView>,
     outbox: Vec<session::FileView>,
-    /// The session's wallets, from `with_silent_wallet`.
+    /// The session's wallets: the loaded ones, then the silent payments records.
     wallets: Vec<session::WalletView>,
 }
 
@@ -132,6 +132,7 @@ pub struct TestView {
     seeded: bool,
     answers: usize,
     wallets: Vec<TestWallet>,
+    loaded: Vec<TestWallet>,
     started: Started,
     held: u32,
     outbox: Vec<String>,
@@ -218,6 +219,7 @@ impl TestView {
             seeded: false,
             answers: 0,
             wallets: Vec::new(),
+            loaded: Vec::new(),
             started: Started::Power,
             held: 0,
             outbox: Vec::new(),
@@ -271,10 +273,27 @@ impl TestView {
                 secret: false,
             })
             .collect();
-        let wallets = self
+        let loaded = self
+            .loaded
+            .iter()
+            .enumerate()
+            .map(|(n, kit)| session::WalletView {
+                id: faraday_kernel::WalletId::minted(n as u32),
+                name: faraday_port::Text::of(kit.name),
+                policy: faraday_bip::policy::WalletPolicy::parse_any(
+                    test_compute(),
+                    &kit.descriptor,
+                )
+                .expect("a test wallet"),
+                source: session::WalletSource::Named(faraday_port::Text::of(kit.id)),
+                checked: false,
+                network: self.mode.network,
+            })
+            .collect::<Vec<_>>();
+        let silent: Vec<session::WalletView> = self
             .silent
             .iter()
-            .zip(0..)
+            .zip(self.loaded.len() as u32..)
             .map(|(w, n)| session::WalletView {
                 id: faraday_kernel::WalletId::minted(n),
                 name: faraday_port::Text::of("silent"),
@@ -284,6 +303,7 @@ impl TestView {
                 network: w.network,
             })
             .collect();
+        let wallets = loaded.into_iter().chain(silent).collect();
         self.session = Box::new(TestSession {
             keys,
             seeded: self.seeded,
@@ -411,6 +431,16 @@ impl TestView {
     #[must_use]
     pub fn with_wallet(mut self, kit: TestWallet) -> Self {
         self.wallets.push(kit);
+        self
+    }
+
+    /// The wallet, loaded in the session: `wallets`, `wallet` and the id a signing is asked for
+    /// (the wallet is not checked). Panics on a descriptor the policy refuses: a test names its
+    /// wallets from `faraday-testkit`.
+    #[must_use]
+    pub fn with_loaded_wallet(mut self, kit: TestWallet) -> Self {
+        self.loaded.push(kit);
+        self.rebuild_session();
         self
     }
 

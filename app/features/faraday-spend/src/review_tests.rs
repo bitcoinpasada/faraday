@@ -30,9 +30,10 @@ pub(crate) fn at_review(tv: &TestView, bytes: Vec<u8>) -> Spend {
 
 /// The PSBT `bytes` with `f` done to it.
 pub(crate) fn tweaked(bytes: &[u8], f: impl FnOnce(&mut bitcoin::Psbt)) -> Vec<u8> {
-    let mut psbt = bitcoin::Psbt::deserialize(bytes).expect("a PSBT");
-    f(&mut psbt);
-    psbt.serialize()
+    let mut psbt =
+        faraday_psbt::Psbt::parse_bytes(faraday_app_test::test_compute(), bytes).expect("a PSBT");
+    f(psbt.inner_mut());
+    psbt.to_bytes()
 }
 
 /// What the card says, line by line, with the kind of line it is drawn as: what is lost, a
@@ -45,6 +46,9 @@ pub(crate) fn drawn_lines(s: &Spend, tv: &TestView) -> Vec<(&'static str, String
                 Block::Lost(c) => out.push(("lost", c.text.as_str().to_string())),
                 Block::Caution(c) => out.push(("caution", c.text.as_str().to_string())),
                 Block::Heading(h) => out.push(("plain", h.as_str().to_string())),
+                Block::Fact { label, value, .. } => {
+                    out.push(("fact", format!("{}: {}", label.as_str(), value.as_str())))
+                }
                 Block::Rows(rows) => {
                     for r in rows {
                         out.push((
@@ -134,7 +138,10 @@ fn a_notice_is_drawn_as_a_plain_line() {
     });
     let s = at_review(&tv, bytes);
     let lines = drawn_lines(&s, &tv);
-    assert!(has(&lines, "plain", EN.psbt_warn_unknown_field), "{lines:?}");
+    assert!(
+        has(&lines, "plain", EN.psbt_warn_unknown_field),
+        "{lines:?}"
+    );
     assert!(!has(&lines, "lost", EN.psbt_warn_unknown_field));
 }
 
@@ -151,7 +158,10 @@ fn the_table_marks_change_and_not_a_recipient() {
         .map(|(_, t)| t)
         .collect();
     let own = format!("{} · {}", EN.step_change, EN.step_verified);
-    assert!(rows.iter().any(|r| r.starts_with(EN.step_input)), "{rows:?}");
+    assert!(
+        rows.iter().any(|r| r.starts_with(EN.step_input)),
+        "{rows:?}"
+    );
     assert_eq!(
         rows.iter().filter(|r| r.starts_with(&own)).count(),
         1,

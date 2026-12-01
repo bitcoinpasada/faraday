@@ -90,10 +90,9 @@ fn unchecked_text(u: Unchecked, st: &'static Strings) -> &'static str {
 pub fn warning_words(d: &Detail, st: &'static Strings) -> Text {
     let at = |line: &str, args: &[&str]| Text::fill(line, args);
     match d {
-        Detail::InputFault { input, reason } => at(
-            st.psbt_error_input,
-            &[&n(*input), reason_text(*reason, st)],
-        ),
+        Detail::InputFault { input, reason } => {
+            at(st.psbt_error_input, &[&n(*input), reason_text(*reason, st)])
+        }
         Detail::AmountUnverified { input } => at(st.psbt_warn_amount_unverified, &[&n(*input)]),
         Detail::MissingUtxo { input } => at(st.psbt_warn_missing_utxo, &[&n(*input)]),
         Detail::CannotSign { input, reason } => at(
@@ -136,14 +135,11 @@ pub fn warning_words(d: &Detail, st: &'static Strings) -> Text {
             },
             &[&n(*input)],
         ),
-        Detail::TimelockNotMet { input, lock } => at(
-            st.psbt_warn_timelock,
-            &[&n(*input), &wait_text(*lock, st)],
-        ),
-        Detail::DataOutput { output } => at(st.psbt_warn_data_output, &[&n(*output)]),
-        Detail::NonStandardOutput { output } => {
-            at(st.psbt_warn_nonstandard_output, &[&n(*output)])
+        Detail::TimelockNotMet { input, lock } => {
+            at(st.psbt_warn_timelock, &[&n(*input), &wait_text(*lock, st)])
         }
+        Detail::DataOutput { output } => at(st.psbt_warn_data_output, &[&n(*output)]),
+        Detail::NonStandardOutput { output } => at(st.psbt_warn_nonstandard_output, &[&n(*output)]),
         Detail::Dust { output, sat } => at(st.psbt_warn_dust, &[&n(*output), &shown(sat)]),
         Detail::SameAddress { first, second } => {
             at(st.psbt_warn_same_address, &[&n(*first), &n(*second)])
@@ -155,9 +151,7 @@ pub fn warning_words(d: &Detail, st: &'static Strings) -> Text {
         Detail::OutputsOverMaxMoney => Text::of(st.psbt_warn_outputs_over_max_money),
         Detail::MessageRequest => Text::of(st.psbt_warn_message_request),
         Detail::InputsOverMaxMoney => Text::of(st.psbt_warn_inputs_over_max_money),
-        Detail::FeeShare { fee, pct } => {
-            at(st.step_review_fee_share, &[&shown(fee), &shown(pct)])
-        }
+        Detail::FeeShare { fee, pct } => at(st.step_review_fee_share, &[&shown(fee), &shown(pct)]),
         Detail::FeeRate { sat_vb } => at(st.step_review_fee_rate, &[&shown(sat_vb)]),
         Detail::MixedScripts { kinds } => {
             let joined: Vec<String> = kinds
@@ -172,17 +166,14 @@ pub fn warning_words(d: &Detail, st: &'static Strings) -> Text {
         Detail::UnknownFields { count: 1 } => Text::of(st.psbt_warn_unknown_field),
         Detail::UnknownFields { count } => at(st.psbt_warn_unknown_fields, &[&shown(count)]),
         Detail::Inscription { input } => at(st.psbt_warn_inscription, &[&n(*input)]),
-        Detail::MusigChangeSpoof { output } => {
-            at(st.psbt_warn_musig_change_spoof, &[&n(*output)])
-        }
+        Detail::MusigChangeSpoof { output } => at(st.psbt_warn_musig_change_spoof, &[&n(*output)]),
         Detail::WalletChangeSpoof { output } => {
             at(st.psbt_warn_wallet_change_spoof, &[&n(*output)])
         }
         Detail::TransferToOwnWallet { output } => at(st.psbt_warn_transfer, &[&n(*output)]),
-        Detail::ChangeKeyNotLoaded { output, key } => at(
-            st.psbt_warn_change_not_loaded,
-            &[&n(*output), &shown(key)],
-        ),
+        Detail::ChangeKeyNotLoaded { output, key } => {
+            at(st.psbt_warn_change_not_loaded, &[&n(*output), &shown(key)])
+        }
         Detail::RelativeLock { input, lock } => {
             let wait = match lock {
                 RelativeLock::Blocks(c) => Text::fill(st.psbt_wait_blocks, &[&shown(c)]),
@@ -190,10 +181,9 @@ pub fn warning_words(d: &Detail, st: &'static Strings) -> Text {
             };
             at(st.psbt_warn_relative_lock, &[&n(*input), &wait])
         }
-        Detail::ChangeFarIndex { output, index } => at(
-            st.psbt_warn_change_far_index,
-            &[&n(*output), &shown(index)],
-        ),
+        Detail::ChangeFarIndex { output, index } => {
+            at(st.psbt_warn_change_far_index, &[&n(*output), &shown(index)])
+        }
         Detail::ChangeSpoof { output, key, path } => at(
             st.psbt_warn_change_spoof,
             &[&n(*output), &shown(key), &shown(path)],
@@ -259,9 +249,7 @@ pub fn warning_words(d: &Detail, st: &'static Strings) -> Text {
             at(st.psbt_warn_signature_unkeyed, &[&n(*input)])
         }
         Detail::WitnessMismatch { input } => at(st.psbt_warn_witness_mismatch, &[&n(*input)]),
-        Detail::FinalFieldsRefused { input } => {
-            at(st.psbt_final_signature_refused, &[&n(*input)])
-        }
+        Detail::FinalFieldsRefused { input } => at(st.psbt_final_signature_refused, &[&n(*input)]),
         Detail::SignatureUnchecked {
             input,
             reason,

@@ -193,10 +193,7 @@ impl Spend {
 
     /// Review's warnings, each in its own words and tone: a blocked one or a danger is what is
     /// lost, a caution is in the warning tone, a notice is stated plain. None says there are none.
-    fn warning_blocks<'s>(
-        s: &'static Strings,
-        i: &faraday_psbt::Inspection,
-    ) -> Vec<Block<'s, P>> {
+    fn warning_blocks<'s>(s: &'static Strings, i: &faraday_psbt::Inspection) -> Vec<Block<'s, P>> {
         use faraday_psbt::Level;
         if i.warnings.is_empty() {
             return vec![Block::Heading(Shown::plain(s.step_no_warnings))];
@@ -251,7 +248,11 @@ impl Spend {
                 Whose::Others => Shown::plain(s.step_sends),
                 Whose::Own { change, .. } => Shown::made(Text::of(&format!(
                     "{} · {}",
-                    if change { s.step_change } else { s.step_receive },
+                    if change {
+                        s.step_change
+                    } else {
+                        s.step_receive
+                    },
                     s.step_verified
                 ))),
             };

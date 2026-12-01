@@ -1,0 +1,253 @@
+//! Signing through the session owner: when `Sign` is sent, what its refusals say and what a signed
+//! answer leaves the spend showing.
+
+use faraday_app_test::TestView;
+use faraday_kernel::session::{NotSigned, SignRefusal, Signed};
+use faraday_kernel::shared::AnyChange;
+use faraday_kernel::shared::session::Change;
+use faraday_kernel::{FlowFx, StepFlow};
+use faraday_keys::Refusal as KeyRefusal;
+use faraday_organisms::Offered;
+use faraday_organisms::content::Block;
+use faraday_port::Text;
+use faraday_port::bytes::Bytes;
+use faraday_present::{FlowPress, ShowFlow};
+use faraday_psbt::{InputSignature, MusigSession, SigKind, SignResult, WarningKind};
+use faraday_strings::EN;
+use faraday_testkit::{kits, registrable, spend, test_seeds, unsigned};
+
+use crate::review_tests::{at_review, drawn_lines, tweaked};
+use crate::{Own, Press, Spend, Step};
+
+/// The spend with Review gone through, as far as the steps before Sign, and Sign open.
+fn reviewed(tv: &TestView, bytes: Vec<u8>) -> Spend {
+    let mut s = at_review(tv, bytes);
+    if let Some(o) = s.open.as_mut() {
+        let w = &mut o.work;
+        for step in w.steps.clone() {
+            if step == Step::Sign {
+                break;
+            }
+            w.done[step.index()] = true;
+        }
+        w.reviewed = Some(w.spend.psbt.clone());
+    }
+    assert!(StepFlow::open(&mut s, Step::Sign));
+    s
+}
+
+/// A press of the card, which it must draw.
+fn press(s: &mut Spend, tv: &TestView, p: Press) -> FlowFx<Spend> {
+    let drawn = tv.showing(|view, show| {
+        let mut out = Vec::new();
+        for block in ShowFlow::card(s, view, show).0 {
+            let offered = match block {
+                Block::Buttons(list) => list.into_iter().map(|b| b.offered).collect(),
+                Block::Hold(h) => vec![h.offered],
+                _ => Vec::new(),
+            };
+            for o in offered {
+                if let Offered::Yes(FlowPress::Own(p)) | Offered::Refused(FlowPress::Own(p), _) = o
+                {
+                    out.push(p);
+                }
+            }
+        }
+        out
+    });
+    assert!(drawn.contains(&p), "a press the screen does not draw");
+    s.own(Own::Press(p), &tv.ctx())
+}
+
+/// The signings a press asked of the session.
+fn signings(fx: FlowFx<Spend>) -> Vec<faraday_kernel::session::Sign> {
+    faraday_app_test::seen(fx)
+        .changes
+        .into_iter()
+        .filter_map(|c| match faraday_app_test::changed(c).0 {
+            AnyChange::Session(Change::Sign(sign)) => Some(sign),
+            _ => None,
+        })
+        .collect()
+}
+
+fn lost(s: &Spend, tv: &TestView) -> Vec<String> {
+    drawn_lines(s, tv)
+        .into_iter()
+        .filter(|(k, _)| *k == "lost")
+        .map(|(_, t)| t)
+        .collect()
+}
+
+/// Invariant: Sign here asks the session for nothing while Review is still owed.
+/// Regression: Sign here is pressed on a spend nobody went through Review for, and the session signs a transaction the person never read.
+/// Owner: app
+#[test]
+fn nothing_is_signed_while_review_is_owed() {
+    let tv = TestView::demo()
+        .with_key(test_seeds()[0])
+        .with_loaded_wallet(kits()[1].clone());
+    let mut s = at_review(&tv, unsigned(&kits()[1]).expect("a spend"));
+    assert!(StepFlow::open(&mut s, Step::Sign));
+    let fx = press(&mut s, &tv, Press::SignHere);
+    assert!(signings(fx).is_empty());
+    assert!(s.pending.is_none());
+}
+
+/// Invariant: Sign here asks the session for nothing while a warning stands that stops signing with no way past, and says why.
+/// Regression: A transaction whose wallet is not registered, or that nothing signs, is sent to the session to sign because Review was gone through before the warning came.
+/// Owner: app
+#[test]
+fn nothing_is_signed_while_a_blocked_warning_stands() {
+    let tv = TestView::demo().with_key(test_seeds()[0]);
+    let mut s = reviewed(&tv, registrable(&kits()[0]).expect("a spend"));
+    let fx = press(&mut s, &tv, Press::SignHere);
+    assert!(signings(fx).is_empty());
+    assert!(lost(&s, &tv).contains(&EN.step_review_register.to_string()));
+}
+
+/// Invariant: A danger not held stops Sign here with the hold's words; once held, the session is asked to sign with exactly the kinds held.
+/// Regression: A fee far above the amount is signed without the person holding past it, or the hold is not told to the session and it refuses.
+/// Owner: app
+#[test]
+fn a_danger_is_signed_only_once_held_and_the_session_is_told_which() {
+    let tv = TestView::demo()
+        .with_key(test_seeds()[0])
+        .with_loaded_wallet(kits()[1].clone());
+    let bytes = tweaked(&unsigned(&kits()[1]).expect("a spend"), |p| {
+        p.unsigned_tx.output[1].value = faraday_bip::bitcoin::Amount::from_sat(1_000_000);
+    });
+    let mut s = reviewed(&tv, bytes);
+    let fx = press(&mut s, &tv, Press::SignHere);
+    assert!(signings(fx).is_empty());
+    assert!(lost(&s, &tv).contains(&EN.step_review_hold_first.to_string()));
+    assert!(StepFlow::open(&mut s, Step::Transaction));
+    let _ = press(&mut s, &tv, Press::Hold);
+    assert!(StepFlow::open(&mut s, Step::Sign));
+    let sent = signings(press(&mut s, &tv, Press::SignHere));
+    assert_eq!(sent.len(), 1);
+    assert!(
+        sent[0]
+            .accepted
+            .iter()
+            .all(|k| matches!(k, WarningKind::HighFee { .. } | WarningKind::AbsurdFeeRate))
+    );
+    assert!(!sent[0].accepted.is_empty());
+}
+
+/// What the card says after the session refused with `why`, the round given back or not.
+fn refused(
+    why: impl FnOnce(faraday_bip::keys::Fingerprint) -> SignRefusal,
+    with_round: bool,
+) -> (Vec<String>, bool, String) {
+    let tv = TestView::demo()
+        .with_key(test_seeds()[0])
+        .with_loaded_wallet(kits()[1].clone());
+    let mut s = reviewed(&tv, unsigned(&kits()[1]).expect("a spend"));
+    let sent = signings(press(&mut s, &tv, Press::SignHere));
+    assert_eq!(
+        sent.len(),
+        1,
+        "the signing is asked: {:?} {:?}",
+        s.open().map(|o| o.work.error.clone()),
+        s.open().map(|o| o.work.wallet)
+    );
+    let ticket = s.ticket;
+    let cx = tv.ctx();
+    let fp = cx.view.session.keys().key_refs(cx.compute)[0].fingerprint;
+    let round = with_round.then(|| {
+        MusigSession::new(
+            s.open()
+                .map(|o| o.work.spend.psbt.unsigned_tx().compute_txid())
+                .expect("a spend"),
+            &[1; 32],
+        )
+    });
+    let _ = s.own(
+        Own::Signed {
+            ticket,
+            done: Err(NotSigned {
+                why: why(fp),
+                round,
+            }),
+        },
+        &cx,
+    );
+    let held = s.open().is_some_and(|o| o.round_held());
+    (lost(&s, &tv), held, fp.to_string())
+}
+
+/// Invariant: Each way the session refuses to sign is said in `main`'s words: the keys whose backup is owed, no key signing, no randomness, the keys' own refusal and the signing's own.
+/// Regression: A refusal reaches the person as a blank or as the wrong line, so they cannot tell a backup owed from a missing key.
+/// Owner: app
+#[test]
+fn each_refusal_of_the_session_is_worded() {
+    let (said, _, fp) = refused(|fp| SignRefusal::BackupFirst(vec![fp]), false);
+    assert!(said.contains(&Text::fill(EN.sign_here_backup_first, &[&fp]).to_string()));
+    let (said, _, _) = refused(|_| SignRefusal::NoSigningKey, false);
+    assert!(said.contains(&EN.wallet_no_signing_key.to_string()));
+    let (said, _, _) = refused(|_| SignRefusal::NoRandomness, false);
+    assert!(said.contains(&EN.no_randomness.to_string()));
+    let (said, _, _) = refused(|_| SignRefusal::Keys(KeyRefusal::SigningUnavailable), false);
+    assert!(said.contains(&EN.wallet_signing_unavailable.to_string()));
+    let (said, _, _) = refused(|_| SignRefusal::Psbt(faraday_psbt::Error::NotPsbt), false);
+    assert!(said.contains(&EN.psbt_error_not_psbt.to_string()));
+}
+
+/// Invariant: A refusal gives the MuSig2 round back whole, so the nonces already made are not made again.
+/// Regression: A refused signing drops the round the press took, and the next press draws new nonces for a transaction another device holds the old ones of.
+/// Owner: app
+#[test]
+fn a_refusal_gives_the_round_back() {
+    let (_, held, _) = refused(|_| SignRefusal::NoSigningKey, true);
+    assert!(held);
+}
+
+/// Invariant: A signed answer moves the spend on from Sign and shows the key that signed as signed here.
+/// Regression: The signing is applied but the spend still reads "not signed", or the keys of the answer are not the ones shown.
+/// Owner: app
+#[test]
+fn a_signed_answer_shows_its_keys_as_signed_here() {
+    let (unsigned_bytes, cosigned) = spend().expect("the Savings spend");
+    let tv = TestView::demo()
+        .with_key(test_seeds()[1])
+        .with_loaded_wallet(kits()[0].clone());
+    let cx = tv.ctx();
+    let fp = cx.view.session.keys().key_refs(cx.compute)[0].fingerprint;
+    let mut s = reviewed(&tv, unsigned_bytes);
+    let sent = signings(press(&mut s, &tv, Press::SignHere));
+    assert_eq!(sent.len(), 1);
+    let ticket = s.ticket;
+    let _ = s.own(
+        Own::Signed {
+            ticket,
+            done: Ok(Signed {
+                psbt: Bytes::new(cosigned),
+                round: None,
+                signing: SignResult {
+                    signed_inputs: vec![InputSignature {
+                        index: 0,
+                        fingerprint: fp,
+                        kind: SigKind::Ecdsa,
+                        sig_bytes: Vec::new(),
+                        verified: true,
+                        deterministic_ok: true,
+                        musig: None,
+                    }],
+                    nonces_shared: 0,
+                    nonces_written: Vec::new(),
+                    complete: false,
+                },
+            }),
+        },
+        &cx,
+    );
+    assert_ne!(s.at(), Step::Sign);
+    // A key has signed: Back does not reach Review again, and the key does not sign twice.
+    assert!(StepFlow::back_stop(&s).is_some());
+    assert!(StepFlow::open(&mut s, Step::Sign));
+    let said = Text::fill(EN.step_summary_signed_keys, &[&fp.to_string()]);
+    assert!(
+        drawn_lines(&s, &tv).contains(&("fact", format!("{}: {}", EN.app_sign, said.as_str())))
+    );
+}

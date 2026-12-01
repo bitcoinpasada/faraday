@@ -123,6 +123,27 @@ impl Work {
         Some(Ok((Text::of(&name), bytes)))
     }
 
+    /// Whether `bytes` are still the file the spend gives for `piece`: not held by the nonce
+    /// check, still reviewed, and the same bytes.
+    pub(crate) fn current_for(&self, piece: Piece, bytes: &[u8]) -> bool {
+        match piece {
+            Piece::Signed => {
+                !self.spend.nonce_hold
+                    && self.reviewed_now()
+                    && self.spend.out_bytes().is_ok_and(|b| b == bytes)
+            }
+            Piece::Tx => {
+                !self.spend.nonce_hold
+                    && self.reviewed_now()
+                    && self
+                        .spend
+                        .finished_hex()
+                        .is_some_and(|h| h.as_bytes() == bytes)
+            }
+            Piece::Part => true,
+        }
+    }
+
     /// The finished transaction's file for the Outbox, marked as gone there, where the spend is
     /// reviewed and finished.
     pub(crate) fn take_tx_file(&mut self) -> Option<(Text, Vec<u8>)> {
@@ -266,14 +287,22 @@ impl Spend {
     }
 
     /// The answer of a put: the name the file went out under is kept.
-    pub(crate) fn put_answered(&mut self, ticket: u32, ok: bool) {
+    /// A spend the nonce check holds since the put was asked takes the file back at once and
+    /// records nothing.
+    pub(crate) fn put_answered(&mut self, ticket: u32, ok: bool, cx: &Ctx<'_>) -> FlowFx<Spend> {
+        let none = FlowFx::<Spend>::none();
         let Some(at) = self.outs.iter().position(|w| w.ticket == ticket) else {
-            return;
+            return none;
         };
         let w = self.outs.remove(at);
-        if let (true, Some(o)) = (ok, self.open.as_mut()) {
-            o.work.record(w.piece, w.name);
+        let (true, Some(o)) = (ok, self.open.as_mut()) else {
+            return none;
+        };
+        if o.work.spend.nonce_hold {
+            return self.take_back(cx, &[w.name]);
         }
+        o.work.record(w.piece, w.name);
+        none
     }
 
     /// The answer of a read of the file waiting under the name: where the file goes now.
@@ -301,6 +330,18 @@ impl Spend {
         let Some(bytes) = w.bytes else {
             return none;
         };
+        // The spend may have been held, or its PSBT changed, while the file was read: what is
+        // put is what the spend gives now, else it is made again from what it is.
+        if let Some(o) = self.open.as_mut()
+            && !o.work.current_for(w.piece, &bytes)
+        {
+            match w.piece {
+                Piece::Signed => o.work.out_signed = false,
+                Piece::Tx => o.work.out_tx = false,
+                Piece::Part => {}
+            }
+            return none;
+        }
         if waiting
             .as_ref()
             .is_some_and(|b| b.expose() == bytes.as_slice())
