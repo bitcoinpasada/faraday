@@ -1274,7 +1274,7 @@ update out of it. Turned down: `main`'s call in the press's own update with the 
 which A35 now refuses (`Keys::sign_message`), since a feature would sign past the session's
 refusals.
 
-**Open:** the refusal to sign the same transaction again with other amounts, and the note after the answer, are Spend's, from §7.7's `Amounts` (the owner is built).
+**Open:** the refusal to sign the same transaction again with other amounts is the session's `Sign`, reading §7.7's `Amounts` (the owner is built), and the note after the answer is Spend's.
 
 ### 7.5 The nonce history
 
@@ -1507,7 +1507,10 @@ shares its maps (`Arc`), as `nonces()` does.
   answered `()` in every case (A22). A vault need not be open: the comparison guards the session as
   `main`'s did, and what waits is written into the vaults open at the next seal.
 - Who sends `NoteAmounts`: Spend, after `Sign`'s answer, with the transaction's hash and the amounts
-  its inputs stated; Spend asks `refused` before it signs (Open, below).
+  its inputs stated.
+- Who refuses: the session, at `Sign`, reading `view.vaults.amounts().refused(..)`; it answers
+  `Refusal::OtherAmounts` (§7.4's Sign refusals), before the no-signing-key step, as `main`'s Sign
+  press checked the amounts first. Spend sends no refusal of its own and sends `Sign` as before.
 
 There is no notice: a feature reads `amounts()` when it needs it.
 
@@ -1557,11 +1560,11 @@ A vault that gains a record is changed, and is sealed as any changed vault is; `
 
 **Open:** built: `Amounts`, `NoteAmounts`, `vaults::Read::amounts`, the record's codec and the write
 at a sealing `Close` and at a vault's own Lock (`faraday-vault-seal` `amounts`, `faraday-vaults`
-`signed`), read where the owner keeps what Unlock opened and followed at `Settings(Choices)`. Not
-built: Spend's use. Spend sends `view.vaults.amounts().refused(&tx_hash, &stated)` before `Sign`,
-refuses with the string `sign_here_this_transaction` on `Some`, and sends `NoteAmounts` after
-`Sign`'s answer; the hash is the SHA-256 of the unsigned transaction and `stated` the amounts of the
-inputs, only when every input states one (`main`'s `memory::stated`). The Settings page's count
+`signed`), read where the owner keeps what Unlock opened and followed at `Settings(Choices)`. Not built: the refusal itself. The session's `Sign` calls `view.vaults.amounts().refused(&tx_hash,
+&stated)` before its other refusals, and answers `Refusal::OtherAmounts` (string
+`sign_here_this_transaction`) on `Some`; the hash is the SHA-256 of the unsigned transaction and
+`stated` the amounts of the inputs, only when every input states one (`main`'s `memory::stated`);
+Spend sends `NoteAmounts` with the same two after `Sign`'s answer. The Settings page's count
 reads `remembered()` when that page is built.
 
 ## 8. Worker answers

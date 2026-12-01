@@ -168,7 +168,7 @@ fn with_the_setting_off_nothing_is_compared_or_written_and_what_waited_is_kept()
     assert_eq!(written(&state, id).len(), 1);
 }
 
-/// Invariant: the vault card's Lock writes what waits into the vault it locks, as every seal does.
+/// Invariant: a vault locked alone from its card is sealed holding the signed amounts noted before, so the next session finds them.
 /// Regression: only the lock of every vault wrote what waited, so a vault locked alone from its card was sealed without the noted amounts and the next session signed the transaction again with other amounts.
 /// Owner: app
 #[test]
