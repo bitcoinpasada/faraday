@@ -353,12 +353,15 @@ fn overwrite_is_only_with_the_hash_of_the_file_on_the_stick() {
         .with_sticks(vec![stick("a", false, &[("v.kdbx", 9)])])
         .with_outbox_named("v.kdbx");
     let first = b"first bytes".to_vec();
+    let sent_id = view.ctx().view.session.outbox()[0].id;
     let entry = |on_stick: Option<Sha256>| NameTaken {
         stick: id("a"),
         name: Text::of("v.kdbx"),
         on_stick: Text::of("v.kdbx"),
         sha: on_stick,
         sent: Some(sha(&first)),
+        id: sent_id,
+        inbox: false,
         beside: Text::new(),
     };
     let known = Some(sha(b"on stick"));
@@ -448,6 +451,8 @@ fn a_waiting_write_writes_only_the_file_it_hashed() {
         on_stick: Text::of("gone"),
         sha: None,
         sent: None,
+        id: faraday_kernel::FileId::minted(1),
+        inbox: false,
         beside: Text::new(),
     });
     StickVisit::carry(&mut earlier, &mut carried);
@@ -870,6 +875,38 @@ fn a_hash_asked_before_a_pull_starts_no_compare_after_the_replug() {
     assert!(late.changes.is_empty(), "a late hash starts no compare");
 }
 
+/// Invariant: When one of two sticks is pulled the other's files are asked for their hashes again, the answer in flight is dropped, and the new answer marks the file the same.
+/// Regression: A pull of any stick dropped the shown stick's hash answer in flight and left the file recorded as asked, so it was never marked the same while the stick stayed in.
+/// Owner: app
+#[test]
+fn a_pull_of_one_stick_asks_the_other_sticks_hashes_again() {
+    let two = TestView::device()
+        .with_sticks(vec![
+            stick("a", false, &[("n.txt", 5)]),
+            stick("b", false, &[]),
+        ])
+        .with_outbox_named("n.txt");
+    let mut state = State::new(None);
+    state.looked = true;
+    let first = facts(&mut state, &two);
+    assert_eq!(first.asks.len(), 1);
+    let old = state.same_ticket;
+    let one = TestView::device()
+        .with_sticks(vec![stick("a", false, &[("n.txt", 5)])])
+        .with_outbox_named("n.txt");
+    let again = facts(&mut state, &one);
+    assert_eq!(again.asks.len(), 1, "the file is asked again");
+    let hashed = |ticket| Msg::Hashed {
+        ask: ask(ticket, "a", "n.txt"),
+        sha: Some(sha(b"hello")),
+    };
+    let late = run(&mut state, &one, hashed(old));
+    assert!(late.changes.is_empty());
+    let ticket = state.same_ticket;
+    let now = run(&mut state, &one, hashed(ticket));
+    assert_eq!(now.changes.len(), 1);
+}
+
 /// Invariant: The Write out sheet names the stick the write waits for by its label, not by the identity kept across the lock.
 /// Regression: The sheet read "Lock, then write a.txt to 0123abcd", the stick's serial, where the person knows the stick by its label.
 /// Owner: app
@@ -897,6 +934,8 @@ fn a_vault_sent_again_replaces_only_from_the_outbox() {
         on_stick: Text::of("v.kdbx"),
         sha: Some(sha(b"on stick")),
         sent: Some(sha(b"bytes")),
+        id: faraday_kernel::FileId::minted(1),
+        inbox: false,
         beside: Text::new(),
     };
     let sticks = vec![stick("a", false, &[("v.kdbx", 9)])];
@@ -911,7 +950,18 @@ fn a_vault_sent_again_replaces_only_from_the_outbox() {
         .with_sticks(vec![stick("a", false, &[("v.kdbx", 9)])])
         .with_inbox_file("v.kdbx", session::FileKind::Vault)
         .with_vaults(Box::new(Knows(Default::default(), known)));
-    for (view, replaces) in [(from_outbox, true), (from_inbox, false), (mine, true)] {
+    for (view, inbox, replaces) in [
+        (from_outbox, false, true),
+        (from_inbox, true, false),
+        (mine, true, true),
+    ] {
+        let ctx = view.ctx();
+        let list = if inbox {
+            ctx.view.session.inbox()
+        } else {
+            ctx.view.session.outbox()
+        };
+        let sent_id = list[0].id;
         let mut state = State::new(None);
         state.names.push_back(NameTaken {
             stick: entry.stick.clone(),
@@ -919,6 +969,8 @@ fn a_vault_sent_again_replaces_only_from_the_outbox() {
             on_stick: entry.on_stick.clone(),
             sha: entry.sha,
             sent: entry.sent,
+            id: sent_id,
+            inbox,
             beside: Text::new(),
         });
         state.sheet = Some(Sheet::NameTaken);
@@ -993,6 +1045,57 @@ fn a_vault_from_files_replaces_only_one_this_session_has() {
         false,
         Some(receipt_of(false, Some(crate::Why::Gone)))
     ));
+}
+
+/// Invariant: A vault whose name is taken is sent again from the box and by the handle it was first sent from, so a vault of the same name in the other box is never the one written, and a file that has gone is given up.
+/// Regression: The name-taken answer looked the file up by name, Outbox first, and wrote the session's edited vault when the person had ticked the older copy in the Inbox.
+/// Owner: app
+#[test]
+fn the_name_taken_resend_is_the_file_that_was_sent() {
+    let view = TestView::device()
+        .with_sticks(vec![stick("a", false, &[("v.kdbx", 9)])])
+        .with_outbox_named("v.kdbx")
+        .with_inbox_file("v.kdbx", session::FileKind::Vault);
+    let (out_id, in_id) = {
+        let ctx = view.ctx();
+        (ctx.view.session.outbox()[0].id, ctx.view.session.inbox()[0].id)
+    };
+    for (file, inbox) in [(in_id, true), (out_id, false)] {
+        let mut state = State::new(None);
+        state.names.push_back(NameTaken {
+            stick: id("a"),
+            name: Text::of("v.kdbx"),
+            on_stick: Text::of("v.kdbx"),
+            sha: Some(sha(b"on stick")),
+            sent: Some(sha(b"bytes")),
+            id: file,
+            inbox,
+            beside: Text::new(),
+        });
+        state.sheet = Some(Sheet::NameTaken);
+        let mut pressed = run(&mut state, &view, Msg::Press(Press::Beside));
+        let (what, _) = changed(pressed.changes.remove(0));
+        let AnyChange::Session(session::Change::TakeFile(take)) = what else {
+            panic!("the bytes were not asked for");
+        };
+        assert_eq!(take.0, file);
+    }
+    let gone = TestView::device().with_sticks(vec![stick("a", false, &[("v.kdbx", 9)])]);
+    let mut state = State::new(None);
+    state.names.push_back(NameTaken {
+        stick: id("a"),
+        name: Text::of("v.kdbx"),
+        on_stick: Text::of("v.kdbx"),
+        sha: None,
+        sent: Some(sha(b"bytes")),
+        id: in_id,
+        inbox: true,
+        beside: Text::new(),
+    });
+    state.sheet = Some(Sheet::NameTaken);
+    let pressed = run(&mut state, &gone, Msg::Press(Press::Beside));
+    assert!(pressed.changes.is_empty());
+    assert!(matches!(state.log.as_slice(), [Logged::Given(_)]));
 }
 
 /// Invariant: A compare begun before a stick was pulled marks nothing when its bytes arrive after the stick, or another of the same id, is plugged in again.
@@ -1083,6 +1186,8 @@ fn a_pulled_stick_gives_up_its_name_taken_questions() {
         on_stick: Text::of("v.kdbx"),
         sha: None,
         sent: None,
+        id: faraday_kernel::FileId::minted(1),
+        inbox: false,
         beside: Text::new(),
     });
     state.sheet = Some(Sheet::NameTaken);

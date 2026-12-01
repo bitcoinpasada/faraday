@@ -84,6 +84,12 @@ impl SameFiles {
             .map(|a| a.size)
     }
 
+    /// Every ask is forgotten, so the files are asked again at the next listing: their answers,
+    /// still in flight, carry a ticket that is no longer the listing's and are dropped.
+    pub fn forget_asks(&mut self) {
+        self.asked.clear();
+    }
+
     /// A hash that failed to read is asked again.
     pub fn unask(&mut self, stick: &StickId, name: &str) {
         self.asked

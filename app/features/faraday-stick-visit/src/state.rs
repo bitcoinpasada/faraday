@@ -113,6 +113,10 @@ pub struct NameTaken {
     pub sha: Option<Sha256>,
     /// The SHA-256 of the bytes the write sent, which the answer sends again.
     pub sent: Option<Sha256>,
+    /// The file the write sent, and whether it came from the Inbox: the answer sends that one
+    /// again, not another file of the same name in the other box.
+    pub id: FileId,
+    pub inbox: bool,
     /// The free name Save beside writes it under.
     pub beside: Text,
 }

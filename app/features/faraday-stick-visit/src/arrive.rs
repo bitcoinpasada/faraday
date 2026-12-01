@@ -37,7 +37,10 @@ pub(crate) fn sticks_changed(state: &mut State, cx: &Ctx<'_>) -> Fx {
     state.visited.retain(|v| ids.contains(v));
     if before.iter().any(|b| !ids.contains(b)) {
         // A stick left: a hash or a compare asked of it may answer for what is plugged in next.
+        // Every answer in flight is dropped by its ticket, so every file is asked again, a
+        // stick that stayed in as well.
         state.same_ticket = state.same_ticket.wrapping_add(1);
+        state.same.forget_asks();
     }
     state.same.keep(&ids);
     if state.shown >= ids.len() {

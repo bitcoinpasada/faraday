@@ -328,6 +328,8 @@ pub(crate) fn wrote(state: &mut State, ask: &Ask, how: Wrote, cx: &Ctx<'_>) -> F
                 on_stick,
                 sha: Some(sha),
                 sent: Some(sent.sha),
+                id: sent.id,
+                inbox: sent.inbox,
                 beside: Text::new(),
             });
             refresh(state, cx);
@@ -381,21 +383,25 @@ pub(crate) fn answer_name(state: &mut State, over: bool, cx: &Ctx<'_>) -> Fx {
         _ => Answer::Beside,
     };
     let mut fx = Effects::none();
-    // The bytes are found again by name; one that is gone or changed is a cancel.
-    let found = file(cx, &t.name, false)
-        .or_else(|| file(cx, &t.name, true))
-        .zip(t.sent);
-    match found {
-        Some((f, sent)) => {
-            let inbox = file(cx, &t.name, false).is_none();
+    // The file that was sent is found again by its handle in the box it came from; one that is
+    // gone or changed is a cancel.
+    let held = if t.inbox {
+        cx.view.session.inbox()
+    } else {
+        cx.view.session.outbox()
+    }
+    .iter()
+    .any(|f| f.id == t.id);
+    match t.sent.filter(|_| held) {
+        Some(sent) => {
             fx = fx.and(take(Send {
                 ask: Ask {
                     ticket: state.write_ticket,
                     stick: t.stick.clone(),
                     name: t.name.clone(),
                 },
-                id: f.id,
-                inbox,
+                id: t.id,
+                inbox: t.inbox,
                 then: Then::Again { sent, on_taken },
             }));
         }
