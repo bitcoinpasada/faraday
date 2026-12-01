@@ -189,7 +189,7 @@ fn a_good_look_clears_what_could_not_be_checked() {
     assert!(!state.check().holding());
 }
 
-/// Invariant: A failed look that the next look clears, with no press waiting, takes the Devices sheet away with it; one a press waits on stays up for its buttons.
+/// Invariant: A failed look that the next look clears, with no press waiting, takes the Devices sheet away with it; one a press waits on stays up for its buttons, and a KVM that arrives with nothing waiting brings the sheet up and it stays.
 /// Regression: The sheet stays up with no item and no button after the source reads again, and a touch-only device has nothing to press.
 /// Owner: app
 #[test]
@@ -212,6 +212,15 @@ fn a_sheet_of_a_cleared_failure_goes_away_unless_a_press_waits() {
     let _ = run(&mut state, Msg::Unread(Watched::Usb));
     let _ = run(&mut state, Msg::Reveal(Gate::app(1)));
     let out = run(&mut state, Msg::Usb(vec![])).outs;
+    assert!(
+        !out.iter()
+            .any(|o| matches!(o, Out::Away(FrameSheet::Devices)))
+    );
+    assert!(state.devices_up());
+    // A KVM plugged in with nothing waiting: the sheet comes and stays.
+    let mut state = state_on(&machine());
+    let out = run(&mut state, Msg::Usb(vec![usb("PiKVM", 3, 0x1d6b, 0x0104)])).outs;
+    assert!(fronted(&out));
     assert!(
         !out.iter()
             .any(|o| matches!(o, Out::Away(FrameSheet::Devices)))

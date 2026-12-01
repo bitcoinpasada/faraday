@@ -845,8 +845,10 @@ fn an_unread_look_holds_an_eye_until_the_source_reads_again() {
     while run.sheets() > 0 {
         run.input(Input::Back);
     }
-    // The words went off the screen.
-    assert_ne!(picture(&mut run), shown);
+    // The words went off the screen: the rows above where a put-away sheet's notice is drawn
+    // are no longer the shown page's.
+    let rows = 480 * 4 * 500;
+    assert_ne!(picture(&mut run)[..rows], shown[..rows]);
     eye(&mut run);
     assert_eq!(run.sheets(), 1);
     // The sheet has no I understand while the look is unread.
