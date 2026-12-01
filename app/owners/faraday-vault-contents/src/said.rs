@@ -148,6 +148,15 @@ pub enum Said {
         why: KeyWhy,
         name: Text,
     },
+    /// The KeePass export of this name waits in the Outbox, sealed. `card`: the medium is a card.
+    Exported {
+        name: Text,
+        card: bool,
+    },
+    /// The export could not be put in the Outbox.
+    ExportNotPut,
+    /// The export opened with the passphrase typed again.
+    ExportChecked,
 }
 
 /// Why a file chosen as a key file is refused.
@@ -304,6 +313,19 @@ impl Worded for Said {
                 };
                 Text::fill(line, &[name])
             }
+            Said::Exported { name, card } => Text::fill(
+                s.vaults_waits_sealed,
+                &[
+                    name,
+                    if *card {
+                        s.medium_for_the_card_or_stick_inline
+                    } else {
+                        s.medium_for_the_stick_inline
+                    },
+                ],
+            ),
+            Said::ExportNotPut => Text::of(s.vaults_cannot_write),
+            Said::ExportChecked => Text::of(s.vault_export_checked),
         };
         Line::Filled(text)
     }

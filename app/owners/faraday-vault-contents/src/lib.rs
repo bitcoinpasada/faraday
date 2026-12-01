@@ -13,6 +13,7 @@ mod code_tests;
 mod copy;
 mod edit;
 mod editing;
+mod export;
 mod form;
 mod form_page;
 mod key_file;
@@ -37,6 +38,7 @@ use faraday_port::values::Anchor;
 pub use code_row::Codes;
 pub use copy::{Cannot, Locked};
 pub use edit::{Done as EditDone, Edit, Refused as EditRefused, apply};
+pub use export::{EXPORT, EXPORT_CHECK, ExportMade};
 pub use key_file::{KeyApplied, KeyEdit, KeyRefused, apply_key_file};
 pub use model::Model;
 pub use msg::{Msg, Out, Press, Secret};
@@ -53,7 +55,7 @@ pub struct VaultContents;
 
 /// The job that works a load's keys out over the open vault.
 pub const LOAD: JobKind = JobKind("vault-contents.load");
-pub const JOBS: &[JobKind] = &[LOAD];
+pub const JOBS: &[JobKind] = &[LOAD, EXPORT, EXPORT_CHECK];
 pub const CARRY: &[CarryName] = &[];
 pub const ANCHORS: &[Anchor] = &[
     LOAD_SHEET,

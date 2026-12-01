@@ -8,6 +8,7 @@ use faraday_vault::records::{field, kind};
 
 use crate::code_row::Codes;
 use crate::copy::{Copying, Locked};
+use crate::export::Exports;
 use crate::form::Forms;
 use crate::key_file::KeyFiles;
 use crate::load::{Load, PassSeeds, Run};
@@ -313,6 +314,10 @@ pub struct State {
     /// The ⋮'s menu and key file dialog, and the step of a key file under way. It holds no key.
     #[lock(kept)]
     pub(crate) key: KeyFiles,
+    /// Export for KeePass: the passphrase typed and the file written, held until the check ends.
+    /// A lock wipes both.
+    #[lock(kept)]
+    pub(crate) export: Exports,
 }
 
 impl State {
@@ -326,6 +331,7 @@ impl State {
             codes: Codes::default(),
             stick: Stick::default(),
             key: KeyFiles::default(),
+            export: Exports::default(),
         }
     }
 
@@ -388,6 +394,7 @@ impl State {
             || AtLock::holds(&self.loads).typed
             || AtLock::holds(&self.forms).typed
             || AtLock::holds(&self.copy).typed
+            || AtLock::holds(&self.export).typed
     }
 
     /// Whether another page (the codes screen) is over this one.
@@ -449,5 +456,6 @@ impl State {
             && !self.place.covered
             && !self.sheet_is_up()
             && self.loads.prompt.is_none()
+            && self.export.prompt.is_none()
     }
 }

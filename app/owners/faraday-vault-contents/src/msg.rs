@@ -83,6 +83,21 @@ pub enum Msg {
     /// The `.keyx` of step `n` was put in the Outbox, or refused.
     #[withheld]
     KeyPut(u32, Result<FileId, Refusal>),
+    /// The session's bytes for the KeePass export of step `n`.
+    #[withheld]
+    ExportDrew(
+        u32,
+        Result<faraday_port::bytes::Bytes, faraday_kernel::session::NoRandomness>,
+    ),
+    /// The export of step `n` was sealed, or why not.
+    #[withheld]
+    ExportMade(u32, Box<crate::export::ExportMade>),
+    /// The export of step `n` was put in the Outbox, or refused.
+    #[withheld]
+    ExportPut(u32, Result<FileId, Refusal>),
+    /// The check of step `n` opened the export again, or did not.
+    #[withheld]
+    ExportChecked(u32, Box<faraday_keys::job::Stretched>),
 }
 
 impl From<Press> for Msg {
@@ -252,4 +267,10 @@ pub enum Press {
     KeyCancel,
     /// A file of the list a key file is chosen from.
     KeyPick(FileId, faraday_text::Text),
+    /// The entry's page: Export for KeePass, its prompt for the passphrase.
+    ExportKdbx,
+    /// The prompt's Seal and export, or its Check.
+    ExportGo,
+    /// The prompt's Cancel, or the check's Skip.
+    ExportCancel,
 }

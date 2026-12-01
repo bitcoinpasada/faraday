@@ -8,6 +8,7 @@ use faraday_vault::records::kind;
 
 use crate::copy;
 use crate::editing;
+use crate::export;
 use crate::key_file;
 use crate::kinds;
 use crate::loading;
@@ -46,11 +47,13 @@ impl Feature for VaultContents {
         }
         let fx = updated(state, msg, cx);
         crate::code_row::refresh(state, cx);
+        export::settle(state);
         fx
     }
 
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         let fx = noticed(state, notice, cx);
+        export::settle(state);
         // Each wall second moves the seconds left on, and a turned period makes the code again.
         crate::code_row::refresh(state, cx);
         fx
@@ -116,6 +119,12 @@ fn updated(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Msg::Added(n, done) => return loading::added(state, n, done, cx),
             Msg::Kept(n, name, done) => return loading::kept(state, n, name, done, cx),
             Msg::StickPut(done) => return stick::put(state, done, cx),
+            Msg::ExportDrew(ticket, drew) => return export::drew(state, ticket, drew, cx),
+            Msg::ExportMade(ticket, made) => return export::made(state, ticket, *made),
+            Msg::ExportPut(ticket, done) => return export::put(state, ticket, done, cx),
+            Msg::ExportChecked(ticket, stretched) => {
+                return export::checked(state, ticket, *stretched);
+            }
             Msg::KeyDrew(ticket, drew) => return key_file::drew(state, ticket, drew),
             Msg::KeyRead(ticket, got) => return key_file::read(state, ticket, got),
             Msg::KeyPut(ticket, done) => return key_file::put(state, ticket, done),
@@ -152,6 +161,7 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
                 state.stick.close();
                 state.key.more = None;
                 state.loads.drop_prompt();
+                state.export.hide();
                 // Notes is the page up: its first lines wait for the device check again.
                 if state.is_up() && state.place.category == 3 && state.place.item.is_none() {
                     return ask_notes(state);
@@ -161,6 +171,7 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
             Notice::Facts(FactsChanged::Sticks) => {
                 if !loading::takes_typing(&cx.view) {
                     state.loads.stick_arrived(cx);
+                    state.export.stick_arrived(cx);
                     // No field of an entry or a note keeps what was typed with a stick in: the
                     // form is given up whole, never left half empty to be saved over the record.
                     if state.forms.form.as_ref().is_some_and(|f| f.holds_secrets()) {
@@ -417,6 +428,11 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::KeyRemove => return key_file::remove(state, cx),
         Press::KeyCancel => key_file::cancel(state),
         Press::KeyPick(file, name) => return key_file::pick(state, file, name, cx),
+        Press::ExportKdbx => export::open(state, cx),
+        Press::ExportGo => return export::go(state, cx),
+        Press::ExportCancel => export::cancel(state),
+        // The typed passphrase of the export is the prompt's; any other is a load's.
+        Press::Pass(p) if state.export.prompt.is_some() => export::pass(state, p, cx),
         Press::Add
         | Press::AddKind(_)
         | Press::Edit
@@ -628,6 +644,10 @@ fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     // A form up over the page takes every key.
     if state.is_up() && state.forms.form.is_some() {
         return editing::typed(state, key, cx);
+    }
+    // The export's passphrase takes the keys, by its own rule; Enter goes on.
+    if state.is_up() && state.export.prompt.is_some() {
+        return export::typed(state, key, cx);
     }
     // A passphrase being typed for a load takes the keys, by its own rule; Enter loads.
     if state.is_up() && state.prompt_shown() {

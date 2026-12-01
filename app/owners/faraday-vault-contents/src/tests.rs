@@ -2980,3 +2980,387 @@ fn each_screen_of_save_to_a_stick_and_the_key_file_is_a_sheet() {
     press(&h, &mut state, Press::KeyCancel);
     assert!(shown(&state).is_none());
 }
+
+// ---- Export for KeePass ----
+
+mod export_tests {
+    use super::*;
+    use crate::export::{Why, free_among, out_title};
+    use faraday_kernel::session::{self, Change as SessionChange};
+    use faraday_kernel::{AnyChange, Done, FileId};
+    use faraday_organisms::Offered;
+    use faraday_port::bytes::Bytes;
+
+    const PASS: &str = "keepass passphrase";
+
+    fn type_text(h: &Held, state: &mut State, text: &str) {
+        for c in text.chars() {
+            let _ = sent(h, state, Msg::Key(Key::Char(c)));
+        }
+    }
+
+    /// The page of the `nth` entry with the export's prompt up and the passphrase typed twice.
+    fn prompt_with(h: &Held, nth: usize, (first, second): (&str, &str)) -> State {
+        let mut state = open(h);
+        press(h, &mut state, Press::Kind(2));
+        press(h, &mut state, Press::Item(at(h, kind::ENTRY, nth)));
+        press(h, &mut state, Press::ExportKdbx);
+        type_text(h, &mut state, first);
+        let _ = sent(h, &mut state, Msg::Key(Key::Tab));
+        type_text(h, &mut state, second);
+        state
+    }
+
+    fn error(state: &State) -> Option<&Why> {
+        state.export.prompt.as_ref().and_then(|p| p.error.as_ref())
+    }
+
+    /// The labels of the prompt's buttons and whether each is offered.
+    fn buttons(h: &Held, state: &State) -> Vec<(String, bool)> {
+        h.view.showing(|view, show| {
+            let model = <VaultContents as faraday_present::Present>::present(state, view, show);
+            model
+                .0
+                .0
+                .iter()
+                .filter_map(|b| match b {
+                    Block::Buttons(b) => Some(b),
+                    _ => None,
+                })
+                .flatten()
+                .map(|b| {
+                    (
+                        b.label.as_str().to_owned(),
+                        matches!(b.offered, Offered::Yes(_)),
+                    )
+                })
+                .collect()
+        })
+    }
+
+    /// What the export put in the Outbox, and what was said once it was answered.
+    struct Out {
+        name: String,
+        bytes: Vec<u8>,
+        secret: bool,
+        said: usize,
+    }
+
+    /// Go, the session's bytes, the sealing job and the Outbox's answer.
+    fn seal(h: &Held, state: &mut State) -> Out {
+        let mut fx = sent(h, state, Msg::Press(Press::ExportGo));
+        assert_eq!((fx.changes.len(), fx.jobs.len()), (1, 0));
+        let Some(change) = fx.changes.pop() else {
+            panic!("a draw")
+        };
+        let (any, reply) = faraday_app_test::changed(change);
+        let AnyChange::Session(SessionChange::Draw(draw)) = any else {
+            panic!("the change is a draw")
+        };
+        assert_eq!(draw.n, 16 + SEAL_RANDOM_LEN + 32);
+        let drawn: Vec<u8> = (0..draw.n).map(|i| (i % 251) as u8).collect();
+        let (msg, _) = reply(session_done(session::Done::Draw(Ok(Bytes::new(drawn)))));
+        let mut fx = sent(h, state, msg);
+        let Some(job) = fx.jobs.pop() else {
+            panic!("the sealing job")
+        };
+        let (job_kind, made) = faraday_app_test::work(job);
+        assert_eq!(job_kind, crate::EXPORT);
+        let mut fx = sent(h, state, made);
+        let mut written = puts(&mut fx);
+        assert_eq!(written.len(), 1);
+        let (name, bytes, secret, reply) = written.remove(0);
+        let (msg, _) = reply(Done::Session(session::Done::PutOutbox(Ok(FileId::minted(
+            5,
+        )))));
+        let said = sent(h, state, msg).notes.len();
+        Out {
+            name,
+            bytes,
+            secret,
+            said,
+        }
+    }
+
+    /// The check: the passphrase typed and Check pressed, the job run, its answer given.
+    fn check(h: &Held, state: &mut State, typed: &str) -> faraday_app_test::Seen<Msg, crate::Out> {
+        type_text(h, state, typed);
+        let mut fx = sent(h, state, Msg::Press(Press::ExportGo));
+        let Some(job) = fx.jobs.pop() else {
+            panic!("the check's job")
+        };
+        let (job_kind, opened) = faraday_app_test::work(job);
+        assert_eq!(job_kind, crate::EXPORT_CHECK);
+        sent(h, state, opened)
+    }
+
+    /// The file opened under `pass` as a vault of its own: the store and the vault, or why not.
+    fn reopened(file: &[u8], pass: &str) -> Option<(OpenVaults, VaultId)> {
+        let stretched = StretchJob::open(file.to_vec(), SecretText::of(pass)).run(test_compute());
+        if stretched.error().is_some() {
+            return None;
+        }
+        let mut store = OpenVaults::default();
+        store.adopt(stretched).ok().map(|(id, _)| (store, id))
+    }
+
+    /// The entries of a reopened vault: each one's title, username, password and notes.
+    fn entries(store: &OpenVaults, id: VaultId) -> Vec<[String; 4]> {
+        use faraday_keys::session::{Part, Reveal};
+        store
+            .records(id)
+            .of(kind::ENTRY)
+            .map(|(i, r)| {
+                let lent =
+                    |f: u8, part: Part| store.lend(id, i, f, Reveal::VaultLent(part)).to_owned();
+                [
+                    r.public_text(field::TITLE).unwrap_or("").to_owned(),
+                    r.public_text(field::USERNAME).unwrap_or("").to_owned(),
+                    lent(field::PASSWORD, Part::Password),
+                    lent(field::NOTES, Part::EntryNotes),
+                ]
+            })
+            .collect()
+    }
+
+    /// An implementation Faraday did not write: pykeepass, read through the vectors' `reread.py`;
+    /// `None` where it is not installed.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test hands the file to pykeepass, which Faraday did not write, through a scratch directory"
+    )]
+    fn pykeepass_reads(file: &[u8]) -> Option<String> {
+        let dir = std::env::temp_dir().join(format!("faraday-export-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).ok()?;
+        let path = dir.join("export.kdbx");
+        std::fs::write(&path, file).ok()?;
+        let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../tools/vectors/kdbx/reread.py");
+        let out = std::process::Command::new("python3")
+            .args(["-I", "-B"])
+            .arg(script)
+            .arg(&path)
+            .arg(PASS)
+            .output();
+        let _ = std::fs::remove_dir_all(&dir);
+        let out = out.ok()?;
+        let err = String::from_utf8_lossy(&out.stderr);
+        if !out.status.success()
+            && (err.contains("ModuleNotFoundError") || err.contains("ImportError"))
+        {
+            eprintln!("pykeepass is not installed: skipped");
+            return None;
+        }
+        assert!(out.status.success(), "pykeepass: {err}");
+        Some(String::from_utf8_lossy(&out.stdout).into_owned())
+    }
+
+    /// Invariant: Export for KeePass is offered on an entry only; Seal and export is offered only while the two passphrases agree, and a press with fewer than eight characters or with the two differing starts no draw and no job.
+    /// Regression: a note or a key offered the export, or a short or mismatched passphrase sealed a file the person could not open again.
+    /// Owner: app
+    #[test]
+    fn the_export_goes_on_only_for_an_entry_and_two_agreeing_passphrases_of_eight_characters() {
+        let h = held();
+        // A note has no export.
+        let mut state = open(&h);
+        press(&h, &mut state, Press::Kind(3));
+        press(&h, &mut state, Press::Item(at(&h, kind::NOTE, 0)));
+        press(&h, &mut state, Press::ExportKdbx);
+        assert!(state.export.prompt.is_none());
+        // Seven characters, twice: refused with the line, nothing drawn.
+        let mut state = prompt_with(&h, 0, ("seven77", "seven77"));
+        let fx = sent(&h, &mut state, Msg::Press(Press::ExportGo));
+        assert!(fx.changes.is_empty() && fx.jobs.is_empty());
+        assert!(matches!(error(&state), Some(Why::Short)));
+        // Two that differ: Go is not offered and a press does nothing.
+        let mut state = prompt_with(&h, 0, (PASS, "keepass passphrasf"));
+        assert!(buttons(&h, &state).contains(&("Seal and export".to_owned(), false)));
+        let fx = sent(&h, &mut state, Msg::Press(Press::ExportGo));
+        assert!(fx.changes.is_empty() && fx.jobs.is_empty() && error(&state).is_none());
+        // Two that agree: Go is offered.
+        let state = prompt_with(&h, 0, (PASS, PASS));
+        assert!(buttons(&h, &state).contains(&("Seal and export".to_owned(), true)));
+    }
+
+    /// Invariant: the entry goes into one new KeePass file under the passphrase typed, put in the Outbox sealed and not as a secret let out, which opens under that passphrase and no other and which pykeepass reads to the entry.
+    /// Regression: the export wrote a file the passphrase did not open, held more than the one entry, or was refused by the Outbox as a secret.
+    /// Owner: app
+    #[test]
+    fn an_entry_is_sealed_into_a_keepass_file_that_pykeepass_reads() {
+        let h = held();
+        let mut state = prompt_with(&h, 0, (PASS, PASS));
+        let out = seal(&h, &mut state);
+        assert_eq!(out.name, "keepass-export.kdbx");
+        assert!(!out.secret && out.said == 1);
+        let Some((store, id)) = reopened(&out.bytes, PASS) else {
+            panic!("the file opens under its passphrase")
+        };
+        assert!(reopened(&out.bytes, "another one").is_none());
+        assert_eq!(
+            entries(&store, id),
+            [["Bank", "ann", "hunter2", ""].map(str::to_owned)]
+        );
+        if let Some(text) = pykeepass_reads(&out.bytes) {
+            assert!(
+                text.starts_with("/Bank\tann\thunter2\t\t0\t\nbin: no"),
+                "{text}"
+            );
+        }
+    }
+
+    /// Invariant: after the file is written the check opens it once more under the passphrase typed again: a wrong one says so and leaves the check up, the right one ends it saying so.
+    /// Regression: the check passed for any passphrase, ended on a failure so the person could not try again, or kept its prompt after it opened.
+    /// Owner: app
+    #[test]
+    fn the_check_opens_the_file_again_and_a_wrong_passphrase_may_be_tried_again() {
+        let h = held();
+        let mut state = prompt_with(&h, 0, (PASS, PASS));
+        let _ = seal(&h, &mut state);
+        assert!(state.export.holds_file() && !AtLock::holds(&state.export).typed);
+        assert!(buttons(&h, &state).contains(&("Check".to_owned(), false)));
+        let fx = check(&h, &mut state, "not the passphrase");
+        assert!(fx.notes.is_empty());
+        assert!(matches!(error(&state), Some(Why::Wrong)) && state.export.holds_file());
+        assert!(!AtLock::holds(&state.export).typed);
+        let fx = check(&h, &mut state, PASS);
+        assert_eq!(fx.notes.len(), 1);
+        assert!(state.export.prompt.is_none() && !state.export.holds_file());
+    }
+
+    /// Invariant: the file written and the passphrase typed are wiped at Skip, at Cancel, when the page is left and at a lock: none is held afterwards.
+    /// Regression: the written bytes or the typed passphrase stayed in the page's state after the check was skipped, the prompt cancelled, the page left or a lock.
+    /// Owner: app
+    #[test]
+    fn the_written_file_and_the_passphrase_are_wiped_at_skip_cancel_leaving_and_lock() {
+        let h = held();
+        let held_nothing = |state: &State| {
+            !state.export.holds_file()
+                && state.export.prompt.is_none()
+                && !AtLock::holds(&state.export).typed
+        };
+        // Cancel at the passphrase.
+        let mut state = prompt_with(&h, 0, (PASS, PASS));
+        assert!(AtLock::holds(&state.export).typed);
+        press(&h, &mut state, Press::ExportCancel);
+        assert!(held_nothing(&state) && !state.holds_a_secret());
+        // Skip at the check.
+        let mut state = prompt_with(&h, 0, (PASS, PASS));
+        let _ = seal(&h, &mut state);
+        assert!(state.export.holds_file());
+        press(&h, &mut state, Press::ExportCancel);
+        assert!(held_nothing(&state));
+        // The page left at the check.
+        let mut state = prompt_with(&h, 0, (PASS, PASS));
+        let _ = seal(&h, &mut state);
+        press(&h, &mut state, Press::Back);
+        assert!(held_nothing(&state));
+        // A lock at the check, with a passphrase half typed.
+        let mut state = prompt_with(&h, 0, (PASS, PASS));
+        let _ = seal(&h, &mut state);
+        type_text(&h, &mut state, "half");
+        assert!(AtLock::holds(&state.export).typed);
+        state.at_lock();
+        assert!(held_nothing(&state));
+    }
+
+    /// Invariant: a BIP-85 password goes out titled "Password" and without the line that names its path, and the file is called after nothing of the entry.
+    /// Regression: the export carried the key and index of a BIP-85 password in its title or notes, or named the file after the entry.
+    /// Owner: app
+    #[test]
+    fn a_bip_85_password_goes_out_without_its_key_and_index() {
+        let title = "BIP-85 Password (base64) · 73c5da0a · index 0";
+        assert_eq!(out_title(title, &faraday_strings::EN), "Password");
+        assert_eq!(out_title("Bank", &faraday_strings::EN), "Bank");
+        let entry = Record::new(kind::ENTRY)
+            .with(field::TITLE, title.as_bytes())
+            .with(field::PASSWORD, b"p4ssw0rd")
+            .with(field::NOTES, b"m/83696968'/707764'/21'/0'\nkeep this");
+        let h = held_with(Some(entry), None);
+        let mut state = prompt_with(&h, 3, (PASS, PASS));
+        let out = seal(&h, &mut state);
+        assert_eq!(out.name, "keepass-export.kdbx");
+        let Some((store, id)) = reopened(&out.bytes, PASS) else {
+            panic!("the file opens")
+        };
+        assert_eq!(
+            entries(&store, id),
+            [["Password", "", "p4ssw0rd", "keep this"].map(str::to_owned)]
+        );
+    }
+
+    /// Invariant: a file waiting in the Outbox under the export's name, in letters of either case, is never replaced: the export takes the next free number.
+    /// Regression: a second export replaced the first, or a sealed vault waiting under the name.
+    /// Owner: app
+    #[test]
+    fn an_export_goes_beside_a_same_named_file_never_over_it() {
+        assert_eq!(
+            free_among(&[], "keepass-export.kdbx").as_str(),
+            "keepass-export.kdbx"
+        );
+        assert_eq!(
+            free_among(&["KeePass-Export.kdbx"], "keepass-export.kdbx").as_str(),
+            "keepass-export-2.kdbx"
+        );
+        assert_eq!(
+            free_among(
+                &["keepass-export.kdbx", "keepass-export-2.kdbx"],
+                "keepass-export.kdbx"
+            )
+            .as_str(),
+            "keepass-export-3.kdbx"
+        );
+    }
+
+    /// Invariant: an answer that finds the page left, the session without randomness or a lock makes no job and puts nothing in the Outbox, and no passphrase or file is left held.
+    /// Regression: a draw answered after Back or a lock sealed a file nobody asked for, or put one in the Outbox.
+    /// Owner: app
+    #[test]
+    fn an_export_whose_page_was_left_or_locked_makes_and_puts_nothing() {
+        let h = held();
+        let draw_of = |fx: &mut faraday_app_test::Seen<Msg, crate::Out>| {
+            let Some(change) = fx.changes.pop() else {
+                panic!("a draw")
+            };
+            faraday_app_test::changed(change).1
+        };
+        // The page is left while the draw waits.
+        let mut state = prompt_with(&h, 0, (PASS, PASS));
+        let mut fx = sent(&h, &mut state, Msg::Press(Press::ExportGo));
+        let reply = draw_of(&mut fx);
+        press(&h, &mut state, Press::Back);
+        let (msg, _) = reply(session_done(session::Done::Draw(Ok(Bytes::new(vec![
+            7;
+            16 + SEAL_RANDOM_LEN + 32
+        ])))));
+        let fx = sent(&h, &mut state, msg);
+        assert!(fx.jobs.is_empty() && fx.changes.is_empty() && !state.export.busy());
+        // The session gives none.
+        let mut state = prompt_with(&h, 0, (PASS, PASS));
+        let mut fx = sent(&h, &mut state, Msg::Press(Press::ExportGo));
+        let reply = draw_of(&mut fx);
+        let (msg, _) = reply(session_done(session::Done::Draw(Err(
+            session::NoRandomness::System,
+        ))));
+        let fx = sent(&h, &mut state, msg);
+        assert!(fx.jobs.is_empty() && fx.changes.is_empty() && !state.export.busy());
+        assert!(matches!(error(&state), Some(Why::NoRandomness)));
+        // A lock while the file is sealed.
+        let mut state = prompt_with(&h, 0, (PASS, PASS));
+        let mut fx = sent(&h, &mut state, Msg::Press(Press::ExportGo));
+        let reply = draw_of(&mut fx);
+        let (msg, _) = reply(session_done(session::Done::Draw(Ok(Bytes::new(vec![
+            9;
+            16 + SEAL_RANDOM_LEN + 32
+        ])))));
+        let mut fx = sent(&h, &mut state, msg);
+        let Some(job) = fx.jobs.pop() else {
+            panic!("the sealing job")
+        };
+        let (_, made) = faraday_app_test::work(job);
+        state.at_lock();
+        let fx = sent(&h, &mut state, made);
+        assert!(fx.changes.is_empty() && fx.jobs.is_empty());
+        assert!(state.export.prompt.is_none() && !AtLock::holds(&state.export).typed);
+    }
+}

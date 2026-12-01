@@ -6,7 +6,7 @@ use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, FieldModel, HoldModel, HoldTone, Offered, QrModel,
     RowModel, Shown, Style,
 };
-use faraday_present::{Present, offer};
+use faraday_present::{Present, offer, pass_model};
 use faraday_strings::Strings;
 use faraday_text::Text;
 use faraday_vault::records::{field, kind};
@@ -644,6 +644,17 @@ fn item<'s>(
             Press::OpenCodes,
         )]));
     }
+    // The KeePass export's prompt takes the place of the entry's actions.
+    if r.kind() == kind::ENTRY && export_prompt(state, view, (id, i), s, blocks) {
+        blocks.push(Block::Buttons(vec![button(
+            state,
+            view,
+            s.vault_back,
+            Style::Text,
+            Press::ItemBack,
+        )]));
+        return;
+    }
     match r.kind() {
         kind::KEY => key_actions(state, view, (id, i), r, s, blocks),
         kind::WALLET => blocks.push(Block::Buttons(vec![
@@ -778,6 +789,16 @@ fn edit_actions<'s>(
             actions.push(button(state, view, s.vault_edit, Style::Tonal, Press::Edit));
         }
         _ => {}
+    }
+    // An entry goes out to a KeePass file from any vault, a read-only one too.
+    if r.kind() == kind::ENTRY {
+        actions.push(button(
+            state,
+            view,
+            s.vault_export_for_keepass,
+            Style::Text,
+            Press::ExportKdbx,
+        ));
     }
     let version = view.vaults.open().version(id);
     let alone = r.kind() == kind::WALLET
@@ -967,4 +988,98 @@ fn key_actions<'s>(
     if !actions.is_empty() {
         blocks.push(Block::Buttons(actions));
     }
+}
+
+/// The KeePass export's prompt for the entry `(id, i)`, if it is up: the passphrase typed twice
+/// and Seal and export, or at the check the passphrase typed once more, Check and Skip; what
+/// works, and what went wrong. Whether it drew anything.
+fn export_prompt<'s>(
+    state: &'s State,
+    view: &View<'s>,
+    (id, i): (VaultId, usize),
+    s: &'static Strings,
+    blocks: &mut Vec<Block<'s, Press>>,
+) -> bool {
+    use crate::export::{Step, Working};
+    use faraday_pass_field::Which;
+    let Some(p) = state
+        .export
+        .prompt
+        .as_ref()
+        .filter(|p| p.vault == id && p.record == i)
+    else {
+        return false;
+    };
+    let check = matches!(p.step, Step::Check(_));
+    blocks.push(Block::Heading(Shown::plain(if check {
+        s.vault_export_check
+    } else {
+        s.vault_export_for_keepass
+    })));
+    let typing = crate::loading::takes_typing(view);
+    let fields: &[Which] = if check {
+        &[Which::First]
+    } else {
+        &[Which::First, Which::Again]
+    };
+    for which in fields {
+        blocks.push(Block::Heading(Shown::plain(match (which, check) {
+            (Which::Again, _) => s.vault_passphrase_again,
+            (Which::First, true) => s.vault_export_check_pass,
+            (Which::First, false) => s.vault_passphrase,
+        })));
+        blocks.push(Block::Pass(pass_model(
+            p.pass.read(*which, typing, view.mode.practice),
+            Press::Pass,
+        )));
+    }
+    if p.pass.differs_now() {
+        blocks.push(Block::Caution(CautionModel {
+            text: Shown::plain(s.pass_pair_differ),
+            size: CautionSize::Body,
+        }));
+    }
+    match state.export.working() {
+        Some(Working::Sealing) => blocks.push(Block::Heading(Shown::plain(s.vault_sealing))),
+        Some(Working::Opening) => blocks.push(Block::Heading(Shown::plain(s.working_vault_open))),
+        None => {
+            // Go is on when the two passphrases agree; at the check, when one is typed.
+            let ready = typing && !p.pass.differ() && (!check || !p.pass.is_empty());
+            blocks.push(Block::Buttons(vec![
+                ButtonModel {
+                    label: Shown::plain(if check {
+                        s.check_made_open
+                    } else {
+                        s.vault_seal_and_export
+                    }),
+                    style: Style::Filled,
+                    offered: if ready {
+                        gate(state, view, Press::ExportGo)
+                    } else {
+                        Offered::No
+                    },
+                    chosen: false,
+                    icon: None,
+                },
+                button(
+                    state,
+                    view,
+                    if check {
+                        s.check_made_skip
+                    } else {
+                        s.vault_cancel
+                    },
+                    Style::Text,
+                    Press::ExportCancel,
+                ),
+            ]));
+        }
+    }
+    if let Some(why) = p.error.as_ref() {
+        blocks.push(Block::Caution(CautionModel {
+            text: Shown::made(why.words(s)),
+            size: CautionSize::Body,
+        }));
+    }
+    true
 }
