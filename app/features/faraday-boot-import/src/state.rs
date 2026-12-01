@@ -386,6 +386,13 @@ impl State {
         self.import.is_some()
     }
 
+    /// Whether an unlock of the offered vault is under way: "Opening the vault" shows and Unlock
+    /// is hidden until the vault owner answers.
+    #[must_use]
+    pub fn trying(&self) -> bool {
+        self.import.as_ref().is_some_and(|i| i.trying)
+    }
+
     /// Whether the list step is up on Files, as `main`'s `import_tile_up`: put up with the list,
     /// it stays through Import and the reads and comes down at Later, at another stick arriving
     /// and when the reads end. Nothing of a stick's own card is read while it is up.

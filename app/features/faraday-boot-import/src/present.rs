@@ -1,3 +1,4 @@
+use faraday_kernel::feature::UnlockWhy;
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
@@ -7,6 +8,9 @@ use faraday_port::Text;
 use faraday_port::values::Medium;
 use faraday_present::{Present, offer, pass_model};
 use faraday_strings::Strings;
+use faraday_vault::file::Error as FileError;
+use faraday_vault::kdbx::Error as Kdbx;
+use faraday_vault::kdbx::Unsupported;
 
 use crate::kind::{Kind, size_text, stick_kind};
 use crate::state::{Import, Said, Staged, StagedFile, Why};
@@ -94,6 +98,94 @@ fn mib_text(mib: u32, s: &Strings) -> Text {
         Text::fill(s.vaults_mib, &[mib.to_string().as_str()])
     }
 }
+
+/// The reason `e` gives, in a few words, for the screen.
+fn error_text(e: &FileError, s: &Strings) -> Text {
+    match e {
+        FileError::Kdbx(k) => kdbx_text(k, s),
+        FileError::Xml(_) => Text::of(s.vault_error_contents),
+        FileError::Unwritable(_) => Text::of(s.vault_error_unwritable),
+        FileError::ReadOnly => Text::of(s.vault_error_read_only),
+        FileError::Full { .. } => Text::of(s.vault_error_full),
+        FileError::Memory(mib) => Text::fill(s.vault_error_memory, &[&Text::num(u64::from(*mib))]),
+    }
+}
+
+/// [`error_text`] for an open that stopped, saying the numbers a person can act on: the memory a
+/// vault needs against what is free, where the computer says (`stopped_text`).
+fn stopped_text(e: &FileError, free: Option<u32>, s: &Strings) -> Text {
+    match (e, free) {
+        (FileError::Memory(need), Some(free)) => Text::fill(
+            s.vaults_needs_this_computer,
+            &[&mib_text(*need, s), &mib_text(free, s)],
+        ),
+        _ => error_text(e, s),
+    }
+}
+
+fn kdbx_text(k: &Kdbx, s: &Strings) -> Text {
+    match k {
+        Kdbx::NotKdbx => Text::of(s.vault_error_not_kdbx),
+        Kdbx::Older { .. } => Text::of(s.vault_error_older),
+        Kdbx::Newer { major, minor } => Text::fill(
+            s.vault_error_newer,
+            &[&Text::formatted(format_args!("{major}.{minor}"))],
+        ),
+        Kdbx::UnknownField(n) => {
+            Text::fill(s.vault_error_unknown_field, &[&Text::num(u64::from(*n))])
+        }
+        Kdbx::Unsupported(u) => Text::of(unsupported_text(*u, s)),
+        Kdbx::Cost => Text::of(s.vault_error_cost),
+        Kdbx::Memory(mib) => Text::fill(s.vault_error_memory, &[&Text::num(u64::from(*mib))]),
+        Kdbx::Passphrase => Text::of(s.vault_error_wrong),
+        Kdbx::EmptyPassphrase => Text::of(s.vault_error_empty_passphrase),
+        Kdbx::Damaged => Text::of(s.vault_error_damaged),
+        Kdbx::TooLarge => Text::of(s.vault_error_too_large),
+        Kdbx::Full(_) => Text::of(s.vault_error_full),
+        Kdbx::ReadBack => Text::of(s.vault_error_read_back),
+    }
+}
+
+fn unsupported_text(u: Unsupported, s: &Strings) -> &'static str {
+    match u {
+        Unsupported::Twofish => s.vault_error_twofish,
+        Unsupported::OtherCipher => s.vault_error_other_cipher,
+        Unsupported::AesKdf => s.vault_error_aes_kdf,
+        Unsupported::OtherKdf => s.vault_error_other_kdf,
+        Unsupported::Compression => s.vault_error_compression,
+        Unsupported::Salsa20 => s.vault_error_salsa20,
+        Unsupported::OtherInnerStream => s.vault_error_other_inner,
+    }
+}
+
+/// What a vault the Files area brought says when its unlock stopped, with the noun of the medium
+/// the machine started from (`main`'s `unlock_error`).
+fn unlock_words(why: &UnlockWhy, card: bool, s: &Strings) -> Text {
+    match why {
+        UnlockWhy::RemoveFirst => Text::fill(s.vaults_remove_to_unlock, &[noun(s, card)]),
+        UnlockWhy::TypeThePassphrase => Text::of(s.vaults_type_the_passphrase),
+        UnlockWhy::VaultGone => Text::of(s.vault_gone),
+        UnlockWhy::KeyGone(name) => faraday_keys::parts::key_file_gone_line(name.as_str(), s),
+        UnlockWhy::KeyFile(fault, name) => {
+            faraday_keys::parts::key_file_line(*fault, name.as_str(), s)
+        }
+        UnlockWhy::Memory { need, free } => Text::fill(
+            s.vaults_needs_this_computer,
+            &[&mib_text(*need, s), &mib_text(*free, s)],
+        ),
+        UnlockWhy::MemoryUnknown { memory } => Text::fill(
+            s.vaults_memory_unknown_unlock,
+            &[&mib_text(LIGHT_MIB, s), &mib_text(*memory, s)],
+        ),
+        UnlockWhy::AlreadyOpen { label, file } => {
+            Text::fill(s.vault_already_open, &[label.as_str(), file.as_str()])
+        }
+        UnlockWhy::Stopped(e, free) => stopped_text(e, *free, s),
+    }
+}
+
+/// What a vault of up to this size opens in without a check of the memory free (`need::LIGHT_MIB`).
+const LIGHT_MIB: u32 = 64;
 
 /// What a kind of file is called.
 fn kind_name(kind: Kind, s: &Strings) -> &'static str {
@@ -314,11 +406,13 @@ impl Present for BootImport {
             if import.trying {
                 blocks.push(Block::Heading(Shown::plain(s.working_vault_open)));
             }
-            if let Some(why) = &import.error {
-                let line = match why {
-                    Declined::Wrong => Text::of(s.vault_error_wrong),
-                    Declined::Said(words) => words.clone(),
-                };
+            let line = import.error.as_ref().and_then(|why| match why {
+                Declined::Wrong => Some(Text::of(s.vault_error_wrong)),
+                Declined::Refused(why) => Some(unlock_words(why, card, s)),
+                // A try that ended with nothing to say shows no line (`not_unlocked` keeps none).
+                Declined::Ended => None,
+            });
+            if let Some(line) = line {
                 blocks.push(Block::Lost(CautionModel {
                     text: Shown::made(line),
                     size: CautionSize::Body,

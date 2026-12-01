@@ -94,9 +94,36 @@ pub enum UnlockAnswer {
     Opened,
     /// The passphrase is wrong: the vault stays locked.
     Wrong,
-    /// Another refusal (`main`'s `unlock_error`), in the words Unlock says it in: the vault stays
+    /// The try ended with nothing to say of the vault: another unlock was under way, the page
+    /// was left or the lock stopped. The vault stays locked.
+    Ended,
+    /// Another refusal (`main`'s `unlock_error`), as a fact: the asker words it. The vault stays
     /// locked.
-    Refused(UnlockName),
+    Refused(UnlockWhy),
+}
+
+/// Why an unlock of a vault the Files area's import brought stopped, public facts only
+/// (`main`'s `unlock_error`): the asker words each, with its own noun for the medium.
+#[derive(Public)]
+pub enum UnlockWhy {
+    /// A stick is in the way, or the self-test has not passed.
+    RemoveFirst,
+    /// The passphrase is empty.
+    TypeThePassphrase,
+    /// The vault file is no longer in Files.
+    VaultGone,
+    /// The key file chosen is no longer in Files: its name.
+    KeyGone(UnlockName),
+    /// The key file chosen is refused: why, and its name.
+    KeyFile(faraday_vault::kdbx::keyfile::KeyFileError, UnlockName),
+    /// This computer has not the memory free: what it needs and what it has, MiB.
+    Memory { need: u32, free: u32 },
+    /// This computer does not say what it has free, and the vault is over Light: its memory, MiB.
+    MemoryUnknown { memory: u32 },
+    /// The same vault is open already: its name and the file it was opened from.
+    AlreadyOpen { label: UnlockName, file: UnlockName },
+    /// The open stopped: the vault crate's reason, and what the computer had free, MiB.
+    Stopped(faraday_vault::file::Error, Option<u32>),
 }
 
 /// In the kernel's `feature` module: what the top states tell the runtime.

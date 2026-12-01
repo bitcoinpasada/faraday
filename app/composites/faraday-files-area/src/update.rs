@@ -33,7 +33,14 @@ pub enum Refusal {
     /// `inbox_name_for`).
     KeptAs(Text, Text),
     /// What the boot import brought in, said (`main`'s `import_toast`).
-    Imported(Text),
+    Imported {
+        wallets: usize,
+        keys: usize,
+        files: usize,
+        failed: usize,
+        why: Option<faraday_boot_import::Short>,
+        renamed: Vec<Text>,
+    },
     /// The stick visit's own refusal (no stick in, a secret held).
     StickVisit(<faraday_stick_visit::StickVisit as Feature>::Refusal),
     /// Import on the stick's card (copy in) while the boot import's list is up: nothing of the

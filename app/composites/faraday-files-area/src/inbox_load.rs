@@ -6,13 +6,12 @@
 //! nothing of a file is kept here, only names and counts.
 
 use faraday_boot_import::{Brought, Unlock};
-use faraday_kernel::feature::UnlockAnswer;
+use faraday_kernel::feature::{UnlockAnswer, UnlockWhy};
 use faraday_kernel::shared::session::{
     AddKey, AddWallet, Arrived, FileKind, KeyInput, PutInbox, ReadFile, WalletSource,
 };
 use faraday_kernel::{AtLock, Ctx, Effects, FileId, Public, Ticket, Waiting};
 use faraday_port::bytes::Bytes;
-use faraday_strings::EN;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
@@ -205,8 +204,13 @@ impl Loader {
             .iter()
             .find(|h| h.kind == FileKind::Vault && h.asked.as_str() == unlock.vault.as_str());
         let Some(came) = came else {
+            // The Inbox put was refused or the file is gone: the import is told at once, so its
+            // Unlock comes back.
             AtLock::at_lock(&mut unlock.passphrase);
-            return Effects::none();
+            return Effects::none().then(Msg::BootImport(faraday_boot_import::Msg::NotUnlocked(
+                unlock.vault.clone(),
+                faraday_boot_import::Declined::Refused(UnlockWhy::VaultGone),
+            )));
         };
         let file = came.file;
         unlock.vault = came.kept.clone();
@@ -235,9 +239,12 @@ impl Loader {
             UnlockAnswer::Wrong => {
                 faraday_boot_import::Msg::NotUnlocked(name, faraday_boot_import::Declined::Wrong)
             }
-            UnlockAnswer::Refused(words) => faraday_boot_import::Msg::NotUnlocked(
+            UnlockAnswer::Ended => {
+                faraday_boot_import::Msg::NotUnlocked(name, faraday_boot_import::Declined::Ended)
+            }
+            UnlockAnswer::Refused(why) => faraday_boot_import::Msg::NotUnlocked(
                 name,
-                faraday_boot_import::Declined::Said(words),
+                faraday_boot_import::Declined::Refused(why),
             ),
         };
         Effects::none().then(Msg::BootImport(told))
@@ -330,32 +337,13 @@ impl Loader {
         if !std::mem::take(&mut self.said) {
             return Effects::none();
         }
-        let count = |n: usize, one: &str, many: &str| {
-            Text::of(&format!("{n} {}", if n == 1 { one } else { many }))
-        };
-        let wallets = count(
-            self.wallets,
-            EN.boot_import_wallet_inline,
-            EN.boot_import_wallets_inline,
-        );
-        let keys = count(self.keys, EN.boot_import_key, EN.boot_import_keys);
-        let files = count(self.files, EN.boot_import_file, EN.boot_import_files_inline);
-        let mut said = Text::fill(
-            EN.boot_import_imported,
-            &[wallets.as_str(), keys.as_str(), files.as_str()],
-        );
-        if self.failed > 0 {
-            let n = Text::fill(EN.boot_import_n_not_read, &[&self.failed.to_string()]);
-            said = Text::of(&format!("{} · {}", said.as_str(), n.as_str()));
-            if let Some(why) = &self.why {
-                let why = faraday_boot_import::short_words(why, &EN);
-                said = Text::of(&format!("{} · {}", said.as_str(), why.as_str()));
-            }
-        }
-        if !self.renamed.is_empty() {
-            let names: Vec<&str> = self.renamed.iter().map(|n| n.as_str()).collect();
-            said = Text::fill(EN.boot_import_kept_as, &[said.as_str(), &names.join(", ")]);
-        }
-        Effects::none().note(Refusal::Imported(said))
+        Effects::none().note(Refusal::Imported {
+            wallets: self.wallets,
+            keys: self.keys,
+            files: self.files,
+            failed: self.failed,
+            why: self.why,
+            renamed: self.renamed.clone(),
+        })
     }
 }

@@ -115,8 +115,11 @@ pub struct Unlock {
 pub enum Declined {
     /// The passphrase is wrong.
     Wrong,
-    /// Another refusal, in the words Unlock says it in.
-    Said(Text),
+    /// The try ended with nothing to say of the vault (another unlock was under way, the page
+    /// was left, the lock stopped): the page says nothing and Unlock comes back.
+    Ended,
+    /// Another refusal, worded by the page.
+    Refused(faraday_kernel::feature::UnlockWhy),
 }
 
 /// What the feature tells its parent.

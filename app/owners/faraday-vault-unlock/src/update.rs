@@ -3,6 +3,7 @@
 
 use faraday_crypto::Zeroizing;
 use faraday_crypto::work::Compute;
+use faraday_kernel::feature::UnlockAnswer;
 use faraday_kernel::session::{FileKind, TakeFile};
 use faraday_kernel::{
     AtLock, Carried, Ctx, Effects, FactsChanged, Feature, Job, Notice, Public, View,
@@ -17,7 +18,6 @@ use faraday_vault::file::Error;
 use crate::need::{APP_MIB, Need, need_mib};
 use crate::problem::Problem;
 use crate::state::{KeyFile, Pick, Stage, may_load};
-use crate::words::{answer_for, busy_answer};
 use crate::{Import, Msg, Open, Opened, Out, Press, State, UNLOCK, VaultUnlock};
 
 /// Why a message is refused before `update` sees it.
@@ -66,20 +66,26 @@ impl Feature for VaultUnlock {
         match notice {
             // The page is not shown: the form, the copy and the key file are given up. A job in
             // flight is answered and dropped as stale (`opened`).
-            Notice::Left => {
-                state.abandon();
-            }
+            Notice::Left => return abandon(state),
             Notice::Hide => faraday_kernel::AtLock::hide(&mut state.pass),
             // A stick arriving empties the passphrase and its copy (KEYS.md §2, "Transient
             // input"); a press under way before the job is ended, its answers dropped as stale.
-            Notice::Facts(FactsChanged::Sticks) => stick_arrived(state, cx),
+            Notice::Facts(FactsChanged::Sticks) => {
+                return if stick_arrived(state, cx) {
+                    not_opened(state)
+                } else {
+                    Effects::none()
+                };
+            }
             // A press under way when a lock began is over, at any step: in `main` every press was
             // a job by then and `job_locked` ended it. The asks' answers given back after the
             // stop meet a page that waits for none, and the job's is dropped.
             Notice::LockStopped => {
                 if state.stage != Stage::Idle {
+                    let told = ended(state);
                     state.running = None;
                     state.end_press();
+                    return told;
                 }
             }
             Notice::Shared(_) | Notice::Facts(_) => {}
@@ -97,11 +103,12 @@ impl Feature for VaultUnlock {
 }
 
 /// A stick in the way: what was typed and what the press copied are given up. A job already
-/// running holds its own copy and is refused at its answer.
-fn stick_arrived(state: &mut State, cx: &Ctx<'_>) {
+/// running holds its own copy and is refused at its answer. True when a press before the job
+/// ended with `RemoveFirst`, which the import is told.
+fn stick_arrived(state: &mut State, cx: &Ctx<'_>) -> bool {
     let sticks = &cx.view.facts.sticks;
     if !(sticks.attached || !sticks.listed.is_empty()) {
-        return;
+        return false;
     }
     let _ = pass::update(&mut state.pass, pass::Msg::Clear, cx);
     state.pending.phrase = None;
@@ -111,15 +118,34 @@ fn stick_arrived(state: &mut State, cx: &Ctx<'_>) {
     ) {
         state.end_press();
         state.problem = Some(Problem::RemoveFirst);
+        return true;
     }
+    false
+}
+
+/// The page is left or Back is pressed: a try of the import still out is told it ended, before
+/// `abandon` clears the flag that says it was the import's.
+fn abandon(state: &mut State) -> Effects<Msg, Out> {
+    let told = ended(state);
+    state.abandon();
+    told
+}
+
+/// A try of the import still out (a press under way, or a job running) ends with nothing to say
+/// of the vault: its Unlock comes back.
+fn ended(state: &State) -> Effects<Msg, Out> {
+    let (Some(pick), true, true) = (&state.pick, state.imported, state.busy()) else {
+        return Effects::none();
+    };
+    Effects::none().out(Out::NotOpened(pick.file, UnlockAnswer::Ended))
 }
 
 fn press_on(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     // Nothing is pressed while a press is under way, but leaving.
     match press {
         Press::Back => {
-            state.abandon();
-            return Effects::none().out(Out::Left);
+            let told = abandon(state);
+            return told.out(Out::Left);
         }
         _ if state.busy() => return Effects::none(),
         _ => {}
@@ -212,7 +238,7 @@ fn not_opened(state: &State) -> Effects<Msg, Out> {
     let (Some(pick), true, Some(problem)) = (&state.pick, state.imported, &state.problem) else {
         return Effects::none();
     };
-    let answer = answer_for(problem);
+    let answer = problem.answer();
     Effects::none().out(Out::NotOpened(pick.file, answer))
 }
 
@@ -226,7 +252,7 @@ fn imported(state: &mut State, import: Import) -> Effects<Msg, Out> {
     if state.stage != Stage::Idle || state.busy() {
         AtLock::at_lock(&mut passphrase);
         // An unlock is under way: the import is told, and starts nothing of its own.
-        return Effects::none().out(Out::NotOpened(open.file, busy_answer()));
+        return Effects::none().out(Out::NotOpened(open.file, UnlockAnswer::Ended));
     }
     let _ = picked(state, open);
     // The passphrase is the copy the job takes: no field of this page holds it.

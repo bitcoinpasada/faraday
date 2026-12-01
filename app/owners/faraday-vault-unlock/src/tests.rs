@@ -758,9 +758,92 @@ fn an_import_unlock_during_another_unlock_is_refused_and_wipes_its_passphrase() 
     ));
     assert!(fx.asks.is_empty() && fx.changes.is_empty());
     assert!(
-        matches!(fx.outs.as_slice(), [crate::Out::NotOpened(f, faraday_kernel::feature::UnlockAnswer::Refused(_))] if *f == FileId::minted(1)),
+        matches!(fx.outs.as_slice(), [crate::Out::NotOpened(f, faraday_kernel::feature::UnlockAnswer::Ended)] if *f == FileId::minted(1)),
         "the import is told it was refused"
     );
     assert_eq!(state.pass.secret().as_str(), "mine");
     assert!(!state.imported);
+}
+
+/// The state of an unlock the boot import started and that is still asking for the free memory.
+fn import_try(view: &TestView) -> State {
+    let mut state = State::new();
+    let _ = seen(VaultUnlock::update(
+        &mut state,
+        brought_in("abc", view),
+        &view.ctx(),
+    ));
+    assert!(state.busy() && state.imported);
+    state
+}
+
+fn told_ended(fx: &faraday_app_test::Seen<Msg, crate::Out>) -> bool {
+    matches!(
+        fx.outs.iter().find(|o| matches!(o, crate::Out::NotOpened(..))),
+        Some(crate::Out::NotOpened(f, faraday_kernel::feature::UnlockAnswer::Ended)) if *f == FileId::minted(1)
+    )
+}
+
+/// Invariant: a stick arriving while the import's unlock is still reading ends the try and tells the import, with the stick named as the reason.
+/// Regression: the stick ended the press and the import stayed on "Unlocking" until Cancel, which also dropped the vault from its offer.
+/// Owner: app
+#[test]
+fn a_stick_arriving_during_the_imports_unlock_tells_the_import() {
+    let view = ready_view();
+    let mut state = import_try(&view);
+    let stick = TestView::device()
+        .with_selftest_passed()
+        .with_sticks(vec![a_stick()]);
+    let fx = seen(VaultUnlock::notice(
+        &mut state,
+        &Notice::Facts(faraday_kernel::FactsChanged::Sticks),
+        &stick.ctx(),
+    ));
+    assert!(matches!(
+        fx.outs.as_slice(),
+        [crate::Out::NotOpened(f, faraday_kernel::feature::UnlockAnswer::Refused(faraday_kernel::feature::UnlockWhy::RemoveFirst))] if *f == FileId::minted(1)
+    ));
+}
+
+/// Invariant: leaving the page while the import's unlock is under way tells the import before the page forgets it was the import's.
+/// Regression: the page was left, the flag was cleared and the import stayed on "Unlocking" for a try nobody would answer.
+/// Owner: app
+#[test]
+fn leaving_the_page_during_the_imports_unlock_tells_the_import() {
+    let view = ready_view();
+    let mut state = import_try(&view);
+    let fx = seen(VaultUnlock::notice(&mut state, &Notice::Left, &view.ctx()));
+    assert!(told_ended(&fx));
+    assert!(!state.imported);
+}
+
+/// Invariant: Back on the page while the import's unlock is under way tells the import and leaves.
+/// Regression: Back cleared the page without an answer and the import stayed on "Unlocking".
+/// Owner: app
+#[test]
+fn back_during_the_imports_unlock_tells_the_import() {
+    let view = ready_view();
+    let mut state = import_try(&view);
+    let fx = seen(VaultUnlock::update(
+        &mut state,
+        Msg::Press(Press::Back),
+        &view.ctx(),
+    ));
+    assert!(told_ended(&fx));
+    assert!(fx.outs.iter().any(|o| matches!(o, crate::Out::Left)));
+}
+
+/// Invariant: a lock that stops while the import's unlock is under way tells the import.
+/// Regression: the stopped lock ended the press with no answer and the import stayed on "Unlocking".
+/// Owner: app
+#[test]
+fn a_lock_that_stops_during_the_imports_unlock_tells_the_import() {
+    let view = ready_view();
+    let mut state = import_try(&view);
+    let fx = seen(VaultUnlock::notice(
+        &mut state,
+        &Notice::LockStopped,
+        &view.ctx(),
+    ));
+    assert!(told_ended(&fx));
 }

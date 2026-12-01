@@ -1804,6 +1804,51 @@ fn what_import_brought_is_put_in_the_inbox_and_the_toast_names_the_clash() {
     );
 }
 
+/// Invariant: Unlock pressed on a vault the Inbox never took (its put was refused) sends nothing to the vault area and ends the try at once, so the import's Unlock comes back.
+/// Regression: The press was dropped with no answer and the import stayed on "Unlocking" until Cancel, which dropped the vault from its offer.
+/// Owner: app
+#[test]
+fn unlock_on_a_vault_the_inbox_refused_ends_the_try_at_once() {
+    use faraday_kernel::FactsChanged;
+    let (mut state, view, last) =
+        imported_bytes(&[("a.kdbx", 400)], &["a.kdbx", "x.txt"], |_| vault_bytes());
+    for change in last.changes {
+        let (_, reply) = changed(change);
+        let refused = Done::Session(session::Done::PutInbox(Err(
+            faraday_keys::Refusal::NotAWallet(faraday_text::Text::of("refused")),
+        )));
+        let _ = pumped(&mut state, &view, reply(refused).0);
+    }
+    let pulled = TestView::device().with_selftest_passed();
+    let mut fx = seen(Files::notice(
+        &mut state,
+        &Notice::Facts(FactsChanged::Sticks),
+        &pulled.ctx(),
+    ));
+    let mut thens = std::mem::take(&mut fx.thens);
+    while let Some(msg) = thens.pop() {
+        let _ = send(&mut state, &pulled, msg);
+    }
+    for c in "pass".chars() {
+        let key = Msg::BootImport(faraday_boot_import::Msg::Key(Key::Char(c)));
+        let _ = send(&mut state, &pulled, key);
+    }
+    let fx = pumped(
+        &mut state,
+        &pulled,
+        boot_press(faraday_boot_import::Press::Submit),
+    );
+    assert!(
+        !fx.outs.iter().any(|o| matches!(o, Out::Unlock(..))),
+        "no vault of that name is held: nothing is asked of the vault area"
+    );
+    assert!(state.boot_import.open(), "the vault is still offered");
+    assert!(
+        !state.boot_import.trying(),
+        "the try is over: Unlock comes back"
+    );
+}
+
 /// Invariant: A seed brought in with the stick in loads as the stick is pulled, from the file the Inbox kept it as: Import's name for it is mapped through the name the session gave when another file of that name was in Files.
 /// Regression: The pull's load named the file Import read, so with another words.txt in Files the old file was the one read for its key.
 /// Owner: app

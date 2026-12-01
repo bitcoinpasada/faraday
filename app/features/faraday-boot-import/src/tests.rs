@@ -576,7 +576,7 @@ fn a_wrong_passphrase_is_said_under_the_import_field_and_the_vault_stays_offered
         &ready,
         Msg::NotUnlocked(
             Text::of("a.kdbx"),
-            crate::Declined::Said(Text::of("No room")),
+            crate::Declined::Refused(faraday_kernel::feature::UnlockWhy::VaultGone),
         ),
     );
     assert_eq!(
@@ -594,10 +594,23 @@ fn a_wrong_passphrase_is_said_under_the_import_field_and_the_vault_stays_offered
         &ready,
         Msg::NotUnlocked(
             Text::of("a.kdbx"),
-            crate::Declined::Said(Text::of("No room")),
+            crate::Declined::Refused(faraday_kernel::feature::UnlockWhy::VaultGone),
         ),
     );
-    assert_eq!(cautions(&state, &ready), ["No room"]);
+    assert_eq!(cautions(&state, &ready), [faraday_strings::EN.vault_gone]);
+    // A try that ended with nothing to say shows no line, and Unlock is offered again.
+    for c in "pass".chars() {
+        let _ = deliver(&mut state, &ready, Msg::Key(Key::Char(c)));
+    }
+    let s = press(&mut state, &ready, Press::Submit);
+    assert!(matches!(s.outs.as_slice(), [Out::Unlock(_)]));
+    let _ = deliver(
+        &mut state,
+        &ready,
+        Msg::NotUnlocked(Text::of("a.kdbx"), crate::Declined::Ended),
+    );
+    assert!(cautions(&state, &ready).is_empty());
+    assert!(state.open(), "the vault is offered again");
 }
 
 /// Invariant: The files brought in with the stick still in wait for the pull and load once it is pulled, never before, by what they hold: a file of one key line (an xprv or a hex seed, which may be a hash) is left to be opened, and a seed under any name waits.

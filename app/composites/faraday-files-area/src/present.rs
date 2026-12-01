@@ -20,7 +20,16 @@ impl Worded for Refusal {
                 EN.storage_event_kept_as,
                 &[asked.as_str(), kept.as_str()],
             )),
-            Refusal::Imported(said) => Line::Filled(said.clone()),
+            Refusal::Imported {
+                wallets,
+                keys,
+                files,
+                failed,
+                why,
+                renamed,
+            } => Line::Filled(imported_toast(
+                *wallets, *keys, *files, *failed, why, renamed,
+            )),
             Refusal::StickVisit(r) => r.words(show),
             Refusal::ImportListing => Line::Fixed(EN.stick_visit_import_listing),
             Refusal::BootImport(r) => r.words(show),
@@ -30,6 +39,44 @@ impl Worded for Refusal {
 }
 
 impl Refused for Refusal {}
+
+/// What the boot import brought in, said once (`main`'s `import_toast`).
+fn imported_toast(
+    wallets: usize,
+    keys: usize,
+    files: usize,
+    failed: usize,
+    why: &Option<faraday_boot_import::Short>,
+    renamed: &[Text],
+) -> Text {
+    let count = |n: usize, one: &str, many: &str| {
+        Text::of(&format!("{n} {}", if n == 1 { one } else { many }))
+    };
+    let wallets = count(
+        wallets,
+        EN.boot_import_wallet_inline,
+        EN.boot_import_wallets_inline,
+    );
+    let keys = count(keys, EN.boot_import_key, EN.boot_import_keys);
+    let files = count(files, EN.boot_import_file, EN.boot_import_files_inline);
+    let mut said = Text::fill(
+        EN.boot_import_imported,
+        &[wallets.as_str(), keys.as_str(), files.as_str()],
+    );
+    if failed > 0 {
+        let n = Text::fill(EN.boot_import_n_not_read, &[&failed.to_string()]);
+        said = Text::of(&format!("{} · {}", said.as_str(), n.as_str()));
+        if let Some(why) = why {
+            let why = faraday_boot_import::short_words(why, &EN);
+            said = Text::of(&format!("{} · {}", said.as_str(), why.as_str()));
+        }
+    }
+    if !renamed.is_empty() {
+        let names: Vec<&str> = renamed.iter().map(|n| n.as_str()).collect();
+        said = Text::fill(EN.boot_import_kept_as, &[said.as_str(), &names.join(", ")]);
+    }
+    said
+}
 
 /// The offered press: the one gate decides (04 V11).
 pub(crate) fn gate(state: &State, view: &View<'_>, press: FilesPress) -> Offered<Press> {

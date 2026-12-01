@@ -1,6 +1,7 @@
 //! Why an unlock did not go on, as the page words it (`main`'s `unlock_error`).
 
 use faraday_kernel::Public;
+use faraday_kernel::feature::{UnlockAnswer, UnlockWhy};
 use faraday_vault::file::Error;
 use faraday_vault::kdbx::keyfile::KeyFileError;
 
@@ -30,4 +31,30 @@ pub enum Problem {
     Wrong { key_file: bool },
     /// The open stopped: the vault crate's reason, and what the computer had free, MiB.
     Stopped(Error, Option<u32>),
+}
+
+impl Problem {
+    /// What the import is told of a try that ended with the vault locked, as a fact: the import's
+    /// page words it.
+    pub(crate) fn answer(&self) -> UnlockAnswer {
+        let why = match self {
+            Problem::Wrong { .. } => return UnlockAnswer::Wrong,
+            Problem::RemoveFirst => UnlockWhy::RemoveFirst,
+            Problem::TypeThePassphrase => UnlockWhy::TypeThePassphrase,
+            Problem::VaultGone => UnlockWhy::VaultGone,
+            Problem::KeyGone(name) => UnlockWhy::KeyGone(name.clone()),
+            Problem::KeyFile(fault, name) => UnlockWhy::KeyFile(*fault, name.clone()),
+            Problem::Memory { need, free } => UnlockWhy::Memory {
+                need: *need,
+                free: *free,
+            },
+            Problem::MemoryUnknown { memory } => UnlockWhy::MemoryUnknown { memory: *memory },
+            Problem::AlreadyOpen { label, file } => UnlockWhy::AlreadyOpen {
+                label: label.clone(),
+                file: file.clone(),
+            },
+            Problem::Stopped(e, free) => UnlockWhy::Stopped(e.clone(), *free),
+        };
+        UnlockAnswer::Refused(why)
+    }
 }
