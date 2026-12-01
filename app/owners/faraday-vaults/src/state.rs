@@ -330,14 +330,23 @@ impl Open {
         self.read.clear();
     }
 
-    /// Forgets the vaults the store no longer holds: a seal closes a vault in the store.
-    pub(crate) fn sync(&mut self) {
+    /// Forgets the vaults the store no longer holds: a seal closes a vault in the store. The
+    /// ones let go are returned, to be told as `Changed::Closed` (03 §7).
+    #[must_use]
+    pub(crate) fn sync(&mut self) -> Vec<VaultId> {
         let store = &self.store;
+        let gone: Vec<VaultId> = self
+            .each
+            .iter()
+            .filter(|o| store.vault_id(o.id).is_none())
+            .map(|o| o.id)
+            .collect();
         self.each.retain(|o| store.vault_id(o.id).is_some());
         let each = &self.each;
         self.moved
             .retain(|&(o, t)| each.iter().any(|e| e.id == o) && each.iter().any(|e| e.id == t));
         self.nonce_marks.retain(|m| each.iter().any(|e| e.id == *m));
+        gone
     }
 }
 

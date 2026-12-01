@@ -4,7 +4,8 @@ use faraday_bip::silent_wallet::{MAX_LABELS, SilentWallet};
 use faraday_kernel::session::{
     AddRefusal, AddWallet, PutOutbox, TakeFile, WaitingItem, WalletSource,
 };
-use faraday_kernel::vaults::{LabelsRefusal, Put, RaiseLabels, Unraised};
+use faraday_kernel::shared::Changed;
+use faraday_kernel::vaults::{self, LabelsRefusal, Put, RaiseLabels, Unraised};
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Notice, Public, StepFlow,
     Steps, View, Width,
@@ -197,6 +198,32 @@ impl Silent {
             .and_then(WalletPolicy::silent)
             .map_or(0, |r| self.counted(view, r));
         record.max(live).max(self.shown().map_or(0, |s| s.handed))
+    }
+
+    /// Each record with labels counted, once, at its highest count: the session's wallets and
+    /// what this session's pages handed out (`main`'s catch-up at a vault opening, 03 §7.6).
+    fn held(&self, view: &View<'_>) -> Vec<WalletPolicy> {
+        let mut held: Vec<WalletPolicy> = Vec::new();
+        let session = view
+            .session
+            .wallets()
+            .iter()
+            .filter_map(|w| w.policy.silent());
+        let handed = self.handed_out.iter().filter_map(WalletPolicy::silent);
+        for rec in session.chain(handed).filter(|w| w.labels > 0) {
+            match held
+                .iter()
+                .position(|p| p.silent().is_some_and(|w| same_record(w, rec)))
+            {
+                Some(i) => {
+                    if held[i].silent().is_some_and(|w| w.labels < rec.labels) {
+                        held[i] = WalletPolicy::of_silent(rec.clone());
+                    }
+                }
+                None => held.push(WalletPolicy::of_silent(rec.clone())),
+            }
+        }
+        held
     }
 
     /// Sends again each raise a vault could not take for want of memory or a seal that could not
@@ -641,9 +668,31 @@ impl StepFlow for Silent {
 
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Silent> {
         match n {
-            Notice::Shared(_) => {
+            Notice::Shared(changed) => {
                 self.refresh(cx);
-                return self.again(FlowFx::<Silent>::none());
+                let fx = self.again(FlowFx::<Silent>::none());
+                // A vault opened: the counts this session raised while it was not open are written
+                // into its record (03 §7.6, `main`'s catch-up), the ones already waiting aside.
+                return match changed {
+                    Changed::Vaults(vaults::Changed::Opened(_)) => {
+                        let held = self.held(&cx.view);
+                        held.iter().fold(fx, |fx, sent| {
+                            let labels = sent.silent().map_or(0, |w| w.labels);
+                            let waits = self.pending.iter().any(|p| {
+                                p.silent().is_some_and(|w| {
+                                    sent.silent().is_some_and(|s| same_record(w, s))
+                                        && w.labels >= labels
+                                })
+                            });
+                            if labels == 0 || waits {
+                                fx
+                            } else {
+                                raise(fx, sent.clone())
+                            }
+                        })
+                    }
+                    _ => fx,
+                };
             }
             Notice::Left | Notice::Hide | Notice::Facts(_) | Notice::LockStopped => {}
         }

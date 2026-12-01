@@ -166,14 +166,16 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             // The seal works on the store, which only this composite holds `&mut`.
             Msg::Seal(m) => {
                 let fx = faraday_vault_seal::drive(&mut state.seal, &mut state.open.store, m, cx);
-                state.open.sync();
+                let gone = state.open.sync();
+                let closed = state.seal.take_closed();
                 let before = state.nonces.generation();
                 history::closed(state);
                 signed::closed(state);
                 remember_short(state);
-                settle_key_files(state)
+                settle_key_files(state, closed)
                     .and(fx.lift(Msg::Seal, seal_out))
                     .and(history::told(state, before))
+                    .and(told_closed(state, gone, closed))
             }
             // GPG keys are another ticket's.
             Msg::Gpg(_) => Effects::none(),
@@ -390,9 +392,8 @@ fn take_back_lost_keys(state: &mut State, cx: &Ctx<'_>) {
 /// key, so a made key's `.keyx` stays and a chosen file leaves Files) or let go unsealed (a made
 /// key's `.keyx` leaves the Outbox and a chosen file stays in Files), as the seal's outcome says
 /// (`main`'s `drop_gone` and `sealed`). A vault still open keeps its entries.
-fn settle_key_files(state: &mut State) -> Effects<Msg, Out> {
+fn settle_key_files(state: &mut State, closed: bool) -> Effects<Msg, Out> {
     use faraday_vault_seal::How;
-    let closed = state.seal.take_closed();
     let outcomes = state.seal.outcomes();
     let gone = state.open.settle_keys(closed, |file| {
         outcomes.iter().any(|o| {
@@ -514,16 +515,18 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 id,
                 cx,
             );
-            state.open.sync();
+            let gone = state.open.sync();
+            let closed = state.seal.take_closed();
             let before = state.nonces.generation();
             history::closed(state);
             signed::closed(state);
             remember_short(state);
             // A lock that stops reads the vaults again against the memory free then.
             state.open.unread();
-            settle_key_files(state)
+            settle_key_files(state, closed)
                 .and(fx.lift(Msg::Seal, seal_out))
                 .and(history::told(state, before))
+                .and(told_closed(state, gone, closed))
         }
         // A record put in goes nowhere yet, and says so (03 §7.3).
         AnyChange::Vaults(Change::Put(_)) => Effects::none().done(
@@ -596,16 +599,31 @@ pub fn lock_one(state: &mut State, id: VaultId, cx: &Ctx<'_>) -> Option<Effects<
     let fx = faraday_vault_seal::lock_one(&mut state.seal, &mut state.open.store, target, cx)?;
     // A vault with nothing to write is closed inside the call: the owner is put in step as at a
     // `Msg::Seal`, so it leaves the list and the history and nothing waits with no vault open.
-    state.open.sync();
+    let gone = state.open.sync();
+    let closed = state.seal.take_closed();
     let before = state.nonces.generation();
     history::closed(state);
     signed::closed(state);
     remember_short(state);
     Some(
-        settle_key_files(state)
+        settle_key_files(state, closed)
             .and(fx.lift(Msg::Seal, seal_out))
-            .and(history::told(state, before)),
+            .and(history::told(state, before))
+            .and(told_closed(state, gone, closed)),
     )
+}
+
+/// `Changed::Closed` for each vault a seal let go and, where the lock's `Close` was answered as
+/// closed (`closed`), each vault still open, which the lock lets go unsealed (03 §7).
+fn told_closed(state: &State, mut gone: Vec<VaultId>, closed: bool) -> Effects<Msg, Out> {
+    if closed {
+        gone.extend(state.open.each().iter().map(|o| o.id));
+    }
+    gone.into_iter().fold(Effects::none(), |fx, v| {
+        fx.out(Out::Shared(faraday_kernel::shared::Changed::Vaults(
+            vaults::Changed::Closed(v),
+        )))
+    })
 }
 
 /// A plan change made on the store. Every vault it would write is checked first (open, writable,
@@ -847,7 +865,13 @@ fn kept(
                 history::opened(state, cx.view.settings.nonce_history, id);
                 signed::opened(state, cx.view.settings.seal_amounts, id);
             }
-            let fx = history::told(state, before);
+            let mut fx = history::told(state, before);
+            // The vault is open: told to every owner that follows vaults (03 §7).
+            if let Some(id) = state.open.each().last().map(|o| o.id) {
+                fx = fx.out(Out::Shared(faraday_kernel::shared::Changed::Vaults(
+                    vaults::Changed::Opened(id),
+                )));
+            }
             // Nothing of the passphrase or the key file is remembered, and the key file's copy
             // in Files is gone.
             let fx = fx.and(Vaults::update(

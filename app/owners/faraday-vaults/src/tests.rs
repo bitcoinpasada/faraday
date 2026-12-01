@@ -599,7 +599,7 @@ fn a_stopped_lock_leaves_no_page_for_a_vault_it_sealed_and_closed() {
     assert_eq!(state.contents.listed(), [id]);
     // The seal closed it in the store.
     state.open.store.close(id);
-    state.open.sync();
+    let _ = state.open.sync();
     let _ = seen(Vaults::notice(&mut state, &Notice::LockStopped, &cx));
     assert!(state.contents.listed().is_empty());
     assert!(!state.contents.is_up() && vaults::Read::current(&state).is_none());
@@ -1001,7 +1001,7 @@ fn a_key_files_files_follow_the_seal_of_their_vault() {
         assert_eq!(state.open.key_files.len(), 2);
         // Closed: the file the seal's outcome does not need goes.
         state.open.store.close(id);
-        state.open.sync();
+        let _ = state.open.sync();
         let gone = state
             .open
             .settle_keys(false, |file| sealed && file == "a.kdbx");
