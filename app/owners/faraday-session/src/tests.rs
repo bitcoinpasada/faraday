@@ -533,6 +533,90 @@ fn codex32_strings_load_the_seed_of_bip_93s_vectors() {
     assert_eq!(key.codex32.as_ref().map(|c| c.strings.len()), Some(2));
 }
 
+/// A finished set of strings typed in: vector 2's shares A and C, with one share made.
+fn codex_key() -> faraday_keys::CodexKey {
+    let c = faraday_app_test::test_compute();
+    let given: Vec<_> = [
+        "ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm",
+        "ms12namecacdefghjklmnpqrstuvwxyz023ftr2gdzmpy6pn",
+    ]
+    .iter()
+    .map(|s| faraday_bip::codex32::Codex32::parse(s).unwrap())
+    .collect();
+    faraday_keys::WorkSet::given(c, &given, faraday_keys::Making::Rest(3))
+        .unwrap()
+        .key()
+        .unwrap()
+}
+
+fn add_codex(
+    state: &mut State,
+    cx: &Ctx<'_>,
+    n: u32,
+    passphrase: Option<SecretText>,
+) -> session::Done {
+    let fx = give(
+        state,
+        cx,
+        n,
+        Change::AddKey(AddKey {
+            key: KeyInput::Codex32(codex_key()),
+            passphrase,
+        }),
+    );
+    match fx.dones.into_iter().next() {
+        Some((_, Done::Session(done))) => done,
+        _ => panic!("no answer"),
+    }
+}
+
+/// Invariant: Lock in on a finished codex32 set adds the key the set gives, with its set's facts, and the session refuses it as it refuses any key: with a stick in, in Practice for a key that is no published sample, with a passphrase, or when it is already held.
+/// Regression: The codex32 variant skips the key store's refusals, or loads the seed without the set's facts, so Check and Back up find no set.
+/// Owner: app
+#[test]
+fn a_codex32_set_locked_in_adds_its_key_and_is_refused_as_any_key_is() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let done = add_codex(&mut state, &cx, 1, None);
+    assert!(matches!(done, session::Done::AddKey(Ok(_))));
+    let key = state.keys().first().unwrap();
+    assert_eq!(
+        key.fingerprint,
+        fingerprint_of_seed(&hex("d1808e096b35b209ca12132b264662a5"))
+    );
+    assert!(key.codex32.is_some());
+    assert!(matches!(
+        add_codex(&mut state, &cx, 2, None),
+        session::Done::AddKey(Err(Refusal::Duplicate(_)))
+    ));
+
+    let mut state = started(&view);
+    assert!(matches!(
+        add_codex(&mut state, &cx, 1, Some(SecretText::of("a"))),
+        session::Done::AddKey(Err(_))
+    ));
+    state.store.set_stick(Some("stick"));
+    assert!(matches!(
+        add_codex(&mut state, &cx, 2, None),
+        session::Done::AddKey(Err(Refusal::StickAttached(_)))
+    ));
+    assert_eq!(state.keys().len(), 0);
+
+    let set = Box::leak(Box::new(faraday_kernel::PracticeSamples {
+        handouts: &[],
+        public: &[],
+        nodes: &[],
+    }));
+    let demo = TestView::demo().with_samples(set);
+    let mut state = started(&demo);
+    assert!(matches!(
+        add_codex(&mut state, &demo.ctx(), 1, None),
+        session::Done::AddKey(Err(Refusal::NotAllowed(_)))
+    ));
+    assert_eq!(state.keys().len(), 0);
+}
+
 /// Invariant: SLIP-39 shares load the seed they recover with the passphrase given, and a passphrase changes the key.
 /// Regression: SLIP-39 shares are refused as codex32, or the passphrase is dropped.
 /// Owner: app

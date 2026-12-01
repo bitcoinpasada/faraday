@@ -9,13 +9,22 @@ use crate::types::Begin;
 /// The feature's state: the flow, never `Clone` or `Debug`.
 pub struct State {
     make: Make,
+    /// Whether the worksheet is up: begun by the parent, not yet done, left or locked.
+    open: bool,
 }
 
 impl State {
     pub(crate) fn new() -> State {
         State {
             make: Make::new(Begin::default()),
+            open: false,
         }
+    }
+
+    /// Whether the worksheet is up over its page.
+    #[must_use]
+    pub fn open(&self) -> bool {
+        self.open
     }
 
     /// The flow.
@@ -31,11 +40,13 @@ impl State {
     /// A fresh flow begun as `begin` says; what was held is dropped, and wipes.
     pub(crate) fn begin(&mut self, begin: Begin) {
         self.make = Make::new(begin);
+        self.open = true;
     }
 
     /// The flow replaced by `make`.
     pub(crate) fn put(&mut self, make: Make) {
         self.make = make;
+        self.open = true;
     }
 }
 
@@ -56,6 +67,6 @@ impl AtLock for State {
     }
 
     fn at_lock(&mut self) {
-        self.make = Make::new(Begin::default());
+        *self = State::new();
     }
 }

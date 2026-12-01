@@ -53,7 +53,7 @@ fn typed_flow() -> State {
 }
 
 /// The set of vector 2 made by typing the data of A and then of C.
-fn made_flow() -> State {
+pub(crate) fn made_flow() -> State {
     let mut s = typed_flow();
     typ(&mut s, DATA_A);
     typ(&mut s, DATA_C);
@@ -324,6 +324,22 @@ fn equal_pairs_are_struck() {
     assert!(s.make().dice().first(0).is_none() && s.make().dice().second(0).is_none());
 }
 
+/// Invariant: A lock between Lock in and the session's answer leaves nothing: the answer comes to a fresh flow and neither locks it nor holds anything.
+/// Regression: A late answer to Lock in marks a new flow loaded, or a lock leaves the set's key in the flow that asked.
+/// Owner: app
+#[test]
+fn a_lock_between_ask_and_answer_leaves_nothing() {
+    let view = TestView::device().with_selftest_passed();
+    let mut s = made_card();
+    let fx = send(&mut s, Msg::Press(Press::Lock), &view);
+    assert_eq!(fx.changes.len(), 1);
+    s.at_lock();
+    let _ = send(&mut s, Msg::Loaded(Ok(())), &view);
+    assert!(!s.make().locked());
+    assert_eq!(s.holds(), Holds::NONE);
+    assert!(s.make().work().is_none());
+}
+
 /// Invariant: Once the key is loaded only the cards, the tabs and what shows the sheets change; no character, scheme or string does.
 /// Regression: A locked flow takes a character or a split, so the strings shown differ from the key loaded.
 /// Owner: app
@@ -331,9 +347,9 @@ fn equal_pairs_are_struck() {
 fn a_loaded_flow_takes_only_view_presses() {
     let view = TestView::device().with_selftest_passed();
     let mut s = made_card();
-    // Lock in is asked of the parent once the set is whole on Strings made.
+    // Lock in is a change the session carries out once the set is whole on Strings made.
     let fx = send(&mut s, Msg::Press(Press::Lock), &view);
-    assert!(matches!(fx.outs.as_slice(), [Out::LockIn]));
+    assert_eq!(fx.changes.len(), 1);
     assert_eq!(
         CodexShares::refuses(&s, &Msg::Press(Press::Lock), &view.ctx().view),
         None

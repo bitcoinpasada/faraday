@@ -61,7 +61,7 @@ pub mod vault;
 pub mod words;
 pub mod xprv;
 
-pub use codex32::{Making, StringCheck, WorkSet};
+pub use codex32::{CodexKey, Making, StringCheck, WorkSet};
 pub use identity::{Makes, Material, fingerprint, fp_text};
 pub use operations::{
     Convert, Dial, Paper, codex32_random_len, codex32_seed, seed_xor_random_len, slip39_random_len,

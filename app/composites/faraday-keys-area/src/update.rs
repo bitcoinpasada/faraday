@@ -73,6 +73,15 @@ impl Feature for Keys {
                 route::<SecureBoot>(&mut state.secure_boot, m, cx)
                     .lift(Msg::SecureBoot, secure_boot_out)
             }),
+            Msg::OpenCodex32 => when(built::CODEX_SHARES, || {
+                let begin = codex_begin(cx);
+                route::<CodexShares>(
+                    &mut state.codex_shares,
+                    faraday_codex_shares::Msg::Begin(begin),
+                    cx,
+                )
+                .lift(Msg::CodexShares, codex_shares_out)
+            }),
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
             Msg::OpenAddKey(code) => when(built::ADD_KEY, || {
                 // Add a key's own answer carries nothing to route: the form is chosen, and the
@@ -187,7 +196,8 @@ impl Feature for Keys {
             | Msg::Vanity(_)
             | Msg::SecureBoot(_)
             | Msg::Press(_)
-            | Msg::OpenAddKey(_) => None,
+            | Msg::OpenAddKey(_)
+            | Msg::OpenCodex32 => None,
         }
     }
 }
@@ -201,9 +211,7 @@ pub(crate) fn keygen_out(out: faraday_keygen::Out) -> Route<Msg, Out> {
         K::Reveal(gate) => Route::Up(Out::Reveal(gate)),
         // A key already held: Add a key opens on its form.
         K::AddKey(code) => Route::To(Msg::OpenAddKey(code)),
-        // The codex32 worksheet takes the choice over when its ticket builds it (`built`).
-        // New key does not offer Make codex32 shares until then, so nothing sends this.
-        K::Codex32 => Route::Drop,
+        K::Codex32 => Route::To(Msg::OpenCodex32),
     }
 }
 
@@ -219,13 +227,33 @@ fn randomness_out(out: faraday_randomness::Out) -> Route<Msg, Out> {
     }
 }
 
-/// What the codex32 worksheet asks of the composite: a sample goes up. Lock in and the hand-over
-/// to Add a key's form are answered with nothing until the keys area's `built` line takes the
-/// worksheet over (`built::CODEX_SHARES`).
+/// What the worksheet is told as it begins: the identifiers the sets of the keys held carry, each
+/// with its key. The strings typed into Add a key's form, the plan in hand and the open vaults'
+/// records are not read here (the worksheet is not told of them).
+fn codex_begin(cx: &Ctx<'_>) -> faraday_codex_shares::Begin {
+    let keys = cx.view.session.keys();
+    let mut taken = Vec::new();
+    for i in 0..keys.len() {
+        let Some(info) = keys.info(i) else { continue };
+        if let Some(set) = &info.codex32 {
+            taken.push(faraday_codex_shares::Taken {
+                id: set.identifier.map(|b| b.to_ascii_lowercase()),
+                place: faraday_codex_shares::Place::Key(info.fingerprint),
+            });
+        }
+    }
+    faraday_codex_shares::Begin {
+        taken,
+        ..Default::default()
+    }
+}
+
+/// What the codex32 worksheet asks of the composite: a sample goes up. The hand-over to Add a
+/// key's form is answered with nothing yet (the form's `Msg::Given` way back in is not wired).
 fn codex_shares_out(out: faraday_codex_shares::Out) -> Route<Msg, Out> {
     match out {
         faraday_codex_shares::Out::Sample(sample) => Route::Up(Out::Sample(sample)),
-        faraday_codex_shares::Out::LockIn | faraday_codex_shares::Out::ByHand => Route::Drop,
+        faraday_codex_shares::Out::ByHand => Route::Drop,
     }
 }
 

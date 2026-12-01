@@ -14,6 +14,8 @@ pub enum Msg {
     Convert(faraday_convert::Msg),
     Vanity(faraday_vanity::Msg),
     SecureBoot(faraday_secure_boot::Msg),
+    /// New key chose Make codex32 shares: the worksheet begins, told what the device holds.
+    OpenCodex32,
     Press(Press),
     /// New key chose a key already held: Add a key opens on the form of this code.
     OpenAddKey(u8),

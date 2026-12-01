@@ -160,6 +160,9 @@ pub enum KeyInput {
     Seed(Bytes),
     Xprv(SecretText),
     Shares(Vec<SecretText>),
+    /// The key of a codex32 set made here, taken from its finished work set: a wiping type,
+    /// moved in.
+    Codex32(faraday_keys::CodexKey),
 }
 
 /// Why a `Draw` gives no bytes.

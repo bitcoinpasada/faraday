@@ -493,6 +493,51 @@ impl StringCheck {
     }
 }
 
+/// What loading the key of a finished set needs, taken from the set by [`WorkSet::key`]: its master
+/// seed in a wiping buffer, its plain facts and the strings a set typed in keeps. It is moved to
+/// the session whole and wipes what it holds on drop; it is not `Clone` and not `Debug`.
+pub struct CodexKey {
+    seed: Zeroizing<Vec<u8>>,
+    facts: SetFacts,
+    kept: Vec<Text>,
+}
+
+impl WorkSet {
+    /// The key a finished set carries, for [`Keys::add_codex32_key`]. `None` while the set is not
+    /// made. The one copy of the seed is the key's own wiping buffer.
+    pub fn key(&self) -> Option<CodexKey> {
+        let seed = self.seed()?;
+        // The set made is the key's, its plain facts kept with it
+        // (`docs/CODEX32.md` §9.4): every string made or given, none
+        // placed yet.
+        let scheme = self.scheme();
+        let strings = self
+            .indices()
+            .into_iter()
+            .map(|i| (i, State::Made))
+            .collect();
+        let facts = SetFacts {
+            threshold: scheme.threshold(),
+            identifier: scheme.identifier(),
+            length: u8::try_from(scheme.length().chars()).unwrap_or(0),
+            unknown: 0,
+            strings,
+        };
+        // A set of strings typed in keeps them and those made, so they go
+        // to a stick or a vault untyped (§9.5); the secret is never kept.
+        let kept = if self.is_given() {
+            self.given
+                .iter()
+                .chain(self.made.iter().flat_map(Made::strings))
+                .map(|s| crate::texts::wiped(s.encode().as_str()))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        Some(CodexKey { seed, facts, kept })
+    }
+}
+
 impl Keys {
     /// Costs what `add_seed` costs. Loads the key the finished set
     /// `work` carries, its seed bytes kept as for any key loaded from a
@@ -503,37 +548,22 @@ impl Keys {
         work: &WorkSet,
         label: &str,
     ) -> Result<faraday_bip::keys::Fingerprint, Refusal> {
-        let seed = work.seed().ok_or_else(|| Refusal::Words(Text::of("")))?;
-        let fp = self.add_seed(c, &seed, label)?;
-        // The set made is the key's, its plain facts kept with it
-        // (`docs/CODEX32.md` §9.4): every string made or given, none
-        // placed yet.
-        let scheme = work.scheme();
-        let strings = work
-            .indices()
-            .into_iter()
-            .map(|i| (i, State::Made))
-            .collect();
-        self.set_codex32(
-            self.len() - 1,
-            Some(SetFacts {
-                threshold: scheme.threshold(),
-                identifier: scheme.identifier(),
-                length: u8::try_from(scheme.length().chars()).unwrap_or(0),
-                unknown: 0,
-                strings,
-            }),
-        );
-        // A set of strings typed in keeps them and those made, so they go
-        // to a stick or a vault untyped (§9.5); the secret is never kept.
-        if work.is_given() {
-            let texts: Vec<Text> = work
-                .given
-                .iter()
-                .chain(work.made.iter().flat_map(Made::strings))
-                .map(|s| crate::texts::wiped(s.encode().as_str()))
-                .collect();
-            let refs: Vec<&str> = texts.iter().map(|t| t.as_str()).collect();
+        let key = work.key().ok_or_else(|| Refusal::Words(Text::of("")))?;
+        self.add_codex32_key(c, key, label)
+    }
+
+    /// Costs what `add_seed` costs. Loads the key of a finished set taken as [`CodexKey`], with
+    /// the set's facts and any strings typed in kept.
+    pub fn add_codex32_key(
+        &mut self,
+        c: &Compute,
+        key: CodexKey,
+        label: &str,
+    ) -> Result<faraday_bip::keys::Fingerprint, Refusal> {
+        let fp = self.add_seed(c, &key.seed, label)?;
+        self.set_codex32(self.len() - 1, Some(key.facts));
+        if !key.kept.is_empty() {
+            let refs: Vec<&str> = key.kept.iter().map(|t| t.as_str()).collect();
             self.keep_codex32(c, self.len() - 1, &refs);
         }
         Ok(fp)

@@ -61,9 +61,6 @@ impl From<Press> for Msg {
 pub enum Out {
     /// Load a published sample.
     Sample(SampleAsk),
-    /// Lock in: load the key the finished set makes. The parent reads the set from
-    /// `State::make().work()` and answers with `Msg::Loaded`.
-    LockIn,
     /// The Entropy card went on with shares made by hand: Add a key's codex32 form, Make the
     /// rest on, takes over.
     ByHand,

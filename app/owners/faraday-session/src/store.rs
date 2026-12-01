@@ -267,6 +267,10 @@ impl Store {
                 }
             }
             KeyInput::Shares(shares) => self.add_shares(c, &shares, passphrase.as_ref(), vaults)?,
+            KeyInput::Codex32(key) => {
+                only_with_words(passphrase.as_ref())?;
+                self.keys.add_codex32_key(c, key, "")?
+            }
         };
         let record = self
             .keys

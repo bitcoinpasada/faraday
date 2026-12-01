@@ -152,3 +152,44 @@ fn a_face_on_the_pad_enters_a_roll_as_a_typed_press() {
     let _ = seen(route::<CodexShares>(&mut s, msg, &view.ctx()));
     assert_eq!(s.make().seq_len(), before + 1);
 }
+
+/// Invariant: The Sheets card draws a tab for each worksheet and Continue; the Strings card draws Skip, asked twice, and Continue; the Made card draws Check on another device, Lock in and, once the key is loaded, Done, which ends the flow. Each is worked from the buttons the screen draws.
+/// Regression: A card past Enter is drawn with a control the flow does not take, so the strings cannot be reached, skipped or locked in from the screen.
+/// Owner: app
+#[test]
+fn the_sheets_strings_and_made_cards_are_worked_from_their_buttons() {
+    let view = TestView::device().with_selftest_passed();
+    let mut s = crate::tests::made_flow();
+    // Sheets: the flow shows the sheets once the strings are made; its tabs are drawn.
+    assert!(tap(&mut s, &view, EN.keygen_continue));
+    assert_eq!(s.make().open(), Some(Card::Sheets));
+    let tabs: Vec<String> = buttons(&s, &view)
+        .into_iter()
+        .map(|(l, _)| l)
+        .filter(|l| l.len() == 1 && l.chars().all(|c| c.is_ascii_uppercase()))
+        .collect();
+    assert!(tabs.len() >= 2);
+    assert!(tap(&mut s, &view, &tabs[1]));
+    assert!(tap(&mut s, &view, EN.keygen_continue));
+    assert_eq!(s.make().open(), Some(Card::Strings));
+    // Strings: each string is skipped (a first press asks, a second skips), then Continue.
+    let n = s.make().strings().map_or(0, <[_]>::len);
+    for _ in 0..n {
+        assert!(tap(&mut s, &view, EN.codex32_skip));
+        assert!(tap(&mut s, &view, EN.codex32_skip));
+    }
+    assert_eq!(s.make().open(), Some(Card::Made));
+    // Made: Check opens, Lock in asks the session for the key, the answer loads it, Done ends.
+    assert!(tap(&mut s, &view, EN.codex32_check_on_another));
+    assert!(s.make().check_open());
+    let _ = tap(&mut s, &view, EN.keygen_lock_button);
+    assert!(!s.make().locked());
+    let _ = seen(CodexShares::update(
+        &mut s,
+        Msg::Loaded(Ok(())),
+        &view.ctx(),
+    ));
+    assert!(s.make().locked());
+    assert!(tap(&mut s, &view, EN.keygen_done));
+    assert!(!s.open());
+}

@@ -107,6 +107,33 @@ fn a_lock_wipes_add_a_key() {
     assert!(!state.add_key.typed());
 }
 
+/// Invariant: Choosing Make codex32 shares in New key opens the worksheet over the page, a character typed reaches it, and a lock closes it and wipes what it held.
+/// Regression: The keys area leaves the worksheet unbuilt or never begins it, so the choice opens nothing and typed characters or a finished set survive a lock.
+/// Owner: app
+#[test]
+fn a_message_reaches_the_codex32_worksheet_and_a_lock_wipes_it() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    assert!(!state.codex_shares.open());
+    let _ = Keys::update(&mut state, Msg::OpenCodex32, &cx);
+    assert!(state.codex_shares.open());
+    let _ = Keys::update(
+        &mut state,
+        Msg::CodexShares(faraday_codex_shares::Press::Next.into()),
+        &cx,
+    );
+    let _ = Keys::update(
+        &mut state,
+        Msg::CodexShares(faraday_codex_shares::Msg::Key(Key::Char('a'))),
+        &cx,
+    );
+    assert_eq!(state.codex_shares.make().identifier().as_str(), "a");
+    state.at_lock();
+    assert_eq!(state.codex_shares.make().identifier().as_str(), "");
+    assert!(!state.codex_shares.open());
+}
+
 /// The labels of the sources the Add randomness page draws as chosen, and whether it draws Add.
 fn randomness_drawn(state: &crate::State, view: &TestView) -> (Vec<String>, bool) {
     view.showing(|view, show| {

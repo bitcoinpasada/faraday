@@ -6,7 +6,7 @@ use faraday_kernel::{AtLock, Carried, Ctx, Feature};
 pub(crate) mod built {
     pub(crate) const KEYGEN: bool = true;
     pub(crate) const RANDOMNESS: bool = true;
-    pub(crate) const CODEX_SHARES: bool = false;
+    pub(crate) const CODEX_SHARES: bool = true;
     pub(crate) const ADD_KEY: bool = true;
     pub(crate) const KRUX: bool = false;
     pub(crate) const BIP85: bool = false;

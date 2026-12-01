@@ -1,10 +1,11 @@
-use faraday_kernel::session::Draw;
+use faraday_kernel::session::{AddKey, Draw, KeyInput};
 use faraday_kernel::settings::MotionStyle;
 use faraday_kernel::{
     AtLock, Carried, Ctx, Effects, FactsChanged, Feature, Notice, Public, SampleAsk, View,
 };
 
 use crate::make::Make;
+use crate::types::Card;
 use crate::{CodexShares, Msg, Out, Press, State};
 
 /// What the Lock in press is refused for, before `update` sees it (`main`'s `keygen_codex32_lock`:
@@ -53,10 +54,23 @@ impl Feature for CodexShares {
                 }
             }
             Msg::Press(Press::Lock) => {
-                if state.make().ready_to_lock() {
-                    Effects::none().out(Out::LockIn)
-                } else {
-                    Effects::none()
+                // The session loads the key (a `Change`, as every way a key is added); the set
+                // stays here, drawn, until the answer locks the flow.
+                match state
+                    .make()
+                    .work()
+                    .filter(|_| state.make().ready_to_lock())
+                    .and_then(faraday_keys::WorkSet::key)
+                {
+                    Some(key) => Effects::none().change(
+                        AddKey {
+                            key: KeyInput::Codex32(key),
+                            passphrase: None,
+                        },
+                        0u8,
+                        |_, done| Msg::Loaded(done.map(|_| ())),
+                    ),
+                    None => Effects::none(),
                 }
             }
             Msg::Press(Press::Sample) => {
@@ -71,6 +85,13 @@ impl Feature for CodexShares {
             Msg::Press(press @ (Press::Roll | Press::StopRoll | Press::Reach(_))) => {
                 state.make_mut().five_press(&press, cx.view.clock.now_ms);
                 ask_five(state)
+            }
+            // Done on the loaded key's Made card ends the flow: what it held is dropped.
+            Msg::Press(Press::Next)
+                if state.make().locked() && state.make().open() == Some(Card::Made) =>
+            {
+                *state = State::new();
+                Effects::none()
             }
             Msg::Press(press) => act(state, &press, cx),
             Msg::Key(key) => {
