@@ -45,7 +45,7 @@ pub(crate) fn ask(state: &mut State, cx: &Ctx<'_>) -> Fx {
                 name: name.clone(),
             },
             Ask {
-                ticket: 0,
+                ticket: state.same_ticket,
                 stick: stick.id.clone(),
                 name: name.clone(),
             },
@@ -62,6 +62,9 @@ pub(crate) fn ask(state: &mut State, cx: &Ctx<'_>) -> Fx {
 /// are marked the same. A failed read is asked again at the next listing; an answer for a file
 /// not asked is dropped.
 pub(crate) fn hashed(state: &mut State, ask: &Ask, sha: Option<Sha256>, cx: &Ctx<'_>) -> Fx {
+    if ask.ticket != state.same_ticket {
+        return Effects::none();
+    }
     let Some(size) = state.same.asked_size(&ask.stick, &ask.name) else {
         return Effects::none();
     };
@@ -73,7 +76,7 @@ pub(crate) fn hashed(state: &mut State, ask: &Ask, sha: Option<Sha256>, cx: &Ctx
     for (file, inbox) in held(cx).filter(|(f, _)| f.name.eq_ignore_ascii_case(&ask.name)) {
         let send = Send {
             ask: Ask {
-                ticket: 0,
+                ticket: state.same_ticket,
                 stick: ask.stick.clone(),
                 name: ask.name.clone(),
             },

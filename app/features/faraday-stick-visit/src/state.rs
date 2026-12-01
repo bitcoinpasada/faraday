@@ -237,6 +237,10 @@ pub struct State {
     /// The files known the same in Faraday and on a stick.
     #[lock(public)]
     pub(crate) same: SameFiles,
+    /// The listing the same-files asks were made against: a stick leaving bumps it, and an answer
+    /// carrying another is dropped.
+    #[lock(public)]
+    pub(crate) same_ticket: u32,
     /// The take-away's own file names while its write waits on the Already on the stick sheet.
     #[lock(public)]
     pub(crate) scope: Option<Vec<Text>>,
@@ -288,6 +292,7 @@ impl State {
             sending: Vec::new(),
             attached: false,
             same: SameFiles::default(),
+            same_ticket: 0,
             scope: None,
             expect: Vec::new(),
             plan_ticket: 0,

@@ -697,3 +697,70 @@ fn the_write_out_sheet_names_the_stick_by_its_label() {
     let line = crate::sheets::lock_names_line(&faraday_strings::EN, &wait);
     assert!(line.as_str().contains("BACKUP") && !line.as_str().contains("0123abcd"));
 }
+
+/// Invariant: A name-taken vault sent again goes over the file on the stick only when it comes from the Outbox, never from the Inbox.
+/// Regression: Save beside or Overwrite resent an Inbox vault with replace set, so the disk process could write an older copy over a newer one.
+/// Owner: app
+#[test]
+fn a_vault_sent_again_replaces_only_from_the_outbox() {
+    let entry = NameTaken {
+        stick: id("a"),
+        name: Text::of("v.kdbx"),
+        on_stick: Text::of("v.kdbx"),
+        sha: Some(sha(b"on stick")),
+        sent: Some(sha(b"bytes")),
+        beside: Text::new(),
+    };
+    let sticks = vec![stick("a", false, &[("v.kdbx", 9)])];
+    let from_outbox = TestView::device()
+        .with_sticks(sticks.clone())
+        .with_outbox_named("v.kdbx");
+    let from_inbox = TestView::device()
+        .with_sticks(sticks)
+        .with_inbox_file("v.kdbx", session::FileKind::Vault);
+    for (view, replaces) in [(from_outbox, true), (from_inbox, false)] {
+        let mut state = State::new(None);
+        state.names.push_back(NameTaken {
+            stick: entry.stick.clone(),
+            name: entry.name.clone(),
+            on_stick: entry.on_stick.clone(),
+            sha: entry.sha,
+            sent: entry.sent,
+            beside: Text::new(),
+        });
+        state.sheet = Some(Sheet::NameTaken);
+        let mut pressed = run(&mut state, &view, Msg::Press(Press::Overwrite));
+        let take = answered(pressed.changes.remove(0), b"bytes");
+        let mut then = run(&mut state, &view, take);
+        let (_, replace, _) = written(then.asks.remove(0)).expect("a write");
+        assert_eq!(replace, replaces);
+    }
+}
+
+/// Invariant: A compare begun before a stick was pulled marks nothing when its bytes arrive after the stick, or another of the same id, is plugged in again.
+/// Regression: A compare answered after a pull and a replug marked a file of the same size the same, though the stick's bytes had changed.
+/// Owner: app
+#[test]
+fn a_compare_begun_before_a_pull_marks_nothing_after_it() {
+    let with = TestView::device()
+        .with_sticks(vec![stick("a", false, &[("n.txt", 5)])])
+        .with_outbox_named("n.txt");
+    let mut state = State::new(None);
+    state.looked = true;
+    let _ = facts(&mut state, &with);
+    let theirs = sha(b"hello");
+    let mut hashed = run(
+        &mut state,
+        &with,
+        Msg::Hashed {
+            ask: ask(state.same_ticket, "a", "n.txt"),
+            sha: Some(theirs),
+        },
+    );
+    let late = answered(hashed.changes.remove(0), b"hello");
+    let other = TestView::device().with_sticks(vec![stick("b", false, &[])]);
+    let _ = facts(&mut state, &other);
+    let _ = facts(&mut state, &with);
+    let _ = run(&mut state, &with, late);
+    assert!(state.same.find(&id("a"), "n.txt").is_none());
+}

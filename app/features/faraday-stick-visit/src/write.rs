@@ -185,7 +185,10 @@ pub(crate) fn took(state: &mut State, send: Send, bytes: Option<Bytes>, cx: &Ctx
     let ask = &send.ask;
     match send.then {
         Then::Compare { sha: theirs, size } => {
-            if bytes.expose().len() as u64 == size && sha == theirs {
+            if ask.ticket == state.same_ticket
+                && bytes.expose().len() as u64 == size
+                && sha == theirs
+            {
                 state.same.put(&ask.stick, &ask.name, size, !send.inbox);
             }
             Effects::none()
@@ -204,6 +207,7 @@ pub(crate) fn took(state: &mut State, send: Send, bytes: Option<Bytes>, cx: &Ctx
         }
         Then::Plan => planned(state, &send, sha, cx),
         Then::Again { sent, on_taken } => {
+            // A copy from Files never goes over a vault on the stick: it may be older.
             // The bytes must still be those the first send had.
             if sha != sent {
                 state.log.push(Logged::Given(ask.name.clone()));
@@ -213,7 +217,7 @@ pub(crate) fn took(state: &mut State, send: Send, bytes: Option<Bytes>, cx: &Ctx
                 Answer::Over(over) => OnTaken::Over(over),
                 Answer::Beside => OnTaken::Beside,
             };
-            go(state, &send, bytes, sha, true, on_taken)
+            go(state, &send, bytes, sha, !send.inbox, on_taken)
         }
     }
 }

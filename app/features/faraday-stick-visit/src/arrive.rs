@@ -35,6 +35,10 @@ pub(crate) fn sticks_changed(state: &mut State, cx: &Ctx<'_>) -> Fx {
     let was_attached = std::mem::replace(&mut state.attached, facts.attached);
     let had = !before.is_empty() || was_attached;
     state.visited.retain(|v| ids.contains(v));
+    if before.iter().any(|b| !ids.contains(b)) {
+        // A stick left: a hash or a compare asked of it may answer for what is plugged in next.
+        state.same_ticket = state.same_ticket.wrapping_add(1);
+    }
     state.same.keep(&ids);
     if state.shown >= ids.len() {
         state.shown = 0;
