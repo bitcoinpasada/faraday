@@ -57,6 +57,17 @@ impl Wants {
         !matches!(self, Wants::Any)
     }
 
+    /// Whether a typo in the passphrase is caught: the key it makes is refused. Not while any
+    /// seed is taken (no check, or a slot with room), where the typo is only another key.
+    #[must_use]
+    pub fn tells_a_typo(&self) -> bool {
+        match self {
+            Wants::Any => false,
+            Wants::Described(_) => true,
+            Wants::Seeds { room, .. } => !room,
+        }
+    }
+
     /// Why the seed of fingerprint `fp` is not taken, if it is not. `key_at` gives the seed's
     /// extended public key at a path: a slot of its fingerprint is its slot only when the slot's
     /// key is that key, all of it. Without it the fingerprint finds the slot and the key is

@@ -167,13 +167,13 @@ impl State {
         }
     }
 
-    /// Whether the BIP-39 passphrase is typed twice: nothing checks it, and a typo makes another
-    /// key. `main` asks once only where the key is checked against a wallet, a slot or a wanted
-    /// fingerprint. Restore's slot is the one such check built (`crate::check`): a typo there
-    /// makes a key the slot refuses, and the person types it again. The wallet's and Check a
-    /// signer's are not built, so those ask twice.
+    /// Whether the BIP-39 passphrase is typed twice. `main` asked once for every Restore
+    /// (`state.rs:89-98`, `EntryState::pair`). Here it is asked once only where the check
+    /// refuses the key a typo makes: a wanted fingerprint, a described wallet's slots, or a
+    /// slot with no room (a new fingerprint is refused). Where any seed is taken (no check, or a
+    /// slot with room) a typo makes another key that loads, so it is asked twice.
     fn asks_twice(b: &Begin) -> bool {
-        !(b.back == Back::Restore && (b.wants.checks() || b.wanted.is_some()))
+        !(b.back == Back::Restore && (b.wants.tells_a_typo() || b.wanted.is_some()))
     }
 
     /// Whether the passphrase is asked twice here.

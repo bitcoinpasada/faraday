@@ -13,7 +13,7 @@ use faraday_text::Text;
 use faraday_ways_in::{Opening, SlotRefusal, Wants};
 
 use crate::config::{MergeRefusal, merge, parts, readable};
-use crate::{Msg, Out, Own, Press, Restore, State, Step};
+use crate::{Count, Msg, Out, Own, Press, Restore, State, Step};
 
 const KEY: &str = "xpub6EeqK2JLwngrHJEQ4X4iqrySZV9qU3TgwMgf6NStLZa37AfNiHTtTE9ji1F9YQDLArJMLy8sw3Q2samVj5VQQjaaUHr5z2Hz57NWHJCfh31";
 const KEY_B: &str = "xpub6EFjRTDekDh2sARTm1vbBFeVFb8srMNspMpgypVTSRnzabCbm5ch3oqiw5K9ah7mo9gLub8yU6ciBnrbFwtrXRJY93CThvb9oqVCK47dBEx";
@@ -271,7 +271,13 @@ fn two_keys() -> (TestView, Fingerprint, Fingerprint) {
 fn a_slot_takes_a_seed_and_a_filled_wallet_takes_no_more() {
     let (tv, first, second) = two_keys();
     let mut flow = at_seeds(&tv);
-    let asked = press(&mut flow, &tv, "Type the words", 0);
+    // The way in is drawn refused until the route to Add a key is built: its message is sent
+    // as the route will.
+    let asked = seen(route::<Restore>(
+        &mut flow,
+        FlowPress::Own(Press::SlotWords).into(),
+        &tv.ctx(),
+    ));
     let [Out::Slot(slot)] = asked.outs.as_slice() else {
         panic!("one ask of Add a key, got {}", asked.outs.len());
     };
@@ -338,4 +344,75 @@ fn back_keeps_the_kind_and_a_lock_leaves_nothing() {
     let held = flow.inner();
     assert_eq!(held.at, Step::Kind);
     assert!(held.taken.is_empty() && !StepFlow::begun(held));
+}
+
+/// Invariant: On Seeds nothing is pressable that reaches nothing: the open slot's ways in (Type the words, codex32, Other forms) are drawn and none is offered as a press.
+/// Regression: The ways in are drawn pressable while the route from a slot to Add a key is not built, so the device shows buttons that do nothing.
+/// Owner: app
+#[test]
+fn the_open_slots_ways_in_are_drawn_and_not_pressable() {
+    let tv = TestView::device();
+    let flow = at_seeds(&tv);
+    let pressable: Vec<String> = drawn(&flow, &tv).into_iter().map(|(l, _)| l).collect();
+    let all = tv.showing(|view, show| {
+        let mut labels = Vec::new();
+        for block in ShowFlow::card(flow.inner(), view, show).0 {
+            if let Block::Buttons(buttons) = block {
+                labels.extend(buttons.into_iter().map(|b| b.label.as_str().to_owned()));
+            }
+        }
+        labels
+    });
+    assert!(all.iter().any(|l| l == "Type the words"), "still drawn");
+    for way in ["Type the words", "Other forms"] {
+        assert!(!pressable.iter().any(|l| l == way), "{way} is pressable");
+    }
+}
+
+/// Invariant: The keys never fall below the seeds taken, and a single key is refused while more than one seed is held: a multisig of three keys with three seeds taken steps no lower than three and does not become a single key.
+/// Regression: Fewer or a switch to a single key drops the count under the seeds in hand, so the wallet is made from fewer keys than the person loaded.
+/// Owner: app
+#[test]
+fn the_keys_never_fall_below_the_seeds_taken() {
+    let [a, b, c] = test_seeds();
+    let tv = TestView::device().with_key(a).with_key(b).with_key(c);
+    let fps: Vec<Fingerprint> = tv
+        .ctx()
+        .view
+        .session
+        .keys()
+        .all()
+        .map(|k| k.fingerprint)
+        .collect();
+    let mut flow = started(&tv);
+    let _ = press(&mut flow, &tv, MULTI, 0);
+    let _ = seen(route::<Restore>(&mut flow, FlowMsg::Forward, &tv.ctx()));
+    let _ = press(&mut flow, &tv, "I do not have it", 0);
+    assert_eq!(flow.inner().at, Step::Seeds);
+    for fp in &fps {
+        let _ = say(&mut flow, &tv, Own::Took(*fp));
+    }
+    assert_eq!(flow.inner().taken.len(), 3);
+    for _ in 0..2 {
+        let _ = seen(route::<Restore>(&mut flow, FlowMsg::Back, &tv.ctx()));
+    }
+    assert_eq!(flow.inner().at, Step::Quorum);
+    let _ = say(&mut flow, &tv, Own::Keys(Count::Fewer));
+    assert_eq!(flow.inner().n, 3, "three seeds are held");
+    let _ = say(&mut flow, &tv, Own::Keys(Count::More));
+    assert_eq!(flow.inner().n, 4);
+    let _ = say(&mut flow, &tv, Own::Keys(Count::Fewer));
+    let _ = say(&mut flow, &tv, Own::Keys(Count::Fewer));
+    assert_eq!(flow.inner().n, 3);
+    let _ = seen(route::<Restore>(&mut flow, FlowMsg::Back, &tv.ctx()));
+    assert!(
+        !drawn(&flow, &tv).iter().any(|(l, _)| l == SINGLE),
+        "no single key is offered"
+    );
+    let _ = say(&mut flow, &tv, Own::Kind(0));
+    assert!(
+        flow.inner().kind.multi(),
+        "a single key is refused for three seeds"
+    );
+    assert_eq!(flow.inner().at, Step::Kind);
 }

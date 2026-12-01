@@ -47,10 +47,13 @@ impl Restore {
         let Some(&kind) = Kind::ALL.get(usize::from(i)) else {
             return;
         };
+        if self.holds_more_than(kind) {
+            return;
+        }
         let was = self.kind;
         self.kind = kind;
         if was.multi() != kind.multi() || was.all_sign() != kind.all_sign() {
-            self.n = if kind.multi() { 3 } else { 1 };
+            self.n = (if kind.multi() { 3 } else { 1 }).max(self.least());
             self.m = Kind::majority(self.n);
         }
         if kind.all_sign() {
@@ -60,14 +63,29 @@ impl Restore {
         self.next(crate::Step::Kind);
     }
 
-    /// The keys stepped: a multisig has from 2 to 15, and a majority signs unless the person
-    /// chose otherwise.
+    /// The fewest keys the wallet takes: as many as the seeds taken, and two for a multisig
+    /// (`main`'s `least`).
+    pub(crate) fn least(&self) -> u8 {
+        let taken = u8::try_from(self.taken.len())
+            .unwrap_or(MAX_KEYS)
+            .min(MAX_KEYS);
+        taken.max(if self.kind.multi() { 2 } else { 1 })
+    }
+
+    /// Whether `kind` is a single key while more than one seed is taken: refused, as the seeds
+    /// would be more than its one key.
+    pub(crate) fn holds_more_than(&self, kind: Kind) -> bool {
+        !kind.multi() && self.taken.len() > 1
+    }
+
+    /// The keys stepped: a multisig has from 2 to 15, never fewer than the seeds taken, and a
+    /// majority signs unless the person chose otherwise.
     fn step_keys(&mut self, by: Count) {
         let n = match by {
             Count::Fewer => self.n.saturating_sub(1),
             Count::More => self.n.saturating_add(1),
         }
-        .clamp(2, MAX_KEYS);
+        .clamp(self.least().max(2), MAX_KEYS);
         if n != self.n {
             if self.m == Kind::majority(self.n) || self.m > n || self.m == 0 {
                 self.m = Kind::majority(n);

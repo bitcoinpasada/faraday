@@ -441,30 +441,165 @@ mod slot {
         assert_eq!(press(&mut s, Press::Add, &view), 1);
     }
 
-    /// Invariant: A passphrase typed for a Restore slot is not checked twice by Add a key where no slot is checked, and a begin for a wanted fingerprint is refused outside Restore.
-    /// Regression: The check is lifted for every opener, so Check a signer or Spend from a backup asks once with nothing behind it.
+    /// Invariant: Restore's open slot asks the passphrase twice where a typo makes a key it would take (no check, or a seed taken while a slot has room) and once where the typo is refused (a described slot, a full wallet, a wanted fingerprint); a begin for a wanted fingerprint outside Restore is refused.
+    /// Regression: The passphrase is asked once for every Restore check, so a typo while a slot is empty loads a key of another fingerprint, or Check a signer and Spend from a backup ask once with nothing behind it.
     /// Owner: app
     #[test]
-    fn only_restores_slot_takes_the_passphrase_once() {
+    fn the_passphrase_is_asked_once_only_where_a_typo_is_refused() {
         let view = TestView::device();
-        let other = Begin {
+        let seeds = |room| Wants::Seeds {
+            taken: vec![],
+            room,
+        };
+        let spend = Begin {
             back: Back::SpendBackup,
-            wants: Wants::Seeds {
-                taken: vec![],
-                room: true,
-            },
+            wants: seeds(false),
             ..Begin::add_a_key()
         };
-        assert!(started(&view, other).pair());
+        assert!(started(&view, spend).pair(), "only Restore's slot checks");
         assert!(started(&view, begun(Wants::Any, None)).pair());
+        assert!(started(&view, begun(seeds(true), None)).pair());
+        assert!(!started(&view, begun(seeds(false), None)).pair());
+        assert!(!started(&view, begun(Wants::Described(vec![]), None)).pair());
+        let fp = Fingerprint([1, 2, 3, 4]);
+        assert!(!started(&view, begun(Wants::Any, Some(fp))).pair());
         let signer = Begin {
             back: Back::SignerCheck,
-            wanted: Some(Fingerprint([1, 2, 3, 4])),
+            wanted: Some(fp),
             ..Begin::add_a_key()
         };
         assert!(matches!(
             AddKey::refuses(&State::new(), &Msg::Begin(signer), &view.ctx().view),
             Some(Refusal::Unchecked)
         ));
+    }
+
+    /// Invariant: A passphrase mistyped for a Restore slot with room is caught by the second ask: the key waits until the two agree.
+    /// Regression: Restore from seeds alone asks the passphrase once while a slot is empty, so a typo fills the slot with a key of another fingerprint.
+    /// Owner: app
+    #[test]
+    fn a_passphrase_typo_for_an_empty_slot_waits_for_the_second_ask() {
+        let view = TestView::device().with_selftest_passed();
+        let wants = Wants::Seeds {
+            taken: vec![],
+            room: true,
+        };
+        let mut s = started(&view, begun(wants, None));
+        type_text(&mut s, ABANDON);
+        let ctx = view.ctx();
+        let _ = pass::update(
+            &mut s.pass,
+            pass::Msg::FillFirst(SecretText::of("one")),
+            &ctx,
+        );
+        let _ = pass::update(
+            &mut s.pass,
+            pass::Msg::FillAgain(SecretText::of("onf")),
+            &ctx,
+        );
+        assert!(s.differs());
+        assert_eq!(press(&mut s, Press::Add, &view), 0, "the typo sends no key");
+        let _ = pass::update(
+            &mut s.pass,
+            pass::Msg::FillAgain(SecretText::of("one")),
+            &ctx,
+        );
+        assert_eq!(press(&mut s, Press::Add, &view), 1);
+    }
+
+    const XPRV: &str = "xprv9s21ZrQH143K3QTDL4LXw2F7HEK3wJUD2nW2nRk4stbPy6cq3jPPqjiChkVvvNKmPGJxWUtg6LnF5kejMRNNU3TGtRBeJgk33yuGBxrMPHi";
+    const HEX_SEED: &str = "000102030405060708090a0b0c0d0e0f";
+
+    /// Types a form's inputs and presses what sends it: Part for each of a set's parts (then Recover
+    /// for SLIP-39 and Seed XOR), Enter for a line. The number of keys sent by the last press.
+    fn type_form(s: &mut State, form: Form, view: &TestView, inputs: &[&str]) -> usize {
+        choose(s, form, view);
+        type_parts(s, form, view, inputs)
+    }
+
+    /// `type_form` on a form already chosen.
+    fn type_parts(s: &mut State, form: Form, view: &TestView, inputs: &[&str]) -> usize {
+        let mut sent = 0;
+        for input in inputs {
+            type_text(s, input);
+            sent = match form {
+                Form::Xprv | Form::HexSeed => enter(s, view),
+                _ => press(s, Press::Part, view),
+            };
+        }
+        if matches!(form, Form::Slip39 | Form::Xor) {
+            sent = press(s, Press::Recover, view);
+        }
+        sent
+    }
+
+    /// Invariant: A Restore slot refuses a SLIP-39 set, a codex32 set, a Seed XOR, an xprv and a hex seed that make a key it does not want, before anything is sent, and the same input is sent where nothing is checked.
+    /// Regression: The slot check is applied to the words form alone, so a share set, an xprv or a hex seed of another wallet loads for a Restore slot.
+    /// Owner: app
+    #[test]
+    fn every_form_is_checked_for_a_slot() {
+        let view = TestView::device().with_selftest_passed();
+        let elsewhere = Wants::Described(vec![SlotKey {
+            fingerprint: Fingerprint([0xde, 0xad, 0xbe, 0xef]),
+            key: None,
+        }]);
+        let zoo = ZOO.trim();
+        let forms: [(Form, Vec<&str>); 5] = [
+            (Form::Slip39, vec![SLIP_A, SLIP_B]),
+            (Form::Codex32, vec![SHARE_A, SHARE_C]),
+            (Form::Xor, vec![ABANDON.trim(), zoo]),
+            (Form::Xprv, vec![XPRV]),
+            (Form::HexSeed, vec![HEX_SEED]),
+        ];
+        for (form, inputs) in forms {
+            let mut refused = started(&view, begun(elsewhere.clone(), None));
+            assert_eq!(
+                type_form(&mut refused, form, &view, &inputs),
+                0,
+                "{form:?} is refused for the slot"
+            );
+            assert!(
+                matches!(refused.problem, Some(Problem::Slot(SlotRefusal::NotAKey))),
+                "{form:?} says why"
+            );
+            let mut free = started(&view, begun(Wants::Any, None));
+            assert_eq!(
+                type_form(&mut free, form, &view, &inputs),
+                1,
+                "{form:?} is sent where nothing is checked"
+            );
+        }
+    }
+
+    /// Invariant: A SLIP-39 set with a passphrase fills the slot of the key the set and passphrase make, and a slot of the key without the passphrase refuses it.
+    /// Regression: The passphrase is applied again in the slot check, so the key checked is not the key sent and a right set is refused (or a wrong one taken).
+    /// Owner: app
+    #[test]
+    fn a_share_sets_passphrase_is_applied_once_in_the_slot_check() {
+        let view = TestView::device().with_selftest_passed();
+        let cx = view.ctx();
+        let network = cx.view.session.keys().network();
+        let slot_with = |pass: &str| {
+            let mut parts = crate::Parts::default();
+            assert!(parts.add_slip39(SLIP_A).is_ok());
+            assert!(parts.add_slip39(SLIP_B).is_ok());
+            let seed =
+                faraday_keys::operations::slip39_seed(cx.compute, &parts.slip39, pass.as_bytes())
+                    .unwrap();
+            let fingerprint =
+                identity::fingerprint(cx.compute, Material::Seed(&seed), "", network).unwrap();
+            Wants::Described(vec![SlotKey {
+                fingerprint,
+                key: None,
+            }])
+        };
+        let typed = |wants| {
+            let mut s = started(&view, begun(wants, None));
+            choose(&mut s, Form::Slip39, &view);
+            let _ = pass::update(&mut s.pass, pass::Msg::FillFirst(SecretText::of("p")), &cx);
+            type_parts(&mut s, Form::Slip39, &view, &[SLIP_A, SLIP_B])
+        };
+        assert_eq!(typed(slot_with("p")), 1);
+        assert_eq!(typed(slot_with("")), 0);
     }
 }

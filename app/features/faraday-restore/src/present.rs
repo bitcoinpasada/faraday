@@ -52,6 +52,17 @@ fn button<'s>(
     }
 }
 
+/// A way in drawn and not pressable: its route to Add a key is not built.
+fn unbuilt<'s>(label: &'static str, style: Style, chosen: bool) -> ButtonModel<'s, Pressed> {
+    ButtonModel {
+        label: Shown::plain(label),
+        style,
+        offered: Offered::No,
+        chosen,
+        icon: None,
+    }
+}
+
 /// A button of the count whose press goes nowhere at its limit.
 fn count<'s>(label: &'static str, press: Press, on: bool) -> ButtonModel<'s, Pressed> {
     ButtonModel {
@@ -76,6 +87,8 @@ impl Restore {
                 let own = Own::Kind(i);
                 let press = FlowPress::Own(Press::Kind(i));
                 let offered = match <Restore as StepFlow>::refuses(self, &own, view) {
+                    // A single key is not offered over more seeds than one.
+                    None if self.holds_more_than(kind) => Offered::No,
                     None => Offered::Yes(press),
                     Some(why) => Offered::Refused(press, faraday_present::refused(&why)),
                 };
@@ -148,7 +161,11 @@ impl Restore {
             ]),
             Block::Heading(Shown::plain(s.seeds_keys)),
             Block::Buttons(vec![
-                count(s.restore_fewer, Press::Keys(Count::Fewer), n > 2),
+                count(
+                    s.restore_fewer,
+                    Press::Keys(Count::Fewer),
+                    n > self.least().max(2),
+                ),
                 count(
                     s.restore_more,
                     Press::Keys(Count::More),
@@ -186,26 +203,21 @@ impl Restore {
         )])]
     }
 
-    /// The open slot's ways in: Type the words, codex32, and Other forms with its rows.
-    fn ways<'s>(&self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
+    /// The open slot's ways in: Type the words, codex32, and Other forms with its rows. They are
+    /// drawn and not pressable: the route from a slot to Add a key is not built, so a press
+    /// would reach nothing.
+    fn ways<'s>(&self, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
         let opener = Opening::RestoreSlot.opener();
         let mut first: Vec<ButtonModel<'s, Pressed>> = Vec::new();
         for form in opener.up_front_forms() {
-            let (label, style, press) = if form == Form::Words {
-                (s.entry_type_the_words, Style::Filled, Press::SlotWords)
+            let (label, style) = if form == Form::Words {
+                (s.entry_type_the_words, Style::Filled)
             } else {
-                (form.name(), Style::Tonal, Press::SlotForm(form.code()))
+                (form.name(), Style::Tonal)
             };
-            first.push(button(self, view, label, style, press, false));
+            first.push(unbuilt(label, style, false));
         }
-        first.push(button(
-            self,
-            view,
-            s.entry_other_forms,
-            Style::Text,
-            Press::SlotForms,
-            self.slot_forms,
-        ));
+        first.push(unbuilt(s.entry_other_forms, Style::Text, self.slot_forms));
         let mut blocks = vec![Block::Buttons(first)];
         if self.slot_forms {
             // The Krux code form is not built: no way is drawn that cannot be finished.
@@ -213,16 +225,7 @@ impl Restore {
                 .other_forms()
                 .into_iter()
                 .filter(|f| *f != Form::Krux)
-                .map(|f| {
-                    button(
-                        self,
-                        view,
-                        f.name(),
-                        Style::Tonal,
-                        Press::SlotForm(f.code()),
-                        false,
-                    )
-                })
+                .map(|f| unbuilt(f.name(), Style::Tonal, false))
                 .collect();
             blocks.push(Block::Buttons(rows));
         }
@@ -230,7 +233,7 @@ impl Restore {
     }
 
     /// The Seeds card: a row for each slot, the open one under the ways that fill it.
-    fn seeds_card<'s>(&self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
+    fn seeds_card<'s>(&self, _view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
         let mut blocks = Vec::new();
         if let Some(why) = self.problem {
             blocks.push(Block::Heading(Shown::plain(slot_text(why, s))));
@@ -262,7 +265,7 @@ impl Restore {
             blocks.push(Block::Rows(filled));
         }
         if here < all {
-            blocks.extend(self.ways(view, s));
+            blocks.extend(self.ways(s));
             blocks.push(Block::Rows((here..all).map(|k| row(k, None)).collect()));
         }
         blocks
