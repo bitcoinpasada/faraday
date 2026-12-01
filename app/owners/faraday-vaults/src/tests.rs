@@ -1692,3 +1692,151 @@ fn a_made_keys_file_is_pending_only_while_its_vault_seals() {
     let _ = seen(route::<Vaults>(&mut state, close, &cx));
     assert!(!Read::key_file_pending(&state, made), "the vault is closed");
 }
+
+fn put_note(state: &mut State, cx: &faraday_kernel::Ctx<'_>, n: u32) -> Option<vaults::Done> {
+    use faraday_vault::records::{field, kind};
+    let fx = seen(Vaults::update(
+        state,
+        Msg::Given(
+            ChangeId { generation: 0, n },
+            AnyChange::Vaults(Change::Put(Put {
+                vault: None,
+                record: Record::new(kind::NOTE).with(field::NOTE, b"child key"),
+            })),
+        ),
+        cx,
+    ));
+    assert_eq!(fx.dones.len(), 1);
+    match fx.dones.into_iter().next() {
+        Some((_, Done::Vaults(done))) => Some(done),
+        _ => None,
+    }
+}
+
+/// Invariant: a record a feature saves while a vault is open is written into that vault and answered as saved, and the vault counts as changed so a lock seals it.
+/// Regression: every Save into the open vault was answered "no vault", with a vault open, and nothing was written.
+/// Owner: app
+#[test]
+fn a_save_with_a_vault_open_is_written_into_it() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open(&mut state, "a.kdbx");
+    let before = state.open.store.records(id).len();
+    assert!(matches!(
+        put_note(&mut state, &cx, 1),
+        Some(vaults::Done::Put(Ok(())))
+    ));
+    assert_eq!(state.open.store.records(id).len(), before + 1);
+    assert!(state.open.changed(id));
+}
+
+/// Invariant: a Save into a vault that has no room for the record is answered as full, never as no vault open, and writes nothing.
+/// Regression: a full vault was worded as none open.
+/// Owner: app
+#[test]
+fn a_save_into_a_full_vault_is_answered_full() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open(&mut state, "a.kdbx");
+    state.open.store.lower_limit(1);
+    let before = state.open.store.records(id).len();
+    assert!(matches!(
+        put_note(&mut state, &cx, 1),
+        Some(vaults::Done::Put(Err(vaults::PutRefusal::NoRoom)))
+    ));
+    assert_eq!(state.open.store.records(id).len(), before);
+}
+
+/// Invariant: a saved Put tells the watchers its vault was edited, as every other write does, and a refused one tells them nothing.
+/// Regression: a Put was written without the notice, so a silent payments label raise waiting on it was not sent again.
+/// Owner: app
+#[test]
+fn a_saved_put_tells_the_watchers_the_vault_was_edited() {
+    use faraday_vault::records::{field, kind};
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open(&mut state, "a.kdbx");
+    let put = |state: &mut State, n| {
+        seen(Vaults::update(
+            state,
+            Msg::Given(
+                ChangeId { generation: 0, n },
+                AnyChange::Vaults(Change::Put(Put {
+                    vault: None,
+                    record: Record::new(kind::NOTE).with(field::NOTE, b"child key"),
+                })),
+            ),
+            &cx,
+        ))
+    };
+    let told = |fx: &faraday_app_test::Seen<Msg, crate::Out>| {
+        fx.outs.iter().any(|o| {
+            matches!(
+                o,
+                crate::Out::Shared(faraday_kernel::shared::Changed::Vaults(
+                    vaults::Changed::Edited(v)
+                )) if v == &id
+            )
+        })
+    };
+    assert!(told(&put(&mut state, 1)));
+    state.open.store.lower_limit(1);
+    assert!(!told(&put(&mut state, 2)));
+}
+
+/// Invariant: a Put arriving while a lock is sealing is refused, into a vault nobody changed too, so nothing is answered saved and then wiped.
+/// Regression: an unchanged vault waiting in the lock's queue took a Put, the run closed it as unchanged and the lock wiped the record the feature had been told was saved.
+/// Owner: app
+#[test]
+fn a_put_during_a_lock_is_refused_in_every_open_vault() {
+    use faraday_vault::records::{field, kind};
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_seeded()
+        .with_answers(faraday_kernel::session::ANSWER_POOL);
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let a = kept_open(&mut state, "a.kdbx");
+    let b = kept_open_for_tests(&mut state, "b.kdbx", 8, 2);
+    state.open.edited(a);
+    let _ = seen(Vaults::update(
+        &mut state,
+        Msg::Given(
+            ChangeId {
+                generation: 0,
+                n: 1,
+            },
+            AnyChange::Vaults(Change::Close(Close {
+                seal: true,
+                idle: false,
+            })),
+        ),
+        &cx,
+    ));
+    assert!(state.seal.sealing());
+    let before = state.open.store.records(b).len();
+    let fx = seen(Vaults::update(
+        &mut state,
+        Msg::Given(
+            ChangeId {
+                generation: 0,
+                n: 2,
+            },
+            AnyChange::Vaults(Change::Put(Put {
+                vault: Some(b),
+                record: Record::new(kind::NOTE).with(field::NOTE, b"child key"),
+            })),
+        ),
+        &cx,
+    ));
+    assert!(matches!(
+        fx.dones.first().map(|d| &d.1),
+        Some(Done::Vaults(vaults::Done::Put(Err(
+            vaults::PutRefusal::Unwritable
+        ))))
+    ));
+    assert_eq!(state.open.store.records(b).len(), before);
+}

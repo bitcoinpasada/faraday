@@ -568,11 +568,25 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 .and(history::told(state, before))
                 .and(told_closed(state, gone, closed))
         }
-        // A record put in goes nowhere yet, and says so (03 §7.3).
-        AnyChange::Vaults(Change::Put(_)) => Effects::none().done(
-            id,
-            Done::Vaults(vaults::Done::Put(Err(vaults::PutRefusal::NoVault))),
-        ),
+        // A record put in a feature's Save: written into the vault named, else the current one,
+        // and answered with what `main`'s `vault_put_in` refused it for (03 §7.3).
+        AnyChange::Vaults(Change::Put(put)) => {
+            let written = put_record(state, put, cx);
+            let answer = written.as_ref().map(|_| ()).map_err(|why| *why);
+            let mut fx = Effects::none().done(id, Done::Vaults(vaults::Done::Put(answer)));
+            // As every other write: the watchers hear of the vault edited (a silent payments
+            // label raise waiting on it is sent again), and the Lock card follows at once.
+            if let Ok(v) = written {
+                fx = fx.out(Out::Shared(faraday_kernel::shared::Changed::Vaults(
+                    vaults::Changed::Edited(v),
+                )));
+                if !state.seal.sealing() {
+                    state.open.warm(cx.compute);
+                    state.open.warm_kept(cx.compute, cx.view.session);
+                }
+            }
+            fx
+        }
         // A plan saved, forgotten or noted, written by the seal's own functions on the store.
         AnyChange::Vaults(Change::Plan(plan)) => {
             let result = plan_change(state, *plan.0, cx);
@@ -676,6 +690,66 @@ fn told_closed(state: &State, mut gone: Vec<VaultId>, closed: bool) -> Effects<M
             vaults::Changed::Closed(v),
         )))
     })
+}
+
+/// A feature's record written into open vault `put.vault`, else the current one (the first open
+/// where none is current), counted as a change of the vault only where it was written. The
+/// record is the caller's own and moves into the store; nothing is kept here.
+fn put_record(
+    state: &mut State,
+    put: vaults::Put,
+    cx: &Ctx<'_>,
+) -> Result<VaultId, vaults::PutRefusal> {
+    use faraday_vault_contents::{Edit, EditRefused};
+    use vaults::PutRefusal;
+    let ids: Vec<_> = state.open.store.ids().collect();
+    let target = match put.vault {
+        Some(v) => ids.contains(&v).then_some(v),
+        None => state
+            .contents
+            .current()
+            .filter(|v| ids.contains(v))
+            .or_else(|| ids.first().copied()),
+    };
+    let Some(v) = target else {
+        return Err(PutRefusal::NoVault);
+    };
+    // A lock under way takes every open vault with it, one nobody changed too: what is written
+    // now would be answered saved and wiped unsealed. The seal's own run refuses it as a vault
+    // that is sealing.
+    if state.seal.sealing() {
+        return Err(PutRefusal::Unwritable);
+    }
+    let staged = faraday_keys::vault::Staged::Made(put.record);
+    match faraday_vault_contents::apply(
+        &mut state.open.store,
+        cx.compute,
+        cx.view.mode.network,
+        v,
+        Edit::Copy(staged),
+    ) {
+        Ok(_) => {
+            state.open.edited(v);
+            Ok(v)
+        }
+        Err(why) => Err(match why {
+            EditRefused::Full => PutRefusal::NoRoom,
+            EditRefused::Holds => PutRefusal::Holds,
+            EditRefused::Short(n) => PutRefusal::Short(n),
+            // A vault that is read-only or sealing, or a record the seal refuses; the rest are
+            // refusals of other edits, which a copy never meets.
+            EditRefused::Locked
+            | EditRefused::Unwritable
+            | EditRefused::NoRecord
+            | EditRefused::Kind
+            | EditRefused::NoteEmpty
+            | EditRefused::EntryNeedsTitle
+            | EditRefused::NotATotpKey
+            | EditRefused::LoadsWithWallet
+            | EditRefused::NotLoadable
+            | EditRefused::TrimRefused => PutRefusal::Unwritable,
+        }),
+    }
 }
 
 /// A plan change made on the store. Every vault it would write is checked first (open, writable,
