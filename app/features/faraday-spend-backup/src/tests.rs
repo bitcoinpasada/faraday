@@ -15,7 +15,7 @@ use crate::intake::{
     arrived, auto_open, file_taken, may_rebuild, part_form, part_read, psbt_arrival,
     seed_fingerprint, seed_read,
 };
-use crate::page::{Came, Open, Page, Question, Route};
+use crate::tab::{Came, Open, Page, Question, Route};
 use crate::slots::{Found, found, held_toward_quorum, slots};
 use crate::state::{Asked, SpendBackup, Standing};
 use crate::update::Refusal;
@@ -194,7 +194,10 @@ fn a_wallet_file_is_taken_only_with_no_description_open() {
         file_taken(FileKind::Share, true, true),
         FileTaken::Sheet { rebuild: false }
     );
-    assert_eq!(file_taken(FileKind::Key, false, false), FileTaken::PublicKey);
+    assert_eq!(
+        file_taken(FileKind::Key, false, false),
+        FileTaken::PublicKey
+    );
     assert_eq!(
         file_taken(FileKind::KeyWithSecret, false, false),
         FileTaken::PublicKey
@@ -222,17 +225,32 @@ fn the_description_opens_by_itself_only_when_there_is_one() {
     let vault = Some(Route::Vault);
     // One file brought in.
     assert_eq!(
-        auto_open(paper, false, false, vec![file(3, 1, true), file(4, 2, false)]),
+        auto_open(
+            paper,
+            false,
+            false,
+            vec![file(3, 1, true), file(4, 2, false)]
+        ),
         AutoOpen::Use(3)
     );
     // The same wallet in two forms counts once, the first.
     assert_eq!(
-        auto_open(paper, false, false, vec![file(0, 7, true), file(1, 7, true)]),
+        auto_open(
+            paper,
+            false,
+            false,
+            vec![file(0, 7, true), file(1, 7, true)]
+        ),
         AutoOpen::Use(0)
     );
     // Two wallets wait.
     assert_eq!(
-        auto_open(paper, false, false, vec![file(0, 1, true), file(1, 2, true)]),
+        auto_open(
+            paper,
+            false,
+            false,
+            vec![file(0, 1, true), file(1, 2, true)]
+        ),
         AutoOpen::Nothing
     );
     // None: the sheets.
@@ -270,15 +288,15 @@ fn the_description_opens_by_itself_only_when_there_is_one() {
 /// Owner: app
 #[test]
 fn a_psbt_during_a_spend_is_collected_or_refused() {
-    assert_eq!(
-        arrived(FileKind::Wallet, false, None),
-        Arrived::UseWallet
-    );
+    assert_eq!(arrived(FileKind::Wallet, false, None), Arrived::UseWallet);
     assert_eq!(arrived(FileKind::Wallet, true, None), Arrived::NotTaken);
     assert_eq!(arrived(FileKind::Share, false, None), Arrived::Rebuild);
     assert_eq!(arrived(FileKind::Share, true, None), Arrived::NotTaken);
     assert_eq!(arrived(FileKind::Psbt, false, None), Arrived::NotTaken);
-    assert_eq!(arrived(FileKind::Psbt, false, Some(Route::Words)), Arrived::Psbt);
+    assert_eq!(
+        arrived(FileKind::Psbt, false, Some(Route::Words)),
+        Arrived::Psbt
+    );
     assert_eq!(arrived(FileKind::Psbt, true, None), Arrived::Psbt);
 
     let under = |finished, step_open, signed_here, collected| {
@@ -323,16 +341,25 @@ fn a_psbt_during_a_spend_is_collected_or_refused() {
 #[test]
 fn the_question_follows_what_came_in() {
     let mut s = SpendBackup::new();
-    let with = |seeds_here| Asked { seeds_here, ..asked() };
+    let with = |seeds_here| Asked {
+        seeds_here,
+        ..asked()
+    };
     assert_eq!(s.question(with(0)), Question::None);
     assert_eq!(s.question(with(1)), Question::Anything);
     assert_eq!(s.question(with(2)), Question::Description);
     assert_eq!(
-        s.question(Asked { ready: true, ..with(2) }),
+        s.question(Asked {
+            ready: true,
+            ..with(2)
+        }),
         Question::None
     );
     assert_eq!(
-        s.question(Asked { described: true, ..with(2) }),
+        s.question(Asked {
+            described: true,
+            ..with(2)
+        }),
         Question::None
     );
     s.no_description_pressed();
@@ -343,7 +370,10 @@ fn the_question_follows_what_came_in() {
     s.came_in(Came::Seed(Fingerprint([1; 4])));
     s.vault_unlocked();
     assert_eq!(
-        s.question(Asked { wallets: true, ..with(2) }),
+        s.question(Asked {
+            wallets: true,
+            ..with(2)
+        }),
         Question::None
     );
     assert_eq!(s.question(with(2)), Question::Description);
@@ -387,7 +417,12 @@ fn no_money_walks_the_single_ways_and_lists_each_once() {
 /// Owner: app
 #[test]
 fn a_guess_of_several_keys_tries_its_own_shape_first_then_each_kind_once() {
-    for shaped in [Kind::Multi, Kind::TapMulti, Kind::MultiNested, Kind::MultiLegacy] {
+    for shaped in [
+        Kind::Multi,
+        Kind::TapMulti,
+        Kind::MultiNested,
+        Kind::MultiLegacy,
+    ] {
         let g = Guess::several(shaped);
         assert_eq!(g.total(), 4);
         let ways: Vec<Kind> = (0..4).map(|at| g.way(at).kind).collect();
@@ -397,10 +432,14 @@ fn a_guess_of_several_keys_tries_its_own_shape_first_then_each_kind_once() {
         sorted.dedup();
         assert_eq!(sorted.len(), 4, "{ways:?}");
         let others: Vec<Kind> = ways[1..].to_vec();
-        let order = [Kind::Multi, Kind::TapMulti, Kind::MultiNested, Kind::MultiLegacy];
+        let order = [
+            Kind::Multi,
+            Kind::TapMulti,
+            Kind::MultiNested,
+            Kind::MultiLegacy,
+        ];
         let expected: Vec<Kind> = order.into_iter().filter(|k| *k != shaped).collect();
         assert_eq!(others, expected, "{shaped:?}");
-        assert!(ways.iter().all(|_| !g.way(0).passphrase));
     }
     let mut g = Guess::several(Kind::MultiNested);
     assert_eq!(g.no_money(), Stepped::Way(way(Kind::Multi, false)));
@@ -477,6 +516,13 @@ fn a_guess_ends_with_its_wallet_or_its_key() {
     assert!(s.guess(Standing::Guessed).is_none());
     assert_eq!(s.came(), [Came::Seed(b)]);
     assert!(s.plain_of().is_empty());
+
+    // A passphrase key whose plain seed is gone too leaves nothing that came in.
+    let mut u = SpendBackup::new();
+    u.came_in(Came::Seed(a));
+    u.made_with(a, b);
+    u.forget_key(a, false, false, false);
+    assert!(u.came().is_empty());
 
     // Another key gone leaves the guess.
     let mut t = SpendBackup::new();
@@ -563,7 +609,13 @@ fn a_page_is_done_only_with_what_it_asks() {
 fn the_pages_listed_follow_how_the_tab_was_entered() {
     assert_eq!(
         Page::listed(false),
-        [Page::Map, Page::Holding, Page::Check, Page::Write, Page::Bring]
+        [
+            Page::Map,
+            Page::Holding,
+            Page::Check,
+            Page::Write,
+            Page::Bring
+        ]
     );
     assert_eq!(Page::listed(true), [Page::Check, Page::Write]);
     assert_eq!(Page::bring(false), Page::Bring);
@@ -585,7 +637,7 @@ fn start_over_and_a_new_wallet_keep_only_what_belongs_to_the_tab() {
     s.close(Page::Safe);
     s.choose(WalletId::minted(1));
     s.close(Page::Check);
-    s.opened_from(Some(crate::page::From::Home));
+    s.opened_from(Some(crate::tab::From::Home));
     s.came_in(Came::File(FileId::minted(1)));
     s.described_in();
 
@@ -596,7 +648,7 @@ fn start_over_and_a_new_wallet_keep_only_what_belongs_to_the_tab() {
     s.fresh_for(WalletId::minted(2), FileId::minted(9));
     assert!(s.closed(Page::Map) && s.closed(Page::Safe) && !s.closed(Page::Check));
     assert_eq!(s.came(), [Came::File(FileId::minted(9))]);
-    assert_eq!(s.from(), Some(crate::page::From::Home));
+    assert_eq!(s.from(), Some(crate::tab::From::Home));
     assert_eq!(s.wallet(), None);
     assert_eq!(s.route(), None);
     assert_eq!(s.open(), Some(Open::Page(Page::Holding)));

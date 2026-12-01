@@ -10,7 +10,7 @@ mod guess;
 mod intake;
 mod model;
 mod msg;
-mod page;
+mod tab;
 mod present;
 mod slots;
 mod state;
@@ -21,15 +21,15 @@ mod update;
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
-pub use model::Model;
-pub use msg::{Msg, Out, Own, Press};
 pub use guess::{Guess, GuessWay, Kind, MULTI_ORDER, SINGLE, Stepped};
 pub use intake::{
     Arrived, AutoOpen, FileTaken, PartForm, PartRead, PsbtArrival, SeedRead, UnderWay, WalletFile,
-    arrived, auto_open, file_taken, may_rebuild, part_form, part_read, psbt_arrival, seed_fingerprint,
-    seed_read,
+    arrived, auto_open, file_taken, may_rebuild, part_form, part_read, psbt_arrival,
+    seed_fingerprint, seed_read,
 };
-pub use page::{Came, From, Open, Page, Question, Route};
+pub use model::Model;
+pub use msg::{Msg, Out, Own, Press};
+pub use tab::{Came, From, Open, Page, Question, Route};
 pub use slots::{Found, Slot, found, held_toward_quorum, slots};
 pub use state::{Asked, SpendBackup, Standing, State};
 pub use update::{Answer, Refusal, Step};

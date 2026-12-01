@@ -3,7 +3,7 @@ use faraday_kernel::session::WalletSource;
 use faraday_kernel::{AtLock, Flow, WalletId};
 
 use crate::guess::{Guess, GuessWay, Stepped};
-use crate::page::{Came, From, Open, Page, Question, Route};
+use crate::tab::{Came, From, Open, Page, Question, Route};
 use crate::update::Refusal;
 
 /// The most Show more addresses reaches: five more on each chain a press, to 47.
@@ -207,7 +207,9 @@ impl SpendBackup {
     /// guessed from seeds alone.
     #[must_use]
     pub fn guess(&self, standing: Standing) -> Option<&Guess> {
-        self.guess.as_ref().filter(|_| standing == Standing::Guessed)
+        self.guess
+            .as_ref()
+            .filter(|_| standing == Standing::Guessed)
     }
 
     /// Whether the tab opens on what is loaded rather than on its walk-through: something is
@@ -467,7 +469,13 @@ impl SpendBackup {
     /// slot, goes too (its other kinds have no key to be made from; `in_wallet` and `own_gone`
     /// are the caller's reads), a passphrase key's plain seed takes its place again when still
     /// held, and the seed is no longer one that came in.
-    pub fn forget_key(&mut self, fp: Fingerprint, own_gone: bool, in_wallet: bool, plain_held: bool) {
+    pub fn forget_key(
+        &mut self,
+        fp: Fingerprint,
+        own_gone: bool,
+        in_wallet: bool,
+        plain_held: bool,
+    ) {
         if own_gone || in_wallet {
             self.guess = None;
         }
