@@ -17,8 +17,11 @@ impl Drawn<Press> for Body<'_> {
             Body::Settings(model) => ui.within(Press::Settings, |ui| {
                 <faraday_settings::Settings as Page>::draw(model, ui);
             }),
-            // The vaults' page and the failed self-test page are not built yet.
-            Body::Vaults(_) | Body::SelfTestFailed(_) => todo!(),
+            Body::Vaults(model) => ui.within(Press::Vaults, |ui| {
+                <faraday_vaults::Vaults as Page>::draw(model, ui);
+            }),
+            // The failed self-test page is not built yet.
+            Body::SelfTestFailed(_) => todo!(),
         }
     }
 }
@@ -35,8 +38,17 @@ impl Drawn<Press> for Over<'_> {
                     },
                 );
             }
-            // The device check's and the guide's sheets and the vaults' are not built yet.
-            Over::Frame(_) | Over::Vaults(_) => todo!(),
+            // A vault page's sheet: a dialog on a wide panel, the small panel's sheet on a small
+            // one, as the frame's own sheets are drawn.
+            Over::Vaults(sheet) => ui.within(
+                |p| Press::Vaults(faraday_vaults::Press::Contents(p)),
+                |ui| {
+                    let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
+                    faraday_organisms::sheet::dialog(&sheet.0, ui, (0.0, w, h));
+                },
+            ),
+            // The device check's and the guide's sheets are not built yet.
+            Over::Frame(_) => todo!(),
         }
     }
 }

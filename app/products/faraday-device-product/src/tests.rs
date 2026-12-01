@@ -148,6 +148,22 @@ fn open_set_time(run: &mut Run) {
     assert_eq!(run.page(), set_time_page());
 }
 
+/// Invariant: Home's Vaults place opens the vault owner's list page, drawn from the vault owner's own model, and Back returns to Home.
+/// Regression: The vaults' page was a `todo!()` in the frame, so opening Vaults panicked the app.
+/// Owner: app
+#[test]
+fn the_vaults_place_draws_the_vault_list() {
+    let mut run = Run::start();
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Place(faraday_home::Place::Vaults),
+    ))));
+    let a = faraday_vaults::ANCHORS[0];
+    assert_eq!(run.page(), (a.scope, a.n));
+    run.input(Input::Back);
+    let home = faraday_home::ANCHORS[0];
+    assert_eq!(run.page(), (home.scope, home.n));
+}
+
 /// Invariant: With the Power sheet up over Set the time, Back puts the sheet away and the page stays; the next Back goes to Settings.
 /// Regression: Back goes to the settings owner at once and leaves the Power sheet up over Settings, or the keys typed with a sheet up go into Set the time's fields.
 /// Owner: app

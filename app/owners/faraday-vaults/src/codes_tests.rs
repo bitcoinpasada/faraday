@@ -374,16 +374,16 @@ fn drive_asks(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Vec<faraday_kernel::
 fn draws_qr(view: &TestView, state: &State) -> bool {
     let cx = cx_at(view);
     let cx = crate::update::reading(&cx, state);
-    let memo = faraday_kernel::Memo::new();
-    let show = faraday_kernel::Show::new(&faraday_strings::EN, &memo, None);
-    match <Vaults as faraday_present::Present>::present(state, &cx.view, &show) {
-        crate::Model::Contents(m) => {
-            m.0.0
-                .iter()
-                .any(|b| matches!(b, faraday_organisms::content::Block::Code(_)))
+    faraday_app_test::with_show(|show| {
+        match <Vaults as faraday_present::Present>::present(state, &cx.view, show) {
+            crate::Model::Contents(m) => {
+                m.0.0
+                    .iter()
+                    .any(|b| matches!(b, faraday_organisms::content::Block::Code(_)))
+            }
+            _ => false,
         }
-        _ => false,
-    }
+    })
 }
 
 /// Invariant: the contents page's eye and the codes screen's Show each ask the device check with a gate of the composite's own, though both count their own from 1, and an answer reaches only the child that asked, once; a gate nobody asked shows nothing.

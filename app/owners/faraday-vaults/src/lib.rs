@@ -35,6 +35,34 @@ pub struct Vaults;
 /// Its pages: the kernel's, so the online app names them (06 §4.2).
 pub use faraday_kernel::vaults::Page;
 
+/// The scroll anchor of the page `model` shows: the motion store's scope and the page turn's.
+#[must_use]
+pub fn anchor(model: &Model<'_>) -> Anchor {
+    ANCHORS[match model {
+        Model::List(_) => 0,
+        Model::Unlock(_) => 1,
+        Model::Contents(_) => 2,
+        Model::Codes(_) => 3,
+    }]
+}
+
 pub const JOBS: &[JobKind] = &[];
 pub const CARRY: &[CarryName] = faraday_vault_seal::CARRY;
-pub const ANCHORS: &[Anchor] = &[];
+pub const ANCHORS: &[Anchor] = &[
+    Anchor {
+        scope: "vaults.Vaults",
+        n: 0,
+    },
+    Anchor {
+        scope: "vaults.Unlock",
+        n: 0,
+    },
+    Anchor {
+        scope: "vaults.Contents",
+        n: 0,
+    },
+    Anchor {
+        scope: "vaults.Codes",
+        n: 0,
+    },
+];

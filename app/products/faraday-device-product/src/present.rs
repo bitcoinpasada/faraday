@@ -26,9 +26,10 @@ impl Refused for Refusal {}
 pub(crate) fn screen<'s>(
     app: &'s DeviceApp,
     settings: &'s faraday_settings::State,
+    vaults: Option<&'s faraday_vaults::State>,
     view: &View<'s>,
     show: &Show<'s>,
-) -> ScreenModel<'s, Body<'s>, Over<'s>, Press> {
+) -> Option<ScreenModel<'s, Body<'s>, Over<'s>, Press>> {
     let shown = app.frame().nav().shown();
     let (body, page) = match shown {
         Page::Device(page) => (
@@ -52,25 +53,43 @@ pub(crate) fn screen<'s>(
                 faraday_settings::anchor(page),
             )
         }
-        // The vaults' pages and the failed self-test page are not built into the frame yet.
-        Page::Vaults(_) | Page::SelfTestFailed => todo!(),
+        // The vault owner holds which of its pages is shown (the list, Unlock, a vault's
+        // contents or the codes screen), as the settings owner does; the nav's `Page::Vaults(_)`
+        // says that Vaults is the destination. A scope not built has no vault owner: nothing is
+        // drawn.
+        Page::Vaults(_) => {
+            let model = <faraday_vaults::Vaults as Present>::present(vaults?, view, show);
+            let anchor = faraday_vaults::anchor(&model);
+            (Body::Vaults(model), anchor)
+        }
+        // The failed self-test page is not built into the frame yet.
+        Page::SelfTestFailed => todo!(),
     };
     let mut over: Vec<(Anchor, Over<'s>)> = faraday_device::over(app.device(), view, show)
         .into_iter()
         .map(|(anchor, sheet)| (anchor, Over::Device(sheet)))
         .collect();
+    // A vault page's own sheets (the Load sheet, the sheet of seeds kept with no passphrase) sit
+    // under the frame's (06 §4.4).
+    if let (Page::Vaults(_), Some(vaults)) = (shown, vaults) {
+        over.extend(
+            faraday_vaults::sheets(vaults, view, show)
+                .into_iter()
+                .map(|(anchor, sheet)| (anchor, Over::Vaults(sheet))),
+        );
+    }
     over.extend(
         faraday_device::frame::sheets(app.device(), app.frame().sheets(), view, show)
             .into_iter()
             .map(|(anchor, sheet)| (anchor, Over::Frame(sheet))),
     );
-    ScreenModel {
+    Some(ScreenModel {
         page,
         frame: frame_model(app, view, show),
         body,
         over,
         note: None,
-    }
+    })
 }
 
 /// The page a destination opens.
@@ -374,8 +393,8 @@ mod tests {
             .nav_mut()
             .open(Page::Settings(faraday_settings::Page::Settings));
         view.showing(|view, show| {
-            let model = screen(&app, &settings, view, show);
-            assert!(matches!(model.body, Body::Settings(_)));
+            let model = screen(&app, &settings, None, view, show);
+            assert!(matches!(model.map(|m| m.body), Some(Body::Settings(_))));
         });
     }
 

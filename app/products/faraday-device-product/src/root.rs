@@ -177,10 +177,11 @@ impl Root for Device {
         let Some(app) = tops.app() else {
             return;
         };
-        faraday_present::draw(
-            &crate::present::screen(app, tops.settings(), view, show),
-            ui,
-        );
+        let Some(screen) = crate::present::screen(app, tops.settings(), tops.vaults(), view, show)
+        else {
+            return;
+        };
+        faraday_present::draw(&screen, ui);
     }
 }
 
