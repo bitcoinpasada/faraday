@@ -682,6 +682,86 @@ fn an_unticked_picture_is_not_the_persons_own_tick_after_another_stick_arrives()
     assert!(matches!(state.log.as_slice(), [Logged::NotCopied(_)]));
 }
 
+/// Invariant: A picture ticked on a stick that is then pulled is not the person's own tick on the stick shown next, so that stick's same-named picture, ticked by default, lets no SeedQR in.
+/// Regression: Pulling the shown stick left the tick the person made on it in the own ticks, and the other stick's same-named picture came in as their own tick.
+/// Owner: app
+#[test]
+fn a_tick_made_on_a_pulled_stick_is_not_the_persons_own_on_the_next() {
+    let both = TestView::device().with_sticks(vec![
+        stick("a", false, &[("IMG_0001.png", 9)]),
+        stick("b", false, &[("IMG_0001.png", 9)]),
+    ]);
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &both);
+    let _ = run(&mut state, &both, Msg::Press(Press::Stick(1)));
+    let _ = run(&mut state, &both, Msg::Press(Press::InAll));
+    let _ = run(&mut state, &both, Msg::Press(Press::In(0)));
+    assert_eq!(state.inn, vec![Text::of("IMG_0001.png")]);
+    let only_a = TestView::device().with_sticks(vec![stick("a", false, &[("IMG_0001.png", 9)])]);
+    let _ = facts(&mut state, &only_a);
+    assert_eq!(state.inn, vec![Text::of("IMG_0001.png")]);
+    let _ = run(&mut state, &only_a, Msg::Press(Press::Copy));
+    let answer = Msg::Codes {
+        ask: ask(state.ticket, "a", "IMG_0001.png"),
+        codes: Ok(Codes {
+            picture: Bytes::new(vec![9; 9]),
+            codes: vec![Bytes::new(seedqr())],
+        }),
+    };
+    let out = run(&mut state, &only_a, answer);
+    assert!(copied(&out).is_none());
+    assert!(matches!(state.log.as_slice(), [Logged::NotCopied(_)]));
+}
+
+/// Invariant: A picture the person unticks and ticks again is their own tick: its SeedQR comes in, as it does for a picture they ticked once.
+/// Regression: Unticking and reticking a default-ticked picture left it ticked but not the person's own, and Import refused its SeedQR.
+/// Owner: app
+#[test]
+fn a_picture_the_person_unticks_and_reticks_comes_in_as_their_own_tick() {
+    let view = TestView::device().with_sticks(vec![stick("a", false, &[("IMG_0001.png", 9)])]);
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &view);
+    let _ = run(&mut state, &view, Msg::Press(Press::In(0)));
+    let _ = run(&mut state, &view, Msg::Press(Press::In(0)));
+    assert_eq!(state.inn, vec![Text::of("IMG_0001.png")]);
+    let _ = run(&mut state, &view, Msg::Press(Press::Copy));
+    let answer = Msg::Codes {
+        ask: ask(state.ticket, "a", "IMG_0001.png"),
+        codes: Ok(Codes {
+            picture: Bytes::new(vec![9; 9]),
+            codes: vec![Bytes::new(seedqr())],
+        }),
+    };
+    assert_eq!(copied(&run(&mut state, &view, answer)), Some(true));
+}
+
+/// Invariant: A hash answered for a stick listed before it was pulled and plugged in again starts no compare, so the file is never marked the same on the old stick's hash.
+/// Regression: A hash asked before a pull and answered after the replug went on with a fresh ticket and marked a file the same on the old stick's bytes.
+/// Owner: app
+#[test]
+fn a_hash_asked_before_a_pull_starts_no_compare_after_the_replug() {
+    let with = TestView::device()
+        .with_sticks(vec![stick("a", false, &[("n.txt", 5)])])
+        .with_outbox_named("n.txt");
+    let mut state = State::new(None);
+    state.looked = true;
+    let _ = facts(&mut state, &with);
+    let old = state.same_ticket;
+    let other = TestView::device().with_sticks(vec![stick("b", false, &[])]);
+    let _ = facts(&mut state, &other);
+    let _ = facts(&mut state, &with);
+    assert_ne!(state.same_ticket, old);
+    let late = run(
+        &mut state,
+        &with,
+        Msg::Hashed {
+            ask: ask(old, "a", "n.txt"),
+            sha: Some(sha(b"hello")),
+        },
+    );
+    assert!(late.changes.is_empty(), "a late hash starts no compare");
+}
+
 /// Invariant: The Write out sheet names the stick the write waits for by its label, not by the identity kept across the lock.
 /// Regression: The sheet read "Lock, then write a.txt to 0123abcd", the stick's serial, where the person knows the stick by its label.
 /// Owner: app
