@@ -23,6 +23,8 @@ pub enum Problem {
     Refused(Cause),
     /// A collected file brings nothing: its name.
     NothingFrom(Text),
+    /// A version 2 PSBT does not take the signatures back: no file is made.
+    V2NotWritten,
     /// The session refused the signing or the signing failed: its words.
     Signing(Text),
 }
@@ -37,6 +39,7 @@ impl Problem {
             }
             Problem::Stopped(stop) => Text::of(stop.words()),
             Problem::BackupFirst(fps) => Text::fill(EN.sign_here_backup_first, &[&fps.join(", ")]),
+            Problem::V2NotWritten => Text::of(EN.spend_v2_not_written),
             Problem::NoRandomness => Text::of(EN.no_randomness),
             Problem::NoSigningKey => Text::of(EN.wallet_no_signing_key),
             Problem::NothingFrom(name) => Text::fill(EN.collect_has_nothing, &[name.as_str()]),

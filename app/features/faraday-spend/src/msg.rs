@@ -30,6 +30,16 @@ pub enum Own {
     },
     /// The nonce check holds the spend (or no longer does).
     NonceHold(bool),
+    /// The Outbox took, or refused, a file: the ticket it was put under.
+    Put { ticket: u32, ok: bool },
+    /// The file waiting in the Outbox under a name, read before one goes beside it.
+    #[withheld]
+    Waiting {
+        ticket: u32,
+        got: Result<Bytes, KeyRefusal>,
+    },
+    /// A file was taken back out of the Outbox.
+    TakenBack,
 }
 
 /// What the flow tells its parent.
@@ -54,6 +64,10 @@ pub enum Press {
     Hold,
     /// Sign with the keys held here.
     SignHere,
+    /// The signed PSBT to the Outbox.
+    SignedToOutbox,
+    /// The finished transaction to the Outbox.
+    TxToOutbox,
 }
 
 impl core::convert::From<Press> for Own {

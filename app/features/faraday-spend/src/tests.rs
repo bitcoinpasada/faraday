@@ -8,13 +8,17 @@ use faraday_psbt::MusigSession;
 use faraday_strings::EN;
 use faraday_testkit::{kits, spend, unsigned};
 
-use crate::{Cause, Own, Problem, Spend};
+use crate::{Cause, Own, Press, Problem, Spend};
 
 fn offered(cx: &Ctx<'_>, bytes: Vec<u8>) -> Spend {
+    offered_as(cx, "spend.psbt", bytes)
+}
+
+fn offered_as(cx: &Ctx<'_>, name: &str, bytes: Vec<u8>) -> Spend {
     let mut s = Spend::new();
     let _ = s.own(
         Own::Offer {
-            name: faraday_port::Text::of("spend.psbt"),
+            name: faraday_port::Text::of(name),
             bytes: Bytes::new(bytes),
         },
         cx,
@@ -213,4 +217,111 @@ fn a_way_with_a_wait_is_open_only_to_a_sequence_that_reaches_it() {
     assert_eq!(open(&ways_at(52_559)), 1);
     assert_eq!(open(&ways_at(52_560)), 2);
     assert_eq!(open(&ways_at(52_560 | 1 << 22)), 1);
+}
+
+/// What the effects of an update put in the Outbox: each file's name and bytes, and whether it was held as a secret.
+fn put_in_outbox(fx: faraday_kernel::FlowFx<Spend>) -> Vec<(String, Vec<u8>, bool)> {
+    use faraday_kernel::shared::AnyChange;
+    use faraday_kernel::shared::session::Change;
+    faraday_app_test::seen(fx)
+        .changes
+        .into_iter()
+        .filter_map(|c| match faraday_app_test::changed(c).0 {
+            AnyChange::Session(Change::PutOutbox(put)) => Some((
+                String::from(put.name.as_str()),
+                put.bytes.expose().to_vec(),
+                put.secret,
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Invariant: The signed PSBT goes to the Outbox under its source's name with `-signed` only once Review is gone through, and as a file anyone may take, never as a secret.
+/// Regression: A press on "to the Outbox" before Review puts a signature set nobody read in the files for the stick.
+/// Owner: app
+#[test]
+fn the_signed_file_goes_to_the_outbox_only_after_review() {
+    let tv = TestView::device();
+    let cx = tv.ctx();
+    let (_, cosigned) = spend().expect("the savings spend");
+    let mut s = offered_as(&cx, "pay-unsigned.psbt", cosigned);
+    let fx = s.own(Own::Press(Press::SignedToOutbox), &cx);
+    assert!(put_in_outbox(fx).is_empty());
+    s.open.as_mut().expect("opened").work.mark_reviewed();
+    let fx = s.own(Own::Press(Press::SignedToOutbox), &cx);
+    let put = put_in_outbox(fx);
+    let [(name, bytes, secret)] = put.as_slice() else {
+        panic!("one file expected, got {}", put.len());
+    };
+    assert_eq!(name, "pay-signed.psbt");
+    assert_eq!(*bytes, s.open().expect("opened").work.spend.psbt.to_bytes());
+    assert!(!secret);
+}
+
+/// Invariant: A finished, reviewed spend puts its signed PSBT and its transaction in the Outbox once each, and a nonce hold takes them back so that lifting it puts them again.
+/// Regression: Finish puts the files again at every refresh, or a held spend keeps the transaction in the Outbox where it can be written to a stick.
+/// Owner: app
+#[test]
+fn a_finished_spend_puts_each_file_once_and_a_nonce_hold_takes_them_back() {
+    let tv = TestView::device().with_wallet(kits()[0].clone());
+    let cx2 = tv.ctx();
+    let (_, cosigned) = spend().expect("the savings spend");
+    let mut s = offered_as(&cx2, "pay-unsigned.psbt", cosigned);
+    let o = s.open.as_mut().expect("opened");
+    // Whether this transaction is complete with the keys of the test session is its own matter:
+    // the rule is on the files of a spend that is.
+    o.work.spend.finished = Some(faraday_bip::bitcoin::Transaction {
+        version: faraday_bip::bitcoin::transaction::Version::TWO,
+        lock_time: faraday_bip::bitcoin::absolute::LockTime::ZERO,
+        input: Vec::new(),
+        output: Vec::new(),
+    });
+    o.work.mark_reviewed();
+    let mut names = Vec::new();
+    let fx = faraday_app_test::seen(s.own(Own::NonceHold(false), &cx2));
+    for (n, change) in fx.changes.into_iter().enumerate() {
+        use faraday_kernel::shared::AnyChange;
+        use faraday_kernel::shared::session::{Change, Done};
+        let (any, reply) = faraday_app_test::changed(change);
+        let AnyChange::Session(Change::PutOutbox(put)) = any else {
+            panic!("a put in the Outbox expected");
+        };
+        names.push(String::from(put.name.as_str()));
+        let (msg, _) = reply(faraday_kernel::shared::Done::Session(Done::PutOutbox(Ok(
+            faraday_kernel::FileId::minted(n as u32),
+        ))));
+        if let faraday_kernel::FlowMsg::Own(own) = msg {
+            let _ = s.own(own, &cx2);
+        }
+    }
+    assert_eq!(names, ["pay-signed.psbt", "pay-final.txn"]);
+    assert!(put_in_outbox(s.own(Own::NonceHold(false), &cx2)).is_empty());
+    let o = s.open.as_mut().expect("opened");
+    let (taken_back, lifted) = o.work.apply_nonce_hold(true);
+    assert!(!lifted);
+    assert!(o.work.spend.finished.is_none());
+    let back: Vec<&str> = taken_back.iter().map(|t| t.as_str()).collect();
+    assert_eq!(back, ["pay-signed.psbt", "pay-final.txn"]);
+}
+
+/// Invariant: A file goes beside a different file of its name under the first free name, in letters of either case, and over none.
+/// Regression: A second spend's signed PSBT replaces the first one's still waiting in the Outbox.
+/// Owner: app
+#[test]
+fn a_file_of_a_taken_name_goes_beside_it() {
+    use faraday_kernel::FileId;
+    use faraday_kernel::session::{FileKind, FileView};
+    let file = |n: u32, name: &str| FileView {
+        id: FileId::minted(n),
+        name: faraday_port::Text::of(name),
+        kind: FileKind::Psbt,
+        secret: false,
+    };
+    let waiting = [file(0, "Pay-signed.psbt"), file(1, "pay-signed-2.psbt")];
+    assert_eq!(
+        crate::outbox::free_name(&waiting, "pay-signed.psbt"),
+        "pay-signed-3.psbt"
+    );
+    assert_eq!(crate::outbox::free_name(&waiting, "other.psbt"), "other.psbt");
 }

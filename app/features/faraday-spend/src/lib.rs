@@ -16,6 +16,7 @@ mod kind;
 mod model;
 mod msg;
 mod open;
+mod outbox;
 mod paths;
 mod present;
 mod problem;

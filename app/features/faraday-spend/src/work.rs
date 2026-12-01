@@ -8,6 +8,7 @@ use faraday_psbt::{Detail, Inspection, Level, Psbt, WarningKind};
 use crate::fresh::Fresh;
 use crate::kind::{Kind, Step, needed};
 use crate::problem::{Cause, Problem};
+use faraday_port::Text;
 use crate::review::{Stop, review_stop};
 use crate::spend::{Signing, Spending};
 use faraday_bip::keys::Fingerprint;
@@ -40,6 +41,11 @@ pub struct Work {
     pub(crate) complete: bool,
     pub(crate) opened: bool,
     pub(crate) refused: Option<Cause>,
+    /// The signed PSBT, and the finished transaction, went to the Outbox.
+    pub(crate) out_signed: bool,
+    pub(crate) out_tx: bool,
+    /// The names the spend's files went out under.
+    pub(crate) out_names: crate::outbox::OutNames,
     reviewed: Option<Psbt>,
     shown: Option<ReviewShown>,
 }
@@ -67,6 +73,9 @@ impl Work {
             needed: 1,
             complete: false,
             opened: false,
+            out_signed: false,
+            out_tx: false,
+            out_names: crate::outbox::OutNames::default(),
             reviewed: None,
             shown: None,
         };
@@ -294,20 +303,28 @@ impl Work {
         }
     }
 
-    /// The nonce check's hold is `held`: a held spend is not finished; a lifted one is finished
-    /// again. Whether it was lifted.
-    pub(crate) fn apply_nonce_hold(&mut self, held: bool) -> bool {
+    /// The nonce check's hold is `held`: where it changed, a held spend is not finished and its
+    /// files are taken back (their names are returned), and a lifted one is finished again. The
+    /// names, and whether it was lifted.
+    pub(crate) fn apply_nonce_hold(&mut self, held: bool) -> (Vec<Text>, bool) {
+        let mut taken_back = Vec::new();
         if held == self.spend.nonce_hold {
-            return false;
+            return (taken_back, false);
         }
         self.spend.nonce_hold = held;
         if held {
             self.spend.finished = None;
             self.complete = false;
-            false
+            // What this spend already put in the Outbox goes back.
+            self.out_signed = false;
+            self.out_tx = false;
+            taken_back.extend(self.out_names.signed.take());
+            taken_back.extend(self.out_names.tx.take());
+            taken_back.extend(self.out_names.part.take());
+            (taken_back, false)
         } else {
             self.complete = self.spend.finish().is_ok();
-            self.complete
+            (taken_back, self.complete)
         }
     }
 

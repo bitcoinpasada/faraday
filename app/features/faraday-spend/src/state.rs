@@ -13,6 +13,9 @@ pub struct Spend {
     /// lock, a Cancel and a new spend.
     #[lock(session)]
     pub(crate) pending: Option<Pending>,
+    /// Files asked of the session's Outbox and not yet answered.
+    #[lock(session)]
+    pub(crate) outs: Vec<crate::outbox::OutWait>,
     /// The last ticket given.
     #[lock(public)]
     pub(crate) ticket: u32,
@@ -34,6 +37,7 @@ impl Spend {
         Spend {
             open: None,
             pending: None,
+            outs: Vec::new(),
             ticket: 0,
         }
     }

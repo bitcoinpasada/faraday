@@ -1,0 +1,461 @@
+//! The spend's files For the stick: the signed PSBT, the finished transaction and the part-signed
+//! PSBT for the other signers, put in the session's Outbox through `PutOutbox`, and taken back
+//! when the nonce check holds the spend or no more signatures are needed (`main`'s
+//! `take_signed_file`, `take_tx_file`, `take_result_files`, `apply_nonce_hold`, `part_plan`,
+//! `put_outbox_beside`). A file goes beside a different file of its name, never over it; the
+//! part file of the same transaction replaces its earlier pass.
+
+use faraday_kernel::session::{FileView, PutOutbox, RemoveFile, TakeFile};
+use faraday_kernel::{Ctx, FlowFx, FlowMsg};
+use faraday_port::Text;
+use faraday_port::bytes::Bytes;
+
+use crate::problem::Problem;
+use crate::read::read_psbt;
+use crate::work::Work;
+use crate::{Own, Spend};
+
+/// Which of the spend's files.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Piece {
+    /// The signed PSBT.
+    Signed,
+    /// The finished transaction, as hex.
+    Tx,
+    /// The part-signed PSBT for the next signer.
+    Part,
+}
+
+/// The names this spend's files went out under, beside any other transaction's file of the name.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct OutNames {
+    pub(crate) signed: Option<Text>,
+    pub(crate) tx: Option<Text>,
+    pub(crate) part: Option<Text>,
+}
+
+/// A file asked of the session and not yet answered.
+pub(crate) struct OutWait {
+    pub(crate) ticket: u32,
+    pub(crate) piece: Piece,
+    /// The name it is to go under.
+    pub(crate) name: Text,
+    /// The bytes it is to carry: kept while the file of that name is read.
+    pub(crate) bytes: Option<Vec<u8>>,
+    /// The part file's name was recorded before this pass.
+    pub(crate) recorded: bool,
+}
+
+faraday_kernel::plain_at_lock!(OutWait);
+
+/// A file name without its extension.
+fn stem(name: &str) -> &str {
+    match name.rfind('.') {
+        Some(i) if i > 0 => &name[..i],
+        _ => name,
+    }
+}
+
+/// The name a result file takes from the PSBT it came from: the stem, without an `-unsigned` or
+/// `-partly-signed` the coordinator put on it.
+pub(crate) fn result_stem(source: &str) -> String {
+    let s = stem(source);
+    ["-unsigned", "-partly-signed"]
+        .iter()
+        .find_map(|end| s.strip_suffix(end))
+        .unwrap_or(s)
+        .to_string()
+}
+
+/// `name` split before its last dot (a leading dot is no extension).
+fn stem_ext(name: &str) -> (&str, &str) {
+    match name.rfind('.') {
+        Some(i) if i > 0 => (&name[..i], &name[i..]),
+        _ => (name, ""),
+    }
+}
+
+/// The first of `name`, `stem-2.ext`, `stem-3.ext`... that no file of `taken` is called,
+/// compared without regard to case as FAT does.
+pub(crate) fn free_name(taken: &[FileView], name: &str) -> String {
+    let is_taken = |n: &str| taken.iter().any(|t| t.name.as_str().eq_ignore_ascii_case(n));
+    if !is_taken(name) {
+        return name.to_string();
+    }
+    let (stem, ext) = stem_ext(name);
+    let mut n = 2u32;
+    loop {
+        let beside = format!("{stem}-{n}{ext}");
+        if !is_taken(&beside) {
+            return beside;
+        }
+        n += 1;
+    }
+}
+
+/// The file of this name in the Outbox, in letters of either case.
+fn named<'a>(outbox: &'a [FileView], name: &str) -> Option<&'a FileView> {
+    outbox
+        .iter()
+        .find(|f| f.name.as_str().eq_ignore_ascii_case(name))
+}
+
+impl Work {
+    /// The signed PSBT's file for the Outbox, marked as gone there: its name and bytes, where
+    /// the spend is reviewed and held by no nonce. `None` where it is not; an error where a
+    /// version 2 PSBT cannot be written.
+    pub(crate) fn take_signed_file(&mut self) -> Option<Result<(Text, Vec<u8>), ()>> {
+        if self.spend.nonce_hold || !self.reviewed_now() {
+            return None;
+        }
+        let name = format!("{}-signed.psbt", result_stem(self.spend.source.as_str()));
+        let Ok(bytes) = self.spend.out_bytes() else {
+            return Some(Err(()));
+        };
+        self.out_signed = true;
+        Some(Ok((Text::of(&name), bytes)))
+    }
+
+    /// The finished transaction's file for the Outbox, marked as gone there, where the spend is
+    /// reviewed and finished.
+    pub(crate) fn take_tx_file(&mut self) -> Option<(Text, Vec<u8>)> {
+        if !self.reviewed_now() {
+            return None;
+        }
+        let hex = self.spend.finished_hex()?;
+        let name = format!("{}-final.txn", result_stem(self.spend.source.as_str()));
+        self.out_tx = true;
+        Some((Text::of(&name), hex.as_bytes().to_vec()))
+    }
+
+    /// The files of a finished, reviewed spend not made yet, marked as gone to the Outbox. An
+    /// error where a version 2 PSBT cannot take the signatures back.
+    pub(crate) fn take_result_files(&mut self) -> Result<Vec<(Piece, Text, Vec<u8>)>, ()> {
+        if self.spend.finished.is_none() || !self.reviewed_now() {
+            return Ok(Vec::new());
+        }
+        let stem = result_stem(self.spend.source.as_str());
+        let mut made = Vec::new();
+        if !self.out_signed {
+            let Ok(bytes) = self.spend.out_bytes() else {
+                return Err(());
+            };
+            self.out_signed = true;
+            made.push((Piece::Signed, Text::of(&format!("{stem}-signed.psbt")), bytes));
+        }
+        if !self.out_tx
+            && let Some(hex) = self.spend.finished_hex()
+        {
+            self.out_tx = true;
+            made.push((
+                Piece::Tx,
+                Text::of(&format!("{stem}-final.txn")),
+                hex.as_bytes().to_vec(),
+            ));
+        }
+        Ok(made)
+    }
+
+    /// The file the part-signed PSBT goes under, and whether this spend put one before: the name
+    /// recorded, else the fixed one.
+    pub(crate) fn part_name(&self) -> (Text, bool) {
+        match &self.out_names.part {
+            Some(name) => (name.clone(), true),
+            None => (
+                Text::of(&format!(
+                    "{}-part.psbt",
+                    result_stem(self.spend.source.as_str())
+                )),
+                false,
+            ),
+        }
+    }
+
+    fn record(&mut self, piece: Piece, name: Text) {
+        let slot = match piece {
+            Piece::Signed => &mut self.out_names.signed,
+            Piece::Tx => &mut self.out_names.tx,
+            Piece::Part => &mut self.out_names.part,
+        };
+        *slot = Some(name);
+    }
+}
+
+/// The transaction a file's PSBT is of, in whatever version.
+fn tx_of(cx: &Ctx<'_>, bytes: &[u8]) -> Option<faraday_bip::bitcoin::Transaction> {
+    read_psbt(cx, bytes).map(|p| p.unsigned_tx().clone())
+}
+
+impl Spend {
+    fn next_ticket(&mut self) -> u32 {
+        self.ticket += 1;
+        self.ticket
+    }
+
+    /// Puts the file under `name` in the Outbox (a file of that name is replaced).
+    fn put_out(
+        &mut self,
+        piece: Piece,
+        name: Text,
+        bytes: Vec<u8>,
+        recorded: bool,
+    ) -> FlowFx<Spend> {
+        let ticket = self.next_ticket();
+        self.outs.push(OutWait {
+            ticket,
+            piece,
+            name: name.clone(),
+            bytes: None,
+            recorded,
+        });
+        FlowFx::<Spend>::none().change(
+            PutOutbox {
+                name,
+                bytes: Bytes::new(bytes),
+                secret: false,
+            },
+            ticket,
+            |ticket, done| {
+                FlowMsg::Own(Own::Put {
+                    ticket,
+                    ok: done.is_ok(),
+                })
+            },
+        )
+    }
+
+    /// A file to the Outbox that goes beside a different file of its name and not over it; a
+    /// file of that name holding the same bytes is left as it is.
+    fn put_beside(
+        &mut self,
+        cx: &Ctx<'_>,
+        piece: Piece,
+        name: Text,
+        bytes: Vec<u8>,
+        recorded: bool,
+    ) -> FlowFx<Spend> {
+        let outbox = cx.view.session.outbox();
+        let Some(file) = named(outbox, name.as_str()) else {
+            return self.put_out(piece, name, bytes, recorded);
+        };
+        let ticket = self.next_ticket();
+        let id = file.id;
+        self.outs.push(OutWait {
+            ticket,
+            piece,
+            name,
+            bytes: Some(bytes),
+            recorded,
+        });
+        FlowFx::<Spend>::none().change(TakeFile(id), ticket, |ticket, got| {
+            FlowMsg::Own(Own::Waiting { ticket, got })
+        })
+    }
+
+    /// The answer of a put: the name the file went out under is kept.
+    pub(crate) fn put_answered(&mut self, ticket: u32, ok: bool) {
+        let Some(at) = self.outs.iter().position(|w| w.ticket == ticket) else {
+            return;
+        };
+        let w = self.outs.remove(at);
+        if let (true, Some(o)) = (ok, self.open.as_mut()) {
+            o.work.record(w.piece, w.name);
+        }
+    }
+
+    /// The answer of a read of the file waiting under the name: where the file goes now.
+    pub(crate) fn waiting_answered(
+        &mut self,
+        ticket: u32,
+        got: Result<Bytes, faraday_keys::Refusal>,
+        cx: &Ctx<'_>,
+    ) -> FlowFx<Spend> {
+        let none = FlowFx::<Spend>::none();
+        let Some(at) = self.outs.iter().position(|w| w.ticket == ticket) else {
+            return none;
+        };
+        let w = self.outs.remove(at);
+        let waiting = got.ok();
+        if w.piece == Piece::Part {
+            return self.part_decided(cx, w, waiting.as_ref().map(|b| &**b.expose()));
+        }
+        let Some(bytes) = w.bytes else {
+            return none;
+        };
+        if waiting.as_ref().is_some_and(|b| b.expose() == bytes.as_slice()) {
+            if let Some(o) = self.open.as_mut() {
+                o.work.record(w.piece, w.name);
+            }
+            return none;
+        }
+        let free = free_name(cx.view.session.outbox(), w.name.as_str());
+        self.put_out(w.piece, Text::of(&free), bytes, w.recorded)
+    }
+
+    /// Puts the spend's result files in the Outbox once it is finished and reviewed; one the
+    /// person took back is not made again unless they ask; neither is one where a version 2
+    /// PSBT cannot take the signatures back.
+    pub(crate) fn files_out(&mut self, cx: &Ctx<'_>) -> FlowFx<Spend> {
+        let mut fx = FlowFx::<Spend>::none();
+        let Some(o) = self.open.as_mut() else {
+            return fx;
+        };
+        let made = match o.work.take_result_files() {
+            Ok(made) => made,
+            Err(()) => {
+                o.work.error = Some(Problem::V2NotWritten);
+                return fx;
+            }
+        };
+        for (piece, name, bytes) in made {
+            fx = fx.and(self.put_beside(cx, piece, name, bytes, false));
+        }
+        fx
+    }
+
+    /// The signed PSBT to the Outbox, on the person's press.
+    pub(crate) fn signed_out(&mut self, cx: &Ctx<'_>) -> FlowFx<Spend> {
+        let none = FlowFx::<Spend>::none();
+        let Some(o) = self.open.as_mut() else {
+            return none;
+        };
+        let taken = o.work.take_signed_file();
+        match taken {
+            None => none,
+            Some(Err(())) => {
+                o.work.error = Some(Problem::V2NotWritten);
+                none
+            }
+            Some(Ok((name, bytes))) => self.put_beside(cx, Piece::Signed, name, bytes, false),
+        }
+    }
+
+    /// The finished transaction to the Outbox, on the person's press.
+    pub(crate) fn tx_out(&mut self, cx: &Ctx<'_>) -> FlowFx<Spend> {
+        let Some(o) = self.open.as_mut() else {
+            return FlowFx::<Spend>::none();
+        };
+        let taken = o.work.take_tx_file();
+        match taken {
+            None => FlowFx::<Spend>::none(),
+            Some((name, bytes)) => self.put_beside(cx, Piece::Tx, name, bytes, false),
+        }
+    }
+
+    /// The part file of the open spend: put for the next signer while more signatures are
+    /// needed, taken back once none are. A spend the nonce check holds gives out no file.
+    pub(crate) fn part_out(&mut self, cx: &Ctx<'_>) -> FlowFx<Spend> {
+        let none = FlowFx::<Spend>::none();
+        let Some(o) = self.open.as_ref() else {
+            return none;
+        };
+        let (name, recorded) = o.work.part_name();
+        let outbox = cx.view.session.outbox();
+        let waiting = named(outbox, name.as_str());
+        let ticket_wait = |piece, name: Text| OutWait {
+            ticket: 0,
+            piece,
+            name,
+            bytes: None,
+            recorded,
+        };
+        match (waiting, o.work.complete, recorded) {
+            // Nothing waiting and nothing to put: nothing to do.
+            (None, true, _) => none,
+            // A spend that needs no more takes back the file it sent.
+            (Some(file), true, true) => FlowFx::<Spend>::none().change(
+                RemoveFile(file.id),
+                0u32,
+                |_, _| FlowMsg::Own(Own::TakenBack),
+            ),
+            // Not known to be ours: read what waits.
+            (Some(file), _, _) => {
+                let id = file.id;
+                let mut w = ticket_wait(Piece::Part, name);
+                w.ticket = self.next_ticket();
+                let ticket = w.ticket;
+                self.outs.push(w);
+                FlowFx::<Spend>::none().change(TakeFile(id), ticket, |ticket, got| {
+                    FlowMsg::Own(Own::Waiting { ticket, got })
+                })
+            }
+            // Nothing waiting and more are needed: the part goes out under its name.
+            (None, false, _) => self.part_put(cx, name, recorded, None),
+        }
+    }
+
+    /// The part file once the file waiting under its name is known.
+    fn part_decided(&mut self, cx: &Ctx<'_>, w: OutWait, waiting: Option<&[u8]>) -> FlowFx<Spend> {
+        let none = FlowFx::<Spend>::none();
+        let Some(o) = self.open.as_ref() else {
+            return none;
+        };
+        if o.work.complete {
+            // The part file this spend sent is not the answer of a spend that needs no more: it
+            // is taken back. Another file of its name stays. A spend opened again has no name
+            // recorded, and the Outbox outlives it: the fixed name goes only if it holds this
+            // transaction.
+            let ours = w.recorded
+                || waiting
+                    .and_then(|b| tx_of(cx, b))
+                    .is_some_and(|tx| tx == *o.work.spend.psbt.unsigned_tx());
+            let Some(file) = named(cx.view.session.outbox(), w.name.as_str()) else {
+                return none;
+            };
+            if !ours {
+                return none;
+            }
+            return FlowFx::<Spend>::none().change(RemoveFile(file.id), 0u32, |_, _| {
+                FlowMsg::Own(Own::TakenBack)
+            });
+        }
+        self.part_put(cx, w.name, w.recorded, waiting)
+    }
+
+    /// Puts the part file: over the file waiting where it is the same transaction's earlier
+    /// pass, else beside it.
+    fn part_put(
+        &mut self,
+        cx: &Ctx<'_>,
+        name: Text,
+        recorded: bool,
+        waiting: Option<&[u8]>,
+    ) -> FlowFx<Spend> {
+        let none = FlowFx::<Spend>::none();
+        let Some(o) = self.open.as_mut() else {
+            return none;
+        };
+        // A spend held back by the nonce history gives out no file for the next signer.
+        if o.work.spend.nonce_hold {
+            return none;
+        }
+        let Ok(bytes) = o.work.spend.out_bytes() else {
+            o.work.error = Some(Problem::V2NotWritten);
+            return none;
+        };
+        let waiting_tx = waiting.and_then(|b| tx_of(cx, b));
+        let same = waiting_tx.is_some() && waiting_tx == tx_of(cx, &bytes);
+        if same || waiting.is_none() {
+            return self.put_out(Piece::Part, name, bytes, recorded);
+        }
+        if waiting == Some(bytes.as_slice()) {
+            o.work.record(Piece::Part, name);
+            return none;
+        }
+        let free = free_name(cx.view.session.outbox(), name.as_str());
+        self.put_out(Piece::Part, Text::of(&free), bytes, recorded)
+    }
+
+    /// Takes back the files named from the Outbox.
+    pub(crate) fn take_back(&self, cx: &Ctx<'_>, names: &[Text]) -> FlowFx<Spend> {
+        let mut fx = FlowFx::<Spend>::none();
+        for name in names {
+            if let Some(file) = named(cx.view.session.outbox(), name.as_str()) {
+                fx = fx.change(RemoveFile(file.id), 0u32, |_, _| {
+                    FlowMsg::Own(Own::TakenBack)
+                });
+            }
+        }
+        fx
+    }
+}

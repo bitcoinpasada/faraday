@@ -131,33 +131,9 @@ impl StepFlow for Spend {
     }
 
     fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<Spend> {
-        match m {
-            Own::Press(Press::Hold) => {
-                if let Some(o) = self.open.as_mut() {
-                    o.work.hold(cx.view.session.edits());
-                }
-                FlowFx::<Spend>::none()
-            }
-            Own::Press(Press::SignHere) => self.sign_here(cx),
-            Own::Offer { name, bytes } => {
-                self.offer(&name, &bytes, cx);
-                FlowFx::<Spend>::none()
-            }
-            Own::Collect { name, bytes } => {
-                self.collect(&name, &bytes, cx);
-                FlowFx::<Spend>::none()
-            }
-            Own::Signed { ticket, done } => {
-                self.signed(ticket, done, cx);
-                FlowFx::<Spend>::none()
-            }
-            Own::NonceHold(held) => {
-                if let Some(o) = self.open.as_mut() {
-                    o.work.apply_nonce_hold(held);
-                }
-                FlowFx::<Spend>::none()
-            }
-        }
+        let fx = self.own_message(m, cx);
+        // A spend finished and reviewed puts its files in the Outbox at once.
+        fx.and(self.files_out(cx))
     }
 
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Spend> {
@@ -165,7 +141,10 @@ impl StepFlow for Spend {
             // Leaving the page keeps the spend, a flow in progress, with its round.
             Notice::Left | Notice::Hide | Notice::LockStopped | Notice::Facts(_) => {}
             // A wallet or key came or went: the spend is read again against the session.
-            Notice::Shared(_) => self.refresh(cx),
+            Notice::Shared(_) => {
+                self.refresh(cx);
+                return self.files_out(cx);
+            }
         }
         FlowFx::<Spend>::none()
     }
@@ -188,6 +167,49 @@ impl Spend {
     fn held_kind(h: &Held<'_>, w: &Work) -> Option<(Kind, usize)> {
         let policy = h.policy(w.wallet?)?;
         Some((Kind::of(policy), crate::kind::needed(policy)))
+    }
+
+    fn own_message(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<Spend> {
+        match m {
+            Own::Press(Press::Hold) => {
+                if let Some(o) = self.open.as_mut() {
+                    o.work.hold(cx.view.session.edits());
+                }
+                FlowFx::<Spend>::none()
+            }
+            Own::Press(Press::SignHere) => self.sign_here(cx),
+            Own::Press(Press::SignedToOutbox) => self.signed_out(cx),
+            Own::Press(Press::TxToOutbox) => self.tx_out(cx),
+            Own::Offer { name, bytes } => {
+                self.offer(&name, &bytes, cx);
+                FlowFx::<Spend>::none()
+            }
+            Own::Collect { name, bytes } => {
+                self.collect(&name, &bytes, cx);
+                self.part_out(cx)
+            }
+            Own::Signed { ticket, done } => {
+                if self.signed(ticket, done, cx) {
+                    self.part_out(cx)
+                } else {
+                    FlowFx::<Spend>::none()
+                }
+            }
+            Own::NonceHold(held) => {
+                let Some(o) = self.open.as_mut() else {
+                    return FlowFx::<Spend>::none();
+                };
+                // A held spend's files go back out of the Outbox.
+                let (taken_back, _lifted) = o.work.apply_nonce_hold(held);
+                self.take_back(cx, &taken_back)
+            }
+            Own::Put { ticket, ok } => {
+                self.put_answered(ticket, ok);
+                FlowFx::<Spend>::none()
+            }
+            Own::Waiting { ticket, got } => self.waiting_answered(ticket, got, cx),
+            Own::TakenBack => FlowFx::<Spend>::none(),
+        }
     }
 
     /// Costs what `spend_paths` costs. The ways of the open spend's wallet, read against its
@@ -359,16 +381,17 @@ impl Spend {
         ticket: u32,
         done: Result<faraday_kernel::session::Signed, faraday_keys::Refusal>,
         cx: &Ctx<'_>,
-    ) {
+    ) -> bool {
         if self.pending.as_ref().is_none_or(|p| p.ticket != ticket) {
-            return;
+            return false;
         }
         let Some(p) = self.pending.take() else {
-            return;
+            return false;
         };
         let Some(o) = self.open.as_mut() else {
-            return;
+            return false;
         };
+        let mut applied = false;
         match done {
             Err(e) => {
                 o.work.error = Some(
@@ -378,11 +401,11 @@ impl Spend {
             }
             Ok(signed) => {
                 if !o.keep_round(&p.from, signed.round) {
-                    return;
+                    return false;
                 }
                 o.end_spent_round();
                 let Some((psbt, _)) = crate::read::read_psbt_kept(cx, signed.psbt.expose()) else {
-                    return;
+                    return false;
                 };
                 let held = Held::of(cx);
                 let before: Vec<Fingerprint> = o.work.signers.clone();
@@ -416,8 +439,10 @@ impl Spend {
                 } else {
                     o.work.open = Some(Step::Nonces);
                 }
+                applied = true;
             }
         }
         self.refresh(cx);
+        applied
     }
 }
