@@ -8,8 +8,10 @@ use faraday_psbt::verify::{
 };
 use faraday_text::Text;
 
+use faraday_bip::bitcoin::hashes::Hash as _;
 use super::*;
 use crate::check::{NonceCheck, NonceRow, Rest, Unmatched, UsedBefore};
+use crate::compare::{Held, Kind, counting, judge_others, shares};
 use crate::make::{Worked, make};
 
 fn row(input: usize, verdict: Verdict) -> NonceRow {
@@ -440,4 +442,129 @@ fn a_recomputed_signature_is_matched_by_input_key_leaf_and_bytes() {
     finalized.ours = true;
     finalized.finalized = true;
     assert_eq!(rows_of(&[], &finalized).unmatched, Some(Unmatched::Finalized));
+}
+
+const ORIGINAL: &str = include_str!("../../../../tools/vectors/psbt/bump-core-original.psbt");
+const REPLACEMENT: &str = include_str!("../../../../tools/vectors/psbt/bump-core-replacement.psbt");
+const ORIGINAL_TX: &str = include_str!("../../../../tools/vectors/psbt/bump-core-original.tx");
+
+fn read(text: &str) -> faraday_psbt::Psbt {
+    faraday_psbt::Psbt::read(&faraday_crypto::work::Compute::unchecked(), text.trim().as_bytes())
+        .unwrap()
+}
+
+fn spent(p: &faraday_psbt::Psbt) -> Vec<faraday_psbt::bitcoin::OutPoint> {
+    let mut v: Vec<_> = p
+        .unsigned_tx()
+        .input
+        .iter()
+        .map(|i| i.previous_output)
+        .collect();
+    v.sort();
+    v
+}
+
+/// Bitcoin Core's original payment as a file of Files, whose facts are those kept when it came in.
+fn held<'a>(
+    name: &'a str,
+    kind: Kind,
+    bytes: &'a [u8],
+    outpoints: &'a [faraday_psbt::bitcoin::OutPoint],
+    p: &faraday_psbt::Psbt,
+) -> Held<'a> {
+    Held {
+        name,
+        kind,
+        bytes,
+        outpoints,
+        unsigned_txid: Some(p.unsigned_tx().compute_txid()),
+    }
+}
+
+/// Invariant: Only another transaction that spends one of the review's outpoints counts, once for each transaction (a PSBT standing for a finished one), never the review's own, and in Files' order.
+/// Regression: A file that spends nothing in common, the review's own file, or a transaction held twice listed as another transaction (main's `check_others::counting`, COMPARE.md §4.1).
+/// Owner: app
+#[test]
+fn only_other_transactions_sharing_an_outpoint_count_once_each() {
+    let original = read(ORIGINAL);
+    let replacement = read(REPLACEMENT);
+    let (o_spent, r_spent) = (spent(&original), spent(&replacement));
+    let o_id = original.unsigned_tx().compute_txid();
+    let r_id = replacement.unsigned_tx().compute_txid();
+    let unrelated = [faraday_psbt::bitcoin::OutPoint::null()];
+    let files = [
+        held("tx.txt", Kind::Transaction, b"", &o_spent, &original),
+        held("replacement.psbt", Kind::Psbt, b"", &r_spent, &replacement),
+        held("original.psbt", Kind::Psbt, b"", &o_spent, &original),
+        held("again.psbt", Kind::Psbt, b"", &o_spent, &original),
+        held("other.psbt", Kind::Psbt, b"", &unrelated, &original),
+        Held {
+            kind: Kind::Other,
+            ..held("note.txt", Kind::Psbt, b"", &o_spent, &original)
+        },
+        Held {
+            unsigned_txid: None,
+            ..held("unread.psbt", Kind::Psbt, b"", &o_spent, &original)
+        },
+    ];
+    // Reviewing the replacement: the original counts once, as its PSBT (place 2) and not the
+    // finished transaction before it (place 0), and the replacement's own file never does.
+    assert_eq!(counting(&files, r_id, &r_spent), vec![(2, o_id)]);
+    // Nothing in common: none.
+    assert!(counting(&files, r_id, &unrelated[..0]).is_empty());
+    // A review that is neither: both count, in Files' order.
+    let third = faraday_psbt::bitcoin::Txid::from_byte_array([9; 32]);
+    assert_eq!(
+        counting(&files, third, &r_spent),
+        vec![(1, r_id)]
+            .into_iter()
+            .chain([(2, o_id)])
+            .collect::<Vec<_>>()
+    );
+    assert!(shares(&o_spent, &r_spent) && !shares(&o_spent, &unrelated));
+}
+
+/// Invariant: Bitcoin Core's pair is judged as it is without the key loaded (it cannot be told), from the original's PSBT or from its finished transaction, and the result names the file it came from.
+/// Regression: A finished transaction given no amounts, or a PSBT read as the wrong version, gave no result or another one (main's `check_others::make`; `faraday-psbt`'s bump tests on the same vectors).
+/// Owner: app
+#[test]
+fn bitcoin_cores_original_is_judged_from_its_psbt_and_from_its_finished_transaction() {
+    let c = faraday_crypto::work::Compute::unchecked();
+    let original = read(ORIGINAL);
+    let replacement = read(REPLACEMENT);
+    let o_spent = spent(&original);
+    let look = |p: &faraday_psbt::Psbt| {
+        faraday_psbt::inspect(
+            &faraday_crypto::work::Compute::unchecked(),
+            p,
+            &faraday_psbt::Context {
+                network: faraday_bip::keys::Network::Regtest,
+                keys: &[],
+                wallets: &[],
+                musig_session: None,
+            },
+        )
+    };
+    let seen = look(&replacement);
+    let tx_bytes = faraday_crypto::hex::decode_vec(ORIGINAL_TX.trim()).unwrap();
+    let files = [
+        held("a.psbt", Kind::Psbt, ORIGINAL.trim().as_bytes(), &o_spent, &original),
+        held("a.tx", Kind::Transaction, &tx_bytes, &o_spent, &original),
+    ];
+    let mut by_psbt = judge_others(&c, &replacement, false, &seen, &files[..1], &[], look, |_| Vec::new());
+    assert_eq!(by_psbt.len(), 1);
+    let one = by_psbt.remove(0);
+    assert_eq!((one.index, one.name.as_str()), (0, "a.psbt"));
+    assert_eq!(one.txid, original.unsigned_tx().compute_txid());
+    assert_eq!(one.outcome, faraday_psbt::bump::Outcome::CannotTell);
+
+    // The same transaction, finished: its amounts come from the review.
+    let by_tx = judge_others(&c, &replacement, false, &seen, &files[1..], &[], look, |_| Vec::new());
+    assert_eq!(by_tx.len(), 1);
+    assert_eq!(by_tx[0].outcome, one.outcome);
+    assert_eq!(by_tx[0].bump.original_fee, one.bump.original_fee);
+
+    // A file that is neither reads as nothing.
+    let junk = [held("j", Kind::Psbt, b"junk", &o_spent, &original)];
+    assert!(judge_others(&c, &replacement, false, &seen, &junk, &[], look, |_| Vec::new()).is_empty());
 }
