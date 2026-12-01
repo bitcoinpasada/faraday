@@ -39,13 +39,13 @@ runs:
         df -h . target
 
     # The programs the tests check Faraday against or make their inputs with
-    # (GnuPG, Sequoia, paperkey, OpenSSL, sbsigntool, mtools, dosfstools).
+    # (GnuPG, Sequoia, paperkey, OpenSSL, sbsigntool, mtools, dosfstools, pykeepass).
     # Each try has a time limit; after a failed one, a second mirror (apt-install.sh).
     - name: System packages
       shell: bash
       run: >-
         "$GITHUB_ACTION_PATH/apt-install.sh"
-        gnupg sq paperkey openssl sbsigntool mtools dosfstools
+        gnupg sq paperkey openssl sbsigntool mtools dosfstools python3-pykeepass
 
     - name: Rust toolchain
       shell: bash

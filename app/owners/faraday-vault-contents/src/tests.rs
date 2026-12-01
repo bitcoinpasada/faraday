@@ -3200,11 +3200,10 @@ mod export_tests {
         String::from_utf8_lossy(&out.stdout).into_owned()
     }
 
-    /// Invariant: the file the export puts in the Outbox is read by pykeepass, an implementation Faraday did not write, to the one entry, and the run fails where python3 or pykeepass is missing.
+    /// Invariant: the file the export puts in the Outbox is read by pykeepass, an implementation Faraday did not write, to the one entry, and the test fails, never skips, where python3 or pykeepass is missing.
     /// Regression: the export wrote a file only Faraday's own reader opened, and the cross-check skipped without a word where pykeepass was missing.
     /// Owner: app
     #[test]
-    #[ignore = "reads the file with pykeepass, which a run of the check does not have: run by the recipe export-cross-check"]
     fn the_exported_file_is_read_by_pykeepass() {
         let h = held();
         let mut state = prompt_with(&h, 0, (PASS, PASS));

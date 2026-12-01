@@ -14,10 +14,6 @@ fmt:
 test:
     cargo nextest run --workspace --locked --no-fail-fast
 
-# The KeePass export's file read by pykeepass, which Faraday did not write (a release's cross-check, not the check; it fails where python3 or pykeepass is missing).
-export-cross-check:
-    cargo nextest run -p faraday-vault-contents --locked --run-ignored only -E 'test(/^tests::the_exported_file_is_read_by_pykeepass$/)'
-
 # Advisories, licences, duplicates and sources, against deny.toml.
 deny:
     cargo deny check
