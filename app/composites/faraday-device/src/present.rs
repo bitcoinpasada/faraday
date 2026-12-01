@@ -23,10 +23,18 @@ impl Refused for Refusal {}
 pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) -> Body<'s> {
     match page {
         Page::Home => Body::Home(Box::new(Home::present(&state.home, view, show))),
-        Page::Keys(page) => Body::Keys(faraday_keys_area::body(&state.keys, page, view, show)),
-        Page::Wallets(page) => {
-            Body::Wallets(faraday_wallets_area::body(&state.wallets, page, view, show))
-        }
+        Page::Keys(page) => Body::Keys(Box::new(faraday_keys_area::body(
+            &state.keys,
+            page,
+            view,
+            show,
+        ))),
+        Page::Wallets(page) => Body::Wallets(Box::new(faraday_wallets_area::body(
+            &state.wallets,
+            page,
+            view,
+            show,
+        ))),
         // The other areas' pages are not built.
         Page::Signing(_) | Page::Checks(_) | Page::Tools(_) | Page::Files(_) => todo!(),
     }

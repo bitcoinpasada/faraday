@@ -2478,11 +2478,15 @@ dependencies = [
  "faraday-keys",
  "faraday-organisms",
  "faraday-paper",
+ "faraday-pass-field",
+ "faraday-plan",
  "faraday-port",
  "faraday-present",
  "faraday-psbt",
  "faraday-strings",
  "faraday-templates",
+ "faraday-testkit",
+ "faraday-text",
  "faraday-vault",
 ]
 

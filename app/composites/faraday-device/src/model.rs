@@ -1,8 +1,8 @@
 /// The page under the sheets: one variant per child's page.
 pub enum Body<'s> {
     Home(Box<faraday_home::Model<'s>>),
-    Keys(faraday_keys_area::Body<'s>),
-    Wallets(faraday_wallets_area::Body<'s>),
+    Keys(Box<faraday_keys_area::Body<'s>>),
+    Wallets(Box<faraday_wallets_area::Body<'s>>),
     Signing(faraday_signing_area::Body<'s>),
     Checks(faraday_checks_area::Body<'s>),
     Tools(faraday_tools_area::Body<'s>),

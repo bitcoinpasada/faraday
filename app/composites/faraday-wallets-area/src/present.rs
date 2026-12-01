@@ -28,13 +28,15 @@ impl Refused for Refusal {}
 /// What `present` works out for the page the frame's navigation shows: the child that owns it.
 pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) -> Body<'s> {
     match page {
-        Page::WalletsStart => Body::WalletsStart(faraday_wallets::Wallets::present(
+        Page::WalletsStart => Body::WalletsStart(faraday_wallets::page(
             &state.wallets,
+            faraday_wallets::Page::WalletsStart,
             view,
             show,
         )),
-        Page::Wallets => Body::Wallets(faraday_wallets::Wallets::present(
+        Page::Wallets => Body::Wallets(faraday_wallets::page(
             &state.wallets,
+            faraday_wallets::Page::Wallets,
             view,
             show,
         )),

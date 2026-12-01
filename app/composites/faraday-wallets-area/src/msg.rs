@@ -25,7 +25,7 @@ impl From<Press> for Msg {
     /// it a press routes it here as the flows' are.
     fn from(press: Press) -> Msg {
         match press {
-            Press::Wallets(p) => match p {},
+            Press::Wallets(p) => Msg::Wallets(p.into()),
             Press::Create(p) => Msg::Create(p.into()),
             Press::Restore(p) => Msg::Restore(p.into()),
             Press::Seeds(p) => Msg::Seeds(p.into()),

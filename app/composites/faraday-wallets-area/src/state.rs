@@ -4,7 +4,7 @@ use faraday_kernel::{AtLock, Carried, Ctx, Feature};
 /// A child that is not built is told nothing and answers nothing, so no message or notice of
 /// its reaches a `todo!()`; the ticket that builds a child sets its line to `true` (09 §4.6).
 pub(crate) mod built {
-    pub(crate) const WALLETS: bool = false;
+    pub(crate) const WALLETS: bool = true;
     pub(crate) const CREATE: bool = false;
     pub(crate) const RESTORE: bool = true;
     pub(crate) const SEEDS: bool = true;

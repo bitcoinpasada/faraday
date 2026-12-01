@@ -4,8 +4,10 @@ use faraday_app_test::{TestView, seen, test_compute};
 use faraday_bip::keys::Network;
 use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::session::{self, WalletSource, WalletView};
+use faraday_kernel::shared::{Changed, session as shared_session};
 use faraday_kernel::{AtLock, Carried, Edits, Feature, FlowMsg, Notice, WalletId};
 use faraday_keys::Keys;
+use faraday_port::event::Key;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
@@ -278,12 +280,6 @@ fn a_lock_takes_the_sweep_sheet_down() {
 /// Owner: app
 #[test]
 fn a_press_on_the_board_reaches_back_up_and_a_lock_wipes_the_board() {
-    let view = TestView::device();
-    let held = spending();
-    let mut cx = view.ctx();
-    cx.view.session = &held;
-    cx.view.mode.network = Network::Testnet;
-    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
     let _ = Wallets::update(&mut state, begin(), &cx);
     let opened = |state: &crate::State| state.backup.inner().view().is_some_and(|v| v.custom);
     assert!(!opened(&state));
@@ -377,4 +373,74 @@ fn a_lock_wipes_the_strings_typed_on_the_codex32_item_the_area_holds() {
     assert!(!before && typed(&state));
     state.at_lock();
     assert!(!state.holds().any());
+}
+/// The session's notice that the wallet of `spending` came: the Wallets child works out its keys.
+fn came(state: &mut crate::State, cx: &faraday_kernel::Ctx<'_>) {
+    let changed = Changed::Session(shared_session::Changed::WalletCame(WalletId::minted(0)));
+    let _ = Wallets::notice(state, &Notice::Shared(&changed), cx);
+}
+
+fn rename() -> Msg {
+    Msg::Wallets(faraday_wallets::Msg::Press(faraday_wallets::Press::Rename(
+        WalletId::minted(0),
+    )))
+}
+
+fn typed(key: Key) -> Msg {
+    Msg::Wallets(faraday_wallets::Msg::Key(key))
+}
+
+/// Invariant: A message for Wallets reaches it and changes what the person sees: a press to rename a wallet held opens its name for typing, a name typed and Enter ask the session to keep it, and a press for a wallet that is not held is refused.
+/// Regression: Wallets was listed as not built, so a press to rename a wallet was answered with nothing and the name could not be typed.
+/// Owner: app
+#[test]
+fn a_message_for_wallets_reaches_it_and_changes_what_is_drawn() {
+    let view = TestView::device();
+    let held = spending();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    cx.view.mode.network = Network::Testnet;
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    came(&mut state, &cx);
+    let not_held = Msg::Wallets(faraday_wallets::Msg::Press(faraday_wallets::Press::Rename(
+        WalletId::minted(7),
+    )));
+    assert!(Wallets::refuses(&state, &not_held, &cx.view).is_some());
+    assert!(Wallets::refuses(&state, &rename(), &cx.view).is_none());
+    assert!(!state.holds().any());
+    let _ = Wallets::update(&mut state, rename(), &cx);
+    assert!(state.holds().session);
+    let _ = Wallets::update(&mut state, typed(Key::Char('x')), &cx);
+    let fx = seen(Wallets::update(&mut state, typed(Key::Enter), &cx));
+    assert_eq!(fx.changes.len(), 1);
+    assert!(!state.holds().any());
+}
+
+/// Invariant: A lock wipes what the Wallets child holds: a passphrase typed into a chart's field is held as typed before the lock and nothing is held after it, and the field is closed.
+/// Regression: The area kept its Wallets child past the lock, so a passphrase typed to be checked was still there after the unlock.
+/// Owner: app
+#[test]
+fn a_lock_wipes_the_passphrase_the_wallets_child_holds() {
+    let view = TestView::device();
+    let held = spending();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    cx.view.mode.network = Network::Testnet;
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    came(&mut state, &cx);
+    let open = Msg::Wallets(faraday_wallets::Msg::Press(faraday_wallets::Press::Chart {
+        wallet: WalletId::minted(0),
+        field: faraday_wallets::Field::Passphrase {
+            key: [1, 2, 3, 4],
+            things: Vec::new(),
+        },
+    }));
+    let _ = Wallets::update(&mut state, open, &cx);
+    let _ = Wallets::update(&mut state, typed(Key::Char('x')), &cx);
+    assert!(state.holds().typed);
+    state.at_lock();
+    assert!(!state.holds().any());
+    // The field is closed: a key now is a name's, and there is none to take it.
+    let fx = seen(Wallets::update(&mut state, typed(Key::Enter), &cx));
+    assert!(fx.changes.is_empty() && fx.outs.is_empty());
 }

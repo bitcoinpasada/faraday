@@ -1,16 +1,22 @@
-use faraday_kernel::{Gate, Message, ScanFor};
+use faraday_kernel::{Gate, Message, ScanFor, WalletId};
+use faraday_port::event::Key;
 use faraday_present::Pressed;
 
 use crate::Page;
+use crate::chart::{Field, NoteChange};
 
 #[derive(Message)]
 pub enum Msg {
     Press(Press),
+    /// A key of the computer's keyboard, while a new name is typed.
+    Key(Key),
+    /// The session's answer to a rename: whether the wallet took the name.
+    Renamed(bool),
 }
 
 impl From<Press> for Msg {
-    fn from(_press: Press) -> Msg {
-        todo!()
+    fn from(press: Press) -> Msg {
+        Msg::Press(press)
     }
 }
 
@@ -23,8 +29,35 @@ pub enum Out {
     Scan(ScanFor),
     /// A press that would show a secret.
     Reveal(Gate),
+    /// A change to the notes a wallet's plan keeps; the vault writes them.
+    Notes(WalletId, NoteChange),
+    /// Make a new wallet.
+    CreateWallet,
+    /// Restore an existing wallet.
+    RestoreWallet,
+    /// Spend from a backup.
+    SpendBackup,
 }
 
 /// What a press on this feature's page sends.
 #[derive(Clone, PartialEq, Pressed)]
-pub enum Press {}
+pub enum Press {
+    /// Make a new wallet.
+    Make,
+    /// Open a wallet's card on the Wallets page.
+    Open(WalletId),
+    /// Scan a key for the wallet shown.
+    ScanKey,
+    /// Restore an existing wallet.
+    Restore,
+    /// Spend from a backup.
+    SpendBackup,
+    /// The person's tick of key `key` of a wallet's keys, as compared with its own device. The
+    /// wallet is named by its id and the key by its place in that wallet's own keys.
+    Tick { wallet: WalletId, key: u8 },
+    /// Rename a wallet: its name opens for typing.
+    Rename(WalletId),
+    /// A field of a wallet's chart opens: a holder's name, a vault's name or a passphrase to be
+    /// compared with a key's.
+    Chart { wallet: WalletId, field: Field },
+}

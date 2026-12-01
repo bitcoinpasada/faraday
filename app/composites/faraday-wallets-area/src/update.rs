@@ -267,6 +267,11 @@ fn wallets_out(out: faraday_wallets::Out) -> Route<Msg, Out> {
         })),
         W::Scan(scan) => Route::Up(Out::Scan(scan)),
         W::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+        // The vault's plan record has no writer yet: the change is dropped.
+        W::Notes(..) => Route::Drop,
+        W::CreateWallet => Route::Up(Out::Open(Page::Create)),
+        W::RestoreWallet => Route::Up(Out::Open(Page::Restore)),
+        W::SpendBackup => Route::Up(Out::Open(Page::SpendBackup)),
     }
 }
 
