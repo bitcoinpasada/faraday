@@ -21,7 +21,7 @@ pub enum Outcome {
     /// The text is address-like and refused.
     Unread(Unread),
     /// The address, checked: found, or missed with the look further to offer.
-    Checked(Look),
+    Checked(Box<Look>),
 }
 
 /// One address of the list, as written.
@@ -76,7 +76,7 @@ pub(crate) fn listed(
                     if let Some(&(place, change, index)) = owned.get(&target) {
                         look.found_at(place, change, index);
                     }
-                    Outcome::Checked(look)
+                    Outcome::Checked(Box::new(look))
                 }
             };
             Some(Row { address, outcome })

@@ -11,8 +11,8 @@ use faraday_kernel::session::WalletView;
 use faraday_kernel::{Job, JobKind, Public, Ticket, WalletId};
 use faraday_text::Text;
 
-use crate::path::DEPTHS;
 use crate::Msg;
+use crate::path::DEPTHS;
 
 /// The job that looks through one chunk of indices.
 pub const LOOK: JobKind = JobKind("addresses.look");

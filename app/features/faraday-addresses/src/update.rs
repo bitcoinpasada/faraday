@@ -97,7 +97,7 @@ fn active(state: &mut State) -> Option<&mut Look> {
         Some(i) => {
             let row = state.list_mut()?.rows.get_mut(i)?;
             match &mut row.outcome {
-                Outcome::Checked(look) => Some(look),
+                Outcome::Checked(look) => Some(&mut **look),
                 Outcome::Unread(_) => None,
             }
         }

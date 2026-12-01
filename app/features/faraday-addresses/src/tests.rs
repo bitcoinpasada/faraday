@@ -1,7 +1,7 @@
 //! Check an address's rules: what is searched, what is refused, what a file is read as, how the
 //! look further goes on and what a late answer, a lock and a leave leave behind.
 
-use faraday_app_test::{TestView, changed, seen, test_compute};
+use faraday_app_test::{TestView, changed, seen, test_compute, work};
 use faraday_bip::keys::Network;
 use faraday_kernel::session::{self, FileKind};
 use faraday_kernel::shared::{Changed, Done};
@@ -14,7 +14,8 @@ use faraday_text_field::Msg as FieldMsg;
 
 use crate::{Addresses, FILE_MAX, LOOK, Msg, Outcome, Press, Secret, State, Why};
 
-const WORDS: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+const WORDS: &str =
+    "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 
 fn spending() -> TestWallet {
     kits().into_iter().find(|k| k.id == "spending").unwrap()
@@ -48,23 +49,15 @@ fn pasted(
     ))
 }
 
-fn press(
-    state: &mut State,
-    view: &TestView,
-    p: Press,
-) -> faraday_app_test::Seen<Msg, crate::Out> {
+fn press(state: &mut State, view: &TestView, p: Press) -> faraday_app_test::Seen<Msg, crate::Out> {
     seen(Addresses::update(state, p.into(), &view.ctx()))
 }
 
 fn run(job: Job<Msg>) -> Msg {
-    (job.into_parts().run)(test_compute())
+    work(job).1
 }
 
-fn deliver(
-    state: &mut State,
-    view: &TestView,
-    m: Msg,
-) -> faraday_app_test::Seen<Msg, crate::Out> {
+fn deliver(state: &mut State, view: &TestView, m: Msg) -> faraday_app_test::Seen<Msg, crate::Out> {
     seen(Addresses::update(state, m, &view.ctx()))
 }
 
@@ -86,7 +79,10 @@ fn a_wallets_first_hundred_addresses_are_found() {
     let _ = pasted(&mut state, &view, &address(&view, false, 150));
     let look = state.look().unwrap();
     assert!(look.found().is_none());
-    assert_eq!(look.offered().map(|(_, d)| d).collect::<Vec<_>>(), [1_000, 10_000]);
+    assert_eq!(
+        look.offered().map(|(_, d)| d).collect::<Vec<_>>(),
+        [1_000, 10_000]
+    );
 }
 
 /// Invariant: The look further goes on from where the first search ended, a chunk at a time, through the change chain too, and ends on a find.
@@ -240,7 +236,14 @@ fn with_files(view: TestView) -> (TestView, FileId, FileId) {
         .with_inbox_file("a.txt", FileKind::Text)
         .with_inbox_file("b.txt", FileKind::Text)
         .with_inbox_file("w.txt", FileKind::Wallet);
-    let ids: Vec<FileId> = view.ctx().view.session.inbox().iter().map(|f| f.id).collect();
+    let ids: Vec<FileId> = view
+        .ctx()
+        .view
+        .session
+        .inbox()
+        .iter()
+        .map(|f| f.id)
+        .collect();
     (view, ids[0], ids[2])
 }
 
@@ -248,7 +251,9 @@ fn with_files(view: TestView) -> (TestView, FileId, FileId) {
 fn taking(state: &mut State, view: &TestView, id: FileId, bytes: Vec<u8>) {
     let mut fx = press(state, view, Press::File(id));
     let (_, reply) = changed(fx.changes.pop().unwrap());
-    let (m, _) = reply(Done::Session(session::Done::TakeFile(Ok(Bytes::new(bytes)))));
+    let (m, _) = reply(Done::Session(session::Done::TakeFile(Ok(Bytes::new(
+        bytes,
+    )))));
     let _ = deliver(state, view, m);
 }
 
@@ -261,7 +266,12 @@ fn a_file_is_read_for_its_addresses() {
     let one = address(&view, false, 1);
     let two = address(&view, true, 2);
     let mut state = State::new();
-    for bytes in [vec![], vec![b' '; 3], vec![0xff, 0xfe, b'a'], vec![b'a'; FILE_MAX + 1]] {
+    for bytes in [
+        vec![],
+        vec![b' '; 3],
+        vec![0xff, 0xfe, b'a'],
+        vec![b'a'; FILE_MAX + 1],
+    ] {
         taking(&mut state, &view, a, bytes);
         assert_eq!(state.refusal(), Some(Why::NotText));
     }
@@ -270,7 +280,12 @@ fn a_file_is_read_for_its_addresses() {
     let _ = press(&mut state, &view, Press::File(w));
     assert_eq!(state.refusal(), Some(Why::Descriptor));
     taking(&mut state, &view, a, one.clone().into_bytes());
-    assert!(state.look().and_then(|l| l.found()).is_some_and(|f| f.index == 1));
+    assert!(
+        state
+            .look()
+            .and_then(|l| l.found())
+            .is_some_and(|f| f.index == 1)
+    );
     taking(&mut state, &view, a, format!("{one}\n{two}\n").into_bytes());
     let list = state.list().unwrap();
     assert_eq!(list.rows.len(), 2);
@@ -287,7 +302,14 @@ fn a_file_is_read_for_its_addresses() {
 #[test]
 fn a_file_answer_of_an_earlier_ask_is_dropped() {
     let (view, a, _) = with_files(view());
-    let ids: Vec<FileId> = view.ctx().view.session.inbox().iter().map(|f| f.id).collect();
+    let ids: Vec<FileId> = view
+        .ctx()
+        .view
+        .session
+        .inbox()
+        .iter()
+        .map(|f| f.id)
+        .collect();
     let mut state = State::new();
     let mut first = press(&mut state, &view, Press::File(a));
     let _ = press(&mut state, &view, Press::File(ids[1]));
