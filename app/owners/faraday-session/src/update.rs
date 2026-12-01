@@ -520,6 +520,40 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 fx
             }
         },
+        Change::PutOutboxPairBeside(put) => match state
+            .files
+            .put_outbox_pair_beside(cx.compute, put.png, put.file, put.secret)
+        {
+            Err(refusal) => answer(id, session::Done::PutOutboxPairBeside(Err(refusal))),
+            Ok((png, file)) => {
+                let came: Vec<_> = png
+                    .iter()
+                    .chain([&file])
+                    .filter(|p| p.changed)
+                    .map(|p| p.file)
+                    .collect();
+                let mut fx = answer(
+                    id,
+                    session::Done::PutOutboxPairBeside(Ok(session::PlacedPair {
+                        png: png.map(|p| session::Placed {
+                            file: p.file,
+                            name: p.name,
+                        }),
+                        file: session::Placed {
+                            file: file.file,
+                            name: file.name,
+                        },
+                    })),
+                );
+                if !came.is_empty() {
+                    state.changed();
+                }
+                for file in came {
+                    fx = fx.out(said(session::Changed::FileCame(file)));
+                }
+                fx
+            }
+        },
         Change::PutInbox(put) => {
             let arrived = state.files.put_inbox(cx.compute, &put.name, put.bytes);
             let file = arrived.file;

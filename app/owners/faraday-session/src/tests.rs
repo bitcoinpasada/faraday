@@ -1352,6 +1352,95 @@ fn a_secret_put_beside_without_the_hold_is_refused() {
     assert!(state.outbox().is_empty());
 }
 
+/// Invariant: A pair of files that share a stem is put beside what the Outbox and the Inbox hold under either name, under one suffix for both (`a.png` and `a.kef`, then `a-2.png` and `a-2.kef`), a name held in the Inbox by another file counts as taken, and the same pair put again is not listed twice.
+/// Regression: A picture and its `.kef` put one at a time took different suffixes, so the pair no longer shared a stem.
+/// Owner: app
+#[test]
+fn a_pair_put_beside_keeps_one_stem_and_goes_beside_any_file() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let bytes = |t: &str| faraday_port::bytes::Bytes::new(t.as_bytes().to_vec());
+    let mut next = 0;
+    let mut pair = |state: &mut State, png: &str, kef: &str, text: &str| {
+        next += 1;
+        let fx = give(
+            state,
+            &cx,
+            next,
+            Change::PutOutboxPairBeside(session::PutOutboxPairBeside {
+                png: Some((Text::of(png), bytes(text))),
+                file: (Text::of(kef), bytes(text)),
+                secret: false,
+            }),
+        );
+        match only_done(fx) {
+            session::Done::PutOutboxPairBeside(Ok(placed)) => placed,
+            _ => panic!("the pair was refused"),
+        }
+    };
+    let names = |p: &session::PlacedPair| {
+        (
+            p.png.as_ref().map(|x| x.name.as_str().to_owned()),
+            p.file.name.as_str().to_owned(),
+        )
+    };
+    let one = pair(&mut state, "a.png", "a.kef", "one");
+    assert_eq!(names(&one), (Some("a.png".into()), "a.kef".into()));
+    // Only the picture's name is taken by another file: the pair moves on together.
+    let _ = give(&mut state, &cx, 50, put_change("b.png", "other", false));
+    let two = pair(&mut state, "b.png", "b.kef", "two");
+    assert_eq!(names(&two), (Some("b-2.png".into()), "b-2.kef".into()));
+    let three = pair(&mut state, "a.png", "a.kef", "three");
+    assert_eq!(names(&three), (Some("a-2.png".into()), "a-2.kef".into()));
+    let again = pair(&mut state, "a.png", "a.kef", "one");
+    assert_eq!(again, one);
+    assert_eq!(state.outbox().len(), 7);
+    // A name Files holds for another file is taken too.
+    let _ = give(
+        &mut state,
+        &cx,
+        60,
+        Change::PutInbox(session::PutInbox {
+            name: Text::of("c.png"),
+            bytes: bytes("inbox"),
+        }),
+    );
+    let four = pair(&mut state, "c.png", "c.kef", "four");
+    assert_eq!(names(&four), (Some("c-2.png".into()), "c-2.kef".into()));
+}
+
+/// Invariant: A pair whose bytes read as a secret is refused as a whole without the person's hold: neither file is listed.
+/// Regression: The pair put its picture and was then refused for its file, leaving half a pair.
+/// Owner: app
+#[test]
+fn a_pair_with_a_secret_is_refused_whole() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let fx = give(
+        &mut state,
+        &cx,
+        1,
+        Change::PutOutboxPairBeside(session::PutOutboxPairBeside {
+            png: Some((
+                Text::of("a.png"),
+                faraday_port::bytes::Bytes::new(b"picture".to_vec()),
+            )),
+            file: (
+                Text::of("a.txt"),
+                faraday_port::bytes::Bytes::new(PHRASE.as_bytes().to_vec()),
+            ),
+            secret: false,
+        }),
+    );
+    assert!(matches!(
+        only_done(fx),
+        session::Done::PutOutboxPairBeside(Err(Refusal::SecretNotHeld))
+    ));
+    assert!(state.outbox().is_empty());
+}
+
 // ---- the review's fixes ----
 
 fn put_change(name: &str, text: &str, secret: bool) -> Change {

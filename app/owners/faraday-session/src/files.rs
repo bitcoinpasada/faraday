@@ -134,6 +134,18 @@ pub(crate) struct Files {
     found: Found,
 }
 
+/// `name` for suffix 1, else `stem-n.ext` (`main`'s `suffixed`).
+fn suffixed(name: &str, n: u32) -> Text {
+    if n <= 1 {
+        return Text::of(name);
+    }
+    let (stem, ext) = match name.rfind('.') {
+        Some(dot) if dot > 0 => name.split_at(dot),
+        _ => (name, ""),
+    };
+    Text::of(&format!("{stem}-{n}{ext}"))
+}
+
 /// `name` as a free name in `list`: itself, or `stem-2.ext`, `stem-3.ext` (`main`'s one
 /// case-insensitive name finder).
 fn free_name(list: &List, name: &str) -> Text {
@@ -362,6 +374,68 @@ impl Files {
             name,
             changed: true,
         })
+    }
+
+    /// Costs a classification of each file. A pair of files that share a stem goes beside the
+    /// Outbox's and Files' (`main`'s `put_outbox_pair_beside_files`): the first suffix (none,
+    /// `-2`, `-3`, ...) at which each name is free in the Outbox and in the Inbox, in letters of
+    /// either case, or held by a file of the same bytes, is used for both, so the pair keeps one
+    /// stem. A file of the same bytes already waiting in the Outbox under the name is left as it
+    /// is. A secret read is refused as in [`Files::put_outbox`], and then nothing is put.
+    pub(crate) fn put_outbox_pair_beside(
+        &mut self,
+        c: &Compute,
+        png: Option<(Text, Bytes)>,
+        file: (Text, Bytes),
+        secret: bool,
+    ) -> Result<(Option<Placed>, Placed), Refusal> {
+        let files: Vec<(Text, Bytes)> = png.into_iter().chain([file]).collect();
+        let has_png = files.len() == 2;
+        for (name, bytes) in &files {
+            let kind = classify(c, name.as_str(), bytes.expose());
+            if !secret && reads_as_secret(c, name.as_str(), bytes.expose(), kind) {
+                return Err(Refusal::SecretNotHeld);
+            }
+        }
+        let fits = |n: u32, this: &Files| {
+            files.iter().all(|(name, bytes)| {
+                let taken = suffixed(name.as_str(), n);
+                [&this.outbox, &this.inbox].iter().all(|list| {
+                    list.views.iter().zip(&list.bytes).all(|(v, b)| {
+                        !v.name.as_str().eq_ignore_ascii_case(taken.as_str())
+                            || b.expose() == bytes.expose()
+                    })
+                })
+            })
+        };
+        let mut n = 1;
+        while !fits(n, self) {
+            n += 1;
+        }
+        let mut placed = Vec::new();
+        for (name, bytes) in files {
+            let name = suffixed(name.as_str(), n);
+            let waiting = self.outbox.views.iter().position(|v| v.name == name);
+            if let Some(at) = waiting
+                && self.outbox.bytes[at].expose() == bytes.expose()
+                && self.outbox.views[at].secret == secret
+            {
+                placed.push(Placed {
+                    file: self.outbox.views[at].id,
+                    name,
+                    changed: false,
+                });
+                continue;
+            }
+            let put = self.put_outbox(c, &name, bytes, secret)?;
+            placed.push(Placed {
+                file: put.file,
+                name,
+                changed: put.changed,
+            });
+        }
+        let file = placed.pop().ok_or(Refusal::NoSuchFile)?;
+        Ok((has_png.then(|| placed.pop()).flatten(), file))
     }
 
     /// The bytes of file `id`, in a wiping buffer of their own; the file stays. `None` for a file

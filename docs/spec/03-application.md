@@ -941,8 +941,14 @@ sit beside a different file of its name: the owner finds the first free name of 
 between the finding and the put. A file waiting under exactly that name with the same bytes and
 the same hold is left as it is and answered with its handle and name, as `main`'s `beside_plan`.
 The answer is `Placed` (the handle and the name it has); the secret rule is `PutOutbox`'s.
-**Built:** `PutOutboxBeside` in `faraday-session` (`Files::put_outbox_beside`). **Open:** nothing
-sends it yet; Spend's part files and signed copies are its first users.
+`PutOutboxPairBeside` is the same for a pair that shares a stem (a code's picture and its `.kef`
+file, as `main`'s `put_outbox_pair_beside_files`): the first suffix (none, `-2`, `-3`, ...) at
+which each name is free in the Outbox and in the Inbox, or held by a file of the same bytes,
+is used for both; a refused secret refuses both, and the answer is `PlacedPair`.
+**Built:** `PutOutboxBeside` and `PutOutboxPairBeside` in `faraday-session`
+(`Files::put_outbox_beside`, `Files::put_outbox_pair_beside`). **Open:** nothing
+sends either yet; Spend's part files and signed copies are the first users of the first, and the
+code export's picture and `.kef` file of the second.
 
 **The register sheet's key ticks.** A wallet's key checks, and the person's ticks in them, are the
 wallets feature's state (`faraday-wallets`), not the session owner's: the ticks no vault holds

@@ -832,6 +832,24 @@ pub struct PutOutboxBeside {
     pub secret: bool,
 }
 
+/// A pair of files that share a stem (a code's picture and its `.kef` file, a PSBT and its signed
+/// copy) put in the Outbox beside any other and never over it, under one suffix: the first of
+/// none, `-2`, `-3`, ... at which each name is free in the Outbox and in Files, or held by a file of
+/// the same bytes (`main`'s `put_outbox_pair_beside_files`). Both files are put or neither is.
+/// `secret` is as in [`PutOutbox`], for both.
+pub struct PutOutboxPairBeside {
+    pub png: Option<(Text, Bytes)>,
+    pub file: (Text, Bytes),
+    pub secret: bool,
+}
+
+/// Where a pair put beside placed its files.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlacedPair {
+    pub png: Option<Placed>,
+    pub file: Placed,
+}
+
 /// Where a put beside placed its file: the handle and the name it has.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Placed {
@@ -1003,6 +1021,7 @@ pub enum Change {
     AddOwn(AddOwn),
     PutOutbox(PutOutbox),
     PutOutboxBeside(PutOutboxBeside),
+    PutOutboxPairBeside(PutOutboxPairBeside),
     PutInbox(PutInbox),
     TakeFile(TakeFile),
     ReadFile(ReadFile),
@@ -1054,6 +1073,7 @@ pub enum Done {
     AddOwn(()),
     PutOutbox(Result<FileId, Refusal>),
     PutOutboxBeside(Result<Placed, Refusal>),
+    PutOutboxPairBeside(Result<PlacedPair, Refusal>),
     PutInbox(Result<Arrived, Refusal>),
     TakeFile(Result<Bytes, Refusal>),
     ReadFile(Result<Bytes, Refusal>),
@@ -1103,6 +1123,7 @@ change!(Session, Seed => (), ());
 change!(Session, AddOwn => (), ());
 change!(Session, PutOutbox => Result<FileId, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, PutOutboxBeside => Result<Placed, Refusal>, Err(Refusal::NoSuchFile));
+change!(Session, PutOutboxPairBeside => Result<PlacedPair, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, PutInbox => Result<Arrived, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, TakeFile => Result<Bytes, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, ReadFile => Result<Bytes, Refusal>, Err(Refusal::NoSuchFile));
