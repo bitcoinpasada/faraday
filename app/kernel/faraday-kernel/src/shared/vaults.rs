@@ -73,7 +73,7 @@ pub trait Read {
 /// cannot be written as it is), or its last seal ran out of memory (`short`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LockBlock {
-    /// The file the vault was opened from.
+    /// The name the vault shows: its label, else the file it was opened from.
     pub name: Text,
     /// The bytes its changes are over the most a vault holds; `None` where the vault cannot be
     /// written as it is.

@@ -218,6 +218,18 @@ impl Open {
                 || self.nonce_marks.contains(&id))
     }
 
+    /// Each open vault holding changes a seal would write, by the name it shows: read at the end
+    /// of every update and notice, so that a power off right after a save or a note reads them.
+    /// It costs a look-up of each open vault's label record, and works nothing else out.
+    pub(crate) fn refresh_unsealed(&mut self) {
+        self.unsealed = self
+            .each
+            .iter()
+            .filter(|o| self.changed(o.id))
+            .map(|o| self.vault_label(o))
+            .collect();
+    }
+
     /// A record of vault `id` was put in, changed or taken out.
     pub fn edited(&mut self, id: VaultId) {
         if let Some(o) = self.each.iter_mut().find(|o| o.id == id) {
@@ -250,12 +262,6 @@ impl Open {
         self.blocks.clear();
         self.blocked.clear();
         self.answers = 0;
-        self.unsealed = self
-            .each
-            .iter()
-            .filter(|o| self.changed(o.id))
-            .map(|o| self.vault_label(o))
-            .collect();
         // A memory shortfall is kept only while the vault is as it was.
         let each = &self.each;
         let store = &self.store;
@@ -267,7 +273,7 @@ impl Open {
             .each
             .iter()
             .filter(|o| self.changed(o.id))
-            .map(|o| (o.id, o.file.clone(), o.changes))
+            .map(|o| (o.id, self.vault_label(o), o.changes))
             .collect();
         for (id, name, edits) in changed {
             if let Some(n) = self.store.uuid_bytes(id) {
@@ -314,7 +320,7 @@ impl Open {
                     .into_iter()
                     .find(|t| self.blocked.contains(t))?;
                 let to = self.each.iter().find(|e| e.id == target)?;
-                Some((o.id, o.file.clone(), to.file.clone()))
+                Some((o.id, self.vault_label(o), self.vault_label(to)))
             });
             let Some((id, name, to)) = more else { break };
             self.blocks.push(LockBlock {

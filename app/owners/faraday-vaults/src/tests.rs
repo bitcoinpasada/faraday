@@ -504,7 +504,7 @@ fn a_close_that_cannot_seal_is_answered_as_stopped_and_keeps_the_vault() {
     assert!(state.holds().asks_first.is_some());
 }
 
-/// Invariant: the Lock sheet reads, never works out, what a sealing Lock cannot seal: a vault past the ceiling is named with its overflow once a wall second has passed after its edit, and the answers its seal draws are counted.
+/// Invariant: the Lock sheet reads, never works out, what a sealing Lock cannot seal: a vault past the ceiling is named by the name it shows (its label) with its overflow once a wall second has passed after its edit, and the answers its seal draws are counted.
 /// Regression: the sheet could not name a vault that would not fit, so a sealing Lock was offered where only Lock without sealing keeps the person's choice honest.
 /// Owner: app
 #[test]
@@ -529,7 +529,7 @@ fn the_lock_sheet_reads_the_vault_that_will_not_fit() {
         &cx,
     ));
     assert_eq!(state.lock_blocks().len(), 1);
-    assert_eq!(state.lock_blocks()[0].name.as_str(), "a.kdbx");
+    assert_eq!(state.lock_blocks()[0].name.as_str(), "t");
     assert!(state.lock_blocks()[0].over.is_some_and(|n| n > 0));
     assert_eq!(
         state.seal_answers(),
@@ -699,6 +699,29 @@ fn a_key_with_a_passphrase_is_kept_only_where_the_vault_holds_its_passphrase() {
     let kept: Vec<_> = state.kept_in().iter().map(|k| k.of).collect();
     assert_eq!(kept, vec![KeptOf::Key(plain)]);
     assert!(!kept.contains(&KeptOf::Key(with_pass)));
+    // A record that stores the passphrase too keeps the key that has it.
+    let stored = cx
+        .view
+        .session
+        .keys()
+        .key_record(
+            cx.compute,
+            1,
+            None,
+            true,
+            &[],
+            Reveal::VaultEntry(Part::Words),
+        )
+        .expect("the key's record with its passphrase");
+    state.open.store.insert(id, stored.release()).expect("room");
+    state.open.edited(id);
+    let _ = seen(Vaults::notice(
+        &mut state,
+        &Notice::Facts(FactsChanged::Time),
+        &cx,
+    ));
+    let kept: Vec<_> = state.kept_in().iter().map(|k| k.of).collect();
+    assert!(kept.contains(&KeptOf::Key(with_pass)), "{kept:?}");
 }
 
 /// Invariant: a vault whose last seal ran out of memory, changed by a new passphrase alone or by edits, is named by the Lock sheet with what it needs until the vault changes, and then is read again like any other.
@@ -1087,8 +1110,8 @@ fn a_lock_without_saving_lets_the_original_go_with_its_target() {
     ));
     let blocks = state.lock_blocks().to_vec();
     assert_eq!(blocks.len(), 2);
-    let original = blocks.iter().find(|l| l.name.as_str() == "a.kdbx");
-    assert!(original.is_some_and(|l| l.moved == Some(Text::of("b.kdbx")) && !l.loses()));
+    let original = blocks.iter().find(|l| l.moved.is_some());
+    assert!(original.is_some_and(|l| l.moved == Some(Text::of("t")) && !l.loses()));
     assert!(state.open.named(a) && state.open.named(b));
     // Lock without saving: the target is sealed first; its draw fails and it is let go.
     let fx = seen(Vaults::update(
@@ -1501,4 +1524,26 @@ fn a_chart_note_with_no_keeper_saves_the_plan_with_the_note() {
             .any(|n| n.starts_with(b"holder 01020304"))
     });
     assert!(noted && state.open.changed(id));
+}
+
+/// Invariant: an open vault holding changes is named as unsealed at once after the edit, not only at the next wall second, so Power off right after a save or a note holds.
+/// Regression: the unsealed vaults were read only on a wall second, a stopped lock or a contents edit, so a Power sheet drawn right after another save named none and took a plain press.
+/// Owner: app
+#[test]
+fn an_edited_vault_is_unsealed_before_the_next_wall_second() {
+    use faraday_kernel::vaults::Read;
+    use faraday_kernel::{FactsChanged, Notice};
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open(&mut state, "a.kdbx");
+    assert!(state.unsealed().is_empty());
+    state.open.edited(id);
+    let _ = seen(Vaults::notice(
+        &mut state,
+        &Notice::Facts(FactsChanged::Display),
+        &cx,
+    ));
+    assert_eq!(state.unsealed().len(), 1);
+    assert_eq!(state.unsealed()[0].as_str(), "t");
 }
