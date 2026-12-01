@@ -2501,6 +2501,7 @@ dependencies = [
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",
+ "faraday-plan",
  "faraday-port",
  "faraday-present",
  "faraday-public-files",
@@ -2512,6 +2513,7 @@ dependencies = [
  "faraday-templates",
  "faraday-testkit",
  "faraday-text",
+ "faraday-vault",
  "faraday-wallets",
 ]
 

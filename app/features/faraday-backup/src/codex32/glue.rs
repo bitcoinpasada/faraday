@@ -2,11 +2,12 @@
 //! plan's form of the seed and the session's key (`docs/CODEX32.md` §9.4).
 
 use faraday_bip::codex32::Codex32;
-use faraday_kernel::Ctx;
+use faraday_kernel::{Ctx, Gate};
 use faraday_plan::codex32::C32;
 use faraday_port::event::Key;
 use faraday_text::secret::SecretText;
 
+use super::rules::Mark;
 use super::{Found, rules};
 use crate::BackUp;
 
@@ -40,6 +41,70 @@ impl BackUp {
         };
         if self.c32_form(i).is_some_and(|f| f.indices.contains(&j)) {
             self.codex_mut().item_mut(i).open(j);
+        }
+    }
+
+    /// The gate of the device check a press to show a string made here waits for.
+    pub(crate) fn c32_gate() -> Gate {
+        Gate::app(1)
+    }
+
+    /// A press to show string `j` made here: whether it asks the device check (a string not
+    /// made here has nothing to show).
+    pub(crate) fn c32_ask_show(&mut self, j: usize) -> bool {
+        let Some(i) = self.open_codex() else {
+            return false;
+        };
+        self.codex_mut()
+            .existing_mut(i)
+            .is_some_and(|st| st.ask_show(j))
+    }
+
+    /// The device check answered a gate: the string asked for shows, if it is the gate asked.
+    pub(crate) fn c32_cleared(&mut self, gate: Gate) {
+        if gate != BackUp::c32_gate() {
+            return;
+        }
+        if let Some(i) = self.open_codex()
+            && let Some(st) = self.codex_mut().existing_mut(i)
+        {
+            st.cleared();
+        }
+    }
+
+    /// Whether the open string is one made here, which has a drawn copy to scan.
+    pub(crate) fn c32_can_scan(&self) -> bool {
+        self.open_codex()
+            .and_then(|i| self.codex().item(i))
+            .is_some_and(|st| st.at().is_some_and(|j| st.made(j).is_some()))
+    }
+
+    /// Hides the string shown.
+    pub(crate) fn c32_hide(&mut self) {
+        if let Some(i) = self.open_codex()
+            && let Some(st) = self.codex_mut().existing_mut(i)
+        {
+            st.unshow();
+        }
+    }
+
+    /// A press of the set's actions on the open codex32 item (`docs/CODEX32.md` §9.7).
+    pub(crate) fn c32_set(&mut self, action: SetAction) {
+        let Some(i) = self.open_codex() else {
+            return;
+        };
+        let Some(form) = self.c32_form(i) else {
+            return;
+        };
+        let st = self.codex_mut().item_mut(i);
+        match action {
+            SetAction::Leave => st.set_leave(),
+            SetAction::Add => st.set_add(&form, None),
+            SetAction::Replace(j) => st.set_add(&form, Some(j)),
+            SetAction::Rotate => st.set_rotate(&form),
+            SetAction::Mark(j, m) => st.set_mark(j, m),
+            SetAction::Counted => st.set_counted(&form),
+            SetAction::Destroyed(j) => st.set_destroyed(j),
         }
     }
 
@@ -235,4 +300,16 @@ impl BackUp {
             }
         }
     }
+}
+
+/// A press of the set's actions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SetAction {
+    Leave,
+    Add,
+    Replace(usize),
+    Rotate,
+    Mark(usize, Mark),
+    Counted,
+    Destroyed(usize),
 }

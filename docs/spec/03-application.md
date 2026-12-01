@@ -575,6 +575,13 @@ composite is the one place the hand-over is written, and its test is one routing
   skipped; the strings made and typed back are `SecretText`, held as typed (`holds().typed`) and
   wiped at a lock; the stick names of a string and its Codex32QR (`stick_names`) and the rules of
   rotating a set and of the next free index are exported.
+- Built: the codex32 item's set actions up to the string made: **Add a share** and **Replace**
+  take the next index the set has not used (`next_index`) or the one replaced, **Rotate the set**
+  marks each old string held, lost or exposed and counts those out of reach (`rotation`: from the
+  threshold of strings on, rotating is not enough), and the held strings are marked destroyed;
+  the string made shows only after `Out::Reveal(gate)` is answered with `Own::Cleared(gate)` (the
+  gate of the app's own space), and **Scan my copy** asks for `ScanFor::Text` on a string made
+  here alone; `faraday-wallets-area` routes a typed key (`Own::StringKey`) to the item.
 - Built: the backup board (`faraday-backup` `board/`, drawn by the kit's board organism): the plan stage
   shows the places with their paper and sticks, the vaults on a stick, the watch-only software and the
   list of what can be placed, read-only until Customize backup, the ready plans first. Its rules and

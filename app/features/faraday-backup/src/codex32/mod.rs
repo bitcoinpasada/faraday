@@ -12,19 +12,20 @@
 //! draws it and `update.rs` reaches the keys and the plan. The strings are secret: they are held
 //! here in `SecretText`, wiped at a lock, and go with the backup.
 //!
-//! **Open:** the set's actions (Add a share, Replace a lost share, Rotate the set), the
-//! Codex32QR copy grid and the camera's scan of it; `rules::rotation` and `rules::next_index`
-//! are their rules, not yet reached from a press.
+//! **Open:** the making of the string a set action asks for (`set` holds its steps up to it),
+//! the Codex32QR copy grid, and who sends the strings made.
 
 pub(crate) mod card;
 mod glue;
 pub(crate) mod rules;
+pub(crate) mod set;
 
 use faraday_kernel::{AtLock, Holds};
 use faraday_plan::codex32::{C32, CHARSET};
 use faraday_port::event::Key;
 use faraday_text::secret::SecretText;
 
+pub(crate) use glue::SetAction;
 pub(crate) use rules::{Differs, Found};
 
 /// The codex32 item of one seed while the backup is open.
@@ -48,6 +49,14 @@ pub(crate) struct Strings {
     proven: Vec<usize>,
     /// Whether the strings typed back rebuild this seed, once enough are.
     rebuilds: Option<bool>,
+    /// The set action under way.
+    set: set::SetStep,
+    /// What the set action says.
+    note: Option<set::Note>,
+    /// The string made at this index is shown, once the device check cleared the press.
+    shown: Option<usize>,
+    /// A press to show the string made at this index waits for the device check.
+    revealing: Option<usize>,
 }
 
 impl Strings {
@@ -62,6 +71,10 @@ impl Strings {
             held: Vec::new(),
             proven: Vec::new(),
             rebuilds: None,
+            set: set::SetStep::None,
+            note: None,
+            shown: None,
+            revealing: None,
         }
     }
 
@@ -111,6 +124,8 @@ impl Strings {
     /// Opens string `j`: typed back afresh.
     pub(crate) fn open(&mut self, j: usize) {
         self.at = Some(j);
+        self.shown = None;
+        self.revealing = None;
         self.typed.clear();
         self.found = None;
         self.skip_ask = false;
@@ -119,6 +134,8 @@ impl Strings {
     /// Back to the list of strings.
     pub(crate) fn list(&mut self) {
         self.at = None;
+        self.shown = None;
+        self.revealing = None;
         self.typed.clear();
         self.found = None;
         self.skip_ask = false;
@@ -188,6 +205,29 @@ impl Strings {
         matches!(found, Found::Holds(_)).then_some((whole, equals_made))
     }
 
+    /// A press to show string `j` made here: it waits for the device check. False where no
+    /// string is made at `j`.
+    pub(crate) fn ask_show(&mut self, j: usize) -> bool {
+        let made = self.made(j).is_some();
+        self.revealing = made.then_some(j);
+        made
+    }
+
+    /// The device check cleared the press: the string asked for shows.
+    pub(crate) fn cleared(&mut self) {
+        self.shown = self.revealing.take().filter(|&j| self.at == Some(j));
+    }
+
+    /// The string made here that is shown, if the device check cleared it.
+    pub(crate) fn shown(&self) -> Option<&str> {
+        self.made(self.shown?)
+    }
+
+    /// Hides the string shown.
+    pub(crate) fn unshow(&mut self) {
+        self.shown = None;
+    }
+
     /// Keeps a string typed back that held, once.
     pub(crate) fn hold(&mut self, whole: SecretText) {
         if !self.held.iter().any(|h| h.as_str() == whole.as_str()) {
@@ -239,6 +279,8 @@ impl AtLock for Strings {
 
     /// What is shown goes; what was typed stays.
     fn hide(&mut self) {
+        self.shown = None;
+        self.revealing = None;
         if self.typed.is_empty() {
             self.list();
         }

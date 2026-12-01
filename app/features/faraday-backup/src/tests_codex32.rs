@@ -7,10 +7,10 @@ use faraday_bip::codex32::Codex32;
 use faraday_bip::keys::Network;
 use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::session::{WalletSource, WalletView};
-use faraday_kernel::{AtLock, Ctx, StepFlow, WalletId};
+use faraday_kernel::{AtLock, Ctx, Gate, ScanFor, StepFlow, WalletId};
 use faraday_keys::Keys;
 use faraday_organisms::content::Block;
-use faraday_plan::Item;
+use faraday_plan::{Item, KeyForm, Medium, Piece, What, Writing, Written};
 use faraday_port::event::Key;
 use faraday_present::ShowFlow;
 use faraday_strings::EN;
@@ -18,8 +18,9 @@ use faraday_text::Text;
 use faraday_text::secret::SecretText;
 use faraday_vault::codex32::{SetFacts, State};
 
+use crate::codex32::set::{Note, SetStep};
 use crate::tests::{Held, checklist, on};
-use crate::{BackUp, Own};
+use crate::{BackUp, Mark, Out, Own, stick_name};
 
 const SEED: [u8; 16] = [
     0xd1, 0x80, 0x8e, 0x09, 0x6b, 0x35, 0xb2, 0x09, 0xca, 0x12, 0x13, 0x2b, 0x26, 0x46, 0x62, 0xa5,
@@ -304,4 +305,174 @@ fn a_lock_wipes_the_strings_the_item_holds() {
     flow.at_lock();
     assert!(!flow.holds().any());
     assert!(flow.codex().item(0).is_none());
+}
+
+fn set_of(flow: &BackUp) -> &SetStep {
+    flow.codex().item(0).expect("the item").set()
+}
+
+fn fields(flow: &BackUp, cx: &Ctx<'_>) -> Vec<String> {
+    with_show(|show| {
+        flow.card(&cx.view, show)
+            .0
+            .into_iter()
+            .filter_map(|b| match b {
+                Block::Field(f) => Some(f.text.as_str().to_owned()),
+                _ => None,
+            })
+            .collect()
+    })
+}
+
+/// Invariant: Rotating a set counts the strings out of reach, the lost and the exposed: while fewer than the threshold may be in other hands the held strings are to be destroyed, and from the threshold on the card says rotating is not enough.
+/// Regression: The count was `>` the threshold, so a set whose threshold of strings was already lost was offered a rotation that left its coins as open as before.
+/// Owner: app
+#[test]
+fn rotating_is_not_enough_once_the_threshold_of_strings_may_be_out() {
+    let view = TestView::device();
+    let held = held(SEED);
+    let cx = on(&view, &held);
+    let mut flow = on_codex(&cx);
+    let _ = flow.own(Own::SetRotate, &cx);
+    let _ = flow.own(
+        Own::SetMark {
+            j: A,
+            mark: Mark::Lost,
+        },
+        &cx,
+    );
+    let _ = flow.own(Own::SetCounted, &cx);
+    assert_eq!(
+        *set_of(&flow),
+        SetStep::Destroying {
+            held: vec![(C, false)],
+            out: vec![A]
+        }
+    );
+    let _ = flow.own(Own::SetDestroyed(C), &cx);
+    assert_eq!(
+        *set_of(&flow),
+        SetStep::Destroying {
+            held: vec![(C, true)],
+            out: vec![A]
+        }
+    );
+    let _ = flow.own(Own::SetLeave, &cx);
+    let _ = flow.own(Own::SetRotate, &cx);
+    for j in [A, C] {
+        let _ = flow.own(
+            Own::SetMark {
+                j,
+                mark: Mark::Exposed,
+            },
+            &cx,
+        );
+    }
+    let _ = flow.own(Own::SetCounted, &cx);
+    assert!(matches!(set_of(&flow), SetStep::Marking(_)));
+    assert_eq!(
+        flow.codex().item(0).and_then(|s| s.note().cloned()),
+        Some(Note::NotEnough(2))
+    );
+}
+
+/// Invariant: Add a share makes the next index the set has not used, in BIP 93's order, and a Replace keeps the index it replaces.
+/// Regression: The next index was the first of the order whether used or not, so a share added to a set was made at an index the set already had.
+/// Owner: app
+#[test]
+fn a_share_added_takes_the_next_index_the_set_has_not_used() {
+    let view = TestView::device();
+    let held = held(SEED);
+    let cx = on(&view, &held);
+    let mut flow = on_codex(&cx);
+    let _ = flow.own(Own::SetAdd, &cx);
+    let d = faraday_plan::codex32::index_of(b'd').expect("an index");
+    assert_eq!(*set_of(&flow), SetStep::Typing(d));
+    let _ = flow.own(Own::SetLeave, &cx);
+    assert_eq!(*set_of(&flow), SetStep::None);
+    let _ = flow.own(Own::SetReplace(C), &cx);
+    assert_eq!(*set_of(&flow), SetStep::Typing(C));
+}
+
+/// Invariant: A codex32 string is written to a stick as `codex32-{fingerprint}-{index}.txt` and its Codex32QR as `codex32qr-{fingerprint}-{index}.png`, in lower case, and a copy on paper has no file name.
+/// Regression: The fingerprint was written as given, in capitals, so the file a stick was read for was never found by the name made for it.
+/// Owner: app
+#[test]
+fn a_string_is_written_to_a_stick_under_its_lower_case_name() {
+    let of = |writing, medium| {
+        What::Written(Written {
+            form: KeyForm::Codex32,
+            seed: 0,
+            piece: Piece::Part(A),
+            writing,
+            medium,
+        })
+    };
+    let name = |w| stick_name(w, "A1B2C3D4", A).map(|t| t.as_str().to_owned());
+    assert_eq!(
+        name(of(Writing::Codex32String, Medium::File)).as_deref(),
+        Some("codex32-a1b2c3d4-a.txt")
+    );
+    assert_eq!(
+        name(of(Writing::Codex32Qr, Medium::File)).as_deref(),
+        Some("codex32qr-a1b2c3d4-a.png")
+    );
+    assert_eq!(name(of(Writing::Codex32String, Medium::Paper)), None);
+}
+
+/// Invariant: A string made here shows only once the device check has cleared the press: the press asks, the card holds the string back, and an answer for another gate shows nothing.
+/// Regression: The press drew the string at once, so a string made was on the screen before the device check had cleared it.
+/// Owner: app
+#[test]
+fn a_string_made_shows_only_once_the_device_check_cleared_it() {
+    let view = TestView::device();
+    let held = held(SEED);
+    let cx = on(&view, &held);
+    let mut flow = on_codex(&cx);
+    let made = vec![(A, SecretText::of(SHARE_A))];
+    let _ = flow.own(
+        Own::StringsMade {
+            seed: 0,
+            strings: made,
+        },
+        &cx,
+    );
+    // A string not made here has nothing to show and asks for nothing.
+    let _ = flow.own(Own::OpenString(C), &cx);
+    assert!(seen(flow.own(Own::ShowString(C), &cx)).outs.is_empty());
+    let _ = flow.own(Own::OpenString(A), &cx);
+    let out = seen(flow.own(Own::ShowString(A), &cx)).outs;
+    assert!(matches!(out.as_slice(), [Out::Reveal(_)]));
+    assert!(!fields(&flow, &cx).iter().any(|f| f == SHARE_A));
+    let _ = flow.own(Own::Cleared(Gate::app(2)), &cx);
+    assert!(!fields(&flow, &cx).iter().any(|f| f == SHARE_A));
+    let _ = flow.own(Own::ShowString(A), &cx);
+    let _ = flow.own(Own::Cleared(BackUp::c32_gate()), &cx);
+    assert!(fields(&flow, &cx).iter().any(|f| f == SHARE_A));
+    let _ = flow.own(Own::HideString, &cx);
+    assert!(!fields(&flow, &cx).iter().any(|f| f == SHARE_A));
+}
+
+/// Invariant: Scanning the drawn copy is asked for only on a string made here: the press on a string that was not made asks the camera for nothing.
+/// Regression: The press asked for a scan on every string, and a scan of a string not made here was read as checked.
+/// Owner: app
+#[test]
+fn a_scan_is_asked_for_only_on_a_string_made_here() {
+    let view = TestView::device();
+    let held = held(SEED);
+    let cx = on(&view, &held);
+    let mut flow = on_codex(&cx);
+    let made = vec![(A, SecretText::of(SHARE_A))];
+    let _ = flow.own(
+        Own::StringsMade {
+            seed: 0,
+            strings: made,
+        },
+        &cx,
+    );
+    let _ = flow.own(Own::OpenString(C), &cx);
+    assert!(seen(flow.own(Own::ScanCopy, &cx)).outs.is_empty());
+    let _ = flow.own(Own::OpenString(A), &cx);
+    let out = seen(flow.own(Own::ScanCopy, &cx)).outs;
+    assert!(matches!(out.as_slice(), [Out::Scan(ScanFor::Text)]));
 }

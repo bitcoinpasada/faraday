@@ -31,6 +31,8 @@ faraday-testkit = { path = "../../../tools/faraday-testkit" }
 faraday-bip = { path = "../../../core/faraday-bip" }
 faraday-keys = { path = "../../../core/faraday-keys" }
 faraday-text = { path = "../../../core/faraday-text" }
+faraday-vault = { path = "../../../core/faraday-vault" }
+faraday-plan = { path = "../../../core/faraday-plan" }
 
 [lints]
 workspace = true

@@ -5,7 +5,7 @@ use faraday_present::Pressed;
 use faraday_text::secret::SecretText;
 
 use crate::board::BoardPress;
-use crate::{Page, Step};
+use crate::{Mark, Page, Step};
 
 /// What a flow's `update` takes: the runner's messages and the flow's own.
 pub type Msg = FlowMsg<Step, Own>;
@@ -64,6 +64,28 @@ pub enum Own {
     StringSkip,
     /// Back to the codex32 item's list of strings.
     StringList,
+    /// **Add a share** to the set.
+    SetAdd,
+    /// **Replace** the string at this index.
+    SetReplace(usize),
+    /// **Rotate the set**.
+    SetRotate,
+    /// Old string `j` of a rotation is marked.
+    SetMark { j: usize, mark: Mark },
+    /// The old strings are marked: count them.
+    SetCounted,
+    /// Old string `j` is destroyed.
+    SetDestroyed(usize),
+    /// Leave the set action.
+    SetLeave,
+    /// Show the string made here at this index, once the device check clears the press.
+    ShowString(usize),
+    /// Hide the string shown.
+    HideString,
+    /// The device check answered a gate.
+    Cleared(Gate),
+    /// Scan the drawn copy of the open string.
+    ScanCopy,
 }
 
 /// Where a backup was begun from (03 §6.1).
@@ -115,6 +137,26 @@ pub enum Press {
     StringSkip,
     /// Back to the list of strings.
     StringList,
+    /// Add a share to the set.
+    SetAdd,
+    /// Replace the string at this index.
+    SetReplace(usize),
+    /// Rotate the set.
+    SetRotate,
+    /// Mark old string `j` of a rotation.
+    SetMark(usize, Mark),
+    /// Count the marks.
+    SetCounted,
+    /// Old string `j` is destroyed.
+    SetDestroyed(usize),
+    /// Leave the set action.
+    SetLeave,
+    /// Show the string made here at this index.
+    ShowString(usize),
+    /// Hide the string shown.
+    HideString,
+    /// Scan the drawn copy of the open string.
+    ScanCopy,
 }
 
 impl core::convert::From<Press> for Own {
@@ -128,6 +170,16 @@ impl core::convert::From<Press> for Own {
             Press::StringNext => Own::StringNext,
             Press::StringSkip => Own::StringSkip,
             Press::StringList => Own::StringList,
+            Press::SetAdd => Own::SetAdd,
+            Press::SetReplace(j) => Own::SetReplace(j),
+            Press::SetRotate => Own::SetRotate,
+            Press::SetMark(j, mark) => Own::SetMark { j, mark },
+            Press::SetCounted => Own::SetCounted,
+            Press::SetDestroyed(j) => Own::SetDestroyed(j),
+            Press::SetLeave => Own::SetLeave,
+            Press::ShowString(j) => Own::ShowString(j),
+            Press::HideString => Own::HideString,
+            Press::ScanCopy => Own::ScanCopy,
         }
     }
 }
