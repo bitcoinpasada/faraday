@@ -723,8 +723,7 @@ impl Carried {
   bytes that may be secret, and only the session's crate puts them. Held by the compiler
   (`V: CarryValue`, so `Public`) and `clippy.toml`'s `disallowed-methods` on `put_file` and
   `mark_only_copy`, allowed in the session's crate.
-- **Rule R22.** A start that cannot read an entry (`decode` gives `None`) starts as if there were
-  none, and every entry no start took is dropped, its bytes wiped, after the last start. A renamed
+- **Rule R22.** A start that cannot read an entry starts as if there were none: `take` removes the entry whether or not it reads, and its `decode` gives `None` or a value that holds nothing (the backup flow's unread entry, which only says that one kept backup was dropped; an empty one is `None`). Every entry no start took is dropped, its bytes wiped, after the last start. A renamed
   or removed feature therefore loses its entry and never misreads one. Held by an update test of
   each feature that carries.
 - A lock that changes the mode carries only entries marked `any_mode`. The runtime learns the

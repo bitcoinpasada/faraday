@@ -76,6 +76,10 @@ impl CarryValue for Kept {
     /// (and so wipes), holding no lines, so the start can say one backup was dropped; `None` would
     /// look like no entry at all.
     fn decode(bytes: &[u8]) -> Option<Kept> {
+        // An empty entry is no entry (`main`'s `usize::from(!bytes.is_empty())`): no notice.
+        if bytes.is_empty() {
+            return None;
+        }
         let unread = Kept {
             body: Text::new(),
             unread: true,
