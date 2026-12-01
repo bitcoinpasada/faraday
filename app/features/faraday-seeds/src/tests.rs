@@ -340,8 +340,8 @@ fn a_passphrase_needs_two_alike_and_not_empty() {
     assert_eq!(typed.as_deref(), Some("ab"));
 }
 
-/// Invariant: A key worked out for one passphrase is never loaded under another: typing while the job runs drops its answer, and nothing loads or stays shown for the old pair.
-/// Regression: The job's answer loaded the seed under whatever the fields held when it came back, and left a fingerprint of the old pair on screen.
+/// Invariant: A key worked out for one passphrase is never loaded under another: typing while the job runs drops its answer, and nothing loads for the old pair.
+/// Regression: The job's answer loaded the seed under whatever the fields held when it came back.
 /// Owner: app
 #[test]
 fn typing_while_the_job_runs_drops_its_answer() {
