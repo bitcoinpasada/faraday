@@ -3,6 +3,7 @@
 //! code asking before it loads, and a lock leaving nothing.
 
 use faraday_app_test::{TestView, seen};
+use faraday_kernel::session::FileKind;
 use faraday_kernel::{AtLock, Carried, Effects, FactsChanged, Feature, Notice};
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
@@ -15,7 +16,21 @@ use crate::{BootImport, Msg, Out, Press, Reading, Refusal, State};
 const SETTINGS: &str = "faraday-settings.txt";
 /// SeedSigner's worked example of a 12-word SeedQR: its digits (docs/seed_qr/README.md).
 const SEEDQR_DIGITS: &str = "073318950739065415961602009907670428187212261116";
+/// Twelve words of a seed (BIP-39's first test vector), as a text file holds them.
+const WORDS: &str =
+    "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+/// A master seed in hex, one line: a key a file may be a hash of too (KEY-FORMS §6.3).
+const HEX_LINE: &str = "000102030405060708090a0b0c0d0e0f";
 const SEEDQR_WORDS: &str = "forum undo fragile fade shy sign arrest garment culture tube off merit";
+
+/// The bytes of a vault by its contents: KDBX's signatures, major version 4, the length of an
+/// empty vault, whatever the name.
+fn vault_bytes() -> Vec<u8> {
+    let mut bytes = vec![0; 400];
+    bytes[..8].copy_from_slice(&[0x03, 0xD9, 0xA2, 0x9A, 0x67, 0xFB, 0x4B, 0xB5]);
+    bytes[10] = 4;
+    bytes
+}
 
 fn stick(id: &str, boot: bool, files: &[(&str, u64)], vaults: &[&str]) -> StickInfo {
     StickInfo {
@@ -464,7 +479,7 @@ fn a_vault_waits_for_its_passphrase_until_the_stick_is_pulled() {
         &["a.kdbx", "b.kdbx"],
     ));
     let mut state = started(&view).0;
-    let mut outcomes = import_all(&mut state, &view, |_| b"vault bytes".to_vec(), &[]);
+    let mut outcomes = import_all(&mut state, &view, |_| vault_bytes(), &[]);
     let handed = brought(&mut outcomes).expect("handed on");
     assert_eq!(handed.vaults.len(), 2);
     assert!(handed.files.is_empty());
@@ -502,14 +517,26 @@ fn a_vault_waits_for_its_passphrase_until_the_stick_is_pulled() {
     ));
 }
 
-/// Invariant: The seeds of the files brought in with the stick still in wait for the pull and load once it is pulled, never before.
-/// Regression: Keys loaded with the stick in, or the names that waited for the pull were lost.
+/// Invariant: The files brought in with the stick still in wait for the pull and load once it is pulled, never before, by what they hold: a file of one key line (an xprv or a hex seed, which may be a hash) is left to be opened, and a seed under any name waits.
+/// Regression: Keys loaded with the stick in, the names that waited for the pull were lost, a misnamed seed was held for no pull, or a hex file was loaded as a key without being opened.
 /// Owner: app
 #[test]
 fn the_seeds_brought_in_with_the_stick_in_load_as_it_is_pulled() {
-    let view = with(boot(&[("words.txt", 20), ("spend.psbt", 9)]));
+    let view = with(boot(&[
+        ("words.txt", 20),
+        ("seed.psbt", 9),
+        ("hash.txt", 33),
+    ]));
     let mut state = started(&view).0;
-    let mut outcomes = import_all(&mut state, &view, |_| b"x".to_vec(), &[]);
+    let mut outcomes = import_all(
+        &mut state,
+        &view,
+        |n| match n {
+            "words.txt" | "seed.psbt" => WORDS.as_bytes().to_vec(),
+            _ => HEX_LINE.as_bytes().to_vec(),
+        },
+        &[],
+    );
     assert!(brought(&mut outcomes).is_some());
     let still_in = seen(BootImport::notice(
         &mut state,
@@ -523,18 +550,10 @@ fn the_seeds_brought_in_with_the_stick_in_load_as_it_is_pulled() {
         &Notice::Facts(FactsChanged::Sticks),
         &pulled.ctx(),
     ));
-    let names: Vec<Vec<Text>> = s
-        .outs
-        .into_iter()
-        .filter_map(|o| match o {
-            Out::LoadAfterPull(n) => Some(n),
-            _ => None,
-        })
-        .collect();
     assert_eq!(
-        names,
-        [vec![Text::of("words.txt")]],
-        "a PSBT never holds a key"
+        loaded(s.outs),
+        [vec![Text::of("words.txt"), Text::of("seed.psbt")]],
+        "a seed under a PSBT's name waits, a hex line is left to be opened"
     );
     assert!(state.load_after.is_empty());
 }
@@ -573,7 +592,18 @@ fn a_lock_leaves_nothing_of_the_import() {
         &["a.kdbx"],
     ));
     let mut state = started(&view).0;
-    let _ = import_all(&mut state, &view, |_| b"x".to_vec(), &[]);
+    let _ = import_all(
+        &mut state,
+        &view,
+        |n| {
+            if n.ends_with(".kdbx") {
+                vault_bytes()
+            } else {
+                b"x".to_vec()
+            }
+        },
+        &[],
+    );
     assert!(!state.load_after.is_empty(), "the seed waits for the pull");
     // Pulled before the self-test has passed: the seed still waits, and the passphrase is typed.
     let pulled = TestView::device();
@@ -759,7 +789,7 @@ fn leaving_the_sheet_gives_up_the_code_and_hands_on_the_files() {
 fn a_stick_arriving_empties_the_passphrase() {
     let view = with(stick("sdb1", true, &[("a.kdbx", 5000)], &["a.kdbx"]));
     let mut state = started(&view).0;
-    let _ = import_all(&mut state, &view, |_| b"vault bytes".to_vec(), &[]);
+    let _ = import_all(&mut state, &view, |_| vault_bytes(), &[]);
     let ready = TestView::device().with_selftest_passed();
     let _ = seen(BootImport::notice(
         &mut state,
@@ -833,7 +863,18 @@ fn a_seed_loads_at_the_pull_when_a_vault_came_too() {
         &["a.kdbx"],
     ));
     let mut state = started(&view).0;
-    let mut outcomes = import_all(&mut state, &view, |_| b"x".to_vec(), &[]);
+    let mut outcomes = import_all(
+        &mut state,
+        &view,
+        |n| {
+            if n.ends_with(".kdbx") {
+                vault_bytes()
+            } else {
+                b"x".to_vec()
+            }
+        },
+        &[],
+    );
     assert!(brought(&mut outcomes).is_some());
     assert!(state.open(), "the vault waits for its passphrase");
     let pulled = TestView::device().with_selftest_passed();
@@ -1036,4 +1077,189 @@ fn the_list_comes_back_only_with_boot_sticks() {
     assert!(state.open(), "the import waits");
     let s = notice(&mut state, &with(boot(FILES)));
     assert!(s.outs.iter().any(|o| matches!(o, Out::Listed)));
+}
+
+/// Delivers `msg` through the kernel's route, as the runtime does.
+fn routed(state: &mut State, view: &TestView, msg: Msg) -> faraday_app_test::Seen<Msg, Out> {
+    seen(faraday_kernel::route::<BootImport>(state, msg, &view.ctx()))
+}
+
+/// Presses Import and answers each file read from `bytes_of`, through the route.
+fn import_routed(
+    state: &mut State,
+    view: &TestView,
+    bytes_of: impl Fn(&str) -> Vec<u8>,
+    codes: &[&[u8]],
+) -> Vec<faraday_app_test::Seen<Msg, Out>> {
+    let s = press(state, view, Press::Go);
+    let mut asks = s.asks;
+    let mut outcomes = Vec::new();
+    if state.import.as_ref().is_some_and(|i| i.memory) {
+        let (_, reply) = faraday_app_test::asked(asks.remove(0));
+        let (msg, _) = reply(Answer::Memory(Some(8192)));
+        let mut after = routed(state, view, msg);
+        asks = core::mem::take(&mut after.asks);
+        outcomes.push(after);
+    }
+    for (name, picture, reply) in requests(asks) {
+        let answer = if picture {
+            codes_ok(codes)
+        } else {
+            read_ok(&bytes_of(&name))
+        };
+        let (msg, _) = reply(answer);
+        outcomes.push(routed(state, view, msg));
+    }
+    outcomes
+}
+
+/// Invariant: Once Import has read a file its kind comes from what the file holds, never from its name: the row says it, and what Import hands on carries it with whether it is a secret.
+/// Regression: A seed in a file named `.psbt` was listed and handed on as a PSBT, so it was not told a secret and the loader was not asked for its key.
+/// Owner: app
+#[test]
+fn a_file_read_is_what_it_holds_whatever_it_is_called() {
+    let view = with(boot(&[
+        ("seed.psbt", 90),
+        ("notes.txt", 20),
+        ("key.txt", 32),
+    ]));
+    let mut state = started(&view).0;
+    let s = press(&mut state, &view, Press::Go);
+    let mut reads = requests(s.asks);
+    // Only the first answer is in: the list's row for it says what it holds.
+    let (name, _, reply) = reads.remove(0);
+    assert_eq!(name, "seed.psbt");
+    let (msg, _) = reply(read_ok(WORDS.as_bytes()));
+    let mut outcomes = vec![routed(&mut state, &view, msg)];
+    let lines = row_lines(&state, &view);
+    let row = lines.iter().find(|l| l.0 == "seed.psbt").expect("listed");
+    assert!(row.1.starts_with("Seed words"), "the row says {:?}", row.1);
+    for (name, _, reply) in reads {
+        let held = if name == "notes.txt" {
+            b"meet at nine".to_vec()
+        } else {
+            HEX_LINE.as_bytes().to_vec()
+        };
+        let (msg, _) = reply(read_ok(&held));
+        outcomes.push(routed(&mut state, &view, msg));
+    }
+    let handed = brought(&mut outcomes).expect("handed on");
+    let of = |n: &str| {
+        handed
+            .files
+            .iter()
+            .find(|f| f.name == n)
+            .map(|f| (f.kind, f.secret))
+    };
+    assert_eq!(of("seed.psbt"), Some((FileKind::Words, true)));
+    assert_eq!(of("notes.txt"), Some((FileKind::Text, false)));
+    assert_eq!(of("key.txt"), Some((FileKind::KeyLine, true)));
+}
+
+/// Invariant: A file is a vault by what it holds: one the listing did not mark that reads as a vault is offered its Unlock, and a marked file that reads as no vault is handed on as a file.
+/// Regression: A vault the listing missed was handed on as a plain file and never offered its Unlock, and a marked file that is no vault was offered an Unlock that cannot succeed.
+/// Owner: app
+#[test]
+fn a_vault_is_known_by_its_contents_not_by_the_listing() {
+    let view = with(stick(
+        "sdb1",
+        true,
+        &[("locked.bin", 400), ("fake.kdbx", 5000)],
+        &["fake.kdbx"],
+    ));
+    let mut state = started(&view).0;
+    let mut outcomes = import_routed(
+        &mut state,
+        &view,
+        |n| {
+            if n == "locked.bin" {
+                vault_bytes()
+            } else {
+                b"not a vault".to_vec()
+            }
+        },
+        &[],
+    );
+    let handed = brought(&mut outcomes).expect("handed on");
+    assert_eq!(
+        handed
+            .vaults
+            .iter()
+            .map(|v| v.name.to_string())
+            .collect::<Vec<_>>(),
+        ["locked.bin"]
+    );
+    assert_eq!(
+        handed
+            .files
+            .iter()
+            .map(|f| f.name.to_string())
+            .collect::<Vec<_>>(),
+        ["fake.kdbx"]
+    );
+    assert_eq!(
+        state.offered().map(|n| n.to_string()),
+        Some("locked.bin".to_owned())
+    );
+    assert!(
+        !handed.vaults[0].secret,
+        "a vault is sealed, not a secret left open"
+    );
+}
+
+/// Invariant: The secrets left on the stick are counted by what the files hold: a file with a seed or a key line under any name, and a picture whose code held a seed (once however many), and no file that holds none.
+/// Regression: A seed in a misnamed file was left on the stick unmentioned, or a PSBT's name was told as a secret left.
+/// Owner: app
+#[test]
+fn the_secrets_left_on_the_stick_are_told_by_contents() {
+    let view = with(boot(&[
+        ("a.psbt", 90),
+        ("b.txt", 12),
+        ("c.json", 32),
+        ("seed.png", 2000),
+    ]));
+    let mut state = started(&view).0;
+    let mut outcomes = import_routed(
+        &mut state,
+        &view,
+        |n| match n {
+            "a.psbt" => WORDS.as_bytes().to_vec(),
+            "c.json" => HEX_LINE.as_bytes().to_vec(),
+            _ => b"meet at nine".to_vec(),
+        },
+        &[SEEDQR_DIGITS.as_bytes(), SEEDQR_DIGITS.as_bytes()],
+    );
+    let handed = brought(&mut outcomes).expect("handed on");
+    let mut left: Vec<String> = handed.secrets.iter().map(|n| n.to_string()).collect();
+    left.sort();
+    assert_eq!(left, ["a.psbt", "c.json", "seed.png"]);
+    assert!(
+        handed
+            .files
+            .iter()
+            .filter(|f| f.words)
+            .all(|f| f.kind == FileKind::Words && f.secret)
+    );
+}
+
+/// Invariant: A file Import read that holds a key line is held for no pull, and every other file but a vault is held while keys wait, whatever its name.
+/// Regression: A hex file, which may be a hash, was loaded as a key at the pull, or a seed under a name that says another kind was not loaded at it.
+/// Owner: app
+#[test]
+fn a_key_line_is_not_held_for_the_pull_and_a_misnamed_seed_is() {
+    let view = with(boot(&[("h.txt", 32), ("w.psbt", 90)]));
+    let mut state = started(&view).0;
+    let _ = import_routed(
+        &mut state,
+        &view,
+        |n| {
+            if n == "h.txt" {
+                HEX_LINE.as_bytes().to_vec()
+            } else {
+                WORDS.as_bytes().to_vec()
+            }
+        },
+        &[],
+    );
+    assert_eq!(state.load_after, [Text::of("w.psbt")]);
 }

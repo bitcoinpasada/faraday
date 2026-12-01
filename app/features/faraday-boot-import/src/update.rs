@@ -1,3 +1,4 @@
+use faraday_kernel::session::FileKind;
 use faraday_kernel::{
     Carried, Ctx, Effects, FactsChanged, Feature, Notice, Public, SelfTest, View,
 };
@@ -9,8 +10,8 @@ use faraday_port::storage::{Codes, Read, ReadCodes, StickId, StickInfo};
 use faraday_port::values::Medium;
 use faraday_port::{Failure, Text};
 
-use crate::kind::{is_png, may_hold_key};
-use crate::state::{Ask, Held, Import, Said, Staged, State, Why};
+use crate::kind::is_png;
+use crate::state::{Ask, Contents, Held, Import, Said, Staged, State, Why};
 use crate::{BootImport, Brought, Found, Msg, Out, Press, Reading, Unlock};
 
 type Fx = Effects<Msg, Out>;
@@ -496,11 +497,14 @@ fn read(state: &mut State, reading: &Reading, answer: Result<Bytes, Failure>, cx
     if let Some(import) = state.import.as_mut() {
         match answer {
             Ok(bytes) => {
+                // What it is comes from what it holds, whatever its name or the listing's mark.
+                let kind =
+                    faraday_secrets::classify(cx.compute, reading.name.as_str(), bytes.expose());
                 let file = &mut import.files[at];
-                file.state = if file.vault {
+                file.state = if kind == FileKind::Vault {
                     Staged::Vault
                 } else {
-                    Staged::Read
+                    Staged::Read(kind)
                 };
                 let from = file.id;
                 import.push_plain(Held {
@@ -508,6 +512,7 @@ fn read(state: &mut State, reading: &Reading, answer: Result<Bytes, Failure>, cx
                     bytes,
                     from,
                     words: false,
+                    kind: Contents(kind),
                 });
             }
             Err(failure) => import.files[at].state = Staged::Failed(why(failure)),
@@ -637,19 +642,29 @@ fn finish(state: &mut State, cx: &Ctx<'_>) -> Fx {
     let keys_wait = !cx.view.facts.may_load_keys();
     let mut files = Vec::new();
     let mut vaults = Vec::new();
+    let mut secrets: Vec<Text> = Vec::new();
     for held in core::mem::take(&mut imp.items) {
         let place = imp.place(held.from);
         let file = place.map(|p| &imp.files[p]);
         let from = file.map_or_else(Text::default, |f| f.name.clone());
-        let vault = file.is_some_and(|f| f.state == Staged::Vault);
-        if keys_wait && !vault && (held.words || may_hold_key(&from)) {
+        let kind = held.kind.0;
+        let vault = kind == FileKind::Vault;
+        let secret = faraday_secrets::exposure(kind) == faraday_secrets::Exposure::Secret;
+        // With keys waiting, every file but a vault and a file of one key line (to be opened,
+        // a hex one may be a hash) is held for the pull, whatever its name says (`main`).
+        if keys_wait && !vault && kind != FileKind::KeyLine {
             load_after.push(held.name.clone());
+        }
+        if secret && !secrets.contains(&from) {
+            secrets.push(from.clone());
         }
         let found = Found {
             name: held.name.clone(),
             bytes: held.bytes,
             from,
             words: held.words,
+            kind,
+            secret,
         };
         if vault {
             vaults.push(found);
@@ -663,6 +678,7 @@ fn finish(state: &mut State, cx: &Ctx<'_>) -> Fx {
         stick: imp.stick.clone(),
         files,
         vaults,
+        secrets,
         keys_wait,
         not_read,
     };

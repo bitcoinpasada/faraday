@@ -2,6 +2,7 @@
 //! files Import read (secret, wiped as they drop), the vaults waiting for their Unlock, the
 //! codes waiting for their answer and the passphrase being typed.
 
+use faraday_kernel::session::FileKind;
 use faraday_kernel::{AtLock, Underway, plain_at_lock};
 use faraday_pass_field as pass;
 use faraday_port::Failure;
@@ -45,8 +46,8 @@ pub(crate) enum Staged {
     Listed,
     /// Ticked when Import was pressed, and asked for; not answered yet.
     Reading,
-    /// Read into memory.
-    Read,
+    /// Read into memory, and what its contents are.
+    Read(FileKind),
     /// A vault, read.
     Vault,
     /// A picture whose codes were read.
@@ -72,6 +73,13 @@ pub(crate) struct StagedFile {
 
 plain_at_lock!(StagedFile);
 
+/// What a file read holds, kept beside it: a kind names no secret, so a lock has nothing of it to
+/// wipe (the file's bytes are the `Bytes` beside it).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Contents(pub(crate) FileKind);
+
+plain_at_lock!(Contents);
+
 /// A file Import read, held until every file asked for is answered.
 #[derive(AtLock)]
 pub(crate) struct Held {
@@ -85,6 +93,9 @@ pub(crate) struct Held {
     /// The words of a seed a code held: a key waits in them.
     #[lock(session)]
     pub(crate) words: bool,
+    /// What its contents are, as the one classifier reads them (a picture's words are words).
+    #[lock(session)]
+    pub(crate) kind: Contents,
 }
 
 /// A code waiting for its answer: a picture's text of 16 or 32 bytes that reads as a seed too.
@@ -278,6 +289,7 @@ impl Import {
             bytes: words,
             from,
             words: true,
+            kind: Contents(FileKind::Words),
         });
     }
 

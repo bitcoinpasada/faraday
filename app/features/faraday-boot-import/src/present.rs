@@ -1,3 +1,4 @@
+use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{ButtonModel, Offered, RowModel, Shown, Style};
@@ -107,6 +108,35 @@ fn kind_name(kind: Kind, s: &Strings) -> &'static str {
     }
 }
 
+/// What a file read is called, by what it holds.
+fn contents_name(kind: FileKind, s: &Strings) -> &'static str {
+    match kind {
+        FileKind::Psbt => s.stick_kind_psbt,
+        FileKind::Wallet => s.kind_name_wallet_descriptor,
+        FileKind::SecretWallet => s.kind_name_secret_wallet,
+        FileKind::Transaction => s.kind_name_finished,
+        FileKind::Sheet => s.kind_name_print_sheet,
+        FileKind::Message => s.kind_name_signed_message,
+        FileKind::Key => s.kind_name_account_xpub,
+        FileKind::KeyWithSecret => s.kind_name_secret_key,
+        FileKind::Words => s.kind_name_seed_words,
+        FileKind::Share => s.kind_name_split_share,
+        FileKind::Vault => s.kind_name_vault_locked,
+        FileKind::Entries => s.kind_name_vault_entries,
+        FileKind::Kdbx => s.kind_name_keepass_database,
+        FileKind::KdbxOther => s.kind_name_keepass_file,
+        FileKind::Pdf => s.kind_name_pdf_to_print,
+        FileKind::EfiImage => s.kind_name_efi_image,
+        FileKind::SeedPart => s.kind_name_seed_part,
+        FileKind::KeyLine => s.kind_name_key_line,
+        FileKind::Text => s.kind_name_text,
+        FileKind::Gpg => s.kind_name_gpg,
+        FileKind::CoreWallet => s.kind_name_sqlite,
+        FileKind::KruxCode => s.kind_name_krux_code,
+        FileKind::Other => s.kind_name_file,
+    }
+}
+
 /// What a file is, by its name alone.
 fn by_name(file: &StagedFile, s: &Strings) -> &'static str {
     if file.vault {
@@ -136,7 +166,7 @@ fn line(file: &StagedFile, s: &Strings, card: bool) -> Text {
             Text::fill(s.boot_import_not_read, &[why.as_str()])
         }
         Staged::Vault => Text::fill(s.boot_import_vault_n, &[size.as_str()]),
-        Staged::Read => Text::of(&format!("{} · {}", by_name(file, s), size.as_str())),
+        Staged::Read(kind) => Text::of(&format!("{} · {}", contents_name(*kind, s), size.as_str())),
         Staged::Codes(said) => match said {
             Said::NoCode => Text::of(s.boot_import_no_qr_code),
             Said::NotRead => Text::of(s.boot_import_codes_not_a_seed),

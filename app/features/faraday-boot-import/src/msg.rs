@@ -1,3 +1,4 @@
+use faraday_kernel::session::FileKind;
 use faraday_kernel::{Gate, Message, Public, ScanFor};
 use faraday_pass_field as pass;
 use faraday_port::Failure;
@@ -53,6 +54,13 @@ pub struct Found {
     pub from: Text,
     /// The words of a seed a picture's code held: a key waits in them.
     pub words: bool,
+    /// What its contents are, read once Import had read it (`faraday_secrets::classify`): a
+    /// file of one xprv or one hex line is `FileKind::KeyLine`, which the loader leaves to be
+    /// opened; a vault is the kind of every file in `Brought::vaults`.
+    pub kind: FileKind,
+    /// Whether its contents are a secret (`faraday_secrets::exposure`): anyone who has the file
+    /// can use what it holds.
+    pub secret: bool,
 }
 
 /// What Import read, handed on whole: the Inbox's loader takes the files, the wallets and keys
@@ -62,12 +70,17 @@ pub struct Brought {
     pub stick: StickId,
     /// The plain files, with the words of the seeds the pictures held.
     pub files: Vec<Found>,
-    /// The vault files.
+    /// The vault files, by their contents: a file the listing did not mark is one when it reads
+    /// as one, and a marked file that reads as no vault is in `files`.
     pub vaults: Vec<Found>,
+    /// The files of the stick that held a secret, by their contents, each once: the stick's
+    /// secrets left on it, which Files notes (`main`'s `unprotected_add`). A picture whose code
+    /// held a seed is one.
+    pub secrets: Vec<Text>,
     /// No key may load now (the self-test has not passed, or a stick is in): the files that may
-    /// hold one load as soon as keys may (`Out::LoadAfterPull`). The loader leaves a file of one
-    /// xprv or one hex line to be opened, as `main` did: a hex file may be a hash (KEY-FORMS
-    /// §6.3), so `Found::name` of such a file is never loaded, neither when Import hands it on
+    /// hold one load as soon as keys may (`Out::LoadAfterPull`, which names every file of a
+    /// kind but `FileKind::KeyLine`). The loader leaves a file of that kind to be opened, as
+    /// `main` did: a hex file may be a hash (KEY-FORMS §6.3), neither when Import hands it on
     /// nor at the pull (`main`'s `boot_import/mod.rs:1406` and `:1521`).
     pub keys_wait: bool,
     /// Files Import asked for and could not read.
@@ -100,8 +113,8 @@ pub enum Out {
     #[withheld]
     Unlock(Unlock),
     /// Keys may load now (the self-test passed, no stick in): the seeds of these files, brought in
-    /// before, load. The loader leaves a file of one xprv or one hex line to be opened, as `main`
-    /// did (KEY-FORMS §6.3: a hex file may be a hash).
+    /// before, load. A file of one xprv or one hex line is none of them: it is left to be opened,
+    /// as `main` did (KEY-FORMS §6.3: a hex file may be a hash).
     LoadAfterPull(Vec<Text>),
     /// The import is over: nothing waits.
     Ended,
