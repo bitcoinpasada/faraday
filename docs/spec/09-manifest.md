@@ -388,7 +388,7 @@ without a shape:
 /// What a scan asks for; the scan answers along the path the composites record from the
 /// `Out::Scan` that opened it, as the camera's holder (06 §6.2).
 #[derive(Public, Copy, PartialEq, Eq)]
-pub enum ScanFor { Psbt, Key, Wallet, Address, Message, Text, File, Any }
+pub enum ScanFor { Psbt, Key, Wallet, Address, Message, Text, File, Any, Sweep, Cosigner, Xpub(u8) }
 /// A feature's ask to show a secret; the device composite routes it to devices, and back (06 §7).
 #[derive(Public, Copy, PartialEq, Eq)] pub struct Gate(pub u32);
 /// The tools a menu page opens (06 §3.3): one variant per tool-opening `catalog::Go` value of
