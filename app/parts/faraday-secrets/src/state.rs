@@ -2,10 +2,8 @@
 //! sends one out as a plain file (`main`'s `SecretsArea`).
 
 use faraday_kernel::vaults::PutRefusal;
-use faraday_kernel::{AtLock, Holds, Public};
+use faraday_kernel::{AtLock, Holds, Keep, Plain, Public, SecretOut, Then};
 use faraday_text::Text;
-
-use crate::sheet::{Keep, Plain, SecretOut, Then};
 
 /// Why the last press changed nothing, for the owner to say.
 #[derive(Public, Copy, PartialEq, Eq)]

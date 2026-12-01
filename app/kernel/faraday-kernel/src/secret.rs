@@ -1,10 +1,12 @@
-//! What waits on the sheet: a secret on its way out and the hold that sends one out as a plain
-//! file (`main`'s `SecretOut`, `Plain`).
+//! What waits on the secret sheet: a secret on its way out and the hold that sends one out as a
+//! plain file (`main`'s `SecretOut`, `Plain`). They are the kernel's so a feature's `Out` can carry a
+//! `SecretOut` and `faraday-secrets` still draws and keeps it.
 
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::{KeyId, Public};
 use faraday_port::bytes::Bytes;
 use faraday_text::Text;
+
+use crate::{KeyId, Public};
 
 /// What a secret becomes in a vault.
 pub enum Keep {

@@ -18,6 +18,7 @@ pub mod handle;
 pub mod lock;
 pub mod message;
 pub mod nav;
+pub mod secret;
 pub mod shared;
 pub mod words;
 
@@ -45,5 +46,6 @@ pub use lock::{
 };
 pub use message::{Message, Never, Public};
 pub use nav::{Frame, FrameSheet, Holder, Nav};
+pub use secret::{Ack, Keep, Plain, SecretFile, SecretOut, Then};
 pub use shared::{AnyChange, Change, ChangeId, Done, Owner, session, settings, vaults};
 pub use words::{Drawn, Line, Refused, Worded};

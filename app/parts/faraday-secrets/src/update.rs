@@ -3,13 +3,12 @@
 
 use faraday_kernel::session::{PutOutbox, RemoveFile};
 use faraday_kernel::vaults::{Put, PutRefusal};
-use faraday_kernel::{Ctx, Effects, Message, Never, Public};
+use faraday_kernel::{Ctx, Effects, Keep, Message, Never, Plain, Public, SecretOut, Then};
 use faraday_port::bytes::Bytes;
 use faraday_text::Text;
 use faraday_vault::Record;
 use faraday_vault::records::{self, field, kind};
 
-use crate::sheet::{Keep, Plain, SecretOut, Then};
 use crate::state::{Answer, Finished, Pending, State};
 
 /// What a press on the sheet sends; its owner's `Press` holds it.
