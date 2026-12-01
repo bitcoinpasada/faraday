@@ -109,6 +109,14 @@ pub enum Top {
     /// The device check cleared a gate it was asked (`Reveal`), at once or after the Devices
     /// sheet: the runtime gives `Root::cleared`'s message to the top state that asked.
     Cleared(Gate),
+    /// The app's navigation shows a page of the vault owner (06 §4.3): the runtime gives
+    /// `Root::vaults_shown`'s message to the vault owner, for a page whose screen the owner has
+    /// to open itself (the codes screen).
+    VaultsShown(shared::vaults::Page),
+    /// A vault page asks for Set the time (the codes screen, an entry's code): the runtime gives
+    /// each message of `Root::set_time_asked` in turn, the app's page and the settings owner's
+    /// Set the time.
+    SetTime,
     /// The Starter only: build the lock scope, after `PrepareDemoSticks` answers `Ok`.
     Open,
 }

@@ -62,6 +62,16 @@ pub trait Root: Sized + 'static {
     fn cleared(&self, _gate: Gate) -> Option<Addr<Self>> {
         None
     }
+    /// The app's navigation shows a page of the vault owner (`Top::VaultsShown`): the message
+    /// that opens it, where the owner holds its page itself. Default `None`.
+    fn vaults_shown(&self, _page: faraday_kernel::vaults::Page) -> Option<Addr<Self>> {
+        None
+    }
+    /// A vault page asks for Set the time (`Top::SetTime`): the messages that show the settings
+    /// page and open Set the time, in order. Default none: the ask is dropped.
+    fn set_time_asked(&self) -> Vec<Addr<Self>> {
+        Vec::new()
+    }
     /// The window's close button, as a message (desktop roots).
     fn close_asked(&self) -> Option<Addr<Self>>;
     /// Present then draw (04 §1, V5): the app's frame and the page its navigation shows,

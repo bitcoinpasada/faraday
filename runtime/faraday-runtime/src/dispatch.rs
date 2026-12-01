@@ -371,6 +371,16 @@ impl<R: Root> Runtime<R> {
                     self.queue.push(Item::Msg(addr));
                 }
             }
+            Top::VaultsShown(page) => {
+                if let Some(addr) = self.root.vaults_shown(page) {
+                    self.queue.push(Item::Msg(addr));
+                }
+            }
+            Top::SetTime => {
+                for addr in self.root.set_time_asked() {
+                    self.queue.push(Item::Msg(addr));
+                }
+            }
             Top::Cleared(gate) => {
                 if let Some(addr) = self.root.cleared(gate) {
                     self.queue.push(Item::Msg(addr));

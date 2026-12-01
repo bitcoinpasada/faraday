@@ -432,3 +432,21 @@ fn the_device_check_answers_the_child_that_asked_and_no_other() {
     drive(&mut state, totp(faraday_totp::Press::Back), &cx);
     assert!(!draws_qr(&view, &state));
 }
+
+/// Invariant: the codes screen answered by the device check with no checked clock asks for Set the time, which goes up out of the vault area.
+/// Regression: Set the time from the codes screen was dropped, so a person with no checked clock saw no code and had no way to set it.
+/// Owner: app
+#[test]
+fn the_codes_screen_without_a_checked_clock_asks_for_set_the_time() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let (mut state, _, _) = opened(&cx);
+    let asked = drive_asks(&mut state, Msg::Codes, &cx);
+    assert_eq!(asked.len(), 1);
+    let fx = seen(Vaults::update(&mut state, Msg::Cleared(asked[0]), &cx));
+    assert!(
+        fx.outs
+            .iter()
+            .any(|o| matches!(o, faraday_kernel::Top::SetTime))
+    );
+}

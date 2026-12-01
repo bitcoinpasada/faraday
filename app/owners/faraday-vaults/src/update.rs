@@ -693,26 +693,24 @@ fn contents_out(out: faraday_vault_contents::Out) -> Route<Msg, Out> {
         // The codes screen's way in from the entries list or an entry's page: its Show asks the
         // device check itself, as the frame's `Msg::Codes` does.
         faraday_vault_contents::Out::OpenCodes => Route::To(Msg::Codes),
-        // Where another area opens (Explore, the backup, Convert, Wallets): the frame has no way
-        // to open them from a vault yet, so none opens.
+        // Set the time is the settings owner's page: the root opens it (`Top::SetTime`).
+        faraday_vault_contents::Out::SetTime => Route::Up(Out::SetTime),
+        // Where another area opens (Explore, the backup, Convert, Wallets): the device
+        // composite's pages for them are not built, so the frame has none to show and none opens.
         faraday_vault_contents::Out::OpenKey(_)
         | faraday_vault_contents::Out::BackUp(_)
         | faraday_vault_contents::Out::Convert(_)
-        | faraday_vault_contents::Out::OpenWallet(_)
-        // Set the time: `Top` names no page to open, so it does nothing here.
-        | faraday_vault_contents::Out::SetTime => Route::Drop,
+        | faraday_vault_contents::Out::OpenWallet(_) => Route::Drop,
     }
 }
 
 /// What the codes screen tells its parent: a row opens its entry; Add an entry opens the form of
-/// the vault last shown. Set the time has no way out of the vault area yet (`Top` names no page
-/// to open), so it does nothing here; the codes screen's own rule, no code without a checked
-/// clock, does not depend on it.
+/// the vault last shown; Set the time goes up to the root (`Top::SetTime`).
 fn totp_out(out: faraday_totp::Out) -> Route<Msg, Out> {
     match out {
         faraday_totp::Out::OpenEntry(id, record) => Route::To(Msg::OpenEntry(id, record)),
         faraday_totp::Out::Add => Route::To(Msg::AddEntry),
-        faraday_totp::Out::SetTime => Route::Drop,
+        faraday_totp::Out::SetTime => Route::Up(Out::SetTime),
         // The device check is asked with the composite's own gate; no answer, no code.
         faraday_totp::Out::Reveal(gate) => Route::To(Msg::Asked(Asker::Totp, gate)),
     }

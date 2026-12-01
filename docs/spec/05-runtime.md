@@ -68,6 +68,10 @@ pub trait Root: Sized + 'static {
     /// The device check cleared a gate (`Top::Cleared`): the message that tells the top state that
     /// asked. Default `None`.
     fn cleared(&self, gate: Gate) -> Option<Addr<Self>> { None }
+    /// The app shows a vault page (`Top::VaultsShown`). Default `None`.
+    fn vaults_shown(&self, page: vaults::Page) -> Option<Addr<Self>> { None }
+    /// A vault page asks for Set the time (`Top::SetTime`), in order. Default none.
+    fn set_time_asked(&self) -> Vec<Addr<Self>> { Vec::new() }
     /// The window's close button, as a message (desktop roots).
     fn close_asked(&self) -> Option<Addr<Self>>;
     /// Present then draw (04 §1, V5): the app's frame and the page its navigation shows,
@@ -167,6 +171,12 @@ pub enum Top {
     /// The device check cleared a gate: the runtime gives `Root::cleared`'s message to the top
     /// state that asked.
     Cleared(Gate),
+    /// The app's navigation shows a page of the vault owner: `Root::vaults_shown`'s message
+    /// opens it where the owner holds its page itself (the codes screen).
+    VaultsShown(vaults::Page),
+    /// A vault page asks for Set the time: the messages of `Root::set_time_asked` show Settings
+    /// and put the settings owner on Set the time.
+    SetTime,
     /// The Starter only: build the lock scope, after `PrepareDemoSticks` answers `Ok` (§7.9).
     Open,
 }

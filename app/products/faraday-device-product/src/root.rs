@@ -162,6 +162,22 @@ impl Root for Device {
         Some(Addr::Vaults(faraday_vaults::Msg::Cleared(gate)))
     }
 
+    /// The codes screen is the vault owner's own page: it is opened with its device check.
+    fn vaults_shown(&self, page: faraday_vaults::Page) -> Option<Addr<Self>> {
+        (page == faraday_vaults::Page::Codes).then_some(Addr::Vaults(faraday_vaults::Msg::Codes))
+    }
+
+    /// Set the time is the settings owner's page: the frame shows Settings, which the owner then
+    /// puts on Set the time.
+    fn set_time_asked(&self) -> Vec<Addr<Self>> {
+        vec![
+            Addr::App(Msg::Open(Page::Settings(faraday_settings::Page::Settings))),
+            Addr::Settings(faraday_settings::Msg::Press(
+                faraday_settings::Press::OpenSetTime,
+            )),
+        ]
+    }
+
     /// The device has no window.
     fn close_asked(&self) -> Option<Addr<Self>> {
         None
@@ -255,6 +271,28 @@ mod tests {
         assert!(matches!(
             Device.cleared(gate),
             Some(Addr::Vaults(faraday_vaults::Msg::Cleared(Gate(4))))
+        ));
+    }
+
+    /// Invariant: The codes screen is opened by the vault owner when the frame shows it, and Set the time from a vault page shows Settings and then puts the settings owner on Set the time.
+    /// Regression: The frame showed the codes page without the owner opening it, and Set the time from the codes screen did nothing.
+    /// Owner: app
+    #[test]
+    fn the_codes_screen_and_set_the_time_reach_their_owners() {
+        assert!(matches!(
+            Device.vaults_shown(faraday_vaults::Page::Codes),
+            Some(Addr::Vaults(faraday_vaults::Msg::Codes))
+        ));
+        assert!(Device.vaults_shown(faraday_vaults::Page::Vaults).is_none());
+        let asked = Device.set_time_asked();
+        assert!(matches!(
+            asked.as_slice(),
+            [
+                Addr::App(Msg::Open(Page::Settings(_))),
+                Addr::Settings(faraday_settings::Msg::Press(
+                    faraday_settings::Press::OpenSetTime
+                ))
+            ]
         ));
     }
 }

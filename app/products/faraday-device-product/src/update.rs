@@ -43,7 +43,14 @@ impl Feature for App {
             Msg::Open(page) => {
                 take_out(state.parts().1, FrameSheet::Menu);
                 let left = state.parts().1.nav_mut().open(page);
-                left_settings(left, state)
+                let fx = left_settings(left, state);
+                match page {
+                    // The vault owner opens its codes screen itself, behind the device check.
+                    Page::Vaults(page @ faraday_vaults::Page::Codes) => {
+                        fx.out(Top::VaultsShown(page))
+                    }
+                    _ => fx,
+                }
             }
             Msg::Find { typed, focused } => {
                 state.set_find(typed, focused);
