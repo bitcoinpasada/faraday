@@ -27,6 +27,9 @@ pub struct State {
     /// A count, never a secret.
     #[lock(public)]
     edits: Edits,
+    /// The `WithPassphrase` changes whose job has not answered: ids only, never a secret.
+    #[lock(public)]
+    pass_jobs: Vec<faraday_kernel::ChangeId>,
 }
 
 impl State {
@@ -39,7 +42,23 @@ impl State {
             files,
             moving: false,
             edits: Edits::NONE,
+            pass_jobs: Vec::new(),
         }
+    }
+
+    /// A `WithPassphrase` job is out for `id`.
+    pub(crate) fn pass_job_out(&mut self, id: faraday_kernel::ChangeId) {
+        self.pass_jobs.push(id);
+    }
+
+    /// The job of `id` answered.
+    pub(crate) fn pass_job_done(&mut self, id: faraday_kernel::ChangeId) {
+        self.pass_jobs.retain(|j| *j != id);
+    }
+
+    /// The jobs a lock stopped: they never answer, so each is answered by the session itself.
+    pub(crate) fn pass_jobs_stopped(&mut self) -> Vec<faraday_kernel::ChangeId> {
+        core::mem::take(&mut self.pass_jobs)
     }
 
     /// Whether a move was answered in this build.

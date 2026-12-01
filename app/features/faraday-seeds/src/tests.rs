@@ -1137,12 +1137,9 @@ fn a_refused_or_duplicate_add_answer_frees_the_scanner_sheet() {
     }
 }
 
-/// Invariant: While the scanner's add is out, a typed key, a stick arriving and Cancel leave the sheet as it is, and the add's answer still takes the made key into the wallet's slot.
-/// Regression: A key, a stick or Cancel in that window dropped the sheet's ticket, so the add's answer was dropped with the made key loaded in the session and not in the slot.
-/// Owner: app
-#[test]
-fn the_scanner_add_holds_the_sheet_until_its_answer() {
-    let stick = faraday_port::storage::StickInfo {
+/// A stick that is in the way.
+fn a_stick() -> faraday_port::storage::StickInfo {
+    faraday_port::storage::StickInfo {
         id: faraday_port::storage::StickId(Text::of("s")),
         label: Text::of("s"),
         boot: false,
@@ -1150,22 +1147,42 @@ fn the_scanner_add_holds_the_sheet_until_its_answer() {
         files: Vec::new(),
         vaults: Vec::new(),
         make: Default::default(),
-    };
-    let (view, loaded, wallet, wallet_key) = scanner_view();
-    let mut state = State::new();
-    let answer = scanner_add_out(&mut state, &view, loaded, wallet, wallet_key);
-    let view = view.with_sticks(vec![stick]);
+    }
+}
+
+/// With the add of the sheet out (`answer` is the session's reply, not yet delivered): a typed
+/// key, a stick arriving and Cancel change nothing about the add, the stick empties the fields,
+/// and the answer is then delivered.
+fn press_around_the_add(
+    state: &mut State,
+    view: TestView,
+    answer: Msg,
+) -> faraday_app_test::Seen<Msg, Out> {
+    let _ = Seeds::update(state, Msg::Key(Key::Char('y')), &view.ctx());
+    assert!(state.read().sheet().is_some_and(|s| s.busy()));
+    let view = view.with_sticks(vec![a_stick()]);
     let cx = view.ctx();
-    let _ = Seeds::update(&mut state, Msg::Key(Key::Char('y')), &cx);
     let _ = Seeds::notice(
-        &mut state,
+        state,
         &Notice::Facts(faraday_kernel::FactsChanged::Sticks),
         &cx,
     );
-    let fx = press(&mut state, &view, Press::Cancel);
+    assert_eq!(state.read().sheet().map(|s| s.pass().bytes()), Some(0));
+    let fx = press(state, &view, Press::Cancel);
     assert!(fx.outs.is_empty(), "Cancel waits for the answer");
     assert!(state.read().sheet().is_some_and(|s| s.busy()));
-    let fx = seen(Seeds::update(&mut state, answer, &cx));
+    seen(Seeds::update(state, answer, &cx))
+}
+
+/// Invariant: While the scanner's add of a loaded key's passphrase key is out, a typed key, a stick arriving and Cancel leave the add alone (the stick empties the fields), and the add's answer still takes the made key into the wallet's slot.
+/// Regression: A key, a stick or Cancel in that window dropped the sheet's ticket, so the add's answer was dropped with the made key loaded in the session and not in the slot.
+/// Owner: app
+#[test]
+fn the_scanner_add_holds_the_sheet_until_its_answer() {
+    let (view, loaded, wallet, wallet_key) = scanner_view();
+    let mut state = State::new();
+    let answer = scanner_add_out(&mut state, &view, loaded, wallet, wallet_key);
+    let fx = press_around_the_add(&mut state, view, answer);
     assert!(
         fx.outs
             .iter()
@@ -1173,6 +1190,100 @@ fn the_scanner_add_holds_the_sheet_until_its_answer() {
         "the made key reaches the slot"
     );
     assert!(state.read().sheet().is_none());
+}
+
+/// Invariant: While the scanner's add of the camera's words is out, a typed key, a stick arriving and Cancel leave the add alone, and its answer still takes the made key into the wallet's slot.
+/// Regression: A key, a stick or Cancel during the add of read words dropped its answer with the key added and not in the slot.
+/// Owner: app
+#[test]
+fn the_scanner_add_of_read_words_holds_the_sheet_until_its_answer() {
+    use faraday_kernel::session::Done as SessionDone;
+    use faraday_kernel::shared::Done;
+    let (view, _, wallet, _) = scanner_view();
+    let seeds = test_seeds();
+    let mut state = State::new();
+    let mut open = opening(Source::Words(SecretText::of(seeds[0].words)));
+    open.wallet = Some((wallet, Text::of("Scan")));
+    let _ = seen(Seeds::update(&mut state, Msg::Open(open), &view.ctx()));
+    let _ = press(&mut state, &view, Press::AddPass);
+    let _ = pass::update(
+        state
+            .read_mut()
+            .sheet
+            .as_mut()
+            .map(|s| &mut s.pass)
+            .unwrap_or_else(|| unreachable!()),
+        pass::Msg::Fill(SecretText::of("x")),
+        &view.ctx(),
+    );
+    let fx = press(&mut state, &view, Press::WithPass);
+    let (_, msg) = work(fx.jobs.into_iter().next().unwrap_or_else(|| unreachable!()));
+    let mut fx = seen(Seeds::update(&mut state, msg, &view.ctx()));
+    assert_eq!(fx.changes.len(), 1, "the add is sent");
+    let (_, reply) = faraday_app_test::changed(fx.changes.remove(0));
+    let (answer, _) = reply(Done::Session(SessionDone::AddKey(Ok(
+        faraday_kernel::KeyId::minted(9),
+    ))));
+    let fx = press_around_the_add(&mut state, view, answer);
+    assert!(
+        fx.outs
+            .iter()
+            .any(|o| matches!(o, Out::WalletKey { n: 0, .. }))
+    );
+}
+
+/// Invariant: While Use loaded's add is out, a typed key, a stick arriving and Cancel leave the add alone, and its answer still takes the made key into the slot.
+/// Regression: A key, a stick or Cancel during Use loaded's add dropped its answer with the key added and not in the slot.
+/// Owner: app
+#[test]
+fn use_loaded_add_holds_the_sheet_until_its_answer() {
+    let seeds = test_seeds();
+    let view = ready().with_key(seeds[0]);
+    let plain = view
+        .ctx()
+        .view
+        .session
+        .keys()
+        .first()
+        .map(|k| k.fingerprint)
+        .unwrap_or(faraday_bip::keys::Fingerprint([0; 4]));
+    let made = faraday_bip::keys::Fingerprint([1, 1, 1, 1]);
+    let mut state = State::new();
+    state.shape_mut().ticked.push(plain.0);
+    let mut fx = use_loaded_adding(&mut state, &view, plain, made, "x");
+    let (_, answer) = reply_passphrase(&mut fx, made, None);
+    let fx = press_around_the_add(&mut state, view, answer);
+    assert!(
+        fx.outs
+            .iter()
+            .any(|o| matches!(o, Out::Took(f) if *f == made))
+    );
+}
+
+/// Invariant: A lock that stops at the seal keeps the sheet and its add, and the session's refusal for the add it dropped frees the sheet: Cancel then closes it.
+/// Regression: A lock stopped at the seal left the sheet waiting for an add that never answered, with Cancel and every key ignored.
+/// Owner: app
+#[test]
+fn a_stopped_lock_leaves_the_sheet_to_the_sessions_refusal() {
+    use crate::msg::Added;
+    let (view, loaded, wallet, wallet_key) = scanner_view();
+    let mut state = State::new();
+    let _ = scanner_add_out(&mut state, &view, loaded, wallet, wallet_key);
+    let ticket = state.read().sheet().and_then(|s| s.job).unwrap_or(0);
+    let cx = view.ctx();
+    let _ = Seeds::notice(&mut state, &Notice::Hide, &cx);
+    let _ = Seeds::notice(&mut state, &Notice::LockStopped, &cx);
+    let fx = press(&mut state, &view, Press::Cancel);
+    assert!(fx.outs.is_empty(), "the add is still owed an answer");
+    let refused = Msg::Added {
+        ticket,
+        wallet,
+        n: 0,
+        done: Added::Refused(crate::state::Taken::Other),
+    };
+    let _ = seen(Seeds::update(&mut state, refused, &cx));
+    let fx = press(&mut state, &view, Press::Cancel);
+    assert!(fx.outs.iter().any(|o| matches!(o, Out::Closed)));
 }
 
 /// Invariant: The scanner's add answered after its sheet is gone takes nothing and closes no other sheet.
