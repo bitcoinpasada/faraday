@@ -32,6 +32,8 @@ macro_rules! words_silent {
     silent_no_dns_record: "Type a name and a domain first",
     /// Toast in `silent_act`.
     silent_no_vault_open: "No vault is open",
+    /// Text in `silent_act`. `{}`: `fp_text(faraday_bip::keys::Fingerprint(fp))`.
+    silent_silent_payments_scan: "Silent payments scan key · {}",
     /// Text in `silent_act`. `{}`: `title`.
     silent_is_in_the_vault: "{} is in the vault",
     /// Text in `silent_act`.

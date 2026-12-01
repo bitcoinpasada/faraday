@@ -13,7 +13,7 @@ mod efi;
 mod psbts;
 mod vault;
 
-pub use bip352::VectorReceiver;
+pub use bip352::{VectorReceiver, psbt_paying};
 
 /// One test seed: its name and its words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

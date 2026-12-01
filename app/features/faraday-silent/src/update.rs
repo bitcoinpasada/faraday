@@ -19,7 +19,7 @@ use faraday_vault::records::{field, kind};
 
 use crate::check::{RecordCheck, check_record, stepped};
 use crate::payment::{Verdict, answer, is_transaction, read_with};
-use crate::state::{Gather, Shown, ShownOf, fp_text, scan_key_title};
+use crate::state::{Gather, Shown, ShownOf, fp_text};
 use crate::{Out, Own, Press, Silent, Toast};
 
 /// The flow's steps, in order.
@@ -94,15 +94,18 @@ impl Silent {
                 None
             } else if let Some(r) = &r {
                 r.address(self.label)
-            } else {
-                // Unchecked: the address without a label.
+            } else if self.label == 0 {
+                // Unchecked: the record's own address, which is the address without a label.
                 Some(Text::of(&w.address()))
+            } else {
+                None
             };
             let shown = Shown {
                 check: Some(check),
                 address,
                 keyed: r.is_some(),
                 held,
+                handed: w.labels,
             };
             return (shown, r);
         }
@@ -118,11 +121,26 @@ impl Silent {
         } else {
             r.as_ref().and_then(|r| r.address(self.label))
         };
+        // The most the session's silent wallet for this key (the same points at account 0) has
+        // handed out, as `main`'s `silent_count_start` took it.
+        let handed = r.as_ref().map_or(0, |r| {
+            let (scan, spend) = (r.scan_public_key(), r.spend_public_key());
+            view.session
+                .wallets()
+                .iter()
+                .filter_map(|w| w.policy.silent())
+                .filter(|w| w.fingerprint == fp && w.account == 0)
+                .filter(|w| w.scan == scan && w.spend == spend)
+                .map(|w| w.labels)
+                .max()
+                .unwrap_or(0)
+        });
         let shown = Shown {
             check: None,
             address,
             keyed: r.is_some(),
             held,
+            handed,
         };
         (shown, r)
     }
@@ -143,9 +161,12 @@ impl Silent {
         self.shown = Some((of, shown));
     }
 
-    /// The most labels any record or earlier press has handed out.
+    /// The most labels any record, session wallet or earlier press has handed out.
     fn handed(&self, view: &View<'_>) -> u32 {
-        self.labels.max(self.record(view).map_or(0, |r| r.labels))
+        let record = self.record(view).map_or(0, |r| r.labels);
+        self.labels
+            .max(record)
+            .max(self.shown().map_or(0, |s| s.handed))
     }
 
     /// The record of the key the page gives, as a wallet.
@@ -209,6 +230,11 @@ impl Silent {
                 if cx.view.session.keys().position(fp).is_none() {
                     return FlowFx::<Silent>::none();
                 }
+                // Another key, or leaving a wallet's page, starts from its own count: the labels
+                // kept so far were another key's or another account's.
+                if self.key != Some(fp) || self.wallet.is_some() {
+                    self.labels = 0;
+                }
                 self.key = Some(fp);
                 self.wallet = None;
                 self.label = 0;
@@ -246,13 +272,10 @@ impl Silent {
                 let (Some(r), Some(fp)) = (r, self.key) else {
                     return FlowFx::<Silent>::none();
                 };
-                let Some(key) = r.scan_key(Reveal::VaultEntry(Part::ScanKey)) else {
+                // The note's title line and the key are made by the keys' own function.
+                let Some(note) = r.scan_key_note(Reveal::VaultEntry(Part::ScanKey), fp) else {
                     return FlowFx::<Silent>::none();
                 };
-                // `main`'s title line above the key, formed by `present::scan_key_title`: the one
-                // place the title is worded, which the toast then names as it was written.
-                let title = scan_key_title(fp);
-                let note = Text::fill("{}\n{}", &[&*title, key.as_str()]);
                 FlowFx::<Silent>::none().change(
                     Put {
                         vault: None,
@@ -326,6 +349,7 @@ fn empty() -> Shown {
         address: None,
         keyed: false,
         held: false,
+        handed: 0,
     }
 }
 
@@ -445,10 +469,18 @@ impl StepFlow for Silent {
                 else {
                     return FlowFx::<Silent>::none();
                 };
+                // The count never goes down: the page of this key (at account 0) or this wallet
+                // already handed out as many as it did.
+                let same = self.wallet == Some(id)
+                    || (self.wallet.is_none() && self.key == Some(w.fingerprint) && w.account == 0);
+                self.labels = if same {
+                    self.labels.max(w.labels)
+                } else {
+                    w.labels
+                };
                 self.key = Some(w.fingerprint);
                 self.wallet = Some(id);
                 self.label = 0;
-                self.labels = w.labels;
                 self.at = Step::Address;
                 self.refresh(cx);
                 FlowFx::<Silent>::none()
@@ -457,9 +489,7 @@ impl StepFlow for Silent {
             Own::Written(name, true) => FlowFx::<Silent>::none()
                 .note(Toast::Waits(name, cx.view.facts.medium == Medium::SdCard)),
             Own::Written(_, false) => FlowFx::<Silent>::none(),
-            Own::Put(fp, Ok(())) => {
-                FlowFx::<Silent>::none().note(Toast::InVault(scan_key_title(fp)))
-            }
+            Own::Put(fp, Ok(())) => FlowFx::<Silent>::none().note(Toast::InVault(fp)),
             Own::Put(_, Err(_)) => FlowFx::<Silent>::none().note(Toast::NoVault),
             Own::Added(done) => {
                 self.adding = false;

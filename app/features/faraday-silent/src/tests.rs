@@ -194,7 +194,7 @@ fn session_change(change: faraday_kernel::ChangeFor<crate::Msg>) -> session::Cha
     }
 }
 
-/// Invariant: A key that waits for its backup shows no address and gives no label, record file or scan key; the page says it waits.
+/// Invariant: A key that waits for its backup shows no address and gives no label, record file, scan key or wallet.
 /// Regression: The page of a key held for its backup gave its address, which a person could receive on before the backup was written.
 /// Owner: app
 #[test]
@@ -206,12 +206,17 @@ fn a_key_that_waits_for_its_backup_gives_no_address() {
     let shown = state.inner().shown().expect("shown");
     assert!(shown.held);
     assert!(shown.address.is_none());
-    for press in [Press::LabelUp, Press::Record, Press::AddWallet] {
+    for press in [
+        Press::LabelUp,
+        Press::Record,
+        Press::ScanVault,
+        Press::AddWallet,
+    ] {
         assert!(refused(&state, &view, press));
     }
 }
 
-/// Invariant: A wallet whose key is not loaded shows its own address, marked unchecked, with no label, scan key or record file offered.
+/// Invariant: A wallet whose key is not loaded shows its own address, checked as unchecked, with no label, scan key or record file offered.
 /// Regression: A wallet record with no key loaded was shown as checked, or without its address.
 /// Owner: app
 #[test]
@@ -228,7 +233,7 @@ fn a_wallet_whose_key_is_not_loaded_is_shown_unchecked() {
     assert_eq!(shown.check, Some(RecordCheck::Unchecked));
     assert!(shown.address.as_ref().is_some_and(|a| a.starts_with("sp1")));
     assert!(!shown.keyed);
-    for press in [Press::LabelUp, Press::Record] {
+    for press in [Press::LabelUp, Press::Record, Press::ScanVault] {
         assert!(refused(&state, &view, press));
     }
 }
@@ -263,7 +268,7 @@ fn a_key_is_chosen_by_its_fingerprint() {
     );
 }
 
-/// Invariant: The record file goes to the Outbox as `silent-<fingerprint>.txt`, as a file anyone may read, holding the record, and the person is told it waits for the stick.
+/// Invariant: The record file goes to the Outbox as `silent-<fingerprint>.txt`, as a file anyone may read, holding the record, and one note is told when the Outbox has taken it.
 /// Regression: The record file went out without a name `main` gave it, or without a word that it was written.
 /// Owner: app
 #[test]
@@ -293,6 +298,22 @@ fn the_record_file_goes_to_the_outbox_and_the_person_is_told() {
     )))));
     let fx = seen(Silent::update(&mut state, msg, &cx));
     assert_eq!(fx.notes.len(), 1);
+}
+
+/// The label count the record file of the page states.
+fn recorded_labels(state: &mut crate::State, view: &TestView) -> u32 {
+    let cx = view.ctx();
+    let mut fx = seen(Silent::update(
+        state,
+        FlowMsg::Own(Own::Press(Press::Record)),
+        &cx,
+    ));
+    let (any, _) = changed(fx.changes.remove(0));
+    let AnyChange::Session(session::Change::PutOutbox(put)) = any else {
+        panic!("a write to the Outbox");
+    };
+    let text = String::from_utf8(put.bytes.expose().clone()).expect("text");
+    SilentWallet::parse(&text).expect("a record").labels
 }
 
 /// Invariant: Add as a wallet sends the page's record to the session, and a refusal is told as not added and lets the press be made again.
@@ -535,4 +556,125 @@ fn a_lock_empties_the_files_read_for_a_check() {
     assert!(state.holds().any());
     state.at_lock();
     assert!(!state.holds().any());
+}
+
+fn handed_three() -> SilentWallet {
+    SilentWallet {
+        labels: 3,
+        ..record_on_device()
+    }
+}
+
+/// Invariant: A key's page gives the label after the highest its session wallet has handed out, and its record file states that count.
+/// Regression: A wallet from a vault stating 3 labels left the key's page at label 1, which its coordinator already held.
+/// Owner: app
+#[test]
+fn a_key_page_steps_past_the_labels_its_session_wallet_handed_out() {
+    let view = seed_view().with_silent_wallet(handed_three());
+    let mut state = started(&view);
+    pick(&mut state, &view, Press::Key(first_fp(&view)));
+    pick(&mut state, &view, Press::LabelUp);
+    assert_eq!(state.inner().label, 4);
+    assert_eq!(recorded_labels(&mut state, &view), 4);
+}
+
+/// Invariant: Check a payment scans every label handed out, so a payment to label 2 is found when the session's wallet for the key has handed out 3.
+/// Regression: A payment to label 2 showed as paying nothing, since only label 0 was scanned on a key's page.
+/// Owner: app
+#[test]
+fn check_a_payment_finds_a_label_the_session_wallet_handed_out() {
+    let c = test_compute();
+    let mut keys = Keys::on(Network::Mainnet);
+    let seed = test_seeds().into_iter().next().expect("a seed");
+    assert!(keys.add_words(c, seed.words, seed.name, None).is_ok());
+    let address = keys
+        .silent_receiver(c, 0, 0)
+        .and_then(|r| r.address(2))
+        .expect("an address");
+    let paying = faraday_testkit::psbt_paying(&address);
+    let paid = |view: TestView| {
+        let mut state = started(&view);
+        pick(&mut state, &view, Press::Key(first_fp(&view)));
+        check_press(&mut state, &view, tx_file(), &[(tx_file(), paying.clone())]);
+        let v = state.inner().answered.as_ref().expect("an answer");
+        matches!(&v.checked, Some(crate::Checked::Paid(p)) if p.len() == 1 && p[0].label == Some(2))
+    };
+    assert!(!paid(inbox_view()));
+    assert!(paid(inbox_view().with_silent_wallet(handed_three())));
+}
+
+/// Invariant: Opening a wallet's page keeps the count of labels the page already handed out.
+/// Regression: Opening the wallet's page set the count to the record's, so the next "+" handed out a label twice.
+/// Owner: app
+#[test]
+fn opening_a_wallets_page_keeps_the_count() {
+    let view = seed_view().with_silent_wallet(record_on_device());
+    let mut state = started(&view);
+    pick(&mut state, &view, Press::Key(first_fp(&view)));
+    for _ in 0..3 {
+        pick(&mut state, &view, Press::LabelUp);
+    }
+    assert_eq!(state.inner().labels, 3);
+    let cx = view.ctx();
+    let _ = Silent::update(
+        &mut state,
+        FlowMsg::Own(Own::Wallet(WalletId::minted(0))),
+        &cx,
+    );
+    assert_eq!(state.inner().labels, 3);
+    pick(&mut state, &view, Press::LabelUp);
+    assert_eq!(state.inner().label, 4);
+}
+
+/// Invariant: A record no loaded key checks gives its address only at no label, never the unlabelled address under a label.
+/// Regression: A wallet's page whose key was unloaded at label 2 showed the unlabelled address under "Label 2".
+/// Owner: app
+#[test]
+fn an_unchecked_record_gives_no_address_under_a_label() {
+    let keyed = seed_view().with_silent_wallet(record_on_device());
+    let mut state = started(&keyed);
+    let cx = keyed.ctx();
+    let _ = Silent::update(
+        &mut state,
+        FlowMsg::Own(Own::Wallet(WalletId::minted(0))),
+        &cx,
+    );
+    pick(&mut state, &keyed, Press::LabelUp);
+    pick(&mut state, &keyed, Press::LabelUp);
+    assert_eq!(state.inner().label, 2);
+    // The key is unloaded: the same wallet, checked against no key.
+    let bare = TestView::device().with_silent_wallet(record_on_device());
+    pick(&mut state, &bare, Press::LabelDown);
+    let shown = state.inner().shown().expect("shown");
+    assert_eq!(state.inner().label, 1);
+    assert_eq!(shown.check, Some(RecordCheck::Unchecked));
+    assert!(shown.address.is_none());
+}
+
+/// Invariant: Choosing another key starts from that key's own label count, and its record file states only the labels it handed out.
+/// Regression: The first key's labels were kept, so the second key's record stated labels it never handed out.
+/// Owner: app
+#[test]
+fn another_key_starts_from_its_own_label_count() {
+    let mut seeds = test_seeds().into_iter();
+    let view = TestView::device()
+        .with_key(seeds.next().expect("a seed"))
+        .with_key(seeds.next().expect("a seed"));
+    let second = view
+        .ctx()
+        .view
+        .session
+        .keys()
+        .info(1)
+        .expect("a key")
+        .fingerprint;
+    let mut state = started(&view);
+    pick(&mut state, &view, Press::Key(first_fp(&view)));
+    for _ in 0..3 {
+        pick(&mut state, &view, Press::LabelUp);
+    }
+    pick(&mut state, &view, Press::Key(second));
+    assert_eq!(recorded_labels(&mut state, &view), 0);
+    pick(&mut state, &view, Press::LabelUp);
+    assert_eq!(state.inner().label, 1);
 }

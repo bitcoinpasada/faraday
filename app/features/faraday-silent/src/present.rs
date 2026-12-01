@@ -69,7 +69,10 @@ impl Worded for Toast {
         let s = show.strings();
         match self {
             Toast::NoVault => Line::Fixed(s.silent_no_vault_open),
-            Toast::InVault(title) => Line::Filled(Text::fill(s.silent_is_in_the_vault, &[title])),
+            Toast::InVault(fp) => {
+                let title = Text::fill(s.silent_silent_payments_scan, &[&*fp_text(*fp)]);
+                Line::Filled(Text::fill(s.silent_is_in_the_vault, &[&*title]))
+            }
             Toast::Added => Line::Fixed(s.silent_added_to_your),
             Toast::NotATransaction => Line::Fixed(s.silent_not_a_transaction),
             Toast::NotAdded(why) => Line::Filled(refusal_words(s, why)),

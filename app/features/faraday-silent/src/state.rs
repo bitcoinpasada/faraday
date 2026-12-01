@@ -33,6 +33,9 @@ pub(crate) struct Shown {
     pub(crate) keyed: bool,
     /// The key waits for its backup.
     pub(crate) held: bool,
+    /// The most labels the record (a wallet's page) or the session's silent wallet for the key
+    /// (a key's page) has handed out.
+    pub(crate) handed: u32,
 }
 
 /// The transaction files being read for a check: the one chosen and every other the Inbox holds
@@ -117,12 +120,4 @@ pub(crate) fn fp_text(fp: Fingerprint) -> Text {
         out.push_str(&format!("{byte:02x}"));
     }
     out
-}
-
-/// The title of the scan key's note, "Silent payments scan key \u{b7} <fingerprint>": the note's
-/// first line, content of a record as a file's name is, so formed in `update`, which names no
-/// strings. It is worded only here: the toast that tells the key is in the vault carries this
-/// text as it was written (`Toast::InVault`), so the note and the toast cannot drift.
-pub(crate) fn scan_key_title(fp: Fingerprint) -> Text {
-    Text::fill("Silent payments scan key \u{b7} {}", &[&fp_text(fp)])
 }
