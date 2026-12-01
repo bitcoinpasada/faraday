@@ -2,7 +2,7 @@
 //! strings file's words, where it is shown.
 
 use faraday_port::Text;
-use faraday_strings::EN;
+use faraday_strings::Strings;
 
 use crate::review::Stop;
 
@@ -32,18 +32,18 @@ pub enum Problem {
 impl Problem {
     /// Said in the strings file's words.
     #[must_use]
-    pub fn words(&self) -> Text {
+    pub fn words(&self, s: &'static Strings) -> Text {
         match self {
             Problem::FinishFirst(place) => {
-                Text::fill(EN.primary_finish_step, &[&Text::num(*place as u64)])
+                Text::fill(s.primary_finish_step, &[&Text::num(*place as u64)])
             }
-            Problem::Stopped(stop) => Text::of(stop.words()),
-            Problem::BackupFirst(fps) => Text::fill(EN.sign_here_backup_first, &[&fps.join(", ")]),
-            Problem::V2NotWritten => Text::of(EN.spend_v2_not_written),
-            Problem::NoRandomness => Text::of(EN.no_randomness),
-            Problem::NoSigningKey => Text::of(EN.wallet_no_signing_key),
-            Problem::NothingFrom(name) => Text::fill(EN.collect_has_nothing, &[name.as_str()]),
-            Problem::Refused(cause) => cause.words(),
+            Problem::Stopped(stop) => Text::of(stop.words(s)),
+            Problem::BackupFirst(fps) => Text::fill(s.sign_here_backup_first, &[&fps.join(", ")]),
+            Problem::V2NotWritten => Text::of(s.spend_v2_not_written),
+            Problem::NoRandomness => Text::of(s.no_randomness),
+            Problem::NoSigningKey => Text::of(s.wallet_no_signing_key),
+            Problem::NothingFrom(name) => Text::fill(s.collect_has_nothing, &[name.as_str()]),
+            Problem::Refused(cause) => cause.words(s),
             Problem::Signing(t) => Text::of(t.as_str()),
         }
     }
@@ -104,10 +104,10 @@ pub enum NotOpened {
 
 impl NotOpened {
     #[must_use]
-    pub fn words(self) -> &'static str {
+    pub fn words(self, s: &'static Strings) -> &'static str {
         match self {
-            NotOpened::NotAPsbt => EN.start_spend_not_a_psbt,
-            NotOpened::SilentPayments => EN.start_spend_silent_payments,
+            NotOpened::NotAPsbt => s.start_spend_not_a_psbt,
+            NotOpened::SilentPayments => s.start_spend_silent_payments,
         }
     }
 }

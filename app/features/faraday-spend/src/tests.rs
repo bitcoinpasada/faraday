@@ -100,7 +100,7 @@ fn a_file_for_another_transaction_is_refused() {
         open.work
             .error
             .as_ref()
-            .is_some_and(|e| e.words().contains("other.psbt"))
+            .is_some_and(|e| e.words(&EN).contains("other.psbt"))
     );
     assert!(open.work.spend.collected.is_empty());
 }
@@ -116,7 +116,7 @@ fn an_unsigned_spend_is_not_finished() {
     let open = s.open.as_mut().expect("opened");
     let why = open.work.spend.finish().expect_err("not finished");
     assert_eq!(why, Cause::NotEnoughSignatures);
-    assert_eq!(why.words().as_str(), EN.wallet_not_enough_signatures);
+    assert_eq!(why.words(&EN).as_str(), EN.wallet_not_enough_signatures);
     assert!(open.work.spend.finished.is_none());
 }
 

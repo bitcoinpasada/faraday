@@ -2,7 +2,7 @@
 //! which warnings stop signing with no way past.
 
 use faraday_psbt::{Inspection, Level, Warning, WarningKind as K};
-use faraday_strings::EN;
+use faraday_strings::Strings;
 
 /// Why Review does not go on.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -21,12 +21,12 @@ pub enum Stop {
 impl Stop {
     /// Said in the strings file's words.
     #[must_use]
-    pub fn words(self) -> &'static str {
+    pub fn words(self, s: &'static Strings) -> &'static str {
         match self {
-            Stop::Timelock => EN.step_review_timelock,
-            Stop::Register => EN.step_review_register,
-            Stop::Refused => EN.step_review_refused,
-            Stop::HoldFirst => EN.step_review_hold_first,
+            Stop::Timelock => s.step_review_timelock,
+            Stop::Register => s.step_review_register,
+            Stop::Refused => s.step_review_refused,
+            Stop::HoldFirst => s.step_review_hold_first,
         }
     }
 }
