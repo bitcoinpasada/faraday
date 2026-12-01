@@ -850,6 +850,30 @@ fn a_closed_or_locked_sheet_leaves_no_secret_in_the_composite() {
     assert!(secret_presses(&state, &cx).is_empty());
 }
 
+/// Invariant: Leaving the page that offered a secret closes the Secret out sheet and leaves nothing of the secret in the device composite.
+/// Regression: The sheet and its secret stayed up over the next page after the page that sent it was left.
+/// Owner: app
+#[test]
+fn leaving_the_page_closes_the_secret_sheet() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Device::start(&mut Carried::empty(), &cx).0;
+    let _ = settle(
+        &mut state,
+        Msg::Secrets(faraday_secrets::Msg::Offer(secret_sheet_offer())),
+        &cx,
+    );
+    assert!(state.secrets().out().is_some());
+    let _ = seen(Device::notice(
+        &mut state,
+        &faraday_kernel::Notice::Left,
+        &cx,
+    ));
+    assert!(state.secrets().out().is_none() && state.secrets().plain().is_none());
+    assert!(!AtLock::holds(&state).typed);
+    assert!(secret_presses(&state, &cx).is_empty());
+}
+
 /// Invariant: A press on the Secret out sheet while none is open does nothing: no answer is set, nothing is sent to the session and no sheet comes up.
 /// Regression: A stale press (the sheet put away as it was pressed) set the part's no-vault answer or sent a save with nothing on the sheet.
 /// Owner: app

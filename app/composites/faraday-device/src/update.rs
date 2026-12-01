@@ -223,6 +223,8 @@ impl Feature for Device {
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         if matches!(notice, Notice::Left) {
             state.waiting.left();
+            // The sheet belongs to the page that offered the secret: that page left, it closes.
+            <faraday_secrets::State as AtLock>::at_lock(&mut state.secrets);
         }
         <Home as Feature>::notice(&mut state.home, notice, cx)
             .lift(Msg::Home, home_out)
