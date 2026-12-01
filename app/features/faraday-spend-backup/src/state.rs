@@ -1,7 +1,12 @@
 use faraday_bip::keys::Fingerprint;
+use faraday_bip::keys::Network;
+use faraday_bip::policy::WalletPolicy;
+use faraday_crypto::work::Compute;
 use faraday_kernel::session::WalletSource;
-use faraday_kernel::{AtLock, Flow, WalletId};
+use faraday_kernel::{AtLock, Flow, Public, WalletId};
+use faraday_text::Text;
 
+use crate::around::Around;
 use crate::guess::{Guess, GuessWay, Stepped};
 use crate::tab::{Came, From, Open, Page, Question, Route};
 use crate::update::Refusal;
@@ -68,6 +73,36 @@ pub struct SpendBackup {
     /// The wallet was worked out from seeds alone.
     #[lock(public)]
     guess: Option<Guess>,
+    /// The addresses Check the money lists: public, worked out when the wallet or the count
+    /// changes.
+    #[lock(public)]
+    lines: Option<Lines>,
+}
+
+/// The addresses of one wallet, receive and change, in order.
+#[derive(Public, Default)]
+pub struct Lines {
+    wallet: Option<WalletId>,
+    receive: Vec<Text>,
+    change: Vec<Text>,
+}
+
+impl Lines {
+    /// The first receive address, where addresses are listed.
+    #[must_use]
+    pub fn first_receive(lines: Option<&Lines>) -> Option<&Text> {
+        lines?.receive.first()
+    }
+
+    #[must_use]
+    pub fn receive(&self) -> &[Text] {
+        &self.receive
+    }
+
+    #[must_use]
+    pub fn change(&self) -> &[Text] {
+        &self.change
+    }
 }
 
 /// The state of the flow: the kernel's part and the flow's own.
@@ -117,6 +152,7 @@ impl SpendBackup {
             everything: false,
             no_description: false,
             guess: None,
+            lines: None,
         }
     }
 
@@ -320,10 +356,10 @@ impl SpendBackup {
     }
 
     /// The wallet to spend from when the session says which: the only one, or the one a PSBT
-    /// waiting in Files spends from. Never when one is chosen.
+    /// waiting in Files spends from. Never when one is chosen and still in the session's list `wallets`.
     #[must_use]
     pub fn only(&self, wallets: &[WalletId], by_psbt: Option<WalletId>) -> Option<WalletId> {
-        if self.wallet.is_some() {
+        if self.wallet.is_some_and(|w| wallets.contains(&w)) {
             return None;
         }
         match wallets {
@@ -365,7 +401,12 @@ impl SpendBackup {
     /// No money shows on the way tried.
     pub fn no_money(&mut self) -> Option<Stepped> {
         self.error = None;
-        self.guess.as_mut().map(Guess::no_money)
+        let stepped = self.guess.as_mut().map(Guess::no_money);
+        if matches!(stepped, Some(Stepped::Way(_))) {
+            self.addresses = 0;
+            self.closed[Page::Check.code()] = false;
+        }
+        stepped
     }
 
     /// The guess goes on to way `at`; the addresses and the money check start again.
@@ -544,6 +585,109 @@ impl SpendBackup {
         if let Some(g) = self.guess.as_mut() {
             g.hold_at(before);
         }
+    }
+
+    /// The page open: the one named, or where the spend's steps stand, Bring; with none open, the
+    /// first the tab lists.
+    #[must_use]
+    pub fn open_page(&self) -> Page {
+        match self.open {
+            Some(Open::Page(p)) => p,
+            Some(Open::Spend) => self.bring_page(),
+            None => self.pages().first().copied().unwrap_or(Page::Away),
+        }
+    }
+
+    /// The first page after `from` that is not done (any, with none given); with every page done,
+    /// the last, Put everything away. The spend's own steps (`faraday-spend`) lie between the
+    /// pages and the last one and are not this crate's.
+    fn first_open(&self, from: Option<Page>, a: &Around) -> Open {
+        let next = self.pages().into_iter().find(|p| {
+            from.is_none_or(|f| p.code() > f.code())
+                && !self.page_done(*p, a.ready, a.checked, a.spend)
+        });
+        Open::Page(next.unwrap_or(Page::Away))
+    }
+
+    /// The page after `from` opens (`main`'s `spend_backup_advance`).
+    pub fn advance(&mut self, from: Page, a: &Around) {
+        self.open = Some(self.first_open(Some(from), a));
+    }
+
+    /// Keeps the open card one that can be reached: no page past What do you have? without a
+    /// wallet, and no spend step without a spend; the wallet's card gives way when the wallet is
+    /// gone, and a guess goes with its wallet (`main`'s `spend_backup_settle_cards`).
+    pub fn settle_cards(&mut self, a: &Around) {
+        if self.from_card && !a.ready {
+            self.from_card = false;
+        }
+        if self.guess.is_some() && !a.guessed {
+            self.guess = None;
+        }
+        let open = match self.open {
+            Some(Open::Page(Page::Safe)) => Some(Open::Page(Page::Holding)),
+            Some(Open::Page(p))
+                if p.code() > Page::Holding.code() && p != Page::Away && !a.ready =>
+            {
+                Some(Open::Page(Page::Holding))
+            }
+            Some(Open::Spend) if !a.spend => Some(Open::Page(if a.ready {
+                self.bring_page()
+            } else {
+                Page::Holding
+            })),
+            o => o,
+        };
+        self.open = open.or_else(|| Some(self.first_open(None, a)));
+    }
+
+    /// The wallet chosen is gone from the session.
+    pub fn drop_wallet(&mut self) {
+        self.wallet = None;
+    }
+
+    /// Done with the open page: closed, and the next one that is not done opens.
+    pub fn next(&mut self, a: &Around) {
+        self.error = None;
+        let page = self.open_page();
+        self.close(page);
+        self.advance(page, a);
+    }
+
+    /// The addresses listed for the wallet chosen.
+    #[must_use]
+    pub fn lines(&self) -> Option<&Lines> {
+        self.lines.as_ref()
+    }
+
+    /// Costs an address derivation for each one new. The addresses Check the money lists, three
+    /// on each chain and five more a press: kept while the wallet and the count stand, extended
+    /// for a count that grew, worked out again for another wallet.
+    pub fn list(&mut self, c: &Compute, wallet: Option<(WalletId, &WalletPolicy, Network)>) {
+        let Some((id, policy, network)) = wallet else {
+            self.lines = None;
+            return;
+        };
+        let want = (3 + self.addresses) as usize;
+        let mut lines = match self.lines.take() {
+            Some(l) if l.wallet == Some(id) => l,
+            _ => Lines {
+                wallet: Some(id),
+                ..Lines::default()
+            },
+        };
+        for (change, list) in [(false, &mut lines.receive), (true, &mut lines.change)] {
+            while list.len() < want {
+                let Ok(index) = u32::try_from(list.len()) else {
+                    break;
+                };
+                match policy.address_at(c, network, change, index) {
+                    Ok(address) => list.push(Text::of(&address.to_string())),
+                    Err(_) => break,
+                }
+            }
+        }
+        self.lines = Some(lines);
     }
 
     /// The tab is opened from Home or Wallets: Back goes there.

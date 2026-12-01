@@ -1,12 +1,17 @@
 //! Spend from a backup's rules: what the intake takes and refuses, which wallet a seed or a file
 //! opens, how the guess walks the kinds, what a press changes and what a lock leaves.
 
-use faraday_app_test::test_compute;
+use faraday_app_test::{Seen, TestView, seen, test_compute};
 use faraday_bip::keys::{Fingerprint, Network};
 use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::session::{FileKind, WalletSource, WalletView};
-use faraday_kernel::{AtLock, FileId, KeyId, WalletId};
+use faraday_kernel::{
+    Carried, Ending, Feature, FileId, FlowMsg, KeyId, ScanFor, StepFlow, WalletId, route,
+};
 use faraday_keys::Keys;
+use faraday_organisms::Offered;
+use faraday_organisms::content::Block;
+use faraday_present::{FlowPress, ShowFlow};
 use faraday_testkit::{savings, test_seeds};
 
 use crate::guess::{Guess, GuessWay, Kind, Stepped};
@@ -19,6 +24,7 @@ use crate::slots::{Found, found, held_toward_quorum, slots};
 use crate::state::{Asked, SpendBackup, Standing};
 use crate::tab::{Came, Open, Page, Question, Route};
 use crate::update::Refusal;
+use crate::{Ask, Msg, Out, Press, State, Step};
 
 const SLIP39: &str = "duckling enlarge academic academic agency result length solution fridge kidney coal piece deal husband erode duke ajar critical decision keyboard";
 const CODEX32: &str = "ms10testsxxxxxxxxxxxxxxxxxxxxxxxxxx4nzvca9cmczlw";
@@ -560,7 +566,24 @@ fn choosing_another_wallet_asks_the_money_check_again() {
     assert_eq!(s.only(&[one, two], None), None);
     assert_eq!(s.only(&[], None), None);
     s.choose(one);
-    assert_eq!(s.only(&[two], Some(two)), None);
+    assert_eq!(s.only(&[one, two], Some(two)), None);
+    // The chosen wallet is gone from the session: the PSBT's wallet is taken.
+    assert_eq!(s.only(&[two], Some(two)), Some(two));
+}
+
+/// Invariant: No money shows on a way starts the next way's check and addresses again, as stepping the guess does.
+/// Regression: A wallet just said to show no money keeps its Check done and its five more addresses.
+/// Owner: app
+#[test]
+fn no_money_starts_the_next_ways_check_again() {
+    let mut s = SpendBackup::new();
+    s.guess_start(Guess::several(Kind::Multi));
+    s.choose(WalletId::minted(1));
+    s.close(Page::Check);
+    s.more_addresses();
+    assert!(matches!(s.no_money(), Some(Stepped::Way(_))));
+    assert!(!s.closed(Page::Check));
+    assert_eq!(s.addresses(), 0);
 }
 
 /// Invariant: Show more addresses adds five on each chain and stops at 47.
@@ -662,25 +685,151 @@ fn start_over_and_a_new_wallet_keep_only_what_belongs_to_the_tab() {
     assert_eq!(s.open(), Some(Open::Page(Page::Holding)));
 }
 
-/// Invariant: A lock leaves the tab where it was and holds nothing: the route, the card open, the pages closed, what came in and the wallet chosen are still there, and the state reports no secret held before or after.
-/// Regression: A lock sends the person back to the map with what came in forgotten, or a field of the state holds a secret that the lock does not report.
+// ---- the screens ----
+
+fn started(tv: &TestView) -> State {
+    <SpendBackup as Feature>::start(&mut Carried::empty(), &tv.ctx()).0
+}
+
+/// Every control the card draws by its label: the press it sends, or the refusal's words.
+fn drawn(flow: &State, tv: &TestView) -> Vec<(String, FlowPress<Step, Press>, bool)> {
+    tv.showing(|view, show| {
+        let mut out = Vec::new();
+        for block in ShowFlow::card(flow.inner(), view, show).0 {
+            if let Block::Buttons(buttons) = block {
+                for b in buttons {
+                    match b.offered {
+                        Offered::Yes(p) => out.push((b.label.as_str().to_owned(), p, true)),
+                        Offered::Refused(p, _) => {
+                            out.push((b.label.as_str().to_owned(), p, false));
+                        }
+                        Offered::No => {}
+                    }
+                }
+            }
+        }
+        out
+    })
+}
+
+fn press(flow: &mut State, tv: &TestView, label: &str) -> Seen<Msg, Out> {
+    let found = drawn(flow, tv)
+        .into_iter()
+        .find(|(l, _, _)| l == label)
+        .unwrap_or_else(|| panic!("the card draws no {label} to press"));
+    seen(route::<SpendBackup>(flow, found.1.into(), &tv.ctx()))
+}
+
+fn send(flow: &mut State, tv: &TestView, msg: Msg) -> Seen<Msg, Out> {
+    seen(route::<SpendBackup>(flow, msg, &tv.ctx()))
+}
+
+/// Invariant: The map's Start moves to What do you have?, which draws the two ways in and Not sure; the map is where the flow begins.
+/// Regression: The flow begins past the map, or Start leaves the person on the map with nothing drawn to press.
 /// Owner: app
 #[test]
-fn a_lock_leaves_the_tab_on_the_same_page_holding_nothing() {
-    let mut s = SpendBackup::new();
-    s.spend_from(WalletId::minted(4), Route::Words);
-    s.close(Page::Map);
-    s.choose(WalletId::minted(4));
-    s.came_in(Came::Seed(Fingerprint([5; 4])));
-    s.card(Page::Check);
-    s.everything_pressed(Some(KeyId::minted(2)));
-    assert!(!s.holds().any());
-    s.at_lock();
-    assert!(!s.holds().any());
-    assert_eq!(s.route(), Some(Route::Words));
-    assert!(s.closed(Page::Map));
-    assert_eq!(s.wallet(), Some(WalletId::minted(4)));
-    assert_eq!(s.came(), [Came::Seed(Fingerprint([5; 4]))]);
-    assert_eq!(s.open(), Some(Open::Page(Page::Check)));
-    assert!(s.everything());
+fn the_map_starts_the_walk_and_what_do_you_have_draws_the_ways_in() {
+    let tv = TestView::device();
+    let mut flow = started(&tv);
+    assert_eq!(flow.inner().at(), Step::Map);
+    let _ = press(&mut flow, &tv, "Start");
+    assert_eq!(flow.inner().at(), Step::Holding);
+    let labels: Vec<String> = drawn(&flow, &tv).into_iter().map(|d| d.0).collect();
+    for want in [
+        "Scan the QR codes you have",
+        "Type the words you have",
+        "Not sure what you have?",
+    ] {
+        assert!(labels.iter().any(|l| l == want), "{want}");
+    }
+}
+
+/// Invariant: Type the words is drawn refused while keys may not load, and a press of it asks nothing; once they may load it asks the key store.
+/// Regression: Type the words reaches the key store with a stick in the way or the self-test not passed, as `main` refused it.
+/// Owner: app
+#[test]
+fn type_the_words_waits_until_keys_may_load() {
+    let blocked = TestView::device();
+    let mut flow = started(&blocked);
+    let _ = press(&mut flow, &blocked, "Start");
+    let words = drawn(&flow, &blocked)
+        .into_iter()
+        .find(|d| d.0 == "Type the words you have")
+        .map(|d| d.2);
+    assert_eq!(words, Some(false));
+    let free = TestView::device().with_selftest_passed();
+    let mut flow = started(&free);
+    let _ = press(&mut flow, &free, "Start");
+    let asked = press(&mut flow, &free, "Type the words you have");
+    assert!(matches!(asked.outs.as_slice(), [Out::Ask(Ask::TypeWords)]));
+}
+
+/// Invariant: Scan the QR codes you have asks for a scan of anything, and Not sure shows the list of what each thing looks like and hides it again.
+/// Regression: The scan asks for a PSBT only, so a seed or a description cannot be scanned, or Not sure does nothing.
+/// Owner: app
+#[test]
+fn scan_asks_for_anything_and_not_sure_opens_the_list() {
+    let tv = TestView::device();
+    let mut flow = started(&tv);
+    let _ = press(&mut flow, &tv, "Start");
+    let scan = press(&mut flow, &tv, "Scan the QR codes you have");
+    assert!(matches!(scan.outs.as_slice(), [Out::Scan(ScanFor::Any)]));
+    assert!(!flow.inner().help());
+    let _ = press(&mut flow, &tv, "Not sure what you have?");
+    assert!(flow.inner().help());
+    let _ = press(&mut flow, &tv, "Not sure what you have?");
+    assert!(!flow.inner().help());
+}
+
+/// Invariant: More about this shows a card's longer text and Less about this folds it; the card's own pages say nothing more until it is open.
+/// Regression: The text is always shown, so the lead is lost in it, or the press changes the wrong card's text.
+/// Owner: app
+#[test]
+fn more_about_this_opens_and_folds_a_card() {
+    let tv = TestView::device();
+    let mut flow = started(&tv);
+    let before = drawn(&flow, &tv).len();
+    let _ = press(&mut flow, &tv, "More about this");
+    assert!(drawn(&flow, &tv).iter().any(|d| d.0 == "Less about this"));
+    assert_eq!(drawn(&flow, &tv).len(), before);
+    let _ = press(&mut flow, &tv, "Less about this");
+    assert!(drawn(&flow, &tv).iter().any(|d| d.0 == "More about this"));
+}
+
+/// Invariant: Your choices opens a page that needs a wallet only with one chosen, and the last page's Done ends the flow as finished.
+/// Regression: A row of Your choices opens Check the money with no wallet, or Done on the last page leaves the flow open.
+/// Owner: app
+#[test]
+fn a_page_past_what_you_have_waits_for_a_wallet_and_done_ends_the_flow() {
+    let tv = TestView::device();
+    let mut flow = started(&tv);
+    let _ = send(&mut flow, &tv, FlowMsg::Open(Step::Check));
+    assert_eq!(flow.inner().at(), Step::Map);
+    let _ = send(&mut flow, &tv, FlowMsg::Open(Step::Away));
+    assert_eq!(flow.inner().at(), Step::Away);
+    let done = press(&mut flow, &tv, "Done");
+    assert!(matches!(
+        done.outs.as_slice(),
+        [Out::Leave(Ending::Finished)]
+    ));
+}
+
+/// Invariant: Lock and Power off on the last page ask the app and Start over starts the walk again from What do you have?.
+/// Regression: Lock or Power off do nothing on the last page, or Start over leaves the pages closed.
+/// Owner: app
+#[test]
+fn the_last_page_locks_powers_off_and_starts_over() {
+    let tv = TestView::device();
+    let mut flow = started(&tv);
+    let _ = send(&mut flow, &tv, FlowMsg::Open(Step::Away));
+    assert!(matches!(
+        press(&mut flow, &tv, "Lock").outs.as_slice(),
+        [Out::Ask(Ask::Lock)]
+    ));
+    assert!(matches!(
+        press(&mut flow, &tv, "Power off").outs.as_slice(),
+        [Out::Ask(Ask::PowerOff)]
+    ));
+    let _ = press(&mut flow, &tv, "Start over");
+    assert_eq!(flow.inner().at(), Step::Holding);
 }

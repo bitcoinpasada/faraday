@@ -6,6 +6,7 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+mod around;
 mod guess;
 mod intake;
 mod model;
@@ -21,6 +22,7 @@ mod update;
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
+pub use around::{Around, strays};
 pub use guess::{Guess, GuessWay, Kind, MULTI_ORDER, SINGLE, Stepped};
 pub use intake::{
     Arrived, AutoOpen, FileTaken, PartForm, PartRead, PsbtArrival, SeedRead, UnderWay, WalletFile,
@@ -28,11 +30,11 @@ pub use intake::{
     seed_fingerprint, seed_read,
 };
 pub use model::Model;
-pub use msg::{Msg, Out, Own, Press};
+pub use msg::{Ask, Msg, Out, Own, Press};
 pub use slots::{Found, Slot, found, held_toward_quorum, slots};
-pub use state::{Asked, SpendBackup, Standing, State};
+pub use state::{Asked, Lines, SpendBackup, Standing, State};
 pub use tab::{Came, From, Open, Page, Question, Route};
-pub use update::{Answer, Refusal, Step};
+pub use update::{Answer, Refusal, Step, needed};
 
 pub const JOBS: &[JobKind] = &[];
 pub const CARRY: &[CarryName] = &[];

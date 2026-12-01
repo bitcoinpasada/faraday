@@ -1,12 +1,60 @@
+use faraday_kernel::session::{self, WalletView};
+use faraday_kernel::shared::Changed;
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Public, StepFlow, Steps, View, Width,
 };
 
-use crate::{Out, Own, SpendBackup};
+use crate::around::Around;
+use crate::slots::{held_toward_quorum, slots};
+use crate::tab::{Open, Page};
+use crate::{Ask, GuessWay, Out, Own, SpendBackup, Stepped};
 
-/// The flow's steps, in order.
+/// The flow's steps, in order: the tab's pages (`main`'s `page`), Starting from the stick being
+/// What do you have?'s own lead. The spend's own steps lie between Bring and Away and are
+/// `faraday-spend`'s.
 #[derive(Public, Copy, PartialEq, Eq)]
-pub enum Step {}
+pub enum Step {
+    /// How to spend bitcoin: the map.
+    Map,
+    /// What do you have?: everything in the envelope comes in here.
+    Holding,
+    /// Check the money is really there.
+    Check,
+    /// Write the payment, online.
+    Write,
+    /// Bring the transaction here.
+    Bring,
+    /// Put everything away.
+    Away,
+}
+
+impl Step {
+    /// The tab's page this step is.
+    #[must_use]
+    pub fn page(self) -> Page {
+        match self {
+            Step::Map => Page::Map,
+            Step::Holding => Page::Holding,
+            Step::Check => Page::Check,
+            Step::Write => Page::Write,
+            Step::Bring => Page::Bring,
+            Step::Away => Page::Away,
+        }
+    }
+
+    /// The step a page is; the stick page is What do you have?'s, as it is on `main`.
+    #[must_use]
+    pub fn of(page: Page) -> Step {
+        match page {
+            Page::Map => Step::Map,
+            Page::Safe | Page::Holding => Step::Holding,
+            Page::Check => Step::Check,
+            Page::Write => Step::Write,
+            Page::Bring => Step::Bring,
+            Page::Away => Step::Away,
+        }
+    }
+}
 
 /// Why a press or a read is refused.
 #[derive(Public, Copy, PartialEq, Eq)]
@@ -18,11 +66,64 @@ pub enum Refusal {
     /// Check the money's passphrase question, Add its passphrase and Again's replace, and this
     /// port refuses it as the seeds piece does.
     KeyNotTaken,
+    /// Keys load only with the self-test passed and no stick in the way: Type the words and Add
+    /// its passphrase wait.
+    KeysMayNotLoad,
 }
 
 /// The value an answered step shows in Your choices.
-#[derive(Public)]
-pub struct Answer;
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Answer {
+    /// The map was read.
+    Stops,
+    /// The wallet is open.
+    Wallet,
+    /// So many things came in.
+    Things(usize),
+    /// The money shows.
+    MoneyShows,
+    /// The wallet is loaded in the wallet app.
+    Loaded,
+    /// The payment is written.
+    Written,
+}
+
+impl SpendBackup {
+    /// The steps listed: the tab's pages, then Put everything away.
+    fn step_list(&self) -> Vec<Step> {
+        let mut list: Vec<Step> = self.pages().into_iter().map(Step::of).collect();
+        list.push(Step::Away);
+        list
+    }
+
+    /// What a press on a card reads of the session.
+    fn around(&self, view: &View<'_>) -> Around {
+        Around::of(self, view)
+    }
+
+    /// The wallet chosen, from the view.
+    fn chosen<'v>(&self, view: &'v View<'_>) -> Option<&'v WalletView> {
+        self.wallet().and_then(|id| view.session.wallet(id))
+    }
+
+    /// Keeps the open card one that can be reached, and the addresses of the wallet chosen.
+    fn settle(&mut self, cx: &Ctx<'_>) {
+        let a = self.around(&cx.view);
+        self.settle_cards(&a);
+        let wallet = self
+            .chosen(&cx.view)
+            .map(|w| (w.id, w.policy.clone(), w.network));
+        self.list(cx.compute, wallet.as_ref().map(|(id, p, n)| (*id, p, *n)));
+    }
+
+    /// What the guess asks of the wallets: the wallet made again as the next way.
+    fn remake(&self, stepped: Option<Stepped>) -> FlowFx<SpendBackup> {
+        match stepped {
+            Some(Stepped::Way(way)) => FlowFx::<SpendBackup>::none().out(Out::Remake(way)),
+            Some(Stepped::Done | Stepped::Asking) | None => FlowFx::<SpendBackup>::none(),
+        }
+    }
+}
 
 impl StepFlow for SpendBackup {
     type Step = Step;
@@ -32,66 +133,268 @@ impl StepFlow for SpendBackup {
     type Answer = Answer;
 
     fn steps(&self) -> Steps<Step> {
-        todo!()
+        Steps {
+            list: self.step_list(),
+            known: true,
+        }
     }
 
     fn at(&self) -> Step {
-        todo!()
+        let list = self.step_list();
+        let at = Step::of(self.open_page());
+        if list.contains(&at) {
+            at
+        } else {
+            list.first().copied().unwrap_or(Step::Away)
+        }
     }
 
-    fn answer(&self, _s: Step) -> Option<Answer> {
-        todo!()
+    fn answer(&self, s: Step) -> Option<Answer> {
+        let chosen = self.wallet().is_some();
+        match s {
+            Step::Map => self.closed(Page::Map).then_some(Answer::Stops),
+            Step::Holding if chosen => Some(Answer::Wallet),
+            Step::Holding => match self.came().len() {
+                0 => None,
+                n => Some(Answer::Things(n)),
+            },
+            Step::Check if chosen && self.closed(Page::Check) && self.from_card() => {
+                Some(Answer::Loaded)
+            }
+            Step::Check => (chosen && self.closed(Page::Check)).then_some(Answer::MoneyShows),
+            Step::Write => (chosen && self.closed(Page::Write)).then_some(Answer::Written),
+            Step::Bring | Step::Away => None,
+        }
     }
 
     fn back_stop(&self) -> Option<Step> {
-        todo!()
+        None
     }
 
     fn running(&self) -> bool {
-        todo!()
+        false
     }
 
     fn begun(&self) -> bool {
-        todo!()
+        self.route().is_some() || !self.came().is_empty() || self.wallet().is_some()
     }
 
     fn cancel(&self) -> CancelOffer {
-        todo!()
+        CancelOffer::Now
     }
 
-    fn width(&self, _s: Step) -> Width {
-        todo!()
+    fn width(&self, s: Step) -> Width {
+        match s {
+            Step::Check => Width::Wide,
+            Step::Map | Step::Holding | Step::Write | Step::Bring | Step::Away => Width::Column,
+        }
     }
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (SpendBackup, FlowFx<SpendBackup>) {
-        (SpendBackup::new(), FlowFx::<SpendBackup>::none())
+        let mut flow = SpendBackup::new();
+        flow.card(Page::Map);
+        (flow, FlowFx::<SpendBackup>::none())
     }
 
-    fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<SpendBackup>, Refusal> {
-        todo!()
+    /// Done with the open page: the next one that is not done opens. The last page's Done ends
+    /// the flow where it was opened from; What do you have? goes on by choosing a wallet.
+    fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<SpendBackup>, Refusal> {
+        let page = self.open_page();
+        match page {
+            Page::Away => {
+                return Ok(FlowFx::<SpendBackup>::none().out(Out::Leave(Ending::Finished)));
+            }
+            Page::Holding | Page::Safe => return Ok(FlowFx::<SpendBackup>::none()),
+            Page::Map | Page::Check | Page::Write | Page::Bring => {}
+        }
+        let a = self.around(&cx.view);
+        // "Yes, my money shows": this wallet is checked this power-on. "It is loaded" says less.
+        let checked = (page == Page::Check && !self.from_card())
+            .then(|| self.wallet())
+            .flatten()
+            .filter(|_| a.ready);
+        self.next(&a);
+        self.settle(cx);
+        let fx = FlowFx::<SpendBackup>::none();
+        Ok(match checked {
+            Some(id) => fx.out(Out::Checked(id)),
+            None => fx,
+        })
     }
 
     fn back(&mut self) -> Back {
-        todo!()
+        let list = self.step_list();
+        match list.iter().position(|s| *s == self.at()) {
+            Some(i) if i > 0 => {
+                self.card(list[i - 1].page());
+                Back::Stepped
+            }
+            _ => Back::Leave,
+        }
     }
 
-    fn open(&mut self, _s: Step) -> bool {
-        todo!()
+    /// A row of Your choices opens where its page is reachable: What do you have? and the map
+    /// always, the later pages with a wallet chosen.
+    fn open(&mut self, s: Step) -> bool {
+        let reachable = match s {
+            Step::Map | Step::Holding | Step::Away => true,
+            Step::Check | Step::Write | Step::Bring => self.wallet().is_some(),
+        };
+        if reachable && self.step_list().contains(&s) {
+            self.card(s.page());
+        }
+        reachable
     }
 
-    fn own(&mut self, _m: Own, _cx: &Ctx<'_>) -> FlowFx<SpendBackup> {
-        todo!()
+    fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<SpendBackup> {
+        let fx = FlowFx::<SpendBackup>::none();
+        let fx = match m {
+            Own::Begin { from } => {
+                if let Some(w) = cx.view.session.wallet(from) {
+                    let keys = cx.view.session.keys();
+                    let found = slots(w, keys);
+                    let (m, stated) = needed(w);
+                    let here = held_toward_quorum(&found, m, stated) >= m;
+                    self.spend_from(from, SpendBackup::route_of(&w.source, here));
+                    let a = self.around(&cx.view);
+                    self.advance(Page::Holding, &a);
+                }
+                fx
+            }
+            Own::Scan => fx.out(Out::Scan(faraday_kernel::ScanFor::Any)),
+            Own::ScanPsbt => fx.out(Out::Scan(faraday_kernel::ScanFor::Psbt)),
+            Own::PowerOff => fx.out(Out::Ask(Ask::PowerOff)),
+            Own::TypeWords => fx.out(Out::Ask(Ask::TypeWords)),
+            Own::Unsure => {
+                self.unsure();
+                fx
+            }
+            Own::Everything => {
+                // The session's view holds no handle for a key by its fingerprint.
+                let key = None;
+                self.everything_pressed(key);
+                fx.out(Out::Remake(GuessWay {
+                    kind: crate::Kind::NativeSegwit,
+                    passphrase: false,
+                }))
+            }
+            Own::NoDescription => {
+                self.no_description_pressed();
+                fx
+            }
+            Own::StrayPass(fp) => {
+                let _ = self.stray_pass();
+                fx.out(Out::Ask(Ask::Passphrase(fp)))
+            }
+            Own::NoMoney => {
+                let stepped = self.no_money();
+                self.remake(stepped)
+            }
+            Own::Passphrase(yes) => match self.passphrase(yes) {
+                Ok(stepped) => self.remake(stepped),
+                Err(_) => fx.out(Out::Ask(Ask::GuessPassphrase)),
+            },
+            Own::Again(scan) => match self.again(scan) {
+                Ok(()) => fx.out(Out::Scan(faraday_kernel::ScanFor::Any)),
+                Err(_) => fx,
+            },
+            Own::More(bit) => {
+                self.toggle_more(bit);
+                fx
+            }
+            Own::MoreAddresses => {
+                self.more_addresses();
+                fx
+            }
+            Own::Choose(id) => {
+                if cx.view.session.wallet(id).is_some() {
+                    self.choose(id);
+                    if SpendBackup::open(self) == Some(Open::Page(Page::Holding)) {
+                        let a = self.around(&cx.view);
+                        self.advance(Page::Holding, &a);
+                    }
+                }
+                fx
+            }
+            Own::UseFile(file) => fx.out(Out::UseFile(file)),
+            Own::Rebuild => fx.out(Out::Rebuild),
+            Own::UsePsbt(file) => fx.out(Out::UsePsbt(file)),
+            Own::Stick => fx.out(Out::Ask(Ask::Stick)),
+            Own::Lock => fx.out(Out::Ask(Ask::Lock)),
+            Own::ShowWallet => match self.wallet() {
+                Some(id) => fx.out(Out::ShowWallet(id)),
+                None => fx,
+            },
+            Own::StartOver => {
+                self.start_over();
+                fx
+            }
+            Own::Sample => fx.out(Out::Sample(faraday_kernel::SampleAsk::Spend)),
+        };
+        self.settle(cx);
+        fx
     }
 
-    fn notice(&mut self, _n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<SpendBackup> {
-        todo!()
+    /// A key or wallet that goes is dropped from what the tab holds.
+    fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<SpendBackup> {
+        if let Notice::Shared(Changed::Session(
+            session::Changed::KeyGone(_) | session::Changed::WalletGone(_),
+        )) = n
+        {
+            if self
+                .wallet()
+                .is_some_and(|id| cx.view.session.wallet(id).is_none())
+            {
+                self.drop_wallet();
+            }
+            self.settle(cx);
+        }
+        FlowFx::<SpendBackup>::none()
     }
 
-    fn refuses(&self, _m: &Own, _view: &View<'_>) -> Option<Refusal> {
-        todo!()
+    fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
+        match m {
+            // A loaded seed with a passphrase is not worked out here yet.
+            Own::StrayPass(_) | Own::Passphrase(true) | Own::Again(false) => {
+                Some(Refusal::KeyNotTaken)
+            }
+            Own::TypeWords if !view.facts.may_load_keys() => Some(Refusal::KeysMayNotLoad),
+            Own::Begin { .. }
+            | Own::Scan
+            | Own::ScanPsbt
+            | Own::PowerOff
+            | Own::TypeWords
+            | Own::Unsure
+            | Own::Everything
+            | Own::NoDescription
+            | Own::NoMoney
+            | Own::Passphrase(false)
+            | Own::Again(true)
+            | Own::More(_)
+            | Own::MoreAddresses
+            | Own::Choose(_)
+            | Own::UseFile(_)
+            | Own::Rebuild
+            | Own::UsePsbt(_)
+            | Own::Stick
+            | Own::Lock
+            | Own::ShowWallet
+            | Own::StartOver
+            | Own::Sample => None,
+        }
     }
 
     fn cancelled(&mut self) -> Ending {
-        todo!()
+        Ending::Cancelled
+    }
+}
+
+/// The signatures a wallet needs, and whether its script states them: the quorum of a multisig,
+/// else one key.
+#[must_use]
+pub fn needed(w: &WalletView) -> (usize, bool) {
+    match w.policy.quorum() {
+        Some((m, _)) => (m, true),
+        None => (1, false),
     }
 }

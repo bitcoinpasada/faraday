@@ -1,37 +1,842 @@
-use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_organisms::content::Content;
+use faraday_kernel::session::FileKind;
+use faraday_kernel::{Line, Refused, Show, StepFlow, View};
+use faraday_organisms::content::{Block, Content};
+use faraday_organisms::{ButtonModel, Offered, RowModel, Shown, Style};
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
+use faraday_strings::Strings;
+use faraday_text::Text;
 
-use crate::{Answer, Press, Refusal, SpendBackup, Step};
+use crate::Lines;
+use crate::Refusal;
+use crate::around::{Around, strays};
+use crate::{Answer, Came, Kind, Own, Page, Press, Question, SpendBackup, Step, slots};
 
-impl Worded for Refusal {
+impl faraday_kernel::Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
         let s = show.strings();
         match self {
             Refusal::NotASeed => Line::Fixed(s.spend_backup_not_a_seedqr),
             Refusal::KeyNotTaken => Line::Fixed(s.seeds_not_taken),
+            Refusal::KeysMayNotLoad => Line::Filled(Text::fill(
+                s.act_remove_the_first,
+                &[s.medium_card_or_stick_inline],
+            )),
         }
     }
 }
 
 impl Refused for Refusal {}
 
+type Pressed = FlowPress<Step, Press>;
+
+/// The bit of a card's More about this.
+fn more_bit(page: Page) -> u8 {
+    u8::try_from(page.code()).unwrap_or(0)
+}
+
+/// A button whose press the flow's own refusals gate.
+fn button<'s>(
+    flow: &SpendBackup,
+    view: &View<'_>,
+    label: &'static str,
+    style: Style,
+    press: Press,
+) -> ButtonModel<'s, Pressed> {
+    let own = Own::from(press.clone());
+    let offered = match <SpendBackup as StepFlow>::refuses(flow, &own, view) {
+        None => Offered::Yes(FlowPress::Own(press)),
+        Some(why) => Offered::Refused(FlowPress::Own(press), faraday_present::refused(&why)),
+    };
+    ButtonModel {
+        label: Shown::plain(label),
+        style,
+        offered,
+        chosen: false,
+        icon: None,
+    }
+}
+
+/// A button that moves on: the flow's Forward.
+fn forward<'s>(label: &'static str, style: Style) -> ButtonModel<'s, Pressed> {
+    ButtonModel {
+        label: Shown::plain(label),
+        style,
+        offered: Offered::Yes(FlowPress::Forward),
+        chosen: false,
+        icon: None,
+    }
+}
+
+fn line<'s>(text: Text) -> Block<'s, Pressed> {
+    Block::Heading(Shown::made(text))
+}
+
+fn say<'s>(text: &'static str) -> Block<'s, Pressed> {
+    Block::Heading(Shown::plain(text))
+}
+
+/// The medium's noun, mid-sentence.
+fn noun(s: &Strings, view: &View<'_>) -> &'static str {
+    match view.facts.medium {
+        faraday_port::values::Medium::SdCard => s.medium_card_or_stick_inline,
+        faraday_port::values::Medium::Stick | faraday_port::values::Medium::Desktop => {
+            s.medium_stick_inline
+        }
+    }
+}
+
+fn a_noun(s: &Strings, view: &View<'_>) -> &'static str {
+    match view.facts.medium {
+        faraday_port::values::Medium::SdCard => s.medium_a_card_or_stick_inline,
+        faraday_port::values::Medium::Stick | faraday_port::values::Medium::Desktop => {
+            s.medium_a_stick_inline
+        }
+    }
+}
+
+fn kind_name(s: &Strings, kind: Kind) -> &'static str {
+    match kind {
+        Kind::NativeSegwit => s.spend_backup_native_segwit_kind,
+        Kind::Taproot => s.spend_backup_taproot,
+        Kind::NestedSegwit => s.spend_backup_nested_segwit_kind,
+        Kind::Legacy => s.spend_backup_legacy,
+        Kind::Multi => s.spend_backup_native_segwit,
+        Kind::TapMulti => s.spend_backup_taproot_multisig,
+        Kind::MultiNested => s.spend_backup_nested_segwit,
+        Kind::MultiLegacy => s.spend_backup_legacy_multisig,
+    }
+}
+
 impl ShowFlow for SpendBackup {
     type Press = Press;
 
-    fn title(&self, _s: Step, _show: &Show<'_>) -> Line {
-        todo!()
+    fn title(&self, s: Step, show: &Show<'_>) -> Line {
+        let t = show.strings();
+        Line::Fixed(match s {
+            Step::Map => t.spend_backup_how_to_spend,
+            Step::Holding => t.spend_backup_what_do_you,
+            Step::Check if self.from_card() => t.spend_backup_load_the_wallet,
+            Step::Check if self.guess_way().is_some() => t.spend_backup_title_check_money,
+            Step::Check => t.spend_backup_check_the_money,
+            Step::Write if self.from_card() => t.spend_backup_title_write_payment,
+            Step::Write => t.spend_backup_write_the_payment,
+            Step::Bring => t.spend_backup_bring_the_transaction,
+            Step::Away => t.spend_backup_put_everything,
+        })
     }
 
-    fn choice(&self, _a: &Answer, _show: &Show<'_>) -> ChoiceLine {
-        todo!()
+    fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
+        let s = show.strings();
+        ChoiceLine(match a {
+            Answer::Stops => Line::Fixed(s.spend_backup_six_stops),
+            Answer::Wallet => Line::Fixed(s.spend_backup_wallet_open),
+            Answer::Things(1) => Line::Fixed(s.spend_backup_things_one),
+            Answer::Things(n) => Line::Filled(Text::fill(
+                s.spend_backup_things_count,
+                &[&Text::num(*n as u64)],
+            )),
+            Answer::MoneyShows => Line::Fixed(s.spend_backup_money_shows),
+            Answer::Loaded => Line::Fixed(s.spend_backup_loaded_in_sparrow),
+            Answer::Written => Line::Fixed(s.spend_backup_done_in_sparrow),
+        })
     }
 
-    fn card<'s>(
-        &'s self,
-        _view: &View<'s>,
-        _show: &Show<'s>,
-    ) -> Content<'s, FlowPress<Step, Press>> {
-        todo!()
+    fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, Pressed> {
+        let s = show.strings();
+        let a = Around::of(self, view);
+        let mut blocks = match self.at() {
+            Step::Map => self.map_card(view, s),
+            Step::Holding => self.holding_card(view, s, &a),
+            Step::Check => self.check_card(view, s),
+            Step::Write => self.write_card(view, s),
+            Step::Bring => self.bring_card(view, s),
+            Step::Away => self.away_card(view, s),
+        };
+        self.more_about(&mut blocks, view, s);
+        Content(blocks)
     }
+}
+
+impl SpendBackup {
+    /// The card's More about this: a quiet button, and the paragraphs while it is open.
+    fn more_about<'s>(
+        &self,
+        blocks: &mut Vec<Block<'s, Pressed>>,
+        view: &View<'_>,
+        s: &'s Strings,
+    ) {
+        let page = self.open_page();
+        let noun = noun(s, view);
+        let paras: Vec<Text> = match page {
+            Page::Map => vec![
+                Text::of(s.spend_backup_anyone_who_reads),
+                Text::of(s.spend_backup_nothing_done),
+                Text::of(s.spend_backup_more_no_deadline),
+                Text::fill(s.spend_backup_more_stop_if_unsure, &[noun]),
+            ],
+            Page::Holding | Page::Safe => [
+                s.spend_backup_a_vault_unlocks,
+                s.spend_backup_more_words_order,
+                s.spend_backup_a_wallet_description,
+                s.spend_backup_split_sheets,
+            ]
+            .map(Text::of)
+            .to_vec(),
+            Page::Check => {
+                let mut v = vec![Text::of(if self.guess_way().is_some() {
+                    s.spend_backup_more_words_kind
+                } else {
+                    s.spend_backup_more_description
+                })];
+                v.extend(
+                    [
+                        s.spend_backup_in_sparrow_file,
+                        s.spend_backup_more_trusted_software,
+                        s.spend_backup_faraday_can,
+                        s.spend_backup_on_a_phone_you,
+                    ]
+                    .map(Text::of),
+                );
+                v
+            }
+            Page::Write => [
+                s.spend_backup_more_psbt_file,
+                s.spend_backup_paying_into,
+                s.spend_backup_faraday_locks,
+            ]
+            .map(Text::of)
+            .to_vec(),
+            Page::Bring => vec![Text::fill(
+                s.spend_backup_two_ways_scanning,
+                &[a_noun(s, view), a_noun(s, view), noun],
+            )],
+            Page::Away => vec![
+                Text::fill(
+                    s.spend_backup_lock_faraday,
+                    &[noun, a_noun(s, view), noun, noun],
+                ),
+                Text::fill(s.spend_backup_when_faraday, &[noun]),
+            ],
+        };
+        if paras.is_empty() {
+            return;
+        }
+        let bit = more_bit(page);
+        let shown = SpendBackup::more(self, bit);
+        blocks.push(Block::Buttons(vec![button(
+            self,
+            view,
+            if shown {
+                s.spend_backup_less_about
+            } else {
+                s.spend_backup_more_about
+            },
+            Style::Text,
+            Press::More(bit),
+        )]));
+        if shown {
+            blocks.extend(paras.into_iter().map(line));
+        }
+    }
+
+    /// The map: six stops, and the line that is never folded away.
+    fn map_card<'s>(&self, view: &View<'_>, s: &'s Strings) -> Vec<Block<'s, Pressed>> {
+        let started = match view.facts.medium {
+            faraday_port::values::Medium::SdCard => s.medium_started_from_sd_card,
+            faraday_port::values::Medium::Stick | faraday_port::values::Medium::Desktop => {
+                s.medium_usb_stick
+            }
+        };
+        let stops = [
+            (
+                s.spend_backup_what_you_have,
+                Text::fill(s.spend_backup_the_faraday, &[noun(s, view)]),
+            ),
+            (
+                s.spend_backup_open_the_wallet_here,
+                Text::fill(s.spend_backup_start_a_computer, &[started]),
+            ),
+            (
+                s.spend_backup_check_the_balance,
+                Text::of(s.spend_backup_put_the_wallet),
+            ),
+            (
+                s.spend_backup_write_the_payment,
+                Text::of(s.spend_backup_make_the_transaction),
+            ),
+            (
+                s.spend_backup_sign_it_here,
+                Text::of(s.spend_backup_bring_the_psbt),
+            ),
+            (
+                s.spend_backup_title_send,
+                Text::of(s.spend_backup_take_the_signed),
+            ),
+        ];
+        let places = [
+            s.spend_backup_paper,
+            s.spend_backup_offline,
+            s.spend_backup_online,
+            s.spend_backup_online,
+            s.spend_backup_offline,
+            s.spend_backup_online,
+        ];
+        let mut blocks = vec![say(s.spend_backup_six_stops_three)];
+        for ((head, what), place) in stops.into_iter().zip(places) {
+            blocks.push(Block::Fact {
+                label: Shown::plain(head),
+                value: Shown::made(Text::fill("{} · {}", &[place, what.as_str()])),
+                mono: false,
+            });
+        }
+        blocks.push(say(s.spend_backup_the_words_are));
+        blocks.push(Block::Buttons(vec![forward(
+            s.spend_backup_start,
+            Style::Filled,
+        )]));
+        blocks
+    }
+
+    /// What do you have?: the ways in, what came in, the next question and the wallets open.
+    fn holding_card<'s>(
+        &self,
+        view: &View<'s>,
+        s: &'s Strings,
+        a: &Around,
+    ) -> Vec<Block<'s, Pressed>> {
+        let session = view.session;
+        let mut blocks = Vec::new();
+        let starting = self.came().is_empty() && self.route().is_none() && !a.ready;
+        blocks.push(say(s.spend_backup_scan_or_type));
+        let scan_style = if a.ready {
+            Style::Outlined
+        } else {
+            Style::Filled
+        };
+        let mut ways = vec![
+            button(
+                self,
+                view,
+                s.spend_backup_scan_the_qr,
+                scan_style,
+                Press::Scan,
+            ),
+            button(
+                self,
+                view,
+                s.spend_backup_type_the_words,
+                Style::Outlined,
+                Press::TypeWords,
+            ),
+        ];
+        if !a.ready {
+            for f in session
+                .inbox()
+                .iter()
+                .filter(|f| f.kind == FileKind::Wallet)
+            {
+                ways.push(ButtonModel {
+                    label: Shown::made(Text::fill(s.spend_backup_open, &[f.name.as_str()])),
+                    style: Style::Outlined,
+                    offered: Offered::Yes(FlowPress::Own(Press::UseFile(f.id))),
+                    chosen: false,
+                    icon: None,
+                });
+            }
+            ways.push(ButtonModel {
+                label: Shown::made(Text::fill(
+                    s.spend_backup_copy_files_button,
+                    &[a_noun(s, view)],
+                )),
+                style: Style::Outlined,
+                offered: Offered::Yes(FlowPress::Own(Press::Stick)),
+                chosen: false,
+                icon: None,
+            });
+        }
+        blocks.push(Block::Buttons(ways));
+        blocks.push(Block::Buttons(vec![button(
+            self,
+            view,
+            s.spend_backup_not_sure_what,
+            Style::Text,
+            Press::Unsure,
+        )]));
+        if self.help() {
+            for (look, what) in [
+                (s.spend_backup_a_square_black, s.spend_backup_looks_qr_code),
+                (
+                    s.spend_backup_words_numbered,
+                    s.spend_backup_the_seed_phrase,
+                ),
+                (s.spend_backup_one_long_line, s.spend_backup_a_descriptor),
+                (
+                    s.spend_backup_several_sheets,
+                    s.spend_backup_one_description,
+                ),
+                (
+                    s.spend_backup_a_word_or_sentence,
+                    s.spend_backup_if_one_exists,
+                ),
+                (s.spend_backup_a_short_line, s.spend_backup_one_address),
+                (
+                    s.spend_backup_a_small_device,
+                    s.spend_backup_a_hardware_wallet,
+                ),
+            ] {
+                blocks.push(Block::Fact {
+                    label: Shown::plain(look),
+                    value: Shown::plain(what),
+                    mono: false,
+                });
+            }
+        }
+        let rows = self.came_rows(view, s);
+        if !rows.is_empty() {
+            blocks.push(say(s.spend_backup_came_in_heading));
+            blocks.push(Block::Rows(
+                rows.into_iter()
+                    .map(|t| RowModel {
+                        headline: Shown::made(t),
+                        supporting: Shown::plain(""),
+                        trailing: None,
+                        offered: Offered::No,
+                        chosen: false,
+                        whole: false,
+                        chevron: false,
+                    })
+                    .collect(),
+            ));
+        }
+        if !a.ready && session.inbox().iter().any(|f| f.kind == FileKind::Share) {
+            blocks.push(Block::Buttons(vec![button(
+                self,
+                view,
+                s.spend_backup_rebuild_wallet,
+                Style::Filled,
+                Press::Rebuild,
+            )]));
+        }
+        if let Some(w) = self.wallet().and_then(|id| session.wallet(id)) {
+            for fp in strays(self, view) {
+                blocks.push(line(Text::fill(
+                    s.spend_backup_seed_not_wallets,
+                    &[&fp_text(fp), w.name.as_str()],
+                )));
+                blocks.push(Block::Buttons(vec![button(
+                    self,
+                    view,
+                    s.spend_backup_add_its_passphrase,
+                    Style::Outlined,
+                    Press::StrayPass(fp),
+                )]));
+            }
+        }
+        match self.question(a.asked()) {
+            Question::None => {}
+            Question::Anything => {
+                blocks.push(say(s.spend_backup_anything_else));
+                blocks.push(say(s.spend_backup_another_list));
+                blocks.push(Block::Buttons(vec![
+                    button(
+                        self,
+                        view,
+                        s.spend_backup_scan_more,
+                        Style::Outlined,
+                        Press::Scan,
+                    ),
+                    button(
+                        self,
+                        view,
+                        s.spend_backup_type_more_words,
+                        Style::Outlined,
+                        Press::TypeWords,
+                    ),
+                    button(
+                        self,
+                        view,
+                        s.spend_backup_that_s_everything,
+                        Style::Filled,
+                        Press::Everything,
+                    ),
+                ]));
+            }
+            Question::Description => {
+                blocks.push(say(s.spend_backup_these_seeds));
+                blocks.push(say(s.spend_backup_its_description));
+                blocks.push(Block::Buttons(vec![
+                    button(
+                        self,
+                        view,
+                        s.spend_backup_scan_the_description,
+                        Style::Filled,
+                        Press::Scan,
+                    ),
+                    button(
+                        self,
+                        view,
+                        s.spend_backup_i_can_t_find,
+                        Style::Outlined,
+                        Press::NoDescription,
+                    ),
+                ]));
+            }
+            // The shape of several seeds is the seeds piece's own form: not drawn here.
+            Question::Shape => {}
+        }
+        let wallets = session.wallets();
+        if !wallets.is_empty() {
+            blocks.push(say(s.spend_backup_spend_from_label));
+            blocks.push(Block::Rows(
+                wallets
+                    .iter()
+                    .map(|w| {
+                        let found = slots(w, session.keys());
+                        let here = found.iter().filter(|f| f.held).count();
+                        RowModel {
+                            headline: Shown::made(Text::of(w.name.as_str())),
+                            supporting: Shown::made(Text::fill(
+                                s.spend_backup_of_keys_here,
+                                &[
+                                    w.name.as_str(),
+                                    &Text::num(here as u64),
+                                    &Text::num(found.len() as u64),
+                                ],
+                            )),
+                            trailing: None,
+                            offered: Offered::Yes(FlowPress::Own(Press::Choose(w.id))),
+                            chosen: self.wallet() == Some(w.id),
+                            whole: false,
+                            chevron: true,
+                        }
+                    })
+                    .collect(),
+            ));
+        }
+        let _ = starting;
+        if !self.came().is_empty() || self.route().is_some() {
+            blocks.push(Block::Buttons(vec![button(
+                self,
+                view,
+                s.spend_backup_start_over,
+                Style::Text,
+                Press::StartOver,
+            )]));
+        }
+        blocks
+    }
+
+    /// What came in, a line each, newest last: the seeds still loaded and the files still in Files.
+    fn came_rows(&self, view: &View<'_>, s: &Strings) -> Vec<Text> {
+        let session = view.session;
+        let mut rows = Vec::new();
+        for c in self.came() {
+            match c {
+                Came::Seed(fp) => {
+                    let Some(key) = session.keys().find(*fp) else {
+                        continue;
+                    };
+                    let t = fp_text(*fp);
+                    let label = key.label.trim();
+                    rows.push(if label.is_empty() || label.eq_ignore_ascii_case(&t) {
+                        Text::fill(s.spend_backup_seed_row, &[&t])
+                    } else {
+                        Text::fill(s.spend_backup_seed, &[&t, label])
+                    });
+                }
+                Came::File(id) => {
+                    let Some(file) = session.inbox().iter().find(|f| f.id == *id) else {
+                        continue;
+                    };
+                    rows.push(match file.kind {
+                        FileKind::Wallet => match session
+                            .wallets()
+                            .iter()
+                            .find(|w| matches!(&w.source, faraday_kernel::session::WalletSource::Named(n) if n.as_str() == file.name.as_str()))
+                        {
+                            Some(w) => Text::fill(
+                                s.spend_backup_description_row_shape,
+                                &[w.name.as_str(), ""],
+                            ),
+                            None => Text::fill(s.spend_backup_description_row, &[file.name.as_str()]),
+                        },
+                        FileKind::Share => Text::fill(s.spend_backup_part, &[file.name.as_str()]),
+                        FileKind::Key | FileKind::KeyWithSecret => Text::of(s.spend_backup_key_xpub),
+                        FileKind::Psbt => Text::of(s.spend_backup_transaction),
+                        _ => Text::of(file.name.as_str()),
+                    });
+                }
+            }
+        }
+        rows
+    }
+
+    /// Check the money: the ways tried, the wallet as a QR code and its addresses.
+    fn check_card<'s>(&'s self, view: &View<'s>, s: &'s Strings) -> Vec<Block<'s, Pressed>> {
+        let Some(wallet) = self.wallet().and_then(|id| view.session.wallet(id)) else {
+            return Vec::new();
+        };
+        let mut blocks = Vec::new();
+        if self.from_card() {
+            blocks.push(say(s.spend_backup_in_sparrow_file_new));
+            blocks.push(Block::Buttons(vec![
+                button(
+                    self,
+                    view,
+                    s.spend_backup_scan_button,
+                    Style::Outlined,
+                    Press::ScanPsbt,
+                ),
+                button(
+                    self,
+                    view,
+                    s.spend_backup_show_the_wallet_qr,
+                    Style::Filled,
+                    Press::ShowWallet,
+                ),
+            ]));
+            blocks.push(say(s.spend_backup_receive_address));
+            if let Some(first) = Lines::first_receive(self.lines()) {
+                blocks.push(Block::Fact {
+                    label: Shown::plain(s.spend_backup_receive),
+                    value: Shown::made(Text::of(first.as_str())),
+                    mono: true,
+                });
+            }
+            blocks.push(Block::Buttons(vec![forward(
+                s.spend_backup_it_is_loaded,
+                Style::Filled,
+            )]));
+            return blocks;
+        }
+        let standing = Around::of(self, view).standing();
+        if let Some(g) = self.guess(standing) {
+            for way in g.tried() {
+                blocks.push(line(Text::fill(
+                    s.spend_backup_no_money,
+                    &[kind_name(s, way.kind)],
+                )));
+            }
+            if g.none() {
+                blocks.push(say(s.spend_backup_none_of_these));
+                blocks.push(say(s.spend_backup_the_words_may));
+                blocks.push(Block::Buttons(vec![
+                    button(
+                        self,
+                        view,
+                        s.spend_backup_scan_more,
+                        Style::Filled,
+                        Press::Again(true),
+                    ),
+                    button(
+                        self,
+                        view,
+                        s.spend_backup_type_a_passphrase,
+                        Style::Outlined,
+                        Press::Again(false),
+                    ),
+                ]));
+                return blocks;
+            }
+            if g.asking() {
+                blocks.push(say(s.spend_backup_is_there_a_word));
+                blocks.push(Block::Buttons(vec![
+                    button(
+                        self,
+                        view,
+                        s.spend_backup_yes_type_button,
+                        Style::Filled,
+                        Press::Passphrase(true),
+                    ),
+                    button(
+                        self,
+                        view,
+                        s.spend_backup_no_button,
+                        Style::Outlined,
+                        Press::Passphrase(false),
+                    ),
+                ]));
+                return blocks;
+            }
+            let way = g.way(g.at());
+            blocks.push(line(Text::fill(
+                s.spend_backup_trying_progress,
+                &[
+                    kind_name(s, way.kind),
+                    if way.passphrase {
+                        s.spend_backup_with_a_passphrase
+                    } else {
+                        s.spend_backup_no_passphrase
+                    },
+                    &Text::num(g.at() as u64 + 1),
+                    &Text::num(g.total() as u64),
+                ],
+            )));
+        }
+        blocks.push(Block::Buttons(vec![button(
+            self,
+            view,
+            s.spend_backup_show_the_wallet,
+            Style::Filled,
+            Press::ShowWallet,
+        )]));
+        if let Some(lines) = self.lines() {
+            for (head, list) in [
+                (s.spend_backup_receive, lines.receive()),
+                (s.spend_backup_change, lines.change()),
+            ] {
+                blocks.push(say(head));
+                for a in list {
+                    blocks.push(Block::Fact {
+                        label: Shown::plain(""),
+                        value: Shown::made(Text::of(a.as_str())),
+                        mono: true,
+                    });
+                }
+            }
+        }
+        let mut left = Vec::new();
+        if 3 + self.addresses() < 50 {
+            left.push(button(
+                self,
+                view,
+                s.spend_backup_show_more_addresses,
+                Style::Outlined,
+                Press::MoreAddresses,
+            ));
+        }
+        if self.guess(standing).is_some() {
+            left.push(button(
+                self,
+                view,
+                s.spend_backup_no_money_shows,
+                Style::Outlined,
+                Press::NoMoney,
+            ));
+        }
+        left.push(forward(s.spend_backup_yes_my_money, Style::Filled));
+        blocks.push(Block::Buttons(left));
+        let _ = wallet;
+        blocks
+    }
+
+    fn write_card<'s>(&self, view: &View<'s>, s: &'s Strings) -> Vec<Block<'s, Pressed>> {
+        if self.from_card() {
+            return self.bring_card(view, s);
+        }
+        vec![
+            say(s.spend_backup_in_sparrow_s),
+            Block::Buttons(vec![forward(
+                s.spend_backup_have_psbt_button,
+                Style::Filled,
+            )]),
+        ]
+    }
+
+    /// Bring the transaction: scan it, copy it in, or one already in Files.
+    fn bring_card<'s>(&self, view: &View<'s>, s: &'s Strings) -> Vec<Block<'s, Pressed>> {
+        let mut ways = vec![button(
+            self,
+            view,
+            if self.from_card() {
+                s.spend_backup_scan_the_psbt
+            } else {
+                s.spend_backup_scan
+            },
+            Style::Filled,
+            Press::ScanPsbt,
+        )];
+        if view.mode.practice {
+            ways.push(button(
+                self,
+                view,
+                s.scan_sample_psbt,
+                Style::Outlined,
+                Press::Sample,
+            ));
+        }
+        ways.push(ButtonModel {
+            label: Shown::made(Text::fill(
+                if self.from_card() {
+                    s.spend_backup_on_medium
+                } else {
+                    s.spend_backup_copy_psbt_button
+                },
+                &[a_noun(s, view)],
+            )),
+            style: Style::Outlined,
+            offered: Offered::Yes(FlowPress::Own(Press::Stick)),
+            chosen: false,
+            icon: None,
+        });
+        let mut blocks = vec![Block::Buttons(ways)];
+        let files: Vec<_> = view
+            .session
+            .inbox()
+            .iter()
+            .filter(|f| f.kind == FileKind::Psbt)
+            .collect();
+        if !files.is_empty() {
+            blocks.push(say(s.spend_backup_in_files));
+            blocks.push(Block::Rows(
+                files
+                    .into_iter()
+                    .map(|f| RowModel {
+                        headline: Shown::made(Text::of(f.name.as_str())),
+                        supporting: Shown::plain(s.spend_backup_use_this_one),
+                        trailing: None,
+                        offered: Offered::Yes(FlowPress::Own(Press::UsePsbt(f.id))),
+                        chosen: false,
+                        whole: false,
+                        chevron: true,
+                    })
+                    .collect(),
+            ));
+        }
+        blocks
+    }
+
+    /// Put everything away: what waits for the stick, Done, Lock, Power off and Start over.
+    fn away_card<'s>(&self, view: &View<'s>, s: &'s Strings) -> Vec<Block<'s, Pressed>> {
+        let mut blocks: Vec<Block<'s, Pressed>> = view
+            .session
+            .outbox()
+            .iter()
+            .map(|f| line(Text::of(f.name.as_str())))
+            .collect();
+        blocks.push(Block::Buttons(vec![
+            forward(s.app_done, Style::Filled),
+            button(
+                self,
+                view,
+                s.spend_backup_lock,
+                Style::Outlined,
+                Press::Lock,
+            ),
+            button(
+                self,
+                view,
+                s.spend_backup_power_off,
+                Style::Outlined,
+                Press::PowerOff,
+            ),
+            button(
+                self,
+                view,
+                s.spend_backup_start_over,
+                Style::Text,
+                Press::StartOver,
+            ),
+        ]));
+        blocks
+    }
+}
+
+/// A fingerprint as its eight hexadecimal digits, upper case.
+fn fp_text(fp: faraday_bip::keys::Fingerprint) -> Text {
+    let mut t = String::new();
+    for b in fp.0 {
+        t.push_str(&format!("{b:02X}"));
+    }
+    Text::of(&t)
 }

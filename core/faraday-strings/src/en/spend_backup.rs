@@ -6,6 +6,8 @@ macro_rules! words_spend_backup {
             [$($rest)*]
             $($acc)*
     // ----- spend_backup (faraday-core/src/spend_backup/mod.rs) -----
+    /// Text in `Answer::Wallet`: Your choices' line of What do you have? once a wallet is open.
+    spend_backup_wallet_open: "Wallet open",
     /// Text in `WORDS_SOURCE`.
     spend_backup_typed_words: "Typed words",
     /// Text in `spend_button`.
