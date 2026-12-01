@@ -72,6 +72,12 @@ pub trait Root: Sized + 'static {
     fn vaults_shown(&self, page: vaults::Page) -> Option<Addr<Self>> { None }
     /// A vault page asks for Set the time (`Top::SetTime`), in order. Default none.
     fn set_time_asked(&self) -> Vec<Addr<Self>> { Vec::new() }
+    /// The vault owner asks the camera for a code (`Top::ScanAsked`): the message that opens the
+    /// app's scan for the ticket's asker. Default `None`: no scan opens and nothing comes back.
+    fn scan_asked(&self, ticket: Ticket, scan: ScanFor) -> Option<Addr<Self>> { None }
+    /// What the scan the vault owner asked for read (`Top::ScanRead`): the message that gives it
+    /// to the vault owner, by the ticket. Default `None`: the text is dropped, and wiped.
+    fn scan_read(&self, ticket: Ticket, text: feature::ScanText) -> Option<Addr<Self>> { None }
     /// The window's close button, as a message (desktop roots).
     fn close_asked(&self) -> Option<Addr<Self>>;
     /// Present then draw (04 §1, V5): the app's frame and the page its navigation shows,
@@ -180,12 +186,23 @@ pub enum Top {
     /// A vault page asks for Set the time: the messages of `Root::set_time_asked` show Settings
     /// and put the settings owner on Set the time.
     SetTime,
+    /// The vault owner asks the camera for a code (the paperkey's, `ScanFor::Paperkey`):
+    /// `Root::scan_asked`'s message to the app, which records the ticket with the asking area;
+    /// what the scan reads comes back as `ScanRead`.
+    ScanAsked(Ticket, ScanFor),
+    /// What that scan read, for the ticket that asked: `Root::scan_read`'s message to the vault
+    /// owner, which takes it only for the ask it has out. Withheld: the text is a secret.
+    #[withheld]
+    ScanRead(Ticket, ScanText),
     /// The Starter only: build the lock scope, after `PrepareDemoSticks` answers `Ok` (§7.9).
     Open,
 }
 pub struct Lock { pub seal: bool, pub idle: bool }   // seal: false is "lock without saving"
 pub enum End { PowerOff, RestartComputer, Quit }
 ```
+
+`feature::ScanText` is the kernel's name for `faraday_text::secret::SecretText`, so the runtime names the
+scanned text without a dependency of its own.
 
 A mode change is two of them because the settings owner stands beside the app, not under it: it
 cannot send the Lock sheet's feature a message, and a lock it began itself would skip the sheet

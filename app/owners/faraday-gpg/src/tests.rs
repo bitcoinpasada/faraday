@@ -413,7 +413,7 @@ fn a_scanned_paperkey_restores_its_key() {
     let fx = seen(route::<Gpg>(&mut state, Press::Scan.into(), &cx));
     assert!(matches!(
         fx.outs.as_slice(),
-        [Out::Scan(faraday_kernel::ScanFor::Text)]
+        [Out::Scan(faraday_kernel::ScanFor::Paperkey)]
     ));
     drop(route::<Gpg>(
         &mut state,
@@ -870,7 +870,7 @@ fn a_paperkey_scan_answers_only_the_ask_that_asked() {
     let fx = seen(route::<Gpg>(&mut state, Press::Scan.into(), &cx));
     assert!(matches!(
         fx.outs.as_slice(),
-        [Out::Scan(faraday_kernel::ScanFor::Text)]
+        [Out::Scan(faraday_kernel::ScanFor::Paperkey)]
     ));
     drop(route::<Gpg>(
         &mut state,

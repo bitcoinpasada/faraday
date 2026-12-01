@@ -377,7 +377,7 @@ fn scan_asks(
     while let Some(m) = queue.pop_front() {
         let fx = seen(Vaults::update(state, m, cx));
         for out in fx.outs {
-            if let Top::ScanAsked(t, faraday_kernel::ScanFor::Text) = out {
+            if let Top::ScanAsked(t, faraday_kernel::ScanFor::Paperkey) = out {
                 asks.push(t);
             }
         }
@@ -449,6 +449,47 @@ fn a_paperkey_scan_is_answered_by_its_ticket_alone() {
     assert!(!state.scan.live(), "the ask ends at the lock");
     let _ = seen(Vaults::update(&mut state, read(asked[0], &code), &cx));
     assert_eq!(state.gpg.lines_checked(), 0);
+}
+
+/// Invariant: Scan on the restore card raises exactly one camera ask and it is the paperkey's (`ScanFor::Paperkey`, which reads nothing while a stick is in), not a plain text ask; its read reaches the restore.
+/// Regression: The restore's Scan asked `ScanFor::Text`, so the scanner took the paperkey as any copy check and read it with a stick in.
+/// Owner: app
+#[test]
+fn the_restores_scan_asks_the_camera_for_a_paperkey() {
+    let view = TestView::device().with_selftest_passed();
+    let (mut state, code) = restoring(&view);
+    let cx = view.ctx();
+    let fx = seen(Vaults::update(
+        &mut state,
+        Msg::Gpg(faraday_gpg::Press::Scan.into()),
+        &cx,
+    ));
+    let mut asks = Vec::new();
+    let mut queue = std::collections::VecDeque::from(fx.thens);
+    for out in fx.outs {
+        if let Top::ScanAsked(t, scan) = out {
+            asks.push((t, scan));
+        }
+    }
+    while let Some(m) = queue.pop_front() {
+        let fx = seen(Vaults::update(&mut state, m, &cx));
+        for out in fx.outs {
+            if let Top::ScanAsked(t, scan) = out {
+                asks.push((t, scan));
+            }
+        }
+        queue.extend(fx.thens);
+    }
+    let [(ticket, scan)] = asks.as_slice() else {
+        panic!("one ask goes up")
+    };
+    assert_eq!(*scan, faraday_kernel::ScanFor::Paperkey);
+    let _ = seen(Vaults::update(
+        &mut state,
+        Msg::Scanned(*ticket, faraday_text::secret::SecretText::of(&code)),
+        &cx,
+    ));
+    assert!(state.gpg.lines_checked() > 0);
 }
 
 /// Invariant: Leaving the key's page, or the vault pages, ends the camera ask the page had out, so a read that comes after is not taken.
