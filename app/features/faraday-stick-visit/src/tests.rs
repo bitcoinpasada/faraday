@@ -1382,12 +1382,12 @@ fn a_vault_is_written_with_the_copies_the_vault_owner_knows() {
     let view = TestView::device()
         .with_sticks(sticks.clone())
         .with_outbox_named("v.kdbx")
-        .with_vaults(Box::new(Knows::of(&[mine.clone()])));
+        .with_vaults(Box::new(Knows::of(std::slice::from_ref(&mine))));
     assert_eq!(write(&view, "v.kdbx", &mine, true).3, line);
     let view = TestView::device()
         .with_sticks(sticks.clone())
         .with_inbox_file("v.kdbx", session::FileKind::Vault)
-        .with_vaults(Box::new(Knows::of(&[mine.clone()])));
+        .with_vaults(Box::new(Knows::of(std::slice::from_ref(&mine))));
     let (_, replace, _, copies) = write(&view, "v.kdbx", &mine, false);
     assert!(replace && copies == line);
     // Another vault from Files: this session did not unlock or make it.
