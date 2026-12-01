@@ -2,7 +2,6 @@
 //! shared owners' traits, step flows, locks, navigation, handles and the wording of refusals.
 //! It holds no feature's types (A1) and names no root and no kit crate.
 
-#![expect(dead_code, reason = "the fields are read once the bodies are written")]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)

@@ -454,24 +454,12 @@ impl StepFlow for Bip85 {
     }
 }
 
-/// The open vault's label, where it has one: the name a refusal of Save says it is about.
-pub(crate) fn vault_label(view: &View<'_>) -> Option<Text> {
-    let id = view.vaults.current()?;
-    view.vaults
-        .open()
-        .records(id)
-        .of(kind::SLOT_LABEL)
-        .find_map(|(_, r)| r.public_text(field::LABEL))
-        .filter(|l| !l.is_empty())
-        .map(Text::of)
-}
-
 /// What a refused Save says, one answer for each way the vault refuses.
 pub(crate) fn put_refused(why: PutRefusal, view: &View<'_>) -> Toast {
     match why {
         PutRefusal::NoVault => Toast::NoVault,
         PutRefusal::NoRoom | PutRefusal::Unwritable | PutRefusal::Holds | PutRefusal::Short(_) => {
-            Toast::Refused(why, vault_label(view))
+            Toast::Refused(why, crate::state::vault_label(view))
         }
     }
 }

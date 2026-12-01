@@ -335,6 +335,11 @@ impl Note {
     pub fn new<W: Worded + Public>(w: W) -> Self {
         Note(Box::new(w))
     }
+
+    /// What the note says, as the frame's snackbar words it.
+    pub fn words(&self, show: &crate::cx::Show<'_>) -> crate::words::Line {
+        self.0.words(show)
+    }
 }
 
 /// What an update may ask of the view (04 §8.2).

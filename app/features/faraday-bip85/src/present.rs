@@ -88,7 +88,7 @@ fn next<'s>(s: &'static Strings, on: bool) -> Block<'s, Pressed> {
 impl Bip85 {
     /// "Save into" the open vault's name: its label, where it has one.
     fn save_label<'s>(&self, view: &View<'_>, s: &'static Strings) -> Shown<'s> {
-        let name = crate::update::vault_label(view);
+        let name = crate::state::vault_label(view);
         match name {
             Some(name) => Shown::made(Text::fill(s.bip85_save_into, &[&name])),
             None => Shown::plain(s.bip85_save),

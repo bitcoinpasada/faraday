@@ -1,6 +1,7 @@
-use faraday_kernel::{AtLock, Flow, Holds, Public};
+use faraday_kernel::{AtLock, Flow, Holds, Public, View};
 use faraday_keys::Held;
 use faraday_port::Text;
+use faraday_vault::records::{field, kind};
 
 use crate::Step;
 
@@ -130,4 +131,16 @@ impl Bip85 {
     pub fn shown(&self) -> bool {
         matches!(self.child, Child::Shown(_))
     }
+}
+
+/// The open vault's label, where it has one: the name a refusal of Save says it is about.
+pub(crate) fn vault_label(view: &View<'_>) -> Option<Text> {
+    let id = view.vaults.current()?;
+    view.vaults
+        .open()
+        .records(id)
+        .of(kind::SLOT_LABEL)
+        .find_map(|(_, r)| r.public_text(field::LABEL))
+        .filter(|l| !l.is_empty())
+        .map(Text::of)
 }

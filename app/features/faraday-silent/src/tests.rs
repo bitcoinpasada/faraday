@@ -1028,7 +1028,7 @@ fn raises_short_of_memory_wait_for_each_record() {
 }
 
 /// Invariant: A scan key's Save the vault refuses says why in the words the vault gives everywhere: a full vault that it holds no more, and a vault that holds the key, by its name, that it already holds it; neither says no vault is open.
-/// Regression: Every refusal of the vault's Put toasted "No vault is open", so a full vault or a key already held read as a vault never opened.
+/// Regression: Every refusal of the vault's Put toasted "No vault is open" (the live `Own::Put` path drew it for a full vault), so a full vault or a key already held read as a vault never opened.
 /// Owner: app
 #[test]
 fn a_scan_key_save_the_vault_refuses_says_why_in_the_vaults_words() {
@@ -1057,8 +1057,13 @@ fn a_scan_key_save_the_vault_refuses_says_why_in_the_vaults_words() {
     let fp = first_fp(&view);
     let fx = seen(Silent::update(
         &mut state,
-        FlowMsg::Own(Own::Put(fp, Err(PutRefusal::Holds))),
+        FlowMsg::Own(Own::Put(fp, Err(PutRefusal::NoRoom))),
         &cx,
     ));
     assert_eq!(fx.notes.len(), 1, "the refusal is toasted");
+    let drawn = faraday_app_test::with_show(|show| match fx.notes[0].words(show) {
+        faraday_kernel::Line::Fixed(t) => t.to_owned(),
+        faraday_kernel::Line::Filled(t) => t.as_str().to_owned(),
+    });
+    assert_eq!(drawn, EN.vaults_slot_too_small);
 }

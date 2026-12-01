@@ -3,7 +3,7 @@
 
 use faraday_kernel::session::{PutOutbox, RemoveFile};
 use faraday_kernel::vaults::{Put, PutRefusal};
-use faraday_kernel::{Ctx, Effects, Line, Message, Never, Public, Show};
+use faraday_kernel::{Ctx, Effects, Message, Never, Public};
 use faraday_port::bytes::Bytes;
 use faraday_text::Text;
 use faraday_vault::Record;
@@ -128,23 +128,6 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
         }
         Msg::Outbox(done, earlier) => outbox_answered(state, done.ok(), earlier),
         Msg::Removed(done) => removed_answered(state, done.is_ok()),
-    }
-}
-
-/// What the sheet's owner says for a vault's refusal of the secret, in `main`'s words (`vault_put_in`,
-/// `vault_refuses`): `vault` names the open vault by its label, else it reads "Vault". A match by
-/// name, so a new refusal is a compile error here.
-pub fn vault_refusal_words(why: PutRefusal, vault: Option<&Text>, show: &Show<'_>) -> Line {
-    let s = show.strings();
-    match why {
-        PutRefusal::Holds => {
-            let name = vault.map_or_else(|| Text::of(s.vaults_vault), Text::clone);
-            Line::Filled(Text::fill(s.vault_holds_key, &[&name]))
-        }
-        PutRefusal::NoRoom => Line::Fixed(s.vaults_slot_too_small),
-        PutRefusal::Unwritable => Line::Fixed(s.vaults_cannot_write),
-        PutRefusal::Short(_) => Line::Fixed(s.vaults_memory_short),
-        PutRefusal::NoVault => Line::Fixed(s.secrets_no_vault_open),
     }
 }
 
