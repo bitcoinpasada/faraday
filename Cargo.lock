@@ -1659,6 +1659,8 @@ dependencies = [
  "faraday-app-test",
  "faraday-bip",
  "faraday-crypto",
+ "faraday-forms",
+ "faraday-intake",
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",
@@ -1667,6 +1669,8 @@ dependencies = [
  "faraday-present",
  "faraday-strings",
  "faraday-templates",
+ "faraday-testkit",
+ "faraday-text",
  "faraday-vault",
  "faraday-ways-in",
 ]
@@ -2510,6 +2514,7 @@ name = "faraday-ways-in"
 version = "0.0.0"
 dependencies = [
  "faraday-app-test",
+ "faraday-bip",
  "faraday-forms",
  "faraday-intake",
  "faraday-kernel",

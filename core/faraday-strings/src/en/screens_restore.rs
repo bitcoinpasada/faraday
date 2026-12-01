@@ -89,6 +89,11 @@ macro_rules! words_screens_restore {
     restore_seeds_its_xpub: "Its xpub",
     /// Text in `restore_seeds`.
     restore_seeds_make: "Make the wallet",
+    // ----- the quorum's buttons (faraday-restore) -----
+    /// Button on Restore's Quorum card: one fewer signature or key.
+    restore_fewer: "Fewer",
+    /// Button on Restore's Quorum card: one more signature or key.
+    restore_more: "More",
     // ----- restore_open_slot (faraday-core/src/screens/restore.rs) -----
     /// Text in `restore_open_slot`.
     restore_open_slot_scan: "Scan a SeedQR",

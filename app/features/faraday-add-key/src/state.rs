@@ -37,12 +37,15 @@ pub enum Back {
 }
 
 /// How Add a key was begun.
-#[derive(Public, Copy, PartialEq, Eq)]
+#[derive(Public, PartialEq, Eq)]
 pub struct Begin {
     /// Which opener drew the ways in.
     pub opening: ways::Opening,
-    /// The fingerprint of the slot the key is meant for.
+    /// The fingerprint of the slot the key is meant for: Restore's open slot refuses a key of
+    /// another before it loads.
     pub wanted: Option<Fingerprint>,
+    /// What Restore's slots take: the key is checked against it before anything loads.
+    pub wants: ways::Wants,
     /// The loaded wallet any of whose missing keys the words may give.
     pub wallet: Option<WalletId>,
     /// Where the key goes.
@@ -58,6 +61,7 @@ impl Begin {
         Begin {
             opening: ways::Opening::AddAKey,
             wanted: None,
+            wants: ways::Wants::Any,
             wallet: None,
             back: Back::Nowhere,
             on_keys: false,
@@ -67,6 +71,13 @@ impl Begin {
 
 /// The last refusal, as a typed value; `present` words it (A30).
 pub(crate) enum Problem {
+    /// Restore's slot does not take the key.
+    Slot(ways::SlotRefusal),
+    /// The key is not the one the slot names.
+    WrongKey {
+        wanted: Fingerprint,
+        got: Fingerprint,
+    },
     /// The word in this place is on no word of the list at this place.
     NotInList { at: u16, language: u8 },
     /// The words are not a mnemonic: a count, a checksum.
@@ -158,9 +169,11 @@ impl State {
 
     /// Whether the BIP-39 passphrase is typed twice: nothing checks it, and a typo makes another
     /// key. `main` asks once only where the key is checked against a wallet, a slot or a wanted
-    /// fingerprint; none of those checks is built, so it is always asked twice.
-    fn asks_twice(_b: &Begin) -> bool {
-        true
+    /// fingerprint. Restore's slot is the one such check built (`crate::check`): a typo there
+    /// makes a key the slot refuses, and the person types it again. The wallet's and Check a
+    /// signer's are not built, so those ask twice.
+    fn asks_twice(b: &Begin) -> bool {
+        !(b.back == Back::Restore && (b.wants.checks() || b.wanted.is_some()))
     }
 
     /// Whether the passphrase is asked twice here.

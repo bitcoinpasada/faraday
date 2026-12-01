@@ -113,3 +113,77 @@ fn a_lock_leaves_no_word() {
     assert!(!s.holds().any());
     assert_eq!(s.form(), Form::Words);
 }
+
+mod slot {
+    use core::str::FromStr;
+
+    use faraday_bip::bitcoin::bip32::Xpub;
+    use faraday_bip::keys::Fingerprint;
+    use faraday_text::Text;
+
+    use crate::{SlotKey, SlotRefusal, Wants};
+
+    /// BIP 32's test vector 1, the master key and its first hardened child.
+    const MASTER: &str = "xpub661MyMwAqRbcFtXgS5sYJABqqG9YLmC4Q1Rdap9gSE8NqtwybGhePY2gZ29ESFjqJoCu1Rupje8YtGqsefD265TMg7usUDFdp6W1EGMcet8";
+    const CHILD: &str = "xpub68Gmy5EdvgibQVfPdqkBBCHxA5htiqg55crXYuXoQRKfDBFA1WEjWgP6LHhwBZeNK1VTsfTFUHCdrfp1bgwQ9xv5ski8PX9rL2dZXvgGDnw";
+    const FP: Fingerprint = Fingerprint([0x34, 0x42, 0x19, 0x3e]);
+
+    fn described() -> Wants {
+        Wants::Described(vec![SlotKey {
+            fingerprint: FP,
+            key: Some((Text::of("m"), Text::of(MASTER))),
+        }])
+    }
+
+    /// Invariant: A described wallet takes a seed for a slot only when the seed's whole extended key at the slot's path is the slot's key; a seed that has the slot's four-byte fingerprint and another key is refused.
+    /// Regression: A slot matched by fingerprint alone takes a seed made with a wrong passphrase that happens to share it, or a forged fingerprint, as the wallet's key (main's fix 070ceab53).
+    /// Owner: app
+    #[test]
+    fn a_slot_is_matched_by_its_whole_key_not_its_fingerprint() {
+        let same = |_: &_| Xpub::from_str(MASTER).ok();
+        let other = |_: &_| Xpub::from_str(CHILD).ok();
+        let wants = described();
+        assert_eq!(wants.refusal(FP, Some(&same)), None);
+        assert_eq!(wants.refusal(FP, Some(&other)), Some(SlotRefusal::NotAKey));
+        // A key that cannot be worked out is not the slot's.
+        assert_eq!(
+            wants.refusal(FP, Some(&|_: &_| None)),
+            Some(SlotRefusal::NotAKey)
+        );
+    }
+
+    /// Invariant: A described wallet refuses a seed whose fingerprint is none of its slots', and with no key to match yet it finds the slot by fingerprint.
+    /// Regression: A seed of another wallet is taken for a slot, or a seed of the wallet is refused before it is loaded and its key can be read.
+    /// Owner: app
+    #[test]
+    fn a_described_wallet_refuses_a_fingerprint_it_does_not_name() {
+        let wants = described();
+        assert_eq!(
+            wants.refusal(Fingerprint([1, 2, 3, 4]), None),
+            Some(SlotRefusal::NotAKey)
+        );
+        assert_eq!(wants.refusal(FP, None), None);
+    }
+
+    /// Invariant: A wallet made from the seeds takes a seed already taken again, takes a new one while a slot is empty, and refuses a new one when every slot is filled.
+    /// Regression: A fourth seed is taken for a wallet of three keys, or a seed taken already is refused as a second.
+    /// Owner: app
+    #[test]
+    fn a_wallet_from_seeds_refuses_a_new_seed_when_every_slot_is_filled() {
+        let full = Wants::Seeds {
+            taken: vec![FP],
+            room: false,
+        };
+        assert_eq!(full.refusal(FP, None), None);
+        assert_eq!(
+            full.refusal(Fingerprint([9, 9, 9, 9]), None),
+            Some(SlotRefusal::EverySlot)
+        );
+        let room = Wants::Seeds {
+            taken: vec![FP],
+            room: true,
+        };
+        assert_eq!(room.refusal(Fingerprint([9, 9, 9, 9]), None), None);
+        assert_eq!(Wants::Any.refusal(Fingerprint([9, 9, 9, 9]), None), None);
+    }
+}

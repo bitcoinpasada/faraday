@@ -29,7 +29,7 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
             state.problem = None;
             if form_chosen || state.form() != before {
                 // A new form starts with nothing held: the passphrase and what was typed go.
-                let begun = state.begun;
+                let begun = state.begun.clone();
                 let form = state.form();
                 state.reset(begun);
                 state.ways.choose_form(form);
@@ -324,8 +324,17 @@ fn add_words(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             return Effects::none();
         }
     };
-    if let Err(e) = faraday_keys::words::from_indices(lang, idx.as_slice()) {
-        state.problem = Some(Problem::Mnemonic(e));
+    let mnemonic = match faraday_keys::words::from_indices(lang, idx.as_slice()) {
+        Ok(m) => m,
+        Err(e) => {
+            state.problem = Some(Problem::Mnemonic(e));
+            return Effects::none();
+        }
+    };
+    // Restore's slot takes only a key it fills, refused before anything is sent: the words and
+    // the passphrase stay with the refusal.
+    if let Some(problem) = crate::check::words(state, cx, &mnemonic) {
+        state.problem = Some(problem);
         return Effects::none();
     }
     let words = joined(lang, idx.as_slice());
@@ -345,6 +354,10 @@ fn recover(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     }
     if let Some(refusal) = blocked(state, &cx.view, true) {
         return Effects::none().note(refusal);
+    }
+    if let Some(problem) = crate::check::form(state, cx) {
+        state.problem = Some(problem);
+        return Effects::none();
     }
     match form {
         Form::Words => Effects::none(),
@@ -422,7 +435,7 @@ pub(crate) fn added(
 ) -> Effects<Msg, Out> {
     state.adding = false;
     let as_given = core::mem::take(&mut state.as_given);
-    let begun = state.begun;
+    let begun = state.begun.clone();
     match done {
         Ok(id) => {
             let Some(fingerprint) = cx.view.session.key(id).map(|k| k.fingerprint) else {

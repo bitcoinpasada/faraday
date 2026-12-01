@@ -7,6 +7,7 @@
 )]
 
 mod add;
+mod check;
 mod model;
 mod msg;
 mod page;

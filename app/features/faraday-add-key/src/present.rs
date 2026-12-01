@@ -54,6 +54,17 @@ impl Refused for Refusal {}
 /// What the last refusal says.
 fn problem_text(p: &Problem, s: &'static Strings) -> Text {
     match p {
+        Problem::Slot(why) => Text::of(match why {
+            faraday_ways_in::SlotRefusal::NotAKey => s.app_not_wallet_key,
+            faraday_ways_in::SlotRefusal::EverySlot => s.restore_refusal_every,
+        }),
+        Problem::WrongKey { wanted, got } => Text::fill(
+            s.signer_wrong_seed,
+            &[
+                &Text::formatted(format_args!("{got}")),
+                &Text::formatted(format_args!("{wanted}")),
+            ],
+        ),
         Problem::NotInList { at, language } => Text::fill(
             s.forms_word_not_in_list,
             &[

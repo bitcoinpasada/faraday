@@ -143,3 +143,44 @@ fn a_lock_wipes_a_backup_the_wallets_area_holds() {
     assert!(!state.holds().any());
     assert!(Wallets::refuses(&state, &checklist(), &cx.view).is_some());
 }
+
+/// Invariant: A message for Restore reaches it and changes what its page draws: a kind pressed moves the flow to its next step.
+/// Regression: The composite leaves Restore marked as not built, so a press on its page is dropped and the page stays on Kind.
+/// Owner: app
+#[test]
+fn a_message_reaches_restore() {
+    use faraday_kernel::StepFlow;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    assert_eq!(state.restore.inner().at(), faraday_restore::Step::Kind);
+    let _ = Wallets::update(
+        &mut state,
+        Msg::Restore(FlowMsg::Own(faraday_restore::Own::Kind(0))),
+        &cx,
+    );
+    assert_eq!(
+        state.restore.inner().at(),
+        faraday_restore::Step::Description
+    );
+}
+
+/// Invariant: A lock wipes what Restore has in hand: the kind chosen and the step it is on.
+/// Regression: The composite's lock does not reach Restore, so the next person finds the last wallet's kind and seeds taken on its page.
+/// Owner: app
+#[test]
+fn a_lock_wipes_restore() {
+    use faraday_kernel::{AtLock, StepFlow};
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    let _ = Wallets::update(
+        &mut state,
+        Msg::Restore(FlowMsg::Own(faraday_restore::Own::Kind(0))),
+        &cx,
+    );
+    assert!(state.restore.inner().begun());
+    state.at_lock();
+    assert!(!state.restore.inner().begun());
+    assert_eq!(state.restore.inner().at(), faraday_restore::Step::Kind);
+}

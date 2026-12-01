@@ -5,7 +5,7 @@ use faraday_kernel::{
 use faraday_pass_field as pass;
 
 use crate::add::{added, key_in, press_in};
-use crate::state::State;
+use crate::state::{Back, State};
 use crate::{AddKey as Feat, Msg, Out, Press};
 
 /// Why a message is refused before `update` sees it.
@@ -21,8 +21,8 @@ pub enum Refusal {
     Eye,
     /// The parts in are not enough to make the key.
     NotReady,
-    /// The key would have to be checked against a wallet, a slot or a fingerprint, and that check
-    /// is not built.
+    /// The key would have to be checked against a wallet or a fingerprint outside Restore's slot,
+    /// and that check is not built.
     Unchecked,
 }
 
@@ -52,7 +52,7 @@ impl Feature for Feat {
         match notice {
             // What was typed into a screen is dropped however the screen was left (A13).
             Notice::Left => {
-                let begun = state.begun;
+                let begun = state.begun.clone();
                 state.reset(begun);
             }
             // The eye of the passphrase closes; what was typed stays.
@@ -81,7 +81,9 @@ impl Feature for Feat {
         match msg {
             // The check that a key is the one a slot, a wallet or a fingerprint wants is not
             // built: such a begin is refused rather than taking any seed as given.
-            Msg::Begin(begun) if begun.wanted.is_some() => Some(Refusal::Unchecked),
+            Msg::Begin(begun) if begun.wanted.is_some() && begun.back != Back::Restore => {
+                Some(Refusal::Unchecked)
+            }
             Msg::Press(Press::Add) => blocked(state, view, false),
             Msg::Press(Press::Recover) => blocked(state, view, true),
             Msg::Press(

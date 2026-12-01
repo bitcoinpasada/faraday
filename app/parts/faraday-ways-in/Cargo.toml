@@ -8,6 +8,7 @@ publish = false
 [dependencies]
 faraday-kernel = { path = "../../kernel/faraday-kernel" }
 faraday-port = { path = "../../../core/faraday-port" }
+faraday-bip = { path = "../../../core/faraday-bip" }
 faraday-text = { path = "../../../core/faraday-text" }
 faraday-forms = { path = "../../../core/faraday-forms" }
 faraday-intake = { path = "../../../core/faraday-intake" }

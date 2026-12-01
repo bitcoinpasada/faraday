@@ -289,6 +289,9 @@ fn restore_out(out: faraday_restore::Out) -> Route<Msg, Out> {
         R::Leave(ending) => Route::Up(Out::Leave(ending)),
         R::Scan(scan) => Route::Up(Out::Scan(scan)),
         R::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+        // Add a key belongs to the keys area, and the device composite does not yet carry a
+        // page from one area to the other, nor Add a key's answer back to Restore.
+        R::Slot(_) => Route::Drop,
     }
 }
 

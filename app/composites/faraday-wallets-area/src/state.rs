@@ -6,7 +6,7 @@ use faraday_kernel::{AtLock, Carried, Ctx, Feature};
 pub(crate) mod built {
     pub(crate) const WALLETS: bool = false;
     pub(crate) const CREATE: bool = false;
-    pub(crate) const RESTORE: bool = false;
+    pub(crate) const RESTORE: bool = true;
     pub(crate) const SEEDS: bool = false;
     pub(crate) const PUBLIC_FILES: bool = false;
     pub(crate) const CORE_IMPORT: bool = false;

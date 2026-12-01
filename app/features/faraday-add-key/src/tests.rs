@@ -318,3 +318,153 @@ fn a_passphrase_is_asked_twice_until_a_check_exists() {
         Some(Refusal::Unchecked)
     ));
 }
+
+mod slot {
+    use core::str::FromStr;
+
+    use faraday_bip::bip39::Language;
+    use faraday_bip::bitcoin::bip32::DerivationPath;
+    use faraday_bip::keys::Fingerprint;
+    use faraday_keys::identity::{self, Material};
+    use faraday_text::Text;
+    use faraday_ways_in::{SlotKey, SlotRefusal, Wants};
+
+    use super::*;
+    use crate::state::{Back, Begin, Problem};
+
+    const ZOO: &str = "zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong ";
+    const PATH: &str = "m/48'/0'/0'/2'";
+
+    /// The slot the ABANDON words fill, as a described wallet names it: the fingerprint, the
+    /// path and the whole extended key there.
+    fn slot_of_abandon(view: &TestView) -> (Fingerprint, SlotKey) {
+        let cx = view.ctx();
+        let m = faraday_keys::words::parse(cx.compute, Language::English, ABANDON.trim()).unwrap();
+        let network = cx.view.session.keys().network();
+        let fp = identity::fingerprint(cx.compute, Material::Words(&m), "", network).unwrap();
+        let path = DerivationPath::from_str(PATH).unwrap();
+        let xpub = identity::xpub_at(cx.compute, Material::Words(&m), "", network, &path).unwrap();
+        let key = Some((Text::of(PATH), Text::of(&xpub.to_string())));
+        (
+            fp,
+            SlotKey {
+                fingerprint: fp,
+                key,
+            },
+        )
+    }
+
+    fn begun(wants: Wants, wanted: Option<Fingerprint>) -> Begin {
+        Begin {
+            back: Back::Restore,
+            wants,
+            wanted,
+            ..Begin::add_a_key()
+        }
+    }
+
+    fn started(view: &TestView, begun: Begin) -> State {
+        let mut s = State::new();
+        let _ = AddKey::update(&mut s, Msg::Begin(begun), &view.ctx());
+        s
+    }
+
+    /// Invariant: Restore's open slot refuses a key that is none of the wallet's slots before anything is sent, keeps the words typed, and sends the key that fills a slot, asking the passphrase once.
+    /// Regression: Add a key sends any seed typed for a Restore slot, so a wrong seed or a mistyped passphrase loads a key of another wallet before Restore can refuse it.
+    /// Owner: app
+    #[test]
+    fn a_wrong_key_typed_for_a_slot_is_refused_and_the_right_one_sent() {
+        let view = TestView::device().with_selftest_passed();
+        let (_, slot) = slot_of_abandon(&view);
+        let wants = Wants::Described(vec![slot]);
+        let mut wrong = started(&view, begun(wants.clone(), None));
+        assert!(!wrong.pair(), "a checked slot asks the passphrase once");
+        type_text(&mut wrong, ZOO);
+        assert_eq!(press(&mut wrong, Press::Add, &view), 0, "nothing is sent");
+        assert!(matches!(
+            wrong.problem,
+            Some(Problem::Slot(SlotRefusal::NotAKey))
+        ));
+        assert!(wrong.typed(), "the words stay with the refusal");
+        let mut right = started(&view, begun(wants, None));
+        type_text(&mut right, ABANDON);
+        assert_eq!(press(&mut right, Press::Add, &view), 1);
+        assert!(right.adding());
+    }
+
+    /// Invariant: A slot that names a fingerprint refuses a seed of another before it is sent, and takes the seed of that fingerprint.
+    /// Regression: A wanted fingerprint is ignored and a key of another fingerprint is added for the slot.
+    /// Owner: app
+    #[test]
+    fn a_key_of_another_fingerprint_than_the_slots_is_refused() {
+        let view = TestView::device().with_selftest_passed();
+        let (fp, _) = slot_of_abandon(&view);
+        let other = Fingerprint([0xde, 0xad, 0xbe, 0xef]);
+        let mut s = started(&view, begun(Wants::Any, Some(other)));
+        type_text(&mut s, ABANDON);
+        assert_eq!(press(&mut s, Press::Add, &view), 0);
+        assert!(matches!(
+            s.problem,
+            Some(Problem::WrongKey { wanted, got }) if wanted == other && got == fp
+        ));
+        let mut s = started(&view, begun(Wants::Any, Some(fp)));
+        type_text(&mut s, ABANDON);
+        assert_eq!(press(&mut s, Press::Add, &view), 1);
+        // Restore's own begin for a fingerprint is taken: the check stands behind it.
+        assert!(
+            AddKey::refuses(
+                &State::new(),
+                &Msg::Begin(begun(Wants::Any, Some(fp))),
+                &view.ctx().view
+            )
+            .is_none()
+        );
+    }
+
+    /// Invariant: A wallet made from the seeds refuses a seed that fills no empty slot and takes one it holds already.
+    /// Regression: Restore takes a fourth seed for a wallet of three keys.
+    /// Owner: app
+    #[test]
+    fn a_seed_past_the_last_slot_is_refused() {
+        let view = TestView::device().with_selftest_passed();
+        let (fp, _) = slot_of_abandon(&view);
+        let full = |taken| Wants::Seeds { taken, room: false };
+        let mut s = started(&view, begun(full(vec![]), None));
+        type_text(&mut s, ABANDON);
+        assert_eq!(press(&mut s, Press::Add, &view), 0);
+        assert!(matches!(
+            s.problem,
+            Some(Problem::Slot(SlotRefusal::EverySlot))
+        ));
+        let mut s = started(&view, begun(full(vec![fp]), None));
+        type_text(&mut s, ABANDON);
+        assert_eq!(press(&mut s, Press::Add, &view), 1);
+    }
+
+    /// Invariant: A passphrase typed for a Restore slot is not checked twice by Add a key where no slot is checked, and a begin for a wanted fingerprint is refused outside Restore.
+    /// Regression: The check is lifted for every opener, so Check a signer or Spend from a backup asks once with nothing behind it.
+    /// Owner: app
+    #[test]
+    fn only_restores_slot_takes_the_passphrase_once() {
+        let view = TestView::device();
+        let other = Begin {
+            back: Back::SpendBackup,
+            wants: Wants::Seeds {
+                taken: vec![],
+                room: true,
+            },
+            ..Begin::add_a_key()
+        };
+        assert!(started(&view, other).pair());
+        assert!(started(&view, begun(Wants::Any, None)).pair());
+        let signer = Begin {
+            back: Back::SignerCheck,
+            wanted: Some(Fingerprint([1, 2, 3, 4])),
+            ..Begin::add_a_key()
+        };
+        assert!(matches!(
+            AddKey::refuses(&State::new(), &Msg::Begin(signer), &view.ctx().view),
+            Some(Refusal::Unchecked)
+        ));
+    }
+}

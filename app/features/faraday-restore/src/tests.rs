@@ -1,0 +1,341 @@
+//! Restore's rules: what a config and its derivations may say, how shares merge, what each step
+//! takes, which seeds the slots take, and what a lock leaves.
+
+use faraday_app_test::{Seen, TestView, seen};
+use faraday_bip::keys::Fingerprint;
+use faraday_kernel::shared::Changed;
+use faraday_kernel::{AtLock, Carried, Feature, FlowMsg, KeyId, Notice, StepFlow, route, session};
+use faraday_organisms::Offered;
+use faraday_organisms::content::Block;
+use faraday_present::{FlowPress, ShowFlow};
+use faraday_testkit::test_seeds;
+use faraday_text::Text;
+use faraday_ways_in::{Opening, SlotRefusal, Wants};
+
+use crate::config::{MergeRefusal, merge, parts, readable};
+use crate::{Msg, Out, Own, Press, Restore, State, Step};
+
+const KEY: &str = "xpub6EeqK2JLwngrHJEQ4X4iqrySZV9qU3TgwMgf6NStLZa37AfNiHTtTE9ji1F9YQDLArJMLy8sw3Q2samVj5VQQjaaUHr5z2Hz57NWHJCfh31";
+const KEY_B: &str = "xpub6EFjRTDekDh2sARTm1vbBFeVFb8srMNspMpgypVTSRnzabCbm5ch3oqiw5K9ah7mo9gLub8yU6ciBnrbFwtrXRJY93CThvb9oqVCK47dBEx";
+const KEY_C: &str = "xpub6EvbTisSw8RtWaatFV6xEgY1v1TymXwGfu4kn8PfYcdbPthFWK8McYnVQwxF5EfQQeu6bYpgQ9vG3wgSREeeQSkUzvcidGMjujQroTd1VrT";
+const PATH: &str = "m/48'/0'/0'/2'";
+
+/// A config of `lines` key lines under `Policy: 2 of n`, in the derivation given.
+fn config(n: usize, lines: usize, derivation: &str) -> String {
+    let mut s = format!("Policy: 2 of {n}\nFormat: P2WSH\nDerivation: {derivation}\n");
+    for i in 0..lines {
+        s.push_str(&format!("{i:08x}: {KEY}\n"));
+    }
+    s
+}
+
+/// Invariant: A derivation is read only as `m` and 1 to 255 steps of digits with no leading zero, each below 2^31, with one `'` or `h` at most; a config with any other is not read.
+/// Regression: A derivation with a leading zero, a step past 2^31, two hardening marks or 256 steps is written into the rebuilt wallet as read, and the wallet is another wallet's path.
+/// Owner: app
+#[test]
+fn a_derivation_is_read_only_in_its_one_form() {
+    let deepest = format!("m{}", "/2147483647h".repeat(255));
+    assert!(parts(&config(3, 3, &deepest)).is_some());
+    for bad in [
+        format!("{deepest}/0"),
+        "m/01".to_owned(),
+        "m/2147483648".to_owned(),
+        "m/1''".to_owned(),
+        "m/1h'".to_owned(),
+        "m/-1".to_owned(),
+        "m//1".to_owned(),
+        "M/1".to_owned(),
+    ] {
+        assert!(parts(&config(3, 3, &bad)).is_none(), "{bad}");
+    }
+    for good in ["", "m", "m/", "m/0", "m/48'/0'/0'/2'", "m/45h/0h"] {
+        assert!(parts(&config(3, 3, good)).is_some(), "{good}");
+    }
+}
+
+/// Invariant: A config of fifteen keys is read; a file with a sixteenth key line, a policy over fifteen keys or more key lines than its policy names is not.
+/// Regression: A long file is copied into every key, or a wallet of sixteen keys is rebuilt that no signer can sign.
+/// Owner: app
+#[test]
+fn a_config_is_read_up_to_fifteen_keys_and_refused_past_them() {
+    assert_eq!(parts(&config(15, 15, PATH)).map(|p| p.keys.len()), Some(15));
+    assert!(parts(&config(15, 16, PATH)).is_none());
+    assert!(parts(&config(16, 16, PATH)).is_none());
+    assert!(parts(&config(3, 4, PATH)).is_none());
+    let share = |first: usize| {
+        let mut s = "Policy: 2 of 3\nFormat: P2WSH\nDerivation: m/0\n".to_owned();
+        for i in first..first + 2 {
+            s.push_str(&format!("{i:08x}: {KEY}\n"));
+        }
+        s
+    };
+    assert!(merge(&[share(0), share(1)]).is_ok());
+    assert_eq!(
+        merge(&[share(0), share(2)]).err(),
+        Some(MergeRefusal::TheseShares),
+        "four keys in a 2 of 3"
+    );
+}
+
+/// The three keys of a 2 of 3 as a share of the keys at `which`.
+fn share(which: &[usize]) -> String {
+    let keys = [("9a6a2580", KEY), ("5d388376", KEY_B), ("cf2e083d", KEY_C)];
+    let mut s = "# Partial\nName: T\nPolicy: 2 of 3\nFormat: P2WSH\n".to_owned();
+    for &i in which {
+        s.push_str(&format!(
+            "\nDerivation: {PATH}\n{}: {}\n",
+            keys[i].0, keys[i].1
+        ));
+    }
+    s
+}
+
+/// Invariant: Shares of one wallet merge once every key is in hand, and not before; the rebuilt config reads as the wallet; shares of two wallets, a fingerprint named twice and no shares are refused.
+/// Regression: Sheets of two wallets are combined into one, or a share that names one fingerprint twice is taken for the wallet's.
+/// Owner: app
+#[test]
+fn shares_merge_into_the_wallet_they_are_of() {
+    let tv = TestView::device();
+    let c = tv.ctx().compute;
+    let one = merge(&[share(&[0, 1])]).unwrap();
+    assert!(one.whole.is_none(), "two of three keys do not rebuild");
+    assert_eq!(one.have.len(), 2);
+    let two = merge(&[share(&[0, 1]), share(&[1, 2])]).unwrap();
+    let rebuilt = two.whole.expect("every key is in hand");
+    assert!(readable(c, &rebuilt));
+    // Another quorum, another name, another size: not of one wallet.
+    let other = share(&[2]).replace("2 of 3", "3 of 3");
+    assert_eq!(
+        merge(&[share(&[0, 1]), other]).err(),
+        Some(MergeRefusal::TheseShares)
+    );
+    let named = share(&[2]).replace("Name: T", "Name: U");
+    assert_eq!(
+        merge(&[share(&[0, 1]), named]).err(),
+        Some(MergeRefusal::TheseShares)
+    );
+    let twice = format!("{}\n9a6a2580: {KEY}\n", share(&[0]));
+    assert_eq!(
+        merge(&[twice]).err(),
+        Some(MergeRefusal::KeyTwice(Text::of("9a6a2580")))
+    );
+    assert_eq!(
+        merge(&["not a config"]).err(),
+        Some(MergeRefusal::NotMultisig)
+    );
+    assert_eq!(merge::<&str>(&[]).err(), Some(MergeRefusal::NoShares));
+}
+
+/// Invariant: A rebuilt config whose key carries a SLIP-132 version of another script than the file's (a single-key zpub or a nested Ypub in a P2WSH wallet) does not read as a wallet; one of the file's own script does.
+/// Regression: A key of the wrong script is rebuilt into a wallet whose addresses are not the backup's.
+/// Owner: app
+#[test]
+fn a_config_with_a_slip132_key_of_another_script_is_not_readable() {
+    use faraday_bip::slip132::{Script, encode};
+    let tv = TestView::device();
+    let c = tv.ctx().compute;
+    let config = |second: &str| {
+        format!(
+            "Policy: 2 of 2\nFormat: P2WSH\nDerivation: {PATH}\n9a6a2580: {KEY}\n5d388376: {second}\n"
+        )
+    };
+    assert!(readable(c, &config(KEY_B)));
+    let multi = encode(KEY_B, Script::NativeMultisig).unwrap();
+    assert!(readable(c, &config(&multi)));
+    for script in [Script::NativeSegwit, Script::NestedMultisig] {
+        let other = encode(KEY_B, script).unwrap();
+        assert!(!readable(c, &config(&other)), "{}", other.as_str());
+    }
+}
+
+// ---- the flow ----
+
+fn started(tv: &TestView) -> State {
+    <Restore as Feature>::start(&mut Carried::empty(), &tv.ctx()).0
+}
+
+/// Every control the card offers, by its label: the press it sends.
+fn drawn(flow: &State, tv: &TestView) -> Vec<(String, FlowPress<Step, Press>)> {
+    tv.showing(|view, show| {
+        let mut out = Vec::new();
+        for block in ShowFlow::card(flow.inner(), view, show).0 {
+            match block {
+                Block::Buttons(buttons) => {
+                    for b in buttons {
+                        if let Offered::Yes(p) = b.offered {
+                            out.push((b.label.as_str().to_owned(), p));
+                        }
+                    }
+                }
+                Block::Rows(rows) => {
+                    for r in rows {
+                        if let Offered::Yes(p) = r.offered {
+                            out.push((r.headline.as_str().to_owned(), p));
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        out
+    })
+}
+
+/// The headings the card shows, in order.
+fn headings(flow: &State, tv: &TestView) -> Vec<String> {
+    tv.showing(|view, show| {
+        ShowFlow::card(flow.inner(), view, show)
+            .0
+            .into_iter()
+            .filter_map(|b| match b {
+                Block::Heading(s) => Some(s.as_str().to_owned()),
+                _ => None,
+            })
+            .collect()
+    })
+}
+
+/// Presses the `nth` control the card draws under `label`: nothing the card does not offer.
+fn press(flow: &mut State, tv: &TestView, label: &str, nth: usize) -> Seen<Msg, Out> {
+    let found = drawn(flow, tv)
+        .into_iter()
+        .filter(|(l, _)| l == label)
+        .nth(nth)
+        .unwrap_or_else(|| panic!("the card draws no {label} to press"));
+    seen(route::<Restore>(flow, found.1.into(), &tv.ctx()))
+}
+
+fn say(flow: &mut State, tv: &TestView, own: Own) -> Seen<Msg, Out> {
+    seen(route::<Restore>(flow, FlowMsg::Own(own), &tv.ctx()))
+}
+
+const SINGLE: &str = "Single key";
+const MULTI: &str = "Multisig";
+
+/// Invariant: A Kind row moves the flow on, to Quorum for a multisig, which starts at two of three, and to Description for a single key; More steps the keys and the majority follows them, and a count at its least offers no Fewer.
+/// Regression: A multisig starts at one key, so its quorum is 1 of 1, or a count changed leaves the quorum at a number the keys no longer allow.
+/// Owner: app
+#[test]
+fn a_kind_moves_on_and_a_multisig_starts_at_two_of_three() {
+    let tv = TestView::device();
+    let mut single = started(&tv);
+    let _ = press(&mut single, &tv, SINGLE, 0);
+    assert_eq!(single.inner().at, Step::Description);
+    let mut flow = started(&tv);
+    let _ = press(&mut flow, &tv, MULTI, 0);
+    assert_eq!(flow.inner().at, Step::Quorum);
+    assert_eq!((flow.inner().m, flow.inner().n), (2, 3));
+    // The keys' More steps to four, and the majority with it.
+    let _ = press(&mut flow, &tv, "More", 1);
+    assert_eq!((flow.inner().m, flow.inner().n), (3, 4));
+    let _ = press(&mut flow, &tv, "Fewer", 1);
+    let _ = press(&mut flow, &tv, "Fewer", 1);
+    assert_eq!((flow.inner().m, flow.inner().n), (2, 2));
+    let fewer = drawn(&flow, &tv)
+        .iter()
+        .filter(|(l, _)| l == "Fewer")
+        .count();
+    assert_eq!(
+        fewer, 1,
+        "only the signatures' Fewer: two keys is the least"
+    );
+}
+
+/// A single key's flow at its Seeds step: its one slot open.
+fn at_seeds(tv: &TestView) -> State {
+    let mut flow = started(tv);
+    let _ = press(&mut flow, tv, SINGLE, 0);
+    let _ = press(&mut flow, tv, "I have the seed", 0);
+    assert_eq!(flow.inner().at, Step::Seeds);
+    flow
+}
+
+fn two_keys() -> (TestView, Fingerprint, Fingerprint) {
+    let [a, b, _] = test_seeds();
+    let tv = TestView::device().with_key(a).with_key(b);
+    let fps: Vec<Fingerprint> = tv
+        .ctx()
+        .view
+        .session
+        .keys()
+        .all()
+        .map(|k| k.fingerprint)
+        .collect();
+    (tv, fps[0], fps[1])
+}
+
+/// Invariant: The open slot asks Add a key for its key with what the slots take, and the key Add a key answers with fills the slot; once every slot is filled the next seed is refused with the slots' words and no way to add one is drawn.
+/// Regression: Restore takes a second seed for a wallet of one key, or draws the ways in over a slot that cannot take a key.
+/// Owner: app
+#[test]
+fn a_slot_takes_a_seed_and_a_filled_wallet_takes_no_more() {
+    let (tv, first, second) = two_keys();
+    let mut flow = at_seeds(&tv);
+    let asked = press(&mut flow, &tv, "Type the words", 0);
+    let [Out::Slot(slot)] = asked.outs.as_slice() else {
+        panic!("one ask of Add a key, got {}", asked.outs.len());
+    };
+    assert_eq!(slot.opening, Opening::RestoreSlot);
+    assert_eq!(
+        slot.wants,
+        Wants::Seeds {
+            taken: vec![],
+            room: true
+        }
+    );
+    let _ = say(&mut flow, &tv, Own::Took(first));
+    assert_eq!(flow.inner().taken, vec![first]);
+    assert!(
+        !drawn(&flow, &tv).iter().any(|(l, _)| l == "Type the words"),
+        "no way in over a wallet whose slots are filled"
+    );
+    let _ = say(&mut flow, &tv, Own::Took(second));
+    assert_eq!(
+        flow.inner().taken,
+        vec![first],
+        "the second seed is refused"
+    );
+    assert_eq!(flow.inner().problem, Some(SlotRefusal::EverySlot));
+    assert!(headings(&flow, &tv).contains(&"Every slot is filled".to_owned()));
+    // The same seed again is taken as it is.
+    let _ = say(&mut flow, &tv, Own::Took(first));
+    assert_eq!(flow.inner().taken, vec![first]);
+    assert_eq!(flow.inner().problem, None);
+}
+
+/// Invariant: A key removed from the session opens its slot again, and a key that is still loaded keeps its slot.
+/// Regression: A removed seed still counts as one of Restore's, so the wallet is made from a key that is no longer there.
+/// Owner: app
+#[test]
+fn a_key_removed_from_the_session_opens_its_slot() {
+    let (tv, first, _) = two_keys();
+    let mut flow = at_seeds(&tv);
+    let _ = say(&mut flow, &tv, Own::Took(first));
+    let gone = Changed::Session(session::Changed::KeyGone(KeyId::minted(0)));
+    let _ = <Restore as Feature>::notice(&mut flow, &Notice::Shared(&gone), &tv.ctx());
+    assert_eq!(flow.inner().taken, vec![first], "the key is still loaded");
+    let empty = TestView::device();
+    let _ = <Restore as Feature>::notice(&mut flow, &Notice::Shared(&gone), &empty.ctx());
+    assert!(flow.inner().taken.is_empty());
+}
+
+/// Invariant: Back from Description returns to Kind with the kind kept, Back from Kind leaves, and a lock leaves nothing of what was in hand: the kind, the quorum, the seeds taken and the step.
+/// Regression: A lock leaves the seeds taken and the step on the screen for the next person, or Back drops the kind chosen.
+/// Owner: app
+#[test]
+fn back_keeps_the_kind_and_a_lock_leaves_nothing() {
+    let (tv, first, _) = two_keys();
+    let mut flow = at_seeds(&tv);
+    let _ = say(&mut flow, &tv, Own::Took(first));
+    let _ = seen(route::<Restore>(&mut flow, FlowMsg::Back, &tv.ctx()));
+    let _ = seen(route::<Restore>(&mut flow, FlowMsg::Back, &tv.ctx()));
+    assert_eq!(flow.inner().at, Step::Kind);
+    let left = seen(route::<Restore>(&mut flow, FlowMsg::Back, &tv.ctx()));
+    assert!(matches!(left.outs.as_slice(), [Out::Leave(_)]));
+    let mut flow = at_seeds(&tv);
+    let _ = say(&mut flow, &tv, Own::Took(first));
+    flow.at_lock();
+    let held = flow.inner();
+    assert_eq!(held.at, Step::Kind);
+    assert!(held.taken.is_empty() && !StepFlow::begun(held));
+}

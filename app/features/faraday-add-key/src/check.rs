@@ -1,0 +1,94 @@
+//! Restore's check on a key before anything loads: the seed must fill a slot of the wallet, and
+//! where the slot names a fingerprint it must be that one (`main`'s `restore_refusal_typed`,
+//! `restore_refusal_of`, `form_restore_refusal`, and `WrongKey` for a wanted fingerprint). What
+//! the slots want is Restore's, handed in by `Begin`; the rule itself is `faraday_ways_in::Wants`.
+//!
+//! The check runs on the typed material and passphrase, at the press that would add the key. A
+//! key refused is not sent, and its words, parts and passphrase stay on the form, so the person
+//! sees what was typed (`main`'s fix 8ee16fe78).
+
+use faraday_bip::bip39::{Language, Mnemonic};
+use faraday_forms::Form;
+use faraday_kernel::Ctx;
+use faraday_keys::identity::{self, Material};
+
+use crate::state::{Back, Problem, State};
+
+/// Costs a PBKDF2, and a key derivation for each slot of the seed's fingerprint. Why the slot does
+/// not take the key `material` makes with `pass`, if it does not.
+fn refusal<'a>(
+    state: &State,
+    cx: &Ctx<'_>,
+    material: impl Fn() -> Material<'a>,
+    pass: &str,
+) -> Option<Problem> {
+    let begun = &state.begun;
+    if !applies(state) {
+        return None;
+    }
+    let network = cx.view.session.keys().network();
+    // A key that cannot be read has no fingerprint: the session refuses it with its own words.
+    let got = identity::fingerprint(cx.compute, material(), pass, network)?;
+    if let Some(wanted) = begun.wanted
+        && wanted != got
+    {
+        return Some(Problem::WrongKey { wanted, got });
+    }
+    let at = |path: &faraday_bip::bitcoin::bip32::DerivationPath| {
+        identity::xpub_at(cx.compute, material(), pass, network, path)
+    };
+    begun.wants.refusal(got, Some(&at)).map(Problem::Slot)
+}
+
+/// Whether the slot checks anything here: Restore's open slot, with what it wants or a
+/// fingerprint it names.
+fn applies(state: &State) -> bool {
+    let begun = &state.begun;
+    begun.back == Back::Restore && (begun.wants.checks() || begun.wanted.is_some())
+}
+
+/// The words typed, with the passphrase typed beside them.
+pub(crate) fn words(state: &State, cx: &Ctx<'_>, m: &Mnemonic) -> Option<Problem> {
+    refusal(
+        state,
+        cx,
+        || Material::Words(m),
+        state.pass.secret().as_str(),
+    )
+}
+
+/// The parts or the line typed on a form other than words, put together as the key they make.
+pub(crate) fn form(state: &State, cx: &Ctx<'_>) -> Option<Problem> {
+    // The seed a share set makes costs work: none is done where no slot is checked.
+    if !applies(state) {
+        return None;
+    }
+    let pass = state.pass.secret().as_str();
+    match state.form() {
+        Form::Slip39 => {
+            let seed = faraday_keys::operations::slip39_seed(
+                cx.compute,
+                &state.parts.slip39,
+                pass.as_bytes(),
+            )
+            .ok()?;
+            refusal(state, cx, || Material::Seed(&seed), "")
+        }
+        Form::Codex32 => {
+            let seed = faraday_keys::operations::codex32_seed(&state.parts.codex32).ok()?;
+            refusal(state, cx, || Material::Seed(&seed), "")
+        }
+        Form::Xor => {
+            let entropy = state.parts.xor.entropy().ok()?;
+            let m =
+                faraday_keys::words::from_entropy(Language::English, entropy.as_bytes()).ok()?;
+            refusal(state, cx, || Material::Words(&m), pass)
+        }
+        Form::Xprv => refusal(state, cx, || Material::Xprv(state.line.trim()), ""),
+        Form::HexSeed => {
+            let seed = faraday_keys::xprv::parse_hex_seed(state.line.trim()).ok()?;
+            refusal(state, cx, || Material::Seed(&seed), "")
+        }
+        Form::Words | Form::Krux => None,
+    }
+}

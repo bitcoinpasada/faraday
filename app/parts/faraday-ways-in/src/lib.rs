@@ -13,6 +13,7 @@
 )]
 
 mod opener;
+mod slot;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -24,6 +25,7 @@ pub use opener::{
     ADD_A_KEY, CHECK_A_SIGNER, CHECK_BACKUP, CONVERT_FROM, Opener, Opening, RESTORE_SLOT,
     SEED_MAKES_WALLET, SPEND_SIGN, Way,
 };
+pub use slot::{KeyAt, Refusal as SlotRefusal, SlotKey, Wants};
 pub use state::State;
 pub use update::{Msg, Press, update};
 
