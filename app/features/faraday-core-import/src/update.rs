@@ -13,7 +13,7 @@ use faraday_port::event::Key;
 use faraday_text::secret::SecretText;
 
 use crate::pairs::active_pairs;
-use crate::result::first_line;
+use crate::result::Faulted;
 use crate::state::{Done, stick};
 use crate::{CoreImport, Out, Own, Press};
 
@@ -42,8 +42,19 @@ pub enum Refusal {
     NoneInFiles,
     /// The file is being read or the wallet added.
     Busy,
-    /// The file is not whole, so nothing of it goes to Wallets: the reader's first line.
-    NotWhole(Text),
+    /// The file is not whole, so nothing of it goes to Wallets: why, worded where it is shown.
+    NotWhole(WhyNotWhole),
+}
+
+/// Why a file is not whole: the first failed record, or only the verdict.
+#[derive(Public)]
+pub enum WhyNotWhole {
+    /// The first failed record and what failed in it.
+    Record(Text, Faulted),
+    /// The passphrase does not open the wallet.
+    WrongPassphrase,
+    /// Not whole, with no record to name.
+    Other,
 }
 
 /// What a toast says.
@@ -120,6 +131,15 @@ fn name_of_file(file: &str) -> Text {
         })
         .collect();
     Text::of(&words.join(" "))
+}
+
+/// What the session's refusal of the wallet is shown as: a wallet of several keys waits for the
+/// sheet that shows its keys.
+pub(crate) fn not_added(why: &AddRefusal) -> faraday_keys::Refusal {
+    match why {
+        AddRefusal::Refused(why) => why.clone(),
+        AddRefusal::Unconfirmed(_) => faraday_keys::Refusal::Unconfirmed,
+    }
 }
 
 impl CoreImport {
@@ -235,7 +255,13 @@ impl CoreImport {
         if w.is_whole() {
             return None;
         }
-        Some(Refusal::NotWhole(first_line(w, self.verdict())))
+        Some(Refusal::NotWhole(
+            match (w.failures.first(), self.verdict()) {
+                (Some(f), _) => WhyNotWhole::Record(f.record.clone(), f.fault.into()),
+                (None, Some(Verdict::WrongPassphrase)) => WhyNotWhole::WrongPassphrase,
+                (None, _) => WhyNotWhole::Other,
+            },
+        ))
     }
 
     /// Take: the pair's descriptors go to the session as a wallet read from a file is added.
@@ -291,12 +317,9 @@ impl CoreImport {
         }
         match done.map_err(|boxed| *boxed) {
             Ok(id) => FlowFx::<CoreImport>::none().out(Out::Took(id)),
-            Err(AddRefusal::Refused(why)) => {
-                FlowFx::<CoreImport>::none().note(Toast::NotAdded(Box::new(why)))
+            Err(why) => {
+                FlowFx::<CoreImport>::none().note(Toast::NotAdded(Box::new(not_added(&why))))
             }
-            Err(AddRefusal::Unconfirmed(_)) => FlowFx::<CoreImport>::none().note(Toast::NotAdded(
-                Box::new(faraday_keys::Refusal::Unconfirmed),
-            )),
         }
     }
 
@@ -455,7 +478,9 @@ impl StepFlow for CoreImport {
             return None;
         };
         match p {
-            Press::Pass(_) => None,
+            // The eye still passes while a read or an add runs; the field's box does not.
+            Press::Pass(pass::Press::Eye) => None,
+            Press::Pass(_) => self.running().then_some(Refusal::Busy),
             Press::File(id) => {
                 if self.running() {
                     return Some(Refusal::Busy);

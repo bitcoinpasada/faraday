@@ -11,9 +11,9 @@ use faraday_present::{ChoiceLine, FlowPress, ShowFlow, pass_model};
 use faraday_strings::Strings;
 
 use crate::pairs::{Kind, active_pairs};
-use crate::result::{descriptors, facts, failed_lines, kept_lines, verdict_line};
+use crate::result::{descriptors, facts, failed_line, failed_lines, kept_lines, verdict_line};
 use crate::state::stick;
-use crate::{Answer, CoreImport, Press, Refusal, Step, Toast, Verdict};
+use crate::{Answer, CoreImport, Press, Refusal, Step, Toast, Verdict, WhyNotWhole};
 
 type Pressing = FlowPress<Step, Press>;
 
@@ -72,7 +72,13 @@ impl Worded for Refusal {
             Refusal::NoFile => Line::Fixed(s.core_wallet_choose_file),
             Refusal::NoneInFiles => Line::Fixed(s.core_wallet_none_in_files),
             Refusal::Busy => Line::Fixed(s.flow_refused_running),
-            Refusal::NotWhole(line) => Line::Filled(line.clone()),
+            Refusal::NotWhole(WhyNotWhole::Record(record, fault)) => {
+                Line::Filled(failed_line(s, record, *fault))
+            }
+            Refusal::NotWhole(WhyNotWhole::WrongPassphrase) => {
+                Line::Fixed(s.core_wallet_wrong_passphrase)
+            }
+            Refusal::NotWhole(WhyNotWhole::Other) => Line::Fixed(s.core_wallet_not_whole),
         }
     }
 }
@@ -185,7 +191,7 @@ impl CoreImport {
             return blocks;
         };
         let line = CautionModel {
-            text: Said::plain(verdict_line(verdict)),
+            text: Said::plain(verdict_line(s, verdict)),
             size: CautionSize::Body,
         };
         blocks.push(if verdict == Verdict::Whole {
@@ -193,14 +199,19 @@ impl CoreImport {
         } else {
             Block::Lost(line)
         });
-        for (label, value) in facts(w) {
+        for (label, value) in facts(s, w) {
             blocks.push(Block::Fact {
                 label: Said::made(label),
                 value: Said::made(value),
                 mono: false,
             });
         }
-        let pairs = active_pairs(w);
+        // Only a whole file offers Take (`main` drew no row for any other).
+        let pairs = if verdict == Verdict::Whole {
+            active_pairs(w)
+        } else {
+            Vec::new()
+        };
         if verdict == Verdict::Whole && pairs.is_empty() {
             blocks.push(Block::Heading(Said::plain(s.core_wallet_no_active)));
         }
@@ -224,7 +235,7 @@ impl CoreImport {
                     .collect(),
             ));
         }
-        for (text, notes) in descriptors(w) {
+        for (text, notes) in descriptors(s, w) {
             blocks.push(Block::Fact {
                 label: Said::plain(s.core_wallet_descriptor),
                 value: Said::made(text),
@@ -234,7 +245,7 @@ impl CoreImport {
                 blocks.push(Block::Heading(Said::made(note)));
             }
         }
-        let kept = kept_lines(w);
+        let kept = kept_lines(s, w);
         if let Some((label, rest)) = kept.split_first() {
             blocks.push(Block::Heading(Said::made(label.clone())));
             for t in rest {
@@ -245,7 +256,7 @@ impl CoreImport {
                 });
             }
         }
-        for l in failed_lines(w) {
+        for l in failed_lines(s, w) {
             blocks.push(Block::Lost(CautionModel {
                 text: Said::made(l),
                 size: CautionSize::Body,
@@ -266,10 +277,11 @@ impl ShowFlow for CoreImport {
         })
     }
 
-    fn choice(&self, a: &Answer, _show: &Show<'_>) -> ChoiceLine {
+    fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
+        let s = show.strings();
         ChoiceLine(match a {
             Answer::File(name) => Line::Filled(name.clone()),
-            Answer::Verdict(v) => Line::Fixed(verdict_line(*v)),
+            Answer::Verdict(v) => Line::Fixed(verdict_line(s, *v)),
         })
     }
 

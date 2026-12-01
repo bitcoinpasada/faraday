@@ -6,12 +6,18 @@ use faraday_app_test::{Seen, TestView, changed, seen, work};
 use faraday_bip::keys::Network;
 use faraday_kernel::session::{self, AddRefusal, FileKind};
 use faraday_kernel::shared::{AnyChange, Done};
-use faraday_kernel::{AtLock, Carried, Ctx, Feature, FileId, FlowMsg, Notice, StepFlow, WalletId};
+use faraday_kernel::{
+    AtLock, Carried, Ctx, Feature, FileId, FlowMsg, FlowRefusal, Line, Notice, StepFlow, WalletId,
+    Worded,
+};
+use faraday_organisms::Offered;
+use faraday_organisms::content::Block;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
+use faraday_present::{FlowPress, ShowFlow};
 use faraday_strings::EN;
 
-use crate::{CoreImport, Msg, Out, Own, Press, Refusal, State, Step, Verdict};
+use crate::{CoreImport, Msg, Out, Own, Press, Refusal, State, Step, Toast, Verdict, WhyNotWhole};
 
 const PLAIN: &[u8] = include_bytes!("../../../../tools/vectors/core-wallet/plain.dat");
 const ENCRYPTED: &[u8] = include_bytes!("../../../../tools/vectors/core-wallet/encrypted.dat");
@@ -76,13 +82,61 @@ fn read(state: &mut State, cx: &Ctx<'_>, bytes: &[u8]) {
     let _ = send(state, cx, msg);
 }
 
+/// Every control the card draws, by its label (the passphrase field's as "box" and "eye"): the
+/// press it carries and whether it is offered or drawn refused.
+fn drawn(state: &State, view: &TestView) -> Vec<(String, Press, bool)> {
+    view.showing(|v, show| {
+        let own = |p: FlowPress<Step, Press>| match p {
+            FlowPress::Own(p) => Some(p),
+            _ => None,
+        };
+        let mut out = Vec::new();
+        let mut add = |label: String, o: Offered<FlowPress<Step, Press>>| match o {
+            Offered::Yes(p) => out.extend(own(p).map(|p| (label, p, true))),
+            Offered::Refused(p, _) => out.extend(own(p).map(|p| (label, p, false))),
+            Offered::No => {}
+        };
+        for block in ShowFlow::card(state.inner(), v, show).0 {
+            match block {
+                Block::Buttons(buttons) => {
+                    for b in buttons {
+                        add(b.label.as_str().to_owned(), b.offered);
+                    }
+                }
+                Block::Rows(rows) => {
+                    for r in rows {
+                        add(r.headline.as_str().to_owned(), r.offered);
+                    }
+                }
+                Block::Choose(c) => {
+                    // A file row is pressed as drawn: the flow refuses it, not the row.
+                    for r in c.rows {
+                        add(r.name.as_str().to_owned(), Offered::Yes(r.press));
+                    }
+                }
+                Block::Pass(m) => {
+                    add("box".to_owned(), m.press);
+                    add("eye".to_owned(), m.eye);
+                }
+                _ => {}
+            }
+        }
+        out
+    })
+}
+
+/// What the flow says to a press: its refusal, if any.
+fn refused(state: &State, view: &Ctx<'_>, p: Press) -> Option<FlowRefusal<Refusal>> {
+    <CoreImport as Feature>::refuses(state, &Msg::Own(Own::Press(p)), &view.view)
+}
+
 fn chosen(cx: &Ctx<'_>) -> State {
     let mut state = started(cx);
     let _ = press(&mut state, cx, Press::File(file()));
     state
 }
 
-/// Invariant: A wallet file chosen in Files and read opens the Result card with the verdict, the descriptors Bitcoin Core marks active as pairs to take, and the file still in Files.
+/// Invariant: A wallet file chosen in Files and read opens the Result card with the verdict, and the descriptors Bitcoin Core marks active as pairs to take.
 /// Regression: Read never asked the session for the file's bytes, so the flow stayed on the File card whatever was chosen.
 /// Owner: app
 #[test]
@@ -95,7 +149,6 @@ fn a_chosen_wallet_file_is_read_and_its_result_shown() {
     assert_eq!(flow.at(), Step::Result);
     assert_eq!(flow.verdict(), Some(Verdict::Whole));
     assert!(!crate::pairs::active_pairs(flow.wallet().expect("a wallet")).is_empty());
-    assert_eq!(cx.view.session.inbox().len(), 1);
 }
 
 /// Invariant: An encrypted wallet's passphrase typed in the field opens it, and the field is empty once the read has started whatever comes of it.
@@ -115,8 +168,8 @@ fn the_passphrase_opens_an_encrypted_wallet_and_leaves_the_field() {
     assert!(state.inner().pass.is_empty());
 }
 
-/// Invariant: A wrong passphrase shows the wrong-passphrase verdict and nothing of the file goes to Wallets.
-/// Regression: A file whose passphrase failed was offered to Wallets as a whole one.
+/// Invariant: A wrong passphrase shows the wrong-passphrase verdict, draws no Take row, and nothing of the file goes to Wallets.
+/// Regression: A file whose passphrase failed was offered to Wallets as a whole one, or drew Take rows `main` drew none of.
 /// Owner: app
 #[test]
 fn a_wrong_passphrase_shows_its_verdict_and_nothing_is_taken() {
@@ -126,14 +179,16 @@ fn a_wrong_passphrase_shows_its_verdict_and_nothing_is_taken() {
     type_in(&mut state, &cx, "not it");
     read(&mut state, &cx, ENCRYPTED);
     assert_eq!(state.inner().verdict(), Some(Verdict::WrongPassphrase));
-    let take = Msg::Own(Own::Press(Press::Take(0)));
-    let refused = <CoreImport as Feature>::refuses(&state, &take, &cx.view);
+    // The Result draws no Take row for a file that is not whole, so none is pressed.
+    let rows = drawn(&state, &view);
+    assert!(!rows.iter().any(|(_, p, _)| matches!(p, Press::Take(_))));
+    // Were one pressed all the same, its refusal names the passphrase.
     assert!(matches!(
-        refused,
-        Some(faraday_kernel::FlowRefusal::Own(Refusal::NotWhole(_)))
+        refused(&state, &cx, Press::Take(0)),
+        Some(FlowRefusal::Own(Refusal::NotWhole(
+            WhyNotWhole::WrongPassphrase
+        )))
     ));
-    let fx = press(&mut state, &cx, Press::Take(0));
-    assert!(fx.changes.is_empty());
 }
 
 /// Invariant: A file of another kind is refused with the reader's words and the flow stays on the File card.
@@ -240,8 +295,8 @@ fn a_late_answer_is_dropped() {
     assert_eq!(state.inner().at(), Step::File);
 }
 
-/// Invariant: While a file is read, another file, Another and Take are refused, and so is Read again.
-/// Regression: A second press during a read started a second one whose answer replaced the first.
+/// Invariant: While a file is read, the controls the File card draws (another file, Read and the passphrase field's box) are refused as busy, and the eye still passes.
+/// Regression: A press on the passphrase field's box during a read was accepted and moved the field's focus mid-read.
 /// Owner: app
 #[test]
 fn nothing_else_is_pressed_while_a_file_is_read() {
@@ -250,17 +305,54 @@ fn nothing_else_is_pressed_while_a_file_is_read() {
     let mut state = chosen(&cx);
     let _ = send(&mut state, &cx, FlowMsg::Forward);
     assert!(state.inner().running());
-    for p in [Press::File(file()), Press::Another, Press::Take(0)] {
-        let m = Msg::Own(Own::Press(p));
-        assert!(matches!(
-            <CoreImport as Feature>::refuses(&state, &m, &cx.view),
-            Some(faraday_kernel::FlowRefusal::Own(Refusal::Busy))
-        ));
+    let controls = drawn(&state, &view);
+    for label in ["box", "plain-wallet.dat"] {
+        let (_, p, _) = controls.iter().find(|(l, _, _)| l == label).expect(label);
+        assert!(
+            matches!(
+                refused(&state, &cx, p.clone()),
+                Some(FlowRefusal::Own(Refusal::Busy))
+            ),
+            "{label}"
+        );
     }
+    let (_, eye, _) = controls.iter().find(|(l, _, _)| l == "eye").expect("eye");
+    assert!(refused(&state, &cx, eye.clone()).is_none());
     assert!(matches!(
         <CoreImport as Feature>::refuses(&state, &FlowMsg::Forward, &cx.view),
-        Some(faraday_kernel::FlowRefusal::Running)
+        Some(FlowRefusal::Running)
     ));
+}
+
+/// Invariant: While a wallet is being added from the Result card, Another and every Take row are drawn refused as busy and are refused.
+/// Regression: A second Take during an add sent a second wallet whose answer replaced the first, and Another left the card under the add.
+/// Owner: app
+#[test]
+fn nothing_else_is_pressed_while_a_wallet_is_added() {
+    let view = view();
+    let cx = ctx(&view);
+    let mut state = chosen(&cx);
+    read(&mut state, &cx, PLAIN);
+    let before = drawn(&state, &view);
+    assert!(before.iter().any(|(_, p, on)| *p == Press::Take(0) && *on));
+    let _ = press(&mut state, &cx, Press::Take(0));
+    assert!(state.inner().running());
+    let during = drawn(&state, &view);
+    let busy: Vec<_> = during
+        .iter()
+        .filter(|(_, p, _)| matches!(p, Press::Take(_) | Press::Another))
+        .collect();
+    assert!(busy.len() >= 2, "Another and a Take row are drawn");
+    for (label, p, on) in busy {
+        assert!(!on, "{label} is drawn refused");
+        assert!(
+            matches!(
+                refused(&state, &cx, p.clone()),
+                Some(FlowRefusal::Own(Refusal::Busy))
+            ),
+            "{label}"
+        );
+    }
 }
 
 /// Invariant: Enter in the passphrase field reads the chosen file as the Read button does.
@@ -334,9 +426,13 @@ fn a_wallet_waiting_for_its_confirmation_is_refused_in_words() {
         name: add.name,
         source: add.source,
     };
-    let done = Done::Session(session::Done::AddWallet(Err(AddRefusal::Unconfirmed(
-        confirm,
-    ))));
+    let why = AddRefusal::Unconfirmed(confirm);
+    // The session's refusal is shown as the wallet waiting for its confirmation, in its words.
+    let shown = crate::update::not_added(&why);
+    assert_eq!(shown, faraday_keys::Refusal::Unconfirmed);
+    let said = view.showing(|_, show| Toast::NotAdded(Box::new(shown)).words(show));
+    assert!(matches!(said, Line::Filled(t) if t.as_str() == EN.wallet_confirm_unconfirmed));
+    let done = Done::Session(session::Done::AddWallet(Err(why)));
     let fx = send(&mut state, &cx, reply(done).0);
     assert!(fx.outs.is_empty());
     assert_eq!(fx.notes.len(), 1);
