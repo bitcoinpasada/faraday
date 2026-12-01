@@ -222,7 +222,8 @@ impl Read {
         let secret = faraday_intake::secret_text(c, text.trim()).is_some()
             || faraday_intake::seed_in_code(c, &bytes).is_some();
         let public = !is_code
-            && faraday_codec::classify::classify(&bytes) != faraday_codec::classify::PayloadKind::Unknown;
+            && faraday_codec::classify::classify(&bytes)
+                != faraday_codec::classify::PayloadKind::Unknown;
         if (is_code && !secret) || secret || public {
             return Landing::Scanner;
         }

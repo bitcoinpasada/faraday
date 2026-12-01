@@ -4,11 +4,11 @@
 
 use faraday_codec::kef::{Mode, Padding, spec_of};
 use faraday_codec::qr::{Ecc, alphanumeric_capacity};
+use faraday_kernel::Public;
 use faraday_keys::kef::{
     COUNT_MIN, COUNT_SETTING_MAX, DEFAULT_COUNT, DEFAULT_ID_LEN, DEFAULT_VERSION, ID_MAX,
     LONG_ID_LEN, WRITTEN_VERSIONS,
 };
-use faraday_kernel::Public;
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
 
@@ -211,10 +211,7 @@ pub fn clone_options(o: &Options) -> Options {
 /// Whole bytes from hex text, spaces left out; none for an odd count of digits, an empty text
 /// or anything that is not hex (`seeds/kef.rs:192-208`).
 pub fn unhex(text: &str) -> Option<Bytes> {
-    let digits: Vec<u8> = text
-        .bytes()
-        .filter(|b| !b.is_ascii_whitespace())
-        .collect();
+    let digits: Vec<u8> = text.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
     let bytes = if digits.is_empty() || !digits.len().is_multiple_of(2) {
         None
     } else {
