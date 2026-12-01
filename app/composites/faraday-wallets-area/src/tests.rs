@@ -1238,3 +1238,133 @@ fn a_sweep_scans_wif_reaches_the_sheet_and_another_asks_answer_does_not() {
     let _ = settle(&mut state, Msg::Scanned(SecretText::of(WIF)), &cx);
     assert!(!state.holds().typed);
 }
+
+/// A message to the seeds' sheet, settled through the area.
+fn to_seeds(state: &mut State, msg: faraday_seeds::Msg, cx: &faraday_kernel::Ctx<'_>) {
+    let _ = settle(state, Msg::Seeds(msg), cx);
+}
+
+/// The Sweep sheet open with its Scan pressed, its answer not yet in.
+fn sweep_scanning(state: &mut State, cx: &faraday_kernel::Ctx<'_>) {
+    use faraday_seeds::{Msg as S, Press as P};
+    to_seeds(state, S::Press(P::SweepOpen), cx);
+    to_seeds(state, S::Press(P::SweepScan), cx);
+}
+
+/// The base64 text of `bytes`.
+fn base64_of(bytes: &[u8]) -> String {
+    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for chunk in bytes.chunks(3) {
+        let n = chunk
+            .iter()
+            .enumerate()
+            .fold(0u32, |n, (i, b)| n | (u32::from(*b) << (16 - 8 * i)));
+        for i in 0..4 {
+            if i <= chunk.len() {
+                out.push(char::from(A[((n >> (18 - 6 * i)) & 63) as usize]));
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
+
+/// A PSBT, as base64 text, that spends the native address of the key the sheet holds.
+fn sweep_psbt_text(state: &State) -> String {
+    use faraday_bip::bitcoin::{self, Address, address::NetworkUnchecked};
+    let script_of = |a: &str| {
+        a.parse::<Address<NetworkUnchecked>>()
+            .map(|a| a.assume_checked().script_pubkey())
+            .unwrap_or_default()
+    };
+    let native = state
+        .seeds
+        .sweep()
+        .sheet()
+        .and_then(|s| s.addresses().get(1).map(|(_, a, _)| a.to_string()))
+        .unwrap_or_default();
+    let tx = bitcoin::Transaction {
+        version: bitcoin::transaction::Version::TWO,
+        lock_time: bitcoin::absolute::LockTime::ZERO,
+        input: vec![bitcoin::TxIn {
+            previous_output: bitcoin::OutPoint {
+                txid: bitcoin::Txid::from_raw_hash(bitcoin::hashes::Hash::all_zeros()),
+                vout: 0,
+            },
+            script_sig: bitcoin::ScriptBuf::new(),
+            sequence: bitcoin::Sequence::MAX,
+            witness: bitcoin::Witness::new(),
+        }],
+        output: vec![bitcoin::TxOut {
+            value: bitcoin::Amount::from_sat(99_000),
+            script_pubkey: script_of("bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"),
+        }],
+    };
+    let mut psbt = bitcoin::Psbt::from_unsigned_tx(tx).unwrap_or_else(|_| unreachable!());
+    psbt.inputs[0].witness_utxo = Some(bitcoin::TxOut {
+        value: bitcoin::Amount::from_sat(100_000),
+        script_pubkey: script_of(&native),
+    });
+    base64_of(&psbt.serialize())
+}
+
+/// Invariant: A PSBT scanned for the Sweep sheet that holds a key opens its review, so the sweep can be signed.
+/// Regression: The area sent the Sweep scan's answer as Home's scan, which drops a PSBT, so a scanned key could be taken and the PSBT that spends it never opened a review.
+/// Owner: app
+#[test]
+fn a_psbt_scanned_for_a_sweep_that_holds_a_key_opens_its_review() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    sweep_scanning(&mut state, &cx);
+    let _ = settle(&mut state, Msg::Scanned(SecretText::of(WIF)), &cx);
+    assert!(state.seeds.sweep().sheet().is_some_and(|s| s.has_key()));
+    to_seeds(
+        &mut state,
+        faraday_seeds::Msg::Press(faraday_seeds::Press::SweepScan),
+        &cx,
+    );
+    let psbt = sweep_psbt_text(&state);
+    let _ = settle(&mut state, Msg::Scanned(SecretText::of(&psbt)), &cx);
+    assert!(
+        state
+            .seeds
+            .sweep()
+            .sheet()
+            .is_some_and(|s| s.review().is_some()),
+        "the review opens"
+    );
+}
+
+/// Invariant: A scanned private key the Sweep sheet refuses leaves the sheet as it was: it stays open, with what was typed in it and no key.
+/// Regression: The area sent the Sweep scan's answer as Home's scan, so a refused key closed the sheet the person was on.
+/// Owner: app
+#[test]
+fn a_refused_scanned_key_leaves_the_sweep_sheet_as_it_was() {
+    use faraday_bip::bitcoin::base58;
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    to_seeds(
+        &mut state,
+        faraday_seeds::Msg::Press(faraday_seeds::Press::SweepOpen),
+        &cx,
+    );
+    for c in "abc".chars() {
+        to_seeds(&mut state, faraday_seeds::Msg::Key(Key::Char(c)), &cx);
+    }
+    to_seeds(
+        &mut state,
+        faraday_seeds::Msg::Press(faraday_seeds::Press::SweepScan),
+        &cx,
+    );
+    let mut data = vec![0xef];
+    data.extend_from_slice(&[1; 32]);
+    data.push(1);
+    let test_key = base58::encode_check(&data);
+    let _ = settle(&mut state, Msg::Scanned(SecretText::of(&test_key)), &cx);
+    let sheet = state.seeds.sweep().sheet();
+    assert!(sheet.is_some_and(|s| !s.has_key() && s.typed_count() == 3 && s.typing()));
+}

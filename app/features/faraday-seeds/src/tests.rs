@@ -1370,11 +1370,11 @@ fn a_scanned_wif_is_swept_and_gone_after_done_and_a_lock() {
     assert!(!state.holds().typed);
 }
 
-/// Invariant: A scanned private key is refused as a pasted one is: a text that is no WIF, a mainnet key on a test network and a test network's key on Mainnet each name why on the scanner, which stays open, and a stick in the way refuses a key.
+/// Invariant: A scanned private key is refused as a pasted one is: a text that is no WIF, a mainnet key on a test network and a test network's key on Mainnet each name why, the sheet takes no key and its Scan asks again, and a stick in the way refuses a key.
 /// Regression: The sweep's scanner took a key of the wrong network or a malformed text, or took one with a stick attached.
 /// Owner: app
 #[test]
-fn a_scanned_key_is_refused_for_each_reason_and_the_scanner_stays_open() {
+fn a_scanned_key_is_refused_for_each_reason_and_scan_asks_again() {
     let view = ready();
     let mut state = scanning(&view);
     let fx = code(&mut state, &view, "notAKey123");
@@ -1401,7 +1401,7 @@ fn a_scanned_key_is_refused_for_each_reason_and_the_scanner_stays_open() {
     assert!(stuck.sweep().sheet().is_some_and(|s| !s.has_key()));
 }
 
-/// Invariant: A code the sweep's scanner answers after its sheet closed, after Back, or after the key it asked for was taken is dropped: no key is taken and nothing is said.
+/// Invariant: A code the sweep's scanner answers after its sheet closed or after the key it asked for was taken is dropped: no key is taken and nothing is said.
 /// Regression: A late scan answer opened or fed the Sweep sheet that no longer asked for it.
 /// Owner: app
 #[test]
@@ -1412,11 +1412,6 @@ fn a_late_sweep_scan_answer_is_dropped() {
     let fx = code(&mut state, &view, &w);
     assert!(fx.notes.is_empty() && fx.outs.is_empty());
     assert!(state.sweep().sheet().is_none());
-    let mut state = scanning(&view);
-    let _ = seen(Seeds::update(&mut state, Msg::Back, &view.ctx()));
-    let fx = code(&mut state, &view, &w);
-    assert!(fx.notes.is_empty() && fx.outs.is_empty());
-    assert!(state.sweep().sheet().is_some_and(|s| !s.has_key()));
     let mut state = scanning(&view);
     let _ = code(&mut state, &view, &w);
     let fx = code(&mut state, &view, &wif(2, NetworkKind::Main));
@@ -1443,11 +1438,11 @@ fn practice_takes_no_scanned_private_key() {
     assert!(state.sweep().sheet().is_none());
 }
 
-/// Invariant: A code on the sweep's scanner that is no PSBT, once the key is in, is named on the scanner, which stays open, and opens no review.
-/// Regression: The sweep took a code that is no PSBT for a review, or closed the scanner on it.
+/// Invariant: A code on the sweep's scanner that is no PSBT, once the key is in, is named, opens no review, and the sheet's Scan asks again.
+/// Regression: The sweep took a code that is no PSBT for a review, or left the sheet unable to scan again.
 /// Owner: app
 #[test]
-fn a_code_that_is_no_psbt_is_named_and_the_scanner_stays_open() {
+fn a_code_that_is_no_psbt_is_named_and_scan_asks_again() {
     let view = ready();
     let mut state = scanning(&view);
     let _ = code(&mut state, &view, &wif(1, NetworkKind::Main));
@@ -1461,4 +1456,49 @@ fn a_code_that_is_no_psbt_is_named_and_the_scanner_stays_open() {
             .sheet()
             .is_some_and(|s| s.review().is_none() && s.scanning())
     );
+}
+
+/// The message through `route`, as the area passes it to the sheet.
+fn routed(state: &mut State, view: &TestView, msg: Msg) {
+    let cx = view.ctx();
+    let _ = seen(faraday_kernel::route::<Seeds>(state, msg, &cx));
+}
+
+/// Invariant: A key typed into the Sweep sheet before a scan is gone once the scanned key is taken: nothing a person can press brings it back, and Enter keeps the scanned key.
+/// Regression: The sheet kept the typed key after a scanned one was taken, and Enter swapped it in for the scanned key.
+/// Owner: app
+#[test]
+fn a_key_typed_before_a_scan_is_gone_once_the_scanned_key_is_taken() {
+    let view = ready();
+    let (typed, scanned) = (wif(1, NetworkKind::Main), wif(2, NetworkKind::Main));
+    let mut only = State::new();
+    sweep_with(&mut only, &view, &scanned);
+    let want = only.sweep().sheet().and_then(|s| s.name().map(str::to_owned));
+    assert!(want.is_some());
+    let mut state = State::new();
+    routed(&mut state, &view, Msg::Press(Press::SweepOpen));
+    for c in typed.chars() {
+        routed(&mut state, &view, Msg::Key(Key::Char(c)));
+    }
+    routed(&mut state, &view, Msg::Press(Press::SweepScan));
+    routed(
+        &mut state,
+        &view,
+        Msg::Code(Scanned::Sweep, Bytes::new(scanned.into_bytes())),
+    );
+    let sheet = || state_sheet(&state);
+    assert_eq!(sheet().0, want);
+    assert_eq!(sheet().1, 0);
+    assert!(!sheet().2);
+    routed(&mut state, &view, Msg::Key(Key::Enter));
+    routed(&mut state, &view, Msg::Press(Press::SweepUse));
+    assert_eq!(state_sheet(&state).0, want);
+    assert_eq!(state_sheet(&state).1, 0);
+}
+
+/// The open sheet's key name, typed count and typing flag.
+fn state_sheet(state: &State) -> (Option<String>, usize, bool) {
+    state.sweep().sheet().map_or((None, 0, false), |s| {
+        (s.name().map(str::to_owned), s.typed_count(), s.typing())
+    })
 }

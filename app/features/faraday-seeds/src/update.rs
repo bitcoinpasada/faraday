@@ -1167,12 +1167,17 @@ fn code(state: &mut State, on: Scanned, bytes: &[u8], cx: &Ctx<'_>) -> Effects<M
     }
     match on {
         Scanned::Sweep if wif => {
-            let Some(sheet) = state.sweep_mut().sheet.as_mut() else {
+            if state.sweep().sheet().is_none() {
                 return Effects::none();
-            };
-            match read_key(sheet, text, cx) {
+            }
+            // As `main` opened its sheet on a scanned key: a fresh sheet, so nothing typed before
+            // the scan, no earlier review and no earlier key stays; a refusal leaves the sheet as
+            // it was.
+            let mut fresh = SweepSheet::new(network_of(&cx.view));
+            fresh.typing = false;
+            match read_key(&mut fresh, text, cx) {
                 Ok(()) => {
-                    sheet.scanning = false;
+                    state.sweep_mut().sheet = Some(fresh);
                     Effects::none().out(Out::Camera(false))
                 }
                 Err(why) => Effects::none().note(why),
