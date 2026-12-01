@@ -8,8 +8,9 @@
 use faraday_bip::keys::Network as Bitcoin;
 use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
-use faraday_kernel::{Job, JobKind, Public, Ticket};
+use faraday_kernel::{AtLock, Job, JobKind, Public, Ticket};
 use faraday_text::Text;
+use faraday_text::secret::SecretText;
 
 use crate::Msg;
 use crate::path::PAGE;
@@ -46,16 +47,24 @@ pub struct Step {
     pub whole: bool,
 }
 
-/// A search under way or done, of one account. Public: addresses and the text looked for.
-#[derive(Public)]
+/// A search under way or done, of one account. The text looked for may be a secret that was typed:
+/// a lock wipes it and drops the search. The rest is addresses.
+#[derive(AtLock)]
 pub struct Search {
     /// What it is a search of: another account drops it.
+    #[lock(public)]
     pub(crate) of: super::state::AccountOf,
+    #[lock(public)]
     pub(crate) policy: WalletPolicy,
-    pub(crate) query: Text,
+    #[lock(typed)]
+    pub(crate) query: SecretText,
+    #[lock(public)]
     pub(crate) depth: u32,
+    #[lock(public)]
     pub(crate) next: u32,
+    #[lock(public)]
     pub(crate) found: Vec<Match>,
+    #[lock(public)]
     pub(crate) matched: u32,
 }
 
@@ -69,7 +78,7 @@ impl Search {
         Search {
             of,
             policy,
-            query: Text::of(query),
+            query: SecretText::of(query),
             depth,
             next: 0,
             found: Vec::new(),
@@ -119,7 +128,7 @@ struct Chunk {
     ticket: Ticket,
     policy: WalletPolicy,
     net: Bitcoin,
-    query: Text,
+    query: SecretText,
     start: u32,
     end: u32,
 }

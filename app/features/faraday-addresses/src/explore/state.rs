@@ -96,7 +96,7 @@ pub struct Explore {
     /// The search's depth, a place of `DEPTHS`.
     #[lock(public)]
     depth: u8,
-    #[lock(public)]
+    #[lock(session)]
     search: Option<Search>,
     /// What became of a paste that was not taken.
     #[lock(public)]

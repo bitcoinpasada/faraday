@@ -251,8 +251,15 @@ fn a_lock_wipes_what_explore_holds() {
     typed(&mut state, &view, "1");
     let _ = press(&mut state, &view, X::Eye(Eye::Xprv));
     let _ = press(&mut state, &view, X::Eye(Eye::Secret));
+    let _ = search_for(
+        &mut state,
+        &view,
+        "KwDiBf89QgGbjEhKnhXJuH7LrciVrZi3qYjgd9M7rFU73sVHnoWn",
+    );
+    assert!(state.explore().search().is_some());
     assert!(state.holds().typed);
     state.at_lock();
+    assert!(state.explore().search().is_none());
     assert!(!state.explore().shown().any());
     assert!(state.explore().path_field().is_empty());
     assert!(!state.holds().typed);
@@ -304,7 +311,7 @@ fn a_paste_into_the_search_is_checked() {
     assert_eq!(state.explore().note(), Some(Why::NotSearchable));
 }
 
-/// Invariant: Make a wallet is offered at a standard account of a loaded key and sends the wallet whose first address is the key's own; it is not offered at a multisig account, and an answer to an earlier ask is dropped.
+/// Invariant: Make a wallet is offered at a standard account of a loaded key and sends one AddWallet that, answered, shows the wallet made; it is not offered at the other network's coin type, and an answer to an earlier ask is dropped.
 /// Regression: A wallet was offered at a path that is no standard account, or an answer after a leave was taken as the made wallet.
 /// Owner: app
 #[test]
@@ -341,4 +348,66 @@ fn a_wallet_is_made_only_at_a_standard_account() {
     assert!(!drawn(&view, &state).contains(&Press::Explore(X::Make)));
     let none = press(&mut state, &view, X::Make);
     assert!(none.changes.is_empty());
+}
+
+/// The buttons of the script row, as drawn: each label with the press it makes.
+fn script_buttons(view: &TestView, state: &State) -> Vec<(String, X)> {
+    view.showing(|v, s| {
+        let m = Addresses::present_explore(state, v, s);
+        m.items
+            .iter()
+            .filter_map(|i| match i {
+                crate::explore::present::Item::Buttons(b) => Some(b),
+                _ => None,
+            })
+            .flatten()
+            .filter(|b| matches!(b.press, X::Script(_)))
+            .map(|b| (b.label.as_str().to_owned(), b.press.clone()))
+            .collect()
+    })
+}
+
+/// Invariant: At a path that names no script, each script button drawn sets the script it is named for: its address is of that script and it is the one drawn chosen.
+/// Regression: The buttons were drawn in one order and pressed in another, so Taproot set Nested SegWit and Legacy set Taproot.
+/// Owner: app
+#[test]
+fn a_script_button_sets_the_script_it_names() {
+    let view = view();
+    let mut state = opened(&view);
+    let other = Msg::PathField(FieldMsg::Fill(SecretText::of("0h/0h/0h/0/0")));
+    let _ = deliver(&mut state, &view, other);
+    let buttons = script_buttons(&view, &state);
+    assert_eq!(buttons.len(), 4);
+    for (label, prefix) in [
+        ("Legacy", "1"),
+        ("Nested SegWit", "3"),
+        ("Native SegWit", "bc1q"),
+        ("Taproot", "bc1p"),
+    ] {
+        let (_, p) = buttons.iter().find(|(l, _)| l == label).unwrap();
+        let _ = press(&mut state, &view, p.clone());
+        let rows = shown(&view, &state);
+        assert!(
+            rows.iter()
+                .any(|(l, v)| l == "Address" && v.starts_with(prefix)),
+            "{label}: {rows:?}"
+        );
+        assert!(drawn(&view, &state).contains(&Press::Explore(p.clone())));
+    }
+}
+
+/// Invariant: A paste is checked for a secret as a whole before a payment link is cut to its address.
+/// Regression: A link whose message held seed words was taken, and no secret was reported.
+/// Owner: app
+#[test]
+fn a_secret_in_a_payment_links_message_is_refused() {
+    let view = desktop();
+    let mut state = opened(&view);
+    paste(
+        &mut state,
+        &view,
+        &format!("bitcoin:tb1qxyz?message={WORDS}"),
+    );
+    assert!(matches!(state.explore().note(), Some(Why::Secret(_))));
+    assert!(state.explore().query_field().is_empty());
 }

@@ -434,7 +434,12 @@ fn a_rows_look_is_its_own_after_back() {
     let first = address(&view, false, 5_000);
     let second = address(&view, true, 6_000);
     let mut state = State::new();
-    taking(&mut state, &view, a, format!("{first}\n{second}\n").into_bytes());
+    taking(
+        &mut state,
+        &view,
+        a,
+        format!("{first}\n{second}\n").into_bytes(),
+    );
     let _ = press(&mut state, &view, Press::Row(0));
     let mut fx = press(&mut state, &view, Press::LookTo(1));
     let _ = run(fx.jobs.pop().unwrap());

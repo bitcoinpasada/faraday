@@ -2,6 +2,7 @@
 //! session shows. Drawing reads it and works nothing out.
 
 use faraday_bip::bitcoin::bip32::DerivationPath;
+use faraday_bip::keys::ScriptType;
 use faraday_kernel::{Show, View};
 use faraday_keys::{Reveal, Revealed};
 use faraday_organisms::FieldEdit;
@@ -277,22 +278,18 @@ fn path_page<'s>(
     let implied = path.as_ref().ok().and_then(implied_script);
     if implied.is_none() {
         items.push(Item::Buttons(
-            [
-                Script::Native,
-                Script::Taproot,
-                Script::Nested,
-                Script::Legacy,
-            ]
-            .iter()
-            .enumerate()
-            .map(|(i, t)| {
-                btn(
-                    script_name(s, *t),
-                    ExplorePress::Script(i as u8),
-                    e.script() == *t,
-                )
-            })
-            .collect(),
+            ScriptType::ALL
+                .iter()
+                .enumerate()
+                .map(|(i, t)| {
+                    let script = Script::of(*t);
+                    btn(
+                        script_name(s, script),
+                        ExplorePress::Script(i as u8),
+                        e.script() == script,
+                    )
+                })
+                .collect(),
         ));
     }
     if let Some(of) = of {

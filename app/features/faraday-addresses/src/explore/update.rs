@@ -281,10 +281,11 @@ pub(crate) fn clipboard(
         Ok(t) => t.as_str().trim(),
         Err(_) => "",
     };
+    let secret = pasted_secret(cx.compute, text);
     let text = faraday_codec::bip21::parse(text).map_or(text, |u| u.address);
     if text.is_empty() {
         e.set_note(Some(Why::PastedNothing));
-    } else if let Some(secret) = pasted_secret(cx.compute, text) {
+    } else if let Some(secret) = secret {
         e.set_note(Some(Why::Secret(secret)));
     } else if text.len() > QUERY_MAX || !text.bytes().all(|b| b.is_ascii_alphanumeric()) {
         e.set_note(Some(Why::NotSearchable));
