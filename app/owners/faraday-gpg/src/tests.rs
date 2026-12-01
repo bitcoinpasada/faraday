@@ -395,6 +395,46 @@ fn a_typed_paperkey_restores_its_key() {
     assert_eq!(restored.made.facts.fingerprint, original);
 }
 
+/// Invariant: a paperkey read whole by the camera restores the key it was made from, the same fingerprint, with no line typed, and nothing of the code stays held once the key is out.
+/// Regression: a scanned code was taken as lines yet did not restore, or its lines stayed held after the key went out.
+/// Owner: app
+#[test]
+fn a_scanned_paperkey_restores_its_key() {
+    let key = made("Ann <ann@example.org>", 0);
+    let text = paperkey_of(&key);
+    let empty = held(None, None);
+    let cx = cx_at(&empty, Some(THEN + DAY));
+    let mut state = State::new();
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Begin(certificate_of(&key), vec![(empty.id, Text::of("a.kdbx"))]),
+        &cx,
+    ));
+    let fx = seen(route::<Gpg>(&mut state, Press::Scan.into(), &cx));
+    assert!(matches!(
+        fx.outs.as_slice(),
+        [Out::Scan(faraday_kernel::ScanFor::Text)]
+    ));
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Code(SecretText::of(&text)),
+        &cx,
+    ));
+    let fx = seen(route::<Gpg>(&mut state, Press::Restore.into(), &cx));
+    let [Out::Restored(restored)] = fx.outs.as_slice() else {
+        panic!("the scanned key is restored")
+    };
+    assert!(!state.is_restoring() && !state.holds().typed);
+    let original = {
+        let h = held(Some(&key), None);
+        let store = h.view.ctx().view.vaults.open();
+        faraday_keys::vault::gpg_facts(store.records(h.id).get(h.at).expect("key"))
+            .expect("facts")
+            .fingerprint
+    };
+    assert_eq!(restored.made.facts.fingerprint, original);
+}
+
 /// Invariant: Restore the key is refused, saying which vault, where an open vault holds the key already, and nothing is sent.
 /// Regression: a key restored over the copy a vault held made a second record of one key.
 /// Owner: app
@@ -823,7 +863,7 @@ fn a_paperkey_scan_answers_only_the_ask_that_asked() {
     // A code nobody asked for.
     drop(route::<Gpg>(
         &mut state,
-        Msg::Code(text.clone().into_bytes()),
+        Msg::Code(SecretText::of(&text)),
         &cx,
     ));
     assert_eq!(state.restore.as_ref().map(|l| l.checked()), Some(0));
@@ -834,7 +874,7 @@ fn a_paperkey_scan_answers_only_the_ask_that_asked() {
     ));
     drop(route::<Gpg>(
         &mut state,
-        Msg::Code(text.clone().into_bytes()),
+        Msg::Code(SecretText::of(&text)),
         &cx,
     ));
     let taken = state.restore.as_ref().map(|l| l.checked());
@@ -842,7 +882,7 @@ fn a_paperkey_scan_answers_only_the_ask_that_asked() {
     // The same code again with no ask out: dropped, nothing more is taken.
     drop(route::<Gpg>(
         &mut state,
-        Msg::Code(b"00 04 ff".to_vec()),
+        Msg::Code(SecretText::of("00 04 ff")),
         &cx,
     ));
     assert_eq!(state.restore.as_ref().map(|l| l.checked()), taken);
@@ -857,7 +897,7 @@ fn a_paperkey_scan_answers_only_the_ask_that_asked() {
         ));
         drop(route::<Gpg>(
             &mut state,
-            Msg::Code(text.clone().into_bytes()),
+            Msg::Code(SecretText::of(&text)),
             &cx,
         ));
         assert_eq!(state.restore.as_ref().map(|l| l.checked()), Some(0));
@@ -871,7 +911,7 @@ fn a_paperkey_scan_answers_only_the_ask_that_asked() {
     ));
     drop(route::<Gpg>(
         &mut state,
-        Msg::Code(text.clone().into_bytes()),
+        Msg::Code(SecretText::of(&text)),
         &cx,
     ));
     assert_eq!(state.restore.as_ref().map(|l| l.checked()), Some(0));
@@ -882,7 +922,7 @@ fn a_paperkey_scan_answers_only_the_ask_that_asked() {
         Msg::Begin(certificate_of(&key), Vec::new()),
         &cx,
     ));
-    drop(route::<Gpg>(&mut state, Msg::Code(text.into_bytes()), &cx));
+    drop(route::<Gpg>(&mut state, Msg::Code(SecretText::of(&text)), &cx));
     assert_eq!(state.restore.as_ref().map(|l| l.checked()), Some(0));
     let demo = held_in(TestView::demo(), None, None);
     assert_eq!(

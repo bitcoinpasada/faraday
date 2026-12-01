@@ -365,3 +365,115 @@ fn a_gpg_keys_item_opens_the_keys_page_and_back_shows_the_item_again() {
     let _ = drive(&mut state, Msg::Contents(C::Press(P::Back)), &cx);
     assert_eq!(state.gpg.shown(), None);
 }
+
+/// The paperkey the key page shows after the eye, read off the page as a person reads it.
+fn paperkey_shown(state: &State, view: &TestView) -> String {
+    view.showing(|v, s| {
+        let crate::Model::Gpg(model) = <Vaults as faraday_present::Present>::present(state, v, s)
+        else {
+            panic!("the key's page is shown")
+        };
+        model
+            .0
+            .0
+            .iter()
+            .find_map(|b| match b {
+                faraday_organisms::content::Block::Fact { value, .. } if value.is_secret() => {
+                    Some(value.as_str().to_owned())
+                }
+                _ => None,
+            })
+            .expect("the paperkey is on show")
+    })
+}
+
+/// Every camera ask that went up while `msg` and what it queued were run: its ticket.
+fn scan_asks(state: &mut State, msg: Msg, cx: &faraday_kernel::Ctx<'_>) -> Vec<faraday_kernel::Ticket> {
+    let mut asks = Vec::new();
+    let mut queue = std::collections::VecDeque::from([msg]);
+    while let Some(m) = queue.pop_front() {
+        let fx = seen(Vaults::update(state, m, cx));
+        for out in fx.outs {
+            if let Top::ScanAsked(t, faraday_kernel::ScanFor::Text) = out {
+                asks.push(t);
+            }
+        }
+        queue.extend(fx.thens);
+    }
+    asks
+}
+
+/// The key page opened on the key, its paperkey read, and a restore begun from its public key.
+fn restoring(view: &TestView) -> (State, String) {
+    let (mut state, id, at) = open_with_key(view);
+    let cx = view.ctx();
+    let _ = seen(Vaults::update(&mut state, Msg::Gpg(faraday_gpg::Msg::Show(id, at)), &cx));
+    let asks = drive(&mut state, Msg::Gpg(faraday_gpg::Press::Eye.into()), &cx);
+    let [gate] = asks[..] else { panic!("one ask") };
+    let _ = seen(Vaults::update(&mut state, Msg::Cleared(gate), &cx));
+    let code = paperkey_shown(&state, view);
+    let certificate = faraday_pgp::armor(faraday_pgp::Armor::PublicKey, &made(0x31).certificate);
+    let _ = seen(Vaults::update(
+        &mut state,
+        Msg::Gpg(faraday_gpg::Msg::Begin(
+            certificate.as_bytes().to_vec(),
+            vec![(id, Text::of("a.kdbx"))],
+        )),
+        &cx,
+    ));
+    assert!(state.gpg.is_restoring());
+    (state, code)
+}
+
+/// Invariant: Scan on the restore card asks the camera through the composite with a ticket of its own, and the code read is taken only for the ask still out: a read for an earlier ask, a second read for the one answered, and a read after a lock are dropped, and the lines a code gave are gone at the lock.
+/// Regression: The composite dropped the paperkey's camera ask, so no camera opened; or it passed on any read, so a late or another ask's code wrote lines into a restore.
+/// Owner: app
+#[test]
+fn a_paperkey_scan_is_answered_by_its_ticket_alone() {
+    let view = TestView::device().with_selftest_passed();
+    let (mut state, code) = restoring(&view);
+    let cx = view.ctx();
+    let read = |t, text: &str| Msg::Scanned(t, faraday_text::secret::SecretText::of(text));
+    let first = scan_asks(&mut state, Msg::Gpg(faraday_gpg::Press::Scan.into()), &cx);
+    let second = scan_asks(&mut state, Msg::Gpg(faraday_gpg::Press::Scan.into()), &cx);
+    let ([first], [second]) = (&first[..], &second[..]) else {
+        panic!("each press asks the camera once")
+    };
+    assert_ne!(first, second);
+    // The earlier ask is over: its read is dropped.
+    let _ = seen(Vaults::update(&mut state, read(*first, &code), &cx));
+    assert_eq!(state.gpg.lines_checked(), 0);
+    // The ask out is answered, once.
+    let _ = seen(Vaults::update(&mut state, read(*second, &code), &cx));
+    let taken = state.gpg.lines_checked();
+    assert!(taken > 0, "the scanned code gave its lines");
+    // A lock: the lines a code gave are gone, and the late read gives none.
+    let third = scan_asks(&mut state, Msg::Gpg(faraday_gpg::Press::Scan.into()), &cx);
+    let _ = seen(Vaults::update(&mut state, read(third[0], &code), &cx));
+    assert!(state.gpg.lines_checked() > 0);
+    faraday_kernel::AtLock::at_lock(&mut state);
+    assert_eq!(state.gpg.lines_checked(), 0);
+    assert!(!state.gpg.is_restoring());
+    let _ = seen(Vaults::update(&mut state, read(third[0], &code), &cx));
+    assert_eq!(state.gpg.lines_checked(), 0);
+}
+
+/// Invariant: Leaving the key's page, or the vault pages, ends the camera ask the page had out, so a read that comes after is not taken.
+/// Regression: The ask stayed live after the page was left, so a code read late wrote lines into the next restore.
+/// Owner: app
+#[test]
+fn leaving_the_page_ends_the_paperkey_scan() {
+    use faraday_vault_contents::{Msg as C, Press as P};
+    let view = TestView::device().with_selftest_passed();
+    let (mut state, _) = restoring(&view);
+    let cx = view.ctx();
+    let asked = scan_asks(&mut state, Msg::Gpg(faraday_gpg::Press::Scan.into()), &cx);
+    assert_eq!(asked.len(), 1);
+    assert!(state.scan.live());
+    let _ = drive(&mut state, Msg::Contents(C::Press(P::Back)), &cx);
+    assert!(!state.scan.live(), "the page was left");
+    let _ = scan_asks(&mut state, Msg::Gpg(faraday_gpg::Press::Scan.into()), &cx);
+    assert!(state.scan.live());
+    let _ = seen(Vaults::notice(&mut state, &faraday_kernel::Notice::Left, &cx));
+    assert!(!state.scan.live(), "the vault pages were left");
+}

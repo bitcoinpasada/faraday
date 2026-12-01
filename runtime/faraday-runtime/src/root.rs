@@ -72,6 +72,20 @@ pub trait Root: Sized + 'static {
     fn set_time_asked(&self) -> Vec<Addr<Self>> {
         Vec::new()
     }
+    /// The vault owner asks the camera for a code (`Top::ScanAsked`): the message that opens the
+    /// app's scan for the ticket's asker. Default `None`: no scan opens and nothing comes back.
+    fn scan_asked(&self, _ticket: faraday_kernel::Ticket, _scan: faraday_kernel::ScanFor) -> Option<Addr<Self>> {
+        None
+    }
+    /// What the scan the vault owner asked for read (`Top::ScanRead`): the message that gives it
+    /// to the vault owner, by the ticket. Default `None`: the text is dropped, and wiped.
+    fn scan_read(
+        &self,
+        _ticket: faraday_kernel::Ticket,
+        _text: faraday_kernel::feature::ScanText,
+    ) -> Option<Addr<Self>> {
+        None
+    }
     /// The window's close button, as a message (desktop roots).
     fn close_asked(&self) -> Option<Addr<Self>>;
     /// Present then draw (04 §1, V5): the app's frame and the page its navigation shows,

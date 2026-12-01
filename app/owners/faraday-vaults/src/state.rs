@@ -532,6 +532,10 @@ pub struct State {
     /// The device check's gates asked for the children, by the child that asked.
     #[lock(public)]
     pub(crate) gates: Gates,
+    /// The camera ask the GPG page has out (the paperkey's code): its ticket, live until it is
+    /// answered, the page is left or a lock.
+    #[lock(public)]
+    pub(crate) scan: faraday_kernel::Waiting,
     /// The nonce history (03 §7.5): not secret, carried by no entry, emptied after the seal.
     #[lock(session)]
     pub(crate) nonces: Nonces,
@@ -555,6 +559,7 @@ impl State {
                 .take::<Summaries>(crate::summaries::SUMMARIES)
                 .unwrap_or_default(),
             gates: Gates::default(),
+            scan: faraday_kernel::Waiting::default(),
             nonces: Nonces::default(),
             amounts: crate::signed::start(carried, cx.view.settings.seal_amounts),
         }
