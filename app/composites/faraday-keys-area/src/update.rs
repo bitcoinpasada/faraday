@@ -83,6 +83,10 @@ impl Feature for Keys {
                 .lift(Msg::CodexShares, codex_shares_out)
             }),
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
+            Msg::Left => when(built::CODEX_SHARES, || {
+                <CodexShares as Feature>::notice(&mut state.codex_shares, &Notice::Left, cx)
+                    .lift(Msg::CodexShares, codex_shares_out)
+            }),
             Msg::OpenAddKey(code) => when(built::ADD_KEY, || {
                 // A worksheet that handed over its flow is closed: what it held is dropped.
                 if built::CODEX_SHARES {
@@ -205,7 +209,8 @@ impl Feature for Keys {
             | Msg::SecureBoot(_)
             | Msg::Press(_)
             | Msg::OpenAddKey(_)
-            | Msg::OpenCodex32 => None,
+            | Msg::OpenCodex32
+            | Msg::Left => None,
         }
     }
 }

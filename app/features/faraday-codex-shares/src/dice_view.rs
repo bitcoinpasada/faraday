@@ -20,18 +20,16 @@ const MASK: &str = "\u{2022}";
 /// A die's body and the ink of its numbers: the same in every theme, as dice are things on the
 /// table, not the screen's colours.
 fn paint(c: DieColour) -> ((u8, u8, u8), (u8, u8, u8)) {
-    let light = (0xff, 0xff, 0xff);
-    let dark = (0x14, 0x14, 0x14);
-    match c {
-        DieColour::Red => ((0xc6, 0x28, 0x28), light),
-        DieColour::Orange => ((0xef, 0x6c, 0x00), dark),
-        DieColour::Yellow => ((0xfb, 0xc0, 0x2d), dark),
-        DieColour::Green => ((0x2e, 0x7d, 0x32), light),
-        DieColour::Blue => ((0x15, 0x65, 0xc0), light),
-        DieColour::Purple => ((0x6a, 0x1b, 0x9a), light),
-        DieColour::White => ((0xf7, 0xf7, 0xf7), dark),
-        DieColour::Black => ((0x21, 0x21, 0x21), light),
-    }
+    faraday_organisms::dice_sheet::die_paint(match c {
+        DieColour::Red => 0,
+        DieColour::Orange => 1,
+        DieColour::Yellow => 2,
+        DieColour::Green => 3,
+        DieColour::Blue => 4,
+        DieColour::Purple => 5,
+        DieColour::White => 6,
+        DieColour::Black => 7,
+    })
 }
 
 /// A colour's name.

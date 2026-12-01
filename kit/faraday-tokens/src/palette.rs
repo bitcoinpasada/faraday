@@ -482,6 +482,29 @@ pub const BADGE: Paint = Paint::Fixed(Color::rgb(0xf7, 0x93, 0x1a));
 /// The count's colour on [`BADGE`]: white (F311).
 pub const ON_BADGE: Paint = Paint::Fixed(Color::rgb(0xff, 0xff, 0xff));
 
+/// The codex32 dice sheet's dice: a die's body and the ink of its numbers, the same in every
+/// theme, as dice are things on the table and not the screen's colours. Light ink on a dark
+/// body, dark ink on a light one.
+pub const CODEX32_DIE_INK_LIGHT: Color = Color::rgb(0xff, 0xff, 0xff);
+/// The dark ink of a die's numbers.
+pub const CODEX32_DIE_INK_DARK: Color = Color::rgb(0x14, 0x14, 0x14);
+/// The red die's body.
+pub const CODEX32_DIE_RED: Color = Color::rgb(0xc6, 0x28, 0x28);
+/// The orange die's body.
+pub const CODEX32_DIE_ORANGE: Color = Color::rgb(0xef, 0x6c, 0x00);
+/// The yellow die's body.
+pub const CODEX32_DIE_YELLOW: Color = Color::rgb(0xfb, 0xc0, 0x2d);
+/// The green die's body.
+pub const CODEX32_DIE_GREEN: Color = Color::rgb(0x2e, 0x7d, 0x32);
+/// The blue die's body.
+pub const CODEX32_DIE_BLUE: Color = Color::rgb(0x15, 0x65, 0xc0);
+/// The purple die's body.
+pub const CODEX32_DIE_PURPLE: Color = Color::rgb(0x6a, 0x1b, 0x9a);
+/// The white die's body.
+pub const CODEX32_DIE_WHITE: Color = Color::rgb(0xf7, 0xf7, 0xf7);
+/// The black die's body.
+pub const CODEX32_DIE_BLACK: Color = Color::rgb(0x21, 0x21, 0x21);
+
 /// The boot stick's pill and render: Bitcoin's orange, on a dark page.
 pub const STICK_BOOT: Color = Color::rgb(0xf7, 0x93, 0x1a);
 /// The backup sticks' pills and renders on a dark page, Stick 1, 2,

@@ -196,6 +196,12 @@ fn left_settings(left: Option<Page>, state: &DeviceApp) -> Effects<Msg, Top> {
         Some(Page::Vaults(_)) if !matches!(shown, Page::Vaults(_)) => {
             Effects::none().out(Top::VaultsLeft)
         }
+        // New key's page: the codex32 worksheet over it holds secrets and goes with the page.
+        Some(Page::Device(page))
+            if page.is_new_key() && !matches!(shown, Page::Device(p) if p.is_new_key()) =>
+        {
+            Effects::none().then(Msg::Device(faraday_device::Msg::keys_left()))
+        }
         _ => Effects::none(),
     }
 }
@@ -214,8 +220,10 @@ fn out(out: faraday_device::Out) -> Route<Msg, Top> {
         Out::Search { typed, focused } => Route::To(Msg::Find { typed, focused }),
         // The device app has no Practice and no strip: a sample asked for is dropped (09 §2.1).
         Out::Sample(_) => Route::Drop,
-        // Nothing built sends a scan or a camera hold yet.
-        Out::Leave(_) | Out::Camera(_) => todo!(),
+        // A flow that ends leaves its page, as Back does.
+        Out::Leave(_) => Route::To(Msg::Press(AppPress::Back)),
+        // Nothing built sends a camera hold yet.
+        Out::Camera(_) => todo!(),
     }
 }
 
@@ -275,6 +283,123 @@ mod tests {
                 protocol: 1,
             }],
         }
+    }
+
+    /// A message to the codex32 worksheet, through the app.
+    fn sheet(msg: faraday_codex_shares::Msg) -> Msg {
+        Msg::Device(faraday_device::Msg::Keys(
+            faraday_keys_area::Msg::CodexShares(msg),
+        ))
+    }
+
+    fn typing(state: &mut DeviceApp, text: &str, view: &TestView) {
+        for c in text.chars() {
+            send(
+                state,
+                sheet(faraday_codex_shares::Msg::Key(
+                    faraday_port::event::Key::Char(c),
+                )),
+                view,
+            );
+        }
+    }
+
+    /// New key's page shown with the worksheet open on its Entropy-less first rolls: the name
+    /// `name`, the dice way, one roll entered.
+    fn rolled(view: &TestView) -> DeviceApp {
+        use faraday_codex_shares::Press as Sheet;
+        let mut state = started(view);
+        let page = faraday_device::Page::Keys(faraday_keys_area::Page::KeyGen);
+        send(&mut state, Msg::Open(Page::Device(page)), view);
+        send(
+            &mut state,
+            Msg::Device(faraday_device::Msg::Keys(
+                faraday_keys_area::Msg::OpenCodex32,
+            )),
+            view,
+        );
+        send(&mut state, sheet(Sheet::Next.into()), view);
+        typing(&mut state, "name", view);
+        send(&mut state, sheet(Sheet::Next.into()), view);
+        send(&mut state, sheet(Sheet::Next.into()), view);
+        send(
+            &mut state,
+            sheet(faraday_codex_shares::Msg::Typed(Sheet::Face(2))),
+            view,
+        );
+        let sheet = state.device().keys().codex_shares();
+        assert!(sheet.open() && sheet.make().seq_len() > 0);
+        state
+    }
+
+    /// Invariant: Done on the loaded key's Made card ends New key's flow: the worksheet is gone and the app answers without a panic, back on the page before New key.
+    /// Regression: Done sends a leave the product does not route, so the press panics the device app.
+    /// Owner: app
+    #[test]
+    fn done_on_the_made_card_ends_the_flow_without_a_panic() {
+        use faraday_codex_shares::Press as Sheet;
+        let view = TestView::device().with_selftest_passed();
+        let mut state = started(&view);
+        let page = faraday_device::Page::Keys(faraday_keys_area::Page::KeyGen);
+        send(&mut state, Msg::Open(Page::Device(page)), &view);
+        send(
+            &mut state,
+            Msg::Device(faraday_device::Msg::Keys(
+                faraday_keys_area::Msg::OpenCodex32,
+            )),
+            &view,
+        );
+        send(&mut state, sheet(Sheet::Next.into()), &view);
+        typing(&mut state, "name", &view);
+        send(&mut state, sheet(Sheet::Next.into()), &view);
+        send(&mut state, sheet(Sheet::Way(1).into()), &view);
+        send(&mut state, sheet(Sheet::Next.into()), &view);
+        typing(&mut state, "320zyxwvutsrqpnmlkjhgfedca", &view);
+        typing(&mut state, "acdefghjklmnpqrstuvwxyz023", &view);
+        send(&mut state, sheet(Sheet::Next.into()), &view);
+        send(&mut state, sheet(Sheet::Next.into()), &view);
+        let n = state
+            .device()
+            .keys()
+            .codex_shares()
+            .make()
+            .strings()
+            .map_or(0, <[_]>::len);
+        for _ in 0..n * 2 {
+            send(&mut state, sheet(Sheet::Skip.into()), &view);
+        }
+        send(
+            &mut state,
+            sheet(faraday_codex_shares::Msg::Loaded(Ok(None))),
+            &view,
+        );
+        assert!(state.device().keys().codex_shares().make().locked());
+        send(&mut state, sheet(Sheet::Next.into()), &view);
+        assert!(!state.device().keys().codex_shares().open());
+        assert!(matches!(
+            state.frame().nav().shown(),
+            Page::Device(faraday_device::Page::Home)
+        ));
+    }
+
+    /// Invariant: Leaving New key's page by Back, or for another page, drops the codex32 worksheet with the rolls it held.
+    /// Regression: The worksheet stays up over the next page with its rolls and strings, until the device is locked.
+    /// Owner: app
+    #[test]
+    fn leaving_new_keys_page_drops_the_worksheet() {
+        let view = TestView::device();
+        let mut state = rolled(&view);
+        send(&mut state, Msg::Press(AppPress::Back), &view);
+        let sheet = state.device().keys().codex_shares();
+        assert!(!sheet.open() && !sheet.make().entered_any() && sheet.make().seq_len() == 0);
+        let mut state = rolled(&view);
+        send(
+            &mut state,
+            Msg::Open(Page::Device(faraday_device::Page::Home)),
+            &view,
+        );
+        let sheet = state.device().keys().codex_shares();
+        assert!(!sheet.open() && sheet.make().seq_len() == 0);
     }
 
     fn devices(msg: faraday_devices::Msg) -> Msg {

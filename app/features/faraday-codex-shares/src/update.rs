@@ -93,6 +93,11 @@ impl Feature for CodexShares {
                 *state = State::new();
                 Effects::none().out(Out::Done)
             }
+            // Cancel puts the worksheet away: what it held is dropped, and wipes.
+            Msg::Press(Press::Cancel) => {
+                *state = State::new();
+                Effects::none()
+            }
             Msg::Press(press) => act(state, &press, cx),
             Msg::Key(key) => {
                 let hand = state.make().by_hand();
@@ -222,7 +227,8 @@ impl Feature for CodexShares {
                 | Press::Reach(_)
                 | Press::Face(_)
                 | Press::Key(_)
-                | Press::Sample,
+                | Press::Sample
+                | Press::Cancel,
             )
             | Msg::Key(_)
             | Msg::Typed(_)

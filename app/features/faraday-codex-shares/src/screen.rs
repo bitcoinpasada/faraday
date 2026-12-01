@@ -428,5 +428,13 @@ pub(crate) fn blocks<'s>(m: &'s Make, note: Option<Shown<'s>>) -> Vec<Block<'s, 
             Card::Made => crate::body::made(m, note, &mut out),
         }
     }
+    if !m.locked() {
+        out.push(Block::Buttons(vec![button(
+            EN.flow_cancel,
+            Style::Outlined,
+            true,
+            Press::Cancel,
+        )]));
+    }
     out
 }

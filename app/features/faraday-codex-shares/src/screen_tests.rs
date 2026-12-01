@@ -2,7 +2,7 @@
 //! draws.
 
 use faraday_app_test::{TestView, seen};
-use faraday_kernel::{Feature, route};
+use faraday_kernel::{AtLock, Feature, route};
 use faraday_organisms::Offered;
 use faraday_organisms::content::Block;
 use faraday_port::event::Key;
@@ -296,4 +296,24 @@ fn a_box_of_the_string_row_opens_its_working_and_done_closes_it() {
     };
     let _ = seen(route::<CodexShares>(&mut s, Msg::from(close), &view.ctx()));
     assert!(s.make().cell().is_none());
+}
+
+/// Invariant: Every card draws Cancel until the key is loaded, and a press on it puts the worksheet away with the rolls, strings and shares it held.
+/// Regression: The worksheet is drawn with no way out, so a person who changes their mind can only lock the device, and what was rolled stays held.
+/// Owner: app
+#[test]
+fn cancel_is_drawn_and_drops_what_the_worksheet_held() {
+    let view = TestView::device();
+    let mut s = dice_entry(&view);
+    assert!(tap(&mut s, &view, EN.keygen_continue));
+    let _ = seen(route::<CodexShares>(
+        &mut s,
+        Msg::Typed(Press::Face(2)),
+        &view.ctx(),
+    ));
+    assert!(s.make().seq_len() > 0 && s.holds().any());
+    assert!(tap(&mut s, &view, EN.flow_cancel));
+    assert_eq!(s.make().seq_len(), 0);
+    assert!(!s.make().entered_any());
+    assert!(!s.holds().any());
 }

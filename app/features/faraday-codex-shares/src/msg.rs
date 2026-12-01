@@ -122,6 +122,8 @@ pub enum Press {
     Colour(u8),
     /// Use a sample, in Practice.
     Sample,
+    /// Cancel: the worksheet is put away, and everything it held with it (F51).
+    Cancel,
     /// The five dice roller: roll as much as one click does.
     Roll,
     /// The roller: stop the click's rolls where they are.

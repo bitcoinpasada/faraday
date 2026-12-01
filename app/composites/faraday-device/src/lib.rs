@@ -40,6 +40,12 @@ pub enum Page {
 }
 
 impl Page {
+    /// New key's page, whose worksheet goes with it when it is left.
+    #[must_use]
+    pub fn is_new_key(&self) -> bool {
+        matches!(self, Page::Keys(faraday_keys_area::Page::KeyGen))
+    }
+
     /// The page the Check destination opens.
     pub const CHECK: Page = Page::Checks(faraday_checks_area::Page::Check);
     /// The page the Wallets destination opens.

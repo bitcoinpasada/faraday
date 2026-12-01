@@ -38,6 +38,12 @@ pub struct State {
 }
 
 impl State {
+    /// The codex32 worksheet's state.
+    #[must_use]
+    pub fn codex_shares(&self) -> &faraday_codex_shares::State {
+        &self.codex_shares
+    }
+
     /// Every child started from what the last build carried; what a child's start tells is
     /// nothing yet.
     pub(crate) fn start(carried: &mut Carried, cx: &Ctx<'_>) -> State {

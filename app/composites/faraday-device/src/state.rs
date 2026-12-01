@@ -62,6 +62,12 @@ impl State {
         &self.devices
     }
 
+    /// The keys area's state.
+    #[must_use]
+    pub fn keys(&self) -> &faraday_keys_area::State {
+        &self.keys
+    }
+
     /// The power feature's state.
     #[must_use]
     pub fn power(&self) -> &faraday_power::State {

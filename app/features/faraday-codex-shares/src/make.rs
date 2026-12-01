@@ -779,7 +779,7 @@ impl Make {
             | Press::Eye
             | Press::Check => self.view_press(press),
             // The parent's: Suggest draws through `suggest`, Lock in is `ready_to_lock`.
-            Press::Suggest | Press::Lock => {}
+            Press::Suggest | Press::Lock | Press::Cancel => {}
             // The roller's: the host sends them to `five_press`.
             Press::Roll | Press::StopRoll | Press::Reach(_) | Press::Face(_) | Press::Key(_) => {}
         }
@@ -863,7 +863,8 @@ impl Make {
             | Press::Reach(_)
             | Press::Face(_)
             | Press::Key(_)
-            | Press::Sample => {}
+            | Press::Sample
+            | Press::Cancel => {}
         }
     }
 

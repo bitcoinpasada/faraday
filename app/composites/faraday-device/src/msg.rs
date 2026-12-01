@@ -20,6 +20,12 @@ pub enum Msg {
 }
 
 impl Msg {
+    /// New key's page was left: the keys area drops what the worksheet held.
+    #[must_use]
+    pub fn keys_left() -> Msg {
+        Msg::Keys(faraday_keys_area::Msg::Left)
+    }
+
     /// The Devices sheet is put away without an answer: what waited under it is dropped.
     #[must_use]
     pub fn devices_away() -> Msg {

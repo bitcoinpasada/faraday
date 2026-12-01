@@ -22,6 +22,24 @@ use faraday_tokens::type_roles::{LABEL_M, TITLE_S};
 /// The booklet's dice: five, one bit each, five bits to a character.
 const DICE: usize = 5;
 
+/// A die's body and the ink of its numbers, red, green, blue, for the colour at `place` in the
+/// order red, orange, yellow, green, blue, purple, white, black.
+#[must_use]
+pub fn die_paint(place: usize) -> ((u8, u8, u8), (u8, u8, u8)) {
+    use faraday_tokens::palette as p;
+    let (body, ink) = match place {
+        0 => (p::CODEX32_DIE_RED, p::CODEX32_DIE_INK_LIGHT),
+        1 => (p::CODEX32_DIE_ORANGE, p::CODEX32_DIE_INK_DARK),
+        2 => (p::CODEX32_DIE_YELLOW, p::CODEX32_DIE_INK_DARK),
+        3 => (p::CODEX32_DIE_GREEN, p::CODEX32_DIE_INK_LIGHT),
+        4 => (p::CODEX32_DIE_BLUE, p::CODEX32_DIE_INK_LIGHT),
+        5 => (p::CODEX32_DIE_PURPLE, p::CODEX32_DIE_INK_LIGHT),
+        6 => (p::CODEX32_DIE_WHITE, p::CODEX32_DIE_INK_DARK),
+        _ => (p::CODEX32_DIE_BLACK, p::CODEX32_DIE_INK_LIGHT),
+    };
+    ((body.r, body.g, body.b), (ink.r, ink.g, ink.b))
+}
+
 /// One die of the five: its name, colour and what it has rolled for the character in progress.
 pub struct DieTrack {
     /// "Die 3".

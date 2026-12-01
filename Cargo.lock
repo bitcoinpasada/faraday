@@ -924,11 +924,13 @@ version = "0.0.0"
 dependencies = [
  "faraday-app-test",
  "faraday-bip",
+ "faraday-codex-shares",
  "faraday-device",
  "faraday-devices",
  "faraday-fixture-adapters",
  "faraday-home",
  "faraday-kernel",
+ "faraday-keys-area",
  "faraday-organisms",
  "faraday-port",
  "faraday-power",
