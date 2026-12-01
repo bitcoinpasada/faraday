@@ -52,7 +52,8 @@ pub enum Refusal {
 fn boot_out(out: faraday_boot_import::Out) -> Route<Msg, Out> {
     use faraday_boot_import::Out as B;
     match out {
-        B::Scan(_) | B::Reveal(_) | B::Listed | B::Later | B::Unlock(_) | B::Ended => Route::Drop,
+        B::Scan(_) | B::Reveal(_) | B::Listed | B::Later | B::Ended => Route::Drop,
+        B::Unlock(unlock) => Route::To(Msg::Unlock(unlock)),
         B::Brought(brought) => Route::To(Msg::Brought(brought)),
         B::LoadAfterPull(names) => Route::To(Msg::AfterPull(names)),
     }
@@ -205,6 +206,8 @@ impl Feature for Files {
             }
             Msg::Brought(brought) => state.loader.brought(brought),
             Msg::AfterPull(names) => state.loader.after_pull(&names),
+            Msg::Unlock(unlock) => state.loader.unlock(unlock),
+            Msg::Unlocked(file) => state.loader.unlocked(file),
             Msg::Put(asked, kind, answer) => state.loader.put(asked, kind, answer),
             Msg::Fetched(id, kind, answer) => state.loader.fetched(id, kind, answer, cx),
             Msg::Loaded(kind, ok) => state.loader.loaded(kind, ok),
@@ -331,6 +334,8 @@ impl Feature for Files {
             | Msg::Arrive(..)
             | Msg::Brought(_)
             | Msg::AfterPull(_)
+            | Msg::Unlock(_)
+            | Msg::Unlocked(_)
             | Msg::Put(..)
             | Msg::Fetched(..)
             | Msg::Loaded(..)

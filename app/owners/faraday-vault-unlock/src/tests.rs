@@ -652,3 +652,117 @@ fn a_lock_that_stops_ends_an_unlock_press_at_any_step() {
         assert!(state.pending.phrase.is_none());
     }
 }
+
+/// A vault the boot import brought, with the passphrase `text` typed on its page, as Files hands
+/// it over.
+fn brought_in(text: &str, view: &TestView) -> Msg {
+    let mut field = pass::State::new(pass::Kind::Vault);
+    let _ = pass::update(
+        &mut field,
+        pass::Msg::Fill(SecretText::of(text)),
+        &view.ctx(),
+    );
+    Msg::Import(Box::new(crate::Import {
+        open: Open {
+            file: FileId::minted(1),
+            name: Text::of("a-2.kdbx"),
+            made: false,
+            parts: None,
+        },
+        passphrase: field,
+    }))
+}
+
+/// Invariant: a vault the boot import brought is unlocked with the passphrase typed on the import's page, moved in whole: Unlock starts for that file, with that passphrase, and asks for nothing the person must type again.
+/// Regression: the import's Unlock was dropped, or its passphrase was not moved into Unlock's field, so the vault stayed locked or Unlock refused an empty passphrase.
+/// Owner: app
+#[test]
+fn a_vault_the_import_brought_unlocks_with_the_passphrase_it_took() {
+    let view = ready_view();
+    let cx = view.ctx();
+    let mut state = State::new();
+    let fx = seen(VaultUnlock::update(
+        &mut state,
+        brought_in("abc", &view),
+        &cx,
+    ));
+    assert_eq!(
+        fx.asks.len(),
+        1,
+        "the press started: the free memory is asked"
+    );
+    assert_eq!(state.picked().map(|p| p.file), Some(FileId::minted(1)));
+    let fx = seen(VaultUnlock::update(
+        &mut state,
+        Msg::Checked(Some(4096)),
+        &cx,
+    ));
+    assert!(state.problem.is_none(), "the passphrase was not empty");
+    assert_eq!(fx.changes.len(), 1, "the vault's file is asked of Files");
+    assert_eq!(
+        state.pending.phrase.as_ref().map(SecretText::as_str),
+        Some("abc")
+    );
+}
+
+/// Invariant: a vault the boot import brought that opens is handed up and the import is not told it failed; one the passphrase does not open stays locked, says the passphrase is wrong, and tells the import.
+/// Regression: a wrong passphrase of the import's Unlock left the import waiting with no word, or an opened vault was reported as not opened.
+/// Owner: app
+#[test]
+fn a_wrong_passphrase_of_the_import_leaves_the_vault_locked_and_tells_the_import() {
+    let view = ready_view();
+    let cx = view.ctx();
+    for (phrase, works) in [("abd", false), ("abc", true)] {
+        let mut state = State::new();
+        let _ = seen(VaultUnlock::update(
+            &mut state,
+            brought_in(phrase, &view),
+            &cx,
+        ));
+        state.stage = Stage::Job;
+        state.running = Some((1, FileId::minted(1)));
+        let stretched =
+            StretchJob::open(vault_file().clone(), SecretText::of(phrase)).run(test_compute());
+        let fx = seen(VaultUnlock::update(
+            &mut state,
+            Msg::Opened(1, Box::new(stretched)),
+            &cx,
+        ));
+        let failed = fx
+            .outs
+            .iter()
+            .any(|o| matches!(o, crate::Out::NotOpened(f) if *f == FileId::minted(1)));
+        let opened = fx.outs.iter().any(|o| matches!(o, crate::Out::Opened(_)));
+        assert_eq!(opened, works);
+        assert_eq!(failed, !works);
+        assert_eq!(
+            matches!(state.problem, Some(Problem::Wrong { key_file: false })),
+            !works
+        );
+    }
+}
+
+/// Invariant: a vault the boot import brought while another unlock is under way starts nothing, and its passphrase is wiped, not kept.
+/// Regression: the import's Unlock replaced the field of the unlock under way, or kept the passphrase it was refused with.
+/// Owner: app
+#[test]
+fn an_import_unlock_during_another_unlock_is_refused_and_wipes_its_passphrase() {
+    let view = ready_view();
+    let cx = view.ctx();
+    let mut state = picked(false);
+    typed(&mut state, "mine", &view);
+    let _ = seen(VaultUnlock::update(
+        &mut state,
+        Msg::Press(Press::Unlock),
+        &cx,
+    ));
+    assert!(state.busy());
+    let fx = seen(VaultUnlock::update(
+        &mut state,
+        brought_in("theirs", &view),
+        &cx,
+    ));
+    assert!(fx.asks.is_empty() && fx.changes.is_empty() && fx.outs.is_empty());
+    assert_eq!(state.pass.secret().as_str(), "mine");
+    assert!(!state.imported);
+}

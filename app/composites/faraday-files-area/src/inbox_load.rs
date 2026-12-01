@@ -5,7 +5,7 @@
 //! into `PutInbox` at once and are read back by their handle when a key or wallet loads, so
 //! nothing of a file is kept here, only names and counts.
 
-use faraday_boot_import::Brought;
+use faraday_boot_import::{Brought, Unlock};
 use faraday_kernel::shared::session::{
     AddKey, AddWallet, Arrived, FileKind, KeyInput, PutInbox, ReadFile, WalletSource,
 };
@@ -185,6 +185,34 @@ impl Loader {
             fx = fx.and(self.read(id, kind));
         }
         fx
+    }
+
+    /// The import's page unlocks the vault it read as `unlock.vault`: the file of the Inbox that
+    /// name was kept as is the one asked for, whatever the stick called it. A vault the Inbox
+    /// does not hold under that name (not put yet, or put and gone) is not unlocked, and the
+    /// passphrase is wiped as it drops.
+    pub(crate) fn unlock(&self, mut unlock: Unlock) -> Effects<Msg, Out> {
+        let came = self
+            .held
+            .iter()
+            .find(|h| h.kind == FileKind::Vault && h.asked.as_str() == unlock.vault.as_str());
+        let Some(came) = came else {
+            AtLock::at_lock(&mut unlock.passphrase);
+            return Effects::none();
+        };
+        let file = came.file;
+        unlock.vault = came.kept.clone();
+        Effects::none().out(Out::Unlock(file, unlock))
+    }
+
+    /// The vault area opened the vault of this file: the import is told the name it read it as.
+    pub(crate) fn unlocked(&self, file: FileId) -> Effects<Msg, Out> {
+        match self.held.iter().find(|h| h.file == file) {
+            Some(came) => Effects::none().then(Msg::BootImport(
+                faraday_boot_import::Msg::Unlocked(came.asked.clone()),
+            )),
+            None => Effects::none(),
+        }
     }
 
     fn read(&mut self, id: FileId, kind: FileKind) -> Effects<Msg, Out> {

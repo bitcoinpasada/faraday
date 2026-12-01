@@ -34,6 +34,10 @@ pub enum Msg {
     /// A vault the list made, in the Outbox and locked (F301).
     #[withheld]
     Made(Box<faraday_vault_list::Made>),
+    /// A vault the boot import brought is unlocked with the passphrase typed on the import's page:
+    /// Unlock's page is picked for that file and its try started. The field is moved in whole.
+    #[withheld]
+    Import(Box<faraday_vault_unlock::Import>),
     /// A vault file of the list is opened.
     OpenFile(FileId, Text),
     /// A vault Unlock opened, to be kept.

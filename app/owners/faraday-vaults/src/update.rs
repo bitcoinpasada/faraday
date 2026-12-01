@@ -129,6 +129,11 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Msg::Unlock(m) => {
                 route::<VaultUnlock>(&mut state.unlock, m, cx).lift(Msg::Unlock, unlock_out)
             }
+            Msg::Import(import) => Vaults::update(
+                state,
+                Msg::Unlock(faraday_vault_unlock::Msg::Import(import)),
+                cx,
+            ),
             Msg::Made(made) => made_vault(state, *made, cx),
             Msg::OpenFile(file, name) => open_file(state, file, name, cx),
             Msg::Contents(m) => {
@@ -983,6 +988,10 @@ pub(crate) fn unlock_out(out: faraday_vault_unlock::Out) -> Route<Msg, Out> {
         faraday_vault_unlock::Out::Opened(opened) => Route::To(Msg::Opened(opened)),
         // The wait of an item for the vault unlocked ends with Unlock.
         faraday_vault_unlock::Out::Left => Route::To(ended()),
+        // An unlock the boot import started ended with the vault locked, and Unlock's page says
+        // why. The import is told by a message of the root's (`Top` has none for it yet), so
+        // nothing goes up from here.
+        faraday_vault_unlock::Out::NotOpened(_) => Route::Drop,
     }
 }
 

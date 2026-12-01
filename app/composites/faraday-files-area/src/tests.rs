@@ -520,6 +520,7 @@ fn out_of(fx: Fx) -> Vec<Offer> {
             | Out::Show
             | Out::LockFirst
             | Out::Pulled
+            | Out::Unlock(..)
             | Out::Lock => None,
         })
         .collect()
@@ -1699,6 +1700,15 @@ fn imported(
     inbox: &[&str],
     of: impl Fn(&str) -> &'static str,
 ) -> (State, TestView, Fx) {
+    imported_bytes(files, inbox, |n| of(n).as_bytes().to_vec())
+}
+
+/// As `imported`, the files' bytes being any bytes.
+fn imported_bytes(
+    files: &[(&str, u64)],
+    inbox: &[&str],
+    of: impl Fn(&str) -> Vec<u8>,
+) -> (State, TestView, Fx) {
     use faraday_port::storage::{StorageAnswer, StorageAsk};
     use faraday_port::{Answer, Ask};
     let mut view = TestView::device().with_sticks(vec![a_stick("boot", true, files)]);
@@ -1718,7 +1728,7 @@ fn imported(
         let Ask::Storage(StorageAsk::Read { name, .. }) = ask else {
             panic!("Import asks only for reads");
         };
-        let bytes = faraday_port::bytes::Bytes::new(of(name.as_str()).as_bytes().to_vec());
+        let bytes = faraday_port::bytes::Bytes::new(of(name.as_str()));
         let msg = reply(Answer::Storage(StorageAnswer::Read(Ok(bytes)))).0;
         last = Some(pumped(&mut state, &view, msg));
     }
@@ -1908,4 +1918,75 @@ fn a_wallet_import_brought_is_added_as_a_wallet() {
         panic!("the wallet was not added");
     };
     assert_eq!(add.name.as_ref().map(|n| n.as_str()), Some("Main"));
+}
+
+/// The bytes of a vault by its contents: KDBX's signatures, major version 4.
+fn vault_bytes() -> Vec<u8> {
+    let mut bytes = vec![0; 400];
+    bytes[..8].copy_from_slice(&[0x03, 0xD9, 0xA2, 0x9A, 0x67, 0xFB, 0x4B, 0xB5]);
+    bytes[10] = 4;
+    bytes
+}
+
+/// Invariant: A vault Import brought and the Inbox kept under another name is unlocked as the file the Inbox holds, with the passphrase typed on the import's page, and the vault area's answer for that file ends the import's offer of the vault under the name Import read it as.
+/// Regression: The import's Unlock was dropped, or named the stick's file, so a renamed vault unlocked the older file of its name, or the answer named the kept name and the import waited for the vault for ever.
+/// Owner: app
+#[test]
+fn a_renamed_vault_the_import_brought_unlocks_as_the_file_the_inbox_kept() {
+    use faraday_kernel::FactsChanged;
+    use faraday_kernel::session::Arrival;
+    let (mut state, view, last) =
+        imported_bytes(&[("a.kdbx", 400)], &["a.kdbx", "x.txt"], |_| vault_bytes());
+    let ids = inbox(&view);
+    let (old, new) = (ids[0], ids[1]);
+    let _ = answer_puts(
+        &mut state,
+        &view,
+        last,
+        &[("a.kdbx", Arrival::Renamed, "a-2.kdbx", new)],
+    );
+    assert!(state.boot_import.open(), "the vault waits for its Unlock");
+    let pulled = TestView::device().with_selftest_passed();
+    let mut fx = seen(Files::notice(
+        &mut state,
+        &Notice::Facts(FactsChanged::Sticks),
+        &pulled.ctx(),
+    ));
+    let mut thens = std::mem::take(&mut fx.thens);
+    while let Some(msg) = thens.pop() {
+        let _ = send(&mut state, &pulled, msg);
+    }
+    for c in "pass".chars() {
+        let key = Msg::BootImport(faraday_boot_import::Msg::Key(Key::Char(c)));
+        let _ = send(&mut state, &pulled, key);
+    }
+    let fx = pumped(
+        &mut state,
+        &pulled,
+        boot_press(faraday_boot_import::Press::Submit),
+    );
+    let unlocks: Vec<_> = fx
+        .outs
+        .iter()
+        .filter_map(|o| match o {
+            Out::Unlock(file, unlock) => Some((*file, unlock)),
+            _ => None,
+        })
+        .collect();
+    let [(file, unlock)] = unlocks.as_slice() else {
+        panic!("the vault area is asked once to unlock");
+    };
+    assert_ne!(*file, old, "the older a.kdbx is not the file unlocked");
+    assert_eq!(*file, new);
+    assert_eq!(unlock.vault, "a-2.kdbx");
+    assert_eq!(unlock.passphrase.bytes(), 4);
+    assert!(
+        state.boot_import.open(),
+        "no answer yet: the vault is still offered"
+    );
+    let _ = pumped(&mut state, &pulled, Msg::Unlocked(new));
+    assert!(
+        !state.boot_import.open(),
+        "the import's offer of the vault ended"
+    );
 }

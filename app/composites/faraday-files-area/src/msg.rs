@@ -40,6 +40,14 @@ pub enum Msg {
     /// What the boot import brought: its files go into the Inbox and its wallets and keys load.
     #[withheld]
     Brought(faraday_boot_import::Brought),
+    /// The import's page unlocks the vault it brought, by the name Import read it as, with the
+    /// passphrase it took: the name the Inbox kept the file under is found, and the vault area is
+    /// asked (`Out::Unlock`).
+    #[withheld]
+    Unlock(faraday_boot_import::Unlock),
+    /// The vault area opened the vault of this file the import offered: the import is told, by the
+    /// name it read the file as.
+    Unlocked(FileId),
     /// Keys may load: the seeds of these files, by the names Import read them as.
     AfterPull(Vec<Text>),
     /// The session's answer to a file of the import put in the Inbox: the name asked, its kind.
@@ -88,6 +96,11 @@ pub enum Out {
     LockFirst,
     /// The last stick went.
     Pulled,
+    /// The import's vault of this file in the Inbox is unlocked with the passphrase typed on the
+    /// import's page (`Unlock::vault` is the name the Inbox keeps it under): the vault area opens
+    /// its Unlock for the file, and answers with `Msg::Unlocked` once it is open.
+    #[withheld]
+    Unlock(FileId, faraday_boot_import::Unlock),
     /// The Lock card's or the Write out sheet's Lock: the parent asks the lock.
     Lock,
 }

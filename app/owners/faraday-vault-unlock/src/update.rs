@@ -4,7 +4,9 @@
 use faraday_crypto::Zeroizing;
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{FileKind, TakeFile};
-use faraday_kernel::{Carried, Ctx, Effects, FactsChanged, Feature, Job, Notice, Public, View};
+use faraday_kernel::{
+    AtLock, Carried, Ctx, Effects, FactsChanged, Feature, Job, Notice, Public, View,
+};
 use faraday_keys::UnlockParts;
 use faraday_keys::job::{Budget, Parsed, StretchJob, Stretched};
 use faraday_pass_field as pass;
@@ -15,7 +17,7 @@ use faraday_vault::file::Error;
 use crate::need::{APP_MIB, Need, need_mib};
 use crate::problem::Problem;
 use crate::state::{KeyFile, Pick, Stage, may_load};
-use crate::{Msg, Open, Opened, Out, Press, State, UNLOCK, VaultUnlock};
+use crate::{Import, Msg, Open, Opened, Out, Press, State, UNLOCK, VaultUnlock};
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
@@ -40,6 +42,7 @@ impl Feature for VaultUnlock {
             Msg::Press(press) => press_on(state, press, cx),
             Msg::Key(key) => typed(state, key, cx),
             Msg::Open(open) => picked(state, open),
+            Msg::Import(import) => imported(state, *import),
             Msg::Checked(free) => checked(state, free, cx),
             Msg::Room(free) => room(state, free, cx),
             Msg::Vault(got) => vault_read(state, got, cx),
@@ -48,7 +51,7 @@ impl Feature for VaultUnlock {
             Msg::Refused(problem) => {
                 state.problem = Some(problem);
                 state.stage = Stage::Idle;
-                Effects::none()
+                not_opened(state)
             }
             Msg::Kept => {
                 // The vault is open: nothing of the key file, the passphrase or the pick stays.
@@ -200,7 +203,32 @@ fn go(state: &mut State) -> Effects<Msg, Out> {
 fn fail(state: &mut State, problem: Problem) -> Effects<Msg, Out> {
     state.end_press();
     state.problem = Some(problem);
-    Effects::none()
+    not_opened(state)
+}
+
+/// A try that came by the boot import ended with the vault locked: the import is told.
+fn not_opened(state: &State) -> Effects<Msg, Out> {
+    match (&state.pick, state.imported) {
+        (Some(pick), true) => Effects::none().out(Out::NotOpened(pick.file)),
+        (Some(_) | None, _) => Effects::none(),
+    }
+}
+
+/// A vault the boot import brought: picked, its passphrase moved in whole, and Unlock pressed.
+/// While an unlock is under way the passphrase is wiped and nothing starts.
+fn imported(state: &mut State, import: Import) -> Effects<Msg, Out> {
+    let Import {
+        open,
+        mut passphrase,
+    } = import;
+    if state.stage != Stage::Idle || state.busy() {
+        AtLock::at_lock(&mut passphrase);
+        return Effects::none();
+    }
+    let _ = picked(state, open);
+    state.pass = passphrase;
+    state.imported = true;
+    go(state)
 }
 
 /// The refusals in `main`'s order (`vault_unlock_check`): a stick or a self-test not passed, an
@@ -434,7 +462,7 @@ fn opened(
             state.made_parts.0 = kept;
         }
         state.problem = Some(Problem::RemoveFirst);
-        return Effects::none();
+        return not_opened(state);
     }
     if let Some(e) = stretched.error() {
         if made {
@@ -447,7 +475,7 @@ fn opened(
             },
             e => Problem::Stopped(e, state.free_mib),
         });
-        return Effects::none();
+        return not_opened(state);
     }
     let (Some(pick), key_file) = (state.pick.clone(), state.key_file.as_ref().map(|k| k.file))
     else {

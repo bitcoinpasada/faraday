@@ -18,6 +18,13 @@ pub struct Open {
     pub parts: Option<UnlockParts>,
 }
 
+/// A vault the boot import brought into Files, to unlock with the passphrase typed on the
+/// import's page: the field moves in whole, so the text is never copied out of it.
+pub struct Import {
+    pub open: Open,
+    pub passphrase: faraday_pass_field::State,
+}
+
 #[derive(Message)]
 pub enum Msg {
     Press(Press),
@@ -27,6 +34,10 @@ pub enum Msg {
     /// A vault to unlock is picked; what an earlier pick held is dropped.
     #[withheld]
     Open(Open),
+    /// A vault the boot import brought is unlocked with the passphrase it took: Unlock is picked
+    /// for it and pressed. Refused while an unlock is under way, the passphrase wiped.
+    #[withheld]
+    Import(Box<Import>),
     /// What this computer has free at the press, MiB, when it says.
     Checked(Option<u32>),
     /// What this computer has free once the copies are held, MiB, when it says: the job's limits.
@@ -72,6 +83,9 @@ pub enum Out {
     Opened(Box<Opened>),
     /// Unlock was left.
     Left,
+    /// A try that came by the boot import ended with the vault still locked, and the page says
+    /// why: the import is told.
+    NotOpened(FileId),
 }
 
 /// What a press on this feature's page sends.

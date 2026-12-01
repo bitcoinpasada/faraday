@@ -23,7 +23,7 @@ use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
 pub use model::Model;
-pub use msg::{Msg, Open, Opened, Out, Press};
+pub use msg::{Import, Msg, Open, Opened, Out, Press};
 pub use need::{APP_MIB, LIGHT_MIB, Need, need_mib};
 pub use problem::Problem;
 pub use state::{KeyFile, MadeParts, Pick, Stage, State};

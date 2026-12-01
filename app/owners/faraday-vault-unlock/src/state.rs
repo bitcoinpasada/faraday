@@ -81,6 +81,9 @@ pub struct State {
     /// Whether the unlock last started used the made vault's key file's key.
     #[lock(public)]
     pub(crate) used_made: bool,
+    /// The pick came by the boot import: a try that does not open tells the import.
+    #[lock(public)]
+    pub(crate) imported: bool,
     /// Whether the unlock last tried used a key file.
     #[lock(public)]
     pub(crate) tried: bool,
@@ -105,6 +108,7 @@ impl State {
             ticket: 0,
             free_mib: None,
             used_made: false,
+            imported: false,
             tried: false,
             problem: None,
         }
@@ -145,6 +149,7 @@ impl State {
         self.stage = Stage::Idle;
         self.tried = false;
         self.used_made = false;
+        self.imported = false;
         self.problem = None;
     }
 
