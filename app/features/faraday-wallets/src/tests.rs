@@ -456,6 +456,9 @@ fn a_sets_parts_and_shares_are_never_marked_checked() {
 struct Held {
     keys: faraday_keys::Keys,
     wallets: Vec<session::WalletView>,
+    /// What the session lists as waiting: a key held for its backup, for the card's held list.
+    waiting: Vec<session::WaitingItem>,
+    name: Text,
 }
 
 impl session::Read for Held {
@@ -463,7 +466,16 @@ impl session::Read for Held {
         &self.keys
     }
     fn key(&self, _id: KeyId) -> Option<session::KeyView<'_>> {
-        None
+        // Only a session that lists a key as waiting has that key's view, held for its backup.
+        let fingerprint = self.keys.all().next()?.fingerprint;
+        self.waiting.first()?;
+        Some(session::KeyView {
+            fingerprint,
+            name: &self.name,
+            held: true,
+            sample: false,
+            made_online: false,
+        })
     }
     fn wallets(&self) -> &[session::WalletView] {
         &self.wallets
@@ -472,7 +484,7 @@ impl session::Read for Held {
         self.wallets.iter().find(|w| w.id == id)
     }
     fn waiting(&self) -> &[session::WaitingItem] {
-        &[]
+        &self.waiting
     }
     fn inbox(&self) -> &[session::FileView] {
         &[]
@@ -509,7 +521,17 @@ fn pass_check() -> (Held, State, WalletId, [u8; 4]) {
         checked: true,
         network: faraday_bip::keys::Network::Testnet,
     }];
-    (Held { keys, wallets }, state, id, fp)
+    (
+        Held {
+            keys,
+            wallets,
+            waiting: Vec::new(),
+            name: Text::of("Key"),
+        },
+        state,
+        id,
+        fp,
+    )
 }
 
 fn keys(held: &Held, state: &mut State, typed: &str) -> Vec<Out> {
@@ -598,7 +620,7 @@ fn escape_closes_the_field_and_wipes_the_passphrase() {
     assert!(!state.holds().typed);
 }
 
-/// Invariant: Hiding the screen closes the passphrase's eye and keeps what was typed; only a lock or Escape wipes it.
+/// Invariant: Hiding the screen closes the passphrase's eye and keeps what was typed; a lock, Escape, leaving the page and any other press wipe it.
 /// Regression: Hiding the window dropped a passphrase half typed, or a lock left it.
 /// Owner: app
 #[test]
@@ -873,6 +895,14 @@ fn a_wallet_row_opens_its_card_with_a_tick_for_each_key_to_check() {
         else {
             panic!("a card, then its chart");
         };
+        // Scan a key is drawn dimmed.
+        assert!(matches!(
+            card.signatures.as_ref().map(|g| &g.signing),
+            Some(faraday_organisms::chart::Signing::Short {
+                offered: Offered::No,
+                ..
+            })
+        ));
         assert!(matches!(
             &card.name,
             faraday_organisms::chart::CardName::Shown {
@@ -917,7 +947,16 @@ fn savings_held() -> (Held, State, WalletId) {
         checked: true,
         network: faraday_bip::keys::Network::Testnet,
     }];
-    (Held { keys, wallets }, state, id)
+    (
+        Held {
+            keys,
+            wallets,
+            waiting: Vec::new(),
+            name: Text::of("Key"),
+        },
+        state,
+        id,
+    )
 }
 
 /// Invariant: A loaded key whose backup is done reads "Yours, can sign" on the chart, not "signs after its backup".
@@ -948,6 +987,40 @@ fn a_loaded_key_with_its_backup_done_reads_yours_on_the_chart() {
         let s = show.strings();
         assert_eq!(state.rows(id)[0].mark, Mark::Yours { single: false });
         assert_eq!(chart.rows[1][0].lines[0].text.as_str(), s.mscheck_yours);
+    });
+}
+
+/// Invariant: A loaded key still held for its backup reads "signs after its backup" on the chart, not "Yours, can sign".
+/// Regression: The card passed no held keys to its chart, so a key waiting on its backup read "Yours, can sign".
+/// Owner: app
+#[test]
+fn a_loaded_key_held_for_its_backup_reads_that_it_signs_after_it() {
+    use faraday_organisms::content::{Block, Organism};
+    use faraday_templates::menu_page::Body;
+    let (mut held, state, _) = savings_held();
+    held.waiting = vec![session::WaitingItem::Held(KeyId::minted(0))];
+    let view = TestView::demo();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    faraday_app_test::with_show(|show| {
+        let page = crate::page(
+            &state,
+            crate::Page::Wallets,
+            crate::Ways::default(),
+            &cx.view,
+            show,
+        );
+        let Body::Block(content) = &page.page.sections[0].body else {
+            panic!("the card is a block");
+        };
+        let [_, Block::Part(Organism::Chart(chart))] = content.0.as_slice() else {
+            panic!("a card, then its chart");
+        };
+        let s = show.strings();
+        assert_eq!(
+            chart.rows[1][0].lines[0].text.as_str(),
+            s.mscheck_yours_waiting
+        );
     });
 }
 
