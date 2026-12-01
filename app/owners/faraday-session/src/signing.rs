@@ -3,9 +3,9 @@
 //! Nothing is kept: the round and the PSBT go in and come back, the message and its signature are
 //! the job's alone.
 
+use faraday_bip::bitcoin::bip32::{ChildNumber, DerivationPath};
 use faraday_bip::bitcoin::consensus::serialize;
 use faraday_bip::bitcoin::hashes::{Hash, sha256};
-use faraday_bip::bitcoin::bip32::{ChildNumber, DerivationPath};
 use faraday_bip::bitcoin::{Address, CompressedPublicKey, NetworkKind};
 use faraday_bip::keys::{Fingerprint, Network, ScriptType};
 use faraday_bip::policy::{Template, WalletPolicy};
