@@ -1595,6 +1595,7 @@ impl Waiting {
 }
 ```
 
+- **Built:** `Waiting` as above (a lock ends the wait and never gives a ticket twice); `faraday-spend` holds its signing in one. Its Outbox waits are several at once and keep their own counter.
 - **Rule A25.** A feature that waits on an answer holds a `Waiting` per kind of answer, puts the
   ticket in the context, and acts on an answer only when `take` is true; a stale answer is dropped
   and its payload wipes as it drops. Back, Cancel and a fact that moves the screen `forget`.
