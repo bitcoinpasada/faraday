@@ -807,9 +807,13 @@ fn what_is_not_built_on_the_card_is_refused() {
         Some(Refusal::NotBuilt)
     ));
     let _ = press(&mut f, &c, Press::KeyOnCard(0));
+    let drawn = drawn_presses(&f, &tv, &s);
     for way in WAYS {
-        let r = refused(&f, &c, Press::Making(P::Way(way.index())));
+        let p = Press::Making(P::Way(way.index()));
+        let r = refused(&f, &c, p.clone());
         assert_eq!(r.is_none(), way == Way::Device);
+        // A way that is refused is not drawn live: only the generator's way is drawn.
+        assert_eq!(drawn.contains(&p), way == Way::Device);
         if way != Way::Device {
             assert!(matches!(r, Some(Refusal::NotBuilt)));
         }
@@ -821,26 +825,79 @@ fn what_is_not_built_on_the_card_is_refused() {
     ));
 }
 
-/// Invariant: Cancel ends the creation: nothing is left begun and no Lock asks about it, and reopening starts on Kind.
-/// Regression: Cancel leaves the draft standing, so the flow stays listed as in progress, every later Lock asks about a creation that was cancelled and reopening resumes it.
+fn asks(f: &MakeWallet) -> bool {
+    matches!(StepFlow::cancel(f), faraday_kernel::CancelOffer::Ask(_))
+}
+
+/// Invariant: Cancel asks first once there is something to lose (an answered card past Kind, entries made on the card, the wallet made, or the wallet handed to Back up) and not before; only a confirmed Cancel ends the creation, and then the next Lock does not ask; one not confirmed leaves everything.
+/// Regression: Cancel ends a creation with no question, so keys made on the card and never written down are lost at once, or the creation is ended in the middle of Back up.
 /// Owner: app
 #[test]
-fn cancel_ends_the_creation() {
+fn cancel_asks_once_something_is_answered_and_only_a_confirmed_one_ends_the_creation() {
     let (tv, s) = (view(), Session::of(&[0, 1]));
     let c = cx(&tv, &s);
+    // Nothing answered past Kind: Cancel is at once.
+    let mut f = MakeWallet::new();
+    assert!(!asks(&f));
+    let _ = press(&mut f, &c, Press::Kind(NewKind::Multi.index()));
+    assert!(!asks(&f));
+    // The Quorum card answered.
+    let _ = press(&mut f, &c, Press::N(-1));
+    assert!(asks(&f));
+    // A key chosen.
     let mut f = MakeWallet::new();
     multi_keys(&mut f, &c);
+    assert!(asks(&f));
     here(&mut f, &c, 0, s.fp(0));
+    assert!(asks(&f));
+    // Not confirmed: the question leaves everything as it was.
+    assert_eq!(f.draft.filled(), 1);
+    assert_eq!(f.at, Step::Keys);
     assert!(AtLock::holds(&f).asks_first.is_some());
-    assert!(matches!(
-        StepFlow::cancel(&f),
-        faraday_kernel::CancelOffer::Now
-    ));
+    // Confirmed: the creation ends and the next Lock does not ask.
     let _ = StepFlow::cancelled(&mut f);
     assert!(!StepFlow::begun(&f));
     assert!(AtLock::holds(&f).asks_first.is_none());
     assert_eq!(f.at, Step::Kind);
     assert_eq!(f.draft.filled(), 0);
+    // Entries made on the card.
+    let mut f = MakeWallet::new();
+    multi_keys(&mut f, &c);
+    let _ = press(&mut f, &c, Press::KeyOnCard(0));
+    let _ = StepFlow::own(
+        &mut f,
+        Own::Making(faraday_key_making::Msg::Press(
+            faraday_key_making::Press::Roll(3),
+        )),
+        &c,
+    );
+    assert!(asks(&f));
+    // The wallet made.
+    let f = made_two(&tv, &s);
+    assert!(asks(&f));
+}
+
+/// Invariant: Cancel still asks once the wallet is handed to Back up, and the Lock question stays until Back up finishes, a confirmed Cancel ending both.
+/// Regression: Cancel in the middle of Back up ends the creation without a question and drops the Lock question while the keys are kept nowhere.
+/// Owner: app
+#[test]
+fn cancel_asks_while_back_up_runs_and_a_confirmed_one_ends_the_lock_question() {
+    let (tv, s) = (view(), Session::of(&[0, 1]));
+    let c = cx(&tv, &s);
+    let mut f = made_two(&tv, &s);
+    let mut fx = forward(&mut f, &c).expect("Check marks");
+    let _ = answer(
+        &mut f,
+        &c,
+        &mut fx,
+        session_done(Done::MarkChecked(Ok(()))),
+        |_| {},
+    );
+    assert!(f.draft.made.as_ref().is_some_and(|m| m.handed));
+    assert!(asks(&f));
+    assert!(AtLock::holds(&f).asks_first.is_some());
+    let _ = StepFlow::cancelled(&mut f);
+    assert!(AtLock::holds(&f).asks_first.is_none());
 }
 
 /// Invariant: A Lock asks while keys made on the card are kept nowhere, until Back up has finished: Check's Continue, which begins Back up, does not end it.

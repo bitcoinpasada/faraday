@@ -597,8 +597,11 @@ impl MakeWallet {
             }
             blocks.push(self.buttons(view, list));
         } else {
+            // Only the way that can be finished is drawn: the pads for dice, coins, cards and
+            // hex are not built here, and a refused way is never drawn live.
             let rows = WAYS
                 .iter()
+                .filter(|&&way| way == Way::Device)
                 .map(|&way| {
                     self.row(
                         Shown::made(way_name(s, way)),

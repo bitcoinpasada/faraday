@@ -15,6 +15,7 @@ use crate::steps::{Answer, Step};
 
 /// The Lock sheet's line for a key made here and not yet kept, and Cancel's question.
 const ENTRIES: Loss = Loss("create.entries");
+const ANSWERS: Loss = Loss("create.answers");
 
 impl MakeWallet {
     /// The steps a kind lists: Kind, then Quorum for a multisig or Backup form for a single key,
@@ -348,11 +349,32 @@ impl StepFlow for MakeWallet {
         !d.unchosen || d.filled() > 0 || d.built()
     }
 
-    /// Cancel asks while a key made on the card is not yet kept anywhere.
+    /// Cancel asks on `main`'s rule (`cancel_loses`): while entries or a locked-in key made on
+    /// the card are kept nowhere, once the wallet is made or handed to Back up, and once any card
+    /// past Kind is answered.
     fn cancel(&self) -> CancelOffer {
-        match self.card.as_ref() {
-            Some(c) if c.making.entered_any() && !c.making.locked() => CancelOffer::Ask(ENTRIES),
-            _ => CancelOffer::Now,
+        let card = self
+            .card
+            .as_ref()
+            .is_some_and(|c| c.making.entered_any() || c.making.locked());
+        if card {
+            return CancelOffer::Ask(ENTRIES);
+        }
+        let d = &self.draft;
+        let handed = d.made.as_ref().is_some_and(|m| m.handed);
+        let answered = d.built()
+            || handed
+            || d.backup.is_some()
+            || d.filled() > 0
+            || matches!(self.at, Step::Keys | Step::Check)
+            || d.m != 2
+            || d.n != 3
+            || d.account != 0
+            || d.bip87;
+        if answered {
+            CancelOffer::Ask(ANSWERS)
+        } else {
+            CancelOffer::Now
         }
     }
 
@@ -454,7 +476,7 @@ impl StepFlow for MakeWallet {
             Own::Cleared(gate) => self.cleared(gate),
             Own::BackedUp => {
                 // The creation ends with the checklist it handed the wallet to (`main`'s
-                // `flow_finished_on`); a Back up of another wallet leaves it as it is.
+                // `flow_finished_on`); the composite sends this only for the Back up begun from Create.
                 if self.draft.made.as_ref().is_some_and(|m| m.handed) {
                     AtLock::at_lock(self);
                 }

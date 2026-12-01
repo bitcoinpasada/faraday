@@ -200,7 +200,7 @@ impl BackUp {
     }
 
     /// Whether the backup was begun from the wallet just made: its card says what comes then.
-    pub(crate) fn after_create(&self) -> bool {
+    pub fn after_create(&self) -> bool {
         matches!(*self.from, Some(From::Create))
     }
 

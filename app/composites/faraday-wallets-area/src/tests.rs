@@ -425,6 +425,7 @@ fn a_lock_wipes_the_wallet_being_made() {
 /// Owner: app
 #[test]
 fn a_checked_wallet_begins_its_backup_and_a_finished_backup_ends_the_creation() {
+    use crate::Out;
     use faraday_kernel::{Ending, Route};
     let made = crate::update::create_out(faraday_create::Out::Checked {
         wallet: WalletId::minted(3),
@@ -436,12 +437,33 @@ fn a_checked_wallet_begins_its_backup_and_a_finished_backup_ends_the_creation() 
             from: faraday_backup::From::Create,
         }))) if wallet == WalletId::minted(3)
     ));
+    // The Back up begun from Create ends the creation: the message reaches Make a new wallet,
+    // which answers with the end of the flow.
+    let Route::To(told) =
+        crate::update::backup_out_create(faraday_backup::Out::Leave(Ending::Finished))
+    else {
+        panic!("a finished Back up from Create is told to Make a new wallet");
+    };
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    let _ = Wallets::update(&mut state, kind_press(), &cx);
+    let step = create(faraday_create::Press::N(1));
+    assert!(Wallets::refuses(&state, &step, &cx.view).is_none());
+    let fx = Wallets::update(&mut state, told, &cx);
+    assert!(
+        seen(fx)
+            .outs
+            .iter()
+            .any(|o| matches!(o, Out::Leave(Ending::Finished)))
+    );
+    // Any other Back up, and any other end, goes up as it is.
     assert!(matches!(
         crate::update::backup_out(faraday_backup::Out::Leave(Ending::Finished)),
-        Route::To(Msg::Create(FlowMsg::Own(faraday_create::Own::BackedUp)))
+        Route::Up(Out::Leave(Ending::Finished))
     ));
     assert!(matches!(
-        crate::update::backup_out(faraday_backup::Out::Leave(Ending::Left)),
+        crate::update::backup_out_create(faraday_backup::Out::Leave(Ending::Left)),
         Route::Up(_)
     ));
 }
