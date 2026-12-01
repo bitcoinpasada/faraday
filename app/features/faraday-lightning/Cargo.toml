@@ -22,6 +22,7 @@ faraday-text-field = { path = "../../parts/faraday-text-field" }
 
 [dev-dependencies]
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
+faraday-testkit = { path = "../../../tools/faraday-testkit" }
 
 [lints]
 workspace = true

@@ -10,8 +10,8 @@ use faraday_strings::Strings;
 use faraday_text::Text;
 
 use crate::{
-    InvoiceFlow, InvoicePress, InvoiceRefusal, InvoiceStep, Lightning, Model, Page, Read, Refusal,
-    State,
+    InvoiceFlow, InvoicePress, InvoiceRefusal, InvoiceStep, Lightning, LightningFlow,
+    LightningPress, LightningRefusal, LightningStep, Model, NodeSource, Page, Read, Refusal, State,
 };
 
 type InvoiceOf = FlowPress<InvoiceStep, InvoicePress>;
@@ -38,10 +38,16 @@ impl Present for Lightning {
     /// The page on show.
     fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
         match state.page {
-            // The Lightning keys page is built in the next piece.
-            Page::Lightning | Page::Invoice => Model::Invoice(Box::new(
-                <InvoiceFlow as Present>::present(&state.invoice, view, show),
-            )),
+            Page::Lightning => Model::Lightning(Box::new(<LightningFlow as Present>::present(
+                &state.lightning,
+                view,
+                show,
+            ))),
+            Page::Invoice => Model::Invoice(Box::new(<InvoiceFlow as Present>::present(
+                &state.invoice,
+                view,
+                show,
+            ))),
         }
     }
 }
@@ -491,6 +497,221 @@ impl ShowFlow for InvoiceFlow {
                 )]));
                 blocks
             }
+        })
+    }
+}
+
+type LightningOf = FlowPress<LightningStep, LightningPress>;
+
+impl Worded for LightningRefusal {
+    fn words(&self, show: &Show<'_>) -> Line {
+        let s = show.strings();
+        match self {
+            LightningRefusal::Practice => Line::Fixed(s.practice_refused),
+            LightningRefusal::Stick => {
+                Line::Filled(Text::fill(s.stick_keys_keys_load, &[s.medium_stick_inline]))
+            }
+            LightningRefusal::NoNode => Line::Fixed(s.lightning_this_key),
+            LightningRefusal::ThisKey => Line::Fixed(s.lightning_this_key),
+            LightningRefusal::NotEnglish => Line::Fixed(s.lightning_hsm_not_english),
+        }
+    }
+}
+
+impl Refused for LightningRefusal {
+    fn drawn(&self) -> faraday_kernel::Drawn {
+        match self {
+            LightningRefusal::Practice => faraday_kernel::Drawn::AsUsual,
+            LightningRefusal::Stick
+            | LightningRefusal::NoNode
+            | LightningRefusal::ThisKey
+            | LightningRefusal::NotEnglish => faraday_kernel::Drawn::Dimmed,
+        }
+    }
+}
+
+fn node_button<'s>(
+    flow: &LightningFlow,
+    view: &View<'_>,
+    label: Shown<'s>,
+    style: Style,
+    press: LightningPress,
+) -> ButtonModel<'s, LightningOf> {
+    let own = crate::LightningOwn::from(press.clone());
+    let offered = match <LightningFlow as StepFlow>::refuses(flow, &own, view) {
+        None => Offered::Yes(FlowPress::Own(press)),
+        Some(why) => Offered::Refused(FlowPress::Own(press), faraday_present::refused(&why)),
+    };
+    ButtonModel {
+        label,
+        style,
+        offered,
+        chosen: false,
+        icon: None,
+    }
+}
+
+fn lost_line<'s>(line: Text) -> Block<'s, LightningOf> {
+    Block::Lost(CautionModel {
+        text: Shown::made(line),
+        size: CautionSize::Body,
+    })
+}
+
+impl LightningFlow {
+    fn source_card<'s>(&'s self, view: &View<'s>, s: &'s Strings) -> Vec<Block<'s, LightningOf>> {
+        let keys = view.session.keys();
+        let mut blocks = Vec::new();
+        for i in 0..keys.len() {
+            let Some(info) = keys.info(i) else { continue };
+            blocks.push(Block::Buttons(vec![
+                node_button(
+                    self,
+                    view,
+                    Shown::made(Text::fill(s.lightning_ldk_node, &[info.label.as_str()])),
+                    Style::Tonal,
+                    LightningPress::Pick(NodeSource::Key(info.fingerprint.0)),
+                ),
+                node_button(
+                    self,
+                    view,
+                    Shown::made(Text::fill(s.lightning_cln_node, &[info.label.as_str()])),
+                    Style::Tonal,
+                    LightningPress::Pick(NodeSource::KeyCln(info.fingerprint.0)),
+                ),
+            ]));
+        }
+        blocks.push(Block::Buttons(vec![node_button(
+            self,
+            view,
+            Shown::plain(s.lightning_the_words),
+            Style::Tonal,
+            LightningPress::Pick(NodeSource::CoreLightning),
+        )]));
+        blocks
+    }
+
+    fn words_card<'s>(&'s self, view: &View<'s>, s: &'s Strings) -> Vec<Block<'s, LightningOf>> {
+        let r = self.words().read(0);
+        let e = r.window_edit();
+        let typed = self.words().secret().as_str().split_whitespace().count();
+        let mut blocks = vec![
+            Block::Field(FieldModel {
+                label: Some(Shown::plain(s.lightning_the_words)),
+                text: Shown::made(Text::of(r.window())),
+                focused: true,
+                error: None,
+                offered: Offered::No,
+                edit: Some(FieldEdit {
+                    first: r.first(),
+                    caret: e.caret,
+                    anchor: e.anchor,
+                }),
+            }),
+            Block::Heading(Shown::made(Text::fill(
+                s.lightning_words_typed,
+                &[num(typed as u64).as_str()],
+            ))),
+        ];
+        let dots = "\u{2022}".repeat(self.pass().bytes());
+        blocks.push(Block::Field(FieldModel {
+            label: Some(Shown::plain(s.lightning_passphrase)),
+            text: if self.pass().is_empty() {
+                Shown::plain(s.lightning_no_passphrase)
+            } else {
+                Shown::made(Text::of(&dots))
+            },
+            focused: false,
+            error: None,
+            offered: Offered::No,
+            edit: None,
+        }));
+        if let Some(line) = self.error() {
+            blocks.push(lost_line(line.duplicate()));
+        }
+        blocks.push(Block::Buttons(vec![node_button(
+            self,
+            view,
+            Shown::plain(s.lightning_read_button),
+            Style::Filled,
+            LightningPress::Read,
+        )]));
+        blocks
+    }
+
+    fn node_card<'s>(&'s self, view: &View<'s>, s: &'s Strings) -> Vec<Block<'s, LightningOf>> {
+        let mut blocks = Vec::new();
+        if let Some(line) = self.error() {
+            blocks.push(lost_line(line.duplicate()));
+        }
+        if let Some(node) = self.node() {
+            blocks.push(Block::Fact {
+                label: Shown::plain(s.lightning_node_id),
+                value: Shown::made(hex(node.public())),
+                mono: true,
+            });
+            if self.shown()
+                && let Some(private) = crate::lightning::private_hex(node)
+            {
+                blocks.push(Block::Fact {
+                    label: Shown::plain(s.lightning_private_key),
+                    value: Shown::made(private),
+                    mono: true,
+                });
+                blocks.push(Block::Caution(CautionModel {
+                    text: Shown::plain(s.lightning_whoever_has),
+                    size: CautionSize::Body,
+                }));
+                blocks.push(Block::Buttons(vec![node_button(
+                    self,
+                    view,
+                    Shown::plain(s.lightning_hide),
+                    Style::Tonal,
+                    LightningPress::Hide,
+                )]));
+            } else {
+                blocks.push(Block::Buttons(vec![node_button(
+                    self,
+                    view,
+                    Shown::plain(s.lightning_show),
+                    Style::Tonal,
+                    LightningPress::Show,
+                )]));
+            }
+        }
+        blocks.push(Block::Buttons(vec![node_button(
+            self,
+            view,
+            Shown::plain(s.lightning_another),
+            Style::Tonal,
+            LightningPress::Another,
+        )]));
+        blocks
+    }
+}
+
+impl ShowFlow for LightningFlow {
+    type Press = LightningPress;
+
+    fn title(&self, step: LightningStep, show: &Show<'_>) -> Line {
+        let s = show.strings();
+        Line::Fixed(match step {
+            LightningStep::Source => s.lightning_lightning_node,
+            LightningStep::Words => s.lightning_the_words,
+            LightningStep::Node => s.lightning_node_id,
+        })
+    }
+
+    fn choice(&self, a: &Text, _show: &Show<'_>) -> ChoiceLine {
+        ChoiceLine(Line::Filled(a.duplicate()))
+    }
+
+    fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, LightningOf> {
+        let s = show.strings();
+        Content(match self.at() {
+            LightningStep::Source => self.source_card(view, s),
+            LightningStep::Words => self.words_card(view, s),
+            LightningStep::Node => self.node_card(view, s),
         })
     }
 }

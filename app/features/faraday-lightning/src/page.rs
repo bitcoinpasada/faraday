@@ -9,6 +9,7 @@ impl faraday_present::Page for Lightning {
     /// The flow's template, its presses lifted into the feature's.
     fn draw(model: &Model<'_>, ui: &mut Ui<'_, Press>) {
         match model {
+            Model::Lightning(m) => ui.within(Press::Lightning, |ui| flow::draw(m, ui)),
             Model::Invoice(m) => ui.within(Press::Invoice, |ui| flow::draw(m, ui)),
         }
     }

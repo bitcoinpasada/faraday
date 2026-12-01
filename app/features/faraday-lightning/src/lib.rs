@@ -7,6 +7,7 @@
 )]
 
 mod invoice;
+mod lightning;
 mod model;
 mod msg;
 mod page;
@@ -20,8 +21,11 @@ use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;
 
 pub use invoice::{FIELD_MAX, InvoiceFlow, InvoiceOwn, InvoiceRefusal, InvoiceStep, Read};
+pub use lightning::{
+    LightningFlow, LightningOwn, LightningRefusal, LightningStep, NodeSource, SHOW_GATE,
+};
 pub use model::Model;
-pub use msg::{InvoicePress, Msg, Out, Press};
+pub use msg::{InvoicePress, LightningPress, Msg, Out, Press};
 pub use state::State;
 pub use update::Refusal;
 

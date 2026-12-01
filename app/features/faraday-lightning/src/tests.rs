@@ -2,12 +2,18 @@
 
 use faraday_app_test::{TestView, with_show};
 use faraday_kernel::{AtLock, Carried, Ctx, Feature, FlowMsg, StepFlow, route};
+use faraday_kernel::{FactsChanged, Gate, Notice};
 use faraday_organisms::content::Block;
+use faraday_pass_field::By;
 use faraday_port::Text;
 use faraday_port::event::Key;
+use faraday_testkit::test_seeds;
 
 use crate::present::invoice_rows;
-use crate::{InvoiceFlow, InvoiceOwn, InvoiceStep, Page, Read, State};
+use crate::{
+    InvoiceFlow, InvoiceOwn, InvoiceStep, LightningFlow, LightningOwn, LightningRefusal,
+    LightningStep, NodeSource, Page, Read, SHOW_GATE, State,
+};
 
 const VECTORS: &str = include_str!("../../../../tools/vectors/lightning-bolt11/invoice-test.json");
 
@@ -24,6 +30,20 @@ fn with_cx<R>(f: impl FnOnce(&Ctx<'_>) -> R) -> R {
     let tv = TestView::demo();
     let cx = tv.ctx();
     f(&cx)
+}
+
+/// A device on Mainnet, not Practice, with the first test seed loaded.
+fn with_key<R>(view: TestView, f: impl FnOnce(&Ctx<'_>, [u8; 4]) -> R) -> R {
+    let tv = view.with_key(test_seeds()[0]);
+    let cx = tv.ctx();
+    let fp = cx
+        .view
+        .session
+        .keys()
+        .info(0)
+        .map(|i| i.fingerprint.0)
+        .unwrap_or_default();
+    f(&cx, fp)
 }
 
 fn type_in(flow: &mut InvoiceFlow, text: &str, cx: &Ctx<'_>) {
@@ -169,6 +189,7 @@ fn a_lock_empties_the_invoice() {
     with_cx(|cx| {
         let mut state = State {
             page: Page::Invoice,
+            lightning: <LightningFlow as Feature>::start(&mut Carried::empty(), cx).0,
             invoice: <InvoiceFlow as Feature>::start(&mut Carried::empty(), cx).0,
         };
         let _ = route::<InvoiceFlow>(
@@ -181,5 +202,169 @@ fn a_lock_empties_the_invoice() {
         assert!(state.invoice.inner().read().is_none());
         assert!(state.invoice.inner().field().is_empty());
         assert_eq!(state.holds(), faraday_kernel::Holds::NONE);
+    });
+}
+
+/// Invariant: Each loaded key with words gives its node key in both forms, ldk-node's and Core Lightning's, and the card moves to the node; a key that is not loaded is refused as having no seed.
+/// Regression: A loaded key's node is not found, the card stays on the sources, or an unknown key gives a node.
+/// Owner: app
+#[test]
+fn a_loaded_key_gives_its_node_both_ways() {
+    with_key(TestView::device(), |cx, fp| {
+        for source in [NodeSource::Key(fp), NodeSource::KeyCln(fp)] {
+            let mut flow = LightningFlow::new();
+            let _ = flow.own(LightningOwn::Pick(source), cx);
+            assert_eq!(flow.at(), LightningStep::Node);
+            assert!(flow.node().is_some());
+        }
+        let flow = LightningFlow::new();
+        assert_eq!(
+            flow.refuses(&LightningOwn::Pick(NodeSource::Key([0; 4])), &cx.view),
+            Some(LightningRefusal::ThisKey)
+        );
+    });
+}
+
+/// Invariant: The private key is on screen only after the device check has cleared Show's own gate; an answer for another gate shows nothing, and Hide takes it off.
+/// Regression: Show puts the private key on screen without the device check, or any gate's answer shows it.
+/// Owner: app
+#[test]
+fn the_private_key_shows_only_once_the_device_check_clears_it() {
+    with_key(TestView::device(), |cx, fp| {
+        let mut flow = LightningFlow::new();
+        let _ = flow.own(LightningOwn::Pick(NodeSource::Key(fp)), cx);
+        let _ = flow.own(LightningOwn::Show, cx);
+        assert!(!flow.shown());
+        let _ = flow.own(LightningOwn::Cleared(Gate::app(SHOW_GATE + 1)), cx);
+        assert!(!flow.shown());
+        let _ = flow.own(LightningOwn::Cleared(Gate::app(SHOW_GATE)), cx);
+        assert!(flow.shown());
+        let _ = flow.own(LightningOwn::Hide, cx);
+        assert!(!flow.shown());
+    });
+}
+
+/// Invariant: In Practice Show is refused, and a Show with no node found is refused.
+/// Regression: Practice shows a private key, or Show with no node found asks the device check.
+/// Owner: app
+#[test]
+fn practice_and_an_empty_page_refuse_show() {
+    with_key(TestView::demo(), |cx, fp| {
+        let mut flow = LightningFlow::new();
+        let _ = flow.own(LightningOwn::Pick(NodeSource::Key(fp)), cx);
+        assert_eq!(
+            flow.refuses(&LightningOwn::Show, &cx.view),
+            Some(LightningRefusal::Practice)
+        );
+    });
+    with_key(TestView::device(), |cx, _| {
+        let flow = LightningFlow::new();
+        assert_eq!(
+            flow.refuses(&LightningOwn::Show, &cx.view),
+            Some(LightningRefusal::NoNode)
+        );
+    });
+}
+
+/// Invariant: A lock empties the node key, the words and the passphrase, and takes the private key off the screen; nothing is held after it.
+/// Regression: A node key, its private key or Core Lightning's typed words are still held or shown after a lock.
+/// Owner: app
+#[test]
+fn a_lock_empties_the_node_and_the_words() {
+    with_key(TestView::device(), |cx, fp| {
+        let mut state = State {
+            page: Page::Lightning,
+            lightning: <LightningFlow as Feature>::start(&mut Carried::empty(), cx).0,
+            invoice: <InvoiceFlow as Feature>::start(&mut Carried::empty(), cx).0,
+        };
+        let pick = |s| FlowMsg::Own(LightningOwn::Pick(s));
+        let _ = route::<LightningFlow>(&mut state.lightning, pick(NodeSource::Key(fp)), cx);
+        let _ = route::<LightningFlow>(
+            &mut state.lightning,
+            FlowMsg::Own(LightningOwn::Cleared(Gate::app(SHOW_GATE))),
+            cx,
+        );
+        let _ = route::<LightningFlow>(&mut state.lightning, pick(NodeSource::CoreLightning), cx);
+        let _ = route::<LightningFlow>(
+            &mut state.lightning,
+            FlowMsg::Own(LightningOwn::Words(faraday_text_field::Msg::Fill(
+                faraday_text::secret::SecretText::of("abandon abandon"),
+            ))),
+            cx,
+        );
+        assert!(!state.lightning.inner().words().is_empty());
+        let _ = route::<LightningFlow>(&mut state.lightning, pick(NodeSource::Key(fp)), cx);
+        let _ = route::<LightningFlow>(
+            &mut state.lightning,
+            FlowMsg::Own(LightningOwn::Cleared(Gate::app(SHOW_GATE))),
+            cx,
+        );
+        assert!(state.lightning.inner().node().is_some());
+        assert!(state.lightning.inner().shown());
+        assert_ne!(state.holds(), faraday_kernel::Holds::NONE);
+        state.at_lock();
+        assert!(state.lightning.inner().node().is_none());
+        assert!(!state.lightning.inner().shown());
+        assert!(state.lightning.inner().words().is_empty());
+        assert_eq!(state.holds(), faraday_kernel::Holds::NONE);
+    });
+}
+
+/// Invariant: With a stick in the way a character typed into the words or the passphrase is refused, and a stick arriving clears the words and the node.
+/// Regression: Words of a key are typed with a stick attached, or a node stays on show after a stick arrives.
+/// Owner: app
+#[test]
+fn a_stick_in_the_way_takes_no_typing_and_clears_the_node() {
+    with_key(TestView::device().with_stick_attached(), |cx, fp| {
+        let mut flow = LightningFlow::new();
+        let typed = LightningOwn::Words(faraday_text_field::Msg::Key(Key::Char('a')));
+        assert_eq!(
+            flow.refuses(&typed, &cx.view),
+            Some(LightningRefusal::Stick)
+        );
+        let pass = LightningOwn::Pass(faraday_pass_field::Msg::Key(Key::Char('a'), By::Screen));
+        assert_eq!(flow.refuses(&pass, &cx.view), Some(LightningRefusal::Stick));
+        let _ = flow.own(LightningOwn::Pick(NodeSource::Key(fp)), cx);
+        assert!(flow.node().is_some());
+        let _ = flow.notice(&Notice::Facts(FactsChanged::Sticks), cx);
+        assert!(flow.node().is_none());
+        assert_eq!(flow.at(), LightningStep::Source);
+    });
+}
+
+/// Invariant: Core Lightning's words typed are read into a node key, and wrong words or a published sample's are refused with a line and no node.
+/// Regression: Typed words give no node, or wrong words give one.
+/// Owner: app
+#[test]
+fn core_lightning_words_make_a_node_and_wrong_words_none() {
+    with_key(TestView::device(), |cx, _| {
+        let mut flow = LightningFlow::new();
+        let _ = flow.own(LightningOwn::Pick(NodeSource::CoreLightning), cx);
+        assert_eq!(flow.at(), LightningStep::Words);
+        let fill = |flow: &mut LightningFlow, words: &str| {
+            let _ = flow.own(
+                LightningOwn::Words(faraday_text_field::Msg::Fill(
+                    faraday_text::secret::SecretText::of(words),
+                )),
+                cx,
+            );
+        };
+        fill(&mut flow, "abandon abandon abandon");
+        let _ = flow.own(LightningOwn::Read, cx);
+        assert!(flow.node().is_none());
+        assert!(flow.error().is_some());
+        assert_eq!(flow.at(), LightningStep::Words);
+        // A published sample's words are refused on Mainnet, as a node of a sample.
+        fill(&mut flow, test_seeds()[0].words);
+        let _ = flow.own(LightningOwn::Read, cx);
+        assert!(flow.node().is_none());
+        assert!(flow.error().is_some());
+        fill(
+            &mut flow,
+            "zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong",
+        );
+        let _ = flow.own(LightningOwn::Read, cx);
+        assert!(flow.node().is_some());
+        assert_eq!(flow.at(), LightningStep::Node);
     });
 }
