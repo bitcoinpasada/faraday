@@ -27,4 +27,4 @@ pub use kind::{Exposure, SecretKind, exposure, may_be_secret};
 pub use sheet::{Ack, Keep, Plain, SecretFile, SecretOut, Then};
 pub use state::{Answer, Finished, Read, State};
 pub use text_check::{MAX_TEXT, TextCheck, check};
-pub use update::{Msg, Press, update};
+pub use update::{Msg, Press, update, vault_refusal_words};

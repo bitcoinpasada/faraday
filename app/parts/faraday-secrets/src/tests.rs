@@ -531,3 +531,34 @@ fn a_vault_refusal_of_the_secret_is_kept_with_its_reason() {
     let _ = seen(update(&mut state, Msg::Put(Err(PutRefusal::NoVault)), &cx));
     assert_eq!(state.answer(), Some(Answer::NoVaultOpen));
 }
+
+/// Invariant: A full vault's refusal of the secret is worded as the vault words it ("slot too small"), a vault holding the key names itself, and none open says so.
+/// Regression: The sheet's Save into a vault answered every refusal in one general line, so a full vault read as any other failure.
+/// Owner: app
+#[test]
+fn a_full_vaults_refusal_of_the_secret_is_worded_as_the_vault_words_it() {
+    use faraday_app_test::with_show;
+    use faraday_kernel::Line;
+    use faraday_kernel::vaults::PutRefusal;
+
+    with_show(|show| {
+        let en = show.strings();
+        let said = |why: PutRefusal, name: Option<&Text>| match crate::update::vault_refusal_words(
+            why, name, show,
+        ) {
+            Line::Fixed(t) => t.to_owned(),
+            Line::Filled(t) => t.as_str().to_owned(),
+        };
+        assert_eq!(said(PutRefusal::NoRoom, None), en.vaults_slot_too_small);
+        assert_eq!(said(PutRefusal::Unwritable, None), en.vaults_cannot_write);
+        assert_eq!(
+            said(PutRefusal::Short(1 << 20), None),
+            en.vaults_memory_short
+        );
+        assert_eq!(said(PutRefusal::NoVault, None), en.secrets_no_vault_open);
+        assert_eq!(
+            said(PutRefusal::Holds, Some(&Text::of("Test vault"))),
+            Text::fill(en.vault_holds_key, &["Test vault"]).as_str()
+        );
+    });
+}

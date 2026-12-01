@@ -744,7 +744,7 @@ pub(crate) fn not_added(refusal: AddRefusal) -> Toast {
 }
 
 /// The open vault's label, where it has one: the name a refusal of Save says it is about.
- fn vault_label(view: &View<'_>) -> Option<Text> {
+fn vault_label(view: &View<'_>) -> Option<Text> {
     let id = view.vaults.current()?;
     view.vaults
         .open()

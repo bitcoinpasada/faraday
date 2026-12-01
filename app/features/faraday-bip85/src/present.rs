@@ -6,7 +6,6 @@ use faraday_organisms::{ButtonModel, FieldModel, Offered, RowModel, Shown, Style
 use faraday_port::Text;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
-use faraday_vault::records::{field, kind};
 
 use crate::state::Child;
 use crate::{Answer, App, Bip85, Press, Refusal, Step, Toast};
