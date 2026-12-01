@@ -69,7 +69,7 @@ pub use operations::{
 };
 pub use parts::UnlockParts;
 pub use refusal::Refusal;
-pub use seed_check::CheckFacts;
+pub use seed_check::{CheckFacts, TakenCheck};
 pub use session::{
     CopyCheck, Handout, Held, Infos, KEY_TEXTS_KEPT, KeyId, KeyInfo, Keys, Part, Reveal, Revealed,
     WordsId, compare_words, words_id,

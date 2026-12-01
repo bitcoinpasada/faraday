@@ -268,6 +268,19 @@ pub struct AddKey {
     pub passphrase: Option<SecretText>,
 }
 
+/// Keep this key for a check: the check a flow's store gave up, moved in whole (the key and what
+/// it was read from; never `Clone`, not `Debug`, wiped as it drops). `main`'s `Keys::check_keep`
+/// and `check_keep_codex32`.
+pub struct KeepCheck(pub faraday_keys::TakenCheck);
+
+/// `KeepCheck`'s refusal: `main`'s refusal, and the check moved back whole where it was not kept,
+/// for the flow to hold again. A session that is moving (the lock that follows wipes all) and a
+/// change that faults drop the check, wiped, and give `None`.
+pub struct NotKept {
+    pub why: Refusal,
+    pub check: Option<faraday_keys::TakenCheck>,
+}
+
 pub struct RemoveKey(pub KeyId);
 
 pub struct RemoveAll;
@@ -534,6 +547,7 @@ pub struct Release(pub KeyId);
 
 pub enum Change {
     AddKey(AddKey),
+    KeepCheck(KeepCheck),
     RemoveKey(RemoveKey),
     RemoveAll(RemoveAll),
     AddWallet(AddWallet),
@@ -568,6 +582,7 @@ pub enum Change {
 )]
 pub enum Done {
     AddKey(Result<KeyId, Refusal>),
+    KeepCheck(Result<KeyId, NotKept>),
     RemoveKey(Result<(), Refusal>),
     RemoveAll(Result<(), Refusal>),
     AddWallet(Result<WalletId, AddRefusal>),
@@ -597,6 +612,7 @@ pub enum Done {
 }
 
 change!(Session, AddKey => Result<KeyId, Refusal>, Err(Refusal::NoSuchFile));
+change!(Session, KeepCheck => Result<KeyId, NotKept>, Err(NotKept { why: Refusal::NoSuchFile, check: None }));
 change!(Session, RemoveKey => Result<(), Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, RemoveAll => Result<(), Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, AddWallet => Result<WalletId, AddRefusal>, Err(AddRefusal::Refused(Refusal::NoSuchFile)));
