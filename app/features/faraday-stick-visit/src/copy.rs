@@ -2,8 +2,8 @@
 //! process; SeedQR or secret codes in one come in only on the person's own tick.
 
 use faraday_codec::classify::is_compact_seedqr;
-use faraday_kernel::{Ctx, Effects};
 use faraday_intake::seedqr_words;
+use faraday_kernel::{Ctx, Effects};
 use faraday_port::Failure;
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::{Codes, Read, ReadCodes};
@@ -97,7 +97,15 @@ pub(crate) fn read(
     bytes: Result<Bytes, Failure>,
     cx: &Ctx<'_>,
 ) -> Fx {
-    if !asked(state, ask) || !cx.view.facts.sticks.listed.iter().any(|s| s.id == ask.stick) {
+    if !asked(state, ask)
+        || !cx
+            .view
+            .facts
+            .sticks
+            .listed
+            .iter()
+            .any(|s| s.id == ask.stick)
+    {
         return Effects::none();
     }
     let own = state.inn_own.contains(&ask.name);
@@ -115,7 +123,9 @@ pub(crate) fn read(
             })
         }
         Err(failure) => {
-            state.log.push(Logged::NotRead(ask.name.clone(), why(&failure)));
+            state
+                .log
+                .push(Logged::NotRead(ask.name.clone(), why(&failure)));
             Effects::none()
         }
     }
@@ -129,7 +139,15 @@ pub(crate) fn codes(
     codes: Result<Codes, Failure>,
     cx: &Ctx<'_>,
 ) -> Fx {
-    if !asked(state, ask) || !cx.view.facts.sticks.listed.iter().any(|s| s.id == ask.stick) {
+    if !asked(state, ask)
+        || !cx
+            .view
+            .facts
+            .sticks
+            .listed
+            .iter()
+            .any(|s| s.id == ask.stick)
+    {
         return Effects::none();
     }
     let own = state.inn_own.contains(&ask.name);
@@ -139,7 +157,8 @@ pub(crate) fn codes(
         Ok(read) => {
             let secret = read.codes.iter().any(|p| {
                 let payload = p.expose();
-                let compact_text = is_compact_seedqr(payload) && core::str::from_utf8(payload).is_ok();
+                let compact_text =
+                    is_compact_seedqr(payload) && core::str::from_utf8(payload).is_ok();
                 !compact_text && seedqr_words(payload).is_some()
             });
             if secret && !own {
@@ -153,7 +172,9 @@ pub(crate) fn codes(
             })
         }
         Err(failure) => {
-            state.log.push(Logged::NotRead(ask.name.clone(), why(&failure)));
+            state
+                .log
+                .push(Logged::NotRead(ask.name.clone(), why(&failure)));
             Effects::none()
         }
     }

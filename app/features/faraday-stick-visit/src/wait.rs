@@ -63,7 +63,7 @@ impl CarryValue for WriteWait {
         let stick = lines
             .next()
             .filter(|l| !l.is_empty())
-            .map(|l| Text::from_utf8_lossy(l));
+            .map(Text::from_utf8_lossy);
         let spend = lines.next() == Some(b"spend".as_slice());
         let (hashes, names): (Vec<[u8; 32]>, Vec<Text>) = lines
             .filter(|l| !l.is_empty())

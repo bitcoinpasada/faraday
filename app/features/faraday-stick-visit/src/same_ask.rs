@@ -5,9 +5,9 @@ use faraday_kernel::session::{FileView, TakeFile};
 use faraday_kernel::{Ctx, Effects};
 use faraday_port::storage::{Hash, Sha256};
 
+use crate::Msg;
 use crate::arrive::{Fx, holds_secret, is_settings};
 use crate::state::{Ask, Send, State, Then};
-use crate::Msg;
 
 /// The files Faraday holds, both boxes, by name.
 fn held<'a>(cx: &'a Ctx<'_>) -> impl Iterator<Item = (&'a FileView, bool)> {

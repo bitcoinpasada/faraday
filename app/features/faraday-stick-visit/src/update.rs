@@ -1,5 +1,5 @@
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, View};
 use faraday_kernel::FactsChanged;
+use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, View};
 
 use crate::arrive::{self, Fx};
 use crate::state::{Origin, Sheet};

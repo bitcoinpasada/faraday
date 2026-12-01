@@ -28,7 +28,10 @@ pub enum Msg {
         codes: Result<Codes, Failure>,
     },
     /// The hash of a stick file, or `None` when it could not be read.
-    Hashed { ask: Ask, sha: Option<Sha256> },
+    Hashed {
+        ask: Ask,
+        sha: Option<Sha256>,
+    },
     /// The bytes of a file this feature asked the session for.
     #[withheld]
     Took {
@@ -36,7 +39,10 @@ pub enum Msg {
         bytes: Option<Bytes>,
     },
     /// A write's answer.
-    Wrote { ask: Ask, how: Wrote },
+    Wrote {
+        ask: Ask,
+        how: Wrote,
+    },
     /// An Outbox file's removal after it was written: the owner's answer.
     Marked,
 }

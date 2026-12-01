@@ -62,7 +62,8 @@ impl SameFiles {
 
     /// Notes that the hash of this stick file is asked; whether it was not asked already.
     pub fn ask(&mut self, stick: &StickId, name: &str, size: u64) -> bool {
-        let known = |a: &Asked| a.stick == *stick && a.name.eq_ignore_ascii_case(name) && a.size == size;
+        let known =
+            |a: &Asked| a.stick == *stick && a.name.eq_ignore_ascii_case(name) && a.size == size;
         if self.asked.iter().any(known) {
             return false;
         }

@@ -32,11 +32,7 @@ fn file<'a>(cx: &'a Ctx<'_>, name: &str, inbox: bool) -> Option<&'a FileView> {
 /// The files the visit's Write sends: each chosen Outbox file, then each chosen Inbox file, with
 /// whether it came from the Inbox. A take-away's `scope` limits it to its own names and no Inbox
 /// file.
-fn files<'a>(
-    state: &State,
-    cx: &'a Ctx<'_>,
-    scope: Option<&[Text]>,
-) -> Vec<(&'a FileView, bool)> {
+fn files<'a>(state: &State, cx: &'a Ctx<'_>, scope: Option<&[Text]>) -> Vec<(&'a FileView, bool)> {
     let out = cx
         .view
         .session
@@ -143,21 +139,19 @@ fn send(state: &mut State, cx: &Ctx<'_>, replace: bool, scope: Option<&[Text]>) 
         } else {
             replace && taken.contains(&f.name)
         };
-        fx = fx.and(take(
-            Send {
-                ask: Ask {
-                    ticket: state.write_ticket,
-                    stick: id.clone(),
-                    name: f.name.clone(),
-                },
-                id: f.id,
-                inbox,
-                then: Then::Write {
-                    replace: over,
-                    vault,
-                },
+        fx = fx.and(take(Send {
+            ask: Ask {
+                ticket: state.write_ticket,
+                stick: id.clone(),
+                name: f.name.clone(),
             },
-        ));
+            id: f.id,
+            inbox,
+            then: Then::Write {
+                replace: over,
+                vault,
+            },
+        }));
     }
     fx
 }
@@ -199,10 +193,7 @@ pub(crate) fn took(state: &mut State, send: Send, bytes: Option<Bytes>, cx: &Ctx
             }
             go(state, &send, bytes, sha, false, OnTaken::Beside)
         }
-        Then::Again {
-            sent,
-            on_taken,
-        } => {
+        Then::Again { sent, on_taken } => {
             // The bytes must still be those the first send had.
             if sha != sent {
                 state.log.push(Logged::Given(ask.name.clone()));
@@ -275,7 +266,9 @@ pub(crate) fn wrote(state: &mut State, ask: &Ask, how: Wrote, cx: &Ctx<'_>) -> F
             // Written and read back: the same file in both places, under the name the stick
             // keeps it by (a Keep both's other name is another file).
             if wrote_as.eq_ignore_ascii_case(&ask.name) {
-                state.same.put(&ask.stick, &wrote_as, sent.size, !sent.inbox);
+                state
+                    .same
+                    .put(&ask.stick, &wrote_as, sent.size, !sent.inbox);
             }
             state.wrote.push(wrote_as.clone());
             state.log.push(Logged::Wrote {
@@ -358,9 +351,9 @@ pub(crate) fn answer_name(state: &mut State, over: bool, cx: &Ctx<'_>) -> Fx {
     };
     let mut fx = Effects::none();
     // The bytes are found again by name; one that is gone or changed is a cancel.
-    let found = t
-        .sent
-        .and_then(|sent| file(cx, &t.name, false).or_else(|| file(cx, &t.name, true)).map(|f| (f, sent)));
+    let found = file(cx, &t.name, false)
+        .or_else(|| file(cx, &t.name, true))
+        .zip(t.sent);
     match found {
         Some((f, sent)) => {
             let inbox = file(cx, &t.name, false).is_none();

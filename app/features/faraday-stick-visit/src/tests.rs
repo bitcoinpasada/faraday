@@ -4,16 +4,14 @@
 
 use faraday_app_test::{Seen, TestView, asked, changed, seen};
 use faraday_kernel::{
-    Carried, Done, FactsChanged, Feature, Holds, Notice, AnyChange, route, session,
+    AnyChange, Carried, Done, FactsChanged, Feature, Holds, Notice, route, session,
 };
 use faraday_port::bytes::Bytes;
-use faraday_port::storage::{
-    Codes, OnTaken, Sha256, StickId, StickInfo, StickMake, StorageAsk,
-};
+use faraday_port::storage::{Codes, OnTaken, Sha256, StickId, StickInfo, StickMake, StorageAsk};
 use faraday_port::{Ask as PortAsk, Order};
 use faraday_text::Text;
 
-use crate::state::{Ask, Logged, NameTaken, Sheet};
+use crate::state::{Ask, Logged, NameTaken, Sending, Sheet};
 use crate::wait::WriteWait;
 use crate::{Msg, Origin, Out, Press, State, StickVisit, Wrote};
 
@@ -75,7 +73,10 @@ fn ask(ticket: u32, stick: &str, name: &str) -> Ask {
 /// A TakeFile change answered with these bytes.
 fn answered(change: faraday_kernel::ChangeFor<Msg>, bytes: &[u8]) -> Msg {
     let (what, reply) = changed(change);
-    assert!(matches!(what, AnyChange::Session(session::Change::TakeFile(_))));
+    assert!(matches!(
+        what,
+        AnyChange::Session(session::Change::TakeFile(_))
+    ));
     let done = Done::Session(session::Done::TakeFile(Ok(Bytes::new(bytes.to_vec()))));
     reply(done).0
 }
@@ -118,7 +119,11 @@ fn a_visit_from_any_page_but_add_a_key_goes_only_with_nothing_held() {
     let elsewhere = run(&mut state, &view, Msg::Visit(Origin::Elsewhere));
     assert!(!showed(&elsewhere) && elsewhere.notes.len() == 1);
     let free = TestView::device().with_sticks(vec![stick("a", false, &[])]);
-    assert!(showed(&run(&mut state, &free, Msg::Visit(Origin::Elsewhere))));
+    assert!(showed(&run(
+        &mut state,
+        &free,
+        Msg::Visit(Origin::Elsewhere)
+    )));
     let none = TestView::device();
     let nothing = run(&mut state, &none, Msg::Visit(Origin::AddKey));
     assert!(!showed(&nothing) && nothing.notes.len() == 1);
@@ -218,7 +223,11 @@ fn a_read_for_a_pulled_stick_or_an_unasked_file_is_dropped() {
         ask: ask(1, stick, name),
         bytes: Ok(Bytes::new(b"abc".to_vec())),
     };
-    for (stick, name, comes) in [("gone", "n.txt", false), ("a", "other.txt", false), ("a", "n.txt", true)] {
+    for (stick, name, comes) in [
+        ("gone", "n.txt", false),
+        ("a", "other.txt", false),
+        ("a", "n.txt", true),
+    ] {
         let mut state = State::new(None);
         state.ticket = 1;
         state.reading.push(Text::of("n.txt"));
@@ -342,7 +351,11 @@ fn a_waiting_write_writes_only_the_file_it_hashed() {
     let arrived = facts(&mut state, &view);
     assert!(showed(&arrived) && arrived.changes.len() == 2);
     let mut sends = Vec::new();
-    for (change, bytes) in arrived.changes.into_iter().zip([&a, &b'x'.to_ne_bytes().to_vec()]) {
+    for (change, bytes) in arrived
+        .changes
+        .into_iter()
+        .zip([&a, &b'x'.to_ne_bytes().to_vec()])
+    {
         let msg = answered(change, bytes);
         let mut then = run(&mut state, &view, msg);
         sends.extend(then.asks.drain(..).filter_map(written));
@@ -483,7 +496,7 @@ fn a_pill_plugs_a_folder_in_only_where_sticks_are_folders() {
     ));
 }
 
-/// Invariant: A write answered after a newer write began, or for a file not sent, changes nothing: no log line, no file leaves the Outbox.
+/// Invariant: A write answered after a newer write began, or for a file not sent, changes nothing: no log line, no file leaves the Outbox; the answer of the write under way marks its file written.
 /// Regression: A late write answer marked a file written that the new write had not sent.
 /// Owner: app
 #[test]
@@ -491,24 +504,24 @@ fn a_late_write_answer_changes_nothing() {
     let view = TestView::device()
         .with_sticks(vec![stick("a", false, &[])])
         .with_outbox_named("out.txt");
+    let wrote = |ticket: u32| Msg::Wrote {
+        ask: ask(ticket, "a", "out.txt"),
+        how: Wrote::As(Text::of("out.txt")),
+    };
     let mut state = State::new(None);
     state.write_ticket = 2;
-    let late = run(
-        &mut state,
-        &view,
-        Msg::Wrote {
-            ask: ask(1, "a", "out.txt"),
-            how: Wrote::As(Text::of("out.txt")),
-        },
-    );
-    assert!(late.changes.is_empty() && state.log.is_empty());
-    let unsent = run(
-        &mut state,
-        &view,
-        Msg::Wrote {
-            ask: ask(2, "a", "out.txt"),
-            how: Wrote::As(Text::of("out.txt")),
-        },
-    );
+    let unsent = run(&mut state, &view, wrote(2));
     assert!(unsent.changes.is_empty() && state.log.is_empty());
+    state.sending.push(Sending {
+        name: Text::of("out.txt"),
+        id: view.ctx().view.session.outbox()[0].id,
+        inbox: false,
+        sha: sha(b"x"),
+        size: 1,
+    });
+    let late = run(&mut state, &view, wrote(1));
+    assert!(late.changes.is_empty() && state.log.is_empty() && state.sending.len() == 1);
+    let current = run(&mut state, &view, wrote(2));
+    assert_eq!(current.changes.len(), 1);
+    assert!(matches!(state.log.as_slice(), [Logged::Wrote { .. }]));
 }
