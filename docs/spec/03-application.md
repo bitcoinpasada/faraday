@@ -1466,7 +1466,7 @@ the MiB `faraday_vault_contents::short_need_mib` says, `Unwritable` is `Unwritab
 `NotSet::Full` and a count past the record's most are answered `NoRoom`. `Sealing` is a vault the store
 holds locked, and no seal on `next` is known to run outside a lock. **The catch-up at `Changed::Opened`:** the vault owner sends `Changed::Opened` at `kept` and
 `Changed::Closed` where a seal lets a vault go and where a lock that goes on lets the rest go; silent
-payments sends `RaiseLabels` again at `Opened` for each count its session handed out. `lock_one`
+payments sends `RaiseLabels` again at `Opened` for each record with labels counted, the session's wallets as well as what its pages handed out, at the higher count (never lowered; a raise already waiting at that count is not sent twice). `lock_one`
 has no caller outside tests yet: its nonce write still comes before the refusal of a seal under
 way, to be moved below `faraday_vault_seal::is_sealing` when the vault card's Lock calls it. **Not held by a
 test:** `NotSet::Full` becoming `NoRoom` (a made vault cannot be brought to its ceiling), `Short` and `Unwritable` (a memory shortfall and an unwritable record cannot be made

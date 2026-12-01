@@ -864,6 +864,26 @@ fn a_label_handed_out_before_a_vault_opened_is_raised_when_it_opens() {
     assert!(told_opened(&mut fresh, &later, id).is_empty());
 }
 
+/// Invariant: A vault that opens is raised to the count of a session wallet, though no label was handed out on a page this session.
+/// Regression: The catch-up at `Changed::Opened` raised only the counts this session handed out, so a vault holding the wallet at 2 stayed at 2 under a session wallet at 5 (no session wallets in the catch-up).
+/// Owner: app
+#[test]
+fn a_vault_that_opens_is_raised_to_a_session_wallets_count() {
+    let none = seed_view().with_silent_wallet(SilentWallet {
+        labels: 5,
+        ..record_on_device()
+    });
+    let mut state = started(&none);
+    let (later, id) = vault_view_id(2);
+    let later = later.with_silent_wallet(SilentWallet {
+        labels: 5,
+        ..record_on_device()
+    });
+    let sent = told_opened(&mut state, &later, id);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].silent().map(|w| w.labels), Some(5));
+}
+
 /// Presses "+" and gives the raise it sent, as the vault owner would take it.
 fn raised_by(state: &mut crate::State, view: &TestView, press: Press) -> Vec<WalletPolicy> {
     let cx = view.ctx();

@@ -200,6 +200,32 @@ impl Silent {
         record.max(live).max(self.shown().map_or(0, |s| s.handed))
     }
 
+    /// Each record with labels counted, once, at its highest count: the session's wallets and
+    /// what this session's pages handed out (`main`'s catch-up at a vault opening, 03 §7.6).
+    fn held(&self, view: &View<'_>) -> Vec<WalletPolicy> {
+        let mut held: Vec<WalletPolicy> = Vec::new();
+        let session = view
+            .session
+            .wallets()
+            .iter()
+            .filter_map(|w| w.policy.silent());
+        let handed = self.handed_out.iter().filter_map(WalletPolicy::silent);
+        for rec in session.chain(handed).filter(|w| w.labels > 0) {
+            match held
+                .iter()
+                .position(|p| p.silent().is_some_and(|w| same_record(w, rec)))
+            {
+                Some(i) => {
+                    if held[i].silent().is_some_and(|w| w.labels < rec.labels) {
+                        held[i] = WalletPolicy::of_silent(rec.clone());
+                    }
+                }
+                None => held.push(WalletPolicy::of_silent(rec.clone())),
+            }
+        }
+        held
+    }
+
     /// Sends again each raise a vault could not take for want of memory or a seal that could not
     /// write, as `main` did at every press and storage event.
     fn again(&self, fx: FlowFx<Silent>) -> FlowFx<Silent> {
@@ -649,7 +675,8 @@ impl StepFlow for Silent {
                 // into its record (03 §7.6, `main`'s catch-up), the ones already waiting aside.
                 return match changed {
                     Changed::Vaults(vaults::Changed::Opened(_)) => {
-                        self.handed_out.iter().fold(fx, |fx, sent| {
+                        let held = self.held(&cx.view);
+                        held.iter().fold(fx, |fx, sent| {
                             let labels = sent.silent().map_or(0, |w| w.labels);
                             let waits = self.pending.iter().any(|p| {
                                 p.silent().is_some_and(|w| {
