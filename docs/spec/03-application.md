@@ -573,10 +573,10 @@ composite is the one place the hand-over is written, and its test is one routing
   takes no press); the templates and the envelopes are done by their own press, any other item
   is left only when done, and an item is addressed by what it is, so a press from before a key
   went marks no other item; a key that goes closes the open item; a checklist of no backup is
-  refused and never finishes; a key that has a Seed XOR set is refused a new one at the press that
-  starts the split (the saved plan's old sets are not read yet, so room for the old set is not
-  known), a set made that arrives anyway is dropped with the toast, and the first set of a key
-  joins the plan; the shape carries the stated quorum and ways to spend, the shares of a key
+  refused and never finishes; a key that has a Seed XOR set takes new parts while the plan Back up read
+  at its start can keep the set as one more old set (four a seed, and only a set whose parts the
+  plan places is kept), and is refused at the press that starts the split past that; a set made
+  that arrives anyway past it is dropped with the toast, and the first set of a key joins the plan; the shape carries the stated quorum and ways to spend, the shares of a key
   loaded without words, and the text-file reading of a held silent payments wallet; a backup
   under way is held until the lock (`holds().session`), and a lock or the wallet going ends it.
 - Built: the codex32 item (`faraday-backup`, `codex32/`): a key with a codex32 set places its
@@ -680,7 +680,7 @@ composite is the one place the hand-over is written, and its test is one routing
   files, the descriptor, Sticks) and their done marks, which an item reads as not done until each
   is built (Copy, Passphrase and Seed XOR parts take theirs from the matches the cards send);
   the quick paper backup; the wallet done card; saving the plan into the open vaults and the
-  Backups record; reading the saved plan at the start (which lets a key that has a set take new parts); a Taproot multisig's split and the flow-kept
+  Backups record; a Taproot multisig's split and the flow-kept
   shape of a backup past its lock.
 
 ## 7. The shared owners: the session, the vaults, the settings
