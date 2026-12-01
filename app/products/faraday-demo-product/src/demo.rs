@@ -12,6 +12,14 @@ pub struct Demo {
     options: DemoOptions,
 }
 
+impl Demo {
+    /// The product value for the options the command line gave.
+    #[must_use]
+    pub fn new(options: DemoOptions) -> Self {
+        Demo { options }
+    }
+}
+
 /// `--text` (the starting text size) and `--transfer` (Transfer shown first).
 #[derive(Public)]
 pub struct DemoOptions {

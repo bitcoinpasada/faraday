@@ -948,6 +948,7 @@ assert_not_clone!(DeviceApp);                  // L1, for each top state: a macr
 
 // faraday-demo-product
 pub struct Demo { options: DemoOptions }       // impl Root; App = faraday_online::Online
+impl Demo { pub fn new(options: DemoOptions) -> Demo }  // the root builds the product value with it
 pub const MODES: &[Mode];                      // S9: Practice (Testnet, the default), Testnet, Signet, Regtest
 #[derive(Public, Clone, Debug)] pub struct DemoOptions { pub text: Option<TextSize>, pub transfer: bool }
 
