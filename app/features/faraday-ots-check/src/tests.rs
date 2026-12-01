@@ -549,25 +549,43 @@ fn a_secret_key_line_file_gives_the_result_main_gave() {
 /// Owner: app
 #[test]
 fn another_proof_asks_the_session_about_a_key_line_file_again() {
-    let mut f = digest_from_key_line(HeldDigest::Neither);
-    assert_eq!(verdict(&f), Some(Verdict::FileDiffers));
+    let take = |f: &mut OtsCheck, cx: &Ctx<'_>, proof: &[u8]| {
+        let ticket = f.waiting.begin();
+        faraday_app_test::seen(f.own(
+            Own::Taken {
+                ticket,
+                which: Which::Proof,
+                id: FileId::minted(PROOF_ID),
+                name: Text::of("h.txt.ots"),
+                again: false,
+                bytes: Ok(Bytes::new(proof.to_vec())),
+            },
+            cx,
+        ))
+    };
     let v = view();
     let cx = v.ctx();
-    let ticket = f.waiting.begin();
-    let fx = faraday_app_test::seen(f.own(
-        Own::Taken {
-            ticket,
-            which: Which::Proof,
-            id: FileId::minted(PROOF_ID),
-            name: Text::of("h.txt.ots"),
-            again: false,
-            bytes: Ok(Bytes::new(PROOF.to_vec())),
-        },
-        &cx,
-    ));
+    let mut f = digest_from_key_line(HeldDigest::Neither);
+    assert_eq!(verdict(&f), Some(Verdict::FileDiffers));
+    let mut fx = take(&mut f, &cx, PROOF);
     assert_eq!(fx.changes.len(), 1, "the session is asked again");
+    let (request, _) = faraday_app_test::changed(fx.changes.remove(0));
+    let faraday_kernel::shared::AnyChange::Session(session::Change::HeldIsDigest(ask)) = request
+    else {
+        panic!("the key line was not asked of the session by its digest");
+    };
+    assert_eq!(ask.file, FileId::minted(100));
+    assert_eq!(
+        ask.digest.as_slice(),
+        HashOp::Sha256.digest(FILE).as_slice()
+    );
     assert!(
         f.file.is_none() && f.result().is_none(),
         "the old answer is dropped"
     );
+    // A proof that names another hash: nothing is asked and the file is dropped.
+    let mut f = digest_from_key_line(HeldDigest::Neither);
+    let fx = take(&mut f, &cx, PDF_PROOF);
+    assert!(fx.changes.is_empty(), "nothing is asked under SHA-1");
+    assert!(f.file.is_none() && f.result().is_none());
 }
