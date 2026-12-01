@@ -25,7 +25,9 @@ use faraday_tokens::type_roles::sheet_head;
 use crate::board::BoardModel;
 use crate::chart::{ChartModel, WalletCardModel};
 use crate::demo_only::DemoOnlyModel;
+use crate::dice_sheet::DiceSheetModel;
 use crate::qr_grid::QrGridModel;
+use crate::string_boxes::StringBoxesModel;
 use crate::ways_in::WaysInModel;
 use crate::worksheet::WorksheetModel;
 
@@ -82,6 +84,8 @@ pub enum Block<'s, A> {
 /// card draws, since a card is content alone (09 §3.3).
 pub enum Organism<'s, A> {
     Worksheet(WorksheetModel<'s, A>),
+    DiceSheet(DiceSheetModel<'s, A>),
+    StringBoxes(StringBoxesModel<'s, A>),
     Chart(ChartModel<'s, A>),
     WalletCard(WalletCardModel<'s, A>),
     Board(BoardModel<'s, A>),
@@ -159,6 +163,8 @@ fn part<A: Pressed>(o: &Organism<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)
         Organism::Worksheet(m) => crate::worksheet::draw(m, ui, at),
         Organism::Chart(m) => crate::chart::draw(m, ui, at),
         Organism::WalletCard(m) => crate::chart::draw_card(m, ui, at),
+        Organism::DiceSheet(m) => crate::dice_sheet::draw(m, ui, at),
+        Organism::StringBoxes(m) => crate::string_boxes::draw(m, ui, at),
         Organism::Board(m) => crate::board::draw(m, ui, at),
         Organism::WaysIn(m) => crate::ways_in::draw(m, ui, at),
         Organism::QrGrid(m) => crate::qr_grid::draw(m, ui, at),

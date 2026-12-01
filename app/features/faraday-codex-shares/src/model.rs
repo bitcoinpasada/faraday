@@ -8,4 +8,6 @@ use crate::make::Make;
 pub struct Model<'s> {
     pub make: &'s Make,
     pub blocks: Content<'s, Press>,
+    /// The open cell's working, a dialog over the flow.
+    pub cell: Option<faraday_organisms::sheet::DialogModel<'s, Press>>,
 }

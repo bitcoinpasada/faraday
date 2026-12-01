@@ -6,6 +6,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
+faraday-forms = { path = "../../../core/faraday-forms" }
 faraday-kernel = { path = "../../kernel/faraday-kernel" }
 faraday-present = { path = "../../kernel/faraday-present" }
 faraday-port = { path = "../../../core/faraday-port" }
@@ -26,7 +27,6 @@ faraday-secure-boot = { path = "../../features/faraday-secure-boot" }
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
 faraday-key-making = { path = "../../parts/faraday-key-making" }
 faraday-bip = { path = "../../../core/faraday-bip" }
-faraday-forms = { path = "../../../core/faraday-forms" }
 faraday-keys = { path = "../../../core/faraday-keys" }
 
 [lints]

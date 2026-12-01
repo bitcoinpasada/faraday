@@ -90,6 +90,12 @@ pub struct WorksheetModel<'s, A> {
     pub cap: Option<f32>,
     /// How far the view is panned across, units.
     pub pan_x: f32,
+    /// Fit the whole sheet to the room where one cell of the fitted sizes does, on a window with
+    /// more than one column; else it pans in its view.
+    pub whole: bool,
+    /// The view follows the front box across: panned as far as brings it in, with `pan_x` where
+    /// it is already in.
+    pub follow: bool,
     /// The box being filled, outlined in the accent.
     pub front: Option<usize>,
     /// Characters are drawn as dots.
@@ -391,7 +397,13 @@ pub fn draw<A: Pressed>(
     let p = &m.paper;
     let class = ui.class();
     // The final row alone is always in its view.
-    let fit = m.fit.filter(|_| !m.only_final);
+    let fitted = m.fit.or_else(|| {
+        let room = (w, m.cap.unwrap_or_else(|| dims::codex32_sheet_view(class)));
+        (m.whole && !ui.compact)
+            .then(|| fit_cell(p, room))
+            .flatten()
+    });
+    let fit = fitted.filter(|_| !m.only_final);
     let g = Geom::at(fit.unwrap_or_else(|| dims::codex32_cell(class)));
     let (cw, ch) = if m.only_final {
         // The final row alone, from the column left of its first cell, where its `=` stands.
@@ -415,7 +427,19 @@ pub fn draw<A: Pressed>(
         )
     };
     let max = ((cw - sx - vw).max(0.0), (ch - vh).max(0.0));
-    let px = m.pan_x.clamp(0.0, max.0);
+    let mut px = m.pan_x;
+    if let (true, Some(front), None) = (m.follow, m.front, fit) {
+        // The front box's side stays in the view, a cell of margin round it where it fits.
+        if let Some((left, _, side)) = g.box_spot(p, front) {
+            let margin = ((vw - side) / 2.0).max(0.0).min(g.cell);
+            if left - margin < px {
+                px = left - margin;
+            } else if left + side + margin > px + vw {
+                px = (left + side + margin - vw).min(left - margin);
+            }
+        }
+    }
+    let px = px.clamp(0.0, max.0);
     let (ox, oy) = (x - sx - px, y);
     let clip = ui.rect(x, y, vw, vh);
     let mark = ui.presses_mark();
@@ -636,6 +660,8 @@ mod tests {
             fit: Some(24.0),
             cap: None,
             pan_x: 0.0,
+            whole: false,
+            follow: false,
             front: Some(5),
             hide,
             only_final: false,

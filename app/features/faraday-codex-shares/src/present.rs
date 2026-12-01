@@ -114,6 +114,7 @@ impl Present for CodexShares {
         Model {
             make,
             blocks: Content(screen::blocks(make, note)),
+            cell: crate::cell_view::dialog(make),
         }
     }
 }

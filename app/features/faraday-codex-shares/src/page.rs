@@ -11,5 +11,11 @@ impl faraday_present::Page for CodexShares {
         let (cw, _) = page_room(ui);
         let (x, width) = page_span(ui.compact, 0.0, cw);
         content::draw(&model.blocks, ui, (x, 0.0, width));
+        if let Some(cell) = &model.cell {
+            // Nothing under the dialog is within reach; a press beside it closes it.
+            ui.clear_hits();
+            let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
+            faraday_organisms::sheet::dialog(cell, ui, (0.0, w, h));
+        }
     }
 }

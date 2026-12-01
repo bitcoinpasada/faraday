@@ -357,6 +357,9 @@ fn entropy<'s>(m: &Make, out: &mut Vec<Block<'s, Press>>, note: Option<Shown<'s>
         })
         .collect();
     out.push(Block::Buttons(ways));
+    if m.way() == Way::Dice {
+        crate::dice_view::chooser(m, out);
+    }
     foot(m, out, note);
 }
 

@@ -186,10 +186,114 @@ fn the_sheets_strings_and_made_cards_are_worked_from_their_buttons() {
     assert!(!s.make().locked());
     let _ = seen(CodexShares::update(
         &mut s,
-        Msg::Loaded(Ok(())),
+        Msg::Loaded(Ok(None)),
         &view.ctx(),
     ));
     assert!(s.make().locked());
-    assert!(tap(&mut s, &view, EN.keygen_done));
+    // The cards' own Done buttons share the label: the Made card's is the one that asks Next.
+    let done = buttons(&s, &view)
+        .into_iter()
+        .find_map(|(l, o)| match o {
+            Offered::Yes(Press::Next) if l == EN.keygen_done => Some(Press::Next),
+            _ => None,
+        })
+        .expect("the loaded key's card draws Done");
+    let _ = seen(route::<CodexShares>(&mut s, Msg::from(done), &view.ctx()));
     assert!(!s.open());
+    assert!(!s.make().locked(), "Done drops what the flow held");
+}
+
+/// Gets the Enter card of a dice flow open on the screen.
+fn dice_entry(view: &TestView) -> State {
+    let mut s = State::new();
+    assert!(tap(&mut s, view, EN.keygen_continue));
+    for c in "name".chars() {
+        let _ = seen(CodexShares::update(
+            &mut s,
+            Msg::Key(Key::Char(c)),
+            &view.ctx(),
+        ));
+    }
+    assert!(tap(&mut s, view, EN.keygen_continue));
+    assert!(tap(&mut s, view, EN.codex32_roll_dice));
+    s
+}
+
+/// Invariant: The Characters card with the dice way draws a button per die size and per die colour; a press on d8 sets the dice's faces, and once the Enter card is open its dice sheet's head row is a press that opens and closes the sheet.
+/// Regression: The dice chooser and the dice sheet are not drawn, so the dice cannot be chosen and the sheet cannot be opened from the screen.
+/// Owner: app
+#[test]
+fn the_dice_are_chosen_and_the_dice_sheet_is_opened_from_the_screen() {
+    use faraday_organisms::content::Organism;
+    let view = TestView::device();
+    let mut s = dice_entry(&view);
+    assert!(tap(&mut s, &view, "d8"));
+    assert_eq!(s.make().dice_choice().faces, 8);
+    assert!(tap(&mut s, &view, EN.keygen_continue));
+    let toggle = |s: &State| -> Press {
+        view.showing(|view, show| {
+            let model = <CodexShares as Present>::present(s, view, show);
+            model
+                .blocks
+                .0
+                .iter()
+                .find_map(|b| match b {
+                    Block::Part(Organism::DiceSheet(m)) => Some(m.toggle.clone()),
+                    _ => None,
+                })
+                .expect("the entry draws the dice sheet")
+        })
+    };
+    let was = s.make().dice_sheet_open();
+    let head = toggle(&s);
+    let _ = seen(route::<CodexShares>(&mut s, Msg::from(head), &view.ctx()));
+    assert_ne!(s.make().dice_sheet_open(), was);
+}
+
+/// Invariant: A press on a box of the string-box row opens that box's working as a dialog the screen draws, and its Done button closes it.
+/// Regression: A cell's working is never shown, or cannot be closed from the screen.
+/// Owner: app
+#[test]
+fn a_box_of_the_string_row_opens_its_working_and_done_closes_it() {
+    use faraday_organisms::content::Organism;
+    use faraday_organisms::worksheet::Spot;
+    let view = TestView::device();
+    let mut s = dice_entry(&view);
+    assert!(tap(&mut s, &view, EN.keygen_continue));
+    let press = view.showing(|view, show| {
+        let model = <CodexShares as Present>::present(&s, view, show);
+        model
+            .blocks
+            .0
+            .iter()
+            .find_map(|b| match b {
+                Block::Part(Organism::StringBoxes(m)) => m.press.map(|p| p(0, Spot::Given(4))),
+                _ => None,
+            })
+            .expect("the entry draws the string boxes")
+    });
+    let _ = seen(route::<CodexShares>(&mut s, Msg::from(press), &view.ctx()));
+    let shown = view.showing(|view, show| {
+        <CodexShares as Present>::present(&s, view, show)
+            .cell
+            .is_some()
+    });
+    assert!(shown, "the working is drawn once a box is pressed");
+    let done = view.showing(|view, show| {
+        <CodexShares as Present>::present(&s, view, show)
+            .cell
+            .and_then(|d| {
+                d.sheet
+                    .foot
+                    .items
+                    .iter()
+                    .find(|b| b.label.as_str() == EN.codex32_done_button)
+                    .map(|b| b.offered.clone())
+            })
+    });
+    let Some(Offered::Yes(close)) = done else {
+        panic!("the dialog draws Done")
+    };
+    let _ = seen(route::<CodexShares>(&mut s, Msg::from(close), &view.ctx()));
+    assert!(s.make().cell().is_none());
 }

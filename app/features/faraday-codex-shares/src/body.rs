@@ -7,6 +7,7 @@ use faraday_keys::Reveal;
 use faraday_keys::WorkSet;
 use faraday_organisms::QrModel;
 use faraday_organisms::content::{Block, Organism};
+use faraday_organisms::string_boxes::StringBoxesModel;
 use faraday_organisms::worksheet::{Paper, Spot, WorksheetModel};
 use faraday_organisms::{
     BODY_M, ButtonModel, CautionModel, CautionSize, Face, FlowText, Look, Offered, PadModel, Shown,
@@ -85,9 +86,33 @@ pub(crate) fn worksheet<'s>(
         fit: None,
         cap: None,
         pan_x: 0.0,
+        whole: true,
+        follow: front.is_some(),
         front,
         hide: m.masked(),
         only_final: false,
+        sheet: u8::try_from(share).unwrap_or(0),
+        press: Some(cell_press),
+    })));
+}
+
+/// The share's string in numbered boxes, the front one outlined. Nothing where the work has none.
+pub(crate) fn string_boxes<'s>(
+    m: &'s Make,
+    share: usize,
+    front: Option<usize>,
+    out: &mut Vec<Block<'s, Press>>,
+) {
+    let Some(sh) = m.work().and_then(|w| w.worksheet(share, Reveal::PaperForm)) else {
+        return;
+    };
+    out.push(Block::Part(Organism::StringBoxes(StringBoxesModel {
+        chars: sh.chars(),
+        last_data: sh.last_data_box(),
+        symbol: Box::new(move |b| sh.symbol(b)),
+        char_of,
+        front,
+        hide: m.masked(),
         sheet: u8::try_from(share).unwrap_or(0),
         press: Some(cell_press),
     })));
@@ -178,6 +203,11 @@ pub(crate) fn enter<'s>(m: &'s Make, n: Option<Shown<'s>>, out: &mut Vec<Block<'
             (s, Some(n))
         });
     let head = Text::fill(EN.codex32_checksum_of, &[&*share_name(work, share)]);
+    if m.way() == Way::Dice && front.is_some() {
+        crate::dice_view::rows(m, out);
+        crate::dice_view::sheet(m, None, out);
+    }
+    string_boxes(m, share, front, out);
     worksheet(m, share, front, head, out);
     pad(m, out);
     note(n, out);
@@ -382,6 +412,14 @@ pub(crate) fn made<'s>(m: &'s Make, n: Option<Shown<'s>>, out: &mut Vec<Block<'s
             mono: true,
         });
     }
+    // What the person checks on another device, as the correction's mark and the key text read:
+    // the mark beside the key's fingerprint, the fingerprint and the sets to try below it.
+    if let Some(mark) = m.mark() {
+        out.push(crate::correct_screen::mark_line(Shown::plain(match mark {
+            crate::correct::Mark::Corrected => EN.codex32_correct_entry_corrected,
+            crate::correct::Mark::Repaired => EN.codex32_correct_repairs_unchecked,
+        })));
+    }
     out.push(Block::Buttons(vec![ButtonModel {
         label: Shown::plain(EN.codex32_check_on_another),
         style: Style::Tonal,
@@ -389,6 +427,9 @@ pub(crate) fn made<'s>(m: &'s Make, n: Option<Shown<'s>>, out: &mut Vec<Block<'s
         chosen: m.check_open(),
         icon: None,
     }]));
+    if m.check_open() {
+        check_record(m, out);
+    }
     note(n, out);
     let (label, press) = if m.locked() {
         (EN.keygen_done, Press::Next)
@@ -402,4 +443,63 @@ pub(crate) fn made<'s>(m: &'s Make, n: Option<Shown<'s>>, out: &mut Vec<Block<'s
         chosen: false,
         icon: None,
     }]));
+}
+
+/// Check on another device (§6.8): what any implementation must show for these strings, and the
+/// sets to try.
+fn check_record<'s>(m: &'s Make, out: &mut Vec<Block<'s, Press>>) {
+    let fact = |label: &'static str, value: Text| Block::Fact {
+        label: Shown::plain(label),
+        value: Shown::made(value),
+        mono: true,
+    };
+    let fp = m
+        .fingerprint()
+        .map(|f| Text::formatted(format_args!("{}", faraday_bip::keys::Fingerprint(f))))
+        .unwrap_or_default();
+    out.push(fact(EN.codex32_fingerprint, fp));
+    out.push(fact(EN.codex32_identifier, m.identifier()));
+    let (k, _) = m.k_n();
+    if k == 0 {
+        let first = m
+            .strings()
+            .and_then(|s| s.first())
+            .map(|s| {
+                if m.masked() {
+                    Text::of(&"\u{2022}".repeat(s.len().min(12)))
+                } else {
+                    short(s.as_str())
+                }
+            })
+            .unwrap_or_default();
+        out.push(fact(EN.codex32_the_secret, first));
+    } else {
+        out.push(fact(EN.codex32_split, crate::screen::split_text(m)));
+        let sets: Vec<Text> = m
+            .sets_to_try()
+            .iter()
+            .map(|set| {
+                let letters: String = set
+                    .iter()
+                    .map(|&i| char::from(i.to_ascii_uppercase()))
+                    .collect();
+                Text::of(&letters)
+            })
+            .collect();
+        out.push(fact(
+            EN.codex32_sets_to_try,
+            Text::joined(&sets, " \u{b7} "),
+        ));
+    }
+}
+
+/// A long string's first two groups of four, an ellipsis and its last four characters.
+fn short(s: &str) -> Text {
+    let count = s.chars().count();
+    if count <= 16 {
+        return Text::of(s);
+    }
+    let head: String = s.chars().take(8).collect();
+    let tail: String = s.chars().skip(count - 4).collect();
+    Text::fill("{} \u{2026} {}", &[&head, &tail])
 }

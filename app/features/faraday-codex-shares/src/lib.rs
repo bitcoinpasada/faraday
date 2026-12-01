@@ -7,8 +7,10 @@
 )]
 
 mod body;
+mod cell_view;
 pub mod correct;
 pub mod correct_screen;
+mod dice_view;
 mod make;
 mod model;
 mod msg;

@@ -84,6 +84,14 @@ impl Feature for Keys {
             }),
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
             Msg::OpenAddKey(code) => when(built::ADD_KEY, || {
+                // A worksheet that handed over its flow is closed: what it held is dropped.
+                if built::CODEX_SHARES {
+                    let _ = <CodexShares as Feature>::notice(
+                        &mut state.codex_shares,
+                        &Notice::Left,
+                        cx,
+                    );
+                }
                 // Add a key's own answer carries nothing to route: the form is chosen, and the
                 // page opens.
                 let _ = route::<AddKey>(&mut state.add_key, faraday_add_key::Msg::Form(code), cx);
@@ -248,12 +256,18 @@ fn codex_begin(cx: &Ctx<'_>) -> faraday_codex_shares::Begin {
     }
 }
 
-/// What the codex32 worksheet asks of the composite: a sample goes up. The hand-over to Add a
-/// key's form is answered with nothing yet (the form's `Msg::Given` way back in is not wired).
+/// What the codex32 worksheet asks of the composite: a sample goes up, the hand-over to Add a
+/// key's form opens it, and Done ends New key.
 fn codex_shares_out(out: faraday_codex_shares::Out) -> Route<Msg, Out> {
     match out {
         faraday_codex_shares::Out::Sample(sample) => Route::Up(Out::Sample(sample)),
-        faraday_codex_shares::Out::ByHand => Route::Drop,
+        // Shares made by hand are typed whole on Add a key's codex32 form: the worksheet closes
+        // and that form opens (`main`'s New key took the same step).
+        faraday_codex_shares::Out::ByHand => {
+            Route::To(Msg::OpenAddKey(faraday_forms::Form::Codex32.code()))
+        }
+        // Done on the loaded key ends New key's flow too.
+        faraday_codex_shares::Out::Done => Route::Up(Out::Leave(faraday_kernel::Ending::Finished)),
     }
 }
 

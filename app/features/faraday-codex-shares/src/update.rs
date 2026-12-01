@@ -1,4 +1,4 @@
-use faraday_kernel::session::{AddKey, Draw, KeyInput};
+use faraday_kernel::session::{AddKey, Draw, Hold, KeyInput};
 use faraday_kernel::settings::MotionStyle;
 use faraday_kernel::{
     AtLock, Carried, Ctx, Effects, FactsChanged, Feature, Notice, Public, SampleAsk, View,
@@ -68,7 +68,7 @@ impl Feature for CodexShares {
                             passphrase: None,
                         },
                         0u8,
-                        |_, done| Msg::Loaded(done.map(|_| ())),
+                        |_, done| Msg::Loaded(done.map(Some)),
                     ),
                     None => Effects::none(),
                 }
@@ -91,7 +91,7 @@ impl Feature for CodexShares {
                 if state.make().locked() && state.make().open() == Some(Card::Made) =>
             {
                 *state = State::new();
-                Effects::none()
+                Effects::none().out(Out::Done)
             }
             Msg::Press(press) => act(state, &press, cx),
             Msg::Key(key) => {
@@ -145,11 +145,18 @@ impl Feature for CodexShares {
                 );
                 ask_five(state)
             }
+            Msg::Held => Effects::none(),
             Msg::Loaded(answer) => {
                 match answer {
-                    Ok(()) => {
+                    Ok(key) => {
                         if state.make().ready_to_lock() {
+                            let made_here = state.make().given_kind().is_none();
                             state.make_mut().set_locked();
+                            // A set made here is held until its backup is done (`main`'s
+                            // made-here mark); one typed in or corrected is not.
+                            if let (Some(key), true) = (key, made_here) {
+                                return Effects::none().change(Hold(key), false, |_, ()| Msg::Held);
+                            }
                         }
                     }
                     Err(refusal) => state.make_mut().refused(refusal),
@@ -224,7 +231,8 @@ impl Feature for CodexShares {
             | Msg::Sample(_)
             | Msg::Drawn(_)
             | Msg::Drew(_)
-            | Msg::Loaded(_) => None,
+            | Msg::Loaded(_)
+            | Msg::Held => None,
         }
     }
 }

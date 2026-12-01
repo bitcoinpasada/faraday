@@ -1,6 +1,6 @@
 use faraday_bip::codex32::Codex32;
 use faraday_kernel::session::NoRandomness;
-use faraday_kernel::{Message, SampleAsk};
+use faraday_kernel::{KeyId, Message, SampleAsk};
 use faraday_keys::Refusal as KeysRefusal;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
@@ -43,7 +43,9 @@ pub enum Msg {
     Drew(Result<Bytes, NoRandomness>),
     /// The session's answer to the key the set makes, asked by Lock in.
     #[withheld]
-    Loaded(Result<(), KeysRefusal>),
+    Loaded(Result<Option<KeyId>, KeysRefusal>),
+    /// The session holds the key made here for its backup.
+    Held,
 }
 
 impl From<Press> for Msg {
@@ -64,6 +66,8 @@ pub enum Out {
     /// The Entropy card went on with shares made by hand: Add a key's codex32 form, Make the
     /// rest on, takes over.
     ByHand,
+    /// Done on the loaded key's Made card: the flow is over, and New key's with it.
+    Done,
 }
 
 /// What a press on this feature's page sends. A press that carries a rolled face or a typed

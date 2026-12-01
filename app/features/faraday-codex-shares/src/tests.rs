@@ -334,7 +334,7 @@ fn a_lock_between_ask_and_answer_leaves_nothing() {
     let fx = send(&mut s, Msg::Press(Press::Lock), &view);
     assert_eq!(fx.changes.len(), 1);
     s.at_lock();
-    let _ = send(&mut s, Msg::Loaded(Ok(())), &view);
+    let _ = send(&mut s, Msg::Loaded(Ok(None)), &view);
     assert!(!s.make().locked());
     assert_eq!(s.holds(), Holds::NONE);
     assert!(s.make().work().is_none());
@@ -354,7 +354,7 @@ fn a_loaded_flow_takes_only_view_presses() {
         CodexShares::refuses(&s, &Msg::Press(Press::Lock), &view.ctx().view),
         None
     );
-    let _ = send(&mut s, Msg::Loaded(Ok(())), &view);
+    let _ = send(&mut s, Msg::Loaded(Ok(None)), &view);
     assert!(s.make().locked());
     let strings = s.make().strings().map(<[_]>::len);
     typ(&mut s, "q");
