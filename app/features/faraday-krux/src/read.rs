@@ -4,7 +4,7 @@
 //! not the live one.
 
 use faraday_kernel::session::{KefRefusal, OpenFailure as OpenFailed};
-use faraday_kernel::{AtLock, Public, Ticket, Waiting};
+use faraday_kernel::{AtLock, Holds, Public, Ticket, Waiting};
 use faraday_port::bytes::Bytes;
 use faraday_text::secret::SecretText;
 
@@ -91,9 +91,37 @@ pub struct Read {
     /// The open passed only after putting NULs back (`docs/KEF.md` §4.2).
     #[lock(public)]
     pub(crate) retried: bool,
-    /// The contents are shown: the eye is open.
-    #[lock(public)]
-    pub(crate) eye: bool,
+    /// The contents are shown: the eye is open. A step change or a lock closes it.
+    #[lock(shown)]
+    pub(crate) eye: Eye,
+}
+
+/// The eye over the note or bytes: closed, or open. A hide (every step change) closes it.
+#[derive(Default)]
+pub struct Eye(bool);
+
+impl Eye {
+    pub fn is_open(&self) -> bool {
+        self.0
+    }
+
+    pub fn open(&mut self) {
+        self.0 = true;
+    }
+}
+
+impl AtLock for Eye {
+    fn holds(&self) -> Holds {
+        Holds::secret(self.0)
+    }
+
+    fn hide(&mut self) {
+        self.0 = false;
+    }
+
+    fn at_lock(&mut self) {
+        self.0 = false;
+    }
 }
 
 /// What a press on Open does next.
@@ -118,7 +146,7 @@ impl Read {
             bad_hex: false,
             blocked: false,
             retried: false,
-            eye: false,
+            eye: Eye::default(),
         }
     }
 
@@ -229,7 +257,7 @@ impl Read {
 
     /// The contents are hidden: the eye is closed.
     pub fn hide(&mut self) {
-        self.eye = false;
+        self.eye.hide();
     }
 
     /// The road for what came out (`seeds/kef.rs:529-704`, the part that needs no scanner).
@@ -256,7 +284,7 @@ impl Read {
         let Ok(text) = core::str::from_utf8(&bytes) else {
             self.shown = Some(SecretText::of(&faraday_crypto::hex::encode_secret(&bytes)));
             self.stage = Stage::Bytes;
-            self.eye = false;
+            self.eye.hide();
             return Landing::Bytes;
         };
         let is_code = faraday_codec::kef::recognize(&bytes).is_some();
@@ -266,7 +294,7 @@ impl Read {
         }
         self.shown = Some(SecretText::of(text));
         self.stage = Stage::Note;
-        self.eye = false;
+        self.eye.hide();
         Landing::Note
     }
 }

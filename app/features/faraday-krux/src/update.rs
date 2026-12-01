@@ -170,7 +170,7 @@ impl Krux {
                 none
             }
             Press::Eye => match self.read.as_mut() {
-                Some(read) if read.eye => {
+                Some(read) if read.eye.is_open() => {
                     read.hide();
                     none
                 }
@@ -629,7 +629,7 @@ impl StepFlow for Krux {
                     && let Some(read) = self.read.as_mut()
                     && matches!(read.stage(), Stage::Note | Stage::Bytes)
                 {
-                    read.eye = true;
+                    read.eye.open();
                 }
                 FlowFx::<Krux>::none()
             }

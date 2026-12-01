@@ -221,7 +221,7 @@ impl Krux {
             }
             Stage::Note | Stage::Bytes => {
                 if let Some(text) = read.shown.as_ref() {
-                    let value = if read.eye {
+                    let value = if read.eye.is_open() {
                         Shown::secret(text.as_str())
                     } else {
                         Shown::made(Text::of(&"\u{2022}".repeat(text.as_str().chars().count())))
@@ -243,10 +243,10 @@ impl Krux {
                     button(
                         self,
                         view,
-                        if read.eye { s.krux_hide } else { s.krux_show },
+                        if read.eye.is_open() { s.krux_hide } else { s.krux_show },
                         Style::Tonal,
                         Press::Eye,
-                        read.eye,
+                        read.eye.is_open(),
                     ),
                     button(
                         self,

@@ -683,6 +683,35 @@ fn open_sends_the_forms_and_the_note_waits_behind_the_eye() {
     assert_eq!(note(&k).as_deref(), Some("\u{2022}".repeat(8).as_str()));
 }
 
+/// Invariant: A step change hides the note: shown, then Next and Back, the note is bullets again and needs the device check again.
+/// Regression: The eye stays open across a step change and the note is drawn in clear on the way back.
+/// Owner: app
+#[test]
+fn a_step_change_closes_the_notes_eye() {
+    let v = view();
+    let mut k = on_a_read(&v);
+    let (_, answer) = opening(&mut k, &v);
+    let done = Done::OpenKef(Ok(KefOpened {
+        plaintext: Bytes::new(b"buy milk".to_vec()),
+        retried: false,
+    }));
+    let _ = give(&mut k, &v, answer(done));
+    let gate = match press(&mut k, &v, Press::Eye).outs.as_slice() {
+        [Out::Reveal(g)] => *g,
+        _ => panic!("the eye asks the device check"),
+    };
+    let _ = give(&mut k, &v, Own::Cleared(gate));
+    let clear = |k: &Krux| {
+        drawn(k, &v)
+            .into_iter()
+            .any(|d| matches!(d, Drawn::Fact(_, value) if value == "buy milk"))
+    };
+    assert!(clear(&k));
+    // What the step runner does at every step change.
+    AtLock::hide(&mut k);
+    assert!(!clear(&k));
+}
+
 /// Invariant: Cancel on a working open stops the session's open and the answer that comes late is dropped, as is the answer of an older open when a newer one is out.
 /// Regression: A cancelled open's contents appear later, or an older answer lands on the newer open.
 /// Owner: app
