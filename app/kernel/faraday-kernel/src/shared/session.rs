@@ -274,7 +274,8 @@ pub struct AddKey {
 pub struct KeepCheck(pub faraday_keys::TakenCheck);
 
 /// `KeepCheck`'s refusal: `main`'s refusal, and the check moved back whole where it was not kept,
-/// for the flow to hold again.
+/// for the flow to hold again. A session that is moving (the lock that follows wipes all) and a
+/// change that faults drop the check, wiped, and give `None`.
 pub struct NotKept {
     pub why: Refusal,
     pub check: Option<faraday_keys::TakenCheck>,
