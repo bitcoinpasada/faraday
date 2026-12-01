@@ -106,6 +106,20 @@ pub struct Open {
 }
 
 impl Open {
+    /// Whether `file` is the `.keyx` of a made key still pending on an open vault that is
+    /// sealing and cannot take the key back (`main`'s `outbox_may_remove`, negated).
+    pub(crate) fn key_file_pending(&self, file: faraday_kernel::FileId) -> bool {
+        self.key_files.iter().any(|k| {
+            k.made
+                && k.file == file
+                && self.each().iter().any(|o| {
+                    o.vault_id == k.vault_id
+                        && self.store.key_file_made(o.id)
+                        && self.store.is_locked(o.id)
+                })
+        })
+    }
+
     /// The vaults the waiting nonce entries would change are `marks`.
     pub(crate) fn set_nonce_marks(&mut self, marks: Vec<VaultId>) {
         if self.nonce_marks != marks {
@@ -578,6 +592,10 @@ impl vaults::Read for Reader<'_> {
         &self.open.unsealed
     }
 
+    fn key_file_pending(&self, file: faraday_kernel::FileId) -> bool {
+        self.open.key_file_pending(file)
+    }
+
     fn nonces(&self) -> Nonces {
         self.nonces.clone()
     }
@@ -614,6 +632,10 @@ impl vaults::Read for State {
 
     fn unsealed(&self) -> &[Text] {
         &self.open.unsealed
+    }
+
+    fn key_file_pending(&self, file: faraday_kernel::FileId) -> bool {
+        self.open.key_file_pending(file)
     }
 
     fn key_files_used(&self) -> &[Text] {

@@ -1639,3 +1639,53 @@ fn a_key_file_chosen_for_an_open_vault_is_read_from_the_composite() {
     );
     assert_eq!(used(&state), ["photo.jpg"]);
 }
+
+/// Invariant: The `.keyx` of a made key is said to be pending only while its vault is open and sealing with the key still its own: not before the seal begins, not once the seal ended, not for another file or a chosen key file, and not once the vault is closed.
+/// Regression: Nothing said which key file was pending, so Files let the only copy of a made key go while its vault sealed and the seal wrote a vault no file could open (`main`'s `outbox_may_remove`).
+/// Owner: app
+#[test]
+fn a_made_keys_file_is_pending_only_while_its_vault_seals() {
+    use faraday_kernel::vaults::Read;
+    use faraday_kernel::{FileId, route};
+    let view = TestView::device().with_selftest_passed().with_seeded();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open(&mut state, "a.kdbx");
+    assert!(state.open.store.make_key_file(id, &[1; 32]));
+    state.open.key_files = vec![pending(&state, id, 9, true), pending(&state, id, 8, false)];
+    let (made, chosen, other) = (FileId::minted(9), FileId::minted(8), FileId::minted(7));
+    assert!(!Read::key_file_pending(&state, made), "not sealing yet");
+    let job = state.open.store.seal_job(
+        id,
+        &[9; faraday_keys::vault::SEAL_RANDOM_LEN],
+        &[0; 16 * 64],
+        None,
+    );
+    assert!(job.is_some());
+    assert!(Read::key_file_pending(&state, made));
+    assert!(!Read::key_file_pending(&state, chosen), "a chosen file is not made");
+    assert!(!Read::key_file_pending(&state, other));
+    state.open.store.seal_ended(id, false);
+    assert!(!Read::key_file_pending(&state, made), "the seal ended");
+    // Sealing again, the vault is let go: nothing is pending for a vault that is not open.
+    let job = state.open.store.seal_job(
+        id,
+        &[9; faraday_keys::vault::SEAL_RANDOM_LEN],
+        &[0; 16 * 64],
+        None,
+    );
+    assert!(job.is_some());
+    assert!(Read::key_file_pending(&state, made));
+    let close = Msg::Given(
+        ChangeId {
+            generation: 0,
+            n: 1,
+        },
+        AnyChange::Vaults(Change::Close(Close {
+            seal: false,
+            idle: false,
+        })),
+    );
+    let _ = seen(route::<Vaults>(&mut state, close, &cx));
+    assert!(!Read::key_file_pending(&state, made), "the vault is closed");
+}
