@@ -1,17 +1,501 @@
-use faraday_kernel::{AtLock, Flow};
+use faraday_bip::keys::Fingerprint;
+use faraday_kernel::{AtLock, Flow, WalletId};
 
-/// The flow's own state.
+use crate::guess::{Guess, GuessWay, Stepped};
+use crate::page::{Came, From, Open, Page, Question, Route};
+use crate::update::Refusal;
+
+/// The most Show more addresses reaches: five more on each chain a press, to 47.
+const MOST_ADDRESSES: u32 = 47;
+
+/// The flow's own state (`main`'s `SpendBackupState`). It holds no secret: the seed words are
+/// the session's keys, the typed cosigner text is the seeds piece's, and a passphrase for a
+/// loaded seed is refused (nothing here works one out). So a lock changes nothing here: every
+/// field is public, and the scope that held it is dropped.
 #[derive(AtLock)]
 pub struct SpendBackup {
+    /// How the wallet was opened, set from what came in.
     #[lock(public)]
-    skeleton: (),
+    route: Option<Route>,
+    /// The card open.
+    #[lock(public)]
+    open: Option<Open>,
+    /// Pages the person closed as done, by `Page::code`: the map, the stick, the check and the
+    /// payment, which no state of the app records.
+    #[lock(public)]
+    closed: [bool; Page::COUNT],
+    /// The list of what each thing in the envelope looks like is open.
+    #[lock(public)]
+    help: bool,
+    /// Cards whose More about this is open, by bit.
+    #[lock(public)]
+    more: u32,
+    /// Addresses shown on each chain beyond the first three.
+    #[lock(public)]
+    addresses: u32,
+    /// The wallet chosen to spend from.
+    #[lock(public)]
+    wallet: Option<WalletId>,
+    /// The last refusal.
+    #[lock(public)]
+    error: Option<Refusal>,
+    /// The walk-through is shown although something is loaded already.
+    #[lock(public)]
+    walkthrough: bool,
+    /// The sheet on screen was opened by Start over, not by Cancel: its confirm starts the tab
+    /// again instead of leaving it.
+    #[lock(public)]
+    start_over_asked: bool,
+    /// Entered on a wallet already open, by Spend from this wallet.
+    #[lock(public)]
+    from_card: bool,
+    /// Open from Home or from Wallets: Back goes there.
+    #[lock(public)]
+    from: Option<From>,
+    /// What came in on What do you have?, newest last.
+    #[lock(public)]
+    came: Vec<Came>,
+    /// Each key made with a passphrase here, with the plain seed it replaced.
+    #[lock(public)]
+    plain_of: Vec<(Fingerprint, Fingerprint)>,
+    /// That's everything was pressed on one seed.
+    #[lock(public)]
+    everything: bool,
+    /// I can't find one was pressed: no description to be had.
+    #[lock(public)]
+    no_description: bool,
+    /// The wallet was worked out from seeds alone.
+    #[lock(public)]
+    guess: Option<Guess>,
 }
 
 /// The state of the flow: the kernel's part and the flow's own.
 pub type State = Flow<SpendBackup>;
 
+/// What the wallet chosen is, for the rules that ask whether a guess stands.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Standing {
+    /// No wallet chosen.
+    None,
+    /// The chosen wallet was worked out from seeds alone (typed words or typed seeds).
+    Guessed,
+    /// A description, a vault's wallet or any other.
+    Described,
+}
+
+/// What the question asks of the session.
+#[derive(Clone, Copy, Debug)]
+pub struct Asked {
+    /// A wallet is chosen.
+    pub ready: bool,
+    /// The wallet chosen came from a description.
+    pub described: bool,
+    /// The session holds wallets.
+    pub wallets: bool,
+    /// How many of the seeds that came in are still in the session.
+    pub seeds_here: usize,
+}
+
 impl SpendBackup {
     pub(crate) fn new() -> SpendBackup {
-        SpendBackup { skeleton: () }
+        SpendBackup {
+            route: None,
+            open: None,
+            closed: [false; Page::COUNT],
+            help: false,
+            more: 0,
+            addresses: 0,
+            wallet: None,
+            error: None,
+            walkthrough: false,
+            start_over_asked: false,
+            from_card: false,
+            from: None,
+            came: Vec::new(),
+            plain_of: Vec::new(),
+            everything: false,
+            no_description: false,
+            guess: None,
+        }
+    }
+
+    // What `present` and the composite read.
+
+    #[must_use]
+    pub fn route(&self) -> Option<Route> {
+        self.route
+    }
+
+    #[must_use]
+    pub fn open(&self) -> Option<Open> {
+        self.open
+    }
+
+    #[must_use]
+    pub fn closed(&self, page: Page) -> bool {
+        self.closed[page.code()]
+    }
+
+    #[must_use]
+    pub fn help(&self) -> bool {
+        self.help
+    }
+
+    /// Whether the card's More about this is open.
+    #[must_use]
+    pub fn more(&self, bit: u8) -> bool {
+        self.more >> u32::from(bit) & 1 == 1
+    }
+
+    #[must_use]
+    pub fn addresses(&self) -> u32 {
+        self.addresses
+    }
+
+    #[must_use]
+    pub fn wallet(&self) -> Option<WalletId> {
+        self.wallet
+    }
+
+    #[must_use]
+    pub fn error(&self) -> Option<&Refusal> {
+        self.error.as_ref()
+    }
+
+    #[must_use]
+    pub fn walkthrough(&self) -> bool {
+        self.walkthrough
+    }
+
+    #[must_use]
+    pub fn start_over_asked(&self) -> bool {
+        self.start_over_asked
+    }
+
+    #[must_use]
+    pub fn from_card(&self) -> bool {
+        self.from_card
+    }
+
+    #[must_use]
+    pub fn from(&self) -> Option<From> {
+        self.from
+    }
+
+    #[must_use]
+    pub fn came(&self) -> &[Came] {
+        &self.came
+    }
+
+    #[must_use]
+    pub fn plain_of(&self) -> &[(Fingerprint, Fingerprint)] {
+        &self.plain_of
+    }
+
+    #[must_use]
+    pub fn everything(&self) -> bool {
+        self.everything
+    }
+
+    #[must_use]
+    pub fn no_description(&self) -> bool {
+        self.no_description
+    }
+
+    /// The guessed wallet's ways, and the one tried now: only while the wallet chosen is the one
+    /// guessed from seeds alone.
+    #[must_use]
+    pub fn guess(&self, standing: Standing) -> Option<&Guess> {
+        self.guess.as_ref().filter(|_| standing == Standing::Guessed)
+    }
+
+    /// Whether the tab opens on what is loaded rather than on its walk-through: something is
+    /// loaded, and no route has been taken.
+    #[must_use]
+    pub fn overview(&self, loaded: bool) -> bool {
+        !self.walkthrough && self.route.is_none() && loaded
+    }
+
+    /// The pages before the spend's steps.
+    #[must_use]
+    pub fn pages(&self) -> Vec<Page> {
+        Page::listed(self.from_card)
+    }
+
+    /// The page that brings the transaction here.
+    #[must_use]
+    pub fn bring_page(&self) -> Page {
+        Page::bring(self.from_card)
+    }
+
+    /// The question What do you have? asks next, from what came in.
+    #[must_use]
+    pub fn question(&self, asked: Asked) -> Question {
+        if asked.ready || asked.described {
+            return Question::None;
+        }
+        // Several wallets loaded, from a vault say: the choice is asked.
+        if asked.wallets && self.route == Some(Route::Vault) {
+            return Question::None;
+        }
+        match asked.seeds_here {
+            0 => Question::None,
+            1 if self.everything => Question::None,
+            1 => Question::Anything,
+            _ if self.no_description => Question::Shape,
+            _ => Question::Description,
+        }
+    }
+
+    /// Whether a page is done. Pages past Holding only with a wallet ready (Away never is):
+    /// Check and Write are what the person closed; Bring is done with a spend; from a wallet's
+    /// card, Check is also done when the wallet is checked this power-on and Write with a spend.
+    #[must_use]
+    pub fn page_done(&self, page: Page, ready: bool, checked: bool, spend: bool) -> bool {
+        if self.from_card {
+            match page {
+                Page::Check => return ready && (self.closed(page) || checked),
+                Page::Write => return spend,
+                _ => {}
+            }
+        }
+        match page {
+            Page::Holding => ready,
+            Page::Check | Page::Write => self.closed(page) && ready,
+            Page::Bring => spend,
+            Page::Away => false,
+            Page::Map | Page::Safe => self.closed(page),
+        }
+    }
+
+    // What the presses do.
+
+    /// Open or close a page: a step is always open, so the press on the open one does nothing.
+    pub fn card(&mut self, page: Page) {
+        self.error = None;
+        self.open = Some(Open::Page(page));
+    }
+
+    /// Done with a page.
+    pub fn close(&mut self, page: Page) {
+        self.error = None;
+        self.closed[page.code()] = true;
+    }
+
+    /// The list of what each thing looks like.
+    pub fn unsure(&mut self) {
+        self.help = !self.help;
+    }
+
+    /// A card's More about this.
+    pub fn toggle_more(&mut self, bit: u8) {
+        self.more ^= 1 << u32::from(bit);
+    }
+
+    /// Five more addresses on each chain, at most to 47.
+    pub fn more_addresses(&mut self) {
+        self.addresses = (self.addresses + 5).min(MOST_ADDRESSES);
+    }
+
+    /// Something came in: listed once, newest last.
+    pub fn came_in(&mut self, c: Came) {
+        self.walkthrough = true;
+        if !self.came.contains(&c) {
+            self.came.push(c);
+        }
+    }
+
+    /// The wallet at `id` is chosen. Another wallet's pages said nothing of this one: choosing a
+    /// different wallet opens the money check and the write page again.
+    pub fn choose(&mut self, id: WalletId) {
+        if self.wallet != Some(id) {
+            self.closed[Page::Check.code()] = false;
+            self.closed[Page::Write.code()] = false;
+            self.addresses = 0;
+        }
+        self.wallet = Some(id);
+    }
+
+    /// The wallet to spend from when the session says which: the only one, or the one a PSBT
+    /// waiting in Files spends from. Never when one is chosen.
+    #[must_use]
+    pub fn only(&self, wallets: &[WalletId], by_psbt: Option<WalletId>) -> Option<WalletId> {
+        if self.wallet.is_some() {
+            return None;
+        }
+        match wallets {
+            [one] => Some(*one),
+            _ => by_psbt,
+        }
+    }
+
+    /// That's everything: one seed opens as a single-key wallet, guessed from now on.
+    pub fn everything_pressed(&mut self, key: Option<faraday_kernel::KeyId>) {
+        self.error = None;
+        self.everything = true;
+        self.guess = Some(Guess::single(key));
+        self.closed[Page::Check.code()] = false;
+    }
+
+    /// I can't find one: the seeds' wallet is shaped by hand.
+    pub fn no_description_pressed(&mut self) {
+        self.error = None;
+        self.no_description = true;
+    }
+
+    /// The wallet just made from seeds alone is a guess: Check the money tries the other kinds.
+    pub fn guess_start(&mut self, guess: Guess) {
+        self.guess = Some(guess);
+        self.closed[Page::Check.code()] = false;
+    }
+
+    /// A description came in: the wallet opens from it, and a guess made from seeds before it
+    /// goes.
+    pub fn described_in(&mut self) {
+        if self.route != Some(Route::Vault) {
+            self.route = Some(Route::Paper);
+        }
+        self.walkthrough = true;
+        self.guess = None;
+    }
+
+    /// No money shows on the way tried.
+    pub fn no_money(&mut self) -> Option<Stepped> {
+        self.error = None;
+        self.guess.as_mut().map(Guess::no_money)
+    }
+
+    /// The guess goes on to way `at`; the addresses and the money check start again.
+    pub fn guess_step(&mut self, at: usize) -> Option<Stepped> {
+        self.error = None;
+        let g = self.guess.as_mut()?;
+        let stepped = g.step(at);
+        if matches!(stepped, Stepped::Way(_)) {
+            self.addresses = 0;
+            self.closed[Page::Check.code()] = false;
+        }
+        Some(stepped)
+    }
+
+    /// The way a guess tries now.
+    #[must_use]
+    pub fn guess_way(&self) -> Option<GuessWay> {
+        self.guess.as_ref().map(|g| g.way(g.at()))
+    }
+
+    /// The passphrase question's answer. No: the guess goes on to the next kind. Yes would work
+    /// out the key the loaded seed and a passphrase make: refused, as the seeds piece refuses
+    /// it.
+    pub fn passphrase(&mut self, yes: bool) -> Result<Option<Stepped>, Refusal> {
+        self.error = None;
+        if yes {
+            self.error = Some(Refusal::KeyNotTaken);
+            return Err(Refusal::KeyNotTaken);
+        }
+        Ok(self.guess_step(2))
+    }
+
+    /// Add its passphrase, for a seed that is none of the described wallet's keys: that works
+    /// out a key of a loaded seed and a passphrase, so it is refused.
+    pub fn stray_pass(&mut self) -> Result<(), Refusal> {
+        self.error = Some(Refusal::KeyNotTaken);
+        Err(Refusal::KeyNotTaken)
+    }
+
+    /// After every kind: back to What do you have?, the guess gone and the questions asked
+    /// again, with the camera (`scan`) or, for the seed's passphrase sheet that would replace
+    /// the seed by its key with one, refused.
+    pub fn again(&mut self, scan: bool) -> Result<(), Refusal> {
+        self.drop_guess();
+        if scan {
+            Ok(())
+        } else {
+            self.error = Some(Refusal::KeyNotTaken);
+            Err(Refusal::KeyNotTaken)
+        }
+    }
+
+    fn drop_guess(&mut self) {
+        self.wallet = None;
+        self.guess = None;
+        self.everything = false;
+        self.no_description = false;
+        self.closed[Page::Check.code()] = false;
+        self.addresses = 0;
+        self.open = Some(Open::Page(Page::Holding));
+        self.error = None;
+    }
+
+    /// Forget the route and the pages closed, and start again: the map and the stick stay
+    /// closed.
+    pub fn start_over(&mut self) {
+        let mut closed = [false; Page::COUNT];
+        for p in [Page::Map, Page::Safe] {
+            closed[p.code()] = self.closed[p.code()];
+        }
+        *self = SpendBackup {
+            open: Some(Open::Page(Page::Holding)),
+            closed,
+            walkthrough: true,
+            ..SpendBackup::new()
+        };
+    }
+
+    /// The flow starts again for a wallet taken from file `file` that is not the one chosen: its
+    /// own Check, route, pages and way in. Only the file just taken came in for this wallet.
+    pub fn fresh_for(&mut self, taken: WalletId, file: faraday_kernel::FileId) {
+        if self.wallet.is_some() && self.wallet != Some(taken) {
+            let from = self.from;
+            let kept = self.closed;
+            let mut closed = [false; Page::COUNT];
+            for p in [Page::Map, Page::Safe] {
+                closed[p.code()] = kept[p.code()];
+            }
+            *self = SpendBackup {
+                closed,
+                from,
+                came: vec![Came::File(file)],
+                open: Some(Open::Page(Page::Holding)),
+                walkthrough: true,
+                ..SpendBackup::new()
+            };
+        }
+    }
+
+    /// A key removed from the session: a guess made from this key, or whose wallet has it in a
+    /// slot, goes too (its other kinds have no key to be made from; `in_wallet` and `own_gone`
+    /// are the caller's reads), a passphrase key's plain seed takes its place again when still
+    /// held, and the seed is no longer one that came in.
+    pub fn forget_key(&mut self, fp: Fingerprint, own_gone: bool, in_wallet: bool, plain_held: bool) {
+        if own_gone || in_wallet {
+            self.guess = None;
+        }
+        let plain = self
+            .plain_of
+            .iter()
+            .find(|(k, _)| *k == fp)
+            .map(|(_, p)| *p)
+            .filter(|_| plain_held);
+        self.plain_of.retain(|(k, _)| *k != fp);
+        if let Some(p) = plain {
+            for c in &mut self.came {
+                if *c == Came::Seed(fp) {
+                    *c = Came::Seed(p);
+                }
+            }
+        }
+        self.came.retain(|c| *c != Came::Seed(fp));
+    }
+
+    /// The guess's key is the one held back for its sheet.
+    pub fn hold_guess_at(&mut self, before: usize) {
+        if let Some(g) = self.guess.as_mut() {
+            g.hold_at(before);
+        }
+    }
+
+    /// The tab is opened from Home or Wallets: Back goes there.
+    pub fn opened_from(&mut self, from: Option<From>) {
+        self.from = from;
     }
 }

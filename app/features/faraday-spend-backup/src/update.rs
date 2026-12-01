@@ -8,9 +8,17 @@ use crate::{Out, Own, SpendBackup};
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Step {}
 
-/// Why a step or a message is refused.
-#[derive(Public)]
-pub enum Refusal {}
+/// Why a press or a read is refused.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    /// What the intake scanner read is no seed (not a SeedQR or a CompactSeedQR): said, and the
+    /// camera stays.
+    NotASeed,
+    /// A key of a loaded seed with a passphrase is not taken here yet: `main` worked it out for
+    /// Check the money's passphrase question, Add its passphrase and Again's replace, and this
+    /// port refuses it as the seeds piece does.
+    KeyNotTaken,
+}
 
 /// The value an answered step shows in Your choices.
 #[derive(Public)]
