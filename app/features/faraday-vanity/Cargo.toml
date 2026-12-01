@@ -15,6 +15,7 @@ faraday-templates = { path = "../../../kit/faraday-templates" }
 faraday-bip = { path = "../../../core/faraday-bip" }
 faraday-keys = { path = "../../../core/faraday-keys" }
 faraday-text = { path = "../../../core/faraday-text" }
+faraday-text-field = { path = "../../parts/faraday-text-field" }
 
 [dev-dependencies]
 faraday-app-test = { path = "../../../tools/faraday-app-test" }

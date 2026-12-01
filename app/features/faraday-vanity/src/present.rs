@@ -4,7 +4,7 @@ use faraday_bip::vanity::{self, Kind};
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    ButtonModel, ChoiceModel, FieldModel, Offered, OptionRow, Shown as Said, Style,
+    ButtonModel, ChoiceModel, FieldEdit, FieldModel, Offered, OptionRow, Shown as Said, Style,
 };
 use faraday_port::Text;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
@@ -42,6 +42,8 @@ impl Worded for Refusal {
             Refusal::HasPassphrase => Line::Fixed(s.vanity_has_passphrase),
             Refusal::NoFind => Line::Fixed(s.vanity_nothing_found),
             Refusal::Using => Line::Fixed(s.vanity_waiting_for_session),
+            Refusal::Said(t) => Line::Filled(Text::of(t.as_str())),
+            Refusal::Policy(e) => Line::Filled(faraday_strings::bip::policy_error(e)),
             Refusal::Key(r) => Line::Filled(session_words(s, r)),
             Refusal::Wallet(r) => Line::Filled(match &**r {
                 faraday_kernel::session::AddRefusal::Refused(r) => session_words(s, r),
@@ -127,15 +129,6 @@ impl Vanity {
         }
     }
 
-    fn held(&self, view: &View<'_>) -> bool {
-        use faraday_kernel::session::WaitingItem;
-        let Some(fp) = self.key else { return false };
-        view.session.waiting().iter().any(|w| match w {
-            WaitingItem::Held(id) => view.session.key(*id).is_some_and(|k| k.fingerprint == fp),
-            WaitingItem::Psbt(_) => false,
-        })
-    }
-
     fn key_card<'s>(&self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
         let rows = view
             .session
@@ -200,16 +193,25 @@ impl Vanity {
     fn prefix_card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Vec<Block<'s, Pressing>> {
         let s = show.strings();
         let net = view.session.keys().network();
+        let read = self.field.read(view.clock.now_ms);
+        let edit = read.window_edit();
         let mut blocks = vec![Block::Field(FieldModel {
             label: Some(Said::plain(s.vanity_characters)),
-            text: Said::made(Text::of(self.prefix.as_str())),
+            text: Said::made(Text::of(read.window())),
             focused: true,
             error: None,
-            offered: Offered::No,
-            edit: None,
+            // The kit's offered field: the caret, and the end of the text in view.
+            offered: Offered::Yes(FlowPress::Own(Press::Field(
+                faraday_text_field::Press::Field,
+            ))),
+            edit: Some(FieldEdit {
+                first: read.first(),
+                caret: edit.caret,
+                anchor: edit.anchor,
+            }),
         })];
         if self.has_free(net) {
-            let n = vanity::expected_candidates(self.prefix.as_str(), self.kind(), net);
+            let n = vanity::expected_candidates(self.prefix(), self.kind(), net);
             blocks.push(fact(
                 Said::made(Text::fill(s.vanity_about_tries, &[&thousands(n)])),
                 Said::plain(""),
@@ -230,7 +232,7 @@ impl Vanity {
             view,
             Said::made(Text::fill(
                 s.vanity_search_prefix,
-                &[&Text::of(self.prefix.as_str())],
+                &[&Text::of(self.prefix())],
             )),
             Press::Start,
         )]));
@@ -243,7 +245,7 @@ impl Vanity {
         let mut blocks = Vec::new();
         if let Some(f) = &self.found {
             blocks.push(fact(Said::plain(s.vanity_found), Said::plain(""), false));
-            if self.held(view) {
+            if crate::state::held(view, self.key) {
                 blocks.push(fact(
                     Said::plain(s.glance_back_up_before),
                     Said::plain(""),
@@ -326,7 +328,7 @@ impl Vanity {
                 .per_second()
                 .and_then(|r| {
                     vanity::expected_seconds(
-                        vanity::expected_candidates(self.prefix.as_str(), self.kind(), net),
+                        vanity::expected_candidates(self.prefix(), self.kind(), net),
                         r,
                     )
                 })
@@ -340,7 +342,7 @@ impl Vanity {
             blocks.push(fact(
                 Said::made(Text::fill(
                     s.vanity_searching_prefix,
-                    &[&Text::of(self.prefix.as_str())],
+                    &[&Text::of(self.prefix())],
                 )),
                 Said::made(Text::fill(
                     s.vanity_tried,
@@ -368,7 +370,7 @@ impl Vanity {
                 view,
                 Said::made(Text::fill(
                     s.vanity_search_prefix,
-                    &[&Text::of(self.prefix.as_str())],
+                    &[&Text::of(self.prefix())],
                 )),
                 Press::Start,
             )]));

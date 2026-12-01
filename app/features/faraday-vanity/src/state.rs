@@ -3,17 +3,20 @@ use faraday_bip::vanity::{self, Kind};
 use faraday_kernel::{AtLock, Flow, Holds, Waiting};
 use faraday_port::Text;
 use faraday_text::secret::SecretText;
+use faraday_text_field::{Rules, State as Field};
 
 use crate::{Dial, Refusal as Why, Step};
 
 /// The longest prefix a person types: a whole Taproot address on a test network.
 pub(crate) const MAX_PREFIX: usize = vanity::MAX_ADDRESS_CHARS;
-/// How long one tick aims to spend grinding, in milliseconds.
-pub(crate) const TICK_MS: u64 = 100;
-/// The first budget of each search.
-pub(crate) const FIRST_BUDGET: u64 = 8;
-/// The largest budget one tick takes.
-pub(crate) const MAX_BUDGET: u64 = 8192;
+/// Candidates one time notice tests on the account dial: a fixed share of about 100 ms on the
+/// device, not worked out from the gap between notices (which is the runtime's wall second and
+/// counts the idle wait).
+pub(crate) const ACCOUNT_SHARE: u64 = 32;
+/// Candidates one time notice tests for a silent payment code (two derivations each).
+pub(crate) const SILENT_SHARE: u64 = 16;
+/// Candidates one time notice tests on the passphrase dial: one PBKDF2 is about a share.
+pub(crate) const PASSPHRASE_SHARE: u64 = 1;
 
 /// What a search found: the address is public; the suffix is part of a passphrase.
 pub(crate) struct Found {
@@ -23,6 +26,16 @@ pub(crate) struct Found {
     pub(crate) suffix: SecretText,
 }
 
+/// Whether the key `fp` waits for its backup.
+pub(crate) fn held(v: &faraday_kernel::View<'_>, fp: Option<Fingerprint>) -> bool {
+    use faraday_kernel::session::WaitingItem;
+    let Some(fp) = fp else { return false };
+    v.session.waiting().iter().any(|w| match w {
+        WaitingItem::Held(id) => v.session.key(*id).is_some_and(|k| k.fingerprint == fp),
+        WaitingItem::Psbt(_) => false,
+    })
+}
+
 /// The flow's own state.
 pub struct Vanity {
     pub(crate) at: Step,
@@ -30,15 +43,17 @@ pub struct Vanity {
     pub(crate) dial: Dial,
     /// The kind of address, by its place in `Kind::ALL`.
     pub(crate) script: u8,
-    pub(crate) prefix: Text,
+    /// The characters typed, the kind's fixed part first: the text-field part's field.
+    pub(crate) field: Field,
     pub(crate) cursor: u64,
     pub(crate) tested: u64,
     pub(crate) elapsed_ms: u64,
     pub(crate) last_ms: u64,
-    pub(crate) budget: u64,
     pub(crate) exhausted: bool,
     pub(crate) running: bool,
     pub(crate) found: Option<Found>,
+    /// The find's key waits for its backup, as the session said at the find and at each time notice.
+    pub(crate) held: bool,
     /// The passphrase suffix is on screen.
     pub(crate) shown: bool,
     /// The device check was asked whether the suffix may show.
@@ -83,15 +98,15 @@ impl Vanity {
             key: None,
             dial: Dial::Account,
             script: 2,
-            prefix: Text::new(),
+            field: Field::new(Rules::any().capped(MAX_PREFIX)),
             cursor: 0,
             tested: 0,
             elapsed_ms: 0,
             last_ms: 0,
-            budget: FIRST_BUDGET,
             exhausted: false,
             running: false,
             found: None,
+            held: false,
             shown: false,
             revealing: false,
             error: None,
@@ -108,39 +123,36 @@ impl Vanity {
             .unwrap_or(Kind::ALL[2])
     }
 
+    /// The characters typed so far, the kind's fixed part included.
+    pub(crate) fn prefix(&self) -> &str {
+        self.field.secret().as_str()
+    }
+
     /// The characters every address of the kind begins with, which the field starts at.
-    pub(crate) fn fixed_len(&self, net: Network) -> usize {
-        vanity::fixed_prefix(self.kind(), net).len()
+    pub(crate) fn fixed(&self, net: Network) -> &'static str {
+        vanity::fixed_prefix(self.kind(), net)
     }
 
     /// Whether anything is asked for beyond the fixed part.
     pub(crate) fn has_free(&self, net: Network) -> bool {
-        self.prefix.len() > self.fixed_len(net)
+        self.prefix().len() > self.fixed(net).len()
     }
 
-    /// The prefix reset to the kind's fixed characters.
-    pub(crate) fn reset_prefix(&mut self, net: Network) {
-        self.prefix = Text::of(vanity::fixed_prefix(self.kind(), net));
+    /// Whether `text` can be the prefix: the kind's fixed part and then characters an address of
+    /// the kind can have.
+    pub(crate) fn accepts(&self, text: &str, net: Network) -> bool {
+        text.is_ascii()
+            && text.len() <= MAX_PREFIX
+            && text.starts_with(self.fixed(net))
+            && vanity::can_begin(text, self.kind(), net)
     }
 
-    /// Adds `c` where it can continue an address of this kind.
-    pub(crate) fn push(&mut self, c: char, net: Network) -> bool {
-        if !c.is_ascii() || self.prefix.len() >= MAX_PREFIX {
-            return false;
-        }
-        let mut next = Text::of(self.prefix.as_str());
-        next.push(c);
-        if !vanity::can_begin(next.as_str(), self.kind(), net) {
-            return false;
-        }
-        self.prefix = next;
-        true
-    }
-
-    /// Deletes the last character, down to the fixed part.
-    pub(crate) fn pop(&mut self, net: Network) {
-        if self.prefix.len() > self.fixed_len(net) {
-            self.prefix.pop();
+    /// Candidates one time notice tests: a fixed share, whatever the clock says.
+    pub(crate) fn share(&self) -> u64 {
+        match (self.dial, self.kind()) {
+            (Dial::Passphrase, _) => PASSPHRASE_SHARE,
+            (Dial::Account, Kind::Silent) => SILENT_SHARE,
+            (Dial::Account, Kind::Script(_)) => ACCOUNT_SHARE,
         }
     }
 
@@ -159,28 +171,23 @@ impl Vanity {
         self.tested = 0;
         self.elapsed_ms = 0;
         self.last_ms = now_ms;
-        self.budget = FIRST_BUDGET;
         self.exhausted = false;
         self.found = None;
+        self.held = false;
         self.running = true;
         self.shown = false;
     }
 
-    /// Takes what one tick did and resizes the next budget to about `TICK_MS`.
+    /// Takes what one notice's work did; a notice that tested nothing found every counter tried.
     pub(crate) fn ticked(&mut self, tested: u64, now_ms: u64) {
-        let span = now_ms.saturating_sub(self.last_ms).max(1);
+        let span = now_ms.saturating_sub(self.last_ms);
         self.last_ms = now_ms;
         self.tested += tested;
         self.cursor += tested;
         self.elapsed_ms += span;
         if tested == 0 {
             self.exhausted = true;
-            return;
         }
-        let next = (u128::from(tested) * u128::from(TICK_MS) / u128::from(span)).max(1);
-        self.budget = u64::try_from(next)
-            .unwrap_or(MAX_BUDGET)
-            .clamp(1, MAX_BUDGET);
     }
 }
 
@@ -192,7 +199,7 @@ impl Vanity {
 
     /// The characters typed so far, the kind's fixed part included.
     pub fn prefix_text(&self) -> &str {
-        self.prefix.as_str()
+        self.prefix()
     }
 
     /// The address a search found.

@@ -621,15 +621,16 @@ fn a_message_reaches_child_keys_and_a_lock_wipes_it() {
 #[test]
 fn a_message_reaches_vanity_and_a_lock_wipes_it() {
     use faraday_kernel::FactsChanged;
-    use faraday_vanity::{Own as VOwn, Press as VPress};
+    use faraday_vanity::{FieldMsg, Own as VOwn, Press as VPress};
     let view = TestView::device().with_key(faraday_testkit::test_seeds()[0]);
     let cx = view.ctx();
     let mut state = Keys::start(&mut Carried::empty(), &cx).0;
     let vanity = |own| Msg::Vanity(FlowMsg::Own(own));
     let _ = Keys::update(&mut state, vanity(VOwn::Press(VPress::Dial(0))), &cx);
     let _ = Keys::update(&mut state, vanity(VOwn::Press(VPress::Script(2))), &cx);
-    let _ = Keys::update(&mut state, vanity(VOwn::Typed('q')), &cx);
-    let _ = Keys::update(&mut state, vanity(VOwn::Enter), &cx);
+    let key = |k| vanity(VOwn::Field(FieldMsg::Key(k)));
+    let _ = Keys::update(&mut state, key(Key::Char('q')), &cx);
+    let _ = Keys::update(&mut state, key(Key::Enter), &cx);
     assert!(state.vanity.inner().searching());
     for _ in 0..4000 {
         if !state.vanity.inner().searching() {

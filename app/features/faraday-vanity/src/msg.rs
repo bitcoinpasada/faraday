@@ -14,12 +14,10 @@ pub type Msg = FlowMsg<Step, Own>;
 pub enum Own {
     /// A press of the flow's own.
     Press(Press),
-    /// A character typed on the Characters card (an address character is no secret).
-    Typed(char),
-    /// Backspace on the Characters card.
-    Erase,
-    /// Enter on the Characters card: Start.
-    Enter,
+    /// A key, a pointer press, Shift or what the last frame drew, for the Characters field: the
+    /// text-field part's own message. Withheld: it carries typed characters.
+    #[withheld]
+    Field(faraday_text_field::Msg),
     /// The device check cleared the gate the suffix's Show was asked under.
     Cleared(Gate),
     /// The session's answer to the key the found passphrase makes, with the ask's ticket.
@@ -70,10 +68,15 @@ pub enum Press {
     Done,
     /// The Key card's Add a key.
     AddKey,
+    /// The Characters field's box: typing goes to it.
+    Field(faraday_text_field::Press),
 }
 
 impl core::convert::From<Press> for Own {
     fn from(press: Press) -> Own {
-        Own::Press(press)
+        match press {
+            Press::Field(p) => Own::Field(faraday_text_field::Msg::Press(p)),
+            other => Own::Press(other),
+        }
     }
 }

@@ -11,8 +11,9 @@ use faraday_kernel::{
 use faraday_keys::Spec;
 use faraday_port::Text;
 use faraday_text::secret::SecretText;
+use faraday_text_field::{Last, Msg as FieldMsg};
 
-use crate::state::Found;
+use crate::state::{Found, held};
 use crate::{Out, Own, Press, Vanity};
 
 /// The flow's steps, in order.
@@ -71,6 +72,10 @@ pub enum Refusal {
     NoFind,
     /// A use is awaiting the session.
     Using,
+    /// The key's text was refused, in the words of the one that said so.
+    Said(Text),
+    /// The wallet's descriptor was refused.
+    Policy(Box<faraday_bip::policy::Error>),
     /// The session refused the key.
     Key(Box<faraday_keys::Refusal>),
     /// The session refused the wallet.
@@ -116,13 +121,68 @@ fn descriptor(script: ScriptType, key: &str) -> Text {
 }
 
 impl Vanity {
-    fn start_search(&mut self, cx: &Ctx<'_>) -> Result<Fx, Refusal> {
-        let net = cx.view.session.keys().network();
-        if self.dial == Dial::Passphrase && !words(&cx.view, self.key) {
-            return Err(Refusal::NoWords);
+    /// The prefix back to the kind's fixed characters.
+    pub(crate) fn reset_prefix(&mut self, cx: &Ctx<'_>) {
+        let fixed = self.fixed(cx.view.session.keys().network());
+        let _ =
+            faraday_text_field::update(&mut self.field, FieldMsg::Fill(SecretText::of(fixed)), cx);
+    }
+
+    /// What the field took: kept where an address of the kind can begin with it, and put back as it
+    /// was where not. Enter is Start.
+    fn typed(&mut self, m: FieldMsg, cx: &Ctx<'_>) -> Fx {
+        if self.at != Step::Prefix || self.running {
+            return Fx::none();
         }
-        if !self.has_free(net) {
-            return Err(Refusal::TypeAtLeast);
+        let net = cx.view.session.keys().network();
+        let before = self.prefix().to_string();
+        let _ = faraday_text_field::update(&mut self.field, m, cx);
+        let now = self.prefix().to_string();
+        if now != before {
+            if self.accepts(&now, net) {
+                self.error = None;
+            } else {
+                // The first character that is not where it was is the one that cannot stand.
+                let at = now
+                    .chars()
+                    .zip(before.chars())
+                    .take_while(|(a, b)| a == b)
+                    .count();
+                self.error = now.chars().nth(at).map(Refusal::CannotStand);
+                let _ = faraday_text_field::update(
+                    &mut self.field,
+                    FieldMsg::Fill(SecretText::of(&before)),
+                    cx,
+                );
+            }
+        }
+        if self.field.last() == Last::Enter {
+            return match self.start_search(cx) {
+                Ok(fx) => fx,
+                Err(r) => {
+                    self.error = Some(r);
+                    Fx::none()
+                }
+            };
+        }
+        Fx::none()
+    }
+
+    /// Why Start is refused: no words for the passphrase dial, or nothing typed after the fixed part.
+    fn start_refusal(&self, view: &View<'_>) -> Option<Refusal> {
+        let net = view.session.keys().network();
+        if self.dial == Dial::Passphrase && !words(view, self.key) {
+            Some(Refusal::NoWords)
+        } else if !self.has_free(net) {
+            Some(Refusal::TypeAtLeast)
+        } else {
+            None
+        }
+    }
+
+    fn start_search(&mut self, cx: &Ctx<'_>) -> Result<Fx, Refusal> {
+        if let Some(why) = self.start_refusal(&cx.view) {
+            return Err(why);
         }
         self.error = None;
         self.begin(cx.view.clock.now_ms);
@@ -130,7 +190,7 @@ impl Vanity {
         Ok(Fx::none())
     }
 
-    fn grind(&mut self, cx: &Ctx<'_>) {
+    pub(crate) fn grind(&mut self, cx: &Ctx<'_>) {
         let keys = cx.view.session.keys();
         let Some(i) = self.key.and_then(|f| keys.position(f)) else {
             self.running = false;
@@ -145,9 +205,9 @@ impl Vanity {
             i,
             dial,
             self.kind(),
-            self.prefix.as_str(),
+            self.prefix(),
             self.cursor,
-            self.budget,
+            self.share(),
         ) else {
             self.running = false;
             return;
@@ -161,6 +221,7 @@ impl Vanity {
                 suffix: SecretText::of(f.suffix.as_str()),
             });
             self.running = false;
+            self.held = held(&cx.view, self.key);
         } else if self.exhausted {
             self.running = false;
             self.error = Some(Refusal::EveryCounter);
@@ -176,6 +237,7 @@ impl Vanity {
         let keys = cx.view.session.keys();
         let (Some(place), Some(found)) = (keys.position(fp), self.found.as_ref()) else {
             self.using = false;
+            self.failed = Some(Refusal::NoKey);
             return Fx::none();
         };
         let label = keys
@@ -184,15 +246,22 @@ impl Vanity {
             .unwrap_or_default();
         let key = match keys.key_text(cx.compute, place, &Spec::Single(script, account)) {
             Some(Ok(t)) => t,
-            Some(Err(_)) | None => {
+            Some(Err(why)) => {
                 self.using = false;
+                self.failed = Some(Refusal::Said(why));
+                return Fx::none();
+            }
+            None => {
+                self.using = false;
+                self.failed = Some(Refusal::NoKey);
                 return Fx::none();
             }
         };
         let policy = match WalletPolicy::parse_any(cx.compute, &descriptor(script, key.as_str())) {
             Ok(p) => p,
-            Err(_) => {
+            Err(why) => {
                 self.using = false;
+                self.failed = Some(Refusal::Policy(Box::new(why)));
                 return Fx::none();
             }
         };
@@ -203,7 +272,7 @@ impl Vanity {
             AddWallet {
                 policy,
                 name: Some(name),
-                source: WalletSource::Named(Text::of("Vanity search")),
+                source: WalletSource::Named(crate::names::wallet_source()),
             },
             ticket,
             |t, done| FlowMsg::Own(Own::Added(t, done.map_err(Box::new))),
@@ -226,9 +295,9 @@ impl Vanity {
                 self.add_wallet(cx, fp, account)
             }
             Dial::Passphrase => {
-                let keys = cx.view.session.keys();
-                if keys.find(fp).is_some_and(|k| k.has_passphrase) || !words(&cx.view, Some(fp)) {
-                    self.failed = Some(Refusal::HasPassphrase);
+                // Drawn refused by `refuses`; kept here so no message gets past it.
+                if let Some(why) = self.use_refusal(&cx.view) {
+                    self.failed = Some(why);
                     return Fx::none();
                 }
                 let passphrase = SecretText::of(found.suffix.as_str());
@@ -245,6 +314,21 @@ impl Vanity {
                 )
             }
         }
+    }
+
+    /// Why Use on the passphrase dial is refused: the key has a passphrase of its own, which the
+    /// suffix would have to be added to, or it has no words to turn.
+    fn use_refusal(&self, view: &View<'_>) -> Option<Refusal> {
+        if self.dial != Dial::Passphrase {
+            return None;
+        }
+        let fp = self.key?;
+        let own = view
+            .session
+            .keys()
+            .find(fp)
+            .is_some_and(|k| k.has_passphrase);
+        (own || !words(view, Some(fp))).then_some(Refusal::HasPassphrase)
     }
 
     fn again(&mut self) {
@@ -284,15 +368,14 @@ impl StepFlow for Vanity {
             Step::Dial => (reached && self.key.is_some()).then_some(Answer::Dial(self.dial)),
             Step::Script => (reached && self.key.is_some()).then_some(Answer::Script(self.script)),
             Step::Prefix => (self.at == Step::Search
-                || (self.at == Step::Prefix && !self.prefix.is_empty()))
-            .then(|| Answer::Prefix(Text::of(self.prefix.as_str()))),
+                || (self.at == Step::Prefix && !self.field.is_empty()))
+            .then(|| Answer::Prefix(Text::of(self.prefix()))),
             Step::Search => match &self.found {
-                Some(_) if self.key.is_some() => Some(Answer::Address(
-                    self.found
-                        .as_ref()
-                        .map(|f| Text::of(f.address.as_str()))
-                        .unwrap_or_default(),
-                )),
+                // As the page: no address while the find's key waits for its backup.
+                Some(_) if self.key.is_some() && self.held => Some(Answer::BackUp),
+                Some(f) if self.key.is_some() => {
+                    Some(Answer::Address(Text::of(f.address.as_str())))
+                }
                 _ if self.running => Some(Answer::Tried(self.tested)),
                 _ => None,
             },
@@ -321,8 +404,7 @@ impl StepFlow for Vanity {
 
     fn start(_carried: &mut Carried, cx: &Ctx<'_>) -> (Vanity, Fx) {
         let mut v = Vanity::new();
-        let net = cx.view.session.keys().network();
-        v.reset_prefix(net);
+        v.reset_prefix(cx);
         // The only loaded key is the key.
         let keys = cx.view.session.keys();
         if keys.len() == 1
@@ -384,7 +466,6 @@ impl StepFlow for Vanity {
     }
 
     fn own(&mut self, m: Own, cx: &Ctx<'_>) -> Fx {
-        let net = cx.view.session.keys().network();
         match m {
             Own::Press(p) => {
                 self.error = None;
@@ -412,7 +493,7 @@ impl StepFlow for Vanity {
                             self.script = i;
                             self.found = None;
                             self.running = false;
-                            self.reset_prefix(net);
+                            self.reset_prefix(cx);
                             self.at = Step::Prefix;
                         }
                         Fx::none()
@@ -445,39 +526,15 @@ impl StepFlow for Vanity {
                     Press::Use => self.use_find(cx),
                     Press::Another => {
                         self.again();
-                        self.reset_prefix(net);
+                        self.reset_prefix(cx);
                         Fx::none()
                     }
                     Press::Done => Fx::none().out(Out::Leave(Ending::Finished)),
                     Press::AddKey => Fx::none().out(Out::AddKey),
+                    Press::Field(p) => self.typed(FieldMsg::Press(p), cx),
                 }
             }
-            Own::Typed(c) => {
-                if self.at == Step::Prefix && !self.running {
-                    self.error = if self.push(c, net) {
-                        None
-                    } else {
-                        Some(Refusal::CannotStand(c))
-                    };
-                }
-                Fx::none()
-            }
-            Own::Erase => {
-                if self.at == Step::Prefix && !self.running {
-                    self.pop(net);
-                    self.error = None;
-                }
-                Fx::none()
-            }
-            Own::Enter => {
-                if self.at == Step::Prefix {
-                    match self.start_search(cx) {
-                        Ok(fx) => return fx,
-                        Err(r) => self.error = Some(r),
-                    }
-                }
-                Fx::none()
-            }
+            Own::Field(m) => self.typed(m, cx),
             Own::Cleared(gate) => {
                 if self.revealing && gate == reveal() && self.found.is_some() {
                     self.shown = true;
@@ -486,30 +543,32 @@ impl StepFlow for Vanity {
                 Fx::none()
             }
             Own::Passphrased(ticket, done) => {
-                if !self.waiting.take(ticket) {
-                    return Fx::none();
-                }
-                match done {
-                    Ok(made) => {
-                        let hold = made.key.map(|id| {
-                            Fx::none().change(Hold(id), false, |_, ()| FlowMsg::Own(Own::Held))
-                        });
-                        let fx = if self.kind() == Kind::Silent {
+                // The session adds the key whether or not this flow still waits, so the key is held
+                // for its backup for every answer that names one; only the wallet depends on the ticket.
+                let hold =
+                    done.as_ref().ok().and_then(|made| made.key).map(|id| {
+                        Fx::none().change(Hold(id), false, |_, ()| FlowMsg::Own(Own::Held))
+                    });
+                let live = self.waiting.take(ticket);
+                let fx = match done {
+                    Ok(made) if live => {
+                        if self.kind() == Kind::Silent {
                             self.using = false;
                             Fx::none().out(Out::Leave(Ending::Finished))
                         } else {
                             self.add_wallet(cx, made.fingerprint, 0)
-                        };
-                        match hold {
-                            Some(h) => h.and(fx),
-                            None => fx,
                         }
                     }
-                    Err(r) => {
+                    Err(r) if live => {
                         self.using = false;
                         self.failed = Some(Refusal::Key(Box::new(r)));
                         Fx::none()
                     }
+                    Ok(_) | Err(_) => Fx::none(),
+                };
+                match hold {
+                    Some(h) => h.and(fx),
+                    None => fx,
                 }
             }
             Own::Held => Fx::none(),
@@ -534,6 +593,8 @@ impl StepFlow for Vanity {
             Notice::Facts(FactsChanged::Time) => {
                 if self.running {
                     self.grind(cx);
+                } else if self.found.is_some() {
+                    self.held = held(&cx.view, self.key);
                 }
             }
             Notice::Left => {
@@ -562,20 +623,19 @@ impl StepFlow for Vanity {
                 == Some(&Dial::Passphrase)
                 && !words(view, self.key))
             .then_some(Refusal::NoWords),
+            Own::Press(Press::Start) => self.start_refusal(view),
             Own::Press(Press::Use) => {
                 if self.found.is_none() {
                     Some(Refusal::NoFind)
                 } else if self.using {
                     Some(Refusal::Using)
                 } else {
-                    None
+                    self.use_refusal(view)
                 }
             }
             Own::Press(Press::Show) if self.found.is_none() => Some(Refusal::NoFind),
             Own::Press(_)
-            | Own::Typed(_)
-            | Own::Erase
-            | Own::Enter
+            | Own::Field(_)
             | Own::Cleared(_)
             | Own::Passphrased(..)
             | Own::Held
