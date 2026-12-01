@@ -230,6 +230,8 @@ fn each_refusal_of_the_session_is_worded() {
     assert!(said.contains(&EN.wallet_signing_unavailable.to_string()));
     let (said, _, _) = refused(|_| SignRefusal::Psbt(faraday_psbt::Error::NotPsbt), false);
     assert!(said.contains(&EN.psbt_error_not_psbt.to_string()));
+    let (said, _, _) = refused(|_| SignRefusal::OtherAmounts, false);
+    assert!(said.contains(&EN.sign_here_this_transaction.to_string()));
 }
 
 /// Invariant: A refusal that brings back a MuSig2 round with every nonce signed away ends it, as a signing does: the next pass opens a new round.
@@ -373,4 +375,127 @@ fn a_musig_pass_that_returns_no_round_is_not_a_pass_of_nonces() {
     );
     let _ = answered_with_nothing(&tv, &mut s, bytes);
     assert_ne!(StepFlow::at(&s), Step::Nonces);
+}
+
+/// The notes of amounts a press or an answer sent to the vaults.
+fn notes(fx: FlowFx<Spend>) -> Vec<faraday_kernel::vaults::NoteAmounts> {
+    faraday_app_test::seen(fx)
+        .changes
+        .into_iter()
+        .filter_map(|c| match faraday_app_test::changed(c).0 {
+            AnyChange::Vaults(faraday_kernel::shared::vaults::Change::NoteAmounts(n)) => Some(n),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Invariant: A signing that wrote signatures notes once what the transaction stated: the hash of its unsigned form and each input's amount; a pass of nonces alone notes nothing.
+/// Regression: Spend never sends the note, so the session's refusal of the same transaction with other amounts never has a transaction to refuse, or a pass of nonces notes a transaction nothing signed.
+/// Owner: app
+#[test]
+fn a_signing_notes_what_it_stated_and_a_pass_of_nonces_notes_nothing() {
+    use faraday_bip::bitcoin::consensus::serialize;
+    use faraday_bip::bitcoin::hashes::{Hash, sha256};
+    let (unsigned_bytes, cosigned) = spend().expect("the Savings spend");
+    let tv = TestView::demo()
+        .with_key(test_seeds()[1])
+        .with_loaded_wallet(kits()[0].clone());
+    let cx = tv.ctx();
+    let fp = cx.view.session.keys().key_refs(cx.compute)[0].fingerprint;
+    let mut s = reviewed(&tv, unsigned_bytes);
+    assert_eq!(signings(press(&mut s, &tv, Press::SignHere)).len(), 1);
+    let sent = s.open().expect("a spend").work.spend.psbt.clone();
+    let ticket = s.ticket;
+    let fx = s.own(
+        Own::Signed {
+            ticket,
+            done: Ok(Signed {
+                psbt: Bytes::new(cosigned),
+                round: None,
+                signing: SignResult {
+                    signed_inputs: vec![InputSignature {
+                        index: 0,
+                        fingerprint: fp,
+                        kind: SigKind::Ecdsa,
+                        sig_bytes: Vec::new(),
+                        verified: true,
+                        deterministic_ok: true,
+                        musig: None,
+                    }],
+                    nonces_shared: 0,
+                    nonces_written: Vec::new(),
+                    complete: false,
+                },
+            }),
+        },
+        &cx,
+    );
+    let sent_notes = notes(fx);
+    assert_eq!(sent_notes.len(), 1);
+    let inner = sent.inner();
+    assert_eq!(
+        sent_notes[0].tx,
+        sha256::Hash::hash(&serialize(&inner.unsigned_tx)).to_byte_array()
+    );
+    let stated: Vec<u64> = inner
+        .inputs
+        .iter()
+        .map(|i| {
+            i.witness_utxo
+                .as_ref()
+                .expect("a stated amount")
+                .value
+                .to_sat()
+        })
+        .collect();
+    assert_eq!(sent_notes[0].amounts, stated);
+}
+
+/// Invariant: A pass of MuSig2 nonces that wrote no signature notes no amounts.
+/// Regression: The note is sent for every answer, so a transaction nothing signed is remembered and refused later with other amounts.
+/// Owner: app
+#[test]
+fn a_pass_of_nonces_alone_notes_nothing() {
+    let tv = TestView::demo()
+        .with_key(test_seeds()[0])
+        .with_key(test_seeds()[1])
+        .with_key(test_seeds()[2])
+        .with_seeded()
+        .with_loaded_wallet(faraday_testkit::TestWallet {
+            id: "musig",
+            name: "MuSig2",
+            descriptor: faraday_testkit::musig_policy()
+                .expect("the MuSig2 policy")
+                .to_descriptor_checksummed()
+                .to_string(),
+            cosigner: None,
+            fee: 1_000,
+        });
+    let bytes = musig_unsigned().expect("a MuSig2 spend");
+    let mut s = reviewed(&tv, bytes.clone());
+    assert_eq!(signings(press(&mut s, &tv, Press::SignHere)).len(), 1);
+    let ticket = s.ticket;
+    let round = MusigSession::new(
+        s.open()
+            .map(|o| o.work.spend.psbt.unsigned_tx().compute_txid())
+            .expect("a spend"),
+        &[1; 32],
+    );
+    let fx = s.own(
+        Own::Signed {
+            ticket,
+            done: Ok(Signed {
+                psbt: Bytes::new(bytes),
+                round: Some(round),
+                signing: SignResult {
+                    signed_inputs: Vec::new(),
+                    nonces_shared: 0,
+                    nonces_written: Vec::new(),
+                    complete: false,
+                },
+            }),
+        },
+        &tv.ctx(),
+    );
+    assert!(notes(fx).is_empty());
 }

@@ -4,6 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use faraday_bip::bitcoin::consensus::serialize;
+use faraday_bip::bitcoin::hashes::{Hash, sha256};
 use faraday_keys::vault::VaultId;
 
 use super::Before;
@@ -19,6 +21,23 @@ pub const AMOUNTS_CAP: usize = 1000;
 pub struct SignedAmounts {
     pub tx: [u8; 32],
     pub amounts: Vec<u64>,
+}
+
+impl SignedAmounts {
+    /// Costs a txid per input with a previous transaction. What a PSBT states: the SHA-256 of its
+    /// unsigned transaction and the amount each input states, as the PSBT's own checks read them
+    /// (`main`'s `memory::stated`). None when any input states no amount: nothing is then
+    /// refused or noted. The one rule the session's `Sign` and Spend's note both use.
+    #[must_use]
+    pub fn stated(psbt: &faraday_psbt::Psbt) -> Option<Self> {
+        let inner = psbt.inner();
+        let tx = sha256::Hash::hash(&serialize(&inner.unsigned_tx)).to_byte_array();
+        let amounts = faraday_psbt::verify::spent_outputs(inner)
+            .into_iter()
+            .map(|out| out.map(|o| o.value.to_sat()))
+            .collect::<Option<Vec<u64>>>()?;
+        Some(Self { tx, amounts })
+    }
 }
 
 /// Every amounts list a transaction was signed with, by transaction.

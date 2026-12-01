@@ -1,5 +1,6 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::{NotSigned, Sign, SignRefusal, WaitingItem};
+use faraday_kernel::vaults::{NoteAmounts, SignedAmounts};
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Loss, Notice, Public, StepFlow,
     Steps, View, WalletId, Width,
@@ -223,10 +224,16 @@ impl Spend {
             }
             // And for a signing only where it wrote something or opened a round.
             Own::Signed { ticket, done } => {
-                if self.signed(ticket, done, cx) {
+                let (applied, note) = self.signed(ticket, done, cx);
+                let fx = if applied {
                     self.part_out(cx)
                 } else {
                     FlowFx::<Spend>::none()
+                };
+                // What the signing stated is noted once, after the answer (03 §7.7).
+                match note {
+                    Some(note) => fx.change(note, (), |(), _| FlowMsg::Own(Own::AmountsNoted)),
+                    None => fx,
                 }
             }
             Own::NonceHold(held) => {
@@ -239,7 +246,7 @@ impl Spend {
             }
             Own::Put { ticket, ok } => self.put_answered(ticket, ok, cx),
             Own::Waiting { ticket, got } => self.waiting_answered(ticket, got, cx),
-            Own::TakenBack => FlowFx::<Spend>::none(),
+            Own::TakenBack | Own::AmountsNoted => FlowFx::<Spend>::none(),
         }
     }
 
@@ -438,27 +445,29 @@ impl Spend {
 
     /// A signing's answer: applied only to the spend that still holds the PSBT it was asked for.
     /// A refusal is said in its words, with the round moved back whole; a signing marks the keys
-    /// that wrote a signature as signed here.
+    /// that wrote a signature as signed here. The second value is the note of what the signing
+    /// stated, for an answer that is not a pass of nonces alone.
     fn signed(
         &mut self,
         ticket: u32,
         done: Result<faraday_kernel::session::Signed, NotSigned>,
         cx: &Ctx<'_>,
-    ) -> bool {
+    ) -> (bool, Option<NoteAmounts>) {
         if self.pending.as_ref().is_none_or(|p| p.ticket != ticket) {
-            return false;
+            return (false, None);
         }
         let Some(p) = self.pending.take() else {
-            return false;
+            return (false, None);
         };
         let Some(o) = self.open.as_mut() else {
-            return false;
+            return (false, None);
         };
         let mut applied = false;
+        let mut note = None;
         match done {
             Err(not) => {
                 if !o.keep_round(&p.from, not.round) {
-                    return false;
+                    return (false, None);
                 }
                 o.end_spent_round();
                 let (problem, step) = refusal_problem(not.why);
@@ -472,11 +481,11 @@ impl Spend {
                 // (`main`'s `SignWork::run`).
                 let carries_round = signed.round.is_some();
                 if !o.keep_round(&p.from, signed.round) {
-                    return false;
+                    return (false, None);
                 }
                 o.end_spent_round();
                 let Some((psbt, _)) = crate::read::read_psbt_kept(cx, signed.psbt.expose()) else {
-                    return false;
+                    return (false, None);
                 };
                 let held = Held::of(cx);
                 let prior = o.work.spend.psbt.clone();
@@ -505,10 +514,16 @@ impl Spend {
                     o.work.open = Some(Step::Nonces);
                 }
                 applied = nonce_only || o.work.spend.psbt != prior;
+                // The amounts of the PSBT that was sent, by the rule `Sign` refuses by: none
+                // when an input states none.
+                if !nonce_only {
+                    note = SignedAmounts::stated(&p.from)
+                        .map(|SignedAmounts { tx, amounts }| NoteAmounts { tx, amounts });
+                }
             }
         }
         self.refresh(cx);
-        applied
+        (applied, note)
     }
 }
 
@@ -527,5 +542,7 @@ fn refusal_problem(why: SignRefusal) -> (Problem, Option<Step>) {
             None,
         ),
         SignRefusal::Psbt(e) => (Problem::Refused(Cause::Sign(e)), None),
+        // The session's refusal, with no step to open (03 §7.7): `main`'s words.
+        SignRefusal::OtherAmounts => (Problem::OtherAmounts, None),
     }
 }

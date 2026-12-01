@@ -2805,7 +2805,11 @@ mod signing {
     /// A regtest view whose signed amounts hold the demo transaction as signed with `amounts`
     /// (one more satoshi than it states when `other`), and the setting `on` or off.
     fn remembering(other: bool, on: bool) -> TestView {
-        let (tx, stated) = crate::signing::stated(&psbt_of(DEMO)).unwrap_or_default();
+        let faraday_kernel::vaults::SignedAmounts {
+            tx,
+            amounts: stated,
+        } = faraday_kernel::vaults::SignedAmounts::stated(&psbt_of(DEMO))
+            .expect("the demo states its amounts");
         let mut amounts = faraday_kernel::vaults::Amounts::default();
         let signed_with: Vec<u64> = stated.iter().map(|a| a + u64::from(other)).collect();
         amounts.note(tx, &signed_with);

@@ -42,6 +42,8 @@ pub enum Own {
     },
     /// A file was taken back out of the Outbox.
     TakenBack,
+    /// The vaults answered the note of what a signing stated.
+    AmountsNoted,
     /// A key of the computer's keyboard while the register sheet's name is typed.
     #[withheld]
     Key(Key),

@@ -25,6 +25,8 @@ pub enum Problem {
     NothingFrom(Text),
     /// A version 2 PSBT does not take the signatures back: no file is made.
     V2NotWritten,
+    /// The transaction was signed here before with other amounts for its inputs: refused.
+    OtherAmounts,
     /// The session refused the signing or the signing failed: its words.
     Signing(Text),
 }
@@ -44,6 +46,7 @@ impl Problem {
             Problem::NoSigningKey => Text::of(s.wallet_no_signing_key),
             Problem::NothingFrom(name) => Text::fill(s.collect_has_nothing, &[name.as_str()]),
             Problem::Refused(cause) => cause.words(s),
+            Problem::OtherAmounts => Text::of(s.sign_here_this_transaction),
             Problem::Signing(t) => Text::of(t.as_str()),
         }
     }
