@@ -7,8 +7,8 @@ use faraday_bip::keys::Fingerprint;
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::FileKind;
 
-use crate::tab::Route;
 use crate::slots::{Found, Slot, found};
+use crate::tab::Route;
 
 /// The form of a key part the intake scanner read.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

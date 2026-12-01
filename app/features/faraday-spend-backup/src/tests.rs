@@ -15,9 +15,9 @@ use crate::intake::{
     arrived, auto_open, file_taken, may_rebuild, part_form, part_read, psbt_arrival,
     seed_fingerprint, seed_read,
 };
-use crate::tab::{Came, Open, Page, Question, Route};
 use crate::slots::{Found, found, held_toward_quorum, slots};
 use crate::state::{Asked, SpendBackup, Standing};
+use crate::tab::{Came, Open, Page, Question, Route};
 use crate::update::Refusal;
 
 const SLIP39: &str = "duckling enlarge academic academic agency result length solution fridge kidney coal piece deal husband erode duke ajar critical decision keyboard";

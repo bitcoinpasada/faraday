@@ -10,10 +10,10 @@ mod guess;
 mod intake;
 mod model;
 mod msg;
-mod tab;
 mod present;
 mod slots;
 mod state;
+mod tab;
 #[cfg(test)]
 mod tests;
 mod update;
@@ -29,9 +29,9 @@ pub use intake::{
 };
 pub use model::Model;
 pub use msg::{Msg, Out, Own, Press};
-pub use tab::{Came, From, Open, Page, Question, Route};
 pub use slots::{Found, Slot, found, held_toward_quorum, slots};
 pub use state::{Asked, SpendBackup, Standing, State};
+pub use tab::{Came, From, Open, Page, Question, Route};
 pub use update::{Answer, Refusal, Step};
 
 pub const JOBS: &[JobKind] = &[];
