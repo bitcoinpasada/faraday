@@ -27,8 +27,6 @@ pub enum Msg {
     },
     /// The files the boot import still reads, as it tells them whenever they change.
     Reading(Vec<(StickId, Text)>),
-    /// The files chosen as a key file since power-on, as the vaults tell them.
-    KeyFiles(Vec<Text>),
     /// The stick's space, for the sheet that asked (`ticket`).
     Space {
         ticket: u32,

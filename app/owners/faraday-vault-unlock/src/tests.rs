@@ -214,6 +214,28 @@ fn a_lock_wipes_what_unlock_holds() {
     assert!(!state.holds_made_parts());
 }
 
+/// Invariant: a file chosen as the key file is remembered by name until power-off, past choosing another, leaving the page and a lock, so that deleting it from a stick takes a hold.
+/// Regression: a key file chosen for Unlock was deleted from a stick by a tap, as a plain file is.
+/// Owner: app
+#[test]
+fn a_chosen_key_file_is_remembered_by_name_past_a_lock() {
+    let view = ready_view();
+    let mut state = picked(false);
+    let cx = view.ctx();
+    assert!(state.key_files_used().is_empty());
+    for (n, name) in [(2, "k.bin"), (3, "other.bin"), (3, "other.bin")] {
+        let _ = seen(VaultUnlock::update(
+            &mut state,
+            Msg::Press(Press::KeyPick(FileId::minted(n), Text::of(name))),
+            &cx,
+        ));
+    }
+    let _ = seen(VaultUnlock::notice(&mut state, &Notice::Left, &cx));
+    state.at_lock();
+    let used: Vec<&str> = state.key_files_used().iter().map(Text::as_str).collect();
+    assert_eq!(used, ["k.bin", "other.bin"]);
+}
+
 /// Invariant: leaving the page drops the passphrase, its copy, the key file chosen and the pick, and a job's answer after it is dropped with nothing kept.
 /// Regression: a vault opened, or a key kept, after the person left Unlock.
 /// Owner: app

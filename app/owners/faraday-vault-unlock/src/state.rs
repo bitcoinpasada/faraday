@@ -59,6 +59,10 @@ pub struct State {
     pub(crate) pick: Option<Pick>,
     #[lock(public)]
     pub(crate) key_file: Option<KeyFile>,
+    /// The names of the files chosen as a key file since power-on, kept (not wiped by a lock,
+    /// as `main` kept them) so that deleting one from a stick takes a hold. RAM only.
+    #[lock(public)]
+    pub(crate) key_files_used: Vec<Text>,
     #[lock(public)]
     pub(crate) stage: Stage,
     /// Answers asked for and not yet given: no press is taken while one is owed.
@@ -94,6 +98,7 @@ impl State {
             made_parts: MadeParts::default(),
             pick: None,
             key_file: None,
+            key_files_used: Vec::new(),
             stage: Stage::Idle,
             owed: 0,
             running: None,
@@ -109,6 +114,11 @@ impl State {
     /// pressed meanwhile.
     pub fn busy(&self) -> bool {
         self.stage != Stage::Idle || self.owed > 0 || self.running.is_some()
+    }
+
+    /// The names of the files chosen as a key file since power-on.
+    pub fn key_files_used(&self) -> &[Text] {
+        &self.key_files_used
     }
 
     /// The vault picked, if any.

@@ -141,7 +141,6 @@ fn emptied(outs: &[Out]) -> usize {
 /// Owner: app
 #[test]
 fn a_hold_not_a_tap_deletes_a_vault_a_key_file_and_zeroes() {
-    let v = view();
     struct Case {
         file: Option<&'static str>,
         what: Option<Press>,
@@ -171,8 +170,8 @@ fn a_hold_not_a_tap_deletes_a_vault_a_key_file_and_zeroes() {
         hold,
     } in cases
     {
+        let v = view().with_key_files_used(key_files);
         let mut state = opened(&v, &file.into_iter().collect::<Vec<_>>());
-        let _ = run(&mut state, &v, Msg::KeyFiles(names(key_files)));
         if let Some(what) = what {
             let _ = press(&mut state, &v, what);
         }

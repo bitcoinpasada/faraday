@@ -10,8 +10,13 @@ pub enum Msg {
 }
 
 impl From<Press> for Msg {
-    fn from(_press: Press) -> Msg {
-        todo!()
+    fn from(press: Press) -> Msg {
+        match press {
+            Press::Files(p) => match p {},
+            Press::BootImport(p) => match p {},
+            Press::StickVisit(p) => match p {},
+            Press::Zeroing(p) => Msg::Zeroing(p.into()),
+        }
     }
 }
 

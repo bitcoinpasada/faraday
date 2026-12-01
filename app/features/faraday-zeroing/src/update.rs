@@ -37,10 +37,6 @@ impl Feature for Zeroing {
                 state.set_reading(reading);
                 Effects::none()
             }
-            Msg::KeyFiles(files) => {
-                state.set_key_files(files);
-                Effects::none()
-            }
             Msg::Space { ticket, room } => space(state, ticket, room),
             Msg::Wiped {
                 ticket,
@@ -76,7 +72,11 @@ impl Feature for Zeroing {
             Msg::Press(Press::Go) => {
                 if being_imported(state) {
                     Some(Refusal::BeingImported)
-                } else if holds(state, &view.facts.sticks.listed) {
+                } else if holds(
+                    state,
+                    &view.facts.sticks.listed,
+                    view.vaults.key_files_used(),
+                ) {
                     Some(Refusal::NeedsHold)
                 } else {
                     None
@@ -97,7 +97,6 @@ impl Feature for Zeroing {
                 | Press::Stop,
             )
             | Msg::Reading(_)
-            | Msg::KeyFiles(_)
             | Msg::Space { .. }
             | Msg::Wiped { .. }
             | Msg::Emptied { .. }

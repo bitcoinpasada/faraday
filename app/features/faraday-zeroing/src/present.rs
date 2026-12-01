@@ -200,7 +200,7 @@ fn delete_sheet<'s>(
         .find(|i| i.id == d.stick)
         .map_or(&[], |i| i.files.as_slice());
     let n = d.chosen.len();
-    let hold = holds(state, listed);
+    let hold = holds(state, listed, view.vaults.key_files_used());
     let mut blocks = vec![
         Block::Headline(Shown::made(Text::fill(
             s.stick_wipe_delete_files,
@@ -302,7 +302,7 @@ fn delete_sheet<'s>(
     let mut foot = Vec::new();
     if hold {
         let label = match d.what {
-            What::Files if key_file_only(state, listed) => {
+            What::Files if key_file_only(state, listed, view.vaults.key_files_used()) => {
                 Text::of(s.stick_wipe_hold_delete_key_file)
             }
             What::Files => Text::fill(

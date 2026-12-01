@@ -50,6 +50,11 @@ pub trait Read {
     fn unsealed(&self) -> &[Text] {
         &[]
     }
+    /// The names of the files chosen as a key file since power-on, kept so that deleting one from
+    /// a stick takes a hold (`main`'s `key_files_used`). Empty outside the vault owner.
+    fn key_files_used(&self) -> &[Text] {
+        &[]
+    }
     /// Which open vault still holds each session wallet and key, read when a vault or the session
     /// changed (never worked out while drawing): the Lock card and the Power sheet say what a
     /// lock keeps from it (`main`'s `wallets_wiped` and `key_vault`). Empty outside the vault

@@ -75,9 +75,6 @@ pub struct State {
     /// The files the boot import still reads: its stick and the file.
     #[lock(public)]
     reading: Vec<(StickId, Text)>,
-    /// The files chosen as a key file since power-on.
-    #[lock(public)]
-    key_files: Vec<Text>,
 }
 
 impl State {
@@ -88,7 +85,6 @@ impl State {
             zeroing: None,
             wiping: Vec::new(),
             reading: Vec::new(),
-            key_files: Vec::new(),
         }
     }
 
@@ -135,14 +131,6 @@ impl State {
 
     pub(crate) fn set_reading(&mut self, reading: Vec<(StickId, Text)>) {
         self.reading = reading;
-    }
-
-    pub(crate) fn key_files(&self) -> &[Text] {
-        &self.key_files
-    }
-
-    pub(crate) fn set_key_files(&mut self, key_files: Vec<Text>) {
-        self.key_files = key_files;
     }
 
     /// Whether a sheet or a zeroing is on show.

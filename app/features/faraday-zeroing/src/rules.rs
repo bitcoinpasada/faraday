@@ -13,10 +13,9 @@ fn is_vault_name(stick: Option<&StickInfo>, file: &str) -> bool {
         || file.to_ascii_lowercase().ends_with(".kdbx")
 }
 
-/// A `.keyx` file, or a file chosen as a key file since power-on.
-fn is_key_file(state: &State, file: &str) -> bool {
-    file.to_ascii_lowercase().ends_with(".keyx")
-        || state.key_files().iter().any(|k| k.as_str() == file)
+/// A `.keyx` file, or a file in `used`, the files chosen as a key file since power-on.
+fn is_key_file(used: &[Text], file: &str) -> bool {
+    file.to_ascii_lowercase().ends_with(".keyx") || used.iter().any(|k| k.as_str() == file)
 }
 
 fn chosen_any(d: &Delete, is: impl Fn(&Text) -> bool) -> bool {
@@ -25,24 +24,24 @@ fn chosen_any(d: &Delete, is: impl Fn(&Text) -> bool) -> bool {
 
 /// Whether the sheet's button is a hold: a vault or a vault's key file is among the files chosen,
 /// or the free space or the whole partition is zeroed.
-pub(crate) fn holds(state: &State, sticks: &[StickInfo]) -> bool {
+pub(crate) fn holds(state: &State, sticks: &[StickInfo], used: &[Text]) -> bool {
     let Some(d) = state.ask() else { return false };
     match d.what {
         What::Files => {
             let stick = sticks.iter().find(|s| s.id == d.stick);
-            chosen_any(d, |f| is_vault_name(stick, f) || is_key_file(state, f))
+            chosen_any(d, |f| is_vault_name(stick, f) || is_key_file(used, f))
         }
         What::Free | What::Whole => true,
     }
 }
 
 /// Whether the files chosen are a vault's key file and no vault: its hold says so.
-pub(crate) fn key_file_only(state: &State, sticks: &[StickInfo]) -> bool {
+pub(crate) fn key_file_only(state: &State, sticks: &[StickInfo], used: &[Text]) -> bool {
     let Some(d) = state.ask().filter(|d| d.what == What::Files) else {
         return false;
     };
     let stick = sticks.iter().find(|s| s.id == d.stick);
-    !chosen_any(d, |f| is_vault_name(stick, f)) && chosen_any(d, |f| is_key_file(state, f))
+    !chosen_any(d, |f| is_vault_name(stick, f)) && chosen_any(d, |f| is_key_file(used, f))
 }
 
 /// Whether the boot import still waits for the read of a file of `stick`: the one named `name`,
