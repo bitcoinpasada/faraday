@@ -613,5 +613,33 @@ fn a_message_reaches_child_keys_and_a_lock_wipes_it() {
     assert!(state.holds().typed);
     state.at_lock();
     assert!(!state.bip85.inner().shown());
+}
+
+/// Invariant: A message to Vanity reaches it through the keys area and changes what it holds, and a lock wipes the passphrase suffix of a find.
+/// Regression: The keys area left Vanity's line at `false`, so presses did nothing and a find's passphrase survived a lock.
+/// Owner: app
+#[test]
+fn a_message_reaches_vanity_and_a_lock_wipes_it() {
+    use faraday_kernel::FactsChanged;
+    use faraday_vanity::{Own as VOwn, Press as VPress};
+    let view = TestView::device().with_key(faraday_testkit::test_seeds()[0]);
+    let cx = view.ctx();
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    let vanity = |own| Msg::Vanity(FlowMsg::Own(own));
+    let _ = Keys::update(&mut state, vanity(VOwn::Press(VPress::Dial(0))), &cx);
+    let _ = Keys::update(&mut state, vanity(VOwn::Press(VPress::Script(2))), &cx);
+    let _ = Keys::update(&mut state, vanity(VOwn::Typed('q')), &cx);
+    let _ = Keys::update(&mut state, vanity(VOwn::Enter), &cx);
+    assert!(state.vanity.inner().searching());
+    for _ in 0..4000 {
+        if !state.vanity.inner().searching() {
+            break;
+        }
+        let _ = Keys::notice(&mut state, &Notice::Facts(FactsChanged::Time), &cx);
+    }
+    assert!(state.vanity.inner().suffix_held());
+    assert!(state.holds().typed);
+    state.at_lock();
+    assert!(!state.vanity.inner().suffix_held());
     assert!(!state.holds().any());
 }

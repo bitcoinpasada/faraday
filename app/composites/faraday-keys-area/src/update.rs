@@ -295,7 +295,15 @@ fn cleared(state: &mut State, who: Asker, gate: Gate, cx: &Ctx<'_>) -> Effects<M
             )
             .lift(Msg::Bip85, bip85_out)
         }),
-        Asker::AddKey | Asker::Krux | Asker::Vanity | Asker::SecureBoot => Effects::none(),
+        Asker::Vanity => when(built::VANITY, || {
+            route::<Vanity>(
+                &mut state.vanity,
+                FlowMsg::Own(faraday_vanity::Own::Cleared(gate)),
+                cx,
+            )
+            .lift(Msg::Vanity, vanity_out)
+        }),
+        Asker::AddKey | Asker::Krux | Asker::SecureBoot => Effects::none(),
     }
 }
 
@@ -427,6 +435,7 @@ fn vanity_out(out: faraday_vanity::Out) -> Route<Msg, Out> {
     match out {
         V::Leave(ending) => Route::Up(Out::Leave(ending)),
         V::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Vanity, gate))),
+        V::AddKey => Route::Up(Out::Open(Page::Entry)),
     }
 }
 

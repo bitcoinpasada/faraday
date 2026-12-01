@@ -27,3 +27,6 @@ pub const ANCHORS: &[Anchor] = &[Anchor {
     scope: "vanity.Vanity",
     n: 0,
 }];
+
+#[cfg(test)]
+mod tests;

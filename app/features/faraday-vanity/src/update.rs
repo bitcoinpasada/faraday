@@ -467,8 +467,8 @@ impl StepFlow for Vanity {
             Own::Cleared(gate) => {
                 if self.revealing && gate == reveal() && self.found.is_some() {
                     self.shown = true;
+                    self.revealing = false;
                 }
-                self.revealing = false;
                 Fx::none()
             }
             Own::Passphrased(ticket, done) => {

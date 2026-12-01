@@ -183,3 +183,35 @@ impl Vanity {
             .clamp(1, MAX_BUDGET);
     }
 }
+
+impl Vanity {
+    /// The step open.
+    pub fn at_step(&self) -> Step {
+        self.at
+    }
+
+    /// The characters typed so far, the kind's fixed part included.
+    pub fn prefix_text(&self) -> &str {
+        self.prefix.as_str()
+    }
+
+    /// The address a search found.
+    pub fn found_address(&self) -> Option<&str> {
+        self.found.as_ref().map(|f| f.address.as_str())
+    }
+
+    /// Whether the passphrase suffix of a find is held.
+    pub fn suffix_held(&self) -> bool {
+        self.found.as_ref().is_some_and(|f| !f.suffix.is_empty())
+    }
+
+    /// Whether the suffix is on screen.
+    pub fn suffix_shown(&self) -> bool {
+        self.shown
+    }
+
+    /// Whether a search is under way.
+    pub fn searching(&self) -> bool {
+        self.running
+    }
+}
