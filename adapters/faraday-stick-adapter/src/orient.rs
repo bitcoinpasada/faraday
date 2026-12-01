@@ -328,6 +328,9 @@ mod tests {
         })
     }
 
+    /// Invariant: A small panel whose EDID matches the mode shown is drawn at its own density; a laptop, another mode or a size no panel has keeps the command line's.
+    /// Regression: The density taken from the EDID whatever the mode or size, so a laptop's text is drawn too large or too small.
+    /// Owner: adapter
     #[test]
     fn a_small_panel_is_laid_out_at_its_own_density() {
         // A 7-inch 1024 × 600 panel: about 170 dpi, not the command
@@ -349,8 +352,9 @@ mod tests {
         assert_eq!(edid_dpi(size((1024, 600), (20, 12)), (1024, 600)), None);
     }
 
-    /// A Pi with an HDMI screen: the connected connector's EDID is the
-    /// one read, and it gives the 10.1-inch panel's density.
+    /// Invariant: The screen read at start is the connected connector's EDID, nothing once it is unplugged, and its size gives the panel's density.
+    /// Regression: A writeback or disconnected connector read first, so a Pi's HDMI screen is not seen.
+    /// Owner: adapter
     #[test]
     fn a_pi_reads_its_hdmi_screen_from_the_connected_connector() {
         let root = std::env::temp_dir().join(format!("faraday-drm-{}", std::process::id()));
@@ -379,6 +383,9 @@ mod tests {
         assert!(drm_edid(Path::new("/nonexistent/drm")).is_empty());
     }
 
+    /// Invariant: Rotation is offered on a small or portrait panel and not on a laptop's screen, a monitor with no EDID or a panel below the sizes it is for.
+    /// Regression: Rotation offered on every screen, or on no portrait panel.
+    /// Owner: adapter
     #[test]
     fn rotation_is_offered_on_small_panels_and_portrait_ones_only() {
         let deck = Setup::detected((800, 1280), None, "Valve", "Jupiter");
@@ -394,6 +401,9 @@ mod tests {
         assert!(!Setup::detected((1280, 720), size((1280, 720), (110, 62)), "", "").offered);
     }
 
+    /// Invariant: At every turn a frame pixel lands on the panel and maps back to itself, a quarter clockwise putting the frame's corner at the panel's top right.
+    /// Regression: A turn's map and its inverse disagree, so a press lands away from what was drawn.
+    /// Owner: adapter
     #[test]
     fn the_map_and_its_inverse_meet_at_every_pixel_and_turn() {
         for (w, h) in [(1024u16, 600u16), (800, 1280), (7, 3)] {
@@ -417,6 +427,9 @@ mod tests {
         assert_eq!(Turn::R270.to_panel((800, 1280), (0, 0)), (0, 1279));
     }
 
+    /// Invariant: A panel starts in landscape and turns to portrait by its mounting; the 2.8-inch panel is never turned.
+    /// Regression: A portrait-native panel started in portrait, or turned the wrong way.
+    /// Owner: adapter
     #[test]
     fn landscape_comes_first_and_portrait_turns_by_the_mounting() {
         let deck = Setup::detected((800, 1280), None, "ASUSTeK COMPUTER INC.", "T100HAN");
@@ -430,6 +443,9 @@ mod tests {
         assert_eq!(pi.turn_for(Orientation::Landscape), Turn::R0);
     }
 
+    /// Invariant: A machine on the mounting list turns its panel its own way, any other a quarter clockwise; a soldered panel is offered Rotation only when it names a mounting.
+    /// Regression: Every machine turned the same way, so a listed tablet's picture is upside down.
+    /// Owner: adapter
     #[test]
     fn a_machine_on_the_list_turns_its_panel_its_own_way() {
         assert_eq!(mounting("ASUSTeK COMPUTER INC.", "T100HAN\n"), Turn::R270);
