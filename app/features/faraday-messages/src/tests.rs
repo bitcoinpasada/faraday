@@ -1,13 +1,15 @@
 //! Messages' rules: what Sign a message refuses before the key is used, what Check a signed
 //! message makes of a text, and what a lock leaves.
 
-use faraday_app_test::{TestView, test_compute};
+use faraday_app_test::{TestView, test_compute, with_show};
 use faraday_bip::keys::{Fingerprint, Network};
 use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::session::{self, FileView, KeyView, WaitingItem, WalletSource, WalletView};
 use faraday_kernel::{AtLock, Ctx, Edits, FlowMsg, KeyId, StepFlow, WalletId, route};
 use faraday_keys::Keys;
+use faraday_organisms::content::Block;
 use faraday_port::Text;
+use faraday_present::ShowFlow;
 use faraday_testkit::{kits, test_seeds};
 
 use crate::{CheckFlow, CheckOwn, Format, Outcome, SignFlow, SignOwn, SignRefusal, Verdict, Why};
@@ -153,8 +155,8 @@ fn a_wallet_is_picked_only_when_it_can_sign() {
     });
 }
 
-/// Invariant: Sign is refused with no wallet, no message, a format the wallet's script cannot carry or a key that waits for its backup; a press that passes every rule asks the session owner, and never shows a signature before the answer.
-/// Regression: Sign goes on with a held key, an empty message or BIP-322 for a nested SegWit address, or reports a signature that was not made.
+/// Invariant: Sign is refused with no wallet, no message or a key that waits for its backup, and a nested SegWit wallet is moved off BIP-322 at the pick, where the Format press is refused; a press that passes every rule asks the session owner, and never shows a signature before the answer.
+/// Regression: Sign goes on with a held key or an empty message, a nested SegWit wallet is left on BIP-322, or a signature is reported that was not made.
 /// Owner: app
 #[test]
 fn sign_runs_every_rule_before_the_key() {
@@ -248,6 +250,24 @@ pub(crate) fn trezor(message: &str) -> Text {
         &faraday_psbt::base64::encode(&bytes),
         message,
     )
+}
+
+/// The value of the fact `label` on Check's card, as drawn.
+fn card_fact(flow: &CheckFlow, cx: &Ctx<'_>, label: &str) -> Option<String> {
+    with_show(|show| {
+        let content = <CheckFlow as ShowFlow>::card(flow, &cx.view, show);
+        content.0.iter().find_map(|b| {
+            if let Block::Fact {
+                label: l, value, ..
+            } = b
+                && l.as_str() == label
+            {
+                Some(value.as_str().to_string())
+            } else {
+                None
+            }
+        })
+    })
 }
 
 fn checked(flow: &CheckFlow) -> Option<&crate::Report> {
@@ -416,5 +436,95 @@ fn a_lock_empties_the_message_and_the_check() {
         assert!(state.sign.inner().message().is_empty());
         assert!(state.check.inner().shown().is_none());
         assert_eq!(state.holds(), faraday_kernel::Holds::NONE);
+    });
+}
+
+/// Invariant: Check a signed message gives BIP 322's published "Hello World" signature for its p2wpkh address a valid verdict in BIP-322, and the same signature for another message does not hold.
+/// Regression: A BIP-322 signature is judged invalid or read as BIP-137, or stands for another message.
+/// Owner: app
+#[test]
+fn bip_322_published_signature_checks_for_its_message_alone() {
+    const ADDRESS: &str = "bc1q9vza2e8x573nczrlzms0wvx3gsqjx7vavgkx0l";
+    const SIGNATURE: &str = "AkcwRAIgZRfIY3p7/DoVTty6YZbWS71bc5Vct9p9Fia83eRmw2QCICK/ENGfwLtptFluMGs2KsqoNSk89pO7F29zJLUx9a/sASECx/EgAxlkQpQ9hYjgGu6EBCPMVPwVIVJqO4XCsMvViHI=";
+    let s = main_session();
+    with_cx(&s, |cx| {
+        let mut flow = CheckFlow::new();
+        let mut bring = |message: &str| {
+            let text = faraday_psbt::message::signed_text(ADDRESS, SIGNATURE, message);
+            let _ = flow.own(
+                CheckOwn::Brought {
+                    name: Text::of("m.txt"),
+                    text,
+                },
+                cx,
+            );
+        };
+        bring("Hello World");
+        assert_eq!(
+            checked(&flow).map(|r| r.verdict),
+            Some(Verdict::Valid(Format::Bip322))
+        );
+        let mut flow = CheckFlow::new();
+        let text = faraday_psbt::message::signed_text(ADDRESS, SIGNATURE, "Hello World!");
+        let _ = flow.own(
+            CheckOwn::Brought {
+                name: Text::of("m.txt"),
+                text,
+            },
+            cx,
+        );
+        assert_eq!(
+            checked(&flow).map(|r| r.verdict),
+            Some(Verdict::Refused(Why::Invalid))
+        );
+    });
+}
+
+/// Invariant: Check a signed message draws the signed text with each hidden or direction character marked, so a person reads the statement the signature covers: a right-to-left override and a zero-width space are both shown as a mark and neither is drawn raw.
+/// Regression: The text is drawn raw, so a hidden character reorders or hides part of what a valid signature covers.
+/// Owner: app
+#[test]
+fn a_checked_message_is_drawn_with_hidden_characters_marked() {
+    let s = main_session();
+    with_cx(&s, |cx| {
+        for hidden in ['\u{202E}', '\u{200B}'] {
+            let mut flow = CheckFlow::new();
+            let message = format!("I owe Bob 1 BTC{hidden}CTB 01");
+            let _ = flow.own(
+                CheckOwn::Brought {
+                    name: Text::of("m.txt"),
+                    text: trezor(&message),
+                },
+                cx,
+            );
+            let drawn = card_fact(&flow, cx, faraday_strings::EN.check_message);
+            let marked = format!(
+                "I owe Bob 1 BTC{}CTB 01",
+                faraday_text_field::visible::HIDDEN_MARK
+            );
+            assert_eq!(drawn, Some(marked));
+        }
+    });
+}
+
+/// Invariant: Check a signed message always draws the Wallet line: with no loaded wallet holding the signing address it says so.
+/// Regression: The Wallet line is left out when nothing matched, so a person cannot tell "not one of mine" from "not searched".
+/// Owner: app
+#[test]
+fn a_checked_address_no_wallet_holds_says_so() {
+    let s = main_session();
+    with_cx(&s, |cx| {
+        let mut flow = CheckFlow::new();
+        let _ = flow.own(
+            CheckOwn::Brought {
+                name: Text::of("m.txt"),
+                text: trezor(TREZOR_MESSAGE),
+            },
+            cx,
+        );
+        assert_eq!(
+            card_fact(&flow, cx, faraday_strings::EN.check_wallet),
+            Some(faraday_strings::EN.check_not_an_address.to_string())
+        );
     });
 }

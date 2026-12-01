@@ -104,6 +104,7 @@ fn the_signature_card_asks_the_session_to_sign() {
         ));
         let again = press(&mut state, cx, sign(SignPress::Sign));
         assert!(again.changes.is_empty());
+        assert_eq!(again.notes.len(), 1);
     });
 }
 

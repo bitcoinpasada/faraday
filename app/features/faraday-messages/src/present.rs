@@ -60,6 +60,8 @@ impl Worded for SignRefusal {
             SignRefusal::Signing(why) => why_text(*why, s),
             SignRefusal::NoSuchWallet => s.wallet_no_such_wallet,
             SignRefusal::NotSingleKey => s.message_single_key_only,
+            SignRefusal::MessagesAre => s.wallet_messages_are,
+            SignRefusal::Waiting => s.messages_signing_waits,
             SignRefusal::KeyNotHeld => s.message_key_not_held,
             SignRefusal::WaitsBackup => s.message_waits_backup,
             SignRefusal::NoKey => s.wallet_the_wallet_has,
@@ -279,6 +281,11 @@ impl SignFlow {
         }
         if let Some(made) = self.signature() {
             blocks.push(Block::Fact {
+                label: Shown::plain(s.app_message),
+                value: Shown::secret(self.shown()),
+                mono: false,
+            });
+            blocks.push(Block::Fact {
                 label: Shown::plain(s.message_signature),
                 value: Shown::plain(&made.signature),
                 mono: true,
@@ -397,7 +404,7 @@ impl CheckFlow {
                 });
                 blocks.push(Block::Fact {
                     label: Shown::plain(s.check_message),
-                    value: Shown::plain(&report.message),
+                    value: Shown::plain(&report.shown),
                     mono: false,
                 });
                 match report.verdict {
@@ -414,9 +421,17 @@ impl CheckFlow {
                         Shown::plain(why_text(why, s)),
                     ))),
                 }
-                if let Some(found) = report.found
-                    && let Some(w) = view.session.wallet(found.wallet)
-                {
+                let wallet = report
+                    .found
+                    .and_then(|f| view.session.wallet(f.wallet).map(|w| (f, w)));
+                if wallet.is_none() {
+                    blocks.push(Block::Fact {
+                        label: Shown::plain(s.check_wallet),
+                        value: Shown::plain(s.check_not_an_address),
+                        mono: false,
+                    });
+                }
+                if let Some((found, w)) = wallet {
                     let chain = if found.change {
                         s.check_change
                     } else {

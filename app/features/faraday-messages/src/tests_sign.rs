@@ -10,6 +10,7 @@ use faraday_port::Text;
 use faraday_port::event::Key;
 use faraday_psbt::message::{Error, Format as Standard, Signed};
 
+use crate::sign::Signature;
 use crate::tests::{NESTED, OF_SPENDING, SPENDING, session, wallet, with_cx};
 use crate::{Format, SignFlow, SignOwn, SignRefusal};
 
@@ -147,10 +148,7 @@ fn each_refusal_of_the_session_is_worded() {
     let cases: [(MessageRefusal, String); 12] = [
         (MessageRefusal::Held(fp), words.message_waits_backup.into()),
         (MessageRefusal::Gone, words.wallet_no_such_wallet.into()),
-        (
-            MessageRefusal::NotSingle,
-            words.message_single_key_only.into(),
-        ),
+        (MessageRefusal::NotSingle, words.wallet_messages_are.into()),
         (
             MessageRefusal::NoFingerprint,
             words.wallet_the_wallet_s_xpub.into(),
@@ -163,15 +161,21 @@ fn each_refusal_of_the_session_is_worded() {
         (MessageRefusal::Index, words.wallet_the_wallet_s.into()),
         (
             MessageRefusal::NotYourKey(fp),
-            "Key 0a1b2c3d in this wallet is not this device's key at its path".into(),
+            Text::fill(words.wallet_not_your_key, &["0a1b2c3d"])
+                .as_str()
+                .into(),
         ),
         (
             MessageRefusal::CannotDerive(fp),
-            "Key 0a1b2c3d cannot derive this path".into(),
+            Text::fill(words.message_key_cannot_derive, &["0a1b2c3d"])
+                .as_str()
+                .into(),
         ),
         (
             MessageRefusal::NotThisAddress(fp),
-            "Key 0a1b2c3d does not give this address at its path".into(),
+            Text::fill(words.message_key_not_this_address, &["0a1b2c3d"])
+                .as_str()
+                .into(),
         ),
         (
             MessageRefusal::Format(Error::UnsupportedFormat),
@@ -250,6 +254,86 @@ fn a_change_drops_the_signature_and_a_late_answer() {
         let _ = flow.own(SignOwn::Format(Format::Bip137), cx);
         deliver(&mut flow, cx, &mut asked, made);
         assert!(flow.signature().is_none());
+    });
+}
+
+/// Invariant: An answer is taken only for the ask it answers: after an ask, a change and a second ask, the first ask's answer arriving first is dropped and the second's is shown.
+/// Regression: The first answer is taken for the second ask, so a signature of another address is refused as a false alarm and the good one is then dropped.
+/// Owner: app
+#[test]
+fn only_the_live_asks_answer_is_taken() {
+    let s = session(&[OF_SPENDING], false);
+    with_cx(&s, |cx| {
+        let mut flow = ready(cx, SPENDING, "Hello World");
+        let mut first = seen(flow.own(SignOwn::Sign, cx));
+        // The change the person cannot press while waiting, sent past `refuses`.
+        let _ = flow.own(SignOwn::Index(1), cx);
+        let _ = flow.own(SignOwn::Index(-1), cx);
+        let mut second = seen(flow.own(SignOwn::Sign, cx));
+        deliver(
+            &mut flow,
+            cx,
+            &mut first,
+            signed_as(SPENDING_1, Standard::Bip322),
+        );
+        assert!(flow.signature().is_none());
+        assert_eq!(flow.problem(), None);
+        assert!(StepFlow::running(&flow));
+        deliver(
+            &mut flow,
+            cx,
+            &mut second,
+            signed_as(SPENDING_0, Standard::Bip322),
+        );
+        assert!(flow.signature().is_some());
+        assert!(!StepFlow::running(&flow));
+    });
+}
+
+/// Invariant: While the session owner signs, every press that changes the request is refused, and the answer is still taken.
+/// Regression: A press changes the wallet, index, message or format under an ask in flight, or is dropped without a word.
+/// Owner: app
+#[test]
+fn presses_that_change_the_request_are_refused_while_it_signs() {
+    let s = session(&[OF_SPENDING], false);
+    with_cx(&s, |cx| {
+        let mut flow = ready(cx, SPENDING, "Hello World");
+        let _ = seen(flow.own(SignOwn::Sign, cx));
+        for own in [
+            SignOwn::Sign,
+            SignOwn::Another,
+            SignOwn::Index(1),
+            SignOwn::Format(Format::Bip322),
+            SignOwn::Wallet(wallet(SPENDING)),
+            SignOwn::Message(Text::of("x")),
+            SignOwn::Scan,
+        ] {
+            assert_eq!(flow.refuses(&own, &cx.view), Some(SignRefusal::Waiting));
+        }
+        let answer = Ok(Signature {
+            address: Text::default(),
+            signature: Text::default(),
+            format: Format::Bip322,
+        });
+        assert_eq!(flow.refuses(&SignOwn::Signed(0, answer), &cx.view), None);
+    });
+}
+
+/// Invariant: The Message step's choice line shows the first line of the message with each hidden or direction character marked.
+/// Regression: The line is drawn raw, so a right-to-left override or a zero-width space reads as another statement than the one signed.
+/// Owner: app
+#[test]
+fn the_message_choice_line_marks_hidden_characters() {
+    let s = session(&[OF_SPENDING], false);
+    with_cx(&s, |cx| {
+        for hidden in ['\u{202E}', '\u{200B}'] {
+            let flow = ready(cx, SPENDING, &format!("pay{hidden}me\nsecond"));
+            let marked = format!("pay{}me", faraday_text_field::visible::HIDDEN_MARK);
+            assert_eq!(
+                flow.answer(crate::SignStep::Text),
+                Some(crate::SignAnswer::Written(Text::of(&marked)))
+            );
+        }
     });
 }
 

@@ -1,9 +1,11 @@
 //! Sign a message: the flow and the rules that come before the key (`main`'s
 //! `Session::sign_message`, `screens/message.rs`, `state.rs`'s `message_*`).
 //!
-//! The signing itself is not here: the session owner has no change that signs a message (rule
-//! A35: a feature builds no signing job). `SignOwn::Sign` runs every refusal and ends at
-//! `SignRefusal::Unavailable`.
+//! The flow runs every refusal that comes before the key, then sends the session owner a
+//! `SignMessage` (rule A35: a feature builds no signing job) with a ticket of its own, takes
+//! only the answer carrying the live ticket, and shows a signature only once it verifies for
+//! the receive address asked for and the message written. While the owner signs, every press
+//! but Back and Cancel is refused (rule A26).
 
 use faraday_kernel::session::{MessageAt, MessageRefusal, SignMessage, WaitingItem, WalletView};
 use faraday_kernel::{
@@ -14,6 +16,7 @@ use faraday_port::Text;
 use faraday_psbt::message::{Error, Format as Standard, Signed, verify};
 use faraday_text::secret::SecretText;
 use faraday_text_field::Rules;
+use faraday_text_field::visible::visible;
 
 use crate::Out;
 use crate::check::Why;
@@ -68,6 +71,11 @@ pub enum SignRefusal {
     NoSuchWallet,
     /// A wallet that is not a plain single key (`message_single_key_only`).
     NotSingleKey,
+    /// The session owner refused a wallet that is not single-key (`wallet_messages_are`).
+    MessagesAre,
+    /// The session owner is signing: a press that would change the request is refused
+    /// (`messages_signing_waits`).
+    Waiting,
     /// A single-key wallet whose key is not loaded here (`message_key_not_held`).
     KeyNotHeld,
     /// Its key waits for its backup (`message_waits_backup`).
@@ -138,7 +146,7 @@ fn refusal_of(r: MessageRefusal) -> SignRefusal {
     match r {
         MessageRefusal::Held(fp) => SignRefusal::Held(fp.0),
         MessageRefusal::Gone => SignRefusal::NoSuchWallet,
-        MessageRefusal::NotSingle => SignRefusal::NotSingleKey,
+        MessageRefusal::NotSingle => SignRefusal::MessagesAre,
         MessageRefusal::NoFingerprint => SignRefusal::NoOrigin,
         MessageRefusal::NoOrigin | MessageRefusal::Index => SignRefusal::NoPath,
         MessageRefusal::NotLoaded(_) => SignRefusal::KeyNotLoaded,
@@ -180,6 +188,13 @@ pub struct SignFlow {
     /// The session owner is asked and has not answered.
     #[lock(public)]
     signing: bool,
+    /// The live ticket: taken anew at every edit and every ask; only its answer is taken.
+    #[lock(public)]
+    ticket: u32,
+    /// The message made visible (hidden and direction characters marked) for the Signature
+    /// card, worked out when the signature is taken; it is the message, so a lock empties it.
+    #[lock(typed)]
+    shown: SecretText,
     #[lock(public)]
     format: Format,
     #[lock(public)]
@@ -207,7 +222,8 @@ pub enum SignOwn {
     #[withheld]
     Field(faraday_text_field::Msg),
     /// The session owner's answer to the signing, its refusal worded here.
-    Signed(Result<Signature, SignRefusal>),
+    /// It carries the ticket of the ask it answers.
+    Signed(u32, Result<Signature, SignRefusal>),
     /// Scan the message.
     Scan,
     /// A format picked: moves on.
@@ -338,6 +354,8 @@ impl SignFlow {
             address: Text::default(),
             signed: None,
             signing: false,
+            ticket: 0,
+            shown: SecretText::new(),
             format: Format::Bip322,
             problem: None,
         }
@@ -365,6 +383,15 @@ impl SignFlow {
         self.problem = None;
         self.signed = None;
         self.signing = false;
+        self.shown.clear();
+        self.ticket = self.ticket.wrapping_add(1);
+    }
+
+    /// A flow begun anew keeps the ticket going, so an answer of the flow before is never live.
+    fn renew(&mut self) {
+        let ticket = self.ticket;
+        *self = SignFlow::new();
+        self.ticket = ticket.wrapping_add(1);
     }
 
     /// Asks the session owner to sign at the receive address chosen, and answers with the
@@ -376,6 +403,7 @@ impl SignFlow {
         self.signing = true;
         self.problem = None;
         self.signed = None;
+        self.ticket = self.ticket.wrapping_add(1);
         FlowFx::<SignFlow>::none().change(
             SignMessage {
                 at: MessageAt::Wallet {
@@ -385,8 +413,8 @@ impl SignFlow {
                 text: Text::of(self.field.secret().as_str()),
                 format: self.format.standard(),
             },
-            (),
-            |(), answer| FlowMsg::Own(SignOwn::Signed(answered(answer))),
+            self.ticket,
+            |ticket, answer| FlowMsg::Own(SignOwn::Signed(ticket, answered(answer))),
         )
     }
 
@@ -420,9 +448,9 @@ impl SignFlow {
 
     /// The session owner's answer: a signature is shown only once it verifies for the address it
     /// was asked for and the message. Costs a verification.
-    fn signed(&mut self, answer: Result<Signature, SignRefusal>, cx: &Ctx<'_>) {
-        // A change since the ask dropped the signature: the answer is of another message.
-        if !self.signing {
+    fn signed(&mut self, ticket: u32, answer: Result<Signature, SignRefusal>, cx: &Ctx<'_>) {
+        // Only the live ask's answer: a change or a later ask took another ticket.
+        if !self.signing || ticket != self.ticket {
             return;
         }
         self.signing = false;
@@ -431,6 +459,7 @@ impl SignFlow {
             Ok(made) => match self.verified(&made, cx) {
                 Ok(()) => {
                     self.problem = None;
+                    self.shown = SecretText::of(&visible(self.field.secret().as_str()));
                     self.signed = Some(made);
                 }
                 Err(why) => self.problem = Some(why),
@@ -502,6 +531,11 @@ impl SignFlow {
         self.signed.as_ref()
     }
 
+    /// The whole message with its hidden and direction characters marked, once signed.
+    pub fn shown(&self) -> &str {
+        self.shown.as_str()
+    }
+
     /// The receive address asked for; empty where there is none.
     pub fn address(&self) -> &Text {
         &self.address
@@ -542,9 +576,9 @@ impl StepFlow for SignFlow {
                 .wallet
                 .map(|_| SignAnswer::Wallet(self.named.duplicate())),
             SignStep::Text => (!self.field.is_empty()).then(|| {
-                SignAnswer::Written(Text::of(
+                SignAnswer::Written(Text::of(&visible(
                     self.field.secret().as_str().lines().next().unwrap_or(""),
-                ))
+                )))
             }),
             SignStep::Format => {
                 (self.done[s.index()] || self.at == s).then_some(SignAnswer::Format(self.format))
@@ -609,7 +643,7 @@ impl StepFlow for SignFlow {
         let none = FlowFx::<SignFlow>::none();
         match m {
             SignOwn::Begin { wallet, of_key } => {
-                *self = SignFlow::new();
+                self.renew();
                 self.of_key = of_key;
                 let chosen = wallet.filter(|id| offered_of(&cx.view, of_key).contains(id));
                 self.wallet = chosen.or_else(|| offered_of(&cx.view, of_key).first().copied());
@@ -645,7 +679,7 @@ impl StepFlow for SignFlow {
                 self.drop_signature();
             }
             SignOwn::Field(m) => return self.typed(m, cx),
-            SignOwn::Signed(answer) => self.signed(answer, cx),
+            SignOwn::Signed(ticket, answer) => self.signed(ticket, answer, cx),
             SignOwn::Scan => return none.out(Out::Scan(ScanFor::Message)),
             SignOwn::Format(format) => {
                 self.format = format;
@@ -656,7 +690,7 @@ impl StepFlow for SignFlow {
             SignOwn::Sign => return self.ask(),
             SignOwn::Another => {
                 let of_key = self.of_key;
-                *self = SignFlow::new();
+                self.renew();
                 self.of_key = of_key;
                 self.wallet = offered_of(&cx.view, of_key).first().copied();
                 self.name_wallet(&cx.view);
@@ -672,6 +706,10 @@ impl StepFlow for SignFlow {
     }
 
     fn refuses(&self, m: &SignOwn, view: &View<'_>) -> Option<SignRefusal> {
+        // While the session owner signs, only its answer and a new beginning are taken.
+        if self.signing && !matches!(m, SignOwn::Signed(..) | SignOwn::Begin { .. }) {
+            return Some(SignRefusal::Waiting);
+        }
         match m {
             SignOwn::Wallet(id) => pick(view, *id),
             SignOwn::Format(f) => (!self.allows(view, *f)).then_some(SignRefusal::FormatNotAllowed),
@@ -691,7 +729,7 @@ impl StepFlow for SignFlow {
             | SignOwn::Index(_)
             | SignOwn::Message(_)
             | SignOwn::Field(_)
-            | SignOwn::Signed(_)
+            | SignOwn::Signed(..)
             | SignOwn::Scan
             | SignOwn::Another => None,
         }

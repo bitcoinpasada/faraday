@@ -2,9 +2,12 @@
 //! Section 09 §4.4 and §4.6, §4.7: the feature's shape.
 //!
 //! Two step flows in one feature: Sign a message (`sign`) and Check a signed message (`check`).
-//! The signing itself is not built: the session owner has no change that signs a message, and a
-//! feature never builds a signing job or a view of the session's keys (rule A35), so Sign a
-//! message ends at the refusal that says so, after every rule that comes before the key.
+//! Sign a message runs every refusal that comes before the key, then asks the session owner to
+//! sign (a feature builds no signing job, rule A35), takes only the answer of the live ask, and
+//! shows a signature only once it verifies for the receive address asked for and the message
+//! written. Check a signed message parses a text, judges its signature and looks for its address
+//! among the loaded wallets. Both draw the signed text with its hidden characters marked. The
+//! composite does not yet route `Msg::Messages` to the feature.
 
 #![cfg_attr(
     not(test),

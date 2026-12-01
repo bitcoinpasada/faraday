@@ -53,6 +53,8 @@ pub struct Found {
 pub struct Report {
     pub address: Text,
     pub message: Text,
+    /// The message with its hidden and direction characters marked, as it is drawn.
+    pub shown: Text,
     pub verdict: Verdict,
     pub found: Option<Found>,
 }
@@ -96,6 +98,7 @@ fn check_message(cx: &Ctx<'_>, text: &str) -> Option<Report> {
     });
     Some(Report {
         address: signed.address,
+        shown: Text::of(&faraday_text_field::visible::visible(&signed.message)),
         message: signed.message,
         verdict,
         found,
