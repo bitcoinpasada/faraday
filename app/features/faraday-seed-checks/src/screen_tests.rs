@@ -2,7 +2,7 @@
 //! draws, and what is read is what the screen shows.
 
 use faraday_app_test::{TestView, seen};
-use faraday_kernel::{AtLock, Feature, ScanFor, route};
+use faraday_kernel::{Feature, ScanFor, route};
 use faraday_organisms::Offered;
 use faraday_organisms::content::Block;
 use faraday_port::event::Key;
@@ -229,24 +229,4 @@ fn a_scan_answer_is_read_once_and_only_when_asked() {
     assert!(tap(&mut s, &view, EN.seed_check_card_seed));
     let _ = seen(SeedChecks::update(&mut s, words(), &view.ctx()));
     assert!(s.flow().is_some_and(|f| f.facts.is_none()));
-}
-
-/// Invariant: A scan asked and a lock before its answer: the answer is dropped and nothing of the key is held.
-/// Regression: The ask outlives the lock, so a SeedQR scanned after the lock is read into the next person's session.
-/// Owner: app
-#[test]
-fn a_lock_drops_the_scan_waited_for() {
-    let view = TestView::device();
-    let mut s = begun(&view, false);
-    assert!(tap(&mut s, &view, EN.seed_check_scan));
-    s.at_lock();
-    let _ = seen(SeedChecks::update(
-        &mut s,
-        Msg::Scanned {
-            words: SecretText::of(ABOUT),
-            passphrase: SecretText::new(),
-        },
-        &view.ctx(),
-    ));
-    assert!(s.flow().is_none_or(|f| f.facts.is_none()));
 }

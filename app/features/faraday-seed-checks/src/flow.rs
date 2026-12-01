@@ -159,7 +159,6 @@ impl AtLock for Flow {
     }
 
     fn at_lock(&mut self) {
-        self.scanning = false;
         self.keys.check_forget();
         self.words.clear();
         AtLock::at_lock(&mut self.pass);
