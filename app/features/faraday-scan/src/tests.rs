@@ -693,7 +693,7 @@ fn signed_message() -> String {
     )
 }
 
-/// Invariant: Check a message's scan hands up a signed message with its white space and plain text as they were read, and names every secret kind as `main` did; a code of another kind is carded.
+/// Invariant: Check a message's scan hands up a signed message with its white space and plain text as they were read, and names every secret kind; a code of another kind is carded.
 /// Regression: Check a message shares Sign a message's scan, which cards a signed message with a way the device drops, or hands a secret up as the message.
 /// Owner: app
 #[test]

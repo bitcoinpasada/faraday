@@ -232,7 +232,7 @@ pub fn asked(ask: ScanFor, kind: Kind) -> bool {
         ScanFor::Sweep => matches!(kind, Kind::Wif | Kind::Psbt),
         // Sign a message takes plain text alone (`main`'s `message_scanned`); Check a message
         // takes a signed message and plain text (`main`'s Files scan, which carded it with the
-        // Check way).
+        // Check way) and names every secret, where `main`'s Home scan routed one to its form.
         ScanFor::Message => kind == Kind::Text,
         ScanFor::CheckMessage => matches!(kind, Kind::Message | Kind::Text),
         // A vault's setup code scan takes a TOTP code and vault entries; the paperkey scan
