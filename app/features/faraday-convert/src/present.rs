@@ -91,7 +91,7 @@ fn restores_in(s: &'static Strings, t: Target) -> &'static str {
 }
 
 /// What the value is called above it.
-fn secret_name(s: &'static Strings, t: Target) -> &'static str {
+pub(crate) fn secret_name(s: &'static Strings, t: Target) -> &'static str {
     match t {
         Target::SeedHex => s.convert_secret_seed,
         Target::Xprv => s.convert_secret_xprv,
@@ -632,14 +632,22 @@ impl Convert {
             blocks.push(fact(s.convert_set_old, Text::of(s.convert_set_old_value)));
         }
         blocks.extend(self.check_blocks(view, s));
+        let mut actions = Vec::new();
         if self.checkable {
-            blocks.push(Block::Buttons(vec![self.button(
+            actions.push(self.button(
                 view,
                 Shown::plain(s.convert_check),
                 Style::Tonal,
                 Press::Check,
-            )]));
+            ));
         }
+        actions.push(self.button(
+            view,
+            Shown::plain(self.save_label(s)),
+            Style::Filled,
+            Press::Save,
+        ));
+        blocks.push(Block::Buttons(actions));
         blocks
     }
 
@@ -1002,14 +1010,22 @@ impl Convert {
             ));
         }
         blocks.extend(self.check_blocks(view, s));
+        let mut actions = Vec::new();
         if self.checkable {
-            blocks.push(Block::Buttons(vec![self.button(
+            actions.push(self.button(
                 view,
                 Shown::plain(s.convert_check),
                 Style::Tonal,
                 Press::Check,
-            )]));
+            ));
         }
+        actions.push(self.button(
+            view,
+            Shown::plain(self.save_label(s)),
+            Style::Filled,
+            Press::Save,
+        ));
+        blocks.push(Block::Buttons(actions));
         blocks
     }
 }

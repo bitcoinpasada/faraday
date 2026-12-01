@@ -73,6 +73,9 @@ pub enum Out {
     Camera(bool),
     Reveal(Gate),
     Sample(SampleAsk),
+    /// A secret Convert made, offered to the Secret out sheet. Withheld: it is the secret.
+    #[withheld]
+    Secret(Box<faraday_kernel::SecretOut>),
 }
 
 /// What a press on a child's page sends.
