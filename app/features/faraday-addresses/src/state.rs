@@ -56,21 +56,6 @@ impl State {
         &mut self.field
     }
 
-    /// What the page draws of the text: the field's window round the caret, and the caret and the
-    /// selection in it, as the part worked them out when the field last changed.
-    pub(crate) fn drawn(&self) -> (&str, faraday_organisms::FieldEdit) {
-        let r = self.field.read(0);
-        let e = r.window_edit();
-        (
-            r.window(),
-            faraday_organisms::FieldEdit {
-                first: r.first(),
-                caret: e.caret,
-                anchor: e.anchor,
-            },
-        )
-    }
-
     pub(crate) fn refusal(&self) -> Option<Why> {
         self.refusal
     }

@@ -11,8 +11,8 @@ use faraday_text::Text;
 use faraday_text::secret::SecretText;
 use faraday_text_field::{Last, Msg as FieldMsg};
 
-use crate::list::{Outcome, listed};
 use crate::accounts::unmade;
+use crate::list::{Outcome, listed};
 use crate::look::{LOOK, Look};
 use crate::read::{address_read, pasted_secret};
 use crate::{Addresses, FIELD_MAX, FILE_MAX, Msg, Out, Press, State, Stepped, Why};

@@ -342,11 +342,7 @@ fn a_loaded_keys_standard_account_is_found() {
     assert!(found.is_some_and(|f| f.account && !f.change && f.index == 0));
     assert!(!state.load_first());
     // An address of no account is a miss, not an error.
-    let _ = pasted(
-        &mut state,
-        &view,
-        "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa",
-    );
+    let _ = pasted(&mut state, &view, "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa");
     assert!(state.look().is_some_and(|l| l.found().is_none()));
 }
 
@@ -390,7 +386,11 @@ fn the_looks_drawn_are_the_ones_that_can_be_pressed_and_a_find_ends_them() {
     }
     let (presses, card) = drawn(&view, &state);
     assert!(card.is_some_and(|(found, head)| found && head.starts_with("Found in ")));
-    assert!(!presses.iter().any(|p| matches!(p, Press::LookTo(_) | Press::Stop)));
+    assert!(
+        !presses
+            .iter()
+            .any(|p| matches!(p, Press::LookTo(_) | Press::Stop))
+    );
 }
 
 /// Invariant: A find in a loaded key's standard account says it is the key's account, and a file's text files are drawn to choose from while the field is empty, each pressing to read that file.

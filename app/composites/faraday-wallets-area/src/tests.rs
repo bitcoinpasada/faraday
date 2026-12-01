@@ -1021,7 +1021,10 @@ fn a_message_and_a_scan_reach_check_an_address() {
     let paste = |text: &str| Msg::Addresses(faraday_addresses::Msg::Pasted(SecretText::of(text)));
     let _ = Wallets::update(&mut state, paste("hello"), &cx);
     assert_eq!(check_field(&view, &state), ("hello".to_owned(), true));
-    let ask = Msg::Asked(Ask::Scan(Asker::Addresses, faraday_kernel::ScanFor::Address));
+    let ask = Msg::Asked(Ask::Scan(
+        Asker::Addresses,
+        faraday_kernel::ScanFor::Address,
+    ));
     let _ = Wallets::update(&mut state, ask, &cx);
     let _ = Wallets::update(&mut state, Msg::Scanned(SecretText::of("scanned")), &cx);
     assert_eq!(check_field(&view, &state), ("scanned".to_owned(), true));

@@ -1,7 +1,7 @@
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_strings::Strings;
 use faraday_present::Present;
+use faraday_strings::Strings;
 use faraday_text::{Text, text};
 
 use crate::list::Outcome;
@@ -123,7 +123,10 @@ fn searched(s: &Strings, look: &Look) -> Text {
             &[wallets.as_str(), accounts.as_str()],
         ),
     };
-    Text::fill(s.address_check_searched_value, &[looked.as_str(), of.as_str()])
+    Text::fill(
+        s.address_check_searched_value,
+        &[looked.as_str(), of.as_str()],
+    )
 }
 
 fn found_card(s: &Strings, look: &Look, f: &Found) -> Card {
@@ -136,7 +139,11 @@ fn found_card(s: &Strings, look: &Look, f: &Found) -> Card {
         &[Text::num(u64::from(f.index)).as_str()],
     );
     let mut facts = vec![
-        fact(s.address_check_address, grouped(look.address.as_str()), true),
+        fact(
+            s.address_check_address,
+            grouped(look.address.as_str()),
+            true,
+        ),
         fact(s.address_check_place, place, false),
     ];
     let head = if f.account {
@@ -148,7 +155,11 @@ fn found_card(s: &Strings, look: &Look, f: &Found) -> Card {
             ),
             false,
         ));
-        let lines = f.keys.iter().map(|(fp, path)| key_line(s, fp, path)).collect();
+        let lines = f
+            .keys
+            .iter()
+            .map(|(fp, path)| key_line(s, fp, path))
+            .collect();
         facts.push(Fact {
             label: s.address_check_path,
             lines,
@@ -164,7 +175,11 @@ fn found_card(s: &Strings, look: &Look, f: &Found) -> Card {
             None => Text::of(s.sidebar_single_key),
         };
         facts.push(fact(s.address_check_wallet, shape, false));
-        let lines: Vec<Text> = f.keys.iter().map(|(fp, path)| key_line(s, fp, path)).collect();
+        let lines: Vec<Text> = f
+            .keys
+            .iter()
+            .map(|(fp, path)| key_line(s, fp, path))
+            .collect();
         facts.push(Fact {
             label: if lines.len() == 1 {
                 s.address_check_path
@@ -224,7 +239,11 @@ fn card(s: &Strings, look: &Look) -> Card {
         found: false,
         head: Text::of(s.address_check_missed),
         facts: vec![
-            fact(s.address_check_address, grouped(look.address.as_str()), true),
+            fact(
+                s.address_check_address,
+                grouped(look.address.as_str()),
+                true,
+            ),
             fact(s.address_check_searched, value, false),
         ],
         looks,
@@ -252,15 +271,16 @@ impl Present for Addresses {
 
     fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
         let s = show.strings();
-        let (typed, edit) = state.drawn();
+        let (typed, edit) = crate::drawn::drawn(state);
         let shown = state.list().and_then(|l| l.shown);
         let open_look = match shown {
-            Some(i) => state.list().and_then(|l| l.rows.get(i)).and_then(|r| {
-                match &r.outcome {
+            Some(i) => state
+                .list()
+                .and_then(|l| l.rows.get(i))
+                .and_then(|r| match &r.outcome {
                     Outcome::Checked(look) => Some(&**look),
                     Outcome::Unread(_) => None,
-                }
-            }),
+                }),
             None => state.look(),
         };
         let nothing = state.field().is_empty() && state.list().is_none() && state.look().is_none();

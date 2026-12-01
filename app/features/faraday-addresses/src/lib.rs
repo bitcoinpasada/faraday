@@ -5,13 +5,10 @@
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
-
-#![expect(
-    dead_code,
-    reason = "Explore reads the path helpers once it is built"
-)]
+#![expect(dead_code, reason = "Explore reads the path helpers once it is built")]
 
 mod accounts;
+mod drawn;
 mod list;
 mod look;
 mod model;

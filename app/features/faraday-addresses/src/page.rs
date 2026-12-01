@@ -12,7 +12,11 @@ use faraday_templates::screen::page_room;
 use crate::model::{Card, List};
 use crate::{Addresses, Model, Press};
 
-fn button<'s>(label: impl Into<PlainRef<'s>>, style: Style, press: Press) -> ButtonModel<'s, Press> {
+fn button<'s>(
+    label: impl Into<PlainRef<'s>>,
+    style: Style,
+    press: Press,
+) -> ButtonModel<'s, Press> {
     ButtonModel {
         label: Shown::plain(label),
         style,
