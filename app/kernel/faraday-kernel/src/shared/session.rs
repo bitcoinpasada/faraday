@@ -1010,6 +1010,76 @@ pub enum ShareRefusal {
     Refused(Text),
 }
 
+/// Load key record `record` of open vault `vault` into the session as a key, with the passphrase
+/// the record stores, as the vault's own Load does (Convert's vault key as its source). `fingerprint`
+/// is the one the record showed when it was chosen: a key of another fingerprint is not loaded. The
+/// vault stays open and unchanged. The owner builds the job over the vault's record (A35) and adds
+/// the key as `AddLoaded` does, so the keys' own refusals stand (a stick, Practice, the network, a
+/// key already held); the answer is the key's fingerprint. A moving session and a lock answer the
+/// one out [`VaultKeyRefusal::Stopped`] and its late result is dropped.
+pub struct LoadVaultKey {
+    pub vault: faraday_keys::vault::VaultId,
+    pub record: usize,
+    pub fingerprint: Fingerprint,
+}
+
+/// Why a [`LoadVaultKey`] loaded nothing.
+pub enum VaultKeyRefusal {
+    /// A moving session takes no key.
+    Moving,
+    /// A lock came first.
+    Stopped,
+    /// The vault is not open, the record is not a key with words or a seed, or it is a key of
+    /// another fingerprint than the one chosen.
+    Gone,
+    /// The self-test has not passed: a vault's keys load once it has.
+    SelfTest,
+    /// The keys' own refusal: a stick attached, Practice, another network, a key already held.
+    Keys(Refusal),
+}
+
+/// Record the set Convert made of a held key's seed on that key, once the set is saved (a Seed
+/// XOR set, a SLIP-39 set, or the SLIP-39 set Rotate made of the one typed in): public facts
+/// only, never a part or a share. The key is the one with fingerprint `key` (the first held, as
+/// `main`'s record found it). A key keeps one set of a kind: the first stays, and a second is
+/// refused, except a rotated set, which replaces the recorded set it rotated
+/// (`docs/decisions/F293.md`).
+pub struct RecordSet {
+    pub key: Fingerprint,
+    pub made: SetMade,
+}
+
+/// The public facts of a whole set Convert made (`faraday-convert`'s `facts_of` works them out).
+pub enum SetMade {
+    /// A Seed XOR set: each part's master fingerprint.
+    Xor(faraday_vault::xor::XorFacts),
+    /// A SLIP-39 set: identifier, exponent, thresholds, and each group's size and members made.
+    Slip39(faraday_vault::slip39::Slip39Facts),
+    /// A SLIP-39 set Rotate made of the set typed in (`old`): it replaces the facts of the held
+    /// key whose recorded set is that set. The key named in [`RecordSet`] is not used.
+    Slip39Rotated {
+        old: Box<faraday_keys::slip39_set::SetFacts>,
+        new: faraday_vault::slip39::Slip39Facts,
+    },
+}
+
+/// Why a [`RecordSet`] recorded nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RecordRefusal {
+    /// A moving session records nothing.
+    Moving,
+    /// No key with that fingerprint is held (a lock or a removal came first), or, for a rotated
+    /// set, no held key records the set rotated.
+    NotHeld,
+    /// The key has a set of that kind recorded already.
+    Kept,
+    /// The facts are more than the vault's layout can hold.
+    Unsound,
+    /// A rotated set that kept its identifier: its new shares would combine with the old, and a
+    /// plan would read both as one set.
+    SameIdentifier,
+}
+
 pub enum Change {
     AddKey(AddKey),
     AddFound(AddFound),
@@ -1057,6 +1127,8 @@ pub enum Change {
     HoldShare(HoldShare),
     ForgetSet(ForgetSet),
     KeepPublished(KeepPublished),
+    LoadVaultKey(LoadVaultKey),
+    RecordSet(RecordSet),
 }
 
 #[expect(
@@ -1110,6 +1182,8 @@ pub enum Done {
     HoldShare(Result<(), ShareRefusal>),
     ForgetSet(()),
     KeepPublished(()),
+    LoadVaultKey(Result<Fingerprint, VaultKeyRefusal>),
+    RecordSet(Result<(), RecordRefusal>),
 }
 
 change!(Session, AddKey => Result<KeyId, Refusal>, Err(Refusal::NoSuchFile));
@@ -1161,3 +1235,5 @@ change!(Session, StopAezeed => (), ());
 change!(Session, ForgetAezeed => (), ());
 change!(Session, HoldShare => Result<(), ShareRefusal>, Err(ShareRefusal::Moving));
 change!(Session, ForgetSet => (), ());
+change!(Session, LoadVaultKey => Result<Fingerprint, VaultKeyRefusal>, Err(VaultKeyRefusal::Stopped));
+change!(Session, RecordSet => Result<(), RecordRefusal>, Err(RecordRefusal::Moving));

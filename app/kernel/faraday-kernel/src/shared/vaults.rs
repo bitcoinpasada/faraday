@@ -68,6 +68,13 @@ pub trait Read {
     fn kept_in(&self) -> &[KeptIn] {
         &[]
     }
+    /// Each open vault's name and the key records it keeps, with the fingerprint each loads
+    /// as (a passphrase kept alone in an open vault applied), as read when a vault or the
+    /// session changed (never worked out while drawing). Public values only. Empty outside the
+    /// vault owner.
+    fn vault_keys(&self) -> &[VaultKeys] {
+        &[]
+    }
     /// The nonce history (03 §7.5): an owned copy whose maps are shared, so a job takes it.
     /// `Off` outside the vault owner and with no vault open.
     fn nonces(&self) -> Nonces {
@@ -119,6 +126,25 @@ impl LockBlock {
     pub fn loses(&self) -> bool {
         self.short.is_none() && self.moved.is_none()
     }
+}
+
+/// An open vault's shown name and the key records it keeps, as the vault owner read them at the
+/// vault's `version`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VaultKeys {
+    pub vault: VaultId,
+    /// The store's version of the vault the keys were read at.
+    pub version: u64,
+    /// The name the vault shows: its label, else the file it was opened from.
+    pub name: Text,
+    pub keys: Vec<VaultKey>,
+}
+
+/// A key record of an open vault and the fingerprint it loads as.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VaultKey {
+    pub record: usize,
+    pub fingerprint: faraday_bip::keys::Fingerprint,
 }
 
 /// What an open vault holds a copy of.
@@ -434,6 +460,9 @@ pub enum Changed {
     Edited(VaultId),
     /// The nonce history's generation moved (03 §7.5).
     Nonces,
+    /// The vault owner's read of the vault's key records landed (`Read::vault_keys`): nothing in
+    /// the vault changed, so no owner that acts on `Edited` acts on it.
+    Keys(VaultId),
 }
 
 change!(Vaults, Put => Result<(), PutRefusal>, Err(PutRefusal::NoVault));

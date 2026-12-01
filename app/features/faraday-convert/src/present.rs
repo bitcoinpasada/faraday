@@ -14,7 +14,7 @@ use faraday_text::{Text, text};
 use crate::set::{self, SetAct};
 use crate::target::{NotOffered, ROWS, Slip, What};
 use crate::value::place_in;
-use crate::{Answer, Convert, NoAezeed, Own, Press, Refusal, Said, Step, Target};
+use crate::{Answer, Convert, NoAezeed, NoVaultKey, Own, Press, Refusal, Said, Step, Target};
 
 type Pressing = FlowPress<Step, Press>;
 
@@ -165,7 +165,31 @@ impl Worded for Said {
             Said::Share(why) => {
                 Line::Filled(Text::fill(show.strings().convert_set_not_added, &[why]))
             }
+            Said::VaultKeyLoaded { fingerprint, vault } => Line::Filled(Text::fill(
+                show.strings().vaults_loaded_note,
+                &[&Text::formatted(format_args!("{fingerprint}")), vault],
+            )),
+            Said::VaultKey(why) => Line::Filled(vault_key_words(show.strings(), why)),
         }
+    }
+}
+
+/// What a vault key not loaded says, in the words the vault's own Load uses.
+fn vault_key_words(s: &'static Strings, why: &NoVaultKey) -> Text {
+    match why {
+        NoVaultKey::Stick(noun) => Text::fill(s.stick_keys_keys_load, &[noun]),
+        NoVaultKey::SelfTest => Text::of(s.vault_load_after_selftest),
+        NoVaultKey::Gone => Text::of(s.convert_vault_key_gone),
+        NoVaultKey::Network(offered, loaded) => Text::fill(
+            s.wallet_is_not_the_network,
+            &[
+                faraday_strings::network_name(*offered),
+                faraday_strings::network_name(*loaded),
+            ],
+        ),
+        NoVaultKey::NotAllowed(t) => Text::fill(s.wallet_is_not_a_key, &[t]),
+        NoVaultKey::Words(t) => Text::fill(s.wallet_not_a_valid, &[t]),
+        NoVaultKey::Other => Text::of(s.convert_vault_key_not_loaded),
     }
 }
 
@@ -284,6 +308,19 @@ impl Convert {
                 tip: None,
             })
             .collect();
+        // The keys the open vaults keep and the session does not hold: pressed, they load.
+        for row in &self.vault_keys {
+            if keys.all().any(|k| k.fingerprint == row.fingerprint) {
+                continue;
+            }
+            rows.push(OptionRow {
+                name: Shown::made(row.line.clone()),
+                line: Shown::made(Text::fill(s.convert_from_vault, &[&row.vault_name])),
+                on: false,
+                press: FlowPress::Own(Press::VaultKey(row.fingerprint)),
+                tip: None,
+            });
+        }
         // The aezeed the session holds for this flow is not a key: its row opens To.
         if let Some((_, info)) = self.source(keys).filter(|_| self.aezeed) {
             rows.push(OptionRow {

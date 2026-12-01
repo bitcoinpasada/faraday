@@ -6,6 +6,7 @@ use crate::set::SetState;
 use crate::target::Target;
 use crate::update::Step;
 use crate::value::{Eye, Typed, Value};
+use crate::vault_key::VaultKeyRow;
 
 /// Why a press gave no value: the line in its place.
 #[derive(Public, Copy, PartialEq, Eq)]
@@ -101,6 +102,13 @@ pub struct Convert {
     /// The draws Rotate has asked again because the set's identifier came up.
     #[lock(public)]
     pub(crate) tries: u8,
+    /// The key records of the open vaults whose key the session does not hold, worked out when
+    /// the flow opened and when a vault changed.
+    #[lock(public)]
+    pub(crate) vault_keys: Vec<VaultKeyRow>,
+    /// The session's answer to the vault key asked to load.
+    #[lock(session)]
+    pub(crate) loading: Waiting,
 }
 
 /// The state of the flow: the kernel's part and the flow's own.
@@ -140,6 +148,8 @@ impl Convert {
             owed_set: false,
             sharing: Waiting::default(),
             tries: 0,
+            vault_keys: Vec::new(),
+            loading: Waiting::default(),
         }
     }
 

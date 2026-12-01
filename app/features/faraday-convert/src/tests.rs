@@ -450,10 +450,10 @@ fn the_from_and_to_cards_draw_only_what_the_key_allows() {
 }
 
 /// Invariant: A codex32 split is not offered: Settings draws no threshold or count, and a replayed press on either is refused.
-/// Regression: The port splits a codex32 set without the identifiers other sets on the device carry, which `main` passed, so it may repeat one.
+/// Regression: The threshold and count are offered with no stepper drawn for them, so a press the card does not show is taken.
 /// Owner: app
 #[test]
-fn a_codex32_split_is_not_offered_without_the_identifiers_in_use() {
+fn the_codex32_split_steppers_are_not_offered() {
     let v = view(&[TWELVE]);
     let mut c = Convert::new(None);
     // A key made of words has no 16 or 32 byte seed, so the card is put at Settings as the press
@@ -601,7 +601,7 @@ mod aezeed {
         clippy::disallowed_methods,
         reason = "A35: the session owner builds this job; the test holds the source it would hold, to convert from it"
     )]
-    fn held_keys() -> Keys {
+    pub(super) fn held_keys() -> Keys {
         let mut keys = Keys::on(Network::Testnet);
         let mut idx = [0u16; 24];
         for (slot, w) in idx.iter_mut().zip(LND.split_whitespace()) {
@@ -703,6 +703,7 @@ mod aezeed {
             n: 1,
             slip_t: 1,
             slip: &[(2, 3)],
+            taken: &[],
         };
         let hex = convert(&keys, c, at, Target::SeedHex, &shape, &[]).ok();
         let shown = hex.and_then(|v| v.display(&[], 0, &crate::value::WORDS));
@@ -809,6 +810,7 @@ mod aezeed {
             n: 1,
             slip_t: 1,
             slip: &[(2, 3)],
+            taken: &[],
         };
         let need = crate::make::need(
             ctx.view.session.keys(),
@@ -1105,5 +1107,350 @@ mod slip39_set {
         let _ = StepFlow::notice(&mut c, &gone, &none.ctx());
         assert!(c.set.is_none() && !c.holds_value());
         assert!(forgets(&mut left(&mut c)));
+    }
+}
+
+mod vault_key {
+    use super::*;
+    use faraday_app_test::test_compute;
+    use faraday_kernel::session::{Change, LoadVaultKey, VaultKeyRefusal};
+    use faraday_kernel::{AnyChange, Carried, ChangeFor};
+    use faraday_keys::vault::{OpenVaults, VaultId};
+
+    type Ask = ChangeFor<FlowMsg<Step, Own>>;
+
+    /// The open vaults a test gives the view, and what the vault owner read of their keys.
+    struct Shelf(OpenVaults, Vec<faraday_kernel::vaults::VaultKeys>);
+
+    impl faraday_kernel::vaults::Read for Shelf {
+        fn open(&self) -> &OpenVaults {
+            &self.0
+        }
+        fn vault_keys(&self) -> &[faraday_kernel::vaults::VaultKeys] {
+            &self.1
+        }
+        fn current(&self) -> Option<VaultId> {
+            None
+        }
+        fn edits(&self) -> faraday_kernel::Edits {
+            faraday_kernel::Edits::NONE
+        }
+    }
+
+    /// A vault open with the key of `ABOUT` kept, labelled "Cold".
+    fn kept() -> (OpenVaults, VaultId) {
+        kept_labelled(b"Cold")
+    }
+
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "A35: the vaults' owner opens a vault; the test opens one to read its key records"
+    )]
+    /// A vault open with the key of `ABOUT` kept, with the label given.
+    fn kept_labelled(label: &[u8]) -> (OpenVaults, VaultId) {
+        use faraday_crypto::Zeroizing;
+        use faraday_keys::job::StretchJob;
+        use faraday_keys::vault::SEAL_RANDOM_LEN;
+        use faraday_text::secret::SecretText;
+        use faraday_vault::records::{field, kind, words_payload};
+        use faraday_vault::{Cost, Record};
+        let c = test_compute();
+        let made = StretchJob::make(
+            [7; 16],
+            faraday_text::Text::of("t"),
+            Cost {
+                memory_kib: 64 * 1024,
+                passes: 3,
+                lanes: faraday_vault::file::LANES,
+            },
+            SecretText::of("abc"),
+            Zeroizing::new([9; SEAL_RANDOM_LEN]),
+            None,
+        )
+        .run(c)
+        .into_made()
+        .unwrap_or_default();
+        let mut store = OpenVaults::default();
+        let Ok((id, _)) = store.adopt(StretchJob::open(made, SecretText::of("abc")).run(c)) else {
+            panic!("the vault file opens")
+        };
+        let Ok(m) = faraday_keys::words::parse(c, faraday_bip::bip39::Language::English, ABOUT)
+        else {
+            panic!("the words parse")
+        };
+        store.insert(
+            id,
+            Record::new(kind::KEY)
+                .with(field::KEY, &words_payload(&m))
+                .with(field::KEY_LABEL, label),
+        );
+        (store, id)
+    }
+
+    /// The shelf the vault owner would read for `store`: its one key, named "Vault A".
+    fn shelf(store: OpenVaults, id: VaultId) -> Shelf {
+        let read = faraday_kernel::vaults::VaultKeys {
+            vault: id,
+            version: store.version(id),
+            name: faraday_text::Text::of("Vault A"),
+            keys: vec![faraday_kernel::vaults::VaultKey {
+                record: store
+                    .records(id)
+                    .of(faraday_vault::records::kind::KEY)
+                    .map(|(i, _)| i)
+                    .next()
+                    .unwrap_or_default(),
+                fingerprint: about(),
+            }],
+        };
+        Shelf(store, vec![read])
+    }
+
+    fn about() -> Fingerprint {
+        let mut keys = faraday_keys::Keys::on(Network::Mainnet);
+        keys.add_words(test_compute(), ABOUT, "", None)
+            .expect("the words make a key")
+    }
+
+    fn with_vault() -> TestView {
+        let (store, id) = kept();
+        TestView::device()
+            .with_selftest_passed()
+            .with_vaults(Box::new(shelf(store, id)))
+    }
+
+    fn opened_flow(v: &TestView) -> Convert {
+        StepFlow::start(&mut Carried::empty(), &v.ctx()).0
+    }
+
+    fn ask(c: &mut Convert, v: &TestView) -> Ask {
+        let mut fx = press(c, v, Press::VaultKey(about()));
+        assert_eq!(fx.changes.len(), 1);
+        fx.changes.remove(0)
+    }
+
+    fn answered(
+        c: &mut Convert,
+        v: &TestView,
+        ask: Ask,
+        answer: Result<Fingerprint, VaultKeyRefusal>,
+    ) -> Seen {
+        let msg = done(ask, Answer::Session(Done::LoadVaultKey(answer)));
+        seen(StepFlow::own(c, own_of(msg), &v.ctx()))
+    }
+
+    /// Invariant: The key of an open vault is listed under From by its fingerprint and label and the name the vault owner gives the vault; pressing it asks the session to load that record, and the answer of the live ticket makes the loaded key the source and opens To with a note naming the fingerprint and that vault, while an older ticket's answer does nothing.
+    /// Regression: The row is lost, the press loads a record other than the one shown, or an answer asked before the last chooses a key.
+    /// Owner: app
+    #[test]
+    fn a_vault_key_is_asked_by_ticket_and_the_live_answer_opens_it_as_the_source() {
+        let v = with_vault();
+        let mut c = opened_flow(&v);
+        let fp = about();
+        assert_eq!(c.vault_keys.len(), 1);
+        assert_eq!(c.vault_keys[0].fingerprint, fp);
+        assert_eq!(c.vault_keys[0].line.as_str(), format!("{fp} \u{b7} Cold"));
+        assert_eq!(c.vault_keys[0].vault_name.as_str(), "Vault A");
+
+        let first = ask(&mut c, &v);
+        let (any, _) = faraday_app_test::changed(first);
+        let AnyChange::Session(Change::LoadVaultKey(LoadVaultKey {
+            vault,
+            record,
+            fingerprint,
+        })) = any
+        else {
+            panic!("the flow asks the session to load the key");
+        };
+        let (store, id) = kept();
+        assert_eq!(vault, id);
+        assert_eq!(
+            Some(record),
+            store
+                .records(id)
+                .of(faraday_vault::records::kind::KEY)
+                .map(|(i, _)| i)
+                .next()
+        );
+        assert_eq!(fingerprint, fp);
+
+        let old = ask(&mut c, &v);
+        let live = ask(&mut c, &v);
+        let loaded = with_vault().with_key(seed(ABOUT));
+        assert!(answered(&mut c, &loaded, old, Ok(fp)).notes.is_empty() && c.key.is_none());
+        let fx = answered(&mut c, &loaded, live, Ok(fp));
+        assert_eq!(fx.notes.len(), 1);
+        let said = loaded.showing(|_, show| fx.notes[0].words(show));
+        assert!(
+            matches!(&said, faraday_kernel::words::Line::Filled(t) if t.as_str() == format!("{fp} loaded from Vault A")),
+            "the note names the key and the vault"
+        );
+        assert_eq!((c.key, c.aezeed, c.at), (Some(fp), false, Step::To));
+        assert!(c.done[Step::From.index()]);
+    }
+
+    /// Invariant: A vault key the session refuses is a note and chooses nothing; a stick attached refuses the press itself, and a key that is not a row is not offered.
+    /// Regression: A refused load leaves the flow on a key it does not hold, or the press loads past a stick.
+    /// Owner: app
+    #[test]
+    fn a_refused_vault_key_chooses_nothing() {
+        let v = with_vault();
+        let mut c = opened_flow(&v);
+        let live = ask(&mut c, &v);
+        let fx = answered(&mut c, &v, live, Err(VaultKeyRefusal::SelfTest));
+        assert_eq!(fx.notes.len(), 1);
+        assert!(c.key.is_none() && c.at == Step::From);
+        let live = ask(&mut c, &v);
+        let fx = answered(&mut c, &v, live, Err(VaultKeyRefusal::Stopped));
+        assert!(fx.notes.is_empty() && c.key.is_none());
+
+        let own = Own::from(Press::VaultKey(about()));
+        assert!(StepFlow::refuses(&c, &own, &v.ctx().view).is_none());
+        let other = Own::from(Press::VaultKey(Fingerprint([9, 9, 9, 9])));
+        assert_eq!(
+            StepFlow::refuses(&c, &other, &v.ctx().view),
+            Some(Refusal::NotOffered)
+        );
+        let stuck = with_vault().with_stick_attached();
+        assert_eq!(
+            StepFlow::refuses(&c, &own, &stuck.ctx().view),
+            Some(Refusal::Stick)
+        );
+    }
+
+    /// Invariant: A key the session holds when Convert opens is still a vault row, kept in the rows for when it leaves the session; a key with no label is named "Seed".
+    /// Regression: A key held at open was left out of the rows when they were read, and a key with no label showed an empty name.
+    /// Owner: app
+    #[test]
+    fn a_held_vault_key_keeps_its_row_and_a_key_with_no_label_reads_seed() {
+        let (store, id) = kept();
+        let held = TestView::device()
+            .with_selftest_passed()
+            .with_key(seed(ABOUT))
+            .with_vaults(Box::new(shelf(store, id)));
+        let c = opened_flow(&held);
+        let fp = about();
+        assert_eq!(c.vault_keys.len(), 1);
+        let (store, id) = kept_labelled(b"");
+        let bare = TestView::device()
+            .with_selftest_passed()
+            .with_vaults(Box::new(shelf(store, id)));
+        let c = opened_flow(&bare);
+        assert_eq!(
+            c.vault_keys[0].line.as_str(),
+            format!("{fp} \u{b7} {}", faraday_strings::EN.vaults_seed)
+        );
+    }
+
+    /// Invariant: A vault whose key read lags an edit has no rows while Convert is open, and its rows are listed again when the vault owner tells that the read landed.
+    /// Regression: The rows of an edited vault were lost until another vault change, as the read's answer told no one.
+    /// Owner: app
+    #[test]
+    fn the_rows_of_an_edited_vault_return_when_its_read_lands() {
+        let (store, id) = kept();
+        let mut lagging = shelf(store, id);
+        lagging.1[0].version += 1;
+        let behind = TestView::device()
+            .with_selftest_passed()
+            .with_vaults(Box::new(lagging));
+        let mut c = opened_flow(&behind);
+        assert!(c.vault_keys.is_empty());
+        let landed = with_vault();
+        let told = Notice::Shared(&faraday_kernel::shared::Changed::Vaults(
+            faraday_kernel::vaults::Changed::Keys(id),
+        ));
+        let _ = StepFlow::notice(&mut c, &told, &landed.ctx());
+        assert_eq!(c.vault_keys.len(), 1);
+    }
+}
+
+mod set_facts {
+    use super::*;
+    use faraday_app_test::test_compute;
+    use faraday_bip::slip39::Share;
+    use faraday_kernel::session::SetMade;
+
+    const A: &str = "shadow pistol academic always adequate wildlife fancy gross oasis cylinder \
+        mustang wrist rescue view short owner flip making coding armed";
+    const B: &str = "shadow pistol academic acid actress prayer class unknown daughter sweater \
+        depict flip twice unkind craft early superior advocate guest smoking";
+
+    /// Invariant: The facts recorded of a saved Seed XOR set are each part's master fingerprint, and those of a SLIP-39 set its identifier, thresholds and the members made; another target or a part that does not parse gives none.
+    /// Regression: A set is recorded with the wrong fingerprints or members, or a set with a bad part is recorded.
+    /// Owner: app
+    #[test]
+    fn a_saved_sets_facts_are_its_public_header_and_fingerprints() {
+        let c = test_compute();
+        // The empty-passphrase master fingerprint of the all-"abandon ... about" words (BIP 39's
+        // best known sample).
+        match crate::facts_of(c, Target::SeedXor, &[ABOUT, ABOUT]) {
+            Some(SetMade::Xor(f)) => {
+                assert_eq!(f.parts, vec![[0x73, 0xc5, 0xda, 0x0a]; 2]);
+            }
+            _ => panic!("no Seed XOR facts"),
+        }
+        assert!(crate::facts_of(c, Target::SeedXor, &[ABOUT, "not words"]).is_none());
+        assert!(crate::facts_of(c, Target::Words, &[ABOUT]).is_none());
+        let (a, b) = (Share::parse(A).expect("a"), Share::parse(B).expect("b"));
+        match crate::facts_of(c, Target::SlipSet, &[A, B]) {
+            Some(SetMade::Slip39(f)) => {
+                assert_eq!(f.identifier, a.identifier());
+                assert_eq!(f.threshold, a.group_threshold());
+                assert_eq!(f.groups.len(), usize::from(a.group_count()));
+                let made = (1u16 << a.member_index()) | (1u16 << b.member_index());
+                assert_eq!(f.groups[0].made, made);
+                assert_eq!(f.groups[0].count, 2);
+            }
+            _ => panic!("no SLIP-39 facts"),
+        }
+        assert!(crate::facts_of(c, Target::SlipSet, &[A, "zzz"]).is_none());
+    }
+}
+
+mod taken_ids {
+    use super::*;
+    use crate::make::{Shape, convert};
+    use faraday_app_test::test_compute;
+    use faraday_keys::Keys;
+
+    /// The identifier of the set a split made: the four characters after `ms1` and the threshold.
+    fn identifier(made: crate::value::Value) -> String {
+        let shown = made.display(&[], 0, &crate::value::WORDS).expect("a set");
+        let at = shown.as_str().find("ms1").expect("a codex32 string");
+        shown.as_str()[at + 4..at + 8].to_string()
+    }
+
+    /// Invariant: A codex32 set Convert splits never takes an identifier another set on the device carries: with one taken the set made has another.
+    /// Regression: The split is passed no identifiers (the empty list) and so draws one a held set already has.
+    /// Owner: app
+    #[test]
+    fn a_split_never_draws_a_taken_identifier() {
+        let c = test_compute();
+        let keys = super::aezeed::held_keys();
+        let random = vec![5u8; faraday_keys::codex32_random_len(2)];
+        let split = |taken: &[[u8; 4]]| {
+            let shape = Shape {
+                parts: 2,
+                k: 2,
+                n: 3,
+                slip_t: 1,
+                slip: &[(2, 3)],
+                taken,
+            };
+            convert(
+                &keys,
+                c,
+                Keys::AEZEED_SOURCE,
+                Target::Codex32,
+                &shape,
+                &random,
+            )
+            .ok()
+            .map(identifier)
+        };
+        let first = split(&[]).expect("a set");
+        let bytes: [u8; 4] = first.as_bytes().try_into().expect("four characters");
+        let again = split(&[bytes]).expect("a set");
+        assert_ne!(first.to_ascii_lowercase(), again.to_ascii_lowercase());
     }
 }

@@ -5611,6 +5611,104 @@ fn the_inbox_finds_what_its_files_give_and_forgets_it_with_them() {
     assert!(after.wallets.is_empty() && after.seeds.is_empty() && after.xpubs.is_empty());
 }
 
+/// Invariant: A codex32 set short of its threshold is a line saying how many of how many strings the Inbox holds and no seed; once enough are held it is one seed, listed once, and the line is gone.
+/// Regression: Strings of a split seed gave nothing in the Inbox, so a person with one of two strings was not told one more was needed, and with both had no seed listed.
+/// Owner: app
+#[test]
+fn a_codex32_set_is_a_waiting_line_until_its_strings_are_enough() {
+    const SHARE_A: &str = "ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm";
+    const SHARE_C: &str = "ms12namecacdefghjklmnpqrstuvwxyz023ftr2gdzmpy6pn";
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let a = arrive(&mut state, &cx, 1, "a.txt", SHARE_A.as_bytes());
+    let found = state.found();
+    assert_eq!(found.waiting.len(), 1);
+    assert_eq!(
+        found.waiting[0].as_str(),
+        faraday_text::Text::fill(
+            faraday_strings::EN.inbox_codex32_shares_inline,
+            &[&*faraday_text::Text::num(1), &*faraday_text::Text::num(2)]
+        )
+        .as_str()
+    );
+    assert!(found.seeds.is_empty());
+    let c = arrive(&mut state, &cx, 2, "c.txt", SHARE_C.as_bytes());
+    let found = state.found();
+    assert!(found.waiting.is_empty());
+    let [seed] = found.seeds.as_slice() else {
+        panic!("one seed of the two strings");
+    };
+    assert_eq!(seed.label.as_str(), faraday_strings::EN.inbox_codex32_seed);
+    assert_eq!(seed.files, vec![a.file, c.file]);
+    let _ = give(
+        &mut state,
+        &cx,
+        3,
+        Change::RemoveFile(session::RemoveFile(c.file)),
+    );
+    assert_eq!(
+        state.found().waiting.len(),
+        1,
+        "a string gone is short again"
+    );
+    assert!(state.found().seeds.is_empty());
+}
+
+/// Invariant: A words file and the passphrase file kept beside it (named for the fingerprint the two make) are listed once, as the seed they make together; the words alone are not a seed of their own, and a passphrase file that does not make its named fingerprint pairs with nothing.
+/// Regression: A seed kept with its passphrase was listed as the seed of its words alone, so it loaded as a different key than the one the passphrase file names.
+/// Owner: app
+#[test]
+fn a_words_file_and_its_passphrase_file_are_one_seed() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let c = faraday_app_test::test_compute();
+    let with = faraday_keys::identity::fingerprint_of_words(c, WORDS, "pw").unwrap();
+    let alone = faraday_keys::identity::fingerprint_of_words(c, WORDS, "").unwrap();
+    let mut state = started(&view);
+    let words = arrive(&mut state, &cx, 1, "seed.txt", WORDS.as_bytes());
+    assert_eq!(state.found().seeds[0].fingerprint, alone);
+    let wrong = arrive(&mut state, &cx, 2, "passphrase-00000000.txt", b"pw\n");
+    assert_eq!(
+        state.found().seeds.len(),
+        1,
+        "a passphrase that makes another key pairs nothing"
+    );
+    assert_eq!(state.found().seeds[0].files, vec![words.file]);
+    let name = format!("passphrase-{}.txt", faraday_keys::fp_text(with).as_str());
+    let pass = arrive(&mut state, &cx, 3, &name, b"pw\n");
+    let [seed] = state.found().seeds.as_slice() else {
+        panic!("the pair is one seed");
+    };
+    assert_eq!(seed.fingerprint, with);
+    assert_eq!(seed.files, vec![words.file, pass.file]);
+    assert_eq!(seed.label.as_str(), "seed");
+    let _ = (wrong, alone);
+}
+
+/// Invariant: A file of one master seed in hex is listed as the seed it makes, with its file, and a hex file that is no seed length is not.
+/// Regression: A key line (an extended private key or a hex seed) gave nothing in the Inbox, so it was never listed beside the seeds the files make.
+/// Owner: app
+#[test]
+fn a_key_line_file_is_listed_as_its_seed() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let c = faraday_app_test::test_compute();
+    let mut state = started(&view);
+    let hex = "07".repeat(32);
+    let line = arrive(&mut state, &cx, 1, "line.txt", hex.as_bytes());
+    let fp = faraday_keys::identity::fingerprint_of_seed(c, &[7u8; 32]).unwrap();
+    let [seed] = state.found().seeds.as_slice() else {
+        panic!("the key line is a seed");
+    };
+    assert_eq!(
+        (seed.fingerprint, seed.files.clone()),
+        (fp, vec![line.file])
+    );
+    let _ = arrive(&mut state, &cx, 2, "short.txt", b"0707");
+    assert_eq!(state.found().seeds.len(), 1);
+}
+
 /// The key expression of another seed's account key at `path`, as a key file holds it.
 fn foreign_key_file(path: &str) -> String {
     let c = faraday_app_test::test_compute();
@@ -7164,5 +7262,426 @@ mod slip39_set_source {
             Err(ShareRefusal::Moving)
         ));
         assert!(moved.store.keys().slip39_set_facts().is_none());
+    }
+}
+
+mod vault_key_source {
+    use super::*;
+    use faraday_app_test::{test_compute, work};
+    use faraday_bip::keys::Fingerprint;
+    use faraday_kernel::session::{LoadVaultKey, VaultKeyRefusal};
+    use faraday_keys::Keys;
+    use faraday_keys::vault::{OpenVaults, VaultId};
+
+    /// The words' key under `passphrase`, as the keys make it.
+    fn key_of(passphrase: &str) -> Fingerprint {
+        let mut keys = Keys::on(faraday_bip::keys::Network::Mainnet);
+        keys.add_words_with(test_compute(), WORDS, passphrase, "", None)
+            .expect("the words make a key")
+    }
+
+    /// An open vault with the key of [`WORDS`] kept, with `passphrase` stored beside it.
+    fn vault_with(passphrase: Option<&str>) -> (OpenVaults, VaultId) {
+        use faraday_crypto::Zeroizing;
+        use faraday_keys::job::StretchJob;
+        use faraday_keys::vault::SEAL_RANDOM_LEN;
+        use faraday_vault::records::{field, kind, words_payload};
+        use faraday_vault::{Cost, Record};
+        let c = test_compute();
+        let made = StretchJob::make(
+            [7; 16],
+            faraday_text::Text::of("t"),
+            Cost {
+                memory_kib: 64 * 1024,
+                passes: 3,
+                lanes: faraday_vault::file::LANES,
+            },
+            SecretText::of("abc"),
+            Zeroizing::new([9; SEAL_RANDOM_LEN]),
+            None,
+        )
+        .run(c)
+        .into_made()
+        .unwrap_or_default();
+        let mut store = OpenVaults::default();
+        let Ok((vault, _)) = store.adopt(StretchJob::open(made, SecretText::of("abc")).run(c))
+        else {
+            panic!("the vault file opens")
+        };
+        let Ok(m) = faraday_keys::words::parse(c, faraday_bip::bip39::Language::English, WORDS)
+        else {
+            panic!("the words parse")
+        };
+        let mut record = Record::new(kind::KEY).with(field::KEY, &words_payload(&m));
+        if let Some(p) = passphrase {
+            record = record.with(field::KEY_PASSPHRASE, p.as_bytes());
+        }
+        store.insert(vault, record);
+        (store, vault)
+    }
+
+    /// The place of the vault's key record.
+    fn place(store: &OpenVaults, vault: VaultId) -> usize {
+        store
+            .records(vault)
+            .of(faraday_vault::records::kind::KEY)
+            .map(|(i, _)| i)
+            .next()
+            .expect("the vault keeps a key")
+    }
+
+    fn ask(vault: VaultId, record: usize, fingerprint: Fingerprint) -> Change {
+        Change::LoadVaultKey(LoadVaultKey {
+            vault,
+            record,
+            fingerprint,
+        })
+    }
+
+    fn answer(fx: &mut seen_type::Seen) -> Result<Fingerprint, VaultKeyRefusal> {
+        match fx.dones.pop() {
+            Some((_, Done::Session(session::Done::LoadVaultKey(answer)))) => answer,
+            _ => panic!("the load was not answered"),
+        }
+    }
+
+    /// The change given and its job run to its end, as the runtime does.
+    fn loaded(
+        state: &mut State,
+        cx: &Ctx<'_>,
+        n: u32,
+        change: Change,
+    ) -> Result<Fingerprint, VaultKeyRefusal> {
+        let mut fx = give(state, cx, n, change);
+        if fx.jobs.is_empty() {
+            return answer(&mut fx);
+        }
+        assert!(
+            fx.dones.is_empty(),
+            "nothing is answered before the job ends"
+        );
+        let (_, msg) = work(fx.jobs.remove(0));
+        answer(&mut seen(Session::update(state, msg, cx)))
+    }
+
+    fn view_with(store: OpenVaults) -> TestView {
+        TestView::device()
+            .with_selftest_passed()
+            .with_vaults(Box::new(Shelf(store)))
+    }
+
+    /// Invariant: A vault's key record chosen in Convert is loaded into the session with the passphrase the record stores, as a key of its own fingerprint.
+    /// Regression: The record's stored passphrase is dropped (a different key loads or none).
+    /// Owner: app
+    #[test]
+    fn a_vault_key_loads_with_its_stored_passphrase() {
+        let (store, vault) = vault_with(Some("kept"));
+        let at = place(&store, vault);
+        let view = view_with(store);
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let fp = key_of("kept");
+        assert_ne!(fp, key_of(""));
+        assert_eq!(
+            loaded(&mut state, &cx, 1, ask(vault, at, fp)).ok(),
+            Some(fp)
+        );
+        assert_eq!(
+            state
+                .keys()
+                .all()
+                .map(|k| k.fingerprint)
+                .collect::<Vec<_>>(),
+            vec![fp]
+        );
+        // The key without the passphrase is not the one chosen: nothing more loads.
+        assert!(matches!(
+            loaded(&mut state, &cx, 2, ask(vault, at, key_of(""))),
+            Err(VaultKeyRefusal::Gone)
+        ));
+        assert_eq!(state.keys().len(), 1);
+        // Asked again for the key held, the answer is the key.
+        assert_eq!(
+            loaded(&mut state, &cx, 3, ask(vault, at, fp)).ok(),
+            Some(fp)
+        );
+        assert_eq!(state.keys().len(), 1);
+    }
+
+    /// Invariant: A vault key is not loaded with a stick attached, before the self-test has passed, in a moving session, or from a record that is not there; each says why and leaves the keys as they were.
+    /// Regression: The load runs past the places keys may not load, or a place that is not a key record loads another.
+    /// Owner: app
+    #[test]
+    fn a_vault_key_is_refused_where_keys_may_not_load() {
+        let (store, vault) = vault_with(None);
+        let at = place(&store, vault);
+        let fp = key_of("");
+        let view = view_with(store);
+        let cx = view.ctx();
+
+        let with_stick = TestView::device()
+            .with_selftest_passed()
+            .with_stick_attached()
+            .with_vaults(Box::new(Shelf(vault_with(None).0)));
+        let cx_stick = with_stick.ctx();
+        let mut state = started(&with_stick);
+        assert!(matches!(
+            loaded(&mut state, &cx_stick, 1, ask(vault, at, fp)),
+            Err(VaultKeyRefusal::Keys(Refusal::StickAttached(_)))
+        ));
+        assert_eq!(state.keys().len(), 0);
+
+        let early = TestView::device().with_vaults(Box::new(Shelf(vault_with(None).0)));
+        let cx_early = early.ctx();
+        let mut state = started(&early);
+        assert!(matches!(
+            loaded(&mut state, &cx_early, 1, ask(vault, at, fp)),
+            Err(VaultKeyRefusal::SelfTest)
+        ));
+        assert_eq!(state.keys().len(), 0);
+
+        let mut state = started(&view);
+        assert!(matches!(
+            loaded(&mut state, &cx, 1, ask(vault, at + 5, fp)),
+            Err(VaultKeyRefusal::Gone)
+        ));
+        let _ = follow(&mut state, &cx, 2, faraday_bip::keys::Network::Testnet);
+        assert!(matches!(
+            loaded(&mut state, &cx, 3, ask(vault, at, fp)),
+            Err(VaultKeyRefusal::Moving)
+        ));
+        assert_eq!(state.keys().len(), 0);
+    }
+
+    /// Invariant: A vault key whose vault was closed or edited while the job waited is not loaded and is answered gone, as the vault's own Load drops such a result; with the vault as it was the same job loads.
+    /// Regression: A key made from a record that was edited or closed since the load began joins the session.
+    /// Owner: app
+    #[test]
+    fn a_vault_key_is_dropped_when_its_vault_changed_or_closed_while_the_job_waited() {
+        use faraday_vault::Record;
+        use faraday_vault::records::{field, kind};
+        let (store, vault) = vault_with(None);
+        let at = place(&store, vault);
+        let fp = key_of("");
+        let view = view_with(store);
+        let cx = view.ctx();
+        let waiting = |n: u32| {
+            let mut state = started(&view);
+            let mut fx = give(&mut state, &cx, n, ask(vault, at, fp));
+            let (_, msg) = work(fx.jobs.remove(0));
+            (state, msg)
+        };
+
+        let (mut state, msg) = waiting(1);
+        let mut same = seen(Session::update(&mut state, msg, &cx));
+        assert_eq!(answer(&mut same).ok(), Some(fp));
+
+        // The vault was edited: its version moved.
+        let (mut edited, vault2) = vault_with(None);
+        assert_eq!(vault2, vault);
+        edited.insert(
+            vault,
+            Record::new(kind::SLOT_LABEL).with(field::LABEL, b"x"),
+        );
+        let view2 = view_with(edited);
+        let (mut state, msg) = waiting(2);
+        let mut late = seen(Session::update(&mut state, msg, &view2.ctx()));
+        assert!(matches!(answer(&mut late), Err(VaultKeyRefusal::Gone)));
+        assert_eq!(state.keys().len(), 0);
+
+        // The vault was closed.
+        let closed = view_with(OpenVaults::default());
+        let (mut state, msg) = waiting(3);
+        let mut late = seen(Session::update(&mut state, msg, &closed.ctx()));
+        assert!(matches!(answer(&mut late), Err(VaultKeyRefusal::Gone)));
+        assert_eq!(state.keys().len(), 0);
+    }
+
+    /// Invariant: A key record whose passphrase is kept alone in an open vault loads as the key with that passphrase, the key the vault owner's own Load makes, when that is the one chosen.
+    /// Regression: The key is refused as no longer in the vault because the load made another key than the row showed.
+    /// Owner: app
+    #[test]
+    fn a_vault_key_whose_passphrase_is_kept_alone_loads_with_it() {
+        use faraday_vault::Record;
+        use faraday_vault::records::{field, kind};
+        let (mut store, vault) = vault_with(None);
+        let at = place(&store, vault);
+        let fp = key_of("x");
+        assert_ne!(fp, key_of(""));
+        store.insert(
+            vault,
+            Record::new(kind::PASSPHRASE)
+                .with(field::PASSPHRASE, b"x")
+                .with(field::PASSPHRASE_KEY, &fp.0),
+        );
+        let view = view_with(store);
+        let cx = view.ctx();
+        let mut state = started(&view);
+        assert_eq!(
+            loaded(&mut state, &cx, 1, ask(vault, at, fp)).ok(),
+            Some(fp)
+        );
+        assert_eq!(state.keys().len(), 1);
+    }
+
+    /// Invariant: A lock that comes while a vault key is loading answers the load stopped, and the key the job works out afterwards is dropped: the session holds none.
+    /// Regression: The late result of a load joins the keys after a lock, leaving a key in a session that was wiped.
+    /// Owner: app
+    #[test]
+    fn a_lock_mid_load_leaves_no_key() {
+        let (store, vault) = vault_with(None);
+        let at = place(&store, vault);
+        let fp = key_of("");
+        let view = view_with(store);
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let mut fx = give(&mut state, &cx, 1, ask(vault, at, fp));
+        let (_, msg) = work(fx.jobs.remove(0));
+        let mut stop = seen(Session::notice(&mut state, &Notice::LockStopped, &cx));
+        assert!(matches!(answer(&mut stop), Err(VaultKeyRefusal::Stopped)));
+        let late = seen(Session::update(&mut state, msg, &cx));
+        assert!(late.dones.is_empty());
+        assert_eq!(state.keys().len(), 0);
+    }
+}
+
+mod set_records {
+    use super::*;
+    use faraday_bip::keys::Fingerprint;
+    use faraday_kernel::session::{RecordRefusal, RecordSet, SetMade};
+    use faraday_keys::slip39_set::{GroupFacts, SetFacts};
+    use faraday_vault::slip39::{Group, Slip39Facts};
+    use faraday_vault::xor::XorFacts;
+
+    fn record(
+        state: &mut State,
+        cx: &Ctx<'_>,
+        n: u32,
+        key: Fingerprint,
+        made: SetMade,
+    ) -> Result<(), RecordRefusal> {
+        let mut fx = give(state, cx, n, Change::RecordSet(RecordSet { key, made }));
+        match fx.dones.pop() {
+            Some((i, Done::Session(session::Done::RecordSet(answer)))) if i == id(n) => answer,
+            _ => panic!("the record was not answered"),
+        }
+    }
+
+    fn held(state: &State) -> Fingerprint {
+        state.keys().all().next().expect("a key").fingerprint
+    }
+
+    fn facts(identifier: u16) -> Slip39Facts {
+        Slip39Facts {
+            identifier,
+            exponent: 0,
+            threshold: 1,
+            groups: vec![Group {
+                threshold: 2,
+                count: 3,
+                made: 0b111,
+            }],
+        }
+    }
+
+    fn typed(identifier: u16) -> Box<SetFacts> {
+        Box::new(SetFacts {
+            identifier,
+            extendable: false,
+            iteration_exponent: 0,
+            secret_len: 16,
+            group_threshold: 1,
+            group_count: 1,
+            groups: vec![GroupFacts {
+                index: 0,
+                threshold: 2,
+                members: vec![0, 1],
+                quorum: true,
+            }],
+            recoverable: true,
+        })
+    }
+
+    /// Invariant: A set Convert made and saved is recorded on the held key it was made of, as the key's Check or Convert page sees it; a second set of a kind, a key no longer held and facts the layout cannot hold are refused and record nothing.
+    /// Regression: A saved set is recorded on no key, on a key that was not asked, over the set the key had, or a refusal still changes the record.
+    /// Owner: app
+    #[test]
+    fn a_saved_set_is_recorded_on_its_key_and_refusals_record_nothing() {
+        let view = TestView::device();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let _ = add_words(&mut state, &cx, 1);
+        let fp = held(&state);
+        let xor = XorFacts {
+            parts: vec![[1; 4], [2; 4]],
+        };
+        assert_eq!(
+            record(&mut state, &cx, 2, fp, SetMade::Xor(xor.clone())),
+            Ok(())
+        );
+        assert_eq!(state.keys().all().next().unwrap().xor, Some(xor));
+        let other = XorFacts {
+            parts: vec![[3; 4], [4; 4]],
+        };
+        assert_eq!(
+            record(&mut state, &cx, 3, fp, SetMade::Xor(other)),
+            Err(RecordRefusal::Kept)
+        );
+        assert_eq!(
+            record(
+                &mut state,
+                &cx,
+                4,
+                Fingerprint([9; 4]),
+                SetMade::Slip39(facts(5))
+            ),
+            Err(RecordRefusal::NotHeld)
+        );
+        let mut unsound = facts(5);
+        unsound.exponent = 99;
+        assert_eq!(
+            record(&mut state, &cx, 5, fp, SetMade::Slip39(unsound)),
+            Err(RecordRefusal::Unsound)
+        );
+        assert!(state.keys().all().next().unwrap().slip39.is_none());
+        assert_eq!(
+            record(&mut state, &cx, 6, fp, SetMade::Slip39(facts(5))),
+            Ok(())
+        );
+        assert_eq!(state.keys().all().next().unwrap().slip39, Some(facts(5)));
+    }
+
+    /// Invariant: A rotated SLIP-39 set replaces the record of the set it rotated, and is recorded nowhere when no held key records that set or the identifier did not change.
+    /// Regression: A rotate leaves the old set recorded, replaces another key's set, or records a set that kept its identifier.
+    /// Owner: app
+    #[test]
+    fn a_rotate_replaces_the_record_it_rotated() {
+        let view = TestView::device();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let _ = add_words(&mut state, &cx, 1);
+        let fp = held(&state);
+        let rotated = |old, new| SetMade::Slip39Rotated {
+            old: typed(old),
+            new: facts(new),
+        };
+        assert_eq!(
+            record(&mut state, &cx, 2, fp, rotated(5, 6)),
+            Err(RecordRefusal::NotHeld)
+        );
+        assert_eq!(
+            record(&mut state, &cx, 3, fp, SetMade::Slip39(facts(5))),
+            Ok(())
+        );
+        assert_eq!(
+            record(&mut state, &cx, 4, fp, rotated(5, 5)),
+            Err(RecordRefusal::SameIdentifier)
+        );
+        assert_eq!(
+            record(&mut state, &cx, 5, fp, rotated(7, 6)),
+            Err(RecordRefusal::NotHeld)
+        );
+        assert_eq!(record(&mut state, &cx, 6, fp, rotated(5, 6)), Ok(()));
+        assert_eq!(state.keys().all().next().unwrap().slip39, Some(facts(6)));
     }
 }

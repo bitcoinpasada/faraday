@@ -158,3 +158,73 @@ pub(crate) fn refused_text(r: &SetRefused) -> Text {
         SetRefused::SameIdentifier | SetRefused::NotSameSet => Text::of(s.convert_not_same_set),
     }
 }
+
+/// Costs a PBKDF2 and a derivation for each Seed XOR part (a part is a BIP-39 phrase; its
+/// fingerprint is taken with no passphrase, the part not being the key). The public facts of
+/// `parts`, the whole set `target` made (`main`'s `set::facts_of`; `docs/VAULT.md` §7), for the
+/// session owner's `RecordSet`: no part or share is kept. `None` for another target, or parts
+/// Convert's set cannot be (a part that does not parse, a group with no share, a count the
+/// layout cannot hold). The parts are Convert's own, so they are taken to be one set: the
+/// identifier and counts are read from the first share.
+pub fn facts_of<S: AsRef<str>>(
+    c: &faraday_crypto::work::Compute,
+    target: crate::Target,
+    parts: &[S],
+) -> Option<faraday_kernel::session::SetMade> {
+    use faraday_kernel::session::SetMade;
+    use faraday_vault::{slip39 as v39, xor as vxor};
+    match target {
+        crate::Target::SeedXor => {
+            let fps = parts
+                .iter()
+                .map(|p| {
+                    faraday_keys::identity::fingerprint_of_words(c, p.as_ref(), "")
+                        .ok()
+                        .map(|fp| fp.0)
+                })
+                .collect::<Option<Vec<[u8; 4]>>>()?;
+            Some(SetMade::Xor(vxor::XorFacts { parts: fps }))
+        }
+        crate::Target::SlipSet => {
+            // Each share is dropped as soon as its header is read.
+            let heads = parts
+                .iter()
+                .map(|p| {
+                    faraday_bip::slip39::Share::parse(p.as_ref())
+                        .ok()
+                        .map(|sh| {
+                            (
+                                sh.identifier(),
+                                sh.iteration_exponent(),
+                                sh.group_threshold(),
+                                sh.group_count(),
+                                sh.group_index(),
+                                sh.member_index(),
+                                sh.member_threshold(),
+                            )
+                        })
+                })
+                .collect::<Option<Vec<_>>>()?;
+            let first = heads.first()?;
+            let mut groups: Vec<v39::Group> = Vec::new();
+            for g in 0..first.3 {
+                let of_group: Vec<_> = heads.iter().filter(|h| h.4 == g).collect();
+                let made = of_group.iter().fold(0u16, |m, h| {
+                    m | 1u16.checked_shl(u32::from(h.5)).unwrap_or(0)
+                });
+                groups.push(v39::Group {
+                    threshold: of_group.first()?.6,
+                    count: u8::try_from(of_group.len()).ok()?,
+                    made,
+                });
+            }
+            Some(SetMade::Slip39(v39::Slip39Facts {
+                identifier: first.0,
+                exponent: first.1,
+                threshold: first.2,
+                groups,
+            }))
+        }
+        _ => None,
+    }
+}

@@ -11,7 +11,7 @@ use faraday_vault_unlock::VaultUnlock;
 
 use crate::state::{Asker, OpenVault, Reader};
 use crate::summaries::{Summary, hex_id};
-use crate::{gpg, history, labels, signed, ticks};
+use crate::{gpg, history, keys_read, labels, signed, ticks};
 
 use crate::{Msg, Out, State, Vaults};
 
@@ -214,6 +214,9 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Msg::AddEntry => add_entry(state, cx),
             Msg::Edit(id, edit) => edit_vault(state, id, *edit, cx),
             Msg::KeyFile(ticket, id, edit) => key_file(state, ticket, id, *edit, cx),
+            Msg::KeysRead(vault, version, keys) => {
+                keys_read::answered(state, vault, version, keys, cx)
+            }
             Msg::KeyPending(id, file) => {
                 key_pending(state, id, file);
                 Effects::none()
@@ -290,6 +293,21 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
         {
             state.open.warm_kept(cx.compute, cx.view.session);
         }
+        // The fingerprint each key record loads as, read in a job of this owner for each vault
+        // whose version moved, never on this thread.
+        if matches!(notice, Notice::LockStopped) {
+            state.open.keys_stopped();
+        }
+        let read = if matches!(
+            notice,
+            Notice::Shared(_)
+                | Notice::Facts(faraday_kernel::FactsChanged::Time)
+                | Notice::LockStopped
+        ) {
+            keys_read::start(state, cx)
+        } else {
+            Effects::none()
+        };
         // A lock that stopped after sealing and closing some vaults: the contents page no longer
         // lists them, so that it never shows a vault the store has closed (`main`'s `seal_close`).
         let closed = if matches!(notice, Notice::LockStopped) {
@@ -312,6 +330,7 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
         let codes = Totp::notice(&mut state.totp, notice, &reading).lift(Msg::Totp, totp_out);
         let keys = Gpg::notice(&mut state.gpg, notice, &reading).lift(Msg::Gpg, gpg_out);
         setting
+            .and(read)
             .and(closed)
             .and(list)
             .and(unlock)
@@ -385,11 +404,12 @@ fn edit_vault(
         state.open.warm(cx.compute);
         state.open.warm_kept(cx.compute, cx.view.session);
     }
-    Vaults::update(
+    let read = keys_read::start(state, cx);
+    read.and(Vaults::update(
         state,
         Msg::Contents(faraday_vault_contents::Msg::Edited(id, done)),
         cx,
-    )
+    ))
 }
 
 /// An edit of open vault `id`'s key file the contents page asked for: made on the store (which
@@ -661,6 +681,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 if !state.seal.sealing() {
                     state.open.warm(cx.compute);
                     state.open.warm_kept(cx.compute, cx.view.session);
+                    fx = fx.and(keys_read::start(state, cx));
                 }
             }
             fx
@@ -1083,6 +1104,11 @@ fn kept(
                 signed::opened(state, cx.view.settings.seal_amounts, id);
             }
             let mut fx = history::told(state, before);
+            // What the vault keeps is read before the owners that follow vaults are told.
+            if !state.seal.sealing() {
+                state.open.warm_kept(cx.compute, cx.view.session);
+                fx = fx.and(keys_read::start(state, cx));
+            }
             // The vault is open: told to every owner that follows vaults (03 §7).
             if let Some(id) = state.open.each().last().map(|o| o.id) {
                 fx = fx.out(Out::Shared(faraday_kernel::shared::Changed::Vaults(

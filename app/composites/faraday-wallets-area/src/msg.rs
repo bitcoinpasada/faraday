@@ -43,6 +43,22 @@ pub enum Msg {
     Dropped,
 }
 
+impl Msg {
+    /// A text file of the Inbox is chosen on Check an address, to be read for its addresses.
+    #[must_use]
+    pub fn check_address_file(id: faraday_kernel::FileId) -> Msg {
+        Msg::Addresses(faraday_addresses::Press::File(id).into())
+    }
+
+    /// A Bitcoin Core wallet file of the Inbox is chosen on Read a wallet file.
+    #[must_use]
+    pub fn read_wallet_file(id: faraday_kernel::FileId) -> Msg {
+        Msg::CoreImport(faraday_kernel::FlowMsg::Own(
+            faraday_core_import::Press::File(id).into(),
+        ))
+    }
+}
+
 impl From<Press> for Msg {
     /// A child whose page presses nothing yet has no arm that reaches it; the ticket that gives
     /// it a press routes it here as the flows' are.

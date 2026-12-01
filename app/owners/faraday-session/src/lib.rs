@@ -20,12 +20,15 @@ mod page;
 mod passphrase;
 mod present;
 mod random;
+mod records;
 mod search;
 mod signing;
 mod slip39_set;
 mod state;
 mod store;
+mod together;
 mod update;
+mod vault_key;
 mod wallets;
 mod xprv_words;
 
@@ -55,6 +58,7 @@ pub const JOBS: &[JobKind] = &[
     search::SEARCH,
     aezeed::AEZEED,
     held::HELD_HASH,
+    vault_key::VAULT_KEY,
 ];
 pub const CARRY: &[CarryName] = &[files::SECRET_OUT];
 pub const ANCHORS: &[Anchor] = &[];

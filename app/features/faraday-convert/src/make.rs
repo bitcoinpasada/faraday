@@ -18,6 +18,8 @@ pub(crate) struct Shape<'a> {
     pub(crate) n: u8,
     pub(crate) slip_t: u8,
     pub(crate) slip: &'a [(u8, u8)],
+    /// The codex32 identifiers other sets on the device carry (`taken::ids`).
+    pub(crate) taken: &'a [[u8; 4]],
 }
 
 /// The fresh bytes `target` takes for key `i`'s shape.
@@ -69,7 +71,7 @@ pub(crate) fn convert(
             .slip39_converted(c, i, s.slip_t, &groups(s.slip), random, why)
             .map(Value::Set),
         Target::Codex32 => keys
-            .codex32_converted(c, i, s.k, s.n, (random, &[]), why)
+            .codex32_converted(c, i, s.k, s.n, (random, s.taken), why)
             .map(Value::Set),
     }
 }

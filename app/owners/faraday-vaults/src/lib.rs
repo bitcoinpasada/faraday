@@ -19,6 +19,7 @@ mod history;
 mod history_tests;
 #[cfg(test)]
 mod import_unlock_tests;
+mod keys_read;
 mod labels;
 mod model;
 mod msg;
@@ -64,7 +65,7 @@ pub fn anchor(model: &Model<'_>) -> Anchor {
     }]
 }
 
-pub const JOBS: &[JobKind] = &[];
+pub const JOBS: &[JobKind] = &[keys_read::KEYS_READ];
 pub const CARRY: &[CarryName] = &[
     faraday_vault_seal::SEALED,
     faraday_vault_seal::amounts::WAITING,

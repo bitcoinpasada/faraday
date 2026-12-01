@@ -16,11 +16,13 @@ mod msg;
 mod present;
 mod set;
 mod state;
+mod taken;
 mod target;
 #[cfg(test)]
 mod tests;
 mod update;
 mod value;
+mod vault_key;
 
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
@@ -28,10 +30,11 @@ use faraday_port::values::Anchor;
 pub use faraday_bip::keys::Fingerprint;
 pub use model::Model;
 pub use msg::{Msg, Out, Own, Press};
-pub use set::{SetAct, SetState};
+pub use set::{SetAct, SetState, facts_of};
 pub use state::{Convert, Failed, State};
 pub use target::{NotOffered, ROWS, Row, Slip, Target, What};
 pub use update::{Answer, NoAezeed, Refusal, Said, Step};
+pub use vault_key::{NoVaultKey, VaultKeyRow};
 
 pub const JOBS: &[JobKind] = &[];
 pub const CARRY: &[CarryName] = &[];

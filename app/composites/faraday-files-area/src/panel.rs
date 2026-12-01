@@ -16,7 +16,8 @@ use crate::Offer;
 pub(crate) struct Row {
     pub(crate) name: Text,
     pub(crate) line: Text,
-    pub(crate) offer: Offer,
+    /// What a press asks for; a row with none is listed and not pressed.
+    pub(crate) offer: Option<Offer>,
 }
 
 fn first(files: &[FileId]) -> Option<FileId> {
@@ -65,7 +66,7 @@ pub(crate) fn rows(view: &View<'_>) -> Vec<Row> {
                     &more,
                 ],
             ),
-            offer: Offer::LoadWallet(file),
+            offer: Some(Offer::LoadWallet(file)),
         });
     }
     for s in found.potential() {
@@ -75,7 +76,10 @@ pub(crate) fn rows(view: &View<'_>) -> Vec<Row> {
         rows.push(Row {
             name: s.label.clone(),
             line: hex(s.fingerprint),
-            offer: Offer::MakeWallet(file),
+            // A seed one file makes is made a wallet of by that file. A words file with its
+            // passphrase file, or the parts of a split seed, are listed once and offer nothing:
+            // the offer is of one file, and the first of them alone does not make the seed.
+            offer: (s.files.len() == 1).then_some(Offer::MakeWallet(file)),
         });
     }
     for x in &found.xpubs {
@@ -85,7 +89,15 @@ pub(crate) fn rows(view: &View<'_>) -> Vec<Row> {
         rows.push(Row {
             name: hex(x.fingerprint),
             line: x.path.clone(),
-            offer: Offer::UseKey(file),
+            offer: Some(Offer::UseKey(file)),
+        });
+    }
+    // Backups short of their parts, and pairs not tried: one line each, after the rest.
+    for line in &found.waiting {
+        rows.push(Row {
+            name: Text::of(EN.inbox_panel_not_complete),
+            line: line.clone(),
+            offer: None,
         });
     }
     rows

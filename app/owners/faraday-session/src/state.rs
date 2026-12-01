@@ -46,6 +46,9 @@ pub struct State {
     /// The aezeed read out: its id only, never a value.
     #[lock(session)]
     pub(crate) aezeed: crate::aezeed::Aezeeds,
+    /// The vault key loads out: ids and fingerprints, never a secret.
+    #[lock(session)]
+    pub(crate) vault_keys: crate::vault_key::VaultKeys,
 }
 
 impl State {
@@ -64,6 +67,7 @@ impl State {
             search: crate::search::Searches::default(),
             compare_job: None,
             aezeed: crate::aezeed::Aezeeds::default(),
+            vault_keys: crate::vault_key::VaultKeys::default(),
         }
     }
 

@@ -1,0 +1,77 @@
+//! The fingerprint each key record of an open vault loads as, worked out in a light job of this
+//! owner, one vault at a time (03 §7, `Read::vault_keys`).
+//!
+//! The job holds the words of the vault's key records, built over the store as the vault's own
+//! Load builds its job (`OpenVaults::load_job`, A35), so that a passphrase kept alone in an open
+//! vault is applied as the load applies it. Its answer holds public values only (a record and the
+//! fingerprint it loads as); every secret it works out is wiped as the job ends. A lock drops the
+//! read out and the late answer is ignored.
+
+use faraday_crypto::work::Compute;
+use faraday_kernel::vaults::VaultKey;
+use faraday_kernel::{Ctx, Effects, Job, JobKind};
+use faraday_keys::job::KeysJob;
+use faraday_keys::vault::VaultId;
+
+use crate::{Msg, Out, State};
+
+/// The job that works out the fingerprints of one open vault's key records.
+pub const KEYS_READ: JobKind = JobKind("vaults.keys_read");
+
+/// The job's input: the vault and the version it was read at, and a job for each key record.
+pub(crate) struct Work {
+    pub(crate) vault: VaultId,
+    pub(crate) version: u64,
+    pub(crate) jobs: Vec<(usize, KeysJob)>,
+}
+
+/// Costs what `KeysJob::run` costs for each key record: a PBKDF2 and a master key (and one PBKDF2
+/// for each passphrase kept alone where the record stores none). A record that makes no key is
+/// left out.
+fn run(work: Work, c: &Compute) -> Msg {
+    let keys = work
+        .jobs
+        .into_iter()
+        .filter_map(|(record, job)| {
+            let fingerprint = job.run(c).fingerprints().first().copied()?;
+            Some(VaultKey {
+                record,
+                fingerprint,
+            })
+        })
+        .collect();
+    Msg::KeysRead(work.vault, work.version, keys)
+}
+
+/// The read of the next vault whose keys are not answered at its version, if none is out: after
+/// a vault was opened, edited or closed.
+pub(crate) fn start(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    if state.seal.sealing() {
+        return Effects::none();
+    }
+    let network = cx.view.session.keys().network();
+    match state.open.next_keys(cx.compute, network) {
+        Some(work) => Effects::none().job(Job::new(KEYS_READ, work, run).quiet()),
+        None => Effects::none(),
+    }
+}
+
+/// The job answered: kept where it is the read out, and the next vault's read started.
+pub(crate) fn answered(
+    state: &mut State,
+    vault: VaultId,
+    version: u64,
+    keys: Vec<VaultKey>,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    let taken = state.open.keys_answered(vault, version, keys);
+    // Told to the parts that list the keys (Convert); not `Edited`, which other owners act on.
+    let told = if taken {
+        Effects::none().out(Out::Shared(faraday_kernel::shared::Changed::Vaults(
+            faraday_kernel::vaults::Changed::Keys(vault),
+        )))
+    } else {
+        Effects::none()
+    };
+    told.and(start(state, cx))
+}
