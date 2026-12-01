@@ -585,7 +585,10 @@ fn what_the_camera_reads_for_the_vault_owner_goes_up_with_its_ticket() {
     assert!(settle(&mut state, read("00 04 ff"), &cx).is_empty());
     let _ = settle(
         &mut state,
-        Msg::AreaAsked(crate::Area::Vaults(ticket), crate::Ask::Scan(ScanFor::Text)),
+        Msg::AreaAsked(
+            crate::Area::Vaults(ticket),
+            crate::Ask::Scan(ScanFor::Paperkey),
+        ),
         &cx,
     );
     let up = settle(&mut state, read("00 04 ff"), &cx);
@@ -599,7 +602,10 @@ fn what_the_camera_reads_for_the_vault_owner_goes_up_with_its_ticket() {
     // An ask then a lock: the late read has no asker.
     let _ = settle(
         &mut state,
-        Msg::AreaAsked(crate::Area::Vaults(ticket), crate::Ask::Scan(ScanFor::Text)),
+        Msg::AreaAsked(
+            crate::Area::Vaults(ticket),
+            crate::Ask::Scan(ScanFor::Paperkey),
+        ),
         &cx,
     );
     state.at_lock();

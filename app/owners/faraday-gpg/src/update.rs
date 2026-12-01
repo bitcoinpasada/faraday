@@ -320,7 +320,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             if let Some(live) = state.restore.as_mut() {
                 live.scanning = true;
             }
-            Effects::none().out(Out::Scan(ScanFor::Text))
+            Effects::none().out(Out::Scan(ScanFor::Paperkey))
         }
         Press::Term(years) => {
             state.term = Some(years);
