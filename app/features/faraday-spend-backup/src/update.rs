@@ -1,14 +1,16 @@
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::session::{self, WalletView};
+use faraday_text::Text;
+use faraday_text::secret::SecretText;
+use faraday_kernel::session::{self, PassphraseThen, WalletView, WithPassphrase};
 use faraday_kernel::shared::Changed;
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Public, StepFlow, Steps, View, Width,
+    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Notice, Public, StepFlow, Steps, View, Width,
 };
 
 use crate::around::{Around, Withheld, withheld};
 use crate::slots::{held_toward_quorum, slots};
 use crate::tab::{Came, Open, Page};
-use crate::{Ask, GuessWay, Out, Own, SpendBackup, Stepped};
+use crate::{Ask, GuessWay, Out, Own, SpendBackup, Stepped, Why};
 
 /// The flow's steps, in order: the tab's pages (`main`'s `page`), Starting from the stick being
 /// What do you have?'s own lead. The spend's own steps lie between Bring and Away and are
@@ -63,9 +65,8 @@ pub enum Refusal {
     /// What the intake scanner read is no seed (not a SeedQR or a CompactSeedQR): said, and the
     /// camera stays.
     NotASeed,
-    /// A key of a loaded seed with a passphrase is not taken here yet: `main` worked it out for
-    /// Check the money's passphrase question, Add its passphrase and Again's replace, and this
-    /// port refuses it as the seeds piece does.
+    /// The key store refused the key a loaded seed and its passphrase make (a stick in the way, a
+    /// key the Practice does not take): "This key was not taken".
     KeyNotTaken,
     /// Keys load only with the self-test passed and no stick in the way: Type the words and Add
     /// its passphrase wait.
@@ -131,6 +132,60 @@ impl SpendBackup {
             (Some(fp), None) => Some(fp),
             _ => None,
         }
+    }
+
+    /// The first seed that came in and is still held: the one Again's passphrase sheet replaces.
+    fn first_seed_held(&self, view: &View<'_>) -> Option<Fingerprint> {
+        self.came().iter().find_map(|c| match c {
+            Came::Seed(fp) if view.session.keys().find(*fp).is_some() => Some(*fp),
+            Came::Seed(_) | Came::File(_) => None,
+        })
+    }
+
+    /// The passphrase typed for seed `plain`: with none, the guess goes on without one (Replace
+    /// has nothing to do); else the session works out the key and adds it beside the seed.
+    fn typed(
+        &mut self,
+        plain: Fingerprint,
+        passphrase: SecretText,
+        why: Why,
+        cx: &Ctx<'_>,
+    ) -> FlowFx<SpendBackup> {
+        if passphrase.is_empty() {
+            return match why {
+                Why::Guess => {
+                    let stepped = self.passphrase_no();
+                    self.remake(stepped)
+                }
+                Why::Replace => FlowFx::<SpendBackup>::none(),
+            };
+        }
+        let s = &faraday_strings::EN;
+        let label = match cx.view.session.keys().key_label(plain) {
+            Some(l)
+                if !l.is_empty()
+                    && !l.eq_ignore_ascii_case(faraday_keys::fp_text(plain).as_str()) =>
+            {
+                Text::fill(s.spend_backup_passphrase_n, &[&Text::of(l)])
+            }
+            _ => Text::of(s.spend_backup_passphrase_inline),
+        };
+        FlowFx::<SpendBackup>::none().change(
+            WithPassphrase {
+                key: plain.0,
+                passphrase,
+                label,
+                then: PassphraseThen::Add,
+            },
+            (plain, why),
+            |(plain, why), done| {
+                FlowMsg::Own(Own::Made {
+                    plain,
+                    why,
+                    made: done.ok().map(|k| k.fingerprint),
+                })
+            },
+        )
     }
 
     /// What the guess asks of the wallets: the wallet made again as the next way.
@@ -315,21 +370,46 @@ impl StepFlow for SpendBackup {
                 self.no_description_pressed();
                 fx
             }
-            Own::StrayPass(fp) => {
-                let _ = self.stray_pass();
-                fx.out(Out::Ask(Ask::Passphrase(fp)))
-            }
+            Own::StrayPass(fp) => fx.out(Out::Ask(Ask::Passphrase(fp))),
             Own::NoMoney => {
                 let stepped = self.no_money();
                 self.remake(stepped)
             }
-            Own::Passphrase(yes) => match self.passphrase(yes) {
-                Ok(stepped) => self.remake(stepped),
-                Err(_) => fx.out(Out::Ask(Ask::GuessPassphrase)),
-            },
-            Own::Again(scan) => match self.again(scan) {
-                Ok(()) => fx.out(Out::Scan(faraday_kernel::ScanFor::Any)),
-                Err(_) => fx,
+            Own::Passphrase(true) => fx.out(Out::Ask(Ask::GuessPassphrase)),
+            Own::Passphrase(false) => {
+                let stepped = self.passphrase_no();
+                self.remake(stepped)
+            }
+            Own::Again(scan) => {
+                // The seed that came in and is held, for the passphrase sheet that replaces it.
+                let seed = self.first_seed_held(&cx.view);
+                self.again();
+                match (scan, seed) {
+                    (true, _) => fx.out(Out::Scan(faraday_kernel::ScanFor::Any)),
+                    (false, Some(fp)) => fx.out(Out::Ask(Ask::ReplacePassphrase(fp))),
+                    (false, None) => fx,
+                }
+            }
+            // The passphrase typed on the sheet: the session works out the key the loaded seed and
+            // it make, and adds it beside the seed (`main`'s `spend_backup_seed_with`).
+            Own::Typed {
+                plain,
+                passphrase,
+                why,
+            } => self.typed(plain, passphrase, why, cx),
+            Own::Made { plain, why, made } => match (made, why) {
+                (Some(fp), Why::Guess) => {
+                    let stepped = self.made_for_guess(fp, plain);
+                    self.remake(stepped)
+                }
+                (Some(fp), Why::Replace) => {
+                    self.made_with(fp, plain);
+                    fx
+                }
+                (None, _) => {
+                    self.key_refused();
+                    fx
+                }
             },
             Own::More(bit) => {
                 self.toggle_more(bit);
@@ -387,10 +467,6 @@ impl StepFlow for SpendBackup {
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
         match m {
-            // A loaded seed with a passphrase is not worked out here yet.
-            Own::StrayPass(_) | Own::Passphrase(true) | Own::Again(false) => {
-                Some(Refusal::KeyNotTaken)
-            }
             Own::TypeWords if !view.facts.may_load_keys() => Some(Refusal::KeysMayNotLoad),
             Own::Stick => stick_refusal(view),
             Own::Begin { .. }
@@ -402,8 +478,11 @@ impl StepFlow for SpendBackup {
             | Own::Everything
             | Own::NoDescription
             | Own::NoMoney
-            | Own::Passphrase(false)
-            | Own::Again(true)
+            | Own::StrayPass(_)
+            | Own::Passphrase(_)
+            | Own::Again(_)
+            | Own::Typed { .. }
+            | Own::Made { .. }
             | Own::More(_)
             | Own::MoreAddresses
             | Own::Choose(_)
