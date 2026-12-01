@@ -8,10 +8,10 @@ use faraday_psbt::{Detail, Inspection, Level, Psbt, WarningKind};
 use crate::fresh::Fresh;
 use crate::kind::{Kind, Step, needed};
 use crate::problem::{Cause, Problem};
-use faraday_port::Text;
 use crate::review::{Stop, review_stop};
 use crate::spend::{Signing, Spending};
 use faraday_bip::keys::Fingerprint;
+use faraday_port::Text;
 
 /// What Review showed of an inspection: every warning but a MuSig2 nonce replaced, and the keys
 /// that take part.

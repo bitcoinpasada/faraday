@@ -94,7 +94,9 @@ fn a_file_for_another_transaction_is_refused() {
     let open = s.open().expect("opened");
     assert_eq!(
         open.work.error,
-        Some(Problem::Refused(Cause::OtherTransaction("other.psbt".into())))
+        Some(Problem::Refused(Cause::OtherTransaction(
+            "other.psbt".into()
+        )))
     );
     assert!(
         open.work
@@ -178,8 +180,13 @@ fn a_miniscript_wallet_needs_the_seeds_of_its_fewest_way() {
     let tv = TestView::device();
     let cx = tv.ctx();
     let kits = kits();
-    let inheritance = kits.iter().find(|k| k.id == "inheritance").expect("the kit");
-    let both = inheritance.descriptor.replacen("or_d(pk(", "and_v(v:pk(", 1);
+    let inheritance = kits
+        .iter()
+        .find(|k| k.id == "inheritance")
+        .expect("the kit");
+    let both = inheritance
+        .descriptor
+        .replacen("or_d(pk(", "and_v(v:pk(", 1);
     let policy = faraday_bip::policy::WalletPolicy::parse_any(cx.compute, &both).expect("parses");
     assert_eq!(crate::needed(&policy), 2);
     let policy = faraday_bip::policy::WalletPolicy::parse_any(cx.compute, &inheritance.descriptor)
@@ -195,7 +202,10 @@ fn a_way_with_a_wait_is_open_only_to_a_sequence_that_reaches_it() {
     let tv = TestView::device();
     let cx = tv.ctx();
     let kits = kits();
-    let inheritance = kits.iter().find(|k| k.id == "inheritance").expect("the kit");
+    let inheritance = kits
+        .iter()
+        .find(|k| k.id == "inheritance")
+        .expect("the kit");
     let bytes = unsigned(inheritance).expect("a spend");
     let ways_at = |sequence: u32| {
         let (psbt, _) = faraday_psbt::Psbt::parse_bytes(cx.compute, &bytes)
@@ -204,8 +214,9 @@ fn a_way_with_a_wait_is_open_only_to_a_sequence_that_reaches_it() {
         let mut inner = psbt.into_inner();
         inner.unsigned_tx.input[0].sequence = faraday_bip::bitcoin::Sequence(sequence);
         let held = crate::held::Held::of(&cx);
-        let policy = faraday_bip::policy::WalletPolicy::parse_any(cx.compute, &inheritance.descriptor)
-            .expect("parses");
+        let policy =
+            faraday_bip::policy::WalletPolicy::parse_any(cx.compute, &inheritance.descriptor)
+                .expect("parses");
         crate::paths::paths(&held, &policy, &faraday_psbt::Psbt::from(inner))
             .into_iter()
             .map(|p| (p.locks.is_empty(), p.sequence_ok))
@@ -323,7 +334,10 @@ fn a_file_of_a_taken_name_goes_beside_it() {
         crate::outbox::free_name(&waiting, "pay-signed.psbt"),
         "pay-signed-3.psbt"
     );
-    assert_eq!(crate::outbox::free_name(&waiting, "other.psbt"), "other.psbt");
+    assert_eq!(
+        crate::outbox::free_name(&waiting, "other.psbt"),
+        "other.psbt"
+    );
 }
 
 /// Invariant: The register sheet opens only where the PSBT carries the wallet it defines, offers the file's name in words as the wallet's name, and takes typed characters only once its field is pressed.
@@ -333,7 +347,11 @@ fn a_file_of_a_taken_name_goes_beside_it() {
 fn the_register_sheet_opens_only_for_an_offer_and_types_into_its_field() {
     let tv = TestView::device();
     let cx = tv.ctx();
-    let mut s = offered_as(&cx, "savings-unsigned.psbt", unsigned(&kits()[0]).expect("a spend"));
+    let mut s = offered_as(
+        &cx,
+        "savings-unsigned.psbt",
+        unsigned(&kits()[0]).expect("a spend"),
+    );
     // This PSBT carries no cosigner keys to register.
     let _ = s.own(Own::Press(Press::RegisterOpen), &cx);
     assert!(s.open().expect("opened").work.register.is_none());

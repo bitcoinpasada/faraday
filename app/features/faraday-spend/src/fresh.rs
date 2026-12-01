@@ -2,8 +2,8 @@
 //! reads them ([`worked_out`]) and the moves that keep the answer in the state
 //! ([`crate::work::Work::take`]) (`main`'s `signing/fresh.rs`). Public data and verdicts, no key.
 
-use faraday_kernel::{Ctx, Edits, WalletId};
 use crate::problem::Cause;
+use faraday_kernel::{Ctx, Edits, WalletId};
 use faraday_psbt::{Inspection, MusigSessionView, Psbt};
 
 use crate::held::Held;

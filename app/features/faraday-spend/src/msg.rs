@@ -1,10 +1,10 @@
-use faraday_kernel::session::{AddRefusal, Signed};
 use faraday_kernel::WalletId;
-use faraday_port::event::Key;
+use faraday_kernel::session::{AddRefusal, Signed};
 use faraday_kernel::{Ending, FlowMsg, Message, ScanFor};
 use faraday_keys::Refusal as KeyRefusal;
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
+use faraday_port::event::Key;
 use faraday_present::Pressed;
 
 use crate::Step;

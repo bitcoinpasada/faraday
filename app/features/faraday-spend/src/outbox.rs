@@ -78,7 +78,11 @@ fn stem_ext(name: &str) -> (&str, &str) {
 /// The first of `name`, `stem-2.ext`, `stem-3.ext`... that no file of `taken` is called,
 /// compared without regard to case as FAT does.
 pub(crate) fn free_name(taken: &[FileView], name: &str) -> String {
-    let is_taken = |n: &str| taken.iter().any(|t| t.name.as_str().eq_ignore_ascii_case(n));
+    let is_taken = |n: &str| {
+        taken
+            .iter()
+            .any(|t| t.name.as_str().eq_ignore_ascii_case(n))
+    };
     if !is_taken(name) {
         return name.to_string();
     }
@@ -141,7 +145,11 @@ impl Work {
                 return Err(());
             };
             self.out_signed = true;
-            made.push((Piece::Signed, Text::of(&format!("{stem}-signed.psbt")), bytes));
+            made.push((
+                Piece::Signed,
+                Text::of(&format!("{stem}-signed.psbt")),
+                bytes,
+            ));
         }
         if !self.out_tx
             && let Some(hex) = self.spend.finished_hex()
@@ -282,7 +290,10 @@ impl Spend {
         let Some(bytes) = w.bytes else {
             return none;
         };
-        if waiting.as_ref().is_some_and(|b| b.expose() == bytes.as_slice()) {
+        if waiting
+            .as_ref()
+            .is_some_and(|b| b.expose() == bytes.as_slice())
+        {
             if let Some(o) = self.open.as_mut() {
                 o.work.record(w.piece, w.name);
             }
@@ -363,11 +374,11 @@ impl Spend {
             // Nothing waiting and nothing to put: nothing to do.
             (None, true, _) => none,
             // A spend that needs no more takes back the file it sent.
-            (Some(file), true, true) => FlowFx::<Spend>::none().change(
-                RemoveFile(file.id),
-                0u32,
-                |_, _| FlowMsg::Own(Own::TakenBack),
-            ),
+            (Some(file), true, true) => {
+                FlowFx::<Spend>::none().change(RemoveFile(file.id), 0u32, |_, _| {
+                    FlowMsg::Own(Own::TakenBack)
+                })
+            }
             // Not known to be ours: read what waits.
             (Some(file), _, _) => {
                 let id = file.id;

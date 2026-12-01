@@ -180,8 +180,10 @@ impl Spend {
         let Some(o) = self.open.as_mut() else {
             return none;
         };
-        let (Some(ask), Some(offer)) = (o.work.register.as_ref(), o.work.inspection.register.as_ref())
-        else {
+        let (Some(ask), Some(offer)) = (
+            o.work.register.as_ref(),
+            o.work.inspection.register.as_ref(),
+        ) else {
             return none;
         };
         let source = o.work.spend.source.clone();
@@ -189,9 +191,8 @@ impl Spend {
         let held = Held::of(cx);
         let keys = held.keys();
         let c = cx.compute;
-        let yours = |fp: Fingerprint, path: &DerivationPath| {
-            keys.xpub_at(c, keys.position(fp)?, path)
-        };
+        let yours =
+            |fp: Fingerprint, path: &DerivationPath| keys.xpub_at(c, keys.position(fp)?, path);
         let policy = match faraday_psbt::register(c, &o.work.spend.psbt, offer, ask.reading, &yours)
         {
             Ok(policy) => policy,
@@ -236,11 +237,11 @@ impl Spend {
     ) -> FlowFx<Spend> {
         match done.map_err(|boxed| *boxed) {
             Ok(_) => self.registered_in(cx),
-            Err(AddRefusal::Unconfirmed(confirm)) => FlowFx::<Spend>::none().change(
-                ConfirmWallet(confirm),
-                false,
-                |_, done| FlowMsg::Own(Own::Confirmed(done)),
-            ),
+            Err(AddRefusal::Unconfirmed(confirm)) => {
+                FlowFx::<Spend>::none().change(ConfirmWallet(confirm), false, |_, done| {
+                    FlowMsg::Own(Own::Confirmed(done))
+                })
+            }
             Err(AddRefusal::Refused(why)) => {
                 self.register_refused(why);
                 FlowFx::<Spend>::none()
