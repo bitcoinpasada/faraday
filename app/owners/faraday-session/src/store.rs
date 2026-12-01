@@ -5,9 +5,10 @@ use faraday_bip::keys::Network;
 use faraday_bip::slip39::Share;
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{KeyInput, KeyView, WaitingItem};
-use faraday_kernel::{AtLock, Holds, KeyId};
+use faraday_kernel::{AtLock, Carried, CarryName, CarryValue, Holds, KeyId, Public};
 use faraday_kernel::{Facts, PracticeSamples};
 use faraday_keys::{Keys, Refusal, codex32_seed, slip39_seed};
+use faraday_port::bytes::Bytes;
 use faraday_port::values::Medium;
 use faraday_text::{Text, secret::SecretText};
 use faraday_vault::codex32::SetFacts;
@@ -19,6 +20,61 @@ pub(crate) fn stick_in_the_way(facts: &Facts) -> Option<&'static str> {
         Medium::SdCard => faraday_strings::EN.medium_card_or_stick_inline,
         Medium::Stick | Medium::Desktop => faraday_strings::EN.medium_stick_inline,
     })
+}
+
+/// The keys held for their backup, as one lock leaves them to the next scope: each key's identity
+/// (a hash of public values, never a secret), one line of hex apiece after a version line. What
+/// of `main`'s `backup-gate` is ported: the keys the session holds for their backup (keygen sends
+/// `Hold`) stay held across a lock and its restart, whatever becomes of `backup_flow.kept`, so
+/// that signing waits for them when they are typed in again. Not ported: the backup flows'
+/// subjects (a GPG fingerprint, a Secure Boot owner field, a wallet checksum) are not session
+/// keys and stay in `backup_flow.kept`, and the wallet flows' held lists wait for the wallet
+/// flow's port. A mode change keeps nothing, as on `main`.
+#[derive(Public, Default)]
+pub(crate) struct HeldKeys(pub(crate) Vec<[u8; 32]>);
+
+/// The entry's first line: its version. Not a hold (it is not 64 hex digits), so a reader of
+/// another version still reads the holds.
+const VERSION: &str = "held-keys 1";
+/// The most holds one entry carries: far beyond the keys a session holds.
+const MAX_HELD: usize = 1024;
+
+pub(crate) const HELD_KEYS: CarryName = CarryName::new("session.held-keys", true, false);
+
+impl CarryValue for HeldKeys {
+    fn encode(&self) -> Bytes {
+        let mut out = String::from(VERSION);
+        out.push('\n');
+        for id in self.0.iter().take(MAX_HELD) {
+            out.push_str(faraday_crypto::hex::encode_string(id).as_str());
+            out.push('\n');
+        }
+        Bytes::new(out.into_bytes())
+    }
+
+    /// Line by line, as `main` read its gate: a line that is not 64 hex digits (a bad byte, the
+    /// version line of another version) costs only itself, and every other hold is kept. An
+    /// entry of an unknown version is therefore read, not dropped, because dropping it would
+    /// release every hold it carries. The first `MAX_HELD` distinct identities are kept.
+    fn decode(bytes: &[u8]) -> Option<Self> {
+        let mut seen = std::collections::HashSet::new();
+        let mut ids = Vec::new();
+        for line in bytes.split(|b| *b == b'\n') {
+            if ids.len() >= MAX_HELD {
+                break;
+            }
+            let Some(id) = core::str::from_utf8(line)
+                .ok()
+                .and_then(faraday_crypto::hex::decode_exact::<32>)
+            else {
+                continue;
+            };
+            if seen.insert(id) {
+                ids.push(id);
+            }
+        }
+        Some(HeldKeys(ids))
+    }
 }
 
 /// A handle and the key it stands for: all 32 bytes of what tells the key from another, so a
@@ -36,8 +92,10 @@ pub(crate) struct Store {
     /// The next handle's number; never goes back within a build of the scope.
     next: u32,
     /// The keys held for their backup, by the key's identity and not by its handle: removing a
-    /// key does not release it, and the key typed in again is held again. Only `release` and a
-    /// lock end a hold (`main`'s `made_here`, by fingerprint).
+    /// key does not release it, and the key typed in again is held again. A lock carries the holds
+    /// to the next scope (`HeldKeys`); only `release` ends one, and nothing sends `Release` yet
+    /// (the backup write is not built), so a hold lasts until power-off or a lock that changes
+    /// the mode.
     held: Vec<faraday_keys::KeyId>,
     /// What waits in the session: the held keys that are here, in the order they were added.
     waiting: Vec<WaitingItem>,
@@ -89,6 +147,33 @@ impl Store {
             .filter_map(|s| self.keys.info(self.keys.place_of(s.record)?))
             .map(|info| info.fingerprint)
             .collect()
+    }
+
+    /// What a lock leaves the next scope of the holds: every key held, here or not.
+    pub(crate) fn carry(&self, into: &mut Carried) {
+        if !self.held.is_empty() {
+            into.put(
+                HELD_KEYS,
+                &HeldKeys(self.held.iter().map(|id| id.0).collect()),
+            );
+        }
+    }
+
+    /// The holds the last scope left: a key typed in again with one of these identities is held
+    /// again.
+    pub(crate) fn restore(&mut self, carried: &mut Carried) {
+        let Some(kept) = carried.take::<HeldKeys>(HELD_KEYS) else {
+            return;
+        };
+        let mut seen: std::collections::HashSet<faraday_keys::KeyId> =
+            self.held.iter().copied().collect();
+        for id in kept.0 {
+            let id = faraday_keys::KeyId(id);
+            if seen.insert(id) {
+                self.held.push(id);
+            }
+        }
+        self.sync();
     }
 
     /// Whether any key is held.

@@ -25,7 +25,9 @@ pub(crate) const MAX_PLACES: usize = 10_000;
 pub(crate) const MAX_SLOTS: usize = 20_000;
 
 /// The carry's entry for the flow: written at a lock after the step reset, read once by `start`.
-pub const KEPT: CarryName = CarryName::new("backup_flow.kept", true, true);
+/// Not `any_mode`: `main` kept nothing at a lock that changes the mode (`save_boxes_for_lock`), so the
+/// flow, like the holds, is gone after Practice to real and back.
+pub const KEPT: CarryName = CarryName::new("backup_flow.kept", true, false);
 
 /// The flows as the carry holds them: the kept lines as text.
 #[derive(Public)]
