@@ -56,7 +56,7 @@ pub enum Answer {
     /// The text typed, in bytes: never the text.
     Typed(usize),
     /// A loaded key's words, by its master fingerprint: never the words.
-    Key([u8; 4]),
+    Key(faraday_text::Text, [u8; 4]),
 }
 
 fn position(s: Step) -> usize {
@@ -300,6 +300,9 @@ impl Krux {
                             return none;
                         }
                         self.options.id = IdChoice::WordsFingerprint;
+                        if let Some(k) = cx.view.session.key(id) {
+                            self.key_name = k.name.clone();
+                        }
                     }
                 }
                 self.source = source;
@@ -632,7 +635,7 @@ impl StepFlow for Krux {
         match s {
             Step::Contents => match self.source {
                 Source::Typed if self.contents_ok() => Some(Answer::Typed(self.text.bytes())),
-                Source::Key(_, fp) => Some(Answer::Key(fp)),
+                Source::Key(_, fp) => Some(Answer::Key(self.key_name.clone(), fp)),
                 Source::Typed => None,
             },
             Step::Read | Step::Make | Step::Code => None,

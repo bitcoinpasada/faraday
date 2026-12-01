@@ -1,7 +1,7 @@
 use faraday_kernel::{JobKind, Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    BusyModel, ButtonModel, CautionModel, CautionSize, Offered, QrModel, RowModel, Shown, Style,
+    ButtonModel, CautionModel, CautionSize, Offered, QrModel, RowModel, Shown, Style,
 };
 use faraday_pass_field::Which;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow, pass_model};
@@ -220,9 +220,9 @@ impl Krux {
                 ]));
             }
             Stage::Working => {
-                blocks.push(Block::Heading(Shown::plain(s.kef_working)));
-                if let Some(bar) = faraday_present::busy(view.running, OPEN_JOB, show) {
-                    blocks.push(Block::Busy(bar));
+                match faraday_present::busy(view.running, OPEN_JOB, show) {
+                    Some(bar) => blocks.push(Block::Busy(bar)),
+                    None => blocks.push(Block::Heading(Shown::plain(s.kef_working))),
                 }
                 blocks.push(Block::Buttons(vec![button(
                     self,
@@ -311,14 +311,10 @@ impl Krux {
     ) -> Vec<Block<'s, Pressed>> {
         if self.making() {
             return vec![
-                Block::Heading(Shown::plain(s.kef_making)),
-                Block::Busy(
-                    faraday_present::busy(view.running, SEAL_JOB, show).unwrap_or(BusyModel {
-                        line: Shown::plain(s.kef_making),
-                        done: None,
-                        phase: None,
-                    }),
-                ),
+                match faraday_present::busy(view.running, SEAL_JOB, show) {
+                    Some(bar) => Block::Busy(bar),
+                    None => Block::Heading(Shown::plain(s.kef_making)),
+                },
                 Block::Buttons(vec![button(
                     self,
                     view,
@@ -452,7 +448,7 @@ fn lost_filled<'s>(said: Said, s: &'static Strings) -> Block<'s, Pressed> {
             &[&Text::num(u64::from(v))],
         )),
         Said::Stick => Shown::plain(s.read_need_no_stick),
-        Said::NoKey => Shown::plain(s.kef_tool_not_this_key),
+        Said::NoKey => Shown::plain(s.kef_not_offered),
         Said::Held => Shown::plain(s.krux_held),
     };
     Block::Lost(CautionModel {
@@ -464,17 +460,23 @@ fn lost_filled<'s>(said: Said, s: &'static Strings) -> Block<'s, Pressed> {
 impl Krux {
     /// The Code card: the code made, as a picture with its version and rounds under it
     /// (`worker/kef_make.rs:295-330`).
-    fn code_card<'s>(&'s self, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
+    fn code_card<'s>(&'s self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
         let Some(made) = self.made.as_ref() else {
             return Vec::new();
         };
-        let mut blocks = vec![Block::Heading(Shown::made(Text::fill(
+        let mut blocks = Vec::new();
+        if let Source::Key(id, _) = self.source
+            && crate::state::key_has_passphrase(view, id)
+        {
+            blocks.push(Block::Heading(Shown::plain(s.kef_tool_words_only)));
+        }
+        blocks.push(Block::Heading(Shown::made(Text::fill(
             s.kef_code_label_version,
             &[
                 &Text::num(u64::from(made.version)),
                 &Text::num(u64::from(made.count)),
             ],
-        )))];
+        ))));
         match made.picture() {
             Some(code) => blocks.push(Block::Code(QrModel {
                 code,
@@ -545,7 +547,7 @@ impl Krux {
                 blocks.push(Block::Heading(Shown::plain(s.kef_tool_text)));
                 blocks.push(pass(self, Slot::Text, Which::First, view));
             }
-            Source::Key(..) => blocks.push(Block::Heading(Shown::plain(s.kef_tool_words_only))),
+            Source::Key(..) => {}
         }
         blocks
     }
@@ -570,9 +572,9 @@ impl ShowFlow for Krux {
             Answer::Typed(n) => {
                 Line::Filled(Text::fill(s.kef_tool_typed_sum, &[&Text::num(*n as u64)]))
             }
-            Answer::Key(fp) => Line::Filled(Text::fill(
-                s.krux_key_sum,
-                &[&Text::of(&faraday_crypto::hex::encode_string(fp))],
+            Answer::Key(name, fp) => Line::Filled(Text::fill(
+                s.kef_tool_key_sum,
+                &[name, &Text::of(&faraday_crypto::hex::encode_string(fp))],
             )),
         })
     }
@@ -583,7 +585,7 @@ impl ShowFlow for Krux {
             Step::Read => self.read_card(view, show, s),
             Step::Contents => self.contents_card(view, s),
             Step::Make => self.make_card(view, show, s),
-            Step::Code => self.code_card(s),
+            Step::Code => self.code_card(view, s),
         })
     }
 }

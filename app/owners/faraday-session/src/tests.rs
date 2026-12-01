@@ -4896,6 +4896,38 @@ mod kef {
         ));
     }
 
+    /// Invariant: A code Faraday seals from a loaded key under the default id is byte for byte the code Krux seals for the same words (the id is the fingerprint's 8 lower-case hex characters), and Faraday opens the code Krux sealed.
+    /// Regression: The owner wrote the fingerprint as its 4 raw bytes, so a code from a key did not read in Krux and Krux's did not match.
+    /// Owner: app
+    #[test]
+    fn a_code_from_a_key_is_the_code_krux_seals_for_its_words() {
+        // Made by Krux's own `kef.py` (selfcustody/krux tag v26.09.0, commit
+        // 2b20e3370169731a0d89839a4113ad9a1b732078, `tools/reference/krux/`), through
+        // `tools/crosscheck/area_kef.py`'s `krux_seal_pass(b"correct horse", bytes(16), 20,
+        // b"73c5da0a", 10000, bytes([3]) * 12)`: the id is the master fingerprint of the
+        // words "abandon ... about" as Krux writes it.
+        const KRUX: &str = "0837336335646130611400000103030303030303030303030353bfec8e3ae638c51cad3186ee21a29ff3d1bc22";
+        let krux: Vec<u8> = (0..KRUX.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&KRUX[i..i + 2], 16).expect("hex"))
+            .collect();
+        let view = view();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let key = add_words(&mut state, &cx, 1);
+        let fx = give(
+            &mut state,
+            &cx,
+            2,
+            seal_of(SealFrom::Key(key), KefId::WordsFingerprint, PASS),
+        );
+        let ours = sealed(run(&mut state, &cx, fx)).expect("a code");
+        assert_eq!(ours, krux);
+        let fx = give(&mut state, &cx, 3, open_of(&krux, &[PASS]));
+        let got = opened(run(&mut state, &cx, fx)).expect("it opens");
+        assert_eq!(got.plaintext.expose().as_slice(), &[0u8; 16]);
+    }
+
     /// Invariant: A loaded key sealed as a code gives its seed entropy under the id of its words' fingerprint, and a key that is not loaded or a plaintext asked for a fingerprint id is refused with no job, while a passphrase the kef does not write is answered as the kef says, after its job.
     /// Regression: The code held another id than the key's words' fingerprint, a key not held was sealed as nothing, a refusal of the session still started a job, or the kef's refusal of the passphrase was not answered.
     /// Owner: app
@@ -4914,7 +4946,7 @@ mod kef {
         );
         let made = sealed(run(&mut state, &cx, fx)).expect("a code");
         let envelope = faraday_keys::kef::unwrap(&made).expect("a code");
-        assert_eq!(envelope.id, fingerprint.0.to_vec());
+        assert_eq!(envelope.id, fingerprint.to_hex().to_vec());
         let fx = give(&mut state, &cx, 3, open_of(&made, &[PASS]));
         let got = opened(run(&mut state, &cx, fx)).expect("it opens");
         // BIP 39's first vector: twelve words of the entropy 00..00.

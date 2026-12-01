@@ -19,8 +19,6 @@ macro_rules! words_krux {
     krux_handed: "What the code held is not taken here.",
     /// The code made does not fit one picture.
     krux_too_big: "Too large for one code.",
-    /// Contents, closed: a key's words. `{}`: its fingerprint.
-    krux_key_sum: "Words of {}",
     /// The session would not open or make a code now (moving, self-test not passed).
     krux_held: "Not now: Faraday is not ready for codes.",
         }

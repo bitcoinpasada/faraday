@@ -23,6 +23,16 @@ pub enum Slot {
 /// The rounds of the session's timed run (`faraday-session`'s `TIMED_ROUNDS`).
 pub(crate) const TIMED_ROUNDS: u64 = 50_000;
 
+/// Whether the loaded key `id` has a BIP-39 passphrase, which the code of its words leaves out.
+pub(crate) fn key_has_passphrase(view: &View<'_>, id: faraday_kernel::KeyId) -> bool {
+    view.session.key(id).is_some_and(|k| {
+        view.session
+            .keys()
+            .all()
+            .any(|i| i.fingerprint == k.fingerprint && i.has_passphrase)
+    })
+}
+
 /// A loaded key a code can be made of: its master fingerprint and the bytes its entropy has (16
 /// for 12 words, 32 for 24). The words themselves are never read here.
 pub(crate) fn key_offer(view: &View<'_>, id: faraday_kernel::KeyId) -> Option<([u8; 4], usize)> {
@@ -83,6 +93,9 @@ pub struct Krux {
     /// What the code is made of.
     #[lock(public)]
     pub(crate) source: Source,
+    /// The name of the key picked, carried with the pick for the closed Contents line.
+    #[lock(public)]
+    pub(crate) key_name: faraday_text::Text,
     /// The short timed run asked of the session, awaited.
     #[lock(session)]
     pub(crate) timing: Waiting,
@@ -182,6 +195,7 @@ impl Krux {
             made: None,
             handed: false,
             source: Source::Typed,
+            key_name: faraday_text::Text::of(""),
             timing: Waiting::default(),
             rate: None,
         }

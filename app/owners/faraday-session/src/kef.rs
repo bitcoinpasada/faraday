@@ -266,7 +266,7 @@ pub(crate) fn seal(
             let code_id = match code_id {
                 KefId::Bytes(id) => id,
                 KefId::WordsFingerprint => match keys.words_fingerprint(cx.compute, i) {
-                    Some(fp) => fp.0.to_vec(),
+                    Some(fp) => fp.to_hex().to_vec(),
                     None => {
                         return older.and(refuse(SealFailure::Refused(KefRefusal::NotOffered)));
                     }

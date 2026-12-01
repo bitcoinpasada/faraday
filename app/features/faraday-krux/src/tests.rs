@@ -12,6 +12,7 @@ use faraday_kernel::Waiting;
 use faraday_kernel::session::{Done, FileKind};
 use faraday_kernel::{Done as Answer, FlowMsg, Notice, StepFlow};
 use faraday_pass_field::Msg as PassMsg;
+use faraday_present::ShowFlow;
 use faraday_text::secret::SecretText;
 
 fn unhex(s: &str) -> Vec<u8> {
@@ -1093,7 +1094,7 @@ fn key_button(k: &Krux, v: &TestView) -> Press {
         .expect("a pressable key")
 }
 
-/// Invariant: With a loaded key picked on Contents and Make pressed, the session is asked to seal the key itself (never its words or entropy) under the fingerprint id, after one draw that holds the IV and the count's number only; and a key the session cannot give is said to be none.
+/// Invariant: With a loaded key picked on Contents (its closed line names the key, and no words-only line is drawn there) and Make pressed, the session is asked to seal the key itself (never its words or entropy) under the fingerprint id, after one draw that holds the IV and the count's number only; and a key the session cannot give is said as 12 or 24 English words.
 /// Regression: The key's button seals typed text, sends the key's words, takes a random id, or draws bytes for an id the key's fingerprint makes.
 /// Owner: app
 #[test]
@@ -1107,7 +1108,21 @@ fn a_code_is_sealed_from_the_loaded_key_under_its_fingerprint() {
         panic!("the key's press names the key")
     };
     let _ = press(&mut k, &v, pick);
-    assert!(drawn(&k, &v).contains(&Drawn::Heading(strings.kef_tool_words_only.to_string())));
+    assert!(!drawn(&k, &v).contains(&Drawn::Heading(strings.kef_tool_words_only.to_string())));
+    let name = v.showing(|view, _| {
+        view.session
+            .key(id)
+            .expect("held")
+            .name
+            .as_str()
+            .to_string()
+    });
+    let closed = StepFlow::answer(&k, Step::Contents).expect("answered");
+    let line = faraday_app_test::with_show(|show| match ShowFlow::choice(&k, &closed, show).0 {
+        faraday_kernel::Line::Filled(t) => t.as_str().to_string(),
+        faraday_kernel::Line::Fixed(_) => panic!("filled with the key"),
+    });
+    assert!(line.starts_with("Words of ") && line.contains(&format!("Words of {name} · ")));
     assert!(StepFlow::forward(&mut k, &v.ctx()).is_ok());
     assert_eq!(k.at, Step::Make);
     assert_eq!(k.source, source);
@@ -1146,7 +1161,33 @@ fn a_code_is_sealed_from_the_loaded_key_under_its_fingerprint() {
         )))),
     );
     assert_eq!(k.at, Step::Make);
-    assert!(drawn(&k, &v).contains(&Drawn::Lost(strings.kef_tool_not_this_key.to_string())));
+    assert!(drawn(&k, &v).contains(&Drawn::Lost(strings.kef_not_offered.to_string())));
+}
+
+/// Invariant: While a seal runs the Making card draws the job's bar once and no heading beside it, and with no seal job running it draws the heading alone and no bar.
+/// Regression: The card draws the job's line twice, or a bar while only the draw is out.
+/// Owner: app
+#[test]
+fn the_making_card_draws_the_job_once_and_no_bar_without_one() {
+    let strings = &faraday_strings::EN;
+    let seal = faraday_kernel::JobKind("session.kef_seal");
+    for (running, bar) in [(true, 1), (false, 0)] {
+        let v = if running {
+            view().with_running(seal)
+        } else {
+            view()
+        };
+        let mut k = on_make(&v);
+        let _ = press(&mut k, &v, Press::Make);
+        assert!(k.making());
+        let card = drawn(&k, &v);
+        assert_eq!(
+            card.iter().filter(|d| matches!(d, Drawn::Busy(_))).count(),
+            bar
+        );
+        let heading = Drawn::Heading(strings.kef_making.to_string());
+        assert_eq!(card.contains(&heading), bar == 0);
+    }
 }
 
 /// Invariant: A key that is not loaded is not picked: its press is refused with the 12 or 24 words refusal and the contents stay the typed text; Next with it is refused.
@@ -1220,7 +1261,9 @@ fn the_working_card_draws_the_opens_bar() {
     let v = view().with_running(faraday_kernel::JobKind("session.kef_open"));
     let mut k = on_a_read(&v);
     let _ = opening(&mut k, &v);
-    assert!(drawn(&k, &v).contains(&Drawn::Busy(strings.kef_working.to_string())));
+    let card = drawn(&k, &v);
+    assert!(card.contains(&Drawn::Busy(strings.kef_working.to_string())));
+    assert!(!card.contains(&Drawn::Heading(strings.kef_working.to_string())));
     let v = view();
     assert!(!drawn(&k, &v).iter().any(|d| matches!(d, Drawn::Busy(_))));
 }
