@@ -35,7 +35,7 @@ impl From<Press> for Msg {
             Press::Silent(p) => Msg::Silent(p.into()),
             Press::Backup(p) => Msg::Backup(p.into()),
             Press::BackupFlow(p) => Msg::BackupFlow(p.into()),
-            Press::BackupsList(p) => match p {},
+            Press::BackupsList(p) => Msg::BackupsList(p.into()),
             Press::SpendBackup(p) => Msg::SpendBackup(p.into()),
         }
     }

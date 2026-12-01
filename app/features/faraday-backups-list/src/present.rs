@@ -1,5 +1,3 @@
-use core::marker::PhantomData;
-
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_present::Present;
 use faraday_text::Text;
@@ -39,6 +37,13 @@ fn record_of<'a>(
     area.record_of_sum(sum).filter(|r| alone && r.id.is_empty())
 }
 
+/// A day as the vault keeps a date: `YYYY-MM-DD`.
+fn today_of(unix: u64) -> Text {
+    let (y, m, d) =
+        faraday_crypto::date::civil_from_days(i64::try_from(unix / 86_400).unwrap_or(0));
+    Text::of(&format!("{y:04}-{m:02}-{d:02}"))
+}
+
 impl Present for BackupsList {
     type Model<'s> = Model<'s>;
 
@@ -56,7 +61,8 @@ impl Present for BackupsList {
             })
             .collect();
         let vaults = crate::facts::Vaults::default();
-        let age = |_: &[Option<Text>]| None;
+        let today = view.clock.checked().map_or_else(Text::default, today_of);
+        let age = crate::facts::ages(today, faraday_plan::age::Interval::default());
         let facts = Facts {
             medium: view.facts.medium,
             tz_min: i16::try_from(view.clock.offset_secs / 60).unwrap_or(0),
@@ -89,10 +95,6 @@ impl Present for BackupsList {
             .collect();
         let entries = entries(&facts, area, loaded, Vec::new());
         let at = area.at().min(entries.len().saturating_sub(1));
-        Model {
-            entries,
-            at,
-            held: PhantomData,
-        }
+        Model::of(entries, at)
     }
 }

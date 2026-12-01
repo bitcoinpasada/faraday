@@ -22,16 +22,23 @@ pub struct Receipt {
     pub files: Vec<(Text, bool)>,
 }
 
-/// How a place's dates read, as the wallets area's ages work them out. A date after today counts
-/// as due there, not here.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Age {
-    /// No thing at the place was ever checked.
-    pub never: bool,
-    pub oldest: Option<Text>,
-    /// The oldest date as it is worded ("3 months ago").
-    pub text: Option<Text>,
-    pub due: bool,
+/// How a place's dates read: `faraday_plan::age::NodeAge`, worked out by the plan's own ages (a
+/// date after today counts as due there, an older copy at a place is a warning).
+pub use faraday_plan::age::NodeAge as Age;
+
+/// The ages for `today` (empty: the clock is not checked) and a wallet's check interval: each
+/// thing's last date at a place, into how they read. The composite hands this to [`Facts::age`].
+pub fn ages(
+    today: Text,
+    iv: faraday_plan::age::Interval,
+) -> impl Fn(&[Option<Text>]) -> Option<Age> {
+    move |dates| {
+        let dates: Vec<Option<String>> = dates
+            .iter()
+            .map(|d| d.as_ref().map(|d| d.as_str().to_string()))
+            .collect();
+        Age::of(&dates, false, today.as_str(), iv)
+    }
 }
 
 /// An open vault, as the list reads it: the seeds it keeps (by fingerprint, each told by all 32

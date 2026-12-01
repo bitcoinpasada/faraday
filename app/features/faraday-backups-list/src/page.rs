@@ -1,11 +1,181 @@
-use faraday_organisms::Ui;
+//! The Backups page (`main`'s `backups/screen.rs`): the wallets in a list pane with the one
+//! chosen beside it, or on a small panel the one chosen with Previous and Next.
+//!
+//! A control is drawn only where its press does something. Open the wallet, Back up, Unlock and a
+//! place's row take no press here (their pages and flows are not reachable from this feature), so
+//! they are drawn dimmed, with no press (the spec's Open line says so).
 
+use faraday_organisms::content::{self, Block, Content};
+use faraday_organisms::{ButtonModel, Offered, Paint, Role, RowModel, Shown, Style, Ui};
+use faraday_templates::menu_page::page_span;
+use faraday_templates::panes::list_detail;
+use faraday_templates::screen::page_room;
+use faraday_text::text;
+
+use crate::entries::Entry;
+use crate::lines::{Line, Tone};
+use crate::model::Words;
 use crate::{BackupsList, Model, Press};
+
+/// A line's state colour.
+fn tone(t: Tone) -> Paint {
+    match t {
+        Tone::Ok => Role::Ok.paint(),
+        Tone::Warn => Role::Warning.paint(),
+        Tone::Err => Role::Error.paint(),
+        Tone::Dim => Role::OnSurfaceVariant.paint(),
+    }
+}
+
+/// A button that takes no press.
+fn dimmed<'s>(label: Shown<'s>, style: Style) -> ButtonModel<'s, Press> {
+    ButtonModel {
+        label,
+        style,
+        offered: Offered::No,
+        chosen: false,
+        icon: None,
+    }
+}
+
+fn button<'s>(label: Shown<'s>, style: Style, press: Press) -> ButtonModel<'s, Press> {
+    ButtonModel {
+        label,
+        style,
+        offered: Offered::Yes(press),
+        chosen: false,
+        icon: None,
+    }
+}
+
+/// One place of a map: where, what it holds and its tag, and what was seen of it.
+fn place_row(l: &Line) -> RowModel<'_, Press> {
+    let holds = match l.tag {
+        Some(t) if !l.holds.is_empty() => text!("{} · {}", l.holds.as_str(), t.name()),
+        _ => l.holds.clone(),
+    };
+    RowModel {
+        headline: Shown::plain(&l.place),
+        supporting: Shown::made(holds),
+        trailing: Some((Shown::plain(&l.state), tone(l.tone))),
+        offered: Offered::No,
+        chosen: false,
+        whole: false,
+        chevron: false,
+    }
+}
+
+/// The wallet shown: its name and shape, its places or that it has no plan, and its buttons.
+fn detail<'a>(e: &'a Entry, w: &'a Words) -> Content<'a, Press> {
+    let mut blocks = vec![Block::Heading(Shown::plain(&e.name))];
+    if !e.shape.is_empty() {
+        blocks.push(Block::Fact {
+            label: Shown::plain(w.wallet),
+            value: Shown::plain(&e.shape),
+            mono: false,
+        });
+    }
+    match &e.lines {
+        Some(lines) => blocks.push(Block::Rows(lines.iter().map(place_row).collect())),
+        None => blocks.push(Block::Fact {
+            label: Shown::plain(w.plan),
+            value: Shown::plain(w.no_plan),
+            mono: false,
+        }),
+    }
+    let mut buttons = Vec::new();
+    if e.wallet.is_some() {
+        buttons.push(dimmed(Shown::plain(w.open_wallet), Style::Outlined));
+        buttons.push(dimmed(Shown::plain(w.back_up), Style::Outlined));
+    }
+    if let Some(label) = &w.unlock {
+        buttons.push(dimmed(Shown::plain(label), Style::Filled));
+    }
+    if !buttons.is_empty() {
+        blocks.push(Block::Buttons(buttons));
+    }
+    Content(blocks)
+}
+
+/// With no wallet known: Make a new wallet and Restore.
+fn none_known(w: &Words) -> Content<'_, Press> {
+    Content(vec![
+        Block::Heading(Shown::plain(w.no_wallet)),
+        Block::Buttons(vec![
+            button(Shown::plain(w.make), Style::Filled, Press::Make),
+            button(Shown::plain(w.restore), Style::Outlined, Press::Restore),
+        ]),
+    ])
+}
+
+/// The wallets, one row each, the shown one chosen.
+fn list(entries: &[Entry], at: usize) -> Content<'_, Press> {
+    Content(vec![Block::Rows(
+        entries
+            .iter()
+            .enumerate()
+            .map(|(k, e)| RowModel {
+                headline: Shown::plain(&e.name),
+                supporting: Shown::plain(&e.shape),
+                trailing: None,
+                offered: Offered::Yes(Press::Choose(k)),
+                chosen: k == at,
+                whole: false,
+                chevron: false,
+            })
+            .collect(),
+    )])
+}
+
+/// The small panel's turning: which wallet, Previous and Next, dimmed at the ends.
+fn pages(w: &Words, n: usize, at: usize) -> Content<'_, Press> {
+    let turn = |label: &'static str, to: Option<usize>| match to {
+        Some(k) => button(Shown::plain(label), Style::Outlined, Press::Choose(k)),
+        None => dimmed(Shown::plain(label), Style::Outlined),
+    };
+    Content(vec![
+        Block::Fact {
+            label: Shown::plain(w.wallet),
+            value: Shown::plain(&w.count),
+            mono: false,
+        },
+        Block::Buttons(vec![
+            turn(w.previous, at.checked_sub(1)),
+            turn(w.next, (at + 1 < n).then_some(at + 1)),
+        ]),
+    ])
+}
 
 impl faraday_present::Page for BackupsList {
     type Press = Press;
 
-    fn draw(_model: &Model<'_>, _ui: &mut Ui<'_, Press>) {
-        todo!()
+    fn draw(model: &Model<'_>, ui: &mut Ui<'_, Press>) {
+        let (cw, _) = page_room(ui);
+        let Some(e) = model.entries.get(model.at) else {
+            let (x, w) = page_span(ui.compact, 0.0, cw);
+            content::draw(&none_known(&model.words), ui, (x, 0.0, w));
+            return;
+        };
+        match list_detail(cw).filter(|_| !ui.compact) {
+            Some(p) => {
+                content::draw(
+                    &list(&model.entries, model.at),
+                    ui,
+                    (p.pane_x, 0.0, p.pane_w),
+                );
+                content::draw(&detail(e, &model.words), ui, (p.card_x, 0.0, p.card_w));
+            }
+            None => {
+                let (x, w) = page_span(ui.compact, 0.0, cw);
+                let h = content::draw(&detail(e, &model.words), ui, (x, 0.0, w));
+                if model.entries.len() > 1 {
+                    content::draw(
+                        &pages(&model.words, model.entries.len(), model.at),
+                        ui,
+                        (x, h + 12.0, w),
+                    );
+                }
+            }
+        }
     }
 }

@@ -390,7 +390,11 @@ fn backup_flow_out(out: faraday_backup_flow::Out) -> Route<Msg, Out> {
 
 /// What The backups list asks of the composite.
 fn backups_list_out(out: faraday_backups_list::Out) -> Route<Msg, Out> {
-    match out {}
+    use faraday_backups_list::Out as B;
+    match out {
+        B::CreateWallet => Route::Up(Out::Open(Page::Create)),
+        B::RestoreWallet => Route::Up(Out::Open(Page::Restore)),
+    }
 }
 
 /// What The spend backup asks of the composite.

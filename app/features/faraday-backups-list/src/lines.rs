@@ -116,7 +116,7 @@ fn dated_state(age: Option<Age>, any_date: bool, checked_here: bool) -> (Text, T
             if a.never {
                 (Text::of(EN.backups_not_checked), Tone::Warn)
             } else if let Some(d) = &a.oldest {
-                let when = a.text.as_ref().unwrap_or(d);
+                let when = a.text.as_deref().unwrap_or(d);
                 if a.due {
                     (Text::fill(EN.backups_checked_due, &[when]), Tone::Warn)
                 } else {

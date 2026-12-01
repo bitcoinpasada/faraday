@@ -24,9 +24,13 @@ impl Feature for BackupsList {
 
     fn update(state: &mut State, msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
-            Msg::Press(Press::Choose(at)) => state.area_mut().set_at(at),
+            Msg::Press(Press::Choose(at)) => {
+                state.area_mut().set_at(at);
+                Effects::none()
+            }
+            Msg::Press(Press::Make) => Effects::none().out(Out::CreateWallet),
+            Msg::Press(Press::Restore) => Effects::none().out(Out::RestoreWallet),
         }
-        Effects::none()
     }
 
     /// Nothing the shared owners say changes a record: an id the session no longer holds is kept.

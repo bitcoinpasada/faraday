@@ -33,7 +33,9 @@ use faraday_port::values::Anchor;
 pub use area::{Area, Held, Marks, Synced};
 pub use dated::{Check, KeptPlan, copy_takes, fits, notes_after};
 pub use entries::{Entry, Known, counts, entries};
-pub use facts::{Age, Currency, Facts, OpenVault, Receipt, Summary, VaultFile, Vaults, Waiting};
+pub use facts::{
+    Age, Currency, Facts, OpenVault, Receipt, Summary, VaultFile, Vaults, Waiting, ages,
+};
 pub use kept::{KEPT, Kept, decode, encode};
 pub use lines::{Line, Tone, backup_line_from, no_plan_kept_lines, record_lines};
 pub use model::Model;

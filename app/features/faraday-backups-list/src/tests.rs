@@ -54,12 +54,22 @@ impl World {
 
     fn lines(&self, area: &Area, r: &Record, notes: &[Note], age: Option<Age>) -> Vec<Line> {
         let age = move |_: &[Option<Text>]| age.clone();
+        self.lines_by(area, r, notes, &age)
+    }
+
+    fn lines_by(
+        &self,
+        area: &Area,
+        r: &Record,
+        notes: &[Note],
+        age: &dyn Fn(&[Option<Text>]) -> Option<Age>,
+    ) -> Vec<Line> {
         let facts = Facts {
             medium: Medium::Stick,
             tz_min: 0,
             outbox: &self.outbox,
             receipt: self.receipt.as_ref(),
-            age: &age,
+            age,
             vaults: &self.vaults,
             keys: &self.keys,
         };
@@ -290,9 +300,12 @@ fn a_place_reads_what_this_device_saw_of_its_copies() {
     let notes = [Note::Checked(At::Place(0), What::Seed(0), t("2026-01-01"))];
     let age = |due| Age {
         never: false,
-        oldest: Some(t("2026-01-01")),
-        text: Some(t("3 months ago")),
+        oldest: Some("2026-01-01".to_string()),
+        text: Some("3 months ago".to_string()),
         due,
+        clock: true,
+        undated: false,
+        older: false,
     };
     let l = world.lines(&area, &r, &notes, Some(age(false)));
     assert_eq!(l[0].state, "Checked 3 months ago");
@@ -745,4 +758,137 @@ fn choosing_a_wallet_shows_it_held_to_the_list() {
     assert_eq!(state.area().at(), 3);
     let shown = view.showing(|v, show| BackupsList::present(&state, v, show).at);
     assert_eq!(shown, 0, "no wallet is known, so the first place");
+}
+
+/// Invariant: A check dated after today (a clock once set wrong forward) reads as due, a warning, through the plan's own ages; with the clock not checked no check is due.
+/// Regression: The list was given ages that did not count a date after today as due, so a copy "checked" in the future read Ok for ever.
+/// Owner: app
+#[test]
+fn a_check_dated_after_today_reads_due_through_the_plans_ages() {
+    let fp = [1, 2, 3, 4];
+    let mut r = record("aa");
+    r.spots = vec![spot(At::Place(0), &[fp])];
+    let area = Area::default();
+    let world = World::new();
+    let notes = [Note::Checked(At::Place(0), What::Seed(0), t("2026-11-01"))];
+    let iv = faraday_plan::age::Interval::default();
+
+    let age = ages(t("2026-10-23"), iv);
+    let l = world.lines_by(&area, &r, &notes, &age);
+    assert_eq!(l[0].state, "Checked 2026-11-01 · To check");
+    assert_eq!(l[0].tone, Tone::Warn);
+
+    // Last year's date, a year and a day old on the day, is due too; this year's is not.
+    let notes = [Note::Checked(At::Place(0), What::Seed(0), t("2026-10-01"))];
+    let l = world.lines_by(&area, &r, &notes, &age);
+    assert_eq!(l[0].state, "Checked 22 days ago");
+    assert_eq!(l[0].tone, Tone::Ok);
+
+    // No clock checked: no age told and nothing due.
+    let age = ages(t(""), iv);
+    let notes = [Note::Checked(At::Place(0), What::Seed(0), t("2026-11-01"))];
+    let l = world.lines_by(&area, &r, &notes, &age);
+    assert_eq!(l[0].tone, Tone::Ok);
+}
+
+fn entry(name: &str, lines: Option<Vec<Line>>, wallet: Option<usize>) -> Entry {
+    Entry {
+        sum: t(name),
+        id: t(name),
+        name: t(name),
+        shape: t("2 of 3 · native SegWit"),
+        wallet,
+        lines,
+        unlock: None,
+    }
+}
+
+fn line(place: &str) -> Line {
+    Line {
+        place: t(place),
+        holds: t("Seed 1"),
+        tag: Some(Tag::Secret),
+        state: t("Checked"),
+        tone: Tone::Ok,
+        at: Some(At::Place(0)),
+        paper: true,
+    }
+}
+
+/// What a page of `entries` with `at` shown draws on a canvas of this size: each control's press, in the order drawn.
+fn drawn(entries: Vec<Entry>, at: usize, size: (u16, u16)) -> Vec<Press> {
+    let model = Model::of(entries, at);
+    faraday_app_test::hits_of(size, |ui| {
+        <BackupsList as faraday_present::Page>::draw(&model, ui)
+    })
+    .into_iter()
+    .map(|h| h.press)
+    .collect()
+}
+
+/// What pressing `press` sends up.
+fn pressed(press: Press) -> Vec<Out> {
+    let view = faraday_app_test::TestView::device();
+    let mut state = State::new();
+    faraday_app_test::seen(BackupsList::update(&mut state, press.into(), &view.ctx())).outs
+}
+
+/// Invariant: With no wallet known the page offers Make a new wallet and Restore, each of which begins its flow.
+/// Regression: The list with no wallet drew a heading and no way on, or drew Make a new wallet and sent Restore.
+/// Owner: app
+#[test]
+fn with_no_wallet_the_page_offers_make_and_restore_and_each_begins_its_flow() {
+    let presses = drawn(Vec::new(), 0, (480, 4000));
+    assert_eq!(presses, vec![Press::Make, Press::Restore]);
+    assert!(matches!(
+        pressed(Press::Make).as_slice(),
+        [Out::CreateWallet]
+    ));
+    assert!(matches!(
+        pressed(Press::Restore).as_slice(),
+        [Out::RestoreWallet]
+    ));
+}
+
+/// Invariant: On the small panel the wallet shown is turned with Previous and Next, each drawn dimmed, with no press, at its end of the list, and no turning is drawn for one wallet.
+/// Regression: Previous at the first wallet and Next at the last were pressable and turned past the list's end.
+/// Owner: app
+#[test]
+fn on_a_small_panel_previous_and_next_are_dimmed_at_the_ends_of_the_list() {
+    let three = || {
+        vec![
+            entry("a", None, None),
+            entry("b", None, None),
+            entry("c", None, None),
+        ]
+    };
+    assert_eq!(drawn(three(), 0, (480, 4000)), vec![Press::Choose(1)]);
+    assert_eq!(
+        drawn(three(), 1, (480, 4000)),
+        vec![Press::Choose(0), Press::Choose(2)]
+    );
+    assert_eq!(drawn(three(), 2, (480, 4000)), vec![Press::Choose(1)]);
+    assert!(drawn(vec![entry("a", None, None)], 0, (480, 4000)).is_empty());
+}
+
+/// Invariant: A control whose press does nothing here is drawn without one: Open the wallet, Back up, Unlock and a place's row take no press.
+/// Regression: The port drew Open the wallet, Back up and a place's row pressable while nothing took the press, so a tap showed no effect.
+/// Owner: app
+#[test]
+fn controls_that_do_nothing_here_take_no_press() {
+    let mut e = entry("a", Some(vec![line("Place 1"), line("Vault")]), Some(0));
+    e.unlock = Some(t("Main"));
+    assert!(drawn(vec![e], 0, (480, 4000)).is_empty());
+}
+
+/// Invariant: Beside the list pane every wallet is a row that shows it; the one shown is not turned by Previous and Next.
+/// Regression: A wide page drew the list pane with no way to choose a wallet in it.
+/// Owner: app
+#[test]
+fn on_a_wide_panel_each_wallet_is_a_row_that_shows_it() {
+    let two = vec![entry("a", None, None), entry("b", None, None)];
+    assert_eq!(
+        drawn(two, 0, (1600, 1000)),
+        vec![Press::Choose(0), Press::Choose(1)]
+    );
 }
