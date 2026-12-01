@@ -1897,8 +1897,8 @@ fn put_share(
     }
 }
 
-/// Invariant: a Put of a codex32 share of a set the open vault already holds a share of is not written unasked: it is answered as to be asked first and the vault is unchanged.
-/// Regression: `put_record` wrote it at once, where `main` asked the person before saving a second share of a set.
+/// Invariant: a Put of a codex32 share where the open vault already holds a share of the same set at the same index (the same threshold, identifier, share index and key) under another string is not written unasked: it is answered as to be asked first and the vault is unchanged.
+/// Regression: `put_record` wrote it at once, where `main` asked the person before saving it beside the share it holds.
 /// Owner: app
 #[test]
 fn a_share_of_a_held_set_is_not_written_unasked() {
