@@ -2620,7 +2620,7 @@ mod signing {
             .collect()
     }
 
-    /// Invariant: A message signed in BIP-137 for a loaded key's address is for the address Trezor's published vectors give for the same words and path, carries Trezor's header byte, and checks against that address.
+    /// Invariant: A message signed in BIP-137 for a loaded key's address is for the address Trezor's published vectors give for the same words and path, carries Trezor's header byte, checks against that address, and is Trezor's own bytes where its first nonce has a low r.
     /// Regression: SignMessage signs with another key or path, writes another header byte for the address form, or answers another address than the one found.
     /// Owner: app
     #[test]
@@ -2675,6 +2675,10 @@ mod signing {
                 .map(|d| d.to_vec())
                 .unwrap_or_default();
             assert_eq!(ours.first(), theirs.first(), "{}", get("case"));
+            // Where Trezor's first nonce already has a low `r`, the signature is the same bytes.
+            if theirs.get(1).is_some_and(|r| *r < 0x80) {
+                assert_eq!(ours, theirs, "{}", get("case"));
+            }
             let address = get("address")
                 .parse::<faraday_bip::bitcoin::Address<_>>()
                 .map(|a| a.assume_checked());
@@ -2719,7 +2723,7 @@ mod signing {
         }
     }
 
-    /// Invariant: SignMessage refuses before it signs, with the reason: no wallet, a wallet of several keys, a wallet's key with no origin, a key held for its backup or not loaded, an index no normal child has, and a format the address cannot carry; a key held when the job ends is refused as held.
+    /// Invariant: SignMessage refuses before it signs, with the reason: no wallet, a wallet of several keys, a wallet's key with no master fingerprint, a key held for its backup or not loaded, an index no normal child has, and a format the address cannot carry; a key held when the job ends is refused as held.
     /// Regression: A held key signs (at the press or while the job ran), a wallet of several keys signs, or a refusal answers another reason.
     /// Owner: app
     #[test]
@@ -2874,9 +2878,40 @@ mod signing {
             only_done(fx),
             session::Done::SignMessage(Err(MessageRefusal::Held(h))) if h == fp
         ));
-        same!(
-            here(&mut state, 13, good, Format::Bip137).err(),
-            Some(MessageRefusal::Held(fp))
+        let at_press = |at| {
+            Change::SignMessage(SignMessage {
+                at,
+                text: Text::of("hi"),
+                format: Format::Bip137,
+            })
+        };
+        // No job signs for a key held at the press, on either way in.
+        let fx = give(&mut state, &cx, 13, at_press(good));
+        assert!(fx.jobs.is_empty());
+        assert!(matches!(
+            only_done(fx),
+            session::Done::SignMessage(Err(MessageRefusal::Held(h))) if h == fp
+        ));
+        let policy = own_wallet(&state);
+        let own = wallet_of(&mut state, 14, policy).unwrap_or(gone);
+        let fx = give(&mut state, &cx, 15, at_press(MessageAt::Wallet { wallet: own, index: 0 }));
+        assert!(fx.jobs.is_empty());
+        assert!(matches!(
+            only_done(fx),
+            session::Done::SignMessage(Err(MessageRefusal::Held(h))) if h == fp
+        ));
+        let _ = give(&mut state, &cx, 16, Change::Release(session::Release(key)));
+        // An index no normal child has.
+        let fx = give(
+            &mut state,
+            &cx,
+            17,
+            at_press(MessageAt::Wallet { wallet: own, index: 1 << 31 }),
         );
+        assert!(fx.jobs.is_empty());
+        assert!(matches!(
+            only_done(fx),
+            session::Done::SignMessage(Err(MessageRefusal::Index))
+        ));
     }
 }

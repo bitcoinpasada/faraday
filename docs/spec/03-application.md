@@ -702,7 +702,7 @@ Inbox and Outbox are the session's.** Reason: most features put a file in the Ou
 session pane draws the files held; one owner keeps one list (K8). Turned down: a files feature
 others message, which would be a fourth owner for one list.
 
-**Built:** the key store, the keys held for their backup, which a lock carries as the session's `session.held-keys` entry (05 §7.4) so that a key made here and not yet written stays held after the restart (the keys the session holds; the backup flows' subjects stay in the flow's own entry), the session's randomness, the wallets with the wallets waiting for their sheet, the Inbox and the Outbox and the session pane's model (`faraday-session`); a PSBT waiting to be signed, `Sign`, `SignMessage`, the Inbox's arrivals and the vaults' marks on the pane are not.
+**Built:** the key store, the keys held for their backup, which a lock carries as the session's `session.held-keys` entry (05 §7.4) so that a key made here and not yet written stays held after the restart (the keys the session holds; the backup flows' subjects stay in the flow's own entry), the session's randomness, the wallets with the wallets waiting for their sheet, the Inbox and the Outbox, `Sign` and `SignMessage` (each on a job over the masters behind their `Arc`, nothing kept) and the session pane's model (`faraday-session`); a PSBT waiting to be signed, the Inbox's arrivals and the vaults' marks on the pane are not.
 **Open:** nothing sends `Release` yet (the backup write, 09 manifest, is not built), so a carried hold ends only at power-off or at a lock that changes the mode; the wallet flows' held lists, which `main`'s gate also carried, wait for the wallet-flow port.
 
 The vault composite holds the open vaults (`faraday_keys::vault::OpenVaults`) and the vault
@@ -1059,7 +1059,7 @@ The settings owner's change is `Set(Choice)`, one choice of `Settings` (`IdleLoc
 `()`; Faraday Demo's Settings page and Set the time are the owner's own pages and change it in its
 `update`, and the Starter's Appearance sends `Set` (section 06 §4.1).
 
-- Built: every change's `From`, `take` and `fault`, by the kernel's `change!` macro, which names the owner's variant. `take` reads the owner's `Done` variant of the change's own name and gives any other back; `fault` is the answer a change gets when its owner answered with another kind: `()` for the changes whose `Done` is `()`, `Draw` gives `NoRandomness::System`, `Put` gives `PutRefusal::NoVault`, `Sign` gives `Refusal::SigningUnavailable`, `AddWallet` gives `Refused(NoSuchFile)` and every other change of the session `Refusal::NoSuchFile`, the refusal that says nothing was found to act on.
+- Built: every change's `From`, `take` and `fault`, by the kernel's `change!` macro, which names the owner's variant. `take` reads the owner's `Done` variant of the change's own name and gives any other back; `fault` is the answer a change gets when its owner answered with another kind: `()` for the changes whose `Done` is `()`, `Draw` gives `NoRandomness::System`, `Put` gives `PutRefusal::NoVault`, `Sign` gives `NotSigned { why: Keys(SigningUnavailable), round: None }`, `SignMessage` gives `MessageRefusal::Gone`, `AddWallet` gives `Refused(NoSuchFile)` and every other change of the session `Refusal::NoSuchFile`, the refusal that says nothing was found to act on.
 
 ### 7.4 Four cases worked through
 
@@ -1186,11 +1186,6 @@ no case in `faraday_keys::Refusal`, and a round moved into the change must come 
 answer. Turned down: new cases in `faraday_keys::Refusal`, the key store's own enum, which would
 still drop the round on a refusal.
 
-**Open:** `Sign` is not built: the kernel's `Sign` has no `accepted` and answers
-`Result<Signed, Refusal>`, its `fault` `Refusal::SigningUnavailable` (to become
-`NotSigned { why: Keys(SigningUnavailable), round: None }`), and `faraday-session` answers
-`SigningUnavailable`.
-
 **Signing a message.** Sign in Sign a message (`faraday-messages`, inventory
 `features/messages.md`) sends
 `change(session::SignMessage { at, text, format }, Signing { ticket }, Own::Signed)`, `text` a
@@ -1245,8 +1240,6 @@ work that, as a job, uses the masters behind the same `Arc` as `Sign` and keeps 
 update out of it. Turned down: `main`'s call in the press's own update with the compute token,
 which A35 now refuses (`Keys::sign_message`), since a feature would sign past the session's
 refusals.
-
-**Open:** `SignMessage` is not built: the change, `MessageAt`, `MessageRefusal` and the job.
 
 ### 7.5 The nonce history
 
