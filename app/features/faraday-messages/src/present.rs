@@ -47,7 +47,17 @@ impl Refused for Refusal {}
 impl Worded for SignRefusal {
     fn words(&self, show: &Show<'_>) -> Line {
         let s = show.strings();
+        let named = |line: &str, fp: &[u8; 4]| {
+            let hex: String = fp.iter().map(|b| format!("{b:02x}")).collect();
+            Line::Filled(Text::fill(line, &[&Text::of(&hex)]))
+        };
         Line::Fixed(match self {
+            SignRefusal::Held(_) => s.message_waits_backup,
+            SignRefusal::KeyNotLoaded => s.wallet_the_wallet_s_key,
+            SignRefusal::NotYourKey(fp) => return named(s.wallet_not_your_key, fp),
+            SignRefusal::CannotDerive(fp) => return named(s.message_key_cannot_derive, fp),
+            SignRefusal::NotThisAddress(fp) => return named(s.message_key_not_this_address, fp),
+            SignRefusal::Signing(why) => why_text(*why, s),
             SignRefusal::NoSuchWallet => s.wallet_no_such_wallet,
             SignRefusal::NotSingleKey => s.message_single_key_only,
             SignRefusal::KeyNotHeld => s.message_key_not_held,
@@ -58,7 +68,6 @@ impl Worded for SignRefusal {
             SignRefusal::NoneChosen => s.message_none_chosen,
             SignRefusal::NotWritten => s.message_not_written,
             SignRefusal::FormatNotAllowed => s.message_error_unsupported_format,
-            SignRefusal::Unavailable => s.wallet_signing_unavailable,
         })
     }
 }
@@ -174,8 +183,12 @@ impl SignFlow {
                     s.message_receive_address,
                     &[&Text::num(u64::from(index))],
                 )),
-                value: Shown::plain(&w.name),
-                mono: false,
+                value: if self.address().is_empty() {
+                    Shown::plain(&w.name)
+                } else {
+                    Shown::plain(self.address())
+                },
+                mono: !self.address().is_empty(),
             });
             let mut less = sign_button(
                 self,
@@ -208,19 +221,18 @@ impl SignFlow {
     /// The Message card: what is written, its length, Scan and Continue.
     fn text_card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Vec<Block<'s, SignOf>> {
         let s = show.strings();
-        let text = self.text();
-        let mut blocks = Vec::new();
-        if text.is_empty() {
-            blocks.push(Block::Heading(Shown::plain(s.message_press_type)));
-        } else {
-            blocks.push(Block::Fact {
-                label: Shown::plain(s.app_message),
-                value: Shown::plain(text),
-                mono: false,
-            });
+        let field = self.message();
+        let mut blocks = vec![Block::Field(faraday_organisms::FieldModel {
+            label: Some(Shown::plain(s.app_message)),
+            text: Shown::made(Text::of(&field.read(0).shown())),
+            focused: true,
+            error: None,
+            offered: Offered::No,
+        })];
+        if !field.is_empty() {
             blocks.push(Block::Heading(Shown::made(Text::fill(
                 s.message_characters,
-                &[&Text::num(text.chars().count() as u64)],
+                &[&Text::num(field.chars() as u64)],
             ))));
         }
         blocks.push(Block::Buttons(vec![
@@ -234,7 +246,7 @@ impl SignFlow {
             ),
             forward(
                 s.message_continue,
-                text.is_empty().then_some(SignRefusal::NotWritten),
+                field.is_empty().then_some(SignRefusal::NotWritten),
             ),
         ]));
         blocks
@@ -265,6 +277,13 @@ impl SignFlow {
         let mut blocks = Vec::new();
         if let Some(why) = self.problem() {
             blocks.push(Block::Lost(caution::<SignOf>(said(why.words(show)))));
+        }
+        if let Some(made) = self.signature() {
+            blocks.push(Block::Fact {
+                label: Shown::plain(s.message_signature),
+                value: Shown::plain(&made.signature),
+                mono: true,
+            });
         }
         blocks.push(Block::Buttons(vec![
             sign_button(
