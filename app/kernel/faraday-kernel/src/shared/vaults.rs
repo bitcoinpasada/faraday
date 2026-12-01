@@ -142,6 +142,8 @@ pub struct KeptIn {
 pub struct Put {
     pub vault: Option<VaultId>,
     pub record: Record,
+    /// The person has said yes to saving a share of a set the vault already holds a share of.
+    pub also: bool,
 }
 
 /// The only change no feature gives: only the runtime gives it, at a lock (05 §7.2).
@@ -301,6 +303,10 @@ pub enum PutRefusal {
     Unwritable,
     /// The vault already holds this key.
     Holds,
+    /// The record is a codex32 share of a set the vault already holds another share of, and the
+    /// `Put` did not say the person agreed: nothing was written; ask, then send it again with
+    /// `also` set.
+    AsksFirst,
     /// Memory is short for a copy of this many bytes, which the count of room needs.
     Short(usize),
 }

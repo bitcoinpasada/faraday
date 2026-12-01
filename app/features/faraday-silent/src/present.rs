@@ -75,6 +75,10 @@ impl Worded for Toast {
                     let name = name.clone().unwrap_or_else(|| Text::of(s.vaults_vault));
                     Text::fill(s.vault_holds_key, &[&name])
                 }
+                PutRefusal::AsksFirst => {
+                    let name = name.clone().unwrap_or_else(|| Text::of(s.vaults_vault));
+                    Text::fill(s.vault_holds_share, &[&name])
+                }
                 PutRefusal::NoRoom => Text::of(s.vaults_slot_too_small),
                 PutRefusal::Unwritable => Text::of(s.vaults_cannot_write),
                 PutRefusal::Short(_) => Text::of(s.vaults_memory_short),

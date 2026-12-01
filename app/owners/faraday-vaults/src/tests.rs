@@ -67,6 +67,7 @@ fn a_put_with_no_vault_open_is_refused_once() {
             AnyChange::Vaults(Change::Put(Put {
                 vault: None,
                 record: Record::new(0),
+                also: false,
             })),
         ),
         &cx,
@@ -1713,6 +1714,7 @@ fn put_note(state: &mut State, cx: &faraday_kernel::Ctx<'_>, n: u32) -> Option<v
             AnyChange::Vaults(Change::Put(Put {
                 vault: None,
                 record: Record::new(kind::NOTE).with(field::NOTE, b"child key"),
+                also: false,
             })),
         ),
         cx,
@@ -1778,6 +1780,7 @@ fn a_saved_put_tells_the_watchers_the_vault_was_edited() {
                 AnyChange::Vaults(Change::Put(Put {
                     vault: None,
                     record: Record::new(kind::NOTE).with(field::NOTE, b"child key"),
+                    also: false,
                 })),
             ),
             &cx,
@@ -1839,6 +1842,7 @@ fn a_put_during_a_lock_is_refused_in_every_open_vault() {
             AnyChange::Vaults(Change::Put(Put {
                 vault: Some(b),
                 record: Record::new(kind::NOTE).with(field::NOTE, b"child key"),
+                also: false,
             })),
         ),
         &cx,
@@ -1850,4 +1854,111 @@ fn a_put_during_a_lock_is_refused_in_every_open_vault() {
         ))))
     ));
     assert_eq!(state.open.store.records(b).len(), before);
+}
+
+/// A codex32 share record (set `name`, threshold 2, identifier `name`) of BIP-93's test vector 2;
+/// the share of another set below is its A with the identifier changed to `cash` and the checksum
+/// made again.
+fn share_record(string: &[u8]) -> Record {
+    use faraday_vault::records::{field, kind};
+    Record::new(kind::CODEX32_SHARE)
+        .with(field::CODEX32_STRING, string)
+        .with(field::CODEX32_KEY, b"name")
+}
+
+const SHARE_A: &[u8] = b"ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm";
+/// A second share of A's set as the vault keys sets (threshold, identifier, index and key): vector
+/// 2's share A with one payload symbol changed and its checksum made again. BIP-93 has no second
+/// vector of one index.
+const SHARE_B: &[u8] = b"ms12namea320zyxwvutsrqpnmlkjhgfedcqsxfl8gepuntkw";
+
+fn put_share(
+    state: &mut State,
+    cx: &faraday_kernel::Ctx<'_>,
+    n: u32,
+    record: Record,
+    also: bool,
+) -> Option<vaults::Done> {
+    let fx = seen(Vaults::update(
+        state,
+        Msg::Given(
+            ChangeId { generation: 0, n },
+            AnyChange::Vaults(Change::Put(Put {
+                vault: None,
+                record,
+                also,
+            })),
+        ),
+        cx,
+    ));
+    match fx.dones.into_iter().next() {
+        Some((_, Done::Vaults(done))) => Some(done),
+        _ => None,
+    }
+}
+
+/// Invariant: a Put of a codex32 share of a set the open vault already holds a share of is not written unasked: it is answered as to be asked first and the vault is unchanged.
+/// Regression: `put_record` wrote it at once, where `main` asked the person before saving a second share of a set.
+/// Owner: app
+#[test]
+fn a_share_of_a_held_set_is_not_written_unasked() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open(&mut state, "a.kdbx");
+    assert!(matches!(
+        put_share(&mut state, &cx, 1, share_record(SHARE_A), false),
+        Some(vaults::Done::Put(Ok(())))
+    ));
+    let held = state.open.store.records(id).len();
+    assert!(matches!(
+        put_share(&mut state, &cx, 2, share_record(SHARE_B), false),
+        Some(vaults::Done::Put(Err(vaults::PutRefusal::AsksFirst)))
+    ));
+    assert_eq!(state.open.store.records(id).len(), held);
+}
+
+/// Invariant: only a share of a set the vault holds is asked about: a share of another set, and the first share of a set into a vault with none of it, are written as any record.
+/// Regression: the check asked for every codex32 share, or for none that was unrelated.
+/// Owner: app
+#[test]
+fn an_unrelated_share_and_a_first_share_are_written() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open(&mut state, "a.kdbx");
+    let before = state.open.store.records(id).len();
+    assert!(matches!(
+        put_share(&mut state, &cx, 1, share_record(SHARE_A), false),
+        Some(vaults::Done::Put(Ok(())))
+    ));
+    let other = Record::new(faraday_vault::records::kind::CODEX32_SHARE)
+        .with(
+            faraday_vault::records::field::CODEX32_STRING,
+            b"ms12casha320zyxwvutsrqpnmlkjhgfedcaagwpqxa2qqc28",
+        )
+        .with(faraday_vault::records::field::CODEX32_KEY, b"name");
+    assert!(matches!(
+        put_share(&mut state, &cx, 2, other, false),
+        Some(vaults::Done::Put(Ok(())))
+    ));
+    assert_eq!(state.open.store.records(id).len(), before + 2);
+}
+
+/// Invariant: after the person's yes the share is sent again with `also` and written once.
+/// Regression: no way to send a share the vault asked about, so it could never be saved.
+/// Owner: app
+#[test]
+fn a_share_sent_again_after_a_yes_is_written_once() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open(&mut state, "a.kdbx");
+    let _ = put_share(&mut state, &cx, 1, share_record(SHARE_A), false);
+    let held = state.open.store.records(id).len();
+    assert!(matches!(
+        put_share(&mut state, &cx, 2, share_record(SHARE_B), true),
+        Some(vaults::Done::Put(Ok(())))
+    ));
+    assert_eq!(state.open.store.records(id).len(), held + 1);
 }

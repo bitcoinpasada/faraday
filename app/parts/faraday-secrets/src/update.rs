@@ -121,6 +121,7 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
                     why @ (PutRefusal::NoRoom
                     | PutRefusal::Unwritable
                     | PutRefusal::Holds
+                    | PutRefusal::AsksFirst
                     | PutRefusal::Short(_)),
                 ) => state.answer = Some(Answer::VaultRefused(why)),
             }
@@ -158,6 +159,7 @@ fn to_vault(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Never> {
         Put {
             vault: None,
             record,
+            also: false,
         },
         false,
         |_, done| Msg::Put(done),

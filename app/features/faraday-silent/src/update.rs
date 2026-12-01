@@ -437,6 +437,7 @@ impl Silent {
                     Put {
                         vault: None,
                         record: Record::new(kind::NOTE).with(field::NOTE, note.as_bytes()),
+                        also: false,
                     },
                     fp,
                     |fp, done| FlowMsg::Own(Own::Put(fp, done)),
@@ -759,8 +760,10 @@ fn vault_label(view: &View<'_>) -> Option<Text> {
 pub(crate) fn put_refused(why: PutRefusal, view: &View<'_>) -> Toast {
     match why {
         PutRefusal::NoVault => Toast::NoVault,
-        PutRefusal::NoRoom | PutRefusal::Unwritable | PutRefusal::Holds | PutRefusal::Short(_) => {
-            Toast::Refused(why, vault_label(view))
-        }
+        PutRefusal::NoRoom
+        | PutRefusal::Unwritable
+        | PutRefusal::Holds
+        | PutRefusal::AsksFirst
+        | PutRefusal::Short(_) => Toast::Refused(why, vault_label(view)),
     }
 }

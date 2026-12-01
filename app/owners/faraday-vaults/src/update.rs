@@ -755,6 +755,11 @@ fn put_record(
         return Err(PutRefusal::Unwritable);
     }
     let staged = faraday_keys::vault::Staged::Made(put.record);
+    // A share of a set the vault already holds a share of is the person's to say yes to (`main`'s
+    // `vault_push_in`): nothing is written; the caller asks and sends it again with `also`.
+    if !put.also && state.open.store.relates(v, &staged) {
+        return Err(PutRefusal::AsksFirst);
+    }
     match faraday_vault_contents::apply(
         &mut state.open.store,
         cx.compute,
