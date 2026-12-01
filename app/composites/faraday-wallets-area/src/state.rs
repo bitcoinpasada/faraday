@@ -5,7 +5,7 @@ use faraday_kernel::{AtLock, Carried, Ctx, Feature};
 /// its reaches a `todo!()`; the ticket that builds a child sets its line to `true` (09 §4.6).
 pub(crate) mod built {
     pub(crate) const WALLETS: bool = true;
-    pub(crate) const CREATE: bool = false;
+    pub(crate) const CREATE: bool = true;
     pub(crate) const RESTORE: bool = true;
     pub(crate) const SEEDS: bool = true;
     pub(crate) const PUBLIC_FILES: bool = false;

@@ -14,16 +14,16 @@ use faraday_text::secret::SecretText;
 use crate::{Msg, State, Wallets, over};
 
 /// Invariant: A message to a child of the wallets area that is not built is answered with nothing, so a press or a stray message never reaches a stub's `todo!()`.
-/// Regression: the composite routed every message to its child, and a message to Create a wallet panicked in its stub update.
+/// Regression: the composite routed every message to its child, and a message to a core wallet import panicked in its stub update.
 /// Owner: app
 #[test]
 fn a_message_to_a_child_that_is_not_built_does_nothing() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    let fx = Wallets::update(&mut state, Msg::Create(FlowMsg::Forward), &cx);
+    let fx = Wallets::update(&mut state, Msg::CoreImport(FlowMsg::Forward), &cx);
     assert!(seen(fx).order.is_empty());
-    assert!(Wallets::refuses(&state, &Msg::Create(FlowMsg::Forward), &cx.view).is_none());
+    assert!(Wallets::refuses(&state, &Msg::CoreImport(FlowMsg::Forward), &cx.view).is_none());
 }
 
 /// Invariant: A notice to the wallets area reaches only the children that are built, so a hide, a leave or a change of what the session holds does not reach a stub's `todo!()`.
@@ -380,6 +380,68 @@ fn a_lock_wipes_the_strings_typed_on_the_codex32_item_the_area_holds() {
     assert!(!before && typed(&state));
     state.at_lock();
     assert!(!state.holds().any());
+
+fn create(press: faraday_create::Press) -> Msg {
+    Msg::Create(FlowMsg::Own(faraday_create::Own::from(press)))
+}
+
+fn kind_press() -> Msg {
+    create(faraday_create::Press::Kind(faraday_create::NewKind::Multi.index()))
+}
+
+/// Invariant: A message for Make a new wallet reaches it and changes what the person can do: once a kind is chosen the quorum can be stepped, where before there was no kind to step it for.
+/// Regression: Make a new wallet was listed as not built, so the composite answered every message for it with nothing and the Kind card never moved on.
+/// Owner: app
+#[test]
+fn a_message_for_make_a_new_wallet_reaches_it_and_changes_what_is_offered() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    let quorum = || create(faraday_create::Press::N(1));
+    assert!(Wallets::refuses(&state, &quorum(), &cx.view).is_some());
+    let _ = Wallets::update(&mut state, kind_press(), &cx);
+    assert!(Wallets::refuses(&state, &quorum(), &cx.view).is_none());
+}
+
+/// Invariant: A lock wipes the wallet being made that the wallets area holds: the kind chosen is gone after it and the quorum has no kind to step.
+/// Regression: The area kept its Make a new wallet child past the lock, so a creation begun before it, with the keys chosen, was still there after the unlock.
+/// Owner: app
+#[test]
+fn a_lock_wipes_the_wallet_being_made() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    let quorum = create(faraday_create::Press::N(1));
+    let _ = Wallets::update(&mut state, kind_press(), &cx);
+    assert!(Wallets::refuses(&state, &quorum, &cx.view).is_none());
+    state.at_lock();
+    assert!(Wallets::refuses(&state, &quorum, &cx.view).is_some());
+}
+
+/// Invariant: A wallet Make a new wallet has checked begins Back up on that wallet from Make a new wallet's end card, and Move the money begins Spend from a backup on the old wallet.
+/// Regression: The composite dropped the check and the move, so a wallet just made was left with no backup begun and Move the money did nothing.
+/// Owner: app
+#[test]
+fn a_checked_wallet_begins_its_backup_and_a_move_begins_the_spend() {
+    use faraday_kernel::Route;
+    let made = crate::update::create_out(faraday_create::Out::Checked {
+        wallet: WalletId::minted(3),
+    });
+    assert!(matches!(
+        made,
+        Route::To(Msg::Backup(FlowMsg::Own(faraday_backup::Own::Begin {
+            wallet,
+            from: faraday_backup::From::Create,
+        }))) if wallet == WalletId::minted(3)
+    ));
+    let moved = crate::update::create_out(faraday_create::Out::MoveMoney {
+        from: WalletId::minted(4),
+    });
+    assert!(matches!(
+        moved,
+        Route::To(Msg::SpendBackup(FlowMsg::Own(faraday_spend_backup::Own::Begin { from })))
+            if from == WalletId::minted(4)
+    ));
 }
 /// The session's notice that the wallet of `spending` came: the Wallets child works out its keys.
 fn came(state: &mut crate::State, cx: &faraday_kernel::Ctx<'_>) {

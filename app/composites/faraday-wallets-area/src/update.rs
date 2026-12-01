@@ -278,14 +278,24 @@ fn wallets_out(out: faraday_wallets::Out) -> Route<Msg, Out> {
 }
 
 /// What Create asks of the composite.
-fn create_out(out: faraday_create::Out) -> Route<Msg, Out> {
+pub(crate) fn create_out(out: faraday_create::Out) -> Route<Msg, Out> {
     use faraday_create::Out as C;
     match out {
         C::Leave(ending) => Route::Up(Out::Leave(ending)),
         C::Scan(scan) => Route::Up(Out::Scan(scan)),
         C::Reveal(gate) => Route::Up(Out::Reveal(gate)),
-        // Nothing of the device composite takes a wallet's check or a move of money yet.
-        C::Checked { .. } | C::MoveMoney { .. } => Route::Drop,
+        // The wallet is checked: Back up begins on it, from Make a new wallet's end card.
+        C::Checked { wallet } => Route::To(Msg::Backup(faraday_kernel::FlowMsg::Own(
+            faraday_backup::Own::Begin {
+                wallet,
+                from: faraday_backup::From::Create,
+            },
+        ))),
+        // Move the money of the old wallet: Spend from a backup begins on it (a child not
+        // built yet answers nothing).
+        C::MoveMoney { from } => Route::To(Msg::SpendBackup(faraday_kernel::FlowMsg::Own(
+            faraday_spend_backup::Own::Begin { from },
+        ))),
     }
 }
 
