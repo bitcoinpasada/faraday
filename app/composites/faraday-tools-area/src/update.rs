@@ -107,10 +107,20 @@ fn ots_check_out(out: faraday_ots_check::Out) -> Route<Msg, Out> {
     }
 }
 
-/// A key typed on a page goes to the feature whose field that page holds. Lightning's fields
-/// depend on its step, which the area does not hold, so Lightning takes none; the catalog's
-/// Find a tool takes `Msg::Typed`.
+/// A key typed on a page goes to the feature whose field that page holds, and on the catalog to
+/// Find a tool. Lightning's fields depend on its step, which the area does not hold, so Lightning
+/// takes none.
 fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let msg = match (page, key) {
+        (Page::Catalog, Key::Char(c)) => Msg::Typed(c),
+        (Page::Catalog, Key::Backspace) => Msg::Erase,
+        _ => return field_key(state, page, key, cx),
+    };
+    Tools::update(state, msg, cx)
+}
+
+/// A key for the field of a feature's page.
+fn field_key(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let msg = match page {
         Page::Tools => Msg::Calculators(faraday_calculators::Msg::Field(
             faraday_text_field::Msg::Key(key),
