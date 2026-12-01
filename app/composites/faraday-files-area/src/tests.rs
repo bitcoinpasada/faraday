@@ -974,9 +974,13 @@ fn a_ticked_stick_file_is_read_and_put_in_the_inbox() {
 /// A files page whose boot stick came in with these files after it started with no stick: the
 /// boot import lists them from the notice, as it does in the app.
 fn boot_listed(files: &[(&str, u64)]) -> (State, TestView) {
+    boot_listed_of(a_stick("boot", true, files))
+}
+
+fn boot_listed_of(boot: faraday_port::storage::StickInfo) -> (State, TestView) {
     let none = TestView::device();
     let mut state = start(&none);
-    let view = TestView::device().with_sticks(vec![a_stick("boot", true, files)]);
+    let view = TestView::device().with_sticks(vec![boot]);
     sticks_changed(&mut state, &view);
     (state, view)
 }
@@ -1034,13 +1038,16 @@ fn copy_in_is_refused_while_the_boot_imports_list_is_up_and_goes_on_after_later(
     assert!(!refused(&fx) && fx.asks.len() == 1);
 }
 
-/// Invariant: Import on the stick's card stays refused while the import's files are being read, and goes on once the last one is read.
-/// Regression: Copy in was allowed after Import was pressed, so another stick's files came into the Inbox while the import still read (`main` kept its tile up until the reads ended).
+/// Invariant: Import on the stick's card stays refused while the import's files are being read, a vault's memory check included, and goes on once the last one is read, though the import itself waits for its vault's passphrase.
+/// Regression: Copy in was allowed after Import was pressed, or stayed refused after the reads while a vault waited, so another stick's files came into the Inbox while the import still read (`main` kept its tile up until the reads ended).
 /// Owner: app
 #[test]
 fn copy_in_is_refused_while_the_boot_imports_files_are_read() {
+    use faraday_port::Answer;
     use faraday_port::storage::StorageAnswer;
-    let (mut state, view) = boot_listed(&[("n.txt", 3)]);
+    let mut boot = a_stick("boot", true, &[("a.kdbx", 5000)]);
+    boot.vaults = vec![faraday_text::Text::of("a.kdbx")];
+    let (mut state, view) = boot_listed_of(boot);
     let mut fx = send(
         &mut state,
         &view,
@@ -1049,7 +1056,11 @@ fn copy_in_is_refused_while_the_boot_imports_files_are_read() {
     assert!(!refused(&fx) && fx.asks.len() == 1);
     assert!(copy_refused(&mut state, &view));
     let (_, reply) = faraday_app_test::asked(fx.asks.remove(0));
-    let read = reply(faraday_port::Answer::Storage(StorageAnswer::Read(Ok(
+    let memory = reply(Answer::Memory(Some(1000))).0;
+    let mut fx = send(&mut state, &view, memory);
+    assert!(fx.asks.len() == 1 && copy_refused(&mut state, &view));
+    let (_, reply) = faraday_app_test::asked(fx.asks.remove(0));
+    let read = reply(Answer::Storage(StorageAnswer::Read(Ok(
         faraday_port::bytes::Bytes::new(b"abc".to_vec()),
     ))))
     .0;
