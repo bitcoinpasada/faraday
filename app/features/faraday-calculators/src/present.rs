@@ -241,7 +241,7 @@ impl Present for Calculators {
         };
         let mut lines = Vec::new();
         let mut note = None;
-        let mut take = false;
+        let mut take = None;
         if tool == Tool::Units {
             let sats = units::sats(state.text(), unit);
             for ((name, _), v) in UNITS.iter().zip(units::spelled(sats)) {
@@ -280,7 +280,12 @@ impl Present for Calculators {
                 });
             }
             note = o.note.map(|n| note_words(s, n, o.detail.as_str()));
-            take = o.take && tool == Tool::Descriptor;
+            if o.take && tool == Tool::Descriptor {
+                take = Some(Press::Take(
+                    Text::of(s.tools_wallet),
+                    Text::of(s.tools_typed_in_a_calculator),
+                ));
+            }
         }
         Model {
             tool,
@@ -305,7 +310,8 @@ impl Present for Calculators {
                     .inbox()
                     .iter()
                     .filter(|f| {
-                        !f.secret && matches!(f.kind, FileKind::Wallet | FileKind::Key | FileKind::Text)
+                        !f.secret
+                            && matches!(f.kind, FileKind::Wallet | FileKind::Key | FileKind::Text)
                     })
                     .map(|f| (f.id, Text::fill(s.tools_from_file, &[&f.name])))
                     .collect()

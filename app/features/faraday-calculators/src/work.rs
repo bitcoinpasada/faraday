@@ -34,7 +34,11 @@ fn word(head: Head, word: Word) -> Row {
 }
 
 fn holds(holds: bool) -> Word {
-    if holds { Word::Holds } else { Word::DoesNotHold }
+    if holds {
+        Word::Holds
+    } else {
+        Word::DoesNotHold
+    }
 }
 
 fn read_as(r: Read) -> ReadAs {

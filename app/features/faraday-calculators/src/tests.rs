@@ -7,11 +7,12 @@ use faraday_kernel::shared::{AnyChange, Done};
 use faraday_kernel::{AtLock, Ctx, Effects, Feature, FileId, Notice};
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
+use faraday_text::Text;
 use faraday_text::secret::SecretText;
 use faraday_text_field::Msg as FieldMsg;
 
 use crate::state::{Head, Note, Word};
-use crate::{Calculators, Card, Msg, Out, Press, Read, Said, State, Tool, TYPED_MAX};
+use crate::{Calculators, Card, Msg, Out, Press, Read, Said, State, TYPED_MAX, Tool};
 
 const KEY_A: &str = "tpubDFZk17LmJpm9L6gT3oK6r3TWNni6fVLrkZLCsH2psqckyuuZ5239eePW97oLgikCUJ5zQX4MVVKDp9Yj9DC9wtYyGXkPwLuGeGN78U3ykR2";
 const KEY_B: &str = "tpubDFcsPThm5auRE692Mr7j53V9NY9Lt3XKuUP6fgJjCbDmECdXthX6jv7Yfy5qZAAxFKndTSS22t6RrxaDTvKTV9beG354SxmaXrvEQVJeBsB";
@@ -79,7 +80,10 @@ fn convert_key_spells_the_published_zpub_and_refuses_a_private_key() {
     // A scan would refuse it as a secret: typed, it is read and refused here.
     let _ = press(&mut s, &cx, Press::Tool(Tool::ConvertKey));
     type_text(&mut s, &cx, xprv);
-    assert_eq!(s.outcome().and_then(|o| o.note), Some(Note::ExtendedPrivate));
+    assert_eq!(
+        s.outcome().and_then(|o| o.note),
+        Some(Note::ExtendedPrivate)
+    );
     assert!(s.outcome().is_some_and(|o| o.rows.is_empty()));
 }
 
@@ -201,13 +205,23 @@ fn a_late_file_answer_is_dropped() {
     let ids: Vec<FileId> = cx.view.session.inbox().iter().map(|f| f.id).collect();
     let mut s = State::new();
     let _ = press(&mut s, &cx, Press::Tool(Tool::Descriptor));
-    assert!(seen(press(&mut s, &cx, Press::File(ids[2]))).changes.is_empty());
+    assert!(
+        seen(press(&mut s, &cx, Press::File(ids[2])))
+            .changes
+            .is_empty()
+    );
     let first = seen(press(&mut s, &cx, Press::File(ids[0])));
     let second = seen(press(&mut s, &cx, Press::File(ids[1])));
     let answer = |mut fx: Seen<Msg, Out>, text: &str| {
         let (any, reply) = changed(fx.changes.remove(0));
-        assert!(matches!(any, AnyChange::Session(session::Change::TakeFile(_))));
-        reply(Done::Session(session::Done::TakeFile(Ok(Bytes::new(text.as_bytes().to_vec()))))).0
+        assert!(matches!(
+            any,
+            AnyChange::Session(session::Change::TakeFile(_))
+        ));
+        reply(Done::Session(session::Done::TakeFile(Ok(Bytes::new(
+            text.as_bytes().to_vec(),
+        )))))
+        .0
     };
     let late = answer(first, "late");
     let live = answer(second, "live");
@@ -232,9 +246,15 @@ fn a_key_file_of_several_keys_gives_a_row_each() {
     let mut s = State::new();
     let _ = press(&mut s, &cx, Press::Tool(Tool::ConvertKey));
     let (any, reply) = changed(seen(press(&mut s, &cx, Press::File(id))).changes.remove(0));
-    assert!(matches!(any, AnyChange::Session(session::Change::TakeFile(_))));
+    assert!(matches!(
+        any,
+        AnyChange::Session(session::Change::TakeFile(_))
+    ));
     let file = format!("[9a6a2580/48h/1h/0h/3h]{KEY_A}\n[5d388376/48h/1h/0h/3h]{KEY_B}\n");
-    let m = reply(Done::Session(session::Done::TakeFile(Ok(Bytes::new(file.into_bytes()))))).0;
+    let m = reply(Done::Session(session::Done::TakeFile(Ok(Bytes::new(
+        file.into_bytes(),
+    )))))
+    .0;
     let _ = Calculators::update(&mut s, m, &cx);
     assert_eq!(s.file_keys().len(), 2);
     assert_eq!(s.text(), "");
@@ -252,14 +272,26 @@ fn a_scanned_secret_is_not_taken() {
     let mut s = State::new();
     let _ = press(&mut s, &cx, Press::Tool(Tool::Descriptor));
     let words = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
-    let fx = seen(Calculators::update(&mut s, Msg::Scanned(SecretText::of(words)), &cx));
+    let fx = seen(Calculators::update(
+        &mut s,
+        Msg::Scanned(SecretText::of(words)),
+        &cx,
+    ));
     assert_eq!(fx.notes.len(), 1);
     assert_eq!(s.text(), "");
-    let fx = seen(Calculators::update(&mut s, Msg::Scanned(SecretText::of("wpkh(abc)")), &cx));
+    let fx = seen(Calculators::update(
+        &mut s,
+        Msg::Scanned(SecretText::of("wpkh(abc)")),
+        &cx,
+    ));
     assert!(fx.notes.is_empty());
     assert_eq!(s.text(), "wpkh(abc)");
     let big = "a".repeat(crate::FILL_MAX + 1);
-    let fx = seen(Calculators::update(&mut s, Msg::Scanned(SecretText::of(&big)), &cx));
+    let fx = seen(Calculators::update(
+        &mut s,
+        Msg::Scanned(SecretText::of(&big)),
+        &cx,
+    ));
     assert_eq!(fx.notes.len(), 1);
     assert_eq!(s.text(), "wpkh(abc)");
     let _ = Said::TooLong;
@@ -274,7 +306,15 @@ fn take_asks_only_for_a_wallet() {
     let cx = view.ctx();
     let mut s = State::new();
     with(&mut s, &cx, Tool::Descriptor, "wpkh(abc)");
-    assert!(seen(press(&mut s, &cx, Press::Take)).changes.is_empty());
+    assert!(
+        seen(press(
+            &mut s,
+            &cx,
+            Press::Take(Text::of("Wallet"), Text::of("Typed"))
+        ))
+        .changes
+        .is_empty()
+    );
     with(
         &mut s,
         &cx,
@@ -282,7 +322,16 @@ fn take_asks_only_for_a_wallet() {
         &format!("wpkh([9a6a2580/84h/1h/0h]{KEY_A}/<0;1>/*)"),
     );
     assert!(s.outcome().is_some_and(|o| o.take));
-    assert_eq!(seen(press(&mut s, &cx, Press::Take)).changes.len(), 1);
+    assert_eq!(
+        seen(press(
+            &mut s,
+            &cx,
+            Press::Take(Text::of("Wallet"), Text::of("Typed"))
+        ))
+        .changes
+        .len(),
+        1
+    );
 }
 
 /// Invariant: Escape clears the field and leaves.

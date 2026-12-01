@@ -73,6 +73,6 @@ pub enum Press {
     File(FileId),
     /// Key `n` of the key file whose keys stand under the field.
     FileKey(u8),
-    /// The descriptor's Take to Wallets.
-    Take,
+    /// The descriptor's Take to Wallets: the wallet's name and where it came from, in words.
+    Take(faraday_text::Text, faraday_text::Text),
 }

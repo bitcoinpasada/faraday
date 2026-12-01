@@ -3,12 +3,11 @@ use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::{Carried, Ctx, Effects, Feature, FileId, Notice, Public, ScanFor, View};
 use faraday_port::event::Key;
 use faraday_secrets::{SecretKind, TextCheck, check};
-use faraday_strings::EN;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 use faraday_text_field::{Last, Msg as FieldMsg};
 
-use crate::state::{Card, FILL_MAX, Tool, TYPED_MAX};
+use crate::state::{Card, FILL_MAX, TYPED_MAX, Tool};
 use crate::work::work;
 use crate::{Calculators, Msg, Out, Press, State, units};
 
@@ -170,11 +169,8 @@ fn field(state: &mut State, m: FieldMsg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     if let Some(before) = before
         && !units::valid(e.text(), e.unit)
     {
-        let _ = faraday_text_field::update(
-            &mut e.field,
-            FieldMsg::Fill(SecretText::of(&before)),
-            cx,
-        );
+        let _ =
+            faraday_text_field::update(&mut e.field, FieldMsg::Fill(SecretText::of(&before)), cx);
     }
     if matches!(last, Last::Escape) {
         state.left();
@@ -315,7 +311,7 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
                 _ => Effects::none(),
             }
         }
-        Press::Take => take(state, cx),
+        Press::Take(name, source) => take(state, cx, name, source),
     }
 }
 
@@ -332,27 +328,29 @@ fn take_file(state: &mut State, id: FileId, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     }
     let is_key = file.kind == FileKind::Key;
     let ticket = state.asked.begin();
-    Effects::none().change(TakeFile(id), (ticket, id, is_key), |(ticket, id, is_key), done| {
-        Msg::Taken(ticket, id, is_key, done)
-    })
+    Effects::none().change(
+        TakeFile(id),
+        (ticket, id, is_key),
+        |(ticket, id, is_key), done| Msg::Taken(ticket, id, is_key, done),
+    )
 }
 
 /// Costs a parse of the descriptor: the typed descriptor goes to Wallets as a descriptor with its
 /// origins does.
-fn take(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+fn take(state: &mut State, cx: &Ctx<'_>, name: Text, source: Text) -> Effects<Msg, Out> {
     if state.tool() != Tool::Descriptor || !state.outcome().is_some_and(|o| o.take) {
         return Effects::none();
     }
-    let Some(policy) = faraday_bip::descriptor::checksum_facts(cx.compute, state.text())
-        .and_then(|f| f.wallet)
+    let Some(policy) =
+        faraday_bip::descriptor::checksum_facts(cx.compute, state.text()).and_then(|f| f.wallet)
     else {
         return Effects::none();
     };
     let ticket = state.asked.begin();
     let add = AddWallet {
         policy,
-        name: Some(Text::of(EN.tools_wallet)),
-        source: WalletSource::Named(Text::of(EN.tools_typed_in_a_calculator)),
+        name: Some(name),
+        source: WalletSource::Named(source),
     };
     Effects::none().change(add, ticket, |ticket, done| {
         Msg::Added(ticket, done.map_err(Box::new))

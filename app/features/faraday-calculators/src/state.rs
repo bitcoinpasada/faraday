@@ -79,9 +79,9 @@ plain_at_lock!(Tool, Read, Script, Card);
 #[derive(AtLock)]
 pub(crate) struct Entry {
     #[lock(typed)]
-    pub field: Field,
+    pub(crate) field: Field,
     #[lock(session)]
-    pub unit: u8,
+    pub(crate) unit: u8,
 }
 
 impl Entry {
@@ -161,31 +161,31 @@ pub enum Note {
 #[derive(AtLock)]
 pub(crate) struct Row {
     #[lock(public)]
-    pub head: Head,
+    pub(crate) head: Head,
     #[lock(typed)]
-    pub data: SecretText,
+    pub(crate) data: SecretText,
     #[lock(public)]
-    pub word: Option<Word>,
+    pub(crate) word: Option<Word>,
     #[lock(public)]
-    pub warn: bool,
+    pub(crate) warn: bool,
 }
 
 /// What the open calculator worked out of what is typed.
 #[derive(AtLock)]
 pub(crate) struct Outcome {
     #[lock(typed)]
-    pub rows: Vec<Row>,
+    pub(crate) rows: Vec<Row>,
     #[lock(public)]
-    pub note: Option<Note>,
+    pub(crate) note: Option<Note>,
     /// The compiler's own message of a refusal.
     #[lock(typed)]
-    pub detail: SecretText,
+    pub(crate) detail: SecretText,
     /// Keys used twice, `(first, later)`, as the descriptor checksum's facts give them.
     #[lock(public)]
-    pub repeats: Vec<(usize, usize)>,
+    pub(crate) repeats: Vec<(usize, usize)>,
     /// The descriptor is a wallet this device loads: Take to Wallets is offered.
     #[lock(public)]
-    pub take: bool,
+    pub(crate) take: bool,
 }
 
 impl Outcome {

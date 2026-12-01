@@ -50,7 +50,7 @@ pub struct Model<'s> {
     /// The line in place of rows: a refusal.
     pub note: Option<Text>,
     /// Take to Wallets, where it is offered.
-    pub take: bool,
+    pub take: Option<Press>,
     pub words: Words,
 }
 

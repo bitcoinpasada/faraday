@@ -11,8 +11,7 @@ use faraday_templates::screen::page_room;
 use faraday_text::Text;
 
 use crate::model::Choice;
-use crate::state::Card;
-use crate::{Calculators, Model, Press};
+use crate::{Calculators, Card, Model, Press};
 
 fn buttons<'a>(choices: &'a [Choice]) -> Block<'a, Press> {
     Block::Buttons(
@@ -61,7 +60,11 @@ fn content<'a>(m: &'a Model<'a>) -> Content<'a, Press> {
         b.push(buttons(&m.amounts));
         let mut more = Vec::new();
         if m.can_add {
-            more.push(button(m.words.add_amount, Style::Outlined, Press::AddAmount));
+            more.push(button(
+                m.words.add_amount,
+                Style::Outlined,
+                Press::AddAmount,
+            ));
         }
         if let Some(p) = &m.remove {
             more.push(button(m.words.remove_amount, Style::Text, p.clone()));
@@ -119,11 +122,11 @@ fn content<'a>(m: &'a Model<'a>) -> Content<'a, Press> {
                 mono: l.mono,
             });
         }
-        if m.take {
+        if let Some(take) = &m.take {
             b.push(Block::Buttons(vec![button(
                 m.words.take,
                 Style::Filled,
-                Press::Take,
+                take.clone(),
             )]));
         }
     }
