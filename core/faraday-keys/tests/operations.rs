@@ -1722,3 +1722,47 @@ fn a_key_is_found_by_its_id_until_it_is_removed() {
     assert_eq!(keys.remove_all(), [second]);
     assert!(!keys.holds(second_id));
 }
+
+/// Invariant: The passphrase dial of a vanity search over a key with a passphrase of its own appends the suffix to that passphrase, as `main` did: the address found is the first address of the key the words make with the key's passphrase and the suffix.
+/// Regression: The search view dropped the key's own passphrase, so the dial grew its suffix from an empty passphrase and found addresses of another key.
+/// Owner: keys
+#[test]
+fn a_passphrase_search_over_a_passphrased_key_appends_to_its_passphrase() {
+    use faraday_bip::vanity::Kind;
+    use faraday_keys::Dial;
+    let c = compute();
+    let kind = Kind::Script(ScriptType::NativeSegwit);
+    let mut keys = Keys::on(Network::Mainnet);
+    keys.add_words_with(&c, ABANDON, "TREZOR", "", None)
+        .expect("the key loads");
+    let view = keys.search_view(0).expect("the key is held");
+    let found = view
+        .vanity_grind(&c, 0, Dial::Passphrase, kind, "bc1qq", 0, 100_000)
+        .and_then(|r| r.find)
+        .expect("a find");
+    // The key the words make with the passphrase and the suffix has that address first.
+    let mut own = Keys::on(Network::Mainnet);
+    let appended = format!("TREZOR{}", found.suffix.as_str());
+    own.add_words_with(&c, ABANDON, &appended, "", None)
+        .expect("the key loads");
+    let again = own
+        .vanity_grind(&c, 0, Dial::Account, kind, found.address.as_str(), 0, 1)
+        .and_then(|r| r.find)
+        .expect("the address is the key's first");
+    assert_eq!(again.address.as_str(), found.address.as_str());
+    // A view with no passphrase finds another key's address.
+    let bare = keys.compare_view(Some(0)).expect("the key is held");
+    let other = bare
+        .vanity_grind(&c, 0, Dial::Passphrase, kind, "bc1qq", 0, 100_000)
+        .and_then(|r| r.find)
+        .expect("a find");
+    assert_ne!(other.address.as_str(), found.address.as_str());
+    // A key with no words has nothing to grind.
+    let mut seeded = Keys::on(Network::Mainnet);
+    seeded.add_seed(&c, &[7u8; 32], "").expect("the key loads");
+    let none = seeded.search_view(0).expect("the key is held");
+    assert!(
+        none.vanity_grind(&c, 0, Dial::Passphrase, kind, "bc1qq", 0, 10)
+            .is_none()
+    );
+}

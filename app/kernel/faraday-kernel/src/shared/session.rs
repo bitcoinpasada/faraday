@@ -663,9 +663,6 @@ pub enum Searched {
     Exhausted,
     /// The key is not loaded, or its words are not held (the passphrase dial turns them).
     NoKey,
-    /// The passphrase dial over a key with a passphrase of its own: refused here, though `main`
-    /// appended the suffix to it.
-    Passphrased,
     /// The passphrase dial in Practice: refused, as `main` refused it.
     Practice,
     /// A moving session takes no search.

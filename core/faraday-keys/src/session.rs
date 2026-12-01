@@ -2393,6 +2393,37 @@ impl Keys {
     }
 }
 
+impl Keys {
+    /// A store holding, for a vanity search's passphrase dial, only key
+    /// `loaded`, as key 0 of the store: its master behind the same `Arc`,
+    /// never a copy, and its words and its own passphrase copied for the
+    /// slice's time, wiped as the copy drops, so that the dial can append
+    /// its suffix to that passphrase. `None` for a key that is not there.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "an Arc count, and the words and passphrase for the job's time only"
+    )]
+    pub fn search_view(&self, loaded: usize) -> Option<Keys> {
+        let e = self.entries.get(loaded)?;
+        let mut view = Keys::on(self.network);
+        view.entries = vec![Entry {
+            key: Key {
+                master: std::sync::Arc::clone(&e.key.master),
+                words: e.key.words.clone(),
+                passphrase: e.key.passphrase.clone(),
+                seed: None,
+                public: std::cell::RefCell::new(Vec::new()),
+                words_id: std::cell::OnceCell::new(),
+                seed_id: std::cell::OnceCell::new(),
+                codex32: Vec::new(),
+            },
+            info: e.info.clone(),
+            owes_blind: false,
+        }];
+        Some(view)
+    }
+}
+
 /// Costs a parse of the words. The mnemonic `words` are, in English if
 /// they read in it, else in the first of the other lists in BIP-39's
 /// order that reads them.

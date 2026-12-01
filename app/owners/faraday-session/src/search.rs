@@ -5,8 +5,7 @@
 //! or a stop, so no other light-lane job waits behind a search (05 §5.1).
 //!
 //! The owner builds the job (A35). The account dial reads the key's master behind the same `Arc`
-//! (`Keys::job_view`, no words); the passphrase dial reads a copy of the key's words for the job's
-//! time (`Keys::compare_view`, wiped as the job ends). The owner keeps the id of the search out
+//! (`Keys::job_view`, no words); the passphrase dial reads a copy of the key's words and of its own passphrase, to which the suffix is appended, for the job's time (`Keys::search_view`, wiped as the job ends). The owner keeps the id of the search out
 //! and the flag that stops its job, never a value: the find (its suffix a `SecretText`) goes to the
 //! asker in the answer. A stop, a newer search, a moving session, the searched key removed and a
 //! lock answer the search `Stopped` at once and its slice's late result is dropped; nothing of the
@@ -154,20 +153,13 @@ fn run(work: Work, c: &Compute) -> Msg {
 }
 
 /// The job of the slice that starts at the search's cursor, or why there is none: a key not
-/// loaded is no key, and a passphrase search over a key with a passphrase of its own is refused
-/// (the view a job gets holds no passphrase; Open, 03 §7.3). The view is made for this slice
-/// alone and dropped as it ends.
+/// loaded is no key. The view is made for this slice alone and dropped as it ends.
 fn slice_of(state: &State, r: &Running) -> Result<Job<Msg>, Searched> {
     let keys = state.store.keys();
-    let (place, info) = state
-        .store
-        .place(r.key)
-        .and_then(|i| Some((i, keys.info(i)?)))
-        .ok_or(Searched::NoKey)?;
+    let place = state.store.place(r.key).ok_or(Searched::NoKey)?;
     let (view, at) = match r.dial {
         SearchDial::Account => (keys.job_view(), place),
-        SearchDial::Passphrase if info.has_passphrase => return Err(Searched::Passphrased),
-        SearchDial::Passphrase => (keys.compare_view(Some(place)).ok_or(Searched::NoKey)?, 0),
+        SearchDial::Passphrase => (keys.search_view(place).ok_or(Searched::NoKey)?, 0),
     };
     Ok(Job::new(
         SEARCH,
