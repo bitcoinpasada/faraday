@@ -12,6 +12,8 @@ use faraday_port::event::Key;
 use faraday_text::secret::SecretText;
 
 use crate::account::Account;
+
+type Done = Result<faraday_kernel::KeyId, faraday_kernel::session::NotKept>;
 use crate::flow::Flow;
 use crate::flow::{Problem, step};
 use crate::path::PathError;
@@ -389,4 +391,140 @@ fn back_goes_to_the_card_before_and_leaves_from_the_first() {
         &v.ctx(),
     ));
     assert!(matches!(fx.outs.as_slice(), [Out::Leave(Ending::Left)]));
+}
+
+/// The change Keep this key sent, and the reply that turns the session's answer into the flow's message.
+fn kept_change(
+    s: &mut State,
+    v: &TestView,
+) -> (
+    faraday_kernel::session::KeepCheck,
+    faraday_kernel::effects::ChangeReply<Msg>,
+) {
+    let mut fx = seen(<SeedChecks as Feature>::update(
+        s,
+        Msg::Own(Own::Press(Press::Keep)),
+        &v.ctx(),
+    ));
+    assert_eq!(fx.changes.len(), 1, "one change went to the session");
+    let (any, reply) = faraday_app_test::changed(fx.changes.remove(0));
+    let faraday_kernel::shared::AnyChange::Session(faraday_kernel::session::Change::KeepCheck(
+        keep,
+    )) = any
+    else {
+        panic!("Keep this key sends the check");
+    };
+    (keep, reply)
+}
+
+fn answered(reply: faraday_kernel::effects::ChangeReply<Msg>, done: Done) -> Msg {
+    reply(faraday_kernel::shared::Done::Session(
+        faraday_kernel::session::Done::KeepCheck(done),
+    ))
+    .0
+}
+
+/// Invariant: Keep this key moves the check out of the flow in whole, and the session's answer that the key is kept ends the flow as Done does, with nothing held.
+/// Regression: Keep leaves a copy of the seed in the flow after it went to the session, or the flow stays open on the Result after the key is kept.
+/// Owner: app
+#[test]
+fn keep_moves_the_check_and_ends_the_flow_when_kept() {
+    let v = TestView::device().with_selftest_passed();
+    let mut s = resulted(&v, Account::NativeSegwit);
+    let (_taken, reply) = kept_change(&mut s, &v);
+    assert!(!s.holds().kept, "the check left the flow");
+    assert!(s.flow().is_some(), "the Result stays until the answer");
+    let msg = answered(reply, Ok(faraday_kernel::KeyId::minted(1)));
+    let fx = seen(<SeedChecks as Feature>::update(&mut s, msg, &v.ctx()));
+    assert!(matches!(
+        fx.outs.as_slice(),
+        [Out::Leave(Ending::Finished)]
+    ));
+    assert!(s.flow().is_none());
+}
+
+/// Invariant: Keep this key refused by the session shows the refusal and gives the check back, so the Result stays and the key can be tried again.
+/// Regression: A refused Keep loses the check, so the Result stays with no key behind it.
+/// Owner: app
+#[test]
+fn a_refused_keep_shows_the_refusal_and_holds_the_check_again() {
+    let v = TestView::device().with_selftest_passed();
+    let mut s = resulted(&v, Account::NativeSegwit);
+    let fp = s.flow().and_then(|f| f.facts).map(|f| f.fingerprint).unwrap();
+    let (taken, reply) = kept_change(&mut s, &v);
+    let no = faraday_kernel::session::NotKept {
+        why: faraday_keys::Refusal::Duplicate(fp),
+        check: Some(taken.0),
+    };
+    let msg = answered(reply, Err(no));
+    send(&mut s, msg, &v);
+    assert!(s.holds().kept, "the check is held again");
+    let f = s.flow().unwrap();
+    assert_eq!(f.open, step::RESULT);
+    assert!(matches!(
+        f.problem,
+        Some(Problem::Keys(faraday_keys::Refusal::Duplicate(_)))
+    ));
+    // Tried again, it goes once more.
+    let _ = kept_change(&mut s, &v);
+}
+
+/// Invariant: An answer to a Keep of a flow that was cancelled is dropped, even where a new flow has sent its own Keep since, and the check it carries is wiped, not held by the new flow.
+/// Regression: A late answer ends or refuses the flow a person has begun again, or puts the old seed in it.
+/// Owner: app
+#[test]
+fn a_late_answer_to_keep_is_dropped() {
+    let v = TestView::device().with_selftest_passed();
+    let mut s = resulted(&v, Account::NativeSegwit);
+    let fp = s.flow().and_then(|f| f.facts).map(|f| f.fingerprint).unwrap();
+    let (taken, stale) = kept_change(&mut s, &v);
+    send(&mut s, FlowMsg::Cancel, &v);
+    // The same runner opens the flow again on the words of a file.
+    send(
+        &mut s,
+        Msg::Own(Own::OpenFile {
+            words: Some(SecretText::of(ABOUT)),
+            on_keys: false,
+        }),
+        &v,
+    );
+    press(&mut s, Press::NoPass, &v);
+    press(&mut s, Press::Pick(Account::NativeSegwit), &v);
+    let (_own, fresh) = kept_change(&mut s, &v);
+    let no = faraday_kernel::session::NotKept {
+        why: faraday_keys::Refusal::Duplicate(fp),
+        check: Some(taken.0),
+    };
+    let msg = answered(stale, Err(no));
+    let fx = seen(<SeedChecks as Feature>::update(&mut s, msg, &v.ctx()));
+    assert!(fx.outs.is_empty());
+    assert!(!s.holds().kept, "the old seed is not in the flow");
+    assert!(s.flow().unwrap().problem.is_none());
+    // The answer to the Keep it sent still ends it.
+    let msg = answered(fresh, Ok(faraday_kernel::KeyId::minted(1)));
+    let fx = seen(<SeedChecks as Feature>::update(&mut s, msg, &v.ctx()));
+    assert!(matches!(fx.outs.as_slice(), [Out::Leave(Ending::Finished)]));
+}
+
+/// Invariant: Keep this key is refused before the self-test has passed and while a stick is in the way, and sends nothing.
+/// Regression: A key is kept with a stick attached or before the self-test, which Add a key refuses.
+/// Owner: app
+#[test]
+fn keep_is_refused_before_the_self_test_and_with_a_stick() {
+    let early = TestView::device();
+    let stick = TestView::device()
+        .with_selftest_passed()
+        .with_stick_attached();
+    let ready = TestView::device().with_selftest_passed();
+    let s = resulted(&ready, Account::NativeSegwit);
+    let keep = Msg::Own(Own::Press(Press::Keep));
+    assert!(matches!(
+        <SeedChecks as Feature>::refuses(&s, &keep, &early.ctx().view),
+        Some(FlowRefusal::Own(Refusal::SelfTest))
+    ));
+    assert!(matches!(
+        <SeedChecks as Feature>::refuses(&s, &keep, &stick.ctx().view),
+        Some(FlowRefusal::Own(Refusal::Stick(_)))
+    ));
+    assert!(<SeedChecks as Feature>::refuses(&s, &keep, &ready.ctx().view).is_none());
 }

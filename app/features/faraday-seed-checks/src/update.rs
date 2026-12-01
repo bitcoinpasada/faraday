@@ -236,10 +236,18 @@ fn network(view: &View<'_>) -> Network {
     view.mode.network
 }
 
+/// The flow starts again, nothing held. Its tickets go on counting, so that the answer to a Keep
+/// of the flow before is not the answer to one of this flow.
+fn renew(f: &mut Flow, for_check: bool, on_keys: bool, cx: &Ctx<'_>) {
+    f.end();
+    let keeping = core::mem::take(&mut f.keeping);
+    *f = Flow::new(fresh_keys(&cx.view), for_check, on_keys);
+    f.keeping = keeping;
+}
+
 /// The flow opens on its Seed card, nothing held.
 fn begin(f: &mut Flow, for_check: bool, on_keys: bool, cx: &Ctx<'_>) -> FlowFx<Flow> {
-    f.end();
-    *f = Flow::new(fresh_keys(&cx.view), for_check, on_keys);
+    renew(f, for_check, on_keys, cx);
     let page = if for_check {
         Page::MultisigCheck
     } else {
@@ -600,8 +608,7 @@ fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
     if restart {
         let for_check = f.for_check;
         let on_keys = f.ways.grid().on_keys();
-        f.end();
-        *f = Flow::new(fresh_keys(&cx.view), for_check, on_keys);
+        renew(f, for_check, on_keys, cx);
     }
     FlowFx::<Flow>::none()
 }
