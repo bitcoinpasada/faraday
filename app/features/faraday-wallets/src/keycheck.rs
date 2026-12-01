@@ -268,8 +268,45 @@ impl KeyChecks {
         false
     }
 
+    /// Merges the ticks a sheet took (`ticks`, one per key of `from`, the policy the sheet asked
+    /// about) into the person's ticks of `policy`, the wallet's own (`main`'s `merge_ticks`). A key
+    /// is matched by itself (fingerprint, path and extended key all equal), never by its place,
+    /// since the same wallet can list its keys in another order. A tick the wallet has stays, and
+    /// a tick only marks a key the wallet has: nothing is added or changed. A wallet of one key
+    /// has no key checks and takes nothing.
+    pub(crate) fn merge_ticks(
+        &mut self,
+        policy: &WalletPolicy,
+        from: &WalletPolicy,
+        ticks: &[bool],
+    ) {
+        if self.ticks.len() != policy.keys().len() || from.keys().len() != ticks.len() {
+            return;
+        }
+        for (key, _) in from.keys().iter().zip(ticks).filter(|(_, t)| **t) {
+            for (mine, tick) in policy.keys().iter().zip(self.ticks.iter_mut()) {
+                if mine == key {
+                    *tick = true;
+                }
+            }
+        }
+        self.apply();
+    }
+
     /// The line under the keys.
     pub(crate) fn count(&self) -> Count {
         count_of(&self.shown)
     }
+}
+
+/// Whether a sheet's ticks fit `policy`: one flag per key of `from`, and each ticked key a key of
+/// `policy`. A tick for a key the wallet does not have fits nothing.
+pub(crate) fn ticks_fit(policy: &WalletPolicy, from: &WalletPolicy, ticks: &[bool]) -> bool {
+    from.keys().len() == ticks.len()
+        && from
+            .keys()
+            .iter()
+            .zip(ticks)
+            .filter(|(_, t)| **t)
+            .all(|(key, _)| policy.keys().contains(key))
 }

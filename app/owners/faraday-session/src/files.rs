@@ -57,6 +57,14 @@ pub(crate) struct Put {
     pub changed: bool,
 }
 
+/// What a put beside did: the file's handle, the name it has and whether anything changed (the
+/// same file again changes nothing).
+pub(crate) struct Placed {
+    pub file: FileId,
+    pub name: Text,
+    pub changed: bool,
+}
+
 /// Costs a second classification when the bytes are not UTF-8. Whether bytes read as a secret:
 /// `faraday-secrets` classified them as a kind anyone who has the file can use (`main`'s
 /// `put_item`). Bytes that are not UTF-8 are read again with each stray byte made a space, so
@@ -230,6 +238,50 @@ impl Files {
         Ok(Put {
             file,
             replaced,
+            changed: true,
+        })
+    }
+
+    /// Costs a classification. A file waiting to go to a stick that goes beside a different file
+    /// of its name and never over it (`main`'s `put_outbox_beside`): the name is the first free
+    /// one of `name`, `stem-2.ext`, `stem-3.ext`, found and taken in this one change, so no other
+    /// put lands between. A file of that name holding the same bytes (and the same hold) is left
+    /// as it is and answered. A secret read is refused as in [`Files::put_outbox`].
+    pub(crate) fn put_outbox_beside(
+        &mut self,
+        c: &Compute,
+        name: &Text,
+        bytes: Bytes,
+        secret: bool,
+    ) -> Result<Placed, Refusal> {
+        let kind = classify(c, name.as_str(), bytes.expose());
+        if !secret && reads_as_secret(c, name.as_str(), bytes.expose(), kind) {
+            return Err(Refusal::SecretNotHeld);
+        }
+        // `main` compared the name as it is written, not in letters of either case.
+        if let Some(at) = self
+            .outbox
+            .views
+            .iter()
+            .position(|v| v.name.as_str() == name.as_str())
+            && self.outbox.bytes[at].expose() == bytes.expose()
+            && self.outbox.views[at].secret == secret
+        {
+            return Ok(Placed {
+                file: self.outbox.views[at].id,
+                name: self.outbox.views[at].name.clone(),
+                changed: false,
+            });
+        }
+        let file = self.add(FileBox::Outbox, name.clone(), bytes, kind);
+        let at = self.outbox.place(file);
+        if secret && let Some(at) = at {
+            self.outbox.views[at].secret = true;
+        }
+        let name = at.map_or_else(|| name.clone(), |at| self.outbox.views[at].name.clone());
+        Ok(Placed {
+            file,
+            name,
             changed: true,
         })
     }

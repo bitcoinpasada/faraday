@@ -1287,3 +1287,96 @@ fn an_answer_of_an_earlier_chart_is_not_taken_by_the_next() {
     let new = reply_of(&mut second, true);
     assert_eq!(answered(&held, &mut state, new).outs.len(), 1);
 }
+
+/// The savings wallet's keys written in another order, as a register sheet that listed them so
+/// would ask about them.
+fn savings_reordered() -> WalletPolicy {
+    let text = savings();
+    let body = text.split('#').next().unwrap_or(&text);
+    let inner = body
+        .strip_prefix("wsh(sortedmulti(2,")
+        .and_then(|b| b.strip_suffix("))"))
+        .expect("the savings descriptor");
+    let keys: Vec<&str> = inner.split(',').collect();
+    policy(&format!(
+        "wsh(sortedmulti(2,{},{},{}))",
+        keys[2], keys[0], keys[1]
+    ))
+}
+
+/// A wallet that has none of the savings wallet's keys.
+fn other_policy() -> WalletPolicy {
+    policy(&faraday_testkit::kits()[5].descriptor)
+}
+
+/// The messages the composite sends for a register sheet, run through the feature as its parent
+/// would: refused ones are not updated.
+fn ticked(
+    held: &Held,
+    state: &mut State,
+    wallet: WalletId,
+    from: WalletPolicy,
+    ticks: &[bool],
+) -> Option<Refusal> {
+    let view = TestView::demo();
+    let mut cx = view.ctx();
+    cx.view.session = held;
+    let msg = Msg::Ticked {
+        wallet,
+        from: Box::new(from),
+        ticks: ticks.to_vec(),
+    };
+    if let Some(refusal) = Wallets::refuses(state, &msg, &cx.view) {
+        return Some(refusal);
+    }
+    let _ = Wallets::update(state, msg, &cx);
+    None
+}
+
+/// Invariant: The keys ticked on the register sheet mark the wallet's own keys as checked, each matched by the key itself and not by its place on the sheet, and a tick the wallet already had stays.
+/// Regression: Ticks merged by position, so a sheet that listed the keys in another order checked the wrong key of the wallet and left the one the person ticked unchecked.
+/// Owner: app
+#[test]
+fn the_register_sheets_ticks_mark_the_wallets_keys_by_the_key_itself() {
+    let (held, mut state, id, _) = pass_check();
+    // The person's own earlier tick of the first key stays.
+    assert!(state.tick(id, 0));
+    assert_eq!(ticks_of(&state, id), [true, false, false]);
+    // The sheet lists the third key first and ticks it.
+    let refused = ticked(
+        &held,
+        &mut state,
+        id,
+        savings_reordered(),
+        &[true, false, false],
+    );
+    assert!(refused.is_none());
+    assert_eq!(ticks_of(&state, id), [true, false, true]);
+    // The keys are what they were: none added, none changed.
+    assert_eq!(state.rows(id).len(), 3);
+}
+
+/// Invariant: A tick for a key the wallet does not have is refused with nothing merged, and so are ticks that are not one per key of the sheet's policy and ticks for a wallet that is not held; a sheet that ticked nothing, whatever its keys, is no refusal.
+/// Regression: A register sheet's tick for a key of another wallet marked a key of this one as checked, or added a key to it.
+/// Owner: app
+#[test]
+fn a_tick_for_a_key_the_wallet_does_not_have_is_refused() {
+    let (held, mut state, id, _) = pass_check();
+    let refused = ticked(&held, &mut state, id, other_policy(), &[true, false, false]);
+    assert!(matches!(refused, Some(Refusal::NotInWallet)));
+    let refused = ticked(&held, &mut state, id, savings_policy(), &[true, true]);
+    assert!(matches!(refused, Some(Refusal::NotInWallet)));
+    let refused = ticked(
+        &held,
+        &mut state,
+        WalletId::minted(9),
+        savings_policy(),
+        &[true, false, false],
+    );
+    assert!(matches!(refused, Some(Refusal::Gone)));
+    assert_eq!(ticks_of(&state, id), [false; 3]);
+    let nothing = ticked(&held, &mut state, id, other_policy(), &[false; 3]);
+    assert!(nothing.is_none());
+    assert_eq!(ticks_of(&state, id), [false; 3]);
+    assert_eq!(state.rows(id).len(), 3);
+}
