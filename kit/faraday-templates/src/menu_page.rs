@@ -582,6 +582,17 @@ fn search_row<A: Pressed>(
     SEARCH_BAR_H + GAP
 }
 
+/// Draws a page of plain content in the room the screen template left it, as one body that
+/// scrolls under the top bar by the wheel and by Tab when it is taller than the room.
+pub fn draw_content<A: Pressed>(body: &Content<'_, A>, ui: &mut Ui<'_, A>, scroll: Anchor) {
+    let (cw, h) = page_room(ui);
+    let (x, width) = page_span(ui.compact, 0.0, cw);
+    let clip = ui.rect(0.0, 0.0, cw, h);
+    let open = ui.region_open(Region::new(scroll, clip).moves());
+    let used = content::draw(body, ui, (x, 0.0, width));
+    ui.region_close(open, used + MARGIN_WIDE - h);
+}
+
 /// Draws the page in the room the screen template left it: Home's lead and the search row of the
 /// small panel (standing still above the sections where the page says so or the window has room
 /// for about three rows under it, else scrolling with them), then the sections or a typed

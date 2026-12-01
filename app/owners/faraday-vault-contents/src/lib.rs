@@ -57,6 +57,11 @@ pub struct VaultContents;
 pub const LOAD: JobKind = JobKind("vault-contents.load");
 pub const JOBS: &[JobKind] = &[LOAD, EXPORT, EXPORT_CHECK];
 pub const CARRY: &[CarryName] = &[];
+/// Where the contents page's scroll stands, beside the page's own anchor.
+pub(crate) const SCROLL: Anchor = Anchor {
+    scope: "vaults.Contents",
+    n: 1,
+};
 pub const ANCHORS: &[Anchor] = &[
     LOAD_SHEET,
     PASS_SHEET,

@@ -485,6 +485,57 @@ fn at_the_keys_page() -> Run {
     run
 }
 
+/// Invariant: An open vault's contents page scrolls by the wheel, so the last of a long list is brought into view.
+/// Regression: The contents page drew its blocks in no scrolling region, so the wheel moved nothing and the rows below the first screenful were out of reach.
+/// Owner: app
+#[test]
+fn the_wheel_brings_the_last_wallet_of_a_long_list_into_view() {
+    // The Wallets kind lists the test vault's eleven wallets.
+    const WALLETS: usize = 11;
+    let mut run = at_vaults();
+    open_the_vault(&mut run);
+    run.typed("test vault");
+    run.touch_where(|p| {
+        matches!(
+            p,
+            Press::Vaults(faraday_vaults::Press::Unlock(
+                faraday_vault_unlock::Press::Unlock
+            ))
+        )
+    });
+    run.touch_where(contents(|c| matches!(c, Contents::LoadNotNow)));
+    run.touch_where(contents(|c| matches!(c, Contents::Kind(1))));
+    let mut seen = std::collections::BTreeSet::new();
+    let mut note = |run: &Run| {
+        for h in run.runtime.hits() {
+            if let Press::Vaults(faraday_vaults::Press::Contents(Contents::Item(i))) = &h.press {
+                seen.insert(*i);
+            }
+        }
+        seen.len()
+    };
+    assert!(
+        note(&run) < WALLETS,
+        "the list fits the room: nothing to scroll"
+    );
+    for _ in 0..120 {
+        run.input(Input::Wheel {
+            at: faraday_port::values::Point { x: 240, y: 320 },
+            dy: 40,
+        });
+        for _ in 0..4 {
+            run.fixtures.advance(100);
+            run.settle();
+        }
+        note(&run);
+    }
+    assert_eq!(
+        note(&run),
+        WALLETS,
+        "the wheel never reached the last wallet"
+    );
+}
+
 fn eye(run: &mut Run) {
     run.touch_where(contents(|c| {
         matches!(c, Contents::Eye(faraday_vault_contents::Secret::Words))
