@@ -18,6 +18,7 @@ impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
         match self {
             Refusal::Practice => Line::Fixed(show.strings().practice_refused),
+            Refusal::Waiting => Line::Fixed(show.strings().flow_refused_running),
         }
     }
 }

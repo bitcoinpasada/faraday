@@ -24,13 +24,20 @@ pub enum Page {
     Sign(FileId),
 }
 
-/// What an answer in flight is for. One at a time: a new ask replaces what waited.
+/// The backup flow's Make in flight: its own slot, which the sheet's asks and the sheet going
+/// down leave alone, so the flow is always answered (rule A25).
+#[derive(Public)]
+pub(crate) enum Making {
+    /// The draw is asked.
+    Draw { by: u32, owner: Text, now: u64 },
+    /// The keys are being made on the pool.
+    Pool { by: u32 },
+}
+
+/// What an answer of the sheet in flight is for. One at a time: while one waits, the sheet takes
+/// no press but Close.
 #[derive(Public)]
 pub(crate) enum Stage {
-    /// Making keys for the backup flow: the draw is asked.
-    Make { by: u32, owner: Text, now: u64 },
-    /// The keys are being made on the pool.
-    Making { by: u32 },
     /// Enrolment files for these keys: the draw is asked.
     Enrol { subject: Subject, now: u64 },
     /// Taking the image, `SHA256SUMS` and its signature to judge an image: `then` says what
@@ -131,6 +138,9 @@ pub struct State {
     /// The ask in flight, by its ticket.
     #[lock(public)]
     pub(crate) pending: Option<(u32, Stage)>,
+    /// The backup flow's Make in flight, by its ticket.
+    #[lock(public)]
+    pub(crate) making: Option<(u32, Making)>,
     #[lock(public)]
     pub(crate) ticket: u32,
 }
@@ -146,6 +156,7 @@ impl State {
             picked: None,
             checked: None,
             pending: None,
+            making: None,
             ticket: 0,
         }
     }
@@ -162,11 +173,35 @@ impl State {
         self.page
     }
 
+    /// The image picked and what the release check found of it.
+    #[must_use]
+    pub fn picked(&self) -> Option<&(FileId, Judged)> {
+        self.picked.as_ref()
+    }
+
+    /// The last check's line.
+    #[must_use]
+    pub fn checked(&self) -> Option<&Text> {
+        self.checked.as_ref()
+    }
+
     /// A new ask replaces what waited: its answer comes to no one.
     pub(crate) fn begin(&mut self, stage: Stage) -> u32 {
         self.ticket = self.ticket.wrapping_add(1);
         self.pending = Some((self.ticket, stage));
         self.ticket
+    }
+
+    /// The Make in flight starts or moves on, under a ticket of its own.
+    pub(crate) fn begin_make(&mut self, making: Making) -> u32 {
+        self.ticket = self.ticket.wrapping_add(1);
+        self.making = Some((self.ticket, making));
+        self.ticket
+    }
+
+    /// The Make of `ticket`, when it is the one in flight.
+    pub(crate) fn take_make(&mut self, ticket: u32) -> Option<Making> {
+        self.making.take_if(|(t, _)| *t == ticket).map(|(_, m)| m)
     }
 
     /// The stage of `ticket`, when it is the ask in flight; a late answer, or one of another
@@ -182,7 +217,8 @@ impl State {
         self.checked = None;
     }
 
-    /// The sheet goes down; what was asked is answered to no one.
+    /// The sheet goes down; what the sheet asked is answered to no one. The backup flow's Make is
+    /// not the sheet's and goes on.
     pub(crate) fn close(&mut self) {
         self.subject = None;
         self.shown = None;

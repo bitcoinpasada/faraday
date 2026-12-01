@@ -8,16 +8,16 @@ use faraday_kernel::session::{self, Change as SessionChange, FileKind, NoRandomn
 use faraday_kernel::shared::Changed;
 use faraday_kernel::shared::{AnyChange, Done};
 use faraday_kernel::vaults::{self, Changed as VaultsChanged};
-use faraday_kernel::{AtLock, Carried, ChangeReply, Ctx, Edits, Feature, FileId, Holds, Worded};
+use faraday_kernel::{
+    AtLock, Carried, ChangeReply, Ctx, Edits, Feature, FileId, Holds, Worded, route,
+};
 use faraday_keys::vault::{OpenVaults, VaultId};
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
 use faraday_present::{Page as _, Present};
 use faraday_sb::Check;
 
-use crate::{
-    Built, Judged, MakeRefusal, Msg, Out, Page, Press, Refusal, Said, SecureBoot, State, Subject,
-};
+use crate::{Built, Judged, MakeRefusal, Msg, Out, Page, Press, Said, SecureBoot, State, Subject};
 
 const EFI: &[u8] = include_bytes!("../../../../tools/vectors/release-sums/BOOTX64.EFI");
 const SUMS: &[u8] = include_bytes!("../../../../tools/vectors/release-sums/SHA256SUMS");
@@ -59,7 +59,7 @@ fn started() -> State {
 }
 
 fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Seen<Msg, Out> {
-    seen(<SecureBoot as Feature>::update(state, msg, cx))
+    seen(route::<SecureBoot>(state, msg, cx))
 }
 
 fn press(state: &mut State, p: Press, cx: &Ctx<'_>) -> Seen<Msg, Out> {
@@ -268,8 +268,10 @@ fn practice_refuses_making_keys() {
         by: 1,
         owner: Text::of("Ann"),
     };
-    let refused = <SecureBoot as Feature>::refuses(&state, &msg, &view.ctx().view);
-    assert!(matches!(refused, Some(Refusal::Practice)));
+    let mut state = state;
+    let fx = step(&mut state, msg, &view.ctx());
+    assert_eq!(fx.notes.len(), 1);
+    assert!(fx.changes.is_empty() && fx.outs.is_empty());
 }
 
 /// Invariant: Keys are made only from the system's randomness: a failed draw makes none and the flow is told so.
@@ -282,7 +284,8 @@ fn keys_are_not_made_without_randomness() {
     let mut state = started();
     let made = make(&mut state, &cx, 2, "Ann", None);
     assert!(matches!(made, Err(MakeRefusal::NoRandomness)));
-    assert!(state.pending.is_none());
+    // The failed draw leaves the sheet ready for the next Make.
+    assert!(make(&mut state, &cx, 3, "Ann", Some(&[1; 64])).is_ok());
 }
 
 /// Invariant: The keys made are the owner's, named as typed with the spaces trimmed, or by the GUID when no name was typed; they come with the nine enrolment files, all public, and the subject is the owner GUID the record holds.
@@ -313,7 +316,7 @@ fn made_keys_come_named_with_their_enrolment_files() {
     );
 }
 
-/// Invariant: The answer to a draw or to the keys made carries the ask it came for: a late one, or one for another ask, makes nothing and says nothing.
+/// Invariant: The answer to a draw or to the keys made carries the ask it came for: a late one, or one for another ask, makes no keys and says nothing, and a second Make waits until the first is answered.
 /// Regression: Any answer was taken as the one in flight, so a late draw made keys for an owner the person had since replaced (no ticket compared).
 /// Owner: app
 #[test]
@@ -330,7 +333,7 @@ fn a_late_answer_makes_no_keys() {
         &cx,
     );
     let (_, old) = next(&mut first);
-    let mut second = step(
+    let second = step(
         &mut state,
         Msg::Make {
             by: 2,
@@ -338,16 +341,13 @@ fn a_late_answer_makes_no_keys() {
         },
         &cx,
     );
-    let (_, new) = next(&mut second);
-    let late = step(
-        &mut state,
-        answered(old, session::Done::Draw(Ok(bytes(&[1; 64])))),
-        &cx,
-    );
-    assert!(late.jobs.is_empty() && late.outs.is_empty());
+    assert!(second.changes.is_empty() && second.outs.is_empty());
+    assert_eq!(second.notes.len(), 1);
+    let other = step(&mut state, Msg::Drew(99, Ok(bytes(&[1; 64]))), &cx);
+    assert!(other.jobs.is_empty() && other.outs.is_empty());
     let on = step(
         &mut state,
-        answered(new, session::Done::Draw(Ok(bytes(&[2; 64])))),
+        answered(old, session::Done::Draw(Ok(bytes(&[2; 64])))),
         &cx,
     );
     assert_eq!(on.jobs.len(), 1);
@@ -361,6 +361,42 @@ fn a_late_answer_makes_no_keys() {
         &cx,
     );
     assert!(stale.outs.is_empty());
+}
+
+/// Invariant: A Make is always answered to the flow that asked: the sheet going down, or its Close, while the draw or the keys are in flight, does not drop the answer.
+/// Regression: One slot held the Make and the sheet's asks, and a Close or the page being left cleared it, so the backup flow's Make waited for good.
+/// Owner: app
+#[test]
+fn a_make_is_answered_though_the_sheet_goes_down() {
+    for leave in [0, 1] {
+        let (view, subject) = device(&[]);
+        let cx = at(&view);
+        let mut state = opened(&cx, &subject, false);
+        let mut fx = step(
+            &mut state,
+            Msg::Make {
+                by: 7,
+                owner: Text::of("Ann"),
+            },
+            &cx,
+        );
+        let (_, reply) = next(&mut fx);
+        if leave == 0 {
+            let _ = step(&mut state, Msg::Close, &cx);
+        } else {
+            let _ = <SecureBoot as Feature>::notice(&mut state, &faraday_kernel::Notice::Left, &cx);
+        }
+        assert!(!state.up());
+        let on = step(
+            &mut state,
+            answered(reply, session::Done::Draw(Ok(bytes(&[4; 64])))),
+            &cx,
+        );
+        let (_, msg) = work(on.jobs.into_iter().next().expect("the keys are made"));
+        let _ = <SecureBoot as Feature>::notice(&mut state, &faraday_kernel::Notice::Left, &cx);
+        let done = step(&mut state, msg, &cx);
+        assert!(matches!(done.outs[..], [Out::Made(7, _)]));
+    }
 }
 
 /// Invariant: A draw's bytes are never kept by the sheet: while keys are being made and while the blinding is drawn, a lock has nothing of the sheet's to wipe.
@@ -399,13 +435,13 @@ fn a_key_that_waits_for_its_backup_opens_the_backup() {
     let (view, subject) = device(&RELEASE);
     let cx = at(&view);
     let mut state = opened(&cx, &subject, true);
-    let fx = step(&mut state, Press::Enrol.into(), &cx);
+    assert!(!drawn(&state, &cx).contains(&Press::Enrol));
+    let _ = press(&mut state, Press::Images, &cx);
+    let shown = drawn(&state, &cx);
+    assert!(shown.contains(&Press::BackUp));
+    assert!(!shown.contains(&Press::Pick(image())));
+    let fx = press(&mut state, Press::BackUp, &cx);
     assert!(fx.changes.is_empty() && matches!(fx.outs[..], [Out::BackUp]));
-    let pick = step(&mut state, Press::Pick(image()).into(), &cx);
-    assert!(pick.changes.is_empty() && matches!(pick.outs[..], [Out::BackUp]));
-    let waiting = drawn(&state, &cx);
-    assert!(waiting.contains(&Press::BackUp));
-    assert!(!waiting.contains(&Press::Enrol));
 }
 
 /// Invariant: Enrolment asks Set the time first when the person has not set it, and writes nothing.
@@ -416,7 +452,7 @@ fn enrolment_asks_for_the_time_first() {
     let (view, subject) = device(&[]);
     let cx = view.ctx();
     let mut state = opened(&cx, &subject, false);
-    let fx = step(&mut state, Press::Enrol.into(), &cx);
+    let fx = press(&mut state, Press::Enrol, &cx);
     assert!(fx.changes.is_empty() && matches!(fx.outs[..], [Out::SetTime]));
 }
 
@@ -504,7 +540,7 @@ fn enrolment_is_for_the_keys_named_not_the_first_in_the_vault() {
     let view = TestView::device().with_vaults(Box::new(Shelf(store, id)));
     let cx = at(&view);
     let mut state = opened(&cx, &Subject { vault: id, owner }, false);
-    let mut fx = step(&mut state, Press::Enrol.into(), &cx);
+    let mut fx = press(&mut state, Press::Enrol, &cx);
     let (_, reply) = next(&mut fx);
     let mut puts = step(
         &mut state,
@@ -546,10 +582,10 @@ fn picked_by(files: &[(&str, FileKind)], asc: &'static [u8], running: &'static s
     let _ = press(&mut state, Press::Images, &cx);
     let fx = press(&mut state, Press::Pick(image()), &cx);
     let _ = give_files(&mut state, &cx, fx, asc);
-    let (file, judged) = state.picked.expect("the image is judged");
-    assert_eq!(file, image());
-    assert_eq!(state.page, Page::Sign(image()));
-    judged
+    let (file, judged) = state.picked().expect("the image is judged");
+    assert_eq!(*file, image());
+    assert_eq!(state.page(), Page::Sign(image()));
+    judged.clone()
 }
 
 /// Invariant: An image is signable only as a Faraday release's own boot program: with the sums signed by a release key and listing the file it passes; with no sums, other signers' sums or a file that does not read as an image it is refused, each for its own reason.
@@ -592,7 +628,7 @@ fn the_hold_checks_the_inbox_as_it_is_then() {
     let _ = give_files(&mut state, &cx, fx, ASC);
     let (bare, _) = device(&RELEASE[..1]);
     let cx = at(&bare);
-    let fx = step(&mut state, Press::Sign.into(), &cx);
+    let fx = press(&mut state, Press::Sign, &cx);
     let end = give_files(&mut state, &cx, fx, ASC);
     assert!(end.changes.is_empty());
     assert_eq!(end.notes.len(), 1);
@@ -662,8 +698,8 @@ fn signed() -> Signed {
 fn a_release_boot_program_is_signed_and_put_under_its_own_name() {
     let s = signed();
     assert_eq!(s.name, "BOOTX64.EFI");
-    assert_eq!(s.state.page, Page::Keys);
-    assert!(s.state.picked.is_none());
+    assert_eq!(s.state.page(), Page::Keys);
+    assert!(s.state.picked().is_none());
     let db = MADE
         .record
         .view()
@@ -673,8 +709,8 @@ fn a_release_boot_program_is_signed_and_put_under_its_own_name() {
     assert_eq!(faraday_sb::pe::check(&s.bytes, &db), Ok(Check::Valid));
 }
 
-/// Invariant: The answer to the blinding draw of an earlier signing signs nothing once a later hold has asked its own: only the answer of the ask in flight signs.
-/// Regression: The old draw's answer signed with the later hold's stage (no ticket compared at the draw), so one hold signed twice or with another's blinding.
+/// Invariant: A blinding draw that is not the answer of the ask in flight signs nothing: only the answer of the signing waiting signs.
+/// Regression: Any draw's answer signed with the stage in flight (no ticket compared at the draw), so one hold signed with another ask's blinding.
 /// Owner: app
 #[test]
 fn a_late_draw_signs_nothing() {
@@ -685,20 +721,13 @@ fn a_late_draw_signs_nothing() {
     let fx = press(&mut state, Press::Pick(image()), &cx);
     let _ = give_files(&mut state, &cx, fx, ASC);
     let fx = press(&mut state, Press::Sign, &cx);
-    let mut first = give_files(&mut state, &cx, fx, ASC);
-    let (_, old) = next(&mut first);
-    let fx = press(&mut state, Press::Sign, &cx);
-    let mut second = give_files(&mut state, &cx, fx, ASC);
-    let (_, new) = next(&mut second);
-    let late = step(
-        &mut state,
-        answered(old, session::Done::Draw(Ok(bytes(&[7; 32])))),
-        &cx,
-    );
+    let mut asked = give_files(&mut state, &cx, fx, ASC);
+    let (_, reply) = next(&mut asked);
+    let late = step(&mut state, Msg::Drew(99, Ok(bytes(&[7; 32]))), &cx);
     assert!(late.changes.is_empty() && late.notes.is_empty());
     let on = step(
         &mut state,
-        answered(new, session::Done::Draw(Ok(bytes(&[8; 32])))),
+        answered(reply, session::Done::Draw(Ok(bytes(&[8; 32])))),
         &cx,
     );
     assert_eq!(on.changes.len(), 1);
@@ -718,7 +747,7 @@ fn checked_line(body: &[u8], view: &TestView, subject: &Subject) -> Option<Strin
         &cx,
     );
     assert_eq!(done.notes.len(), 1);
-    state.checked.map(|t| t.as_str().to_string())
+    state.checked().map(|t| t.as_str().to_string())
 }
 
 /// Invariant: Check names the image and says whether the key's db signed it: signed here, not signed, or signed by another key.
@@ -800,4 +829,85 @@ fn what_is_said_names_the_medium() {
         }),
         "BOOTX64.EFI, signed, waits for the card or stick"
     );
+}
+
+/// Invariant: No boot program is signed while this Faraday has no release version (empty or `0.0.0`, with or without a build ID): the Sign page says so and the hold draws nothing.
+/// Regression: The running version was the crate's own `0.0.0`, which no release is older than, so every past release's boot program signed.
+/// Owner: app
+#[test]
+fn no_boot_program_is_signed_while_the_version_is_unknown() {
+    for running in ["", "0.0.0", "0.0.0+test"] {
+        assert_eq!(picked_by(&RELEASE, ASC, running), Judged::NoVersion);
+    }
+    let (view, subject) = device(&RELEASE);
+    let cx = at(&view);
+    let mut state = opened(&cx, &subject, false);
+    let _ = press(&mut state, Press::Images, &cx);
+    let fx = press(&mut state, Press::Pick(image()), &cx);
+    let _ = give_files(&mut state, &cx, fx, ASC);
+    let unknown = at_running(&view, "0.0.0");
+    let fx = press(&mut state, Press::Sign, &unknown);
+    let end = give_files(&mut state, &unknown, fx, ASC);
+    assert!(end.changes.is_empty());
+    assert_eq!(end.notes.len(), 1);
+}
+
+/// Invariant: Nothing is put in the Outbox for an enrolment or a signing whose blinding draw failed: the person is told there was no randomness.
+/// Regression: A failed draw went on with a zero blinding seed, so the enrolment or the signature was made from nothing.
+/// Owner: app
+#[test]
+fn enrolment_and_signing_are_refused_without_randomness() {
+    let (view, subject) = device(&RELEASE);
+    let cx = at(&view);
+    let mut state = opened(&cx, &subject, false);
+    let mut fx = press(&mut state, Press::Enrol, &cx);
+    let (_, reply) = next(&mut fx);
+    let end = step(
+        &mut state,
+        answered(reply, session::Done::Draw(Err(NoRandomness::System))),
+        &cx,
+    );
+    assert!(end.changes.is_empty());
+    assert_eq!(end.notes.len(), 1);
+
+    let _ = press(&mut state, Press::Images, &cx);
+    let fx = press(&mut state, Press::Pick(image()), &cx);
+    let _ = give_files(&mut state, &cx, fx, ASC);
+    let fx = press(&mut state, Press::Sign, &cx);
+    let mut drawn = give_files(&mut state, &cx, fx, ASC);
+    let (_, reply) = next(&mut drawn);
+    let end = step(
+        &mut state,
+        answered(reply, session::Done::Draw(Err(NoRandomness::System))),
+        &cx,
+    );
+    assert!(end.changes.is_empty());
+    assert_eq!(end.notes.len(), 1);
+}
+
+/// Invariant: While a signing waits for its draw the sheet takes no press but Close: Back or Check cannot replace the hold that passed, and the signing still ends on the page it began on.
+/// Regression: A press taken mid-ask replaced the signing in flight, so the hold that passed signed nothing and said nothing.
+/// Owner: app
+#[test]
+fn a_press_during_a_signing_is_refused_and_the_signing_goes_on() {
+    let (view, subject) = device(&RELEASE);
+    let cx = at(&view);
+    let mut state = opened(&cx, &subject, false);
+    let _ = press(&mut state, Press::Images, &cx);
+    let fx = press(&mut state, Press::Pick(image()), &cx);
+    let _ = give_files(&mut state, &cx, fx, ASC);
+    let fx = press(&mut state, Press::Sign, &cx);
+    let mut asked = give_files(&mut state, &cx, fx, ASC);
+    let (_, reply) = next(&mut asked);
+    let refused = press(&mut state, Press::Back, &cx);
+    assert_eq!(refused.notes.len(), 1);
+    assert!(refused.changes.is_empty() && refused.outs.is_empty());
+    assert_eq!(state.page(), Page::Sign(image()));
+    let mut put = step(
+        &mut state,
+        answered(reply, session::Done::Draw(Ok(bytes(&[7; 32])))),
+        &cx,
+    );
+    let (change, _) = next(&mut put);
+    assert!(matches!(change, SessionChange::PutOutbox(_)));
 }

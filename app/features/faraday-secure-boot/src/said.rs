@@ -56,6 +56,7 @@ pub(crate) fn judged_line(j: &Judged) -> Line {
             EN.secureboot_older_release,
             &[v.as_str(), running.as_str()],
         )),
+        Judged::NoVersion => Line::Fixed(EN.secureboot_no_running_version),
         Judged::NotListed(v) => {
             Line::Filled(Text::fill(EN.secureboot_not_release_boot, &[v.as_str()]))
         }

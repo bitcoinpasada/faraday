@@ -14,7 +14,7 @@ use crate::make::{self, MakeRefusal};
 use crate::msg::Part;
 use crate::release::{self, judge};
 use crate::said::Said;
-use crate::state::{Collect, Got, Page, Put, Stage, State, Subject, Then};
+use crate::state::{Collect, Got, Making, Page, Put, Stage, State, Subject, Then};
 use crate::{JOB_MAKE, Msg, Out, Press, SecureBoot};
 
 /// Why a message is refused before `update` sees it.
@@ -22,6 +22,9 @@ use crate::{JOB_MAKE, Msg, Out, Press, SecureBoot};
 pub enum Refusal {
     /// Practice makes no key a person could take away (A32).
     Practice,
+    /// An ask is in flight: the sheet takes no press but Close (A26), and a second Make waits
+    /// for the first.
+    Waiting,
 }
 
 type Fx = Effects<Msg, Out>;
@@ -51,9 +54,9 @@ impl Feature for SecureBoot {
             Msg::Make { by, owner } => make_keys(state, by, owner, &cx.view),
             Msg::Drew(ticket, drew) => drew_for(state, ticket, drew, cx),
             Msg::Taken(ticket, part, taken) => taken_for(state, ticket, part, taken, cx),
-            Msg::Made(ticket, made) => match state.take(ticket) {
-                Some(Stage::Making { by }) => Effects::none().out(Out::Made(by, made)),
-                _ => Effects::none(),
+            Msg::Made(ticket, made) => match state.take_make(ticket) {
+                Some(Making::Pool { by }) => Effects::none().out(Out::Made(by, made)),
+                Some(Making::Draw { .. }) | None => Effects::none(),
             },
             Msg::Put(ticket, put) => put_for(state, ticket, put, &cx.view),
         }
@@ -97,9 +100,12 @@ impl Feature for SecureBoot {
         Effects::none()
     }
 
-    fn refuses(_state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
+    fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
         match msg {
             Msg::Make { .. } if view.mode.practice => Some(Refusal::Practice),
+            Msg::Make { .. } if state.making.is_some() => Some(Refusal::Waiting),
+            Msg::Press(Press::Close) => None,
+            Msg::Press(_) if state.pending.is_some() => Some(Refusal::Waiting),
             Msg::Make { .. }
             | Msg::Press(_)
             | Msg::Open(..)
@@ -259,7 +265,7 @@ fn make_keys(state: &mut State, by: u32, owner: Text, view: &View<'_>) -> Fx {
     let Some(now) = view.clock.known() else {
         return Effects::none().out(Out::Made(by, Box::new(Err(MakeRefusal::Clock))));
     };
-    let ticket = state.begin(Stage::Make { by, owner, now });
+    let ticket = state.begin_make(Making::Draw { by, owner, now });
     // The seed, then the blinding seed.
     draw(ticket, "secure boot", 64)
 }
@@ -342,26 +348,25 @@ fn drew_for(
     drew: Result<Bytes, session::NoRandomness>,
     cx: &Ctx<'_>,
 ) -> Fx {
+    if let Some(Making::Draw { by, owner, now }) = state.take_make(ticket) {
+        let Ok(drawn) = drew else {
+            return Effects::none().out(Out::Made(by, Box::new(Err(MakeRefusal::NoRandomness))));
+        };
+        let ticket = state.begin_make(Making::Pool { by });
+        let input = make::Input {
+            ticket,
+            drawn,
+            owner,
+            own_only: state.own_only,
+            now,
+        };
+        return Effects::none().job(Job::new(JOB_MAKE, input, work));
+    }
     let Some(stage) = state.take(ticket) else {
         return Effects::none();
     };
     let view = &cx.view;
     match stage {
-        Stage::Make { by, owner, now } => {
-            let Ok(drawn) = drew else {
-                return Effects::none()
-                    .out(Out::Made(by, Box::new(Err(MakeRefusal::NoRandomness))));
-            };
-            let ticket = state.begin(Stage::Making { by });
-            let input = make::Input {
-                ticket,
-                drawn,
-                owner,
-                own_only: state.own_only,
-                now,
-            };
-            Effects::none().job(Job::new(JOB_MAKE, input, work))
-        }
         Stage::Enrol { subject, now } => {
             let Some(seed) = drew.ok().and_then(|b| make::seed(b.expose(), 0)) else {
                 return Effects::none().note(Said::NoRandomness);
@@ -380,10 +385,7 @@ fn drew_for(
             }
         }
         Stage::Signing(c) => sign(state, c, drew, cx),
-        Stage::Making { .. }
-        | Stage::Collect(_)
-        | Stage::Checking { .. }
-        | Stage::Putting { .. } => Effects::none(),
+        Stage::Collect(_) | Stage::Checking { .. } | Stage::Putting { .. } => Effects::none(),
     }
 }
 

@@ -41,6 +41,9 @@ pub enum Judged {
     Older(Text, Text),
     /// The sums do not list this file.
     NotListed(Text),
+    /// This Faraday has no release version of its own yet (empty or `0.0.0`), so no release is
+    /// known to be at least as new: nothing is signed.
+    NoVersion,
 }
 
 impl Judged {
@@ -64,6 +67,13 @@ impl From<&Refusal> for Judged {
     }
 }
 
+/// Whether the running version is one a release can be compared with: not empty and not
+/// `0.0.0` (the version every crate has until the product has a release version), whatever
+/// build ID follows a `+`.
+fn has_version(running: &str) -> bool {
+    !matches!(running.split('+').next().unwrap_or(""), "" | "0.0.0")
+}
+
 /// Costs a hash of the sums and three Ed25519 verifications for each release key, and a
 /// SHA-256 of `image`. The image as a release's boot program, at least as new as the Faraday
 /// whose version is `running` (what About shows, from the view's settings),
@@ -76,9 +86,12 @@ pub(crate) fn check(
     sums: Option<&[u8]>,
     signature: Option<&[u8]>,
     running: &str,
-) -> Result<Release, Refusal> {
+) -> Result<Release, Judged> {
+    if !has_version(running) {
+        return Err(Judged::NoVersion);
+    }
     if !is_efi {
-        return Err(Refusal::NotImage);
+        return Err(Judged::NotImage);
     }
     release::check(
         &faraday_crypto::sha256(image),
@@ -87,6 +100,7 @@ pub(crate) fn check(
         &keys(),
         running,
     )
+    .map_err(|r| Judged::from(&r))
 }
 
 /// The check, as what the page keeps.
@@ -99,6 +113,6 @@ pub(crate) fn judge(
 ) -> Judged {
     match check(is_efi, image, sums, signature, running) {
         Ok(r) => Judged::Release(Text::of(r.version())),
-        Err(r) => Judged::from(&r),
+        Err(j) => j,
     }
 }
