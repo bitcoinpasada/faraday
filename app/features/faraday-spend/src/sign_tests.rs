@@ -94,6 +94,41 @@ fn nothing_is_signed_while_review_is_owed() {
     assert!(s.pending.is_none());
 }
 
+/// Invariant: A Collect that added only a cosigner's signature after Review does not hold Sign, as `main`: the spend is reviewed again only where Continue says so.
+/// Regression: Sign is refused with "finish step N first" after every Collect, so a MuSig2 spend's second round and a cosigned spend detour through Review for nothing.
+/// Owner: app
+#[test]
+fn sign_goes_on_after_a_collect_that_added_only_signatures() {
+    let (unsigned_bytes, cosigned) = spend().expect("the Savings spend");
+    let tv = TestView::demo()
+        .with_key(test_seeds()[1])
+        .with_loaded_wallet(kits()[0].clone());
+    let mut s = reviewed(&tv, unsigned_bytes);
+    let before = s.open().expect("opened").work.spend.psbt.clone();
+    let _ = s.own(
+        Own::Collect {
+            name: Text::of("cosigner.psbt"),
+            bytes: Bytes::new(cosigned),
+        },
+        &tv.ctx(),
+    );
+    let o = s.open().expect("opened");
+    assert_ne!(o.work.spend.psbt, before, "the file merged");
+    assert!(o.work.review_owed().is_some(), "the PSBT is no longer the one reviewed");
+    assert!(StepFlow::open(&mut s, Step::Sign));
+    assert_eq!(signings(press(&mut s, &tv, Press::SignHere)).len(), 1);
+}
+
+/// Invariant: A spend whose wallet is not loaded is still signed: the session signs by the keys it holds and ignores the wallet.
+/// Regression: Sign is refused with "no signing key" for want of a loaded wallet, a spend `main` signed.
+/// Owner: app
+#[test]
+fn a_spend_with_no_loaded_wallet_is_asked_of_the_session() {
+    let tv = TestView::demo().with_key(test_seeds()[0]);
+    let mut s = reviewed(&tv, unsigned(&kits()[1]).expect("a spend"));
+    assert_eq!(signings(press(&mut s, &tv, Press::SignHere)).len(), 1);
+}
+
 /// Invariant: Sign here asks the session for nothing while a warning stands that stops signing with no way past, and says why.
 /// Regression: A transaction whose wallet is not registered, or that nothing signs, is sent to the session to sign because Review was gone through before the warning came.
 /// Owner: app

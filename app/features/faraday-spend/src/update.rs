@@ -2,7 +2,7 @@ use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::{NotSigned, Sign, SignRefusal, WaitingItem};
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Loss, Notice, Public, StepFlow,
-    Steps, View, Width,
+    Steps, View, WalletId, Width,
 };
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
@@ -360,12 +360,9 @@ impl Spend {
         if o.work.stop_at_undone_step(o.round_held()) {
             return none;
         }
-        // Never past a warning that stops, a danger not held, nor a Review still owed.
-        if let Some((step, place)) = o.work.review_owed() {
-            o.work.open = Some(step);
-            o.work.error = Some(Problem::FinishFirst(place));
-            return none;
-        }
+        // Never past a warning that stops nor a danger not held. A Review owed again after a
+        // Collect holds nothing here, as in `main`: Transaction stays done unless a warning or a
+        // key changed, and `stop_at_undone_step` holds that.
         if let Some(stop) = review_stop(&o.work.inspection, &o.work.held) {
             o.work.open = Some(Step::Transaction);
             o.work.error = Some(Problem::Stopped(stop));
@@ -401,10 +398,12 @@ impl Spend {
             return none;
         }
         let held = Held::of(cx);
-        let Some(wallet) = o.work.wallet.and_then(|w| held.id(w)) else {
-            o.work.error = Some(Problem::NoSigningKey);
-            return none;
-        };
+        // The session ignores the wallet, as `main` did: a spend with none loaded signs on.
+        let wallet = o
+            .work
+            .wallet
+            .and_then(|w| held.id(w))
+            .unwrap_or_else(|| WalletId::minted(0));
         if !o
             .work
             .inspection
