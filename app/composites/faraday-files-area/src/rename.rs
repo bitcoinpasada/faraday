@@ -35,6 +35,11 @@ impl Why {
     }
 }
 
+/// The words for a session refusal that has none of its own about a file.
+pub(crate) fn no_such_file() -> Text {
+    Text::of(EN.wallet_no_such_file)
+}
+
 /// The name the popup makes, `Ok(None)` for the name the file has already (nothing to do and no
 /// line), else why not.
 pub(crate) fn check(r: &Renaming, outbox: &[FileView]) -> Result<Option<Text>, Why> {

@@ -5,7 +5,6 @@ use faraday_kernel::{
     Carried, Ctx, Effects, Feature, FileId, Notice, Public, Ticket, Underway, View,
 };
 use faraday_port::event::Key;
-use faraday_strings::EN;
 use faraday_text::Text;
 
 use crate::names;
@@ -145,10 +144,7 @@ fn file(state: &mut State, press: FilesPress, cx: &Ctx<'_>) -> Effects<Msg, Out>
         FilesPress::Remove(id) => {
             menus.close();
             return Effects::none().change(RemoveFile(id), 0u8, |_, done| {
-                Msg::Removed(done.map_err(|r| {
-                    r.file_text()
-                        .unwrap_or_else(|| Text::of(EN.wallet_no_such_file))
-                }))
+                Msg::Removed(done.map_err(|r| r.file_text().unwrap_or_else(rename::no_such_file)))
             });
         }
     }
@@ -169,10 +165,7 @@ fn rename_go(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     Effects::none().change(RenameFile { file, name: to }, ticket, |ticket, done| {
         Msg::Renamed(
             ticket,
-            done.map_err(|r| {
-                r.file_text()
-                    .unwrap_or_else(|| Text::of(EN.wallet_no_such_file))
-            }),
+            done.map_err(|r| r.file_text().unwrap_or_else(rename::no_such_file)),
         )
     })
 }
