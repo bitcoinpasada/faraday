@@ -60,6 +60,10 @@ pub struct State {
     pub(crate) short: Option<(VaultId, u32)>,
     #[lock(public)]
     pub(crate) last: Outcomes,
+    /// The lock's `Close` was answered as closed (every vault met), not stopped: any vault still
+    /// open was let go unsealed and is wiped with the rest.
+    #[lock(public)]
+    pub(crate) closed: bool,
 }
 
 impl State {
@@ -70,6 +74,7 @@ impl State {
             outcomes: Vec::new(),
             short: None,
             last,
+            closed: false,
         }
     }
 
@@ -77,6 +82,11 @@ impl State {
     /// sealing).
     pub fn sealing(&self) -> bool {
         self.run.is_some()
+    }
+
+    /// Whether the lock's `Close` was answered as closed (see the field), taken once.
+    pub fn take_closed(&mut self) -> bool {
+        core::mem::take(&mut self.closed)
     }
 
     /// The vault a person's lock just stopped at for want of memory, with the MiB it needs: taken

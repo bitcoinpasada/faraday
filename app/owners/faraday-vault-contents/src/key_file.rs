@@ -241,24 +241,15 @@ pub(crate) fn cancel(state: &mut State) {
 }
 
 /// The name `{stem}.keyx` in the Outbox: a number after the stem where another file of Files or
-/// the Outbox has it, so no file is replaced (`main`'s `free_keyx`).
+/// the Outbox has it, so no file is replaced (`faraday_vault::file::free_keyx`).
 fn free_keyx(view: &View<'_>, vault_file: &str) -> Text {
-    let stem = vault_file.strip_suffix(".kdbx").unwrap_or(vault_file);
-    let held = |n: &str| {
+    faraday_vault::file::free_keyx(vault_file, |n| {
         view.session
             .outbox()
             .iter()
             .chain(view.session.inbox())
             .any(|f| f.name.as_str().eq_ignore_ascii_case(n))
-    };
-    let first = Text::fill("{}.keyx", &[stem]);
-    if !held(&first) {
-        return first;
-    }
-    (2..)
-        .map(|n| Text::fill("{}-{}.keyx", &[stem, &Text::num(n)]))
-        .find(|n| !held(n))
-        .unwrap_or(first)
+    })
 }
 
 /// **Make a key file**: 32 bytes are drawn from the session.

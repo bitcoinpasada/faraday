@@ -331,8 +331,9 @@ fn take_back_lost_keys(state: &mut State, cx: &Ctx<'_>) {
 /// (`main`'s `drop_gone` and `sealed`). A vault still open keeps its entries.
 fn settle_key_files(state: &mut State) -> Effects<Msg, Out> {
     use faraday_vault_seal::How;
+    let closed = state.seal.take_closed();
     let outcomes = state.seal.outcomes();
-    let gone = state.open.settle_keys(|file| {
+    let gone = state.open.settle_keys(closed, |file| {
         outcomes.iter().any(|o| {
             matches!(o.how, How::Sealed { .. }) && crate::state::written_as(file, o.name.as_str())
         })

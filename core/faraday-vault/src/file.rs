@@ -75,6 +75,23 @@ pub fn file_len(size: usize) -> usize {
     HEAD + size + framing(size)
 }
 
+/// The name `{stem}.keyx` a vault's key file is put under, `stem` being `vault_file` less `.kdbx`:
+/// a number after the stem (`{stem}-2.keyx`, `-3`, and on) where `held` says a file has the name
+/// (the caller compares in any case), so that no pending file is replaced. The one rule for a key file made for an open
+/// vault and one drawn with a new vault (`main`'s `free_keyx`).
+pub fn free_keyx(vault_file: &str, held: impl Fn(&str) -> bool) -> faraday_text::Text {
+    use faraday_text::Text;
+    let stem = vault_file.strip_suffix(".kdbx").unwrap_or(vault_file);
+    let first = Text::fill("{}.keyx", &[stem]);
+    if !held(&first) {
+        return first;
+    }
+    (2..)
+        .map(|n| Text::fill("{}-{}.keyx", &[stem, &Text::num(n)]))
+        .find(|n| !held(n))
+        .unwrap_or(first)
+}
+
 /// What a file's clear header and length state, with no work.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[allow(clippy::disallowed_methods, reason = "a derived Clone of public data")]

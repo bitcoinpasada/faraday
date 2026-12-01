@@ -145,16 +145,23 @@ impl Open {
     /// still open keeps its entries), and the files that go with it are returned. A vault closed
     /// after its seal wrote its key (`sealed` says so by the name of the file it was opened from)
     /// keeps a made key's `.keyx` and sheds a chosen file; one let go unsealed sheds the `.keyx` and
-    /// keeps the chosen file in Files (`main`'s `drop_gone` and `sealed`).
+    /// keeps the chosen file in Files (`main`'s `drop_gone` and `sealed`). Where the lock's `Close`
+    /// is answered (`closed`), a vault still open was let go unsealed too (only a sealed vault is
+    /// closed as the run goes): its made `.keyx` is returned and its entry ends.
     pub(crate) fn settle_keys(
         &mut self,
+        closed: bool,
         sealed: impl Fn(&str) -> bool,
     ) -> Vec<faraday_kernel::FileId> {
         let mut gone = Vec::new();
         let all = core::mem::take(&mut self.key_files);
         for k in all {
             if self.each.iter().any(|o| o.vault_id == k.vault_id) {
-                self.key_files.push(k);
+                if !closed {
+                    self.key_files.push(k);
+                } else if k.made {
+                    gone.push(k.file);
+                }
             } else if sealed(k.vault_file.as_str()) != k.made {
                 gone.push(k.file);
             }

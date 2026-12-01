@@ -604,8 +604,16 @@ fn made(
             state.waiting.set(name.clone(), Zeroizing::new(file));
             match document {
                 Some(doc) => {
-                    let keyx =
-                        Text::fill("{}.keyx", &[name.strip_suffix(".kdbx").unwrap_or(&name)]);
+                    // A free `.keyx` name against the Outbox and Files, so that a key file
+                    // pending from a Make is never replaced (`faraday_vault::file::free_keyx`).
+                    let keyx = faraday_vault::file::free_keyx(&name, |n| {
+                        cx.view
+                            .session
+                            .outbox()
+                            .iter()
+                            .chain(cx.view.session.inbox())
+                            .any(|f| f.name.as_str().eq_ignore_ascii_case(n))
+                    });
                     Effects::none().change(
                         PutOutbox {
                             name: keyx,

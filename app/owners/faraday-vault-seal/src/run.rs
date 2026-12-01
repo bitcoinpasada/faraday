@@ -96,6 +96,7 @@ pub(crate) fn begin_lock(
     cx: &Ctx<'_>,
 ) -> Next {
     state.outcomes.clear();
+    state.closed = false;
     match state.run.as_mut() {
         Some(run) => {
             run.close = Some(close);
@@ -202,7 +203,10 @@ pub(crate) fn advance(state: &mut State, store: &mut OpenVaults, cx: &Ctx<'_>) -
             let close = run.close;
             state.run = None;
             return match close {
-                Some(id) => Next::Finish(id),
+                Some(id) => {
+                    state.closed = true;
+                    Next::Finish(id)
+                }
                 None => Next::Nothing,
             };
         };

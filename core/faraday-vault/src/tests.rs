@@ -221,3 +221,18 @@ fn a_seal_refuses_a_document_that_does_not_read_back_as_written() {
     assert!(file::read_back(&written, &[8; 64]).is_ok());
     assert!(refused(&written));
 }
+
+/// Invariant: the name a vault's key file is put under is `{stem}.keyx`, numbered `-2`, `-3` past any file of the Outbox or Files that has it in any case, so a pending key file is never replaced.
+/// Regression: a vault made with a key file named it after the vault alone, and replaced a `.keyx` a Make had left pending, so the key written into the vault had no file.
+/// Owner: domain
+#[test]
+fn a_key_file_takes_a_free_name() {
+    let held = |names: &'static [&'static str]| {
+        move |n: &str| names.iter().any(|f| f.eq_ignore_ascii_case(n))
+    };
+    assert_eq!(file::free_keyx("a.kdbx", held(&[])).as_str(), "a.keyx");
+    assert_eq!(
+        file::free_keyx("a.kdbx", held(&["A.KEYX", "a-2.keyx"])).as_str(),
+        "a-3.keyx"
+    );
+}

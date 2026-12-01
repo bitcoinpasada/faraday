@@ -335,6 +335,53 @@ fn a_close_without_sealing_closes_every_vault_and_is_answered_at_once() {
     assert!(lock.is_some_and(|o| o.lost()));
 }
 
+/// Invariant: a lock that lets a changed vault go unsealed removes the `.keyx` made for it from the Outbox when the lock is answered, and leaves a chosen key file in Files.
+/// Regression: a vault let go at a lock stayed open until the wipe, so its made `.keyx` stayed in the Outbox and went to a stick beside a vault it does not open.
+/// Owner: app
+#[test]
+fn a_lock_that_lets_a_vault_go_removes_its_made_keyx() {
+    use faraday_kernel::session::Change as SessionChange;
+    use faraday_text::secret::SecretText;
+    let view = TestView::device().with_selftest_passed().with_outbox_file();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open(&mut state, "a.kdbx");
+    assert!(state.open.store.set_passphrase(id, SecretText::of("new")));
+    state.open.edited(id);
+    state.open.key_files = vec![pending(&state, id, 0, true), pending(&state, id, 8, false)];
+    let _ = seen(Vaults::notice(
+        &mut state,
+        &faraday_kernel::Notice::Facts(faraday_kernel::FactsChanged::Time),
+        &cx,
+    ));
+    // Not seeded: the seal waits for randomness and the Lock without saving lets the vault go.
+    let fx = seen(Vaults::update(
+        &mut state,
+        Msg::Given(
+            ChangeId {
+                generation: 0,
+                n: 1,
+            },
+            AnyChange::Vaults(Change::Close(Close {
+                seal: false,
+                idle: false,
+            })),
+        ),
+        &cx,
+    ));
+    assert_eq!(fx.dones.len(), 1);
+    let removed: Vec<_> = fx
+        .changes
+        .into_iter()
+        .filter_map(|c| match faraday_app_test::changed(c) {
+            (AnyChange::Session(SessionChange::RemoveFile(r)), _) => Some(r.0),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(removed, [faraday_kernel::FileId::minted(0)]);
+    assert!(state.open.key_files.is_empty());
+}
+
 /// A Light vault, made for the tests that open one.
 fn made_file() -> Vec<u8> {
     made_file_of(7)
@@ -892,12 +939,14 @@ fn a_key_files_files_follow_the_seal_of_their_vault() {
         let id = kept_open(&mut state, "a.kdbx");
         state.open.key_files = vec![pending(&state, id, 9, true), pending(&state, id, 8, false)];
         // Open: both are kept.
-        assert!(state.open.settle_keys(|_| sealed).is_empty());
+        assert!(state.open.settle_keys(false, |_| sealed).is_empty());
         assert_eq!(state.open.key_files.len(), 2);
         // Closed: the file the seal's outcome does not need goes.
         state.open.store.close(id);
         state.open.sync();
-        let gone = state.open.settle_keys(|file| sealed && file == "a.kdbx");
+        let gone = state
+            .open
+            .settle_keys(false, |file| sealed && file == "a.kdbx");
         assert_eq!(gone, [faraday_kernel::FileId::minted(expected)]);
         assert!(state.open.key_files.is_empty());
     }
