@@ -14,8 +14,6 @@ macro_rules! words_sweep {
     sweep_field: "Private key (WIF)",
     /// The Sweep sheet's button that reads the key typed.
     sweep_use: "Use this key",
-    /// The Sweep sheet's button that opens the camera, for the key or the PSBT.
-    sweep_scan: "Scan",
     /// The Sweep sheet's way out, which wipes the key.
     sweep_done: "Done",
     /// Text that is no WIF private key, typed or scanned for the sweep.
@@ -38,8 +36,6 @@ macro_rules! words_sweep {
     sweep_native: "Native SegWit",
     /// An address's script type on the Sweep sheet.
     sweep_nested: "Nested SegWit",
-    /// The button that scans the sweep's PSBT.
-    sweep_scan_psbt: "Scan the PSBT",
     /// The scanner's note for a code that is no PSBT, once the key is read.
     sweep_not_psbt: "Not a PSBT",
     /// The review's inputs line. `{}`: how many, then the total.

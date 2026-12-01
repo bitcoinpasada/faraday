@@ -151,10 +151,14 @@ impl Shape {
     }
 
     /// Takes a seed into the flow, once. With the kind fixed it goes in the first empty slot,
-    /// and is refused when none is. The same seed given twice changes nothing.
+    /// and is refused when none is; none is taken past [`MAX_KEYS`]. The same seed given twice changes nothing.
     pub fn take(&mut self, fp: [u8; 4]) -> bool {
         if self.keys.contains(&fp) {
             return true;
+        }
+        // No wallet has more than MAX_KEYS keys: a sixteenth seed is refused.
+        if self.keys.len() >= MAX_KEYS {
+            return false;
         }
         if self.fixed {
             let Some(k) = self.first_empty() else {

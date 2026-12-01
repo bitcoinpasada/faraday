@@ -224,8 +224,6 @@ pub enum Press {
     SweepField,
     /// The key typed is read.
     SweepUse,
-    /// The camera: for the key, or once it is read for the PSBT.
-    SweepScan,
     /// The hold that signs.
     SweepHold,
     /// What was signed, as a QR code.

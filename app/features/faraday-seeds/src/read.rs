@@ -99,6 +99,9 @@ pub struct Sheet {
     pub(crate) kef: Option<Envelope>,
     /// The ticket of the job running for this sheet; an answer of another is stale.
     pub(crate) job: Option<u32>,
+    /// The passphrase that job hashes: a choice loads under it and no other, whatever the fields
+    /// hold when the answer comes.
+    pub(crate) job_pass: Option<SecretText>,
 }
 
 impl Sheet {
@@ -132,7 +135,16 @@ impl Sheet {
             key_of: None,
             kef: o.kef,
             job: None,
+            job_pass: None,
         }
+    }
+
+    /// Drops the job out for this sheet: its answer, when it comes, is stale. Called whenever the
+    /// passphrase fields change, so no key is worked out for one pair and loaded under another.
+    pub(crate) fn cancel_job(&mut self) {
+        self.job = None;
+        self.job_pass = None;
+        self.with = None;
     }
 
     /// The key the passphrase typed twice makes, once it is typed twice alike.
@@ -260,15 +272,5 @@ impl AtLock for Read {
     fn at_lock(&mut self) {
         self.sheet = None;
         self.carried = None;
-    }
-}
-
-impl Source {
-    /// A copy for a job: it wipes with the job. Named, since a secret is never `Clone` by chance.
-    pub(crate) fn duplicate(&self) -> Source {
-        match self {
-            Source::Words(w) => Source::Words(SecretText::of(w.as_str())),
-            Source::Loaded(fp) => Source::Loaded(*fp),
-        }
     }
 }

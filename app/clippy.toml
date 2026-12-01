@@ -106,6 +106,7 @@ disallowed-methods = [
     { path = "faraday_kernel::Gate::of_vaults", reason = "06 §7: only the vault owner makes a gate of its own space" },
     { path = "faraday_kernel::Job::heavy", reason = "A35: only the shared owners build heavy jobs" },
     { path = "faraday_kernel::Job::seal", reason = "A35: only the shared owners build the seal" },
+    { path = "faraday_keys::Keys::job_view", reason = "A35: a feature takes no copy of the session's keys for a job; the shared owners do" },
     { path = "faraday_templates::flow::FlowModel::new", reason = "V12: a flow's model is filled once, by the presentation kernel's blanket impl (docs/spec/04-presentation.md section 5)" },
     { path = "faraday_templates::flow::FlowModel::with_choices", reason = "V12: a flow's model is filled once, by the presentation kernel's blanket impl (docs/spec/04-presentation.md section 5)" },
     { path = "faraday_templates::flow::FlowModel::with_under", reason = "V12: a flow's model is filled once, by the presentation kernel's blanket impl (docs/spec/04-presentation.md section 5)" },

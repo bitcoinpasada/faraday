@@ -155,8 +155,8 @@ fn read<'s>(
     dialog(blocks, foot, Some(Press::Cancel))
 }
 
-/// The Sweep sheet: with no key read, the field and Scan; with one, the key's addresses and Scan
-/// the PSBT; with a PSBT, its review and the hold; once signed, what was signed and Show as QR.
+/// The Sweep sheet: with no key read, the field; with one, the key's addresses (no Scan is drawn
+/// while the wallets area drops the camera a sheet asks for); with a PSBT, its review and the hold; once signed, what was signed and Show as QR.
 fn sweep<'s>(
     s: &'s SweepSheet,
     state: &State,
@@ -180,7 +180,6 @@ fn sweep<'s>(
                     view,
                 ),
             }));
-            foot.push(on(EN.sweep_scan, Style::Tonal, Press::SweepScan));
             foot.push(on(
                 EN.sweep_use,
                 if s.typed_count() > 0 {
@@ -301,7 +300,6 @@ fn sweep<'s>(
                             ),
                         })),
                     }
-                    foot.push(on(EN.sweep_scan_psbt, Style::Tonal, Press::SweepScan));
                 }
                 (None, None) => {
                     for (kind, address, code) in s.addresses() {
@@ -319,7 +317,6 @@ fn sweep<'s>(
                             None => blocks.push(Block::Heading(Shown::made(address.clone()))),
                         }
                     }
-                    foot.push(on(EN.sweep_scan_psbt, Style::Filled, Press::SweepScan));
                 }
             }
         }

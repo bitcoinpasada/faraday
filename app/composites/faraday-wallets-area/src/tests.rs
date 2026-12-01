@@ -194,7 +194,7 @@ fn sheets(view: &TestView, state: &crate::State) -> usize {
 /// A mainnet private key in wallet import format, the key of 1.
 const WIF: &str = "KwDiBf89QgGbjEhKnhXJuH7LrciVrZi3qYjgd9M7rFU73sVHnoWn";
 
-/// Invariant: A message to the seeds reaches the seeds and the sheet it opens is drawn over the page, so a private key a person scans or a card reads brings the Sweep sheet up.
+/// Invariant: A message to the seeds reaches the seeds and the sheet it opens is drawn over the page.
 /// Regression: The seeds' line was not marked built, so its messages were dropped and no seed sheet ever came up.
 /// Owner: app
 #[test]
@@ -212,7 +212,7 @@ fn a_message_to_the_seeds_brings_up_their_sheet() {
 }
 
 /// Invariant: A lock takes the Sweep sheet and the private key in it down, so nothing of the key is drawn or held after it.
-/// Regression: The wallets area did not pass a lock to the seeds, and the swept key stayed in its sheet.
+/// Regression: The area's lock did not reach the seeds' sheet, so the swept key stayed held and drawn after a lock.
 /// Owner: app
 #[test]
 fn a_lock_takes_the_sweep_sheet_down() {

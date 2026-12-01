@@ -190,12 +190,10 @@ impl Sheet {
     }
 }
 
-/// The Sweep sheet while it is open, and whether its scanner is up.
+/// The Sweep sheet while it is open.
 #[derive(Default)]
 pub struct Sweep {
     pub(crate) sheet: Option<Sheet>,
-    /// The sheet's own scanner is up: the key stays while it is.
-    pub(crate) scanning: bool,
 }
 
 impl Sweep {
@@ -205,11 +203,10 @@ impl Sweep {
         self.sheet.as_ref()
     }
 
-    /// The sweep is left: the sheet and its scanner are gone, so the key is erased.
+    /// The sweep is left: the sheet is gone, so the key is erased. No flag keeps it: the wallets
+    /// area drops the camera a sheet asks for, so a scanner is never up to hold it.
     pub(crate) fn tidy(&mut self) {
-        if !self.scanning {
-            self.sheet = None;
-        }
+        self.sheet = None;
     }
 }
 
@@ -237,7 +234,6 @@ impl AtLock for Sweep {
 
     fn at_lock(&mut self) {
         self.sheet = None;
-        self.scanning = false;
     }
 }
 

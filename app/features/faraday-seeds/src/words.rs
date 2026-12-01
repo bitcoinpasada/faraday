@@ -208,3 +208,8 @@ pub(crate) fn wallet_name(n: usize, taken: impl Fn(&str) -> bool) -> Text {
         .find(|x| !taken(x))
         .unwrap_or_else(|| Text::of(base))
 }
+
+/// A wallet policy refusal in words, from the strings.
+pub(crate) fn policy_text(e: &faraday_bip::policy::Error) -> Text {
+    faraday_strings::bip::policy_error(e)
+}

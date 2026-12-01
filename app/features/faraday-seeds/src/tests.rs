@@ -20,7 +20,7 @@ use crate::read::{ForSpendBackup, Opening, Problem as ReadProblem, Source};
 use crate::shape::{BOX_MAX, Focus, Shape, cosigner_key, default_m};
 use crate::state::Lacks;
 use crate::sweep::Problem as SweepProblem;
-use crate::update::descriptor;
+use crate::update::{descriptor, sweep_sign};
 use crate::{Msg, Out, Piece, Press, Refusal, Seeds, State};
 
 fn ready() -> TestView {
@@ -136,6 +136,25 @@ fn the_number_of_keys_and_the_quorum_stay_within_their_bounds() {
     musig.set_m(2);
     assert_eq!(musig.m(), 5);
     assert!(musig.slider_at(0).is_none());
+}
+
+/// Invariant: A wallet is never made from more than fifteen seeds: a sixteenth seed is refused, in the open piece and while the shape is open, and the shape opens at fifteen keys at most.
+/// Regression: Sixteen seeds were taken, so Shape opened at sixteen keys and Make wrote a sixteen-key description, and a sixteenth seed taken while shaping panicked in the key count's clamp.
+/// Owner: app
+#[test]
+fn a_sixteenth_seed_is_refused() {
+    let mut s = Shape::default();
+    for n in 1..=15 {
+        assert!(s.take(fp(n)));
+    }
+    assert!(!s.take(fp(16)));
+    assert_eq!(s.keys().len(), 15);
+    s.start_shape();
+    assert_eq!(s.n(), 15);
+    // A seed taken again is no new key; a new one is still refused with the shape open.
+    assert!(s.take(fp(3)));
+    assert!(!s.take(fp(17)));
+    assert_eq!(s.n(), 15);
 }
 
 /// Invariant: A cosigner's box takes no control character and at most four hundred characters.
@@ -319,6 +338,37 @@ fn a_passphrase_needs_two_alike_and_not_empty() {
         _ => None,
     });
     assert_eq!(typed.as_deref(), Some("ab"));
+}
+
+/// Invariant: A key worked out for one passphrase is never loaded under another: typing while the job runs drops its answer, and nothing loads or stays shown for the old pair.
+/// Regression: The job's answer loaded the seed under whatever the fields held when it came back, and left a fingerprint of the old pair on screen.
+/// Owner: app
+#[test]
+fn typing_while_the_job_runs_drops_its_answer() {
+    let view = ready();
+    let cx = view.ctx();
+    let mut state = State::new();
+    let _ = open_words(&mut state, &view, &test_words("bacon"));
+    let _ = press(&mut state, &view, Press::AddPass);
+    let _ = pass::update(
+        state
+            .read_mut()
+            .sheet
+            .as_mut()
+            .map(|s| &mut s.pass)
+            .unwrap_or_else(|| unreachable!()),
+        pass::Msg::Fill(SecretText::of("a")),
+        &cx,
+    );
+    let fx = press(&mut state, &view, Press::WithPass);
+    let (_, msg) = work(fx.jobs.into_iter().next().unwrap_or_else(|| unreachable!()));
+    type_into(&mut state, &view, "b");
+    let out = seen(Seeds::update(&mut state, msg, &cx));
+    assert!(
+        out.outs.is_empty(),
+        "nothing loads for the pair that was hashed"
+    );
+    assert!(state.read().sheet().is_some_and(|s| s.with().is_none()));
 }
 
 /// Invariant: A character outside printable ASCII is refused in the passphrase and said on the sheet, and the passphrase keeps what was typed.
@@ -552,7 +602,6 @@ fn the_review_shows_amount_fee_and_destination_and_the_hold_signs() {
     let to = account_to_address();
     let bytes = sweep_psbt(&state, &to);
     let cx = view.ctx();
-    let _ = Seeds::update(&mut state, Msg::Press(Press::SweepScan), &cx);
     let _ = seen(Seeds::update(
         &mut state,
         Msg::Code(Scanned::Sweep, Bytes::new(bytes)),
@@ -582,7 +631,7 @@ fn account_to_address() -> String {
     "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq".to_string()
 }
 
-/// Invariant: A PSBT that no input of spends the key is reviewed with nothing to sign, and its hold signs nothing.
+/// Invariant: A PSBT that no input of spends the key is reviewed with nothing to sign, and signing it writes nothing.
 /// Regression: The sweep signed a PSBT whose inputs were none of the key's.
 /// Owner: app
 #[test]
@@ -606,13 +655,15 @@ fn a_psbt_that_spends_nothing_of_the_key_is_not_signed() {
         .and_then(|s| s.review())
         .and_then(|r| r.stop);
     assert_eq!(stop, Some(crate::sweep::Stop::NoInputs));
-    let fx = press(&mut state, &view, Press::SweepHold);
+    // Hold is not drawn while the review is stopped, so no press reaches it; the signing itself
+    // still refuses.
+    let fx = seen(sweep_sign(&mut state, &cx));
     assert!(fx.changes.is_empty());
     assert!(state.sweep().sheet().is_some_and(|s| s.signed().is_none()));
 }
 
-/// Invariant: Done and a lock erase the swept key and the sweep, and a page left erases them unless the sweep's scanner is up.
-/// Regression: A swept private key stayed in the app's state after Done, a lock or leaving the sheet.
+/// Invariant: Done and a lock erase the swept key and the sweep, and a page left erases them, with no message sent by hand.
+/// Regression: A swept private key stayed in the app's state after leaving the page, because a flag for a scanner the wallets area never opens kept it, and after Done or a lock.
 /// Owner: app
 #[test]
 fn done_a_lock_and_leaving_erase_the_swept_key() {
@@ -629,10 +680,6 @@ fn done_a_lock_and_leaving_erase_the_swept_key() {
     assert!(state.sweep().sheet().is_none());
     assert!(!state.holds().typed);
     sweep_with(&mut state, &view, &w);
-    let _ = press(&mut state, &view, Press::SweepScan);
-    let _ = Seeds::notice(&mut state, &Notice::Left, &cx);
-    assert!(state.sweep().sheet().is_some(), "the scanner keeps the key");
-    let _ = seen(Seeds::update(&mut state, Msg::Back, &cx));
     let _ = Seeds::notice(&mut state, &Notice::Left, &cx);
     assert!(state.sweep().sheet().is_none());
 }
