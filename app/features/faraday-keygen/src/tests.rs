@@ -480,32 +480,89 @@ fn at_the_dice(way: Way) -> KeyGen {
     kg
 }
 
-/// Invariant: A roll typed on the Entries step leaves the flow as the same roll tapped does, a 0 or a 7 refused as it is tapped, and Backspace takes the last entry back as Undo does.
-/// Regression: A typed digit reached a path of its own or none, so the device took a roll the tapped pad refuses or none the person typed.
+/// Invariant: A digit typed on the Entries step leaves the flow as the same press tapped does (a roll, or a die's flip where the dice are read as flips), a digit that is no face of a die changes nothing, and Backspace takes the last entry back as Undo does.
+/// Regression: A typed digit reached a path of its own or none, so the device took a roll the tapped pad does not send or none the person typed.
 /// Owner: app
 #[test]
 fn typed_dice_leave_the_flow_as_tapped_dice_do() {
     let v = view();
-    for way in [Way::DiceHashed, Way::DiceSixAsZero, Way::DiceWords] {
+    for way in [
+        Way::DiceHashed,
+        Way::DiceSixAsZero,
+        Way::DiceWords,
+        Way::DiceFlips,
+    ] {
         let mut typed = at_the_dice(way);
         let mut tapped = at_the_dice(way);
-        // Rolls, a 0 and a 7 (refused), a 5 and a 6 (refused under direct selection's first
-        // faces), then one back.
-        for c in ['3', '0', '5', '7', '6', '1', '8', '4'] {
+        let pad = |c: char| {
+            let n = c as u8 - b'0';
+            if way == Way::DiceFlips {
+                Making::DieFlip(n)
+            } else {
+                Making::Roll(n)
+            }
+        };
+        for c in ['3', '5', '6', '1', '4'] {
             let _ = StepFlow::own(&mut typed, Own::Key(Key::Char(c)), &v.ctx());
-            let _ = making(&mut tapped, Making::Roll(c as u8 - b'0'));
+            let _ = making(&mut tapped, pad(c));
             assert_eq!(typed.making.progress(), tapped.making.progress());
             assert_eq!(typed.making.note(), tapped.making.note());
+        }
+        let taken = typed.making.progress();
+        assert!(taken.0 > 0, "rolls were taken");
+        // No pad has a 0, 7, 8 or 9: typed, each changes the entries not at all.
+        for c in ['0', '7', '8', '9'] {
+            let _ = StepFlow::own(&mut typed, Own::Key(Key::Char(c)), &v.ctx());
+            assert_eq!(typed.making.progress(), taken);
         }
         let _ = StepFlow::own(&mut typed, Own::Key(Key::Backspace), &v.ctx());
         let _ = making(&mut tapped, Making::Undo);
         assert_eq!(typed.making.progress(), tapped.making.progress());
         assert_eq!(typed.making.note(), tapped.making.note());
-        assert!(typed.making.progress().0 > 0, "rolls were taken");
         // A letter and Enter are not the entries'.
         let before = typed.making.progress();
         let _ = StepFlow::own(&mut typed, Own::Key(Key::Char('x')), &v.ctx());
         let _ = StepFlow::own(&mut typed, Own::Key(Key::Enter), &v.ctx());
         assert_eq!(typed.making.progress(), before);
     }
+}
+
+/// Invariant: Enter is the flow's Forward, so it changes nothing on a step that must refuse to go on: Length, Entries not complete, Key before Lock in's gate is met, and Quiz unanswered.
+/// Regression: Enter typed on New key skipped a count, an entry still to come, Lock in's gate or the backup quiz.
+/// Owner: app
+#[test]
+fn enter_changes_nothing_where_the_step_must_refuse_to_go_on() {
+    let v = view();
+    // Length: only a press on a count moves on.
+    let mut kg = KeyGen::new(false);
+    let _ = press(&mut kg, Press::Start(place(Start::Make(Form::Words))));
+    let _ = making(&mut kg, Making::Words(12));
+    assert!(StepFlow::open(&mut kg, Step::Length));
+    assert!(StepFlow::forward(&mut kg, &v.ctx()).is_ok());
+    assert_eq!(kg.at, Step::Length);
+    // Entries short of what the key needs.
+    let mut kg = at_the_dice(Way::DiceHashed);
+    let _ = making(&mut kg, Making::Roll(3));
+    assert!(StepFlow::forward(&mut kg, &v.ctx()).is_err());
+    assert_eq!(kg.at, Step::Enter);
+    // Key: the passphrase pair differs.
+    let mut kg = entered(true);
+    let _ = StepFlow::own(
+        &mut kg,
+        Own::Making(MakingMsg::Pass(PassMsg::Key(Key::Char('a'), By::Screen))),
+        &v.ctx(),
+    );
+    assert!(matches!(
+        StepFlow::forward(&mut kg, &v.ctx()),
+        Err(Refusal::Lock(LockRefusal::PassphrasesDiffer))
+    ));
+    assert_eq!((kg.at, kg.adding), (Step::Key, false));
+    // Quiz: not answered or skipped.
+    let mut kg = entered(false);
+    kg.at = Step::Quiz;
+    assert!(matches!(
+        StepFlow::forward(&mut kg, &v.ctx()),
+        Err(Refusal::QuizOpen)
+    ));
+    assert_eq!(kg.at, Step::Quiz);
 }

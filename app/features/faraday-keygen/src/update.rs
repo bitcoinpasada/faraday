@@ -87,6 +87,13 @@ impl KeyGen {
     fn typed(&mut self, key: faraday_port::event::Key, cx: &Ctx<'_>) -> FlowFx<KeyGen> {
         use faraday_port::event::Key;
         let press = match key {
+            // The dice read as flips take the pad's own press, a die's face as a flip.
+            Key::Char(c)
+                if c.is_ascii_digit()
+                    && self.making.way() == faraday_key_making::Way::DiceFlips =>
+            {
+                Making::DieFlip(c as u8 - b'0')
+            }
             Key::Char(c) if c.is_ascii_digit() => Making::Roll(c as u8 - b'0'),
             Key::Backspace => Making::Undo,
             _ => return FlowFx::<KeyGen>::none(),
@@ -254,13 +261,8 @@ impl StepFlow for KeyGen {
                 }
                 Ok(self.start_next(start))
             }
-            Step::Length => {
-                if !self.passed.length {
-                    return Err(Refusal::NoLength);
-                }
-                self.at = Step::Source;
-                Ok(FlowFx::<KeyGen>::none())
-            }
+            // Only a press on a count moves on from Length (`main`'s Next did nothing here).
+            Step::Length => Ok(FlowFx::<KeyGen>::none()),
             Step::Source => {
                 self.passed.source = true;
                 self.at = Step::Enter;

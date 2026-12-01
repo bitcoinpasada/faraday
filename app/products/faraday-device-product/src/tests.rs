@@ -1118,7 +1118,7 @@ fn a_character_typed_on_explore_reaches_its_path() {
     assert_ne!(run.last, before);
 }
 
-/// Invariant: A digit typed on New key's dice step is a roll, so the page draws one more entry than before the key.
+/// Invariant: A digit typed on New key's dice step changes what the page draws, once Enter has moved the flow to that step.
 /// Regression: The keys area sent no typed key to New key, so dice could be rolled only by touch on the device.
 /// Owner: app
 #[test]
