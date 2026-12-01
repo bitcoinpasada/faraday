@@ -240,7 +240,7 @@ impl Convert {
         )
     }
 
-    fn from_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
+    fn keys_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
         let rows = view
             .session
             .keys()
@@ -637,7 +637,7 @@ impl ShowFlow for Convert {
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, FlowPress<Step, Press>> {
         let s = show.strings();
         Content(match self.at {
-            Step::From => self.from_card(view, s),
+            Step::From => self.keys_card(view, s),
             Step::To => self.to_card(view, s),
             Step::Settings => self.settings_card(view, s),
             Step::Result => self.result_card(view, s),
