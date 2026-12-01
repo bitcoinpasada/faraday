@@ -698,13 +698,13 @@ dependencies = [
  "faraday-bip",
  "faraday-codec",
  "faraday-crypto",
+ "faraday-dice",
  "faraday-entropy",
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",
  "faraday-port",
  "faraday-present",
- "faraday-randomness",
  "faraday-strings",
  "faraday-templates",
  "faraday-text",
@@ -960,6 +960,14 @@ dependencies = [
  "faraday-strings",
  "faraday-templates",
  "faraday-text",
+]
+
+[[package]]
+name = "faraday-dice"
+version = "0.0.0"
+dependencies = [
+ "faraday-entropy",
+ "zeroize",
 ]
 
 [[package]]
@@ -1651,6 +1659,7 @@ version = "0.0.0"
 dependencies = [
  "faraday-app-test",
  "faraday-bip",
+ "faraday-dice",
  "faraday-entropy",
  "faraday-kernel",
  "faraday-organisms",

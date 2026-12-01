@@ -78,6 +78,7 @@ members = [
     "app/owners/faraday-vault-seal",
     "app/owners/faraday-vault-unlock",
     "app/owners/faraday-vaults",
+    "app/parts/faraday-dice",
     "app/parts/faraday-key-making",
     "app/parts/faraday-pass-field",
     "app/parts/faraday-scan-part",

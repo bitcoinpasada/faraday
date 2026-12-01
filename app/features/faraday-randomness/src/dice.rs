@@ -11,7 +11,7 @@ use faraday_bip::diceware::List;
 use faraday_strings::{EN, fill};
 use faraday_text::secret::SecretText;
 
-use crate::roller::{Act, PerClick, Roller, Sim};
+use faraday_dice::{Act, PerClick, Roller, Sim};
 
 /// Bits of a passphrase from dice counted strong: six words of the EFF long list
 /// (`docs/VAULT.md` §3.1).

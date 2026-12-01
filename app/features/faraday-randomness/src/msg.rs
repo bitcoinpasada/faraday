@@ -8,7 +8,7 @@ use faraday_present::Pressed;
 use faraday_text::secret::SecretText;
 
 use crate::dice::Pad;
-use crate::roller::Sim;
+use faraday_dice::Sim;
 
 #[derive(Message)]
 pub enum Msg {

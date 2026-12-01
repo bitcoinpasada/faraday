@@ -8,9 +8,7 @@
 //! "simulated dice". Its randomness is the session's: it asks for 32 bytes when it has none
 //! ([`Roller::wants_draw`]) and is given the answer ([`Roller::supply`]); it never draws itself.
 
-use faraday_organisms::{
-    ROLLER_COUNT_DIGITS, ROLLER_COUNT_MAX, ROLLER_FACE_MS, ROLLER_ONE_TUMBLE_MS,
-};
+use crate::timing::{ROLLER_COUNT_DIGITS, ROLLER_COUNT_MAX, ROLLER_FACE_MS, ROLLER_ONE_TUMBLE_MS};
 use zeroize::Zeroizing;
 
 /// How many values one click of Roll makes.

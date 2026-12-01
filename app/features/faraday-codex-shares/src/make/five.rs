@@ -3,7 +3,7 @@
 //! same faces pressed on the pad would (`Make::face`), each marked as rolled by the roller.
 
 use faraday_crypto::work::Compute;
-use faraday_randomness::{FiveAct, FiveRoller, REACHES, Where};
+use faraday_dice::{FiveAct, FiveRoller, REACHES, Where};
 
 use super::Make;
 use crate::types::{Card, Way};

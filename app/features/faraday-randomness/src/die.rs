@@ -8,8 +8,8 @@ use faraday_organisms::{
     ROLLER_PIP, ROLLER_PIP_OFFSET, ROLLER_SWAY, Role, Ui,
 };
 
-use crate::five::FiveRoller;
-use crate::roller::Roller;
+use faraday_dice::FiveRoller;
+use faraday_dice::Roller;
 
 /// Where the pips of each face stand, in steps of the pip offset from the die's centre.
 fn pips(face: u8) -> &'static [(f32, f32)] {

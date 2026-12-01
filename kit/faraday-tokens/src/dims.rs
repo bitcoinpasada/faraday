@@ -1645,28 +1645,6 @@ pub const ROLLER_BOUNCE: f32 = 10.0;
 /// The roller's die: how far it tilts sideways in a tumble, at most.
 pub const ROLLER_SWAY: f32 = 6.0;
 
-/// The codex32 five dice roller (`fresh/roller/five.rs`): how long its
-/// dice tumble before their values land, ms.
-pub const ROLLER_TUMBLE_MS: u64 = 700;
-
-/// The one-die roller (`fresh/roller/mod.rs`): how long the die tumbles
-/// after a click, whose values are entered at once: Material's short 4.
-pub const ROLLER_ONE_TUMBLE_MS: u64 = MOTION_SHORT4;
-
-/// The codex32 five dice roller: the pause after its values land before
-/// the next tumble starts, ms, so each can be followed.
-pub const ROLLER_PAUSE_MS: u64 = 350;
-
-/// The roller: how long a tumbling die shows one face before the next,
-/// ms.
-pub const ROLLER_FACE_MS: u64 = 90;
-
-/// The roller: the longest number of rolls a typed number may name.
-pub const ROLLER_COUNT_MAX: u32 = 9_999;
-
-/// The roller: the most digits a typed number has.
-pub const ROLLER_COUNT_DIGITS: usize = 4;
-
 /// The roller: the gap between its parts.
 pub const ROLLER_GAP: f32 = 10.0;
 
@@ -1882,11 +1860,6 @@ pub const ROLLER_PAIR_LABEL_W: f32 = 48.0;
 pub const CODEX32_SWATCH: f32 = 7.0;
 /// A die's colour chip: Material's assist chip, 32 dp in a 48 dp row.
 pub const CODEX32_CHIP_H: f32 = 32.0;
-
-/// The five-dice roller: the most faces that land in one tick under
-/// Reduce motion, so that a click rolled to the end is never one long
-/// frame.
-pub const ROLLER_FIVE_BATCH: usize = 400;
 
 /// The furthest along Material's standard curve a following move of the
 /// codex32 worksheet's view enters it when it takes over from a move

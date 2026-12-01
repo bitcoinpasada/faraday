@@ -24,10 +24,10 @@ use faraday_bip::codex32::{Codex32, INDEX_ORDER, Length, MAX_SHARES, MAX_THRESHO
 use faraday_codec::qr::QrMatrix;
 use faraday_crypto::work::Compute;
 use faraday_crypto::{Zeroize, Zeroizing};
+use faraday_dice::FiveRoller;
 use faraday_entropy::booklet::{self, BOOKLET_DICE, BookletChar};
 use faraday_keys::{Held, Making, Reveal, WorkSet};
 use faraday_port::event::Key;
-use faraday_randomness::FiveRoller;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 

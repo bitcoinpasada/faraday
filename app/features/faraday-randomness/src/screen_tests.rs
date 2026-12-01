@@ -13,8 +13,8 @@ use faraday_port::camera::{CameraId, CameraInfo, Started};
 use faraday_present::Present;
 use faraday_strings::EN;
 
-use crate::roller::Act;
 use crate::{Ask, Msg, Offers, Out, Pad, Press, Randomness, State, dice_entry_blocks};
+use faraday_dice::Act;
 
 fn run(state: &mut State, view: &TestView, msg: Msg) -> Seen<Msg, Out> {
     seen(route::<Randomness>(state, msg, &view.ctx()))

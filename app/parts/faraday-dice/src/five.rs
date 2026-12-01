@@ -12,8 +12,8 @@
 //! "simulated dice". Its randomness is the session's, as the one die's (`roller.rs`).
 
 use crate::roller::{Pool, Sim, Stage};
+use crate::timing::{ROLLER_FACE_MS, ROLLER_FIVE_BATCH, ROLLER_PAUSE_MS, ROLLER_TUMBLE_MS};
 use faraday_entropy::booklet::{BOOKLET_DICE, BOOKLET_FACES, BookletChar, faces_ok};
-use faraday_organisms::{ROLLER_FACE_MS, ROLLER_FIVE_BATCH, ROLLER_PAUSE_MS, ROLLER_TUMBLE_MS};
 use zeroize::Zeroizing;
 
 /// How much one click rolls.

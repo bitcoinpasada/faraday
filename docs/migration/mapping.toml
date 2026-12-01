@@ -2366,13 +2366,13 @@ feature = ["randomness"]
 [[module]]
 main = "faraday/faraday-core/src/fresh/roller/mod.rs"
 fate = "port"
-next = ["app/features/faraday-randomness/src/state.rs", "app/features/faraday-randomness/src/update.rs"]
+next = ["app/parts/faraday-dice/src/roller.rs", "app/features/faraday-randomness/src/state.rs", "app/features/faraday-randomness/src/update.rs"]
 feature = ["randomness"]
 
 [[module]]
 main = "faraday/faraday-core/src/fresh/roller/five.rs"
 fate = "port"
-next = ["app/features/faraday-randomness/src/state.rs", "app/features/faraday-randomness/src/update.rs"]
+next = ["app/parts/faraday-dice/src/five.rs", "app/features/faraday-randomness/src/state.rs", "app/features/faraday-randomness/src/update.rs"]
 feature = ["randomness"]
 
 [[module]]
