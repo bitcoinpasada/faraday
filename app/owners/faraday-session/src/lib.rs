@@ -10,6 +10,7 @@
 
 mod compare;
 mod files;
+mod kef;
 mod model;
 mod msg;
 mod page;
@@ -43,6 +44,9 @@ pub const JOBS: &[JobKind] = &[
     update::PASS_CHECK,
     compare::COMPARE,
     passphrase::WITH_PASSPHRASE,
+    kef::KEF_OPEN,
+    kef::KEF_SEAL,
+    kef::KEF_TIME,
 ];
 pub const CARRY: &[CarryName] = &[files::SECRET_OUT];
 pub const ANCHORS: &[Anchor] = &[];

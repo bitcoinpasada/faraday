@@ -387,6 +387,115 @@ pub enum Compared {
     Replaced,
 }
 
+/// Why a Krux code's open, seal or timed run was not done: the session's own refusals, before any
+/// work (`main`'s `may_load_keys`, `kef_seed_plaintext`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KefRefusal {
+    /// The session is moving: nothing more comes in before the lock.
+    Moving,
+    /// The self-test has not passed: no key or code is taken.
+    SelfTest,
+    /// A stick or card is in the way: no secret is taken while one is attached.
+    Stick,
+    /// The key is not loaded.
+    NoKey,
+    /// The key has nothing a code is made of: a seed of 15, 18 or 21 words, another list's, or
+    /// none (`Keys::kef_entropy`).
+    NotOffered,
+}
+
+/// Opens a Krux encrypted code (`docs/KEF.md` §7): the session builds the job, tries each form
+/// of the passphrase in order and answers the first that opens. Nothing runs before the change.
+/// The forms are moved in and wipe as the job ends; a newer open, a [`StopKef`], a stick arriving
+/// or a lock stops the job and answers [`OpenFailure::Stopped`].
+pub struct OpenKef {
+    pub envelope: faraday_keys::kef::Envelope,
+    /// The passphrase forms to try, the typed form first (`faraday_keys::kef::reading_passphrases`,
+    /// or the hex bytes).
+    pub forms: Vec<Bytes>,
+}
+
+/// What an open gave: the contents, which wipe, and whether the check passed only after putting
+/// NULs back (`docs/KEF.md` §4.2).
+pub struct KefOpened {
+    pub plaintext: Bytes,
+    pub retried: bool,
+}
+
+/// Why a code did not open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OpenFailure {
+    /// No form opened it: every failure after the passphrase reads the same (`docs/KEF.md` §7.4).
+    Failed,
+    /// Stopped: by a stop, a newer open, a stick arriving or a lock. The part that asked ends its
+    /// wait and keeps what it had.
+    Stopped,
+    /// Refused before any work.
+    Refused(KefRefusal),
+}
+
+/// What a code is made of.
+pub enum SealFrom {
+    /// These bytes (a passphrase, a note, a codex32 share, a wallet's text), moved in.
+    Plaintext(Bytes),
+    /// The loaded key's seed entropy, 16 or 32 bytes (`Keys::kef_entropy`): read in the session
+    /// and never given out.
+    Key(KeyId),
+}
+
+/// A code's id.
+pub enum KefId {
+    /// These bytes: random ones the part drew, or public ones the person chose.
+    Bytes(Vec<u8>),
+    /// The fingerprint of the loaded key's words with no passphrase, public (`Keys::words_fingerprint`);
+    /// only for [`SealFrom::Key`].
+    WordsFingerprint,
+}
+
+/// Seals a Krux encrypted code (`docs/KEF.md` §6, §7): the session builds the job and answers the
+/// code, which is public. The part draws the IV (`Draw`, 12 or 16 bytes, none for ECB) and any
+/// random id; the count already holds Krux's change for a public id. Refused as `main` refused: a
+/// passphrase Faraday does not write, a version it does not write, an id or count out of range, an
+/// empty plaintext, an IV of the wrong length (all `SealError`, before any work), no key, a key
+/// with no entropy to give, a session moving, a self-test not passed or a stick in the way.
+pub struct SealKef {
+    pub passphrase: SecretText,
+    pub from: SealFrom,
+    pub version: u8,
+    pub id: KefId,
+    pub count: u32,
+    pub iv: Vec<u8>,
+}
+
+/// Why a code was not made.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SealFailure {
+    /// The seal refused what it was given, before the work.
+    Sealing(faraday_keys::kef::SealError),
+    /// Refused by the session.
+    Refused(KefRefusal),
+    /// Stopped: by a stop, a newer seal, a stick arriving or a lock.
+    Stopped,
+}
+
+/// Which of the session's Krux jobs a [`StopKef`] stops.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KefJob {
+    Open,
+    Seal,
+    Timing,
+}
+
+/// Stops the open, the seal or the timed run out, if any: its job stops at its next step and its
+/// ask is answered `Stopped` (a timed run, `None`) at once, so a late result is dropped.
+pub struct StopKef(pub KefJob);
+
+/// A short timed run of PBKDF2 (50,000 rounds), to size the estimate of a code's time. It answers
+/// the milliseconds it took, as the session's clock saw them from the change to the job's end
+/// (a job has no clock of its own), or `None` for a run that was stopped, replaced, or not
+/// started because an open or a seal is out; an open or a seal stops it as it starts.
+pub struct KefTime;
+
 /// What `WithPassphrase` does with the key the words and the passphrase make.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum PassphraseThen {
@@ -560,6 +669,10 @@ pub enum Change {
     CheckPassphrase(CheckPassphrase),
     Compare(Compare),
     WithPassphrase(WithPassphrase),
+    OpenKef(OpenKef),
+    SealKef(SealKef),
+    StopKef(StopKef),
+    KefTime(KefTime),
     Follow(Follow),
     Sign(Sign),
     SignMessage(SignMessage),
@@ -595,6 +708,10 @@ pub enum Done {
     CheckPassphrase(bool),
     Compare(Result<Compared, Refusal>),
     WithPassphrase(Result<PassphrasedKey, Refusal>),
+    OpenKef(Result<KefOpened, OpenFailure>),
+    SealKef(Result<Vec<u8>, SealFailure>),
+    StopKef(()),
+    KefTime(Option<u64>),
     Follow(Result<Followed, Refusal>),
     Sign(Result<Signed, NotSigned>),
     SignMessage(Result<faraday_psbt::message::Signed, MessageRefusal>),
@@ -625,6 +742,10 @@ change!(Session, MarkChecked => Result<(), Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, CheckPassphrase => bool, false);
 change!(Session, Compare => Result<Compared, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, WithPassphrase => Result<PassphrasedKey, Refusal>, Err(Refusal::NoSuchFile));
+change!(Session, OpenKef => Result<KefOpened, OpenFailure>, Err(OpenFailure::Stopped));
+change!(Session, SealKef => Result<Vec<u8>, SealFailure>, Err(SealFailure::Stopped));
+change!(Session, StopKef => (), ());
+change!(Session, KefTime => Option<u64>, None);
 change!(Session, Follow => Result<Followed, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, Sign => Result<Signed, NotSigned>, Err(NotSigned {
     why: SignRefusal::Keys(Refusal::SigningUnavailable),

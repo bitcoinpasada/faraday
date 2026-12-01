@@ -24,6 +24,21 @@ pub enum Msg {
         ChangeId,
         Result<faraday_kernel::session::Compared, faraday_keys::Refusal>,
     ),
+    /// A Krux code's open ended: the change it answers and the contents or why there are none.
+    #[withheld]
+    KefOpened(
+        ChangeId,
+        Result<faraday_kernel::session::KefOpened, faraday_kernel::session::OpenFailure>,
+    ),
+    /// A Krux code's seal ended: the change it answers and the code, or why there is none.
+    #[withheld]
+    KefSealed(
+        ChangeId,
+        Result<Vec<u8>, faraday_kernel::session::SealFailure>,
+    ),
+    /// The timed run ended: the change it answers and whether it ran to its end.
+    #[withheld]
+    KefTimed(ChangeId, bool),
     /// A job that works out the key a loaded key's words and a passphrase make ended: the change
     /// it answers, what is to be done with the key and the key, whole.
     #[withheld]

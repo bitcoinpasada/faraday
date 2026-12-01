@@ -30,6 +30,9 @@ pub struct State {
     /// The `WithPassphrase` changes whose job has not answered: ids only, never a secret.
     #[lock(public)]
     pass_jobs: Vec<faraday_kernel::ChangeId>,
+    /// The Krux open, seal and timed run out: ids and stop flags, never a value.
+    #[lock(session)]
+    pub(crate) kef: crate::kef::Kef,
     /// The `Compare` whose job has not answered: its id only, never a value; a newer one takes
     /// its place and the older job's answer is dropped.
     #[lock(public)]
@@ -47,6 +50,7 @@ impl State {
             moving: false,
             edits: Edits::NONE,
             pass_jobs: Vec::new(),
+            kef: crate::kef::Kef::default(),
             compare_job: None,
         }
     }

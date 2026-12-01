@@ -76,6 +76,9 @@ impl Feature for Session {
             Msg::Entropy(answer) => entropy(state, answer, cx),
             Msg::PassChecked(id, matched) => answer(id, session::Done::CheckPassphrase(matched)),
             Msg::Compared(id, answered) => crate::compare::compared(state, id, answered),
+            Msg::KefOpened(id, answered) => crate::kef::opened(state, id, answered),
+            Msg::KefSealed(id, answered) => crate::kef::sealed(state, id, answered),
+            Msg::KefTimed(id, ran) => crate::kef::timed(state, id, ran, cx),
             Msg::Passphrased(id, then, loaded) => {
                 crate::passphrase::made(state, id, then, loaded, cx)
             }
@@ -89,12 +92,21 @@ impl Feature for Session {
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match notice {
             Notice::Facts(FactsChanged::Sticks) => {
-                state.store.set_stick(stick_in_the_way(cx.view.facts));
-                Effects::none()
+                let stick = stick_in_the_way(cx.view.facts);
+                state.store.set_stick(stick);
+                // A stick arriving stops the open and the seal: what was typed for them goes
+                // (`main`'s `kef_stick_arrived`).
+                if stick.is_some() {
+                    crate::kef::stopped(state)
+                } else {
+                    Effects::none()
+                }
             }
             Notice::Facts(FactsChanged::Time) => waited(state, cx),
             Notice::LockStopped => {
-                crate::passphrase::stopped(state).and(crate::compare::stopped(state))
+                crate::passphrase::stopped(state)
+                    .and(crate::compare::stopped(state))
+                    .and(crate::kef::stopped(state))
             }
             _ => Effects::none(),
         }
@@ -107,6 +119,9 @@ impl Feature for Session {
             | Msg::Entropy(..)
             | Msg::PassChecked(..)
             | Msg::Compared(..)
+            | Msg::KefOpened(..)
+            | Msg::KefSealed(..)
+            | Msg::KefTimed(..)
             | Msg::Passphrased(..)
             | Msg::Signed(..)
             | Msg::MessageSigned(..) => None,
@@ -369,6 +384,10 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         Change::Compare(_) if state.moving() => crate::compare::replaced(state)
             .and(answer(id, session::Done::Compare(Err(KeyRefusal::Moving)))),
         Change::Compare(compare) => crate::compare::start(state, id, compare, cx),
+        Change::OpenKef(open) => crate::kef::open(state, id, open, cx),
+        Change::SealKef(seal) => crate::kef::seal(state, id, seal, cx),
+        Change::StopKef(stop) => crate::kef::stop(state, id, stop),
+        Change::KefTime(time) => crate::kef::time(state, id, time, cx),
         Change::WithPassphrase(with) => crate::passphrase::start(state, id, with),
         Change::MarkChecked(mark) => {
             if state.wallets.mark_checked(mark.0) {

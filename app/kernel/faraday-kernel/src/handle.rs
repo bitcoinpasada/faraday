@@ -98,6 +98,8 @@ pub enum ScanFor {
     Address,
     Message,
     Text,
+    /// A Krux encrypted code (`docs/KEF.md`): the scan answers its bytes whole.
+    Krux,
     File,
     Any,
     /// A private key to sweep (Sweep's sheet).
