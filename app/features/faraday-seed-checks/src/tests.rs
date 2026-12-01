@@ -436,10 +436,7 @@ fn keep_moves_the_check_and_ends_the_flow_when_kept() {
     assert!(s.flow().is_some(), "the Result stays until the answer");
     let msg = answered(reply, Ok(faraday_kernel::KeyId::minted(1)));
     let fx = seen(<SeedChecks as Feature>::update(&mut s, msg, &v.ctx()));
-    assert!(matches!(
-        fx.outs.as_slice(),
-        [Out::Leave(Ending::Finished)]
-    ));
+    assert!(matches!(fx.outs.as_slice(), [Out::Leave(Ending::Finished)]));
     assert!(s.flow().is_none());
 }
 
@@ -450,7 +447,11 @@ fn keep_moves_the_check_and_ends_the_flow_when_kept() {
 fn a_refused_keep_shows_the_refusal_and_holds_the_check_again() {
     let v = TestView::device().with_selftest_passed();
     let mut s = resulted(&v, Account::NativeSegwit);
-    let fp = s.flow().and_then(|f| f.facts).map(|f| f.fingerprint).unwrap();
+    let fp = s
+        .flow()
+        .and_then(|f| f.facts)
+        .map(|f| f.fingerprint)
+        .unwrap();
     let (taken, reply) = kept_change(&mut s, &v);
     let no = faraday_kernel::session::NotKept {
         why: faraday_keys::Refusal::Duplicate(fp),
@@ -476,7 +477,11 @@ fn a_refused_keep_shows_the_refusal_and_holds_the_check_again() {
 fn a_late_answer_to_keep_is_dropped() {
     let v = TestView::device().with_selftest_passed();
     let mut s = resulted(&v, Account::NativeSegwit);
-    let fp = s.flow().and_then(|f| f.facts).map(|f| f.fingerprint).unwrap();
+    let fp = s
+        .flow()
+        .and_then(|f| f.facts)
+        .map(|f| f.fingerprint)
+        .unwrap();
     let (taken, stale) = kept_change(&mut s, &v);
     send(&mut s, FlowMsg::Cancel, &v);
     // The same runner opens the flow again on the words of a file.

@@ -272,7 +272,11 @@ fn typing_blocks<'s>(
         none_match = !last.is_empty() && candidates.is_empty();
         cells.push(WordCell {
             word: Shown::secret(last),
-            tone: if none_match { Tone::Wrong } else { Tone::Typing },
+            tone: if none_match {
+                Tone::Wrong
+            } else {
+                Tone::Typing
+            },
             caret: Some(last.chars().count()),
             places: Places::Chars { first },
         });

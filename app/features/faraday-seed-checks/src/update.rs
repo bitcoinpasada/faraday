@@ -1,8 +1,8 @@
 use faraday_bip::keys::{Network, ScriptType};
 use faraday_kernel::session::{KeepCheck, NotKept};
 use faraday_kernel::{
-    AtLock, Back, KeyId, FlowMsg, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, Notice, Public, ScanFor, SelfTest, Ticket,
-    StepFlow, Steps, View, Width,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, KeyId, Notice,
+    Public, ScanFor, SelfTest, StepFlow, Steps, Ticket, View, Width,
 };
 use faraday_keys::Keys;
 use faraday_pass_field as pass;
@@ -616,12 +616,7 @@ fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
 /// The session's answer to Keep this key: kept, the flow ends as `main`'s Keep ended it; refused,
 /// the refusal is drawn and the check is held again. An answer that is not the live one (after a
 /// Back, a Cancel or a lock) is dropped, and the check it carries is wiped as it drops.
-fn kept(
-    f: &mut Flow,
-    ticket: Ticket,
-    done: Result<KeyId, NotKept>,
-    cx: &Ctx<'_>,
-) -> FlowFx<Flow> {
+fn kept(f: &mut Flow, ticket: Ticket, done: Result<KeyId, NotKept>, cx: &Ctx<'_>) -> FlowFx<Flow> {
     if !f.begun || !f.keeping.take(ticket) {
         return FlowFx::<Flow>::none();
     }
