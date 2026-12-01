@@ -593,7 +593,7 @@ fn a_cosigner_scan_hands_up_an_account_key_alone() {
 }
 
 /// Invariant: Sign a message's scan names a codex32 string and takes no signed message; Sweep's scan names a codex32 string and a setup code; a 64-digit hex code on a PSBT scan is carded as text, not refused as a key.
-/// Regression: A hex code is refused as a private key on a PSBT scan, a codex32 string or setup code is carded on Sweep's or Sign a message's scan is carded on Sign a message's scan, or a signed message goes up as the message.
+/// Regression: A hex code is refused as a private key on a PSBT scan, a codex32 string or setup code is carded on Sweep's or Sign a message's scan, or a signed message goes up as the message.
 /// Owner: app
 #[test]
 fn a_secret_a_scan_takes_none_of_is_named_not_carded() {

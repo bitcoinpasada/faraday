@@ -626,7 +626,7 @@ fn a_key_slot_and_a_cosigner_take_less_than_a_wallet_scan() {
     );
 }
 
-/// Invariant: A code of hex digits, which may as well be a transaction id or a file's hash, is plain text on every scan: it is never refused as a private key, and where the ask takes no text it is carded as text.
+/// Invariant: A code of hex digits, which may as well be a transaction id or a file's hash, is plain text on every scan but a Krux scan's: it is never refused as a private key, and where the ask takes no text it is carded as text.
 /// Regression: A 64-digit hex code read for a PSBT, a wallet, a file or Sweep is refused as a private key.
 /// Owner: app
 #[test]
