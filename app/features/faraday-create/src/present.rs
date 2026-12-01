@@ -1,33 +1,688 @@
-use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_organisms::content::Content;
-use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
+//! Make a new wallet's screens: the Kind, Quorum, Backup form, Keys and Check cards
+//! (`main`'s `screens/create.rs` and `create_making.rs`). Drawing reads the flow and works
+//! nothing out; every press goes through the flow's own gate.
 
-use crate::{Answer, MakeWallet, Press, Refusal, Step};
+use faraday_bip::keys::Fingerprint;
+use faraday_key_making::{Press as Making, WAYS, Way};
+use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
+use faraday_organisms::content::{Block, Content};
+use faraday_organisms::{ButtonModel, ChoiceModel, Offered, OptionRow, Shown, Style};
+use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
+use faraday_strings::Strings;
+use faraday_text::Text;
+
+use crate::draft::{Paths, Source};
+use crate::kind::{BackupForm, NewKind};
+use crate::ways::{Offer, SlotWay};
+use crate::{Answer, CosignerRefusal, MakeWallet, Own, Press, Refusal, Step};
+
+type Pressing = FlowPress<Step, Press>;
+
+fn fp_text(fp: Fingerprint) -> Text {
+    Text::formatted(format_args!("{fp}"))
+}
+
+fn num(n: usize) -> Text {
+    Text::formatted(format_args!("{n}"))
+}
+
+fn cosigner_words(why: &CosignerRefusal, s: &'static Strings) -> Text {
+    match why {
+        CosignerRefusal::NoKey => Text::fill(s.create_scan_no_key, &[s.create_key]),
+        CosignerRefusal::OriginMissing => Text::of(s.create_scan_no_origin),
+        CosignerRefusal::OtherPath { path } => Text::fill(s.create_scan_not_for, &[path, s.create_key]),
+        CosignerRefusal::OtherScript { path } => {
+            Text::fill(s.create_scan_not_for, &[path, s.create_key])
+        }
+        CosignerRefusal::OtherCoin => Text::of(s.create_scan_coin),
+        CosignerRefusal::NotOneKey { holds } => Text::fill(s.create_scan_keys, &[&num(*holds)]),
+        CosignerRefusal::SameKeyTwice => Text::fill(s.create_scan_keys, &[&num(2)]),
+    }
+}
+
+fn keys_words(why: &faraday_keys::Refusal, s: &'static Strings) -> Text {
+    match why {
+        faraday_keys::Refusal::Duplicate(fp) => {
+            Text::fill(s.wallet_is_already_loaded, &[&fp_text(*fp)])
+        }
+        faraday_keys::Refusal::Words(t) => Text::fill(s.wallet_not_a_valid, &[t]),
+        faraday_keys::Refusal::StickAttached(noun) => Text::fill(s.stick_keys_keys_load, &[*noun]),
+        _ => Text::of(s.wallet_not_a_valid),
+    }
+}
+
+impl Refusal {
+    fn text(&self, s: &'static Strings) -> Text {
+        match self {
+            Refusal::NoKind => Text::of(s.create_not_chosen),
+            Refusal::BackupFormUnanswered => Text::of(s.create_not_answered),
+            Refusal::SlotEmpty(_)
+            | Refusal::SlotLater(_)
+            | Refusal::KeyGone(_)
+            | Refusal::KeyTaken { .. }
+            | Refusal::NotHeld => Text::of(s.create_not_chosen),
+            Refusal::Derive(t) => Text::fill(s.create_not_a_derivation, &[t]),
+            Refusal::Policy(_) => Text::of(s.create_not_made_yet),
+            Refusal::VaultStickPending | Refusal::VaultFixed => {
+                Text::of(s.create_no_vault_on_stick)
+            }
+            Refusal::Cosigner(why) => cosigner_words(why, s),
+            Refusal::Session(_) => Text::of(s.create_not_made_yet),
+            Refusal::Keys(why) => keys_words(why, s),
+            Refusal::Lock(_) => Text::of(s.keygen_not_made_yet),
+            Refusal::Made => Text::of(s.create_make_again),
+            Refusal::NotOffered | Refusal::SharesElsewhere => Text::of(s.keygen_not_yet),
+        }
+    }
+}
 
 impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        todo!()
+    fn words(&self, show: &Show<'_>) -> Line {
+        Line::Filled(self.text(show.strings()))
     }
 }
 
 impl Refused for Refusal {}
 
+fn kind_name(kind: NewKind, s: &'static Strings) -> &'static str {
+    match kind {
+        NewKind::NativeSegwit => s.create_kind_single,
+        NewKind::Multi => s.create_kind_multi,
+        NewKind::Taproot => s.create_single_key_taproot,
+        NewKind::NestedSegwit => s.create_single_key_nested,
+        NewKind::Legacy => s.create_single_key_legacy,
+        NewKind::MultiNested => s.create_multisig_nested,
+        NewKind::MultiLegacy => s.create_multisig_legacy,
+        NewKind::TapMulti => s.create_multisig_taproot,
+        NewKind::MuSig => s.create_all_keys_musig2,
+    }
+}
+
+fn kind_line(kind: NewKind, (m, n): (usize, usize), s: &'static Strings) -> Text {
+    match kind {
+        NewKind::NativeSegwit => Text::of(s.create_single_key_line),
+        NewKind::Multi => Text::fill(s.create_multisig_line, &[&num(n), &num(m)]),
+        NewKind::Taproot => Text::of(s.create_bc1p_addresses),
+        NewKind::NestedSegwit => Text::of(s.create_3_addresses),
+        NewKind::Legacy => Text::of(s.create_1_addresses),
+        NewKind::MultiNested => Text::of(s.create_multisig_nested_line),
+        NewKind::MultiLegacy => Text::of(s.create_multisig_legacy_line),
+        NewKind::TapMulti => Text::of(s.create_multisig_taproot_line),
+        NewKind::MuSig => Text::of(s.create_every_key_signs),
+    }
+}
+
+fn backup_name(form: BackupForm, s: &'static Strings) -> &'static str {
+    match form {
+        BackupForm::Words => s.create_backup_words,
+        BackupForm::Codex32 => s.create_backup_codex32,
+    }
+}
+
+fn way_name(s: &'static Strings, way: Way) -> Text {
+    match way {
+        Way::DiceWords => Text::of(s.keygen_words_chosen),
+        Way::DiceFlips => Text::fill(s.keygen_flip_mode, &[s.create_source_dice]),
+        Way::Coins => Text::of(s.create_source_coins),
+        Way::DiceHashed => Text::of(s.dice_procedure_hashed),
+        Way::DiceSixAsZero => Text::of(s.dice_procedure_six_as_zero),
+        Way::Hex => Text::of(s.create_source_hex),
+        Way::Cards => Text::of(s.create_source_cards),
+        Way::Device => Text::of(s.create_source_device),
+    }
+}
+
+impl MakeWallet {
+    /// A press as the card offers it: refused where the one gate refuses it.
+    fn gate(&self, view: &View<'_>, press: Press) -> Offered<Pressing> {
+        match StepFlow::refuses(self, &Own::from(press.clone()), view) {
+            None => Offered::Yes(FlowPress::Own(press)),
+            Some(why) => Offered::Refused(FlowPress::Own(press), faraday_present::refused(&why)),
+        }
+    }
+
+    fn button<'s>(
+        &self,
+        view: &View<'_>,
+        label: Shown<'s>,
+        style: Style,
+        press: Press,
+    ) -> ButtonModel<'s, Pressing> {
+        ButtonModel {
+            label,
+            style,
+            offered: self.gate(view, press),
+            chosen: false,
+            icon: None,
+        }
+    }
+
+    fn buttons<'s>(
+        &self,
+        view: &View<'_>,
+        list: Vec<(Shown<'s>, Style, Press)>,
+    ) -> Block<'s, Pressing> {
+        Block::Buttons(
+            list.into_iter()
+                .map(|(label, style, press)| self.button(view, label, style, press))
+                .collect(),
+        )
+    }
+
+    fn rows<'s>(
+        &self,
+        rows: Vec<OptionRow<'s, Pressing>>,
+        more: Option<(Shown<'s>, Pressing)>,
+    ) -> Block<'s, Pressing> {
+        Block::Choose(ChoiceModel {
+            rows,
+            more,
+            enabled: !self.draft.built(),
+        })
+    }
+
+    fn row<'s>(
+        &self,
+        name: Shown<'s>,
+        line: Shown<'s>,
+        on: bool,
+        press: Press,
+    ) -> OptionRow<'s, Pressing> {
+        OptionRow {
+            name,
+            line,
+            on,
+            press: FlowPress::Own(press),
+            tip: None,
+        }
+    }
+
+    fn kind_card<'s>(&'s self, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
+        let d = &self.draft;
+        let rows = NewKind::rows(d.more_kinds)
+            .into_iter()
+            .map(|k| {
+                self.row(
+                    Shown::plain(kind_name(k, s)),
+                    Shown::made(kind_line(k, (d.m, d.n), s)),
+                    !d.unchosen && d.kind == k,
+                    Press::Kind(k.index()),
+                )
+            })
+            .collect();
+        let more = (!d.more_kinds).then(|| {
+            (
+                Shown::plain(s.create_other_ways),
+                FlowPress::Own(Press::MoreKinds),
+            )
+        });
+        vec![self.rows(rows, more)]
+    }
+
+    fn backup_card<'s>(&'s self, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
+        let rows = BackupForm::offered()
+            .into_iter()
+            .map(|f| {
+                let line = match f {
+                    BackupForm::Words => s.create_backup_words_line,
+                    BackupForm::Codex32 => s.create_backup_codex32_line,
+                };
+                self.row(
+                    Shown::plain(backup_name(f, s)),
+                    Shown::plain(line),
+                    self.draft.backup == Some(f),
+                    Press::Backup(f.index()),
+                )
+            })
+            .collect();
+        vec![self.rows(rows, None)]
+    }
+
+    /// A count with its two steps.
+    fn stepper<'s>(
+        &self,
+        view: &View<'_>,
+        label: &'static str,
+        value: usize,
+        (minus, plus): (Press, Press),
+    ) -> Vec<Block<'s, Pressing>> {
+        vec![
+            Block::Fact {
+                label: Shown::plain(label),
+                value: Shown::made(num(value)),
+                mono: true,
+            },
+            self.buttons(
+                view,
+                vec![
+                    (Shown::plain("\u{2212}"), Style::Tonal, minus),
+                    (Shown::plain("+"), Style::Tonal, plus),
+                ],
+            ),
+        ]
+    }
+
+    /// The path choice of a multisig kind that has BIP-87, and the account row.
+    fn path_blocks<'s>(
+        &self,
+        view: &View<'_>,
+        s: &'static Strings,
+        step: Step,
+    ) -> Vec<Block<'s, Pressing>> {
+        let d = &self.draft;
+        let mut blocks = Vec::new();
+        if step == Step::Quorum && d.kind.has_bip87() {
+            let network = view.session.keys().network();
+            let value = Text::of(d.kind.path_with(network, d.account, d.at_bip87()).as_str());
+            blocks.push(Block::Fact {
+                label: Shown::plain(s.create_path),
+                value: Shown::made(value),
+                mono: true,
+            });
+            let list = if d.path_open {
+                vec![
+                    (
+                        Shown::plain(s.create_path_bip48),
+                        if d.at_bip87() { Style::Outlined } else { Style::Tonal },
+                        Press::Path(false),
+                    ),
+                    (
+                        Shown::plain(s.create_path_bip87),
+                        if d.at_bip87() { Style::Tonal } else { Style::Outlined },
+                        Press::Path(true),
+                    ),
+                ]
+            } else {
+                vec![(
+                    Shown::plain(s.create_path_change),
+                    Style::Text,
+                    Press::PathChange,
+                )]
+            };
+            blocks.push(self.buttons(view, list));
+        }
+        if d.account_card() == Some(step) {
+            blocks.push(Block::Fact {
+                label: Shown::plain(s.create_account),
+                value: Shown::made(num(d.account as usize)),
+                mono: true,
+            });
+            let list = if d.account_open {
+                vec![
+                    (Shown::plain("\u{2212}"), Style::Tonal, Press::Account(-1)),
+                    (Shown::plain("+"), Style::Tonal, Press::Account(1)),
+                ]
+            } else {
+                vec![(
+                    Shown::plain(s.create_account_change),
+                    Style::Text,
+                    Press::Account(0),
+                )]
+            };
+            blocks.push(self.buttons(view, list));
+        }
+        blocks
+    }
+
+    fn quorum_card<'s>(
+        &'s self,
+        view: &View<'s>,
+        s: &'static Strings,
+    ) -> Vec<Block<'s, Pressing>> {
+        let d = &self.draft;
+        let mut blocks = Vec::new();
+        if !d.kind.all_sign() {
+            blocks.extend(self.stepper(
+                view,
+                s.create_signatures_needed,
+                d.m,
+                (Press::M(-1), Press::M(1)),
+            ));
+        }
+        blocks.extend(self.stepper(view, s.create_keys, d.n, (Press::N(-1), Press::N(1))));
+        let sentence = if d.kind.all_sign() {
+            Text::fill(s.create_all_keys_sign, &[&num(d.n)])
+        } else {
+            let spare = d.n.saturating_sub(d.m);
+            Text::fill(
+                s.create_any_of_the_keys,
+                &[
+                    &num(d.m),
+                    &num(d.n),
+                    &num(spare),
+                    if spare == 1 {
+                        s.create_key_inline
+                    } else {
+                        s.create_keys_inline
+                    },
+                    &num(d.m),
+                ],
+            )
+        };
+        blocks.push(Block::Heading(Shown::made(sentence)));
+        blocks.extend(self.path_blocks(view, s, Step::Quorum));
+        blocks
+    }
+
+    /// One slot's state, as its fact.
+    fn slot_value(&self, i: usize, src: &Source, view: &View<'_>, s: &'static Strings) -> Text {
+        match src {
+            Source::Empty => Text::of(s.create_not_chosen),
+            Source::Later => Text::of(s.create_someone_else),
+            Source::Here(fp) => {
+                let keys = view.session.keys();
+                let name = keys
+                    .position(*fp)
+                    .and_then(|p| keys.info(p))
+                    .map_or("", |k| k.label.as_str());
+                Text::fill(
+                    s.create_loaded_here,
+                    &[name, &fp_text(*fp), &Text::num(i as u64 + 1)],
+                )
+            }
+            Source::Cosigner(text) => Text::of(text.as_str()),
+        }
+    }
+
+    fn keys_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
+        let d = &self.draft;
+        let mut blocks = self.path_blocks(view, s, Step::Keys);
+        for (i, src) in d.slots.iter().enumerate() {
+            blocks.push(Block::Fact {
+                label: Shown::made(Text::fill(
+                    s.create_slot_source,
+                    &[&Text::fill(s.create_key, &[]), &num(i + 1)],
+                )),
+                value: Shown::made(self.slot_value(i, src, view, s)),
+                mono: true,
+            });
+        }
+        blocks.push(Block::Heading(Shown::made(Text::fill(
+            s.create_slots_progress,
+            &[
+                &num(d.filled()),
+                &num(d.slots.len()),
+                &num(d.slots.iter().filter(|x| **x == Source::Later).count()),
+            ],
+        ))));
+        if !d.built() {
+            blocks.extend(self.pick_blocks(view, s));
+        }
+        if let Some(why) = self.failed.as_ref() {
+            blocks.push(Block::Heading(Shown::made(why.text(s))));
+        }
+        if self.confirm.is_some() {
+            blocks.push(Block::Heading(Shown::plain(s.create_make_the_wallet)));
+            blocks.push(self.buttons(
+                view,
+                vec![
+                    (Shown::plain(s.create_continue), Style::Filled, Press::Confirm),
+                    (Shown::plain(s.create_clear), Style::Text, Press::Decline),
+                ],
+            ));
+        }
+        blocks
+    }
+
+    /// The slot being picked: the keys held and the ways in, or the key being made.
+    fn pick_blocks<'s>(
+        &'s self,
+        view: &View<'s>,
+        s: &'static Strings,
+    ) -> Vec<Block<'s, Pressing>> {
+        let d = &self.draft;
+        let slot = self.pick_open().unwrap_or(0);
+        let slot_n = u8::try_from(slot).unwrap_or(0);
+        let mut blocks = Vec::new();
+        if let Some(card) = self.card.as_ref()
+            && card.slot == slot_n
+        {
+            blocks.extend(self.making_blocks(card, view, s));
+            return blocks;
+        }
+        blocks.push(Block::Heading(Shown::plain(s.create_which_key)));
+        let keys = view.session.keys();
+        let rows: Vec<OptionRow<'s, Pressing>> = (0..keys.len())
+            .filter_map(|p| keys.info(p))
+            .map(|k| {
+                let taken = self.offer(slot, k.fingerprint);
+                let line = match taken {
+                    Offer::Taken(other) => {
+                        Text::fill(s.create_slot_source, &[s.create_key, &num(usize::from(other) + 1)])
+                    }
+                    _ => fp_text(k.fingerprint),
+                };
+                self.row(
+                    Shown::made(Text::of(k.label.as_str())),
+                    Shown::made(line),
+                    taken == Offer::Chosen,
+                    Press::SlotHere(slot_n, k.fingerprint),
+                )
+            })
+            .collect();
+        if !rows.is_empty() {
+            blocks.push(self.rows(rows, None));
+        }
+        let list = self
+            .ways(slot)
+            .into_iter()
+            .map(|way| match way {
+                SlotWay::ScanXpub => (
+                    Shown::plain(s.create_scan_its_xpub),
+                    Style::Tonal,
+                    Press::Scan,
+                ),
+                SlotWay::NewWords | SlotWay::NewKey => (
+                    Shown::plain(s.create_new_key),
+                    Style::Tonal,
+                    Press::KeyOnCard(slot_n),
+                ),
+                SlotWay::TypeXpub => (
+                    Shown::plain(s.create_type_xpub),
+                    Style::Tonal,
+                    Press::XpubOpen(slot_n),
+                ),
+                SlotWay::SomeoneLater => (
+                    Shown::plain(s.create_someone_else),
+                    Style::Text,
+                    Press::SlotLater(slot_n),
+                ),
+            })
+            .collect::<Vec<_>>();
+        if !list.is_empty() {
+            blocks.push(self.buttons(view, list));
+        }
+        if d.xpub_slot == Some(slot_n) {
+            blocks.push(Block::Field(faraday_organisms::FieldModel {
+                label: Some(Shown::plain(s.create_type_xpub)),
+                text: Shown::made(Text::of(&self.xpub.read(0).shown())),
+                focused: true,
+                error: self.xpub_note.as_ref().map(|why| Shown::made(cosigner_words(why, s))),
+                offered: Offered::No,
+            }));
+            blocks.push(self.buttons(
+                view,
+                vec![(Shown::plain(s.create_use_xpub), Style::Filled, Press::XpubTake)],
+            ));
+        }
+        blocks
+    }
+
+    /// A key made on the card: the generator's way, the entries, then the words and Lock in.
+    fn making_blocks<'s>(
+        &'s self,
+        card: &'s crate::state::OnCard,
+        view: &View<'s>,
+        s: &'static Strings,
+    ) -> Vec<Block<'s, Pressing>> {
+        let making = &card.making;
+        let mut blocks = Vec::new();
+        if making.made() {
+            let shown = making.shown();
+            for i in 0..making.words() {
+                blocks.push(Block::Fact {
+                    label: Shown::made(num(i + 1)),
+                    value: match (shown, making.word(i)) {
+                        (true, Some(w)) => Shown::secret(w),
+                        _ => Shown::plain("\u{2022}\u{2022}\u{2022}\u{2022}"),
+                    },
+                    mono: true,
+                });
+            }
+            let label = if shown { s.keygen_hide_words } else { s.keygen_show_words };
+            let mut list = vec![(Shown::plain(label), Style::Tonal, Press::Making(Making::Show))];
+            if !making.locked() {
+                list.push((Shown::plain(s.create_lock_button), Style::Filled, Press::Lock));
+            }
+            blocks.push(self.buttons(view, list));
+        } else {
+            let rows = WAYS
+                .iter()
+                .map(|&way| {
+                    self.row(
+                        Shown::made(way_name(s, way)),
+                        Shown::plain(""),
+                        way == making.way(),
+                        Press::Making(Making::Way(way.index())),
+                    )
+                })
+                .collect();
+            blocks.push(Block::Choose(ChoiceModel {
+                rows,
+                more: None,
+                enabled: !making.locked(),
+            }));
+            let (have, need) = making.progress();
+            blocks.push(Block::Fact {
+                label: Shown::plain(s.keygen_entries),
+                value: Shown::made(Text::fill(s.keygen_entry_count, &[&num(have), &num(need)])),
+                mono: true,
+            });
+            let mut list = vec![
+                (Shown::plain(s.keygen_undo), Style::Text, Press::Making(Making::Undo)),
+                (Shown::plain(s.keygen_clear), Style::Text, Press::Making(Making::Clear)),
+            ];
+            if making.way() == Way::Device {
+                list.push((
+                    Shown::plain(s.keygen_generator),
+                    Style::Filled,
+                    Press::Making(Making::Draw),
+                ));
+            }
+            list.push((
+                Shown::plain(s.keygen_make_the_words),
+                Style::Filled,
+                Press::Making(Making::Finish),
+            ));
+            blocks.push(self.buttons(view, list));
+        }
+        if let Some(why) = card.failed.as_ref() {
+            blocks.push(Block::Heading(Shown::made(keys_words(why, s))));
+        }
+        blocks.push(self.buttons(
+            view,
+            vec![(Shown::plain(s.create_change_key), Style::Text, Press::CardAway)],
+        ));
+        blocks
+    }
+
+    fn check_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
+        let d = &self.draft;
+        let Some(made) = d.made.as_ref() else {
+            return vec![Block::Heading(Shown::plain(s.create_make_the_wallet))];
+        };
+        let mut blocks = Vec::new();
+        if let Some(w) = view.session.wallet(made.wallet) {
+            blocks.push(Block::Fact {
+                label: Shown::plain(s.create_wallets),
+                value: Shown::made(Text::of(w.name.as_str())),
+                mono: false,
+            });
+        }
+        let path = match &made.paths {
+            Paths::Empty => None,
+            Paths::Same(p) => Some(p.clone().unwrap_or_else(|| Text::of(s.create_path_not_given))),
+            Paths::Each(each) => Some(Text::of(
+                &each
+                    .iter()
+                    .map(|(fp, p)| {
+                        format!(
+                            "{fp} {}",
+                            p.as_ref().map_or(s.create_path_not_given, |t| t.as_str())
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            )),
+        };
+        if let Some(path) = path {
+            blocks.push(Block::Fact {
+                label: Shown::plain(s.create_path),
+                value: Shown::made(path),
+                mono: true,
+            });
+        }
+        let mut list = Vec::new();
+        if self.can_take_back(view) {
+            list.push((Shown::plain(s.create_path_change), Style::Text, Press::TakeBack));
+        }
+        if let Some(from) = d.moving
+            && let Some(w) = view.session.wallet(from)
+        {
+            list.push((
+                Shown::made(Text::fill(s.create_move_the_money, &[w.name.as_str()])),
+                Style::Tonal,
+                Press::MoveMoney,
+            ));
+        }
+        if !list.is_empty() {
+            blocks.push(self.buttons(view, list));
+        }
+        if let Some(why) = self.failed.as_ref() {
+            blocks.push(Block::Heading(Shown::made(why.text(s))));
+        }
+        blocks
+    }
+}
+
 impl ShowFlow for MakeWallet {
     type Press = Press;
 
-    fn title(&self, _s: Step, _show: &Show<'_>) -> Line {
-        todo!()
+    fn title(&self, st: Step, show: &Show<'_>) -> Line {
+        let s = show.strings();
+        Line::Fixed(match st {
+            Step::Kind => s.create_make_a_new_wallet,
+            Step::Quorum => s.create_signatures_needed,
+            Step::BackupForm => s.create_backup,
+            Step::Keys => s.create_keys,
+            Step::Check => s.create_it_matches,
+        })
     }
 
-    fn choice(&self, _a: &Answer, _show: &Show<'_>) -> ChoiceLine {
-        todo!()
+    fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
+        let s = show.strings();
+        ChoiceLine(match a {
+            Answer::Kind(k) => Line::Fixed(kind_name(*k, s)),
+            Answer::Quorum { m, n } => {
+                Line::Filled(Text::fill(s.create_threshold, &[&num(*m), &num(*n)]))
+            }
+            Answer::Backup(f) => Line::Fixed(backup_name(*f, s)),
+            Answer::Keys { filled, of, waiting } => Line::Filled(Text::fill(
+                s.create_slots_progress,
+                &[&num(*filled), &num(*of), &num(*waiting)],
+            )),
+            Answer::Check(_) => Line::Fixed(s.create_it_matches),
+        })
     }
 
-    fn card<'s>(
-        &'s self,
-        _view: &View<'s>,
-        _show: &Show<'s>,
-    ) -> Content<'s, FlowPress<Step, Press>> {
-        todo!()
+    fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, FlowPress<Step, Press>> {
+        let s = show.strings();
+        Content(match self.at {
+            Step::Kind => self.kind_card(s),
+            Step::Quorum => self.quorum_card(view, s),
+            Step::BackupForm => self.backup_card(s),
+            Step::Keys => self.keys_card(view, s),
+            Step::Check => self.check_card(view, s),
+        })
     }
 }

@@ -11,6 +11,8 @@ use faraday_kernel::session::{
 use faraday_kernel::shared::{AnyChange, Done as Reply};
 use faraday_kernel::{AtLock, Ctx, Edits, FlowMsg, KeyId, StepFlow, WalletId, session};
 use faraday_keys::Keys;
+use faraday_organisms::content::Block;
+use faraday_present::{FlowPress, ShowFlow};
 use faraday_testkit::test_seeds;
 use faraday_text::Text;
 
@@ -671,4 +673,47 @@ fn the_same_key_twice_stops_the_make() {
         Err(Refusal::Cosigner(CosignerRefusal::SameKeyTwice))
     ));
     assert!(!f.running());
+}
+
+/// The presses of the held-key rows the Keys card draws, with each row's line.
+fn drawn_keys(f: &MakeWallet, tv: &TestView, s: &Session) -> Vec<(Press, String)> {
+    let c = cx(tv, s);
+    faraday_app_test::with_show(|show| {
+        let mut out = Vec::new();
+        for block in f.card(&c.view, show).0 {
+            if let Block::Choose(choice) = block {
+                for row in choice.rows {
+                    if let FlowPress::Own(p @ Press::SlotHere(..)) = row.press {
+                        out.push((p, row.line.as_str().to_string()));
+                    }
+                }
+            }
+        }
+        out
+    })
+}
+
+/// Invariant: The Keys card draws each key the session holds as a row, pressing a drawn row fills the open slot, and the row of a key already in a slot then says which slot holds it and is refused.
+/// Regression: The card draws a key row that presses another slot or fingerprint than its own, or offers a key twice without saying where it stands, so a second slot takes the signer again.
+/// Owner: app
+#[test]
+fn the_keys_card_draws_held_keys_and_a_drawn_row_fills_the_slot() {
+    let (tv, s) = (view(), Session::of(&[0, 1]));
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::new();
+    multi_keys(&mut f, &c);
+    let rows = drawn_keys(&f, &tv, &s);
+    assert_eq!(rows.len(), 2);
+    let (first, _) = rows[0].clone();
+    assert!(matches!(first, Press::SlotHere(0, fp) if fp == s.fp(0)));
+    let _ = press(&mut f, &c, first);
+    assert_eq!(f.draft.filled(), 1);
+    let rows = drawn_keys(&f, &tv, &s);
+    let (again, line) = rows[0].clone();
+    assert!(matches!(again, Press::SlotHere(1, fp) if fp == s.fp(0)));
+    assert_ne!(line, rows[1].1, "the key in another slot says where");
+    assert!(matches!(
+        refused(&f, &c, again),
+        Some(Refusal::KeyTaken { slot: 1, other: 0 })
+    ));
 }
