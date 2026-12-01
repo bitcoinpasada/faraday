@@ -122,3 +122,59 @@ impl Cause {
         }
     }
 }
+
+impl crate::register::RegisterWhy {
+    /// Why a hold registered nothing, as the sheet says it.
+    #[must_use]
+    pub fn words(&self, st: &'static Strings) -> Text {
+        use crate::register::RegisterWhy as W;
+        match self {
+            W::Descriptor => Text::of(st.register_refused_descriptor),
+            W::Input(i) => Text::fill(st.register_refused_input, &[&n(*i)]),
+            W::Output(i) => Text::fill(st.register_refused_output, &[&n(*i)]),
+            W::NotYours => Text::of(st.register_refused_not_yours),
+            W::NotYourKey { fingerprint, path } => Text::fill(
+                st.register_refused_not_your_key,
+                &[&fingerprint.to_string(), &path_text(path)],
+            ),
+            // The session's own words for a refusal about files; the others are said by the
+            // wallet's sheets.
+            W::NotAdded(why) => why
+                .file_text()
+                .unwrap_or_else(|| Text::of(st.register_refused_descriptor)),
+        }
+    }
+}
+
+/// A path as a descriptor writes it, hardened steps with `h`, no `m/`.
+fn path_text(path: &faraday_bip::bitcoin::bip32::DerivationPath) -> String {
+    use faraday_bip::bitcoin::bip32::ChildNumber;
+    path.into_iter()
+        .map(|c| match c {
+            ChildNumber::Hardened { index } => format!("{index}h"),
+            ChildNumber::Normal { index } => index.to_string(),
+        })
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+/// "2 of 3, P2WSH, sorted": the wallet's threshold, its count of keys, its wrapper and whether
+/// its keys are sorted in reading `reading`.
+#[must_use]
+pub fn shape_line(r: &faraday_psbt::Registration, reading: usize, st: &'static Strings) -> Text {
+    use faraday_psbt::Wrapper;
+    let wrapper = match r.wrapper {
+        Wrapper::P2sh => st.register_p2sh,
+        Wrapper::P2wsh => st.register_p2wsh,
+        Wrapper::P2shP2wsh => st.register_p2sh_p2wsh,
+    };
+    let order = if r.readings.get(reading).is_none_or(|x| x.sorted) {
+        st.register_sorted
+    } else {
+        st.register_in_order
+    };
+    Text::fill(
+        st.register_shape,
+        &[&n(r.threshold), &n(r.cosigners.len()), wrapper, order],
+    )
+}

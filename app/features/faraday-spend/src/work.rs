@@ -46,6 +46,8 @@ pub struct Work {
     pub(crate) out_tx: bool,
     /// The names the spend's files went out under.
     pub(crate) out_names: crate::outbox::OutNames,
+    /// The register sheet, while it is open.
+    pub(crate) register: Option<crate::register::RegisterAsk>,
     reviewed: Option<Psbt>,
     shown: Option<ReviewShown>,
 }
@@ -76,6 +78,7 @@ impl Work {
             out_signed: false,
             out_tx: false,
             out_names: crate::outbox::OutNames::default(),
+            register: None,
             reviewed: None,
             shown: None,
         };

@@ -1,4 +1,6 @@
-use faraday_kernel::session::Signed;
+use faraday_kernel::session::{AddRefusal, Signed};
+use faraday_kernel::WalletId;
+use faraday_port::event::Key;
 use faraday_kernel::{Ending, FlowMsg, Message, ScanFor};
 use faraday_keys::Refusal as KeyRefusal;
 use faraday_port::Text;
@@ -40,6 +42,14 @@ pub enum Own {
     },
     /// A file was taken back out of the Outbox.
     TakenBack,
+    /// A key of the computer's keyboard while the register sheet's name is typed.
+    #[withheld]
+    Key(Key),
+    /// The session answered the wallet the register sheet adds.
+    Registered(Result<WalletId, Box<AddRefusal>>),
+    /// The session answered the confirmation of that wallet.
+    #[withheld]
+    Confirmed(Result<WalletId, KeyRefusal>),
 }
 
 /// What the flow tells its parent.
@@ -68,6 +78,16 @@ pub enum Press {
     SignedToOutbox,
     /// The finished transaction to the Outbox.
     TxToOutbox,
+    /// Open the register sheet.
+    RegisterOpen,
+    /// The register sheet's name field.
+    RegisterField,
+    /// The register sheet reads the keys as reading `k`.
+    RegisterReading(u8),
+    /// Register the wallet the spend defines (a hold).
+    RegisterHold,
+    /// Close the register sheet.
+    RegisterCancel,
 }
 
 impl core::convert::From<Press> for Own {

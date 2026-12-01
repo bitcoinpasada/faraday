@@ -325,3 +325,26 @@ fn a_file_of_a_taken_name_goes_beside_it() {
     );
     assert_eq!(crate::outbox::free_name(&waiting, "other.psbt"), "other.psbt");
 }
+
+/// Invariant: The register sheet opens only where the PSBT carries the wallet it defines, offers the file's name in words as the wallet's name, and takes typed characters only once its field is pressed.
+/// Regression: A press on Register opens a sheet with nothing to register, or a key typed before the field was pressed changes the name.
+/// Owner: app
+#[test]
+fn the_register_sheet_opens_only_for_an_offer_and_types_into_its_field() {
+    let tv = TestView::device();
+    let cx = tv.ctx();
+    let mut s = offered_as(&cx, "savings-unsigned.psbt", unsigned(&kits()[0]).expect("a spend"));
+    // This PSBT carries no cosigner keys to register.
+    let _ = s.own(Own::Press(Press::RegisterOpen), &cx);
+    assert!(s.open().expect("opened").work.register.is_none());
+    // The sheet as an offer would open it.
+    let ask = crate::RegisterAsk::new("savings-unsigned.psbt");
+    assert_eq!(ask.name, "Savings Unsigned");
+    let mut ask = ask;
+    assert!(!ask.key(faraday_port::event::Key::Char('x')));
+    ask.typing = true;
+    assert!(ask.key(faraday_port::event::Key::Char('x')));
+    assert_eq!(ask.name, "Savings Unsignedx");
+    assert!(ask.key(faraday_port::event::Key::Backspace));
+    assert_eq!(ask.name, "Savings Unsigned");
+}

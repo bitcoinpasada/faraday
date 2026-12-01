@@ -180,6 +180,29 @@ impl Spend {
             Own::Press(Press::SignHere) => self.sign_here(cx),
             Own::Press(Press::SignedToOutbox) => self.signed_out(cx),
             Own::Press(Press::TxToOutbox) => self.tx_out(cx),
+            Own::Press(Press::RegisterOpen) => {
+                self.register_open();
+                FlowFx::<Spend>::none()
+            }
+            Own::Press(Press::RegisterField) => {
+                self.register_field();
+                FlowFx::<Spend>::none()
+            }
+            Own::Press(Press::RegisterReading(k)) => {
+                self.register_reading(k);
+                FlowFx::<Spend>::none()
+            }
+            Own::Press(Press::RegisterHold) => self.register_hold(cx),
+            Own::Press(Press::RegisterCancel) => {
+                self.register_cancel();
+                FlowFx::<Spend>::none()
+            }
+            Own::Key(key) => {
+                let _ = self.register_key(key);
+                FlowFx::<Spend>::none()
+            }
+            Own::Registered(done) => self.registered(done, cx),
+            Own::Confirmed(done) => self.confirmed(done, cx),
             Own::Offer { name, bytes } => {
                 self.offer(&name, &bytes, cx);
                 FlowFx::<Spend>::none()
