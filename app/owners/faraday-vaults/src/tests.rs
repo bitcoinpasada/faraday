@@ -1705,6 +1705,34 @@ fn a_made_keys_file_is_pending_only_while_its_vault_seals() {
     assert!(!Read::key_file_pending(&state, made), "the vault is closed");
 }
 
+/// Invariant: A made key's `.keyx` is pending only for its own vault's seal: with two vaults open and only the first sealing, the second's key file is not pending, as `main`'s `outbox_may_remove` said.
+/// Regression: Nothing held the vault match in `key_file_pending`, so a key file counted as pending for any open vault's seal and stayed listed when its own vault was not sealing.
+/// Owner: app
+#[test]
+fn a_key_file_is_pending_for_its_own_vaults_seal_alone() {
+    use faraday_kernel::FileId;
+    use faraday_kernel::vaults::Read;
+    let view = TestView::device().with_selftest_passed().with_seeded();
+    let mut state = start(&view);
+    let first = kept_open(&mut state, "a.kdbx");
+    let second = kept_open_for_tests(&mut state, "b.kdbx", 8, 2);
+    assert!(state.open.store.make_key_file(first, &[1; 32]));
+    assert!(state.open.store.make_key_file(second, &[2; 32]));
+    state.open.key_files = vec![
+        pending(&state, first, 9, true),
+        pending(&state, second, 10, true),
+    ];
+    let job = state.open.store.seal_job(
+        first,
+        &[9; faraday_keys::vault::SEAL_RANDOM_LEN],
+        &[0; 16 * 64],
+        None,
+    );
+    assert!(job.is_some());
+    assert!(Read::key_file_pending(&state, FileId::minted(9)));
+    assert!(!Read::key_file_pending(&state, FileId::minted(10)));
+}
+
 fn put_note(state: &mut State, cx: &faraday_kernel::Ctx<'_>, n: u32) -> Option<vaults::Done> {
     use faraday_vault::records::{field, kind};
     let fx = seen(Vaults::update(

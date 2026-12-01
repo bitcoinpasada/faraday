@@ -316,6 +316,31 @@ fn put_msg(ticket: u32, own: bool, file: FileId, name: &str, new: bool) -> Msg {
     }
 }
 
+/// Invariant: A file copied in that the Inbox kept under another name, because it held a different file of the name, is said in the visit's log with both names; a file kept as it came says nothing.
+/// Regression: The visit kept only whether a file was new, so a stick file kept as `n-2.txt` was never said to have taken another name.
+/// Owner: app
+#[test]
+fn a_copied_file_kept_under_another_name_is_said() {
+    let view = TestView::device().with_sticks(vec![stick("a", false, &[("n.txt", 3)])]);
+    let mut state = State::new(None);
+    state.ticket = 1;
+    let _ = run(
+        &mut state,
+        &view,
+        put_msg(1, true, FileId::minted(1), "n.txt", true),
+    );
+    assert!(state.log.is_empty());
+    let _ = run(
+        &mut state,
+        &view,
+        put_msg(1, true, FileId::minted(2), "n-2.txt", true),
+    );
+    let [Logged::KeptAs(asked, kept)] = state.log.as_slice() else {
+        panic!("the rename is not logged");
+    };
+    assert_eq!((asked.as_str(), kept.as_str()), ("n.txt", "n-2.txt"));
+}
+
 /// Whether the visit asked the session to take the file `id` out of the Inbox again.
 fn removed(s: Seen<Msg, Out>, id: FileId) -> bool {
     s.changes.into_iter().any(|c| {

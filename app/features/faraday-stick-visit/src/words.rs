@@ -144,6 +144,7 @@ pub(crate) fn logged(s: &Strings, m: Medium, line: &Logged) -> (Text, bool) {
     match line {
         Logged::NotCopied(name) => (Text::fill(s.storage_event_seed_not_copied, &[name]), true),
         Logged::NotRead(name, w) => (text!("{}: {}", name.as_str(), why(s, *w)), false),
+        Logged::KeptAs(name, kept) => (Text::fill(s.storage_event_kept_as, &[name, kept]), true),
         Logged::Wrote { name, wrote_as } => (
             if wrote_as == name {
                 Text::fill(s.storage_event_wrote_read, &[name])

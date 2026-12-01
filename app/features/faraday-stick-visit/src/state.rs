@@ -136,6 +136,9 @@ pub enum Logged {
     NotCopied(Text),
     /// A read that failed.
     NotRead(Text, Why),
+    /// A file kept in Files under another name, as Files held a different file under its own
+    /// (the name it had on the stick, the name it was kept as).
+    KeptAs(Text, Text),
     Wrote {
         name: Text,
         wrote_as: Text,

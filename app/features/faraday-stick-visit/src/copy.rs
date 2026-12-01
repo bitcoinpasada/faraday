@@ -160,6 +160,12 @@ pub(crate) fn put_answer(
         }
         return Effects::none().change(RemoveFile(kept.file), (), |(), _done| Msg::Marked);
     }
+    // The Inbox held a different file of the name: this one is kept beside it, and said so.
+    if current && kept.new && kept.name != ask.name {
+        state
+            .log
+            .push(Logged::KeptAs(ask.name.clone(), kept.name.clone()));
+    }
     if current && kept.name == ask.name {
         state.same.put(&ask.stick, &ask.name, size, false);
     }
