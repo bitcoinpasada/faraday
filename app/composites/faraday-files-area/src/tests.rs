@@ -1097,7 +1097,7 @@ fn a_second_stick_arriving_frees_copy_in_from_the_boot_imports_list() {
     assert!(!refused(&fx));
 }
 
-/// Invariant: while a key or secret is held the boot import's list does not refuse Copy on the stick's card: the refusal is the visit's own, as `main` hid the list's tile then.
+/// Invariant: while a key or secret is kept the boot import's list does not refuse Copy on the stick's card: the refusal is the visit's own, as `main` hid the list's tile then.
 /// Regression: the list refused Copy with a secret held, so the person was told to answer the import where `main` told them what the secret needs.
 /// Owner: app
 #[test]
@@ -1118,6 +1118,27 @@ fn a_held_secret_hides_the_boot_imports_list_from_copy_in() {
         });
     assert!(!matches!(
         Files::refuses(&state, &copy, &held.ctx().view),
+        Some(crate::Refusal::ImportListing)
+    ));
+}
+
+/// Invariant: the boot import's own read files, held as typed, do not take the list down: Copy on the stick's card stays refused for the import while they are held.
+/// Regression: once the import read its first file the held typed files hid the list, so Copy on another stick's card went ahead while the import still read (`main`'s `holds_secret()` reads only what is kept).
+/// Owner: app
+#[test]
+fn the_imports_own_read_files_keep_copy_in_refused() {
+    let (state, _) = boot_listed(&[("n.txt", 3)]);
+    let copy = Msg::StickVisit(faraday_stick_visit::Msg::Press(
+        faraday_stick_visit::Press::Copy,
+    ));
+    let reading = TestView::device()
+        .with_sticks(vec![a_stick("boot", true, &[("n.txt", 3)])])
+        .with_holds(faraday_kernel::Holds {
+            typed: true,
+            ..faraday_kernel::Holds::NONE
+        });
+    assert!(matches!(
+        Files::refuses(&state, &copy, &reading.ctx().view),
         Some(crate::Refusal::ImportListing)
     ));
 }

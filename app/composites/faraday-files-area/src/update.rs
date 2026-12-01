@@ -74,8 +74,9 @@ fn visit_refuses(
         msg,
         faraday_stick_visit::Msg::Press(faraday_stick_visit::Press::Copy)
     );
-    // `main` hid the tile while a key or secret was held: the visit's own gate speaks then.
-    let secret = view.facts.holds.kept || view.facts.holds.typed;
+    // `main` hid the tile while a key or secret was kept (`holds_secret()` reads `kept` alone): the
+    // visit's own gate speaks then. The import's own read files are `typed` and never hide it.
+    let secret = view.facts.holds.kept;
     if copy && state.boot_import.tile_up() && !secret {
         return Some(Refusal::ImportListing);
     }
