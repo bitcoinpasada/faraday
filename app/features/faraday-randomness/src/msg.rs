@@ -1,10 +1,14 @@
 use faraday_kernel::Message;
-use faraday_kernel::session::OwnSource;
+use faraday_kernel::session::{NoRandomness, OwnSource};
 use faraday_port::ask::AskId;
 use faraday_port::bytes::Bytes;
 use faraday_port::camera::{Failure, Started};
 use faraday_port::event::Key;
 use faraday_present::Pressed;
+use faraday_text::secret::SecretText;
+
+use crate::dice::Pad;
+use crate::roller::Sim;
 
 #[derive(Message)]
 pub enum Msg {
@@ -22,6 +26,9 @@ pub enum Msg {
     Camera(Result<Started, Failure>),
     /// The session took a batch.
     Added,
+    /// The session's answer to the roller's draw of 32 bytes.
+    #[withheld]
+    Drew(Result<Bytes, NoRandomness>),
 }
 
 impl From<Press> for Msg {
@@ -37,6 +44,15 @@ pub enum Out {
     Camera(bool),
     /// Add randomness was left.
     Left,
+    /// The dice entry's Use: the words the rolls made for the host's tag, their bits and which
+    /// rolls this computer made (`main`'s `dice_entry::Used`).
+    #[withheld]
+    Used {
+        tag: usize,
+        phrase: SecretText,
+        bits: f32,
+        sim: Sim,
+    },
 }
 
 /// What a press on this feature's page sends.
@@ -66,4 +82,8 @@ pub enum Press {
     Another,
     /// Leave.
     Back,
+    /// Open the dice entry for the host's tag (Create's passphrase `i`).
+    DiceOpen(usize),
+    /// A press on the dice entry or its roller.
+    Dice(Pad),
 }

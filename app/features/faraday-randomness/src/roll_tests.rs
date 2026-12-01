@@ -1,0 +1,239 @@
+//! The dice entry and the rollers, by what a host and a person doing the pad see.
+
+use faraday_app_test::{Seen, TestView, changed, seen};
+use faraday_kernel::session::{self, NoRandomness};
+use faraday_kernel::{AnyChange, AtLock, Done, route};
+use faraday_port::bytes::Bytes;
+use faraday_port::event::Key;
+
+use crate::five::{Act as FiveAct, FiveRoller, Reach, Where};
+use crate::roller::{Act, PerClick, Sim};
+use crate::{Msg, Offers, Out, Pad, Press, Randomness, State, dice_word_indices, dice_words};
+
+fn demo() -> TestView {
+    TestView::demo().with_selftest_passed()
+}
+
+fn offered() -> State {
+    State::new(Offers {
+        pointer_keys: false,
+        roller: true,
+    })
+}
+
+fn run(state: &mut State, view: &TestView, msg: Msg) -> Seen<Msg, Out> {
+    seen(route::<Randomness>(state, msg, &view.ctx()))
+}
+
+fn pad(state: &mut State, view: &TestView, p: Pad) -> Seen<Msg, Out> {
+    run(state, view, Msg::Press(Press::Dice(p)))
+}
+
+fn open(state: &mut State, view: &TestView, tag: usize) {
+    let _ = run(state, view, Msg::Press(Press::DiceOpen(tag)));
+}
+
+/// The one draw a step asked of the session: 32 bytes, answered with `answer`; the message the
+/// answer makes.
+fn answered(mut s: Seen<Msg, Out>, answer: Result<Vec<u8>, NoRandomness>) -> Msg {
+    assert_eq!(s.changes.len(), 1, "the roller asks for one draw");
+    let (any, reply) = changed(s.changes.remove(0));
+    match any {
+        AnyChange::Session(session::Change::Draw(d)) => assert_eq!(d.n, 32),
+        _ => panic!("not a draw"),
+    }
+    reply(Done::Session(session::Done::Draw(answer.map(Bytes::new)))).0
+}
+
+fn rolls(state: &State) -> String {
+    state.dice.rolls().to_string()
+}
+
+/// Invariant: A die rolled for a person is one of six equally likely faces: a byte of 252 or more is thrown away, never made a face, and the roller asks the session for more when its answer is used up.
+/// Regression: Every byte became a face by its remainder, so the first faces were likelier than the last.
+/// Owner: app
+#[test]
+fn a_rolled_face_skips_the_bytes_that_would_favour_one() {
+    let view = demo();
+    let mut state = offered();
+    open(&mut state, &view, 0);
+    let _ = pad(&mut state, &view, Pad::Roller(Act::Per(PerClick::Five)));
+    let first = pad(&mut state, &view, Pad::Roller(Act::Roll));
+    // Nothing lands before the session answers.
+    assert_eq!(rolls(&state), "");
+    // Taken from the end: 3 makes a 4; the 31 bytes of 255 before it are all refused.
+    let mut bytes = vec![255u8; 32];
+    bytes[31] = 3;
+    let msg = answered(first, Ok(bytes));
+    let next = run(&mut state, &view, msg);
+    assert_eq!(rolls(&state), "4");
+    // The roller is still owed four faces: it asks again.
+    let msg = answered(next, Ok((0..32u8).collect()));
+    let _ = run(&mut state, &view, msg);
+    // Bytes 31, 30, ... 0 make faces by their remainder; 31 and 30 are fine (below 252).
+    assert_eq!(rolls(&state).len(), 5);
+    assert!(rolls(&state).bytes().all(|b| (b'1'..=b'6').contains(&b)));
+}
+
+/// Invariant: The roller is offered only in Practice where the product offers it and keys may load; anywhere else its presses are refused with a note and nothing is drawn.
+/// Regression: The roller was pressed on the stick or in a real mode and drew randomness for passphrase rolls.
+/// Owner: app
+#[test]
+fn the_roller_is_refused_where_it_is_not_offered() {
+    let roll = Pad::Roller(Act::Roll);
+    // The device is not Practice, whatever the product's offer.
+    let view = TestView::device().with_selftest_passed();
+    let mut state = offered();
+    open(&mut state, &view, 0);
+    let s = pad(&mut state, &view, roll);
+    assert!(s.changes.is_empty());
+    assert_eq!(s.notes.len(), 1);
+    // Practice, but the product does not offer it.
+    let view = demo();
+    let mut state = State::new(Offers::default());
+    open(&mut state, &view, 0);
+    let s = pad(&mut state, &view, roll);
+    assert!(s.changes.is_empty());
+    assert_eq!(s.notes.len(), 1);
+    // Practice with the offer, but the self-test not passed: keys may not load.
+    let view = TestView::demo();
+    let mut state = offered();
+    open(&mut state, &view, 0);
+    assert!(pad(&mut state, &view, roll).changes.is_empty());
+    // Offered: it draws.
+    let view = demo();
+    let mut state = offered();
+    open(&mut state, &view, 0);
+    assert_eq!(pad(&mut state, &view, roll).changes.len(), 1);
+}
+
+/// Invariant: A draw the session cannot answer (no seed in a minute) ends the roll where it is, enters nothing and asks again for nothing.
+/// Regression: A refused draw left the roller waiting for ever and asking the session again at every tick.
+/// Owner: app
+#[test]
+fn a_draw_with_no_answer_ends_the_roll() {
+    let view = demo();
+    let mut state = offered();
+    open(&mut state, &view, 0);
+    let s = pad(&mut state, &view, Pad::Roller(Act::Roll));
+    let msg = answered(s, Err(NoRandomness::System));
+    let after = run(&mut state, &view, msg);
+    assert!(after.changes.is_empty());
+    assert!(!state.dice.roller().rolling());
+    assert_eq!(rolls(&state), "");
+}
+
+/// Invariant: Use gives the host the words the rolls spell, their bits and which rolls this computer made, and puts the entry away with its rolls wiped; rolls short of a word make an empty phrase.
+/// Regression: Use handed back the rolls as typed, or called all rolls typed when some were rolled.
+/// Owner: app
+#[test]
+fn use_hands_over_the_words_and_the_entry_is_gone() {
+    let view = demo();
+    let mut state = offered();
+    open(&mut state, &view, 7);
+    // Five rolled by the roller (byte 0 makes a 1), five typed.
+    let _ = pad(&mut state, &view, Pad::Roller(Act::Per(PerClick::Five)));
+    let s = pad(&mut state, &view, Pad::Roller(Act::Roll));
+    let msg = answered(s, Ok(vec![0u8; 32]));
+    let _ = run(&mut state, &view, msg);
+    assert_eq!(rolls(&state), "11111");
+    for _ in 0..5 {
+        let _ = pad(&mut state, &view, Pad::Face(6));
+    }
+    let s = pad(&mut state, &view, Pad::Use);
+    match s.outs.as_slice() {
+        [
+            Out::Used {
+                tag,
+                phrase,
+                bits,
+                sim,
+            },
+        ] => {
+            assert_eq!(*tag, 7);
+            let words = dice_words("1111166666", faraday_bip::diceware::List::Large);
+            assert_eq!(phrase.as_str(), words.join(" "));
+            assert_eq!(words.len(), 2);
+            assert!(
+                (*bits - 2.0 * faraday_bip::diceware::List::Large.bits_per_word()).abs() < 0.01
+            );
+            assert_eq!(*sim, Sim::Some);
+        }
+        _ => panic!("Use gave the host no words"),
+    }
+    assert!(!state.dice.is_open());
+    assert_eq!(rolls(&state), "");
+    // Rolls short of a word make no word: the host is given an empty phrase.
+    open(&mut state, &view, 1);
+    let _ = pad(&mut state, &view, Pad::Face(3));
+    match pad(&mut state, &view, Pad::Use).outs.as_slice() {
+        [Out::Used { phrase, bits, .. }] => assert!(phrase.as_str().is_empty() && *bits == 0.0),
+        _ => panic!("Use gave the host nothing"),
+    }
+    assert!(!state.dice.is_open());
+}
+
+/// Invariant: The rolls are read in the list's order, five dice for the EFF long list, first die highest: 11111 is its first word and 66666 its last.
+/// Regression: Dice were read last die first, so a passphrase from the same rolls differed from the list's.
+/// Owner: app
+#[test]
+fn rolls_are_read_in_the_lists_order() {
+    let list = faraday_bip::diceware::List::Large;
+    assert_eq!(
+        dice_word_indices("11111 66666 12345", list),
+        vec![0, 7775, 310]
+    );
+    assert_eq!(dice_words("11111", list), vec!["abacus"]);
+    assert_eq!(dice_words("66666", list), vec!["zoom"]);
+    // A word's dice that are not all in: no word.
+    assert!(dice_words("1111", list).is_empty());
+}
+
+/// Invariant: A lock wipes the dice rolls and the roller's answer, and the entry is closed; nothing is handed to a host.
+/// Regression: A lock left the rolls of a passphrase being made in the feature.
+/// Owner: app
+#[test]
+fn a_lock_wipes_the_dice_rolls() {
+    let view = demo();
+    let mut state = offered();
+    open(&mut state, &view, 0);
+    let _ = pad(&mut state, &view, Pad::Face(4));
+    let _ = run(&mut state, &view, Msg::Key(Key::Char('5')));
+    assert_eq!(rolls(&state), "45");
+    assert!(state.holds().typed);
+    state.at_lock();
+    assert!(!state.holds().typed);
+    assert_eq!(rolls(&state), "");
+    assert!(!state.dice.is_open());
+}
+
+/// Invariant: A five-dice click fills a character exactly as the same faces typed would: the faces in the booklet's order, a byte of 252 or more thrown away, and every face marked as this computer's.
+/// Regression: The roller kept an unfair byte as a face, or marked typed faces as rolled.
+/// Owner: app
+#[test]
+fn a_character_click_makes_ten_faces_and_marks_them() {
+    let mut roller = FiveRoller::default();
+    let at = Where {
+        seq: &[],
+        done: 0,
+        share_left: 1,
+        all_left: 1,
+    };
+    roller.act(FiveAct::Reach(Reach::Character), &at, 0);
+    roller.act(FiveAct::Roll, &at, 0);
+    let (none, _) = roller.tick(0, true, &at);
+    assert!(none.is_empty() && roller.wants_draw());
+    // From the end: a refused 255, then first roll 1 2 3 4 5, second roll 2 1 4 3 6.
+    let mut bytes = [0u8; 32];
+    bytes[31] = 255;
+    for (i, face) in [1u8, 2, 3, 4, 5, 2, 1, 4, 3, 6].iter().enumerate() {
+        bytes[30 - i] = face - 1;
+    }
+    assert!(roller.supply(&bytes));
+    let (faces, _) = roller.tick(1, true, &at);
+    assert_eq!(faces, vec![1, 2, 3, 4, 5, 2, 1, 4, 3, 6]);
+    assert!(!roller.rolling());
+    assert!(roller.char_rolled(0));
+    assert_eq!(roller.sim(10), Sim::All);
+    assert_eq!(roller.sim(11), Sim::Some);
+}

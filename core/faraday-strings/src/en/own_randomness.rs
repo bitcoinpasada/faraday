@@ -70,6 +70,8 @@ macro_rules! words_own_randomness {
     own_no_camera: "No camera found",
     /// A press on the Pointer and keys source where the product offers none.
     own_no_pointer_keys: "No pointer and keys here",
+    /// A press on the dice roller where the product offers none.
+    own_no_roller: "No dice roller here",
     /// Source choice, on the desktop.
     own_source_pointer_keys: "Pointer and keys",
     /// Inside Pointer and keys' area.

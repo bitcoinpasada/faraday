@@ -164,7 +164,7 @@ fn a_cost_that_no_longer_fits_is_asked_again() {
     assert!(!form.done[Step::Cost.index()]);
 }
 
-/// Invariant: a lock wipes a Create form's passphrases, name and dice rolls, and leaves nothing typed held.
+/// Invariant: a lock wipes a Create form's passphrases and name, closes the dice entry, and leaves nothing typed held.
 /// Regression: a form open at a lock kept its typed passphrase.
 /// Owner: app
 #[test]

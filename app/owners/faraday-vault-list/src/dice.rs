@@ -1,31 +1,27 @@
 //! The dice entry's place on Create (`main`'s `vault/dice.rs`). The entry itself, its pad, its
-//! word list and the roller, is the randomness feature's; Create holds what the entry gives it:
-//! the rolls a passphrase is being made of, a secret while the form is open.
+//! word list, its rolls and the roller, is the randomness feature's (`faraday-randomness`'s
+//! `DiceEntry`, which holds the rolls as a secret and hands back the words as `Out::Used`);
+//! Create holds only which passphrase the entry was opened for.
 
-use faraday_text::secret::SecretText;
-
-/// The rolls typed so far for the passphrase being made, and which passphrase it is.
+/// Which passphrase the dice entry is open for.
 #[derive(Default)]
 pub struct Dice {
     open: Option<usize>,
-    rolls: SecretText,
 }
 
 impl Dice {
     /// Opens the entry for passphrase `i`.
     pub(crate) fn start(&mut self, i: usize) {
-        self.rolls.clear();
         self.open = Some(i);
     }
 
-    /// Whether rolls are held.
+    /// Whether the entry is open.
     pub(crate) fn holds(&self) -> bool {
-        self.open.is_some() || !self.rolls.as_str().is_empty()
+        self.open.is_some()
     }
 
-    /// Closes the entry: the rolls are wiped.
+    /// Closes the entry.
     pub(crate) fn close(&mut self) {
-        self.rolls.clear();
         self.open = None;
     }
 }

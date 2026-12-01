@@ -630,7 +630,8 @@ marked. Every row adds the feature base.
 | `faraday-guide-sheet` | device | `guide.md` | the Guide sheet | guide |
 | `faraday-keys-area` (composite) | device | none | none of its own | its nine children |
 | `faraday-keygen` | keys | `keygen-flow.md` | KeyGen | key-making, pass-field, bip, crypto, entropy, keys, forms, text |
-| `faraday-randomness` | keys | `randomness.md` | Randomness | bip, entropy |
+| `faraday-randomness` | keys | `randomness.md` | Randomness | bip, entropy, text |
+| `faraday-randomness` | keys | `randomness.md` | Randomness | bip, entropy, text |
 | `faraday-codex-shares` | keys | `codex-shares.md` | the worksheet in KeyGen and Entry | bip, codec, crypto, entropy, keys |
 | `faraday-add-key` | keys | `add-key.md` | Entry | ways-in, word-grid, pass-field, forms, text, bip, entropy, intake, keys, vault |
 | `faraday-krux` | keys | `krux-codes.md` | KefTool | pass-field, codec, crypto, intake, keys, kef |

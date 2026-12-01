@@ -1,12 +1,15 @@
 //! Add randomness's messages (`main`'s `fresh.rs:775-863`, `fresh/page.rs:305-345`).
 
 use faraday_kernel::session::{self, OwnSource};
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, View};
+use faraday_kernel::session::{Draw, NoRandomness};
+use faraday_kernel::settings::MotionStyle;
+use faraday_kernel::{Carried, Ctx, Effects, FactsChanged, Feature, Notice, Public, View};
 use faraday_port::Order;
-use faraday_port::bytes::EntropyBytes;
+use faraday_port::bytes::{Bytes, EntropyBytes};
 use faraday_port::camera;
 use faraday_port::event::Key;
 
+use crate::dice::{Pad, Pressed};
 use crate::own::{Act, Batch};
 use crate::state::Stream;
 use crate::{Msg, Offers, Out, Press, Randomness, State};
@@ -18,6 +21,8 @@ pub enum Refusal {
     NoCamera,
     /// Pointer and keys is a source only where the product offers them.
     NoPointerKeys,
+    /// The roller is offered only where the product offers it (Faraday Demo's Practice).
+    NoRoller,
 }
 
 impl Feature for Randomness {
@@ -32,7 +37,8 @@ impl Feature for Randomness {
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
-            Msg::Press(press) => pressed(state, press),
+            Msg::Press(press) => pressed(state, press, cx),
+            Msg::Key(key) if state.dice.is_open() => dice_key(state, &key, cx),
             Msg::Key(key) => typed(state, &key, cx),
             Msg::Frame { stream, luma } => {
                 // Only the stream the `Started` answer named is the holder's.
@@ -43,23 +49,38 @@ impl Feature for Randomness {
             }
             Msg::Camera(answer) => camera_answered(state, answer),
             Msg::Added => Effects::none(),
+            Msg::Drew(answer) => drew(state, answer, cx),
         }
     }
 
     /// The page is not shown: Pointer and keys' last events are added as the page goes, the
     /// batches not added are wiped and the camera is off.
-    fn notice(state: &mut State, notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match notice {
             Notice::Left => {
                 let fx = add(state.page.flush());
                 state.page = crate::own::Own::unchosen();
                 state.done = false;
+                state.dice.close();
+                state.focus = None;
                 fx.and(sync_camera(state))
             }
-            // Nothing of the batch is on a screen that a hide would take off.
-            Notice::Hide | Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {
-                Effects::none()
+            // The one die tumbles and lands as time goes on.
+            Notice::Facts(FactsChanged::Time) => {
+                state.dice.tick(cx.view.clock.now_ms, reduced(cx));
+                ask_draw(state)
             }
+            // Nothing of the batch is on a screen that a hide would take off.
+            Notice::Facts(
+                FactsChanged::Sticks
+                | FactsChanged::Display
+                | FactsChanged::Cameras
+                | FactsChanged::Downloads
+                | FactsChanged::System,
+            )
+            | Notice::Hide
+            | Notice::Shared(_)
+            | Notice::LockStopped => Effects::none(),
         }
     }
 
@@ -73,7 +94,15 @@ impl Feature for Randomness {
             Msg::Press(Press::Source(OwnSource::PointerKeys)) if !state.offers.pointer_keys => {
                 Some(Refusal::NoPointerKeys)
             }
-            Msg::Press(_) | Msg::Key(_) | Msg::Frame { .. } | Msg::Camera(_) | Msg::Added => None,
+            Msg::Press(Press::Dice(Pad::Roller(_))) if !state.roller_offered(view) => {
+                Some(Refusal::NoRoller)
+            }
+            Msg::Press(_)
+            | Msg::Key(_)
+            | Msg::Frame { .. }
+            | Msg::Camera(_)
+            | Msg::Added
+            | Msg::Drew(_) => None,
         }
     }
 }
@@ -94,7 +123,7 @@ fn add(batch: Option<Batch>) -> Effects<Msg, Out> {
     }
 }
 
-fn pressed(state: &mut State, press: Press) -> Effects<Msg, Out> {
+fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let act = match press {
         Press::Source(s) => Act::Source(s),
         Press::Roll(f) => Act::Roll(f),
@@ -111,6 +140,14 @@ fn pressed(state: &mut State, press: Press) -> Effects<Msg, Out> {
             return Effects::none();
         }
         Press::Back => return Effects::none().out(Out::Left),
+        Press::DiceOpen(tag) => {
+            let done = state.dice.start(tag);
+            return dice_done(state, done, cx);
+        }
+        Press::Dice(pad) => {
+            let done = state.dice.press(pad, cx.view.clock.now_ms, reduced(cx));
+            return dice_done(state, done, cx);
+        }
     };
     acted(state, act)
 }
@@ -179,4 +216,66 @@ fn camera_answered(
         }
         (Err(_), Stream::Off | Stream::On(_)) => Effects::none(),
     }
+}
+
+/// Whether Reduce motion is on.
+fn reduced(cx: &Ctx<'_>) -> bool {
+    matches!(cx.view.settings.appearance.motion, Some(MotionStyle::Off))
+}
+
+/// What a press or a key on the dice entry did: the focus it moved to and, on Use, the words the
+/// rolls made, which go to the host.
+fn dice_done(state: &mut State, done: Pressed, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    if let Some(focus) = done.focus {
+        state.focus = focus;
+    }
+    let fx = match done.used {
+        Some(used) => Effects::none().out(Out::Used {
+            tag: used.tag,
+            phrase: used.phrase,
+            bits: used.bits,
+            sim: used.sim,
+        }),
+        None => Effects::none(),
+    };
+    fx.and(ask_draw(state))
+}
+
+/// A key while the dice entry is open: it goes to the part that has the keys.
+fn dice_key(state: &mut State, key: &Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some(part) = state.focus else {
+        return Effects::none();
+    };
+    let done = state.dice.key(part, key, cx.view.clock.now_ms, reduced(cx));
+    dice_done(state, done, cx)
+}
+
+/// The roller's draw of 32 bytes, asked once while it waits for one.
+fn ask_draw(state: &mut State) -> Effects<Msg, Out> {
+    if state.drawing || !state.dice.roller().wants_draw() {
+        return Effects::none();
+    }
+    state.drawing = true;
+    Effects::none().change(
+        Draw {
+            what: "dice roller",
+            n: 32,
+        },
+        0u8,
+        |_, answer| Msg::Drew(answer),
+    )
+}
+
+/// The session's answer: the roller takes it and lands what it was waiting to, or, with none to
+/// give (no seed in a minute), stops where it is.
+fn drew(state: &mut State, answer: Result<Bytes, NoRandomness>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    state.drawing = false;
+    match answer {
+        Ok(bytes) => {
+            state.dice.roller_mut().supply(bytes.expose());
+            state.dice.tick(cx.view.clock.now_ms, reduced(cx));
+        }
+        Err(NoRandomness::System | NoRandomness::TooLong) => state.dice.roller_mut().stop(),
+    }
+    ask_draw(state)
 }

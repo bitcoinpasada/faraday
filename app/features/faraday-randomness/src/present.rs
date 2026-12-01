@@ -12,6 +12,7 @@ impl Worded for Refusal {
         Line::Fixed(match self {
             Refusal::NoCamera => EN.own_no_camera,
             Refusal::NoPointerKeys => EN.own_no_pointer_keys,
+            Refusal::NoRoller => EN.own_no_roller,
         })
     }
 }

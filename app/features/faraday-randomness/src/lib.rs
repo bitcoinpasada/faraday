@@ -6,11 +6,16 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+mod dice;
+mod five;
 mod model;
 mod msg;
 mod own;
 mod page;
 mod present;
+#[cfg(test)]
+mod roll_tests;
+mod roller;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -19,8 +24,11 @@ mod update;
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
+pub use dice::{DiceEntry, Pad, Part, STRONG_BITS, Used, dice_aim, dice_word_indices, dice_words};
+pub use five::{FiveRoller, REACHES, Reach, Where};
 pub use model::Model;
 pub use msg::{Msg, Out, Press};
+pub use roller::{Act, PerClick, Roller, Sim};
 pub use state::{Offers, State};
 pub use update::Refusal;
 

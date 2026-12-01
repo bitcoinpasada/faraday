@@ -1647,6 +1647,8 @@ dependencies = [
  "faraday-present",
  "faraday-strings",
  "faraday-templates",
+ "faraday-text",
+ "zeroize",
 ]
 
 [[package]]
