@@ -16,6 +16,8 @@ pub struct WriteWait {
     /// The stick in when it was pressed, by its identity (`stick_identity`); none when no stick
     /// was in.
     pub stick: Option<Text>,
+    /// The stick's label, for the sheet that asks; not kept across the lock.
+    pub label: Text,
     /// The spend's own wait: its write ends on the spend's end card.
     pub spend: bool,
     /// The files, by name.
@@ -73,6 +75,7 @@ impl CarryValue for WriteWait {
             .unzip();
         WriteWait {
             stick,
+            label: Text::default(),
             spend,
             names,
             hashes,

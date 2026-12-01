@@ -46,6 +46,7 @@ impl Feature for StickVisit {
             Msg::Hashed { ask, sha } => same_ask::hashed(state, &ask, sha, cx),
             Msg::Took { send, bytes } => write::took(state, send, bytes, cx),
             Msg::Wrote { ask, how } => write::wrote(state, &ask, how, cx),
+            Msg::TakeWrite(names) => write::take_write(state, &names, cx),
             Msg::Marked => Effects::none(),
         }
     }
@@ -58,6 +59,8 @@ impl Feature for StickVisit {
                     state.sheet = None;
                 }
                 state.taken.clear();
+                state.scope = None;
+                state.expect.clear();
                 Effects::none()
             }
             // No secret is shown by this feature.
@@ -100,12 +103,15 @@ impl Feature for StickVisit {
             | Msg::Hashed { .. }
             | Msg::Took { .. }
             | Msg::Wrote { .. }
+            | Msg::TakeWrite(_)
             | Msg::Marked => None,
         }
     }
 
     fn carry(state: &mut State, into: &mut Carried) {
-        if let Some(wait) = state.lock_to_write.take() {
+        // The idle lock gives the write up: no one is there to see it written.
+        let wait = state.lock_to_write.take();
+        if let Some(wait) = wait.filter(|_| !into.idle()) {
             into.put(WRITE_WAITING, &wait);
         }
     }
@@ -187,8 +193,14 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
         Press::Cancel => {
             match state.sheet {
                 Some(Sheet::NameTaken) => write::cancel_name(state, cx),
-                Some(Sheet::Taken | Sheet::WriteOut | Sheet::Pull) => {
+                Some(Sheet::Taken | Sheet::Pull) => {
                     state.taken.clear();
+                    write::give_up(state);
+                    state.sheet = None;
+                }
+                Some(Sheet::WriteOut) => {
+                    // A lock cancelled writes nothing by itself later.
+                    write::give_up(state);
                     state.sheet = None;
                 }
                 None => {}

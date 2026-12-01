@@ -274,6 +274,9 @@ impl<R: Root> Runtime<R> {
         self.stopped.clear();
         // Step 5.
         let mut carried = Carried::empty();
+        if lock.idle {
+            carried.mark_idle();
+        }
         self.carry_all(&mut carried);
         if self.moving {
             carried.put(MOVED, &Moved);

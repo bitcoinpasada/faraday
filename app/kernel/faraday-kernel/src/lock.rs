@@ -78,6 +78,8 @@ pub struct Carried {
     outbox: Files,
     entries: Vec<Entry>,
     only_copy: bool,
+    /// The lock being carried is the idle timer's: no one pressed it.
+    idle: bool,
 }
 
 /// The runtime's own entry (05 §7.4): this lock was an empty session's move.
@@ -151,6 +153,7 @@ impl Carried {
             outbox: Vec::new(),
             entries: Vec::new(),
             only_copy: false,
+            idle: false,
         }
     }
 
@@ -240,6 +243,7 @@ impl Carried {
                 })
                 .collect(),
             only_copy,
+            idle: false,
         }
     }
 
@@ -260,7 +264,20 @@ impl Carried {
                 })
                 .collect(),
             only_copy: false,
+            idle: false,
         }
+    }
+
+    /// The runtime's: this lock is the idle timer's. A press a person made to wait through a lock
+    /// is given up by it, since no one is there to see it written.
+    pub fn mark_idle(&mut self) {
+        self.idle = true;
+    }
+
+    /// Whether the lock being carried is the idle timer's (`Lock::idle`).
+    #[must_use]
+    pub fn idle(&self) -> bool {
+        self.idle
     }
 
     /// The runtime's: a lock that changes the mode carries only the entries marked `any_mode`

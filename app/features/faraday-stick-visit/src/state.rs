@@ -63,13 +63,18 @@ pub struct Send {
 pub enum Then {
     /// Written to the stick; `replace` over a file of its name (a vault's: over the same vault),
     /// and whether it is a vault, whose taken name the disk process asks about.
-    Write { replace: bool, vault: bool },
+    /// `expect` is the SHA-256 a kept write named for this file: the bytes must match it.
+    Write {
+        replace: bool,
+        vault: bool,
+        expect: Option<[u8; 32]>,
+    },
+    /// Hashed for the "Lock and write" a take-away's write asks for through the lock.
+    Plan,
     /// Written again after the name-taken sheet's answer: the bytes must still be those first sent.
     Again { sent: Sha256, on_taken: Answer },
     /// Compared with the stick's file of this name and size, whose hash came.
     Compare { sha: Sha256, size: u64 },
-    /// Written from a kept "Lock and write": its name and hash must both match.
-    Waiting { sha: [u8; 32] },
 }
 
 /// The name-taken sheet's answer.
@@ -232,6 +237,20 @@ pub struct State {
     /// The files known the same in Faraday and on a stick.
     #[lock(public)]
     pub(crate) same: SameFiles,
+    /// The take-away's own file names while its write waits on the Already on the stick sheet.
+    #[lock(public)]
+    pub(crate) scope: Option<Vec<Text>>,
+    /// The hashes a kept write named, by file, until the write is sent.
+    #[lock(public)]
+    pub(crate) expect: Vec<(Text, [u8; 32])>,
+    /// The batch of hashes asked for a "Lock and write": an answer carrying another is dropped.
+    #[lock(public)]
+    pub(crate) plan_ticket: u32,
+    /// The names a "Lock and write" asked hashes of, and the hashes that came, by name.
+    #[lock(public)]
+    pub(crate) plan_names: Vec<Text>,
+    #[lock(public)]
+    pub(crate) plan: Vec<(Text, [u8; 32])>,
     /// A "Lock and write" was pressed: kept across the lock now coming.
     #[lock(public)]
     pub(crate) lock_to_write: Option<WriteWait>,
@@ -269,6 +288,11 @@ impl State {
             sending: Vec::new(),
             attached: false,
             same: SameFiles::default(),
+            scope: None,
+            expect: Vec::new(),
+            plan_ticket: 0,
+            plan_names: Vec::new(),
+            plan: Vec::new(),
             lock_to_write,
             write_waiting,
         }

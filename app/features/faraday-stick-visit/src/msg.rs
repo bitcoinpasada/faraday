@@ -43,6 +43,9 @@ pub enum Msg {
         ask: Ask,
         how: Wrote,
     },
+    /// The take-away's Write: these are the files its flow offers now; of them the ticked ones
+    /// are written, never the settings file, other chosen files or the Inbox's.
+    TakeWrite(Vec<Text>),
     /// An Outbox file's removal after it was written: the owner's answer.
     Marked,
 }

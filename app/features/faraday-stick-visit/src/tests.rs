@@ -161,6 +161,7 @@ fn a_stick_arriving_over_an_unclean_process_offers_lock() {
         .with_unclean();
     let wait = WriteWait {
         stick: Some(Text::of("id:a")),
+        label: Text::default(),
         spend: false,
         names: vec![Text::of("x.txt")],
         hashes: vec![[1; 32]],
@@ -326,6 +327,7 @@ fn a_waiting_write_writes_only_the_file_it_hashed() {
     let b = b"beta".to_vec();
     let wait = WriteWait {
         stick: Some(Text::of("id:s")),
+        label: Text::default(),
         spend: false,
         names: vec![Text::of("a.txt"), Text::of("b.txt")],
         hashes: vec![sha(&a).0, sha(&b).0],
@@ -372,6 +374,7 @@ fn a_waiting_write_writes_only_the_file_it_hashed() {
 fn a_waiting_write_goes_only_to_the_stick_it_named() {
     let wait = |stick: Option<&str>| WriteWait {
         stick: stick.map(Text::of),
+        label: Text::default(),
         spend: false,
         names: vec![Text::of("a.txt")],
         hashes: vec![sha(b"alpha").0],
@@ -395,6 +398,7 @@ fn a_kept_write_that_does_not_read_back_whole_is_given_up() {
     use faraday_kernel::CarryValue;
     let good = WriteWait {
         stick: Some(Text::of("0123abcd")),
+        label: Text::default(),
         spend: true,
         names: vec![Text::of("a b.txt"), Text::of("c.png")],
         hashes: vec![[7; 32], [9; 32]],
@@ -415,6 +419,7 @@ fn a_kept_write_that_does_not_read_back_whole_is_given_up() {
     }
     let split = WriteWait {
         stick: None,
+        label: Text::default(),
         spend: false,
         names: vec![Text::of("a")],
         hashes: Vec::new(),
@@ -524,4 +529,123 @@ fn a_late_write_answer_changes_nothing() {
     let current = run(&mut state, &view, wrote(2));
     assert_eq!(current.changes.len(), 1);
     assert!(matches!(state.log.as_slice(), [Logged::Wrote { .. }]));
+}
+
+/// Invariant: A take-away's Write from a process that is not clean keeps, through the lock, exactly its own ticked files by name and SHA-256 and the stick shown, and the lock that follows carries them.
+/// Regression: The take-away's write through a lock sent every ticked file, or none, and a kept write named no hash to check.
+/// Owner: app
+#[test]
+fn a_take_aways_write_through_a_lock_keeps_its_own_ticked_files_and_hashes() {
+    use faraday_kernel::CarryValue;
+    let view = TestView::device()
+        .with_sticks(vec![stick("s", false, &[])])
+        .with_outbox_named("a.txt")
+        .with_outbox_named("b.txt")
+        .with_outbox_named("c.txt")
+        .with_unclean();
+    let mut state = State::new(None);
+    state.out = vec![Text::of("a.txt"), Text::of("b.txt"), Text::of("c.txt")];
+    let offered = vec![Text::of("a.txt"), Text::of("c.txt")];
+    let sent = run(&mut state, &view, Msg::TakeWrite(offered));
+    assert_eq!(state.sheet, Some(Sheet::WriteOut));
+    assert_eq!(sent.changes.len(), 2, "only the take-away's own files are hashed");
+    for (change, bytes) in sent.changes.into_iter().zip([&b"alpha"[..], &b"gamma"[..]]) {
+        let msg = answered(change, bytes);
+        let _ = run(&mut state, &view, msg);
+    }
+    let mut carried = Carried::empty();
+    StickVisit::carry(&mut state, &mut carried);
+    let kept = carried.take::<WriteWait>(crate::WRITE_WAITING);
+    let kept = kept.expect("the write is kept");
+    assert_eq!(kept.names, vec![Text::of("a.txt"), Text::of("c.txt")]);
+    assert_eq!(kept.hashes, vec![sha(b"alpha").0, sha(b"gamma").0]);
+    assert_eq!(kept.stick.as_deref(), Some("id:s"));
+    assert!(WriteWait::decode(kept.encode().expose()).is_some());
+}
+
+/// Invariant: A hash that comes after the Write out sheet was cancelled keeps nothing for the lock, and no file waits through a lock with no stick shown.
+/// Regression: A late answer to a cancelled "Lock and write" set the write the next lock carried.
+/// Owner: app
+#[test]
+fn a_cancelled_lock_and_write_keeps_nothing_even_when_a_hash_comes_late() {
+    let view = TestView::device()
+        .with_sticks(vec![stick("s", false, &[])])
+        .with_outbox_named("a.txt")
+        .with_unclean();
+    let mut state = State::new(None);
+    state.out = vec![Text::of("a.txt")];
+    let sent = run(&mut state, &view, Msg::TakeWrite(vec![Text::of("a.txt")]));
+    let _ = run(&mut state, &view, Msg::Press(Press::Cancel));
+    assert!(state.sheet.is_none());
+    for change in sent.changes {
+        let msg = answered(change, b"alpha");
+        let _ = run(&mut state, &view, msg);
+    }
+    assert!(state.lock_to_write.is_none());
+    let none = TestView::device()
+        .with_outbox_named("a.txt")
+        .with_unclean();
+    let mut state = State::new(None);
+    state.out = vec![Text::of("a.txt")];
+    let sent = run(&mut state, &none, Msg::TakeWrite(vec![Text::of("a.txt")]));
+    assert!(sent.changes.is_empty() && state.lock_to_write.is_none());
+}
+
+/// Invariant: The idle lock gives up a write waiting for a lock, and a lock a person pressed carries it.
+/// Regression: A "Lock and write" survived the idle lock and wrote to a stick nobody was there to see.
+/// Owner: app
+#[test]
+fn the_idle_lock_gives_up_a_waiting_write() {
+    let wait = || WriteWait {
+        stick: Some(Text::of("id:s")),
+        label: Text::default(),
+        spend: false,
+        names: vec![Text::of("a.txt")],
+        hashes: vec![sha(b"alpha").0],
+    };
+    for idle in [false, true] {
+        let mut state = State::new(None);
+        state.lock_to_write = Some(wait());
+        let mut carried = Carried::empty();
+        if idle {
+            carried.mark_idle();
+        }
+        StickVisit::carry(&mut state, &mut carried);
+        let kept = carried.take::<WriteWait>(crate::WRITE_WAITING);
+        assert_eq!(kept.is_some(), !idle, "idle: {idle}");
+    }
+}
+
+/// Invariant: A take-away's write onto a name the stick holds asks on the Already on the stick sheet, and Replace writes only the take-away's own files; a kept write asks there too and writes only a file whose hash still matches.
+/// Regression: Replace after a take-away's sheet sent every ticked file, and a kept write overwrote a taken name beside it unasked.
+/// Owner: app
+#[test]
+fn the_sheet_answers_only_for_the_files_that_asked() {
+    let view = TestView::device()
+        .with_sticks(vec![stick("s", false, &[("a.txt", 3)])])
+        .with_outbox_named("a.txt")
+        .with_outbox_named("b.txt");
+    let mut state = State::new(None);
+    state.out = vec![Text::of("a.txt"), Text::of("b.txt")];
+    let asked_sheet = run(&mut state, &view, Msg::TakeWrite(vec![Text::of("a.txt")]));
+    assert_eq!(state.sheet, Some(Sheet::Taken));
+    assert!(asked_sheet.changes.is_empty());
+    let replace = run(&mut state, &view, Msg::Press(Press::Replace));
+    assert_eq!(replace.changes.len(), 1, "b.txt is not the take-away's");
+    // A kept write: the name is taken, so it asks; the file written is the one hashed.
+    let mut state = State::new(Some(WriteWait {
+        stick: Some(Text::of("id:s")),
+        label: Text::default(),
+        spend: false,
+        names: vec![Text::of("a.txt")],
+        hashes: vec![sha(b"alpha").0],
+    }));
+    let arrived = facts(&mut state, &view);
+    assert!(arrived.changes.is_empty());
+    assert_eq!(state.sheet, Some(Sheet::Taken));
+    let mut replace = run(&mut state, &view, Msg::Press(Press::Replace));
+    assert_eq!(replace.changes.len(), 1);
+    let changed_since = answered(replace.changes.remove(0), b"changed");
+    let then = run(&mut state, &view, changed_since);
+    assert!(then.asks.is_empty(), "a file changed since is not written");
 }
