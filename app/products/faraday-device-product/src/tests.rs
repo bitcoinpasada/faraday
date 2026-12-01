@@ -845,10 +845,10 @@ fn an_unread_look_holds_an_eye_until_the_source_reads_again() {
     while run.sheets() > 0 {
         run.input(Input::Back);
     }
-    // The words went off the screen: the rows above where a put-away sheet's notice is drawn
-    // are no longer the shown page's.
-    let rows = 480 * 4 * 500;
-    assert_ne!(picture(&mut run)[..rows], shown[..rows]);
+    // The words went off the screen and the eye is back at Show: the rows above the Load
+    // button (the pointer still rests over it, which tints it) are the masked page's.
+    let rows = 480 * 4 * 360;
+    assert_eq!(picture(&mut run)[..rows], masked[..rows]);
     eye(&mut run);
     assert_eq!(run.sheets(), 1);
     // The sheet has no I understand while the look is unread.
