@@ -204,7 +204,8 @@ pub(crate) fn took(state: &mut State, send: Send, bytes: Option<Bytes>, cx: &Ctx
                 return Effects::none();
             }
             // A vault from Files goes over the same vault only when this session has it.
-            let replace = replace || (vault && send.inbox && this_sessions(state, cx, send.id, &sha));
+            let replace =
+                replace || (vault && send.inbox && this_sessions(state, cx, send.id, &sha));
             let on_taken = if vault { OnTaken::Ask } else { OnTaken::Beside };
             go(state, &send, bytes, sha, replace, on_taken)
         }

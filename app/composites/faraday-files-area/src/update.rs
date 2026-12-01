@@ -45,7 +45,11 @@ fn visit_out(out: faraday_stick_visit::Out) -> Route<Msg, Out> {
 
 /// Whether the visit's message is refused: Copy while the import's list stands, else the visit's
 /// own refusals.
-fn visit_refuses(state: &State, msg: &faraday_stick_visit::Msg, view: &View<'_>) -> Option<Refusal> {
+fn visit_refuses(
+    state: &State,
+    msg: &faraday_stick_visit::Msg,
+    view: &View<'_>,
+) -> Option<Refusal> {
     let copy = matches!(
         msg,
         faraday_stick_visit::Msg::Press(faraday_stick_visit::Press::Copy)
@@ -99,12 +103,10 @@ impl Feature for Files {
             // The boot import and zeroing are not routed yet: the ticket that builds one routes
             // its messages here.
             Msg::BootImport(_) | Msg::Zeroing(_) => Effects::none(),
-            Msg::StickVisit(m) => route::<faraday_stick_visit::StickVisit>(
-                &mut state.stick_visit,
-                m,
-                cx,
-            )
-            .lift(Msg::StickVisit, visit_out),
+            Msg::StickVisit(m) => {
+                route::<faraday_stick_visit::StickVisit>(&mut state.stick_visit, m, cx)
+                    .lift(Msg::StickVisit, visit_out)
+            }
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
             Msg::File(press) => file(state, press, cx),
             Msg::Key(key) => typed(state, key, cx),

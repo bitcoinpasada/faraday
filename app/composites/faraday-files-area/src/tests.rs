@@ -944,7 +944,11 @@ fn a_ticked_stick_file_is_read_and_put_in_the_inbox() {
     use faraday_port::storage::StorageAnswer;
     let view = TestView::device().with_sticks(vec![a_stick("a", false, &[("n.txt", 3)])]);
     let mut state = start(&view);
-    let _ = Files::notice(&mut state, &Notice::Facts(FactsChanged::Sticks), &view.ctx());
+    let _ = Files::notice(
+        &mut state,
+        &Notice::Facts(FactsChanged::Sticks),
+        &view.ctx(),
+    );
     let mut fx = send(
         &mut state,
         &view,
@@ -994,10 +998,18 @@ fn copy_in_is_refused_while_the_boot_imports_list_stands() {
         let fx = send(&mut state, &both, msg);
         assert!(refused(&fx) && fx.asks.is_empty());
     }
-    let fx = send(&mut state, &both, Msg::StickVisit(Visit::Press(VPress::InAll)));
+    let fx = send(
+        &mut state,
+        &both,
+        Msg::StickVisit(Visit::Press(VPress::InAll)),
+    );
     assert!(!refused(&fx));
     let plain = TestView::device().with_sticks(vec![a_stick("a", false, &[("n.txt", 3)])]);
     let mut free = start(&plain);
-    let fx = send(&mut free, &plain, Msg::StickVisit(Visit::Press(VPress::Copy)));
+    let fx = send(
+        &mut free,
+        &plain,
+        Msg::StickVisit(Visit::Press(VPress::Copy)),
+    );
     assert!(!refused(&fx));
 }

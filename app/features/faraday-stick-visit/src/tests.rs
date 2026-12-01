@@ -1015,7 +1015,9 @@ fn inbox_vault_replaces(knows: bool, receipt: Option<crate::Receipt>) -> bool {
     let mut pressed = run(&mut state, &view, Msg::Press(Press::Write));
     let take = answered(pressed.changes.remove(0), b"bytes");
     let mut then = run(&mut state, &view, take);
-    written(then.asks.remove(0)).map(|(_, replace, _)| replace).unwrap_or(false)
+    written(then.asks.remove(0))
+        .map(|(_, replace, _)| replace)
+        .unwrap_or(false)
 }
 
 fn receipt_of(by_flow: bool, failed: Option<crate::Why>) -> crate::Receipt {
@@ -1058,21 +1060,30 @@ fn the_name_taken_resend_is_the_file_that_was_sent() {
         .with_inbox_file("v.kdbx", session::FileKind::Vault);
     let (out_id, in_id) = {
         let ctx = view.ctx();
-        (ctx.view.session.outbox()[0].id, ctx.view.session.inbox()[0].id)
+        (
+            ctx.view.session.outbox()[0].id,
+            ctx.view.session.inbox()[0].id,
+        )
     };
     for (file, inbox) in [(in_id, true), (out_id, false)] {
         let mut state = State::new(None);
-        state.names.push_back(NameTaken {
-            stick: id("a"),
+        state.write_ticket = 1;
+        state.sending.push(Sending {
             name: Text::of("v.kdbx"),
-            on_stick: Text::of("v.kdbx"),
-            sha: Some(sha(b"on stick")),
-            sent: Some(sha(b"bytes")),
             id: file,
             inbox,
-            beside: Text::new(),
+            sha: sha(b"bytes"),
+            size: 5,
         });
-        state.sheet = Some(Sheet::NameTaken);
+        let taken = Msg::Wrote {
+            ask: ask(1, "a", "v.kdbx"),
+            how: Wrote::Taken {
+                on_stick: Text::of("v.kdbx"),
+                sha: sha(b"on stick"),
+            },
+        };
+        let _ = run(&mut state, &view, taken);
+        assert_eq!(state.sheet, Some(Sheet::NameTaken));
         let mut pressed = run(&mut state, &view, Msg::Press(Press::Beside));
         let (what, _) = changed(pressed.changes.remove(0));
         let AnyChange::Session(session::Change::TakeFile(take)) = what else {

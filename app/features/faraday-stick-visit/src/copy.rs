@@ -10,10 +10,10 @@ use faraday_port::bytes::Bytes;
 use faraday_port::storage::{Codes, Read, ReadCodes};
 use faraday_text::Text;
 
+use crate::Msg;
 use crate::arrive::Fx;
 use crate::msg::Kept;
 use crate::state::{Ask, Logged, State, Why};
-use crate::Msg;
 
 /// What a failure is, as the person is told.
 pub(crate) fn why(failure: &Failure) -> Why {
