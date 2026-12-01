@@ -1,0 +1,310 @@
+//! The board as the board organism is given it: the drawn view and what the board holds, as a
+//! model of the kit (`faraday-organisms` `board`). Reads and does not work anything out; each press
+//! is the press of `act.rs`.
+
+use faraday_organisms::board::{
+    BoardModel, ButtonRow, ChipModel, ChipTone, Fact, FormModel, GroupModel, PlaceModel,
+    SheetModel, SheetRow, SoftwareModel, StickModel, VaultModel, ZoneModel,
+};
+use faraday_organisms::{Look, Shown};
+use faraday_plan::AloneKind;
+use faraday_present::FlowPress;
+use faraday_strings::EN;
+
+use super::menu::MenuRow;
+use super::plans::read_only_buttons;
+use super::view::{BoardView, CardView, ChipView, Entry, StickView, VaultView, ZoneView};
+use super::{BoardPress, BoardState, Chip, Zone};
+use crate::{Press, Step};
+
+/// What a press on the board is to the page: the flow's own press.
+pub type Act = FlowPress<Step, Press>;
+
+fn act(p: BoardPress) -> Act {
+    FlowPress::Own(Press::Board(Box::new(p)))
+}
+
+/// Where a zone's label reads, if it has one of its own.
+fn zone_label(z: Zone) -> Shown<'static> {
+    match z {
+        Zone::Paper(_) => Shown::plain(EN.board_paper),
+        Zone::Scanned => Shown::plain(EN.board_scanned_zone),
+        Zone::Files(..)
+        | Zone::Vault(..)
+        | Zone::NewStick(_)
+        | Zone::Empty(..)
+        | Zone::Card(_)
+        | Zone::SoftStick
+        | Zone::List => Shown::plain(""),
+    }
+}
+
+fn chip<'s>(c: &'s ChipView, state: &BoardState) -> ChipModel<'s, Act> {
+    let tone = if state.held == Some(c.chip) {
+        ChipTone::Held
+    } else if c.warn {
+        ChipTone::Warn
+    } else {
+        ChipTone::Plain
+    };
+    let (off, forms) = match c.chip {
+        Chip::Placed(z, t) => (
+            c.off.then(|| act(BoardPress::Off(z, t))),
+            c.forms
+                .iter()
+                .enumerate()
+                .filter_map(|(k, (label, on))| {
+                    u8::try_from(k).ok().map(|k| FormModel {
+                        label: Shown::plain(label),
+                        on: *on,
+                        press: act(BoardPress::Form(z, t, k)),
+                    })
+                })
+                .collect(),
+        ),
+        Chip::List(_) => (None, Vec::new()),
+    };
+    ChipModel {
+        name: Shown::plain(&c.name),
+        line: Shown::plain(if c.marks.is_empty() {
+            &c.written
+        } else {
+            &c.marks
+        }),
+        tone,
+        press: Some(act(BoardPress::Chip(c.chip))),
+        off,
+        menu: c.menu.then(|| act(BoardPress::Menu(c.chip))),
+        forms,
+    }
+}
+
+fn entry<'s>(e: &'s Entry, state: &BoardState) -> ChipModel<'s, Act> {
+    let tone = if state.held == Some(e.chip) {
+        ChipTone::Held
+    } else if e.dim {
+        ChipTone::Dim
+    } else {
+        ChipTone::Plain
+    };
+    ChipModel {
+        name: Shown::plain(&e.name),
+        line: Shown::plain(&e.count),
+        tone,
+        press: Some(act(BoardPress::Chip(e.chip))),
+        off: None,
+        menu: (e.menu && !e.dim).then(|| act(BoardPress::Menu(e.chip))),
+        forms: Vec::new(),
+    }
+}
+
+fn zone<'s>(z: &'s ZoneView, state: &BoardState) -> ZoneModel<'s, Act> {
+    ZoneModel {
+        label: zone_label(z.zone),
+        chips: z.chips.iter().map(|c| chip(c, state)).collect(),
+        drop: Some(act(BoardPress::Zone(z.zone))),
+    }
+}
+
+fn vault<'s>(v: &'s VaultView, state: &BoardState) -> VaultModel<'s, Act> {
+    VaultModel {
+        head: chip(&v.head, state),
+        sealed: Shown::plain(&v.sealed),
+        inside: zone(&v.inside, state),
+    }
+}
+
+fn stick<'s>(s: &'s StickView, state: &BoardState) -> StickModel<'s, Act> {
+    StickModel {
+        label: Shown::plain(&s.label),
+        remove: Some(act(s.remove)),
+        vaults: s.vaults.iter().map(|v| vault(v, state)).collect(),
+        files: zone(&s.files, state),
+    }
+}
+
+fn place<'s>(c: &'s CardView, v: &BoardView, state: &BoardState) -> PlaceModel<'s, Act> {
+    let asks = (state.removing_place == Some(c.p))
+        .then_some(c.holds.as_ref())
+        .flatten()
+        .map(Shown::plain);
+    PlaceModel {
+        name: Shown::plain(&c.name),
+        remove: v.custom.then(|| act(BoardPress::RemovePlace(c.p))),
+        paper: zone(&c.paper, state),
+        sticks: c.sticks.iter().map(|s| stick(s, state)).collect(),
+        add_stick: v.custom.then(|| {
+            (
+                Shown::plain(EN.board_add_stick),
+                act(BoardPress::Zone(Zone::NewStick(c.p))),
+            )
+        }),
+        facts: c
+            .facts
+            .iter()
+            .map(|(t, k)| {
+                let fact = match k {
+                    AloneKind::CanSpend => Fact::Warns,
+                    AloneKind::Nothing => Fact::Good,
+                    AloneKind::Sealed | AloneKind::SeesBalance | AloneKind::NeedsVault => {
+                        Fact::Neutral
+                    }
+                };
+                (Shown::plain(t), fact)
+            })
+            .collect(),
+        asks,
+    }
+}
+
+/// The sheet the board has open, if one: a chip's menu, then the question after a drop, then the
+/// one after partial descriptions.
+fn sheet<'s>(state: &'s BoardState) -> Option<SheetModel<'s, Act>> {
+    if let Some(m) = &state.menu {
+        let rows = m
+            .rows
+            .iter()
+            .filter_map(|r| match r {
+                MenuRow::Head(t) => Some(SheetRow::Head(Shown::plain(t))),
+                MenuRow::Item(t, p) => Some(SheetRow::Item(Shown::plain(t), act(*p))),
+                MenuRow::Off(t, why) => Some(SheetRow::Off(Shown::plain(t), Shown::plain(why))),
+                MenuRow::Divider => None,
+            })
+            .collect();
+        return Some(SheetModel {
+            title: Shown::plain(&m.title),
+            line: Shown::plain(""),
+            rows,
+            buttons: vec![ButtonRow {
+                label: Shown::plain(EN.board_menu_cancel),
+                look: Look::Secondary,
+                press: act(BoardPress::MenuClose),
+            }],
+        });
+    }
+    if let Some(s) = &state.sees {
+        return Some(SheetModel {
+            title: Shown::plain(&s.title),
+            line: Shown::plain(&s.line),
+            rows: Vec::new(),
+            buttons: vec![
+                ButtonRow {
+                    label: Shown::plain(EN.board_keep_button),
+                    look: Look::Secondary,
+                    press: act(BoardPress::SeesKeep),
+                },
+                ButtonRow {
+                    label: Shown::plain(EN.board_take_it_off),
+                    look: Look::Tonal,
+                    press: act(BoardPress::SeesUndo),
+                },
+            ],
+        });
+    }
+    if let Some((line, off)) = &state.partials {
+        let mut buttons = vec![ButtonRow {
+            label: Shown::plain(EN.board_keep_button),
+            look: Look::Secondary,
+            press: act(BoardPress::PartialsKeep),
+        }];
+        if *off {
+            buttons.push(ButtonRow {
+                label: Shown::plain(EN.board_take_it_off_every),
+                look: Look::Tonal,
+                press: act(BoardPress::PartialsWholeOff),
+            });
+        }
+        return Some(SheetModel {
+            title: Shown::plain(EN.board_partials_add),
+            line: Shown::plain(line),
+            rows: Vec::new(),
+            buttons,
+        });
+    }
+    None
+}
+
+fn group<'s>(head: Shown<'s>, entries: &'s [Entry], state: &BoardState) -> GroupModel<'s, Act> {
+    GroupModel {
+        head,
+        chips: entries.iter().map(|e| entry(e, state)).collect(),
+    }
+}
+
+/// The board's model: the read-only board's buttons, or, once opened for changes, the places,
+/// the software and the list of what can be placed.
+pub fn model<'s>(v: &'s BoardView, state: &'s BoardState) -> BoardModel<'s, Act> {
+    let mut buttons: Vec<ButtonRow<'s, Act>> = Vec::new();
+    if !v.custom {
+        buttons.extend(read_only_buttons(v).into_iter().map(|b| ButtonRow {
+            label: Shown::plain(b.label),
+            look: if b.selected {
+                Look::Tonal
+            } else if b.press == BoardPress::Customize {
+                Look::Primary
+            } else {
+                Look::Secondary
+            },
+            press: act(b.press),
+        }));
+    } else if v.splits == Some(None) {
+        buttons.push(ButtonRow {
+            label: Shown::plain(if v.partials {
+                EN.board_partials_remove
+            } else {
+                EN.board_partials_add
+            }),
+            look: Look::Secondary,
+            press: act(BoardPress::Partials),
+        });
+    }
+    let mut warnings: Vec<Shown<'s>> = v.warnings.iter().map(Shown::plain).collect();
+    if let Some(Some(why)) = v.splits {
+        warnings.push(Shown::plain(why));
+    }
+    let mut list = Vec::new();
+    if v.custom {
+        list.push(group(Shown::plain(EN.board_seeds), &v.seeds, state));
+        list.push(group(Shown::plain(EN.board_passphrases), &v.passes, state));
+        list.push(group(
+            Shown::plain(EN.board_wallet_description),
+            &v.description,
+            state,
+        ));
+        list.push(group(Shown::plain(EN.board_vaults), &v.vaults, state));
+        for g in v.c32.iter().chain(&v.parts) {
+            list.push(group(Shown::plain(&g.head), &g.strings, state));
+        }
+        if let Some(e) = &v.software_entry {
+            list.push(GroupModel {
+                head: Shown::plain(EN.board_watch_only),
+                chips: vec![entry(e, state)],
+            });
+        }
+        if v.vault_room {
+            buttons.push(ButtonRow {
+                label: Shown::plain(EN.board_add_vault),
+                look: Look::Secondary,
+                press: act(BoardPress::AddVault),
+            });
+        }
+    }
+    BoardModel {
+        buttons,
+        sheet: sheet(state),
+        places: v.places.iter().map(|c| place(c, v, state)).collect(),
+        add_place: (v.custom && v.room)
+            .then(|| (Shown::plain(EN.board_add_place), act(BoardPress::AddPlace))),
+        software: v.software.as_ref().map(|s| SoftwareModel {
+            title: Shown::plain(&s.title),
+            remove: v.custom.then(|| act(BoardPress::RemoveSoftware)),
+            scanned: zone(&s.scanned, state),
+            stick: s.stick.as_ref().map(|z| zone(z, state)),
+        }),
+        list,
+        warnings,
+        let_go: state
+            .held
+            .map(|_| (Shown::plain(EN.board_menu_cancel), act(BoardPress::LetGo))),
+    }
+}

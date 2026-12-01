@@ -165,10 +165,7 @@ fn part<A: Pressed>(o: &Organism<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)
             0.0
         }
         Organism::WalletCard(_) => 0.0,
-        Organism::Board(m) => {
-            crate::board::draw(m, ui);
-            0.0
-        }
+        Organism::Board(m) => crate::board::draw(m, ui, at),
         Organism::WaysIn(m) => crate::ways_in::draw(m, ui, at),
         Organism::QrGrid(m) => crate::qr_grid::draw(m, ui, at),
         Organism::DemoOnly(_) => 0.0,

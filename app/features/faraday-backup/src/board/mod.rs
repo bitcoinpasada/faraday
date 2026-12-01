@@ -16,6 +16,7 @@ pub mod menu;
 pub mod parts;
 pub mod plans;
 pub mod ready;
+pub mod screen;
 pub mod view;
 
 use faraday_forms::Form as KeyForm;

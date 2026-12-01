@@ -228,4 +228,27 @@ fn a_lock_takes_the_sweep_sheet_down() {
     state.at_lock();
     assert!(!state.holds().typed);
     assert_eq!(sheets(&view, &state), 0);
+
+/// Invariant: A press on the backup board reaches Back up through the area and opens the board for changes, and a lock leaves nothing of the board the area holds.
+/// Regression: The area passed Back up's messages on without its board's presses, so the board drawn in the area took no press, and its held chip and plan stayed past a lock.
+/// Owner: app
+#[test]
+fn a_press_on_the_board_reaches_back_up_and_a_lock_wipes_the_board() {
+    let view = TestView::device();
+    let held = spending();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    cx.view.mode.network = Network::Testnet;
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    let _ = Wallets::update(&mut state, begin(), &cx);
+    let opened = |state: &crate::State| state.backup.inner().view().is_some_and(|v| v.custom);
+    assert!(!opened(&state));
+    let customize = Msg::Backup(FlowMsg::Own(faraday_backup::Own::Board(
+        faraday_backup::board::BoardPress::Customize,
+    )));
+    assert!(Wallets::refuses(&state, &customize, &cx.view).is_none());
+    let _ = Wallets::update(&mut state, customize, &cx);
+    assert!(opened(&state));
+    state.at_lock();
+    assert!(state.backup.inner().view().is_none());
 }

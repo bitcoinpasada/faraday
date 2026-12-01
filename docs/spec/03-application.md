@@ -565,7 +565,22 @@ composite is the one place the hand-over is written, and its test is one routing
   joins the plan; the shape carries the stated quorum and ways to spend, the shares of a key
   loaded without words, and the text-file reading of a held silent payments wallet; a backup
   under way is held until the lock (`holds().session`), and a lock or the wallet going ends it.
-- **Open:** the plan's questions and the board (the plan stage has Make the checklist alone); the
+- Built: the backup board (`faraday-backup` `board/`, drawn by the kit's board organism): the plan stage
+  shows the places with their paper and sticks, the vaults on a stick, the watch-only software and the
+  list of what can be placed, read-only until Customize backup, the ready plans first. Its rules and
+  refusals are `main`'s: the zones' `takes`, the last form of a chip staying on, the places' limit of
+  one a key, the lock's limits (paper and files stay as made, only the last place and a stick of a
+  vault alone go), the empty sticks, the vault and place that ask first, the questions after a drop
+  (nearer a spend, sees the balance) and after partial descriptions, the menus (Add, Move, Copy, Take
+  off) and the Krux row for a 12- or 24-word English seed held here before the lock, a codex32 set's
+  warnings (a threshold of 1 stays refused); the board's state is held until the lock and a lock
+  leaves nothing of it. A press on a drawn chip, its x, its dots and its forms, and on a box, are the
+  board's presses (`Press::Board`).
+- **Open:** the board's drag (a chip carried across the boxes by the pointer, `board_down`, `board_move`,
+  `board_up` and `board_key`), the narrow column's Add sheet, the geometry of `main`'s board (the
+  organism draws one column of boxes), the names typed with a vault open, the marks that follow a
+  vault's stick, the sheet-waiting save without encryption, and a tour that reaches the board;
+  the plan's questions; the
   codex32 item; the item cards (the shown seed and SeedQR, the typed-back check of the words, the
   passphrase and the Seed XOR parts, the scan, Krux codes, the vault, seed files, sheets, public
   files, the descriptor, Sticks) and their done marks, which an item reads as not done until each

@@ -740,3 +740,74 @@ fn a_lock_leaves_nothing_of_the_board() {
     assert!(flow.view().is_none() && !flow.past_lock());
     assert!(!flow.holds().any());
 }
+
+/// What the plan stage draws of the board: each button's words and press, and the press of the
+/// × of each chip on the first place's paper.
+fn drawn_board(cx: &Ctx<'_>, flow: &BackUp) -> (Vec<(String, crate::Press)>, Vec<crate::Press>) {
+    use faraday_organisms::content::{Block, Organism};
+    use faraday_present::{FlowPress, ShowFlow};
+    let own = |p: &FlowPress<crate::Step, crate::Press>| match p {
+        FlowPress::Own(p) => Some(p.clone()),
+        _ => None,
+    };
+    faraday_app_test::with_show(|show| {
+        let blocks = flow.card(&cx.view, show).0;
+        let mut buttons = Vec::new();
+        let mut offs = Vec::new();
+        for b in &blocks {
+            if let Block::Part(Organism::Board(m)) = b {
+                for x in &m.buttons {
+                    if let Some(p) = own(&x.press) {
+                        buttons.push((x.label.as_str().to_owned(), p));
+                    }
+                }
+                if let Some(place) = m.places.first() {
+                    offs.extend(
+                        place
+                            .paper
+                            .chips
+                            .iter()
+                            .filter_map(|c| c.off.as_ref().and_then(own)),
+                    );
+                }
+            }
+        }
+        (buttons, offs)
+    })
+}
+
+/// Invariant: What the board draws is what a press takes: the read-only board draws Customize backup, and once opened the paper's seed chip draws a × that takes the seed off the paper.
+/// Regression: The board's drawn model carried no presses, so the screen showed a plan with no way to open or change it.
+/// Owner: app
+#[test]
+fn the_board_draws_the_buttons_and_chips_a_press_takes() {
+    let view = TestView::device();
+    let held = held("Spending", true, 0);
+    let cx = on(&view, &held);
+    let mut flow = begun(&cx);
+    let (buttons, offs) = drawn_board(&cx, &flow);
+    assert!(offs.is_empty());
+    let customize = buttons
+        .iter()
+        .find(|(label, _)| label == EN.board_customize)
+        .map(|(_, p)| p.clone());
+    let Some(customize) = customize else {
+        panic!("the read-only board draws no Customize backup");
+    };
+    assert!(
+        flow.refuses(&Own::from(customize.clone()), &cx.view)
+            .is_none()
+    );
+    let _ = flow.own(Own::from(customize), &cx);
+    assert!(flow.answers().custom);
+    let (buttons, offs) = drawn_board(&cx, &flow);
+    assert!(buttons.iter().all(|(label, _)| label != EN.board_customize));
+    let seed_off = crate::Press::Board(Box::new(BoardPress::Off(Zone::Paper(0), Thing::Seed(0))));
+    assert!(offs.contains(&seed_off));
+    let _ = flow.own(Own::from(seed_off), &cx);
+    assert!(
+        !at_place(&flow, 0)
+            .iter()
+            .any(|w| matches!(w, What::Written(c) if c.seed == 0))
+    );
+}

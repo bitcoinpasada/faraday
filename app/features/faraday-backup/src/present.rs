@@ -1,5 +1,5 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_organisms::content::{Block, Content};
+use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::{ButtonModel, Offered, RowModel, Shown, Style};
 use faraday_plan::Item;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow, refused};
@@ -146,14 +146,20 @@ impl ShowFlow for BackUp {
                     None => Offered::Yes(FlowPress::Own(Press::Checklist)),
                     Some(r) => Offered::Refused(FlowPress::Own(Press::Checklist), refused(&r)),
                 };
-                Content(vec![
-                    heading,
-                    Block::Buttons(vec![button(
-                        EN.plan_make_the_checklist,
-                        Style::Filled,
-                        offered,
-                    )]),
-                ])
+                let mut blocks = vec![heading];
+                // The board: the plan as it stands, drawn once the backup is begun.
+                if let Some(v) = self.view() {
+                    blocks.push(Block::Part(Organism::Board(crate::board::screen::model(
+                        v,
+                        self.board(),
+                    ))));
+                }
+                blocks.push(Block::Buttons(vec![button(
+                    EN.plan_make_the_checklist,
+                    Style::Filled,
+                    offered,
+                )]));
+                Content(blocks)
             }
             (Stage::Checklist, None) => {
                 let first = self
