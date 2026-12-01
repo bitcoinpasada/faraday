@@ -343,7 +343,7 @@ fn seed_in_words(c: &Compute, words: &str) -> bool {
 /// Costs a parse of the words in each list that holds half of them. The
 /// seed `words` hold (as [`faraday_intake::file_words`] gives them) and
 /// is read in, found as [`seed_in_words`] finds it.
-pub(crate) fn seed_mnemonic(c: &Compute, words: &str) -> Option<faraday_bip::bip39::Mnemonic> {
+pub fn seed_mnemonic(c: &Compute, words: &str) -> Option<faraday_bip::bip39::Mnemonic> {
     if let Some(m) = typed_mnemonic(Language::English, words) {
         return Some(m);
     }
@@ -519,7 +519,7 @@ pub fn classify(c: &Compute, name: &str, bytes: &[u8]) -> FileKind {
 /// Whether a file's whole text is one key of the two one-line forms: an extended private key (of
 /// any version) or a master seed in hex of a BIP-32 length. A hex file may be a hash, which is
 /// why a listed file loads only when it is opened.
-pub(crate) fn line_form(c: &Compute, text: &str) -> Option<LineForm> {
+pub fn line_form(c: &Compute, text: &str) -> Option<LineForm> {
     let t = text.trim();
     if t.is_empty() || t.split_whitespace().nth(1).is_some() {
         return None;
@@ -537,7 +537,7 @@ pub(crate) fn line_form(c: &Compute, text: &str) -> Option<LineForm> {
 
 /// The two forms read from one line of text.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum LineForm {
+pub enum LineForm {
     Xprv,
     HexSeed,
 }

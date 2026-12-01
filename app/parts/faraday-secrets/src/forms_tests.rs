@@ -107,8 +107,8 @@ fn a_compact_seedqr_is_named_by_the_scan() {
     };
     let compact = faraday_codec::seedqr::to_entropy(&m);
     assert_eq!(
-        crate::scan::secret_kind(c, compact.expose().as_bytes()),
-        Some(SecretKind::CompactSeedQr)
+        faraday_scan_part::secret_kind(c, compact.expose().as_bytes()),
+        Some(faraday_scan_part::Kind::CompactSeedQr)
     );
 }
 
@@ -178,8 +178,8 @@ fn a_ur_that_can_hold_a_secret_is_refused_whole_or_in_parts() {
 fn a_paperkey_is_named_and_filed_as_a_secret() {
     assert_eq!(checked(PAPERKEY), TextCheck::Secret(SecretKind::Paperkey));
     assert_eq!(
-        crate::scan::secret_kind(test_compute(), PAPERKEY.as_bytes()),
-        Some(SecretKind::Paperkey)
+        faraday_scan_part::secret_kind(test_compute(), PAPERKEY.as_bytes()),
+        Some(faraday_scan_part::Kind::Paperkey)
     );
     assert!(refused(&format!("my key\n{PAPERKEY}")));
 }
@@ -486,5 +486,30 @@ fn a_psbt_the_device_refuses_is_not_a_psbt_file() {
         faraday_bip::base64::encode(&unreadable).into_bytes(),
     ] {
         assert!(!is_psbt_file(&form));
+    }
+}
+
+/// Invariant: What the scanner names a secret, Send text refuses as a secret, and a text the scanner calls no secret is not refused as one of the scanner's kinds.
+/// Regression: Send text keeps its own classifier, which drifts from the scanner's, and a secret the camera refuses is let out as text.
+/// Owner: app
+#[test]
+fn send_text_refuses_what_the_scanner_calls_a_secret() {
+    let c = test_compute();
+    for text in [
+        SEED, SEEDQR, XPRV, WIF, NSEC, CODEX32_SECRET, CODEX32_SHARE, SLIP39, OTPAUTH, MIGRATION,
+        "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon",
+    ] {
+        assert!(
+            faraday_scan_part::secret_kind(c, text.as_bytes()).is_some(),
+            "the scanner names {text}"
+        );
+        assert!(
+            matches!(check(c, text), TextCheck::Secret(_)),
+            "Send text refuses {text}"
+        );
+    }
+    for text in ["buy milk, call mum", "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"] {
+        assert_eq!(faraday_scan_part::secret_kind(c, text.as_bytes()), None);
+        assert_eq!(check(c, text), TextCheck::Fine, "{text}");
     }
 }

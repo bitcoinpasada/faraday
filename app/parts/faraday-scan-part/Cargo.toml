@@ -16,7 +16,7 @@ faraday-crypto = { path = "../../../core/faraday-crypto" }
 faraday-forms = { path = "../../../core/faraday-forms" }
 faraday-keys = { path = "../../../core/faraday-keys" }
 faraday-text = { path = "../../../core/faraday-text" }
-faraday-secrets = { path = "../faraday-secrets" }
+faraday-psbt = { path = "../../../core/faraday-psbt" }
 
 [dev-dependencies]
 faraday-app-test = { path = "../../../tools/faraday-app-test" }

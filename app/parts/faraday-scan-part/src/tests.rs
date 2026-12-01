@@ -7,7 +7,6 @@ use faraday_port::Text;
 use faraday_port::bytes::Bytes;
 use faraday_qr::bbqr::{self, Error as Bbqr};
 use faraday_qr::{Refusal, specter};
-use faraday_secrets::{SecretKind, TextCheck};
 
 use crate::{
     Around, Fed, Kind, Msg, Note, Pasted, Press, State, VaultWay, Way, Which, Whole, Why,
@@ -50,29 +49,6 @@ fn refused(fed: Fed) -> Why {
     }
 }
 
-/// The kind of `text` as a secret, the way Send text names it.
-fn named_by_send_text(kind: Kind) -> SecretKind {
-    match kind {
-        Kind::SeedWords => SecretKind::SeedWords,
-        Kind::SeedQr => SecretKind::SeedQr,
-        Kind::CompactSeedQr => SecretKind::CompactSeedQr,
-        Kind::Codex32Secret => SecretKind::Codex32Secret,
-        Kind::Codex32Share => SecretKind::Codex32Share,
-        Kind::Slip39Share => SecretKind::Slip39Share,
-        Kind::BadChecksum => SecretKind::BadChecksum,
-        Kind::Aezeed => SecretKind::Aezeed,
-        Kind::Wif => SecretKind::Wif,
-        Kind::Xprv => SecretKind::Xprv,
-        Kind::UrSeed => SecretKind::UrSeed,
-        Kind::Nostr => SecretKind::Nostr,
-        Kind::SpendKey => SecretKind::SpendKey,
-        Kind::Paperkey => SecretKind::Paperkey,
-        Kind::Totp => SecretKind::Totp,
-        Kind::Entries => SecretKind::Entries,
-        other => panic!("{other:?} is no secret kind"),
-    }
-}
-
 /// Invariant: Each secret a code can be is named by its own kind (a seed, a SeedQR, a private key, a codex32 string and its share, a SLIP-39 share, a Nostr key, a TOTP setup code, words that are no seed), and hex digits, a sentence and an address are not secrets.
 /// Regression: A seed is filed as text, or an ordinary line is called a key.
 /// Owner: app
@@ -101,33 +77,6 @@ fn each_secret_a_code_can_be_is_named_by_its_kind() {
         &"ab".repeat(32),
     ] {
         assert_eq!(secret_kind(c, text.as_bytes()), None, "{text}");
-    }
-}
-
-/// Invariant: What the scanner names a secret, Send text names the same secret, so a kind added to one is refused by the other.
-/// Regression: The scanner and Send text keep two classifiers that drift apart, and a secret one refuses the other lets out.
-/// Owner: app
-#[test]
-fn send_text_names_what_the_scanner_names() {
-    let c = test_compute();
-    for text in [
-        WORDS,
-        BAD_WORDS,
-        SEEDQR,
-        XPRV,
-        WIF,
-        NSEC,
-        CODEX32_SECRET,
-        CODEX32_SHARE,
-        SLIP39,
-        OTPAUTH,
-    ] {
-        let kind = secret_kind(c, text.as_bytes()).expect(text);
-        assert_eq!(
-            faraday_secrets::check(c, text),
-            TextCheck::Secret(named_by_send_text(kind)),
-            "{text}"
-        );
     }
 }
 

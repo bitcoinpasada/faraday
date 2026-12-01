@@ -15,15 +15,21 @@
 )]
 
 mod card;
+mod files;
+mod key_file;
 mod kind;
 mod parts;
 mod public;
 mod secret;
+mod share;
 mod state;
 #[cfg(test)]
 mod tests;
 mod update;
+mod words;
 
+pub use files::{LineForm, TEXT_MAX, classify, line_form};
+pub use key_file::{read_key, read_keys};
 pub use card::{Around, Card, Fact, Gone, VaultWay, Way};
 pub use kind::{Kind, Piece, Route, asked};
 pub use parts::{Progress, Which};

@@ -17,6 +17,7 @@ faraday-qr = { path = "../../../core/faraday-qr" }
 faraday-text = { path = "../../../core/faraday-text" }
 faraday-crypto = { path = "../../../core/faraday-crypto" }
 faraday-psbt = { path = "../../../core/faraday-psbt" }
+faraday-scan-part = { path = "../faraday-scan-part" }
 faraday-vault = { path = "../../../core/faraday-vault" }
 
 [dev-dependencies]
