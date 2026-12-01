@@ -1,7 +1,10 @@
 //! Backing up a key: what a flow keeps across a lock and what a receipt keeps of a write. Both
 //! are read back from a stick or from the carry, so every malformed input is refused.
 
+use faraday_app_test::{TestView, seen};
+use faraday_bip::policy::WalletId;
 use faraday_kernel::{AtLock, Carried, StepFlow};
+use faraday_port::storage::Carry;
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::StickMake;
 use faraday_text::Text;
@@ -11,6 +14,7 @@ use crate::flow_tests::{reading, writing};
 use crate::kept::{self, KEPT, Kept};
 use crate::kind::{Kind, Step};
 use crate::receipt::{Receipt, ReceiptFile};
+use crate::wallet::{Again, ReadBack, SeedKept, WalletPart};
 use crate::sticks::{Bound, Confirm, Pick, Sealed, Subject, Written};
 
 fn t(s: &str) -> Text {
@@ -304,16 +308,193 @@ fn no_malformed_state_panics() {
     let _ = kept::decode(&bad);
 }
 
-/// Invariant: A flow of the wallet kind and a wallet or restore line are refused here: the wallet part is another crate's.
-/// Regression: A wallet flow is read without its wallet part and the gate opens with no keys.
+/// A wallet's backup made and half written: its part holds every kind of line.
+fn wallet_made() -> BackupFlow {
+    let mut f = made();
+    f.kind = Kind::Wallet;
+    f.setup = true;
+    let mut w = WalletPart::blank();
+    w.checksum = Some(t("qwer1234"));
+    w.id = Some(WalletId::from_hex(&"ab".repeat(32)).expect("hex").to_hex());
+    w.name = t("Savings");
+    w.held = vec![t("0a1b2c3d"), t("4e5f6a7b")];
+    w.base = vec![t("0a1b2c3d")];
+    w.sealed = vec![(0, vec![0, 1])];
+    w.before = vec![([5; 32], vec![t("k0a1b2c3d"), t("p4e5f6a7b")])];
+    w.others = vec![([6; 32], vec![t("0a1b2c3d")])];
+    w.pieces = true;
+    w.shape.m = 2;
+    w.shape.keys = 3;
+    w.shape.splits = true;
+    w.shape.vaults = 2;
+    w.shape.seed_alone_fails = true;
+    w.shape.seeds = vec![
+        SeedKept {
+            name: t("0a1b2c3d"),
+            here: true,
+            passphrase: false,
+            shares: false,
+        },
+        SeedKept {
+            name: t("4e5f6a7b"),
+            here: false,
+            passphrase: true,
+            shares: true,
+        },
+    ];
+    w.readback = vec![
+        (t("wallet.png"), ReadBack::Codes([7; 32])),
+        (t("seed.png"), ReadBack::Seed(t("0a1b2c3d"))),
+        (t("codex.png"), ReadBack::Codex32(t("0a1b2c3d"), b'c')),
+    ];
+    w.again = Some(Again {
+        restore: true,
+        kind: 9,
+        m: 2,
+        n: 3,
+        backup: 2,
+    });
+    f.wallet = Some(w);
+    f
+}
+
+/// Invariant: A wallet's backup that is made and not yet written is carried across a lock with everything its steps rest on, in the lines `main` kept, and the person finishes it after unlocking; what is carried names no word, key or file.
+/// Regression: The wallet part is left out of the carry (a lock drops the wallet's flow, or reads it back as a GPG key's with no seeds and no held keys), so a made wallet is left with no way to write its sticks.
 /// Owner: app
 #[test]
-fn the_wallet_and_restore_lines_are_not_read() {
-    let good = text_of(&[&made()]);
-    for extra in ["wallet\tc\tn\t\n", "wid\t00\n", "restore\t00\n"] {
-        let (flows, dropped) = read(&format!("{good}{extra}"));
-        assert_eq!((flows.len(), dropped), (0, 1), "{extra}");
+fn a_wallet_backup_made_and_unwritten_is_carried_and_finished_after_the_lock() {
+    let mut f = wallet_made();
+    f.live.wish = Some(Bytes::new(b"ms10secretwish".to_vec()));
+    let before = text_of(&[&f]);
+    let mut carried = Carried::empty();
+    StepFlow::carry(&mut f, &mut carried);
+    let kept: Kept = carried.take(KEPT).expect("the flow is carried");
+    let (g, dropped) = kept.flow();
+    let mut g = g.expect("it reads back");
+    assert_eq!(dropped, 0);
+    assert!(g.kind.is_wallet() && g.made && g.waiting() && g.setup);
+    let w = g.wallet.as_ref().expect("the wallet part is read");
+    let was = wallet_made();
+    let want = was.wallet.as_ref().expect("part");
+    assert_eq!(w.checksum, want.checksum);
+    assert_eq!((&w.id, &w.name, &w.held), (&want.id, &want.name, &want.held));
+    assert_eq!((&w.base, &w.sealed), (&want.base, &want.sealed));
+    assert_eq!((&w.before, &w.others), (&want.before, &want.others));
+    assert!(w.shape == want.shape);
+    assert!(w.pieces && w.readback == want.readback && w.again == want.again);
+    assert_eq!(w.answers(), want.answers());
+    // Nothing is lost or added by a second lock.
+    assert_eq!(text_of(&[&g]), before);
+    // The rest is written after the unlock.
+    g.slots[1].written = Some(Written {
+        stick: t(""),
+        label: t("STICK B"),
+        serial: None,
+        time: Some(100),
+        files: vec![(t("b.asc"), [5; 32])],
+    });
+    assert!(!g.waiting());
+    let body = before;
+    assert!(!body.contains("ms10secretwish"));
+}
+
+/// Invariant: Every flow in progress is carried, not only the one on screen: after the lock the one that was shown is shown and each other comes back beside it, in the step it was at.
+/// Regression: Only the shown flow is carried or read, so a second backup started before the lock is gone after it and its made key waits for nothing.
+/// Owner: app
+#[test]
+fn every_backup_in_progress_is_carried_across_a_lock() {
+    let mut shown = made();
+    shown.beside = vec![wallet_made()];
+    let mut carried = Carried::empty();
+    StepFlow::carry(&mut shown, &mut carried);
+    let kept: Kept = carried.take(KEPT).expect("carried");
+    let (g, dropped) = kept.flow();
+    let mut g = g.expect("reads");
+    assert_eq!((g.kind, g.step, g.beside.len(), dropped), (Kind::Gpg, Step::Write, 1, 0));
+    assert!(g.on_screen && !g.beside[0].on_screen);
+    assert!(g.beside[0].kind.is_wallet() && g.beside[0].waiting());
+    // A second lock carries both again.
+    let mut carried = Carried::empty();
+    StepFlow::carry(&mut g, &mut carried);
+    let kept: Kept = carried.take(KEPT).expect("carried again");
+    let (h, _) = kept.flow();
+    assert_eq!(h.expect("reads").beside.len(), 1);
+}
+
+fn carry_of(body: &str) -> Carried {
+    Carried::from_carry(
+        Carry {
+            inbox: Vec::new(),
+            outbox: Vec::new(),
+            kept: vec![(t(KEPT_NAME), Bytes::new(body.as_bytes().to_vec()))],
+        },
+        false,
+    )
+}
+
+const KEPT_NAME: &str = "backup_flow.kept";
+
+/// Invariant: A kept backup that cannot be read is dropped alone, the others are kept, and the person is told once ("a kept backup did not read and was dropped"), however many were dropped.
+/// Regression: One bad flow takes the good ones with it, or each dropped flow raises its own notice, or none does and a backup is gone unsaid.
+/// Owner: app
+#[test]
+fn a_backup_that_cannot_be_carried_is_named_in_one_notice() {
+    let bad = "flow\tgpg\t0\t0\t0\t\t\t0\nplan\tnot a number\t\t0\t0\tp\n";
+    let good = text_of(&[&made(), &wallet_made()]);
+    let v = TestView::device();
+    let cx = v.ctx();
+    let (f, fx) = <BackupFlow as StepFlow>::start(&mut carry_of(&format!("{good}{bad}{bad}")), &cx);
+    assert_eq!((f.beside.len(), f.step), (1, Step::Write));
+    assert_eq!(seen(fx).notes.len(), 1);
+    let (_, fx) = <BackupFlow as StepFlow>::start(&mut carry_of(&good), &cx);
+    assert!(seen(fx).notes.is_empty());
+}
+
+/// Invariant: An entry that cannot be read (another version, or not text) starts the flow as if there were none, and no entry is left to a later start (R22).
+/// Regression: A state of another version is half read into a flow that is not the person's, or a start with nothing carried is told a backup was dropped.
+/// Owner: app
+#[test]
+fn an_entry_that_cannot_be_read_starts_a_fresh_flow() {
+    let v = TestView::device();
+    let cx = v.ctx();
+    for body in [&format!("version\t2\nflow\tgpg\t{}\t1\t0\tab12\tAlice\t1\n", Step::Make.n()), "\u{1}"] {
+        let mut carried = carry_of(body);
+        let (f, fx) = <BackupFlow as StepFlow>::start(&mut carried, &cx);
+        assert!(!f.begun() && f.kind == Kind::Gpg && f.beside.is_empty());
+        assert!(seen(fx).notes.is_empty());
+        let none: Option<Kept> = carried.take(KEPT);
+        assert!(none.is_none());
     }
+}
+
+/// Invariant: A wallet flow is read only with a wallet part that reads: a wallet kind with none, a made one that does not name its wallet, and a wallet line that does not read or names what `main` refused (a kind number nothing writes, a wallet id that is not 64 hex digits, answers that do not read against the shape) drop the flow whole.
+/// Regression: A wallet flow is read without its part, or a damaged wallet line is read as a default, so the keys that wait for their backup are held by nothing or the plan is drawn from other answers.
+/// Owner: app
+#[test]
+fn a_wallet_flow_is_read_only_with_a_wallet_part_that_reads() {
+    let good = text_of(&[&wallet_made()]);
+    assert_eq!(read(&good).1, 0);
+    let without: String = good
+        .lines()
+        .filter(|l| !l.starts_with('w') || l.starts_with("wrote") || l.starts_with("wfile"))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    let (flows, dropped) = read(&without);
+    assert_eq!((flows.len(), dropped), (0, 1), "no part");
+    let unnamed = good.replace("wallet\tqwer1234", "wallet\t");
+    assert_eq!(read(&unnamed).1, 1, "made and unnamed");
+    for (from, to) in [
+        ("wagain\t1\t9", "wagain\t1\t8"),
+        ("wagain\t1\t9\t2\t3\t2", "wagain\t1\t9\t2\t3\t3"),
+        ("wid\t", "wid\tzz"),
+        ("wans\t", "wans\tnot an answer\t"),
+    ] {
+        assert!(good.contains(from), "{from}");
+        assert_eq!(read(&good.replacen(from, to, 1)).1, 1, "{to}");
+    }
+    let (flows, _) = read(&good.replace("wagain\t1\t9", "wagain\t1\t10"));
+    assert_eq!(flows.len(), 1, "the kind folded into Single key is read");
+    assert_eq!(read(&format!("{good}restore\t00\n")).1, 1, "a restore line spoils its flow");
 }
 
 /// Invariant: A lock carries the flow on the card it resumes at, and a vault file read, a plain file waiting to be written and the codex32 wish are not in what is carried; the wipe after the carry leaves none of them.
