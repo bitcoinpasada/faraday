@@ -313,3 +313,68 @@ fn paste_asks_the_clipboard_and_takes_only_its_own_answer() {
     let late = Msg::Pasted(ticket, Ok(SecretText::of(WORDS)));
     assert!(send(&mut s, &demo, late).is_empty());
 }
+
+fn long_text() -> faraday_text::Text {
+    faraday_text::Text::of(&"wsh(sortedmulti(2,[73c5da0a/48h/0h/0h/2h]xpub661MyMwAqRbcFtXgS5sYJABqqG9YLmC4Q1Rdap9gSE8NqtwybGhePY2gZ29ESFjqJoCu1Rupje8YtGqsefD265TMg7usUDFdp6W1EGMcet8)) ".repeat(20))
+}
+
+fn shown(title: &str, text: faraday_text::Text, secret: bool) -> crate::QrShow {
+    crate::QrShow {
+        title: faraday_text::Text::of(title),
+        source: faraday_qr::send::Source::Text(text),
+        secret,
+        caution: None,
+        whole: None,
+        one_code: false,
+    }
+}
+
+/// Invariant: A long text is shown as codes in turn, each up for the pace the settings keep; choosing the pace puts the frames on that pace and asks the settings to keep it; a larger part size makes fewer frames; numbered parts are offered for text and a secret's view offers no format.
+/// Regression: The animation stays on its first code, a pace chosen is lost, or a secret's view offers a format that shows it in the clear.
+/// Owner: app
+#[test]
+fn a_long_text_is_shown_in_turn_at_the_pace_chosen() {
+    let view = TestView::device().with_selftest_passed().with_now(10_000);
+    let mut s = started(&view);
+    let cx = view.ctx();
+    let _ = <Scan as Feature>::update(&mut s, Msg::Show(shown("Descriptor", long_text(), false)), &cx);
+    let q = s.qr().expect("the view is on show");
+    let n = q.count();
+    assert!(n > 1);
+    // The settings' pace is 500 ms: the second code is up from 500 ms on.
+    assert_eq!(q.frame_at(10_000), 0);
+    assert_eq!(q.frame_at(10_499), 0);
+    assert_eq!(q.frame_at(10_500), 1);
+    assert_eq!(q.formats().len(), 3);
+    // The 5 a second pace is 200 ms a frame, and the settings are asked to keep it.
+    let fx = seen(<Scan as Feature>::update(&mut s, Msg::Press(Press::QrSpeed(2)), &cx));
+    assert_eq!(fx.changes.len(), 1);
+    assert_eq!(s.qr().map(|q| q.frame_at(10_200)), Some(1));
+    // A larger part size makes fewer frames.
+    let _ = send(&mut s, &view, Msg::Press(Press::QrPart(2)));
+    assert!(s.qr().is_some_and(|q| q.count() < n));
+    // A secret's view is UR alone.
+    let _ = <Scan as Feature>::update(&mut s, Msg::Show(shown("Key", long_text(), true)), &cx);
+    assert!(s.qr().is_some_and(|q| q.formats().is_empty()));
+}
+
+/// Invariant: A secret's code goes off the screen with the idle warning and with a lock; a public one stays through the warning and goes with a lock; Done puts it away.
+/// Regression: A secret's code stays on the screen after the idle warning hid secrets, or after a lock.
+/// Owner: app
+#[test]
+fn a_secrets_code_goes_with_the_idle_warning_and_every_code_with_a_lock() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut s = started(&view);
+    let _ = <Scan as Feature>::update(&mut s, Msg::Show(shown("Key", long_text(), true)), &cx);
+    s.hide();
+    assert!(s.qr().is_none());
+    let _ = <Scan as Feature>::update(&mut s, Msg::Show(shown("Key", long_text(), false)), &cx);
+    s.hide();
+    assert!(s.qr().is_some());
+    s.at_lock();
+    assert!(s.qr().is_none());
+    let _ = <Scan as Feature>::update(&mut s, Msg::Show(shown("Key", long_text(), false)), &cx);
+    let _ = send(&mut s, &view, Msg::Press(Press::QrDone));
+    assert!(s.qr().is_none());
+}

@@ -8,6 +8,29 @@ use crate::Press;
 pub enum Model<'s> {
     Closed,
     Scan(Sheet<'s>),
+    Qr(QrSheet<'s>),
+}
+
+/// One choice of the Qr sheet: its words, whether it is the one made, and its press.
+pub struct Chip {
+    pub(crate) label: &'static str,
+    pub(crate) on: bool,
+    pub(crate) press: Press,
+}
+
+/// The Qr sheet: the title, what the codes are, the code on show now and the choices.
+pub struct QrSheet<'s> {
+    pub(crate) title: &'s Text,
+    /// What the codes are, with the frame count when there are several.
+    pub(crate) subtitle: Text,
+    pub(crate) caution: Option<&'s Text>,
+    /// Whether scanning it is safe, said beside the code itself.
+    pub(crate) secret: bool,
+    pub(crate) code: Option<&'s faraday_codec::qr::QrMatrix>,
+    pub(crate) whole: Option<&'s Text>,
+    /// Format, part size and speed, each a row, none where there is no choice.
+    pub(crate) rows: Vec<Vec<Chip>>,
+    pub(crate) done: Foot,
 }
 
 /// The scan sheet: its title for what was asked, the picture's line and bar, or the read card in

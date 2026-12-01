@@ -3,11 +3,18 @@ use faraday_port::AskId;
 use faraday_port::bytes::Bytes;
 use faraday_scan_part::{Gone, Kind};
 use faraday_present::Pressed;
+
+use crate::QrShow;
 use faraday_text::secret::SecretText;
 
 #[derive(Message)]
 pub enum Msg {
     Press(Press),
+    /// A parent asks for a thing to be shown as a QR code. Withheld: it may be a secret.
+    #[withheld]
+    Show(QrShow),
+    /// The pace chosen on the Qr sheet is kept in the settings.
+    Saved,
     /// A parent asks for a scan of this kind: the camera comes on.
     Ask(ScanFor),
     /// The text the camera's decoder read: it goes to the parent, and the camera goes off.
@@ -71,6 +78,14 @@ pub enum Press {
     Again,
     /// Cancel or Done: the scan ends and the camera goes off.
     Cancel,
+    /// A QR view's format, as the nth of the formats offered.
+    QrFormat(usize),
+    /// A QR view's part size, as the nth of the sizes.
+    QrPart(usize),
+    /// A QR view's pace, as the nth of the paces.
+    QrSpeed(usize),
+    /// The QR view is put away.
+    QrDone,
     /// Paste: the clipboard's text is read as a code (where the shell has a clipboard).
     Paste,
 }

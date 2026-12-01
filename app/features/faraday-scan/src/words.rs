@@ -101,18 +101,23 @@ fn refusal(r: Refusal, s: &'static Strings) -> Text {
         Refusal::Numbered(Fault::TooLarge) => Text::of(s.scan_refused_numbered_large),
         Refusal::BbqrText => Text::of(s.scan_refused_bbqr_text),
         Refusal::BbqrJson => Text::of(s.scan_refused_bbqr_json),
-        Refusal::Envelope(e) => Text::of(match e {
-            envelope::Error::Size => s.envelope_size,
-            envelope::Error::Kind => s.envelope_kind,
-            envelope::Error::Name => s.envelope_name,
-            envelope::Error::TooLarge => s.envelope_too_large,
-            envelope::Error::NotEnvelope => s.envelope_not,
-            envelope::Error::NoName => s.envelope_no_name,
-            envelope::Error::NoKind => s.envelope_no_kind,
-            envelope::Error::NoData => s.envelope_no_data,
-            envelope::Error::NotBase64 => s.envelope_not_base64,
-            envelope::Error::Mismatch => s.envelope_mismatch,
-        }),
+        Refusal::Envelope(e) => Text::of(envelope_words(e, s)),
+    }
+}
+
+/// Why a Faraday file envelope was refused, scanned or to be sent.
+pub(crate) fn envelope_words(e: envelope::Error, s: &'static Strings) -> &'static str {
+    match e {
+        envelope::Error::Size => s.envelope_size,
+        envelope::Error::Kind => s.envelope_kind,
+        envelope::Error::Name => s.envelope_name,
+        envelope::Error::TooLarge => s.envelope_too_large,
+        envelope::Error::NotEnvelope => s.envelope_not,
+        envelope::Error::NoName => s.envelope_no_name,
+        envelope::Error::NoKind => s.envelope_no_kind,
+        envelope::Error::NoData => s.envelope_no_data,
+        envelope::Error::NotBase64 => s.envelope_not_base64,
+        envelope::Error::Mismatch => s.envelope_mismatch,
     }
 }
 
@@ -216,5 +221,38 @@ pub fn fact(fact: &Fact, s: &'static Strings) -> Text {
     match fact {
         Fact::Share { index, id, needed } => Text::fill(s.read_share_fact, &[index, id, needed]),
         Fact::Account(line) => line.clone(),
+    }
+}
+
+/// The line under a QR view's title: what the codes are.
+pub fn made(made: faraday_qr::send::Made, s: &'static Strings) -> Text {
+    use faraday_qr::send::Made;
+    let n = |k: usize| Text::num(k as u64);
+    let letter = |t: char| faraday_text::text!("{t}");
+    let what = |file: bool| if file { s.of_file_ur_bytes } else { "ur:bytes" };
+    match made {
+        Made::UrPsbtOne => Text::of(s.of_ur_crypto_psbt_one),
+        Made::UrPsbtFrames(k) => Text::fill(s.of_ur_crypto_psbt_frames, &[&n(k)]),
+        Made::TextOne => Text::of(s.of_text_one_code),
+        Made::KeyOne => Text::of(s.of_key_one_code),
+        Made::UrAccount => Text::of(s.of_ur_crypto_account),
+        Made::UrBytesOne { file } => Text::fill(s.ur_bytes_frames_one, &[what(file)]),
+        Made::UrBytesFrames { file, frames } => {
+            Text::fill(s.ur_bytes_frames_frames, &[what(file), &n(frames)])
+        }
+        Made::BbqrOne(t) => Text::fill(s.bbqr_frames_bbqr_one, &[&letter(t)]),
+        Made::BbqrFrames(t, k) => Text::fill(s.bbqr_frames_bbqr_frames, &[&letter(t), &n(k)]),
+        Made::PartsOne => Text::of(s.parts_frames_text_one),
+        Made::PartsNumbered(k) => Text::fill(s.parts_frames_numbered, &[&n(k)]),
+    }
+}
+
+/// Why the sender made no codes, as the sheet says it.
+pub(crate) fn cannot(e: faraday_qr::send::Error, s: &'static Strings) -> &'static str {
+    use faraday_qr::send::Error;
+    match e {
+        Error::TooLargeForBbqr => s.bbqr_frames_too_large,
+        Error::Envelope(e) => envelope_words(e, s),
+        Error::Code => s.qr_send_code_failed,
     }
 }

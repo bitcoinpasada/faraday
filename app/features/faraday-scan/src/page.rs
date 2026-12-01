@@ -4,11 +4,11 @@
 
 use faraday_organisms::content::{self, Block, Content};
 use faraday_organisms::viewfinder::{self, ViewfinderModel};
-use faraday_organisms::{BODY_M, ButtonModel, FlowText, Icon, Shown, Style, Ui};
+use faraday_organisms::{BODY_M, ButtonModel, FlowText, Icon, QrModel, Shown, Style, Ui};
 use faraday_templates::menu_page::page_span;
 use faraday_templates::screen::page_room;
 
-use crate::model::{CardView, Foot, Sheet};
+use crate::model::{CardView, Foot, QrSheet, Sheet};
 use crate::{Model, Press, Scan};
 
 /// The picture's height for its width.
@@ -98,6 +98,57 @@ fn sheet(s: &Sheet<'_>, ui: &mut Ui<'_, Press>) {
     content::draw(&foot, ui, (x, y, w));
 }
 
+/// The Qr sheet: its title, what the codes are, a caution, whether scanning is safe, the code
+/// itself, the text it holds whole and the choices.
+fn qr_sheet(s: &QrSheet<'_>, ui: &mut Ui<'_, Press>) {
+    let (cw, _) = page_room(ui);
+    let (x, w) = page_span(ui.compact, 0.0, cw);
+    let mut blocks = vec![
+        Block::Headline(Shown::plain(s.title)),
+        Block::Fact {
+            label: Shown::plain(""),
+            value: Shown::plain(&s.subtitle),
+            mono: false,
+        },
+    ];
+    if let Some(c) = s.caution {
+        blocks.push(para(Shown::plain(c)));
+    }
+    blocks.push(para(Shown::plain(if s.secret {
+        faraday_strings::EN.qr_secret_whoever_scans
+    } else {
+        faraday_strings::EN.qr_public_safe_to_scan
+    })));
+    if let Some(code) = s.code {
+        blocks.push(Block::Code(QrModel {
+            code,
+            caption: Shown::plain(""),
+        }));
+    }
+    if let Some(whole) = s.whole {
+        blocks.push(Block::Fact {
+            label: Shown::plain(""),
+            value: Shown::plain(whole),
+            mono: true,
+        });
+    }
+    for row in &s.rows {
+        blocks.push(Block::Buttons(
+            row.iter()
+                .map(|c| ButtonModel {
+                    label: Shown::plain(c.label),
+                    style: Style::Outlined,
+                    offered: faraday_organisms::Offered::Yes(c.press.clone()),
+                    chosen: c.on,
+                    icon: None,
+                })
+                .collect(),
+        ));
+    }
+    blocks.push(buttons(core::slice::from_ref(&s.done)));
+    content::draw(&Content(blocks), ui, (x, 0.0, w));
+}
+
 impl faraday_present::Page for Scan {
     type Press = Press;
 
@@ -105,6 +156,7 @@ impl faraday_present::Page for Scan {
         match model {
             Model::Closed => {}
             Model::Scan(s) => sheet(s, ui),
+            Model::Qr(s) => qr_sheet(s, ui),
         }
     }
 }

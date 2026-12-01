@@ -1,3 +1,4 @@
+use faraday_kernel::settings::{Choice, Set};
 use faraday_kernel::{Carried, Ctx, Effects, Facts, Feature, Notice, Public, ScanFor, View};
 use faraday_port::ask::Clipboard;
 use faraday_port::bytes::Bytes;
@@ -27,14 +28,52 @@ fn paste(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     Effects::none().ask(Clipboard, ticket, Msg::Pasted)
 }
 
+/// A press on the Qr sheet: the view changes, or is put away. `None` for a press of the scan
+/// sheet. A press with no view on show does nothing.
+fn qr_pressed(state: &mut State, press: &Press, cx: &Ctx<'_>) -> Option<Effects<Msg, Out>> {
+    let remade = |r: Result<(), faraday_qr::send::Error>| match r {
+        Ok(()) => Effects::none(),
+        Err(e) => Effects::none().note(Said::Cannot(crate::words::cannot(e, &faraday_strings::EN))),
+    };
+    Some(match press {
+        Press::QrFormat(i) => remade(state.qr.as_mut().map_or(Ok(()), |q| q.format(cx, *i))),
+        Press::QrPart(i) => remade(state.qr.as_mut().map_or(Ok(()), |q| q.part_size(cx, *i))),
+        Press::QrSpeed(i) => {
+            let ms = state
+                .qr
+                .as_mut()
+                .and_then(|q| q.speed(*i, cx.view.clock.now_ms));
+            match ms {
+                Some(ms) => Effects::none().change(Set(Choice::QrFrame(ms)), (), |(), _| {
+                    Msg::Saved
+                }),
+                None => Effects::none(),
+            }
+        }
+        Press::QrDone => {
+            state.qr = None;
+            Effects::none()
+        }
+        Press::Eye | Press::Go(_) | Press::Again | Press::Cancel | Press::Paste => return None,
+    })
+}
+
 /// One press on the sheet. The part decides the eye, a way over and Scan again; what the part
 /// gives up (a way taken, a scan to begin again) leaves here.
 fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    if let Some(fx) = qr_pressed(state, &press, cx) {
+        return fx;
+    }
     let own = match press {
         Press::Eye => Some(faraday_scan_part::Press::Eye),
         Press::Go(i) => Some(faraday_scan_part::Press::Go(i)),
         Press::Again => Some(faraday_scan_part::Press::Again),
-        Press::Cancel | Press::Paste => None,
+        Press::Cancel
+        | Press::Paste
+        | Press::QrFormat(_)
+        | Press::QrPart(_)
+        | Press::QrSpeed(_)
+        | Press::QrDone => None,
     };
     if press == Press::Paste {
         return paste(state, cx);
@@ -57,6 +96,13 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         return Effects::none().out(Out::Camera(true));
     }
     Effects::none()
+}
+
+/// What a note tells the person.
+#[derive(Public)]
+pub enum Said {
+    /// The sender made no codes of it: why, in words.
+    Cannot(&'static str),
 }
 
 /// Why a message is refused before `update` sees it.
@@ -116,6 +162,14 @@ impl Feature for Scan {
                 }
                 Effects::none()
             }
+            Msg::Show(show) => match crate::QrView::open(cx, show) {
+                Ok(view) => {
+                    state.qr = Some(view);
+                    Effects::none()
+                }
+                Err(e) => Effects::none().note(Said::Cannot(crate::words::cannot(e, &faraday_strings::EN))),
+            },
+            Msg::Saved => Effects::none(),
             Msg::Press(press) => pressed(state, press, cx),
             Msg::Pasted(ticket, answer) => {
                 // A late answer, or one of a scan that has ended, is dropped.
@@ -145,7 +199,13 @@ impl Feature for Scan {
             Press::Again => {
                 (state.part.card().is_some() && stick_in(facts)).then_some(Refusal::StickIn)
             }
-            Press::Eye | Press::Cancel | Press::Paste => None,
+            Press::Eye
+            | Press::Cancel
+            | Press::Paste
+            | Press::QrFormat(_)
+            | Press::QrPart(_)
+            | Press::QrSpeed(_)
+            | Press::QrDone => None,
         }
     }
 }

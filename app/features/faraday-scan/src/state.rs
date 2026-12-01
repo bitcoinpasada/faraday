@@ -10,6 +10,8 @@ pub struct State {
     /// The camera stream the scan reads, once the camera's answer named it: a code of another
     /// stream, or one after the scan ended, is a late answer and is dropped.
     pub(crate) stream: Option<AskId>,
+    /// The Qr sheet's view, while one is on show.
+    pub(crate) qr: Option<crate::QrView>,
     /// The clipboard's answer, while Paste waits for one.
     pub(crate) pasting: Waiting,
 }
@@ -20,6 +22,7 @@ impl State {
             part: faraday_scan_part::State::new(),
             ask: None,
             stream: None,
+            qr: None,
             pasting: Waiting::default(),
         }
     }
@@ -33,6 +36,11 @@ impl State {
     /// what the camera reads.
     pub fn pastes(&self) -> bool {
         self.ask.is_some_and(|ask| ask != ScanFor::Text)
+    }
+
+    /// The Qr sheet's view, when one is on show.
+    pub fn qr(&self) -> Option<&crate::QrView> {
+        self.qr.as_ref()
     }
 
     /// Whether a scan is open.
@@ -58,9 +66,14 @@ impl AtLock for State {
 
     fn hide(&mut self) {
         self.part.hide();
+        // A secret's code on show is a secret on the screen: it goes with the idle warning.
+        if self.qr.as_ref().is_some_and(|q| q.secret()) {
+            self.qr = None;
+        }
     }
 
     fn at_lock(&mut self) {
+        self.qr = None;
         self.end();
     }
 }

@@ -1,12 +1,13 @@
 use faraday_kernel::{Facts, Line, Refused, ScanFor, Show, View, Worded};
-use faraday_organisms::Style;
+use faraday_organisms::{Offered, Style};
+use faraday_qr::send::Format;
 use faraday_present::{Present, offer};
 use faraday_scan_part::{Card, Way};
 use faraday_strings::EN;
 use faraday_text::Text;
 
-use crate::model::{CardView, Foot, Sheet};
-use crate::{Model, Msg, Press, Refusal, Scan, State, label, way};
+use crate::model::{CardView, Chip, Foot, QrSheet, Sheet};
+use crate::{Model, Msg, Press, QrView, Refusal, Said, Scan, State, label, way};
 
 impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Line {
@@ -58,10 +59,76 @@ fn ways(state: &State, view: &View<'_>, card: &Card) -> Vec<Foot> {
         .collect()
 }
 
+/// The Qr sheet of the view on show: the frame its turn has come to, and the choices.
+fn qr_sheet<'s>(q: &'s QrView, view: &View<'s>) -> QrSheet<'s> {
+    let chip = |label, on, press| Chip { label, on, press };
+    let mut rows = Vec::new();
+    let formats = q.formats();
+    if !formats.is_empty() {
+        rows.push(
+            formats
+                .iter()
+                .enumerate()
+                .map(|(i, f)| {
+                    let label = match f {
+                        Format::Ur => EN.qr_ur,
+                        Format::Bbqr => EN.qr_bbqr,
+                        Format::Parts => EN.qr_parts,
+                    };
+                    chip(label, *f == q.format_now(), Press::QrFormat(i))
+                })
+                .collect(),
+        );
+    }
+    if !q.one_code() && q.count() > 1 {
+        rows.push(
+            [EN.qr_small, EN.qr_medium, EN.qr_large]
+                .into_iter()
+                .enumerate()
+                .map(|(i, l)| chip(l, i == q.part_now(), Press::QrPart(i)))
+                .collect(),
+        );
+        rows.push(
+            [EN.qr_speed_2, EN.qr_speed_3, EN.qr_speed_5]
+                .into_iter()
+                .enumerate()
+                .map(|(i, l)| chip(l, i == q.speed_now(), Press::QrSpeed(i)))
+                .collect(),
+        );
+    }
+    let at = q.frame_at(view.clock.now_ms);
+    let made = crate::made(q.made(), &EN);
+    let subtitle = if q.count() > 1 {
+        Text::fill(
+            EN.qr_frame_count,
+            &[&made, &Text::num(at as u64 + 1), &Text::num(q.count() as u64)],
+        )
+    } else {
+        made
+    };
+    QrSheet {
+        title: q.title(),
+        subtitle,
+        caution: q.caution(),
+        secret: q.secret(),
+        code: q.code(at),
+        whole: q.whole(),
+        rows,
+        done: Foot {
+            label: Text::of(EN.qr_done),
+            style: Style::Filled,
+            offered: Offered::Yes(Press::QrDone),
+        },
+    }
+}
+
 impl Present for Scan {
     type Model<'s> = Model<'s>;
 
     fn present<'s>(state: &'s State, view: &View<'s>, _show: &Show<'s>) -> Model<'s> {
+        if let Some(q) = state.qr() {
+            return Model::Qr(qr_sheet(q, view));
+        }
         let Some(ask) = state.ask else {
             return Model::Closed;
         };
@@ -131,6 +198,14 @@ impl Present for Scan {
                     },
                 })
             }
+        }
+    }
+}
+
+impl Worded for Said {
+    fn words(&self, _show: &Show<'_>) -> Line {
+        match self {
+            Said::Cannot(why) => Line::Filled(Text::fill(EN.open_qr_cannot_make, &[why])),
         }
     }
 }
