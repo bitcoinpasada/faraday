@@ -702,7 +702,7 @@ Inbox and Outbox are the session's.** Reason: most features put a file in the Ou
 session pane draws the files held; one owner keeps one list (K8). Turned down: a files feature
 others message, which would be a fourth owner for one list.
 
-**Built:** the key store, the keys held for their backup, which a lock carries as the session's `session.held-keys` entry (05 §7.4) so that a key made here and not yet written stays held after the restart (the keys the session holds; the backup flows' subjects stay in the flow's own entry), the session's randomness, the wallets with the wallets waiting for their sheet, the Inbox and the Outbox and the session pane's model (`faraday-session`); a PSBT waiting to be signed, `Sign`, the Inbox's arrivals and the vaults' marks on the pane are not.
+**Built:** the key store, the keys held for their backup, which a lock carries as the session's `session.held-keys` entry (05 §7.4) so that a key made here and not yet written stays held after the restart (the keys the session holds; the backup flows' subjects stay in the flow's own entry), the session's randomness, the wallets with the wallets waiting for their sheet, the Inbox and the Outbox and the session pane's model (`faraday-session`); a PSBT waiting to be signed, `Sign`, `SignMessage`, the Inbox's arrivals and the vaults' marks on the pane are not.
 **Open:** nothing sends `Release` yet (the backup write, 09 manifest, is not built), so a carried hold ends only at power-off or at a lock that changes the mode; the wallet flows' held lists, which `main`'s gate also carried, wait for the wallet-flow port.
 
 The vault composite holds the open vaults (`faraday_keys::vault::OpenVaults`) and the vault
@@ -940,8 +940,11 @@ sealed and stays open with its changes; the lock stops: 05 §7.2 step 3). Held b
   delivered; every other answer of the scope is dropped unread and wipes as it drops. Held by the
   runtime (section 05, R16).
 - **Rule A35.** `faraday-keys`' job builders and store views (`job_view`, `compare_view`, the
-  signing, stretch and seal jobs' constructors) are called only in the shared owners' crates, so
-  no feature builds a job that passes the session's refusals (a key held for its backup). Held by
+  signing, stretch and seal jobs' constructors) and its message signing (`Keys::sign_message`)
+  are called only in the shared owners' crates, so no feature signs, or builds a job, past the
+  session's refusals (a key held for its backup). `Ctx` lends `compute` and `View` lends
+  `session.keys()`, so without `Keys::sign_message` on the list a feature could sign a message
+  in its own update. Held by
   the application directories' `clippy.toml` (`disallowed-methods`), allowed in the owners'.
 - **Rule A24.** Only an owner's crate emits `Fx::Done`, by `Effects::done` or the variant; a
   feature that is not an owner never sees a `ChangeId`. Held by `lint-layers` (only crates with
@@ -960,7 +963,8 @@ The session's changes, from the inventory's uses (`features/wallets.md`, `add-ke
 | `ConfirmWallet`, `RemoveWallet`, `RenameWallet`, `MarkChecked` | | `Result<_, Refusal>` |
 | `CheckPassphrase` | the key's fingerprint and the typed passphrase (`SecretText`) | after the session's job `session.pass_check`, `bool`: whether the passphrase makes that fingerprint from the key's words; `false`, with no job, for a key not loaded or without words. The passphrase is wiped when the job ends |
 | `Follow(Network)` | | `Result<Followed, Refusal>`: `Same`, or `Moves(Network)` where the empty session moves (§7.4) |
-| `Sign` | wallet, PSBT (`Bytes`), the spend's MuSig2 round (`Option<faraday_psbt::MusigSession>`) | after the session's sign job, `Result<Signed, Refusal>`: the PSBT and the round, moved back |
+| `Sign` | wallet, PSBT (`Bytes`), the spend's MuSig2 round (`Option<faraday_psbt::MusigSession>`), and `accepted`: the holdable dangers the person held past on Review (`Vec<faraday_psbt::WarningKind>`, F136) | after the session's sign job, `Result<Signed, NotSigned>`: the PSBT and the round, moved back, with what the signing did (`faraday_psbt::SignResult`); on a refusal the round, moved back, and why (`SignRefusal`) |
+| `SignMessage` | where it signs (`MessageAt`: a single-key wallet's receive address by its index, or a loaded key's address at its full path), the message (`Text`, a copy of the feature's) and the format (`faraday_psbt::message::Format`: BIP-137 or BIP-322 simple) | after the session's job `session.sign_message`, `Result<faraday_psbt::message::Signed, MessageRefusal>`: the address, the signature and the format (§7.4) |
 | `Draw` | what for, how many bytes | `Result<Bytes, NoRandomness>`: `n` bytes, one pooled answer for every 32, at most 26 answers |
 | `Seed`, `AddOwn` | the adapter's entropy; the person's own accumulator | `()` |
 | `PutOutbox`, `TakeFile`, `RemoveFile`, `RenameFile`, `MarkWritten` | the file's bytes (`Bytes`); `PutOutbox` also `secret: bool`, the person's hold (F129, "Hold to save without encryption") | `Result<FileId, Refusal>`; `TakeFile` the bytes |
@@ -980,8 +984,57 @@ pub enum KeyInput {
 pub struct Confirm { pub policy: WalletPolicy, pub name: Option<Text>, pub source: WalletSource }
 pub enum AddRefusal { Unconfirmed(Confirm), Refused(faraday_keys::Refusal) }
 /// `Sign`'s answer. `MusigSession` is `faraday-psbt`'s: never `Clone`, its secret nonces wiped
-/// when it drops, each taken out by value when it signs.
-pub struct Signed { pub psbt: Bytes, pub round: Option<faraday_psbt::MusigSession> }
+/// when it drops, each taken out by value when it signs. `signing` is public: each signature
+/// written with the input and the fingerprint that made it (`signed_inputs`, what Spend shows as
+/// signed here), the public nonces written for this device's keys (`nonces_written`, what a
+/// version 2 file's older nonce is replaced by), `nonces_shared` and `complete`.
+pub struct Signed { pub psbt: Bytes, pub round: Option<faraday_psbt::MusigSession>,
+                    pub signing: faraday_psbt::SignResult }
+/// `Sign`'s refusal: why, and the round moved in, moved back whole (`main` put the round back
+/// from every answer and took it only once no refusal was left).
+pub struct NotSigned { pub why: SignRefusal, pub round: Option<faraday_psbt::MusigSession> }
+/// Why `Sign` signed nothing: `main`'s refusals of the Sign press and of `Session::sign_job`,
+/// typed. Public data only.
+#[derive(Clone, PartialEq, Eq)]
+pub enum SignRefusal {
+    BackupFirst(Vec<Fingerprint>),  // the signing keys held for their backup (`sign_here_backup_first`)
+    NoSigningKey,                   // no key the session holds signs this PSBT (`wallet_no_signing_key`)
+    NoRandomness,                   // the PSBT has a MuSig2 input and the session is not seeded (`no_randomness`)
+    Keys(faraday_keys::Refusal),    // `Network` (§7.4); `SigningUnavailable` is the `fault`
+    Psbt(faraday_psbt::Error),      // the signing's own refusal (`main`'s `sign_error_text`)
+}
+/// `SignMessage`: where it signs, the message and the format.
+pub struct SignMessage { pub at: MessageAt, pub text: Text, pub format: faraday_psbt::message::Format }
+/// Where a message is signed: `main`'s two ways in.
+#[derive(Clone, PartialEq, Eq)]
+pub enum MessageAt {
+    /// Receive address `index` of a single-key wallet (`main`'s `Session::sign_message`): Sign a
+    /// message's own wallet and index, and a find on such a wallet's receive chain. The receive
+    /// chain only, held by this type: a wallet's change address is signed as `Key`.
+    Wallet { wallet: WalletId, index: u32 },
+    /// A loaded key's address at its full path, found by Check an address (`main`'s
+    /// `Session::sign_message_at`, `MessageAt`): a single-key wallet's change address, or an
+    /// address of a key's standard account outside any wallet. `address` is the address found.
+    Key { fingerprint: Fingerprint, path: faraday_bip::bitcoin::bip32::DerivationPath,
+          script: faraday_bip::keys::ScriptType, address: Text },
+}
+/// Why `SignMessage` signed nothing: `main`'s refusals of its two signing calls and of the
+/// press, typed; `faraday_keys::Refusal` has no case for most, as with `PutRefusal`. Public data
+/// only.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum MessageRefusal {
+    Held(Fingerprint),          // the key is held for its backup (`message_waits_backup`)
+    Gone,                       // no wallet under the handle (`wallet_no_such_wallet`); also `fault`
+    NotSingle,                  // not a single-key wallet, or its policy names no key
+    NoFingerprint,              // the wallet's key has no master fingerprint
+    NoOrigin,                   // the wallet's key has no origin path
+    NotLoaded(Fingerprint),     // no key of that fingerprint in the session
+    Index,                      // an index of 2^31 or more (no normal child)
+    NotYourKey(Fingerprint),    // `Wallet`: the key signs for another address than the wallet's
+    CannotDerive(Fingerprint),  // `Key`: the key gives no public key at the path
+    NotThisAddress(Fingerprint),// `Key`: the key gives another address at the path
+    Format(faraday_psbt::message::Error),   // the signing's own refusal (a format the script cannot sign)
+}
 ```
 
 **Decision: the MuSig2 round a spend keeps is the domain's `faraday_psbt::MusigSession`,
@@ -1008,7 +1061,7 @@ The settings owner's change is `Set(Choice)`, one choice of `Settings` (`IdleLoc
 
 - Built: every change's `From`, `take` and `fault`, by the kernel's `change!` macro, which names the owner's variant. `take` reads the owner's `Done` variant of the change's own name and gives any other back; `fault` is the answer a change gets when its owner answered with another kind: `()` for the changes whose `Done` is `()`, `Draw` gives `NoRandomness::System`, `Put` gives `PutRefusal::NoVault`, `Sign` gives `Refusal::SigningUnavailable`, `AddWallet` gives `Refused(NoSuchFile)` and every other change of the session `Refusal::NoSuchFile`, the refusal that says nothing was found to act on.
 
-### 7.4 Three cases worked through
+### 7.4 Four cases worked through
 
 **Adding a wallet from Make a new wallet.** Continue on Keys sends
 `change(session::AddWallet { policy, name: None, source }, Making { ticket }, Own::Added)` and
@@ -1060,7 +1113,8 @@ handled as one event after every start (section 05, §7.5 step 4), as Back up is
 `Out::Open(Page::Backup)` (§6.1); it then takes the item in again as if it had just been offered: it sends `Follow` (now `Same`) and then
 its change, so a wallet of several keys is shown on F254's confirm sheet once, in the new mode, and
 nothing comes into the session at start without the change. `AddWallet`, `ConfirmWallet` and
-`Sign` never move the session: a network of another kind is refused with `Refusal::Network`,
+`Sign` never move the session: a network of another kind is refused with `Refusal::Network`
+(`Sign`: `SignRefusal::Keys(Refusal::Network { .. })` in `NotSigned`),
 whichever feature sent them.
 
 **Decision: the move is a restart of the scope with no sheet, and the item that asked for the
@@ -1090,13 +1144,109 @@ that sends `Follow` is built; until then a build that began as `Moved` answers n
 refusal naming both networks), so a move never repeats.
 
 **Signing with a MuSig2 round.** Sign here in Spend sends
-`change(session::Sign { wallet, psbt, round: state.musig.take() }, Signing { spend, ticket }, Own::Signed)`.
-The session refuses at once (`Done`) when a signing key is held for its backup or the wallet is
-gone; otherwise it builds `faraday_keys::job::SignJob` from its masters (`Arc`, never a copy),
-draws the round's seed from its own randomness, and returns a job whose answer becomes
-`Fx::Done(id, Signed { psbt, round })`. The round's secret nonces move from Spend's state into the
-job and back into Spend's state in the answer; nothing of them is kept by the session. Spend's
-`Own::Signed` compares the ticket (§8.1) and keeps the round until every nonce has signed.
+`change(session::Sign { wallet, psbt, round: state.musig.take(), accepted: state.held.clone() }, Signing { spend, ticket }, Own::Signed)`.
+`accepted` is what the person held past on Review (F136; `main`'s `SpendState::held`, from
+`Inspection::holdable`), and empty where nothing was held. The session inspects the PSBT against
+the keys and every wallet policy it holds, as `main`'s `Session::sign_job` did (a derivation per
+key and the inspection, under `ctx.compute`; `main` reused Spend's inspection where it was current), and refuses at once
+(`Done`), in this order, as `main`'s Sign press (`sign_here`) and `Session::sign_job` did:
+
+| Refusal | When | `main` |
+|---|---|---|
+| `Keys(Network { .. })` | the PSBT is on a network of another kind (§7.4 above) | |
+| `BackupFirst(fps)` | a key the inspection names (`participating_keys`) is held for its backup: every such key, in that order | `sign_here_backup_first` |
+| `NoRandomness` | an input of the PSBT has a MuSig2 field (`main`'s `spend_opens_round`) and the session is not seeded (`Read::seeded`) | `no_randomness` |
+| `NoSigningKey` | no key the inspection names is held by the session | `wallet_no_signing_key` |
+
+The signing keys are the inspection's `participating_keys` that the session holds, as in `main`.
+`wallet` names the spend's wallet; the signing does not read it, and a wallet no longer in the
+session refuses nothing, as `main`, whose signing named no wallet. Otherwise the session builds
+`faraday_keys::job::SignJob` from its masters (`Arc`, never a copy), with `accepted` as given and
+the pass's seed: on every pass of a seeded session, 32 bytes drawn from the session's seed and a
+count of the passes it kept (`main`'s `Fresh::sign_seed`, "faraday sign seed"), so a nonce shared
+again is never the one shared before; none while the session is not seeded. The seed feeds only
+the MuSig2 nonces (`faraday_psbt::sign`; a Schnorr signature's auxiliary randomness is its own). It returns a job whose answer becomes
+`Fx::Done(id, Ok(Signed { psbt, round, signing }))`, or, where the signing itself refuses,
+`Err(NotSigned { why: Psbt(e), round })`. The domain refuses a kind in `accepted` that no hold
+accepts and every danger `accepted` does not name (`faraday_psbt::sign`), so the session passes it
+on unread. Every refusal moves the round back in `NotSigned`, the ones at once included, as
+`main` put the round back from every answer; on a refusal the PSBT is not answered, and Spend's
+own stays as it was before the press (the job's copy is dropped, as `main`'s `sign_end` kept
+nothing of it). `signing` is the job's `SignResult` whole, as `main`'s `signed` read it: Spend
+takes the fingerprints that signed from `signed_inputs` (`main`'s `signers_of`) and replaces this
+device's older nonces in a version 2 file by `nonces_written`. The round's secret nonces move
+from Spend's state into the job and back into Spend's state in the answer; nothing of them is
+kept by the session. Spend's `Own::Signed` compares the ticket (§8.1) and keeps the round until
+every nonce has signed.
+
+**Decision: `Sign` answers `Result<Signed, NotSigned>`, the refusal a type of the kernel's
+(`SignRefusal`) that carries the round back.** Reason: `main`'s refusals of the press and of the
+signing (a key held for its backup, no signing key, no randomness, the PSBT crate's own error) have
+no case in `faraday_keys::Refusal`, and a round moved into the change must come back whatever the
+answer. Turned down: new cases in `faraday_keys::Refusal`, the key store's own enum, which would
+still drop the round on a refusal.
+
+**Open:** `Sign` is not built: the kernel's `Sign` has no `accepted` and answers
+`Result<Signed, Refusal>`, its `fault` `Refusal::SigningUnavailable` (to become
+`NotSigned { why: Keys(SigningUnavailable), round: None }`), and `faraday-session` answers
+`SigningUnavailable`.
+
+**Signing a message.** Sign in Sign a message (`faraday-messages`, inventory
+`features/messages.md`) sends
+`change(session::SignMessage { at, text, format }, Signing { ticket }, Own::Signed)`, `text` a
+copy of the message in the feature's state. `at` is `MessageAt::Wallet { wallet, index }` for the
+wallet and index chosen, and for a find on a single-key wallet's receive chain; it is
+`MessageAt::Key { .. }` where Sign a message was opened from Check an address's find of any other
+address of a loaded key (`main`'s `SignAt::Key`): a single-key wallet's change address, at the
+wallet key's origin, then `1`, then the index, or an address of a loaded key's standard account,
+at the account's path, then the chain, then the index. The session's update refuses at once, in
+this order, as `main`'s press (`message_refused`), `Session::sign_message` and
+`Session::sign_message_at` do:
+
+| Refusal | `at` | When | `main` |
+|---|---|---|---|
+| `Gone` | `Wallet` | no wallet under `wallet` | `wallet_no_such_wallet` |
+| `NotSingle` | `Wallet` | the wallet's policy is not a single key, or names no key | `wallet_messages_are`, `wallet_the_wallet_has` |
+| `NoFingerprint` | `Wallet` | its key has no master fingerprint | `wallet_the_wallet_s_xpub` |
+| `Held(fp)` | both | the key of that fingerprint is held for its backup (`KeyView::held`) | `message_waits_backup` |
+| `NotLoaded(fp)` | both | the key store holds no key of that fingerprint | `wallet_the_wallet_s_key`, `message_key_not_loaded` |
+| `NoOrigin` | `Wallet` | its key has no origin path | `wallet_the_wallet_s` |
+| `Index` | `Wallet` | `index` is 2^31 or more | the child number's own error |
+
+Otherwise it returns a job of kind `session.sign_message` (`Job::new`, neither quiet nor heavy:
+the busy line shows it), whose input is moved in: `Keys::job_view()` (the masters behind their
+`Arc`), the key's place, the path, the script type, the session's network, the text and the
+format, and for `Wallet` the wallet's policy (public), for `Key` the address found. For `Wallet`
+the path is the key's origin, then `0`, then `index` (the receive chain only); the job signs
+(`Keys::sign_message`) and works out the wallet's receive address at the index
+(`WalletPolicy::address_at(c, network, false, index)`), and answers `NotYourKey(fp)` where the
+address signed for is not it. For `Key` the job first works out the address the key gives at the
+path on the session's network (`Keys::xpub_at`, then the script's address): `CannotDerive(fp)`
+where it gives none, `NotThisAddress(fp)` where it is not the address found; it then signs, and
+answers `NotThisAddress(fp)` where the address signed for is not the one found. Either answers
+`Format(e)` for the signing's own refusal (a format the script cannot sign, `UnsupportedFormat`
+among them), and the `Signed` otherwise. When the answer comes the session reads the key's hold
+again and answers `Held(fp)` in its place if the key is now held; then it returns
+`Fx::Done(id, ..)`.
+
+What is kept: nothing. The session keeps no message, signature, path or job input; the text and
+the `Arc`s drop with the job's input, and `Text` wipes as it drops. The answer is public (the
+address, the signature, the format), and the feature keeps it in its own state. The feature takes
+a new ticket at every edit of the address, the text or the format, so an answer to an earlier
+choice is dropped (§8.1), as `main` drops a signature at any change before it. The feature offers
+the formats its address's script can sign (`main`'s nested and legacy wallets open on BIP-137);
+the session does not check the pair, and the domain refuses one it cannot sign. A wallet and an
+address found are on the session's network, so `SignMessage` sends no `Follow`.
+
+**Decision: `SignMessage` is a change to the session that signs on a job, as `Sign` does.**
+Reason: the hold for a key's backup is the session's rule, so the session refuses there, once,
+for every caller; and a key derivation, a signature and an address derivation are elliptic-curve
+work that, as a job, uses the masters behind the same `Arc` as `Sign` and keeps the owner's
+update out of it. Turned down: `main`'s call in the press's own update with the compute token,
+which A35 now refuses (`Keys::sign_message`), since a feature would sign past the session's
+refusals.
+
+**Open:** `SignMessage` is not built: the change, `MessageAt`, `MessageRefusal` and the job.
 
 ### 7.5 The nonce history
 
@@ -1650,7 +1800,7 @@ hold a secret (P14).
 | A30, A31 | refusals typed; worded exhaustively in `present` | `lint-layers`; `lint-strings`; clippy |
 | A32, A33 | Practice refuses at the gate and at the key boundary | update tests; `faraday-keys` |
 | A34 | a secret file written whole or not at all | the port's types; the adapters; an adapter test |
-| A35 | only the owners build `faraday-keys`' jobs and views, and call `Job::heavy` and `Job::seal` | `clippy.toml` |
+| A35 | only the owners build `faraday-keys`' jobs and views, sign a message, and call `Job::heavy` and `Job::seal` | `clippy.toml` |
 | A36 | only a feature that carries its item sends `Follow`, and carries it on `Moves` | update tests of each such feature and of the session |
 | A37, A38 | the nonce history is the vault owner's, kept only while the setting is on and a vault is open, written at a sealing lock | `lint-layers` (owner edges); `clippy.toml`; update tests of the vault owner |
 | A39 | a silent payments wallet's label count in a vault is raised, never lowered | update tests of the vault owner |

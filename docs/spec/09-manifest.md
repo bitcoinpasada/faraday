@@ -89,7 +89,7 @@ the domain's tests and examples name these paths to read fixtures and to time, a
 | **mint** | R2, R10: `Compute::new` and `Compute::unchecked` (allowed only under `#[expect(..., reason)]`) |
 | **keys** | the key boundary and costly-work paths of `main`'s `faraday/clippy.toml` (70 paths: seeds in hand, signing, vault open and seal, master keys) |
 | **app** | A16: `AskFor::into_parts`, `ChangeFor::into_parts`, `Effects::into_list`, `Job::into_parts`; R1 and 05 §6: `Memo::new`, `Memo::end_frame`, `Memo::clear`; 04: `Show::new`; R4: `Runtime::record_ink`; the vault owner's gate constructor `Gate::of_vaults` |
-| **owner** | A35: `Job::heavy`, `Job::seal`, and the key store's job builders and views (`Keys::job_view`, `Keys::compare_view`, `Keys::sign_job` and `StretchJob`'s `open`, `open_within` and `make`) (a feature reads the session's keys for a job through the shared owners, never a copy of its own); A37: the nonce history's changers `Nonces::read_vault`, `Nonces::note`, `Nonces::keep_open` and `Nonces::set_on` (03 §7.5) |
+| **owner** | A35: `Job::heavy`, `Job::seal`, and the key store's job builders and views (`Keys::job_view`, `Keys::compare_view`, `Keys::sign_job`, `Keys::sign_message` and `StretchJob`'s `open`, `open_within` and `make`) (a feature reads the session's keys for a job through the shared owners, never a copy of its own); A37: the nonce history's changers `Nonces::read_vault`, `Nonces::note`, `Nonces::keep_open` and `Nonces::set_on` (03 §7.5) |
 | **flow** | V12: `FlowModel::new` and its `with_*` methods, allowed in the presentation kernel under `#[allow]` |
 
 | Directory | `clippy.toml` holds | Notes |
@@ -673,7 +673,7 @@ marked. Every row adds the feature base.
 | `faraday-signing-area` (composite) | device | none | none of its own | its three children |
 | `faraday-spend` | signing | `spend-signing.md` | Spend | bip, keys, psbt |
 | `faraday-decode` | signing | `decode.md` | Decode, NonceCheck, SignerCheck | bip, crypto, keys, psbt, text |
-| `faraday-messages` | signing | `messages.md` | Message, CheckMessage | crypto, keys, psbt |
+| `faraday-messages` | signing | `messages.md` | Message, CheckMessage | text-field, crypto, keys, psbt, text |
 | `faraday-checks-area` (composite) | device | `check-page.md` (the Check page is the composite's own) | Check | seed-checks |
 | `faraday-seed-checks` | checks | `seed-checks.md` | SeedCheck, MultisigCheck | ways-in, pass-field, bip, crypto, intake, keys |
 | `faraday-tools-area` (composite) | device | `tools.md` (the catalog is the composite's own) | Catalog | its three children |
