@@ -9,6 +9,7 @@
 mod check;
 mod model;
 mod msg;
+mod payment;
 mod present;
 mod state;
 mod update;
@@ -18,6 +19,7 @@ use faraday_port::values::Anchor;
 
 pub use check::RecordCheck;
 pub use model::Model;
+pub use payment::{Checked, Paid, Verdict};
 pub use msg::{Msg, Out, Own, Press, Toast};
 pub use state::{Silent, State};
 pub use update::{Answer, Refusal, Step};

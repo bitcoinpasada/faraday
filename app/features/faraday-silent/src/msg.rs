@@ -1,7 +1,8 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::AddRefusal;
 use faraday_kernel::vaults::PutRefusal;
-use faraday_kernel::{Ending, FlowMsg, Message, Public, ScanFor, WalletId};
+use faraday_kernel::{Ending, FileId, FlowMsg, Message, Public, ScanFor, WalletId};
+use faraday_port::bytes::Bytes;
 use faraday_port::Text;
 use faraday_present::Pressed;
 
@@ -21,6 +22,9 @@ pub enum Own {
     Put(Fingerprint, Result<(), PutRefusal>),
     /// The session's answer to the record file written: its name, and whether the Outbox took it.
     Written(Text, bool),
+    /// The session's answer to a file's bytes asked for, for a check of a payment: none where the
+    /// file is gone.
+    Taken(FileId, Option<Bytes>),
     /// The session's answer to the wallet added.
     Added(Result<WalletId, Box<AddRefusal>>),
 }
@@ -55,6 +59,8 @@ pub enum Press {
     ScanVault,
     /// Add the address as a wallet of the session.
     AddWallet,
+    /// Check the transaction in this Inbox file.
+    Check(FileId),
 }
 
 impl core::convert::From<Press> for Own {
@@ -71,6 +77,8 @@ pub enum Toast {
     InVault(Text),
     Added,
     NotAdded,
+    /// The file is no transaction.
+    NotATransaction,
     /// The record file waits in the Outbox: its name, and whether the device boots from a card (else a stick).
     Waits(Text, bool),
 }

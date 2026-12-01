@@ -6,7 +6,9 @@ use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
 
 use crate::check::RecordCheck;
+use crate::payment::{Checked, btc};
 use crate::state::fp_text;
+use crate::update::is_transaction;
 use crate::{Answer, Own, Press, Refusal, Silent, Step, Toast};
 
 type Pressing = FlowPress<Step, Press>;
@@ -36,6 +38,7 @@ impl Worded for Toast {
                 Line::Filled(Text::fill(s.silent_is_in_the_vault, &[&title]))
             }
             Toast::Added => Line::Fixed(s.silent_added_to_your),
+            Toast::NotATransaction => Line::Fixed(s.silent_not_a_transaction),
             Toast::NotAdded => Line::Fixed(s.silent_not_added),
             Toast::Waits(name, card) => {
                 let on = if *card {
@@ -46,6 +49,21 @@ impl Worded for Toast {
                 Line::Filled(Text::fill(s.toast_out_waits, &[name, on]))
             }
         }
+    }
+}
+
+/// What a check came to, as a line.
+fn checked_line(r: &Checked, s: &Strings) -> Text {
+    match r {
+        Checked::Paid(paid) => {
+            let n = paid.len();
+            let noun = if n == 1 { s.silent_output } else { s.silent_outputs };
+            Text::fill(s.silent_pays_this_wallet, &[&Text::num(n as u64), noun])
+        }
+        Checked::NotPaid => Text::of(s.silent_pays_nothing),
+        Checked::NoInputs => Text::of(s.silent_spends_nothing),
+        Checked::Unsigned => Text::of(s.silent_input_key_missing),
+        Checked::KeyNotLoaded => Text::of(s.silent_key_not_loaded),
     }
 }
 
@@ -178,6 +196,78 @@ impl Silent {
         blocks
     }
 
+    /// The transaction last checked and what it came to, then a button for each transaction in
+    /// the Inbox.
+    fn check_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
+        let mut blocks = Vec::new();
+        if let Some(v) = &self.answered {
+            blocks.push(Block::Fact {
+                label: Said::made(v.name.clone()),
+                value: Said::plain(""),
+                mono: false,
+            });
+            match (&v.checked, &v.needs) {
+                (Some(checked), _) => {
+                    blocks.push(Block::Fact {
+                        label: Said::made(checked_line(checked, s)),
+                        value: Said::plain(""),
+                        mono: false,
+                    });
+                    if let Checked::Paid(paid) = checked {
+                        for p in paid {
+                            let to = match p.label {
+                                None => Text::of(s.silent_the_address),
+                                Some(0) => Text::of(s.silent_change),
+                                Some(m) => {
+                                    Text::fill(s.silent_label_inline, &[&Text::num(u64::from(m))])
+                                }
+                            };
+                            blocks.push(Block::Fact {
+                                label: Said::made(Text::fill(
+                                    s.silent_output_row,
+                                    &[&Text::num(u64::from(p.vout)), &btc(p.sats), &to],
+                                )),
+                                value: Said::plain(""),
+                                mono: true,
+                            });
+                        }
+                    }
+                }
+                (None, needs) => blocks.push(Block::Fact {
+                    label: Said::made(Text::fill(
+                        s.silent_needs_the_transaction,
+                        &[&needs.clone().unwrap_or_default()],
+                    )),
+                    value: Said::plain(""),
+                    mono: false,
+                }),
+            }
+        }
+        let files: Vec<_> = view
+            .session
+            .inbox()
+            .iter()
+            .filter(|f| is_transaction(f.kind))
+            .map(|f| {
+                self.button(
+                    view,
+                    Said::made(Text::fill(s.silent_check, &[&f.name])),
+                    Press::Check(f.id),
+                )
+            })
+            .collect();
+        if files.is_empty() {
+            blocks.push(Block::Fact {
+                label: Said::plain(s.silent_no_transaction),
+                value: Said::plain(""),
+                mono: false,
+            });
+        } else {
+            blocks.push(Block::Buttons(files));
+        }
+        blocks
+    }
+
     fn scan_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
         vec![
             Block::Fact {
@@ -203,6 +293,7 @@ impl ShowFlow for Silent {
             Step::Key => w.silent_key,
             Step::Address => w.silent_address,
             Step::ScanKey => w.silent_scan_key,
+            Step::Check => w.silent_check_a_payment,
         })
     }
 
@@ -219,6 +310,7 @@ impl ShowFlow for Silent {
             Step::Key => self.key_card(view, s),
             Step::Address => self.address_card(view, s),
             Step::ScanKey => self.scan_card(view, s),
+            Step::Check => self.check_card(view, s),
         })
     }
 }

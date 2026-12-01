@@ -1,10 +1,12 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
 use faraday_bip::silent_wallet::{MAX_LABELS, SilentWallet};
-use faraday_kernel::session::{AddWallet, PutOutbox, WaitingItem, WalletSource};
+use faraday_kernel::session::{
+    AddWallet, FileKind, PutOutbox, TakeFile, WaitingItem, WalletSource,
+};
 use faraday_kernel::vaults::Put;
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Notice, Public, StepFlow, Steps,
+    Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Notice, Public, StepFlow, Steps,
     View, Width,
 };
 use faraday_keys::silent::Receiver;
@@ -16,10 +18,11 @@ use faraday_vault::Record;
 use faraday_vault::records::{field, kind};
 
 use crate::check::{RecordCheck, check_record, stepped};
-use crate::state::{Shown, ShownOf, fp_text};
+use crate::payment::{Verdict, answer, read_with};
+use crate::state::{Gather, Shown, ShownOf, fp_text};
 use crate::{Out, Own, Press, Silent, Toast};
 
-/// The flow's steps, in order. Check a payment is not built.
+/// The flow's steps, in order.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Step {
     /// Which loaded key.
@@ -28,9 +31,11 @@ pub enum Step {
     Address,
     /// The scan key.
     ScanKey,
+    /// Whether a transaction pays the page's key.
+    Check,
 }
 
-const STEPS: [Step; 3] = [Step::Key, Step::Address, Step::ScanKey];
+const STEPS: [Step; 4] = [Step::Key, Step::Address, Step::ScanKey, Step::Check];
 
 /// Why a step or a message is refused.
 #[derive(Public)]
@@ -55,6 +60,11 @@ pub enum Refusal {
 #[derive(Public)]
 pub enum Answer {
     Key(Fingerprint),
+}
+
+/// Whether a file of the Inbox may be, or hold, a transaction to check.
+pub(crate) fn is_transaction(kind: FileKind) -> bool {
+    matches!(kind, FileKind::Transaction | FileKind::Psbt)
 }
 
 /// Whether the key waits for its backup.
@@ -157,9 +167,50 @@ impl Silent {
         })
     }
 
+    /// A file's bytes came for the check under way; with the last one, the check is worked out.
+    fn taken(&mut self, id: FileId, got: Option<Bytes>, cx: &Ctx<'_>) -> FlowFx<Silent> {
+        let Some(gather) = self.gather.as_mut() else {
+            return FlowFx::<Silent>::none();
+        };
+        gather.waiting = gather.waiting.saturating_sub(1);
+        if let Some(bytes) = got {
+            gather.ids.push(id);
+            gather.bytes.push(bytes);
+        }
+        if gather.waiting > 0 {
+            return FlowFx::<Silent>::none();
+        }
+        let Some(gather) = self.gather.take() else {
+            return FlowFx::<Silent>::none();
+        };
+        let Some(at) = gather.ids.iter().position(|f| *f == gather.chosen) else {
+            return FlowFx::<Silent>::none().note(Toast::NotATransaction);
+        };
+        let others = gather
+            .bytes
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i != at)
+            .map(|(_, b)| b.expose().as_slice());
+        let Some(spending) = read_with(gather.bytes[at].expose(), others) else {
+            return FlowFx::<Silent>::none().note(Toast::NotATransaction);
+        };
+        let receiver = self.work(cx).1;
+        let checked = answer(&spending, receiver.as_ref(), self.handed(&cx.view));
+        let needs = spending.waiting_for().map(|t| Text::of(&t.to_string()));
+        self.answered = Some(Verdict {
+            name: gather.name.clone(),
+            checked,
+            needs,
+        });
+        FlowFx::<Silent>::none()
+    }
+
     fn press(&mut self, press: Press, cx: &Ctx<'_>) -> FlowFx<Silent> {
         match press {
             Press::Key(fp) => {
+                self.answered = None;
+                self.gather = None;
                 if cx.view.session.keys().position(fp).is_none() {
                     return FlowFx::<Silent>::none();
                 }
@@ -217,6 +268,40 @@ impl Silent {
                     |fp, done| FlowMsg::Own(Own::Put(fp, done)),
                 )
             }
+            Press::Check(file) => {
+                if self.gather.is_some() {
+                    return FlowFx::<Silent>::none();
+                }
+                let inbox = cx.view.session.inbox();
+                let Some(chosen) = inbox.iter().find(|f| f.id == file) else {
+                    return FlowFx::<Silent>::none();
+                };
+                // The chosen file, and every other transaction or PSBT the Inbox holds: a previous
+                // transaction of it may be among them.
+                let mut fx = FlowFx::<Silent>::none();
+                let mut waiting = 0;
+                let ids = core::iter::once(file).chain(
+                    inbox
+                        .iter()
+                        .filter(|f| f.id != file && is_transaction(f.kind))
+                        .map(|f| f.id),
+                );
+                for id in ids {
+                    waiting += 1;
+                    fx = fx.change(TakeFile(id), id, |id, done| {
+                        FlowMsg::Own(Own::Taken(id, done.ok()))
+                    });
+                }
+                self.gather = Some(Gather {
+                    chosen: file,
+                    name: chosen.name.clone(),
+                    waiting,
+                    ids: Vec::new(),
+                    bytes: Vec::new(),
+                });
+                self.answered = None;
+                fx
+            }
             Press::AddWallet => {
                 if self.adding {
                     return FlowFx::<Silent>::none();
@@ -271,7 +356,7 @@ impl StepFlow for Silent {
     fn answer(&self, s: Step) -> Option<Answer> {
         match s {
             Step::Key => self.key.map(Answer::Key),
-            Step::Address | Step::ScanKey => None,
+            Step::Address | Step::ScanKey | Step::Check => None,
         }
     }
 
@@ -313,7 +398,11 @@ impl StepFlow for Silent {
                 self.at = Step::ScanKey;
                 Ok(FlowFx::<Silent>::none())
             }
-            Step::ScanKey => Ok(FlowFx::<Silent>::none().out(Out::Leave(Ending::Finished))),
+            Step::ScanKey => {
+                self.at = Step::Check;
+                Ok(FlowFx::<Silent>::none())
+            }
+            Step::Check => Ok(FlowFx::<Silent>::none().out(Out::Leave(Ending::Finished))),
         }
     }
 
@@ -326,6 +415,10 @@ impl StepFlow for Silent {
             }
             Step::ScanKey => {
                 self.at = Step::Address;
+                Back::Stepped
+            }
+            Step::Check => {
+                self.at = Step::ScanKey;
                 Back::Stepped
             }
         }
@@ -348,6 +441,8 @@ impl StepFlow for Silent {
                 self.press(p, cx)
             }
             Own::Wallet(id) => {
+                self.answered = None;
+                self.gather = None;
                 let Some(w) = cx
                     .view
                     .session
@@ -364,6 +459,7 @@ impl StepFlow for Silent {
                 self.refresh(cx);
                 FlowFx::<Silent>::none()
             }
+            Own::Taken(id, got) => self.taken(id, got, cx),
             Own::Written(name, true) => {
                 FlowFx::<Silent>::none().note(Toast::Waits(name, cx.view.facts.medium == Medium::SdCard))
             }
@@ -399,6 +495,7 @@ impl StepFlow for Silent {
             Press::LabelUp => (!usable || self.label >= MAX_LABELS).then_some(Refusal::NoAddress),
             Press::LabelDown => (!usable || self.label == 0).then_some(Refusal::NoAddress),
             Press::Record => (!usable).then_some(Refusal::NoAddress),
+            Press::Check(_) => None,
             Press::ScanVault => {
                 if view.mode.practice {
                     Some(Refusal::Practice)

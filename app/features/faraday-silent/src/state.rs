@@ -1,9 +1,11 @@
 use faraday_bip::keys::{Fingerprint, Network};
-use faraday_kernel::{AtLock, Edits, Flow, Public, WalletId};
+use faraday_kernel::{AtLock, Edits, FileId, Flow, Public, WalletId};
 use faraday_port::Text;
+use faraday_port::bytes::Bytes;
 
 use crate::Step;
 use crate::check::RecordCheck;
+use crate::payment::Verdict;
 
 /// What the page's work was done for: the cache's key. A change of any of it works the page out
 /// again.
@@ -33,6 +35,27 @@ pub(crate) struct Shown {
     pub(crate) held: bool,
 }
 
+/// The transaction files being read for a check: the one chosen and every other the Inbox holds
+/// that might be a previous transaction of it. A transaction is public; the buffers are wiping
+/// ones all the same, emptied at a lock.
+#[derive(AtLock)]
+pub(crate) struct Gather {
+    /// The file chosen.
+    #[lock(public)]
+    pub(crate) chosen: FileId,
+    /// Its name.
+    #[lock(public)]
+    pub(crate) name: Text,
+    /// Files whose bytes are still to come.
+    #[lock(public)]
+    pub(crate) waiting: u32,
+    /// The files read so far, and, in the same order, their bytes.
+    #[lock(public)]
+    pub(crate) ids: Vec<FileId>,
+    #[lock(typed)]
+    pub(crate) bytes: Vec<Bytes>,
+}
+
 /// The flow's own state: public values only (a fingerprint, label counts, an address). A lock
 /// resets all of it; no secret is kept.
 #[derive(AtLock)]
@@ -57,6 +80,12 @@ pub struct Silent {
     /// The session's answer to the wallet added is awaited.
     #[lock(public)]
     pub(crate) adding: bool,
+    /// The files being read for a check of a payment.
+    #[lock(typed)]
+    pub(crate) gather: Option<Gather>,
+    /// What the last check of a payment came to: public values.
+    #[lock(public)]
+    pub(crate) answered: Option<Verdict>,
 }
 
 /// The state of the flow: the kernel's part and the flow's own.
@@ -72,6 +101,8 @@ impl Silent {
             wallet: None,
             shown: None,
             adding: false,
+            gather: None,
+            answered: None,
         }
     }
 
