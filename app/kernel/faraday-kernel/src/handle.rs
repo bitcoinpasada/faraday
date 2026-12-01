@@ -86,6 +86,24 @@ pub enum ScanFor {
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct Gate(pub u32);
 
+impl Gate {
+    /// The gates of the vault owner's own space: its high bit set. A feature inside the app mints
+    /// gates below it, so an answer of the device check never matches the other's gate.
+    const VAULTS: u32 = 1 << 31;
+
+    /// The vault owner's `n`th gate; none when the count is out of its space.
+    #[must_use]
+    pub fn of_vaults(n: u32) -> Option<Gate> {
+        (n < Gate::VAULTS).then_some(Gate(Gate::VAULTS | n))
+    }
+
+    /// Whether this is a gate of the vault owner's space.
+    #[must_use]
+    pub fn is_vaults(self) -> bool {
+        self.0 & Gate::VAULTS != 0
+    }
+}
+
 /// The tools a menu page opens (06 §3.3).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Tool {}

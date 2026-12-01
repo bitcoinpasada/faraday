@@ -23,6 +23,7 @@ impl Waker for NoWake {
 struct Run {
     runtime: Runtime<Device>,
     fixtures: Fixtures,
+    last: Vec<u8>,
 }
 
 impl Run {
@@ -31,10 +32,18 @@ impl Run {
     }
 
     fn start_at(width: u16, height: u16, dpi: u16) -> Run {
-        let mut fixtures = Fixtures::device(Path::new(""));
+        Run::start_kit(Path::new(""), width, height, dpi)
+    }
+
+    fn start_kit(kit: &Path, width: u16, height: u16, dpi: u16) -> Run {
+        let mut fixtures = Fixtures::device(kit);
         fixtures.display_of(width, height, dpi);
         let runtime = Runtime::new(Device, Arc::new(NoWake), Workers::Inline);
-        let mut run = Run { runtime, fixtures };
+        let mut run = Run {
+            runtime,
+            fixtures,
+            last: Vec::new(),
+        };
         run.settle();
         run
     }
@@ -57,7 +66,9 @@ impl Run {
             }
         }
         // The frame drawn, so its hits are the ones a touch meets.
-        let _ = self.runtime.frame();
+        if let Some(f) = self.runtime.frame() {
+            self.last = f.rgba.to_vec();
+        }
     }
 
     /// Scrolls the page by wheel notches until the control is drawn.
@@ -299,4 +310,55 @@ fn the_small_panels_menu_ends_with_power_off() {
     assert!(!has(&run, &settings_row()));
     run.touch(&power);
     assert_eq!(run.sheets(), 1);
+}
+
+fn vaults_list_page() -> (&'static str, u32) {
+    let a = faraday_vaults::ANCHORS[0];
+    (a.scope, a.n)
+}
+
+fn at_create() -> Run {
+    let mut run = Run::start();
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Place(faraday_home::Place::Vaults),
+    ))));
+    run.touch(&Press::Vaults(faraday_vaults::Press::List(
+        faraday_vault_list::Press::Create,
+    )));
+    run
+}
+
+fn create_is_up(run: &Run) -> bool {
+    let create = Press::Vaults(faraday_vaults::Press::List(
+        faraday_vault_list::Press::Create,
+    ));
+    !run.runtime.hits().iter().any(|h| h.press == create)
+}
+
+/// Invariant: Characters typed on a vault page reach the vault owner: a character typed on the vault list's Create form changes what is drawn.
+/// Regression: Typed keys reached no vault page, so no passphrase or field of a vault page could be typed on the device.
+/// Owner: app
+#[test]
+fn typed_characters_reach_the_vault_pages() {
+    let mut run = at_create();
+    let before = run.last.clone();
+    run.input(Input::Key(faraday_port::event::Key::Char('a')));
+    assert_ne!(run.last, before);
+}
+
+/// Invariant: Leaving the vault pages by Back tells the vault owner, so Create's form is gone when Vaults is opened again.
+/// Regression: The frame never sent the vault owner Notice::Left, so a vault page's secrets and codes stayed held and came back on screen with no new device check.
+/// Owner: app
+#[test]
+fn back_from_a_vault_page_tells_the_vault_owner() {
+    let mut run = at_create();
+    assert!(create_is_up(&run));
+    run.input(Input::Back);
+    let home = faraday_home::ANCHORS[0];
+    assert_eq!(run.page(), (home.scope, home.n));
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Place(faraday_home::Place::Vaults),
+    ))));
+    assert_eq!(run.page(), vaults_list_page());
+    assert!(!create_is_up(&run));
 }

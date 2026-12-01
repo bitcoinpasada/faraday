@@ -365,6 +365,7 @@ impl<R: Root> Runtime<R> {
             }
             Top::ModeMove(mode) => self.queue_move(from, mode),
             Top::SettingsLeft => self.queue.push(Item::Notice(Part::Settings, Pending::Left)),
+            Top::VaultsLeft => self.queue.push(Item::Notice(Part::Vaults, Pending::Left)),
             Top::SelfTest => self.run_selftest(),
             Top::Reveal(gate) => {
                 if let Some(addr) = self.root.reveal_asked(gate) {

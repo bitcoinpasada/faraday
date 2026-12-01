@@ -929,6 +929,7 @@ dependencies = [
  "faraday-strings",
  "faraday-templates",
  "faraday-text",
+ "faraday-vault-list",
  "faraday-vaults",
 ]
 

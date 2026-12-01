@@ -482,8 +482,9 @@ impl Gates {
     /// The gate to put to the device check for a child's `inner`; none when the count ran out,
     /// so nothing is asked and nothing is shown.
     pub(crate) fn ask(&mut self, who: Asker, inner: Gate) -> Option<Gate> {
-        self.last = self.last.checked_add(1)?;
-        let outer = Gate(self.last);
+        let last = self.last.checked_add(1)?;
+        let outer = Gate::of_vaults(last)?;
+        self.last = last;
         if self.asked.len() == GATES_KEPT {
             self.asked.remove(0);
         }

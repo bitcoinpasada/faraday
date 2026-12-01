@@ -24,6 +24,7 @@ faraday-templates = { path = "../../../kit/faraday-templates" }
 faraday-bip = { path = "../../../core/faraday-bip" }
 
 [dev-dependencies]
+faraday-vault-list = { path = "../../owners/faraday-vault-list" }
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
 faraday-fixture-adapters = { path = "../../../tools/faraday-fixture-adapters" }
 

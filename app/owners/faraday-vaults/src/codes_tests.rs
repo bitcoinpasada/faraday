@@ -450,3 +450,37 @@ fn the_codes_screen_without_a_checked_clock_asks_for_set_the_time() {
             .any(|o| matches!(o, faraday_kernel::Top::SetTime))
     );
 }
+
+/// Invariant: both children waiting on the same inner gate number, an answer to the codes screen's gate never shows the entry page's QR, and the entry page's own answer does.
+/// Regression: a child's gate passed straight up, or an answer given to both children, let a stale codes answer show the entry's QR.
+/// Owner: app
+#[test]
+fn a_stale_answer_to_the_codes_screen_shows_nothing_on_the_entry_page() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = cx_at(&view);
+    let (mut state, _, at) = opened(&cx);
+    // The codes screen asks (its gate 1) and is left with the ask unanswered.
+    let codes_ask = drive_asks(&mut state, Msg::Codes, &cx);
+    assert_eq!(codes_ask.len(), 1);
+    drive(&mut state, totp(faraday_totp::Press::Back), &cx);
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::Kind(ENTRIES)),
+        &cx,
+    );
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::Item(at)),
+        &cx,
+    );
+    let eye = contents(faraday_vault_contents::Press::Eye(
+        faraday_vault_contents::Secret::TotpQr,
+    ));
+    let entry_ask = drive_asks(&mut state, eye, &cx);
+    assert_eq!(entry_ask.len(), 1);
+    assert_ne!(codes_ask[0], entry_ask[0]);
+    drive(&mut state, Msg::Cleared(codes_ask[0]), &cx);
+    assert!(!draws_qr(&view, &state));
+    drive(&mut state, Msg::Cleared(entry_ask[0]), &cx);
+    assert!(draws_qr(&view, &state));
+}

@@ -83,6 +83,8 @@ impl Root for Device {
         let app = tops.app()?;
         let home_shown = app.frame().sheets().is_empty()
             && app.frame().nav().shown() == Page::Device(faraday_device::Page::Home);
+        let vaults_shown =
+            app.frame().sheets().is_empty() && matches!(app.frame().nav().shown(), Page::Vaults(_));
         let home = |m| Addr::App(Msg::Device(faraday_device::Msg::Home(m)));
         // The idle warning takes the next key and puts itself away, and the key does nothing
         // else (06 gates table; `main`'s `put_away_idle_warning`).
@@ -119,6 +121,14 @@ impl Root for Device {
             Input::Back if set_time => Some(Addr::Settings(faraday_settings::Msg::Escape)),
             Input::Back | Input::Key(Key::Escape) => Some(Addr::App(AppPress::Back.into())),
             Input::Forward => Some(Addr::App(AppPress::Forward.into())),
+            // Typing on a vault page goes to the vault owner (Unlock's passphrase, a form's
+            // field); Escape stays Back.
+            Input::Key(Key::Char(c)) if vaults_shown => {
+                Some(Addr::Vaults(faraday_vaults::Msg::Key(Key::Char(*c))))
+            }
+            Input::Key(k @ (Key::Backspace | Key::Enter)) if vaults_shown => {
+                Some(Addr::Vaults(faraday_vaults::Msg::Key(*k)))
+            }
             // Typing on Home goes to the bar's search (06 §4.3).
             Input::Key(Key::Char(c)) if home_shown => Some(home(faraday_home::Msg::Typed(*c))),
             Input::Key(Key::Backspace) if home_shown => Some(home(faraday_home::Msg::Erase)),
@@ -157,9 +167,10 @@ impl Root for Device {
         ))))
     }
 
-    /// The device check cleared a gate: the vault owner is the only one that asks.
+    /// The device check cleared a gate: the vault owner's space of gates is its own.
     fn cleared(&self, gate: Gate) -> Option<Addr<Self>> {
-        Some(Addr::Vaults(faraday_vaults::Msg::Cleared(gate)))
+        gate.is_vaults()
+            .then_some(Addr::Vaults(faraday_vaults::Msg::Cleared(gate)))
     }
 
     /// The codes screen is the vault owner's own page: it is opened with its device check.
@@ -261,16 +272,17 @@ mod tests {
     /// Owner: app
     #[test]
     fn the_vault_owners_reveal_goes_to_the_device_check_and_back() {
-        let gate = Gate(4);
+        let gate = Gate::of_vaults(4).unwrap_or(Gate(0));
+        assert!(Device.cleared(Gate(4)).is_none());
         assert!(matches!(
             Device.reveal_asked(gate),
             Some(Addr::App(Msg::Device(faraday_device::Msg::Devices(
-                faraday_devices::Msg::Reveal(Gate(4))
+                faraday_devices::Msg::Reveal(_)
             ))))
         ));
         assert!(matches!(
             Device.cleared(gate),
-            Some(Addr::Vaults(faraday_vaults::Msg::Cleared(Gate(4))))
+            Some(Addr::Vaults(faraday_vaults::Msg::Cleared(_)))
         ));
     }
 

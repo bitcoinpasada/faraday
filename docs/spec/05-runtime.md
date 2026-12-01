@@ -163,6 +163,9 @@ pub enum Top {
     /// The app's navigation left the settings owner's page: the runtime gives the settings owner
     /// `Notice::Left` (§2.3), so the frame and the owner's own page stay in step (06 §4.4).
     SettingsLeft,
+    /// The app's navigation left the vault owner's pages: the runtime gives the vault owner
+    /// `Notice::Left` (A13).
+    VaultsLeft,
     /// Run the self-test again (Settings' Run again).
     SelfTest,
     /// A top state's press would show a secret: the runtime gives `Root::reveal_asked`'s message

@@ -69,6 +69,18 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
             Msg::Given(id, change) => given(state, id, change, cx),
             Msg::Press(press) => Vaults::update(state, press.into(), cx),
+            Msg::Key(key) => {
+                let to = if state.unlock.picked().is_some() {
+                    Msg::Unlock(faraday_vault_unlock::Msg::Key(key))
+                } else if state.totp.is_up() {
+                    Msg::Totp(faraday_totp::Msg::Key(key))
+                } else if state.contents.is_up() {
+                    Msg::Contents(faraday_vault_contents::Msg::Key(key))
+                } else {
+                    Msg::List(faraday_vault_list::Msg::Key(key))
+                };
+                Vaults::update(state, to, cx)
+            }
             Msg::Asked(who, inner) => match state.gates.ask(who, inner) {
                 Some(gate) => Effects::none().out(Out::Reveal(gate)),
                 None => Effects::none(),

@@ -98,6 +98,9 @@ pub enum Top {
     /// The app's navigation left the settings owner's page (06 §4.4): the settings owner is given
     /// `Notice::Left`, as a feature whose page was left is by the navigation (A13).
     SettingsLeft,
+    /// The app's navigation left the vault owner's pages: the runtime gives the vault owner
+    /// `Notice::Left` (A13), so what its screens held goes.
+    VaultsLeft,
     /// End the process, or close the Starter's scope.
     End(End),
     /// Run the self-test again (Settings' Run again).

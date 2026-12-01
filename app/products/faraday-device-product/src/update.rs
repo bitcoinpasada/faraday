@@ -188,9 +188,13 @@ fn back(state: &mut DeviceApp, cx: &Ctx<'_>) -> Effects<Msg, Top> {
 /// not, the owner is told (A13), so what its screen held goes and the frame and the owner stay
 /// in step (06 §4.4). The device composite's pages hold nothing a feature's screen needs yet.
 fn left_settings(left: Option<Page>, state: &DeviceApp) -> Effects<Msg, Top> {
+    let shown = state.frame().nav().shown();
     match left {
-        Some(Page::Settings(_)) if !matches!(state.frame().nav().shown(), Page::Settings(_)) => {
+        Some(Page::Settings(_)) if !matches!(shown, Page::Settings(_)) => {
             Effects::none().out(Top::SettingsLeft)
+        }
+        Some(Page::Vaults(_)) if !matches!(shown, Page::Vaults(_)) => {
+            Effects::none().out(Top::VaultsLeft)
         }
         _ => Effects::none(),
     }
@@ -277,6 +281,82 @@ mod tests {
 
     fn waiting(state: &DeviceApp) -> Option<Gate> {
         state.device().devices().waiting()
+    }
+
+    /// Invariant: With a capture device held, a vault owner's ask waits for the Devices sheet and is answered up to the vault owner only when the hold ends; with none held it is answered at once.
+    /// Regression: The vault owner's ask was dropped or answered while a capture device was held, so an eye showed a secret on a screen that could be captured.
+    /// Owner: app
+    #[test]
+    fn a_vault_ask_waits_for_a_held_capture_device_and_is_answered_up() {
+        use faraday_runtime::Root;
+        let view = on_a_monitor();
+        let gate = Gate::of_vaults(1).unwrap_or(Gate(0));
+        let ask = |state: &mut DeviceApp, msg: Msg| {
+            let mut outs = Vec::new();
+            let mut waiting = vec![msg];
+            while let Some(msg) = waiting.pop() {
+                let fx = seen(route::<App>(state, msg, &view.ctx()));
+                outs.extend(fx.outs);
+                waiting.extend(fx.thens);
+            }
+            outs
+        };
+        let reveal = || match crate::Device.reveal_asked(gate) {
+            Some(faraday_runtime::Addr::App(msg)) => msg,
+            _ => panic!("the device product gives the ask to the app"),
+        };
+        let cleared = |outs: &[Top]| {
+            outs.iter()
+                .any(|o| matches!(o, Top::Cleared(g) if *g == gate))
+        };
+        // Nothing held: answered at once.
+        let mut state = started(&view);
+        assert!(cleared(&ask(&mut state, reveal())));
+        // A capture device held: nothing is answered until it goes.
+        let mut state = started(&view);
+        let _ = ask(&mut state, devices(faraday_devices::Msg::Usb(vec![kvm()])));
+        assert!(!cleared(&ask(&mut state, reveal())));
+        assert_eq!(waiting(&state), Some(gate));
+        let _ = ask(&mut state, devices(faraday_devices::Msg::Usb(Vec::new())));
+        assert!(cleared(&ask(
+            &mut state,
+            devices(faraday_devices::Press::Check.into())
+        )));
+    }
+
+    /// Invariant: Every way off a vault page (a destination, Settings, which Set the time from a vault page goes through, Back) gives the runtime a vault-owner left, and staying within the vault pages gives none.
+    /// Regression: The frame never told the vault owner its page was left, so a vault page's secrets and codes outlived it.
+    /// Owner: app
+    #[test]
+    fn leaving_the_vault_pages_by_any_way_is_told_to_the_runtime() {
+        let view = TestView::device();
+        let vaults = Page::Vaults(faraday_vaults::Page::Vaults);
+        let left = |outs: &[Top]| outs.iter().any(|o| matches!(o, Top::VaultsLeft));
+        let run = |state: &mut DeviceApp, msg: Msg| {
+            let mut outs = Vec::new();
+            let mut waiting = vec![msg];
+            while let Some(msg) = waiting.pop() {
+                let fx = seen(route::<App>(state, msg, &view.ctx()));
+                outs.extend(fx.outs);
+                waiting.extend(fx.thens);
+            }
+            outs
+        };
+        let mut state = started(&view);
+        let _ = run(&mut state, Msg::Open(vaults));
+        // Within the vault pages: not left.
+        let codes = Page::Vaults(faraday_vaults::Page::Codes);
+        assert!(!left(&run(&mut state, Msg::Open(codes))));
+        for page in [
+            Page::Device(faraday_device::Page::Home),
+            Page::Settings(faraday_settings::Page::Settings),
+        ] {
+            let _ = run(&mut state, Msg::Open(vaults));
+            assert!(left(&run(&mut state, Msg::Open(page))));
+        }
+        let _ = run(&mut state, Msg::Open(vaults));
+        assert!(left(&run(&mut state, Msg::Press(AppPress::Back))));
+        assert!(!left(&run(&mut state, Msg::Press(AppPress::Forward))));
     }
 
     /// Invariant: A refusal of the device check reaches the product: a press of Continue anyway nobody asked for is refused, never swallowed.
