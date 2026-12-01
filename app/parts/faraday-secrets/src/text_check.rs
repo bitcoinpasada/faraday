@@ -202,16 +202,18 @@ fn tokens(c: &Compute, t: &str) -> Option<TextCheck> {
 }
 
 /// `tok` as a form-encoded value: each valid `%XX` that is an ASCII character decoded, each one
-/// above ASCII and each `+` read as a space (a key is ASCII, so these only cut it free of what is
-/// beside it), or `None` when it has none. The copy is a [`Text`], which wipes what it holds.
+/// above ASCII read as a space, and in a link's query (a token with a `?`; base64 has none) each
+/// `+` too (a key is ASCII, so these only cut it free of what is beside it), or `None` when it has
+/// none. The copy is a [`Text`], which wipes what it holds.
 fn percent_decoded(tok: &str) -> Option<Text> {
     let bytes = tok.as_bytes();
     let hex = |b: u8| char::from(b).to_digit(16);
     let mut out: Option<Text> = None;
     let mut i = 0;
     let mut from = 0;
+    let query = tok.contains('?');
     while i < bytes.len() {
-        let (ch, len) = if bytes[i] == b'+' {
+        let (ch, len) = if query && bytes[i] == b'+' {
             (' ', 1)
         } else if bytes[i] == b'%'
             && i + 2 < bytes.len()

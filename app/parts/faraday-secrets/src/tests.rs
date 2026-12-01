@@ -474,7 +474,7 @@ fn a_private_key_in_a_payment_link_is_found() {
     }
 }
 
-/// Invariant: A private key next to or inside a percent escape of a payment link (an escape above ASCII included), after a `+` for a space, or before a `#` or a malformed `%`, is found; a public link with escapes is not refused.
+/// Invariant: A private key next to or inside a percent escape of a payment link (an escape above ASCII included), after a `+` for a space in a link's query, or before a `#` or a malformed `%`, is found; a public link with escapes is not refused.
 /// Regression: `sweep%20<key>` and `label=%20<key>` stayed one piece with the escape's digits, an escaped first character hid the key, `<key>#x` was one piece, and an escape above ASCII (`%E2%80%9C<key>`) or a `+` stayed glued to the key.
 /// Owner: app
 #[test]
