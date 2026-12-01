@@ -842,6 +842,9 @@ pub fn create_holding(
 mod tests {
     use super::*;
 
+    /// Invariant: contents past what a vault holds are refused with how many bytes they are over.
+    /// Regression: a vault too full was refused without saying by how much, or accepted past its ceiling.
+    /// Owner: domain
     #[test]
     fn contents_past_what_a_vault_holds_are_refused_by_how_many_bytes() {
         assert_eq!(size_for(CEILING + 1234), Err(Error::Full { over: 1234 }));

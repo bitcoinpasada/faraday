@@ -27,6 +27,10 @@ fn abandon() -> faraday_bip::bip39::Mnemonic {
     .unwrap()
 }
 
+/// Invariant: a record of any listed type is accepted, and its words, load-at-unlock flag and text read back as put in.
+/// Regression: a record type was refused or read back changed, so a vault lost or altered what it held.
+/// Owner: domain
+///
 /// Records of every type the rules list are accepted, and what is read
 /// from them (words, the load-at-unlock flag, text) is what was put in.
 #[test]
@@ -82,6 +86,10 @@ fn records_of_every_type_are_accepted_and_read_back() {
     assert_eq!(all[6].fields.iter().filter(|f| f.number == 5).count(), 2);
 }
 
+/// Invariant: a record of a type no build knows, or without a required field, is refused.
+/// Regression: an unknown type (the retired 12 among them) or a record missing a field was accepted into a vault.
+/// Owner: domain
+///
 /// A type no build knows is refused, the retired type 12 (an APK signing
 /// key) among them, and so is a record without a required field.
 #[test]
@@ -102,6 +110,10 @@ fn an_unknown_type_and_a_missing_field_are_refused() {
     );
 }
 
+/// Invariant: a wallet share record without its text is refused.
+/// Regression: a wallet share with no text was accepted and a backup held nothing to restore.
+/// Owner: domain
+///
 /// A wallet share (type 13) holds every field; one without its text is
 /// refused (`docs/BACKUP-FLOW.md` §15.6).
 #[test]
@@ -119,6 +131,10 @@ fn a_wallet_share_without_its_text_is_refused() {
     assert_eq!(no_text.check(), Err(Fault::Missing(kind::WALLET_SHARE, 1)));
 }
 
+/// Invariant: a passphrase record without its passphrase is refused.
+/// Regression: a passphrase record with no passphrase was accepted and a restore asked for one that was never kept.
+/// Owner: domain
+///
 /// A passphrase kept on its own (type 14) holds the fingerprint of its
 /// key and the passphrase; one without its passphrase, or with a
 /// fingerprint of another length, is refused (`docs/BACKUP-FLOW.md`
@@ -137,6 +153,10 @@ fn a_passphrase_record_without_its_passphrase_is_refused() {
     assert!(short.check().is_err());
 }
 
+/// Invariant: a child seed record that does not fit its key (words, application, index, seed) is refused.
+/// Regression: a child seed record of the wrong length, application or index was accepted and derived a different child.
+/// Owner: domain
+///
 /// A child seed record is accepted when it fits its key and refused when
 /// it does not: 24 words recorded for a key of 12, another application,
 /// an index past BIP-85's, a seed in place of words.
@@ -180,6 +200,10 @@ fn a_child_seed_record_that_does_not_fit_its_key_is_refused() {
     assert!(seed.check().is_err());
 }
 
+/// Invariant: a vault is sealed only if its document reads back as written.
+/// Regression: a document that read back differently was sealed and the vault held other text than was put in.
+/// Owner: domain
+///
 /// The document a seal writes is read back before the file is made: an
 /// ordinary one passes, and a leading mark twice, a document cut short and
 /// one whose value would be written differently are each refused.

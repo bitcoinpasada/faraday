@@ -197,9 +197,7 @@ core/faraday-strings/src/bip.rs
 core/faraday-strings/src/lib.rs
 core/faraday-vault/src/contents/tree/toml_test.rs
 core/faraday-vault/src/entries.rs
-core/faraday-vault/src/file.rs
 core/faraday-vault/src/kdbx/tests.rs
-core/faraday-vault/src/tests.rs
 core/faraday-vault/src/totp.rs
 core/faraday-vault/tests/attachments.rs
 core/faraday-vault/tests/codex32.rs
