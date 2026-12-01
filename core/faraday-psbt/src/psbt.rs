@@ -177,6 +177,51 @@ impl Psbt {
         Self::parse_bytes(c, &bytes)
     }
 
+    /// Costs what a parse costs: the PSBT in `bytes` (binary or base64 text, version 0 or 2) as
+    /// the device reads one: a version 2 one as its version 0 form, and `None` for a PSBT that
+    /// carries a BIP-375 silent payment field (version 0 or 2) or a version 2 one that does not
+    /// read as version 0. The one reading of "a PSBT" for what the device takes in.
+    pub fn read(c: &Compute, bytes: &[u8]) -> Option<Self> {
+        let text = core::str::from_utf8(bytes).ok().map(str::trim);
+        if let Some(p) = Self::parse_bytes(c, bytes)
+            .ok()
+            .or_else(|| Self::parse_base64(c, text?).ok())
+        {
+            return (!p.has_silent_fields()).then_some(p);
+        }
+        let v2 = crate::v2::PsbtV2::parse_bytes(c, bytes)
+            .ok()
+            .or_else(|| crate::v2::PsbtV2::parse_base64(c, text?).ok())?;
+        if v2.has_silent_fields() {
+            return None;
+        }
+        v2.to_v0(c).ok()
+    }
+
+    /// Whether a version 0 PSBT carries a BIP-375 field type (global 0x07 or 0x08, input 0x1d or
+    /// 0x1e, output 0x09 or 0x0a) among its unknown fields: BIP-375 allows them in version 2
+    /// only.
+    pub fn has_silent_fields(&self) -> bool {
+        use crate::v2::{
+            GLOBAL_SP_DLEQ, GLOBAL_SP_ECDH_SHARE, IN_SP_DLEQ, IN_SP_ECDH_SHARE, OUT_SP_V0_INFO,
+            OUT_SP_V0_LABEL,
+        };
+        fn any<'a>(
+            mut types: impl Iterator<Item = &'a bitcoin::psbt::raw::Key>,
+            w: [u8; 2],
+        ) -> bool {
+            types.any(|k| w.contains(&k.type_value))
+        }
+        let i = &self.inner;
+        any(i.unknown.keys(), [GLOBAL_SP_ECDH_SHARE, GLOBAL_SP_DLEQ])
+            || i.inputs
+                .iter()
+                .any(|m| any(m.unknown.keys(), [IN_SP_ECDH_SHARE, IN_SP_DLEQ]))
+            || i.outputs
+                .iter()
+                .any(|m| any(m.unknown.keys(), [OUT_SP_V0_INFO, OUT_SP_V0_LABEL]))
+    }
+
     /// The binary encoding. A field not changed since the PSBT was read
     /// is written exactly as it was read, in its place; a field changed
     /// or added is written as `bitcoin` writes it, a new one before the

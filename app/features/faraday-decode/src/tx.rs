@@ -268,21 +268,19 @@ pub(crate) enum Read {
     Transaction(Transaction),
 }
 
-/// Costs a PSBT parse. The PSBT in `data` (bytes or base64 text, version 0 or 2), or the
-/// transaction (bytes or hex); `None` for anything else.
-pub(crate) fn read(c: &Compute, data: &[u8]) -> Option<Read> {
-    let text = core::str::from_utf8(data).ok().map(str::trim);
-    let v0 = Psbt::parse_bytes(c, data)
-        .ok()
-        .or_else(|| text.and_then(|t| Psbt::parse_base64(c, t).ok()));
-    if let Some(p) = v0 {
+/// Costs a PSBT parse. The PSBT in `data` (bytes or base64 text, version 0 or 2; one with a
+/// silent payment field (BIP-375) is refused, as everywhere on the device), or the transaction
+/// (bytes, or hex); `None` for anything else. `typed` is text typed, pasted or scanned: a
+/// transaction is then only hex (text that is not hex is no transaction, whatever its bytes).
+pub(crate) fn read(c: &Compute, data: &[u8], typed: bool) -> Option<Read> {
+    if let Some(p) = Psbt::read(c, data) {
         return Some(Read::Psbt(p));
     }
-    let v2 = faraday_psbt::v2::PsbtV2::parse_bytes(c, data)
-        .ok()
-        .or_else(|| text.and_then(|t| faraday_psbt::v2::PsbtV2::parse_base64(c, t).ok()));
-    if let Some(v0) = v2.and_then(|v| v.to_v0(c).ok()) {
-        return Some(Read::Psbt(v0));
+    if typed {
+        let t = data.trim_ascii();
+        if t.is_empty() || t.len() % 2 != 0 || !t.iter().all(u8::is_ascii_hexdigit) {
+            return None;
+        }
     }
     faraday_psbt::transaction::read_raw(data).map(Read::Transaction)
 }

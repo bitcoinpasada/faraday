@@ -20,7 +20,7 @@ const PSBT: &str = include_str!("../../../../tools/vectors/psbt/bump-core-origin
 const PSBT_ADDED: &str = include_str!("../../../../tools/vectors/psbt/bump-core-added.psbt");
 
 fn psbt(text: &str) -> faraday_psbt::Psbt {
-    match tx::read(test_compute(), text.as_bytes()) {
+    match tx::read(test_compute(), text.as_bytes(), true) {
         Some(Read::Psbt(p)) => p,
         _ => panic!("the vector is a PSBT"),
     }
@@ -152,6 +152,36 @@ fn amounts_come_only_from_the_same_unsigned_transaction() {
     let changed = faraday_psbt::Psbt::from(changed);
     let (amounts, from) = tx::amounts_in(&tx, &[(name.clone(), &p), (name, &changed)]);
     assert!(amounts.is_empty() && matches!(from, AmountsFrom::Disagree));
+}
+
+/// BIP-375's own test vector: a version 2 PSBT that pays a silent payment address.
+const PSBT_SILENT: &str = "cHNidP8B+wQCAAAAAQIEAgAAAAEEAQEBBQEBAQYBAAABDiAYpxdmOwurFLEqGncTI/8eQHndUy5d0T4o6hCBxwCYSgEPBAAAAAABAQqghgEAAAAAAAFSIgICyBe7dSGvw16pbzv7Jw5utQ3f+lVgYnuWH+wA8pllCL9HMEQCIHLzeIUvuENyYHLyUHbw53Vg7UwuBHFm7mpibHW/2znWAiAhKq5fCVdONB9YhvX/8y9XFuq5AwpKU3nmAWtqTULcJAEBAwQBAAAAIgYCyBe7dSGvw16pbzv7Jw5utQ3f+lVgYnuWH+wA8pllCL8IAAAAgAAAAAABEAT+////Ih0Cekh/wZ+3aYd7h0LW6hgRjzxOcrHqjG3mAqetSkHb4GghA+yk/xG3KOLg9gzmIilDpv9VudlfYnv5qZ0IS8hy1QpbIh4Cekh/wZ+3aYd7h0LW6hgRjzxOcrHqjG3mAqetSkHb4GhAihOzmFVF9yvW6JcUrrkJs+NUqEKpu4tWzQ7e0h34oZlZizEiikngvX6VzhBT98WyistUOmhwdgDjzomCLuMgIQABAwgYcwEAAAAAAAEEIlEgMm31D+Cge3rLcgcL6ztjLrmtFbppXMHlqmqgB7YUb9gBCUICekh/wZ+3aYd7h0LW6hgRjzxOcrHqjG3mAqetSkHb4GgDYeGx6d5eQssgB/fKVLng1X7ROTj61W0/GeV1E6j84DkA";
+
+/// Invariant: A PSBT with a BIP-375 silent payment field is not decoded, in version 0 or version 2, in bytes or base64, and the same PSBT without the field is.
+/// Regression: Decode took such a PSBT apart where every other reader of what the device takes in refuses it as "Not a PSBT or a transaction".
+/// Owner: app
+#[test]
+fn a_psbt_with_a_silent_payment_field_is_not_decoded() {
+    let c = test_compute();
+    let v2 = faraday_psbt::v2::PsbtV2::parse_base64(c, PSBT_SILENT);
+    let Ok(v2) = v2 else {
+        panic!("BIP-375's vector parses as version 2");
+    };
+    assert!(v2.has_silent_fields());
+    assert!(tx::read(c, PSBT_SILENT.as_bytes(), true).is_none());
+    assert!(tx::read(c, &v2.to_bytes(), false).is_none());
+    // A version 0 PSBT of Bitcoin Core's, with one BIP-375 field type among its unknown fields.
+    let mut with = psbt(PSBT);
+    assert!(tx::read(c, with.to_base64().as_bytes(), true).is_some());
+    with.inner_mut().unknown.insert(
+        faraday_bip::bitcoin::psbt::raw::Key {
+            type_value: 0x07,
+            key: vec![],
+        },
+        vec![0],
+    );
+    assert!(tx::read(c, with.to_base64().as_bytes(), true).is_none());
+    assert!(tx::read(c, &with.to_bytes(), false).is_none());
 }
 
 fn typed_with(text: &str) -> Typed {

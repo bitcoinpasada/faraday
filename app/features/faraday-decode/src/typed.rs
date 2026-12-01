@@ -112,7 +112,7 @@ impl Typed {
     /// otherwise the field says why. The text stays either way.
     pub(crate) fn next(&mut self, c: &Compute) -> Option<Read> {
         self.refused = None;
-        let read = tx::read(c, self.text.as_str().as_bytes());
+        let read = tx::read(c, self.text.as_str().as_bytes(), true);
         if read.is_none() {
             self.refused = Some(Why::NotATransaction);
         }

@@ -66,7 +66,7 @@ impl Feature for Decode {
             Msg::File(id, back) => take(id, back),
             Msg::Taken(id, back, Ok(bytes)) => {
                 let source = file_name(cx, id).map_or(Source::Typed, Source::File);
-                match tx::read(cx.compute, bytes.expose()) {
+                match tx::read(cx.compute, bytes.expose(), false) {
                     Some(read) => show(state, cx, read, source, back),
                     None => Effects::none().note(Said::NotATransaction),
                 }
