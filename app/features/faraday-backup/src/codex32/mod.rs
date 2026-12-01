@@ -265,6 +265,13 @@ impl Strings {
         self.made(self.shown?)
     }
 
+    /// Puts away the string shown, its code and a reveal waiting for the device check.
+    pub(crate) fn put_away(&mut self) {
+        self.shown = None;
+        self.qr = None;
+        self.revealing = None;
+    }
+
     /// Hides the string shown.
     pub(crate) fn unshow(&mut self) {
         self.shown = None;
@@ -400,6 +407,14 @@ impl Codex {
                 let last = self.items.len() - 1;
                 &mut self.items[last]
             }
+        }
+    }
+
+    /// Every item's shown string put away: a string shown comes back only through the device
+    /// check, never by opening the item again.
+    pub(crate) fn put_away(&mut self) {
+        for s in &mut self.items {
+            s.put_away();
         }
     }
 

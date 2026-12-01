@@ -2,7 +2,7 @@
 //! plan's form of the seed and the session's key (`docs/CODEX32.md` §9.4).
 
 use faraday_bip::codex32::Codex32;
-use faraday_kernel::{Ctx, Gate};
+use faraday_kernel::{Ctx, Gate, View};
 use faraday_plan::codex32::C32;
 use faraday_port::event::Key;
 use faraday_strings::EN;
@@ -11,7 +11,7 @@ use faraday_text::secret::SecretText;
 use super::rules::Mark;
 use super::set::{Note, SetStep};
 use super::{Found, Strings, rules};
-use crate::BackUp;
+use crate::{BackUp, Own, Refusal};
 
 impl BackUp {
     /// Seed `i`'s codex32 form, where the plan has one.
@@ -74,11 +74,28 @@ impl BackUp {
         }
     }
 
-    /// Whether the open string is one made here, which has a drawn copy to scan.
+    /// Why a press of the set's actions is refused: Add a share, Replace and Rotate the set start
+    /// a walk whose input nothing sends yet (the typed strings, the draw), so they are refused
+    /// until something does, and no walk to destroying a paper string can start; a Make makes a
+    /// secret, which Practice does not (`docs/spec/03-application.md`, Rule A32).
+    pub(crate) fn c32_refusal(press: &Own, view: &View<'_>) -> Option<Refusal> {
+        match press {
+            Own::SetAdd | Own::SetReplace(_) | Own::SetRotate => Some(Refusal::SetNeedsInput),
+            Own::SetMake if view.mode.practice => Some(Refusal::Practice),
+            _ => None,
+        }
+    }
+
+    /// Whether the open string is one made here that has a drawn copy to scan: the Codex32QR is
+    /// drawn for a string of 48 characters alone (`main`'s `screen.rs:281`).
     pub(crate) fn c32_can_scan(&self) -> bool {
         self.open_codex()
             .and_then(|i| self.codex().item(i))
-            .is_some_and(|st| st.at().is_some_and(|j| st.made(j).is_some()))
+            .is_some_and(|st| {
+                st.at()
+                    .and_then(|j| st.made(j))
+                    .is_some_and(|s| s.len() == 48)
+            })
     }
 
     /// The shown string's Codex32QR, drawn or put away.

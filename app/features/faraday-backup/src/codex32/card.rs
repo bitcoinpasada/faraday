@@ -1,5 +1,6 @@
 //! The codex32 item's card: the list of strings placed on paper, and the open string typed back.
 
+use faraday_kernel::View;
 use faraday_organisms::content::{Block, Organism};
 use faraday_organisms::qr_grid::{GridWords, QrGridModel, copy_block_name};
 use faraday_organisms::{
@@ -7,14 +8,14 @@ use faraday_organisms::{
 };
 use faraday_plan::Item;
 use faraday_plan::codex32::{SECRET, index_char};
-use faraday_present::FlowPress;
+use faraday_present::{FlowPress, refused};
 use faraday_strings::EN;
 use faraday_text::Text;
 
 use super::copy::printed;
 use super::rules::{Differs, Found, Mark};
 use super::set::{Note, SetStep};
-use crate::{BackUp, Press, Step};
+use crate::{BackUp, Own, Press, Step};
 
 type Press2 = FlowPress<Step, Press>;
 
@@ -59,6 +60,23 @@ fn button<'s>(label: &'static str, style: Style, press: Press) -> ButtonModel<'s
         offered: Offered::Yes(FlowPress::Own(press)),
         chosen: false,
         icon: None,
+    }
+}
+
+/// A button of a press the one gate may refuse (03 Rule A10): drawn refused with the reason.
+fn gated<'s>(
+    label: &'static str,
+    style: Style,
+    press: Press,
+    view: &View<'_>,
+) -> ButtonModel<'s, Press2> {
+    let offered = match BackUp::c32_refusal(&Own::from(press.clone()), view) {
+        None => Offered::Yes(FlowPress::Own(press)),
+        Some(r) => Offered::Refused(FlowPress::Own(press), refused(&r)),
+    };
+    ButtonModel {
+        offered,
+        ..button(label, style, Press::Checklist)
     }
 }
 
@@ -107,7 +125,12 @@ fn note_block<'s>(note: &Note, id: &Text) -> Block<'s, Press2> {
 
 impl BackUp {
     /// The blocks of the set action under way, or none.
-    fn c32_set_blocks<'s>(&'s self, i: usize, blocks: &mut Vec<Block<'s, Press2>>) -> bool {
+    fn c32_set_blocks<'s>(
+        &'s self,
+        i: usize,
+        view: &View<'_>,
+        blocks: &mut Vec<Block<'s, Press2>>,
+    ) -> bool {
         let Some(form) = self.c32_form(i) else {
             return false;
         };
@@ -153,7 +176,7 @@ impl BackUp {
                 if held >= form.need() {
                     blocks.push(Block::Buttons(vec![ButtonModel {
                         label: Shown::made(Text::fill(EN.c32_make_share, &[index.as_str()])),
-                        ..button(EN.c32_make_share, Style::Filled, Press::SetMake)
+                        ..gated(EN.c32_make_share, Style::Filled, Press::SetMake, view)
                     }]));
                 }
             }
@@ -264,10 +287,11 @@ impl BackUp {
                 } else {
                     EN.c32_make_new_set
                 };
-                blocks.push(Block::Buttons(vec![button(
+                blocks.push(Block::Buttons(vec![gated(
                     label,
                     Style::Filled,
                     Press::SetMake,
+                    view,
                 )]));
             }
         }
@@ -283,7 +307,12 @@ impl BackUp {
     }
 
     /// The blocks of seed `i`'s codex32 item: the list of its strings, or the open one.
-    pub(crate) fn c32_blocks<'s>(&'s self, i: usize, item: Item) -> Vec<Block<'s, Press2>> {
+    pub(crate) fn c32_blocks<'s>(
+        &'s self,
+        i: usize,
+        item: Item,
+        view: &View<'_>,
+    ) -> Vec<Block<'s, Press2>> {
         let Some(form) = self.c32_form(i) else {
             return Vec::new();
         };
@@ -292,7 +321,7 @@ impl BackUp {
         let checked = &self.marks().strings;
         let skipped = &self.marks().skipped;
         let mut blocks = Vec::new();
-        if self.c32_set_blocks(i, &mut blocks) {
+        if self.c32_set_blocks(i, view, &mut blocks) {
             return blocks;
         }
         match st.and_then(|s| s.at()) {
@@ -323,10 +352,14 @@ impl BackUp {
                 if let Some(note) = st.and_then(|s| s.note()) {
                     blocks.push(note_block(note, &id));
                 }
-                blocks.push(Block::Buttons(vec![
-                    button(EN.c32_add_a_share, Style::Outlined, Press::SetAdd),
-                    button(EN.c32_rotate, Style::Outlined, Press::SetRotate),
-                ]));
+                // The set's actions are a split set's (`main` draws them for a threshold of 2 or
+                // more).
+                if form.k >= 2 {
+                    blocks.push(Block::Buttons(vec![
+                        gated(EN.c32_add_a_share, Style::Outlined, Press::SetAdd, view),
+                        gated(EN.c32_rotate, Style::Outlined, Press::SetRotate, view),
+                    ]));
+                }
                 match st.and_then(|s| s.rebuilds()) {
                     Some(true) => blocks.push(Block::Good(CautionModel {
                         text: Shown::plain(EN.c32_rebuilds),
@@ -417,27 +450,32 @@ impl BackUp {
                 }
                 if st.is_some_and(|s| s.made(j).is_some()) {
                     let shown = st.is_some_and(|s| s.shown().is_some());
-                    blocks.push(Block::Buttons(vec![
-                        if shown {
-                            button(EN.tip_hide, Style::Outlined, Press::HideString)
-                        } else {
-                            button(EN.tip_show, Style::Outlined, Press::ShowString(j))
-                        },
-                        button(EN.c32_scan_my_copy, Style::Outlined, Press::ScanCopy),
-                    ]));
+                    let mut buttons = vec![if shown {
+                        button(EN.tip_hide, Style::Outlined, Press::HideString)
+                    } else {
+                        button(EN.tip_show, Style::Outlined, Press::ShowString(j))
+                    }];
+                    if self.c32_can_scan() {
+                        buttons.push(button(
+                            EN.c32_scan_my_copy,
+                            Style::Outlined,
+                            Press::ScanCopy,
+                        ));
+                    }
+                    blocks.push(Block::Buttons(buttons));
                 }
                 blocks.push(Block::Buttons(vec![
                     button(EN.item_action_continue, Style::Filled, Press::StringNext),
                     button(EN.codex32_skip, Style::Outlined, Press::StringSkip),
                     button(EN.c32_all_strings, Style::Outlined, Press::StringList),
                 ]));
-                if form.indices.contains(&j) && j != SECRET {
+                if form.k >= 2 && form.indices.contains(&j) && j != SECRET {
                     blocks.push(Block::Buttons(vec![ButtonModel {
                         label: Shown::made(Text::fill(
                             EN.c32_replace,
                             &[Text::from_char_uppercase(index_char(j)).as_str()],
                         )),
-                        ..button(EN.c32_replace, Style::Outlined, Press::SetReplace(j))
+                        ..gated(EN.c32_replace, Style::Outlined, Press::SetReplace(j), view)
                     }]));
                 }
             }

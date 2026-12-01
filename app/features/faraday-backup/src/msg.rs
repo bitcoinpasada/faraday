@@ -95,8 +95,6 @@ pub enum Own {
     /// The draw the new set waited for.
     #[withheld]
     SetDrawn(faraday_crypto::Secret<Vec<u8>>),
-    /// Whether the backup is past its lock: the set actions are refused while it is.
-    PastLock(bool),
     /// **Codex32 string** · **Codex32QR**: the string shown as a code to copy by hand, or back.
     Qr,
     /// A block (or, marked by rows, a row) of the Codex32QR marked.

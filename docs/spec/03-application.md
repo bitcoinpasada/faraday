@@ -581,7 +581,10 @@ composite is the one place the hand-over is written, and its test is one routing
   threshold of strings on, rotating is not enough), and the held strings are marked destroyed;
   the string made shows only after `Out::Reveal(gate)` is answered with `Own::Cleared(gate)` (the
   gate of the app's own space), and **Scan my copy** asks for `ScanFor::Text` on a string made
-  here alone; `faraday-wallets-area` routes a typed key (`Own::StringKey`) to the item.
+  here of 48 characters alone (the Codex32QR's); a string shown is put away when another item is
+  opened. The set's actions are drawn for a split set alone (a threshold of 2 or more) and are
+  drawn refused (`Refusal::SetNeedsInput`, Rule A10) until their input has a sender, so no walk to
+  destroying a paper string can start; the Make press is refused in Practice (`Refusal::Practice`).
 - Built: the codex32 item's Make press: **Make share E** takes the strings typed in (a held
   string typed whole, its checksum and header holding), refuses before the threshold of them
   (`Note::TypeMore`) and strings that do not rebuild the key (`Note::NotThisSeed`), derives the
@@ -590,8 +593,7 @@ composite is the one place the hand-over is written, and its test is one routing
   new identifier of four characters (the old set's and any rotated away refused), asks for the
   draw (`codex32_random_len`) and splits the seed with `Own::SetDrawn` (a draw too short makes
   nothing), the new set becoming the plan's set for the seed and replacing the item's strings;
-  both are refused past a flow's lock (`Own::PastLock(true)`), as is the start of Add a share,
-  Replace and Rotate; the string shown has the **Codex32QR** chip at 48 characters, drawn after
+  the string shown has the **Codex32QR** chip at 48 characters, drawn after
   the device check cleared the string, as the QR copy grid with its Blocks and Rows and the
   squares the sheet prints grey.
 - Built: the backup board (`faraday-backup` `board/`, drawn by the kit's board organism): the plan stage
@@ -605,6 +607,20 @@ composite is the one place the hand-over is written, and its test is one routing
   warnings (a threshold of 1 stays refused); the board's state is held until the lock and a lock
   leaves nothing of it. A press on a drawn chip, its x, its dots and its forms, and on a box, are the
   board's presses (`Press::Board`).
+- **Open:** the codex32 item's: **Add a share**, **Replace** and **Rotate the set** stay refused
+  (drawn so, A10) until the typed strings have a sender (a keyboard that draws the typed field,
+  the field stays `Offered::No`, and nothing turns a key event into `Own::StringKey`) and the
+  draw has one (`Own::SetDrawn`); `Own::StringsMade` has none; the refusal past a flow's lock of
+  the three starts and of Make (`main`'s `c32_lock_refusal` reads the rule live and key-wide: the
+  backup's locked flow, or any made, not done flow of any wallet holding the seed; the board's
+  `PastLock` flag is this backup's alone, and the code reads it but it is no claim of that rule);
+  the refusal of a Make while the saved plan is kept for the other key order (the plan records
+  of the open vaults are not read here yet); the "how many strings are there" stepper of a set
+  with unknown strings (`main`'s `c32_exist`, with its past-lock refusal and the note of more
+  unknown strings); the session's record of a set or a share made (its facts, the strings kept
+  and the saved plan), the dating of strings in the Backups record, and the composite's carrying
+  of the reveal's answer and of the scan's text to the item (the composite has no message for
+  either yet).
 - **Open:** the lock's limits on the board (paper and files stay as made, only the last place and a
   stick of a vault alone go) are in the board's model but in force nowhere: nothing sends
   `Own::PastLock`, and the flow that writes the backup (its lock) must send `PastLock(true)` and

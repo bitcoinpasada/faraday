@@ -302,11 +302,11 @@ fn index_a() -> usize {
     faraday_plan::codex32::index_of(b'a').expect("an index")
 }
 
-/// Invariant: A key typed on the codex32 item of a backup the wallets area holds reaches the item: the string typed is held there, and a lock wipes it with the backup.
-/// Regression: The area routed a typed key to no child, so a string typed back on the codex32 card went nowhere, and a string typed before a lock was still held after it.
+/// Invariant: A string typed on the codex32 item of the backup the wallets area holds is wiped by the area's lock, and nothing of it is held after.
+/// Regression: The item's strings were held outside what the backup's lock wipes, so a string typed back on the codex32 card was still held after a lock.
 /// Owner: app
 #[test]
-fn a_typed_key_reaches_the_codex32_item_and_a_lock_wipes_it() {
+fn a_lock_wipes_the_strings_typed_on_the_codex32_item_the_area_holds() {
     use faraday_backup::Own;
     let view = TestView::device();
     let held = with_codex_set();

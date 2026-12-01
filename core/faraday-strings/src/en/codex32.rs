@@ -507,6 +507,8 @@ macro_rules! words_codex32 {
     c32_rotate_destroy_all: "Destroy {}. Then no string of the old set is left.",
     /// Rotate the set, some lost or exposed. `{}`: the held strings, the others, the threshold, the strings.
     c32_rotate_destroy: "Destroy {}. Then at most {} is left, and fewer than {} strings of a set of {} are worthless.",
+    /// Add a share, Replace and Rotate the set, while nothing can type the strings in or send the draw.
+    c32_set_not_built: "Typing the set's strings in and drawing a new set are not available here yet",
     /// A share to add, where the set has every index.
     c32_set_full: "This set has every index",
     /// More strings to type for a share. `{}`: how many.

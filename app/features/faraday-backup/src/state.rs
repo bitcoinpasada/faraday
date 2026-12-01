@@ -77,8 +77,9 @@ impl<T> AtLock for Lost<T> {
 
 /// The flow's own state.
 ///
-/// It holds no secret: what a copy, a part or a codex32 string shows or takes in comes with the
-/// cards that handle it, and each such card holds it in a wiping type of its own. A backup under
+/// Its one secret is the codex32 items' strings (`codex`, `#[lock(typed)]`: wiping text, wiped at a
+/// lock); what a copy or a part shows or takes in comes with the cards that handle it, and each
+/// such card holds it in a wiping type of its own. A backup under
 /// way is something a lock loses (A11): every field says so, and a lock ends the backup as it
 /// does on `main`, where nothing of the wallet, its plan or what was checked stays (the Backups
 /// record keeps what the person did, on its own).
@@ -142,9 +143,6 @@ pub struct BackUp {
     /// The codex32 items' strings, made here or typed back: secret, wiped at a lock.
     #[lock(typed)]
     codex: Codex,
-    /// The backup is past its lock (its writes are not done): the set actions are refused.
-    #[lock(session)]
-    past_lock: Lost<bool>,
 }
 
 /// The two stages of a wallet's backup (`wallet-backup.md`): the plan, then its checklist.
@@ -194,7 +192,6 @@ impl BackUp {
             view: Lost::new(|| None),
             paper: Lost::new(Vec::new),
             codex: Codex::default(),
-            past_lock: Lost::new(|| false),
         }
     }
 
@@ -323,6 +320,9 @@ impl BackUp {
     /// Opens row `n`, or closes the open one.
     pub(crate) fn set_open(&mut self, n: Option<usize>) {
         let item = n.and_then(|n| self.rows.get(n)).map(|r| r.item);
+        if *self.open != item {
+            self.codex.put_away();
+        }
         self.open.put(item);
     }
 
@@ -480,15 +480,6 @@ impl BackUp {
     /// The fingerprint of seed `i`.
     pub(crate) fn fingerprint_of(&self, i: usize) -> Option<Fingerprint> {
         self.fps.get(i).copied()
-    }
-
-    /// Whether the backup is past its lock.
-    pub(crate) fn past_lock(&self) -> bool {
-        *self.past_lock
-    }
-
-    pub(crate) fn set_past_lock(&mut self, past: bool) {
-        self.past_lock.set(past);
     }
 
     pub(crate) fn codex(&self) -> &Codex {

@@ -45,6 +45,10 @@ pub enum Refusal {
     NoMoreOldParts,
     /// The flow is past its lock: paper and files stay as made.
     FilesAfterLock,
+    /// Practice makes no string of a set: it is an online computer.
+    Practice,
+    /// Add a share, Replace and Rotate the set: nothing types the strings in or sends the draw yet.
+    SetNeedsInput,
 }
 
 /// The value an answered step shows in Your choices.
@@ -285,10 +289,6 @@ impl StepFlow for BackUp {
                 self.c32_drawn(random.expose(), cx);
                 FlowFx::<BackUp>::none()
             }
-            Own::PastLock(past) => {
-                self.set_past_lock(past);
-                FlowFx::<BackUp>::none()
-            }
             Own::Qr => {
                 self.c32_qr(cx);
                 FlowFx::<BackUp>::none()
@@ -362,6 +362,9 @@ impl StepFlow for BackUp {
             // A press the board takes and does nothing with changes nothing; the lines the lock
             // gives come with the press (`note`), after what a press lets go.
             Own::Board(_) | Own::PastLock(_) => None,
+            Own::SetAdd | Own::SetReplace(_) | Own::SetRotate | Own::SetMake => {
+                BackUp::c32_refusal(m, view)
+            }
             // An answer (the split's result) is never refused (03 section 2.2): `parts_made`
             // drops one that no longer applies and says so.
             Own::PartsMade { .. }
@@ -372,9 +375,6 @@ impl StepFlow for BackUp {
             | Own::StringNext
             | Own::StringSkip
             | Own::StringList
-            | Own::SetAdd
-            | Own::SetReplace(_)
-            | Own::SetRotate
             | Own::SetMark { .. }
             | Own::SetCounted
             | Own::SetDestroyed(_)
@@ -385,9 +385,7 @@ impl StepFlow for BackUp {
             | Own::ScanCopy
             | Own::SetK(_)
             | Own::SetN(_)
-            | Own::SetMake
             | Own::SetDrawn(_)
-            | Own::PastLock(_)
             | Own::Qr
             | Own::BlockAt(_)
             | Own::Rows(_)
