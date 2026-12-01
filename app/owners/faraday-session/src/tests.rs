@@ -3661,6 +3661,76 @@ fn a_stopped_lock_answers_the_passphrase_jobs_it_dropped() {
     ));
     let fx = seen(Session::notice(&mut state, &Notice::LockStopped, &cx));
     assert!(fx.dones.is_empty(), "each job is answered once");
+
+// ---- arrivals in the Inbox ----
+
+fn arrive(state: &mut State, cx: &Ctx<'_>, n: u32, name: &str, bytes: &[u8]) -> session::Arrived {
+    let fx = give(
+        state,
+        cx,
+        n,
+        Change::PutInbox(session::PutInbox {
+            name: Text::of(name),
+            bytes: faraday_port::bytes::Bytes::new(bytes.to_vec()),
+        }),
+    );
+    match only_done(fx) {
+        session::Done::PutInbox(Ok(arrived)) => arrived,
+        _ => panic!("the arrival was not answered"),
+    }
+}
+
+/// Invariant: The same file read from a stick again is not listed twice, and a different file under a name the Inbox has is kept under the first free numbered name (`a-2.txt`, in letters of either case) and the answer says it was renamed.
+/// Regression: A file in Files with the same name and other bytes overwrote or was lost, and a second read of one stick listed every file twice.
+/// Owner: app
+#[test]
+fn an_arrival_read_again_is_one_file_and_a_different_one_is_kept_by_a_new_name() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let one = arrive(&mut state, &cx, 1, "a.txt", b"one");
+    assert_eq!(one.how, session::Arrival::Listed);
+    let again = arrive(&mut state, &cx, 2, "A.TXT", b"one");
+    assert_eq!(again.how, session::Arrival::Already);
+    assert_eq!(again.file, one.file);
+    assert_eq!(state.inbox().len(), 1);
+    let two = arrive(&mut state, &cx, 3, "a.txt", b"two");
+    assert_eq!(two.how, session::Arrival::Renamed);
+    assert_eq!(two.name.as_str(), "a-2.txt");
+    assert_eq!(state.inbox().len(), 2);
+}
+
+/// Invariant: A file that passes the vault length and tag test but whose own header does not read is listed as an ordinary file, not as a vault.
+/// Regression: Classification stopped at the length and tag, so a crafted file was offered as a vault to open.
+/// Owner: app
+#[test]
+fn a_file_that_looks_like_a_vault_and_has_no_header_is_not_a_vault() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    // KDBX's signatures and major version 4, at a length a vault can have, and nothing else.
+    let mut bytes = vec![0x03, 0xD9, 0xA2, 0x9A, 0x67, 0xFB, 0x4B, 0xB5, 0, 0, 4, 0];
+    bytes.resize(400, 0);
+    let by_tag = faraday_secrets::classify(faraday_app_test::test_compute(), "fake.kdbx", &bytes);
+    assert_eq!(by_tag, FileKind::Vault);
+    let arrived = arrive(&mut state, &cx, 1, "fake.kdbx", &bytes);
+    let listed = state.inbox().iter().find(|f| f.id == arrived.file);
+    assert!(matches!(listed, Some(f) if f.kind == FileKind::Other));
+}
+
+/// Invariant: A file that arrived and may hold a secret (seed words, or text Faraday cannot tell) is held for the session and is not carried across a lock, while a public file is.
+/// Regression: Arrivals were listed without the secret mark, so a lock carried a seed file into the next process.
+/// Owner: app
+#[test]
+fn an_arrival_that_may_hold_a_secret_does_not_cross_a_lock() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let _ = arrive(&mut state, &cx, 1, "seed.txt", PHRASE.as_bytes());
+    assert!(state.holds().session);
+    let mut carried = Carried::empty();
+    Session::carry(&mut state, &mut carried);
+    assert!(carried.take_files(FileBox::Inbox).is_empty());
 }
 
 // ---- keep a checked key, and compare ----

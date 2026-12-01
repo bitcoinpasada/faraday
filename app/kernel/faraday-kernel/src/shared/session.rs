@@ -635,6 +635,36 @@ pub struct Placed {
     pub name: Text,
 }
 
+/// A file that came from a stick or a scan, put in the Inbox. The owner reads what it is
+/// (`main`'s `put_item`): a vault its own header does not read is an ordinary file, and a file
+/// that reads as a secret is held as one and dropped at a lock. The same file read again (a
+/// name of either case and the same bytes) is not listed twice; a different file under a name
+/// the Inbox has is kept under the first free `stem-2.ext`, and the answer says so (`main`'s fix
+/// of a differing same-named file).
+pub struct PutInbox {
+    pub name: Text,
+    pub bytes: Bytes,
+}
+
+/// Where an arrival went: its handle, the name it has and what the Inbox did with it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Arrived {
+    pub file: FileId,
+    pub name: Text,
+    pub how: Arrival,
+}
+
+/// What the Inbox did with a file that came.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Arrival {
+    /// A new file under the name it came with.
+    Listed,
+    /// The same file was listed already: nothing changed.
+    Already,
+    /// A different file has the name: this one is kept under another.
+    Renamed,
+}
+
 pub struct TakeFile(pub FileId);
 
 pub struct RemoveFile(pub FileId);
@@ -681,6 +711,7 @@ pub enum Change {
     AddOwn(AddOwn),
     PutOutbox(PutOutbox),
     PutOutboxBeside(PutOutboxBeside),
+    PutInbox(PutInbox),
     TakeFile(TakeFile),
     RemoveFile(RemoveFile),
     RenameFile(RenameFile),
@@ -720,6 +751,7 @@ pub enum Done {
     AddOwn(()),
     PutOutbox(Result<FileId, Refusal>),
     PutOutboxBeside(Result<Placed, Refusal>),
+    PutInbox(Result<Arrived, Refusal>),
     TakeFile(Result<Bytes, Refusal>),
     RemoveFile(Result<(), Refusal>),
     RenameFile(Result<(), Refusal>),
@@ -757,6 +789,7 @@ change!(Session, Seed => (), ());
 change!(Session, AddOwn => (), ());
 change!(Session, PutOutbox => Result<FileId, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, PutOutboxBeside => Result<Placed, Refusal>, Err(Refusal::NoSuchFile));
+change!(Session, PutInbox => Result<Arrived, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, TakeFile => Result<Bytes, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, RemoveFile => Result<(), Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, RenameFile => Result<(), Refusal>, Err(Refusal::NoSuchFile));

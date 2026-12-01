@@ -457,6 +457,17 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 fx
             }
         },
+        Change::PutInbox(put) => {
+            let arrived = state.files.put_inbox(cx.compute, &put.name, put.bytes);
+            let file = arrived.file;
+            let came = arrived.how != session::Arrival::Already;
+            let mut fx = answer(id, session::Done::PutInbox(Ok(arrived)));
+            if came {
+                state.changed();
+                fx = fx.out(said(session::Changed::FileCame(file)));
+            }
+            fx
+        }
         Change::TakeFile(take) => answer(
             id,
             session::Done::TakeFile(state.files.take(take.0).ok_or(KeyRefusal::NoSuchFile)),

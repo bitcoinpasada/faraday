@@ -4,7 +4,7 @@
 
 use faraday_crypto::sha256;
 use faraday_crypto::work::Compute;
-use faraday_kernel::session::{FileKind, FileView};
+use faraday_kernel::session::{Arrival, Arrived, FileKind, FileView};
 use faraday_kernel::{AtLock, Carried, CarryName, CarryValue, FileBox, FileId, Holds, Public};
 use faraday_keys::Refusal;
 use faraday_port::bytes::Bytes;
@@ -201,6 +201,49 @@ impl Files {
             bytes,
         );
         id
+    }
+
+    /// Costs a classification, and for a vault a read of its header. A file that came from a stick
+    /// or a scan (`main`'s `put_item` into the Inbox). A file of a name the Inbox has, in letters
+    /// of either case, with the same bytes, is that file read again: nothing changes. With other
+    /// bytes it is kept under the first free `stem-2.ext` and the answer says so. A file `main`
+    /// takes for a vault by its length and tag (`is_vault_file`) whose own header does not read
+    /// is an ordinary file: it is not offered as a vault. A file that reads as a secret is held
+    /// as one, so that a lock drops it.
+    pub(crate) fn put_inbox(&mut self, c: &Compute, name: &Text, bytes: Bytes) -> Arrived {
+        if let Some(at) = self.inbox.named(name.as_str())
+            && self.inbox.bytes[at].expose() == bytes.expose()
+        {
+            return Arrived {
+                file: self.inbox.views[at].id,
+                name: self.inbox.views[at].name.clone(),
+                how: Arrival::Already,
+            };
+        }
+        let mut kind = classify(c, name.as_str(), bytes.expose());
+        if kind == FileKind::Vault && faraday_vault::file::inspect(bytes.expose()).is_err() {
+            kind = FileKind::Other;
+        }
+        let secret = reads_as_secret(c, name.as_str(), bytes.expose(), kind);
+        let taken = self.inbox.named(name.as_str()).is_some();
+        let file = self.add(FileBox::Inbox, name.clone(), bytes, kind);
+        let Some(at) = self.inbox.place(file) else {
+            return Arrived {
+                file,
+                name: name.clone(),
+                how: Arrival::Listed,
+            };
+        };
+        self.inbox.views[at].secret = secret;
+        Arrived {
+            file,
+            name: self.inbox.views[at].name.clone(),
+            how: if taken {
+                Arrival::Renamed
+            } else {
+                Arrival::Listed
+            },
+        }
     }
 
     /// Costs a classification. A file waiting to go to a stick. One of the same name, in letters
