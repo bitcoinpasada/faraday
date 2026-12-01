@@ -1040,7 +1040,7 @@ fn the_carry_is_the_only_copy_for_a_held_key_and_for_a_sealed_vault() {
     assert_eq!(carried.take_files(FileBox::Outbox).len(), 1);
 }
 
-/// Invariant: A key made here and not yet written to its backup stays held across a lock and the restart after it: typed in again, it is held and waits, and signing refuses it. A key whose backup was written is not held after the restart.
+/// Invariant: A key made here and not yet written to its backup stays held across a lock and the restart after it, with no other entry carried: typed in again, it is listed among what waits (`waiting()`). A key whose backup was written is not held after the restart.
 /// Regression: The holds are not carried (`main`'s `backup-gate` was not ported), so a lock opens the gate and the key signs before its only copy is written.
 /// Owner: app
 #[test]
@@ -1093,7 +1093,31 @@ fn a_malformed_carried_hold_is_dropped_and_a_mode_change_keeps_none() {
     let good = "ab".repeat(32);
     let text = format!("not hex\n{good}\n12\n");
     let held = crate::store::HeldKeys::decode(text.as_bytes()).expect("read");
-    assert_eq!(held.encode().expose(), format!("{good}\n").as_bytes());
+    assert_eq!(
+        held.encode().expose(),
+        format!("held-keys 1\n{good}\n").as_bytes()
+    );
+}
+
+/// Invariant: A bad byte, an unknown version line, a repeated line or lines past the limit in the carried holds cost only their own lines: every other hold is kept.
+/// Regression: One bad byte or another version drops the whole entry and releases every hold, or an entry of a million lines is read.
+/// Owner: app
+#[test]
+fn the_carried_holds_cost_only_their_bad_lines() {
+    use faraday_kernel::CarryValue;
+    let (a, b) = ("ab".repeat(32), "cd".repeat(32));
+    let mut bytes = format!("held-keys 99\n{a}\n").into_bytes();
+    bytes.extend_from_slice(b"\xff\n");
+    bytes.extend_from_slice(format!("{b}\n{a}\n").as_bytes());
+    let held = crate::store::HeldKeys::decode(&bytes).expect("read");
+    assert_eq!(
+        held.encode().expose(),
+        format!("held-keys 1\n{a}\n{b}\n").as_bytes()
+    );
+
+    let many: String = (0..5000u32).map(|n| format!("{n:064x}\n")).collect();
+    let held = crate::store::HeldKeys::decode(many.as_bytes()).expect("read");
+    assert_eq!(held.0.len(), 1024);
 }
 
 /// The bytes of a real vault file: a published vector, read by its header.
