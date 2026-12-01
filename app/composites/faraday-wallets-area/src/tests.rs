@@ -586,3 +586,46 @@ fn move_the_money_reaches_an_unbuilt_child_and_nothing_happens() {
     );
     assert!(seen(fx).order.is_empty());
 }
+
+/// Invariant: A press on the Backups page opens only a page that is built: Restore opens its page, and Make a new wallet, whose page is not built, opens nothing and reaches no stub.
+/// Regression: Make a new wallet opened Create, which is not built, and the next frame panicked in its stub.
+/// Owner: app
+#[test]
+fn a_press_on_the_backups_page_opens_only_a_built_page() {
+    use crate::{Out, Page, Press};
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    let press = |p| Msg::from(Press::BackupsList(p));
+    let fx = Wallets::update(&mut state, press(faraday_backups_list::Press::Make), &cx);
+    assert!(seen(fx).outs.is_empty());
+    let fx = Wallets::update(&mut state, press(faraday_backups_list::Press::Restore), &cx);
+    assert!(matches!(
+        seen(fx).outs.as_slice(),
+        [Out::Open(Page::Restore)]
+    ));
+}
+
+/// Invariant: A lock keeps the Backups list's records through the composite and nothing else it held: the wallet shown is the first again.
+/// Regression: The composite's carry did not reach the list, so a lock lost every wallet's record of what was backed up where.
+/// Owner: app
+#[test]
+fn a_lock_keeps_the_lists_records_and_not_the_wallet_it_showed() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    state
+        .backups_list
+        .area_mut()
+        .set_records(vec![faraday_backups_list::Record {
+            id: Text::of("aa"),
+            sum: Text::of("abcd1234"),
+            ..Default::default()
+        }]);
+    state.backups_list.area_mut().set_at(1);
+    let mut carried = Carried::empty();
+    Wallets::carry(&mut state, &mut carried);
+    let after = Wallets::start(&mut carried, &cx).0;
+    assert_eq!(after.backups_list.area().records().len(), 1);
+    assert_eq!(after.backups_list.area().at(), 0);
+}

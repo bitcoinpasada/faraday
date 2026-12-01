@@ -405,7 +405,13 @@ fn backup_flow_out(out: faraday_backup_flow::Out) -> Route<Msg, Out> {
 
 /// What The backups list asks of the composite.
 fn backups_list_out(out: faraday_backups_list::Out) -> Route<Msg, Out> {
-    match out {}
+    use faraday_backups_list::Out as B;
+    match out {
+        // A page whose child is not built has nothing to show: no way in opens it.
+        B::CreateWallet if built::CREATE => Route::Up(Out::Open(Page::Create)),
+        B::RestoreWallet if built::RESTORE => Route::Up(Out::Open(Page::Restore)),
+        B::CreateWallet | B::RestoreWallet => Route::Drop,
+    }
 }
 
 /// What The spend backup asks of the composite.

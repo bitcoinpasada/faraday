@@ -84,8 +84,12 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
             view,
             show,
         )),
-        Page::Backups => Body::Backups(faraday_backups_list::BackupsList::present(
+        Page::Backups => Body::Backups(faraday_backups_list::page(
             &state.backups_list,
+            faraday_backups_list::Ways {
+                make: built::CREATE,
+                restore: built::RESTORE,
+            },
             view,
             show,
         )),

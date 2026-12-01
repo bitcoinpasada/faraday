@@ -11,6 +11,7 @@
 //! trusting arithmetic. Nothing here knows a place's name: names live in
 //! the vault alone and are put on screen by the caller.
 
+pub mod age;
 pub mod codex32;
 mod copies;
 mod groups;
