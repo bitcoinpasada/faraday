@@ -631,6 +631,7 @@ pub fn at_lock(input: TokenStream) -> TokenStream {
     );
     let mut hide = String::new();
     let mut wipe = String::new();
+    let mut held = String::new();
     for (n, ty) in &public {
         // The function's name is what the compiler's error shows; the call names the type and
         // does not read the field.
@@ -645,12 +646,16 @@ pub fn at_lock(input: TokenStream) -> TokenStream {
         ));
         hide.push_str(&format!("::faraday_kernel::AtLock::hide(&mut {f});"));
         wipe.push_str(&format!("::faraday_kernel::AtLock::at_lock(&mut {f});"));
+        held.push_str(&format!(
+            "::faraday_kernel::AtLock::held_files(&{f}, into);"
+        ));
     }
     let code = format!(
         "{header} {{
             fn holds(&self) -> ::faraday_kernel::Holds {{ {holds} h }}
             fn hide(&mut self) {{ {hide} }}
             fn at_lock(&mut self) {{ {wipe} }}
+            fn held_files(&self, into: &mut ::faraday_kernel::shared::HeldFiles) {{ {held} }}
         }}"
     );
     code.parse().unwrap_or_default()

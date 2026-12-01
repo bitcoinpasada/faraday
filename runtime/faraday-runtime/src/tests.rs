@@ -190,6 +190,12 @@ impl<P: Place> AtLock for ProbeState<P> {
     fn at_lock(&mut self) {
         log(format!("{}:at_lock", P::NAME));
     }
+
+    fn held_files(&self, into: &mut shared::HeldFiles) {
+        if self.typed {
+            into.add(P::NAME);
+        }
+    }
 }
 
 impl<P> Borrow<shared::Settings> for ProbeState<P> {
@@ -850,6 +856,20 @@ fn what_is_held_falls_when_it_is_let_go_and_clean_does_not_return() {
     let _ = send(&mut runtime, Addr::App(Msg::Typed(false)));
     assert!(!runtime.facts.facts.holds.typed);
     assert!(!runtime.facts.facts.clean);
+}
+
+/// Invariant: The files the top states hold for something under way are told to the features as they are now: a name rises when a state holds it and falls when it is let go.
+/// Regression: The runtime never read `held_files`, so the visit listed a file in a backup as free to write out, or the read was kept after the file was let go.
+/// Owner: runtime
+#[test]
+fn the_files_held_are_collected_from_every_top_state_and_fall_when_let_go() {
+    let mut runtime = started(Device::new());
+    assert!(!runtime.facts.facts.held_files.holds("app"));
+    let _ = send(&mut runtime, Addr::App(Msg::Typed(true)));
+    assert!(runtime.facts.facts.held_files.holds("app"));
+    assert!(!runtime.facts.facts.held_files.holds("vaults"));
+    let _ = send(&mut runtime, Addr::App(Msg::Typed(false)));
+    assert!(!runtime.facts.facts.held_files.holds("app"));
 }
 
 /// Invariant: A second `Start` in a process is dropped and builds nothing.

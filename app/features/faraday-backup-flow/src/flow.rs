@@ -248,6 +248,20 @@ impl BackupFlow {
         self.made && !self.all_written()
     }
 
+    /// The files this flow keeps in Files for its writes, once its key is made and until it is
+    /// done: the vaults' files as sealed, the key's public files and each stick's other files.
+    /// They are listed on the visit as in the backup and are not ticked (`main`'s
+    /// `in_the_backup`). Names only; nothing is copied past the call.
+    pub(crate) fn held_files_of(&self, into: &mut faraday_kernel::shared::HeldFiles) {
+        if !self.made || self.step == Step::Done {
+            return;
+        }
+        let sealed = self.sealing.iter().map(|s| &*s.name);
+        let public = self.public.iter().map(|n| &**n);
+        let slots = self.slots.iter().flat_map(|s| s.files.iter().map(|n| &**n));
+        sealed.chain(public).chain(slots).for_each(|n| into.add(n));
+    }
+
     /// The files the write of `slot` carries beyond its own: a Secure Boot key's enrolment files
     /// go in the last write, once every other stick is written.
     pub(crate) fn last_write_files(&self, slot: usize) -> Vec<Text> {

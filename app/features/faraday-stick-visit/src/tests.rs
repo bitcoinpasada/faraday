@@ -1313,6 +1313,50 @@ fn an_unprotected_secret_is_not_ticked_to_go_out() {
     assert_eq!(state.out, vec![Text::of("pub.psbt")]);
 }
 
+/// Invariant: A file held in a backup under way is not ticked to go out, by default, by its row or by Select all; the others are.
+/// Regression: The visit ticked a copy the backup flow keeps for its writes, and Write sent it to a stick the flow does not name.
+/// Owner: app
+#[test]
+fn a_file_in_a_backup_is_not_ticked_to_go_out() {
+    let view = TestView::device()
+        .with_sticks(vec![stick("a", false, &[])])
+        .with_outbox_named("kept.gpg")
+        .with_outbox_named("free.psbt")
+        .with_held_files(&["kept.gpg"]);
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &view);
+    assert_eq!(state.out, vec![Text::of("free.psbt")]);
+    let _ = run(&mut state, &view, Msg::Press(Press::Out(0)));
+    assert_eq!(state.out, vec![Text::of("free.psbt")]);
+    state.out.clear();
+    let _ = run(&mut state, &view, Msg::Press(Press::OutAll));
+    assert_eq!(state.out, vec![Text::of("free.psbt")]);
+    let _ = run(&mut state, &view, Msg::Press(Press::Out(1)));
+    assert!(state.out.is_empty());
+}
+
+/// Invariant: With several vault files waiting, the one vault ticked for this stick is chosen among all of them, and where it is held in a backup no vault is ticked (as `main` chose); the held vault is never ticked.
+/// Regression: The default ticks chose among the free vaults only, ticking another vault where `main` ticked none, or ticked a held vault.
+/// Owner: app
+#[test]
+fn the_default_vault_is_chosen_among_all_and_a_held_one_leaves_none_ticked() {
+    let view = TestView::device()
+        .with_sticks(vec![stick("a", false, &[])])
+        .with_outbox_vault("wallet.fvault")
+        .with_outbox_vault("other.fvault")
+        .with_held_files(&["wallet.fvault"]);
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &view);
+    assert!(state.out.is_empty(), "{:?}", state.out);
+    let free = TestView::device()
+        .with_sticks(vec![stick("a", false, &[])])
+        .with_outbox_vault("wallet.fvault")
+        .with_outbox_vault("other.fvault");
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &free);
+    assert_eq!(state.out, vec![Text::of("wallet.fvault")]);
+}
+
 /// Invariant: A secret file of the Inbox is not ticked to be written out, by its row or by Select all.
 /// Regression: An Inbox secret was ticked and written to a stick.
 /// Owner: app

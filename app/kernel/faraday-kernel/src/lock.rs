@@ -5,6 +5,7 @@ use faraday_port::storage::{Carry, Files};
 use faraday_text::Text;
 
 use crate::message::Public;
+use crate::shared::HeldFiles;
 
 pub use faraday_kernel_derive::AtLock;
 
@@ -18,6 +19,10 @@ pub trait AtLock {
     /// Wipe what a lock wipes. Called after the seal and the carry, before the scope's states
     /// are dropped (05 §7.2).
     fn at_lock(&mut self);
+    /// Add the names of the files this state holds for something under way (a file in a backup).
+    /// Only reads and keeps no copy of a name past the call; apart from `at_lock`, which it
+    /// leaves as it is. Holds no file by default.
+    fn held_files(&self, _into: &mut HeldFiles) {}
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -384,6 +389,12 @@ impl<T: AtLock> AtLock for Option<T> {
         }
         *self = None;
     }
+
+    fn held_files(&self, into: &mut HeldFiles) {
+        if let Some(v) = self {
+            v.held_files(into);
+        }
+    }
 }
 
 /// What the items hold together; a lock wipes each and empties the list (its room stays).
@@ -400,6 +411,10 @@ impl<T: AtLock> AtLock for Vec<T> {
         self.iter_mut().for_each(AtLock::at_lock);
         self.clear();
     }
+
+    fn held_files(&self, into: &mut HeldFiles) {
+        self.iter().for_each(|v| v.held_files(into));
+    }
 }
 
 /// What the items hold together; a lock wipes each.
@@ -414,6 +429,10 @@ impl<T: AtLock, const N: usize> AtLock for [T; N] {
 
     fn at_lock(&mut self) {
         self.iter_mut().for_each(AtLock::at_lock);
+    }
+
+    fn held_files(&self, into: &mut HeldFiles) {
+        self.iter().for_each(|v| v.held_files(into));
     }
 }
 
@@ -431,6 +450,10 @@ macro_rules! at_lock_tuples {
 
                 fn at_lock(&mut self) {
                     $(self.$i.at_lock();)+
+                }
+
+                fn held_files(&self, into: &mut HeldFiles) {
+                    $(self.$i.held_files(into);)+
                 }
             }
         )*

@@ -70,6 +70,7 @@ pub(crate) fn default_out(state: &State, cx: &Ctx<'_>) -> Vec<Text> {
     let mut out: Vec<Text> = outbox
         .iter()
         .filter(|f| !f.secret)
+        .filter(|f| !cx.view.facts.held_files.holds(&f.name))
         .map(|f| f.name.clone())
         .collect();
     let vaults: Vec<&Text> = outbox

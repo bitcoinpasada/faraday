@@ -59,6 +59,7 @@ fn facts(medium: Medium, display: Display, abilities: Abilities) -> Facts {
         selftest: SelfTest::NotRun,
         clean: true,
         holds: Holds::NONE,
+        held_files: faraday_kernel::shared::HeldFiles::none(),
         system: SystemFacts {
             computer: None,
             disks: Vec::new(),

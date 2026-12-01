@@ -97,7 +97,7 @@ fn caution(text: Text) -> CautionModel<'static> {
 
 /// In Faraday's column: the Outbox by who may read it, the Inbox's files to copy out, Write, and
 /// the last write's receipt.
-fn faraday(
+pub(crate) fn faraday(
     state: &State,
     view: &View<'_>,
     s: &'static Strings,
@@ -122,7 +122,10 @@ fn faraday(
             .enumerate()
             .filter(|(_, f)| exposure(f.kind, f.secret) == group)
             .map(|(i, f)| {
-                let tag = if usable && mark(&f.name, true) {
+                let held = view.facts.held_files.holds(&f.name);
+                let tag = if held {
+                    (s.backup_flow_in_the_backup, Role::OnSurfaceVariant.paint())
+                } else if usable && mark(&f.name, true) {
                     (words::on_this(s, m), Role::Ok.paint())
                 } else if group == Exposure::Secret {
                     (s.files_unprotected, Role::Error.paint())
@@ -135,7 +138,7 @@ fn faraday(
                     (&f.name, Text::of(words::kind_name(s, f.kind))),
                     Some(tag),
                     state.out.contains(&f.name),
-                    (usable && u16::try_from(i).is_ok()).then_some(Press::Out(i as u16)),
+                    (usable && !held && u16::try_from(i).is_ok()).then_some(Press::Out(i as u16)),
                 )
             })
             .collect();
@@ -199,6 +202,7 @@ fn faraday(
         let every = outbox
             .iter()
             .filter(|f| !f.secret)
+            .filter(|f| !view.facts.held_files.holds(&f.name))
             .all(|f| state.out.contains(&f.name))
             && inbox
                 .iter()
