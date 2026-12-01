@@ -362,6 +362,31 @@ fn the_tools_areas_page_sample_and_scan_go_up() {
     ));
 }
 
+/// Invariant: A tool another area holds, asked for from Tools or Check, opens that area's page, and a tool with no page of its own opens nothing.
+/// Regression: The `Go` of a tool was dropped or sent to a wrong area, so a tile of the Tools catalog or a Check row that belongs to another area did nothing or opened another page.
+/// Owner: app
+#[test]
+fn a_tool_another_area_holds_opens_its_page() {
+    use crate::update::{checks_out, tools_out};
+    use faraday_kernel::{Route, Tool};
+    assert!(matches!(
+        tools_out(faraday_tools_area::Out::Go(Tool::Decode)),
+        Route::Up(Out::Open(crate::Page::Signing(
+            faraday_signing_area::Page::Decode
+        )))
+    ));
+    assert!(matches!(
+        checks_out(faraday_checks_area::Out::Go(Tool::CreateWallet)),
+        Route::Up(Out::Open(crate::Page::Wallets(
+            faraday_wallets_area::Page::Create
+        )))
+    ));
+    assert!(matches!(
+        tools_out(faraday_tools_area::Out::Go(Tool::Scan)),
+        Route::Drop
+    ));
+}
+
 /// Invariant: What the files area asks of the composite goes to the device check or the scan feature, recorded for the files area: its reveal is asked of the device check and no other area's answer is taken for it.
 /// Regression: The files area's `Out` arms were left out, so a Files page that asked for a reveal or a scan did nothing, or its ask was recorded for another area.
 /// Owner: app

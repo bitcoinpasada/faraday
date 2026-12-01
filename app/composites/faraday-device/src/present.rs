@@ -14,6 +14,7 @@ impl Worded for Refusal {
             Refusal::Keys(r) => r.words(show),
             Refusal::Wallets(r) => r.words(show),
             Refusal::Signing(r) => r.words(show),
+            Refusal::Tools(r) => r.words(show),
         }
     }
 }

@@ -24,6 +24,8 @@ pub enum Refusal {
     Wallets(faraday_wallets_area::Refusal),
     /// A child of the signing area's.
     Signing(faraday_signing_area::Refusal),
+    /// A child of the tools area's.
+    Tools(faraday_tools_area::Refusal),
 }
 
 impl Feature for Device {
@@ -117,8 +119,11 @@ impl Feature for Device {
                     Some(Area::Signing) => Effects::none(),
                     // Nor does the checks area: its `Out` has no reveal.
                     Some(Area::Checks) => Effects::none(),
-                    // Nor does the tools area.
-                    Some(Area::Tools) => Effects::none(),
+                    Some(Area::Tools) => Self::update(
+                        state,
+                        Msg::Tools(faraday_tools_area::Msg::Cleared(gate)),
+                        cx,
+                    ),
                     // The files area takes no answer to its reveal yet: it has no message for one.
                     Some(Area::Files) => Effects::none(),
                     None => Effects::none().out(Out::Top(Top::Cleared(gate))),
@@ -139,7 +144,12 @@ impl Feature for Device {
                     cx,
                 ),
                 // The checks area takes no answer to its scan yet: it has no message for one.
-                Some(Area::Checks | Area::Tools | Area::Files) => Effects::none(),
+                Some(Area::Tools) => Self::update(
+                    state,
+                    Msg::Tools(faraday_tools_area::Msg::Scanned(text)),
+                    cx,
+                ),
+                Some(Area::Checks | Area::Files) => Effects::none(),
                 None => Effects::none(),
             },
             Msg::Signing(m) => {
@@ -148,9 +158,12 @@ impl Feature for Device {
             Msg::Checks(m) => when(built::CHECKS, || {
                 route::<Checks>(&mut state.checks, m, cx).lift(Msg::Checks, checks_out)
             }),
-            Msg::Tools(m) => when(built::TOOLS, || {
+            Msg::Tools(m) => {
+                if matches!(m, faraday_tools_area::Msg::Left) {
+                    state.waiting.left();
+                }
                 route::<Tools>(&mut state.tools, m, cx).lift(Msg::Tools, tools_out)
-            }),
+            }
             Msg::Files(m) => when(built::FILES, || {
                 route::<Files>(&mut state.files, m, cx).lift(Msg::Files, files_out)
             }),
@@ -191,9 +204,10 @@ impl Feature for Device {
                 <Checks as Feature>::notice(&mut state.checks, notice, cx)
                     .lift(Msg::Checks, checks_out)
             }))
-            .and(when(built::TOOLS, || {
-                <Tools as Feature>::notice(&mut state.tools, notice, cx).lift(Msg::Tools, tools_out)
-            }))
+            .and(
+                <Tools as Feature>::notice(&mut state.tools, notice, cx)
+                    .lift(Msg::Tools, tools_out),
+            )
             .and(when(built::FILES, || {
                 <Files as Feature>::notice(&mut state.files, notice, cx).lift(Msg::Files, files_out)
             }))
@@ -225,9 +239,7 @@ impl Feature for Device {
             Msg::Files(m) if built::FILES => {
                 Files::refuses(&state.files, m, view).map(|r| match r {})
             }
-            Msg::Tools(m) if built::TOOLS => {
-                Tools::refuses(&state.tools, m, view).map(|r| match r {})
-            }
+            Msg::Tools(m) => Tools::refuses(&state.tools, m, view).map(Refusal::Tools),
             Msg::Checks(m) if built::CHECKS => {
                 Checks::refuses(&state.checks, m, view).map(|r| match r {})
             }
@@ -253,7 +265,8 @@ fn dropped_ask(state: &mut State) -> Effects<Msg, Out> {
             Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::Dropped))
         }
         // The signing area asks for no reveal, so it has none to drop.
-        Some(Area::Signing | Area::Checks | Area::Tools | Area::Files) | None => Effects::none(),
+        Some(Area::Tools) => Effects::none().then(Msg::Tools(faraday_tools_area::Msg::Dropped)),
+        Some(Area::Signing | Area::Checks | Area::Files) | None => Effects::none(),
     }
 }
 
@@ -389,27 +402,93 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
 }
 
 /// What the checks area asks of the composite: its page goes up, and a scan goes to the scan
-/// feature. A tool has no value yet (the kernel's `Tool` is empty), so none is asked for.
+/// feature, and a tool opens the page that holds it.
 pub(crate) fn checks_out(out: faraday_checks_area::Out) -> Route<Msg, Out> {
     use faraday_checks_area::Out as C;
     match out {
         C::Open(page) => Route::Up(Out::Open(Page::Checks(page))),
         C::Scan(scan) => Route::To(Msg::AreaAsked(Area::Checks, Ask::Scan(scan))),
-        C::Go(tool) => match tool {},
+        C::Go(tool) => go(tool),
     }
 }
 
-/// What the tools area asks of the composite: its page, ending and sample go up, and a scan goes
-/// to the scan feature. A tool has no value yet (the kernel's `Tool` is empty).
+/// What the tools area asks of the composite: its page, ending and sample go up, a scan or a
+/// reveal goes to the scan feature or the device check, Wallets is shown, the search words go to
+/// the bar, and a tool of another area opens that area's page.
 pub(crate) fn tools_out(out: faraday_tools_area::Out) -> Route<Msg, Out> {
     use faraday_tools_area::Out as T;
     match out {
         T::Open(page) => Route::Up(Out::Open(Page::Tools(page))),
         T::Leave(ending) => Route::Up(Out::Leave(ending)),
         T::Scan(scan) => Route::To(Msg::AreaAsked(Area::Tools, Ask::Scan(scan))),
+        T::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Tools, Ask::Reveal(gate))),
         T::Sample(sample) => Route::Up(Out::Sample(sample)),
-        T::Go(tool) => match tool {},
+        T::Go(tool) => go(tool),
+        T::ShowWallets => Route::Up(Out::Open(Page::WALLETS)),
+        T::Search { typed, focused } => Route::Up(Out::Search { typed, focused }),
     }
+}
+
+/// Where a tool of another area opens (06 §3.3): the page of the area that holds it. A tool that
+/// is a step of a flow on a page, not a page, shows nothing yet.
+fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
+    use faraday_kernel::Tool as T;
+    let page = match tool {
+        T::Sign => Page::Signing(faraday_signing_area::Page::Spend),
+        T::NonceCheck => Page::Signing(faraday_signing_area::Page::NonceCheck),
+        T::SignerCheck => Page::Signing(faraday_signing_area::Page::SignerCheck),
+        T::Decode => Page::Signing(faraday_signing_area::Page::Decode),
+        T::SignMessage => Page::Signing(faraday_signing_area::Page::Message),
+        T::CheckMessage => Page::Signing(faraday_signing_area::Page::CheckMessage),
+        T::Check => Page::Checks(faraday_checks_area::Page::Check),
+        T::SeedCheck => Page::Checks(faraday_checks_area::Page::SeedCheck),
+        T::MultisigCheck => Page::Checks(faraday_checks_area::Page::MultisigCheck),
+        T::NewKey => Page::Keys(faraday_keys_area::Page::KeyGen),
+        T::AddKey => Page::Keys(faraday_keys_area::Page::Entry),
+        T::KruxCode => Page::Keys(faraday_keys_area::Page::KefTool),
+        T::Bip85 => Page::Keys(faraday_keys_area::Page::Bip85),
+        T::Convert => Page::Keys(faraday_keys_area::Page::Convert),
+        T::Vanity => Page::Keys(faraday_keys_area::Page::Vanity),
+        T::CreateWallet => Page::Wallets(faraday_wallets_area::Page::Create),
+        T::RestoreWallet => Page::Wallets(faraday_wallets_area::Page::Restore),
+        T::ReadCoreWallet => Page::Wallets(faraday_wallets_area::Page::CoreWallet),
+        T::Explore => Page::Wallets(faraday_wallets_area::Page::Explore),
+        T::CheckAddress => Page::Wallets(faraday_wallets_area::Page::CheckAddress),
+        T::Silent => Page::Wallets(faraday_wallets_area::Page::Silent),
+        T::BackUpWallet => Page::Wallets(faraday_wallets_area::Page::Backup),
+        T::SpendBackup => Page::Wallets(faraday_wallets_area::Page::SpendBackup),
+        T::LightningNode => Page::Tools(faraday_tools_area::Page::Lightning),
+        T::Invoice => Page::Tools(faraday_tools_area::Page::Invoice),
+        T::CheckTimestamp => Page::Tools(faraday_tools_area::Page::OtsCheck),
+        T::Hashes | T::Encodings | T::Descriptor | T::ConvertXpub | T::Units | T::Miniscript => {
+            Page::Tools(faraday_tools_area::Page::Tools)
+        }
+        T::Vaults => return Route::Up(Out::Vaults),
+        // Steps of a flow on a page, and the scan, have no page of their own.
+        T::SeedQr
+        | T::NewShares
+        | T::RestoreSlip39
+        | T::Sweep
+        | T::Codex32
+        | T::SeedXor
+        | T::MakeCodex32
+        | T::MakeSeedXor
+        | T::SingleKey
+        | T::Multisig
+        | T::TaprootMultisig
+        | T::Musig2
+        | T::Codes
+        | T::Diceware
+        | T::GpgKey
+        | T::SecureBoot
+        | T::KeepassExport
+        | T::Bip39Words
+        | T::EffLarge
+        | T::EffShort1
+        | T::EffShort2
+        | T::Scan => return Route::Drop,
+    };
+    Route::Up(Out::Open(page))
 }
 
 /// What the files area asks of the composite: a scan goes to the scan feature and a reveal to the
