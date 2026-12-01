@@ -1196,3 +1196,38 @@ fn a_key_typed_on_a_wallets_page_reaches_its_field() {
     assert!(on_tab(faraday_addresses::Tab::Find, 'q'));
     assert!(!on_tab(faraday_addresses::Tab::Addresses, '7'));
 }
+
+/// The Sweep sheet opened and its Scan pressed through the area; the ask that went up.
+fn sweep_scan_asked(state: &mut State, cx: &faraday_kernel::Ctx<'_>) -> Vec<crate::Out> {
+    for press in [faraday_seeds::Press::SweepOpen, faraday_seeds::Press::SweepScan] {
+        let _ = settle(state, Msg::Seeds(faraday_seeds::Msg::Press(press)), cx);
+    }
+    settle(state, Msg::Seeds(faraday_seeds::Msg::Press(faraday_seeds::Press::SweepScan)), cx)
+}
+
+/// Invariant: A private key the Sweep sheet's scan answers is swept: it reaches the sheet, which holds it until a lock takes it down; an answer for a scan another page asked for never reaches the sheet.
+/// Regression: The area dropped every scan answer for the seeds' sheet, so a scanned WIF was never swept, or it fed the sheet the text another page's scan read.
+/// Owner: app
+#[test]
+fn a_sweep_scans_wif_reaches_the_sheet_and_another_asks_answer_does_not() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    let outs = sweep_scan_asked(&mut state, &cx);
+    assert!(matches!(
+        outs.as_slice(),
+        [crate::Out::Scan(faraday_kernel::ScanFor::Sweep)]
+    ));
+    assert!(!state.holds().typed);
+    let _ = settle(&mut state, Msg::Scanned(SecretText::of(WIF)), &cx);
+    assert!(state.holds().typed);
+    state.at_lock();
+    assert!(!state.holds().typed);
+    // The newest ask is another page's: its answer is not the sheet's.
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    let _ = sweep_scan_asked(&mut state, &cx);
+    let other = Msg::Asked(Ask::Scan(Asker::Restore, faraday_kernel::ScanFor::Key));
+    let _ = settle(&mut state, other, &cx);
+    let _ = settle(&mut state, Msg::Scanned(SecretText::of(WIF)), &cx);
+    assert!(!state.holds().typed);
+}

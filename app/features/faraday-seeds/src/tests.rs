@@ -1442,3 +1442,18 @@ fn practice_takes_no_scanned_private_key() {
     assert_eq!(fx.notes.len(), 1);
     assert!(state.sweep().sheet().is_none());
 }
+
+/// Invariant: A code on the sweep's scanner that is no PSBT, once the key is in, is named on the scanner, which stays open, and opens no review.
+/// Regression: The sweep took a code that is no PSBT for a review, or closed the scanner on it.
+/// Owner: app
+#[test]
+fn a_code_that_is_no_psbt_is_named_and_the_scanner_stays_open() {
+    let view = ready();
+    let mut state = scanning(&view);
+    let _ = code(&mut state, &view, &wif(1, NetworkKind::Main));
+    let _ = press(&mut state, &view, Press::SweepScan);
+    let fx = code(&mut state, &view, "hello");
+    assert_eq!(fx.notes.len(), 1);
+    assert!(fx.outs.is_empty());
+    assert!(state.sweep().sheet().is_some_and(|s| s.review().is_none() && s.scanning()));
+}

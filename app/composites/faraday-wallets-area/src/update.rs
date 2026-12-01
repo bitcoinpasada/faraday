@@ -419,10 +419,22 @@ fn cleared(state: &mut State, who: Asker, gate: Gate, cx: &Ctx<'_>) -> Effects<M
             )
             .lift(Msg::Backup, backup_out)
         }),
+        // Only the Sweep sheet's scan: the code goes to the sheet as bytes the secret wraps, and
+        // the text it came in is wiped when it drops here.
+        Asker::Seeds => when(built::SEEDS, || {
+            route::<faraday_seeds::Seeds>(
+                &mut state.seeds,
+                faraday_seeds::Msg::Code(
+                    faraday_seeds::Scanned::Sweep,
+                    faraday_port::bytes::Bytes::new(text.as_str().as_bytes().to_vec()),
+                ),
+                cx,
+            )
+            .lift(Msg::Seeds, seeds_out)
+        }),
         Asker::Wallets
         | Asker::Create
         | Asker::Restore
-        | Asker::Seeds
         | Asker::CoreImport
         | Asker::Addresses
         | Asker::Silent
