@@ -527,7 +527,7 @@ fn typed_dice_leave_the_flow_as_tapped_dice_do() {
     }
 }
 
-/// Invariant: Enter is the flow's Forward, so it changes nothing on a step that must refuse to go on: Length, Entries not complete, Key before Lock in's gate is met, and Quiz unanswered.
+/// Invariant: Enter is the flow's Forward, so it changes nothing on a step that must refuse to go on: Length, Entries not complete, Key, where Enter is the Lock in press (refused with the self-test not passed, in Practice and with a stick in, sent once, and not sent again or moved on while the session's answer is awaited), and Quiz unanswered.
 /// Regression: Enter typed on New key skipped a count, an entry still to come, Lock in's gate or the backup quiz.
 /// Owner: app
 #[test]
@@ -565,4 +565,42 @@ fn enter_changes_nothing_where_the_step_must_refuse_to_go_on() {
         Err(Refusal::QuizOpen)
     ));
     assert_eq!(kg.at, Step::Quiz);
+    // Key, Enter as the Lock in press: each refusal sends nothing and stays on Key.
+    let stick = view().with_sticks(vec![faraday_port::storage::StickInfo {
+        id: faraday_port::storage::StickId(faraday_text::Text::of("s")),
+        label: faraday_text::Text::of("s"),
+        boot: false,
+        serial: None,
+        files: Vec::new(),
+        vaults: Vec::new(),
+        make: Default::default(),
+    }]);
+    let refusals = [
+        (TestView::device(), LockRefusal::SelfTest),
+        (
+            TestView::demo().with_selftest_passed(),
+            LockRefusal::Practice,
+        ),
+        (stick, LockRefusal::Stick),
+    ];
+    for (view, why) in refusals {
+        let mut kg = entered(false);
+        assert_eq!(kg.at, Step::Key);
+        assert!(matches!(
+            StepFlow::forward(&mut kg, &view.ctx()),
+            Err(Refusal::Lock(w)) if w == why
+        ));
+        assert_eq!((kg.at, kg.adding()), (Step::Key, false));
+    }
+    // Sent once; Enter again while the answer is awaited sends nothing and stays on Key.
+    let mut kg = entered(false);
+    let first = seen(StepFlow::forward(&mut kg, &v.ctx()).expect("Lock in"));
+    assert_eq!((first.changes.len(), kg.at), (1, Step::Key));
+    let again = seen(StepFlow::forward(&mut kg, &v.ctx()).expect("waiting"));
+    assert_eq!((again.changes.len(), kg.at), (0, Step::Key));
+    // Only the session's answer moves the flow on.
+    let change = first.changes.into_iter().next().expect("AddKey");
+    let msg = done(change, Answer::Session(Done::AddKey(Ok(KeyId::minted(1)))));
+    let _ = StepFlow::own(&mut kg, flows_own(msg), &v.ctx());
+    assert_eq!(kg.at, Step::Words);
 }
