@@ -102,8 +102,17 @@ pub fn anchor(page: Page) -> Anchor {
     }
 }
 
-/// The sheets over the page, each with its anchor, the lowest first. The seed sheets (SeedRead
-/// and Sweep) are a child's that has no way yet to tell it is up, so none comes up until it has.
-pub fn over<'s>(_state: &'s State, _view: &View<'s>, _show: &Show<'s>) -> Vec<(Anchor, Over<'s>)> {
-    Vec::new()
+/// The sheets over the page, each with its anchor, the lowest first: the seed passphrase sheet
+/// or the Sweep sheet, whichever the seeds feature holds.
+pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anchor, Over<'s>)> {
+    let model = faraday_seeds::Seeds::present(&state.seeds, view, show);
+    if model.sheet.is_none() {
+        return Vec::new();
+    }
+    let anchor = if state.seeds.read().sheet().is_some() {
+        faraday_seeds::ANCHORS[0]
+    } else {
+        faraday_seeds::ANCHORS[1]
+    };
+    vec![(anchor, Over::Seeds(model))]
 }

@@ -301,6 +301,20 @@ fn seeds_out(out: faraday_seeds::Out) -> Route<Msg, Out> {
     match out {
         S::Scan(scan) => Route::Up(Out::Scan(scan)),
         S::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+        // The rest is for the screen that opened the sheet (Restore, Spend, Create, child
+        // seeds), none of which is built to take it yet.
+        S::Camera(_)
+        | S::Closed
+        | S::Skipped
+        | S::Typed { .. }
+        | S::Xor(_)
+        | S::Kef(_)
+        | S::Chosen(_)
+        | S::Took(_)
+        | S::WalletKey { .. }
+        | S::Made(_)
+        | S::Unconfirmed(_)
+        | S::Swept => Route::Drop,
     }
 }
 

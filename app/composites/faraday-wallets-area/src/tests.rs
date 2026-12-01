@@ -7,8 +7,9 @@ use faraday_kernel::session::{self, WalletSource, WalletView};
 use faraday_kernel::{AtLock, Carried, Edits, Feature, FlowMsg, Notice, WalletId};
 use faraday_keys::Keys;
 use faraday_text::Text;
+use faraday_text::secret::SecretText;
 
-use crate::{Msg, Wallets};
+use crate::{Msg, Wallets, over};
 
 /// Invariant: A message to a child of the wallets area that is not built is answered with nothing, so a press or a stray message never reaches a stub's `todo!()`.
 /// Regression: the composite routed every message to its child, and a message to Create a wallet panicked in its stub update.
@@ -183,4 +184,48 @@ fn a_lock_wipes_restore() {
     state.at_lock();
     assert!(!state.restore.inner().begun());
     assert_eq!(state.restore.inner().at(), faraday_restore::Step::Kind);
+}
+
+/// How many sheets the area draws over its page.
+fn sheets(view: &TestView, state: &crate::State) -> usize {
+    view.showing(|v, s| over(state, v, s).len())
+}
+
+/// A mainnet private key in wallet import format, the key of 1.
+const WIF: &str = "KwDiBf89QgGbjEhKnhXJuH7LrciVrZi3qYjgd9M7rFU73sVHnoWn";
+
+/// Invariant: A message to the seeds reaches the seeds and the sheet it opens is drawn over the page, so a private key a person scans or a card reads brings the Sweep sheet up.
+/// Regression: The seeds' line was not marked built, so its messages were dropped and no seed sheet ever came up.
+/// Owner: app
+#[test]
+fn a_message_to_the_seeds_brings_up_their_sheet() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    assert_eq!(sheets(&view, &state), 0);
+    let _ = Wallets::update(
+        &mut state,
+        Msg::Seeds(faraday_seeds::Msg::SweepKey(SecretText::of(WIF))),
+        &cx,
+    );
+    assert_eq!(sheets(&view, &state), 1);
+}
+
+/// Invariant: A lock takes the Sweep sheet and the private key in it down, so nothing of the key is drawn or held after it.
+/// Regression: The wallets area did not pass a lock to the seeds, and the swept key stayed in its sheet.
+/// Owner: app
+#[test]
+fn a_lock_takes_the_sweep_sheet_down() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    let _ = Wallets::update(
+        &mut state,
+        Msg::Seeds(faraday_seeds::Msg::SweepKey(SecretText::of(WIF))),
+        &cx,
+    );
+    assert!(state.holds().typed);
+    state.at_lock();
+    assert!(!state.holds().typed);
+    assert_eq!(sheets(&view, &state), 0);
 }

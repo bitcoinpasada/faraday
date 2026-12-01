@@ -28,7 +28,7 @@ impl From<Press> for Msg {
             Press::Wallets(p) => match p {},
             Press::Create(p) => Msg::Create(p.into()),
             Press::Restore(p) => Msg::Restore(p.into()),
-            Press::Seeds(p) => match p {},
+            Press::Seeds(p) => Msg::Seeds(p.into()),
             Press::PublicFiles(p) => match p {},
             Press::CoreImport(p) => Msg::CoreImport(p.into()),
             Press::Addresses(p) => match p {},

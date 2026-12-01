@@ -115,8 +115,6 @@ macro_rules! words_seeds {
     seeds_make_the_wallet: "Make the wallet",
     /// A key the session did not take, said when the key store gives no words of its own.
     seeds_not_taken: "This key was not taken",
-    /// The seed sheet's line for the key the passphrase typed twice makes. `{}`: its fingerprint.
-    seed_read_makes: "Makes key {}",
         }
     };
 }
