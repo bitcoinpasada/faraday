@@ -14,16 +14,16 @@ use faraday_text::secret::SecretText;
 use crate::{Ask, Asker, Msg, State, Wallets, over};
 
 /// Invariant: A message to a child of the wallets area that is not built is answered with nothing, so a press or a stray message never reaches a stub's `todo!()`.
-/// Regression: the composite routed every message to its child, and a message to a core wallet import panicked in its stub update.
+/// Regression: the composite routed every message to its child, and a message to the spend backup panicked in its stub update.
 /// Owner: app
 #[test]
 fn a_message_to_a_child_that_is_not_built_does_nothing() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    let fx = Wallets::update(&mut state, Msg::CoreImport(FlowMsg::Forward), &cx);
+    let fx = Wallets::update(&mut state, Msg::SpendBackup(FlowMsg::Forward), &cx);
     assert!(seen(fx).order.is_empty());
-    assert!(Wallets::refuses(&state, &Msg::CoreImport(FlowMsg::Forward), &cx.view).is_none());
+    assert!(Wallets::refuses(&state, &Msg::SpendBackup(FlowMsg::Forward), &cx.view).is_none());
 }
 
 /// Invariant: A notice to the wallets area reaches only the children that are built, so a hide, a leave or a change of what the session holds does not reach a stub's `todo!()`.
@@ -960,4 +960,42 @@ fn leaving_a_page_clears_the_passphrase_the_wallets_child_holds() {
     assert!(state.holds().typed);
     let _ = Wallets::update(&mut state, Msg::Left, &cx);
     assert!(!state.holds().typed);
+}
+
+/// Invariant: A message for the Bitcoin Core wallet import reaches it: a wallet file pressed in Files is the file the flow has chosen.
+/// Regression: The composite left the import marked as not built, so a press on its page was dropped and no file was ever chosen.
+/// Owner: app
+#[test]
+fn a_message_reaches_the_core_wallet_import() {
+    let view =
+        TestView::device().with_inbox_file("plain-wallet.dat", session::FileKind::CoreWallet);
+    let cx = view.ctx();
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    assert!(!state.core_import.inner().file_chosen());
+    let file = cx.view.session.inbox()[0].id;
+    let press = Msg::CoreImport(FlowMsg::Own(faraday_core_import::Own::Press(
+        faraday_core_import::Press::File(file),
+    )));
+    let _ = Wallets::update(&mut state, press, &cx);
+    assert!(state.core_import.inner().file_chosen());
+}
+
+/// Invariant: The wallets area holds nothing of the Bitcoin Core wallet import after a lock: the file chosen is gone and the area reports none held.
+/// Regression: The area's lock did not reach the import's state, so the chosen file stayed.
+/// Owner: app
+#[test]
+fn a_lock_empties_the_core_wallet_import_in_the_wallets_area() {
+    let view =
+        TestView::device().with_inbox_file("plain-wallet.dat", session::FileKind::CoreWallet);
+    let cx = view.ctx();
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    let file = cx.view.session.inbox()[0].id;
+    let press = Msg::CoreImport(FlowMsg::Own(faraday_core_import::Own::Press(
+        faraday_core_import::Press::File(file),
+    )));
+    let _ = Wallets::update(&mut state, press, &cx);
+    assert!(state.holds().any());
+    state.at_lock();
+    assert!(!state.holds().any());
+    assert!(!state.core_import.inner().file_chosen());
 }

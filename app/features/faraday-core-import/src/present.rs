@@ -12,7 +12,7 @@ use faraday_strings::Strings;
 
 use crate::pairs::{Kind, active_pairs};
 use crate::result::{descriptors, facts, failed_lines, kept_lines, verdict_line};
-use crate::update::stick;
+use crate::state::stick;
 use crate::{Answer, CoreImport, Press, Refusal, Step, Toast, Verdict};
 
 type Pressing = FlowPress<Step, Press>;
@@ -23,7 +23,10 @@ fn refusal_words(s: &'static Strings, why: &faraday_keys::Refusal) -> Text {
     use faraday_keys::Refusal as R;
     match why {
         R::Words(t) => Text::fill(s.wallet_not_a_valid, &[t]),
-        R::Duplicate(fp) => Text::fill(s.wallet_is_already_loaded, &[&Text::formatted(format_args!("{fp}"))]),
+        R::Duplicate(fp) => Text::fill(
+            s.wallet_is_already_loaded,
+            &[&Text::formatted(format_args!("{fp}"))],
+        ),
         R::WrongKey { wanted, got } => Text::fill(s.wallet_these_words_give, &[got, wanted]),
         R::NotOfWallet { got, wallet } => Text::fill(s.wallet_these_words, &[got, wallet]),
         R::NotAWallet(e) => Text::fill(s.wallet_not_a_wallet, &[e]),
@@ -83,10 +86,9 @@ impl Worded for Toast {
             Toast::Pass(why) => match why {
                 faraday_pass_field::Refused::Ascii => Line::Fixed(s.passphrase_ascii_only),
                 faraday_pass_field::Refused::TooLong => Line::Fixed(s.passphrase_too_long),
-                faraday_pass_field::Refused::Stick => Line::Filled(Text::fill(
-                    s.stick_keys_keys_load,
-                    &[s.medium_stick_inline],
-                )),
+                faraday_pass_field::Refused::Stick => {
+                    Line::Filled(Text::fill(s.stick_keys_keys_load, &[s.medium_stick_inline]))
+                }
             },
             Toast::Refused(why) => why.words(show),
             Toast::NotAdded(why) => Line::Filled(refusal_words(s, why)),

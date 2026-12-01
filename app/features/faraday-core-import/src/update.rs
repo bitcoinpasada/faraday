@@ -3,8 +3,8 @@ use faraday_core_wallet::{Passphrase, read_file};
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{AddRefusal, AddWallet, FileKind, TakeFile, WalletSource};
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Job, JobKind, Notice,
-    Public, StepFlow, Steps, Ticket, View, Width,
+    Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Job, JobKind, Notice, Public,
+    StepFlow, Steps, Ticket, View, Width,
 };
 use faraday_pass_field as pass;
 use faraday_port::Text;
@@ -14,7 +14,7 @@ use faraday_text::secret::SecretText;
 
 use crate::pairs::active_pairs;
 use crate::result::first_line;
-use crate::state::Done;
+use crate::state::{Done, stick};
 use crate::{CoreImport, Out, Own, Press};
 
 /// The job that reads the file.
@@ -97,15 +97,8 @@ fn run(w: ReadWork, c: &Compute) -> FlowMsg<Step, Own> {
     );
     FlowMsg::Own(Own::Read {
         ticket: w.ticket,
-        done: Done(done),
+        done: Box::new(Done(done)),
     })
-}
-
-/// A stick is in the way of secrets: one is listed, or the kernel shows storage attached
-/// (`main`'s `refuses_secret`).
-pub(crate) fn stick(view: &View<'_>) -> bool {
-    let sticks = &view.facts.sticks;
-    sticks.attached || !sticks.listed.is_empty()
 }
 
 /// A wallet's name from its file's: the stem less `-wallet`, its words split at `-` and `_` and
@@ -143,7 +136,11 @@ impl CoreImport {
     /// The file a read would take: chosen and in Files as a wallet file.
     fn in_files(&self, view: &View<'_>) -> Option<FileId> {
         let id = (*self.chosen)?;
-        view.session.inbox().iter().any(|f| f.id == id).then_some(id)
+        view.session
+            .inbox()
+            .iter()
+            .any(|f| f.id == id)
+            .then_some(id)
     }
 
     /// Why Read is refused now, the one place the button, Enter and the step's forward ask
@@ -171,17 +168,17 @@ impl CoreImport {
         if let Some(why) = self.blocked(view) {
             return Err(why);
         }
-        let Some(id) = self.in_files(view) else {
-            return Err(Refusal::NoneInFiles);
-        };
+        let id = (*self.chosen).ok_or(Refusal::NoFile)?;
         self.gone = false;
         let ticket = self.reading.begin();
-        Ok(FlowFx::<CoreImport>::none().change(TakeFile(id), ticket, |ticket, done| {
-            FlowMsg::Own(Own::Taken {
-                ticket,
-                got: done.ok(),
-            })
-        }))
+        Ok(
+            FlowFx::<CoreImport>::none().change(TakeFile(id), ticket, |ticket, done| {
+                FlowMsg::Own(Own::Taken {
+                    ticket,
+                    got: done.ok(),
+                })
+            }),
+        )
     }
 
     /// The file's bytes came: the job reads them with the passphrase typed, which leaves the
@@ -219,7 +216,7 @@ impl CoreImport {
     }
 
     /// The read ended: the Result's wallet is kept, or the reader's refusal, on the File card.
-    fn read_done(&mut self, ticket: Ticket, done: Done) -> FlowFx<CoreImport> {
+    fn read_done(&mut self, ticket: Ticket, done: Box<Done>) -> FlowFx<CoreImport> {
         if !self.reading.take(ticket) {
             return FlowFx::<CoreImport>::none();
         }
@@ -228,7 +225,7 @@ impl CoreImport {
         } else {
             Step::File
         };
-        self.done = Some(done);
+        self.done = Some(*done);
         FlowFx::<CoreImport>::none()
     }
 
@@ -341,10 +338,9 @@ impl CoreImport {
                 Ok(fx) => fx,
                 Err(why) => FlowFx::<CoreImport>::none().note(Toast::Refused(why)),
             },
-            pass::Last::Nothing
-            | pass::Last::Typed
-            | pass::Last::Escape
-            | pass::Last::Ignored => FlowFx::<CoreImport>::none(),
+            pass::Last::Nothing | pass::Last::Typed | pass::Last::Escape | pass::Last::Ignored => {
+                FlowFx::<CoreImport>::none()
+            }
         }
     }
 }
@@ -449,10 +445,7 @@ impl StepFlow for CoreImport {
                     let _ = pass::update(&mut self.pass, pass::Msg::Clear, cx);
                 }
             }
-            Notice::Hide
-            | Notice::Facts(_)
-            | Notice::Shared(_)
-            | Notice::LockStopped => {}
+            Notice::Hide | Notice::Facts(_) | Notice::Shared(_) | Notice::LockStopped => {}
         }
         FlowFx::<CoreImport>::none()
     }

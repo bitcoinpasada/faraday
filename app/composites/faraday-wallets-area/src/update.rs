@@ -476,7 +476,10 @@ fn core_import_out(out: faraday_core_import::Out) -> Route<Msg, Out> {
     use faraday_core_import::Out as C;
     match out {
         C::Leave(ending) => Route::Up(Out::Leave(ending)),
-        C::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::CoreImport, gate))),
+        // The wallet is in the session: its page opens.
+        C::Took(id) => Route::To(Msg::Wallets(faraday_wallets::Msg::Press(
+            faraday_wallets::Press::Open(id),
+        ))),
     }
 }
 

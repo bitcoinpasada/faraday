@@ -1,5 +1,5 @@
 use faraday_core_wallet::{Refusal as ReadRefusal, Wallet};
-use faraday_kernel::{AtLock, FileId, Holds, Waiting, Wiped, plain_at_lock};
+use faraday_kernel::{AtLock, FileId, Holds, View, Waiting, Wiped, plain_at_lock};
 use faraday_pass_field as pass;
 use faraday_port::Text;
 
@@ -38,6 +38,13 @@ pub struct CoreImport {
     pub(crate) adding: Waiting,
 }
 
+/// A stick is in the way of secrets: one is listed, or the kernel shows storage attached
+/// (`main`'s `refuses_secret`).
+pub(crate) fn stick(view: &View<'_>) -> bool {
+    let sticks = &view.facts.sticks;
+    sticks.attached || !sticks.listed.is_empty()
+}
+
 /// The flow's state: the kernel's part and the flow's own.
 pub type State = faraday_kernel::Flow<CoreImport>;
 
@@ -66,6 +73,12 @@ impl CoreImport {
         self.gone = false;
         self.reading.forget();
         self.adding.forget();
+    }
+
+    /// Whether a wallet file is chosen.
+    #[must_use]
+    pub fn file_chosen(&self) -> bool {
+        self.chosen.is_some()
     }
 
     /// The wallet the read found, where it read.
