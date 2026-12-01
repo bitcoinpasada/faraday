@@ -6,16 +6,21 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+mod catalog;
 mod model;
 mod msg;
+mod needs;
 mod page;
 mod present;
 mod state;
+#[cfg(test)]
+mod tests;
 mod update;
 
 use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;
 
+pub use catalog::{Def, TILES, found, groups, matches, tile};
 pub use model::{Body, Model, Over};
 pub use msg::{Msg, Out, Press};
 pub use present::{body, over};
@@ -37,4 +42,10 @@ pub enum Page {
 
 pub const JOBS: &[JobKind] = &[];
 pub const CARRY: &[CarryName] = &[];
-pub const ANCHORS: &[Anchor] = &[];
+/// Each page and sheet (06 §4.2): the catalog's scroll.
+pub const ANCHORS: &[Anchor] = &[SCROLL];
+
+pub(crate) const SCROLL: Anchor = Anchor {
+    scope: "tools.Catalog",
+    n: 0,
+};
