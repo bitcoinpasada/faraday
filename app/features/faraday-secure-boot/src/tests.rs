@@ -885,11 +885,11 @@ fn enrolment_and_signing_are_refused_without_randomness() {
     assert_eq!(end.notes.len(), 1);
 }
 
-/// Invariant: While a signing waits for its draw the sheet takes no press but Close: Back or Check cannot replace the hold that passed, and the signing still ends on the page it began on.
-/// Regression: A press taken mid-ask replaced the signing in flight, so the hold that passed signed nothing and said nothing.
+/// Invariant: While a signing waits for its draw, Back and Back to the keys are taken and forget the signing, so its late draw signs nothing; a press that would act on the page (Check) stays refused.
+/// Regression: Back was refused while an ask waited, so the person could not leave the Sign page until the draw came (rules A25 and A26 take Back and forget).
 /// Owner: app
 #[test]
-fn a_press_during_a_signing_is_refused_and_the_signing_goes_on() {
+fn back_during_a_signing_forgets_it_and_a_check_is_refused() {
     let (view, subject) = device(&RELEASE);
     let cx = at(&view);
     let mut state = opened(&cx, &subject, false);
@@ -899,15 +899,60 @@ fn a_press_during_a_signing_is_refused_and_the_signing_goes_on() {
     let fx = press(&mut state, Press::Sign, &cx);
     let mut asked = give_files(&mut state, &cx, fx, ASC);
     let (_, reply) = next(&mut asked);
-    let refused = press(&mut state, Press::Back, &cx);
+    let refused = step(&mut state, Press::Check(image()).into(), &cx);
     assert_eq!(refused.notes.len(), 1);
     assert!(refused.changes.is_empty() && refused.outs.is_empty());
     assert_eq!(state.page(), Page::Sign(image()));
-    let mut put = step(
+    let back = press(&mut state, Press::Back, &cx);
+    assert!(back.notes.is_empty());
+    assert_eq!(state.page(), Page::Images);
+    let late = step(
         &mut state,
         answered(reply, session::Done::Draw(Ok(bytes(&[7; 32])))),
         &cx,
     );
-    let (change, _) = next(&mut put);
-    assert!(matches!(change, SessionChange::PutOutbox(_)));
+    assert!(late.changes.is_empty() && late.outs.is_empty());
+}
+
+/// Invariant: A lock that stops answers the backup flow's Make in flight with an error and frees its slot, so the next Make is taken.
+/// Regression: Notice::LockStopped was ignored, the dropped job answer left the Make slot set, and every later Make was refused for good.
+/// Owner: app
+#[test]
+fn a_make_is_answered_and_the_next_taken_after_a_lock_stops() {
+    let (view, subject) = device(&[]);
+    let cx = at(&view);
+    let mut state = opened(&cx, &subject, false);
+    let mut fx = step(
+        &mut state,
+        Msg::Make {
+            by: 3,
+            owner: Text::of("Ann"),
+        },
+        &cx,
+    );
+    let (_, reply) = next(&mut fx);
+    let on = step(
+        &mut state,
+        answered(reply, session::Done::Draw(Ok(bytes(&[4; 64])))),
+        &cx,
+    );
+    assert_eq!(on.jobs.len(), 1);
+    let stopped = seen(<SecureBoot as Feature>::notice(
+        &mut state,
+        &faraday_kernel::Notice::LockStopped,
+        &cx,
+    ));
+    assert!(matches!(
+        stopped.outs[..],
+        [Out::Made(3, ref made)] if matches!(**made, Err(MakeRefusal::Stopped))
+    ));
+    let again = step(
+        &mut state,
+        Msg::Make {
+            by: 4,
+            owner: Text::of("Ann"),
+        },
+        &cx,
+    );
+    assert!(again.notes.is_empty() && !again.changes.is_empty());
 }

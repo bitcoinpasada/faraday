@@ -80,9 +80,22 @@ impl Feature for SecureBoot {
                     }
                 }
             }
+            // A lock that stopped drops the job's answer (05 §7.2): the backup flow's pooled
+            // Make is answered with an error and its slot cleared, so the next Make is taken.
+            // A draw is an ask and is answered after a stop.
+            Notice::LockStopped => {
+                return match state
+                    .making
+                    .take_if(|(_, m)| matches!(m, Making::Pool { .. }))
+                {
+                    Some((_, Making::Pool { by })) => {
+                        Effects::none().out(Out::Made(by, Box::new(Err(MakeRefusal::Stopped))))
+                    }
+                    Some((_, Making::Draw { .. })) | None => Effects::none(),
+                };
+            }
             Notice::Hide
             | Notice::Facts(_)
-            | Notice::LockStopped
             | Notice::Shared(
                 Changed::Vaults(vaults::Changed::Opened(_) | vaults::Changed::Nonces)
                 | Changed::Session(
@@ -104,7 +117,7 @@ impl Feature for SecureBoot {
         match msg {
             Msg::Make { .. } if view.mode.practice => Some(Refusal::Practice),
             Msg::Make { .. } if state.making.is_some() => Some(Refusal::Waiting),
-            Msg::Press(Press::Close) => None,
+            Msg::Press(Press::Close | Press::Back | Press::Images) => None,
             Msg::Press(_) if state.pending.is_some() => Some(Refusal::Waiting),
             Msg::Make { .. }
             | Msg::Press(_)
@@ -190,6 +203,8 @@ fn press(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
             Effects::none()
         }
         Press::Images => {
+            // Leaving the page forgets the ask: its ticket then drops the late answer.
+            state.pending = None;
             if state.page == Page::Keys {
                 state.page = Page::Images;
                 state.picked = None;
@@ -200,6 +215,7 @@ fn press(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
             Effects::none()
         }
         Press::Back => {
+            state.pending = None;
             state.picked = None;
             state.page = Page::Images;
             Effects::none()

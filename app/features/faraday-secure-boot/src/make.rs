@@ -31,6 +31,8 @@ pub enum MakeRefusal {
     Clock,
     /// The system gave none of the randomness (`no_randomness`).
     NoRandomness,
+    /// A lock stopped before the keys came: the answer was dropped (05 §7.2).
+    Stopped,
     /// The keys' crate refused.
     Failed(Failure),
 }
