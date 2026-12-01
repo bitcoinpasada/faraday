@@ -6,7 +6,7 @@ pub enum Body<'s> {
     Signing(faraday_signing_area::Body<'s>),
     Checks(faraday_checks_area::Body<'s>),
     Tools(faraday_tools_area::Body<'s>),
-    Files(Box<faraday_files_area::Body<'s>>),
+    Files(faraday_files_area::Body<'s>),
 }
 
 /// The sheets over a page: the scan feature's and each area's.
