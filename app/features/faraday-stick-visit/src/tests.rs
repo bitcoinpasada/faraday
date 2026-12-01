@@ -548,7 +548,11 @@ fn a_take_aways_write_through_a_lock_keeps_its_own_ticked_files_and_hashes() {
     let offered = vec![Text::of("a.txt"), Text::of("c.txt")];
     let sent = run(&mut state, &view, Msg::TakeWrite(offered));
     assert_eq!(state.sheet, Some(Sheet::WriteOut));
-    assert_eq!(sent.changes.len(), 2, "only the take-away's own files are hashed");
+    assert_eq!(
+        sent.changes.len(),
+        2,
+        "only the take-away's own files are hashed"
+    );
     for (change, bytes) in sent.changes.into_iter().zip([&b"alpha"[..], &b"gamma"[..]]) {
         let msg = answered(change, bytes);
         let _ = run(&mut state, &view, msg);
@@ -582,9 +586,7 @@ fn a_cancelled_lock_and_write_keeps_nothing_even_when_a_hash_comes_late() {
         let _ = run(&mut state, &view, msg);
     }
     assert!(state.lock_to_write.is_none());
-    let none = TestView::device()
-        .with_outbox_named("a.txt")
-        .with_unclean();
+    let none = TestView::device().with_outbox_named("a.txt").with_unclean();
     let mut state = State::new(None);
     state.out = vec![Text::of("a.txt")];
     let sent = run(&mut state, &none, Msg::TakeWrite(vec![Text::of("a.txt")]));

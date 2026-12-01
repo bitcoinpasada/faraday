@@ -534,7 +534,14 @@ fn planned(state: &mut State, send: &Send, sha: Sha256, cx: &Ctx<'_>) -> Fx {
     if state.plan.len() < state.plan_names.len() {
         return Effects::none();
     }
-    let Some(stick) = cx.view.facts.sticks.listed.iter().find(|s| s.id == ask.stick) else {
+    let Some(stick) = cx
+        .view
+        .facts
+        .sticks
+        .listed
+        .iter()
+        .find(|s| s.id == ask.stick)
+    else {
         return Effects::none();
     };
     let hashes: Option<Vec<[u8; 32]>> = state
