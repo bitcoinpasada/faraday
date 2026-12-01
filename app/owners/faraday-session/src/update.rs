@@ -82,6 +82,7 @@ impl Feature for Session {
             }
             Msg::KefOpened(id, answered) => crate::kef::opened(state, id, answered),
             Msg::KefSealed(id, answered) => crate::kef::sealed(state, id, answered),
+            Msg::Searched(id, answer) => crate::search::searched(state, id, answer),
             Msg::KefTimed(id, ran) => crate::kef::timed(state, id, ran, cx),
             Msg::Passphrased(id, then, loaded) => {
                 crate::passphrase::made(state, id, then, loaded, cx)
@@ -111,6 +112,7 @@ impl Feature for Session {
             Notice::Facts(FactsChanged::Time) => waited(state, cx),
             Notice::LockStopped => crate::passphrase::stopped(state)
                 .and(crate::compare::stopped(state))
+                .and(crate::search::stopped(state))
                 .and(crate::kef::stopped(state)),
             _ => Effects::none(),
         }
@@ -126,6 +128,7 @@ impl Feature for Session {
             | Msg::KefOpened(..)
             | Msg::KefSealed(..)
             | Msg::KefTimed(..)
+            | Msg::Searched(..)
             | Msg::Passphrased(..)
             | Msg::Signed(..)
             | Msg::MessageSigned(..) => None,
@@ -236,6 +239,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             if went {
                 state.changed();
                 fx = fx.out(said(session::Changed::KeyGone(remove.0)));
+                fx = fx.and(crate::search::key_gone(state, remove.0));
             }
             fx
         }
@@ -247,6 +251,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             }
             for key in gone {
                 fx = fx.out(said(session::Changed::KeyGone(key)));
+                fx = fx.and(crate::search::key_gone(state, key));
             }
             fx
         }
@@ -394,6 +399,9 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         Change::SealKef(seal) => crate::kef::seal(state, id, seal, cx),
         Change::StopKef(stop) => crate::kef::stop(state, id, stop),
         Change::KefTime(time) => crate::kef::time(state, id, time, cx),
+        Change::Search(_) if state.moving() => crate::search::moving(state, id),
+        Change::Search(search) => crate::search::start(state, id, search, cx.view.mode.practice),
+        Change::StopSearch(stop) => crate::search::stop(state, id, stop),
         Change::WithPassphrase(with) => crate::passphrase::start(state, id, with),
         Change::MarkChecked(mark) => {
             if state.wallets.mark_checked(mark.0) {
@@ -419,6 +427,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             // The move is returned after the answer, so the asker keeps its item first (R27).
             if let Some(mode) = mode {
                 state.move_answered();
+                fx = fx.and(crate::search::replaced(state));
                 fx = fx.out(Top::ModeMove(mode));
             }
             fx
