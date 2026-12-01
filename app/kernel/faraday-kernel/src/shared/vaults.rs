@@ -81,9 +81,10 @@ pub struct LockBlock {
     /// The memory in MiB the vault's last seal needed, where it ran out: the vault is not lost
     /// and Lock tries again (`main`'s `Stuck::Short`). Kept until the vault changes.
     pub short: Option<u32>,
-    /// The file of the vault an item moved out of this one is waiting in: this vault's last
-    /// sealed file still holds the item, and is let go with that vault, so that a lock that
-    /// lets it go unsealed lets this one go (`main`'s `vault_lock_moved`).
+    /// The label of the vault an item moved out of this one is waiting in (as that vault's own
+    /// block names it): this vault's last sealed file still holds the item, and is let go with
+    /// that vault, so that a lock that lets it go unsealed lets this one go (`main`'s
+    /// `vault_lock_moved`).
     pub moved: Option<Text>,
 }
 
