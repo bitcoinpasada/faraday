@@ -67,7 +67,7 @@ fn card<'a>(c: &'a CardView<'a>) -> Vec<Block<'a, Press>> {
             text: if shown {
                 Shown::secret(text)
             } else {
-                Shown::plain("••••••••")
+                Shown::plain(c.mask)
             },
             focused: false,
             error: None,

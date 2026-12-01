@@ -172,6 +172,7 @@ impl Present for Scan {
                         secret: kind.secret(),
                         facts: card.facts().iter().map(|f| crate::fact(f, &EN)).collect(),
                         masked: secret,
+                        mask: EN.read_text_masked,
                         eye: match secret {
                             Some((_, true)) => EN.tip_hide,
                             _ => EN.tip_show,

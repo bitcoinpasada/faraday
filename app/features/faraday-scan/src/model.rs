@@ -56,6 +56,8 @@ pub struct CardView<'s> {
     pub(crate) facts: Vec<Text>,
     /// The unrecognised text, its eye, and whether it is shown.
     pub(crate) masked: Option<(&'s str, bool)>,
+    /// What the field shows while the eye is shut.
+    pub(crate) mask: &'static str,
     /// The eye's words: show, or hide again.
     pub(crate) eye: &'static str,
     /// The line that says the code is not kept, where it is not.

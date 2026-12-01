@@ -125,7 +125,7 @@ pub enum Fact {
     /// the key.
     Share { index: Text, id: Text, needed: Text },
     /// "73c5da0a · m/48h/1h/0h/2h": an account key's master and path.
-    Account(Text),
+    Account { master: Text, path: Option<Text> },
 }
 
 /// The read card.
@@ -334,8 +334,14 @@ fn share_fact(text: &str) -> Option<Fact> {
 /// "73c5da0a · m/48h/1h/0h/2h": an account key's master and path, from its first line's origin.
 fn account_fact(key: &str) -> Option<Fact> {
     let origin = key.strip_prefix('[')?.split(']').next()?;
-    Some(Fact::Account(match origin.split_once('/') {
-        Some((fp, path)) => Text::of(&format!("{fp} · m/{path}")),
-        None => Text::of(origin),
-    }))
+    Some(match origin.split_once('/') {
+        Some((fp, path)) => Fact::Account {
+            master: Text::of(fp),
+            path: Some(Text::of(path)),
+        },
+        None => Fact::Account {
+            master: Text::of(origin),
+            path: None,
+        },
+    })
 }

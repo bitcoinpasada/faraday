@@ -24,8 +24,8 @@ pub fn note(note: &Note, s: &'static Strings) -> Text {
 /// "UR: 2 of 9 · missing 1, 4, …": which transfer, how far, and the first eight parts missing.
 pub fn progress(p: &Progress, s: &'static Strings) -> Text {
     let what = match p.what {
-        Which::Ur => "UR",
-        Which::Bbqr => "BBQr",
+        Which::Ur => s.qr_ur,
+        Which::Bbqr => s.qr_bbqr,
         Which::Numbered => s.part_note_numbered,
     };
     let mut list = Text::new();
@@ -126,7 +126,7 @@ fn registry_text(e: &registry::Error, s: &'static Strings) -> Text {
     use registry::Error;
     match e {
         Error::Shape(ur_type) => Text::fill(s.ur_registry_shape, &[ur_type]),
-        Error::Psbt => Text::fill(s.ur_registry_shape, &["PSBT"]),
+        Error::Psbt => Text::fill(s.ur_registry_shape, &[s.ur_registry_psbt_name]),
         Error::Seed => Text::of(s.ur_registry_seed),
         Error::Path => Text::of(s.ur_registry_path),
         Error::Key => Text::of(s.ur_registry_key),
@@ -220,7 +220,10 @@ pub fn way(way: &Way, s: &'static Strings) -> Text {
 pub fn fact(fact: &Fact, s: &'static Strings) -> Text {
     match fact {
         Fact::Share { index, id, needed } => Text::fill(s.read_share_fact, &[index, id, needed]),
-        Fact::Account(line) => line.clone(),
+        Fact::Account { master, path: Some(path) } => {
+            Text::fill(s.read_account_fact, &[master, path])
+        }
+        Fact::Account { master, path: None } => master.clone(),
     }
 }
 
@@ -229,7 +232,7 @@ pub fn made(made: faraday_qr::send::Made, s: &'static Strings) -> Text {
     use faraday_qr::send::Made;
     let n = |k: usize| Text::num(k as u64);
     let letter = |t: char| faraday_text::text!("{t}");
-    let what = |file: bool| if file { s.of_file_ur_bytes } else { "ur:bytes" };
+    let what = |file: bool| if file { s.of_file_ur_bytes } else { s.qr_ur_bytes_name };
     match made {
         Made::UrPsbtOne => Text::of(s.of_ur_crypto_psbt_one),
         Made::UrPsbtFrames(k) => Text::fill(s.of_ur_crypto_psbt_frames, &[&n(k)]),
