@@ -28,6 +28,8 @@ mod flow_tests;
 #[cfg(test)]
 mod kept_tests;
 #[cfg(test)]
+mod screen_tests;
+#[cfg(test)]
 mod tests;
 
 use faraday_kernel::{CarryName, JobKind};

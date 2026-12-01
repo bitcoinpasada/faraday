@@ -371,6 +371,13 @@ fn backup_flow_out(out: faraday_backup_flow::Out) -> Route<Msg, Out> {
         B::Leave(ending) => Route::Up(Out::Leave(ending)),
         B::Scan(scan) => Route::Up(Out::Scan(scan)),
         B::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+        // A lock reaches the runtime only as the power feature's `Top::Lock` (05 R6), and the
+        // area's `Out` has no way to ask for one nor to write on the other side of it: the Lock
+        // card's press is dropped until the stick visit takes the write.
+        B::LockAndWrite => Route::Drop,
+        // Closing an open vault is the vault owner's; the area has no channel to it yet, so the
+        // vaults a plan edit dropped stay open until the next lock.
+        B::Dropped(_) => Route::Drop,
     }
 }
 

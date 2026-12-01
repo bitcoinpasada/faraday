@@ -186,6 +186,51 @@ fn a_lock_wipes_restore() {
     assert_eq!(state.restore.inner().at(), faraday_restore::Step::Kind);
 }
 
+/// Invariant: A message for the backup flow reaches it: Continue on the Where card moves it to Bring in the sticks.
+/// Regression: The flow's line was not marked built, so its messages were dropped and its page never left the Where card.
+/// Owner: app
+#[test]
+fn a_message_reaches_the_backup_flow() {
+    use faraday_kernel::StepFlow;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    assert_eq!(
+        state.backup_flow.inner().at(),
+        faraday_backup_flow::Step::Where
+    );
+    let _ = Wallets::update(&mut state, Msg::BackupFlow(FlowMsg::Forward), &cx);
+    assert_eq!(
+        state.backup_flow.inner().at(),
+        faraday_backup_flow::Step::Sticks
+    );
+}
+
+/// Invariant: A lock keeps the backup flow's plan and puts it back on the card it resumes at, and the sticks read and the files waiting are not in what it keeps.
+/// Regression: The composite's carry did not reach the flow, so a lock in the middle of a backup sent the next unlock back to a new plan at Where, or a lock left the flow's live state standing.
+/// Owner: app
+#[test]
+fn a_lock_carries_the_backup_flow_to_its_resume_card() {
+    use faraday_kernel::StepFlow;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    let _ = Wallets::update(&mut state, Msg::BackupFlow(FlowMsg::Forward), &cx);
+    assert_eq!(
+        state.backup_flow.inner().at(),
+        faraday_backup_flow::Step::Sticks
+    );
+    state.at_lock();
+    assert!(!state.holds().any());
+    let mut carried = Carried::empty();
+    Wallets::carry(&mut state, &mut carried);
+    let again = Wallets::start(&mut carried, &cx).0;
+    assert_eq!(
+        again.backup_flow.inner().at(),
+        faraday_backup_flow::Step::Sticks
+    );
+}
+
 /// How many sheets the area draws over its page.
 fn sheets(view: &TestView, state: &crate::State) -> usize {
     view.showing(|v, s| over(state, v, s).len())

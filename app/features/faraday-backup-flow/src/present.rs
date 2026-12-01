@@ -1,9 +1,16 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_organisms::content::Content;
-use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
+use faraday_organisms::content::{Block, Content};
+use faraday_organisms::{ButtonModel, Offered, RowModel, Shown, Style};
+use faraday_port::values::Medium;
+use faraday_present::{ChoiceLine, FlowPress, ShowFlow, refused};
+use faraday_strings::Strings;
 use faraday_text::Text;
 
+use crate::kind::Kind;
+use crate::plan::Target;
 use crate::{Answer, BackupFlow, Press, Refusal, Step};
+
+type P = FlowPress<Step, Press>;
 
 impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
@@ -19,22 +26,483 @@ impl Worded for Refusal {
 
 impl Refused for Refusal {}
 
+/// The medium's noun, mid-sentence.
+fn noun(s: &Strings, medium: Medium) -> &'static str {
+    match medium {
+        Medium::SdCard => s.medium_card_or_stick_inline,
+        Medium::Stick | Medium::Desktop => s.medium_stick_inline,
+    }
+}
+
+fn vault_name(s: &Strings, v: usize) -> Text {
+    Text::fill(s.backup_flow_vault_n, &[&Text::num(v as u64 + 1)])
+}
+
+fn place_name(s: &Strings, p: usize) -> Text {
+    Text::fill(s.backup_flow_place_n, &[&Text::num(p as u64 + 1)])
+}
+
+fn vault_names(s: &Strings, vs: &[usize]) -> Text {
+    let names: Vec<Text> = vs.iter().map(|&v| vault_name(s, v)).collect();
+    Text::joined(&names, ", ")
+}
+
+fn kind_name(s: &Strings, kind: Kind) -> &'static str {
+    match kind {
+        Kind::Gpg => s.backup_flow_kind_gpg,
+        Kind::SecureBoot => s.backup_flow_kind_sb,
+        Kind::Wallet => s.backup_flow_kind_wallet,
+    }
+}
+
+fn button<'s>(
+    label: Shown<'s>,
+    style: Style,
+    offered: Offered<P>,
+    chosen: bool,
+) -> ButtonModel<'s, P> {
+    ButtonModel {
+        label,
+        style,
+        offered,
+        chosen,
+        icon: None,
+    }
+}
+
+fn own(p: Press) -> P {
+    FlowPress::Own(p)
+}
+
+/// A control's offer where its refusal is the flow's: drawn refused with the reason, else live.
+fn forward(refusal: Option<Refusal>) -> Offered<P> {
+    match refusal {
+        None => Offered::Yes(FlowPress::Forward),
+        Some(r) => Offered::Refused(FlowPress::Forward, refused(&r)),
+    }
+}
+
+impl BackupFlow {
+    /// What the stick of `t` is called, in the medium's noun.
+    fn target_name(&self, s: &Strings, medium: Medium, t: &Target) -> Text {
+        let m = noun(s, medium);
+        let vaults = |t: &Target| match t {
+            Target::Place(p) => self
+                .plan
+                .places
+                .get(*p)
+                .map(|vs| vault_names(s, vs))
+                .unwrap_or_default(),
+            Target::PlaceVault(_, v) | Target::Another(_, Some(v), _) => vault_name(s, *v),
+            _ => Text::new(),
+        };
+        match t {
+            t if t.vault_stick() && self.setup => {
+                Text::fill(s.backup_flow_stick_for_vault, &[m, &vaults(t)])
+            }
+            t if t.vault_stick() => {
+                let place = t.place().map(|p| place_name(s, p)).unwrap_or_default();
+                Text::fill(s.backup_flow_vault_stick, &[m, &vaults(t), &place])
+            }
+            Target::Files => Text::fill(s.backup_flow_files_stick, &[m]),
+            Target::Public => Text::fill(s.backup_flow_public_stick, &[m]),
+            Target::PlaceFiles(p) | Target::Another(p, None, _) => {
+                Text::fill(s.backup_flow_place_files, &[&place_name(s, *p)])
+            }
+            _ => Text::new(),
+        }
+    }
+
+    /// The Where card: each place with what it keeps and the edits it takes, the vaults in use,
+    /// **Add a place** and Continue.
+    fn where_card<'s>(&self, view: &View<'s>, s: &Strings) -> Vec<Block<'s, P>> {
+        let m = noun(s, view.facts.medium);
+        let min = self.kind.min_places();
+        let sticks = self.plan.stick_places().len();
+        let mut blocks = Vec::new();
+        for (p, vs) in self.plan.places.iter().enumerate() {
+            let keeps = if vs.is_empty() {
+                Text::new()
+            } else {
+                Text::joined(
+                    &[
+                        Text::fill(s.backup_flow_place_keeps, &[m]),
+                        vault_names(s, vs),
+                    ],
+                    " ",
+                )
+            };
+            blocks.push(Block::Fact {
+                label: Shown::made(place_name(s, p)),
+                value: Shown::made(keeps),
+                mono: false,
+            });
+            let written = self
+                .slots_at(p)
+                .iter()
+                .any(|&k| self.slots.get(k).is_some_and(|k| k.written.is_some()));
+            let mut buttons = Vec::new();
+            if written {
+                if sticks > min {
+                    buttons.push(button(
+                        Shown::plain(s.backup_flow_destroyed),
+                        Style::Tonal,
+                        Offered::Yes(own(Press::Destroyed(p))),
+                        false,
+                    ));
+                }
+            } else if !self.kind.is_wallet() {
+                for v in 0..self.plan.vaults.len() {
+                    // The vault a place keeps alone is chosen: pressing it again changes nothing.
+                    let only = vs.as_slice() == [v];
+                    buttons.push(button(
+                        Shown::made(vault_name(s, v)),
+                        Style::Outlined,
+                        if only {
+                            Offered::No
+                        } else {
+                            Offered::Yes(own(Press::PlaceVault(p, v)))
+                        },
+                        vs.contains(&v),
+                    ));
+                }
+                buttons.push(button(
+                    Shown::plain(s.backup_flow_new_vault),
+                    Style::Tonal,
+                    Offered::Yes(own(Press::PlaceVault(p, self.plan.vaults.len()))),
+                    false,
+                ));
+                if !vs.is_empty() {
+                    for v in (0..self.plan.vaults.len()).filter(|v| !vs.contains(v)) {
+                        buttons.push(button(
+                            Shown::made(Text::fill(s.backup_flow_also, &[&vault_name(s, v)])),
+                            Style::Text,
+                            Offered::Yes(own(Press::AlsoVault(p, v))),
+                            false,
+                        ));
+                    }
+                }
+                if vs.len() > 1 {
+                    buttons.push(button(
+                        Shown::made(Text::fill(s.backup_flow_both, &[m])),
+                        Style::Outlined,
+                        Offered::Yes(own(Press::Together(p))),
+                        self.plan.together.contains(&p),
+                    ));
+                }
+                if !vs.is_empty() {
+                    let here = self.plan.public_at == p;
+                    buttons.push(button(
+                        Shown::plain(s.backup_flow_public_here),
+                        Style::Text,
+                        if here {
+                            Offered::No
+                        } else {
+                            Offered::Yes(own(Press::PublicAt(p)))
+                        },
+                        here,
+                    ));
+                }
+                if sticks > min {
+                    buttons.push(button(
+                        Shown::plain(s.backup_flow_remove),
+                        Style::Text,
+                        Offered::Yes(own(Press::RemovePlace(p))),
+                        false,
+                    ));
+                }
+            }
+            blocks.push(Block::Buttons(buttons));
+        }
+        // A wallet's places are its map's: Back up's questions change them, not this card.
+        if !self.kind.is_wallet() {
+            blocks.push(Block::Buttons(vec![button(
+                Shown::plain(s.backup_flow_add_place),
+                Style::Tonal,
+                Offered::Yes(own(Press::AddPlace)),
+                false,
+            )]));
+        }
+        for v in self.plan.used_vaults() {
+            let Some(vp) = self.plan.vaults.get(v) else {
+                continue;
+            };
+            let name = vault_name(s, v);
+            let places: Vec<Text> = self
+                .plan
+                .places_of(v)
+                .iter()
+                .map(|&p| place_name(s, p))
+                .collect();
+            let line = Text::fill(
+                if vp.existing {
+                    s.backup_flow_vault_existing
+                } else {
+                    s.backup_flow_vault_new
+                },
+                &[&name],
+            );
+            blocks.push(Block::Fact {
+                label: Shown::made(line),
+                value: Shown::made(Text::joined(&places, ", ")),
+                mono: false,
+            });
+        }
+        let refusal = (sticks < min).then_some(Refusal::AtLeast(min));
+        blocks.push(Block::Buttons(vec![button(
+            Shown::plain(s.backup_flow_continue_make),
+            Style::Filled,
+            forward(refusal),
+            false,
+        )]));
+        blocks
+    }
+
+    /// The Sticks card: a figure for each stick asked for, then Continue.
+    fn sticks_card<'s>(&self, view: &View<'s>, s: &Strings) -> Vec<Block<'s, P>> {
+        let rows = self
+            .slots
+            .iter()
+            .enumerate()
+            .map(|(k, slot)| {
+                let reading = self.live.reading.as_ref().is_some_and(|r| r.slot == k);
+                let supporting = match &slot.bound {
+                    Some(b) => Text::fill(
+                        s.backup_flow_figure_about,
+                        &[s.backup_flow_figure_checked, &b.label],
+                    ),
+                    None if reading => Text::of(s.backup_flow_figure_reading),
+                    None if self.is_later(k) => Text::of(s.backup_flow_figure_later),
+                    None => Text::of(s.backup_flow_figure_waiting),
+                };
+                // A checked figure's press opens a sheet this card does not draw.
+                let live = self.needs_bind(k) || self.is_later(k);
+                RowModel {
+                    headline: Shown::made(self.target_name(s, view.facts.medium, &slot.target)),
+                    supporting: Shown::made(supporting),
+                    trailing: None,
+                    offered: if live {
+                        Offered::Yes(own(Press::Want(k)))
+                    } else {
+                        Offered::No
+                    },
+                    chosen: self.live.want == Some(k),
+                    whole: false,
+                    chevron: false,
+                }
+            })
+            .collect();
+        let refusal = (!self.sticks_ready()).then_some(Refusal::Waiting);
+        vec![
+            Block::Rows(rows),
+            Block::Buttons(vec![button(
+                Shown::plain(s.backup_flow_continue_make),
+                Style::Filled,
+                forward(refusal),
+                false,
+            )]),
+        ]
+    }
+
+    /// The vaults the key goes in, with Continue refused until the vault feature moves the flow.
+    fn vaults_card<'s>(&self, s: &Strings) -> Vec<Block<'s, P>> {
+        let mut blocks: Vec<Block<'s, P>> = self
+            .plan
+            .used_vaults()
+            .into_iter()
+            .map(|v| Block::Fact {
+                label: Shown::made(vault_name(s, v)),
+                value: Shown::made(Text::joined(
+                    &self
+                        .plan
+                        .places_of(v)
+                        .iter()
+                        .map(|&p| place_name(s, p))
+                        .collect::<Vec<_>>(),
+                    ", ",
+                )),
+                mono: false,
+            })
+            .collect();
+        blocks.push(Block::Buttons(vec![button(
+            Shown::plain(s.backup_flow_continue_make),
+            Style::Filled,
+            forward(Some(Refusal::Waiting)),
+            false,
+        )]));
+        blocks
+    }
+
+    /// The key as made or not, with the make button refused until the key making moves the flow.
+    fn make_card<'s>(&self, s: &Strings) -> Vec<Block<'s, P>> {
+        let value = match &self.subject {
+            Some(sub) => sub.name.clone(),
+            None => Text::of(s.backup_flow_not_made),
+        };
+        vec![
+            Block::Fact {
+                label: Shown::plain(kind_name(s, self.kind)),
+                value: Shown::made(value),
+                mono: false,
+            },
+            Block::Buttons(vec![button(
+                Shown::plain(if self.kind.is_wallet() {
+                    s.backup_flow_make_the_keys
+                } else {
+                    s.backup_flow_make_the_key
+                }),
+                Style::Filled,
+                forward(Some(Refusal::Waiting)),
+                false,
+            )]),
+        ]
+    }
+
+    fn lock_card<'s>(&self, s: &Strings) -> Vec<Block<'s, P>> {
+        let mut blocks = Vec::new();
+        if !self.kind.is_wallet()
+            && let Some(sub) = &self.subject
+        {
+            blocks.push(Block::Fact {
+                label: Shown::plain(kind_name(s, self.kind)),
+                value: Shown::made(Text::fill(
+                    s.backup_flow_key_in_vaults,
+                    &[&sub.name, &vault_names(s, &self.made_in)],
+                )),
+                mono: false,
+            });
+        }
+        blocks.push(Block::Buttons(vec![button(
+            Shown::plain(s.backup_flow_lock_and_write),
+            Style::Filled,
+            Offered::Yes(FlowPress::Forward),
+            false,
+        )]));
+        blocks
+    }
+
+    /// The Write card: a row for each stick and what was written to it; the write itself is the
+    /// stick visit's.
+    fn write_card<'s>(&self, view: &View<'s>, s: &Strings) -> Vec<Block<'s, P>> {
+        let rows = self
+            .slots
+            .iter()
+            .map(|slot| RowModel {
+                headline: Shown::made(self.target_name(s, view.facts.medium, &slot.target)),
+                supporting: match &slot.written {
+                    Some(w) => Shown::made(Text::fill(s.backup_flow_written_place, &[&w.label])),
+                    None => Shown::plain(s.backup_flow_figure_waiting),
+                },
+                trailing: None,
+                offered: Offered::No,
+                chosen: false,
+                whole: false,
+                chevron: false,
+            })
+            .collect();
+        vec![
+            Block::Rows(rows),
+            Block::Buttons(vec![button(
+                Shown::plain(s.backup_flow_continue_make),
+                Style::Filled,
+                forward(Some(Refusal::Waiting)),
+                false,
+            )]),
+        ]
+    }
+
+    fn done_card<'s>(&self, view: &View<'s>, s: &Strings) -> Vec<Block<'s, P>> {
+        if !self.all_written() {
+            return Vec::new();
+        }
+        let rows = self
+            .slots
+            .iter()
+            .filter_map(|slot| {
+                let w = slot.written.as_ref()?;
+                let files: Vec<&str> = w.files.iter().map(|(n, _)| n.as_str()).collect();
+                Some(RowModel {
+                    headline: Shown::made(self.target_name(s, view.facts.medium, &slot.target)),
+                    supporting: Shown::made(Text::fill(
+                        s.backup_flow_slot_row,
+                        &[&w.label, &files.join(", ")],
+                    )),
+                    trailing: None,
+                    offered: Offered::No,
+                    chosen: false,
+                    whole: false,
+                    chevron: false,
+                })
+            })
+            .collect();
+        vec![
+            Block::Heading(Shown::plain(s.backup_flow_done)),
+            Block::Rows(rows),
+            Block::Buttons(vec![button(
+                Shown::plain(s.backup_flow_done_button),
+                Style::Filled,
+                Offered::Yes(FlowPress::Forward),
+                false,
+            )]),
+        ]
+    }
+}
+
 impl ShowFlow for BackupFlow {
     type Press = Press;
 
-    fn title(&self, _s: Step, _show: &Show<'_>) -> Line {
-        todo!()
+    fn title(&self, s: Step, show: &Show<'_>) -> Line {
+        let w = show.strings();
+        Line::Fixed(match s {
+            Step::Where if self.kind.is_wallet() => w.backup_flow_card_plan,
+            Step::Where => w.backup_flow_card_where,
+            Step::Sticks => w.medium_bring_in_sticks,
+            Step::Vaults => w.backup_flow_card_vaults,
+            Step::Make if self.kind.is_wallet() => w.backup_flow_card_make_wallet,
+            Step::Make => w.backup_flow_card_make,
+            Step::Lock => w.backup_flow_card_lock,
+            Step::Write => w.medium_write_the_sticks,
+            Step::Done => w.backup_flow_card_done,
+        })
     }
 
-    fn choice(&self, _a: &Answer, _show: &Show<'_>) -> ChoiceLine {
-        todo!()
+    fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
+        let s = show.strings();
+        let n = |n: usize| Text::num(n as u64);
+        ChoiceLine(match a {
+            Answer::Where { places, vaults } => Line::Filled(Text::fill(
+                s.backup_flow_places_vaults,
+                &[&n(*places), &n(*vaults)],
+            )),
+            Answer::Sticks { bound, of } => {
+                Line::Filled(Text::fill(s.backup_flow_read_count, &[&n(*bound), &n(*of)]))
+            }
+            Answer::Vaults(1) => Line::Fixed(s.backup_flow_vaults_one),
+            Answer::Vaults(count) => {
+                Line::Filled(Text::fill(s.backup_flow_vaults_n, &[&n(*count)]))
+            }
+            Answer::Made => match &self.subject {
+                Some(sub) => Line::Filled(sub.name.clone()),
+                None => Line::Fixed(s.backup_flow_not_made),
+            },
+            Answer::Locked => Line::Fixed(s.backup_flow_locked),
+            Answer::Written { written, of } => Line::Filled(Text::fill(
+                s.backup_flow_written_count,
+                &[&n(*written), &n(*of)],
+            )),
+        })
     }
 
-    fn card<'s>(
-        &'s self,
-        _view: &View<'s>,
-        _show: &Show<'s>,
-    ) -> Content<'s, FlowPress<Step, Press>> {
-        todo!()
+    fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, FlowPress<Step, Press>> {
+        let s = show.strings();
+        Content(match self.shown() {
+            Step::Where => self.where_card(view, s),
+            Step::Sticks => self.sticks_card(view, s),
+            Step::Vaults => self.vaults_card(s),
+            Step::Make => self.make_card(s),
+            Step::Lock => self.lock_card(s),
+            Step::Write => self.write_card(view, s),
+            Step::Done => self.done_card(view, s),
+        })
     }
 }

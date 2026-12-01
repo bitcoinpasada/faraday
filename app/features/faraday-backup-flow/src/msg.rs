@@ -57,12 +57,38 @@ impl core::convert::From<Ending> for Out {
     }
 }
 
-/// What a press on one of the flow's own controls sends.
+/// What a press on one of the flow's own controls sends: only the controls a card draws.
 #[derive(Clone, PartialEq, Pressed)]
-pub enum Press {}
+pub enum Press {
+    /// **Add a place**.
+    AddPlace,
+    /// **Remove** on place `p`.
+    RemovePlace(usize),
+    /// **I destroyed this copy** on place `p`.
+    Destroyed(usize),
+    /// Vault `v` on place `p`'s row of vaults.
+    PlaceVault(usize, usize),
+    /// **Also** vault `v` on place `p`.
+    AlsoVault(usize, usize),
+    /// **One stick for both** on place `p`.
+    Together(usize),
+    /// **Public files here** on place `p`.
+    PublicAt(usize),
+    /// The figure of slot `s`.
+    Want(usize),
+}
 
 impl core::convert::From<Press> for Own {
     fn from(press: Press) -> Own {
-        match press {}
+        match press {
+            Press::AddPlace => Own::AddPlace,
+            Press::RemovePlace(p) => Own::RemovePlace(p),
+            Press::Destroyed(p) => Own::Destroyed(p),
+            Press::PlaceVault(p, v) => Own::PlaceVault(p, v),
+            Press::AlsoVault(p, v) => Own::AlsoVault(p, v),
+            Press::Together(p) => Own::Together(p),
+            Press::PublicAt(p) => Own::PublicAt(p),
+            Press::Want(s) => Own::Want(s),
+        }
     }
 }

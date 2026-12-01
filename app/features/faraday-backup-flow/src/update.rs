@@ -47,7 +47,7 @@ fn dropped_out(dropped: Dropped) -> Option<Out> {
 
 impl BackupFlow {
     /// The card shown: the one the person opened, else the step.
-    fn shown(&self) -> Step {
+    pub(crate) fn shown(&self) -> Step {
         self.live.open.unwrap_or(self.step)
     }
 

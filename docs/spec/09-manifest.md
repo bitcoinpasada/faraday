@@ -723,6 +723,10 @@ cannot be made: `enum Over<'s> { #[doc(hidden)] None(Never, PhantomData<&'s ()>)
 
 Its normal edges: the feature base, its eleven direct children's crates. Dev: app-test, testkit, bip, keys, text (its tests read the seeds sheet's wallet and fingerprints).
 
+**Built:** `faraday-backup-flow` and its line in `faraday-wallets-area`'s `built` list: the plan, its edits and refusals, the sticks and their figures, the live state a lock wipes, the seven steps, the kept lines a lock carries and the receipt, and the cards: Where it will be kept (a press is drawn only where it changes the plan), Bring in the sticks (a waiting figure takes the next stick; Continue refused while one waits), Lock (its one press asks for "Lock and write"), the Vaults, Make and Write cards with Continue drawn refused as the flow refuses it, and Done. The composite drops `Out::LockAndWrite` and `Out::Dropped`: its `Out` has no way to ask for a lock (05 R6) nor to close a vault.
+
+**Open:** `faraday-backup-flow`: the quiz at Make, the stick reads and writes (the stick visit) and the storage asks, the sheet of a checked stick, Check it later and its dialog, Use another, the Where card's existing-vault press, the lists of what is kept and wiped on the Lock card, a wallet's kept lines (read by `faraday-backup`), several kept flows and the count of those dropped (the composite's), the receipt (it moves to a part for the stick visit), the card or stick wording of the Bring in and Write titles, and the lock and vault close the composite drops.
+
 ### 4.7 The online composite, the Starter's composite and their features
 
 | Crate | Directory | Role, metadata | Inventory | Adds (normal) |
