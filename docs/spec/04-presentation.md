@@ -154,6 +154,8 @@ impl<'a> Show<'a> {
 
 pub trait Worded: Send + 'static {
     fn words(&self, show: &Show<'_>) -> Line;
+    /// The key the note names, if it names one (a key added); `None` by default (04 §10).
+    fn names_key(&self) -> Option<Fingerprint> { None }
 }
 ```
 
@@ -714,7 +716,7 @@ note reaches the runtime from the top state it came out of.
   above the floating action button where one stands. Its rise and fade are the store's
   `Motion::Shown` under `id`.
 - A lock drops the queue with the model. A note holds no secret (`Public`).
-- A note may name a key (`Worded::names_key`: a key added, a key loaded from a vault). When a key
+- A note may name a key (`Worded::names_key`: a key added by Add key, Keep in the seed checks or Load as a key in Child keys, a key loaded from a vault). When a key
   is removed the feature sends `Fx::DropNotes(fingerprint)`: the notes that name it, the one up
   and those waiting, are withdrawn, and if the one up goes the next waiting comes up at once.
   Every other note keeps its turn: a key that is gone is no longer news, but a refusal the person

@@ -2644,5 +2644,10 @@ fn a_note_about_a_removed_key_is_withdrawn_and_the_others_wait_their_turn() {
     send(&mut runtime, Addr::App(Msg::SayKey(2)));
     send(&mut runtime, Addr::App(Msg::Unsay(1)));
     send(&mut runtime, Addr::App(Msg::SayKey(1)));
-    assert!(runtime.notes.up().is_some());
+    at(&mut runtime, 20_000);
+    let up = runtime
+        .notes
+        .up()
+        .expect("key 2's note comes up in its turn");
+    assert_eq!(up.note.names_key(), Some(Fingerprint([2, 0, 0, 0])));
 }

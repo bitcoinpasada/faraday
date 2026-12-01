@@ -1884,6 +1884,8 @@ pub enum CosignerRefusal { OriginMissing, OtherPath, OtherScript, NotOneKey, Sam
 /// `Show` is (section 04, §3), so never in `update`.
 pub trait Worded: Send + 'static {
     fn words(&self, show: &Show<'_>) -> Line;
+    /// The key the note names, if it names one (a key added); `None` by default (04 §10).
+    fn names_key(&self) -> Option<Fingerprint> { None }
 }
 pub enum Line { Fixed(&'static str), Filled(Text) }   // Filled: faraday_strings::fill of a template
 

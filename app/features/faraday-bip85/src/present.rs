@@ -37,6 +37,13 @@ impl Worded for Refusal {
 impl Refused for Refusal {}
 
 impl Worded for Toast {
+    fn names_key(&self) -> Option<faraday_bip::keys::Fingerprint> {
+        match self {
+            Toast::KeyAdded(fp) => Some(faraday_bip::keys::Fingerprint(*fp)),
+            Toast::NoVault | Toast::Refused(..) | Toast::InVault(..) | Toast::NotAdded(_) => None,
+        }
+    }
+
     fn words(&self, show: &Show<'_>) -> Line {
         let s = show.strings();
         match self {
