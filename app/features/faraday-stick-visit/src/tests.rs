@@ -400,7 +400,10 @@ fn a_copied_file_is_the_same_only_under_the_name_it_came_with() {
     };
     let _ = run(&mut state, &view, none);
     assert!(state.same.find(&id("a"), "n.txt").is_none());
-    assert!(matches!(state.log.as_slice(), [Logged::NotRead(..)]));
+    assert!(matches!(
+        state.log.as_slice(),
+        [Logged::KeptAs(..), Logged::NotRead(..)]
+    ));
     let _ = run(&mut state, &view, put_msg(0, false, file, "n.txt", true));
     assert!(state.same.find(&id("a"), "n.txt").is_none());
     let _ = run(&mut state, &view, put_msg(1, false, file, "n.txt", true));
