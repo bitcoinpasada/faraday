@@ -592,7 +592,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         ),
         Change::HeldIsDigest(held) => crate::held::start(state, cx.compute, id, held),
         Change::RemoveFile(remove) => {
-            let went = state.files.remove(remove.0);
+            let went = state.files.remove(cx.compute, remove.0);
             let mut fx = answer(id, session::Done::RemoveFile(Ok(())));
             if went {
                 state.changed();
@@ -601,7 +601,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             fx
         }
         Change::RenameFile(rename) => {
-            let renamed = state.files.rename(rename.file, &rename.name);
+            let renamed = state.files.rename(cx.compute, rename.file, &rename.name);
             if renamed.is_ok() {
                 state.changed();
             }

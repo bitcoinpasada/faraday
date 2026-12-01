@@ -291,10 +291,10 @@ impl Feature for Files {
                     None => (crate::offers::share_files(view) == 0).then_some(Refusal::Gone),
                 },
                 // A row the panel does not draw is refused.
-                FilesPress::Found(offer) => {
-                    (!crate::panel::rows(view).iter().any(|r| r.offer == *offer))
-                        .then_some(Refusal::Gone)
-                }
+                FilesPress::Found(offer) => (!crate::panel::rows(view)
+                    .iter()
+                    .any(|r| r.offer == Some(*offer)))
+                .then_some(Refusal::Gone),
                 FilesPress::DeleteHold => match state.menus.deleting {
                     Some(id) if held(view, id).is_some() => view
                         .vaults
