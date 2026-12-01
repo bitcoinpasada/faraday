@@ -13,6 +13,7 @@ mod msg;
 mod page;
 mod present;
 mod published;
+mod sheet;
 mod state;
 #[cfg(test)]
 mod tests;

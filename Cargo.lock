@@ -933,6 +933,7 @@ dependencies = [
  "faraday-power",
  "faraday-present",
  "faraday-scan",
+ "faraday-secrets",
  "faraday-signing-area",
  "faraday-strings",
  "faraday-templates",

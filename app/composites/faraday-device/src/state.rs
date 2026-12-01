@@ -36,6 +36,10 @@ pub struct State {
     pub(crate) tools: faraday_tools_area::State,
     #[lock(kept)]
     pub(crate) files: faraday_files_area::State,
+    /// The Secret out sheet: the secret waiting on it, held only while it is open; a lock
+    /// wipes it.
+    #[lock(typed)]
+    pub(crate) secrets: faraday_secrets::State,
     /// The reveal and the scan an area asked, waiting for their answers.
     #[lock(kept)]
     pub(crate) waiting: crate::asked::Waiting,
@@ -61,6 +65,7 @@ impl State {
             checks: <faraday_checks_area::Checks as Feature>::start(carried, cx).0,
             tools: <faraday_tools_area::Tools as Feature>::start(carried, cx).0,
             files: <faraday_files_area::Files as Feature>::start(carried, cx).0,
+            secrets: faraday_secrets::State::new(),
             waiting: crate::asked::Waiting::default(),
         };
         let effects = home_fx
@@ -81,6 +86,12 @@ impl State {
     #[must_use]
     pub fn keys(&self) -> &faraday_keys_area::State {
         &self.keys
+    }
+
+    /// The Secret out sheet's state.
+    #[must_use]
+    pub fn secrets(&self) -> &faraday_secrets::State {
+        &self.secrets
     }
 
     /// The power feature's state.
