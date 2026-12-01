@@ -596,3 +596,84 @@ fn a_label_count_past_the_records_most_names_the_vault_as_full() {
     assert!(fx.outs.is_empty());
     assert_eq!(count_of(&state, id), [2]);
 }
+
+fn opens_told(fx: &Seen, id: VaultId) -> usize {
+    fx.outs
+        .iter()
+        .filter(|o| matches!(o, Top::Shared(Changed::Vaults(vaults::Changed::Opened(v))) if *v == id))
+        .count()
+}
+
+fn closes_told(fx: &Seen, id: VaultId) -> usize {
+    fx.outs
+        .iter()
+        .filter(|o| matches!(o, Top::Shared(Changed::Vaults(vaults::Changed::Closed(v))) if *v == id))
+        .count()
+}
+
+/// Invariant: a vault Unlock hands over is announced as opened once it is kept, and a copy of an open vault that is refused is not.
+/// Regression: no owner sent `Changed::Opened`, so silent payments never wrote the labels it raised before a vault opened into that vault's record.
+/// Owner: app
+#[test]
+fn a_vault_kept_is_announced_as_opened() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let first = seen(Vaults::update(
+        &mut state,
+        Msg::Opened(Box::new(opened_of("a.kdbx", 7, 1))),
+        &cx,
+    ));
+    let a = state.open.each()[0].id;
+    assert_eq!(opens_told(&first, a), 1);
+    let second = seen(Vaults::update(
+        &mut state,
+        Msg::Opened(Box::new(opened_of("b.kdbx", 8, 2))),
+        &cx,
+    ));
+    let b = state.open.each()[1].id;
+    assert_eq!(opens_told(&second, b), 1);
+    assert_eq!(opens_told(&second, a), 0);
+    let again = seen(Vaults::update(
+        &mut state,
+        Msg::Opened(Box::new(opened_of("c.kdbx", 7, 3))),
+        &cx,
+    ));
+    assert!(again.outs.iter().all(|o| !matches!(
+        o,
+        Top::Shared(Changed::Vaults(vaults::Changed::Opened(_)))
+    )));
+    assert_eq!(state.open.each().len(), 2);
+}
+
+/// Invariant: a Lock that goes on announces each open vault as closed once.
+/// Regression: no owner sent `Changed::Closed`, so the owners that follow a vault kept its codes and counts after it was gone.
+/// Owner: app
+#[test]
+fn a_lock_announces_each_vault_it_closes() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let a = open(&mut state, &cx, "a.kdbx", 7, 1);
+    let b = open(&mut state, &cx, "b.kdbx", 8, 2);
+    let fx = close(&mut state, &cx, false);
+    // The lock goes on: the runtime wipes the vaults the seal met, and each is announced.
+    assert_eq!(closes_told(&fx, a), 1);
+    assert_eq!(closes_told(&fx, b), 1);
+}
+
+/// Invariant: the vault card's Lock announces the one vault it closes and no other.
+/// Regression: `lock_one` closed a vault without telling the owners that follow it.
+/// Owner: app
+#[test]
+fn a_vault_the_card_locks_is_announced_as_closed() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let a = open(&mut state, &cx, "a.kdbx", 7, 1);
+    let b = open(&mut state, &cx, "b.kdbx", 8, 2);
+    let fx = seen(crate::lock_one(&mut state, a, &cx).expect("a lock"));
+    assert_eq!(closes_told(&fx, a), 1);
+    assert_eq!(closes_told(&fx, b), 0);
+    assert_eq!(state.open.each().len(), 1);
+}
