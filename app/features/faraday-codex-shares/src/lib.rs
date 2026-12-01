@@ -12,6 +12,9 @@ mod model;
 mod msg;
 mod page;
 mod present;
+mod screen;
+#[cfg(test)]
+mod screen_tests;
 mod state;
 #[cfg(test)]
 mod tests;

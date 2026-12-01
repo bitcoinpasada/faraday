@@ -2240,7 +2240,7 @@ feature = ["codex-shares"]
 [[module]]
 main = "faraday/faraday-core/src/codex32/screen.rs"
 fate = "port"
-next = ["app/features/faraday-codex-shares/src/model.rs", "app/features/faraday-codex-shares/src/present.rs"]
+next = ["app/features/faraday-codex-shares/src/screen.rs", "app/features/faraday-codex-shares/src/model.rs", "app/features/faraday-codex-shares/src/present.rs"]
 feature = ["codex-shares"]
 
 [[module]]

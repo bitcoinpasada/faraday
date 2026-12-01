@@ -155,6 +155,12 @@ macro_rules! words_codex32 {
     // ----- The five-dice roller (docs/CODEX32.md §5.5), faraday-core/src/fresh/roller/ -----
     /// Heading of the codex32 dice step's roller, beside the entry for real dice.
     roller_or_let_faraday_roll: "Or let Faraday roll",
+    /// Choice: one click of Roll makes the five dice once, the first values or the second.
+    roller_reach_pass: "One pass",
+    /// Choice: one click of Roll makes one character.
+    roller_reach_character: "One character",
+    /// Choice: one click of Roll makes every character of the share being entered.
+    roller_reach_share: "The share",
     /// Result's entropy row after the roller made every value.
     roller_entropy_simulated: "Entropy · simulated dice",
     /// Result's entropy row after the roller and real dice made the values.

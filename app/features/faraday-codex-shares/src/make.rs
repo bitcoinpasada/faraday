@@ -413,6 +413,15 @@ impl Make {
         }
     }
 
+    /// The indices of the strings a typed-in set is made from.
+    #[must_use]
+    pub fn input_indices(&self) -> Vec<u8> {
+        match self.work.as_ref() {
+            Some(w) if w.is_given() => w.inputs().to_vec(),
+            _ => self.inputs.iter().map(|s| s.share_index()).collect(),
+        }
+    }
+
     /// The identifier typed so far, lowercase.
     #[must_use]
     pub fn identifier(&self) -> Text {

@@ -1,9 +1,12 @@
 use faraday_bip::codex32::{CORRECTION_BOUND, Refusal as Decoded};
 use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_organisms::Shown;
+use faraday_organisms::content::Content;
 use faraday_present::Present;
 use faraday_text::Text;
 
 use crate::correct::{Correction, Mark};
+use crate::screen;
 use crate::{CodexShares, Model, Note, Place, Refusal, State};
 
 impl Worded for Note {
@@ -104,9 +107,13 @@ impl Present for CodexShares {
 
     fn present<'s>(state: &'s State, _view: &View<'s>, show: &Show<'s>) -> Model<'s> {
         let make = state.make();
+        let note = make.note().map(|n| match n.words(show) {
+            Line::Fixed(text) => Shown::plain(text),
+            Line::Filled(text) => Shown::made(text),
+        });
         Model {
             make,
-            note: make.note().map(|n| n.words(show)),
+            blocks: Content(screen::blocks(make, note)),
         }
     }
 }

@@ -1,11 +1,11 @@
-use faraday_kernel::Line;
+use faraday_organisms::content::Content;
 
+use crate::Press;
 use crate::make::Make;
 
-/// What `present` works out for the screen (04 §2): the flow, read and never changed. The cards
-/// are drawn from it by the screens.
+/// What `present` works out for the screen (04 §2): the flow, read, and the blocks of its cards
+/// laid out from it, not worked out again.
 pub struct Model<'s> {
     pub make: &'s Make,
-    /// The last thing worth saying on the card, in words.
-    pub note: Option<Line>,
+    pub blocks: Content<'s, Press>,
 }
