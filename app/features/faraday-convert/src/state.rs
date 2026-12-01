@@ -76,6 +76,13 @@ pub struct Convert {
     /// The session's answer to the randomness asked.
     #[lock(session)]
     pub(crate) draw: Waiting,
+    /// The source is the aezeed the session holds (`Keys::AEZEED_SOURCE`), not a loaded key;
+    /// `key` is then the fingerprint of its seed.
+    #[lock(public)]
+    pub(crate) aezeed: bool,
+    /// The session's answer to the aezeed read asked.
+    #[lock(session)]
+    pub(crate) reading: Waiting,
 }
 
 /// The state of the flow: the kernel's part and the flow's own.
@@ -108,6 +115,8 @@ impl Convert {
             eye: Eye::Shut,
             check: None,
             draw: Waiting::default(),
+            aezeed: false,
+            reading: Waiting::default(),
         }
     }
 

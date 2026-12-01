@@ -1,9 +1,10 @@
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::session::NoRandomness;
+use faraday_kernel::session::{AezeedRefusal, NoRandomness};
 use faraday_kernel::{Ending, FlowMsg, Gate, Message, ScanFor, Ticket};
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_present::Pressed;
+use faraday_text::secret::SecretText;
 
 use crate::Step;
 use crate::target::Slip;
@@ -26,6 +27,22 @@ pub enum Own {
     },
     /// The device check's answer to a press that would show the value.
     Cleared(Gate),
+    /// The aezeed's 24 words as typed and its passphrase, to be read as the source: moved on to
+    /// the session, which holds the result. Withheld: it is typed text.
+    #[withheld]
+    ReadAezeed {
+        words: SecretText,
+        passphrase: SecretText,
+    },
+    /// The session's answer to the aezeed read: its ticket, the fingerprint of the seed or why
+    /// none is held.
+    #[withheld]
+    Aezeed {
+        ticket: Ticket,
+        answer: Result<Fingerprint, AezeedRefusal>,
+    },
+    /// The session dropped the aezeed held.
+    Forgot,
 }
 
 /// What the flow tells its parent.

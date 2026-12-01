@@ -13,7 +13,7 @@ use faraday_text::Text;
 
 use crate::target::{NotOffered, ROWS, Slip, What};
 use crate::value::place_in;
-use crate::{Answer, Convert, Own, Press, Refusal, Said, Step, Target};
+use crate::{Answer, Convert, NoAezeed, Own, Press, Refusal, Said, Step, Target};
 
 type Pressing = FlowPress<Step, Press>;
 
@@ -133,6 +133,16 @@ impl Worded for Said {
     fn words(&self, show: &Show<'_>) -> Line {
         match self {
             Said::NoRandomness => Line::Fixed(show.strings().no_randomness),
+            Said::Aezeed(NoAezeed::Count(n)) => Line::Filled(Text::fill(
+                show.strings().lightning_an_aezeed,
+                &[&Text::num(*n as u64)],
+            )),
+            Said::Aezeed(NoAezeed::NotInList(k)) => Line::Filled(Text::fill(
+                show.strings().lightning_word_not_in_list,
+                &[&Text::num(*k as u64)],
+            )),
+            // The keys' own words, filled already.
+            Said::Aezeed(NoAezeed::Refused(why)) => Line::Filled(Text::of(why.as_str())),
         }
     }
 }
@@ -262,11 +272,7 @@ impl Convert {
 
     fn to_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
         let keys = view.session.keys();
-        let Some(info) = self
-            .key
-            .and_then(|fp| keys.position_of(fp.0))
-            .and_then(|i| keys.info(i))
-        else {
+        let Some((_, info)) = self.source(keys) else {
             return Vec::new();
         };
         let network = keys.network();
@@ -500,11 +506,7 @@ impl Convert {
             return Vec::new();
         };
         let keys = view.session.keys();
-        let Some(info) = self
-            .key
-            .and_then(|fp| keys.position_of(fp.0))
-            .and_then(|i| keys.info(i))
-        else {
+        let Some((_, info)) = self.source(keys) else {
             return Vec::new();
         };
         let mut blocks = Vec::new();

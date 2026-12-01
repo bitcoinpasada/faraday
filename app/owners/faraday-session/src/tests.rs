@@ -6374,7 +6374,7 @@ mod aezeed_source {
         let hex = keys
             .master_seed_hex(test_compute(), Keys::AEZEED_SOURCE, Reveal::PaperForm)
             .ok()?;
-        Some(hex.release().to_string())
+        Some(hex.duplicate().as_str().to_string())
     }
 
     /// Invariant: Typed aezeed words and their passphrase are read as a stoppable job and held as Convert's source, not as a key: the fingerprint of the seed is the answer, the source is LND's 16 bytes of entropy, and the session lists no key.
