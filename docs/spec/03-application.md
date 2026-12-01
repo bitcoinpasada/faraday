@@ -768,13 +768,63 @@ pub mod vaults {
         fn lock_blocks(&self) -> &[LockBlock];
         /// The session's random answers the seals of the changed vaults take.
         fn seal_answers(&self) -> usize;
+        /// The nonce history (§7.5): an owned copy whose maps are shared (`Arc`), so a job
+        /// takes it; cheap. `Nonces::default()` (`Off`) outside the scope and with no vault open.
+        fn nonces(&self) -> Nonces;
     }
+    /// One signature that verified: the x of its key, the x of its nonce point (ECDSA's `r`,
+    /// BIP-340's `R.x`; a MuSig2 partial's first public nonce) and the message it verified
+    /// against (its sighash; for a MuSig2 partial, SHA-256 of the sighash and the aggregate
+    /// nonce). Not secret.
+    #[derive(Public, Copy, PartialEq, Eq, PartialOrd, Ord)]
+    pub struct NonceEntry { pub key: [u8; 32], pub r: [u8; 32], pub msg: [u8; 32] }
+    /// What a nonce check compares against: what each open vault held when it was read, and
+    /// what was noted here since. Fields private; the vault owner alone changes it (A37).
+    #[derive(Clone, Default)]
+    pub struct Nonces { /* on, held: Vec<(VaultId, Arc<Index>)>, pending: Arc<Index>,
+                           unread, remembered, generation */ }
+    impl Nonces {
+        /// How a check reads against it: `Off` with the setting off or no vault open.
+        pub fn history(&self) -> History;
+        /// Costs a map lookup per open vault. Where `e`'s key used `e`'s nonce over another
+        /// message; one of `own` (the entries of the file `e` is from) does not count.
+        pub fn used_before(&self, e: &NonceEntry, own: &[NonceEntry]) -> Option<Before>;
+        /// The signatures remembered, each once however many vaults hold it; counted when
+        /// the history changes, so drawing only reads it.
+        pub fn remembered(&self) -> usize;
+        /// Goes up whenever the history changes; a memo's key.
+        pub fn generation(&self) -> u64;
+
+        // The changers: the vault owner's alone (A37, the owners' `clippy.toml` list).
+        /// What open vault `id` holds, in place of what it was read to hold before, and how
+        /// many of its nonce records do not read (`main`'s `take_held`).
+        pub fn read_vault(&mut self, id: VaultId, entries: &[NonceEntry], unreadable: usize);
+        /// Adds the entries of `tx` not yet noted, with the setting on and a vault open;
+        /// whether any was added, which decides `Changed::Nonces` (`main`'s `note`).
+        pub fn note(&mut self, tx: [u8; 32], entries: &[NonceEntry]) -> bool;
+        /// Lets go of what was read from a vault not in `open`, and with `open` empty of what
+        /// waits (`main`'s `sync_open`).
+        pub fn keep_open(&mut self, open: &[VaultId]);
+        /// The setting: off keeps what waits, unused; nothing is noted, compared or written
+        /// until it is on again (§7.5).
+        pub fn set_on(&mut self, on: bool);
+        /// The transactions noted here and not yet in a vault, for the seal.
+        pub fn pending(&self) -> &[([u8; 32], Vec<NonceEntry>)];
+        /// One open vault holding `entries`, for a feature's tests (`main`'s `of_entries`).
+        #[cfg(any(test, feature = "testkit"))]
+        pub fn of_entries(entries: &[NonceEntry]) -> Nonces;
+    }
+    #[derive(Public, Copy, PartialEq, Eq)]
+    pub enum Before { Vault(VaultId), Here }   // in an open vault's records; noted here, not yet sealed
+    #[derive(Public, Copy, PartialEq, Eq, Default)]
+    pub enum History { #[default] Off, Clean { vaults: usize }, Unread { vaults: usize, records: usize } }
     /// A vault a sealing Lock cannot seal: `over` bytes past the ceiling (`None`: it cannot be
     /// written as it is, and the Lock would lose its changes), or `short` MiB of memory it
     /// needed when its last seal ran out (Lock tries again, and Lock without saving is offered
     /// beside it; kept until the vault changes).
     pub struct LockBlock { pub name: Text, pub over: Option<usize>, pub short: Option<u32> }
-    pub enum Changed { Opened(VaultId), Closed(VaultId), Edited(VaultId) }
+    /// `Nonces`: the nonce history's generation moved (§7.5).
+    pub enum Changed { Opened(VaultId), Closed(VaultId), Edited(VaultId), Nonces }
 }
 pub mod settings {
     /// The person's choices: the settings owner's state, lent to `View` (§5).
@@ -938,12 +988,15 @@ down: a kernel wrapper type, a second place for the same rule.
 
 The vault owner's changes, from the inventory's writes into an open vault from outside the vault
 area (`features/child-keys.md`, `silent-payments.md`, `secrets.md`, `wallet-backup.md`,
-`tools.md`'s Lightning):
+`tools.md`'s Lightning), and the nonce checks' notes (`decode.md`, `spend-signing.md`):
 
 | Change | Moves in | Done |
 |---|---|---|
 | `Put` | the vault (`None`: the current one) and a record (`faraday_vault::Record`, which may hold a secret) | `Result<(), PutRefusal>`: `NoVault` (none open, or not the one named), `NoRoom`; the vault owner's own enum in `faraday_kernel::vaults`, since `faraday_keys::Refusal` has no case for either |
 | `Close` | `seal`; the runtime's alone (above) | `()` |
+| `Plan` | a wallet's backup plan to save (`PlanSave`) or its notes to edit (`PlanNotes`), boxed in `PlanChange` | `Result<(), PlanRefusal>`: `NoVault`, `Unwritable` (locked or read-only), `OtherOrder` (a vault keeps the plan for the other key order), `NoRoom`; one refusal writes nothing anywhere (§6) |
+| `NoteNonces` | a transaction's id (`tx: [u8; 32]`) and the entries its nonce check found valid (`Vec<NonceEntry>`) | `()`: answered also when nothing is kept (the setting off, no vault open, nothing new); §7.5 |
+| `RaiseLabels` | a silent payments wallet's policy (`WalletPolicy`) and the label count handed out (`u32`) | `Result<(), LabelsRefusal>`: `NoVault` (no open vault holds the wallet's record) or `NotAll` with each vault not raised and why; §7.6 |
 
 The settings owner's change is `Set(Choice)`, one choice of `Settings` (`IdleLock`, `IdleOff`,
 `QrFrame`, `Zone`, `Appearance`, `Scale`, `Rotation`, `SealAmounts`, `NonceHistory`), answered
@@ -1041,6 +1094,164 @@ draws the round's seed from its own randomness, and returns a job whose answer b
 `Fx::Done(id, Signed { psbt, round })`. The round's secret nonces move from Spend's state into the
 job and back into Spend's state in the answer; nothing of them is kept by the session. Spend's
 `Own::Signed` compares the ticket (§8.1) and keeps the round until every nonce has signed.
+
+### 7.5 The nonce history
+
+The nonce check refuses a signature whose key used the same nonce over another message, in this
+session or one before it (F227; inventory `features/decode.md`, `spend-signing.md`,
+`settings-time.md`'s What is remembered). What it compares against is the nonce history: the
+entries each open vault holds in its nonce records (`main`'s `docs/VAULT.md` §7, record type 17,
+`faraday.nonces.{tx}`), and the entries noted here since, waiting for a seal.
+
+**Decision: the nonce history is the vault owner's, held in the vault composite's state
+(`faraday-vaults`) beside the open vaults.** Reason: its whole life follows the open vaults: it is
+read when a vault opens, written when a vault is sealed, and let go when the vault closes; and a
+feature may not write a vault record itself. Turned down: the session, which holds no vault
+record and would have to follow every open and seal; and a copy in the nonce check's own crate,
+which needs an edge to `faraday-vault` it does not have and leaves the seal no way to write it.
+
+**Decision: the history's types (`NonceEntry`, `Nonces`, `Before`, `History`) are the kernel's
+(`shared::vaults`, §7.2).** Reason: the vault owner and the features that read it (Decode,
+Spend) cannot depend on each other, and both reach the kernel. Turned down: the types in Decode
+with an edge from the vault owner to a feature, which `lint-layers` refuses. `NonceEntry`'s
+makers from a verified signature and a verified MuSig2 partial (`main`'s `of_signature`,
+`of_partial`) stay with the nonce check's code; the record's codec (`main`'s `record_of`,
+`from_bytes`, `title_of`, `is_record_title`) is the vault owner's, in `faraday-vault-seal` beside
+the plan's, since only the owner reads and writes the record.
+
+**What `View` lends.** `view.vaults.nonces()` answers what a check asks: was this nonce used
+before, and where. `used_before` gives `Some(Before::Vault(id))` for an entry an open vault holds
+under the same key and nonce over another message, `Some(Before::Here)` for one noted here and
+not yet sealed, and `None` otherwise; the inputs that carry the key are the check's own, as on
+`main`. `history()` gives the line under the check's headline: `Off` (the setting off or no
+vault open: nothing compared), `Clean { vaults }`, or `Unread { vaults, records }` where nonce
+records of an open vault do not read (amber, not a refusal). `remembered()` is the count the
+Settings page's What is remembered card shows. A check that runs in a job takes the copy with it;
+its answer carries the `generation` it was made at, and a check made at an older generation is
+compared again.
+
+**What fills it.**
+
+- A vault opened, with the setting on: when its Unlock or Create child reports it open (the
+  step that sends `Changed::Opened`), the owner reads its nonce records into `held`, one map per vault, and counts its unreadable custom values whose
+  title is a nonce record's (`is_record_title`). A vault whose custom data is read-only or
+  ambiguous gives no entries. The read is a walk of the vault's records in `update`.
+- `NoteNonces { tx, entries }`, with the setting on and a vault open: the entries of `tx` not
+  already noted join `pending`, by transaction. `pending` holds at most 10,000 entries (`main`'s
+  `CAP`): past it the oldest transaction goes first, the one just noted last, cut to the cap if it
+  alone passes it. Anything else (the setting off, no vault open, no new entry) changes nothing.
+  The change is answered `()` in every case (A22).
+- Who sends `NoteNonces`: Decode's nonce check, after each check of the file it shows and again
+  after it compares again; and Spend, after `Sign`'s answer and after a cosigner's signatures or
+  MuSig2 partials come in (Collect), with the entries its review's nonce check found valid. Only
+  signatures under a key proved here are entries; that is the check's rule, not the owner's.
+
+**What changes it.** The owner sends `Changed::Nonces` whenever the history's generation moves:
+a vault read, a vault closed, the setting turned, or a `NoteNonces` that added an entry. A feature
+holding a nonce check compares it again on that notice and notes what it now says; a note that
+adds nothing sends no notice, so this ends. A key found to have used a nonce before stays in the
+feature's check until the spend is closed or the Nonce check page leaves that file, also after
+the vault closes or the setting is turned off (F227): that is the feature's state, never the
+history's.
+
+**The setting.** The owner reads `view.settings.nonce_history` at each open and at
+`Notice::Shared(Settings(Choices))`, against the value it last read.
+
+- Off: nothing is read from a vault, noted, compared (`history()` is `Off`, `used_before` is
+  `None`) or written at a seal. What waits in `pending` is kept as it is, unused, as `main` keeps
+  it; a vault closed and the last vault closed still let go of what they would with the setting
+  on.
+- Turned on: every open vault's nonce records are read again, in place of what was read before,
+  and `Changed::Nonces` is sent. What waits in `pending` is compared again and is written at the
+  next seal, if the setting is still on then.
+
+**A vault closed, and a lock.** A vault closed lets go of what was read from it; with no vault
+open, `pending` goes too: nothing is kept outside a vault. The history is a `#[lock(session)]`
+field of the composite's state: not secret, carried by no entry, emptied by `at_lock` after the
+seal (A12). A Lock without sealing loses `pending` with the vaults it lets go.
+
+**What is written at a seal.** In `Close` with the setting on, before the seal targets are
+built, for each open vault that is neither read-only nor of read-only custom data:
+
+- each transaction in `pending` whose entries the vault lacks becomes one nonce record, the union
+  of the vault's own record of that transaction and the waiting entries, put in as the newest in
+  place of the vault's own; only entries noted here are added, never one read from another
+  vault;
+- a transaction whose record in this vault does not read (an unreadable value under that title)
+  is left as written, and the transaction is not written to this vault;
+- past 10,000 entries in the vault, its oldest transaction's record leaves first, the records
+  put in by this seal kept; past the vault's ceiling, nonce records leave before signed amounts
+  (`main`'s `docs/VAULT.md` §5).
+
+A vault that gains a record is changed, and is sealed as any changed vault is. `seal_answers` and
+`lock_blocks` count a vault that `pending` would change as changed, so the Lock sheet and the
+seal's wait for randomness agree with what the seal writes.
+
+- **Rule A37.** The nonce history is the vault owner's alone: only it reads and writes nonce
+  records (the codec is in an owner crate, held by `lint-layers`' owner edge rule), and only it
+  changes a `Nonces` (its changers `read_vault`, `note`, `keep_open` and `set_on` named in the
+  application directories' `clippy.toml` `disallowed-methods`, allowed in the owners'; a
+  feature's tests build one with `of_entries`, behind the `testkit` feature). With the setting off nothing is read, noted,
+  compared or written; with no vault open nothing is kept; after `at_lock` it is empty. Held by
+  an update test of the owner for each: a vault opened with the setting on and off, a note on,
+  off and with no vault, the setting turned off and on, a vault closed, the last vault closed, a
+  lock.
+- **Rule A38.** A sealing `Close` writes `pending` into every writable open vault as above
+  before it seals, and a vault that only the history changes is sealed. Held by update tests of
+  the owner: the union with the vault's own record, an unreadable record left, a read-only vault
+  left, the cap, and a vault with no other change sealed.
+
+**Open:** Not built: the history, `NoteNonces`, `Changed::Nonces`, `vaults::Read::nonces` and
+the record's codec; the open and the seal read and write no nonce record.
+
+### 7.6 A silent payments wallet's label count
+
+A silent payments wallet hands out labels in order; the count handed out is kept in the wallet's
+policy (`faraday_bip`'s silent wallet, `labels`) so that no label is handed out twice, also after
+a restart (inventory `features/silent-payments.md`). The session keeps the count of its own
+wallet: `AddWallet` again with the count raised raises it and never lowers it. A wallet kept in
+an open vault keeps the count in its wallet record, which only the vault owner writes.
+
+```rust
+pub struct RaiseLabels { pub policy: WalletPolicy, pub labels: u32 }
+#[derive(Public, Clone, PartialEq, Eq)]
+pub enum LabelsRefusal {
+    NoVault,                  // no open vault holds the wallet's record
+    NotAll(Vec<NotRaised>),   // the vaults not raised; every other one holding it was
+}
+#[derive(Public, Copy, PartialEq, Eq)]
+pub struct NotRaised { pub vault: VaultId, pub why: Unraised }
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Unraised {
+    ReadOnly,   // the vault cannot be written
+    NoRoom,     // the record would pass the vault's ceiling
+    Sealing,    // the vault is being sealed; sent again at its next `Changed::Edited`
+}
+```
+
+The vault owner finds, in every open vault, each wallet record holding the same silent payments
+wallet as `policy` (the same wallet as the session compares two, and the same policy id: `main`'s
+`same_wallet` and `WalletPolicy::id`). A record whose count is below `labels` is written with
+the count raised and the rest of its policy as it was; a record at or above it is left as it is.
+With none found the answer is `Err(NoVault)`; with every one found raised or already at the
+count, `Ok(())`; otherwise `Err(NotAll(..))`, naming each vault not raised. A record written
+makes its vault changed (`Changed::Edited`). The change's `fault` is `Err(LabelsRefusal::NoVault)`.
+
+**Decision: the change carries the wallet's policy, not a `WalletId`.** Reason: a label can be
+handed out on a key's page for a wallet the session does not hold, and the vault's record must
+still follow it. Turned down: a `WalletId`, which names only the session's wallets.
+
+Silent payments sends `RaiseLabels` each time it hands out a label, and again at
+`Changed::Opened` while its count is above what the opened vault may hold. It words a refusal
+with the vault's name read from `view.vaults.open()`, once until what is refused changes (`main`'s
+`silent_label_count_not_saved`); which refusals it has told is its own state.
+
+- **Rule A39.** `RaiseLabels` never lowers a count, writes only records of the same wallet, and
+  is answered once with each vault it could not raise. Held by update tests of the vault owner:
+  a raise, a record at a higher count left, a record of another wallet left, no vault holding
+  it, a read-only vault, a vault with no room.
+
+**Open:** Not built: `RaiseLabels` and its refusals; a raised count reaches no vault record.
 
 ## 8. Worker answers
 
@@ -1400,6 +1611,8 @@ hold a secret (P14).
 | A34 | a secret file written whole or not at all | the port's types; the adapters; an adapter test |
 | A35 | only the owners build `faraday-keys`' jobs and views, and call `Job::heavy` and `Job::seal` | `clippy.toml` |
 | A36 | only a feature that carries its item sends `Follow`, and carries it on `Moves` | update tests of each such feature and of the session |
+| A37, A38 | the nonce history is the vault owner's, kept only while the setting is on and a vault is open, written at a sealing lock | `lint-layers` (owner edges); `clippy.toml`; update tests of the vault owner |
+| A39 | a silent payments wallet's label count in a vault is raised, never lowered | update tests of the vault owner |
 
 ## Changes asked of earlier sections
 

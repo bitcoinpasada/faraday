@@ -89,7 +89,7 @@ the domain's tests and examples name these paths to read fixtures and to time, a
 | **mint** | R2, R10: `Compute::new` and `Compute::unchecked` (allowed only under `#[expect(..., reason)]`) |
 | **keys** | the key boundary and costly-work paths of `main`'s `faraday/clippy.toml` (70 paths: seeds in hand, signing, vault open and seal, master keys) |
 | **app** | A16: `AskFor::into_parts`, `ChangeFor::into_parts`, `Effects::into_list`, `Job::into_parts`; R1 and 05 §6: `Memo::new`, `Memo::end_frame`, `Memo::clear`; 04: `Show::new`; R4: `Runtime::record_ink`; the vault owner's gate constructor `Gate::of_vaults` |
-| **owner** | A35: `Job::heavy`, `Job::seal`, and the key store's job builders and views (`Keys::job_view`, `Keys::compare_view`, `Keys::sign_job` and `StretchJob`'s `open`, `open_within` and `make`) (a feature reads the session's keys for a job through the shared owners, never a copy of its own) |
+| **owner** | A35: `Job::heavy`, `Job::seal`, and the key store's job builders and views (`Keys::job_view`, `Keys::compare_view`, `Keys::sign_job` and `StretchJob`'s `open`, `open_within` and `make`) (a feature reads the session's keys for a job through the shared owners, never a copy of its own); A37: the nonce history's changers `Nonces::read_vault`, `Nonces::note`, `Nonces::keep_open` and `Nonces::set_on` (03 §7.5) |
 | **flow** | V12: `FlowModel::new` and its `with_*` methods, allowed in the presentation kernel under `#[allow]` |
 
 | Directory | `clippy.toml` holds | Notes |
@@ -608,13 +608,16 @@ In `app/owners/`, `owner = true`. Their crates may call `Job::heavy` and `Job::s
 |---|---|---|---|---|
 | `faraday-session` | feature | the key store, wallets, what waits, Inbox and Outbox, the session's randomness, keys held for backup (03 §7.1); `impl session::Read` | keys, bip, crypto, entropy, psbt, intake, paper, vault, text, secrets | `wallets.md` (the session), `files-inbox.md` (Inbox, Outbox), `randomness.md` (the session's), `lock.md` (held for backup) |
 | `faraday-settings` | feature | the person's choices, Set the time, the settings file (03 §7.2) | paper, text | `settings-time.md` |
-| `faraday-vaults` | composite | the open vaults and the vault features; `impl vaults::Read` | bip, keys, vault, crypto, plan, and its six children | the vault area |
+| `faraday-vaults` | composite | the open vaults and the vault features; the nonce history (`NoteNonces`) and the wallet records' label counts (`RaiseLabels`) (03 §7.5, §7.6); `impl vaults::Read` | bip, keys, vault, crypto, plan, and its six children | the vault area |
 | `faraday-vault-list` | feature | the list and Create a vault | keys, vault, bip, codec, pass-field, text, crypto | `vault-list-create.md` |
 | `faraday-vault-unlock` | feature | Unlock (`Job::heavy`) | keys, vault, pass-field, text, crypto | `vault-unlock.md` |
 | `faraday-vault-contents` | feature | inside a vault, KeePass export | keys, vault, bip, codec, crypto, psbt, pass-field, secrets, text, intake | `vault-contents.md` |
-| `faraday-vault-seal` | feature | the seal at a lock (`Job::seal`) | bip, keys, vault, crypto, plan, text | `vault-seal.md` |
+| `faraday-vault-seal` | feature | the seal at a lock (`Job::seal`); the nonce record's codec (03 §7.5) | bip, keys, vault, crypto, plan, text | `vault-seal.md` |
 | `faraday-totp` | feature | one-time codes | keys, vault, text | `totp-codes.md` |
 | `faraday-gpg` | feature | GPG keys, paperkey restore | keys, pgp, vault | `gpg-keys.md` |
+
+**Open:** the vault owner's nonce history and its `NoteNonces`, the nonce record's codec and the
+write at a seal (03 §7.5), and `RaiseLabels` (03 §7.6) are not built.
 
 **Decision: the vault composite's six children are owner crates (`owner = true`, in
 `app/owners/`).** Reason: Unlock's stretch and the seal are their jobs, and A35 lets only owner
