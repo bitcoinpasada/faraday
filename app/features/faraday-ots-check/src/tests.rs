@@ -21,6 +21,13 @@ const FILE: &[u8] =
     include_bytes!("../../../../tools/vectors/opentimestamps/examples/different-blockchains.txt");
 const HEADER: &[u8] = include_bytes!("../../../../tools/vectors/opentimestamps/headers/455605.hex");
 
+/// The text of a field put in whole, as the field's fill does.
+fn edit(_field: Field, text: &str) -> Own {
+    Own::Field(faraday_text_field::Msg::Fill(
+        faraday_text::secret::SecretText::of(text),
+    ))
+}
+
 fn view() -> TestView {
     TestView::device()
         .with_inbox_file("a.ots", FileKind::Other)
@@ -115,14 +122,11 @@ fn a_header_is_80_bytes_or_hex_and_typed_text_is_always_hex() {
     give(&mut f, &cx, Which::Header, HEADER_ID, b"too short");
     assert_eq!(f.refused[2], Some(Why::NotAHeader));
     let _ = f.own(Own::Focus(Field::Header), &cx);
-    let _ = f.own(Own::Edit(Field::Header, Text::of(&"a".repeat(80))), &cx);
+    let _ = f.own(edit(Field::Header, &"a".repeat(80)), &cx);
     let _ = f.own(Own::Use(Field::Header), &cx);
     assert_eq!(f.refused[2], Some(Why::NotAHeader));
     let _ = f.own(
-        Own::Edit(
-            Field::Header,
-            Text::of(std::str::from_utf8(HEADER).unwrap_or("")),
-        ),
+        edit(Field::Header, std::str::from_utf8(HEADER).unwrap_or("")),
         &cx,
     );
     let _ = f.own(Own::Use(Field::Header), &cx);
@@ -144,12 +148,12 @@ fn a_typed_hash_is_exactly_32_bytes_of_hex() {
         .collect();
     let _ = f.own(Own::Focus(Field::Hash), &cx);
     for bad in [&digest[1..], &format!("{} {}", &digest[..1], &digest[1..])] {
-        let _ = f.own(Own::Edit(Field::Hash, Text::of(bad)), &cx);
+        let _ = f.own(edit(Field::Hash, bad), &cx);
         let _ = f.own(Own::Use(Field::Hash), &cx);
         assert_eq!(f.refused[1], Some(Why::NotAHash));
         assert!(f.file.is_none());
     }
-    let _ = f.own(Own::Edit(Field::Hash, Text::of(&digest)), &cx);
+    let _ = f.own(edit(Field::Hash, &digest), &cx);
     let _ = f.own(Own::Use(Field::Hash), &cx);
     assert!(f.file.as_ref().is_some_and(|g| g.name == Named::Typed));
     give(&mut f, &cx, Which::Proof, PROOF_ID, PROOF);
@@ -167,10 +171,10 @@ fn editing_a_field_drops_its_value_and_the_result() {
     let cx = v.ctx();
     let mut f = OtsCheck::new();
     all_three(&mut f, &cx, FILE);
-    let _ = f.own(Own::Edit(Field::Hash, Text::of("ab")), &cx);
+    let _ = f.own(edit(Field::Hash, "ab"), &cx);
     assert!(f.result().is_some());
     let _ = f.own(Own::Focus(Field::Hash), &cx);
-    let _ = f.own(Own::Edit(Field::Hash, Text::of("ab")), &cx);
+    let _ = f.own(edit(Field::Hash, "ab"), &cx);
     assert!(f.file.is_none());
     assert!(f.result().is_none());
 }

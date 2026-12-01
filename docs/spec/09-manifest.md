@@ -691,7 +691,7 @@ marked. Every row adds the feature base.
 | `faraday-tools-area` (composite) | device | `tools.md` (the catalog is the composite's own) | Catalog | its three children, text |
 | `faraday-calculators` | tools | the calculators of `tools.md` | Tools | ways-in, bip, codec, crypto, text, text-field, keys, secrets |
 | `faraday-lightning` | tools | Lightning keys and invoices of `tools.md` | Lightning, Invoice | pass-field, text-field, bip, codec, crypto, keys, text; dev: testkit |
-| `faraday-ots-check` | tools | the OTS check of `tools.md` | OtsCheck | ots, crypto |
+| `faraday-ots-check` | tools | the OTS check of `tools.md` | OtsCheck | ots, crypto, text, text-field |
 | `faraday-files-area` (composite) | device | `files-inbox.md` (the Files page and the file menu) | Files | its three children, public-files, bip, boot, codec, crypto, fat, intake, text |
 | `faraday-boot-import` | files | `boot-import.md` | the list tile, the Import and TextSeed sheets | pass-field, intake |
 | `faraday-stick-visit` | files | `stick-visit.md` | the visit in Files; Taken, NameTaken, WriteOut, Pull sheets | codec, crypto, fat, files, intake, text |

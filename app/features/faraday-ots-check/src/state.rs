@@ -1,9 +1,10 @@
 use faraday_kernel::{AtLock, FileId, Flow, Public, Waiting};
 use faraday_ots::{Header, Proof};
 use faraday_port::Text;
+use faraday_text_field::{Rules, State as TextField};
 
 use crate::Step;
-use crate::read::{HashName, Why};
+use crate::read::{FIELD_CHARS, HashName, Why};
 
 /// The flow's own state: public data throughout (a proof, a digest, a header), kept until the
 /// tool is left. No file's bytes are kept: a file is asked for again where it must be hashed
@@ -19,10 +20,10 @@ pub struct OtsCheck {
     #[lock(session)]
     pub(crate) header: Option<HeaderGiven>,
     /// What is typed in each field.
-    #[lock(public)]
-    pub(crate) hash_text: Text,
-    #[lock(public)]
-    pub(crate) header_text: Text,
+    #[lock(typed)]
+    pub(crate) hash_text: TextField,
+    #[lock(typed)]
+    pub(crate) header_text: TextField,
     #[lock(public)]
     pub(crate) typing: Option<Field>,
     /// Why a card refused what it was given.
@@ -151,13 +152,28 @@ impl OtsCheck {
             proof: None,
             file: None,
             header: None,
-            hash_text: Text::default(),
-            header_text: Text::default(),
+            hash_text: TextField::new(Rules::any().capped(FIELD_CHARS)),
+            header_text: TextField::new(Rules::any().capped(FIELD_CHARS)),
             typing: None,
             refused: [None, None, None],
             shown: None,
             waiting: Waiting::default(),
             scanning: false,
+        }
+    }
+
+    /// What is typed in a field.
+    pub(crate) fn typed_in(&self, f: Field) -> &str {
+        match f {
+            Field::Hash => self.hash_text.secret().as_str(),
+            Field::Header => self.header_text.secret().as_str(),
+        }
+    }
+
+    pub(crate) fn field_mut(&mut self, f: Field) -> &mut TextField {
+        match f {
+            Field::Hash => &mut self.hash_text,
+            Field::Header => &mut self.header_text,
         }
     }
 

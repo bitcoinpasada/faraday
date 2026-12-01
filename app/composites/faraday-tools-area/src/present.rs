@@ -19,13 +19,16 @@ use crate::{Body, Model, Msg, Over, Page, Press, Refusal, SCROLL, State, Tools};
 impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
         let s = show.strings();
-        Line::Fixed(match self {
-            Refusal::NoWallet => s.catalog_load_a_wallet,
-            Refusal::Practice => s.practice_refused,
-            Refusal::NoSingleKey => s.catalog_needs_a_single,
-            Refusal::WaitsBackup => s.message_waits_backup,
-            Refusal::CopySigned => s.catalog_copy_a_signed,
-        })
+        match self {
+            Refusal::NoWallet => Line::Fixed(s.catalog_load_a_wallet),
+            Refusal::Practice => Line::Fixed(s.practice_refused),
+            Refusal::NoSingleKey => Line::Fixed(s.catalog_needs_a_single),
+            Refusal::WaitsBackup => Line::Fixed(s.message_waits_backup),
+            Refusal::CopySigned => Line::Fixed(s.catalog_copy_a_signed),
+            Refusal::Calculators(r) => r.words(show),
+            Refusal::Lightning(r) => r.words(show),
+            Refusal::OtsCheck(r) => r.words(show),
+        }
     }
 }
 

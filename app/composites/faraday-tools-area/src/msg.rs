@@ -1,7 +1,9 @@
-use faraday_kernel::{Ending, Message, SampleAsk, ScanFor, Tool};
+use faraday_kernel::{Ending, Gate, Message, SampleAsk, ScanFor, Tool};
 use faraday_present::{FlowPress, Pressed};
 
-use crate::Page;
+use faraday_text::secret::SecretText;
+
+use crate::{Ask, Page};
 
 #[derive(Message)]
 pub enum Msg {
@@ -13,15 +15,25 @@ pub enum Msg {
     Typed(char),
     /// Backspace in Find a tool.
     Erase,
+    /// A child's reveal or scan on its way up: the composite records the child, then asks.
+    Asked(Ask),
+    /// The device check cleared a gate: Lightning is told if it asked under it.
+    Cleared(Gate),
+    /// The scan read this text: the child that asked is told.
+    #[withheld]
+    Scanned(SecretText),
+    /// The Devices sheet was put away without an answer.
+    Dropped,
+    /// A page of the area was left: what waited for an answer is dropped.
+    Left,
 }
 
 impl From<Press> for Msg {
-    /// A press of a child's page reaches its child; a child that is not built draws no page, so
-    /// none is pressed until the ticket that builds it routes it.
+    /// A press of a child's page reaches its child.
     fn from(press: Press) -> Msg {
         match press {
-            Press::Calculators(p) => match p {},
-            Press::Lightning(p) => match p {},
+            Press::Calculators(p) => Msg::Calculators(p.into()),
+            Press::Lightning(p) => Msg::Lightning(p.into()),
             Press::OtsCheck(p) => Msg::OtsCheck(p.into()),
             Press::Catalog(_) | Press::Focus | Press::Clear => Msg::Press(press),
         }
@@ -36,6 +48,10 @@ pub enum Out {
     Scan(ScanFor),
     Sample(SampleAsk),
     Go(Tool),
+    /// A descriptor was taken to Wallets: the parent shows them.
+    ShowWallets,
+    /// Lightning's reveal of the node's private key waits on this gate.
+    Reveal(Gate),
     /// The words typed in Find a tool and whether the typing goes to it: the bar shows them.
     Search {
         typed: faraday_text::Text,

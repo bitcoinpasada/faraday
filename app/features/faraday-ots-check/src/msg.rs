@@ -18,8 +18,9 @@ pub enum Own {
     /// A field takes focus.
     Focus(Field),
     /// The field's whole text, as typed (the owner of keystrokes sends it). Withheld: typed.
+    /// A key or a press for the field typing goes to. Withheld: it carries typed characters.
     #[withheld]
-    Edit(Field, Text),
+    Field(faraday_text_field::Msg),
     /// What is typed in the field is taken.
     Use(Field),
     /// The scanner for the block header.

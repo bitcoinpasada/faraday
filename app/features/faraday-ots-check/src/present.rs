@@ -2,7 +2,7 @@ use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    BODY_M, ButtonModel, CautionModel, CautionSize, FieldModel, FlowText, Offered, RowModel, Shown,
+    BODY_M, ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, FlowText, Offered, RowModel, Shown,
     Style,
 };
 use faraday_port::Text;
@@ -200,22 +200,33 @@ impl OtsCheck {
 
     fn field_blocks<'s>(&'s self, f: Field, show: &Show<'s>) -> Vec<Block<'s, Of>> {
         let s = show.strings();
-        let (label, text) = match f {
-            Field::Hash => (s.ots_hash_label, &self.hash_text),
-            Field::Header => (s.ots_header_label, &self.header_text),
+        let label = match f {
+            Field::Hash => s.ots_hash_label,
+            Field::Header => s.ots_header_label,
         };
+        let field = match f {
+            Field::Hash => &self.hash_text,
+            Field::Header => &self.header_text,
+        };
+        let read = field.read(0);
+        let edit = read.window_edit();
+        let focused = self.typing == Some(f);
         vec![
             Block::Field(FieldModel {
                 label: Some(Shown::plain(label)),
-                text: Shown::plain(text),
-                focused: self.typing == Some(f),
+                text: Shown::secret(read.window()),
+                focused,
                 error: None,
                 offered: Offered::Yes(FlowPress::Own(Press::Focus(f))),
-                edit: None,
+                edit: focused.then(|| FieldEdit {
+                    first: read.first(),
+                    caret: edit.caret,
+                    anchor: edit.anchor,
+                }),
             }),
             Block::Buttons(vec![ButtonModel {
                 label: Shown::plain(s.ots_use),
-                style: if text.as_str().is_empty() {
+                style: if field.is_empty() {
                     Style::Tonal
                 } else {
                     Style::Filled

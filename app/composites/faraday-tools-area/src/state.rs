@@ -1,3 +1,4 @@
+use crate::asked::Asked;
 use faraday_kernel::{AtLock, Carried, Ctx, Feature};
 use faraday_text::Text;
 
@@ -5,9 +6,9 @@ use faraday_text::Text;
 /// A child that is not built is told nothing and answers nothing, so no message or notice of
 /// its reaches a `todo!()`; the ticket that builds a child sets its line to `true` (09 §4.6).
 pub(crate) mod built {
-    pub(crate) const CALCULATORS: bool = false;
-    pub(crate) const LIGHTNING: bool = false;
-    pub(crate) const OTS_CHECK: bool = false;
+    pub(crate) const CALCULATORS: bool = true;
+    pub(crate) const LIGHTNING: bool = true;
+    pub(crate) const OTS_CHECK: bool = true;
 }
 
 /// The most characters Find a tool holds.
@@ -21,6 +22,9 @@ pub struct State {
     pub(crate) lightning: faraday_lightning::State,
     #[lock(kept)]
     pub(crate) ots_check: faraday_ots_check::State,
+    /// The reveal and the scan in flight, and which child asked each.
+    #[lock(kept)]
+    pub(crate) asked: Asked,
     /// The words typed in Find a tool: not secret, so a lock leaves them (the next build starts
     /// over anyway).
     #[lock(public)]
@@ -70,6 +74,7 @@ impl State {
             calculators: <faraday_calculators::Calculators as Feature>::start(carried, cx).0,
             lightning: <faraday_lightning::Lightning as Feature>::start(carried, cx).0,
             ots_check: <faraday_ots_check::OtsCheck as Feature>::start(carried, cx).0,
+            asked: Asked::default(),
             find: Text::default(),
             focused: false,
         }

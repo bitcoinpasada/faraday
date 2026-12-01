@@ -8,7 +8,7 @@ use faraday_port::Text;
 use faraday_port::bytes::Bytes;
 
 use crate::read::{
-    FIELD_CHARS, HashName, JOB_BYTES, Why, header_bytes, hex_of, hex_text_digest, network_of,
+    HashName, JOB_BYTES, Why, header_bytes, hex_of, hex_text_digest, network_of,
     parse_header, shown, unhex,
 };
 use crate::state::{Field, FileGiven, HeaderGiven, Named, ProofGiven, Verdict, Which};
@@ -64,6 +64,15 @@ impl OtsCheck {
                 .find(|k| !self.filled(*k))
                 .unwrap_or(Step::Result);
         }
+    }
+
+    /// Puts `text` in a field, as a fill: it is what a file, a scan or a digest gave.
+    fn set_field(&mut self, cx: &Ctx<'_>, f: Field, text: &str) {
+        let _ = faraday_text_field::update(
+            self.field_mut(f),
+            faraday_text_field::Msg::Fill(faraday_text::secret::SecretText::of(text)),
+            cx,
+        );
     }
 
     fn reset(&mut self) {
@@ -182,10 +191,11 @@ impl OtsCheck {
 
     fn hashed(
         &mut self,
-        c: &Compute,
+        cx: &Ctx<'_>,
         (id, name, again): (FileId, Text, bool),
         (op, digest, text_digest): (HashName, Vec<u8>, Option<Vec<u8>>),
     ) -> FlowFx<OtsCheck> {
+        let c = cx.compute;
         if again {
             if let Some(f) = self.file.as_mut()
                 && f.id == Some(id)
@@ -217,11 +227,11 @@ impl OtsCheck {
                 given.id = None;
                 given.digest_only = true;
                 given.from_text = true;
-                self.hash_text = hex_of(want);
+                self.set_field(cx, Field::Hash, hex_of(want).as_str());
             }
         }
         if !given.digest_only {
-            self.hash_text = Text::default();
+            self.set_field(cx, Field::Hash, "");
         }
         self.file = Some(given);
         self.refused[1] = None;
@@ -232,7 +242,7 @@ impl OtsCheck {
 
     fn take_typed(&mut self, cx: &Ctx<'_>, f: Field) -> FlowFx<OtsCheck> {
         match f {
-            Field::Hash => match unhex(&self.hash_text, 32) {
+            Field::Hash => match unhex(self.typed_in(Field::Hash), 32) {
                 Some(d) => {
                     self.file = Some(FileGiven {
                         name: Named::Typed,
@@ -254,7 +264,7 @@ impl OtsCheck {
                 }
             },
             Field::Header => {
-                let text = self.header_text.duplicate();
+                let text = Text::of(self.typed_in(Field::Header));
                 self.take_header(cx, (Named::Typed, None), text.as_bytes(), false);
                 Effects::none()
             }
@@ -407,7 +417,7 @@ impl StepFlow for OtsCheck {
                 match which {
                     Which::Proof => self.take_proof(c, id, name, bytes.expose()),
                     Which::Header => {
-                        self.header_text = Text::default();
+                        self.set_field(cx, Field::Header, "");
                         self.take_header(cx, (Named::File(name), Some(id)), bytes.expose(), true);
                         Effects::none()
                     }
@@ -424,7 +434,7 @@ impl StepFlow for OtsCheck {
                             ));
                         }
                         let (digest, text_digest) = digest_of(op, &bytes, c);
-                        self.hashed(c, (id, name, again), (op, digest, text_digest))
+                        self.hashed(cx, (id, name, again), (op, digest, text_digest))
                     }
                 }
             }
@@ -440,29 +450,32 @@ impl StepFlow for OtsCheck {
                 if !self.waiting.take(ticket) {
                     return Effects::none();
                 }
-                self.hashed(c, (id, name, again), (op, digest, text_digest))
+                self.hashed(cx, (id, name, again), (op, digest, text_digest))
             }
             Own::Focus(f) => {
                 self.typing = Some(f);
                 Effects::none()
             }
-            Own::Edit(f, text) => {
-                if self.typing != Some(f) || text.len() > FIELD_CHARS {
+            Own::Field(m) => {
+                // Typing goes to the field in focus; a key with none in focus is not taken.
+                let Some(f) = self.typing else {
                     return Effects::none();
-                }
-                match f {
-                    Field::Hash => {
-                        self.hash_text = text;
-                        self.file = None;
-                        self.refused[1] = None;
+                };
+                let before = self.typed_in(f).to_owned();
+                let _ = faraday_text_field::update(self.field_mut(f), m, cx);
+                if self.typed_in(f) != before {
+                    match f {
+                        Field::Hash => {
+                            self.file = None;
+                            self.refused[1] = None;
+                        }
+                        Field::Header => {
+                            self.header = None;
+                            self.refused[2] = None;
+                        }
                     }
-                    Field::Header => {
-                        self.header_text = text;
-                        self.header = None;
-                        self.refused[2] = None;
-                    }
+                    self.shown = None;
                 }
-                self.shown = None;
                 Effects::none()
             }
             Own::Use(f) => self.take_typed(cx, f),
@@ -475,7 +488,7 @@ impl StepFlow for OtsCheck {
                     return Effects::none();
                 }
                 self.scanning = false;
-                self.header_text = Text::default();
+                self.set_field(cx, Field::Header, "");
                 self.take_header(cx, (Named::Scanned, None), text.as_bytes(), true);
                 Effects::none()
             }
@@ -505,7 +518,7 @@ impl StepFlow for OtsCheck {
                 Some(f) if f.secret => Some(Refusal::Secret),
                 Some(_) => None,
             },
-            Own::Focus(_) | Own::Edit(..) | Own::Use(_) | Own::Scan | Own::Another => None,
+            Own::Focus(_) | Own::Field(_) | Own::Use(_) | Own::Scan | Own::Another => None,
         }
     }
 

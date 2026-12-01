@@ -1,13 +1,17 @@
 use faraday_calculators::Calculators;
 use faraday_kernel::{
-    Carried, Ctx, Effects, Feature, Message, Notice, Public, Route, Tool, View, route,
+    Carried, Ctx, Effects, Ending, Feature, FlowMsg, Gate, Message, Notice, Public, Route, Tool,
+    View, route,
 };
 use faraday_lightning::Lightning;
 use faraday_ots_check::OtsCheck;
 
 use crate::needs::{Need, need};
+use faraday_text::Text;
+use faraday_text::secret::SecretText;
+
 use crate::state::built;
-use crate::{Msg, Out, Page, Press, State, Tools};
+use crate::{Ask, Asker, Msg, Out, Page, Press, State, Tools};
 
 /// Why a message is refused before `update` sees it: a tile that needs something first, or a
 /// child's own refusal.
@@ -23,6 +27,12 @@ pub enum Refusal {
     WaitsBackup,
     /// Check a signed message, with none in Files and none to paste.
     CopySigned,
+    /// A calculator's own refusal.
+    Calculators(<Calculators as Feature>::Refusal),
+    /// Lightning's own refusal.
+    Lightning(<Lightning as Feature>::Refusal),
+    /// The OTS check's own refusal.
+    OtsCheck(<OtsCheck as Feature>::Refusal),
 }
 
 /// What a child that is built does; a child that is not built does nothing.
@@ -55,15 +65,21 @@ fn own_page(tool: Tool) -> Option<Page> {
     }
 }
 
-/// What the calculators ask of the composite: their scan and sample go up.
+/// What the calculators ask of the composite: the scan is remembered and goes up, the sample goes
+/// up, and the page is left or Wallets shown.
 fn calculators_out(out: faraday_calculators::Out) -> Route<Msg, Out> {
     match out {
-        faraday_calculators::Out::Scan(scan) => Route::Up(Out::Scan(scan)),
+        faraday_calculators::Out::Scan(scan) => {
+            Route::To(Msg::Asked(Ask::Scan(Asker::Calculators, scan)))
+        }
         faraday_calculators::Out::Sample(ask) => Route::Up(Out::Sample(ask)),
+        faraday_calculators::Out::Leave => Route::Up(Out::Leave(Ending::Left)),
+        faraday_calculators::Out::ShowWallets => Route::Up(Out::ShowWallets),
     }
 }
 
-/// What Lightning asks of the composite: the page to show.
+/// What Lightning asks of the composite: the page to show, a scan or a reveal to remember and
+/// send up, and its ending.
 fn lightning_out(out: faraday_lightning::Out) -> Route<Msg, Out> {
     match out {
         faraday_lightning::Out::Open(faraday_lightning::Page::Lightning) => {
@@ -72,14 +88,105 @@ fn lightning_out(out: faraday_lightning::Out) -> Route<Msg, Out> {
         faraday_lightning::Out::Open(faraday_lightning::Page::Invoice) => {
             Route::Up(Out::Open(Page::Invoice))
         }
+        faraday_lightning::Out::Scan(scan) => {
+            Route::To(Msg::Asked(Ask::Scan(Asker::Invoice, scan)))
+        }
+        faraday_lightning::Out::Leave(ending) => Route::Up(Out::Leave(ending)),
+        faraday_lightning::Out::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(gate))),
     }
 }
 
-/// What the OTS check asks of the composite: its ending goes up.
+/// What the OTS check asks of the composite: its ending goes up and its scan is remembered.
 fn ots_check_out(out: faraday_ots_check::Out) -> Route<Msg, Out> {
     match out {
         faraday_ots_check::Out::Leave(ending) => Route::Up(Out::Leave(ending)),
+        faraday_ots_check::Out::Scan(scan) => {
+            Route::To(Msg::Asked(Ask::Scan(Asker::OtsCheck, scan)))
+        }
     }
+}
+
+/// A tile of a child opens that child on its tool or page.
+fn opened(state: &mut State, tool: Tool, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    use faraday_calculators::Tool as Calc;
+    let calc = match tool {
+        Tool::Hashes => Some(Calc::Hashes),
+        Tool::Encodings => Some(Calc::Encodings),
+        Tool::Descriptor => Some(Calc::Descriptor),
+        Tool::ConvertXpub => Some(Calc::ConvertKey),
+        Tool::Units => Some(Calc::Units),
+        Tool::Miniscript => Some(Calc::Miniscript),
+        _ => None,
+    };
+    let page = match tool {
+        Tool::LightningNode => Some(faraday_lightning::Page::Lightning),
+        Tool::Invoice => Some(faraday_lightning::Page::Invoice),
+        _ => None,
+    };
+    let mut fx = Effects::none();
+    if let Some(t) = calc {
+        fx = fx.and(when(built::CALCULATORS, || {
+            route::<Calculators>(
+                &mut state.calculators,
+                faraday_calculators::Msg::Press(faraday_calculators::Press::Tool(t)),
+                cx,
+            )
+            .lift(Msg::Calculators, calculators_out)
+        }));
+    }
+    if let Some(p) = page {
+        fx = fx.and(when(built::LIGHTNING, || {
+            route::<Lightning>(&mut state.lightning, faraday_lightning::Msg::Show(p), cx)
+                .lift(Msg::Lightning, lightning_out)
+        }));
+    }
+    fx
+}
+
+/// The scan's text, given to the child that asked.
+fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    match who {
+        Asker::Calculators => when(built::CALCULATORS, || {
+            route::<Calculators>(
+                &mut state.calculators,
+                faraday_calculators::Msg::Scanned(text),
+                cx,
+            )
+            .lift(Msg::Calculators, calculators_out)
+        }),
+        Asker::Invoice => when(built::LIGHTNING, || {
+            route::<Lightning>(
+                &mut state.lightning,
+                faraday_lightning::Msg::Invoice(FlowMsg::Own(faraday_lightning::InvoiceOwn::Brought(
+                    Text::of(&text),
+                ))),
+                cx,
+            )
+            .lift(Msg::Lightning, lightning_out)
+        }),
+        Asker::OtsCheck => when(built::OTS_CHECK, || {
+            route::<OtsCheck>(
+                &mut state.ots_check,
+                FlowMsg::Own(faraday_ots_check::Own::Scanned(Text::of(&text))),
+                cx,
+            )
+            .lift(Msg::OtsCheck, ots_check_out)
+        }),
+    }
+}
+
+/// The device check's answer, given to Lightning, which asked under that gate.
+fn cleared(state: &mut State, gate: Gate, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    when(built::LIGHTNING, || {
+        route::<Lightning>(
+            &mut state.lightning,
+            faraday_lightning::Msg::Lightning(FlowMsg::Own(faraday_lightning::LightningOwn::Cleared(
+                gate,
+            ))),
+            cx,
+        )
+        .lift(Msg::Lightning, lightning_out)
+    })
 }
 
 /// What Find a tool's field tells the bar.
@@ -102,9 +209,13 @@ impl Feature for Tools {
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
-            // The calculators and Lightning take no message yet.
-            Msg::Calculators(m) => match m {},
-            Msg::Lightning(m) => match m {},
+            Msg::Calculators(m) => when(built::CALCULATORS, || {
+                route::<Calculators>(&mut state.calculators, m, cx)
+                    .lift(Msg::Calculators, calculators_out)
+            }),
+            Msg::Lightning(m) => when(built::LIGHTNING, || {
+                route::<Lightning>(&mut state.lightning, m, cx).lift(Msg::Lightning, lightning_out)
+            }),
             Msg::OtsCheck(m) => when(built::OTS_CHECK, || {
                 route::<OtsCheck>(&mut state.ots_check, m, cx).lift(Msg::OtsCheck, ots_check_out)
             }),
@@ -118,10 +229,12 @@ impl Feature for Tools {
             }
             // A tile that cannot open is refused before it gets here; one that can opens its
             // page or is the parent's to route.
-            Msg::Press(Press::Catalog(tool)) => Effects::none().out(match own_page(tool) {
-                Some(page) => Out::Open(page),
-                None => Out::Go(tool),
-            }),
+            Msg::Press(Press::Catalog(tool)) => match own_page(tool) {
+                Some(page) => Effects::none()
+                    .out(Out::Open(page))
+                    .and(opened(state, tool, cx)),
+                None => Effects::none().out(Out::Go(tool)),
+            },
             Msg::Press(
                 press @ (Press::Calculators(_) | Press::Lightning(_) | Press::OtsCheck(_)),
             ) => Self::update(state, Msg::from(press), cx),
@@ -133,11 +246,40 @@ impl Feature for Tools {
                 state.erase();
                 search(state)
             }
+            Msg::Asked(Ask::Reveal(gate)) => {
+                state.asked.ask_reveal(gate);
+                Effects::none().out(Out::Reveal(gate))
+            }
+            Msg::Asked(Ask::Scan(who, scan)) => {
+                state.asked.ask_scan(who);
+                Effects::none().out(Out::Scan(scan))
+            }
+            Msg::Dropped => {
+                state.asked.dropped();
+                Effects::none()
+            }
+            // An answer nobody waits for (a lock or a page left came between, or it is another
+            // ask's gate) is dropped.
+            Msg::Cleared(gate) => {
+                if state.asked.cleared(gate) {
+                    cleared(state, gate, cx)
+                } else {
+                    Effects::none()
+                }
+            }
+            Msg::Scanned(text) => match state.asked.scanned() {
+                Some(who) => scanned(state, who, text, cx),
+                None => Effects::none(),
+            },
+            Msg::Left => Self::notice(state, &Notice::Left, cx),
         }
     }
 
     /// Every notice goes to each child that is built, in order (03 A21).
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        if matches!(notice, Notice::Left) {
+            state.asked.left();
+        }
         when(built::CALCULATORS, || {
             <Calculators as Feature>::notice(&mut state.calculators, notice, cx)
                 .lift(Msg::Calculators, calculators_out)
@@ -165,8 +307,17 @@ impl Feature for Tools {
         }
     }
 
-    fn refuses(_state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
+    fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
         match msg {
+            Msg::Calculators(m) if built::CALCULATORS => {
+                Calculators::refuses(&state.calculators, m, view).map(Refusal::Calculators)
+            }
+            Msg::Lightning(m) if built::LIGHTNING => {
+                Lightning::refuses(&state.lightning, m, view).map(Refusal::Lightning)
+            }
+            Msg::OtsCheck(m) if built::OTS_CHECK => {
+                OtsCheck::refuses(&state.ots_check, m, view).map(Refusal::OtsCheck)
+            }
             Msg::Press(Press::Catalog(tool)) => match need(*tool, view)? {
                 Need::NoWallet => Some(Refusal::NoWallet),
                 Need::Practice => Some(Refusal::Practice),
@@ -181,7 +332,12 @@ impl Feature for Tools {
             | Msg::OtsCheck(_)
             | Msg::Press(_)
             | Msg::Typed(_)
-            | Msg::Erase => None,
+            | Msg::Erase
+            | Msg::Asked(_)
+            | Msg::Cleared(_)
+            | Msg::Scanned(_)
+            | Msg::Dropped
+            | Msg::Left => None,
         }
     }
 }
