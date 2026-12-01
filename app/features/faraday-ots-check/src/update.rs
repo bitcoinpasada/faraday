@@ -2,7 +2,7 @@ use faraday_crypto::work::Compute;
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Effects, Ending, FileId, FlowFx, Notice, Public, ScanFor,
     StepFlow, Steps, Ticket, View, Width,
-    session::{FileKind, FileView, HeldDigest, HeldIsDigest, TakeFile},
+    session::{FileKind, FileView, HeldDigest, HeldHash, HeldIsDigest, TakeFile},
 };
 use faraday_ots::{HashOp, Proof};
 use faraday_port::Text;
@@ -86,9 +86,9 @@ impl OtsCheck {
     }
 
     /// Whether a secret file may be asked of the session as the proof's digest: a key line, with
-    /// a proof in that names SHA-256.
+    /// a proof in whose file hash is one the session compares (any of the three a proof may name).
     pub(crate) fn stands_for_digest(&self, f: &FileView) -> bool {
-        f.kind == FileKind::KeyLine && self.sha256_wanted().is_some()
+        f.kind == FileKind::KeyLine && self.held_wanted().is_some()
     }
 
     fn proof_op(&self) -> Option<HashOp> {
@@ -114,15 +114,20 @@ impl OtsCheck {
         )
     }
 
-    /// Whether the proof's SHA-256 is what a text file of the session's secret kind (a key line
-    /// of 64 hex digits) holds: the session answers yes or no, and no byte comes here.
+    /// What the session says of a held key line file against the proof's digest, under the proof's
+    /// hash: its text under SHA-256, its whole file's hash, neither, or not held. No byte comes
+    /// here, and a file over a few MiB is hashed as the session's job.
     fn ask_digest(&mut self, id: FileId, name: Text) -> FlowFx<OtsCheck> {
-        let Some(digest) = self.sha256_wanted() else {
+        let Some((kind, digest)) = self.held_wanted() else {
             return Effects::none();
         };
         let ticket = self.waiting.begin();
         Effects::none().change(
-            HeldIsDigest { file: id, digest },
+            HeldIsDigest {
+                file: id,
+                kind,
+                digest,
+            },
             (ticket, id, name),
             |(ticket, id, name), held| {
                 Msg::Own(Own::Matched {
@@ -135,13 +140,16 @@ impl OtsCheck {
         )
     }
 
-    /// The proof's file digest where the proof names SHA-256: the one a text file may stand for.
-    fn sha256_wanted(&self) -> Option<[u8; 32]> {
+    /// The proof's file hash and digest, as the session compares them.
+    fn held_wanted(&self) -> Option<(HeldHash, Vec<u8>)> {
         let p = self.proof.as_ref()?;
-        if p.proof.file_op() != HashOp::Sha256 {
-            return None;
-        }
-        p.proof.file_digest().try_into().ok()
+        let kind = match p.proof.file_op() {
+            HashOp::Sha256 => HeldHash::Sha256,
+            HashOp::Sha1 => HeldHash::Sha1,
+            HashOp::Ripemd160 => HeldHash::Ripemd160,
+            HashOp::Keccak256 => return None,
+        };
+        Some((kind, p.proof.file_digest().to_vec()))
     }
 
     /// Costs what `shown` costs: makes the Result once all three are in, drops it while one is
@@ -185,7 +193,7 @@ impl OtsCheck {
                 });
                 self.refused[0] = None;
                 // A key line file the session compared is asked of the session again with this
-                // proof's digest, never read; under a proof that is not SHA-256 it is dropped.
+                // proof's hash and digest, never read.
                 if let Some(held) = self.file.as_ref().and_then(|f| f.keyline.map(|k| (k, f))) {
                     let (k, f) = held;
                     let name = match &f.name {
@@ -515,13 +523,13 @@ impl StepFlow for OtsCheck {
                 if !self.waiting.take(ticket) {
                     return Effects::none();
                 }
-                let Some(want) = self.sha256_wanted() else {
+                let (Some((_, want)), Some(op)) = (self.held_wanted(), self.proof_op()) else {
                     return Effects::none();
                 };
                 let mut given = FileGiven {
                     name: Named::File(name.duplicate()),
                     id: None,
-                    digests: vec![(HashName::Sha256, want.to_vec())],
+                    digests: vec![(HashName::of(op), want.clone())],
                     digest_only: true,
                     from_text: false,
                     differs: false,

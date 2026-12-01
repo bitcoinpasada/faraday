@@ -1972,6 +1972,7 @@ dependencies = [
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",
+ "faraday-ots",
  "faraday-paper",
  "faraday-port",
  "faraday-present",

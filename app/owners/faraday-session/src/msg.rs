@@ -25,6 +25,9 @@ pub enum Msg {
         Result<faraday_kernel::session::Compared, faraday_keys::Refusal>,
         Option<faraday_keys::TakenCheck>,
     ),
+    /// A held file's hash job ended: the change it answers and what the file is to the digest.
+    #[withheld]
+    HeldCompared(ChangeId, faraday_kernel::session::HeldDigest),
     /// A Krux code's open ended: the change it answers and the contents or why there are none.
     #[withheld]
     KefOpened(
