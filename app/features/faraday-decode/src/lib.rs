@@ -12,6 +12,8 @@ mod msg;
 mod page;
 mod present;
 mod state;
+#[cfg(test)]
+mod tests;
 mod tx;
 mod typed;
 mod update;

@@ -2,7 +2,7 @@ use faraday_keys::Refusal as KeysRefusal;
 use faraday_kernel::{FileId, Message, ScanFor};
 use faraday_port::bytes::Bytes;
 use faraday_present::Pressed;
-use faraday_text::Text;
+use faraday_text::secret::SecretText;
 
 use crate::Page;
 
@@ -16,7 +16,7 @@ pub enum Msg {
     Backspace,
     /// The clipboard's text, for the field. Withheld, as the text typed is.
     #[withheld]
-    Pasted(Text),
+    Pasted(SecretText),
     /// A held file is decoded: the file, and the page Back returns to.
     File(FileId, Page),
     /// The session's answer to a file asked for.

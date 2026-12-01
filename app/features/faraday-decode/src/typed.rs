@@ -3,7 +3,7 @@
 
 use faraday_crypto::work::Compute;
 use faraday_kernel::{AtLock, Public};
-use faraday_text::Text;
+use faraday_text::secret::SecretText;
 
 use crate::tx::{self, Read};
 
@@ -24,7 +24,7 @@ pub enum Why {
 #[derive(AtLock)]
 pub(crate) struct Typed {
     #[lock(typed)]
-    text: Text,
+    text: SecretText,
     #[lock(public)]
     refused: Option<Why>,
 }
@@ -32,7 +32,7 @@ pub(crate) struct Typed {
 impl Typed {
     pub(crate) fn new() -> Typed {
         Typed {
-            text: Text::of(""),
+            text: SecretText::new(),
             refused: None,
         }
     }
@@ -48,7 +48,7 @@ impl Typed {
     /// A key typed: a character is taken unless it is a control character or would take the text
     /// past [`TYPED_MAX`] (then it is ignored). Returns whether it was taken.
     pub(crate) fn key(&mut self, ch: char) -> bool {
-        if ch.is_control() || self.text.len() + ch.len_utf8() > TYPED_MAX {
+        if ch.is_control() || self.text.as_str().len() + ch.len_utf8() > TYPED_MAX {
             return false;
         }
         self.text.push(ch);
