@@ -21,7 +21,7 @@ macro_rules! change {
     ($owner:ident, $change:ident => $done:ty, $fault:expr) => {
         impl From<$change> for $crate::shared::AnyChange {
             fn from(change: $change) -> $crate::shared::AnyChange {
-                $crate::shared::AnyChange::$owner(self::Change::$change(change))
+                $crate::shared::AnyChange::$owner(self::Change::$change(change.into()))
             }
         }
 

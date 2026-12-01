@@ -170,7 +170,8 @@ pub enum Change {
     Close(Close),
     Plan(Plan),
     NoteNonces(NoteNonces),
-    RaiseLabels(RaiseLabels),
+    /// Boxed: a wallet's policy is large.
+    RaiseLabels(Box<RaiseLabels>),
 }
 
 /// Why a `Put` went nowhere: the vault owner's own, since `faraday_keys::Refusal` words what a key

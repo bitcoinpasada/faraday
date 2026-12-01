@@ -616,9 +616,6 @@ In `app/owners/`, `owner = true`. Their crates may call `Job::heavy` and `Job::s
 | `faraday-totp` | feature | one-time codes | keys, vault, text | `totp-codes.md` |
 | `faraday-gpg` | feature | GPG keys, paperkey restore | keys, pgp, vault | `gpg-keys.md` |
 
-**Open:** the vault owner's nonce history and its `NoteNonces`, the nonce record's codec and the
-write at a seal (03 §7.5), and `RaiseLabels` (03 §7.6) are not built.
-
 **Decision: the vault composite's six children are owner crates (`owner = true`, in
 `app/owners/`).** Reason: Unlock's stretch and the seal are their jobs, and A35 lets only owner
 crates call `Job::heavy` and `Job::seal`. Turned down: building those jobs in the composite, which

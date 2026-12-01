@@ -1201,8 +1201,14 @@ seal's wait for randomness agree with what the seal writes.
   the owner: the union with the vault's own record, an unreadable record left, a read-only vault
   left, the cap, and a vault with no other change sealed.
 
-**Open:** Not built: the history, `NoteNonces`, `Changed::Nonces`, `vaults::Read::nonces` and
-the record's codec; the open and the seal read and write no nonce record.
+**Built:** the history (`Nonces`, in `faraday-vaults`' state and the kernel's `shared::vaults`),
+`NoteNonces`, `Changed::Nonces`, `vaults::Read::nonces`, the record's codec and the write at a
+sealing `Close` (`faraday-vault-seal` `nonces`, `faraday-vaults` `history`). A vault is read where
+the owner keeps what Unlock opened (`Changed::Opened` is sent by no owner yet), and the setting is
+followed at that step and at `Settings(Choices)`. A `Nonces` a feature's test builds with
+`of_entries` has one vault without a handle, which `used_before` names `Before::Here`. A seal
+counts as changed a vault that waiting entries would write into (`Open::changed`, marked when the
+history moves and when a vault is read).
 
 ### 7.6 A silent payments wallet's label count
 
@@ -1251,7 +1257,10 @@ with the vault's name read from `view.vaults.open()`, once until what is refused
   a raise, a record at a higher count left, a record of another wallet left, no vault holding
   it, a read-only vault, a vault with no room.
 
-**Open:** Not built: `RaiseLabels` and its refusals; a raised count reaches no vault record.
+**Built:** `RaiseLabels` and its refusals (`faraday-vaults` `labels`): a count raised in each open
+vault's record of the wallet, `Changed::Edited` for each vault written. The change is boxed in
+`Change`. A memory shortfall (`NotSet::Short`) is answered `NoRoom`; `Sealing` is a vault the store
+holds locked, and no seal on `next` is known to run outside a lock.
 
 ## 8. Worker answers
 

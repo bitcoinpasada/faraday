@@ -8,7 +8,7 @@ use faraday_vault::Record;
 
 use crate::{Msg, State, Vaults};
 
-fn start(view: &TestView) -> State {
+pub(crate) fn start(view: &TestView) -> State {
     let mut carried = faraday_kernel::Carried::empty();
     Vaults::start(&mut carried, &view.ctx()).0
 }
@@ -252,30 +252,43 @@ fn view_contents_matches_the_file_the_vault_was_opened_from() {
     assert!(!state.contents.is_up() && state.unlock.picked().is_some());
 }
 
+/// What Unlock hands over for a vault file made for the test.
+pub(crate) fn opened_of(name: &str, vault: u8, file: u32) -> faraday_vault_unlock::Opened {
+    use faraday_kernel::FileId;
+    use faraday_keys::job::StretchJob;
+    use faraday_text::secret::SecretText;
+    let stretched = StretchJob::open(made_file_of(vault), SecretText::of("abc"))
+        .run(faraday_app_test::test_compute());
+    faraday_vault_unlock::Opened {
+        stretched,
+        file: FileId::minted(file),
+        name: Text::of(name),
+        key_file: None,
+    }
+}
+
 /// An open vault the composite keeps, from a file made for the test.
 fn kept_open(state: &mut State, name: &str) -> faraday_keys::vault::VaultId {
     kept_open_of(state, name, 7, 1)
 }
 
 /// Another vault file of its own identifier, kept open beside the first.
+pub(crate) fn kept_open_for_tests(
+    state: &mut State,
+    name: &str,
+    vault: u8,
+    file: u32,
+) -> faraday_keys::vault::VaultId {
+    kept_open_of(state, name, vault, file)
+}
+
 fn kept_open_of(
     state: &mut State,
     name: &str,
     vault: u8,
     file: u32,
 ) -> faraday_keys::vault::VaultId {
-    use faraday_kernel::FileId;
-    use faraday_keys::job::StretchJob;
-    use faraday_text::secret::SecretText;
-    let stretched = StretchJob::open(made_file_of(vault), SecretText::of("abc"))
-        .run(faraday_app_test::test_compute());
-    let opened = faraday_vault_unlock::Opened {
-        stretched,
-        file: FileId::minted(file),
-        name: Text::of(name),
-        key_file: None,
-    };
-    assert!(crate::update::keep(state, opened).is_ok());
+    assert!(crate::update::keep(state, opened_of(name, vault, file)).is_ok());
     state
         .open
         .each()

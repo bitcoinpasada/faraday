@@ -10,6 +10,8 @@
 #[cfg(test)]
 mod codes_tests;
 mod history;
+#[cfg(test)]
+mod history_tests;
 mod labels;
 mod model;
 mod msg;
