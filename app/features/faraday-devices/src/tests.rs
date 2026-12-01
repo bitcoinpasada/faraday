@@ -110,8 +110,8 @@ fn a_kvm_is_held_and_let_through_only_after_it_asked() {
     assert!(!state.check().holding());
 }
 
-/// What the Devices sheet says of each item it names, after its name.
-fn items_of(state: &State) -> Vec<String> {
+/// What the Devices sheet says of each item it names: its name and what is said after it.
+fn items_of(state: &State) -> Vec<(String, String)> {
     let view = TestView::device();
     let ctx = view.ctx();
     with_show(|show| {
@@ -125,14 +125,16 @@ fn items_of(state: &State) -> Vec<String> {
             .0
             .iter()
             .filter_map(|b| match b {
-                Block::Fact { value, .. } => Some(value.as_str().to_string()),
+                Block::Fact { label, value, .. } => {
+                    Some((label.as_str().to_string(), value.as_str().to_string()))
+                }
                 _ => None,
             })
             .collect()
     })
 }
 
-/// Invariant: A look at the USB devices or the screen that failed holds the check: the next press that would show a secret asks the Devices sheet, which names the source as one that could not be checked, and Continue anyway lets it through.
+/// Invariant: A look at the USB devices or the screen that failed holds the check: the next press that would show a secret asks the Devices sheet, which names the source and says it could not be checked, and Continue anyway lets it through.
 /// Regression: An `Unread` fact told nothing, so a secret shows with a capture device attached that the adapter could not see.
 /// Owner: app
 #[test]
@@ -145,9 +147,16 @@ fn an_unread_source_holds_a_secret_until_it_is_let_through() {
         assert!(state.check().holding());
         let out = run(&mut state, Msg::Reveal(Gate::app(1))).outs;
         assert_eq!(cleared(&out), None);
+        let name = match source {
+            Watched::Usb => faraday_strings::EN.devices_unread_usb,
+            Watched::Screen => faraday_strings::EN.devices_unread_screen,
+        };
         assert_eq!(
             items_of(&state),
-            vec![faraday_strings::EN.devices_unread.to_string()]
+            vec![(
+                name.to_string(),
+                faraday_strings::EN.devices_unread.to_string()
+            )]
         );
         let _ = run(&mut state, Msg::Press(Press::Continue));
         let out = run(&mut state, Msg::Press(Press::LetThrough)).outs;
@@ -178,6 +187,36 @@ fn a_good_look_clears_what_could_not_be_checked() {
     assert!(state.check().holding());
     let _ = run(&mut state, Msg::Screen(Some(edid("Monitor"))));
     assert!(!state.check().holding());
+}
+
+/// Invariant: A failed look that the next look clears, with no press waiting, takes the Devices sheet away with it; one a press waits on stays up for its buttons.
+/// Regression: The sheet stays up with no item and no button after the source reads again, and a touch-only device has nothing to press.
+/// Owner: app
+#[test]
+fn a_sheet_of_a_cleared_failure_goes_away_unless_a_press_waits() {
+    for (source, good) in [
+        (Watched::Usb, Msg::Usb(vec![])),
+        (Watched::Screen, Msg::Screen(Some(edid("Monitor")))),
+    ] {
+        let mut state = state_on(&machine());
+        let out = run(&mut state, Msg::Unread(source)).outs;
+        assert!(fronted(&out));
+        let out = run(&mut state, good).outs;
+        assert!(
+            out.iter()
+                .any(|o| matches!(o, Out::Away(FrameSheet::Devices)))
+        );
+        assert!(!state.devices_up());
+    }
+    let mut state = state_on(&machine());
+    let _ = run(&mut state, Msg::Unread(Watched::Usb));
+    let _ = run(&mut state, Msg::Reveal(Gate::app(1)));
+    let out = run(&mut state, Msg::Usb(vec![])).outs;
+    assert!(
+        !out.iter()
+            .any(|o| matches!(o, Out::Away(FrameSheet::Devices)))
+    );
+    assert!(state.devices_up());
 }
 
 /// Invariant: A screen whose EDID names a TV is held, and one swapped in after it was let through is held again.

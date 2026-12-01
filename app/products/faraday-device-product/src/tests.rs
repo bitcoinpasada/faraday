@@ -390,6 +390,13 @@ fn with_the_vault(run_at: (u16, u16, u16)) -> Run {
 }
 
 impl Run {
+    /// Whether the top layer draws a control whose press `is`.
+    fn draws_where(&self, is: impl Fn(&Press) -> bool) -> bool {
+        let hits = self.runtime.hits();
+        let top = hits.iter().map(|h| h.layer).max();
+        hits.iter().any(|h| Some(h.layer) == top && is(&h.press))
+    }
+
     /// Touches the control of the top layer whose press `is`.
     fn touch_where(&mut self, is: impl Fn(&Press) -> bool) {
         let top = self.runtime.hits().iter().map(|h| h.layer).max();
@@ -820,21 +827,36 @@ fn a_pointer(id: u32) -> faraday_port::event::DevicesFact {
     }
 }
 
-/// Invariant: A device look that failed (`Unread`) holds a vault's eye behind the Devices sheet, and a good look at that source lets the sheet's I understand show the words.
-/// Regression: The root dropped the fact or the check ignored it, so a secret showed with a capture device the adapter could not see.
+/// Invariant: With the session's first-eye reminder already spent, a device look that failed (`Unread`) takes the shown words off and holds the next eye behind the Devices sheet, whose I understand is not drawn until a good look of that source.
+/// Regression: The root dropped `Unread` or the check ignored it, so a secret showed with a capture device the adapter could not see.
 /// Owner: app
 #[test]
 fn an_unread_look_holds_an_eye_until_the_source_reads_again() {
     use faraday_port::event::{DevicesFact as F, Watched};
     let mut run = at_the_keys_page();
     let masked = picture(&mut run);
+    // The reminder of the first eye is spent: the next eye shows with no fact at all.
+    eye(&mut run);
+    understood(&mut run);
+    assert_eq!(run.sheets(), 0);
+    let shown = picture(&mut run);
+    assert_ne!(shown, masked);
     device_fact(&mut run, F::Unread(Watched::Usb));
     while run.sheets() > 0 {
         run.input(Input::Back);
     }
+    // The words went off the screen.
+    assert_ne!(picture(&mut run), shown);
     eye(&mut run);
     assert_eq!(run.sheets(), 1);
-    // The source reads again, and the sheet's I understand lets the words through.
+    // The sheet has no I understand while the look is unread.
+    assert!(!run.draws_where(|p| matches!(
+        p,
+        Press::App(AppPress::Device(faraday_device::Press::Devices(
+            faraday_devices::Press::Understood
+        )))
+    )));
+    // The source reads again: the eye that waited goes on at I understand.
     device_fact(&mut run, F::Usb(Vec::new()));
     understood(&mut run);
     assert_eq!(run.sheets(), 0);

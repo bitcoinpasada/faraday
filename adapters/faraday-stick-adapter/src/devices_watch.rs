@@ -121,8 +121,13 @@ impl DevicesWatch {
     fn look_at_screen(&mut self, facts: &mut Vec<DevicesFact>) {
         let failed = match orient::drm_edid_read(&self.drm_root) {
             None => Some("the screen could not be read"),
-            // Unchanged, and not owed after a failed look.
-            Some(now) if now == self.screen_seen && !self.screen_unread => None,
+            // Unchanged and whole, and not owed after a failed look: a short EDID is a failed
+            // read though it is the one read at start.
+            Some(now)
+                if now == self.screen_seen && !self.screen_unread && edid_of(&now).is_some() =>
+            {
+                None
+            }
             Some(now) => match edid_of(&now) {
                 // `Some(None)`: no connected screen with an EDID now.
                 Some(edid) => {
@@ -500,17 +505,30 @@ mod tests {
         assert!(watch.due().is_empty());
     }
 
-    /// Invariant: a second `WatchDevices(true)` forgets an earlier `Unread`, so a check built again is told that the source is still unread.
+    /// Invariant: a second `WatchDevices(true)` forgets an earlier `Unread` of either source, so a check built again is told that each is still unread.
     /// Regression: the run of failures remembered across the order, so the new check never learns the look fails and reads nothing as nothing attached.
     /// Owner: adapter
     #[test]
     fn a_second_watch_order_tells_unread_again() {
         let sys = Sys::new("unreadagain");
         fs::remove_dir_all(&sys.usb).unwrap();
+        fs::remove_dir_all(&sys.drm).unwrap();
         let mut watch = sys.watch();
         watch.set(true);
-        assert_eq!(unread_of(&watch.due()), vec![Watched::Usb]);
+        assert_eq!(unread_of(&watch.due()), vec![Watched::Usb, Watched::Screen]);
         watch.set(true);
-        assert_eq!(unread_of(&watch.due()), vec![Watched::Usb]);
+        assert_eq!(unread_of(&watch.due()), vec![Watched::Usb, Watched::Screen]);
+    }
+
+    /// Invariant: a screen whose EDID is shorter than a block is `Unread(Screen)` at the first look, though it is the very EDID read at start.
+    /// Regression: the unchanged check runs before the shortness check, so a short EDID present since start is never told and the check reads it as a screen it judged.
+    /// Owner: adapter
+    #[test]
+    fn a_short_edid_already_short_at_start_is_unread() {
+        let sys = Sys::new("shortstart");
+        sys.screen(&[9u8; 100]);
+        let mut watch = DevicesWatch::at(sys.usb.clone(), sys.drm.clone(), true, &[9u8; 100]);
+        watch.set(true);
+        assert_eq!(unread_of(&watch.due()), vec![Watched::Screen]);
     }
 }

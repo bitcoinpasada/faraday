@@ -87,6 +87,17 @@ fn devices_sheet(state: &mut State) -> Fx {
     }
 }
 
+/// The sheet is up and what it named has ended (a look that worked took the items away) with
+/// nothing waiting: it has no button to go by, so it goes.
+fn emptied(state: &mut State) -> Fx {
+    if state.devices_up() && state.check().held().is_empty() && state.waiting().is_none() {
+        state.set_devices_up(false);
+        Effects::none().out(Out::Away(FrameSheet::Devices))
+    } else {
+        Effects::none()
+    }
+}
+
 /// What a check's change led to: secrets on show go off the screen, and the sheet comes.
 fn arrived(state: &mut State, arrived: bool) -> Fx {
     let fx = if arrived {
@@ -271,11 +282,11 @@ impl Feature for Devices {
             Msg::Reveal(gate) => reveal(state, gate),
             Msg::Usb(devices) => {
                 let a = state.check_mut().usb(&devices);
-                arrived(state, a)
+                arrived(state, a).and(emptied(state))
             }
             Msg::Screen(edid) => {
                 let a = state.check_mut().screen_changed(edid.as_ref());
-                arrived(state, a)
+                arrived(state, a).and(emptied(state))
             }
             Msg::Unread(source) => {
                 let a = state.check_mut().unread(source);
