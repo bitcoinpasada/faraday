@@ -15,6 +15,7 @@ impl Worded for Refusal {
         match self {
             Refusal::Gone => Line::Fixed(show.strings().wallets_no_wallet_loaded),
             Refusal::Checking => Line::Fixed(show.strings().wallets_checking_passphrase),
+            Refusal::NotInWallet => Line::Fixed(show.strings().wallets_tick_not_in_wallet),
         }
     }
 }

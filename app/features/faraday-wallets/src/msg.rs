@@ -1,3 +1,4 @@
+use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::{Gate, Message, ScanFor, WalletId};
 use faraday_port::event::Key;
 use faraday_present::Pressed;
@@ -21,6 +22,14 @@ pub enum Msg {
     PassChecked {
         ticket: u32,
         matched: bool,
+    },
+    /// The keys the person ticked on the register sheet of a wallet just registered: `from` is the
+    /// policy the sheet asked about and `ticks` one flag per key of it. Each ticked key marks the
+    /// wallet's key that equals it as checked by the person; nothing is added or changed.
+    Ticked {
+        wallet: WalletId,
+        from: Box<WalletPolicy>,
+        ticks: Vec<bool>,
     },
 }
 

@@ -387,12 +387,10 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 fx
             }
         },
-        Change::PutOutboxBeside(put) => match state.files.put_outbox_beside(
-            cx.compute,
-            &put.name,
-            put.bytes,
-            put.secret,
-        ) {
+        Change::PutOutboxBeside(put) => match state
+            .files
+            .put_outbox_beside(cx.compute, &put.name, put.bytes, put.secret)
+        {
             Err(refusal) => answer(id, session::Done::PutOutboxBeside(Err(refusal))),
             Ok(placed) => {
                 let mut fx = answer(

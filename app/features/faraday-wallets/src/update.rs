@@ -16,6 +16,9 @@ pub enum Refusal {
     Gone,
     /// A press while the chart's passphrase is checked: only Escape is taken.
     Checking,
+    /// A register sheet's ticks name a key the wallet does not have, or are not one per key of
+    /// the policy the sheet asked about: nothing is merged.
+    NotInWallet,
 }
 
 /// The fingerprints of the keys loaded now.
@@ -193,6 +196,11 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             | Key::Paste,
         ) => {}
         Msg::Renamed => {}
+        Msg::Ticked {
+            wallet,
+            from,
+            ticks,
+        } => state.merge_ticks(wallet, &from, &ticks),
         Msg::PassChecked { ticket, matched } => return checked(state, ticket, matched, cx),
     }
     Effects::none()
@@ -265,6 +273,17 @@ impl Feature for Wallets {
             return Some(Refusal::Checking);
         }
         match msg {
+            Msg::Ticked {
+                wallet,
+                from,
+                ticks,
+            } => {
+                if view.session.wallet(*wallet).is_none() || !state.holds_wallet(*wallet) {
+                    Some(Refusal::Gone)
+                } else {
+                    (!state.ticks_fit(*wallet, from, ticks)).then_some(Refusal::NotInWallet)
+                }
+            }
             Msg::Press(Press::Tick { wallet, .. }) => (view.session.wallet(*wallet).is_none()
                 || !state.holds_wallet(*wallet))
             .then_some(Refusal::Gone),

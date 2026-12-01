@@ -875,6 +875,31 @@ lossily from a file's bytes (to show it) is kept only for a file of a kind that 
 in the state of the feature that shows it, and never in `FileView`. `View::clock`'s `offset_secs`
 and `set` are the runtime's copy of the settings' `offset_secs` and `checked`.
 
+**A put that never replaces.** `PutOutbox` replaces the file of its name (in letters of either
+case), which is a file's own earlier pass over itself. `PutOutboxBeside` is for a file that must
+sit beside a different file of its name: the owner finds the first free name of `name`,
+`stem-2.ext`, `stem-3.ext` (taken in letters of either case, named in the letters asked, as
+`main`'s `free_name`) and puts the file under it in the same change, so no other put lands
+between the finding and the put. A file waiting under exactly that name with the same bytes and
+the same hold is left as it is and answered with its handle and name, as `main`'s `beside_plan`.
+The answer is `Placed` (the handle and the name it has); the secret rule is `PutOutbox`'s.
+**Built:** `PutOutboxBeside` in `faraday-session` (`Files::put_outbox_beside`). **Open:** nothing
+sends it yet; Spend's part files and signed copies are its first users.
+
+**The register sheet's key ticks.** A wallet's key checks, and the person's ticks in them, are the
+wallets feature's state (`faraday-wallets`), not the session owner's: they are lost at a lock and
+are no secret. The feature takes `Msg::Ticked { wallet, from, ticks }`, sent by the composite
+when Spend says a wallet was registered (`Said::Registered`): `from` is the policy the sheet
+asked about and `ticks` one flag per key of it. Each ticked key is matched by itself
+(fingerprint, path and extended key all equal), never by its place, since the same wallet can
+list its keys in another order; a tick only marks a key the wallet has as checked by the person,
+and never adds or changes a key. A tick the wallet already has stays. The message is refused
+(`Refusal::NotInWallet`, nothing merged) when a ticked key is no key of the wallet, when `ticks`
+and `from`'s keys differ in number, and (`Refusal::Gone`) when the wallet is not held. `main`
+(`wallet.rs` `merge_key_ticks`, `keycheck.rs` `merge_ticks`) ignored a tick for a key not in the
+wallet and merged the rest. **Built:** `Msg::Ticked` and its merge in `faraday-wallets`.
+**Open:** the composite does not yet send it.
+
 - Built: the settings owner holds the choices and the mode asked for, reads the boot stick's settings file by `main`'s rules (`faraday-settings`'s `file`), answers `Set`, and carries `settings.kept` and `settings.mode` (both `any_mode`); a mode press is refused when it is the mode in use, and `Press::ModeLock` asks the Lock sheet through `Top::ModeLock` (05 §1.1).
 
 - Built: the settings owner's Settings page (cards on the menu page: Mode, Appearance, Lock and power, Time, Display, What is remembered, About, and the search's words), Set the time (`faraday-settings`'s `clock`: a real date from 2020 to 2099, a 24-hour time, Set offered only once a zone is chosen, Enter setting with none, Keep this time with a clock reading) and the version (`version_label`, `version_line`, `parse_version_output`); a lock settles the mode it carried in the owner's `carry`; the Demo and Starter products route a mode change to the Lock sheet.
@@ -968,6 +993,7 @@ The session's changes, from the inventory's uses (`features/wallets.md`, `add-ke
 | `Draw` | what for, how many bytes | `Result<Bytes, NoRandomness>`: `n` bytes, one pooled answer for every 32, at most 26 answers |
 | `Seed`, `AddOwn` | the adapter's entropy; the person's own accumulator | `()` |
 | `PutOutbox`, `TakeFile`, `RemoveFile`, `RenameFile`, `MarkWritten` | the file's bytes (`Bytes`); `PutOutbox` also `secret: bool`, the person's hold (F129, "Hold to save without encryption") | `Result<FileId, Refusal>`; `TakeFile` the bytes |
+| `PutOutboxBeside` | the file's name, bytes (`Bytes`) and `secret: bool` as `PutOutbox` | `Result<Placed, Refusal>`: the file's handle and the name it has |
 | `Hold`, `Release` | key and copy written | `()` |
 
 ```rust

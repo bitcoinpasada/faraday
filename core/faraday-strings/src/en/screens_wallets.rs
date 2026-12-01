@@ -53,6 +53,8 @@ macro_rules! words_screens_wallets {
     /// Line in `wallets`.
     wallets_checking_passphrase: "Checking the passphrase",
     /// Line in `wallets`.
+    wallets_tick_not_in_wallet: "A ticked key is not in this wallet",
+    /// Line in `wallets`.
     wallets_enter_keeps: "Enter keeps it · Esc leaves it",
     /// Button in `wallets`.
     wallets_rename: "Rename",

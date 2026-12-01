@@ -143,6 +143,24 @@ impl State {
             .is_some_and(|h| h.checks.tick(key))
     }
 
+    /// Whether the ticks of a register sheet that asked about `from` fit wallet `id`
+    /// ([`crate::keycheck::ticks_fit`]); false for a wallet not held.
+    pub(crate) fn ticks_fit(&self, id: WalletId, from: &WalletPolicy, ticks: &[bool]) -> bool {
+        self.cards
+            .held
+            .iter()
+            .find(|h| h.id == id)
+            .is_some_and(|h| crate::keycheck::ticks_fit(&h.policy, from, ticks))
+    }
+
+    /// Merges a register sheet's ticks into wallet `id`'s key checks, key by key
+    /// ([`KeyChecks::merge_ticks`]). A wallet not held changes nothing.
+    pub(crate) fn merge_ticks(&mut self, id: WalletId, from: &WalletPolicy, ticks: &[bool]) {
+        if let Some(h) = self.cards.held.iter_mut().find(|h| h.id == id) {
+            h.checks.merge_ticks(&h.policy, from, ticks);
+        }
+    }
+
     /// The Wallets page shows wallet `id`'s card.
     pub(crate) fn show_wallet(&mut self, id: WalletId) {
         self.cards.shown = Some(id);
