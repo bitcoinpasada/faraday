@@ -1393,10 +1393,8 @@ fn a_passphrase_dial_find_is_added_as_a_held_key_with_its_wallet() {
     let backup = faraday_strings::EN.glance_back_up_before;
     // The typed key has no label of its own: it is named by its fingerprint.
     let loaded = "bf459b98";
-    let own_label = faraday_text::Text::fill(
-        faraday_strings::EN.vanity_vanity_passphrase,
-        &[loaded],
-    );
+    let own_label =
+        faraday_text::Text::fill(faraday_strings::EN.vanity_vanity_passphrase, &[loaded]);
     let own_label = own_label.as_str();
     let mut run = with_the_key_loaded();
     run.watch_text();
