@@ -5340,10 +5340,11 @@ fn an_arrival_read_as_a_secret_is_marked_and_a_public_file_beside_it_is_carried(
 
 mod search {
     use super::*;
+    use crate::search::Slice;
     use faraday_app_test::{work, work_stopped};
     use faraday_bip::keys::ScriptType;
     use faraday_bip::vanity::Kind;
-    use faraday_kernel::session::{Found, Search, SearchDial, Searched, StopSearch};
+    use faraday_kernel::session::{Search, SearchDial, SearchFound, Searched, StopSearch};
     use faraday_text::Text;
 
     /// BIP 84's published first receive address of the account `m/84'/0'/0'` of the twelve words.
@@ -5367,17 +5368,24 @@ mod search {
         }
     }
 
-    /// What the one search says once its job has run (the one job of `fx`).
+    /// What the one search says once its slices have run: each slice's job, then the next one the
+    /// owner starts from its answer, until the search is answered.
     fn finished(state: &mut State, cx: &Ctx<'_>, mut fx: seen_type::Seen) -> seen_type::Seen {
         assert!(
             fx.dones.is_empty(),
             "nothing is answered before the job ends"
         );
-        let (_, msg) = work(fx.jobs.remove(0));
-        seen(Session::update(state, msg, cx))
+        loop {
+            let (_, msg) = work(fx.jobs.remove(0));
+            fx = seen(Session::update(state, msg, cx));
+            if !fx.dones.is_empty() {
+                return fx;
+            }
+            assert_eq!(fx.jobs.len(), 1, "a search not over goes on in one slice");
+        }
     }
 
-    fn found(fx: &seen_type::Seen, n: u32) -> &Found {
+    fn found(fx: &seen_type::Seen, n: u32) -> &SearchFound {
         match searched(fx) {
             Some((i, Searched::Found(f))) if *i == id(n) => f,
             _ => panic!("no find answered for the search"),
@@ -5582,7 +5590,7 @@ mod search {
         ));
         let (_, msg) = work(out.jobs.remove(0));
         assert!(
-            matches!(msg, Msg::Searched(_, Searched::Stopped)),
+            matches!(msg, Msg::Searched(_, Slice::Ended(Searched::Stopped))),
             "the job sees its stop"
         );
         assert!(seen(Session::update(&mut state, msg, &cx)).dones.is_empty());
@@ -5598,7 +5606,10 @@ mod search {
             search(key, SearchDial::Account, "bc1qc", 0),
         );
         let (_, msg) = work_stopped(out.jobs.remove(0));
-        assert!(matches!(msg, Msg::Searched(_, Searched::Stopped)));
+        assert!(matches!(
+            msg,
+            Msg::Searched(_, Slice::Ended(Searched::Stopped))
+        ));
     }
 
     /// Invariant: A newer search answers the one out as stopped at once and is the only one answered; a search asked while the session moves is refused and stops the one out.
@@ -5678,15 +5689,244 @@ mod search {
         let (_, msg) = work(out.jobs.remove(0));
         assert!(seen(Session::update(&mut state, msg, &cx)).dones.is_empty());
         // The session a lock restarts never answers the find of a search asked before it.
+        let (counter, ..) = engine(&state, &cx, faraday_keys::Dial::Passphrase, "bc1qq");
+        let mut out = give(
+            &mut state,
+            &cx,
+            3,
+            search(key, SearchDial::Passphrase, "bc1qq", counter),
+        );
+        let mut fresh = started(&view);
+        let (_, msg) = work(out.jobs.remove(0));
+        assert!(matches!(
+            msg,
+            Msg::Searched(_, Slice::Ended(Searched::Found(_)))
+        ));
+        assert!(seen(Session::update(&mut fresh, msg, &cx)).dones.is_empty());
+    }
+
+    /// Invariant: A search is one bounded slice a job: a prefix that takes many rounds ends its first job with the counter reached and no answer, the owner starts the next job from that counter, and each slice's job holds no more than one round's worth of work, so another light-lane job is not held behind a search that runs for hours.
+    /// Regression: The job went round after round until a find, holding the one light lane (Sign, Compare and the others waited unstarted behind it for the whole search).
+    /// Owner: app
+    #[test]
+    fn a_search_runs_one_slice_a_job_and_the_owner_starts_the_next() {
+        let view = TestView::device();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let key = add_words(&mut state, &cx, 1);
+        let (counter, ..) = engine(&state, &cx, faraday_keys::Dial::Account, "bc1qqq");
+        assert!(counter >= 64, "the find lies past the first two slices");
+        let mut fx = give(
+            &mut state,
+            &cx,
+            2,
+            search(key, SearchDial::Account, "bc1qqq", 0),
+        );
+        for slice in 1..=2u64 {
+            let (_, msg) = work(fx.jobs.remove(0));
+            assert!(
+                matches!(&msg, Msg::Searched(i, Slice::Next(n)) if *i == id(2) && *n == 32 * slice),
+                "a slice ends at the counter reached, not at the find"
+            );
+            fx = seen(Session::update(&mut state, msg, &cx));
+            assert!(fx.dones.is_empty());
+            assert_eq!(fx.jobs.len(), 1, "the owner starts the next slice");
+        }
+    }
+
+    /// Invariant: Each slice tells the counter it reached through the compute's progress, out of the dial's counters.
+    /// Regression: The search reported no progress, so the feature could show no count or rate until the find.
+    /// Owner: app
+    #[test]
+    fn a_slice_reports_the_counter_it_reached() {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static SEEN: (AtomicU32, AtomicU32) = (AtomicU32::new(0), AtomicU32::new(0));
+        let c = faraday_crypto::work::Compute::new(faraday_crypto::work::Hooks {
+            count: |_| {},
+            stop: || false,
+            progress: |done, of| {
+                SEEN.0.store(done, Ordering::SeqCst);
+                SEEN.1.store(of, Ordering::SeqCst);
+            },
+        });
+        let view = TestView::device();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let key = add_words(&mut state, &cx, 1);
+        let mut fx = give(
+            &mut state,
+            &cx,
+            2,
+            search(key, SearchDial::Account, "bc1qqq", 0),
+        );
+        let parts = fx.jobs.remove(0).into_parts();
+        let msg = (parts.run)(&c);
+        assert!(matches!(msg, Msg::Searched(_, Slice::Next(32))));
+        assert_eq!(
+            (SEEN.0.load(Ordering::SeqCst), SEEN.1.load(Ordering::SeqCst)),
+            (32, 1 << 31)
+        );
+    }
+
+    /// Invariant: Removing the searched key, or every key, answers the search out as stopped at once, starts no further slice and delivers no find for the gone key; removing another key leaves the search going.
+    /// Regression: The search went on over a removed key's words (or masters), and a find for a gone key was answered later.
+    /// Owner: app
+    #[test]
+    fn removing_the_searched_key_stops_the_search() {
+        let view = TestView::device();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let key = add_words(&mut state, &cx, 1);
+        let other = give(
+            &mut state,
+            &cx,
+            2,
+            Change::AddKey(AddKey {
+                key: KeyInput::Words(SecretText::of(OTHER_WORDS)),
+                passphrase: None,
+            }),
+        );
+        let Some((_, Done::Session(session::Done::AddKey(Ok(other))))) =
+            other.dones.into_iter().next()
+        else {
+            panic!("the second key was refused");
+        };
         let mut out = give(
             &mut state,
             &cx,
             3,
             search(key, SearchDial::Passphrase, "bc1qq", 0),
         );
-        let mut fresh = started(&view);
+        let fx = give(
+            &mut state,
+            &cx,
+            4,
+            Change::RemoveKey(session::RemoveKey(other)),
+        );
+        assert!(
+            !fx.dones
+                .iter()
+                .any(|(_, d)| matches!(d, Done::Session(session::Done::Search(_)))),
+            "another key's removal stops nothing"
+        );
         let (_, msg) = work(out.jobs.remove(0));
-        assert!(matches!(msg, Msg::Searched(_, Searched::Found(_))));
-        assert!(seen(Session::update(&mut fresh, msg, &cx)).dones.is_empty());
+        let mut out = seen(Session::update(&mut state, msg, &cx));
+        assert_eq!(out.jobs.len(), 1);
+        let fx = give(
+            &mut state,
+            &cx,
+            5,
+            Change::RemoveKey(session::RemoveKey(key)),
+        );
+        assert!(fx.dones.iter().any(|(i, d)| *i == id(3)
+            && matches!(d, Done::Session(session::Done::Search(Searched::Stopped)))));
+        let (_, msg) = work(out.jobs.remove(0));
+        let fx = seen(Session::update(&mut state, msg, &cx));
+        assert!(fx.dones.is_empty() && fx.jobs.is_empty());
+        // Every key removed stops it too, a find that was about to come included.
+        let key = add_words(&mut state, &cx, 7);
+        let (counter, ..) = engine(&state, &cx, faraday_keys::Dial::Passphrase, "bc1qq");
+        let mut out = give(
+            &mut state,
+            &cx,
+            8,
+            search(key, SearchDial::Passphrase, "bc1qq", counter),
+        );
+        let fx = give(&mut state, &cx, 9, Change::RemoveAll(session::RemoveAll));
+        assert!(fx.dones.iter().any(|(i, d)| *i == id(8)
+            && matches!(d, Done::Session(session::Done::Search(Searched::Stopped)))));
+        let (_, msg) = work(out.jobs.remove(0));
+        assert!(seen(Session::update(&mut state, msg, &cx)).dones.is_empty());
+        // The session now empty moves, and there is no search left to answer for it.
+        let moved = follow(&mut state, &cx, 10, faraday_bip::keys::Network::Testnet);
+        assert!(matches!(moved.dones.as_slice(), [(i, _)] if *i == id(10)));
+    }
+
+    /// Invariant: In Practice the passphrase dial is refused with no job, as `main` refused it there, and the account dial over a sample key searches.
+    /// Regression: A Practice session ran a passphrase search and answered a suffix, which `main` refused at the dial.
+    /// Owner: app
+    #[test]
+    fn the_passphrase_dial_is_refused_in_practice() {
+        let public: Vec<[u8; 4]> = faraday_keys::published::samples().to_vec();
+        let set = Box::leak(Box::new(faraday_kernel::PracticeSamples {
+            handouts: &[],
+            public: public.leak(),
+            nodes: &[],
+        }));
+        let view = TestView::demo().with_samples(set);
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let key = add_words(&mut state, &cx, 1);
+        let fx = give(
+            &mut state,
+            &cx,
+            2,
+            search(key, SearchDial::Passphrase, "bc1qq", 0),
+        );
+        assert!(fx.jobs.is_empty());
+        assert!(matches!(searched(&fx), Some((i, Searched::Practice)) if *i == id(2)));
+        let fx = give(
+            &mut state,
+            &cx,
+            3,
+            search(key, SearchDial::Account, "bc1qq", 0),
+        );
+        assert_eq!(fx.jobs.len(), 1);
+    }
+
+    /// Invariant: With two keys loaded, a search over the second finds that key's address, not the first's.
+    /// Regression: The account dial passed place 0 to the grind (or the passphrase dial the store's place), so a search over the second key answered the first key's find.
+    /// Owner: app
+    #[test]
+    fn a_search_over_the_second_key_finds_its_address() {
+        let view = TestView::device();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let first = add_words(&mut state, &cx, 1);
+        let fx = give(
+            &mut state,
+            &cx,
+            2,
+            Change::AddKey(AddKey {
+                key: KeyInput::Words(SecretText::of(OTHER_WORDS)),
+                passphrase: None,
+            }),
+        );
+        let Some((_, Done::Session(session::Done::AddKey(Ok(second))))) =
+            fx.dones.into_iter().next()
+        else {
+            panic!("the second key was refused");
+        };
+        let place = state.store.place(second).expect("held");
+        assert_eq!(place, 1);
+        fn engine_of(
+            state: &State,
+            cx: &Ctx<'_>,
+            at: usize,
+            dial: faraday_keys::Dial,
+        ) -> (u64, String) {
+            let f = state
+                .store
+                .keys()
+                .vanity_grind(cx.compute, at, dial, NATIVE, "bc1qq", 0, 100_000)
+                .and_then(|r| r.find)
+                .expect("a find");
+            (f.counter, f.address.as_str().to_string())
+        }
+        assert_ne!(
+            engine_of(&state, &cx, 0, faraday_keys::Dial::Account),
+            engine_of(&state, &cx, 1, faraday_keys::Dial::Account)
+        );
+        for (n, dial, at_dial) in [
+            (3, SearchDial::Account, faraday_keys::Dial::Account),
+            (5, SearchDial::Passphrase, faraday_keys::Dial::Passphrase),
+        ] {
+            let (counter, address) = engine_of(&state, &cx, 1, at_dial);
+            let fx = give(&mut state, &cx, n, search(second, dial, "bc1qq", 0));
+            let fx = finished(&mut state, &cx, fx);
+            let f = found(&fx, n);
+            assert_eq!((f.counter, f.address.as_str()), (counter, address.as_str()));
+        }
+        assert_ne!(first, second);
     }
 }

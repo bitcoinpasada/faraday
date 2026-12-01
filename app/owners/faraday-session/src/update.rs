@@ -239,6 +239,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             if went {
                 state.changed();
                 fx = fx.out(said(session::Changed::KeyGone(remove.0)));
+                fx = fx.and(crate::search::key_gone(state, remove.0));
             }
             fx
         }
@@ -250,6 +251,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             }
             for key in gone {
                 fx = fx.out(said(session::Changed::KeyGone(key)));
+                fx = fx.and(crate::search::key_gone(state, key));
             }
             fx
         }
@@ -398,7 +400,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         Change::StopKef(stop) => crate::kef::stop(state, id, stop),
         Change::KefTime(time) => crate::kef::time(state, id, time, cx),
         Change::Search(_) if state.moving() => crate::search::moving(state, id),
-        Change::Search(search) => crate::search::start(state, id, search),
+        Change::Search(search) => crate::search::start(state, id, search, cx.view.mode.practice),
         Change::StopSearch(stop) => crate::search::stop(state, id, stop),
         Change::WithPassphrase(with) => crate::passphrase::start(state, id, with),
         Change::MarkChecked(mark) => {
@@ -425,6 +427,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             // The move is returned after the answer, so the asker keeps its item first (R27).
             if let Some(mode) = mode {
                 state.move_answered();
+                fx = fx.and(crate::search::replaced(state));
                 fx = fx.out(Top::ModeMove(mode));
             }
             fx

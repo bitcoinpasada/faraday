@@ -37,9 +37,10 @@ pub enum Msg {
         ChangeId,
         Result<Vec<u8>, faraday_kernel::session::SealFailure>,
     ),
-    /// A vanity search's job ended: the change it answers and what it found.
+    /// A vanity search's slice ended: the change it answers and the counter the next slice starts
+    /// at, or what the search ended in.
     #[withheld]
-    Searched(ChangeId, faraday_kernel::session::Searched),
+    Searched(ChangeId, crate::search::Slice),
     /// The timed run ended: the change it answers and whether it ran to its end.
     #[withheld]
     KefTimed(ChangeId, bool),

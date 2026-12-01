@@ -627,8 +627,8 @@ pub enum SearchDial {
 }
 
 /// A vanity search over a loaded key (03 §7.3): the first address of the key made to begin with
-/// `prefix`, tried from `from` in the dial's own order, in rounds, until a find, the end of the
-/// counters, a [`StopSearch`], a newer search, a moving session or a lock. `main`'s vanity grind.
+/// `prefix`, tried from `from` in the dial's own order, a slice of rounds at a time, until a find, the end of the
+/// counters, a [`StopSearch`], a newer search, a moving session, the key's removal or a lock. `main`'s vanity grind.
 /// The prefix is as the feature checked it; a prefix no address can begin with ends as
 /// [`Searched::Exhausted`], as `main`'s did.
 pub struct Search {
@@ -640,13 +640,13 @@ pub struct Search {
     pub from: u64,
 }
 
-/// Stops the search out, if any: its job stops at the end of its round and its ask is answered
+/// Stops the search out, if any: its slice stops at the end of its round and its ask is answered
 /// [`Searched::Stopped`] at once, so a late find is dropped.
 pub struct StopSearch;
 
 /// What a search found. The suffix is a secret (the passphrase dial's) and wipes as it drops; it
 /// is moved to the asker and the owner keeps none.
-pub struct Found {
+pub struct SearchFound {
     /// Where the candidate sat in the dial's own order.
     pub counter: u64,
     /// The account the address was made at; 0 on the passphrase dial.
@@ -658,7 +658,7 @@ pub struct Found {
 
 /// What a [`Search`] answers.
 pub enum Searched {
-    Found(Found),
+    Found(SearchFound),
     /// Every counter was tried with no find (or the prefix cannot begin an address).
     Exhausted,
     /// The key is not loaded, or its words are not held (the passphrase dial turns them).
@@ -666,6 +666,8 @@ pub enum Searched {
     /// The passphrase dial over a key with a passphrase of its own: refused here, though `main`
     /// appended the suffix to it.
     Passphrased,
+    /// The passphrase dial in Practice: refused, as `main` refused it.
+    Practice,
     /// A moving session takes no search.
     Moving,
     /// Stopped by a stop, a newer search or a lock; a search stopped for a lock is answered so.
