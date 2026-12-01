@@ -155,7 +155,7 @@ mod tests {
 
     /// Invariant: With no flag the Demo opens at its own window size, with sticks in the home folder and Transfer not first.
     /// Regression: A default moves (the sticks folder, a flag on) and a person's first start differs from the documented one.
-    /// Owner: faraday-demo
+    /// Owner: root
     #[test]
     fn no_flag_gives_the_defaults() {
         let Ok(o) = args(&[]) else {
@@ -169,7 +169,7 @@ mod tests {
 
     /// Invariant: Each flag of the command line reaches the option it names.
     /// Regression: A flag is read into the wrong field or dropped, so the window opens at the wrong size or Transfer is not first.
-    /// Owner: faraday-demo
+    /// Owner: root
     #[test]
     fn the_flags_reach_their_options() {
         let Ok(o) = args(&[
@@ -205,7 +205,7 @@ mod tests {
 
     /// Invariant: A flag not understood is refused with its text and nothing opens.
     /// Regression: A bad value is taken as a default, so a typo in a size or a panel opens a window the person did not ask for.
-    /// Owner: faraday-demo
+    /// Owner: root
     #[test]
     fn a_bad_flag_is_refused_with_its_text() {
         for (bad, text) in [
