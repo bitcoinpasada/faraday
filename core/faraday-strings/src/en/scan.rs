@@ -292,6 +292,8 @@ macro_rules! words_scan {
     scan_title_xpub: "Scan Key {}'s xpub",
     /// A scanner's title: Restore's seeds card.
     scan_title_cosigner: "Scan a cosigner's key",
+    /// A scanner's title: a Krux encrypted code.
+    scan_title_krux: "Scan a Krux code",
     /// A scanner's title: Spend's Scan a copy, the Spend tab's Scan it and Scan the PSBT, Tools' Sign a transaction.
     scan_title_psbt: "Scan the PSBT",
     /// A scanner's title: Tools' Decode a transaction.

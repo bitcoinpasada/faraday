@@ -150,6 +150,7 @@ fn secrets_of(ask: ScanFor) -> Secrets {
         | ScanFor::Wallet
         | ScanFor::Cosigner
         | ScanFor::Xpub(_)
+        | ScanFor::Krux
         | ScanFor::Address => Secrets::Named,
         ScanFor::Message => Secrets::Message,
         ScanFor::Any => Secrets::Routed,

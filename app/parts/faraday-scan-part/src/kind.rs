@@ -225,6 +225,8 @@ pub fn asked(ask: ScanFor, kind: Kind) -> bool {
         // (`main`'s `scan_read::asked`).
         ScanFor::Xpub(_) => matches!(kind, Kind::AccountKey | Kind::Wallet),
         ScanFor::Cosigner => kind == Kind::AccountKey,
+        // A Krux scan answers a Krux encrypted code whole.
+        ScanFor::Krux => kind == Kind::Kef,
         ScanFor::Key => kind.route() != Route::Other,
         // Sweep takes a WIF and then its PSBT (`main`'s `sweep_scanned`).
         ScanFor::Sweep => matches!(kind, Kind::Wif | Kind::Psbt),

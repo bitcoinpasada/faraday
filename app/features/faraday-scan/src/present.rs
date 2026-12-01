@@ -29,6 +29,7 @@ fn title(ask: ScanFor) -> Text {
         ScanFor::Key => EN.scan_scan_a_seedqr,
         ScanFor::Sweep => EN.catalog_sweep_key,
         ScanFor::Cosigner => EN.scan_title_cosigner,
+        ScanFor::Krux => EN.scan_title_krux,
         ScanFor::Wallet => EN.scan_title_description,
         ScanFor::Address => EN.scan_title_address,
         ScanFor::Message => EN.message_scan_title,

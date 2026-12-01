@@ -613,6 +613,7 @@ fn a_key_slot_and_a_cosigner_take_less_than_a_wallet_scan() {
     assert!(!asked(ScanFor::Cosigner, Kind::Wallet));
     assert!(!asked(ScanFor::Cosigner, Kind::SplitSheets));
     assert!(asked(ScanFor::Wallet, Kind::SplitSheets));
+    assert!(asked(ScanFor::Krux, Kind::Kef) && !asked(ScanFor::Krux, Kind::Wallet));
     let mut s = State::new();
     assert_eq!(
         whole(feed(&mut s, ScanFor::Cosigner, XPUB)).kind(),
