@@ -268,9 +268,11 @@ impl Feature for Keys {
 /// A key typed on a page goes to the feature whose field that page holds.
 fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match page {
-        Page::Randomness => {
-            Keys::update(state, Msg::Randomness(faraday_randomness::Msg::Key(key)), cx)
-        }
+        Page::Randomness => Keys::update(
+            state,
+            Msg::Randomness(faraday_randomness::Msg::Key(key)),
+            cx,
+        ),
         Page::Entry => Keys::update(state, Msg::AddKey(faraday_add_key::Msg::Key(key)), cx),
         Page::Bip85 => Keys::update(
             state,

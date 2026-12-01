@@ -22,10 +22,13 @@ faraday-strings = { path = "../../../core/faraday-strings" }
 faraday-organisms = { path = "../../../kit/faraday-organisms" }
 faraday-templates = { path = "../../../kit/faraday-templates" }
 faraday-bip = { path = "../../../core/faraday-bip" }
+faraday-keys-area = { path = "../../composites/faraday-keys-area" }
 
 [dev-dependencies]
-faraday-keys-area = { path = "../../composites/faraday-keys-area" }
+faraday-tools-area = { path = "../../composites/faraday-tools-area" }
 faraday-wallets-area = { path = "../../composites/faraday-wallets-area" }
+faraday-bip85 = { path = "../../features/faraday-bip85" }
+faraday-vanity = { path = "../../features/faraday-vanity" }
 faraday-codex-shares = { path = "../../features/faraday-codex-shares" }
 faraday-totp = { path = "../../owners/faraday-totp" }
 faraday-vault-list = { path = "../../owners/faraday-vault-list" }

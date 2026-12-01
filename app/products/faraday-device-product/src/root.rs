@@ -139,8 +139,9 @@ impl Root for Device {
             // Typing on a page of the device app goes to the feature whose field it holds.
             // Tab and Shift-Tab stay with the focus ring; Enter goes only where the feature
             // uses it (Vanity's Start, Child keys' Next).
-            Input::Key(k) if device_page.is_some_and(|page| device_takes(page, k)) => device_page
-                .map(|page| Addr::App(Msg::Device(faraday_device::Msg::Key(page, *k)))),
+            Input::Key(k) if device_page.is_some_and(|page| device_takes(page, k)) => {
+                device_page.map(|page| Addr::App(Msg::Device(faraday_device::Msg::Key(page, *k))))
+            }
             _ => None,
         }
     }
@@ -250,6 +251,17 @@ fn warning_takes(top: Option<&FrameSheet>, input: &Input) -> bool {
         && matches!(input, Input::Key(_) | Input::Back | Input::Forward)
 }
 
+/// Whether a key typed on this page of the device app goes to its feature rather than the focus
+/// ring.
+fn device_takes(page: faraday_device::Page, key: &Key) -> bool {
+    use faraday_keys_area::Page as K;
+    match key {
+        Key::Char(_) | Key::Backspace | Key::Delete | Key::SelectAll => true,
+        Key::Enter => matches!(page, faraday_device::Page::Keys(K::Vanity | K::Bip85)),
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -341,19 +353,5 @@ mod tests {
                 ))
             ]
         ));
-    }
-}
-
-/// Whether a key typed on this page of the device app goes to its feature rather than the focus
-/// ring.
-fn device_takes(page: faraday_device::Page, key: &Key) -> bool {
-    use faraday_keys_area::Page as K;
-    match key {
-        Key::Char(_) | Key::Backspace | Key::Delete | Key::SelectAll => true,
-        Key::Enter => matches!(
-            page,
-            faraday_device::Page::Keys(K::Vanity | K::Bip85)
-        ),
-        _ => false,
     }
 }

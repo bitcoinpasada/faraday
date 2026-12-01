@@ -948,3 +948,113 @@ fn the_trust_fact_changes_the_sheet_of_a_held_pointer() {
     );
     assert_ne!(picture(&mut run), trusted);
 }
+
+type KeysPress = faraday_keys_area::Press;
+
+impl Run {
+    /// Lets the frames after the last input draw.
+    fn rest(&mut self) {
+        self.fixtures.advance(500);
+        self.settle();
+    }
+}
+
+fn keys_press(is: impl Fn(&KeysPress) -> bool) -> impl Fn(&Press) -> bool {
+    move |p| matches!(p, Press::App(AppPress::Device(faraday_device::Press::Keys(k))) if is(k))
+}
+
+/// The keys-area page a Tools tile opens, reached from Home's Tools place.
+fn open_keys_page(run: &mut Run, tool: faraday_kernel::Tool) {
+    run.touch(&Press::App(AppPress::Open(Page::Device(
+        faraday_device::Page::Home,
+    ))));
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Place(faraday_home::Place::Tools),
+    ))));
+    let tile = Press::App(AppPress::Device(faraday_device::Press::Tools(
+        faraday_tools_area::Press::Catalog(tool),
+    )));
+    run.scroll_to(&tile);
+    run.touch(&tile);
+}
+
+/// The test vault unlocked and everything its Load sheet offers loaded into the session.
+fn with_the_key_loaded() -> Run {
+    let mut run = at_vaults();
+    open_the_vault(&mut run);
+    run.typed("test vault");
+    run.touch_where(|p| {
+        matches!(
+            p,
+            Press::Vaults(faraday_vaults::Press::Unlock(
+                faraday_vault_unlock::Press::Unlock
+            ))
+        )
+    });
+    for n in 0..64 {
+        if run.draws_where(contents(|c| matches!(c, Contents::LoadTick(i) if *i == n))) {
+            run.touch_where(contents(|c| matches!(c, Contents::LoadTick(i) if *i == n)));
+        }
+    }
+    run.touch_where(contents(|c| matches!(c, Contents::LoadTicked)));
+    run
+}
+
+/// Invariant: A digit typed on Child keys' Index card reaches its index, so the page draws what was typed.
+/// Regression: The product routed no key to the device app's pages, so the index of Child keys could not be typed on the device.
+/// Owner: app
+#[test]
+fn a_digit_typed_on_child_keys_reaches_its_index() {
+    use faraday_bip85::Press as P;
+    use faraday_present::FlowPress;
+    let mut run = with_the_key_loaded();
+    open_keys_page(&mut run, faraday_kernel::Tool::Bip85);
+    run.touch_where(keys_press(|k| {
+        matches!(k, KeysPress::Bip85(FlowPress::Own(P::Pick(_))))
+    }));
+    run.touch_where(keys_press(|k| {
+        matches!(k, KeysPress::Bip85(FlowPress::Forward))
+    }));
+    run.touch_where(keys_press(|k| {
+        matches!(k, KeysPress::Bip85(FlowPress::Own(P::App(0))))
+    }));
+    run.touch_where(keys_press(|k| {
+        matches!(k, KeysPress::Bip85(FlowPress::Forward))
+    }));
+    run.rest();
+    let before = run.last.clone();
+    run.rest();
+    assert_eq!(run.last, before, "the page is still at rest");
+    run.input(Input::Key(faraday_port::event::Key::Char('7')));
+    run.rest();
+    assert_ne!(run.last, before);
+}
+
+/// Invariant: A character typed on Vanity's Characters card reaches its field, and Tab there still moves the focus ring.
+/// Regression: The product routed no key to the device app's pages, so Characters could not be typed; a route that took Tab too would leave the ring on Vanity unmoved.
+/// Owner: app
+#[test]
+fn a_character_typed_on_vanity_reaches_its_field_and_tab_moves_the_ring() {
+    use faraday_present::FlowPress;
+    use faraday_vanity::Press as P;
+    let mut run = with_the_key_loaded();
+    open_keys_page(&mut run, faraday_kernel::Tool::Vanity);
+    let tab = Input::Key(faraday_port::event::Key::Tab);
+    let before = run.last.clone();
+    run.input(tab);
+    assert_ne!(run.last, before, "Tab moves the focus ring");
+    run.touch_where(keys_press(|k| {
+        matches!(k, KeysPress::Vanity(FlowPress::Own(P::Key(_))))
+    }));
+    run.touch_where(keys_press(|k| {
+        matches!(k, KeysPress::Vanity(FlowPress::Own(P::Dial(_))))
+    }));
+    run.touch_where(keys_press(|k| {
+        matches!(k, KeysPress::Vanity(FlowPress::Own(P::Script(2))))
+    }));
+    run.rest();
+    let before = run.last.clone();
+    run.input(Input::Key(faraday_port::event::Key::Char('q')));
+    run.rest();
+    assert_ne!(run.last, before);
+}
