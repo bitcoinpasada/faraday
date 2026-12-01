@@ -555,5 +555,14 @@ fn spend_backup_out(out: faraday_spend_backup::Out) -> Route<Msg, Out> {
         S::Leave(ending) => Route::Up(Out::Leave(ending)),
         S::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::SpendBackup, gate))),
         S::Sample(sample) => Route::Up(Out::Sample(sample)),
+        // Not wired yet (the spec's Open line for `faraday-spend-backup`): the press does nothing.
+        S::Scan(_)
+        | S::Ask(_)
+        | S::UseFile(_)
+        | S::Rebuild
+        | S::UsePsbt(_)
+        | S::Remake(_)
+        | S::Checked(_)
+        | S::ShowWallet(_) => Route::Drop,
     }
 }
