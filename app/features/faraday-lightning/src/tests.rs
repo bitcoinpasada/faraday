@@ -395,8 +395,8 @@ fn core_lightning_words_in_another_language_are_refused_by_name() {
     });
 }
 
-/// Invariant: A loaded key whose words are Spanish gives its ldk-node key but no Core Lightning key: choosing it as Core Lightning's leaves the page on the sources with no node.
-/// Regression: A key of another language than English was read as Core Lightning's English words, or left a node of the key chosen before on show.
+/// Invariant: A loaded key whose words are Spanish gives its ldk-node key but no Core Lightning key: choosing it as Core Lightning's gives no node and says the words must be English.
+/// Regression: A key of another language than English was read as Core Lightning's English words, left a node of the key chosen before on show, or was refused with nothing said.
 /// Owner: app
 #[test]
 fn a_loaded_key_in_another_language_gives_no_core_lightning_node() {
@@ -417,7 +417,71 @@ fn a_loaded_key_in_another_language_gives_no_core_lightning_node() {
     assert!(flow.node().is_some());
     let _ = flow.own(LightningOwn::Pick(NodeSource::KeyCln(fp)), &cx);
     assert!(flow.node().is_none());
-    assert_eq!(flow.at(), LightningStep::Source);
+    assert_eq!(flow.at(), LightningStep::Node);
+    assert_eq!(
+        flow.error().map(|e| e.as_str().to_string()),
+        Some(faraday_strings::EN.lightning_hsm_not_english.to_string())
+    );
+}
+
+/// Invariant: Leaving the page or cancelling drops the node key, Core Lightning's typed words and the passphrase, and takes the private key off the screen; coming back asks the device check again before any private key is drawn.
+/// Regression: A Left or a Cancel kept the node, the words and the passphrase, and the next visit drew the private key at once.
+/// Owner: app
+#[test]
+fn leaving_or_cancelling_drops_the_node_and_the_words() {
+    with_key(TestView::device(), |cx, fp| {
+        for cancel in [false, true] {
+            let mut state = State {
+                page: Page::Lightning,
+                lightning: <LightningFlow as Feature>::start(&mut Carried::empty(), cx).0,
+                invoice: <InvoiceFlow as Feature>::start(&mut Carried::empty(), cx).0,
+            };
+            let own = |m| FlowMsg::Own(m);
+            let _ = route::<LightningFlow>(
+                &mut state.lightning,
+                own(LightningOwn::Pick(NodeSource::CoreLightning)),
+                cx,
+            );
+            let _ = route::<LightningFlow>(
+                &mut state.lightning,
+                own(LightningOwn::Words(faraday_text_field::Msg::Fill(
+                    faraday_text::secret::SecretText::of("abandon abandon"),
+                ))),
+                cx,
+            );
+            assert!(!state.lightning.inner().words().is_empty());
+            let _ = route::<LightningFlow>(
+                &mut state.lightning,
+                own(LightningOwn::Pick(NodeSource::Key(fp))),
+                cx,
+            );
+            let _ = route::<LightningFlow>(
+                &mut state.lightning,
+                own(LightningOwn::Cleared(Gate::app(SHOW_GATE))),
+                cx,
+            );
+            assert!(state.lightning.inner().shown());
+            if cancel {
+                let _ = route::<LightningFlow>(&mut state.lightning, FlowMsg::Cancel, cx);
+            } else {
+                let _ = <crate::Lightning as Feature>::notice(&mut state, &Notice::Left, cx);
+            }
+            let flow = state.lightning.inner();
+            assert!(flow.node().is_none());
+            assert!(!flow.shown());
+            assert!(flow.words().is_empty());
+            assert_eq!(state.holds(), faraday_kernel::Holds::NONE);
+            // Coming back and picking the key finds the node, and the key is not drawn
+            // until the device check clears it again.
+            let _ = route::<LightningFlow>(
+                &mut state.lightning,
+                own(LightningOwn::Pick(NodeSource::Key(fp))),
+                cx,
+            );
+            assert!(state.lightning.inner().node().is_some());
+            assert!(!state.lightning.inner().shown());
+        }
+    });
 }
 
 /// Invariant: A read of words that fails leaves no node line from the key chosen before it.
@@ -432,5 +496,22 @@ fn a_failed_read_clears_the_node_line() {
         let _ = flow.own(LightningOwn::Read, cx);
         assert!(flow.node().is_none());
         assert!(flow.error().is_some());
+    });
+}
+
+/// Invariant: Leaving the page drops the invoice's text and what was read of it, and the page opens on the empty field.
+/// Regression: A decoded invoice was still on the page after it was left and opened again.
+/// Owner: app
+#[test]
+fn leaving_the_invoice_page_starts_it_afresh() {
+    let coffee = published("cup of coffee");
+    with_cx(|cx| {
+        let mut flow = InvoiceFlow::new();
+        brought(&mut flow, &coffee, cx);
+        assert_eq!(flow.at(), InvoiceStep::Result);
+        let _ = flow.notice(&Notice::Left, cx);
+        assert_eq!(flow.at(), InvoiceStep::Input);
+        assert!(flow.read().is_none());
+        assert!(flow.field().is_empty());
     });
 }

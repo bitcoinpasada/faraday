@@ -65,7 +65,7 @@ impl From<Press> for Msg {
             Press::Keys(p) => Msg::Keys(p.into()),
             Press::Wallets(p) => Msg::Wallets(p.into()),
             Press::Signing(p) => Msg::Signing(p.into()),
-            Press::Checks(p) => match p {},
+            Press::Checks(p) => Msg::Checks(p.into()),
             Press::Tools(p) => Msg::Tools(p.into()),
             Press::Files(p) => match p {},
         }

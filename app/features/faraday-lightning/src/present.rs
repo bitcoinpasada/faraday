@@ -513,7 +513,6 @@ impl Worded for LightningRefusal {
             }
             LightningRefusal::NoNode => Line::Fixed(s.lightning_this_key),
             LightningRefusal::ThisKey => Line::Fixed(s.lightning_this_key),
-            LightningRefusal::NotEnglish => Line::Fixed(s.lightning_hsm_not_english),
         }
     }
 }
@@ -522,10 +521,9 @@ impl Refused for LightningRefusal {
     fn drawn(&self) -> faraday_kernel::Drawn {
         match self {
             LightningRefusal::Practice => faraday_kernel::Drawn::AsUsual,
-            LightningRefusal::Stick
-            | LightningRefusal::NoNode
-            | LightningRefusal::ThisKey
-            | LightningRefusal::NotEnglish => faraday_kernel::Drawn::Dimmed,
+            LightningRefusal::Stick | LightningRefusal::NoNode | LightningRefusal::ThisKey => {
+                faraday_kernel::Drawn::Dimmed
+            }
         }
     }
 }
