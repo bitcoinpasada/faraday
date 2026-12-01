@@ -664,7 +664,8 @@ On `Top::Lock(lock)` from a state of the scope, the phase becomes `Locking`, and
 4. **Wait.** (Not after a stop.) Until `Close`'s `Done` is read and every job of the scope has returned. Only what
    R16 lets through is delivered meanwhile.
 5. **Carry.** `Feature::carry` on the scope's top states and, always, on the settings owner, in the
-   fixed order (§7.4).
+   fixed order (§7.4). A lock that is the idle timer's (`Lock::idle`) is marked on `Carried` first
+   (`mark_idle`), so a part's carry can give up what only a person there would see done.
 6. **Wipe.** `AtLock::at_lock` on the scope's top states; in debug builds the runtime asserts
    every `holds()` is all false (A12).
 7. **Drop.** Every waiting reply of the scope is dropped (their contexts are `Public`); the memo
@@ -695,7 +696,7 @@ belongs to a screen the lock ends. Turned down: waiting for every running job to
 
 ```rust
 /// The kernel's (`lock` module): what one build of the scope leaves the next, by name.
-pub struct Carried { inbox: Files, outbox: Files, entries: Vec<(CarryName, Bytes)>, only_copy: bool }
+pub struct Carried { inbox: Files, outbox: Files, entries: Vec<(CarryName, Bytes)>, only_copy: bool, idle: bool }
 
 /// "<feature>.<entry>", a constant of the feature's crate. Compared by `name` alone.
 #[derive(Public, Copy)]
@@ -716,6 +717,10 @@ impl Carried {
     pub fn take_files(&mut self, from: FileBox) -> Files;
     /// Something carried has no other copy (§7.6). The session's crate only.
     pub fn mark_only_copy(&mut self);
+    /// The runtime's: this lock is the idle timer's (`Lock::idle`); a carry that kept a press a
+    /// person made to wait through the lock gives it up. Every constructor starts it false.
+    pub fn mark_idle(&mut self);
+    pub fn idle(&self) -> bool;
 }
 ```
 
