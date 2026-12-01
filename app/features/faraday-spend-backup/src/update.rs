@@ -7,7 +7,7 @@ use faraday_kernel::{
 };
 use faraday_text::secret::SecretText;
 
-use crate::around::{Around, Withheld, withheld};
+use crate::around::{Around, Withheld, strays, withheld};
 use crate::slots::{held_toward_quorum, slots};
 use crate::tab::{Came, Open, Page};
 use crate::{Ask, GuessWay, Out, Own, SpendBackup, Stepped, Why};
@@ -358,12 +358,24 @@ impl StepFlow for SpendBackup {
                 self.no_description_pressed();
                 fx
             }
-            Own::StrayPass(fp) => fx.out(Out::Ask(Ask::Passphrase(fp))),
+            // A stray seed of the described wallet is asked for (`main` drew nothing else).
+            Own::StrayPass(fp) if strays(self, &cx.view).contains(&fp) => {
+                fx.out(Out::Ask(Ask::Passphrase(fp)))
+            }
+            Own::StrayPass(_) => fx,
             Own::NoMoney => {
                 let stepped = self.no_money();
                 self.remake(stepped)
             }
-            Own::Passphrase(true) => fx.out(Out::Ask(Ask::GuessPassphrase)),
+            Own::Passphrase(true) => {
+                // Asked only while the guess asks (`main`'s `spend_backup_words_key`).
+                let standing = self.around(&cx.view).standing();
+                if self.guess(standing).is_some_and(|g| g.asking()) {
+                    fx.out(Out::Ask(Ask::GuessPassphrase))
+                } else {
+                    fx
+                }
+            }
             Own::Passphrase(false) => {
                 let stepped = self.passphrase_no();
                 self.remake(stepped)
@@ -455,7 +467,9 @@ impl StepFlow for SpendBackup {
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
         match m {
-            Own::TypeWords if !view.facts.may_load_keys() => Some(Refusal::KeysMayNotLoad),
+            Own::TypeWords | Own::StrayPass(_) if !view.facts.may_load_keys() => {
+                Some(Refusal::KeysMayNotLoad)
+            }
             Own::Stick => stick_refusal(view),
             Own::Begin { .. }
             | Own::Scan
