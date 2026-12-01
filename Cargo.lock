@@ -915,6 +915,7 @@ dependencies = [
  "faraday-add-key",
  "faraday-app-test",
  "faraday-checks-area",
+ "faraday-decode",
  "faraday-devices",
  "faraday-files-area",
  "faraday-forms",

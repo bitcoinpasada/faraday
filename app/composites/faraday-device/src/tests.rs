@@ -218,3 +218,214 @@ fn a_kept_backup_that_does_not_read_is_named_at_the_device_start() {
     let (_, fx) = Device::start(&mut Carried::empty(), &cx);
     assert!(seen(fx).notes.is_empty());
 }
+
+/// Whether Decode's field is open on the signing page the composite presents, and what it holds.
+fn decode_field(view: &TestView, state: &State) -> Option<String> {
+    view.showing(|v, s| {
+        match crate::body(
+            state,
+            crate::Page::Signing(faraday_signing_area::Page::Decode),
+            v,
+            s,
+        ) {
+            crate::Body::Signing(faraday_signing_area::Body::Decode(
+                faraday_decode::Model::Landing(l),
+            )) => l.typed.map(|t| t.text.to_owned()),
+            _ => None,
+        }
+    })
+}
+
+fn decode_press(press: faraday_decode::Press) -> Msg {
+    Msg::Signing(faraday_signing_area::Msg::Decode(press.into()))
+}
+
+/// Invariant: A message for the signing area reaches Decode through the device composite, and the page the composite presents shows it; a lock wipes what Decode holds.
+/// Regression: The device composite's signing arm was a `todo!()`, so any message for the signing area panicked and its pages could not be opened.
+/// Owner: app
+#[test]
+fn a_signing_message_reaches_decode_and_a_lock_wipes_it() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Device::start(&mut Carried::empty(), &cx).0;
+    assert_eq!(decode_field(&view, &state), None);
+    let _ = settle(&mut state, decode_press(faraday_decode::Press::TypeIt), &cx);
+    let typed = SecretText::of("0100");
+    let _ = settle(
+        &mut state,
+        Msg::Signing(faraday_signing_area::Msg::Decode(
+            faraday_decode::Msg::Pasted(typed),
+        )),
+        &cx,
+    );
+    assert_eq!(decode_field(&view, &state).as_deref(), Some("0100"));
+    state.at_lock();
+    assert_eq!(decode_field(&view, &state), None);
+}
+
+/// Invariant: A page of the signing area left drops what Decode held: the device composite's notice reaches the area.
+/// Regression: The device composite's notice skipped the signing area, so a transaction typed on Decode stayed held after its page was left.
+/// Owner: app
+#[test]
+fn leaving_a_signing_page_drops_what_decode_held() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Device::start(&mut Carried::empty(), &cx).0;
+    let _ = settle(&mut state, decode_press(faraday_decode::Press::TypeIt), &cx);
+    assert_eq!(decode_field(&view, &state), Some(String::new()));
+    let _ = seen(Device::notice(
+        &mut state,
+        &faraday_kernel::Notice::Left,
+        &cx,
+    ));
+    assert_eq!(decode_field(&view, &state), None);
+}
+
+/// Invariant: Decode's scan goes through the device composite to the scan feature and what it read comes back to the signing area once, its transaction taken apart; an answer nobody asked for is dropped.
+/// Regression: The device composite recorded no asker for the signing area, so a scanned transaction was dropped or went to another area.
+/// Owner: app
+#[test]
+fn a_scan_the_signing_area_asked_is_answered_to_it_once() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = Device::start(&mut Carried::empty(), &cx).0;
+    let shown = |state: &State| {
+        view.showing(|v, s| {
+            matches!(
+                crate::body(
+                    state,
+                    crate::Page::Signing(faraday_signing_area::Page::Decode),
+                    v,
+                    s
+                ),
+                crate::Body::Signing(faraday_signing_area::Body::Decode(
+                    faraday_decode::Model::Apart(_)
+                ))
+            )
+        })
+    };
+    let tx = "0100000001c997a5e56e104102fa209c6a852dd90660a20b2d9c352423edce25857fcd3704000000004847304402204e45e16932b8af514961a1d3a1a25fdf3f4f7732e9d624c6c61548ab5fb8cd410220181522ec8eca07de4860a4acdd12909d831cc56cbbac4622082221a8768d1d0901ffffffff0200ca9a3b00000000434104ae1a62fe09c5f51b13905f07f06b99a2f7159b2225f374cd378d71302fa28414e7aab37397f554a7df5f142c21c1b7303b8a0626f1baded5c72a704f7e6cd84cac00286bee0000000043410411db93e1dcdb8a016b49840f8c53bc1eb68a382e97b1482ecad7b148a6909a5cb2e0eaddfb84ccf9744464f82e160bfa9b8b64f9d4c03f999b8643f656b412a3ac00000000";
+    let _ = settle(&mut state, Msg::Scanned(SecretText::of(tx)), &cx);
+    assert!(!shown(&state));
+    let _ = settle(&mut state, decode_press(faraday_decode::Press::Scan), &cx);
+    let _ = settle(&mut state, Msg::Scanned(SecretText::of(tx)), &cx);
+    assert!(shown(&state));
+    let _ = settle(&mut state, decode_press(faraday_decode::Press::Back), &cx);
+    let _ = settle(&mut state, Msg::Scanned(SecretText::of(tx)), &cx);
+    assert!(!shown(&state));
+}
+
+/// Invariant: What the signing area asks of the composite is lifted as the keys area's is: its page opens as the device's own page and its ending goes up.
+/// Regression: The signing area's `Out::Open` was lost or opened a page of another area, so a Decode result's Back left the person on the wrong page.
+/// Owner: app
+#[test]
+fn the_signing_areas_page_and_ending_go_up() {
+    use crate::update::signing_out;
+    use faraday_kernel::{Ending, Route};
+    use faraday_signing_area::{Out as S, Page as P};
+    assert!(matches!(
+        signing_out(S::Open(P::NonceCheck)),
+        Route::Up(Out::Open(crate::Page::Signing(P::NonceCheck)))
+    ));
+    assert!(matches!(
+        signing_out(S::Leave(Ending::Left)),
+        Route::Up(Out::Leave(Ending::Left))
+    ));
+}
+
+/// Invariant: What the tools area asks of the composite is lifted as the keys area's is: its page opens as the device's own page, its ending and sample go up, and a scan it asks is recorded for the tools area before it goes to the scan feature.
+/// Regression: The tools area's `Out` arms were left out, so a Tools page that opened a tool, asked for a sample or for a scan did nothing, or its scan's answer went to another area.
+/// Owner: app
+#[test]
+fn the_tools_areas_page_sample_and_scan_go_up() {
+    use crate::update::tools_out;
+    use faraday_kernel::{Ending, Route, SampleAsk, ScanFor};
+    use faraday_tools_area::{Out as T, Page as P};
+    assert!(matches!(
+        tools_out(T::Open(P::Lightning)),
+        Route::Up(Out::Open(crate::Page::Tools(P::Lightning)))
+    ));
+    assert!(matches!(
+        tools_out(T::Leave(Ending::Left)),
+        Route::Up(Out::Leave(Ending::Left))
+    ));
+    assert!(matches!(
+        tools_out(T::Sample(SampleAsk::Spend)),
+        Route::Up(Out::Sample(SampleAsk::Spend))
+    ));
+    assert!(matches!(
+        tools_out(T::Scan(ScanFor::Psbt)),
+        Route::To(Msg::AreaAsked(
+            crate::Area::Tools,
+            crate::Ask::Scan(ScanFor::Psbt)
+        ))
+    ));
+}
+
+/// Invariant: A tool another area holds, asked for from Tools or Check, opens that area's page, and a tool with no page of its own opens nothing.
+/// Regression: The `Go` of a tool was dropped or sent to a wrong area, so a tile of the Tools catalog or a Check row that belongs to another area did nothing or opened another page.
+/// Owner: app
+#[test]
+fn a_tool_another_area_holds_opens_its_page() {
+    use crate::update::{checks_out, tools_out};
+    use faraday_kernel::{Route, Tool};
+    assert!(matches!(
+        tools_out(faraday_tools_area::Out::Go(Tool::Decode)),
+        Route::Up(Out::Open(crate::Page::Signing(
+            faraday_signing_area::Page::Decode
+        )))
+    ));
+    assert!(matches!(
+        checks_out(faraday_checks_area::Out::Go(Tool::CreateWallet)),
+        Route::Up(Out::Open(crate::Page::Wallets(
+            faraday_wallets_area::Page::Create
+        )))
+    ));
+    assert!(matches!(
+        tools_out(faraday_tools_area::Out::Go(Tool::Scan)),
+        Route::Drop
+    ));
+}
+
+/// Invariant: What the files area asks of the composite goes to the device check or the scan feature, recorded for the files area: its reveal is asked of the device check and no other area's answer is taken for it.
+/// Regression: The files area's `Out` arms were left out, so a Files page that asked for a reveal or a scan did nothing, or its ask was recorded for another area.
+/// Owner: app
+#[test]
+fn the_files_areas_asks_are_recorded_for_it() {
+    use crate::update::files_out;
+    use faraday_files_area::Out as F;
+    use faraday_kernel::{Gate, Route, ScanFor};
+    assert!(matches!(
+        files_out(F::Scan(ScanFor::Psbt)),
+        Route::To(Msg::AreaAsked(
+            crate::Area::Files,
+            crate::Ask::Scan(ScanFor::Psbt)
+        ))
+    ));
+    let gate = Gate::app(1);
+    assert!(matches!(
+        files_out(F::Reveal(gate)),
+        Route::To(Msg::AreaAsked(crate::Area::Files, crate::Ask::Reveal(g))) if g == gate
+    ));
+}
+
+/// Invariant: What the checks area asks of the composite is lifted as the keys area's is: its page opens as the device's own page, and a scan it asks is recorded for the checks area before it goes to the scan feature.
+/// Regression: The checks area's `Out` arms were left out, so a Check page that opened another page or asked for a scan did nothing, or its scan's answer went to another area.
+/// Owner: app
+#[test]
+fn the_checks_areas_page_and_scan_go_up() {
+    use crate::update::checks_out;
+    use faraday_checks_area::{Out as C, Page as P};
+    use faraday_kernel::{Route, ScanFor};
+    assert!(matches!(
+        checks_out(C::Open(P::SeedCheck)),
+        Route::Up(Out::Open(crate::Page::Checks(P::SeedCheck)))
+    ));
+    assert!(matches!(
+        checks_out(C::Scan(ScanFor::Psbt)),
+        Route::To(Msg::AreaAsked(
+            crate::Area::Checks,
+            crate::Ask::Scan(ScanFor::Psbt)
+        ))
+    ));
+}

@@ -5,6 +5,7 @@ use faraday_present::Present;
 
 use faraday_devices::Devices;
 
+use crate::state::built;
 use crate::{Body, Over, Page, Press, Refusal, State};
 
 impl Worded for Refusal {
@@ -13,6 +14,9 @@ impl Worded for Refusal {
             Refusal::Devices(r) => r.words(show),
             Refusal::Keys(r) => r.words(show),
             Refusal::Wallets(r) => r.words(show),
+            Refusal::Signing(r) => r.words(show),
+            Refusal::Tools(r) => r.words(show),
+            Refusal::Checks(r) => r.words(show),
         }
     }
 }
@@ -35,8 +39,14 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
             view,
             show,
         ))),
-        // The other areas' pages are not built.
-        Page::Signing(_) | Page::Checks(_) | Page::Tools(_) | Page::Files(_) => todo!(),
+        Page::Signing(page) => {
+            Body::Signing(faraday_signing_area::body(&state.signing, page, view, show))
+        }
+        Page::Checks(page) => {
+            Body::Checks(faraday_checks_area::body(&state.checks, page, view, show))
+        }
+        Page::Tools(page) => Body::Tools(faraday_tools_area::body(&state.tools, page, view, show)),
+        Page::Files(page) => Body::Files(faraday_files_area::body(&state.files, page, view, show)),
     }
 }
 
@@ -59,7 +69,29 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
     let wallets = faraday_wallets_area::over(&state.wallets, view, show)
         .into_iter()
         .map(|(anchor, over)| (anchor, Over::Wallets(over)));
-    keys.chain(wallets).collect()
+    let signing = faraday_signing_area::over(&state.signing, view, show)
+        .into_iter()
+        .map(|(anchor, over)| (anchor, Over::Signing(over)));
+    // An area that is not built draws nothing over the page.
+    let checks = built::CHECKS
+        .then(|| faraday_checks_area::over(&state.checks, view, show))
+        .into_iter()
+        .flatten()
+        .map(|(anchor, over)| (anchor, Over::Checks(over)));
+    let tools = faraday_tools_area::over(&state.tools, view, show)
+        .into_iter()
+        .map(|(anchor, over)| (anchor, Over::Tools(over)));
+    let files = built::FILES
+        .then(|| faraday_files_area::over(&state.files, view, show))
+        .into_iter()
+        .flatten()
+        .map(|(anchor, over)| (anchor, Over::Files(over)));
+    keys.chain(wallets)
+        .chain(signing)
+        .chain(checks)
+        .chain(tools)
+        .chain(files)
+        .collect()
 }
 
 /// The page's anchor: the motion store's scope and the page turn's.
@@ -69,7 +101,69 @@ pub fn anchor(page: Page) -> Anchor {
         Page::Home => faraday_home::ANCHORS[0],
         Page::Keys(page) => faraday_keys_area::anchor(page),
         Page::Wallets(page) => faraday_wallets_area::anchor(page),
-        // The other areas' pages are not built.
-        Page::Signing(_) | Page::Checks(_) | Page::Tools(_) | Page::Files(_) => todo!(),
+        Page::Signing(page) => signing_anchor(page),
+        Page::Checks(page) => checks_anchor(page),
+        Page::Tools(page) => tools_anchor(page),
+        Page::Files(page) => files_anchor(page),
+    }
+}
+
+/// The files area names no anchor of its own yet, as the signing area's.
+fn files_anchor(page: faraday_files_area::Page) -> Anchor {
+    use faraday_files_area::Page as P;
+    let n = match page {
+        P::Files => 0,
+    };
+    Anchor {
+        scope: "device.Files",
+        n,
+    }
+}
+
+/// The tools area names no anchor of its own yet, as the signing area's.
+fn tools_anchor(page: faraday_tools_area::Page) -> Anchor {
+    use faraday_tools_area::Page as P;
+    let n = match page {
+        P::Catalog => 0,
+        P::Tools => 1,
+        P::Lightning => 2,
+        P::Invoice => 3,
+        P::OtsCheck => 4,
+    };
+    Anchor {
+        scope: "device.Tools",
+        n,
+    }
+}
+
+/// The checks area names no anchor of its own yet, as the signing area's.
+fn checks_anchor(page: faraday_checks_area::Page) -> Anchor {
+    use faraday_checks_area::Page as P;
+    let n = match page {
+        P::Check => 0,
+        P::SeedCheck => 1,
+        P::MultisigCheck => 2,
+    };
+    Anchor {
+        scope: "device.Checks",
+        n,
+    }
+}
+
+/// The signing area names no anchor of its own yet (its `ANCHORS` is empty and it has no
+/// `anchor`), so the composite names one per page.
+fn signing_anchor(page: faraday_signing_area::Page) -> Anchor {
+    use faraday_signing_area::Page as P;
+    let n = match page {
+        P::Spend => 0,
+        P::Decode => 1,
+        P::NonceCheck => 2,
+        P::SignerCheck => 3,
+        P::Message => 4,
+        P::CheckMessage => 5,
+    };
+    Anchor {
+        scope: "device.Signing",
+        n,
     }
 }
