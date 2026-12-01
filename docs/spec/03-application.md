@@ -1273,7 +1273,7 @@ update out of it. Turned down: `main`'s call in the press's own update with the 
 which A35 now refuses (`Keys::sign_message`), since a feature would sign past the session's
 refusals.
 
-**Open:** built: the refusal to sign the same transaction again with other amounts (`Sign` reads §7.7's `Amounts`). Not built: the note after the answer, which is Spend's.
+**Open:** built: the refusal to sign the same transaction again with other amounts (`Sign` reads §7.7's `Amounts`). The note after the answer is Spend's, built.
 
 ### 7.5 The nonce history
 
@@ -1569,8 +1569,8 @@ at a sealing `Close` and at a vault's own Lock (`faraday-vault-seal` `amounts`, 
 `signed`), read where the owner keeps what Unlock opened and followed at `Settings(Choices)`, with what waits carried across a lock, and the refusal itself: the session's `Sign` calls `view.vaults.amounts().refused(&tx_hash,
 &stated)` after `BackupFirst` and `NoRandomness` and before `NoSigningKey`, and answers `SignRefusal::OtherAmounts` (string
 `sign_here_this_transaction`) on `Some`; the hash is the SHA-256 of the unsigned transaction and
-`stated` the amounts of the inputs, only when every input states one (`main`'s `memory::stated`). Not built:
-Spend's `NoteAmounts` with the same two after `Sign`'s answer. The Settings page's count
+`stated` the amounts of the inputs, only when every input states one (`main`'s `memory::stated`; the kernel's `SignedAmounts::stated`,
+which Spend's `NoteAmounts` after `Sign`'s answer uses too). The Settings page's count
 reads `remembered()` when that page is built.
 
 ## 8. Worker answers
