@@ -160,3 +160,20 @@ fn an_answer_under_another_ticket_is_dropped() {
     assert!(s.pending.is_some());
     assert!(!s.open().is_some_and(|o| o.round_held()));
 }
+
+/// Invariant: A miniscript wallet whose only way to spend needs two seeds asks for two signatures, not one.
+/// Regression: `needed` returns 1 for a miniscript wallet, so a spend counts as signed with one of two required seeds.
+/// Owner: app
+#[test]
+fn a_miniscript_wallet_needs_the_seeds_of_its_fewest_way() {
+    let tv = TestView::device();
+    let cx = tv.ctx();
+    let kits = kits();
+    let inheritance = kits.iter().find(|k| k.id == "inheritance").expect("the kit");
+    let both = inheritance.descriptor.replacen("or_d(pk(", "and_v(v:pk(", 1);
+    let policy = faraday_bip::policy::WalletPolicy::parse_any(cx.compute, &both).expect("parses");
+    assert_eq!(crate::needed(&policy), 2);
+    let policy = faraday_bip::policy::WalletPolicy::parse_any(cx.compute, &inheritance.descriptor)
+        .expect("parses");
+    assert_eq!(crate::needed(&policy), 1);
+}

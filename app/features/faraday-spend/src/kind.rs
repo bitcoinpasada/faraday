@@ -1,8 +1,9 @@
 //! What kind of wallet a spend is from, which decides its steps (`main`'s `wallet::Kind`, `step`
 //! and `Kind::steps`), and how many signatures it needs.
 
-use faraday_bip::keys::ScriptType;
-use faraday_bip::policy::{Template, WalletPolicy, Wrapper};
+use faraday_bip::keys::{Fingerprint, ScriptType};
+use faraday_bip::policy::{KeyPath, Template, WalletPolicy, Wrapper};
+use faraday_bip::spend::Lock;
 use faraday_kernel::Public;
 
 /// The flow's steps, in the order they may appear. `main`'s `wallet::step` numbers.
@@ -137,21 +138,58 @@ impl Kind {
     }
 }
 
-/// How many signatures a spend from `policy` needs (`main`'s `needed`, the quorum's `m`): the
-/// stated quorum where the script has one, every participant of a MuSig2 wallet, one otherwise.
+/// How many seeds a spend from `policy` needs (`main`'s `Session::quorum`, `spend_ways`): the
+/// quorum the script states; every seed for a MuSig2 wallet; else the fewest seeds of any way to
+/// spend, read from the spend paths. A wallet whose ways cannot be worked out needs every seed,
+/// never one.
 #[must_use]
 pub fn needed(policy: &WalletPolicy) -> usize {
-    if let Some((m, _)) = policy
-        .quorum()
-        .or_else(|| policy.tapscript_quorum())
-        .or_else(|| policy.leaf_quorum())
-    {
+    if let Some((m, _)) = stated_quorum(policy) {
         return m;
     }
-    match policy.template() {
-        Template::MuSig => policy.keys().len().max(1),
-        _ => 1,
+    let keys = policy.keys();
+    let mut fps: Vec<Fingerprint> = Vec::new();
+    for f in keys.iter().filter_map(|k| k.fingerprint()) {
+        if !fps.contains(&f) {
+            fps.push(f);
+        }
     }
+    let all = fps.len().max(1);
+    if fps.len() <= 1 {
+        return 1;
+    }
+    if matches!(policy.template(), Template::MuSig) {
+        return all;
+    }
+    // Each way as the seeds it needs; a way through a key with no seed of its own, or past 64
+    // seeds, cannot be met by seeds, and no seed supplies a hash's preimage.
+    let fewest = policy
+        .spend_paths()
+        .iter()
+        .filter(|p| !p.keys.is_empty() && !p.locks.contains(&Lock::Preimage))
+        .filter_map(|p| {
+            p.keys.iter().try_fold(0u64, |mask, &k| {
+                let fp = keys.get(k)?.fingerprint()?;
+                let i = fps.iter().position(|&f| f == fp)?;
+                (i < 64).then_some(mask | 1 << i)
+            })
+        })
+        .map(|mask| mask.count_ones() as usize)
+        .min();
+    fewest.unwrap_or(all)
+}
+
+/// The quorum the script states: `main`'s `Session::stated_quorum`. A leaf's quorum counts only
+/// where another key holds the key path.
+fn stated_quorum(policy: &WalletPolicy) -> Option<(usize, usize)> {
+    policy
+        .quorum()
+        .or_else(|| policy.tapscript_quorum())
+        .or_else(|| {
+            matches!(policy.key_path(), Some(KeyPath::Other(_)))
+                .then(|| policy.leaf_quorum())
+                .flatten()
+        })
 }
 
 /// Whether a pass over this transaction may open a MuSig2 round, which draws secret nonces: any
