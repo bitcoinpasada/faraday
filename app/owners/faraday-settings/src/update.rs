@@ -368,6 +368,16 @@ mod tests {
         ))
     }
 
+    /// Invariant: The settings the other features read carry the running Faraday's version, from the crate's `VERSION`, whatever the settings file or the carry held.
+    /// Regression: The version was left empty or taken from the file, so a feature that compares a release with the running Faraday (Secure Boot signing) judged against nothing.
+    /// Owner: app
+    #[test]
+    fn the_settings_carry_the_running_version() {
+        let state = started();
+        let settings: &faraday_kernel::settings::Settings = core::borrow::Borrow::borrow(&state);
+        assert_eq!(settings.version, crate::VERSION);
+    }
+
     /// Invariant: A choice another feature gives is answered once, and the settings say they changed only when it changed them.
     /// Regression: A choice is answered twice, never, or announced as a change when it was already the setting or not offered.
     /// Owner: app

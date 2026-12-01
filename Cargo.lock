@@ -1864,6 +1864,7 @@ dependencies = [
  "faraday-sb",
  "faraday-strings",
  "faraday-templates",
+ "faraday-testkit",
  "faraday-vault",
 ]
 
@@ -1944,7 +1945,7 @@ dependencies = [
 
 [[package]]
 name = "faraday-settings"
-version = "0.0.0"
+version = "0.2.0"
 dependencies = [
  "faraday-app-test",
  "faraday-kernel",

@@ -862,6 +862,7 @@ pub mod settings {
         pub rotation: port::Orientation,  // where the display offers it (port::Display)
         pub seal_amounts: bool,           // Remembered: amounts kept with a seal
         pub nonce_history: bool,          // Remembered: the nonce check's history
+        pub version: &'static str,        // not a choice: the running Faraday's version, set by the owner from its source
     }
     impl Settings { pub fn edits(&self) -> Edits; }
     /// The kernel's own appearance values; the runtime maps them to the kit's `Theme` and

@@ -36,6 +36,12 @@ pub struct Settings {
     pub seal_amounts: bool,
     /// Remembered: the nonce check's history.
     pub nonce_history: bool,
+    /// The running Faraday's version: the settings owner sets it from its `VERSION` (its own
+    /// crate's version, which is the product's: `main`'s 0.2.0, the one other crates do not
+    /// carry) when it starts; it is not what About shows when a build ID is set. Not a choice, and the file
+    /// never holds it. Empty only in a `Settings` no owner has made (the first-start values
+    /// below). Empty or `0.0.0` is no version a release can be compared with.
+    pub version: &'static str,
 }
 
 /// 05 §4.1: the values of a first start, which the settings owner starts from and the runtime
@@ -61,6 +67,7 @@ impl Default for Settings {
             rotation: Orientation::Landscape,
             seal_amounts: true,
             nonce_history: false,
+            version: "",
         }
     }
 }

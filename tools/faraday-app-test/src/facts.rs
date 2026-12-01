@@ -26,6 +26,7 @@ pub(crate) fn settings() -> shared::Settings {
         rotation: Orientation::Landscape,
         seal_amounts: false,
         nonce_history: false,
+        version: "",
     }
 }
 

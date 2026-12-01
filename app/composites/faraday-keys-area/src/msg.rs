@@ -56,7 +56,7 @@ impl From<Press> for Msg {
             Press::Bip85(p) => Msg::Bip85(p.into()),
             Press::Convert(p) => Msg::Convert(p.into()),
             Press::Vanity(p) => Msg::Vanity(p.into()),
-            Press::SecureBoot(p) => match p {},
+            Press::SecureBoot(p) => Msg::SecureBoot(p.into()),
         }
     }
 }

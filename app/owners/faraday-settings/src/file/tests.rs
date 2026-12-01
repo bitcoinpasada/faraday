@@ -210,6 +210,7 @@ fn the_files_text_reads_back_and_writes_only_what_was_chosen() {
         zone_min: Some(-210),
         seal_amounts: false,
         nonce_history: true,
+        version: "",
         offset_secs: 90,
         checked: true,
     };
