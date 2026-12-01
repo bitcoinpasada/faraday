@@ -151,18 +151,30 @@ fn field(state: &mut State, m: FieldMsg, cx: &Ctx<'_>) -> Fx {
             let typed = SecretText::of(state.field().secret().as_str());
             checked(state, cx, typed.as_str())
         }
-        Last::Escape => {
-            back_to_list(state);
-            Effects::none()
-        }
+        Last::Escape => back_to_list(state),
         _ => Effects::none(),
     }
 }
 
-fn back_to_list(state: &mut State) {
+/// Back to the list: the row's look is paused where it is (what it went through is kept as looked,
+/// and Look further on the reopened row goes on from there), and a chunk it had asked for is
+/// dropped, so that no chunk reaches the row opened next.
+fn back_to_list(state: &mut State) -> Fx {
+    if state.list().and_then(|l| l.shown).is_none() {
+        return Effects::none();
+    }
+    let mut fx = Effects::none();
+    if let Some(look) = active(state)
+        && look.running()
+    {
+        look.stop();
+        fx = fx.stop(LOOK);
+    }
+    state.look_ask().forget();
     if let Some(l) = state.list_mut() {
         l.shown = None;
     }
+    fx
 }
 
 /// Costs what the secret check and an address check cost. The text in the field or pasted,
@@ -234,10 +246,7 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
             }
             Effects::none()
         }
-        Press::Back => {
-            back_to_list(state);
-            Effects::none()
-        }
+        Press::Back => back_to_list(state),
         Press::LookTo(i) => look_to(state, cx, i),
         Press::Stop => {
             if let Some(look) = active(state) {

@@ -417,3 +417,40 @@ fn a_key_account_is_worded_as_the_keys_and_waiting_files_are_drawn() {
     let (presses, _) = drawn(&view, &State::new());
     assert!(presses.contains(&Press::File(text)));
 }
+
+fn row_look(state: &State, i: usize) -> &crate::look::Look {
+    match &state.list().unwrap().rows[i].outcome {
+        Outcome::Checked(look) => look,
+        Outcome::Unread(_) => panic!("row {i} is not a check"),
+    }
+}
+
+/// Invariant: A row's look is its own: Back pauses it, a chunk asked for by one row never moves another row, and a row reopened looks further from where it stopped.
+/// Regression: A chunk of row B's look, answered after Back and with row A open, moved A on to B's place and could say Found for B's address.
+/// Owner: app
+#[test]
+fn a_rows_look_is_its_own_after_back() {
+    let (view, a, _) = with_files(view());
+    let first = address(&view, false, 5_000);
+    let second = address(&view, true, 6_000);
+    let mut state = State::new();
+    taking(&mut state, &view, a, format!("{first}\n{second}\n").into_bytes());
+    let _ = press(&mut state, &view, Press::Row(0));
+    let mut fx = press(&mut state, &view, Press::LookTo(1));
+    let _ = run(fx.jobs.pop().unwrap());
+    let back = press(&mut state, &view, Press::Back);
+    assert_eq!(back.stops, [LOOK]);
+    assert!(!row_look(&state, 0).running());
+    let _ = press(&mut state, &view, Press::Row(1));
+    let mut fx = press(&mut state, &view, Press::LookTo(1));
+    let late = run(fx.jobs.pop().unwrap());
+    let _ = press(&mut state, &view, Press::Back);
+    let _ = press(&mut state, &view, Press::Row(0));
+    let before = row_look(&state, 0).looked();
+    let after = deliver(&mut state, &view, late);
+    assert!(after.jobs.is_empty());
+    assert!(row_look(&state, 0).found().is_none());
+    assert_eq!(row_look(&state, 0).looked(), before);
+    assert_eq!(row_look(&state, 0).progress(), None);
+    assert_eq!(press(&mut state, &view, Press::LookTo(1)).jobs.len(), 1);
+}
