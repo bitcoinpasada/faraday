@@ -2290,6 +2290,8 @@ name = "faraday-strip"
 version = "0.0.0"
 dependencies = [
  "faraday-app-test",
+ "faraday-bip",
+ "faraday-forms",
  "faraday-intake",
  "faraday-kernel",
  "faraday-keys",

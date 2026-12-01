@@ -1,20 +1,292 @@
-use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_present::Present;
+use faraday_kernel::{Line, Refused, SelfTest, Show, View, Worded};
+use faraday_organisms::content::{Block, Content};
+use faraday_organisms::sheet::{Head, HeadTone, SheetModel};
+use faraday_organisms::{
+    BusyModel, ButtonModel, ButtonsModel, CautionModel, CautionSize, Icon, Offered, RowModel,
+    Shown, Style,
+};
+use faraday_organisms_online::PREVIEW_SIZES;
+use faraday_organisms_online::strip::StripModel;
+use faraday_port::Text;
+use faraday_port::values::Medium;
+use faraday_present::{Present, offer};
+use faraday_samples::SAMPLES;
+use faraday_samples::types::PASSPHRASE;
+use faraday_strings::Strings;
 
-use crate::{Model, Refusal, State, Strip};
+use crate::labels::{key_kind, key_name, wallet_kind, wallet_name};
+use crate::rows::{on, tickable};
+use crate::state::Row;
+use crate::{LOAD, Menu, Model, Msg, Pick, Press, Refusal, SAMPLES_SHEET, State, Strip};
+
+/// The medium mid-sentence: "stick".
+fn noun(s: &Strings, card: bool) -> &'static str {
+    if card {
+        s.medium_card_or_stick_inline
+    } else {
+        s.medium_stick_inline
+    }
+}
 
 impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        todo!()
+    fn words(&self, show: &Show<'_>) -> Line {
+        let s = show.strings();
+        match self {
+            Refusal::NotPractice => Line::Fixed(s.published_sample_line),
+            Refusal::SelfTest => Line::Fixed(s.vault_load_after_selftest),
+            Refusal::Stick(card) => {
+                Line::Filled(Text::fill(s.stick_keys_keys_load, &[noun(s, *card)]))
+            }
+            Refusal::NoneTicked => Line::Fixed(s.samples_none_ticked),
+            Refusal::Busy => Line::Fixed(s.working_samples),
+        }
     }
 }
 
 impl Refused for Refusal {}
 
+fn gate(state: &State, view: &View<'_>, press: Press) -> Offered<Press> {
+    offer::<Press, Strip>(state, &Msg::Press(press.clone()), press, view)
+}
+
+/// The names of the Size menu's rows, the window itself first, then each of the sizes.
+fn size_names(s: &Strings) -> [&'static str; 10] {
+    [
+        s.settings_preview_this_window,
+        s.settings_preview_pi,
+        s.settings_preview_narrow,
+        s.settings_preview_half,
+        s.settings_preview_7in,
+        s.settings_preview_7in_portrait,
+        s.settings_preview_10in,
+        s.settings_preview_10in_portrait,
+        s.settings_preview_desktop,
+        s.settings_preview_monitor,
+    ]
+}
+
+fn button<'s>(
+    state: &State,
+    view: &View<'_>,
+    label: Shown<'s>,
+    style: Style,
+    press: Press,
+    chosen: bool,
+) -> ButtonModel<'s, Press> {
+    ButtonModel {
+        label,
+        style,
+        offered: gate(state, view, press),
+        chosen,
+        icon: None,
+    }
+}
+
+/// The strip: the mode's name, the stick pills, Samples where it is on and Size, with the Size
+/// menu's rows while it is open.
+fn bar<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> StripModel<'s, Press> {
+    let names = size_names(s);
+    let mut controls = Vec::new();
+    for st in &view.facts.sticks.listed {
+        controls.push(button(
+            state,
+            view,
+            Shown::made(st.label.clone()),
+            Style::Tonal,
+            Press::Stick(st.id.clone()),
+            true,
+        ));
+    }
+    if on(view) {
+        controls.push(button(
+            state,
+            view,
+            Shown::plain(s.samples_pill_short),
+            Style::Tonal,
+            Press::Menu(Menu::Samples),
+            state.menu() == Some(Menu::Samples),
+        ));
+    }
+    let now = state.preview().map_or(0, |size| {
+        PREVIEW_SIZES
+            .iter()
+            .position(|p| *p == size)
+            .map_or(0, |at| at + 1)
+    });
+    let current = names
+        .get(now)
+        .copied()
+        .unwrap_or(s.settings_preview_this_window);
+    controls.push(button(
+        state,
+        view,
+        Shown::made(Text::fill(s.host_size, &[current])),
+        Style::Tonal,
+        Press::Menu(Menu::Size),
+        state.menu() == Some(Menu::Size),
+    ));
+    let menu = if state.menu() == Some(Menu::Size) {
+        names
+            .iter()
+            .enumerate()
+            .map(|(at, name)| {
+                let size = at
+                    .checked_sub(1)
+                    .and_then(|n| PREVIEW_SIZES.get(n))
+                    .copied();
+                button(
+                    state,
+                    view,
+                    Shown::plain(*name),
+                    Style::Text,
+                    Press::Size(size),
+                    at == now,
+                )
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    StripModel {
+        head: Shown::plain(if view.mode.practice { s.mode_demo } else { "" }),
+        controls,
+        menu,
+    }
+}
+
+/// One list of the sheet: a row for each sample, its name and what it is, ticked once chosen; a
+/// row the session holds stands ticked and takes no press.
+fn rows<'s>(
+    state: &State,
+    view: &View<'_>,
+    of: &[Row],
+    name: impl Fn(usize) -> Option<(Text, Text)>,
+    pick: fn(u8) -> Pick,
+) -> Block<'s, Press> {
+    let rows = of
+        .iter()
+        .enumerate()
+        .filter_map(|(at, r)| {
+            let at = u8::try_from(at).ok()?;
+            let (head, kind) = name(r.sample)?;
+            Some(RowModel {
+                headline: Shown::made(head),
+                supporting: Shown::made(kind),
+                trailing: None,
+                offered: if r.loaded {
+                    Offered::No
+                } else {
+                    gate(state, view, Press::Tick(pick(at)))
+                },
+                chosen: r.ticked || r.loaded,
+                whole: false,
+                chevron: false,
+            })
+        })
+        .collect();
+    Block::Rows(rows)
+}
+
+/// The Load samples sheet: the passphrase of the samples, Select all, the wallets and keys with a
+/// tick each, and Not now and Load ticked at the foot.
+fn sheet<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> SheetModel<'s, Press> {
+    let mut body = vec![Block::Fact {
+        label: Shown::plain(s.samples_password),
+        value: Shown::plain(PASSPHRASE),
+        mono: true,
+    }];
+    let stick_in = !view.facts.sticks.listed.is_empty() || view.facts.sticks.attached;
+    if matches!(view.facts.selftest, SelfTest::Passed) && stick_in {
+        let card = matches!(view.facts.medium, Medium::SdCard);
+        body.push(Block::Caution(CautionModel {
+            text: Shown::made(Text::fill(
+                s.pull_medium_to_reason,
+                &[noun(s, card), s.pull_what_load_samples],
+            )),
+            size: CautionSize::Body,
+        }));
+    }
+    let all = if state.any_ticked() {
+        s.samples_unselect_all
+    } else {
+        s.samples_select_all
+    };
+    body.push(Block::Buttons(vec![button(
+        state,
+        view,
+        Shown::plain(all),
+        Style::Text,
+        Press::All,
+        false,
+    )]));
+    body.push(Block::Heading(Shown::plain(s.samples_wallets)));
+    body.push(rows(
+        state,
+        view,
+        state.wallets(),
+        |i| {
+            let w = SAMPLES.wallets.get(i)?;
+            Some((wallet_name(s, w), wallet_kind(s, w)))
+        },
+        Pick::Wallet,
+    ));
+    body.push(Block::Heading(Shown::plain(s.samples_keys)));
+    body.push(rows(
+        state,
+        view,
+        state.keys(),
+        |i| {
+            let k = SAMPLES.keys.get(i).filter(|k| tickable(k))?;
+            Some((key_name(s, k), key_kind(s, k)))
+        },
+        Pick::Key,
+    ));
+    if state.loading() || view.running.iter().any(|r| r.kind == LOAD) {
+        body.push(Block::Busy(BusyModel {
+            line: Shown::plain(s.working_samples),
+            done: None,
+            phase: None,
+        }));
+    }
+    SheetModel {
+        head: Some(Head {
+            icon: Icon::Info.into(),
+            tone: HeadTone::Plain.paint(),
+            title: Shown::plain(s.samples_title),
+        }),
+        body: Content(body),
+        foot: ButtonsModel::row(vec![
+            button(
+                state,
+                view,
+                Shown::plain(s.samples_not_now),
+                Style::Text,
+                Press::NotNow,
+                false,
+            ),
+            button(
+                state,
+                view,
+                Shown::plain(s.samples_load),
+                Style::Filled,
+                Press::Load,
+                false,
+            ),
+        ]),
+        beside: Some(Press::NotNow),
+        scroll: SAMPLES_SHEET,
+    }
+}
+
 impl Present for Strip {
     type Model<'s> = Model<'s>;
 
-    fn present<'s>(_state: &'s State, _view: &View<'s>, _show: &Show<'s>) -> Model<'s> {
-        todo!()
+    fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
+        let s = show.strings();
+        let open = state.menu() == Some(Menu::Samples) && on(view);
+        Model {
+            bar: bar(state, view, s),
+            sheet: open.then(|| sheet(state, view, s)),
+        }
     }
 }

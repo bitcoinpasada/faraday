@@ -16,6 +16,8 @@ faraday-samples = { path = "../../../core/faraday-samples" }
 faraday-organisms-online = { path = "../../../kit/faraday-organisms-online" }
 faraday-intake = { path = "../../../core/faraday-intake" }
 faraday-keys = { path = "../../../core/faraday-keys" }
+faraday-bip = { path = "../../../core/faraday-bip" }
+faraday-forms = { path = "../../../core/faraday-forms" }
 
 [dev-dependencies]
 faraday-app-test = { path = "../../../tools/faraday-app-test" }

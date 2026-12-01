@@ -1,21 +1,52 @@
-use faraday_kernel::Message;
+use faraday_bip::policy::WalletPolicy;
+use faraday_kernel::{KeyId, Message, WalletId};
+use faraday_port::storage::StickId;
 use faraday_present::Pressed;
+
+use crate::state::{Menu, Pick};
 
 #[derive(Message)]
 pub enum Msg {
     Press(Press),
+    /// The ticked sample wallets' descriptions, read by the load's job: the sample's place and
+    /// the wallet, `None` where it did not read.
+    Read(Vec<(usize, Option<WalletPolicy>)>),
+    /// The session's answer to a wallet sent: the wallet's handle where it was added.
+    WalletAdded(Option<WalletId>),
+    /// The session's answer to a key sent: the key's handle where it was added.
+    KeyAdded(Option<KeyId>),
 }
 
 impl From<Press> for Msg {
-    fn from(_press: Press) -> Msg {
-        todo!()
+    fn from(press: Press) -> Msg {
+        Msg::Press(press)
     }
 }
 
 /// What the feature tells its parent.
 #[derive(Message)]
-pub enum Out {}
+pub enum Out {
+    /// The first wallet a load added, to be shown.
+    Show(WalletId),
+}
 
-/// What a press on this feature's page sends.
+/// What a press on this feature's strip or sheet sends.
 #[derive(Clone, PartialEq, Pressed)]
-pub enum Press {}
+pub enum Press {
+    /// A menu opened, or closed where it is open. Samples opens the sheet.
+    Menu(Menu),
+    /// A preview size chosen, in dp; none is the window itself.
+    Size(Option<(u16, u16)>),
+    /// A stick pill: plugs or pulls that folder stick.
+    Stick(StickId),
+    /// A tick box of the sheet.
+    Tick(Pick),
+    /// Select all, or Unselect all while any is ticked.
+    All,
+    /// Load ticked.
+    Load,
+    /// Not now: the sheet closes.
+    NotNow,
+    /// The sheet's own surface: a press there does nothing and closes nothing.
+    Sheet,
+}
