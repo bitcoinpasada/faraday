@@ -703,7 +703,7 @@ Inbox and Outbox are the session's.** Reason: most features put a file in the Ou
 session pane draws the files held; one owner keeps one list (K8). Turned down: a files feature
 others message, which would be a fourth owner for one list.
 
-**Built:** the key store, the keys held for their backup, which a lock carries as the session's `session.held-keys` entry (05 §7.4) so that a key made here and not yet written stays held after the restart (the keys the session holds; the backup flows' subjects stay in the flow's own entry), the session's randomness, the wallets with the wallets waiting for their sheet, the Inbox and the Outbox, `Sign` and `SignMessage` (each on a job over the masters behind their `Arc`, nothing kept) and the session pane's model (`faraday-session`); a PSBT waiting to be signed, the Inbox's arrivals and the vaults' marks on the pane are not.
+**Built:** the key store, the keys held for their backup, which a lock carries as the session's `session.held-keys` entry (05 §7.4) so that a key made here and not yet written stays held after the restart (the keys the session holds; the backup flows' subjects stay in the flow's own entry), the session's randomness, the wallets with the wallets waiting for their sheet, the Inbox and the Outbox, `Sign` and `SignMessage` (each on a job over the masters behind their `Arc`, nothing kept) and the session pane's model (`faraday-session`); `PutInbox`, an arrival in the Inbox (`Files::put_inbox`: the same file read again is not listed twice, a different file under a name the Inbox has goes under `stem-2.ext` and the answer says `Renamed`, a vault by length and tag whose header does not read is `Other`, a file that reads as a secret is held as one); a PSBT waiting to be signed and the vaults' marks on the pane are not.
 **Open:** nothing sends `Release` yet (the backup write, 09 manifest, is not built), so a carried hold ends only at power-off or at a lock that changes the mode; the wallet flows' held lists, which `main`'s gate also carried, wait for the wallet-flow port.
 
 The vault composite holds the open vaults (`faraday_keys::vault::OpenVaults`) and the vault
@@ -1017,6 +1017,7 @@ The session's changes, from the inventory's uses (`features/wallets.md`, `add-ke
 | `Seed`, `AddOwn` | the adapter's entropy; the person's own accumulator | `()` |
 | `PutOutbox`, `TakeFile`, `RemoveFile`, `RenameFile`, `MarkWritten` | the file's bytes (`Bytes`); `PutOutbox` also `secret: bool`, the person's hold (F129, "Hold to save without encryption") | `Result<FileId, Refusal>`; `TakeFile` the bytes |
 | `PutOutboxBeside` | the file's name, bytes (`Bytes`) and `secret: bool` as `PutOutbox` | `Result<Placed, Refusal>`: the file's handle and the name it has |
+| `PutInbox` | the file's name and bytes (`Bytes`) | `Result<Arrived, Refusal>`: the handle, the name it has and whether it was listed, listed already or kept under another name |
 | `Hold`, `Release` | key and copy written | `()` |
 
 ```rust

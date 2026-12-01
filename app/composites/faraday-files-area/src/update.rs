@@ -27,8 +27,13 @@ pub enum Refusal {
 /// The file `id` of the Inbox or the Outbox, whichever holds it.
 pub(crate) fn held<'a>(view: &View<'a>, id: FileId) -> Option<(bool, &'a FileView)> {
     let out = view.session.outbox().iter().find(|f| f.id == id);
-    out.map(|f| (true, f))
-        .or_else(|| view.session.inbox().iter().find(|f| f.id == id).map(|f| (false, f)))
+    out.map(|f| (true, f)).or_else(|| {
+        view.session
+            .inbox()
+            .iter()
+            .find(|f| f.id == id)
+            .map(|f| (false, f))
+    })
 }
 
 impl Feature for Files {
@@ -139,16 +144,12 @@ fn file(state: &mut State, press: FilesPress, cx: &Ctx<'_>) -> Effects<Msg, Out>
         }
         FilesPress::Remove(id) => {
             menus.close();
-            return Effects::none().change(
-                RemoveFile(id),
-                0u8,
-                |_, done| {
-                    Msg::Removed(done.map_err(|r| {
-                        r.file_text()
-                            .unwrap_or_else(|| Text::of(EN.wallet_no_such_file))
-                    }))
-                },
-            );
+            return Effects::none().change(RemoveFile(id), 0u8, |_, done| {
+                Msg::Removed(done.map_err(|r| {
+                    r.file_text()
+                        .unwrap_or_else(|| Text::of(EN.wallet_no_such_file))
+                }))
+            });
         }
     }
     Effects::none()
@@ -165,19 +166,15 @@ fn rename_go(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         return Effects::none();
     };
     let ticket = state.menus.waiting.begin();
-    Effects::none().change(
-        RenameFile { file, name: to },
-        ticket,
-        |ticket, done| {
-            Msg::Renamed(
-                ticket,
-                done.map_err(|r| {
-                    r.file_text()
-                        .unwrap_or_else(|| Text::of(EN.wallet_no_such_file))
-                }),
-            )
-        },
-    )
+    Effects::none().change(RenameFile { file, name: to }, ticket, |ticket, done| {
+        Msg::Renamed(
+            ticket,
+            done.map_err(|r| {
+                r.file_text()
+                    .unwrap_or_else(|| Text::of(EN.wallet_no_such_file))
+            }),
+        )
+    })
 }
 
 /// The session's answer to a rename: only the one the popup asked last is taken.

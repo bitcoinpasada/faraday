@@ -65,7 +65,10 @@ pub(crate) fn sheet<'s>(state: &State, view: &View<'s>) -> Option<DialogModel<'s
             (Ok(_), None) => None,
         };
         let blocks = vec![
-            Block::Headline(Shown::made(Text::fill(EN.rename_title, &[file.name.as_str()]))),
+            Block::Headline(Shown::made(Text::fill(
+                EN.rename_title,
+                &[file.name.as_str()],
+            ))),
             Block::Field(FieldModel {
                 edit: None,
                 label: None,
@@ -83,7 +86,13 @@ pub(crate) fn sheet<'s>(state: &State, view: &View<'s>) -> Option<DialogModel<'s
         return Some(dialog(
             blocks,
             vec![
-                button(state, view, EN.rename_cancel, Style::Text, FilesPress::Close),
+                button(
+                    state,
+                    view,
+                    EN.rename_cancel,
+                    Style::Text,
+                    FilesPress::Close,
+                ),
                 button(state, view, EN.rename_button, go, FilesPress::RenameGo),
             ],
         ));

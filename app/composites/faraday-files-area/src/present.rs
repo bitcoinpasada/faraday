@@ -8,7 +8,7 @@ use faraday_templates::menu_page::{Body as Section_, Face, Mark, MenuPageModel, 
 use faraday_text::Text;
 
 use crate::sheets;
-use crate::{Body, FilesPress, Files, Model, Msg, Over, Page, Press, Refusal, SCROLL, State};
+use crate::{Body, Files, FilesPress, Model, Msg, Over, Page, Press, Refusal, SCROLL, State};
 
 impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Line {

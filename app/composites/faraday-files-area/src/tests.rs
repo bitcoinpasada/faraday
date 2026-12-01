@@ -38,11 +38,23 @@ fn clear_name(state: &mut State, view: &TestView) {
 
 /// The ids of the Outbox's files, in order.
 fn outbox(view: &TestView) -> Vec<FileId> {
-    view.ctx().view.session.outbox().iter().map(|f| f.id).collect()
+    view.ctx()
+        .view
+        .session
+        .outbox()
+        .iter()
+        .map(|f| f.id)
+        .collect()
 }
 
 fn inbox(view: &TestView) -> Vec<FileId> {
-    view.ctx().view.session.inbox().iter().map(|f| f.id).collect()
+    view.ctx()
+        .view
+        .session
+        .inbox()
+        .iter()
+        .map(|f| f.id)
+        .collect()
 }
 
 /// The renames the session was asked for in these effects: the file and the name.
@@ -73,14 +85,24 @@ fn a_name_is_refused_where_main_refused_it_and_for_windows_devices() {
     assert_eq!(refused("", ".txt"), Some(NameRefusal::Empty));
     assert_eq!(refused("   ", ".txt"), Some(NameRefusal::Empty));
     assert_eq!(refused(".hidden", ""), Some(NameRefusal::Dot));
-    for bad in ["a/b", "a\\b", "a:b", "a*b", "a?b", "a\"b", "a<b", "a>b", "a|b", "a\u{7}b", "a\nb"] {
-        assert_eq!(refused(bad, ".txt"), Some(NameRefusal::Character), "{bad:?}");
+    for bad in [
+        "a/b", "a\\b", "a:b", "a*b", "a?b", "a\"b", "a<b", "a>b", "a|b", "a\u{7}b", "a\nb",
+    ] {
+        assert_eq!(
+            refused(bad, ".txt"),
+            Some(NameRefusal::Character),
+            "{bad:?}"
+        );
     }
     let long = "x".repeat(252);
     assert_eq!(refused(&long, ".txt"), Some(NameRefusal::Long));
     assert!(checked(&"x".repeat(251), ".txt").is_ok());
     for device in ["CON", "con", "NUL", "aux", "PRN", "COM1", "lpt9", "CON "] {
-        assert_eq!(refused(device, ".kdbx"), Some(NameRefusal::Device), "{device}");
+        assert_eq!(
+            refused(device, ".kdbx"),
+            Some(NameRefusal::Device),
+            "{device}"
+        );
     }
     assert_eq!(refused("con.backup", ".txt"), Some(NameRefusal::Device));
     for fine in ["COM0", "COM10", "CONSOLE", "console", "my con", "a.b"] {
@@ -134,21 +156,20 @@ fn a_late_answer_to_a_rename_is_dropped() {
         .with_outbox_named("b.txt");
     let mut state = start(&view);
     let [a, b] = [outbox(&view)[0], outbox(&view)[1]];
-    let answer = |change| {
-        done(
-            change,
-            Done::Session(session::Done::RenameFile(Ok(()))),
-        )
-    };
+    let answer = |change| done(change, Done::Session(session::Done::RenameFile(Ok(()))));
     open_rename(&mut state, &view, a);
     type_in(&mut state, &view, "1");
-    let first = send(&mut state, &view, Msg::Key(Key::Enter)).changes.remove(0);
+    let first = send(&mut state, &view, Msg::Key(Key::Enter))
+        .changes
+        .remove(0);
     // The popup is closed, then another is opened and asked.
     let _ = send(&mut state, &view, Msg::Key(Key::Escape));
     assert!(state.menus.rename.is_none());
     open_rename(&mut state, &view, b);
     type_in(&mut state, &view, "2");
-    let second = send(&mut state, &view, Msg::Key(Key::Enter)).changes.remove(0);
+    let second = send(&mut state, &view, Msg::Key(Key::Enter))
+        .changes
+        .remove(0);
     // The first answer comes late: nothing changes.
     let _ = send(&mut state, &view, answer(first));
     assert!(state.menus.rename.as_ref().is_some_and(|r| r.file == b));
@@ -167,7 +188,9 @@ fn a_rename_the_session_refuses_keeps_the_popup_and_says_why() {
     let a = outbox(&view)[0];
     open_rename(&mut state, &view, a);
     type_in(&mut state, &view, "x");
-    let ask = send(&mut state, &view, Msg::Key(Key::Enter)).changes.remove(0);
+    let ask = send(&mut state, &view, Msg::Key(Key::Enter))
+        .changes
+        .remove(0);
     let refusal = Done::Session(session::Done::RenameFile(
         <session::RenameFile as Change>::fault(),
     ));
@@ -175,7 +198,13 @@ fn a_rename_the_session_refuses_keeps_the_popup_and_says_why() {
     let shown = state.menus.rename.as_ref().and_then(|r| r.refused.clone());
     assert!(shown.is_some_and(|t| !t.as_str().is_empty()));
     type_in(&mut state, &view, "y");
-    assert!(state.menus.rename.as_ref().is_some_and(|r| r.refused.is_none()));
+    assert!(
+        state
+            .menus
+            .rename
+            .as_ref()
+            .is_some_and(|r| r.refused.is_none())
+    );
 }
 
 /// Invariant: Only a file waiting for the stick can be renamed, and a press for a file the session no longer holds is refused: the menu acts on the file it was opened for, never on whatever is at its place.
@@ -228,10 +257,18 @@ fn a_sheet_goes_with_its_file_with_the_page_and_with_a_lock() {
     let id = outbox(&view)[0];
     open_rename(&mut state, &view, id);
     let gone = session::Changed::FileGone(FileId::minted(77));
-    let _ = Files::notice(&mut state, &Notice::Shared(&Changed::Session(gone)), &view.ctx());
+    let _ = Files::notice(
+        &mut state,
+        &Notice::Shared(&Changed::Session(gone)),
+        &view.ctx(),
+    );
     assert!(state.menus.rename.is_some(), "another file's leaving");
     let gone = session::Changed::FileGone(id);
-    let _ = Files::notice(&mut state, &Notice::Shared(&Changed::Session(gone)), &view.ctx());
+    let _ = Files::notice(
+        &mut state,
+        &Notice::Shared(&Changed::Session(gone)),
+        &view.ctx(),
+    );
     assert!(state.menus.rename.is_none());
     let _ = press(&mut state, &view, FilesPress::Details(id));
     let _ = Files::notice(&mut state, &Notice::Left, &view.ctx());
@@ -246,10 +283,12 @@ fn a_sheet_goes_with_its_file_with_the_page_and_with_a_lock() {
 fn page_presses(state: &State, view: &TestView) -> Vec<Press> {
     view.showing(|v, s| {
         let page = body(state, Page::Files, v, s);
-        hits_of((480, 2000), |ui| <Body<'_> as Drawn<Press>>::draw(&page, ui))
-            .into_iter()
-            .map(|h| h.press)
-            .collect()
+        hits_of((480, 2000), |ui| {
+            <Body<'_> as Drawn<Press>>::draw(&page, ui)
+        })
+        .into_iter()
+        .map(|h| h.press)
+        .collect()
     })
 }
 
@@ -258,7 +297,9 @@ fn sheet_presses(state: &State, view: &TestView) -> Vec<Press> {
         over(state, v, s)
             .into_iter()
             .flat_map(|(_, sheet)| {
-                hits_of((480, 2000), |ui| <Over<'_> as Drawn<Press>>::draw(&sheet, ui))
+                hits_of((480, 2000), |ui| {
+                    <Over<'_> as Drawn<Press>>::draw(&sheet, ui)
+                })
             })
             .map(|h| h.press)
             .collect()
