@@ -68,8 +68,8 @@ impl Feature for Gpg {
             }
             // Only the scan this feature asked for is answered; another, or a late one, is not.
             Msg::Code(bytes) => {
-                if std::mem::take(&mut state.scanning)
-                    && let Some(live) = state.restore.as_mut()
+                if let Some(live) = state.restore.as_mut()
+                    && std::mem::take(&mut live.scanning)
                 {
                     live.code(&bytes);
                 }
@@ -87,6 +87,7 @@ impl Feature for Gpg {
                 *state.paperkey = None;
                 state.shown = None;
                 state.waiting = None;
+                state.term = None;
                 end_restore(state);
             }
             // Secrets off the screen now; what was typed stays (the lines are held for the
@@ -107,6 +108,7 @@ impl Feature for Gpg {
                         Notice::Shared(Changed::Vaults(vaults::Changed::Closed(_)))
                     ) {
                         state.shown = None;
+                        state.term = None;
                     }
                 }
             }
@@ -184,6 +186,7 @@ fn show(state: &mut State, vault: VaultId, record: usize, cx: &Ctx<'_>) {
     if state.shown != Some((vault, record)) {
         *state.paperkey = None;
         state.waiting = None;
+        state.term = None;
     }
     state.shown = Some((vault, record));
 }
@@ -217,7 +220,9 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         }
         Press::Restore => restore(state, cx),
         Press::Scan => {
-            state.scanning = true;
+            if let Some(live) = state.restore.as_mut() {
+                live.scanning = true;
+            }
             Effects::none().out(Out::Scan(ScanFor::Text))
         }
         Press::Term(years) => {
@@ -472,7 +477,12 @@ fn restore(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         return Effects::none();
     }
     match live.finish(|set| set.finish(cx.compute)) {
-        Some(restored) => Effects::none().out(Out::Restored(Box::new(restored))),
+        // The key is out: the lines are wiped and the restore ends, as `main`'s flow wiped them
+        // once the key was made (`steps.rs:2427`), so a second press makes nothing.
+        Some(restored) => {
+            end_restore(state);
+            Effects::none().out(Out::Restored(Box::new(restored)))
+        }
         None => Effects::none(),
     }
 }

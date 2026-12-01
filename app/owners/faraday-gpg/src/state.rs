@@ -62,9 +62,6 @@ pub struct State {
     /// The new term chosen for Renew, in years (0: never): spent by a renewal.
     #[lock(public)]
     pub(crate) term: Option<u32>,
-    /// The camera was asked for a paperkey's code and has not answered.
-    #[lock(public)]
-    pub(crate) scanning: bool,
     /// Why the public key chosen was not taken.
     #[lock(public)]
     pub(crate) begin_fault: Option<Fault>,
@@ -80,7 +77,6 @@ impl State {
             gates: 0,
             names: Vec::new(),
             term: None,
-            scanning: false,
             begin_fault: None,
         }
     }

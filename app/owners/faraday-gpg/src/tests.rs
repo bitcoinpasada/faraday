@@ -143,15 +143,25 @@ fn secrets(h: &Held, state: &State) -> Vec<String> {
     })
 }
 
+/// Whether a button the page draws carries the label `of` picks from the strings.
+fn drawn(h: &Held, state: &State, of: fn(&faraday_strings::Strings) -> &'static str) -> bool {
+    h.view.showing(|view, show| {
+        let label = of(show.strings());
+        <Gpg as Present>::present(state, view, show).0.0.iter().any(
+            |b| matches!(b, Block::Buttons(row) if row.iter().any(|x| x.label.as_str() == label)),
+        )
+    })
+}
+
 /// Shows key 0 and answers the eye's gate as the device check does when nothing is held.
 fn open_the_eye(h: &Held, state: &mut State) {
     let cx = cx_at(h, Some(THEN + DAY));
-    drop(Gpg::update(state, Msg::Show(h.id, h.at), &cx));
-    let out = seen(Gpg::update(state, Press::Eye.into(), &cx)).outs;
+    drop(route::<Gpg>(state, Msg::Show(h.id, h.at), &cx));
+    let out = seen(route::<Gpg>(state, Press::Eye.into(), &cx)).outs;
     let Some(Out::Reveal(gate)) = out.into_iter().next() else {
         panic!("the eye asks the device check")
     };
-    drop(Gpg::update(state, Msg::Cleared(gate), &cx));
+    drop(route::<Gpg>(state, Msg::Cleared(gate), &cx));
 }
 
 /// Invariant: a key signs only while it is usable at the clock's time: not revoked, not past its term (the instant the term ends is past it), neither the primary key nor the subkey made after now, and never with no clock.
@@ -215,7 +225,7 @@ fn sign_a_file_is_refused_for_an_unusable_key() {
     let sign = |h: &Held, at: Option<u32>| {
         let mut state = State::new();
         let cx = cx_at(h, at);
-        drop(Gpg::update(&mut state, Msg::Show(h.id, h.at), &cx));
+        drop(route::<Gpg>(&mut state, Msg::Show(h.id, h.at), &cx));
         seen(route::<Gpg>(&mut state, Press::Sign.into(), &cx))
     };
     let usable = held(Some(&key), None);
@@ -239,7 +249,7 @@ fn sign_a_file_is_refused_for_an_unusable_key() {
     assert_eq!(fx.notes.len(), 1);
     let mut state = State::new();
     let cx = cx_at(&usable, None);
-    drop(Gpg::update(
+    drop(route::<Gpg>(
         &mut state,
         Msg::Show(usable.id, usable.at),
         &cx,
@@ -259,8 +269,8 @@ fn the_paperkey_shows_only_after_its_own_gate_and_goes_at_every_exit() {
     let h = held_two(&key, &made("Bob <bob@example.org>", 0));
     let cx = cx_at(&h, Some(THEN + DAY));
     let mut state = State::new();
-    drop(Gpg::update(&mut state, Msg::Show(h.id, h.at), &cx));
-    let Some(Out::Reveal(first)) = seen(Gpg::update(&mut state, Press::Eye.into(), &cx))
+    drop(route::<Gpg>(&mut state, Msg::Show(h.id, h.at), &cx));
+    let Some(Out::Reveal(first)) = seen(route::<Gpg>(&mut state, Press::Eye.into(), &cx))
         .outs
         .into_iter()
         .next()
@@ -269,7 +279,7 @@ fn the_paperkey_shows_only_after_its_own_gate_and_goes_at_every_exit() {
     };
     assert!(secrets(&h, &state).is_empty(), "nothing before the answer");
     // Pressed again, the new gate replaces the old: the first answer is stale.
-    let Some(Out::Reveal(second)) = seen(Gpg::update(&mut state, Press::Eye.into(), &cx))
+    let Some(Out::Reveal(second)) = seen(route::<Gpg>(&mut state, Press::Eye.into(), &cx))
         .outs
         .into_iter()
         .next()
@@ -277,9 +287,9 @@ fn the_paperkey_shows_only_after_its_own_gate_and_goes_at_every_exit() {
         panic!("asked again")
     };
     assert!(first != second);
-    drop(Gpg::update(&mut state, Msg::Cleared(first), &cx));
+    drop(route::<Gpg>(&mut state, Msg::Cleared(first), &cx));
     assert!(secrets(&h, &state).is_empty(), "a stale gate makes none");
-    drop(Gpg::update(&mut state, Msg::Cleared(second), &cx));
+    drop(route::<Gpg>(&mut state, Msg::Cleared(second), &cx));
     let shown = secrets(&h, &state);
     assert_eq!(shown.len(), 1, "the paperkey is on the page");
     assert!(shown[0].contains("00 04"), "it is the paperkey's lines");
@@ -289,7 +299,7 @@ fn the_paperkey_shows_only_after_its_own_gate_and_goes_at_every_exit() {
             1 => drop(Gpg::notice(&mut state, &Notice::Left, &cx)),
             2 => {
                 let bob = h.second.expect("the second key");
-                drop(Gpg::update(&mut state, Msg::Show(h.id, bob), &cx));
+                drop(route::<Gpg>(&mut state, Msg::Show(h.id, bob), &cx));
             }
             3 => drop(Gpg::notice(
                 &mut state,
@@ -316,9 +326,9 @@ fn type_lines(state: &mut State, h: &Held, text: &str) {
     let cx = cx_at(h, Some(THEN + DAY));
     for line in text.lines() {
         for c in line.chars() {
-            drop(Gpg::update(state, Msg::Key(Key::Char(c)), &cx));
+            drop(route::<Gpg>(state, Msg::Key(Key::Char(c)), &cx));
         }
-        drop(Gpg::update(state, Msg::Key(Key::Enter), &cx));
+        drop(route::<Gpg>(state, Msg::Key(Key::Enter), &cx));
     }
 }
 
@@ -336,7 +346,7 @@ fn certificate_of(key: &Made) -> Vec<u8> {
 }
 
 /// Invariant: the paperkey typed back line by line, each line ending by itself at its last digit, restores the key it was made from: the same fingerprint, sent up once Restore the key is pressed.
-/// Regression: a paperkey that did not check was taken, or one that did was refused, and a restored key was another key.
+/// Regression: a paperkey that did not check was taken, or one that did was refused, and a restored key was another key; or its lines stayed held after the key went out and a second press made and sent it again.
 /// Owner: app
 #[test]
 fn a_typed_paperkey_restores_its_key() {
@@ -345,7 +355,7 @@ fn a_typed_paperkey_restores_its_key() {
     let empty = held(None, None);
     let cx = cx_at(&empty, Some(THEN + DAY));
     let mut state = State::new();
-    drop(Gpg::update(
+    drop(route::<Gpg>(
         &mut state,
         Msg::Begin(certificate_of(&key), vec![(empty.id, Text::of("a.kdbx"))]),
         &cx,
@@ -356,6 +366,13 @@ fn a_typed_paperkey_restores_its_key() {
     let [Out::Restored(restored)] = fx.outs.as_slice() else {
         panic!("the key is restored")
     };
+    // The key is out: no line is held and a second press makes nothing.
+    assert!(!state.is_restoring() && !state.holds().typed);
+    assert!(secrets(&empty, &state).is_empty());
+    assert_eq!(
+        Gpg::refuses(&state, &Msg::Press(Press::Restore), &cx.view),
+        Some(Refusal::NoRestore)
+    );
     let original = {
         let h = held(Some(&key), None);
         let store = h.view.ctx().view.vaults.open();
@@ -376,7 +393,7 @@ fn a_key_an_open_vault_holds_is_not_restored_again() {
     let h = held(Some(&key), None);
     let cx = cx_at(&h, Some(THEN + DAY));
     let mut state = State::new();
-    drop(Gpg::update(
+    drop(route::<Gpg>(
         &mut state,
         Msg::Begin(certificate_of(&key), vec![(h.id, Text::of("a.kdbx"))]),
         &cx,
@@ -399,31 +416,31 @@ fn a_line_that_does_not_check_is_never_taken() {
     let empty = held(None, None);
     let cx = cx_at(&empty, Some(THEN));
     let mut state = State::new();
-    drop(Gpg::update(
+    drop(route::<Gpg>(
         &mut state,
         Msg::Begin(certificate_of(&key), Vec::new()),
         &cx,
     ));
     for c in "  1: 0".chars() {
-        drop(Gpg::update(&mut state, Msg::Key(Key::Char(c)), &cx));
+        drop(route::<Gpg>(&mut state, Msg::Key(Key::Char(c)), &cx));
     }
-    drop(Gpg::update(&mut state, Msg::Key(Key::Char('g')), &cx));
+    drop(route::<Gpg>(&mut state, Msg::Key(Key::Char('g')), &cx));
     let live = state.restore.as_ref().expect("restoring");
     assert_eq!(live.error, Some(Fault::Chars));
     assert_eq!(live.typed.as_str(), "  1: 0", "the line is kept");
     // A line with a changed digit: ends by itself at its last digit, its CRC does not match, so
     // it runs on; Next line says why.
     let mut state = State::new();
-    drop(Gpg::update(
+    drop(route::<Gpg>(
         &mut state,
         Msg::Begin(certificate_of(&key), Vec::new()),
         &cx,
     ));
     let bad = first.replacen("00 04", "00 05", 1);
     for c in bad.chars() {
-        drop(Gpg::update(&mut state, Msg::Key(Key::Char(c)), &cx));
+        drop(route::<Gpg>(&mut state, Msg::Key(Key::Char(c)), &cx));
     }
-    drop(Gpg::update(&mut state, Press::Next.into(), &cx));
+    drop(route::<Gpg>(&mut state, Press::Next.into(), &cx));
     let live = state.restore.as_ref().expect("restoring");
     assert_eq!(live.error, Some(Fault::Crc(1)));
     assert_eq!(live.checked(), 0);
@@ -439,18 +456,18 @@ fn a_lock_wipes_the_lines_of_a_restore() {
     let empty = held(None, None);
     let cx = cx_at(&empty, Some(THEN));
     let mut state = State::new();
-    drop(Gpg::update(
+    drop(route::<Gpg>(
         &mut state,
         Msg::Begin(certificate_of(&key), Vec::new()),
         &cx,
     ));
     let first = text.lines().next().expect("a first line");
     for c in first.chars() {
-        drop(Gpg::update(&mut state, Msg::Key(Key::Char(c)), &cx));
+        drop(route::<Gpg>(&mut state, Msg::Key(Key::Char(c)), &cx));
     }
     assert!(state.holds().typed, "a line checked is a secret on its way");
     for c in "  2: 1".chars() {
-        drop(Gpg::update(&mut state, Msg::Key(Key::Char(c)), &cx));
+        drop(route::<Gpg>(&mut state, Msg::Key(Key::Char(c)), &cx));
     }
     assert_eq!(secrets(&empty, &state), vec!["  2: 1".to_owned()]);
     state.at_lock();
@@ -478,14 +495,14 @@ fn restore_is_refused_in_practice_and_with_a_stick_in_the_way() {
     let device = held(None, None);
     let cx = cx_at(&device, Some(THEN));
     let mut state = State::new();
-    drop(Gpg::update(
+    drop(route::<Gpg>(
         &mut state,
         Msg::Begin(b"not a key".to_vec(), Vec::new()),
         &cx,
     ));
     assert!(!state.is_restoring());
     assert_eq!(state.begin_fault, Some(Fault::NotPublic));
-    drop(Gpg::update(
+    drop(route::<Gpg>(
         &mut state,
         Msg::Begin(certificate_of(&key), Vec::new()),
         &cx,
@@ -495,6 +512,18 @@ fn restore_is_refused_in_practice_and_with_a_stick_in_the_way() {
         Gpg::refuses(&state, &Msg::Press(Press::Restore), &stuck.view.ctx().view),
         Some(Refusal::RemoveFirst),
         "the self-test has not passed"
+    );
+    let stick = held_in(
+        TestView::device()
+            .with_selftest_passed()
+            .with_stick_attached(),
+        None,
+        None,
+    );
+    assert_eq!(
+        Gpg::refuses(&state, &Msg::Press(Press::Restore), &stick.view.ctx().view),
+        Some(Refusal::RemoveFirst),
+        "a stick is in the way"
     );
 }
 
@@ -549,7 +578,7 @@ fn sent(fx: &mut faraday_app_test::Seen<Msg, Out>) -> Option<faraday_kernel::vau
 }
 
 /// Invariant: Renew asks the vault owner only with a term chosen, a checked clock and a key not revoked, counts the new term from now, signs one second after the last signature when the clock is within four seconds of it, and refuses a clock earlier than that; with the clock not checked it opens Set the time and sends nothing.
-/// Regression: a renewal went out with no term chosen, over a revoked key or at a clock before the last signature, which GnuPG's "Time conflict" refuses and a verifier ignores.
+/// Regression: a renewal went out with a term chosen for another key, or with no term chosen, over a revoked key or at a clock before the last signature, which GnuPG's "Time conflict" refuses and a verifier ignores.
 /// Owner: app
 #[test]
 fn renew_is_refused_as_gnupg_refuses_it_and_counts_its_term_from_now() {
@@ -559,13 +588,42 @@ fn renew_is_refused_as_gnupg_refuses_it_and_counts_its_term_from_now() {
     let mut state = State::new();
     let now = THEN + 400 * DAY;
     let cx = checked_cx(&h, Some(now));
-    drop(Gpg::update(&mut state, Msg::Show(h.id, h.at), &cx));
+    drop(route::<Gpg>(&mut state, Msg::Show(h.id, h.at), &cx));
     // No term chosen.
     assert_eq!(
         Gpg::refuses(&state, &Msg::Press(Press::Renew), &cx.view),
         Some(Refusal::ChooseTerm)
     );
-    drop(Gpg::update(&mut state, Press::Term(2).into(), &cx));
+    drop(route::<Gpg>(&mut state, Press::Term(2).into(), &cx));
+    // The term was chosen for this key: another key shown, or this page left, asks again.
+    let other = held_two(&key, &made("Bea <bea@example.org>", 0));
+    let both = checked_cx(&other, Some(now));
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Show(other.id, other.at),
+        &both,
+    ));
+    drop(route::<Gpg>(&mut state, Press::Term(5).into(), &both));
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Show(other.id, other.second.expect("a second key")),
+        &both,
+    ));
+    assert_eq!(
+        Gpg::refuses(&state, &Msg::Press(Press::Renew), &both.view),
+        Some(Refusal::ChooseTerm)
+    );
+    drop(route::<Gpg>(&mut state, Press::Term(5).into(), &both));
+    drop(route::<Gpg>(&mut state, Msg::Show(h.id, h.at), &cx));
+    drop(route::<Gpg>(&mut state, Press::Term(2).into(), &cx));
+    state_left(&mut state, &cx);
+    drop(route::<Gpg>(&mut state, Msg::Show(h.id, h.at), &cx));
+    assert_eq!(
+        Gpg::refuses(&state, &Msg::Press(Press::Renew), &cx.view),
+        Some(Refusal::ChooseTerm),
+        "the page was left"
+    );
+    drop(route::<Gpg>(&mut state, Press::Term(2).into(), &cx));
     // A clock not checked opens Set the time, with nothing sent.
     let unchecked = cx_at(&h, Some(now));
     assert_eq!(
@@ -587,7 +645,7 @@ fn renew_is_refused_as_gnupg_refuses_it_and_counts_its_term_from_now() {
         }
     );
     // Never is a term too, and is only made by choosing it.
-    drop(Gpg::update(&mut state, Press::Term(0).into(), &cx));
+    drop(route::<Gpg>(&mut state, Press::Term(0).into(), &cx));
     let mut fx = seen(route::<Gpg>(&mut state, Press::Renew.into(), &cx));
     assert_eq!(
         sent(&mut fx).map(|e| e.edit),
@@ -613,12 +671,12 @@ fn renew_is_refused_as_gnupg_refuses_it_and_counts_its_term_from_now() {
     let revoked = held(Some(&key), Some(THEN + 5));
     let mut state = State::new();
     let cx = checked_cx(&revoked, Some(now));
-    drop(Gpg::update(
+    drop(route::<Gpg>(
         &mut state,
         Msg::Show(revoked.id, revoked.at),
         &cx,
     ));
-    drop(Gpg::update(&mut state, Press::Term(1).into(), &cx));
+    drop(route::<Gpg>(&mut state, Press::Term(1).into(), &cx));
     assert_eq!(
         Gpg::refuses(&state, &Msg::Press(Press::Renew), &cx.view),
         Some(Refusal::Revoked(THEN + 5))
@@ -636,10 +694,10 @@ fn a_renewed_keys_file_goes_to_the_outbox_unless_its_name_waits() {
     let renew = |h: &Held| {
         let mut state = State::new();
         let cx = checked_cx(h, Some(THEN + DAY));
-        drop(Gpg::update(&mut state, Msg::Show(h.id, h.at), &cx));
-        drop(Gpg::update(&mut state, Press::Term(1).into(), &cx));
+        drop(route::<Gpg>(&mut state, Msg::Show(h.id, h.at), &cx));
+        drop(route::<Gpg>(&mut state, Press::Term(1).into(), &cx));
         let msg = Msg::Edited(crate::Which::Renew(1), Ok(()));
-        let fx = seen(Gpg::update(&mut state, msg, &cx));
+        let fx = seen(route::<Gpg>(&mut state, msg, &cx));
         (state, fx)
     };
     let h = held(Some(&key), None);
@@ -671,19 +729,23 @@ fn a_renewed_keys_file_goes_to_the_outbox_unless_its_name_waits() {
     // The vault owner refused: told once, and the choice stays.
     let mut state = State::new();
     let cx = checked_cx(&h, Some(THEN + DAY));
-    drop(Gpg::update(&mut state, Msg::Show(h.id, h.at), &cx));
-    drop(Gpg::update(&mut state, Press::Term(1).into(), &cx));
+    drop(route::<Gpg>(&mut state, Msg::Show(h.id, h.at), &cx));
+    drop(route::<Gpg>(&mut state, Press::Term(1).into(), &cx));
     let msg = Msg::Edited(
         crate::Which::Renew(1),
         Err(faraday_kernel::vaults::GpgRefusal::NoRoom),
     );
-    let fx = seen(Gpg::update(&mut state, msg, &cx));
+    let fx = seen(route::<Gpg>(&mut state, msg, &cx));
     assert_eq!((fx.notes.len(), fx.changes.len()), (1, 0));
     assert_eq!(state.term, Some(1));
     let _ = Done::Vaults;
 }
 
-/// Invariant: marking a key revoked needs a known clock and sends the time; keeping a revocation sends only with a checked clock and only for a record that keeps none; a key made here keeps one, so nothing is sent for it.
+fn state_left(state: &mut State, cx: &Ctx<'_>) {
+    drop(Gpg::notice(state, &Notice::Left, cx));
+}
+
+/// Invariant: marking a key revoked needs a known clock and sends the time; keeping a revocation sends only with a checked clock and only for a record that keeps none; a key made here keeps one, so its button is not drawn.
 /// Regression: a key marked revoked at the Unix epoch, a revocation made while the clock was a guess, or a second revocation certificate made over the first.
 /// Owner: app
 #[test]
@@ -693,7 +755,7 @@ fn marking_revoked_and_keeping_a_revocation_ask_only_when_they_should() {
     let h = held(Some(&key), None);
     let mut state = State::new();
     let cx = checked_cx(&h, Some(THEN + DAY));
-    drop(Gpg::update(&mut state, Msg::Show(h.id, h.at), &cx));
+    drop(route::<Gpg>(&mut state, Msg::Show(h.id, h.at), &cx));
     let none = cx_at(&h, None);
     assert_eq!(
         Gpg::refuses(&state, &Msg::Press(Press::MarkRevoked), &none.view),
@@ -705,19 +767,19 @@ fn marking_revoked_and_keeping_a_revocation_ask_only_when_they_should() {
         Some(GpgChange::MarkRevoked(THEN + DAY))
     );
     // A key made here keeps its revocation: nothing to make.
-    let fx = seen(route::<Gpg>(&mut state, Press::KeepRevocation.into(), &cx));
-    assert!(fx.changes.is_empty());
+    assert!(!drawn(&h, &state, |s| s.gpg_keep_revocation_action));
     // One an older Faraday made has none: with a checked clock it is made at that time, and with
     // a clock only guessed, not.
     let old = held_old(&key);
     let mut state = State::new();
     let cx = checked_cx(&old, Some(THEN + DAY));
-    drop(Gpg::update(&mut state, Msg::Show(old.id, old.at), &cx));
+    drop(route::<Gpg>(&mut state, Msg::Show(old.id, old.at), &cx));
     let mut fx = seen(route::<Gpg>(&mut state, Press::KeepRevocation.into(), &cx));
     assert_eq!(
         sent(&mut fx).map(|e| e.edit),
         Some(GpgChange::KeepRevocation(THEN + DAY))
     );
+    assert!(drawn(&old, &state, |s| s.gpg_keep_revocation_action));
     let guess = cx_at(&old, Some(THEN + DAY));
     let fx = seen(route::<Gpg>(
         &mut state,
@@ -741,13 +803,13 @@ fn a_paperkey_scan_answers_only_the_ask_that_asked() {
         Gpg::refuses(&state, &Msg::Press(Press::Scan), &cx.view),
         Some(Refusal::NoRestore)
     );
-    drop(Gpg::update(
+    drop(route::<Gpg>(
         &mut state,
         Msg::Begin(certificate_of(&key), Vec::new()),
         &cx,
     ));
     // A code nobody asked for.
-    drop(Gpg::update(
+    drop(route::<Gpg>(
         &mut state,
         Msg::Code(text.clone().into_bytes()),
         &cx,
@@ -758,7 +820,7 @@ fn a_paperkey_scan_answers_only_the_ask_that_asked() {
         fx.outs.as_slice(),
         [Out::Scan(faraday_kernel::ScanFor::Text)]
     ));
-    drop(Gpg::update(
+    drop(route::<Gpg>(
         &mut state,
         Msg::Code(text.clone().into_bytes()),
         &cx,
@@ -766,12 +828,50 @@ fn a_paperkey_scan_answers_only_the_ask_that_asked() {
     let taken = state.restore.as_ref().map(|l| l.checked());
     assert!(taken > Some(0), "the asked scan is taken");
     // The same code again with no ask out: dropped, nothing more is taken.
-    drop(Gpg::update(
+    drop(route::<Gpg>(
         &mut state,
         Msg::Code(b"00 04 ff".to_vec()),
         &cx,
     ));
     assert_eq!(state.restore.as_ref().map(|l| l.checked()), taken);
+    // An ask left by Left, a new restore and a lock does not answer for the next restore.
+    drop(route::<Gpg>(&mut state, Press::Scan.into(), &cx));
+    state_left(&mut state, &cx);
+    for _ in 0..2 {
+        drop(route::<Gpg>(
+            &mut state,
+            Msg::Begin(certificate_of(&key), Vec::new()),
+            &cx,
+        ));
+        drop(route::<Gpg>(
+            &mut state,
+            Msg::Code(text.clone().into_bytes()),
+            &cx,
+        ));
+        assert_eq!(state.restore.as_ref().map(|l| l.checked()), Some(0));
+        // Asked, then a new restore begun without leaving, and then a lock.
+        drop(route::<Gpg>(&mut state, Press::Scan.into(), &cx));
+    }
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Begin(certificate_of(&key), Vec::new()),
+        &cx,
+    ));
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Code(text.clone().into_bytes()),
+        &cx,
+    ));
+    assert_eq!(state.restore.as_ref().map(|l| l.checked()), Some(0));
+    drop(route::<Gpg>(&mut state, Press::Scan.into(), &cx));
+    state.at_lock();
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Begin(certificate_of(&key), Vec::new()),
+        &cx,
+    ));
+    drop(route::<Gpg>(&mut state, Msg::Code(text.into_bytes()), &cx));
+    assert_eq!(state.restore.as_ref().map(|l| l.checked()), Some(0));
     let demo = held_in(TestView::demo(), None, None);
     assert_eq!(
         Gpg::refuses(&state, &Msg::Press(Press::Scan), &demo.view.ctx().view),

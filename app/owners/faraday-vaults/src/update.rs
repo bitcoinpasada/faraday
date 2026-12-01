@@ -197,7 +197,6 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 let cx = reading(cx, &reader);
                 route::<Gpg>(&mut state.gpg, m, &cx).lift(Msg::Gpg, gpg_out)
             }
-            Msg::Restored(restored) => restored_key(state, *restored),
         }
     }
 }
@@ -1080,35 +1079,13 @@ fn gpg_out(out: faraday_gpg::Out) -> Route<Msg, Out> {
     match out {
         faraday_gpg::Out::Reveal(gate) => Route::To(Msg::Asked(Asker::Gpg, gate)),
         faraday_gpg::Out::SetTime => Route::Up(Out::SetTime),
-        faraday_gpg::Out::Restored(restored) => Route::To(Msg::Restored(restored)),
-        // The signing page and the camera's holder are not built under the vault composite:
-        // nothing is signed and no scan is opened from here yet.
-        faraday_gpg::Out::Sign(..) | faraday_gpg::Out::Scan(_) => Route::Drop,
+        // The signing page, the camera's holder and the plan's vaults a restored key is kept in
+        // (the backup flow's) are not built under the vault composite: nothing is signed, no scan
+        // is opened and no key is kept from here yet.
+        faraday_gpg::Out::Sign(..) | faraday_gpg::Out::Scan(_) | faraday_gpg::Out::Restored(_) => {
+            Route::Drop
+        }
     }
-}
-
-/// A key restored from its paperkey: its record goes into the vault shown, unless that vault
-/// holds it or cannot take it (the plan's vaults are the backup flow's, not built here).
-fn restored_key(state: &mut State, restored: faraday_keys::gpg::Restored) -> Effects<Msg, Out> {
-    let Some(id) = state.contents.current() else {
-        return Effects::none();
-    };
-    if state.open.store.read_only(id).is_some() || state.open.store.is_locked(id) {
-        return Effects::none();
-    }
-    // A vault holding the key already takes it no more (the page refused it too; this one is
-    // the owner's, for a vault opened since).
-    let held = state.open.store.records(id).of(kind::GPG).any(|(_, r)| {
-        faraday_keys::vault::gpg_facts(r)
-            .is_some_and(|f| f.fingerprint == restored.made.facts.fingerprint)
-    });
-    if held || state.open.store.insert(id, &restored.made.key).is_none() {
-        return Effects::none();
-    }
-    state.open.edited(id);
-    Effects::none().out(Out::Shared(faraday_kernel::shared::Changed::Vaults(
-        vaults::Changed::Edited(id),
-    )))
 }
 
 /// The codes screen is shown over every vault open, each with the name its tab carries. The

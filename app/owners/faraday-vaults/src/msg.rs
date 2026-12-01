@@ -23,9 +23,6 @@ pub enum Msg {
     /// A child asks the device check to show a secret: the composite asks with a gate of its own.
     #[withheld]
     Asked(crate::Asker, faraday_kernel::Gate),
-    /// A GPG key restored from its paperkey, to be kept in the vault shown.
-    #[withheld]
-    Restored(Box<faraday_keys::gpg::Restored>),
     /// A vault the list made, in the Outbox and locked (F301).
     #[withheld]
     Made(Box<faraday_vault_list::Made>),

@@ -5,7 +5,7 @@ use faraday_crypto::Zeroizing;
 use faraday_kernel::shared::Changed;
 use faraday_kernel::vaults::{self, Change, GpgChange, GpgEdit, GpgRefusal};
 use faraday_kernel::{AnyChange, ChangeId, Done, Feature, Top};
-use faraday_keys::gpg::{Made, Restored, create};
+use faraday_keys::gpg::{Made, create};
 use faraday_keys::vault::{VaultId, gpg_facts, gpg_field, gpg_revocation_kept_at};
 use faraday_text::Text;
 use faraday_vault::Record;
@@ -80,6 +80,35 @@ fn changes(state: &State, id: VaultId) -> u32 {
         .iter()
         .find(|o| o.id == id)
         .map_or(0, |o| u32::try_from(o.changes).unwrap_or(u32::MAX))
+}
+
+/// Invariant: a key's record in a vault being sealed is not edited, the refusal names the sealing, and nothing is written or counted; a vault that is read-only is refused first and is not tested here, for `opened_of` makes no ambiguous file.
+/// Regression: a vault being sealed was edited, so the seal wrote a file that did not hold the edit.
+/// Owner: app
+#[test]
+fn a_key_in_a_vault_being_sealed_is_not_edited() {
+    let view = TestView::device().with_selftest_passed();
+    let mut state = start(&view);
+    let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
+    let at = state
+        .open
+        .store
+        .insert(id, &made(0x31).key)
+        .expect("the key goes in");
+    let job = state.open.store.seal_job(
+        id,
+        &[9; faraday_keys::vault::SEAL_RANDOM_LEN],
+        &[0; 16 * 64],
+        None,
+    );
+    assert!(job.is_some());
+    assert_eq!(
+        edit(&mut state, &view, id, at, GpgChange::MarkRevoked(THEN)),
+        (Err(GpgRefusal::Sealing), false)
+    );
+    let key = state.open.store.records(id).get(at).expect("the key");
+    assert!(!key.has(gpg_field::REVOKED));
+    assert_eq!(changes(&state, id), 0);
 }
 
 /// Invariant: a key's record in an open vault is edited only where the vault is open and holds a GPG key at that place; a renewal writes a new term and a new certificate, marking revoked is written once, a revoked key is not renewed, and the revocation certificate a record lacks is made once; each write is counted as a change of the vault and an edit that writes nothing is not.
@@ -291,44 +320,4 @@ fn the_eye_is_asked_through_the_composite_and_answered_once() {
     assert!(!state.gpg.shows_paperkey());
     let _ = seen(Vaults::update(&mut state, Msg::Cleared(gate), &cx));
     assert!(!state.gpg.shows_paperkey(), "a late answer is dropped");
-}
-
-/// Invariant: a key restored from its paperkey is kept in the vault shown and counted as its change, and the same key restored again is not kept twice.
-/// Regression: the restored key was sent up and dropped, so Restore the key finished with the key nowhere.
-/// Owner: app
-#[test]
-fn a_restored_key_is_kept_once_in_the_vault_shown() {
-    let view = TestView::device().with_selftest_passed();
-    let mut state = start(&view);
-    let _ = seen(Vaults::update(
-        &mut state,
-        Msg::Opened(Box::new(opened_of("a.kdbx", 7, 1))),
-        &view.ctx(),
-    ));
-    let id = state.open.each().first().map(|o| o.id).expect("a vault");
-    let restored = |m| {
-        Msg::Restored(Box::new(Restored {
-            made: m,
-            revoked: None,
-            set_aside: 0,
-        }))
-    };
-    let fx = seen(Vaults::update(
-        &mut state,
-        restored(made(0x31)),
-        &view.ctx(),
-    ));
-    assert!(fx.outs.iter().any(
-        |o| matches!(o, Top::Shared(Changed::Vaults(vaults::Changed::Edited(v))) if *v == id)
-    ));
-    assert_eq!(state.open.store.records(id).of(kind::GPG).count(), 1);
-    let fx = seen(Vaults::update(
-        &mut state,
-        restored(made(0x31)),
-        &view.ctx(),
-    ));
-    assert!(!fx.outs.iter().any(
-        |o| matches!(o, Top::Shared(Changed::Vaults(vaults::Changed::Edited(v))) if *v == id)
-    ));
-    assert_eq!(state.open.store.records(id).of(kind::GPG).count(), 1);
 }

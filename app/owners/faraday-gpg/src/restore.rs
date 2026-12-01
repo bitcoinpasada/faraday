@@ -33,6 +33,9 @@ pub(crate) struct Live {
     pub(crate) refused: Option<Fault>,
     /// The fingerprint line 1 names, in groups of four, once it is checked: public.
     pub(crate) named: Option<Text>,
+    /// The camera was asked for this restore's paperkey code and has not answered. Part of the
+    /// restore, so that it ends with it: Left, a new restore and a lock drop the ask.
+    pub(crate) scanning: bool,
 }
 
 impl Live {
@@ -51,6 +54,7 @@ impl Live {
             error: None,
             refused: None,
             named: None,
+            scanning: false,
         })
     }
 
@@ -154,6 +158,7 @@ impl Live {
         self.typed = Text::new();
         self.error = None;
         self.refused = None;
+        self.scanning = false;
     }
 
     /// Costs what `Restore::finish` costs. The key restored by `make` (which is given the set
