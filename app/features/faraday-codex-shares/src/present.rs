@@ -1,9 +1,9 @@
-use faraday_bip::codex32::{CORRECTION_BOUND, MAX_EDITS, Refusal as Decoded};
+use faraday_bip::codex32::{CORRECTION_BOUND, Refusal as Decoded};
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_present::Present;
 use faraday_text::Text;
 
-use crate::correct::Mark;
+use crate::correct::{Correction, Mark};
 use crate::{CodexShares, Model, Note, Place, Refusal, State};
 
 impl Worded for Note {
@@ -58,9 +58,9 @@ impl Worded for Mark {
     }
 }
 
-/// The correction's refusal, in words. The longest run of unreadable boxes it can fill is the
-/// longer checksum's.
-pub fn correction_words(r: &Decoded, show: &Show<'_>) -> Line {
+/// The correction's refusal, in words, for a string of `len` characters: the longest run of
+/// unreadable boxes it can fill is 13 in a short string and 15 in a long one.
+pub fn correction_words(r: &Decoded, len: usize, show: &Show<'_>) -> Line {
     let s = show.strings();
     match r {
         Decoded::Malformed(e) => Line::Filled(Text::fill(
@@ -72,7 +72,7 @@ pub fn correction_words(r: &Decoded, show: &Show<'_>) -> Line {
             s.codex32_correct_too_many_unreadable,
             &[
                 &Text::num(CORRECTION_BOUND as u64),
-                &Text::num(MAX_EDITS as u64),
+                &Text::num(Correction::run_bound(len) as u64),
             ],
         )),
         Decoded::NotFound => Line::Fixed(s.codex32_correct_not_found),

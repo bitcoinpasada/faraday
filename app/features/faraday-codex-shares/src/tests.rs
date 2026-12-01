@@ -304,6 +304,8 @@ fn equal_pairs_are_struck() {
     assert_eq!(s.make().seq_len(), 6);
     assert!(s.make().rows().iter().any(|r| r.bit().is_none()));
     assert_eq!(s.make().equal(), Some(0));
+    // The pair's die is cleared, both of its places, to be rolled again.
+    assert!(s.make().dice().first(0).is_none() && s.make().dice().second(0).is_none());
 }
 
 /// Invariant: Once the key is loaded only the cards, the tabs and what shows the sheets change; no character, scheme or string does.
