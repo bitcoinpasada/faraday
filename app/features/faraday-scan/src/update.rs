@@ -2,7 +2,7 @@ use faraday_kernel::settings::{Choice, Set};
 use faraday_kernel::{Carried, Ctx, Effects, Facts, Feature, Notice, Public, ScanFor, View};
 use faraday_port::ask::Clipboard;
 use faraday_port::bytes::Bytes;
-use faraday_scan_part::{Around, Fed, asked};
+use faraday_scan_part::{Around, Fed, asked, loads_a_key};
 use faraday_text::secret::SecretText;
 
 use crate::qr::Fault;
@@ -85,9 +85,9 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     };
     let _ = faraday_scan_part::update(&mut state.part, own.into(), cx);
     if let Some(gone) = state.part.take_gone() {
-        // The way over is taken and the scan is done with: the code goes with it.
-        state.ask = None;
-        state.stream = None;
+        // The way over is taken and the scan is done with: the code goes with it, and nothing of
+        // the share the part held stays in the state.
+        state.end();
         return Effects::none().out(Out::Way(gone));
     }
     if state.part.take_again() && state.open() {
@@ -233,8 +233,19 @@ fn code_read(state: &mut State, ask: ScanFor, input: Input, cx: &Ctx<'_>) -> Eff
     };
     let _ = faraday_scan_part::update(&mut state.part, msg, cx);
     match state.part.take_fed() {
+        Some(Fed::Whole(whole)) if loads_a_key(ask, whole.kind()) && stick_in(cx.view.facts) => {
+            // A key does not load with a stick in, and the camera stays on to try again.
+            drop(whole);
+            state.part.refuse_stick();
+            Effects::none()
+        }
         Some(Fed::Whole(whole)) => {
-            let text = core::str::from_utf8(whole.bytes()).ok().map(SecretText::of);
+            // Sign a message signs the code's own bytes, not the text filed for it.
+            let own = (ask == ScanFor::Message)
+                .then(|| Bytes::new(state.part.scanned_own(whole.bytes())));
+            let text = core::str::from_utf8(own.as_ref().map_or(whole.bytes(), |b| b.expose().as_slice()))
+                .ok()
+                .map(SecretText::of);
             match text {
                 Some(text) if asked(ask, whole.kind()) => {
                     state.end();

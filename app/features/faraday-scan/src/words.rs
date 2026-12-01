@@ -52,6 +52,7 @@ pub fn why_text(why: &Why, s: &'static Strings) -> Text {
         Why::UrUnknown(t) => Text::fill(s.read_code_ur_unknown, &[t]),
         Why::Registry(e) => registry_text(e, s),
         Why::NotHere(kind) => not_here(*kind, s),
+        Why::StickIn => Text::of(s.read_need_no_stick),
         Why::Pasted(p) => Text::of(match p {
             Pasted::Words => s.pasted_words,
             Pasted::PrivateKey => s.pasted_private_key,

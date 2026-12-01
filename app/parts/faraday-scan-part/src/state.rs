@@ -40,6 +40,8 @@ pub enum Why {
     NotHere(Kind),
     /// Text pasted that holds a secret: named, never taken.
     Pasted(Pasted),
+    /// A code that loads a key was read while a stick is in: the stick comes out first.
+    StickIn,
 }
 
 /// The secret a pasted text holds (`main`'s `pasted_secret`).
@@ -228,6 +230,13 @@ impl State {
         *self = State::new();
     }
 
+    /// A code that loads a key came while a stick is in: it is dropped, wiped with what the
+    /// scan held of it, and the line says the stick comes out first. The camera stays on.
+    pub fn refuse_stick(&mut self) {
+        self.single = None;
+        let _ = self.refuse(Why::StickIn);
+    }
+
     /// Whether a transfer in parts is part-way through.
     pub fn in_parts(&self) -> bool {
         self.parts.busy()
@@ -368,6 +377,10 @@ impl State {
                     && faraday_codec::kef::recognize(code).is_some()
                 {
                     (None, "txt", Zeroizing::new(code.to_vec()))
+                } else if ask == ScanFor::Message && core::str::from_utf8(code).is_err() {
+                    // The message is the code's own bytes, which are no text: the lossy text
+                    // above would sign something else.
+                    return self.refuse(Why::NotHere(Kind::Unreadable));
                 } else {
                     self.single = Some(Bytes::new(code.to_vec()));
                     let mut arrived = faraday_intake::arrival(faraday_qr::classify_text(&text));
@@ -408,6 +421,14 @@ impl State {
             });
         }
         let filed_as = crate::classify(c, "", &data);
+        // A hex seed line is a private key to a scan that files nothing secret (`main`'s
+        // `scanned_secret`), named as one.
+        if named.is_none()
+            && filed_as == faraday_kernel::session::FileKind::KeyLine
+            && matches!(how, Secrets::Named | Secrets::Routed)
+        {
+            return self.refuse(Why::Secret(Kind::Wif));
+        }
         if named.is_none()
             && matches!(
                 filed_as,

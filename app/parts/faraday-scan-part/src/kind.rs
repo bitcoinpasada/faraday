@@ -208,16 +208,27 @@ impl Kind {
 /// Whether a scan for `ask` takes `kind` into its flow, and so hands it on rather than showing
 /// the read card (`main`'s `scan_read::asked`, `docs/SCANNING.md` §4.3). A lookup.
 ///
-/// Home's Scan, Files' and the tools' take every kind (`Any`, `File`, `Address`); a PSBT scan
+/// Home's Scan and a copy check take every kind (`Any`, `Text`); a file or address scan takes
+/// every kind that is no secret; a PSBT scan
 /// takes a PSBT; a wallet scan takes a wallet description, split sheets and an account key; a
-/// key scan takes what a seed form routes (`Kind::route`); a message scan takes text and
-/// whatever is no secret; a text scan, which is a copy compared by its owner, takes any text.
+/// key scan takes what a seed form routes (`Kind::route`); a message scan takes text and a signed
+/// message.
 pub fn asked(ask: ScanFor, kind: Kind) -> bool {
     match ask {
-        ScanFor::Any | ScanFor::File | ScanFor::Address | ScanFor::Text => true,
+        ScanFor::Any | ScanFor::Text => true,
+        // A scan that files nothing secret never takes one: it is carded with its ways.
+        ScanFor::File | ScanFor::Address => !kind.secret(),
         ScanFor::Psbt => kind == Kind::Psbt,
         ScanFor::Wallet => matches!(kind, Kind::Wallet | Kind::SplitSheets | Kind::AccountKey),
         ScanFor::Key => kind.route() != Route::Other,
-        ScanFor::Message => !kind.secret(),
+        // Sign a message takes plain text; Check a message, which sends the same ask, takes a
+        // signed message (`main` split them by purpose).
+        ScanFor::Message => matches!(kind, Kind::Text | Kind::Message),
     }
+}
+
+/// Whether reading `kind` for a scan asked for `ask` loads a key, which waits for the stick to
+/// be out (`main` refused it at the scanner, before dispatch).
+pub fn loads_a_key(ask: ScanFor, kind: Kind) -> bool {
+    matches!(ask, ScanFor::Key | ScanFor::Any) && kind.route() != Route::Other
 }
