@@ -1,4 +1,4 @@
-use faraday_kernel::{AtLock, Carried, Ctx, Feature, FileId, Waiting};
+use faraday_kernel::{AtLock, Carried, Ctx, Feature, FileId, Underway, Waiting};
 use faraday_text::Text;
 
 /// The Rename popup of a file waiting for the stick: its name before the extension, typed. The
@@ -14,6 +14,9 @@ pub(crate) struct Renaming {
     /// The session's words for why it did not take the name, until the name changes.
     #[lock(session)]
     pub(crate) refused: Option<Text>,
+    /// A name being typed is something a lock loses for as long as the popup is up.
+    #[lock(session)]
+    pub(crate) underway: Underway,
 }
 
 /// What the file rows' menus hold between presses: the menu open, the rename in progress and the

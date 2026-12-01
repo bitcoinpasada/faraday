@@ -1,7 +1,9 @@
 use faraday_kernel::session::FileView;
 use faraday_kernel::shared::session::{RemoveFile, RenameFile};
 use faraday_kernel::shared::{Changed, session};
-use faraday_kernel::{Carried, Ctx, Effects, Feature, FileId, Notice, Public, Ticket, View};
+use faraday_kernel::{
+    Carried, Ctx, Effects, Feature, FileId, Notice, Public, Ticket, Underway, View,
+};
 use faraday_port::event::Key;
 use faraday_strings::EN;
 use faraday_text::Text;
@@ -126,6 +128,7 @@ fn file(state: &mut State, press: FilesPress, cx: &Ctx<'_>) -> Effects<Msg, Out>
                 stem,
                 ext,
                 refused: None,
+                underway: Underway,
             });
         }
         FilesPress::Field => {}

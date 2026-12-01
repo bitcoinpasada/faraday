@@ -1,1 +1,297 @@
+//! What the Files page does with a file's menu, its Rename popup and what the session answers.
 
+use faraday_app_test::{TestView, changed, done, hits_of, seen};
+use faraday_kernel::session::{self, FileKind};
+use faraday_kernel::shared::{AnyChange, Change, Changed, Done};
+use faraday_kernel::{AtLock, Carried, Feature, FileId, Notice};
+use faraday_port::event::Key;
+use faraday_present::Drawn;
+
+use crate::names::{NameRefusal, checked};
+use crate::{Body, Files, FilesPress, Msg, Out, Over, Page, Press, State, body, over};
+
+type Fx = faraday_app_test::Seen<Msg, Out>;
+
+fn start(view: &TestView) -> State {
+    Files::start(&mut Carried::empty(), &view.ctx()).0
+}
+
+fn send(state: &mut State, view: &TestView, msg: Msg) -> Fx {
+    seen(Files::update(state, msg, &view.ctx()))
+}
+
+fn press(state: &mut State, view: &TestView, press: FilesPress) -> Fx {
+    send(state, view, Msg::Press(Press::Files(press)))
+}
+
+fn type_in(state: &mut State, view: &TestView, text: &str) {
+    for c in text.chars() {
+        let _ = send(state, view, Msg::Key(Key::Char(c)));
+    }
+}
+
+fn clear_name(state: &mut State, view: &TestView) {
+    for _ in 0..64 {
+        let _ = send(state, view, Msg::Key(Key::Backspace));
+    }
+}
+
+/// The ids of the Outbox's files, in order.
+fn outbox(view: &TestView) -> Vec<FileId> {
+    view.ctx().view.session.outbox().iter().map(|f| f.id).collect()
+}
+
+fn inbox(view: &TestView) -> Vec<FileId> {
+    view.ctx().view.session.inbox().iter().map(|f| f.id).collect()
+}
+
+/// The renames the session was asked for in these effects: the file and the name.
+fn renames(fx: Fx) -> Vec<(FileId, String)> {
+    fx.changes
+        .into_iter()
+        .filter_map(|c| match changed(c).0 {
+            AnyChange::Session(session::Change::RenameFile(r)) => {
+                Some((r.file, r.name.as_str().to_owned()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Opens the Rename popup of Outbox file `id` as a person does: the menu, then Rename.
+fn open_rename(state: &mut State, view: &TestView, id: FileId) {
+    let _ = press(state, view, FilesPress::Menu(id));
+    let _ = press(state, view, FilesPress::Rename(id));
+}
+
+/// Invariant: Rename keeps the refusals `main` had (an empty stem, a leading dot, a control character, any of `/ \ : * ? " < > |`, more than 255 characters with the extension) and refuses the names Windows keeps for devices whatever follows their first dot, and takes every other name.
+/// Regression: The session's rename took any name, so a name no stick could hold reached the stick.
+/// Owner: app
+#[test]
+fn a_name_is_refused_where_main_refused_it_and_for_windows_devices() {
+    let refused = |stem: &str, ext: &str| checked(stem, ext).err();
+    assert_eq!(refused("", ".txt"), Some(NameRefusal::Empty));
+    assert_eq!(refused("   ", ".txt"), Some(NameRefusal::Empty));
+    assert_eq!(refused(".hidden", ""), Some(NameRefusal::Dot));
+    for bad in ["a/b", "a\\b", "a:b", "a*b", "a?b", "a\"b", "a<b", "a>b", "a|b", "a\u{7}b", "a\nb"] {
+        assert_eq!(refused(bad, ".txt"), Some(NameRefusal::Character), "{bad:?}");
+    }
+    let long = "x".repeat(252);
+    assert_eq!(refused(&long, ".txt"), Some(NameRefusal::Long));
+    assert!(checked(&"x".repeat(251), ".txt").is_ok());
+    for device in ["CON", "con", "NUL", "aux", "PRN", "COM1", "lpt9", "CON "] {
+        assert_eq!(refused(device, ".kdbx"), Some(NameRefusal::Device), "{device}");
+    }
+    assert_eq!(refused("con.backup", ".txt"), Some(NameRefusal::Device));
+    for fine in ["COM0", "COM10", "CONSOLE", "console", "my con", "a.b"] {
+        assert!(checked(fine, ".txt").is_ok(), "{fine}");
+    }
+    assert_eq!(checked("  note ", ".txt").as_deref(), Ok("note.txt"));
+}
+
+/// Invariant: Rename of a file waiting for the stick opens its name without the extension, and Enter after typing asks the session to give the file that name with its extension, once.
+/// Regression: The popup took the whole name, so a vault renamed from `a.kdbx` to `b` lost its extension.
+/// Owner: app
+#[test]
+fn rename_keeps_the_extension_and_asks_the_session_once() {
+    let view = TestView::device().with_outbox_named("note.txt");
+    let mut state = start(&view);
+    let id = outbox(&view)[0];
+    open_rename(&mut state, &view, id);
+    clear_name(&mut state, &view);
+    type_in(&mut state, &view, "memo");
+    let fx = send(&mut state, &view, Msg::Key(Key::Enter));
+    assert_eq!(renames(fx), vec![(id, "memo.txt".to_owned())]);
+}
+
+/// Invariant: A name that is refused, unchanged or another file's (letters of either case) asks the session for nothing and leaves the popup up for the person to change.
+/// Regression: Enter sent every typed name, and a name another file had replaced it.
+/// Owner: app
+#[test]
+fn a_refused_name_asks_nothing_and_the_popup_stays() {
+    let view = TestView::device()
+        .with_outbox_named("a.txt")
+        .with_outbox_named("b.txt");
+    let mut state = start(&view);
+    let a = outbox(&view)[0];
+    open_rename(&mut state, &view, a);
+    for typed in ["", ".x", "a/b", "CON", "B", "a"] {
+        clear_name(&mut state, &view);
+        type_in(&mut state, &view, typed);
+        let fx = send(&mut state, &view, Msg::Key(Key::Enter));
+        assert!(renames(fx).is_empty(), "{typed:?}");
+        assert!(state.menus.rename.is_some(), "{typed:?}");
+    }
+}
+
+/// Invariant: The session's answer to a rename is taken only for the rename the popup asked last: an answer that comes after the popup was closed, or after another was asked, changes nothing, and the answer to the live ask closes the popup.
+/// Regression: A late answer closed the popup of a different rename, or showed its refusal under the wrong name.
+/// Owner: app
+#[test]
+fn a_late_answer_to_a_rename_is_dropped() {
+    let view = TestView::device()
+        .with_outbox_named("a.txt")
+        .with_outbox_named("b.txt");
+    let mut state = start(&view);
+    let [a, b] = [outbox(&view)[0], outbox(&view)[1]];
+    let answer = |change| {
+        done(
+            change,
+            Done::Session(session::Done::RenameFile(Ok(()))),
+        )
+    };
+    open_rename(&mut state, &view, a);
+    type_in(&mut state, &view, "1");
+    let first = send(&mut state, &view, Msg::Key(Key::Enter)).changes.remove(0);
+    // The popup is closed, then another is opened and asked.
+    let _ = send(&mut state, &view, Msg::Key(Key::Escape));
+    assert!(state.menus.rename.is_none());
+    open_rename(&mut state, &view, b);
+    type_in(&mut state, &view, "2");
+    let second = send(&mut state, &view, Msg::Key(Key::Enter)).changes.remove(0);
+    // The first answer comes late: nothing changes.
+    let _ = send(&mut state, &view, answer(first));
+    assert!(state.menus.rename.as_ref().is_some_and(|r| r.file == b));
+    // The answer to the live ask closes its popup.
+    let _ = send(&mut state, &view, answer(second));
+    assert!(state.menus.rename.is_none());
+}
+
+/// Invariant: When the session does not take a name the popup stays up with the session's words, and changing the name takes the words away.
+/// Regression: A rename the session refused closed the popup as if it had worked.
+/// Owner: app
+#[test]
+fn a_rename_the_session_refuses_keeps_the_popup_and_says_why() {
+    let view = TestView::device().with_outbox_named("a.txt");
+    let mut state = start(&view);
+    let a = outbox(&view)[0];
+    open_rename(&mut state, &view, a);
+    type_in(&mut state, &view, "x");
+    let ask = send(&mut state, &view, Msg::Key(Key::Enter)).changes.remove(0);
+    let refusal = Done::Session(session::Done::RenameFile(
+        <session::RenameFile as Change>::fault(),
+    ));
+    let _ = send(&mut state, &view, done(ask, refusal));
+    let shown = state.menus.rename.as_ref().and_then(|r| r.refused.clone());
+    assert!(shown.is_some_and(|t| !t.as_str().is_empty()));
+    type_in(&mut state, &view, "y");
+    assert!(state.menus.rename.as_ref().is_some_and(|r| r.refused.is_none()));
+}
+
+/// Invariant: Only a file waiting for the stick can be renamed, and a press for a file the session no longer holds is refused: the menu acts on the file it was opened for, never on whatever is at its place.
+/// Regression: `main`'s menu acted on a place in a list, and a rename went to the file that had moved into it.
+/// Owner: app
+#[test]
+fn a_press_for_a_file_that_is_gone_or_cannot_be_renamed_is_refused() {
+    let view = TestView::device()
+        .with_outbox_named("a.txt")
+        .with_inbox_file("in.psbt", FileKind::Psbt);
+    let state = start(&view);
+    let cx = view.ctx();
+    let refused = |p: FilesPress| Files::refuses(&state, &Msg::File(p), &cx.view).is_some();
+    let (out, inn, gone) = (outbox(&view)[0], inbox(&view)[0], FileId::minted(9999));
+    assert!(!refused(FilesPress::Rename(out)));
+    assert!(refused(FilesPress::Rename(inn)));
+    assert!(refused(FilesPress::Rename(gone)));
+    assert!(!refused(FilesPress::Menu(inn)));
+    assert!(refused(FilesPress::Menu(gone)));
+    assert!(refused(FilesPress::Details(gone)));
+    assert!(refused(FilesPress::Remove(gone)));
+}
+
+/// Invariant: Remove asks the session to remove that file, closes the menu, and a refusal of the session is told in its words.
+/// Regression: Remove closed the menu and did nothing, or removed the file at its place.
+/// Owner: app
+#[test]
+fn remove_asks_the_session_for_that_file_and_closes_the_menu() {
+    let view = TestView::device().with_inbox_file("in.psbt", FileKind::Psbt);
+    let mut state = start(&view);
+    let id = inbox(&view)[0];
+    let _ = press(&mut state, &view, FilesPress::Menu(id));
+    let mut fx = press(&mut state, &view, FilesPress::Remove(id));
+    assert!(state.menus.menu.is_none());
+    let ask = fx.changes.remove(0);
+    let (any, _) = changed(ask);
+    assert!(matches!(
+        any,
+        AnyChange::Session(session::Change::RemoveFile(session::RemoveFile(f))) if f == id
+    ));
+}
+
+/// Invariant: A file leaving the session, or another page being shown, takes down its menu, popup or sheet, and a lock leaves none of them.
+/// Regression: A popup for a file that was removed stayed up and its Rename asked the session for a file it no longer held.
+/// Owner: app
+#[test]
+fn a_sheet_goes_with_its_file_with_the_page_and_with_a_lock() {
+    let view = TestView::device().with_outbox_named("a.txt");
+    let mut state = start(&view);
+    let id = outbox(&view)[0];
+    open_rename(&mut state, &view, id);
+    let gone = session::Changed::FileGone(FileId::minted(77));
+    let _ = Files::notice(&mut state, &Notice::Shared(&Changed::Session(gone)), &view.ctx());
+    assert!(state.menus.rename.is_some(), "another file's leaving");
+    let gone = session::Changed::FileGone(id);
+    let _ = Files::notice(&mut state, &Notice::Shared(&Changed::Session(gone)), &view.ctx());
+    assert!(state.menus.rename.is_none());
+    let _ = press(&mut state, &view, FilesPress::Details(id));
+    let _ = Files::notice(&mut state, &Notice::Left, &view.ctx());
+    assert!(state.menus.details.is_none());
+    open_rename(&mut state, &view, id);
+    assert!(state.holds().session);
+    state.at_lock();
+    assert!(state.menus.rename.is_none() && !state.holds().session);
+}
+
+/// What the page draws: each control's press, in order.
+fn page_presses(state: &State, view: &TestView) -> Vec<Press> {
+    view.showing(|v, s| {
+        let page = body(state, Page::Files, v, s);
+        hits_of((480, 2000), |ui| <Body<'_> as Drawn<Press>>::draw(&page, ui))
+            .into_iter()
+            .map(|h| h.press)
+            .collect()
+    })
+}
+
+fn sheet_presses(state: &State, view: &TestView) -> Vec<Press> {
+    view.showing(|v, s| {
+        over(state, v, s)
+            .into_iter()
+            .flat_map(|(_, sheet)| {
+                hits_of((480, 2000), |ui| <Over<'_> as Drawn<Press>>::draw(&sheet, ui))
+            })
+            .map(|h| h.press)
+            .collect()
+    })
+}
+
+/// Invariant: The page draws a row for every file in the Outbox and the Inbox, and pressing a row opens that file's menu; the menu of a file waiting for the stick offers Rename, Details and Remove, and the menu of a file that came from it offers Details and Remove without Rename.
+/// Regression: The page listed no file, or a file that came from a stick was offered Rename, which did nothing.
+/// Owner: app
+#[test]
+fn the_page_lists_the_files_and_each_menu_offers_what_its_file_can_do() {
+    let view = TestView::device()
+        .with_outbox_named("a.txt")
+        .with_inbox_file("in.psbt", FileKind::Psbt);
+    let mut state = start(&view);
+    let (out, inn) = (outbox(&view)[0], inbox(&view)[0]);
+    let rows = page_presses(&state, &view);
+    assert!(rows.contains(&Press::Files(FilesPress::Menu(out))));
+    assert!(rows.contains(&Press::Files(FilesPress::Menu(inn))));
+    assert!(sheet_presses(&state, &view).is_empty());
+
+    let _ = press(&mut state, &view, FilesPress::Menu(out));
+    let menu = sheet_presses(&state, &view);
+    for p in [
+        FilesPress::Rename(out),
+        FilesPress::Details(out),
+        FilesPress::Remove(out),
+    ] {
+        assert!(menu.contains(&Press::Files(p)));
+    }
+    let _ = press(&mut state, &view, FilesPress::Menu(inn));
+    let menu = sheet_presses(&state, &view);
+    assert!(menu.contains(&Press::Files(FilesPress::Details(inn))));
+    assert!(menu.contains(&Press::Files(FilesPress::Remove(inn))));
+    assert!(!menu.contains(&Press::Files(FilesPress::Rename(inn))));
+}
