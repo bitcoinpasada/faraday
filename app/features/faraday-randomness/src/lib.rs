@@ -7,6 +7,7 @@
 )]
 
 mod dice;
+mod die;
 mod five;
 mod model;
 mod msg;
@@ -16,6 +17,9 @@ mod present;
 #[cfg(test)]
 mod roll_tests;
 mod roller;
+mod screen;
+#[cfg(test)]
+mod screen_tests;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -25,10 +29,12 @@ use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
 pub use dice::{DiceEntry, Pad, Part, STRONG_BITS, Used, dice_aim, dice_word_indices, dice_words};
+pub use die::{ROW_H, die_alone, five_dice};
 pub use five::{FiveRoller, REACHES, Reach, Where};
 pub use model::Model;
 pub use msg::{Msg, Out, Press};
 pub use roller::{Act, PerClick, Roller, Sim};
+pub use screen::{Ask, blocks as dice_entry_blocks};
 pub use state::{Offers, State};
 pub use update::Refusal;
 

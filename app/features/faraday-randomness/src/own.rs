@@ -141,6 +141,40 @@ impl Own {
         self.batch_len() > 0
     }
 
+    /// Whether a camera picture is held to take.
+    pub(crate) fn frame_live(&self) -> bool {
+        self.frame.is_some()
+    }
+
+    /// The cards drawn from the deck being entered.
+    pub(crate) fn cards(&self) -> &CardDraws {
+        &self.cards
+    }
+
+    /// Pointer moves and keys taken so far, not yet added.
+    pub(crate) fn pointer_keys(&self) -> (u32, u32) {
+        (self.pk.moves(), self.pk.keys())
+    }
+
+    /// The bits the dice rolls not yet added hold.
+    pub(crate) fn dice_bits(&self) -> f32 {
+        self.dice.bits_collected()
+    }
+
+    /// Whether the dice batch is long enough for 256 bits alone.
+    pub(crate) fn dice_enough(&self) -> bool {
+        self.dice.len() >= DiceRolls::needed(faraday_entropy::Strength::Bits256)
+    }
+
+    /// The dice rolls as the digits typed, for the box.
+    pub(crate) fn rolls_text(&self) -> faraday_text::Text {
+        let mut text = faraday_text::Text::with_room(self.dice.len());
+        for r in self.dice.rolls() {
+            text.push(char::from(b'0' + r));
+        }
+        text
+    }
+
     /// Whether the camera is wanted: Camera is the source chosen.
     pub(crate) fn wants_camera(&self) -> bool {
         self.chosen && self.source == OwnSource::Camera

@@ -86,6 +86,10 @@ macro_rules! words_own_randomness {
     own_keys: "keys",
     /// What Pointer and keys has taken. `{}`: the pointer moves, then the keys, each `own_count`.
     own_pointer_keys_taken: "{}, {}",
+    /// The status line's source where the shell named /dev/random.
+    own_source_dev_random: "/dev/random",
+    /// The status line's source where the shell named the system's `getrandom`.
+    own_source_getrandom: "getrandom(2)",
         }
     };
 }

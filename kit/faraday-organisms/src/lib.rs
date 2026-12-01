@@ -25,7 +25,7 @@ pub use faraday_atoms::{
     Drawn, Icon, Laid, Offered, Placement, PlainRef, Pressed, Shown, Style, Ui,
 };
 
-pub use faraday_atoms::button::ButtonModel;
+pub use faraday_atoms::button::{ButtonModel, Look};
 pub use faraday_atoms::field::FieldModel;
 pub use faraday_atoms::hold::{HoldModel, HoldTone};
 pub use faraday_atoms::kind_probe;
@@ -37,15 +37,19 @@ pub use faraday_molecules::caution::{CautionModel, Size as CautionSize};
 pub use faraday_molecules::chips::{ChipsModel, ThemeChip};
 pub use faraday_molecules::flow_text::FlowText;
 pub use faraday_molecules::options::{ChoiceModel, OptionRow};
-pub use faraday_molecules::pads::PadModel;
+pub use faraday_molecules::pads::{Face, PadModel};
 pub use faraday_molecules::pass::{PassModel, PassView};
 pub use faraday_molecules::qr::QrModel;
 pub use faraday_molecules::row::RowModel;
 pub use faraday_molecules::status::BusyModel;
 pub use faraday_molecules::time_zone::{TimeZoneKind, TimeZoneModel};
-pub use faraday_molecules::words::WordGridModel;
+pub use faraday_molecules::words::{Listed, WordGridModel};
+pub use faraday_tokens::dims::{
+    BODY_M, BODY_S, ROLLER_BOUNCE, ROLLER_DIE, ROLLER_DIE_RADIUS, ROLLER_FIVE_GAP, ROLLER_PAIR_DIE,
+    ROLLER_PIP, ROLLER_PIP_OFFSET, ROLLER_SWAY,
+};
 pub use faraday_tokens::dims::{
     ROLLER_COUNT_DIGITS, ROLLER_COUNT_MAX, ROLLER_FACE_MS, ROLLER_FIVE_BATCH, ROLLER_ONE_TUMBLE_MS,
     ROLLER_PAUSE_MS, ROLLER_TUMBLE_MS,
 };
-pub use faraday_tokens::palette::Paint;
+pub use faraday_tokens::palette::{Paint, Role};
