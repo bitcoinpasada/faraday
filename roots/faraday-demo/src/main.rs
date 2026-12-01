@@ -177,7 +177,7 @@ mod tests {
     /// Invariant: the Start the window adapter builds takes the runtime out of Starting to a
     /// first frame, as the loop in `run` drives it.
     /// Regression: no adapter sent a Start, so the window opened and nothing was ever drawn.
-    /// Owner: faraday-demo.
+    /// Owner: root
     #[test]
     fn the_windows_start_reaches_a_first_frame() {
         let display = Display {

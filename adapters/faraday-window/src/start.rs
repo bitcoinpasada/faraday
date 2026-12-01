@@ -59,7 +59,7 @@ mod tests {
     /// Invariant: the Start the window builds says the Demo's abilities, opens no carry and no
     /// settings, and takes the camera away with `--no-camera`.
     /// Regression: nothing sent a Start, so the runtime stayed in Starting and never drew a frame.
-    /// Owner: faraday-window.
+    /// Owner: adapter
     #[test]
     fn the_start_states_the_demos_abilities() {
         let display = crate::view::display((800, 600), 1.0, None, Some(Preview { chosen: None }));
