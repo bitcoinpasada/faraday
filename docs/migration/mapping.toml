@@ -2494,7 +2494,7 @@ feature = ["totp-codes"]
 [[module]]
 main = "faraday/faraday-core/src/decode/mod.rs"
 fate = "port"
-next = ["app/features/faraday-decode/src/state.rs", "app/features/faraday-decode/src/update.rs"]
+next = ["app/features/faraday-decode/src/tx.rs", "app/features/faraday-decode/src/typed.rs", "app/features/faraday-decode/src/state.rs", "app/features/faraday-decode/src/msg.rs", "app/features/faraday-decode/src/update.rs"]
 feature = ["decode"]
 
 [[module]]
