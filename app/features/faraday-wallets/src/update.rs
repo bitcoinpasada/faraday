@@ -2,14 +2,14 @@ use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
 use faraday_kernel::shared::session::WalletSource;
-use faraday_kernel::vaults::KeepTicks;
-use faraday_vault::records::{field, kind};
 use faraday_kernel::shared::session::{CheckPassphrase, RenameWallet};
 use faraday_kernel::shared::{Changed, session};
+use faraday_kernel::vaults::KeepTicks;
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, ScanFor, View, WalletId};
 use faraday_pass_field as pass;
 use faraday_port::event::Key;
 use faraday_text::Text;
+use faraday_vault::records::{field, kind};
 
 use crate::chart::{self, Field, NoteChange};
 use crate::{Msg, Out, Page, Press, State, Wallets};
@@ -45,7 +45,9 @@ fn read_back(state: &mut State, id: WalletId, policy: &WalletPolicy, view: &View
                 continue;
             }
             let checked = r.keys_checked();
-            let ticks: Vec<bool> = (0..own.keys().len()).map(|k| checked.contains(&k)).collect();
+            let ticks: Vec<bool> = (0..own.keys().len())
+                .map(|k| checked.contains(&k))
+                .collect();
             state.merge_ticks(id, &own, &ticks);
         }
     }
@@ -240,9 +242,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                     from: *from,
                     ticks,
                 };
-                return Effects::none().change(keep, (), |(), done| {
-                    Msg::TicksKept(done)
-                });
+                return Effects::none().change(keep, (), |(), done| Msg::TicksKept(done));
             }
         }
         Msg::TicksKept(_) => {}

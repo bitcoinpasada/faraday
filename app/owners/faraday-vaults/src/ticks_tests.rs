@@ -69,7 +69,13 @@ fn keep(
     }));
     let fx = seen(Vaults::update(
         state,
-        Msg::Given(ChangeId { generation: 0, n: 5 }, AnyChange::Vaults(change)),
+        Msg::Given(
+            ChangeId {
+                generation: 0,
+                n: 5,
+            },
+            AnyChange::Vaults(change),
+        ),
         cx,
     ));
     let answer = match fx.dones.first() {
@@ -80,9 +86,9 @@ fn keep(
 }
 
 fn edited(fx: &Seen, id: VaultId) -> bool {
-    fx.outs.iter().any(
-        |o| matches!(o, Top::Shared(Changed::Vaults(vaults::Changed::Edited(v))) if *v == id),
-    )
+    fx.outs
+        .iter()
+        .any(|o| matches!(o, Top::Shared(Changed::Vaults(vaults::Changed::Edited(v))) if *v == id))
 }
 
 /// Invariant: the keys a register sheet ticked are written into every open vault's record of that wallet as the places of the record's own keys, each key matched by itself and not by its place, never cleared, and a record of another wallet is left as it was.

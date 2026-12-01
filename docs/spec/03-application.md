@@ -898,10 +898,8 @@ and never adds or changes a key. A tick the wallet already has stays. The messag
 (`Refusal::NotInWallet`, nothing merged) when a ticked key is no key of the wallet, when `ticks`
 and `from`'s keys differ in number, and (`Refusal::Gone`) when the wallet is not held. `main`
 (`wallet.rs` `merge_key_ticks`, `keycheck.rs` `merge_ticks`) ignored a tick for a key not in the
-wallet and merged the rest. **Built:** `Msg::Ticked` and its merge in `faraday-wallets`.
-**Open:** the composite does not yet send it (after the wallets feature has the wallet's
-`WalletCame`, or it is refused as `Gone`); the sheet's ticks are not yet written into the open
-vaults (`main`'s `vault_keep_sheet_ticks`, `wallet.rs:4808-4810`).
+wallet and merged the rest. **Built:** `Msg::Ticked` and its merge in `faraday-wallets`. After the merge the feature sends `KeepTicks` (the wallet, the sheet's policy and its ticks), and each open vault's wallet record of the same wallet (`same_text`, so another key order is the same wallet) takes the ticked keys as the places of its own keys (`faraday-vaults` `ticks`): none is cleared, a place past the record's most is left out, a record that would not change is not written, and a vault written is `Changed::Edited`. A sheet with nothing ticked, or whose ticks do not match its keys in number, writes nothing. A vault that is read-only or being sealed is not written and named in `NotAll`; `main` skipped a vault being sealed and had no read-only check (a place where `next` refuses more). No word is shown for any refusal, as on `main`. When a wallet comes from a vault (`WalletCame`, source a vault), the feature reads the ticks of every open vault's record of the same wallet into its key checks, key by key and never by place, as `main`'s load did; a wallet already held, or one that did not come from a vault, takes none. **Open:** the composite does not yet send `Msg::Ticked` (after the wallets feature has the wallet's
+`WalletCame`, or it is refused as `Gone`), and a tick toggled by hand on the wallet's card is not yet written into the vaults (`main`'s `vault_toggle_tick`). Not held by a test: the read-only and sealing refusals (a read-only document and a locked slot cannot be made from a made vault).
 
 - Built: the settings owner holds the choices and the mode asked for, reads the boot stick's settings file by `main`'s rules (`faraday-settings`'s `file`), answers `Set`, and carries `settings.kept` and `settings.mode` (both `any_mode`); a mode press is refused when it is the mode in use, and `Press::ModeLock` asks the Lock sheet through `Top::ModeLock` (05 §1.1).
 
@@ -1082,6 +1080,7 @@ area (`features/child-keys.md`, `silent-payments.md`, `secrets.md`, `wallet-back
 | `Plan` | a wallet's backup plan to save (`PlanSave`) or its notes to edit (`PlanNotes`), boxed in `PlanChange` | `Result<(), PlanRefusal>`: `NoVault`, `Unwritable` (locked or read-only), `OtherOrder` (a vault keeps the plan for the other key order), `NoRoom`; one refusal writes nothing anywhere (§6) |
 | `NoteNonces` | a transaction's id (`tx: [u8; 32]`) and the entries its nonce check found valid (`Vec<NonceEntry>`) | `()`: answered also when nothing is kept (the setting off, no vault open, nothing new); §7.5 |
 | `RaiseLabels` | a silent payments wallet's policy (`WalletPolicy`) and the label count handed out (`u32`) | `Result<(), LabelsRefusal>`: `NoVault` (no open vault holds the wallet's record) or `NotAll` with each vault not raised and why; §7.6 |
+| `KeepTicks` | a wallet's policy as the session holds it, the policy a register sheet asked about and one flag per key of it (boxed in `Change`) | `Result<(), TicksRefusal>`: `NoVault` (no open vault holds the wallet's record) or `NotAll` with each vault not written and why (`ReadOnly`, `Sealing`); the person is told nothing of it, as on `main`; §7 "The register sheet's key ticks" |
 
 The settings owner's change is `Set(Choice)`, one choice of `Settings` (`IdleLock`, `IdleOff`,
 `QrFrame`, `Zone`, `Appearance`, `Scale`, `Rotation`, `SealAmounts`, `NonceHistory`), answered

@@ -1429,10 +1429,7 @@ fn shelf(p: &WalletPolicy, ticked: &[usize]) -> Shelf {
     };
     for (policy, places) in [(p.clone(), ticked), (other_policy(), &[0][..])] {
         let mut record = Record::new(kind::WALLET)
-            .with(
-                field::WALLET,
-                policy.to_descriptor_checksummed().as_bytes(),
-            )
+            .with(field::WALLET, policy.to_descriptor_checksummed().as_bytes())
             .with(field::WALLET_NAME, b"Savings");
         records::set_keys_checked(&mut record, places);
         assert!(store.insert(id, record).is_some());
@@ -1509,7 +1506,7 @@ fn a_merged_sheet_is_handed_to_the_vaults() {
     };
     let fx = seen(Wallets::update(&mut state, msg, &cx));
     assert_eq!(fx.changes.len(), 1);
-    let (change, _) = fx.changes.into_iter().next().expect("a change").into_parts();
+    let (change, _) = faraday_app_test::changed(fx.changes.into_iter().next().expect("a change"));
     let AnyChange::Vaults(Change::KeepTicks(keep)) = change else {
         panic!("the vaults keep the ticks")
     };
@@ -1517,6 +1514,12 @@ fn a_merged_sheet_is_handed_to_the_vaults() {
     assert_eq!(keep.ticks, [true, false, false]);
     assert_eq!(keep.from.keys(), savings_reordered().keys());
     // The wallet the feature does not hold is refused before the update and hands nothing.
-    let refused = ticked(&held, &mut state, WalletId::minted(9), savings_policy(), &[true; 3]);
+    let refused = ticked(
+        &held,
+        &mut state,
+        WalletId::minted(9),
+        savings_policy(),
+        &[true; 3],
+    );
     assert!(matches!(refused, Some(Refusal::Gone)));
 }
