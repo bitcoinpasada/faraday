@@ -22,6 +22,8 @@ macro_rules! words_samples {
     samples_not_now: "Not now",
     /// Button in Load samples.
     samples_load: "Load ticked",
+    /// Refusal of Load ticked: no sample is ticked.
+    samples_none_ticked: "No sample is ticked",
     /// Line in Load samples, followed by the passphrase in a code box.
     samples_password: "In Practice, the sample passphrase is",
     /// Toast after Load ticked. `{}`: what loaded, made of `samples_n_*`.

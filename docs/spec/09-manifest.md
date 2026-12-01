@@ -870,7 +870,7 @@ Its normal edges: the feature base, its eleven direct children's crates. Dev: ap
 | Crate | Directory | Role, metadata | Inventory | Adds (normal) |
 |---|---|---|---|---|
 | `faraday-online` | `app/composites/` | composite, `online` | none of its own | device, strip, transfer, organisms-online |
-| `faraday-strip` | `app/features/` | feature, `online` | `practice-demo.md` | samples, organisms-online, intake, keys |
+| `faraday-strip` | `app/features/` | feature, `online` | `practice-demo.md` | samples, organisms-online, intake, keys, bip (the wallet a job reads), forms (the form a sample key is read in) |
 | `faraday-transfer` | `app/features/` | feature, `online` | `transfer.md` | text-field, codec, crypto, intake, qr, text |
 | `faraday-starter` | `app/composites/` | composite, `online` | `starter-app.md` | its seven children, transfer, scan |
 | `faraday-starter-home` | `app/features/` | feature, `online` | the Starter's Home of `starter-app.md` | guide |
@@ -880,6 +880,10 @@ Its normal edges: the feature base, its eleven direct children's crates. Dev: ap
 | `faraday-starter-guide` | `app/features/` | feature, `online` | the Starter's guide of `starter-app.md` | guide |
 | `faraday-make-stick` | `app/features/` | feature, `online` | `starter-make-stick.md` | boot, crypto, fat, files, payload, sb |
 | `faraday-starter-start` | `app/features/` | feature, `online` | `starter-start.md` | codec, crypto, guide |
+
+**Built:** `faraday-strip`: the Samples sheet (the rows as the session stands, Select all, a tick that a loaded row does not take, Load ticked reading the ticked wallets in a job and sending each to the session as `AddKept` and each key as `AddKey`, one note counting what loaded, the first wallet shown by `Out::Show`), refused off Practice and on Mainnet, with a stick in, before the self-test, with nothing ticked and while a load runs; the Size menu's `PreviewSize` order, the stick pills' `ToggleStick`, and the strip's bar in `faraday-organisms-online`.
+
+**Open:** `faraday-strip`: the pills of sticks not attached (the adapter lists only the attached), the strip's shedding order (the sticks folding into "Sticks · N", More, Rolls), the demo aids the pages hand over (the dice roller, the lines about Practice), the codex32 sample and `SampleAsk` answers, and the strip's scroll where it is wider than the window.
 
 `faraday-online` exports `State`, `Msg`, `Out`, `Press`, `Page` (06 §4.2), `Body<'s>`, `Over<'s>`,
 `FrameSheetModel` (the device composite's, re-exported), and the online app. An owner's page is
