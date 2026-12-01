@@ -28,6 +28,7 @@ faraday-files-area = { path = "../faraday-files-area" }
 [dev-dependencies]
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
 faraday-add-key = { path = "../../features/faraday-add-key" }
+faraday-decode = { path = "../../features/faraday-decode" }
 faraday-forms = { path = "../../../core/faraday-forms" }
 faraday-keygen = { path = "../../features/faraday-keygen" }
 faraday-key-making = { path = "../../parts/faraday-key-making" }

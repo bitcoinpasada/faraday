@@ -13,6 +13,7 @@ impl Worded for Refusal {
             Refusal::Devices(r) => r.words(show),
             Refusal::Keys(r) => r.words(show),
             Refusal::Wallets(r) => r.words(show),
+            Refusal::Signing(r) => r.words(show),
         }
     }
 }
@@ -35,8 +36,11 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
             view,
             show,
         ))),
+        Page::Signing(page) => {
+            Body::Signing(faraday_signing_area::body(&state.signing, page, view, show))
+        }
         // The other areas' pages are not built.
-        Page::Signing(_) | Page::Checks(_) | Page::Tools(_) | Page::Files(_) => todo!(),
+        Page::Checks(_) | Page::Tools(_) | Page::Files(_) => todo!(),
     }
 }
 
@@ -59,7 +63,10 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
     let wallets = faraday_wallets_area::over(&state.wallets, view, show)
         .into_iter()
         .map(|(anchor, over)| (anchor, Over::Wallets(over)));
-    keys.chain(wallets).collect()
+    let signing = faraday_signing_area::over(&state.signing, view, show)
+        .into_iter()
+        .map(|(anchor, over)| (anchor, Over::Signing(over)));
+    keys.chain(wallets).chain(signing).collect()
 }
 
 /// The page's anchor: the motion store's scope and the page turn's.
@@ -69,7 +76,26 @@ pub fn anchor(page: Page) -> Anchor {
         Page::Home => faraday_home::ANCHORS[0],
         Page::Keys(page) => faraday_keys_area::anchor(page),
         Page::Wallets(page) => faraday_wallets_area::anchor(page),
+        Page::Signing(page) => signing_anchor(page),
         // The other areas' pages are not built.
-        Page::Signing(_) | Page::Checks(_) | Page::Tools(_) | Page::Files(_) => todo!(),
+        Page::Checks(_) | Page::Tools(_) | Page::Files(_) => todo!(),
+    }
+}
+
+/// The signing area names no anchor of its own yet (its `ANCHORS` is empty and it has no
+/// `anchor`), so the composite names one per page.
+fn signing_anchor(page: faraday_signing_area::Page) -> Anchor {
+    use faraday_signing_area::Page as P;
+    let n = match page {
+        P::Spend => 0,
+        P::Decode => 1,
+        P::NonceCheck => 2,
+        P::SignerCheck => 3,
+        P::Message => 4,
+        P::CheckMessage => 5,
+    };
+    Anchor {
+        scope: "device.Signing",
+        n,
     }
 }

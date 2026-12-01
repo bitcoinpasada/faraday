@@ -8,6 +8,7 @@ use faraday_kernel::{AtLock, Gate, Public, ScanFor, plain_at_lock};
 pub enum Area {
     Keys,
     Wallets,
+    Signing,
 }
 
 /// What an area asks.

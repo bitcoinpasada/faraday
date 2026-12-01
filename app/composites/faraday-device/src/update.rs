@@ -4,6 +4,7 @@ use faraday_home::Home;
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, Route, Top, View, route};
 use faraday_keys_area::Keys;
 use faraday_power::Power;
+use faraday_signing_area::Signing;
 use faraday_wallets_area::Wallets as WalletsArea;
 
 use crate::{Area, Ask, Device, Msg, Out, Page, State};
@@ -17,6 +18,8 @@ pub enum Refusal {
     Keys(faraday_keys_area::Refusal),
     /// A child of the wallets area's.
     Wallets(faraday_wallets_area::Refusal),
+    /// A child of the signing area's.
+    Signing(faraday_signing_area::Refusal),
 }
 
 impl Feature for Device {
@@ -106,6 +109,8 @@ impl Feature for Device {
                         Msg::Wallets(faraday_wallets_area::Msg::Cleared(gate)),
                         cx,
                     ),
+                    // The signing area asks for no reveal, so no answer is its.
+                    Some(Area::Signing) => Effects::none(),
                     None => Effects::none().out(Out::Top(Top::Cleared(gate))),
                 }
             }
@@ -118,11 +123,17 @@ impl Feature for Device {
                     Msg::Wallets(faraday_wallets_area::Msg::Scanned(text)),
                     cx,
                 ),
+                Some(Area::Signing) => Self::update(
+                    state,
+                    Msg::Signing(faraday_signing_area::Msg::Scanned(text)),
+                    cx,
+                ),
                 None => Effects::none(),
             },
-            Msg::Signing(_) | Msg::Checks(_) | Msg::Tools(_) | Msg::Files(_) => {
-                todo!()
+            Msg::Signing(m) => {
+                route::<Signing>(&mut state.signing, m, cx).lift(Msg::Signing, signing_out)
             }
+            Msg::Checks(_) | Msg::Tools(_) | Msg::Files(_) => todo!(),
         }
     }
 
@@ -152,6 +163,10 @@ impl Feature for Device {
                 <WalletsArea as Feature>::notice(&mut state.wallets, notice, cx)
                     .lift(Msg::Wallets, wallets_out),
             )
+            .and(
+                <Signing as Feature>::notice(&mut state.signing, notice, cx)
+                    .lift(Msg::Signing, signing_out),
+            )
     }
 
     /// Each child that is built puts what it carries, in the order the composite holds them
@@ -162,6 +177,7 @@ impl Feature for Device {
         <Devices as Feature>::carry(&mut state.devices, into);
         <Keys as Feature>::carry(&mut state.keys, into);
         <WalletsArea as Feature>::carry(&mut state.wallets, into);
+        <Signing as Feature>::carry(&mut state.signing, into);
     }
 
     fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
@@ -172,6 +188,7 @@ impl Feature for Device {
             Msg::Devices(m) => Devices::refuses(&state.devices, m, view).map(Refusal::Devices),
             Msg::Keys(m) => Keys::refuses(&state.keys, m, view).map(Refusal::Keys),
             Msg::Wallets(m) => WalletsArea::refuses(&state.wallets, m, view).map(Refusal::Wallets),
+            Msg::Signing(m) => Signing::refuses(&state.signing, m, view).map(Refusal::Signing),
             _ => None,
         }
     }
@@ -185,7 +202,8 @@ fn dropped_ask(state: &mut State) -> Effects<Msg, Out> {
         Some(Area::Wallets) => {
             Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::Dropped))
         }
-        None => Effects::none(),
+        // The signing area asks for no reveal, so it has none to drop.
+        Some(Area::Signing) | None => Effects::none(),
     }
 }
 
@@ -306,6 +324,17 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         W::Scan(scan) => Route::To(Msg::AreaAsked(Area::Wallets, Ask::Scan(scan))),
         W::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Wallets, Ask::Reveal(gate))),
         W::Sample(sample) => Route::Up(Out::Sample(sample)),
+    }
+}
+
+/// What the signing area asks of the composite: its page and ending go up, and a scan goes to the
+/// scan feature.
+pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
+    use faraday_signing_area::Out as S;
+    match out {
+        S::Open(page) => Route::Up(Out::Open(Page::Signing(page))),
+        S::Leave(ending) => Route::Up(Out::Leave(ending)),
+        S::Scan(scan) => Route::To(Msg::AreaAsked(Area::Signing, Ask::Scan(scan))),
     }
 }
 
