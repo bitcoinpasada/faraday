@@ -114,7 +114,10 @@ fn sign_goes_on_after_a_collect_that_added_only_signatures() {
     );
     let o = s.open().expect("opened");
     assert_ne!(o.work.spend.psbt, before, "the file merged");
-    assert!(o.work.review_owed().is_some(), "the PSBT is no longer the one reviewed");
+    assert!(
+        o.work.review_owed().is_some(),
+        "the PSBT is no longer the one reviewed"
+    );
     assert!(StepFlow::open(&mut s, Step::Sign));
     assert_eq!(signings(press(&mut s, &tv, Press::SignHere)).len(), 1);
 }

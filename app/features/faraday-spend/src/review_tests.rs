@@ -10,7 +10,7 @@ use faraday_port::bytes::Bytes;
 use faraday_present::ShowFlow;
 use faraday_psbt::Level;
 use faraday_strings::EN;
-use faraday_testkit::{kits, registrable, test_seeds, unsigned};
+use faraday_testkit::{kits, musig_unsigned, registrable, test_seeds, unsigned};
 
 use crate::{Own, Spend, Step};
 
@@ -163,14 +163,54 @@ fn the_table_marks_change_and_not_a_recipient() {
         "{rows:?}"
     );
     assert_eq!(
-        rows.iter().filter(|r| r.starts_with(&own)).count(),
+        rows.iter()
+            .filter(|r| r.contains(&format!("| {own} |")))
+            .count(),
         1,
         "{rows:?}"
     );
     assert_eq!(
-        rows.iter().filter(|r| r.starts_with(EN.step_sends)).count(),
+        rows.iter()
+            .filter(|r| r.contains(&format!("| {} |", EN.step_sends)))
+            .count(),
         1,
         "{rows:?}"
     );
     assert!(rows.iter().any(|r| r.starts_with(EN.step_fee)), "{rows:?}");
+}
+
+/// Invariant: A recipient's address is handed to the row whole, in groups of four, to be wrapped: never as supporting text, which the row cuts after two lines.
+/// Regression: A 62-character `bc1p` recipient on the 240 by 320 panel is drawn on two lines and ends in an ellipsis, so the tail the person compares is not shown.
+/// Owner: app
+#[test]
+fn a_taproot_recipient_is_drawn_whole_on_the_smallest_panel() {
+    let tv = TestView::demo().with_display(240, 320);
+    let bytes = tweaked(&musig_unsigned().expect("a spend"), |p| {
+        let mut program = vec![0x51, 0x20];
+        program.extend_from_slice(&[7; 32]);
+        p.unsigned_tx.output[0].script_pubkey = bitcoin::ScriptBuf::from_bytes(program);
+    });
+    let s = at_review(&tv, bytes);
+    let whole: Vec<(String, bool)> = tv.showing(|view, show| {
+        let mut out = Vec::new();
+        for block in ShowFlow::card(&s, view, show).0 {
+            if let Block::Rows(rows) = block {
+                out.extend(
+                    rows.into_iter()
+                        .map(|r| (r.headline.as_str().to_string(), r.whole)),
+                );
+            }
+        }
+        out
+    });
+    let address = whole
+        .iter()
+        .find(|(h, _)| {
+            h.replace(' ', "").starts_with("bc1p") || h.replace(' ', "").starts_with("tb1p")
+        })
+        .unwrap_or_else(|| panic!("a taproot address among the rows: {whole:?}"));
+    assert!(address.1, "{whole:?}");
+    assert!(address.0.replace(' ', "").len() >= 62, "{address:?}");
+    assert!(address.0.split(' ').all(|g| g.len() <= 4), "{address:?}");
+    assert!(!address.0.contains('…'), "{address:?}");
 }

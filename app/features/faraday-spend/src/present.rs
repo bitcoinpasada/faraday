@@ -256,11 +256,12 @@ impl Spend {
                     s.step_verified
                 ))),
             };
+            // The whole address in groups of four, wrapped and never cut; what it is stays under it.
             rows.push(row(
+                Shown::made(grouped(&o.address)),
                 what,
-                Shown::made(Text::of(&o.address)),
                 amount(o.sat),
-                false,
+                true,
             ));
         }
         rows.push(row(
@@ -525,4 +526,16 @@ impl ShowFlow for Spend {
         }
         Content(blocks)
     }
+}
+
+/// An address in groups of four, so a long one wraps and none of it is cut.
+fn grouped(s: &str) -> Text {
+    let mut out = Text::with_room(s.len() + s.len() / 4);
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && i % 4 == 0 {
+            out.push(' ');
+        }
+        out.push(c);
+    }
+    out
 }
