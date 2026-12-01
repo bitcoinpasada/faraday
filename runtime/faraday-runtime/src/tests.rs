@@ -66,6 +66,8 @@ enum Msg {
     /// The product says the vault pages were left (`Top::VaultsLeft`).
     LeaveVaults,
     Lock(Lock),
+    /// A hide on its own, as the device sends it when a screen capture may be near (`Top::Hide`).
+    Hide,
     End(End),
     /// A carry that holds an only copy, as the session puts (§7.6).
     Hold1,
@@ -403,6 +405,7 @@ impl<P: Place> Feature for Probe<P> {
             Msg::Open => Effects::none().out(Top::Open),
             Msg::LeaveVaults => Effects::none().out(Top::VaultsLeft),
             Msg::Lock(lock) => Effects::none().out(Top::Lock(lock)),
+            Msg::Hide => Effects::none().out(Top::Hide),
             Msg::Move(mode) => Effects::none().out(Top::ModeMove(mode)),
             Msg::MoveBehindCascade(mode) => {
                 let mut fx = Effects::none();
@@ -2132,6 +2135,10 @@ fn a_step_change_fades_out_from_one_kept_picture_for_48_ms() {
     at(&mut runtime, 2_024);
     let mid = pixels(&mut runtime);
     assert_ne!(mid, old, "faded");
+    assert!(
+        runtime.frame.last().is_some_and(|out| out.secret),
+        "the frame faded from a secret card counts as one that shows a secret"
+    );
     assert_eq!(kept_secret(&runtime), (1, 1), "still read at 24 ms");
     at(&mut runtime, 2_047);
     assert_eq!(kept_secret(&runtime), (1, 1), "still read at 47 ms");
@@ -2164,9 +2171,11 @@ fn a_fade_cut_short_leaves_no_kept_picture() {
     to_step(&mut runtime, 1, 2_000);
     assert_eq!(kept_secret(&runtime), (1, 1));
     to_step(&mut runtime, 2, 2_010);
-    // The second change fades from what was on screen, which still carries the first.
-    let (secret, kept) = kept_secret(&runtime);
-    assert_eq!((secret, kept), (1, 1), "one picture, never two");
+    assert_eq!(
+        kept_secret(&runtime),
+        (0, 0),
+        "another change keeps no copy"
+    );
     at(&mut runtime, 2_070);
     assert_eq!(kept_secret(&runtime), (0, 0), "ended");
 
@@ -2193,6 +2202,44 @@ fn a_fade_cut_short_leaves_no_kept_picture() {
     assert_eq!(kept_secret(&runtime), (1, 1));
     send(&mut runtime, Addr::App(Msg::End(End::PowerOff)));
     assert_eq!(kept_secret(&runtime), (0, 0), "an end hides the scope");
+}
+
+/// Invariant: A hide on its own (a screen capture may be near, a sheet comes over the page) cuts a step's fade short: the kept picture of the secret card is empty at once and the next frame does not draw it.
+/// Regression: `Top::Hide` leaves the fade running, so the secret card is still drawn and kept for up to 48 ms after the hide.
+/// Owner: runtime
+#[test]
+fn a_hide_ends_the_step_fade_and_empties_its_picture() {
+    let mut runtime = on_a_step(&[0]);
+    to_step(&mut runtime, 1, 2_000);
+    assert_eq!(kept_secret(&runtime), (1, 1));
+    send(&mut runtime, Addr::App(Msg::Hide));
+    assert_eq!(kept_secret(&runtime), (0, 0), "emptied by the hide");
+    at(&mut runtime, 2_010);
+    assert_eq!(kept_secret(&runtime), (0, 0));
+    assert!(
+        runtime.frame.last().is_some_and(|out| !out.secret),
+        "the secret card is not drawn"
+    );
+}
+
+/// Invariant: A second step change within the fade out from a secret card keeps no copy of the card's faded picture: nothing secret is kept 48 ms after the first change.
+/// Regression: The second change copies the faded frame again and reads it for another 48 ms, so a run of presses keeps the secret on screen.
+/// Owner: runtime
+#[test]
+fn a_second_change_in_the_fade_out_keeps_no_secret_copy() {
+    let mut runtime = on_a_step(&[0]);
+    to_step(&mut runtime, 1, 2_000);
+    assert_eq!(kept_secret(&runtime), (1, 1));
+    to_step(&mut runtime, 2, 2_030);
+    assert_eq!(kept_secret(&runtime), (0, 0), "no fresh copy");
+    to_step(&mut runtime, 1, 2_040);
+    assert_eq!(kept_secret(&runtime).0, 0);
+    at(&mut runtime, 2_048);
+    assert_eq!(
+        kept_secret(&runtime).0,
+        0,
+        "nothing secret 48 ms after the first change"
+    );
 }
 
 /// Invariant: A step change towards a card that shows a secret fades through, the incoming card drawn live, and no copy of it is kept.

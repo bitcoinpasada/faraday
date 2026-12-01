@@ -328,7 +328,12 @@ impl<R: Root> Runtime<R> {
     /// `Fx::Out`: handled as 05 §1.1 says.
     pub(crate) fn top(&mut self, from: Part, top: Top) {
         match top {
-            Top::Hide => self.notify(Pending::Hide),
+            Top::Hide => {
+                // V19: a hide cuts a step fade short, and its kept picture is emptied.
+                self.frame.end_fade();
+                self.frame.want();
+                self.notify(Pending::Hide);
+            }
             Top::Shared(changed) => self.notify(Pending::Shared(Arc::new(changed))),
             Top::Lock(lock) => {
                 if self.phase == Phase::Running {

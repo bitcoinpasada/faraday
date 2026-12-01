@@ -667,6 +667,9 @@ pub const FOCUS_STROKE: f32 = FOCUS_RING;
 
 /// Hold-button duration in milliseconds (`docs/DESIGN.md` §4.13).
 pub const HOLD_MS: u64 = 1500;
+/// How much of a step's fade through (`MOTION_MEDIUM2`) is the fade out, in milliseconds: the
+/// only time the kept picture of the old card is read (`docs/spec/04-presentation.md` §8.3, V19).
+pub const STEP_FADE_OUT_MS: u64 = 48;
 /// Milliseconds a passing state stays on a line before the line goes
 /// back to what it said: "Nothing to paste" on the scanner's state line
 /// (`docs/DESIGN.md` §4.9, Scanner).

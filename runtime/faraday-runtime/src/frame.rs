@@ -301,7 +301,7 @@ impl<R: Root> Painted<R> {
     }
 
     /// Wipes the step fade's picture and ends the fade.
-    fn end_fade(&mut self) {
+    pub(crate) fn end_fade(&mut self) {
         if let Some(mut fade) = self.fade.take() {
             fade.wipe();
         }
@@ -332,8 +332,14 @@ impl<R: Root> Painted<R> {
         });
         if !live {
             let secret = self.out.as_ref().is_some_and(|last| last.secret);
+            // A fade out from a secret card still being read: what the buffer holds is that
+            // card's picture faded, and no copy of it is kept again (V19).
+            let reading = self
+                .fade
+                .as_ref()
+                .is_some_and(|f| f.secret && !f.pixels.expose().is_empty());
             self.end_fade();
-            if change && keeping && !still && self.buffer.expose().len() == len {
+            if change && keeping && !still && !reading && self.buffer.expose().len() == len {
                 self.fade = Some(StepFade {
                     page: out.page,
                     step: out.step.unwrap_or(out.page),

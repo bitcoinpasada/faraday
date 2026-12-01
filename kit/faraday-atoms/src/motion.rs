@@ -451,7 +451,7 @@ pub const MAX_STEP_MS: u64 = 50;
 pub const STEP_FADE_MS: u64 = faraday_tokens::motion::MOTION_MEDIUM2;
 /// How much of it the fade out takes: the only time the kept picture of the old card is read
 /// (04 V19, F337).
-pub const STEP_FADE_OUT_MS: u64 = 48;
+pub const STEP_FADE_OUT_MS: u64 = faraday_tokens::dims::STEP_FADE_OUT_MS;
 /// The step assumed for the first move of a pan or a coast, which has none before it.
 pub const FIRST_STEP_MS: u64 = 16;
 /// How old the last move of a pan may be and still count as the fingers moving.
