@@ -703,7 +703,7 @@ Inbox and Outbox are the session's.** Reason: most features put a file in the Ou
 session pane draws the files held; one owner keeps one list (K8). Turned down: a files feature
 others message, which would be a fourth owner for one list.
 
-**Built:** the key store, the keys held for their backup, which a lock carries as the session's `session.held-keys` entry (05 §7.4) so that a key made here and not yet written stays held after the restart (the keys the session holds; the backup flows' subjects stay in the flow's own entry), the session's randomness, the wallets with the wallets waiting for their sheet, the Inbox and the Outbox, `Sign` and `SignMessage` (each on a job over the masters behind their `Arc`, nothing kept) and the session pane's model (`faraday-session`); `PutInbox`, an arrival in the Inbox (`Files::put_inbox`: the same file read again is not listed twice, a different file under a name the Inbox has goes under `stem-2.ext` and the answer says `Renamed`, a vault by length and tag whose header does not read is `Other`, a file that reads as a secret is held as one); what the Inbox's files give together, read through `Read::found` by file handle (`found.rs`: the wallets the wallet files describe, once each by descriptor with the session's own and whether each is loaded, the seeds the words files make by fingerprint with the loaded keys, and the account keys no wallet here uses; each file is read once when it comes in and the sets are put together in `update` whenever files, wallets or keys change, never while drawing, and gone with the files at a lock), and `Read::file_len`, the length of a held file; a PSBT waiting to be signed and the vaults' marks on the pane are not.
+**Built:** the key store, the keys held for their backup, which a lock carries as the session's `session.held-keys` entry (05 §7.4) so that a key made here and not yet written stays held after the restart (the keys the session holds; the backup flows' subjects stay in the flow's own entry), the session's randomness, the wallets with the wallets waiting for their sheet, the Inbox and the Outbox, `Sign` and `SignMessage` (each on a job over the masters behind their `Arc`, nothing kept) and the session pane's model (`faraday-session`); `PutInbox`, an arrival in the Inbox (`Files::put_inbox`: the same file read again is not listed twice, a different file under a name the Inbox has goes under `stem-2.ext` and the answer says `Renamed`, a vault by length and tag whose header does not read is `Other`, a file that reads as a secret is held as one); what the Inbox's files give together, read through `Read::found` by file handle (`found.rs`: the wallets the wallet files describe, once each by descriptor with the session's own and whether each is loaded, the seeds the words files make by fingerprint with the loaded keys, and the account keys no wallet here uses; each file is read once, when it comes in or, for a public file a lock carried, when the session starts, and the sets are put together in `update` whenever files, wallets or keys change and once at the start, never while drawing, and gone with the files at a lock), and `Read::file_len`, the length of a held file; a PSBT waiting to be signed and the vaults' marks on the pane are not.
 **Open:** nothing sends `Release` yet (the backup write, 09 manifest, is not built), so a carried hold ends only at power-off or at a lock that changes the mode; the wallet flows' held lists, which `main`'s gate also carried, wait for the wallet-flow port; what the Inbox gives does not yet read a words file paired with a passphrase file, a key line or a master seed in hex, SLIP-39 or codex32 shares, or a wallet rebuilt from split sheets.
 
 The vault composite holds the open vaults (`faraday_keys::vault::OpenVaults`) and the vault
@@ -721,6 +721,12 @@ pub mod session {
         fn waiting(&self) -> &[WaitingItem];              // PSBTs to sign, keys held for backup
         fn inbox(&self) -> &[FileView];
         fn outbox(&self) -> &[FileView];
+        /// The length of the bytes of a held file, which the view does not show (what Show as QR
+        /// is offered by); `None` for a file not held, and for a reader that holds no files.
+        fn file_len(&self, id: FileId) -> Option<usize>;
+        /// What the Inbox's files give together, worked out by the session owner when files,
+        /// wallets or keys change, never while drawing: public facts only, by file handle.
+        fn found(&self) -> &Found;
         fn seeded(&self) -> bool;
         /// The random answers waiting unused, each 32 bytes: what the seals of a lock draw from.
         /// The pool holds at most `session::ANSWER_POOL` (26); a seal that needs more waits for
@@ -745,8 +751,22 @@ pub mod session {
         Vault(Text),    // a vault's own wallet: the vault's name
         Named(Text),    // anything else, as read: a file's name, a search
     }
-    /// `secret` is the person's hold (F129): set only by a `PutOutbox` that says `secret: true`.
+    /// `secret` is the person's hold (F129) for an Outbox file, set by a `PutOutbox` that says
+    /// `secret: true`, and for an Inbox file whether it reads as a secret, set by `PutInbox`.
     pub struct FileView { pub id: FileId, pub name: Text, pub kind: FileKind, pub secret: bool }
+    /// What the Inbox's files give together (`main`'s `Found`), each file by its handle and no
+    /// byte of any: fingerprints, labels, descriptors, key text, shapes and counts.
+    pub struct Found { pub wallets: Vec<FoundWallet>,  // once each by descriptor, with the session's own
+                       pub seeds: Vec<FoundSeed>,      // once each by fingerprint, the files' then the loaded keys
+                       pub xpubs: Vec<FoundXpub>,      // account keys no wallet here uses and no seed here gives
+                       pub waiting: Vec<Text> }        // backups short of their parts, one line each
+    pub struct FoundWallet { pub name: Text, pub descriptor: Text, pub files: Vec<FileId>,
+                             pub keys: Vec<Fingerprint>, pub shape: Text, pub needed: usize,
+                             pub seeds_here: usize, pub loaded: Option<WalletId> }
+    pub struct FoundSeed { pub fingerprint: Fingerprint, pub label: Text, pub files: Vec<FileId>,
+                           pub loaded: bool }
+    pub struct FoundXpub { pub key: Text, pub fingerprint: Fingerprint, pub path: Text,
+                           pub files: Vec<FileId> }
     /// What a held file is, as the file classification (section 09 §4.3, `faraday-secrets`) reads it:
     /// `main`'s `wallet::FileKind`, variant for variant.
     #[derive(Public, Copy, PartialEq, Eq)]
@@ -1016,6 +1036,7 @@ The session's changes, from the inventory's uses (`features/wallets.md`, `add-ke
 | `Draw` | what for, how many bytes | `Result<Bytes, NoRandomness>`: `n` bytes, one pooled answer for every 32, at most 26 answers |
 | `Seed`, `AddOwn` | the adapter's entropy; the person's own accumulator | `()` |
 | `PutOutbox`, `TakeFile`, `RemoveFile`, `RenameFile`, `MarkWritten` | the file's bytes (`Bytes`); `PutOutbox` also `secret: bool`, the person's hold (F129, "Hold to save without encryption") | `Result<FileId, Refusal>`; `TakeFile` the bytes |
+| `ReadFile` | the file's handle | `Result<Bytes, Refusal>`: a copy of the bytes, the file stays listed; the asker keeps only what it shows (size and SHA-256) and lets the bytes drop |
 | `PutOutboxBeside` | the file's name, bytes (`Bytes`) and `secret: bool` as `PutOutbox` | `Result<Placed, Refusal>`: the file's handle and the name it has |
 | `PutInbox` | the file's name and bytes (`Bytes`) | `Result<Arrived, Refusal>`: the handle, the name it has and whether it was listed, listed already or kept under another name |
 | `Hold`, `Release` | key and copy written | `()` |
