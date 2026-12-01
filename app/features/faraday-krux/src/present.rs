@@ -265,6 +265,19 @@ impl Krux {
     /// The Make card: the passphrase twice, the options, and Make the code, which is not
     /// pressable until the session owner seals.
     fn make_card<'s>(&'s self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
+        if self.making() {
+            return vec![
+                Block::Heading(Shown::plain(s.kef_making)),
+                Block::Buttons(vec![button(
+                    self,
+                    view,
+                    s.kef_cancel,
+                    Style::Text,
+                    Press::CancelMake,
+                    false,
+                )]),
+            ];
+        }
         let o = &self.options;
         let mut blocks = vec![
             Block::Heading(Shown::plain(s.kef_passphrase)),

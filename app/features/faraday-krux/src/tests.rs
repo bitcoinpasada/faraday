@@ -942,13 +942,78 @@ fn make_is_refused_as_main_refused_and_a_late_seal_is_dropped() {
         &[&faraday_text::Text::num(20)],
     );
     assert!(drawn(&k, &v).contains(&Drawn::Lost(said.as_str().to_string())));
-    // A seal that comes after Back and a lock is not taken.
+    // A seal that is cancelled, and one that a lock comes before, is not taken.
+    let (_, answer) = asked(press(&mut k, &v, Press::Make));
+    let fx = give(&mut k, &v, answer(Done::Draw(Ok(Bytes::new(vec![7; 24])))));
+    let (_, cancelled) = asked(fx);
+    let (stop, _) = asked(press(&mut k, &v, Press::CancelMake));
+    assert!(matches!(
+        stop,
+        Change::StopKef(faraday_kernel::session::StopKef(
+            faraday_kernel::session::KefJob::Seal
+        ))
+    ));
+    let _ = give(&mut k, &v, cancelled(Done::SealKef(Ok(unhex(CODE_20)))));
+    assert!(k.made.is_none() && k.at == Step::Make);
     let (_, answer) = asked(press(&mut k, &v, Press::Make));
     let fx = give(&mut k, &v, answer(Done::Draw(Ok(Bytes::new(vec![7; 24])))));
     let (_, late) = asked(fx);
     k.at_lock();
     let _ = give(&mut k, &v, late(Done::SealKef(Ok(unhex(CODE_20)))));
     assert!(k.made.is_none() && k.at != Step::Code);
+}
+
+/// Invariant: While the bytes are drawn or the seal runs the flow is running: Back and the steps are refused, the passphrase, the text and the options do not change, the card offers only Cancel, and Left sends the seal's stop; the passphrase is checked again when the draw answers.
+/// Regression: A seal answers a Code step for text or options changed after Make was pressed, or a passphrase typed once is sealed, or Cancel and Left leave the seal running in the session.
+/// Owner: app
+#[test]
+fn a_running_draw_or_seal_holds_the_text_and_options_and_can_be_stopped() {
+    let strings = &faraday_strings::EN;
+    let v = view();
+    let mut k = on_make(&v);
+    let (_, answer) = asked(press(&mut k, &v, Press::Make));
+    assert!(k.running());
+    let labels: Vec<_> = drawn(&k, &v)
+        .into_iter()
+        .filter_map(|d| match d {
+            Drawn::Button(l, _, _) => Some(l),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(labels, [strings.kef_cancel]);
+    let fx = give(&mut k, &v, answer(Done::Draw(Ok(Bytes::new(vec![7; 24])))));
+    let (_, sealed) = asked(fx);
+    assert!(k.running());
+    assert!(!StepFlow::open(&mut k, Step::Contents));
+    let _ = press(&mut k, &v, Press::Version(5));
+    let _ = give(&mut k, &v, Own::Pass(Slot::Make, PassMsg::Fill(SecretText::of("x"))));
+    assert_eq!(k.options.version, 20);
+    assert_eq!(k.make_pass.secret().as_str(), "one");
+    let _ = give(&mut k, &v, sealed(Done::SealKef(Ok(unhex(CODE_20)))));
+    assert_eq!(k.at, Step::Code);
+    // Left while a seal runs sends the stop.
+    let mut k = on_make(&v);
+    let (_, answer) = asked(press(&mut k, &v, Press::Make));
+    let _ = give(&mut k, &v, answer(Done::Draw(Ok(Bytes::new(vec![7; 24])))));
+    let (stop, _) = asked(seen(StepFlow::notice(&mut k, &Notice::Left, &v.ctx())));
+    assert!(matches!(
+        stop,
+        Change::StopKef(faraday_kernel::session::StopKef(
+            faraday_kernel::session::KefJob::Seal
+        ))
+    ));
+    // The passphrase changed before the draw answered is not sealed.
+    let mut k = on_make(&v);
+    let (_, answer) = asked(press(&mut k, &v, Press::Make));
+    let _ = faraday_pass_field::update(
+        k.pass_mut(Slot::Make),
+        PassMsg::FillFirst(SecretText::of("onex")),
+        &v.ctx(),
+    );
+    let fx = give(&mut k, &v, answer(Done::Draw(Ok(Bytes::new(vec![7; 24])))));
+    assert!(fx.changes.is_empty(), "changes");
+    assert!(!k.running(), "running");
+    assert!(drawn(&k, &v).contains(&Drawn::Lost(strings.kef_refuse_passphrase.to_string())));
 }
 
 /// Invariant: Scan a Krux code asks the scanner for a Krux code, and the text scanned opens a read when it is one and says it is not when it is not.

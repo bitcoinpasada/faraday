@@ -92,6 +92,8 @@ pub enum Press {
     Hex,
     /// Cancel on the read: stops the open under way, else closes the read.
     CancelRead,
+    /// Cancel on Make while the bytes are drawn or the seal runs: stops the seal.
+    CancelMake,
     /// A press of a passphrase field.
     Pass(Slot, PassPress),
     /// A version, 20 or 5, in Options.

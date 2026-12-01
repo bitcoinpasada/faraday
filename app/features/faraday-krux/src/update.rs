@@ -89,9 +89,15 @@ impl Krux {
                         .as_ref()
                         .is_some_and(|r| r.stage() == crate::read::Stage::Ask)
             }
-            Slot::Text => self.at == Step::Contents,
-            Slot::Make => self.at == Step::Make,
+            Slot::Text => self.at == Step::Contents && !self.making(),
+            Slot::Make => self.at == Step::Make && !self.making(),
         }
+    }
+
+    /// Whether the bytes are drawn or the seal runs: the text, the passphrase and the options are
+    /// held as they were asked for until it answers or is cancelled.
+    pub(crate) fn making(&self) -> bool {
+        self.draw.live() || self.seal.live()
     }
 
     fn pass_msg(&mut self, slot: Slot, msg: faraday_pass_field::Msg, cx: &Ctx<'_>) -> FlowFx<Krux> {
@@ -189,6 +195,19 @@ impl Krux {
                 }
                 none
             }
+            Press::CancelMake => {
+                if self.at != Step::Make {
+                    return none;
+                }
+                let sealing = self.seal.live();
+                self.draw.forget();
+                self.seal.forget();
+                if sealing {
+                    return none
+                        .change(StopKef(KefJob::Seal), (), |(), ()| FlowMsg::Own(Own::Ended));
+                }
+                none
+            }
             Press::CancelRead => {
                 if self.at != Step::Read {
                     return none;
@@ -209,20 +228,20 @@ impl Krux {
             }
             Press::Pass(slot, p) => self.pass_msg(slot, faraday_pass_field::Msg::Press(p), cx),
             Press::Version(v) => {
-                if self.at == Step::Make && WRITTEN_VERSIONS.contains(&v) {
+                if self.at == Step::Make && !self.making() && WRITTEN_VERSIONS.contains(&v) {
                     self.options.version = v;
                     self.options.low &= self.options.low_offered();
                 }
                 none
             }
             Press::Low => {
-                if self.at == Step::Make && self.options.low_offered() {
+                if self.at == Step::Make && !self.making() && self.options.low_offered() {
                     self.options.low = !self.options.low;
                 }
                 none
             }
             Press::Size(side) => {
-                if self.at != Step::Make {
+                if self.at != Step::Make || self.making() {
                     return none;
                 }
                 let found = sizes(&self.options, self.text.bytes())
@@ -235,6 +254,7 @@ impl Krux {
             }
             Press::Id(n) => {
                 if self.at == Step::Make
+                    && !self.making()
                     && matches!(
                         usize::from(n),
                         faraday_keys::kef::DEFAULT_ID_LEN | faraday_keys::kef::LONG_ID_LEN
@@ -363,9 +383,21 @@ impl Krux {
         &mut self,
         ticket: Ticket,
         got: Result<faraday_port::bytes::Bytes, NoRandomness>,
+        cx: &Ctx<'_>,
     ) -> FlowFx<Krux> {
         let none = FlowFx::<Krux>::none();
         if !self.draw.take(ticket) || self.at != Step::Make {
+            return none;
+        }
+        // The passphrase is taken as it stands now: typed twice and one Faraday writes.
+        if stick(&cx.view) {
+            self.said = Some(Said::Stick);
+            return none;
+        }
+        if !self.make_pass.ready()
+            || !faraday_keys::kef::writable_passphrase(self.make_pass.secret().as_str())
+        {
+            self.said = Some(Said::Passphrase);
             return none;
         }
         let Ok(bytes) = got else {
@@ -435,7 +467,14 @@ impl Krux {
         }
         match got {
             Ok(bytes) => {
-                let low = self.options.low && self.options.low_offered();
+                let sealed = faraday_keys::kef::unwrap(&bytes);
+                let (version, count) = sealed
+                    .as_ref()
+                    .map_or((self.options.version, self.options.count), |e| {
+                        (e.version, e.count)
+                    });
+                // Low error correction is for version 5 only, taken from the code made.
+                let low = self.options.low && version == 5;
                 let text = faraday_codec::kef::base43_encode(&bytes);
                 let ecc = if low {
                     faraday_codec::qr::Ecc::Low
@@ -449,10 +488,6 @@ impl Krux {
                     LARGEST_CODE,
                 )
                 .ok();
-                let (version, count) = faraday_keys::kef::unwrap(&bytes)
-                    .map_or((self.options.version, self.options.count), |e| {
-                        (e.version, e.count)
-                    });
                 self.made = Some(Made::new(qr, version, count));
                 self.at = Step::Code;
             }
@@ -527,7 +562,7 @@ impl StepFlow for Krux {
     }
 
     fn running(&self) -> bool {
-        self.file.live() || self.read.as_ref().is_some_and(Read::working)
+        self.file.live() || self.making() || self.read.as_ref().is_some_and(Read::working)
     }
 
     fn begun(&self) -> bool {
@@ -615,7 +650,7 @@ impl StepFlow for Krux {
                 self.opened(ticket, got, cx);
                 FlowFx::<Krux>::none()
             }
-            Own::Drawn { ticket, got } => self.drawn(ticket, got),
+            Own::Drawn { ticket, got } => self.drawn(ticket, got, cx),
             Own::Sealed { ticket, got } => {
                 self.sealed(ticket, got, cx);
                 FlowFx::<Krux>::none()
@@ -658,10 +693,15 @@ impl StepFlow for Krux {
             }
             Notice::Left => {
                 let out = self.read.as_ref().is_some_and(Read::working);
+                let sealing = self.seal.live();
                 self.reset();
                 if out {
                     return FlowFx::<Krux>::none()
                         .change(StopKef(KefJob::Open), (), |(), ()| FlowMsg::Own(Own::Ended));
+                }
+                if sealing {
+                    return FlowFx::<Krux>::none()
+                        .change(StopKef(KefJob::Seal), (), |(), ()| FlowMsg::Own(Own::Ended));
                 }
             }
             Notice::Hide => {
