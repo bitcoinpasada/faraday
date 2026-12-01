@@ -3971,7 +3971,7 @@ fn a_kept_check_whose_set_makes_another_seed_is_refused() {
     assert!(state.store.keys().is_empty());
 }
 
-/// Invariant: Keep this key for a codex32 set finished with an open vault's strings loads the key with the made-online mark, the vault's strings Placed and every other fact as Add a key loads it for the same strings.
+/// Invariant: Keep this key for a codex32 set finished with an open vault's strings loads the key with the made-online mark, the typed and the vault's strings kept and Placed, and every other fact as Add a key loads it for the same strings.
 /// Regression: Keep loaded such a set through the words path, so the key lost the made-online mark and the vault's strings, and Check and Back up saw a set of typed strings alone.
 /// Owner: app
 #[test]
@@ -4003,6 +4003,16 @@ fn a_kept_check_of_a_set_finished_with_a_vaults_strings_keeps_what_add_a_key_kee
             .any(|(_, s)| *s == faraday_vault::codex32::State::Placed),
         "the vault's string is placed"
     );
+    for s in &set[..2] {
+        assert_eq!(
+            state
+                .store
+                .keys()
+                .codex32_reads_as(0, s.as_bytes()[8], s.as_bytes()),
+            Some(true),
+            "the typed string and the vault's are kept"
+        );
+    }
 
     let mut added = started(&view);
     let done = add_shares(&mut added, &cx, 1, &[set[0].as_str()]);
