@@ -930,6 +930,7 @@ dependencies = [
  "faraday-templates",
  "faraday-testkit",
  "faraday-text",
+ "faraday-totp",
  "faraday-vault-contents",
  "faraday-vault-list",
  "faraday-vault-unlock",

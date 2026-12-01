@@ -47,6 +47,11 @@ pub(crate) const SCROLL: Anchor = Anchor {
     scope: "settings.Settings",
     n: 1,
 };
+/// Where Set the time's scroll stands, beside the page's own anchor.
+pub(crate) const SCROLL_TIME: Anchor = Anchor {
+    scope: "settings.SetTime",
+    n: 1,
+};
 
 /// Each page (06 §4.2): Settings and Set the time.
 /// The scroll anchor of a page of this owner (the first of `ANCHORS` for Settings).

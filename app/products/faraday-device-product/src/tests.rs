@@ -536,6 +536,154 @@ fn the_wheel_brings_the_last_wallet_of_a_long_list_into_view() {
     );
 }
 
+/// Wheels the page to its end, counting each distinct control `is` accepts on the way; the count named
+/// before the first notch and after the last.
+fn wheeled_through(run: &mut Run, is: impl Fn(&Press) -> bool) -> (usize, usize) {
+    let mut seen: Vec<Press> = Vec::new();
+    let mut note = |run: &Run| {
+        for h in run.runtime.hits() {
+            if is(&h.press) && !seen.contains(&h.press) {
+                seen.push(h.press.clone());
+            }
+        }
+        seen.len()
+    };
+    let before = note(run);
+    for _ in 0..120 {
+        run.input(Input::Wheel {
+            at: faraday_port::values::Point { x: 240, y: 320 },
+            dy: 40,
+        });
+        for _ in 0..4 {
+            run.fixtures.advance(100);
+            run.settle();
+        }
+        note(run);
+    }
+    (before, note(run))
+}
+
+/// Invariant: The vault list scrolls by the wheel, so the last of a long list of vault files is brought into view.
+/// Regression: The vault list drew its blocks in no scrolling region, so the wheel moved nothing and the files below the first screenful were out of reach.
+/// Owner: app
+#[test]
+fn the_wheel_brings_the_last_vault_file_of_a_long_list_into_view() {
+    const FILES: usize = 14;
+    let file = faraday_testkit::test_vault().unwrap_or_default();
+    let mut fixtures = Fixtures::device(Path::new(""));
+    fixtures.display_of(480, 640, 286);
+    fixtures.carrying(faraday_port::storage::Carry {
+        inbox: Vec::new(),
+        outbox: (0..FILES)
+            .map(|i| {
+                (
+                    faraday_text::Text::of(&format!("vault{i:02}.kdbx")),
+                    faraday_port::bytes::Bytes::new(file.clone()),
+                )
+            })
+            .collect(),
+        kept: Vec::new(),
+    });
+    let mut run = Run {
+        runtime: Runtime::new(Device, Arc::new(NoWake), Workers::Inline),
+        fixtures,
+        last: Vec::new(),
+    };
+    run.settle();
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Place(faraday_home::Place::Vaults),
+    ))));
+    let (before, after) = wheeled_through(&mut run, |p| {
+        matches!(
+            p,
+            Press::Vaults(faraday_vaults::Press::List(
+                faraday_vault_list::Press::Open(_)
+            ))
+        )
+    });
+    assert!(before < FILES, "the list fits the room: nothing to scroll");
+    assert_eq!(after, FILES, "the wheel never reached the last vault file");
+}
+
+/// Invariant: The codes page scrolls by the wheel, so the last of a long list of one-time codes is brought into view.
+/// Regression: The codes page drew its blocks in no scrolling region, so the wheel moved nothing and the entries below the first screenful were out of reach.
+/// Owner: app
+#[test]
+fn the_wheel_brings_the_last_code_of_a_long_list_into_view() {
+    const CODES: usize = 14;
+    let file = faraday_testkit::vault_of_codes(CODES).unwrap_or_default();
+    let mut fixtures = Fixtures::device(Path::new(""));
+    fixtures.display_of(480, 640, 286);
+    fixtures.carrying(faraday_port::storage::Carry {
+        inbox: Vec::new(),
+        outbox: vec![(
+            faraday_text::Text::of("codes.kdbx"),
+            faraday_port::bytes::Bytes::new(file),
+        )],
+        kept: Vec::new(),
+    });
+    let mut run = Run {
+        runtime: Runtime::new(Device, Arc::new(NoWake), Workers::Inline),
+        fixtures,
+        last: Vec::new(),
+    };
+    run.settle();
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Place(faraday_home::Place::Vaults),
+    ))));
+    open_the_vault(&mut run);
+    run.typed("test vault");
+    run.touch_where(|p| {
+        matches!(
+            p,
+            Press::Vaults(faraday_vaults::Press::Unlock(
+                faraday_vault_unlock::Press::Unlock
+            ))
+        )
+    });
+    run.touch_where(contents(|c| matches!(c, Contents::Kind(2))));
+    run.touch_where(contents(|c| matches!(c, Contents::OpenCodes)));
+    // The device check is understood, and the clock the codes need is checked on Set the time.
+    run.touch_where(|p| p.kind() == "faraday-devices.Understood");
+    let zone_list = Press::Settings(faraday_settings::Press::ZoneList(true));
+    run.scroll_to(&zone_list);
+    run.touch(&zone_list);
+    run.touch_where(|p| matches!(p, Press::Settings(faraday_settings::Press::Zone(_))));
+    run.touch(&Press::Settings(faraday_settings::Press::Keep));
+    run.input(Input::Back);
+    open_the_vault(&mut run);
+    run.touch_where(contents(|c| matches!(c, Contents::Kind(2))));
+    run.touch_where(contents(|c| matches!(c, Contents::OpenCodes)));
+    let codes = faraday_vaults::ANCHORS[3];
+    assert_eq!(run.page(), (codes.scope, codes.n));
+    let (before, after) = wheeled_through(&mut run, |p| {
+        matches!(
+            p,
+            Press::Vaults(faraday_vaults::Press::Totp(faraday_totp::Press::Row(_)))
+        )
+    });
+    assert!(before < CODES, "the list fits the room: nothing to scroll");
+    assert_eq!(after, CODES, "the wheel never reached the last code");
+}
+
+/// Invariant: Set the time's list of zones scrolls by the wheel, so the last zone and Back are brought into view.
+/// Regression: Set the time drew its blocks in no scrolling region, so the wheel moved nothing and the zones below the first screenful were out of reach.
+/// Owner: app
+#[test]
+fn the_wheel_brings_the_last_zone_of_set_the_time_into_view() {
+    let list = Press::Settings(faraday_settings::Press::ZoneList(true));
+    let mut run = at_settings();
+    open_set_time(&mut run);
+    run.scroll_to(&list);
+    run.touch(&list);
+    let (before, after) = wheeled_through(&mut run, |p| {
+        matches!(p, Press::Settings(faraday_settings::Press::Zone(_)))
+    });
+    let zones = faraday_strings::zones::ZONES.len();
+    assert!(before < zones, "the list fits the room: nothing to scroll");
+    assert_eq!(after, zones, "the wheel never reached the last zone");
+}
+
 fn eye(run: &mut Run) {
     run.touch_where(contents(|c| {
         matches!(c, Contents::Eye(faraday_vault_contents::Secret::Words))

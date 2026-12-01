@@ -237,6 +237,11 @@ pub fn test_vault() -> Result<Vec<u8>, KitError> {
     Ok(vault::test_vault()?)
 }
 
+/// A vault under the test vault's passphrase holding `n` entries, each with a one-time code.
+pub fn vault_of_codes(n: usize) -> Result<Vec<u8>, KitError> {
+    Ok(vault::vault_of_codes(n)?)
+}
+
 /// The test EFI image: a minimal PE32+ EFI application for Secure Boot signing, which does
 /// nothing if started.
 #[must_use]

@@ -1,15 +1,12 @@
-use faraday_organisms::{Ui, content};
-use faraday_templates::menu_page::page_span;
-use faraday_templates::screen::page_room;
+use faraday_organisms::Ui;
+use faraday_templates::menu_page;
 
-use crate::{Model, Press, Totp};
+use crate::{Model, Press, SCROLL, Totp};
 
 impl faraday_present::Page for Totp {
     type Press = Press;
 
     fn draw(model: &Model<'_>, ui: &mut Ui<'_, Press>) {
-        let (cw, _) = page_room(ui);
-        let (x, width) = page_span(ui.compact, 0.0, cw);
-        content::draw(&model.0, ui, (x, 0.0, width));
+        menu_page::draw_content(&model.0, ui, SCROLL);
     }
 }

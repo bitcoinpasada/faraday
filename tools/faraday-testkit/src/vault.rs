@@ -119,3 +119,19 @@ pub(crate) fn test_vault() -> Result<Vec<u8>, Text> {
     }
     kdbx_vault("Test vault", VAULT_PASSPHRASE, 0x7a, records)
 }
+
+/// A vault under the test passphrase holding `n` entries, each with a one-time code secret.
+pub(crate) fn vault_of_codes(n: usize) -> Result<Vec<u8>, Text> {
+    let records = (0..n)
+        .map(|i| {
+            Record::new(kind::ENTRY)
+                .with(field::TITLE, format!("Account {i:02}").as_bytes())
+                .with(field::USERNAME, b"you@example.com")
+                .with(
+                    field::TOTP,
+                    b"otpauth://totp/Example:you?secret=JBSWY3DPEHPK3PXP",
+                )
+        })
+        .collect();
+    kdbx_vault("Codes vault", VAULT_PASSPHRASE, 0x7b, records)
+}

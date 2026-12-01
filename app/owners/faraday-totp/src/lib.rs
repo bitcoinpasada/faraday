@@ -29,4 +29,9 @@ pub struct Totp;
 
 pub const JOBS: &[JobKind] = &[];
 pub const CARRY: &[CarryName] = &[];
+/// Where the page's scroll stands.
+pub(crate) const SCROLL: Anchor = Anchor {
+    scope: "vaults.Codes",
+    n: 1,
+};
 pub const ANCHORS: &[Anchor] = &[];

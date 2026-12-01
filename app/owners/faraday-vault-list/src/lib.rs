@@ -47,4 +47,9 @@ pub const MAKE: JobKind = JobKind("vault-make");
 
 pub const JOBS: &[JobKind] = &[MAKE];
 pub const CARRY: &[CarryName] = &[];
+/// Where the page's scroll stands.
+pub(crate) const SCROLL: Anchor = Anchor {
+    scope: "vaults.Vaults",
+    n: 1,
+};
 pub const ANCHORS: &[Anchor] = &[];
