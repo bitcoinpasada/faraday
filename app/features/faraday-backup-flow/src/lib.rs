@@ -8,26 +8,34 @@
 )]
 
 mod edit;
+mod figures;
+mod flow;
 mod kind;
+mod live;
 mod model;
 mod msg;
 mod plan;
 mod present;
 mod seed_names;
 mod state;
+mod sticks;
 mod update;
 
+#[cfg(test)]
+mod flow_tests;
 #[cfg(test)]
 mod tests;
 
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
+pub use flow::{BackupFlow, Dropped};
 pub use kind::{Kind, MIN_PLACES, Step};
 pub use model::Model;
 pub use msg::{Msg, Out, Own, Press};
 pub use plan::{Plan, PublicOn, Target, Tidied, VaultPlan, stick_target, target_stick};
-pub use state::{BackupFlow, State};
+pub use state::State;
+pub use sticks::{Bound, Confirm, Pick, Problem, Sealed, Slot, Subject, VaultRead, Written};
 pub use update::{Answer, Refusal};
 
 pub const JOBS: &[JobKind] = &[];

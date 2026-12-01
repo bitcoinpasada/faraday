@@ -1,12 +1,19 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::Content;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
+use faraday_text::Text;
 
 use crate::{Answer, BackupFlow, Press, Refusal, Step};
 
 impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        todo!()
+    fn words(&self, show: &Show<'_>) -> Line {
+        let s = show.strings();
+        match self {
+            Refusal::AtLeast(n) => {
+                Line::Filled(Text::fill(s.backup_flow_at_least, &[&Text::num(*n as u64)]))
+            }
+            Refusal::Waiting => Line::Fixed(s.backup_flow_figure_waiting),
+        }
     }
 }
 

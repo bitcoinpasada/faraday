@@ -1,16 +1,60 @@
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Public, StepFlow, Steps, View, Width,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Loss, Notice, Public, StepFlow, Steps,
+    View, Width,
 };
 
+use crate::edit::{self, Gated};
+use crate::flow::Dropped;
+use crate::kind::Kind;
 use crate::{BackupFlow, Out, Own, Step};
 
 /// Why a step or a message is refused.
 #[derive(Public)]
-pub enum Refusal {}
+pub enum Refusal {
+    /// A place keeps its stick: the flow keeps at least this many places.
+    AtLeast(usize),
+    /// A stick still waits to be read.
+    Waiting,
+}
 
-/// The value an answered step shows in Your choices.
+/// The value an answered step shows in Your choices: counts only.
 #[derive(Public)]
-pub struct Answer;
+pub enum Answer {
+    /// The places and the vaults the plan has.
+    Where { places: usize, vaults: usize },
+    /// The sticks read and the sticks asked for.
+    Sticks { bound: usize, of: usize },
+    /// The vaults the key goes in.
+    Vaults(usize),
+    /// The key is made.
+    Made,
+    /// The lock is done.
+    Locked,
+    /// The sticks written and the sticks asked for.
+    Written { written: usize, of: usize },
+}
+
+/// What a dropped vault tells the session: its salt, where the plan knew one.
+fn dropped_out(dropped: Dropped) -> Option<Out> {
+    let salts: Vec<[u8; 32]> = dropped
+        .vaults
+        .into_iter()
+        .filter_map(|(_, plan)| plan.salt)
+        .collect();
+    (!salts.is_empty()).then_some(Out::Dropped(salts))
+}
+
+impl BackupFlow {
+    /// The card shown: the one the person opened, else the step.
+    fn shown(&self) -> Step {
+        self.live.open.unwrap_or(self.step)
+    }
+
+    /// Opens the card for `step`, as the step itself.
+    fn open_card(&mut self, step: Step) {
+        self.live.open = Some(step);
+    }
+}
 
 impl StepFlow for BackupFlow {
     type Step = Step;
@@ -20,66 +64,210 @@ impl StepFlow for BackupFlow {
     type Answer = Answer;
 
     fn steps(&self) -> Steps<Step> {
-        todo!()
+        Steps {
+            list: self.steps_list(),
+            known: true,
+        }
     }
 
     fn at(&self) -> Step {
-        todo!()
+        self.shown()
     }
 
-    fn answer(&self, _s: Step) -> Option<Answer> {
-        todo!()
+    fn answer(&self, s: Step) -> Option<Answer> {
+        if s >= self.step || !self.steps_list().contains(&s) {
+            return None;
+        }
+        Some(match s {
+            Step::Where => Answer::Where {
+                places: self.plan.places.len(),
+                vaults: self.plan.used_vaults().len(),
+            },
+            Step::Sticks => Answer::Sticks {
+                bound: self.slots.iter().filter(|k| k.bound.is_some()).count(),
+                of: self.slots.len(),
+            },
+            Step::Vaults => Answer::Vaults(self.plan.used_vaults().len()),
+            Step::Make => Answer::Made,
+            Step::Lock => Answer::Locked,
+            Step::Write => {
+                let (written, of) = self.written_of();
+                Answer::Written { written, of }
+            }
+            Step::Done => return None,
+        })
     }
 
     fn back_stop(&self) -> Option<Step> {
-        todo!()
+        None
     }
 
+    /// A write under way: Back, Open and Cancel wait for it (pulling the stick is the way out).
     fn running(&self) -> bool {
-        todo!()
+        self.live.writing.is_some()
     }
 
     fn begun(&self) -> bool {
-        todo!()
+        self.made || self.step != Step::Where || self.slots.iter().any(|s| s.bound.is_some())
     }
 
+    /// A key made and not yet written has no other copy: the Cancel asks first.
     fn cancel(&self) -> CancelOffer {
-        todo!()
+        if self.waiting() {
+            CancelOffer::Ask(Loss("A key made and not yet written"))
+        } else {
+            CancelOffer::Now
+        }
     }
 
     fn width(&self, _s: Step) -> Width {
-        todo!()
+        Width::Column
     }
 
+    /// A flow at Where as a GPG key's; the kept flows and the kind come with the kept state.
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (BackupFlow, FlowFx<BackupFlow>) {
-        (BackupFlow::new(), FlowFx::<BackupFlow>::none())
+        (BackupFlow::new(Kind::Gpg), FlowFx::<BackupFlow>::none())
     }
 
     fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<BackupFlow>, Refusal> {
-        todo!()
+        let fx = FlowFx::<BackupFlow>::none();
+        match self.shown() {
+            Step::Where => {
+                if !self.continue_plan() {
+                    return Err(Refusal::AtLeast(self.kind.min_places()));
+                }
+                self.open_card(self.step);
+                Ok(fx)
+            }
+            Step::Sticks => {
+                if !self.sticks_ready() {
+                    return Err(Refusal::Waiting);
+                }
+                self.step = self.next_after(Step::Sticks);
+                self.live.enter();
+                self.open_card(self.step);
+                Ok(fx)
+            }
+            Step::Lock => Ok(fx.out(Out::LockAndWrite)),
+            Step::Done => Ok(fx.out(Ending::Finished.into())),
+            // The vault, make and write cards are the vault feature's, the key making's and the
+            // writing's: until they move the flow on, Continue waits.
+            Step::Vaults | Step::Make | Step::Write => Err(Refusal::Waiting),
+        }
     }
 
     fn back(&mut self) -> Back {
-        todo!()
+        let list = self.steps_list();
+        let here = list.iter().position(|s| *s == self.shown());
+        match here
+            .and_then(|h| h.checked_sub(1))
+            .and_then(|p| list.get(p))
+        {
+            Some(&prev) => {
+                self.open_card(prev);
+                Back::Stepped
+            }
+            None => Back::Leave,
+        }
     }
 
-    fn open(&mut self, _s: Step) -> bool {
-        todo!()
+    /// A row of Your choices: the card of a step the flow has reached opens.
+    fn open(&mut self, s: Step) -> bool {
+        if s <= self.step && self.steps_list().contains(&s) {
+            self.open_card(s);
+            true
+        } else {
+            false
+        }
     }
 
-    fn own(&mut self, _m: Own, _cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
-        todo!()
+    fn own(&mut self, m: Own, _cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
+        let fx = FlowFx::<BackupFlow>::none();
+        // The plan does not change under a write; nothing of it is acted on until the stick is
+        // pulled or the write is done.
+        let gated = match m {
+            Own::Want(_) | Own::AskLater(_) | Own::PutOff | Own::UseAnother => Gated::Other,
+            Own::AddPlace
+            | Own::RemovePlace(_)
+            | Own::Destroyed(_)
+            | Own::PlaceVault(..)
+            | Own::AlsoVault(..)
+            | Own::Together(_)
+            | Own::PublicAt(_)
+            | Own::Continue => Gated::PlanPress,
+        };
+        if edit::ignored_while_writing(self.live.writing.is_some(), gated) {
+            return fx;
+        }
+        // A press `main` ignores is ignored: the `Declined` says why, and nothing is shown.
+        let dropped = match m {
+            Own::AddPlace => self.add_place().map(|()| Dropped::default()),
+            Own::RemovePlace(p) => self.remove_place(p, false),
+            Own::Destroyed(p) => self.remove_place(p, true),
+            Own::PlaceVault(p, v) => self.place_vault(p, v),
+            Own::AlsoVault(p, v) => self.also_vault(p, v),
+            Own::Together(p) => self.together(p).map(|()| Dropped::default()),
+            Own::PublicAt(p) => {
+                self.public_at(p);
+                Ok(Dropped::default())
+            }
+            Own::Continue => {
+                if self.continue_plan() {
+                    self.open_card(self.step);
+                }
+                Ok(Dropped::default())
+            }
+            Own::Want(s) => {
+                self.want(s);
+                Ok(Dropped::default())
+            }
+            Own::AskLater(s) => {
+                self.ask_later(s);
+                Ok(Dropped::default())
+            }
+            Own::PutOff => {
+                self.put_off_asked();
+                Ok(Dropped::default())
+            }
+            Own::UseAnother => {
+                self.use_another();
+                Ok(Dropped::default())
+            }
+        };
+        match dropped.ok().and_then(dropped_out) {
+            Some(out) => fx.out(out),
+            None => fx,
+        }
     }
 
     fn notice(&mut self, _n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
-        todo!()
+        FlowFx::<BackupFlow>::none()
     }
 
     fn refuses(&self, _m: &Own, _view: &View<'_>) -> Option<Refusal> {
-        todo!()
+        None
     }
 
     fn cancelled(&mut self) -> Ending {
-        todo!()
+        AtLock::at_lock(&mut self.live);
+        Ending::Cancelled
+    }
+
+    /// At a lock the flow resumes on the card its step leaves it at. The flow itself is encoded by
+    /// the kept state (`kept.rs`).
+    fn carry(&mut self, _into: &mut Carried) {
+        self.reset_for_lock();
+    }
+}
+
+impl BackupFlow {
+    /// The card after `s` in the cards the flow draws.
+    fn next_after(&self, s: Step) -> Step {
+        let list = self.steps_list();
+        list.iter()
+            .position(|x| *x == s)
+            .and_then(|i| list.get(i + 1))
+            .copied()
+            .unwrap_or(Step::Done)
     }
 }
