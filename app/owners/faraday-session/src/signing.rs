@@ -124,7 +124,6 @@ pub(crate) fn sign(
         psbt,
         round,
         accepted,
-        wallet: _,
     } = sign;
     let c = cx.compute;
     let psbt = match Psbt::parse_bytes(c, psbt.expose()) {

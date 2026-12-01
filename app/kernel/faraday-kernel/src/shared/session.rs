@@ -357,7 +357,6 @@ pub enum Followed {
 }
 
 pub struct Sign {
-    pub wallet: WalletId,
     pub psbt: Bytes,
     pub round: Option<MusigSession>,
     /// The holdable dangers the person held past on Review (F136).

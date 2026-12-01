@@ -122,7 +122,7 @@ fn sign_goes_on_after_a_collect_that_added_only_signatures() {
     assert_eq!(signings(press(&mut s, &tv, Press::SignHere)).len(), 1);
 }
 
-/// Invariant: A spend whose wallet is not loaded is still signed: the session signs by the keys it holds and ignores the wallet.
+/// Invariant: A spend whose wallet is not loaded is still signed: the session signs by the keys it holds and sends no wallet.
 /// Regression: Sign is refused with "no signing key" for want of a loaded wallet, a spend `main` signed.
 /// Owner: app
 #[test]

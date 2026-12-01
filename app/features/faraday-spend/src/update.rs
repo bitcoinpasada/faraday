@@ -3,7 +3,7 @@ use faraday_kernel::session::{NotSigned, Sign, SignRefusal, WaitingItem};
 use faraday_kernel::vaults::{NoteAmounts, SignedAmounts};
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Loss, Notice, Public, StepFlow,
-    Steps, Ticket, View, WalletId, Width,
+    Steps, Ticket, View, Width,
 };
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
@@ -408,12 +408,6 @@ impl Spend {
             return none;
         }
         let held = Held::of(cx);
-        // The session ignores the wallet, as `main` did: a spend with none loaded signs on.
-        let wallet = o
-            .work
-            .wallet
-            .and_then(|w| held.id(w))
-            .unwrap_or_else(|| WalletId::minted(0));
         if !o
             .work
             .inspection
@@ -432,7 +426,6 @@ impl Spend {
         self.pending = Some(Pending { ticket, from });
         FlowFx::<Spend>::none().change(
             Sign {
-                wallet,
                 psbt,
                 round,
                 accepted,

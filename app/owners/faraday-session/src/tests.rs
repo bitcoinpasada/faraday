@@ -1739,7 +1739,6 @@ fn file_refusals_and_sign_have_refusals_of_their_own() {
             &cx,
             8,
             Change::Sign(session::Sign {
-                wallet: WalletId::minted(0),
                 psbt: faraday_port::bytes::Bytes::new(Vec::new()),
                 round: None,
                 accepted: Vec::new(),
@@ -2528,7 +2527,6 @@ mod signing {
         accepted: Vec<WarningKind>,
     ) -> Change {
         Change::Sign(session::Sign {
-            wallet: WalletId::minted(0),
             psbt,
             round,
             accepted,
