@@ -20,8 +20,6 @@ pub struct Worked<'a> {
     pub signatures: Vec<InputSignatures>,
     /// Every signature a key held here recomputed (`Keys::recompute_signatures`).
     pub made: &'a [Determinism],
-    /// The unsigned transaction's SHA-256.
-    pub tx: [u8; 32],
 }
 
 /// A lookup per signature and per input, and what `proves` costs for each valid signature
@@ -34,6 +32,11 @@ pub struct Worked<'a> {
 /// path, stated)` says the key is proved here: derived at its stated place by a registered
 /// wallet's key or by a loaded master. A file could otherwise fill the history with keys of
 /// its own, or cost a derivation with a signature that is false.
+///
+/// `proves` must be `main`'s proof, not `true` and not the fingerprint alone: a loaded
+/// fingerprint a file states says nothing of its keys, and an entry the caller lets through
+/// goes into the history, where the oldest transactions' entries are dropped at the cap
+/// (F227). Nothing here can tell a weak proof from a sound one.
 pub fn make(
     work: Worked<'_>,
     mut proves: impl FnMut(
@@ -46,8 +49,12 @@ pub fn make(
         psbt,
         signatures,
         made,
-        tx,
     } = work;
+    // The unsigned transaction's SHA-256, as `main`'s `memory::tx_hash`: it keys the vault's
+    // record of this transaction's nonces, so it is never taken from the caller.
+    let tx = faraday_crypto::sha256(&faraday_bip::bitcoin::consensus::encode::serialize(
+        &psbt.inner().unsigned_tx,
+    ));
     let reused = verify::repeated_nonces(psbt, &signatures);
     let mut rows = Vec::new();
     for input in signatures {

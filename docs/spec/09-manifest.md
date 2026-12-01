@@ -552,7 +552,7 @@ pub enum SecretKind { SeedWords, SeedQr, CompactSeedQr, Codex32Secret, Codex32Sh
 
 **Decision: the composite passes Compare the files as `Held` (name, kind, bytes, outpoints, unsigned txid), and does not ask `TakeFile` per file.** Reason: the results are made in one job over every file that counts, and a round of `TakeFile` per file would hold the job up on answers that arrive one by one; the outpoints and the unsigned txid are the facts the files area kept when each file came in (`main`'s `Item::outpoints`, `unsigned_txid`), so they are read from Files once. Turned down: `TakeFile` per file (`FileView` carries none of the facts either).
 
-**Open:** `faraday-nonce-check`: the pages and cards that use it (Decode's NonceCheck, SignerCheck and Compare pages, Spend's review), the words of `Headline` and of a Compare result (`main`'s `diff_words`), and the files area's keeping of each file's outpoints and unsigned txid.
+**Open:** `faraday-nonce-check`: the composite passes `make` `main`'s key proof (a signature's key derived at its stated place by a registered wallet's key or a loaded master, never `true` or the fingerprint alone), and its ticket carries a test that a file signed by keys of its own adds nothing to the history; the pages and cards that use it (Decode's NonceCheck, SignerCheck and Compare pages, Spend's review), the words of `Headline` and of a Compare result (`main`'s `diff_words`), and the files area's keeping of each file's outpoints and unsigned txid.
 
 This answers section 03's question: **the making of a key is the part `faraday-key-making`**,
 embedded by New key and by Make a new wallet. Parts embed parts (asked of section 01 below).

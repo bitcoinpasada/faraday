@@ -10,31 +10,61 @@ use faraday_psbt::diff::Side;
 use faraday_psbt::{Inspection, Psbt};
 use faraday_text::Text;
 
-/// What a file is, as far as Compare is concerned.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Kind {
-    /// A PSBT.
-    Psbt,
-    /// A finished transaction.
-    Transaction,
-    /// Anything else: never another transaction.
+/// What a file is, as far as Compare is concerned. Only the kinds Compare reads carry their
+/// bytes: any other file, a secret one among them, is `Other` and its bytes never reach
+/// Compare.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Kind<'a> {
+    /// A PSBT, with its bytes.
+    Psbt(&'a [u8]),
+    /// A finished transaction, with its bytes.
+    Transaction(&'a [u8]),
+    /// Anything else: never another transaction, and no bytes.
     Other,
 }
 
+impl Kind<'_> {
+    fn label(&self) -> &'static str {
+        match self {
+            Kind::Psbt(_) => "Psbt",
+            Kind::Transaction(_) => "Transaction",
+            Kind::Other => "Other",
+        }
+    }
+}
+
+impl std::fmt::Debug for Kind<'_> {
+    /// The kind only, never the bytes.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.label())
+    }
+}
+
 /// One file of Files, as the caller states it: what Compare reads of it, borrowed for one
-/// call.
-#[derive(Debug, Clone, Copy)]
+/// call. The caller takes the bytes of a PSBT or a finished transaction only; a secret file
+/// is passed as `Kind::Other`.
+#[derive(Clone, Copy)]
 pub struct Held<'a> {
     /// The file's name.
     pub name: &'a str,
-    /// What it is.
-    pub kind: Kind,
-    /// Its bytes.
-    pub bytes: &'a [u8],
+    /// What it is, with its bytes where Compare reads them.
+    pub kind: Kind<'a>,
     /// The outpoints it spends, sorted: kept when the file came in.
     pub outpoints: &'a [OutPoint],
     /// Its unsigned transaction's id: kept when the file came in.
     pub unsigned_txid: Option<Txid>,
+}
+
+impl std::fmt::Debug for Held<'_> {
+    /// Never prints bytes.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Held")
+            .field("name", &self.name)
+            .field("kind", &self.kind)
+            .field("outpoints", &self.outpoints.len())
+            .field("unsigned_txid", &self.unsigned_txid)
+            .finish()
+    }
 }
 
 /// One other transaction's result on the review.
@@ -61,9 +91,7 @@ pub struct Other {
 pub fn counting(files: &[Held<'_>], txid: Txid, outpoints: &[OutPoint]) -> Vec<(usize, Txid)> {
     let mut chosen: Vec<(usize, Txid)> = Vec::new();
     for (place, file) in files.iter().enumerate() {
-        if !matches!(file.kind, Kind::Psbt | Kind::Transaction)
-            || !shares(file.outpoints, outpoints)
-        {
+        if matches!(file.kind, Kind::Other) || !shares(file.outpoints, outpoints) {
             continue;
         }
         let Some(id) = file.unsigned_txid else {
@@ -76,7 +104,9 @@ pub fn counting(files: &[Held<'_>], txid: Txid, outpoints: &[OutPoint]) -> Vec<(
             None => chosen.push((place, id)),
             Some(slot) => {
                 // A PSBT stands for the transaction over a finished one.
-                if files[slot.0].kind == Kind::Transaction && file.kind == Kind::Psbt {
+                if matches!(files[slot.0].kind, Kind::Transaction(_))
+                    && matches!(file.kind, Kind::Psbt(_))
+                {
                     *slot = (place, id);
                 }
             }
@@ -109,7 +139,8 @@ pub struct Review<'a> {
     pub open_v2: bool,
     /// Its inspection.
     pub inspection: &'a Inspection,
-    /// The files of Files, Inbox then Outbox.
+    /// The files of Files, Inbox then Outbox, with the bytes of PSBTs and finished
+    /// transactions only.
     pub files: &'a [Held<'a>],
     /// The fingerprints of the keys held.
     pub loaded: &'a [Fingerprint],
@@ -188,14 +219,14 @@ fn original_of(
     amounts_in: &mut impl FnMut(&Transaction) -> Vec<Option<TxOut>>,
 ) -> Option<(Psbt, Option<u8>)> {
     match file.kind {
-        Kind::Psbt => {
-            let (psbt, v2) = Psbt::read_kept(c, file.bytes)?;
+        Kind::Psbt(bytes) => {
+            let (psbt, v2) = Psbt::read_kept(c, bytes)?;
             Some((psbt, Some(if v2.is_some() { 2 } else { 0 })))
         }
-        Kind::Transaction => {
-            let tx = faraday_psbt::transaction::read_raw(file.bytes)?;
+        Kind::Transaction(bytes) => {
+            let tx = faraday_psbt::transaction::read_raw(bytes)?;
             let prevouts = amounts_in(&tx);
-            let psbt = raw_as_psbt(c, file.bytes, &prevouts)?;
+            let psbt = raw_as_psbt(c, bytes, &prevouts)?;
             Some((psbt, None))
         }
         Kind::Other => None,

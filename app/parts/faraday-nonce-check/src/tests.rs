@@ -361,7 +361,6 @@ fn a_signature_is_kept_only_where_its_key_is_proved_here() {
                 signatures: vec![sig.clone()],
             }],
             made: &[],
-            tx: [5; 32],
         }
     }
 
@@ -374,7 +373,6 @@ fn a_signature_is_kept_only_where_its_key_is_proved_here() {
     });
     assert_eq!((asked, proved.rows.len()), (1, 1));
     assert!(proved.rows[0].entry.is_some());
-    assert_eq!(proved.tx, [5; 32]);
 
     let refused = make(work(&psbt, &sig), |_, _, _| false);
     assert!(refused.rows[0].entry.is_none());
@@ -383,6 +381,38 @@ fn a_signature_is_kept_only_where_its_key_is_proved_here() {
     let unplaced = one_input_psbt(false);
     let none = make(work(&unplaced, &sig), |_, _, _| panic!("asked"));
     assert!(none.rows[0].entry.is_none());
+}
+
+/// Invariant: The record of a check's nonces is keyed by the SHA-256 of the unsigned transaction, as `main` keyed it, so a transaction checked again finds its record.
+/// Regression: The key taken from elsewhere (the txid, a double SHA-256 shown reversed) wrote a second record for a transaction already remembered (main's `memory::tx_hash`).
+/// Owner: app
+#[test]
+fn the_records_key_is_the_hash_of_the_unsigned_transaction() {
+    let psbt = one_input_psbt(true);
+    let check = make(
+        Worked {
+            psbt: &psbt,
+            signatures: Vec::new(),
+            made: &[],
+        },
+        |_, _, _| false,
+    );
+    let serialized = faraday_psbt::bitcoin::consensus::encode::serialize(&psbt.inner().unsigned_tx);
+    assert_eq!(check.tx, faraday_crypto::sha256(&serialized));
+    assert_ne!(check.tx, psbt.unsigned_tx().compute_txid().to_byte_array());
+}
+
+/// Invariant: A file's bytes reach Compare only for a PSBT or a finished transaction, and a print of a file never shows them.
+/// Regression: A secret file's bytes carried into Compare, or printed in a log, as a derived `Debug` of `Held` would (the review of the nonce check part).
+/// Owner: app
+#[test]
+fn a_held_file_prints_no_bytes() {
+    let psbt = read(ORIGINAL);
+    let spent = spent(&psbt);
+    let file = held("a.psbt", Kind::Psbt(b"SECRETBYTES"), &spent, &psbt);
+    let shown = format!("{file:?} {:?}", file.kind);
+    assert!(!shown.contains("SECRET") && !shown.contains("83, 69"));
+    assert!(shown.contains("a.psbt") && shown.contains("Psbt"));
 }
 
 /// Invariant: A signature a key held here recomputed is read as made by that nonce rule, one no rule reproduces is wrong, and one nobody could match says why (no origin, finalized, not run).
@@ -410,7 +440,6 @@ fn a_recomputed_signature_is_matched_by_input_key_leaf_and_bytes() {
                     signatures: vec![sig.clone()],
                 }],
                 made,
-                tx: [0; 32],
             },
             |_, _, _| false,
         )
@@ -486,15 +515,13 @@ fn review<'a>(
 /// Bitcoin Core's original payment as a file of Files, whose facts are those kept when it came in.
 fn held<'a>(
     name: &'a str,
-    kind: Kind,
-    bytes: &'a [u8],
+    kind: Kind<'a>,
     outpoints: &'a [faraday_psbt::bitcoin::OutPoint],
     p: &faraday_psbt::Psbt,
 ) -> Held<'a> {
     Held {
         name,
         kind,
-        bytes,
         outpoints,
         unsigned_txid: Some(p.unsigned_tx().compute_txid()),
     }
@@ -512,18 +539,18 @@ fn only_other_transactions_sharing_an_outpoint_count_once_each() {
     let r_id = replacement.unsigned_tx().compute_txid();
     let unrelated = [faraday_psbt::bitcoin::OutPoint::null()];
     let files = [
-        held("tx.txt", Kind::Transaction, b"", &o_spent, &original),
-        held("replacement.psbt", Kind::Psbt, b"", &r_spent, &replacement),
-        held("original.psbt", Kind::Psbt, b"", &o_spent, &original),
-        held("again.psbt", Kind::Psbt, b"", &o_spent, &original),
-        held("other.psbt", Kind::Psbt, b"", &unrelated, &original),
+        held("tx.txt", Kind::Transaction(b""), &o_spent, &original),
+        held("replacement.psbt", Kind::Psbt(b""), &r_spent, &replacement),
+        held("original.psbt", Kind::Psbt(b""), &o_spent, &original),
+        held("again.psbt", Kind::Psbt(b""), &o_spent, &original),
+        held("other.psbt", Kind::Psbt(b""), &unrelated, &original),
         Held {
             kind: Kind::Other,
-            ..held("note.txt", Kind::Psbt, b"", &o_spent, &original)
+            ..held("note.txt", Kind::Psbt(b""), &o_spent, &original)
         },
         Held {
             unsigned_txid: None,
-            ..held("unread.psbt", Kind::Psbt, b"", &o_spent, &original)
+            ..held("unread.psbt", Kind::Psbt(b""), &o_spent, &original)
         },
     ];
     // Reviewing the replacement: the original counts once, as its PSBT (place 2) and not the
@@ -544,7 +571,7 @@ fn only_other_transactions_sharing_an_outpoint_count_once_each() {
 }
 
 /// Invariant: Bitcoin Core's pair is judged as it is without the key loaded (it cannot be told), from the original's PSBT or from its finished transaction, and the result names the file it came from.
-/// Regression: A finished transaction given no amounts, or a PSBT read as the wrong version, gave no result or another one (main's `check_others::make`; `faraday-psbt`'s bump tests on the same vectors).
+/// Regression: The original read from the wrong bytes or as the wrong version (a finished transaction as a PSBT, a PSBT as a finished one), or its result filed under another file, gave no result or another one (main's `check_others::make`; `faraday-psbt`'s bump tests on the same vectors).
 /// Owner: app
 #[test]
 fn bitcoin_cores_original_is_judged_from_its_psbt_and_from_its_finished_transaction() {
@@ -569,12 +596,11 @@ fn bitcoin_cores_original_is_judged_from_its_psbt_and_from_its_finished_transact
     let files = [
         held(
             "a.psbt",
-            Kind::Psbt,
-            ORIGINAL.trim().as_bytes(),
+            Kind::Psbt(ORIGINAL.trim().as_bytes()),
             &o_spent,
             &original,
         ),
-        held("a.tx", Kind::Transaction, &tx_bytes, &o_spent, &original),
+        held("a.tx", Kind::Transaction(&tx_bytes), &o_spent, &original),
     ];
     let mut by_psbt = judge_others(c, &review(&replacement, &seen, &files[..1]), look, |_| {
         Vec::new()
@@ -595,6 +621,6 @@ fn bitcoin_cores_original_is_judged_from_its_psbt_and_from_its_finished_transact
     assert!(by_tx[0].bump.original_fee.is_some());
 
     // A file that is neither reads as nothing.
-    let junk = [held("j", Kind::Psbt, b"junk", &o_spent, &original)];
+    let junk = [held("j", Kind::Psbt(b"junk"), &o_spent, &original)];
     assert!(judge_others(c, &review(&replacement, &seen, &junk), look, |_| Vec::new()).is_empty());
 }
