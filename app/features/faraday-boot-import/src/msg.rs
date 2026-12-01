@@ -63,6 +63,15 @@ pub struct Found {
     pub secret: bool,
 }
 
+/// Why a vault file was not read for memory.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Short {
+    /// It needs this many MiB and this many are free.
+    Needs { need: u32, free: u32 },
+    /// It is over 4 MiB and the computer does not say what it has free.
+    Unknown,
+}
+
 /// What Import read, handed on whole: the Inbox's loader takes the files, the wallets and keys
 /// in them, and the vaults go into Files, locked.
 pub struct Brought {
@@ -85,6 +94,9 @@ pub struct Brought {
     pub keys_wait: bool,
     /// Files Import asked for and could not read.
     pub not_read: usize,
+    /// Why a vault file was not read for memory, when one was not (the first such file): what it
+    /// needs and what is free (`main`'s toast said it after the count; `short_words` says it).
+    pub why: Option<Short>,
 }
 
 /// A vault's passphrase, for the vault owner to unlock it with: the field that holds it moves

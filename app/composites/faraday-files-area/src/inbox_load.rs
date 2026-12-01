@@ -59,6 +59,9 @@ pub(crate) struct Loader {
     /// The files to load once every put is answered.
     #[lock(public)]
     to_load: Vec<(FileId, FileKind)>,
+    /// Why a vault file was not read for memory, said after the count of files not read.
+    #[lock(public)]
+    why: Option<faraday_boot_import::Short>,
     /// A toast is due when the last answer comes in.
     #[lock(session)]
     said: bool,
@@ -99,6 +102,7 @@ impl Loader {
         self.wallets = 0;
         self.files = 0;
         self.failed = b.not_read;
+        self.why = b.why;
         self.renamed.clear();
         self.to_load.clear();
         self.keys_wait = b.keys_wait;
@@ -287,6 +291,10 @@ impl Loader {
         if self.failed > 0 {
             let n = Text::fill(EN.boot_import_n_not_read, &[&self.failed.to_string()]);
             said = Text::of(&format!("{} · {}", said.as_str(), n.as_str()));
+            if let Some(why) = &self.why {
+                let why = faraday_boot_import::short_words(why, &EN);
+                said = Text::of(&format!("{} · {}", said.as_str(), why.as_str()));
+            }
         }
         if !self.renamed.is_empty() {
             let names: Vec<&str> = self.renamed.iter().map(|n| n.as_str()).collect();

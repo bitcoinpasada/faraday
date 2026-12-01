@@ -12,7 +12,7 @@ use faraday_port::{Failure, Text};
 
 use crate::kind::is_png;
 use crate::state::{Ask, Contents, Held, Import, Said, Staged, State, Why};
-use crate::{BootImport, Brought, Found, Msg, Out, Press, Reading, Unlock};
+use crate::{BootImport, Brought, Found, Msg, Out, Press, Reading, Short, Unlock};
 
 type Fx = Effects<Msg, Out>;
 
@@ -639,6 +639,20 @@ fn finish(state: &mut State, cx: &Ctx<'_>) -> Fx {
         .iter()
         .filter(|f| matches!(f.state, Staged::Failed(_)))
         .count();
+    let why = imp.files.iter().find_map(|f| match &f.state {
+        Staged::Failed(Why::Memory { need, free }) => Some(Short::Needs {
+            need: *need,
+            free: *free,
+        }),
+        Staged::Failed(Why::MemoryUnknown) => Some(Short::Unknown),
+        Staged::Failed(Why::Gone | Why::Failed(_))
+        | Staged::Listed
+        | Staged::NotRead
+        | Staged::Reading
+        | Staged::Vault
+        | Staged::Read(_)
+        | Staged::Codes(_) => None,
+    });
     let keys_wait = !cx.view.facts.may_load_keys();
     let mut files = Vec::new();
     let mut vaults = Vec::new();
@@ -681,6 +695,7 @@ fn finish(state: &mut State, cx: &Ctx<'_>) -> Fx {
         secrets,
         keys_wait,
         not_read,
+        why,
     };
     if names.is_empty() {
         *import = None;

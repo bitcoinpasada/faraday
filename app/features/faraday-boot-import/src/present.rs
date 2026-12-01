@@ -8,6 +8,7 @@ use faraday_port::values::Medium;
 use faraday_present::{Present, offer, pass_model};
 use faraday_strings::Strings;
 
+use crate::Short;
 use crate::kind::{Kind, size_text, stick_kind};
 use crate::state::{Import, Said, Staged, StagedFile, Why};
 use crate::{BootImport, Model, Msg, Press, Refusal, State, Step};
@@ -147,6 +148,18 @@ fn by_name(file: &StagedFile, s: &Strings) -> &'static str {
 }
 
 /// What a file's row says of it.
+/// What a vault file not read for memory needs, in `main`'s words: the list's line after "Not
+/// read: " and the toast's last part.
+pub fn short_words(short: &Short, s: &Strings) -> Text {
+    match short {
+        Short::Needs { need, free } => Text::fill(
+            s.vaults_needs_this_computer,
+            &[mib_text(*need, s).as_str(), mib_text(*free, s).as_str()],
+        ),
+        Short::Unknown => Text::of(s.boot_import_memory_unknown),
+    }
+}
+
 fn line(file: &StagedFile, s: &Strings, card: bool) -> Text {
     let size = size_text(file.size, s);
     match &file.state {
@@ -157,11 +170,14 @@ fn line(file: &StagedFile, s: &Strings, card: bool) -> Text {
             let why = match why {
                 Why::Gone => Text::fill(s.boot_import_the_was, &[noun(s, card)]),
                 Why::Failed(_) => Text::of(s.boot_import_read_failed),
-                Why::Memory { need, free } => Text::fill(
-                    s.vaults_needs_this_computer,
-                    &[mib_text(*need, s).as_str(), mib_text(*free, s).as_str()],
+                Why::Memory { need, free } => short_words(
+                    &Short::Needs {
+                        need: *need,
+                        free: *free,
+                    },
+                    s,
                 ),
-                Why::MemoryUnknown => Text::of(s.boot_import_memory_unknown),
+                Why::MemoryUnknown => short_words(&Short::Unknown, s),
             };
             Text::fill(s.boot_import_not_read, &[why.as_str()])
         }

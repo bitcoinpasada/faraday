@@ -1874,3 +1874,38 @@ fn a_key_line_file_is_put_in_the_inbox_and_never_loaded() {
     }
     assert!(fx.changes.is_empty());
 }
+
+/// A single-key descriptor, one wallet file's whole text.
+const WALLET: &str = "wpkh([9a6a2580/84h/1h/0h]tpubDFZk17LmJpm9L6gT3oK6r3TWNni6fVLrkZLCsH2psqckyuuZ5239eePW97oLgikCUJ5zQX4MVVKDp9Yj9DC9wtYyGXkPwLuGeGN78U3ykR2/<0;1>/*)";
+
+/// Invariant: A wallet file Import brought is read back from the Inbox and added as a wallet, named from its file, even while keys wait for the pull.
+/// Regression: The loader's wallet arm was missing, so a wallet on the stick was put in Files and never loaded.
+/// Owner: app
+#[test]
+fn a_wallet_import_brought_is_added_as_a_wallet() {
+    use faraday_kernel::session::Arrival;
+    let (mut state, view, last) = imported(&[("main-wallet.txt", 160)], &["a.txt"], |_| WALLET);
+    let id = inbox(&view)[0];
+    let mut after = answer_puts(
+        &mut state,
+        &view,
+        last,
+        &[("main-wallet.txt", Arrival::Listed, "main-wallet.txt", id)],
+    );
+    let mut fx = after.remove(0);
+    assert_eq!(fx.changes.len(), 1, "the wallet file is read back");
+    let (any, reply) = changed(fx.changes.remove(0));
+    let AnyChange::Session(session::Change::ReadFile(read)) = any else {
+        panic!("the file was not read back");
+    };
+    assert_eq!(read.0, id);
+    let bytes = faraday_port::bytes::Bytes::new(WALLET.as_bytes().to_vec());
+    let msg = reply(Done::Session(session::Done::ReadFile(Ok(bytes)))).0;
+    let mut fx = pumped(&mut state, &view, msg);
+    assert_eq!(fx.changes.len(), 1);
+    let (any, _) = changed(fx.changes.remove(0));
+    let AnyChange::Session(session::Change::AddWallet(add)) = any else {
+        panic!("the wallet was not added");
+    };
+    assert_eq!(add.name.as_ref().map(|n| n.as_str()), Some("Main"));
+}

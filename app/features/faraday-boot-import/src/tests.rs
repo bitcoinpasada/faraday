@@ -976,6 +976,34 @@ fn the_list_draws_select_all_and_unselect_all() {
     assert!(state.import.as_ref().is_some_and(|i| i.skip.is_empty()));
 }
 
+/// Invariant: What Import hands on says why a vault file was not read for memory, in the words of the list, and nothing where every file was read.
+/// Regression: Brought carried no reason, so the toast said a file was not read and not that the computer lacked the memory.
+/// Owner: app
+#[test]
+fn what_import_hands_on_says_why_a_vault_was_not_read_for_memory() {
+    let mib = 1024 * 1024;
+    let view = with(stick(
+        "sdb1",
+        true,
+        &[("big.kdbx", 600 * mib), ("notes.txt", 4)],
+        &["big.kdbx"],
+    ));
+    let mut state = started(&view).0;
+    let mut outcomes = import_all_with(&mut state, &view, Some(1000), |_| b"note".to_vec(), &[]);
+    let b = brought(&mut outcomes).expect("handed on");
+    assert_eq!(b.not_read, 1);
+    assert_eq!(
+        b.why.map(|w| crate::short_words(&w, &faraday_strings::EN)),
+        Some(Text::of(
+            "Needs 1.2\u{a0}GiB. This computer has 1000 MiB free."
+        ))
+    );
+    let mut state = started(&view).0;
+    let mut outcomes = import_all(&mut state, &view, |_| b"note".to_vec(), &[]);
+    let b = brought(&mut outcomes).expect("handed on");
+    assert!(b.why.is_none());
+}
+
 /// Invariant: A picture's codes that are not a SeedQR are said to be not read here, never named as a kind they may be.
 /// Regression: A picture holding a PSBT's code was drawn as "Not a PSBT, a descriptor, an xpub or a signed message".
 /// Owner: app
