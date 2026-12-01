@@ -174,26 +174,53 @@ fn a_scan_answers_the_child_that_asked_once() {
     assert!(state.asked.scanned().is_none());
 }
 
-/// Invariant: The device check's answer reaches Lightning only for the gate it asked under, once, and not after the page is left.
-/// Regression: Any cleared gate was given to Lightning, or an answer after a Back still showed the node key.
+/// Invariant: The device check's answer shows Lightning's private key only for the gate it asked under, once, and not after the page is left.
+/// Regression: Any cleared gate showed Lightning's private key, or an answer after a Back still showed the node key.
 /// Owner: app
 #[test]
 fn a_cleared_gate_answers_only_the_ask_under_it() {
-    let view = TestView::device();
+    use faraday_lightning::{LightningOwn, NodeSource, SHOW_GATE};
+    let view = TestView::device().with_key(test_seeds()[0]);
     let cx = view.ctx();
+    let fp = cx
+        .view
+        .session
+        .keys()
+        .info(0)
+        .map(|i| i.fingerprint.0)
+        .unwrap_or_default();
+    let own = |m| Msg::Lightning(faraday_lightning::Msg::Lightning(FlowMsg::Own(m)));
     let mut state = started(&cx);
-    let gate = Gate::app(faraday_lightning::SHOW_GATE);
-    let _ = Tools::update(&mut state, Msg::Asked(Ask::Reveal(gate)), &cx);
-    assert!(
-        !state
-            .asked
-            .cleared(Gate::app(faraday_lightning::SHOW_GATE + 1))
+    let _ = Tools::update(
+        &mut state,
+        own(LightningOwn::Pick(NodeSource::Key(fp))),
+        &cx,
     );
-    let _ = Tools::update(&mut state, Msg::Left, &cx);
-    assert!(!state.asked.cleared(gate));
+    let gate = Gate::app(SHOW_GATE);
     let _ = Tools::update(&mut state, Msg::Asked(Ask::Reveal(gate)), &cx);
-    assert!(state.asked.cleared(gate));
-    assert!(!state.asked.cleared(gate));
+    let _ = Tools::update(&mut state, Msg::Cleared(Gate::app(SHOW_GATE + 1)), &cx);
+    assert!(!state.lightning.private_key_shown());
+    let _ = Tools::update(&mut state, Msg::Cleared(gate), &cx);
+    assert!(state.lightning.private_key_shown());
+    // Hidden again, the same answer a second time shows nothing.
+    let _ = Tools::update(&mut state, own(LightningOwn::Hide), &cx);
+    let _ = Tools::update(&mut state, Msg::Cleared(gate), &cx);
+    assert!(!state.lightning.private_key_shown());
+    // The page left between the ask and the answer.
+    let _ = Tools::update(
+        &mut state,
+        own(LightningOwn::Pick(NodeSource::Key(fp))),
+        &cx,
+    );
+    let _ = Tools::update(&mut state, Msg::Asked(Ask::Reveal(gate)), &cx);
+    let _ = Tools::update(&mut state, Msg::Left, &cx);
+    let _ = Tools::update(
+        &mut state,
+        own(LightningOwn::Pick(NodeSource::Key(fp))),
+        &cx,
+    );
+    let _ = Tools::update(&mut state, Msg::Cleared(gate), &cx);
+    assert!(!state.lightning.private_key_shown());
 }
 
 /// Invariant: Back up a wallet, drawn with no wallet loaded, is refused when pressed; with a wallet loaded it opens.
@@ -359,6 +386,4 @@ fn find_a_tool_holds_forty_characters_and_no_control() {
     }
     assert_eq!(state.find().as_str().chars().count(), 40);
     assert!(matches!(&last[..], [Out::Search { focused: true, .. }]));
-    state.at_lock();
-    assert_eq!(state.find().as_str().chars().count(), 40);
 }

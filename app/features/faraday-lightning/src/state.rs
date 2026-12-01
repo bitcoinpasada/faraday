@@ -13,3 +13,11 @@ pub struct State {
     #[lock(session)]
     pub(crate) invoice: Flow<InvoiceFlow>,
 }
+
+impl State {
+    /// The node's private key is on screen.
+    #[must_use]
+    pub fn private_key_shown(&self) -> bool {
+        self.lightning.inner().shown()
+    }
+}
