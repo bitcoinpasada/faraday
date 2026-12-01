@@ -1,16 +1,25 @@
-use faraday_kernel::Message;
-use faraday_present::Pressed;
+use faraday_kernel::{Ending, FlowMsg, Message};
+use faraday_present::{PressOf, Pressed};
 
-use crate::Page;
+use crate::{
+    InvoiceFlow, InvoiceOwn, InvoiceStep, LightningFlow, LightningOwn, LightningStep, NodeSource,
+    Page,
+};
 
 #[derive(Message)]
 pub enum Msg {
-    Press(Press),
+    Lightning(FlowMsg<LightningStep, LightningOwn>),
+    Invoice(FlowMsg<InvoiceStep, InvoiceOwn>),
+    /// Show a page of the feature: its flow stands as it was left.
+    Show(Page),
 }
 
 impl From<Press> for Msg {
-    fn from(_press: Press) -> Msg {
-        todo!()
+    fn from(press: Press) -> Msg {
+        match press {
+            Press::Lightning(p) => Msg::Lightning(p.into()),
+            Press::Invoice(p) => Msg::Invoice(p.into()),
+        }
     }
 }
 
@@ -19,8 +28,69 @@ impl From<Press> for Msg {
 pub enum Out {
     /// Show one of its pages (06 §4.3).
     Open(Page),
+    /// Ask for a scan.
+    Scan(faraday_kernel::ScanFor),
+    /// A flow ended.
+    Leave(Ending),
+    /// A press that would show the node's private key.
+    Reveal(faraday_kernel::Gate),
 }
 
-/// What a press on this feature's page sends.
+impl From<Ending> for Out {
+    fn from(ending: Ending) -> Out {
+        Out::Leave(ending)
+    }
+}
+
+/// What a press on Decode a Lightning invoice's own controls sends.
 #[derive(Clone, PartialEq, Pressed)]
-pub enum Press {}
+pub enum InvoicePress {
+    Decode,
+    Scan,
+    Clear,
+}
+
+impl From<InvoicePress> for InvoiceOwn {
+    fn from(press: InvoicePress) -> InvoiceOwn {
+        match press {
+            InvoicePress::Decode => InvoiceOwn::Decode,
+            InvoicePress::Scan => InvoiceOwn::Scan,
+            InvoicePress::Clear => InvoiceOwn::Clear,
+        }
+    }
+}
+
+/// What a press on this feature's page sends: the flow shown's.
+#[derive(Clone, PartialEq, Pressed)]
+pub enum Press {
+    Lightning(PressOf<LightningFlow>),
+    Invoice(PressOf<InvoiceFlow>),
+}
+
+/// What a press on Lightning node key's own controls sends.
+#[derive(Clone, PartialEq, Pressed)]
+pub enum LightningPress {
+    Pick(NodeSource),
+    Read,
+    Show,
+    Hide,
+    Another,
+    /// The words' box: typing goes to it.
+    Words(faraday_text_field::Press),
+    /// The passphrase's box or eye.
+    Pass(faraday_pass_field::Press),
+}
+
+impl From<LightningPress> for LightningOwn {
+    fn from(press: LightningPress) -> LightningOwn {
+        match press {
+            LightningPress::Pick(s) => LightningOwn::Pick(s),
+            LightningPress::Read => LightningOwn::Read,
+            LightningPress::Show => LightningOwn::Show,
+            LightningPress::Hide => LightningOwn::Hide,
+            LightningPress::Another => LightningOwn::Another,
+            LightningPress::Words(p) => LightningOwn::Words(faraday_text_field::Msg::Press(p)),
+            LightningPress::Pass(p) => LightningOwn::Pass(faraday_pass_field::Msg::Press(p)),
+        }
+    }
+}

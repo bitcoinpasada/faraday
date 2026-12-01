@@ -1,4 +1,11 @@
-use core::marker::PhantomData;
+use faraday_present::PressOf;
+use faraday_templates::flow::FlowModel;
 
-/// What `present` works out for the screen (04 §2).
-pub struct Model<'s>(PhantomData<&'s ()>);
+use crate::{InvoiceFlow, LightningFlow};
+
+/// What `present` works out for the screen: the step-flow template's model of the page on show
+/// (04 §5).
+pub enum Model<'s> {
+    Lightning(Box<FlowModel<'s, PressOf<LightningFlow>>>),
+    Invoice(Box<FlowModel<'s, PressOf<InvoiceFlow>>>),
+}
