@@ -7,7 +7,9 @@ use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::session::WalletView;
 use faraday_kernel::{Ctx, WalletId};
 use faraday_keys::Keys;
-use faraday_psbt::{Context, Inspection, KeyRef, Psbt};
+use faraday_psbt::{Context, Inspection, KeyRef, OwnWallet, Psbt};
+
+use crate::table::Pays;
 
 /// The most key places read across one PSBT (`main`'s `MAX_PSBT_PLACES`): once the places read so
 /// far reach it, no further input has a wallet, so a PSBT stuffed with inputs that each state
@@ -123,6 +125,36 @@ impl<'a> Held<'a> {
                 self.wallet_at(cx, &spk, &places)
             })
             .collect()
+    }
+
+    /// The wallet of the person's `own` is, as `main`'s `own_wallet_name` names it: a loaded
+    /// wallet by its name (an account's, where a loaded wallet is that account), else the key
+    /// whose account it is. A lookup.
+    pub(crate) fn pays(&self, own: &OwnWallet) -> Option<Pays> {
+        match own {
+            OwnWallet::Registered(i) => self
+                .wallets
+                .get(*i)
+                .map(|w| Pays::Wallet(w.name.as_str().to_string())),
+            OwnWallet::Account { key, path } => {
+                if let Some(w) = self
+                    .wallets
+                    .iter()
+                    .find(|w| OwnWallet::account_of_wallet(&w.policy).as_ref() == Some(own))
+                {
+                    return Some(Pays::Wallet(w.name.as_str().to_string()));
+                }
+                let label = self.keys.key_label(*key).map(str::trim).unwrap_or("");
+                let fp = key.to_string();
+                let key = if label.is_empty() || label.eq_ignore_ascii_case(&fp) {
+                    fp
+                } else {
+                    format!("{fp} \u{b7} {label}")
+                };
+                let purpose = path.as_ref().first().map(|n| u32::from(*n));
+                Some(Pays::Account { key, purpose })
+            }
+        }
     }
 
     /// Whether the key `fp` is held in this session.

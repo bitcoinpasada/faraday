@@ -9,7 +9,7 @@ use faraday_port::values::Anchor;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
 
-use crate::register::Mark;
+use crate::register::{KeyRow, Mark};
 use crate::review::{Stop, review_stop};
 use crate::work::Work;
 use crate::{Answer, Own, Press, Refusal, Said, Spend, Step};
@@ -193,14 +193,26 @@ impl Spend {
 
     /// Review's warnings, each in its own words and tone: a blocked one or a danger is what is
     /// lost, a caution is in the warning tone, a notice is stated plain. None says there are none.
-    fn warning_blocks<'s>(s: &'static Strings, i: &faraday_psbt::Inspection) -> Vec<Block<'s, P>> {
+    fn warning_blocks<'s>(
+        s: &'static Strings,
+        i: &faraday_psbt::Inspection,
+        key_path: Option<Text>,
+    ) -> Vec<Block<'s, P>> {
         use faraday_psbt::Level;
-        if i.warnings.is_empty() {
+        if i.warnings.is_empty() && key_path.is_none() {
             return vec![Block::Heading(Shown::plain(s.step_no_warnings))];
         }
-        i.warnings
-            .iter()
-            .map(|w| {
+        // A key that is not one of the wallet's spends it alone (F132): its danger line, as a
+        // caution, first.
+        let danger = key_path.map(|text| {
+            Block::Caution(CautionModel {
+                text: Shown::made(text),
+                size: CautionSize::Body,
+            })
+        });
+        danger
+            .into_iter()
+            .chain(i.warnings.iter().map(|w| {
                 let text = Shown::made(crate::warnings::warning_words(&w.detail, s));
                 match w.level {
                     Level::Blocked | Level::Danger => Block::Lost(CautionModel {
@@ -213,8 +225,81 @@ impl Spend {
                     }),
                     Level::Info => Block::Heading(text),
                 }
-            })
+            }))
             .collect()
+    }
+
+    /// The danger line of the wallet's key path (F132): who can spend alone by a key that is not
+    /// one of the wallet's. A lookup.
+    fn key_path_danger(s: &'static Strings, view: &View<'_>, w: &Work) -> Option<Text> {
+        use faraday_bip::policy::KeyPath;
+        let policy = &view.session.wallets().get(w.wallet?)?.policy;
+        match policy.key_path()? {
+            KeyPath::Other(key) => Some(Text::fill(
+                s.wallet_key_path_other,
+                &[grouped(key).as_str()],
+            )),
+            KeyPath::Unspendable | KeyPath::WalletKey(_) => None,
+        }
+    }
+
+    /// The keys of a wallet of several keys while any is not checked, each with its state and
+    /// the count under them (F286); one line once every key is.
+    fn key_blocks<'s>(s: &'static Strings, keys: &[KeyRow]) -> Vec<Block<'s, P>> {
+        if keys.len() < 2 {
+            return Vec::new();
+        }
+        let not_checked = keys.iter().filter(|k| k.mark == Mark::Unchecked).count();
+        let wrong = keys.iter().any(|k| k.mark == Mark::Wrong);
+        if not_checked == 0 && !wrong {
+            return vec![Block::Good(CautionModel {
+                text: Shown::plain(s.keycheck_line_all),
+                size: CautionSize::Body,
+            })];
+        }
+        let rows = keys
+            .iter()
+            .map(|k| {
+                let state = match k.mark {
+                    Mark::Yours => Text::of(s.mscheck_yours),
+                    Mark::Checked => Text::of(s.keycheck_checked),
+                    Mark::Unchecked => Text::of(s.keycheck_unchecked),
+                    Mark::Wrong => Text::fill(
+                        s.mscheck_wrong_key,
+                        &[
+                            k.fingerprint
+                                .map(|f| f.to_string())
+                                .unwrap_or_default()
+                                .as_str(),
+                            k.path
+                                .as_ref()
+                                .map(ToString::to_string)
+                                .unwrap_or_default()
+                                .as_str(),
+                        ],
+                    ),
+                };
+                RowModel {
+                    headline: Shown::made(key_name(s, k.number, k.fingerprint)),
+                    supporting: Shown::made(state),
+                    trailing: None,
+                    offered: Offered::No,
+                    chosen: false,
+                    whole: false,
+                    chevron: false,
+                }
+            })
+            .collect();
+        let mut blocks = vec![Block::Rows(rows)];
+        match not_checked {
+            0 => {}
+            1 => blocks.push(Block::Heading(Shown::plain(s.keycheck_line_one))),
+            n => blocks.push(Block::Heading(Shown::made(Text::fill(
+                s.keycheck_line_many,
+                &[Text::num(n as u64).as_str()],
+            )))),
+        }
+        blocks
     }
 
     /// The inputs and outputs: what each is and how much, its outpoint or address under it; the
@@ -257,6 +342,14 @@ impl Spend {
                 ))),
             };
             // The whole address in groups of four, wrapped and never cut; what it is stays under it.
+            let what = match (&o.whose, &o.pays) {
+                (Whose::Others, Some(pays)) => Shown::made(Text::of(&format!(
+                    "{} · {}",
+                    s.step_sends,
+                    Text::fill(s.step_to_wallet, &[pays_name(s, pays).as_str()]).as_str()
+                ))),
+                _ => what,
+            };
             rows.push(row(
                 Shown::made(grouped(&o.address)),
                 what,
@@ -433,7 +526,20 @@ impl ShowFlow for Spend {
                         None => Text::of(s.step_fee_not_known),
                     },
                 ));
-                blocks.extend(Self::warning_blocks(s, i));
+                // A height lock is no warning: a plain line, where it holds.
+                if let (true, faraday_psbt::LocktimeKind::Height(h)) =
+                    (i.locktime.holds, i.locktime.kind)
+                {
+                    blocks.push(Self::fact(
+                        s.step_locked_until,
+                        Text::fill(s.psbt_locktime_block, &[&h.to_string()]),
+                    ));
+                }
+                blocks.extend(Self::warning_blocks(
+                    s,
+                    i,
+                    Self::key_path_danger(s, view, w),
+                ));
                 // A wallet of several keys is signed only once registered: where the PSBT carries
                 // every key it offers to, else the descriptor is to be loaded (`main`'s Review).
                 if i.warnings
@@ -452,6 +558,7 @@ impl ShowFlow for Spend {
                         blocks.push(Block::Heading(Shown::plain(s.register_load_descriptor)));
                     }
                 }
+                blocks.extend(Self::key_blocks(s, &w.key_rows));
                 blocks.push(Self::table_rows(s, &w.table));
                 if let Some(stop) = review_stop(i, &w.held) {
                     blocks.push(Block::Lost(CautionModel {
@@ -538,4 +645,24 @@ fn grouped(s: &str) -> Text {
         out.push(c);
     }
     out
+}
+
+/// The wallet an output pays into, as `main`'s `own_wallet_name` words it: a wallet by its name,
+/// else the key and the kind of account.
+fn pays_name(s: &'static Strings, pays: &crate::table::Pays) -> Text {
+    use crate::table::Pays;
+    const H: u32 = 0x8000_0000;
+    match pays {
+        Pays::Wallet(name) => Text::of(name),
+        Pays::Account { key, purpose } => {
+            let kind = match purpose {
+                Some(n) if *n == H | 44 => s.explore_legacy,
+                Some(n) if *n == H | 49 => s.explore_nested_segwit,
+                Some(n) if *n == H | 84 => s.explore_native_segwit,
+                Some(n) if *n == H | 86 => s.explore_taproot,
+                _ => return Text::of(key),
+            };
+            Text::of(&format!("{key} · {kind}"))
+        }
+    }
 }

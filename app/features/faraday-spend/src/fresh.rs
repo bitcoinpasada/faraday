@@ -7,7 +7,9 @@ use faraday_kernel::{Ctx, Edits, WalletId};
 use faraday_psbt::{Inspection, MusigSessionView, Psbt};
 
 use crate::held::Held;
+use crate::register::KeyRow;
 use crate::spend::{Signing, Spending};
+use crate::table::Pays;
 
 /// A spend read anew: everything that is a function of its PSBT and the session.
 pub(crate) struct Fresh {
@@ -24,6 +26,10 @@ pub(crate) struct Fresh {
     pub(crate) wallet_id: Option<WalletId>,
     /// Every input can be finalised now.
     pub(crate) complete: bool,
+    /// The keys of that wallet, as Review's key block says them.
+    pub(crate) key_rows: Vec<KeyRow>,
+    /// The wallet each output pays into, one per output.
+    pub(crate) pays: Vec<Option<Pays>>,
 }
 
 /// Costs an inspection, the aggregation of a MuSig2 round, a second inspection when it gained a
@@ -48,6 +54,18 @@ pub(crate) fn worked_out(
     let wallet = held.wallet_for(cx, &spend.psbt);
     let wallet_id = wallet.and_then(|w| held.id(w));
     let complete = spend.finished.is_some() || spend.finish().is_ok();
+    // Every key of a wallet of several keys, as Review shows them: where the person went through
+    // the wallet's keys, the ones no loaded key vouches for read checked.
+    let key_rows = wallet
+        .and_then(|w| cx.view.session.wallets().get(w))
+        .filter(|w| w.policy.keys().len() > 1)
+        .map(|w| crate::register::key_rows(cx, held, &w.policy, w.checked))
+        .unwrap_or_default();
+    let pays = inspection
+        .outputs
+        .iter()
+        .map(|o| o.own.as_ref().and_then(|own| held.pays(own)))
+        .collect();
     Fresh {
         edits,
         psbt: spend.psbt.clone(),
@@ -57,5 +75,7 @@ pub(crate) fn worked_out(
         wallet,
         wallet_id,
         complete,
+        key_rows,
+        pays,
     }
 }

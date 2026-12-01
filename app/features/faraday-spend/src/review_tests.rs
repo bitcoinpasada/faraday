@@ -45,6 +45,7 @@ pub(crate) fn drawn_lines(s: &Spend, tv: &TestView) -> Vec<(&'static str, String
             match block {
                 Block::Lost(c) => out.push(("lost", c.text.as_str().to_string())),
                 Block::Caution(c) => out.push(("caution", c.text.as_str().to_string())),
+                Block::Good(c) => out.push(("good", c.text.as_str().to_string())),
                 Block::Heading(h) => out.push(("plain", h.as_str().to_string())),
                 Block::Fact { label, value, .. } => {
                     out.push(("fact", format!("{}: {}", label.as_str(), value.as_str())))
@@ -213,4 +214,141 @@ fn a_taproot_recipient_is_drawn_whole_on_the_smallest_panel() {
     assert!(address.0.replace(' ', "").len() >= 62, "{address:?}");
     assert!(address.0.split(' ').all(|g| g.len() <= 4), "{address:?}");
     assert!(!address.0.contains('…'), "{address:?}");
+}
+
+const OTHER_KEY: &str = "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
+
+/// Invariant: A wallet whose key path is another key's states it on Review as a caution at the head of the warnings, in the wallet's own words (F132).
+/// Regression: A spend from a `tr()` wallet whose internal key is no key of the wallet reaches Sign saying "No warnings", though that key can spend everything alone.
+/// Owner: app
+#[test]
+fn a_key_path_that_is_another_keys_is_stated_first() {
+    let a = "[9a6a2580/48h/1h/0h/3h]tpubDFZk17LmJpm9L6gT3oK6r3TWNni6fVLrkZLCsH2psqckyuuZ5239eePW97oLgikCUJ5zQX4MVVKDp9Yj9DC9wtYyGXkPwLuGeGN78U3ykR2/<0;1>/*";
+    let b = "[5d388376/48h/1h/0h/3h]tpubDFcsPThm5auRE692Mr7j53V9NY9Lt3XKuUP6fgJjCbDmECdXthX6jv7Yfy5qZAAxFKndTSS22t6RrxaDTvKTV9beG354SxmaXrvEQVJeBsB/<0;1>/*";
+    let c = "[cf2e083d/48h/1h/0h/3h]tpubDFUzvqxLm1V5NfApU15kxXreU4PnLG5nEvhKxw2dAUmfdh1Vfv2V9mxEkU68vF35cMPLBmFkuqRKxUNsGT66VEukLBGRFAuRnHsZjB9xC5U/<0;1>/*";
+    let kit = faraday_testkit::TestWallet {
+        id: "other-key",
+        name: "Other key",
+        descriptor: format!("tr({OTHER_KEY},sortedmulti_a(2,{a},{b},{c}))"),
+        cosigner: None,
+        fee: 1_000,
+    };
+    let tv = TestView::demo().with_loaded_wallet(kit);
+    let mut s = at_review(&tv, unsigned(&kits()[1]).expect("a spend"));
+    if let Some(o) = s.open.as_mut() {
+        o.work.wallet = Some(0);
+    }
+    let lines = drawn_lines(&s, &tv);
+    let grouped: String = OTHER_KEY
+        .as_bytes()
+        .chunks(4)
+        .map(|g| std::str::from_utf8(g).expect("hex"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let danger = Text::fill(EN.wallet_key_path_other, &[grouped.as_str()]).to_string();
+    assert_eq!(
+        lines.iter().find(|(k, _)| *k == "caution" || *k == "plain"),
+        Some(&("caution", danger)),
+        "{lines:?}"
+    );
+    assert!(!has(&lines, "plain", EN.step_no_warnings), "{lines:?}");
+}
+
+/// Invariant: A wallet of several keys shows its keys with each one's state on Review while any is not checked, and one line saying every key is checked once none is (F286).
+/// Regression: A wallet swapped for one with the same name, shape and fingerprints is signed from with nothing on Review saying two of its keys were never compared.
+/// Owner: app
+#[test]
+fn review_shows_the_keys_while_any_is_not_checked() {
+    let (unsigned_bytes, _) = faraday_testkit::spend().expect("the Savings spend");
+    let one = TestView::demo()
+        .with_key(test_seeds()[1])
+        .with_loaded_wallet(kits()[0].clone());
+    let s = at_review(&one, unsigned_bytes.clone());
+    let lines = drawn_lines(&s, &one);
+    let rows = lines
+        .iter()
+        .filter(|(k, t)| *k == "row" && t.contains(EN.keycheck_unchecked))
+        .count();
+    assert_eq!(rows, 2, "{lines:?}");
+    assert!(
+        has(
+            &lines,
+            "plain",
+            &Text::fill(EN.keycheck_line_many, &["2"]).to_string()
+        ),
+        "{lines:?}"
+    );
+    assert!(!lines.iter().any(|(k, _)| *k == "good"), "{lines:?}");
+    // Every key loaded here: none is left to compare.
+    let all = TestView::demo()
+        .with_key(test_seeds()[0])
+        .with_key(test_seeds()[1])
+        .with_key(test_seeds()[2])
+        .with_loaded_wallet(kits()[0].clone());
+    let s = at_review(&all, unsigned_bytes);
+    let lines = drawn_lines(&s, &all);
+    assert!(has(&lines, "good", EN.keycheck_line_all), "{lines:?}");
+    assert!(
+        !lines.iter().any(|(_, t)| t.contains(EN.keycheck_unchecked)),
+        "{lines:?}"
+    );
+}
+
+/// Invariant: A height lock that holds is a plain line on Review, "Locked until" and the block.
+/// Regression: A transaction that cannot be sent before a far block is signed with the lock shown nowhere.
+/// Owner: app
+#[test]
+fn a_height_lock_is_a_line_on_review() {
+    let tv = TestView::demo().with_key(test_seeds()[0]);
+    let bytes = tweaked(&unsigned(&kits()[1]).expect("a spend"), |p| {
+        p.unsigned_tx.lock_time =
+            bitcoin::absolute::LockTime::from_height(900_000).expect("height");
+        p.unsigned_tx.input[0].sequence = bitcoin::Sequence::ENABLE_RBF_NO_LOCKTIME;
+    });
+    let s = at_review(&tv, bytes);
+    let lines = drawn_lines(&s, &tv);
+    let said = Text::fill(EN.psbt_locktime_block, &["900000"]);
+    assert!(
+        has(
+            &lines,
+            "fact",
+            &format!("{}: {}", EN.step_locked_until, said.as_str())
+        ),
+        "{lines:?}"
+    );
+}
+
+/// Invariant: An output that pays another of the person's wallets says which, under Sends.
+/// Regression: A transfer to another wallet reads as a payment to a stranger, so the person cannot tell it from a recipient.
+/// Owner: app
+#[test]
+fn a_transfer_names_the_wallet_it_pays() {
+    let kits = kits();
+    let tv = TestView::demo()
+        .with_key(test_seeds()[0])
+        .with_loaded_wallet(kits[0].clone())
+        .with_loaded_wallet(kits[1].clone());
+    // The Savings spend, its change paid to the Spending wallet's change address instead.
+    let donor = tweaked(&unsigned(&kits[1]).expect("a spend"), |_| {});
+    let donor = faraday_psbt::Psbt::parse_bytes(faraday_app_test::test_compute(), &donor)
+        .expect("a PSBT")
+        .inner()
+        .clone();
+    let bytes = tweaked(&unsigned(&kits[0]).expect("a spend"), |p| {
+        p.unsigned_tx.output[1].script_pubkey = donor.unsigned_tx.output[1].script_pubkey.clone();
+        p.outputs[1] = donor.outputs[1].clone();
+    });
+    let s = at_review(&tv, bytes);
+    let lines = drawn_lines(&s, &tv);
+    let to = format!(
+        "{} · {}",
+        EN.step_sends,
+        Text::fill(EN.step_to_wallet, &["Spending"]).as_str()
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|(k, t)| *k == "row" && t.contains(&format!("| {to} |"))),
+        "{lines:?}"
+    );
 }

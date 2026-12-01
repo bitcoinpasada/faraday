@@ -14,6 +14,17 @@ pub enum Whose {
     Own { change: bool, index: u32 },
 }
 
+/// The wallet of the person's an output pays into (`main`'s `own_wallet_name`), as facts: `present`
+/// words it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Pays {
+    /// A loaded wallet, by its name.
+    Wallet(String),
+    /// A loaded key's single-key account no wallet is loaded for: the key, and the purpose its
+    /// path starts with.
+    Account { key: String, purpose: Option<u32> },
+}
+
 /// An input: the outpoint it spends (the transaction's id cut short) and its value, if known.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InRow {
@@ -27,6 +38,8 @@ pub struct OutRow {
     pub address: String,
     pub sat: u64,
     pub whose: Whose,
+    /// The wallet it pays into, where it pays one of the person's own.
+    pub pays: Option<Pays>,
 }
 
 /// The inputs and outputs, and the fee (not known where the rate cannot be worked out).
@@ -38,6 +51,13 @@ pub struct Table {
 }
 
 impl Table {
+    /// Names the wallet each output pays into, one entry per output in order.
+    pub(crate) fn name_outputs(&mut self, names: Vec<Option<Pays>>) {
+        for (row, pays) in self.outputs.iter_mut().zip(names) {
+            row.pays = pays;
+        }
+    }
+
     /// Costs a pass over the inspection.
     #[must_use]
     pub fn of(i: &Inspection) -> Table {
@@ -59,6 +79,7 @@ impl Table {
                 .map(|o| OutRow {
                     address: o.address.clone(),
                     sat: o.amount.to_sat(),
+                    pays: None,
                     whose: match o.kind {
                         OutputKind::Change { change, index, .. }
                         | OutputKind::WalletChange { change, index, .. } => {

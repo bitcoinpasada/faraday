@@ -93,43 +93,60 @@ pub struct Rows {
     pub checksum: String,
 }
 
+/// Costs a key derivation for each key of `policy` under a loaded fingerprint. Each key's row: a
+/// loaded key's own at its path is yours, another key at the path of a loaded fingerprint is
+/// wrong, and a key no loaded key vouches for is checked only where `checked` says the person
+/// went through them all.
+pub(crate) fn key_rows(
+    cx: &Ctx<'_>,
+    held: &Held<'_>,
+    policy: &WalletPolicy,
+    checked: bool,
+) -> Vec<KeyRow> {
+    let keys = held.keys();
+    let unvouched = if checked {
+        Mark::Checked
+    } else {
+        Mark::Unchecked
+    };
+    policy
+        .keys()
+        .iter()
+        .enumerate()
+        .map(|(i, k)| {
+            let (fp, path) = (k.fingerprint(), k.path());
+            let mark = match (fp, path) {
+                (Some(fp), Some(path)) => match keys.position(fp) {
+                    None => unvouched,
+                    Some(at) => match keys.xpub_at(cx.compute, at, path) {
+                        Some(x)
+                            if x.public_key == k.xpub().public_key
+                                && x.chain_code == k.xpub().chain_code =>
+                        {
+                            Mark::Yours
+                        }
+                        _ => Mark::Wrong,
+                    },
+                },
+                _ => unvouched,
+            };
+            KeyRow {
+                number: i + 1,
+                fingerprint: fp,
+                path: path.cloned(),
+                xpub: k.xpub().to_string(),
+                mark,
+            }
+        })
+        .collect()
+}
+
 impl Rows {
     /// Costs a key derivation for each key of the wallet `descriptor` writes under a loaded
     /// fingerprint, and its checksum. `None` where it does not read as a wallet.
     pub(crate) fn of_descriptor(cx: &Ctx<'_>, descriptor: &str) -> Option<Rows> {
         let policy = WalletPolicy::from_descriptor(cx.compute, descriptor).ok()?;
-        let held = Held::of(cx);
-        let keys = held.keys();
-        let keys = policy
-            .keys()
-            .iter()
-            .enumerate()
-            .map(|(i, k)| {
-                let (fp, path) = (k.fingerprint(), k.path());
-                let mark = match (fp, path) {
-                    (Some(fp), Some(path)) => match keys.position(fp) {
-                        None => Mark::Unchecked,
-                        Some(at) => match keys.xpub_at(cx.compute, at, path) {
-                            Some(x)
-                                if x.public_key == k.xpub().public_key
-                                    && x.chain_code == k.xpub().chain_code =>
-                            {
-                                Mark::Yours
-                            }
-                            _ => Mark::Wrong,
-                        },
-                    },
-                    _ => Mark::Unchecked,
-                };
-                KeyRow {
-                    number: i + 1,
-                    fingerprint: fp,
-                    path: path.cloned(),
-                    xpub: k.xpub().to_string(),
-                    mark,
-                }
-            })
-            .collect();
+        let keys = key_rows(cx, &Held::of(cx), &policy, false);
         Some(Rows {
             keys,
             checksum: policy.checksum().to_string(),
