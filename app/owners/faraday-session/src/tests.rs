@@ -6597,6 +6597,8 @@ mod aezeed_source {
             assert_eq!(held_hex(&state), None);
         }
     }
+}
+
 /// BIP 39's second test vector: published, and no sample of Faraday's.
 const PUBLISHED: &str =
     "legal winner thank year wave sausage worth useful legal winner thank yellow";
