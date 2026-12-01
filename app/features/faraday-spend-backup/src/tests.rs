@@ -742,11 +742,10 @@ fn said(flow: &State, tv: &TestView) -> Vec<String> {
     said_in(flow.inner(), &tv.ctx())
 }
 
+type DrawnRow = (String, String, Option<FlowPress<Step, Press>>);
+
 /// The rows the card draws: headline, supporting line and the press where it is offered.
-fn rows_in(
-    flow: &SpendBackup,
-    cx: &Ctx<'_>,
-) -> Vec<(String, String, Option<FlowPress<Step, Press>>)> {
+fn rows_in(flow: &SpendBackup, cx: &Ctx<'_>) -> Vec<DrawnRow> {
     with_show(|show| {
         let mut out = Vec::new();
         for block in ShowFlow::card(flow, &cx.view, show).0 {
