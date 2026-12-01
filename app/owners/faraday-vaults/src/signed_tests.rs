@@ -8,7 +8,7 @@ use faraday_keys::vault::VaultId;
 use faraday_vault::records::kind;
 use faraday_vault_seal::amounts;
 
-use crate::tests::{opened_of, start};
+use crate::tests::{opened_of, reopened, start};
 use crate::{Msg, State, Vaults};
 
 type Seen = faraday_app_test::Seen<Msg, Top>;
@@ -94,31 +94,6 @@ fn choices(state: &mut State, cx: &faraday_kernel::Ctx<'_>) {
 
 fn refused(state: &State, tx: u8, amounts: &[u64]) -> Option<Before> {
     vaults::Read::amounts(state).refused(&[tx; 32], amounts)
-}
-
-/// The file of vault `id` sealed as it stands in `state`, opened again as Unlock hands it over.
-fn reopened(state: &mut State, id: VaultId, name: &str, file: u32) -> faraday_vault_unlock::Opened {
-    use faraday_keys::job::StretchJob;
-    use faraday_text::secret::SecretText;
-    let sealed = state
-        .open
-        .store
-        .seal_job(
-            id,
-            &[9; faraday_keys::vault::SEAL_RANDOM_LEN],
-            &[0; 16 * 64],
-            None,
-        )
-        .map(|job| job.run(faraday_app_test::test_compute()))
-        .and_then(|s| s.into_file().ok())
-        .unwrap_or_else(|| unreachable!());
-    faraday_vault_unlock::Opened {
-        stretched: StretchJob::open(sealed, SecretText::of("abc"))
-            .run(faraday_app_test::test_compute()),
-        file: faraday_kernel::FileId::minted(file),
-        name: faraday_text::Text::of(name),
-        key_file: None,
-    }
 }
 
 /// Invariant: a transaction signed here is written into the vault at a sealing lock, read from that file when it is opened again, and the same transaction stating other amounts is then refused, naming the vault.

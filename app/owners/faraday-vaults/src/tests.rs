@@ -267,6 +267,36 @@ pub(crate) fn opened_of(name: &str, vault: u8, file: u32) -> faraday_vault_unloc
     }
 }
 
+/// The file of vault `id` sealed as it stands in `state`, opened again as Unlock hands it over.
+pub(crate) fn reopened(
+    state: &mut State,
+    id: faraday_keys::vault::VaultId,
+    name: &str,
+    file: u32,
+) -> faraday_vault_unlock::Opened {
+    use faraday_keys::job::StretchJob;
+    use faraday_text::secret::SecretText;
+    let sealed = state
+        .open
+        .store
+        .seal_job(
+            id,
+            &[9; faraday_keys::vault::SEAL_RANDOM_LEN],
+            &[0; 16 * 64],
+            None,
+        )
+        .map(|job| job.run(faraday_app_test::test_compute()))
+        .and_then(|s| s.into_file().ok())
+        .unwrap_or_else(|| unreachable!());
+    faraday_vault_unlock::Opened {
+        stretched: StretchJob::open(sealed, SecretText::of("abc"))
+            .run(faraday_app_test::test_compute()),
+        file: faraday_kernel::FileId::minted(file),
+        name: faraday_text::Text::of(name),
+        key_file: None,
+    }
+}
+
 /// An open vault the composite keeps, from a file made for the test.
 fn kept_open(state: &mut State, name: &str) -> faraday_keys::vault::VaultId {
     kept_open_of(state, name, 7, 1)
