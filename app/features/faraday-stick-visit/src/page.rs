@@ -1,5 +1,6 @@
 //! The visit's page (`main`'s `screens/visit.rs`): In Faraday and On the stick side by side on a
-//! wide panel, as tabs on a small one, the log under them, and the sheet on show over the page.
+//! wide panel, as tabs on a small one, the log under them; the sheet on show is drawn alone, as it
+//! takes every press.
 //!
 //! Left to the Files composite and the frame: the stick pills and Files' badge for a stick not
 //! visited (the frame's), the file menus and the open vaults (Files'), Delete files (the delete
@@ -18,6 +19,13 @@ impl faraday_present::Page for StickVisit {
     type Press = Press;
 
     fn draw(model: &Model<'_>, ui: &mut Ui<'_, Press>) {
+        // A sheet that stands takes every press: the page under it is not drawn, as it would
+        // keep its presses in the same layer.
+        if let Some(dialog) = &model.sheet {
+            let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
+            sheet::dialog(dialog, ui, (0.0, w, h));
+            return;
+        }
         let (cw, _) = page_room(ui);
         let page = &model.page;
         match list_detail(cw).filter(|_| !ui.compact) {
@@ -47,10 +55,6 @@ impl faraday_present::Page for StickVisit {
                 y += content::draw(body, ui, (x, y, w));
                 content::draw(&page.log, ui, (x, y, w));
             }
-        }
-        if let Some(dialog) = &model.sheet {
-            let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
-            sheet::dialog(dialog, ui, (0.0, w, h));
         }
     }
 }

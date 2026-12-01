@@ -27,6 +27,8 @@ mod words;
 mod write;
 
 #[cfg(test)]
+mod screen_tests;
+#[cfg(test)]
 mod tests;
 
 use faraday_kernel::{CarryName, JobKind};

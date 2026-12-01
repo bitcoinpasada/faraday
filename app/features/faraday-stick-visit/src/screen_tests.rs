@@ -1,0 +1,174 @@
+//! The visit's screens: what the page and each sheet draw, and that every control drawn does
+//! what it says.
+
+use faraday_app_test::{TestView, hits_of};
+use faraday_kernel::session::FileKind;
+use faraday_kernel::{Feature, route};
+use faraday_port::storage::{StickId, StickInfo, StickMake};
+use faraday_present::{Page, Present};
+use faraday_text::Text;
+
+use crate::state::{NameTaken, Sheet, Taken};
+use crate::{Msg, Out, Press, State, StickVisit};
+
+fn stick(files: &[(&str, u64)]) -> StickInfo {
+    StickInfo {
+        id: StickId(Text::of("a")),
+        label: Text::of("a"),
+        boot: true,
+        serial: None,
+        files: files.iter().map(|(n, s)| (Text::of(n), *s)).collect(),
+        vaults: Vec::new(),
+        make: StickMake::default(),
+    }
+}
+
+fn view() -> TestView {
+    TestView::device()
+        .with_sticks(vec![stick(&[("a.txt", 10), ("b.psbt", 20)])])
+        .with_outbox_named("x.txt")
+        .with_inbox_file("i.txt", FileKind::Text)
+}
+
+/// A state after the stick arrived: what a visit ticks on its own is ticked.
+fn arrived(view: &TestView) -> State {
+    let mut state = State::new(None);
+    let _ = StickVisit::notice(
+        &mut state,
+        &faraday_kernel::Notice::Facts(faraday_kernel::FactsChanged::Sticks),
+        &view.ctx(),
+    );
+    state
+}
+
+/// The presses of the top layer drawn, at this size.
+fn drawn(state: &State, view: &TestView, size: (u16, u16)) -> Vec<Press> {
+    view.showing(|v, show| {
+        let model = StickVisit::present(state, v, show);
+        let hits = hits_of(size, |ui| StickVisit::draw(&model, ui));
+        let top = hits.iter().map(|h| h.layer).max().unwrap_or(0);
+        hits.into_iter()
+            .filter(|h| h.layer == top)
+            .map(|h| h.press)
+            .collect()
+    })
+}
+
+type Snap = (Vec<Text>, Vec<Text>, Vec<Text>, usize, bool, Option<Sheet>);
+
+fn snap(s: &State) -> Snap {
+    (
+        s.out.clone(),
+        s.inn.clone(),
+        s.from_inbox.clone(),
+        s.shown,
+        s.tab_stick,
+        s.sheet,
+    )
+}
+
+/// Invariant: Every control the visit's page draws, on a wide panel and a small one, does what its label says: it changes what is ticked, the stick or tab shown or the sheet, or it asks the session or the disk process.
+/// Regression: A button was drawn whose press the feature ignored, so a tap did nothing.
+/// Owner: app
+#[test]
+fn every_control_the_page_draws_does_something() {
+    let v = view();
+    for size in [(1400, 3000), (480, 3000)] {
+        let presses = drawn(&arrived(&v), &v, size);
+        for want in [
+            Press::Out(0),
+            Press::Inbox(0),
+            Press::In(0),
+            Press::Copy,
+            Press::Write,
+            Press::OutAll,
+            Press::InAll,
+        ] {
+            assert!(presses.contains(&want), "{size:?} draws every control");
+        }
+        for p in presses {
+            let mut state = arrived(&v);
+            let before = snap(&state);
+            let s = faraday_app_test::seen(route::<StickVisit>(
+                &mut state,
+                Msg::Press(p.clone()),
+                &v.ctx(),
+            ));
+            assert!(
+                snap(&state) != before || !s.order.is_empty(),
+                "a press does something"
+            );
+        }
+    }
+}
+
+/// Invariant: With a stick in and a key or secret held, the page draws the Lock card with Lock and no Import or Write; Lock asks the parent to lock.
+/// Regression: The stick's files were drawn over a session that must lock first.
+/// Owner: app
+#[test]
+fn a_stick_in_with_a_secret_held_draws_lock_and_no_import() {
+    let held = faraday_kernel::Holds {
+        kept: true,
+        ..faraday_kernel::Holds::NONE
+    };
+    let v = view().with_holds(held);
+    let mut state = arrived(&v);
+    let presses = drawn(&state, &v, (1400, 3000));
+    assert!(presses.contains(&Press::Lock));
+    assert!(!presses.contains(&Press::Copy) && !presses.contains(&Press::Write));
+    let s = faraday_app_test::seen(route::<StickVisit>(
+        &mut state,
+        Msg::Press(Press::Lock),
+        &v.ctx(),
+    ));
+    assert!(s.outs.iter().any(|o| matches!(o, Out::Lock)));
+}
+
+/// Invariant: The Already on the stick sheet draws Replace, Keep both and Cancel, and only those take presses while it stands; Replace writes.
+/// Regression: The sheet's buttons were drawn with the page's presses still taken beside them.
+/// Owner: app
+#[test]
+fn the_taken_sheet_takes_only_its_own_presses() {
+    let v = view();
+    let mut state = arrived(&v);
+    state.sheet = Some(Sheet::Taken);
+    state.taken = vec![Taken {
+        name: Text::of("x.txt"),
+        keep_as: Text::of("x-2.txt"),
+    }];
+    let presses = drawn(&state, &v, (1400, 3000));
+    assert!(presses.contains(&Press::Replace) && presses.contains(&Press::KeepBoth));
+    assert!(!presses.contains(&Press::Write));
+    let s = faraday_app_test::seen(route::<StickVisit>(
+        &mut state,
+        Msg::Press(Press::Replace),
+        &v.ctx(),
+    ));
+    assert!(!s.changes.is_empty() && state.sheet.is_none());
+}
+
+/// Invariant: The name-taken sheet draws the Overwrite hold only when the hash of the file on the stick is known, and always Save beside and Cancel.
+/// Regression: Overwrite was offered over a file that could not be read, which destroys a vault that may be another.
+/// Owner: app
+#[test]
+fn name_taken_draws_overwrite_only_with_the_hash() {
+    let v = view();
+    for (sha, hold) in [
+        (None, false),
+        (Some(faraday_port::storage::Sha256([1; 32])), true),
+    ] {
+        let mut state = arrived(&v);
+        state.sheet = Some(Sheet::NameTaken);
+        state.names.push_back(NameTaken {
+            stick: StickId(Text::of("a")),
+            name: Text::of("v.kdbx"),
+            on_stick: Text::of("v.kdbx"),
+            sha,
+            sent: None,
+            beside: Text::of("v-2.kdbx"),
+        });
+        let presses = drawn(&state, &v, (1400, 3000));
+        assert_eq!(presses.contains(&Press::Overwrite), hold);
+        assert!(presses.contains(&Press::Beside) && presses.contains(&Press::Cancel));
+    }
+}
