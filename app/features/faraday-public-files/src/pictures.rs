@@ -138,7 +138,7 @@ fn keep_named(pictures: Vec<Picture>) -> Vec<Picture> {
 /// with no public files (`blank`) and, for 8, for a silent payments wallet whose key waits for its
 /// backup (`held`: its address has no code).
 #[must_use]
-pub fn pictures(inp: &Inputs, backing: &dyn Backing, what: PublicFile) -> Vec<Picture> {
+pub(crate) fn pictures(inp: &Inputs, backing: &dyn Backing, what: PublicFile) -> Vec<Picture> {
     if inp.blank() {
         return Vec::new();
     }

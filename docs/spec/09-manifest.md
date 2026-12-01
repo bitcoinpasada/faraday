@@ -651,7 +651,7 @@ marked. Every row adds the feature base.
 | `faraday-create` | wallets | `create-wallet.md` | Create | key-making, pass-field, text-field, bip, codec, crypto, intake, keys, qr, vault |
 | `faraday-restore` | wallets | `restore-wallet.md` | Restore | ways-in, pass-field, bip, crypto, keys, vault |
 | `faraday-seeds` | wallets | `seeds.md` | the SeedRead and Sweep sheets | pass-field, bip, codec, crypto, intake, keys, psbt, vault |
-| `faraday-public-files` | wallets | `public-files.md` | none: rows in Backup and Files | bip, crypto, intake, paper, qr |
+| `faraday-public-files` | wallets | `public-files.md` | none: rows in Backup and Files | bip, codec, crypto, intake, paper, qr |
 | `faraday-core-import` | wallets | `core-wallet.md` | CoreWallet | pass-field, bip, crypto, keys, sqlite, core-wallet |
 | `faraday-addresses` | wallets | `address-check-explore.md` | Explore, CheckAddress | bip, codec, intake, keys, text |
 | `faraday-silent` | wallets | `silent-payments.md` | Silent | bip, crypto, keys, psbt, vault |

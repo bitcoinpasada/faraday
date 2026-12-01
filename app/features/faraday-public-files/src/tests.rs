@@ -14,9 +14,9 @@ use faraday_codec::qr::{Ecc, byte_capacity};
 use faraday_crypto::work::Compute;
 use faraday_strings::EN;
 
+use crate::pictures::pictures;
 use crate::{
     Backing, Codes, Inputs, Part, PublicFile, Shown, Then, answer_kept, files, made, parts_made,
-    pictures,
 };
 
 const MULTI: &str = "wsh(sortedmulti(2,[6738736c/48h/0h/0h/2h]xpub6FC1fXFP1GXLX5TKtcjHGT4q89SDRehkQLtbKJ2PzWcvbBHtyDsJPLtpLtkGqYNYZdVVAjRQ5kug9CsapegmmeRutpP7PW4u4wVF9JfkDhw/<0;1>/*,[b2b1f0cf/48h/0h/0h/2h]xpub6EWhjpPa6FqrcaPBuGBZRJVjzGJ1ZsMygRF26RwN932Vfkn1gyCiTbECVitBjRCkexEvetLdiqzTcYimmzYxyR1BZ79KNevgt61PDcukmC7/<0;1>/*))";

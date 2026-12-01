@@ -31,7 +31,7 @@ pub use files::{
 pub use kind::PublicFile;
 pub use model::Model;
 pub use msg::{Msg, Out, Press};
-pub use pictures::{Codes, Picture, part_line, pictures};
+pub use pictures::{Codes, Picture, part_line};
 pub use state::State;
 pub use update::Refusal;
 
