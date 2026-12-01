@@ -208,6 +208,7 @@ fn refused(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
                     | Press::Load
                     | Press::LoadWithPassphrase
                     | Press::PassLoad
+                    | Press::ExportGo
                     | Press::OpenWallet
             )
         );

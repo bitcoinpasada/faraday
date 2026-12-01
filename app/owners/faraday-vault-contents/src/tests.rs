@@ -1362,6 +1362,7 @@ fn every_load_press_is_refused_before_the_self_test_and_with_a_stick() {
         Press::LoadWithPassphrase,
         Press::PassLoad,
         Press::OpenWallet,
+        Press::ExportGo,
     ];
     let h = loadable(&[], false);
     let state = open(&h);
@@ -3123,39 +3124,6 @@ mod export_tests {
             .collect()
     }
 
-    /// An implementation Faraday did not write: pykeepass, read through the vectors' `reread.py`;
-    /// `None` where it is not installed.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a test hands the file to pykeepass, which Faraday did not write, through a scratch directory"
-    )]
-    fn pykeepass_reads(file: &[u8]) -> Option<String> {
-        let dir = std::env::temp_dir().join(format!("faraday-export-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).ok()?;
-        let path = dir.join("export.kdbx");
-        std::fs::write(&path, file).ok()?;
-        let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../tools/vectors/kdbx/reread.py");
-        let out = std::process::Command::new("python3")
-            .args(["-I", "-B"])
-            .arg(script)
-            .arg(&path)
-            .arg(PASS)
-            .output();
-        let _ = std::fs::remove_dir_all(&dir);
-        let out = out.ok()?;
-        let err = String::from_utf8_lossy(&out.stderr);
-        if !out.status.success()
-            && (err.contains("ModuleNotFoundError") || err.contains("ImportError"))
-        {
-            eprintln!("pykeepass is not installed: skipped");
-            return None;
-        }
-        assert!(out.status.success(), "pykeepass: {err}");
-        Some(String::from_utf8_lossy(&out.stdout).into_owned())
-    }
-
     /// Invariant: Export for KeePass is offered on an entry only; Seal and export is offered only while the two passphrases agree, and a press with fewer than eight characters or with the two differing starts no draw and no job.
     /// Regression: a note or a key offered the export, or a short or mismatched passphrase sealed a file the person could not open again.
     /// Owner: app
@@ -3183,11 +3151,11 @@ mod export_tests {
         assert!(buttons(&h, &state).contains(&("Seal and export".to_owned(), true)));
     }
 
-    /// Invariant: the entry goes into one new KeePass file under the passphrase typed, put in the Outbox sealed and not as a secret let out, which opens under that passphrase and no other and which pykeepass reads to the entry.
+    /// Invariant: the entry goes into one new KeePass file under the passphrase typed, put in the Outbox sealed and not as a secret let out, which opens under that passphrase and no other, to the entry.
     /// Regression: the export wrote a file the passphrase did not open, held more than the one entry, or was refused by the Outbox as a secret.
     /// Owner: app
     #[test]
-    fn an_entry_is_sealed_into_a_keepass_file_that_pykeepass_reads() {
+    fn an_entry_is_sealed_into_a_keepass_file_that_opens_under_its_passphrase_alone() {
         let h = held();
         let mut state = prompt_with(&h, 0, (PASS, PASS));
         let out = seal(&h, &mut state);
@@ -3201,12 +3169,51 @@ mod export_tests {
             entries(&store, id),
             [["Bank", "ann", "hunter2", ""].map(str::to_owned)]
         );
-        if let Some(text) = pykeepass_reads(&out.bytes) {
-            assert!(
-                text.starts_with("/Bank\tann\thunter2\t\t0\t\nbin: no"),
-                "{text}"
-            );
-        }
+    }
+
+    /// An implementation Faraday did not write: pykeepass, read through the vectors' `reread.py`;
+    /// a missing python3 or pykeepass fails, never skips.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test hands the file to pykeepass, which Faraday did not write, through a scratch directory"
+    )]
+    fn pykeepass_reads(file: &[u8]) -> String {
+        let dir = std::env::temp_dir().join(format!("faraday-export-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("export.kdbx");
+        std::fs::write(&path, file).unwrap();
+        let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../tools/vectors/kdbx/reread.py");
+        let out = std::process::Command::new("python3")
+            .args(["-I", "-B"])
+            .arg(script)
+            .arg(&path)
+            .arg(PASS)
+            .output();
+        let _ = std::fs::remove_dir_all(&dir);
+        let Ok(out) = out else {
+            panic!("python3 does not start: the cross-check needs it and pykeepass")
+        };
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "pykeepass: {err}");
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    }
+
+    /// Invariant: the file the export puts in the Outbox is read by pykeepass, an implementation Faraday did not write, to the one entry, and the run fails where python3 or pykeepass is missing.
+    /// Regression: the export wrote a file only Faraday's own reader opened, and the cross-check skipped without a word where pykeepass was missing.
+    /// Owner: app
+    #[test]
+    #[ignore = "reads the file with pykeepass, which a run of the check does not have: run by the recipe export-cross-check"]
+    fn the_exported_file_is_read_by_pykeepass() {
+        let h = held();
+        let mut state = prompt_with(&h, 0, (PASS, PASS));
+        let out = seal(&h, &mut state);
+        let text = pykeepass_reads(&out.bytes);
+        assert!(
+            text.starts_with("/Bank\tann\thunter2\t\t0\t\nbin: no"),
+            "{text}"
+        );
     }
 
     /// Invariant: after the file is written the check opens it once more under the passphrase typed again: a wrong one says so and leaves the check up, the right one ends it saying so.
@@ -3362,5 +3369,22 @@ mod export_tests {
         let fx = sent(&h, &mut state, made);
         assert!(fx.changes.is_empty() && fx.jobs.is_empty());
         assert!(state.export.prompt.is_none() && !AtLock::holds(&state.export).typed);
+        // Back while the file is sealed: the job answers and nothing is put or said.
+        let mut state = prompt_with(&h, 0, (PASS, PASS));
+        let mut fx = sent(&h, &mut state, Msg::Press(Press::ExportGo));
+        let reply = draw_of(&mut fx);
+        let (msg, _) = reply(session_done(session::Done::Draw(Ok(Bytes::new(vec![
+            5;
+            16 + SEAL_RANDOM_LEN + 32
+        ])))));
+        let mut fx = sent(&h, &mut state, msg);
+        let Some(job) = fx.jobs.pop() else {
+            panic!("the sealing job")
+        };
+        let (_, made) = faraday_app_test::work(job);
+        press(&h, &mut state, Press::Back);
+        let fx = sent(&h, &mut state, made);
+        assert!(fx.changes.is_empty() && fx.jobs.is_empty() && fx.notes.is_empty());
+        assert!(state.export.prompt.is_none() && !state.export.busy());
     }
 }

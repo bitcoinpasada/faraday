@@ -301,6 +301,15 @@ pub(crate) fn settle(state: &mut State) {
         });
     if !here {
         state.export.prompt = None;
+        // What waits for an answer for the prompt that went is let go, as `main` made the job
+        // stale: the answer finds no step and nothing is written. A write already begun stays.
+        let writing = matches!(
+            state.export.wait.as_ref().map(|w| &w.stage),
+            Some(Stage::Put(_))
+        );
+        if !writing {
+            state.export.wait = None;
+        }
     }
 }
 
@@ -513,6 +522,10 @@ pub(crate) fn made(state: &mut State, ticket: u32, made: ExportMade) -> Effects<
         return Effects::none();
     };
     let ExportMade { file, name } = made;
+    // The prompt it was made for is gone: nothing is put.
+    if state.export.prompt.is_none() {
+        return Effects::none();
+    }
     match file {
         Ok(file) => {
             // The prompt becomes the check: the passphrase typed once more, the eye closed.
