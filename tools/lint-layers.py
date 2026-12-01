@@ -781,6 +781,90 @@ def _a9(c, crates, feature_like, r):
                 r.add("A9", f"{sf.where}:{line}", f"`{'::'.join(p)}`: only {p[0].replace('_', '-')} names its own `update`")
 
 
+# A11: a struct derives `AtLock`. These keep a hand-written impl, by crate then type, for the reason
+# given: the lock rule is not one mark per field (a state rebuilt whole, a `holds` read off a
+# condition across fields, a leaf that wraps a library's type). Nothing is added here without the
+# reason; a struct leaves the list when it is switched to the derive.
+HAND_WRITTEN_AT_LOCK = {
+    "faraday_backup": {
+        "Strings": "not yet switched to the derive; its rule is written by hand over its fields",
+        "Codex": "not yet switched to the derive; its rule is written by hand over its fields",
+        "Lost": "a value the lock rebuilds from its own `fresh` function and holds only while `up`; there is no field to mark",
+    },
+    "faraday_create": {
+        "MakeWallet": "not yet switched to the derive; its rule is written by hand over its fields",
+    },
+    "faraday_devices": {
+        "Inputs": "held devices are wiped one by one and `holds` reads whether a device has a code; a mark per field cannot say it",
+    },
+    "faraday_restore": {
+        "Restore": "the lock rebuilds the state whole (`Restore::new`) and it holds nothing secret",
+    },
+    "faraday_seeds": {
+        "Read": "`holds` reads whether a sheet or a carried passphrase exists; the lock drops both and `hide` reaches into the sheet's passphrase",
+        "Shape": "the lock rebuilds the state whole and `holds` reads what a cosigner typed",
+        "Sweep": "`holds` reads whether a key was typed or read; `hide` clears the typed key only",
+    },
+    "faraday_wallets": {
+        "Cards": "not yet switched to the derive; its rule is written by hand over its fields",
+        "Rename": "not yet switched to the derive; its rule is written by hand over its fields",
+        "Open": "not yet switched to the derive; its rule is written by hand over its fields",
+    },
+    "faraday_session": {
+        "Files": "not yet switched to the derive; its rule is written by hand over its fields",
+        "Random": "not yet switched to the derive; its rule is written by hand over its fields",
+        "Store": "not yet switched to the derive; its rule is written by hand over its fields",
+        "Wallets": "not yet switched to the derive; its rule is written by hand over its fields",
+    },
+    "faraday_totp": {
+        "Place": "not yet switched to the derive; its rule is written by hand over its fields",
+        "Held": "not yet switched to the derive; its rule is written by hand over its fields",
+    },
+    "faraday_vault_contents": {
+        "Codes": "not yet switched to the derive; its rule is written by hand over its fields",
+        "Copying": "not yet switched to the derive; its rule is written by hand over its fields",
+        "Exports": "not yet switched to the derive; its rule is written by hand over its fields",
+        "Forms": "not yet switched to the derive; its rule is written by hand over its fields",
+        "KeyFiles": "not yet switched to the derive; its rule is written by hand over its fields",
+        "Secrets": "not yet switched to the derive; its rule is written by hand over its fields",
+        "Loads": "not yet switched to the derive; its rule is written by hand over its fields",
+        "Place": "not yet switched to the derive; its rule is written by hand over its fields",
+        "Stick": "not yet switched to the derive; its rule is written by hand over its fields",
+    },
+    "faraday_vault_list": {
+        "Create": "not yet switched to the derive; its rule is written by hand over its fields",
+        "Pending": "not yet switched to the derive; its rule is written by hand over its fields",
+        "Waiting": "not yet switched to the derive; its rule is written by hand over its fields",
+    },
+    "faraday_vault_unlock": {
+        "Pending": "not yet switched to the derive; its rule is written by hand over its fields",
+        "Held": "not yet switched to the derive; its rule is written by hand over its fields",
+        "MadeParts": "not yet switched to the derive; its rule is written by hand over its fields",
+    },
+    "faraday_vaults": {
+        "Open": "not yet switched to the derive; its rule is written by hand over its fields",
+    },
+    "faraday_key_making": {
+        "State": "not yet switched to the derive; its rule is written by hand over its fields",
+    },
+    "faraday_pass_field": {
+        "State": "not yet switched to the derive; its rule is written by hand over its fields",
+    },
+    "faraday_secrets": {
+        "State": "not yet switched to the derive; its rule is written by hand over its fields",
+    },
+    "faraday_text_field": {
+        "State": "not yet switched to the derive; its rule is written by hand over its fields",
+    },
+    "faraday_ways_in": {
+        "State": "not yet switched to the derive; its rule is written by hand over its fields",
+    },
+    "faraday_word_grid": {
+        "State": "not yet switched to the derive; its rule is written by hand over its fields",
+    },
+}
+
+
 def _impl_rows(toks):
     """(trait name, type name, line) for each `impl Trait for Type` in a token list."""
     out = []
@@ -832,6 +916,10 @@ def _owner_rules(c, sfs, r):
             r.add("V12", f"{sf.where}:{line}", f"`impl {tr} for {ty}`, a type that implements `StepFlow`: a flow writes only `ShowFlow`")
     if c.role == "kernel":
         return
+    structs = {sf_toks[i + 1].text for sf_toks in (sf.toks for sf in sfs) for i, t in enumerate(sf_toks) if t.kind == "id" and t.text == "struct" and i + 1 < len(sf_toks)}
+    for sf, tr, ty, line in rows:
+        if tr == "AtLock" and ty in structs and ty not in HAND_WRITTEN_AT_LOCK.get(c.ident, {}):
+            r.add("A11", f"{sf.where}:{line}", f"`impl AtLock for {ty}`, a struct: derive `AtLock` and mark each field (an enum may write it by hand); a struct whose lock rule a derive cannot say is named in HAND_WRITTEN_AT_LOCK with why")
     locked = {ty for _, tr, ty, _ in rows if tr == "AtLock"}
     for sf in sfs:
         toks = sf.toks

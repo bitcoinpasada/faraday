@@ -140,14 +140,22 @@ and at the idle warning) is `hide`; a lock that drops the scope still needs both
 seal. Turned down: `at_lock` alone, as section 01 sketches, which leaves the runtime no way to
 know a typed secret is held.
 
-- **Rule A11.** `AtLock` is derived on a struct. Every field carries one mark: `#[lock(kept)]`,
-  `#[lock(typed)]`, `#[lock(session)]` (each wiped by `at_lock` and counted by `holds` through the
-  field type's `Holding` impl), `#[lock(shown)]` (also reset by `hide`) or `#[lock(public)]`
-  (kept until the scope drops; the field's type must be `Public`). A field with no mark, or a
-  `public` mark on a type that is not `Public`, fails to compile. A state that is an enum (a step
-  flow's step, §9) writes its impl by hand and its update test covers `holds`. Held by the derive
-  and the compiler. This carries `main`'s listing rule (a new field does not compile until its
-  lock is said) into every state.
+- **Rule A11.** `AtLock` is derived on a struct. Every field carries one mark, each taking the
+  field type's own `AtLock` (a child's state, or a leaf the kernel provides): `holds` reads
+  it, `hide` and `at_lock` reach it. The marks say what the field is, and the derive treats the
+  first four alike:
+  `#[lock(kept)]` (a key store or an open vault holds material), `#[lock(typed)]` (a secret on its
+  way: typed, rolled, scanned, shown), `#[lock(session)]` (something a lock loses that is not
+  secret) and `#[lock(shown)]` (a secret on show that `hide` takes off the screen). Which
+  `Holds` flag a field sets is its type's `holds`, not the mark, so the mark is for the reader and
+  for review. `#[lock(public)]` is the only mark the derive reads: the field is left alone (kept
+  until the scope drops) and its type must be `Public`; a field typed or read from a vault or a
+  stick is never `public`. A field with no mark, a mark that is none of these, or a `public` mark
+  on a type that is not `Public` fails to compile, with the field named. A state that is an enum
+  (a step flow's step, §9) writes its impl by hand and its update test covers `holds`; a struct
+  whose rule cannot be one mark per field is named, with why, in `lint-layers`'s
+  `HAND_WRITTEN_AT_LOCK`. Held by the derive, the compiler and that lint. This carries `main`'s
+  listing rule (a new field does not compile until its lock is said) into every state.
 - **Rule A12.** After `at_lock`, `holds()` is all false. The runtime asserts it in debug builds;
   an update test of each feature holding a secret covers it.
 

@@ -8,7 +8,7 @@ pub const MIN_PLACES: usize = 2;
 
 /// What the flow makes: a GPG key, a set of Secure Boot keys, or a Bitcoin wallet's keys with the
 /// backup plan of its checklist.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Public, Copy, PartialEq, Eq)]
 pub enum Kind {
     /// A GPG key.
     Gpg,

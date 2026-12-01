@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use faraday_kernel::{AtLock, ChangeId};
+use faraday_kernel::{AtLock, ChangeId, Public};
 use faraday_keys::vault::VaultId;
 use faraday_text::Text;
 
@@ -26,6 +26,7 @@ pub struct Target {
 
 /// The seals of one lock, or of one vault, waiting and running (`main`'s `SealRun`). Holds no
 /// randomness and no key: the draw, the job and its answer each finish inside one event.
+#[derive(Public)]
 pub(crate) struct Run {
     /// Vaults not yet met.
     pub(crate) queue: VecDeque<Target>,

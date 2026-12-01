@@ -1,5 +1,6 @@
 //! The plan: where a key will be kept, as places, the vaults each keeps and the sticks they name.
 
+use faraday_kernel::Public;
 use faraday_plan::{At, Spot, stick_vault, sticks_at};
 use faraday_text::{Text, text};
 
@@ -162,7 +163,7 @@ pub enum PublicOn {
 
 /// Where the key will be kept: the places, each with the vaults whose stick it keeps (none: no
 /// stick there), and the vaults.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Public, Default, PartialEq, Eq)]
 pub struct Plan {
     /// Each place's vaults, by index into `vaults`.
     pub places: Vec<Vec<usize>>,

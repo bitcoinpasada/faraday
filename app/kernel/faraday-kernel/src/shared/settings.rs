@@ -14,6 +14,7 @@ pub enum Page {
 }
 
 /// The person's choices: the settings owner's state, lent to `View`.
+#[derive(Public)]
 pub struct Settings {
     /// Minutes without input before the session locks; 0 for never.
     pub idle_lock_min: u16,

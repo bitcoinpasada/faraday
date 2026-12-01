@@ -1,7 +1,7 @@
 use core::borrow::Borrow;
 
-use faraday_kernel::AtLock;
 use faraday_kernel::settings::{Page, Settings};
+use faraday_kernel::{AtLock, Public};
 use faraday_text::Text;
 
 use crate::clock::Form;
@@ -10,7 +10,7 @@ use crate::kept::ModeAsked;
 
 /// Where the boot stick's settings file stands: read once per process, from the boot stick
 /// alone.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Public, Copy, PartialEq, Eq)]
 pub(crate) enum Look {
     /// No boot stick has been listed yet.
     Waiting,
@@ -32,7 +32,7 @@ pub struct State {
     /// The body the boot stick holds, or what it would give had it held a file; `None` until
     /// known.
     #[lock(public)]
-    on_stick: Option<String>,
+    on_stick: Option<Text>,
     /// The mode asked for, once chosen: `main`'s `ModesArea::next_mode`.
     #[lock(public)]
     asked: Option<ModeAsked>,
@@ -66,7 +66,7 @@ impl State {
         State {
             settings,
             look,
-            on_stick,
+            on_stick: on_stick.map(|s| Text::of(&s)),
             asked: None,
             in_use,
             pending: false,
@@ -160,12 +160,12 @@ impl State {
     /// What the boot stick holds is the settings now (read from it, or the settings it would
     /// have given had it held a file).
     pub(crate) fn on_stick_known(&mut self) {
-        self.on_stick = Some(file::body(&self.settings));
+        self.on_stick = Some(Text::of(&file::body(&self.settings)));
         self.look = Look::Known;
     }
 
     pub(crate) fn on_stick(&self) -> Option<&str> {
-        self.on_stick.as_deref()
+        self.on_stick.as_ref().map(Text::as_str)
     }
 
     pub(crate) fn ask_mode(&mut self, m: Option<ModeAsked>) {
@@ -226,7 +226,7 @@ impl State {
     pub fn changed(&self) -> bool {
         let now = file::body(&self.settings);
         match &self.on_stick {
-            Some(on) => *on != now,
+            Some(on) => on.as_str() != now,
             None => now != file::body(&Settings::default()),
         }
     }

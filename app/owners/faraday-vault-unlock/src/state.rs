@@ -1,5 +1,5 @@
 use faraday_crypto::Zeroizing;
-use faraday_kernel::{AtLock, FileId, Holds, SelfTest};
+use faraday_kernel::{AtLock, FileId, Holds, Public, SelfTest};
 use faraday_keys::UnlockParts;
 use faraday_pass_field::{Kind, State as PassField};
 use faraday_text::Text;
@@ -8,7 +8,7 @@ use faraday_text::secret::SecretText;
 use crate::problem::Problem;
 
 /// The vault picked to unlock.
-#[derive(Clone, Debug)]
+#[derive(Public)]
 pub struct Pick {
     pub file: FileId,
     pub name: Text,
@@ -17,14 +17,14 @@ pub struct Pick {
 }
 
 /// The key file chosen from Files: its handle and name. Nothing of it is read until Unlock.
-#[derive(Clone, Debug)]
+#[derive(Public)]
 pub struct KeyFile {
     pub file: FileId,
     pub name: Text,
 }
 
 /// Where an unlock stands between the press and the job's answer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Public, Copy, PartialEq, Eq)]
 pub enum Stage {
     Idle,
     /// The press asked what this computer has free.

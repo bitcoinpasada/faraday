@@ -2,6 +2,7 @@
 //! bound to it, what was written, and why a stick is refused. None of it is secret: names, sizes,
 //! SHA-256 of vault bytes, labels and serials.
 
+use faraday_kernel::Public;
 use faraday_port::storage::StickMake;
 use faraday_text::Text;
 
@@ -82,7 +83,7 @@ pub struct Written {
 }
 
 /// One stick the flow asks for, in order.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Public, PartialEq, Eq)]
 pub struct Slot {
     /// What it is for.
     pub target: Target,
@@ -110,7 +111,7 @@ impl Slot {
 }
 
 /// What the key is known by once made: the public value, as hex, and the name it is shown under.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Public, PartialEq, Eq)]
 pub struct Subject {
     /// The public value, hex: the GPG primary key's fingerprint, the Secure Boot owner GUID.
     pub id: Text,
@@ -119,7 +120,7 @@ pub struct Subject {
 }
 
 /// What a sealing of a vault was, which a stick is written with.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Public, PartialEq, Eq)]
 pub struct Sealed {
     /// The plan's vault.
     pub vault: usize,

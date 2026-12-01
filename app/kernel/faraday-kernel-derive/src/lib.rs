@@ -20,6 +20,8 @@ use proc_macro::{Delimiter, TokenStream, TokenTree};
 struct Field {
     name: Option<String>,
     lock: Option<String>,
+    /// The field's type as written.
+    ty: String,
 }
 
 /// What a struct or a variant holds.
@@ -64,6 +66,8 @@ struct Piece {
     attrs: Vec<String>,
     name: Option<String>,
     group: Option<(Delimiter, TokenStream)>,
+    /// Every token of the piece after its attributes, for a field's type.
+    toks: Vec<TokenTree>,
 }
 
 /// Splits a body at its top-level commas (angle brackets count as a level) and reads each piece.
@@ -73,12 +77,18 @@ fn pieces(body: TokenStream) -> Vec<Piece> {
         attrs: Vec::new(),
         name: None,
         group: None,
+        toks: Vec::new(),
     };
     let mut seen = false;
     let mut depth = 0i32;
     let mut after_dash = false;
     let mut it = body.into_iter().peekable();
     while let Some(t) = it.next() {
+        let apart = matches!(&t, TokenTree::Punct(p)
+            if (p.as_char() == '#' && cur.name.is_none()) || (p.as_char() == ',' && depth == 0));
+        if !apart {
+            cur.toks.push(t.clone());
+        }
         match &t {
             TokenTree::Punct(p) if p.as_char() == '#' && cur.name.is_none() => {
                 if let Some(TokenTree::Group(g)) = it.peek() {
@@ -101,6 +111,7 @@ fn pieces(body: TokenStream) -> Vec<Piece> {
                                 attrs: Vec::new(),
                                 name: None,
                                 group: None,
+                                toks: Vec::new(),
                             },
                         ));
                         seen = false;
@@ -144,6 +155,31 @@ fn lock_mark(attrs: &[String]) -> Option<String> {
     })
 }
 
+/// The type of a field from the tokens after its attributes: past the name and its `:` in a
+/// named field, past `pub` and its `(..)` in a tuple field.
+fn field_type(toks: &[TokenTree], named: bool) -> String {
+    let from = if named {
+        toks.iter()
+            .position(|t| matches!(t, TokenTree::Punct(p) if p.as_char() == ':' && p.spacing() == proc_macro::Spacing::Alone))
+            .map_or(0, |i| i + 1)
+    } else {
+        let mut i = 0;
+        if matches!(toks.first(), Some(TokenTree::Ident(id)) if id.to_string() == "pub") {
+            i = 1;
+            if matches!(toks.get(1), Some(TokenTree::Group(g)) if g.delimiter() == Delimiter::Parenthesis)
+            {
+                i = 2;
+            }
+        }
+        i
+    };
+    toks.iter()
+        .skip(from)
+        .cloned()
+        .collect::<TokenStream>()
+        .to_string()
+}
+
 /// The fields of a braced body (named) or a parenthesised one (tuple).
 fn fields(body: TokenStream, named: bool) -> Vec<Field> {
     let mut out = Vec::new();
@@ -156,6 +192,7 @@ fn fields(body: TokenStream, named: bool) -> Vec<Field> {
         out.push(Field {
             name,
             lock: lock_mark(&piece.attrs),
+            ty: field_type(&piece.toks, named),
         });
     }
     out
@@ -350,7 +387,10 @@ fn parse(input: TokenStream) -> Item {
                 }
             }
             decl.push_str(&t.to_string());
-            decl.push(' ');
+            // A joint punctuation (a lifetime's tick, a path's `::`) keeps its next token.
+            if !matches!(&t, TokenTree::Punct(p) if p.spacing() == proc_macro::Spacing::Joint) {
+                decl.push(' ');
+            }
         }
         if !arg.is_empty() {
             args.push(arg);
@@ -523,25 +563,51 @@ pub fn public(input: TokenStream) -> TokenStream {
 }
 
 /// `#[derive(AtLock)]`: `holds`, `hide` and `at_lock` from each field's `#[lock(..)]` mark
-/// (03 §2.3). A marked field is itself an `AtLock` (a child's state); a `public` one is left.
+/// (03 §2.3). A field marked `kept`, `typed`, `session` or `shown` is itself an `AtLock` (a
+/// child's state): `holds` reads it, `hide` and `at_lock` reach it. A `public` field is left
+/// and its type must be `Public` (a check the derive writes, naming the field). A field with no
+/// mark, or a mark that is none of these, is a compile error naming the field.
 #[proc_macro_derive(AtLock, attributes(lock))]
 pub fn at_lock(input: TokenStream) -> TokenStream {
     let item = parse(input);
     let header = item.header("::faraday_kernel::AtLock", "");
-    let marked: Vec<String> = match &item.body {
-        Body::Struct(Shape::Named(fs)) | Body::Struct(Shape::Tuple(fs)) => fs
-            .iter()
-            .filter(|f| f.lock.as_deref().is_some_and(|m| m != "public"))
-            .map(|f| format!("self.{}", f.name.clone().unwrap_or_default()))
-            .collect(),
-        _ => Vec::new(),
-    };
+    let mut marked: Vec<String> = Vec::new();
+    let mut public: Vec<(String, String)> = Vec::new();
+    let mut errors = String::new();
+    if let Body::Struct(Shape::Named(fs)) | Body::Struct(Shape::Tuple(fs)) = &item.body {
+        for f in fs {
+            let name = f.name.clone().unwrap_or_default();
+            match f.lock.as_deref() {
+                Some("public") => public.push((name, f.ty.clone())),
+                Some("kept" | "typed" | "session" | "shown") => marked.push(name),
+                Some(other) => errors.push_str(&format!(
+                    "compile_error!(\"{}: field `{name}` has the unknown mark `lock({other})`; the marks are kept, typed, session, shown and public (03 §2.3)\");",
+                    item.name
+                )),
+                None => errors.push_str(&format!(
+                    "compile_error!(\"{}: field `{name}` has no `#[lock(..)]` mark; say what a lock does to it: kept, typed, session, shown or public (03 §2.3)\");",
+                    item.name
+                )),
+            }
+        }
+    }
+    if !errors.is_empty() {
+        return errors.parse().unwrap_or_default();
+    }
     let mut holds = String::from(
         "let mut h = ::faraday_kernel::Holds { kept: false, typed: false, session: false, asks_first: ::core::option::Option::None };",
     );
     let mut hide = String::new();
     let mut wipe = String::new();
-    for f in &marked {
+    for (n, ty) in &public {
+        // The function's name is what the compiler's error shows; the call names the type and
+        // does not read the field.
+        holds.push_str(&format!(
+            "fn lock_public_field_{n}_must_have_a_public_type<T: ::faraday_kernel::Public>() {{}} lock_public_field_{n}_must_have_a_public_type::<{ty}>();"
+        ));
+    }
+    for n in &marked {
+        let f = format!("self.{n}");
         holds.push_str(&format!(
             "let c = ::faraday_kernel::AtLock::holds(&{f}); h.kept |= c.kept; h.typed |= c.typed; h.session |= c.session; h.asks_first = h.asks_first.or(c.asks_first);"
         ));

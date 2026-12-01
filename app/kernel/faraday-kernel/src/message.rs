@@ -3,11 +3,13 @@
 use core::fmt::Debug;
 
 use faraday_bip::keys::{Fingerprint, Network};
+use faraday_keys::vault::VaultId;
 use faraday_port::AskId;
 use faraday_port::event::EventKind;
 use faraday_port::storage::{Sha256, StickId};
 use faraday_port::values::{Anchor, Orientation};
 use faraday_text::Text;
+use faraday_vault::file::Error as VaultFileError;
 
 use crate::__private::Sealed;
 
@@ -34,6 +36,9 @@ macro_rules! public {
 }
 
 public!(
+    (),
+    VaultId,
+    VaultFileError,
     bool,
     char,
     u8,
