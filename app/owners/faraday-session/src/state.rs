@@ -30,6 +30,9 @@ pub struct State {
     /// The `WithPassphrase` changes whose job has not answered: ids only, never a secret.
     #[lock(public)]
     pass_jobs: Vec<faraday_kernel::ChangeId>,
+    /// The `HeldIsDigest` changes whose job has not answered: ids only, never a value.
+    #[lock(public)]
+    held_jobs: Vec<faraday_kernel::ChangeId>,
     /// The Krux open, seal and timed run out: ids and stop flags, never a value.
     #[lock(session)]
     pub(crate) kef: crate::kef::Kef,
@@ -56,6 +59,7 @@ impl State {
             moving: false,
             edits: Edits::NONE,
             pass_jobs: Vec::new(),
+            held_jobs: Vec::new(),
             kef: crate::kef::Kef::default(),
             search: crate::search::Searches::default(),
             compare_job: None,
@@ -76,6 +80,23 @@ impl State {
     /// The jobs a lock stopped: they never answer, so each is answered by the session itself.
     pub(crate) fn pass_jobs_stopped(&mut self) -> Vec<faraday_kernel::ChangeId> {
         core::mem::take(&mut self.pass_jobs)
+    }
+
+    /// A `HeldIsDigest` job is out for `id`.
+    pub(crate) fn held_job_out(&mut self, id: faraday_kernel::ChangeId) {
+        self.held_jobs.push(id);
+    }
+
+    /// The job of `id` answered: whether it was still out (a lock answers the ones it stopped).
+    pub(crate) fn held_job_done(&mut self, id: faraday_kernel::ChangeId) -> bool {
+        let before = self.held_jobs.len();
+        self.held_jobs.retain(|j| *j != id);
+        self.held_jobs.len() != before
+    }
+
+    /// The jobs a lock stopped: they never answer, so each is answered by the session itself.
+    pub(crate) fn held_jobs_stopped(&mut self) -> Vec<faraday_kernel::ChangeId> {
+        core::mem::take(&mut self.held_jobs)
     }
 
     /// A `Compare` job is out for `id`, and no older one answers any more.

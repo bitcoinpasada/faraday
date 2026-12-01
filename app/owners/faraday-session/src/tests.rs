@@ -4901,7 +4901,11 @@ fn a_held_file_is_told_apart_by_a_sha256_without_giving_a_byte() {
         state,
         &cx,
         n,
-        Change::HeldIsDigest(session::HeldIsDigest { file, digest }),
+        Change::HeldIsDigest(session::HeldIsDigest {
+            file,
+            kind: session::HeldHash::Sha256,
+            digest: digest.to_vec(),
+        }),
     )) {
         session::Done::HeldIsDigest(held) => held,
         _ => panic!("the compare was not answered"),
@@ -4951,6 +4955,141 @@ fn a_held_file_is_told_apart_by_a_sha256_without_giving_a_byte() {
         Change::RemoveFile(session::RemoveFile(id)),
     );
     assert_eq!(ask(&mut state, 81, id, digest), Gone);
+}
+
+fn unhex(text: &str) -> Vec<u8> {
+    (0..text.len() / 2)
+        .map(|i| u8::from_str_radix(&text[2 * i..2 * i + 2], 16).expect("hex"))
+        .collect()
+}
+
+fn held_is(file: faraday_kernel::FileId, kind: session::HeldHash, digest: &str) -> Change {
+    Change::HeldIsDigest(session::HeldIsDigest {
+        file,
+        kind,
+        digest: unhex(digest),
+    })
+}
+
+/// Invariant: A held key line file of 128 hex digits is the file a SHA-1 or RIPEMD-160 proof stands for when its whole hash under that kind is the proof's digest, and no byte of it comes out; under a different kind it is neither.
+/// Regression: The compare took a SHA-256 only, so a key line under a SHA-1 or RIPEMD-160 proof (`main`'s seed.hex under seed.hex.ots, Committed) was not offered.
+/// Owner: app
+#[test]
+fn a_held_key_line_is_told_apart_by_the_hash_the_proof_names() {
+    use session::HeldDigest::{Neither, Whole};
+    use session::HeldHash::{Ripemd160, Sha1, Sha256};
+    // 64 bytes in hex; the digests are from sha1sum, openssl and sha256sum.
+    let line = "ab".repeat(64);
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let arrived = arrive(&mut state, &cx, 1, "seed.hex", line.as_bytes());
+    let held = state.inbox().iter().find(|f| f.id == arrived.file);
+    assert!(
+        held.is_some_and(|f| f.secret && f.kind == FileKind::KeyLine),
+        "held as a key line, a secret"
+    );
+    let sha1 = "6e9991cc317b7f45c267add54ac4d98fc6857156";
+    let rmd = "475828f8b713ac020d988712bfe8fa92185881f6";
+    let sha256 = "31a4d733c8bc88da3d5d77e5645b7d20c3c4e30825438820c4df72d7eda8e469";
+    let cases = [
+        (Sha1, sha1, Whole),
+        (Ripemd160, rmd, Whole),
+        (Sha256, sha256, Whole),
+        (Ripemd160, sha1, Neither),
+        (Sha1, rmd, Neither),
+        (Sha1, sha256, Neither),
+        (Sha256, sha1, Neither),
+    ];
+    for (n, (kind, digest, want)) in cases.into_iter().enumerate() {
+        let said = only_done(give(
+            &mut state,
+            &cx,
+            10 + n as u32,
+            held_is(arrived.file, kind, digest),
+        ));
+        assert!(
+            matches!(said, session::Done::HeldIsDigest(h) if h == want),
+            "{kind:?} {digest}"
+        );
+    }
+    // The text of the file is read as a digest under SHA-256 only, as `main` read it.
+    let own = "ab".repeat(20);
+    let again = arrive(&mut state, &cx, 30, "digest.hex", own.as_bytes());
+    let said = only_done(give(&mut state, &cx, 31, held_is(again.file, Sha1, &own)));
+    assert!(matches!(said, session::Done::HeldIsDigest(Neither)));
+}
+
+/// Invariant: A held file over 3 MiB is hashed as the session's job and answered to the change when the job ends, to the same answer as a smaller file gives at once; a lock that comes first answers it as not held.
+/// Regression: The session hashed the whole file inline at any size, where `main` used a background job above 3 MiB.
+/// Owner: app
+#[test]
+fn a_held_file_over_3_mib_is_hashed_as_a_job_and_answers_as_inline_does() {
+    use faraday_app_test::work;
+    use session::HeldDigest::{Gone, Neither, Whole};
+    use session::HeldHash::{Sha1, Sha256};
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    // Zero bytes; the digests are from sha256sum and sha1sum of that many bytes.
+    let small = arrive(&mut state, &cx, 1, "small.bin", &vec![0; 3 << 20]);
+    let big = arrive(&mut state, &cx, 2, "big.bin", &vec![0; (3 << 20) + 1]);
+    let sha256_small = "bbd05cf6097ac9b1f89ea29d2542c1b7b67ee46848393895f5a9e43fa1f621e5";
+    let sha256_big = "5983281b51c767c831104f52c95e4075f27e6f4fa8dd0526e3929f79176a1217";
+    let sha1_big = "2742f09dd969e64d4f424f031d65ce7f497095d0";
+    // At the size, the answer is at once.
+    let at_once = give(
+        &mut state,
+        &cx,
+        3,
+        held_is(small.file, Sha256, sha256_small),
+    );
+    assert!(at_once.jobs.is_empty());
+    assert!(matches!(
+        at_once.dones.as_slice(),
+        [(_, Done::Session(session::Done::HeldIsDigest(Whole)))]
+    ));
+    // Above it, a job, and nothing is answered before it ends.
+    for (n, (kind, digest, want)) in [
+        (Sha256, sha256_big, Whole),
+        (Sha1, sha1_big, Whole),
+        (Sha256, sha256_small, Neither),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut fx = give(
+            &mut state,
+            &cx,
+            10 + n as u32,
+            held_is(big.file, kind, digest),
+        );
+        assert!(
+            fx.dones.is_empty(),
+            "nothing is answered before the job ends"
+        );
+        assert_eq!(fx.jobs.len(), 1);
+        let (_, msg) = work(fx.jobs.remove(0));
+        let fx = seen(Session::update(&mut state, msg, &cx));
+        assert!(
+            matches!(
+                fx.dones.as_slice(),
+                [(i, Done::Session(session::Done::HeldIsDigest(h)))]
+                    if *i == id(10 + n as u32) && *h == want
+            ),
+            "{kind:?}"
+        );
+    }
+    // A lock that comes first answers the change itself, and the job's late answer is dropped.
+    let mut fx = give(&mut state, &cx, 20, held_is(big.file, Sha256, sha256_big));
+    let (_, late) = work(fx.jobs.remove(0));
+    let fx = seen(Session::notice(&mut state, &Notice::LockStopped, &cx));
+    assert!(matches!(
+        fx.dones.as_slice(),
+        [(i, Done::Session(session::Done::HeldIsDigest(Gone)))] if *i == id(20)
+    ));
+    let fx = seen(Session::update(&mut state, late, &cx));
+    assert!(fx.dones.is_empty());
 }
 
 mod kef {

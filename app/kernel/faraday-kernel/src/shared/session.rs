@@ -909,14 +909,25 @@ pub enum HeldDigest {
     Gone,
 }
 
-/// What a held file, Inbox or Outbox, is to `digest`, a public SHA-256 such as a proof's: its
-/// text, its whole-file hash, neither, or the file is not held (`main` hashed the whole file
-/// first, then read it as hex text). No byte of the file comes out, so a file the session holds
-/// as a secret (a key line of 64 hex digits) can be compared without being read by the asker.
-/// The answer carries the change's id, so the asker drops one that comes late.
+/// The hash a proof names for the file it stands for (`HeldIsDigest`).
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum HeldHash {
+    Sha256,
+    Sha1,
+    Ripemd160,
+}
+
+/// What a held file, Inbox or Outbox, is to `digest`, a public hash of `kind` such as a proof's:
+/// its text, its whole-file hash, neither, or the file is not held (`main` hashed the whole file
+/// first, then read it as hex text; the text counts under SHA-256 only, as it did). No byte of
+/// the file comes out, so a file the session holds as a secret (a key line of 64 hex digits) can
+/// be compared without being read by the asker. A digest of the wrong length for `kind` is
+/// neither. A file over 3 MiB is hashed as the session's job and answered when it ends; the
+/// answer carries the change's id, so the asker drops one that comes late.
 pub struct HeldIsDigest {
     pub file: FileId,
-    pub digest: [u8; 32],
+    pub kind: HeldHash,
+    pub digest: Vec<u8>,
 }
 
 pub struct RemoveFile(pub FileId);

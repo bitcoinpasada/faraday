@@ -583,9 +583,27 @@ fn another_proof_asks_the_session_about_a_key_line_file_again() {
         f.file.is_none() && f.result().is_none(),
         "the old answer is dropped"
     );
-    // A proof that names another hash: nothing is asked and the file is dropped.
+    // A proof that names another hash: the session is asked again with that hash and its digest.
     let mut f = digest_from_key_line(HeldDigest::Neither);
-    let fx = take(&mut f, &cx, PDF_PROOF);
-    assert!(fx.changes.is_empty(), "nothing is asked under SHA-1");
+    let mut fx = take(&mut f, &cx, PDF_PROOF);
+    assert_eq!(fx.changes.len(), 1, "the session is asked under SHA-1");
+    let (request, reply) = faraday_app_test::changed(fx.changes.remove(0));
+    let faraday_kernel::shared::AnyChange::Session(session::Change::HeldIsDigest(ask)) = request
+    else {
+        panic!("the key line was not asked of the session by its digest");
+    };
+    let proof = faraday_ots::Proof::parse(test_compute(), PDF_PROOF).expect("the proof");
+    assert_eq!(ask.kind, session::HeldHash::Sha1);
+    assert_eq!(ask.digest.as_slice(), proof.file_digest());
     assert!(f.file.is_none() && f.result().is_none());
+    // Its whole-file answer is the file the proof stamps, held under SHA-1.
+    let (answer, _) = reply(faraday_kernel::shared::Done::Session(
+        session::Done::HeldIsDigest(HeldDigest::Whole),
+    ));
+    let crate::Msg::Own(answer) = answer else {
+        panic!("the answer is not the flow's own");
+    };
+    let _ = f.own(answer, &cx);
+    let given = f.file.as_ref().expect("the file");
+    assert!(!given.differs && given.digest(HashOp::Sha1) == Some(proof.file_digest()));
 }

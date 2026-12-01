@@ -12,6 +12,7 @@ mod aezeed;
 mod compare;
 mod files;
 mod found;
+mod held;
 mod kef;
 mod model;
 mod msg;
@@ -53,6 +54,7 @@ pub const JOBS: &[JobKind] = &[
     kef::KEF_TIME,
     search::SEARCH,
     aezeed::AEZEED,
+    held::HELD_HASH,
 ];
 pub const CARRY: &[CarryName] = &[files::SECRET_OUT];
 pub const ANCHORS: &[Anchor] = &[];

@@ -80,6 +80,7 @@ impl Feature for Session {
             Msg::Compared(id, answered, check) => {
                 crate::compare::compared(state, id, answered, check)
             }
+            Msg::HeldCompared(id, held) => crate::held::compared(state, id, held),
             Msg::KefOpened(id, answered) => crate::kef::opened(state, id, answered),
             Msg::KefSealed(id, answered) => crate::kef::sealed(state, id, answered),
             Msg::Searched(id, answer) => crate::search::searched(state, id, answer),
@@ -113,6 +114,7 @@ impl Feature for Session {
             Notice::Facts(FactsChanged::Time) => waited(state, cx),
             Notice::LockStopped => crate::passphrase::stopped(state)
                 .and(crate::compare::stopped(state))
+                .and(crate::held::stopped(state))
                 .and(crate::search::stopped(state))
                 .and(crate::aezeed::stopped(state))
                 .and(crate::kef::stopped(state)),
@@ -127,6 +129,7 @@ impl Feature for Session {
             | Msg::Entropy(..)
             | Msg::PassChecked(..)
             | Msg::Compared(..)
+            | Msg::HeldCompared(..)
             | Msg::KefOpened(..)
             | Msg::KefSealed(..)
             | Msg::KefTimed(..)
@@ -573,10 +576,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             id,
             session::Done::ReadFile(state.files.take(read.0).ok_or(KeyRefusal::NoSuchFile)),
         ),
-        Change::HeldIsDigest(held) => answer(
-            id,
-            session::Done::HeldIsDigest(state.files.is_digest(cx.compute, held.file, &held.digest)),
-        ),
+        Change::HeldIsDigest(held) => crate::held::start(state, cx.compute, id, held),
         Change::RemoveFile(remove) => {
             let went = state.files.remove(remove.0);
             let mut fx = answer(id, session::Done::RemoveFile(Ok(())));

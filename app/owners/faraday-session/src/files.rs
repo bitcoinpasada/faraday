@@ -5,7 +5,7 @@
 use faraday_crypto::sha256;
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{
-    Arrival, Arrived, FileKind, FileView, Found, HeldDigest, WalletView,
+    Arrival, Arrived, FileKind, FileView, Found, HeldDigest, HeldHash, WalletView,
 };
 use faraday_kernel::{AtLock, Carried, CarryName, CarryValue, FileBox, FileId, Holds, Public};
 use faraday_keys::{Keys, Refusal};
@@ -466,27 +466,30 @@ impl Files {
         Some(Bytes::new(list.bytes[at].expose().clone()))
     }
 
-    /// What file `id` is to `digest` (see `session::HeldIsDigest`): read in place, nothing copied
-    /// and nothing given out. The whole file is hashed first, as `main` did, then read as text.
-    /// Costs a SHA-256 of the file (`sha256_whole`).
-    pub(crate) fn is_digest(&self, c: &Compute, id: FileId, digest: &[u8; 32]) -> HeldDigest {
-        let Some((list, at)) = lists(self, id) else {
-            return HeldDigest::Gone;
-        };
-        let bytes = list.bytes[at].expose();
-        if faraday_crypto::sha256_whole(c, bytes) == *digest {
-            return HeldDigest::Whole;
+    /// The size of file `id` and whether it is held, for `held::start`.
+    pub(crate) fn size_of(&self, id: FileId) -> Option<usize> {
+        let (list, at) = lists(self, id)?;
+        Some(list.bytes[at].expose().len())
+    }
+
+    /// What file `id` is to the digest (see `session::HeldIsDigest`): read in place, nothing
+    /// copied and nothing given out. Costs a pass over the file (`held::compare`).
+    pub(crate) fn is_digest(
+        &self,
+        c: &Compute,
+        id: FileId,
+        kind: HeldHash,
+        digest: &[u8],
+    ) -> HeldDigest {
+        match lists(self, id) {
+            Some((list, at)) => crate::held::compare(c, list.bytes[at].expose(), kind, digest),
+            None => HeldDigest::Gone,
         }
-        let Ok(text) = core::str::from_utf8(bytes) else {
-            return HeldDigest::Neither;
-        };
-        let text = text.trim();
-        let want = faraday_crypto::hex::encode_string(digest);
-        if text.len() == 64 && text.as_bytes().eq_ignore_ascii_case(want.as_bytes()) {
-            HeldDigest::Text
-        } else {
-            HeldDigest::Neither
-        }
+    }
+
+    /// File `id`'s bytes for a job, in a wiping buffer of their own that the job drops.
+    pub(crate) fn copy_for_job(&self, id: FileId) -> Option<Bytes> {
+        self.take(id)
     }
 
     /// File `id` goes, its bytes wiped. Whether it was here.
