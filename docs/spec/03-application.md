@@ -909,8 +909,10 @@ pub mod vaults {
     pub struct VaultKey { pub record: usize, pub fingerprint: Fingerprint }
     /// `Opened` and `Closed` are sent by the vault owner: `Opened` where it keeps a vault Unlock
     /// or Create opened (`kept`), `Closed` where a seal lets one go and at a lock that goes on.
-    /// `Nonces`: the nonce history's generation moved (§7.5).
-    pub enum Changed { Opened(VaultId), Closed(VaultId), Edited(VaultId), Nonces }
+    /// `Nonces`: the nonce history's generation moved (§7.5). `Keys`: the read of a vault's key
+    /// records (`Read::vault_keys`) landed; sent by the vault owner when its job answers, so that
+    /// Convert lists the rows again; no other owner acts on it.
+    pub enum Changed { Opened(VaultId), Closed(VaultId), Edited(VaultId), Nonces, Keys(VaultId) }
 }
 pub mod settings {
     /// The person's choices: the settings owner's state, lent to `View` (§5).

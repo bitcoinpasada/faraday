@@ -460,6 +460,9 @@ pub enum Changed {
     Edited(VaultId),
     /// The nonce history's generation moved (03 §7.5).
     Nonces,
+    /// The vault owner's read of the vault's key records landed (`Read::vault_keys`): nothing in
+    /// the vault changed, so no owner that acts on `Edited` acts on it.
+    Keys(VaultId),
 }
 
 change!(Vaults, Put => Result<(), PutRefusal>, Err(PutRefusal::NoVault));

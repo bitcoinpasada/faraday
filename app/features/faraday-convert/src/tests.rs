@@ -1339,4 +1339,25 @@ mod vault_key {
             format!("{fp} \u{b7} {}", faraday_strings::EN.vaults_seed)
         );
     }
+
+    /// Invariant: A vault whose key read lags an edit has no rows while Convert is open, and its rows are listed again when the vault owner tells that the read landed.
+    /// Regression: The rows of an edited vault were lost until another vault change, as the read's answer told no one.
+    /// Owner: app
+    #[test]
+    fn the_rows_of_an_edited_vault_return_when_its_read_lands() {
+        let (store, id) = kept();
+        let mut lagging = shelf(store, id);
+        lagging.1[0].version += 1;
+        let behind = TestView::device()
+            .with_selftest_passed()
+            .with_vaults(Box::new(lagging));
+        let mut c = opened_flow(&behind);
+        assert!(c.vault_keys.is_empty());
+        let landed = with_vault();
+        let told = Notice::Shared(&faraday_kernel::shared::Changed::Vaults(
+            faraday_kernel::vaults::Changed::Keys(id),
+        ));
+        let _ = StepFlow::notice(&mut c, &told, &landed.ctx());
+        assert_eq!(c.vault_keys.len(), 1);
+    }
 }

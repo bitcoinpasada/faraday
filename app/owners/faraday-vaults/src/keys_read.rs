@@ -64,6 +64,14 @@ pub(crate) fn answered(
     keys: Vec<VaultKey>,
     cx: &Ctx<'_>,
 ) -> Effects<Msg, Out> {
-    state.open.keys_answered(vault, version, keys);
-    start(state, cx)
+    let taken = state.open.keys_answered(vault, version, keys);
+    // Told to the parts that list the keys (Convert); not `Edited`, which other owners act on.
+    let told = if taken {
+        Effects::none().out(Out::Shared(faraday_kernel::shared::Changed::Vaults(
+            faraday_kernel::vaults::Changed::Keys(vault),
+        )))
+    } else {
+        Effects::none()
+    };
+    told.and(start(state, cx))
 }

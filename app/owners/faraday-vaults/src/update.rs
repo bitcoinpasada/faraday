@@ -265,9 +265,14 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
         }
         // The fingerprint each key record loads as, read in a job of this owner for each vault
         // whose version moved, never on this thread.
+        if matches!(notice, Notice::LockStopped) {
+            state.open.keys_stopped();
+        }
         let read = if matches!(
             notice,
-            Notice::Shared(_) | Notice::Facts(faraday_kernel::FactsChanged::Time)
+            Notice::Shared(_)
+                | Notice::Facts(faraday_kernel::FactsChanged::Time)
+                | Notice::LockStopped
         ) {
             keys_read::start(state, cx)
         } else {

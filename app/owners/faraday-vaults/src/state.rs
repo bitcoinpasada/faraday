@@ -508,16 +508,21 @@ impl Open {
     /// The answer of the read of `vault` started at `version`: taken only where it is the read
     /// out and the vault still stands at that version, else dropped (a lock, a close or an edit
     /// came first and the next read starts again).
-    pub(crate) fn keys_answered(&mut self, vault: VaultId, version: u64, keys: Vec<VaultKey>) {
+    pub(crate) fn keys_answered(
+        &mut self,
+        vault: VaultId,
+        version: u64,
+        keys: Vec<VaultKey>,
+    ) -> bool {
         if self.keys_out != Some((vault, version)) {
-            return;
+            return false;
         }
         self.keys_out = None;
         let Some(o) = self.each.iter().find(|o| o.id == vault) else {
-            return;
+            return false;
         };
         if self.store.version(vault) != version {
-            return;
+            return false;
         }
         let read = VaultKeys {
             vault,
@@ -531,6 +536,13 @@ impl Open {
         }
         self.keys_done.retain(|d| d.0 != vault);
         self.keys_done.push((vault, version));
+        true
+    }
+
+    /// A lock that stopped ended the read out with the jobs it stopped: its answer never comes,
+    /// so the next read may start.
+    pub(crate) fn keys_stopped(&mut self) {
+        self.keys_out = None;
     }
 
     /// The name the vault shows: its label where it has one, else the file it was opened from.

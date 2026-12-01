@@ -744,6 +744,118 @@ fn an_edit_of_one_vault_reads_only_its_keys_again_and_in_a_job() {
     assert_eq!(of(&state, b), Some(1));
 }
 
+/// Invariant: the vault owner tells the parts when a vault's key read lands, by `Changed::Keys` and not `Edited`, and a lock that stopped lets the read start again.
+/// Regression: Convert never learned that the read had landed, and a stopped lock left the read out for good.
+/// Owner: app
+#[test]
+fn a_landed_read_is_told_and_a_stopped_lock_reads_again() {
+    use faraday_kernel::vaults::Changed as Vaults_;
+    use faraday_kernel::{FactsChanged, Notice, Top, shared::Changed};
+    use faraday_vault::Record;
+    use faraday_vault::records::{field, kind, words_payload};
+    const WORDS: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let a = kept_open(&mut state, "a.kdbx");
+    let Ok(m) =
+        faraday_keys::words::parse(cx.compute, faraday_bip::bip39::Language::English, WORDS)
+    else {
+        panic!("the words parse")
+    };
+    state
+        .open
+        .store
+        .insert(
+            a,
+            Record::new(kind::KEY).with(field::KEY, &words_payload(&m)),
+        )
+        .expect("room");
+    let time = Notice::Facts(FactsChanged::Time);
+    let job = seen(Vaults::notice(&mut state, &time, &cx))
+        .jobs
+        .pop()
+        .expect("the read starts");
+    // A read out is not started twice.
+    assert!(seen(Vaults::notice(&mut state, &time, &cx)).jobs.is_empty());
+    // A lock stopped the job: it never answers, and the read starts again.
+    drop(job);
+    let again = seen(Vaults::notice(&mut state, &Notice::LockStopped, &cx));
+    assert_eq!(again.jobs.len(), 1);
+    let (_, msg) = faraday_app_test::work(again.jobs.into_iter().next().expect("the job"));
+    let landed = seen(Vaults::update(&mut state, msg, &cx));
+    assert!(
+        landed
+            .outs
+            .iter()
+            .any(|o| matches!(o, Top::Shared(Changed::Vaults(Vaults_::Keys(v))) if *v == a)),
+        "the landed read is told"
+    );
+    assert!(
+        !landed
+            .outs
+            .iter()
+            .any(|o| matches!(o, Top::Shared(Changed::Vaults(Vaults_::Edited(_)))))
+    );
+}
+
+/// Invariant: a passphrase kept alone in one open vault changes the fingerprint a key record of another open vault loads as, and the other vault is read again for it.
+/// Regression: the other vault's version did not move, so its key stayed read as the bare key and Convert listed a fingerprint the load refused.
+/// Owner: app
+#[test]
+fn a_passphrase_kept_in_another_vault_reads_the_key_again() {
+    use faraday_kernel::vaults::Read;
+    use faraday_vault::Record;
+    use faraday_vault::records::{field, kind, words_payload};
+    const WORDS: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let a = kept_open(&mut state, "a.kdbx");
+    let b = kept_open_for_tests(&mut state, "b.kdbx", 8, 2);
+    let Ok(m) =
+        faraday_keys::words::parse(cx.compute, faraday_bip::bip39::Language::English, WORDS)
+    else {
+        panic!("the words parse")
+    };
+    let made = |passphrase: &str| {
+        let mut keys = faraday_keys::Keys::on(cx.view.session.keys().network());
+        keys.add_words_with(cx.compute, WORDS, passphrase, "", None)
+            .expect("the words make a key")
+    };
+    let (bare, kept) = (made(""), made("x"));
+    state
+        .open
+        .store
+        .insert(
+            a,
+            Record::new(kind::KEY).with(field::KEY, &words_payload(&m)),
+        )
+        .expect("room");
+    let _ = read_keys(&mut state, &cx);
+    let of_a = |state: &State| {
+        state
+            .vault_keys()
+            .iter()
+            .find(|v| v.vault == a)
+            .map(|v| v.keys.iter().map(|k| k.fingerprint).collect::<Vec<_>>())
+    };
+    assert_eq!(of_a(&state), Some(vec![bare]));
+    state
+        .open
+        .store
+        .insert(
+            b,
+            Record::new(kind::PASSPHRASE)
+                .with(field::PASSPHRASE, b"x")
+                .with(field::PASSPHRASE_KEY, &kept.0),
+        )
+        .expect("room");
+    let answered = read_keys(&mut state, &cx);
+    assert!(answered.contains(&a), "{answered:?}");
+    assert_eq!(of_a(&state), Some(vec![kept]));
+}
+
 /// Invariant: the vault owner reads each open vault's name and the fingerprint each key record loads as, a passphrase kept alone in an open vault applied, so that the fingerprint read is the one the load makes.
 /// Regression: A key whose passphrase is kept alone was read as the key without it, so Convert listed a fingerprint that loads as another key and the load was refused.
 /// Owner: app
