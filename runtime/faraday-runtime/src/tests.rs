@@ -303,7 +303,7 @@ impl<P: Place> Feature for Probe<P> {
                 ));
                 let done = match *change {
                     AnyChange::Settings(_) => {
-                        state.settings.seal_amounts = true;
+                        state.settings.seal_amounts = false;
                         Done::Settings(settings::Done::Set(()))
                     }
                     AnyChange::Vaults(vaults::Change::Close(_)) if STOP_CLOSE.get() => {
@@ -627,9 +627,9 @@ fn a_cascade_across_a_feature_and_an_owner_is_handled_in_the_order_made() {
         [
             "app:Fan",
             "app:Chain(1)",
-            "settings:Given, settings seen seal=false",
+            "settings:Given, settings seen seal=true",
             "app:Chain(2)",
-            "app:Changed(7), settings seen seal=true",
+            "app:Changed(7), settings seen seal=false",
             "app:Chain(3)",
         ]
     );
@@ -680,7 +680,7 @@ fn a_change_is_served_beside_a_pending_ask() {
     let mut runtime = started(Device::new());
     let effects = send(&mut runtime, Addr::App(Msg::Fan));
     let log = take_log();
-    assert!(log.contains(&"app:Changed(7), settings seen seal=true".to_string()));
+    assert!(log.contains(&"app:Changed(7), settings seen seal=false".to_string()));
     assert!(!log.iter().any(|line| line.contains("Mem")));
     let ids = asked(&effects);
     assert_eq!(ids.len(), 1);
@@ -716,8 +716,8 @@ fn the_settings_owner_reads_the_settings_as_they_were_and_the_others_as_they_are
     let mut runtime = started(Device::new());
     send(&mut runtime, Addr::App(Msg::Fan));
     let log = take_log();
-    assert!(log.contains(&"settings:Given, settings seen seal=false".to_string()));
-    assert!(log.contains(&"app:Changed(7), settings seen seal=true".to_string()));
+    assert!(log.contains(&"settings:Given, settings seen seal=true".to_string()));
+    assert!(log.contains(&"app:Changed(7), settings seen seal=false".to_string()));
 }
 
 /// Invariant: Another top state reads the session the session owner holds, and the owner's own slot of the view is the empty reader.
@@ -1277,8 +1277,8 @@ fn a_lock_runs_its_order_and_the_process_ends_with_the_lock_after_the_keep() {
     let effects = send(&mut runtime, Addr::App(Msg::Lock(lock)));
     let log = take_log();
     let at = |what: &str| log.iter().position(|line| line == what);
-    assert!(at("session:hide") < at("vaults:Given, settings seen seal=false"));
-    assert!(at("vaults:Given, settings seen seal=false") < at("settings:carry"));
+    assert!(at("session:hide") < at("vaults:Given, settings seen seal=true"));
+    assert!(at("vaults:Given, settings seen seal=true") < at("settings:carry"));
     assert!(at("app:carry") < at("settings:at_lock"));
     assert_eq!(at("outside:carry"), None);
     assert_eq!(runtime.phase(), Phase::Locking);
