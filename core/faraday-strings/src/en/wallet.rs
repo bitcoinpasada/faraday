@@ -22,6 +22,8 @@ macro_rules! words_wallet {
     wallet_not_a_valid: "Not a valid seed: {}",
     /// Text in `text`. `{}`: `fp`.
     wallet_is_already_loaded: "{} is already loaded",
+    /// A key or wallet refused while an empty session moves to another network (03 §7.4).
+    wallet_moving: "Not added yet: the network is changing",
     /// Text in `text`. `{}`: `got`, `wanted`.
     wallet_these_words_give: "These words give {}, not {}",
     /// Text in `text`. `{}`: `got`, `wallet`.

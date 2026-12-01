@@ -358,8 +358,8 @@ macro_rules! words_keygen {
     keygen_show_words: "Show words",
     /// Text in `words`.
     keygen_i_wrote_them: "I wrote them down",
-    /// Line in `quiz`.
-    keygen_show_the_words_first: "Show the words first",
+    /// Line in `quiz`: Lock in refused while a passphrase typed with hardware keys has not been shown.
+    keygen_show_the_passphrase_first: "Show the passphrase first",
     /// Label in `quiz`.
     keygen_fingerprint: "Fingerprint",
     /// Text in `quiz`. `{}`: `k.shares.len()`.

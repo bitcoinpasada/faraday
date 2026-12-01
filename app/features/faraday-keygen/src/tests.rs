@@ -67,8 +67,8 @@ fn locked(kg: &mut KeyGen) {
     let _ = StepFlow::own(kg, flows_own(msg), &v.ctx());
 }
 
-/// Invariant: Next on Start is refused until a choice is made, only the ways of making words and codex32 shares are offered on a flow of its own, and a choice moves on by itself: words to Length, codex32 shares to the codex32 flow.
-/// Regression: SLIP-39 making or a typed form is chosen on a flow that does not offer it, or Next on Start moves on with nothing chosen.
+/// Invariant: Next on Start is refused until a choice is made, only the ways of making words and codex32 shares are offered on a flow of its own, and a choice moves on by itself: words to Length, codex32 shares to the codex32 flow, which answers nothing here so Length stays shut.
+/// Regression: Next on Start moves on with nothing chosen, or choosing codex32 shares leaves a flow whose Length opens and makes words under a codex32 answer.
 /// Owner: app
 #[test]
 fn start_offers_only_what_is_made_here_and_moves_on_with_a_choice() {
@@ -79,6 +79,25 @@ fn start_offers_only_what_is_made_here_and_moves_on_with_a_choice() {
         Err(Refusal::NoStart)
     ));
     assert_eq!(kg.starts(), vec![STARTS[0], STARTS[1]]);
+    let outs = press(&mut kg, Press::Start(place(Start::Make(Form::Codex32)))).outs;
+    assert!(matches!(outs.as_slice(), [Out::Codex32]));
+    assert!(!StepFlow::open(&mut kg, Step::Length));
+    assert!(StepFlow::answer(&kg, Step::Start).is_none());
+    let _ = press(&mut kg, Press::Start(place(Start::Make(Form::Words))));
+    assert_eq!(kg.at, Step::Length);
+    assert!(matches!(
+        StepFlow::answer(&kg, Step::Start),
+        Some(Choice::Start(0))
+    ));
+}
+
+/// Invariant: Messages the cards never draw are refused if a replay carries them: a Start choice the flow does not offer (SLIP-39 making, a typed form, Scan), a word count not on offer, and an entry on a step that takes none.
+/// Regression: A replayed SLIP-39 or typed Start choice moves the flow on, or an entry on the Words step changes the key's entries.
+/// Owner: app
+#[test]
+fn a_replayed_message_the_cards_never_offer_is_refused() {
+    let v = view();
+    let mut kg = KeyGen::new(false);
     for held in [
         Start::Make(Form::Slip39),
         Start::Type(Form::Words),
@@ -93,14 +112,17 @@ fn start_offers_only_what_is_made_here_and_moves_on_with_a_choice() {
         let _ = StepFlow::own(&mut kg, own, &v.ctx());
         assert_eq!((kg.at, kg.start), (before, None));
     }
-    let outs = press(&mut kg, Press::Start(place(Start::Make(Form::Codex32)))).outs;
-    assert!(matches!(outs.as_slice(), [Out::Codex32]));
     let _ = press(&mut kg, Press::Start(place(Start::Make(Form::Words))));
-    assert_eq!(kg.at, Step::Length);
-    assert!(matches!(
-        StepFlow::answer(&kg, Step::Start),
-        Some(Choice::Start(0))
-    ));
+    let _ = making(&mut kg, Making::Words(13));
+    assert_eq!((kg.at, kg.making().words()), (Step::Length, 12));
+    let mut locked_in = entered(false);
+    locked(&mut locked_in);
+    let before = locked_in.making().progress();
+    let _ = making(&mut locked_in, Making::Flip(true));
+    assert_eq!(
+        (locked_in.at, locked_in.making().progress()),
+        (Step::Words, before)
+    );
 }
 
 /// Invariant: A press on a word count moves on, the chosen one again too; a different count made later clears the entries and what follows but keeps the Source answer; a count not on offer is no choice.
@@ -111,8 +133,6 @@ fn a_new_length_keeps_the_source_and_clears_the_rest() {
     let mut kg = entered(false);
     assert!(kg.making().made());
     assert!(StepFlow::open(&mut kg, Step::Length));
-    let _ = making(&mut kg, Making::Words(13));
-    assert_eq!((kg.at, kg.making().words()), (Step::Length, 12));
     let _ = making(&mut kg, Making::Words(24));
     assert_eq!((kg.at, kg.making().words()), (Step::Source, 24));
     assert!(kg.passed.source, "the Source answer stands");
@@ -148,8 +168,8 @@ fn entries_must_be_in_before_the_words_and_steps_open_in_order() {
     assert!(!StepFlow::open(&mut kg, Step::Key));
 }
 
-/// Invariant: Lock in is refused on the Key card while the self-test has not passed, while the passphrase pair differs and while a passphrase typed by hardware has not been shown once; with none of these it sends the key and its answer moves the flow to Words.
-/// Regression: Lock in adds a key with a passphrase typed wrongly twice, or before the self-test.
+/// Invariant: Lock in is refused on the Key card while the self-test has not passed, in Practice and while the passphrase pair differs; with none of these it sends the key and its answer moves the flow to Words.
+/// Regression: Lock in adds a key with a passphrase typed wrongly twice, before the self-test, or in Practice where it cannot finish.
 /// Owner: app
 #[test]
 fn lock_in_is_refused_until_the_gate_is_met_and_then_adds_the_key() {
@@ -160,7 +180,12 @@ fn lock_in_is_refused_until_the_gate_is_met_and_then_adds_the_key() {
     let early = TestView::device();
     assert!(matches!(
         StepFlow::refuses(&kg, &lock, &early.ctx().view),
-        Some(Refusal::Lock(LockRefusal::MayNotLoad))
+        Some(Refusal::Lock(LockRefusal::SelfTest))
+    ));
+    let practice = TestView::demo().with_selftest_passed();
+    assert!(matches!(
+        StepFlow::refuses(&kg, &lock, &practice.ctx().view),
+        Some(Refusal::Lock(LockRefusal::Practice))
     ));
     let key = |kg: &mut KeyGen, c: char, by: By| {
         let msg = MakingMsg::Pass(PassMsg::Key(Key::Char(c), by));
@@ -233,8 +258,8 @@ fn a_refused_key_stays_unlocked_and_is_sent_once() {
     assert_eq!(retry.changes.len(), 1);
 }
 
-/// Invariant: After Lock in Back stops at Key and no step up to Key opens; the entries and options take no press; the words and the quiz do, and the quiz begins from the session's randomness once.
-/// Regression: Back after Lock in reopens the entries and a roll changes the words of a key already added.
+/// Invariant: After Lock in Back stops at Key and no step up to Key opens; Next on Words begins the quiz from the session's randomness, once: coming back to Words and on again asks nothing.
+/// Regression: Back after Lock in reopens the entries, or the quiz is begun again and its progress lost.
 /// Owner: app
 #[test]
 fn after_lock_in_the_flow_walks_on_to_the_quiz_and_not_back() {
@@ -251,9 +276,6 @@ fn after_lock_in_the_flow_walks_on_to_the_quiz_and_not_back() {
     ] {
         assert!(!StepFlow::open(&mut kg, s), "{s:?}");
     }
-    let before = kg.making().progress();
-    let _ = making(&mut kg, Making::Flip(true));
-    assert_eq!(kg.making().progress(), before);
     let draw = seen(StepFlow::forward(&mut kg, &v.ctx()).expect("Words"));
     assert_eq!((kg.at, draw.changes.len()), (Step::Quiz, 1));
     let msg = done(
@@ -262,6 +284,10 @@ fn after_lock_in_the_flow_walks_on_to_the_quiz_and_not_back() {
     );
     let _ = StepFlow::own(&mut kg, flows_own(msg), &v.ctx());
     assert!(kg.making().quiz().is_some());
+    assert_eq!(StepFlow::back(&mut kg), Back::Stepped);
+    assert_eq!(kg.at, Step::Words);
+    let again = seen(StepFlow::forward(&mut kg, &v.ctx()).expect("Quiz"));
+    assert_eq!((kg.at, again.changes.len()), (Step::Quiz, 0));
     // The quiz is not done until every word is answered or skipped twice.
     assert!(matches!(
         StepFlow::forward(&mut kg, &v.ctx()),
@@ -277,8 +303,8 @@ fn after_lock_in_the_flow_walks_on_to_the_quiz_and_not_back() {
     assert_eq!(StepFlow::back(&mut kg), Back::Stepped);
 }
 
-/// Invariant: Show on the words asks the device check first and shows them only when it answers for that gate, on the Key and Words steps; an answer unasked, or after the step moved, shows nothing.
-/// Regression: The words show at the press, before the device check cleared it.
+/// Invariant: Show on the words asks the device check first and shows them only when it answers for that gate, on the Key and Words steps; an answer unasked shows nothing; a press the check dropped without an answer (the Devices sheet's Cancel) asks again.
+/// Regression: The words show at the press, before the device check cleared it, or Show stays dead after a check that was cancelled.
 /// Owner: app
 #[test]
 fn the_words_show_only_after_the_device_check_clears_the_press() {
@@ -289,6 +315,9 @@ fn the_words_show_only_after_the_device_check_clears_the_press() {
         _ => panic!("one reveal asked"),
     };
     assert!(!kg.making().shown());
+    // The check was cancelled without an answer: the next press asks again.
+    let again = making(&mut kg, Making::Show);
+    assert!(matches!(again.outs.as_slice(), [Out::Reveal(g)] if *g == gate));
     // Nothing asked: a stray answer shows nothing.
     let mut fresh = entered(false);
     let _ = StepFlow::own(&mut fresh, Own::Cleared(gate), &view().ctx());
@@ -339,4 +368,76 @@ fn cancel_and_leaving_drop_what_was_entered() {
     let _ = StepFlow::own(&mut waiting, Own::from(Press::Lock), &v.ctx());
     let _ = StepFlow::notice(&mut waiting, &Notice::Left, &v.ctx());
     assert!(waiting.making().made() && waiting.adding());
+}
+
+/// Invariant: A refusal of the session that is not about the key's own words is worded: the session moving to another network shows its own line, none is an empty heading.
+/// Regression: A refusal the card has no arm for is drawn as an empty line and nothing says why the key was not added.
+/// Owner: app
+#[test]
+fn a_session_refusal_while_moving_is_worded() {
+    let mut kg = entered(false);
+    let v = view();
+    let first = seen(StepFlow::own(&mut kg, Own::from(Press::Lock), &v.ctx()));
+    let change = first.changes.into_iter().next().expect("AddKey");
+    let msg = done(
+        change,
+        Answer::Session(Done::AddKey(Err(KeyRefusal::Moving))),
+    );
+    let _ = StepFlow::own(&mut kg, flows_own(msg), &v.ctx());
+    let why = kg.failed.as_ref().expect("a reason is kept");
+    assert!(!why.words(&faraday_strings::EN).is_empty());
+    assert!(!kg.locked() && kg.at == Step::Key);
+}
+
+/// Invariant: When the session has no randomness for the quiz's order the flow stays on Words with the note, no quiz begins, and Next asks again.
+/// Regression: The quiz begins in one fixed order when the session's seed is not ready.
+/// Owner: app
+#[test]
+fn a_quiz_without_randomness_waits_on_words() {
+    let v = view();
+    let mut kg = entered(false);
+    locked(&mut kg);
+    let draw = seen(StepFlow::forward(&mut kg, &v.ctx()).expect("Words"));
+    let msg = done(
+        draw.changes.into_iter().next().expect("Draw"),
+        Answer::Session(Done::Draw(Err(
+            faraday_kernel::session::NoRandomness::System,
+        ))),
+    );
+    let _ = StepFlow::own(&mut kg, flows_own(msg), &v.ctx());
+    assert!(kg.making().quiz().is_none());
+    assert_eq!(kg.at, Step::Words);
+    assert!(kg.making().note().is_some());
+    let retry = seen(StepFlow::forward(&mut kg, &v.ctx()).expect("Words"));
+    assert_eq!((kg.at, retry.changes.len()), (Step::Quiz, 1));
+}
+
+/// Invariant: A stick arriving empties the passphrase pair typed on the Key card.
+/// Regression: A passphrase typed before a stick was put in is kept and added with the key.
+/// Owner: app
+#[test]
+fn a_stick_arriving_empties_the_passphrase() {
+    let mut kg = entered(true);
+    let v = view();
+    let _ = StepFlow::own(
+        &mut kg,
+        Own::Making(MakingMsg::Pass(PassMsg::Key(Key::Char('p'), By::Screen))),
+        &v.ctx(),
+    );
+    assert!(!kg.making().pass().is_empty());
+    let stick = view().with_sticks(vec![faraday_port::storage::StickInfo {
+        id: faraday_port::storage::StickId(faraday_text::Text::of("s")),
+        label: faraday_text::Text::of("s"),
+        boot: false,
+        serial: None,
+        files: Vec::new(),
+        vaults: Vec::new(),
+        make: Default::default(),
+    }]);
+    let _ = StepFlow::notice(
+        &mut kg,
+        &Notice::Facts(faraday_kernel::FactsChanged::Sticks),
+        &stick.ctx(),
+    );
+    assert!(kg.making().pass().is_empty());
 }

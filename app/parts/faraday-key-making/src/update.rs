@@ -142,8 +142,9 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
         }
         Msg::Drawn(Err(_)) => state.device_refused(),
         Msg::QuizSeed(Ok(bytes)) => state.begin_quiz(bytes.expose()),
-        // Without randomness the quiz begins in the order the words came: asked all the same.
-        Msg::QuizSeed(Err(_)) => state.begin_quiz(&[]),
+        // Without randomness no quiz begins, never one in a fixed order (`main` 311d293ea): the
+        // owner stays on the words and the note says why.
+        Msg::QuizSeed(Err(_)) => state.quiz_unseeded(),
     }
     Effects::none()
 }

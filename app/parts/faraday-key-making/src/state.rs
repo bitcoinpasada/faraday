@@ -282,16 +282,13 @@ impl State {
 
     /// Chooses an option, forgetting what was entered.
     pub fn choose(&mut self, way: Way) {
-        if self.locked {
-            return;
-        }
         self.way = way;
         self.clear_entries();
     }
 
     /// Chooses the word count, forgetting what was entered. A count not on offer is left out.
     pub fn set_words(&mut self, words: usize) {
-        if self.locked || !COUNTS.iter().any(|&c| usize::from(c) == words) || words == self.words {
+        if !COUNTS.iter().any(|&c| usize::from(c) == words) || words == self.words {
             return;
         }
         self.words = words;
@@ -326,9 +323,6 @@ impl State {
 
     /// Forgets the entries of the source being entered.
     pub fn clear_active(&mut self) {
-        if self.locked {
-            return;
-        }
         self.forget_made();
         match self.source() {
             Source::Dice if self.by_die() => self.coins.clear(),
@@ -348,9 +342,6 @@ impl State {
 
     /// Takes back the last entry.
     pub fn undo(&mut self) {
-        if self.locked {
-            return;
-        }
         if self.rank.take().is_some() {
             return;
         }
@@ -602,6 +593,12 @@ impl State {
         };
         self.quiz = Some(Quiz::new(m.indices(), m.language(), Quiz::seed(fresh)));
         self.skip_ask = false;
+        self.note = None;
+    }
+
+    /// The session had no randomness for the quiz's order: no quiz begins, and the note says so.
+    pub fn quiz_unseeded(&mut self) {
+        self.note = Some(Note::NoRandomness);
     }
 
     /// Checks a choice of the quiz.

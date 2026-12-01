@@ -1,7 +1,7 @@
 use faraday_kernel::session::Hold;
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Gate, KeyId, Loss, Notice,
-    Public, StepFlow, Steps, View, Width,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, Gate, KeyId,
+    Loss, Notice, Public, StepFlow, Steps, View, Width,
 };
 use faraday_key_making::{COUNTS, LockRefusal, Press as Making};
 
@@ -117,7 +117,9 @@ impl KeyGen {
         if let M::Press(Making::Show) = &msg
             && !self.making.shown()
         {
-            if !self.making.made() || self.revealing {
+            // A press asks again while one waits, replacing it: the Devices sheet's Cancel drops
+            // a request without an answer (06 §7).
+            if !self.making.made() {
                 return FlowFx::<KeyGen>::none();
             }
             self.revealing = true;
@@ -128,6 +130,7 @@ impl KeyGen {
             M::Press(Making::Words(n)) if COUNTS.contains(n) => Some(*n),
             _ => None,
         };
+        let seeding = matches!(&msg, M::QuizSeed(_));
         let finishing = matches!(&msg, M::Press(Making::Finish));
         let source = matches!(&msg, M::Press(Making::Way(_)));
         let fx = faraday_key_making::update(&mut self.making, msg, cx)
@@ -140,6 +143,11 @@ impl KeyGen {
             }
             self.passed.length = true;
             self.at = Step::Source;
+        }
+        if seeding && self.making.quiz().is_none() && self.at == Step::Quiz {
+            // No randomness for the order: no quiz begins; Next on Words asks again.
+            self.passed.words = false;
+            self.at = Step::Words;
         }
         if source {
             self.passed.source = false;
@@ -314,7 +322,10 @@ impl StepFlow for KeyGen {
                     return FlowFx::<KeyGen>::none();
                 }
                 // A choice moves on, and so does a press on the one already chosen (F103).
-                self.start = Some(start);
+                // Codex32 leaves for its own flow and answers nothing here: Length stays shut.
+                if start != Start::Make(faraday_forms::Form::Codex32) {
+                    self.start = Some(start);
+                }
                 self.start_next(start)
             }
             Own::Press(Press::Others) => {
@@ -349,8 +360,18 @@ impl StepFlow for KeyGen {
         }
     }
 
-    fn notice(&mut self, n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<KeyGen> {
+    fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<KeyGen> {
         match n {
+            // A stick arriving empties the passphrase pair (`main`'s `pass_field::stick_arrived`).
+            Notice::Facts(FactsChanged::Sticks)
+                if cx.view.facts.sticks.attached || !cx.view.facts.sticks.listed.is_empty() =>
+            {
+                let _ = faraday_pass_field::update(
+                    self.making.pass_mut(),
+                    faraday_pass_field::Msg::Clear,
+                    cx,
+                );
+            }
             // The screen is left: what only it needed goes, the words and entries too, unless
             // the session's answer to the key is still awaited.
             Notice::Left if !self.adding => *self = KeyGen::new(false),

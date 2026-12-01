@@ -2,6 +2,7 @@
 //! that adds them (`main`'s `keygen_lock`, `faraday/faraday-core/src/keygen/mod.rs:2016`).
 
 use faraday_kernel::Public;
+use faraday_kernel::SelfTest;
 use faraday_kernel::View;
 use faraday_kernel::session::{AddKey, KeyInput};
 
@@ -15,8 +16,13 @@ pub enum LockRefusal {
     NotMade,
     /// The key is added already.
     Locked,
-    /// The self-test has not passed, or a stick is in the way (`Facts::may_load_keys`).
-    MayNotLoad,
+    /// The self-test has not passed (`Facts::may_load_keys`).
+    SelfTest,
+    /// A stick is in the way: keys load with none (`docs/SECURITY-MODEL.md`).
+    Stick,
+    /// Practice makes no key a person could take away (`main`'s `demo_refuses(KLock)`); the
+    /// samples that stand in for a made key are open work, so every Lock in is refused there.
+    Practice,
     /// The passphrase and the one typed again differ.
     PassphrasesDiffer,
     /// A passphrase typed with hardware keys waits for the eye to show it once.
@@ -31,9 +37,15 @@ pub fn lock_refusal(state: &State, view: &View<'_>) -> Option<LockRefusal> {
     if !state.made() {
         return Some(LockRefusal::NotMade);
     }
+    if view.mode.practice {
+        return Some(LockRefusal::Practice);
+    }
     // No key is accepted before the self-test has passed, nor with a stick in the way.
-    if !view.facts.may_load_keys() {
-        return Some(LockRefusal::MayNotLoad);
+    if !matches!(view.facts.selftest, SelfTest::Passed) {
+        return Some(LockRefusal::SelfTest);
+    }
+    if view.facts.sticks.attached || !view.facts.sticks.listed.is_empty() {
+        return Some(LockRefusal::Stick);
     }
     if state.asks_passphrase() {
         let pass = state.pass();

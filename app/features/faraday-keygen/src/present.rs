@@ -33,12 +33,17 @@ impl Worded for Refusal {
                 s.keygen_entry_count,
                 &[&Text::num(*have as u64), &Text::num(*need as u64)],
             )),
+            Refusal::Lock(LockRefusal::Stick) => {
+                Line::Filled(Text::fill(s.stick_keys_keys_load, &[s.medium_stick_inline]))
+            }
             Refusal::Lock(why) => Line::Fixed(match why {
                 LockRefusal::NotMade => s.keygen_not_made_yet,
-                LockRefusal::Locked => s.keygen_not_yet,
-                LockRefusal::MayNotLoad => s.keygen_not_yet,
+                LockRefusal::Locked | LockRefusal::SelfTest | LockRefusal::Stick => {
+                    s.keygen_not_yet
+                }
+                LockRefusal::Practice => s.practice_refused,
                 LockRefusal::PassphrasesDiffer => s.pass_pair_differ,
-                LockRefusal::EyeWaits => s.keygen_show_the_words_first,
+                LockRefusal::EyeWaits => s.keygen_show_the_passphrase_first,
             }),
             Refusal::QuizOpen => Line::Fixed(s.keygen_quiz_skip_warning),
         }
@@ -48,7 +53,7 @@ impl Worded for Refusal {
 impl Refused for Refusal {}
 
 impl Why {
-    fn words(&self, s: &'static Strings) -> Text {
+    pub(crate) fn words(&self, s: &'static Strings) -> Text {
         match self {
             Why::Stick => Text::fill(s.stick_keys_keys_load, &[s.medium_stick_inline]),
             Why::Duplicate(fp) => Text::fill(s.wallet_is_already_loaded, &[&fp_text(*fp)]),
@@ -61,7 +66,8 @@ impl Why {
                     faraday_strings::network_name(*b),
                 ],
             ),
-            Why::Other => Text::new(),
+            Why::Moving => Text::of(s.wallet_moving),
+            Why::Wallet(t) => t.clone(),
         }
     }
 }
@@ -340,6 +346,9 @@ impl KeyGen {
 
     fn words_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
         let mut blocks = self.words_blocks();
+        if let Some(note) = self.making.note() {
+            blocks.push(Block::Heading(Shown::made(note_line(s, note))));
+        }
         blocks.push(self.show_button(view, s));
         blocks
     }

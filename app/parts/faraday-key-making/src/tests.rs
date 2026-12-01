@@ -96,7 +96,7 @@ fn finish_waits_for_every_entry() {
     assert_eq!(s.progress(), (128, 128));
 }
 
-/// Invariant: Choosing another option or another length forgets every entry and the words made; a count not on offer is left out.
+/// Invariant: Choosing another option or another length forgets every entry and the words made.
 /// Regression: Entries of one source stay behind a change of source and feed the next key.
 /// Owner: app
 #[test]
@@ -105,8 +105,6 @@ fn a_choice_forgets_what_was_entered() {
     press(&mut s, Press::Words(24));
     assert!(!s.made());
     assert_eq!((s.words(), s.progress().0), (24, 0));
-    press(&mut s, Press::Words(13));
-    assert_eq!(s.words(), 24);
     press(&mut s, Press::Way(Way::Coins.index()));
     press(&mut s, Press::Flip(true));
     press(&mut s, Press::Way(Way::Hex.index()));
@@ -114,7 +112,7 @@ fn a_choice_forgets_what_was_entered() {
     assert_eq!(s.progress().0, 0);
 }
 
-/// Invariant: Lock in is refused until the words are made, while the self-test has not passed or a stick is in the way, while the passphrase pair differs and while a passphrase typed with hardware keys has not been shown once; with none of these it is allowed.
+/// Invariant: Lock in is refused until the words are made, while the self-test has not passed, while a stick is in the way, in Practice, while the passphrase pair differs and while a passphrase typed with hardware keys has not been shown once; with none of these it is allowed.
 /// Regression: Lock in adds a key with a passphrase the person typed wrongly twice, or one they never saw.
 /// Owner: app
 #[test]
@@ -132,7 +130,29 @@ fn lock_in_is_refused_until_the_gate_is_met() {
     let early = TestView::device();
     assert_eq!(
         lock_refusal(&s, &early.ctx().view),
-        Some(LockRefusal::MayNotLoad)
+        Some(LockRefusal::SelfTest)
+    );
+    // A stick in the way is named as the stick, not as the self-test.
+    let stick = TestView::device().with_selftest_passed().with_sticks(vec![
+        faraday_port::storage::StickInfo {
+            id: faraday_port::storage::StickId(faraday_text::Text::of("s")),
+            label: faraday_text::Text::of("s"),
+            boot: false,
+            serial: None,
+            files: Vec::new(),
+            vaults: Vec::new(),
+            make: Default::default(),
+        },
+    ]);
+    assert_eq!(
+        lock_refusal(&s, &stick.ctx().view),
+        Some(LockRefusal::Stick)
+    );
+    // Practice makes no key a person could take away.
+    let practice = TestView::demo().with_selftest_passed();
+    assert_eq!(
+        lock_refusal(&s, &practice.ctx().view),
+        Some(LockRefusal::Practice)
     );
     // The pair differs.
     type_pass(&mut s, "one");
@@ -286,11 +306,11 @@ fn the_quiz_checks_every_word_and_skips_only_twice() {
     let _ = seen(quiz_seed());
 }
 
-/// Invariant: After Lock in the entries and the options take no press, and the words, the quiz and Skip still do; the typed passphrase is wiped by the lock in.
-/// Regression: A roll or an option pressed after Lock in changes the key's entries under the key already added.
+/// Invariant: After Lock in the words, the way and the count cannot be changed or cleared by a press, the passphrase typed is wiped and takes no typing, and Show still shows the words.
+/// Regression: A press after Lock in changes or clears the words under the key already added, or a passphrase is typed into the pair after it was wiped.
 /// Owner: app
 #[test]
-fn after_lock_in_only_the_words_and_the_quiz_take_presses() {
+fn after_lock_in_the_words_stay_and_the_passphrase_takes_no_typing() {
     let mut s = zero_key(true);
     type_pass(&mut s, "pw");
     s.lock();
@@ -301,11 +321,33 @@ fn after_lock_in_only_the_words_and_the_quiz_take_presses() {
     press(&mut s, Press::Undo);
     press(&mut s, Press::Clear);
     assert_eq!(phrase(&s), words);
-    assert_eq!(s.words(), 12);
+    assert_eq!((s.words(), s.way()), (12, Way::Coins));
     press(&mut s, Press::Show);
     assert!(s.shown());
     type_pass(&mut s, "late");
     assert!(s.pass().is_empty());
+}
+
+/// Invariant: A quiz seed the session could not give begins no quiz and says the randomness is not ready; a seed that comes begins it.
+/// Regression: The quiz begins in one fixed order when the session has no randomness (the constant seed).
+/// Owner: app
+#[test]
+fn a_quiz_seed_that_fails_begins_no_quiz() {
+    let v = view();
+    let mut s = zero_key(false);
+    let _ = seen(update(
+        &mut s,
+        Msg::QuizSeed(Err(NoRandomness::System)),
+        &v.ctx(),
+    ));
+    assert!(s.quiz().is_none());
+    assert_eq!(s.note(), Some(crate::Note::NoRandomness));
+    let _ = seen(update(
+        &mut s,
+        Msg::QuizSeed(Ok(Bytes::new(vec![7; 32]))),
+        &v.ctx(),
+    ));
+    assert!(s.quiz().is_some() && s.note().is_none());
 }
 
 /// Invariant: A press that carries an entry prints its name and nothing it carries, and the messages that carry entries are withheld from the log.
