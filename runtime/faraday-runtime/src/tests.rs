@@ -331,6 +331,7 @@ impl<P: Place> Feature for Probe<P> {
                             kind: 0,
                             fields: Vec::new(),
                         },
+                        also: false,
                     },
                     1_u32,
                     |what, done| Msg::Served(what, format!("{done:?}")),
