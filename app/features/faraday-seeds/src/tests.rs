@@ -1417,3 +1417,20 @@ fn a_late_sweep_scan_answer_is_dropped() {
     let fx = code(&mut state, &view, &wif(2, NetworkKind::Main));
     assert!(fx.notes.is_empty() && fx.outs.is_empty());
 }
+
+/// Invariant: Practice takes no private key from Home's Scan either: a WIF scanned there opens no sheet and is named as refused.
+/// Regression: Home's Scan opened the Sweep sheet on a key in Practice, an online computer.
+/// Owner: app
+#[test]
+fn practice_takes_no_scanned_private_key() {
+    let demo = TestView::demo();
+    let mut state = State::new();
+    let cx = demo.ctx();
+    let fx = seen(Seeds::update(
+        &mut state,
+        Msg::Code(Scanned::Home, Bytes::new(wif(1, NetworkKind::Main).into_bytes())),
+        &cx,
+    ));
+    assert_eq!(fx.notes.len(), 1);
+    assert!(state.sweep().sheet().is_none());
+}
