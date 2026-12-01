@@ -1283,7 +1283,9 @@ mod tests {
         stick.order(Order::WatchDevices(false));
         put("1-4", "idVendor", "046d");
         put("1-4", "idProduct", "c52b");
-        for _ in 0..20 {
+        // Past two looks of the watch: a watch still on would have told the new device.
+        let from = Instant::now();
+        while from.elapsed() < crate::devices_watch::EVERY * 2 {
             while let Some(event) = stick.poll() {
                 assert!(!matches!(event, Event::Devices(DevicesFact::Usb(_))));
             }

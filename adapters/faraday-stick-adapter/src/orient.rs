@@ -194,10 +194,31 @@ pub fn edid_dpi(size: Option<edid::Size>, fb: (u16, u16)) -> Option<u16> {
 /// parameters, instead. Empty when no connector is connected or none
 /// holds an EDID, as on every image without DRM.
 pub fn drm_edid(root: &Path) -> Vec<u8> {
-    drm_edid_read(root).unwrap_or_default()
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return Vec::new();
+    };
+    // card0-HDMI-A-1 and the like: a connector, not the card itself.
+    let mut connectors: Vec<_> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("card") && n.contains('-'))
+        })
+        .collect();
+    connectors.sort();
+    connectors
+        .into_iter()
+        .filter(|c| {
+            std::fs::read_to_string(c.join("status")).is_ok_and(|s| s.trim() == "connected")
+        })
+        .filter_map(|c| std::fs::read(c.join("edid")).ok())
+        .find(|e| !e.is_empty())
+        .unwrap_or_default()
 }
 
-/// [`drm_edid`], but `None` when the look itself failed: the directory cannot be listed, or a
+/// [`drm_edid`] for the watch, but `None` when the look itself failed: the directory cannot be listed, or a
 /// connector's status or a connected connector's EDID cannot be read. The device check's
 /// screen watch takes that as "not seen", never as "no screen" (06 section 7).
 pub fn drm_edid_read(root: &Path) -> Option<Vec<u8>> {

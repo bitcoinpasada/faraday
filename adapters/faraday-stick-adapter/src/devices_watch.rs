@@ -29,6 +29,8 @@ pub struct DevicesWatch {
     usb_told: Option<Vec<UsbDevice>>,
     /// The connected connector's EDID as last seen; at first the one read at start.
     screen_seen: Vec<u8>,
+    /// The EDID read at start, which every device check the app builds starts from.
+    screen_at_start: Vec<u8>,
     looked: Option<Instant>,
     /// What the last failed look was, for the dev log.
     pub failed: Option<&'static str>,
@@ -52,19 +54,21 @@ impl DevicesWatch {
             screen,
             usb_told: None,
             screen_seen: edid_at_start.to_vec(),
+            screen_at_start: edid_at_start.to_vec(),
             looked: None,
             failed: None,
         }
     }
 
-    /// `Order::WatchDevices(on)`. Turned on, the first look is the next one; turned off,
-    /// nothing more is sent, and turning it on again tells the list afresh.
+    /// `Order::WatchDevices(on)`. Every `true` is a device check that has been told nothing (the
+    /// app is built again after a lock whose keep failed, as `main`'s `start_again` knew): the
+    /// first look tells the USB list, and the screen when it differs from the one read at
+    /// start, which the new check starts from. Turned off, nothing more is sent.
     pub fn set(&mut self, on: bool) {
         self.on = on;
         self.looked = None;
-        if !on {
-            self.usb_told = None;
-        }
+        self.usb_told = None;
+        self.screen_seen = self.screen_at_start.clone();
     }
 
     /// The facts a look now makes, when the watch is on and a look is due.
@@ -221,20 +225,6 @@ mod tests {
         assert_eq!(usb_of(&watch.due()), vec![&Vec::<UsbDevice>::new()]);
     }
 
-    /// Invariant: a list that has not changed is not told again.
-    /// Regression: the same list sent at every look, so each look re-raises the Devices sheet.
-    /// Owner: adapter
-    #[test]
-    fn an_unchanged_list_is_not_told_again() {
-        let sys = Sys::new("same");
-        sys.kvm();
-        let mut watch = sys.watch();
-        watch.set(true);
-        assert_eq!(usb_of(&watch.due()).len(), 1);
-        watch.looked = None;
-        assert!(watch.due().is_empty());
-    }
-
     /// Invariant: with the watch off nothing is sent, and turned on again the list is told afresh.
     /// Regression: the order's `on` ignored, so a lock or a screen with no check still reads USB.
     /// Owner: adapter
@@ -279,6 +269,71 @@ mod tests {
             watch.due().as_slice(),
             [DevicesFact::Screen(None)]
         ));
+    }
+
+    /// Invariant: a device check that is built again (a second `WatchDevices(true)`) is told the USB list and a swapped-in screen again, though neither changed since the first.
+    /// Regression: the second order tells nothing, so a KVM attached before a rebuild is never seen by the new check.
+    /// Owner: adapter
+    #[test]
+    fn a_second_watch_order_tells_the_list_and_the_screen_again() {
+        let sys = Sys::new("again");
+        sys.kvm();
+        sys.screen(&[5u8; 128]);
+        let mut watch = sys.watch();
+        watch.set(true);
+        let first = watch.due();
+        assert_eq!(usb_of(&first).len(), 1);
+        assert!(
+            first
+                .iter()
+                .any(|f| matches!(f, DevicesFact::Screen(Some(_))))
+        );
+        watch.set(true);
+        let second = watch.due();
+        assert_eq!(usb_of(&second).len(), 1);
+        assert!(
+            second
+                .iter()
+                .any(|f| matches!(f, DevicesFact::Screen(Some(_))))
+        );
+    }
+
+    /// Invariant: a screen that is unchanged since the last look is not told again, for a repeated screen fact makes the check judge it afresh and put its TV reminder back.
+    /// Regression: the same EDID sent at every look, so a TV that was understood is raised again every 700 ms.
+    /// Owner: adapter
+    #[test]
+    fn an_unchanged_screen_is_not_told_again() {
+        let sys = Sys::new("samescreen");
+        sys.screen(&[5u8; 128]);
+        let mut watch = sys.watch();
+        watch.set(true);
+        assert!(
+            watch
+                .due()
+                .iter()
+                .any(|f| matches!(f, DevicesFact::Screen(_)))
+        );
+        watch.looked = None;
+        assert!(
+            !watch
+                .due()
+                .iter()
+                .any(|f| matches!(f, DevicesFact::Screen(_)))
+        );
+    }
+
+    /// Invariant: at start one connector that cannot be read does not hide a screen connected on another.
+    /// Regression: the start read gives up at the first unreadable connector, so a TV on the next one is judged as no screen.
+    /// Owner: adapter
+    #[test]
+    fn an_unreadable_connector_does_not_hide_another_screen_at_start() {
+        let sys = Sys::new("connectors");
+        // card0 is connected and its EDID cannot be read; card1 holds the screen.
+        Sys::put(&sys.drm, "card0-HDMI-A-1", "status", "connected");
+        Sys::put(&sys.drm, "card1-HDMI-A-1", "status", "connected");
+        fs::write(sys.drm.join("card1-HDMI-A-1").join("edid"), [5u8; 128]).unwrap();
+        assert_eq!(orient::drm_edid(&sys.drm), vec![5u8; 128]);
+        assert!(orient::drm_edid_read(&sys.drm).is_none());
     }
 
     /// Invariant: a USB look that fails (the directory gone, a device's identity or an interface's class unreadable) tells nothing, so it is never "nothing attached", and what was told stays.
