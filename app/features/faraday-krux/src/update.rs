@@ -78,7 +78,13 @@ impl Krux {
     /// Whether `slot`'s field takes a message on the step open.
     fn takes(&self, slot: Slot) -> bool {
         match slot {
-            Slot::Read => self.at == Step::Read && self.read.as_ref().is_some_and(|r| r.stage() == crate::read::Stage::Ask),
+            Slot::Read => {
+                self.at == Step::Read
+                    && self
+                        .read
+                        .as_ref()
+                        .is_some_and(|r| r.stage() == crate::read::Stage::Ask)
+            }
             Slot::Text => self.at == Step::Contents,
             Slot::Make => self.at == Step::Make,
         }
@@ -90,9 +96,18 @@ impl Krux {
         }
         let fx = faraday_pass_field::update(self.pass_mut(slot), msg, cx);
         match slot {
-            Slot::Read => fx.lift(|m| FlowMsg::Own(Own::Pass(Slot::Read, m)), |never| match never {}),
-            Slot::Text => fx.lift(|m| FlowMsg::Own(Own::Pass(Slot::Text, m)), |never| match never {}),
-            Slot::Make => fx.lift(|m| FlowMsg::Own(Own::Pass(Slot::Make, m)), |never| match never {}),
+            Slot::Read => fx.lift(
+                |m| FlowMsg::Own(Own::Pass(Slot::Read, m)),
+                |never| match never {},
+            ),
+            Slot::Text => fx.lift(
+                |m| FlowMsg::Own(Own::Pass(Slot::Text, m)),
+                |never| match never {},
+            ),
+            Slot::Make => fx.lift(
+                |m| FlowMsg::Own(Own::Pass(Slot::Make, m)),
+                |never| match never {},
+            ),
         }
     }
 
@@ -146,7 +161,11 @@ impl Krux {
                 let stopped = self.read.as_mut().is_some_and(Read::stop);
                 if !stopped {
                     self.read = None;
-                    let _ = faraday_pass_field::update(&mut self.read_pass, faraday_pass_field::Msg::Clear, cx);
+                    let _ = faraday_pass_field::update(
+                        &mut self.read_pass,
+                        faraday_pass_field::Msg::Clear,
+                        cx,
+                    );
                 }
                 none
             }
@@ -178,7 +197,10 @@ impl Krux {
             }
             Press::Id(n) => {
                 if self.at == Step::Make
-                    && matches!(usize::from(n), faraday_keys::kef::DEFAULT_ID_LEN | faraday_keys::kef::LONG_ID_LEN)
+                    && matches!(
+                        usize::from(n),
+                        faraday_keys::kef::DEFAULT_ID_LEN | faraday_keys::kef::LONG_ID_LEN
+                    )
                 {
                     self.options.id = IdChoice::Random(usize::from(n));
                 }
@@ -359,7 +381,10 @@ impl StepFlow for Krux {
                 Some(Refusal::Options(Problem::Version))
             }
             Own::Press(Press::Id(n))
-                if !matches!(usize::from(*n), faraday_keys::kef::DEFAULT_ID_LEN | faraday_keys::kef::LONG_ID_LEN) =>
+                if !matches!(
+                    usize::from(*n),
+                    faraday_keys::kef::DEFAULT_ID_LEN | faraday_keys::kef::LONG_ID_LEN
+                ) =>
             {
                 Some(Refusal::Options(Problem::Id))
             }

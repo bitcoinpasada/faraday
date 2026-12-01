@@ -61,9 +61,15 @@ fn krux_s_own_code_is_read_and_its_entropy_is_a_seed() {
 #[test]
 fn a_count_above_what_krux_writes_needs_a_second_open() {
     let mut r = read(600_000);
-    assert_eq!(r.open(&faraday_text::secret::SecretText::new()), Go::Nothing);
+    assert_eq!(
+        r.open(&faraday_text::secret::SecretText::new()),
+        Go::Nothing
+    );
     assert_eq!(r.stage(), Stage::Ask);
-    assert!(matches!(r.open(&faraday_text::secret::SecretText::new()), Go::Open(_)));
+    assert!(matches!(
+        r.open(&faraday_text::secret::SecretText::new()),
+        Go::Open(_)
+    ));
 }
 
 /// Invariant: A stopped job's late answer is never applied, and a wrong passphrase form tries the next one.
@@ -127,7 +133,10 @@ fn fill(k: &mut Krux, v: &TestView, slot: Slot, text: &str) {
 /// The answer of Files to the one ask `fx` holds.
 fn answered(fx: Seen, bytes: Vec<u8>) -> Own {
     let change = fx.changes.into_iter().next().expect("a file is asked for");
-    match done(change, Answer::Session(Done::TakeFile(Ok(Bytes::new(bytes))))) {
+    match done(
+        change,
+        Answer::Session(Done::TakeFile(Ok(Bytes::new(bytes)))),
+    ) {
         FlowMsg::Own(own) => own,
         _ => panic!("an answer is the flow's own message"),
     }
@@ -230,13 +239,27 @@ fn next_is_refused_until_the_contents_and_the_passphrase_are_in_order() {
     let mut k = Krux::new();
     assert!(StepFlow::forward(&mut k, &v.ctx()).is_ok());
     assert_eq!(k.at, Step::Contents);
-    assert!(matches!(StepFlow::forward(&mut k, &v.ctx()), Err(Refusal::Empty)));
-    fill(&mut k, &v, Slot::Text, &"a".repeat(crate::update::TEXT_MAX + 1));
-    assert!(matches!(StepFlow::forward(&mut k, &v.ctx()), Err(Refusal::TooLong)));
+    assert!(matches!(
+        StepFlow::forward(&mut k, &v.ctx()),
+        Err(Refusal::Empty)
+    ));
+    fill(
+        &mut k,
+        &v,
+        Slot::Text,
+        &"a".repeat(crate::update::TEXT_MAX + 1),
+    );
+    assert!(matches!(
+        StepFlow::forward(&mut k, &v.ctx()),
+        Err(Refusal::TooLong)
+    ));
     fill(&mut k, &v, Slot::Text, "a text");
     assert!(StepFlow::forward(&mut k, &v.ctx()).is_ok());
     assert_eq!(k.at, Step::Make);
-    assert!(matches!(StepFlow::forward(&mut k, &v.ctx()), Err(Refusal::Passphrase)));
+    assert!(matches!(
+        StepFlow::forward(&mut k, &v.ctx()),
+        Err(Refusal::Passphrase)
+    ));
     let _ = seen(StepFlow::own(
         &mut k,
         Own::Pass(Slot::Make, PassMsg::Fill(SecretText::of("one"))),
@@ -247,7 +270,10 @@ fn next_is_refused_until_the_contents_and_the_passphrase_are_in_order() {
         Own::Pass(Slot::Make, PassMsg::FillAgain(SecretText::of("two"))),
         &v.ctx(),
     ));
-    assert!(matches!(StepFlow::forward(&mut k, &v.ctx()), Err(Refusal::Passphrase)));
+    assert!(matches!(
+        StepFlow::forward(&mut k, &v.ctx()),
+        Err(Refusal::Passphrase)
+    ));
     for bad in [Press::Version(3), Press::Id(5)] {
         assert!(matches!(
             StepFlow::refuses(&k, &Own::from(bad), &v.ctx().view),

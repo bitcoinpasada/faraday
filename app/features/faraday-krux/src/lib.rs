@@ -1,7 +1,6 @@
 //! A step-flow feature of the app: Krux codes.
 //! Section 09 §4.4: the `StepFlow` type in place of the unit struct, and its `Step`.
 
-#![expect(dead_code, reason = "the fields are read once the bodies are written")]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)

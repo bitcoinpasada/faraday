@@ -2,7 +2,7 @@
 //! will have, a hex passphrase, what bytes a code opened to are, and the header a code shows
 //! (`main`'s `worker/kef_make.rs`, `seeds/kef.rs`).
 
-use faraday_codec::kef::{Mode, Padding, spec_of};
+use faraday_codec::kef::{Padding, spec_of};
 use faraday_codec::qr::{Ecc, alphanumeric_capacity};
 use faraday_kernel::Public;
 use faraday_keys::kef::{
@@ -89,15 +89,6 @@ impl Options {
     }
 }
 
-/// A fingerprint as Krux writes it as a code's id: its 8 lower-case hex characters as text
-/// (`worker/kef_make.rs:64`).
-pub fn fingerprint_id(f: [u8; 4]) -> Vec<u8> {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    f.iter()
-        .flat_map(|b| [HEX[usize::from(b >> 4)], HEX[usize::from(b & 15)]])
-        .collect()
-}
-
 /// The side, in modules, of the code `plaintext_len` bytes make with `options`
 /// (`worker/kef_make.rs:111-142`): the smallest version that holds the envelope as base43
 /// text. `None` for a version Faraday does not write and for contents too large for one code.
@@ -136,13 +127,6 @@ pub fn side(options: &Options, plaintext_len: usize) -> Option<usize> {
 
 /// The sides of the Krux code sheets the Starter prints (`docs/KEF.md` §15.5), in modules.
 pub const SHEET_SIDES: [usize; 4] = [25, 29, 33, 37];
-
-/// The largest side a code is copied by hand from (`faraday-draw`'s `KEF_BY_HAND_MAX_SIDE`
-/// on `main`): the sheets' largest.
-pub const BY_HAND_MAX_SIDE: usize = 37;
-
-/// The modes in the order Options groups the versions (`worker/kef_make.rs:206`).
-pub const MODES: [Mode; 2] = [Mode::Gcm, Mode::Ecb];
 
 /// For each sheet side the contents of `plaintext_len` bytes can take, the preferred options
 /// giving exactly that side (`worker/kef_make.rs:155-194`): `base` itself where it already

@@ -1,6 +1,6 @@
-use faraday_kernel::{AtLock, FileId, Flow, Public, Waiting};
-use faraday_kernel::session::FileKind;
 use faraday_kernel::View;
+use faraday_kernel::session::FileKind;
+use faraday_kernel::{AtLock, FileId, Flow, Public, Waiting};
 use faraday_pass_field::{Kind, State as Pass};
 
 use crate::read::Read;
@@ -103,7 +103,12 @@ impl Krux {
         view.session
             .inbox()
             .iter()
-            .filter(|f| matches!(f.kind, FileKind::KruxCode | FileKind::Text | FileKind::Other))
+            .filter(|f| {
+                matches!(
+                    f.kind,
+                    FileKind::KruxCode | FileKind::Text | FileKind::Other
+                )
+            })
             .map(|f| f.id)
             .collect()
     }
