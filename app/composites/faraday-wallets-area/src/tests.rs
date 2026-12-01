@@ -380,6 +380,7 @@ fn a_lock_wipes_the_strings_typed_on_the_codex32_item_the_area_holds() {
     assert!(!before && typed(&state));
     state.at_lock();
     assert!(!state.holds().any());
+}
 
 fn create(press: faraday_create::Press) -> Msg {
     Msg::Create(FlowMsg::Own(faraday_create::Own::from(press)))
