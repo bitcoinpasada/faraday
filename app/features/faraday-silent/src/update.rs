@@ -11,6 +11,7 @@ use faraday_keys::silent::Receiver;
 use faraday_keys::{Part, Reveal};
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
+use faraday_port::values::Medium;
 use faraday_vault::Record;
 use faraday_vault::records::{field, kind};
 
@@ -45,6 +46,9 @@ pub enum Refusal {
     IsWallet,
     /// The session's answer to the wallet added is awaited.
     Adding,
+    /// Add as a wallet with no record to add: no loaded key gives it (`main`'s "Load the key
+    /// first").
+    LoadTheKey,
 }
 
 /// The value an answered step shows in Your choices.
@@ -178,14 +182,17 @@ impl Silent {
                 let Some(w) = r.and_then(|r| self.wallet_of(&cx.view, &r)) else {
                     return FlowFx::<Silent>::none();
                 };
+                // A file's name is the record's content, formed here as the Outbox's other names
+                // are (`sweep-final.txn`), not a screen's text.
+                let name = Text::fill("silent-{}.txt", &[&fp_text(w.fingerprint)]);
                 FlowFx::<Silent>::none().change(
                     PutOutbox {
-                        name: Text::fill("silent-{}.txt", &[&fp_text(w.fingerprint)]),
+                        name: name.clone(),
                         bytes: Bytes::new(w.to_text().into_bytes()),
                         secret: false,
                     },
-                    false,
-                    |_, _| FlowMsg::Own(Own::Written),
+                    name,
+                    |name, done| FlowMsg::Own(Own::Written(name, done.is_ok())),
                 )
             }
             Press::ScanVault => {
@@ -196,9 +203,11 @@ impl Silent {
                 let Some(key) = r.scan_key(Reveal::VaultEntry(Part::ScanKey)) else {
                     return FlowFx::<Silent>::none();
                 };
-                // The title line `main` put above the key is a user-facing string, which only
-                // `present` words (A30): the note holds the key alone.
-                let note = Text::of(key.as_str());
+                // `main`'s title line above the key. It is the note's content, formed as a file
+                // name is (`silent-{}.txt` above), not a screen's text: the toast names the
+                // same title through `present`.
+                let title = Text::fill("Silent payments scan key \u{b7} {}", &[&fp_text(fp)]);
+                let note = Text::fill("{}\n{}", &[&*title, key.as_str()]);
                 FlowFx::<Silent>::none().change(
                     Put {
                         vault: None,
@@ -355,7 +364,10 @@ impl StepFlow for Silent {
                 self.refresh(cx);
                 FlowFx::<Silent>::none()
             }
-            Own::Written => FlowFx::<Silent>::none(),
+            Own::Written(name, true) => {
+                FlowFx::<Silent>::none().note(Toast::Waits(name, cx.view.facts.medium == Medium::SdCard))
+            }
+            Own::Written(_, false) => FlowFx::<Silent>::none(),
             Own::Put(fp, Ok(())) => FlowFx::<Silent>::none().note(Toast::InVault(fp_text(fp))),
             Own::Put(_, Err(_)) => FlowFx::<Silent>::none().note(Toast::NoVault),
             Own::Added(done) => {
@@ -400,7 +412,7 @@ impl StepFlow for Silent {
                 } else if self.adding {
                     Some(Refusal::Adding)
                 } else {
-                    (!usable).then_some(Refusal::NoAddress)
+                    (!usable).then_some(Refusal::LoadTheKey)
                 }
             }
         }

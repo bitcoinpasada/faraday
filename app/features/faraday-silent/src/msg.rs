@@ -19,8 +19,8 @@ pub enum Own {
     Wallet(WalletId),
     /// The vault owner's answer to the scan key put in the vault.
     Put(Fingerprint, Result<(), PutRefusal>),
-    /// The session's answer to the record file written.
-    Written,
+    /// The session's answer to the record file written: its name, and whether the Outbox took it.
+    Written(Text, bool),
     /// The session's answer to the wallet added.
     Added(Result<WalletId, Box<AddRefusal>>),
 }
@@ -71,4 +71,6 @@ pub enum Toast {
     InVault(Text),
     Added,
     NotAdded,
+    /// The record file waits in the Outbox: its name, and whether the device boots from a card (else a stick).
+    Waits(Text, bool),
 }

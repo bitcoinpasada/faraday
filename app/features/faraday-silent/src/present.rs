@@ -19,6 +19,7 @@ impl Worded for Refusal {
             Refusal::NoAddress => s.silent_no_address,
             Refusal::Practice => s.practice_refused,
             Refusal::IsWallet | Refusal::Adding => s.silent_added_to_your,
+            Refusal::LoadTheKey => s.silent_load_the_key,
         })
     }
 }
@@ -35,7 +36,15 @@ impl Worded for Toast {
                 Line::Filled(Text::fill(s.silent_is_in_the_vault, &[&title]))
             }
             Toast::Added => Line::Fixed(s.silent_added_to_your),
-            Toast::NotAdded => Line::Fixed(s.silent_no_address),
+            Toast::NotAdded => Line::Fixed(s.silent_not_added),
+            Toast::Waits(name, card) => {
+                let on = if *card {
+                    s.medium_for_the_card_or_stick_inline
+                } else {
+                    s.medium_for_the_stick_inline
+                };
+                Line::Filled(Text::fill(s.toast_out_waits, &[name, on]))
+            }
         }
     }
 }
