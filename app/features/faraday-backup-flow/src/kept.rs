@@ -3,8 +3,8 @@
 //! by tabs; this file reads what comes off a stick, so every malformed input is refused or spoils
 //! its flow, and none panics.
 //!
-//! Not here: the wallet part and the restore file's lines (`faraday-backup`). A flow of the
-//! wallet kind is not read by this crate, and a `wallet` or `restore` line spoils its flow.
+//! The wallet part's lines are `wallet.rs`'s. Not here: the restore file's lines of a GPG key
+//! restored from its paperkey; a `restore` line spoils its flow.
 
 use faraday_kernel::{CarryName, CarryValue, Public};
 use faraday_plan::MAX_VAULTS;
@@ -16,6 +16,7 @@ use crate::flow::BackupFlow;
 use crate::kind::{Kind, Step};
 use crate::live::Live;
 use crate::plan::{Plan, PublicOn, Target, VaultPlan};
+use crate::wallet;
 use crate::sticks::{Bound, Confirm, Pick, Sealed, Slot, Subject, VaultRead, Written};
 
 /// The kept state's version: a flow written by another version is not read.
@@ -43,16 +44,20 @@ impl Kept {
         }
     }
 
-    /// The flow to resume: the one on screen, else the first that reads. The count is how many
-    /// were dropped.
+    /// The flow to resume: the one on screen, else the first that reads, with the others beside
+    /// it. The count is how many were dropped.
     pub(crate) fn flow(&self) -> (Option<BackupFlow>, usize) {
         let (mut flows, dropped) = decode(self.body.as_bytes());
         let at = flows.iter().position(|f| f.on_screen).unwrap_or(0);
-        if at < flows.len() {
-            (Some(flows.swap_remove(at)), dropped)
-        } else {
-            (None, dropped)
+        if at >= flows.len() {
+            return (None, dropped);
         }
+        let mut shown = flows.remove(at);
+        for f in &mut flows {
+            f.on_screen = false;
+        }
+        shown.beside = flows;
+        (Some(shown), dropped)
     }
 }
 
@@ -71,16 +76,16 @@ impl CarryValue for Kept {
 }
 
 /// A 32-byte value from 64 hex digits.
-fn hex_array(s: &str) -> Option<[u8; 32]> {
+pub(crate) fn hex_array(s: &str) -> Option<[u8; 32]> {
     faraday_crypto::hex::decode_exact(s)
 }
 
-fn hex(h: &[u8; 32]) -> Text {
+pub(crate) fn hex(h: &[u8; 32]) -> Text {
     faraday_crypto::hex::encode_string(h)
 }
 
 /// A field of the kept state: no tab or line break.
-fn clean(s: &str) -> Text {
+pub(crate) fn clean(s: &str) -> Text {
     s.chars()
         .map(|c| {
             if matches!(c, '\t' | '\n' | '\r') {
@@ -149,6 +154,9 @@ pub(crate) fn encode(flows: &[&BackupFlow]) -> Text {
         }
         if let Some(t) = f.plan.public_stick {
             out.push_str(&text!("pstick\t{}\n", &*t.code()));
+        }
+        if let Some(w) = &f.wallet {
+            wallet::encode(&mut out, w, f.setup);
         }
         for name in &f.public {
             out.push_str(&text!("pub\t{}\n", &*clean(name)));
@@ -523,7 +531,8 @@ pub(crate) fn read_line(fl: &mut BackupFlow, f: &[&str]) -> bool {
             }
             _ => false,
         },
-        _ => false,
+        // A wallet's lines; any other line spoils its flow.
+        _ => wallet::read_line(&mut fl.wallet, &mut fl.setup, f).unwrap_or(false),
     }
 }
 
@@ -543,6 +552,8 @@ impl BackupFlow {
             adding: false,
             on_screen: false,
             setup: false,
+            wallet: None,
+            beside: Vec::new(),
             live: Live::default(),
         }
     }
@@ -550,8 +561,18 @@ impl BackupFlow {
     /// Whether what was read back agrees with itself, and brings the slots to the plan. A flow
     /// past the key must have made it and sealed a copy of each vault.
     fn valid(&mut self) -> bool {
-        // The wallet part is `faraday-backup`'s: no wallet flow is read here.
-        if self.kind.is_wallet() {
+        // A wallet flow with no wallet part, or a made one that does not name its wallet, is not
+        // one `main` read: it is dropped, and its keys' hold is the holds entry's (`holds.rs`).
+        if self.kind.is_wallet()
+            && self
+                .wallet
+                .as_ref()
+                .is_none_or(|w| self.made && w.checksum.is_none())
+        {
+            return false;
+        }
+        // The answers must read against the shape kept with them.
+        if self.wallet.as_ref().is_some_and(|w| w.answers().is_none()) {
             return false;
         }
         let nv = self.plan.vaults.len();

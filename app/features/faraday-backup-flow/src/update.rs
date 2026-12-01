@@ -7,6 +7,7 @@ use crate::edit::{self, Gated};
 use crate::flow::Dropped;
 use crate::kept::{KEPT, Kept};
 use crate::kind::Kind;
+use crate::present::Said;
 use crate::{BackupFlow, Out, Own, Step};
 
 /// Why a step or a message is refused.
@@ -127,13 +128,19 @@ impl StepFlow for BackupFlow {
         Width::Column
     }
 
-    /// A flow at Where as a GPG key's; the kept flows and the kind come with the kept state.
+    /// The flows a lock carried, the one that was on screen shown and the others beside it; none
+    /// carried (or none that reads) is a flow at Where as a GPG key's. A flow that did not read
+    /// is dropped, and one notice says so.
     fn start(carried: &mut Carried, _cx: &Ctx<'_>) -> (BackupFlow, FlowFx<BackupFlow>) {
-        let kept = carried
+        let (flow, dropped) = carried
             .take::<Kept>(KEPT)
-            .and_then(|k| k.flow().0)
-            .unwrap_or_else(|| BackupFlow::new(Kind::Gpg));
-        (kept, FlowFx::<BackupFlow>::none())
+            .map_or((None, 0), |k| k.flow());
+        let fx = if dropped > 0 {
+            FlowFx::<BackupFlow>::none().note(Said::Dropped)
+        } else {
+            FlowFx::<BackupFlow>::none()
+        };
+        (flow.unwrap_or_else(|| BackupFlow::new(Kind::Gpg)), fx)
     }
 
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<BackupFlow>, Refusal> {
@@ -267,7 +274,14 @@ impl StepFlow for BackupFlow {
     /// the kept state (`kept.rs`).
     fn carry(&mut self, into: &mut Carried) {
         self.reset_for_lock();
-        into.put(KEPT, &Kept::of(&[&*self]));
+        for f in &mut self.beside {
+            f.reset_for_lock();
+            f.on_screen = false;
+        }
+        self.on_screen = true;
+        let mut all: Vec<&BackupFlow> = vec![&*self];
+        all.extend(self.beside.iter());
+        into.put(KEPT, &Kept::of(&all));
     }
 }
 

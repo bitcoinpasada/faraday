@@ -28,6 +28,21 @@ impl Worded for Refusal {
 
 impl Refused for Refusal {}
 
+/// What the flow tells the person once, apart from a refusal.
+#[derive(faraday_kernel::Public, Copy, PartialEq, Eq)]
+pub enum Said {
+    /// A kept backup did not read and was dropped, as `main` said it.
+    Dropped,
+}
+
+impl Worded for Said {
+    fn words(&self, show: &Show<'_>) -> Line {
+        match self {
+            Said::Dropped => Line::Fixed(show.strings().backup_flow_dropped),
+        }
+    }
+}
+
 /// The medium's noun, mid-sentence.
 fn noun(s: &Strings, medium: Medium) -> &'static str {
     match medium {
