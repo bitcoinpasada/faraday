@@ -1,20 +1,353 @@
+use faraday_bip::keys::Network;
+use faraday_core_wallet::{Passphrase, read_file};
+use faraday_crypto::work::Compute;
+use faraday_kernel::session::{AddRefusal, AddWallet, FileKind, TakeFile, WalletSource};
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Public, StepFlow, Steps, View, Width,
+    Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Job, JobKind, Notice,
+    Public, StepFlow, Steps, Ticket, View, Width,
 };
+use faraday_pass_field as pass;
+use faraday_port::Text;
+use faraday_port::bytes::Bytes;
+use faraday_port::event::Key;
+use faraday_text::secret::SecretText;
 
-use crate::{CoreImport, Out, Own};
+use crate::pairs::active_pairs;
+use crate::result::first_line;
+use crate::state::Done;
+use crate::{CoreImport, Out, Own, Press};
+
+/// The job that reads the file.
+pub(crate) const READ: JobKind = JobKind("core_import.read");
 
 /// The flow's steps, in order.
 #[derive(Public, Copy, PartialEq, Eq)]
-pub enum Step {}
+pub enum Step {
+    /// The file and its passphrase.
+    File,
+    /// What was found.
+    Result,
+}
+
+const STEPS: [Step; 2] = [Step::File, Step::Result];
 
 /// Why a step or a message is refused.
 #[derive(Public)]
-pub enum Refusal {}
+pub enum Refusal {
+    /// A stick is in the way of the passphrase and of Read; whether the medium is a card.
+    Stick(bool),
+    /// No file is chosen.
+    NoFile,
+    /// The chosen file is not in Files (any more).
+    NoneInFiles,
+    /// The file is being read or the wallet added.
+    Busy,
+    /// The file is not whole, so nothing of it goes to Wallets: the reader's first line.
+    NotWhole(Text),
+}
+
+/// What a toast says.
+#[derive(Public)]
+pub enum Toast {
+    /// The passphrase field refused a key.
+    Pass(pass::Refused),
+    /// A press refused by the Enter that was typed in the field.
+    Refused(Refusal),
+    /// The session refused the wallet: its own refusal, worded where it is shown.
+    NotAdded(Box<faraday_keys::Refusal>),
+}
+
+/// How a read ended, as the Result shows it (`main`'s `Verdict`).
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Verdict {
+    /// Every record and every key read passed.
+    Whole,
+    /// A record failed.
+    NotWhole,
+    /// The passphrase does not open the wallet.
+    WrongPassphrase,
+}
 
 /// The value an answered step shows in Your choices.
 #[derive(Public)]
-pub struct Answer;
+pub enum Answer {
+    File(Text),
+    Verdict(Verdict),
+}
+
+/// What the job reads: the file, owned, for the worker, and the passphrase taken from the field.
+struct ReadWork {
+    ticket: Ticket,
+    name: Text,
+    bytes: Bytes,
+    beside: Vec<Text>,
+    mode: Network,
+    passphrase: Option<SecretText>,
+}
+
+/// Costs what `read_file` costs: its passphrase stretch.
+fn run(w: ReadWork, c: &Compute) -> FlowMsg<Step, Own> {
+    let done = read_file(
+        c,
+        &w.name,
+        w.bytes.expose(),
+        &w.beside,
+        w.mode,
+        w.passphrase.as_ref(),
+    );
+    FlowMsg::Own(Own::Read {
+        ticket: w.ticket,
+        done: Done(done),
+    })
+}
+
+/// A stick is in the way of secrets: one is listed, or the kernel shows storage attached
+/// (`main`'s `refuses_secret`).
+pub(crate) fn stick(view: &View<'_>) -> bool {
+    let sticks = &view.facts.sticks;
+    sticks.attached || !sticks.listed.is_empty()
+}
+
+/// A wallet's name from its file's: the stem less `-wallet`, its words split at `-` and `_` and
+/// each begun in capitals (`main`'s `name_of_file`).
+fn name_of_file(file: &str) -> Text {
+    let stem = match file.rfind('.') {
+        Some(i) if i > 0 => &file[..i],
+        _ => file,
+    };
+    let words: Vec<String> = stem
+        .strip_suffix("-wallet")
+        .unwrap_or(stem)
+        .split(['-', '_'])
+        .map(|w| {
+            let mut c = w.chars();
+            c.next()
+                .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+                .unwrap_or_default()
+        })
+        .collect();
+    Text::of(&words.join(" "))
+}
+
+impl CoreImport {
+    /// The verdict of the wallet read, where one was.
+    pub(crate) fn verdict(&self) -> Option<Verdict> {
+        let w = self.wallet()?;
+        Some(match (w.passphrase, w.is_whole()) {
+            (Passphrase::Wrong, _) => Verdict::WrongPassphrase,
+            (_, true) => Verdict::Whole,
+            (_, false) => Verdict::NotWhole,
+        })
+    }
+
+    /// The file a read would take: chosen and in Files as a wallet file.
+    fn in_files(&self, view: &View<'_>) -> Option<FileId> {
+        let id = (*self.chosen)?;
+        view.session.inbox().iter().any(|f| f.id == id).then_some(id)
+    }
+
+    /// Why Read is refused now, the one place the button, Enter and the step's forward ask
+    /// (`main`'s `read`: the stick first, then the file in Files).
+    pub(crate) fn blocked(&self, view: &View<'_>) -> Option<Refusal> {
+        if self.running() {
+            return Some(Refusal::Busy);
+        }
+        if (self.chosen.is_some() || self.pass.holds_any()) && stick(view) {
+            return Some(Refusal::Stick(
+                view.facts.medium == faraday_port::values::Medium::SdCard,
+            ));
+        }
+        if self.chosen.is_none() {
+            return Some(Refusal::NoFile);
+        }
+        if self.in_files(view).is_none() {
+            return Some(Refusal::NoneInFiles);
+        }
+        None
+    }
+
+    /// Read: the file's bytes are asked for; the file stays in Files.
+    fn read(&mut self, view: &View<'_>) -> Result<FlowFx<CoreImport>, Refusal> {
+        if let Some(why) = self.blocked(view) {
+            return Err(why);
+        }
+        let Some(id) = self.in_files(view) else {
+            return Err(Refusal::NoneInFiles);
+        };
+        self.gone = false;
+        let ticket = self.reading.begin();
+        Ok(FlowFx::<CoreImport>::none().change(TakeFile(id), ticket, |ticket, done| {
+            FlowMsg::Own(Own::Taken {
+                ticket,
+                got: done.ok(),
+            })
+        }))
+    }
+
+    /// The file's bytes came: the job reads them with the passphrase typed, which leaves the
+    /// field here whatever comes of the read.
+    fn taken(&mut self, ticket: Ticket, got: Option<Bytes>, cx: &Ctx<'_>) -> FlowFx<CoreImport> {
+        if !self.reading.take(ticket) {
+            return FlowFx::<CoreImport>::none();
+        }
+        let Some(bytes) = got else {
+            self.gone = true;
+            return FlowFx::<CoreImport>::none();
+        };
+        // A stick that came while the bytes were on their way: nothing is read, the field is empty.
+        if stick(&cx.view) {
+            return FlowFx::<CoreImport>::none();
+        }
+        let passphrase = (!self.pass.is_empty()).then(|| self.pass.take());
+        let _ = pass::update(&mut self.pass, pass::Msg::Clear, cx);
+        let beside: Vec<Text> = cx
+            .view
+            .session
+            .inbox()
+            .iter()
+            .map(|f| f.name.clone())
+            .collect();
+        let work = ReadWork {
+            ticket: self.reading.begin(),
+            name: self.name.clone(),
+            bytes,
+            beside,
+            mode: cx.view.mode.network,
+            passphrase,
+        };
+        FlowFx::<CoreImport>::none().job(Job::new(READ, work, run))
+    }
+
+    /// The read ended: the Result's wallet is kept, or the reader's refusal, on the File card.
+    fn read_done(&mut self, ticket: Ticket, done: Done) -> FlowFx<CoreImport> {
+        if !self.reading.take(ticket) {
+            return FlowFx::<CoreImport>::none();
+        }
+        self.at = if done.0.is_ok() {
+            Step::Result
+        } else {
+            Step::File
+        };
+        self.done = Some(done);
+        FlowFx::<CoreImport>::none()
+    }
+
+    /// Why Take is refused: only a whole file goes to Wallets (`main`'s `take_refused`).
+    fn not_whole(&self) -> Option<Refusal> {
+        let w = self.wallet()?;
+        if w.is_whole() {
+            return None;
+        }
+        Some(Refusal::NotWhole(first_line(w, self.verdict())))
+    }
+
+    /// Take: the pair's descriptors go to the session as a wallet read from a file is added.
+    fn take(&mut self, pair: usize, cx: &Ctx<'_>) -> FlowFx<CoreImport> {
+        let Some(w) = self.wallet() else {
+            return FlowFx::<CoreImport>::none();
+        };
+        let pairs = active_pairs(w);
+        let Some(chosen) = pairs.get(pair) else {
+            return FlowFx::<CoreImport>::none();
+        };
+        let mut text = Text::new();
+        for (i, t) in chosen.texts.iter().enumerate() {
+            if i > 0 {
+                text.push('\n');
+            }
+            text.push_str(t);
+        }
+        let policy = match faraday_intake::wallet::read_wallet(cx.compute, &text) {
+            Ok(policy) => policy,
+            Err(faraday_intake::wallet::Refusal::NotAWallet(why)) => {
+                return FlowFx::<CoreImport>::none().note(Toast::NotAdded(Box::new(
+                    faraday_keys::Refusal::NotAWallet(why),
+                )));
+            }
+        };
+        let ticket = self.adding.begin();
+        FlowFx::<CoreImport>::none().change(
+            AddWallet {
+                policy,
+                name: Some(name_of_file(&self.name)),
+                source: WalletSource::Named(self.name.clone()),
+            },
+            ticket,
+            |ticket, done| {
+                FlowMsg::Own(Own::Added {
+                    ticket,
+                    done: done.map_err(Box::new),
+                })
+            },
+        )
+    }
+
+    /// The wallet was added or refused. A wallet of several keys comes in only through the sheet
+    /// that shows its keys, which is not built: it is refused here with the session's words.
+    fn added(
+        &mut self,
+        ticket: Ticket,
+        done: Result<faraday_kernel::WalletId, Box<AddRefusal>>,
+    ) -> FlowFx<CoreImport> {
+        if !self.adding.take(ticket) {
+            return FlowFx::<CoreImport>::none();
+        }
+        match done.map_err(|boxed| *boxed) {
+            Ok(id) => FlowFx::<CoreImport>::none().out(Out::Took(id)),
+            Err(AddRefusal::Refused(why)) => {
+                FlowFx::<CoreImport>::none().note(Toast::NotAdded(Box::new(why)))
+            }
+            Err(AddRefusal::Unconfirmed(_)) => FlowFx::<CoreImport>::none().note(Toast::NotAdded(
+                Box::new(faraday_keys::Refusal::Unconfirmed),
+            )),
+        }
+    }
+
+    fn press(&mut self, press: Press, cx: &Ctx<'_>) -> FlowFx<CoreImport> {
+        match press {
+            Press::File(id) => {
+                // A file chosen: what was read of another is dropped.
+                let Some(file) = cx.view.session.inbox().iter().find(|f| f.id == id) else {
+                    return FlowFx::<CoreImport>::none();
+                };
+                self.name = file.name.clone();
+                *self.chosen = Some(id);
+                self.done = None;
+                self.gone = false;
+                FlowFx::<CoreImport>::none()
+            }
+            Press::Pass(p) => {
+                let _ = pass::update(&mut self.pass, pass::Msg::Press(p), cx);
+                FlowFx::<CoreImport>::none()
+            }
+            Press::Take(i) => self.take(i, cx),
+            Press::Another => {
+                self.tidy();
+                FlowFx::<CoreImport>::none()
+            }
+        }
+    }
+
+    /// One key of the computer's keyboard, for the passphrase field: Enter reads, a refused
+    /// character is said.
+    fn key(&mut self, key: Key, cx: &Ctx<'_>) -> FlowFx<CoreImport> {
+        if self.at != Step::File || self.running() {
+            return FlowFx::<CoreImport>::none();
+        }
+        let _ = pass::update(&mut self.pass, pass::Msg::Key(key, pass::By::Hardware), cx);
+        match self.pass.last() {
+            pass::Last::Refused(why) => FlowFx::<CoreImport>::none().note(Toast::Pass(why)),
+            pass::Last::Enter => match self.read(&cx.view) {
+                Ok(fx) => fx,
+                Err(why) => FlowFx::<CoreImport>::none().note(Toast::Refused(why)),
+            },
+            pass::Last::Nothing
+            | pass::Last::Typed
+            | pass::Last::Escape
+            | pass::Last::Ignored => FlowFx::<CoreImport>::none(),
+        }
+    }
+}
 
 impl StepFlow for CoreImport {
     type Step = Step;
@@ -24,66 +357,135 @@ impl StepFlow for CoreImport {
     type Answer = Answer;
 
     fn steps(&self) -> Steps<Step> {
-        todo!()
+        Steps {
+            list: STEPS.to_vec(),
+            known: true,
+        }
     }
 
     fn at(&self) -> Step {
-        todo!()
+        self.at
     }
 
-    fn answer(&self, _s: Step) -> Option<Answer> {
-        todo!()
+    fn answer(&self, s: Step) -> Option<Answer> {
+        match s {
+            Step::File => (self.chosen.is_some()).then(|| Answer::File(self.name.clone())),
+            Step::Result => self.verdict().map(Answer::Verdict),
+        }
     }
 
     fn back_stop(&self) -> Option<Step> {
-        todo!()
+        None
     }
 
     fn running(&self) -> bool {
-        todo!()
+        self.reading.live() || self.adding.live()
     }
 
     fn begun(&self) -> bool {
-        todo!()
+        self.chosen.is_some() || self.pass.holds_any()
     }
 
     fn cancel(&self) -> CancelOffer {
-        todo!()
+        CancelOffer::Now
     }
 
     fn width(&self, _s: Step) -> Width {
-        todo!()
+        Width::Column
     }
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (CoreImport, FlowFx<CoreImport>) {
         (CoreImport::new(), FlowFx::<CoreImport>::none())
     }
 
-    fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<CoreImport>, Refusal> {
-        todo!()
+    fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<CoreImport>, Refusal> {
+        match self.at {
+            Step::File => self.read(&cx.view),
+            Step::Result => Ok(FlowFx::<CoreImport>::none().out(Out::Leave(Ending::Finished))),
+        }
     }
 
     fn back(&mut self) -> Back {
-        todo!()
+        match self.at {
+            Step::File => Back::Leave,
+            Step::Result => {
+                self.at = Step::File;
+                Back::Stepped
+            }
+        }
     }
 
-    fn open(&mut self, _s: Step) -> bool {
-        todo!()
+    fn open(&mut self, s: Step) -> bool {
+        // The open step's own press does nothing; the Result opens once a file was read.
+        if s == Step::Result && self.wallet().is_none() {
+            return false;
+        }
+        self.at = s;
+        true
     }
 
-    fn own(&mut self, _m: Own, _cx: &Ctx<'_>) -> FlowFx<CoreImport> {
-        todo!()
+    fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<CoreImport> {
+        match m {
+            Own::Press(p) => {
+                if self.refuses(&Own::Press(p.clone()), &cx.view).is_some() {
+                    return FlowFx::<CoreImport>::none();
+                }
+                self.press(p, cx)
+            }
+            Own::Key(key) => self.key(key, cx),
+            Own::Taken { ticket, got } => self.taken(ticket, got, cx),
+            Own::Read { ticket, done } => self.read_done(ticket, done),
+            Own::Added { ticket, done } => self.added(ticket, done),
+        }
     }
 
-    fn notice(&mut self, _n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<CoreImport> {
-        todo!()
+    fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<CoreImport> {
+        match n {
+            // The page is gone: the file chosen, the passphrase and the read go (`main`'s `tidy`).
+            Notice::Left => self.tidy(),
+            // A stick arriving: the passphrase field loses what was typed.
+            Notice::Facts(faraday_kernel::FactsChanged::Sticks) => {
+                if stick(&cx.view) {
+                    let _ = pass::update(&mut self.pass, pass::Msg::Clear, cx);
+                }
+            }
+            Notice::Hide
+            | Notice::Facts(_)
+            | Notice::Shared(_)
+            | Notice::LockStopped => {}
+        }
+        FlowFx::<CoreImport>::none()
     }
 
-    fn refuses(&self, _m: &Own, _view: &View<'_>) -> Option<Refusal> {
-        todo!()
+    fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
+        let Own::Press(p) = m else {
+            return None;
+        };
+        match p {
+            Press::Pass(_) => None,
+            Press::File(id) => {
+                if self.running() {
+                    return Some(Refusal::Busy);
+                }
+                let wallet_file = view
+                    .session
+                    .inbox()
+                    .iter()
+                    .any(|f| f.id == *id && f.kind == FileKind::CoreWallet);
+                (!wallet_file).then_some(Refusal::NoneInFiles)
+            }
+            Press::Another => self.running().then_some(Refusal::Busy),
+            Press::Take(_) => {
+                if self.running() {
+                    Some(Refusal::Busy)
+                } else {
+                    self.not_whole()
+                }
+            }
+        }
     }
 
     fn cancelled(&mut self) -> Ending {
-        todo!()
+        Ending::Cancelled
     }
 }

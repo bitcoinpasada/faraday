@@ -740,6 +740,7 @@ dependencies = [
  "faraday-bip",
  "faraday-core-wallet",
  "faraday-crypto",
+ "faraday-intake",
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",
@@ -749,6 +750,7 @@ dependencies = [
  "faraday-sqlite",
  "faraday-strings",
  "faraday-templates",
+ "faraday-text",
 ]
 
 [[package]]
