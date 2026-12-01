@@ -841,7 +841,6 @@ HAND_WRITTEN_AT_LOCK = {
         "state.rs:Waiting": "`holds` is whether either `Option` is `Some`; the lock clears through the type's own `clear()`",
     },
     "faraday_vault_unlock": {
-        "state.rs:Pending": "`holds` is whether the phrase is `Some`; the lock clears it with `None`",
         "state.rs:Held": "`holds` is whether either `Option` is `Some`; the lock clears through the type's own `clear()`",
         "state.rs:MadeParts": "a tuple struct over `Option<UnlockParts>`, held while `Some`; `UnlockParts` has no `AtLock` leaf",
     },

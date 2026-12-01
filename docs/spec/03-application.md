@@ -149,7 +149,7 @@ know a typed secret is held.
   secret) and `#[lock(shown)]` (a secret on show that `hide` takes off the screen). Which
   `Holds` flag a field sets is its type's `holds`, not the mark, so the mark is for the reader and
   for review. `#[lock(public)]` is the only mark the derive reads: the field is left alone (kept
-  until the scope drops) and its type must be `Public`; anything the person typed, and any secret or
+  until the scope drops) and its type must be `Public`; any secret the person typed, and any
   key material (read from a vault or a stick or not), is never `public`; non-secret facts read from
   a vault or a stick, such as names and identifiers, may be. A field with no mark, a mark that is none of these, or a `public` mark
   on a type that is not `Public` fails to compile, with the field named. A state that is an enum
