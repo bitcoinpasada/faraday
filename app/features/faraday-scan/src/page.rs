@@ -90,7 +90,7 @@ fn card<'a>(c: &'a CardView<'a>) -> Vec<Block<'a, Press>> {
 fn sheet(s: &Sheet<'_>, ui: &mut Ui<'_, Press>) {
     let (cw, _) = page_room(ui);
     let (x, w) = page_span(ui.compact, 0.0, cw);
-    let head = Content(vec![Block::Headline(Shown::plain(s.title))]);
+    let head = Content(vec![Block::Headline(Shown::plain(&s.title))]);
     let mut y = content::draw(&head, ui, (x, 0.0, w)) + 12.0;
     match &s.card {
         Some(c) => {

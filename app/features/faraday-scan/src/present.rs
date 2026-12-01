@@ -20,17 +20,24 @@ impl Worded for Refusal {
 impl Refused for Refusal {}
 
 /// The scanner is titled for what its opener asked for.
-fn title(ask: ScanFor) -> &'static str {
-    match ask {
+fn title(ask: ScanFor) -> Text {
+    if let ScanFor::Xpub(n) = ask {
+        return Text::fill(EN.scan_title_xpub, &[&Text::num(u64::from(n))]);
+    }
+    Text::of(match ask {
         ScanFor::Psbt => EN.scan_title_psbt,
         ScanFor::Key => EN.scan_scan_a_seedqr,
+        ScanFor::Sweep => EN.catalog_sweep_key,
+        ScanFor::Cosigner => EN.scan_title_cosigner,
         ScanFor::Wallet => EN.scan_title_description,
         ScanFor::Address => EN.scan_title_address,
         ScanFor::Message => EN.message_scan_title,
         ScanFor::Text => EN.scan_scan_your_copy,
         ScanFor::File => EN.scan_scan_what_you,
         ScanFor::Any => EN.scan_scan_a_qr_code,
-    }
+        // Named above, before the match: its title carries the key's number.
+        ScanFor::Xpub(_) => EN.scan_title_xpub,
+    })
 }
 
 fn stick_in(facts: &Facts) -> bool {

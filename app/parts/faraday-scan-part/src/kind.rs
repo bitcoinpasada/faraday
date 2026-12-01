@@ -219,8 +219,10 @@ pub fn asked(ask: ScanFor, kind: Kind) -> bool {
         // A scan that files nothing secret never takes one: it is carded with its ways.
         ScanFor::File | ScanFor::Address => !kind.secret(),
         ScanFor::Psbt => kind == Kind::Psbt,
-        ScanFor::Wallet => matches!(kind, Kind::Wallet | Kind::SplitSheets | Kind::AccountKey),
-        ScanFor::Key => kind.route() != Route::Other,
+        ScanFor::Wallet | ScanFor::Cosigner | ScanFor::Xpub(_) => {
+            matches!(kind, Kind::Wallet | Kind::SplitSheets | Kind::AccountKey)
+        }
+        ScanFor::Key | ScanFor::Sweep => kind.route() != Route::Other,
         // Sign a message takes plain text; Check a message, which sends the same ask, takes a
         // signed message (`main` split them by purpose).
         ScanFor::Message => matches!(kind, Kind::Text | Kind::Message),
@@ -230,5 +232,5 @@ pub fn asked(ask: ScanFor, kind: Kind) -> bool {
 /// Whether reading `kind` for a scan asked for `ask` loads a key, which waits for the stick to
 /// be out (`main` refused it at the scanner, before dispatch).
 pub fn loads_a_key(ask: ScanFor, kind: Kind) -> bool {
-    matches!(ask, ScanFor::Key | ScanFor::Any) && kind.route() != Route::Other
+    matches!(ask, ScanFor::Key | ScanFor::Sweep | ScanFor::Any) && kind.route() != Route::Other
 }

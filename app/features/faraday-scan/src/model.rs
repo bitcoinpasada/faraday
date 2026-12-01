@@ -36,7 +36,7 @@ pub struct QrSheet<'s> {
 /// The scan sheet: its title for what was asked, the picture's line and bar, or the read card in
 /// place of the picture, and the foot.
 pub struct Sheet<'s> {
-    pub(crate) title: &'static str,
+    pub(crate) title: Text,
     /// The line inside the picture.
     pub(crate) state: Text,
     /// How far a transfer in parts is, for the bar inside the picture.

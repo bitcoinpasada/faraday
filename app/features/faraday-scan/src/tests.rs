@@ -528,3 +528,18 @@ fn the_message_scan_hands_up_the_codes_own_text() {
     let outs = sent(&mut s, b"hello\n");
     assert_eq!(read_text(&outs), Some("hello\n"));
 }
+
+/// Invariant: Restore's key slot scan is titled with the number of the key it reads.
+/// Regression: The title shows the unfilled "{}" of its words.
+/// Owner: app
+#[test]
+fn a_key_slot_scan_is_titled_with_its_number() {
+    let view = TestView::device().with_selftest_passed();
+    let mut s = started(&view);
+    let _ = send(&mut s, &view, Msg::Ask(ScanFor::Xpub(2)));
+    let title = view.showing(|v, show| match <Scan as Present>::present(&s, v, show) {
+        Model::Scan(sheet) => sheet.title.as_str().to_string(),
+        Model::Closed | Model::Qr(_) => String::new(),
+    });
+    assert!(title.contains('2') && !title.contains("{}"), "{title}");
+}

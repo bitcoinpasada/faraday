@@ -143,10 +143,15 @@ enum Secrets {
 
 fn secrets_of(ask: ScanFor) -> Secrets {
     match ask {
-        ScanFor::File | ScanFor::Psbt | ScanFor::Wallet | ScanFor::Address => Secrets::Named,
+        ScanFor::File
+        | ScanFor::Psbt
+        | ScanFor::Wallet
+        | ScanFor::Cosigner
+        | ScanFor::Xpub(_)
+        | ScanFor::Address => Secrets::Named,
         ScanFor::Message => Secrets::Message,
         ScanFor::Any => Secrets::Routed,
-        ScanFor::Key | ScanFor::Text => Secrets::Whole,
+        ScanFor::Key | ScanFor::Sweep | ScanFor::Text => Secrets::Whole,
     }
 }
 
@@ -474,7 +479,7 @@ impl State {
             self.note = Some(Note::NothingToPaste);
             return Fed::Waiting;
         }
-        let seeds = matches!(ask, ScanFor::Key | ScanFor::Any);
+        let seeds = matches!(ask, ScanFor::Key | ScanFor::Sweep | ScanFor::Any);
         if let Some(why) = pasted_secret(c, t, seeds) {
             return self.refuse(Why::Pasted(why));
         }
