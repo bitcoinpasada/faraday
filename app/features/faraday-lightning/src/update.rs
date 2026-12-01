@@ -1,8 +1,9 @@
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, View};
+use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, Route, View, route};
 
-use crate::{Lightning, Msg, Out, State};
+use crate::{InvoiceFlow, Lightning, Msg, Out, Page, State};
 
-/// Why a message is refused before `update` sees it.
+/// Why a message is refused before `update` sees it: each flow's own refusals are noted by
+/// `route` on that flow, so none is the feature's.
 #[derive(Public)]
 pub enum Refusal {}
 
@@ -12,19 +13,36 @@ impl Feature for Lightning {
     type Out = Out;
     type Refusal = Refusal;
 
-    fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
-        (State::new(), Effects::none())
+    fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
+        let (invoice, _) = <InvoiceFlow as Feature>::start(carried, cx);
+        (
+            State {
+                page: Page::Lightning,
+                invoice,
+            },
+            Effects::none(),
+        )
     }
 
-    fn update(_state: &mut State, _msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        todo!()
+    fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        match msg {
+            Msg::Invoice(m) => {
+                state.page = Page::Invoice;
+                route::<InvoiceFlow>(&mut state.invoice, m, cx).lift(Msg::Invoice, Route::Up)
+            }
+            Msg::Show(page) => {
+                state.page = page;
+                Effects::none()
+            }
+        }
     }
 
-    fn notice(_state: &mut State, _notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        todo!()
+    fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        <InvoiceFlow as Feature>::notice(&mut state.invoice, notice, cx)
+            .lift(Msg::Invoice, Route::Up)
     }
 
     fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
-        todo!()
+        None
     }
 }
