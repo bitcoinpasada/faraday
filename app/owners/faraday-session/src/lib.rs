@@ -25,6 +25,7 @@ mod signing;
 mod slip39_set;
 mod state;
 mod store;
+mod together;
 mod update;
 mod vault_key;
 mod wallets;

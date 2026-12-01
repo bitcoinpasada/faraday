@@ -6,16 +6,18 @@
 //! never while drawing, and the session owner wipes the result at a lock with the files.
 
 use faraday_bip::bitcoin::bip32::ChildNumber;
-use faraday_bip::keys::{Fingerprint, ScriptType};
+use faraday_bip::keys::{Fingerprint, Network, ScriptType};
 use faraday_bip::policy::{PolicyKey, Template, WalletPolicy, Wrapper};
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{
     FileKind, FileView, Found, FoundSeed, FoundWallet, FoundXpub, WalletView,
 };
 use faraday_keys::Keys;
+use faraday_keys::identity::Material;
 use faraday_strings::EN;
 use faraday_text::Text;
 
+use crate::together::Together;
 use crate::wallets::same_wallet;
 
 /// What one Inbox file gave when it came in: public facts only, never its bytes or a word of it.
@@ -43,7 +45,7 @@ struct GivenXpub {
 }
 
 /// A file name without its extension.
-fn stem(name: &str) -> Text {
+pub(crate) fn stem(name: &str) -> Text {
     match name.rfind('.') {
         Some(i) if i > 0 => Text::of(&name[..i]),
         _ => Text::of(name),
@@ -130,12 +132,36 @@ pub(crate) fn read(c: &Compute, name: &str, bytes: &[u8], kind: FileKind) -> Giv
             .ok(),
             ..Gives::default()
         },
+        FileKind::KeyLine => Gives {
+            seed: line_seed(c, text),
+            ..Gives::default()
+        },
         FileKind::Key | FileKind::KeyWithSecret => Gives {
             xpub: read_xpub(text),
             ..Gives::default()
         },
         _ => Gives::default(),
     }
+}
+
+/// The fingerprint of the key a file of one line makes: an extended private key at depth 0 or a
+/// master seed in hex (`main`'s `line_seeds`). A hex file may be a hash, which is why a listed
+/// seed loads only when it is opened.
+fn line_seed(c: &Compute, text: &str) -> Option<Fingerprint> {
+    let line = text.trim();
+    if line.is_empty() || line.split_whitespace().nth(1).is_some() {
+        return None;
+    }
+    if matches!(
+        faraday_intake::secret_text(c, line),
+        Some(faraday_intake::TextSecret::ExtendedPrivateKey)
+    ) {
+        return [Network::Mainnet, Network::Testnet]
+            .into_iter()
+            .find_map(|n| faraday_keys::identity::fingerprint(c, Material::Xprv(line), "", n));
+    }
+    let seed = faraday_keys::xprv::parse_hex_seed(line).ok()?;
+    faraday_keys::identity::fingerprint_of_seed(c, &seed)
 }
 
 /// The account key a key file gives that a wallet could be made of: one with its origin, of a
@@ -170,6 +196,7 @@ pub(crate) fn assemble(
     files: &[(&FileView, &Gives)],
     wallets: &[WalletView],
     keys: &Keys,
+    together: &Together,
 ) -> Found {
     let mut found = Found::default();
     let loaded = |descriptor: &Text| {
@@ -180,6 +207,10 @@ pub(crate) fn assemble(
     };
     for (view, gives) in files {
         let Some(seed) = gives.seed else { continue };
+        // A words file with its passphrase file is the seed they make together, not its own.
+        if together.paired.contains(&view.id) {
+            continue;
+        }
         match found.seeds.iter_mut().find(|s| s.fingerprint == seed) {
             Some(s) => s.files.push(view.id),
             None => found.seeds.push(FoundSeed {
@@ -190,6 +221,28 @@ pub(crate) fn assemble(
             }),
         }
     }
+    for t in &together.seeds {
+        match found
+            .seeds
+            .iter_mut()
+            .find(|s| s.fingerprint == t.fingerprint)
+        {
+            Some(s) => {
+                for f in &t.files {
+                    if !s.files.contains(f) {
+                        s.files.push(*f);
+                    }
+                }
+            }
+            None => found.seeds.push(FoundSeed {
+                fingerprint: t.fingerprint,
+                label: t.label.clone(),
+                files: t.files.clone(),
+                loaded: false,
+            }),
+        }
+    }
+    found.waiting.extend(together.waiting.iter().cloned());
     for key in keys.all() {
         match found
             .seeds

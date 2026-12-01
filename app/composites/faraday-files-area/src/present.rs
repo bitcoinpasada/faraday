@@ -100,7 +100,10 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, _show: &Show<'s>)
                                 line: Shown::made(row.line),
                                 warn: false,
                                 tags: Vec::new(),
-                                offered: gate(state, view, FilesPress::Found(row.offer)),
+                                offered: match row.offer {
+                                    Some(offer) => gate(state, view, FilesPress::Found(offer)),
+                                    None => Offered::No,
+                                },
                             })
                             .collect(),
                     ),
