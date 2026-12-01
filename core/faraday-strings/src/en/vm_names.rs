@@ -176,6 +176,10 @@ macro_rules! words_vm_names {
     backup_flow_in_vault: "In {}",
     /// Foot of step 5.
     backup_flow_lock_and_write: "Lock and write",
+    /// The press of Bring in the sticks while the session holds what was made or typed.
+    backup_flow_lock_then_sticks: "Lock, then bring in the sticks",
+    /// Why a Where press is refused once the key is made.
+    backup_flow_key_would_be_lost: "The key stays in a vault it was made in",
     /// A stick unlike the one read at step 2.
     backup_flow_not_read: "Not the {} read for {}",
     /// A second copy refused on the stick holding the first.

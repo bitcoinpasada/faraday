@@ -351,6 +351,23 @@ impl BackupFlow {
             .collect()
     }
 
+    /// Whether `edit`, tried on a copy of the plan, is declined because the made key would be left
+    /// in no vault it was made in: the Where card draws that press refused.
+    pub(crate) fn would_lose_key(
+        &self,
+        edit: impl FnOnce(&mut Plan, &Rules<'_>) -> Result<edit::Edit, Declined>,
+    ) -> bool {
+        let places = self.place_slots();
+        let rules = Rules {
+            kind: self.kind,
+            made: self.made,
+            made_in: &self.made_in,
+            places: &places,
+        };
+        let mut plan = self.plan.clone();
+        matches!(edit(&mut plan, &rules), Err(Declined::KeyLost))
+    }
+
     /// Settles an edit that may have left vaults no place keeps: the plan renumbers, and what
     /// refers to a vault follows it (the vaults the key is in, the sealings, each stick's picks).
     /// What the session closes is told by the return.

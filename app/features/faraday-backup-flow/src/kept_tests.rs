@@ -1,11 +1,13 @@
 //! Backing up a key: what a flow keeps across a lock and what a receipt keeps of a write. Both
 //! are read back from a stick or from the carry, so every malformed input is refused.
 
-use faraday_kernel::{Carried, StepFlow};
+use faraday_kernel::{AtLock, Carried, StepFlow};
+use faraday_port::bytes::Bytes;
 use faraday_port::storage::StickMake;
 use faraday_text::Text;
 
 use crate::BackupFlow;
+use crate::flow_tests::{reading, writing};
 use crate::kept::{self, KEPT, Kept};
 use crate::kind::{Kind, Step};
 use crate::receipt::{Receipt, ReceiptFile};
@@ -314,24 +316,34 @@ fn the_wallet_and_restore_lines_are_not_read() {
     }
 }
 
-/// Invariant: A lock carries the flow on the card it resumes at, and what the flow held for a read or a write is not in what is carried.
-/// Regression: The carry holds the step before the reset, so a lock at Make resumes at Make with no key, or the flow is lost.
+/// Invariant: A lock carries the flow on the card it resumes at, and a vault file read, a plain file waiting to be written and the codex32 wish are not in what is carried; the wipe after the carry leaves none of them.
+/// Regression: The carry holds the step before the reset, so a lock at Make resumes at Make with no key, or the carry encodes what the flow held for a read or a write, or the wipe after it leaves one standing.
 /// Owner: app
 #[test]
 fn a_lock_carries_the_flow_at_its_resume_card() {
     let mut f = made();
     f.step = Step::Lock;
+    f.live.reading = Some(reading(1, "B", &[], Some(5)));
+    f.live.writing = Some(writing(vec![(
+        t("x.txt"),
+        Bytes::new(b"plainsecretfile".to_vec()),
+    )]));
+    f.live.wish = Some(Bytes::new(b"ms10secretwish".to_vec()));
+    assert!(f.holds().typed);
     let mut carried = Carried::empty();
     StepFlow::carry(&mut f, &mut carried);
     let kept: Kept = carried.take(KEPT).expect("the flow is carried");
     let (g, dropped) = kept.flow();
     let g = g.expect("it reads back");
     assert_eq!((g.step, dropped), (Step::Write, 0));
-    assert!(
-        g.live.open == Some(Step::Write) && g.live.writing.is_none() && g.live.reading.is_none()
-    );
+    assert!(g.live.open == Some(Step::Write) && !g.holds().typed && !g.holds().session);
     let none: Option<Kept> = carried.take(KEPT);
     assert!(none.is_none());
+    let body = text_of(&[&f]);
+    assert!(!body.contains("plainsecretfile") && !body.contains("ms10secretwish"));
+    assert!(!body.contains("a.kdbx"));
+    f.at_lock();
+    assert!(!f.holds().typed && !f.holds().session);
 }
 
 fn receipt() -> Receipt {

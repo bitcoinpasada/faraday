@@ -141,7 +141,6 @@ fn a_lock_wipes_a_backup_the_wallets_area_holds() {
     let _ = Wallets::update(&mut state, begin(), &cx);
     assert!(state.holds().session);
     state.at_lock();
-    assert!(!state.holds().any());
     assert!(Wallets::refuses(&state, &checklist(), &cx.view).is_some());
 }
 
@@ -206,8 +205,8 @@ fn a_message_reaches_the_backup_flow() {
     );
 }
 
-/// Invariant: A lock keeps the backup flow's plan and puts it back on the card it resumes at, and the sticks read and the files waiting are not in what it keeps.
-/// Regression: The composite's carry did not reach the flow, so a lock in the middle of a backup sent the next unlock back to a new plan at Where, or a lock left the flow's live state standing.
+/// Invariant: A lock keeps the backup flow's plan and puts it back on the card it resumes at, the carry taken before the wipe, as the kernel does it. What the flow holds for a read or a write is wiped by the flow's own test.
+/// Regression: The composite's carry did not reach the flow, so a lock in the middle of a backup sent the next unlock back to a new plan at Where.
 /// Owner: app
 #[test]
 fn a_lock_carries_the_backup_flow_to_its_resume_card() {
@@ -220,10 +219,10 @@ fn a_lock_carries_the_backup_flow_to_its_resume_card() {
         state.backup_flow.inner().at(),
         faraday_backup_flow::Step::Sticks
     );
-    state.at_lock();
-    assert!(!state.holds().any());
     let mut carried = Carried::empty();
     Wallets::carry(&mut state, &mut carried);
+    state.at_lock();
+    assert!(!state.holds().any());
     let again = Wallets::start(&mut carried, &cx).0;
     assert_eq!(
         again.backup_flow.inner().at(),

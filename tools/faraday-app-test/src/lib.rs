@@ -279,6 +279,13 @@ impl TestView {
         self
     }
 
+    /// The session holds what was made or typed: the runtime's clean marker is down.
+    #[must_use]
+    pub fn with_unclean(mut self) -> Self {
+        self.facts.clean = false;
+        self
+    }
+
     /// The last input came at `last_input_ms`.
     #[must_use]
     pub fn with_last_input(mut self, last_input_ms: u64) -> Self {

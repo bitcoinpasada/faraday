@@ -16,6 +16,8 @@ pub enum Refusal {
     AtLeast(usize),
     /// A stick still waits to be read.
     Waiting,
+    /// The made key would be left in no vault it was made in.
+    KeyLost,
 }
 
 /// The value an answered step shows in Your choices: counts only.
@@ -134,7 +136,7 @@ impl StepFlow for BackupFlow {
         (kept, FlowFx::<BackupFlow>::none())
     }
 
-    fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<BackupFlow>, Refusal> {
+    fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<BackupFlow>, Refusal> {
         let fx = FlowFx::<BackupFlow>::none();
         match self.shown() {
             Step::Where => {
@@ -145,7 +147,8 @@ impl StepFlow for BackupFlow {
                 Ok(fx)
             }
             Step::Sticks => {
-                if !self.sticks_ready() {
+                // Only the card of the step itself moves the flow on; an earlier one is looked at.
+                if self.step != Step::Sticks || !cx.view.facts.clean || !self.sticks_ready() {
                     return Err(Refusal::Waiting);
                 }
                 self.step = self.next_after(Step::Sticks);
@@ -153,7 +156,9 @@ impl StepFlow for BackupFlow {
                 self.open_card(self.step);
                 Ok(fx)
             }
-            Step::Lock => Ok(fx.out(Out::LockAndWrite)),
+            // The lock and the write after it are not wired to the session yet: the press is
+            // drawn refused.
+            Step::Lock => Err(Refusal::Waiting),
             Step::Done => Ok(fx.out(Ending::Finished.into())),
             // The vault, make and write cards are the vault feature's, the key making's and the
             // writing's: until they move the flow on, Continue waits.

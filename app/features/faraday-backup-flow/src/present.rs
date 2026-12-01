@@ -6,6 +6,7 @@ use faraday_present::{ChoiceLine, FlowPress, ShowFlow, refused};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
+use crate::edit;
 use crate::kind::Kind;
 use crate::plan::Target;
 use crate::{Answer, BackupFlow, Press, Refusal, Step};
@@ -20,6 +21,7 @@ impl Worded for Refusal {
                 Line::Filled(Text::fill(s.backup_flow_at_least, &[&Text::num(*n as u64)]))
             }
             Refusal::Waiting => Line::Fixed(s.backup_flow_figure_waiting),
+            Refusal::KeyLost => Line::Fixed(s.backup_flow_key_would_be_lost),
         }
     }
 }
@@ -79,6 +81,15 @@ fn forward(refusal: Option<Refusal>) -> Offered<P> {
     match refusal {
         None => Offered::Yes(FlowPress::Forward),
         Some(r) => Offered::Refused(FlowPress::Forward, refused(&r)),
+    }
+}
+
+/// A Where press: live, or refused where it would leave the made key in no vault it was made in.
+fn edit_offer(press: Press, key_lost: bool) -> Offered<P> {
+    if key_lost {
+        Offered::Refused(own(press), refused(&Refusal::KeyLost))
+    } else {
+        Offered::Yes(own(press))
     }
 }
 
@@ -147,7 +158,10 @@ impl BackupFlow {
                     buttons.push(button(
                         Shown::plain(s.backup_flow_destroyed),
                         Style::Tonal,
-                        Offered::Yes(own(Press::Destroyed(p))),
+                        edit_offer(
+                            Press::Destroyed(p),
+                            self.would_lose_key(|pl, r| edit::remove_place(pl, r, p, true)),
+                        ),
                         false,
                     ));
                 }
@@ -161,7 +175,10 @@ impl BackupFlow {
                         if only {
                             Offered::No
                         } else {
-                            Offered::Yes(own(Press::PlaceVault(p, v)))
+                            edit_offer(
+                                Press::PlaceVault(p, v),
+                                self.would_lose_key(|pl, r| edit::place_vault(pl, r, p, v)),
+                            )
                         },
                         vs.contains(&v),
                     ));
@@ -169,7 +186,12 @@ impl BackupFlow {
                 buttons.push(button(
                     Shown::plain(s.backup_flow_new_vault),
                     Style::Tonal,
-                    Offered::Yes(own(Press::PlaceVault(p, self.plan.vaults.len()))),
+                    edit_offer(
+                        Press::PlaceVault(p, self.plan.vaults.len()),
+                        self.would_lose_key(|pl, r| {
+                            edit::place_vault(pl, r, p, self.plan.vaults.len())
+                        }),
+                    ),
                     false,
                 ));
                 if !vs.is_empty() {
@@ -177,7 +199,10 @@ impl BackupFlow {
                         buttons.push(button(
                             Shown::made(Text::fill(s.backup_flow_also, &[&vault_name(s, v)])),
                             Style::Text,
-                            Offered::Yes(own(Press::AlsoVault(p, v))),
+                            edit_offer(
+                                Press::AlsoVault(p, v),
+                                self.would_lose_key(|pl, r| edit::also_vault(pl, r, p, v)),
+                            ),
                             false,
                         ));
                     }
@@ -207,7 +232,10 @@ impl BackupFlow {
                     buttons.push(button(
                         Shown::plain(s.backup_flow_remove),
                         Style::Text,
-                        Offered::Yes(own(Press::RemovePlace(p))),
+                        edit_offer(
+                            Press::RemovePlace(p),
+                            self.would_lose_key(|pl, r| edit::remove_place(pl, r, p, false)),
+                        ),
                         false,
                     ));
                 }
@@ -260,6 +288,15 @@ impl BackupFlow {
 
     /// The Sticks card: a figure for each stick asked for, then Continue.
     fn sticks_card<'s>(&self, view: &View<'s>, s: &Strings) -> Vec<Block<'s, P>> {
+        // A session that still holds what was made or typed brings in no stick: only the lock.
+        if !view.facts.clean {
+            return vec![Block::Buttons(vec![button(
+                Shown::plain(s.backup_flow_lock_then_sticks),
+                Style::Filled,
+                forward(Some(Refusal::Waiting)),
+                false,
+            )])];
+        }
         let rows = self
             .slots
             .iter()
@@ -276,7 +313,7 @@ impl BackupFlow {
                     None => Text::of(s.backup_flow_figure_waiting),
                 };
                 // A checked figure's press opens a sheet this card does not draw.
-                let live = self.needs_bind(k) || self.is_later(k);
+                let live = self.step == Step::Sticks && (self.needs_bind(k) || self.is_later(k));
                 RowModel {
                     headline: Shown::made(self.target_name(s, view.facts.medium, &slot.target)),
                     supporting: Shown::made(supporting),
@@ -292,6 +329,10 @@ impl BackupFlow {
                 }
             })
             .collect();
+        // An earlier card of the flow, looked at again, has no Continue: the step's own moves on.
+        if self.step != Step::Sticks {
+            return vec![Block::Rows(rows)];
+        }
         let refusal = (!self.sticks_ready()).then_some(Refusal::Waiting);
         vec![
             Block::Rows(rows),
@@ -375,7 +416,7 @@ impl BackupFlow {
         blocks.push(Block::Buttons(vec![button(
             Shown::plain(s.backup_flow_lock_and_write),
             Style::Filled,
-            Offered::Yes(FlowPress::Forward),
+            forward(Some(Refusal::Waiting)),
             false,
         )]));
         blocks

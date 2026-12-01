@@ -55,7 +55,12 @@ fn written(label: &str, files: &[(&str, u8)]) -> Written {
     }
 }
 
-fn reading(slot: usize, label: &str, listing: &[&str], vault_sha: Option<u8>) -> Reading {
+pub(crate) fn reading(
+    slot: usize,
+    label: &str,
+    listing: &[&str],
+    vault_sha: Option<u8>,
+) -> Reading {
     let mut files = ReadFiles::default();
     if let Some(b) = vault_sha {
         files.push(
@@ -93,7 +98,7 @@ fn reading(slot: usize, label: &str, listing: &[&str], vault_sha: Option<u8>) ->
     }
 }
 
-fn writing(held: Vec<(Text, Bytes)>) -> Writing {
+pub(crate) fn writing(held: Vec<(Text, Bytes)>) -> Writing {
     Writing {
         id: t("s1"),
         slot: 0,

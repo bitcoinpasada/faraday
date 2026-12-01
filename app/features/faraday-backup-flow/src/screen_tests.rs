@@ -1,6 +1,6 @@
 //! Backing up a key: what each card draws, and that every control drawn does what it says.
 
-use faraday_app_test::{TestView, seen, with_show};
+use faraday_app_test::{TestView, with_show};
 use faraday_kernel::{StepFlow, View};
 use faraday_organisms::Offered;
 use faraday_organisms::content::Block;
@@ -9,7 +9,7 @@ use faraday_text::Text;
 
 use crate::kind::{Kind, Step};
 use crate::sticks::{Bound, Confirm};
-use crate::{BackupFlow, Out, Own, Press, Refusal};
+use crate::{BackupFlow, Own, Press, Refusal};
 
 type P = FlowPress<Step, Press>;
 
@@ -155,21 +155,98 @@ fn a_waiting_figure_is_pressed_and_a_checked_one_is_not() {
     ));
 }
 
-/// Invariant: The Lock card's one press asks the session to lock and write.
-/// Regression: The press moved the flow on without locking, so the key was written from an unlocked session.
+/// Invariant: The Lock card's one press is drawn refused, as the flow refuses it, until the session's lock and write take it.
+/// Regression: The press drawn live while the area drops what it sends, so a tap did nothing.
 /// Owner: app
 #[test]
-fn the_lock_card_asks_for_lock_and_write() {
+fn the_lock_card_draws_its_press_refused() {
     let v = TestView::device();
     let cx = v.ctx();
     let mut f = flow(Step::Lock, 2);
     let o = offers(&f, &cx.view);
-    assert!(matches!(o.as_slice(), [Offered::Yes(FlowPress::Forward)]));
-    let fx = f.forward(&cx).ok().map(seen);
     assert!(matches!(
-        fx.as_ref().map(|s| s.outs.as_slice()),
-        Some([Out::LockAndWrite])
+        o.as_slice(),
+        [Offered::Refused(FlowPress::Forward, _)]
     ));
+    assert!(matches!(f.forward(&cx), Err(Refusal::Waiting)));
+}
+
+/// Invariant: An earlier Bring in the sticks card, looked at again from a later step, draws no Continue and its figures take no press, and Continue there moves nothing.
+/// Regression: Continue on that card was drawn live and set the step back to the one after the sticks, so a made key could no longer reach its Write card.
+/// Owner: app
+#[test]
+fn an_earlier_sticks_card_does_not_move_the_flow_back() {
+    let v = TestView::device();
+    let cx = v.ctx();
+    let mut f = flow(Step::Write, 2);
+    f.slots[0].bound = Some(bound());
+    f.live.open = Some(Step::Sticks);
+    let o = offers(&f, &cx.view);
+    assert!(o.iter().all(|o| matches!(o, Offered::No)));
+    f.slots[1].bound = Some(bound());
+    assert!(
+        offers(&f, &cx.view).is_empty()
+            || offers(&f, &cx.view)
+                .iter()
+                .all(|o| matches!(o, Offered::No))
+    );
+    assert!(f.forward(&cx).is_err());
+    assert_eq!(f.step, Step::Write);
+}
+
+/// Invariant: While the session holds what was made or typed, Bring in the sticks draws only its Lock press, refused, and no figure or Continue.
+/// Regression: The card drew its figures and Continue live in a session that was not clean, so a stick was brought in beside a held key.
+/// Owner: app
+#[test]
+fn the_sticks_card_in_a_session_not_clean_offers_only_the_lock() {
+    let v = TestView::device().with_unclean();
+    let cx = v.ctx();
+    let mut f = flow(Step::Sticks, 2);
+    f.slots[0].bound = Some(bound());
+    f.slots[1].bound = Some(bound());
+    let o = offers(&f, &cx.view);
+    assert!(matches!(
+        o.as_slice(),
+        [Offered::Refused(FlowPress::Forward, _)]
+    ));
+    assert!(f.forward(&cx).is_err());
+    assert_eq!(f.step, Step::Sticks);
+}
+
+/// Invariant: Once the key is made, a Where press that would leave it in no vault it was made in is drawn refused, and every press drawn live changes the plan.
+/// Regression: Remove, Destroyed and a vault press drawn live while the flow declines them, so a tap did nothing.
+/// Owner: app
+#[test]
+fn a_made_key_keeps_the_where_presses_that_would_lose_it_refused() {
+    let v = TestView::device();
+    let cx = v.ctx();
+    let mut f = flow(Step::Where, 3);
+    f.plan.places = vec![vec![0], vec![1], vec![1]];
+    f.plan.vaults.push(Default::default());
+    f.sync_slots();
+    f.made = true;
+    f.made_in = vec![0];
+    let all = offers(&f, &cx.view);
+    let mut lost = Vec::new();
+    for o in all {
+        match o {
+            Offered::Refused(FlowPress::Own(p), _) => lost.push(p),
+            Offered::Yes(FlowPress::Own(p)) => {
+                let mut g = flow(Step::Where, 3);
+                g.plan = f.plan.clone();
+                g.sync_slots();
+                g.made = true;
+                g.made_in = vec![0];
+                let before = g.plan.clone();
+                let _ = g.own(Own::from(p), &cx);
+                assert!(g.plan != before, "a press drawn live did nothing");
+            }
+            _ => {}
+        }
+    }
+    assert!(lost.contains(&Press::RemovePlace(0)));
+    assert!(lost.contains(&Press::PlaceVault(0, 1)));
+    assert!(!lost.contains(&Press::RemovePlace(1)));
 }
 
 /// Invariant: The Vaults, Make and Write cards draw their Continue refused, as the flow refuses it, until the features that make a vault, make the key and write move the flow on.
