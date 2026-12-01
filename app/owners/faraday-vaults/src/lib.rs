@@ -22,6 +22,8 @@ mod state;
 mod summaries;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod ticks_tests;
 mod update;
 
 use faraday_kernel::{CarryName, JobKind};
