@@ -151,6 +151,7 @@ impl SignFlow {
         let rows = session
             .wallets()
             .iter()
+            .filter(|w| crate::sign::lists(self.of_key(), w))
             .map(|w| {
                 let press = FlowPress::Own(SignPress::Wallet(w.id));
                 let (offered, supporting) = match crate::sign::pick(view, w.id) {

@@ -153,11 +153,11 @@ fn a_wallet_is_picked_only_when_it_can_sign() {
     });
 }
 
-/// Invariant: Sign is refused with no wallet, no message, a format the wallet's script cannot carry or a key that waits for its backup, and a press that passes every rule ends at "signing is not available", never at a signature.
+/// Invariant: Sign is refused with no wallet, no message, a format the wallet's script cannot carry or a key that waits for its backup; a press that passes every rule asks the session owner, and never shows a signature before the answer.
 /// Regression: Sign goes on with a held key, an empty message or BIP-322 for a nested SegWit address, or reports a signature that was not made.
 /// Owner: app
 #[test]
-fn sign_runs_every_rule_before_the_key_and_ends_unavailable() {
+fn sign_runs_every_rule_before_the_key() {
     let ready = session(&[OF_SPENDING], false);
     with_cx(&ready, |cx| {
         let mut flow = SignFlow::new();
@@ -172,8 +172,9 @@ fn sign_runs_every_rule_before_the_key_and_ends_unavailable() {
         );
         let _ = flow.own(SignOwn::Message(Text::of("Hello World")), cx);
         assert_eq!(flow.refuses(&SignOwn::Sign, &cx.view), None);
-        let _ = flow.own(SignOwn::Sign, cx);
-        assert_eq!(flow.problem(), Some(SignRefusal::Unavailable));
+        let asked = faraday_app_test::seen(flow.own(SignOwn::Sign, cx));
+        assert_eq!(asked.changes.len(), 1);
+        assert!(flow.signature().is_none());
     });
     with_cx(&ready, |cx| {
         let mut flow = SignFlow::new();
@@ -409,10 +410,10 @@ fn a_lock_empties_the_message_and_the_check() {
             }),
             cx,
         );
-        assert!(!state.sign.inner().text().is_empty());
+        assert!(!state.sign.inner().message().is_empty());
         assert!(state.check.inner().shown().is_some());
         state.at_lock();
-        assert!(state.sign.inner().text().is_empty());
+        assert!(state.sign.inner().message().is_empty());
         assert!(state.check.inner().shown().is_none());
         assert_eq!(state.holds(), faraday_kernel::Holds::NONE);
     });

@@ -22,6 +22,8 @@ mod state;
 mod tests;
 #[cfg(test)]
 mod tests_screens;
+#[cfg(test)]
+mod tests_sign;
 mod update;
 
 use faraday_kernel::{CarryName, JobKind, Public};

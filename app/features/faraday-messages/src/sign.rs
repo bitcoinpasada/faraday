@@ -274,6 +274,20 @@ pub(crate) fn offered(view: &View<'_>) -> Vec<WalletId> {
         .collect()
 }
 
+/// Whether the wallet is listed when Sign a message is opened from a key's details: only the
+/// wallets whose first key is that key (`main`'s `message_lists`).
+pub(crate) fn lists(of_key: Option<[u8; 4]>, w: &WalletView) -> bool {
+    of_key.is_none_or(|fp| first_fingerprint(w) == Some(fp))
+}
+
+/// The wallets offered, those of `of_key` alone where it is given.
+fn offered_of(view: &View<'_>, of_key: Option<[u8; 4]>) -> Vec<WalletId> {
+    offered(view)
+        .into_iter()
+        .filter(|id| view.session.wallet(*id).is_some_and(|w| lists(of_key, w)))
+        .collect()
+}
+
 /// What a wallet pick is refused for (`screens/message.rs:134-152`).
 pub(crate) fn pick(view: &View<'_>, id: WalletId) -> Option<SignRefusal> {
     let Some(w) = view.session.wallet(id) else {
@@ -480,6 +494,11 @@ impl SignFlow {
         &self.field
     }
 
+    /// The key whose wallets alone are listed, where opened from a key's details.
+    pub fn of_key(&self) -> Option<[u8; 4]> {
+        self.of_key
+    }
+
     /// The signature made and checked.
     pub fn signature(&self) -> Option<&Signature> {
         self.signed.as_ref()
@@ -594,8 +613,8 @@ impl StepFlow for SignFlow {
             SignOwn::Begin { wallet, of_key } => {
                 *self = SignFlow::new();
                 self.of_key = of_key;
-                let chosen = wallet.filter(|id| offered(&cx.view).contains(id));
-                self.wallet = chosen.or_else(|| offered(&cx.view).first().copied());
+                let chosen = wallet.filter(|id| offered_of(&cx.view, of_key).contains(id));
+                self.wallet = chosen.or_else(|| offered_of(&cx.view, of_key).first().copied());
                 self.name_wallet(&cx.view);
                 if chosen.is_some() {
                     self.done[SignStep::Address.index()] = true;
@@ -641,7 +660,7 @@ impl StepFlow for SignFlow {
                 let of_key = self.of_key;
                 *self = SignFlow::new();
                 self.of_key = of_key;
-                self.wallet = offered(&cx.view).first().copied();
+                self.wallet = offered_of(&cx.view, of_key).first().copied();
                 self.name_wallet(&cx.view);
                 self.fit_format(&cx.view);
                 self.show_address(cx);

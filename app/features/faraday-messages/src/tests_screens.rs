@@ -81,11 +81,11 @@ fn a_format_the_script_cannot_carry_is_refused_when_pressed() {
     });
 }
 
-/// Invariant: Pressing Sign the message on the Signature card ends in the refusal that signing is not available, after every rule before the key held.
-/// Regression: The press is not drawn, or signs without the rules, or is lost without a word.
+/// Invariant: Pressing Sign the message on the Signature card, once every rule before the key held, asks the session owner to sign at the receive address chosen, and the flow then waits for its answer.
+/// Regression: The press is not drawn, or is lost without a word, or asks again while an answer is awaited.
 /// Owner: app
 #[test]
-fn the_signature_card_offers_to_sign_and_says_it_cannot() {
+fn the_signature_card_asks_the_session_to_sign() {
     let s = session(&[OF_SPENDING], false);
     with_cx(&s, |cx| {
         let mut state = started(cx);
@@ -97,11 +97,13 @@ fn the_signature_card_offers_to_sign_and_says_it_cannot() {
         ));
         let _ = press(&mut state, cx, Press::Sign(FlowPress::Forward));
         let _ = press(&mut state, cx, sign(SignPress::Format(Format::Bip322)));
-        let _ = press(&mut state, cx, sign(SignPress::Sign));
-        assert_eq!(
-            state.sign.inner().problem(),
-            Some(crate::SignRefusal::Unavailable)
-        );
+        let asked = press(&mut state, cx, sign(SignPress::Sign));
+        assert_eq!(asked.changes.len(), 1);
+        assert!(<SignFlow as faraday_kernel::StepFlow>::running(
+            state.sign.inner()
+        ));
+        let again = press(&mut state, cx, sign(SignPress::Sign));
+        assert!(again.changes.is_empty());
     });
 }
 
