@@ -5,9 +5,10 @@ use faraday_bip::keys::Network;
 use faraday_bip::slip39::Share;
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{KeyInput, KeyView, WaitingItem};
-use faraday_kernel::{AtLock, Holds, KeyId};
+use faraday_kernel::{AtLock, Carried, CarryName, CarryValue, Holds, KeyId, Public};
 use faraday_kernel::{Facts, PracticeSamples};
 use faraday_keys::{Keys, Refusal, codex32_seed, slip39_seed};
+use faraday_port::bytes::Bytes;
 use faraday_port::values::Medium;
 use faraday_text::{Text, secret::SecretText};
 use faraday_vault::codex32::SetFacts;
@@ -19,6 +20,36 @@ pub(crate) fn stick_in_the_way(facts: &Facts) -> Option<&'static str> {
         Medium::SdCard => faraday_strings::EN.medium_card_or_stick_inline,
         Medium::Stick | Medium::Desktop => faraday_strings::EN.medium_stick_inline,
     })
+}
+
+/// The keys held for their backup, as one lock leaves them to the next scope: each key's identity
+/// (a hash of public values, never a secret), one line of hex apiece. `main`'s `backup-gate`: a
+/// key made here and not yet written to its backup stays held across a lock and its restart, so
+/// that signing waits for it when it is typed in again. A mode change keeps nothing, as on `main`.
+#[derive(Public, Default)]
+pub(crate) struct HeldKeys(Vec<[u8; 32]>);
+
+pub(crate) const HELD_KEYS: CarryName = CarryName::new("session.held-keys", true, false);
+
+impl CarryValue for HeldKeys {
+    fn encode(&self) -> Bytes {
+        let mut out = String::new();
+        for id in &self.0 {
+            out.push_str(faraday_crypto::hex::encode_string(id).as_str());
+            out.push('\n');
+        }
+        Bytes::new(out.into_bytes())
+    }
+
+    /// A line that is not 64 hex digits is dropped; the rest are read.
+    fn decode(bytes: &[u8]) -> Option<Self> {
+        let text = core::str::from_utf8(bytes).ok()?;
+        Some(HeldKeys(
+            text.lines()
+                .filter_map(faraday_crypto::hex::decode_exact::<32>)
+                .collect(),
+        ))
+    }
 }
 
 /// A handle and the key it stands for: all 32 bytes of what tells the key from another, so a
@@ -89,6 +120,31 @@ impl Store {
             .filter_map(|s| self.keys.info(self.keys.place_of(s.record)?))
             .map(|info| info.fingerprint)
             .collect()
+    }
+
+    /// What a lock leaves the next scope of the holds: every key held, here or not.
+    pub(crate) fn carry(&self, into: &mut Carried) {
+        if !self.held.is_empty() {
+            into.put(
+                HELD_KEYS,
+                &HeldKeys(self.held.iter().map(|id| id.0).collect()),
+            );
+        }
+    }
+
+    /// The holds the last scope left: a key typed in again with one of these identities is held
+    /// again.
+    pub(crate) fn restore(&mut self, carried: &mut Carried) {
+        let Some(kept) = carried.take::<HeldKeys>(HELD_KEYS) else {
+            return;
+        };
+        for id in kept.0 {
+            let id = faraday_keys::KeyId(id);
+            if !self.held.contains(&id) {
+                self.held.push(id);
+            }
+        }
+        self.sync();
     }
 
     /// Whether any key is held.

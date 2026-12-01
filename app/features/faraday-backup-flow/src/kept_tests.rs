@@ -346,6 +346,19 @@ fn a_lock_carries_the_flow_at_its_resume_card() {
     assert!(!f.holds().typed && !f.holds().session);
 }
 
+/// Invariant: A lock that changes the mode carries no flow, as `main` kept nothing there.
+/// Regression: The flow's entry is marked for every mode and a made key's flow crosses Practice to real and back.
+/// Owner: app
+#[test]
+fn a_lock_that_changes_the_mode_carries_no_flow() {
+    let mut f = made();
+    let mut carried = Carried::empty();
+    StepFlow::carry(&mut f, &mut carried);
+    carried.keep_any_mode();
+    let none: Option<Kept> = carried.take(KEPT);
+    assert!(none.is_none());
+}
+
 fn receipt() -> Receipt {
     Receipt {
         label: t("STICK A"),

@@ -659,7 +659,8 @@ Inbox and Outbox are the session's.** Reason: most features put a file in the Ou
 session pane draws the files held; one owner keeps one list (K8). Turned down: a files feature
 others message, which would be a fourth owner for one list.
 
-**Built:** the key store, the keys held for their backup, the session's randomness, the wallets with the wallets waiting for their sheet, the Inbox and the Outbox and the session pane's model (`faraday-session`); a PSBT waiting to be signed, `Sign`, the Inbox's arrivals and the vaults' marks on the pane are not.
+**Built:** the key store, the keys held for their backup, which a lock carries as the session's `session.held-keys` entry (05 §7.4) so that a key made here and not yet written stays held after the restart, the session's randomness, the wallets with the wallets waiting for their sheet, the Inbox and the Outbox and the session pane's model (`faraday-session`); a PSBT waiting to be signed, `Sign`, the Inbox's arrivals and the vaults' marks on the pane are not.
+**Open:** nothing sends `Release` yet (the Backing up a key flow does not), so a carried hold ends only when the key is typed in again and released.
 
 The vault composite holds the open vaults (`faraday_keys::vault::OpenVaults`) and the vault
 features' states (section 01, §4.3). The settings owner holds the person's choices.

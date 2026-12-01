@@ -28,6 +28,7 @@ impl Feature for Session {
         let files = Files::carried(cx.compute, carried);
         let mut state = State::new(cx.view.mode.network, files);
         state.store.set_stick(stick_in_the_way(cx.view.facts));
+        state.store.restore(carried);
         if cx.view.mode.practice {
             state.store.practice(cx.view.mode.samples);
         }
@@ -75,6 +76,7 @@ impl Feature for Session {
         if state.store.any_held() || state.files.holds_sealed_vault() {
             into.mark_only_copy();
         }
+        state.store.carry(into);
         state.files.carry(into);
     }
 }

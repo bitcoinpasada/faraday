@@ -1040,6 +1040,62 @@ fn the_carry_is_the_only_copy_for_a_held_key_and_for_a_sealed_vault() {
     assert_eq!(carried.take_files(FileBox::Outbox).len(), 1);
 }
 
+/// Invariant: A key made here and not yet written to its backup stays held across a lock and the restart after it: typed in again, it is held and waits, and signing refuses it. A key whose backup was written is not held after the restart.
+/// Regression: The holds are not carried (`main`'s `backup-gate` was not ported), so a lock opens the gate and the key signs before its only copy is written.
+/// Owner: app
+#[test]
+fn a_key_unwritten_at_a_lock_is_held_again_after_the_restart() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let key = add_words(&mut state, &cx, 1);
+    let _ = give(&mut state, &cx, 2, Change::Hold(session::Hold(key)));
+    let mut carried = Carried::empty();
+    Session::carry(&mut state, &mut carried);
+    state.at_lock();
+
+    let mut next = Session::start(&mut carried, &view.ctx()).0;
+    // The hold stays with nothing here to hold: the next lock carries it again.
+    assert!(next.waiting().is_empty() && next.holds().session);
+    let mut again = Carried::empty();
+    Session::carry(&mut next, &mut again);
+    assert!(again.only_copy());
+    let typed = add_words(&mut next, &cx, 3);
+    assert!(matches!(next.waiting(), [WaitingItem::Held(held)] if *held == typed));
+
+    // Its backup written: released, so the next lock carries no hold and the restart holds none.
+    let _ = give(&mut next, &cx, 4, Change::Release(session::Release(typed)));
+    let mut carried = Carried::empty();
+    Session::carry(&mut next, &mut carried);
+    let mut after = Session::start(&mut carried, &view.ctx()).0;
+    let _ = add_words(&mut after, &cx, 5);
+    assert!(after.waiting().is_empty() && !after.holds().session);
+}
+
+/// Invariant: A carried hold that is malformed is dropped line by line, and a lock that changes the mode carries no hold.
+/// Regression: One bad line drops every hold, or the holds cross a mode change when `main` kept nothing there.
+/// Owner: app
+#[test]
+fn a_malformed_carried_hold_is_dropped_and_a_mode_change_keeps_none() {
+    use faraday_kernel::CarryValue;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let key = add_words(&mut state, &cx, 1);
+    let _ = give(&mut state, &cx, 2, Change::Hold(session::Hold(key)));
+    let mut carried = Carried::empty();
+    Session::carry(&mut state, &mut carried);
+    carried.keep_any_mode();
+    let mut after = Session::start(&mut carried, &view.ctx()).0;
+    let _ = add_words(&mut after, &cx, 3);
+    assert!(after.waiting().is_empty());
+
+    let good = "ab".repeat(32);
+    let text = format!("not hex\n{good}\n12\n");
+    let held = crate::store::HeldKeys::decode(text.as_bytes()).expect("read");
+    assert_eq!(held.encode().expose(), format!("{good}\n").as_bytes());
+}
+
 /// The bytes of a real vault file: a published vector, read by its header.
 fn vault_bytes() -> faraday_port::bytes::Bytes {
     faraday_port::bytes::Bytes::new(
