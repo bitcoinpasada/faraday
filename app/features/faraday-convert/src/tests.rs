@@ -1361,3 +1361,46 @@ mod vault_key {
         assert_eq!(c.vault_keys.len(), 1);
     }
 }
+
+mod set_facts {
+    use super::*;
+    use faraday_app_test::test_compute;
+    use faraday_bip::slip39::Share;
+    use faraday_kernel::session::SetMade;
+
+    const A: &str = "shadow pistol academic always adequate wildlife fancy gross oasis cylinder \
+        mustang wrist rescue view short owner flip making coding armed";
+    const B: &str = "shadow pistol academic acid actress prayer class unknown daughter sweater \
+        depict flip twice unkind craft early superior advocate guest smoking";
+
+    /// Invariant: The facts recorded of a saved Seed XOR set are each part's master fingerprint, and those of a SLIP-39 set its identifier, thresholds and the members made; another target or a part that does not parse gives none.
+    /// Regression: A set is recorded with the wrong fingerprints or members, or a set with a bad part is recorded.
+    /// Owner: app
+    #[test]
+    fn a_saved_sets_facts_are_its_public_header_and_fingerprints() {
+        let c = test_compute();
+        // The empty-passphrase master fingerprint of the all-"abandon ... about" words (BIP 39's
+        // best known sample).
+        match crate::facts_of(c, Target::SeedXor, &[ABOUT, ABOUT]) {
+            Some(SetMade::Xor(f)) => {
+                assert_eq!(f.parts, vec![[0x73, 0xc5, 0xda, 0x0a]; 2]);
+            }
+            _ => panic!("no Seed XOR facts"),
+        }
+        assert!(crate::facts_of(c, Target::SeedXor, &[ABOUT, "not words"]).is_none());
+        assert!(crate::facts_of(c, Target::Words, &[ABOUT]).is_none());
+        let (a, b) = (Share::parse(A).expect("a"), Share::parse(B).expect("b"));
+        match crate::facts_of(c, Target::SlipSet, &[A, B]) {
+            Some(SetMade::Slip39(f)) => {
+                assert_eq!(f.identifier, a.identifier());
+                assert_eq!(f.threshold, a.group_threshold());
+                assert_eq!(f.groups.len(), usize::from(a.group_count()));
+                let made = (1u16 << a.member_index()) | (1u16 << b.member_index());
+                assert_eq!(f.groups[0].made, made);
+                assert_eq!(f.groups[0].count, 2);
+            }
+            _ => panic!("no SLIP-39 facts"),
+        }
+        assert!(crate::facts_of(c, Target::SlipSet, &[A, "zzz"]).is_none());
+    }
+}

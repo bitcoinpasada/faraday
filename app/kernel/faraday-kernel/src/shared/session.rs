@@ -1038,6 +1038,48 @@ pub enum VaultKeyRefusal {
     Keys(Refusal),
 }
 
+/// Record the set Convert made of a held key's seed on that key, once the set is saved (a Seed
+/// XOR set, a SLIP-39 set, or the SLIP-39 set Rotate made of the one typed in): public facts
+/// only, never a part or a share. The key is the one with fingerprint `key` (the first held, as
+/// `main`'s record found it). A key keeps one set of a kind: the first stays, and a second is
+/// refused, except a rotated set, which replaces the recorded set it rotated
+/// (`docs/decisions/F293.md`).
+pub struct RecordSet {
+    pub key: Fingerprint,
+    pub made: SetMade,
+}
+
+/// The public facts of a whole set Convert made (`faraday-convert`'s `facts_of` works them out).
+pub enum SetMade {
+    /// A Seed XOR set: each part's master fingerprint.
+    Xor(faraday_vault::xor::XorFacts),
+    /// A SLIP-39 set: identifier, exponent, thresholds, and each group's size and members made.
+    Slip39(faraday_vault::slip39::Slip39Facts),
+    /// A SLIP-39 set Rotate made of the set typed in (`old`): it replaces the facts of the held
+    /// key whose recorded set is that set. The key named in [`RecordSet`] is not used.
+    Slip39Rotated {
+        old: Box<faraday_keys::slip39_set::SetFacts>,
+        new: faraday_vault::slip39::Slip39Facts,
+    },
+}
+
+/// Why a [`RecordSet`] recorded nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RecordRefusal {
+    /// A moving session records nothing.
+    Moving,
+    /// No key with that fingerprint is held (a lock or a removal came first), or, for a rotated
+    /// set, no held key records the set rotated.
+    NotHeld,
+    /// The key has a set of that kind recorded already.
+    Kept,
+    /// The facts are more than the vault's layout can hold.
+    Unsound,
+    /// A rotated set that kept its identifier: its new shares would combine with the old, and a
+    /// plan would read both as one set.
+    SameIdentifier,
+}
+
 pub enum Change {
     AddKey(AddKey),
     AddFound(AddFound),
@@ -1086,6 +1128,7 @@ pub enum Change {
     ForgetSet(ForgetSet),
     KeepPublished(KeepPublished),
     LoadVaultKey(LoadVaultKey),
+    RecordSet(RecordSet),
 }
 
 #[expect(
@@ -1140,6 +1183,7 @@ pub enum Done {
     ForgetSet(()),
     KeepPublished(()),
     LoadVaultKey(Result<Fingerprint, VaultKeyRefusal>),
+    RecordSet(Result<(), RecordRefusal>),
 }
 
 change!(Session, AddKey => Result<KeyId, Refusal>, Err(Refusal::NoSuchFile));
@@ -1192,3 +1236,4 @@ change!(Session, ForgetAezeed => (), ());
 change!(Session, HoldShare => Result<(), ShareRefusal>, Err(ShareRefusal::Moving));
 change!(Session, ForgetSet => (), ());
 change!(Session, LoadVaultKey => Result<Fingerprint, VaultKeyRefusal>, Err(VaultKeyRefusal::Stopped));
+change!(Session, RecordSet => Result<(), RecordRefusal>, Err(RecordRefusal::Moving));

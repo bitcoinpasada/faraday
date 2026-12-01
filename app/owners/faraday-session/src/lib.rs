@@ -20,6 +20,7 @@ mod page;
 mod passphrase;
 mod present;
 mod random;
+mod records;
 mod search;
 mod signing;
 mod slip39_set;

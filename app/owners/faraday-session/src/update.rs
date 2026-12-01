@@ -465,6 +465,8 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         Change::ForgetSet(forget) => crate::slip39_set::forget(state, id, forget),
         Change::LoadVaultKey(_) if state.moving() => crate::vault_key::moving(id),
         Change::LoadVaultKey(load) => crate::vault_key::start(state, id, load, cx),
+        Change::RecordSet(_) if state.moving() => crate::records::moving(id),
+        Change::RecordSet(record) => crate::records::record(state, id, record),
         Change::WithPassphrase(with) => crate::passphrase::start(state, id, with),
         Change::MarkChecked(mark) => {
             if state.wallets.mark_checked(mark.0) {
