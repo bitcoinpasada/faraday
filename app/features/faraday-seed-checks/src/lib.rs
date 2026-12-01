@@ -7,9 +7,13 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+mod account;
+mod flow;
+mod made;
 mod model;
 mod msg;
 mod page;
+mod path;
 mod present;
 mod state;
 mod update;
@@ -17,6 +21,9 @@ mod update;
 use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;
 
+pub use account::{ACCOUNTS, Account, coin};
+pub use flow::Flow;
+pub use made::Made;
 pub use model::Model;
 pub use msg::{Msg, Out, Press};
 pub use state::State;

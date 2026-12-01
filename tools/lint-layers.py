@@ -803,6 +803,9 @@ HAND_WRITTEN_AT_LOCK = {
     "faraday_restore": {
         "state.rs:Restore": "holds nothing secret; the lock rebuilds it whole (`Restore::new`: `m` and `n` start at 1) and its test holds that each field, `kind` and `at` included, is back at its start, which a `public` mark (left standing) would break and no field type here resets to a start value",
     },
+    "faraday_seed_checks": {
+        "flow.rs:Flow": "holds the check's key store (`Keys`, no `AtLock`); `kept` reads whether its check slot holds a key and the lock forgets it, which no field type says",
+    },
     "faraday_seeds": {
         "read.rs:Read": "its `Sheet` holds a Krux `Envelope` (a codec type: no `AtLock` can be written for it here) and an open sheet counts as typed whatever its source; `seq` stays across a lock",
         "shape.rs:Shape": "session while `keys` is non-empty or a cosigner is typed, and the lock puts every field back to its default: no field type says either, and the struct is `Public` whole",

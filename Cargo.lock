@@ -1899,7 +1899,9 @@ dependencies = [
  "faraday-present",
  "faraday-strings",
  "faraday-templates",
+ "faraday-text",
  "faraday-ways-in",
+ "faraday-word-grid",
 ]
 
 [[package]]
