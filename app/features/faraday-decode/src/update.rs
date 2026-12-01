@@ -1,6 +1,6 @@
 use faraday_kernel::session::TakeFile;
 use faraday_kernel::shared::{Changed, session};
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, ScanFor, View};
+use faraday_kernel::{Carried, Ctx, Effects, Feature, FileId, Notice, Public, ScanFor, View};
 use faraday_text::secret::SecretText;
 use faraday_text_field::{Last, Msg as FieldMsg};
 
@@ -69,16 +69,10 @@ impl Feature for Decode {
                 }
             }
             Msg::File(id, back) => take(id, back),
-            Msg::Taken(id, back, Ok(bytes)) => {
-                // A file whose name cannot be found any more is gone.
-                let Some(source) = file_name(cx, id).map(Source::File) else {
-                    return Effects::none().note(Said::NoSuchFile);
-                };
-                match tx::read(cx.compute, bytes.expose(), false) {
-                    Some(read) => show(state, cx, read, source, back),
-                    None => Effects::none().note(Said::NotATransaction),
-                }
-            }
+            Msg::Taken(id, back, Ok(bytes)) => match taken(cx, id, bytes.expose()) {
+                Ok((read, source)) => show(state, cx, read, source, back),
+                Err(said) => Effects::none().note(said),
+            },
             Msg::Taken(_, _, Err(_)) => Effects::none().note(Said::NoSuchFile),
         }
     }
@@ -159,6 +153,20 @@ fn file_name(cx: &Ctx<'_>, id: faraday_kernel::FileId) -> Option<faraday_text::T
         .chain(s.outbox())
         .find(|f| f.id == id)
         .map(|f| f.name.clone())
+}
+
+/// A held file's bytes arrived: what they read as and the file's name, or what the note says. A
+/// file whose name cannot be found any more is gone.
+pub(crate) fn taken(
+    cx: &Ctx<'_>,
+    id: FileId,
+    bytes: &[u8],
+) -> Result<(Read, Source), Said> {
+    let source = file_name(cx, id)
+        .map(Source::File)
+        .ok_or(Said::NoSuchFile)?;
+    let read = tx::read(cx.compute, bytes, false).ok_or(Said::NotATransaction)?;
+    Ok((read, source))
 }
 
 fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {

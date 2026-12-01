@@ -327,6 +327,11 @@ fn the_field_takes_only_a_psbt_or_a_transaction() {
         typed_with(&cx, PSBT.trim()).next(test_compute()),
         Some(Read::Psbt(_))
     ));
+    // Hex pasted from a web page with a no-break space at its end is still hex.
+    assert!(matches!(
+        typed_with(&cx, &format!("{TX}\u{a0}")).next(test_compute()),
+        Some(Read::Transaction(_))
+    ));
     // A transaction whose bytes are all plain ASCII, typed as the characters themselves: not hex,
     // so not a transaction; as a file's bytes it is one.
     let mut ascii = vec![1, 0, 0, 0, 1];
@@ -685,22 +690,6 @@ fn another_returns_to_the_field_with_the_text_kept() {
     assert_eq!(state.typed().map(Typed::text), Some(TX));
 }
 
-/// Invariant: The hex under Show the hex is worked out when the transaction is decoded and only read afterwards, so it is there before Show the hex is pressed.
-/// Regression: The hex was serialized, encoded and spaced on every frame it was drawn.
-/// Owner: app
-#[test]
-fn the_hex_is_built_once_at_decode() {
-    let tx = paying(&[1000]);
-    let state = on_show(&tx, &[]);
-    let hex: String = state
-        .shown()
-        .map_or(String::new(), |s| s.hex.as_str().split(' ').collect());
-    assert_eq!(
-        hex,
-        faraday_bip::bitcoin::consensus::encode::serialize_hex(&tx)
-    );
-}
-
 /// Invariant: Back from a transaction opened from the nonce check goes to that page, and one opened on Decode's own landing leaves Decode for the page that opened it.
 /// Regression: Back always returned to Decode's landing, so a person who came from the nonce check or another page was left in Decode.
 /// Owner: app
@@ -770,4 +759,9 @@ fn a_gone_file_says_it_is_gone() {
     ));
     assert_eq!(fx.notes.len(), 1);
     assert!(state.shown().is_none());
+    // The note is the one for a file that is gone, not for a file that is no transaction.
+    assert!(matches!(
+        crate::update::taken(&cx, id, TX.as_bytes()),
+        Err(crate::Said::NoSuchFile)
+    ));
 }

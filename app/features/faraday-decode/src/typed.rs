@@ -1,7 +1,7 @@
 //! Type it's field (`main`'s `decode::Typed`): a transaction typed or pasted as hex or base64.
 //! The text may be a mistyped secret, so a lock wipes it. The field is the text-field part's:
-//! a caret anywhere in the text, a character mended in the middle, the end of the text in view
-//! as it is typed, and Enter as Next.
+//! a caret anywhere in the text, a character mended in the middle and Enter as Next, in its state;
+//! the page draws a window of the text round the caret.
 
 use faraday_crypto::work::Compute;
 use faraday_kernel::{AtLock, Ctx, Public};
