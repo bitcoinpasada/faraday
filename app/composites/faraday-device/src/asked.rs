@@ -9,6 +9,7 @@ pub enum Area {
     Keys,
     Wallets,
     Signing,
+    Checks,
 }
 
 /// What an area asks.

@@ -2,6 +2,16 @@ use faraday_kernel::{AtLock, Carried, Ctx, Effects, Feature};
 
 use crate::{Msg, Out};
 
+/// Whether an area is built: its `update`, `notice` and `refuses` are no longer stubs. An area
+/// that is not built is told nothing and answers nothing, so no message or notice of its reaches
+/// a `todo!()`; the ticket that builds an area sets its line to `true`, as the signing area's
+/// `built` does for its children (09 §4.6).
+pub(crate) mod built {
+    pub(crate) const CHECKS: bool = false;
+    pub(crate) const TOOLS: bool = false;
+    pub(crate) const FILES: bool = false;
+}
+
 /// Every child's state.
 #[derive(AtLock)]
 pub struct State {
@@ -22,7 +32,7 @@ pub struct State {
     #[lock(kept)]
     pub(crate) signing: faraday_signing_area::State,
     #[lock(kept)]
-    checks: faraday_checks_area::State,
+    pub(crate) checks: faraday_checks_area::State,
     #[lock(kept)]
     tools: faraday_tools_area::State,
     #[lock(kept)]

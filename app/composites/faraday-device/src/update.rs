@@ -1,3 +1,4 @@
+use faraday_checks_area::Checks;
 use faraday_devices::Devices;
 use faraday_guide_sheet::GuideSheet;
 use faraday_home::Home;
@@ -7,6 +8,7 @@ use faraday_power::Power;
 use faraday_signing_area::Signing;
 use faraday_wallets_area::Wallets as WalletsArea;
 
+use crate::state::built;
 use crate::{Area, Ask, Device, Msg, Out, Page, State};
 
 /// Why a message is refused before `update` sees it.
@@ -111,6 +113,8 @@ impl Feature for Device {
                     ),
                     // The signing area asks for no reveal, so no answer is its.
                     Some(Area::Signing) => Effects::none(),
+                    // Nor does the checks area: its `Out` has no reveal.
+                    Some(Area::Checks) => Effects::none(),
                     None => Effects::none().out(Out::Top(Top::Cleared(gate))),
                 }
             }
@@ -128,12 +132,17 @@ impl Feature for Device {
                     Msg::Signing(faraday_signing_area::Msg::Scanned(text)),
                     cx,
                 ),
+                // The checks area takes no answer to its scan yet: it has no message for one.
+                Some(Area::Checks) => Effects::none(),
                 None => Effects::none(),
             },
             Msg::Signing(m) => {
                 route::<Signing>(&mut state.signing, m, cx).lift(Msg::Signing, signing_out)
             }
-            Msg::Checks(_) | Msg::Tools(_) | Msg::Files(_) => todo!(),
+            Msg::Checks(m) => when(built::CHECKS, || {
+                route::<Checks>(&mut state.checks, m, cx).lift(Msg::Checks, checks_out)
+            }),
+            Msg::Tools(_) | Msg::Files(_) => todo!(),
         }
     }
 
@@ -167,6 +176,10 @@ impl Feature for Device {
                 <Signing as Feature>::notice(&mut state.signing, notice, cx)
                     .lift(Msg::Signing, signing_out),
             )
+            .and(when(built::CHECKS, || {
+                <Checks as Feature>::notice(&mut state.checks, notice, cx)
+                    .lift(Msg::Checks, checks_out)
+            }))
     }
 
     /// Each child that is built puts what it carries, in the order the composite holds them
@@ -178,6 +191,7 @@ impl Feature for Device {
         <Keys as Feature>::carry(&mut state.keys, into);
         <WalletsArea as Feature>::carry(&mut state.wallets, into);
         <Signing as Feature>::carry(&mut state.signing, into);
+        <Checks as Feature>::carry(&mut state.checks, into);
     }
 
     fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
@@ -189,9 +203,20 @@ impl Feature for Device {
             Msg::Keys(m) => Keys::refuses(&state.keys, m, view).map(Refusal::Keys),
             Msg::Wallets(m) => WalletsArea::refuses(&state.wallets, m, view).map(Refusal::Wallets),
             Msg::Signing(m) => Signing::refuses(&state.signing, m, view).map(Refusal::Signing),
+            Msg::Checks(m) if built::CHECKS => {
+                Checks::refuses(&state.checks, m, view).map(|r| match r {})
+            }
             _ => None,
         }
     }
+}
+
+/// What an area does when it is built; an area that is not built does nothing.
+fn when<M: faraday_kernel::Message, O: faraday_kernel::Message>(
+    built: bool,
+    fx: impl FnOnce() -> Effects<M, O>,
+) -> Effects<M, O> {
+    if built { fx() } else { Effects::none() }
 }
 
 /// The reveal an area asked for waits no more (the Devices sheet went without an answer): the
@@ -203,7 +228,7 @@ fn dropped_ask(state: &mut State) -> Effects<Msg, Out> {
             Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::Dropped))
         }
         // The signing area asks for no reveal, so it has none to drop.
-        Some(Area::Signing) | None => Effects::none(),
+        Some(Area::Signing | Area::Checks) | None => Effects::none(),
     }
 }
 
@@ -335,6 +360,17 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
         S::Open(page) => Route::Up(Out::Open(Page::Signing(page))),
         S::Leave(ending) => Route::Up(Out::Leave(ending)),
         S::Scan(scan) => Route::To(Msg::AreaAsked(Area::Signing, Ask::Scan(scan))),
+    }
+}
+
+/// What the checks area asks of the composite: its page goes up, and a scan goes to the scan
+/// feature. A tool has no value yet (the kernel's `Tool` is empty), so none is asked for.
+pub(crate) fn checks_out(out: faraday_checks_area::Out) -> Route<Msg, Out> {
+    use faraday_checks_area::Out as C;
+    match out {
+        C::Open(page) => Route::Up(Out::Open(Page::Checks(page))),
+        C::Scan(scan) => Route::To(Msg::AreaAsked(Area::Checks, Ask::Scan(scan))),
+        C::Go(tool) => match tool {},
     }
 }
 

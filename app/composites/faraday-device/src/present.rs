@@ -39,8 +39,11 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
         Page::Signing(page) => {
             Body::Signing(faraday_signing_area::body(&state.signing, page, view, show))
         }
+        Page::Checks(page) => {
+            Body::Checks(faraday_checks_area::body(&state.checks, page, view, show))
+        }
         // The other areas' pages are not built.
-        Page::Checks(_) | Page::Tools(_) | Page::Files(_) => todo!(),
+        Page::Tools(_) | Page::Files(_) => todo!(),
     }
 }
 
@@ -66,7 +69,10 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
     let signing = faraday_signing_area::over(&state.signing, view, show)
         .into_iter()
         .map(|(anchor, over)| (anchor, Over::Signing(over)));
-    keys.chain(wallets).chain(signing).collect()
+    let checks = faraday_checks_area::over(&state.checks, view, show)
+        .into_iter()
+        .map(|(anchor, over)| (anchor, Over::Checks(over)));
+    keys.chain(wallets).chain(signing).chain(checks).collect()
 }
 
 /// The page's anchor: the motion store's scope and the page turn's.
@@ -77,8 +83,23 @@ pub fn anchor(page: Page) -> Anchor {
         Page::Keys(page) => faraday_keys_area::anchor(page),
         Page::Wallets(page) => faraday_wallets_area::anchor(page),
         Page::Signing(page) => signing_anchor(page),
+        Page::Checks(page) => checks_anchor(page),
         // The other areas' pages are not built.
-        Page::Checks(_) | Page::Tools(_) | Page::Files(_) => todo!(),
+        Page::Tools(_) | Page::Files(_) => todo!(),
+    }
+}
+
+/// The checks area names no anchor of its own yet, as the signing area's.
+fn checks_anchor(page: faraday_checks_area::Page) -> Anchor {
+    use faraday_checks_area::Page as P;
+    let n = match page {
+        P::Check => 0,
+        P::SeedCheck => 1,
+        P::MultisigCheck => 2,
+    };
+    Anchor {
+        scope: "device.Checks",
+        n,
     }
 }
 

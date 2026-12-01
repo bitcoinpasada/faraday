@@ -332,3 +332,24 @@ fn the_signing_areas_page_and_ending_go_up() {
         Route::Up(Out::Leave(Ending::Left))
     ));
 }
+
+/// Invariant: What the checks area asks of the composite is lifted as the keys area's is: its page opens as the device's own page, and a scan it asks is recorded for the checks area before it goes to the scan feature.
+/// Regression: The checks area's `Out` arms were left out, so a Check page that opened another page or asked for a scan did nothing, or its scan's answer went to another area.
+/// Owner: app
+#[test]
+fn the_checks_areas_page_and_scan_go_up() {
+    use crate::update::checks_out;
+    use faraday_checks_area::{Out as C, Page as P};
+    use faraday_kernel::{Route, ScanFor};
+    assert!(matches!(
+        checks_out(C::Open(P::SeedCheck)),
+        Route::Up(Out::Open(crate::Page::Checks(P::SeedCheck)))
+    ));
+    assert!(matches!(
+        checks_out(C::Scan(ScanFor::Psbt)),
+        Route::To(Msg::AreaAsked(
+            crate::Area::Checks,
+            crate::Ask::Scan(ScanFor::Psbt)
+        ))
+    ));
+}
