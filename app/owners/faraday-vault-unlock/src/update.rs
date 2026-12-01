@@ -3,7 +3,7 @@
 
 use faraday_crypto::Zeroizing;
 use faraday_crypto::work::Compute;
-use faraday_kernel::session::TakeFile;
+use faraday_kernel::session::{FileKind, TakeFile};
 use faraday_kernel::{Carried, Ctx, Effects, FactsChanged, Feature, Job, Notice, Public, View};
 use faraday_keys::UnlockParts;
 use faraday_keys::job::{Budget, Parsed, StretchJob, Stretched};
@@ -125,6 +125,17 @@ fn press_on(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
             let _ = pass::update(&mut state.pass, pass::Msg::Press(p), cx);
         }
         Press::KeyPick(file, name) => {
+            // Only a file of Files that is not a vault, as it is drawn: an Outbox file or a
+            // vault named in a message is refused.
+            let listed = cx
+                .view
+                .session
+                .inbox()
+                .iter()
+                .any(|f| f.id == file && f.kind != FileKind::Vault);
+            if !listed {
+                return Effects::none();
+            }
             let same = state.key_file.as_ref().is_some_and(|k| k.file == file);
             if !same {
                 state.note_key_file(name.clone());

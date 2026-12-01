@@ -652,14 +652,60 @@ fn choosing_key_file(view: &TestView) -> crate::State {
     typed(state.create.form.as_mut().unwrap(), "abc", "abc");
     let _ = seen(VaultList::update(
         &mut state,
-        Msg::Press(Press::KeyFile(FileId::minted(7), Text::of("k.key"))),
+        Msg::Press(Press::KeyFile(FileId::minted(100), Text::of("k.key"))),
         &cx,
     ));
     assert!(matches!(
         state.form().map(|f| &f.key),
-        Some(KeyChoice::File(f, _)) if *f == FileId::minted(7)
+        Some(KeyChoice::File(f, _)) if *f == FileId::minted(100)
     ));
     state
+}
+
+/// Invariant: a key file for a new vault is a file of Files that is not a vault: an Outbox file, a vault of Files or a handle the session does not hold is refused and the form keeps no key choice.
+/// Regression: the key file press took an Outbox file once the chooser chained the Outbox before Files.
+/// Owner: app
+#[test]
+fn a_key_file_is_chosen_from_files_only() {
+    use crate::form::KeyChoice;
+    use crate::{Msg, Press, VaultList};
+    use faraday_kernel::FileId;
+    use faraday_kernel::session::FileKind;
+    use faraday_text::Text;
+    let view = TestView::device()
+        .with_seeded()
+        .with_outbox_named("out.key")
+        .with_inbox_file("a.vault", FileKind::Vault)
+        .with_inbox_file("k.key", FileKind::Other);
+    let cx = view.ctx();
+    let mut state = State::new();
+    let _ = seen(VaultList::update(
+        &mut state,
+        Msg::Press(Press::Create),
+        &cx,
+    ));
+    // What is drawn is the Inbox's only: the Outbox's first file is handle 0, Files' are 100 on.
+    for (file, name) in [(0, "out.key"), (100, "a.vault"), (9, "gone.key")] {
+        let _ = seen(VaultList::update(
+            &mut state,
+            Msg::Press(Press::KeyFile(FileId::minted(file), Text::of(name))),
+            &cx,
+        ));
+        assert!(matches!(
+            state.form().map(|f| &f.key),
+            Some(KeyChoice::None)
+        ));
+    }
+    let fx = seen(VaultList::update(
+        &mut state,
+        Msg::Press(Press::KeyFile(FileId::minted(101), Text::of("k.key"))),
+        &cx,
+    ));
+    assert!(matches!(
+        state.form().map(|f| &f.key),
+        Some(KeyChoice::File(f, _)) if *f == FileId::minted(101)
+    ));
+    assert_eq!(fx.outs.len(), 1);
 }
 
 /// The press of Create answered with what this computer has free: the effects it gives.
@@ -705,7 +751,9 @@ fn a_chosen_key_file_is_read_in_main_s_order_and_refused_as_main_refuses_it() {
     use faraday_keys::Refusal;
     use faraday_port::bytes::Bytes;
     use faraday_vault::kdbx::keyfile::KeyFileError;
-    let view = TestView::device().with_seeded();
+    let view = TestView::device()
+        .with_seeded()
+        .with_inbox_file("k.key", faraday_kernel::session::FileKind::Other);
     let cx = view.ctx();
 
     // The passphrases come first: a passphrase not typed twice alike reads nothing.
@@ -727,7 +775,7 @@ fn a_chosen_key_file_is_read_in_main_s_order_and_refused_as_main_refuses_it() {
         let (any, reply) = faraday_app_test::changed(fx.changes.remove(0));
         assert!(matches!(
             any,
-            AnyChange::Session(SessionChange::TakeFile(t)) if t.0 == FileId::minted(7)
+            AnyChange::Session(SessionChange::TakeFile(t)) if t.0 == FileId::minted(100)
         ));
         let (msg, _) = reply(took(got));
         let fx = seen(VaultList::update(&mut state, msg, &cx));
@@ -805,7 +853,9 @@ fn a_vault_made_with_a_chosen_key_file_takes_its_key_and_the_file_leaves_files()
     use faraday_kernel::{AtLock, FileId, Notice};
     use faraday_keys::vault::SEAL_RANDOM_LEN;
     use faraday_port::bytes::Bytes;
-    let view = TestView::device().with_seeded();
+    let view = TestView::device()
+        .with_seeded()
+        .with_inbox_file("k.key", faraday_kernel::session::FileKind::Other);
     let cx = view.ctx();
     let mut state = choosing_key_file(&view);
     let fx = pressed_go(&mut state, &view, Some(4000));
@@ -879,7 +929,7 @@ fn a_vault_made_with_a_chosen_key_file_takes_its_key_and_the_file_leaves_files()
     assert!(open(Some(b"other key file")).is_some());
     assert!(open(Some(b"key file bytes")).is_none());
     // Nothing leaves Files before the vault is kept.
-    assert!(state.waiting.chosen == Some(FileId::minted(7)));
+    assert!(state.waiting.chosen == Some(FileId::minted(100)));
     let (msg, _) = reply(Done::Session(session::Done::PutOutbox(Ok(FileId::minted(
         2,
     )))));
@@ -900,7 +950,7 @@ fn a_vault_made_with_a_chosen_key_file_takes_its_key_and_the_file_leaves_files()
     let (any, _) = faraday_app_test::changed(fx.changes.remove(0));
     assert!(matches!(
         any,
-        AnyChange::Session(SessionChange::RemoveFile(r)) if r.0 == FileId::minted(7)
+        AnyChange::Session(SessionChange::RemoveFile(r)) if r.0 == FileId::minted(100)
     ));
     assert!(!state.pending.holds().typed && state.waiting.chosen.is_none());
 }

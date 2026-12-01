@@ -3,7 +3,7 @@
 
 use faraday_crypto::Zeroizing;
 use faraday_crypto::work::Compute;
-use faraday_kernel::session::{Draw, PutOutbox, RemoveFile, TakeFile};
+use faraday_kernel::session::{Draw, FileKind, PutOutbox, RemoveFile, TakeFile};
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Job, Notice, Public, View};
 use faraday_keys::job::StretchJob;
 use faraday_keys::vault::SEAL_RANDOM_LEN;
@@ -152,6 +152,17 @@ fn press_on(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
         }
         Press::KeyMake => set_key(state, KeyChoice::Make),
         Press::KeyFile(file, name) => {
+            // A key file is a file of Files that is not a vault, as `main` listed it: an Outbox
+            // file, a vault or a handle the session does not hold is refused.
+            let listed = cx
+                .view
+                .session
+                .inbox()
+                .iter()
+                .any(|f| f.id == file && f.kind != FileKind::Vault);
+            if !listed {
+                return Effects::none();
+            }
             let same = state
                 .create
                 .form

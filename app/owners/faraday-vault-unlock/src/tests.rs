@@ -5,6 +5,7 @@ use std::sync::OnceLock;
 
 use faraday_app_test::{TestView, seen, test_compute};
 use faraday_crypto::Zeroizing;
+use faraday_kernel::session::FileKind;
 use faraday_kernel::{AtLock, Feature, FileId, Notice, route};
 use faraday_keys::job::StretchJob;
 use faraday_keys::vault::SEAL_RANDOM_LEN;
@@ -43,7 +44,13 @@ fn vault_file() -> &'static Vec<u8> {
 }
 
 fn ready_view() -> TestView {
-    TestView::device().with_selftest_passed()
+    TestView::device()
+        .with_selftest_passed()
+        .with_outbox_named("out.key")
+        .with_inbox_file("k.key", FileKind::Other)
+        .with_inbox_file("k.bin", FileKind::Other)
+        .with_inbox_file("other.bin", FileKind::Other)
+        .with_inbox_file("a.vault", FileKind::Vault)
 }
 
 fn typed(state: &mut State, text: &str, view: &TestView) {
@@ -173,7 +180,7 @@ fn a_refused_key_file_names_it_and_holds_nothing() {
     let cx = view.ctx();
     let _ = seen(VaultUnlock::update(
         &mut state,
-        Msg::Press(Press::KeyPick(FileId::minted(2), Text::of("k.key"))),
+        Msg::Press(Press::KeyPick(FileId::minted(100), Text::of("k.key"))),
         &cx,
     ));
     // The press has read the vault and asked for the key file.
@@ -193,6 +200,31 @@ fn a_refused_key_file_names_it_and_holds_nothing() {
     ));
     assert!(state.pending.phrase.is_none() && state.held.vault.is_none());
     assert!(!state.busy());
+}
+
+/// Invariant: a key file for Unlock is a file of Files that is not a vault: an Outbox file, a vault of Files or a handle the session does not hold is refused and nothing is chosen or remembered.
+/// Regression: the key file press took an Outbox file once the chooser chained the Outbox before Files.
+/// Owner: app
+#[test]
+fn a_key_file_is_chosen_from_files_only() {
+    let view = ready_view();
+    let mut state = picked(false);
+    let cx = view.ctx();
+    // Handle 0 is the Outbox's file, 103 a vault of Files, 9 none.
+    for (n, name) in [(0, "out.key"), (103, "a.vault"), (9, "gone.key")] {
+        let _ = seen(route::<VaultUnlock>(
+            &mut state,
+            Msg::Press(Press::KeyPick(FileId::minted(n), Text::of(name))),
+            &cx,
+        ));
+        assert!(state.key_file.is_none() && state.key_files_used().is_empty());
+    }
+    let _ = seen(route::<VaultUnlock>(
+        &mut state,
+        Msg::Press(Press::KeyPick(FileId::minted(100), Text::of("k.key"))),
+        &cx,
+    ));
+    assert!(state.key_file.is_some());
 }
 
 /// Invariant: a lock wipes the passphrase typed, its copy for the job, what the press read and the key file's key of a vault just made.
@@ -223,7 +255,7 @@ fn a_chosen_key_file_is_remembered_by_name_until_the_next_lock() {
     let mut state = picked(false);
     let cx = view.ctx();
     assert!(state.key_files_used().is_empty());
-    for (n, name) in [(2, "k.bin"), (3, "other.bin"), (3, "other.bin")] {
+    for (n, name) in [(101, "k.bin"), (102, "other.bin"), (102, "other.bin")] {
         let _ = seen(route::<VaultUnlock>(
             &mut state,
             Msg::Press(Press::KeyPick(FileId::minted(n), Text::of(name))),
@@ -574,12 +606,12 @@ fn a_press_while_the_vault_unlocks_gives_one_note() {
     let view = ready_view();
     let mut state = picked(false);
     let cx = view.ctx();
-    let key = Msg::Press(Press::KeyPick(FileId::minted(2), Text::of("k.key")));
+    let key = Msg::Press(Press::KeyPick(FileId::minted(100), Text::of("k.key")));
     assert!(VaultUnlock::refuses(&state, &key, &cx.view).is_none());
     state.stage = Stage::Job;
     state.running = Some((1, FileId::minted(1)));
     for press in [
-        Press::KeyPick(FileId::minted(2), Text::of("k.key")),
+        Press::KeyPick(FileId::minted(100), Text::of("k.key")),
         Press::Unlock,
         Press::Pass(pass::Press::Box(pass::Which::First)),
         Press::Pass(pass::Press::Eye),

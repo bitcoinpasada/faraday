@@ -74,6 +74,16 @@ fn held() -> Held {
 
 /// The same, with a record more in the first vault and one more in the second.
 fn held_with(first: Option<Record>, second_extra: Option<Record>) -> Held {
+    held_in(
+        TestView::device().with_selftest_passed(),
+        first,
+        second_extra,
+    )
+}
+
+/// The same in this view, which already holds the files a test needs: the vaults come last, as
+/// adding a file builds the session's reads again.
+fn held_in(view: TestView, first: Option<Record>, second_extra: Option<Record>) -> Held {
     let mut store = OpenVaults::default();
     let stretched = StretchJob::open(file().clone(), SecretText::of("abc")).run(test_compute());
     let Ok((id, _)) = store.adopt(stretched) else {
@@ -126,9 +136,7 @@ fn held_with(first: Option<Record>, second_extra: Option<Record>) -> Held {
     }
     let shelf = Shelf(store, Some(id));
     Held {
-        view: TestView::device()
-            .with_selftest_passed()
-            .with_vaults(Box::new(shelf)),
+        view: view.with_vaults(Box::new(shelf)),
         id,
         second,
     }
@@ -2122,6 +2130,43 @@ fn the_forms_eye_over_a_stored_secret_waits_for_the_device_check() {
 fn press_outs(h: &Held, state: &mut State, p: Press) -> Vec<Out> {
     let cx = h.view.ctx();
     seen(VaultContents::update(state, Msg::Press(p), &cx)).outs
+}
+
+/// Invariant: a key file for a vault is a file of Files that is not a vault: an Outbox file, a vault of Files or a handle the session does not hold is refused and nothing is read.
+/// Regression: the key file press took an Outbox file once the chooser chained the Outbox before Files.
+/// Owner: app
+#[test]
+fn a_key_file_is_chosen_from_files_only() {
+    use faraday_kernel::FileId;
+    use faraday_kernel::session::FileKind;
+    let h = held_in(
+        TestView::device()
+            .with_selftest_passed()
+            .with_outbox_named("out.key")
+            .with_inbox_file("b.vault", FileKind::Vault)
+            .with_inbox_file("k.key", FileKind::Other),
+        None,
+        None,
+    );
+    let mut state = open(&h);
+    for p in [Press::More, Press::KeyAsk, Press::KeyChoose] {
+        press(&h, &mut state, p);
+    }
+    // Handle 0 is the Outbox's file, 100 a vault of Files, 9 none.
+    for (n, name) in [(0, "out.key"), (100, "b.vault"), (9, "gone.key")] {
+        let fx = sent(
+            &h,
+            &mut state,
+            Msg::Press(Press::KeyPick(FileId::minted(n), Text::of(name))),
+        );
+        assert!(fx.changes.is_empty() && fx.outs.is_empty());
+    }
+    let fx = sent(
+        &h,
+        &mut state,
+        Msg::Press(Press::KeyPick(FileId::minted(101), Text::of("k.key"))),
+    );
+    assert_eq!(fx.changes.len(), 1);
 }
 
 /// Invariant: Enter in a note's text and in an entry's Notes types a line break and saves nothing; Enter in any other field moves on, and a line break is typed into no other field.
