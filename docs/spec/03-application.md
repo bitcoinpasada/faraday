@@ -1595,7 +1595,7 @@ impl Waiting {
 }
 ```
 
-- **Built:** `Waiting` as above (a lock ends the wait and never gives a ticket twice); `faraday-spend` holds its signing in one. Its Outbox waits are several at once and keep their own counter.
+- **Built:** `Waiting` as above (`Waiting::at_lock` ends the wait, but a `#[lock(public)]` field is left alone by the derive (A11): in the app the lock drops the scope's states and A23 and P9 drop the answers of before it, and a rebuilt `Spend` may give `Ticket(1)` again, which is safe for that rule alone); `faraday-spend` holds its signing in one. Its Outbox waits are several at once and keep their own counter.
 - **Rule A25.** A feature that waits on an answer holds a `Waiting` per kind of answer, puts the
   ticket in the context, and acts on an answer only when `take` is true; a stale answer is dropped
   and its payload wipes as it drops. Back, Cancel and a fact that moves the screen `forget`.

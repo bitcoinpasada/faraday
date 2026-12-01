@@ -1024,7 +1024,7 @@ impl<K: Public + Eq, V: Public> Derived<K, V> {
   then `put`s it. A derivation from a key is a `faraday-keys` public derivation over
   `view.session.keys()` in `update`, so the key's handle is the key and no key material is.
   Held by V2 (no `Compute` in `present`) and `costs-lint`.
-- **Built:** `Derived` keeps one value under one key (`put` replaces it, `get` answers only the key it was put under, a lock empties it); the key carries the session's `Edits` counts, so an edit makes the kept value stale. `faraday-silent` keeps its page's work in it.
+- **Built:** `Derived` keeps one value under one key (`put` replaces it, `get` answers only the key it was put under); the key carries what the work reads, or the session's `Edits` count where a notice follows every change of it. `Derived::at_lock` empties it, but a field marked `#[lock(public)]` is left alone by the derive (03 §2.3 A11), so in the app what clears it at a lock is the scope's states being dropped and the rebuilt feature starting with none. `faraday-silent` keeps its page's work in it.
 - A costly secret on show (Explore's xprv or WIF) is never `Derived`, whose bounds refuse it: it
   lives in a `#[lock(shown)]` wiping field of the feature's state, worked out on the press that
   shows it and wiped by `hide`.
