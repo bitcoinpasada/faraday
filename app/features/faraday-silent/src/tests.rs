@@ -703,11 +703,11 @@ fn an_unchecked_record_gives_no_address_under_a_label() {
     pick(&mut state, &keyed, Press::LabelUp);
     pick(&mut state, &keyed, Press::LabelUp);
     assert_eq!(state.inner().label, 2);
-    // The key is unloaded: the same wallet, checked against no key.
+    // The key is unloaded: the same wallet, checked against no key, and the page is told.
     let bare = TestView::device().with_silent_wallet(record_on_device());
-    pick(&mut state, &bare, Press::LabelDown);
+    let _ = told_opened(&mut state, &bare, vault_view_id(0).1);
     let shown = state.inner().shown(&bare.ctx().view).expect("shown");
-    assert_eq!(state.inner().label, 1);
+    assert_eq!(state.inner().label, 2);
     assert_eq!(shown.check, Some(RecordCheck::Unchecked));
     assert!(shown.address.is_none());
 }
