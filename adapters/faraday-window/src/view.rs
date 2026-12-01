@@ -105,12 +105,6 @@ impl View {
         )
     }
 
-    /// The screen's refresh period, from the monitor the window is on;
-    /// 60 Hz when it does not say.
-    pub fn refresh(&self) -> Duration {
-        refresh(Some(&self.window))
-    }
-
     /// Copies `frame` into the window and presents it. A frame that
     /// says it is moving (a fade part of the way) gets a redraw from
     /// here: no event is coming to ask on its behalf. Returns whether
