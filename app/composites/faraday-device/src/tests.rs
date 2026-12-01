@@ -894,6 +894,106 @@ fn an_ask_for_the_hold_opens_the_sheet_with_no_secret_waiting() {
     );
     assert!(state.secrets().plain().is_some());
     assert!(!secret_presses(&state, &cx).is_empty());
+    let _ = settle(
+        &mut state,
+        secrets_press(faraday_secrets::Press::Cancel),
+        &cx,
+    );
+    assert!(state.secrets().plain().is_none());
+    assert!(secret_presses(&state, &cx).is_empty());
+}
+
+/// What a set's files going out carry: the facts of a Seed XOR set of key `[1; 4]`.
+fn secret_of_a_set() -> faraday_secrets::SecretOut {
+    let mut out = secret_sheet_offer();
+    out.made = Some(faraday_kernel::session::RecordSet {
+        key: faraday_bip::keys::Fingerprint([1; 4]),
+        made: faraday_kernel::session::SetMade::Xor(faraday_vault::xor::XorFacts {
+            parts: vec![[2; 4], [3; 4]],
+        }),
+    });
+    out
+}
+
+/// Invariant: A secret the keys area offers (Convert's Save) opens the Secret out sheet; the set's facts it carries are recorded on their key once the files are in the Outbox, and not when the sheet is cancelled.
+/// Regression: The keys area's secret was dropped at the composite, or the set was recorded as soon as it was offered (so a cancelled save left a record of files nobody kept), or never recorded.
+/// Owner: app
+#[test]
+fn a_set_is_recorded_when_its_files_are_written_and_not_when_cancelled() {
+    use faraday_kernel::AnyChange;
+    use faraday_kernel::session::Change;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Device::start(&mut Carried::empty(), &cx).0;
+    // Cancelled: nothing is recorded, and nothing of the facts waits.
+    let route =
+        crate::update::keys_out(faraday_keys_area::Out::Secret(Box::new(secret_of_a_set())));
+    let faraday_kernel::Route::To(offer) = route else {
+        panic!("the secret goes to the sheet");
+    };
+    let _ = settle(&mut state, offer, &cx);
+    assert!(state.secrets().out().is_some());
+    let fx = seen(Device::update(
+        &mut state,
+        secrets_press(faraday_secrets::Press::Cancel),
+        &cx,
+    ));
+    assert!(fx.changes.is_empty());
+    assert!(!AtLock::holds(&state).typed);
+    assert!(matches!(
+        state.recording,
+        crate::recording::Recording::Nothing
+    ));
+
+    // A page left closes the sheet and drops the facts it waited with.
+    let route =
+        crate::update::keys_out(faraday_keys_area::Out::Secret(Box::new(secret_of_a_set())));
+    let faraday_kernel::Route::To(offer) = route else {
+        panic!("the secret goes to the sheet");
+    };
+    let _ = settle(&mut state, offer, &cx);
+    assert!(matches!(
+        state.recording,
+        crate::recording::Recording::Set(_)
+    ));
+    let _ = seen(Device::notice(
+        &mut state,
+        &faraday_kernel::Notice::Left,
+        &cx,
+    ));
+    assert!(matches!(
+        state.recording,
+        crate::recording::Recording::Nothing
+    ));
+
+    // Written: the Outbox's answer ends the sheet and sends the record.
+    let route =
+        crate::update::keys_out(faraday_keys_area::Out::Secret(Box::new(secret_of_a_set())));
+    let faraday_kernel::Route::To(offer) = route else {
+        panic!("the secret goes to the sheet");
+    };
+    let _ = settle(&mut state, offer, &cx);
+    let _ = settle(
+        &mut state,
+        secrets_press(faraday_secrets::Press::Unprotected),
+        &cx,
+    );
+    let mut fx = seen(Device::update(
+        &mut state,
+        secrets_press(faraday_secrets::Press::Hold),
+        &cx,
+    ));
+    let (_, reply) = faraday_app_test::changed(fx.changes.remove(0));
+    let (msg, _) = reply(faraday_kernel::Done::Session(
+        faraday_kernel::session::Done::PutOutbox(Ok(faraday_kernel::FileId::minted(1))),
+    ));
+    let mut fx = seen(Device::update(&mut state, msg, &cx));
+    assert_eq!(fx.changes.len(), 1);
+    let (any, _) = faraday_app_test::changed(fx.changes.remove(0));
+    let AnyChange::Session(Change::RecordSet(record)) = any else {
+        panic!("the set is recorded");
+    };
+    assert_eq!(record.key.0, [1; 4]);
 }
 
 /// Invariant: A press on the Secret out sheet while none is open does nothing: no answer is set, nothing is sent to the session and no sheet comes up.

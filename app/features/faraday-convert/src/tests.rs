@@ -145,6 +145,66 @@ fn the_seedqr_is_shown_only_when_it_reads_back_as_the_same_seed() {
     assert_eq!(&read[0].bytes[..], SEEDQR.as_bytes());
 }
 
+/// What Save offered, or none.
+fn saved(c: &mut Convert, v: &TestView) -> Option<faraday_kernel::SecretOut> {
+    let mut fx = press(c, v, Press::Save);
+    match fx.outs.pop() {
+        Some(Out::Secret(out)) if fx.outs.is_empty() => Some(*out),
+        _ => None,
+    }
+}
+
+/// Invariant: Save offers what was made to the Secret out sheet as main named it (the key's fingerprint, the form and the file's own ending), moves it up with the flow still holding it, and is refused where nothing is made.
+/// Regression: Save sent nothing up, so a result could not be saved as a file or into a vault; or it offered with nothing made; or it dropped the value from the card.
+/// Owner: app
+#[test]
+fn save_offers_what_was_made_to_the_secret_sheet_under_its_file_name() {
+    let v = view(&[TWELVE]);
+    let mut c = Convert::new(None);
+    let _ = press(&mut c, &v, Press::Key(fp(&v, 0)));
+    assert_eq!(refused(&c, &v, Press::Save), Some(Refusal::NotOffered));
+    assert!(saved(&mut c, &v).is_none());
+    let _ = press(&mut c, &v, Press::To(row(Target::Words)));
+    assert_eq!(refused(&c, &v, Press::Save), None);
+    let out = saved(&mut c, &v).expect("an offer");
+    let f = fp(&v, 0).0;
+    let name = format!("{:02x}{:02x}{:02x}{:02x}-words.txt", f[0], f[1], f[2], f[3]);
+    assert_eq!(out.name.as_str(), name);
+    assert_eq!(&out.bytes.expose()[..], TWELVE.as_bytes());
+    assert!(matches!(out.keep, faraday_kernel::Keep::Note));
+    assert!(out.made.is_none() && out.also.is_empty());
+    // What the flow holds of it is what it held before.
+    assert!(c.holds_value());
+}
+
+/// Invariant: Saving a Seed XOR set offers one file for each part, none into a vault, and carries the set's public facts for the key to record once the files are written.
+/// Regression: Save puts the whole set in one file, or offers a part to a vault, or carries no facts so a saved set is never recorded on its key.
+/// Owner: app
+#[test]
+fn saving_a_seed_xor_set_offers_a_file_for_each_part_with_its_facts() {
+    let v = view(&[TWELVE]);
+    let mut c = made(&v, 0, Target::SeedXor);
+    let mut s = press(&mut c, &v, Press::Make);
+    let change = s.changes.remove(0);
+    let reply = own_of(done(
+        change,
+        Answer::Session(Done::Draw(Ok(Bytes::new(vec![7; 64])))),
+    ));
+    let _ = StepFlow::own(&mut c, reply, &v.ctx());
+    assert!(c.holds_value());
+    let out = saved(&mut c, &v).expect("an offer");
+    assert!(out.name.as_str().ends_with("-1-of-2.txt"));
+    assert_eq!(out.also.len(), 1);
+    assert!(out.also[0].0.as_str().ends_with("-2-of-2.txt"));
+    assert!(matches!(out.keep, faraday_kernel::Keep::None));
+    let made = out.made.expect("the set's facts");
+    assert_eq!(made.key, fp(&v, 0));
+    assert!(matches!(
+        made.made,
+        faraday_kernel::session::SetMade::Xor(ref f) if f.parts.len() == 2
+    ));
+}
+
 /// Invariant: A target that draws randomness asks the session once, by ticket, and only the live ticket's answer makes the result; an answer after Back, after a newer ask or with no randomness changes nothing but a note.
 /// Regression: A late answer makes a result on a card the person has left, or the flow takes any answer, so another key or setting is converted.
 /// Owner: app

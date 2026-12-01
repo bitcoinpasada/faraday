@@ -29,6 +29,8 @@ pub enum Msg {
     Published(crate::PublishedPress),
     /// The session answered the caution's Remove or Keep: nothing more is done.
     PublishedDone,
+    /// The session answered the record of a set saved: nothing more is done.
+    SetRecorded,
     /// A key typed on the shown page: the page's area takes it for its feature's field.
     #[withheld]
     Key(Page, faraday_port::event::Key),

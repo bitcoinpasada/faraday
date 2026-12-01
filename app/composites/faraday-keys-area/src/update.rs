@@ -480,6 +480,7 @@ fn convert_out(out: faraday_convert::Out) -> Route<Msg, Out> {
         C::Leave(ending) => Route::Up(Out::Leave(ending)),
         C::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Convert, scan))),
         C::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Convert, gate))),
+        C::Secret(secret) => Route::Up(Out::Secret(secret)),
     }
 }
 

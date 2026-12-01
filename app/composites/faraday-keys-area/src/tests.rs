@@ -557,6 +557,31 @@ fn a_message_reaches_convert_and_a_lock_wipes_it() {
     assert!(state.convert.inner().shown().is_none());
 }
 
+/// Invariant: Convert's Save reaches the device composite as the keys area's own Secret out, carrying the secret under Convert's file name, and the value stays in Convert.
+/// Regression: The keys area dropped Convert's offer (a missing arm), so Save did nothing on the device.
+/// Owner: app
+#[test]
+fn convert_s_save_goes_up_as_the_keys_area_s_secret() {
+    let view = TestView::device().with_key(faraday_testkit::TestSeed {
+        name: "Test key",
+        words: CONVERT_WORDS,
+    });
+    let cx = view.ctx();
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    let _ = convert_made(&view, &mut state);
+    let save = Msg::Convert(FlowMsg::Own(faraday_convert::Own::Press(
+        faraday_convert::Press::Save,
+    )));
+    let mut outs = settle(&mut state, save, &cx);
+    let Some(Out::Secret(secret)) = outs.pop() else {
+        panic!("the secret goes up");
+    };
+    assert!(outs.is_empty());
+    assert!(secret.name.as_str().ends_with("-words.txt"));
+    assert_eq!(&secret.bytes.expose()[..], CONVERT_WORDS.as_bytes());
+    assert!(state.convert.inner().holds_value());
+}
+
 /// Invariant: Opening Convert a seed on a key from another page chooses the key, so the flow stands on To, and opens its page.
 /// Regression: The key Explore opened Convert on is not chosen, so the page opens on From with nothing answered.
 /// Owner: app

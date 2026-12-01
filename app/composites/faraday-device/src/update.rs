@@ -80,7 +80,7 @@ impl Feature for Device {
             }
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
             Msg::Published(press) => crate::published::update(press, &cx.view),
-            Msg::PublishedDone => Effects::none(),
+            Msg::PublishedDone | Msg::SetRecorded => Effects::none(),
             // A key goes to the area that owns the shown page. Home, Signing, Files and Checks
             // have no field.
             Msg::Key(page, key) => match page {
@@ -226,6 +226,7 @@ impl Feature for Device {
             Msg::Secrets(m) => secrets(state, m, cx),
             Msg::SecretsLeft => {
                 <faraday_secrets::State as AtLock>::at_lock(&mut state.secrets);
+                state.recording.take();
                 Effects::none()
             }
         }
@@ -237,8 +238,10 @@ impl Feature for Device {
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         if matches!(notice, Notice::Left) {
             state.waiting.left();
-            // The sheet belongs to the page that offered the secret: that page left, it closes.
+            // The sheet belongs to the page that offered the secret: that page left, it closes,
+            // and the facts of the set it would have recorded go with it.
             <faraday_secrets::State as AtLock>::at_lock(&mut state.secrets);
+            state.recording.take();
         }
         <Home as Feature>::notice(&mut state.home, notice, cx)
             .lift(Msg::Home, home_out)
@@ -323,7 +326,7 @@ pub(crate) fn secrets_open(state: &State) -> bool {
 /// press finished (the secret saved, dropped or handed on) ends the sheet: its state is wiped,
 /// so nothing of the secret stays here once it is done.
 fn secrets(state: &mut State, msg: faraday_secrets::Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    use faraday_secrets::{Msg as S, Press as P};
+    use faraday_secrets::{Finished as F, Msg as S, Press as P};
     let takes = match &msg {
         // An offer or an ask for the hold opens the sheet; a press or an unprotected medium acts on
         // one that is up.
@@ -342,11 +345,28 @@ fn secrets(state: &mut State, msg: faraday_secrets::Msg, cx: &Ctx<'_>) -> Effect
         }
         other => other,
     };
-    let fx = faraday_secrets::update(&mut state.secrets, msg, cx).lift(Msg::Secrets, secrets_out);
-    if state.secrets.take_finished().is_some() {
-        <faraday_secrets::State as AtLock>::at_lock(&mut state.secrets);
+    // The facts of a whole set ride on the secret offered; they are kept apart from the sheet and
+    // recorded only if the sheet says its files were written.
+    let mut msg = msg;
+    if let S::Offer(out) = &mut msg {
+        state.recording = match out.made.take() {
+            Some(made) => crate::recording::Recording::Set(made),
+            None => crate::recording::Recording::Nothing,
+        };
     }
-    fx
+    let fx = faraday_secrets::update(&mut state.secrets, msg, cx).lift(Msg::Secrets, secrets_out);
+    let Some(finished) = state.secrets.take_finished() else {
+        return fx;
+    };
+    <faraday_secrets::State as AtLock>::at_lock(&mut state.secrets);
+    let made = state.recording.take();
+    match (finished, made) {
+        // The files are written: the set is on its key now.
+        (F::SavedToVault { .. } | F::Unprotected { .. }, Some(made)) => {
+            fx.change(made, (), |(), _| Msg::SetRecorded)
+        }
+        _ => fx,
+    }
 }
 
 /// The Secret out sheet tells its owner nothing by an out.
@@ -483,6 +503,7 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
         K::Camera(on) => Route::Up(Out::Camera(on)),
         K::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Keys, Ask::Reveal(gate))),
         K::Sample(sample) => Route::Up(Out::Sample(sample)),
+        K::Secret(secret) => Route::To(Msg::Secrets(faraday_secrets::Msg::Offer(*secret))),
     }
 }
 
