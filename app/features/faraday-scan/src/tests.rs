@@ -262,12 +262,8 @@ fn the_cards_presses_take_a_way_scan_again_or_end_the_scan() {
         .with_stick_attached();
     let s = carded(&view, ScanFor::Psbt, "a note, not a PSBT");
     let cx = stuck.ctx();
-    assert!(
-        <Scan as Feature>::refuses(&s, &Msg::Press(Press::Again), &cx.view).is_some()
-    );
-    assert!(
-        <Scan as Feature>::refuses(&s, &Msg::Press(Press::Go(0)), &cx.view).is_none()
-    );
+    assert!(<Scan as Feature>::refuses(&s, &Msg::Press(Press::Again), &cx.view).is_some());
+    assert!(<Scan as Feature>::refuses(&s, &Msg::Press(Press::Go(0)), &cx.view).is_none());
 }
 
 /// Invariant: Paste asks the clipboard only where the shell has one and the scan is not a copy check; its answer is read as a code of the scan, and an answer of an earlier Paste, or one after the scan ended, is dropped.
@@ -337,7 +333,11 @@ fn a_long_text_is_shown_in_turn_at_the_pace_chosen() {
     let view = TestView::device().with_selftest_passed().with_now(10_000);
     let mut s = started(&view);
     let cx = view.ctx();
-    let _ = <Scan as Feature>::update(&mut s, Msg::Show(shown("Descriptor", long_text(), false)), &cx);
+    let _ = <Scan as Feature>::update(
+        &mut s,
+        Msg::Show(shown("Descriptor", long_text(), false)),
+        &cx,
+    );
     let q = s.qr().expect("the view is on show");
     let n = q.count();
     assert!(n > 1);
@@ -347,7 +347,11 @@ fn a_long_text_is_shown_in_turn_at_the_pace_chosen() {
     assert_eq!(q.frame_at(10_500), 1);
     assert_eq!(q.formats().len(), 3);
     // The 5 a second pace is 200 ms a frame, and the settings are asked to keep it.
-    let fx = seen(<Scan as Feature>::update(&mut s, Msg::Press(Press::QrSpeed(2)), &cx));
+    let fx = seen(<Scan as Feature>::update(
+        &mut s,
+        Msg::Press(Press::QrSpeed(2)),
+        &cx,
+    ));
     assert_eq!(fx.changes.len(), 1);
     assert_eq!(s.qr().map(|q| q.frame_at(10_200)), Some(1));
     // A larger part size makes fewer frames.

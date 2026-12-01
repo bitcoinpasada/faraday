@@ -10,8 +10,8 @@ use faraday_qr::{Refusal, specter};
 use faraday_secrets::{SecretKind, TextCheck};
 
 use crate::{
-    Around, Fed, Kind, Msg, Note, Pasted, Press, State, VaultWay, Way, Which, Whole, Why, secret_kind,
-    update,
+    Around, Fed, Kind, Msg, Note, Pasted, Press, State, VaultWay, Way, Which, Whole, Why,
+    secret_kind, update,
 };
 
 /// BIP 39's first test vector.
@@ -530,9 +530,18 @@ fn paste_refuses_a_secret_by_name_and_takes_a_seed_where_one_is_loaded() {
         Fed::Refused(Why::Pasted(p)) => Some(p),
         _ => None,
     };
-    assert_eq!(refused(pasted(&mut s, ScanFor::File, WORDS)), Some(Pasted::Words));
-    assert_eq!(refused(pasted(&mut s, ScanFor::File, SEEDQR)), Some(Pasted::SeedQr));
-    assert_eq!(refused(pasted(&mut s, ScanFor::File, CODEX32_SHARE)), Some(Pasted::Share));
+    assert_eq!(
+        refused(pasted(&mut s, ScanFor::File, WORDS)),
+        Some(Pasted::Words)
+    );
+    assert_eq!(
+        refused(pasted(&mut s, ScanFor::File, SEEDQR)),
+        Some(Pasted::SeedQr)
+    );
+    assert_eq!(
+        refused(pasted(&mut s, ScanFor::File, CODEX32_SHARE)),
+        Some(Pasted::Share)
+    );
     for ask in [ScanFor::File, ScanFor::Key, ScanFor::Any] {
         assert_eq!(refused(pasted(&mut s, ask, WIF)), Some(Pasted::PrivateKey));
         assert_eq!(refused(pasted(&mut s, ask, XPRV)), Some(Pasted::PrivateKey));

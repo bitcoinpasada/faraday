@@ -12,7 +12,6 @@ faraday-codec = { path = "../../../core/faraday-codec" }
 faraday-intake = { path = "../../../core/faraday-intake" }
 faraday-qr = { path = "../../../core/faraday-qr" }
 faraday-bip = { path = "../../../core/faraday-bip" }
-faraday-pgp = { path = "../../../core/faraday-pgp" }
 faraday-crypto = { path = "../../../core/faraday-crypto" }
 faraday-forms = { path = "../../../core/faraday-forms" }
 faraday-keys = { path = "../../../core/faraday-keys" }

@@ -44,9 +44,9 @@ fn qr_pressed(state: &mut State, press: &Press, cx: &Ctx<'_>) -> Option<Effects<
                 .as_mut()
                 .and_then(|q| q.speed(*i, cx.view.clock.now_ms));
             match ms {
-                Some(ms) => Effects::none().change(Set(Choice::QrFrame(ms)), (), |(), _| {
-                    Msg::Saved
-                }),
+                Some(ms) => {
+                    Effects::none().change(Set(Choice::QrFrame(ms)), (), |(), _| Msg::Saved)
+                }
                 None => Effects::none(),
             }
         }
@@ -167,7 +167,8 @@ impl Feature for Scan {
                     state.qr = Some(view);
                     Effects::none()
                 }
-                Err(e) => Effects::none().note(Said::Cannot(crate::words::cannot(e, &faraday_strings::EN))),
+                Err(e) => Effects::none()
+                    .note(Said::Cannot(crate::words::cannot(e, &faraday_strings::EN))),
             },
             Msg::Saved => Effects::none(),
             Msg::Press(press) => pressed(state, press, cx),
@@ -177,7 +178,10 @@ impl Feature for Scan {
                     return Effects::none();
                 };
                 // A clipboard that gave nothing is a clipboard with nothing in it.
-                let text = answer.map_or_else(|_| Bytes::new(Vec::new()), |t| Bytes::new(t.as_str().as_bytes().to_vec()));
+                let text = answer.map_or_else(
+                    |_| Bytes::new(Vec::new()),
+                    |t| Bytes::new(t.as_str().as_bytes().to_vec()),
+                );
                 code_read(state, ask, Input::Pasted(text), cx)
             }
         }

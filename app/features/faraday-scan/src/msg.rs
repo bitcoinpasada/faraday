@@ -1,8 +1,8 @@
 use faraday_kernel::{Message, ScanFor, Ticket};
 use faraday_port::AskId;
 use faraday_port::bytes::Bytes;
-use faraday_scan_part::{Gone, Kind};
 use faraday_present::Pressed;
+use faraday_scan_part::{Gone, Kind};
 
 use crate::QrShow;
 use faraday_text::secret::SecretText;

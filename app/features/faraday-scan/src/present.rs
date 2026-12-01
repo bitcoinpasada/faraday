@@ -1,7 +1,7 @@
 use faraday_kernel::{Facts, Line, Refused, ScanFor, Show, View, Worded};
 use faraday_organisms::{Offered, Style};
-use faraday_qr::send::Format;
 use faraday_present::{Present, offer};
+use faraday_qr::send::Format;
 use faraday_scan_part::{Card, Way};
 use faraday_strings::EN;
 use faraday_text::Text;
@@ -101,7 +101,11 @@ fn qr_sheet<'s>(q: &'s QrView, view: &View<'s>) -> QrSheet<'s> {
     let subtitle = if q.count() > 1 {
         Text::fill(
             EN.qr_frame_count,
-            &[&made, &Text::num(at as u64 + 1), &Text::num(q.count() as u64)],
+            &[
+                &made,
+                &Text::num(at as u64 + 1),
+                &Text::num(q.count() as u64),
+            ],
         )
     } else {
         made
@@ -161,15 +165,10 @@ impl Present for Scan {
                     card: Some(CardView {
                         label: EN.read_label,
                         kind: label(kind, &EN),
-                        facts: card
-                            .facts()
-                            .iter()
-                            .map(|f| crate::fact(f, &EN))
-                            .collect(),
+                        facts: card.facts().iter().map(|f| crate::fact(f, &EN)).collect(),
                         masked: secret,
                         not_kept: card.not_kept(),
-                        stick_in: stick_in(view.facts)
-                            && card.ways().iter().any(Way::loads_a_key),
+                        stick_in: stick_in(view.facts) && card.ways().iter().any(Way::loads_a_key),
                     }),
                     foot,
                 })
