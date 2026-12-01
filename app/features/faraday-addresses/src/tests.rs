@@ -319,3 +319,33 @@ fn a_file_answer_of_an_earlier_ask_is_dropped() {
     let _ = deliver(&mut state, &view, late);
     assert!(state.look().is_none() && state.refusal().is_none());
 }
+
+/// Invariant: With a key loaded and no wallet, an address of the key's standard account (BIP-84 account 0, the published first receive address of the abandon-about words) is found and named as the key's account, not as a wallet; an address of no account is a miss.
+/// Regression: A loaded key with no wallet was told to load a wallet, or its standard accounts were not searched.
+/// Owner: app
+#[test]
+fn a_loaded_keys_standard_account_is_found() {
+    let seed = faraday_testkit::TestSeed {
+        name: "abandon",
+        words: WORDS,
+    };
+    let view = TestView::device_on(Network::Mainnet)
+        .with_selftest_passed()
+        .with_key(seed);
+    let mut state = State::new();
+    let _ = pasted(
+        &mut state,
+        &view,
+        "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu",
+    );
+    let found = state.look().and_then(|l| l.found());
+    assert!(found.is_some_and(|f| f.account && !f.change && f.index == 0));
+    assert!(!state.load_first());
+    // An address of no account is a miss, not an error.
+    let _ = pasted(
+        &mut state,
+        &view,
+        "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa",
+    );
+    assert!(state.look().is_some_and(|l| l.found().is_none()));
+}

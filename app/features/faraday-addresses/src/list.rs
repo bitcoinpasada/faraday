@@ -11,6 +11,7 @@ use faraday_kernel::Public;
 use faraday_kernel::session::WalletView;
 use faraday_text::Text;
 
+use crate::accounts::Account;
 use crate::look::Look;
 use crate::path::DEPTHS;
 use crate::read::{Unread, address_read};
@@ -46,16 +47,21 @@ pub struct Listed {
 pub(crate) fn listed(
     c: &Compute,
     wallets: &[WalletView],
+    accounts: &[Account],
     net: Network,
     addresses: &[String],
     total: usize,
 ) -> Listed {
     let secp = Secp256k1::verification_only();
     let mut owned: HashMap<Vec<u8>, (usize, bool, u32)> = HashMap::new();
-    for (place, w) in wallets.iter().enumerate() {
+    let policies = wallets
+        .iter()
+        .map(|w| &w.policy)
+        .chain(accounts.iter().map(|a| &a.policy));
+    for (place, policy) in policies.enumerate() {
         for index in 0..=DEPTHS[0] {
             for change in [false, true] {
-                if let Ok(s) = w.policy.script_at_with(c, &secp, change, index) {
+                if let Ok(s) = policy.script_at_with(c, &secp, change, index) {
                     owned
                         .entry(s.into_bytes())
                         .or_insert((place, change, index));
@@ -71,7 +77,12 @@ pub(crate) fn listed(
                 Err(why) => Outcome::Unread(why),
                 Ok(addr) => {
                     let target = addr.script_pubkey().into_bytes();
-                    let mut look = Look::new(Text::of(&addr.to_string()), target.clone(), wallets);
+                    let mut look = Look::new(
+                        Text::of(&addr.to_string()),
+                        target.clone(),
+                        wallets,
+                        accounts,
+                    );
                     look.listed = true;
                     if let Some(&(place, change, index)) = owned.get(&target) {
                         look.found_at(place, change, index);

@@ -12,6 +12,7 @@ use faraday_kernel::{Job, JobKind, Public, Ticket, WalletId};
 use faraday_text::Text;
 
 use crate::Msg;
+use crate::accounts::Account;
 use crate::path::DEPTHS;
 
 /// The job that looks through one chunk of indices.
@@ -32,8 +33,11 @@ pub struct Look {
     policies: Vec<WalletPolicy>,
     /// The ids of those wallets: what tells that the loaded wallets are still the ones looked in.
     loaded: Vec<WalletId>,
-    /// The wallets' names, by place.
+    /// The wallets' names, by place; past the wallets, the names of the keys whose standard
+    /// accounts are looked in.
     names: Vec<Text>,
+    /// How many of the places are loaded wallets: the rest are key accounts.
+    wallets: usize,
     /// Whether the loaded wallets changed since the look began: it looks no further, since a place
     /// may hold another wallet.
     ended: bool,
@@ -57,7 +61,10 @@ struct UnderWay {
 #[derive(Public)]
 pub struct Found {
     pub place: usize,
+    /// The wallet's name, or the key's, when `account`.
     pub name: Text,
+    /// Whether the place is a loaded key's standard account, no wallet made from it.
+    pub account: bool,
     pub change: bool,
     pub index: u32,
     /// Each key's fingerprint and the path of the address under it, `m/84h/0h/0h/0/12`.
@@ -82,13 +89,27 @@ struct Chunk {
 
 impl Look {
     /// A miss at the first depth in `wallets`.
-    pub(crate) fn new(address: Text, target: Vec<u8>, wallets: &[WalletView]) -> Look {
+    pub(crate) fn new(
+        address: Text,
+        target: Vec<u8>,
+        wallets: &[WalletView],
+        accounts: &[Account],
+    ) -> Look {
         Look {
             target,
             address,
-            policies: wallets.iter().map(|w| w.policy.clone()).collect(),
+            policies: wallets
+                .iter()
+                .map(|w| w.policy.clone())
+                .chain(accounts.iter().map(|a| a.policy.clone()))
+                .collect(),
             loaded: wallets.iter().map(|w| w.id).collect(),
-            names: wallets.iter().map(|w| w.name.clone()).collect(),
+            names: wallets
+                .iter()
+                .map(|w| w.name.clone())
+                .chain(accounts.iter().map(|a| a.label.clone()))
+                .collect(),
+            wallets: wallets.len(),
             ended: false,
             looked: DEPTHS[0],
             under_way: None,
@@ -113,6 +134,7 @@ impl Look {
         self.found = Some(Found {
             place,
             name: name.clone(),
+            account: place >= self.wallets,
             change,
             index,
             keys,
@@ -243,15 +265,19 @@ fn run(chunk: Chunk, c: &Compute) -> Msg {
     Msg::Looked(chunk.ticket, Stepped { next, found: None })
 }
 
-/// The wallets' network, for the callers that search the first depth.
-pub(crate) fn first_find(
-    c: &Compute,
-    wallets: &[WalletView],
-    net: Network,
-    addr: &faraday_bip::bitcoin::Address,
-) -> Option<(usize, bool, u32)> {
-    wallets.iter().enumerate().find_map(|(w, wl)| {
-        let (change, index) = wl.policy.find_address(c, net, addr, DEPTHS[0])?;
-        Some((w, change, index))
-    })
+impl Look {
+    /// Costs an address derivation for each index of the first depth of each place. The first
+    /// place that holds `addr` in the first depth, wallets before accounts: the place, the chain
+    /// and the index.
+    pub(crate) fn first_find(
+        &self,
+        c: &Compute,
+        net: Network,
+        addr: &faraday_bip::bitcoin::Address,
+    ) -> Option<(usize, bool, u32)> {
+        self.policies.iter().enumerate().find_map(|(w, p)| {
+            let (change, index) = p.find_address(c, net, addr, DEPTHS[0])?;
+            Some((w, change, index))
+        })
+    }
 }

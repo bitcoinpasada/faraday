@@ -12,7 +12,8 @@ use faraday_text::secret::SecretText;
 use faraday_text_field::{Last, Msg as FieldMsg};
 
 use crate::list::{Outcome, listed};
-use crate::look::{LOOK, Look, first_find};
+use crate::accounts::unmade;
+use crate::look::{LOOK, Look};
 use crate::read::{address_read, pasted_secret};
 use crate::{Addresses, FIELD_MAX, FILE_MAX, Msg, Out, Press, State, Stepped, Why};
 
@@ -184,7 +185,8 @@ fn checked(state: &mut State, cx: &Ctx<'_>, text: &str) -> Fx {
 /// searched in the loaded wallets, the result kept.
 fn search(state: &mut State, cx: &Ctx<'_>, addr: &faraday_bip::bitcoin::Address) {
     let wallets = cx.view.session.wallets();
-    if wallets.is_empty() {
+    let accounts = unmade(cx.compute, cx.view.session.keys(), wallets);
+    if wallets.len() + accounts.len() == 0 {
         state.set_load_first();
         return;
     }
@@ -192,10 +194,9 @@ fn search(state: &mut State, cx: &Ctx<'_>, addr: &faraday_bip::bitcoin::Address)
         Text::of(&addr.to_string()),
         addr.script_pubkey().into_bytes(),
         wallets,
+        &accounts,
     );
-    if let Some((place, change, index)) =
-        first_find(cx.compute, wallets, cx.view.mode.network, addr)
-    {
+    if let Some((place, change, index)) = look.first_find(cx.compute, cx.view.mode.network, addr) {
         look.found_at(place, change, index);
     }
     state.set_look(look);
@@ -314,11 +315,19 @@ fn taken_file(
         [one] => fx.and(checked(state, cx, one)),
         many => {
             let wallets = cx.view.session.wallets();
-            if wallets.is_empty() {
+            let accounts = unmade(cx.compute, cx.view.session.keys(), wallets);
+            if wallets.len() + accounts.len() == 0 {
                 state.set_load_first();
                 return fx;
             }
-            let rows = listed(cx.compute, wallets, cx.view.mode.network, many, found.total);
+            let rows = listed(
+                cx.compute,
+                wallets,
+                &accounts,
+                cx.view.mode.network,
+                many,
+                found.total,
+            );
             clear_field(state, cx);
             state.set_list(rows);
             fx
