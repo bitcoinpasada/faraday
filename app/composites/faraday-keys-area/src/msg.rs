@@ -15,6 +15,8 @@ pub enum Msg {
     Vanity(faraday_vanity::Msg),
     SecureBoot(faraday_secure_boot::Msg),
     Press(Press),
+    /// New key chose a key already held: Add a key opens on the form of this code.
+    OpenAddKey(u8),
 }
 
 impl From<Press> for Msg {

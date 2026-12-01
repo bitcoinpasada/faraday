@@ -5,7 +5,7 @@ use faraday_kernel::{
 use faraday_pass_field as pass;
 
 use crate::add::{added, key_in, press_in};
-use crate::state::{Back, State};
+use crate::state::{Back, Begin, State};
 use crate::{AddKey as Feat, Msg, Out, Press};
 
 /// Why a message is refused before `update` sees it.
@@ -42,6 +42,14 @@ impl Feature for Feat {
             Msg::Key(key) => key_in(state, key, cx),
             Msg::Begin(begun) => {
                 state.reset(begun);
+                Effects::none()
+            }
+            Msg::Form(code) => {
+                // The Krux form is not drawn on this page (its codes are read, not typed).
+                if let Some(form) = Form::from_code(code).filter(|f| *f != Form::Krux) {
+                    state.reset(Begin::add_a_key());
+                    state.ways.choose_form(form);
+                }
                 Effects::none()
             }
             Msg::Added(done) => added(state, done, cx),
@@ -99,6 +107,7 @@ impl Feature for Feat {
             )
             | Msg::Key(_)
             | Msg::Begin(_)
+            | Msg::Form(_)
             | Msg::Added(_) => None,
         }
     }

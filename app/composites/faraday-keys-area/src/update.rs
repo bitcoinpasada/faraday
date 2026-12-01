@@ -10,7 +10,7 @@ use faraday_secure_boot::SecureBoot;
 use faraday_vanity::Vanity;
 
 use crate::state::built;
-use crate::{Keys, Msg, Out, State};
+use crate::{Keys, Msg, Out, Page, State};
 
 /// Why a message is refused before `update` sees it: the child's own refusal.
 #[derive(Public)]
@@ -74,6 +74,12 @@ impl Feature for Keys {
                     .lift(Msg::SecureBoot, secure_boot_out)
             }),
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
+            Msg::OpenAddKey(code) => when(built::ADD_KEY, || {
+                // Add a key's own answer carries nothing to route: the form is chosen, and the
+                // page opens.
+                let _ = route::<AddKey>(&mut state.add_key, faraday_add_key::Msg::Form(code), cx);
+                Effects::none().out(Out::Open(Page::Entry))
+            }),
         }
     }
 
@@ -180,21 +186,24 @@ impl Feature for Keys {
             | Msg::Convert(_)
             | Msg::Vanity(_)
             | Msg::SecureBoot(_)
-            | Msg::Press(_) => None,
+            | Msg::Press(_)
+            | Msg::OpenAddKey(_) => None,
         }
     }
 }
 
 /// What New key asks of the composite: its ending, scan and reveal go up.
-fn keygen_out(out: faraday_keygen::Out) -> Route<Msg, Out> {
+pub(crate) fn keygen_out(out: faraday_keygen::Out) -> Route<Msg, Out> {
     use faraday_keygen::Out as K;
     match out {
         K::Leave(ending) => Route::Up(Out::Leave(ending)),
         K::Scan(scan) => Route::Up(Out::Scan(scan)),
         K::Reveal(gate) => Route::Up(Out::Reveal(gate)),
-        // The codex32 worksheet and Add a key take the choice over when their tickets build
-        // them (`built`); until then it is answered with nothing.
-        K::Codex32 | K::AddKey(_) => Route::Drop,
+        // A key already held: Add a key opens on its form.
+        K::AddKey(code) => Route::To(Msg::OpenAddKey(code)),
+        // The codex32 worksheet takes the choice over when its ticket builds it (`built`).
+        // New key does not offer Make codex32 shares until then, so nothing sends this.
+        K::Codex32 => Route::Drop,
     }
 }
 
@@ -217,14 +226,15 @@ fn codex_shares_out(out: faraday_codex_shares::Out) -> Route<Msg, Out> {
     }
 }
 
-/// What Add a key asks of the composite: its scan and reveal go up.
-fn add_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
+/// What Add a key asks of the composite: its scan and reveal go up, and a key added ends the page.
+pub(crate) fn add_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
     use faraday_add_key::Out as A;
     match out {
         A::Scan(scan) => Route::Up(Out::Scan(scan)),
         A::Reveal(gate) => Route::Up(Out::Reveal(gate)),
-        // A key added for Add a key itself needs nothing of the composite.
-        A::Added(_) => Route::Drop,
+        // A key added, or taken as given where it was loaded already, ends Add a key as `main`
+        // left it for Wallets (the parent says where the key stands).
+        A::Added(_) => Route::Up(Out::Leave(faraday_kernel::Ending::Finished)),
     }
 }
 

@@ -228,22 +228,38 @@ fn enter_before_the_self_test_sends_no_key() {
     assert_eq!(enter(&mut s, &view), 1);
 }
 
-/// Invariant: Enter in the passphrase pair sends no key while the repeat differs, and none while a hardware-typed passphrase's eye has not been opened.
-/// Regression: Enter in the repeat adds the key past the pair, so a typo in the passphrase makes another key with no way to see it.
+/// Invariant: Enter in the passphrase pair sends no key while the repeat is empty or differs, whatever the eye holds, and sends it once the two agree; and none while a hardware-typed passphrase's eye has not been opened.
+/// Regression: Enter in the repeat adds the key past the pair, so a typo in the passphrase makes another key with no way to see it. The first two cases were typed on the hardware keyboard, so the unopened eye refused them and the differ check could be removed unseen.
 /// Owner: app
 #[test]
 fn enter_in_the_pair_sends_no_key_until_it_agrees() {
     let view = TestView::device().with_selftest_passed();
-    // The repeat left empty.
-    let mut s = State::new();
-    type_text(&mut s, ABANDON);
-    let _ = press(&mut s, Press::Passphrase, &view);
-    type_text(&mut s, "one");
-    assert_eq!(enter(&mut s, &view), 0, "Enter moves to the repeat");
+    let ctx = view.ctx();
+    let again = Press::Pass(pass::Press::Box(pass::Which::Again));
+    // The pair is filled, so the eye never waits and only the pair decides Enter in the repeat.
+    let filled = |first: &str, repeat: &str| {
+        let mut s = State::new();
+        type_text(&mut s, ABANDON);
+        let _ = press(&mut s, Press::Passphrase, &view);
+        let _ = pass::update(
+            &mut s.pass,
+            pass::Msg::FillFirst(SecretText::of(first)),
+            &ctx,
+        );
+        let _ = pass::update(
+            &mut s.pass,
+            pass::Msg::FillAgain(SecretText::of(repeat)),
+            &ctx,
+        );
+        let _ = press(&mut s, again.clone(), &view);
+        s
+    };
+    let mut s = filled("one", "");
     assert_eq!(enter(&mut s, &view), 0, "the repeat is empty");
-    // The repeat differing.
-    type_text(&mut s, "two");
+    let mut s = filled("one", "two");
     assert_eq!(enter(&mut s, &view), 0, "the repeat differs");
+    let mut s = filled("one", "one");
+    assert_eq!(enter(&mut s, &view), 1, "the pair agrees");
     // Agreeing, but typed on a hardware keyboard with the eye never opened.
     let mut s = State::new();
     type_text(&mut s, ABANDON);

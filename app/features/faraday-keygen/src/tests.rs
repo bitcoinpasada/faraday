@@ -67,8 +67,8 @@ fn locked(kg: &mut KeyGen) {
     let _ = StepFlow::own(kg, flows_own(msg), &v.ctx());
 }
 
-/// Invariant: Next on Start is refused until a choice is made, only the ways of making words and codex32 shares are offered on a flow of its own, and a choice moves on by itself: words to Length, codex32 shares to the codex32 flow, which answers nothing here so Length stays shut.
-/// Regression: Next on Start moves on with nothing chosen, or choosing codex32 shares leaves a flow whose Length opens and makes words under a codex32 answer.
+/// Invariant: Next on Start is refused until a choice is made, only the way of making words is offered on a flow of its own (codex32 shares are not until their cards are routed, so no press sends `Out::Codex32`), and choosing words moves on by itself to Length.
+/// Regression: Next on Start moves on with nothing chosen, or Make codex32 shares is drawn and pressable while the keys area drops its `Out::Codex32`, so the press does nothing.
 /// Owner: app
 #[test]
 fn start_offers_only_what_is_made_here_and_moves_on_with_a_choice() {
@@ -78,9 +78,12 @@ fn start_offers_only_what_is_made_here_and_moves_on_with_a_choice() {
         StepFlow::forward(&mut kg, &v.ctx()),
         Err(Refusal::NoStart)
     ));
-    assert_eq!(kg.starts(), vec![STARTS[0], STARTS[1]]);
-    let outs = press(&mut kg, Press::Start(place(Start::Make(Form::Codex32)))).outs;
-    assert!(matches!(outs.as_slice(), [Out::Codex32]));
+    assert_eq!(kg.starts(), vec![STARTS[0]]);
+    let codex32 = Own::from(Press::Start(place(Start::Make(Form::Codex32))));
+    assert!(matches!(
+        StepFlow::refuses(&kg, &codex32, &v.ctx().view),
+        Some(Refusal::NotOffered)
+    ));
     assert!(!StepFlow::open(&mut kg, Step::Length));
     assert!(StepFlow::answer(&kg, Step::Start).is_none());
     let _ = press(&mut kg, Press::Start(place(Start::Make(Form::Words))));

@@ -17,6 +17,10 @@ pub enum Msg {
     Key(Key),
     /// Add a key begun: the fields forgotten, the opener and where the key goes taken.
     Begin(Begin),
+    /// Add a key opened for itself on the form of this code in the forms registry (New key's
+    /// choice of a key already held). A code that is no form, or Krux code (read, not typed),
+    /// leaves the form as it was.
+    Form(u8),
     /// The session's answer to the key sent.
     #[withheld]
     Added(Result<KeyId, KeysRefusal>),

@@ -1,7 +1,8 @@
 //! What the keys area does with a child that is not built, and what it routes to the ones that are.
 
 use faraday_app_test::{TestView, seen};
-use faraday_kernel::{AtLock, Carried, Feature, FlowMsg, Notice};
+use faraday_forms::Form;
+use faraday_kernel::{AtLock, Carried, Ending, Feature, FlowMsg, Notice, Route};
 use faraday_key_making::{Press as Making, Way};
 use faraday_keygen::{Own, Press as KeyPress, STARTS, Step};
 use faraday_port::event::Key;
@@ -11,7 +12,8 @@ use faraday_organisms::content::Block;
 use faraday_randomness::Press;
 use faraday_strings::EN;
 
-use crate::{Body, Keys, Msg, Page, body};
+use crate::update::{add_key_out, keygen_out};
+use crate::{Body, Keys, Msg, Out, Page, body};
 
 /// Invariant: A message to a child of the keys area that is not built is answered with nothing, so a press or a stray message never reaches a stub's `todo!()`.
 /// Regression: the composite routed every message to its child, and a message to New key panicked in its stub update.
@@ -205,4 +207,66 @@ fn add_randomness_offers_no_camera_where_frames_are_not_routed() {
     assert!(!labels.iter().any(|l| l == EN.own_source_camera));
     let press = Msg::from(crate::Press::Randomness(Press::Source(OwnSource::Camera)));
     assert!(Keys::refuses(&state, &press, &view.ctx().view).is_some());
+}
+
+const ABANDON: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about ";
+
+/// Invariant: A key added on Add a key, or its words taken as given where the seed is loaded already, ends the page, and the form clears with it.
+/// Regression: The composite dropped Add a key's `Out::Added`, so after a key was added the page stayed on Add a key, and words of a seed loaded already vanished with nothing said.
+/// Owner: app
+#[test]
+fn a_key_added_on_add_a_key_ends_the_page() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    for c in ABANDON.chars() {
+        let _ = Keys::update(
+            &mut state,
+            Msg::AddKey(faraday_add_key::Msg::Key(Key::Char(c))),
+            &cx,
+        );
+    }
+    let sent = Keys::update(
+        &mut state,
+        Msg::AddKey(faraday_add_key::Msg::Key(Key::Enter)),
+        &cx,
+    );
+    assert_eq!(seen(sent).changes.len(), 1, "the key is sent");
+    let loaded = faraday_bip::keys::Fingerprint([1, 2, 3, 4]);
+    let fx = Keys::update(
+        &mut state,
+        Msg::AddKey(faraday_add_key::Msg::Added(Err(
+            faraday_keys::Refusal::Duplicate(loaded),
+        ))),
+        &cx,
+    );
+    assert!(matches!(
+        seen(fx).outs.as_slice(),
+        [Out::Leave(Ending::Finished)]
+    ));
+    assert!(!state.add_key.typed());
+}
+
+/// Invariant: New key's choice of a key already held opens Add a key on that form, and a form the page does not draw is not opened.
+/// Regression: The composite dropped New key's `Out::AddKey`, so the choice did nothing.
+/// Owner: app
+#[test]
+fn a_key_already_held_opens_add_a_key_on_its_form() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    assert_eq!(state.add_key.form(), Form::Words);
+    let Route::To(msg) = keygen_out(faraday_keygen::Out::AddKey(Form::Slip39.code())) else {
+        panic!("the choice is not routed");
+    };
+    let fx = Keys::update(&mut state, msg, &cx);
+    assert!(matches!(seen(fx).outs.as_slice(), [Out::Open(Page::Entry)]));
+    assert_eq!(state.add_key.form(), Form::Slip39);
+    assert!(matches!(
+        add_key_out(faraday_add_key::Out::Added(faraday_add_key::Added {
+            fingerprint: faraday_bip::keys::Fingerprint([0; 4]),
+            key: None,
+        })),
+        Route::Up(Out::Leave(Ending::Finished))
+    ));
 }
