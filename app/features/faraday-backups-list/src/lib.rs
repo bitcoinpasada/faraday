@@ -40,10 +40,19 @@ pub use kept::{KEPT, Kept, decode, encode};
 pub use lines::{Line, Tone, backup_line_from, no_plan_kept_lines, record_lines};
 pub use model::Model;
 pub use msg::{Msg, Out, Press};
+pub use present::page;
 pub use record::{CopyRead, Dated, KefMark, Record, Spot, place_line, worse};
 pub use state::State;
 pub use update::Refusal;
 pub use vault_state::{summary_fits, summary_has_seed, vault_state};
+
+/// Which of the ways in this page offers have their child built: a way in whose child is not
+/// built is drawn dimmed and takes no press (a page that is not built has nothing to show).
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub struct Ways {
+    pub make: bool,
+    pub restore: bool,
+}
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct BackupsList;

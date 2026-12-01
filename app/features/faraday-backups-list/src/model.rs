@@ -12,13 +12,14 @@ pub struct Model<'s> {
     pub at: usize,
     /// The words the page draws (the page names no string).
     pub words: Words,
+    /// Which of the page's ways in have their child built.
+    pub ways: crate::Ways,
     pub(crate) held: PhantomData<&'s ()>,
 }
 
 /// The page's words: fixed labels, and the two made from what is shown.
 pub struct Words {
     pub wallet: &'static str,
-    pub plan: &'static str,
     pub no_plan: &'static str,
     pub no_wallet: &'static str,
     pub open_wallet: &'static str,
@@ -35,11 +36,10 @@ pub struct Words {
 
 impl Model<'_> {
     /// The model of `entries` with the wallet at `at` shown, held to the list.
-    pub(crate) fn of(entries: Vec<Entry>, at: usize) -> Model<'static> {
+    pub(crate) fn of(entries: Vec<Entry>, at: usize, ways: crate::Ways) -> Model<'static> {
         let at = at.min(entries.len().saturating_sub(1));
         let words = Words {
             wallet: EN.backups_wallet,
-            plan: EN.backups_plan,
             no_plan: EN.backups_no_backup_plan,
             no_wallet: EN.backups_no_wallet,
             open_wallet: EN.backups_open_wallet,
@@ -64,6 +64,7 @@ impl Model<'_> {
             entries,
             at,
             words,
+            ways,
             held: PhantomData,
         }
     }

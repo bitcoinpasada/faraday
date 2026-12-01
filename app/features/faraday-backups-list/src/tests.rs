@@ -4,7 +4,6 @@
 use faraday_kernel::{Carried, Feature};
 use faraday_plan::{At, Note, Tag, What};
 use faraday_port::values::Medium;
-use faraday_present::Present;
 use faraday_strings::EN;
 use faraday_text::Text;
 
@@ -747,17 +746,27 @@ fn a_stick_check_is_taken_only_by_its_own_copy_or_another_vault() {
     assert!(!copy_takes(Some(copy), None, |_| true));
 }
 
-/// Invariant: Choosing a wallet in the list shows that wallet, held to the list's length.
-/// Regression: Choosing past the last wallet left the page on a wallet that was not there.
+/// Invariant: Choosing a wallet in the list shows that wallet, and the wallet shown is held to the list's length when the list shrinks.
+/// Regression: A list that shrank after a choice left the page on a wallet that was not there.
 /// Owner: app
 #[test]
 fn choosing_a_wallet_shows_it_held_to_the_list() {
+    let three = || {
+        vec![
+            entry("a", None, None),
+            entry("b", None, None),
+            entry("c", None, None),
+        ]
+    };
+    let ways = Ways::default();
+    let drawn_rows = drawn(three(), 0, (1600, 1000));
+    assert!(drawn_rows.contains(&Press::Choose(2)));
     let view = faraday_app_test::TestView::device();
     let mut state = State::new();
-    let _ = BackupsList::update(&mut state, Press::Choose(3).into(), &view.ctx());
-    assert_eq!(state.area().at(), 3);
-    let shown = view.showing(|v, show| BackupsList::present(&state, v, show).at);
-    assert_eq!(shown, 0, "no wallet is known, so the first place");
+    let _ = BackupsList::update(&mut state, Press::Choose(2).into(), &view.ctx());
+    assert_eq!(Model::of(three(), state.area().at(), ways).at, 2);
+    let shrunk = vec![entry("a", None, None), entry("b", None, None)];
+    assert_eq!(Model::of(shrunk, state.area().at(), ways).at, 1);
 }
 
 /// Invariant: A check dated after today (a clock once set wrong forward) reads as due, a warning, through the plan's own ages; with the clock not checked no check is due.
@@ -771,14 +780,14 @@ fn a_check_dated_after_today_reads_due_through_the_plans_ages() {
     let area = Area::default();
     let world = World::new();
     let notes = [Note::Checked(At::Place(0), What::Seed(0), t("2026-11-01"))];
-    let iv = faraday_plan::age::Interval::default();
+    let iv = Some(faraday_plan::age::Interval::default());
 
     let age = ages(t("2026-10-23"), iv);
     let l = world.lines_by(&area, &r, &notes, &age);
     assert_eq!(l[0].state, "Checked 2026-11-01 · To check");
     assert_eq!(l[0].tone, Tone::Warn);
 
-    // Last year's date, a year and a day old on the day, is due too; this year's is not.
+    // A date this year, not yet an interval old, is not due.
     let notes = [Note::Checked(At::Place(0), What::Seed(0), t("2026-10-01"))];
     let l = world.lines_by(&area, &r, &notes, &age);
     assert_eq!(l[0].state, "Checked 22 days ago");
@@ -817,7 +826,19 @@ fn line(place: &str) -> Line {
 
 /// What a page of `entries` with `at` shown draws on a canvas of this size: each control's press, in the order drawn.
 fn drawn(entries: Vec<Entry>, at: usize, size: (u16, u16)) -> Vec<Press> {
-    let model = Model::of(entries, at);
+    drawn_with(
+        entries,
+        at,
+        size,
+        Ways {
+            make: true,
+            restore: true,
+        },
+    )
+}
+
+fn drawn_with(entries: Vec<Entry>, at: usize, size: (u16, u16), ways: Ways) -> Vec<Press> {
+    let model = Model::of(entries, at, ways);
     faraday_app_test::hits_of(size, |ui| {
         <BackupsList as faraday_present::Page>::draw(&model, ui)
     })
@@ -890,5 +911,99 @@ fn on_a_wide_panel_each_wallet_is_a_row_that_shows_it() {
     assert_eq!(
         drawn(two, 0, (1600, 1000)),
         vec![Press::Choose(0), Press::Choose(1)]
+    );
+}
+
+/// Invariant: Make a new wallet and Restore are offered only where the page they open is built, and drawn dimmed, with no press, where it is not.
+/// Regression: Make a new wallet was drawn pressable while Create was not built, and a press opened a page that panicked.
+/// Owner: app
+#[test]
+fn a_way_in_is_offered_only_where_its_page_is_built() {
+    let none = |make, restore| drawn_with(Vec::new(), 0, (480, 4000), Ways { make, restore });
+    assert_eq!(none(true, true), vec![Press::Make, Press::Restore]);
+    assert_eq!(none(false, true), vec![Press::Restore]);
+    assert_eq!(none(true, false), vec![Press::Make]);
+    assert!(none(false, false).is_empty());
+}
+
+/// Invariant: Today is the person's local day, from the time-zone setting; Set the time's correction is not a zone.
+/// Regression: Today was the UTC day, and the zone was read from the clock's correction, so a copy east of UTC fell due hours late.
+/// Owner: app
+#[test]
+fn today_is_the_local_day_from_the_time_zone_setting() {
+    // 2027-10-22 22:00 UTC is 2027-10-23 08:00 at UTC+10.
+    let unix = 1_824_242_400;
+    assert_eq!(crate::present::today_of(unix, 0).as_str(), "2027-10-22");
+    assert_eq!(crate::present::today_of(unix, 600).as_str(), "2027-10-23");
+    // West of UTC the day is the earlier one.
+    assert_eq!(
+        crate::present::today_of(unix, -23 * 60).as_str(),
+        "2027-10-21"
+    );
+    let clock = faraday_kernel::Clock {
+        now_ms: 0,
+        unix_secs: unix,
+        offset_secs: 7200,
+        set: true,
+        last_input_ms: 0,
+    };
+    // The clock reads 2 hours on from `unix` by its correction; the zone is the setting's alone.
+    let (today, zone) = crate::present::when(&clock, Some(600));
+    assert_eq!(zone, 600);
+    assert_eq!(today.as_str(), "2027-10-23");
+    assert_eq!(crate::present::when(&clock, None).1, 0);
+}
+
+/// Invariant: A copy last checked a year ago to the day reads due on the person's local day, east of UTC, where the UTC day would call it fine.
+/// Regression: The UTC day was used as today, so at UTC+10 a copy fell due ten hours late.
+/// Owner: app
+#[test]
+fn east_of_utc_a_copy_is_due_on_its_local_anniversary() {
+    let unix = 1_824_242_400;
+    let mut r = record("aa");
+    r.spots = vec![spot(At::Place(0), &[[1, 2, 3, 4]])];
+    let notes = [Note::Checked(At::Place(0), What::Seed(0), t("2026-10-23"))];
+    let (area, world) = (Area::default(), World::new());
+    let iv = Some(faraday_plan::age::Interval::default());
+    let state = |zone| {
+        let age = ages(crate::present::today_of(unix, zone), iv);
+        world.lines_by(&area, &r, &notes, &age)[0].tone
+    };
+    assert_eq!(state(600), Tone::Warn);
+    assert_eq!(state(0), Tone::Ok);
+}
+
+/// Invariant: A wallet whose check interval is not known reads a dated copy as due, never fine; with the clock not checked nothing is due.
+/// Regression: The 12 months stood in for an unknown interval, so a copy checked 40 days ago under a 27-day margin read fine.
+/// Owner: app
+#[test]
+fn an_unknown_check_interval_reads_a_dated_copy_as_due() {
+    let mut r = record("aa");
+    r.spots = vec![spot(At::Place(0), &[[1, 2, 3, 4]])];
+    let notes = [Note::Checked(At::Place(0), What::Seed(0), t("2026-09-13"))];
+    let (area, world) = (Area::default(), World::new());
+    let tone = |today: &str, iv| {
+        let age = ages(t(today), iv);
+        world.lines_by(&area, &r, &notes, &age)[0].tone
+    };
+    assert_eq!(tone("2026-10-23", None), Tone::Warn);
+    assert_eq!(
+        tone(
+            "2026-10-23",
+            Some(faraday_plan::age::Interval::of(Some(27)))
+        ),
+        Tone::Warn
+    );
+    assert_eq!(tone("", None), Tone::Ok);
+    // Even a check made today is not told fine while the interval is unknown.
+    let notes = [Note::Checked(At::Place(0), What::Seed(0), t("2026-10-23"))];
+    let today = |iv| {
+        let age = ages(t("2026-10-23"), iv);
+        world.lines_by(&area, &r, &notes, &age)[0].tone
+    };
+    assert_eq!(today(None), Tone::Warn);
+    assert_eq!(
+        today(Some(faraday_plan::age::Interval::default())),
+        Tone::Ok
     );
 }

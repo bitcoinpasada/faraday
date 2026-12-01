@@ -28,16 +28,22 @@ pub use faraday_plan::age::NodeAge as Age;
 
 /// The ages for `today` (empty: the clock is not checked) and a wallet's check interval: each
 /// thing's last date at a place, into how they read. The composite hands this to [`Facts::age`].
+/// An interval not known (`None`) fails toward the warning: with the clock checked, every copy
+/// reads due, never fine.
 pub fn ages(
     today: Text,
-    iv: faraday_plan::age::Interval,
+    iv: Option<faraday_plan::age::Interval>,
 ) -> impl Fn(&[Option<Text>]) -> Option<Age> {
     move |dates| {
         let dates: Vec<Option<String>> = dates
             .iter()
             .map(|d| d.as_ref().map(|d| d.as_str().to_string()))
             .collect();
-        Age::of(&dates, false, today.as_str(), iv)
+        let known = iv.unwrap_or_else(|| faraday_plan::age::Interval::of(Some(1)));
+        Age::of(&dates, false, today.as_str(), known).map(|mut a| {
+            a.due |= iv.is_none() && a.clock;
+            a
+        })
     }
 }
 

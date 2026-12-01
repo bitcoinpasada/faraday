@@ -392,8 +392,10 @@ fn backup_flow_out(out: faraday_backup_flow::Out) -> Route<Msg, Out> {
 fn backups_list_out(out: faraday_backups_list::Out) -> Route<Msg, Out> {
     use faraday_backups_list::Out as B;
     match out {
-        B::CreateWallet => Route::Up(Out::Open(Page::Create)),
-        B::RestoreWallet => Route::Up(Out::Open(Page::Restore)),
+        // A page whose child is not built has nothing to show: no way in opens it.
+        B::CreateWallet if built::CREATE => Route::Up(Out::Open(Page::Create)),
+        B::RestoreWallet if built::RESTORE => Route::Up(Out::Open(Page::Restore)),
+        B::CreateWallet | B::RestoreWallet => Route::Drop,
     }
 }
 

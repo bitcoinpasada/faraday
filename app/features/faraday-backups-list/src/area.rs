@@ -2,6 +2,7 @@
 //! `BackupsArea`, `backups/mod.rs:541-860`). The records are carried across a lock; the older
 //! marks and the undated holds are RAM only and go at a lock.
 
+use faraday_kernel::Public;
 use faraday_plan::{At, What};
 use faraday_text::Text;
 
@@ -11,7 +12,9 @@ use crate::record::{CopyRead, Dated, KefMark, Record, Spot};
 /// the copy the stick held. Only that copy, or one this device sealed from it, takes the date.
 pub type Held = (Text, usize, What, Text, CopyRead);
 
-#[derive(Default)]
+/// Holds no secret (fingerprints, master ids, file hashes, names), so it is `Public`; a lock
+/// rebuilds it from the kept lines alone ([`Area::after_lock`]).
+#[derive(Default, Public)]
 pub struct Area {
     at: usize,
     records: Vec<Record>,

@@ -6,7 +6,9 @@
 //! they are drawn dimmed, with no press (the spec's Open line says so).
 
 use faraday_organisms::content::{self, Block, Content};
-use faraday_organisms::{ButtonModel, Offered, Paint, Role, RowModel, Shown, Style, Ui};
+use faraday_organisms::{
+    ButtonModel, CautionModel, CautionSize, Offered, Paint, Role, RowModel, Shown, Style, Ui,
+};
 use faraday_templates::menu_page::page_span;
 use faraday_templates::panes::list_detail;
 use faraday_templates::screen::page_room;
@@ -15,7 +17,7 @@ use faraday_text::text;
 use crate::entries::Entry;
 use crate::lines::{Line, Tone};
 use crate::model::Words;
-use crate::{BackupsList, Model, Press};
+use crate::{BackupsList, Model, Press, Ways};
 
 /// A line's state colour.
 fn tone(t: Tone) -> Paint {
@@ -66,7 +68,7 @@ fn place_row(l: &Line) -> RowModel<'_, Press> {
 }
 
 /// The wallet shown: its name and shape, its places or that it has no plan, and its buttons.
-fn detail<'a>(e: &'a Entry, w: &'a Words) -> Content<'a, Press> {
+fn detail<'a>(e: &'a Entry, w: &'a Words, turn: Option<(usize, usize)>) -> Content<'a, Press> {
     let mut blocks = vec![Block::Heading(Shown::plain(&e.name))];
     if !e.shape.is_empty() {
         blocks.push(Block::Fact {
@@ -77,11 +79,11 @@ fn detail<'a>(e: &'a Entry, w: &'a Words) -> Content<'a, Press> {
     }
     match &e.lines {
         Some(lines) => blocks.push(Block::Rows(lines.iter().map(place_row).collect())),
-        None => blocks.push(Block::Fact {
-            label: Shown::plain(w.plan),
-            value: Shown::plain(w.no_plan),
-            mono: false,
-        }),
+        // What is not backed up is a warning (`main` drew it in the warning role).
+        None => blocks.push(Block::Caution(CautionModel {
+            text: Shown::plain(w.no_plan),
+            size: CautionSize::Label,
+        })),
     }
     let mut buttons = Vec::new();
     if e.wallet.is_some() {
@@ -94,16 +96,27 @@ fn detail<'a>(e: &'a Entry, w: &'a Words) -> Content<'a, Press> {
     if !buttons.is_empty() {
         blocks.push(Block::Buttons(buttons));
     }
+    if let Some((n, at)) = turn {
+        blocks.extend(pages(w, n, at));
+    }
     Content(blocks)
 }
 
 /// With no wallet known: Make a new wallet and Restore.
-fn none_known(w: &Words) -> Content<'_, Press> {
+fn none_known<'a>(w: &'a Words, ways: Ways) -> Content<'a, Press> {
+    // Each only where the page it opens is built; otherwise it is drawn dimmed.
+    let way = |label, style, built, press| {
+        if built {
+            button(Shown::plain(label), style, press)
+        } else {
+            dimmed(Shown::plain(label), style)
+        }
+    };
     Content(vec![
         Block::Heading(Shown::plain(w.no_wallet)),
         Block::Buttons(vec![
-            button(Shown::plain(w.make), Style::Filled, Press::Make),
-            button(Shown::plain(w.restore), Style::Outlined, Press::Restore),
+            way(w.make, Style::Filled, ways.make, Press::Make),
+            way(w.restore, Style::Outlined, ways.restore, Press::Restore),
         ]),
     ])
 }
@@ -127,13 +140,14 @@ fn list(entries: &[Entry], at: usize) -> Content<'_, Press> {
     )])
 }
 
-/// The small panel's turning: which wallet, Previous and Next, dimmed at the ends.
-fn pages(w: &Words, n: usize, at: usize) -> Content<'_, Press> {
+/// The small panel's turning, as blocks under the wallet shown: which wallet, Previous and Next,
+/// dimmed at the ends.
+fn pages(w: &Words, n: usize, at: usize) -> Vec<Block<'_, Press>> {
     let turn = |label: &'static str, to: Option<usize>| match to {
         Some(k) => button(Shown::plain(label), Style::Outlined, Press::Choose(k)),
         None => dimmed(Shown::plain(label), Style::Outlined),
     };
-    Content(vec![
+    vec![
         Block::Fact {
             label: Shown::plain(w.wallet),
             value: Shown::plain(&w.count),
@@ -143,7 +157,7 @@ fn pages(w: &Words, n: usize, at: usize) -> Content<'_, Press> {
             turn(w.previous, at.checked_sub(1)),
             turn(w.next, (at + 1 < n).then_some(at + 1)),
         ]),
-    ])
+    ]
 }
 
 impl faraday_present::Page for BackupsList {
@@ -153,7 +167,7 @@ impl faraday_present::Page for BackupsList {
         let (cw, _) = page_room(ui);
         let Some(e) = model.entries.get(model.at) else {
             let (x, w) = page_span(ui.compact, 0.0, cw);
-            content::draw(&none_known(&model.words), ui, (x, 0.0, w));
+            content::draw(&none_known(&model.words, model.ways), ui, (x, 0.0, w));
             return;
         };
         match list_detail(cw).filter(|_| !ui.compact) {
@@ -163,18 +177,16 @@ impl faraday_present::Page for BackupsList {
                     ui,
                     (p.pane_x, 0.0, p.pane_w),
                 );
-                content::draw(&detail(e, &model.words), ui, (p.card_x, 0.0, p.card_w));
+                content::draw(
+                    &detail(e, &model.words, None),
+                    ui,
+                    (p.card_x, 0.0, p.card_w),
+                );
             }
             None => {
                 let (x, w) = page_span(ui.compact, 0.0, cw);
-                let h = content::draw(&detail(e, &model.words), ui, (x, 0.0, w));
-                if model.entries.len() > 1 {
-                    content::draw(
-                        &pages(&model.words, model.entries.len(), model.at),
-                        ui,
-                        (x, h + 12.0, w),
-                    );
-                }
+                let turn = (model.entries.len() > 1).then_some((model.entries.len(), model.at));
+                content::draw(&detail(e, &model.words, turn), ui, (x, 0.0, w));
             }
         }
     }
