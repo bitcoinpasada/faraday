@@ -9,6 +9,8 @@
 
 #[cfg(test)]
 mod codes_tests;
+#[cfg(test)]
+mod copies_tests;
 mod gpg;
 #[cfg(test)]
 mod gpg_tests;
@@ -39,7 +41,7 @@ pub use model::{Model, SheetModel};
 pub use msg::{Msg, Out, Press};
 pub use present::sheets;
 pub use state::{Asker, Gates, Open, OpenVault, State};
-pub use summaries::{Summaries, Summary, hex_id};
+pub use summaries::{SUMMARIES, Summaries, Summary, hex_id};
 pub use update::{Refusal, lock_one};
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
@@ -61,7 +63,11 @@ pub fn anchor(model: &Model<'_>) -> Anchor {
 }
 
 pub const JOBS: &[JobKind] = &[];
-pub const CARRY: &[CarryName] = faraday_vault_seal::CARRY;
+pub const CARRY: &[CarryName] = &[
+    faraday_vault_seal::SEALED,
+    faraday_vault_seal::amounts::WAITING,
+    summaries::SUMMARIES,
+];
 pub const ANCHORS: &[Anchor] = &[
     Anchor {
         scope: "vaults.Vaults",

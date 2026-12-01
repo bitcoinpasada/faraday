@@ -60,6 +60,8 @@ pub struct Opened {
     pub name: Text,
     /// The key file chosen, which leaves Files once the vault has opened with it.
     pub key_file: Option<FileId>,
+    /// The SHA-256 of the file it was opened from: a copy of the vault the area records.
+    pub sha: Option<[u8; 32]>,
 }
 
 /// What the feature tells its parent.

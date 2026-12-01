@@ -177,12 +177,16 @@ pub(crate) struct Pending {
 pub(crate) struct Held {
     pub(crate) vault: Option<Zeroizing<Vec<u8>>>,
     pub(crate) parts: Option<UnlockParts>,
+    /// The SHA-256 of the vault file read (a public fact: the vault owner records it as a copy
+    /// of the vault it opens).
+    pub(crate) sha: Option<[u8; 32]>,
 }
 
 impl Held {
     pub(crate) fn clear(&mut self) {
         self.vault = None;
         self.parts = None;
+        self.sha = None;
     }
 }
 

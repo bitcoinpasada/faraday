@@ -244,6 +244,9 @@ fn vault_read(
     let Ok(bytes) = got else {
         return fail(state, Problem::VaultGone);
     };
+    // The file's SHA-256 is a copy of the vault the owner will record once it opens (`main`'s
+    // `vault_unlock_held` `copy_seen`).
+    state.held.sha = Some(faraday_crypto::sha256_whole(cx.compute, bytes.expose()));
     state.held.vault = Some(Zeroizing::new(bytes.expose().to_vec()));
     match state.key_file.clone() {
         Some(key) => {
@@ -444,5 +447,6 @@ fn opened(
         file: pick.file,
         name: pick.name,
         key_file,
+        sha: state.held.sha,
     })))
 }

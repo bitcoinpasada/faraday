@@ -2,8 +2,14 @@
 //! `VaultSummary`, `vault/area.rs:3422`): written when a vault is made or unlocked, never read
 //! back from a secret. The kept-state encoding and the seal counts are the seal's.
 
-use faraday_kernel::Public;
+use faraday_kernel::{CarryName, CarryValue, Public};
+use faraday_port::bytes::Bytes;
 use faraday_text::Text;
+
+/// What the vault owner carries across a lock (05 §7.4, "vault summaries"): each vault's file,
+/// name, entry count, copies and which copy came from which. Hashes of vault files and names are
+/// public, never a record or a key; `main` kept them for the whole power-on.
+pub const SUMMARIES: CarryName = CarryName::new("vaults.summaries", false, true);
 
 /// What is remembered of one vault.
 #[derive(Public, PartialEq, Eq)]
@@ -56,8 +62,143 @@ impl Summaries {
         }
     }
 
+    /// The copy `digest` is a copy of the vault `id` (`main`'s `copy_seen`); a vault
+    /// with no summary kept keeps nothing.
+    pub fn copy_seen(&mut self, id: &[u8; 32], digest: [u8; 32]) {
+        if let Some(s) = self.0.iter_mut().find(|s| &s.id == id)
+            && !s.copies.contains(&digest)
+        {
+            s.copies.push(digest);
+        }
+    }
+
+    /// The vault `id` was sealed from the copy `parent` into the copy `digest` (`main`'s
+    /// `seals_sealed`): the file is a copy seen, and descends from the one it was sealed from.
+    pub fn sealed(&mut self, id: &[u8; 32], parent: Option<[u8; 32]>, digest: [u8; 32]) {
+        self.copy_seen(id, digest);
+        if let (Some(parent), Some(s)) = (parent, self.0.iter_mut().find(|s| &s.id == id))
+            && parent != digest
+            && !s.parents.iter().any(|(c, _)| *c == digest)
+        {
+            s.parents.push((digest, parent));
+        }
+    }
+
+    /// The digests of the files the copy `digest` of the vault `id` descends from by seals this
+    /// device made, itself first (`main`'s `copy_lineage`). A copy of the same vault from another
+    /// line is not in it.
+    fn lineage(&self, id: &[u8; 32], digest: [u8; 32]) -> Vec<[u8; 32]> {
+        let mut out = vec![digest];
+        let Some(s) = self.0.iter().find(|s| &s.id == id) else {
+            return out;
+        };
+        let mut at = digest;
+        while let Some((_, parent)) = s.parents.iter().find(|(child, _)| *child == at) {
+            if out.contains(parent) {
+                break;
+            }
+            out.push(*parent);
+            at = *parent;
+        }
+        out
+    }
+
+    /// What a write of the vault file `digest` names to the stick's disk process (`main`'s
+    /// `vault_copies`): the lineage of the file in each vault that has seen it as a copy, and the
+    /// file itself, sorted.
+    pub fn copies_of(&self, digest: &[u8; 32]) -> Vec<[u8; 32]> {
+        let mut out: Vec<[u8; 32]> = self
+            .0
+            .iter()
+            .filter(|s| s.copies.contains(digest))
+            .flat_map(|s| self.lineage(&s.id, *digest))
+            .collect();
+        out.push(*digest);
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+
     /// The vaults remembered.
     pub fn all(&self) -> &[Summary] {
         &self.0
+    }
+}
+
+fn put_text(out: &mut Vec<u8>, text: &str) {
+    out.extend_from_slice(&(text.len() as u32).to_le_bytes());
+    out.extend_from_slice(text.as_bytes());
+}
+
+fn take<'a>(bytes: &mut &'a [u8], n: usize) -> Option<&'a [u8]> {
+    let (head, rest) = bytes.split_at_checked(n)?;
+    *bytes = rest;
+    Some(head)
+}
+
+fn take_u32(bytes: &mut &[u8]) -> Option<usize> {
+    let n = take(bytes, 4)?;
+    Some(u32::from_le_bytes(n.try_into().ok()?) as usize)
+}
+
+fn take_text(bytes: &mut &[u8]) -> Option<Text> {
+    let n = take_u32(bytes)?;
+    Some(Text::of(core::str::from_utf8(take(bytes, n)?).ok()?))
+}
+
+fn take_hash(bytes: &mut &[u8]) -> Option<[u8; 32]> {
+    take(bytes, 32)?.try_into().ok()
+}
+
+impl CarryValue for Summaries {
+    /// Per summary: the id (32 bytes), the file and the name (each its length in four bytes, then
+    /// its bytes), the entry count in four bytes, then the copies and the parent pairs (each a
+    /// count in four bytes, then 32 bytes a copy and 64 a pair).
+    fn encode(&self) -> Bytes {
+        let mut out = Vec::new();
+        for s in &self.0 {
+            out.extend_from_slice(&s.id);
+            put_text(&mut out, s.file.as_str());
+            put_text(&mut out, s.name.as_str());
+            out.extend_from_slice(&(s.entries.min(u32::MAX as usize) as u32).to_le_bytes());
+            out.extend_from_slice(&(s.copies.len() as u32).to_le_bytes());
+            for c in &s.copies {
+                out.extend_from_slice(c);
+            }
+            out.extend_from_slice(&(s.parents.len() as u32).to_le_bytes());
+            for (child, parent) in &s.parents {
+                out.extend_from_slice(child);
+                out.extend_from_slice(parent);
+            }
+        }
+        Bytes::new(out)
+    }
+
+    fn decode(mut bytes: &[u8]) -> Option<Self> {
+        let bytes = &mut bytes;
+        let mut all = Vec::new();
+        while !bytes.is_empty() {
+            let id = take_hash(bytes)?;
+            let file = take_text(bytes)?;
+            let name = take_text(bytes)?;
+            let entries = take_u32(bytes)?;
+            let mut copies = Vec::new();
+            for _ in 0..take_u32(bytes)? {
+                copies.push(take_hash(bytes)?);
+            }
+            let mut parents = Vec::new();
+            for _ in 0..take_u32(bytes)? {
+                parents.push((take_hash(bytes)?, take_hash(bytes)?));
+            }
+            all.push(Summary {
+                file,
+                id,
+                name,
+                entries,
+                copies,
+                parents,
+            });
+        }
+        Some(Summaries(all))
     }
 }

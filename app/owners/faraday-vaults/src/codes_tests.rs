@@ -72,6 +72,7 @@ fn opened(cx: &Ctx<'_>) -> (State, VaultId, usize) {
         file: FileId::minted(1),
         name: Text::of("a.kdbx"),
         key_file: None,
+        sha: None,
     };
     drive(&mut state, Msg::Opened(Box::new(opened)), cx);
     let id = state.open.each()[0].id;

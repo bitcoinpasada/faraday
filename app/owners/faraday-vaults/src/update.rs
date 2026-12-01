@@ -51,6 +51,10 @@ impl Feature for Vaults {
     fn carry(state: &mut State, into: &mut Carried) {
         <faraday_vault_seal::VaultSeal as Feature>::carry(&mut state.seal, into);
         signed::carry(state, into);
+        // The copies seen of each vault go across a lock, as `main` kept them for the power-on.
+        if !state.summaries.all().is_empty() {
+            into.put(crate::summaries::SUMMARIES, &state.summaries);
+        }
     }
 }
 
@@ -181,6 +185,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             // The seal works on the store, which only this composite holds `&mut`.
             Msg::Seal(m) => {
                 let fx = faraday_vault_seal::drive(&mut state.seal, &mut state.open.store, m, cx);
+                record_seals(state);
                 let gone = state.open.sync();
                 let closed = state.seal.take_closed();
                 let before = state.nonces.generation();
@@ -429,6 +434,40 @@ fn take_back_lost_keys(state: &mut State, cx: &Ctx<'_>) {
     }
 }
 
+/// Each vault a seal wrote is a copy of itself seen, descending from the file it was opened from
+/// or last sealed into (`main`'s `seals_sealed`): recorded before the vault leaves the list, so a
+/// copy of it from Files is this session's (public facts: a SHA-256 of a vault file).
+fn record_seals(state: &mut State) {
+    use faraday_vault_seal::How;
+    let sealed: Vec<(faraday_text::Text, [u8; 32])> = state
+        .seal
+        .outcomes()
+        .iter()
+        .filter_map(|o| match o.how {
+            How::Sealed { digest, .. } => Some((o.name.clone(), digest)),
+            How::Closed | How::Lost(_) | How::Kept(_) => None,
+        })
+        .collect();
+    for (name, digest) in sealed {
+        let each = &mut state.open.each;
+        let at = each
+            .iter()
+            .position(|o| {
+                o.digest != Some(digest) && o.file.as_str().eq_ignore_ascii_case(name.as_str())
+            })
+            .or_else(|| {
+                each.iter().position(|o| {
+                    o.digest != Some(digest)
+                        && crate::state::written_as(o.file.as_str(), name.as_str())
+                })
+            });
+        if let Some(o) = at.and_then(|at| each.get_mut(at)) {
+            let (id, parent) = (o.vault_id, o.digest.replace(digest));
+            state.summaries.sealed(&id, parent, digest);
+        }
+    }
+}
+
 /// The key files of vaults the lock has met: a vault that is closed was sealed (its seal wrote the
 /// key, so a made key's `.keyx` stays and a chosen file leaves Files) or let go unsealed (a made
 /// key's `.keyx` leaves the Outbox and a chosen file stays in Files), as the seal's outcome says
@@ -556,6 +595,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 id,
                 cx,
             );
+            record_seals(state);
             let gone = state.open.sync();
             let closed = state.seal.take_closed();
             let before = state.nonces.generation();
@@ -666,6 +706,7 @@ pub fn lock_one(state: &mut State, id: VaultId, cx: &Ctx<'_>) -> Option<Effects<
     let fx = faraday_vault_seal::lock_one(&mut state.seal, &mut state.open.store, target, cx)?;
     // A vault with nothing to write is closed inside the call: the owner is put in step as at a
     // `Msg::Seal`, so it leaves the list and the history and nothing waits with no vault open.
+    record_seals(state);
     let gone = state.open.sync();
     let closed = state.seal.take_closed();
     let before = state.nonces.generation();
@@ -1030,6 +1071,7 @@ pub(crate) fn keep(
         file,
         name,
         key_file,
+        sha,
     } = opened;
     let crate::state::Open { store, each, .. } = &mut state.open;
     let (id, _facts) = store.adopt(stretched).map_err(|e| {
@@ -1053,13 +1095,16 @@ pub(crate) fn keep(
         file: name.clone(),
         source: file,
         changes: 0,
+        digest: sha,
     });
+    // The bytes opened are a copy of the vault seen, even where the vault is held at an
+    // older-copy dialog (`main`'s `vault_unlock_held`).
     state.summaries.merge(Summary {
         file: name.clone(),
         id: vault_id,
         name,
         entries,
-        copies: Vec::new(),
+        copies: sha.into_iter().collect(),
         parents: Vec::new(),
     });
     Ok(key_file)

@@ -1,0 +1,139 @@
+//! The vault files this session has seen (`main`'s `vault_is_this_sessions` and `vault_copies`):
+//! recorded when a vault is made, unlocked and sealed, and kept across a lock.
+
+use faraday_app_test::{TestView, seen};
+use faraday_kernel::vaults::Read;
+use faraday_kernel::{AtLock, Carried, Feature, FileId};
+use faraday_keys::vault::{SEAL_RANDOM_LEN, VaultId};
+use faraday_port::bytes::Bytes;
+use faraday_text::Text;
+use faraday_text::secret::SecretText;
+
+use crate::tests::{opened_of, start};
+use crate::{Msg, State, Vaults, hex_id};
+
+const OPENED_FROM: [u8; 32] = [4; 32];
+
+/// Vault `vault` opened from a file whose SHA-256 is `sha`.
+fn open_from(
+    state: &mut State,
+    cx: &faraday_kernel::Ctx<'_>,
+    vault: u8,
+    sha: Option<[u8; 32]>,
+) -> VaultId {
+    let mut opened = opened_of("a.kdbx", vault, 1);
+    opened.sha = sha;
+    let _ = seen(Vaults::update(state, Msg::Opened(Box::new(opened)), cx));
+    state
+        .open
+        .each()
+        .last()
+        .map(|o| o.id)
+        .unwrap_or_else(|| unreachable!())
+}
+
+/// A change and a seal to the Outbox, as a lock of this one vault makes it; the SHA-256 of the
+/// file the seal wrote.
+fn sealed(state: &mut State, cx: &faraday_kernel::Ctx<'_>, id: VaultId) -> [u8; 32] {
+    assert!(state.open.store.set_passphrase(id, SecretText::of("new")));
+    state.open.edited(id);
+    let _ = seen(crate::lock_one(state, id, cx).unwrap_or_else(|| unreachable!()));
+    let draw = Bytes::new(vec![9; SEAL_RANDOM_LEN + 32]);
+    let fx = seen(Vaults::update(
+        state,
+        Msg::Seal(faraday_vault_seal::Msg::Drawn(Ok(draw))),
+        cx,
+    ));
+    for job in fx.jobs {
+        let (_, done) = faraday_app_test::work(job);
+        let _ = seen(Vaults::update(state, done, cx));
+    }
+    let _ = seen(Vaults::update(
+        state,
+        Msg::Seal(faraday_vault_seal::Msg::Put(Ok(FileId::minted(0)))),
+        cx,
+    ));
+    match state.seal.outcomes().last().map(|o| o.how) {
+        Some(faraday_vault_seal::How::Sealed { digest, .. }) => digest,
+        _ => unreachable!("the vault was sealed"),
+    }
+}
+
+/// Invariant: a vault file whose hash is the file a vault was unlocked from is this session's while that vault is open, and the lineage a write names is that file alone; any other hash is not this session's.
+/// Regression: the vault owner recorded no hash at unlock, so a vault the person unlocked from Files and changed was written beside the old vault on the stick instead of over it.
+/// Owner: app
+#[test]
+fn a_vault_file_is_this_sessions_while_the_vault_unlocked_from_it_is_open() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = open_from(&mut state, &cx, 7, Some(OPENED_FROM));
+    assert!(state.made_or_unlocked(&OPENED_FROM));
+    assert!(!state.made_or_unlocked(&[5; 32]));
+    assert_eq!(state.vault_copies(&OPENED_FROM), vec![OPENED_FROM]);
+    state.open.store.close(id);
+    let _ = state.open.sync();
+    assert!(!state.made_or_unlocked(&OPENED_FROM));
+}
+
+/// Invariant: the file a vault was made into is this session's once the vault is open, whether or not the unlock read it again.
+/// Regression: a made vault's hash was not remembered, so a vault made here and copied from Files was written beside the vault on a stick.
+/// Owner: app
+#[test]
+fn a_vault_made_here_makes_its_file_this_sessions() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let made = faraday_vault_list::Made {
+        name: Text::of("a.kdbx"),
+        file: FileId::minted(1),
+        id: [7; 16],
+        sha: [6; 32],
+        parts: None,
+    };
+    let _ = seen(Vaults::update(&mut state, Msg::Made(Box::new(made)), &cx));
+    let _ = open_from(&mut state, &cx, 7, None);
+    assert_eq!(state.summaries.all()[0].id, hex_id(&[7; 16]));
+    assert!(state.made_or_unlocked(&[6; 32]));
+}
+
+/// Invariant: a vault sealed is a copy of itself descending from the file it was opened from: the file written names that file and itself, and goes over the vault on a stick holding either.
+/// Regression: a seal recorded nothing, so a vault sealed at a lock and copied back from Files was written beside the older copy on the stick.
+/// Owner: app
+#[test]
+fn a_seal_makes_the_file_it_wrote_a_copy_descending_from_the_one_opened() {
+    let view = TestView::device().with_selftest_passed().with_seeded();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = open_from(&mut state, &cx, 7, Some(OPENED_FROM));
+    let digest = sealed(&mut state, &cx, id);
+    let mut both = vec![OPENED_FROM, digest];
+    both.sort_unstable();
+    assert_eq!(state.vault_copies(&digest), both);
+    // A second seal descends from the first.
+    let again = open_from(&mut state, &cx, 8, Some([2; 32]));
+    let second = sealed(&mut state, &cx, again);
+    assert!(state.vault_copies(&second).contains(&[2; 32]));
+    assert!(!state.vault_copies(&second).contains(&OPENED_FROM));
+}
+
+/// Invariant: what a lock carries holds the hashes seen of each vault, so after a lock a copy of a vault the earlier session sealed is still this session's once the vault is open again, and still names the file it descends from.
+/// Regression: the hashes were not carried, so after a lock a vault copied back from Files was written beside the older copy on the stick, which a later write-back refused as twice on the stick.
+/// Owner: app
+#[test]
+fn the_hashes_seen_of_a_vault_are_still_known_after_a_lock() {
+    let view = TestView::device().with_selftest_passed().with_seeded();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = open_from(&mut state, &cx, 7, Some(OPENED_FROM));
+    let digest = sealed(&mut state, &cx, id);
+    let mut carried = Carried::empty();
+    Vaults::carry(&mut state, &mut carried);
+    state.at_lock();
+    let mut later = State::start(&mut carried, &cx);
+    assert!(!later.made_or_unlocked(&digest));
+    // The vault is unlocked again from another copy in Files.
+    let _ = open_from(&mut later, &cx, 7, Some([3; 32]));
+    assert!(later.made_or_unlocked(&digest));
+    assert!(later.vault_copies(&digest).contains(&OPENED_FROM));
+}

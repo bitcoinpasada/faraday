@@ -96,6 +96,7 @@ fn a_lock_closes_every_open_vault() {
         file: FileId::minted(1),
         name: Text::of("a.kdbx"),
         key_file: Some(FileId::minted(2)),
+        sha: None,
     };
     // (The key file's removal from Files is a change the owner serves: the vault composite's own test of it is not written.)
     let key = crate::update::keep(&mut state, opened).ok().flatten();
@@ -154,6 +155,7 @@ fn the_same_vault_from_another_copy_is_refused() {
         file: FileId::minted(id),
         name: Text::of(name),
         key_file: None,
+        sha: None,
     };
     assert!(crate::update::keep(&mut state, opened("a.kdbx", 1)).is_ok());
     let again = crate::update::keep(&mut state, opened("copy.kdbx", 2));
@@ -183,6 +185,7 @@ fn an_opened_vault_shows_its_contents_and_a_lock_ends_them() {
         file: FileId::minted(1),
         name: Text::of("a.kdbx"),
         key_file: None,
+        sha: None,
     };
     let _ = seen(Vaults::update(
         &mut state,
@@ -231,6 +234,7 @@ fn view_contents_matches_the_file_the_vault_was_opened_from() {
         file: FileId::minted(1),
         name: Text::of("a.kdbx"),
         key_file: None,
+        sha: None,
     };
     let _ = seen(Vaults::update(
         &mut state,
@@ -264,6 +268,7 @@ pub(crate) fn opened_of(name: &str, vault: u8, file: u32) -> faraday_vault_unloc
         file: FileId::minted(file),
         name: Text::of(name),
         key_file: None,
+        sha: None,
     }
 }
 
@@ -294,6 +299,7 @@ pub(crate) fn reopened(
         file: faraday_kernel::FileId::minted(file),
         name: faraday_text::Text::of(name),
         key_file: None,
+        sha: None,
     }
 }
 
@@ -325,34 +331,6 @@ fn kept_open_of(
         .last()
         .map(|o| o.id)
         .unwrap_or_else(|| unreachable!())
-}
-
-/// Invariant: a vault file is this session's when an open vault was opened from it or when its hash was seen to be a copy of an open vault; a file of any other handle and hash, and a copy of a vault no longer open, are not.
-/// Regression: the vault owner answered no for every vault file, so a vault the person unlocked from Files never went over the same vault on a stick.
-/// Owner: app
-#[test]
-fn a_vault_file_is_this_sessions_when_it_was_opened_or_seen_as_a_copy() {
-    use faraday_kernel::FileId;
-    use faraday_kernel::vaults::Read;
-    let view = TestView::device().with_selftest_passed();
-    let mut state = start(&view);
-    let _ = kept_open_of(&mut state, "a.kdbx", 7, 1);
-    let open_id = state.open.each()[0].vault_id;
-    assert!(state.made_or_unlocked(FileId::minted(1), &[5; 32]));
-    assert!(!state.made_or_unlocked(FileId::minted(2), &[5; 32]));
-    let summary = |id: [u8; 32], copy: u8| crate::Summary {
-        file: Text::of("a.kdbx"),
-        id,
-        name: Text::of("a"),
-        entries: 0,
-        copies: vec![[copy; 32]],
-        parents: Vec::new(),
-    };
-    state.summaries.merge(summary(open_id, 5));
-    assert!(state.made_or_unlocked(FileId::minted(2), &[5; 32]));
-    assert!(!state.made_or_unlocked(FileId::minted(2), &[6; 32]));
-    state.summaries.merge(summary([9; 32], 6));
-    assert!(!state.made_or_unlocked(FileId::minted(2), &[6; 32]));
 }
 
 /// Invariant: an open vault with changes is what a lock asks about first, an unchanged one is not, and after the lock nothing of it is held.
@@ -804,6 +782,7 @@ fn a_stopped_lock_leaves_no_page_for_a_vault_it_sealed_and_closed() {
         file: FileId::minted(1),
         name: Text::of("a.kdbx"),
         key_file: None,
+        sha: None,
     };
     let _ = seen(Vaults::update(
         &mut state,
@@ -842,6 +821,7 @@ fn a_lock_without_saving_still_seals_the_vaults_the_sheet_named() {
         file: faraday_kernel::FileId::minted(2),
         name: Text::of("b.kdbx"),
         key_file: None,
+        sha: None,
     };
     assert!(crate::update::keep(&mut state, second).is_ok());
     let b = state.open.each()[1].id;
@@ -915,6 +895,7 @@ fn an_edit_from_the_contents_page_counts_the_vault_changed_where_it_was_made() {
         file: FileId::minted(1),
         name: Text::of("a.kdbx"),
         key_file: None,
+        sha: None,
     };
     drive(&mut state, Msg::Opened(Box::new(opened)), &cx);
     let id = state.open.each()[0].id;
@@ -1028,6 +1009,7 @@ fn two_vaults(
             file: FileId::minted(u32::from(n)),
             name: Text::of(name),
             key_file: None,
+            sha: None,
         };
         drive(state, Msg::Opened(Box::new(opened)), &cx);
     }
@@ -1654,6 +1636,7 @@ fn a_key_file_chosen_for_an_open_vault_is_read_from_the_composite() {
         file: faraday_kernel::FileId::minted(1),
         name: Text::of("a.kdbx"),
         key_file: None,
+        sha: None,
     };
     drive(&mut state, Msg::Opened(Box::new(opened)), &cx);
     for p in [Press::More, Press::KeyAsk, Press::KeyChoose] {

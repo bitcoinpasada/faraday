@@ -22,6 +22,9 @@ pub struct OpenVault {
     /// The edits not taken back: what the vault holds that its file does not (`main`'s
     /// `changes`). A new passphrase or memory step is the store's own (`rekeyed`).
     pub changes: usize,
+    /// The SHA-256 of the file this vault was last opened from or sealed into: the copy a seal
+    /// descends from (`main`'s `seal_digest`).
+    pub digest: Option<[u8; 32]>,
 }
 
 /// A key file the next seal of an open vault writes, whose file is in the Outbox or in Files.
@@ -545,7 +548,9 @@ impl State {
             totp: <faraday_totp::Totp as Feature>::start(carried, cx).0,
             gpg: <faraday_gpg::Gpg as Feature>::start(carried, cx).0,
             open: Open::default(),
-            summaries: Summaries::default(),
+            summaries: carried
+                .take::<Summaries>(crate::summaries::SUMMARIES)
+                .unwrap_or_default(),
             gates: Gates::default(),
             nonces: Nonces::default(),
             amounts: crate::signed::start(carried, cx.view.settings.seal_amounts),
@@ -642,14 +647,16 @@ impl vaults::Read for State {
         self.unlock.key_files_used()
     }
 
-    fn made_or_unlocked(&self, file: faraday_kernel::FileId, sha: &[u8; 32]) -> bool {
+    fn made_or_unlocked(&self, sha: &[u8; 32]) -> bool {
         let open = self.open.each();
-        open.iter().any(|o| o.source == file)
-            || self
-                .summaries
-                .all()
-                .iter()
-                .any(|s| s.copies.contains(sha) && open.iter().any(|o| o.vault_id == s.id))
+        self.summaries
+            .all()
+            .iter()
+            .any(|s| s.copies.contains(sha) && open.iter().any(|o| o.vault_id == s.id))
+    }
+
+    fn vault_copies(&self, sha: &[u8; 32]) -> Vec<[u8; 32]> {
+        self.summaries.copies_of(sha)
     }
 
     fn nonces(&self) -> Nonces {
