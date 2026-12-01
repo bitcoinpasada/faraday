@@ -137,6 +137,11 @@ impl<R: Root> Runtime<R> {
                         self.frame.want();
                     }
                 }
+                Fx::DropNotes => {
+                    if self.notes.drop_shown() {
+                        self.frame.want();
+                    }
+                }
                 Fx::View(order) => self.frame.orders.push(order),
             }
         }

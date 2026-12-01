@@ -33,6 +33,8 @@ pub enum Fx<M, O> {
     Note(Note),
     /// To the runtime's motion store: where the view goes (04 §8.2).
     View(ViewOrder),
+    /// The frame's notes go: the one on show and the ones waiting.
+    DropNotes,
 }
 
 impl<M: Message, O: Message> Effects<M, O> {
@@ -110,6 +112,12 @@ impl<M: Message, O: Message> Effects<M, O> {
         self.push(Fx::Note(Note::new(n)))
     }
 
+    /// Drops the notes the frame holds, the one on show and those waiting (a key a note named
+    /// is gone). Notes a feature queues after it are shown.
+    pub fn drop_notes(self) -> Self {
+        self.push(Fx::DropNotes)
+    }
+
     pub fn view(self, v: ViewOrder) -> Self {
         self.push(Fx::View(v))
     }
@@ -138,6 +146,7 @@ impl<M: Message, O: Message> Effects<M, O> {
                 },
                 Fx::Note(n) => lifted.push(Fx::Note(n)),
                 Fx::View(v) => lifted.push(Fx::View(v)),
+                Fx::DropNotes => lifted.push(Fx::DropNotes),
             }
         }
         Effects(lifted)

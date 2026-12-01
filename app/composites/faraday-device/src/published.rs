@@ -121,7 +121,10 @@ pub(crate) fn update(press: PublishedPress, view: &View<'_>) -> Effects<Msg, Out
     };
     match press {
         PublishedPress::Remove => {
-            Effects::none().change(RemoveKey(id), false, |_, _| Msg::PublishedDone)
+            // The "Key ... added" note of the key just removed goes with it (`main` cleared it).
+            Effects::none()
+                .drop_notes()
+                .change(RemoveKey(id), false, |_, _| Msg::PublishedDone)
         }
         // A sample is never kept: only Remove takes it.
         PublishedPress::Keep | PublishedPress::Hold if key.sample => Effects::none(),

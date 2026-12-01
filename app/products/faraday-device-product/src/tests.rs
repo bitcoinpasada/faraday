@@ -1091,6 +1091,19 @@ fn a_sample_key_typed_in_opens_the_caution_with_remove_alone() {
     assert!(!caution_up(&run));
 }
 
+/// Invariant: Remove on the Published words caution takes the "Key added" note of the key just removed away with it.
+/// Regression: The note stayed up after Remove, naming a key that was gone (`main` cleared it).
+/// Owner: app
+#[test]
+fn remove_on_the_caution_takes_the_key_added_note_away() {
+    let mut run = with_typed(&faraday_testkit::test_words("bacon"));
+    assert!(caution_up(&run));
+    assert!(run.runtime.note_shown());
+    run.touch_where(published(PublishedPress::Remove));
+    assert!(!caution_up(&run));
+    assert!(!run.runtime.note_shown());
+}
+
 /// Invariant: A published key that is no sample opens the caution with Keep for testing and Remove; Keep ends it for good.
 /// Regression: Keep did not reach the session, so the caution came again at once.
 /// Owner: app

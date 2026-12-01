@@ -964,6 +964,7 @@ pub enum Kind {
     Then,
     Out,
     Note,
+    DropNotes,
     View,
 }
 
@@ -1039,6 +1040,7 @@ pub fn seen<M: Message, O: Message>(fx: Effects<M, O>) -> Seen<M, O> {
                 seen.order.push(Kind::Note);
                 seen.notes.push(n);
             }
+            Fx::DropNotes => seen.order.push(Kind::DropNotes),
             Fx::View(v) => {
                 seen.order.push(Kind::View);
                 seen.views.push(v);

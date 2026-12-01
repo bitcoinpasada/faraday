@@ -55,6 +55,11 @@ impl<R: Root> Runtime<R> {
         self.frame.last().map_or(&[], |out| out.hits.as_slice())
     }
 
+    /// Whether a note is on show (04 §10): read-only, like `seen`, for a product's test.
+    pub fn note_shown(&self) -> bool {
+        self.notes.up().is_some()
+    }
+
     /// Turn the ink record on (04 V21). The tour root's, the leak crate's and test support's
     /// only (clippy `disallowed-methods`).
     pub fn record_ink(&mut self, on: bool) {

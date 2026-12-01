@@ -65,6 +65,9 @@ enum Msg {
     Open,
     /// The product says the vault pages were left (`Top::VaultsLeft`).
     LeaveVaults,
+    /// A note, then the notes dropped.
+    Say,
+    Unsay,
     Lock(Lock),
     /// A hide on its own, as the device sends it when a screen capture may be near (`Top::Hide`).
     Hide,
@@ -417,6 +420,8 @@ impl<P: Place> Feature for Probe<P> {
             ))),
             Msg::Open => Effects::none().out(Top::Open),
             Msg::LeaveVaults => Effects::none().out(Top::VaultsLeft),
+            Msg::Say => Effects::none().note(crate::lock::KeepLost),
+            Msg::Unsay => Effects::none().drop_notes(),
             Msg::Lock(lock) => Effects::none().out(Top::Lock(lock)),
             Msg::Hide => Effects::none().out(Top::Hide),
             Msg::Move(mode) => Effects::none().out(Top::ModeMove(mode)),
@@ -2592,4 +2597,19 @@ fn the_vault_parts_camera_ask_and_its_answer_go_through_the_roots_hooks() {
         1
     );
     assert!(!log.iter().any(|l| l.starts_with("settings:ScanGot")));
+}
+
+/// Invariant: A note a feature queued is on show until the feature drops the notes, and after the drop none is on show or waiting; a note queued after the drop is shown.
+/// Regression: No feature could drop a note, so the line "Key added" stayed up after the key it named was removed.
+/// Owner: runtime
+#[test]
+fn a_dropped_note_is_not_shown() {
+    let mut runtime = started(Device::new());
+    send(&mut runtime, Addr::App(Msg::Say));
+    send(&mut runtime, Addr::App(Msg::Say));
+    assert!(runtime.notes.up().is_some());
+    send(&mut runtime, Addr::App(Msg::Unsay));
+    assert!(runtime.notes.up().is_none());
+    send(&mut runtime, Addr::App(Msg::Say));
+    assert!(runtime.notes.up().is_some());
 }

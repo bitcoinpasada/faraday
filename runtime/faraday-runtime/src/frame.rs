@@ -600,6 +600,13 @@ impl Notes {
         })
     }
 
+    /// `Fx::DropNotes`: the note on show and the ones waiting go. True when one was on show.
+    pub(crate) fn drop_shown(&mut self) -> bool {
+        let was = self.up.is_some();
+        self.drop_all();
+        was
+    }
+
     /// At a lock and an end: no note outlives the scope (§7.2).
     pub(crate) fn drop_all(&mut self) {
         self.waiting.clear();
