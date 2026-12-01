@@ -274,7 +274,7 @@ fn review_shows_the_keys_while_any_is_not_checked() {
         has(
             &lines,
             "plain",
-            &Text::fill(EN.keycheck_line_many, &["2"]).to_string()
+            Text::fill(EN.keycheck_line_many, &["2"]).as_str()
         ),
         "{lines:?}"
     );
