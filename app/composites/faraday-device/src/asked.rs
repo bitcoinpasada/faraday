@@ -1,7 +1,7 @@
 //! Which area asked for the device check or for a scan, so the answer goes back to that area and
 //! to no other (03 A7).
 
-use faraday_kernel::{AtLock, Gate, Holds, Public, ScanFor};
+use faraday_kernel::{AtLock, Gate, Public, ScanFor, plain_at_lock};
 
 /// The areas that ask.
 #[derive(Public, Copy, PartialEq, Eq)]
@@ -18,9 +18,11 @@ pub enum Ask {
 }
 
 /// The reveal and the scan in flight. A lock and a page left wipe both.
-#[derive(Default)]
+#[derive(Default, AtLock)]
 pub(crate) struct Waiting {
+    #[lock(session)]
     reveal: Option<Area>,
+    #[lock(session)]
     scan: Option<Area>,
 }
 
@@ -54,14 +56,5 @@ impl Waiting {
     }
 }
 
-impl AtLock for Waiting {
-    fn holds(&self) -> Holds {
-        Holds::NONE
-    }
-
-    fn hide(&mut self) {}
-
-    fn at_lock(&mut self) {
-        self.left();
-    }
-}
+// An area's name holds no secret; the `Option` that holds it drops it at a lock.
+plain_at_lock!(Area);

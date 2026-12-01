@@ -488,7 +488,8 @@ fn the_newest_ask_wins_and_a_cancel_ends_it() {
     let mut state = Keys::start(&mut Carried::empty(), &cx).0;
     new_key_made(&mut state, &cx);
     let first = show_asked(&mut state, &cx);
-    // Another child asks: it goes up and replaces the Show.
+    // Another child asks: it goes up and replaces the Show. Krux's page draws no Show yet, so the
+    // ask is the message its press will send, injected as the area receives it.
     let other = settle(
         &mut state,
         Msg::Asked(Ask::Reveal(Asker::Krux, Gate::app(9))),

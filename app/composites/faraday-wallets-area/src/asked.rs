@@ -1,7 +1,7 @@
 //! What a child asked of the device that waits for an answer: which child, so the answer goes to
 //! it and to no other (03 A7: the composite reads nothing in a child's state).
 
-use faraday_kernel::{AtLock, Gate, Holds, Public, ScanFor};
+use faraday_kernel::{AtLock, Gate, Public, ScanFor, plain_at_lock};
 
 /// A child that can ask for a reveal or a scan.
 #[derive(Public, Copy, PartialEq, Eq)]
@@ -27,9 +27,18 @@ pub enum Ask {
 
 /// The reveal and the scan in flight. A lock and a page left wipe both, so an answer that comes
 /// after is dropped.
-#[derive(Default)]
+/// A reveal ask in flight: the child and the gate it waits on.
+#[derive(Clone, Copy)]
+struct Pending {
+    who: Asker,
+    gate: Gate,
+}
+
+#[derive(Default, AtLock)]
 pub(crate) struct Asked {
-    reveal: Option<(Asker, Gate)>,
+    #[lock(session)]
+    reveal: Option<Pending>,
+    #[lock(session)]
     scan: Option<Asker>,
 }
 
@@ -37,7 +46,7 @@ impl Asked {
     /// Remember a reveal ask. One slot, as `main` had: the newest ask replaces the open one, so
     /// the older gate's answer clears nothing.
     pub(crate) fn ask_reveal(&mut self, who: Asker, gate: Gate) {
-        self.reveal = Some((who, gate));
+        self.reveal = Some(Pending { who, gate });
     }
 
     /// Remember a scan ask, on the same terms.
@@ -48,7 +57,7 @@ impl Asked {
     /// The child whose reveal this gate answers, once; none for any other gate.
     pub(crate) fn cleared(&mut self, gate: Gate) -> Option<Asker> {
         match self.reveal {
-            Some((who, asked)) if asked == gate => {
+            Some(Pending { who, gate: asked }) if asked == gate => {
                 self.reveal = None;
                 Some(who)
             }
@@ -73,14 +82,5 @@ impl Asked {
     }
 }
 
-impl AtLock for Asked {
-    fn holds(&self) -> Holds {
-        Holds::NONE
-    }
-
-    fn hide(&mut self) {}
-
-    fn at_lock(&mut self) {
-        self.left();
-    }
-}
+// A child's name and a gate hold no secret; the `Option` that holds them drops them at a lock.
+plain_at_lock!(Asker, Pending);

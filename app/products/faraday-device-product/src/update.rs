@@ -208,9 +208,7 @@ fn left_settings(left: Option<Page>, state: &DeviceApp) -> Effects<Msg, Top> {
             Effects::none().then(Msg::Device(faraday_device::Msg::keys_left()))
         }
         // A wallets page: what an ask of it waits for goes with the page.
-        Some(Page::Device(faraday_device::Page::Wallets(_)))
-            if !matches!(shown, Page::Device(faraday_device::Page::Wallets(_))) =>
-        {
+        Some(Page::Device(page @ faraday_device::Page::Wallets(_))) if !matches!(shown, Page::Device(p) if p == page) => {
             Effects::none().then(Msg::Device(faraday_device::Msg::wallets_left()))
         }
         _ => Effects::none(),
@@ -447,8 +445,8 @@ mod tests {
         assert_ne!(state.frame().nav().shown(), new_key);
     }
 
-    /// Invariant: A page left by the app's own navigation ends the press that waited for the device check and the scan that waited for the camera, so a late answer is nobody's and an ask of an area never makes the app panic.
-    /// Regression: The root never told the device composite that New key's page was left, so a Show answered after the page was left still opened its words; and an area's scan ended in an unrouted camera hold.
+    /// Invariant: A page of the keys area or of the wallets area left by the app's own navigation, for any other page, ends the press that waited for the device check, so its late answer goes up as nobody's and opens nothing; and an area's scan ask never makes the app panic.
+    /// Regression: The keys area's `Msg::Left` did not clear its record, or the root sent no `wallets_left` (or the device composite did not wipe on it) when a wallets page was left, so a Show answered after the page was left still opened its words.
     /// Owner: app
     #[test]
     fn a_page_left_ends_the_ask_of_its_area() {
@@ -489,6 +487,22 @@ mod tests {
             Msg::Open(Page::Device(faraday_device::Page::Home)),
             &view,
         );
+        assert!(cleared_up(&mut state));
+        // The same for a wallets page: Back up asks for a reveal, then the person goes to another
+        // wallets page (Create), which is left as well.
+        let backup = faraday_device::Page::Wallets(faraday_wallets_area::Page::Backup);
+        send(&mut state, Msg::Open(Page::Device(backup)), &view);
+        let ask = faraday_wallets_area::Ask::Reveal(faraday_wallets_area::Asker::Backup, gate);
+        send(
+            &mut state,
+            Msg::Device(faraday_device::Msg::Wallets(
+                faraday_wallets_area::Msg::Asked(ask),
+            )),
+            &view,
+        );
+        assert_eq!(waiting(&state), Some(gate));
+        let create = faraday_device::Page::Wallets(faraday_wallets_area::Page::Create);
+        send(&mut state, Msg::Open(Page::Device(create)), &view);
         assert!(cleared_up(&mut state));
         // A scan an area asks for goes to the scan feature; the camera hold is not routed yet.
         let scan = faraday_device::Ask::Scan(faraday_kernel::ScanFor::Key);

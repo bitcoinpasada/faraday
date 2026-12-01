@@ -180,6 +180,15 @@ fn a_scan_add_a_key_asked_for_fills_its_line() {
             let _ = settle(&mut state, keys(faraday_keys_area::Msg::Left), &cx);
         }
         open_form(&mut state);
+        // Each record is dropped on its own: the composite's (reverting its wipe in `update` or
+        // `at_lock` leaves one) and the area's (an answer sent to the area directly lands nowhere).
+        assert!(state.waiting.scanned().is_none());
+        let _ = settle(
+            &mut state,
+            keys(faraday_keys_area::Msg::Scanned(text())),
+            &cx,
+        );
+        assert!(!state.keys().add_key().typed());
         let _ = read(&mut state);
         assert!(!state.keys().add_key().typed());
     }

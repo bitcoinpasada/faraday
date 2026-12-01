@@ -25,6 +25,7 @@ faraday-bip = { path = "../../../core/faraday-bip" }
 
 [dev-dependencies]
 faraday-keys-area = { path = "../../composites/faraday-keys-area" }
+faraday-wallets-area = { path = "../../composites/faraday-wallets-area" }
 faraday-codex-shares = { path = "../../features/faraday-codex-shares" }
 faraday-totp = { path = "../../owners/faraday-totp" }
 faraday-vault-list = { path = "../../owners/faraday-vault-list" }
