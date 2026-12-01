@@ -248,5 +248,6 @@ pub fn asked(ask: ScanFor, kind: Kind) -> bool {
 pub fn loads_a_key(ask: ScanFor, kind: Kind) -> bool {
     // The paperkey scan reads nothing while a stick is in, whatever the code is.
     ask == ScanFor::Paperkey
-        || matches!(ask, ScanFor::Key | ScanFor::Any | ScanFor::Krux) && kind.route() != Route::Other
+        || matches!(ask, ScanFor::Key | ScanFor::Any | ScanFor::Krux)
+            && kind.route() != Route::Other
 }

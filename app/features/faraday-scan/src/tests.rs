@@ -709,7 +709,10 @@ fn check_a_messages_scan_takes_a_signed_message_and_names_a_secret() {
         let (outs, card) = read_for(ScanFor::CheckMessage, text);
         assert!(outs.is_empty() && !card, "{text}");
     }
-    let (outs, card) = read_for(ScanFor::CheckMessage, "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq");
+    let (outs, card) = read_for(
+        ScanFor::CheckMessage,
+        "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq",
+    );
     assert!(outs.len() == 1 && card);
 }
 
