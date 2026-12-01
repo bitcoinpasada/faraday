@@ -134,6 +134,8 @@ enum Secrets {
     /// The message scanner's: as `Named`, but 16 or 32 bytes of text no other kind takes are the
     /// message.
     Message,
+    /// Sweep's: as `Named`, but a WIF is the key the scan is for.
+    Sweep,
     /// Home's Scan: a seed in any form, a share, an xprv, an aezeed, vault entries and a setup
     /// code come back whole, for the owner to route; the others are named and refused.
     Routed,
@@ -151,7 +153,8 @@ fn secrets_of(ask: ScanFor) -> Secrets {
         | ScanFor::Address => Secrets::Named,
         ScanFor::Message => Secrets::Message,
         ScanFor::Any => Secrets::Routed,
-        ScanFor::Key | ScanFor::Sweep | ScanFor::Text => Secrets::Whole,
+        ScanFor::Sweep => Secrets::Sweep,
+        ScanFor::Key | ScanFor::Text => Secrets::Whole,
     }
 }
 
@@ -172,7 +175,10 @@ fn names(how: Secrets, kind: Kind) -> bool {
     );
     match how {
         Secrets::Whole => false,
-        Secrets::Named | Secrets::Message => named,
+        Secrets::Named => named,
+        Secrets::Sweep => named && kind != Kind::Wif,
+        // `main` named every secret the message scan classified.
+        Secrets::Message => kind.secret(),
         // Home's Scan routes a seed (Add a key), an xprv, and an aezeed (Lightning).
         Secrets::Routed => {
             named
@@ -431,7 +437,7 @@ impl State {
         // `scanned_secret`), named as one.
         if named.is_none()
             && filed_as == faraday_kernel::session::FileKind::KeyLine
-            && matches!(ask, ScanFor::File | ScanFor::Address)
+            && matches!(how, Secrets::Named | Secrets::Sweep)
         {
             return self.refuse(Why::Secret(Kind::Wif));
         }
@@ -479,8 +485,8 @@ impl State {
             self.note = Some(Note::NothingToPaste);
             return Fed::Waiting;
         }
-        let seeds = matches!(ask, ScanFor::Key | ScanFor::Sweep | ScanFor::Any);
-        if let Some(why) = pasted_secret(c, t, seeds) {
+        let seeds = matches!(ask, ScanFor::Key | ScanFor::Any);
+        if let Some(why) = pasted_secret(c, t, seeds, ask == ScanFor::Sweep) {
             return self.refuse(Why::Pasted(why));
         }
         self.note = None;
@@ -508,14 +514,14 @@ impl State {
 fn secret_of(c: &Compute, how: Secrets, code: &[u8]) -> Option<Kind> {
     match how {
         Secrets::Message => message_secret_kind(c, code),
-        Secrets::Named | Secrets::Routed | Secrets::Whole => secret_kind(c, code),
+        Secrets::Named | Secrets::Sweep | Secrets::Routed | Secrets::Whole => secret_kind(c, code),
     }
 }
 
 /// Costs a codex32 and a SLIP-39 parse and a WIF's checksum. The secret a pasted text holds: a
 /// seed's words, a SeedQR's digits, an extended private key, a WIF, a codex32 string or a SLIP-39
 /// share. A scan that loads a seed (`seeds`) refuses only a private key.
-fn pasted_secret(c: &Compute, text: &str, seeds: bool) -> Option<Pasted> {
+fn pasted_secret(c: &Compute, text: &str, seeds: bool, wif_ok: bool) -> Option<Pasted> {
     let t = text.trim();
     let words: Vec<&str> = t.split_whitespace().collect();
     if !seeds && matches!(words.len(), 12 | 15 | 18 | 21 | 24) && on_a_word_list(&words).is_some() {
@@ -525,12 +531,12 @@ fn pasted_secret(c: &Compute, text: &str, seeds: bool) -> Option<Pasted> {
         Some(faraday_intake::TextSecret::Words) if !seeds => return Some(Pasted::Words),
         Some(
             faraday_intake::TextSecret::ExtendedPrivateKey
-            | faraday_intake::TextSecret::SilentSpendKey
-            | faraday_intake::TextSecret::Wif,
+            | faraday_intake::TextSecret::SilentSpendKey,
         ) => return Some(Pasted::PrivateKey),
+        Some(faraday_intake::TextSecret::Wif) if !wif_ok => return Some(Pasted::PrivateKey),
         _ => {}
     }
-    if faraday_keys::identity::is_wif(t) {
+    if !wif_ok && faraday_keys::identity::is_wif(t) {
         return Some(Pasted::PrivateKey);
     }
     if seeds {

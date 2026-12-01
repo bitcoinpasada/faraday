@@ -13,6 +13,9 @@ use crate::{Model, Msg, Out, Press, Scan, State};
 
 /// BIP 93's test vector 2, a codex32 share.
 const CODEX32_SHARE: &str = "ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm";
+const WIF: &str = "KwDiBf89QgGbjEhKnhXJuH7LrciVrZi3qYjgd9M7rFU73sVHnoWn";
+const XPUB: &str = "xpub661MyMwAqRbcFtXgS5sYJABqqG9YLmC4Q1Rdap9gSE8NqtwybGhePY2gZ29ESFjqJoCu1Rupje8YtGqsefD265TMg7usUDFdp6W1EGMcet8";
+const HEX_LINE: &str = "abababababababababababababababababababababababababababababababab";
 const OTPAUTH: &str = "otpauth://totp/Mail:me?secret=JBSWY3DPEHPK3PXP&issuer=Mail";
 
 const WORDS: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon \
@@ -471,7 +474,7 @@ fn a_secret_kind_on_the_card_is_in_the_warning_tone() {
     assert_eq!(tone(ScanFor::Psbt, "a note, not a PSBT"), Some(false));
 }
 
-/// Invariant: A scan for a file takes no secret: a setup code is carded in the warning tone with its ways and nothing goes up; a code for a key scan with a stick in is refused with its line, the camera stays on and nothing goes up, and with the stick out the same code goes up.
+/// Invariant: A scan for a file takes no secret: a setup code is carded with its ways and nothing goes up; a code for a key scan with a stick in is refused with its line, the camera stays on and nothing goes up.
 /// Regression: A setup code read for a file reaches the asker, or a seed is carried into a key scan while a stick is in.
 /// Owner: app
 #[test]
@@ -542,4 +545,66 @@ fn a_key_slot_scan_is_titled_with_its_number() {
         Model::Closed | Model::Qr(_) => String::new(),
     });
     assert!(title.contains('2') && !title.contains("{}"), "{title}");
+}
+
+/// A scan for `ask` that read `text`: what went up and whether a card stands.
+fn read_for(ask: ScanFor, text: &str) -> (Vec<Out>, bool) {
+    let view = TestView::device().with_selftest_passed();
+    let mut s = started(&view);
+    let _ = send(&mut s, &view, Msg::Ask(ask));
+    let _ = send(&mut s, &view, Msg::Streaming(stream(1)));
+    let outs = send(
+        &mut s,
+        &view,
+        Msg::Code {
+            stream: stream(1),
+            code: code(text),
+        },
+    );
+    (outs, s.read().card().is_some())
+}
+
+/// Invariant: Sweep's scan hands up a WIF and nothing else that is a secret; seed words are named and the camera stays on.
+/// Regression: Sweep's scan cards the WIF it is for, or hands seed words up to the sheet that takes a private key alone.
+/// Owner: app
+#[test]
+fn sweeps_scan_hands_up_a_wif_and_not_a_seed() {
+    let (outs, card) = read_for(ScanFor::Sweep, WIF);
+    assert_eq!(read_text(&outs), Some(WIF));
+    assert!(!card);
+    let (outs, card) = read_for(ScanFor::Sweep, WORDS);
+    assert!(outs.is_empty() && !card);
+}
+
+/// Invariant: A key slot's scan hands up an account key and a cosigner's scan hands up an account key alone; a wallet description read for a cosigner is carded.
+/// Regression: A cosigner's scan hands up a whole wallet description, as the wallet scan does.
+/// Owner: app
+#[test]
+fn a_cosigner_scan_hands_up_an_account_key_alone() {
+    let (outs, _) = read_for(ScanFor::Cosigner, XPUB);
+    assert_eq!(read_text(&outs), Some(XPUB));
+    let (outs, _) = read_for(ScanFor::Xpub(2), XPUB);
+    assert_eq!(read_text(&outs), Some(XPUB));
+    let wallet = format!("wpkh([73c5da0a/84h/0h/0h]{XPUB}/<0;1>/*)");
+    let (outs, card) = read_for(ScanFor::Cosigner, &wallet);
+    assert!(read_text(&outs).is_none() && card);
+    let (outs, _) = read_for(ScanFor::Wallet, &wallet);
+    assert_eq!(read_text(&outs), Some(wallet.as_str()));
+}
+
+/// Invariant: A hex seed line read for a PSBT is named a private key: nothing goes up and no card offers to file it; Sign a message's scan names a codex32 string and takes no signed message.
+/// Regression: A hex seed line is carded as text on a PSBT scan, a codex32 string is carded on Sign a message's scan, or a signed message goes up as the message.
+/// Owner: app
+#[test]
+fn a_secret_a_scan_takes_none_of_is_named_not_carded() {
+    let (outs, card) = read_for(ScanFor::Psbt, HEX_LINE);
+    assert!(outs.is_empty() && !card);
+    let (outs, card) = read_for(ScanFor::Message, CODEX32_SHARE);
+    assert!(outs.is_empty() && !card);
+    let signed = format!(
+        "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq\nH{}=\nhello",
+        "A".repeat(86)
+    );
+    let (outs, _) = read_for(ScanFor::Message, &signed);
+    assert!(read_text(&outs).is_none());
 }

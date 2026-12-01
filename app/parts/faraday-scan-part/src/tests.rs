@@ -30,6 +30,7 @@ const CODEX32_SHARE: &str = "ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm";
 /// A published SLIP-39 share (20 words).
 const SLIP39: &str = "shadow pistol academic always adequate wildlife fancy gross oasis cylinder mustang wrist rescue view short owner flip making coding armed";
 /// A hex seed line: 32 bytes written as 64 hex digits.
+const XPUB: &str = "xpub661MyMwAqRbcFtXgS5sYJABqqG9YLmC4Q1Rdap9gSE8NqtwybGhePY2gZ29ESFjqJoCu1Rupje8YtGqsefD265TMg7usUDFdp6W1EGMcet8";
 const HEX_LINE: &str = "abababababababababababababababababababababababababababababababab";
 const OTPAUTH: &str = "otpauth://totp/Mail:me?secret=JBSWY3DPEHPK3PXP&issuer=Mail";
 
@@ -406,7 +407,6 @@ fn a_lock_drops_what_the_scan_holds() {
     assert!(s.card().is_none());
     assert!(!s.in_parts());
     assert!(s.read().progress().is_none());
-    assert!(s.scanned_own(b"x") == b"x");
     assert_eq!(s.holds(), faraday_kernel::Holds::NONE);
 }
 
@@ -545,7 +545,7 @@ fn a_file_or_address_scan_takes_no_secret_of_any_kind() {
     }
 }
 
-/// Invariant: The message scan takes plain text and a signed message and no other kind of code, and a single code that is no UTF-8 is refused as unreadable.
+/// Invariant: The message scan takes plain text alone, and no other kind of code, and a single code that is no UTF-8 is refused as unreadable.
 /// Regression: An address, a PSBT or a descriptor read for Sign a message is handed up as the message, or a binary code is signed as its lossy text.
 /// Owner: app
 #[test]
@@ -557,9 +557,105 @@ fn the_message_scan_takes_plain_text_and_refuses_what_is_not_text() {
     assert!(!asked(ScanFor::Message, w.kind()));
     let w = whole(feed(&mut s, ScanFor::Message, "a note to sign"));
     assert!(asked(ScanFor::Message, w.kind()));
+    let signed = format!("{address}\nH{}=\nhello", "A".repeat(86));
+    let w = whole(feed(&mut s, ScanFor::Message, &signed));
+    assert_eq!(w.kind(), Kind::Message);
+    assert!(!asked(ScanFor::Message, w.kind()));
     assert_eq!(
         refused(s.feed(test_compute(), ScanFor::Message, &[0x68, 0xff, 0x69])),
         Why::NotHere(Kind::Unreadable)
     );
-    assert!(s.scanned_own(b"x") == b"x");
+}
+
+/// Invariant: Sweep's scan takes a WIF and a PSBT and names every other secret, and its Paste takes a WIF and refuses a seed's words and a private key that is no WIF.
+/// Regression: Sweep's scan cards the WIF it is for, or hands seed words up to a sheet that takes a private key alone.
+/// Owner: app
+#[test]
+fn sweeps_scan_takes_a_wif_and_a_psbt_and_names_the_rest() {
+    let mut s = State::new();
+    let w = whole(feed(&mut s, ScanFor::Sweep, WIF));
+    assert_eq!(w.kind(), Kind::Wif);
+    assert!(asked(ScanFor::Sweep, w.kind()));
+    assert!(asked(ScanFor::Sweep, Kind::Psbt));
+    for (text, kind) in [
+        (WORDS, Kind::SeedWords),
+        (SEEDQR, Kind::SeedQr),
+        (XPRV, Kind::Xprv),
+    ] {
+        assert_eq!(
+            refused(feed(&mut s, ScanFor::Sweep, text)),
+            Why::Secret(kind)
+        );
+    }
+    // A codex32 secret is carded, not handed up.
+    let w = whole(feed(&mut s, ScanFor::Sweep, CODEX32_SECRET));
+    assert!(!asked(ScanFor::Sweep, w.kind()));
+    assert!(matches!(pasted(&mut s, ScanFor::Sweep, WIF), Fed::Whole(_)));
+    assert!(matches!(
+        pasted(&mut s, ScanFor::Sweep, WORDS),
+        Fed::Refused(Why::Pasted(Pasted::Words))
+    ));
+    assert!(matches!(
+        pasted(&mut s, ScanFor::Sweep, XPRV),
+        Fed::Refused(Why::Pasted(Pasted::PrivateKey))
+    ));
+}
+
+/// Invariant: A key slot's scan takes an account key or a wallet and a cosigner's an account key; split sheets and a wallet for a cosigner are carded, not handed up.
+/// Regression: A cosigner's scan takes a whole wallet or a key slot's takes split sheets, as the wallet scan does.
+/// Owner: app
+#[test]
+fn a_key_slot_and_a_cosigner_take_less_than_a_wallet_scan() {
+    assert!(asked(ScanFor::Xpub(2), Kind::AccountKey));
+    assert!(asked(ScanFor::Xpub(2), Kind::Wallet));
+    assert!(!asked(ScanFor::Xpub(2), Kind::SplitSheets));
+    assert!(asked(ScanFor::Cosigner, Kind::AccountKey));
+    assert!(!asked(ScanFor::Cosigner, Kind::Wallet));
+    assert!(!asked(ScanFor::Cosigner, Kind::SplitSheets));
+    assert!(asked(ScanFor::Wallet, Kind::SplitSheets));
+    let mut s = State::new();
+    assert_eq!(
+        whole(feed(&mut s, ScanFor::Cosigner, XPUB)).kind(),
+        Kind::AccountKey
+    );
+}
+
+/// Invariant: A hex seed line read for a PSBT, a wallet, a cosigner, a key slot or Sweep is named a private key and carded or handed up as nothing.
+/// Regression: A hex seed line on a PSBT or wallet scan is carded as text with ways to file it or put it in a note.
+/// Owner: app
+#[test]
+fn a_hex_seed_line_is_named_a_private_key_where_no_secret_is_taken() {
+    for ask in [
+        ScanFor::Psbt,
+        ScanFor::Wallet,
+        ScanFor::Cosigner,
+        ScanFor::Xpub(1),
+        ScanFor::Sweep,
+    ] {
+        let mut s = State::new();
+        assert_eq!(
+            refused(feed(&mut s, ask, HEX_LINE)),
+            Why::Secret(Kind::Wif),
+            "{ask:?}"
+        );
+    }
+}
+
+/// Invariant: The message scan names every secret kind: a codex32 string, a SLIP-39 share and a setup code are refused by name.
+/// Regression: A codex32 string read for Sign a message is carded with ways to add it as a key.
+/// Owner: app
+#[test]
+fn the_message_scan_names_every_secret_kind() {
+    let mut s = State::new();
+    for (text, kind) in [
+        (CODEX32_SECRET, Kind::Codex32Secret),
+        (CODEX32_SHARE, Kind::Codex32Share),
+        (SLIP39, Kind::Slip39Share),
+        (OTPAUTH, Kind::Totp),
+    ] {
+        assert_eq!(
+            refused(feed(&mut s, ScanFor::Message, text)),
+            Why::Secret(kind)
+        );
+    }
 }

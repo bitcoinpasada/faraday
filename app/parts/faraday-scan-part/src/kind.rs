@@ -211,26 +211,31 @@ impl Kind {
 /// Home's Scan and a copy check take every kind (`Any`, `Text`); a file or address scan takes
 /// every kind that is no secret; a PSBT scan
 /// takes a PSBT; a wallet scan takes a wallet description, split sheets and an account key; a
-/// key scan takes what a seed form routes (`Kind::route`); a message scan takes text and a signed
-/// message.
+/// key slot's scan an account key or a wallet, a cosigner's an account key; a key scan takes
+/// what a seed form routes (`Kind::route`); a sweep scan a WIF and a PSBT; a message scan takes
+/// text.
 pub fn asked(ask: ScanFor, kind: Kind) -> bool {
     match ask {
         ScanFor::Any | ScanFor::Text => true,
         // A scan that files nothing secret never takes one: it is carded with its ways.
         ScanFor::File | ScanFor::Address => !kind.secret(),
         ScanFor::Psbt => kind == Kind::Psbt,
-        ScanFor::Wallet | ScanFor::Cosigner | ScanFor::Xpub(_) => {
-            matches!(kind, Kind::Wallet | Kind::SplitSheets | Kind::AccountKey)
-        }
-        ScanFor::Key | ScanFor::Sweep => kind.route() != Route::Other,
-        // Sign a message takes plain text; Check a message, which sends the same ask, takes a
-        // signed message (`main` split them by purpose).
-        ScanFor::Message => matches!(kind, Kind::Text | Kind::Message),
+        ScanFor::Wallet => matches!(kind, Kind::Wallet | Kind::SplitSheets | Kind::AccountKey),
+        // A key slot takes an account key or a wallet; a cosigner an account key
+        // (`main`'s `scan_read::asked`).
+        ScanFor::Xpub(_) => matches!(kind, Kind::AccountKey | Kind::Wallet),
+        ScanFor::Cosigner => kind == Kind::AccountKey,
+        ScanFor::Key => kind.route() != Route::Other,
+        // Sweep takes a WIF and then its PSBT (`main`'s `sweep_scanned`).
+        ScanFor::Sweep => matches!(kind, Kind::Wif | Kind::Psbt),
+        // Sign a message takes plain text alone (`main`'s `message_scanned`); Check a message's
+        // need of a signed message waits for a second `ScanFor`.
+        ScanFor::Message => kind == Kind::Text,
     }
 }
 
 /// Whether reading `kind` for a scan asked for `ask` loads a key, which waits for the stick to
 /// be out (`main` refused it at the scanner, before dispatch).
 pub fn loads_a_key(ask: ScanFor, kind: Kind) -> bool {
-    matches!(ask, ScanFor::Key | ScanFor::Sweep | ScanFor::Any) && kind.route() != Route::Other
+    matches!(ask, ScanFor::Key | ScanFor::Any) && kind.route() != Route::Other
 }
