@@ -4,7 +4,7 @@ use faraday_kernel::{
 };
 use faraday_pass_field as pass;
 
-use crate::add::{added, key_in, press_in};
+use crate::add::{added, key_in, press_in, scanned_in};
 use crate::state::{Back, Begin, State};
 use crate::{AddKey as Feat, Msg, Out, Press};
 
@@ -40,6 +40,7 @@ impl Feature for Feat {
         match msg {
             Msg::Press(press) => press_in(state, press, cx),
             Msg::Key(key) => key_in(state, key, cx),
+            Msg::Scanned(text) => scanned_in(state, &text),
             Msg::Begin(begun) => {
                 state.reset(begun);
                 Effects::none()
@@ -106,6 +107,7 @@ impl Feature for Feat {
                 | Press::Replace,
             )
             | Msg::Key(_)
+            | Msg::Scanned(_)
             | Msg::Begin(_)
             | Msg::Form(_)
             | Msg::Added(_) => None,

@@ -1,7 +1,8 @@
 use faraday_kernel::{Ending, Gate, Message, SampleAsk, ScanFor};
 use faraday_present::{FlowPress, Pressed};
+use faraday_text::secret::SecretText;
 
-use crate::Page;
+use crate::{Ask, Page};
 
 #[derive(Message)]
 pub enum Msg {
@@ -19,6 +20,13 @@ pub enum Msg {
     /// New key's page was left (Back, Escape or another page): the worksheet is dropped.
     Left,
     Press(Press),
+    /// A child's reveal or scan on its way up: the area remembers which child asked, then asks.
+    Asked(Ask),
+    /// The device check cleared a gate: the child that asked under it is told, and no other.
+    Cleared(Gate),
+    /// The scan feature read this text: the child that asked for a scan is told, and no other.
+    #[withheld]
+    Scanned(SecretText),
     /// New key chose a key already held: Add a key opens on the form of this code.
     OpenAddKey(u8),
 }

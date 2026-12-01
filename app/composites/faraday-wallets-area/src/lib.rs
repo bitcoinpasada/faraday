@@ -6,6 +6,7 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+mod asked;
 mod model;
 mod msg;
 mod page;
@@ -18,6 +19,7 @@ mod update;
 use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;
 
+pub use asked::{Ask, Asker};
 pub use model::{Body, Over};
 pub use msg::{Msg, Out, Press};
 pub use present::{anchor, body, over};

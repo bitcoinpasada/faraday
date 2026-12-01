@@ -1,8 +1,11 @@
 use faraday_kernel::vaults::PlanRefusal;
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Message, Notice, Public, Route, View, route};
+use faraday_kernel::{
+    Carried, Ctx, Effects, Feature, FlowMsg, Gate, Message, Notice, Public, Route, View, route,
+};
+use faraday_text::secret::SecretText;
 
 use crate::state::built;
-use crate::{Msg, Out, Page, State, Wallets};
+use crate::{Ask, Asker, Msg, Out, Page, State, Wallets};
 
 /// Why a message is refused before `update` sees it: the child's own refusal.
 #[derive(Public)]
@@ -95,11 +98,39 @@ impl Feature for Wallets {
             }
             Msg::Noted(_) => Effects::none(),
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
+            Msg::Asked(Ask::Reveal(who, gate)) => {
+                // A second child's ask while one waits is refused (`main` held one gate).
+                if state.asked.ask_reveal(who, gate) {
+                    Effects::none().out(Out::Reveal(gate))
+                } else {
+                    Effects::none()
+                }
+            }
+            Msg::Asked(Ask::Scan(who, scan)) => {
+                if state.asked.ask_scan(who) {
+                    Effects::none().out(Out::Scan(scan))
+                } else {
+                    Effects::none()
+                }
+            }
+            // An answer nobody waits for (a lock or a page left came between, or it is another
+            // ask's gate) is dropped.
+            Msg::Cleared(gate) => match state.asked.cleared(gate) {
+                Some(who) => cleared(state, who, gate, cx),
+                None => Effects::none(),
+            },
+            Msg::Scanned(text) => match state.asked.scanned() {
+                Some(who) => scanned(state, who, text, cx),
+                None => Effects::none(),
+            },
         }
     }
 
     /// Every notice goes to each child that is built, in order (03 A21).
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        if matches!(notice, Notice::Left) {
+            state.asked.left();
+        }
         let mut fx = Effects::none();
         fx = fx.and(when(built::WALLETS, || {
             <faraday_wallets::Wallets as Feature>::notice(&mut state.wallets, notice, cx)
@@ -263,7 +294,10 @@ impl Feature for Wallets {
             | Msg::SpendBackup(_)
             | Msg::Notes(..)
             | Msg::Noted(_)
-            | Msg::Press(_) => None,
+            | Msg::Press(_)
+            | Msg::Asked(_)
+            | Msg::Cleared(_)
+            | Msg::Scanned(_) => None,
         }
     }
 }
@@ -305,6 +339,53 @@ fn notes(
     Effects::none().change(Plan(Box::new(change)), false, |_, done| Msg::Noted(done))
 }
 
+/// The device check's answer, given to the child that asked. A child with no input for it asks
+/// nothing today, so there is none to give it to.
+fn cleared(state: &mut State, who: Asker, gate: Gate, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    match who {
+        Asker::Backup => when(built::BACKUP, || {
+            route::<faraday_backup::BackUp>(
+                &mut state.backup,
+                FlowMsg::Own(faraday_backup::Own::Cleared(gate)),
+                cx,
+            )
+            .lift(Msg::Backup, backup_out)
+        }),
+        Asker::Wallets
+        | Asker::Create
+        | Asker::Restore
+        | Asker::Seeds
+        | Asker::CoreImport
+        | Asker::Addresses
+        | Asker::Silent
+        | Asker::BackupFlow
+        | Asker::SpendBackup => Effects::none(),
+    }
+}
+
+/// The scan's text, given to the child that asked.
+fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    match who {
+        Asker::Backup => when(built::BACKUP, || {
+            route::<faraday_backup::BackUp>(
+                &mut state.backup,
+                FlowMsg::Own(faraday_backup::Own::StringScanned(text)),
+                cx,
+            )
+            .lift(Msg::Backup, backup_out)
+        }),
+        Asker::Wallets
+        | Asker::Create
+        | Asker::Restore
+        | Asker::Seeds
+        | Asker::CoreImport
+        | Asker::Addresses
+        | Asker::Silent
+        | Asker::BackupFlow
+        | Asker::SpendBackup => Effects::none(),
+    }
+}
+
 /// What Wallets asks of the composite.
 pub(crate) fn wallets_out(out: faraday_wallets::Out) -> Route<Msg, Out> {
     use faraday_wallets::Out as W;
@@ -313,8 +394,8 @@ pub(crate) fn wallets_out(out: faraday_wallets::Out) -> Route<Msg, Out> {
             faraday_wallets::Page::WalletsStart => Page::WalletsStart,
             faraday_wallets::Page::Wallets => Page::Wallets,
         })),
-        W::Scan(scan) => Route::Up(Out::Scan(scan)),
-        W::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+        W::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Wallets, scan))),
+        W::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Wallets, gate))),
         W::Notes(wallet, change) => Route::To(Msg::Notes(wallet, change)),
         // A page whose child is not built has nothing to show: no way in opens it.
         W::CreateWallet if built::CREATE => Route::Up(Out::Open(Page::Create)),
@@ -329,8 +410,8 @@ pub(crate) fn create_out(out: faraday_create::Out) -> Route<Msg, Out> {
     use faraday_create::Out as C;
     match out {
         C::Leave(ending) => Route::Up(Out::Leave(ending)),
-        C::Scan(scan) => Route::Up(Out::Scan(scan)),
-        C::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+        C::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Create, scan))),
+        C::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Create, gate))),
         // The wallet is checked: Back up begins on it, from Make a new wallet's end card.
         C::Checked { wallet } => Route::To(Msg::Backup(faraday_kernel::FlowMsg::Own(
             faraday_backup::Own::Begin {
@@ -351,8 +432,8 @@ fn restore_out(out: faraday_restore::Out) -> Route<Msg, Out> {
     use faraday_restore::Out as R;
     match out {
         R::Leave(ending) => Route::Up(Out::Leave(ending)),
-        R::Scan(scan) => Route::Up(Out::Scan(scan)),
-        R::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+        R::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Restore, scan))),
+        R::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Restore, gate))),
         // Add a key belongs to the keys area, and the device composite does not yet carry a
         // page from one area to the other, nor Add a key's answer back to Restore.
         R::Slot(_) => Route::Drop,
@@ -363,8 +444,8 @@ fn restore_out(out: faraday_restore::Out) -> Route<Msg, Out> {
 fn seeds_out(out: faraday_seeds::Out) -> Route<Msg, Out> {
     use faraday_seeds::Out as S;
     match out {
-        S::Scan(scan) => Route::Up(Out::Scan(scan)),
-        S::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+        S::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Seeds, scan))),
+        S::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Seeds, gate))),
         // The rest is for the screen that opened the sheet (Restore, Spend, Create, child
         // seeds), none of which is built to take it yet.
         S::Camera(_)
@@ -392,7 +473,7 @@ fn core_import_out(out: faraday_core_import::Out) -> Route<Msg, Out> {
     use faraday_core_import::Out as C;
     match out {
         C::Leave(ending) => Route::Up(Out::Leave(ending)),
-        C::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+        C::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::CoreImport, gate))),
     }
 }
 
@@ -404,7 +485,7 @@ fn addresses_out(out: faraday_addresses::Out) -> Route<Msg, Out> {
             faraday_addresses::Page::Explore => Page::Explore,
             faraday_addresses::Page::CheckAddress => Page::CheckAddress,
         })),
-        A::Scan(scan) => Route::Up(Out::Scan(scan)),
+        A::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Addresses, scan))),
     }
 }
 
@@ -413,7 +494,7 @@ fn silent_out(out: faraday_silent::Out) -> Route<Msg, Out> {
     use faraday_silent::Out as S;
     match out {
         S::Leave(ending) => Route::Up(Out::Leave(ending)),
-        S::Scan(scan) => Route::Up(Out::Scan(scan)),
+        S::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Silent, scan))),
     }
 }
 
@@ -428,8 +509,8 @@ pub(crate) fn backup_out(out: faraday_backup::Out) -> Route<Msg, Out> {
         )),
         B::Finished(_) => Route::Up(Out::Leave(faraday_kernel::Ending::Finished)),
         B::Leave(ending) => Route::Up(Out::Leave(ending)),
-        B::Scan(scan) => Route::Up(Out::Scan(scan)),
-        B::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+        B::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Backup, scan))),
+        B::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Backup, gate))),
     }
 }
 
@@ -438,8 +519,8 @@ fn backup_flow_out(out: faraday_backup_flow::Out) -> Route<Msg, Out> {
     use faraday_backup_flow::Out as B;
     match out {
         B::Leave(ending) => Route::Up(Out::Leave(ending)),
-        B::Scan(scan) => Route::Up(Out::Scan(scan)),
-        B::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+        B::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::BackupFlow, scan))),
+        B::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::BackupFlow, gate))),
         // A lock reaches the runtime only as the power feature's `Top::Lock` (05 R6), and the
         // area's `Out` has no way to ask for one nor to write on the other side of it: the Lock
         // card's press is dropped until the stick visit takes the write.
@@ -466,7 +547,7 @@ fn spend_backup_out(out: faraday_spend_backup::Out) -> Route<Msg, Out> {
     use faraday_spend_backup::Out as S;
     match out {
         S::Leave(ending) => Route::Up(Out::Leave(ending)),
-        S::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+        S::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::SpendBackup, gate))),
         S::Sample(sample) => Route::Up(Out::Sample(sample)),
     }
 }

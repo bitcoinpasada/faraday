@@ -1,5 +1,7 @@
 use faraday_kernel::{AtLock, Carried, Ctx, Feature};
 
+use crate::asked::Asked;
+
 /// Whether a child is built: its `update`, `notice`, `refuses` and `carry` are no longer stubs.
 /// A child that is not built is told nothing and answers nothing, so no message or notice of
 /// its reaches a `todo!()`; the ticket that builds a child sets its line to `true` (09 §4.6).
@@ -35,6 +37,9 @@ pub struct State {
     pub(crate) vanity: faraday_vanity::State,
     #[lock(kept)]
     pub(crate) secure_boot: faraday_secure_boot::State,
+    /// The reveal and the scan in flight, and which child asked each.
+    #[lock(kept)]
+    pub(crate) asked: Asked,
 }
 
 impl State {
@@ -61,6 +66,7 @@ impl State {
             convert: <faraday_convert::Convert as Feature>::start(carried, cx).0,
             vanity: <faraday_vanity::Vanity as Feature>::start(carried, cx).0,
             secure_boot: <faraday_secure_boot::SecureBoot as Feature>::start(carried, cx).0,
+            asked: Asked::default(),
         }
     }
 }

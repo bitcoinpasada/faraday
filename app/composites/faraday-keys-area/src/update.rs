@@ -2,15 +2,18 @@ use faraday_add_key::AddKey;
 use faraday_bip85::Bip85;
 use faraday_codex_shares::CodexShares;
 use faraday_convert::Convert;
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Message, Notice, Public, Route, View, route};
+use faraday_kernel::{
+    Carried, Ctx, Effects, Feature, FlowMsg, Gate, Message, Notice, Public, Route, View, route,
+};
 use faraday_keygen::KeyGen;
 use faraday_krux::Krux;
 use faraday_randomness::Randomness;
 use faraday_secure_boot::SecureBoot;
+use faraday_text::secret::SecretText;
 use faraday_vanity::Vanity;
 
 use crate::state::built;
-use crate::{Keys, Msg, Out, Page, State};
+use crate::{Ask, Asker, Keys, Msg, Out, Page, State};
 
 /// Why a message is refused before `update` sees it: the child's own refusal.
 #[derive(Public)]
@@ -83,6 +86,31 @@ impl Feature for Keys {
                 .lift(Msg::CodexShares, codex_shares_out)
             }),
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
+            Msg::Asked(Ask::Reveal(who, gate)) => {
+                // A second child's ask while one waits is refused (`main` held one gate).
+                if state.asked.ask_reveal(who, gate) {
+                    Effects::none().out(Out::Reveal(gate))
+                } else {
+                    Effects::none()
+                }
+            }
+            Msg::Asked(Ask::Scan(who, scan)) => {
+                if state.asked.ask_scan(who) {
+                    Effects::none().out(Out::Scan(scan))
+                } else {
+                    Effects::none()
+                }
+            }
+            // An answer nobody waits for (a lock or a page left came between, or it is another
+            // ask's gate) is dropped.
+            Msg::Cleared(gate) => match state.asked.cleared(gate) {
+                Some(who) => cleared(state, who, gate, cx),
+                None => Effects::none(),
+            },
+            Msg::Scanned(text) => match state.asked.scanned() {
+                Some(who) => scanned(state, who, text, cx),
+                None => Effects::none(),
+            },
             Msg::Left => when(built::CODEX_SHARES, || {
                 <CodexShares as Feature>::notice(&mut state.codex_shares, &Notice::Left, cx)
                     .lift(Msg::CodexShares, codex_shares_out)
@@ -106,6 +134,9 @@ impl Feature for Keys {
 
     /// Every notice goes to each child that is built, in order (03 A21).
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        if matches!(notice, Notice::Left) {
+            state.asked.left();
+        }
         when(built::KEYGEN, || {
             <KeyGen as Feature>::notice(&mut state.keygen, notice, cx).lift(Msg::KeyGen, keygen_out)
         })
@@ -208,10 +239,52 @@ impl Feature for Keys {
             | Msg::Vanity(_)
             | Msg::SecureBoot(_)
             | Msg::Press(_)
+            | Msg::Asked(_)
+            | Msg::Cleared(_)
+            | Msg::Scanned(_)
             | Msg::OpenAddKey(_)
             | Msg::OpenCodex32
             | Msg::Left => None,
         }
+    }
+}
+
+/// The device check's answer, given to the child that asked. A child with no input for it asks
+/// nothing today, so there is none to give it to.
+fn cleared(state: &mut State, who: Asker, gate: Gate, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    match who {
+        Asker::KeyGen => when(built::KEYGEN, || {
+            route::<KeyGen>(
+                &mut state.keygen,
+                FlowMsg::Own(faraday_keygen::Own::Cleared(gate)),
+                cx,
+            )
+            .lift(Msg::KeyGen, keygen_out)
+        }),
+        Asker::AddKey
+        | Asker::Krux
+        | Asker::Bip85
+        | Asker::Convert
+        | Asker::Vanity
+        | Asker::SecureBoot => Effects::none(),
+    }
+}
+
+/// The scan's text, given to the child that asked.
+fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    match who {
+        Asker::AddKey => when(built::ADD_KEY, || {
+            route::<AddKey>(&mut state.add_key, faraday_add_key::Msg::Scanned(text), cx)
+                .lift(Msg::AddKey, add_key_out)
+        }),
+        // New key hands a scanned key to Add a key through its own out, which is open work, and
+        // the other flows take no scanned text.
+        Asker::KeyGen
+        | Asker::Krux
+        | Asker::Bip85
+        | Asker::Convert
+        | Asker::Vanity
+        | Asker::SecureBoot => Effects::none(),
     }
 }
 
@@ -220,8 +293,8 @@ pub(crate) fn keygen_out(out: faraday_keygen::Out) -> Route<Msg, Out> {
     use faraday_keygen::Out as K;
     match out {
         K::Leave(ending) => Route::Up(Out::Leave(ending)),
-        K::Scan(scan) => Route::Up(Out::Scan(scan)),
-        K::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+        K::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::KeyGen, scan))),
+        K::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::KeyGen, gate))),
         // A key already held: Add a key opens on its form.
         K::AddKey(code) => Route::To(Msg::OpenAddKey(code)),
         K::Codex32 => Route::To(Msg::OpenCodex32),
@@ -281,8 +354,8 @@ fn codex_shares_out(out: faraday_codex_shares::Out) -> Route<Msg, Out> {
 pub(crate) fn add_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
     use faraday_add_key::Out as A;
     match out {
-        A::Scan(scan) => Route::Up(Out::Scan(scan)),
-        A::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+        A::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::AddKey, scan))),
+        A::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::AddKey, gate))),
         // A key added, or taken as given where it was loaded already, ends Add a key as `main`
         // left it for Wallets (the parent says where the key stands).
         A::Added(_) => Route::Up(Out::Leave(faraday_kernel::Ending::Finished)),
@@ -294,8 +367,8 @@ fn krux_out(out: faraday_krux::Out) -> Route<Msg, Out> {
     use faraday_krux::Out as K;
     match out {
         K::Leave(ending) => Route::Up(Out::Leave(ending)),
-        K::Scan(scan) => Route::Up(Out::Scan(scan)),
-        K::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+        K::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Krux, scan))),
+        K::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Krux, gate))),
     }
 }
 
@@ -304,8 +377,8 @@ fn bip85_out(out: faraday_bip85::Out) -> Route<Msg, Out> {
     use faraday_bip85::Out as B;
     match out {
         B::Leave(ending) => Route::Up(Out::Leave(ending)),
-        B::Scan(scan) => Route::Up(Out::Scan(scan)),
-        B::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+        B::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Bip85, scan))),
+        B::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Bip85, gate))),
     }
 }
 
@@ -314,8 +387,8 @@ fn convert_out(out: faraday_convert::Out) -> Route<Msg, Out> {
     use faraday_convert::Out as C;
     match out {
         C::Leave(ending) => Route::Up(Out::Leave(ending)),
-        C::Scan(scan) => Route::Up(Out::Scan(scan)),
-        C::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+        C::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Convert, scan))),
+        C::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Convert, gate))),
     }
 }
 
@@ -324,13 +397,15 @@ fn vanity_out(out: faraday_vanity::Out) -> Route<Msg, Out> {
     use faraday_vanity::Out as V;
     match out {
         V::Leave(ending) => Route::Up(Out::Leave(ending)),
-        V::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+        V::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Vanity, gate))),
     }
 }
 
 /// What the Secure Boot keys flow asks of the composite: its reveal goes up.
 fn secure_boot_out(out: faraday_secure_boot::Out) -> Route<Msg, Out> {
     match out {
-        faraday_secure_boot::Out::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+        faraday_secure_boot::Out::Reveal(gate) => {
+            Route::To(Msg::Asked(Ask::Reveal(Asker::SecureBoot, gate)))
+        }
     }
 }

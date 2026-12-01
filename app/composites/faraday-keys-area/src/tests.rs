@@ -2,10 +2,13 @@
 
 use faraday_app_test::{TestView, seen};
 use faraday_forms::Form;
-use faraday_kernel::{AtLock, Carried, Ending, Feature, FlowMsg, Notice, Route};
+use faraday_kernel::{
+    AtLock, Carried, Ctx, Ending, Feature, FlowMsg, Gate, Notice, Route, ScanFor,
+};
 use faraday_key_making::{Press as Making, Way};
 use faraday_keygen::{Own, Press as KeyPress, STARTS, Step};
 use faraday_port::event::Key;
+use faraday_text::secret::SecretText;
 
 use faraday_kernel::session::OwnSource;
 use faraday_organisms::content::Block;
@@ -13,7 +16,7 @@ use faraday_randomness::Press;
 use faraday_strings::EN;
 
 use crate::update::{add_key_out, keygen_out};
-use crate::{Body, Keys, Msg, Out, Page, body};
+use crate::{Ask, Asker, Body, Keys, Msg, Out, Page, State, body};
 
 /// Invariant: A message to a child of the keys area that is not built is answered with nothing, so a press or a stray message never reaches a stub's `todo!()`.
 /// Regression: the composite routed every message to its child, and a message to New key panicked in its stub update.
@@ -330,4 +333,161 @@ fn a_key_already_held_opens_add_a_key_on_its_form() {
         })),
         Route::Up(Out::Leave(Ending::Finished))
     ));
+}
+
+/// Runs a message and every message it queues, as the runtime does, and gives what went up.
+fn settle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Vec<Out> {
+    let mut outs = Vec::new();
+    let mut waiting = vec![msg];
+    while let Some(msg) = waiting.pop() {
+        let fx = seen(Keys::update(state, msg, cx));
+        outs.extend(fx.outs);
+        waiting.extend(fx.thens);
+    }
+    outs
+}
+
+/// New key at the step where the made words wait to be shown.
+fn new_key_made(state: &mut State, cx: &Ctx<'_>) {
+    let own = |own| Msg::KeyGen(FlowMsg::Own(own));
+    let making = |p| own(Own::Press(KeyPress::Making(p)));
+    let _ = settle(
+        state,
+        own(Own::Press(KeyPress::Start(STARTS[0].index()))),
+        cx,
+    );
+    let _ = settle(state, making(Making::Words(12)), cx);
+    let _ = settle(state, making(Making::Way(Way::Coins.index())), cx);
+    let _ = settle(state, Msg::KeyGen(FlowMsg::Forward), cx);
+    for _ in 0..128 {
+        let _ = settle(state, making(Making::Flip(false)), cx);
+    }
+    let _ = settle(state, Msg::KeyGen(FlowMsg::Forward), cx);
+    assert_eq!(state.keygen.inner().at_step(), Step::Key);
+}
+
+/// The Show press, and the gate the device check is asked under.
+fn show_asked(state: &mut State, cx: &Ctx<'_>) -> Gate {
+    let show = Msg::KeyGen(FlowMsg::Own(Own::Press(KeyPress::Making(Making::Show))));
+    match settle(state, show, cx).as_slice() {
+        [Out::Reveal(gate)] => *gate,
+        _ => panic!("one reveal asked"),
+    }
+}
+
+/// Add a key on its Xprv form, with Scan pressed: the scan it asked for is up.
+fn add_key_scanning(state: &mut State, cx: &Ctx<'_>) {
+    let _ = settle(
+        state,
+        Msg::AddKey(faraday_add_key::Msg::Form(Form::Xprv.code())),
+        cx,
+    );
+    let scan = Msg::AddKey(faraday_add_key::Press::Scan.into());
+    assert!(matches!(
+        settle(state, scan, cx).as_slice(),
+        [Out::Scan(ScanFor::Key)]
+    ));
+}
+
+/// Invariant: The device check's answer to a Show on New key shows the words, only for the gate that was asked, and a lock or leaving the page between the ask and the answer drops it.
+/// Regression: The keys area lifted New key's reveal and dropped the answer, so the words never showed; or kept the ask across a lock so a late answer was taken.
+/// Owner: app
+#[test]
+fn the_device_checks_answer_shows_the_words_of_the_child_that_asked() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    new_key_made(&mut state, &cx);
+    let gate = show_asked(&mut state, &cx);
+    assert!(!state.keygen.inner().making().shown());
+    // An answer for another gate is not this ask's.
+    let _ = settle(&mut state, Msg::Cleared(Gate::app(2)), &cx);
+    assert!(!state.keygen.inner().making().shown());
+    let _ = settle(&mut state, Msg::Cleared(gate), &cx);
+    assert!(state.keygen.inner().making().shown());
+    // Answered once: the mark is gone.
+    assert!(state.asked.cleared(gate).is_none());
+    // Hide them, ask again, and leave the page: the ask is dropped.
+    let show = || Msg::KeyGen(FlowMsg::Own(Own::Press(KeyPress::Making(Making::Show))));
+    let _ = settle(&mut state, show(), &cx);
+    assert!(!state.keygen.inner().making().shown());
+    let again = show_asked(&mut state, &cx);
+    let _ = Keys::notice(&mut state, &Notice::Left, &cx);
+    assert!(state.asked.cleared(again).is_none());
+}
+
+/// Invariant: A lock between the device check's ask and its answer drops the answer.
+/// Regression: The ask survived a lock, so an answer after it was given to a child that had been wiped.
+/// Owner: app
+#[test]
+fn a_lock_between_the_ask_and_the_answer_drops_it() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    new_key_made(&mut state, &cx);
+    let gate = show_asked(&mut state, &cx);
+    state.at_lock();
+    assert!(state.asked.cleared(gate).is_none());
+}
+
+/// Invariant: A scan's text reaches the child that asked for the scan and no other, and a lock or leaving the page between the ask and the text drops it.
+/// Regression: The keys area dropped the scan's text, or gave it to every child, or kept the ask across a lock so the text of a scan nobody was waiting for landed in Add a key.
+/// Owner: app
+#[test]
+fn a_scans_text_reaches_the_child_that_asked_and_no_other() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let text = || SecretText::of("xprv-scanned");
+    // Add a key asked: it takes the text.
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    add_key_scanning(&mut state, &cx);
+    assert!(!state.add_key.typed());
+    let _ = settle(&mut state, Msg::Scanned(text()), &cx);
+    assert!(state.add_key.typed());
+    // A lock between the ask and the text drops it.
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    add_key_scanning(&mut state, &cx);
+    state.at_lock();
+    let _ = settle(&mut state, Msg::Scanned(text()), &cx);
+    assert!(!state.add_key.typed());
+    // New key asked and Add a key did not: Add a key is told nothing.
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    let _ = settle(
+        &mut state,
+        Msg::AddKey(faraday_add_key::Msg::Form(Form::Xprv.code())),
+        &cx,
+    );
+    let scan = Msg::Asked(Ask::Scan(Asker::KeyGen, ScanFor::Key));
+    let outs = settle(&mut state, scan, &cx);
+    assert!(matches!(outs.as_slice(), [Out::Scan(ScanFor::Key)]));
+    let _ = settle(&mut state, Msg::Scanned(text()), &cx);
+    assert!(!state.add_key.typed());
+    // Leaving the page drops a scan's text too.
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    add_key_scanning(&mut state, &cx);
+    let _ = Keys::notice(&mut state, &Notice::Left, &cx);
+    let _ = settle(&mut state, Msg::Scanned(text()), &cx);
+    assert!(!state.add_key.typed());
+}
+
+/// Invariant: While one child's reveal or scan waits for its answer, another child's ask is refused and goes no further up; the same child asking again goes up again.
+/// Regression: The keys area sent every ask up, so two children's asks were open at once and an answer could not tell whose it was.
+/// Owner: app
+#[test]
+fn a_second_ask_while_one_is_open_is_refused() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    let ask = |who, gate| Msg::Asked(Ask::Reveal(who, gate));
+    let first = settle(&mut state, ask(Asker::KeyGen, Gate::app(1)), &cx);
+    assert!(matches!(first.as_slice(), [Out::Reveal(_)]));
+    assert!(settle(&mut state, ask(Asker::Krux, Gate::app(1)), &cx).is_empty());
+    let again = settle(&mut state, ask(Asker::KeyGen, Gate::app(1)), &cx);
+    assert!(matches!(again.as_slice(), [Out::Reveal(_)]));
+    let scan = |who| Msg::Asked(Ask::Scan(who, ScanFor::Key));
+    assert!(matches!(
+        settle(&mut state, scan(Asker::AddKey), &cx).as_slice(),
+        [Out::Scan(_)]
+    ));
+    assert!(settle(&mut state, scan(Asker::KeyGen), &cx).is_empty());
 }

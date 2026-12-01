@@ -4,6 +4,7 @@ use faraday_keys::Refusal as KeysRefusal;
 use faraday_pass_field as pass;
 use faraday_port::event::Key;
 use faraday_present::Pressed;
+use faraday_text::secret::SecretText;
 use faraday_ways_in as ways;
 
 use crate::state::Begin;
@@ -15,6 +16,11 @@ pub enum Msg {
     /// from the log.
     #[withheld]
     Key(Key),
+    /// The scan feature read this text for the scan this page asked: a form of one line takes it
+    /// as the line, and the other forms leave what they hold (a scanned SeedQR is read where
+    /// the words form takes it, which is open work).
+    #[withheld]
+    Scanned(SecretText),
     /// Add a key begun: the fields forgotten, the opener and where the key goes taken.
     Begin(Begin),
     /// Add a key opened for itself on the form of this code in the forms registry (New key's

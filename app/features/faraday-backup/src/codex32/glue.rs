@@ -62,6 +62,22 @@ impl BackUp {
             .is_some_and(|st| st.ask_show(j))
     }
 
+    /// How many characters of the open codex32 string are typed or scanned in.
+    #[must_use]
+    pub fn codex32_typed(&self) -> usize {
+        self.open_codex()
+            .and_then(|i| self.codex().item(i))
+            .map_or(0, |st| st.typed.len())
+    }
+
+    /// Whether the open codex32 item shows a string made here: the device check cleared it.
+    #[must_use]
+    pub fn codex32_shown(&self) -> bool {
+        self.open_codex()
+            .and_then(|i| self.codex().item(i))
+            .is_some_and(|st| st.shown().is_some())
+    }
+
     /// The device check answered a gate: the string asked for shows, if it is the gate asked.
     pub(crate) fn c32_cleared(&mut self, gate: Gate) {
         if gate != BackUp::c32_gate() {

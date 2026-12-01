@@ -5,13 +5,13 @@ use faraday_bip::keys::Network;
 use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::session::{self, WalletSource, WalletView};
 use faraday_kernel::shared::{Changed, session as shared_session};
-use faraday_kernel::{AtLock, Carried, Edits, Feature, FlowMsg, Notice, WalletId};
+use faraday_kernel::{AtLock, Carried, Edits, Feature, FlowMsg, Gate, Notice, WalletId};
 use faraday_keys::Keys;
 use faraday_port::event::Key;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
-use crate::{Msg, State, Wallets, over};
+use crate::{Ask, Asker, Msg, State, Wallets, over};
 
 /// Invariant: A message to a child of the wallets area that is not built is answered with nothing, so a press or a stray message never reaches a stub's `todo!()`.
 /// Regression: the composite routed every message to its child, and a message to a core wallet import panicked in its stub update.
@@ -631,6 +631,135 @@ fn a_lock_keeps_the_lists_records_and_not_the_wallet_it_showed() {
     let after = Wallets::start(&mut carried, &cx).0;
     assert_eq!(after.backups_list.area().records().len(), 1);
     assert_eq!(after.backups_list.area().at(), 0);
+
+/// Runs a message and every message it queues, as the runtime does, and gives what went up.
+fn settle(state: &mut State, msg: Msg, cx: &faraday_kernel::Ctx<'_>) -> Vec<crate::Out> {
+    let mut outs = Vec::new();
+    let mut waiting = vec![msg];
+    while let Some(msg) = waiting.pop() {
+        let fx = seen(Wallets::update(state, msg, cx));
+        outs.extend(fx.outs);
+        waiting.extend(fx.thens);
+    }
+    outs
+}
+
+/// The codex32 item open on string `a`, which this device made.
+fn on_made_string(state: &mut State, cx: &faraday_kernel::Ctx<'_>) {
+    use faraday_backup::Own;
+    for m in [
+        begin(),
+        checklist(),
+        own(Own::Open(faraday_plan::Item::Templates)),
+        own(Own::Next(faraday_plan::Item::Templates)),
+        own(Own::StringsMade {
+            seed: 0,
+            strings: vec![(index_a(), SecretText::of(SHARE_A))],
+        }),
+        own(Own::OpenString(index_a())),
+    ] {
+        let _ = settle(state, m, cx);
+    }
+}
+
+/// Invariant: The device check's answer to a Show on the codex32 item reaches Back up, only for the gate it asked, and no answer reaches it while another child's ask is the one open, a lock or leaving the page drops it, and a second ask is refused while one waits.
+/// Regression: The area lifted Back up's reveal and dropped the answer, so the string never showed; or gave an answer to a child that had not asked; or kept the ask across a lock or accepted a second.
+/// Owner: app
+#[test]
+fn the_device_checks_answer_shows_the_string_to_the_child_that_asked() {
+    use faraday_backup::Own;
+    let view = TestView::device();
+    let held = with_codex_set();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    cx.view.mode.network = Network::Mainnet;
+    let show = || own(Own::ShowString(index_a()));
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    on_made_string(&mut state, &cx);
+    let outs = settle(&mut state, show(), &cx);
+    let [crate::Out::Reveal(gate)] = outs.as_slice() else {
+        panic!("one reveal asked");
+    };
+    let gate = *gate;
+    assert!(!state.backup.inner().codex32_shown());
+    let _ = settle(&mut state, Msg::Cleared(Gate::app(2)), &cx);
+    assert!(!state.backup.inner().codex32_shown());
+    let _ = settle(&mut state, Msg::Cleared(gate), &cx);
+    assert!(state.backup.inner().codex32_shown());
+    // Another child's ask is the open one: Back up's own ask is refused and its answer is not
+    // given to it.
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    on_made_string(&mut state, &cx);
+    let other = Msg::Asked(Ask::Reveal(Asker::Restore, gate));
+    assert!(matches!(
+        settle(&mut state, other, &cx).as_slice(),
+        [crate::Out::Reveal(_)]
+    ));
+    assert!(settle(&mut state, show(), &cx).is_empty());
+    let _ = settle(&mut state, Msg::Cleared(gate), &cx);
+    assert!(!state.backup.inner().codex32_shown());
+    // A lock, and a page left, between the ask and the answer.
+    for between in 0..2 {
+        let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+        on_made_string(&mut state, &cx);
+        let _ = settle(&mut state, show(), &cx);
+        if between == 0 {
+            state.at_lock();
+        } else {
+            let _ = Wallets::notice(&mut state, &Notice::Left, &cx);
+        }
+        assert!(state.asked.cleared(gate).is_none());
+    }
+}
+
+/// Invariant: A scan's text reaches Back up when its codex32 item asked for a scan and no other child, and a lock or leaving the page between the ask and the text drops it.
+/// Regression: The area dropped the scan's text, gave it to a child that had not asked, or kept the ask across a lock.
+/// Owner: app
+#[test]
+fn a_scans_text_reaches_the_item_that_asked_and_no_other() {
+    use faraday_backup::Own;
+    let view = TestView::device();
+    let held = with_codex_set();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    cx.view.mode.network = Network::Mainnet;
+    let text = || SecretText::of(SHARE_A);
+    let asked = |state: &mut State| {
+        let outs = settle(state, own(Own::ScanCopy), &cx);
+        assert!(matches!(
+            outs.as_slice(),
+            [crate::Out::Scan(faraday_kernel::ScanFor::Text)]
+        ));
+    };
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    on_made_string(&mut state, &cx);
+    asked(&mut state);
+    assert_eq!(state.backup.inner().codex32_typed(), 0);
+    let _ = settle(&mut state, Msg::Scanned(text()), &cx);
+    assert_eq!(state.backup.inner().codex32_typed(), 45);
+    // Another child's scan is the open one: Back up's is refused and the text is not its.
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    on_made_string(&mut state, &cx);
+    let other = Msg::Asked(Ask::Scan(Asker::Restore, faraday_kernel::ScanFor::Key));
+    assert!(matches!(
+        settle(&mut state, other, &cx).as_slice(),
+        [crate::Out::Scan(_)]
+    ));
+    assert!(settle(&mut state, own(Own::ScanCopy), &cx).is_empty());
+    let _ = settle(&mut state, Msg::Scanned(text()), &cx);
+    assert_eq!(state.backup.inner().codex32_typed(), 0);
+    // A page left between the ask and the text: the text is dropped.
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    on_made_string(&mut state, &cx);
+    asked(&mut state);
+    let _ = Wallets::notice(&mut state, &Notice::Left, &cx);
+    assert!(state.asked.scanned().is_none());
+    // A lock between them: the ask is gone.
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    on_made_string(&mut state, &cx);
+    asked(&mut state);
+    state.at_lock();
+    assert!(state.asked.scanned().is_none());
 }
 
 /// Invariant: A change the chart makes to a wallet's notes reaches the vault owner as one change, rather than being dropped on the way up.

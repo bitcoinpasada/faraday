@@ -95,6 +95,16 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
     }
 }
 
+/// The text a scan read: on a form of one line it is the line, as if typed; on the other forms
+/// nothing changes.
+pub(crate) fn scanned_in(state: &mut State, text: &SecretText) -> Effects<Msg, Out> {
+    if matches!(state.form(), Form::Xprv | Form::HexSeed) && state.clash.is_none() {
+        state.clear_problem();
+        state.line.set(text.as_str().trim());
+    }
+    Effects::none()
+}
+
 /// One key of the computer's keyboard.
 pub(crate) fn key_in(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     state.clear_problem();

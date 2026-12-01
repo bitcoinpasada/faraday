@@ -7,6 +7,7 @@ publish = false
 
 [dependencies]
 faraday-kernel = { path = "../../kernel/faraday-kernel" }
+faraday-text = { path = "../../../core/faraday-text" }
 faraday-present = { path = "../../kernel/faraday-present" }
 faraday-port = { path = "../../../core/faraday-port" }
 faraday-strings = { path = "../../../core/faraday-strings" }
@@ -30,7 +31,6 @@ faraday-app-test = { path = "../../../tools/faraday-app-test" }
 faraday-testkit = { path = "../../../tools/faraday-testkit" }
 faraday-bip = { path = "../../../core/faraday-bip" }
 faraday-keys = { path = "../../../core/faraday-keys" }
-faraday-text = { path = "../../../core/faraday-text" }
 faraday-vault = { path = "../../../core/faraday-vault" }
 faraday-plan = { path = "../../../core/faraday-plan" }
 

@@ -1305,6 +1305,7 @@ dependencies = [
  "faraday-secure-boot",
  "faraday-strings",
  "faraday-templates",
+ "faraday-text",
  "faraday-vanity",
 ]
 

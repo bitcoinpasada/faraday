@@ -1,5 +1,7 @@
 use faraday_kernel::{AtLock, Carried, Ctx, Feature};
 
+use crate::asked::Asked;
+
 /// Whether a child is built: its `update`, `notice`, `refuses` and `carry` are no longer stubs.
 /// A child that is not built is told nothing and answers nothing, so no message or notice of
 /// its reaches a `todo!()`; the ticket that builds a child sets its line to `true` (09 §4.6).
@@ -44,6 +46,9 @@ pub struct State {
     pub(crate) backups_list: faraday_backups_list::State,
     #[lock(kept)]
     pub(crate) spend_backup: faraday_spend_backup::State,
+    /// The reveal and the scan in flight, and which child asked each.
+    #[lock(kept)]
+    pub(crate) asked: Asked,
 }
 
 impl State {
@@ -63,6 +68,7 @@ impl State {
             backup_flow: <faraday_backup_flow::BackupFlow as Feature>::start(carried, cx).0,
             backups_list: <faraday_backups_list::BackupsList as Feature>::start(carried, cx).0,
             spend_backup: <faraday_spend_backup::SpendBackup as Feature>::start(carried, cx).0,
+            asked: Asked::default(),
         }
     }
 }
