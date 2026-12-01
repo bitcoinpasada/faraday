@@ -1391,9 +1391,11 @@ fn vanity_finds_on_passphrase(run: &mut Run, n: usize) {
 fn a_passphrase_dial_find_is_added_as_a_held_key_with_its_wallet() {
     use faraday_vanity::Press as P;
     let backup = faraday_strings::EN.glance_back_up_before;
+    // The typed key has no label of its own: it is named by its fingerprint.
+    let loaded = "bf459b98";
     let own_label = faraday_text::Text::fill(
         faraday_strings::EN.vanity_vanity_passphrase,
-        &["Test key 1"],
+        &[loaded],
     );
     let own_label = own_label.as_str();
     let mut run = with_the_key_loaded();
@@ -1412,7 +1414,7 @@ fn a_passphrase_dial_find_is_added_as_a_held_key_with_its_wallet() {
     assert!(
         run.texts()
             .iter()
-            .any(|t| t.starts_with("Test key 1 · bc1qq")),
+            .any(|t| t.starts_with(&format!("{loaded} · bc1qq"))),
         "the wallet is named after the loaded key: {:?}",
         run.texts()
     );
