@@ -39,8 +39,6 @@ pub enum Refusal {
     ImportListing,
     /// The boot import's own refusal.
     BootImport(<faraday_boot_import::BootImport as Feature>::Refusal),
-    /// What zeroing said, as a line for the person.
-    Said(faraday_zeroing::Said, bool),
     /// Delete files or zeroing's own refusal: a file the boot import still reads, or a hold that
     /// a tap does not give.
     Zeroing(<Zeroing as Feature>::Refusal),
@@ -82,15 +80,15 @@ fn visit_out(out: faraday_stick_visit::Out) -> Route<Msg, Out> {
 }
 
 /// What delete and zeroing tell the composite. A file deleted leaves the boot import's list at
-/// once. The whole partition's emptying and the lines of the visit's log have no taker here: the
-/// parent has no backup flow to forget copies, and the visit has no message for a line.
+/// once, and the visit's chosen files; its log takes zeroing's lines. The whole partition's
+/// emptying has no taker here: the parent has no backup flow to forget copies.
 fn zeroing_out(out: faraday_zeroing::Out) -> Route<Msg, Out> {
     use faraday_zeroing::Out as Z;
     match out {
-        Z::Deleted { stick, name, .. } => Route::To(Msg::BootImport(
-            faraday_boot_import::Msg::Dropped(stick, name),
-        )),
-        Z::Log(said, ok) => Route::To(Msg::ZeroingSaid(said, ok)),
+        Z::Deleted { stick, name, .. } => Route::To(Msg::ZeroingDeleted(stick, name)),
+        Z::Log(said, _) => Route::To(Msg::StickVisit(faraday_stick_visit::Msg::Said(logged(
+            said,
+        )))),
         Z::Emptied { .. } => Route::Drop,
     }
 }
@@ -167,7 +165,15 @@ impl Feature for Files {
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
-            Msg::ZeroingSaid(said, ok) => Effects::none().note(Refusal::Said(said, ok)),
+            Msg::ZeroingDeleted(stick, name) => Effects::none()
+                .then(Msg::BootImport(faraday_boot_import::Msg::Dropped(
+                    stick.clone(),
+                    name.clone(),
+                )))
+                .then(Msg::StickVisit(faraday_stick_visit::Msg::Deleted {
+                    stick,
+                    name,
+                })),
             Msg::Zeroing(m) => {
                 route::<Zeroing>(&mut state.zeroing, m, cx).lift(Msg::Zeroing, zeroing_out)
             }
@@ -316,7 +322,7 @@ impl Feature for Files {
                     .map(Refusal::Zeroing)
             }
             Msg::Zeroing(m) => Zeroing::refuses(&state.zeroing, m, view).map(Refusal::Zeroing),
-            Msg::ZeroingSaid(..)
+            Msg::ZeroingDeleted(..)
             | Msg::Key(_)
             | Msg::Renamed(..)
             | Msg::Read(..)
@@ -497,4 +503,21 @@ fn edit(state: &mut State, f: impl FnOnce(&mut Text)) {
     };
     f(&mut r.stem);
     r.refused = None;
+}
+
+/// What zeroing said, as the visit's log keeps it: the same facts, as the visit words them.
+fn logged(said: faraday_zeroing::Said) -> faraday_stick_visit::Logged {
+    use faraday_stick_visit::Logged as L;
+    use faraday_zeroing::{Said as Z, Why};
+    match said {
+        Z::Deleted(name) => L::Deleted(name),
+        Z::NameOnly(name) => L::NameOnly(name),
+        Z::NotDeleted(name, kind) => L::NotDeleted(name, kind.failure()),
+        Z::FreeZeroed(label) => L::FreeZeroed(label),
+        Z::PartitionZeroed(label) => L::PartitionZeroed(label),
+        Z::PartitionPasses(label, passes) => L::PartitionPasses(label, passes),
+        Z::Stopped(percent) => L::Stopped(percent),
+        Z::StoppedBy(percent, Why::Pulled(pulled)) => L::StoppedPulled(percent, pulled.into()),
+        Z::StoppedBy(percent, Why::Failed(kind)) => L::StoppedFailed(percent, kind.failure()),
+    }
 }

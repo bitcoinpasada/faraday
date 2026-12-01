@@ -1,5 +1,7 @@
 use faraday_kernel::FactsChanged;
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, View};
+use faraday_port::storage::StickId;
+use faraday_text::Text;
 
 use crate::arrive::{self, Fx};
 use crate::state::{Origin, Sheet};
@@ -54,6 +56,11 @@ impl Feature for StickVisit {
                 kept,
             } => copy::put_answer(state, &ask, own, size, kept, cx),
             Msg::Marked => Effects::none(),
+            Msg::Deleted { stick, name } => deleted(state, &stick, &name, cx),
+            Msg::Said(line) => {
+                state.log.push(line);
+                Effects::none()
+            }
         }
     }
 
@@ -122,7 +129,9 @@ impl Feature for StickVisit {
             | Msg::Wrote { .. }
             | Msg::TakeWrite(_)
             | Msg::Put { .. }
-            | Msg::Marked => None,
+            | Msg::Marked
+            | Msg::Deleted { .. }
+            | Msg::Said(..) => None,
         }
     }
 
@@ -133,6 +142,18 @@ impl Feature for StickVisit {
             into.put(WRITE_WAITING, &wait);
         }
     }
+}
+
+/// A file of `stick` is gone: when that is the stick shown, it is no longer chosen to copy or
+/// ticked by the person (`main` kept a tick of the same name on another stick). The visit keeps no
+/// notice of the secret files on a stick, so that part of `main`'s drop has nothing to drop here.
+fn deleted(state: &mut State, stick: &StickId, name: &Text, cx: &Ctx<'_>) -> Fx {
+    let shown = cx.view.facts.sticks.listed.get(state.shown);
+    if shown.is_none_or(|s| s.id == *stick) {
+        state.inn.retain(|n| n != name);
+        state.inn_own.retain(|n| n != name);
+    }
+    Effects::none()
 }
 
 fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {

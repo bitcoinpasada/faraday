@@ -1,7 +1,9 @@
 use std::collections::VecDeque;
 
-use faraday_kernel::{AtLock, FileId, Public};
+use faraday_kernel::{AtLock, FileId, Public, plain_at_lock};
+use faraday_port::Failure;
 use faraday_port::storage::{Sha256, StickId};
+use faraday_port::values::Medium;
 use faraday_text::Text;
 
 use crate::same::SameFiles;
@@ -129,8 +131,11 @@ pub struct NameTaken {
     pub beside: Text,
 }
 
-/// One line of what the last write or copy did.
-#[derive(Public, PartialEq, Eq)]
+plain_at_lock!(Logged);
+
+/// One line of what the last write, copy, delete or zeroing did. Not `Public`: a failure is the
+/// port's own.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Logged {
     /// A file read as a secret that the person did not tick: not copied.
     NotCopied(Text),
@@ -146,6 +151,24 @@ pub enum Logged {
     NotWritten(Text, Why),
     /// A write given up: the name was taken and the answer was Cancel, or the stick was pulled.
     Given(Text),
+    /// A file deleted with its bytes overwritten first.
+    Deleted(Text),
+    /// A file whose name was removed and whose bytes were left.
+    NameOnly(Text),
+    /// A file that could not be deleted, and why.
+    NotDeleted(Text, Failure),
+    /// The free space of the stick (by its label) was zeroed.
+    FreeZeroed(Text),
+    /// The whole partition of the stick (by its label) was zeroed once.
+    PartitionZeroed(Text),
+    /// The whole partition of the stick (by its label) was zeroed this many times.
+    PartitionPasses(Text, u8),
+    /// Zeroing stopped at this percent, asked to.
+    Stopped(u32),
+    /// Zeroing stopped at this percent because the stick was pulled.
+    StoppedPulled(u32, Medium),
+    /// Zeroing stopped at this percent because a step failed.
+    StoppedFailed(u32, Failure),
 }
 
 /// One file of the last write: what became of it.
@@ -224,8 +247,9 @@ pub struct State {
     /// Inbox files chosen to write.
     #[lock(public)]
     pub(crate) from_inbox: Vec<Text>,
-    /// What the last write or copy did.
-    #[lock(public)]
+    /// What the last write, copy, delete or zeroing did. A lock drops it, as the vector it is
+    /// (a failure in it is the port's own, which is not `Public`).
+    #[lock(session)]
     pub(crate) log: Vec<Logged>,
     /// What the last write wrote.
     #[lock(public)]

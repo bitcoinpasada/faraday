@@ -24,7 +24,6 @@ impl Worded for Refusal {
             Refusal::ImportListing => Line::Fixed(EN.stick_visit_import_listing),
             Refusal::BootImport(r) => r.words(show),
             Refusal::Zeroing(r) => r.words(show),
-            Refusal::Said(said, _) => said.words(show),
         }
     }
 }

@@ -2,6 +2,8 @@
 //! string).
 
 use faraday_kernel::session::FileKind;
+use faraday_kernel::{Line, Show, Worded};
+use faraday_port::Failure;
 use faraday_port::values::Medium;
 use faraday_strings::Strings;
 use faraday_text::{Text, text};
@@ -140,7 +142,8 @@ pub(crate) fn why(s: &Strings, why: Why) -> &'static str {
 }
 
 /// One line of the log, and whether it is good news.
-pub(crate) fn logged(s: &Strings, m: Medium, line: &Logged) -> (Text, bool) {
+pub(crate) fn logged(show: &Show<'_>, m: Medium, line: &Logged) -> (Text, bool) {
+    let s = show.strings();
     match line {
         Logged::NotCopied(name) => (Text::fill(s.storage_event_seed_not_copied, &[name]), true),
         Logged::NotRead(name, w) => (text!("{}: {}", name.as_str(), why(s, *w)), false),
@@ -155,6 +158,56 @@ pub(crate) fn logged(s: &Strings, m: Medium, line: &Logged) -> (Text, bool) {
         ),
         Logged::NotWritten(name, w) => (not_written(s, m, name, why(s, *w)), false),
         Logged::Given(name) => (not_written(s, m, name, s.visit_taken_name_taken), false),
+        Logged::Deleted(name) => (Text::fill(s.stick_wipe_deleted, &[name]), true),
+        Logged::NameOnly(name) => (Text::fill(s.stick_wipe_name_only, &[name]), true),
+        Logged::NotDeleted(name, failure) => (
+            Text::fill(
+                s.stick_wipe_not_deleted,
+                &[name, failure_text(show, failure).as_str()],
+            ),
+            false,
+        ),
+        Logged::FreeZeroed(label) => (Text::fill(s.stick_wipe_free_space, &[label]), true),
+        Logged::PartitionZeroed(label) => {
+            (Text::fill(s.stick_wipe_s_partition_zeroed, &[label]), true)
+        }
+        Logged::PartitionPasses(label, passes) => (
+            Text::fill(
+                s.stick_wipe_s_partition,
+                &[label, Text::num(u64::from(*passes)).as_str()],
+            ),
+            true,
+        ),
+        Logged::Stopped(percent) => (stopped(s, *percent, None), false),
+        Logged::StoppedPulled(percent, pulled) => (
+            stopped(
+                s,
+                *percent,
+                Some(Text::fill(s.stick_wipe_the_was, &[noun(s, *pulled)])),
+            ),
+            false,
+        ),
+        Logged::StoppedFailed(percent, failure) => (
+            stopped(s, *percent, Some(failure_text(show, failure))),
+            false,
+        ),
+    }
+}
+
+/// A failure in the kernel's words.
+fn failure_text(show: &Show<'_>, failure: &Failure) -> Text {
+    match failure.words(show) {
+        Line::Fixed(t) => Text::of(t),
+        Line::Filled(t) => t,
+    }
+}
+
+/// "Stopped at 40%", with why when it is known.
+fn stopped(s: &Strings, percent: u32, why: Option<Text>) -> Text {
+    let percent = Text::num(u64::from(percent));
+    match why {
+        None => Text::fill(s.stick_wipe_stopped_percent, &[percent.as_str()]),
+        Some(why) => Text::fill(s.stick_wipe_stopped, &[percent.as_str(), why.as_str()]),
     }
 }
 

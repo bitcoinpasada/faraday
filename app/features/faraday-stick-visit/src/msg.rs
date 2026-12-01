@@ -5,7 +5,7 @@ use faraday_port::storage::{Codes, Sha256, StickId};
 use faraday_present::Pressed;
 use faraday_text::Text;
 
-use crate::state::{Ask, Origin, Send, Sent};
+use crate::state::{Ask, Logged, Origin, Send, Sent};
 
 #[derive(Message)]
 pub enum Msg {
@@ -58,6 +58,14 @@ pub enum Msg {
     /// An Outbox file's removal after it was written, or the Inbox's after a secret was
     /// refused: the owner's answer.
     Marked,
+    /// A file was deleted from `stick` (zeroing's answer): it is no longer chosen to copy.
+    Deleted {
+        stick: StickId,
+        name: Text,
+    },
+    /// A line zeroing said of a delete or a zeroing, for the log.
+    #[withheld]
+    Said(Logged),
 }
 
 /// What the Inbox did with a file the visit put there.
