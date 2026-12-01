@@ -142,6 +142,10 @@ pub struct BackUp {
     /// the map follow them when it is saved.
     #[lock(session)]
     edits: Lost<Vec<Edit>>,
+    /// The save sent and not yet answered: how many of the edits it carried, and whether a change
+    /// came while it waited (held, and sent once when the answer comes: Rule A26).
+    #[lock(session)]
+    sending: Lost<Option<(usize, bool)>>,
     /// The last thing the board added to the map since the plan was last saved, and where.
     #[lock(session)]
     added: Lost<Option<(At, What)>>,
@@ -203,6 +207,7 @@ impl BackUp {
             saved: Lost::new(|| false),
             past_lock: Lost::new(|| false),
             edits: Lost::new(Vec::new),
+            sending: Lost::new(|| None),
             added: Lost::new(|| None),
             view: Lost::new(|| None),
             paper: Lost::new(Vec::new),
@@ -241,6 +246,47 @@ impl BackUp {
 
     pub(crate) fn set_saved(&mut self, on: bool) {
         self.saved.set(on);
+    }
+
+    /// A save goes out: held (and sent after the answer) where one is waiting. Whether it goes now.
+    pub(crate) fn sending_begins(&mut self) -> bool {
+        match *self.sending {
+            Some((n, _)) => {
+                self.sending.set(Some((n, true)));
+                false
+            }
+            None => {
+                self.sending.set(Some((self.edits.len(), false)));
+                true
+            }
+        }
+    }
+
+    /// The save's answer came: whether a change was held while it waited, and how many edits it
+    /// carried.
+    pub(crate) fn sending_ends(&mut self) -> Option<(usize, bool)> {
+        let was = *self.sending;
+        if was.is_some() {
+            self.sending.set(None);
+        }
+        was
+    }
+
+    /// The first `n` edits are in the vault now: the ones that came after are still to save.
+    pub(crate) fn edits_saved_first(&mut self, n: usize) {
+        let n = n.min(self.edits.len());
+        let rest = self.edits[n..].to_vec();
+        self.edits.set(rest);
+    }
+
+    /// A place removed from the board takes its name with it, so the names after it stay on their
+    /// own places.
+    pub(crate) fn place_removed(&mut self, p: usize) {
+        if p < self.names.len() {
+            let mut names = self.names.to_vec();
+            names.remove(p);
+            self.names.set(names);
+        }
     }
 
     /// The board's edits and the thing it added are in the vault now.

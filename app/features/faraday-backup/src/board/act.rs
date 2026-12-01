@@ -453,6 +453,7 @@ impl BackUp {
                 self.board_change(cx, &|a, shape| a.remove_place(shape, p));
                 if self.answers().places < places {
                     self.note_edit(Edit::RemovePlace(p));
+                    self.place_removed(p);
                 }
                 self.board_partials_refresh(cx);
                 // Its empty sticks go with it; the places after move down with theirs.

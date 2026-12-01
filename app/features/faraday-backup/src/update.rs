@@ -299,22 +299,32 @@ impl BackUp {
             // The split's job comes with the Seed XOR card: the press is only screened here.
             Own::MakeParts { .. } => FlowFx::<BackUp>::none(),
             // A vault found to keep the plan for the other key order refuses from now on.
-            Own::PlanSaved(done) => match done {
-                Ok(()) => {
-                    self.edits_saved();
-                    self.set_saved(true);
-                    FlowFx::<BackUp>::none()
-                }
-                // No vault open holds no plan, and says nothing (`main`).
-                Err(faraday_kernel::vaults::PlanRefusal::NoVault) => FlowFx::<BackUp>::none(),
-                // The board's edits stay for the next save.
-                Err(why) => {
-                    if matches!(why, faraday_kernel::vaults::PlanRefusal::OtherOrder) {
-                        self.set_other_order(true);
+            Own::PlanSaved(done) => {
+                let was = self.sending_ends();
+                let fx = match done {
+                    Ok(()) => {
+                        match was {
+                            Some((sent, true)) => self.edits_saved_first(sent),
+                            _ => self.edits_saved(),
+                        }
+                        self.set_saved(true);
+                        FlowFx::<BackUp>::none()
                     }
-                    FlowFx::<BackUp>::none().note(Refusal::PlanNotSaved(why))
+                    // No vault open holds no plan, and says nothing (`main`).
+                    Err(faraday_kernel::vaults::PlanRefusal::NoVault) => FlowFx::<BackUp>::none(),
+                    // The board's edits stay for the next save.
+                    Err(why) => {
+                        if matches!(why, faraday_kernel::vaults::PlanRefusal::OtherOrder) {
+                            self.set_other_order(true);
+                        }
+                        FlowFx::<BackUp>::none().note(Refusal::PlanNotSaved(why))
+                    }
+                };
+                if matches!(was, Some((_, true))) {
+                    return fx.and(self.plan_fx(cx));
                 }
-            },
+                fx
+            }
             Own::Board(press) => match self.board_press(press, cx) {
                 Some(refusal) => FlowFx::<BackUp>::none().note(refusal),
                 None => FlowFx::<BackUp>::none(),
@@ -480,11 +490,15 @@ impl BackUp {
     /// vault owner writes it where a vault keeps it, else into the current one. Nothing where the
     /// wallet is gone. This backup is begun outside a wallet's flow, which has no vaults of its
     /// own to write or to leave out, so nothing is deleted.
-    fn plan_fx(&self, cx: &Ctx<'_>) -> FlowFx<BackUp> {
+    pub(crate) fn plan_fx(&mut self, cx: &Ctx<'_>) -> FlowFx<BackUp> {
         use faraday_kernel::vaults::{Plan, PlanChange, PlanSave};
         let Some(wallet) = self.wallet().and_then(|id| cx.view.session.wallet(id)) else {
             return FlowFx::<BackUp>::none();
         };
+        // A save waits for its answer: a second goes after it, with what came since.
+        if !self.sending_begins() {
+            return FlowFx::<BackUp>::none();
+        }
         let change = PlanChange::Save(Box::new(PlanSave {
             wallet_text: String::from(&*wallet.policy.to_descriptor_checksummed()),
             policy: wallet.policy.clone(),

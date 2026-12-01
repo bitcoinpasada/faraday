@@ -139,10 +139,13 @@ pub fn build(store: &OpenVaults, c: &Compute, id: VaultId, src: &PlanSource<'_>)
                 .collect()
         })
         .unwrap_or_default();
+    // The kept names stand only where this save names no place: once it names any, its list is
+    // the places as they are now, and an empty one is empty (a place before it may have gone).
+    let names_none = src.names.iter().all(|n| n.trim().is_empty());
     for p in 0..answers.places {
         let given = src.names.get(p).map_or("", |n| n.trim());
         let name = match (given, old_names.get(p)) {
-            ("", Some(old)) => &**old,
+            ("", Some(old)) if names_none => &**old,
             _ => given,
         };
         record.push(field::PLAN_PLACE, name.as_bytes());

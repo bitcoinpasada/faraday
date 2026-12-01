@@ -661,7 +661,9 @@ composite is the one place the hand-over is written, and its test is one routing
   Begin; a chart note on a plan kept for the other key order is refused, not renumbered; the
   flow's own open vaults (`flow`, `left_out`) are named by no flow yet, so Back up sends none; the
   quick paper backup, Keep the words only and the note fixes after new parts or shares are not saved
-  with the plan; the places' names are kept but not yet typed; no refusal is tested with a vault
+  with the plan; a key's `held` line is never taken out once written (it stays after the key's
+  backup is done, so the record says a key still waits: the safe side), until the held keys are
+  sent; the places' names are kept but not yet typed; no refusal is tested with a vault
   holding the most a vault can (it needs 128 MiB).
 - **Open:** the lock's limits on the board (paper and files stay as made, only the last place and a
   stick of a vault alone go) are in the board's model but in force nowhere: nothing sends

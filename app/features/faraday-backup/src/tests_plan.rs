@@ -69,6 +69,11 @@ fn held_of(policy: &WalletPolicy) -> Held {
 
 /// An open vault holding one plan record of `policy`, with these answers.
 fn shelf(policy: &WalletPolicy, answers: &faraday_plan::Answers) -> Shelf {
+    shelf_named(policy, answers, &[])
+}
+
+/// The same, with the places' names the record kept.
+fn shelf_named(policy: &WalletPolicy, answers: &faraday_plan::Answers, names: &[&str]) -> Shelf {
     let mut store = OpenVaults::default();
     let file = StretchJob::make(
         [1; 16],
@@ -89,12 +94,15 @@ fn shelf(policy: &WalletPolicy, answers: &faraday_plan::Answers) -> Shelf {
     let Ok((id, _)) = store.adopt(stretched) else {
         panic!("the vault file opens")
     };
-    let record = Record::new(kind::PLAN)
+    let mut record = Record::new(kind::PLAN)
         .with(
             field::PLAN_WALLET,
             policy.to_descriptor_checksummed().as_bytes(),
         )
         .with(field::PLAN_ANSWERS, answers.to_text().as_bytes());
+    for name in names {
+        record.push(field::PLAN_PLACE, name.as_bytes());
+    }
     assert!(store.insert(id, record).is_some());
     Shelf(store, id)
 }
@@ -218,5 +226,80 @@ fn a_refused_plan_save_is_said_and_keeps_the_boards_edits() {
     assert_eq!(flow.edits().len(), 1);
     let fx = seen(flow.own(Own::PlanSaved(Ok(())), &cx));
     assert!(fx.notes.is_empty());
+    assert!(flow.edits().is_empty());
+}
+
+/// The saves a step sent to the vault owner, in order.
+fn saves<M: faraday_kernel::Message>(
+    changes: Vec<faraday_kernel::ChangeFor<M>>,
+) -> Vec<vaults::PlanSave> {
+    use faraday_kernel::shared::AnyChange;
+    changes
+        .into_iter()
+        .filter_map(|c| match faraday_app_test::changed(c).0 {
+            AnyChange::Vaults(vaults::Change::Plan(vaults::Plan(change))) => match *change {
+                vaults::PlanChange::Save(save) => Some(*save),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect()
+}
+
+/// Invariant: A place the board removes takes its name with it: the saves that follow name the places after it as they were, on the places they have moved to.
+/// Regression: The names were sent back as Begin read them, so after Home was removed the places holding Bank and Office were saved as Home and Bank.
+/// Owner: app
+#[test]
+fn a_removed_place_takes_its_name_with_it() {
+    let (policy, _) = wallets();
+    let saved = saved_answers(&policy, false);
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_vaults(Box::new(shelf_named(
+            &policy,
+            &saved,
+            &["Home", "Bank", "Office"],
+        )));
+    let held = held_of(&policy);
+    let cx = on(&view, &held);
+    let mut flow = begun(&cx);
+    assert_eq!(flow.answers().places, 3);
+    let board = |p| Own::Board(crate::board::BoardPress::RemovePlace(p));
+    drop(flow.own(Own::Board(crate::board::BoardPress::Customize), &cx));
+    // The place holds something, so the first press asks and the second removes it.
+    drop(flow.own(board(0), &cx));
+    drop(flow.own(board(0), &cx));
+    assert_eq!(flow.answers().places, 2);
+    let sent = saves(seen(flow.forward(&cx).expect("the checklist")).changes);
+    assert_eq!(
+        sent.first().map(|s| s.names.clone()),
+        Some(vec!["Bank".to_string(), "Office".to_string()])
+    );
+}
+
+/// Invariant: A change made while a save waits for its answer is not sent until the answer comes, and is then sent once with the edits that came after the first save's.
+/// Regression: Every change sent its own save at once, so two were in flight and the board's edits were applied to the notes twice.
+/// Owner: app
+#[test]
+fn a_change_while_a_save_waits_is_sent_after_its_answer() {
+    let (policy, _) = wallets();
+    let view = TestView::device().with_selftest_passed();
+    let held = held_of(&policy);
+    let cx = on(&view, &held);
+    let mut flow = begun(&cx);
+    // The first save is on its way; a change comes before its answer.
+    assert_eq!(
+        saves(seen(flow.forward(&cx).expect("the checklist")).changes).len(),
+        1
+    );
+    flow.note_edit(faraday_plan::Edit::Clear(faraday_plan::At::Software));
+    assert!(saves(seen(flow.plan_fx(&cx)).changes).is_empty());
+    // The answer to the first, which carried no edit, leaves the one that came after.
+    let next = saves(seen(flow.own(Own::PlanSaved(Ok(())), &cx)).changes);
+    assert_eq!(next.len(), 1);
+    assert_eq!(next[0].edits.len(), 1);
+    assert_eq!(flow.edits().len(), 1);
+    let last = saves(seen(flow.own(Own::PlanSaved(Ok(())), &cx)).changes);
+    assert!(last.is_empty());
     assert!(flow.edits().is_empty());
 }
