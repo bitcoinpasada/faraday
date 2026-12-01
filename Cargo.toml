@@ -234,6 +234,19 @@ rqrr = { path = "third_party/rqrr", default-features = false }
 unicode-normalization = { version = "0.1", default-features = false }
 
 png = "0.18"
+# Desktop window (docs/deps/winit.md, docs/deps/softbuffer.md): window and software blit only, plus
+# the OS RNG that answers `Ask::Entropy` (docs/deps/getrandom.md).
+# Winit's default features but the Wayland frame's title, which would embed a
+# font (Cantarell, through sctk-adwaita and ab_glyph) in every Linux build.
+winit = { version = "0.30", default-features = false, features = [
+    "rwh_06",
+    "x11",
+    "wayland",
+    "wayland-dlopen",
+    "wayland-csd-adwaita-notitle",
+] }
+softbuffer = "0.4"
+getrandom = "0.4"
 
 # Adler-32 of the zlib stream faraday-codec writes (docs/deps/adler2.md).
 adler2 = { version = "2.0.1", default-features = false }
