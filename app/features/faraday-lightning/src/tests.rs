@@ -471,7 +471,8 @@ fn leaving_or_cancelling_drops_the_node_and_the_words() {
             assert!(flow.pass().is_empty());
             assert_eq!(state.holds(), faraday_kernel::Holds::NONE);
             // Coming back by the tile opens the sources, with no node and nothing shown.
-            let _ = <crate::Lightning as Feature>::update(&mut state, Msg::Show(Page::Lightning), cx);
+            let _ =
+                <crate::Lightning as Feature>::update(&mut state, Msg::Show(Page::Lightning), cx);
             let flow = state.lightning.inner();
             assert_eq!(flow.at(), LightningStep::Source);
             assert!(flow.node().is_none());
