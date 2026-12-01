@@ -126,6 +126,12 @@ impl Fixtures {
         self.size = Some((width, height, dpi));
     }
 
+    /// What the next start gives back as `carried`, as if a lock had kept it: a journey that needs
+    /// a file in the session (the Outbox holds a sealed vault) before Files can read a stick.
+    pub fn carrying(&mut self, carry: Carry) {
+        self.kept = Some(carry);
+    }
+
     /// Queues a script of input, in order.
     pub fn input(&mut self, script: &[Scripted]) {
         self.script.extend(script.iter().cloned());

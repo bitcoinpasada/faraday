@@ -362,3 +362,230 @@ fn back_from_a_vault_page_tells_the_vault_owner() {
     assert_eq!(run.page(), vaults_list_page());
     assert!(!create_is_up(&run));
 }
+
+/// The test vault: the test kit's (the test seed `bacon` repeated, an entry with a one-time code
+/// secret and a note), sealed under its test passphrase at the test cost. Files does not read a
+/// stick yet, so the product is started with the file already in the session, as a lock leaves
+/// the Outbox.
+fn with_the_vault(run_at: (u16, u16, u16)) -> Run {
+    let file = faraday_testkit::test_vault().unwrap_or_default();
+    let mut fixtures = Fixtures::device(Path::new(""));
+    fixtures.display_of(run_at.0, run_at.1, run_at.2);
+    fixtures.carrying(faraday_port::storage::Carry {
+        inbox: Vec::new(),
+        outbox: vec![(
+            faraday_text::Text::of("test.kdbx"),
+            faraday_port::bytes::Bytes::new(file),
+        )],
+        kept: Vec::new(),
+    });
+    let runtime = Runtime::new(Device, Arc::new(NoWake), Workers::Inline);
+    let mut run = Run {
+        runtime,
+        fixtures,
+        last: Vec::new(),
+    };
+    run.settle();
+    run
+}
+
+impl Run {
+    /// Touches the control of the top layer whose press `is`.
+    fn touch_where(&mut self, is: impl Fn(&Press) -> bool) {
+        let top = self.runtime.hits().iter().map(|h| h.layer).max();
+        let hit = self
+            .runtime
+            .hits()
+            .iter()
+            .find(|h| Some(h.layer) == top && is(&h.press))
+            .unwrap_or_else(|| {
+                let kinds: Vec<_> = self.runtime.hits().iter().map(|h| h.press.kind()).collect();
+                panic!("the control is not on the screen: {kinds:?}")
+            });
+        let at = faraday_port::values::Point {
+            x: hit.rect.x + hit.rect.w / 2,
+            y: hit.rect.y + hit.rect.h / 2,
+        };
+        self.fixtures.input(&[Scripted::Touch(at)]);
+        self.settle();
+    }
+
+    fn typed(&mut self, text: &str) {
+        self.fixtures
+            .input(&[Scripted::Text(faraday_text::Text::of(text))]);
+        self.settle();
+    }
+
+    /// Every line of text the last frame drew, and whether it came from a secret.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the product test reads what a frame drew, as the tour root does"
+    )]
+    fn ink(&mut self) -> Vec<(String, bool)> {
+        self.runtime.record_ink(true);
+        self.fixtures.advance(100);
+        self.settle();
+        let ink = self.runtime.seen().ink.map(|i| i.0.clone());
+        ink.unwrap_or_default()
+            .into_iter()
+            .filter_map(|i| match i.kind {
+                faraday_draw::canvas::InkKind::Text { text, .. } => {
+                    Some((String::from(text.as_str()), i.secret))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+}
+
+/// The product on the small panel with the test vault in the session, at the vault list.
+fn at_vaults() -> Run {
+    let mut run = with_the_vault((480, 640, 286));
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Place(faraday_home::Place::Vaults),
+    ))));
+    run
+}
+
+fn open_the_vault(run: &mut Run) {
+    run.touch_where(|p| {
+        matches!(
+            p,
+            Press::Vaults(faraday_vaults::Press::List(
+                faraday_vault_list::Press::Open(_)
+            ))
+        )
+    });
+}
+
+/// Invariant: A vault in the session's files is opened from the vault list and unlocked by the passphrase typed on Unlock, which shows its contents.
+/// Regression: No stick held a sealed vault in a test, so the product's unlock was never driven and a broken route from Files to Unlock to the contents went unseen.
+/// Owner: app
+#[test]
+fn a_typed_passphrase_on_unlock_opens_the_vault() {
+    let mut run = at_vaults();
+    open_the_vault(&mut run);
+    let unlock = faraday_vaults::ANCHORS[1];
+    assert_eq!(run.page(), (unlock.scope, unlock.n));
+    run.typed("test vault");
+    run.touch_where(|p| {
+        matches!(
+            p,
+            Press::Vaults(faraday_vaults::Press::Unlock(
+                faraday_vault_unlock::Press::Unlock
+            ))
+        )
+    });
+    let contents = faraday_vaults::ANCHORS[2];
+    assert_eq!(run.page(), (contents.scope, contents.n));
+}
+
+type Contents = faraday_vault_contents::Press;
+
+fn contents(is: impl Fn(&Contents) -> bool) -> impl Fn(&Press) -> bool {
+    move |p| matches!(p, Press::Vaults(faraday_vaults::Press::Contents(c)) if is(c))
+}
+
+/// The test vault unlocked, its Load sheet declined and its key's page open: the words are
+/// behind their eye.
+fn at_the_keys_page() -> Run {
+    let mut run = at_vaults();
+    open_the_vault(&mut run);
+    run.typed("test vault");
+    run.touch_where(|p| {
+        matches!(
+            p,
+            Press::Vaults(faraday_vaults::Press::Unlock(
+                faraday_vault_unlock::Press::Unlock
+            ))
+        )
+    });
+    run.touch_where(contents(|c| matches!(c, Contents::LoadNotNow)));
+    run.touch_where(contents(|c| matches!(c, Contents::Kind(_))));
+    run.touch_where(contents(|c| matches!(c, Contents::Item(_))));
+    run
+}
+
+fn eye(run: &mut Run) {
+    run.touch_where(contents(|c| {
+        matches!(c, Contents::Eye(faraday_vault_contents::Secret::Words))
+    }));
+}
+
+/// Whether the last frame drew a secret: the key's words.
+fn secret_drawn(run: &mut Run) -> bool {
+    run.ink().iter().any(|(_, secret)| *secret)
+}
+
+/// The Devices sheet's I understand, which lets the first secret of the session show.
+fn understood(run: &mut Run) {
+    run.touch_where(|p| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Devices(
+                faraday_devices::Press::Understood
+            )))
+        )
+    });
+}
+
+/// Leaves the vault pages by Home and comes back to the key's page, the vault still open.
+fn away_and_back(run: &mut Run) {
+    run.touch_where(|p| matches!(p, Press::App(AppPress::Open(Page::Device(_)))));
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Place(faraday_home::Place::Vaults),
+    ))));
+    open_the_vault(run);
+    run.touch_where(contents(|c| matches!(c, Contents::Kind(_))));
+    run.touch_where(contents(|c| matches!(c, Contents::Item(_))));
+}
+
+/// Invariant: An eye on a vault page asks the device check and shows the secret only once the check clears: the Devices sheet comes up with nothing drawn, and I understand shows it.
+/// Regression: The vault owner's reveal went nowhere, so no eye of a vault ever showed on the device, or showed with no check.
+/// Owner: app
+#[test]
+fn an_eye_shows_its_secret_only_after_the_device_check_clears() {
+    let mut run = at_the_keys_page();
+    eye(&mut run);
+    assert_eq!(run.sheets(), 1);
+    assert!(!secret_drawn(&mut run));
+    understood(&mut run);
+    assert_eq!(run.sheets(), 0);
+    assert!(secret_drawn(&mut run));
+}
+
+/// Invariant: Leaving the vault pages takes a shown secret off, and the key's page is masked again on return.
+/// Regression: A secret shown on a vault page stayed held after the person went to another page and was drawn again on return with no press.
+/// Owner: app
+#[test]
+fn leaving_the_vault_pages_drops_the_shown_secret() {
+    let mut run = at_the_keys_page();
+    eye(&mut run);
+    understood(&mut run);
+    assert!(secret_drawn(&mut run));
+    away_and_back(&mut run);
+    assert!(!secret_drawn(&mut run));
+}
+
+/// Invariant: An ask the person put away is not answered later, and coming back to the key's page asks the device check again.
+/// Regression: The vault owner kept the gate of a put-away sheet, so an old answer showed a secret on a page the person returned to.
+/// Owner: app
+#[test]
+fn coming_back_to_a_vault_page_asks_the_device_check_again() {
+    let mut run = at_the_keys_page();
+    eye(&mut run);
+    run.touch_where(|p| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Devices(
+                faraday_devices::Press::Cancel
+            )))
+        )
+    });
+    assert_eq!(run.sheets(), 0);
+    away_and_back(&mut run);
+    assert!(!secret_drawn(&mut run));
+    eye(&mut run);
+    assert_eq!(run.sheets(), 1);
+    assert!(!secret_drawn(&mut run));
+}
