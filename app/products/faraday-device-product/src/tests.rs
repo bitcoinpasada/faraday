@@ -10,6 +10,8 @@ use faraday_port::{Adapters, Waker};
 use faraday_present::Pressed as _;
 use faraday_runtime::{Phase, Runtime, Workers};
 
+use faraday_device::PublishedPress;
+
 use crate::{AppPress, Device, Page, Press};
 
 struct NoWake;
@@ -995,8 +997,55 @@ fn open_keys_page(run: &mut Run, tool: faraday_kernel::Tool) {
     run.touch(&tile);
 }
 
-/// The test vault unlocked and everything its Load sheet offers loaded into the session.
+/// 12 words whose key is published by no standard and no sample.
+const ORDINARY: &str =
+    "leader kingdom glass bitter cart office mammal goose muscle enlist again crucial";
+
+/// BIP-39's second test vector: published, but no sample of Faraday's.
+const PUBLISHED: &str =
+    "legal winner thank year wave sausage worth useful legal winner thank yellow";
+
+/// Whether the Published words caution is drawn: its Remove is on the screen.
+fn caution_up(run: &Run) -> bool {
+    run.draws_where(published(PublishedPress::Remove))
+}
+
+fn published(press: PublishedPress) -> impl Fn(&Press) -> bool {
+    move |p| {
+        *p == Press::App(AppPress::Device(faraday_device::Press::Published(
+            press.clone(),
+        )))
+    }
+}
+
+/// The device started and `words` typed in on Add key, and its Add pressed.
+fn with_typed(words: &str) -> Run {
+    let mut run = Run::start();
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Place(faraday_home::Place::Tools),
+    ))));
+    let tile = Press::App(AppPress::Device(faraday_device::Press::Tools(
+        faraday_tools_area::Press::Catalog(faraday_kernel::Tool::AddKey),
+    )));
+    run.scroll_to(&tile);
+    run.touch(&tile);
+    run.rest();
+    for c in words.chars() {
+        run.input(Input::Key(faraday_port::event::Key::Char(c)));
+    }
+    run.rest();
+    run.touch_where(|p| p.kind() == "faraday-add-key.Add");
+    run
+}
+
+/// A key no one has published, in the session.
 fn with_the_key_loaded() -> Run {
+    with_typed(ORDINARY)
+}
+
+/// The test vault unlocked and everything its Load sheet offers loaded into the session: its key
+/// is one of Faraday's public samples.
+fn with_the_vault_loaded() -> Run {
     let mut run = at_vaults();
     open_the_vault(&mut run);
     run.typed("test vault");
@@ -1015,6 +1064,67 @@ fn with_the_key_loaded() -> Run {
     }
     run.touch_where(contents(|c| matches!(c, Contents::LoadTicked)));
     run
+}
+
+/// Invariant: A sample key that comes in on Mainnet opens the Published words caution with Remove alone, over the page that was open, and Remove takes the key away so the caution does not come again; the sample came in by Load from a vault.
+/// Regression: Nothing drew the caution on next, so a published sample was held on Mainnet with no warning and no way to drop it.
+/// Owner: app
+#[test]
+fn a_sample_key_from_a_vault_opens_the_caution_with_remove_alone() {
+    let mut run = with_the_vault_loaded();
+    assert!(caution_up(&run));
+    assert!(!run.draws_where(published(PublishedPress::Keep)));
+    assert!(!run.draws_where(published(PublishedPress::Hold)));
+    run.touch_where(published(PublishedPress::Remove));
+    assert!(!caution_up(&run));
+}
+
+/// Invariant: A sample key typed in as words opens the Published words caution with Remove alone, and only Remove ends it.
+/// Regression: The caution came only for one way a key comes in, or drew a Keep for a sample.
+/// Owner: app
+#[test]
+fn a_sample_key_typed_in_opens_the_caution_with_remove_alone() {
+    let mut run = with_typed(&faraday_testkit::test_words("bacon"));
+    assert!(caution_up(&run));
+    assert!(!run.draws_where(published(PublishedPress::Keep)));
+    run.touch_where(published(PublishedPress::Remove));
+    assert!(!caution_up(&run));
+}
+
+/// Invariant: Remove on the Published words caution takes the "Key added" note of the key just removed away with it.
+/// Regression: The note stayed up after Remove, naming a key that was gone (`main` cleared it).
+/// Owner: app
+#[test]
+fn remove_on_the_caution_takes_the_key_added_note_away() {
+    let mut run = with_typed(&faraday_testkit::test_words("bacon"));
+    assert!(caution_up(&run));
+    assert!(run.runtime.note_shown());
+    run.touch_where(published(PublishedPress::Remove));
+    assert!(!caution_up(&run));
+    assert!(!run.runtime.note_shown());
+}
+
+/// Invariant: A published key that is no sample opens the caution with Keep for testing and Remove; Keep ends it for good.
+/// Regression: Keep did not reach the session, so the caution came again at once.
+/// Owner: app
+#[test]
+fn a_published_key_is_kept_for_testing_and_the_caution_does_not_return() {
+    let mut run = with_typed(PUBLISHED);
+    assert!(caution_up(&run));
+    assert!(run.draws_where(published(PublishedPress::Keep)));
+    run.touch_where(published(PublishedPress::Keep));
+    assert!(!caution_up(&run));
+    run.rest();
+    assert!(!caution_up(&run));
+}
+
+/// Invariant: A key that is published nowhere opens no caution.
+/// Regression: The caution came for any key that came in.
+/// Owner: app
+#[test]
+fn an_ordinary_key_opens_no_caution() {
+    let run = with_the_key_loaded();
+    assert!(!caution_up(&run));
 }
 
 /// Invariant: A digit typed on Child keys' Index card reaches its index, so the page draws what was typed.
@@ -1294,10 +1404,10 @@ fn vanity_finds_on_passphrase(run: &mut Run, n: usize) {
 fn a_passphrase_dial_find_is_added_as_a_held_key_with_its_wallet() {
     use faraday_vanity::Press as P;
     let backup = faraday_strings::EN.glance_back_up_before;
-    let own_label = faraday_text::Text::fill(
-        faraday_strings::EN.vanity_vanity_passphrase,
-        &["Test key 1"],
-    );
+    // The typed key has no label of its own: it is named by its fingerprint.
+    let loaded = "bf459b98";
+    let own_label =
+        faraday_text::Text::fill(faraday_strings::EN.vanity_vanity_passphrase, &[loaded]);
     let own_label = own_label.as_str();
     let mut run = with_the_key_loaded();
     run.watch_text();
@@ -1315,7 +1425,7 @@ fn a_passphrase_dial_find_is_added_as_a_held_key_with_its_wallet() {
     assert!(
         run.texts()
             .iter()
-            .any(|t| t.starts_with("Test key 1 · bc1qq")),
+            .any(|t| t.starts_with(&format!("{loaded} · bc1qq"))),
         "the wallet is named after the loaded key: {:?}",
         run.texts()
     );

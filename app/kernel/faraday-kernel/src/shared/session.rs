@@ -46,6 +46,12 @@ pub trait Read {
     fn found(&self) -> &Found {
         &NOTHING_FOUND
     }
+    /// The key the Published words caution waits on (`Keys::published_pending`), by its handle:
+    /// a key whose words are published, on Mainnet with no demo, that was not kept. A reader that
+    /// holds no keys has none.
+    fn published_pending(&self) -> Option<KeyId> {
+        None
+    }
     fn seeded(&self) -> bool;
     /// How many of the system's random answers wait unused (each is 32 bytes): what the seals of
     /// a lock draw from (`main`'s `seal_answers_ready`).
@@ -410,6 +416,9 @@ pub struct NotKept {
 }
 
 pub struct RemoveKey(pub KeyId);
+
+/// Keep the published key for testing: the caution does not come again for it this session.
+pub struct KeepPublished(pub KeyId);
 
 pub struct RemoveAll;
 
@@ -1047,6 +1056,7 @@ pub enum Change {
     ForgetAezeed(ForgetAezeed),
     HoldShare(HoldShare),
     ForgetSet(ForgetSet),
+    KeepPublished(KeepPublished),
 }
 
 #[expect(
@@ -1099,6 +1109,7 @@ pub enum Done {
     ForgetAezeed(()),
     HoldShare(Result<(), ShareRefusal>),
     ForgetSet(()),
+    KeepPublished(()),
 }
 
 change!(Session, AddKey => Result<KeyId, Refusal>, Err(Refusal::NoSuchFile));
@@ -1106,6 +1117,7 @@ change!(Session, AddFound => Result<KeyId, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, AddChild => Result<KeyId, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, KeepCheck => Result<KeyId, NotKept>, Err(NotKept { why: Refusal::NoSuchFile, check: None }));
 change!(Session, RemoveKey => Result<(), Refusal>, Err(Refusal::NoSuchFile));
+change!(Session, KeepPublished => (), ());
 change!(Session, RemoveAll => Result<(), Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, AddWallet => Result<WalletId, AddRefusal>, Err(AddRefusal::Refused(Refusal::NoSuchFile)));
 change!(Session, ConfirmWallet => Result<WalletId, Refusal>, Err(Refusal::NoSuchFile));

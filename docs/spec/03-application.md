@@ -287,6 +287,8 @@ pub enum Fx<M, O> {
     Note(Note),
     /// To the runtime's motion store: where the view goes (section 04, §8.2).
     View(ViewOrder),
+    /// The notes that name this key go, the one on show and the ones waiting; others stay.
+    DropNotes(Fingerprint),
 }
 
 impl<M: Message, O: Message> Effects<M, O> {
@@ -304,6 +306,9 @@ impl<M: Message, O: Message> Effects<M, O> {
     pub fn then(self, m: M) -> Self;
     pub fn out(self, o: O) -> Self;
     pub fn note<W: Worded + Public>(self, n: W) -> Self;
+    /// Withdraws the notes that name this key (`Worded::names_key`), the one on show and those
+    /// waiting; every other note keeps its turn.
+    pub fn drop_notes(self, key: Fingerprint) -> Self;
     pub fn view(self, v: ViewOrder) -> Self;
     /// A composite takes a child's effects into its own (§6).
     pub fn lift<N: Message, P: Message>(self, msg: fn(M) -> N, out: fn(O) -> Route<N, P>) -> Effects<N, P>;
@@ -734,6 +739,9 @@ pub mod session {
         /// What the Inbox's files give together, worked out by the session owner when files,
         /// wallets or keys change, never while drawing: public facts only, by file handle.
         fn found(&self) -> &Found;
+        /// The key the Published words caution waits on (`Keys::published_pending`), by handle:
+        /// a published key, on Mainnet with no demo, not kept; `None` for a reader with no keys.
+        fn published_pending(&self) -> Option<KeyId>;
         fn seeded(&self) -> bool;
         /// The random answers waiting unused, each 32 bytes: what the seals of a lock draw from.
         /// The pool holds at most `session::ANSWER_POOL` (26); a seal that needs more waits for
@@ -1046,7 +1054,8 @@ The session's changes, from the inventory's uses (`features/wallets.md`, `add-ke
 |---|---|---|
 | `AddKey` | the key as a `KeyInput` (below) and its passphrase (`SecretText`) | `Result<KeyId, faraday_keys::Refusal>` |
 | `AddFound` | the handle of a loaded key, the suffix a passphrase search found (`SecretText`, from `SearchFound.suffix`) and a label | `Result<KeyId, Refusal>`: the key's words again under its own passphrase followed by the suffix, worked out inside `faraday-keys` (`main`'s `add_with_suffix`); refused as `AddKey` is (a stick attached, a key already held, not a sample in Practice, a moving session) and as `Words` for a key not loaded or with no words |
-| `AddChild` | the fingerprint of a loaded key, a word count (12, 15, 18, 21 or 24), a BIP-85 index and whether the child is recorded as a child seed | `Result<KeyId, Refusal>`: the English words child of the key at the index, worked out inside `faraday-keys` (`Keys::add_bip85_child`; no words, seed or passphrase leaves it) and added as a key; the child carries its parent's mark (`note_child`: a published or online-made parent makes it so; no caution is drawn for it yet), and is recorded as a child seed of it only when asked (`main`'s Load as a key); refused as `AddKey` is (a stick attached, a key already held, not a sample in Practice, a moving session) and as `Words` for a key not loaded or a count or index BIP-85 does not take |
+| `AddChild` | the fingerprint of a loaded key, a word count (12, 15, 18, 21 or 24), a BIP-85 index and whether the child is recorded as a child seed | `Result<KeyId, Refusal>`: the English words child of the key at the index, worked out inside `faraday-keys` (`Keys::add_bip85_child`; no words, seed or passphrase leaves it) and added as a key; the child carries its parent's mark (`note_child`: a published or online-made parent makes it so, and the Published words caution waits on it through `published_pending`), and is recorded as a child seed of it only when asked (`main`'s Load as a key); refused as `AddKey` is (a stick attached, a key already held, not a sample in Practice, a moving session) and as `Words` for a key not loaded or a count or index BIP-85 does not take |
+| `KeepPublished` | the handle of a key | `()`: the key is kept (`Keys::keep_published`), so `published_pending` no longer names it and the key stays held; a handle that names no key changes nothing, and a sample stays pending whatever is sent |
 | `RemoveKey`, `RemoveAll` | | `Result<(), Refusal>` |
 | `AddWallet` | policy, name, source | `Result<WalletId, AddRefusal>`; `AddRefusal::Unconfirmed(Confirm)` for a wallet of several keys (F254) |
 | `AddKept` | policy, name, source | `Result<WalletId, Refusal>`: the one named way a wallet comes in with no sheet (F254), for a vault's own wallets and the public samples; every refusal before the sheet stands. Only the session, the vault crates (`faraday-vault-list`, `-unlock`, `-contents`, `faraday-vaults`) and `faraday-strip` (Practice's samples) name it, held by `lint-layers` (A22) |
@@ -1885,6 +1894,8 @@ pub enum CosignerRefusal { OriginMissing, OtherPath, OtherScript, NotOneKey, Sam
 /// `Show` is (section 04, §3), so never in `update`.
 pub trait Worded: Send + 'static {
     fn words(&self, show: &Show<'_>) -> Line;
+    /// The key the note names, if it names one (a key added); `None` by default (04 §10).
+    fn names_key(&self) -> Option<Fingerprint> { None }
 }
 pub enum Line { Fixed(&'static str), Filled(Text) }   // Filled: faraday_strings::fill of a template
 

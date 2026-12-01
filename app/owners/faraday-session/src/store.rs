@@ -223,6 +223,23 @@ impl Store {
             .filter_map(|s| Some((s.id, self.keys.info(self.keys.place_of(s.record)?)?)))
     }
 
+    /// The handle of the key the Published words caution waits on, if one does.
+    pub(crate) fn published_pending(&self) -> Option<KeyId> {
+        let fp = self.keys.published_pending()?;
+        self.infos()
+            .find(|(_, info)| info.fingerprint == fp)
+            .map(|(id, _)| id)
+    }
+
+    /// Key `id` is kept for testing: the caution does not come again for it. Whether it is here.
+    pub(crate) fn keep_published(&mut self, id: KeyId) -> bool {
+        let Some(fp) = self.view(id).map(|v| v.fingerprint) else {
+            return false;
+        };
+        self.keys.keep_published(fp);
+        true
+    }
+
     /// The place of key `id` in the key store.
     pub(crate) fn place(&self, id: KeyId) -> Option<usize> {
         let slot = self.slots.iter().find(|s| s.id == id)?;

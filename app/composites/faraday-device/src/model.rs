@@ -18,4 +18,6 @@ pub enum Over<'s> {
     Checks(faraday_checks_area::Over<'s>),
     Tools(faraday_tools_area::Over<'s>),
     Files(faraday_files_area::Over<'s>),
+    /// The Published words caution, over whatever page is open.
+    Published(faraday_organisms::sheet::DialogModel<'s, crate::Press>),
 }

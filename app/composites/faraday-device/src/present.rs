@@ -87,11 +87,16 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
         .into_iter()
         .flatten()
         .map(|(anchor, over)| (anchor, Over::Files(over)));
+    // The Published words caution comes over whatever page is open, above the areas' sheets.
+    let published = crate::published::sheet(view, show)
+        .map(|(anchor, dialog)| (anchor, Over::Published(dialog)))
+        .into_iter();
     keys.chain(wallets)
         .chain(signing)
         .chain(checks)
         .chain(tools)
         .chain(files)
+        .chain(published)
         .collect()
 }
 

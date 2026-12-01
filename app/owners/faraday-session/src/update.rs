@@ -323,6 +323,13 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             // A key that begins to be held is checked against every wallet again.
             answer(id, session::Done::Hold(())).and(forged(state, cx))
         }
+        Change::KeepPublished(keep) => {
+            // What the caution waits on, and what spend-backup's `withheld` reads, changes now.
+            if state.store.keep_published(keep.0) {
+                state.changed();
+            }
+            answer(id, session::Done::KeepPublished(()))
+        }
         Change::Release(release) => {
             let released = state.store.release(release.0);
             let mut fx = answer(id, session::Done::Release(()));

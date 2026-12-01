@@ -600,6 +600,20 @@ impl Notes {
         })
     }
 
+    /// `Fx::DropNotes`: the notes that name `key` go, the one on show and the ones waiting; when
+    /// the one on show goes the next waiting comes up at once. True when the note on show changed.
+    pub(crate) fn drop_naming(&mut self, names: impl Fn(&Note) -> bool, now_ms: u64) -> bool {
+        self.waiting.retain(|n| !names(n));
+        if self.up.as_ref().is_some_and(|up| names(&up.note)) {
+            self.up = None;
+            if let Some(next) = self.waiting.pop_front() {
+                self.raise(next, now_ms);
+            }
+            return true;
+        }
+        false
+    }
+
     /// At a lock and an end: no note outlives the scope (§7.2).
     pub(crate) fn drop_all(&mut self) {
         self.waiting.clear();

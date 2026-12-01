@@ -381,7 +381,8 @@ next frame. No model or state holds any of them (V3).
 - A hold that completes is the runtime's: when the pointer has been down on a hold control for its
   time, the runtime sends the control's press (04 V18).
 - Notes: the runtime keeps the queue of 04 §10. A note comes up when the one before it has been
-  up for `TOAST_SHOW_MS` by the runtime's clock, and the change draws a frame.
+  up for `TOAST_SHOW_MS` by the runtime's clock, and the change draws a frame. `Fx::DropNotes(key)`
+  withdraws the notes that name that key (04 §10), the next waiting coming up at once.
 - The motion store keeps a page's own region offset per page `Anchor` for the last 32 pages
   (04 K11). Held by a runtime test: after Back, the page lands where the person was.
 
@@ -401,6 +402,7 @@ The runtime takes a returned list with `Effects::into_list` (its only caller), w
 | `Then(m)` | pushed, to the same top state |
 | `Out(top)` | handled as §1.1 says |
 | `Note(n)` | kept in the note queue (04 §10) |
+| `DropNotes(key)` | the notes naming `key` leave the note queue, the one up and those waiting (04 §10) |
 | `View(order)` | kept until a frame draws its anchor (§2.5 step 5) |
 
 ### 3.1 Asks and their answers
@@ -996,6 +998,8 @@ impl<R: Root> Runtime<R> {
     /// The last frame's hit list: each press drawn with its message kind and layer. The tour
     /// root reads it to press by kind (`Pressed::kind`, 07 §5.2).
     pub fn hits(&self) -> &[Hit<R::Press>];
+    /// Whether a note is on show (04 §10), for a product's test to read.
+    pub fn note_shown(&self) -> bool;
     /// Turn the ink record on (04 V21). The tour root's, the leak crate's and test support's
     /// only (clippy `disallowed-methods`).
     pub fn record_ink(&mut self, on: bool);
