@@ -561,6 +561,7 @@ dependencies = [
  "faraday-secrets",
  "faraday-strings",
  "faraday-templates",
+ "faraday-testkit",
  "faraday-text",
  "faraday-vault",
 ]

@@ -23,6 +23,8 @@ pub enum Own {
     Together(usize),
     /// The stick of place `p` carries the key's public files.
     PublicAt(usize),
+    /// Vault `v` is an existing one, or a new one.
+    VaultExisting(usize),
     /// Continue on the Where card.
     Continue,
     /// The figure of slot `s` pressed: the next stick is for it, or its sheet opens.
@@ -74,6 +76,8 @@ pub enum Press {
     Together(usize),
     /// **Public files here** on place `p`.
     PublicAt(usize),
+    /// **An existing vault** or **A new vault** on vault `v`'s line.
+    VaultExisting(usize),
     /// The figure of slot `s`.
     Want(usize),
 }
@@ -88,6 +92,7 @@ impl core::convert::From<Press> for Own {
             Press::AlsoVault(p, v) => Own::AlsoVault(p, v),
             Press::Together(p) => Own::Together(p),
             Press::PublicAt(p) => Own::PublicAt(p),
+            Press::VaultExisting(v) => Own::VaultExisting(v),
             Press::Want(s) => Own::Want(s),
         }
     }

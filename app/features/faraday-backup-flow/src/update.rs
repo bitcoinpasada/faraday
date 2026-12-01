@@ -213,6 +213,7 @@ impl StepFlow for BackupFlow {
             | Own::AlsoVault(..)
             | Own::Together(_)
             | Own::PublicAt(_)
+            | Own::VaultExisting(_)
             | Own::Continue => Gated::PlanPress,
         };
         if edit::ignored_while_writing(self.live.writing.is_some(), gated) {
@@ -228,6 +229,10 @@ impl StepFlow for BackupFlow {
             Own::Together(p) => self.together(p).map(|()| Dropped::default()),
             Own::PublicAt(p) => {
                 self.public_at(p);
+                Ok(Dropped::default())
+            }
+            Own::VaultExisting(v) => {
+                self.toggle_existing(v);
                 Ok(Dropped::default())
             }
             Own::Continue => {

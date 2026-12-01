@@ -14,6 +14,7 @@ mod holds;
 mod kept;
 mod kind;
 mod live;
+mod lock_list;
 mod model;
 mod msg;
 mod plan;
@@ -29,6 +30,8 @@ mod wallet;
 mod flow_tests;
 #[cfg(test)]
 mod kept_tests;
+#[cfg(test)]
+mod lock_tests;
 #[cfg(test)]
 mod screen_tests;
 #[cfg(test)]

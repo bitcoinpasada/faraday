@@ -86,6 +86,7 @@ fn every_live_press_on_the_where_card_changes_the_plan() {
                 Press::Together(a) => format!("together{a}"),
                 Press::PublicAt(a) => format!("public{a}"),
                 Press::Want(a) => format!("want{a}"),
+                Press::VaultExisting(a) => format!("existing{a}"),
             };
             assert!(
                 f.plan != before,
@@ -264,4 +265,27 @@ fn the_cards_that_wait_for_another_feature_draw_continue_refused() {
         ));
         assert!(matches!(f.forward(&cx), Err(Refusal::Waiting)));
     }
+}
+
+/// Invariant: A vault of the plan with no file chosen draws the other choice, **An existing vault** or **A new vault**, and a press on it makes the vault the other and back; a vault with a file chosen or known draws no such press and takes none.
+/// Regression: The Where card could only make new vaults, so a key could never go into a vault that exists, or the choice could be flipped after the vault was found.
+/// Owner: app
+#[test]
+fn a_press_puts_a_vault_of_the_plan_into_an_existing_one_and_back() {
+    let v = TestView::device();
+    let cx = v.ctx();
+    let mut f = flow(Step::Where, 2);
+    assert!(own_presses(&f, &cx.view).contains(&Press::VaultExisting(0)));
+    let _ = f.own(Own::VaultExisting(0), &cx);
+    assert!(f.plan.vaults[0].existing);
+    let _ = f.own(Own::VaultExisting(0), &cx);
+    assert!(!f.plan.vaults[0].existing);
+    // A vault the plan lacks is left alone.
+    let _ = f.own(Own::VaultExisting(7), &cx);
+    assert_eq!(f.plan.vaults.len(), 1);
+    // A vault found has no choice left.
+    f.plan.vaults[0].salt = Some([1; 32]);
+    assert!(!own_presses(&f, &cx.view).contains(&Press::VaultExisting(0)));
+    let _ = f.own(Own::VaultExisting(0), &cx);
+    assert!(!f.plan.vaults[0].existing);
 }
