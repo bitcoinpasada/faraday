@@ -4,6 +4,8 @@
 //! the job's alone.
 
 use faraday_bip::bitcoin::bip32::{ChildNumber, DerivationPath};
+use faraday_bip::bitcoin::consensus::serialize;
+use faraday_bip::bitcoin::hashes::{Hash, sha256};
 use faraday_bip::bitcoin::{Address, CompressedPublicKey, NetworkKind};
 use faraday_bip::keys::{Fingerprint, Network, ScriptType};
 use faraday_bip::policy::{Template, WalletPolicy};
@@ -77,6 +79,19 @@ fn psbt_network(psbt: &Psbt, current: Network) -> Option<Network> {
         }
     }
     None
+}
+
+/// Costs a txid per input with a previous transaction. The SHA-256 of the unsigned transaction and
+/// the amount each input states, when every input states one the PSBT's own checks read (`main`'s
+/// `memory::stated`).
+pub(crate) fn stated(psbt: &Psbt) -> Option<([u8; 32], Vec<u64>)> {
+    let inner = psbt.inner();
+    let hash = sha256::Hash::hash(&serialize(&inner.unsigned_tx)).to_byte_array();
+    let amounts = faraday_psbt::verify::spent_outputs(inner)
+        .into_iter()
+        .map(|out| out.map(|o| o.value.to_sat()))
+        .collect::<Option<Vec<u64>>>()?;
+    Some((hash, amounts))
 }
 
 /// Costs a key derivation per key, and one more per path a wallet names under a held fingerprint
@@ -166,6 +181,13 @@ pub(crate) fn sign(
     // decided only as it signs (`main`'s `spend_opens_round`).
     if inspection.inputs.iter().any(|i| i.musig.is_some()) && !state.random.seeded() {
         return not_signed(id, SignRefusal::NoRandomness, round);
+    }
+    // The same transaction stating other amounts than when it was signed is refused, with no
+    // override, whatever the setting says (`main`'s `amounts_refused`).
+    if let Some((tx, amounts)) = stated(&psbt)
+        && cx.view.vaults.amounts().refused(&tx, &amounts).is_some()
+    {
+        return not_signed(id, SignRefusal::OtherAmounts, round);
     }
     let selection: Vec<Fingerprint> = inspection
         .participating_keys

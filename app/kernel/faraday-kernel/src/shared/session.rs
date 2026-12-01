@@ -202,6 +202,9 @@ pub enum SignRefusal {
     NoSigningKey,
     /// The PSBT has a MuSig2 input and the session is not seeded (`no_randomness`).
     NoRandomness,
+    /// The same transaction was signed before and now states other amounts for its inputs, with
+    /// no override (`sign_here_this_transaction`, `main`'s `amounts_refused`; 03 §7.4, §7.7).
+    OtherAmounts,
     /// `Network`; `SigningUnavailable` is the `fault`.
     Keys(Refusal),
     /// The signing's own refusal (`main`'s `sign_error_text`).
