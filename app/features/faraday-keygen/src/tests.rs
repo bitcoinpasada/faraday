@@ -736,3 +736,109 @@ fn choosing_a_way_on_source_moves_on_to_the_entries() {
     let _ = making(&mut kg, Making::Way(Way::Hex.index()));
     assert_eq!(kg.at, Step::Enter);
 }
+
+/// Fills the entries of `way` by `entry` (a key and the press it is taken as) typed in one flow and
+/// tapped in another, makes the words in both and compares the 12 words.
+fn same_words(way: Way, entry: impl Fn(usize) -> (Key, Making)) {
+    let v = view();
+    let mut typed = at_the_dice(way);
+    let mut tapped = at_the_dice(way);
+    let mut i = 0;
+    while typed.making.progress().0 < typed.making.progress().1 {
+        let (key, tap) = entry(i);
+        let _ = StepFlow::own(&mut typed, Own::Key(key), &v.ctx());
+        let _ = making(&mut tapped, tap);
+        i += 1;
+        assert!(i < 400, "the entries fill");
+    }
+    assert!(StepFlow::forward(&mut typed, &v.ctx()).is_ok());
+    assert!(StepFlow::forward(&mut tapped, &v.ctx()).is_ok());
+    for w in 0..12 {
+        assert!(typed.making.word(w).is_some());
+        assert_eq!(typed.making.word(w), tapped.making.word(w));
+    }
+}
+
+/// Invariant: A key made from hex digits, cards or dice read as flips, typed, has the words the same entries tapped make, so no typed key is taken as another entry than its pad's.
+/// Regression: A typed suit, a heads or tails or a hex digit was taken as a different entry from the one its pad sends, and the key made was not the one the person entered.
+/// Owner: app
+#[test]
+fn typed_entries_make_the_words_tapped_entries_make() {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    same_words(Way::Hex, |i| {
+        let d = (i * 7 + i / 3) % 16;
+        (Key::Char(HEX[d] as char), Making::Hex(HEX[d] as char))
+    });
+    same_words(Way::Cards, |j| {
+        // Every card once, in an order that uses every suit; a rank then its suit.
+        let c = (j / 2 * 7) % 52;
+        if j % 2 == 0 {
+            let r = c % 13;
+            (Key::Char(faraday_entropy::RANKS[r]), Making::Rank(r as u8))
+        } else {
+            let s = c / 13;
+            (Key::Char(['S', 'H', 'D', 'C'][s]), Making::Suit(s as u8))
+        }
+    });
+    same_words(Way::DiceFlips, |i| match i % 3 {
+        0 => (Key::Char('h'), Making::Flip(true)),
+        1 => (Key::Char('t'), Making::Flip(false)),
+        _ => {
+            let face = (i % 6) as u8 + 1;
+            (Key::Char((b'0' + face) as char), Making::DieFlip(face))
+        }
+    });
+}
+
+/// What the card's buttons offer as the flow's Next: the label of each button that sends Forward and whether it is live.
+fn next_buttons(kg: &KeyGen) -> Vec<(String, bool)> {
+    use faraday_organisms::Offered;
+    use faraday_organisms::content::Block;
+    use faraday_present::{FlowPress, ShowFlow};
+    view().showing(|view, show| {
+        let mut out = Vec::new();
+        for block in kg.card(view, show).0 {
+            if let Block::Buttons(buttons) = block {
+                for b in buttons {
+                    match b.offered {
+                        Offered::Yes(FlowPress::Forward) => {
+                            out.push((b.label.as_str().to_owned(), true))
+                        }
+                        Offered::Refused(FlowPress::Forward, _) => {
+                            out.push((b.label.as_str().to_owned(), false))
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        out
+    })
+}
+
+/// Invariant: Entries draws Make the words as Next, refused until the entries are in; Words draws I wrote them down; Quiz draws Done only once every word is answered or the quiz skipped, as `main`'s cards did.
+/// Regression: A card drew no Next, so a touch screen could not move on from Entries, Words or Quiz, or Done was offered with the quiz still open.
+/// Owner: app
+#[test]
+fn each_step_draws_the_next_main_drew() {
+    let v = view();
+    let kg = at_the_dice(Way::DiceHashed);
+    assert_eq!(next_buttons(&kg), [("Make the words".to_owned(), false)]);
+    let mut kg = entered(false);
+    assert_eq!(kg.at, Step::Key);
+    locked(&mut kg);
+    assert_eq!(kg.at, Step::Words);
+    assert_eq!(next_buttons(&kg), [("I wrote them down".to_owned(), true)]);
+    let draw = seen(StepFlow::forward(&mut kg, &v.ctx()).expect("Words"));
+    let msg = done(
+        draw.changes.into_iter().next().expect("Draw"),
+        Answer::Session(Done::Draw(Ok(Bytes::new(vec![9; 32])))),
+    );
+    let _ = StepFlow::own(&mut kg, flows_own(msg), &v.ctx());
+    assert_eq!(kg.at, Step::Quiz);
+    assert!(next_buttons(&kg).is_empty());
+    let _ = making(&mut kg, Making::Skip);
+    assert!(next_buttons(&kg).is_empty());
+    let _ = making(&mut kg, Making::Skip);
+    assert_eq!(next_buttons(&kg), [("Done".to_owned(), true)]);
+}
