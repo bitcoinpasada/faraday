@@ -8,7 +8,7 @@ use faraday_port::storage::{
 };
 use faraday_port::{Answer, Ask, Failure, Text};
 
-use crate::{Msg, Out, Press, Refusal, Said, State, Zeroing};
+use crate::{Msg, Out, Press, Refusal, Said, State, Why, Zeroing};
 
 type Reply = Box<dyn FnOnce(StorageAnswer) -> Msg>;
 
@@ -415,15 +415,15 @@ fn the_sheet_draws_a_hold_for_a_vault_and_a_tap_for_a_plain_file() {
     assert_eq!(drawn(&["notes.txt"]), (false, true));
 }
 
-/// The words a logged line is drawn with.
-fn worded(v: &TestView, said: &Said) -> String {
-    v.showing(|_, show| match said.words(show) {
+/// The words a line is drawn with.
+fn worded(v: &TestView, line: &impl Worded) -> String {
+    v.showing(|_, show| match line.words(show) {
         Line::Fixed(t) => t.to_string(),
         Line::Filled(t) => t.as_str().to_string(),
     })
 }
 
-/// Invariant: A file that failed to delete and a zeroing step that failed are logged with the kernel's words for the failure, in the sheet's own sentence.
+/// Invariant: A file that failed to delete and a zeroing step that failed are logged with the failure that caused them, and are drawn with the kernel's own words for that failure, different for each.
 /// Regression: A failed delete or zeroing step is logged with no reason, or with another failure's words.
 /// Owner: app
 #[test]
@@ -434,17 +434,25 @@ fn a_failed_delete_and_a_failed_step_say_why() {
     assert!(matches!(ask, StorageAsk::Wipe { .. }));
     let msg = reply(StorageAnswer::Wiped(Err(Failure::Gone)));
     let s = run(&mut state, &v, msg);
-    let [said] = logged(&s.outs)[..] else {
+    let [deleted] = logged(&s.outs)[..] else {
         panic!("one line logged");
     };
-    assert_eq!(worded(&v, said), "plain.bin not deleted: the stick is gone");
+    assert!(matches!(deleted, Said::NotDeleted(n, Failure::Gone) if n.as_str() == "plain.bin"));
+    let deleted_words = worded(&v, deleted);
+    assert!(deleted_words.contains(&worded(&v, &Failure::Gone)));
 
     let (mut state, reply) = whole_begun(&v, 1);
     let msg = reply(StorageAnswer::Zeroing(Err(Failure::ReadOnly)));
     let s = run(&mut state, &v, msg);
-    let [said] = logged(&s.outs)[..] else {
+    let [stopped] = logged(&s.outs)[..] else {
         panic!("one line logged");
     };
-    assert_eq!(worded(&v, said), "Stopped at 0%: the stick is read-only");
+    assert!(matches!(
+        stopped,
+        Said::StoppedBy(0, Why::Failed(Failure::ReadOnly))
+    ));
+    let stopped_words = worded(&v, stopped);
+    assert!(stopped_words.contains(&worded(&v, &Failure::ReadOnly)));
+    assert_ne!(worded(&v, &Failure::Gone), worded(&v, &Failure::ReadOnly));
     assert!(state.zeroing().is_none());
 }
