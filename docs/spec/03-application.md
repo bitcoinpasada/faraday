@@ -1476,7 +1476,7 @@ file); the retry rule above is the feature's.
 
 A transaction signed here is signed once with the amounts its inputs stated: a coordinator that
 shows one amount for an input to get a signature and another for the same transaction after it is
-the two-round attack (`main`'s `docs/WALLETS.md` §3.3). What Spend compares against is the signed
+the two-round attack (`main`'s `docs/WALLETS.md` §3.3). What `Sign` compares against is the signed
 amounts: the amounts each open vault holds in its signed-amount records (`main`'s `docs/VAULT.md`
 §7, record type 10, `faraday.signed.{tx}`), and the amounts noted here since, waiting for a seal.
 `{tx}` is the SHA-256 of the unsigned transaction.
@@ -1509,7 +1509,7 @@ shares its maps (`Arc`), as `nonces()` does.
 - Who sends `NoteAmounts`: Spend, after `Sign`'s answer, with the transaction's hash and the amounts
   its inputs stated.
 - Who refuses: the session, at `Sign`, reading `view.vaults.amounts().refused(..)`; it answers
-  `Refusal::OtherAmounts` (§7.4's Sign refusals), after `BackupFirst` and `NoRandomness` and before
+  `SignRefusal::OtherAmounts` (§7.4's Sign refusals), after `BackupFirst` and `NoRandomness` and before
   `NoSigningKey`, as on `main`. Spend sends no refusal of its own and sends `Sign` as before.
 
 There is no notice: a feature reads `amounts()` when it needs it.
