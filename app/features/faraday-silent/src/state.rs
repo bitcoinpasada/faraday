@@ -83,14 +83,15 @@ pub struct Silent {
     /// scan and spend points), kept whichever page is open and never lowered.
     #[lock(public)]
     pub(crate) handed_out: Vec<WalletPolicy>,
-    /// The raises a vault refused that were told, by vault and the record sent: told once, until
-    /// the count is raised in that record again.
+    /// The raises a vault refused that were told: by vault, the vault's version when told, whether
+    /// the refusal holds until the vault changes (read-only, no room) and the record sent. One that
+    /// holds is told once until the vault's version moves; another, until the count is raised again.
     #[lock(public)]
-    pub(crate) told: Vec<(VaultId, WalletPolicy)>,
-    /// The raise a vault could not take for want of memory or a seal that could not write: sent
-    /// again at the next press and storage event.
+    pub(crate) told: Vec<(VaultId, u64, bool, WalletPolicy)>,
+    /// The raises a vault could not take for want of memory or a seal that could not write, one
+    /// for each record at its highest count: each sent again at the next press and storage event.
     #[lock(public)]
-    pub(crate) pending: Option<WalletPolicy>,
+    pub(crate) pending: Vec<WalletPolicy>,
     /// The session wallet this is the page of, once there is one.
     #[lock(public)]
     pub(crate) wallet: Option<WalletId>,
@@ -119,7 +120,7 @@ impl Silent {
             label: 0,
             handed_out: Vec::new(),
             told: Vec::new(),
-            pending: None,
+            pending: Vec::new(),
             wallet: None,
             shown: None,
             adding: false,

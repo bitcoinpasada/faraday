@@ -857,8 +857,8 @@ fn answer_raise(
     fx.notes.len()
 }
 
-/// Invariant: A vault's refusal of the raised label count is told once, and told again only when the count is raised again.
-/// Regression: The answer to the raise was dropped, so a read-only vault gave its labels again after a restart with no word (`Own::Raised` did nothing).
+/// Invariant: A read-only vault's refusal of the raised label count is told once, however many labels are given after it.
+/// Regression: The answer to the raise was dropped, so a read-only vault gave its labels again after a restart with no word; then it was told at every new label.
 /// Owner: app
 #[test]
 fn a_refused_label_count_is_told_once() {
@@ -870,7 +870,7 @@ fn a_refused_label_count_is_told_once() {
     assert_eq!(answer_raise(&mut state, &view, &sent, why), 1);
     assert_eq!(answer_raise(&mut state, &view, &sent, why), 0);
     let next = raised_by(&mut state, &view, Press::LabelUp).remove(0);
-    assert_eq!(answer_raise(&mut state, &view, &next, why), 1);
+    assert_eq!(answer_raise(&mut state, &view, &next, why), 0);
 }
 
 /// Invariant: A raise a vault could not take for want of memory is sent again at the next press, and a retry that succeeds tells nothing and is not sent again.
@@ -892,5 +892,47 @@ fn a_raise_short_of_memory_is_sent_again_until_it_succeeds() {
         vec![sent.clone()]
     );
     assert_eq!(answer_raise(&mut state, &view, &sent, None), 0);
+    assert!(raised_by(&mut state, &view, Press::Record).is_empty());
+}
+
+/// Invariant: Each record's raise refused for want of memory waits and is sent again on its own, so two keys' labels are both saved once memory comes.
+/// Regression: One waiting raise was kept for all records, so an answer for the second key replaced or dropped the first's (one `pending` for every record).
+/// Owner: app
+#[test]
+fn raises_short_of_memory_wait_for_each_record() {
+    let mut seeds = test_seeds().into_iter();
+    let (store, id) = faraday_testkit::open_vault_of(Vec::new()).expect("a vault");
+    let view = TestView::device()
+        .with_key(seeds.next().expect("a seed"))
+        .with_key(seeds.next().expect("a seed"))
+        .with_vaults(Box::new(Shelf(store, id)));
+    let second = view
+        .ctx()
+        .view
+        .session
+        .keys()
+        .info(1)
+        .expect("a key")
+        .fingerprint;
+    let mut state = started(&view);
+    pick(&mut state, &view, Press::Key(first_fp(&view)));
+    let a = raised_by(&mut state, &view, Press::LabelUp).remove(0);
+    let short = Some((id, Unraised::Short(64)));
+    answer_raise(&mut state, &view, &a, short);
+    pick(&mut state, &view, Press::Key(second));
+    let sent = raised_by(&mut state, &view, Press::LabelUp);
+    assert_eq!(sent.len(), 2);
+    let b = sent
+        .iter()
+        .find(|p| **p != a)
+        .expect("the second key's")
+        .clone();
+    answer_raise(&mut state, &view, &b, short);
+    answer_raise(&mut state, &view, &a, short);
+    let again = raised_by(&mut state, &view, Press::Record);
+    assert_eq!(again.len(), 2);
+    assert!(again.contains(&a) && again.contains(&b));
+    answer_raise(&mut state, &view, &a, None);
+    answer_raise(&mut state, &view, &b, None);
     assert!(raised_by(&mut state, &view, Press::Record).is_empty());
 }

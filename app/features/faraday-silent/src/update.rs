@@ -199,17 +199,17 @@ impl Silent {
         record.max(live).max(self.shown().map_or(0, |s| s.handed))
     }
 
-    /// Sends again the raise a vault could not take for want of memory or a seal that could not
+    /// Sends again each raise a vault could not take for want of memory or a seal that could not
     /// write, as `main` did at every press and storage event.
     fn again(&self, fx: FlowFx<Silent>) -> FlowFx<Silent> {
-        match &self.pending {
-            Some(sent) => raise(fx, sent.clone()),
-            None => fx,
-        }
+        self.pending
+            .iter()
+            .fold(fx, |fx, sent| raise(fx, sent.clone()))
     }
 
-    /// The vault owner's answer to the count `sent`: each refusal is told once, until the count
-    /// is raised in that record again; one that memory or the seal caused is sent again.
+    /// The vault owner's answer to the count `sent`: each refusal is told once (a read-only or
+    /// full vault, until its version moves; another, until the count is raised in that record
+    /// again); one that memory or the seal caused is kept for its record and sent again.
     fn raised(
         &mut self,
         sent: WalletPolicy,
@@ -220,36 +220,56 @@ impl Silent {
             (Some(a), Some(b)) => same_record(a, b),
             _ => false,
         };
-        let newer = self.pending.as_ref().is_none_or(|p| {
-            !same(p, &sent) || p.silent().map(|w| w.labels) <= sent.silent().map(|w| w.labels)
-        });
+        let labels = |p: &WalletPolicy| p.silent().map(|w| w.labels);
         let refused = match done {
             Ok(()) => {
-                self.told.retain(|(_, t)| !same(t, &sent));
-                if newer {
-                    self.pending = None;
-                }
+                self.told.retain(|(_, _, _, t)| !same(t, &sent));
+                self.pending
+                    .retain(|p| !(same(p, &sent) && labels(p) <= labels(&sent)));
                 return FlowFx::<Silent>::none();
             }
             Err(LabelsRefusal::NoVault) => return FlowFx::<Silent>::none(),
             Err(LabelsRefusal::NotAll(refused)) => refused,
         };
-        if newer {
-            self.pending = refused
-                .iter()
-                .any(|r| matches!(r.why, Unraised::Short(_) | Unraised::Unwritable))
-                .then(|| sent.clone());
+        if refused
+            .iter()
+            .any(|r| matches!(r.why, Unraised::Short(_) | Unraised::Unwritable))
+        {
+            match self.pending.iter_mut().find(|p| same(p, &sent)) {
+                Some(p) if labels(p) < labels(&sent) => *p = sent.clone(),
+                Some(_) => {}
+                None => self.pending.push(sent.clone()),
+            }
+        } else {
+            self.pending
+                .retain(|p| !(same(p, &sent) && labels(p) <= labels(&sent)));
         }
         let store = view.vaults.open();
         let mut tell = Vec::new();
         for r in refused {
             // A vault being sealed is sent again when it changes: not told.
-            if r.why == Unraised::Sealing
-                || self.told.iter().any(|(v, t)| *v == r.vault && *t == sent)
-            {
+            if r.why == Unraised::Sealing {
                 continue;
             }
-            self.told.push((r.vault, sent.clone()));
+            let held = matches!(r.why, Unraised::ReadOnly | Unraised::NoRoom);
+            let version = store.version(r.vault);
+            let told = self.told.iter().position(|(v, n, h, t)| {
+                *v == r.vault
+                    && *h == held
+                    && if held {
+                        same(t, &sent) && *n == version
+                    } else {
+                        *t == sent
+                    }
+            });
+            if told.is_some() {
+                continue;
+            }
+            if held {
+                self.told
+                    .retain(|(v, _, h, t)| !(*v == r.vault && *h && same(t, &sent)));
+            }
+            self.told.push((r.vault, version, held, sent.clone()));
             let name = store
                 .records(r.vault)
                 .of(kind::SLOT_LABEL)
