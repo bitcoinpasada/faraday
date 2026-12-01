@@ -34,7 +34,7 @@ const DEPTH: u32 = 100;
 /// The seed, as the job reads it.
 enum Source {
     /// A store holding the one loaded key, as key 0.
-    Loaded(Keys),
+    Loaded(Box<Keys>),
     /// The check's key, read again from its words and passphrase.
     Words(SecretText, SecretText),
     /// The check's key, read again from its master seed.
@@ -74,7 +74,7 @@ fn run(work: Work, c: &Compute) -> Msg {
         text,
     } = work;
     let (keys, held) = match source {
-        Source::Loaded(keys) => (keys, false),
+        Source::Loaded(keys) => (*keys, false),
         Source::Words(words, passphrase) => {
             let mut keys = Keys::on(network);
             if let Err(e) = keys.check_read(c, words.as_str(), passphrase.as_str()) {
@@ -444,7 +444,7 @@ pub(crate) fn start(
             .store
             .place(key)
             .and_then(|i| state.store.keys().compare_view(Some(i)))
-            .map(Source::Loaded),
+            .map(|keys| Source::Loaded(Box::new(keys))),
         CompareSeed::Words { words, passphrase } => Some(Source::Words(
             words,
             passphrase.unwrap_or_else(SecretText::new),

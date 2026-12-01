@@ -3704,7 +3704,10 @@ fn a_checked_key_is_kept_by_add_key_with_what_it_was_read_from() {
     let again = keep(&mut state, 2);
     assert!(matches!(
         again.dones.as_slice(),
-        [(_, Done::Session(session::Done::AddKey(Err(Refusal::Duplicate(_)))))]
+        [(
+            _,
+            Done::Session(session::Done::AddKey(Err(Refusal::Duplicate(_))))
+        )]
     ));
     assert_eq!(state.store.keys().len(), 1);
 }
@@ -3812,17 +3815,15 @@ mod compare {
     }
 
     /// The answer of a compare: the job is worked and its message given back.
-    fn ask(
-        state: &mut State,
-        cx: &Ctx<'_>,
-        n: u32,
-        change: Change,
-    ) -> Result<Compared, Refusal> {
+    fn ask(state: &mut State, cx: &Ctx<'_>, n: u32, change: Change) -> Result<Compared, Refusal> {
         let mut fx = give(state, cx, n, change);
         if fx.jobs.is_empty() {
             return answer_of(fx);
         }
-        assert!(fx.dones.is_empty(), "nothing is answered before the job ends");
+        assert!(
+            fx.dones.is_empty(),
+            "nothing is answered before the job ends"
+        );
         let (_, msg) = work(fx.jobs.remove(0));
         answer_of(seen(Session::update(state, msg, cx)))
     }
@@ -3859,15 +3860,23 @@ mod compare {
             ))))
         );
         let found = run(3, &plain, CHANGE_0, "");
-        assert!(matches!(found, Ok(Compared::Matches(Some(t))) if t.as_str().starts_with("Change address 0")));
+        assert!(
+            matches!(found, Ok(Compared::Matches(Some(t))) if t.as_str().starts_with("Change address 0"))
+        );
         // Another origin, and the same key at another path.
         let other = origin_key(Fingerprint([1, 2, 3, 4]), &plain.xpub);
-        assert_eq!(run(4, &plain, &other, ""), Ok(Compared::Differs(None, false)));
+        assert_eq!(
+            run(4, &plain, &other, ""),
+            Ok(Compared::Differs(None, false))
+        );
         let elsewhere = format!("[{}/84h/0h/1h]{}", plain.fingerprint, plain.xpub);
         assert_eq!(
             run(5, &plain, &elsewhere, ""),
             Ok(Compared::Differs(
-                Some(Text::fill(EN.seed_check_other_path, &[&Text::of("m/84h/0h/1h")])),
+                Some(Text::fill(
+                    EN.seed_check_other_path,
+                    &[&Text::of("m/84h/0h/1h")]
+                )),
                 false
             ))
         );
@@ -3876,7 +3885,10 @@ mod compare {
         assert_eq!(run(6, &pass, &with, "TREZOR"), Ok(Compared::Matches(None)));
         assert_eq!(
             run(7, &pass, &own, "TREZOR"),
-            Ok(Compared::Differs(Some(Text::of(EN.seed_check_without_pass)), false))
+            Ok(Compared::Differs(
+                Some(Text::of(EN.seed_check_without_pass)),
+                false
+            ))
         );
     }
 
@@ -3892,11 +3904,21 @@ mod compare {
         let a = account(&cx, "");
         let own = origin_key(a.fingerprint, &a.xpub);
         assert_eq!(
-            ask(&mut state, &cx, 2, change(CompareSeed::Loaded(loaded), &a, &own)),
+            ask(
+                &mut state,
+                &cx,
+                2,
+                change(CompareSeed::Loaded(loaded), &a, &own)
+            ),
             Ok(Compared::Matches(None))
         );
         assert_eq!(
-            ask(&mut state, &cx, 3, change(CompareSeed::Loaded(loaded), &a, RECEIVE_0)),
+            ask(
+                &mut state,
+                &cx,
+                3,
+                change(CompareSeed::Loaded(loaded), &a, RECEIVE_0)
+            ),
             Ok(Compared::Matches(Some(Text::fill(
                 EN.seed_check_found_receive,
                 &[&Text::num(0), &Text::of("m/84h/0h/0h/0/0")]
@@ -3905,7 +3927,12 @@ mod compare {
         // A key not loaded is refused, with no job.
         let gone = faraday_kernel::KeyId::minted(99);
         assert!(matches!(
-            ask(&mut state, &cx, 4, change(CompareSeed::Loaded(gone), &a, &own)),
+            ask(
+                &mut state,
+                &cx,
+                4,
+                change(CompareSeed::Loaded(gone), &a, &own)
+            ),
             Err(Refusal::Words(_))
         ));
         // A master seed with no words: its own account.
@@ -3916,7 +3943,9 @@ mod compare {
             .map_err(|_| ())
             .expect("the check reads");
         let derivation = path();
-        let xpub = keys.check_xpub_at(cx.compute, &derivation).expect("an xpub");
+        let xpub = keys
+            .check_xpub_at(cx.compute, &derivation)
+            .expect("an xpub");
         let s = Account {
             fingerprint: facts.fingerprint,
             without: None,
@@ -4010,7 +4039,10 @@ mod compare {
         let own = origin_key(a.fingerprint, &a.xpub);
         let fx = give(&mut state, &cx, 1, change(words("TREZOR"), &a, &own));
         assert_eq!(fx.jobs.len(), 1);
-        assert!(state.store.keys().is_empty(), "the check's key is not the session's");
+        assert!(
+            state.store.keys().is_empty(),
+            "the check's key is not the session's"
+        );
         let fx = seen(Session::notice(&mut state, &Notice::LockStopped, &cx));
         assert!(matches!(
             fx.dones.as_slice(),
