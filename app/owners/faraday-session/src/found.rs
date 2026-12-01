@@ -6,13 +6,14 @@
 //! never while drawing, and the session owner wipes the result at a lock with the files.
 
 use faraday_bip::bitcoin::bip32::ChildNumber;
-use faraday_bip::keys::Fingerprint;
-use faraday_bip::policy::PolicyKey;
+use faraday_bip::keys::{Fingerprint, ScriptType};
+use faraday_bip::policy::{PolicyKey, Template, WalletPolicy, Wrapper};
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{
     FileKind, FileView, Found, FoundSeed, FoundWallet, FoundXpub, WalletView,
 };
 use faraday_keys::Keys;
+use faraday_strings::EN;
 use faraday_text::Text;
 
 use crate::wallets::same_wallet;
@@ -29,6 +30,7 @@ struct GivenWallet {
     name: Text,
     descriptor: Text,
     keys: Vec<Fingerprint>,
+    shape: Text,
     needed: usize,
 }
 
@@ -69,6 +71,29 @@ fn file_wallet_name(file: &str, text: &str) -> Text {
     Text::of(&faraday_intake::wallet::wallet_name(&one))
 }
 
+/// A wallet's shape as its card says it: "2 of 3 · native SegWit", "Single key · native SegWit".
+fn shape(policy: &WalletPolicy) -> Text {
+    let script = |t: ScriptType| match t {
+        ScriptType::Legacy => EN.wallet_legacy,
+        ScriptType::NestedSegwit => EN.wallet_nested_segwit,
+        ScriptType::NativeSegwit => EN.wallet_native_segwit,
+        ScriptType::Taproot => EN.wallet_taproot,
+    };
+    let n = |k: usize| Text::num(k as u64);
+    match (policy.template(), policy.quorum()) {
+        (Template::Single { script: t }, _) => Text::fill(EN.wallet_single_key, &[script(t)]),
+        (Template::Multi { wrapper, .. }, Some((m, k))) => {
+            let template = match wrapper {
+                Wrapper::Sh => EN.wallet_of_legacy_multisig,
+                Wrapper::ShWsh => EN.wallet_of_nested_segwit,
+                Wrapper::Wsh => EN.wallet_of_native_segwit,
+            };
+            Text::fill(template, &[&n(m), &n(k)])
+        }
+        _ => Text::fill(EN.wallet_keys_miniscript, &[&n(policy.keys().len())]),
+    }
+}
+
 /// Costs what `read_wallet` costs for a wallet file, a PBKDF2 and a master key for a words file
 /// (`fingerprint_of_words`), and base58 decodes for a key file. What the file gives, read once.
 pub(crate) fn read(c: &Compute, name: &str, bytes: &[u8], kind: FileKind) -> Gives {
@@ -84,6 +109,7 @@ pub(crate) fn read(c: &Compute, name: &str, bytes: &[u8], kind: FileKind) -> Giv
                     name: file_wallet_name(name, text),
                     descriptor: same_wallet(&policy),
                     keys: policy.keys().iter().filter_map(PolicyKey::fingerprint).collect(),
+                    shape: shape(&policy),
                     needed: policy.quorum().map_or(1, |(need, _)| need),
                 });
             Gives {
@@ -175,6 +201,7 @@ pub(crate) fn assemble(
                 descriptor: w.descriptor.clone(),
                 files: vec![view.id],
                 keys: w.keys.clone(),
+                shape: w.shape.clone(),
                 needed: w.needed,
                 seeds_here: 0,
                 loaded: loaded(&w.descriptor),
@@ -189,6 +216,7 @@ pub(crate) fn assemble(
                 descriptor,
                 files: Vec::new(),
                 keys: w.policy.keys().iter().filter_map(PolicyKey::fingerprint).collect(),
+                shape: shape(&w.policy),
                 needed: w.policy.quorum().map_or(1, |(need, _)| need),
                 seeds_here: 0,
                 loaded: Some(w.id),

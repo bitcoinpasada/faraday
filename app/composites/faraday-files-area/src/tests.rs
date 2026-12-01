@@ -600,6 +600,7 @@ fn a_wallet_file_is_loaded_only_while_its_wallet_is_not() {
             descriptor: faraday_text::Text::of("d"),
             files: vec![id],
             keys: Vec::new(),
+            shape: faraday_text::Text::of("Single key"),
             needed: 1,
             seeds_here: 0,
             loaded,
@@ -650,4 +651,115 @@ fn sign_this_message_is_offered_only_for_a_single_key_wallet_whose_key_is_free()
         .with_loaded_wallet(kits[1].clone());
     assert!(signs(&single), "a single-key wallet over a loaded key");
     assert!(!signs(&single.with_held_key()), "a key held for its backup");
+}
+
+/// A session that is the test view's own and says what the Inbox's files give together.
+struct Giving<'a> {
+    inner: &'a dyn session::Read,
+    found: session::Found,
+}
+
+impl session::Read for Giving<'_> {
+    fn keys(&self) -> &faraday_keys::Keys {
+        self.inner.keys()
+    }
+    fn key(&self, id: faraday_kernel::KeyId) -> Option<session::KeyView<'_>> {
+        self.inner.key(id)
+    }
+    fn wallets(&self) -> &[session::WalletView] {
+        self.inner.wallets()
+    }
+    fn wallet(&self, id: faraday_kernel::WalletId) -> Option<&session::WalletView> {
+        self.inner.wallet(id)
+    }
+    fn waiting(&self) -> &[session::WaitingItem] {
+        self.inner.waiting()
+    }
+    fn inbox(&self) -> &[session::FileView] {
+        self.inner.inbox()
+    }
+    fn outbox(&self) -> &[session::FileView] {
+        self.inner.outbox()
+    }
+    fn found(&self) -> &session::Found {
+        &self.found
+    }
+    fn seeded(&self) -> bool {
+        self.inner.seeded()
+    }
+    fn edits(&self) -> faraday_kernel::Edits {
+        self.inner.edits()
+    }
+}
+
+/// Invariant: The Files page lists, above the files, the wallets the Inbox describes that are not loaded, the seeds no wallet names and the account keys no wallet uses; a press on a row asks for Load the wallet or Make a wallet of the first file that gives it, and a row the page does not list is refused.
+/// Regression: Nothing the Inbox's files gave together was shown, so a wallet file, a words file or a key file in Files could only be opened one file at a time, and a loaded wallet was offered again.
+/// Owner: app
+#[test]
+fn the_inbox_panel_lists_what_the_files_give_and_a_press_asks_for_it() {
+    use faraday_bip::keys::Fingerprint;
+    use faraday_kernel::session::{Found, FoundSeed, FoundWallet, FoundXpub};
+    let view = TestView::device()
+        .with_inbox_file("w.txt", FileKind::Wallet)
+        .with_inbox_file("s.txt", FileKind::Words)
+        .with_inbox_file("k.txt", FileKind::Key)
+        .with_inbox_file("l.txt", FileKind::Wallet);
+    let [w, s, k, l] = {
+        let i = inbox(&view);
+        [i[0], i[1], i[2], i[3]]
+    };
+    let text = |t: &str| faraday_text::Text::of(t);
+    let wallet = |name, file, loaded| FoundWallet {
+        name: text(name),
+        descriptor: text(name),
+        files: vec![file],
+        keys: vec![Fingerprint([1, 2, 3, 4])],
+        shape: text("Single key"),
+        needed: 1,
+        seeds_here: 0,
+        loaded,
+    };
+    let found = Found {
+        wallets: vec![
+            wallet("Not loaded", w, None),
+            wallet("Loaded", l, Some(faraday_kernel::WalletId::minted(0))),
+        ],
+        seeds: vec![FoundSeed {
+            fingerprint: Fingerprint([9, 9, 9, 9]),
+            label: text("seed"),
+            files: vec![s],
+            loaded: false,
+        }],
+        xpubs: vec![FoundXpub {
+            key: text("[0a0b0c0d/84h/0h/0h]xpub"),
+            fingerprint: Fingerprint([10, 11, 12, 13]),
+            path: text("m/84h/0h/0h"),
+            files: vec![k],
+        }],
+        waiting: Vec::new(),
+    };
+    let giving = Giving {
+        inner: view.ctx().view.session,
+        found,
+    };
+    let mut cx = view.ctx();
+    cx.view.session = &giving;
+    let rows = crate::panel::rows(&cx.view);
+    let offers: Vec<Offer> = rows.iter().map(|r| r.offer).collect();
+    assert_eq!(
+        offers,
+        vec![Offer::LoadWallet(w), Offer::MakeWallet(s), Offer::UseKey(k)]
+    );
+    assert!(rows[0].line.as_str().starts_with("Single key"));
+    let mut state = Files::start(&mut Carried::empty(), &cx).0;
+    let ask = |state: &mut State, offer| {
+        let msg = Msg::Press(Press::Files(FilesPress::Found(offer)));
+        let refused = Files::refuses(state, &msg, &cx.view).is_some();
+        (refused, seen(Files::update(state, msg, &cx)))
+    };
+    let (refused, fx) = ask(&mut state, Offer::LoadWallet(w));
+    assert!(!refused);
+    assert_eq!(out_of(fx), vec![Offer::LoadWallet(w)]);
+    // The loaded wallet's file is no row, so its Load is refused.
+    assert!(ask(&mut state, Offer::LoadWallet(l)).0);
 }

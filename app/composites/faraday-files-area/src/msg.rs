@@ -90,4 +90,7 @@ pub enum FilesPress {
     DeleteHold,
     /// A per-kind line of the menu: another feature's page for the file.
     Offer(Offer),
+    /// A row of the Inbox panel (Load the wallet, Make a wallet): the same, for what the files
+    /// give together.
+    Found(Offer),
 }

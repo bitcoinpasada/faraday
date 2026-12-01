@@ -133,6 +133,11 @@ impl Feature for Files {
                     Some(id) => (!offered(view, id).contains(offer)).then_some(Refusal::Gone),
                     None => (crate::offers::share_files(view) == 0).then_some(Refusal::Gone),
                 },
+                // A row the panel does not draw is refused.
+                FilesPress::Found(offer) => (!crate::panel::rows(view)
+                    .iter()
+                    .any(|r| r.offer == *offer))
+                .then_some(Refusal::Gone),
                 FilesPress::DeleteHold => state
                     .menus
                     .deleting
@@ -211,7 +216,7 @@ fn file(state: &mut State, press: FilesPress, cx: &Ctx<'_>) -> Effects<Msg, Out>
             };
             return remove(id);
         }
-        FilesPress::Offer(offer) => {
+        FilesPress::Offer(offer) | FilesPress::Found(offer) => {
             menus.close();
             return Effects::none().out(Out::Open(offer));
         }

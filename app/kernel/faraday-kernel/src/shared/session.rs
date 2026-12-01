@@ -129,6 +129,8 @@ pub struct FoundWallet {
     pub files: Vec<FileId>,
     /// Its keys' fingerprints.
     pub keys: Vec<Fingerprint>,
+    /// Its shape in a few words: "Single key · native SegWit", "2 of 3 · native SegWit".
+    pub shape: Text,
     /// Signatures it needs, as the policy says (one when it has no quorum).
     pub needed: usize,
     /// Of its keys, how many a seed here or loaded gives.

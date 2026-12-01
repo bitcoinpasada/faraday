@@ -47,6 +47,8 @@ pub enum Offer {
     ShowQr(FileId),
     /// Back up the loaded wallet the file describes.
     BackUp(FileId),
+    /// Make a wallet of the seed the file makes (the Inbox panel's Make it a wallet).
+    MakeWallet(FileId),
 }
 
 impl Offer {
@@ -69,7 +71,8 @@ impl Offer {
             | Offer::ReadWallet(f)
             | Offer::AddToVault(f)
             | Offer::ShowQr(f)
-            | Offer::BackUp(f) => Some(f),
+            | Offer::BackUp(f)
+            | Offer::MakeWallet(f) => Some(f),
             Offer::RestoreShares => None,
         }
     }
@@ -95,6 +98,7 @@ pub(crate) fn label(offer: Offer, shares: usize) -> Text {
         Offer::AddToVault(_) => Text::of(EN.add_to_vault_button),
         Offer::ShowQr(_) => Text::of(EN.show_as_qr),
         Offer::BackUp(_) => Text::of(EN.backups_back_up),
+        Offer::MakeWallet(_) => Text::of(EN.inbox_panel_make_wallet),
     }
 }
 

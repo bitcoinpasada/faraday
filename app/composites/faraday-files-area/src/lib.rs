@@ -11,6 +11,7 @@ mod msg;
 mod names;
 mod offers;
 mod page;
+mod panel;
 mod present;
 mod rename;
 mod sheets;

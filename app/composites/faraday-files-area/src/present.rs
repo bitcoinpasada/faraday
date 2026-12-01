@@ -78,6 +78,25 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, _show: &Show<'s>)
     match page {
         Page::Files => {
             let mut sections = Vec::new();
+            let found = crate::panel::rows(view);
+            if !found.is_empty() {
+                sections.push(Section {
+                    label: Some(Shown::plain(EN.inbox_panel_found)),
+                    body: Section_::Tiles(
+                        found
+                            .into_iter()
+                            .map(|row| Face {
+                                mark: Mark::Beside(Icon::File.into()),
+                                name: Shown::made(row.name),
+                                line: Shown::made(row.line),
+                                warn: false,
+                                tags: Vec::new(),
+                                offered: gate(state, view, FilesPress::Found(row.offer)),
+                            })
+                            .collect(),
+                    ),
+                });
+            }
             let lists = [
                 (EN.medium_for_the_stick, view.session.outbox()),
                 (EN.medium_from_the_stick, view.session.inbox()),
