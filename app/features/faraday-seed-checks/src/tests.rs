@@ -4,15 +4,18 @@
 
 use faraday_app_test::{TestView, seen};
 use faraday_bip::keys::Network;
-use faraday_kernel::{AtLock, FactsChanged, Feature, Notice};
+use faraday_kernel::{
+    AtLock, Carried, Ending, FactsChanged, Feature, FlowMsg, FlowRefusal, Notice,
+};
 use faraday_pass_field as pass;
 use faraday_port::event::Key;
 use faraday_text::secret::SecretText;
 
 use crate::account::Account;
+use crate::flow::Flow;
 use crate::flow::{Problem, step};
 use crate::path::PathError;
-use crate::{Msg, Press, Refusal, SeedChecks, State};
+use crate::{Msg, Out, Own, Press, Refusal, SeedChecks, State, Step};
 
 /// BIP-84's published account 0 of the test seed: its zpub and the first receive and change
 /// addresses (`tools/vectors/addresses`).
@@ -22,29 +25,45 @@ const BIP84_CHANGE: &str = "bc1q8c6fshw2dlwun7ekn9qwf37cu2rn755upcp6el";
 const ABOUT: &str =
     "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 
+/// No flow yet: the feature as it starts.
+pub(crate) fn blank(v: &TestView) -> State {
+    <SeedChecks as Feature>::start(&mut Carried::empty(), &v.ctx()).0
+}
+
+/// The flow while one is begun.
+pub(crate) trait Begun {
+    fn flow(&self) -> Option<&Flow>;
+}
+
+impl Begun for State {
+    fn flow(&self) -> Option<&Flow> {
+        Some(self.inner()).filter(|f| f.begun)
+    }
+}
+
 fn send(state: &mut State, msg: Msg, v: &TestView) {
-    let _ = seen(SeedChecks::update(state, msg, &v.ctx()));
+    let _ = seen(<SeedChecks as Feature>::update(state, msg, &v.ctx()));
 }
 
 fn press(state: &mut State, p: Press, v: &TestView) {
-    send(state, Msg::Press(p), v);
+    send(state, Msg::Own(Own::Press(p)), v);
 }
 
 fn type_in(state: &mut State, text: &str, v: &TestView) {
     for c in text.chars() {
-        send(state, Msg::Key(Key::Char(c)), v);
+        send(state, Msg::Own(Own::Key(Key::Char(c))), v);
     }
 }
 
 /// A flow opened on the words of a file (the Passphrase card is open).
 fn opened(v: &TestView) -> State {
-    let mut s = State::new();
+    let mut s = blank(v);
     send(
         &mut s,
-        Msg::OpenFile {
+        Msg::Own(Own::OpenFile {
             words: Some(SecretText::of(ABOUT)),
             on_keys: false,
-        },
+        }),
         v,
     );
     s
@@ -134,37 +153,46 @@ fn a_stick_in_the_way_refuses_the_secret_entries() {
     let none = TestView::device();
     let stick = TestView::device().with_stick_attached();
     let mut s = opened(&none);
-    let file = Msg::OpenFile {
+    let file = Msg::Own(Own::OpenFile {
         words: None,
         on_keys: false,
-    };
-    assert!(SeedChecks::refuses(&s, &file, &none.ctx().view).is_none());
+    });
+    assert!(<SeedChecks as Feature>::refuses(&s, &file, &none.ctx().view).is_none());
     assert!(matches!(
-        SeedChecks::refuses(&s, &file, &stick.ctx().view),
-        Some(Refusal::Stick(_))
+        <SeedChecks as Feature>::refuses(&s, &file, &stick.ctx().view),
+        Some(FlowRefusal::Own(Refusal::Stick(_)))
     ));
-    let add = Msg::Press(Press::AddPass);
-    assert!(SeedChecks::refuses(&s, &add, &none.ctx().view).is_none());
+    let add = Msg::Own(Own::Press(Press::AddPass));
+    assert!(<SeedChecks as Feature>::refuses(&s, &add, &none.ctx().view).is_none());
     assert!(matches!(
-        SeedChecks::refuses(&s, &add, &stick.ctx().view),
-        Some(Refusal::Stick(_))
+        <SeedChecks as Feature>::refuses(&s, &add, &stick.ctx().view),
+        Some(FlowRefusal::Own(Refusal::Stick(_)))
     ));
-    let field = Msg::Press(Press::Pass(pass::Press::Box(pass::Which::First)));
+    let field = Msg::Own(Own::Press(Press::Pass(pass::Press::Box(
+        pass::Which::First,
+    ))));
     assert!(matches!(
-        SeedChecks::refuses(&s, &field, &stick.ctx().view),
-        Some(Refusal::Stick(_))
+        <SeedChecks as Feature>::refuses(&s, &field, &stick.ctx().view),
+        Some(FlowRefusal::Own(Refusal::Stick(_)))
     ));
     // A passphrase typed before the stick came is not used; none typed is no passphrase.
-    let use_pass = Msg::Press(Press::UsePass);
-    assert!(SeedChecks::refuses(&s, &use_pass, &stick.ctx().view).is_none());
+    let use_pass = Msg::Own(Own::Press(Press::UsePass));
+    assert!(<SeedChecks as Feature>::refuses(&s, &use_pass, &stick.ctx().view).is_none());
     press(&mut s, Press::AddPass, &none);
-    send(&mut s, Msg::Key(Key::Char('x')), &none);
+    send(&mut s, Msg::Own(Own::Key(Key::Char('x'))), &none);
     assert!(matches!(
-        SeedChecks::refuses(&s, &use_pass, &stick.ctx().view),
-        Some(Refusal::Stick(_))
+        <SeedChecks as Feature>::refuses(&s, &use_pass, &stick.ctx().view),
+        Some(FlowRefusal::Own(Refusal::Stick(_)))
     ));
-    assert!(SeedChecks::refuses(&s, &use_pass, &none.ctx().view).is_none());
-    assert!(SeedChecks::refuses(&s, &Msg::Press(Press::NoPass), &stick.ctx().view).is_none());
+    assert!(<SeedChecks as Feature>::refuses(&s, &use_pass, &none.ctx().view).is_none());
+    assert!(
+        <SeedChecks as Feature>::refuses(
+            &s,
+            &Msg::Own(Own::Press(Press::NoPass)),
+            &stick.ctx().view
+        )
+        .is_none()
+    );
 }
 
 /// Invariant: A stick arriving while the Passphrase card waits clears the words and the passphrase typed and returns to the Seed card.
@@ -176,9 +204,9 @@ fn a_stick_arriving_clears_the_words_and_passphrase() {
     let stick = TestView::device().with_stick_attached();
     let mut s = opened(&none);
     press(&mut s, Press::AddPass, &none);
-    send(&mut s, Msg::Key(Key::Char('x')), &none);
+    send(&mut s, Msg::Own(Own::Key(Key::Char('x'))), &none);
     assert!(s.holds().typed);
-    let _ = seen(SeedChecks::notice(
+    let _ = seen(<SeedChecks as Feature>::notice(
         &mut s,
         &Notice::Facts(FactsChanged::Sticks),
         &stick.ctx(),
@@ -195,24 +223,12 @@ fn a_lock_leaves_no_words_passphrase_or_key() {
     let v = TestView::device();
     let mut s = opened(&v);
     press(&mut s, Press::AddPass, &v);
-    send(&mut s, Msg::Key(Key::Char('x')), &v);
+    send(&mut s, Msg::Own(Own::Key(Key::Char('x'))), &v);
     assert!(s.holds().typed);
     s.at_lock();
     assert!(!s.holds().typed);
-    // The flow's own lock, as when it is held by a parent that keeps it.
-    let mut s = opened(&v);
-    press(&mut s, Press::AddPass, &v);
-    send(&mut s, Msg::Key(Key::Char('x')), &v);
-    let f = s.flow_mut().unwrap();
-    assert!(f.holds().typed);
-    AtLock::at_lock(f);
-    assert!(!f.holds().typed);
-
     let mut s = resulted(&v, Account::NativeSegwit);
     assert!(s.holds().kept);
-    let f = s.flow_mut().unwrap();
-    AtLock::at_lock(f);
-    assert!(!f.holds().kept);
     s.at_lock();
     assert!(!s.holds().kept && !s.holds().typed);
     // The flow is gone with its key: a press that would read it again does nothing.
@@ -228,13 +244,13 @@ fn a_lock_leaves_no_words_passphrase_or_key() {
 fn a_step_back_drops_the_later_cards_and_rereads_the_key() {
     let v = TestView::device();
     let mut s = resulted(&v, Account::NativeSegwit);
-    press(&mut s, Press::Step(step::ACCOUNT), &v);
+    send(&mut s, FlowMsg::Open(Step::Account), &v);
     assert_eq!(open(&s), step::ACCOUNT);
     assert!(s.flow().unwrap().made.is_none());
-    press(&mut s, Press::Step(step::RESULT), &v);
+    send(&mut s, FlowMsg::Open(Step::Result), &v);
     assert_eq!(open(&s), step::ACCOUNT, "the Result is not reached");
 
-    press(&mut s, Press::Step(step::PASSPHRASE), &v);
+    send(&mut s, FlowMsg::Open(Step::Passphrase), &v);
     assert_eq!(open(&s), step::PASSPHRASE);
     assert!(s.flow().unwrap().facts.is_none());
     assert!(s.holds().kept, "the key stays, to be read again");
@@ -242,16 +258,16 @@ fn a_step_back_drops_the_later_cards_and_rereads_the_key() {
     assert_eq!(open(&s), step::ACCOUNT);
     assert!(s.flow().unwrap().facts.is_some());
 
-    let mut fresh = State::new();
+    let mut fresh = blank(&v);
     send(
         &mut fresh,
-        Msg::Begin {
+        Msg::Own(Own::Begin {
             for_check: false,
             on_keys: false,
-        },
+        }),
         &v,
     );
-    press(&mut fresh, Press::Step(step::ACCOUNT), &v);
+    send(&mut fresh, FlowMsg::Open(Step::Account), &v);
     assert_eq!(
         open(&fresh),
         step::SEED,
@@ -313,12 +329,64 @@ fn leaving_the_page_drops_words_passphrase_and_key() {
     let v = TestView::device();
     let mut s = opened(&v);
     press(&mut s, Press::Type, &v);
-    send(&mut s, Msg::Key(Key::Char('a')), &v);
+    send(&mut s, Msg::Own(Own::Key(Key::Char('a'))), &v);
     assert!(s.holds().typed);
-    let _ = seen(SeedChecks::notice(&mut s, &Notice::Left, &v.ctx()));
+    let _ = seen(<SeedChecks as Feature>::notice(
+        &mut s,
+        &Notice::Left,
+        &v.ctx(),
+    ));
     assert!(s.flow().is_none() && !s.holds().typed);
     let mut s = resulted(&v, Account::NativeSegwit);
     assert!(s.holds().kept);
-    let _ = seen(SeedChecks::notice(&mut s, &Notice::Left, &v.ctx()));
+    let _ = seen(<SeedChecks as Feature>::notice(
+        &mut s,
+        &Notice::Left,
+        &v.ctx(),
+    ));
     assert!(s.flow().is_none() && !s.holds().kept);
+}
+
+/// Invariant: Cancel ends the flow at once and leaves nothing: the words typed, the passphrase and the key the check holds are gone and the page is left as cancelled.
+/// Regression: Cancel leaves the flow without clearing it, so the key of a check stays for the next person at the device.
+/// Owner: app
+#[test]
+fn cancel_leaves_no_words_passphrase_or_key() {
+    let v = TestView::device();
+    let mut s = resulted(&v, Account::NativeSegwit);
+    assert!(s.holds().kept);
+    let fx = seen(<SeedChecks as Feature>::update(
+        &mut s,
+        FlowMsg::Cancel,
+        &v.ctx(),
+    ));
+    assert!(matches!(
+        fx.outs.as_slice(),
+        [Out::Leave(Ending::Cancelled)]
+    ));
+    assert!(!s.holds().kept && !s.holds().typed);
+    assert!(s.flow().is_none());
+}
+
+/// Invariant: Back goes to the card before and drops the cards after it, and from the Seed card it leaves the flow.
+/// Regression: Back from the Result keeps the old Result, or from the Seed card does nothing, so a person is stuck on the first card.
+/// Owner: app
+#[test]
+fn back_goes_to_the_card_before_and_leaves_from_the_first() {
+    let v = TestView::device();
+    let mut s = resulted(&v, Account::NativeSegwit);
+    send(&mut s, FlowMsg::Back, &v);
+    assert_eq!(open(&s), step::ACCOUNT);
+    assert!(s.flow().unwrap().made.is_none());
+    send(&mut s, FlowMsg::Back, &v);
+    assert_eq!(open(&s), step::PASSPHRASE);
+    assert!(s.holds().kept, "the key stays, to be read again");
+    send(&mut s, FlowMsg::Back, &v);
+    assert_eq!(open(&s), step::SEED);
+    let fx = seen(<SeedChecks as Feature>::update(
+        &mut s,
+        FlowMsg::Back,
+        &v.ctx(),
+    ));
+    assert!(matches!(fx.outs.as_slice(), [Out::Leave(Ending::Left)]));
 }

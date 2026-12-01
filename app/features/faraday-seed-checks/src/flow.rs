@@ -6,7 +6,7 @@
 
 use faraday_bip::bip39::Language;
 use faraday_bip::keys::{Fingerprint, ScriptType};
-use faraday_kernel::{AtLock, Holds};
+use faraday_kernel::{AtLock, Holds, Public};
 use faraday_keys::Keys;
 use faraday_pass_field as pass;
 use faraday_text::Text;
@@ -24,6 +24,50 @@ pub mod step {
     pub const ACCOUNT: u8 = 2;
     pub const RESULT: u8 = 3;
     pub const COUNT: usize = 4;
+}
+
+/// The cards of the flow as the runner names them (03 §9): `step::` holds the same cards as
+/// numbers, which the flow keeps its open card in.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Step {
+    Seed,
+    Passphrase,
+    Account,
+    Result,
+}
+
+impl Step {
+    pub(crate) fn number(self) -> u8 {
+        match self {
+            Step::Seed => step::SEED,
+            Step::Passphrase => step::PASSPHRASE,
+            Step::Account => step::ACCOUNT,
+            Step::Result => step::RESULT,
+        }
+    }
+
+    pub(crate) fn of(k: u8) -> Step {
+        match k {
+            step::SEED => Step::Seed,
+            step::PASSPHRASE => Step::Passphrase,
+            step::ACCOUNT => Step::Account,
+            _ => Step::Result,
+        }
+    }
+}
+
+/// That a card has its answer: what it says is read from the flow when drawn, so no secret is
+/// held here.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Answer {
+    /// The words are taken, or the key is read.
+    Words,
+    /// The key is read, with or without a passphrase.
+    Key,
+    /// An account is chosen.
+    Account,
+    /// The Result is worked out.
+    Made,
 }
 
 /// What the Seed card read of the key held: public values.
@@ -50,6 +94,8 @@ pub enum Problem {
 
 /// One open flow.
 pub struct Flow {
+    /// A flow was begun and not yet ended: before that the page is not shown.
+    pub(crate) begun: bool,
     pub(crate) open: u8,
     /// The flow is Check a multisig setup's: only the Seed and Passphrase cards.
     pub(crate) for_check: bool,
@@ -85,6 +131,7 @@ pub struct Flow {
 impl Flow {
     pub(crate) fn new(keys: Keys, for_check: bool, on_keys: bool) -> Flow {
         Flow {
+            begun: true,
             open: step::SEED,
             for_check,
             ways: ways::State::new(on_keys),
@@ -106,6 +153,28 @@ impl Flow {
             made: None,
             plain: false,
             code: None,
+        }
+    }
+
+    /// No flow yet: the feature before its page is opened.
+    pub(crate) fn idle(keys: Keys) -> Flow {
+        Flow {
+            begun: false,
+            ..Flow::new(keys, false, false)
+        }
+    }
+
+    /// The flow ends: the words, the passphrase and the key go.
+    pub(crate) fn end(&mut self) {
+        AtLock::at_lock(self);
+    }
+
+    /// The cards the flow has, in order: Check a multisig setup's has the first two only.
+    pub(crate) fn last(&self) -> u8 {
+        if self.for_check {
+            step::PASSPHRASE
+        } else {
+            step::RESULT
         }
     }
 
@@ -166,5 +235,22 @@ impl AtLock for Flow {
         self.words.clear();
         AtLock::at_lock(&mut self.pass);
         AtLock::at_lock(&mut self.ways);
+        // The flow is over: no card of it stays.
+        self.begun = false;
+        self.open = step::SEED;
+        self.typing = false;
+        self.scanning = false;
+        self.typed = false;
+        self.adding = false;
+        self.problem = None;
+        self.facts = None;
+        self.path_open = false;
+        self.path.clear();
+        self.path_focus = false;
+        self.picked = None;
+        self.account = None;
+        self.made = None;
+        self.plain = false;
+        self.code = None;
     }
 }

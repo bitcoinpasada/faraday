@@ -167,10 +167,12 @@ fn seed(msg: faraday_seed_checks::Msg) -> Msg {
 }
 
 fn begin(for_check: bool) -> Msg {
-    seed(faraday_seed_checks::Msg::Begin {
-        for_check,
-        on_keys: false,
-    })
+    seed(faraday_seed_checks::Msg::Own(
+        faraday_seed_checks::Own::Begin {
+            for_check,
+            on_keys: false,
+        },
+    ))
 }
 
 /// A flow open, with Scan a SeedQR pressed and its ask passed up.
@@ -180,8 +182,8 @@ fn asked(view: &TestView) -> State {
     let _ = Checks::update(&mut state, begin(false), &cx);
     let fx = seen(Checks::update(
         &mut state,
-        seed(faraday_seed_checks::Msg::Press(
-            faraday_seed_checks::Press::Scan,
+        seed(faraday_seed_checks::Msg::Own(
+            faraday_seed_checks::Own::Press(faraday_seed_checks::Press::Scan),
         )),
         &cx,
     ));
@@ -232,8 +234,8 @@ fn a_scan_answer_comes_back_once() {
     // The answer was taken: another, after the key is dropped, is dropped.
     let _ = Checks::update(
         &mut state,
-        seed(faraday_seed_checks::Msg::Press(
-            faraday_seed_checks::Press::AnotherSeed,
+        seed(faraday_seed_checks::Msg::Own(
+            faraday_seed_checks::Own::Press(faraday_seed_checks::Press::AnotherSeed),
         )),
         &cx,
     );

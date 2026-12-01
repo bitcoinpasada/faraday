@@ -1,17 +1,19 @@
 use faraday_bip::keys::ScriptType;
-use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
     ButtonModel, FieldModel, Listed, Offered, QrModel, RowModel, Shown, Style, WordGridModel,
 };
 use faraday_pass_field as pass;
-use faraday_present::{Present, offer, pass_model};
+use faraday_present::{ChoiceLine, FlowPress, ShowFlow, pass_model};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
 use crate::account::{ACCOUNTS, coin};
-use crate::flow::{Flow, Problem, step};
-use crate::{ANCHORS, Model, Msg, Press, Refusal, SeedChecks, State};
+use crate::flow::{Flow, Problem, Step, step};
+use crate::{Own, Press, Refusal};
+
+type Pressing = FlowPress<Step, Press>;
 
 impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Line {
@@ -62,21 +64,25 @@ fn problem_text(p: &Problem, s: &'static Strings) -> Text {
     }
 }
 
-fn gate(state: &State, view: &View<'_>, press: Press) -> Offered<Press> {
-    offer::<Press, SeedChecks>(state, &Msg::Press(press.clone()), press, view)
+/// A press as the card offers it: refused where the one gate refuses it.
+fn gate(f: &Flow, view: &View<'_>, press: Press) -> Offered<Pressing> {
+    match StepFlow::refuses(f, &Own::from(press.clone()), view) {
+        None => Offered::Yes(FlowPress::Own(press)),
+        Some(why) => Offered::Refused(FlowPress::Own(press), faraday_present::refused(&why)),
+    }
 }
 
 fn button<'s>(
-    state: &State,
+    f: &Flow,
     view: &View<'_>,
     label: &'static str,
     style: Style,
     press: Press,
-) -> ButtonModel<'s, Press> {
+) -> ButtonModel<'s, Pressing> {
     ButtonModel {
         label: Shown::plain(label),
         style,
-        offered: gate(state, view, press),
+        offered: gate(f, view, press),
         chosen: false,
         icon: None,
     }
@@ -84,15 +90,15 @@ fn button<'s>(
 
 /// A button that stands for a choice: it reads as chosen where it is.
 fn choice<'s>(
-    state: &State,
+    f: &Flow,
     view: &View<'_>,
     label: &'static str,
     press: Press,
     chosen: bool,
-) -> ButtonModel<'s, Press> {
+) -> ButtonModel<'s, Pressing> {
     ButtonModel {
         chosen,
-        ..button(state, view, label, Style::Tonal, press)
+        ..button(f, view, label, Style::Tonal, press)
     }
 }
 
@@ -149,18 +155,13 @@ fn summary(f: &Flow, k: u8, s: &'static Strings) -> Text {
     }
 }
 
-fn seed_card<'s>(
-    state: &State,
-    f: &'s Flow,
-    view: &View<'_>,
-    s: &'static Strings,
-) -> Vec<Block<'s, Press>> {
+fn seed_card<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
     if f.typing {
-        return typing_blocks(state, f, view, s);
+        return typing_blocks(f, view, s);
     }
     vec![Block::Buttons(vec![
-        button(state, view, s.forms_bip_39_words, Style::Tonal, Press::Type),
-        button(state, view, s.seed_check_scan, Style::Tonal, Press::Scan),
+        button(f, view, s.forms_bip_39_words, Style::Tonal, Press::Type),
+        button(f, view, s.seed_check_scan, Style::Tonal, Press::Scan),
     ])]
 }
 
@@ -168,11 +169,10 @@ fn seed_card<'s>(
 /// word being typed, and what it can still become (a pill each on the word keyboard, a line on
 /// the computer's keys).
 fn typing_blocks<'s>(
-    state: &State,
     f: &'s Flow,
     view: &View<'_>,
     s: &'static Strings,
-) -> Vec<Block<'s, Press>> {
+) -> Vec<Block<'s, Pressing>> {
     let read = faraday_word_grid::Read::of(f.ways.grid());
     let language = read.language();
     let mut blocks = Vec::new();
@@ -185,7 +185,7 @@ fn typing_blocks<'s>(
             )),
             chosen: read.chosen() == usize::from(n),
             ..button(
-                state,
+                f,
                 view,
                 "",
                 Style::Tonal,
@@ -237,7 +237,7 @@ fn typing_blocks<'s>(
             .map(|(n, &w)| {
                 let label: &'static str = language.word(w);
                 button(
-                    state,
+                    f,
                     view,
                     label,
                     Style::Tonal,
@@ -259,7 +259,7 @@ fn typing_blocks<'s>(
         )))));
     }
     blocks.push(Block::Buttons(vec![button(
-        state,
+        f,
         view,
         s.seed_check_continue,
         Style::Filled,
@@ -269,38 +269,37 @@ fn typing_blocks<'s>(
 }
 
 fn passphrase_card<'s>(
-    state: &State,
     f: &'s Flow,
     view: &View<'_>,
     s: &'static Strings,
-) -> Vec<Block<'s, Press>> {
+) -> Vec<Block<'s, Pressing>> {
     if f.facts.is_some() {
         // Check a multisig setup's flow ends here: the key is read.
         return vec![
             Block::Heading(Shown::made(summary(f, step::PASSPHRASE, s))),
             Block::Buttons(vec![
                 button(
-                    state,
+                    f,
                     view,
                     s.seed_check_another_seed,
                     Style::Tonal,
                     Press::AnotherSeed,
                 ),
-                button(state, view, s.seed_check_done, Style::Filled, Press::Done),
+                button(f, view, s.seed_check_done, Style::Filled, Press::Done),
             ]),
         ];
     }
     if !f.adding {
         return vec![Block::Buttons(vec![
             button(
-                state,
+                f,
                 view,
                 s.seed_check_no_passphrase,
                 Style::Tonal,
                 Press::NoPass,
             ),
             button(
-                state,
+                f,
                 view,
                 s.seed_check_add_passphrase,
                 Style::Tonal,
@@ -311,14 +310,14 @@ fn passphrase_card<'s>(
     let typing = view.facts.may_load_keys();
     let mut blocks = vec![Block::Pass(pass_model(
         f.pass.read(pass::Which::First, typing, view.mode.practice),
-        Press::Pass,
+        |p| FlowPress::Own(Press::Pass(p)),
     ))];
     blocks.push(Block::Pass(pass_model(
         f.pass.read(pass::Which::Again, typing, view.mode.practice),
-        Press::Pass,
+        |p| FlowPress::Own(Press::Pass(p)),
     )));
     blocks.push(Block::Buttons(vec![button(
-        state,
+        f,
         view,
         s.seed_check_use_passphrase,
         Style::Filled,
@@ -327,12 +326,7 @@ fn passphrase_card<'s>(
     blocks
 }
 
-fn account_card<'s>(
-    state: &State,
-    f: &'s Flow,
-    view: &View<'_>,
-    s: &'static Strings,
-) -> Vec<Block<'s, Press>> {
+fn account_card<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
     let net = view.mode.network;
     let rows = ACCOUNTS
         .iter()
@@ -344,7 +338,7 @@ fn account_card<'s>(
                 a.starts(net).as_str()
             ))),
             trailing: None,
-            offered: gate(state, view, Press::Pick(*a)),
+            offered: gate(f, view, Press::Pick(*a)),
             chosen: f.account == Some(*a),
             whole: false,
             chevron: false,
@@ -353,7 +347,7 @@ fn account_card<'s>(
     let mut blocks = vec![Block::Rows(rows)];
     if !f.path_open {
         blocks.push(Block::Buttons(vec![button(
-            state,
+            f,
             view,
             s.seed_check_other_account,
             Style::Tonal,
@@ -367,7 +361,7 @@ fn account_card<'s>(
         text: Shown::plain(&f.path),
         focused: f.path_focus,
         error: None,
-        offered: gate(state, view, Press::PathField),
+        offered: gate(f, view, Press::PathField),
     }));
     blocks.push(Block::Buttons(
         ScriptType::ALL
@@ -375,7 +369,7 @@ fn account_card<'s>(
             .enumerate()
             .map(|(i, t)| {
                 choice(
-                    state,
+                    f,
                     view,
                     script_name(*t),
                     Press::Script(i as u8),
@@ -385,7 +379,7 @@ fn account_card<'s>(
             .collect(),
     ));
     blocks.push(Block::Buttons(vec![button(
-        state,
+        f,
         view,
         s.seed_check_use_path,
         Style::Filled,
@@ -394,12 +388,7 @@ fn account_card<'s>(
     blocks
 }
 
-fn result_card<'s>(
-    state: &State,
-    f: &'s Flow,
-    view: &View<'_>,
-    s: &'static Strings,
-) -> Vec<Block<'s, Press>> {
+fn result_card<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
     let Some(m) = &f.made else {
         return Vec::new();
     };
@@ -430,7 +419,7 @@ fn result_card<'s>(
                 text.get(..4).unwrap_or(text.as_str())
             ))),
             style: Style::Tonal,
-            offered: gate(state, view, press),
+            offered: gate(f, view, press),
             chosen,
             icon: None,
         };
@@ -452,7 +441,7 @@ fn result_card<'s>(
         blocks.push(fact(s.seed_check_change_address, Shown::plain(c), true));
     }
     let mut codes = vec![choice(
-        state,
+        f,
         view,
         s.seed_check_xpub_code,
         Press::Qr(0),
@@ -460,7 +449,7 @@ fn result_card<'s>(
     )];
     if m.receive.is_some() {
         codes.push(choice(
-            state,
+            f,
             view,
             s.seed_check_receive_code,
             Press::Qr(1),
@@ -480,87 +469,57 @@ fn result_card<'s>(
     }
     blocks.push(Block::Buttons(vec![
         button(
-            state,
+            f,
             view,
             s.seed_check_another_account,
             Style::Tonal,
             Press::Another,
         ),
         button(
-            state,
+            f,
             view,
             s.seed_check_another_seed,
             Style::Tonal,
             Press::AnotherSeed,
         ),
-        button(state, view, s.seed_check_done, Style::Filled, Press::Done),
+        button(f, view, s.seed_check_done, Style::Filled, Press::Done),
     ]));
     blocks
 }
 
-impl Present for SeedChecks {
-    type Model<'s> = Model<'s>;
+impl ShowFlow for Flow {
+    type Press = Press;
 
-    fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
+    fn title(&self, step: Step, show: &Show<'_>) -> Line {
+        Line::Fixed(card_title(step.number(), show.strings()))
+    }
+
+    fn choice(&self, a: &crate::Answer, show: &Show<'_>) -> ChoiceLine {
+        let k = match a {
+            crate::Answer::Words => step::SEED,
+            crate::Answer::Key => step::PASSPHRASE,
+            crate::Answer::Account => step::ACCOUNT,
+            crate::Answer::Made => step::RESULT,
+        };
+        ChoiceLine(Line::Filled(summary(self, k, show.strings())))
+    }
+
+    /// The open card, then the line of what the last press refused.
+    fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, Pressing> {
         let s = show.strings();
-        let Some(f) = state.flow() else {
-            return Model {
-                content: Content(Vec::new()),
-                scroll: ANCHORS[0],
-            };
-        };
-        let (scroll, title) = if f.for_check {
-            (ANCHORS[1], s.mscheck_check_seed)
-        } else {
-            (ANCHORS[0], s.seed_check_title)
-        };
-        // Check a multisig setup's flow has the Seed and Passphrase cards only.
-        let last = if f.for_check {
-            step::PASSPHRASE
-        } else {
-            step::RESULT
-        };
-        let open = f.open.min(last);
-        let mut blocks = vec![Block::Heading(Shown::plain(title))];
-        for k in step::SEED..=last {
-            if k == open {
-                blocks.push(Block::Heading(Shown::plain(card_title(k, s))));
-                blocks.extend(match k {
-                    step::SEED => seed_card(state, f, view, s),
-                    step::PASSPHRASE => passphrase_card(state, f, view, s),
-                    step::ACCOUNT => account_card(state, f, view, s),
-                    _ => result_card(state, f, view, s),
-                });
-            } else if f.answered(k) {
-                let press = if k < open {
-                    Press::Step(k)
-                } else {
-                    Press::Show(k)
-                };
-                blocks.push(Block::Rows(vec![RowModel {
-                    headline: Shown::plain(card_title(k, s)),
-                    supporting: Shown::made(summary(f, k, s)),
-                    trailing: None,
-                    offered: gate(state, view, press),
-                    chosen: false,
-                    whole: false,
-                    chevron: true,
-                }]));
-            }
+        if !self.begun {
+            return Content(Vec::new());
         }
-        if let Some(p) = &f.problem {
+        let f = self;
+        let mut blocks = match self.open.min(self.last()) {
+            step::SEED => seed_card(f, view, s),
+            step::PASSPHRASE => passphrase_card(f, view, s),
+            step::ACCOUNT => account_card(f, view, s),
+            _ => result_card(f, view, s),
+        };
+        if let Some(p) = &self.problem {
             blocks.push(Block::Heading(Shown::made(problem_text(p, s))));
         }
-        blocks.push(Block::Buttons(vec![button(
-            state,
-            view,
-            s.seed_check_cancel,
-            Style::Text,
-            Press::Cancel,
-        )]));
-        Model {
-            content: Content(blocks),
-            scroll,
-        }
+        Content(blocks)
     }
 }

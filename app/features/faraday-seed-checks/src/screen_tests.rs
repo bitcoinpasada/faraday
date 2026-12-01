@@ -6,12 +6,14 @@ use faraday_kernel::{Feature, ScanFor, route};
 use faraday_organisms::content::Block;
 use faraday_organisms::{Offered, WordGridModel};
 use faraday_port::event::Key;
-use faraday_present::Present;
+use faraday_present::ShowFlow;
 use faraday_strings::EN;
 use faraday_text::secret::SecretText;
 
 use crate::flow::step;
-use crate::{Msg, Out, Press, SeedChecks, State};
+use crate::tests::{Begun, blank};
+use crate::{Msg, Out, Own, SeedChecks, State, Step};
+use faraday_present::PressOf;
 
 const ABOUT: &str =
     "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
@@ -21,7 +23,7 @@ const BIP84_RECEIVE: &str = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu";
 /// What the screen draws that a person presses (label, what a press offers) or reads (label and
 /// value).
 struct Drawn {
-    controls: Vec<(String, Offered<Press>)>,
+    controls: Vec<(String, Offered<PressOf<SeedChecks>>)>,
     facts: Vec<(String, String)>,
     /// The words in the grid's cells, in place order, and the headings drawn.
     cells: Vec<(String, String)>,
@@ -32,7 +34,7 @@ struct Drawn {
 
 fn drawn(state: &State, view: &TestView) -> Drawn {
     view.showing(|view, show| {
-        let model = <SeedChecks as Present>::present(state, view, show);
+        let card = ShowFlow::card(state.inner(), view, show);
         let mut d = Drawn {
             controls: Vec::new(),
             facts: Vec::new(),
@@ -40,7 +42,7 @@ fn drawn(state: &State, view: &TestView) -> Drawn {
             headings: Vec::new(),
             codes: Vec::new(),
         };
-        for b in &model.content.0 {
+        for b in &card.0 {
             match b {
                 Block::Buttons(items) => d.controls.extend(
                     items
@@ -84,24 +86,35 @@ fn tap(state: &mut State, view: &TestView, label: &str) -> bool {
     }
 }
 
+/// A row of Your choices, which the step-flow template draws for each card and offers where the
+/// one gate lets it: pressed here as the message it sends.
+fn choose(state: &mut State, view: &TestView, step: Step) -> bool {
+    let msg = Msg::Open(step);
+    if <SeedChecks as Feature>::refuses(state, &msg, &view.ctx().view).is_some() {
+        return false;
+    }
+    let _ = seen(<SeedChecks as Feature>::update(state, msg, &view.ctx()));
+    true
+}
+
 fn type_in(state: &mut State, text: &str, view: &TestView) {
     for c in text.chars() {
-        let _ = seen(SeedChecks::update(
+        let _ = seen(<SeedChecks as Feature>::update(
             state,
-            Msg::Key(Key::Char(c)),
+            Msg::Own(Own::Key(Key::Char(c))),
             &view.ctx(),
         ));
     }
 }
 
 fn begun(view: &TestView, for_check: bool) -> State {
-    let mut s = State::new();
-    let _ = seen(SeedChecks::update(
+    let mut s = blank(view);
+    let _ = seen(<SeedChecks as Feature>::update(
         &mut s,
-        Msg::Begin {
+        Msg::Own(Own::Begin {
             for_check,
             on_keys: false,
-        },
+        }),
         &view.ctx(),
     ));
     s
@@ -140,19 +153,19 @@ fn the_flow_is_worked_from_what_each_card_draws() {
 #[test]
 fn an_answered_header_goes_back_and_drops_the_result() {
     let view = TestView::device();
-    let mut s = State::new();
-    let _ = seen(SeedChecks::update(
+    let mut s = blank(&view);
+    let _ = seen(<SeedChecks as Feature>::update(
         &mut s,
-        Msg::OpenFile {
+        Msg::Own(Own::OpenFile {
             words: Some(SecretText::of(ABOUT)),
             on_keys: false,
-        },
+        }),
         &view.ctx(),
     ));
     assert!(tap(&mut s, &view, EN.seed_check_no_passphrase));
     assert!(tap(&mut s, &view, EN.explore_native_segwit));
     assert!(fact(&drawn(&s, &view), EN.seed_check_xpub).is_some());
-    assert!(tap(&mut s, &view, EN.seed_check_card_account));
+    assert!(choose(&mut s, &view, Step::Account));
     let d = drawn(&s, &view);
     assert!(fact(&d, EN.seed_check_xpub).is_none());
     assert!(d.controls.iter().any(|(l, _)| l == EN.explore_taproot));
@@ -166,13 +179,13 @@ fn an_answered_header_goes_back_and_drops_the_result() {
 fn a_stick_dims_the_passphrase_button() {
     let none = TestView::device();
     let stick = TestView::device().with_stick_attached();
-    let mut s = State::new();
-    let _ = seen(SeedChecks::update(
+    let mut s = blank(&none);
+    let _ = seen(<SeedChecks as Feature>::update(
         &mut s,
-        Msg::OpenFile {
+        Msg::Own(Own::OpenFile {
             words: Some(SecretText::of(ABOUT)),
             on_keys: false,
-        },
+        }),
         &none.ctx(),
     ));
     let d = drawn(&s, &stick);
@@ -218,12 +231,18 @@ fn the_multisig_pages_flow_ends_at_its_passphrase_card() {
 fn a_scan_answer_is_read_once_and_only_when_asked() {
     let view = TestView::device();
     let mut s = begun(&view, false);
-    let words = || Msg::Scanned {
-        words: SecretText::of(ABOUT),
-        passphrase: SecretText::new(),
+    let words = || {
+        Msg::Own(Own::Scanned {
+            words: SecretText::of(ABOUT),
+            passphrase: SecretText::new(),
+        })
     };
     // No ask waiting: dropped.
-    let _ = seen(SeedChecks::update(&mut s, words(), &view.ctx()));
+    let _ = seen(<SeedChecks as Feature>::update(
+        &mut s,
+        words(),
+        &view.ctx(),
+    ));
     assert_eq!(s.flow().map(|f| f.open), Some(step::SEED));
     assert!(s.flow().is_some_and(|f| f.facts.is_none()));
     // Asked from the Seed card.
@@ -236,13 +255,25 @@ fn a_scan_answer_is_read_once_and_only_when_asked() {
     let Some(Offered::Yes(p)) = found else {
         panic!("no Scan on the Seed card");
     };
-    let fx = seen(SeedChecks::update(&mut s, Msg::from(p), &view.ctx()));
+    let fx = seen(<SeedChecks as Feature>::update(
+        &mut s,
+        Msg::from(p),
+        &view.ctx(),
+    ));
     assert!(matches!(fx.outs.as_slice(), [Out::Scan(ScanFor::Key)]));
-    let _ = seen(SeedChecks::update(&mut s, words(), &view.ctx()));
+    let _ = seen(<SeedChecks as Feature>::update(
+        &mut s,
+        words(),
+        &view.ctx(),
+    ));
     assert_eq!(s.flow().map(|f| f.open), Some(step::ACCOUNT));
     // The answer was taken: a second one, after Another seed, is dropped.
-    assert!(tap(&mut s, &view, EN.seed_check_card_seed));
-    let _ = seen(SeedChecks::update(&mut s, words(), &view.ctx()));
+    assert!(choose(&mut s, &view, Step::Seed));
+    let _ = seen(<SeedChecks as Feature>::update(
+        &mut s,
+        words(),
+        &view.ctx(),
+    ));
     assert!(s.flow().is_some_and(|f| f.facts.is_none()));
 }
 
@@ -270,13 +301,13 @@ fn a_word_typed_lands_in_its_cell() {
 #[test]
 fn a_candidate_chosen_lands_in_its_cell() {
     let view = TestView::device();
-    let mut s = State::new();
-    let _ = seen(SeedChecks::update(
+    let mut s = blank(&view);
+    let _ = seen(<SeedChecks as Feature>::update(
         &mut s,
-        Msg::Begin {
+        Msg::Own(Own::Begin {
             for_check: false,
             on_keys: true,
-        },
+        }),
         &view.ctx(),
     ));
     assert!(tap(&mut s, &view, EN.forms_bip_39_words));

@@ -1,6 +1,6 @@
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{
-    Carried, Ctx, Effects, Ending, Feature, Message, Notice, Public, Route, Tool, View, route,
+    Carried, Ctx, Effects, Feature, Message, Notice, Public, Route, Tool, View, route,
 };
 use faraday_text::secret::SecretText;
 
@@ -31,7 +31,7 @@ fn seed_out(out: faraday_seed_checks::Out) -> Route<Msg, Out> {
             faraday_seed_checks::Page::MultisigCheck => Page::MultisigCheck,
         })),
         S::Scan(scan) => Route::To(Msg::SeedAsked(scan)),
-        S::Leave => Route::Up(Out::Leave(Ending::Left)),
+        S::Leave(ending) => Route::Up(Out::Leave(ending)),
     }
 }
 
@@ -60,10 +60,12 @@ impl Feature for Checks {
                 if built::SEED_CHECKS && core::mem::take(&mut state.seed_scan) {
                     Self::update(
                         state,
-                        Msg::SeedChecks(faraday_seed_checks::Msg::Scanned {
-                            words: text,
-                            passphrase: SecretText::new(),
-                        }),
+                        Msg::SeedChecks(faraday_seed_checks::Msg::Own(
+                            faraday_seed_checks::Own::Scanned {
+                                words: text,
+                                passphrase: SecretText::new(),
+                            },
+                        )),
                         cx,
                     )
                 } else {

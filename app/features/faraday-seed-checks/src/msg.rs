@@ -1,15 +1,20 @@
-use faraday_kernel::{Message, ScanFor};
+use faraday_kernel::{Ending, FlowMsg, Message, ScanFor};
 use faraday_pass_field as pass;
 use faraday_port::event::Key;
 use faraday_present::Pressed;
 use faraday_text::secret::SecretText;
 use faraday_ways_in as ways;
 
-use crate::Page;
 use crate::account::Account;
+use crate::{Page, Step};
 
+/// What the feature's `update` takes: the runner's messages and the flow's own.
+pub type Msg = FlowMsg<Step, Own>;
+
+/// The flow's own messages: presses on a card, typed keys, and how the flow is opened and
+/// answered.
 #[derive(Message)]
-pub enum Msg {
+pub enum Own {
     Press(Press),
     /// A key typed: a word, a passphrase or the path. A secret, so withheld.
     #[withheld]
@@ -34,9 +39,9 @@ pub enum Msg {
     },
 }
 
-impl From<Press> for Msg {
-    fn from(press: Press) -> Msg {
-        Msg::Press(press)
+impl From<Press> for Own {
+    fn from(press: Press) -> Own {
+        Own::Press(press)
     }
 }
 
@@ -47,8 +52,14 @@ pub enum Out {
     Open(Page),
     /// Ask for a scan.
     Scan(ScanFor),
-    /// Done, Cancel: the flow is over and its page is left.
-    Leave,
+    /// The flow is over (Done, Cancel or Back from the Seed card) and its page is left.
+    Leave(Ending),
+}
+
+impl From<Ending> for Out {
+    fn from(ending: Ending) -> Out {
+        Out::Leave(ending)
+    }
 }
 
 /// What a press on this feature's page sends.
@@ -90,12 +101,6 @@ pub enum Press {
     Another,
     /// Result card: another seed.
     AnotherSeed,
-    /// A card's header: go back to it, dropping the later cards.
-    Step(u8),
-    /// A card's header: open it.
-    Show(u8),
     /// Done.
     Done,
-    /// Cancel.
-    Cancel,
 }

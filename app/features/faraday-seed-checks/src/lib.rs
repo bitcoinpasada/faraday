@@ -14,10 +14,8 @@ mod made;
 mod model;
 mod msg;
 mod multisig_check;
-mod page;
 mod path;
 mod present;
-mod state;
 mod update;
 
 use faraday_kernel::{CarryName, JobKind, Public};
@@ -27,15 +25,18 @@ pub use account::{ACCOUNTS, Account, coin};
 pub use copy_check::{
     MISSES, Numbers, PIN_MAX, Typed, WordCheck, copy_indices, copy_key, pin_on, seedqr_side,
 };
-pub use flow::Flow;
+pub use flow::{Answer, Flow, Step};
 pub use made::Made;
 pub use model::Model;
-pub use msg::{Msg, Out, Press};
-pub use state::State;
+pub use msg::{Msg, Out, Own, Press};
 pub use update::Refusal;
 
-/// The feature: `Feature`, `Present` and `faraday_present::Page`.
-pub struct SeedChecks;
+/// The feature: one step flow (03 §9), so `Feature`, `Present` and `faraday_present::Page` come
+/// from the runner and `ShowFlow`.
+pub type SeedChecks = Flow;
+
+/// The feature's state: the runner's, holding the flow.
+pub type State = faraday_kernel::Flow<SeedChecks>;
 
 /// Its screens (06 §4.2).
 #[derive(Public, Copy, PartialEq, Eq)]

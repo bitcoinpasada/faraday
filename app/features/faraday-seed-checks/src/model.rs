@@ -1,11 +1,7 @@
-use faraday_organisms::content::Content;
-use faraday_port::values::Anchor;
+use faraday_present::PressOf;
+use faraday_templates::flow::FlowModel;
 
-use crate::Press;
+use crate::SeedChecks;
 
-/// What `present` works out for the screen (04 §2): the page's blocks, in order, and where its
-/// scroll stands.
-pub struct Model<'s> {
-    pub(crate) content: Content<'s, Press>,
-    pub(crate) scroll: Anchor,
-}
+/// What `present` works out for the screen: the step-flow template's model (04 §5).
+pub type Model<'s> = FlowModel<'s, PressOf<SeedChecks>>;

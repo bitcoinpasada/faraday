@@ -97,8 +97,8 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
         || <faraday_seed_checks::SeedChecks as Present>::present(&state.seed_checks, view, show);
     match page {
         Page::Check => Body::Check(Box::new(check(state, view, show))),
-        Page::SeedCheck => Body::SeedCheck(seed()),
-        Page::MultisigCheck => Body::MultisigCheck(seed()),
+        Page::SeedCheck => Body::SeedCheck(Box::new(seed())),
+        Page::MultisigCheck => Body::MultisigCheck(Box::new(seed())),
     }
 }
 

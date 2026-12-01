@@ -51,5 +51,5 @@ pub enum Press {
     Other,
     /// The menu's Cancel, and a press beside it.
     Cancel,
-    SeedChecks(faraday_seed_checks::Press),
+    SeedChecks(faraday_present::PressOf<faraday_seed_checks::SeedChecks>),
 }
