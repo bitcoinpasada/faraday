@@ -214,7 +214,8 @@ fn a_late_chunk_of_a_search_is_dropped() {
     assert_eq!(stopped.stops, [FIND]);
     let after = deliver(&mut state, &view, chunk);
     assert!(after.jobs.is_empty());
-    assert!(!state.explore().search().unwrap().running());
+    let s = state.explore().search().unwrap();
+    assert!(!s.running() && s.next == 0);
 }
 
 /// Invariant: The xprv eye shows the root's and the account's extended private keys; going to the Addresses page, Hide and a leave each take them off the page, and the key's words are lent for the eye of the secret.
@@ -322,7 +323,9 @@ fn a_wallet_is_made_only_at_a_standard_account() {
         let _ = deliver(&mut state, &view, late);
         assert!(state.explore().made().is_none());
     }
-    let _ = press(&mut state, &view, X::Preset(4));
+    // The coin type of the other network is no standard account of this one.
+    let other = Msg::PathField(FieldMsg::Fill(SecretText::of("84h/1h/0h/0/0")));
+    let _ = deliver(&mut state, &view, other);
     assert!(!drawn(&view, &state).contains(&Press::Explore(X::Make)));
     let none = press(&mut state, &view, X::Make);
     assert!(none.changes.is_empty());
