@@ -18,7 +18,7 @@ use faraday_vault::xor::XorFacts;
 use crate::{BackUp, From, Out, Own, Press, Refusal, Step};
 
 /// What the session holds: its keys and its wallets, which `TestView` leaves empty.
-struct Held {
+pub(crate) struct Held {
     keys: Keys,
     wallets: Vec<WalletView>,
     /// The key held for its backup, if any: its fingerprint.
@@ -28,7 +28,7 @@ struct Held {
 }
 
 impl Held {
-    fn of(keys: Keys, wallets: Vec<WalletView>) -> Held {
+    pub(crate) fn of(keys: Keys, wallets: Vec<WalletView>) -> Held {
         Held {
             keys,
             wallets,
@@ -77,7 +77,7 @@ impl session::Read for Held {
 
 /// The wallet `name` of the test kit, over the first test seed's key (loaded, or not), the
 /// first one given a Seed XOR set of `parts` parts when it is.
-fn held(name: &str, load: bool, parts: usize) -> Held {
+pub(crate) fn held(name: &str, load: bool, parts: usize) -> Held {
     let c = test_compute();
     let mut keys = Keys::on(Network::Testnet);
     let seeds = faraday_testkit::test_seeds();
@@ -115,7 +115,7 @@ fn held(name: &str, load: bool, parts: usize) -> Held {
 /// A context over `held` in place of the empty session of the test view, in the mode of the
 /// network the session's keys are on: a session's keys are on its mode's network, so no other
 /// pairing is a state the product reaches.
-fn on<'a>(view: &'a TestView, held: &'a Held) -> Ctx<'a> {
+pub(crate) fn on<'a>(view: &'a TestView, held: &'a Held) -> Ctx<'a> {
     let mut cx = view.ctx();
     cx.view.session = held;
     cx.view.mode.network = held.keys.network();
@@ -150,7 +150,7 @@ fn mainnet_spending(path: &str) -> Held {
     )
 }
 
-fn begun(cx: &Ctx<'_>) -> BackUp {
+pub(crate) fn begun(cx: &Ctx<'_>) -> BackUp {
     let (mut flow, _) = <BackUp as StepFlow>::start(&mut Carried::empty(), cx);
     let own = Own::Begin {
         wallet: WalletId::minted(0),

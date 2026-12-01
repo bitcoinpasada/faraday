@@ -1,8 +1,9 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::{AtLock, Ctx, Flow, Holds, View, WalletId};
-use faraday_plan::{Answers, Item, Mapped, Shape, sets};
+use faraday_plan::{Answers, At, Edit, Item, Mapped, Shape, What, sets};
 
 use crate::From;
+use crate::board::{BoardState, BoardView};
 use crate::checklist::{self, Marks, Row};
 use crate::shape::{kept_key, seed_fingerprints, shape_of};
 
@@ -116,6 +117,23 @@ pub struct BackUp {
     /// another item.
     #[lock(session)]
     open: Lost<Option<Item>>,
+    /// What the board holds between presses: the chip held, the menu, the empty sticks.
+    #[lock(session)]
+    board: Lost<BoardState>,
+    /// The wallet's flow is past its lock: paper and files stay as made. Set by the flow that
+    /// writes the backup (`Own::PastLock`); a backup begun here is not.
+    #[lock(session)]
+    past_lock: Lost<bool>,
+    /// The edits the board made to the map since the plan was last saved, in order: the notes on
+    /// the map follow them when it is saved.
+    #[lock(session)]
+    edits: Lost<Vec<Edit>>,
+    /// The last thing the board added to the map since the plan was last saved, and where.
+    #[lock(session)]
+    added: Lost<Option<(At, What)>>,
+    /// The board as it is drawn: worked out when the plan, the keys or the board's state change.
+    #[lock(session)]
+    view: Lost<Option<BoardView>>,
 }
 
 /// The two stages of a wallet's backup (`wallet-backup.md`): the plan, then its checklist.
@@ -158,6 +176,11 @@ impl BackUp {
             marks: Lost::new(Marks::default),
             rows: Lost::new(Vec::new),
             open: Lost::new(|| None),
+            board: Lost::new(BoardState::default),
+            past_lock: Lost::new(|| false),
+            edits: Lost::new(Vec::new),
+            added: Lost::new(|| None),
+            view: Lost::new(|| None),
         }
     }
 
@@ -177,6 +200,64 @@ impl BackUp {
     pub(crate) fn set_stage(&mut self, stage: Stage) {
         self.stage.put(stage);
         self.open.put(None);
+        // The board's empty sticks, its menu and its list go when it is left.
+        if stage != Stage::Plan {
+            self.board.tidy();
+        }
+    }
+
+    /// What the board holds between presses.
+    pub fn board(&self) -> &BoardState {
+        &self.board
+    }
+
+    pub(crate) fn board_mut(&mut self) -> &mut BoardState {
+        &mut self.board
+    }
+
+    /// Whether the wallet's flow is past its lock.
+    pub fn past_lock(&self) -> bool {
+        *self.past_lock
+    }
+
+    pub(crate) fn set_past_lock(&mut self, past: bool) {
+        self.past_lock.put(past);
+    }
+
+    /// The board as it is drawn, once the backup is begun.
+    pub fn view(&self) -> Option<&BoardView> {
+        (*self.view).as_ref()
+    }
+
+    pub(crate) fn set_view(&mut self, view: BoardView) {
+        self.view.set(Some(view));
+    }
+
+    /// The edits the board made to the map since the plan was last saved.
+    pub fn edits(&self) -> &[Edit] {
+        &self.edits
+    }
+
+    /// The last thing the board added to the map since the plan was last saved, and where.
+    pub fn added(&self) -> Option<(At, What)> {
+        *self.added
+    }
+
+    pub(crate) fn note_edit(&mut self, edit: Edit) {
+        self.edits.push(edit);
+    }
+
+    pub(crate) fn note_added(&mut self, at: At, what: What) {
+        self.added.set(Some((at, what)));
+    }
+
+    /// Whether a Krux code can be made of seed `i`: 12 or 24 words of the English list, a lookup
+    /// of what is kept beside the key (`docs/KEF.md` §6 on `main`).
+    pub(crate) fn kef_offered(&self, view: &View<'_>, i: usize) -> bool {
+        self.fps
+            .get(i)
+            .and_then(|&fp| kept_key(view, fp))
+            .is_some_and(|k| k.kef_offered())
     }
 
     pub(crate) fn answers(&self) -> &Answers {
@@ -322,6 +403,7 @@ impl BackUp {
         self.rows.set(rows);
         self.mapped.set(Some(mapped));
         self.keep_open();
+        self.board_refresh(cx);
     }
 
     /// The open item closes once it is no longer listed or no longer the next to do.

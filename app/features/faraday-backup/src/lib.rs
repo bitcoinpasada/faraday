@@ -6,6 +6,9 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+pub mod board;
+#[cfg(test)]
+mod board_tests;
 mod checklist;
 mod model;
 mod msg;

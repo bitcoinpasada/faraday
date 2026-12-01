@@ -41,6 +41,8 @@ pub enum Refusal {
     /// The key has a set of Seed XOR parts and the plan has no old set it could keep, or no
     /// room for another: new parts are not made until some old parts are destroyed.
     NoMoreOldParts,
+    /// The flow is past its lock: paper and files stay as made.
+    FilesAfterLock,
 }
 
 /// The value an answered step shows in Your choices.
@@ -173,6 +175,17 @@ impl StepFlow for BackUp {
             }
             // The split's job comes with the Seed XOR card: the press is only screened here.
             Own::MakeParts { .. } => FlowFx::<BackUp>::none(),
+            Own::Board(press) => match self.board_press(press, cx) {
+                Some(refusal) => FlowFx::<BackUp>::none().note(refusal),
+                None => FlowFx::<BackUp>::none(),
+            },
+            Own::PastLock(past) => {
+                if self.begun() {
+                    self.set_past_lock(past);
+                    self.board_refresh(cx);
+                }
+                FlowFx::<BackUp>::none()
+            }
             // An answer with no backup begun (one that ended) has nothing to mark.
             Own::Shown | Own::Copied { .. } | Own::Phrased { .. } | Own::PartChecked { .. }
                 if !self.begun() =>
@@ -259,6 +272,9 @@ impl StepFlow for BackUp {
             Own::Open(item) => self.open_refusal(*item),
             Own::Next(item) => self.next_refusal(*item),
             Own::MakeParts { seed } => self.parts_refusal(*seed),
+            // A press the board takes and does nothing with changes nothing; the lines the lock
+            // gives come with the press (`note`), after what a press lets go.
+            Own::Board(_) | Own::PastLock(_) => None,
             // An answer (the split's result) is never refused (03 section 2.2): `parts_made`
             // drops one that no longer applies and says so.
             Own::PartsMade { .. }

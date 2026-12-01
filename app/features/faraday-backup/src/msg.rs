@@ -2,6 +2,7 @@ use faraday_kernel::{Ending, FlowMsg, Gate, Message, ScanFor, WalletId};
 use faraday_plan::Item;
 use faraday_present::Pressed;
 
+use crate::board::BoardPress;
 use crate::{Page, Step};
 
 /// What a flow's `update` takes: the runner's messages and the flow's own.
@@ -31,6 +32,10 @@ pub enum Own {
     Phrased { seed: usize },
     /// Seed XOR part `part` of seed `seed` was typed back right.
     PartChecked { seed: usize, part: usize },
+    /// A press on the board.
+    Board(BoardPress),
+    /// The wallet's flow is past its lock, or no longer: paper and files stay as made.
+    PastLock(bool),
     /// Seed `seed` was split again into Seed XOR parts with these master fingerprints, in the
     /// order of the parts: they are the seed's set now, and its old set is kept where the plan
     /// can keep it.
@@ -76,6 +81,8 @@ pub enum Press {
     Open(Item),
     /// This item is done: on to the next.
     Next(Item),
+    /// A press on the board (boxed: the largest press would otherwise size every page's model).
+    Board(Box<BoardPress>),
 }
 
 impl core::convert::From<Press> for Own {
@@ -84,6 +91,7 @@ impl core::convert::From<Press> for Own {
             Press::Checklist => Own::Checklist,
             Press::Open(n) => Own::Open(n),
             Press::Next(n) => Own::Next(n),
+            Press::Board(p) => Own::Board(*p),
         }
     }
 }

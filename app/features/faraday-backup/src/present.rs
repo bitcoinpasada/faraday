@@ -57,6 +57,7 @@ impl Worded for Refusal {
             Refusal::KeptNowhere(line) => Line::Filled(line.clone()),
             Refusal::EmptyVault => Line::Fixed(EN.backup_vault_holds_nothing),
             Refusal::NoMoreOldParts => Line::Fixed(EN.paper_old_too_many),
+            Refusal::FilesAfterLock => Line::Fixed(EN.backup_flow_files_after_lock),
         }
     }
 }
