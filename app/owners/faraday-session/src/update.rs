@@ -162,6 +162,26 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         Change::AddKept(_) if state.moving() => {
             answer(id, session::Done::AddKept(Err(KeyRefusal::Moving)))
         }
+        Change::KeepCheck(_) if state.moving() => answer(
+            id,
+            session::Done::KeepCheck(Err(session::NotKept {
+                why: KeyRefusal::Moving,
+                check: None,
+            })),
+        ),
+        Change::KeepCheck(keep) => {
+            let kept = state
+                .store
+                .keep_check(cx.compute, keep.0, cx.view.vaults.open());
+            let came = kept.as_ref().ok().copied();
+            let mut fx = answer(id, session::Done::KeepCheck(kept));
+            if let Some(key) = came {
+                state.changed();
+                fx = fx.out(said(session::Changed::KeyCame(key)));
+                fx = fx.and(forged(state, cx));
+            }
+            fx
+        }
         Change::AddKey(add) => {
             let added = state
                 .store

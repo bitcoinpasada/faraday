@@ -45,6 +45,15 @@ pub(crate) struct HeldCheck {
     facts: CheckFacts,
 }
 
+/// The check taken out of a store whole, to be kept in another: the key held and what it was
+/// read from, moved and never copied. Its fields are private; it is not `Clone` and not `Debug`,
+/// and what it holds wipes as it drops (each field is a wiping type). Nothing of the key leaves
+/// the crate through it: it only moves between two stores ([`Keys::check_take`],
+/// [`Keys::keep_taken`], [`Keys::check_return`]).
+pub struct TakenCheck {
+    held: HeldCheck,
+}
+
 impl HeldCheck {
     /// What a job that compares reads, for the time it runs: the master
     /// behind the same `Arc`, and a copy of the words, wiped as it drops,
@@ -241,6 +250,45 @@ impl Keys {
             self.check = Some(h);
         }
         fp
+    }
+
+    /// The check leaves this store as one value and nothing stays: `None` while it holds no
+    /// check. The flow that read it gives it up to keep it in the session's store
+    /// ([`Keys::keep_taken`]).
+    pub fn check_take(&mut self) -> Option<TakenCheck> {
+        self.check.take().map(|held| TakenCheck { held })
+    }
+
+    /// A check a refused [`Keys::keep_taken`] gave back is held again, as it was; any check held
+    /// is replaced.
+    pub fn check_return(&mut self, taken: TakenCheck) {
+        self.check = Some(taken.held);
+    }
+
+    /// Costs what `check_keep` costs (`add_words_with`, or for a codex32 set finished with an
+    /// open vault's strings what `OpenVaults::codex32_with_typed` costs). The key `taken` holds
+    /// becomes one of this store's keys exactly as [`Keys::check_keep`] loads it: Add a key's
+    /// refusals (a stick attached, a sample in the demo, already loaded) and, for a codex32 set
+    /// finished with the open vaults' strings, the refusal of a set whose seed is not the key
+    /// checked. Refused, the check comes back whole with the refusal; kept, it is consumed.
+    pub fn keep_taken(
+        &mut self,
+        c: &Compute,
+        taken: TakenCheck,
+        label: &str,
+        vaults: &crate::vault::OpenVaults,
+    ) -> Result<Fingerprint, (Refusal, Option<TakenCheck>)> {
+        // The store's own check slot holds it for this call alone, so that the same paths run
+        // as `main`'s; it is empty here and left empty.
+        let prior = self.check.replace(taken.held);
+        let r = match vaults.check_keep_codex32(c, self, label) {
+            Some(r) => r,
+            None => self.check_keep(c, label),
+        };
+        let back = self.check.take();
+        self.check = prior;
+        // A refusal always leaves the check in the slot, so it comes back with the refusal.
+        r.map_err(|e| (e, back.map(|held| TakenCheck { held })))
     }
 
     /// The key the check holds is erased: the check is done or left.
