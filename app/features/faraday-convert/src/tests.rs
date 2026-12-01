@@ -316,6 +316,58 @@ fn the_settings_keep_to_their_bounds() {
     assert!(left_out, "the draw could pay for every share");
 }
 
+/// Invariant: The Settings gate refuses each SLIP-39 press the card does not draw live, and none it does draw.
+/// Regression: The gate lets an unfit SLIP-39 press through, so only the card's drawing and the update's own check keep a shape the randomness cannot pay for out.
+/// Owner: app
+#[test]
+fn the_settings_gate_refuses_a_slip_press_the_card_does_not_draw() {
+    let v = view(&[TWELVE]);
+    let mut c = Convert::new(None);
+    (c.target, c.settings, c.at) = (Some(Target::SlipSet), true, Step::Settings);
+    let mut refused_one = false;
+    // The shape grows by the first plus the card draws, until the draw cannot pay for more. Each
+    // plus the card would show (a count always, a threshold where the card has one) is refused
+    // exactly when it is not drawn.
+    for _ in 0..1000 {
+        let live = |c: &Convert, by: Slip| drawn(c, &v).contains(&(Press::Slip(by), true));
+        let mut plus = vec![Slip::Groups(1)];
+        if c.slip.len() > 1 {
+            plus.push(Slip::GroupK(1));
+        }
+        for (g, &(_, n)) in c.slip.iter().enumerate() {
+            plus.push(Slip::N(g as u8, 1));
+            if n > 1 {
+                plus.push(Slip::K(g as u8, 1));
+            }
+        }
+        let mut next = None;
+        for by in plus {
+            let gate = refused(&c, &v, Press::Slip(by));
+            if live(&c, by) {
+                assert_eq!(gate, None);
+                // A press that leaves the shape as it is does not grow it.
+                if crate::target::slip_after(c.slip_t, &c.slip, by) != (c.slip_t, c.slip.clone()) {
+                    next = next.or(Some(by));
+                }
+            } else {
+                assert_eq!(gate, Some(Refusal::NotOffered));
+                refused_one = true;
+                // Pressed anyway, the update takes nothing either.
+                let (t, slip) = (c.slip_t, c.slip.clone());
+                let _ = press(&mut c, &v, Press::Slip(by));
+                assert_eq!((c.slip_t, c.slip.clone()), (t, slip));
+            }
+        }
+        match next {
+            Some(by) => {
+                let _ = press(&mut c, &v, Press::Slip(by));
+            }
+            None => break,
+        }
+    }
+    assert!(refused_one, "the draw could pay for every press");
+}
+
 /// Every press a card draws as live or refused, with whether it is live.
 fn drawn(c: &Convert, v: &TestView) -> Vec<(Press, bool)> {
     let cx = v.ctx();
@@ -465,8 +517,12 @@ fn leaving_the_page_drops_every_converted_form() {
     let mut c = made(&v, 0, Target::Words);
     opened(&mut c, &v);
     assert!(c.holds_value() && c.shown().is_some());
+    let _ = press(&mut c, &v, Press::Check);
+    let _ = StepFlow::own(&mut c, Own::Typed(Key::Char('a')), &v.ctx());
+    assert!(c.check.as_ref().is_some_and(|t| !t.text.is_empty()));
     let _ = StepFlow::notice(&mut c, &Notice::Left, &v.ctx());
     assert!(!c.holds_value());
+    assert!(c.check.is_none() && c.at == Step::From);
     assert!(c.shown().is_none());
     assert!(!facts(&c, &v).iter().any(|f| f.contains("approve")));
 }
