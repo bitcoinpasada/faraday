@@ -1,9 +1,17 @@
 //! A silent payments record against the loaded keys, the page's refusals and what a lock wipes.
 
-use faraday_app_test::{TestView, seen, test_compute};
-use faraday_bip::keys::Network;
+use faraday_app_test::{TestView, changed, seen, test_compute};
+use faraday_bip::keys::{Fingerprint, Network};
 use faraday_bip::silent_wallet::SilentWallet;
-use faraday_kernel::{AtLock, Carried, Feature, FlowMsg, StepFlow};
+use faraday_bip::bitcoin::{
+    Amount, OutPoint, ScriptBuf, Sequence, Transaction, TxIn, TxOut, Witness,
+    absolute::LockTime, consensus::encode::serialize, transaction::Version,
+};
+use faraday_kernel::session::{self, FileKind};
+use faraday_kernel::shared::{AnyChange, Done};
+use faraday_kernel::{AtLock, Carried, Feature, FileId, FlowMsg, StepFlow, WalletId};
+use faraday_port::bytes::Bytes;
+use faraday_vault::records::{field, kind};
 use faraday_keys::Keys;
 use faraday_testkit::test_seeds;
 
@@ -153,5 +161,300 @@ fn the_page_holds_no_secret_once_it_shows_an_address() {
     pick(&mut state, &view, Press::Key(first_fp(&view)));
     pick(&mut state, &view, Press::LabelUp);
     assert!(state.inner().shown().is_some_and(|s| s.address.is_some()));
+    assert!(!state.holds().any());
+}
+
+/// Whether the page refuses the press.
+fn refused(state: &crate::State, view: &TestView, press: Press) -> bool {
+    <Silent as Feature>::refuses(state, &FlowMsg::Own(Own::Press(press)), &view.ctx().view)
+        .is_some()
+}
+
+fn seed_view() -> TestView {
+    TestView::device().with_key(test_seeds().into_iter().next().expect("a seed"))
+}
+
+/// The record the first test seed states, on the device's network.
+fn record_on_device() -> SilentWallet {
+    let mut keys = Keys::on(Network::Mainnet);
+    let seed = test_seeds().into_iter().next().expect("a seed");
+    assert!(keys.add_words(test_compute(), seed.words, seed.name, None).is_ok());
+    let mut w = record_of(&keys, 0);
+    w.network = Network::Mainnet;
+    w
+}
+
+fn session_change(change: faraday_kernel::ChangeFor<crate::Msg>) -> session::Change {
+    match changed(change).0 {
+        AnyChange::Session(c) => c,
+        _ => panic!("a session change"),
+    }
+}
+
+/// Invariant: A key that waits for its backup shows no address and gives no label, record file or scan key; the page says it waits.
+/// Regression: The page of a key held for its backup gave its address, which a person could receive on before the backup was written.
+/// Owner: app
+#[test]
+fn a_key_that_waits_for_its_backup_gives_no_address() {
+    let view = seed_view().with_held_key();
+    let mut state = started(&view);
+    let fp = first_fp(&view);
+    pick(&mut state, &view, Press::Key(fp));
+    let shown = state.inner().shown().expect("shown");
+    assert!(shown.held);
+    assert!(shown.address.is_none());
+    for press in [Press::LabelUp, Press::Record, Press::AddWallet] {
+        assert!(refused(&state, &view, press));
+    }
+}
+
+/// Invariant: A wallet whose key is not loaded shows its own address, marked unchecked, with no label, scan key or record file offered.
+/// Regression: A wallet record with no key loaded was shown as checked, or without its address.
+/// Owner: app
+#[test]
+fn a_wallet_whose_key_is_not_loaded_is_shown_unchecked() {
+    let view = TestView::device().with_silent_wallet(record_on_device());
+    let mut state = started(&view);
+    let cx = view.ctx();
+    let _ = Silent::update(&mut state, FlowMsg::Own(Own::Wallet(WalletId::minted(0))), &cx);
+    let shown = state.inner().shown().expect("shown");
+    assert_eq!(shown.check, Some(RecordCheck::Unchecked));
+    assert!(shown.address.as_ref().is_some_and(|a| a.starts_with("sp1")));
+    assert!(!shown.keyed);
+    for press in [Press::LabelUp, Press::Record] {
+        assert!(refused(&state, &view, press));
+    }
+}
+
+/// Invariant: Choosing a key by its fingerprint chooses that key whatever its place in the list, and a fingerprint no loaded key has chooses nothing.
+/// Regression: The Key card chose by place among the loaded keys, so a list that changed moved the choice.
+/// Owner: app
+#[test]
+fn a_key_is_chosen_by_its_fingerprint() {
+    let mut seeds = test_seeds().into_iter();
+    let view = TestView::device()
+        .with_key(seeds.next().expect("a seed"))
+        .with_key(seeds.next().expect("a seed"));
+    let second = view.ctx().view.session.keys().info(1).expect("a key").fingerprint;
+    let mut state = started(&view);
+    pick(&mut state, &view, Press::Key(Fingerprint([9, 9, 9, 9])));
+    assert_eq!(state.inner().at(), Step::Key);
+    pick(&mut state, &view, Press::Key(second));
+    assert_eq!(state.inner().at(), Step::Address);
+    assert!(state.inner().answer(Step::Key).is_some_and(|a| matches!(a, crate::Answer::Key(f) if f == second)));
+}
+
+/// Invariant: The record file goes to the Outbox as `silent-<fingerprint>.txt`, as a file anyone may read, holding the record, and the person is told it waits for the stick.
+/// Regression: The record file went out without a name `main` gave it, or without a word that it was written.
+/// Owner: app
+#[test]
+fn the_record_file_goes_to_the_outbox_and_the_person_is_told() {
+    let view = seed_view();
+    let mut state = started(&view);
+    pick(&mut state, &view, Press::Key(first_fp(&view)));
+    let cx = view.ctx();
+    let mut fx = seen(Silent::update(&mut state, FlowMsg::Own(Own::Press(Press::Record)), &cx));
+    assert_eq!(fx.changes.len(), 1);
+    let change = fx.changes.remove(0);
+    let (any, reply) = changed(change);
+    let AnyChange::Session(session::Change::PutOutbox(put)) = any else {
+        panic!("a write to the Outbox");
+    };
+    assert!(!put.secret);
+    let fp = crate::state::fp_text(first_fp(&view));
+    assert_eq!(&*put.name, &*format!("silent-{}.txt", &*fp));
+    let text = String::from_utf8(put.bytes.expose().clone()).expect("text");
+    assert_eq!(SilentWallet::parse(&text), Some(record_on_device()));
+    let (msg, _) = reply(Done::Session(session::Done::PutOutbox(Ok(FileId::minted(0)))));
+    let fx = seen(Silent::update(&mut state, msg, &cx));
+    assert_eq!(fx.notes.len(), 1);
+}
+
+/// Invariant: Add as a wallet sends the page's record to the session, and a refusal is told as not added and lets the press be made again.
+/// Regression: A refused Add as a wallet left the page waiting for an answer that had come, or said nothing.
+/// Owner: app
+#[test]
+fn a_refused_add_as_a_wallet_is_told_and_can_be_pressed_again() {
+    let view = seed_view();
+    let mut state = started(&view);
+    pick(&mut state, &view, Press::Key(first_fp(&view)));
+    let cx = view.ctx();
+    let mut fx = seen(Silent::update(&mut state, FlowMsg::Own(Own::Press(Press::AddWallet)), &cx));
+    let session::Change::AddWallet(add) = session_change(fx.changes.remove(0)) else {
+        panic!("a wallet added");
+    };
+    assert_eq!(add.policy.silent(), Some(&record_on_device()));
+    assert!(refused(&state, &view, Press::AddWallet));
+    let refusal = Own::Added(Err(Box::new(session::AddRefusal::Refused(
+        faraday_keys::Refusal::NoSuchFile,
+    ))));
+    let fx = seen(Silent::update(&mut state, FlowMsg::Own(refusal), &cx));
+    assert_eq!(fx.notes.len(), 1);
+    assert!(!refused(&state, &view, Press::AddWallet));
+}
+
+/// Invariant: The scan key goes into the open vault as a note whose first line is the key's title and whose second is the BIP-392 scan key.
+/// Regression: The scan key's note lost its title line, so a vault held an untitled secret.
+/// Owner: app
+#[test]
+fn the_scan_key_goes_into_the_vault_under_its_title() {
+    let view = seed_view();
+    let mut state = started(&view);
+    pick(&mut state, &view, Press::Key(first_fp(&view)));
+    let cx = view.ctx();
+    let mut fx = seen(Silent::update(&mut state, FlowMsg::Own(Own::Press(Press::ScanVault)), &cx));
+    let (any, _) = changed(fx.changes.remove(0));
+    let AnyChange::Vaults(faraday_kernel::vaults::Change::Put(put)) = any else {
+        panic!("a record put in the vault");
+    };
+    assert_eq!(put.record.kind, kind::NOTE);
+    let note = put.record.text(field::NOTE).expect("a note");
+    let fp = crate::state::fp_text(first_fp(&view));
+    let (title, key) = note.split_once('\n').expect("two lines");
+    assert_eq!(title, format!("Silent payments scan key \u{b7} {}", &*fp));
+    assert!(key.starts_with("spscan1q"));
+}
+
+fn tx_of(prev: &Transaction, witness: Witness) -> Transaction {
+    Transaction {
+        version: Version::TWO,
+        lock_time: LockTime::ZERO,
+        input: vec![TxIn {
+            previous_output: OutPoint::new(prev.compute_txid(), 0),
+            script_sig: ScriptBuf::new(),
+            sequence: Sequence::MAX,
+            witness,
+        }],
+        output: vec![TxOut {
+            value: Amount::from_sat(1000),
+            script_pubkey: ScriptBuf::new(),
+        }],
+    }
+}
+
+/// A transaction with one native SegWit output.
+fn funding() -> Transaction {
+    let mut script = vec![0u8, 20];
+    script.extend([7u8; 20]);
+    Transaction {
+        version: Version::TWO,
+        lock_time: LockTime::ZERO,
+        input: vec![TxIn {
+            previous_output: OutPoint::null(),
+            script_sig: ScriptBuf::new(),
+            sequence: Sequence::MAX,
+            witness: Witness::new(),
+        }],
+        output: vec![TxOut {
+            value: Amount::from_sat(5000),
+            script_pubkey: ScriptBuf::from_bytes(script),
+        }],
+    }
+}
+
+/// Presses Check on `file`, answers each file the flow asks the session for from `files`, and
+/// returns how many it asked for.
+fn check_press(
+    state: &mut crate::State,
+    view: &TestView,
+    file: FileId,
+    files: &[(FileId, Vec<u8>)],
+) -> usize {
+    let cx = view.ctx();
+    let fx = seen(Silent::update(state, FlowMsg::Own(Own::Press(Press::Check(file))), &cx));
+    let asked = fx.changes.len();
+    let mut messages = Vec::new();
+    for change in fx.changes {
+        let (any, reply) = changed(change);
+        let AnyChange::Session(session::Change::TakeFile(take)) = any else {
+            panic!("a file taken");
+        };
+        let bytes = files.iter().find(|(f, _)| *f == take.0).map(|(_, b)| b.clone());
+        let got = bytes.map(Bytes::new).ok_or(faraday_keys::Refusal::NoSuchFile);
+        messages.push(reply(Done::Session(session::Done::TakeFile(got))).0);
+    }
+    for m in messages {
+        let _ = Silent::update(state, m, &cx);
+    }
+    asked
+}
+
+fn tx_file() -> FileId {
+    FileId::minted(100)
+}
+
+fn prev_file() -> FileId {
+    FileId::minted(101)
+}
+
+fn inbox_view() -> TestView {
+    seed_view()
+        .with_inbox_file("pay.txn", FileKind::Transaction)
+        .with_inbox_file("earlier.txn", FileKind::Transaction)
+        .with_inbox_file("notes.txt", FileKind::Message)
+}
+
+/// Invariant: A file that is no transaction is told so and leaves no answer.
+/// Regression: A file that did not read as a transaction was checked as an empty one, or left the page waiting.
+/// Owner: app
+#[test]
+fn a_file_that_is_no_transaction_is_told_so() {
+    let view = inbox_view();
+    let mut state = started(&view);
+    pick(&mut state, &view, Press::Key(first_fp(&view)));
+    let asked = check_press(&mut state, &view, tx_file(), &[(tx_file(), b"not a transaction".to_vec())]);
+    assert_eq!(asked, 2);
+    assert!(state.inner().answered.is_none());
+    assert!(state.inner().gather.is_none());
+}
+
+/// Invariant: A transaction whose previous output is in no file is not answered: the page names the transaction it needs.
+/// Regression: A transaction with a missing previous output was answered as one that pays nothing here.
+/// Owner: app
+#[test]
+fn a_transaction_missing_its_previous_output_says_what_it_needs() {
+    let view = inbox_view();
+    let mut state = started(&view);
+    pick(&mut state, &view, Press::Key(first_fp(&view)));
+    let tx = tx_of(&funding(), Witness::new());
+    check_press(&mut state, &view, tx_file(), &[(tx_file(), serialize(&tx))]);
+    let v = state.inner().answered.as_ref().expect("an answer");
+    assert!(v.checked.is_none());
+    assert_eq!(v.needs.as_deref(), Some(&*funding().compute_txid().to_string()));
+}
+
+/// Invariant: The previous transaction another Inbox file holds is taken, and a spend of a key's output with no signature in it is told as not signed.
+/// Regression: Only the chosen file was read, so a transaction whose previous one sat in Files stayed unanswered.
+/// Owner: app
+#[test]
+fn a_previous_transaction_in_another_file_completes_the_check() {
+    let view = inbox_view();
+    let mut state = started(&view);
+    pick(&mut state, &view, Press::Key(first_fp(&view)));
+    let tx = tx_of(&funding(), Witness::new());
+    let files = [(tx_file(), serialize(&tx)), (prev_file(), serialize(&funding()))];
+    check_press(&mut state, &view, tx_file(), &files);
+    let v = state.inner().answered.as_ref().expect("an answer");
+    assert_eq!(v.checked, Some(crate::Checked::Unsigned));
+    assert!(v.needs.is_none());
+}
+
+/// Invariant: A lock empties the transaction files read for a check that has not finished.
+/// Regression: The bytes of files read for a check stayed in the page after a lock.
+/// Owner: app
+#[test]
+fn a_lock_empties_the_files_read_for_a_check() {
+    let view = inbox_view();
+    let mut state = started(&view);
+    pick(&mut state, &view, Press::Key(first_fp(&view)));
+    let cx = view.ctx();
+    let fx = seen(Silent::update(&mut state, FlowMsg::Own(Own::Press(Press::Check(tx_file()))), &cx));
+    let mut changes = fx.changes.into_iter();
+    let (_, reply) = changed(changes.next().expect("a file asked for"));
+    let got = Ok(Bytes::new(b"half".to_vec()));
+    let (msg, _) = reply(Done::Session(session::Done::TakeFile(got)));
+    let _ = Silent::update(&mut state, msg, &cx);
+    assert!(state.holds().any());
+    state.at_lock();
     assert!(!state.holds().any());
 }

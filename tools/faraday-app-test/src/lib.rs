@@ -28,7 +28,10 @@ struct TestSession {
     seeded: bool,
     answers: usize,
     waiting: Vec<session::WaitingItem>,
+    inbox: Vec<session::FileView>,
     outbox: Vec<session::FileView>,
+    /// The session's wallets, from `with_silent_wallet`.
+    wallets: Vec<session::WalletView>,
 }
 
 /// The vaults as the Lock sheet reads them: none open, the vaults a sealing Lock cannot seal and
@@ -66,16 +69,29 @@ impl session::Read for TestSession {
         &self.keys
     }
 
-    fn key(&self, _id: faraday_kernel::KeyId) -> Option<session::KeyView<'_>> {
-        None
+    /// A held key (`with_held_key`) is the loaded key of its place: held key `n` is the `n`th
+    /// seed added; no other key is named by id.
+    fn key(&self, id: faraday_kernel::KeyId) -> Option<session::KeyView<'_>> {
+        let n = self.waiting.iter().position(|w| match w {
+            session::WaitingItem::Held(h) => *h == id,
+            session::WaitingItem::Psbt(_) => false,
+        })?;
+        let info = self.keys.info(n)?;
+        Some(session::KeyView {
+            fingerprint: info.fingerprint,
+            name: &info.label,
+            held: true,
+            sample: false,
+            made_online: false,
+        })
     }
 
     fn wallets(&self) -> &[session::WalletView] {
-        &[]
+        &self.wallets
     }
 
-    fn wallet(&self, _id: faraday_kernel::WalletId) -> Option<&session::WalletView> {
-        None
+    fn wallet(&self, id: faraday_kernel::WalletId) -> Option<&session::WalletView> {
+        self.wallets.iter().find(|w| w.id == id)
     }
 
     fn waiting(&self) -> &[session::WaitingItem] {
@@ -83,7 +99,7 @@ impl session::Read for TestSession {
     }
 
     fn inbox(&self) -> &[session::FileView] {
-        &[]
+        &self.inbox
     }
 
     fn outbox(&self) -> &[session::FileView] {
@@ -119,6 +135,10 @@ pub struct TestView {
     started: Started,
     held: u32,
     outbox: u32,
+    /// The Inbox's files, by name and kind (a test answers the read of one itself).
+    inbox: Vec<(String, session::FileKind)>,
+    /// The silent payments records the session holds as wallets.
+    silent: Vec<faraday_bip::silent_wallet::SilentWallet>,
     running: Vec<faraday_kernel::Running>,
 }
 
@@ -179,7 +199,9 @@ impl TestView {
                 seeded: false,
                 answers: 0,
                 waiting: Vec::new(),
+                inbox: Vec::new(),
                 outbox: Vec::new(),
+                wallets: Vec::new(),
             }),
             vaults: Box::new(shared::Empty::new()),
             settings: facts::settings(),
@@ -199,6 +221,8 @@ impl TestView {
             started: Started::Power,
             held: 0,
             outbox: 0,
+            inbox: Vec::new(),
+            silent: Vec::new(),
             running: Vec::new(),
         }
     }
@@ -236,12 +260,38 @@ impl TestView {
                 secret: false,
             })
             .collect();
+        let inbox = self
+            .inbox
+            .iter()
+            .zip(100..)
+            .map(|((name, kind), n)| session::FileView {
+                id: faraday_kernel::FileId::minted(n),
+                name: faraday_port::Text::of(name),
+                kind: *kind,
+                secret: false,
+            })
+            .collect();
+        let wallets = self
+            .silent
+            .iter()
+            .zip(0..)
+            .map(|(w, n)| session::WalletView {
+                id: faraday_kernel::WalletId::minted(n),
+                name: faraday_port::Text::of("silent"),
+                policy: faraday_bip::policy::WalletPolicy::of_silent(w.clone()),
+                source: session::WalletSource::Made,
+                checked: false,
+                network: w.network,
+            })
+            .collect();
         self.session = Box::new(TestSession {
             keys,
             seeded: self.seeded,
             answers: self.answers,
             waiting,
+            inbox,
             outbox,
+            wallets,
         });
     }
 
@@ -277,6 +327,24 @@ impl TestView {
     #[must_use]
     pub fn with_outbox_file(mut self) -> Self {
         self.outbox += 1;
+        self.rebuild_session();
+        self
+    }
+
+    /// A file waits in the Inbox: its name and what it reads as. The file's `FileId` is
+    /// `FileId::minted(100 + n)` for the `n`th one added; a test answers its `TakeFile` itself.
+    #[must_use]
+    pub fn with_inbox_file(mut self, name: &str, kind: session::FileKind) -> Self {
+        self.inbox.push((name.to_string(), kind));
+        self.rebuild_session();
+        self
+    }
+
+    /// The session holds this silent payments record as a wallet: `WalletId::minted(n)` for the
+    /// `n`th one added.
+    #[must_use]
+    pub fn with_silent_wallet(mut self, record: faraday_bip::silent_wallet::SilentWallet) -> Self {
+        self.silent.push(record);
         self.rebuild_session();
         self
     }
