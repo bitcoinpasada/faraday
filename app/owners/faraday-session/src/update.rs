@@ -58,6 +58,7 @@ impl Feature for Session {
         if cx.view.mode.practice {
             state.store.practice(cx.view.mode.samples);
         }
+        state.refresh_all();
         // The system's answers are asked for at the start: the first is the seed, the rest the
         // pool (F102; `main` asked for one more than the pool holds).
         state.random.begin(cx.view.clock.now_ms);
@@ -70,7 +71,8 @@ impl Feature for Session {
     }
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        match msg {
+        let before = session::Read::edits(&*state);
+        let fx = match msg {
             Msg::Press(_) => Effects::none(),
             Msg::Given(id, change) => given(state, id, change, cx),
             Msg::Entropy(answer) => entropy(state, answer, cx),
@@ -86,7 +88,9 @@ impl Feature for Session {
             Msg::MessageSigned(id, fingerprint, answered) => {
                 crate::signing::message_signed(state, id, fingerprint, answered)
             }
-        }
+        };
+        state.refresh_found(before);
+        fx
     }
 
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
@@ -457,9 +461,24 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 fx
             }
         },
+        Change::PutInbox(put) => {
+            let arrived = state.files.put_inbox(cx.compute, &put.name, put.bytes);
+            let file = arrived.file;
+            let came = arrived.how != session::Arrival::Already;
+            let mut fx = answer(id, session::Done::PutInbox(Ok(arrived)));
+            if came {
+                state.changed();
+                fx = fx.out(said(session::Changed::FileCame(file)));
+            }
+            fx
+        }
         Change::TakeFile(take) => answer(
             id,
             session::Done::TakeFile(state.files.take(take.0).ok_or(KeyRefusal::NoSuchFile)),
+        ),
+        Change::ReadFile(read) => answer(
+            id,
+            session::Done::ReadFile(state.files.take(read.0).ok_or(KeyRefusal::NoSuchFile)),
         ),
         Change::RemoveFile(remove) => {
             let went = state.files.remove(remove.0);

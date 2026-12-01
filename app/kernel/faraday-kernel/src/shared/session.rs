@@ -30,6 +30,17 @@ pub trait Read {
     fn waiting(&self) -> &[WaitingItem];
     fn inbox(&self) -> &[FileView];
     fn outbox(&self) -> &[FileView];
+    /// The length of the bytes of file `id`, which the session holds and the view does not show
+    /// (what Show as QR is offered by); `None` for a file that is not held. A reader that holds
+    /// no files knows no length: the offer that needs it is not made.
+    fn file_len(&self, _id: FileId) -> Option<usize> {
+        None
+    }
+    /// What the Inbox's files give together, worked out by the session owner when files, wallets
+    /// or keys change and never while drawing: public facts only, by file handle.
+    fn found(&self) -> &Found {
+        &NOTHING_FOUND
+    }
     fn seeded(&self) -> bool;
     /// How many of the system's random answers wait unused (each is 32 bytes): what the seals of
     /// a lock draw from (`main`'s `seal_answers_ready`).
@@ -86,6 +97,94 @@ pub struct FileView {
     pub name: Text,
     pub kind: FileKind,
     pub secret: bool,
+}
+
+/// What the Inbox's files give together (`main`'s `Found`), with each file by its handle and no
+/// byte of any: the fingerprint of a seed is public, the seed is not here.
+#[derive(Default)]
+pub struct Found {
+    /// Wallets the files describe, once each by descriptor, and the session's own.
+    pub wallets: Vec<FoundWallet>,
+    /// Seeds the files give or the session holds, once each by fingerprint.
+    pub seeds: Vec<FoundSeed>,
+    /// Account keys no wallet here uses and no seed here gives: each a potential watch-only wallet.
+    pub xpubs: Vec<FoundXpub>,
+    /// Backups short of their parts, one line each (a count, a threshold).
+    pub waiting: Vec<Text>,
+}
+
+static NOTHING_FOUND: Found = Found {
+    wallets: Vec::new(),
+    seeds: Vec::new(),
+    xpubs: Vec::new(),
+    waiting: Vec::new(),
+};
+
+/// A wallet the Inbox describes, or one the session holds.
+pub struct FoundWallet {
+    pub name: Text,
+    /// The descriptor as the same wallet reads from any file: one wallet however many files say it.
+    pub descriptor: Text,
+    /// The files that describe it.
+    pub files: Vec<FileId>,
+    /// Its keys' fingerprints.
+    pub keys: Vec<Fingerprint>,
+    /// Its shape in a few words: "Single key · native SegWit", "2 of 3 · native SegWit".
+    pub shape: Text,
+    /// Signatures it needs, as the policy says (one when it has no quorum).
+    pub needed: usize,
+    /// Of its keys, how many a seed here or loaded gives.
+    pub seeds_here: usize,
+    /// The session's wallet that is this one, when it is loaded.
+    pub loaded: Option<WalletId>,
+}
+
+/// A seed the Inbox gives, or one already loaded.
+pub struct FoundSeed {
+    /// Its master fingerprint, with no passphrase.
+    pub fingerprint: Fingerprint,
+    /// The file's name without its extension, or the loaded key's name.
+    pub label: Text,
+    /// The files it comes from, the first the one used; none for a key the session holds.
+    pub files: Vec<FileId>,
+    /// The session has it already.
+    pub loaded: bool,
+}
+
+/// An account key in the Inbox that no wallet here uses.
+pub struct FoundXpub {
+    /// The key expression, `[fingerprint/path]xpub`.
+    pub key: Text,
+    pub fingerprint: Fingerprint,
+    /// Its path from the master, as text.
+    pub path: Text,
+    pub files: Vec<FileId>,
+}
+
+impl Found {
+    /// The wallet file `id` describes, when the session holds it.
+    #[must_use]
+    pub fn loaded_for(&self, id: FileId) -> Option<WalletId> {
+        self.wallets
+            .iter()
+            .find(|w| w.files.contains(&id))
+            .and_then(|w| w.loaded)
+    }
+
+    /// Whether the share file `id` is of a set whose held shares make its seed.
+    #[must_use]
+    pub fn shares_enough(&self, id: FileId) -> bool {
+        self.seeds.iter().any(|s| s.files.contains(&id))
+    }
+
+    /// Seeds no wallet here names: potential wallets.
+    #[must_use]
+    pub fn potential(&self) -> Vec<&FoundSeed> {
+        self.seeds
+            .iter()
+            .filter(|s| !self.wallets.iter().any(|w| w.keys.contains(&s.fingerprint)))
+            .collect()
+    }
 }
 
 /// What a held file is, as the file classification reads it: `main`'s `wallet::FileKind`.
@@ -635,7 +734,43 @@ pub struct Placed {
     pub name: Text,
 }
 
+/// A file that came from a stick or a scan, put in the Inbox. The owner reads what it is
+/// (`main`'s `put_item`): a vault its own header does not read is an ordinary file, and a file
+/// that reads as a secret is held as one and dropped at a lock. The same file read again (a
+/// name of either case and the same bytes) is not listed twice; a different file under a name
+/// the Inbox has is kept under the first free `stem-2.ext`, and the answer says so (`main`'s fix
+/// of a differing same-named file).
+pub struct PutInbox {
+    pub name: Text,
+    pub bytes: Bytes,
+}
+
+/// Where an arrival went: its handle, the name it has and what the Inbox did with it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Arrived {
+    pub file: FileId,
+    pub name: Text,
+    pub how: Arrival,
+}
+
+/// What the Inbox did with a file that came.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Arrival {
+    /// A new file under the name it came with.
+    Listed,
+    /// The same file was listed already: nothing changed.
+    Already,
+    /// A different file has the name: this one is kept under another.
+    Renamed,
+}
+
 pub struct TakeFile(pub FileId);
+
+/// A read of a held file's bytes, Inbox or Outbox, by its handle: the file stays and nothing
+/// says `FileGone`. The bytes come in a wiping buffer of their own, answered to the ticket that
+/// asked. Today `TakeFile` answers the same; this one keeps meaning "read" if `TakeFile` is
+/// made a real take.
+pub struct ReadFile(pub FileId);
 
 pub struct RemoveFile(pub FileId);
 
@@ -681,7 +816,9 @@ pub enum Change {
     AddOwn(AddOwn),
     PutOutbox(PutOutbox),
     PutOutboxBeside(PutOutboxBeside),
+    PutInbox(PutInbox),
     TakeFile(TakeFile),
+    ReadFile(ReadFile),
     RemoveFile(RemoveFile),
     RenameFile(RenameFile),
     MarkWritten(MarkWritten),
@@ -720,7 +857,9 @@ pub enum Done {
     AddOwn(()),
     PutOutbox(Result<FileId, Refusal>),
     PutOutboxBeside(Result<Placed, Refusal>),
+    PutInbox(Result<Arrived, Refusal>),
     TakeFile(Result<Bytes, Refusal>),
+    ReadFile(Result<Bytes, Refusal>),
     RemoveFile(Result<(), Refusal>),
     RenameFile(Result<(), Refusal>),
     MarkWritten(Result<(), Refusal>),
@@ -757,7 +896,9 @@ change!(Session, Seed => (), ());
 change!(Session, AddOwn => (), ());
 change!(Session, PutOutbox => Result<FileId, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, PutOutboxBeside => Result<Placed, Refusal>, Err(Refusal::NoSuchFile));
+change!(Session, PutInbox => Result<Arrived, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, TakeFile => Result<Bytes, Refusal>, Err(Refusal::NoSuchFile));
+change!(Session, ReadFile => Result<Bytes, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, RemoveFile => Result<(), Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, RenameFile => Result<(), Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, MarkWritten => Result<(), Refusal>, Err(Refusal::NoSuchFile));

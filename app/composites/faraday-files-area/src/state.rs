@@ -1,4 +1,92 @@
-use faraday_kernel::{AtLock, Carried, Ctx, Feature};
+use faraday_kernel::{AtLock, Carried, Ctx, Feature, FileId, Underway, Waiting};
+use faraday_text::Text;
+
+/// The Rename popup of a file waiting for the stick: its name before the extension, typed. The
+/// extension stays as it is. A file's name is no secret; a lock loses what was typed.
+#[derive(AtLock)]
+pub(crate) struct Renaming {
+    #[lock(public)]
+    pub(crate) file: FileId,
+    #[lock(session)]
+    pub(crate) stem: Text,
+    #[lock(public)]
+    pub(crate) ext: Text,
+    /// The session's words for why it did not take the name, until the name changes.
+    #[lock(session)]
+    pub(crate) refused: Option<Text>,
+    /// A name being typed is something a lock loses for as long as the popup is up.
+    #[lock(session)]
+    pub(crate) underway: Underway,
+}
+
+/// The Details sheet of a file: what its read gave, the size and SHA-256 of the whole file (never
+/// the bytes, which are dropped as the answer is taken). Nothing of it is secret.
+#[derive(AtLock)]
+pub(crate) struct Detailing {
+    #[lock(public)]
+    pub(crate) file: FileId,
+    #[lock(public)]
+    pub(crate) size: Option<u64>,
+    #[lock(public)]
+    pub(crate) sha: Option<[u8; 32]>,
+    /// The session's words for why the file was not read.
+    #[lock(session)]
+    pub(crate) why: Option<Text>,
+}
+
+/// What the file rows' menus hold between presses: the menu open, the rename in progress and the
+/// details shown, each by the file's handle. At most one of the three is up.
+#[derive(AtLock)]
+pub(crate) struct Menus {
+    #[lock(public)]
+    pub(crate) menu: Option<FileId>,
+    #[lock(session)]
+    pub(crate) rename: Option<Renaming>,
+    #[lock(session)]
+    pub(crate) details: Option<Detailing>,
+    /// The Outbox file whose Delete sheet is up: the hold asks the session to remove it.
+    #[lock(public)]
+    pub(crate) deleting: Option<FileId>,
+    /// The rename the session has been asked and not answered.
+    #[lock(session)]
+    pub(crate) waiting: Waiting,
+    /// The read of a file for Details the session has been asked and not answered: its own
+    /// counter, so an answer of one kind never ends the other's wait (A25).
+    #[lock(session)]
+    pub(crate) reading: Waiting,
+}
+
+impl Menus {
+    fn new() -> Menus {
+        Menus {
+            menu: None,
+            rename: None,
+            details: None,
+            deleting: None,
+            waiting: Waiting::default(),
+            reading: Waiting::default(),
+        }
+    }
+
+    /// Everything shut: the menu, the popup and the sheet, and an answer awaited is dropped when
+    /// it comes.
+    pub(crate) fn close(&mut self) {
+        self.menu = None;
+        self.rename = None;
+        self.details = None;
+        self.deleting = None;
+        self.waiting.forget();
+        self.reading.forget();
+    }
+
+    /// Whether any of the three is up for this file.
+    pub(crate) fn is_for(&self, id: FileId) -> bool {
+        self.menu == Some(id)
+            || self.deleting == Some(id)
+            || self.details.as_ref().is_some_and(|d| d.file == id)
+            || self.rename.as_ref().is_some_and(|r| r.file == id)
+    }
+}
 
 #[derive(AtLock)]
 pub struct State {
@@ -8,6 +96,8 @@ pub struct State {
     stick_visit: faraday_stick_visit::State,
     #[lock(kept)]
     zeroing: faraday_zeroing::State,
+    #[lock(session)]
+    pub(crate) menus: Menus,
 }
 
 impl State {
@@ -18,6 +108,7 @@ impl State {
             boot_import: <faraday_boot_import::BootImport as Feature>::start(carried, cx).0,
             stick_visit: <faraday_stick_visit::StickVisit as Feature>::start(carried, cx).0,
             zeroing: <faraday_zeroing::Zeroing as Feature>::start(carried, cx).0,
+            menus: Menus::new(),
         }
     }
 }

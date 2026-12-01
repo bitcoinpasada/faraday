@@ -21,11 +21,14 @@ faraday-boot = { path = "../../../core/faraday-boot" }
 faraday-codec = { path = "../../../core/faraday-codec" }
 faraday-crypto = { path = "../../../core/faraday-crypto" }
 faraday-fat = { path = "../../../core/faraday-fat" }
+faraday-qr = { path = "../../../core/faraday-qr" }
 faraday-intake = { path = "../../../core/faraday-intake" }
 faraday-text = { path = "../../../core/faraday-text" }
 
 [dev-dependencies]
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
+faraday-keys = { path = "../../../core/faraday-keys" }
+faraday-testkit = { path = "../../../tools/faraday-testkit" }
 
 [lints]
 workspace = true

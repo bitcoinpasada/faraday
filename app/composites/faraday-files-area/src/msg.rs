@@ -1,18 +1,46 @@
-use faraday_kernel::{Gate, Message, ScanFor};
+use faraday_kernel::{FileId, Gate, Message, ScanFor, Ticket};
+use faraday_port::bytes::Bytes;
+use faraday_port::event::Key;
 use faraday_present::Pressed;
+use faraday_text::Text;
+
+use crate::Offer;
 
 #[derive(Message)]
 pub enum Msg {
     BootImport(faraday_boot_import::Msg),
     StickVisit(faraday_stick_visit::Msg),
     Zeroing(faraday_zeroing::Msg),
+    /// A press on a child's page or the Files page, as it is drawn: `From<Press>` makes the
+    /// message the press means.
     Press(Press),
+    /// A press on the Files page itself.
+    File(FilesPress),
+    /// A key of the computer's keyboard while a new name is typed.
+    #[withheld]
+    Key(Key),
+    /// The session answered the rename the ticket asked: done, or why not in the words a screen
+    /// shows. An answer of another ticket, or for a sheet no longer open, is dropped.
+    Renamed(Ticket, Result<(), Text>),
+    /// The session answered the read of a file the Details sheet asked for: its bytes, taken for
+    /// their size and SHA-256 and dropped, or why not in the words a screen shows. Withheld: an Inbox file can be a seed.
+    #[withheld]
+    Read(Ticket, FileId, Result<Bytes, Text>),
+    /// A file came in outside a stick visit (a scan, a file another feature made): the Inbox is
+    /// asked to hold it. Withheld: the file may be a seed.
+    #[withheld]
+    Arrive(Text, Bytes),
+    /// The session answered an arrival: why not, in words, when it did not take it.
+    Arrived(Result<(), Text>),
+    /// The session answered a remove: why not, in words, when it did not.
+    Removed(Result<(), Text>),
 }
 
 impl From<Press> for Msg {
+    /// A child whose page presses nothing has no press to route (`match p {}`); the ticket that gives a child presses maps them to its message here, and this stops compiling until it does.
     fn from(press: Press) -> Msg {
         match press {
-            Press::Files(p) => match p {},
+            Press::Files(p) => Msg::File(p),
             Press::BootImport(p) => Msg::BootImport(p.into()),
             Press::StickVisit(p) => Msg::StickVisit(p.into()),
             Press::Zeroing(p) => Msg::Zeroing(p.into()),
@@ -25,6 +53,9 @@ impl From<Press> for Msg {
 pub enum Out {
     Scan(ScanFor),
     Reveal(Gate),
+    /// A file's menu opens another feature's page for the file: the parent routes it to the
+    /// feature that answers.
+    Open(Offer),
 }
 
 /// What a press on a child's page sends.
@@ -36,6 +67,30 @@ pub enum Press {
     Zeroing(faraday_zeroing::Press),
 }
 
-/// What a press on the Files page itself sends.
+/// What a press on the Files page itself sends: a file is named by its handle, never by its place
+/// in a list (`main`'s menu acted on a place and refused when the file there was another).
 #[derive(Clone, PartialEq, Pressed)]
-pub enum FilesPress {}
+pub enum FilesPress {
+    /// A file row's menu opened.
+    Menu(FileId),
+    /// The menu, the Rename popup or the Details sheet closed with nothing done.
+    Close,
+    /// **Rename**, of a file waiting for the stick.
+    Rename(FileId),
+    /// The Rename popup's field, pressed.
+    Field,
+    /// The Rename popup's **Rename**.
+    RenameGo,
+    /// **Details**.
+    Details(FileId),
+    /// **Remove** (**Delete** for a file nothing else holds): the file leaves its list, after
+    /// the hold for a file whose loss cannot be undone.
+    Remove(FileId),
+    /// The hold on the Delete sheet, held through.
+    DeleteHold,
+    /// A per-kind line of the menu: another feature's page for the file.
+    Offer(Offer),
+    /// A row of the Inbox panel (Load the wallet, Make a wallet): the same, for what the files
+    /// give together.
+    Found(Offer),
+}

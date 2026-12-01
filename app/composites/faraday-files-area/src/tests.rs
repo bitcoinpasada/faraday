@@ -1,0 +1,919 @@
+//! What the Files page does with a file's menu, its Rename popup and what the session answers.
+
+use faraday_app_test::{TestView, changed, done, hits_of, seen};
+use faraday_kernel::session::{self, FileKind};
+use faraday_kernel::shared::{AnyChange, Change, Changed, Done};
+use faraday_kernel::{AtLock, Carried, Feature, FileId, Notice, route};
+use faraday_port::event::Key;
+use faraday_present::Drawn;
+
+use crate::names::{NameRefusal, checked};
+use crate::{Body, Files, FilesPress, Msg, Offer, Out, Over, Page, Press, State, body, over};
+
+type Fx = faraday_app_test::Seen<Msg, Out>;
+
+fn start(view: &TestView) -> State {
+    Files::start(&mut Carried::empty(), &view.ctx()).0
+}
+
+fn send(state: &mut State, view: &TestView, msg: Msg) -> Fx {
+    seen(route::<Files>(state, msg, &view.ctx()))
+}
+
+fn press(state: &mut State, view: &TestView, press: FilesPress) -> Fx {
+    send(state, view, Msg::Press(Press::Files(press)))
+}
+
+fn type_in(state: &mut State, view: &TestView, text: &str) {
+    for c in text.chars() {
+        let _ = send(state, view, Msg::Key(Key::Char(c)));
+    }
+}
+
+fn clear_name(state: &mut State, view: &TestView) {
+    for _ in 0..64 {
+        let _ = send(state, view, Msg::Key(Key::Backspace));
+    }
+}
+
+/// Whether the Rename popup is drawn: it alone has the Rename button.
+fn rename_open(state: &State, view: &TestView) -> bool {
+    sheet_presses(state, view).contains(&Press::Files(FilesPress::RenameGo))
+}
+
+/// Whether a file's menu is drawn: only it draws Details.
+fn menu_open(state: &State, view: &TestView, id: FileId) -> bool {
+    sheet_presses(state, view).contains(&Press::Files(FilesPress::Details(id)))
+}
+
+/// Whether a press was refused: the route gave a note and nothing else.
+fn refused(fx: &Fx) -> bool {
+    !fx.notes.is_empty()
+}
+
+/// The ids of the Outbox's files, in order.
+fn outbox(view: &TestView) -> Vec<FileId> {
+    view.ctx()
+        .view
+        .session
+        .outbox()
+        .iter()
+        .map(|f| f.id)
+        .collect()
+}
+
+fn inbox(view: &TestView) -> Vec<FileId> {
+    view.ctx()
+        .view
+        .session
+        .inbox()
+        .iter()
+        .map(|f| f.id)
+        .collect()
+}
+
+/// The renames the session was asked for in these effects: the file and the name.
+fn renames(fx: Fx) -> Vec<(FileId, String)> {
+    fx.changes
+        .into_iter()
+        .filter_map(|c| match changed(c).0 {
+            AnyChange::Session(session::Change::RenameFile(r)) => {
+                Some((r.file, r.name.as_str().to_owned()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Opens the Rename popup of Outbox file `id` as a person does: the menu, then Rename.
+fn open_rename(state: &mut State, view: &TestView, id: FileId) {
+    let _ = press(state, view, FilesPress::Menu(id));
+    let _ = press(state, view, FilesPress::Rename(id));
+}
+
+/// Invariant: Rename keeps the refusals `main` had (an empty stem, a leading dot, a control character, any of `/ \ : * ? " < > |`, more than 255 characters with the extension) and refuses the names Windows keeps for devices whatever follows their first dot, and takes every other name.
+/// Regression: The session's rename took any name, so a name no stick could hold reached the stick.
+/// Owner: app
+#[test]
+fn a_name_is_refused_where_main_refused_it_and_for_windows_devices() {
+    let refused = |stem: &str, ext: &str| checked(stem, ext).err();
+    assert_eq!(refused("", ".txt"), Some(NameRefusal::Empty));
+    assert_eq!(refused("   ", ".txt"), Some(NameRefusal::Empty));
+    assert_eq!(refused(".hidden", ""), Some(NameRefusal::Dot));
+    for bad in [
+        "a/b", "a\\b", "a:b", "a*b", "a?b", "a\"b", "a<b", "a>b", "a|b", "a\u{7}b", "a\nb",
+    ] {
+        assert_eq!(
+            refused(bad, ".txt"),
+            Some(NameRefusal::Character),
+            "{bad:?}"
+        );
+    }
+    let long = "x".repeat(252);
+    assert_eq!(refused(&long, ".txt"), Some(NameRefusal::Long));
+    assert!(checked(&"x".repeat(251), ".txt").is_ok());
+    for device in ["CON", "con", "NUL", "aux", "PRN", "COM1", "lpt9", "CON "] {
+        assert_eq!(
+            refused(device, ".kdbx"),
+            Some(NameRefusal::Device),
+            "{device}"
+        );
+    }
+    assert_eq!(refused("con.backup", ".txt"), Some(NameRefusal::Device));
+    for fine in ["COM0", "COM10", "CONSOLE", "console", "my con", "a.b"] {
+        assert!(checked(fine, ".txt").is_ok(), "{fine}");
+    }
+    assert_eq!(checked("  note ", ".txt").as_deref(), Ok("note.txt"));
+}
+
+/// Invariant: Rename of a file waiting for the stick opens its name without the extension, and Enter after typing asks the session to give the file that name with its extension, once.
+/// Regression: The popup took the whole name, so a vault renamed from `a.kdbx` to `b` lost its extension.
+/// Owner: app
+#[test]
+fn rename_keeps_the_extension_and_asks_the_session_once() {
+    let view = TestView::device().with_outbox_named("note.txt");
+    let mut state = start(&view);
+    let id = outbox(&view)[0];
+    open_rename(&mut state, &view, id);
+    clear_name(&mut state, &view);
+    type_in(&mut state, &view, "memo");
+    let fx = send(&mut state, &view, Msg::Key(Key::Enter));
+    assert_eq!(renames(fx), vec![(id, "memo.txt".to_owned())]);
+}
+
+/// Invariant: A name that is refused, unchanged or another file's (letters of either case) asks the session for nothing and leaves the popup up for the person to change.
+/// Regression: Enter sent every typed name, and a name another file had replaced it.
+/// Owner: app
+#[test]
+fn a_refused_name_asks_nothing_and_the_popup_stays() {
+    let view = TestView::device()
+        .with_outbox_named("a.txt")
+        .with_outbox_named("b.txt");
+    let mut state = start(&view);
+    let a = outbox(&view)[0];
+    open_rename(&mut state, &view, a);
+    for typed in ["", ".x", "a/b", "CON", "B", "a"] {
+        clear_name(&mut state, &view);
+        type_in(&mut state, &view, typed);
+        let fx = send(&mut state, &view, Msg::Key(Key::Enter));
+        assert!(renames(fx).is_empty(), "{typed:?}");
+        assert!(rename_open(&state, &view), "{typed:?}");
+    }
+}
+
+/// Invariant: The session's answer to a rename is taken only for the rename the popup asked last: an answer that comes after the popup was closed, or after another was asked, changes nothing, and the answer to the live ask closes the popup.
+/// Regression: A late answer closed the popup of a different rename, or showed its refusal under the wrong name.
+/// Owner: app
+#[test]
+fn a_late_answer_to_a_rename_is_dropped() {
+    let view = TestView::device()
+        .with_outbox_named("a.txt")
+        .with_outbox_named("b.txt");
+    let mut state = start(&view);
+    let [a, b] = [outbox(&view)[0], outbox(&view)[1]];
+    let answer = |change| done(change, Done::Session(session::Done::RenameFile(Ok(()))));
+    open_rename(&mut state, &view, a);
+    type_in(&mut state, &view, "1");
+    let first = send(&mut state, &view, Msg::Key(Key::Enter))
+        .changes
+        .remove(0);
+    // The popup is closed, then another is opened and asked.
+    let _ = send(&mut state, &view, Msg::Key(Key::Escape));
+    assert!(!rename_open(&state, &view));
+    open_rename(&mut state, &view, b);
+    type_in(&mut state, &view, "2");
+    let second = send(&mut state, &view, Msg::Key(Key::Enter))
+        .changes
+        .remove(0);
+    // The first answer comes late: nothing changes.
+    let _ = send(&mut state, &view, answer(first));
+    assert!(rename_open(&state, &view));
+    assert!(state.menus.rename.as_ref().is_some_and(|r| r.file == b));
+    // The answer to the live ask closes its popup.
+    let _ = send(&mut state, &view, answer(second));
+    assert!(!rename_open(&state, &view));
+}
+
+/// Invariant: When the session does not take a name the popup stays up with the session's words, and changing the name takes the words away.
+/// Regression: A rename the session refused closed the popup as if it had worked.
+/// Owner: app
+#[test]
+fn a_rename_the_session_refuses_keeps_the_popup_and_says_why() {
+    let view = TestView::device().with_outbox_named("a.txt");
+    let mut state = start(&view);
+    let a = outbox(&view)[0];
+    open_rename(&mut state, &view, a);
+    type_in(&mut state, &view, "x");
+    let ask = send(&mut state, &view, Msg::Key(Key::Enter))
+        .changes
+        .remove(0);
+    let refusal = Done::Session(session::Done::RenameFile(
+        <session::RenameFile as Change>::fault(),
+    ));
+    let _ = send(&mut state, &view, done(ask, refusal));
+    let shown = state.menus.rename.as_ref().and_then(|r| r.refused.clone());
+    assert!(shown.is_some_and(|t| !t.as_str().is_empty()));
+    type_in(&mut state, &view, "y");
+    assert!(
+        state
+            .menus
+            .rename
+            .as_ref()
+            .is_some_and(|r| r.refused.is_none())
+    );
+}
+
+/// Invariant: Only a file waiting for the stick can be renamed, and a press for a file the session no longer holds is refused: the menu acts on the file it was opened for, never on whatever is at its place.
+/// Regression: `main`'s menu acted on a place in a list, and a rename went to the file that had moved into it.
+/// Owner: app
+#[test]
+fn a_press_for_a_file_that_is_gone_or_cannot_be_renamed_is_refused() {
+    let view = TestView::device()
+        .with_outbox_named("a.txt")
+        .with_inbox_file("in.psbt", FileKind::Psbt);
+    let mut state = start(&view);
+    let mut refused = |p: FilesPress| refused(&press(&mut state, &view, p));
+    let (out, inn, gone) = (outbox(&view)[0], inbox(&view)[0], FileId::minted(9999));
+    assert!(!refused(FilesPress::Rename(out)));
+    assert!(refused(FilesPress::Rename(inn)));
+    assert!(refused(FilesPress::Rename(gone)));
+    assert!(!refused(FilesPress::Menu(inn)));
+    assert!(refused(FilesPress::Menu(gone)));
+    assert!(refused(FilesPress::Details(gone)));
+    assert!(refused(FilesPress::Remove(gone)));
+}
+
+/// Invariant: Remove asks the session to remove that file, closes the menu, and a refusal of the session is told in its words.
+/// Regression: Remove closed the menu and did nothing, or removed the file at its place.
+/// Owner: app
+#[test]
+fn remove_asks_the_session_for_that_file_and_closes_the_menu() {
+    let view = TestView::device().with_inbox_file("in.psbt", FileKind::Psbt);
+    let mut state = start(&view);
+    let id = inbox(&view)[0];
+    let _ = press(&mut state, &view, FilesPress::Menu(id));
+    let mut fx = press(&mut state, &view, FilesPress::Remove(id));
+    assert!(!menu_open(&state, &view, id));
+    let ask = fx.changes.remove(0);
+    let (any, _) = changed(ask);
+    assert!(matches!(
+        any,
+        AnyChange::Session(session::Change::RemoveFile(session::RemoveFile(f))) if f == id
+    ));
+}
+
+/// Invariant: A file leaving the session, or another page being shown, takes down its menu, popup or sheet, and a lock leaves none of them.
+/// Regression: A popup for a file that was removed stayed up and its Rename asked the session for a file it no longer held.
+/// Owner: app
+#[test]
+fn a_sheet_goes_with_its_file_with_the_page_and_with_a_lock() {
+    let view = TestView::device().with_outbox_named("a.txt");
+    let mut state = start(&view);
+    let id = outbox(&view)[0];
+    open_rename(&mut state, &view, id);
+    let gone = session::Changed::FileGone(FileId::minted(77));
+    let _ = Files::notice(
+        &mut state,
+        &Notice::Shared(&Changed::Session(gone)),
+        &view.ctx(),
+    );
+    assert!(rename_open(&state, &view), "another file's leaving");
+    let gone = session::Changed::FileGone(id);
+    let _ = Files::notice(
+        &mut state,
+        &Notice::Shared(&Changed::Session(gone)),
+        &view.ctx(),
+    );
+    assert!(!rename_open(&state, &view));
+    let _ = press(&mut state, &view, FilesPress::Details(id));
+    let _ = Files::notice(&mut state, &Notice::Left, &view.ctx());
+    assert!(state.menus.details.is_none());
+    open_rename(&mut state, &view, id);
+    assert!(state.holds().session);
+    state.at_lock();
+    assert!(!rename_open(&state, &view) && !state.holds().session);
+}
+
+/// What the page draws: each control's press, in order.
+fn page_presses(state: &State, view: &TestView) -> Vec<Press> {
+    view.showing(|v, s| {
+        let page = body(state, Page::Files, v, s);
+        hits_of((480, 2000), |ui| {
+            <Body<'_> as Drawn<Press>>::draw(&page, ui)
+        })
+        .into_iter()
+        .map(|h| h.press)
+        .collect()
+    })
+}
+
+fn sheet_presses(state: &State, view: &TestView) -> Vec<Press> {
+    view.showing(|v, s| {
+        over(state, v, s)
+            .into_iter()
+            .flat_map(|(_, sheet)| {
+                hits_of((480, 2000), |ui| {
+                    <Over<'_> as Drawn<Press>>::draw(&sheet, ui)
+                })
+            })
+            .map(|h| h.press)
+            .collect()
+    })
+}
+
+/// Invariant: The page draws a row for every file in the Outbox and the Inbox, and pressing a row opens that file's menu; the menu of a file waiting for the stick offers Rename, Details and Remove, and the menu of a file that came from it offers Details and Remove without Rename.
+/// Regression: The page listed no file, or a file that came from a stick was offered Rename, which did nothing.
+/// Owner: app
+#[test]
+fn the_page_lists_the_files_and_each_menu_offers_what_its_file_can_do() {
+    let view = TestView::device()
+        .with_outbox_named("a.txt")
+        .with_inbox_file("in.psbt", FileKind::Psbt);
+    let mut state = start(&view);
+    let (out, inn) = (outbox(&view)[0], inbox(&view)[0]);
+    let rows = page_presses(&state, &view);
+    assert!(rows.contains(&Press::Files(FilesPress::Menu(out))));
+    assert!(rows.contains(&Press::Files(FilesPress::Menu(inn))));
+    assert!(sheet_presses(&state, &view).is_empty());
+
+    let _ = press(&mut state, &view, FilesPress::Menu(out));
+    let menu = sheet_presses(&state, &view);
+    for p in [
+        FilesPress::Rename(out),
+        FilesPress::Details(out),
+        FilesPress::Remove(out),
+    ] {
+        assert!(menu.contains(&Press::Files(p)));
+    }
+    let _ = press(&mut state, &view, FilesPress::Menu(inn));
+    let menu = sheet_presses(&state, &view);
+    assert!(menu.contains(&Press::Files(FilesPress::Details(inn))));
+    assert!(menu.contains(&Press::Files(FilesPress::Remove(inn))));
+    assert!(!menu.contains(&Press::Files(FilesPress::Rename(inn))));
+}
+
+/// The one read the session was asked for in these effects, and the message its answer makes
+/// when the file gives `bytes`.
+fn read_asked(mut fx: Fx, bytes: &[u8]) -> (FileId, Msg) {
+    assert_eq!(fx.changes.len(), 1, "one ask");
+    let (any, reply) = changed(fx.changes.remove(0));
+    let AnyChange::Session(session::Change::ReadFile(read)) = any else {
+        panic!("the session was not asked to read a file");
+    };
+    let bytes = faraday_port::bytes::Bytes::new(bytes.to_vec());
+    let msg = reply(Done::Session(session::Done::ReadFile(Ok(bytes)))).0;
+    (read.0, msg)
+}
+
+/// Invariant: Details of a file asks the session to read it, keeps the file's size and its SHA-256 (the published FIPS 180 value for "abc") when the answer comes, and says it is reading until then.
+/// Regression: Details showed a file's name and kind only, since the composite had no way to read the file.
+/// Owner: app
+#[test]
+fn details_reads_the_file_and_shows_its_size_and_sha_256() {
+    let view = TestView::device().with_inbox_file("in.txt", FileKind::Text);
+    let mut state = start(&view);
+    let id = inbox(&view)[0];
+    let _ = press(&mut state, &view, FilesPress::Menu(id));
+    let fx = press(&mut state, &view, FilesPress::Details(id));
+    let (asked, answer) = read_asked(fx, b"abc");
+    assert_eq!(asked, id);
+    let waiting = state.menus.details.as_ref();
+    assert!(waiting.is_some_and(|d| d.size.is_none() && d.sha.is_none()));
+    let _ = send(&mut state, &view, answer);
+    let d = state.menus.details.as_ref();
+    assert_eq!(d.and_then(|d| d.size), Some(3));
+    let sha = d.and_then(|d| d.sha).unwrap_or_default();
+    assert_eq!(
+        faraday_crypto::hex::encode_string(&sha).as_str(),
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+}
+
+/// Invariant: A read answered after Details was closed or opened for another file changes nothing: no size, no SHA-256 and no reason is shown for the wrong file.
+/// Regression: A late answer filled the Details sheet of a different file with the first file's hash.
+/// Owner: app
+#[test]
+fn a_late_read_is_dropped() {
+    let view = TestView::device()
+        .with_inbox_file("one.txt", FileKind::Text)
+        .with_inbox_file("two.txt", FileKind::Text);
+    let mut state = start(&view);
+    let [one, two] = [inbox(&view)[0], inbox(&view)[1]];
+    let (_, first) = read_asked(press(&mut state, &view, FilesPress::Details(one)), b"abc");
+    let _ = press(&mut state, &view, FilesPress::Close);
+    let (_, second) = read_asked(press(&mut state, &view, FilesPress::Details(two)), b"xy");
+    let _ = send(&mut state, &view, first);
+    let d = state.menus.details.as_ref();
+    assert!(d.is_some_and(|d| d.file == two && d.size.is_none() && d.sha.is_none()));
+    let _ = send(&mut state, &view, second);
+    assert_eq!(state.menus.details.as_ref().and_then(|d| d.size), Some(2));
+}
+
+/// Invariant: A file the session cannot read leaves the Details sheet saying why, with no size or hash.
+/// Regression: A refused read left "Reading…" up for good.
+/// Owner: app
+#[test]
+fn a_read_the_session_refuses_says_why() {
+    let view = TestView::device().with_inbox_file("one.txt", FileKind::Text);
+    let mut state = start(&view);
+    let id = inbox(&view)[0];
+    let mut fx = press(&mut state, &view, FilesPress::Details(id));
+    let ask = fx.changes.remove(0);
+    let refusal = Done::Session(session::Done::ReadFile(
+        <session::ReadFile as Change>::fault(),
+    ));
+    let _ = send(&mut state, &view, done(ask, refusal));
+    let d = state.menus.details.as_ref();
+    assert!(d.is_some_and(|d| d.sha.is_none() && d.why.as_ref().is_some_and(|w| !w.as_str().is_empty())));
+}
+
+/// What the menu of file `id` draws, as the presses it holds.
+fn menu_of(state: &mut State, view: &TestView, id: FileId) -> Vec<Press> {
+    let _ = press(state, view, FilesPress::Menu(id));
+    sheet_presses(state, view)
+}
+
+fn offers_of(menu: &[Press]) -> Vec<Offer> {
+    menu.iter()
+        .filter_map(|p| match p {
+            Press::Files(FilesPress::Offer(o)) => Some(*o),
+            _ => None,
+        })
+        .collect()
+}
+
+fn out_of(fx: Fx) -> Vec<Offer> {
+    fx.outs
+        .into_iter()
+        .filter_map(|o| match o {
+            Out::Open(offer) => Some(offer),
+            Out::Scan(_) | Out::Reveal(_) => None,
+        })
+        .collect()
+}
+
+/// Invariant: A file's menu draws the offers its kind has, and pressing one closes the menu and sends the out that opens that feature for that file; an offer the menu does not draw is refused.
+/// Regression: The menu offered Rename, Details and Remove for every file, so a PSBT could not be decoded and a words file not restored from Files.
+/// Owner: app
+#[test]
+fn each_kind_offers_what_main_offered_and_a_press_sends_its_out() {
+    let view = TestView::device()
+        .with_outbox_named("a.txt")
+        .with_inbox_file("tx.psbt", FileKind::Psbt)
+        .with_inbox_file("seed.txt", FileKind::Words)
+        .with_inbox_file("share-1.txt", FileKind::Share)
+        .with_inbox_file("m.txt", FileKind::Message)
+        .with_inbox_file("x.bin", FileKind::Other);
+    let mut state = start(&view);
+    let (a, [psbt, words, share, message, other]) = (outbox(&view)[0], {
+        let i = inbox(&view);
+        [i[0], i[1], i[2], i[3], i[4]]
+    });
+    let menu = menu_of(&mut state, &view, psbt);
+    assert_eq!(
+        offers_of(&menu),
+        vec![Offer::CheckSigner(psbt), Offer::Decode(psbt)]
+    );
+    let menu = menu_of(&mut state, &view, words);
+    assert_eq!(
+        offers_of(&menu),
+        vec![
+            Offer::LoadKey(words),
+            Offer::Restore(words),
+            Offer::SpendFromWords(words),
+            Offer::CheckBackup(words)
+        ]
+    );
+    assert_eq!(
+        offers_of(&menu_of(&mut state, &view, share)),
+        vec![Offer::RestoreShares]
+    );
+    assert_eq!(
+        offers_of(&menu_of(&mut state, &view, message)),
+        vec![Offer::CheckMessage(message)]
+    );
+    assert!(offers_of(&menu_of(&mut state, &view, other)).is_empty());
+    assert_eq!(
+        offers_of(&menu_of(&mut state, &view, a)),
+        vec![Offer::ShowQr(a), Offer::CheckSigner(a), Offer::Decode(a)]
+    );
+    // A press sends its out and closes the menu.
+    let _ = press(&mut state, &view, FilesPress::Menu(psbt));
+    let fx = press(&mut state, &view, FilesPress::Offer(Offer::Decode(psbt)));
+    assert_eq!(out_of(fx), vec![Offer::Decode(psbt)]);
+    assert!(!menu_open(&state, &view, psbt));
+    // A line the file's menu does not draw is refused, and no out is sent for it.
+    let mut offer = |o| press(&mut state, &view, FilesPress::Offer(o));
+    for o in [Offer::Restore(psbt), Offer::Decode(FileId::minted(999))] {
+        let fx = offer(o);
+        assert!(refused(&fx) && out_of(fx).is_empty());
+    }
+    assert!(!refused(&offer(Offer::Decode(psbt))));
+}
+
+/// The test view's session with its own Outbox: files of a chosen kind that the view's helpers
+/// cannot make.
+struct Outboxing<'a> {
+    inner: &'a dyn session::Read,
+    outbox: Vec<session::FileView>,
+}
+
+impl session::Read for Outboxing<'_> {
+    fn keys(&self) -> &faraday_keys::Keys {
+        self.inner.keys()
+    }
+    fn key(&self, id: faraday_kernel::KeyId) -> Option<session::KeyView<'_>> {
+        self.inner.key(id)
+    }
+    fn wallets(&self) -> &[session::WalletView] {
+        self.inner.wallets()
+    }
+    fn wallet(&self, id: faraday_kernel::WalletId) -> Option<&session::WalletView> {
+        self.inner.wallet(id)
+    }
+    fn waiting(&self) -> &[session::WaitingItem] {
+        self.inner.waiting()
+    }
+    fn inbox(&self) -> &[session::FileView] {
+        self.inner.inbox()
+    }
+    fn outbox(&self) -> &[session::FileView] {
+        &self.outbox
+    }
+    fn seeded(&self) -> bool {
+        self.inner.seeded()
+    }
+    fn edits(&self) -> faraday_kernel::Edits {
+        self.inner.edits()
+    }
+}
+
+/// An Outbox file as the view draws it.
+fn outbox_file(n: u32, name: &str, kind: FileKind, secret: bool) -> session::FileView {
+    session::FileView {
+        id: FileId::minted(n),
+        name: faraday_text::Text::of(name),
+        kind,
+        secret,
+    }
+}
+
+/// The session asked to remove these files.
+fn removals(fx: Fx) -> Vec<FileId> {
+    fx.changes
+        .into_iter()
+        .filter_map(|c| match changed(c).0 {
+            AnyChange::Session(session::Change::RemoveFile(r)) => Some(r.0),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Invariant: Removing an Outbox file that no stick holds (a vault, or a file held as a secret) opens the Delete sheet and asks the session nothing, and only the hold the sheet draws asks it to remove that file, once; any other file leaves at once.
+/// Regression: Remove destroyed a vault or a secret nothing else held with one press.
+/// Owner: app
+#[test]
+fn removing_a_file_no_stick_holds_asks_first() {
+    let view = TestView::device();
+    let session = Outboxing {
+        inner: view.ctx().view.session,
+        outbox: vec![
+            outbox_file(1, "v.kdbx", FileKind::Vault, false),
+            outbox_file(2, "words.txt", FileKind::Words, true),
+            outbox_file(3, "tx.psbt", FileKind::Psbt, false),
+        ],
+    };
+    let mut cx = view.ctx();
+    cx.view.session = &session;
+    let mut state = Files::start(&mut Carried::empty(), &cx).0;
+    let go = |state: &mut State, p: FilesPress| {
+        seen(route::<Files>(state, Msg::Press(Press::Files(p)), &cx))
+    };
+    let drawn = |state: &State| -> Vec<Press> {
+        view.showing(|_, show| {
+            over(state, &cx.view, show)
+                .into_iter()
+                .flat_map(|(_, sheet)| {
+                    hits_of((480, 2000), |ui| {
+                        <Over<'_> as Drawn<Press>>::draw(&sheet, ui)
+                    })
+                })
+                .map(|h| h.press)
+                .collect()
+        })
+    };
+    let hold = Press::Files(FilesPress::DeleteHold);
+    for lost in [FileId::minted(1), FileId::minted(2)] {
+        let fx = go(&mut state, FilesPress::Remove(lost));
+        assert!(removals(fx).is_empty(), "{lost:?} asks first");
+        assert!(drawn(&state).contains(&hold), "{lost:?} draws its hold");
+        let fx = go(&mut state, FilesPress::DeleteHold);
+        assert_eq!(removals(fx), vec![lost]);
+        let fx = go(&mut state, FilesPress::DeleteHold);
+        assert!(refused(&fx), "no sheet, no ask");
+        assert!(removals(fx).is_empty());
+    }
+    let fx = go(&mut state, FilesPress::Remove(FileId::minted(3)));
+    assert_eq!(
+        removals(fx),
+        vec![FileId::minted(3)],
+        "a plain file leaves at once"
+    );
+    assert!(!drawn(&state).contains(&hold));
+}
+
+/// Invariant: Remove and the Delete hold of the `.keyx` of a made key still pending on a vault whose seal is under way are refused and ask the session for nothing, also for a hold whose sheet was opened before the seal began; any other file's Remove is not refused.
+/// Regression: The key file of a made key could be deleted while its vault was sealing, and the seal then wrote a vault no file could open (`main`'s `outbox_may_remove`).
+/// Owner: app
+#[test]
+fn the_key_file_of_a_sealing_vault_is_not_removed() {
+    struct Sealing<'a>(
+        faraday_keys::vault::OpenVaults,
+        FileId,
+        &'a std::cell::Cell<bool>,
+    );
+    impl faraday_kernel::vaults::Read for Sealing<'_> {
+        fn open(&self) -> &faraday_keys::vault::OpenVaults {
+            &self.0
+        }
+        fn current(&self) -> Option<faraday_keys::vault::VaultId> {
+            None
+        }
+        fn edits(&self) -> faraday_kernel::Edits {
+            faraday_kernel::Edits::NONE
+        }
+        fn key_file_pending(&self, file: FileId) -> bool {
+            self.2.get() && file == self.1
+        }
+    }
+    let view = TestView::device();
+    let session = Outboxing {
+        inner: view.ctx().view.session,
+        outbox: vec![
+            outbox_file(1, "v.keyx", FileKind::Other, true),
+            outbox_file(2, "tx.psbt", FileKind::Psbt, false),
+        ],
+    };
+    let sealing = std::cell::Cell::new(false);
+    let (key, other) = (FileId::minted(1), FileId::minted(2));
+    let vaults = Sealing(Default::default(), key, &sealing);
+    let mut cx = view.ctx();
+    cx.view.session = &session;
+    cx.view.vaults = &vaults;
+    let mut state = Files::start(&mut Carried::empty(), &cx).0;
+    let go = |state: &mut State, p: FilesPress| {
+        seen(route::<Files>(state, Msg::Press(Press::Files(p)), &cx))
+    };
+    // The seal is not under way: Remove opens the Delete sheet.
+    let fx = go(&mut state, FilesPress::Remove(key));
+    assert!(!refused(&fx));
+    assert!(removals(fx).is_empty());
+    // The seal begins under the open sheet: its hold is refused, and so is a new Remove.
+    sealing.set(true);
+    let fx = go(&mut state, FilesPress::DeleteHold);
+    assert!(refused(&fx));
+    assert!(removals(fx).is_empty());
+    let fx = go(&mut state, FilesPress::Remove(key));
+    assert!(refused(&fx));
+    assert!(removals(fx).is_empty());
+    let fx = go(&mut state, FilesPress::Remove(other));
+    assert!(!refused(&fx));
+    assert_eq!(removals(fx), vec![other]);
+}
+
+/// Invariant: A file that comes in outside a stick visit is put in the Inbox by asking the session once under its name and bytes, and the session's refusal is said in its words.
+/// Regression: Nothing sent `PutInbox`, so a file a scan or another feature made never reached Files.
+/// Owner: app
+#[test]
+fn a_file_that_comes_in_is_put_in_the_inbox() {
+    let view = TestView::device();
+    let mut state = start(&view);
+    let bytes = faraday_port::bytes::Bytes::new(b"hello".to_vec());
+    let mut fx = send(
+        &mut state,
+        &view,
+        Msg::Arrive(faraday_text::Text::of("note.txt"), bytes),
+    );
+    assert_eq!(fx.changes.len(), 1);
+    let (any, _) = changed(fx.changes.remove(0));
+    let AnyChange::Session(session::Change::PutInbox(put)) = any else {
+        panic!("the Inbox was not asked");
+    };
+    assert_eq!(put.name.as_str(), "note.txt");
+    assert_eq!(put.bytes.expose().as_slice(), b"hello");
+    let fx = send(
+        &mut state,
+        &view,
+        Msg::Arrived(Err(faraday_text::Text::of("no"))),
+    );
+    assert_eq!(fx.notes.len(), 1);
+}
+
+/// The offers of the one file in the Inbox of `view`.
+fn inbox_offers(view: &TestView) -> Vec<Offer> {
+    let ctx = view.ctx();
+    let file = &ctx.view.session.inbox()[0];
+    crate::offers::inbox(&ctx.view, file)
+}
+
+/// Invariant: Show as QR is offered for an Outbox file only where `main` offered it: never for a vault, always for what a wallet reads, and for any other file only when it is not empty and no longer than the file envelope carries (256 KiB); a file whose length is not known is offered no QR unless a wallet reads it.
+/// Regression: Show as QR was offered for every Outbox file but a vault, so a 300 KiB file opened a QR transfer that could not be made.
+/// Owner: app
+#[test]
+fn show_as_qr_is_offered_only_where_main_offered_it() {
+    use crate::offers::outbox;
+    let file = |kind| session::FileView {
+        id: FileId::minted(1),
+        name: faraday_text::Text::of("f"),
+        kind,
+        secret: false,
+    };
+    let qr = |kind, len| outbox(&file(kind), len).contains(&Offer::ShowQr(FileId::minted(1)));
+    assert!(qr(FileKind::Other, Some(256 * 1024)));
+    assert!(!qr(FileKind::Other, Some(256 * 1024 + 1)));
+    assert!(!qr(FileKind::Other, Some(0)));
+    assert!(!qr(FileKind::Other, None));
+    assert!(!qr(FileKind::Vault, Some(100)));
+    assert!(qr(FileKind::Psbt, Some(1_000_000)));
+    assert!(qr(FileKind::Wallet, None));
+}
+
+/// Invariant: A wallet file's menu offers Load the wallet and Add to vault only while its wallet is not loaded, and Check an address and Back up only for a loaded wallet's file.
+/// Regression: Load the wallet was offered for a wallet already loaded, so a second press loaded nothing and said nothing.
+/// Owner: app
+#[test]
+fn a_wallet_file_is_loaded_only_while_its_wallet_is_not() {
+    use faraday_kernel::session::{Found, FoundWallet};
+    let view = TestView::device().with_inbox_file("w.txt", FileKind::Wallet);
+    let ctx = view.ctx();
+    let file = &ctx.view.session.inbox()[0];
+    let id = file.id;
+    let found = |loaded| Found {
+        wallets: vec![FoundWallet {
+            name: faraday_text::Text::of("W"),
+            descriptor: faraday_text::Text::of("d"),
+            files: vec![id],
+            keys: Vec::new(),
+            shape: faraday_text::Text::of("Single key"),
+            needed: 1,
+            seeds_here: 0,
+            loaded,
+        }],
+        ..Found::default()
+    };
+    let not_loaded = crate::offers::inbox_with(&ctx.view, file, &found(None));
+    assert_eq!(
+        not_loaded,
+        vec![Offer::LoadWallet(id), Offer::SpendFromBackup(id)]
+    );
+    let loaded = crate::offers::inbox_with(
+        &ctx.view,
+        file,
+        &found(Some(faraday_kernel::WalletId::minted(0))),
+    );
+    assert_eq!(
+        loaded,
+        vec![
+            Offer::CheckAddress(id),
+            Offer::BackUp(id),
+            Offer::SpendFromBackup(id)
+        ]
+    );
+}
+
+/// Invariant: Sign this message is offered for a text file only while a single-key wallet's key is loaded and not held for its backup.
+/// Regression: Sign this message was offered whenever any key was loaded, so a multisig wallet's key or a key still held opened a Sign flow with nothing to sign.
+/// Owner: app
+#[test]
+fn sign_this_message_is_offered_only_for_a_single_key_wallet_whose_key_is_free() {
+    use faraday_bip::keys::Network;
+    let seeds = faraday_testkit::test_seeds();
+    let kits = faraday_testkit::kits();
+    let base = || TestView::device_on(Network::Testnet).with_inbox_file("n.txt", FileKind::Text);
+    let signs = |view: &TestView| {
+        let id = view.ctx().view.session.inbox()[0].id;
+        inbox_offers(view).contains(&Offer::SignMessage(id))
+    };
+    assert!(!signs(&base()), "no key");
+    assert!(!signs(&base().with_key(seeds[0])), "a key and no wallet");
+    let multisig = base()
+        .with_key(seeds[0])
+        .with_loaded_wallet(kits[0].clone());
+    assert!(!signs(&multisig), "a multisig wallet");
+    let single = base()
+        .with_key(seeds[0])
+        .with_loaded_wallet(kits[1].clone());
+    assert!(signs(&single), "a single-key wallet over a loaded key");
+    assert!(!signs(&single.with_held_key()), "a key held for its backup");
+}
+
+/// A session that is the test view's own and says what the Inbox's files give together.
+struct Giving<'a> {
+    inner: &'a dyn session::Read,
+    found: session::Found,
+}
+
+impl session::Read for Giving<'_> {
+    fn keys(&self) -> &faraday_keys::Keys {
+        self.inner.keys()
+    }
+    fn key(&self, id: faraday_kernel::KeyId) -> Option<session::KeyView<'_>> {
+        self.inner.key(id)
+    }
+    fn wallets(&self) -> &[session::WalletView] {
+        self.inner.wallets()
+    }
+    fn wallet(&self, id: faraday_kernel::WalletId) -> Option<&session::WalletView> {
+        self.inner.wallet(id)
+    }
+    fn waiting(&self) -> &[session::WaitingItem] {
+        self.inner.waiting()
+    }
+    fn inbox(&self) -> &[session::FileView] {
+        self.inner.inbox()
+    }
+    fn outbox(&self) -> &[session::FileView] {
+        self.inner.outbox()
+    }
+    fn found(&self) -> &session::Found {
+        &self.found
+    }
+    fn seeded(&self) -> bool {
+        self.inner.seeded()
+    }
+    fn edits(&self) -> faraday_kernel::Edits {
+        self.inner.edits()
+    }
+}
+
+/// Invariant: The Files page lists, above the files, the wallets the Inbox describes that are not loaded, the seeds no wallet names and the account keys no wallet uses; a press on a row asks for Load the wallet or Make a wallet of the first file that gives it, and a row the page does not list is refused.
+/// Regression: Nothing the Inbox's files gave together was shown, so a wallet file, a words file or a key file in Files could only be opened one file at a time, and a loaded wallet was offered again.
+/// Owner: app
+#[test]
+fn the_inbox_panel_lists_what_the_files_give_and_a_press_asks_for_it() {
+    use faraday_bip::keys::Fingerprint;
+    use faraday_kernel::session::{Found, FoundSeed, FoundWallet, FoundXpub};
+    let view = TestView::device()
+        .with_inbox_file("w.txt", FileKind::Wallet)
+        .with_inbox_file("s.txt", FileKind::Words)
+        .with_inbox_file("k.txt", FileKind::Key)
+        .with_inbox_file("l.txt", FileKind::Wallet);
+    let [w, s, k, l] = {
+        let i = inbox(&view);
+        [i[0], i[1], i[2], i[3]]
+    };
+    let text = |t: &str| faraday_text::Text::of(t);
+    let wallet = |name, file, loaded| FoundWallet {
+        name: text(name),
+        descriptor: text(name),
+        files: vec![file],
+        keys: vec![Fingerprint([1, 2, 3, 4])],
+        shape: text("Single key"),
+        needed: 1,
+        seeds_here: 0,
+        loaded,
+    };
+    let found = Found {
+        wallets: vec![
+            wallet("Not loaded", w, None),
+            wallet("Loaded", l, Some(faraday_kernel::WalletId::minted(0))),
+        ],
+        seeds: vec![FoundSeed {
+            fingerprint: Fingerprint([9, 9, 9, 9]),
+            label: text("seed"),
+            files: vec![s],
+            loaded: false,
+        }],
+        xpubs: vec![FoundXpub {
+            key: text("[0a0b0c0d/84h/0h/0h]xpub"),
+            fingerprint: Fingerprint([10, 11, 12, 13]),
+            path: text("m/84h/0h/0h"),
+            files: vec![k],
+        }],
+        waiting: Vec::new(),
+    };
+    let giving = Giving {
+        inner: view.ctx().view.session,
+        found,
+    };
+    let mut cx = view.ctx();
+    cx.view.session = &giving;
+    let rows = crate::panel::rows(&cx.view);
+    let offers: Vec<Offer> = rows.iter().map(|r| r.offer).collect();
+    assert_eq!(
+        offers,
+        vec![Offer::LoadWallet(w), Offer::MakeWallet(s), Offer::UseKey(k)]
+    );
+    assert!(rows[0].line.as_str().starts_with("Single key"));
+    let mut state = Files::start(&mut Carried::empty(), &cx).0;
+    let ask = |state: &mut State, offer| {
+        let msg = Msg::Press(Press::Files(FilesPress::Found(offer)));
+        let fx = seen(route::<Files>(state, msg, &cx));
+        (refused(&fx), fx)
+    };
+    let (refused, fx) = ask(&mut state, Offer::LoadWallet(w));
+    assert!(!refused);
+    assert_eq!(out_of(fx), vec![Offer::LoadWallet(w)]);
+    // The loaded wallet's file is no row, so its Load is refused.
+    assert!(ask(&mut state, Offer::LoadWallet(l)).0);
+}

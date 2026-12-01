@@ -4,19 +4,23 @@
 
 use faraday_crypto::sha256;
 use faraday_crypto::work::Compute;
-use faraday_kernel::session::{FileKind, FileView};
+use faraday_kernel::session::{Arrival, Arrived, FileKind, FileView, Found, WalletView};
 use faraday_kernel::{AtLock, Carried, CarryName, CarryValue, FileBox, FileId, Holds, Public};
-use faraday_keys::Refusal;
+use faraday_keys::{Keys, Refusal};
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::Sha256;
 use faraday_secrets::{Exposure, classify, exposure, may_be_secret};
 use faraday_text::Text;
+
+use crate::found::{self, Gives};
 
 /// One list of files: the views and, at the same places, the bytes.
 #[derive(Default)]
 struct List {
     views: Vec<FileView>,
     bytes: Vec<Bytes>,
+    /// What each file gave when it came in, at the same places: public facts only.
+    gives: Vec<Gives>,
 }
 
 impl List {
@@ -34,11 +38,13 @@ impl List {
     fn push(&mut self, view: FileView, bytes: Bytes) {
         self.views.push(view);
         self.bytes.push(bytes);
+        self.gives.push(Gives::default());
     }
 
     fn remove(&mut self, at: usize) {
         self.views.remove(at);
         self.bytes.remove(at);
+        self.gives.remove(at);
     }
 }
 
@@ -121,6 +127,9 @@ pub(crate) struct Files {
     inbox: List,
     outbox: List,
     next: u32,
+    /// What the Inbox's files give together, worked out when files, wallets or keys change
+    /// (`refresh`); public facts only, and gone at a lock with the files.
+    found: Found,
 }
 
 /// `name` as a free name in `list`: itself, or `stem-2.ext`, `stem-3.ext` (`main`'s one
@@ -152,6 +161,25 @@ impl Files {
         &self.outbox.views
     }
 
+    /// The length of the bytes of file `id`, in either list.
+    pub(crate) fn len_of(&self, id: FileId) -> Option<usize> {
+        let (list, at) = lists(self, id)?;
+        Some(list.bytes[at].expose().len())
+    }
+
+    /// What the Inbox's files give together, as of the last `refresh`.
+    pub(crate) fn found(&self) -> &Found {
+        &self.found
+    }
+
+    /// Puts what the Inbox's files gave together with the session's wallets and keys again.
+    /// Cheap (no derivation: each file was read when it came in); asked when any of the three
+    /// changes.
+    pub(crate) fn refresh(&mut self, wallets: &[WalletView], keys: &Keys) {
+        let files: Vec<_> = self.inbox.views.iter().zip(&self.inbox.gives).collect();
+        self.found = found::assemble(&files, wallets, keys);
+    }
+
     fn mint(&mut self) -> FileId {
         let id = FileId::minted(self.next);
         self.next = self.next.saturating_add(1);
@@ -167,7 +195,11 @@ impl Files {
             // What was carried was public; a file that now reads as one that may hold a secret
             // is not kept.
             if !may_be_secret(kind) {
-                files.add(FileBox::Inbox, name, bytes, kind);
+                let gave = found::read(c, name.as_str(), bytes.expose(), kind);
+                let id = files.add(FileBox::Inbox, name, bytes, kind);
+                if let Some(at) = files.inbox.place(id) {
+                    files.inbox.gives[at] = gave;
+                }
             }
         }
         let marks: SecretOut = from.take(SECRET_OUT).unwrap_or_default();
@@ -201,6 +233,50 @@ impl Files {
             bytes,
         );
         id
+    }
+
+    /// Costs a classification, and for a vault a read of its header. A file that came from a stick
+    /// or a scan (`main`'s `put_item` into the Inbox). A file of a name the Inbox has, in letters
+    /// of either case, with the same bytes, is that file read again: nothing changes. With other
+    /// bytes it is kept under the first free `stem-2.ext` and the answer says so. A file `main`
+    /// takes for a vault by its length and tag (`is_vault_file`) whose own header does not read
+    /// is an ordinary file: it is not offered as a vault. A file that reads as a secret is held
+    /// as one, so that a lock drops it.
+    pub(crate) fn put_inbox(&mut self, c: &Compute, name: &Text, bytes: Bytes) -> Arrived {
+        if let Some(at) = self.inbox.named(name.as_str())
+            && self.inbox.bytes[at].expose() == bytes.expose()
+        {
+            return Arrived {
+                file: self.inbox.views[at].id,
+                name: self.inbox.views[at].name.clone(),
+                how: Arrival::Already,
+            };
+        }
+        let mut kind = classify(c, name.as_str(), bytes.expose());
+        if kind == FileKind::Vault && faraday_vault::file::inspect(bytes.expose()).is_err() {
+            kind = FileKind::Other;
+        }
+        let secret = reads_as_secret(c, name.as_str(), bytes.expose(), kind);
+        let taken = self.inbox.named(name.as_str()).is_some();
+        let file = self.add(FileBox::Inbox, name.clone(), bytes, kind);
+        let Some(at) = self.inbox.place(file) else {
+            return Arrived {
+                file,
+                name: name.clone(),
+                how: Arrival::Listed,
+            };
+        };
+        self.inbox.views[at].secret = secret;
+        self.inbox.gives[at] = found::read(c, name.as_str(), self.inbox.bytes[at].expose(), kind);
+        Arrived {
+            file,
+            name: self.inbox.views[at].name.clone(),
+            how: if taken {
+                Arrival::Renamed
+            } else {
+                Arrival::Listed
+            },
+        }
     }
 
     /// Costs a classification. A file waiting to go to a stick. One of the same name, in letters
@@ -390,5 +466,6 @@ impl AtLock for Files {
     fn at_lock(&mut self) {
         self.inbox = List::default();
         self.outbox = List::default();
+        self.found = Found::default();
     }
 }

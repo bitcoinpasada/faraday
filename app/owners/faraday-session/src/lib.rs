@@ -10,6 +10,7 @@
 
 mod compare;
 mod files;
+mod found;
 mod kef;
 mod model;
 mod msg;
