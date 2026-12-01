@@ -511,7 +511,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         ),
         Change::HeldIsDigest(held) => answer(
             id,
-            session::Done::HeldIsDigest(state.files.is_digest(held.file, &held.digest)),
+            session::Done::HeldIsDigest(state.files.is_digest(cx.compute, held.file, &held.digest)),
         ),
         Change::RemoveFile(remove) => {
             let went = state.files.remove(remove.0);

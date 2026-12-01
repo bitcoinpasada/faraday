@@ -1,3 +1,4 @@
+use faraday_kernel::session::HeldDigest;
 use faraday_kernel::{Ending, FileId, FlowMsg, Message, ScanFor, Ticket};
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
@@ -40,13 +41,13 @@ pub enum Own {
         again: bool,
         bytes: Result<Bytes, ()>,
     },
-    /// The session's answer to whether a held file it keeps as a secret is the proof's SHA-256
-    /// written as text: only yes or no, the file's bytes never come.
+    /// The session's answer to what a held file it keeps as a secret is to the proof's SHA-256:
+    /// its text, its whole, neither or gone; the file's bytes never come.
     Matched {
         ticket: Ticket,
         id: FileId,
         name: Text,
-        matches: bool,
+        held: HeldDigest,
     },
     /// A file hashed on the worker.
     Hashed {

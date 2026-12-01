@@ -4,7 +4,9 @@
 
 use faraday_crypto::sha256;
 use faraday_crypto::work::Compute;
-use faraday_kernel::session::{Arrival, Arrived, FileKind, FileView, Found, WalletView};
+use faraday_kernel::session::{
+    Arrival, Arrived, FileKind, FileView, Found, HeldDigest, WalletView,
+};
 use faraday_kernel::{AtLock, Carried, CarryName, CarryValue, FileBox, FileId, Holds, Public};
 use faraday_keys::{Keys, Refusal};
 use faraday_port::bytes::Bytes;
@@ -369,18 +371,27 @@ impl Files {
         Some(Bytes::new(list.bytes[at].expose().clone()))
     }
 
-    /// Whether file `id` is exactly `digest` in hex (see `session::HeldIsDigest`): read in place,
-    /// nothing copied and nothing given out. A file not here is no match.
-    pub(crate) fn is_digest(&self, id: FileId, digest: &[u8; 32]) -> bool {
+    /// What file `id` is to `digest` (see `session::HeldIsDigest`): read in place, nothing copied
+    /// and nothing given out. The whole file is hashed first, as `main` did, then read as text.
+    /// Costs a SHA-256 of the file (`sha256_whole`).
+    pub(crate) fn is_digest(&self, c: &Compute, id: FileId, digest: &[u8; 32]) -> HeldDigest {
         let Some((list, at)) = lists(self, id) else {
-            return false;
+            return HeldDigest::Gone;
         };
-        let Ok(text) = core::str::from_utf8(list.bytes[at].expose()) else {
-            return false;
+        let bytes = list.bytes[at].expose();
+        if faraday_crypto::sha256_whole(c, bytes) == *digest {
+            return HeldDigest::Whole;
+        }
+        let Ok(text) = core::str::from_utf8(bytes) else {
+            return HeldDigest::Neither;
         };
         let text = text.trim();
         let want = faraday_crypto::hex::encode_string(digest);
-        text.len() == 64 && text.as_bytes().eq_ignore_ascii_case(want.as_bytes())
+        if text.len() == 64 && text.as_bytes().eq_ignore_ascii_case(want.as_bytes()) {
+            HeldDigest::Text
+        } else {
+            HeldDigest::Neither
+        }
     }
 
     /// File `id` goes, its bytes wiped. Whether it was here.

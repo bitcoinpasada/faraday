@@ -172,6 +172,13 @@ fn hex(b: &[u8]) -> Text {
 
 /// Costs the proof's walk (`Proof::verify`): what the three given say.
 pub(crate) fn shown(c: &Compute, proof: &Proof, file: &FileGiven, header: &Header) -> ResultShown {
+    if file.differs {
+        return ResultShown {
+            verdict: Verdict::FileDiffers,
+            block: None,
+            items: vec![],
+        };
+    }
     let Some(digest) = file.digest(proof.file_op()) else {
         return ResultShown {
             verdict: Verdict::NeedsFile,

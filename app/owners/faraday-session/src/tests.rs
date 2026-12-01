@@ -4713,11 +4713,12 @@ fn a_read_of_a_held_file_leaves_it_listed() {
     ));
 }
 
-/// Invariant: A held file is a digest only when it is exactly that SHA-256 in 64 hex digits of either case with white space around them; a file held as a secret answers the same, and the answer is a yes or no with no byte of the file.
-/// Regression: A text file of the proof's SHA-256 is marked secret as a key line, so the OTS check could not read it and no digest could be taken from a text file.
+/// Invariant: A held file is told apart by a SHA-256 as its text in 64 hex digits of either case with white space around them, as its whole-file hash, as neither, or as no longer held; a file held as a secret answers the same and no byte of it comes out.
+/// Regression: A text file of the proof's SHA-256 is marked secret as a key line, so the OTS check could not read it, and a key line that was itself the stamped file got no Result.
 /// Owner: app
 #[test]
-fn a_held_file_is_a_digest_only_when_it_is_exactly_that_sha256_in_hex() {
+fn a_held_file_is_told_apart_by_a_sha256_without_giving_a_byte() {
+    use session::HeldDigest::{Gone, Neither, Text as Written, Whole};
     const STAMPED: &[u8] = include_bytes!(
         "../../../../tools/vectors/opentimestamps/examples/different-blockchains.txt"
     );
@@ -4742,16 +4743,21 @@ fn a_held_file_is_a_digest_only_when_it_is_exactly_that_sha256_in_hex() {
         n,
         Change::HeldIsDigest(session::HeldIsDigest { file, digest }),
     )) {
-        session::Done::HeldIsDigest(yes) => yes,
-        _ => panic!("the compare was not answered with a yes or no"),
+        session::Done::HeldIsDigest(held) => held,
+        _ => panic!("the compare was not answered"),
     };
-    let cases: [(&str, String, bool); 6] = [
-        ("lower.txt", lower.as_str().to_owned(), true),
-        ("upper.txt", upper, true),
-        ("newline.txt", format!("{}\n", lower.as_str()), true),
-        ("off.txt", one_off, false),
-        ("text.txt", "different blockchains\n".to_owned(), false),
-        ("longer.txt", format!("{}00", lower.as_str()), false),
+    let cases: [(&str, String, session::HeldDigest); 7] = [
+        ("lower.txt", lower.as_str().to_owned(), Written),
+        ("upper.txt", upper, Written),
+        ("newline.txt", format!("{}\n", lower.as_str()), Written),
+        ("off.txt", one_off, Neither),
+        ("text.txt", "different blockchains\n".to_owned(), Neither),
+        ("longer.txt", format!("{}00", lower.as_str()), Neither),
+        (
+            "stamped.txt",
+            String::from_utf8_lossy(STAMPED).into_owned(),
+            Whole,
+        ),
     ];
     for (n, (name, text, want)) in cases.into_iter().enumerate() {
         let arrived = arrive(&mut state, &cx, 1 + n as u32, name, text.as_bytes());
@@ -4761,25 +4767,30 @@ fn a_held_file_is_a_digest_only_when_it_is_exactly_that_sha256_in_hex() {
             "{name}"
         );
     }
+    // A key line that is itself the stamped file: its own hash is the digest asked about.
+    let line = format!("{}\n", lower.as_str());
+    let own = faraday_crypto::sha256(line.as_bytes());
+    let arrived = arrive(&mut state, &cx, 20, "own.txt", line.as_bytes());
+    assert_eq!(ask(&mut state, 60, arrived.file, own), Whole);
     let lower_file = state
         .inbox()
         .iter()
         .find(|f| f.name.as_str() == "lower.txt")
-        .map(|f| (f.id, f.secret));
-    let Some((id, secret)) = lower_file else {
+        .map(|f| (f.id, f.secret, f.kind));
+    let Some((id, secret, kind)) = lower_file else {
         panic!("the file is not held");
     };
-    assert!(secret, "the digest's file is held as a key line, a secret");
+    assert!(
+        secret && kind == FileKind::KeyLine,
+        "held as a key line, a secret"
+    );
     let _ = give(
         &mut state,
         &cx,
         80,
         Change::RemoveFile(session::RemoveFile(id)),
     );
-    assert!(
-        !ask(&mut state, 81, id, digest),
-        "a file not held is no match"
-    );
+    assert_eq!(ask(&mut state, 81, id, digest), Gone);
 }
 
 mod kef {

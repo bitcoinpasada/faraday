@@ -2,7 +2,7 @@
 //! card refuses, and which answers are taken.
 
 use faraday_app_test::{TestView, test_compute};
-use faraday_kernel::session::{self, FileKind, FileView};
+use faraday_kernel::session::{self, FileKind, FileView, HeldDigest};
 use faraday_kernel::{AtLock, Ctx, FileId, Notice, StepFlow, Ticket};
 use faraday_organisms::content::Block;
 use faraday_ots::HashOp;
@@ -361,8 +361,8 @@ fn held(id: u32, name: &str, kind: FileKind, secret: bool) -> FileView {
     }
 }
 
-/// Invariant: A file the session marks as holding a secret is not drawn on the File card, and a press that picks it is refused as a secret and asks for nothing.
-/// Regression: A held file that may hold a secret was offered as the stamped file, or its bytes were read.
+/// Invariant: Only a key line, on the File card, with a proof naming SHA-256 in, is drawn and picked among the files the session marks secret; any other secret kind, and a key line on the Proof or Header card, is not drawn and its press is refused as a secret and asks for nothing.
+/// Regression: A held file that may hold a secret (seed words, a key line on another card) was offered or its bytes were read once a proof was in.
 /// Owner: app
 #[test]
 fn a_secret_file_is_not_drawn_and_not_read() {
@@ -373,24 +373,40 @@ fn a_secret_file_is_not_drawn_and_not_read() {
         inbox: vec![
             held(100, "seed.txt", FileKind::KeyLine, true),
             held(101, "plain.txt", FileKind::Other, false),
+            held(102, "words.txt", FileKind::Words, true),
         ],
     };
     cx.view.session = &files;
     let mut f = OtsCheck::new();
-    assert!(f.open(Step::File));
-    let rows = faraday_app_test::with_show(|show| {
-        f.card(&cx.view, show)
-            .0
-            .into_iter()
-            .map(|b| match b {
-                Block::Rows(r) => r.len(),
-                _ => 0,
-            })
-            .sum::<usize>()
-    });
-    assert_eq!(rows, 1);
+    let drawn = |f: &mut OtsCheck, step: Step| {
+        assert!(f.open(step));
+        faraday_app_test::with_show(|show| {
+            f.card(&cx.view, show)
+                .0
+                .into_iter()
+                .map(|b| match b {
+                    Block::Rows(r) => r.len(),
+                    _ => 0,
+                })
+                .sum::<usize>()
+        })
+    };
+    // No proof in: only the plain file.
+    assert_eq!(drawn(&mut f, Step::File), 1);
     let pick = Own::Pick(Which::File, FileId::minted(100));
     assert!(matches!(f.refuses(&pick, &cx.view), Some(Refusal::Secret)));
+    // The SHA-256 proof in: the key line joins the File card; words and other cards stay out.
+    give(&mut f, &cx, Which::Proof, PROOF_ID, PROOF);
+    assert_eq!(drawn(&mut f, Step::File), 2);
+    assert!(f.refuses(&pick, &cx.view).is_none());
+    let words = Own::Pick(Which::File, FileId::minted(102));
+    assert!(matches!(f.refuses(&words, &cx.view), Some(Refusal::Secret)));
+    let on_header = Own::Pick(Which::Header, FileId::minted(100));
+    assert!(matches!(
+        f.refuses(&on_header, &cx.view),
+        Some(Refusal::Secret)
+    ));
+    assert_eq!(drawn(&mut f, Step::Header), 1, "the plain file only");
     let plain = Own::Pick(Which::File, FileId::minted(101));
     assert!(f.refuses(&plain, &cx.view).is_none());
 }
@@ -440,8 +456,8 @@ fn a_scanned_header_keeps_the_ask_for_the_file() {
 }
 
 /// The File card with a proof in and a held key line file of 64 hex digits, as the session lists
-/// it (secret), run through the session's yes or no: `yes` is what the session says.
-fn digest_from_key_line(yes: bool) -> OtsCheck {
+/// it (secret), run through the session's yes or no: `said` is what the session says.
+fn digest_from_key_line(said: HeldDigest) -> OtsCheck {
     let v = view();
     let mut cx = v.ctx();
     let files = Held {
@@ -484,7 +500,7 @@ fn digest_from_key_line(yes: bool) -> OtsCheck {
         HashOp::Sha256.digest(FILE).as_slice()
     );
     let (answer, _) = reply(faraday_kernel::shared::Done::Session(
-        session::Done::HeldIsDigest(yes),
+        session::Done::HeldIsDigest(said),
     ));
     let crate::Msg::Own(answer) = answer else {
         panic!("the answer is not the flow's own");
@@ -496,32 +512,34 @@ fn digest_from_key_line(yes: bool) -> OtsCheck {
             ticket: old,
             id: FileId::minted(100),
             name: Text::of("digest.txt"),
-            matches: !yes,
+            held: if said == HeldDigest::Gone {
+                HeldDigest::Text
+            } else {
+                HeldDigest::Gone
+            },
         },
         &cx,
     );
     f
 }
 
-/// Invariant: A held file of 64 hex digits, which the session marks secret, is asked of the session whether it is the proof's SHA-256, and when it is the Result says the header commits to that SHA-256 read from a text file; no byte of the file is read here.
-/// Regression: A text file of the proof's digest was refused as a secret, so the Result "committed to a SHA-256 read from a text file" could not be reached on the device.
+/// Invariant: A held file of 64 hex digits, which the session marks secret, is asked of the session by its text and its whole hash and never read here; each answer gives main's outcome: its text the digest or the whole file the digest is Committed, neither is "this is not the file the proof states", and a file no longer held is the card's file-gone line.
+/// Regression: A text file of the proof's digest was refused as a secret, and a key line that was not the digest, or was itself the stamped file, was shown "Not a SHA-256" where main gave a Result.
 /// Owner: app
 #[test]
-fn a_secret_text_file_the_session_says_is_the_digest_is_a_digest() {
-    let f = digest_from_key_line(true);
+fn a_secret_key_line_file_gives_the_result_main_gave() {
+    let f = digest_from_key_line(HeldDigest::Text);
     assert_eq!(verdict(&f), Some(Verdict::CommittedDigest));
     assert!(matches!(
         f.file.as_ref().map(|g| &g.name),
         Some(Named::DigestFrom(_))
     ));
-}
-
-/// Invariant: A held secret file the session says is not the proof's SHA-256 gives no digest and no Result, and the card says it is not a SHA-256.
-/// Regression: A key line that was not the digest was taken for it, or left the card as if it were filled.
-/// Owner: app
-#[test]
-fn a_secret_text_file_that_is_not_the_digest_is_refused() {
-    let f = digest_from_key_line(false);
+    let f = digest_from_key_line(HeldDigest::Whole);
+    assert_eq!(verdict(&f), Some(Verdict::Committed));
+    let f = digest_from_key_line(HeldDigest::Neither);
+    assert_eq!(verdict(&f), Some(Verdict::FileDiffers));
+    assert_eq!(f.refused[1], None);
+    let f = digest_from_key_line(HeldDigest::Gone);
     assert!(f.file.is_none() && f.result().is_none());
-    assert_eq!(f.refused[1], Some(Why::NotAHash));
+    assert_eq!(f.refused[1], Some(Why::FileGone));
 }

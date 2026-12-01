@@ -1046,7 +1046,7 @@ The session's changes, from the inventory's uses (`features/wallets.md`, `add-ke
 | `Seed`, `AddOwn` | the adapter's entropy; the person's own accumulator | `()` |
 | `PutOutbox`, `TakeFile`, `RemoveFile`, `RenameFile`, `MarkWritten` | the file's bytes (`Bytes`); `PutOutbox` also `secret: bool`, the person's hold (F129, "Hold to save without encryption") | `Result<FileId, Refusal>`; `TakeFile` the bytes |
 | `ReadFile` | the file's handle | `Result<Bytes, Refusal>`: a copy of the bytes, the file stays listed; the asker keeps only what it shows (size and SHA-256) and lets the bytes drop |
-| `HeldIsDigest` | the file's handle and a SHA-256 (`[u8; 32]`) | `bool`: whether the file, Inbox or Outbox, is exactly that digest in 64 hex digits of either case with white space around them; read in place, no byte comes out, so a file held as a secret (a key line) is compared with a proof's digest without being read by the asker; a file not held is `false`. **Built.** |
+| `HeldIsDigest` | the file's handle and a SHA-256 (`[u8; 32]`) | `HeldDigest`: `Whole` (the whole file's SHA-256 is it, checked first as `main` did), `Text` (the file's text is it in 64 hex digits of either case with white space around), `Neither`, or `Gone` (not held); read in place, no byte comes out, so a file held as a secret (a key line) is compared without being read by the asker. **Built.** |
 | `PutOutboxBeside` | the file's name, bytes (`Bytes`) and `secret: bool` as `PutOutbox` | `Result<Placed, Refusal>`: the file's handle and the name it has |
 | `PutInbox` | the file's name and bytes (`Bytes`) | `Result<Arrived, Refusal>`: the handle, the name it has and whether it was listed, listed already or kept under another name |
 | `Hold`, `Release` | key and copy written | `()` |

@@ -2,7 +2,7 @@ use faraday_crypto::work::Compute;
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Effects, Ending, FileId, FlowFx, Notice, Public, ScanFor,
     StepFlow, Steps, Ticket, View, Width,
-    session::{FileKind, FileView, HeldIsDigest, TakeFile},
+    session::{FileKind, FileView, HeldDigest, HeldIsDigest, TakeFile},
 };
 use faraday_ots::{HashOp, Proof};
 use faraday_port::Text;
@@ -124,12 +124,12 @@ impl OtsCheck {
         Effects::none().change(
             HeldIsDigest { file: id, digest },
             (ticket, id, name),
-            |(ticket, id, name), matches| {
+            |(ticket, id, name), held| {
                 Msg::Own(Own::Matched {
                     ticket,
                     id,
                     name,
-                    matches,
+                    held,
                 })
             },
         )
@@ -255,6 +255,7 @@ impl OtsCheck {
             digests: vec![(op, digest)],
             digest_only: false,
             from_text: false,
+            differs: false,
         };
         // A file that is the proof's SHA-256 written as text is that digest, with the file's
         // name as its source; a file whose own hash matches is the file.
@@ -293,6 +294,7 @@ impl OtsCheck {
                         digests: vec![(HashName::Sha256, d)],
                         digest_only: true,
                         from_text: false,
+                        differs: false,
                     });
                     self.refused[1] = None;
                     let fx = self.judge(cx.compute);
@@ -492,33 +494,46 @@ impl StepFlow for OtsCheck {
                 ticket,
                 id: _,
                 name,
-                matches,
+                held,
             } => {
                 if !self.waiting.take(ticket) {
                     return Effects::none();
                 }
-                match self.sha256_wanted() {
-                    Some(want) if matches => {
-                        self.file = Some(FileGiven {
-                            name: Named::DigestFrom(name),
-                            id: None,
-                            digests: vec![(HashName::Sha256, want.to_vec())],
-                            digest_only: true,
-                            from_text: true,
-                        });
-                        self.set_field(cx, Field::Hash, hex_of(&want).as_str());
-                        self.refused[1] = None;
-                        let fx = self.judge(c);
-                        self.advance(Step::File);
-                        fx
-                    }
-                    _ => {
+                let Some(want) = self.sha256_wanted() else {
+                    return Effects::none();
+                };
+                let mut given = FileGiven {
+                    name: Named::File(name.duplicate()),
+                    id: None,
+                    digests: vec![(HashName::Sha256, want.to_vec())],
+                    digest_only: true,
+                    from_text: false,
+                    differs: false,
+                };
+                match held {
+                    HeldDigest::Gone => {
                         self.file = None;
                         self.shown = None;
-                        self.refused[1] = Some(Why::NotAHash);
-                        Effects::none()
+                        self.refused[1] = Some(Why::FileGone);
+                        return Effects::none();
+                    }
+                    HeldDigest::Text => {
+                        given.name = Named::DigestFrom(name);
+                        given.from_text = true;
+                        self.set_field(cx, Field::Hash, hex_of(&want).as_str());
+                    }
+                    HeldDigest::Whole => self.set_field(cx, Field::Hash, ""),
+                    HeldDigest::Neither => {
+                        given.digests = Vec::new();
+                        given.differs = true;
+                        self.set_field(cx, Field::Hash, "");
                     }
                 }
+                self.file = Some(given);
+                self.refused[1] = None;
+                let fx = self.judge(c);
+                self.advance(Step::File);
+                fx
             }
             Own::Hashed {
                 ticket,
