@@ -84,6 +84,8 @@ pub enum Press {
     UsePath,
     /// The xpub plain, or in its SLIP-132 spelling.
     Spelling(bool),
+    /// Result card: the code of the xpub (0) or of the first receive address (1).
+    Qr(u8),
     /// Result card: another account of the same seed.
     Another,
     /// Result card: another seed.

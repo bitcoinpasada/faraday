@@ -3,8 +3,8 @@
 
 use faraday_app_test::{TestView, seen};
 use faraday_kernel::{Feature, ScanFor, route};
-use faraday_organisms::{Offered, WordGridModel};
 use faraday_organisms::content::Block;
+use faraday_organisms::{Offered, WordGridModel};
 use faraday_port::event::Key;
 use faraday_present::Present;
 use faraday_strings::EN;
@@ -26,6 +26,8 @@ struct Drawn {
     /// The words in the grid's cells, in place order, and the headings drawn.
     cells: Vec<(String, String)>,
     headings: Vec<String>,
+    /// The codes shown: the caption and the side in modules.
+    codes: Vec<(String, usize)>,
 }
 
 fn drawn(state: &State, view: &TestView) -> Drawn {
@@ -36,6 +38,7 @@ fn drawn(state: &State, view: &TestView) -> Drawn {
             facts: Vec::new(),
             cells: Vec::new(),
             headings: Vec::new(),
+            codes: Vec::new(),
         };
         for b in &model.content.0 {
             match b {
@@ -56,6 +59,7 @@ fn drawn(state: &State, view: &TestView) -> Drawn {
                         .iter()
                         .map(|w| (w.number.as_str().to_owned(), w.word.as_str().to_owned())),
                 ),
+                Block::Code(q) => d.codes.push((q.caption.as_str().to_owned(), q.code.size())),
                 Block::Heading(h) => d.headings.push(h.as_str().to_owned()),
                 _ => {}
             }
@@ -283,4 +287,31 @@ fn a_candidate_chosen_lands_in_its_cell() {
         drawn(&s, &view).cells,
         vec![("1".to_owned(), "abandon".to_owned())]
     );
+}
+
+/// Invariant: The Result's xpub and first receive address each have a code a press shows under the facts, the receive address's smaller than the xpub's; a code does not outlast the account it was made for.
+/// Regression: No press opens a code, or the code is made from the other value, or it stays on the Result of an account that was left.
+/// Owner: app
+#[test]
+fn the_results_codes_are_shown_by_a_press_and_dropped_with_the_account() {
+    let view = TestView::device();
+    let mut s = begun(&view, false);
+    assert!(tap(&mut s, &view, EN.forms_bip_39_words));
+    type_in(&mut s, ABOUT, &view);
+    assert!(tap(&mut s, &view, EN.seed_check_continue));
+    assert!(tap(&mut s, &view, EN.seed_check_no_passphrase));
+    assert!(tap(&mut s, &view, EN.explore_native_segwit));
+    assert!(drawn(&s, &view).codes.is_empty());
+    assert!(tap(&mut s, &view, EN.seed_check_xpub_code));
+    let xpub = drawn(&s, &view).codes;
+    assert_eq!(xpub.len(), 1);
+    assert_eq!(xpub[0].0, EN.seed_check_xpub_code);
+    assert!(tap(&mut s, &view, EN.seed_check_receive_code));
+    let receive = drawn(&s, &view).codes;
+    assert_eq!(receive.len(), 1);
+    assert_eq!(receive[0].0, EN.seed_check_receive_code);
+    assert!(receive[0].1 < xpub[0].1);
+    assert!(tap(&mut s, &view, EN.seed_check_another_account));
+    assert!(tap(&mut s, &view, EN.explore_native_segwit));
+    assert!(drawn(&s, &view).codes.is_empty());
 }

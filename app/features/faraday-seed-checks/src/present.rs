@@ -2,7 +2,7 @@ use faraday_bip::keys::ScriptType;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    ButtonModel, FieldModel, Listed, Offered, RowModel, Shown, Style, WordGridModel,
+    ButtonModel, FieldModel, Listed, Offered, QrModel, RowModel, Shown, Style, WordGridModel,
 };
 use faraday_pass_field as pass;
 use faraday_present::{Present, offer, pass_model};
@@ -178,18 +178,21 @@ fn typing_blocks<'s>(
     let mut blocks = Vec::new();
     let counts = faraday_word_grid::COUNTS
         .iter()
-        .map(|&n| {
-            ButtonModel {
-                label: Shown::made(Text::fill(s.seed_check_words_n, &[&Text::num(u64::from(n))])),
-                chosen: read.chosen() == usize::from(n),
-                ..button(
-                    state,
-                    view,
-                    "",
-                    Style::Tonal,
-                    Press::Ways(faraday_ways_in::Press::Grid(faraday_word_grid::Press::Count(n))),
-                )
-            }
+        .map(|&n| ButtonModel {
+            label: Shown::made(Text::fill(
+                s.seed_check_words_n,
+                &[&Text::num(u64::from(n))],
+            )),
+            chosen: read.chosen() == usize::from(n),
+            ..button(
+                state,
+                view,
+                "",
+                Style::Tonal,
+                Press::Ways(faraday_ways_in::Press::Grid(
+                    faraday_word_grid::Press::Count(n),
+                )),
+            )
         })
         .collect();
     blocks.push(Block::Buttons(counts));
@@ -447,6 +450,33 @@ fn result_card<'s>(
     }
     if let Some(c) = &m.change {
         blocks.push(fact(s.seed_check_change_address, Shown::plain(c), true));
+    }
+    let mut codes = vec![choice(
+        state,
+        view,
+        s.seed_check_xpub_code,
+        Press::Qr(0),
+        f.code.as_ref().is_some_and(|c| c.0 == 0),
+    )];
+    if m.receive.is_some() {
+        codes.push(choice(
+            state,
+            view,
+            s.seed_check_receive_code,
+            Press::Qr(1),
+            f.code.as_ref().is_some_and(|c| c.0 == 1),
+        ));
+    }
+    blocks.push(Block::Buttons(codes));
+    if let Some((which, matrix)) = &f.code {
+        blocks.push(Block::Code(QrModel {
+            code: matrix,
+            caption: Shown::plain(if *which == 0 {
+                s.seed_check_xpub_code
+            } else {
+                s.seed_check_receive_code
+            }),
+        }));
     }
     blocks.push(Block::Buttons(vec![
         button(

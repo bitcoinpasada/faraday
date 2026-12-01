@@ -192,6 +192,7 @@ fn reset_cards(f: &mut Flow, from: u8, forget: bool, cx: &Ctx<'_>) {
         f.path_open = false;
         f.path_focus = false;
         f.made = None;
+        f.code = None;
     }
     f.problem = None;
 }
@@ -385,6 +386,33 @@ fn step_to(f: &mut Flow, k: u8, cx: &Ctx<'_>) {
     f.open = from;
 }
 
+/// The code of what the Result shows (`main`'s `show_code`): the xpub as spelled, or the first
+/// receive address, in one code at medium error correction up to version 25.
+fn code(f: &mut Flow, which: u8, cx: &Ctx<'_>) {
+    let Some(m) = &f.made else {
+        return;
+    };
+    let text = if which == 0 {
+        match (&m.spelled, f.plain) {
+            (Some(sp), false) => sp,
+            _ => &m.plain,
+        }
+    } else {
+        match &m.receive {
+            Some(r) => r,
+            None => return,
+        }
+    };
+    f.code = faraday_codec::qr::encode_bounded(
+        cx.compute,
+        faraday_codec::qr::Payload::Bytes(text.as_str().as_bytes()),
+        faraday_codec::qr::Ecc::Medium,
+        25,
+    )
+    .ok()
+    .map(|c| (which, c));
+}
+
 fn open_card(f: &mut Flow, k: u8) {
     f.open = if k == step::PASSPHRASE && !f.typed {
         step::SEED
@@ -448,7 +476,11 @@ fn press(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             }
         }
         Press::UsePath => restart = !use_path(f, cx),
-        Press::Spelling(plain) => f.plain = plain,
+        Press::Spelling(plain) => {
+            f.plain = plain;
+            f.code = None;
+        }
+        Press::Qr(which) => code(f, which, cx),
         Press::Another => {
             reset_cards(f, step::ACCOUNT, false, cx);
             open_card(f, step::ACCOUNT);

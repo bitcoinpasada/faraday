@@ -78,6 +78,8 @@ pub struct Flow {
     pub(crate) made: Option<Made>,
     /// The xpub is shown plain, not in its SLIP-132 spelling.
     pub(crate) plain: bool,
+    /// The code of the xpub (0) or the first receive address (1) shown under the Result.
+    pub(crate) code: Option<(u8, faraday_codec::qr::QrMatrix)>,
 }
 
 impl Flow {
@@ -103,6 +105,7 @@ impl Flow {
             account: None,
             made: None,
             plain: false,
+            code: None,
         }
     }
 
