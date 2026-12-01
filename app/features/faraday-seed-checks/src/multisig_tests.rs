@@ -102,6 +102,11 @@ fn a_setup_with_a_private_key_or_one_key_is_refused() {
     );
     let line = check_text(c, &private).unwrap_err();
     assert_eq!(line.as_str(), faraday_strings::EN.mscheck_private);
-    let bad = format!("{}#aaaaaaaa", setup(&(fp.clone(), key.clone()), &(fp, key)));
-    assert!(check_text(c, &bad).is_err());
+    let (_, zfp, zkey) = held(ZOO, "");
+    let bad = format!("{}#aaaaaaaa", setup(&(fp, key), &(zfp, zkey)));
+    let line = check_text(c, &bad).unwrap_err();
+    assert!(
+        line.as_str()
+            .starts_with("The descriptor checksum is wrong")
+    );
 }

@@ -120,13 +120,19 @@ enum Into {
 
 /// The typed check of a copy of the words, of a passphrase on paper or of a value, while it is
 /// open: what is typed so far.
+#[derive(AtLock)]
 pub struct WordCheck {
+    /// What is typed.
+    #[lock(typed)]
     into: Into,
     /// What the last comparison found, until the next key.
+    #[lock(public)]
     error: Option<Text>,
     /// The seed's word count.
+    #[lock(public)]
     count: usize,
     /// The check is of this Seed XOR part, by place, not of the seed.
+    #[lock(public)]
     part: Option<usize>,
 }
 
@@ -322,18 +328,22 @@ impl WordCheck {
 }
 
 /// Words typed back, the passphrase typed back and a value typed back whole.
-impl AtLock for WordCheck {
+impl AtLock for Into {
     fn holds(&self) -> Holds {
         Holds {
             kept: false,
-            typed: self.holds_any(),
+            typed: match self {
+                Into::Words(g) => g.holds_any(),
+                Into::Passphrase(p) => p.holds_any(),
+                Into::Value(v) => !v.is_empty(),
+            },
             session: false,
             asks_first: None,
         }
     }
 
     fn hide(&mut self) {
-        match &mut self.into {
+        match self {
             Into::Words(g) => AtLock::hide(g),
             Into::Passphrase(p) => AtLock::hide(p),
             Into::Value(_) => {}
@@ -341,11 +351,10 @@ impl AtLock for WordCheck {
     }
 
     fn at_lock(&mut self) {
-        match &mut self.into {
+        match self {
             Into::Words(g) => AtLock::at_lock(g),
             Into::Passphrase(p) => AtLock::at_lock(p),
             Into::Value(v) => v.clear(),
         }
-        self.error = None;
     }
 }
