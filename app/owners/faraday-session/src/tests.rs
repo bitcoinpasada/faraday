@@ -2310,6 +2310,10 @@ mod signing {
         only_done(fx)
     }
 
+    #[expect(
+        clippy::result_large_err,
+        reason = "the answer is the kernel's `NotSigned`"
+    )]
     fn signed(
         state: &mut State,
         cx: &Ctx<'_>,
@@ -2394,7 +2398,12 @@ mod signing {
         let mut state = started(&view);
         add_words(&mut state, &cx, 1);
         let fp = fp_of(&state);
-        let answer = match signed(&mut state, &cx, 2, sign_change(bytes_of(DEMO), None, vec![])) {
+        let answer = match signed(
+            &mut state,
+            &cx,
+            2,
+            sign_change(bytes_of(DEMO), None, vec![]),
+        ) {
             Ok(answer) => answer,
             Err(_) => panic!("the PSBT was refused"),
         };
@@ -2437,7 +2446,12 @@ mod signing {
         )
         .holdable();
         assert!(held.contains(&WarningKind::AbsurdFeeRate));
-        let refused = signed(&mut state, &cx, 2, sign_change(bytes_of(ABSURD), None, vec![]));
+        let refused = signed(
+            &mut state,
+            &cx,
+            2,
+            sign_change(bytes_of(ABSURD), None, vec![]),
+        );
         assert!(matches!(
             refused,
             Err(NotSigned {
@@ -2445,7 +2459,12 @@ mod signing {
                 round: None
             })
         ));
-        let past = signed(&mut state, &cx, 3, sign_change(bytes_of(ABSURD), None, held));
+        let past = signed(
+            &mut state,
+            &cx,
+            3,
+            sign_change(bytes_of(ABSURD), None, held),
+        );
         assert!(past.is_ok_and(|s| s.signing.signed_inputs.len() == 1));
     }
 
@@ -2462,7 +2481,12 @@ mod signing {
         musig_wallet(&mut state, &cx, 2);
         seed(&mut state, &cx, 3);
         // Round 1: the device writes its public nonce and keeps the secret one in the round.
-        let first = match signed(&mut state, &cx, 4, sign_change(bytes_of(MUSIG_FIRST), None, vec![])) {
+        let first = match signed(
+            &mut state,
+            &cx,
+            4,
+            sign_change(bytes_of(MUSIG_FIRST), None, vec![]),
+        ) {
             Ok(first) => first,
             Err(_) => panic!("round 1 was refused"),
         };
@@ -2566,8 +2590,18 @@ mod signing {
         add_words(&mut state, &cx, 1);
         musig_wallet(&mut state, &cx, 2);
         seed(&mut state, &cx, 3);
-        let one = signed(&mut state, &cx, 4, sign_change(bytes_of(MUSIG_FIRST), None, vec![]));
-        let two = signed(&mut state, &cx, 5, sign_change(bytes_of(MUSIG_FIRST), None, vec![]));
+        let one = signed(
+            &mut state,
+            &cx,
+            4,
+            sign_change(bytes_of(MUSIG_FIRST), None, vec![]),
+        );
+        let two = signed(
+            &mut state,
+            &cx,
+            5,
+            sign_change(bytes_of(MUSIG_FIRST), None, vec![]),
+        );
         let (Ok(one), Ok(two)) = (one, two) else {
             panic!("a round 1 was refused");
         };
@@ -2682,9 +2716,8 @@ mod signing {
             let address = get("address")
                 .parse::<faraday_bip::bitcoin::Address<_>>()
                 .map(|a| a.assume_checked());
-            let checked = address.map(|a| {
-                faraday_psbt::message::verify(&a, MESSAGE, &answer.signature)
-            });
+            let checked =
+                address.map(|a| faraday_psbt::message::verify(&a, MESSAGE, &answer.signature));
             assert!(matches!(checked, Ok(Ok(c)) if c.format == Format::Bip137));
         }
     }
@@ -2716,9 +2749,8 @@ mod signing {
             let address = theirs
                 .parse::<faraday_bip::bitcoin::Address<_>>()
                 .map(|a| a.assume_checked());
-            let checked = address.map(|a| {
-                faraday_psbt::message::verify(&a, MESSAGE, &answer.signature)
-            });
+            let checked =
+                address.map(|a| faraday_psbt::message::verify(&a, MESSAGE, &answer.signature));
             assert!(matches!(checked, Ok(Ok(c)) if c.format == format));
         }
     }
@@ -2757,7 +2789,16 @@ mod signing {
         // No wallet under the handle.
         let gone = WalletId::minted(99);
         same!(
-            here(&mut state, 2, MessageAt::Wallet { wallet: gone, index: 0 }, Format::Bip137).err(),
+            here(
+                &mut state,
+                2,
+                MessageAt::Wallet {
+                    wallet: gone,
+                    index: 0
+                },
+                Format::Bip137
+            )
+            .err(),
             Some(MessageRefusal::Gone)
         );
         // A wallet of several keys.
@@ -2770,17 +2811,21 @@ mod signing {
             here(
                 &mut state,
                 4,
-                MessageAt::Wallet { wallet: multi.unwrap_or(gone), index: 0 },
+                MessageAt::Wallet {
+                    wallet: multi.unwrap_or(gone),
+                    index: 0
+                },
                 Format::Bip137
             )
             .err(),
             Some(MessageRefusal::NotSingle)
         );
         // A wallet of a bare xpub has no master fingerprint.
-        let xpub = state
-            .store
-            .keys()
-            .xpub_at(faraday_app_test::test_compute(), 0, &"m/84'/1'/0'".parse().unwrap_or_default());
+        let xpub = state.store.keys().xpub_at(
+            faraday_app_test::test_compute(),
+            0,
+            &"m/84'/1'/0'".parse().unwrap_or_default(),
+        );
         let bare = xpub
             .and_then(|x| WalletPolicy::from_xpub(x, ScriptType::NativeSegwit).ok())
             .and_then(|policy| wallet_of(&mut state, 5, policy));
@@ -2788,7 +2833,10 @@ mod signing {
             here(
                 &mut state,
                 6,
-                MessageAt::Wallet { wallet: bare.unwrap_or(gone), index: 0 },
+                MessageAt::Wallet {
+                    wallet: bare.unwrap_or(gone),
+                    index: 0
+                },
                 Format::Bip137
             )
             .err(),
@@ -2817,7 +2865,12 @@ mod signing {
             here(
                 &mut state,
                 8,
-                key_at(fp, "m/84'/1'/0'/0/0", ScriptType::NativeSegwit, "bcrt1qnotthis"),
+                key_at(
+                    fp,
+                    "m/84'/1'/0'/0/0",
+                    ScriptType::NativeSegwit,
+                    "bcrt1qnotthis"
+                ),
                 Format::Bip137
             )
             .err(),
@@ -2826,8 +2879,13 @@ mod signing {
         // A path too long to derive.
         let long = format!("m{}", "/0".repeat(faraday_bip::keys::MAX_PATH_STEPS + 1));
         same!(
-            here(&mut state, 9, key_at(fp, &long, ScriptType::NativeSegwit, "x"), Format::Bip137)
-                .err(),
+            here(
+                &mut state,
+                9,
+                key_at(fp, &long, ScriptType::NativeSegwit, "x"),
+                Format::Bip137
+            )
+            .err(),
             Some(MessageRefusal::CannotDerive(fp))
         );
         // The address of a legacy key cannot carry BIP-322's simple form.
@@ -2894,7 +2952,15 @@ mod signing {
         ));
         let policy = own_wallet(&state);
         let own = wallet_of(&mut state, 14, policy).unwrap_or(gone);
-        let fx = give(&mut state, &cx, 15, at_press(MessageAt::Wallet { wallet: own, index: 0 }));
+        let fx = give(
+            &mut state,
+            &cx,
+            15,
+            at_press(MessageAt::Wallet {
+                wallet: own,
+                index: 0,
+            }),
+        );
         assert!(fx.jobs.is_empty());
         assert!(matches!(
             only_done(fx),
@@ -2906,7 +2972,10 @@ mod signing {
             &mut state,
             &cx,
             17,
-            at_press(MessageAt::Wallet { wallet: own, index: 1 << 31 }),
+            at_press(MessageAt::Wallet {
+                wallet: own,
+                index: 1 << 31,
+            }),
         );
         assert!(fx.jobs.is_empty());
         assert!(matches!(

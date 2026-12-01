@@ -8,9 +8,7 @@ use faraday_bip::bitcoin::{Address, CompressedPublicKey, NetworkKind};
 use faraday_bip::keys::{Fingerprint, Network, ScriptType};
 use faraday_bip::policy::{Template, WalletPolicy};
 use faraday_crypto::work::Compute;
-use faraday_kernel::session::{
-    self, MessageAt, MessageRefusal, NotSigned, SignRefusal, Signed,
-};
+use faraday_kernel::session::{self, MessageAt, MessageRefusal, NotSigned, SignRefusal, Signed};
 use faraday_kernel::{ChangeId, Ctx, Done, Effects, Job, JobKind};
 use faraday_keys::Keys;
 use faraday_keys::job::{SignJob, Signing};
@@ -188,7 +186,7 @@ pub(crate) fn signed(id: ChangeId, done: Signing) -> Effects<Msg, Out> {
 /// What the job checks the address signed for against.
 enum Against {
     /// The wallet's receive address at the index.
-    Wallet(WalletPolicy, u32),
+    Wallet(Box<WalletPolicy>, u32),
     /// The address a find gave.
     Found(Text),
 }
@@ -250,7 +248,7 @@ pub(crate) fn sign_message(
                 fingerprint,
                 path,
                 script,
-                Against::Wallet(view.policy.clone(), index),
+                Against::Wallet(Box::new(view.policy.clone()), index),
             )
         }
         MessageAt::Key {
@@ -303,11 +301,7 @@ fn signed_message(
             .keys
             .xpub_at(c, run.place, &run.path)
             .ok_or(MessageRefusal::CannotDerive(fp))?;
-        let gives = address_text(
-            &CompressedPublicKey(xpub.public_key),
-            run.script,
-            network,
-        );
+        let gives = address_text(&CompressedPublicKey(xpub.public_key), run.script, network);
         if gives != *found {
             return Err(MessageRefusal::NotThisAddress(fp));
         }
@@ -336,11 +330,7 @@ fn signed_message(
 }
 
 /// The address of `pk` as `script` pays to it on `network` (`main`'s `explore::address_of`).
-pub(crate) fn address_text(
-    pk: &CompressedPublicKey,
-    script: ScriptType,
-    network: Network,
-) -> Text {
+pub(crate) fn address_text(pk: &CompressedPublicKey, script: ScriptType, network: Network) -> Text {
     let net = faraday_bip::bitcoin::Network::from(network);
     let kind = NetworkKind::from(net);
     let secp = faraday_bip::bitcoin::secp256k1::Secp256k1::verification_only();
