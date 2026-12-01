@@ -11,6 +11,7 @@ use faraday_testkit::{kits, spend, test_seeds, unsigned};
 
 use crate::outbox::{OutWait, Piece};
 use crate::review_tests::{at_review, tweaked};
+use crate::sign_tests::reviewed;
 use crate::{Own, Spend};
 
 /// The kinds of change a press or answer asked of the session: `put` and `remove`.
@@ -86,7 +87,7 @@ fn waiting_for(s: &mut Spend, piece: Piece, bytes: &[u8]) -> u32 {
     ticket
 }
 
-/// Invariant: A file read that is answered after the nonce check held the spend puts nothing in the Outbox.
+/// Invariant: A file read that is answered after the nonce check held the spend puts nothing in the Outbox, though the spend is reviewed and the bytes are its own.
 /// Regression: The signed PSBT of a held spend is put because its read was answered after the hold took the files back.
 /// Owner: app
 #[test]
@@ -94,8 +95,22 @@ fn a_waiting_answer_after_a_nonce_hold_puts_nothing() {
     let tv = TestView::demo()
         .with_key(test_seeds()[0])
         .with_outbox_named("spend-signed.psbt");
-    let mut s = at_review(&tv, unsigned(&kits()[0]).expect("a spend"));
-    let ticket = waiting_for(&mut s, Piece::Signed, b"signed bytes");
+    let mut s = reviewed(&tv, unsigned(&kits()[0]).expect("a spend"));
+    let bytes = s
+        .open()
+        .expect("opened")
+        .work
+        .spend
+        .out_bytes()
+        .expect("the spend's bytes");
+    let ticket = waiting_for(&mut s, Piece::Signed, &bytes);
+    // Reviewed and the same bytes: only the hold is left to stop the put.
+    assert!(
+        s.open()
+            .expect("opened")
+            .work
+            .current_for(Piece::Signed, &bytes)
+    );
     if let Some(o) = s.open.as_mut() {
         o.work.spend.nonce_hold = true;
     }

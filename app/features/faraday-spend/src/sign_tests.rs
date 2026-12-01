@@ -20,7 +20,7 @@ use crate::review_tests::{at_review, drawn_lines, tweaked};
 use crate::{Own, Press, Spend, Step};
 
 /// The spend with Review gone through, as far as the steps before Sign, and Sign open.
-fn reviewed(tv: &TestView, bytes: Vec<u8>) -> Spend {
+pub(crate) fn reviewed(tv: &TestView, bytes: Vec<u8>) -> Spend {
     let mut s = at_review(tv, bytes);
     if let Some(o) = s.open.as_mut() {
         let w = &mut o.work;
