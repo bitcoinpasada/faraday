@@ -369,6 +369,20 @@ impl Files {
         Some(Bytes::new(list.bytes[at].expose().clone()))
     }
 
+    /// Whether file `id` is exactly `digest` in hex (see `session::HeldIsDigest`): read in place,
+    /// nothing copied and nothing given out. A file not here is no match.
+    pub(crate) fn is_digest(&self, id: FileId, digest: &[u8; 32]) -> bool {
+        let Some((list, at)) = lists(self, id) else {
+            return false;
+        };
+        let Ok(text) = core::str::from_utf8(list.bytes[at].expose()) else {
+            return false;
+        };
+        let text = text.trim();
+        let want = faraday_crypto::hex::encode_string(digest);
+        text.len() == 64 && text.as_bytes().eq_ignore_ascii_case(want.as_bytes())
+    }
+
     /// File `id` goes, its bytes wiped. Whether it was here.
     pub(crate) fn remove(&mut self, id: FileId) -> bool {
         for list in [&mut self.inbox, &mut self.outbox] {

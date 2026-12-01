@@ -4713,6 +4713,75 @@ fn a_read_of_a_held_file_leaves_it_listed() {
     ));
 }
 
+/// Invariant: A held file is a digest only when it is exactly that SHA-256 in 64 hex digits of either case with white space around them; a file held as a secret answers the same, and the answer is a yes or no with no byte of the file.
+/// Regression: A text file of the proof's SHA-256 is marked secret as a key line, so the OTS check could not read it and no digest could be taken from a text file.
+/// Owner: app
+#[test]
+fn a_held_file_is_a_digest_only_when_it_is_exactly_that_sha256_in_hex() {
+    const STAMPED: &[u8] = include_bytes!(
+        "../../../../tools/vectors/opentimestamps/examples/different-blockchains.txt"
+    );
+    let digest = faraday_crypto::sha256(STAMPED);
+    let lower = faraday_crypto::hex::encode_string(&digest);
+    let upper = lower.as_str().to_ascii_uppercase();
+    let mut one_off = lower.as_str().to_owned();
+    one_off.replace_range(
+        63..,
+        if lower.as_str().ends_with('0') {
+            "1"
+        } else {
+            "0"
+        },
+    );
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let ask = |state: &mut State, n: u32, file, digest: [u8; 32]| match only_done(give(
+        state,
+        &cx,
+        n,
+        Change::HeldIsDigest(session::HeldIsDigest { file, digest }),
+    )) {
+        session::Done::HeldIsDigest(yes) => yes,
+        _ => panic!("the compare was not answered with a yes or no"),
+    };
+    let cases: [(&str, String, bool); 6] = [
+        ("lower.txt", lower.as_str().to_owned(), true),
+        ("upper.txt", upper, true),
+        ("newline.txt", format!("{}\n", lower.as_str()), true),
+        ("off.txt", one_off, false),
+        ("text.txt", "different blockchains\n".to_owned(), false),
+        ("longer.txt", format!("{}00", lower.as_str()), false),
+    ];
+    for (n, (name, text, want)) in cases.into_iter().enumerate() {
+        let arrived = arrive(&mut state, &cx, 1 + n as u32, name, text.as_bytes());
+        assert_eq!(
+            ask(&mut state, 50 + n as u32, arrived.file, digest),
+            want,
+            "{name}"
+        );
+    }
+    let lower_file = state
+        .inbox()
+        .iter()
+        .find(|f| f.name.as_str() == "lower.txt")
+        .map(|f| (f.id, f.secret));
+    let Some((id, secret)) = lower_file else {
+        panic!("the file is not held");
+    };
+    assert!(secret, "the digest's file is held as a key line, a secret");
+    let _ = give(
+        &mut state,
+        &cx,
+        80,
+        Change::RemoveFile(session::RemoveFile(id)),
+    );
+    assert!(
+        !ask(&mut state, 81, id, digest),
+        "a file not held is no match"
+    );
+}
+
 mod kef {
     use super::*;
     use faraday_app_test::{work, work_stopped};

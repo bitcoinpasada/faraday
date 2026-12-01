@@ -1,7 +1,8 @@
 use faraday_crypto::work::Compute;
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Effects, Ending, FileId, FlowFx, Notice, Public, ScanFor,
-    StepFlow, Steps, Ticket, View, Width, session::TakeFile,
+    StepFlow, Steps, Ticket, View, Width,
+    session::{FileKind, FileView, HeldIsDigest, TakeFile},
 };
 use faraday_ots::{HashOp, Proof};
 use faraday_port::Text;
@@ -84,6 +85,12 @@ impl OtsCheck {
         self.waiting = waiting;
     }
 
+    /// Whether a secret file may be asked of the session as the proof's digest: a key line, with
+    /// a proof in that names SHA-256.
+    pub(crate) fn stands_for_digest(&self, f: &FileView) -> bool {
+        f.kind == FileKind::KeyLine && self.sha256_wanted().is_some()
+    }
+
     fn proof_op(&self) -> Option<HashOp> {
         self.proof.as_ref().map(|p| p.proof.file_op())
     }
@@ -105,6 +112,36 @@ impl OtsCheck {
                 })
             },
         )
+    }
+
+    /// Whether the proof's SHA-256 is what a text file of the session's secret kind (a key line
+    /// of 64 hex digits) holds: the session answers yes or no, and no byte comes here.
+    fn ask_digest(&mut self, id: FileId, name: Text) -> FlowFx<OtsCheck> {
+        let Some(digest) = self.sha256_wanted() else {
+            return Effects::none();
+        };
+        let ticket = self.waiting.begin();
+        Effects::none().change(
+            HeldIsDigest { file: id, digest },
+            (ticket, id, name),
+            |(ticket, id, name), matches| {
+                Msg::Own(Own::Matched {
+                    ticket,
+                    id,
+                    name,
+                    matches,
+                })
+            },
+        )
+    }
+
+    /// The proof's file digest where the proof names SHA-256: the one a text file may stand for.
+    fn sha256_wanted(&self) -> Option<[u8; 32]> {
+        let p = self.proof.as_ref()?;
+        if p.proof.file_op() != HashOp::Sha256 {
+            return None;
+        }
+        p.proof.file_digest().try_into().ok()
     }
 
     /// Costs what `shown` costs: makes the Result once all three are in, drops it while one is
@@ -390,6 +427,15 @@ impl StepFlow for OtsCheck {
                     return Effects::none();
                 };
                 let name = file.name.duplicate();
+                if file.secret {
+                    // Only a key line may stand for the proof's digest; nothing else secret is
+                    // read, and the session gives no byte of this one.
+                    return if which == Which::File && file.kind == FileKind::KeyLine {
+                        self.ask_digest(id, name)
+                    } else {
+                        Effects::none()
+                    };
+                }
                 self.ask(which, id, name, false)
             }
             Own::Taken {
@@ -439,6 +485,38 @@ impl StepFlow for OtsCheck {
                         }
                         let (digest, text_digest) = digest_of(op, &bytes, c);
                         self.hashed(cx, (id, name, again), (op, digest, text_digest))
+                    }
+                }
+            }
+            Own::Matched {
+                ticket,
+                id: _,
+                name,
+                matches,
+            } => {
+                if !self.waiting.take(ticket) {
+                    return Effects::none();
+                }
+                match self.sha256_wanted() {
+                    Some(want) if matches => {
+                        self.file = Some(FileGiven {
+                            name: Named::DigestFrom(name),
+                            id: None,
+                            digests: vec![(HashName::Sha256, want.to_vec())],
+                            digest_only: true,
+                            from_text: true,
+                        });
+                        self.set_field(cx, Field::Hash, hex_of(&want).as_str());
+                        self.refused[1] = None;
+                        let fx = self.judge(c);
+                        self.advance(Step::File);
+                        fx
+                    }
+                    _ => {
+                        self.file = None;
+                        self.shown = None;
+                        self.refused[1] = Some(Why::NotAHash);
+                        Effects::none()
                     }
                 }
             }
@@ -514,11 +592,13 @@ impl StepFlow for OtsCheck {
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
         match m {
             // Answers are matched to their ticket instead.
-            Own::Taken { .. } | Own::Hashed { .. } | Own::Scanned(_) => None,
+            Own::Taken { .. } | Own::Hashed { .. } | Own::Matched { .. } | Own::Scanned(_) => None,
             _ if self.waiting.live() => Some(Refusal::Busy),
-            Own::Pick(_, id) => match view.session.inbox().iter().find(|f| f.id == *id) {
+            Own::Pick(which, id) => match view.session.inbox().iter().find(|f| f.id == *id) {
                 None => Some(Refusal::FileGone),
-                Some(f) if f.secret => Some(Refusal::Secret),
+                Some(f) if f.secret && !(*which == Which::File && self.stands_for_digest(f)) => {
+                    Some(Refusal::Secret)
+                }
                 Some(_) => None,
             },
             Own::Focus(_) | Own::Field(_) | Own::Use(_) | Own::Scan | Own::Another => None,

@@ -858,6 +858,17 @@ pub struct TakeFile(pub FileId);
 /// made a real take.
 pub struct ReadFile(pub FileId);
 
+/// Whether a held file, Inbox or Outbox, is exactly `digest` written in hex: 64 hex digits of
+/// either case, with white space around them as a text file has. The one answer is a `bool`: no
+/// byte of the file comes out, so a file the session holds as a secret (a key line of 64 hex
+/// digits) can be compared with a public digest, such as a proof's, without being read by the
+/// asker. A file not held answers `false`. The answer carries the change's id, so the asker
+/// drops one that comes late.
+pub struct HeldIsDigest {
+    pub file: FileId,
+    pub digest: [u8; 32],
+}
+
 pub struct RemoveFile(pub FileId);
 
 pub struct RenameFile {
@@ -908,6 +919,7 @@ pub enum Change {
     PutInbox(PutInbox),
     TakeFile(TakeFile),
     ReadFile(ReadFile),
+    HeldIsDigest(HeldIsDigest),
     RemoveFile(RemoveFile),
     RenameFile(RenameFile),
     MarkWritten(MarkWritten),
@@ -952,6 +964,7 @@ pub enum Done {
     PutInbox(Result<Arrived, Refusal>),
     TakeFile(Result<Bytes, Refusal>),
     ReadFile(Result<Bytes, Refusal>),
+    HeldIsDigest(bool),
     RemoveFile(Result<(), Refusal>),
     RenameFile(Result<(), Refusal>),
     MarkWritten(Result<(), Refusal>),
@@ -994,6 +1007,7 @@ change!(Session, PutOutboxBeside => Result<Placed, Refusal>, Err(Refusal::NoSuch
 change!(Session, PutInbox => Result<Arrived, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, TakeFile => Result<Bytes, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, ReadFile => Result<Bytes, Refusal>, Err(Refusal::NoSuchFile));
+change!(Session, HeldIsDigest => bool, false);
 change!(Session, RemoveFile => Result<(), Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, RenameFile => Result<(), Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, MarkWritten => Result<(), Refusal>, Err(Refusal::NoSuchFile));

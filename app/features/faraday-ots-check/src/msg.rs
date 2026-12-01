@@ -40,6 +40,14 @@ pub enum Own {
         again: bool,
         bytes: Result<Bytes, ()>,
     },
+    /// The session's answer to whether a held file it keeps as a secret is the proof's SHA-256
+    /// written as text: only yes or no, the file's bytes never come.
+    Matched {
+        ticket: Ticket,
+        id: FileId,
+        name: Text,
+        matches: bool,
+    },
     /// A file hashed on the worker.
     Hashed {
         ticket: Ticket,

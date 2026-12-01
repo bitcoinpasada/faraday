@@ -170,7 +170,9 @@ impl OtsCheck {
             .session
             .inbox()
             .iter()
-            .filter(|f| !f.secret && fits(f.kind))
+            .filter(|f| {
+                (!f.secret || (which == Which::File && self.stands_for_digest(f))) && fits(f.kind)
+            })
             .map(|f| RowModel {
                 headline: Shown::made(f.name.duplicate()),
                 supporting: Shown::plain(""),
