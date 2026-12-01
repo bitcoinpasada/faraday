@@ -1162,7 +1162,7 @@ fn gpg_out(out: faraday_gpg::Out) -> Route<Msg, Out> {
         // The signing page, the camera's holder and the plan's vaults a restored key is kept in
         // (the backup flow's) are not built under the vault composite: nothing is signed, no scan
         // is opened and no key is kept from here yet.
-        faraday_gpg::Out::Sign(..) | faraday_gpg::Out::Scan(_) | faraday_gpg::Out::Restored(_) => {
+        faraday_gpg::Out::Scan(_) | faraday_gpg::Out::Restored(_) => {
             Route::Drop
         }
     }

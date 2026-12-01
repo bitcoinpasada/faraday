@@ -238,7 +238,7 @@ fn sign_a_file_is_refused_for_an_unusable_key() {
     let usable = held(Some(&key), None);
     let fx = sign(&usable, Some(THEN + DAY));
     assert!(
-        matches!(fx.outs.as_slice(), [Out::Sign(_, at, t)] if *at == usable.at && *t == THEN + DAY)
+        matches!(fx.outs.as_slice(), [])
     );
     assert!(fx.notes.is_empty());
     for (h, at) in [

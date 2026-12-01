@@ -1,10 +1,11 @@
-use faraday_kernel::{AtLock, Gate, Holds, Wiped};
+use faraday_kernel::{AtLock, Gate, Holds, Waiting, Wiped};
 use faraday_keys::Held;
 use faraday_keys::vault::VaultId;
 use faraday_port::Text;
 
 use crate::fault::Fault;
 use crate::restore::Live;
+use crate::sign::Page;
 
 /// A key's paperkey, made when its eye was pressed and held while shown: secret, wiped as it
 /// drops. Never `Clone`, never printed.
@@ -38,6 +39,15 @@ fn restore_wipe(r: &mut Option<Live>) {
     *r = None;
 }
 
+/// What a lock does to the signing page: the hashes and small texts of files read are held, and go.
+fn sign_held(p: &Option<Page>) -> Holds {
+    Holds::secret(p.as_ref().is_some_and(|p| !p.files.is_empty()))
+}
+
+fn sign_wipe(p: &mut Option<Page>) {
+    *p = None;
+}
+
 /// What GPG keys hold: the key shown, its paperkey while shown, and a restore under way.
 #[derive(AtLock)]
 pub struct State {
@@ -47,6 +57,18 @@ pub struct State {
     /// The restore under way: the lines typed and checked.
     #[lock(kept)]
     pub(crate) restore: Wiped<Option<Live>>,
+    /// The signing page of the key shown: the files read, the ticks and the signing under way.
+    #[lock(kept)]
+    pub(crate) sign: Wiped<Option<Page>>,
+    /// The listing of the Inbox's files the session has been asked and not answered.
+    #[lock(session)]
+    pub(crate) reads: Waiting,
+    /// The files read for the signing, asked and not answered: its own counter.
+    #[lock(session)]
+    pub(crate) signs: Waiting,
+    /// The read of the public key chosen to restore from, asked and not answered.
+    #[lock(session)]
+    pub(crate) begins: Waiting,
     /// The key shown: its vault and place in it.
     #[lock(public)]
     pub(crate) shown: Option<(VaultId, usize)>,
@@ -72,6 +94,10 @@ impl State {
         State {
             paperkey: Wiped::new(None, paperkey_held, paperkey_wipe),
             restore: Wiped::new(None, restore_held, restore_wipe),
+            sign: Wiped::new(None, sign_held, sign_wipe),
+            reads: Waiting::default(),
+            signs: Waiting::default(),
+            begins: Waiting::default(),
             shown: None,
             waiting: None,
             gates: 0,

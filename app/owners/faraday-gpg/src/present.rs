@@ -67,6 +67,7 @@ fn fault_text(s: &Strings, f: &Fault, names: &[(faraday_keys::vault::VaultId, Te
     let num = |n: u32| Text::num(u64::from(n));
     match f {
         Fault::NotPublic => Text::of(s.gpg_restore_not_public),
+        Fault::FileGone => Text::of(s.gpg_file_gone),
         Fault::Algorithm(a) => Text::fill(s.gpg_restore_algorithm, &[a]),
         Fault::Version(v) => Text::fill(s.gpg_restore_version, &[&num(u32::from(*v))]),
         Fault::Shape => Text::of(s.gpg_restore_shape),
@@ -333,6 +334,127 @@ fn restore_blocks<'s>(
     }
 }
 
+/// The signing page of the key shown: the Inbox's files with their ticks, and **Sign with {key}**
+/// once Sign opened it (`main`'s signing page and `gpg_sign_sheet`).
+fn sign_blocks<'s>(
+    state: &'s State,
+    view: &View<'s>,
+    s: &'static Strings,
+    blocks: &mut Vec<Block<'s, Press>>,
+) {
+    let Some(page) = state.sign.as_ref() else {
+        return;
+    };
+    let inbox = view.session.inbox();
+    blocks.push(Block::Heading(Shown::plain(s.gpg_sign_files_title)));
+    let rows = page.rows(inbox);
+    if rows.is_empty() {
+        if page.pending.is_empty() {
+            blocks.push(Block::Fact {
+                label: Shown::plain(s.gpg_sign_no_files),
+                value: Shown::plain(""),
+                mono: false,
+            });
+        }
+        return;
+    }
+    for (k, f) in rows.iter().enumerate() {
+        let k = k as u32;
+        let line = Text::fill(
+            s.gpg_sign_file_line,
+            &[f.name.as_str(), &Text::num(f.size as u64)],
+        );
+        let mut tick = button(state, view, "", Style::Tonal, Press::Tick(k));
+        tick.label = Shown::made(line);
+        tick.chosen = page.ticked(f);
+        blocks.push(Block::Buttons(vec![tick]));
+        let hex = faraday_crypto::hex::encode_string(&f.hash[..8]);
+        blocks.push(Block::Fact {
+            label: Shown::made(Text::fill("{}…", &[hex.as_str()])),
+            value: Shown::plain(""),
+            mono: true,
+        });
+        if let Some(text) = &f.text {
+            let open = page.shown.contains(&f.hash);
+            blocks.push(Block::Buttons(vec![button(
+                state,
+                view,
+                if open {
+                    s.gpg_sign_hide_text
+                } else {
+                    s.gpg_sign_show_text
+                },
+                Style::Text,
+                Press::ShowText(k),
+            )]));
+            if open {
+                blocks.push(Block::Fact {
+                    label: Shown::plain(""),
+                    value: Shown::secret(text.as_str()),
+                    mono: false,
+                });
+            }
+        }
+    }
+    blocks.push(Block::Buttons(vec![
+        button(state, view, s.gpg_sign_tick_all, Style::Tonal, Press::TickAll),
+        button(state, view, s.vault_sign, Style::Filled, Press::SignSheet),
+    ]));
+    if !page.sheet {
+        return;
+    }
+    let id = state
+        .shown
+        .and_then(|(v, r)| view.vaults.open().records(v).get(r))
+        .and_then(gpg_facts)
+        .and_then(|f| f.user_ids.first().cloned())
+        .unwrap_or_default();
+    blocks.push(Block::Heading(Shown::made(Text::fill(
+        s.vault_sign_sheet_title,
+        &[id.as_str()],
+    ))));
+    let now = rules::clock(view.clock.known());
+    blocks.push(Block::Fact {
+        label: Shown::plain(s.vault_signature_time),
+        value: match now {
+            Some(t) => Shown::made(utc_date(rules::local_secs(
+                u64::from(t),
+                view.settings.zone_min,
+            ))),
+            None => Shown::plain(s.set_time_not_known),
+        },
+        mono: false,
+    });
+    let chosen = page.chosen(inbox).len();
+    let label = match chosen {
+        0 => Shown::plain(s.vault_hold_to_sign),
+        1 => Shown::plain(s.vault_hold_to_sign_1_file),
+        n => Shown::made(Text::fill(s.vault_hold_to_sign_files, &[&Text::num(n as u64)])),
+    };
+    blocks.push(Block::Hold(HoldModel {
+        label,
+        tone: HoldTone::Primary,
+        id: crate::SIGN_HOLD,
+        offered: if now.is_some() && chosen > 0 {
+            offer::<Press, Gpg>(
+                state,
+                &Msg::Press(Press::SignHold),
+                Press::SignHold,
+                view,
+            )
+        } else {
+            Offered::No
+        },
+    }));
+    blocks.push(Block::Buttons(vec![button(
+        state,
+        view,
+        s.vault_cancel,
+        Style::Tonal,
+        Press::SignCancel,
+    )]));
+}
+
 impl Present for Gpg {
     type Model<'s> = Model<'s>;
 
@@ -340,6 +462,7 @@ impl Present for Gpg {
         let s = show.strings();
         let mut blocks = Vec::new();
         key_blocks(state, view, s, &mut blocks);
+        sign_blocks(state, view, s, &mut blocks);
         restore_blocks(state, view, s, &mut blocks);
         Model(Content(blocks))
     }
