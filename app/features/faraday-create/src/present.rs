@@ -73,7 +73,9 @@ impl Refusal {
             Refusal::Keys(why) => keys_words(why, s),
             Refusal::Lock(_) => Text::of(s.keygen_not_made_yet),
             Refusal::Made => Text::of(s.create_make_again),
-            Refusal::NotOffered | Refusal::SharesElsewhere => Text::of(s.keygen_not_yet),
+            Refusal::NotOffered | Refusal::NotBuilt | Refusal::SharesElsewhere => {
+                Text::of(s.keygen_not_yet)
+            }
         }
     }
 }
@@ -402,6 +404,28 @@ impl MakeWallet {
                 value: Shown::made(self.slot_value(i, src, view, s)),
                 mono: true,
             });
+            // Every slot can be opened again or emptied, as `main` drew them.
+            if !d.built() && d.kind.multi() {
+                let k = u8::try_from(i).unwrap_or(u8::MAX);
+                let mut list = Vec::new();
+                if self.pick_slot() != Some(i) {
+                    list.push((
+                        Shown::plain(s.create_change_key),
+                        Style::Text,
+                        Press::SlotPick(k),
+                    ));
+                }
+                if *src != Source::Empty {
+                    list.push((
+                        Shown::plain(s.create_clear),
+                        Style::Text,
+                        Press::SlotClear(k),
+                    ));
+                }
+                if !list.is_empty() {
+                    blocks.push(self.buttons(view, list));
+                }
+            }
         }
         blocks.push(Block::Heading(Shown::made(Text::fill(
             s.create_slots_progress,
@@ -434,10 +458,21 @@ impl MakeWallet {
         blocks
     }
 
+    /// The slot whose key is being picked.
+    fn pick_slot(&self) -> Option<usize> {
+        self.pick_open()
+            .or_else(|| (!self.draft.kind.multi() && !self.draft.built()).then_some(0))
+    }
+
     /// The slot being picked: the keys held and the ways in, or the key being made.
     fn pick_blocks<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
         let d = &self.draft;
-        let slot = self.pick_open().unwrap_or(0);
+        // A multisig's picker is for the slot opened or the first empty one; with every slot
+        // filled and none opened there is none, and a slot's Change opens it. A single key's
+        // only slot is always open.
+        let Some(slot) = self.pick_slot() else {
+            return Vec::new();
+        };
         let slot_n = u8::try_from(slot).unwrap_or(0);
         let mut blocks = Vec::new();
         if let Some(card) = self.card.as_ref()

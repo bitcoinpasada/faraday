@@ -420,12 +420,12 @@ fn a_lock_wipes_the_wallet_being_made() {
     assert!(Wallets::refuses(&state, &quorum, &cx.view).is_some());
 }
 
-/// Invariant: A wallet Make a new wallet has checked begins Back up on that wallet from Make a new wallet's end card, and Move the money begins Spend from a backup on the old wallet.
-/// Regression: The composite dropped the check and the move, so a wallet just made was left with no backup begun and Move the money did nothing.
+/// Invariant: A wallet Make a new wallet has checked begins Back up on it, and a Back up that finishes is told to Make a new wallet, whose creation ends with it; any other end of Back up leaves as it is.
+/// Regression: The composite dropped the check, or never told Make a new wallet that Back up finished, so a Lock asked about keys kept nowhere for good or stopped asking once Back up began.
 /// Owner: app
 #[test]
-fn a_checked_wallet_begins_its_backup_and_a_move_begins_the_spend() {
-    use faraday_kernel::Route;
+fn a_checked_wallet_begins_its_backup_and_a_finished_backup_ends_the_creation() {
+    use faraday_kernel::{Ending, Route};
     let made = crate::update::create_out(faraday_create::Out::Checked {
         wallet: WalletId::minted(3),
     });
@@ -436,13 +436,13 @@ fn a_checked_wallet_begins_its_backup_and_a_move_begins_the_spend() {
             from: faraday_backup::From::Create,
         }))) if wallet == WalletId::minted(3)
     ));
-    let moved = crate::update::create_out(faraday_create::Out::MoveMoney {
-        from: WalletId::minted(4),
-    });
     assert!(matches!(
-        moved,
-        Route::To(Msg::SpendBackup(FlowMsg::Own(faraday_spend_backup::Own::Begin { from })))
-            if from == WalletId::minted(4)
+        crate::update::backup_out(faraday_backup::Out::Leave(Ending::Finished)),
+        Route::To(Msg::Create(FlowMsg::Own(faraday_create::Own::BackedUp)))
+    ));
+    assert!(matches!(
+        crate::update::backup_out(faraday_backup::Out::Leave(Ending::Left)),
+        Route::Up(_)
     ));
 }
 /// The session's notice that the wallet of `spending` came: the Wallets child works out its keys.
@@ -516,8 +516,8 @@ fn a_lock_wipes_the_passphrase_the_wallets_child_holds() {
     assert!(fx.changes.is_empty() && fx.outs.is_empty());
 }
 
-/// Invariant: A press on a way in whose child is not built opens nothing and does not reach the child's page; Restore, which is built, opens its page.
-/// Regression: Make a new wallet and Spend from a backup opened pages whose `present` is not built, so the next frame ended the app.
+/// Invariant: A press on a way in whose child is not built opens nothing and does not reach the child's page; Make a new wallet and Restore, which are built, open their pages.
+/// Regression: Spend from a backup opened a page whose `present` is not built, so the next frame ended the app; Make a new wallet's way in stayed closed or reached a stub.
 /// Owner: app
 #[test]
 fn a_press_on_a_way_in_whose_child_is_not_built_opens_nothing() {
@@ -528,20 +528,35 @@ fn a_press_on_a_way_in_whose_child_is_not_built_opens_nothing() {
     cx.view.mode.network = Network::Testnet;
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
     let press = |p| Msg::Wallets(faraday_wallets::Msg::Press(p));
-    for p in [
-        faraday_wallets::Press::Make,
-        faraday_wallets::Press::SpendBackup,
-    ] {
-        let fx = seen(Wallets::update(&mut state, press(p), &cx));
-        assert!(fx.outs.is_empty() && fx.changes.is_empty());
-    }
     let fx = seen(Wallets::update(
         &mut state,
-        press(faraday_wallets::Press::Restore),
+        press(faraday_wallets::Press::SpendBackup),
         &cx,
     ));
-    assert!(matches!(
-        fx.outs.as_slice(),
-        [crate::Out::Open(crate::Page::Restore)]
-    ));
+    assert!(fx.outs.is_empty() && fx.changes.is_empty());
+    for (p, page) in [
+        (faraday_wallets::Press::Make, crate::Page::Create),
+        (faraday_wallets::Press::Restore, crate::Page::Restore),
+    ] {
+        let fx = seen(Wallets::update(&mut state, press(p), &cx));
+        assert!(matches!(fx.outs.as_slice(), [crate::Out::Open(open)] if *open == page));
+    }
+}
+
+/// Invariant: Move the money reaches Spend from a backup, which is not built yet, and nothing happens.
+/// Regression: The message to the unbuilt child reached its stub, which panics.
+/// Owner: app
+#[test]
+fn move_the_money_reaches_an_unbuilt_child_and_nothing_happens() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    let fx = Wallets::update(
+        &mut state,
+        Msg::SpendBackup(FlowMsg::Own(faraday_spend_backup::Own::Begin {
+            from: WalletId::minted(4),
+        })),
+        &cx,
+    );
+    assert!(seen(fx).order.is_empty());
 }

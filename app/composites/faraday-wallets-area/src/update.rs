@@ -371,10 +371,15 @@ fn silent_out(out: faraday_silent::Out) -> Route<Msg, Out> {
 }
 
 /// What Back up asks of the composite.
-fn backup_out(out: faraday_backup::Out) -> Route<Msg, Out> {
+pub(crate) fn backup_out(out: faraday_backup::Out) -> Route<Msg, Out> {
     use faraday_backup::Out as B;
     match out {
         B::Open(faraday_backup::Page::Backup) => Route::Up(Out::Open(Page::Backup)),
+        // The checklist finished: Make a new wallet is told, and ends its creation and the Lock
+        // question about its keys, then sends the end up.
+        B::Leave(faraday_kernel::Ending::Finished) if built::CREATE => Route::To(Msg::Create(
+            faraday_kernel::FlowMsg::Own(faraday_create::Own::BackedUp),
+        )),
         B::Leave(ending) => Route::Up(Out::Leave(ending)),
         B::Scan(scan) => Route::Up(Out::Scan(scan)),
         B::Reveal(gate) => Route::Up(Out::Reveal(gate)),

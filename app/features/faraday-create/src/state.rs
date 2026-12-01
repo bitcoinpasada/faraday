@@ -92,12 +92,11 @@ impl MakeWallet {
         }
     }
 
-    /// The creation is under way and its keys are kept nowhere: the make began, or a card was
-    /// answered, and Back up has not taken the wallet.
+    /// The creation is under way and its keys are kept nowhere: a kind was chosen, a key was
+    /// put in a slot or the wallet was made, and Back up has not finished (`main`'s `lock_held`
+    /// holds until the checklist is done). Finishing Back up, or Cancel, ends the creation.
     fn keys_kept_nowhere(&self) -> bool {
-        let begun = self.draft.built() || !self.draft.unchosen || self.draft.filled() > 0;
-        let handed = self.draft.made.as_ref().is_some_and(|m| m.handed);
-        begun && !handed
+        self.draft.built() || !self.draft.unchosen || self.draft.filled() > 0
     }
 }
 

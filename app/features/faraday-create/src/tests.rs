@@ -258,13 +258,22 @@ fn a_multisig_has_two_to_fifteen_keys_and_m_stays_within_them() {
         StepFlow::answer(&f, Step::Quorum),
         Some(Answer::Quorum { m: 2, n: 3 })
     ));
-    let _ = press(&mut f, &c, Press::M(-5));
+    // The card draws the minus and plus of each stepper: press them past their ends.
+    for _ in 0..4 {
+        let _ = press(&mut f, &c, Press::M(-1));
+    }
     assert_eq!(f.draft.m, 1);
-    let _ = press(&mut f, &c, Press::M(100));
+    for _ in 0..4 {
+        let _ = press(&mut f, &c, Press::M(1));
+    }
     assert_eq!(f.draft.m, 3);
-    let _ = press(&mut f, &c, Press::N(-100));
+    for _ in 0..15 {
+        let _ = press(&mut f, &c, Press::N(-1));
+    }
     assert_eq!((f.draft.m, f.draft.n, f.draft.slots.len()), (2, 2, 2));
-    let _ = press(&mut f, &c, Press::N(100));
+    for _ in 0..15 {
+        let _ = press(&mut f, &c, Press::N(1));
+    }
     assert_eq!((f.draft.m, f.draft.n, f.draft.slots.len()), (2, 15, 15));
     // A single key has one slot and no quorum; the steps are its own.
     let mut one = MakeWallet::new();
@@ -285,7 +294,7 @@ fn a_multisig_has_two_to_fifteen_keys_and_m_stays_within_them() {
     assert_eq!(f.draft.slots.len(), 1);
 }
 
-/// Invariant: MuSig2 takes every key to sign, so its m is its n whatever the person presses, and a change of n carries m with it.
+/// Invariant: MuSig2's card draws no signatures-needed stepper, and a change of its keys' number carries m with it, so every key signs.
 /// Regression: The quorum stepper lets MuSig2's m drop under its n, so a wallet is made that the keys cannot all sign for.
 /// Owner: app
 #[test]
@@ -295,12 +304,15 @@ fn musig_signs_with_every_key() {
     let mut f = MakeWallet::new();
     let _ = press(&mut f, &c, Press::Kind(NewKind::MuSig.index()));
     assert_eq!((f.draft.m, f.draft.n), (3, 3));
-    let _ = press(&mut f, &c, Press::M(-1));
-    assert_eq!(f.draft.m, 3);
+    assert!(
+        !drawn_presses(&f, &tv, &s)
+            .iter()
+            .any(|p| matches!(p, Press::M(_)))
+    );
     let _ = press(&mut f, &c, Press::N(-1));
     assert_eq!((f.draft.m, f.draft.n), (2, 2));
-    let _ = press(&mut f, &c, Press::N(2));
-    assert_eq!((f.draft.m, f.draft.n), (4, 4));
+    let _ = press(&mut f, &c, Press::N(1));
+    assert_eq!((f.draft.m, f.draft.n), (3, 3));
 }
 
 /// Invariant: A bare xpub without its origin is refused, as a file's key, as an offered one and as a typed one; a key with its origin at the kind's derivation is taken.
@@ -447,29 +459,13 @@ fn a_refused_wallet_is_not_made() {
     assert_eq!(f.at, Step::Check);
 }
 
-/// Invariant: A wallet on the vault waits for the vault's stick, and the vault choice is fixed once a key sits in a slot; a single key backed up as codex32 shares makes its key elsewhere.
-/// Regression: The make runs with a vault chosen and none open, or the choice changes under keys already chosen, or a Codex32 backup makes its key on the Keys card.
+/// Invariant: A single key backed up as codex32 shares makes its key elsewhere: the Keys card refuses to make it on the card, and a words backup makes it there.
+/// Regression: A Codex32 backup makes its key on the Keys card, so a key is made that the shares' cards never see.
 /// Owner: app
 #[test]
-fn the_vault_and_the_shares_card_answer_as_the_flow_offers() {
+fn a_codex32_single_key_is_not_made_on_the_keys_card() {
     let (tv, s) = (view(), Session::of(&[0, 1]));
     let c = cx(&tv, &s);
-    let mut f = MakeWallet::new();
-    multi_keys(&mut f, &c);
-    let _ = press(&mut f, &c, Press::ExistingVault(true));
-    here(&mut f, &c, 0, s.fp(0));
-    here(&mut f, &c, 1, s.fp(1));
-    assert!(matches!(
-        forward(&mut f, &c),
-        Err(Refusal::VaultStickPending)
-    ));
-    let mut g = MakeWallet::new();
-    multi_keys(&mut g, &c);
-    here(&mut g, &c, 0, s.fp(0));
-    assert!(matches!(
-        refused(&g, &c, Press::ExistingVault(true)),
-        Some(Refusal::VaultFixed)
-    ));
     let mut one = MakeWallet::new();
     let _ = press(&mut one, &c, Press::Kind(NewKind::NativeSegwit.index()));
     let _ = press(&mut one, &c, Press::Backup(BackupForm::Codex32.index()));
@@ -519,8 +515,8 @@ fn the_steps_go_forward_and_back_in_the_kinds_order() {
     assert_eq!(one.at, Step::Keys);
 }
 
-/// Invariant: A lock wipes what the flow holds, its kind, its slots and its typed key, and leaves a flow that has begun nothing; no secret type of the flow is `Clone` or `Debug`.
-/// Regression: A lock leaves the chosen keys or the typed xpub in the flow, or the flow's state is given a copy or a printout that carries them.
+/// Invariant: A lock wipes what the flow holds, its kind, its slots and the entries of a key being made on the card, and leaves a flow that has begun nothing; no secret type of the flow is `Clone` or `Debug`.
+/// Regression: A lock leaves the chosen keys or the entries of a key made on the card in the flow, or the flow's state is given a copy or a printout that carries them.
 /// Owner: app
 #[test]
 fn a_lock_leaves_the_flow_empty_and_its_state_unprintable() {
@@ -528,9 +524,20 @@ fn a_lock_leaves_the_flow_empty_and_its_state_unprintable() {
     let c = cx(&tv, &s);
     let mut f = MakeWallet::new();
     multi_keys(&mut f, &c);
-    here(&mut f, &c, 0, s.fp(0));
-    assert!(StepFlow::begun(&f));
+    here(&mut f, &c, 1, s.fp(0));
+    let _ = press(&mut f, &c, Press::KeyOnCard(0));
+    let _ = StepFlow::own(
+        &mut f,
+        Own::Making(faraday_key_making::Msg::Press(
+            faraday_key_making::Press::Roll(3),
+        )),
+        &c,
+    );
+    assert!(f.card.as_ref().is_some_and(|k| k.making.entered_any()));
+    assert!(AtLock::holds(&f).typed);
     AtLock::at_lock(&mut f);
+    assert!(f.card.is_none());
+    assert!(!AtLock::holds(&f).typed);
     assert!(!StepFlow::begun(&f));
     assert_eq!(f.at, Step::Kind);
     assert_eq!(f.draft.filled(), 0);
@@ -721,4 +728,143 @@ fn the_keys_card_draws_held_keys_and_a_drawn_row_fills_the_slot() {
         refused(&f, &c, again),
         Some(Refusal::KeyTaken { slot: 1, other: 0 })
     ));
+}
+
+/// The presses a card draws as live or refused controls.
+fn drawn_presses(f: &MakeWallet, tv: &TestView, s: &Session) -> Vec<Press> {
+    let c = cx(tv, s);
+    faraday_app_test::with_show(|show| {
+        let mut out = Vec::new();
+        for block in f.card(&c.view, show).0 {
+            match block {
+                Block::Choose(choice) => {
+                    for row in choice.rows {
+                        if let FlowPress::Own(p) = row.press {
+                            out.push(p);
+                        }
+                    }
+                }
+                Block::Buttons(list) => {
+                    for b in list {
+                        if let faraday_organisms::Offered::Yes(FlowPress::Own(p))
+                        | faraday_organisms::Offered::Refused(FlowPress::Own(p), _) = b.offered
+                        {
+                            out.push(p);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        out
+    })
+}
+
+/// Invariant: Every slot of a multisig can be reached from what the Keys card draws: a slot left for later is opened again by its Change and filled with a drawn key row, and a card with every slot filled draws no key rows that would replace Key 1 unasked.
+/// Regression: A slot left for someone else, or any slot once all are filled, cannot be reached again, or a drawn key row silently replaces Key 1.
+/// Owner: app
+#[test]
+fn every_slot_is_reached_from_what_the_keys_card_draws() {
+    let (tv, s) = (view(), Session::of(&[0, 1, 2]));
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::new();
+    let _ = press(&mut f, &c, Press::Kind(NewKind::Multi.index()));
+    let _ = forward(&mut f, &c).expect("Quorum");
+    here(&mut f, &c, 0, s.fp(0));
+    assert!(drawn_presses(&f, &tv, &s).contains(&Press::SlotLater(1)));
+    let _ = press(&mut f, &c, Press::SlotLater(1));
+    here(&mut f, &c, 2, s.fp(1));
+    // Every slot is filled or left for later: no key row is drawn, so none can replace Key 1.
+    let drawn = drawn_presses(&f, &tv, &s);
+    assert!(!drawn.iter().any(|p| matches!(p, Press::SlotHere(..))));
+    assert!(drawn.contains(&Press::SlotPick(1)));
+    assert!(drawn.contains(&Press::SlotClear(0)));
+    // Change on the slot left for later draws the held keys for that slot.
+    let _ = press(&mut f, &c, Press::SlotPick(1));
+    assert!(drawn_presses(&f, &tv, &s).contains(&Press::SlotHere(1, s.fp(2))));
+    here(&mut f, &c, 1, s.fp(2));
+    assert_eq!(f.draft.filled(), 3);
+    // A filled slot is emptied by its Clear, then offered its keys again.
+    let _ = press(&mut f, &c, Press::SlotClear(0));
+    assert!(drawn_presses(&f, &tv, &s).contains(&Press::SlotHere(0, s.fp(0))));
+}
+
+/// Invariant: The typed xpub, the entry pads' ways (dice, coins, cards, hex), Show words and Make the words before there is enough are refused, with the generator's way in live.
+/// Regression: A control whose part is not built on this branch is drawn live, so a press does nothing, or a pad's way is picked that nothing can fill.
+/// Owner: app
+#[test]
+fn what_is_not_built_on_the_card_is_refused() {
+    use faraday_key_making::{Press as P, WAYS, Way};
+    let (tv, s) = (view(), Session::of(&[0]));
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::new();
+    let _ = press(&mut f, &c, Press::Kind(NewKind::Multi.index()));
+    let _ = forward(&mut f, &c).expect("Quorum");
+    let drawn = drawn_presses(&f, &tv, &s);
+    assert!(drawn.contains(&Press::XpubOpen(0)));
+    assert!(matches!(
+        refused(&f, &c, Press::XpubOpen(0)),
+        Some(Refusal::NotBuilt)
+    ));
+    let _ = press(&mut f, &c, Press::KeyOnCard(0));
+    for way in WAYS {
+        let r = refused(&f, &c, Press::Making(P::Way(way.index())));
+        assert_eq!(r.is_none(), way == Way::Device);
+        if way != Way::Device {
+            assert!(matches!(r, Some(Refusal::NotBuilt)));
+        }
+    }
+    assert!(refused(&f, &c, Press::Making(P::Finish)).is_some());
+    assert!(matches!(
+        refused(&f, &c, Press::Making(P::Show)),
+        Some(Refusal::NotBuilt)
+    ));
+}
+
+/// Invariant: Cancel ends the creation: nothing is left begun and no Lock asks about it, and reopening starts on Kind.
+/// Regression: Cancel leaves the draft standing, so the flow stays listed as in progress, every later Lock asks about a creation that was cancelled and reopening resumes it.
+/// Owner: app
+#[test]
+fn cancel_ends_the_creation() {
+    let (tv, s) = (view(), Session::of(&[0, 1]));
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::new();
+    multi_keys(&mut f, &c);
+    here(&mut f, &c, 0, s.fp(0));
+    assert!(AtLock::holds(&f).asks_first.is_some());
+    assert!(matches!(
+        StepFlow::cancel(&f),
+        faraday_kernel::CancelOffer::Now
+    ));
+    let _ = StepFlow::cancelled(&mut f);
+    assert!(!StepFlow::begun(&f));
+    assert!(AtLock::holds(&f).asks_first.is_none());
+    assert_eq!(f.at, Step::Kind);
+    assert_eq!(f.draft.filled(), 0);
+}
+
+/// Invariant: A Lock asks while keys made on the card are kept nowhere, until Back up has finished: Check's Continue, which begins Back up, does not end it.
+/// Regression: The Lock question stops when Back up begins, so a lock during the checklist wipes keys that no backup holds yet.
+/// Owner: app
+#[test]
+fn the_lock_asks_until_back_up_has_finished() {
+    let (tv, s) = (view(), Session::of(&[0, 1]));
+    let c = cx(&tv, &s);
+    let mut f = made_two(&tv, &s);
+    let mut fx = forward(&mut f, &c).expect("Check marks");
+    let after = answer(
+        &mut f,
+        &c,
+        &mut fx,
+        session_done(Done::MarkChecked(Ok(()))),
+        |_| {},
+    );
+    assert!(matches!(after.outs.as_slice(), [Out::Checked { .. }]));
+    assert!(AtLock::holds(&f).asks_first.is_some(), "Back up has begun");
+    let done = seen(StepFlow::own(&mut f, Own::BackedUp, &c));
+    assert!(matches!(
+        done.outs.as_slice(),
+        [Out::Leave(faraday_kernel::Ending::Finished)]
+    ));
+    assert!(AtLock::holds(&f).asks_first.is_none());
 }

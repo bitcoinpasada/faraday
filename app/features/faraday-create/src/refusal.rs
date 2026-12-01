@@ -44,6 +44,9 @@ pub enum Refusal {
     Made,
     /// A press the card never draws: a replayed message, or a slot that is not there.
     NotOffered,
+    /// A control drawn for a part that is not built on this branch yet (the typed xpub's keys,
+    /// the entry pads, Show words): refused, not live.
+    NotBuilt,
     /// A single key backed up as codex32 shares is made by the codex32 cards, not on this card.
     SharesElsewhere,
 }

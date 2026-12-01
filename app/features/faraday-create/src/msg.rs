@@ -46,6 +46,9 @@ pub enum Own {
     Marked(Result<(), faraday_keys::Refusal>),
     /// The session's answer to the wallet taken back.
     Removed(Result<(), faraday_keys::Refusal>),
+    /// Back up finished: the creation it was handed is over and its keys are kept. The wallets
+    /// area sends it when a backup flow ends finished; Create forwards the end up.
+    BackedUp,
     /// The device check's answer to a press that would show the words.
     Cleared(Gate),
 }

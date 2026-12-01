@@ -114,19 +114,26 @@ impl MakeWallet {
             Press::Scan => self
                 .on(Step::Keys)
                 .or_else(|| (self.draft.waiting_slot().is_none()).then_some(Refusal::NotOffered)),
+            // No feature of this branch takes keystrokes into a field yet, so the typed xpub is
+            // drawn refused: the opener and the take stay unbuilt until a keyboard route is.
             Press::XpubOpen(k) => self.on(Step::Keys).or_else(|| {
                 let open = multi
                     && matches!(
                         self.draft.slots.get(usize::from(*k)),
                         Some(Source::Empty | Source::Later)
                     );
-                (!open).then_some(Refusal::NotOffered)
+                Some(if open {
+                    Refusal::NotBuilt
+                } else {
+                    Refusal::NotOffered
+                })
             }),
             Press::XpubTake => self.on(Step::Keys).or_else(|| {
-                self.draft
-                    .xpub_slot
-                    .is_none()
-                    .then_some(Refusal::NotOffered)
+                Some(if self.draft.xpub_slot.is_none() {
+                    Refusal::NotOffered
+                } else {
+                    Refusal::NotBuilt
+                })
             }),
             Press::KeyOnCard(k) => self.on(Step::Keys).or_else(|| {
                 if !self.slot_in(*k) || self.card.as_ref().is_some_and(|c| c.adding) {
@@ -182,8 +189,22 @@ impl MakeWallet {
     }
 
     fn refuses_making(&self, msg: &faraday_key_making::Msg) -> Option<Refusal> {
+        use faraday_key_making::{Msg as M, Press as P, Way};
         match self.card.as_ref() {
-            Some(c) if !c.adding && MakeWallet::card_takes(msg) => None,
+            Some(c) if !c.adding && MakeWallet::card_takes(msg) => match msg {
+                // The pads for dice, coins, cards and hex are not drawn on this branch yet:
+                // only this device's generator is a way in that can be finished.
+                M::Press(P::Way(i)) => match Way::at(*i) {
+                    Some(Way::Device) => None,
+                    Some(_) => Some(Refusal::NotBuilt),
+                    None => Some(Refusal::NotOffered),
+                },
+                // Make the words only when there is enough to make them from.
+                M::Press(P::Finish) if !c.making.ready() => Some(Refusal::NotOffered),
+                // The answer to Show words has no route here yet.
+                M::Press(P::Show) => Some(Refusal::NotBuilt),
+                _ => None,
+            },
             _ => Some(Refusal::NotOffered),
         }
     }
@@ -215,7 +236,11 @@ impl MakeWallet {
                 self.draft.set_slot(k, Source::Here(fp));
                 self.close_card_of(k);
             }
-            Press::SlotPick(k) => self.draft.pick = Some(k),
+            Press::SlotPick(k) => {
+                self.close_card_of_other(k);
+                self.close_xpub();
+                self.draft.pick = Some(k);
+            }
             Press::SlotLater(k) => self.draft.set_slot(k, Source::Later),
             Press::SlotClear(k) => {
                 self.draft.set_slot(k, Source::Empty);
@@ -248,6 +273,13 @@ impl MakeWallet {
             Press::Decline => self.confirm = None,
         }
         FlowFx::<MakeWallet>::none()
+    }
+
+    /// Another slot opened puts away the card that was making a key for a different slot.
+    fn close_card_of_other(&mut self, slot: u8) {
+        if self.card.as_ref().is_some_and(|c| c.slot != slot) {
+            self.close_card();
+        }
     }
 
     /// A slot filled another way puts away the card that was making its key.
@@ -420,6 +452,14 @@ impl StepFlow for MakeWallet {
             Own::Marked(done) => self.marked(done),
             Own::Removed(done) => self.removed(done),
             Own::Cleared(gate) => self.cleared(gate),
+            Own::BackedUp => {
+                // The creation ends with the checklist it handed the wallet to (`main`'s
+                // `flow_finished_on`); a Back up of another wallet leaves it as it is.
+                if self.draft.made.as_ref().is_some_and(|m| m.handed) {
+                    AtLock::at_lock(self);
+                }
+                FlowFx::<MakeWallet>::none().out(Out::Leave(Ending::Finished))
+            }
         }
     }
 
@@ -481,11 +521,11 @@ impl StepFlow for MakeWallet {
         match m {
             Own::Press(p) => self.refuses_press(p, view),
             Own::Making(msg) => self.refuses_making(msg),
-            Own::Xpub(_) => self
-                .draft
-                .xpub_slot
-                .is_none()
-                .then_some(Refusal::NotOffered),
+            Own::Xpub(_) => Some(if self.draft.xpub_slot.is_none() {
+                Refusal::NotOffered
+            } else {
+                Refusal::NotBuilt
+            }),
             Own::Offered(_) => {
                 if self.draft.built() {
                     Some(Refusal::Made)
@@ -511,14 +551,15 @@ impl StepFlow for MakeWallet {
             | Own::Confirmed(_)
             | Own::Marked(_)
             | Own::Removed(_)
+            | Own::BackedUp
             | Own::Cleared(_) => None,
         }
     }
 
+    /// Cancel ends the creation, as `main`'s flow end did: the words and entries are wiped and
+    /// the state is a fresh one, so nothing stays begun and reopening starts on Kind.
     fn cancelled(&mut self) -> Ending {
-        if let Some(card) = self.card.as_mut() {
-            AtLock::at_lock(&mut card.making);
-        }
+        AtLock::at_lock(self);
         Ending::Cancelled
     }
 }
