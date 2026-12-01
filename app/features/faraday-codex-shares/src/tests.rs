@@ -576,6 +576,40 @@ fn a_proposal_is_taken_only_on_an_exact_retype() {
     assert_eq!(c.key_mark(), Some(Mark::Repaired));
 }
 
+/// Invariant: The correction's screen draws the ways on dimmed until every page of pairs was seen, and each way it draws is a button whose press the correction takes.
+/// Regression: A way on is drawn live before the pages were seen, or a button the screen draws sends a press the correction ignores.
+/// Owner: app
+#[test]
+fn the_correction_screen_dims_the_ways_on_until_every_page_is_seen() {
+    use faraday_organisms::Offered;
+    use faraday_organisms::content::Block;
+    let mut c = proposed(&unreadable(&[12, 14, 20, 25, 30]));
+    let ways = |c: &Correction| -> Vec<(String, Offered<Fix>)> {
+        crate::correct_screen::blocks(c, None, |p| p)
+            .into_iter()
+            .filter_map(|b| match b {
+                Block::Buttons(items) => Some(items),
+                _ => None,
+            })
+            .flatten()
+            .map(|i| (i.label.as_str().to_owned(), i.offered))
+            .collect()
+    };
+    let mistyped = |c: &Correction| {
+        ways(c)
+            .into_iter()
+            .find(|(l, _)| l == faraday_strings::EN.codex32_correct_mistyped)
+            .map(|(_, o)| o)
+    };
+    assert!(matches!(mistyped(&c), Some(Offered::No)));
+    let _ = c.press(Fix::Next);
+    let Some(Offered::Yes(p)) = mistyped(&c) else {
+        panic!("Mistyped is not offered after every page was seen");
+    };
+    assert!(matches!(c.press(p), Outcome::Stay));
+    assert_eq!(c.step(), Some(Step::Retype));
+}
+
 /// Invariant: Unreadable on the paper is offered only where every changed box was marked `?`, and what it takes is marked Repaired; a box misread rather than unreadable is not offered it.
 /// Regression: A string with a wrong box is taken from the checksum without the person reading the paper, or is marked as corrected.
 /// Owner: app

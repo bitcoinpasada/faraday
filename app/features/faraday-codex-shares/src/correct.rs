@@ -74,7 +74,7 @@ pub enum Step {
 }
 
 /// A press on the correction's screens.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, faraday_present::Pressed)]
 pub enum Press {
     /// The tick, **Suggest corrections**.
     Tick,

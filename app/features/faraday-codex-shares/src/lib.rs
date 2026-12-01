@@ -8,6 +8,7 @@
 
 mod body;
 pub mod correct;
+pub mod correct_screen;
 mod make;
 mod model;
 mod msg;

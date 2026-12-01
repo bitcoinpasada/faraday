@@ -104,3 +104,51 @@ fn the_roller_is_started_from_its_button() {
     assert!(tap(&mut s, &view, EN.roller_roll));
     assert!(buttons(&s, &view).iter().any(|(l, _)| l == EN.roller_stop));
 }
+
+/// Invariant: The Enter card draws a key per die face as a pad, a press on one is a secret press that reaches the flow as a withheld `Typed` message, and it enters a roll.
+/// Regression: The pad's faces are not drawn, or a face goes to the flow as a loggable `Press`.
+/// Owner: app
+#[test]
+fn a_face_on_the_pad_enters_a_roll_as_a_typed_press() {
+    use faraday_organisms::Face;
+    let view = TestView::device();
+    let mut s = State::new();
+    assert!(tap(&mut s, &view, EN.keygen_continue));
+    for c in "name".chars() {
+        let _ = seen(CodexShares::update(
+            &mut s,
+            Msg::Key(Key::Char(c)),
+            &view.ctx(),
+        ));
+    }
+    assert!(tap(&mut s, &view, EN.keygen_continue));
+    assert!(tap(&mut s, &view, EN.codex32_roll_dice));
+    assert!(tap(&mut s, &view, EN.keygen_continue));
+    let faces: Vec<Press> = view.showing(|view, show| {
+        let model = <CodexShares as Present>::present(&s, view, show);
+        model
+            .blocks
+            .0
+            .iter()
+            .filter_map(|b| match b {
+                Block::Pad(faraday_organisms::PadModel::Dice { faces, .. }) => Some(
+                    faces
+                        .iter()
+                        .map(|f: &Face<Press>| f.press.clone())
+                        .collect::<Vec<_>>(),
+                ),
+                _ => None,
+            })
+            .flatten()
+            .collect()
+    });
+    let three = faces
+        .into_iter()
+        .find(|p| *p == Press::Face(3))
+        .expect("the pad draws a key for the face 3");
+    let msg = Msg::from(three);
+    assert!(matches!(msg, Msg::Typed(_)));
+    let before = s.make().seq_len();
+    let _ = seen(route::<CodexShares>(&mut s, msg, &view.ctx()));
+    assert_eq!(s.make().seq_len(), before + 1);
+}
