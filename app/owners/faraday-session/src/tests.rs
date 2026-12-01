@@ -5944,3 +5944,131 @@ mod search {
         assert_ne!(first, second);
     }
 }
+
+mod add_found {
+    use super::*;
+    use faraday_kernel::session::AddFound;
+    use faraday_text::Text;
+
+    fn add_with(state: &mut State, cx: &Ctx<'_>, n: u32, pass: &str) -> KeyId {
+        let fx = give(
+            state,
+            cx,
+            n,
+            Change::AddKey(AddKey {
+                key: KeyInput::Words(SecretText::of(WORDS)),
+                passphrase: Some(SecretText::of(pass)),
+            }),
+        );
+        match fx.dones.into_iter().next() {
+            Some((_, Done::Session(session::Done::AddKey(Ok(key))))) => key,
+            _ => panic!("the key was refused"),
+        }
+    }
+
+    fn found(
+        state: &mut State,
+        cx: &Ctx<'_>,
+        n: u32,
+        key: KeyId,
+        suffix: &str,
+    ) -> Result<KeyId, Refusal> {
+        let fx = give(
+            state,
+            cx,
+            n,
+            Change::AddFound(AddFound {
+                key,
+                suffix: SecretText::of(suffix),
+                label: Text::of("found"),
+            }),
+        );
+        match fx.dones.into_iter().next() {
+            Some((_, Done::Session(session::Done::AddFound(answer)))) => answer,
+            _ => panic!("the add was not answered"),
+        }
+    }
+
+    /// Invariant: A found suffix adds the key BIP 39's first vector's words give under the key's own passphrase followed by the suffix, the key `main`'s `add_with_suffix` made, beside the key it came from.
+    /// Regression: The suffix replaces the passphrase, is dropped, or the key is added over the held one.
+    /// Owner: app
+    #[test]
+    fn a_found_suffix_adds_the_key_of_the_passphrase_and_the_suffix() {
+        let view = TestView::device();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let base = add_with(&mut state, &cx, 1, "TRE");
+        let new = found(&mut state, &cx, 2, base, "ZOR").expect("added");
+        assert_ne!(new, base);
+        let mut whole = started(&view);
+        let want = add_with(&mut whole, &cx, 1, "TREZOR");
+        let fp = |s: &State, k: KeyId| s.store.view(k).map(|v| v.fingerprint);
+        assert!(fp(&state, new).is_some());
+        assert_eq!(fp(&state, new), fp(&whole, want));
+        assert_ne!(fp(&state, new), fp(&state, base));
+        assert_eq!(state.keys().len(), 2);
+    }
+
+    /// Invariant: A suffix that makes a key already held is refused as a duplicate, a key not loaded is refused as no words, and a Practice session takes only a key it offers.
+    /// Regression: A duplicate key is held twice, a missing key panics, or Practice takes a key made of a found passphrase.
+    /// Owner: app
+    #[test]
+    fn a_found_suffix_is_refused_as_main_refused_it() {
+        let view = TestView::device();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let base = add_with(&mut state, &cx, 1, "TRE");
+        let _ = found(&mut state, &cx, 2, base, "ZOR").expect("added");
+        assert!(matches!(
+            found(&mut state, &cx, 3, base, "ZOR"),
+            Err(Refusal::Duplicate(_))
+        ));
+        assert!(matches!(
+            found(&mut state, &cx, 4, KeyId::minted(999), "x"),
+            Err(Refusal::Words(_))
+        ));
+        assert_eq!(state.keys().len(), 2);
+
+        state.store.set_stick(Some("stick"));
+        assert!(matches!(
+            found(&mut state, &cx, 5, base, "Q"),
+            Err(Refusal::StickAttached(_))
+        ));
+
+        let public: Vec<[u8; 4]> = faraday_keys::published::samples().to_vec();
+        let set = Box::leak(Box::new(faraday_kernel::PracticeSamples {
+            handouts: &[],
+            public: public.leak(),
+            nodes: &[],
+        }));
+        let demo = TestView::demo().with_samples(set);
+        let dcx = demo.ctx();
+        let mut practice = started(&demo);
+        let key = add_words(&mut practice, &dcx, 1);
+        assert!(matches!(
+            found(&mut practice, &dcx, 2, key, "ZOR"),
+            Err(Refusal::NotAllowed(_))
+        ));
+        assert_eq!(practice.keys().len(), 1);
+    }
+
+    /// Invariant: A found suffix that arrives once a move is answered is refused as Moving and adds no key.
+    /// Regression: The add goes through past the move, and the key is lost at the restart or added to the wrong network.
+    /// Owner: app
+    #[test]
+    fn a_found_suffix_while_the_session_is_moving_is_refused() {
+        use faraday_bip::keys::Network;
+        let view = TestView::device();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let moves = follow(&mut state, &cx, 1, Network::Testnet);
+        assert!(follow_answer(&moves).is_ok());
+        // The key is not held (a moving session holds none): without the move's refusal the
+        // answer would be the missing key's.
+        assert_eq!(
+            found(&mut state, &cx, 2, KeyId::minted(1), "ZOR"),
+            Err(Refusal::Moving)
+        );
+        assert_eq!(state.keys().len(), 0);
+    }
+}

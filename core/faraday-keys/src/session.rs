@@ -1262,7 +1262,7 @@ impl Keys {
         &mut self,
         c: &Compute,
         i: usize,
-        suffix: &str,
+        suffix: SecretText,
         label: &str,
     ) -> Result<Fingerprint, Refusal> {
         #[expect(
@@ -1282,7 +1282,8 @@ impl Keys {
                 key.passphrase.clone(),
             )
         };
-        let passphrase = text!("{}{suffix}", base.as_deref().unwrap_or(""));
+        let passphrase = text!("{}{}", base.as_deref().unwrap_or(""), suffix.as_str());
+        drop(suffix);
         let lang = self.entries[i].info.language;
         let m = Mnemonic::parse(c, lang, &words)
             .map_err(|e| Refusal::Words(faraday_strings::bip::bip39_error(&e)))?;

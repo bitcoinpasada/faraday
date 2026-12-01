@@ -278,6 +278,26 @@ impl Store {
                 self.keys.add_codex32_key(c, key, "")?
             }
         };
+        self.enroll(fp)
+    }
+
+    /// Costs what `Keys::add_with_suffix` costs. The held key `key`'s words again under its own
+    /// passphrase and `suffix`, under a handle; refused as `add` refuses, and for a key not
+    /// loaded or with no words. The suffix wipes as it drops.
+    pub(crate) fn add_found(
+        &mut self,
+        c: &Compute,
+        key: KeyId,
+        suffix: SecretText,
+        label: &str,
+    ) -> Result<KeyId, Refusal> {
+        let place = self.place(key).ok_or_else(|| Refusal::Words(Text::new()))?;
+        let fp = self.keys.add_with_suffix(c, place, suffix, label)?;
+        self.enroll(fp)
+    }
+
+    /// The handle of the key `fp` just added to the key store.
+    fn enroll(&mut self, fp: faraday_bip::keys::Fingerprint) -> Result<KeyId, Refusal> {
         let record = self
             .keys
             .find(fp)
