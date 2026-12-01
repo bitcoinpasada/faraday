@@ -17,6 +17,7 @@ mod press;
 mod tests;
 
 pub use demo::{Demo, DemoOptions, MODES};
+pub use faraday_kernel::settings::TextSize;
 pub use model::{Body, Over};
 pub use practice::practice_samples;
 pub use press::Press;
