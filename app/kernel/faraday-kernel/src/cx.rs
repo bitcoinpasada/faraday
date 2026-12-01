@@ -453,21 +453,82 @@ impl Edits {
 }
 
 /// A costly value kept on a state by the inputs it came from. Public, so a state field of it is
-/// marked `#[lock(public)]`.
+/// marked `#[lock(public)]`. The session's edits are part of the key a feature puts (an
+/// `Edits` count moves when the session changes), so a value worked out before an edit is not
+/// read after it; a lock puts the state back to empty.
 #[derive(Public)]
 pub struct Derived<K: Public + Eq, V: Public> {
     key: Option<K>,
     value: Option<V>,
 }
 
+impl<K: Public + Eq, V: Public> Default for Derived<K, V> {
+    fn default() -> Self {
+        Derived {
+            key: None,
+            value: None,
+        }
+    }
+}
+
 impl<K: Public + Eq, V: Public> Derived<K, V> {
     /// Present reads; `None` when missing or stale.
-    pub fn get(&self, _key: &K) -> Option<&V> {
-        todo!()
+    pub fn get(&self, key: &K) -> Option<&V> {
+        if self.key.as_ref() == Some(key) {
+            self.value.as_ref()
+        } else {
+            None
+        }
     }
 
-    /// Update: worked out with `cx`'s `Compute`, or a job's answer.
-    pub fn put(&mut self, _key: K, _value: V) {
-        todo!()
+    /// Update: worked out with `cx`'s `Compute`, or a job's answer. Replaces what was kept.
+    pub fn put(&mut self, key: K, value: V) {
+        self.key = Some(key);
+        self.value = Some(value);
+    }
+}
+
+impl<K: Public + Eq, V: Public> crate::lock::AtLock for Derived<K, V> {
+    fn holds(&self) -> crate::lock::Holds {
+        crate::lock::Holds::NONE
+    }
+
+    fn hide(&mut self) {}
+
+    fn at_lock(&mut self) {
+        *self = Derived::default();
+    }
+}
+
+#[cfg(test)]
+mod derived_tests {
+    use super::{Derived, Edits};
+    use crate::lock::AtLock;
+
+    /// Invariant: A value kept under a key is read back under that key and under no other; a key whose edits count has moved reads nothing.
+    /// Regression: `get` ignored the key and answered the value worked out for inputs since changed.
+    /// Owner: app
+    #[test]
+    fn a_value_is_read_back_only_under_its_key() {
+        let mut d: Derived<(u8, Edits), u32> = Derived::default();
+        assert!(d.get(&(1, Edits::NONE)).is_none());
+        d.put((1, Edits::NONE), 7);
+        assert_eq!(d.get(&(1, Edits::NONE)), Some(&7));
+        assert!(d.get(&(2, Edits::NONE)).is_none());
+        assert!(d.get(&(1, Edits::NONE.after())).is_none());
+        d.put((2, Edits::NONE), 9);
+        assert!(d.get(&(1, Edits::NONE)).is_none());
+        assert_eq!(d.get(&(2, Edits::NONE)), Some(&9));
+    }
+
+    /// Invariant: After a lock a derived value is gone, whatever key asks.
+    /// Regression: The kept value survived `at_lock`.
+    /// Owner: app
+    #[test]
+    fn nothing_is_read_after_a_lock() {
+        let mut d: Derived<u8, u32> = Derived::default();
+        d.put(1, 7);
+        d.at_lock();
+        assert!(d.get(&1).is_none());
     }
 }

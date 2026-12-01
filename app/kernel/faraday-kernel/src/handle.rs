@@ -48,22 +48,43 @@ pub struct Waiting {
 impl Waiting {
     /// A new ticket; any earlier one is stale.
     pub fn begin(&mut self) -> Ticket {
-        todo!()
+        self.next = self.next.wrapping_add(1);
+        let t = Ticket(self.next);
+        self.live = Some(t);
+        t
     }
 
     /// True once, for the live ticket.
-    pub fn take(&mut self, _t: Ticket) -> bool {
-        todo!()
+    pub fn take(&mut self, t: Ticket) -> bool {
+        if self.live == Some(t) {
+            self.live = None;
+            true
+        } else {
+            false
+        }
     }
 
     /// Back, Cancel, a stick that moves the screen.
     pub fn forget(&mut self) {
-        todo!()
+        self.live = None;
     }
 
     /// The step is running.
     pub fn live(&self) -> bool {
-        todo!()
+        self.live.is_some()
+    }
+}
+
+impl crate::lock::AtLock for Waiting {
+    fn holds(&self) -> crate::lock::Holds {
+        crate::lock::Holds::NONE
+    }
+
+    fn hide(&mut self) {}
+
+    fn at_lock(&mut self) {
+        // The count goes on, so a ticket given before the lock is never given again.
+        self.live = None;
     }
 }
 
@@ -135,7 +156,32 @@ pub enum SampleAsk {
 
 #[cfg(test)]
 mod tests {
-    use super::Gate;
+    use super::{Gate, Waiting};
+    use crate::lock::AtLock;
+
+    /// Invariant: An answer is taken once and only under the ticket of the latest ask; an earlier ticket, a forgotten one and a second take of the same answer change nothing.
+    /// Regression: `take` accepted any ticket, or a ticket twice, so an answer of a cancelled or repeated ask was acted on.
+    /// Owner: app
+    #[test]
+    fn a_ticket_is_taken_once_and_only_while_it_is_the_latest() {
+        let mut w = Waiting::default();
+        assert!(!w.live());
+        let first = w.begin();
+        assert!(w.live());
+        let second = w.begin();
+        assert!(!w.take(first));
+        assert!(w.live());
+        assert!(w.take(second));
+        assert!(!w.live());
+        assert!(!w.take(second));
+        let third = w.begin();
+        w.forget();
+        assert!(!w.live());
+        assert!(!w.take(third));
+        let fourth = w.begin();
+        w.at_lock();
+        assert!(!w.take(fourth));
+    }
 
     /// Invariant: A gate made for a feature inside the app is never a vault owner's gate, whatever number it is given.
     /// Regression: `Gate` had a public field, so any crate could mint a gate in the vault owner's space and be answered as it.
