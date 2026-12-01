@@ -1316,8 +1316,8 @@ mod vault_key {
         );
     }
 
-    /// Invariant: A key the session holds when Convert opens is still a vault row, so that it is listed again as soon as it is removed from the session; a key with no label is named "Seed".
-    /// Regression: A key held at open was left out of the rows, and removing it from the session while Convert was open never brought its row back.
+    /// Invariant: A key the session holds when Convert opens is still a vault row, kept in the rows for when it leaves the session; a key with no label is named "Seed".
+    /// Regression: A key held at open was left out of the rows when they were read, and a key with no label showed an empty name.
     /// Owner: app
     #[test]
     fn a_held_vault_key_keeps_its_row_and_a_key_with_no_label_reads_seed() {

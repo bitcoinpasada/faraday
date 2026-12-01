@@ -7276,7 +7276,7 @@ mod vault_key_source {
     /// Regression: The record's stored passphrase is dropped (a different key loads or none).
     /// Owner: app
     #[test]
-    fn a_vault_key_loads_with_its_stored_passphrase_and_the_vault_is_left_alone() {
+    fn a_vault_key_loads_with_its_stored_passphrase() {
         let (store, vault) = vault_with(Some("kept"));
         let at = place(&store, vault);
         let view = view_with(store);

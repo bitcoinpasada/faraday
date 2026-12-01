@@ -1,11 +1,12 @@
-use faraday_bip::keys::Fingerprint;
+use std::collections::{BTreeMap, BTreeSet};
+
 use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
 use faraday_kernel::vaults::{
     self, Amounts, KeptIn, KeptOf, LockBlock, Nonces, VaultKey, VaultKeys,
 };
 use faraday_kernel::{AtLock, Carried, Ctx, Edits, Feature, Gate, Holds, Loss, Public};
-use faraday_keys::vault::{OpenVaults, SEAL_RANDOM_LEN, VaultId, key_identity};
+use faraday_keys::vault::{OpenVaults, SEAL_RANDOM_LEN, VaultId};
 use faraday_text::Text;
 use faraday_vault::records::{field, kind};
 use faraday_vault_seal::Cannot;
@@ -94,8 +95,13 @@ pub struct Open {
     kept_read: Option<(Vec<(VaultId, u64)>, Edits)>,
     /// Which open vault holds each session wallet and key, as read.
     kept_in: Vec<KeptIn>,
-    /// What the vaults were when [`Open::keys`] was read: each vault and the store's version.
-    keys_read: Option<Vec<(VaultId, u64)>>,
+    /// The vaults whose keys were answered, each at the store's version it was read at.
+    keys_done: Vec<(VaultId, u64)>,
+    /// The passphrase records the open vaults keep alone, by the fingerprint each names, when the
+    /// keys were last read: a change reads every vault again.
+    keys_pass: Vec<(VaultId, Vec<Vec<u8>>)>,
+    /// The vault whose keys are being worked out, and the version it was at: one at a time.
+    keys_out: Option<(VaultId, u64)>,
     /// Each open vault's shown name and key records with the fingerprint each loads as, as read.
     keys: Vec<VaultKeys>,
     /// The vaults whose last seal ran out of memory, with the MiB it needed, the store's version
@@ -366,7 +372,6 @@ impl Open {
     /// does (`main`'s `wallets_wiped` and `key_vault`): what the Lock card and the Power sheet
     /// say is kept is this read, never worked out while drawing.
     pub(crate) fn warm_kept(&mut self, c: &Compute, session: &dyn faraday_kernel::session::Read) {
-        self.warm_keys(c, session.keys());
         let now = (
             self.each
                 .iter()
@@ -430,62 +435,102 @@ impl Open {
         self.kept_read = Some(now);
     }
 
-    /// Costs a parse of each key record's words and a PBKDF2 and two elliptic-curve multiplications
-    /// for each (and one PBKDF2 for each passphrase kept alone), but only after a vault was opened,
-    /// changed or closed since the last read. Each open vault's name and the fingerprint each of
-    /// its key records loads as: with the record's own passphrase, else the first passphrase an
-    /// open vault keeps alone for the words, else none, as the load's job applies them. What
-    /// Convert lists is this read, never worked out while it updates or draws.
-    fn warm_keys(&mut self, c: &Compute, session_keys: &faraday_keys::Keys) {
-        let now: Vec<(VaultId, u64)> = self
-            .each
-            .iter()
-            .map(|o| (o.id, self.store.version(o.id)))
+    /// Costs a parse of the words of each key record of the next vault to read, but only for a
+    /// vault whose version moved since its last answer (all of them where the passphrase records
+    /// the open vaults keep alone changed, as they decide what a record loads as). The work for
+    /// the next such vault, one at a time: the stretch itself is a light job of this owner
+    /// ([`crate::keys_read`]), never worked out on the root thread. `None` where a read is out or
+    /// every vault's keys were answered at its version.
+    pub(crate) fn next_keys(
+        &mut self,
+        c: &Compute,
+        network: faraday_bip::keys::Network,
+    ) -> Option<crate::keys_read::Work> {
+        if self.keys_out.is_some() {
+            return None;
+        }
+        self.keys
+            .retain(|k| self.each.iter().any(|o| o.id == k.vault));
+        self.keys_done
+            .retain(|d| self.each.iter().any(|o| o.id == d.0));
+        let pass = self.passphrase_keys();
+        if pass != self.keys_pass {
+            // What a record loads as may differ with a passphrase kept alone: read each again.
+            self.keys_pass = pass;
+            self.keys_done.clear();
+        }
+        let o = self.each.iter().find(|o| {
+            let v = self.store.version(o.id);
+            !self.keys_done.contains(&(o.id, v))
+        })?;
+        let (id, version) = (o.id, self.store.version(o.id));
+        let jobs = self
+            .store
+            .records(id)
+            .of(kind::KEY)
+            .map(|(record, _)| {
+                let job = self.store.load_job(
+                    c,
+                    network,
+                    id,
+                    &BTreeSet::from([record]),
+                    &BTreeMap::new(),
+                );
+                (record, job)
+            })
             .collect();
-        if self.keys_read.as_ref() == Some(&now) {
+        self.keys_out = Some((id, version));
+        Some(crate::keys_read::Work {
+            vault: id,
+            version,
+            jobs,
+        })
+    }
+
+    /// The fingerprint each open vault's passphrase records name, in the order the vaults are
+    /// held: public values, for telling that the passphrases kept alone changed.
+    fn passphrase_keys(&self) -> Vec<(VaultId, Vec<Vec<u8>>)> {
+        self.each
+            .iter()
+            .map(|o| {
+                let names = self
+                    .store
+                    .records(o.id)
+                    .of(kind::PASSPHRASE)
+                    .map(|(_, r)| r.public(field::PASSPHRASE_KEY).unwrap_or_default().to_vec())
+                    .collect::<Vec<_>>();
+                (o.id, names)
+            })
+            .filter(|(_, names)| !names.is_empty())
+            .collect()
+    }
+
+    /// The answer of the read of `vault` started at `version`: taken only where it is the read
+    /// out and the vault still stands at that version, else dropped (a lock, a close or an edit
+    /// came first and the next read starts again).
+    pub(crate) fn keys_answered(&mut self, vault: VaultId, version: u64, keys: Vec<VaultKey>) {
+        if self.keys_out != Some((vault, version)) {
             return;
         }
-        let network = session_keys.network();
-        let any_passphrase = self.each.iter().any(|o| {
-            self.store
-                .records(o.id)
-                .of(kind::PASSPHRASE)
-                .next()
-                .is_some()
-        });
-        let mut out = Vec::new();
-        for o in &self.each {
-            let mut keys = Vec::new();
-            for (record, r) in self.store.records(o.id).of(kind::KEY) {
-                let kept = if any_passphrase {
-                    self.store
-                        .passphrases_of_key(c, session_keys, o.id, record)
-                        .first()
-                        .and_then(|&(v, at)| self.store.records(v).get(at))
-                        .and_then(|p| p.public(field::PASSPHRASE_KEY))
-                        .and_then(|b| <[u8; 4]>::try_from(b).ok())
-                        .map(Fingerprint)
-                } else {
-                    None
-                };
-                let Some(fingerprint) = kept.or_else(|| key_identity(c, network, r).map(|k| k.0))
-                else {
-                    continue;
-                };
-                keys.push(VaultKey {
-                    record,
-                    fingerprint,
-                });
-            }
-            out.push(VaultKeys {
-                vault: o.id,
-                version: now.iter().find(|n| n.0 == o.id).map_or(0, |n| n.1),
-                name: self.vault_label(o),
-                keys,
-            });
+        self.keys_out = None;
+        let Some(o) = self.each.iter().find(|o| o.id == vault) else {
+            return;
+        };
+        if self.store.version(vault) != version {
+            return;
         }
-        self.keys = out;
-        self.keys_read = Some(now);
+        let read = VaultKeys {
+            vault,
+            version,
+            name: self.vault_label(o),
+            keys,
+        };
+        match self.keys.iter_mut().find(|k| k.vault == vault) {
+            Some(at) => *at = read,
+            None => self.keys.push(read),
+        }
+        self.keys_done.retain(|d| d.0 != vault);
+        self.keys_done.push((vault, version));
     }
 
     /// The name the vault shows: its label where it has one, else the file it was opened from.
@@ -566,7 +611,9 @@ impl AtLock for Open {
         self.unsealed.clear();
         self.kept_read = None;
         self.kept_in.clear();
-        self.keys_read = None;
+        self.keys_done.clear();
+        self.keys_pass.clear();
+        self.keys_out = None;
         self.keys.clear();
         self.short.clear();
         self.moved.clear();

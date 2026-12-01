@@ -72,6 +72,14 @@ pub enum Msg {
     /// The `.keyx` of an open vault's made key file is in the Outbox as this file.
     #[withheld]
     KeyPending(faraday_keys::vault::VaultId, FileId),
+    /// The job that works out the fingerprints of an open vault's key records answered, for the
+    /// vault at the version it was read at.
+    #[withheld]
+    KeysRead(
+        faraday_keys::vault::VaultId,
+        u64,
+        Vec<faraday_kernel::vaults::VaultKey>,
+    ),
 }
 
 impl From<Press> for Msg {
