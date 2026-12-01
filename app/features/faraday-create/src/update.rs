@@ -1,49 +1,262 @@
+use faraday_kernel::session::Changed;
+use faraday_kernel::shared::Changed as Shared;
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Public, StepFlow, Steps, View, Width,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, Loss, Notice, StepFlow,
+    Steps, View, Width,
 };
 
-use crate::{MakeWallet, Out, Own};
+use crate::cards::reveal;
+use crate::draft::Source;
+use crate::kind::{BackupForm, NewKind};
+use crate::msg::{Out, Own, Press};
+use crate::refusal::Refusal;
+use crate::state::MakeWallet;
+use crate::steps::{Answer, Step};
 
-/// The flow's steps, in order.
-#[derive(Public, Copy, PartialEq, Eq)]
-pub enum Step {
-    Kind,
-    Quorum,
-    BackupForm,
-    Keys,
-    Check,
+/// The Lock sheet's line for a key made here and not yet kept, and Cancel's question.
+const ENTRIES: Loss = Loss("create.entries");
+
+impl MakeWallet {
+    /// The steps a kind lists: Kind, then Quorum for a multisig or Backup form for a single key,
+    /// then Keys and Check.
+    fn list(&self) -> Vec<Step> {
+        let second = if self.draft.kind.multi() {
+            Step::Quorum
+        } else {
+            Step::BackupForm
+        };
+        vec![Step::Kind, second, Step::Keys, Step::Check]
+    }
+
+    /// The step after `s` in this kind's list.
+    fn after(&self, s: Step) -> Step {
+        let list = self.list();
+        list.iter()
+            .position(|x| *x == s)
+            .and_then(|i| list.get(i + 1))
+            .copied()
+            .unwrap_or(s)
+    }
+
+    /// Whether the step's answer stands. Kind, Quorum and the backup form carry a default:
+    /// Quorum's stands as an answer.
+    fn answered(&self, s: Step) -> bool {
+        match s {
+            Step::Kind => !self.draft.unchosen,
+            Step::Quorum => true,
+            Step::BackupForm => self.draft.backup.is_some(),
+            Step::Keys => self.draft.built(),
+            Step::Check => self.draft.made.as_ref().is_some_and(|m| m.checked),
+        }
+    }
+
+    /// A press on a step the flow is not on, or that is not drawn there, is refused.
+    fn on(&self, step: Step) -> Option<Refusal> {
+        if self.at != step {
+            Some(Refusal::NotOffered)
+        } else if self.draft.built() {
+            Some(Refusal::Made)
+        } else {
+            None
+        }
+    }
+
+    fn slot_in(&self, k: u8) -> bool {
+        usize::from(k) < self.draft.slots.len()
+    }
+
+    fn refuses_press(&self, p: &Press, view: &View<'_>) -> Option<Refusal> {
+        let multi = self.draft.kind.multi();
+        match p {
+            Press::Kind(i) => self
+                .on(Step::Kind)
+                .or_else(|| NewKind::at(*i).is_none().then_some(Refusal::NotOffered)),
+            Press::MoreKinds => self.on(Step::Kind),
+            Press::Backup(i) => self
+                .on(Step::BackupForm)
+                .or_else(|| (multi || BackupForm::at(*i).is_none()).then_some(Refusal::NotOffered)),
+            Press::M(_) | Press::N(_) => self
+                .on(Step::Quorum)
+                .or_else(|| (!multi).then_some(Refusal::NotOffered)),
+            Press::Account(_) => {
+                if self.draft.account_card() != Some(self.at) || !self.draft.has_account() {
+                    Some(Refusal::NotOffered)
+                } else if self.draft.built() {
+                    Some(Refusal::Made)
+                } else {
+                    None
+                }
+            }
+            Press::PathChange | Press::Path(_) => self
+                .on(Step::Quorum)
+                .or_else(|| (!self.draft.kind.has_bip87()).then_some(Refusal::NotOffered)),
+            Press::SlotHere(k, fp) => self.on(Step::Keys).or_else(|| {
+                if !self.slot_in(*k) {
+                    Some(Refusal::NotOffered)
+                } else if view.session.keys().position(*fp).is_none() {
+                    Some(Refusal::NotHeld)
+                } else {
+                    self.draft
+                        .slot_of(*fp)
+                        .filter(|other| *other != usize::from(*k))
+                        .map(|other| Refusal::KeyTaken {
+                            slot: *k,
+                            other: u8::try_from(other).unwrap_or(u8::MAX),
+                        })
+                }
+            }),
+            Press::SlotPick(k) | Press::SlotClear(k) => self
+                .on(Step::Keys)
+                .or_else(|| (!self.slot_in(*k)).then_some(Refusal::NotOffered)),
+            Press::SlotLater(k) => self
+                .on(Step::Keys)
+                .or_else(|| (!multi || !self.slot_in(*k)).then_some(Refusal::NotOffered)),
+            Press::Scan => self
+                .on(Step::Keys)
+                .or_else(|| (self.draft.waiting_slot().is_none()).then_some(Refusal::NotOffered)),
+            Press::XpubOpen(k) => self.on(Step::Keys).or_else(|| {
+                let open = multi
+                    && matches!(
+                        self.draft.slots.get(usize::from(*k)),
+                        Some(Source::Empty | Source::Later)
+                    );
+                (!open).then_some(Refusal::NotOffered)
+            }),
+            Press::XpubTake => self.on(Step::Keys).or_else(|| {
+                self.draft
+                    .xpub_slot
+                    .is_none()
+                    .then_some(Refusal::NotOffered)
+            }),
+            Press::KeyOnCard(k) => self.on(Step::Keys).or_else(|| {
+                if !self.slot_in(*k) || self.card.as_ref().is_some_and(|c| c.adding) {
+                    Some(Refusal::NotOffered)
+                } else if !multi {
+                    match self.draft.backup {
+                        None => Some(Refusal::BackupFormUnanswered),
+                        Some(BackupForm::Codex32) => Some(Refusal::SharesElsewhere),
+                        Some(BackupForm::Words) => None,
+                    }
+                } else {
+                    None
+                }
+            }),
+            Press::CardAway => match self.card.as_ref() {
+                Some(c) if !c.adding => None,
+                _ => Some(Refusal::NotOffered),
+            },
+            Press::Lock => match self.card.as_ref() {
+                Some(c) => faraday_key_making::lock_refusal(&c.making, view).map(Refusal::Lock),
+                None => Some(Refusal::NotOffered),
+            },
+            Press::Making(p) => self.refuses_making(&faraday_key_making::Msg::Press(p.clone())),
+            Press::ExistingVault(on) => {
+                if self.draft.built() {
+                    Some(Refusal::Made)
+                } else if self.draft.vault == Some(*on) {
+                    Some(Refusal::NotOffered)
+                } else if *on && self.draft.slots.iter().any(|s| *s != Source::Empty)
+                    || view.vaults.current().is_some()
+                {
+                    // Fixed once a key exists, the wallet is made or a vault is open.
+                    Some(Refusal::VaultFixed)
+                } else {
+                    None
+                }
+            }
+            Press::TakeBack => {
+                if self.at != Step::Check || !self.can_take_back(view) {
+                    Some(Refusal::NotOffered)
+                } else {
+                    None
+                }
+            }
+            Press::MoveMoney => {
+                (self.at != Step::Check || self.draft.moving.is_none() || !self.draft.built())
+                    .then_some(Refusal::NotOffered)
+            }
+            Press::Confirm | Press::Decline => {
+                self.confirm.is_none().then_some(Refusal::NotOffered)
+            }
+        }
+    }
+
+    fn refuses_making(&self, msg: &faraday_key_making::Msg) -> Option<Refusal> {
+        match self.card.as_ref() {
+            Some(c) if !c.adding && MakeWallet::card_takes(msg) => None,
+            _ => Some(Refusal::NotOffered),
+        }
+    }
+
+    /// A press of the flow's own.
+    fn press(&mut self, p: Press, cx: &Ctx<'_>) -> FlowFx<MakeWallet> {
+        match p {
+            Press::Kind(i) => {
+                if let Some(kind) = NewKind::at(i) {
+                    self.draft.choose_kind(kind);
+                    // A kind moves on by itself, and so does the kind already ticked, pressed
+                    // again: that is how the default is taken.
+                    self.at = self.after(Step::Kind);
+                }
+            }
+            Press::MoreKinds => self.draft.more_kinds = true,
+            Press::Backup(i) => {
+                if let Some(form) = BackupForm::at(i) {
+                    self.draft.choose_backup(form);
+                    self.at = self.after(Step::BackupForm);
+                }
+            }
+            Press::M(d) => self.draft.step_m(d),
+            Press::N(d) => self.draft.step_n(d),
+            Press::Account(d) => self.draft.step_account(d),
+            Press::PathChange => self.draft.open_path(),
+            Press::Path(bip87) => self.draft.choose_path(bip87),
+            Press::SlotHere(k, fp) => {
+                self.draft.set_slot(k, Source::Here(fp));
+                self.close_card_of(k);
+            }
+            Press::SlotPick(k) => self.draft.pick = Some(k),
+            Press::SlotLater(k) => self.draft.set_slot(k, Source::Later),
+            Press::SlotClear(k) => {
+                self.draft.set_slot(k, Source::Empty);
+                if self.draft.xpub_slot == Some(k) {
+                    self.close_xpub();
+                }
+            }
+            Press::Scan => return MakeWallet::scan(),
+            Press::XpubOpen(k) => {
+                if self.draft.xpub_slot == Some(k) {
+                    self.close_xpub();
+                } else {
+                    self.close_xpub();
+                    self.draft.xpub_slot = Some(k);
+                }
+            }
+            Press::XpubTake => return self.take_typed(cx),
+            Press::KeyOnCard(k) => self.open_card(k),
+            Press::CardAway => self.close_card(),
+            Press::Lock => return self.card_lock(cx),
+            Press::Making(p) => return self.making_msg(faraday_key_making::Msg::Press(p), cx),
+            Press::ExistingVault(on) => self.draft.vault = on.then_some(true),
+            Press::TakeBack => return self.take_back(&cx.view),
+            Press::MoveMoney => {
+                if let Some(from) = self.draft.moving {
+                    return FlowFx::<MakeWallet>::none().out(Out::MoveMoney { from });
+                }
+            }
+            Press::Confirm => return self.confirm_sheet(),
+            Press::Decline => self.confirm = None,
+        }
+        FlowFx::<MakeWallet>::none()
+    }
+
+    /// A slot filled another way puts away the card that was making its key.
+    fn close_card_of(&mut self, slot: u8) {
+        if self.card.as_ref().is_some_and(|c| c.slot == slot) {
+            self.close_card();
+        }
+    }
 }
-
-/// Why a step or a message is refused (03 §9.3).
-#[derive(Public)]
-#[expect(
-    clippy::large_enum_variant,
-    reason = "the enum carries the domain's real types, which differ in size; a value is moved once"
-)]
-pub enum Refusal {
-    NoKind,
-    BackupFormUnanswered,
-    SlotEmpty(u8),
-    SlotLater(u8),
-    VaultStickPending,
-    Cosigner(CosignerRefusal),
-    Session(faraday_kernel::session::AddRefusal),
-    Practice,
-}
-
-/// Why a cosigner's key is refused (03 §9.3).
-#[derive(Public)]
-pub enum CosignerRefusal {
-    OriginMissing,
-    OtherPath,
-    OtherScript,
-    NotOneKey,
-    SameKeyTwice,
-}
-
-/// The value an answered step shows in Your choices.
-#[derive(Public)]
-pub struct Answer;
 
 impl StepFlow for MakeWallet {
     type Step = Step;
@@ -53,66 +266,265 @@ impl StepFlow for MakeWallet {
     type Answer = Answer;
 
     fn steps(&self) -> Steps<Step> {
-        todo!()
+        Steps {
+            list: self.list(),
+            known: !self.draft.unchosen,
+        }
     }
 
     fn at(&self) -> Step {
-        todo!()
+        self.at
     }
 
-    fn answer(&self, _s: Step) -> Option<Answer> {
-        todo!()
+    fn answer(&self, s: Step) -> Option<Answer> {
+        if !self.answered(s) {
+            return None;
+        }
+        let d = &self.draft;
+        Some(match s {
+            Step::Kind => Answer::Kind(d.kind),
+            Step::Quorum => Answer::Quorum { m: d.m, n: d.n },
+            Step::BackupForm => Answer::Backup(d.backup?),
+            Step::Keys => Answer::Keys {
+                filled: d.filled(),
+                of: d.slots.len(),
+                waiting: d.waiting(),
+            },
+            Step::Check => Answer::Check(d.made.as_ref()?.wallet),
+        })
     }
 
+    /// The wallet made stays made: Back goes no further than Check.
     fn back_stop(&self) -> Option<Step> {
-        todo!()
+        self.draft.built().then_some(Step::Keys)
     }
 
     fn running(&self) -> bool {
-        todo!()
+        let f = &self.flight;
+        f.adding
+            || f.following
+            || f.marking
+            || f.removing
+            || self
+                .card
+                .as_ref()
+                .is_some_and(|c| c.adding || c.making.device_asked())
     }
 
     fn begun(&self) -> bool {
-        todo!()
+        let d = &self.draft;
+        !d.unchosen || d.filled() > 0 || d.built()
     }
 
+    /// Cancel asks while a key made on the card is not yet kept anywhere.
     fn cancel(&self) -> CancelOffer {
-        todo!()
+        match self.card.as_ref() {
+            Some(c) if c.making.entered_any() && !c.making.locked() => CancelOffer::Ask(ENTRIES),
+            _ => CancelOffer::Now,
+        }
     }
 
-    fn width(&self, _s: Step) -> Width {
-        todo!()
+    fn width(&self, s: Step) -> Width {
+        match s {
+            Step::Kind | Step::Quorum | Step::BackupForm => Width::Column,
+            Step::Keys | Step::Check => Width::Wide,
+        }
     }
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (MakeWallet, FlowFx<MakeWallet>) {
         (MakeWallet::new(), FlowFx::<MakeWallet>::none())
     }
 
-    fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<MakeWallet>, Refusal> {
-        todo!()
+    fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<MakeWallet>, Refusal> {
+        match self.at {
+            Step::Kind => {
+                if self.draft.unchosen {
+                    return Err(Refusal::NoKind);
+                }
+                self.at = self.after(Step::Kind);
+                Ok(FlowFx::<MakeWallet>::none())
+            }
+            Step::Quorum => {
+                self.at = Step::Keys;
+                Ok(FlowFx::<MakeWallet>::none())
+            }
+            Step::BackupForm => {
+                if self.draft.backup.is_none() {
+                    return Err(Refusal::BackupFormUnanswered);
+                }
+                self.at = Step::Keys;
+                Ok(FlowFx::<MakeWallet>::none())
+            }
+            Step::Keys if self.draft.built() => {
+                self.at = Step::Check;
+                Ok(FlowFx::<MakeWallet>::none())
+            }
+            Step::Keys => self.make(cx),
+            Step::Check => self.check(),
+        }
     }
 
     fn back(&mut self) -> Back {
-        todo!()
+        let list = self.list();
+        match list.iter().position(|s| *s == self.at) {
+            Some(n) if n > 0 => {
+                self.at = list[n - 1];
+                Back::Stepped
+            }
+            _ => Back::Leave,
+        }
     }
 
-    fn open(&mut self, _s: Step) -> bool {
-        todo!()
+    /// A row of Your choices opens its step when every step before it is answered.
+    fn open(&mut self, s: Step) -> bool {
+        if self.running() {
+            return false;
+        }
+        let list = self.list();
+        let Some(at) = list.iter().position(|x| *x == s) else {
+            return false;
+        };
+        if !list[..at].iter().all(|e| self.answered(*e)) {
+            return false;
+        }
+        self.at = s;
+        true
     }
 
-    fn own(&mut self, _m: Own, _cx: &Ctx<'_>) -> FlowFx<MakeWallet> {
-        todo!()
+    fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<MakeWallet> {
+        match m {
+            Own::Press(p) => self.press(p, cx),
+            Own::Making(msg) => self.making_msg(msg, cx),
+            Own::Xpub(msg) => self.xpub_msg(msg, cx),
+            Own::Offered(text) => self.offered(text, cx),
+            Own::From(id) => {
+                self.begin_from(id, cx);
+                FlowFx::<MakeWallet>::none()
+            }
+            Own::MoveFrom(id) => {
+                AtLock::at_lock(self);
+                self.draft.moving = Some(id);
+                FlowFx::<MakeWallet>::none()
+            }
+            Own::Codex32Made(set) => {
+                if !self.draft.kind.multi() && !self.draft.built() {
+                    self.draft.shares = Some(set);
+                }
+                FlowFx::<MakeWallet>::none()
+            }
+            Own::Followed(slot, key, answer) => self.followed(slot, key, answer),
+            Own::Added(slot, done) => self.card_added(slot, done, cx),
+            Own::Held => FlowFx::<MakeWallet>::none(),
+            Own::WalletAdded(done) => self.wallet_added(done),
+            Own::Confirmed(done) => self.confirmed(done),
+            Own::Marked(done) => self.marked(done),
+            Own::Removed(done) => self.removed(done),
+            Own::Cleared(gate) => self.cleared(gate),
+        }
     }
 
-    fn notice(&mut self, _n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<MakeWallet> {
-        todo!()
+    fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<MakeWallet> {
+        match n {
+            // A stick arriving empties the passphrase pair (`main`'s `pass_field::stick_arrived`).
+            Notice::Facts(FactsChanged::Sticks)
+                if cx.view.facts.sticks.attached || !cx.view.facts.sticks.listed.is_empty() =>
+            {
+                if let Some(card) = self.card.as_mut() {
+                    let _ = faraday_pass_field::update(
+                        card.making.pass_mut(),
+                        faraday_pass_field::Msg::Clear,
+                        cx,
+                    );
+                }
+            }
+            // A key removed from the session is taken out of the flow's slots (fix 083d29bc5).
+            Notice::Shared(Shared::Session(Changed::KeyGone(_))) => {
+                let keys = cx.view.session.keys();
+                let gone: Vec<_> = self
+                    .draft
+                    .slots
+                    .iter()
+                    .filter_map(|s| match s {
+                        Source::Here(fp) if keys.position(*fp).is_none() => Some(*fp),
+                        _ => None,
+                    })
+                    .collect();
+                for fp in gone {
+                    self.draft.key_gone(fp);
+                }
+            }
+            // The made wallet left the session: the creation is as after Change on Check.
+            Notice::Shared(Shared::Session(Changed::WalletGone(id))) => {
+                if self.draft.made.as_ref().is_some_and(|m| m.wallet == *id) {
+                    self.flight.removing = false;
+                    self.taken_back();
+                }
+            }
+            // The screen is left: what only it needed goes. A creation begun keeps its answers
+            // and is resumed later, with its passphrase fields empty and the words put away,
+            // unless the session's answer to a key is still awaited.
+            Notice::Left => {
+                if let Some(card) = self.card.as_mut()
+                    && !card.adding
+                {
+                    AtLock::at_lock(&mut card.making);
+                    self.card = None;
+                }
+                self.close_xpub();
+            }
+            Notice::Facts(_) | Notice::Hide | Notice::Shared(_) | Notice::LockStopped => {}
+        }
+        FlowFx::<MakeWallet>::none()
     }
 
-    fn refuses(&self, _m: &Own, _view: &View<'_>) -> Option<Refusal> {
-        todo!()
+    fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
+        match m {
+            Own::Press(p) => self.refuses_press(p, view),
+            Own::Making(msg) => self.refuses_making(msg),
+            Own::Xpub(_) => self
+                .draft
+                .xpub_slot
+                .is_none()
+                .then_some(Refusal::NotOffered),
+            Own::Offered(_) => {
+                if self.draft.built() {
+                    Some(Refusal::Made)
+                } else {
+                    self.draft
+                        .waiting_slot()
+                        .is_none()
+                        .then_some(Refusal::NotOffered)
+                }
+            }
+            Own::From(id) => view
+                .session
+                .wallet(*id)
+                .and_then(|w| NewKind::of(&w.policy))
+                .is_none()
+                .then_some(Refusal::NotOffered),
+            Own::MoveFrom(_)
+            | Own::Codex32Made(_)
+            | Own::Followed(..)
+            | Own::Added(..)
+            | Own::Held
+            | Own::WalletAdded(_)
+            | Own::Confirmed(_)
+            | Own::Marked(_)
+            | Own::Removed(_)
+            | Own::Cleared(_) => None,
+        }
     }
 
     fn cancelled(&mut self) -> Ending {
-        todo!()
+        if let Some(card) = self.card.as_mut() {
+            AtLock::at_lock(&mut card.making);
+        }
+        Ending::Cancelled
     }
+}
+
+/// The gate the words' Show is asked under, for the composite that routes the answer.
+#[must_use]
+pub fn show_gate() -> faraday_kernel::Gate {
+    reveal()
 }

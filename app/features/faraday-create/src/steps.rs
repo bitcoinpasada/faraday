@@ -1,0 +1,45 @@
+//! Make a new wallet's steps and the answers Your choices shows (`main`'s `cstep` and the
+//! cards `create_steps` lists).
+//!
+//! The cards a flow lists are Kind, Quorum (a multisig) or Backup form (a single key), Keys and
+//! Check. `main`'s other card numbers (Where, Sticks, Vaults, How many) are never reached: no
+//! kind makes `into_vaults()` true.
+
+use faraday_kernel::{Public, WalletId};
+
+use crate::kind::{BackupForm, NewKind};
+
+/// The flow's steps, in order.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Step {
+    /// Which kind: single key, multisig and the address types behind More kinds.
+    Kind,
+    /// A multisig's m and n, its path and its account.
+    Quorum,
+    /// A single key's backup: words or codex32 shares.
+    BackupForm,
+    /// A key for every slot; Continue makes the wallet.
+    Keys,
+    /// The descriptor and the paths; Continue marks the wallet checked.
+    Check,
+}
+
+/// The value an answered step shows in Your choices: never a secret, a kind, a count or a
+/// handle.
+#[derive(Public)]
+pub enum Answer {
+    /// The kind chosen.
+    Kind(NewKind),
+    /// m of n, and the account where the creation is not at account 0.
+    Quorum { m: usize, n: usize },
+    /// The backup form chosen.
+    Backup(BackupForm),
+    /// How many slots hold a key, how many there are and how many wait for a cosigner.
+    Keys {
+        filled: usize,
+        of: usize,
+        waiting: usize,
+    },
+    /// The wallet made, by its handle: its name is the session's, drawn from the view.
+    Check(WalletId),
+}

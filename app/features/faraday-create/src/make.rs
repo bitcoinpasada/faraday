@@ -1,0 +1,264 @@
+//! Making the wallet: the key texts of the slots, the policy they make, the session's answers,
+//! Check, and taking the wallet back (`main`'s `create_keys`, `create_make`, `create_take_back`).
+
+use faraday_bip::keys::Fingerprint;
+use faraday_bip::policy::{WalletPolicy, repeated_key_texts};
+use faraday_kernel::session::{
+    AddRefusal, AddWallet, ConfirmWallet, MarkChecked, RemoveWallet, WalletSource,
+};
+use faraday_kernel::{Ctx, FlowFx, FlowMsg, View, WalletId};
+use faraday_keys::Spec;
+use faraday_text::Text;
+
+use crate::draft::{Made, Paths, Source};
+use crate::keyfile::CosignerRefusal;
+use crate::msg::{Out, Own};
+use crate::refusal::Refusal;
+use crate::state::MakeWallet;
+use crate::steps::Step;
+
+impl MakeWallet {
+    /// Costs a key derivation for each slot held here. The key texts of the slots, or why they
+    /// are not ready: a slot left empty or for later refuses with its own number, a chosen key no
+    /// longer in the session refuses, and two slots with the same key are refused whatever their
+    /// origins (disjoint derivations of one key stay allowed).
+    pub(crate) fn key_texts(&self, cx: &Ctx<'_>) -> Result<Vec<Text>, Refusal> {
+        let keys = cx.view.session.keys();
+        let network = keys.network();
+        let d = &self.draft;
+        let mut out = Vec::new();
+        for (i, s) in d.slots.iter().enumerate() {
+            let slot = u8::try_from(i).unwrap_or(u8::MAX);
+            match s {
+                Source::Empty => return Err(Refusal::SlotEmpty(slot)),
+                Source::Later => return Err(Refusal::SlotLater(slot)),
+                Source::Here(fp) => {
+                    let place = keys.position(*fp).ok_or(Refusal::KeyGone(slot))?;
+                    let spec = if d.at_bip87() {
+                        let path = d.kind.path_with(network, d.account, true);
+                        Spec::Path(
+                            path.parse()
+                                .map_err(|e| Refusal::Derive(faraday_text::text!("{e}")))?,
+                        )
+                    } else {
+                        d.kind.spec(network, d.account).map_err(Refusal::Derive)?
+                    };
+                    let text = keys
+                        .key_text(cx.compute, place, &spec)
+                        .ok_or(Refusal::KeyGone(slot))?
+                        .map_err(Refusal::Derive)?;
+                    out.push(text);
+                }
+                Source::Cosigner(text) => out.push(text.clone()),
+            }
+        }
+        let mut seen = out.clone();
+        seen.sort();
+        seen.dedup();
+        if seen.len() != out.len() || !repeated_key_texts(&out).is_empty() {
+            return Err(Refusal::Cosigner(CosignerRefusal::SameKeyTwice));
+        }
+        Ok(out)
+    }
+
+    /// Keys' Continue: the wallet the slots make, added to the session. The step runs until the
+    /// session answers.
+    pub(crate) fn make(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<MakeWallet>, Refusal> {
+        if !self.draft.kind.multi() && self.draft.backup.is_none() {
+            return Err(Refusal::BackupFormUnanswered);
+        }
+        if self.draft.vault == Some(true) && cx.view.vaults.current().is_none() {
+            return Err(Refusal::VaultStickPending);
+        }
+        let keys = self.key_texts(cx)?;
+        let descriptor = self.draft.kind.descriptor(self.draft.m, &keys);
+        let policy = WalletPolicy::parse_any(cx.compute, &descriptor).map_err(Refusal::Policy)?;
+        self.flight.paths = Some(Paths::of(&policy));
+        self.flight.known = cx.view.session.wallets().iter().map(|w| w.id).collect();
+        self.flight.child = self.child_key(cx);
+        self.flight.adding = true;
+        self.failed = None;
+        // The session names the wallet and checks it against its keys and network.
+        let add = AddWallet {
+            policy,
+            name: None,
+            source: WalletSource::Made,
+        };
+        Ok(FlowFx::<MakeWallet>::none()
+            .change(add, false, |_, done| FlowMsg::Own(Own::WalletAdded(done.map_err(Box::new)))))
+    }
+
+    /// The first key of the slots recorded as a BIP-85 child seed (F166): what the child notice
+    /// names.
+    fn child_key(&self, cx: &Ctx<'_>) -> Option<Fingerprint> {
+        let keys = cx.view.session.keys();
+        self.draft.slots.iter().find_map(|s| match s {
+            Source::Here(fp) => keys
+                .find(*fp)
+                .and_then(|k| k.child_of.is_some().then_some(*fp)),
+            _ => None,
+        })
+    }
+
+    /// The session answered the wallet added.
+    pub(crate) fn wallet_added(
+        &mut self,
+        done: Result<WalletId, Box<AddRefusal>>,
+    ) -> FlowFx<MakeWallet> {
+        self.flight.adding = false;
+        match done.map_err(|boxed| *boxed) {
+            Ok(id) => self.made(id),
+            // Held for its sheet: Confirm there runs the make again. No reason is shown beside
+            // the sheet while the wallet waits for the hold.
+            Err(AddRefusal::Unconfirmed(confirm)) => {
+                self.failed = None;
+                self.confirm = Some(confirm);
+            }
+            Err(other) => self.failed = Some(Refusal::Session(Box::new(other))),
+        }
+        FlowFx::<MakeWallet>::none()
+    }
+
+    /// The person confirmed the sheet: the session checks the wallet again.
+    pub(crate) fn confirm_sheet(&mut self) -> FlowFx<MakeWallet> {
+        let Some(confirm) = self.confirm.take() else {
+            return FlowFx::<MakeWallet>::none();
+        };
+        self.flight.adding = true;
+        FlowFx::<MakeWallet>::none().change(ConfirmWallet(confirm), false, |_, done| {
+            FlowMsg::Own(Own::Confirmed(done))
+        })
+    }
+
+    pub(crate) fn confirmed(
+        &mut self,
+        done: Result<WalletId, faraday_keys::Refusal>,
+    ) -> FlowFx<MakeWallet> {
+        self.flight.adding = false;
+        match done {
+            Ok(id) => self.made(id),
+            Err(why) => self.failed = Some(Refusal::Keys(why)),
+        }
+        FlowFx::<MakeWallet>::none()
+    }
+
+    /// The wallet is in the session: Keys is done and Check opens.
+    fn made(&mut self, id: WalletId) {
+        let paths = self.flight.paths.take().unwrap_or(Paths::Empty);
+        let added = !self.flight.known.contains(&id);
+        self.flight.known.clear();
+        self.draft.made = Some(Made {
+            wallet: id,
+            added,
+            removed: Vec::new(),
+            paths,
+            child: self.flight.child.take(),
+            checked: false,
+            handed: false,
+        });
+        self.failed = None;
+        self.confirm = None;
+        self.card = None;
+        self.close_xpub();
+        self.at = Step::Check;
+    }
+
+    /// Check's Continue: the wallet is marked checked this power-on, and Back up begins on it
+    /// unless money is being moved, when Check stays open with its foot offering the spend of the
+    /// old wallet.
+    pub(crate) fn check(&mut self) -> Result<FlowFx<MakeWallet>, Refusal> {
+        let Some(made) = self.draft.made.as_mut() else {
+            return Err(Refusal::NotOffered);
+        };
+        if made.checked {
+            // Back up wallet, on a Check the person came back to.
+            made.handed = true;
+            return Ok(FlowFx::<MakeWallet>::none().out(Out::Checked {
+                wallet: made.wallet,
+            }));
+        }
+        self.flight.marking = true;
+        Ok(
+            FlowFx::<MakeWallet>::none().change(MarkChecked(made.wallet), false, |_, done| {
+                FlowMsg::Own(Own::Marked(done))
+            }),
+        )
+    }
+
+    pub(crate) fn marked(&mut self, done: Result<(), faraday_keys::Refusal>) -> FlowFx<MakeWallet> {
+        self.flight.marking = false;
+        let moving = self.draft.moving.is_some();
+        match (done, self.draft.made.as_mut()) {
+            (Ok(()), Some(made)) => {
+                made.checked = true;
+                if !moving {
+                    made.handed = true;
+                    return FlowFx::<MakeWallet>::none().out(Out::Checked {
+                        wallet: made.wallet,
+                    });
+                }
+            }
+            (Err(why), _) => self.failed = Some(Refusal::Keys(why)),
+            (Ok(()), None) => {}
+        }
+        FlowFx::<MakeWallet>::none()
+    }
+
+    /// Whether Check's Path row offers Change: the kind has an account, the wallet was made here
+    /// and nothing has used it yet: Back up has not begun, and a wallet this added is the last in
+    /// the session.
+    pub(crate) fn can_take_back(&self, view: &View<'_>) -> bool {
+        let Some(made) = self.draft.made.as_ref() else {
+            return false;
+        };
+        if !self.draft.has_account() || made.handed {
+            return false;
+        }
+        if made.added {
+            return view.session.wallets().last().map(|w| w.id) == Some(made.wallet);
+        }
+        true
+    }
+
+    /// Check's Path Change: the made wallet is taken back and the card that carries the Account
+    /// row opens with its stepper open. The keys stay in their slots; Keys' Continue makes the
+    /// wallet again at the account chosen.
+    pub(crate) fn take_back(&mut self, view: &View<'_>) -> FlowFx<MakeWallet> {
+        if !self.can_take_back(view) {
+            return FlowFx::<MakeWallet>::none();
+        }
+        let Some(made) = self.draft.made.as_ref() else {
+            return FlowFx::<MakeWallet>::none();
+        };
+        if made.added {
+            self.flight.removing = true;
+            return FlowFx::<MakeWallet>::none().change(
+                RemoveWallet(made.wallet),
+                false,
+                |_, done| FlowMsg::Own(Own::Removed(done)),
+            );
+        }
+        self.taken_back();
+        FlowFx::<MakeWallet>::none()
+    }
+
+    pub(crate) fn removed(
+        &mut self,
+        done: Result<(), faraday_keys::Refusal>,
+    ) -> FlowFx<MakeWallet> {
+        self.flight.removing = false;
+        match done {
+            Ok(()) => self.taken_back(),
+            Err(why) => self.failed = Some(Refusal::Keys(why)),
+        }
+        FlowFx::<MakeWallet>::none()
+    }
+
+    /// The wallet is no longer made: Keys and Check are open again, and the step that carries the
+    /// Account row is the one shown.
+    pub(crate) fn taken_back(&mut self) {
+        let _ = self.draft.take_back();
+        self.failed = None;
+        self.at = self.draft.account_card().unwrap_or(Step::Kind);
+    }
+}

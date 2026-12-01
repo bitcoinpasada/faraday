@@ -1,0 +1,49 @@
+//! Why a step or a message is refused (03 §9.3).
+
+use faraday_kernel::Public;
+use faraday_kernel::session::AddRefusal;
+use faraday_key_making::LockRefusal;
+use faraday_text::Text;
+
+use crate::keyfile::CosignerRefusal;
+
+/// Why a step or a message is refused. Worded by `present`.
+#[derive(Public)]
+pub enum Refusal {
+    /// Next on Kind with no row ticked.
+    NoKind,
+    /// Next on Backup form, or Keys, with a single key's backup unanswered.
+    BackupFormUnanswered,
+    /// The make with slot `n` (from 0) empty.
+    SlotEmpty(u8),
+    /// The make with slot `n` (from 0) left for a cosigner.
+    SlotLater(u8),
+    /// The make with a chosen key no longer in the session: its slot.
+    KeyGone(u8),
+    /// A key held in another slot is not offered in this one: the slot it is in.
+    KeyTaken { slot: u8, other: u8 },
+    /// A key the session does not hold is no key a slot takes.
+    NotHeld,
+    /// A key's account text could not be worked out: the keys' own words.
+    Derive(Text),
+    /// The keys do not make a wallet policy.
+    Policy(faraday_bip::policy::Error),
+    /// Keys' Continue while a vault's stick is still to bring in and unlock.
+    VaultStickPending,
+    /// The vault answer is fixed once a key exists, the wallet is made or a vault is open.
+    VaultFixed,
+    /// A cosigner's key a slot does not take.
+    Cosigner(CosignerRefusal),
+    /// The session refused the wallet.
+    Session(Box<AddRefusal>),
+    /// The session refused another change: a key, a removal, a mark.
+    Keys(faraday_keys::Refusal),
+    /// Lock in on a key made on the card, and why not.
+    Lock(LockRefusal),
+    /// The wallet is made: its kind, quorum and keys cannot be edited until it is taken back.
+    Made,
+    /// A press the card never draws: a replayed message, or a slot that is not there.
+    NotOffered,
+    /// A single key backed up as codex32 shares is made by the codex32 cards, not on this card.
+    SharesElsewhere,
+}

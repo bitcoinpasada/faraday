@@ -1,14 +1,54 @@
-use faraday_kernel::{Ending, FlowMsg, Gate, Message, ScanFor, WalletId};
+use faraday_bip::keys::Fingerprint;
+use faraday_kernel::session::{AddRefusal, Followed};
+use faraday_kernel::{Ending, FlowMsg, Gate, KeyId, Message, ScanFor, WalletId};
 use faraday_present::Pressed;
+use faraday_text::Text;
 
-use crate::Step;
+use crate::draft::SharesSet;
+use crate::steps::Step;
 
 /// What a flow's `update` takes: the runner's messages and the flow's own.
 pub type Msg = FlowMsg<Step, Own>;
 
 /// The flow's own messages (presses on a step's card, answers).
 #[derive(Message)]
-pub enum Own {}
+pub enum Own {
+    /// A press of the flow's own: a kind, a quorum, a slot, the account, Lock in.
+    Press(Press),
+    /// A message of the making on the Keys card: an entry, a passphrase key, the generator's
+    /// answer. Withheld: it carries entries and typed characters, which are secrets.
+    #[withheld]
+    Making(faraday_key_making::Msg),
+    /// A key or a press on the field for a typed xpub. Withheld: it carries typed characters.
+    #[withheld]
+    Xpub(faraday_text_field::Msg),
+    /// A text a scan or a file offers the slot that waits for a cosigner's key. Withheld: a scan
+    /// may read what is no key.
+    #[withheld]
+    Offered(Text),
+    /// New wallet from this one: the wallet's kind, quorum and keys, at the next free account.
+    From(WalletId),
+    /// Make a wallet to move this one's money to: Kind opens with no row ticked.
+    MoveFrom(WalletId),
+    /// Make codex32 shares' Lock in for a single key's slot: the set's plain facts.
+    Codex32Made(SharesSet),
+    /// The session's answer to `Follow` for the cosigner key offered for a slot.
+    Followed(u8, Text, Result<Followed, faraday_keys::Refusal>),
+    /// The session's answer to the key added for a slot: its handle, or why it was refused.
+    Added(u8, Result<KeyId, faraday_keys::Refusal>),
+    /// The session's answer to the hold put on the key added (made here, so held until backed up).
+    Held,
+    /// The session's answer to the wallet added.
+    WalletAdded(Result<WalletId, Box<AddRefusal>>),
+    /// The session's answer to the wallet the person confirmed on the sheet.
+    Confirmed(Result<WalletId, faraday_keys::Refusal>),
+    /// The session's answer to the wallet marked checked.
+    Marked(Result<(), faraday_keys::Refusal>),
+    /// The session's answer to the wallet taken back.
+    Removed(Result<(), faraday_keys::Refusal>),
+    /// The device check's answer to a press that would show the words.
+    Cleared(Gate),
+}
 
 /// What the flow tells its parent.
 #[derive(Message)]
@@ -26,17 +66,70 @@ pub enum Out {
 }
 
 impl core::convert::From<Ending> for Out {
-    fn from(_ending: Ending) -> Out {
-        todo!()
+    fn from(ending: Ending) -> Out {
+        Out::Leave(ending)
     }
 }
 
 /// What a press on one of the flow's own controls sends.
 #[derive(Clone, PartialEq, Pressed)]
-pub enum Press {}
+pub enum Press {
+    /// A kind's row, by its place in `NewKind::ALL`: it moves on.
+    Kind(u8),
+    /// More kinds.
+    MoreKinds,
+    /// A backup form's row, by its place in `BackupForm::ALL`: it moves on.
+    Backup(u8),
+    /// The quorum's m, stepped by the sign.
+    M(i8),
+    /// The quorum's n, stepped by the sign.
+    N(i8),
+    /// The Account row: 0 is its Change, which opens the stepper; -1 and +1 step it.
+    Account(i8),
+    /// The path row's Change.
+    PathChange,
+    /// The path choice: BIP-87's (true) or the kind's own.
+    Path(bool),
+    /// A key the session holds, in slot `n`.
+    SlotHere(u8, Fingerprint),
+    /// A filled slot opened again to pick its key anew.
+    SlotPick(u8),
+    /// Slot `n` left for a cosigner.
+    SlotLater(u8),
+    /// Slot `n` emptied.
+    SlotClear(u8),
+    /// Scan a cosigner's xpub, for the slot that waits for it.
+    Scan,
+    /// The field for a typed or pasted xpub, for slot `n`, opened or closed.
+    XpubOpen(u8),
+    /// The typed xpub taken.
+    XpubTake,
+    /// A key made on the card, for slot `n`.
+    KeyOnCard(u8),
+    /// The card for a key made here put away.
+    CardAway,
+    /// Lock in on the card: adds the key the words make.
+    Lock,
+    /// A press on the making: an entry, an option, the words. A press that carries an entry
+    /// prints its name only.
+    Making(faraday_key_making::Press),
+    /// Keys' row, a vault already on a stick.
+    ExistingVault(bool),
+    /// Check's Path Change: the made wallet taken back.
+    TakeBack,
+    /// Check's Move the money: Spend from a backup, over the old wallet.
+    MoveMoney,
+    /// The confirm sheet's Confirm.
+    Confirm,
+    /// The confirm sheet's Cancel.
+    Decline,
+}
 
 impl core::convert::From<Press> for Own {
-    fn from(_press: Press) -> Own {
-        todo!()
+    fn from(press: Press) -> Own {
+        match press {
+            Press::Making(p) => Own::Making(faraday_key_making::Msg::Press(p)),
+            other => Own::Press(other),
+        }
     }
 }

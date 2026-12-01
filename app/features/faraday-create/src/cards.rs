@@ -1,0 +1,296 @@
+//! The Keys card: a key made here, a cosigner's xpub typed, scanned or read from a file, and the
+//! network each moves the session to (`main`'s `keygen::on_card`, `create_pass_lock`,
+//! `create_xpub_take`, `create_scan_arrived`, `create_slot_cosigner`).
+
+use faraday_bip::policy::WalletPolicy;
+use faraday_kernel::session::{Follow, Followed, Hold};
+use faraday_kernel::{Ctx, FlowFx, FlowMsg, Gate, KeyId, ScanFor};
+use faraday_key_making::{COUNTS, Msg as MakingMsg, Press as MakingPress};
+use faraday_text::Text;
+use faraday_text_field::Last;
+
+use crate::draft::Source;
+use crate::keyfile::{CosignerRefusal, key_for_slot, key_of_wallet, network_of_text, typed_key};
+use crate::msg::{Out, Own};
+use crate::refusal::Refusal;
+use crate::state::{MakeWallet, OnCard};
+use crate::steps::Step;
+
+/// The gate the words' Show is asked under: the device check answers it before they show.
+pub(crate) fn reveal() -> Gate {
+    Gate::app(1)
+}
+
+impl MakeWallet {
+    /// Whether a message of the making is one the card takes: the quiz is not on this card (the
+    /// key made here is held until Back up asks it).
+    pub(crate) fn card_takes(msg: &MakingMsg) -> bool {
+        match msg {
+            MakingMsg::Press(p) => match p {
+                MakingPress::Words(_)
+                | MakingPress::Way(_)
+                | MakingPress::Roll(_)
+                | MakingPress::Flip(_)
+                | MakingPress::DieFlip(_)
+                | MakingPress::Rank(_)
+                | MakingPress::Suit(_)
+                | MakingPress::Hex(_)
+                | MakingPress::Undo
+                | MakingPress::Clear
+                | MakingPress::Finish
+                | MakingPress::Draw
+                | MakingPress::Show => true,
+                MakingPress::Pick(_)
+                | MakingPress::Answer
+                | MakingPress::Retry
+                | MakingPress::Skip
+                | MakingPress::SkipNot => false,
+            },
+            MakingMsg::Typed(_) | MakingMsg::Pass(_) | MakingMsg::Drawn(_) => true,
+            MakingMsg::QuizSeed(_) => false,
+        }
+    }
+
+    /// A key made here for slot `slot`, opened on the Keys card. One already open is put away.
+    pub(crate) fn open_card(&mut self, slot: u8) {
+        if let Some(old) = self.card.as_mut() {
+            faraday_kernel::AtLock::at_lock(&mut old.making);
+        }
+        self.card = Some(OnCard::new(slot));
+    }
+
+    /// The card put away, its words and passphrase wiped. Not while the session's answer to its
+    /// key is awaited.
+    pub(crate) fn close_card(&mut self) {
+        if self.card.as_ref().is_some_and(|c| c.adding) {
+            return;
+        }
+        if let Some(old) = self.card.as_mut() {
+            faraday_kernel::AtLock::at_lock(&mut old.making);
+        }
+        self.card = None;
+    }
+
+    /// A message of the making, on the card that takes it.
+    pub(crate) fn making_msg(&mut self, msg: MakingMsg, cx: &Ctx<'_>) -> FlowFx<MakeWallet> {
+        let Some(card) = self.card.as_mut() else {
+            return FlowFx::<MakeWallet>::none();
+        };
+        if card.adding || !MakeWallet::card_takes(&msg) {
+            return FlowFx::<MakeWallet>::none();
+        }
+        // The words show only once the device check has cleared the press.
+        if let MakingMsg::Press(MakingPress::Show) = &msg
+            && !card.making.shown()
+        {
+            if !card.making.made() {
+                return FlowFx::<MakeWallet>::none();
+            }
+            card.revealing = true;
+            return FlowFx::<MakeWallet>::none().out(Out::Reveal(reveal()));
+        }
+        // A count other than the five the making offers is no press the card draws.
+        if let MakingMsg::Press(MakingPress::Words(n)) = &msg
+            && !COUNTS.contains(n)
+        {
+            return FlowFx::<MakeWallet>::none();
+        }
+        faraday_key_making::update(&mut card.making, msg, cx)
+            .lift(|m| FlowMsg::Own(Own::Making(m)), |never| match never {})
+    }
+
+    /// The device check answered: the words show, when it was asked for them.
+    pub(crate) fn cleared(&mut self, gate: Gate) -> FlowFx<MakeWallet> {
+        if let Some(card) = self.card.as_mut() {
+            if card.revealing && gate == reveal() && self.at == Step::Keys {
+                card.making.show(true);
+            }
+            card.revealing = false;
+        }
+        FlowFx::<MakeWallet>::none()
+    }
+
+    /// Lock in: adds the key the words make, with the passphrase typed where the key asks one.
+    /// The slot is filled when the session answers.
+    pub(crate) fn card_lock(&mut self, cx: &Ctx<'_>) -> FlowFx<MakeWallet> {
+        let Some(card) = self.card.as_mut() else {
+            return FlowFx::<MakeWallet>::none();
+        };
+        if card.adding || faraday_key_making::lock_refusal(&card.making, &cx.view).is_some() {
+            return FlowFx::<MakeWallet>::none();
+        }
+        let Some(add) = faraday_key_making::add_key(&card.making) else {
+            return FlowFx::<MakeWallet>::none();
+        };
+        card.adding = true;
+        card.failed = None;
+        FlowFx::<MakeWallet>::none().change(add, card.slot, |slot, done| {
+            FlowMsg::Own(Own::Added(slot, done))
+        })
+    }
+
+    /// The session answered the key added: the slot holds it, the key is held until its backup is
+    /// done (made here), and a single key goes on to make the wallet.
+    pub(crate) fn card_added(
+        &mut self,
+        slot: u8,
+        done: Result<KeyId, faraday_keys::Refusal>,
+        cx: &Ctx<'_>,
+    ) -> FlowFx<MakeWallet> {
+        let id = match done {
+            Ok(id) => id,
+            Err(why) => {
+                if let Some(card) = self.card.as_mut() {
+                    card.adding = false;
+                    card.failed = Some(why);
+                }
+                return FlowFx::<MakeWallet>::none();
+            }
+        };
+        if let Some(card) = self.card.as_mut() {
+            card.adding = false;
+        }
+        self.close_card();
+        let fp = cx.view.session.key(id).map(|k| k.fingerprint);
+        let mut fx =
+            FlowFx::<MakeWallet>::none().change(Hold(id), false, |_, ()| FlowMsg::Own(Own::Held));
+        if let Some(fp) = fp
+            && !self.draft.built()
+            && usize::from(slot) < self.draft.slots.len()
+        {
+            self.draft.set_slot(slot, Source::Here(fp));
+            // A single key is the wallet's only key: the wallet is made at once.
+            if !self.draft.kind.multi() {
+                fx = fx.then(FlowMsg::Forward);
+            }
+        }
+        fx
+    }
+
+    /// Closes the field for a typed xpub, forgetting what was typed.
+    pub(crate) fn close_xpub(&mut self) {
+        self.draft.xpub_slot = None;
+        faraday_kernel::AtLock::at_lock(&mut self.xpub);
+        self.xpub_note = None;
+    }
+
+    /// A key or a press on the typed xpub's field. Enter takes the key, Escape closes the field.
+    pub(crate) fn xpub_msg(
+        &mut self,
+        msg: faraday_text_field::Msg,
+        cx: &Ctx<'_>,
+    ) -> FlowFx<MakeWallet> {
+        if self.draft.xpub_slot.is_none() {
+            return FlowFx::<MakeWallet>::none();
+        }
+        let mut fx = faraday_text_field::update(&mut self.xpub, msg, cx)
+            .lift(|m| FlowMsg::Own(Own::Xpub(m)), |never| match never {});
+        match self.xpub.last() {
+            Last::Enter => fx = fx.and(self.take_typed(cx)),
+            Last::Escape => self.close_xpub(),
+            Last::Typed => self.xpub_note = None,
+            Last::Nothing | Last::Moved | Last::Refused(_) | Last::Ignored => {}
+        }
+        fx
+    }
+
+    /// The xpub typed in the open slot's field, taken as a scanned one is: why not goes under the
+    /// field.
+    pub(crate) fn take_typed(&mut self, cx: &Ctx<'_>) -> FlowFx<MakeWallet> {
+        let Some(slot) = self.draft.xpub_slot else {
+            return FlowFx::<MakeWallet>::none();
+        };
+        let key = typed_key(self.xpub.secret().as_str());
+        let taken = match key {
+            Some(key) => self.cosigner_for(&key, cx),
+            None => Err(CosignerRefusal::NoKey),
+        };
+        match taken {
+            Ok((key, net)) => {
+                self.close_xpub();
+                self.follow(slot, key, net)
+            }
+            Err(why) => {
+                self.xpub_note = Some(why);
+                FlowFx::<MakeWallet>::none()
+            }
+        }
+    }
+
+    /// A key a scan or a file offers the slot that waits for a cosigner's key: an account key
+    /// fills it, as does a descriptor of one key that can be the slot's.
+    pub(crate) fn offered(&mut self, text: Text, cx: &Ctx<'_>) -> FlowFx<MakeWallet> {
+        let Some(slot) = self.draft.waiting_slot() else {
+            return FlowFx::<MakeWallet>::none();
+        };
+        match self.cosigner_for(&text, cx) {
+            Ok((key, net)) => self.follow(slot, key, net),
+            Err(why) => {
+                self.failed = Some(Refusal::Cosigner(why));
+                FlowFx::<MakeWallet>::none()
+            }
+        }
+    }
+
+    /// Costs a read of the text's keys, and for a descriptor a parse. The key the text gives a
+    /// slot of this kind, with its network, or why it gives none.
+    fn cosigner_for(
+        &self,
+        text: &str,
+        cx: &Ctx<'_>,
+    ) -> Result<(Text, faraday_bip::keys::Network), CosignerRefusal> {
+        let (kind, bip87) = (self.draft.kind, self.draft.at_bip87());
+        let current = cx.view.session.keys().network();
+        match key_for_slot(kind, bip87, text) {
+            Ok(key) => {
+                let net = network_of_text(&key, current).unwrap_or(current);
+                Ok((key, net))
+            }
+            Err(first) => match WalletPolicy::parse_any(cx.compute, text.trim()) {
+                Ok(policy) => key_of_wallet(kind, bip87, &policy, current),
+                Err(_) => Err(first),
+            },
+        }
+    }
+
+    /// A cosigner's key sets the network the wallet is made on: the session follows it first, and
+    /// refuses one of another network.
+    fn follow(
+        &mut self,
+        slot: u8,
+        key: Text,
+        net: faraday_bip::keys::Network,
+    ) -> FlowFx<MakeWallet> {
+        self.flight.following = true;
+        FlowFx::<MakeWallet>::none().change(Follow(net), (slot, key), |(slot, key), done| {
+            FlowMsg::Own(Own::Followed(slot, key, done))
+        })
+    }
+
+    /// The session answered `Follow`: the key fills its slot.
+    pub(crate) fn followed(
+        &mut self,
+        slot: u8,
+        key: Text,
+        answer: Result<Followed, faraday_keys::Refusal>,
+    ) -> FlowFx<MakeWallet> {
+        self.flight.following = false;
+        match answer {
+            Ok(Followed::Same) => {
+                if !self.draft.built() && usize::from(slot) < self.draft.slots.len() {
+                    self.draft.set_slot(slot, Source::Cosigner(key));
+                    self.failed = None;
+                }
+            }
+            // The scope restarts in the network's mode: nothing more is asked here.
+            Ok(Followed::Moves(_)) => {}
+            Err(why) => self.failed = Some(Refusal::Keys(why)),
+        }
+        FlowFx::<MakeWallet>::none()
+    }
+
+    /// Scan its xpub: asks for a scan of a key.
+    pub(crate) fn scan() -> FlowFx<MakeWallet> {
+        FlowFx::<MakeWallet>::none().out(Out::Scan(ScanFor::Key))
+    }
+}

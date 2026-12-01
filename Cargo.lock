@@ -776,6 +776,7 @@ dependencies = [
  "faraday-qr",
  "faraday-strings",
  "faraday-templates",
+ "faraday-text",
  "faraday-text-field",
  "faraday-vault",
 ]
