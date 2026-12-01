@@ -683,3 +683,40 @@ fn leaving_a_page_clears_what_was_typed_on_add_a_key() {
     let _ = Keys::update(&mut state, Msg::Left, &cx);
     assert!(!state.add_key.typed());
 }
+
+/// Invariant: A key typed on a page of the keys area reaches the field of that page's feature: Add a key's words, Child keys' index and Vanity's Characters take it, and a page with no field (Key file tool, New key with no worksheet open) takes nothing.
+/// Regression: The area had no arm for a typed key, so a character typed on a keys page reached no field and no field of the area could be typed in on the device.
+/// Owner: app
+#[test]
+fn a_key_typed_on_a_keys_page_reaches_its_field() {
+    use faraday_bip85::{Own as BipOwn, Press as BipPress};
+    use faraday_vanity::{Own as VOwn, Press as VPress};
+    let view = TestView::device().with_key(faraday_testkit::test_seeds()[0]);
+    let cx = view.ctx();
+    let fp = cx.view.session.keys().first().map(|k| k.fingerprint.0);
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    let typed = |state: &mut State, page, c| {
+        let _ = Keys::update(state, Msg::Key(page, Key::Char(c)), &cx);
+    };
+
+    typed(&mut state, Page::KefTool, 'a');
+    typed(&mut state, Page::KeyGen, 'a');
+    assert!(!state.add_key.typed());
+    assert!(!state.codex_shares.open());
+    typed(&mut state, Page::Entry, 'a');
+    assert!(state.add_key.typed());
+
+    let own = |p| Msg::Bip85(FlowMsg::Own(BipOwn::Press(p)));
+    let _ = Keys::update(&mut state, own(BipPress::Pick(fp.unwrap_or_default())), &cx);
+    for _ in 0..2 {
+        let _ = Keys::update(&mut state, Msg::Bip85(FlowMsg::Forward), &cx);
+    }
+    typed(&mut state, Page::Bip85, '7');
+    assert_eq!(state.bip85.inner().index(), Some(7));
+
+    let vanity = |own| Msg::Vanity(FlowMsg::Own(own));
+    let _ = Keys::update(&mut state, vanity(VOwn::Press(VPress::Dial(0))), &cx);
+    let _ = Keys::update(&mut state, vanity(VOwn::Press(VPress::Script(2))), &cx);
+    typed(&mut state, Page::Vanity, 'q');
+    assert!(state.vanity.inner().prefix_text().ends_with('q'));
+}

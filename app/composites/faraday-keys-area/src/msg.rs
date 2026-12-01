@@ -22,6 +22,9 @@ pub enum Msg {
     /// The Devices sheet was put away without an answer: no reveal waits.
     Dropped,
     Press(Press),
+    /// A key typed on a page of the area: the page's feature takes it for its field.
+    #[withheld]
+    Key(Page, faraday_port::event::Key),
     /// A child's reveal or scan on its way up: the area remembers which child asked, then asks.
     Asked(Ask),
     /// The device check cleared a gate: the child that asked under it is told, and no other.

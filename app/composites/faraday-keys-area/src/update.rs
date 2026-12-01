@@ -7,6 +7,7 @@ use faraday_kernel::{
 };
 use faraday_keygen::KeyGen;
 use faraday_krux::Krux;
+use faraday_port::event::Key;
 use faraday_randomness::Randomness;
 use faraday_secure_boot::SecureBoot;
 use faraday_text::secret::SecretText;
@@ -86,6 +87,7 @@ impl Feature for Keys {
                 .lift(Msg::CodexShares, codex_shares_out)
             }),
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
+            Msg::Key(page, key) => typed(state, page, key, cx),
             Msg::Asked(Ask::Reveal(who, gate)) => {
                 state.asked.ask_reveal(who, gate);
                 Effects::none().out(Out::Reveal(gate))
@@ -250,6 +252,7 @@ impl Feature for Keys {
             | Msg::Vanity(_)
             | Msg::SecureBoot(_)
             | Msg::Press(_)
+            | Msg::Key(..)
             | Msg::Asked(_)
             | Msg::Cleared(_)
             | Msg::Scanned(_)
@@ -259,6 +262,40 @@ impl Feature for Keys {
             | Msg::Dropped
             | Msg::Left => None,
         }
+    }
+}
+
+/// A key typed on a page goes to the feature whose field that page holds.
+fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    match page {
+        Page::Randomness => {
+            Keys::update(state, Msg::Randomness(faraday_randomness::Msg::Key(key)), cx)
+        }
+        Page::Entry => Keys::update(state, Msg::AddKey(faraday_add_key::Msg::Key(key)), cx),
+        Page::Bip85 => Keys::update(
+            state,
+            Msg::Bip85(FlowMsg::Own(faraday_bip85::Own::Key(key))),
+            cx,
+        ),
+        Page::Convert => Keys::update(
+            state,
+            Msg::Convert(FlowMsg::Own(faraday_convert::Own::Typed(key))),
+            cx,
+        ),
+        Page::Vanity => Keys::update(
+            state,
+            Msg::Vanity(FlowMsg::Own(faraday_vanity::Own::Field(
+                faraday_vanity::FieldMsg::Key(key),
+            ))),
+            cx,
+        ),
+        // The worksheet is the only field on New key, and only while it is open.
+        Page::KeyGen if state.codex_shares.open() => Keys::update(
+            state,
+            Msg::CodexShares(faraday_codex_shares::Msg::Key(key)),
+            cx,
+        ),
+        Page::KeyGen | Page::KefTool => Effects::none(),
     }
 }
 

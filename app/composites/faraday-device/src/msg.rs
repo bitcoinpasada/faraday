@@ -18,6 +18,9 @@ pub enum Msg {
     Tools(faraday_tools_area::Msg),
     Files(faraday_files_area::Msg),
     Press(Press),
+    /// A key typed on the shown page: the page's area takes it for its feature's field.
+    #[withheld]
+    Key(Page, faraday_port::event::Key),
     /// An area's reveal or scan on its way up: the composite records the area, then asks.
     AreaAsked(Area, Ask),
     /// The device check cleared a gate: the area that asked under it is told; any other gate
