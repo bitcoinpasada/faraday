@@ -199,8 +199,7 @@ mod tests {
             .collect()
     }
 
-    /// Invariant: a KVM plugged in while the watch is on reaches the device check as a USB fact
-    /// naming it, and its unplugging as the list without it.
+    /// Invariant: a KVM plugged in while the watch is on reaches the device check as a USB fact naming it, and its unplugging as the list without it.
     /// Regression: the watch ignored (the order dropped), so a capture device is never seen.
     /// Owner: adapter
     #[test]
@@ -253,8 +252,7 @@ mod tests {
         assert_eq!(usb_of(&watch.due()).len(), 1);
     }
 
-    /// Invariant: a screen that is swapped in while the watch is on is told with its EDID's first
-    /// block; one that is unplugged is told as none; a screen that did not change is not told.
+    /// Invariant: a screen that is swapped in while the watch is on is told with its EDID's first block; one that is unplugged is told as none; a screen that did not change is not told.
     /// Regression: the screen not watched, so a TV swapped in mid-session is never judged.
     /// Owner: adapter
     #[test]
@@ -283,9 +281,7 @@ mod tests {
         ));
     }
 
-    /// Invariant: a USB look that fails (the directory gone, a device's identity or an
-    /// interface's class unreadable) tells nothing, so it is never "nothing attached", and
-    /// what was told stays.
+    /// Invariant: a USB look that fails (the directory gone, a device's identity or an interface's class unreadable) tells nothing, so it is never "nothing attached", and what was told stays.
     /// Regression: a failed read taken as an empty list, which clears a KVM from the check.
     /// Owner: adapter
     #[test]
@@ -313,8 +309,7 @@ mod tests {
         assert!(watch.failed.is_some());
     }
 
-    /// Invariant: a USB look that fails before any list was told tells nothing either, and the
-    /// first look that works tells the list.
+    /// Invariant: a USB look that fails before any list was told tells nothing either, and the first look that works tells the list.
     /// Regression: the first failure taken as an empty list.
     /// Owner: adapter
     #[test]
@@ -330,9 +325,7 @@ mod tests {
         assert_eq!(usb_of(&watch.due()).len(), 1);
     }
 
-    /// Invariant: a screen look that fails (the connectors cannot be listed, a connected one's
-    /// EDID cannot be read, an EDID is shorter than a block) tells nothing, so it is never "no
-    /// screen" and never a block of zeros.
+    /// Invariant: a screen look that fails (the connectors cannot be listed, a connected one's EDID cannot be read, an EDID is shorter than a block) tells nothing, so it is never "no screen" and never a block of zeros.
     /// Regression: a failed read taken as no screen, which clears a held TV from the check.
     /// Owner: adapter
     #[test]

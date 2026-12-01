@@ -1261,8 +1261,7 @@ mod tests {
         let _ = std::fs::remove_file(path);
     }
 
-    /// Invariant: `Order::WatchDevices(true)` makes the stick tell the USB list to the device
-    /// check, and `false` stops it.
+    /// Invariant: `Order::WatchDevices(true)` makes the stick tell the USB list to the device check, and `false` stops it.
     /// Regression: the order dropped in `Stick::order`, so the device check never sees a device.
     /// Owner: adapter
     #[test]
