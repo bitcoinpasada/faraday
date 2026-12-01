@@ -140,6 +140,8 @@ pub struct TestView {
     mode: Mode,
     clock: Clock,
     seeds: Vec<TestSeed>,
+    /// The keys `with_passphrase_key` added: the seed's place and the passphrase.
+    passphrased: Vec<(usize, &'static str)>,
     seeded: bool,
     answers: usize,
     wallets: Vec<TestWallet>,
@@ -242,6 +244,7 @@ impl TestView {
                 last_input_ms: 0,
             },
             seeds: Vec::new(),
+            passphrased: Vec::new(),
             seeded: false,
             answers: 0,
             wallets: Vec::new(),
@@ -279,6 +282,15 @@ impl TestView {
         self
     }
 
+    /// The words of key `i` (by the place `with_key` added them in) again with `passphrase`, as
+    /// a key of their own after the seeds (`Keys::add_with_passphrase`).
+    #[must_use]
+    pub fn with_passphrase_key(mut self, i: usize, passphrase: &'static str) -> Self {
+        self.passphrased.push((i, passphrase));
+        self.rebuild_session();
+        self
+    }
+
     /// The session from what the builders added: the seeds' keys, the held keys, the Outbox
     /// files, whatever the order they were called in.
     #[expect(
@@ -290,6 +302,11 @@ impl TestView {
         for seed in &self.seeds {
             keys.add_words(test_compute(), seed.words, seed.name, None)
                 .expect("a test seed");
+        }
+        // The keys of the same words with a passphrase come after the seeds.
+        for (i, pass) in &self.passphrased {
+            keys.add_with_passphrase(test_compute(), *i, pass, "passphrased")
+                .expect("a test passphrase key");
         }
         assert!(
             self.held as usize <= self.seeds.len(),

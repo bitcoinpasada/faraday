@@ -607,6 +607,100 @@ fn the_open_vaults_say_which_wallets_and_keys_they_still_hold() {
     assert!(held(&mut state).is_empty());
 }
 
+/// Invariant: a record deleted on a vault's contents page is no longer said to be kept there, nor the vault's edit unsealed, as soon as the delete is answered, not at the next wall second.
+/// Regression: the Lock card read "in {vault}" for a record already taken out until the next second's tick.
+/// Owner: app
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "test: a key's record is made to be put into a vault, which keeps it"
+)]
+fn a_delete_on_the_contents_page_reaches_the_read_at_once() {
+    use faraday_kernel::vaults::Read;
+    use faraday_kernel::{FactsChanged, Notice};
+    use faraday_keys::{Part, Reveal};
+    let seed = faraday_testkit::test_seeds()[0];
+    let view = TestView::device().with_selftest_passed().with_key(seed);
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open(&mut state, "a.kdbx");
+    let key = cx
+        .view
+        .session
+        .keys()
+        .key_record(
+            cx.compute,
+            0,
+            None,
+            false,
+            &[],
+            Reveal::VaultEntry(Part::Words),
+        )
+        .expect("the key's record");
+    let at = state.open.store.insert(id, key.release()).expect("room");
+    let _ = seen(Vaults::notice(
+        &mut state,
+        &Notice::Facts(FactsChanged::Time),
+        &cx,
+    ));
+    assert_eq!(state.kept_in().len(), 1);
+    assert!(state.unsealed().is_empty());
+    let _ = seen(Vaults::update(
+        &mut state,
+        Msg::Edit(id, Box::new(faraday_vault_contents::Edit::Delete(at))),
+        &cx,
+    ));
+    assert!(state.kept_in().is_empty());
+    // The vault now holds a change a power off would lose.
+    assert_eq!(state.unsealed().len(), 1);
+}
+
+/// Invariant: a key loaded with a BIP-39 passphrase is read as kept in a vault only where the vault's record stores that passphrase, not where it holds the words alone, while the same words with no passphrase are kept by that record.
+/// Regression: a key whose passphrase the vault did not hold read as "in {vault}", and a lock wiped the only copy of it.
+/// Owner: app
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "test: a key's record is made to be put into a vault, which keeps it"
+)]
+fn a_key_with_a_passphrase_is_kept_only_where_the_vault_holds_its_passphrase() {
+    use faraday_kernel::vaults::{KeptOf, Read};
+    use faraday_kernel::{FactsChanged, Notice};
+    use faraday_keys::{Part, Reveal};
+    let seed = faraday_testkit::test_seeds()[0];
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_key(seed)
+        .with_passphrase_key(0, "p");
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open(&mut state, "a.kdbx");
+    let key = cx
+        .view
+        .session
+        .keys()
+        .key_record(
+            cx.compute,
+            0,
+            None,
+            false,
+            &[],
+            Reveal::VaultEntry(Part::Words),
+        )
+        .expect("the key's record");
+    state.open.store.insert(id, key.release()).expect("room");
+    let _ = seen(Vaults::notice(
+        &mut state,
+        &Notice::Facts(FactsChanged::Time),
+        &cx,
+    ));
+    let plain = cx.view.session.keys().info(0).expect("the key").id;
+    let with_pass = cx.view.session.keys().info(1).expect("the key").id;
+    let kept: Vec<_> = state.kept_in().iter().map(|k| k.of).collect();
+    assert_eq!(kept, vec![KeptOf::Key(plain)]);
+    assert!(!kept.contains(&KeptOf::Key(with_pass)));
+}
+
 /// Invariant: a vault whose last seal ran out of memory, changed by a new passphrase alone or by edits, is named by the Lock sheet with what it needs until the vault changes, and then is read again like any other.
 /// Regression: after a memory stop the sheet named nothing and offered only the Lock that failed the same way every press.
 /// Owner: app

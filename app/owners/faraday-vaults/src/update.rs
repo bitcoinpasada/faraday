@@ -303,6 +303,12 @@ fn edit_vault(
         Ok(_) => state.open.edited(id),
         Err(_) => {}
     }
+    // What the Lock card and the Power sheet say of the vaults follows the edit at once, not at
+    // the next wall second: a record deleted or moved out is no longer kept there.
+    if !state.seal.sealing() {
+        state.open.warm(cx.compute);
+        state.open.warm_kept(cx.compute, cx.view.session);
+    }
     Vaults::update(
         state,
         Msg::Contents(faraday_vault_contents::Msg::Edited(id, done)),

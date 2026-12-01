@@ -384,7 +384,7 @@ impl Open {
                 self.store
                     .records(*id)
                     .of(kind::KEY)
-                    .any(|(i, r)| self.store.key_record_holds(c, keys, *id, (i, r), k, false))
+                    .any(|(i, r)| self.store.key_record_holds(c, keys, *id, (i, r), k, true))
             });
             if let Some((_, label)) = vault {
                 held.push(KeptIn {
