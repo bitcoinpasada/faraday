@@ -15,6 +15,12 @@ pub enum Msg {
     Totp(faraday_totp::Msg),
     Gpg(faraday_gpg::Msg),
     Press(Press),
+    /// The device check cleared a gate the composite asked with (`Top::Reveal`, 06 §7): the child
+    /// that asked is answered, if the gate is still its own.
+    Cleared(faraday_kernel::Gate),
+    /// A child asks the device check to show a secret: the composite asks with a gate of its own.
+    #[withheld]
+    Asked(crate::Asker, faraday_kernel::Gate),
     /// A vault the list made, in the Outbox and locked (F301).
     #[withheld]
     Made(Box<faraday_vault_list::Made>),

@@ -183,7 +183,8 @@ pub(crate) fn devices_out(out: faraday_devices::Out) -> Route<Msg, Out> {
         D::PowerOff => Route::To(Msg::Power(faraday_power::Msg::Show(
             faraday_power::Which::Power,
         ))),
-        // The features that wait for the check are not built: no gate is open to answer.
-        D::Cleared(_) => Route::Drop,
+        // A gate is asked only from outside the app, by a top state's `Top::Reveal` (the vault
+        // owner's), so every answer goes up for the root to give to the one that asked.
+        D::Cleared(gate) => Route::Up(Out::Top(Top::Cleared(gate))),
     }
 }

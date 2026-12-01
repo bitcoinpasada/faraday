@@ -7,7 +7,7 @@ use faraday_vault_contents::VaultContents;
 use faraday_vault_list::VaultList;
 use faraday_vault_unlock::VaultUnlock;
 
-use crate::state::{OpenVault, Reader};
+use crate::state::{Asker, OpenVault, Reader};
 use crate::summaries::{Summary, hex_id};
 
 use crate::{Msg, Out, State, Vaults};
@@ -69,6 +69,21 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
             Msg::Given(id, change) => given(state, id, change, cx),
             Msg::Press(press) => Vaults::update(state, press.into(), cx),
+            Msg::Asked(who, inner) => match state.gates.ask(who, inner) {
+                Some(gate) => Effects::none().out(Out::Reveal(gate)),
+                None => Effects::none(),
+            },
+            Msg::Cleared(gate) => match state.gates.answer(gate) {
+                Some((Asker::Contents, inner)) => Vaults::update(
+                    state,
+                    Msg::Contents(faraday_vault_contents::Msg::Cleared(inner)),
+                    cx,
+                ),
+                Some((Asker::Totp, inner)) => {
+                    Vaults::update(state, Msg::Totp(faraday_totp::Msg::Cleared(inner)), cx)
+                }
+                None => Effects::none(),
+            },
             Msg::List(m) => route::<VaultList>(&mut state.list, m, cx).lift(Msg::List, list_out),
             Msg::Unlock(m) => {
                 route::<VaultUnlock>(&mut state.unlock, m, cx).lift(Msg::Unlock, unlock_out)
@@ -177,7 +192,10 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
 
 /// The context the composite's children update in: the same, with the open vaults read from
 /// this composite's own state, which the runtime cannot lend while it holds it `&mut`.
-fn reading<'a>(cx: &'a Ctx<'_>, vaults: &'a dyn faraday_kernel::vaults::Read) -> Ctx<'a> {
+pub(crate) fn reading<'a>(
+    cx: &'a Ctx<'_>,
+    vaults: &'a dyn faraday_kernel::vaults::Read,
+) -> Ctx<'a> {
     let v = &cx.view;
     Ctx {
         view: View {
@@ -659,9 +677,8 @@ fn open_file(
 /// What the contents page tells its parent: a press that would show a secret.
 fn contents_out(out: faraday_vault_contents::Out) -> Route<Msg, Out> {
     match out {
-        // The device check's gate has no route out of the vault area yet (the device composite
-        // drops `Cleared`): no answer comes, so no secret is shown. It fails closed.
-        faraday_vault_contents::Out::Reveal(_) => Route::Drop,
+        // The device check is asked with the composite's own gate; no answer, no secret.
+        faraday_vault_contents::Out::Reveal(gate) => Route::To(Msg::Asked(Asker::Contents, gate)),
         // The store is this composite's: the edit is made here and the page told.
         faraday_vault_contents::Out::Edit(id, edit) => Route::To(Msg::Edit(id, edit)),
         faraday_vault_contents::Out::KeyFile(ticket, id, edit) => {
@@ -696,9 +713,8 @@ fn totp_out(out: faraday_totp::Out) -> Route<Msg, Out> {
         faraday_totp::Out::OpenEntry(id, record) => Route::To(Msg::OpenEntry(id, record)),
         faraday_totp::Out::Add => Route::To(Msg::AddEntry),
         faraday_totp::Out::SetTime => Route::Drop,
-        // The device check's gate has no route out of the vault area yet (the device composite
-        // drops `Cleared`): no answer comes, so no code is made. It fails closed.
-        faraday_totp::Out::Reveal(_) => Route::Drop,
+        // The device check is asked with the composite's own gate; no answer, no code.
+        faraday_totp::Out::Reveal(gate) => Route::To(Msg::Asked(Asker::Totp, gate)),
     }
 }
 

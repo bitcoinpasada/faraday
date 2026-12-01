@@ -62,6 +62,12 @@ pub trait Root: Sized + 'static {
     /// session can move gives the settings owner this message, or the move would lock in the
     /// mode in use.
     fn mode_moved(&self, mode: u8) -> Addr<Self>;
+    /// A top state's press would show a secret (`Top::Reveal`, §1.1): the message that asks the
+    /// app's device check. Default `None`: no answer comes, so nothing is shown.
+    fn reveal_asked(&self, gate: Gate) -> Option<Addr<Self>> { None }
+    /// The device check cleared a gate (`Top::Cleared`): the message that tells the top state that
+    /// asked. Default `None`.
+    fn cleared(&self, gate: Gate) -> Option<Addr<Self>> { None }
     /// The window's close button, as a message (desktop roots).
     fn close_asked(&self) -> Option<Addr<Self>>;
     /// Present then draw (04 §1, V5): the app's frame and the page its navigation shows,
@@ -155,6 +161,12 @@ pub enum Top {
     SettingsLeft,
     /// Run the self-test again (Settings' Run again).
     SelfTest,
+    /// A top state's press would show a secret: the runtime gives `Root::reveal_asked`'s message
+    /// to the app, whose device check answers with `Cleared` (06 §7). Carries the top state's gate.
+    Reveal(Gate),
+    /// The device check cleared a gate: the runtime gives `Root::cleared`'s message to the top
+    /// state that asked.
+    Cleared(Gate),
     /// The Starter only: build the lock scope, after `PrepareDemoSticks` answers `Ok` (§7.9).
     Open,
 }

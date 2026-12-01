@@ -1,6 +1,6 @@
 use faraday_crypto::work::Compute;
 use faraday_kernel::vaults::{self, LockBlock};
-use faraday_kernel::{AtLock, Carried, Ctx, Edits, Feature, Holds, Loss};
+use faraday_kernel::{AtLock, Carried, Ctx, Edits, Feature, Gate, Holds, Loss};
 use faraday_keys::vault::{OpenVaults, SEAL_RANDOM_LEN, VaultId};
 use faraday_text::Text;
 use faraday_vault_seal::Cannot;
@@ -383,6 +383,9 @@ pub struct State {
     /// What is remembered of the vaults seen: public facts.
     #[lock(public)]
     pub(crate) summaries: Summaries,
+    /// The device check's gates asked for the children, by the child that asked.
+    #[lock(public)]
+    pub(crate) gates: Gates,
 }
 
 impl State {
@@ -396,6 +399,7 @@ impl State {
             gpg: <faraday_gpg::Gpg as Feature>::start(carried, cx).0,
             open: Open::default(),
             summaries: Summaries::default(),
+            gates: Gates::default(),
         }
     }
 }
@@ -449,5 +453,48 @@ impl vaults::Read for State {
 
     fn seal_answers(&self) -> usize {
         self.open.answers
+    }
+}
+
+/// The child of the vault composite that asked the device check to show a secret.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Asker {
+    Contents,
+    Totp,
+}
+
+/// The gates the vault composite put to the device check (06 §7). The contents page and the
+/// codes screen each count their own gates from 1, so the composite asks with a gate of its own
+/// and keeps whose it was: an answer is given to the one child that asked, by the composite's
+/// gate, and an answer with no entry (a stale one, or one after a lock built the state again)
+/// shows nothing.
+#[derive(Default)]
+pub struct Gates {
+    last: u32,
+    /// (the composite's gate, the child, the child's gate), the oldest first.
+    asked: Vec<(Gate, Asker, Gate)>,
+}
+
+/// The gates kept at most: a person presses one eye at a time.
+const GATES_KEPT: usize = 16;
+
+impl Gates {
+    /// The gate to put to the device check for a child's `inner`; none when the count ran out,
+    /// so nothing is asked and nothing is shown.
+    pub(crate) fn ask(&mut self, who: Asker, inner: Gate) -> Option<Gate> {
+        self.last = self.last.checked_add(1)?;
+        let outer = Gate(self.last);
+        if self.asked.len() == GATES_KEPT {
+            self.asked.remove(0);
+        }
+        self.asked.push((outer, who, inner));
+        Some(outer)
+    }
+
+    /// The child and the gate it asked with, for a composite gate answered; each is answered once.
+    pub(crate) fn answer(&mut self, outer: Gate) -> Option<(Asker, Gate)> {
+        let at = self.asked.iter().position(|(g, _, _)| *g == outer)?;
+        let (_, who, inner) = self.asked.remove(at);
+        Some((who, inner))
     }
 }

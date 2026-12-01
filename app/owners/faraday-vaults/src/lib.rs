@@ -25,7 +25,7 @@ use faraday_port::values::Anchor;
 pub use model::{Model, SheetModel};
 pub use msg::{Msg, Out, Press};
 pub use present::sheets;
-pub use state::{Open, OpenVault, State};
+pub use state::{Asker, Gates, Open, OpenVault, State};
 pub use summaries::{Summaries, Summary, hex_id};
 pub use update::Refusal;
 

@@ -2,6 +2,7 @@
 
 use crate::cx::{Ctx, FactsChanged, View};
 use crate::effects::Effects;
+use crate::handle::Gate;
 use crate::lock::{AtLock, Carried};
 use crate::message::Message;
 use crate::shared;
@@ -101,6 +102,13 @@ pub enum Top {
     End(End),
     /// Run the self-test again (Settings' Run again).
     SelfTest,
+    /// A top state's press would show a secret: the runtime gives `Root::reveal_asked`'s message
+    /// to the app, whose device check answers with `Cleared` (06 §7). Carries the top state's own
+    /// gate; with no such message, no answer comes and nothing is shown.
+    Reveal(Gate),
+    /// The device check cleared a gate it was asked (`Reveal`), at once or after the Devices
+    /// sheet: the runtime gives `Root::cleared`'s message to the top state that asked.
+    Cleared(Gate),
     /// The Starter only: build the lock scope, after `PrepareDemoSticks` answers `Ok`.
     Open,
 }

@@ -1,5 +1,5 @@
 use faraday_bip::keys::Network;
-use faraday_kernel::{Carried, Facts, FrameSheet, Mode, Modes, Public, Show, View};
+use faraday_kernel::{Carried, Facts, FrameSheet, Gate, Mode, Modes, Public, Show, View};
 use faraday_organisms::Ui;
 use faraday_port::event::{Input, Key};
 use faraday_runtime::{Addr, Nothing, Root, Stream, Tops};
@@ -150,6 +150,18 @@ impl Root for Device {
         )))
     }
 
+    /// A vault page's press would show a secret: the device check is asked.
+    fn reveal_asked(&self, gate: Gate) -> Option<Addr<Self>> {
+        Some(Addr::App(Msg::Device(faraday_device::Msg::Devices(
+            faraday_devices::Msg::Reveal(gate),
+        ))))
+    }
+
+    /// The device check cleared a gate: the vault owner is the only one that asks.
+    fn cleared(&self, gate: Gate) -> Option<Addr<Self>> {
+        Some(Addr::Vaults(faraday_vaults::Msg::Cleared(gate)))
+    }
+
     /// The device has no window.
     fn close_asked(&self) -> Option<Addr<Self>> {
         None
@@ -224,6 +236,24 @@ mod tests {
         assert!(matches!(
             to(faraday_settings::Press::OpenSetTime),
             Addr::Settings(_)
+        ));
+    }
+
+    /// Invariant: A vault page's ask for the device check reaches the device check, and its answer goes back to the vault owner.
+    /// Regression: the vault area's reveals were dropped, so no eye, Show as QR or code ever showed on the device.
+    /// Owner: app
+    #[test]
+    fn the_vault_owners_reveal_goes_to_the_device_check_and_back() {
+        let gate = Gate(4);
+        assert!(matches!(
+            Device.reveal_asked(gate),
+            Some(Addr::App(Msg::Device(faraday_device::Msg::Devices(
+                faraday_devices::Msg::Reveal(Gate(4))
+            ))))
+        ));
+        assert!(matches!(
+            Device.cleared(gate),
+            Some(Addr::Vaults(faraday_vaults::Msg::Cleared(Gate(4))))
         ));
     }
 }

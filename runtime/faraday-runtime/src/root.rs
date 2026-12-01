@@ -4,8 +4,8 @@ use core::borrow::Borrow;
 
 use faraday_atoms::{Pressed, Ui};
 use faraday_kernel::{
-    AtLock, Carried, Ctx, Effects, Facts, Feature, Holds, Mode, Never, Notice, Public, Refused,
-    Show, Top, View, Worded, session, shared, vaults,
+    AtLock, Carried, Ctx, Effects, Facts, Feature, Gate, Holds, Mode, Never, Notice, Public,
+    Refused, Show, Top, View, Worded, session, shared, vaults,
 };
 use faraday_port as port;
 use faraday_port::event::{CameraFact, DevicesFact, HostFact, SystemFact};
@@ -52,6 +52,16 @@ pub trait Root: Sized + 'static {
     /// session can move gives the settings owner this message, or the move would lock in the
     /// mode in use.
     fn mode_moved(&self, mode: u8) -> Addr<Self>;
+    /// A top state's press would show a secret (`Top::Reveal`, 05 §1.1): the message that asks
+    /// the app's device check. Default `None`: no answer comes, so nothing is shown.
+    fn reveal_asked(&self, _gate: Gate) -> Option<Addr<Self>> {
+        None
+    }
+    /// The device check cleared a gate (`Top::Cleared`): the message that tells the top state
+    /// that asked. Default `None`.
+    fn cleared(&self, _gate: Gate) -> Option<Addr<Self>> {
+        None
+    }
     /// The window's close button, as a message (desktop roots).
     fn close_asked(&self) -> Option<Addr<Self>>;
     /// Present then draw (04 §1, V5): the app's frame and the page its navigation shows,

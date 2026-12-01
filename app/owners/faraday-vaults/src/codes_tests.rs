@@ -353,3 +353,82 @@ fn a_refused_add_an_entry_leaves_the_codes_screen_up() {
     drive(&mut state, totp(faraday_totp::Press::Back), &cx);
     assert!(state.contents.holds_a_secret());
 }
+
+/// Drives `msg` as `drive` does and returns the device check's asks that went up.
+fn drive_asks(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Vec<faraday_kernel::Gate> {
+    let mut asks = Vec::new();
+    let mut queue = std::collections::VecDeque::from([msg]);
+    while let Some(m) = queue.pop_front() {
+        let fx = seen(Vaults::update(state, m, cx));
+        for out in fx.outs {
+            if let faraday_kernel::Top::Reveal(g) = out {
+                asks.push(g);
+            }
+        }
+        queue.extend(fx.thens);
+    }
+    asks
+}
+
+/// Whether the entry page of the vault area draws a QR code, at the clock `cx_at` reads.
+fn draws_qr(view: &TestView, state: &State) -> bool {
+    let cx = cx_at(view);
+    let cx = crate::update::reading(&cx, state);
+    let memo = faraday_kernel::Memo::new();
+    let show = faraday_kernel::Show::new(&faraday_strings::EN, &memo, None);
+    match <Vaults as faraday_present::Present>::present(state, &cx.view, &show) {
+        crate::Model::Contents(m) => {
+            m.0.0
+                .iter()
+                .any(|b| matches!(b, faraday_organisms::content::Block::Code(_)))
+        }
+        _ => false,
+    }
+}
+
+/// Invariant: the contents page's eye and the codes screen's Show each ask the device check with a gate of the composite's own, though both count their own from 1, and an answer reaches only the child that asked, once; a gate nobody asked shows nothing.
+/// Regression: the composite dropped both asks, so no eye, QR or code showed; passing a child's gate straight up would let totp's answer show the contents page's secret.
+/// Owner: app
+#[test]
+fn the_device_check_answers_the_child_that_asked_and_no_other() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = cx_at(&view);
+    let (mut state, _, at) = opened(&cx);
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::Kind(ENTRIES)),
+        &cx,
+    );
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::Item(at)),
+        &cx,
+    );
+    let eye = || {
+        contents(faraday_vault_contents::Press::Eye(
+            faraday_vault_contents::Secret::TotpQr,
+        ))
+    };
+    let asked = drive_asks(&mut state, eye(), &cx);
+    assert_eq!(asked.len(), 1);
+    // Nothing shows before the answer, and a gate nobody asked shows nothing.
+    assert!(!draws_qr(&view, &state));
+    drive(&mut state, Msg::Cleared(faraday_kernel::Gate(99)), &cx);
+    assert!(!draws_qr(&view, &state));
+    drive(&mut state, Msg::Cleared(asked[0]), &cx);
+    assert!(draws_qr(&view, &state));
+    // The same answer again, after the eye hid it, shows nothing.
+    drive(&mut state, eye(), &cx);
+    assert!(!draws_qr(&view, &state));
+    drive(&mut state, Msg::Cleared(asked[0]), &cx);
+    assert!(!draws_qr(&view, &state));
+    // Both children now count a gate 1 and 2 of their own: the codes screen's answer is its own.
+    let again = drive_asks(&mut state, eye(), &cx);
+    let other = drive_asks(&mut state, Msg::Codes, &cx);
+    assert_eq!((again.len(), other.len()), (1, 1));
+    assert_ne!(again[0], other[0]);
+    drive(&mut state, Msg::Cleared(other[0]), &cx);
+    assert!(state.totp.holds_a_code());
+    drive(&mut state, totp(faraday_totp::Press::Back), &cx);
+    assert!(!draws_qr(&view, &state));
+}
