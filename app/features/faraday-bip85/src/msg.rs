@@ -1,4 +1,5 @@
 use faraday_kernel::{Ending, FlowMsg, Gate, Message, ScanFor};
+use faraday_port::event::Key;
 use faraday_present::Pressed;
 
 use crate::Step;
@@ -8,7 +9,16 @@ pub type Msg = FlowMsg<Step, Own>;
 
 /// The flow's own messages (presses on a step's card, answers).
 #[derive(Message)]
-pub enum Own {}
+pub enum Own {
+    Press(Press),
+    /// A key typed: digits go to the index on its card.
+    #[withheld]
+    Key(Key),
+    /// The device check cleared the gate the eye asked under.
+    Cleared(Gate),
+    /// The open vault's answer to the record put, by the ticket of the ask.
+    Put(u32, Result<(), faraday_kernel::vaults::PutRefusal>),
+}
 
 /// What the flow tells its parent.
 #[derive(Message)]
@@ -22,17 +32,34 @@ pub enum Out {
 }
 
 impl core::convert::From<Ending> for Out {
-    fn from(_ending: Ending) -> Out {
-        todo!()
+    fn from(ending: Ending) -> Out {
+        Out::Leave(ending)
     }
 }
 
 /// What a press on one of the flow's own controls sends.
 #[derive(Clone, PartialEq, Pressed)]
-pub enum Press {}
+pub enum Press {
+    /// A key of the Key card, by its fingerprint.
+    Pick([u8; 4]),
+    /// An application, by its place in `App::ALL`.
+    App(u8),
+    /// The length one step shorter (false) or longer (true).
+    Length(bool),
+    /// The index one lower (false) or higher (true).
+    Index(bool),
+    /// The eye.
+    Show,
+    /// Save the value into the open vault.
+    Save,
+    /// The answer to "Record it as a child seed?".
+    Record(bool),
+    /// Start again on the same key.
+    Another,
+}
 
 impl core::convert::From<Press> for Own {
-    fn from(_press: Press) -> Own {
-        todo!()
+    fn from(press: Press) -> Own {
+        Own::Press(press)
     }
 }

@@ -502,7 +502,7 @@ pub struct State {
     #[lock(kept)]
     pub(crate) totp: faraday_totp::State,
     #[lock(kept)]
-    gpg: faraday_gpg::State,
+    pub(crate) gpg: faraday_gpg::State,
     /// The vaults open now, wiped at a lock.
     #[lock(kept)]
     pub(crate) open: Open,
@@ -616,6 +616,10 @@ impl vaults::Read for State {
         &self.open.unsealed
     }
 
+    fn key_files_used(&self) -> &[Text] {
+        self.unlock.key_files_used()
+    }
+
     fn nonces(&self) -> Nonces {
         self.nonces.clone()
     }
@@ -630,6 +634,7 @@ impl vaults::Read for State {
 pub enum Asker {
     Contents,
     Totp,
+    Gpg,
 }
 
 /// The gates the vault composite put to the device check (06 §7). The contents page and the

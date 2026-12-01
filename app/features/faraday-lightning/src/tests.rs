@@ -12,7 +12,7 @@ use faraday_testkit::test_seeds;
 use crate::present::invoice_rows;
 use crate::{
     InvoiceFlow, InvoiceOwn, InvoiceStep, LightningFlow, LightningOwn, LightningRefusal,
-    LightningStep, NodeSource, Page, Read, SHOW_GATE, State,
+    LightningStep, Msg, NodeSource, Page, Read, SHOW_GATE, State,
 };
 
 const VECTORS: &str = include_str!("../../../../tools/vectors/lightning-bolt11/invoice-test.json");
@@ -429,7 +429,7 @@ fn a_loaded_key_in_another_language_gives_no_core_lightning_node() {
 /// Owner: app
 #[test]
 fn leaving_or_cancelling_drops_the_node_and_the_words() {
-    with_key(TestView::device(), |cx, fp| {
+    with_key(TestView::device(), |cx, _| {
         for cancel in [false, true] {
             let mut state = State {
                 page: Page::Lightning,
@@ -449,37 +449,33 @@ fn leaving_or_cancelling_drops_the_node_and_the_words() {
                 ))),
                 cx,
             );
+            for c in ['a', 'b'] {
+                let _ = route::<LightningFlow>(
+                    &mut state.lightning,
+                    own(LightningOwn::Pass(faraday_pass_field::Msg::Key(
+                        Key::Char(c),
+                        By::Screen,
+                    ))),
+                    cx,
+                );
+            }
             assert!(!state.lightning.inner().words().is_empty());
-            let _ = route::<LightningFlow>(
-                &mut state.lightning,
-                own(LightningOwn::Pick(NodeSource::Key(fp))),
-                cx,
-            );
-            let _ = route::<LightningFlow>(
-                &mut state.lightning,
-                own(LightningOwn::Cleared(Gate::app(SHOW_GATE))),
-                cx,
-            );
-            assert!(state.lightning.inner().shown());
+            assert!(!state.lightning.inner().pass().is_empty());
             if cancel {
                 let _ = route::<LightningFlow>(&mut state.lightning, FlowMsg::Cancel, cx);
             } else {
                 let _ = <crate::Lightning as Feature>::notice(&mut state, &Notice::Left, cx);
             }
             let flow = state.lightning.inner();
+            assert!(flow.words().is_empty());
+            assert!(flow.pass().is_empty());
+            assert_eq!(state.holds(), faraday_kernel::Holds::NONE);
+            // Coming back by the tile opens the sources, with no node and nothing shown.
+            let _ = <crate::Lightning as Feature>::update(&mut state, Msg::Show(Page::Lightning), cx);
+            let flow = state.lightning.inner();
+            assert_eq!(flow.at(), LightningStep::Source);
             assert!(flow.node().is_none());
             assert!(!flow.shown());
-            assert!(flow.words().is_empty());
-            assert_eq!(state.holds(), faraday_kernel::Holds::NONE);
-            // Coming back and picking the key finds the node, and the key is not drawn
-            // until the device check clears it again.
-            let _ = route::<LightningFlow>(
-                &mut state.lightning,
-                own(LightningOwn::Pick(NodeSource::Key(fp))),
-                cx,
-            );
-            assert!(state.lightning.inner().node().is_some());
-            assert!(!state.lightning.inner().shown());
         }
     });
 }

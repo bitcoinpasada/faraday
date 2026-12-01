@@ -109,13 +109,8 @@ impl Feature for Keys {
                 Some(who) => scanned(state, who, text, cx),
                 None => Effects::none(),
             },
-            Msg::Left => {
-                state.asked.left();
-                when(built::CODEX_SHARES, || {
-                    <CodexShares as Feature>::notice(&mut state.codex_shares, &Notice::Left, cx)
-                        .lift(Msg::CodexShares, codex_shares_out)
-                })
-            }
+            // A page of the area was left: no ask waits, and each built child hears it (03 A13).
+            Msg::Left => Self::notice(state, &Notice::Left, cx),
             Msg::OpenConvert(key) => when(built::CONVERT, || {
                 // What an earlier visit held is dropped, then the key is chosen as a press on
                 // its row would choose it.
@@ -287,9 +282,23 @@ fn cleared(state: &mut State, who: Asker, gate: Gate, cx: &Ctx<'_>) -> Effects<M
             )
             .lift(Msg::Convert, convert_out)
         }),
-        Asker::AddKey | Asker::Krux | Asker::Bip85 | Asker::Vanity | Asker::SecureBoot => {
-            Effects::none()
-        }
+        Asker::Bip85 => when(built::BIP85, || {
+            route::<Bip85>(
+                &mut state.bip85,
+                FlowMsg::Own(faraday_bip85::Own::Cleared(gate)),
+                cx,
+            )
+            .lift(Msg::Bip85, bip85_out)
+        }),
+        Asker::Vanity => when(built::VANITY, || {
+            route::<Vanity>(
+                &mut state.vanity,
+                FlowMsg::Own(faraday_vanity::Own::Cleared(gate)),
+                cx,
+            )
+            .lift(Msg::Vanity, vanity_out)
+        }),
+        Asker::AddKey | Asker::Krux | Asker::SecureBoot => Effects::none(),
     }
 }
 
@@ -421,14 +430,16 @@ fn vanity_out(out: faraday_vanity::Out) -> Route<Msg, Out> {
     match out {
         V::Leave(ending) => Route::Up(Out::Leave(ending)),
         V::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Vanity, gate))),
+        V::AddKey => Route::Up(Out::Open(Page::Entry)),
     }
 }
 
-/// What the Secure Boot keys flow asks of the composite: its reveal goes up.
+/// What the Secure Boot keys feature asks of the composite. It is not yet routed: the composite
+/// does not show the sheet (`built::SECURE_BOOT`), so each ask is dropped until it does.
 fn secure_boot_out(out: faraday_secure_boot::Out) -> Route<Msg, Out> {
     match out {
-        faraday_secure_boot::Out::Reveal(gate) => {
-            Route::To(Msg::Asked(Ask::Reveal(Asker::SecureBoot, gate)))
-        }
+        faraday_secure_boot::Out::Made(..)
+        | faraday_secure_boot::Out::BackUp
+        | faraday_secure_boot::Out::SetTime => Route::Drop,
     }
 }

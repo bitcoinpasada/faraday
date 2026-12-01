@@ -130,6 +130,9 @@ pub enum Out {
     Edit(VaultId, Box<Edit>),
     /// Unlock the vault of this file: an item waits for it to be copied or moved into it.
     Unlock(FileId, faraday_text::Text),
+    /// A file of Files was chosen as this vault's key file: its name, for the vaults' list of key
+    /// files used (a stick's Delete files takes a hold for them).
+    KeyFileUsed(faraday_text::Text),
     /// Create a vault: an item waits for it to be copied or moved into it.
     Create,
     /// An edit of the key file of this open vault, for step `n`, for the vault composite to make

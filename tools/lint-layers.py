@@ -818,6 +818,9 @@ HAND_WRITTEN_AT_LOCK = {
         "state.rs:Held": "`holds` is `any()` over the codes held; `hide` and the lock call the type's own methods",
         "state.rs:Place": "holds nothing and the lock rebuilds it whole (`Place::default()`); its fields are plain data with no `AtLock` leaf",
     },
+    "faraday_vanity": {
+        "state.rs:Vanity": "`hide` takes the suffix of a find off the screen and keeps the find, and the lock rebuilds the state whole (its find's suffix wipes as it drops) but keeps the ask counter; no field type says either",
+    },
     "faraday_vault_contents": {
         "code_row.rs:Codes": "`holds` is `any()` over the codes; `hide` and the lock reset several fields differently",
         "copy.rs:Copying": "`holds` reads whether a hold is set; the lock rebuilds it whole",

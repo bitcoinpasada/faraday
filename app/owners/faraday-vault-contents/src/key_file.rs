@@ -323,10 +323,13 @@ pub(crate) fn pick(state: &mut State, file: FileId, name: Text, cx: &Ctx<'_>) ->
         return Effects::none();
     }
     state.key.more = None;
+    let used = name.clone();
     let ticket = state.key.begin(id, Stage::Read(file, name));
-    Effects::none().change(TakeFile(file), ticket, |ticket, got| {
-        Msg::KeyRead(ticket, got)
-    })
+    Effects::none()
+        .change(TakeFile(file), ticket, |ticket, got| {
+            Msg::KeyRead(ticket, got)
+        })
+        .out(Out::KeyFileUsed(used))
 }
 
 /// The chosen file's bytes: a refused one is named with nothing changed.

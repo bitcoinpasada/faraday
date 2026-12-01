@@ -31,6 +31,8 @@ pub enum Msg {
     /// A vault Unlock opened, to be kept.
     #[withheld]
     Opened(Box<faraday_vault_unlock::Opened>),
+    /// A file of Files was chosen as a key file by Create or an open vault's page: its name.
+    KeyFileUsed(Text),
     /// The key file Unlock used was taken out of Files.
     Removed,
     #[withheld]
@@ -74,7 +76,7 @@ impl From<Press> for Msg {
             Press::Contents(p) => Msg::Contents(p.into()),
             Press::Seal(p) => match p {},
             Press::Totp(p) => Msg::Totp(p.into()),
-            Press::Gpg(p) => match p {},
+            Press::Gpg(p) => Msg::Gpg(p.into()),
         }
     }
 }

@@ -290,6 +290,33 @@ impl Store {
         Ok(id)
     }
 
+    /// Costs what `Keys::keep_taken` costs. The check a flow's store gave up, kept as Add a key
+    /// loads typed words (and, for a codex32 set finished with an open vault's strings, as
+    /// `main`'s `check_keep_codex32` did), under a handle. Refused, the check comes back.
+    pub(crate) fn keep_check(
+        &mut self,
+        c: &Compute,
+        taken: faraday_keys::TakenCheck,
+        vaults: &faraday_keys::vault::OpenVaults,
+    ) -> Result<KeyId, faraday_kernel::session::NotKept> {
+        use faraday_kernel::session::NotKept;
+        let fp = self
+            .keys
+            .keep_taken(c, taken, "", vaults)
+            .map_err(|(why, check)| NotKept { why, check })?;
+        let Some(record) = self.keys.find(fp).map(|info| info.id) else {
+            return Err(NotKept {
+                why: Refusal::Words(Text::new()),
+                check: None,
+            });
+        };
+        let id = KeyId::minted(self.next);
+        self.next = self.next.saturating_add(1);
+        self.slots.push(Slot { id, record });
+        self.sync();
+        Ok(id)
+    }
+
     /// Costs what `Keys::adopt_loaded_derived` costs. The keys a vault's load job worked out
     /// (`AddLoaded`), each under a handle: the handles of those that joined, and why the others
     /// were left out. A load worked out on another network than the session's adds none and says

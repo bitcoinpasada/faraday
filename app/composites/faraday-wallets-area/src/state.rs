@@ -17,7 +17,7 @@ pub(crate) mod built {
     pub(crate) const RESTORE: bool = true;
     pub(crate) const SEEDS: bool = true;
     pub(crate) const PUBLIC_FILES: bool = false;
-    pub(crate) const CORE_IMPORT: bool = false;
+    pub(crate) const CORE_IMPORT: bool = true;
     pub(crate) const ADDRESSES: bool = false;
     pub(crate) const SILENT: bool = true;
     pub(crate) const BACKUP: bool = true;

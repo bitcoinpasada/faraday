@@ -391,7 +391,8 @@ fn a_secret_file_is_not_drawn_and_not_read() {
     assert_eq!(rows, 1);
     let pick = Own::Pick(Which::File, FileId::minted(100));
     assert!(matches!(f.refuses(&pick, &cx.view), Some(Refusal::Secret)));
-    assert!(!f.waiting.live());
+    let plain = Own::Pick(Which::File, FileId::minted(101));
+    assert!(f.refuses(&plain, &cx.view).is_none());
 }
 
 /// Invariant: An answer to an ask made before a Back, a Left or Another is dropped even when a later ask has been given the same number as a count that starts again.

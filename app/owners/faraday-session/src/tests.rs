@@ -3744,6 +3744,325 @@ fn a_checked_seed_is_kept_by_add_key_with_its_seed() {
     );
 }
 
+/// A vault open with the codex32 strings `strings` kept for the key of fingerprint `of`.
+fn vault_of_strings(of: [u8; 4], strings: &[&str]) -> faraday_keys::vault::OpenVaults {
+    vault_of_strings_marked(of, strings, false)
+}
+
+/// `vault_of_strings`, each string's record marked made online where `online` is set.
+fn vault_of_strings_marked(
+    of: [u8; 4],
+    strings: &[&str],
+    online: bool,
+) -> faraday_keys::vault::OpenVaults {
+    use faraday_crypto::Zeroizing;
+    use faraday_keys::job::StretchJob;
+    use faraday_keys::vault::{OpenVaults, SEAL_RANDOM_LEN};
+    use faraday_vault::records::{field, kind};
+    use faraday_vault::{Cost, Record};
+    let c = faraday_app_test::test_compute();
+    let made = StretchJob::make(
+        [7; 16],
+        faraday_text::Text::of("t"),
+        Cost {
+            memory_kib: 64 * 1024,
+            passes: 3,
+            lanes: faraday_vault::file::LANES,
+        },
+        SecretText::of("abc"),
+        Zeroizing::new([9; SEAL_RANDOM_LEN]),
+        None,
+    )
+    .run(c)
+    .into_made()
+    .unwrap_or_default();
+    let mut store = OpenVaults::default();
+    let Ok((vault, _)) = store.adopt(StretchJob::open(made, SecretText::of("abc")).run(c)) else {
+        panic!("the vault file opens")
+    };
+    for s in strings {
+        let mut record = Record::new(kind::CODEX32_SHARE)
+            .with(field::CODEX32_STRING, s.as_bytes())
+            .with(field::CODEX32_KEY, &of);
+        if online {
+            faraday_vault::records::mark_made_online(&mut record);
+        }
+        store.insert(vault, record);
+    }
+    store
+}
+
+/// The open vaults a test gives the session.
+struct Vaults(faraday_keys::vault::OpenVaults);
+
+impl faraday_kernel::vaults::Read for Vaults {
+    fn open(&self) -> &faraday_keys::vault::OpenVaults {
+        &self.0
+    }
+    fn current(&self) -> Option<faraday_keys::vault::VaultId> {
+        None
+    }
+    fn edits(&self) -> faraday_kernel::Edits {
+        faraday_kernel::Edits::NONE
+    }
+}
+
+/// What a keep answered: the key, or the refusal and whether the check came back.
+fn kept(fx: &seen_type::Seen) -> Result<KeyId, (Refusal, bool)> {
+    match fx.dones.as_slice() {
+        [(_, Done::Session(session::Done::KeepCheck(Ok(key))))] => Ok(*key),
+        [(_, Done::Session(session::Done::KeepCheck(Err(no))))] => {
+            let session::NotKept { why, check } = no;
+            Err((why.clone(), check.is_some()))
+        }
+        _ => panic!("the keep was not answered"),
+    }
+}
+
+fn keep_check(
+    state: &mut State,
+    cx: &Ctx<'_>,
+    n: u32,
+    from: &mut faraday_keys::Keys,
+) -> seen_type::Seen {
+    let taken = from.check_take().expect("the check holds a key");
+    give(state, cx, n, Change::KeepCheck(session::KeepCheck(taken)))
+}
+
+/// Invariant: Keep this key for a check of words, of words with a passphrase or of a master seed loads the key checked, as Add a key loads it, and the flow's store gives it up and holds no check after.
+/// Regression: Keep loaded the words without the passphrase, left the check's copy in the flow's store, or loaded another key.
+/// Owner: app
+#[test]
+fn a_kept_check_joins_the_session_and_leaves_the_flows_store_empty() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let net = state.store.keys().network();
+    for n in 1..=3u32 {
+        let mut flow = faraday_keys::Keys::on(net);
+        let read = match n {
+            1 => flow.check_read(cx.compute, WORDS, ""),
+            2 => flow.check_read(cx.compute, WORDS, "TREZOR"),
+            _ => flow.check_read_seed(cx.compute, &[7u8; 32]),
+        };
+        let facts = read.map_err(|_| ()).expect("the check reads");
+        let fx = keep_check(&mut state, &cx, n, &mut flow);
+        let key = kept(&fx).map_err(|(e, _)| e).expect("kept");
+        assert_eq!(
+            state.store.view(key).map(|k| k.fingerprint),
+            Some(facts.fingerprint)
+        );
+        assert!(flow.check_facts().is_none(), "the check flow reads empty");
+        assert!(flow.check_take().is_none());
+        assert!(fx.outs.iter().any(|o| matches!(
+            o,
+            faraday_kernel::Top::Shared(Changed::Session(session::Changed::KeyCame(k))) if *k == key
+        )));
+    }
+    assert_eq!(state.store.keys().len(), 3);
+}
+
+/// Invariant: A key that is already loaded, and any key while a stick is attached, are refused as Add a key refuses them, and the check comes back whole for the flow to hold again.
+/// Regression: Keep loaded a key twice, loaded past a stick, or lost the check on a refusal so Back found nothing.
+/// Owner: app
+#[test]
+fn a_kept_check_is_refused_as_add_a_key_refuses_and_comes_back() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let net = state.store.keys().network();
+    let _ = add_words(&mut state, &cx, 1);
+    let mut flow = faraday_keys::Keys::on(net);
+    assert!(flow.check_read(cx.compute, WORDS, "").is_ok());
+    let fx = keep_check(&mut state, &cx, 2, &mut flow);
+    assert!(matches!(kept(&fx), Err((Refusal::Duplicate(_), true))));
+    assert_eq!(state.store.keys().len(), 1);
+    state.store.set_stick(Some("stick"));
+    let _ = state.store.remove_all();
+    assert!(flow.check_read(cx.compute, WORDS, "").is_ok());
+    let fx = keep_check(&mut state, &cx, 3, &mut flow);
+    assert!(matches!(kept(&fx), Err((Refusal::StickAttached(_), true))));
+    assert!(state.store.keys().is_empty());
+}
+
+/// A codex32 set of `seed`, split 2 of 3: its strings.
+fn codex_set(seed: &[u8], random: u8) -> Vec<String> {
+    let c = faraday_app_test::test_compute();
+    let mut owner = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet);
+    owner.add_seed(c, seed, "").expect("a key");
+    let need = faraday_bip::codex32::symbols_for(seed.len());
+    let mut bytes = vec![random; need + 4];
+    bytes[need..].fill(7);
+    owner
+        .codex32_shares(0, 2, 3, &bytes, faraday_keys::Reveal::PaperForm)
+        .expect("shares")
+        .iter()
+        .map(|s| s.as_str().to_string())
+        .collect()
+}
+
+fn codex_facts(strings: &[String]) -> faraday_vault::codex32::SetFacts {
+    let typed: Vec<_> = strings
+        .iter()
+        .map(|s| faraday_bip::codex32::Codex32::parse(s).expect("parses"))
+        .collect();
+    faraday_vault::codex32::SetFacts {
+        threshold: typed[0].threshold(),
+        identifier: typed[0].identifier(),
+        length: u8::try_from(strings[0].len()).unwrap_or(0),
+        unknown: 0,
+        strings: typed
+            .iter()
+            .map(|s| (s.share_index(), faraday_vault::codex32::State::Made))
+            .collect(),
+    }
+}
+
+/// Invariant: Keep this key for a check read from a codex32 set keeps the set's facts and the strings typed with the key, as Add a key keeps them.
+/// Regression: Keep loaded the seed alone, so Check and Back up found no set for the key.
+/// Owner: app
+#[test]
+fn a_kept_check_of_a_codex32_set_keeps_its_strings() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let seed: Vec<u8> = (1..=16).collect();
+    let set = codex_set(&seed, 1);
+    let mut flow = faraday_keys::Keys::on(state.store.keys().network());
+    assert!(flow.check_read_seed(cx.compute, &seed).is_ok());
+    let refs: Vec<&str> = set[..2].iter().map(String::as_str).collect();
+    flow.check_set_codex32(codex_facts(&set[..2]), &refs);
+    let fx = keep_check(&mut state, &cx, 1, &mut flow);
+    let key = kept(&fx).map_err(|(e, _)| e).expect("kept");
+    assert!(flow.check_facts().is_none());
+    let info = state.keys().into_iter().next().expect("one key");
+    assert_eq!(
+        Some(info.fingerprint),
+        state.store.view(key).map(|k| k.fingerprint)
+    );
+    assert_eq!(info.codex32.as_ref().map(|c| c.strings.len()), Some(2));
+}
+
+/// Invariant: A check whose typed codex32 strings, with the open vaults', make a seed other than the key checked is refused with nothing loaded, and the check comes back.
+/// Regression: Keep loaded the key the strings make, or the key checked, though the two differ.
+/// Owner: app
+#[test]
+fn a_kept_check_whose_set_makes_another_seed_is_refused() {
+    let seed: Vec<u8> = (1..=16).collect();
+    let other: Vec<u8> = (21..=36).collect();
+    let set = codex_set(&other, 1);
+    let c = faraday_app_test::test_compute();
+    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet);
+    keys.add_seed(c, &other, "").expect("a key");
+    let of = keys.info(0).expect("info").fingerprint.0;
+    let view = TestView::device().with_vaults(Box::new(Vaults(vault_of_strings(of, &[&set[1]]))));
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let mut flow = faraday_keys::Keys::on(state.store.keys().network());
+    assert!(flow.check_read_seed(cx.compute, &seed).is_ok());
+    flow.check_set_codex32(codex_facts(&set[..1]), &[set[0].as_str()]);
+    let fx = keep_check(&mut state, &cx, 1, &mut flow);
+    match kept(&fx) {
+        Err((Refusal::Words(t), true)) => {
+            assert_eq!(t.as_str(), faraday_strings::EN.c32_vault_other_seed);
+        }
+        _ => panic!("the keep was not refused as another seed"),
+    }
+    assert!(state.store.keys().is_empty());
+}
+
+/// Invariant: Keep this key for a codex32 set finished with an open vault's strings loads the key with the made-online mark, the typed and the vault's strings kept and Placed, and every other fact as Add a key loads it for the same strings.
+/// Regression: Keep loaded such a set through the words path, so the key lost the made-online mark and the vault's strings, and Check and Back up saw a set of typed strings alone.
+/// Owner: app
+#[test]
+fn a_kept_check_of_a_set_finished_with_a_vaults_strings_keeps_what_add_a_key_keeps() {
+    let seed: Vec<u8> = (1..=16).collect();
+    let set = codex_set(&seed, 1);
+    let of = fingerprint_of_seed(&seed).0;
+    let view = TestView::device().with_vaults(Box::new(Vaults(vault_of_strings_marked(
+        of,
+        &[&set[1]],
+        true,
+    ))));
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let mut flow = faraday_keys::Keys::on(state.store.keys().network());
+    assert!(flow.check_read_seed(cx.compute, &seed).is_ok());
+    flow.check_set_codex32(codex_facts(&set[..1]), &[set[0].as_str()]);
+    let fx = keep_check(&mut state, &cx, 1, &mut flow);
+    let key = kept(&fx).map_err(|(e, _)| e).expect("kept");
+    let fp = state.store.view(key).expect("loaded").fingerprint;
+    assert_eq!(fp, fingerprint_of_seed(&seed));
+    assert!(state.store.keys().made_online(fp), "marked made online");
+    let info = state.keys().into_iter().next().expect("one key");
+    let strings = &info.codex32.as_ref().expect("the set's facts").strings;
+    assert_eq!(strings.len(), 2);
+    assert!(
+        strings
+            .iter()
+            .any(|(_, s)| *s == faraday_vault::codex32::State::Placed),
+        "the vault's string is placed"
+    );
+    for s in &set[..2] {
+        assert_eq!(
+            state
+                .store
+                .keys()
+                .codex32_reads_as(0, s.as_bytes()[8], s.as_bytes()),
+            Some(true),
+            "the typed string and the vault's are kept"
+        );
+    }
+
+    let mut added = started(&view);
+    let done = add_shares(&mut added, &cx, 1, &[set[0].as_str()]);
+    assert!(matches!(done, session::Done::AddKey(Ok(_))));
+    assert!(added.store.keys().made_online(fp));
+    let other = added.keys().into_iter().next().expect("one key");
+    assert_eq!(info.codex32, other.codex32);
+}
+
+/// Invariant: A keep that arrives once a move is answered is refused as Moving, loads no key, and the check is dropped, since the lock that follows the move wipes all.
+/// Regression: Keep loaded a key into a session that had answered a move, past the lock that was to wipe it.
+/// Owner: app
+#[test]
+fn a_keep_while_the_session_is_moving_is_refused_and_loads_nothing() {
+    use faraday_bip::keys::Network;
+    use session::Followed;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let mut flow = faraday_keys::Keys::on(state.store.keys().network());
+    assert!(flow.check_read(cx.compute, WORDS, "").is_ok());
+    let moves = follow(&mut state, &cx, 1, Network::Testnet);
+    assert_eq!(follow_answer(&moves), Ok(Followed::Moves(Network::Testnet)));
+    let fx = keep_check(&mut state, &cx, 2, &mut flow);
+    assert!(matches!(kept(&fx), Err((Refusal::Moving, false))));
+    assert!(state.store.keys().is_empty());
+    assert!(
+        flow.check_facts().is_none(),
+        "the flow's check was moved out"
+    );
+}
+
+/// Invariant: The key a check kept is a loaded key: a lock wipes it as any other.
+/// Regression: The kept key survives a lock because the check path left it outside the store's wipe.
+/// Owner: app
+#[test]
+fn a_kept_check_wipes_at_lock_as_any_key() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let mut flow = faraday_keys::Keys::on(state.store.keys().network());
+    assert!(flow.check_read(cx.compute, WORDS, "").is_ok());
+    let fx = keep_check(&mut state, &cx, 1, &mut flow);
+    let key = kept(&fx).map_err(|(e, _)| e).expect("kept");
+    assert_eq!(state.keys().len(), 1);
+    state.at_lock();
+    assert!(state.keys().is_empty());
+    assert!(state.key(key).is_none());
+}
+
 mod compare {
     use super::*;
     use faraday_app_test::work;

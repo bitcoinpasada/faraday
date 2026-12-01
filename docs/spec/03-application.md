@@ -862,6 +862,7 @@ pub mod settings {
         pub rotation: port::Orientation,  // where the display offers it (port::Display)
         pub seal_amounts: bool,           // Remembered: amounts kept with a seal
         pub nonce_history: bool,          // Remembered: the nonce check's history
+        pub version: &'static str,        // not a choice: the running Faraday's version, set by the owner from its source
     }
     impl Settings { pub fn edits(&self) -> Edits; }
     /// The kernel's own appearance values; the runtime maps them to the kit's `Theme` and
@@ -1084,7 +1085,7 @@ pub enum MessageRefusal {
 }
 ```
 
-**Built:** Keep this key (Check a seed) is `AddKey` with the words and the passphrase the check was read from, or `KeyInput::Seed` for a key with no words (SLIP-39, a scanned seed; a codex32 check is kept with `KeyInput::Shares`, the strings it was read from, which keeps the set's facts and strings as `main` did): it loads as Add a key loads and is refused as Add a key refuses (a stick attached, not a sample in the demo, already held as `Duplicate`, a session that is moving). The kernel and the owner add no change for it. **Open:** Keep for a codex32 set finished with an open vault's strings (`main`'s `check_keep_codex32` refused when the seed the strings make was not the key checked, which `AddKey` with `KeyInput::Shares` does not hold to), and the flow handing the words over, since it clears them once read and its own store alone holds the key; both are the Check a seed feature's and the owner's call.
+**Built:** Keep this key (Check a seed) is `KeepCheck`: the check the flow's store gave up (`Keys::check_take`, one opaque `TakenCheck` moved, never copied; the flow's store holds no check after) is moved in and loaded as `check_keep` did (`Keys::keep_taken`: `add_words_with` / `add_seed`, a codex32 set's facts and strings kept, and for a set finished with an open vault's strings `check_keep_codex32`'s refusal of a set whose seed is not the key checked). It is refused as Add a key refuses (a stick attached, not a sample in the demo, already held as `Duplicate`, a session that is moving) and the check comes back in `NotKept` for the flow to hold again, except for a session that is moving (or a change that faults), where the check is dropped and wiped, since the lock that follows wipes everything; `Done::KeepCheck` carries the handle, `KeyCame` goes out. `AddKey` with the words stays for a flow that holds them itself. **Open:** the Check a seed feature's own Keep press, which takes the check and sends this change.
 
 **Decision: the MuSig2 round a spend keeps is the domain's `faraday_psbt::MusigSession`,
 moved into `Sign` and back in `Signed`.** Reason: it is the type that already holds the secret

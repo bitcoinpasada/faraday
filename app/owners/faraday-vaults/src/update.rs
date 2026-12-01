@@ -1,3 +1,4 @@
+use faraday_gpg::Gpg;
 use faraday_kernel::vaults::{self, Change};
 use faraday_kernel::{AnyChange, ChangeId, Done, Owner};
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, Route, View, route};
@@ -10,7 +11,7 @@ use faraday_vault_unlock::VaultUnlock;
 
 use crate::state::{Asker, OpenVault, Reader};
 use crate::summaries::{Summary, hex_id};
-use crate::{history, labels, signed, ticks};
+use crate::{gpg, history, labels, signed, ticks};
 
 use crate::{Msg, Out, State, Vaults};
 
@@ -79,6 +80,8 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Msg::Key(key) => {
                 let to = if state.unlock.picked().is_some() {
                     Msg::Unlock(faraday_vault_unlock::Msg::Key(key))
+                } else if state.gpg.is_restoring() {
+                    Msg::Gpg(faraday_gpg::Msg::Key(key))
                 } else if state.totp.is_up() {
                     Msg::Totp(faraday_totp::Msg::Key(key))
                 } else if state.contents.is_up() {
@@ -100,6 +103,9 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 ),
                 Some((Asker::Totp, inner)) => {
                     Vaults::update(state, Msg::Totp(faraday_totp::Msg::Cleared(inner)), cx)
+                }
+                Some((Asker::Gpg, inner)) => {
+                    Vaults::update(state, Msg::Gpg(faraday_gpg::Msg::Cleared(inner)), cx)
                 }
                 None => Effects::none(),
             },
@@ -167,6 +173,10 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             }
             Msg::Opened(opened) => kept(state, *opened, cx),
             Msg::Removed => Effects::none(),
+            Msg::KeyFileUsed(name) => {
+                state.unlock.note_key_file(name);
+                Effects::none()
+            }
             // The seal works on the store, which only this composite holds `&mut`.
             Msg::Seal(m) => {
                 let fx = faraday_vault_seal::drive(&mut state.seal, &mut state.open.store, m, cx);
@@ -181,8 +191,16 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                     .and(history::told(state, before))
                     .and(told_closed(state, gone, closed))
             }
-            // GPG keys are another ticket's.
-            Msg::Gpg(_) => Effects::none(),
+            Msg::Gpg(m) => {
+                let reader = Reader {
+                    open: &state.open,
+                    current: state.contents.current(),
+                    nonces: &state.nonces,
+                    amounts: &state.amounts,
+                };
+                let cx = reading(cx, &reader);
+                route::<Gpg>(&mut state.gpg, m, &cx).lift(Msg::Gpg, gpg_out)
+            }
         }
     }
 }
@@ -240,12 +258,14 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
         let contents = VaultContents::notice(&mut state.contents, notice, &reading)
             .lift(Msg::Contents, contents_out);
         let codes = Totp::notice(&mut state.totp, notice, &reading).lift(Msg::Totp, totp_out);
+        let keys = Gpg::notice(&mut state.gpg, notice, &reading).lift(Msg::Gpg, gpg_out);
         setting
             .and(closed)
             .and(list)
             .and(unlock)
             .and(contents)
             .and(codes)
+            .and(keys)
     }
 }
 
@@ -583,6 +603,18 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             }
             fx
         }
+        // A GPG key's record edited in an open vault (03 §7), as `main` edited it.
+        AnyChange::Vaults(Change::GpgEdit(edit)) => {
+            let (answer, wrote) = gpg::edit(state, &edit, cx.compute);
+            let mut fx = Effects::none().done(id, Done::Vaults(vaults::Done::GpgEdit(answer)));
+            if wrote {
+                state.open.edited(edit.vault);
+                fx = fx.out(Out::Shared(faraday_kernel::shared::Changed::Vaults(
+                    vaults::Changed::Edited(edit.vault),
+                )));
+            }
+            fx
+        }
         // A register sheet's ticks kept in every vault holding the wallet (03 §7), answered
         // without a word to the person, as `main` did.
         AnyChange::Vaults(Change::KeepTicks(keep)) => {
@@ -811,6 +843,7 @@ pub(crate) fn list_out(out: faraday_vault_list::Out) -> Route<Msg, Out> {
         faraday_vault_list::Out::Made(made) => Route::To(Msg::Made(made)),
         faraday_vault_list::Out::Open(file, name) => Route::To(Msg::OpenFile(file, name)),
         // The wait of an item for a vault made ends with Create.
+        faraday_vault_list::Out::KeyFileUsed(name) => Route::To(Msg::KeyFileUsed(name)),
         faraday_vault_list::Out::Left => Route::To(ended()),
     }
 }
@@ -1015,6 +1048,7 @@ fn contents_out(out: faraday_vault_contents::Out) -> Route<Msg, Out> {
         }
         faraday_vault_contents::Out::KeyPending(id, file) => Route::To(Msg::KeyPending(id, file)),
         // A copy or a move waits for a vault: its unlock, or a vault made for it.
+        faraday_vault_contents::Out::KeyFileUsed(name) => Route::To(Msg::KeyFileUsed(name)),
         faraday_vault_contents::Out::Unlock(file, name) => Route::To(Msg::OpenFile(file, name)),
         faraday_vault_contents::Out::Create => Route::To(Msg::List(
             faraday_vault_list::Msg::Press(faraday_vault_list::Press::Create),
@@ -1042,6 +1076,21 @@ fn totp_out(out: faraday_totp::Out) -> Route<Msg, Out> {
         faraday_totp::Out::SetTime => Route::Up(Out::SetTime),
         // The device check is asked with the composite's own gate; no answer, no code.
         faraday_totp::Out::Reveal(gate) => Route::To(Msg::Asked(Asker::Totp, gate)),
+    }
+}
+
+/// What the GPG keys page tells its parent: the device check is asked with the composite's own
+/// gate; Set the time goes up to the root; a key restored is kept in the vault shown.
+fn gpg_out(out: faraday_gpg::Out) -> Route<Msg, Out> {
+    match out {
+        faraday_gpg::Out::Reveal(gate) => Route::To(Msg::Asked(Asker::Gpg, gate)),
+        faraday_gpg::Out::SetTime => Route::Up(Out::SetTime),
+        // The signing page, the camera's holder and the plan's vaults a restored key is kept in
+        // (the backup flow's) are not built under the vault composite: nothing is signed, no scan
+        // is opened and no key is kept from here yet.
+        faraday_gpg::Out::Sign(..) | faraday_gpg::Out::Scan(_) | faraday_gpg::Out::Restored(_) => {
+            Route::Drop
+        }
     }
 }
 

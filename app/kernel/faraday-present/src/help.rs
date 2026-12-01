@@ -26,8 +26,25 @@ pub fn line<'s>(l: &'s Line) -> Shown<'s> {
 }
 
 /// The busy line of a feature's job kind, none when no such job runs or it is quiet.
-pub fn busy<'s>(_running: &[Running], _kind: JobKind, _show: &Show<'s>) -> Option<BusyModel<'s>> {
-    todo!()
+///
+/// The line is the job kind's own working line (`main`'s); a kind with none shows no line. The
+/// bar fills by the share done where the job counts, else it moves; the moving phase needs the
+/// frame clock, which `Show` does not carry, so it is left to the template.
+pub fn busy<'s>(running: &[Running], kind: JobKind, show: &Show<'s>) -> Option<BusyModel<'s>> {
+    let job = running.iter().find(|job| job.kind == kind)?;
+    let s = show.strings();
+    let line = match kind.0 {
+        "session.sign" => s.working_signing,
+        "vault-unlock.stretch" => s.working_vault_open,
+        "vault-make" => s.working_vault_make,
+        _ => return None,
+    };
+    let done = (job.of > 0).then(|| (job.done.min(job.of) as f32) / (job.of as f32));
+    Some(BusyModel {
+        line: Shown::plain(line),
+        done,
+        phase: None,
+    })
 }
 
 /// The passphrase part's read view mapped to the kit's model; the text only while the eye is

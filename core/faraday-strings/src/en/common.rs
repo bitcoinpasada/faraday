@@ -1196,6 +1196,8 @@ macro_rules! words_common {
     secureboot_not_an_image: "This file is not an EFI image",
     /// Line in `images_panel` and toast in `sb_sign`: a genuine release older than the Faraday running (F134). `{}`: the release's version, then this Faraday's.
     secureboot_older_release: "Release {} is older than this Faraday ({}); sign a release at least as new",
+    /// Line in the Sign page and toast at the hold: this build has no release version yet, so no boot program is signed.
+    secureboot_no_running_version: "This Faraday has no release version yet; no boot program is signed",
     // ----- set_time (faraday-core/src/set_time.rs) -----
     /// Text in `now_local_text`.
     set_time_not_known: "Not known",

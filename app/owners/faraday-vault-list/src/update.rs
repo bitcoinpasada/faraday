@@ -157,6 +157,7 @@ fn press_on(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
                 .form
                 .as_ref()
                 .is_some_and(|f| matches!(f.key, KeyChoice::File(chosen, _) if chosen == file));
+            let used = (!same).then(|| name.clone());
             set_key(
                 state,
                 if same {
@@ -165,6 +166,9 @@ fn press_on(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
                     KeyChoice::File(file, name)
                 },
             );
+            if let Some(name) = used {
+                return Effects::none().out(Out::KeyFileUsed(name));
+            }
         }
         Press::KeyNone => set_key(state, KeyChoice::None),
         Press::Dice(i) => {

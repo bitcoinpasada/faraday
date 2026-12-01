@@ -580,3 +580,85 @@ fn opening_convert_on_a_key_stands_on_to_with_the_key_chosen() {
     assert!(matches!(outs.as_slice(), [Out::Open(Page::Convert)]));
     assert!(faraday_kernel::StepFlow::at(state.convert.inner()) == faraday_convert::Step::To);
 }
+
+/// Invariant: A message for Child keys reaches it and changes what it holds, a value derived under the device check's answer is held, and a lock wipes it.
+/// Regression: The keys area leaves Child keys marked as not built, so a key picked is dropped and a derived value survives a lock.
+/// Owner: app
+#[test]
+fn a_message_reaches_child_keys_and_a_lock_wipes_it() {
+    use faraday_bip85::{Own as BipOwn, Press as BipPress};
+    let view = TestView::device().with_key(faraday_testkit::test_seeds()[0]);
+    let cx = view.ctx();
+    let fp = cx.view.session.keys().first().map(|k| k.fingerprint.0);
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    let own = |p| Msg::Bip85(FlowMsg::Own(BipOwn::Press(p)));
+    let _ = Keys::update(&mut state, own(BipPress::Pick(fp.unwrap_or_default())), &cx);
+    assert_eq!(state.bip85.inner().key(), fp);
+    for _ in 0..3 {
+        let _ = Keys::update(&mut state, Msg::Bip85(FlowMsg::Forward), &cx);
+    }
+    let mut waiting = vec![own(BipPress::Show)];
+    let mut gate = None;
+    while let Some(msg) = waiting.pop() {
+        let fx = seen(Keys::update(&mut state, msg, &cx));
+        for m in fx.thens {
+            if let Msg::Asked(Ask::Reveal(_, g)) = &m {
+                gate = Some(*g);
+            }
+            waiting.push(m);
+        }
+    }
+    let _ = Keys::update(&mut state, Msg::Cleared(gate.expect("the eye asks")), &cx);
+    assert!(state.bip85.inner().shown());
+    assert!(state.holds().typed);
+    state.at_lock();
+    assert!(!state.bip85.inner().shown());
+}
+
+/// Invariant: A message to Vanity reaches it through the keys area and changes what it holds, and a lock wipes the passphrase suffix of a find.
+/// Regression: The keys area left Vanity's line at `false`, so presses did nothing and a find's passphrase survived a lock.
+/// Owner: app
+#[test]
+fn a_message_reaches_vanity_and_a_lock_wipes_it() {
+    use faraday_kernel::FactsChanged;
+    use faraday_vanity::{FieldMsg, Own as VOwn, Press as VPress};
+    let view = TestView::device().with_key(faraday_testkit::test_seeds()[0]);
+    let cx = view.ctx();
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    let vanity = |own| Msg::Vanity(FlowMsg::Own(own));
+    let _ = Keys::update(&mut state, vanity(VOwn::Press(VPress::Dial(0))), &cx);
+    let _ = Keys::update(&mut state, vanity(VOwn::Press(VPress::Script(2))), &cx);
+    let key = |k| vanity(VOwn::Field(FieldMsg::Key(k)));
+    let _ = Keys::update(&mut state, key(Key::Char('q')), &cx);
+    let _ = Keys::update(&mut state, key(Key::Enter), &cx);
+    assert!(state.vanity.inner().searching());
+    for _ in 0..4000 {
+        if !state.vanity.inner().searching() {
+            break;
+        }
+        let _ = Keys::notice(&mut state, &Notice::Facts(FactsChanged::Time), &cx);
+    }
+    assert!(state.vanity.inner().suffix_held());
+    assert!(state.holds().typed);
+    state.at_lock();
+    assert!(!state.vanity.inner().suffix_held());
+    assert!(!state.holds().any());
+}
+
+/// Invariant: A key's words typed on Add a key are gone when the person leaves a page of the keys area.
+/// Regression: The area's `Msg::Left` told only the worksheet, so Add a key kept the typed words after a page was left and the next page's person read them.
+/// Owner: app
+#[test]
+fn leaving_a_page_clears_what_was_typed_on_add_a_key() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    let _ = Keys::update(
+        &mut state,
+        Msg::AddKey(faraday_add_key::Msg::Key(Key::Char('a'))),
+        &cx,
+    );
+    assert!(state.add_key.typed());
+    let _ = Keys::update(&mut state, Msg::Left, &cx);
+    assert!(!state.add_key.typed());
+}

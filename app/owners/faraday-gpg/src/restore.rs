@@ -1,0 +1,181 @@
+//! A key restored from its paperkey and its public key (`docs/GPG-PAPERKEY.md` §4, §6): the
+//! lines being typed back against the certificate. Each line lives in `faraday-keys`' restore
+//! set from the moment it is checked; the line being typed is transient input, wiped when it is
+//! handed in and at a lock.
+
+use faraday_keys::gpg::{Restore, Restored};
+use faraday_pgp::{Certificate, fingerprint_text};
+use faraday_port::Text;
+
+use crate::fault::Fault;
+
+/// The bytes a line holds at paperkey's default width.
+const LINE_BYTES: usize = 22;
+
+/// The hex digits after a line's colon, or in all of it without one.
+fn digits(typed: &str) -> usize {
+    let rest = typed.split_once(':').map_or(typed, |(_, r)| r);
+    rest.chars().filter(char::is_ascii_hexdigit).count()
+}
+
+/// One restore under way. Never `Clone`, never printed: the lines are secret.
+pub(crate) struct Live {
+    /// The key it restores.
+    pub(crate) fingerprint: [u8; 20],
+    /// The key's first user ID.
+    pub(crate) user_id: Text,
+    set: Restore,
+    /// The line being typed.
+    pub(crate) typed: Text,
+    /// Why the line typed was not taken.
+    pub(crate) error: Option<Fault>,
+    /// Why the key was not restored.
+    pub(crate) refused: Option<Fault>,
+    /// The fingerprint line 1 names, in groups of four, once it is checked: public.
+    pub(crate) named: Option<Text>,
+    /// The camera was asked for this restore's paperkey code and has not answered. Part of the
+    /// restore, so that it ends with it: Left, a new restore and a lock drop the ask.
+    pub(crate) scanning: bool,
+}
+
+impl Live {
+    /// Costs a SHA-1 of each key. The restore of the key `file` is the public key of, none typed.
+    pub(crate) fn new(file: &[u8]) -> Result<Live, Fault> {
+        let cert = Certificate::read(file).map_err(|r| Fault::of(&r))?;
+        Ok(Live {
+            fingerprint: cert.fingerprint(),
+            user_id: cert
+                .user_ids()
+                .first()
+                .map(Text::duplicate)
+                .unwrap_or_default(),
+            set: Restore::new(cert),
+            typed: Text::new(),
+            error: None,
+            refused: None,
+            named: None,
+            scanning: false,
+        })
+    }
+
+    pub(crate) fn next(&self) -> u32 {
+        self.set.next()
+    }
+
+    pub(crate) fn checked(&self) -> usize {
+        self.set.checked()
+    }
+
+    pub(crate) fn lines(&self) -> Option<usize> {
+        self.set.lines()
+    }
+
+    pub(crate) fn complete(&self) -> bool {
+        self.set.complete()
+    }
+
+    fn sync_named(&mut self) {
+        self.named = self.set.fingerprints().first().map(fingerprint_text);
+    }
+
+    /// The bytes this line holds when it is whole: 22, fewer for the last data line, none for
+    /// the CRC line, once the lengths say.
+    fn expected(&self) -> usize {
+        self.set.left().map_or(LINE_BYTES, |l| l.min(LINE_BYTES))
+    }
+
+    /// A character typed: a hex digit, a space or the one colon goes into the line; any other is
+    /// refused and the line kept. A line whole and right ends by itself.
+    pub(crate) fn push(&mut self, c: char) {
+        if self.set.complete() {
+            return;
+        }
+        if !(c.is_ascii_hexdigit() || c == ' ' || c == ':')
+            || (c == ':' && self.typed.contains(':'))
+        {
+            self.error = Some(Fault::Chars);
+            return;
+        }
+        self.typed.push(c.to_ascii_uppercase());
+        self.error = None;
+        if c.is_ascii_hexdigit() && digits(&self.typed) == 2 * self.expected() + 6 {
+            self.hand_in(true);
+        }
+    }
+
+    /// Backspace: the last character of the line goes; a checked line is not reopened by a key.
+    pub(crate) fn back(&mut self) {
+        self.typed.pop();
+        self.error = None;
+    }
+
+    /// The line handed to the restore set: taken and cleared, or kept with why. `quiet` is a line
+    /// that ended by itself: a CRC that does not match then only means the line runs on.
+    pub(crate) fn hand_in(&mut self, quiet: bool) {
+        let n = self.set.next();
+        if self.typed.trim().is_empty() {
+            return;
+        }
+        match self.set.line(n, &self.typed) {
+            Ok(()) => {
+                self.typed = Text::new();
+                self.error = None;
+                self.sync_named();
+            }
+            Err(faraday_keys::gpg::LineRefused::Line(faraday_keys::gpg::LineError::Crc))
+                if quiet => {}
+            Err(e) => self.error = Some(Fault::of_line(n, &e)),
+        }
+    }
+
+    /// Costs a CRC-24 over each line and over the whole. A paperkey read from a code: every
+    /// line taken at once in place of those typed, or why not, those typed kept.
+    pub(crate) fn code(&mut self, bytes: &[u8]) {
+        match self.set.paperkey_code(bytes) {
+            Ok(()) => {
+                self.sync_named();
+                self.typed = Text::new();
+                self.error = None;
+                self.refused = None;
+            }
+            Err(e) => self.error = Some(Fault::of_code(&e)),
+        }
+    }
+
+    /// Line `n` and those after it cleared, to be typed again.
+    pub(crate) fn again(&mut self, n: u32) {
+        self.set.again(n);
+        self.sync_named();
+        self.typed = Text::new();
+        self.error = None;
+        self.refused = None;
+    }
+
+    /// Every line forgotten: a lock's.
+    pub(crate) fn wipe(&mut self) {
+        self.set.wipe();
+        self.named = None;
+        self.typed = Text::new();
+        self.error = None;
+        self.refused = None;
+        self.scanning = false;
+    }
+
+    /// Costs what `Restore::finish` costs. The key restored by `make` (which is given the set
+    /// and the compute handle: `|set| set.finish(cx.compute)`), or why not, said under the button.
+    pub(crate) fn finish(
+        &mut self,
+        make: impl FnOnce(&Restore) -> Result<Restored, faraday_pgp::Refusal>,
+    ) -> Option<Restored> {
+        match make(&self.set) {
+            Ok(r) => {
+                self.refused = None;
+                Some(r)
+            }
+            Err(e) => {
+                self.refused = Some(Fault::of(&e));
+                None
+            }
+        }
+    }
+}

@@ -100,6 +100,12 @@ pub enum ScanFor {
     Text,
     File,
     Any,
+    /// A private key to sweep (Sweep's sheet).
+    Sweep,
+    /// A cosigner's key, for Restore's seeds card.
+    Cosigner,
+    /// Key n's xpub (from 1), for Restore's key slot.
+    Xpub(u8),
 }
 
 /// A feature's ask to show a secret; the device composite routes it to devices, and back

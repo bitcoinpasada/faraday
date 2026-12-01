@@ -615,6 +615,7 @@ dependencies = [
  "faraday-present",
  "faraday-strings",
  "faraday-templates",
+ "faraday-testkit",
  "faraday-vault",
 ]
 
@@ -743,6 +744,7 @@ dependencies = [
  "faraday-bip",
  "faraday-core-wallet",
  "faraday-crypto",
+ "faraday-intake",
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",
@@ -752,6 +754,7 @@ dependencies = [
  "faraday-sqlite",
  "faraday-strings",
  "faraday-templates",
+ "faraday-text",
 ]
 
 [[package]]
@@ -1100,6 +1103,7 @@ name = "faraday-gpg"
 version = "0.0.0"
 dependencies = [
  "faraday-app-test",
+ "faraday-crypto",
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",
@@ -1108,6 +1112,7 @@ dependencies = [
  "faraday-present",
  "faraday-strings",
  "faraday-templates",
+ "faraday-text",
  "faraday-vault",
 ]
 
@@ -1870,6 +1875,7 @@ dependencies = [
  "faraday-sb",
  "faraday-strings",
  "faraday-templates",
+ "faraday-testkit",
  "faraday-vault",
 ]
 
@@ -1950,7 +1956,7 @@ dependencies = [
 
 [[package]]
 name = "faraday-settings"
-version = "0.0.0"
+version = "0.2.0"
 dependencies = [
  "faraday-app-test",
  "faraday-kernel",
@@ -2402,6 +2408,9 @@ dependencies = [
  "faraday-present",
  "faraday-strings",
  "faraday-templates",
+ "faraday-testkit",
+ "faraday-text",
+ "faraday-text-field",
 ]
 
 [[package]]

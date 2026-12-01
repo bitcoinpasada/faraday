@@ -152,6 +152,7 @@ pub(crate) fn as_was(settings: &shared::Settings) -> shared::Settings {
         rotation: settings.rotation,
         seal_amounts: settings.seal_amounts,
         nonce_history: settings.nonce_history,
+        version: settings.version,
     }
 }
 

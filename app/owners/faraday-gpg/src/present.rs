@@ -1,20 +1,346 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_present::Present;
+use faraday_keys::vault::gpg_facts;
+use faraday_organisms::content::{Block, Content};
+use faraday_organisms::{
+    ButtonModel, CautionModel, FieldModel, HoldModel, HoldTone, Offered, Shown, Style,
+};
+use faraday_pgp::{fingerprint_text, utc_date};
+use faraday_port::Text;
+use faraday_present::{Present, offer};
+use faraday_strings::Strings;
 
-use crate::{Gpg, Model, Refusal, State};
+use crate::fault::Fault;
+use crate::rules::{self, Unusable};
+use crate::{Gpg, Model, Msg, Press, Refusal, State};
 
 impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        todo!()
+    fn words(&self, show: &Show<'_>) -> Line {
+        let s = show.strings();
+        Line::Fixed(match self {
+            Refusal::NoRestore => s.gpg_restore_no_public_key,
+            Refusal::NoKey => s.gpg_no_key_selected,
+            Refusal::Practice => s.gpg_practice_restores_nothing,
+            Refusal::RemoveFirst => s.gpg_restore_remove_first,
+            Refusal::NoClock => s.gpg_this_computer_s,
+            Refusal::ChooseTerm => s.gpg_choose_the_term,
+            Refusal::TimeConflict => s.gpg_time_conflict,
+            Refusal::Revoked(t) => {
+                return Line::Filled(Text::fill(s.gpg_revoked, &[&utc_date(u64::from(*t))]));
+            }
+        })
     }
 }
 
 impl Refused for Refusal {}
 
+/// How far in the future, as GnuPG says it: seconds below a day, then days.
+fn span(s: &Strings, secs: u32) -> Text {
+    match secs {
+        1 => Text::fill(s.gpg_second, &["1"]),
+        n if n < 86_400 => Text::fill(s.gpg_seconds, &[&Text::num(u64::from(n))]),
+        n if n / 86_400 == 1 => Text::fill(s.gpg_day, &["1"]),
+        n => Text::fill(s.gpg_days, &[&Text::num(u64::from(n / 86_400))]),
+    }
+}
+
+impl Worded for Unusable {
+    fn words(&self, show: &Show<'_>) -> Line {
+        let s = show.strings();
+        match self {
+            Unusable::NoClock => Line::Fixed(s.gpg_this_computer_s),
+            Unusable::Revoked(t) => {
+                Line::Filled(Text::fill(s.gpg_revoked, &[&utc_date(u64::from(*t))]))
+            }
+            Unusable::Expired(t) => {
+                Line::Filled(Text::fill(s.gpg_expired, &[&utc_date(u64::from(*t))]))
+            }
+            Unusable::Future(fp, secs) => Line::Filled(Text::fill(
+                s.gpg_future,
+                &[&rules::key_id(fp), &span(s, *secs)],
+            )),
+        }
+    }
+}
+
+/// What a fault says (`docs/GPG-PAPERKEY.md` §4.4), the vault's name looked up in `names`.
+fn fault_text(s: &Strings, f: &Fault, names: &[(faraday_keys::vault::VaultId, Text)]) -> Text {
+    let num = |n: u32| Text::num(u64::from(n));
+    match f {
+        Fault::NotPublic => Text::of(s.gpg_restore_not_public),
+        Fault::Algorithm(a) => Text::fill(s.gpg_restore_algorithm, &[a]),
+        Fault::Version(v) => Text::fill(s.gpg_restore_version, &[&num(u32::from(*v))]),
+        Fault::Shape => Text::of(s.gpg_restore_shape),
+        Fault::NoUserId => Text::of(s.gpg_restore_no_user_id),
+        Fault::Format(v) => Text::fill(s.gpg_restore_format, &[&num(u32::from(*v))]),
+        Fault::OtherKey(fp) => Text::fill(s.gpg_restore_other_key, &[&fingerprint_text(fp)]),
+        Fault::OtherSubkey(fp) => Text::fill(s.gpg_restore_other_subkey, &[&fingerprint_text(fp)]),
+        Fault::Count(n) => Text::fill(s.gpg_restore_count, &[&Text::num(*n as u64)]),
+        Fault::Protected => Text::of(s.gpg_restore_protected),
+        Fault::CrcAll => Text::of(s.gpg_restore_crc_all),
+        Fault::Unreadable => Text::of(s.gpg_restore_unreadable),
+        Fault::Mismatch => Text::of(s.gpg_restore_mismatch),
+        Fault::NotOurs => Text::of(s.gpg_restore_not_ours),
+        Fault::Chars => Text::of(s.gpg_restore_chars),
+        Fault::Number { line, typed } => {
+            Text::fill(s.gpg_restore_number, &[&num(*line), &num(*typed)])
+        }
+        Fault::Crc(n) => Text::fill(s.gpg_restore_crc, &[&num(*n)]),
+        Fault::NotPaperkey => Text::of(s.gpg_restore_not_paperkey),
+        Fault::CrcMissing => Text::of(s.gpg_restore_crc_missing),
+        Fault::After(n) => Text::fill(s.gpg_restore_after, &[&num(*n)]),
+        Fault::InVault(id) => {
+            let name = names
+                .iter()
+                .find(|(v, _)| v == id)
+                .map_or("", |(_, n)| n.as_str());
+            Text::fill(s.gpg_restore_in_vault, &[name])
+        }
+    }
+}
+
+fn button<'s>(
+    state: &State,
+    view: &View<'_>,
+    label: &'static str,
+    style: Style,
+    press: Press,
+) -> ButtonModel<'s, Press> {
+    ButtonModel {
+        label: Shown::plain(label),
+        style,
+        offered: offer::<Press, Gpg>(state, &Msg::Press(press.clone()), press, view),
+        chosen: false,
+        icon: None,
+    }
+}
+
+fn lost<'s>(text: Text) -> Block<'s, Press> {
+    Block::Lost(CautionModel {
+        text: Shown::made(text),
+        size: faraday_organisms::CautionSize::Body,
+    })
+}
+
+/// The key shown: what it says of itself in public, its paperkey behind the eye, Sign.
+fn key_blocks<'s>(
+    state: &'s State,
+    view: &View<'s>,
+    s: &'static Strings,
+    blocks: &mut Vec<Block<'s, Press>>,
+) {
+    let Some((vault, record)) = state.shown else {
+        return;
+    };
+    let Some(r) = view.vaults.open().records(vault).get(record) else {
+        return;
+    };
+    let Some(facts) = gpg_facts(r) else {
+        return;
+    };
+    // Dates are the person's own zone (`main`'s `shown`); the key's own times stay UTC.
+    let zone = view.settings.zone_min;
+    let local = |t: u32| utc_date(rules::local_secs(u64::from(t), zone));
+    let id = facts.user_ids.first().map_or("", |u| u.as_str());
+    blocks.push(Block::Heading(Shown::made(Text::of(id))));
+    blocks.push(Block::Fact {
+        label: Shown::made(Text::fill(
+            s.gpg_fingerprint,
+            &[&fingerprint_text(&facts.fingerprint)],
+        )),
+        value: Shown::plain(""),
+        mono: true,
+    });
+    blocks.push(Block::Fact {
+        label: Shown::plain(s.gpg_subkey),
+        value: Shown::made(fingerprint_text(&facts.subkey_fingerprint)),
+        mono: true,
+    });
+    blocks.push(Block::Fact {
+        label: Shown::plain(s.gpg_created),
+        value: Shown::made(local(facts.created)),
+        mono: false,
+    });
+    blocks.push(Block::Fact {
+        label: Shown::plain(s.gpg_expires),
+        value: if facts.expiry == 0 {
+            Shown::plain(s.gpg_never)
+        } else {
+            Shown::made(local(facts.created.saturating_add(facts.expiry)))
+        },
+        mono: false,
+    });
+    if let Some(t) = rules::revoked_at(r) {
+        blocks.push(lost(Text::fill(s.vault_revoked_date, &[&local(t)])));
+    }
+    let shown = state
+        .paperkey
+        .as_ref()
+        .filter(|p| p.vault == vault && p.record == record);
+    if let Some(p) = shown {
+        blocks.push(Block::Fact {
+            label: Shown::plain(s.gpg_paperkey),
+            value: Shown::secret(p.text.as_str()),
+            mono: true,
+        });
+    }
+    blocks.push(Block::Buttons(vec![
+        button(
+            state,
+            view,
+            if shown.is_some() {
+                s.gpg_hide_paperkey
+            } else {
+                s.gpg_show_paperkey
+            },
+            Style::Tonal,
+            Press::Eye,
+        ),
+        button(state, view, s.gpg_sign_a_file, Style::Tonal, Press::Sign),
+    ]));
+    let kept = faraday_keys::vault::gpg_revocation_kept_at(r);
+    blocks.push(Block::Fact {
+        label: Shown::plain(s.vault_revocation_certificate),
+        value: match kept {
+            Some(t) => Shown::made(Text::fill(s.vault_kept_with_the_key, &[&local(t)])),
+            None => Shown::plain(s.vault_none_kept),
+        },
+        mono: false,
+    });
+    if kept.is_none() && rules::revoked_at(r).is_none() {
+        blocks.push(Block::Buttons(vec![button(
+            state,
+            view,
+            s.gpg_keep_revocation_action,
+            Style::Tonal,
+            Press::KeepRevocation,
+        )]));
+    }
+    // The term now, then the new term to choose: nothing is renewed until one is chosen.
+    blocks.push(Block::Fact {
+        label: Shown::plain(s.vault_renew_label),
+        value: if facts.expiry == 0 {
+            Shown::plain(s.vault_term_never)
+        } else {
+            Shown::made(Text::fill(
+                s.vault_term_until,
+                &[&local(facts.created.saturating_add(facts.expiry))],
+            ))
+        },
+        mono: false,
+    });
+    let terms = [
+        (s.vault_1_year, 1),
+        (s.vault_2_years, 2),
+        (s.vault_3_years, 3),
+        (s.vault_5_years, 5),
+        (s.vault_never, 0),
+    ];
+    blocks.push(Block::Buttons(
+        terms
+            .into_iter()
+            .map(|(label, years)| {
+                let mut b = button(state, view, label, Style::Tonal, Press::Term(years));
+                b.chosen = state.term == Some(years);
+                b
+            })
+            .collect(),
+    ));
+    blocks.push(Block::Buttons(vec![button(
+        state,
+        view,
+        s.vault_renew,
+        Style::Tonal,
+        Press::Renew,
+    )]));
+    blocks.push(Block::Hold(HoldModel {
+        label: Shown::plain(s.vault_hold_to_mark_revoked),
+        tone: HoldTone::Warning,
+        id: crate::HOLD,
+        offered: offer::<Press, Gpg>(
+            state,
+            &Msg::Press(Press::MarkRevoked),
+            Press::MarkRevoked,
+            view,
+        ),
+    }));
+}
+
+/// The restore under way: the line being typed, those checked, what was refused.
+fn restore_blocks<'s>(
+    state: &'s State,
+    view: &View<'s>,
+    s: &'static Strings,
+    blocks: &mut Vec<Block<'s, Press>>,
+) {
+    let Some(live) = state.restore.as_ref() else {
+        if let Some(f) = &state.begin_fault {
+            blocks.push(lost(fault_text(s, f, &state.names)));
+        }
+        return;
+    };
+    blocks.push(Block::Heading(Shown::plain(s.gpg_restore_title)));
+    blocks.push(Block::Heading(Shown::made(Text::of(live.user_id.as_str()))));
+    if let Some(fp) = &live.named {
+        blocks.push(Block::Fact {
+            label: Shown::made(Text::fill(s.gpg_fingerprint, &[fp])),
+            value: Shown::plain(""),
+            mono: true,
+        });
+    }
+    let next = Text::num(u64::from(live.next()));
+    let line = match live.lines() {
+        Some(n) => Text::fill(s.gpg_restore_line_of, &[&next, &Text::num(n as u64)]),
+        None => Text::fill(s.gpg_restore_line, &[&next]),
+    };
+    blocks.push(Block::Fact {
+        label: Shown::made(line),
+        value: Shown::plain(""),
+        mono: false,
+    });
+    if !live.complete() {
+        blocks.push(Block::Field(FieldModel {
+            edit: None,
+            label: Some(Shown::plain(s.gpg_restore_card)),
+            text: Shown::secret(live.typed.as_str()),
+            focused: true,
+            error: live
+                .error
+                .as_ref()
+                .map(|f| Shown::made(fault_text(s, f, &state.names))),
+            offered: Offered::No,
+        }));
+        blocks.push(Block::Buttons(vec![
+            button(state, view, s.gpg_restore_next, Style::Tonal, Press::Next),
+            button(
+                state,
+                view,
+                s.gpg_restore_scan_paperkey,
+                Style::Tonal,
+                Press::Scan,
+            ),
+        ]));
+    } else {
+        blocks.push(Block::Buttons(vec![button(
+            state,
+            view,
+            s.gpg_restore_button,
+            Style::Filled,
+            Press::Restore,
+        )]));
+    }
+    if let Some(f) = &live.refused {
+        blocks.push(lost(fault_text(s, f, &state.names)));
+    }
+}
+
 impl Present for Gpg {
     type Model<'s> = Model<'s>;
 
-    fn present<'s>(_state: &'s State, _view: &View<'s>, _show: &Show<'s>) -> Model<'s> {
-        todo!()
+    fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
+        let s = show.strings();
+        let mut blocks = Vec::new();
+        key_blocks(state, view, s, &mut blocks);
+        restore_blocks(state, view, s, &mut blocks);
+        Model(Content(blocks))
     }
 }

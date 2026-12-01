@@ -1,20 +1,313 @@
-use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Public, StepFlow, Steps, View, Width,
-};
+//! The BIP-85 flow's rules: `main`'s `bip85/mod.rs` (`act_on`, `key_on`, `value`, `to_vault`).
 
-use crate::{Bip85, Out, Own};
+use faraday_bip::bip39::Language;
+use faraday_bip::bip85::MAX_INDEX;
+use faraday_kernel::vaults::Put;
+use faraday_kernel::{
+    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Gate, Notice, Public, StepFlow,
+    Steps, View, Width,
+};
+use faraday_keys::Reveal;
+use faraday_keys::bip85::App as KeysApp;
+use faraday_port::Text;
+use faraday_port::event::Key;
+use faraday_vault::Record;
+use faraday_vault::records::{self, field, kind};
+
+use crate::state::Child;
+use crate::{App, Bip85, Out, Own, Press};
 
 /// The flow's steps, in order.
 #[derive(Public, Copy, PartialEq, Eq)]
-pub enum Step {}
+pub enum Step {
+    Key,
+    App,
+    Index,
+    Value,
+}
+
+pub(crate) const ORDER: [Step; 4] = [Step::Key, Step::App, Step::Index, Step::Value];
+
+impl Step {
+    pub(crate) fn place(self) -> usize {
+        match self {
+            Step::Key => 0,
+            Step::App => 1,
+            Step::Index => 2,
+            Step::Value => 3,
+        }
+    }
+}
 
 /// Why a step or a message is refused.
 #[derive(Public)]
-pub enum Refusal {}
+pub enum Refusal {
+    /// Next on Key before a key is picked.
+    NoKey,
+    /// Next on Index while the index reads as no number BIP-85 takes.
+    BadIndex,
+    /// Practice derives no value.
+    Practice,
+    /// Save with no vault open.
+    NoVault,
+}
+
+/// What a toast says.
+#[derive(Public)]
+pub enum Toast {
+    NoVault,
+    /// The value is in the vault, under the title of this application, key and index.
+    InVault(App, Option<[u8; 4]>, u32),
+}
 
 /// The value an answered step shows in Your choices.
 #[derive(Public)]
-pub struct Answer;
+pub enum Answer {
+    Key([u8; 4]),
+    App(App, usize),
+    Index(u32),
+}
+
+fn gate(ticket: u32) -> Gate {
+    Gate::app(ticket)
+}
+
+impl Bip85 {
+    /// Any change to what the value is: it goes, and every ask in flight is stale.
+    fn changed(&mut self) {
+        self.child = Child::Hidden;
+        self.revealing = false;
+        self.asking = false;
+        self.ticket = self.ticket.wrapping_add(1);
+    }
+
+    fn keys_app(&self) -> KeysApp {
+        match self.app {
+            App::Words => KeysApp::Words(self.length),
+            App::Wif => KeysApp::Wif,
+            App::Xprv => KeysApp::Xprv,
+            App::Hex => KeysApp::Hex(self.length),
+            App::Base64 => KeysApp::Base64(self.length),
+            App::Base85 => KeysApp::Base85(self.length),
+        }
+    }
+
+    /// Costs what `faraday_keys::bip85::child` costs. The value, through the key boundary.
+    fn derive(&self, cx: &Ctx<'_>) -> Option<faraday_keys::Held<Text>> {
+        if cx.view.mode.practice {
+            return None;
+        }
+        let keys = cx.view.session.keys();
+        let place = keys.position_of(self.key?)?;
+        keys.bip85_child(
+            cx.compute,
+            place,
+            self.keys_app(),
+            self.index()?,
+            Reveal::Bip85Child,
+        )
+    }
+
+    /// The derivation path, as BIP-85 writes it.
+    pub fn path(&self) -> Text {
+        let i = self.index().unwrap_or(0);
+        let n = self.length;
+        match self.app {
+            App::Words => Text::formatted(format_args!("m/83696968'/39'/0'/{n}'/{i}'")),
+            App::Wif => Text::formatted(format_args!("m/83696968'/2'/{i}'")),
+            App::Xprv => Text::formatted(format_args!("m/83696968'/32'/{i}'")),
+            App::Hex => Text::formatted(format_args!("m/83696968'/128169'/{n}'/{i}'")),
+            App::Base64 => Text::formatted(format_args!("m/83696968'/707764'/{n}'/{i}'")),
+            App::Base85 => Text::formatted(format_args!("m/83696968'/707785'/{n}'/{i}'")),
+        }
+    }
+
+    /// What the vault records of child words: the key they come from and where.
+    fn child_of(&self) -> Option<faraday_vault::child::ChildOf> {
+        if self.app != App::Words {
+            return None;
+        }
+        Some(faraday_vault::child::ChildOf {
+            parent: self.key?,
+            language: 0,
+            words: u8::try_from(self.length).ok()?,
+            index: self.index()?,
+        })
+    }
+
+    fn all_done_before(&self, s: Step) -> bool {
+        self.done[..s.place()].iter().all(|d| *d)
+    }
+
+    /// The Index step is answered only while the index is one BIP-85 takes (`main`'s `settle`).
+    fn settle(&mut self) {
+        self.done[Step::Index.place()] = self.index().is_some();
+    }
+
+    fn type_key(&mut self, key: Key, cx: &Ctx<'_>) {
+        if self.at != Step::Index {
+            return;
+        }
+        match key {
+            Key::Enter => {
+                // As Next: a refusal leaves the card as it is, its error line showing.
+                let _ = self.forward(cx);
+            }
+            Key::Char(c) if c.is_ascii_digit() => {
+                if self.index.as_str() == "0" {
+                    self.index.clear();
+                }
+                if self.index.len() < 10 {
+                    self.index.push(c);
+                }
+                self.changed();
+                self.settle();
+            }
+            Key::Backspace => {
+                self.index.pop();
+                self.changed();
+                self.settle();
+            }
+            _ => {}
+        }
+    }
+
+    fn press(&mut self, p: Press, cx: &Ctx<'_>) -> FlowFx<Bip85> {
+        match p {
+            Press::Pick(fp) => {
+                self.key = Some(fp);
+                self.changed();
+            }
+            Press::App(i) => {
+                if let Some(&app) = App::ALL.get(usize::from(i)) {
+                    self.app = app;
+                    self.length = app.lengths().2;
+                    self.changed();
+                    // An application with no length goes straight on.
+                    if !app.has_length() && self.at == Step::App {
+                        self.done[Step::App.place()] = true;
+                        self.at = Step::Index;
+                    }
+                }
+            }
+            Press::Length(up) => {
+                let (lo, hi, _) = self.app.lengths();
+                let step = if self.app == App::Words { 3 } else { 1 };
+                let next = if up {
+                    self.length.saturating_add(step)
+                } else {
+                    self.length.saturating_sub(step)
+                };
+                self.length = next.clamp(lo, hi);
+                self.changed();
+            }
+            Press::Index(up) => {
+                let now = i64::from(self.index().unwrap_or(0));
+                let next = (now + if up { 1 } else { -1 }).clamp(0, i64::from(MAX_INDEX));
+                self.index = Text::of(&next.to_string());
+                self.changed();
+                self.settle();
+            }
+            Press::Show => {
+                if self.shown() {
+                    self.child = Child::Hidden;
+                } else if self.at == Step::Value && self.derive_possible() {
+                    self.revealing = true;
+                    return FlowFx::<Bip85>::none().out(Out::Reveal(gate(self.ticket)));
+                }
+            }
+            Press::Another => {
+                let key = self.key;
+                let ticket = self.ticket.wrapping_add(1);
+                *self = Bip85::new();
+                self.key = key;
+                self.ticket = ticket;
+                self.done[0] = key.is_some();
+                self.at = if key.is_some() { Step::App } else { Step::Key };
+            }
+            Press::Save => return self.save(cx),
+            Press::Record(record) => {
+                if self.asking {
+                    self.asking = false;
+                    return self.put(cx, record);
+                }
+            }
+        }
+        FlowFx::<Bip85>::none()
+    }
+
+    fn derive_possible(&self) -> bool {
+        self.key.is_some() && self.index().is_some()
+    }
+
+    /// Save into the open vault: child words ask first whether they are recorded as a child
+    /// seed.
+    fn save(&mut self, cx: &Ctx<'_>) -> FlowFx<Bip85> {
+        if self.at != Step::Value || !self.derive_possible() {
+            return FlowFx::<Bip85>::none();
+        }
+        if self.child_of().is_some() {
+            self.asking = true;
+            return FlowFx::<Bip85>::none();
+        }
+        self.put(cx, false)
+    }
+
+    /// The record into the vault, under the live ticket.
+    fn put(&mut self, cx: &Ctx<'_>, record: bool) -> FlowFx<Bip85> {
+        let Some(value) = self.derive(cx) else {
+            return FlowFx::<Bip85>::none();
+        };
+        let title = self.title();
+        let path = self.path();
+        let rec = match self.app {
+            App::Base64 | App::Base85 => Record::new(kind::ENTRY)
+                .with(field::TITLE, title.as_bytes())
+                .with(field::PASSWORD, value.as_bytes())
+                .with(field::NOTES, path.as_bytes()),
+            App::Words => {
+                let Ok(m) = faraday_keys::words::parse(cx.compute, Language::English, &value)
+                else {
+                    return FlowFx::<Bip85>::none();
+                };
+                let mut r = Record::new(kind::KEY).with(field::KEY, &records::words_payload(&m));
+                if let Some(of) = self
+                    .child_of()
+                    .filter(|_| record)
+                    .and_then(|o| faraday_vault::child::payload(&o))
+                {
+                    r = r.with(field::KEY_CHILD, &of);
+                }
+                let parent_online = self
+                    .key
+                    .and_then(|f| cx.view.session.keys().position_of(f))
+                    .and_then(|i| cx.view.session.keys().info(i))
+                    .is_some_and(|k| cx.view.session.keys().made_online(k.fingerprint));
+                if cx.view.mode.online || parent_online {
+                    records::mark_made_online(&mut r);
+                }
+                r
+            }
+            App::Wif | App::Xprv | App::Hex => {
+                let note = Text::formatted(format_args!(
+                    "{}\n{}\n{}",
+                    title.as_str(),
+                    path.as_str(),
+                    value.as_str()
+                ));
+                Record::new(kind::NOTE).with(field::NOTE, note.as_bytes())
+            }
+        };
+        FlowFx::<Bip85>::none().change(
+            Put {
+                vault: None,
+                record: rec,
+            },
+            self.ticket,
+            |ticket, done| FlowMsg::Own(Own::Put(ticket, done)),
+        )
+    }
+}
 
 impl StepFlow for Bip85 {
     type Step = Step;
@@ -24,35 +317,46 @@ impl StepFlow for Bip85 {
     type Answer = Answer;
 
     fn steps(&self) -> Steps<Step> {
-        todo!()
+        Steps {
+            list: ORDER.to_vec(),
+            known: true,
+        }
     }
 
     fn at(&self) -> Step {
-        todo!()
+        self.at
     }
 
-    fn answer(&self, _s: Step) -> Option<Answer> {
-        todo!()
+    fn answer(&self, s: Step) -> Option<Answer> {
+        if !self.done[s.place()] {
+            return None;
+        }
+        match s {
+            Step::Key => self.key.map(Answer::Key),
+            Step::App => Some(Answer::App(self.app, self.length)),
+            Step::Index => self.index().map(Answer::Index),
+            Step::Value => None,
+        }
     }
 
     fn back_stop(&self) -> Option<Step> {
-        todo!()
+        None
     }
 
     fn running(&self) -> bool {
-        todo!()
+        false
     }
 
     fn begun(&self) -> bool {
-        todo!()
+        self.key.is_some()
     }
 
     fn cancel(&self) -> CancelOffer {
-        todo!()
+        CancelOffer::Now
     }
 
     fn width(&self, _s: Step) -> Width {
-        todo!()
+        Width::Column
     }
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (Bip85, FlowFx<Bip85>) {
@@ -60,30 +364,90 @@ impl StepFlow for Bip85 {
     }
 
     fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<Bip85>, Refusal> {
-        todo!()
+        match self.at {
+            Step::Key if self.key.is_none() => return Err(Refusal::NoKey),
+            Step::Index if self.index().is_none() => return Err(Refusal::BadIndex),
+            _ => {}
+        }
+        self.done[self.at.place()] = true;
+        if let Some(next) = ORDER.get(self.at.place() + 1) {
+            self.at = *next;
+        }
+        Ok(FlowFx::<Bip85>::none())
     }
 
     fn back(&mut self) -> Back {
-        todo!()
+        match self.at.place().checked_sub(1).and_then(|i| ORDER.get(i)) {
+            Some(prev) => {
+                self.at = *prev;
+                Back::Stepped
+            }
+            None => Back::Leave,
+        }
     }
 
-    fn open(&mut self, _s: Step) -> bool {
-        todo!()
+    fn open(&mut self, s: Step) -> bool {
+        if s != self.at && self.all_done_before(s) {
+            self.at = s;
+        }
+        true
     }
 
-    fn own(&mut self, _m: Own, _cx: &Ctx<'_>) -> FlowFx<Bip85> {
-        todo!()
+    fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<Bip85> {
+        match m {
+            Own::Press(p) => self.press(p, cx),
+            Own::Key(k) => {
+                self.type_key(k, cx);
+                FlowFx::<Bip85>::none()
+            }
+            Own::Cleared(g) => {
+                // Only the live ask's gate shows a value; any edit since has taken a new ticket.
+                if self.revealing
+                    && g == gate(self.ticket)
+                    && self.at == Step::Value
+                    && let Some(held) = self.derive(cx)
+                {
+                    self.child = Child::Shown(held);
+                }
+                self.revealing = false;
+                FlowFx::<Bip85>::none()
+            }
+            Own::Put(ticket, done) => {
+                if ticket != self.ticket {
+                    return FlowFx::<Bip85>::none();
+                }
+                match done {
+                    Ok(()) => FlowFx::<Bip85>::none().note(Toast::InVault(
+                        self.app,
+                        self.key,
+                        self.index().unwrap_or(0),
+                    )),
+                    Err(_) => FlowFx::<Bip85>::none().note(Toast::NoVault),
+                }
+            }
+        }
     }
 
-    fn notice(&mut self, _n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<Bip85> {
-        todo!()
+    fn notice(&mut self, n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<Bip85> {
+        match n {
+            // Leaving the screen takes the value and every ask in flight away.
+            Notice::Left | Notice::Hide => self.changed(),
+            Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
+        }
+        FlowFx::<Bip85>::none()
     }
 
-    fn refuses(&self, _m: &Own, _view: &View<'_>) -> Option<Refusal> {
-        todo!()
+    fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
+        match m {
+            Own::Press(Press::Show) if view.mode.practice => Some(Refusal::Practice),
+            Own::Press(Press::Save) if view.mode.practice => Some(Refusal::Practice),
+            Own::Press(Press::Save) if view.vaults.current().is_none() => Some(Refusal::NoVault),
+            Own::Press(_) | Own::Key(_) | Own::Cleared(_) | Own::Put(..) => None,
+        }
     }
 
     fn cancelled(&mut self) -> Ending {
-        todo!()
+        self.child = Child::Hidden;
+        Ending::Cancelled
     }
 }

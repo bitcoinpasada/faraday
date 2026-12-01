@@ -1,0 +1,899 @@
+//! GPG keys: when a key signs, the paperkey behind its eye, and a key restored from its
+//! paperkey.
+
+use std::sync::OnceLock;
+
+use faraday_app_test::{TestView, seen, test_compute};
+use faraday_crypto::Zeroizing;
+use faraday_kernel::{AtLock, Ctx, Edits, Feature, Notice, route, vaults};
+use faraday_keys::gpg::{Made, create};
+use faraday_keys::job::StretchJob;
+use faraday_keys::vault::{OpenVaults, SEAL_RANDOM_LEN, VaultId, gpg_field};
+use faraday_organisms::Offered;
+use faraday_organisms::content::Block;
+use faraday_pgp::{Armor, armor};
+use faraday_port::Text;
+use faraday_port::event::Key;
+use faraday_present::Present;
+use faraday_text::secret::SecretText;
+use faraday_vault::Cost;
+
+use crate::rules::{self, Unusable};
+use crate::{Fault, Gpg, Msg, Out, Press, Refusal, State};
+
+const THEN: u32 = 1_700_000_000;
+const DAY: u32 = 86_400;
+
+fn file() -> &'static Vec<u8> {
+    static FILE: OnceLock<Vec<u8>> = OnceLock::new();
+    FILE.get_or_init(|| {
+        StretchJob::make(
+            [7; 16],
+            Text::of("t"),
+            Cost {
+                memory_kib: 64 * 1024,
+                passes: 3,
+                lanes: faraday_vault::file::LANES,
+            },
+            SecretText::of("abc"),
+            Zeroizing::new([9; SEAL_RANDOM_LEN]),
+            None,
+        )
+        .run(test_compute())
+        .into_made()
+        .unwrap_or_default()
+    })
+}
+
+struct Shelf(OpenVaults);
+
+impl vaults::Read for Shelf {
+    fn open(&self) -> &OpenVaults {
+        &self.0
+    }
+    fn current(&self) -> Option<VaultId> {
+        None
+    }
+    fn edits(&self) -> Edits {
+        Edits::NONE
+    }
+}
+
+fn made(user_id: &str, expiry: u32) -> Made {
+    create(
+        &Zeroizing::new([0x31; 32]),
+        &Zeroizing::new([0x42; 32]),
+        THEN,
+        Text::of(user_id),
+        expiry,
+    )
+}
+
+struct Held {
+    view: TestView,
+    id: VaultId,
+    /// Where the key is among the vault's records.
+    at: usize,
+    /// Where a second key is, when `held_two` put one in.
+    second: Option<usize>,
+}
+
+/// An open vault holding `key` (record 0), marked revoked at `revoked`, or empty.
+fn held(key: Option<&Made>, revoked: Option<u32>) -> Held {
+    held_in(TestView::device().with_selftest_passed(), key, revoked)
+}
+
+fn held_in(view: TestView, key: Option<&Made>, revoked: Option<u32>) -> Held {
+    let mut store = OpenVaults::default();
+    let stretched = StretchJob::open(file().clone(), SecretText::of("abc")).run(test_compute());
+    let Ok((id, _)) = store.adopt(stretched) else {
+        panic!("the vault file opens")
+    };
+    let mut at = 0;
+    if let Some(key) = key {
+        at = store.insert(id, &key.key).expect("the key goes in");
+        if let Some(t) = revoked {
+            store.set_public(id, at, gpg_field::REVOKED, &t.to_le_bytes());
+        }
+    }
+    Held {
+        view: view.with_vaults(Box::new(Shelf(store))),
+        id,
+        at,
+        second: None,
+    }
+}
+
+/// An open vault holding both keys.
+fn held_two(first: &Made, second: &Made) -> Held {
+    let mut h = held(Some(first), None);
+    let mut shelf = OpenVaults::default();
+    let stretched = StretchJob::open(file().clone(), SecretText::of("abc")).run(test_compute());
+    let Ok((id, _)) = shelf.adopt(stretched) else {
+        panic!("the vault file opens")
+    };
+    h.at = shelf.insert(id, &first.key).expect("the first goes in");
+    h.second = shelf.insert(id, &second.key);
+    h.view = TestView::device()
+        .with_selftest_passed()
+        .with_vaults(Box::new(Shelf(shelf)));
+    h
+}
+
+fn cx_at(h: &Held, at: Option<u32>) -> Ctx<'_> {
+    let mut cx = h.view.ctx();
+    cx.view.clock.unix_secs = at.map_or(0, u64::from);
+    cx.view.clock.offset_secs = 0;
+    cx
+}
+
+/// The secrets the page shows: every secret row and the line being typed.
+fn secrets(h: &Held, state: &State) -> Vec<String> {
+    h.view.showing(|view, show| {
+        let model = <Gpg as Present>::present(state, view, show);
+        model
+            .0
+            .0
+            .iter()
+            .filter_map(|b| match b {
+                Block::Fact { value, .. } if value.is_secret() => Some(value.as_str().to_owned()),
+                Block::Field(f) if f.text.is_secret() => Some(f.text.as_str().to_owned()),
+                _ => None,
+            })
+            .collect()
+    })
+}
+
+/// Whether the page draws a button that sends `press` (offered or refused).
+fn drawn(h: &Held, state: &State, press: Press) -> bool {
+    h.view.showing(|view, show| {
+        <Gpg as Present>::present(state, view, show)
+            .0
+            .0
+            .iter()
+            .any(|b| {
+                matches!(b, Block::Buttons(row) if row.iter().any(|x| matches!(
+                    &x.offered,
+                    Offered::Yes(p) | Offered::Refused(p, _) if *p == press
+                )))
+            })
+    })
+}
+
+/// Shows key 0 and answers the eye's gate as the device check does when nothing is held.
+fn open_the_eye(h: &Held, state: &mut State) {
+    let cx = cx_at(h, Some(THEN + DAY));
+    drop(route::<Gpg>(state, Msg::Show(h.id, h.at), &cx));
+    let out = seen(route::<Gpg>(state, Press::Eye.into(), &cx)).outs;
+    let Some(Out::Reveal(gate)) = out.into_iter().next() else {
+        panic!("the eye asks the device check")
+    };
+    drop(route::<Gpg>(state, Msg::Cleared(gate), &cx));
+}
+
+/// Invariant: a key signs only while it is usable at the clock's time: not revoked, not past its term (the instant the term ends is past it), neither the primary key nor the subkey made after now, and never with no clock.
+/// Regression: a key at the end of its term, or one made in the future by a wrong clock, signed a file GnuPG calls unusable.
+/// Owner: app
+#[test]
+fn a_key_signs_only_while_it_is_usable() {
+    let key = made("Ann <ann@example.org>", 10 * DAY);
+    let facts = {
+        let h = held(Some(&key), None);
+        let store = h.view.ctx().view.vaults.open();
+        let r = store.records(h.id).get(h.at).expect("the key is there");
+        faraday_keys::vault::gpg_facts(r).expect("its facts")
+    };
+    let end = THEN + 10 * DAY;
+    assert_eq!(rules::usable(&facts, None, Some(THEN + DAY)), Ok(()));
+    assert_eq!(rules::usable(&facts, None, None), Err(Unusable::NoClock));
+    assert_eq!(
+        rules::usable(&facts, Some(THEN + 5), Some(THEN + DAY)),
+        Err(Unusable::Revoked(THEN + 5))
+    );
+    assert_eq!(rules::usable(&facts, None, Some(end - 1)), Ok(()));
+    assert_eq!(
+        rules::usable(&facts, None, Some(end)),
+        Err(Unusable::Expired(end))
+    );
+    assert_eq!(
+        rules::usable(&facts, None, Some(THEN - 30)),
+        Err(Unusable::Future(facts.fingerprint, 30))
+    );
+    let mut later_subkey = facts.clone();
+    later_subkey.subkey_created = THEN + 60;
+    assert_eq!(
+        rules::usable(&later_subkey, None, Some(THEN + 10)),
+        Err(Unusable::Future(facts.subkey_fingerprint, 50))
+    );
+}
+
+/// Invariant: a file's text is shown before signing only when it is non-empty, at most 2048 bytes, UTF-8, and holds no control character but newline, carriage return and tab.
+/// Regression: a binary file's bytes were shown as if text, and a person signed what they could not read.
+/// Owner: app
+#[test]
+fn a_small_text_is_only_what_a_person_can_read() {
+    assert!(rules::small_text(b"").is_none());
+    assert_eq!(
+        rules::small_text(b"a\tb\r\nc").as_ref().map(Text::as_str),
+        Some("a\tb\r\nc")
+    );
+    assert!(rules::small_text(&[b'x'; rules::TEXT_MAX]).is_some());
+    assert!(rules::small_text(&[b'x'; rules::TEXT_MAX + 1]).is_none());
+    assert!(rules::small_text(&[0xff, 0xfe]).is_none());
+    assert!(rules::small_text(b"a\x07b").is_none());
+}
+
+/// Invariant: Sign a file with a key that is revoked, past its term or made after now tells the person why and sends nothing; with a usable key it sends the key and the clock's time, and with no clock the press is refused before it reaches the key.
+/// Regression: signing went on with a revoked or expired key.
+/// Owner: app
+#[test]
+fn sign_a_file_is_refused_for_an_unusable_key() {
+    let key = made("Ann <ann@example.org>", 10 * DAY);
+    let sign = |h: &Held, at: Option<u32>| {
+        let mut state = State::new();
+        let cx = cx_at(h, at);
+        drop(route::<Gpg>(&mut state, Msg::Show(h.id, h.at), &cx));
+        seen(route::<Gpg>(&mut state, Press::Sign.into(), &cx))
+    };
+    let usable = held(Some(&key), None);
+    let fx = sign(&usable, Some(THEN + DAY));
+    assert!(
+        matches!(fx.outs.as_slice(), [Out::Sign(_, at, t)] if *at == usable.at && *t == THEN + DAY)
+    );
+    assert!(fx.notes.is_empty());
+    for (h, at) in [
+        (held(Some(&key), Some(THEN + 5)), THEN + DAY),
+        (held(Some(&key), None), THEN + 11 * DAY),
+        (held(Some(&key), None), THEN - 30),
+    ] {
+        let fx = sign(&h, Some(at));
+        assert!(fx.outs.is_empty(), "nothing is sent for an unusable key");
+        assert_eq!(fx.notes.len(), 1, "the person is told why");
+    }
+    // No clock: refused before the update, with one note and no key looked at.
+    let fx = sign(&usable, None);
+    assert!(fx.outs.is_empty());
+    assert_eq!(fx.notes.len(), 1);
+    let mut state = State::new();
+    let cx = cx_at(&usable, None);
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Show(usable.id, usable.at),
+        &cx,
+    ));
+    assert_eq!(
+        Gpg::refuses(&state, &Msg::Press(Press::Sign), &cx.view),
+        Some(Refusal::NoClock)
+    );
+}
+
+/// Invariant: the paperkey is made only after the device check answers the gate the eye asked, an answer for another gate or after the key shown changed makes none, and it is on the page only until the page is left, hidden, shown another key, the vault edited or a lock.
+/// Regression: a late or foreign answer showed a secret the device check had not cleared, and a paperkey stayed on show after Lock.
+/// Owner: app
+#[test]
+fn the_paperkey_shows_only_after_its_own_gate_and_goes_at_every_exit() {
+    let key = made("Ann <ann@example.org>", 0);
+    let h = held_two(&key, &made("Bob <bob@example.org>", 0));
+    let cx = cx_at(&h, Some(THEN + DAY));
+    let mut state = State::new();
+    drop(route::<Gpg>(&mut state, Msg::Show(h.id, h.at), &cx));
+    let Some(Out::Reveal(first)) = seen(route::<Gpg>(&mut state, Press::Eye.into(), &cx))
+        .outs
+        .into_iter()
+        .next()
+    else {
+        panic!("the eye asks the device check")
+    };
+    assert!(secrets(&h, &state).is_empty(), "nothing before the answer");
+    // Pressed again, the new gate replaces the old: the first answer is stale.
+    let Some(Out::Reveal(second)) = seen(route::<Gpg>(&mut state, Press::Eye.into(), &cx))
+        .outs
+        .into_iter()
+        .next()
+    else {
+        panic!("asked again")
+    };
+    assert!(first != second);
+    drop(route::<Gpg>(&mut state, Msg::Cleared(first), &cx));
+    assert!(secrets(&h, &state).is_empty(), "a stale gate makes none");
+    drop(route::<Gpg>(&mut state, Msg::Cleared(second), &cx));
+    let shown = secrets(&h, &state);
+    assert_eq!(shown.len(), 1, "the paperkey is on the page");
+    assert!(shown[0].contains("00 04"), "it is the paperkey's lines");
+    for exit in 0..5 {
+        match exit {
+            0 => drop(Gpg::notice(&mut state, &Notice::Hide, &cx)),
+            1 => drop(Gpg::notice(&mut state, &Notice::Left, &cx)),
+            2 => {
+                let bob = h.second.expect("the second key");
+                drop(route::<Gpg>(&mut state, Msg::Show(h.id, bob), &cx));
+            }
+            3 => drop(Gpg::notice(
+                &mut state,
+                &Notice::Shared(&faraday_kernel::shared::Changed::Vaults(
+                    vaults::Changed::Edited(h.id),
+                )),
+                &cx,
+            )),
+            _ => {
+                state.at_lock();
+                assert!(!state.holds().typed, "a lock leaves no secret counted");
+            }
+        }
+        assert!(secrets(&h, &state).is_empty(), "exit {exit} takes it off");
+        open_the_eye(&h, &mut state);
+        if exit == 4 {
+            break;
+        }
+    }
+}
+
+/// The paperkey's lines typed back as a person types them.
+fn type_lines(state: &mut State, h: &Held, text: &str) {
+    let cx = cx_at(h, Some(THEN + DAY));
+    for line in text.lines() {
+        for c in line.chars() {
+            drop(route::<Gpg>(state, Msg::Key(Key::Char(c)), &cx));
+        }
+        drop(route::<Gpg>(state, Msg::Key(Key::Enter), &cx));
+    }
+}
+
+fn paperkey_of(key: &Made) -> String {
+    let h = held(Some(key), None);
+    let mut state = State::new();
+    open_the_eye(&h, &mut state);
+    secrets(&h, &state).remove(0)
+}
+
+fn certificate_of(key: &Made) -> Vec<u8> {
+    armor(Armor::PublicKey, &key.certificate)
+        .as_bytes()
+        .to_vec()
+}
+
+/// Invariant: the paperkey typed back line by line, each line ending by itself at its last digit, restores the key it was made from: the same fingerprint, sent up once Restore the key is pressed.
+/// Regression: a paperkey that did not check was taken, or one that did was refused, and a restored key was another key; or its lines stayed held after the key went out and a second press made and sent it again.
+/// Owner: app
+#[test]
+fn a_typed_paperkey_restores_its_key() {
+    let key = made("Ann <ann@example.org>", 0);
+    let text = paperkey_of(&key);
+    let empty = held(None, None);
+    let cx = cx_at(&empty, Some(THEN + DAY));
+    let mut state = State::new();
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Begin(certificate_of(&key), vec![(empty.id, Text::of("a.kdbx"))]),
+        &cx,
+    ));
+    assert!(state.is_restoring());
+    type_lines(&mut state, &empty, &text);
+    let fx = seen(route::<Gpg>(&mut state, Press::Restore.into(), &cx));
+    let [Out::Restored(restored)] = fx.outs.as_slice() else {
+        panic!("the key is restored")
+    };
+    // The key is out: no line is held and a second press makes nothing.
+    assert!(!state.is_restoring() && !state.holds().typed);
+    assert!(secrets(&empty, &state).is_empty());
+    assert_eq!(
+        Gpg::refuses(&state, &Msg::Press(Press::Restore), &cx.view),
+        Some(Refusal::NoRestore)
+    );
+    let original = {
+        let h = held(Some(&key), None);
+        let store = h.view.ctx().view.vaults.open();
+        faraday_keys::vault::gpg_facts(store.records(h.id).get(h.at).expect("key"))
+            .expect("facts")
+            .fingerprint
+    };
+    assert_eq!(restored.made.facts.fingerprint, original);
+}
+
+/// Invariant: Restore the key is refused, saying which vault, where an open vault holds the key already, and nothing is sent.
+/// Regression: a key restored over the copy a vault held made a second record of one key.
+/// Owner: app
+#[test]
+fn a_key_an_open_vault_holds_is_not_restored_again() {
+    let key = made("Ann <ann@example.org>", 0);
+    let text = paperkey_of(&key);
+    let h = held(Some(&key), None);
+    let cx = cx_at(&h, Some(THEN + DAY));
+    let mut state = State::new();
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Begin(certificate_of(&key), vec![(h.id, Text::of("a.kdbx"))]),
+        &cx,
+    ));
+    type_lines(&mut state, &h, &text);
+    let fx = seen(route::<Gpg>(&mut state, Press::Restore.into(), &cx));
+    assert!(fx.outs.is_empty());
+    let refused = state.restore.as_ref().and_then(|l| l.refused.as_ref());
+    assert_eq!(refused, Some(&Fault::InVault(h.id)));
+}
+
+/// Invariant: a character a paperkey line does not take (anything but hex digits, spaces and one colon) is refused and the line kept as it was; a line that does not check is held with why and takes no place among the lines checked.
+/// Regression: a mistyped line was taken, and the key restored from it was another key.
+/// Owner: app
+#[test]
+fn a_line_that_does_not_check_is_never_taken() {
+    let key = made("Ann <ann@example.org>", 0);
+    let text = paperkey_of(&key);
+    let first = text.lines().next().expect("a first line").to_owned();
+    let empty = held(None, None);
+    let cx = cx_at(&empty, Some(THEN));
+    let mut state = State::new();
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Begin(certificate_of(&key), Vec::new()),
+        &cx,
+    ));
+    for c in "  1: 0".chars() {
+        drop(route::<Gpg>(&mut state, Msg::Key(Key::Char(c)), &cx));
+    }
+    drop(route::<Gpg>(&mut state, Msg::Key(Key::Char('g')), &cx));
+    let live = state.restore.as_ref().expect("restoring");
+    assert_eq!(live.error, Some(Fault::Chars));
+    assert_eq!(live.typed.as_str(), "  1: 0", "the line is kept");
+    // A line with a changed digit: ends by itself at its last digit, its CRC does not match, so
+    // it runs on; Next line says why.
+    let mut state = State::new();
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Begin(certificate_of(&key), Vec::new()),
+        &cx,
+    ));
+    let bad = first.replacen("00 04", "00 05", 1);
+    for c in bad.chars() {
+        drop(route::<Gpg>(&mut state, Msg::Key(Key::Char(c)), &cx));
+    }
+    drop(route::<Gpg>(&mut state, Press::Next.into(), &cx));
+    let live = state.restore.as_ref().expect("restoring");
+    assert_eq!(live.error, Some(Fault::Crc(1)));
+    assert_eq!(live.checked(), 0);
+}
+
+/// Invariant: a lock wipes the paperkey lines typed and checked, leaves no restore, and counts nothing held; the page shows no line after it.
+/// Regression: lines of a paperkey stayed in memory and on the page after Lock.
+/// Owner: app
+#[test]
+fn a_lock_wipes_the_lines_of_a_restore() {
+    let key = made("Ann <ann@example.org>", 0);
+    let text = paperkey_of(&key);
+    let empty = held(None, None);
+    let cx = cx_at(&empty, Some(THEN));
+    let mut state = State::new();
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Begin(certificate_of(&key), Vec::new()),
+        &cx,
+    ));
+    let first = text.lines().next().expect("a first line");
+    for c in first.chars() {
+        drop(route::<Gpg>(&mut state, Msg::Key(Key::Char(c)), &cx));
+    }
+    assert!(state.holds().typed, "a line checked is a secret on its way");
+    for c in "  2: 1".chars() {
+        drop(route::<Gpg>(&mut state, Msg::Key(Key::Char(c)), &cx));
+    }
+    assert_eq!(secrets(&empty, &state), vec!["  2: 1".to_owned()]);
+    state.at_lock();
+    assert!(!state.holds().typed);
+    assert!(!state.is_restoring());
+    assert!(secrets(&empty, &state).is_empty());
+}
+
+/// Invariant: in Practice no restore begins, and Restore the key with a stick in the way is refused; a public key that is not one Faraday takes is refused with why.
+/// Regression: Practice, which makes no secrets, restored a key, and a restore went on with a stick in the way.
+/// Owner: app
+#[test]
+fn restore_is_refused_in_practice_and_with_a_stick_in_the_way() {
+    let key = made("Ann <ann@example.org>", 0);
+    let practice = held_in(TestView::demo(), None, None);
+    let state = State::new();
+    assert_eq!(
+        Gpg::refuses(
+            &state,
+            &Msg::Begin(certificate_of(&key), Vec::new()),
+            &practice.view.ctx().view
+        ),
+        Some(Refusal::Practice)
+    );
+    let device = held(None, None);
+    let cx = cx_at(&device, Some(THEN));
+    let mut state = State::new();
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Begin(b"not a key".to_vec(), Vec::new()),
+        &cx,
+    ));
+    assert!(!state.is_restoring());
+    assert_eq!(state.begin_fault, Some(Fault::NotPublic));
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Begin(certificate_of(&key), Vec::new()),
+        &cx,
+    ));
+    let stuck = held_in(TestView::device(), None, None);
+    assert_eq!(
+        Gpg::refuses(&state, &Msg::Press(Press::Restore), &stuck.view.ctx().view),
+        Some(Refusal::RemoveFirst),
+        "the self-test has not passed"
+    );
+    let stick = held_in(
+        TestView::device()
+            .with_selftest_passed()
+            .with_stick_attached(),
+        None,
+        None,
+    );
+    assert_eq!(
+        Gpg::refuses(&state, &Msg::Press(Press::Restore), &stick.view.ctx().view),
+        Some(Refusal::RemoveFirst),
+        "a stick is in the way"
+    );
+}
+
+/// An open vault holding `key` as an older Faraday kept it: with no revocation certificate.
+fn held_old(key: &Made) -> Held {
+    let mut store = OpenVaults::default();
+    let stretched = StretchJob::open(file().clone(), SecretText::of("abc")).run(test_compute());
+    let Ok((id, _)) = store.adopt(stretched) else {
+        panic!("the vault file opens")
+    };
+    // The record's fields, from the seeds `made` gave `create` and what `create` made public.
+    let facts = &key.facts;
+    let record = faraday_vault::Record::new(faraday_vault::records::kind::GPG)
+        .with(gpg_field::PRIMARY, &[0x31; 32])
+        .with(gpg_field::CREATED, &facts.created.to_le_bytes())
+        .with(gpg_field::SUBKEY, &[0x42; 32])
+        .with(
+            gpg_field::SUBKEY_CREATED,
+            &facts.subkey_created.to_le_bytes(),
+        )
+        .with(gpg_field::USER_ID, facts.user_ids[0].as_str().as_bytes())
+        .with(gpg_field::EXPIRY, &facts.expiry.to_le_bytes())
+        .with(gpg_field::CERTIFICATE, &key.certificate);
+    let at = store.insert(id, record).expect("the key goes in");
+    Held {
+        view: TestView::device()
+            .with_selftest_passed()
+            .with_vaults(Box::new(Shelf(store))),
+        id,
+        at,
+        second: None,
+    }
+}
+
+/// The context at `at`, with the clock as the person set it this power-on.
+fn checked_cx(h: &Held, at: Option<u32>) -> Ctx<'_> {
+    let mut cx = cx_at(h, at);
+    cx.view.clock.set = true;
+    cx
+}
+
+/// The edit a press sent to the vault owner, if any.
+fn sent(fx: &mut faraday_app_test::Seen<Msg, Out>) -> Option<faraday_kernel::vaults::GpgEdit> {
+    fx.changes.iter().position(|_| true).and_then(|n| {
+        match faraday_app_test::changed(fx.changes.remove(n)).0 {
+            faraday_kernel::AnyChange::Vaults(faraday_kernel::vaults::Change::GpgEdit(e)) => {
+                Some(e)
+            }
+            _ => None,
+        }
+    })
+}
+
+/// Invariant: Renew asks the vault owner only with a term chosen, a checked clock and a key not revoked, counts the new term from now, signs one second after the last signature when the clock is within four seconds of it, and refuses a clock earlier than that; with the clock not checked it opens Set the time and sends nothing.
+/// Regression: a renewal went out with a term chosen for another key, or with no term chosen, over a revoked key or at a clock before the last signature, which GnuPG's "Time conflict" refuses and a verifier ignores.
+/// Owner: app
+#[test]
+fn renew_is_refused_as_gnupg_refuses_it_and_counts_its_term_from_now() {
+    use faraday_kernel::vaults::GpgChange;
+    let key = made("Ann <ann@example.org>", 0);
+    let h = held(Some(&key), None);
+    let mut state = State::new();
+    let now = THEN + 400 * DAY;
+    let cx = checked_cx(&h, Some(now));
+    drop(route::<Gpg>(&mut state, Msg::Show(h.id, h.at), &cx));
+    // No term chosen.
+    assert_eq!(
+        Gpg::refuses(&state, &Msg::Press(Press::Renew), &cx.view),
+        Some(Refusal::ChooseTerm)
+    );
+    drop(route::<Gpg>(&mut state, Press::Term(2).into(), &cx));
+    // The term was chosen for this key: another key shown, or this page left, asks again.
+    let other = held_two(&key, &made("Bea <bea@example.org>", 0));
+    let both = checked_cx(&other, Some(now));
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Show(other.id, other.at),
+        &both,
+    ));
+    drop(route::<Gpg>(&mut state, Press::Term(5).into(), &both));
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Show(other.id, other.second.expect("a second key")),
+        &both,
+    ));
+    assert_eq!(
+        Gpg::refuses(&state, &Msg::Press(Press::Renew), &both.view),
+        Some(Refusal::ChooseTerm)
+    );
+    drop(route::<Gpg>(&mut state, Press::Term(5).into(), &both));
+    drop(route::<Gpg>(&mut state, Msg::Show(h.id, h.at), &cx));
+    drop(route::<Gpg>(&mut state, Press::Term(2).into(), &cx));
+    state_left(&mut state, &cx);
+    drop(route::<Gpg>(&mut state, Msg::Show(h.id, h.at), &cx));
+    assert_eq!(
+        Gpg::refuses(&state, &Msg::Press(Press::Renew), &cx.view),
+        Some(Refusal::ChooseTerm),
+        "the page was left"
+    );
+    drop(route::<Gpg>(&mut state, Press::Term(2).into(), &cx));
+    // A clock not checked opens Set the time, with nothing sent.
+    let unchecked = cx_at(&h, Some(now));
+    assert_eq!(
+        Gpg::refuses(&state, &Msg::Press(Press::Renew), &unchecked.view),
+        None
+    );
+    let fx = seen(route::<Gpg>(&mut state, Press::Renew.into(), &unchecked));
+    assert!(matches!(fx.outs.as_slice(), [Out::SetTime]));
+    assert!(fx.changes.is_empty());
+    // Two years from now, counted from the key's creation.
+    let mut fx = seen(route::<Gpg>(&mut state, Press::Renew.into(), &cx));
+    let edit = sent(&mut fx).expect("the vault owner is asked");
+    assert_eq!((edit.vault, edit.record), (h.id, h.at));
+    assert_eq!(
+        edit.edit,
+        GpgChange::Renew {
+            at: now,
+            expiry: 400 * DAY + 2 * rules::YEAR
+        }
+    );
+    // Never is a term too, and is only made by choosing it.
+    drop(route::<Gpg>(&mut state, Press::Term(0).into(), &cx));
+    let mut fx = seen(route::<Gpg>(&mut state, Press::Renew.into(), &cx));
+    assert_eq!(
+        sent(&mut fx).map(|e| e.edit),
+        Some(GpgChange::Renew { at: now, expiry: 0 })
+    );
+    // A clock a few seconds before the key's own signatures: signed one second after them.
+    let early = checked_cx(&h, Some(THEN - 2));
+    let mut fx = seen(route::<Gpg>(&mut state, Press::Renew.into(), &early));
+    assert_eq!(
+        sent(&mut fx).map(|e| e.edit),
+        Some(GpgChange::Renew {
+            at: THEN + 1,
+            expiry: 0
+        })
+    );
+    // Ten seconds before: a time conflict, nothing sent.
+    let conflict = checked_cx(&h, Some(THEN - 10));
+    assert_eq!(
+        Gpg::refuses(&state, &Msg::Press(Press::Renew), &conflict.view),
+        Some(Refusal::TimeConflict)
+    );
+    // A revoked key renews nothing.
+    let revoked = held(Some(&key), Some(THEN + 5));
+    let mut state = State::new();
+    let cx = checked_cx(&revoked, Some(now));
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Show(revoked.id, revoked.at),
+        &cx,
+    ));
+    drop(route::<Gpg>(&mut state, Press::Term(1).into(), &cx));
+    assert_eq!(
+        Gpg::refuses(&state, &Msg::Press(Press::Renew), &cx.view),
+        Some(Refusal::Revoked(THEN + 5))
+    );
+}
+
+/// Invariant: a renewed key's public file is offered to the Outbox under its own name unless a file of that name waits there, the choice of term is spent, and a refusal of the vault owner is told once and spends nothing.
+/// Regression: a renewal wrote the record and a second press renewed again for the term left chosen, or a waiting file of the same name was replaced.
+/// Owner: app
+#[test]
+fn a_renewed_keys_file_goes_to_the_outbox_unless_its_name_waits() {
+    use faraday_kernel::session::Change as SessionChange;
+    use faraday_kernel::shared::{AnyChange, Done};
+    let key = made("Ann <ann@example.org>", 0);
+    let renew = |h: &Held| {
+        let mut state = State::new();
+        let cx = checked_cx(h, Some(THEN + DAY));
+        drop(route::<Gpg>(&mut state, Msg::Show(h.id, h.at), &cx));
+        drop(route::<Gpg>(&mut state, Press::Term(1).into(), &cx));
+        let msg = Msg::Edited(crate::Which::Renew(1), Ok(()));
+        let fx = seen(route::<Gpg>(&mut state, msg, &cx));
+        (state, fx)
+    };
+    let h = held(Some(&key), None);
+    let (state, mut fx) = renew(&h);
+    assert_eq!(state.term, None, "the choice is spent");
+    assert_eq!(fx.notes.len(), 1);
+    let put = fx.changes.pop().expect("the file is offered");
+    let AnyChange::Session(SessionChange::PutOutbox(put)) = faraday_app_test::changed(put).0 else {
+        panic!("a file for the Outbox")
+    };
+    assert!(put.name.as_str().starts_with("ann-") && put.name.as_str().ends_with(".asc"));
+    assert!(
+        put.bytes
+            .expose()
+            .starts_with(b"-----BEGIN PGP PUBLIC KEY BLOCK-----")
+    );
+    assert!(!put.secret);
+    // A file of that name waits already, in other letters: nothing is put over it.
+    let taken = held_in(
+        TestView::device()
+            .with_selftest_passed()
+            .with_outbox_named(&put.name.as_str().to_uppercase()),
+        Some(&key),
+        None,
+    );
+    let (_, fx) = renew(&taken);
+    assert!(fx.changes.is_empty());
+    assert_eq!(fx.notes.len(), 1, "the person is told it exists");
+    // The vault owner refused: told once, and the choice stays.
+    let mut state = State::new();
+    let cx = checked_cx(&h, Some(THEN + DAY));
+    drop(route::<Gpg>(&mut state, Msg::Show(h.id, h.at), &cx));
+    drop(route::<Gpg>(&mut state, Press::Term(1).into(), &cx));
+    let msg = Msg::Edited(
+        crate::Which::Renew(1),
+        Err(faraday_kernel::vaults::GpgRefusal::NoRoom),
+    );
+    let fx = seen(route::<Gpg>(&mut state, msg, &cx));
+    assert_eq!((fx.notes.len(), fx.changes.len()), (1, 0));
+    assert_eq!(state.term, Some(1));
+    let _ = Done::Vaults;
+}
+
+fn state_left(state: &mut State, cx: &Ctx<'_>) {
+    drop(Gpg::notice(state, &Notice::Left, cx));
+}
+
+/// Invariant: marking a key revoked needs a known clock and sends the time; keeping a revocation sends only with a checked clock and only for a record that keeps none; a key made here keeps one, so its button is not drawn.
+/// Regression: a key marked revoked at the Unix epoch, a revocation made while the clock was a guess, or a second revocation certificate made over the first.
+/// Owner: app
+#[test]
+fn marking_revoked_and_keeping_a_revocation_ask_only_when_they_should() {
+    use faraday_kernel::vaults::GpgChange;
+    let key = made("Ann <ann@example.org>", 0);
+    let h = held(Some(&key), None);
+    let mut state = State::new();
+    let cx = checked_cx(&h, Some(THEN + DAY));
+    drop(route::<Gpg>(&mut state, Msg::Show(h.id, h.at), &cx));
+    let none = cx_at(&h, None);
+    assert_eq!(
+        Gpg::refuses(&state, &Msg::Press(Press::MarkRevoked), &none.view),
+        Some(Refusal::NoClock)
+    );
+    let mut fx = seen(route::<Gpg>(&mut state, Press::MarkRevoked.into(), &cx));
+    assert_eq!(
+        sent(&mut fx).map(|e| e.edit),
+        Some(GpgChange::MarkRevoked(THEN + DAY))
+    );
+    // A key made here keeps its revocation: nothing to make.
+    assert!(!drawn(&h, &state, Press::KeepRevocation));
+    // One an older Faraday made has none: with a checked clock it is made at that time, and with
+    // a clock only guessed, not.
+    let old = held_old(&key);
+    let mut state = State::new();
+    let cx = checked_cx(&old, Some(THEN + DAY));
+    drop(route::<Gpg>(&mut state, Msg::Show(old.id, old.at), &cx));
+    let mut fx = seen(route::<Gpg>(&mut state, Press::KeepRevocation.into(), &cx));
+    assert_eq!(
+        sent(&mut fx).map(|e| e.edit),
+        Some(GpgChange::KeepRevocation(THEN + DAY))
+    );
+    assert!(drawn(&old, &state, Press::KeepRevocation));
+    let guess = cx_at(&old, Some(THEN + DAY));
+    let fx = seen(route::<Gpg>(
+        &mut state,
+        Press::KeepRevocation.into(),
+        &guess,
+    ));
+    assert!(fx.changes.is_empty());
+}
+
+/// Invariant: the camera is asked for a paperkey's code only while a restore is under way and outside Practice, and a code that comes when none was asked for, or a second one for the same ask, is dropped.
+/// Regression: a scan answered after the restore was left, or twice, wrote a stranger's lines over the person's own.
+/// Owner: app
+#[test]
+fn a_paperkey_scan_answers_only_the_ask_that_asked() {
+    let key = made("Ann <ann@example.org>", 0);
+    let text = paperkey_of(&key);
+    let h = held(None, None);
+    let cx = cx_at(&h, Some(THEN + DAY));
+    let mut state = State::new();
+    assert_eq!(
+        Gpg::refuses(&state, &Msg::Press(Press::Scan), &cx.view),
+        Some(Refusal::NoRestore)
+    );
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Begin(certificate_of(&key), Vec::new()),
+        &cx,
+    ));
+    // A code nobody asked for.
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Code(text.clone().into_bytes()),
+        &cx,
+    ));
+    assert_eq!(state.restore.as_ref().map(|l| l.checked()), Some(0));
+    let fx = seen(route::<Gpg>(&mut state, Press::Scan.into(), &cx));
+    assert!(matches!(
+        fx.outs.as_slice(),
+        [Out::Scan(faraday_kernel::ScanFor::Text)]
+    ));
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Code(text.clone().into_bytes()),
+        &cx,
+    ));
+    let taken = state.restore.as_ref().map(|l| l.checked());
+    assert!(taken > Some(0), "the asked scan is taken");
+    // The same code again with no ask out: dropped, nothing more is taken.
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Code(b"00 04 ff".to_vec()),
+        &cx,
+    ));
+    assert_eq!(state.restore.as_ref().map(|l| l.checked()), taken);
+    // An ask left by Left, a new restore and a lock does not answer for the next restore.
+    drop(route::<Gpg>(&mut state, Press::Scan.into(), &cx));
+    state_left(&mut state, &cx);
+    for _ in 0..2 {
+        drop(route::<Gpg>(
+            &mut state,
+            Msg::Begin(certificate_of(&key), Vec::new()),
+            &cx,
+        ));
+        drop(route::<Gpg>(
+            &mut state,
+            Msg::Code(text.clone().into_bytes()),
+            &cx,
+        ));
+        assert_eq!(state.restore.as_ref().map(|l| l.checked()), Some(0));
+        // Asked, then a new restore begun without leaving, and then a lock.
+        drop(route::<Gpg>(&mut state, Press::Scan.into(), &cx));
+    }
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Begin(certificate_of(&key), Vec::new()),
+        &cx,
+    ));
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Code(text.clone().into_bytes()),
+        &cx,
+    ));
+    assert_eq!(state.restore.as_ref().map(|l| l.checked()), Some(0));
+    drop(route::<Gpg>(&mut state, Press::Scan.into(), &cx));
+    state.at_lock();
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Begin(certificate_of(&key), Vec::new()),
+        &cx,
+    ));
+    drop(route::<Gpg>(&mut state, Msg::Code(text.into_bytes()), &cx));
+    assert_eq!(state.restore.as_ref().map(|l| l.checked()), Some(0));
+    let demo = held_in(TestView::demo(), None, None);
+    assert_eq!(
+        Gpg::refuses(&state, &Msg::Press(Press::Scan), &demo.view.ctx().view),
+        Some(Refusal::Practice)
+    );
+}
+
+/// Invariant: a time read in the person's zone moves by the zone's minutes east of UTC, none until a zone is chosen reading as UTC, so a key made at 22:13 UTC reads as the next day two hours east of it.
+/// Regression: dates printed in UTC for a person in another zone, a day off near midnight.
+/// Owner: app
+#[test]
+fn a_time_reads_in_the_persons_zone() {
+    let date = |zone: Option<i16>| faraday_pgp::utc_date(rules::local_secs(u64::from(THEN), zone));
+    assert_eq!(date(None).as_str(), "2023-11-14");
+    assert_eq!(date(Some(0)).as_str(), "2023-11-14");
+    assert_eq!(date(Some(120)).as_str(), "2023-11-15");
+    assert_eq!(date(Some(-300)).as_str(), "2023-11-14");
+}

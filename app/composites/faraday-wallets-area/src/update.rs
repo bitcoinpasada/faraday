@@ -122,11 +122,8 @@ impl Feature for Wallets {
                 Some(who) => scanned(state, who, text, cx),
                 None => Effects::none(),
             },
-            // A page of the area was left: no ask waits.
-            Msg::Left => {
-                state.asked.left();
-                Effects::none()
-            }
+            // A page of the area was left: no ask waits, and each built child hears it (03 A13).
+            Msg::Left => Self::notice(state, &Notice::Left, cx),
         }
     }
 
@@ -479,7 +476,10 @@ fn core_import_out(out: faraday_core_import::Out) -> Route<Msg, Out> {
     use faraday_core_import::Out as C;
     match out {
         C::Leave(ending) => Route::Up(Out::Leave(ending)),
-        C::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::CoreImport, gate))),
+        // The wallet is in the session: its page opens.
+        C::Took(id) => Route::To(Msg::Wallets(faraday_wallets::Msg::Press(
+            faraday_wallets::Press::Open(id),
+        ))),
     }
 }
 

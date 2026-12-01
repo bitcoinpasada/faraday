@@ -1,36 +1,69 @@
-use faraday_kernel::{Ending, FlowMsg, Gate, Message};
+use faraday_kernel::session::AddRefusal;
+use faraday_kernel::{Ending, FileId, FlowMsg, Message, Ticket, WalletId};
+use faraday_pass_field as pass;
+use faraday_port::bytes::Bytes;
+use faraday_port::event::Key;
 use faraday_present::Pressed;
 
 use crate::Step;
+use crate::state::Done;
 
 /// What a flow's `update` takes: the runner's messages and the flow's own.
 pub type Msg = FlowMsg<Step, Own>;
 
 /// The flow's own messages (presses on a step's card, answers).
 #[derive(Message)]
-pub enum Own {}
+pub enum Own {
+    /// A press of the flow's own.
+    Press(Press),
+    /// A key of the computer's keyboard: the character is the passphrase's, so the variant is
+    /// withheld from the log.
+    #[withheld]
+    Key(Key),
+    /// The session's answer to the chosen file's bytes asked for, under the ticket of the ask:
+    /// none where the file is gone.
+    #[withheld]
+    Taken { ticket: Ticket, got: Option<Bytes> },
+    /// The job's answer: what the file read as, under the ticket of the read.
+    #[withheld]
+    Read { ticket: Ticket, done: Box<Done> },
+    /// The session's answer to the wallet added, under the ticket of the ask.
+    Added {
+        ticket: Ticket,
+        done: Result<WalletId, Box<AddRefusal>>,
+    },
+}
 
 /// What the flow tells its parent.
 #[derive(Message)]
 pub enum Out {
     /// The flow ended.
     Leave(Ending),
-    /// A press that would show a secret.
-    Reveal(Gate),
+    /// A wallet of the file is in the session: its page opens.
+    Took(WalletId),
 }
 
 impl core::convert::From<Ending> for Out {
-    fn from(_ending: Ending) -> Out {
-        todo!()
+    fn from(ending: Ending) -> Out {
+        Out::Leave(ending)
     }
 }
 
-/// What a press on one of the flow's own controls sends.
+/// What a press on one of the flow's own controls sends. Read is the flow's Forward.
 #[derive(Clone, PartialEq, Pressed)]
-pub enum Press {}
+pub enum Press {
+    /// This file of Files, from its row.
+    File(FileId),
+    /// The passphrase field's box and eye.
+    Pass(pass::Press),
+    /// This active pair, by its place in the list, goes to Wallets.
+    Take(usize),
+    /// The Result's Another: the flow again, with no file chosen.
+    Another,
+}
 
 impl core::convert::From<Press> for Own {
-    fn from(_press: Press) -> Own {
-        todo!()
+    fn from(press: Press) -> Own {
+        Own::Press(press)
     }
 }
