@@ -509,7 +509,7 @@ fn paste_refuses_a_secret_by_name_and_takes_a_seed_where_one_is_loaded() {
     ));
 }
 
-/// Invariant: A scan for a file or an address never takes a secret of any kind into its flow: a codex32 string or share, a SLIP-39 share, a setup code, seed words beside a note, a share inside other text and a hex seed line are each refused by name or carded with their ways, and a hex seed line is named a private key.
+/// Invariant: A scan for a file or an address never takes a secret of any kind into its flow: a codex32 string or share, a SLIP-39 share, a setup code, seed words beside a note, and a share inside other text are each refused by name or carded with their ways.
 /// Regression: A scan for a file or an address hands a share, a setup code or a seed up to the asker as plain text.
 /// Owner: app
 #[test]
@@ -527,7 +527,6 @@ fn a_file_or_address_scan_takes_no_secret_of_any_kind() {
             OTPAUTH,
             words_beside.as_str(),
             share_inside.as_str(),
-            HEX_LINE,
         ] {
             let mut s = State::new();
             match feed(&mut s, ask, text) {
@@ -540,8 +539,6 @@ fn a_file_or_address_scan_takes_no_secret_of_any_kind() {
                 Fed::Waiting => panic!("{text:?} waits"),
             }
         }
-        let mut s = State::new();
-        assert_eq!(refused(feed(&mut s, ask, HEX_LINE)), Why::Secret(Kind::Wif));
     }
 }
 
@@ -587,9 +584,18 @@ fn sweeps_scan_takes_a_wif_and_a_psbt_and_names_the_rest() {
             Why::Secret(kind)
         );
     }
-    // A codex32 secret is carded, not handed up.
-    let w = whole(feed(&mut s, ScanFor::Sweep, CODEX32_SECRET));
-    assert!(!asked(ScanFor::Sweep, w.kind()));
+    // Every other secret kind is named too, a codex32 string and a setup code among them.
+    for (text, kind) in [
+        (CODEX32_SECRET, Kind::Codex32Secret),
+        (CODEX32_SHARE, Kind::Codex32Share),
+        (SLIP39, Kind::Slip39Share),
+        (OTPAUTH, Kind::Totp),
+    ] {
+        assert_eq!(
+            refused(feed(&mut s, ScanFor::Sweep, text)),
+            Why::Secret(kind)
+        );
+    }
     assert!(matches!(pasted(&mut s, ScanFor::Sweep, WIF), Fed::Whole(_)));
     assert!(matches!(
         pasted(&mut s, ScanFor::Sweep, WORDS),
@@ -613,7 +619,6 @@ fn a_key_slot_and_a_cosigner_take_less_than_a_wallet_scan() {
     assert!(!asked(ScanFor::Cosigner, Kind::Wallet));
     assert!(!asked(ScanFor::Cosigner, Kind::SplitSheets));
     assert!(asked(ScanFor::Wallet, Kind::SplitSheets));
-    assert!(asked(ScanFor::Krux, Kind::Kef) && !asked(ScanFor::Krux, Kind::Wallet));
     let mut s = State::new();
     assert_eq!(
         whole(feed(&mut s, ScanFor::Cosigner, XPUB)).kind(),
@@ -621,24 +626,23 @@ fn a_key_slot_and_a_cosigner_take_less_than_a_wallet_scan() {
     );
 }
 
-/// Invariant: A hex seed line read for a PSBT, a wallet, a cosigner, a key slot or Sweep is named a private key and carded or handed up as nothing.
-/// Regression: A hex seed line on a PSBT or wallet scan is carded as text with ways to file it or put it in a note.
+/// Invariant: A code of hex digits, which may as well be a transaction id or a file's hash, is plain text on every scan: it is never refused as a private key, and where the ask takes no text it is carded as text.
+/// Regression: A 64-digit hex code read for a PSBT, a wallet, a file or Sweep is refused as a private key.
 /// Owner: app
 #[test]
-fn a_hex_seed_line_is_named_a_private_key_where_no_secret_is_taken() {
+fn a_hex_code_is_text_on_every_scan() {
     for ask in [
         ScanFor::Psbt,
         ScanFor::Wallet,
         ScanFor::Cosigner,
         ScanFor::Xpub(1),
         ScanFor::Sweep,
+        ScanFor::File,
+        ScanFor::Address,
     ] {
         let mut s = State::new();
-        assert_eq!(
-            refused(feed(&mut s, ask, HEX_LINE)),
-            Why::Secret(Kind::Wif),
-            "{ask:?}"
-        );
+        let w = whole(feed(&mut s, ask, HEX_LINE));
+        assert_eq!(w.kind(), Kind::Text, "{ask:?}");
     }
 }
 

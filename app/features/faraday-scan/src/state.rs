@@ -33,9 +33,10 @@ impl State {
     }
 
     /// Whether the open scan takes Paste: any but a copy check (`ScanFor::Text`), which compares
-    /// what the camera reads.
+    /// what the camera reads, and a Krux scan, which `main` drew none on.
     pub fn pastes(&self) -> bool {
-        self.ask.is_some_and(|ask| ask != ScanFor::Text)
+        self.ask
+            .is_some_and(|ask| !matches!(ask, ScanFor::Text | ScanFor::Krux))
     }
 
     /// The Qr sheet's view, when one is on show.

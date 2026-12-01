@@ -40,6 +40,8 @@ pub enum Why {
     NotHere(Kind),
     /// Text pasted that holds a secret: named, never taken.
     Pasted(Pasted),
+    /// A Krux scan read a code that is no Krux code.
+    NotKrux,
     /// A code that loads a key was read while a stick is in: the stick comes out first.
     StickIn,
 }
@@ -134,7 +136,7 @@ enum Secrets {
     /// The message scanner's: as `Named`, but 16 or 32 bytes of text no other kind takes are the
     /// message.
     Message,
-    /// Sweep's: as `Named`, but a WIF is the key the scan is for.
+    /// Sweep's: every secret kind is named but the WIF the scan is for.
     Sweep,
     /// Home's Scan: a seed in any form, a share, an xprv, an aezeed, vault entries and a setup
     /// code come back whole, for the owner to route; the others are named and refused.
@@ -177,7 +179,7 @@ fn names(how: Secrets, kind: Kind) -> bool {
     match how {
         Secrets::Whole => false,
         Secrets::Named => named,
-        Secrets::Sweep => named && kind != Kind::Wif,
+        Secrets::Sweep => kind.secret() && kind != Kind::Wif,
         // `main` named every secret the message scan classified.
         Secrets::Message => kind.secret(),
         // Home's Scan routes a seed (Add a key), an xprv, and an aezeed (Lightning).
@@ -425,6 +427,9 @@ impl State {
             if names(how, kind) {
                 return self.refuse(Why::Secret(kind));
             }
+            if ask == ScanFor::Krux {
+                return self.refuse(Why::NotKrux);
+            }
             self.note = None;
             return Fed::Whole(Whole {
                 kind,
@@ -434,14 +439,6 @@ impl State {
             });
         }
         let filed_as = crate::classify(c, "", &data);
-        // A hex seed line is a private key to a scan that files nothing secret (`main`'s
-        // `scanned_secret`), named as one.
-        if named.is_none()
-            && filed_as == faraday_kernel::session::FileKind::KeyLine
-            && matches!(how, Secrets::Named | Secrets::Sweep)
-        {
-            return self.refuse(Why::Secret(Kind::Wif));
-        }
         if named.is_none()
             && matches!(
                 filed_as,
@@ -454,6 +451,9 @@ impl State {
             return self.refuse(Why::HoldsSecret);
         }
         let kind = public_kind(filed_as, named.is_some(), &data);
+        if ask == ScanFor::Krux && kind != Kind::Kef {
+            return self.refuse(Why::NotKrux);
+        }
         self.note = None;
         Fed::Whole(Whole {
             kind,

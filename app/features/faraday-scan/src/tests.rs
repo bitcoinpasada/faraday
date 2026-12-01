@@ -592,13 +592,17 @@ fn a_cosigner_scan_hands_up_an_account_key_alone() {
     assert_eq!(read_text(&outs), Some(wallet.as_str()));
 }
 
-/// Invariant: A hex seed line read for a PSBT is named a private key: nothing goes up and no card offers to file it; Sign a message's scan names a codex32 string and takes no signed message.
-/// Regression: A hex seed line is carded as text on a PSBT scan, a codex32 string is carded on Sign a message's scan, or a signed message goes up as the message.
+/// Invariant: Sign a message's scan names a codex32 string and takes no signed message; Sweep's scan names a codex32 string and a setup code; a 64-digit hex code on a PSBT scan is carded as text, not refused as a key.
+/// Regression: A hex code is refused as a private key on a PSBT scan, a codex32 string or setup code is carded on Sweep's or Sign a message's scan is carded on Sign a message's scan, or a signed message goes up as the message.
 /// Owner: app
 #[test]
 fn a_secret_a_scan_takes_none_of_is_named_not_carded() {
     let (outs, card) = read_for(ScanFor::Psbt, HEX_LINE);
-    assert!(outs.is_empty() && !card);
+    assert!(outs.len() == 1 && card);
+    for text in [CODEX32_SHARE, OTPAUTH] {
+        let (outs, card) = read_for(ScanFor::Sweep, text);
+        assert!(outs.is_empty() && !card, "{text}");
+    }
     let (outs, card) = read_for(ScanFor::Message, CODEX32_SHARE);
     assert!(outs.is_empty() && !card);
     let signed = format!(
@@ -607,4 +611,73 @@ fn a_secret_a_scan_takes_none_of_is_named_not_carded() {
     );
     let (outs, _) = read_for(ScanFor::Message, &signed);
     assert!(read_text(&outs).is_none());
+}
+
+/// A Krux envelope: its raw bytes, which are no text.
+fn krux_envelope() -> Vec<u8> {
+    faraday_codec::kef::VERSIONS
+        .iter()
+        .find_map(|v| faraday_codec::kef::wrap(b"id", *v, 100_000, &[0xff; 64]).ok())
+        .expect("a version that fits")
+}
+
+/// Invariant: Scan a Krux code takes a Krux code alone: its text form goes up as text and its raw bytes as a code, anything else is refused with "That is not a Krux code" and the camera stays on, a code with a stick in is refused with the stick line, and Paste is not drawn.
+/// Regression: A Krux scan cards a seed or a PSBT with ways to use it, hands a code up with a stick in, or draws Paste.
+/// Owner: app
+#[test]
+fn a_krux_scan_takes_a_krux_code_and_nothing_else() {
+    let bytes = krux_envelope();
+    let text = faraday_codec::kef::encode(faraday_codec::kef::Form::Base43, &bytes).expect("text");
+    let view = TestView::device().with_selftest_passed();
+    let (outs, _) = read_for(ScanFor::Krux, &text);
+    assert_eq!(read_text(&outs), Some(text.as_str()));
+    let mut s = started(&view);
+    let _ = send(&mut s, &view, Msg::Ask(ScanFor::Krux));
+    let _ = send(&mut s, &view, Msg::Streaming(stream(1)));
+    let sent = |s: &mut State, view: &TestView, b: &[u8]| {
+        send(
+            s,
+            view,
+            Msg::Code {
+                stream: stream(1),
+                code: Bytes::new(b.to_vec()),
+            },
+        )
+    };
+    // A seed is named as one, anything else is "not a Krux code"; the camera stays on.
+    for other in [CODEX32_SHARE, WORDS, XPUB, HEX_LINE] {
+        assert!(sent(&mut s, &view, other.as_bytes()).is_empty());
+        assert!(s.open() && s.read().card().is_none());
+        assert!(matches!(
+            s.read().note(),
+            Some(faraday_scan_part::Note::Refused(
+                faraday_scan_part::Why::NotKrux | faraday_scan_part::Why::Secret(_)
+            ))
+        ));
+    }
+    let _ = sent(&mut s, &view, XPUB.as_bytes());
+    assert_eq!(
+        s.read().note(),
+        Some(&faraday_scan_part::Note::Refused(
+            faraday_scan_part::Why::NotKrux
+        ))
+    );
+    let outs = sent(&mut s, &view, &bytes);
+    assert!(
+        matches!(outs.as_slice(), [Out::Camera(false), Out::Code(kind, _)] if *kind == faraday_scan_part::Kind::Kef)
+    );
+    let stuck = TestView::device()
+        .with_selftest_passed()
+        .with_stick_attached();
+    let mut s = started(&stuck);
+    let _ = send(&mut s, &stuck, Msg::Ask(ScanFor::Krux));
+    let _ = send(&mut s, &stuck, Msg::Streaming(stream(1)));
+    assert!(sent(&mut s, &stuck, text.as_bytes()).is_empty());
+    assert_eq!(
+        s.read().note(),
+        Some(&faraday_scan_part::Note::Refused(
+            faraday_scan_part::Why::StickIn
+        ))
+    );
+    assert!(!s.pastes());
 }

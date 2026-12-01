@@ -239,5 +239,5 @@ pub fn asked(ask: ScanFor, kind: Kind) -> bool {
 /// Whether reading `kind` for a scan asked for `ask` loads a key, which waits for the stick to
 /// be out (`main` refused it at the scanner, before dispatch).
 pub fn loads_a_key(ask: ScanFor, kind: Kind) -> bool {
-    matches!(ask, ScanFor::Key | ScanFor::Any) && kind.route() != Route::Other
+    matches!(ask, ScanFor::Key | ScanFor::Any | ScanFor::Krux) && kind.route() != Route::Other
 }
