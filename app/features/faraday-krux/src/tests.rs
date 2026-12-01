@@ -708,7 +708,9 @@ fn a_cancelled_or_older_open_answers_nothing() {
     let (_, second) = asked(press(&mut k, &v, Press::Open));
     let (_, third) = asked({
         // A newer open under a newer ticket: the second's answer is now an older one.
-        k.read.as_mut().map(|r| r.stage = Stage::Ask);
+        if let Some(r) = k.read.as_mut() {
+            r.stage = Stage::Ask;
+        }
         press(&mut k, &v, Press::Open)
     });
     let _ = give(&mut k, &v, second(opened(b"buy milk")));
