@@ -4452,6 +4452,38 @@ mod compare {
         }
     }
 
+    /// Invariant: A value no comparison takes (the check's own words, a private key, a value over the size limit) given with a taken check is refused at once with no job, and the check comes back whole in that answer, to be kept.
+    /// Regression: A refused secret dropped the taken check, so the flow had no key to keep or compare again.
+    /// Owner: app
+    #[test]
+    fn a_refused_secret_gives_the_taken_check_back() {
+        let view = TestView::device();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let a = account(&cx, "");
+        let (mut flow, mut check) = taken(&cx, "");
+        let long = "x".repeat(faraday_secrets::MAX_TEXT + 1);
+        for (n, text) in [(1, WORDS.to_string()), (2, XPRV.to_string()), (3, long)] {
+            let fx = give(
+                &mut state,
+                &cx,
+                n,
+                change(CompareSeed::Check(check), &a, &text),
+            );
+            assert!(fx.jobs.is_empty(), "a secret starts no job");
+            check = match fx.dones.into_iter().next() {
+                Some((_, Done::Session(session::Done::Compare(done)))) => {
+                    assert!(matches!(done.result, Ok(Compared::Secret(_))));
+                    done.check.expect("the check came back")
+                }
+                _ => panic!("the compare was not answered"),
+            };
+        }
+        flow.check_return(check);
+        let fx = keep_check(&mut state, &cx, 9, &mut flow);
+        assert!(kept(&fx).is_ok(), "the returned check is kept");
+    }
+
     /// Invariant: A compare of a taken check that a newer compare replaces, a lock stops or a moving session refuses is answered once with no check in the answer, and the late result of its job is delivered to no one.
     /// Regression: A late answer of a check's compare reached the flow, which then held a check the lock had meant to wipe.
     /// Owner: app

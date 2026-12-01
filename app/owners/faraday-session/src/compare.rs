@@ -39,8 +39,8 @@ enum Source {
     Words(SecretText, SecretText),
     /// The check's key, read again from its master seed.
     Seed(Bytes),
-    /// The check taken whole, read in `faraday-keys` for the job's time and given back with the
-    /// answer: only its view is here, in `Work::taken` the check itself.
+    /// The check taken whole, moved into the job's store and taken out again after the compare
+    /// to be given back with the answer.
     Check(Box<Keys>),
 }
 
@@ -50,8 +50,6 @@ struct Work {
     id: ChangeId,
     network: Network,
     source: Source,
-    /// The check a `CompareSeed::Check` moved in, to be given back whole with the answer.
-    taken: Option<TakenCheck>,
     fingerprint: Fingerprint,
     without: Option<Fingerprint>,
     derivation: DerivationPath,
@@ -69,7 +67,6 @@ fn run(work: Work, c: &Compute) -> Msg {
         id,
         network,
         source,
-        taken,
         fingerprint,
         without,
         derivation,
@@ -79,22 +76,22 @@ fn run(work: Work, c: &Compute) -> Msg {
         cosigner,
         text,
     } = work;
-    let (keys, held) = match source {
-        Source::Loaded(keys) => (*keys, false),
-        Source::Check(keys) => (*keys, true),
+    let (mut keys, held, from_check) = match source {
+        Source::Loaded(keys) => (*keys, false, false),
+        Source::Check(keys) => (*keys, true, true),
         Source::Words(words, passphrase) => {
             let mut keys = Keys::on(network);
             if let Err(e) = keys.check_read(c, words.as_str(), passphrase.as_str()) {
-                return Msg::Compared(id, Err(e), taken);
+                return Msg::Compared(id, Err(e), None);
             }
-            (keys, true)
+            (keys, true, false)
         }
         Source::Seed(seed) => {
             let mut keys = Keys::on(network);
             if let Err(e) = keys.check_read_seed(c, seed.expose()) {
-                return Msg::Compared(id, Err(e), taken);
+                return Msg::Compared(id, Err(e), None);
             }
-            (keys, true)
+            (keys, true, false)
         }
     };
     let seed = Seed {
@@ -111,7 +108,9 @@ fn run(work: Work, c: &Compute) -> Msg {
         kind,
         cosigner,
     };
-    Msg::Compared(id, Ok(compare(&seed, &made, network, &text)), taken)
+    let found = compare(&seed, &made, network, &text);
+    let taken = if from_check { keys.check_take() } else { None };
+    Msg::Compared(id, Ok(found), taken)
 }
 
 /// The account the value is held against, as the Result shows it.
@@ -432,12 +431,6 @@ pub(crate) fn start(
 ) -> Effects<Msg, Out> {
     let older = replaced(state);
     let network = state.store.keys().network();
-    if let Some(why) = refusal(cx.compute, network, change.text.as_str()) {
-        return older.and(crate::update::answer(
-            id,
-            session::Done::Compare(Comparison::of(Ok(Compared::Secret(why)))),
-        ));
-    }
     let Compare {
         seed,
         fingerprint,
@@ -449,13 +442,24 @@ pub(crate) fn start(
         cosigner,
         text,
     } = change;
-    let mut taken = None;
+    if let Some(why) = refusal(cx.compute, network, text.as_str()) {
+        // A refused value leaves the check whole for the flow to hold again.
+        let check = match seed {
+            CompareSeed::Check(check) => Some(check),
+            _ => None,
+        };
+        return older.and(crate::update::answer(
+            id,
+            session::Done::Compare(Comparison {
+                result: Ok(Compared::Secret(why)),
+                check,
+            }),
+        ));
+    }
     let source = match seed {
-        CompareSeed::Check(check) => {
-            let view = Keys::compare_view_taken(&check, network);
-            taken = Some(check);
-            Some(Source::Check(Box::new(view)))
-        }
+        CompareSeed::Check(check) => Some(Source::Check(Box::new(Keys::compare_view_taken(
+            check, network,
+        )))),
         CompareSeed::Loaded(key) => state
             .store
             .place(key)
@@ -480,7 +484,6 @@ pub(crate) fn start(
                     id,
                     network,
                     source,
-                    taken,
                     fingerprint,
                     without,
                     derivation,
