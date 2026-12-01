@@ -842,7 +842,7 @@ impl Convert {
                 // What is left of the secret here is what was here before: the value stays until
                 // the card is done.
                 if let Some(out) = self.secret_out(cx) {
-                    return none().out(Out::Secret(out));
+                    return none().out(Out::Secret(Box::new(out)));
                 }
             }
             Press::Another => {
@@ -1177,8 +1177,10 @@ impl StepFlow for Convert {
                 }
                 Press::OtherForms | Press::Another | Press::Done => None,
                 // Nothing made, or nothing a practice session makes: nothing to offer.
-                Press::Save => (self.held.is_none() || !makes_secrets(view) || self.at != Step::Result)
-                    .then_some(Refusal::NotOffered),
+                Press::Save => {
+                    (self.held.is_none() || !makes_secrets(view) || self.at != Step::Result)
+                        .then_some(Refusal::NotOffered)
+                }
                 Press::SetAgain => self.set.is_none().then_some(Refusal::NotOffered),
                 Press::SetAct(act) => set_facts(self, view.session.keys())
                     .is_none_or(|f| set::offered(f, *act).is_err())

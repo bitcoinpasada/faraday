@@ -12,11 +12,11 @@ use faraday_port::bytes::Bytes;
 use faraday_strings::{EN, Strings};
 use faraday_text::{Text, text};
 
+use crate::Convert;
 use crate::present::secret_name;
 use crate::set::{SetAct, SetState, facts_of};
 use crate::target::Target;
 use crate::value::Value;
-use crate::Convert;
 
 /// How many of a set's files recover the key.
 enum Needed {
@@ -99,7 +99,10 @@ fn set_mark(target: Target, parts: &[Text], made: Option<&SetMade>) -> Text {
             .map_or_else(|_| Text::new(), |sh| text!("{:04x}", sh.identifier())),
         _ => match made {
             Some(SetMade::Xor(f)) => f.parts.first().map_or_else(Text::new, |fp| {
-                Text::lowercase(&format!("{:02x}{:02x}{:02x}{:02x}", fp[0], fp[1], fp[2], fp[3]))
+                Text::lowercase(&format!(
+                    "{:02x}{:02x}{:02x}{:02x}",
+                    fp[0], fp[1], fp[2], fp[3]
+                ))
             }),
             _ => Text::new(),
         },

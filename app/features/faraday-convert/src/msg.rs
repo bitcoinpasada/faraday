@@ -75,7 +75,7 @@ pub enum Out {
     /// What was made, offered to the Secret out sheet: moved, never copied. Withheld: it is the
     /// secret.
     #[withheld]
-    Secret(SecretOut),
+    Secret(Box<SecretOut>),
 }
 
 impl core::convert::From<Ending> for Out {

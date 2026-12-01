@@ -491,7 +491,7 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
         K::Camera(on) => Route::Up(Out::Camera(on)),
         K::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Keys, Ask::Reveal(gate))),
         K::Sample(sample) => Route::Up(Out::Sample(sample)),
-        K::Secret(secret) => Route::To(Msg::Secrets(faraday_secrets::Msg::Offer(secret))),
+        K::Secret(secret) => Route::To(Msg::Secrets(faraday_secrets::Msg::Offer(*secret))),
     }
 }
 

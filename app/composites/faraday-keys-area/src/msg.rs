@@ -75,7 +75,7 @@ pub enum Out {
     Sample(SampleAsk),
     /// A secret Convert made, offered to the Secret out sheet. Withheld: it is the secret.
     #[withheld]
-    Secret(faraday_kernel::SecretOut),
+    Secret(Box<faraday_kernel::SecretOut>),
 }
 
 /// What a press on a child's page sends.
