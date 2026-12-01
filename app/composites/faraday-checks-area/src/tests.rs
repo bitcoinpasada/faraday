@@ -2,7 +2,8 @@
 
 use faraday_app_test::{TestView, hits_of, seen, with_show};
 use faraday_kernel::session::FileKind;
-use faraday_kernel::{AtLock, Carried, Ctx, Feature, Tool};
+use faraday_kernel::{AtLock, Carried, Ctx, Feature, ScanFor, Tool};
+use faraday_text::secret::SecretText;
 
 use crate::{Backup, Body, Checks, Msg, Out, Over, Page, Press, Refusal, State, body, over};
 
@@ -156,4 +157,101 @@ fn leaving_the_page_puts_the_menu_away() {
     let _ = Checks::notice(&mut state, &faraday_kernel::Notice::Left, &cx);
     assert!(menu_drawn(&state, &cx).is_empty());
     assert!(!state.holds().typed);
+
+
+const ABOUT: &str =
+    "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+
+fn seed(msg: faraday_seed_checks::Msg) -> Msg {
+    Msg::SeedChecks(msg)
+}
+
+fn begin(for_check: bool) -> Msg {
+    seed(faraday_seed_checks::Msg::Begin {
+        for_check,
+        on_keys: false,
+    })
+}
+
+/// A flow open, with Scan a SeedQR pressed and its ask passed up.
+fn asked(view: &TestView) -> State {
+    let cx = view.ctx();
+    let mut state = Checks::start(&mut Carried::empty(), &cx).0;
+    let _ = Checks::update(&mut state, begin(false), &cx);
+    let fx = seen(Checks::update(
+        &mut state,
+        seed(faraday_seed_checks::Msg::Press(
+            faraday_seed_checks::Press::Scan,
+        )),
+        &cx,
+    ));
+    // The composite routes the ask to itself, which passes it up.
+    for then in fx.thens {
+        let up = seen(Checks::update(&mut state, then, &cx));
+        assert!(matches!(up.outs.as_slice(), [Out::Scan(ScanFor::Key)]));
+    }
+    state
+}
+
+fn scanned() -> Msg {
+    Msg::Scanned(SecretText::of(ABOUT))
+}
+
+/// Invariant: A message for the seed checks reaches them and what they ask comes out of the composite: Begin opens the page of its flow, My seed makes my wallet's or Check a multisig setup's.
+/// Regression: The composite left the seed checks marked as not built, so a press to start them was dropped and no page opened.
+/// Owner: app
+#[test]
+fn a_message_reaches_the_seed_checks() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Checks::start(&mut Carried::empty(), &cx).0;
+    let fx = seen(Checks::update(&mut state, begin(false), &cx));
+    assert!(matches!(fx.outs.as_slice(), [Out::Open(Page::SeedCheck)]));
+    let fx = seen(Checks::update(&mut state, begin(true), &cx));
+    assert!(matches!(
+        fx.outs.as_slice(),
+        [Out::Open(Page::MultisigCheck)]
+    ));
+}
+
+/// Invariant: The seed checks' scan is asked up through the composite and its answer comes back to them once: the key is read from it, and an answer with no scan asked, or a second one, is dropped.
+/// Regression: The composite carried the ask up but nothing back, or kept the ask after the answer, so a late scan opened a key nobody asked for.
+/// Owner: app
+#[test]
+fn a_scan_answer_comes_back_once() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Checks::start(&mut Carried::empty(), &cx).0;
+    let _ = Checks::update(&mut state, begin(false), &cx);
+    // No scan asked: dropped.
+    let _ = Checks::update(&mut state, scanned(), &cx);
+    assert!(!state.holds().kept);
+    let mut state = asked(&view);
+    let _ = Checks::update(&mut state, scanned(), &cx);
+    assert!(state.holds().kept);
+    // The answer was taken: another, after the key is dropped, is dropped.
+    let _ = Checks::update(
+        &mut state,
+        seed(faraday_seed_checks::Msg::Press(
+            faraday_seed_checks::Press::AnotherSeed,
+        )),
+        &cx,
+    );
+    assert!(!state.holds().kept);
+    let _ = Checks::update(&mut state, scanned(), &cx);
+    assert!(!state.holds().kept);
+}
+
+/// Invariant: A lock wipes the key the seed checks hold: nothing of it is held after.
+/// Regression: The composite's lock did not reach the seed checks, so a key read for a check stayed for the next person.
+/// Owner: app
+#[test]
+fn a_lock_wipes_what_the_seed_checks_hold() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = asked(&view);
+    let _ = Checks::update(&mut state, scanned(), &cx);
+    assert!(state.holds().kept);
+    state.at_lock();
+    assert!(!state.holds().kept);
 }

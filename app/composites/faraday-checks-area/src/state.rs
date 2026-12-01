@@ -8,10 +8,20 @@ pub(crate) enum Menu {
     Other,
 }
 
+/// Whether a child is built: its `update`, `notice`, `refuses` and `carry` are no longer stubs.
+/// A child that is not built is told nothing and answers nothing, so no message or notice of
+/// its reaches a `todo!()`; the ticket that builds a child sets its line to `true` (09 §4.6).
+pub(crate) mod built {
+    pub(crate) const SEED_CHECKS: bool = true;
+}
+
 #[derive(AtLock)]
 pub struct State {
     #[lock(kept)]
-    seed_checks: faraday_seed_checks::State,
+    pub(crate) seed_checks: faraday_seed_checks::State,
+    /// The seed checks' scan is in flight: the answer is theirs, once. A flag, no secret.
+    #[lock(public)]
+    pub(crate) seed_scan: bool,
     /// The Check a backup menu: nothing in it is secret, so a lock leaves it (the next build
     /// starts over anyway).
     #[lock(public)]
@@ -24,6 +34,7 @@ impl State {
     pub(crate) fn start(carried: &mut Carried, cx: &Ctx<'_>) -> State {
         State {
             seed_checks: <faraday_seed_checks::SeedChecks as Feature>::start(carried, cx).0,
+            seed_scan: false,
             menu: Menu::Shut,
         }
     }

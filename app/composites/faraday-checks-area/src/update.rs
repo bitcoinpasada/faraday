@@ -1,6 +1,10 @@
 use faraday_kernel::session::FileKind;
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, Tool, View};
+use faraday_kernel::{
+    Carried, Ctx, Effects, Ending, Feature, Message, Notice, Public, Route, Tool, View, route,
+};
+use faraday_text::secret::SecretText;
 
+use crate::state::built;
 use crate::state::Menu;
 use crate::{Checks, Msg, Out, Page, Press, State};
 
@@ -9,6 +13,26 @@ use crate::{Checks, Msg, Out, Page, Press, State};
 pub enum Refusal {
     /// Check a signed message with no message file and no sample.
     CopySigned,
+    /// The seed checks' own refusal.
+    SeedChecks(<faraday_seed_checks::SeedChecks as Feature>::Refusal),
+}
+
+/// What a child that is built does; a child that is not built does nothing.
+fn when<M: Message, O: Message>(built: bool, fx: impl FnOnce() -> Effects<M, O>) -> Effects<M, O> {
+    if built { fx() } else { Effects::none() }
+}
+
+/// What the seed checks ask of the composite.
+fn seed_out(out: faraday_seed_checks::Out) -> Route<Msg, Out> {
+    use faraday_seed_checks::Out as S;
+    match out {
+        S::Open(page) => Route::Up(Out::Open(match page {
+            faraday_seed_checks::Page::SeedCheck => Page::SeedCheck,
+            faraday_seed_checks::Page::MultisigCheck => Page::MultisigCheck,
+        })),
+        S::Scan(scan) => Route::To(Msg::SeedAsked(scan)),
+        S::Leave => Route::Up(Out::Leave(Ending::Left)),
+    }
 }
 
 impl Feature for Checks {
@@ -21,31 +45,59 @@ impl Feature for Checks {
         (State::start(carried, cx), Effects::none())
     }
 
-    fn update(state: &mut State, msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
-            // The seed checks' own messages are routed with the feature (its own ticket).
-            Msg::SeedChecks(_) => todo!(),
-            Msg::Press(press) => press_on(state, press),
+            Msg::SeedChecks(m) => when(built::SEED_CHECKS, || {
+                route::<faraday_seed_checks::SeedChecks>(&mut state.seed_checks, m, cx)
+                    .lift(Msg::SeedChecks, seed_out)
+            }),
+            Msg::SeedAsked(scan) => when(built::SEED_CHECKS, || {
+                state.seed_scan = true;
+                Effects::none().out(Out::Scan(scan))
+            }),
+            // The answer goes to the seed checks, once; with none waiting it is dropped.
+            Msg::Scanned(text) => {
+                if built::SEED_CHECKS && core::mem::take(&mut state.seed_scan) {
+                    Self::update(
+                        state,
+                        Msg::SeedChecks(faraday_seed_checks::Msg::Scanned {
+                            words: text,
+                            passphrase: SecretText::new(),
+                        }),
+                        cx,
+                    )
+                } else {
+                    Effects::none()
+                }
+            }
+            Msg::Press(press) => press_on(state, press, cx),
         }
     }
 
-    /// A page of the area was left: the menu is put away.
-    fn notice(state: &mut State, notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    /// Every notice goes to each child that is built, in order (03 A21).
+    fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         if matches!(notice, Notice::Left) {
+            state.seed_scan = false;
             state.set_menu(Menu::Shut);
         }
-        Effects::none()
+        when(built::SEED_CHECKS, || {
+            <faraday_seed_checks::SeedChecks as Feature>::notice(&mut state.seed_checks, notice, cx)
+                .lift(Msg::SeedChecks, seed_out)
+        })
     }
 
-    fn refuses(_state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
+    fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
         match msg {
+            Msg::SeedChecks(m) if built::SEED_CHECKS => {
+                faraday_seed_checks::SeedChecks::refuses(&state.seed_checks, m, view)
+                    .map(Refusal::SeedChecks)
+            }
             Msg::Press(Press::Check(Tool::CheckMessage)) if copy_signed(view) => {
                 Some(Refusal::CopySigned)
             }
-            Msg::Press(Press::Check(_)) | Msg::Press(Press::Backup) => None,
+            Msg::SeedChecks(_) | Msg::SeedAsked(_) | Msg::Scanned(_) => None,
             // A press of the menu after it was put away is dropped, not refused.
-            Msg::Press(Press::Form(_) | Press::Other | Press::Cancel) => None,
-            Msg::Press(Press::SeedChecks(_)) | Msg::SeedChecks(_) => None,
+            Msg::Press(_) => None,
         }
     }
 }
@@ -61,7 +113,7 @@ fn copy_signed(view: &View<'_>) -> bool {
 }
 
 /// What a press on the Check page or its menu does.
-fn press_on(state: &mut State, press: Press) -> Effects<Msg, Out> {
+fn press_on(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match press {
         Press::Check(Tool::SeedCheck) => Effects::none().out(Out::Open(Page::SeedCheck)),
         Press::Check(Tool::MultisigCheck) => Effects::none().out(Out::Open(Page::MultisigCheck)),
@@ -89,6 +141,7 @@ fn press_on(state: &mut State, press: Press) -> Effects<Msg, Out> {
             state.set_menu(Menu::Shut);
             Effects::none()
         }
-        Press::SeedChecks(_) => todo!(),
+        // A press of the seed checks' page is their message.
+        Press::SeedChecks(p) => Checks::update(state, Msg::SeedChecks(p.into()), cx),
     }
 }

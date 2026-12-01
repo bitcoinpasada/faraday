@@ -5,7 +5,7 @@ use faraday_organisms::sheet::{DialogModel, SheetModel};
 use faraday_organisms::ways_in::{WayModel, WaysInModel};
 use faraday_organisms::{ButtonModel, ButtonsModel, Look, Offered, Shown, Style};
 use faraday_port::values::Anchor;
-use faraday_present::offer;
+use faraday_present::{Present, offer};
 use faraday_templates::menu_page::{Body as Sections, Face, Mark, MenuPageModel, Section};
 use faraday_templates::panes::{Left, Narrow, Panes, Tile};
 
@@ -18,6 +18,7 @@ impl Worded for Refusal {
         let s = show.strings();
         match self {
             Refusal::CopySigned => Line::Fixed(s.catalog_copy_a_signed),
+            Refusal::SeedChecks(r) => r.words(show),
         }
     }
 }
@@ -92,10 +93,12 @@ fn check<'s>(state: &State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
 
 /// What `present` works out for the page the frame's navigation shows.
 pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) -> Body<'s> {
+    let seed =
+        || <faraday_seed_checks::SeedChecks as Present>::present(&state.seed_checks, view, show);
     match page {
         Page::Check => Body::Check(Box::new(check(state, view, show))),
-        // The seed checks' pages are presented with the feature (its own ticket).
-        Page::SeedCheck | Page::MultisigCheck => todo!(),
+        Page::SeedCheck => Body::SeedCheck(seed()),
+        Page::MultisigCheck => Body::MultisigCheck(seed()),
     }
 }
 

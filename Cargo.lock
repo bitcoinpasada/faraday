@@ -682,6 +682,7 @@ dependencies = [
  "faraday-seed-checks",
  "faraday-strings",
  "faraday-templates",
+ "faraday-text",
 ]
 
 [[package]]
