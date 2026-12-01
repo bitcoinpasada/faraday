@@ -31,6 +31,9 @@ pub enum Msg {
     /// The scan feature read this text: the child that asked for a scan is told, and no other.
     #[withheld]
     Scanned(SecretText),
+    /// A page of the area is opened: the opener sends this beside `Out::Open`'s page, for the
+    /// page that works its reading out on opening. Explore is the one that does.
+    Show(Page),
     /// A page of the area was left: no ask waits for an answer.
     Left,
     /// The Devices sheet was put away without an answer: no reveal waits.

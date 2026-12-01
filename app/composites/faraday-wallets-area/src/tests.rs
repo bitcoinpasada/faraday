@@ -1087,3 +1087,70 @@ fn a_message_reaches_explore() {
     state.at_lock();
     assert!(!state.holds().typed);
 }
+
+/// Invariant: Opening Explore through the area works its reading out for the key loaded, so the page draws more than its head; opening any other page starts nothing and Explore, opened with no key, still draws.
+/// Regression: Nothing sent Explore its first message when the page opened, so it drew only its head until a press.
+/// Owner: app
+#[test]
+fn opening_explore_works_its_reading_out() {
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_key(faraday_testkit::TestSeed {
+            name: "abandon",
+            words: "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+        });
+    let cx = view.ctx();
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    let before = explore_facts(&view, &state);
+    let _ = Wallets::update(&mut state, Msg::Show(crate::Page::Wallets), &cx);
+    assert_eq!(explore_facts(&view, &state), before);
+    let _ = Wallets::update(&mut state, Msg::Show(crate::Page::Explore), &cx);
+    assert!(explore_facts(&view, &state) > before);
+}
+
+/// Invariant: A find's Open the wallet in Check an address, pressed through the area, opens that wallet's page in the area.
+/// Regression: The area dropped the addresses feature's open of a wallet, so Open the wallet did nothing.
+/// Owner: app
+#[test]
+fn a_finds_open_wallet_reaches_the_wallets_page() {
+    let kit = faraday_testkit::kits()
+        .into_iter()
+        .find(|k| k.id == "spending")
+        .unwrap();
+    let view = TestView::device_on(faraday_bip::keys::Network::Testnet)
+        .with_selftest_passed()
+        .with_loaded_wallet(kit);
+    let cx = view.ctx();
+    let wallet = &cx.view.session.wallets()[0];
+    let first = wallet
+        .policy
+        .address_at(
+            faraday_app_test::test_compute(),
+            faraday_bip::keys::Network::Testnet,
+            false,
+            2,
+        )
+        .unwrap()
+        .to_string();
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    let _ = Wallets::update(
+        &mut state,
+        Msg::Addresses(faraday_addresses::Msg::Pasted(SecretText::of(&first))),
+        &cx,
+    );
+    let fx = faraday_app_test::seen(Wallets::update(
+        &mut state,
+        Msg::Addresses(faraday_addresses::Msg::Press(
+            faraday_addresses::Press::Way(faraday_addresses::Way::Open),
+        )),
+        &cx,
+    ));
+    let id = wallet.id;
+    assert!(
+        matches!(
+            fx.thens.as_slice(),
+            [Msg::Wallets(faraday_wallets::Msg::Press(faraday_wallets::Press::Open(w)))] if *w == id
+        ),
+        "the wallet's own page is opened by the wallets feature"
+    );
+}

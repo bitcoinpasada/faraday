@@ -122,6 +122,7 @@ impl Feature for Wallets {
                 Some(who) => scanned(state, who, text, cx),
                 None => Effects::none(),
             },
+            Msg::Show(page) => shown(state, page, cx),
             // A page of the area was left: no ask waits, and each built child hears it (03 A13).
             Msg::Left => Self::notice(state, &Notice::Left, cx),
         }
@@ -299,9 +300,37 @@ impl Feature for Wallets {
             | Msg::Asked(_)
             | Msg::Cleared(_)
             | Msg::Dropped
+            | Msg::Show(_)
             | Msg::Left
             | Msg::Scanned(_) => None,
         }
+    }
+}
+
+/// A page of the area is opened. Explore works its reading out as its first press does, so the
+/// page never draws only its head (`main` did it when the page opened); no other page starts
+/// anything.
+fn shown(state: &mut State, page: Page, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    use faraday_addresses::{ExplorePress, Press as P, Tab};
+    match page {
+        Page::Explore => Wallets::update(
+            state,
+            Msg::Addresses(faraday_addresses::Msg::Press(P::Explore(ExplorePress::Page(
+                Tab::Path,
+            )))),
+            cx,
+        ),
+        Page::WalletsStart
+        | Page::Wallets
+        | Page::Create
+        | Page::Restore
+        | Page::CoreWallet
+        | Page::CheckAddress
+        | Page::Silent
+        | Page::Backup
+        | Page::BackupFlow
+        | Page::Backups
+        | Page::SpendBackup => Effects::none(),
     }
 }
 

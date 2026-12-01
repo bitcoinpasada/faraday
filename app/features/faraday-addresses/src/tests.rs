@@ -480,3 +480,63 @@ fn a_rows_look_is_its_own_after_back() {
     assert_eq!(row_look(&state, 0).progress(), None);
     assert_eq!(press(&mut state, &view, Press::LookTo(1)).jobs.len(), 1);
 }
+
+/// Invariant: A find in a loaded wallet draws Open the wallet and presses to the kernel's open of that wallet; a find in a key's account no wallet is made from draws Make a wallet, which sends one AddWallet of that account, drawing no Open; a refused make is worded under the field, and the answer of a make that a leave came after is dropped.
+/// Regression: A find offered no way over, or Make was offered for an account a wallet already is, or a late answer was worded as a refusal on the next check.
+/// Owner: app
+#[test]
+fn a_find_opens_its_wallet_or_makes_one_of_its_account() {
+    let view = view();
+    let id = view.ctx().view.session.wallets()[0].id;
+    let mut state = State::new();
+    let _ = pasted(&mut state, &view, &address(&view, false, 3));
+    let (presses, _) = drawn(&view, &state);
+    assert!(presses.contains(&Press::Way(crate::Way::Open)));
+    assert!(!presses.contains(&Press::Way(crate::Way::Make)));
+    let fx = press(&mut state, &view, Press::Way(crate::Way::Open));
+    assert!(matches!(fx.outs.as_slice(), [crate::Out::OpenWallet(w)] if *w == id));
+    // A press of a way the find does not offer does nothing.
+    let none = press(&mut state, &view, Press::Way(crate::Way::Make));
+    assert!(none.changes.is_empty() && none.outs.is_empty());
+
+    let view = TestView::device_on(Network::Mainnet)
+        .with_selftest_passed()
+        .with_key(faraday_testkit::TestSeed {
+            name: "abandon",
+            words: WORDS,
+        });
+    let mut state = State::new();
+    let _ = pasted(
+        &mut state,
+        &view,
+        "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu",
+    );
+    let (presses, _) = drawn(&view, &state);
+    assert!(presses.contains(&Press::Way(crate::Way::Make)));
+    assert!(!presses.contains(&Press::Way(crate::Way::Open)));
+    let mut fx = press(&mut state, &view, Press::Way(crate::Way::Make));
+    assert_eq!(fx.changes.len(), 1);
+    let refused = || {
+        Done::Session(session::Done::AddWallet(Err(
+            faraday_kernel::session::AddRefusal::Refused(faraday_keys::Refusal::Words(
+                faraday_text::Text::of("x"),
+            )),
+        )))
+    };
+    let (_, reply) = changed(fx.changes.pop().unwrap());
+    let (msg, _) = reply(refused());
+    let _ = deliver(&mut state, &view, msg);
+    assert_eq!(state.refusal(), Some(Why::NotMade));
+    // A leave comes between the ask and its answer: the answer belongs to no ask.
+    let _ = pasted(
+        &mut state,
+        &view,
+        "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu",
+    );
+    let mut fx = press(&mut state, &view, Press::Way(crate::Way::Make));
+    let (_, reply) = changed(fx.changes.pop().unwrap());
+    let _ = seen(Addresses::notice(&mut state, &Notice::Left, &view.ctx()));
+    let (late, _) = reply(refused());
+    let _ = deliver(&mut state, &view, late);
+    assert_eq!(state.refusal(), None);
+}
