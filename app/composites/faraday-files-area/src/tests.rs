@@ -622,13 +622,13 @@ fn removing_a_file_no_stick_holds_asks_first() {
     assert!(!drawn(&state).contains(&hold));
 }
 
-/// Invariant: Remove and the Delete hold of the `.keyx` of a made key still pending on a vault whose seal is under way are refused with the words that say why, and ask the session for nothing; any other file's Remove is not refused.
+/// Invariant: Remove and the Delete hold of the `.keyx` of a made key still pending on a vault whose seal is under way are refused and ask the session for nothing, also for a hold whose sheet was opened before the seal began; any other file's Remove is not refused.
 /// Regression: The key file of a made key could be deleted while its vault was sealing, and the seal then wrote a vault no file could open (`main`'s `outbox_may_remove`).
 /// Owner: app
 #[test]
 fn the_key_file_of_a_sealing_vault_is_not_removed() {
-    struct Sealing(faraday_keys::vault::OpenVaults, FileId);
-    impl faraday_kernel::vaults::Read for Sealing {
+    struct Sealing<'a>(faraday_keys::vault::OpenVaults, FileId, &'a std::cell::Cell<bool>);
+    impl faraday_kernel::vaults::Read for Sealing<'_> {
         fn open(&self) -> &faraday_keys::vault::OpenVaults {
             &self.0
         }
@@ -639,22 +639,40 @@ fn the_key_file_of_a_sealing_vault_is_not_removed() {
             faraday_kernel::Edits::NONE
         }
         fn key_file_pending(&self, file: FileId) -> bool {
-            file == self.1
+            self.2.get() && file == self.1
         }
     }
-    let view = TestView::device()
-        .with_outbox_named("v.keyx")
-        .with_outbox_named("other.txt");
-    let [key, other] = [outbox(&view)[0], outbox(&view)[1]];
-    let view = view.with_vaults(Box::new(Sealing(Default::default(), key)));
-    let mut state = start(&view);
-    let fx = press(&mut state, &view, FilesPress::Remove(key));
+    let view = TestView::device();
+    let session = Outboxing {
+        inner: view.ctx().view.session,
+        outbox: vec![
+            outbox_file(1, "v.keyx", FileKind::Other, true),
+            outbox_file(2, "tx.psbt", FileKind::Psbt, false),
+        ],
+    };
+    let sealing = std::cell::Cell::new(false);
+    let (key, other) = (FileId::minted(1), FileId::minted(2));
+    let vaults = Sealing(Default::default(), key, &sealing);
+    let mut cx = view.ctx();
+    cx.view.session = &session;
+    cx.view.vaults = &vaults;
+    let mut state = Files::start(&mut Carried::empty(), &cx).0;
+    let go = |state: &mut State, p: FilesPress| {
+        seen(route::<Files>(state, Msg::Press(Press::Files(p)), &cx))
+    };
+    // The seal is not under way: Remove opens the Delete sheet.
+    let fx = go(&mut state, FilesPress::Remove(key));
+    assert!(!refused(&fx));
+    assert!(removals(fx).is_empty());
+    // The seal begins under the open sheet: its hold is refused, and so is a new Remove.
+    sealing.set(true);
+    let fx = go(&mut state, FilesPress::DeleteHold);
     assert!(refused(&fx));
     assert!(removals(fx).is_empty());
-    let fx = press(&mut state, &view, FilesPress::DeleteHold);
+    let fx = go(&mut state, FilesPress::Remove(key));
     assert!(refused(&fx));
     assert!(removals(fx).is_empty());
-    let fx = press(&mut state, &view, FilesPress::Remove(other));
+    let fx = go(&mut state, FilesPress::Remove(other));
     assert!(!refused(&fx));
     assert_eq!(removals(fx), vec![other]);
 }
