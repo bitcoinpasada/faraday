@@ -822,3 +822,296 @@ mod aezeed {
         );
     }
 }
+
+mod slip39_set {
+    use super::*;
+    use crate::SetState;
+    use crate::set::SetAct;
+    use faraday_bip::slip39::Share;
+    use faraday_kernel::session::{Change, ShareRefusal};
+    use faraday_kernel::{AnyChange, ChangeFor};
+    use faraday_text::Text;
+    use faraday_text::secret::SecretText;
+
+    // SLIP-39's published vector 4, a 2-of-3 set, two of its shares (`tools/vectors/slip39`): the
+    // set is not a Faraday sample, and the view is on the test network.
+    const A: &str = "shadow pistol academic always adequate wildlife fancy gross oasis cylinder \
+        mustang wrist rescue view short owner flip making coding armed";
+    const B: &str = "shadow pistol academic acid actress prayer class unknown daughter sweater \
+        depict flip twice unkind craft early superior advocate guest smoking";
+
+    // Vector 43, an extendable 2-of-3 set: Rotate gives an extendable set a new identifier.
+    const X: &str = "enemy favorite academic acid cowboy phrase havoc level response walnut budget \
+        painting inside trash adjust froth kitchen learn tidy punish";
+    const Y: &str = "enemy favorite academic always academic sniff script carpet romp kind promise \
+        scatter center unfair training emphasis evening belong fake enforce";
+
+    type Ask = ChangeFor<FlowMsg<Step, Own>>;
+
+    fn base() -> TestView {
+        TestView::device_on(Network::Testnet).with_selftest_passed()
+    }
+
+    /// A share typed to the flow: the one change it asks of the session.
+    fn typed(c: &mut Convert, v: &TestView, share: &str) -> Ask {
+        let mut fx = seen(StepFlow::own(
+            c,
+            Own::HoldShare(SecretText::of(share)),
+            &v.ctx(),
+        ));
+        assert_eq!(fx.changes.len(), 1);
+        fx.changes.remove(0)
+    }
+
+    fn answered(c: &mut Convert, v: &TestView, ask: Ask, answer: Result<(), ShareRefusal>) -> Seen {
+        let msg = done(ask, Answer::Session(Done::HoldShare(answer)));
+        seen(StepFlow::own(c, own_of(msg), &v.ctx()))
+    }
+
+    /// The flow after the session's answer that the shares of the view are held.
+    fn on_set(v: &TestView) -> Convert {
+        let mut c = Convert::new(None);
+        let ask = typed(&mut c, v, A);
+        let _ = answered(&mut c, v, ask, Ok(()));
+        c
+    }
+
+    fn forgets(fx: &mut Seen) -> bool {
+        match fx.changes.pop() {
+            Some(ask) => {
+                let (any, _) = faraday_app_test::changed(ask);
+                fx.changes.is_empty() && matches!(any, AnyChange::Session(Change::ForgetSet(_)))
+            }
+            None => false,
+        }
+    }
+
+    fn shown(c: &Convert, at: usize) -> Option<Text> {
+        c.held
+            .as_ref()
+            .and_then(|h| h.display(&[], at, &crate::value::WORDS))
+    }
+
+    /// Invariant: A typed share goes to the session moved in, by ticket; the live answer makes the set the source and From done once an action is offered, an older ticket's answer does nothing and a refusal is a note that holds nothing.
+    /// Regression: The flow opens on a set the session did not hold, takes an answer of a share asked before the last, or loses the refusal's words.
+    /// Owner: app
+    #[test]
+    fn a_share_is_asked_by_ticket_and_the_live_answer_makes_the_set_the_source() {
+        let short = base().with_slip39_set(&[A]);
+        let whole = base().with_slip39_set(&[A, B]);
+        let mut c = Convert::new(None);
+        let first = typed(&mut c, &short, A);
+        let (any, _) = faraday_app_test::changed(first);
+        let AnyChange::Session(Change::HoldShare(hold)) = any else {
+            panic!("the flow asks the session to hold the share");
+        };
+        assert_eq!(hold.share.as_str(), A);
+
+        let old = typed(&mut c, &short, A);
+        let newer = typed(&mut c, &short, A);
+        let stale = answered(&mut c, &short, old, Ok(()));
+        assert!(stale.notes.is_empty() && c.set.is_none());
+        let line = Text::of("not a share");
+        let refused = answered(&mut c, &short, newer, Err(ShareRefusal::Refused(line)));
+        assert_eq!(refused.notes.len(), 1);
+        assert!(c.set.is_none() && c.at == Step::From);
+
+        // One share of two: the set is the source, no action is offered yet.
+        let live = typed(&mut c, &short, A);
+        let _ = answered(&mut c, &short, live, Ok(()));
+        assert!(c.set.is_some() && c.key.is_none() && !c.done[Step::From.index()]);
+        // The quorum typed: From is done.
+        let live = typed(&mut c, &whole, B);
+        let _ = answered(&mut c, &whole, live, Ok(()));
+        assert!(c.done[Step::From.index()] && c.at == Step::From);
+        assert!(StepFlow::forward(&mut c, &whole.ctx()).is_ok());
+        assert_eq!(c.at, Step::To);
+    }
+
+    /// Invariant: The three actions on a set are offered as `main` offered them: Add and Replace once a group has its quorum, Rotate once the set recovers; a short set offers none and the press is refused.
+    /// Regression: An action is offered on a set that cannot make it, or the conversion rows of a key are offered on a set.
+    /// Owner: app
+    #[test]
+    fn the_actions_are_offered_once_the_set_has_enough_shares() {
+        let short = base().with_slip39_set(&[A]);
+        let c = on_set(&short);
+        for act in [SetAct::Add, SetAct::Replace, SetAct::Rotate] {
+            assert_eq!(
+                refused(&c, &short, Press::SetAct(act)),
+                Some(Refusal::NotOffered)
+            );
+        }
+        assert_eq!(
+            refused(&c, &short, Press::To(row(Target::SeedHex))),
+            Some(Refusal::NotOffered)
+        );
+        let whole = base().with_slip39_set(&[A, B]);
+        for act in [SetAct::Add, SetAct::Replace, SetAct::Rotate] {
+            assert_eq!(refused(&c, &whole, Press::SetAct(act)), None);
+        }
+    }
+
+    /// Invariant: Add and Replace make the share of the group and member chosen, a member not already typed, which parses as a share of the same set at that place; the same number gives the same share again.
+    /// Regression: A share is made at another place than the one chosen, of another set, or one already typed is made again.
+    /// Owner: app
+    #[test]
+    fn add_and_replace_make_the_share_at_the_member_chosen() {
+        let v = base().with_slip39_set(&[A, B]);
+        let id = v
+            .ctx()
+            .view
+            .session
+            .keys()
+            .slip39_set_facts()
+            .expect("held")
+            .identifier;
+        let mut made_at = Vec::new();
+        for act in [SetAct::Add, SetAct::Replace] {
+            let mut c = on_set(&v);
+            let _ = press(&mut c, &v, Press::SetAct(act));
+            assert_eq!(c.at, Step::Settings);
+            let at = c.set.as_ref().map(|s| (s.group, s.member)).expect("acting");
+            assert!(
+                !v.ctx()
+                    .view
+                    .session
+                    .keys()
+                    .slip39_set_facts()
+                    .expect("held")
+                    .groups[0]
+                    .members
+                    .contains(&at.1)
+            );
+            let _ = press(&mut c, &v, Press::Make);
+            assert_eq!((c.holds_value(), c.at), (true, Step::Result));
+            let line = shown(&c, 0).expect("the share");
+            let share = Share::parse(line.as_str()).expect("a share");
+            assert_eq!(
+                (
+                    share.identifier(),
+                    share.group_index(),
+                    share.member_index()
+                ),
+                (id, at.0, at.1)
+            );
+            made_at.push(line.as_str().to_string());
+        }
+        // The same number gives the same share again.
+        assert_eq!(made_at[0], made_at[1]);
+    }
+
+    /// Invariant: Rotate makes nothing until every share typed and every other share is pressed destroyed; then it asks for fresh randomness and gives a new set with another identifier, of the shape chosen.
+    /// Regression: A new set is made while the old shares are still in use, or its identifier is the old one's, so a plan reads both as one set.
+    /// Owner: app
+    #[test]
+    fn rotate_waits_for_every_share_destroyed_and_gives_a_new_set() {
+        let v = base().with_slip39_set(&[X, Y]);
+        let facts = v
+            .ctx()
+            .view
+            .session
+            .keys()
+            .slip39_set_facts()
+            .cloned()
+            .expect("held");
+        let mut c = Convert::new(None);
+        let ask = typed(&mut c, &v, X);
+        let _ = answered(&mut c, &v, ask, Ok(()));
+        let _ = press(&mut c, &v, Press::SetAct(SetAct::Rotate));
+        assert_eq!(c.at, Step::Settings);
+        assert_eq!(refused(&c, &v, Press::Make), Some(Refusal::NotOffered));
+        for g in &facts.groups {
+            for &m in &g.members {
+                let _ = press(&mut c, &v, Press::Destroy(g.index, m));
+            }
+        }
+        assert_eq!(refused(&c, &v, Press::Make), Some(Refusal::NotOffered));
+        let _ = press(&mut c, &v, Press::DestroyOthers);
+        assert_eq!(refused(&c, &v, Press::Make), None);
+
+        let mut ask = press(&mut c, &v, Press::Make);
+        assert_eq!(ask.changes.len(), 1);
+        let ask = ask.changes.remove(0);
+        let (any, _) = faraday_app_test::changed(ask);
+        let AnyChange::Session(Change::Draw(draw)) = any else {
+            panic!("Rotate asks for randomness");
+        };
+        assert_eq!(
+            draw.n,
+            faraday_keys::slip39_random_len(16, 1, &crate::target::groups(&[(2, 3)]))
+        );
+        // Answer by the ticket the flow gave, as the runtime does.
+        let mut again = press(&mut c, &v, Press::Make);
+        let ask = again.changes.remove(0);
+        let reply = done(
+            ask,
+            Answer::Session(Done::Draw(Ok(Bytes::new(vec![7; draw.n])))),
+        );
+        let _ = StepFlow::own(&mut c, own_of(reply), &v.ctx());
+        assert_eq!((c.holds_value(), c.at), (true, Step::Result));
+        let new: Vec<Share> = (0..3)
+            .map(|i| {
+                Share::parse(
+                    shown(&c, i)
+                        .expect("a share")
+                        .as_str()
+                        .split(": ")
+                        .last()
+                        .unwrap_or(""),
+                )
+                .expect("a share")
+            })
+            .collect();
+        assert!(new.iter().all(|s| s.identifier() != facts.identifier));
+        assert_eq!(c.part_of(), Some((0, 3)));
+    }
+
+    /// Invariant: The flow tells the session to drop the set when another key is chosen, Start again, Another or Done is pressed, a cancelled or reset flow's page is left and a cancel while a share is out; a flow that holds none asks nothing; a lock leaves it no set to act on.
+    /// Regression: The typed shares outlive the flow in the session's key store, or every press asks the session something it need not.
+    /// Owner: app
+    #[test]
+    fn the_flow_forgets_the_set_where_main_did_and_a_cancel_owes_it() {
+        let v = base().with_key(seed(TWELVE)).with_slip39_set(&[A, B]);
+        let left = |c: &mut Convert| seen(StepFlow::notice(c, &Notice::Left, &v.ctx()));
+
+        let mut c = on_set(&v);
+        assert!(forgets(&mut press(&mut c, &v, Press::SetAgain)));
+        assert!(c.set.is_none());
+        let mut c = on_set(&v);
+        assert!(forgets(&mut press(&mut c, &v, Press::Key(fp(&v, 0)))));
+        assert_eq!((c.set.is_none(), c.key.is_some()), (true, true));
+        let mut c = on_set(&v);
+        assert!(forgets(&mut press(&mut c, &v, Press::Done)));
+        let mut c = Convert::new(None);
+        assert!(press(&mut c, &v, Press::Another).changes.is_empty());
+
+        // Cancelled after the share was held, and while one was still out.
+        let mut c = on_set(&v);
+        let _ = StepFlow::cancelled(&mut c);
+        assert!(forgets(&mut left(&mut c)));
+        assert!(left(&mut c).changes.is_empty());
+        let mut c = Convert::new(None);
+        let _ask = typed(&mut c, &v, A);
+        let _ = StepFlow::cancelled(&mut c);
+        assert!(forgets(&mut left(&mut c)));
+
+        // The keys change under the flow with an action made, and a lock took the set.
+        let mut c = on_set(&v);
+        let _ = press(&mut c, &v, Press::SetAct(SetAct::Add));
+        let _ = press(&mut c, &v, Press::Make);
+        let none = base();
+        let gone = Notice::Shared(&faraday_kernel::shared::Changed::Session(
+            faraday_kernel::session::Changed::KeyGone(faraday_kernel::KeyId::minted(0)),
+        ));
+        let _ = StepFlow::notice(&mut c, &gone, &none.ctx());
+        assert!(c.set.is_none() && !c.holds_value());
+        assert!(forgets(&mut left(&mut c)));
+        let mut c = on_set(&v);
+        c.at_lock();
+        assert_eq!(
+            refused(&c, &none, Press::SetAct(SetAct::Add)),
+            Some(Refusal::NotOffered)
+        );
+        let _: Option<SetState> = c.set.take();
+    }
+}

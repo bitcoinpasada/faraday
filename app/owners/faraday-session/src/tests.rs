@@ -6653,13 +6653,13 @@ mod slip39_set_source {
             Share::parse(A).expect("a"),
             Share::parse(OTHER_SET).expect("other"),
         ];
-        let not_same = slip39::check_gathered(&other).err().expect("another set");
+        let not_same = slip39::check_gathered(&other).expect_err("another set");
         assert_eq!(
             refused(held(&mut state, &cx, 3, OTHER_SET)),
             faraday_strings::bip::slip39_error(&not_same).as_str()
         );
         let twice = [Share::parse(A).expect("a"), Share::parse(A).expect("a")];
-        let again = slip39::check_gathered(&twice).err().expect("a duplicate");
+        let again = slip39::check_gathered(&twice).expect_err("a duplicate");
         assert_eq!(
             refused(held(&mut state, &cx, 4, A)),
             faraday_strings::bip::slip39_error(&again).as_str()

@@ -1,5 +1,5 @@
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::session::{AezeedRefusal, NoRandomness};
+use faraday_kernel::session::{AezeedRefusal, NoRandomness, ShareRefusal};
 use faraday_kernel::{Ending, FlowMsg, Gate, Message, ScanFor, Ticket};
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
@@ -7,6 +7,7 @@ use faraday_present::Pressed;
 use faraday_text::secret::SecretText;
 
 use crate::Step;
+use crate::set::SetAct;
 use crate::target::Slip;
 
 /// What a flow's `update` takes: the runner's messages and the flow's own.
@@ -41,7 +42,17 @@ pub enum Own {
         ticket: Ticket,
         answer: Result<Fingerprint, AezeedRefusal>,
     },
-    /// The session dropped the aezeed held.
+    /// One typed share of a SLIP-39 set, to be held as the source: moved on to the session.
+    /// Withheld: it is typed text.
+    #[withheld]
+    HoldShare(SecretText),
+    /// The session's answer to the share given: its ticket, and why none is held.
+    #[withheld]
+    Share {
+        ticket: Ticket,
+        answer: Result<(), ShareRefusal>,
+    },
+    /// The session dropped the source held.
     Forgot,
 }
 
@@ -89,6 +100,20 @@ pub enum Press {
     Check,
     Compare,
     CheckClear,
+    /// The action on the set held.
+    SetAct(SetAct),
+    /// The next or previous group a share is made for.
+    SetGroup(i8),
+    /// The next or previous share number.
+    SetMember(i8),
+    /// More or fewer shares lost or exposed in a group.
+    Lost(u8, i8),
+    /// A typed share (group, member) pressed destroyed, or not.
+    Destroy(u8, u8),
+    /// Every other share pressed destroyed, or not.
+    DestroyOthers,
+    /// Drop the set held and type it again.
+    SetAgain,
     /// Start again on the same key.
     Another,
     Done,

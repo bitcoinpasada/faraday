@@ -1,5 +1,8 @@
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::session::{self, AezeedRefusal, Draw, ForgetAezeed, NoRandomness, ReadAezeed};
+use faraday_kernel::session::{
+    self, AezeedRefusal, Draw, ForgetAezeed, ForgetSet, HoldShare, NoRandomness, ReadAezeed,
+    ShareRefusal,
+};
 use faraday_kernel::shared::Changed;
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, Gate, Notice, Public, StepFlow,
@@ -10,10 +13,12 @@ use faraday_port::event::Key;
 use faraday_text::{Text, text};
 
 use crate::make::{self, Shape};
+use crate::set::{self, SetAct, SetState};
 use crate::state::Failed;
 use crate::target::{ROWS, Slip, TAKE_MAX, Target, slip_after, slip_fits, slip_need};
 use crate::value::{Eye, Typed, WORDS, copy_is};
 use crate::{Convert, Out, Own, Press};
+use faraday_keys::slip39_set::SetFacts;
 use faraday_text::secret::SecretText;
 
 /// The flow's steps, in order: Settings only where the target pressed has any.
@@ -55,7 +60,11 @@ pub enum Refusal {
 #[derive(Public)]
 pub enum Answer {
     Key(Fingerprint),
+    /// The SLIP-39 set held, by its identifier.
+    Set(u16),
     Target(Target),
+    /// The action on the set held.
+    Act(SetAct),
     Settings,
     Made,
 }
@@ -66,6 +75,8 @@ pub enum Said {
     NoRandomness,
     /// An aezeed read held nothing.
     Aezeed(NoAezeed),
+    /// A share typed was not held, for this reason.
+    Share(Text),
 }
 
 /// Why an aezeed read held nothing, as the entry words it.
@@ -114,6 +125,12 @@ fn source_of<'k>(
     (!c.aezeed || Some(info.fingerprint) == c.key).then_some((i, info))
 }
 
+/// The facts of the SLIP-39 set held, while it is this flow's source.
+fn set_facts<'k>(c: &Convert, keys: &'k faraday_keys::Keys) -> Option<&'k SetFacts> {
+    c.set.as_ref()?;
+    keys.slip39_set_facts()
+}
+
 /// The place of the key chosen, if `target` is a row that applies to it.
 fn key_for(c: &Convert, view: &View<'_>, target: Target) -> Option<usize> {
     let keys = view.session.keys();
@@ -134,7 +151,8 @@ impl Convert {
 
     fn order(&self) -> Vec<Step> {
         let mut order = vec![Step::From, Step::To];
-        if self.settings && self.target.is_some() {
+        let acting = self.set.as_ref().is_some_and(|s| s.act.is_some());
+        if self.settings && (self.target.is_some() || acting) {
             order.push(Step::Settings);
         }
         order.push(Step::Result);
@@ -162,10 +180,16 @@ impl Convert {
         self.paths.clear();
         self.done[Step::Settings.index()] = false;
         self.done[Step::Result.index()] = false;
+        if let Some(set) = self.set.as_mut() {
+            set.refused = None;
+        }
         if !keep_target {
             self.target = None;
             self.settings = false;
             self.done[Step::To.index()] = false;
+            if let Some(set) = self.set.as_mut() {
+                set.act = None;
+            }
         }
     }
 
@@ -173,6 +197,7 @@ impl Convert {
     fn choose(&mut self, key: Fingerprint) {
         self.drop_result(false);
         self.aezeed = false;
+        self.set = None;
         if self.key != Some(key) {
             self.slip_t = 1;
             self.slip = vec![(2, 3)];
@@ -190,16 +215,163 @@ impl Convert {
         self.owed = true;
     }
 
-    /// The session is told to drop the aezeed it holds, if this flow holds or asked for one.
+    /// The session is told to drop the aezeed and the SLIP-39 set it holds, whichever this flow
+    /// holds or asked for.
     fn forget_aezeed(&mut self) -> FlowFx<Convert> {
+        let mut fx = FlowFx::<Convert>::none();
         if self.owed || self.aezeed || self.reading.live() {
             self.owed = false;
-            FlowFx::<Convert>::none().change(ForgetAezeed, 0u8, |_, ()| {
+            fx = fx.change(ForgetAezeed, 0u8, |_, ()| {
                 faraday_kernel::FlowMsg::Own(Own::Forgot)
-            })
-        } else {
-            FlowFx::<Convert>::none()
+            });
         }
+        if self.owed_set || self.set.is_some() || self.sharing.live() {
+            self.owed_set = false;
+            fx = fx.change(ForgetSet, 0u8, |_, ()| {
+                faraday_kernel::FlowMsg::Own(Own::Forgot)
+            });
+        }
+        fx
+    }
+
+    /// A typed share is given to the session to hold. A share still out is answered by the
+    /// session in its own turn, and only the newest ticket counts.
+    fn hold_share(&mut self, share: SecretText) -> FlowFx<Convert> {
+        let ticket = self.sharing.begin();
+        self.owed_set = true;
+        FlowFx::<Convert>::none().change(HoldShare { share }, ticket, |ticket, answer| {
+            faraday_kernel::FlowMsg::Own(Own::Share { ticket, answer })
+        })
+    }
+
+    /// The session's answer to the share: the set it holds is the source and From is done once an
+    /// action is offered, or the note says why the share was not held.
+    fn share_held(
+        &mut self,
+        ticket: Ticket,
+        answer: Result<(), ShareRefusal>,
+        cx: &Ctx<'_>,
+    ) -> FlowFx<Convert> {
+        let none = FlowFx::<Convert>::none();
+        if !self.sharing.take(ticket) {
+            return none;
+        }
+        match answer {
+            Ok(()) => {
+                let Some(f) = cx.view.session.keys().slip39_set_facts() else {
+                    return none;
+                };
+                let ready = set::offered(f, SetAct::Add).is_ok();
+                self.choose_set(f.identifier, ready);
+                none
+            }
+            Err(ShareRefusal::Refused(why)) => none.note(Said::Share(why)),
+            Err(ShareRefusal::Moving) => none,
+        }
+    }
+
+    /// The set the session holds is the source; nothing is chosen or made. The shape of a set to
+    /// be made is kept while the set is the one already the source.
+    fn choose_set(&mut self, identifier: u16, ready: bool) {
+        let kept = self.set.is_some();
+        self.drop_result(false);
+        self.aezeed = false;
+        self.key = None;
+        if !kept {
+            self.slip_t = 1;
+            self.slip = vec![(2, 3)];
+        }
+        self.set = Some(SetState::fresh(identifier));
+        self.done[Step::From.index()] = ready;
+        self.at = Step::From;
+    }
+
+    /// The Settings card of `act`.
+    fn open_set_act(&mut self, f: &SetFacts, act: SetAct) {
+        self.drop_result(false);
+        self.set = Some(SetState::acting(f, act));
+        self.settings = true;
+        self.done[Step::To.index()] = true;
+        self.at = Step::Settings;
+    }
+
+    /// What `act` makes, from the settings: a share at once, or the new set once the randomness
+    /// is drawn. Rotate waits for every share to be pressed destroyed.
+    fn make_set(&mut self, cx: &Ctx<'_>) -> FlowFx<Convert> {
+        let none = FlowFx::<Convert>::none;
+        let keys = cx.view.session.keys();
+        let (Some(f), Some(state)) = (set_facts(self, keys).cloned(), self.set.as_ref()) else {
+            return none();
+        };
+        match state.act {
+            None => none(),
+            Some(SetAct::Rotate) => {
+                if !set::rotate_ready(&f, state) {
+                    return none();
+                }
+                self.tries = 0;
+                self.ask_rotation(&f)
+            }
+            Some(_) => {
+                self.finish_set(&[], cx);
+                none()
+            }
+        }
+    }
+
+    /// The randomness a new set takes, asked for.
+    fn ask_rotation(&mut self, f: &SetFacts) -> FlowFx<Convert> {
+        let n = slip_need(f.secret_len, self.slip_t, &self.slip);
+        let ticket = self.draw.begin();
+        FlowFx::<Convert>::none().change(
+            Draw {
+                what: "convert split",
+                n,
+            },
+            ticket,
+            |ticket, answer| faraday_kernel::FlowMsg::Own(Own::Drew { ticket, answer }),
+        )
+    }
+
+    /// The share or the new set the keys make, or why not: Result opens. A new set that drew the
+    /// old identifier asks the randomness again, as `main` did, up to eight times. `true` where
+    /// it should be asked again.
+    fn finish_set(&mut self, random: &[u8], cx: &Ctx<'_>) -> bool {
+        use crate::value::Value;
+        use faraday_keys::slip39_set::SetRefused;
+        let keys = cx.view.session.keys();
+        let Some(state) = self.set.as_ref() else {
+            return false;
+        };
+        let why = faraday_keys::Reveal::PaperForm;
+        let (act, group, member) = (state.act, state.group, state.member);
+        let given: Result<Value, SetRefused> = match act {
+            Some(SetAct::Add | SetAct::Replace) => {
+                keys.slip39_set_share(group, member, why).map(Value::Text)
+            }
+            Some(SetAct::Rotate) => keys
+                .slip39_set_rotated(self.slip_t, &crate::target::groups(&self.slip), random, why)
+                .map(Value::Set),
+            None => return false,
+        };
+        if matches!(given, Err(SetRefused::SameIdentifier)) && self.tries < 8 {
+            self.tries += 1;
+            return true;
+        }
+        self.drop_result(true);
+        let (held, refused) = match given {
+            Ok(value) => (Some(value), None),
+            Err(why) => (None, Some(set::refused_text(&why))),
+        };
+        self.checkable = held.is_some();
+        self.held = held;
+        if let Some(state) = self.set.as_mut() {
+            state.refused = refused;
+        }
+        self.done[Step::Settings.index()] = true;
+        self.done[Step::Result.index()] = true;
+        self.at = Step::Result;
+        false
     }
 
     /// The typed aezeed words and passphrase are given to the session to read and hold. A read
@@ -239,7 +411,8 @@ impl Convert {
     }
 
     pub(crate) fn groups_made(&self) -> Vec<u8> {
-        if self.target == Some(Target::SlipSet) {
+        let rotating = self.set.as_ref().and_then(|s| s.act) == Some(SetAct::Rotate);
+        if self.target == Some(Target::SlipSet) || rotating {
             self.slip.iter().map(|g| g.1).collect()
         } else {
             Vec::new()
@@ -264,6 +437,9 @@ impl Convert {
     }
 
     fn seed_len(&self, view: &View<'_>) -> usize {
+        if let Some(f) = set_facts(self, view.session.keys()) {
+            return f.secret_len;
+        }
         source_of(self, view.session.keys())
             .and_then(|(_, k)| k.seed_len)
             .unwrap_or(32)
@@ -432,6 +608,11 @@ impl Convert {
         if let Some(target) = self.target {
             // The key is found again by its fingerprint: the places may have moved.
             self.finish(target, self.settings, bytes.expose(), cx);
+        } else if self.set.as_ref().and_then(|s| s.act) == Some(SetAct::Rotate)
+            && let Some(f) = set_facts(self, cx.view.session.keys()).cloned()
+            && self.finish_set(bytes.expose(), cx)
+        {
+            return self.ask_rotation(&f);
         }
         FlowFx::<Convert>::none()
     }
@@ -488,7 +669,11 @@ impl Convert {
                 }
             }
             Press::Make => {
-                if let Some(target) = self.target.filter(|_| self.settings) {
+                if self.set.is_some() {
+                    if self.settings {
+                        return self.make_set(cx);
+                    }
+                } else if let Some(target) = self.target.filter(|_| self.settings) {
                     return self.make(target, cx);
                 }
             }
@@ -522,6 +707,64 @@ impl Convert {
                     c.text.clear();
                 }
             }
+            Press::SetAct(act) => {
+                if let Some(f) = set_facts(self, cx.view.session.keys()).cloned()
+                    && set::offered(&f, act).is_ok()
+                {
+                    self.open_set_act(&f, act);
+                }
+            }
+            Press::SetGroup(by) => {
+                let Some(f) = set_facts(self, cx.view.session.keys()).cloned() else {
+                    return none();
+                };
+                let groups = set::quorum_groups(&f);
+                if let Some(x) = self.set.as_mut()
+                    && let Some(at) = groups.iter().position(|&g| g == x.group)
+                {
+                    let n = groups.len();
+                    x.group = groups[(at + n).wrapping_add_signed(isize::from(by)) % n];
+                    x.member = set::free_member(&f, x.group, 0, 1);
+                }
+            }
+            Press::SetMember(by) => {
+                let Some(f) = set_facts(self, cx.view.session.keys()).cloned() else {
+                    return none();
+                };
+                if let Some(x) = self.set.as_mut() {
+                    let next = (x.member + 16).wrapping_add_signed(by) % 16;
+                    x.member = set::free_member(&f, x.group, next, by);
+                }
+            }
+            Press::Lost(g, by) => {
+                if let Some(x) = self.set.as_mut()
+                    && let Some(n) = x.lost.get_mut(usize::from(g))
+                {
+                    *n = n.saturating_add_signed(by).min(16);
+                    x.destroyed.clear();
+                    x.others = false;
+                }
+            }
+            Press::Destroy(g, m) => {
+                if let Some(x) = self.set.as_mut() {
+                    match x.destroyed.iter().position(|&d| d == (g, m)) {
+                        Some(at) => {
+                            x.destroyed.remove(at);
+                        }
+                        None => x.destroyed.push((g, m)),
+                    }
+                }
+            }
+            Press::DestroyOthers => {
+                if let Some(x) = self.set.as_mut() {
+                    x.others = !x.others;
+                }
+            }
+            Press::SetAgain => {
+                let forgot = self.forget_aezeed();
+                self.reset(None);
+                return forgot;
+            }
             Press::Another => {
                 // Only a key still loaded is carried in; an aezeed starts at From.
                 let forgot = self.forget_aezeed();
@@ -546,11 +789,15 @@ impl Convert {
         draw.forget();
         let mut reading = core::mem::take(&mut self.reading);
         reading.forget();
-        let owed = self.owed;
+        let mut sharing = core::mem::take(&mut self.sharing);
+        sharing.forget();
+        let (owed, owed_set) = (self.owed, self.owed_set);
         *self = Convert::new(key);
         self.draw = draw;
         self.reading = reading;
+        self.sharing = sharing;
         self.owed = owed;
+        self.owed_set = owed_set;
     }
 }
 
@@ -594,8 +841,14 @@ impl StepFlow for Convert {
             return None;
         }
         match s {
-            Step::From => self.key.map(Answer::Key),
-            Step::To => self.target.map(Answer::Target),
+            Step::From => self
+                .key
+                .map(Answer::Key)
+                .or_else(|| self.set.as_ref().map(|s| Answer::Set(s.identifier))),
+            Step::To => self
+                .target
+                .map(Answer::Target)
+                .or_else(|| self.set.as_ref().and_then(|s| s.act).map(Answer::Act)),
             Step::Settings => Some(Answer::Settings),
             Step::Result => Some(Answer::Made),
         }
@@ -610,7 +863,7 @@ impl StepFlow for Convert {
     }
 
     fn begun(&self) -> bool {
-        self.key.is_some() || self.target.is_some()
+        self.key.is_some() || self.target.is_some() || self.set.is_some()
     }
 
     fn cancel(&self) -> CancelOffer {
@@ -641,6 +894,15 @@ impl StepFlow for Convert {
                     Err(Refusal::NoKey)
                 }
             }
+            Step::To if self.set.is_some() => {
+                if self.set.as_ref().and_then(|s| s.act).is_some() {
+                    self.at = Step::Settings;
+                    Ok(FlowFx::<Convert>::none())
+                } else {
+                    Err(Refusal::NoTarget)
+                }
+            }
+            Step::Settings if self.set.is_some() => Ok(self.make_set(cx)),
             Step::To => match self.target {
                 Some(t) if self.settings => {
                     self.open_settings(t);
@@ -706,6 +968,8 @@ impl StepFlow for Convert {
             Own::Drew { ticket, answer } => self.drew(ticket, answer, cx),
             Own::ReadAezeed { words, passphrase } => self.read_aezeed(words, passphrase),
             Own::Aezeed { ticket, answer } => self.aezeed_read(ticket, answer),
+            Own::HoldShare(share) => self.hold_share(share),
+            Own::Share { ticket, answer } => self.share_held(ticket, answer, cx),
             Own::Forgot => FlowFx::<Convert>::none(),
             Own::Cleared(gate) => {
                 if self.revealing && gate == reveal() && self.at == Step::Result {
@@ -762,9 +1026,26 @@ impl StepFlow for Convert {
                 let key = self
                     .key
                     .filter(|fp| aezeed || keys.position_of(fp.0).is_some());
-                if key != self.key || self.held.is_some() || self.target.is_some() {
+                let set = self
+                    .set
+                    .take()
+                    .filter(|_| keys.slip39_set_facts().is_some());
+                if key != self.key
+                    || self.held.is_some()
+                    || self.target.is_some()
+                    || set.as_ref().is_some_and(|s| s.act.is_some())
+                {
                     self.reset(key);
                     self.aezeed = aezeed && key.is_some();
+                    if let Some(kept) = set {
+                        let ready = keys
+                            .slip39_set_facts()
+                            .is_some_and(|f| set::offered(f, SetAct::Add).is_ok());
+                        self.choose_set(kept.identifier, ready);
+                        self.slip_t = 1;
+                    }
+                } else {
+                    self.set = set;
                 }
             }
         }
@@ -778,6 +1059,8 @@ impl StepFlow for Convert {
             | Own::Cleared(_)
             | Own::ReadAezeed { .. }
             | Own::Aezeed { .. }
+            | Own::HoldShare(_)
+            | Own::Share { .. }
             | Own::Forgot => None,
             Own::Typed(key) => {
                 let typing = matches!(
@@ -796,6 +1079,27 @@ impl StepFlow for Convert {
                     .is_none()
                     .then_some(Refusal::NoKey),
                 Press::OtherForms | Press::Another | Press::Done => None,
+                Press::SetAgain => self.set.is_none().then_some(Refusal::NotOffered),
+                Press::SetAct(act) => set_facts(self, view.session.keys())
+                    .is_none_or(|f| set::offered(f, *act).is_err())
+                    .then_some(Refusal::NotOffered),
+                Press::SetGroup(_) | Press::SetMember(_) => {
+                    let adding = matches!(
+                        self.set.as_ref().and_then(|s| s.act),
+                        Some(SetAct::Add | SetAct::Replace)
+                    );
+                    (self.at != Step::Settings || !adding).then_some(Refusal::NotOffered)
+                }
+                Press::Lost(g, _) => {
+                    let rotating = self.set.as_ref().is_some_and(|s| {
+                        s.act == Some(SetAct::Rotate) && usize::from(*g) < s.lost.len()
+                    });
+                    (self.at != Step::Settings || !rotating).then_some(Refusal::NotOffered)
+                }
+                Press::Destroy(..) | Press::DestroyOthers => {
+                    let rotating = self.set.as_ref().and_then(|s| s.act) == Some(SetAct::Rotate);
+                    (self.at != Step::Settings || !rotating).then_some(Refusal::NotOffered)
+                }
                 Press::To(place) => match row_for(self, view, *place) {
                     Some(t) if t.draws_randomness() && !makes_secrets(view) => {
                         Some(Refusal::NotOffered)
@@ -806,13 +1110,32 @@ impl StepFlow for Convert {
                 // A split codex32 set is made without the identifiers other sets carry, which
                 // `main` passed: not offered until they are (Open).
                 Press::K(_) | Press::N(_) => Some(Refusal::NotOffered),
-                Press::Parts(_) | Press::Make => {
-                    (self.at != Step::Settings || !self.settings).then_some(Refusal::NotOffered)
+                Press::Parts(_) => {
+                    (self.at != Step::Settings || !self.settings || self.set.is_some())
+                        .then_some(Refusal::NotOffered)
+                }
+                Press::Make => {
+                    let held = set_facts(self, view.session.keys());
+                    let waits = match (&self.set, held) {
+                        (Some(x), Some(f)) if x.act == Some(SetAct::Rotate) => {
+                            !set::rotate_ready(f, x)
+                        }
+                        (Some(x), Some(_)) => x.act.is_none(),
+                        (Some(_), None) => true,
+                        (None, _) => false,
+                    };
+                    (self.at != Step::Settings || !self.settings || waits)
+                        .then_some(Refusal::NotOffered)
                 }
                 // A shape the randomness cannot pay for is a press the card does not draw.
                 Press::Slip(by) => {
-                    (self.at != Step::Settings || !self.settings || !self.slip_offered(view, *by))
-                        .then_some(Refusal::NotOffered)
+                    let shaped = self.set.is_none()
+                        || self.set.as_ref().and_then(|s| s.act) == Some(SetAct::Rotate);
+                    (self.at != Step::Settings
+                        || !self.settings
+                        || !shaped
+                        || !self.slip_offered(view, *by))
+                    .then_some(Refusal::NotOffered)
                 }
                 Press::Part(_) => self.part_of().is_none().then_some(Refusal::NotOffered),
                 Press::Show => None,
