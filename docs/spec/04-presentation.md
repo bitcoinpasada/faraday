@@ -325,6 +325,13 @@ pub struct FlowWords<'s> { pub your_choices: Shown<'s>, pub back: Shown<'s>, pub
 pub enum Width { Column, Wide, Full }
 ```
 
+**Built:** `FlowPress` into `FlowMsg`, `present`, `draw` and the fill of heading, title, card,
+Your choices (a row the flow cannot open drawn refused), under, Back, Cancel, the asking dialog
+(its loss worded through the strings), the refusal, width, the step anchor and words.
+**Open:** the fill of `busy`, `forward`, `lead`, `chip`, `note` and the pick and the take; a test
+that draws a flow (the model's fields are private and the atoms' frame helper takes the test
+press only).
+
 **Decision: the template has its own `Width`, the same three classes as the kernel's (03 §9.1),
 and the presentation kernel maps one to the other.** Reason: the kit may not name the kernel and
 the kernel may not name the kit (01 §1), as with `Drawn`. Turned down: one `Width` in the tokens crate, which

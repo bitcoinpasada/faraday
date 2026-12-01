@@ -95,6 +95,8 @@ pub struct Flow<F: StepFlow> {
     asking: Option<Loss>,
     refused: Option<F::Refusal>,
     again: Option<F::Step>,
+    /// Steps the flow answered `open` with false at the current step: their rows are not live.
+    shut: Vec<F::Step>,
 }
 
 impl<F: StepFlow> Flow<F> {
@@ -112,6 +114,11 @@ impl<F: StepFlow> Flow<F> {
 
     pub fn again(&self) -> Option<F::Step> {
         self.again
+    }
+
+    /// Whether the flow has answered that it cannot open this step from the current one.
+    pub fn shut(&self, s: F::Step) -> bool {
+        self.shut.contains(&s)
     }
 }
 
@@ -136,6 +143,8 @@ pub enum FlowRefusal<R: Refused> {
     Running,
     /// Back or Open to `back_stop()` or before.
     BackStop,
+    /// Open of a step the flow answered it cannot open from the current one.
+    NotOpen,
     /// Cancel where `cancel()` is `NotOffered`.
     NotOffered,
     Own(R),
@@ -147,6 +156,7 @@ impl<R: Refused> Worded for FlowRefusal<R> {
             FlowRefusal::Running => Line::Fixed(show.strings().flow_refused_running),
             FlowRefusal::BackStop => Line::Fixed(show.strings().flow_refused_back_stop),
             FlowRefusal::NotOffered => Line::Fixed(show.strings().flow_refused_not_offered),
+            FlowRefusal::NotOpen => Line::Fixed(show.strings().flow_refused_not_open),
             FlowRefusal::Own(r) => r.words(show),
         }
     }
@@ -155,7 +165,10 @@ impl<R: Refused> Worded for FlowRefusal<R> {
 impl<R: Refused> Refused for FlowRefusal<R> {
     fn drawn(&self) -> Drawn {
         match self {
-            FlowRefusal::Running | FlowRefusal::BackStop | FlowRefusal::NotOffered => Drawn::Dimmed,
+            FlowRefusal::Running
+            | FlowRefusal::BackStop
+            | FlowRefusal::NotOpen
+            | FlowRefusal::NotOffered => Drawn::Dimmed,
             FlowRefusal::Own(r) => r.drawn(),
         }
     }
@@ -175,6 +188,7 @@ impl<F: StepFlow> Feature for F {
             asking: None,
             refused: None,
             again: None,
+            shut: Vec::new(),
         };
         (flow, effects)
     }
@@ -206,14 +220,18 @@ impl<F: StepFlow> Feature for F {
             },
             FlowMsg::ForwardAgain => match state.again.take() {
                 Some(step) => {
-                    state.inner.open(step);
+                    if !state.inner.open(step) {
+                        state.shut.push(step);
+                    }
                     Effects::none()
                 }
                 None => Effects::none(),
             },
             FlowMsg::Open(step) => {
                 state.again = None;
-                state.inner.open(step);
+                if !state.inner.open(step) {
+                    state.shut.push(step);
+                }
                 Effects::none()
             }
             FlowMsg::Cancel => match state.inner.cancel() {
@@ -239,6 +257,7 @@ impl<F: StepFlow> Feature for F {
         };
         if state.inner.at() != before {
             state.inner.hide();
+            state.shut.clear();
         }
         fx
     }
@@ -264,7 +283,8 @@ impl<F: StepFlow> Feature for F {
     fn refuses(state: &Self::State, msg: &Self::Msg, view: &View<'_>) -> Option<Self::Refusal> {
         let inner = &state.inner;
         match msg {
-            FlowMsg::Forward | FlowMsg::CancelSure | FlowMsg::CancelNot => None,
+            FlowMsg::CancelSure | FlowMsg::CancelNot => None,
+            FlowMsg::Forward => inner.running().then_some(FlowRefusal::Running),
             FlowMsg::Back => {
                 if inner.running() {
                     return Some(FlowRefusal::Running);
@@ -278,9 +298,9 @@ impl<F: StepFlow> Feature for F {
             }
             FlowMsg::ForwardAgain => {
                 let step = state.again?;
-                refuse_open(inner, step)
+                refuse_open(state, step)
             }
-            FlowMsg::Open(step) => refuse_open(inner, *step),
+            FlowMsg::Open(step) => refuse_open(state, *step),
             FlowMsg::Cancel => {
                 if inner.running() {
                     Some(FlowRefusal::Running)
@@ -300,9 +320,13 @@ impl<F: StepFlow> Feature for F {
 }
 
 /// Open and ForwardAgain: refused while the step runs and to the back stop or before.
-fn refuse_open<F: StepFlow>(inner: &F, step: F::Step) -> Option<FlowRefusal<F::Refusal>> {
+fn refuse_open<F: StepFlow>(flow: &Flow<F>, step: F::Step) -> Option<FlowRefusal<F::Refusal>> {
+    let inner = &flow.inner;
     if inner.running() {
         return Some(FlowRefusal::Running);
+    }
+    if flow.shut(step) {
+        return Some(FlowRefusal::NotOpen);
     }
     let steps = inner.steps().list;
     let target = steps.iter().position(|s| *s == step)?;

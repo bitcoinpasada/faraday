@@ -436,7 +436,7 @@ pub enum FileBox { Inbox, Outbox }
 ### 4.2 The presentation kernel
 
 `faraday-present`, `app/kernel/faraday-present/`, `role = "present"`. Normal edges: kernel, port,
-strings, organisms, templates, pass-field (asked of section 01 below: the read view of the
+strings, organisms, templates, text (the step-flow fill's `Text`), pass-field (asked of section 01 below: the read view of the
 passphrase part is mapped to `PassModel` here, 04 §12.3). Dev edges: app-test. No edge to the
 atoms (01 K6): the atoms' items it names (`Pressed`, `Ui`, `Shown`, `Offered`, `Laid`, 04 §2) are
 the organisms' re-exports (K7).

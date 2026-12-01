@@ -72,6 +72,7 @@ const CANCEL_ASKS: u8 = 4;
 const CANCEL_NOT_OFFERED: u8 = 8;
 const FORWARD_BLOCKED: u8 = 16;
 const GO_DENIED: u8 = 32;
+const C_CLOSED: u8 = 64;
 
 impl CarryValue for Setup {
     fn encode(&self) -> Bytes {
@@ -192,6 +193,9 @@ impl StepFlow for Two {
         Back::Stepped
     }
     fn open(&mut self, s: Step) -> bool {
+        if s == Step::C && self.on(C_CLOSED) {
+            return false;
+        }
         match ALL.iter().position(|x| *x == s) {
             Some(n) => {
                 self.at = n;
@@ -286,11 +290,17 @@ fn a_step_that_changes_hides_what_the_old_one_showed() {
 #[test]
 fn a_refused_press_gives_one_note_and_changes_nothing() {
     let mut running = started(RUNNING);
-    assert!(sent(&mut running, FlowMsg::Forward).1.is_empty());
-    for msg in [FlowMsg::Back, FlowMsg::Open(Step::A), FlowMsg::Cancel] {
+    sent(&mut running, FlowMsg::Own(Own::Skip));
+    assert_eq!(at(&running), Step::C);
+    for msg in [
+        FlowMsg::Forward,
+        FlowMsg::Back,
+        FlowMsg::Open(Step::A),
+        FlowMsg::Cancel,
+    ] {
         let (notes, ends) = sent(&mut running, msg);
         assert_eq!((notes, ends.len()), (1, 0));
-        assert_eq!(at(&running), Step::B);
+        assert_eq!(at(&running), Step::C);
     }
     let mut stopped = started(STOP_AT_B);
     sent(&mut stopped, FlowMsg::Forward);
@@ -409,16 +419,54 @@ fn presses_become_the_messages_they_name() {
     assert!(matches!(own, FlowMsg::Own(Own::Go)));
 }
 
-/// Invariant: A step flow in each of its states, one with the Cancel dialog asking and one with a refusal at the foot, is filled into the template and its refusals are worded.
-/// Regression: The fill read a step or a refusal the flow does not hold, and failed.
+/// Invariant: A step whose job is running takes no second Forward: it is refused with a note and nothing changes.
+/// Regression: Forward was never refused, so a second press while the step worked sent a second change.
 /// Owner: app
 #[test]
-fn a_flow_is_filled_for_its_current_step() {
-    let mut flow = started(CANCEL_ASKS);
+fn forward_is_refused_while_the_step_runs() {
+    let mut flow = started(RUNNING);
+    let (notes, ends) = sent(&mut flow, FlowMsg::Forward);
+    assert_eq!((notes, ends.len()), (1, 0));
+    assert_eq!(at(&flow), Step::A);
+}
+
+/// Invariant: A row of Your choices the flow could not open is refused from then on, with a note, until the step changes.
+/// Regression: The runner ignored the flow's answer that it could not open a step, so the row stayed live.
+/// Owner: app
+#[test]
+fn a_row_the_flow_cannot_open_is_refused() {
+    let mut flow = started(C_CLOSED);
+    assert_eq!(sent(&mut flow, FlowMsg::Open(Step::C)).0, 0);
+    assert_eq!(at(&flow), Step::A);
+    assert!(flow.shut(Step::C));
+    assert_eq!(sent(&mut flow, FlowMsg::Open(Step::C)).0, 1);
     sent(&mut flow, FlowMsg::Forward);
-    sent(&mut flow, FlowMsg::Cancel);
-    let tv = TestView::device();
-    tv.showing(|view, show| drop(crate::flow::fill(&flow, view, show)));
+    assert!(!flow.shut(Step::C));
+}
+
+/// Invariant: The Cancel dialog words what a Cancel loses with its own wording, and never shows the loss's raw name.
+/// Regression: The loss's name was pasted into the dialog's headline.
+/// Owner: app
+#[test]
+fn the_cancel_dialog_words_the_loss() {
+    let s = &faraday_strings::EN;
+    let known = crate::flow::cancel_headline(s, Loss("a vault with changes"));
+    assert_eq!(known.as_str(), "Cancel and lose a vault with changes?");
+    let other = crate::flow::cancel_headline(s, Loss("test.raw_name"));
+    assert_eq!(other.as_str(), "Cancel this flow?");
+}
+
+/// Invariant: A step flow's heading counts "Step N of M" where the count is known and "Step N" where it is not, and a refusal of the runner is worded and dimmed.
+/// Regression: The heading counted from zero or ignored whether the count is known.
+/// Owner: app
+#[test]
+fn the_heading_counts_the_open_step() {
+    let s = &faraday_strings::EN;
+    assert_eq!(
+        crate::flow::step_heading(s, 2, Some(3)).as_str(),
+        "Step 2 of 3"
+    );
+    assert_eq!(crate::flow::step_heading(s, 2, None).as_str(), "Step 2");
     with_show(|show| {
         assert!(matches!(
             FlowRefusal::<Nope>::BackStop.words(show),

@@ -1023,6 +1023,7 @@ pub enum Ending { Left, Cancelled, Finished }
 pub enum FlowRefusal<R: Refused> {
     Running,        // Back, Open and Cancel while the step runs
     BackStop,       // Back or Open to `back_stop()` or before
+    NotOpen,        // Open of a step `open` answered false for
     NotOffered,     // Cancel where `cancel()` is `NotOffered`
     Own(R),
 }
@@ -1049,12 +1050,18 @@ could forget.
   - on Cancel: `Now` ends at once with `cancelled()`; `Ask(loss)` keeps `asking` until
     `CancelSure` or `CancelNot`; `NotOffered` refuses. `cancelled()` has no effects, so a Cancel
     can never remove a key, a vault or a file held: those go only by a change the person asked for;
+  - refuses Forward too while `running()`, so a second press cannot send a second change (fail
+    closed);
+  - remembers a step `open` answered false for, in `shut`, until the step changes, and refuses
+    an Open of it (`FlowRefusal::NotOpen`), so its row of Your choices is drawn not live;
   - keeps a refusal from `forward` in `refused` until the next message, for the foot to show;
   - compares `at()` before and after every call into the flow and calls `hide()` when the step
     changed, by any way (Back, Forward, Open, an answer, a choice that moves on by itself, F103);
   - calls `hide()` at `Notice::Left` and `Notice::Hide`.
   Held by the blanket impl (a flow cannot write another `update`) and the kernel's update tests of
   the runner over a test flow.
+- **Built:** the runner, `FlowMsg`'s `Message`, `FlowRefusal`'s words, and the refusals above.
+  **Open:** the step's fade (the runtime's, 04 V19).
 - A step that exists only after something is made holds what it made in its own variant (below),
   so leaving the step drops it and a step before it cannot reach it.
 - The flow container's layout facts are what `StepFlow` reads out: the steps and whether their

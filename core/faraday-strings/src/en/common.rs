@@ -1542,6 +1542,14 @@ macro_rules! words_common {
     flow_refused_running: "Wait until this step is done",
     /// The note when a step flow's Back or Open would reach a step it cannot return to.
     flow_refused_back_stop: "This step cannot be reopened",
+    /// The note when a step flow's row of Your choices cannot be opened from the open step.
+    flow_refused_not_open: "This step cannot be opened now",
+    /// Headline of a step flow's Cancel dialog whose loss has no wording of its own.
+    flow_cancel_asks: "Cancel this flow?",
+    /// A Cancel dialog's loss: a key held nowhere else.
+    flow_loss_key_nowhere: "a key kept nowhere",
+    /// A Cancel dialog's loss: a vault with changes not yet sealed.
+    flow_loss_vault_changes: "a vault with changes",
     /// The note when a step flow's Cancel is pressed where the flow offers none.
     flow_refused_not_offered: "This cannot be cancelled",
         }

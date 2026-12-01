@@ -1,6 +1,6 @@
 //! The step-flow template filled from `StepFlow` (04 §5).
 
-use faraday_kernel::{CancelOffer, Flow, FlowMsg, Line, Show, StepFlow, View, Width, Worded};
+use faraday_kernel::{CancelOffer, Flow, FlowMsg, Line, Loss, Show, StepFlow, View, Width, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
 use faraday_organisms::{ButtonModel, ButtonsModel, Offered, Pressed, Shown, Style, Ui};
@@ -118,16 +118,12 @@ where
     let at = inner.at();
     let steps = inner.steps();
     let place = steps.list.iter().position(|s| *s == at);
-    let number = Text::num(place.map_or(1, |n| n as u64 + 1));
-    let heading = if steps.known {
-        let of = Text::num(steps.list.len() as u64);
-        Shown::made(Text::fill(
-            strings.flow_step_count,
-            &[number.as_str(), of.as_str()],
-        ))
-    } else {
-        Shown::made(Text::fill(strings.flow_step_number, &[number.as_str()]))
-    };
+    let number = place.map_or(1, |n| n as u64 + 1);
+    let heading = Shown::made(step_heading(
+        strings,
+        number,
+        steps.known.then_some(steps.list.len() as u64),
+    ));
     let gate = |msg: FlowMsg<F::Step, F::Own>, press: PressOf<F>| {
         offer::<PressOf<F>, F>(flow, &msg, press, view)
     };
@@ -174,7 +170,7 @@ where
         model = model.with_cancel(gate(FlowMsg::Cancel, FlowPress::Cancel));
     }
     if let Some(loss) = flow.asking() {
-        let lost = Text::fill(strings.flow_cancel_loses, &[loss.0]);
+        let lost = cancel_headline(strings, loss);
         let button = |label: &'static str, style: Style, press: PressOf<F>| ButtonModel {
             label: Shown::plain(label),
             style,
@@ -223,5 +219,31 @@ fn width(w: Width) -> flow::Width {
         Width::Column => flow::Width::Column,
         Width::Wide => flow::Width::Wide,
         Width::Full => flow::Width::Full,
+    }
+}
+
+/// The Cancel dialog's headline: the loss worded by its name's own string, never the raw name.
+pub(crate) fn cancel_headline(strings: &faraday_strings::Strings, loss: Loss) -> Text {
+    let lost = match loss.0 {
+        "a key kept nowhere" => strings.flow_loss_key_nowhere,
+        "a vault with changes" => strings.flow_loss_vault_changes,
+        _ => return Text::of(strings.flow_cancel_asks),
+    };
+    Text::fill(strings.flow_cancel_loses, &[lost])
+}
+
+/// "Step N of M" where the count is known, else "Step N".
+pub(crate) fn step_heading(
+    strings: &faraday_strings::Strings,
+    number: u64,
+    of: Option<u64>,
+) -> Text {
+    let n = Text::num(number);
+    match of {
+        Some(of) => Text::fill(
+            strings.flow_step_count,
+            &[n.as_str(), Text::num(of).as_str()],
+        ),
+        None => Text::fill(strings.flow_step_number, &[n.as_str()]),
     }
 }
