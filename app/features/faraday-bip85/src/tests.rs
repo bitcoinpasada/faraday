@@ -13,18 +13,47 @@ use crate::{Bip85, Out, Own, Press, Refusal, Step};
 
 /// BIP-85's published test vectors (`tools/vectors/bip85/vectors.json`): name, application, length, value.
 const CASES: &[(&str, u8, usize, &str)] = &[
-    ("12 English words", 0, 12, "girl mad pet galaxy egg matter matrix prison refuse sense ordinary nose"),
-    ("18 English words", 0, 18, "near account window bike charge season chef number sketch tomorrow excuse sniff circle vital hockey outdoor supply token"),
-    ("24 English words", 0, 24, "puppy ocean match cereal symbol another shed magic wrap hammer bulb intact gadget divorce twin tonight reason outdoor destroy simple truth cigar social volcano"),
-    ("wif", 1, 0, "Kzyv4uF39d4Jrw2W7UryTHwZr1zQVNk4dAFyqE6BuMrMh1Za7uhp"),
-    ("xprv", 2, 0, "xprv9s21ZrQH143K2srSbCSg4m4kLvPMzcWydgmKEnMmoZUurYuBuYG46c6P71UGXMzmriLzCCBvKQWBUv3vPB3m1SATMhp3uEjXHJ42jFg7myX"),
-    ("hex", 3, 64, "492db4698cf3b73a5a24998aa3e9d7fa96275d85724a91e71aa2d645442f878555d078fd1f1f67e368976f04137b1f7a0d19232136ca50c44614af72b5582a5c"),
+    (
+        "12 English words",
+        0,
+        12,
+        "girl mad pet galaxy egg matter matrix prison refuse sense ordinary nose",
+    ),
+    (
+        "18 English words",
+        0,
+        18,
+        "near account window bike charge season chef number sketch tomorrow excuse sniff circle vital hockey outdoor supply token",
+    ),
+    (
+        "24 English words",
+        0,
+        24,
+        "puppy ocean match cereal symbol another shed magic wrap hammer bulb intact gadget divorce twin tonight reason outdoor destroy simple truth cigar social volcano",
+    ),
+    (
+        "wif",
+        1,
+        0,
+        "Kzyv4uF39d4Jrw2W7UryTHwZr1zQVNk4dAFyqE6BuMrMh1Za7uhp",
+    ),
+    (
+        "xprv",
+        2,
+        0,
+        "xprv9s21ZrQH143K2srSbCSg4m4kLvPMzcWydgmKEnMmoZUurYuBuYG46c6P71UGXMzmriLzCCBvKQWBUv3vPB3m1SATMhp3uEjXHJ42jFg7myX",
+    ),
+    (
+        "hex",
+        3,
+        64,
+        "492db4698cf3b73a5a24998aa3e9d7fa96275d85724a91e71aa2d645442f878555d078fd1f1f67e368976f04137b1f7a0d19232136ca50c44614af72b5582a5c",
+    ),
     ("base64", 4, 21, "dKLoepugzdVJvdL56ogNV"),
     ("base85", 5, 12, "_s`{TW89)i4`"),
 ];
 
 const MASTER: &str = "xprv9s21ZrQH143K2LBWUUQRFXhucrQqBpKdRRxNVq2zBqsx8HVqFk2uYo8kmbaLLHRdqtQpUm98uKfu3vca1LqdGhUtyoFnCNkfmXRyPXLjbKb";
-
 
 struct Session {
     keys: Keys,

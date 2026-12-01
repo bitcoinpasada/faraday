@@ -2,7 +2,6 @@
 
 use faraday_bip::bip39::Language;
 use faraday_bip::bip85::MAX_INDEX;
-use faraday_bip::keys::Fingerprint;
 use faraday_kernel::vaults::Put;
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Gate, Notice, Public, StepFlow,
@@ -12,7 +11,6 @@ use faraday_keys::Reveal;
 use faraday_keys::bip85::App as KeysApp;
 use faraday_port::Text;
 use faraday_port::event::Key;
-use faraday_strings::EN;
 use faraday_vault::Record;
 use faraday_vault::records::{self, field, kind};
 
@@ -122,33 +120,6 @@ impl Bip85 {
             App::Base64 => Text::formatted(format_args!("m/83696968'/707764'/{n}'/{i}'")),
             App::Base85 => Text::formatted(format_args!("m/83696968'/707785'/{n}'/{i}'")),
         }
-    }
-
-    pub(crate) fn app_name(app: App) -> &'static str {
-        match app {
-            App::Words => EN.bip85_app_words,
-            App::Wif => EN.bip85_app_wif,
-            App::Xprv => EN.bip85_app_xprv,
-            App::Hex => EN.bip85_app_hex,
-            App::Base64 => EN.bip85_app_base64,
-            App::Base85 => EN.bip85_app_base85,
-        }
-    }
-
-    /// What the value is called where it is kept.
-    fn title(&self) -> Text {
-        let fp = self
-            .key
-            .map(|f| faraday_keys::fp_text(Fingerprint(f)))
-            .unwrap_or_default();
-        Text::fill(
-            EN.bip85_bip_85_index,
-            &[
-                Bip85::app_name(self.app),
-                &fp,
-                &Text::num(u64::from(self.index().unwrap_or(0))),
-            ],
-        )
     }
 
     /// What the vault records of child words: the key they come from and where.
@@ -419,10 +390,12 @@ impl StepFlow for Bip85 {
             }
             Own::Cleared(g) => {
                 // Only the live ask's gate shows a value; any edit since has taken a new ticket.
-                if self.revealing && g == gate(self.ticket) && self.at == Step::Value {
-                    if let Some(held) = self.derive(cx) {
-                        self.child = Child::Shown(held);
-                    }
+                if self.revealing
+                    && g == gate(self.ticket)
+                    && self.at == Step::Value
+                    && let Some(held) = self.derive(cx)
+                {
+                    self.child = Child::Shown(held);
                 }
                 self.revealing = false;
                 FlowFx::<Bip85>::none()

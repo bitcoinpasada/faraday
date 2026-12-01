@@ -8,6 +8,7 @@
 
 mod model;
 mod msg;
+mod names;
 mod present;
 mod state;
 #[cfg(test)]
