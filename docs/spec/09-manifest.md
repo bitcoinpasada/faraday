@@ -874,7 +874,7 @@ Its normal edges: the feature base, its eleven direct children's crates. Dev: ap
 
 | Crate | Directory | Role, metadata | Inventory | Adds (normal) |
 |---|---|---|---|---|
-| `faraday-online` | `app/composites/` | composite, `online` | none of its own | device, strip, transfer, organisms-online |
+| `faraday-online` | `app/composites/` | composite, `online` | none of its own | device, strip, transfer, organisms-online, text, home, power, devices, guide-sheet, wallets, wallets-area (the strip's `Out::Show` opens a wallet; the frame's Power, Devices and Guide sheets and the failed self-test page are drawn here) |
 | `faraday-strip` | `app/features/` | feature, `online` | `practice-demo.md` | samples, organisms-online, intake, keys, bip (the wallet a job reads), forms (the form a sample key is read in) |
 | `faraday-transfer` | `app/features/` | feature, `online` | `transfer.md` | text-field, codec, crypto, intake, qr, text |
 | `faraday-starter` | `app/composites/` | composite, `online` | `starter-app.md` | its seven children, transfer, scan |
@@ -896,15 +896,17 @@ the product's to present (06 §4.2), so `Body` has no owner variant and the comp
 owner and no `Tops`:
 
 ```rust
-pub struct OnlineApp { online: State, frame: Frame<Page> }   // 06 §4.1
+pub struct OnlineApp { online: State, frame: Frame<Page>, find, find_focused }   // 06 §4.1
 pub struct Online;                                           // Feature<State = OnlineApp, Out = Top>
 pub enum Page { Device(device::Page), Transfer, Vaults(vaults::Page), Settings(settings::Page),
                 SelfTestFailed }                             // the owners' pages: the kernel's types
 pub enum Body<'s> { Device(device::Body<'s>), Transfer(transfer::Model<'s>),
                     SelfTestFailed(device::FailedModel<'s>) }
 pub enum Over<'s> { Device(device::Over<'s>), Strip(strip::Model<'s>), Frame(FrameSheetModel<'s>) }
+                                                  // `over` always ends with Strip: the product draws it along the foot
 #[derive(Pressed)]
-pub enum Press { Device(device::Press), Strip(strip::Press), Transfer(transfer::Press), Open(Page), Back }
+pub enum Press { Device(device::Press), Strip(strip::Press), Transfer(transfer::Press), Open(Page),
+                 Power, Lock, More, Back, Forward }   // no press opens Transfer in the first Demo build
 
 pub fn shown(app: &OnlineApp) -> Page;
 pub fn frame_model<'s, R: Pressed>(app: &'s OnlineApp, view: &View<'s>, show: &Show<'s>,
@@ -926,7 +928,7 @@ constant (S9) and an `l1` module with one `assert_not_clone!` per top state.
 | Crate | Metadata | Normal edges |
 |---|---|---|
 | `faraday-device-product` | | runtime, device, session, settings, vaults, bip, the feature base |
-| `faraday-demo-product` | `online` | runtime, online, session, settings, vaults, bip, samples, the feature base |
+| `faraday-demo-product` | `online` | runtime, online, session, settings, vaults, bip, samples, home, devices, keys-area, the feature base; dev: strip |
 | `faraday-starter-product` | `online` | runtime, online, starter, session, settings, vaults, bip, text, the feature base |
 
 ```rust
@@ -951,6 +953,7 @@ assert_not_clone!(DeviceApp);                  // L1, for each top state: a macr
 
 // faraday-demo-product
 pub struct Demo { options: DemoOptions }       // impl Root; App = faraday_online::Online
+impl Demo { pub fn new(options: DemoOptions) -> Demo }  // the root builds the product value with it
 pub const MODES: &[Mode];                      // S9: Practice (Testnet, the default), Testnet, Signet, Regtest
 #[derive(Public, Clone, Debug)] pub struct DemoOptions { pub text: Option<TextSize>, pub transfer: bool }
 

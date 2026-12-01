@@ -1,0 +1,74 @@
+use faraday_kernel::{Show, View};
+use faraday_online::OnlineApp;
+use faraday_port::values::Anchor;
+use faraday_present::{Present, ScreenModel};
+
+use crate::{Body, Over, Press};
+
+/// What `Root::frame` draws: the frame, the page the navigation shows and the sheets over it.
+pub(crate) fn screen<'s>(
+    app: &'s OnlineApp,
+    settings: &'s faraday_settings::State,
+    vaults: Option<&'s faraday_vaults::State>,
+    view: &View<'s>,
+    show: &Show<'s>,
+) -> Option<ScreenModel<'s, Body<'s>, Over<'s>, Press>> {
+    use faraday_online::Page;
+    let shown = faraday_online::shown(app);
+    let (body, page) = match shown {
+        Page::Device(page) => (
+            Body::Online(faraday_online::body(app, view, show)?),
+            faraday_device::anchor(page),
+        ),
+        // The settings owner holds which of its two pages is shown (Settings or Set the time):
+        // the page is drawn from it, and the nav's page only says that Settings is the
+        // destination.
+        Page::Settings(_) => {
+            let page = settings.page();
+            (
+                Body::Settings(<faraday_settings::Settings as Present>::present(
+                    settings, view, show,
+                )),
+                faraday_settings::anchor(page),
+            )
+        }
+        // The vault owner holds which of its pages is shown, as the settings owner does.
+        Page::Vaults(_) => {
+            let model = <faraday_vaults::Vaults as Present>::present(vaults?, view, show);
+            let anchor = faraday_vaults::anchor(&model);
+            (Body::Vaults(model), anchor)
+        }
+        Page::SelfTestFailed => (
+            Body::Online(faraday_online::body(app, view, show)?),
+            failed_anchor(),
+        ),
+        // Nothing opens Transfer in this build.
+        Page::Transfer => return None,
+    };
+    let mut over: Vec<(Anchor, Over<'s>)> = Vec::new();
+    // A vault page's own sheets sit under the app's.
+    if let (Page::Vaults(_), Some(vaults)) = (shown, vaults) {
+        over.extend(
+            faraday_vaults::sheets(vaults, view, show)
+                .into_iter()
+                .map(|(anchor, sheet)| (anchor, Over::Vaults(sheet))),
+        );
+    }
+    over.extend(
+        faraday_online::over(app, view, show)
+            .into_iter()
+            .map(|(anchor, sheet)| (anchor, Over::Online(sheet))),
+    );
+    Some(ScreenModel {
+        page,
+        frame: faraday_online::frame_model(app, view, show, Press::App),
+        body,
+        over,
+        note: None,
+    })
+}
+
+/// The failed self-test page names no anchor of its own: the power feature's first.
+fn failed_anchor() -> Anchor {
+    faraday_power::ANCHORS[0]
+}
