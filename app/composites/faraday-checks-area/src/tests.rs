@@ -157,7 +157,7 @@ fn leaving_the_page_puts_the_menu_away() {
     let _ = Checks::notice(&mut state, &faraday_kernel::Notice::Left, &cx);
     assert!(menu_drawn(&state, &cx).is_empty());
     assert!(!state.holds().typed);
-
+}
 
 const ABOUT: &str =
     "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
