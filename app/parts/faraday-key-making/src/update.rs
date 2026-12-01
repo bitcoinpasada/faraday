@@ -1,0 +1,209 @@
+//! The part's messages and what each does to the making.
+
+use core::fmt;
+
+use faraday_kernel::session::{Draw, NoRandomness};
+use faraday_kernel::{Ctx, Effects, Message, Never};
+use faraday_port::bytes::Bytes;
+
+use crate::state::State;
+use crate::way::Way;
+
+/// What a press on the part sends; its owner's `Press` holds it. A press that carries an entry
+/// (a face, a flip, a card, a digit) prints its name only, never the entry.
+#[derive(Clone, PartialEq)]
+pub enum Press {
+    /// A word count, by its value.
+    Words(u8),
+    /// An option of the Randomness card, by its place in `WAYS`.
+    Way(u8),
+    /// A die's face.
+    Roll(u8),
+    /// A coin: heads is true.
+    Flip(bool),
+    /// A die's face read as a flip.
+    DieFlip(u8),
+    /// A card's rank picked.
+    Rank(u8),
+    /// A card's suit picked: with the rank, a draw.
+    Suit(u8),
+    /// A hex digit.
+    Hex(char),
+    /// Takes the last entry back.
+    Undo,
+    /// Forgets the entries of the source.
+    Clear,
+    /// Done with the entries: makes the words.
+    Finish,
+    /// Asks this device's generator for its bytes.
+    Draw,
+    /// Shows or hides the words.
+    Show,
+    /// A choice of the quiz.
+    Pick(u8),
+    /// Answers the quiz with the choice checked.
+    Answer,
+    /// Asks the word again after a wrong answer.
+    Retry,
+    /// Skip the quiz: the first press asks, the second skips.
+    Skip,
+    /// Takes the ask to skip back.
+    SkipNot,
+}
+
+impl fmt::Debug for Press {
+    /// The variant's name and nothing it carries: a roll is an entry of the key.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let name = match self {
+            Press::Words(_) => "Words",
+            Press::Way(_) => "Way",
+            Press::Roll(_) => "Roll",
+            Press::Flip(_) => "Flip",
+            Press::DieFlip(_) => "DieFlip",
+            Press::Rank(_) => "Rank",
+            Press::Suit(_) => "Suit",
+            Press::Hex(_) => "Hex",
+            Press::Undo => "Undo",
+            Press::Clear => "Clear",
+            Press::Finish => "Finish",
+            Press::Draw => "Draw",
+            Press::Show => "Show",
+            Press::Pick(_) => "Pick",
+            Press::Answer => "Answer",
+            Press::Retry => "Retry",
+            Press::Skip => "Skip",
+            Press::SkipNot => "SkipNot",
+        };
+        f.write_str(name)
+    }
+}
+
+#[derive(Message)]
+pub enum Msg {
+    /// A press on the part. The entries it carries are secrets: withheld from the log.
+    #[withheld]
+    Press(Press),
+    /// A character typed into the entry box: an entry of the key, withheld.
+    #[withheld]
+    Typed(char),
+    /// The passphrase pair's own messages.
+    Pass(faraday_pass_field::Msg),
+    /// This device's generator answered the press that asked (`session::Draw`): 32 bytes, or why
+    /// there are none. Never taken unasked.
+    #[withheld]
+    Drawn(Result<Bytes, NoRandomness>),
+    /// The session's randomness for the quiz's order, drawn when the words were done with.
+    #[withheld]
+    QuizSeed(Result<Bytes, NoRandomness>),
+}
+
+impl From<Press> for Msg {
+    fn from(press: Press) -> Msg {
+        Msg::Press(press)
+    }
+}
+
+pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> {
+    match msg {
+        Msg::Press(Press::Draw) => {
+            // The generator is asked for by this press and never otherwise (`main`'s
+            // `keygen_device`); one ask is open at a time.
+            if state.asks_device() {
+                return Effects::none().change(
+                    Draw {
+                        what: "new key",
+                        n: 32,
+                    },
+                    false,
+                    |_, drew| Msg::Drawn(drew),
+                );
+            }
+        }
+        Msg::Press(press) => press_on(state, press),
+        Msg::Typed(c) => state.type_char(c),
+        Msg::Pass(m) => {
+            // After Lock in the passphrase is wiped and its field takes nothing.
+            if state.locked() || !state.asks_passphrase() {
+                return Effects::none();
+            }
+            return faraday_pass_field::update(state.pass_mut(), m, cx)
+                .lift(Msg::Pass, |never| match never {});
+        }
+        Msg::Drawn(Ok(bytes)) => {
+            let mut taken = [0u8; 32];
+            let got = bytes.expose();
+            if got.len() == taken.len() {
+                taken.copy_from_slice(got);
+                state.device_answered(&taken);
+            } else {
+                state.device_refused();
+            }
+            faraday_crypto::Zeroize::zeroize(&mut taken);
+        }
+        Msg::Drawn(Err(_)) => state.device_refused(),
+        Msg::QuizSeed(Ok(bytes)) => state.begin_quiz(bytes.expose()),
+        // Without randomness the quiz begins in the order the words came: asked all the same.
+        Msg::QuizSeed(Err(_)) => state.begin_quiz(&[]),
+    }
+    Effects::none()
+}
+
+/// A press, before and after Lock in: once the key is added only the words, the quiz and Skip
+/// take presses (`main`'s `inputs_closed`).
+fn press_on(state: &mut State, press: Press) {
+    if state.locked()
+        && !matches!(
+            press,
+            Press::Show
+                | Press::Pick(_)
+                | Press::Answer
+                | Press::Retry
+                | Press::Skip
+                | Press::SkipNot
+        )
+    {
+        return;
+    }
+    match press {
+        Press::Words(n) => state.set_words(usize::from(n)),
+        Press::Way(i) => {
+            if let Some(way) = Way::at(i) {
+                state.choose(way);
+            }
+        }
+        Press::Roll(face) => state.roll(face),
+        Press::Flip(heads) => state.flip(heads),
+        Press::DieFlip(face) => state.die_flip(face),
+        Press::Rank(r) => state.card(Some(r), None),
+        Press::Suit(s) => state.card(None, Some(s)),
+        Press::Hex(c) => state.hex_digit(c),
+        Press::Undo => state.undo(),
+        Press::Clear => state.clear_active(),
+        Press::Finish => {
+            let _ = state.finish();
+        }
+        // Asked above, where the effect is.
+        Press::Draw => {}
+        Press::Show => state.show(!state.shown()),
+        Press::Pick(slot) => state.quiz_pick(usize::from(slot)),
+        Press::Answer => {
+            let _ = state.quiz_confirm();
+        }
+        Press::Retry => state.quiz_retry(),
+        Press::Skip => state.skip(),
+        Press::SkipNot => state.skip_not(),
+    }
+}
+
+/// The change that draws the randomness the quiz's order is shuffled by, for the owner to send
+/// when the words are done with.
+pub fn quiz_seed() -> Effects<Msg, Never> {
+    Effects::none().change(
+        Draw {
+            what: "quiz",
+            n: 32,
+        },
+        false,
+        |_, drew| Msg::QuizSeed(drew),
+    )
+}

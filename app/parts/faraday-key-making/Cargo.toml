@@ -11,8 +11,13 @@ faraday-port = { path = "../../../core/faraday-port" }
 faraday-bip = { path = "../../../core/faraday-bip" }
 faraday-entropy = { path = "../../../core/faraday-entropy" }
 faraday-keys = { path = "../../../core/faraday-keys" }
+faraday-crypto = { path = "../../../core/faraday-crypto" }
+faraday-text = { path = "../../../core/faraday-text" }
 faraday-word-grid = { path = "../faraday-word-grid" }
 faraday-pass-field = { path = "../faraday-pass-field" }
+
+[dev-dependencies]
+faraday-app-test = { path = "../../../tools/faraday-app-test" }
 
 [lints]
 workspace = true

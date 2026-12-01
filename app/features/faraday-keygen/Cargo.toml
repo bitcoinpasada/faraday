@@ -18,6 +18,8 @@ faraday-bip = { path = "../../../core/faraday-bip" }
 faraday-crypto = { path = "../../../core/faraday-crypto" }
 faraday-entropy = { path = "../../../core/faraday-entropy" }
 faraday-keys = { path = "../../../core/faraday-keys" }
+faraday-forms = { path = "../../../core/faraday-forms" }
+faraday-text = { path = "../../../core/faraday-text" }
 
 [dev-dependencies]
 faraday-app-test = { path = "../../../tools/faraday-app-test" }

@@ -1,4 +1,4 @@
-use faraday_kernel::{Ending, FlowMsg, Gate, Message, ScanFor};
+use faraday_kernel::{Ending, FlowMsg, Gate, KeyId, Message, ScanFor};
 use faraday_present::Pressed;
 
 use crate::Step;
@@ -8,7 +8,20 @@ pub type Msg = FlowMsg<Step, Own>;
 
 /// The flow's own messages (presses on a step's card, answers).
 #[derive(Message)]
-pub enum Own {}
+pub enum Own {
+    /// A press of the flow's own: the Start card's choices, Other forms and Lock in.
+    Press(Press),
+    /// A message of the making: an entry, a passphrase key, the generator's answer. Withheld: it
+    /// carries entries and typed characters, which are secrets.
+    #[withheld]
+    Making(faraday_key_making::Msg),
+    /// The session's answer to the key added: its handle, or why it was refused.
+    Added(Result<KeyId, faraday_keys::Refusal>),
+    /// The session's answer to the hold put on the key added (made here, so held until backed up).
+    Held,
+    /// The device check's answer to a press that would show the words.
+    Cleared(Gate),
+}
 
 /// What the flow tells its parent.
 #[derive(Message)]
@@ -19,20 +32,37 @@ pub enum Out {
     Scan(ScanFor),
     /// A press that would show a secret.
     Reveal(Gate),
+    /// Make codex32 shares was chosen: codex-shares' cards take over.
+    Codex32,
+    /// A key already held was chosen: Add a key's form, by its code in the forms registry.
+    AddKey(u8),
 }
 
 impl core::convert::From<Ending> for Out {
-    fn from(_ending: Ending) -> Out {
-        todo!()
+    fn from(ending: Ending) -> Out {
+        Out::Leave(ending)
     }
 }
 
 /// What a press on one of the flow's own controls sends.
 #[derive(Clone, PartialEq, Pressed)]
-pub enum Press {}
+pub enum Press {
+    /// A choice on the Start card, by its place in `STARTS`: it moves on.
+    Start(u8),
+    /// Other forms opened or closed on the Start card.
+    Others,
+    /// Lock in, on the Key card: adds the key the words make.
+    Lock,
+    /// A press on the making: an entry, an option, the words, the quiz. A press that carries an
+    /// entry prints its name only.
+    Making(faraday_key_making::Press),
+}
 
 impl core::convert::From<Press> for Own {
-    fn from(_press: Press) -> Own {
-        todo!()
+    fn from(press: Press) -> Own {
+        match press {
+            Press::Making(p) => Own::Making(faraday_key_making::Msg::Press(p)),
+            other => Own::Press(other),
+        }
     }
 }

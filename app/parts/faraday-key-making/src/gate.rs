@@ -1,0 +1,62 @@
+//! Lock in: what must hold before the words are added to the session as a key, and the change
+//! that adds them (`main`'s `keygen_lock`, `faraday/faraday-core/src/keygen/mod.rs:2016`).
+
+use faraday_kernel::Public;
+use faraday_kernel::View;
+use faraday_kernel::session::{AddKey, KeyInput};
+
+use crate::state::State;
+
+/// Why Lock in is refused. None of them is a message of its own on `main`: the passphrase pair's
+/// line says it once the second field is begun, and a refused button is drawn dimmed.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum LockRefusal {
+    /// The words are not made yet.
+    NotMade,
+    /// The key is added already.
+    Locked,
+    /// The self-test has not passed, or a stick is in the way (`Facts::may_load_keys`).
+    MayNotLoad,
+    /// The passphrase and the one typed again differ.
+    PassphrasesDiffer,
+    /// A passphrase typed with hardware keys waits for the eye to show it once.
+    EyeWaits,
+}
+
+/// The reason Lock in is refused now, if it is.
+pub fn lock_refusal(state: &State, view: &View<'_>) -> Option<LockRefusal> {
+    if state.locked() {
+        return Some(LockRefusal::Locked);
+    }
+    if !state.made() {
+        return Some(LockRefusal::NotMade);
+    }
+    // No key is accepted before the self-test has passed, nor with a stick in the way.
+    if !view.facts.may_load_keys() {
+        return Some(LockRefusal::MayNotLoad);
+    }
+    if state.asks_passphrase() {
+        let pass = state.pass();
+        if pass.waits() {
+            return Some(LockRefusal::EyeWaits);
+        }
+        if pass.differ() {
+            return Some(LockRefusal::PassphrasesDiffer);
+        }
+    }
+    None
+}
+
+/// The change that adds the key the words made, with the passphrase typed where the key asks one
+/// and none otherwise (a key made on its own has no passphrase, `main`'s decision 4). Nothing
+/// when the words are not made. The words and the passphrase are copied into wiping types and
+/// move into the change.
+pub fn add_key(state: &State) -> Option<AddKey> {
+    let words = state.phrase()?;
+    let passphrase =
+        (state.asks_passphrase() && !state.pass().is_empty()).then(|| state.pass().job_copy());
+    Some(AddKey {
+        key: KeyInput::Words(words),
+        passphrase,
+    })
+}

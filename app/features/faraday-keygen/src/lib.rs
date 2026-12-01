@@ -1,7 +1,9 @@
 //! A step-flow feature of the app: New key.
 //! Section 09 §4.4: the `StepFlow` type in place of the unit struct, and its `Step`.
+//!
+//! Makes a BIP-39 key from the person's own entropy or this device's generator (the making is the
+//! part `faraday-key-making`), adds it to the session at Lock in and ends on the quiz.
 
-#![expect(dead_code, reason = "the fields are read once the bodies are written")]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -10,7 +12,11 @@
 mod model;
 mod msg;
 mod present;
+mod start;
 mod state;
+mod steps;
+#[cfg(test)]
+mod tests;
 mod update;
 
 use faraday_kernel::{CarryName, JobKind};
@@ -18,8 +24,10 @@ use faraday_port::values::Anchor;
 
 pub use model::Model;
 pub use msg::{Msg, Out, Own, Press};
+pub use start::{STARTS, Start};
 pub use state::{KeyGen, State};
-pub use update::{Answer, Refusal, Step};
+pub use steps::{Answer, MADE, Step};
+pub use update::{Refusal, Why};
 
 pub const JOBS: &[JobKind] = &[];
 pub const CARRY: &[CarryName] = &[];

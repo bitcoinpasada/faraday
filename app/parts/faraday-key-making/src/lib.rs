@@ -1,34 +1,30 @@
 //! An application part: making a key: its entries, the words made, the quiz (03 §9.3).
 //! Section 09 §4.3: `State` (fields private), `Msg`, `Press`, `update`, a `Read<'s>` view for its
 //! owner's `present`, and `AtLock` for `State`.
+//!
+//! Shared by New key and Make a new wallet's Keys card. The entries (dice, coins, cards, hex
+//! digits, this device's generator), the words they make, the passphrase pair and the quiz are
+//! here; the flow around them, and the session's answers, are the owner's. Every secret held
+//! here wipes on drop, is never printed and never copied except into the wiping type that goes
+//! to the session.
 
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
-use core::marker::PhantomData;
+mod gate;
+mod quiz;
+mod read;
+mod state;
+#[cfg(test)]
+mod tests;
+mod update;
+mod way;
 
-use faraday_kernel::{AtLock, Ctx, Effects, Message, Never};
-
-#[derive(AtLock)]
-pub struct State {
-    #[lock(kept)]
-    word_grid: faraday_word_grid::State,
-    #[lock(kept)]
-    pass_field: faraday_pass_field::State,
-}
-
-#[derive(Message)]
-pub enum Msg {}
-
-/// What a press on this part sends; its owner's `Press` holds it.
-#[derive(Clone, PartialEq, Debug)]
-pub enum Press {}
-
-pub fn update(_state: &mut State, _msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Never> {
-    todo!()
-}
-
-/// The read view the owner's `present` maps to a kit model.
-pub struct Read<'s>(PhantomData<&'s State>);
+pub use gate::{LockRefusal, add_key, lock_refusal};
+pub use quiz::{CHOICES, Quiz, QuizState};
+pub use read::Read;
+pub use state::{COUNTS, Note, State};
+pub use update::{Msg, Press, quiz_seed, update};
+pub use way::{Group, WAYS, Way};

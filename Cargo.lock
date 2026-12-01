@@ -1202,12 +1202,15 @@ version = "0.0.0"
 name = "faraday-key-making"
 version = "0.0.0"
 dependencies = [
+ "faraday-app-test",
  "faraday-bip",
+ "faraday-crypto",
  "faraday-entropy",
  "faraday-kernel",
  "faraday-keys",
  "faraday-pass-field",
  "faraday-port",
+ "faraday-text",
  "faraday-word-grid",
 ]
 
@@ -1219,6 +1222,7 @@ dependencies = [
  "faraday-bip",
  "faraday-crypto",
  "faraday-entropy",
+ "faraday-forms",
  "faraday-kernel",
  "faraday-key-making",
  "faraday-keys",
@@ -1228,6 +1232,7 @@ dependencies = [
  "faraday-present",
  "faraday-strings",
  "faraday-templates",
+ "faraday-text",
 ]
 
 [[package]]
