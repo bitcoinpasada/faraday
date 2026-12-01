@@ -420,7 +420,7 @@ fn way_over(state: &mut State, cx: &Ctx<'_>, way: Way) -> Fx {
             ways::To::Make(policy) => {
                 let ticket = state.way_ask().begin();
                 let add = AddWallet {
-                    policy,
+                    policy: *policy,
                     // The session names the wallet after its key and account.
                     name: None,
                     source: WalletSource::Made,
@@ -436,11 +436,7 @@ fn way_over(state: &mut State, cx: &Ctx<'_>, way: Way) -> Fx {
 
 /// The session answered the wallet of a find's account. An answer to another ask than the last is
 /// dropped; a refusal is worded under the field.
-fn added(
-    state: &mut State,
-    ticket: Ticket,
-    done: Result<WalletId, Box<AddRefusal>>,
-) -> Fx {
+fn added(state: &mut State, ticket: Ticket, done: Result<WalletId, Box<AddRefusal>>) -> Fx {
     if !state.way_ask().take(ticket) {
         return Effects::none();
     }

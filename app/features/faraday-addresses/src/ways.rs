@@ -22,7 +22,7 @@ pub enum Way {
 /// What a way does now.
 pub(crate) enum To {
     Open(WalletId),
-    Make(WalletPolicy),
+    Make(Box<WalletPolicy>),
 }
 
 /// The way over from `look`'s find with the wallets loaded now: the wallet it was found in, or the
@@ -36,7 +36,7 @@ pub(crate) fn to(look: &Look, wallets: &[WalletView]) -> Option<To> {
     let policy = look.policy_at(found.place)?;
     match wallets.iter().find(|w| same_account(&w.policy, policy)) {
         Some(w) => Some(To::Open(w.id)),
-        None => Some(To::Make(policy.clone())),
+        None => Some(To::Make(Box::new(policy.clone()))),
     }
 }
 

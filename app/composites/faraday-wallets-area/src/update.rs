@@ -315,9 +315,9 @@ fn shown(state: &mut State, page: Page, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match page {
         Page::Explore => Wallets::update(
             state,
-            Msg::Addresses(faraday_addresses::Msg::Press(P::Explore(ExplorePress::Page(
-                Tab::Path,
-            )))),
+            Msg::Addresses(faraday_addresses::Msg::Press(P::Explore(
+                ExplorePress::Page(Tab::Path),
+            ))),
             cx,
         ),
         Page::WalletsStart

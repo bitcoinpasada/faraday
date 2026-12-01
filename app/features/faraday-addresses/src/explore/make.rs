@@ -51,17 +51,20 @@ fn wallet_of(
     account: &DerivationPath,
     script: ScriptType,
 ) -> Option<WalletId> {
-    view.session.wallets().iter().find(|w| {
-        let p = &w.policy;
-        let [key] = p.keys() else {
-            return false;
-        };
-        matches!(p.template(), Template::Single { .. })
-            && p.script_type() == script
-            && key.fingerprint() == Some(fp)
-            && key.path() == Some(account)
-    })
-    .map(|w| w.id)
+    view.session
+        .wallets()
+        .iter()
+        .find(|w| {
+            let p = &w.policy;
+            let [key] = p.keys() else {
+                return false;
+            };
+            matches!(p.template(), Template::Single { .. })
+                && p.script_type() == script
+                && key.fingerprint() == Some(fp)
+                && key.path() == Some(account)
+        })
+        .map(|w| w.id)
 }
 
 /// The wallet already made at this account: a loaded key's standard account that a wallet is.
