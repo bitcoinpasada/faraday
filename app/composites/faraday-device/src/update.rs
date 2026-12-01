@@ -103,7 +103,18 @@ impl Feature for Device {
                 if matches!(m, faraday_wallets_area::Msg::Left) {
                     state.waiting.left();
                 }
-                route::<WalletsArea>(&mut state.wallets, m, cx).lift(Msg::Wallets, wallets_out)
+                // Explore works its reading out when it is shown: the page the area is told of
+                // opens beside that message (`faraday_wallets_area::Msg::Show`).
+                let shown = match &m {
+                    faraday_wallets_area::Msg::Show(page) => Some(*page),
+                    _ => None,
+                };
+                let fx =
+                    route::<WalletsArea>(&mut state.wallets, m, cx).lift(Msg::Wallets, wallets_out);
+                match shown {
+                    Some(page) => fx.out(Out::Open(Page::Wallets(page))),
+                    None => fx,
+                }
             }
             // The features and areas below are not built: no page of theirs is shown and no
             // sheet of theirs comes up, so no message of theirs arrives.
@@ -163,13 +174,18 @@ impl Feature for Device {
                     Msg::Signing(faraday_signing_area::Msg::Scanned(text)),
                     cx,
                 ),
-                // The checks area takes no answer to its scan yet: it has no message for one.
+                Some(Area::Checks) => Self::update(
+                    state,
+                    Msg::Checks(faraday_checks_area::Msg::Scanned(text)),
+                    cx,
+                ),
                 Some(Area::Tools) => Self::update(
                     state,
                     Msg::Tools(faraday_tools_area::Msg::Scanned(text)),
                     cx,
                 ),
-                Some(Area::Checks | Area::Files) => Effects::none(),
+                // The files area takes no answer to its scan yet: it has no message for one.
+                Some(Area::Files) => Effects::none(),
                 None => Effects::none(),
             },
             Msg::Signing(m) => {
@@ -407,6 +423,7 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         W::Scan(scan) => Route::To(Msg::AreaAsked(Area::Wallets, Ask::Scan(scan))),
         W::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Wallets, Ask::Reveal(gate))),
         W::Sample(sample) => Route::Up(Out::Sample(sample)),
+        W::Go(tool) => go(tool),
     }
 }
 
@@ -451,10 +468,18 @@ pub(crate) fn tools_out(out: faraday_tools_area::Out) -> Route<Msg, Out> {
 }
 
 /// Where a tool of another area opens (06 §3.3): the page of the area that holds it. A tool that
-/// is a step of a flow on a page, not a page, shows nothing yet.
+/// is a step of a flow on a page, not a page, shows nothing yet. The seed checks begin their flow,
+/// which opens its page; Explore is told it is shown, so its reading is worked out.
 fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
     use faraday_kernel::Tool as T;
     let page = match tool {
+        T::SeedCheck => return Route::To(Msg::Checks(faraday_checks_area::Msg::begin(false))),
+        T::MultisigCheck => return Route::To(Msg::Checks(faraday_checks_area::Msg::begin(true))),
+        T::Explore => {
+            return Route::To(Msg::Wallets(faraday_wallets_area::Msg::Show(
+                faraday_wallets_area::Page::Explore,
+            )));
+        }
         T::Sign => Page::Signing(faraday_signing_area::Page::Spend),
         T::NonceCheck => Page::Signing(faraday_signing_area::Page::NonceCheck),
         T::SignerCheck => Page::Signing(faraday_signing_area::Page::SignerCheck),
@@ -462,8 +487,6 @@ fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
         T::SignMessage => Page::Signing(faraday_signing_area::Page::Message),
         T::CheckMessage => Page::Signing(faraday_signing_area::Page::CheckMessage),
         T::Check => Page::Checks(faraday_checks_area::Page::Check),
-        T::SeedCheck => Page::Checks(faraday_checks_area::Page::SeedCheck),
-        T::MultisigCheck => Page::Checks(faraday_checks_area::Page::MultisigCheck),
         T::NewKey => Page::Keys(faraday_keys_area::Page::KeyGen),
         T::AddKey => Page::Keys(faraday_keys_area::Page::Entry),
         T::KruxCode => Page::Keys(faraday_keys_area::Page::KefTool),
@@ -473,7 +496,6 @@ fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
         T::CreateWallet => Page::Wallets(faraday_wallets_area::Page::Create),
         T::RestoreWallet => Page::Wallets(faraday_wallets_area::Page::Restore),
         T::ReadCoreWallet => Page::Wallets(faraday_wallets_area::Page::CoreWallet),
-        T::Explore => Page::Wallets(faraday_wallets_area::Page::Explore),
         T::CheckAddress => Page::Wallets(faraday_wallets_area::Page::CheckAddress),
         T::Silent => Page::Wallets(faraday_wallets_area::Page::Silent),
         T::BackUpWallet => Page::Wallets(faraday_wallets_area::Page::Backup),

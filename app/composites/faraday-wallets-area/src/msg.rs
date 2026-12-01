@@ -1,4 +1,4 @@
-use faraday_kernel::{Ending, Gate, Message, SampleAsk, ScanFor};
+use faraday_kernel::{Ending, Gate, Message, SampleAsk, ScanFor, Tool};
 use faraday_present::{FlowPress, Pressed};
 use faraday_text::secret::SecretText;
 
@@ -72,6 +72,8 @@ pub enum Out {
     Scan(ScanFor),
     Reveal(Gate),
     Sample(SampleAsk),
+    /// A tool another area holds (Sign a message on a found address): the parent opens it.
+    Go(Tool),
 }
 
 /// What a press on a child's page sends.

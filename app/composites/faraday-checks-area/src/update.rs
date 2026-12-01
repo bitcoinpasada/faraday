@@ -117,8 +117,10 @@ fn copy_signed(view: &View<'_>) -> bool {
 /// What a press on the Check page or its menu does.
 fn press_on(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match press {
-        Press::Check(Tool::SeedCheck) => Effects::none().out(Out::Open(Page::SeedCheck)),
-        Press::Check(Tool::MultisigCheck) => Effects::none().out(Out::Open(Page::MultisigCheck)),
+        // The flow begins afresh; its own `Out::Open` shows the page (the words are typed on the
+        // card, not on an on-screen keyboard: that is the seed checks' Open line).
+        Press::Check(Tool::SeedCheck) => Effects::none().then(Msg::begin(false)),
+        Press::Check(Tool::MultisigCheck) => Effects::none().then(Msg::begin(true)),
         Press::Check(tool) => Effects::none().out(Out::Go(tool)),
         Press::Backup => {
             state.set_menu(Menu::Up);

@@ -17,6 +17,20 @@ pub enum Msg {
     Scanned(SecretText),
 }
 
+impl Msg {
+    /// The seed checks' flow opened afresh, which opens its page: My seed makes my wallet's, or
+    /// with `for_check` Check a multisig setup's.
+    #[must_use]
+    pub fn begin(for_check: bool) -> Msg {
+        Msg::SeedChecks(faraday_seed_checks::Msg::Own(
+            faraday_seed_checks::Own::Begin {
+                for_check,
+                on_keys: false,
+            },
+        ))
+    }
+}
+
 impl From<Press> for Msg {
     /// A press of a child's page reaches its child.
     fn from(press: Press) -> Msg {

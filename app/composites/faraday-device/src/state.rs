@@ -7,7 +7,7 @@ use crate::{Msg, Out};
 /// a `todo!()`; the ticket that builds an area sets its line to `true`, as the signing area's
 /// `built` does for its children (09 §4.6).
 pub(crate) mod built {
-    pub(crate) const CHECKS: bool = false;
+    pub(crate) const CHECKS: bool = true;
     pub(crate) const FILES: bool = false;
 }
 
