@@ -83,6 +83,7 @@ impl Feature for Session {
             Msg::KefOpened(id, answered) => crate::kef::opened(state, id, answered),
             Msg::KefSealed(id, answered) => crate::kef::sealed(state, id, answered),
             Msg::Searched(id, answer) => crate::search::searched(state, id, answer),
+            Msg::AezeedRead(id, read) => crate::aezeed::read_done(state, id, read),
             Msg::KefTimed(id, ran) => crate::kef::timed(state, id, ran, cx),
             Msg::Passphrased(id, then, loaded) => {
                 crate::passphrase::made(state, id, then, loaded, cx)
@@ -113,6 +114,7 @@ impl Feature for Session {
             Notice::LockStopped => crate::passphrase::stopped(state)
                 .and(crate::compare::stopped(state))
                 .and(crate::search::stopped(state))
+                .and(crate::aezeed::stopped(state))
                 .and(crate::kef::stopped(state)),
             _ => Effects::none(),
         }
@@ -129,6 +131,7 @@ impl Feature for Session {
             | Msg::KefSealed(..)
             | Msg::KefTimed(..)
             | Msg::Searched(..)
+            | Msg::AezeedRead(..)
             | Msg::Passphrased(..)
             | Msg::Signed(..)
             | Msg::MessageSigned(..) => None,
@@ -438,6 +441,10 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         Change::Search(_) if state.moving() => crate::search::moving(state, id),
         Change::Search(search) => crate::search::start(state, id, search, cx.view.mode.practice),
         Change::StopSearch(stop) => crate::search::stop(state, id, stop),
+        Change::ReadAezeed(_) if state.moving() => crate::aezeed::moving(state, id),
+        Change::ReadAezeed(read) => crate::aezeed::read(state, id, read),
+        Change::StopAezeed(stop) => crate::aezeed::stop(state, id, stop),
+        Change::ForgetAezeed(forget) => crate::aezeed::forget(state, id, forget),
         Change::WithPassphrase(with) => crate::passphrase::start(state, id, with),
         Change::MarkChecked(mark) => {
             if state.wallets.mark_checked(mark.0) {

@@ -6317,3 +6317,216 @@ mod add_child {
         );
     }
 }
+
+mod aezeed_source {
+    use super::*;
+    use faraday_app_test::{test_compute, work};
+    use faraday_bip::keys::Network;
+    use faraday_kernel::session::{AezeedRefusal, ForgetAezeed, ReadAezeed, StopAezeed};
+    use faraday_keys::{Keys, Reveal};
+
+    // LND's cipher seed vectors (`cipherseed_test.go`), the ones the keys' own test uses. The
+    // sample is a published node, which Mainnet refuses: the view is on the test network.
+    const LND: &str = "above judge emerge veteran reform crunch system all snap please \
+        shoulder vault hurt city quarter cover enlist swear success suggest drink wagon enrich body";
+    const LND_WITH_PASSPHRASE: &str = "absorb century submit father path glove gloom super divert \
+        garden ice mirror wisdom grass dice kit ugly castle success suggest drink monster \
+        congress flight";
+    const ENTROPY: &str = "81b637d86359e6960de795e41e0b4cfd";
+
+    fn read(words: &str, pass: &str) -> Change {
+        Change::ReadAezeed(ReadAezeed {
+            words: SecretText::of(words),
+            passphrase: SecretText::of(pass),
+        })
+    }
+
+    /// The read given and its job run to its end, as the runtime does: the answer, if the job's
+    /// message gave one.
+    fn answered(
+        state: &mut State,
+        cx: &Ctx<'_>,
+        n: u32,
+        change: Change,
+    ) -> Result<faraday_bip::keys::Fingerprint, AezeedRefusal> {
+        let mut fx = give(state, cx, n, change);
+        if fx.jobs.is_empty() {
+            return match fx.dones.pop() {
+                Some((_, Done::Session(session::Done::ReadAezeed(answer)))) => answer,
+                _ => panic!("the read was not answered"),
+            };
+        }
+        assert!(
+            fx.dones.is_empty(),
+            "nothing is answered before the job ends"
+        );
+        let (_, msg) = work(fx.jobs.remove(0));
+        let mut fx = seen(Session::update(state, msg, cx));
+        match fx.dones.pop() {
+            Some((i, Done::Session(session::Done::ReadAezeed(answer)))) if i == id(n) => answer,
+            _ => panic!("the read was not answered"),
+        }
+    }
+
+    fn held_hex(state: &State) -> Option<String> {
+        let keys = state.store.keys();
+        keys.source_info(Keys::AEZEED_SOURCE)?;
+        let hex = keys
+            .master_seed_hex(test_compute(), Keys::AEZEED_SOURCE, Reveal::PaperForm)
+            .ok()?;
+        Some(hex.release().to_string())
+    }
+
+    /// Invariant: Typed aezeed words and their passphrase are read as a stoppable job and held as Convert's source, not as a key: the fingerprint of the seed is the answer, the source is LND's 16 bytes of entropy, and the session lists no key.
+    /// Regression: The aezeed is added to the key list, converts from its cipher text or LND's derivation, or the read answers before its job has run.
+    /// Owner: app
+    #[test]
+    fn typed_words_are_read_and_held_as_the_source() {
+        let view = TestView::device_on(Network::Testnet);
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let fp = answered(&mut state, &cx, 1, read(LND, ""))
+            .ok()
+            .expect("read");
+        assert_eq!(
+            state
+                .store
+                .keys()
+                .source_info(Keys::AEZEED_SOURCE)
+                .map(|k| k.fingerprint),
+            Some(fp)
+        );
+        assert_eq!(held_hex(&state).as_deref(), Some(ENTROPY));
+        assert_eq!(state.keys().len(), 0);
+        // Words typed with any spacing read the same.
+        let spaced = LND.replace(' ', "  \n");
+        assert_eq!(
+            answered(&mut state, &cx, 2, read(&spaced, "")).ok(),
+            Some(fp)
+        );
+    }
+
+    /// Invariant: The vector made under a passphrase is read only with that passphrase; a wrong one, a missing one, a word count other than 24 and a word off the list hold nothing and say which.
+    /// Regression: A wrong passphrase reads a different seed as a right one, or a refused read leaves an earlier source replaced or a half-read one held.
+    /// Owner: app
+    #[test]
+    fn a_wrong_passphrase_or_bad_words_hold_nothing() {
+        let view = TestView::device_on(Network::Testnet);
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let right = "!very_safe_55345_password*";
+        assert!(answered(&mut state, &cx, 1, read(LND_WITH_PASSPHRASE, right)).is_ok());
+        let kept = held_hex(&state);
+        assert!(kept.is_some());
+        for (n, pass) in [(2, "wrong"), (3, "")] {
+            assert!(matches!(
+                answered(&mut state, &cx, n, read(LND_WITH_PASSPHRASE, pass)),
+                Err(AezeedRefusal::Refused(_))
+            ));
+        }
+        let short = LND.split(' ').take(23).collect::<Vec<_>>().join(" ");
+        assert!(matches!(
+            answered(&mut state, &cx, 4, read(&short, "")),
+            Err(AezeedRefusal::Count(23))
+        ));
+        let off = LND.replacen("above", "abovex", 1);
+        assert!(matches!(
+            answered(&mut state, &cx, 5, read(&off, "")),
+            Err(AezeedRefusal::NotInList(1))
+        ));
+        // Each refusal left the source read before as it was.
+        assert_eq!(held_hex(&state), kept);
+
+        let mut fresh = started(&view);
+        assert!(answered(&mut fresh, &cx, 1, read(LND_WITH_PASSPHRASE, "wrong")).is_err());
+        assert_eq!(held_hex(&fresh), None);
+    }
+
+    /// Invariant: A forget drops the held aezeed, a lock drops it and a read out, and a stop, a newer read or a lock answers the read out `Stopped` so its late result holds nothing.
+    /// Regression: The aezeed outlives the flow or a lock, or the result of a read stopped arrives late and is held as the source.
+    /// Owner: app
+    #[test]
+    fn forget_and_lock_drop_it_and_a_stopped_read_holds_nothing() {
+        let view = TestView::device_on(Network::Testnet);
+        let cx = view.ctx();
+        let mut state = started(&view);
+        assert!(answered(&mut state, &cx, 1, read(LND, "")).is_ok());
+        let fx = give(&mut state, &cx, 2, Change::ForgetAezeed(ForgetAezeed));
+        assert!(matches!(
+            fx.dones.as_slice(),
+            [(i, Done::Session(session::Done::ForgetAezeed(())))] if *i == id(2)
+        ));
+        assert_eq!(held_hex(&state), None);
+
+        // A stop answers the read out and drops its late result.
+        let mut fx = give(&mut state, &cx, 3, read(LND, ""));
+        let (_, late) = work(fx.jobs.remove(0));
+        let fx = give(&mut state, &cx, 4, Change::StopAezeed(StopAezeed));
+        assert!(matches!(
+            fx.dones.as_slice(),
+            [
+                (a, Done::Session(session::Done::ReadAezeed(Err(AezeedRefusal::Stopped)))),
+                (b, Done::Session(session::Done::StopAezeed(()))),
+            ] if *a == id(3) && *b == id(4)
+        ));
+        assert!(
+            seen(Session::update(&mut state, late, &cx))
+                .dones
+                .is_empty()
+        );
+        assert_eq!(held_hex(&state), None);
+
+        // A newer read answers the older one `Stopped`.
+        let mut first = give(&mut state, &cx, 5, read(LND, ""));
+        let (_, older) = work(first.jobs.remove(0));
+        let newer = give(&mut state, &cx, 6, read(LND, ""));
+        assert!(matches!(
+            newer.dones.as_slice(),
+            [(i, Done::Session(session::Done::ReadAezeed(Err(AezeedRefusal::Stopped))))]
+                if *i == id(5)
+        ));
+        assert!(
+            seen(Session::update(&mut state, older, &cx))
+                .dones
+                .is_empty()
+        );
+
+        // A lock stops the read out and the keys' lock drops what is held.
+        let fx = seen(Session::notice(&mut state, &Notice::LockStopped, &cx));
+        assert!(matches!(
+            fx.dones.as_slice(),
+            [(i, Done::Session(session::Done::ReadAezeed(Err(AezeedRefusal::Stopped))))]
+                if *i == id(6)
+        ));
+        let mut held = started(&view);
+        assert!(answered(&mut held, &cx, 1, read(LND, "")).is_ok());
+        assert!(held.store.keys().holds_secret());
+        held.at_lock();
+        assert_eq!(held_hex(&held), None);
+        assert!(!held.store.keys().holds_secret());
+    }
+
+    /// Invariant: A read that reaches a moving session is refused as `Moving` and holds nothing, and one that reaches a session with a stick attached is refused by the keys, as every way a key comes in is.
+    /// Regression: A moving session starts a stretch it cannot answer, or an aezeed is held beside an attached stick.
+    /// Owner: app
+    #[test]
+    fn a_moving_session_and_a_stick_hold_nothing() {
+        let view = TestView::device_on(Network::Testnet);
+        let cx = view.ctx();
+        let mut state = started(&view);
+        state.store.set_stick(Some("stick"));
+        assert!(matches!(
+            answered(&mut state, &cx, 1, read(LND, "")),
+            Err(AezeedRefusal::Refused(_))
+        ));
+        assert_eq!(held_hex(&state), None);
+
+        let mut moved = started(&view);
+        let moves = follow(&mut moved, &cx, 1, Network::Mainnet);
+        assert!(follow_answer(&moves).is_ok());
+        assert!(matches!(
+            answered(&mut moved, &cx, 2, read(LND, "")),
+            Err(AezeedRefusal::Moving)
+        ));
+    }
+}

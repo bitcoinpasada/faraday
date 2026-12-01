@@ -8,6 +8,7 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+mod aezeed;
 mod compare;
 mod files;
 mod found;
@@ -50,6 +51,7 @@ pub const JOBS: &[JobKind] = &[
     kef::KEF_SEAL,
     kef::KEF_TIME,
     search::SEARCH,
+    aezeed::AEZEED,
 ];
 pub const CARRY: &[CarryName] = &[files::SECRET_OUT];
 pub const ANCHORS: &[Anchor] = &[];

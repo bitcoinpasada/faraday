@@ -913,6 +913,38 @@ pub struct Hold(pub KeyId);
 
 pub struct Release(pub KeyId);
 
+/// Read an LND aezeed as Convert's source: the 24 words as typed (separated by spaces) and the
+/// aezeed's passphrase, both moved in and wiped as the job ends. The owner reads the words, runs
+/// the stretch as a job and holds the result as the source, never as a key
+/// (`Keys::aezeed_hold`), the fingerprint of whose seed is the answer. A newer read, a
+/// [`StopAezeed`], a moving session and a lock answer the one out [`AezeedRefusal::Stopped`] and
+/// its late result is dropped.
+pub struct ReadAezeed {
+    pub words: SecretText,
+    pub passphrase: SecretText,
+}
+
+/// Stops the aezeed read out, if any, and answers it `Stopped` at once.
+pub struct StopAezeed;
+
+/// Drops the aezeed held as the source, and any read out.
+pub struct ForgetAezeed;
+
+/// Why a [`ReadAezeed`] held nothing.
+pub enum AezeedRefusal {
+    /// The words are not 24 (their number is told).
+    Count(usize),
+    /// The word at this place (from 1) is not on the list.
+    NotInList(usize),
+    /// A moving session takes no read.
+    Moving,
+    /// Stopped by a stop, a newer read or a lock.
+    Stopped,
+    /// The keys' own refusal, worded: a stick attached, not an aezeed, a published sample node,
+    /// a node that is a wallet's.
+    Refused(Text),
+}
+
 pub enum Change {
     AddKey(AddKey),
     AddFound(AddFound),
@@ -953,6 +985,9 @@ pub enum Change {
     MarkWritten(MarkWritten),
     Hold(Hold),
     Release(Release),
+    ReadAezeed(ReadAezeed),
+    StopAezeed(StopAezeed),
+    ForgetAezeed(ForgetAezeed),
 }
 
 #[expect(
@@ -999,6 +1034,9 @@ pub enum Done {
     MarkWritten(Result<(), Refusal>),
     Hold(()),
     Release(()),
+    ReadAezeed(Result<Fingerprint, AezeedRefusal>),
+    StopAezeed(()),
+    ForgetAezeed(()),
 }
 
 change!(Session, AddKey => Result<KeyId, Refusal>, Err(Refusal::NoSuchFile));
@@ -1043,3 +1081,6 @@ change!(Session, RenameFile => Result<(), Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, MarkWritten => Result<(), Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, Hold => (), ());
 change!(Session, Release => (), ());
+change!(Session, ReadAezeed => Result<Fingerprint, AezeedRefusal>, Err(AezeedRefusal::Stopped));
+change!(Session, StopAezeed => (), ());
+change!(Session, ForgetAezeed => (), ());

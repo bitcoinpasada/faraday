@@ -63,6 +63,9 @@ pub enum Msg {
         faraday_bip::keys::Fingerprint,
         Result<faraday_psbt::message::Signed, faraday_kernel::session::MessageRefusal>,
     ),
+    /// An aezeed read's job ended: the change it answers and the read, whole.
+    #[withheld]
+    AezeedRead(ChangeId, faraday_keys::lightning::AezeedRead),
 }
 
 impl From<Press> for Msg {
