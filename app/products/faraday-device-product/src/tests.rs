@@ -343,13 +343,7 @@ fn typed_characters_reach_the_vault_pages() {
     let mut run = at_create();
     let before = run.last.clone();
     run.input(Input::Key(faraday_port::event::Key::Char('a')));
-    let mut changed = run.last != before;
-    for _ in 0..6 {
-        run.fixtures.advance(100);
-        run.settle();
-        changed |= run.last != before;
-    }
-    assert!(changed);
+    assert_ne!(run.last, before);
 }
 
 /// Invariant: Leaving the vault pages by Back tells the vault owner, so Create's form is gone when Vaults is opened again.
