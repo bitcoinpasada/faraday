@@ -473,3 +473,28 @@ fn a_private_key_in_a_payment_link_is_found() {
         assert_eq!(checked(link), TextCheck::Fine, "{link}");
     }
 }
+
+/// Invariant: A private key next to or inside a percent escape of a payment link, or before a `#` or a malformed `%`, is found; a public link with escapes is not refused.
+/// Regression: `sweep%20<key>` and `label=%20<key>` stayed one piece with the escape's digits, an escaped first character hid the key, and `<key>#x` was one piece.
+/// Owner: app
+#[test]
+fn a_private_key_beside_a_percent_escape_is_found() {
+    let addr = "bitcoin:1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2";
+    let escaped_first = format!("%35{}", &WIF[1..]);
+    for link in [
+        format!("{addr}?message=sweep%20{WIF}&amount=1"),
+        format!("{addr}?label=%20{WIF}"),
+        format!("bitcoin:{escaped_first}?amount=1"),
+        format!("{addr}?label={WIF}#x"),
+        format!("{addr}?label={WIF}%zz"),
+    ] {
+        assert!(
+            matches!(checked(&link), TextCheck::Secret(_) | TextCheck::Inside(_)),
+            "{link}"
+        );
+    }
+    assert_eq!(
+        checked(&format!("{addr}?message=hello%20world&amount=1")),
+        TextCheck::Fine
+    );
+}

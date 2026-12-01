@@ -138,7 +138,7 @@ fn digits(t: &str) -> Option<SecretKind> {
 }
 
 /// The signs that join a value to its name or are put round it.
-const JOINS: &str = ",;=?&()[]{}<>\"'|";
+const JOINS: &str = ",;=?&#%()[]{}<>\"'|";
 
 /// The types of UR known to be public: a PSBT. Parts of any other type
 /// are not shown until the message is whole and read.
@@ -176,12 +176,63 @@ fn add_labelled<'a>(parts: &mut Vec<&'a str>, piece: &'a str) {
 /// token long enough to be a key, and a classification for one that
 /// holds a private key's letters. Each whitespace-separated token, whole,
 /// trimmed of the punctuation round it, cut at the signs that join a
-/// value to its name (`,;=?&()[]{}<>"'|`, so a payment link's query too), and again at `:` and `/` (a
+/// value to its name (`,;=?&#%()[]{}<>"'|`, so a payment link's query too), and again at `:` and `/` (a
 /// label such as `p2wpkh:` or `nostr:`), as a secret of the classifier or
 /// a key's shape; and the `ur:` parts put together.
 fn tokens(c: &Compute, t: &str) -> Option<TextCheck> {
     let mut ur = faraday_codec::ur::Decoder::new();
     for tok in t.split_whitespace() {
+        if let Some(found) = token(c, &mut ur, tok) {
+            return Some(found);
+        }
+        // A key next to or inside a percent escape (`sweep%20<key>`): the token again with each
+        // valid escape decoded, in a wiped copy.
+        if let Some(decoded) = percent_decoded(tok) {
+            for part in decoded.as_str().split_whitespace() {
+                if let Some(found) = token(c, &mut ur, part) {
+                    return Some(found);
+                }
+            }
+        }
+    }
+    // A message of a type not known to be public that never came whole.
+    ur.ur_type()
+        .is_some_and(|ty| !ur_is_public(&ty))
+        .then_some(TextCheck::Partial)
+}
+
+/// `tok` with each valid `%XX` that is an ASCII character decoded (a key is ASCII), or `None`
+/// when it has none. The copy is a [`Text`], which wipes what it holds.
+fn percent_decoded(tok: &str) -> Option<Text> {
+    let bytes = tok.as_bytes();
+    let hex = |b: u8| char::from(b).to_digit(16);
+    let mut out: Option<Text> = None;
+    let mut i = 0;
+    let mut from = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let (Some(h), Some(l)) = (hex(bytes[i + 1]), hex(bytes[i + 2]))
+            && h < 8
+            && let Some(ch) = char::from_u32(h * 16 + l)
+        {
+            let o = out.get_or_insert_with(|| Text::with_room(tok.len()));
+            o.push_str(&tok[from..i]);
+            o.push(ch);
+            i += 3;
+            from = i;
+        } else {
+            i += 1;
+        }
+    }
+    let mut o = out?;
+    o.push_str(&tok[from..]);
+    Some(o)
+}
+
+/// One whitespace-separated token: see [`tokens`].
+fn token(c: &Compute, ur: &mut faraday_codec::ur::Decoder, tok: &str) -> Option<TextCheck> {
+    {
         let trimmed = tok.trim_matches(|ch: char| !ch.is_alphanumeric());
         let mut parts: Vec<&str> = Vec::new();
         add_labelled(&mut parts, tok);
@@ -211,7 +262,7 @@ fn tokens(c: &Compute, t: &str) -> Option<TextCheck> {
             }
         }
         for u in urs {
-            if let Some(found) = ur_part(c, &mut ur, u) {
+            if let Some(found) = ur_part(c, ur, u) {
                 return Some(found);
             }
         }
@@ -237,10 +288,7 @@ fn tokens(c: &Compute, t: &str) -> Option<TextCheck> {
             }
         }
     }
-    // A message of a type not known to be public that never came whole.
-    ur.ur_type()
-        .is_some_and(|ty| !ur_is_public(&ty))
-        .then_some(TextCheck::Partial)
+    None
 }
 
 /// Whether `part` is bare hex of 32, 40, 48, 56 or 128 digits (BIP-39
