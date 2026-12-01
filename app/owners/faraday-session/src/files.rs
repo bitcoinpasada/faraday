@@ -15,6 +15,7 @@ use faraday_secrets::{Exposure, classify, exposure, may_be_secret};
 use faraday_text::Text;
 
 use crate::found::{self, Gives};
+use crate::together::{self, Together};
 
 /// One list of files: the views and, at the same places, the bytes.
 #[derive(Default)]
@@ -132,6 +133,9 @@ pub(crate) struct Files {
     /// What the Inbox's files give together, worked out when files, wallets or keys change
     /// (`refresh`); public facts only, and gone at a lock with the files.
     found: Found,
+    /// What several of the Inbox's files give only together (a words file and its passphrase
+    /// file, the parts of a split seed), worked out when the list of files changes.
+    together: Together,
 }
 
 /// `name` for suffix 1, else `stem-n.ext` (`main`'s `suffixed`).
@@ -196,7 +200,15 @@ impl Files {
     /// changes.
     pub(crate) fn refresh(&mut self, wallets: &[WalletView], keys: &Keys) {
         let files: Vec<_> = self.inbox.views.iter().zip(&self.inbox.gives).collect();
-        self.found = found::assemble(&files, wallets, keys);
+        self.found = found::assemble(&files, wallets, keys, &self.together);
+    }
+
+    /// Costs a PBKDF2 for each words and passphrase file pair and each split seed that adds up.
+    /// What the Inbox's files give together, worked out again: asked whenever the list of Inbox
+    /// files or a name in it changes.
+    pub(crate) fn read_together(&mut self, c: &Compute) {
+        let files: Vec<_> = self.inbox.views.iter().zip(&self.inbox.bytes).collect();
+        self.together = together::read(c, &files);
     }
 
     fn mint(&mut self) -> FileId {
@@ -221,6 +233,7 @@ impl Files {
                 }
             }
         }
+        files.read_together(c);
         let marks: SecretOut = from.take(SECRET_OUT).unwrap_or_default();
         for (name, bytes) in from.take_files(FileBox::Outbox) {
             let kind = classify(c, name.as_str(), bytes.expose());
@@ -287,6 +300,7 @@ impl Files {
         };
         self.inbox.views[at].secret = secret;
         self.inbox.gives[at] = found::read(c, name.as_str(), self.inbox.bytes[at].expose(), kind);
+        self.read_together(c);
         Arrived {
             file,
             name: self.inbox.views[at].name.clone(),
@@ -493,31 +507,38 @@ impl Files {
     }
 
     /// File `id` goes, its bytes wiped. Whether it was here.
-    pub(crate) fn remove(&mut self, id: FileId) -> bool {
-        for list in [&mut self.inbox, &mut self.outbox] {
-            if let Some(at) = list.place(id) {
-                list.remove(at);
-                return true;
-            }
+    pub(crate) fn remove(&mut self, c: &Compute, id: FileId) -> bool {
+        let went = [&mut self.inbox, &mut self.outbox]
+            .into_iter()
+            .find_map(|list| list.place(id).map(|at| list.remove(at)))
+            .is_some();
+        if went {
+            self.read_together(c);
         }
-        false
+        went
     }
 
     /// File `id` is called `name` from now on: refused for a file that is not here, and for a
     /// name another file of its list has, in letters of either case. The syntax of a name is
     /// the Files feature's.
-    pub(crate) fn rename(&mut self, id: FileId, name: &Text) -> Result<(), Refusal> {
-        for list in [&mut self.inbox, &mut self.outbox] {
-            let Some(at) = list.place(id) else {
-                continue;
-            };
-            if list.named(name.as_str()).is_some_and(|other| other != at) {
-                return Err(Refusal::NameTaken(name.clone()));
+    pub(crate) fn rename(&mut self, c: &Compute, id: FileId, name: &Text) -> Result<(), Refusal> {
+        let renamed = 'named: {
+            for list in [&mut self.inbox, &mut self.outbox] {
+                let Some(at) = list.place(id) else {
+                    continue;
+                };
+                if list.named(name.as_str()).is_some_and(|other| other != at) {
+                    break 'named Err(Refusal::NameTaken(name.clone()));
+                }
+                list.views[at].name = name.clone();
+                break 'named Ok(());
             }
-            list.views[at].name = name.clone();
-            return Ok(());
+            Err(Refusal::NoSuchFile)
+        };
+        if renamed.is_ok() {
+            self.read_together(c);
         }
-        Err(Refusal::NoSuchFile)
+        renamed
     }
 
     /// Outbox file `id` was written to the stick as `sha` says: it goes from the Outbox, its bytes
@@ -590,5 +611,6 @@ impl AtLock for Files {
         self.inbox = List::default();
         self.outbox = List::default();
         self.found = Found::default();
+        self.together = Together::default();
     }
 }

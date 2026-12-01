@@ -525,7 +525,7 @@ fn out_of(fx: Fx) -> Vec<Offer> {
         .collect()
 }
 
-/// Invariant: A file's menu draws the offers its kind has, and pressing one closes the menu and sends the out that opens that feature for that file; an offer the menu does not draw is refused.
+/// Invariant: A file's menu draws the offers its kind has whose feature is built, and pressing one closes the menu and sends the out that opens that feature for that file; an offer the menu does not draw is refused.
 /// Regression: The menu offered Rename, Details and Remove for every file, so a PSBT could not be decoded and a words file not restored from Files.
 /// Owner: app
 #[test]
@@ -547,28 +547,14 @@ fn each_kind_offers_what_main_offered_and_a_press_sends_its_out() {
         offers_of(&menu),
         vec![Offer::CheckSigner(psbt), Offer::Decode(psbt)]
     );
-    let menu = menu_of(&mut state, &view, words);
-    assert_eq!(
-        offers_of(&menu),
-        vec![
-            Offer::LoadKey(words),
-            Offer::Restore(words),
-            Offer::SpendFromWords(words),
-            Offer::CheckBackup(words)
-        ]
-    );
-    assert_eq!(
-        offers_of(&menu_of(&mut state, &view, share)),
-        vec![Offer::RestoreShares]
-    );
-    assert_eq!(
-        offers_of(&menu_of(&mut state, &view, message)),
-        vec![Offer::CheckMessage(message)]
-    );
-    assert!(offers_of(&menu_of(&mut state, &view, other)).is_empty());
+    // A words file, a share and a signed message have offers of features not built here: the menu
+    // draws none of them (`Offer::routed`).
+    for id in [words, share, message, other] {
+        assert!(offers_of(&menu_of(&mut state, &view, id)).is_empty());
+    }
     assert_eq!(
         offers_of(&menu_of(&mut state, &view, a)),
-        vec![Offer::ShowQr(a), Offer::CheckSigner(a), Offer::Decode(a)]
+        vec![Offer::CheckSigner(a), Offer::Decode(a)]
     );
     // A press sends its out and closes the menu.
     let _ = press(&mut state, &view, FilesPress::Menu(psbt));
@@ -1014,10 +1000,14 @@ fn the_inbox_panel_lists_what_the_files_give_and_a_press_asks_for_it() {
     let mut cx = view.ctx();
     cx.view.session = &giving;
     let rows = crate::panel::rows(&cx.view);
-    let offers: Vec<Offer> = rows.iter().map(|r| r.offer).collect();
+    let offers: Vec<Option<Offer>> = rows.iter().map(|r| r.offer).collect();
     assert_eq!(
         offers,
-        vec![Offer::LoadWallet(w), Offer::MakeWallet(s), Offer::UseKey(k)]
+        vec![
+            Some(Offer::LoadWallet(w)),
+            Some(Offer::MakeWallet(s)),
+            Some(Offer::UseKey(k))
+        ]
     );
     assert!(rows[0].line.as_str().starts_with("Single key"));
     let mut state = Files::start(&mut Carried::empty(), &cx).0;
@@ -1031,6 +1021,61 @@ fn the_inbox_panel_lists_what_the_files_give_and_a_press_asks_for_it() {
     assert_eq!(out_of(fx), vec![Offer::LoadWallet(w)]);
     // The loaded wallet's file is no row, so its Load is refused.
     assert!(ask(&mut state, Offer::LoadWallet(l)).0);
+}
+
+/// Invariant: The Files page lists a backup short of its parts as a line under "Not complete or sealed", a words file with its passphrase file and the parts of a split seed as one seed each, and offers a press on none of them; a press for the first file alone of one of those seeds, which does not make the seed, is refused.
+/// Regression: Share sets short of their threshold, a seed kept with its passphrase and a split seed were not listed in the panel at all, or the first file of a pair was offered as the whole seed and loaded the key without its passphrase.
+/// Owner: app
+#[test]
+fn the_inbox_panel_lists_short_sets_and_pairs_without_offering_a_part() {
+    use faraday_bip::keys::Fingerprint;
+    use faraday_kernel::session::{Found, FoundSeed};
+    let view = TestView::device()
+        .with_inbox_file("words.txt", FileKind::Words)
+        .with_inbox_file("passphrase-0a0b0c0d.txt", FileKind::Text)
+        .with_inbox_file("one.txt", FileKind::SeedPart);
+    let [words, pass, part] = {
+        let i = inbox(&view);
+        [i[0], i[1], i[2]]
+    };
+    let text = |t: &str| faraday_text::Text::of(t);
+    let found = Found {
+        wallets: Vec::new(),
+        seeds: vec![FoundSeed {
+            fingerprint: Fingerprint([10, 11, 12, 13]),
+            label: text("words"),
+            files: vec![words, pass],
+            loaded: false,
+        }],
+        xpubs: Vec::new(),
+        waiting: vec![text("codex32 shares · 1 of 2 in Files")],
+    };
+    let _ = part;
+    let giving = Giving {
+        inner: view.ctx().view.session,
+        found,
+    };
+    let mut cx = view.ctx();
+    cx.view.session = &giving;
+    let rows = crate::panel::rows(&cx.view);
+    let lines: Vec<(&str, &str)> = rows
+        .iter()
+        .map(|r| (r.name.as_str(), r.line.as_str()))
+        .collect();
+    assert_eq!(
+        lines,
+        vec![
+            ("words", "0a0b0c0d"),
+            (
+                faraday_strings::EN.inbox_panel_not_complete,
+                "codex32 shares · 1 of 2 in Files"
+            ),
+        ]
+    );
+    assert!(rows.iter().all(|r| r.offer.is_none()));
+    let mut state = Files::start(&mut Carried::empty(), &cx).0;
+    let msg = Msg::Press(Press::Files(FilesPress::Found(Offer::MakeWallet(words))));
+    assert!(refused(&seen(route::<Files>(&mut state, msg, &cx))));
 }
 
 /// A stick of these files, boot or not.

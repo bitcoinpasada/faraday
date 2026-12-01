@@ -22,6 +22,9 @@ pub enum Msg {
     /// The page that offered a secret was left: the sheet closes and its state is wiped.
     SecretsLeft,
     Press(Press),
+    /// A file's offer on its way to the feature that takes the file: the page opens and the
+    /// feature is told the file (`Out::Open` of the Files area, routed).
+    Offered(faraday_files_area::Offer),
     /// A press on the Published words caution.
     Published(crate::PublishedPress),
     /// The session answered the caution's Remove or Keep: nothing more is done.

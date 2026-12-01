@@ -5611,6 +5611,104 @@ fn the_inbox_finds_what_its_files_give_and_forgets_it_with_them() {
     assert!(after.wallets.is_empty() && after.seeds.is_empty() && after.xpubs.is_empty());
 }
 
+/// Invariant: A codex32 set short of its threshold is a line saying how many of how many strings the Inbox holds and no seed; once enough are held it is one seed, listed once, and the line is gone.
+/// Regression: Strings of a split seed gave nothing in the Inbox, so a person with one of two strings was not told one more was needed, and with both had no seed listed.
+/// Owner: app
+#[test]
+fn a_codex32_set_is_a_waiting_line_until_its_strings_are_enough() {
+    const SHARE_A: &str = "ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm";
+    const SHARE_C: &str = "ms12namecacdefghjklmnpqrstuvwxyz023ftr2gdzmpy6pn";
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let a = arrive(&mut state, &cx, 1, "a.txt", SHARE_A.as_bytes());
+    let found = state.found();
+    assert_eq!(found.waiting.len(), 1);
+    assert_eq!(
+        found.waiting[0].as_str(),
+        faraday_text::Text::fill(
+            faraday_strings::EN.inbox_codex32_shares_inline,
+            &[&*faraday_text::Text::num(1), &*faraday_text::Text::num(2)]
+        )
+        .as_str()
+    );
+    assert!(found.seeds.is_empty());
+    let c = arrive(&mut state, &cx, 2, "c.txt", SHARE_C.as_bytes());
+    let found = state.found();
+    assert!(found.waiting.is_empty());
+    let [seed] = found.seeds.as_slice() else {
+        panic!("one seed of the two strings");
+    };
+    assert_eq!(seed.label.as_str(), faraday_strings::EN.inbox_codex32_seed);
+    assert_eq!(seed.files, vec![a.file, c.file]);
+    let _ = give(
+        &mut state,
+        &cx,
+        3,
+        Change::RemoveFile(session::RemoveFile(c.file)),
+    );
+    assert_eq!(
+        state.found().waiting.len(),
+        1,
+        "a string gone is short again"
+    );
+    assert!(state.found().seeds.is_empty());
+}
+
+/// Invariant: A words file and the passphrase file kept beside it (named for the fingerprint the two make) are listed once, as the seed they make together; the words alone are not a seed of their own, and a passphrase file that does not make its named fingerprint pairs with nothing.
+/// Regression: A seed kept with its passphrase was listed as the seed of its words alone, so it loaded as a different key than the one the passphrase file names.
+/// Owner: app
+#[test]
+fn a_words_file_and_its_passphrase_file_are_one_seed() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let c = faraday_app_test::test_compute();
+    let with = faraday_keys::identity::fingerprint_of_words(c, WORDS, "pw").unwrap();
+    let alone = faraday_keys::identity::fingerprint_of_words(c, WORDS, "").unwrap();
+    let mut state = started(&view);
+    let words = arrive(&mut state, &cx, 1, "seed.txt", WORDS.as_bytes());
+    assert_eq!(state.found().seeds[0].fingerprint, alone);
+    let wrong = arrive(&mut state, &cx, 2, "passphrase-00000000.txt", b"pw\n");
+    assert_eq!(
+        state.found().seeds.len(),
+        1,
+        "a passphrase that makes another key pairs nothing"
+    );
+    assert_eq!(state.found().seeds[0].files, vec![words.file]);
+    let name = format!("passphrase-{}.txt", faraday_keys::fp_text(with).as_str());
+    let pass = arrive(&mut state, &cx, 3, &name, b"pw\n");
+    let [seed] = state.found().seeds.as_slice() else {
+        panic!("the pair is one seed");
+    };
+    assert_eq!(seed.fingerprint, with);
+    assert_eq!(seed.files, vec![words.file, pass.file]);
+    assert_eq!(seed.label.as_str(), "seed");
+    let _ = (wrong, alone);
+}
+
+/// Invariant: A file of one master seed in hex is listed as the seed it makes, with its file, and a hex file that is no seed length is not.
+/// Regression: A key line (an extended private key or a hex seed) gave nothing in the Inbox, so it was never listed beside the seeds the files make.
+/// Owner: app
+#[test]
+fn a_key_line_file_is_listed_as_its_seed() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let c = faraday_app_test::test_compute();
+    let mut state = started(&view);
+    let hex = "07".repeat(32);
+    let line = arrive(&mut state, &cx, 1, "line.txt", hex.as_bytes());
+    let fp = faraday_keys::identity::fingerprint_of_seed(c, &[7u8; 32]).unwrap();
+    let [seed] = state.found().seeds.as_slice() else {
+        panic!("the key line is a seed");
+    };
+    assert_eq!(
+        (seed.fingerprint, seed.files.clone()),
+        (fp, vec![line.file])
+    );
+    let _ = arrive(&mut state, &cx, 2, "short.txt", b"0707");
+    assert_eq!(state.found().seeds.len(), 1);
+}
+
 /// The key expression of another seed's account key at `path`, as a key file holds it.
 fn foreign_key_file(path: &str) -> String {
     let c = faraday_app_test::test_compute();
