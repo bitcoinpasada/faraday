@@ -3,8 +3,8 @@
 //! nothing out; every press goes through the flow's own gate.
 
 use faraday_bip::keys::Fingerprint;
-use faraday_key_making::{Press as Making, WAYS, Way};
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
+use faraday_key_making::{Press as Making, WAYS, Way};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{ButtonModel, ChoiceModel, Offered, OptionRow, Shown, Style};
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
@@ -30,7 +30,9 @@ fn cosigner_words(why: &CosignerRefusal, s: &'static Strings) -> Text {
     match why {
         CosignerRefusal::NoKey => Text::fill(s.create_scan_no_key, &[s.create_key]),
         CosignerRefusal::OriginMissing => Text::of(s.create_scan_no_origin),
-        CosignerRefusal::OtherPath { path } => Text::fill(s.create_scan_not_for, &[path, s.create_key]),
+        CosignerRefusal::OtherPath { path } => {
+            Text::fill(s.create_scan_not_for, &[path, s.create_key])
+        }
         CosignerRefusal::OtherScript { path } => {
             Text::fill(s.create_scan_not_for, &[path, s.create_key])
         }
@@ -283,12 +285,20 @@ impl MakeWallet {
                 vec![
                     (
                         Shown::plain(s.create_path_bip48),
-                        if d.at_bip87() { Style::Outlined } else { Style::Tonal },
+                        if d.at_bip87() {
+                            Style::Outlined
+                        } else {
+                            Style::Tonal
+                        },
                         Press::Path(false),
                     ),
                     (
                         Shown::plain(s.create_path_bip87),
-                        if d.at_bip87() { Style::Tonal } else { Style::Outlined },
+                        if d.at_bip87() {
+                            Style::Tonal
+                        } else {
+                            Style::Outlined
+                        },
                         Press::Path(true),
                     ),
                 ]
@@ -324,11 +334,7 @@ impl MakeWallet {
         blocks
     }
 
-    fn quorum_card<'s>(
-        &'s self,
-        view: &View<'s>,
-        s: &'static Strings,
-    ) -> Vec<Block<'s, Pressing>> {
+    fn quorum_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
         let d = &self.draft;
         let mut blocks = Vec::new();
         if !d.kind.all_sign() {
@@ -416,7 +422,11 @@ impl MakeWallet {
             blocks.push(self.buttons(
                 view,
                 vec![
-                    (Shown::plain(s.create_continue), Style::Filled, Press::Confirm),
+                    (
+                        Shown::plain(s.create_continue),
+                        Style::Filled,
+                        Press::Confirm,
+                    ),
                     (Shown::plain(s.create_clear), Style::Text, Press::Decline),
                 ],
             ));
@@ -425,11 +435,7 @@ impl MakeWallet {
     }
 
     /// The slot being picked: the keys held and the ways in, or the key being made.
-    fn pick_blocks<'s>(
-        &'s self,
-        view: &View<'s>,
-        s: &'static Strings,
-    ) -> Vec<Block<'s, Pressing>> {
+    fn pick_blocks<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
         let d = &self.draft;
         let slot = self.pick_open().unwrap_or(0);
         let slot_n = u8::try_from(slot).unwrap_or(0);
@@ -447,9 +453,10 @@ impl MakeWallet {
             .map(|k| {
                 let taken = self.offer(slot, k.fingerprint);
                 let line = match taken {
-                    Offer::Taken(other) => {
-                        Text::fill(s.create_slot_source, &[s.create_key, &num(usize::from(other) + 1)])
-                    }
+                    Offer::Taken(other) => Text::fill(
+                        s.create_slot_source,
+                        &[s.create_key, &num(usize::from(other) + 1)],
+                    ),
                     _ => fp_text(k.fingerprint),
                 };
                 self.row(
@@ -497,12 +504,19 @@ impl MakeWallet {
                 label: Some(Shown::plain(s.create_type_xpub)),
                 text: Shown::made(Text::of(&self.xpub.read(0).shown())),
                 focused: true,
-                error: self.xpub_note.as_ref().map(|why| Shown::made(cosigner_words(why, s))),
+                error: self
+                    .xpub_note
+                    .as_ref()
+                    .map(|why| Shown::made(cosigner_words(why, s))),
                 offered: Offered::No,
             }));
             blocks.push(self.buttons(
                 view,
-                vec![(Shown::plain(s.create_use_xpub), Style::Filled, Press::XpubTake)],
+                vec![(
+                    Shown::plain(s.create_use_xpub),
+                    Style::Filled,
+                    Press::XpubTake,
+                )],
             ));
         }
         blocks
@@ -529,10 +543,22 @@ impl MakeWallet {
                     mono: true,
                 });
             }
-            let label = if shown { s.keygen_hide_words } else { s.keygen_show_words };
-            let mut list = vec![(Shown::plain(label), Style::Tonal, Press::Making(Making::Show))];
+            let label = if shown {
+                s.keygen_hide_words
+            } else {
+                s.keygen_show_words
+            };
+            let mut list = vec![(
+                Shown::plain(label),
+                Style::Tonal,
+                Press::Making(Making::Show),
+            )];
             if !making.locked() {
-                list.push((Shown::plain(s.create_lock_button), Style::Filled, Press::Lock));
+                list.push((
+                    Shown::plain(s.create_lock_button),
+                    Style::Filled,
+                    Press::Lock,
+                ));
             }
             blocks.push(self.buttons(view, list));
         } else {
@@ -559,8 +585,16 @@ impl MakeWallet {
                 mono: true,
             });
             let mut list = vec![
-                (Shown::plain(s.keygen_undo), Style::Text, Press::Making(Making::Undo)),
-                (Shown::plain(s.keygen_clear), Style::Text, Press::Making(Making::Clear)),
+                (
+                    Shown::plain(s.keygen_undo),
+                    Style::Text,
+                    Press::Making(Making::Undo),
+                ),
+                (
+                    Shown::plain(s.keygen_clear),
+                    Style::Text,
+                    Press::Making(Making::Clear),
+                ),
             ];
             if making.way() == Way::Device {
                 list.push((
@@ -581,7 +615,11 @@ impl MakeWallet {
         }
         blocks.push(self.buttons(
             view,
-            vec![(Shown::plain(s.create_change_key), Style::Text, Press::CardAway)],
+            vec![(
+                Shown::plain(s.create_change_key),
+                Style::Text,
+                Press::CardAway,
+            )],
         ));
         blocks
     }
@@ -601,7 +639,10 @@ impl MakeWallet {
         }
         let path = match &made.paths {
             Paths::Empty => None,
-            Paths::Same(p) => Some(p.clone().unwrap_or_else(|| Text::of(s.create_path_not_given))),
+            Paths::Same(p) => Some(
+                p.clone()
+                    .unwrap_or_else(|| Text::of(s.create_path_not_given)),
+            ),
             Paths::Each(each) => Some(Text::of(
                 &each
                     .iter()
@@ -624,7 +665,11 @@ impl MakeWallet {
         }
         let mut list = Vec::new();
         if self.can_take_back(view) {
-            list.push((Shown::plain(s.create_path_change), Style::Text, Press::TakeBack));
+            list.push((
+                Shown::plain(s.create_path_change),
+                Style::Text,
+                Press::TakeBack,
+            ));
         }
         if let Some(from) = d.moving
             && let Some(w) = view.session.wallet(from)
@@ -667,7 +712,11 @@ impl ShowFlow for MakeWallet {
                 Line::Filled(Text::fill(s.create_threshold, &[&num(*m), &num(*n)]))
             }
             Answer::Backup(f) => Line::Fixed(backup_name(*f, s)),
-            Answer::Keys { filled, of, waiting } => Line::Filled(Text::fill(
+            Answer::Keys {
+                filled,
+                of,
+                waiting,
+            } => Line::Filled(Text::fill(
                 s.create_slots_progress,
                 &[&num(*filled), &num(*of), &num(*waiting)],
             )),

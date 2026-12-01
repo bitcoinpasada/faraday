@@ -386,7 +386,9 @@ fn create(press: faraday_create::Press) -> Msg {
 }
 
 fn kind_press() -> Msg {
-    create(faraday_create::Press::Kind(faraday_create::NewKind::Multi.index()))
+    create(faraday_create::Press::Kind(
+        faraday_create::NewKind::Multi.index(),
+    ))
 }
 
 /// Invariant: A message for Make a new wallet reaches it and changes what the person can do: once a kind is chosen the quorum can be stepped, where before there was no kind to step it for.

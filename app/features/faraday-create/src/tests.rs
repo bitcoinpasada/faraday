@@ -43,10 +43,17 @@ impl Session {
     }
 
     /// A wallet of `kind` over keys `seeds` (places in this session), `m` to sign, at `account`.
-    fn wallet(&self, id: u32, kind: NewKind, seeds: &[usize], m: usize, account: u32) -> WalletView {
+    fn wallet(
+        &self,
+        id: u32,
+        kind: NewKind,
+        seeds: &[usize],
+        m: usize,
+        account: u32,
+    ) -> WalletView {
         let texts: Vec<Text> = seeds.iter().map(|i| self.text(*i, kind, account)).collect();
-        let policy = WalletPolicy::parse_any(test_compute(), &kind.descriptor(m, &texts))
-            .expect("a policy");
+        let policy =
+            WalletPolicy::parse_any(test_compute(), &kind.descriptor(m, &texts)).expect("a policy");
         WalletView {
             id: WalletId::minted(id),
             name: Text::of("Held"),
@@ -572,10 +579,8 @@ fn a_made_wallet_is_taken_back_only_while_nothing_uses_it() {
     let mine = s.wallet(0, NewKind::Multi, &[0, 1], 2, 0);
     let later = s.wallet(1, NewKind::Multi, &[0, 1], 2, 1);
     // Another wallet came after it: not offered.
-    let after = Session::of(&[0, 1]).with_wallets(vec![
-        s.wallet(0, NewKind::Multi, &[0, 1], 2, 0),
-        later,
-    ]);
+    let after =
+        Session::of(&[0, 1]).with_wallets(vec![s.wallet(0, NewKind::Multi, &[0, 1], 2, 0), later]);
     let c = cx(&tv, &after);
     assert!(matches!(
         refused(&f, &c, Press::TakeBack),
