@@ -85,6 +85,9 @@ struct OpenWork {
 fn run_open(work: OpenWork, c: &Compute) -> Msg {
     let OpenWork { id, jobs } = work;
     for job in jobs {
+        if c.stop_asked() {
+            return Msg::KefOpened(id, Err(OpenFailure::Stopped));
+        }
         match job.run(c) {
             Ok(mut opened) => {
                 let plaintext = Bytes::new(core::mem::take(&mut *opened.plaintext));
@@ -116,7 +119,7 @@ fn run_time(work: (ChangeId, Arc<AtomicBool>), c: &Compute) -> Msg {
     let (id, stop) = work;
     let ran =
         faraday_crypto::pbkdf2_hmac_sha256_block(c, b"timing", b"run", TIMED_ROUNDS, &mut |_| {
-            !stop.load(Ordering::SeqCst)
+            !stop.load(Ordering::SeqCst) && !c.stop_asked()
         })
         .is_some();
     Msg::KefTimed(id, ran)

@@ -97,7 +97,7 @@ impl SealJob {
     }
 
     /// Costs a PBKDF2 of the count's rounds, stopped by the progress's
-    /// flag: the envelope's bytes, or why there are none
+    /// flag or by the run's own ([`Compute::stop_asked`], a lock): the envelope's bytes, or why there are none
     /// ([`SealError::Cancelled`] when stopped).
     pub fn run(self, c: &Compute) -> Result<Vec<u8>, SealError> {
         let how = Sealing {
@@ -108,7 +108,7 @@ impl SealJob {
         };
         let progress = &self.progress;
         faraday_kef::seal(c, &self.passphrase, &self.plaintext, &how, &mut |n| {
-            progress.between(n)
+            progress.between(n) && !c.stop_asked()
         })
     }
 }
@@ -136,12 +136,12 @@ impl OpenJob {
     }
 
     /// Costs a PBKDF2 of the envelope's count of rounds, stopped by the
-    /// progress's flag: the contents, or why there are none
+    /// progress's flag or by the run's own ([`Compute::stop_asked`], a lock): the contents, or why there are none
     /// ([`OpenError::Cancelled`] when stopped).
     pub fn run(self, c: &Compute) -> Result<Opened, OpenError> {
         let progress = &self.progress;
         faraday_kef::open(c, &self.passphrase, &self.envelope, &mut |n| {
-            progress.between(n)
+            progress.between(n) && !c.stop_asked()
         })
     }
 }

@@ -117,6 +117,7 @@ disallowed-methods = [
     { path = "faraday_keys::vault::OpenVaults::seal_job", reason = "A35: only the shared owners build the seal" },
     { path = "faraday_keys::kef::SealJob::new", reason = "A35: only the shared owners build the seal" },
     { path = "faraday_keys::kef::OpenJob::new", reason = "A35: only the shared owners build the open" },
+    { path = "faraday_keys::kef::seed_plaintext", reason = "A35: only the shared owners take a seed's entropy for a code" },
     { path = "faraday_kernel::vaults::Nonces::read_vault", reason = "A37: only the vault owner changes the nonce history" },
     { path = "faraday_kernel::vaults::Nonces::note", reason = "A37: only the vault owner changes the nonce history" },
     { path = "faraday_kernel::vaults::Nonces::keep_open", reason = "A37: only the vault owner changes the nonce history" },
