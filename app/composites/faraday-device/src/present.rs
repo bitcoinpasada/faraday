@@ -5,6 +5,7 @@ use faraday_present::Present;
 
 use faraday_devices::Devices;
 
+use crate::state::built;
 use crate::{Body, Over, Page, Press, Refusal, State};
 
 impl Worded for Refusal {
@@ -15,6 +16,7 @@ impl Worded for Refusal {
             Refusal::Wallets(r) => r.words(show),
             Refusal::Signing(r) => r.words(show),
             Refusal::Tools(r) => r.words(show),
+            Refusal::Checks(r) => r.words(show),
         }
     }
 }
@@ -70,14 +72,19 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
     let signing = faraday_signing_area::over(&state.signing, view, show)
         .into_iter()
         .map(|(anchor, over)| (anchor, Over::Signing(over)));
-    let checks = faraday_checks_area::over(&state.checks, view, show)
+    // An area that is not built draws nothing over the page.
+    let checks = built::CHECKS
+        .then(|| faraday_checks_area::over(&state.checks, view, show))
         .into_iter()
+        .flatten()
         .map(|(anchor, over)| (anchor, Over::Checks(over)));
     let tools = faraday_tools_area::over(&state.tools, view, show)
         .into_iter()
         .map(|(anchor, over)| (anchor, Over::Tools(over)));
-    let files = faraday_files_area::over(&state.files, view, show)
+    let files = built::FILES
+        .then(|| faraday_files_area::over(&state.files, view, show))
         .into_iter()
+        .flatten()
         .map(|(anchor, over)| (anchor, Over::Files(over)));
     keys.chain(wallets)
         .chain(signing)

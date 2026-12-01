@@ -26,6 +26,8 @@ pub enum Refusal {
     Signing(faraday_signing_area::Refusal),
     /// A child of the tools area's.
     Tools(faraday_tools_area::Refusal),
+    /// A child of the checks area's.
+    Checks(faraday_checks_area::Refusal),
 }
 
 impl Feature for Device {
@@ -241,7 +243,7 @@ impl Feature for Device {
             }
             Msg::Tools(m) => Tools::refuses(&state.tools, m, view).map(Refusal::Tools),
             Msg::Checks(m) if built::CHECKS => {
-                Checks::refuses(&state.checks, m, view).map(|r| match r {})
+                Checks::refuses(&state.checks, m, view).map(Refusal::Checks)
             }
             _ => None,
         }
