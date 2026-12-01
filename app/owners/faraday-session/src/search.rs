@@ -102,8 +102,8 @@ fn counters(dial: SearchDial) -> u32 {
 
 /// One slice: costs what one round of `Keys::vanity_grind` costs (about 100 ms on the device, as
 /// the other light-lane jobs, 05 §5.1) and answers a find, the end of the counters, or the
-/// counter the next slice starts at (`main`'s `ticked`, one tick). The count so far goes to
-/// `Compute::progress`.
+/// counter the next slice starts at (`main`'s `ticked`, one tick). The counter the slice starts at
+/// goes to `Compute::progress` before the grind.
 fn run(work: Work, c: &Compute) -> Msg {
     let Work {
         id,
@@ -122,6 +122,9 @@ fn run(work: Work, c: &Compute) -> Msg {
     let slice = if stop.load(Ordering::SeqCst) || c.stop_asked() {
         Slice::Ended(Searched::Stopped)
     } else {
+        // Before the grind, so the running slice shows where it started for its whole run: the
+        // runtime's signal is new for each job and a frame reads it only while the job runs.
+        c.progress(u32::try_from(from).unwrap_or(u32::MAX), counters(dial));
         match keys.vanity_grind(
             c,
             at,
@@ -142,7 +145,6 @@ fn run(work: Work, c: &Compute) -> Msg {
                 None if round.tested == 0 => Slice::Ended(Searched::Exhausted),
                 None => {
                     let next = from.saturating_add(round.tested);
-                    c.progress(u32::try_from(next).unwrap_or(u32::MAX), counters(dial));
                     Slice::Next(next)
                 }
             },

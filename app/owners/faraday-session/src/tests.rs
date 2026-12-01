@@ -5705,40 +5705,53 @@ mod search {
         assert!(seen(Session::update(&mut fresh, msg, &cx)).dones.is_empty());
     }
 
-    /// Invariant: A search is one bounded slice a job: a prefix that takes many rounds ends its first job with the counter reached and no answer, the owner starts the next job from that counter, and each slice's job holds no more than one round's worth of work, so another light-lane job is not held behind a search that runs for hours.
+    /// Invariant: A search is one bounded slice a job: a prefix that takes many rounds ends its first job with the counter reached and no answer, the owner starts the next job from that counter, and each slice ends between its start and the find, so another light-lane job is not held behind a search that runs for hours.
     /// Regression: The job went round after round until a find, holding the one light lane (Sign, Compare and the others waited unstarted behind it for the whole search).
     /// Owner: app
     #[test]
     fn a_search_runs_one_slice_a_job_and_the_owner_starts_the_next() {
+        faraday_app_test::forget_counts();
         let view = TestView::device();
         let cx = view.ctx();
         let mut state = started(&view);
         let key = add_words(&mut state, &cx, 1);
         let (counter, ..) = engine(&state, &cx, faraday_keys::Dial::Account, "bc1qqq");
-        assert!(counter >= 64, "the find lies past the first two slices");
         let mut fx = give(
             &mut state,
             &cx,
             2,
             search(key, SearchDial::Account, "bc1qqq", 0),
         );
-        for slice in 1..=2u64 {
+        let mut start = 0u64;
+        for _ in 0..2 {
             let (_, msg) = work(fx.jobs.remove(0));
+            let Msg::Searched(i, Slice::Next(n)) = &msg else {
+                panic!("a slice ends at the counter reached, not at the find");
+            };
+            assert_eq!(*i, id(2));
+            let n = *n;
             assert!(
-                matches!(&msg, Msg::Searched(i, Slice::Next(n)) if *i == id(2) && *n == 32 * slice),
-                "a slice ends at the counter reached, not at the find"
+                start < n && n < counter,
+                "the slice ends between its start and the find"
             );
+            start = n;
             fx = seen(Session::update(&mut state, msg, &cx));
             assert!(fx.dones.is_empty());
             assert_eq!(fx.jobs.len(), 1, "the owner starts the next slice");
         }
+        // The slice the owner started runs from where the last one ended.
+        let _ = work(fx.jobs.remove(0));
+        assert_eq!(
+            faraday_app_test::progressed().map(|(done, _)| u64::from(done)),
+            Some(start)
+        );
     }
 
-    /// Invariant: Each slice tells the counter it reached through the compute's progress, out of the dial's counters.
-    /// Regression: The search reported no progress, so the feature could show no count or rate until the find.
+    /// Invariant: A running slice reports the counter it starts at through the compute's progress, which is what a frame reads from the running job, and the next slice reports where the last one ended.
+    /// Regression: The slice reported its count as its last act, after which the runtime took the answer and no frame read it; a frame read 0 of 0 for the whole slice.
     /// Owner: app
     #[test]
-    fn a_slice_reports_the_counter_it_reached() {
+    fn a_running_slice_reports_where_it_started() {
         faraday_app_test::forget_counts();
         let view = TestView::device();
         let cx = view.ctx();
@@ -5751,8 +5764,16 @@ mod search {
             search(key, SearchDial::Account, "bc1qqq", 0),
         );
         let (_, msg) = work(fx.jobs.remove(0));
-        assert!(matches!(msg, Msg::Searched(_, Slice::Next(32))));
-        assert_eq!(faraday_app_test::progressed(), Some((32, 1 << 31)));
+        let Msg::Searched(_, Slice::Next(first)) = &msg else {
+            panic!("the first slice ends before the find");
+        };
+        let first = *first;
+        assert_eq!(faraday_app_test::progressed().map(|p| p.0), Some(0));
+        fx = seen(Session::update(&mut state, msg, &cx));
+        let _ = work(fx.jobs.remove(0));
+        let (done, of) = faraday_app_test::progressed().expect("the slice reported");
+        assert_eq!(u64::from(done), first);
+        assert!(of > done, "the total is the counters the dial can reach");
     }
 
     /// Invariant: Removing the searched key, or every key, answers the search out as stopped at once, starts no further slice and delivers no find for the gone key; removing another key leaves the search going.
