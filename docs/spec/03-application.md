@@ -635,27 +635,32 @@ composite is the one place the hand-over is written, and its test is one routing
   of the reveal's answer and of the scan's text to the item (the composite has no message for
   either yet).
 - **Built:** the plan kept in an open vault, read and written (`faraday-plan` `kept`, `faraday-vault-seal`
-  `plan`, `faraday-backup` `plan`): a plan record's wallet and answers are read as untrusted text (a
-  record that does not read is not the wallet's plan), the seed numbers of a plan kept for the same
-  keys in another order are renumbered (`seed_map`, `answers_in_order`, `reads_for`, `note_in_order`),
-  and the owner builds the record from the answers and the map, writes it over the wallet's old
-  record only where the new one fits, forgets a wallet's records, and leaves a record kept for the other
-  key order alone (`plan_refused`). Back up reads the open vaults at Begin: the last saved plan that
-  reads for the wallet is its starting answers, and a Make is drawn refused, and refused, while a
-  vault keeps the plan for the other key order.
-- **Open:** the plan store's routing: nothing calls the owner's `plan::save` and `plan::forget` yet
-  (Back up has no message that asks to save, the vault composite no change that carries it, and the
-  Backups record's seals line is not written); the chart's `Out::Notes` is still dropped by
-  `faraday-wallets-area`; `main`'s `plan_save_vaults` (which open vaults a plan is saved into) is not
-  ported, so the other-order refusal looks at every open vault; Begin keeps no Krux-code drop
-  (`kef_dropped` needs which seeds cannot have a code); the Begin read and the Make refusal have no test
-  (the test view has no open vault), and a parse of each plan record is paid at Begin.
+  `plan`, `faraday-vaults` `plan_change`, `faraday-backup` `plan`): a plan record's wallet and answers are
+  read as untrusted text (a record that does not read is not the wallet's plan), the seed numbers of a
+  plan kept for the same keys in another order are renumbered (`seed_map`, `answers_in_order`,
+  `reads_for`, `note_in_order`), and the owner builds the record from the answers and the map, writes
+  it over the wallet's old record only where the new one fits, forgets a wallet's records, edits the
+  notes of a record in place (`edit_notes`), and leaves a record kept for the other key order alone
+  (`plan_refused`). The kernel's `vaults::Plan` change (save, forget, notes) is answered by the vault
+  composite, which writes into each open vault that keeps the wallet's plan, else the current vault,
+  and counts a vault changed where it wrote. Back up reads the open vaults at Begin: the last saved plan
+  that reads for the wallet is its starting answers (without the Krux code of a seed here that cannot
+  have one), Make the checklist and Make a share are refused while a vault keeps the plan for the
+  other key order, and Make the checklist asks the owner to save the plan (or to forget it, where the
+  answers keep it in no vault). The chart's `Out::Notes` goes from `faraday-wallets-area` to the
+  owner as a notes change.
+- **Open:** `main`'s `plan_save_vaults` and `plan_left_out` (which open vaults of the wallet's flow a plan
+  is saved into and left out of) are not ported: a plan is saved into the vaults that keep it, else the
+  current one, and the places' names are not kept (Back up has none yet); a plan is saved at Make the
+  checklist only, not after the later edits of the board or the quick steps; a refused save says nothing
+  to the person (`main` toasts it); the Backups record's seals line is not written; the chart's note on
+  a plan kept for the other key order is refused, not renumbered; a parse of each plan record is paid at
+  Begin.
 - **Open:** the lock's limits on the board (paper and files stay as made, only the last place and a
   stick of a vault alone go) are in the board's model but in force nowhere: nothing sends
   `Own::PastLock`, and the flow that writes the backup (its lock) must send `PastLock(true)` and
   route the board's edits through its refusals; the edits the board records (`edits()`, `added()`)
-  and `kef_dropped` (the Krux code of a seed that cannot have one, when a saved plan is read back)
-  are read by nothing until the plan is saved and read back; the board's drag (a chip carried across the boxes by the pointer, `board_down`, `board_move`,
+  are read by nothing until the board's edits are saved with the plan; the board's drag (a chip carried across the boxes by the pointer, `board_down`, `board_move`,
   `board_up` and `board_key`), taking a picked-up chip off the plan by pressing the list (a placed
   chip comes off with its × or the menu's Take off), the narrow column's Add sheet, the geometry of `main`'s board (the
   organism draws one column of boxes), the names typed with a vault open, the marks that follow a

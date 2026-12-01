@@ -488,8 +488,108 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             id,
             Done::Vaults(vaults::Done::Put(Err(vaults::PutRefusal::NoVault))),
         ),
+        // A plan saved, forgotten or noted, written by the seal's own functions on the store.
+        AnyChange::Vaults(Change::Plan(plan)) => {
+            let result = plan_change(state, *plan.0, cx);
+            Effects::none().done(id, Done::Vaults(vaults::Done::Plan(result)))
+        }
         // Another owner's change is not this one's to answer.
         _ => Effects::none(),
+    }
+}
+
+/// A plan change made on the store: each open vault that keeps the wallet's plan is written (the
+/// current vault, else the first, where none does), and counted changed where it was. A vault
+/// keeping the plan for the other key order refuses the whole change, so no vault is written.
+fn plan_change(
+    state: &mut State,
+    change: vaults::PlanChange,
+    cx: &Ctx<'_>,
+) -> Result<(), vaults::PlanRefusal> {
+    use faraday_vault_seal::plan::{self, NotSaved, PlanSource, Saved};
+    use vaults::{PlanChange, PlanRefusal};
+    let c = cx.compute;
+    let ids: Vec<_> = state.open.store.ids().collect();
+    let why = |e: NotSaved| match e {
+        NotSaved::OtherOrder => PlanRefusal::OtherOrder,
+        NotSaved::NoRoom => PlanRefusal::NoRoom,
+        NotSaved::Locked | NotSaved::NoPlan => PlanRefusal::NoVault,
+    };
+    let keeps = |state: &State, w: &faraday_bip::policy::WalletPolicy| -> Vec<_> {
+        ids.iter()
+            .copied()
+            .filter(|&v| !plan::ours(&state.open.store, c, v, w).is_empty())
+            .collect()
+    };
+    match change {
+        PlanChange::Forget(w) => {
+            for &v in &ids {
+                if plan::forget(&mut state.open.store, c, v, &w) {
+                    state.open.edited(v);
+                }
+            }
+            Ok(())
+        }
+        PlanChange::Save(save) => {
+            if ids
+                .iter()
+                .any(|&v| plan::refused(&state.open.store, c, v, &save.policy))
+            {
+                return Err(PlanRefusal::OtherOrder);
+            }
+            let mut targets = keeps(state, &save.policy);
+            if targets.is_empty() {
+                let current = state.contents.current().filter(|v| ids.contains(v));
+                targets.extend(current.or_else(|| ids.first().copied()));
+            }
+            if targets.is_empty() {
+                return Err(PlanRefusal::NoVault);
+            }
+            for v in targets {
+                let extras: Vec<String> = plan::extras_of(
+                    &state.open.store,
+                    c,
+                    v,
+                    &save.policy,
+                    &save.shape,
+                    &save.answers,
+                )
+                .iter()
+                .map(|t| String::from(&**t))
+                .collect();
+                let src = PlanSource {
+                    wallet_text: &save.wallet_text,
+                    policy: &save.policy,
+                    held: save.held.clone(),
+                    shape: save.shape.clone(),
+                    medium: &save.medium,
+                    answers: &save.answers,
+                    names: &save.names,
+                    extras: &extras,
+                    notes: save.notes.as_deref(),
+                };
+                match plan::save(&mut state.open.store, c, v, &src) {
+                    Ok(Saved::Written) => state.open.edited(v),
+                    Ok(Saved::Kept) => {}
+                    Err(e) => return Err(why(e)),
+                }
+            }
+            Ok(())
+        }
+        PlanChange::Notes(n) => {
+            let targets = keeps(state, &n.policy);
+            if targets.is_empty() {
+                return Err(PlanRefusal::NoVault);
+            }
+            for v in targets {
+                match plan::edit_notes(&mut state.open.store, c, v, &n.policy, &n.edit) {
+                    Ok(Saved::Written) => state.open.edited(v),
+                    Ok(Saved::Kept) => {}
+                    Err(e) => return Err(why(e)),
+                }
+            }
+            Ok(())
+        }
     }
 }
 

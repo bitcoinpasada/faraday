@@ -184,6 +184,13 @@ impl StepFlow for BackUp {
             }
             // The split's job comes with the Seed XOR card: the press is only screened here.
             Own::MakeParts { .. } => FlowFx::<BackUp>::none(),
+            // A vault found to keep the plan for the other key order refuses from now on.
+            Own::PlanSaved(done) => {
+                if matches!(done, Err(faraday_kernel::vaults::PlanRefusal::OtherOrder)) {
+                    self.set_other_order(true);
+                }
+                FlowFx::<BackUp>::none()
+            }
             Own::Board(press) => match self.board_press(press, cx) {
                 Some(refusal) => FlowFx::<BackUp>::none().note(refusal),
                 None => FlowFx::<BackUp>::none(),
@@ -395,6 +402,7 @@ impl StepFlow for BackUp {
             | Own::Shown
             | Own::Copied { .. }
             | Own::Phrased { .. }
+            | Own::PlanSaved(_)
             | Own::PartChecked { .. } => None,
         }
     }
@@ -417,6 +425,10 @@ impl BackUp {
         let Some(mapped) = self.mapped() else {
             return Some(Refusal::NoWallet);
         };
+        // A vault keeps the plan for the other key order: the plan made now would be lost.
+        if self.other_order() {
+            return Some(Refusal::OtherKeyOrder);
+        }
         let seeds: Vec<usize> = (0..self.shape().seeds.len()).collect();
         if let Some(line) = faraday_plan::kept_nowhere_on(self.shape(), mapped, &seeds) {
             return Some(Refusal::KeptNowhere(line));
@@ -424,12 +436,40 @@ impl BackUp {
         self.answers().empty_vault().map(|_| Refusal::EmptyVault)
     }
 
-    fn make_checklist(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<BackUp>, Refusal> {
+    fn make_checklist(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<BackUp>, Refusal> {
         if let Some(refusal) = self.checklist_refusal() {
             return Err(refusal);
         }
         self.set_stage(Stage::Checklist);
-        Ok(FlowFx::<BackUp>::none())
+        Ok(self.plan_fx(cx))
+    }
+
+    /// The plan put in the open vaults, as Make the checklist keeps it (`main`'s `plan_save`):
+    /// the vault owner writes it, or takes it out of every vault where the answers keep it in
+    /// none. Nothing where the wallet is gone.
+    fn plan_fx(&self, cx: &Ctx<'_>) -> FlowFx<BackUp> {
+        use faraday_kernel::vaults::{Plan, PlanChange, PlanSave};
+        let Some(wallet) = self.wallet().and_then(|id| cx.view.session.wallet(id)) else {
+            return FlowFx::<BackUp>::none();
+        };
+        let made = self.answers().vaults_made(self.shape());
+        let change = if !made.is_empty() && !made.iter().any(|&v| self.answers().keeps_plan(v)) {
+            PlanChange::Forget(Box::new(wallet.policy.clone()))
+        } else {
+            PlanChange::Save(Box::new(PlanSave {
+                wallet_text: String::from(&*wallet.policy.to_descriptor_checksummed()),
+                policy: wallet.policy.clone(),
+                held: Vec::new(),
+                shape: self.shape().clone(),
+                medium: String::from(self.medium_noun(cx.view.facts.medium)),
+                answers: self.answers().clone(),
+                names: Vec::new(),
+                notes: None,
+            }))
+        };
+        FlowFx::<BackUp>::none().change(Plan(Box::new(change)), false, |_, done| {
+            faraday_kernel::FlowMsg::Own(Own::PlanSaved(done))
+        })
     }
 
     /// Why the row of `item` does not open: it is not on the checklist, or an item before it is

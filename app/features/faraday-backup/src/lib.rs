@@ -21,6 +21,8 @@ mod state;
 mod tests;
 #[cfg(test)]
 mod tests_codex32;
+#[cfg(test)]
+mod tests_plan;
 mod update;
 
 use faraday_kernel::{CarryName, JobKind, Public};

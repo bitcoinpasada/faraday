@@ -79,9 +79,60 @@ pub struct Close {
     pub idle: bool,
 }
 
+/// A change to the plan an open vault keeps for a wallet (`docs/WALLETS.md` §5): written by the
+/// vault owner, which holds the store and reads each record as untrusted.
+pub struct Plan(pub Box<PlanChange>);
+
+/// What a [`Plan`] asks the vault owner to do.
+pub enum PlanChange {
+    /// Save the plan into the vault that keeps it, else the current one.
+    Save(Box<PlanSave>),
+    /// Take the wallet's plan out of every open vault: the answers keep it in none.
+    Forget(Box<faraday_bip::policy::WalletPolicy>),
+    /// A change to the notes the plan keeps, from the wallet's chart.
+    Notes(Box<PlanNotes>),
+}
+
+/// A plan to save, in owned parts (the owner builds the record).
+pub struct PlanSave {
+    /// The wallet as the vault keeps it (its checksummed descriptor).
+    pub wallet_text: String,
+    pub policy: faraday_bip::policy::WalletPolicy,
+    /// Fingerprints of the keys made here with their backup pending.
+    pub held: Vec<faraday_bip::keys::Fingerprint>,
+    pub shape: faraday_plan::Shape,
+    /// The medium files move on, as the map names it.
+    pub medium: String,
+    pub answers: faraday_plan::Answers,
+    /// The places' names.
+    pub names: Vec<String>,
+    /// Notes to keep as the plan's, `None` where the record's own stay.
+    pub notes: Option<Vec<faraday_plan::Note>>,
+}
+
+/// A change of the chart to a wallet's notes.
+pub struct PlanNotes {
+    pub policy: faraday_bip::policy::WalletPolicy,
+    pub edit: NoteEdit,
+}
+
+/// What the chart changes in the notes.
+pub enum NoteEdit {
+    /// Things of the map checked on a date.
+    Check {
+        things: Vec<(faraday_plan::At, faraday_plan::What)>,
+        date: Text,
+    },
+    /// The holder's name of a key; empty takes it away.
+    Holder([u8; 4], Text),
+    /// The plan's vault's name; empty takes it away.
+    VaultName(usize, Text),
+}
+
 pub enum Change {
     Put(Put),
     Close(Close),
+    Plan(Plan),
 }
 
 /// Why a `Put` went nowhere: the vault owner's own, since `faraday_keys::Refusal` words what a key
@@ -104,9 +155,21 @@ pub enum Closed {
     Stopped,
 }
 
+/// Why a [`Plan`] was not written.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum PlanRefusal {
+    /// No vault is open to hold it, or the one that does is read-only.
+    NoVault,
+    /// A vault keeps the wallet's plan for the other key order: nothing is written over it.
+    OtherOrder,
+    /// The record does not fit: the one kept stays.
+    NoRoom,
+}
+
 pub enum Done {
     Put(Result<(), PutRefusal>),
     Close(Closed),
+    Plan(Result<(), PlanRefusal>),
 }
 
 pub enum Changed {
@@ -118,3 +181,4 @@ pub enum Changed {
 
 change!(Vaults, Put => Result<(), PutRefusal>, Err(PutRefusal::NoVault));
 change!(Vaults, Close => Closed, Closed::All);
+change!(Vaults, Plan => Result<(), PlanRefusal>, Err(PlanRefusal::NoVault));

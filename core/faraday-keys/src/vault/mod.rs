@@ -204,6 +204,17 @@ impl<'a> RecordView<'a> {
             .map(|f| f.bytes.as_slice())
     }
 
+    /// Every public field in order, as (number, bytes): what a caller rebuilds a record of a kind
+    /// that holds no secret from.
+    pub fn public_fields(&self) -> impl Iterator<Item = (u8, &'a [u8])> + use<'a> {
+        let kind = self.record.kind;
+        self.record
+            .fields
+            .iter()
+            .filter(move |f| !is_secret(kind, f.number))
+            .map(|f| (f.number, f.bytes.as_slice()))
+    }
+
     /// Whether the record has field `number`, secret or not.
     pub fn has(&self, number: u8) -> bool {
         self.record.field(number).is_some()

@@ -85,6 +85,9 @@ impl Feature for Wallets {
                 route::<faraday_spend_backup::SpendBackup>(&mut state.spend_backup, m, cx)
                     .lift(Msg::SpendBackup, spend_backup_out)
             }),
+            Msg::Notes(wallet, change) => notes(wallet, change, cx),
+            // A note that found no vault to hold it is lost as it was before the vault wrote it.
+            Msg::Noted(_) => Effects::none(),
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
         }
     }
@@ -252,13 +255,39 @@ impl Feature for Wallets {
             | Msg::BackupFlow(_)
             | Msg::BackupsList(_)
             | Msg::SpendBackup(_)
+            | Msg::Notes(..)
+            | Msg::Noted(_)
             | Msg::Press(_) => None,
         }
     }
 }
 
+/// The chart's change to a wallet's notes, asked of the vault owner, which writes it into each
+/// open vault that keeps the wallet's plan. Nothing where the wallet is gone.
+fn notes(
+    wallet: faraday_kernel::WalletId,
+    change: faraday_wallets::NoteChange,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    use faraday_kernel::vaults::{NoteEdit, Plan, PlanChange, PlanNotes};
+    use faraday_wallets::NoteChange as N;
+    let Some(w) = cx.view.session.wallet(wallet) else {
+        return Effects::none();
+    };
+    let edit = match change {
+        N::Check { things, date } => NoteEdit::Check { things, date },
+        N::Holder(fp, name) => NoteEdit::Holder(fp, name),
+        N::VaultName(v, name) => NoteEdit::VaultName(v, name),
+    };
+    let change = PlanChange::Notes(Box::new(PlanNotes {
+        policy: w.policy.clone(),
+        edit,
+    }));
+    Effects::none().change(Plan(Box::new(change)), false, |_, done| Msg::Noted(done))
+}
+
 /// What Wallets asks of the composite.
-fn wallets_out(out: faraday_wallets::Out) -> Route<Msg, Out> {
+pub(crate) fn wallets_out(out: faraday_wallets::Out) -> Route<Msg, Out> {
     use faraday_wallets::Out as W;
     match out {
         W::Open(page) => Route::Up(Out::Open(match page {
@@ -267,8 +296,7 @@ fn wallets_out(out: faraday_wallets::Out) -> Route<Msg, Out> {
         })),
         W::Scan(scan) => Route::Up(Out::Scan(scan)),
         W::Reveal(gate) => Route::Up(Out::Reveal(gate)),
-        // The vault's plan record has no writer yet: the change is dropped.
-        W::Notes(..) => Route::Drop,
+        W::Notes(wallet, change) => Route::To(Msg::Notes(wallet, change)),
         // A page whose child is not built has nothing to show: no way in opens it.
         W::CreateWallet if built::CREATE => Route::Up(Out::Open(Page::Create)),
         W::RestoreWallet if built::RESTORE => Route::Up(Out::Open(Page::Restore)),

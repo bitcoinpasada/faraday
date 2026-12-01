@@ -215,3 +215,13 @@ impl ShowFlow for BackUp {
         }
     }
 }
+
+impl crate::BackUp {
+    /// The noun the plan's map names the medium files move on by, as the vault keeps it.
+    pub(crate) fn medium_noun(&self, medium: faraday_port::values::Medium) -> &'static str {
+        match medium {
+            faraday_port::values::Medium::SdCard => EN.medium_card_or_stick,
+            _ => EN.medium_stick,
+        }
+    }
+}

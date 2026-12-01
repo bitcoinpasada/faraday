@@ -632,3 +632,25 @@ fn a_lock_keeps_the_lists_records_and_not_the_wallet_it_showed() {
     assert_eq!(after.backups_list.area().records().len(), 1);
     assert_eq!(after.backups_list.area().at(), 0);
 }
+
+/// Invariant: A change the chart makes to a wallet's notes reaches the vault owner as one change, rather than being dropped on the way up.
+/// Regression: The area dropped the chart's notes, so a holder's name or a checked date typed on the chart was lost at once and no vault ever kept it.
+/// Owner: app
+#[test]
+fn a_note_the_chart_makes_goes_to_the_vault_owner() {
+    use faraday_kernel::Route;
+    let view = TestView::device();
+    let held = spending();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    cx.view.mode.network = Network::Testnet;
+    let out = crate::update::wallets_out(faraday_wallets::Out::Notes(
+        WalletId::minted(0),
+        faraday_wallets::NoteChange::Holder([1, 2, 3, 4], Text::of("Alice")),
+    ));
+    let Route::To(msg) = out else {
+        panic!("the note is routed to the area")
+    };
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    assert_eq!(seen(Wallets::update(&mut state, msg, &cx)).changes.len(), 1);
+}

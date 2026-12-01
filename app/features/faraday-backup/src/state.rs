@@ -215,6 +215,10 @@ impl BackUp {
         *self.other_order
     }
 
+    pub(crate) fn set_other_order(&mut self, on: bool) {
+        self.other_order.set(on);
+    }
+
     pub(crate) fn wallet(&self) -> Option<WalletId> {
         *self.wallet
     }
@@ -377,7 +381,10 @@ impl BackUp {
         self.other_order
             .set(saved.as_ref().is_some_and(|k| k.other_order));
         let mut answers = match saved.and_then(|k| k.answers) {
-            Some(a) => a,
+            Some(mut a) => {
+                self.kef_dropped(&cx.view, &mut a);
+                a
+            }
             None => {
                 let mut answers = Answers::defaults(&self.shape);
                 // A key with a codex32 set places that set: one string per place
@@ -399,6 +406,23 @@ impl BackUp {
         self.answers.set(answers);
         self.rebuild(cx);
         true
+    }
+
+    /// A plan read back without the Krux code of a seed that is here and cannot have one (loaded
+    /// another way since); a seed not here keeps its code (`main`'s `kef_dropped`).
+    fn kef_dropped(&self, view: &View<'_>, answers: &mut Answers) {
+        let refused = |i: usize| {
+            self.fps
+                .get(i)
+                .and_then(|&fp| kept_key(view, fp))
+                .is_some_and(|k| !k.kef_offered())
+        };
+        for spot in answers.map.iter_mut().flatten() {
+            spot.holds.retain(|(w, _)| match w {
+                What::Written(c) if c.form == faraday_forms::Form::Krux => !refused(c.seed),
+                _ => true,
+            });
+        }
     }
 
     /// The shape and the seeds as the session's keys are now. False where the wallet is gone.

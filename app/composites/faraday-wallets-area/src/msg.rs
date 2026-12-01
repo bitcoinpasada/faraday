@@ -17,6 +17,11 @@ pub enum Msg {
     BackupFlow(faraday_backup_flow::Msg),
     BackupsList(faraday_backups_list::Msg),
     SpendBackup(faraday_spend_backup::Msg),
+    /// A change to the notes a wallet's plan keeps, from the chart, to be written by the vault
+    /// owner.
+    Notes(faraday_kernel::WalletId, faraday_wallets::NoteChange),
+    /// The vault owner's answer to it.
+    Noted(Result<(), faraday_kernel::vaults::PlanRefusal>),
     Press(Press),
 }
 

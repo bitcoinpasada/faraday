@@ -193,6 +193,8 @@ pub enum NotSaved {
     OtherOrder,
     /// The new record does not fit: the one it kept stays.
     NoRoom,
+    /// The vault keeps no plan of the wallet for a note to be added to.
+    NoPlan,
 }
 
 /// What a save did.
@@ -287,4 +289,87 @@ pub fn extras_of(
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// Costs a parse per plan record and a fit check. The chart's change to the notes of the plan
+/// open vault `id` keeps for `w`: the record is written again with the notes after it, nothing
+/// else of it touched. A plan for the other key order is not edited; the vault changed where it
+/// says `Written`.
+pub fn edit_notes(
+    store: &mut OpenVaults,
+    c: &Compute,
+    id: VaultId,
+    w: &WalletPolicy,
+    edit: &faraday_kernel::vaults::NoteEdit,
+) -> Result<Saved, NotSaved> {
+    use faraday_kernel::vaults::NoteEdit;
+    if store.facts(id).is_none() || store.is_locked(id) || store.read_only(id).is_some() {
+        return Err(NotSaved::Locked);
+    }
+    let all = kept(store, c, id);
+    let ours: Vec<usize> = all
+        .iter()
+        .filter(|(_, _, d)| d.is_of(w))
+        .map(|(i, _, _)| *i)
+        .collect();
+    let Some((_, base, d)) = all.iter().find(|(_, _, d)| d.is_of(w)) else {
+        return Err(NotSaved::NoPlan);
+    };
+    if !d.same_keys(w) {
+        return Err(NotSaved::OtherOrder);
+    }
+    let mut record = Record::new(kind::PLAN);
+    let mut notes: Vec<(Text, Option<Note>)> = Vec::new();
+    for (number, bytes) in base.public_fields() {
+        if number == field::PLAN_NOTE {
+            let line = Text::from_utf8_lossy(bytes);
+            let note = Note::from_text(&line, usize::MAX);
+            notes.push((line, note));
+        } else {
+            record.push(number, bytes);
+        }
+    }
+    let mut add: Vec<Note> = Vec::new();
+    match edit {
+        NoteEdit::Check { things, date } => {
+            for &(at, what) in things {
+                notes.retain(
+                    |(_, n)| !matches!(n, Some(Note::Checked(a, x, _)) if *a == at && *x == what),
+                );
+                add.push(Note::Checked(at, what, date.duplicate()));
+            }
+        }
+        NoteEdit::Holder(fp, name) => {
+            notes.retain(|(_, n)| !matches!(n, Some(Note::Holder(f, _)) if f == fp));
+            if !name.is_empty() {
+                add.push(Note::Holder(*fp, name.duplicate()));
+            }
+        }
+        NoteEdit::VaultName(v, name) => {
+            notes.retain(|(_, n)| !matches!(n, Some(Note::VaultName(u, _)) if u == v));
+            if !name.is_empty() {
+                add.push(Note::VaultName(*v, name.duplicate()));
+            }
+        }
+    }
+    for (line, _) in &notes {
+        record.push(field::PLAN_NOTE, line.as_bytes());
+    }
+    for n in &add {
+        record.push(field::PLAN_NOTE, n.to_text().as_bytes());
+    }
+    let same = ours
+        .iter()
+        .filter_map(|i| store.records(id).get(*i))
+        .any(|r| r.same_fields(&record));
+    if same {
+        return Ok(Saved::Kept);
+    }
+    let staged = Staged::Made(record);
+    if store.fit(c, id, &ours, &[&staged]) != Room::Fits {
+        return Err(NotSaved::NoRoom);
+    }
+    take(store, id, &ours);
+    store.insert(id, staged).ok_or(NotSaved::Locked)?;
+    Ok(Saved::Written)
 }

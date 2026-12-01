@@ -1017,3 +1017,101 @@ fn the_seals_outcome_is_matched_to_the_vault_under_the_name_it_wrote() {
     assert!(!written_as("a.kdbx", "a-.kdbx") && !written_as("a.kdbx", "a2.kdbx"));
     assert!(!written_as("a.kdbx", "ab.kdbx") && !written_as("a.kdbx", "a-2.txt"));
 }
+
+/// The testkit's 2 of 3 wallet and a plan shape over its keys.
+fn plan_wallet() -> (faraday_bip::policy::WalletPolicy, faraday_plan::Shape) {
+    use faraday_plan::{Seed, Shape};
+    let text = faraday_testkit::savings();
+    let bare = text.split('#').next().unwrap_or_default().to_string();
+    let policy =
+        faraday_bip::policy::WalletPolicy::parse_any(faraday_app_test::test_compute(), &bare)
+            .expect("a wallet");
+    let mut fps = Vec::new();
+    for f in policy.keys().iter().filter_map(|k| k.fingerprint()) {
+        if !fps.contains(&f) {
+            fps.push(f);
+        }
+    }
+    let shape = Shape {
+        m: 2,
+        paths: Vec::new(),
+        keys: fps.len(),
+        seeds: fps
+            .iter()
+            .map(|f| Seed {
+                name: faraday_keys::fp_text(*f),
+                here: true,
+                shares: false,
+                passphrase: false,
+            })
+            .collect(),
+        splits: true,
+        vaults: 0,
+        seed_alone_fails: true,
+        text_files: false,
+        silent: false,
+        said: false,
+    };
+    (policy, shape)
+}
+
+/// Invariant: a plan saved through the vault owner is written into the open vault that was current, the vault is counted changed, a note added by the chart lands in the same record, and forgetting takes the record out; each change is answered once.
+/// Regression: the owner answered a plan change as a Put and wrote nothing, so no vault ever kept a plan, and a note or a forget never reached the record.
+/// Owner: app
+#[test]
+fn a_plan_is_saved_noted_and_forgotten_in_the_open_vault() {
+    use faraday_kernel::vaults::{NoteEdit, Plan, PlanChange, PlanNotes, PlanSave};
+    use faraday_vault::records::kind;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open(&mut state, "a.kdbx");
+    let (policy, shape) = plan_wallet();
+    let answers = faraday_plan::Answers::defaults(&shape);
+    let give = |state: &mut State, n: u32, change: PlanChange| {
+        let fx = seen(Vaults::update(
+            state,
+            Msg::Given(
+                ChangeId { generation: 0, n },
+                AnyChange::Vaults(Change::Plan(Plan(Box::new(change)))),
+            ),
+            &cx,
+        ));
+        assert_eq!(fx.dones.len(), 1);
+        matches!(fx.dones[0].1, Done::Vaults(vaults::Done::Plan(Ok(()))))
+    };
+    let plans = |state: &State| state.open.store.records(id).of(kind::PLAN).count();
+    assert!(!state.open.changed(id));
+    assert!(give(
+        &mut state,
+        1,
+        PlanChange::Save(Box::new(PlanSave {
+            wallet_text: policy.to_descriptor_checksummed().to_string(),
+            policy: policy.clone(),
+            held: Vec::new(),
+            shape: shape.clone(),
+            medium: String::from("USB sticks"),
+            answers: answers.clone(),
+            names: Vec::new(),
+            notes: None,
+        }))
+    ));
+    assert_eq!(plans(&state), 1);
+    assert!(state.open.changed(id));
+    assert!(give(
+        &mut state,
+        2,
+        PlanChange::Notes(Box::new(PlanNotes {
+            policy: policy.clone(),
+            edit: NoteEdit::Holder([1, 2, 3, 4], Text::of("Alice")),
+        }))
+    ));
+    assert_eq!(plans(&state), 1);
+    let held_note = state.open.store.records(id).of(kind::PLAN).any(|(_, r)| {
+        r.public_all(faraday_vault::records::field::PLAN_NOTE)
+            .any(|n| n.starts_with(b"holder 01020304"))
+    });
+    assert!(held_note);
+    assert!(give(&mut state, 3, PlanChange::Forget(Box::new(policy))));
+    assert_eq!(plans(&state), 0);
+}

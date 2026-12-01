@@ -34,6 +34,8 @@ pub enum Own {
     Phrased { seed: usize },
     /// Seed XOR part `part` of seed `seed` was typed back right.
     PartChecked { seed: usize, part: usize },
+    /// The vault owner's answer to the plan Make the checklist put in the open vaults.
+    PlanSaved(Result<(), faraday_kernel::vaults::PlanRefusal>),
     /// A press on the board.
     Board(BoardPress),
     /// The wallet's flow is past its lock, or no longer: paper and files stay as made.
