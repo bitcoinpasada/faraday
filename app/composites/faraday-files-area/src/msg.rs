@@ -26,6 +26,12 @@ pub enum Msg {
     /// their size and SHA-256 and dropped, or why not in the words a screen shows. Withheld: an Inbox file can be a seed.
     #[withheld]
     Read(Ticket, FileId, Result<Bytes, Text>),
+    /// A file came in outside a stick visit (a scan, a file another feature made): the Inbox is
+    /// asked to hold it. Withheld: the file may be a seed.
+    #[withheld]
+    Arrive(Text, Bytes),
+    /// The session answered an arrival: why not, in words, when it did not take it.
+    Arrived(Result<(), Text>),
     /// The session answered a remove: why not, in words, when it did not.
     Removed(Result<(), Text>),
 }

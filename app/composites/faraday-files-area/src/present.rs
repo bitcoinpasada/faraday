@@ -14,7 +14,7 @@ impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Line {
         match self {
             Refusal::Gone => Line::Fixed(EN.wallet_no_such_file),
-            Refusal::NotRemoved(why) => Line::Filled(why.clone()),
+            Refusal::NotRemoved(why) | Refusal::NotKept(why) => Line::Filled(why.clone()),
         }
     }
 }

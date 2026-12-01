@@ -526,3 +526,27 @@ fn removing_a_file_no_stick_holds_asks_first() {
     let fx = press(&mut state, &view, FilesPress::DeleteHold);
     assert!(fx.changes.is_empty(), "no sheet, no ask");
 }
+
+/// Invariant: A file that comes in outside a stick visit is put in the Inbox by asking the session once under its name and bytes, and the session's refusal is said in its words.
+/// Regression: Nothing sent `PutInbox`, so a file a scan or another feature made never reached Files.
+/// Owner: app
+#[test]
+fn a_file_that_comes_in_is_put_in_the_inbox() {
+    let view = TestView::device();
+    let mut state = start(&view);
+    let bytes = faraday_port::bytes::Bytes::new(b"hello".to_vec());
+    let mut fx = send(
+        &mut state,
+        &view,
+        Msg::Arrive(faraday_text::Text::of("note.txt"), bytes),
+    );
+    assert_eq!(fx.changes.len(), 1);
+    let (any, _) = changed(fx.changes.remove(0));
+    let AnyChange::Session(session::Change::PutInbox(put)) = any else {
+        panic!("the Inbox was not asked");
+    };
+    assert_eq!(put.name.as_str(), "note.txt");
+    assert_eq!(put.bytes.expose().as_slice(), b"hello");
+    let fx = send(&mut state, &view, Msg::Arrived(Err(faraday_text::Text::of("no"))));
+    assert_eq!(fx.notes.len(), 1);
+}

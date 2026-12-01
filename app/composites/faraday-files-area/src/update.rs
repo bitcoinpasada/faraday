@@ -1,5 +1,5 @@
 use faraday_kernel::session::FileView;
-use faraday_kernel::shared::session::{ReadFile, RemoveFile, RenameFile};
+use faraday_kernel::shared::session::{PutInbox, ReadFile, RemoveFile, RenameFile};
 use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::{
     Carried, Ctx, Effects, Feature, FileId, Notice, Public, Ticket, Underway, View,
@@ -22,6 +22,8 @@ pub enum Refusal {
     Gone,
     /// The session did not remove the file, and why in words.
     NotRemoved(Text),
+    /// The session did not keep a file that came in, and why in words.
+    NotKept(Text),
 }
 
 /// The file `id` of the Inbox or the Outbox, whichever holds it.
@@ -72,7 +74,16 @@ impl Feature for Files {
             Msg::Key(key) => typed(state, key, cx),
             Msg::Renamed(ticket, answer) => renamed(state, ticket, answer),
             Msg::Read(ticket, id, answer) => read(state, ticket, id, answer, cx),
-            Msg::Removed(Ok(())) => Effects::none(),
+            Msg::Arrive(name, bytes) => {
+                Effects::none().change(PutInbox { name, bytes }, 0u8, |_, done| {
+                    Msg::Arrived(
+                        done.map(|_| ())
+                            .map_err(|r| r.file_text().unwrap_or_else(rename::no_such_file)),
+                    )
+                })
+            }
+            Msg::Arrived(Ok(())) | Msg::Removed(Ok(())) => Effects::none(),
+            Msg::Arrived(Err(why)) => Effects::none().note(Refusal::NotKept(why)),
             Msg::Removed(Err(why)) => Effects::none().note(Refusal::NotRemoved(why)),
         }
     }
@@ -136,6 +147,8 @@ impl Feature for Files {
             | Msg::Key(_)
             | Msg::Renamed(..)
             | Msg::Read(..)
+            | Msg::Arrive(..)
+            | Msg::Arrived(_)
             | Msg::Removed(_) => None,
         }
     }
