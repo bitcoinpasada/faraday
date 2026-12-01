@@ -16,7 +16,7 @@ use faraday_strings::{EN, fill};
 
 use crate::backing::Backing;
 use crate::kind::PublicFile;
-use crate::pictures::{Codes, Picture, pictures};
+use crate::pictures::{Codes, Picture, fits_one_code, pictures};
 
 /// The stem a wallet's public files are named by: its name in lower case, with anything but
 /// letters and digits as a hyphen.
@@ -120,6 +120,18 @@ impl Inputs {
     }
 }
 
+impl Made {
+    /// Every file name the making writes: the files', then each picture's.
+    #[must_use]
+    pub fn names(&self) -> Vec<String> {
+        let mut names: Vec<String> = self.files.iter().map(|(n, _)| n.clone()).collect();
+        for p in &self.pictures {
+            names.extend(p.codes.names());
+        }
+        names
+    }
+}
+
 /// Files made, with what the making said.
 #[derive(Debug, Default)]
 pub struct Made {
@@ -132,28 +144,37 @@ pub struct Made {
     pub toast: Option<String>,
 }
 
-/// Costs what [`files`] costs, and for the multisig config (2) or the split sheets (4) what
-/// `restore::checked_config` or `sheets_rebuild` cost per set tried. The files kind `what` makes
-/// with their bytes; the config or the sheets only where they rebuild the wallet, and otherwise
-/// none, which the toast says.
+/// Costs what [`files`] costs. The files kind `what` makes with their bytes.
 pub fn made(c: &Compute, inp: &Inputs, backing: &dyn Backing, what: PublicFile) -> Made {
-    let refused = match what {
+    files(c, inp, backing, what, true)
+}
+
+/// Costs `restore::checked_config` or `sheets_rebuild` per set tried, for the multisig config (2)
+/// or the split sheets (4). The toast that refuses `what`: the config or the shares only where
+/// they rebuild the wallet. Every way to make files goes through here ([`files`]).
+fn refusal(
+    c: &Compute,
+    inp: &Inputs,
+    backing: &dyn Backing,
+    what: PublicFile,
+) -> Option<&'static str> {
+    match what {
         PublicFile::MultisigConfig
             if backing.has_multisig_config()
                 && backing.checked_config(c, inp.network).is_none() =>
         {
             Some(EN.backup_config_rebuilds_another)
         }
-        PublicFile::SplitShares if backing.splits() => {
-            let (m, n) = inp.quorum;
-            let plan = backing.split_plan(n, m, inp.omit.unwrap_or(m.saturating_sub(1)));
-            (!backing.sheets_rebuild(c, inp.network, &plan))
+        PublicFile::SplitShares => {
+            let plan = split_plan_of(inp, backing);
+            // The check runs whenever the plan yields a share, not only where `splits` says so.
+            let any = backing.splits() || plan.iter().any(|row| backing.split_share(row).is_some());
+            (any && !backing.sheets_rebuild(c, inp.network, &plan))
                 .then_some(EN.backup_sheets_rebuild_another)
         }
         PublicFile::Descriptor
         | PublicFile::MultisigConfig
         | PublicFile::BackupSheet
-        | PublicFile::SplitShares
         | PublicFile::WalletJson
         | PublicFile::Bsms
         | PublicFile::CoreImport
@@ -165,14 +186,13 @@ pub fn made(c: &Compute, inp: &Inputs, backing: &dyn Backing, what: PublicFile) 
         | PublicFile::Wasabi
         | PublicFile::SpecterDiyQr
         | PublicFile::SpDescriptor => None,
-    };
-    if let Some(why) = refused {
-        return Made {
-            toast: Some(why.to_string()),
-            ..Made::default()
-        };
     }
-    files(c, inp, backing, what, true)
+}
+
+/// The plan of the shares as the backup under way set it.
+fn split_plan_of(inp: &Inputs, backing: &dyn Backing) -> Vec<Vec<usize>> {
+    let (m, n) = inp.quorum;
+    backing.split_plan(n, m, inp.omit.unwrap_or(m.saturating_sub(1)))
 }
 
 /// Costs an address derivation, or `checked_config`. A wallet's public text file `what` (the
@@ -216,9 +236,12 @@ pub fn file_text(
     }
 }
 
-/// Costs what the files cost: [`file_text`], `faraday_paper::pdf::sheet`. A wallet's public files
-/// `what`, their PDFs made only when `bytes`, else named with no bytes; the pictures are named in
-/// [`Made::pictures`], not drawn. A PDF that cannot be made is named in the toast.
+/// Costs what the files cost: [`file_text`], `faraday_paper::pdf::sheet`, and for the multisig
+/// config or the split sheets what the refusal costs ([`refusal`]: they are made only where they
+/// rebuild the wallet, and otherwise none, which the toast says). A wallet's public files `what`,
+/// their PDFs made only when `bytes`; the pictures are in [`Made::pictures`] to draw when `bytes`,
+/// else their file names are in [`Made::files`] with no bytes, so the names are the same either way
+/// ([`Made::names`]). A PDF that cannot be made is named in the toast.
 pub fn files(
     c: &Compute,
     inp: &Inputs,
@@ -226,6 +249,12 @@ pub fn files(
     what: PublicFile,
     bytes: bool,
 ) -> Made {
+    if let Some(why) = refusal(c, inp, backing, what) {
+        return Made {
+            toast: Some(why.to_string()),
+            ..Made::default()
+        };
+    }
     let mut out = Made::default();
     if inp.blank {
         return out;
@@ -273,8 +302,8 @@ pub fn files(
             }
         }
         PublicFile::SplitShares => {
-            let (m, n) = inp.quorum;
-            let plan = backing.split_plan(n, m, inp.omit.unwrap_or(m.saturating_sub(1)));
+            let n = inp.quorum.1;
+            let plan = split_plan_of(inp, backing);
             for (i, row) in plan.iter().enumerate() {
                 if let Some(share) = backing.split_share(row) {
                     // The sheet to print beside each file.
@@ -328,6 +357,13 @@ pub fn files(
             }
         }
         PublicFile::SpDescriptor => {}
+    }
+    if !bytes {
+        // Names only: each picture's files are named with no bytes, as the removal looks for them.
+        for p in std::mem::take(&mut out.pictures) {
+            out.files
+                .extend(p.codes.names().into_iter().map(|n| (n, Vec::new())));
+        }
     }
     out
 }
@@ -413,13 +449,17 @@ pub fn parts_made(c: &Compute, inp: &Inputs, backing: &dyn Backing, parts: Vec<P
                         name,
                         lines,
                     }) => {
-                        shown
-                            .pictures
-                            .extend(file_text(c, inp, backing, what).map(|t| Picture {
-                                title,
-                                lines,
-                                codes: Codes::Whole { name, text: t },
-                            }));
+                        // One static code or none: past version 25 at medium, the text file is
+                        // written in its place.
+                        shown.pictures.extend(
+                            file_text(c, inp, backing, what)
+                                .filter(|t| fits_one_code(t))
+                                .map(|t| Picture {
+                                    title,
+                                    lines,
+                                    codes: Codes::Whole { name, text: t },
+                                }),
+                        );
                     }
                     None => {}
                 }

@@ -4,6 +4,7 @@
 //! writes the code (the drawing is not this crate's), so no code is made here and nothing costs.
 
 use faraday_bip::keys::Fingerprint;
+use faraday_codec::qr::{Ecc, byte_capacity};
 use faraday_strings::{EN, fill};
 
 use crate::backing::Backing;
@@ -25,6 +26,45 @@ pub enum Codes {
     Parts(Vec<(String, String)>),
     /// One code of `text`, the file named `name`.
     Whole { name: String, text: String },
+}
+
+impl Codes {
+    /// The file names of the pictures these codes make, as `main`'s `picture_names`: `{stem}.png`
+    /// for text that fits one static code (version 25, medium), else `{stem}{joiner}{j}-of-{k}.png`
+    /// for each of the `k` BBQr parts, and none when the text cannot be sent as parts. Costs the
+    /// splitting of the text into parts when it needs more than one code.
+    #[must_use]
+    pub fn names(&self) -> Vec<String> {
+        match self {
+            Self::Text { stem, joiner, text } => {
+                if fits_one_code(text) {
+                    return vec![format!("{stem}.png")];
+                }
+                let Some(parts) = faraday_qr::bbqr::encode('U', text.as_bytes(), PARTS_AT) else {
+                    return Vec::new();
+                };
+                let k = parts.len();
+                if k == 1 {
+                    return vec![format!("{stem}.png")];
+                }
+                (1..=k)
+                    .map(|j| format!("{stem}{joiner}{j}-of-{k}.png"))
+                    .collect()
+            }
+            Self::Parts(parts) => parts.iter().map(|(name, _)| name.clone()).collect(),
+            Self::Whole { name, .. } => vec![name.clone()],
+        }
+    }
+}
+
+/// The part size of BBQr pictures (`main`'s `QR_PARTS[1]`).
+const PARTS_AT: usize = faraday_qr::send::PARTS[1];
+
+/// Whether `text` is one static code: version 25 at medium error correction, the bound a
+/// descriptor on screen has.
+#[must_use]
+pub fn fits_one_code(text: &str) -> bool {
+    text.len() <= byte_capacity(25, Ecc::Medium)
 }
 
 /// One picture to write: what its codes hold and the title and lines under them.
@@ -83,6 +123,15 @@ pub(crate) fn specter_diy_parts(stem: &str, text: &str) -> Vec<(String, String)>
         .collect()
 }
 
+/// The pictures that have a file name: one whose text cannot be sent as parts is none, as `main`'s
+/// `labelled_parts` zips the codes with no names.
+fn keep_named(pictures: Vec<Picture>) -> Vec<Picture> {
+    pictures
+        .into_iter()
+        .filter(|p| !p.codes.names().is_empty())
+        .collect()
+}
+
 /// The labelled pictures among a wallet's public files `what`: for 8, the descriptor's code, in
 /// parts past one code; for 4, each split share's code, one beside each share's sheet and text;
 /// for 14, Specter DIY's `addwallet` in its numbered parts. None for any other file, for a wallet
@@ -122,7 +171,7 @@ pub fn pictures(inp: &Inputs, backing: &dyn Backing, what: PublicFile) -> Vec<Pi
                 lines.push(fill(EN.public_pictures_descriptor, &[sum]));
             }
             lines.push(EN.public_pictures_public_watch.to_string());
-            vec![Picture {
+            keep_named(vec![Picture {
                 title: inp.name().to_string(),
                 lines,
                 codes: Codes::Text {
@@ -130,7 +179,7 @@ pub fn pictures(inp: &Inputs, backing: &dyn Backing, what: PublicFile) -> Vec<Pi
                     joiner: "-",
                     text,
                 },
-            }]
+            }])
         }
         PublicFile::SplitShares => {
             let (m, n) = inp.quorum();
@@ -172,7 +221,7 @@ pub fn pictures(inp: &Inputs, backing: &dyn Backing, what: PublicFile) -> Vec<Pi
                     },
                 });
             }
-            out
+            keep_named(out)
         }
         // Specter DIY's `addwallet` command, in Specter's numbered parts, which Specter DIY
         // scans, past one code.
