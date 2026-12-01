@@ -93,3 +93,13 @@ impl Account {
 pub fn coin(network: Network) -> u32 {
     u32::from(network != Network::Mainnet)
 }
+
+/// The medium's noun in the stick refusal's line: "stick", or "card or stick" with an SD card.
+pub(crate) fn stick_noun(card: bool) -> &'static str {
+    let s = &faraday_strings::EN;
+    if card {
+        s.medium_card_or_stick_inline
+    } else {
+        s.medium_stick_inline
+    }
+}

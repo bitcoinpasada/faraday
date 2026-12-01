@@ -30,11 +30,7 @@ pub enum Refusal {
 /// What the key store is told when a stick is in the way: the medium's noun in its line, as
 /// `main` told it (the Stick refusal's own line picks the same noun).
 fn stick_noun(view: &View<'_>) -> Option<&'static str> {
-    stick_in_the_way(view).then_some(if view.facts.medium == Medium::SdCard {
-        faraday_strings::EN.medium_card_or_stick_inline
-    } else {
-        faraday_strings::EN.medium_stick_inline
-    })
+    stick_in_the_way(view).then(|| crate::account::stick_noun(view.facts.medium == Medium::SdCard))
 }
 
 /// A stick is in the way of keys: one is listed, or the kernel shows storage attached.

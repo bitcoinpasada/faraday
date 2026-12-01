@@ -22,12 +22,10 @@ impl Worded for Refusal {
             Refusal::SelfTest => Line::Fixed(_show.strings().vault_load_after_selftest),
             Refusal::Stick(card) => {
                 let s = _show.strings();
-                let noun = if *card {
-                    s.medium_card_or_stick_inline
-                } else {
-                    s.medium_stick_inline
-                };
-                Line::Filled(faraday_text::Text::fill(s.stick_keys_keys_load, &[noun]))
+                Line::Filled(faraday_text::Text::fill(
+                    s.stick_keys_keys_load,
+                    &[crate::account::stick_noun(*card)],
+                ))
             }
         }
     }
