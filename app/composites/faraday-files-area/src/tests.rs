@@ -1147,8 +1147,34 @@ fn stick_id(id: &str) -> faraday_port::storage::StickId {
     faraday_port::storage::StickId(faraday_text::Text::of(id))
 }
 
-fn delete_files(id: &str) -> Msg {
-    Msg::Press(Press::Files(FilesPress::DeleteFiles(stick_id(id))))
+/// Delete files pressed on the stick visit's card, and what the visit tells carried on.
+fn open_delete(state: &mut State, view: &TestView) -> Fx {
+    let mut fx = send(
+        state,
+        view,
+        Msg::Press(Press::StickVisit(faraday_stick_visit::Press::DeleteFiles)),
+    );
+    let thens = std::mem::take(&mut fx.thens);
+    for then in thens {
+        let more = send(state, view, then);
+        fx.asks.extend(more.asks);
+        fx.notes.extend(more.notes);
+    }
+    fx
+}
+
+/// The presses the stick visit's page draws.
+fn visit_presses(state: &State, view: &TestView) -> Vec<faraday_stick_visit::Press> {
+    use faraday_present::{Page as _, Present as _};
+    view.showing(|v, s| {
+        let model = faraday_stick_visit::StickVisit::present(&state.stick_visit, v, s);
+        hits_of((480, 2000), |ui| {
+            faraday_stick_visit::StickVisit::draw(&model, ui)
+        })
+        .into_iter()
+        .map(|h| h.press)
+        .collect()
+    })
 }
 
 fn sheet_press(p: faraday_zeroing::Press) -> Msg {
@@ -1169,28 +1195,96 @@ fn import_ticks(state: &State, view: &TestView) -> usize {
     })
 }
 
-/// Invariant: Delete files is drawn on the Files page for the stick the visit shows and nowhere for another stick; pressing it asks that stick for its space and draws the Delete sheet, whose file rows and whole-partition choice are pressed as drawn; a press for a stick that is not the one shown is refused and asks nothing.
-/// Regression: The composite sent no `Msg::Open`, so no Delete files existed on the Files page, and a stale press could open the sheet on a stick that was not shown.
+/// Invariant: Delete files is drawn on the stick visit's card for a usable stick; pressing it asks the stick the visit shows (the first of two) for its space and draws the Delete sheet; with a key held the card draws no Delete files and the press is refused and asks nothing.
+/// Regression: The composite sent no `Msg::Open`, and the press was once offered on a stick the visit calls unusable, or opened the sheet on a stick that was not shown.
 /// Owner: app
 #[test]
-fn delete_files_is_drawn_for_the_stick_shown_and_opens_its_sheet() {
-    let view = TestView::device().with_sticks(vec![a_stick("a", false, &[("n.txt", 3)])]);
+fn delete_files_is_drawn_on_the_visit_for_a_usable_stick_and_opens_the_shown_one() {
+    use faraday_port::Ask;
+    use faraday_port::storage::StorageAsk;
+    let view = TestView::device().with_sticks(vec![
+        a_stick("a", false, &[("n.txt", 3)]),
+        a_stick("b", false, &[("m.txt", 3)]),
+    ]);
     let mut state = start(&view);
     sticks_changed(&mut state, &view);
-    let drawn = page_presses(&state, &view);
-    assert!(drawn.contains(&Press::Files(FilesPress::DeleteFiles(stick_id("a")))));
-    assert!(!drawn.contains(&Press::Files(FilesPress::DeleteFiles(stick_id("b")))));
+    let del = faraday_stick_visit::Press::DeleteFiles;
+    assert!(visit_presses(&state, &view).contains(&del));
     assert!(sheet_presses(&state, &view).is_empty());
 
-    let other = send(&mut state, &view, delete_files("b"));
-    assert!(refused(&other) && other.asks.is_empty());
-
-    let fx = send(&mut state, &view, delete_files("a"));
+    let mut fx = open_delete(&mut state, &view);
     assert!(!refused(&fx));
     assert_eq!(fx.asks.len(), 1);
+    let (request, _) = faraday_app_test::asked(fx.asks.remove(0));
+    assert!(matches!(
+        request,
+        Ask::Storage(StorageAsk::Space { stick, .. }) if stick == stick_id("a")
+    ));
     let sheet = sheet_presses(&state, &view);
     assert!(sheet.contains(&Press::Zeroing(faraday_zeroing::Press::Pick(0))));
     assert!(sheet.contains(&Press::Zeroing(faraday_zeroing::Press::Whole)));
+
+    let held = TestView::device()
+        .with_sticks(vec![a_stick("a", false, &[("n.txt", 3)])])
+        .with_holds(faraday_kernel::Holds {
+            kept: true,
+            ..faraday_kernel::Holds::NONE
+        });
+    let mut state = start(&held);
+    sticks_changed(&mut state, &held);
+    assert!(!visit_presses(&state, &held).contains(&del));
+    let fx = open_delete(&mut state, &held);
+    assert!(refused(&fx) && fx.asks.is_empty());
+}
+
+/// Invariant: a failed delete, a file removed by name with its bytes left, and a zeroing that stops partway each reach the person as a note.
+/// Regression: The composite dropped zeroing's log lines, so a failed delete looked like a good one and a stopped zeroing looked finished.
+/// Owner: app
+#[test]
+fn what_zeroing_says_reaches_the_person() {
+    use faraday_port::storage::{StorageAnswer, Wiped};
+    use faraday_port::{Answer, Failure};
+    let view = TestView::device().with_sticks(vec![a_stick("a", false, &[("n.txt", 3)])]);
+    for answer in [
+        StorageAnswer::Wiped(Err(Failure::Gone)),
+        StorageAnswer::Wiped(Ok(Wiped::NameOnly)),
+    ] {
+        let mut state = start(&view);
+        sticks_changed(&mut state, &view);
+        let _ = open_delete(&mut state, &view);
+        let _ = send(
+            &mut state,
+            &view,
+            sheet_press(faraday_zeroing::Press::Pick(0)),
+        );
+        let mut fx = send(&mut state, &view, sheet_press(faraday_zeroing::Press::Go));
+        let (_, reply) = faraday_app_test::asked(fx.asks.remove(0));
+        let said = reply(Answer::Storage(answer)).0;
+        let fx = send(&mut state, &view, said);
+        let mut noted = false;
+        for then in fx.thens {
+            noted |= refused(&send(&mut state, &view, then));
+        }
+        assert!(noted);
+    }
+
+    // Zeroing under way, its stick pulled: the stop is told.
+    let gone = TestView::device().with_sticks(vec![]);
+    let mut state = start(&view);
+    sticks_changed(&mut state, &view);
+    let _ = open_delete(&mut state, &view);
+    let _ = send(&mut state, &view, sheet_press(faraday_zeroing::Press::Free));
+    let _ = send(&mut state, &view, sheet_press(faraday_zeroing::Press::Held));
+    let fx = seen(Files::notice(
+        &mut state,
+        &Notice::Facts(faraday_kernel::FactsChanged::Sticks),
+        &gone.ctx(),
+    ));
+    let mut noted = false;
+    for then in fx.thens {
+        noted |= refused(&send(&mut state, &gone, then));
+    }
+    assert!(noted);
 }
 
 /// Invariant: a vault among the files chosen is a hold, not a tap: the sheet's tapped button is refused with a note and asks the stick nothing.
@@ -1201,7 +1295,7 @@ fn a_tap_on_a_vault_chosen_to_delete_is_refused_by_the_composite() {
     let view = TestView::device().with_sticks(vec![a_stick("a", false, &[("w.kdbx", 3)])]);
     let mut state = start(&view);
     sticks_changed(&mut state, &view);
-    let _ = send(&mut state, &view, delete_files("a"));
+    let _ = open_delete(&mut state, &view);
     let _ = send(
         &mut state,
         &view,
@@ -1256,7 +1350,7 @@ fn what_the_boot_import_still_reads_is_not_deleted_or_zeroed() {
     }
 
     // The sheet opened with nothing chosen: zeroing the stick is refused too.
-    let _ = send(&mut state, &view, delete_files("boot"));
+    let _ = open_delete(&mut state, &view);
     let _ = send(
         &mut state,
         &view,
@@ -1285,7 +1379,7 @@ fn a_deleted_file_leaves_the_boot_imports_list() {
     use faraday_port::{Answer, Ask};
     let (mut state, view) = boot_listed(&[("a.txt", 3), ("b.txt", 3)]);
     assert_eq!(import_ticks(&state, &view), 2);
-    let _ = send(&mut state, &view, delete_files("boot"));
+    let _ = open_delete(&mut state, &view);
     let _ = send(
         &mut state,
         &view,
@@ -1316,12 +1410,12 @@ fn a_sheet_and_zeroing_end_when_the_page_is_left_or_the_stick_is_pulled() {
 
     let mut state = start(&view);
     sticks_changed(&mut state, &view);
-    let _ = send(&mut state, &view, delete_files("a"));
+    let _ = open_delete(&mut state, &view);
     assert!(!sheet_presses(&state, &view).is_empty());
     let _ = seen(Files::notice(&mut state, &Notice::Left, &view.ctx()));
     assert!(sheet_presses(&state, &view).is_empty());
 
-    let _ = send(&mut state, &view, delete_files("a"));
+    let _ = open_delete(&mut state, &view);
     let _ = send(
         &mut state,
         &view,

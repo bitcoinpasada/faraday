@@ -35,6 +35,8 @@ pub enum Refusal {
     ImportListing,
     /// The boot import's own refusal.
     BootImport(<faraday_boot_import::BootImport as Feature>::Refusal),
+    /// What zeroing said, as a line for the person.
+    Said(crate::told::Told, bool),
     /// Delete files or zeroing's own refusal: a file the boot import still reads, or a hold that
     /// a tap does not give.
     Zeroing(<Zeroing as Feature>::Refusal),
@@ -62,6 +64,10 @@ fn boot_out(out: faraday_boot_import::Out) -> Route<Msg, Out> {
 fn visit_out(out: faraday_stick_visit::Out) -> Route<Msg, Out> {
     use faraday_stick_visit::Out as V;
     match out {
+        V::DeleteFiles(stick) => Route::To(Msg::Zeroing(faraday_zeroing::Msg::Open {
+            stick,
+            chosen: Vec::new(),
+        })),
         V::Scan(_) | V::Show | V::LockFirst | V::Pulled | V::Lock => Route::Drop,
     }
 }
@@ -75,7 +81,8 @@ fn zeroing_out(out: faraday_zeroing::Out) -> Route<Msg, Out> {
         Z::Deleted { stick, name, .. } => Route::To(Msg::BootImport(
             faraday_boot_import::Msg::Dropped(stick, name),
         )),
-        Z::Emptied { .. } | Z::Log(..) => Route::Drop,
+        Z::Log(said, ok) => Route::To(Msg::ZeroingSaid((&said).into(), ok)),
+        Z::Emptied { .. } => Route::Drop,
     }
 }
 
@@ -151,6 +158,7 @@ impl Feature for Files {
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
+            Msg::ZeroingSaid(said, ok) => Effects::none().note(Refusal::Said(said, ok)),
             Msg::Zeroing(m) => {
                 route::<Zeroing>(&mut state.zeroing, m, cx).lift(Msg::Zeroing, zeroing_out)
             }
@@ -272,14 +280,6 @@ impl Feature for Files {
                         .then_some(Refusal::KeyPending),
                     _ => Some(Refusal::Gone),
                 },
-                // Only the stick the visit shows has Delete files.
-                FilesPress::DeleteFiles(stick) => (view
-                    .facts
-                    .sticks
-                    .listed
-                    .get(state.stick_visit.shown())
-                    .is_none_or(|s| s.id != *stick))
-                .then_some(Refusal::Gone),
                 FilesPress::Close | FilesPress::Field | FilesPress::RenameGo => None,
             },
             Msg::Press(crate::Press::StickVisit(p)) => {
@@ -301,7 +301,8 @@ impl Feature for Files {
                     .map(Refusal::Zeroing)
             }
             Msg::Zeroing(m) => Zeroing::refuses(&state.zeroing, m, view).map(Refusal::Zeroing),
-            Msg::Key(_)
+            Msg::ZeroingSaid(..)
+            | Msg::Key(_)
             | Msg::Renamed(..)
             | Msg::Read(..)
             | Msg::Arrive(..)
@@ -313,15 +314,6 @@ impl Feature for Files {
 
 /// A press on the Files page.
 fn file(state: &mut State, press: FilesPress, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    if let FilesPress::DeleteFiles(stick) = &press {
-        state.menus.close();
-        let stick = stick.clone();
-        let open = faraday_zeroing::Msg::Open {
-            stick,
-            chosen: Vec::new(),
-        };
-        return route::<Zeroing>(&mut state.zeroing, open, cx).lift(Msg::Zeroing, zeroing_out);
-    }
     let menus = &mut state.menus;
     match press {
         FilesPress::Menu(id) => {
@@ -381,8 +373,6 @@ fn file(state: &mut State, press: FilesPress, cx: &Ctx<'_>) -> Effects<Msg, Out>
             menus.close();
             return Effects::none().out(Out::Open(offer));
         }
-        // Taken above, before the menus are borrowed.
-        FilesPress::DeleteFiles(_) => {}
     }
     Effects::none()
 }

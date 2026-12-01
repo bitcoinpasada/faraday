@@ -20,6 +20,7 @@ impl Worded for Refusal {
             Refusal::ImportListing => Line::Fixed(EN.stick_visit_import_listing),
             Refusal::BootImport(r) => r.words(show),
             Refusal::Zeroing(r) => r.words(show),
+            Refusal::Said(said, _) => said.said().words(show),
         }
     }
 }
@@ -125,20 +126,6 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, _show: &Show<'s>)
                         warn: false,
                         tags: Vec::new(),
                         offered: Offered::No,
-                    }]),
-                });
-            }
-            // Delete files, of the stick the visit shows.
-            if let Some(stick) = view.facts.sticks.listed.get(state.stick_visit.shown()) {
-                sections.push(Section {
-                    label: None,
-                    body: Section_::Tiles(vec![Face {
-                        mark: Mark::Beside(Icon::File.into()),
-                        name: Shown::plain(EN.visit_delete_files),
-                        line: Shown::made(stick.label.clone()),
-                        warn: false,
-                        tags: Vec::new(),
-                        offered: gate(state, view, FilesPress::DeleteFiles(stick.id.clone())),
                     }]),
                 });
             }

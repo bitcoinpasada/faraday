@@ -395,6 +395,14 @@ fn stick_column(
         Press::Copy,
         false,
     ));
+    buttons.push(control(
+        state,
+        view,
+        Shown::plain(s.visit_delete_files),
+        Style::Text,
+        Press::DeleteFiles,
+        true,
+    ));
     blocks.push(Block::Buttons(buttons));
     Content(blocks)
 }

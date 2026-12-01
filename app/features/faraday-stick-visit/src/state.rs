@@ -281,12 +281,6 @@ pub struct State {
 }
 
 impl State {
-    /// The place, in the sticks listed, of the stick the visit shows.
-    #[must_use]
-    pub fn shown(&self) -> usize {
-        self.shown
-    }
-
     pub(crate) fn new(write_waiting: Option<WriteWait>) -> State {
         let lock_to_write = None;
         State {

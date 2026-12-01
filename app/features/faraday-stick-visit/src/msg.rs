@@ -1,7 +1,7 @@
 use faraday_kernel::{FileId, Message, Public, ScanFor};
 use faraday_port::Failure;
 use faraday_port::bytes::Bytes;
-use faraday_port::storage::{Codes, Sha256};
+use faraday_port::storage::{Codes, Sha256, StickId};
 use faraday_present::Pressed;
 use faraday_text::Text;
 
@@ -103,6 +103,8 @@ pub enum Out {
     Pulled,
     /// Lock: the Lock card's and the Write out sheet's button. The parent asks the lock.
     Lock,
+    /// Delete files: the Delete sheet opens on this stick, nothing ticked.
+    DeleteFiles(StickId),
 }
 
 /// What a press on this feature's page sends.
@@ -140,4 +142,6 @@ pub enum Press {
     InAll,
     /// Lock, from the Lock card or the Write out sheet.
     Lock,
+    /// **Delete files** of the stick shown, drawn on its card while it is usable.
+    DeleteFiles,
 }
