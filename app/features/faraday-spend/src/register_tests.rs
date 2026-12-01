@@ -61,7 +61,10 @@ fn changes(fx: FlowFx<Spend>) -> Vec<(AnyChange, faraday_kernel::ChangeReply<cra
 }
 
 fn press(s: &mut Spend, tv: &TestView, p: Press) -> FlowFx<Spend> {
-    assert!(drawn(s, tv).contains(&p), "a press the screen does not draw");
+    assert!(
+        drawn(s, tv).contains(&p),
+        "a press the screen does not draw"
+    );
     s.own(Own::Press(p), &tv.ctx())
 }
 
@@ -74,7 +77,16 @@ fn the_register_sheet_draws_each_cosigners_key_and_its_mark() {
     let mut s = offered(&tv, "savings-unsigned.psbt");
     assert!(drawn(&s, &tv).contains(&Press::RegisterOpen));
     let _ = press(&mut s, &tv, Press::RegisterOpen);
-    let rows = s.open().expect("opened").work.register.as_ref().expect("sheet").rows.clone().expect("rows");
+    let rows = s
+        .open()
+        .expect("opened")
+        .work
+        .register
+        .as_ref()
+        .expect("sheet")
+        .rows
+        .clone()
+        .expect("rows");
     let marks: Vec<Mark> = rows.keys.iter().map(|k| k.mark).collect();
     assert_eq!(marks, [Mark::Unchecked, Mark::Unchecked, Mark::Yours]);
     assert!(!rows.checksum.is_empty());
@@ -118,7 +130,10 @@ fn the_hold_registers_and_confirms_the_wallet_at_once() {
     let AnyChange::Session(Change::AddWallet(add)) = any else {
         panic!("a wallet to add expected");
     };
-    assert_eq!(add.name.as_ref().map(|n| n.as_str()), Some("Savings Unsigned"));
+    assert_eq!(
+        add.name.as_ref().map(|n| n.as_str()),
+        Some("Savings Unsigned")
+    );
     assert!(matches!(&add.source, WalletSource::Named(n) if n.as_str() == "savings-unsigned.psbt"));
     // The session wants the wallet confirmed: the hold was that confirmation.
     let confirm = Confirm {
@@ -157,10 +172,12 @@ fn a_registered_wallet_says_how_many_keys_are_not_checked() {
         unchecked,
         ticks: vec![false, true, false],
     };
-    let words = |s: &Said| faraday_app_test::with_show(|show| match s.words(show) {
-        faraday_kernel::Line::Fixed(t) => t.to_string(),
-        faraday_kernel::Line::Filled(t) => t.to_string(),
-    });
+    let words = |s: &Said| {
+        faraday_app_test::with_show(|show| match s.words(show) {
+            faraday_kernel::Line::Fixed(t) => t.to_string(),
+            faraday_kernel::Line::Filled(t) => t.to_string(),
+        })
+    };
     assert_eq!(words(&said(0)), "Savings registered");
     assert_eq!(words(&said(1)), "Savings registered · 1 key not checked");
     assert_eq!(words(&said(2)), "Savings registered · 2 keys not checked");

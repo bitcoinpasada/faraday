@@ -30,11 +30,11 @@ mod words;
 mod work;
 
 #[cfg(test)]
-mod tests;
+mod register_tests;
 #[cfg(test)]
 mod rule_tests;
 #[cfg(test)]
-mod register_tests;
+mod tests;
 
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;

@@ -61,7 +61,6 @@ impl Worded for Said {
     }
 }
 
-
 /// Whole bitcoin of a count of satoshis, as eight places.
 fn btc(sat: u64) -> Text {
     Text::of(&format!("{}.{:08}", sat / 100_000_000, sat % 100_000_000))
@@ -84,7 +83,11 @@ fn name(s: &'static Strings, step: Step) -> &'static str {
 }
 
 /// A key as the register sheet's row names it: its number and fingerprint.
-fn key_name(s: &'static Strings, number: usize, fp: Option<faraday_bip::keys::Fingerprint>) -> Text {
+fn key_name(
+    s: &'static Strings,
+    number: usize,
+    fp: Option<faraday_bip::keys::Fingerprint>,
+) -> Text {
     let n = Text::fill(s.mscheck_key, &[Text::num(number as u64).as_str()]);
     match fp {
         Some(fp) => Text::of(&format!("{} · {fp}", n.as_str())),
@@ -112,15 +115,13 @@ fn summary(s: &'static Strings, w: &Work, step: Step) -> Text {
             }
         }
         Step::Txid => Text::of(&w.spend.txid.to_string()),
-        Step::Signers => {
-            Text::fill(
-                s.step_summary_here_needed,
-                &[
-                    Text::num(w.held_here as u64).as_str(),
-                    Text::num(w.needed as u64).as_str(),
-                ],
-            )
-        }
+        Step::Signers => Text::fill(
+            s.step_summary_here_needed,
+            &[
+                Text::num(w.held_here as u64).as_str(),
+                Text::num(w.needed as u64).as_str(),
+            ],
+        ),
         Step::Sign => {
             if w.spend.signed_here.is_empty() {
                 Text::of(s.step_summary_not_signed)
@@ -193,7 +194,12 @@ impl Spend {
     /// The register sheet as a card: the wallet's shape, the readings, the name field, the
     /// refusal of the last hold, each cosigner's key with its mark and tick, the checksum and the
     /// hold that registers.
-    fn register_card<'s>(&'s self, view: &View<'s>, s: &'static Strings, w: &'s Work) -> Vec<Block<'s, P>> {
+    fn register_card<'s>(
+        &'s self,
+        view: &View<'s>,
+        s: &'static Strings,
+        w: &'s Work,
+    ) -> Vec<Block<'s, P>> {
         let (Some(ask), Some(offer)) = (w.register.as_ref(), w.inspection.register.as_ref()) else {
             return Vec::new();
         };
@@ -221,10 +227,7 @@ impl Spend {
             label: Some(Shown::plain(s.register_name)),
             text: Shown::made(Text::of(&ask.name)),
             focused: ask.typing,
-            error: ask
-                .refused
-                .as_ref()
-                .map(|why| Shown::made(why.words(s))),
+            error: ask.refused.as_ref().map(|why| Shown::made(why.words(s))),
             offered: self.offered(view, Press::RegisterField),
         }));
         if let Some(rows) = &ask.rows {
@@ -239,7 +242,10 @@ impl Spend {
                         supporting: Shown::made(Text::of(&k.xpub)),
                         trailing: None,
                         offered: if tickable {
-                            self.offered(view, Press::RegisterTick(u8::try_from(i).unwrap_or(u8::MAX)))
+                            self.offered(
+                                view,
+                                Press::RegisterTick(u8::try_from(i).unwrap_or(u8::MAX)),
+                            )
                         } else {
                             Offered::No
                         },
@@ -317,7 +323,10 @@ impl ShowFlow for Spend {
                 blocks.push(self.go(s));
             }
             Step::Check => {
-                blocks.push(Self::fact(s.spend_panel_wallet, summary(s, w, Step::Wallet)));
+                blocks.push(Self::fact(
+                    s.spend_panel_wallet,
+                    summary(s, w, Step::Wallet),
+                ));
                 blocks.push(Block::Heading(Shown::plain(s.step_summary_addresses)));
                 blocks.push(self.go(s));
             }
@@ -341,8 +350,7 @@ impl ShowFlow for Spend {
                 ));
                 // A wallet of several keys is signed only once registered: where the PSBT carries
                 // every key it offers to, else the descriptor is to be loaded (`main`'s Review).
-                if i
-                    .warnings
+                if i.warnings
                     .iter()
                     .any(|wn| wn.kind == faraday_psbt::WarningKind::WalletNotRegistered)
                 {
@@ -375,7 +383,10 @@ impl ShowFlow for Spend {
                 blocks.push(self.go(s));
             }
             Step::Txid => {
-                blocks.push(Self::fact(s.spend_panel_txid, Text::of(&w.spend.txid.to_string())));
+                blocks.push(Self::fact(
+                    s.spend_panel_txid,
+                    Text::of(&w.spend.txid.to_string()),
+                ));
                 blocks.push(self.go(s));
             }
             Step::Signers => {

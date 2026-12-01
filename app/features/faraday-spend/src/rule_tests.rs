@@ -5,9 +5,9 @@
 use faraday_app_test::TestView;
 use faraday_bip::bitcoin::{Amount, ScriptBuf, Transaction, TxOut};
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::{FileId, StepFlow};
 use faraday_kernel::shared::AnyChange;
 use faraday_kernel::shared::session::Change;
+use faraday_kernel::{FileId, StepFlow};
 use faraday_port::bytes::Bytes;
 use faraday_testkit::{kits, musig_unsigned, unsigned};
 

@@ -69,9 +69,16 @@ fn review_is_owed_again_after_the_psbt_changes() {
     let (other, _) = faraday_psbt::Psbt::parse_bytes(cx.compute, &cosigned)
         .map(|p| (p, ()))
         .expect("a PSBT");
-    open.work.spend.psbt = other;
-    open.work.review_lapse();
+    let original = std::mem::replace(&mut open.work.spend.psbt, other);
+    // The comparison alone: the PSBT is not the one Review was gone through for.
     assert!(!open.work.reviewed_now());
+    // The lapse alone: what Review vouched for is dropped, so the first PSBT back is not vouched
+    // for either.
+    open.work.review_lapse();
+    assert!(open.work.reviewed.is_none());
+    open.work.spend.psbt = original;
+    assert!(!open.work.reviewed_now());
+    assert!(open.work.review_owed().is_some());
 }
 
 /// Invariant: A file for another transaction is refused and the spend stays as it was.
