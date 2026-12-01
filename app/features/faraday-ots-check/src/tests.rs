@@ -2,7 +2,7 @@
 //! card refuses, and which answers are taken.
 
 use faraday_app_test::{TestView, test_compute};
-use faraday_kernel::session::FileKind;
+use faraday_kernel::session::{self, FileKind, FileView};
 use faraday_kernel::{AtLock, Ctx, FileId, Notice, StepFlow, Ticket};
 use faraday_organisms::content::Block;
 use faraday_ots::HashOp;
@@ -311,4 +311,129 @@ fn the_proof_card_draws_a_row_for_each_held_file() {
     });
     assert_eq!(rows, 2);
     let _ = (Press::Another, test_compute());
+}
+
+const PDF_PROOF: &[u8] =
+    include_bytes!("../../../../tools/vectors/opentimestamps/examples/bitcoin.pdf.ots");
+
+/// The session of `TestView` with the files it holds replaced: the test view marks no file secret.
+struct Held<'a> {
+    inner: &'a dyn session::Read,
+    inbox: Vec<FileView>,
+}
+
+impl session::Read for Held<'_> {
+    fn keys(&self) -> &faraday_keys::Keys {
+        self.inner.keys()
+    }
+    fn key(&self, id: faraday_kernel::KeyId) -> Option<session::KeyView<'_>> {
+        self.inner.key(id)
+    }
+    fn wallets(&self) -> &[session::WalletView] {
+        self.inner.wallets()
+    }
+    fn wallet(&self, id: faraday_kernel::WalletId) -> Option<&session::WalletView> {
+        self.inner.wallet(id)
+    }
+    fn waiting(&self) -> &[session::WaitingItem] {
+        self.inner.waiting()
+    }
+    fn inbox(&self) -> &[FileView] {
+        &self.inbox
+    }
+    fn outbox(&self) -> &[FileView] {
+        self.inner.outbox()
+    }
+    fn seeded(&self) -> bool {
+        self.inner.seeded()
+    }
+    fn edits(&self) -> faraday_kernel::Edits {
+        self.inner.edits()
+    }
+}
+
+fn held(id: u32, name: &str, kind: FileKind, secret: bool) -> FileView {
+    FileView {
+        id: FileId::minted(id),
+        name: Text::of(name),
+        kind,
+        secret,
+    }
+}
+
+/// Invariant: A file the session marks as holding a secret is not drawn on the File card, and a press that picks it is refused as a secret and asks for nothing.
+/// Regression: A held file that may hold a secret was offered as the stamped file, or its bytes were read.
+/// Owner: app
+#[test]
+fn a_secret_file_is_not_drawn_and_not_read() {
+    let v = view();
+    let mut cx = v.ctx();
+    let files = Held {
+        inner: cx.view.session,
+        inbox: vec![
+            held(100, "seed.txt", FileKind::KeyLine, true),
+            held(101, "plain.txt", FileKind::Other, false),
+        ],
+    };
+    cx.view.session = &files;
+    let mut f = OtsCheck::new();
+    assert!(f.open(Step::File));
+    let rows = faraday_app_test::with_show(|show| {
+        f.card(&cx.view, show)
+            .0
+            .into_iter()
+            .map(|b| match b {
+                Block::Rows(r) => r.len(),
+                _ => 0,
+            })
+            .sum::<usize>()
+    });
+    assert_eq!(rows, 1);
+    let pick = Own::Pick(Which::File, FileId::minted(100));
+    assert!(matches!(f.refuses(&pick, &cx.view), Some(Refusal::Secret)));
+    assert!(!f.waiting.live());
+}
+
+/// Invariant: An answer to an ask made before a Back, a Left or Another is dropped even when a later ask has been given the same number as a count that starts again.
+/// Regression: A reset started the ticket count again, so a hash job's late answer took a newer ask's ticket and put its file in.
+/// Owner: app
+#[test]
+fn an_answer_from_before_a_reset_is_dropped_by_a_newer_ask() {
+    let v = view();
+    let cx = v.ctx();
+    for reset in 0..3 {
+        let mut f = OtsCheck::new();
+        let old = f.waiting.begin();
+        match reset {
+            0 => drop(f.back()),
+            1 => drop(f.notice(&Notice::Left, &cx)),
+            _ => drop(f.own(Own::Another, &cx)),
+        }
+        let newer = f.waiting.begin();
+        assert_ne!(old, newer);
+        taken(&mut f, &cx, old, Which::File, FILE_ID, FILE);
+        assert!(f.file.is_none(), "the old answer is not the new ask's");
+        assert!(f.waiting.live(), "the newer ask is still waited for");
+        taken(&mut f, &cx, newer, Which::Proof, PROOF_ID, PROOF);
+        assert!(f.proof.is_some());
+    }
+}
+
+/// Invariant: A header that arrives while the file is asked for again under another hash does not drop the ask: the effect of judging it is returned.
+/// Regression: A scanned header judged the card, began an ask for the file and threw its effect away, so the check stayed busy and no Result came.
+/// Owner: app
+#[test]
+fn a_scanned_header_keeps_the_ask_for_the_file() {
+    let v = view();
+    let cx = v.ctx();
+    let mut f = OtsCheck::new();
+    give(&mut f, &cx, Which::Proof, PROOF_ID, PROOF);
+    give(&mut f, &cx, Which::File, FILE_ID, FILE);
+    // A proof that names SHA-1: the file is asked for again under that hash.
+    give(&mut f, &cx, Which::Proof, PROOF_ID, PDF_PROOF);
+    let _ = f.own(Own::Scan, &cx);
+    let text = Text::of(std::str::from_utf8(HEADER).unwrap_or(""));
+    let fx = faraday_app_test::seen(f.own(Own::Scanned(text), &cx));
+    assert_eq!(fx.changes.len(), 1);
+    assert!(f.waiting.live());
 }

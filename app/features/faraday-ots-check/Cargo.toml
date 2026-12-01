@@ -19,6 +19,7 @@ faraday-crypto = { path = "../../../core/faraday-crypto" }
 
 [dev-dependencies]
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
+faraday-keys = { path = "../../../core/faraday-keys" }
 
 [lints]
 workspace = true

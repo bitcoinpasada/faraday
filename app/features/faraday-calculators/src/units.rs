@@ -23,7 +23,12 @@ pub(crate) fn places(unit: u8) -> usize {
 pub(crate) fn sats(typed: &str, unit: u8) -> u64 {
     let factor = UNITS.get(usize::from(unit)).map_or(1, |(_, f)| *f);
     let (whole, frac) = typed.split_once('.').unwrap_or((typed, ""));
-    let whole: u64 = whole.parse().unwrap_or(0);
+    // Digits too many for a u64 are more than every satoshi there will be, never nothing.
+    let whole: u64 = if whole.is_empty() {
+        0
+    } else {
+        whole.parse().unwrap_or(u64::MAX)
+    };
     let mut part: u64 = 0;
     for k in 0..places(unit) {
         let d = frac

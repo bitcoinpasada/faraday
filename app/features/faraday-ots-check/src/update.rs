@@ -75,8 +75,13 @@ impl OtsCheck {
         );
     }
 
+    /// Starts again; the ticket count goes on, so an answer to an ask made before is never taken
+    /// as the answer to one made after.
     fn reset(&mut self) {
+        self.waiting.forget();
+        let waiting = core::mem::take(&mut self.waiting);
         *self = OtsCheck::new();
+        self.waiting = waiting;
     }
 
     fn proof_op(&self) -> Option<HashOp> {
@@ -155,14 +160,15 @@ impl OtsCheck {
         }
     }
 
-    /// Takes a header from a file, a scan or typed text; whether it was taken.
+    /// Takes a header from a file, a scan or typed text; the effect is the file's ask that
+    /// judging may begin.
     fn take_header(
         &mut self,
         cx: &Ctx<'_>,
         (name, id): (Named, Option<FileId>),
         bytes: &[u8],
         raw_ok: bool,
-    ) -> bool {
+    ) -> FlowFx<OtsCheck> {
         let parsed = match (
             network_of(cx.view.mode.network.name()),
             header_bytes(bytes, raw_ok),
@@ -176,15 +182,15 @@ impl OtsCheck {
                 self.header = Some(HeaderGiven { name, id, header });
                 self.refused[2] = None;
                 // A fresh value from a file or a scan leaves no older typed text.
-                let _ = self.judge(cx.compute);
+                let fx = self.judge(cx.compute);
                 self.advance(Step::Header);
-                true
+                fx
             }
             Err(why) => {
                 self.header = None;
                 self.shown = None;
                 self.refused[2] = Some(why);
-                false
+                Effects::none()
             }
         }
     }
@@ -265,8 +271,7 @@ impl OtsCheck {
             },
             Field::Header => {
                 let text = Text::of(self.typed_in(Field::Header));
-                self.take_header(cx, (Named::Typed, None), text.as_bytes(), false);
-                Effects::none()
+                self.take_header(cx, (Named::Typed, None), text.as_bytes(), false)
             }
         }
     }
@@ -418,8 +423,7 @@ impl StepFlow for OtsCheck {
                     Which::Proof => self.take_proof(c, id, name, bytes.expose()),
                     Which::Header => {
                         self.set_field(cx, Field::Header, "");
-                        self.take_header(cx, (Named::File(name), Some(id)), bytes.expose(), true);
-                        Effects::none()
+                        self.take_header(cx, (Named::File(name), Some(id)), bytes.expose(), true)
                     }
                     Which::File => {
                         let op = HashName::of(self.proof_op().unwrap_or(HashOp::Sha256));
@@ -489,8 +493,7 @@ impl StepFlow for OtsCheck {
                 }
                 self.scanning = false;
                 self.set_field(cx, Field::Header, "");
-                self.take_header(cx, (Named::Scanned, None), text.as_bytes(), true);
-                Effects::none()
+                self.take_header(cx, (Named::Scanned, None), text.as_bytes(), true)
             }
             Own::Another => {
                 self.reset();

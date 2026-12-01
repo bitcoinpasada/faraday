@@ -148,35 +148,34 @@ fn fill(state: &mut State, text: &str, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 }
 
 /// A key, a pointer press or the lines the last frame drew, for the field. Typing is bounded as
-/// `main`'s key handler was: a thousand characters, and in Units digits and one point. Escape
+/// `main`'s key handler was: a thousand characters, and in Units only digits and one point. Escape
 /// clears and leaves.
 fn field(state: &mut State, m: FieldMsg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let tool = state.tool();
     let Some(e) = state.entry_mut() else {
         return Effects::none();
     };
-    if tool != Tool::Units
-        && matches!(m, FieldMsg::Key(Key::Char(_)))
-        && e.field.chars() >= TYPED_MAX
-    {
+    if matches!(m, FieldMsg::Key(Key::Char(_))) && e.field.chars() >= TYPED_MAX {
         return Effects::none();
     }
     // An amount is a number: what the key made of it is checked whole, and put back if it is not
     // one. An amount is no secret.
-    let before = (tool == Tool::Units).then(|| e.text().to_owned());
+    let before = e.text().to_owned();
     let _ = faraday_text_field::update(&mut e.field, m, cx);
     let last = e.field.last();
-    if let Some(before) = before
-        && !units::valid(e.text(), e.unit)
-    {
+    if tool == Tool::Units && !units::valid(e.text(), e.unit) {
         let _ =
             faraday_text_field::update(&mut e.field, FieldMsg::Fill(SecretText::of(&before)), cx);
     }
+    let changed = e.text() != before;
     if matches!(last, Last::Escape) {
         state.left();
         return Effects::none().out(Out::Leave);
     }
-    refresh(state, cx);
+    // A caret, a shift or a drawn line changes no text: the calculator runs once per change.
+    if changed {
+        refresh(state, cx);
+    }
     Effects::none()
 }
 

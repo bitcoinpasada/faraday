@@ -1527,6 +1527,7 @@ dependencies = [
  "faraday-app-test",
  "faraday-crypto",
  "faraday-kernel",
+ "faraday-keys",
  "faraday-organisms",
  "faraday-ots",
  "faraday-port",

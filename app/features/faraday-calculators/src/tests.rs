@@ -119,6 +119,13 @@ fn the_descriptor_tool_names_the_key_used_twice() {
         ),
     );
     assert_eq!(s.outcome().map(|o| o.repeats.clone()), Some(vec![(0, 2)]));
+    assert!(s.outcome().is_some_and(|o| !o.take));
+    let fx = seen(press(
+        &mut s,
+        &cx,
+        Press::Take(Text::of("Wallet"), Text::of("Typed")),
+    ));
+    assert!(fx.changes.is_empty());
 }
 
 /// Invariant: Typing stops at a thousand characters, as a fill may bring up to 8192.
@@ -153,6 +160,24 @@ fn units_take_an_amount_down_to_one_satoshi() {
     assert_eq!(s.text(), "0.50000");
     let _ = press(&mut s, &cx, Press::Unit(0));
     assert_eq!(s.text(), "0");
+}
+
+/// Invariant: Typing into Units stops at a thousand characters too, and an amount of that many digits reads as every satoshi there will be.
+/// Regression: Units was exempt from the typing limit, so it took up to the field's cap, and its amount of twenty digits read as nothing.
+/// Owner: app
+#[test]
+fn units_typing_stops_at_a_thousand_characters() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut s = State::new();
+    let _ = press(&mut s, &cx, Press::Tool(Tool::Units));
+    type_text(&mut s, &cx, &"9".repeat(TYPED_MAX + 5));
+    assert_eq!(s.text().chars().count(), TYPED_MAX);
+    assert_eq!(
+        crate::units::sats(s.text(), 0),
+        crate::MAX_SATS,
+        "an amount that does not fit a u64 is not read as 0"
+    );
 }
 
 /// Invariant: Units holds at most six amounts, the last cannot be removed, and the Result card is never Units'.
@@ -380,6 +405,12 @@ fn a_lock_wipes_what_is_typed_and_what_it_worked_out() {
 #[test]
 fn an_amount_reads_at_most_every_satoshi_there_will_be() {
     assert_eq!(crate::units::sats("9999999999999999", 0), crate::MAX_SATS);
+    // Twenty digits and more do not fit a u64: they are more than every satoshi, never none.
+    assert_eq!(
+        crate::units::sats("99999999999999999999", 0),
+        crate::MAX_SATS
+    );
+    assert_eq!(crate::units::sats(&"9".repeat(40), 1), crate::MAX_SATS);
     assert_eq!(crate::units::sats("21000000.00000001", 1), crate::MAX_SATS);
     assert_eq!(crate::units::sats("21000000", 1), crate::MAX_SATS);
     assert_eq!(crate::units::sats("0.00000001", 1), 1);
@@ -436,4 +467,54 @@ fn a_name_that_is_no_loaded_key_needs_its_origin() {
     with(&mut s, &cx, Tool::Miniscript, "pk(deadbeef)");
     assert_eq!(s.outcome().and_then(|o| o.note), None);
     assert_eq!(word(&s, Head::Wallet), Some(Word::KeysNeedOrigins));
+}
+
+/// Invariant: A seed, a WIF and a TOTP link scanned into a calculator that takes codes are named as not used here and nothing goes in the field.
+/// Regression: A scanned seed, key or one-time-password link went into the field of one of the three tools that take codes.
+/// Owner: app
+#[test]
+fn a_seed_or_another_code_does_not_fill_the_field() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    for text in [
+        "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+        "KwDiBf89QgGbjEhKnhXJuH7LrciVrZi3qYjgd9M7rFU73sVHnoWn",
+        "otpauth://totp/Scanned:me?secret=JBSWY3DPEHPK3PXP",
+    ] {
+        for tool in [Tool::ConvertKey, Tool::Descriptor, Tool::Miniscript] {
+            let mut s = State::new();
+            let _ = press(&mut s, &cx, Press::Tool(tool));
+            let fx = seen(Calculators::update(
+                &mut s,
+                Msg::Scanned(SecretText::of(text)),
+                &cx,
+            ));
+            assert_eq!(fx.notes.len(), 1, "{text}");
+            assert_eq!(s.text(), "", "{text}");
+        }
+    }
+}
+
+/// Invariant: A change of the field's lines, caret or shift, which changes no text, does not work the calculator out again.
+/// Regression: Every message to the field ran the calculator again, so a caret blink recompiled a policy.
+/// Owner: app
+#[test]
+fn only_a_change_of_text_works_the_calculator_out_again() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut s = State::new();
+    let _ = press(&mut s, &cx, Press::Tool(Tool::Hashes));
+    type_text(&mut s, &cx, "abc");
+    assert!(s.outcome().is_some());
+    s.set_outcome(None);
+    for m in [
+        FieldMsg::Shift(true),
+        FieldMsg::CaretDrawn(Some(true)),
+        FieldMsg::Drawn(Vec::new()),
+    ] {
+        let _ = Calculators::update(&mut s, Msg::Field(m), &cx);
+        assert!(s.outcome().is_none());
+    }
+    type_text(&mut s, &cx, "d");
+    assert!(s.outcome().is_some());
 }
