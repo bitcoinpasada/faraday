@@ -447,3 +447,61 @@ fn a_key_record_is_marked_online_when_the_app_runs_online() {
     assert_eq!(flags(true, false, offline), Some(BACKUP_PENDING));
     assert_eq!(flags(false, false, offline), None);
 }
+
+/// Invariant: A private key inside a payment link is found wherever the check runs, as the link's address, its query value or a request parameter; a link of public text is not refused.
+/// Regression: The check did not cut a token at `?` and `&`, so a key in front of or after a link's query passed as one long unknown token.
+/// Owner: app
+#[test]
+fn a_private_key_in_a_payment_link_is_found() {
+    for key in [WIF, XPRV] {
+        for link in [
+            format!("bitcoin:{key}?amount=1"),
+            format!("bitcoin:{key}?req-x=1"),
+            format!("bitcoin:1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2?label={key}&amount=1"),
+        ] {
+            assert!(
+                matches!(checked(&link), TextCheck::Secret(_) | TextCheck::Inside(_)),
+                "{link}"
+            );
+        }
+    }
+    for link in [
+        "bitcoin:1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2",
+        "bitcoin:1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2?amount=1&label=rent",
+        "bitcoin:bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq?amount=0.01",
+    ] {
+        assert_eq!(checked(link), TextCheck::Fine, "{link}");
+    }
+}
+
+/// Invariant: A private key next to or inside a percent escape of a payment link (an escape above ASCII included), after a `+` for a space in a link's query, or before a `#` or a malformed `%`, is found; a public link with escapes is not refused.
+/// Regression: `sweep%20<key>` and `label=%20<key>` stayed one piece with the escape's digits, an escaped first character hid the key, `<key>#x` was one piece, and an escape above ASCII (`%E2%80%9C<key>`) or a `+` stayed glued to the key.
+/// Owner: app
+#[test]
+fn a_private_key_beside_a_percent_escape_is_found() {
+    let addr = "bitcoin:1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2";
+    let escaped_first = format!("%35{}", &WIF[1..]);
+    for link in [
+        format!("{addr}?message=sweep%20{WIF}&amount=1"),
+        format!("{addr}?label=%20{WIF}"),
+        format!("bitcoin:{escaped_first}?amount=1"),
+        format!("{addr}?label={WIF}#x"),
+        format!("{addr}?label={WIF}%zz"),
+        format!("{addr}?message=sweep%20%E2%80%9C{WIF}%E2%80%9D"),
+        format!("{addr}?label=%C2%A0{WIF}"),
+        format!("{addr}?message=sweep+{WIF}"),
+    ] {
+        assert!(
+            matches!(checked(&link), TextCheck::Secret(_) | TextCheck::Inside(_)),
+            "{link}"
+        );
+    }
+    assert_eq!(
+        checked(&format!("{addr}?message=hello%20world&amount=1")),
+        TextCheck::Fine
+    );
+    assert_eq!(
+        checked(&format!("{addr}?message=hello+world%E2%80%9C&amount=1")),
+        TextCheck::Fine
+    );
+}

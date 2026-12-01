@@ -297,11 +297,8 @@ pub(crate) fn clipboard(
         Ok(t) => t.as_str().trim(),
         Err(_) => "",
     };
-    // The whole text and the address cut from a link are each checked: the shared check does not
-    // split a link's address from its query.
-    let cut = faraday_codec::bip21::parse(text).map_or(text, |u| u.address);
-    let secret = pasted_secret(cx.compute, text).or_else(|| pasted_secret(cx.compute, cut));
-    let text = cut;
+    let secret = pasted_secret(cx.compute, text);
+    let text = faraday_codec::bip21::parse(text).map_or(text, |u| u.address);
     if text.is_empty() {
         e.set_note(Some(Why::PastedNothing));
     } else if let Some(secret) = secret {
