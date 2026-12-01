@@ -10,6 +10,7 @@ use faraday_kernel::{
 };
 use faraday_keys::Spec;
 use faraday_port::Text;
+use faraday_port::event::Key;
 use faraday_text::secret::SecretText;
 use faraday_text_field::{Last, Msg as FieldMsg};
 
@@ -131,6 +132,7 @@ impl Vanity {
     /// What the field took: kept where an address of the kind can begin with it, and put back as it
     /// was where not. Enter is Start.
     fn typed(&mut self, m: FieldMsg, cx: &Ctx<'_>) -> Fx {
+        let enter = matches!(m, FieldMsg::Key(Key::Enter));
         if self.at != Step::Prefix || self.running {
             return Fx::none();
         }
@@ -142,13 +144,19 @@ impl Vanity {
             if self.accepts(&now, net) {
                 self.error = None;
             } else {
-                // The first character that is not where it was is the one that cannot stand.
+                // Only a character typed can be named as one that cannot stand; an erase into the
+                // fixed part is put back with nothing said of it.
+                let typed_in = now.chars().count() > before.chars().count();
                 let at = now
                     .chars()
                     .zip(before.chars())
                     .take_while(|(a, b)| a == b)
                     .count();
-                self.error = now.chars().nth(at).map(Refusal::CannotStand);
+                self.error = if typed_in {
+                    now.chars().nth(at).map(Refusal::CannotStand)
+                } else {
+                    None
+                };
                 let _ = faraday_text_field::update(
                     &mut self.field,
                     FieldMsg::Fill(SecretText::of(&before)),
@@ -156,7 +164,7 @@ impl Vanity {
                 );
             }
         }
-        if self.field.last() == Last::Enter {
+        if enter && self.field.last() == Last::Enter {
             return match self.start_search(cx) {
                 Ok(fx) => fx,
                 Err(r) => {

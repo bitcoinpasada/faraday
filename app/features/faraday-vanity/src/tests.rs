@@ -152,8 +152,8 @@ fn a_notice_tests_its_share_however_far_apart_the_notices_are() {
     assert!(state.inner().tested >= 3 * ACCOUNT_SHARE);
 }
 
-/// Invariant: The passphrase dial is refused for a key with no words and in Practice, in the words of the refusal.
-/// Regression: The dial was taken for a key with no words, and a search began that could not find anything.
+/// Invariant: The passphrase dial is refused in Practice, and Start on it is drawn refused once no key is loaded to have words.
+/// Regression: The dial was taken in Practice, and a search began that could not find anything.
 /// Owner: app
 #[test]
 fn the_passphrase_dial_is_refused_without_a_key_with_words() {
@@ -383,4 +383,78 @@ fn a_search_that_tried_every_counter_stops_and_says_so() {
     v.grind(&cx);
     assert!(!v.running);
     assert!(matches!(v.error, Some(Refusal::EveryCounter)));
+}
+
+/// Invariant: Enter in the Characters field starts the search, and a later press on the field, with Enter the field's last key, does not.
+/// Regression: After Stop, a press on the field read the field's last key as Enter and started the search again.
+/// Owner: app
+#[test]
+fn a_press_on_the_field_after_stop_does_not_start_the_search() {
+    let view = TestView::device().with_key(test_seeds()[0]);
+    let cx = view.ctx();
+    let mut state = ready(&view, 'q');
+    key(&mut state, &cx, Key::Enter);
+    assert!(state.inner().searching());
+    press(&mut state, &cx, Press::Stop);
+    assert_eq!(state.inner().at_step(), Step::Prefix);
+    press(
+        &mut state,
+        &cx,
+        Press::Field(faraday_text_field::Press::Field),
+    );
+    assert!(!state.inner().searching());
+    assert_eq!(state.inner().at_step(), Step::Prefix);
+}
+
+/// Invariant: Erasing a character of the fixed part from inside the prefix puts it back and names no character the person did not type.
+/// Regression: The card said a character cannot stand that the person never typed, after a Backspace in the fixed part.
+/// Owner: app
+#[test]
+fn erasing_into_the_fixed_part_names_no_character() {
+    let view = TestView::device().with_key(test_seeds()[0]);
+    let cx = view.ctx();
+    let mut state = ready(&view, 'q');
+    type_chars(&mut state, &cx, "x");
+    assert_eq!(state.inner().prefix_text(), "bc1qqx");
+    for _ in 0..4 {
+        key(&mut state, &cx, Key::Left);
+    }
+    key(&mut state, &cx, Key::Backspace);
+    assert_eq!(state.inner().prefix_text(), "bc1qqx");
+    assert!(state.inner().error.is_none());
+}
+
+/// Invariant: A search started after a find looks past the counter of that find, so it does not find the same address again.
+/// Regression: The next search began at zero and found the address the last one had.
+/// Owner: app
+#[test]
+fn the_next_search_starts_after_the_last_find() {
+    let view = TestView::device().with_key(test_seeds()[0]);
+    let cx = view.ctx();
+    let mut state = ready(&view, 'q');
+    key(&mut state, &cx, Key::Enter);
+    grind(&mut state, &cx);
+    let first = state.inner().found.as_ref().expect("a find").counter;
+    let _ = seen(Vanity::update(&mut state, FlowMsg::Open(Step::Prefix), &cx));
+    assert_eq!(state.inner().at_step(), Step::Prefix);
+    key(&mut state, &cx, Key::Enter);
+    assert!(state.inner().searching());
+    assert_eq!(state.inner().cursor, first + 1);
+}
+
+/// Invariant: Choosing the key, the dial or the kind of address again drops the find the earlier choice made.
+/// Regression: A find stayed after an earlier choice changed, so Use added the wallet of a search that was not the one chosen.
+/// Owner: app
+#[test]
+fn an_earlier_choice_drops_the_find() {
+    let view = TestView::device().with_key(test_seeds()[0]);
+    let cx = view.ctx();
+    for change in [Press::Dial(1), Press::Script(1)] {
+        let mut state = ready(&view, 'q');
+        key(&mut state, &cx, Key::Enter);
+        grind(&mut state, &cx);
+        assert!(state.inner().found_address().is_some());
+        press(&mut state, &cx, change);
+        assert!(state.inner().found_address().is_none());
+    }
 }
