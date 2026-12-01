@@ -6,7 +6,7 @@ use faraday_port::bytes::Bytes;
 
 use crate::read::{Go, Landing, OpenFailure, Read, Stage};
 use crate::rules::Code;
-use crate::{Krux, Out, Own, Press, Refusal, Slot, Step};
+use crate::{Krux, Out, Own, Press, Refusal, Slot, Source, Step};
 use faraday_app_test::{TestView, done, seen};
 use faraday_kernel::Waiting;
 use faraday_kernel::session::{Done, FileKind};
@@ -322,6 +322,7 @@ enum Drawn {
     Code,
     Row(String, bool),
     Button(String, bool, bool),
+    Busy(String),
 }
 
 fn drawn(k: &Krux, v: &TestView) -> Vec<Drawn> {
@@ -350,6 +351,7 @@ fn cards(k: &Krux, v: &TestView) -> (Vec<Drawn>, Vec<(String, Press)>) {
                     value.as_str().to_string(),
                 )),
                 Block::Code(_) => out.push(Drawn::Code),
+                Block::Busy(b) => out.push(Drawn::Busy(b.line.as_str().to_string())),
                 Block::Rows(rows) => out.extend(rows.iter().map(|r| {
                     Drawn::Row(r.headline.as_str().to_string(), own(&r.offered).is_some())
                 })),
@@ -1073,4 +1075,153 @@ fn scan_a_krux_code_asks_for_one_and_takes_the_answer() {
     let text = faraday_codec::kef::base43_encode(&unhex(CODE_20));
     let _ = give(&mut k, &v, Own::Scanned(SecretText::of(&text)));
     assert!(k.read().is_some() && !k.not_code);
+}
+
+/// A view that holds the first test seed (24 English words) as a loaded key.
+fn with_a_key() -> TestView {
+    view()
+        .with_key(faraday_app_test::test_seeds()[0])
+        .with_held_key()
+}
+
+/// The press of the key's button on the Contents card.
+fn key_button(k: &Krux, v: &TestView) -> Press {
+    let label = cards(k, v)
+        .1
+        .into_iter()
+        .find_map(|(l, p)| l.starts_with("Words of ").then_some(p))
+        .expect("a pressable key");
+    label
+}
+
+/// Invariant: With a loaded key picked on Contents and Make pressed, the session is asked to seal the key itself (never its words or entropy) under the fingerprint id, after one draw that holds the IV and the count's number only; and a key the session cannot give is said to be none.
+/// Regression: The key's button seals typed text, sends the key's words, takes a random id, or draws bytes for an id the key's fingerprint makes.
+/// Owner: app
+#[test]
+fn a_code_is_sealed_from_the_loaded_key_under_its_fingerprint() {
+    let strings = &faraday_strings::EN;
+    let v = with_a_key();
+    let mut k = Krux::new();
+    k.at = Step::Contents;
+    let pick = key_button(&k, &v);
+    let Press::Source(source @ Source::Key(id, _)) = pick.clone() else {
+        panic!("the key's press names the key")
+    };
+    let _ = press(&mut k, &v, pick);
+    assert!(drawn(&k, &v).contains(&Drawn::Heading(strings.kef_tool_words_only.to_string())));
+    assert!(StepFlow::forward(&mut k, &v.ctx()).is_ok());
+    assert_eq!(k.at, Step::Make);
+    assert_eq!(k.source, source);
+    for msg in [
+        PassMsg::Fill(SecretText::of("one")),
+        PassMsg::FillAgain(SecretText::of("one")),
+    ] {
+        let _ = give(&mut k, &v, Own::Pass(Slot::Make, msg));
+    }
+    let (change, answer) = asked(press(&mut k, &v, Press::Make));
+    let Change::Draw(draw) = change else {
+        panic!("a draw")
+    };
+    assert_eq!(draw.n, 12 + 4);
+    let fx = give(
+        &mut k,
+        &v,
+        answer(Done::Draw(Ok(Bytes::new((1..=16).collect())))),
+    );
+    let (change, sealed) = asked(fx);
+    let Change::SealKef(seal) = change else {
+        panic!("a seal")
+    };
+    assert!(matches!(seal.from, faraday_kernel::session::SealFrom::Key(i) if i == id));
+    assert!(matches!(
+        seal.id,
+        faraday_kernel::session::KefId::WordsFingerprint
+    ));
+    assert_eq!(seal.iv, (1..=12).collect::<Vec<u8>>());
+    // The session has no entropy to give for the key: said, and nothing is made.
+    let _ = give(
+        &mut k,
+        &v,
+        sealed(Done::SealKef(Err(SealFailure::Refused(
+            KefRefusal::NotOffered,
+        )))),
+    );
+    assert_eq!(k.at, Step::Make);
+    assert!(drawn(&k, &v).contains(&Drawn::Lost(strings.kef_tool_not_this_key.to_string())));
+}
+
+/// Invariant: A key that is not loaded is not picked: its press is refused with the 12 or 24 words refusal and the contents stay the typed text; Next with it is refused.
+/// Regression: A press naming a key the session does not hold is taken and the seal is asked of a key that is gone.
+/// Owner: app
+#[test]
+fn a_key_that_is_not_loaded_is_not_picked() {
+    let v = with_a_key();
+    let mut k = Krux::new();
+    k.at = Step::Contents;
+    let gone = Press::Source(Source::Key(faraday_kernel::KeyId::minted(99), [1, 2, 3, 4]));
+    assert!(matches!(
+        StepFlow::refuses(&k, &Own::from(gone.clone()), &v.ctx().view),
+        Some(Refusal::NoKey)
+    ));
+    let _ = press(&mut k, &v, gone.clone());
+    assert_eq!(k.source, Source::Typed);
+    if let Press::Source(source) = gone {
+        k.source = source;
+    }
+    assert!(matches!(
+        StepFlow::forward(&mut k, &v.ctx()),
+        Err(Refusal::NoKey)
+    ));
+}
+
+/// Invariant: The first code read in a session asks the session for the short timed run once, and its answer puts the time the count takes on the read card ("about 4 s" for 10,000 rounds at 20 s per 50,000); a second read asks nothing.
+/// Regression: The estimate is never asked, is asked on every read, or the card keeps the rounds alone.
+/// Owner: app
+#[test]
+fn the_read_card_gives_the_time_the_count_takes() {
+    let strings = &faraday_strings::EN;
+    let v = view();
+    let mut k = Krux::new();
+    let first = press(&mut k, &v, Press::File(0));
+    let (_, taken) = asked(first);
+    let fx = give(
+        &mut k,
+        &v,
+        taken(Done::TakeFile(Ok(Bytes::new(unhex(CODE_20))))),
+    );
+    let (change, timed) = asked(fx);
+    assert!(matches!(change, Change::KefTime(_)));
+    let rounds =
+        faraday_text::Text::fill(strings.kef_count_only, &[&faraday_text::Text::num(10_000)]);
+    assert!(drawn(&k, &v).contains(&Drawn::Heading(rounds.as_str().to_string())));
+    let _ = give(&mut k, &v, timed(Done::KefTime(Some(20_000))));
+    let seconds = faraday_text::Text::fill(strings.kef_seconds, &[&faraday_text::Text::num(4)]);
+    let line = faraday_text::Text::fill(
+        strings.kef_count_fact,
+        &[&faraday_text::Text::num(10_000), &seconds],
+    );
+    assert!(drawn(&k, &v).contains(&Drawn::Heading(line.as_str().to_string())));
+    // A second read does not ask again.
+    let _ = press(&mut k, &v, Press::CancelRead);
+    let (_, taken) = asked(press(&mut k, &v, Press::File(0)));
+    let fx = give(
+        &mut k,
+        &v,
+        taken(Done::TakeFile(Ok(Bytes::new(unhex(CODE_20))))),
+    );
+    assert!(fx.changes.is_empty());
+}
+
+/// Invariant: While an open runs, the Working card draws the progress bar of the session's open job, and none when no such job runs.
+/// Regression: The Working card draws no bar, or the bar of another job.
+/// Owner: app
+#[test]
+fn the_working_card_draws_the_opens_bar() {
+    let strings = &faraday_strings::EN;
+    let v = view().with_running(faraday_kernel::JobKind("session.kef_open"));
+    let mut k = on_a_read(&v);
+    let _ = opening(&mut k, &v);
+    assert!(drawn(&k, &v).contains(&Drawn::Busy(strings.kef_working.to_string())));
+    let v = view();
+    assert!(!drawn(&k, &v).iter().any(|d| matches!(d, Drawn::Busy(_))));
 }

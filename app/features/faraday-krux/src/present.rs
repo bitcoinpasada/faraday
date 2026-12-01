@@ -1,7 +1,7 @@
-use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
+use faraday_kernel::{JobKind, Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, Offered, QrModel, RowModel, Shown, Style,
+    BusyModel, ButtonModel, CautionModel, CautionSize, Offered, QrModel, RowModel, Shown, Style,
 };
 use faraday_pass_field::Which;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow, pass_model};
@@ -10,8 +10,12 @@ use faraday_text::Text;
 
 use crate::read::Stage;
 use crate::rules::{IdChoice, Problem, sizes};
-use crate::state::Said;
+use crate::state::{Said, Source};
 use crate::{Answer, Krux, Own, Press, Refusal, Slot, Step};
+
+/// The session's jobs the cards show the bar of (`faraday-session`'s `KEF_OPEN`, `KEF_SEAL`).
+const OPEN_JOB: JobKind = JobKind("session.kef_open");
+const SEAL_JOB: JobKind = JobKind("session.kef_seal");
 
 type Pressed = FlowPress<Step, Press>;
 
@@ -20,6 +24,7 @@ impl Worded for Refusal {
         let s = show.strings();
         Line::Fixed(match self {
             Refusal::Stick => s.read_need_no_stick,
+            Refusal::NoKey => s.kef_tool_not_this_key,
             Refusal::Empty => s.kef_refuse_empty,
             Refusal::TooLong => s.krux_text_too_long,
             Refusal::Passphrase => s.kef_refuse_passphrase,
@@ -31,6 +36,19 @@ impl Worded for Refusal {
 }
 
 impl Refused for Refusal {}
+
+/// The time the count takes here, from the milliseconds the timed run took: "under a second",
+/// "about 12 s", "about 3 min" (`main`'s `time_text`).
+fn time_text(s: &'static Strings, count: u32, rate_ms: u64) -> Text {
+    let ms = u64::from(count) * rate_ms / crate::update::TIMED_ROUNDS;
+    if ms < 1000 {
+        Text::of(s.kef_under_a_second)
+    } else if ms < 120_000 {
+        Text::fill(s.kef_seconds, &[&Text::num(ms / 1000)])
+    } else {
+        Text::fill(s.kef_minutes, &[&Text::num(ms / 60_000)])
+    }
+}
 
 fn lost<'s>(text: &'static str) -> Block<'s, Pressed> {
     Block::Lost(CautionModel {
@@ -90,7 +108,12 @@ fn open_button<'s>(
 
 impl Krux {
     /// The Read card: Files' codes, or the code held with its header and the passphrase asked.
-    fn read_card<'s>(&'s self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
+    fn read_card<'s>(
+        &'s self,
+        view: &View<'_>,
+        show: &Show<'s>,
+        s: &'static Strings,
+    ) -> Vec<Block<'s, Pressed>> {
         let Some(read) = self.read.as_ref() else {
             let load = view.facts.may_load_keys();
             let rows = view
@@ -140,10 +163,16 @@ impl Krux {
             Text::of,
         );
         let mut blocks = vec![
-            Block::Heading(Shown::made(Text::fill(
-                s.kef_count_only,
-                &[&Text::num(u64::from(code.count))],
-            ))),
+            Block::Heading(Shown::made(match self.rate {
+                Some(rate) => Text::fill(
+                    s.kef_count_fact,
+                    &[
+                        &Text::num(u64::from(code.count)),
+                        &time_text(s, code.count, rate),
+                    ],
+                ),
+                None => Text::fill(s.kef_count_only, &[&Text::num(u64::from(code.count))]),
+            })),
             Block::Heading(Shown::made(Text::fill(s.kef_id_line, &[&id]))),
         ];
         match read.stage() {
@@ -192,6 +221,9 @@ impl Krux {
             }
             Stage::Working => {
                 blocks.push(Block::Heading(Shown::plain(s.kef_working)));
+                if let Some(bar) = faraday_present::busy(view.running, OPEN_JOB, show) {
+                    blocks.push(Block::Busy(bar));
+                }
                 blocks.push(Block::Buttons(vec![button(
                     self,
                     view,
@@ -271,10 +303,22 @@ impl Krux {
 
     /// The Make card: the passphrase twice, the options, and Make the code, which is not
     /// pressable until the session owner seals.
-    fn make_card<'s>(&'s self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
+    fn make_card<'s>(
+        &'s self,
+        view: &View<'_>,
+        show: &Show<'s>,
+        s: &'static Strings,
+    ) -> Vec<Block<'s, Pressed>> {
         if self.making() {
             return vec![
                 Block::Heading(Shown::plain(s.kef_making)),
+                Block::Busy(
+                    faraday_present::busy(view.running, SEAL_JOB, show).unwrap_or(BusyModel {
+                        line: Shown::plain(s.kef_making),
+                        done: None,
+                        phase: None,
+                    }),
+                ),
                 Block::Buttons(vec![button(
                     self,
                     view,
@@ -323,7 +367,7 @@ impl Krux {
         }
         blocks.push(Block::Buttons(modes));
         blocks.push(Block::Heading(Shown::plain(s.kef_opt_id)));
-        blocks.push(Block::Buttons(vec![
+        let mut ids = vec![
             button(
                 self,
                 view,
@@ -340,8 +384,20 @@ impl Krux {
                 Press::Id(16),
                 o.id == IdChoice::Random(16),
             ),
-        ]));
-        let sides = sizes(o, self.text.bytes());
+        ];
+        if matches!(self.source, Source::Key(..)) {
+            ids.push(button(
+                self,
+                view,
+                s.kef_opt_id_fingerprint,
+                Style::Tonal,
+                Press::IdKey,
+                o.id == IdChoice::WordsFingerprint,
+            ));
+        }
+        blocks.push(Block::Buttons(ids));
+        let plain = self.plain_len(view);
+        let sides = sizes(o, plain);
         if !sides.is_empty() {
             blocks.push(Block::Heading(Shown::plain(s.krux_sizes)));
             blocks.push(Block::Buttons(
@@ -356,7 +412,7 @@ impl Krux {
                             label: Shown::made(label),
                             style: Style::Tonal,
                             offered: Offered::Yes(FlowPress::Own(Press::Size(side_u8))),
-                            chosen: crate::rules::side(o, self.text.bytes()) == Some(*side),
+                            chosen: crate::rules::side(o, plain) == Some(*side),
                             icon: None,
                         })
                     })
@@ -396,6 +452,7 @@ fn lost_filled<'s>(said: Said, s: &'static Strings) -> Block<'s, Pressed> {
             &[&Text::num(u64::from(v))],
         )),
         Said::Stick => Shown::plain(s.read_need_no_stick),
+        Said::NoKey => Shown::plain(s.kef_tool_not_this_key),
         Said::Held => Shown::plain(s.krux_held),
     };
     Block::Lost(CautionModel {
@@ -429,6 +486,71 @@ impl Krux {
     }
 }
 
+impl Krux {
+    /// The Contents card: what the code is made of (typed text, or a loaded key's words), and the
+    /// text's field when it is typed.
+    fn contents_card<'s>(
+        &'s self,
+        view: &View<'_>,
+        s: &'static Strings,
+    ) -> Vec<Block<'s, Pressed>> {
+        let mut blocks = Vec::new();
+        let keys = view.session.key_ids();
+        if !keys.is_empty() {
+            blocks.push(Block::Heading(Shown::plain(s.kef_tool_which)));
+            let mut picks = vec![button(
+                self,
+                view,
+                s.kef_tool_type,
+                Style::Tonal,
+                Press::Source(Source::Typed),
+                self.source == Source::Typed,
+            )];
+            let mut offered = false;
+            for id in keys {
+                let Some(key) = view.session.key(id) else {
+                    continue;
+                };
+                let fp = key.fingerprint.0;
+                let source = Source::Key(id, fp);
+                let ok = crate::update::key_offer(view, id).is_some();
+                offered |= ok;
+                let label = Text::fill(
+                    s.kef_tool_key_sum,
+                    &[key.name, &faraday_crypto::hex::encode_string(&fp)],
+                );
+                let press = Press::Source(source);
+                let own = Own::from(press.clone());
+                let shown = match <Krux as StepFlow>::refuses(self, &own, view) {
+                    None => Offered::Yes(FlowPress::Own(press)),
+                    Some(why) => {
+                        Offered::Refused(FlowPress::Own(press), faraday_present::refused(&why))
+                    }
+                };
+                picks.push(ButtonModel {
+                    label: Shown::made(label),
+                    style: Style::Tonal,
+                    offered: shown,
+                    chosen: self.source == source,
+                    icon: None,
+                });
+            }
+            blocks.push(Block::Buttons(picks));
+            if !offered {
+                blocks.push(lost(s.kef_tool_no_key));
+            }
+        }
+        match self.source {
+            Source::Typed => {
+                blocks.push(Block::Heading(Shown::plain(s.kef_tool_text)));
+                blocks.push(pass(self, Slot::Text, Which::First, view));
+            }
+            Source::Key(..) => blocks.push(Block::Heading(Shown::plain(s.kef_tool_words_only))),
+        }
+        blocks
+    }
+}
+
 impl ShowFlow for Krux {
     type Press = Press;
 
@@ -448,18 +570,19 @@ impl ShowFlow for Krux {
             Answer::Typed(n) => {
                 Line::Filled(Text::fill(s.kef_tool_typed_sum, &[&Text::num(*n as u64)]))
             }
+            Answer::Key(fp) => Line::Filled(Text::fill(
+                s.krux_key_sum,
+                &[&Text::of(&faraday_crypto::hex::encode_string(fp))],
+            )),
         })
     }
 
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, FlowPress<Step, Press>> {
         let s = show.strings();
         Content(match self.at {
-            Step::Read => self.read_card(view, s),
-            Step::Contents => vec![
-                Block::Heading(Shown::plain(s.kef_tool_text)),
-                pass(self, Slot::Text, Which::First, view),
-            ],
-            Step::Make => self.make_card(view, s),
+            Step::Read => self.read_card(view, show, s),
+            Step::Contents => self.contents_card(view, s),
+            Step::Make => self.make_card(view, show, s),
             Step::Code => self.code_card(s),
         })
     }

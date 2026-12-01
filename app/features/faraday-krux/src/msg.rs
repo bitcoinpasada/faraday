@@ -5,7 +5,7 @@ use faraday_port::bytes::Bytes;
 use faraday_present::Pressed;
 use faraday_text::secret::SecretText;
 
-use crate::{Slot, Step};
+use crate::{Slot, Source, Step};
 
 /// What a flow's `update` takes: the runner's messages and the flow's own.
 pub type Msg = FlowMsg<Step, Own>;
@@ -54,6 +54,9 @@ pub enum Own {
     Scanned(SecretText),
     /// The device check cleared the reveal this flow asked for.
     Cleared(Gate),
+    /// The session's answer to the short timed run, with the ticket of the ask that made it: the
+    /// milliseconds it took, none for a run that was stopped or not started.
+    Timed { ticket: Ticket, got: Option<u64> },
 }
 
 /// What the flow tells its parent.
@@ -104,6 +107,10 @@ pub enum Press {
     Size(u8),
     /// The id: 8 random bytes or 16.
     Id(u8),
+    /// The id: the fingerprint of the loaded key's words, with a key picked.
+    IdKey,
+    /// What the code is made of: the typed text, or a loaded key's words.
+    Source(Source),
 }
 
 impl core::convert::From<Press> for Own {

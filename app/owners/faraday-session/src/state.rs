@@ -156,6 +156,10 @@ impl session::Read for State {
         self.store.view(id)
     }
 
+    fn key_ids(&self) -> Vec<KeyId> {
+        self.store.infos().map(|(id, _)| id).collect()
+    }
+
     fn wallets(&self) -> &[WalletView] {
         self.wallets.views()
     }

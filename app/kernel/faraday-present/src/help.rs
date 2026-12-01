@@ -35,6 +35,8 @@ pub fn busy<'s>(running: &[Running], kind: JobKind, show: &Show<'s>) -> Option<B
     let s = show.strings();
     let line = match kind.0 {
         "session.sign" => s.working_signing,
+        "session.kef_open" => s.kef_working,
+        "session.kef_seal" => s.kef_making,
         "vault-unlock.stretch" => s.working_vault_open,
         "vault-make" => s.working_vault_make,
         _ => return None,

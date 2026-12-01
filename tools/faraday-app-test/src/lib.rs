@@ -110,6 +110,17 @@ impl session::Read for TestSession {
         self.wallets.iter().find(|w| w.id == id)
     }
 
+    /// The held keys' handles: the keys `with_held_key` named.
+    fn key_ids(&self) -> Vec<faraday_kernel::KeyId> {
+        self.waiting
+            .iter()
+            .filter_map(|w| match w {
+                session::WaitingItem::Held(id) => Some(*id),
+                session::WaitingItem::Psbt(_) => None,
+            })
+            .collect()
+    }
+
     fn waiting(&self) -> &[session::WaitingItem] {
         &self.waiting
     }
@@ -854,6 +865,7 @@ pub fn hits_of<A: Pressed>(
 }
 
 pub use faraday_atoms::{Hit, hit_at};
+pub use faraday_testkit::test_seeds;
 
 /// The kind of one effect, for the order an update returned them in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

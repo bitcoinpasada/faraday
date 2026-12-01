@@ -23,6 +23,11 @@ pub trait Read {
     fn keys(&self) -> &Keys;
     /// Fingerprint, name, held, sample, made online.
     fn key(&self, id: KeyId) -> Option<KeyView<'_>>;
+    /// The handles of the keys held, in the order they came: handles only, so a part can pick a
+    /// loaded key and name it in a change.
+    fn key_ids(&self) -> Vec<KeyId> {
+        Vec::new()
+    }
     /// Public data only.
     fn wallets(&self) -> &[WalletView];
     fn wallet(&self, id: WalletId) -> Option<&WalletView>;

@@ -1,6 +1,6 @@
 use faraday_kernel::session::{
-    Draw, KefId, KefJob, KefOpened, NoRandomness, OpenKef, SealFailure, SealFrom, SealKef, StopKef,
-    TakeFile,
+    Draw, KefId, KefJob, KefOpened, KefTime, NoRandomness, OpenKef, SealFailure, SealFrom, SealKef,
+    StopKef, TakeFile,
 };
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, Loss, Notice, Public,
@@ -11,7 +11,7 @@ use faraday_keys::kef::WRITTEN_VERSIONS;
 
 use crate::read::{Go, Landing, OpenFailure, Read, Stage};
 use crate::rules::{Code, IdChoice, Problem, sizes};
-use crate::state::{Made, Said, Slot};
+use crate::state::{Made, Said, Slot, Source};
 use crate::{Krux, Out, Own, Press};
 
 /// The most bytes of typed text a code holds (`faraday_kef::COMPRESS_MAX`).
@@ -42,6 +42,8 @@ pub enum Refusal {
     Empty,
     /// Next on Contents with more than a code holds.
     TooLong,
+    /// A key that is not loaded or has no 12 or 24 English words, picked or sent on.
+    NoKey,
     /// Next on Make with no passphrase, or two that differ.
     Passphrase,
     /// Next on Make with options the format does not take.
@@ -53,6 +55,8 @@ pub enum Refusal {
 pub enum Answer {
     /// The text typed, in bytes: never the text.
     Typed(usize),
+    /// A loaded key's words, by its master fingerprint: never the words.
+    Key([u8; 4]),
 }
 
 fn position(s: Step) -> usize {
@@ -65,7 +69,39 @@ fn stick(view: &View<'_>) -> bool {
     s.attached || !s.listed.is_empty()
 }
 
+/// The rounds of the session's timed run (`faraday-session`'s `TIMED_ROUNDS`).
+pub(crate) const TIMED_ROUNDS: u64 = 50_000;
+
+/// A loaded key a code can be made of: its master fingerprint and the bytes its entropy has (16
+/// for 12 words, 32 for 24). The words themselves are never read here.
+pub(crate) fn key_offer(view: &View<'_>, id: faraday_kernel::KeyId) -> Option<([u8; 4], usize)> {
+    let fp = view.session.key(id)?.fingerprint;
+    let info = view.session.keys().all().find(|k| k.fingerprint == fp)?;
+    info.kef_offered()
+        .then(|| (fp.0, if info.word_count == Some(12) { 16 } else { 32 }))
+}
+
 impl Krux {
+    /// The bytes the code holds: the text typed, or the key's entropy.
+    pub(crate) fn plain_len(&self, view: &View<'_>) -> usize {
+        match self.source {
+            Source::Typed => self.text.bytes(),
+            Source::Key(id, _) => key_offer(view, id).map_or(0, |(_, n)| n),
+        }
+    }
+
+    /// The short timed run, asked once: the first read of a session sizes the estimate.
+    fn time_ask(&mut self) -> FlowFx<Krux> {
+        let none = FlowFx::<Krux>::none();
+        if self.rate.is_some() || self.timing.live() {
+            return none;
+        }
+        let ticket = self.timing.begin();
+        none.change(KefTime, ticket, |ticket, got| {
+            FlowMsg::Own(Own::Timed { ticket, got })
+        })
+    }
+
     /// The text typed is one a code holds.
     fn contents_ok(&self) -> bool {
         !self.text.is_empty() && self.text.bytes() <= TEXT_MAX
@@ -74,7 +110,10 @@ impl Krux {
     fn answered(&self, s: Step) -> bool {
         match s {
             Step::Read => true,
-            Step::Contents => self.contents_ok(),
+            Step::Contents => match self.source {
+                Source::Typed => self.contents_ok(),
+                Source::Key(..) => true,
+            },
             Step::Make | Step::Code => false,
         }
     }
@@ -250,11 +289,38 @@ impl Krux {
                 if self.at != Step::Make || self.making() {
                     return none;
                 }
-                let found = sizes(&self.options, self.text.bytes())
+                let found = sizes(&self.options, self.plain_len(&cx.view))
                     .into_iter()
                     .find(|(s, _)| *s == usize::from(side));
                 if let Some((_, options)) = found {
                     self.options = options;
+                }
+                none
+            }
+            Press::Source(source) => {
+                if self.at != Step::Contents || self.making() {
+                    return none;
+                }
+                match source {
+                    Source::Typed => {
+                        if self.options.id == IdChoice::WordsFingerprint {
+                            self.options.id = IdChoice::Random(faraday_keys::kef::DEFAULT_ID_LEN);
+                        }
+                    }
+                    Source::Key(id, fp) => {
+                        if key_offer(&cx.view, id).map(|(f, _)| f) != Some(fp) {
+                            return none;
+                        }
+                        self.options.id = IdChoice::WordsFingerprint;
+                    }
+                }
+                self.source = source;
+                none
+            }
+            Press::IdKey => {
+                if self.at == Step::Make && !self.making() && matches!(self.source, Source::Key(..))
+                {
+                    self.options.id = IdChoice::WordsFingerprint;
                 }
                 none
             }
@@ -279,18 +345,20 @@ impl Krux {
         &mut self,
         ticket: faraday_kernel::Ticket,
         got: Result<faraday_port::bytes::Bytes, faraday_keys::Refusal>,
-    ) {
+    ) -> FlowFx<Krux> {
         if !self.file.take(ticket) || self.at != Step::Read || self.read.is_some() {
-            return;
+            return FlowFx::<Krux>::none();
         }
         match got.ok().and_then(|b| Code::of(b.expose())) {
             Some(code) => {
                 self.not_code = false;
                 self.handed = false;
                 self.read = Some(Read::new(code, 0));
+                return self.time_ask();
             }
             None => self.not_code = true,
         }
+        FlowFx::<Krux>::none()
     }
 
     fn clear_read(&mut self, cx: &Ctx<'_>) {
@@ -432,31 +500,41 @@ impl Krux {
             self.said = Some(Said::NoRandom);
             return none;
         };
-        let (id, count) = match &self.options.id {
-            IdChoice::Random(_) => (fresh.to_vec(), self.options.count),
-            IdChoice::Label(l) => (
-                l.as_bytes().to_vec(),
+        let public = |id: Vec<u8>| {
+            (
+                KefId::Bytes(id),
                 faraday_keys::kef::count_with_change(self.options.count, number),
-            ),
-            IdChoice::Fingerprint(f) => (
-                fingerprint_id(*f),
-                faraday_keys::kef::count_with_change(self.options.count, number),
-            ),
-            // Made into a fingerprint from the loaded key's words, which this step has none of.
-            IdChoice::WordsFingerprint => {
-                self.said = Some(Said::Id);
-                return none;
-            }
+            )
         };
-        let plaintext =
-            faraday_port::bytes::Bytes::new(self.text.secret().as_str().as_bytes().to_vec());
+        let (id, count) = match &self.options.id {
+            IdChoice::Random(_) => (KefId::Bytes(fresh.to_vec()), self.options.count),
+            IdChoice::Label(l) => public(l.as_bytes().to_vec()),
+            IdChoice::Fingerprint(f) => public(fingerprint_id(*f)),
+            // The fingerprint of the key's words: worked out inside the key store.
+            IdChoice::WordsFingerprint => match self.source {
+                Source::Key(..) => (
+                    KefId::WordsFingerprint,
+                    faraday_keys::kef::count_with_change(self.options.count, number),
+                ),
+                Source::Typed => {
+                    self.said = Some(Said::Id);
+                    return none;
+                }
+            },
+        };
+        let from = match self.source {
+            Source::Typed => SealFrom::Plaintext(faraday_port::bytes::Bytes::new(
+                self.text.secret().as_str().as_bytes().to_vec(),
+            )),
+            Source::Key(id, _) => SealFrom::Key(id),
+        };
         let ticket = self.seal.begin();
         none.change(
             SealKef {
                 passphrase: self.make_pass.job_copy(),
-                from: SealFrom::Plaintext(plaintext),
+                from,
                 version: self.options.version,
-                id: KefId::Bytes(id),
+                id,
                 count,
                 iv: iv.to_vec(),
             },
@@ -501,24 +579,30 @@ impl Krux {
             Err(SealFailure::Refused(faraday_kernel::session::KefRefusal::Stick)) => {
                 self.said = Some(Said::Stick);
             }
+            Err(SealFailure::Refused(
+                faraday_kernel::session::KefRefusal::NoKey
+                | faraday_kernel::session::KefRefusal::NotOffered,
+            )) => self.said = Some(Said::NoKey),
             Err(SealFailure::Refused(_)) => self.said = Some(Said::Held),
             Err(SealFailure::Stopped) => {}
         }
     }
 
     /// A scanned Krux code's text: a Krux code opens a read, else the card says it is not one.
-    fn scanned(&mut self, text: &faraday_text::secret::SecretText) {
+    fn scanned(&mut self, text: &faraday_text::secret::SecretText) -> FlowFx<Krux> {
         if self.at != Step::Read || self.read.is_some() {
-            return;
+            return FlowFx::<Krux>::none();
         }
         match Code::of(text.as_str().as_bytes()) {
             Some(code) => {
                 self.not_code = false;
                 self.handed = false;
                 self.read = Some(Read::new(code, 0));
+                return self.time_ask();
             }
             None => self.not_code = true,
         }
+        FlowFx::<Krux>::none()
     }
 }
 
@@ -558,8 +642,12 @@ impl StepFlow for Krux {
 
     fn answer(&self, s: Step) -> Option<Answer> {
         match s {
-            Step::Contents if self.contents_ok() => Some(Answer::Typed(self.text.bytes())),
-            Step::Read | Step::Contents | Step::Make | Step::Code => None,
+            Step::Contents => match self.source {
+                Source::Typed if self.contents_ok() => Some(Answer::Typed(self.text.bytes())),
+                Source::Key(_, fp) => Some(Answer::Key(fp)),
+                Source::Typed => None,
+            },
+            Step::Read | Step::Make | Step::Code => None,
         }
     }
 
@@ -600,11 +688,20 @@ impl StepFlow for Krux {
                 Ok(FlowFx::<Krux>::none())
             }
             Step::Contents => {
-                if self.text.is_empty() {
-                    return Err(Refusal::Empty);
-                }
-                if self.text.bytes() > TEXT_MAX {
-                    return Err(Refusal::TooLong);
+                match self.source {
+                    Source::Typed => {
+                        if self.text.is_empty() {
+                            return Err(Refusal::Empty);
+                        }
+                        if self.text.bytes() > TEXT_MAX {
+                            return Err(Refusal::TooLong);
+                        }
+                    }
+                    Source::Key(id, fp) => {
+                        if key_offer(&cx.view, id).map(|(f, _)| f) != Some(fp) {
+                            return Err(Refusal::NoKey);
+                        }
+                    }
                 }
                 if stick(&cx.view) {
                     return Err(Refusal::Stick);
@@ -648,10 +745,7 @@ impl StepFlow for Krux {
         match m {
             Own::Press(p) => self.press(p, cx),
             Own::Pass(slot, msg) => self.pass_msg(slot, msg, cx),
-            Own::Taken { ticket, got } => {
-                self.taken(ticket, got);
-                FlowFx::<Krux>::none()
-            }
+            Own::Taken { ticket, got } => self.taken(ticket, got),
             Own::Opened { ticket, got } => {
                 self.opened(ticket, got, cx);
                 FlowFx::<Krux>::none()
@@ -661,8 +755,11 @@ impl StepFlow for Krux {
                 self.sealed(ticket, got, cx);
                 FlowFx::<Krux>::none()
             }
-            Own::Scanned(text) => {
-                self.scanned(&text);
+            Own::Scanned(text) => self.scanned(&text),
+            Own::Timed { ticket, got } => {
+                if self.timing.take(ticket) && got.is_some() {
+                    self.rate = got;
+                }
                 FlowFx::<Krux>::none()
             }
             Own::Cleared(gate) => {
@@ -734,6 +831,11 @@ impl StepFlow for Krux {
             {
                 Some(Refusal::Options(Problem::Id))
             }
+            Own::Press(Press::Source(Source::Key(id, fp)))
+                if key_offer(view, *id).map(|(f, _)| f) != Some(*fp) =>
+            {
+                Some(Refusal::NoKey)
+            }
             Own::Press(Press::Make) => self.make_refusal(view),
             Own::Press(_)
             | Own::Pass(..)
@@ -743,6 +845,7 @@ impl StepFlow for Krux {
             | Own::Drawn { .. }
             | Own::Sealed { .. }
             | Own::Scanned(_)
+            | Own::Timed { .. }
             | Own::Cleared(_) => None,
         }
     }

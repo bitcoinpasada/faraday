@@ -1,7 +1,7 @@
 use faraday_codec::qr::QrMatrix;
 use faraday_kernel::View;
 use faraday_kernel::session::FileKind;
-use faraday_kernel::{AtLock, FileId, Flow, Holds, Public, Waiting, Wiped};
+use faraday_kernel::{AtLock, FileId, Flow, Holds, KeyId, Public, Waiting, Wiped};
 use faraday_keys::kef::SealError;
 use faraday_pass_field::{Kind, State as Pass};
 
@@ -18,6 +18,15 @@ pub enum Slot {
     Text,
     /// The passphrase the code is made under, typed twice.
     Make,
+}
+
+/// What the code is made of.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Source {
+    /// The text typed.
+    Typed,
+    /// A loaded key's seed entropy, read inside the session's key store and never given out.
+    Key(KeyId, [u8; 4]),
 }
 
 /// The flow's own state: the read, the text, the passphrases and the options. Every typed secret
@@ -59,6 +68,15 @@ pub struct Krux {
     /// The code made, once the session sealed it.
     #[lock(typed)]
     pub(crate) made: Option<Made>,
+    /// What the code is made of.
+    #[lock(public)]
+    pub(crate) source: Source,
+    /// The short timed run asked of the session, awaited.
+    #[lock(session)]
+    pub(crate) timing: Waiting,
+    /// Milliseconds the timed run took, once it has run: the machine's speed, public.
+    #[lock(public)]
+    pub(crate) rate: Option<u64>,
     /// An open's contents went to a part that is not built: they were dropped, not shown.
     #[lock(public)]
     pub(crate) handed: bool,
@@ -82,6 +100,8 @@ pub enum Said {
     NulEnd(u8),
     /// A stick in the way.
     Stick,
+    /// The key the code was to be made of is gone or has no 12 or 24 English words.
+    NoKey,
     /// The session is moving or the self-test is not passed.
     Held,
 }
@@ -149,6 +169,9 @@ impl Krux {
             said: None,
             made: None,
             handed: false,
+            source: Source::Typed,
+            timing: Waiting::default(),
+            rate: None,
         }
     }
 
@@ -159,6 +182,9 @@ impl Krux {
         let mut open = core::mem::take(&mut self.open);
         let mut draw = core::mem::take(&mut self.draw);
         let mut seal = core::mem::take(&mut self.seal);
+        let mut timing = core::mem::take(&mut self.timing);
+        let rate = self.rate;
+        timing.forget();
         file.forget();
         open.forget();
         draw.forget();
@@ -168,6 +194,8 @@ impl Krux {
             open,
             draw,
             seal,
+            timing,
+            rate,
             ..Krux::new()
         };
     }

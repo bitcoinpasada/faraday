@@ -716,6 +716,7 @@ pub mod session {
     pub trait Read {
         fn keys(&self) -> &faraday_keys::Keys;             // reveals are faraday-keys' (K-1)
         fn key(&self, id: KeyId) -> Option<KeyView<'_>>;  // fingerprint, name, held, sample, made online
+        fn key_ids(&self) -> Vec<KeyId> { Vec::new() }   // handles of the keys held, in order; the owner overrides it
         fn wallets(&self) -> &[WalletView];               // public data only
         fn wallet(&self, id: WalletId) -> Option<&WalletView>;
         fn waiting(&self) -> &[WaitingItem];              // PSBTs to sign, keys held for backup
