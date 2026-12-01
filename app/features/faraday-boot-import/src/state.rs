@@ -18,6 +18,11 @@ pub(crate) enum Why {
     Gone,
     /// The read failed.
     Failed(Failure),
+    /// A vault file this computer has not the memory to read: it needs this many MiB and has
+    /// this many free.
+    Memory { need: u32, free: u32 },
+    /// A vault file over 4 MiB, and the computer does not say what it has free.
+    MemoryUnknown,
 }
 
 /// What a picture's codes came to.
@@ -120,6 +125,9 @@ pub(crate) struct Import {
     /// Which pressing of Import the answers are for: an answer of another is dropped.
     #[lock(session)]
     pub(crate) round: u32,
+    /// The free memory was asked for, before the vault files are read, and not answered yet.
+    #[lock(session)]
+    pub(crate) memory: bool,
     /// What the files Import asked for read as.
     #[lock(typed)]
     pub(crate) items: Vec<Held>,
@@ -152,6 +160,7 @@ impl Import {
             in_stick: true,
             asked: false,
             round: 0,
+            memory: false,
             items: Vec::new(),
             skip: Vec::new(),
             unlocking: None,
@@ -200,6 +209,17 @@ impl Import {
     /// A file is enabled while Import is not pressed and it is listed.
     pub(crate) fn enabled(&self, f: &StagedFile) -> bool {
         !self.asked && f.state == Staged::Listed
+    }
+
+    /// Drops the file named `name` (FAT names match whatever their case), and its tick, ahead of
+    /// the next listing. Not once Import is pressed: the files are the import's then.
+    pub(crate) fn drop_name(&mut self, name: &str) {
+        if self.asked {
+            return;
+        }
+        let at = |n: &str| n.eq_ignore_ascii_case(name);
+        self.skip.retain(|n| !at(n));
+        self.files.retain(|f| !at(&f.name));
     }
 
     /// The place of the file `id`.

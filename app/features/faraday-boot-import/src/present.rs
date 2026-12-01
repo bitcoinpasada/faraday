@@ -67,6 +67,32 @@ fn button<'s>(
     }
 }
 
+/// What a noun mid-sentence is where the sentence is about the medium that holds the files:
+/// "stick", "card or stick".
+fn noun_in(s: &Strings, card: bool) -> &'static str {
+    if card {
+        s.medium_card_or_stick_inline
+    } else {
+        s.medium_stick_inline
+    }
+}
+
+/// An amount of memory, MiB.
+fn mib_text(mib: u32, s: &Strings) -> Text {
+    if mib >= 1024 {
+        let n = if mib.is_multiple_of(1024) {
+            (mib / 1024).to_string()
+        } else {
+            // One decimal, rounded.
+            let tenths = (u64::from(mib) * 10 + 512) / 1024;
+            format!("{}.{}", tenths / 10, tenths % 10)
+        };
+        Text::fill(s.vaults_gib, &[n.as_str()])
+    } else {
+        Text::fill(s.vaults_mib, &[mib.to_string().as_str()])
+    }
+}
+
 /// What a kind of file is called.
 fn kind_name(kind: Kind, s: &Strings) -> &'static str {
     match kind {
@@ -101,6 +127,11 @@ fn line(file: &StagedFile, s: &Strings, card: bool) -> Text {
             let why = match why {
                 Why::Gone => Text::fill(s.boot_import_the_was, &[noun(s, card)]),
                 Why::Failed(_) => Text::of(s.boot_import_read_failed),
+                Why::Memory { need, free } => Text::fill(
+                    s.vaults_needs_this_computer,
+                    &[mib_text(*need, s).as_str(), mib_text(*free, s).as_str()],
+                ),
+                Why::MemoryUnknown => Text::of(s.boot_import_memory_unknown),
             };
             Text::fill(s.boot_import_not_read, &[why.as_str()])
         }
@@ -108,7 +139,7 @@ fn line(file: &StagedFile, s: &Strings, card: bool) -> Text {
         Staged::Read => Text::of(&format!("{} · {}", by_name(file, s), size.as_str())),
         Staged::Codes(said) => match said {
             Said::NoCode => Text::of(s.boot_import_no_qr_code),
-            Said::NotRead => Text::of(s.boot_import_not_a_psbt),
+            Said::NotRead => Text::of(s.boot_import_codes_not_a_seed),
             Said::Asked { .. } => Text::of(s.boot_import_its_codes),
             Said::Seeds { codes, words } => {
                 let kinds = vec![s.kind_name_seed_words; *words].join(", ");
@@ -285,20 +316,39 @@ impl Present for BootImport {
                 chevron: false,
             })
             .collect();
+        // Unselect all while any is ticked, Select all once none is; none when no file can be ticked.
+        if import.files.iter().any(|f| import.enabled(f)) {
+            let any = import
+                .files
+                .iter()
+                .any(|f| import.enabled(f) && import.ticked(f));
+            let label = if any {
+                s.visit_unselect_all
+            } else {
+                s.visit_select_all
+            };
+            blocks.push(Block::Buttons(vec![button(
+                state,
+                view,
+                label,
+                Style::Text,
+                Press::All,
+            )]));
+        }
         blocks.push(Block::Rows(rows));
         if !import.asked {
-            if !view.facts.clean {
-                blocks.push(Block::Heading(Shown::plain(s.boot_import_not_clean)));
-            } else if stick_in {
-                blocks.push(Block::Heading(Shown::made(Text::fill(
+            if stick_in {
+                for line in [
                     s.boot_import_remove_when_in,
-                    &[noun(s, card)],
-                ))));
-                if import.may_load_keys() {
+                    s.boot_import_key_loads_at_pull,
+                ] {
                     blocks.push(Block::Heading(Shown::made(Text::fill(
-                        s.boot_import_key_loads_at_pull,
-                        &[noun(s, card)],
+                        line,
+                        &[noun_in(s, card)],
                     ))));
+                }
+                if !view.facts.clean {
+                    blocks.push(Block::Heading(Shown::plain(s.boot_import_not_clean)));
                 }
             } else {
                 blocks.push(Block::Heading(Shown::made(Text::fill(

@@ -30,6 +30,12 @@ pub enum Msg {
     Codes(Reading, Result<Codes, Failure>),
     /// The vault the import offered was unlocked: the next is offered.
     Unlocked(Text),
+    /// What this computer has free, MiB, for the pressing of Import that asked: the vault files
+    /// that do not fit are not read.
+    Memory(Reading, Option<u32>),
+    /// Faraday deleted the file of this name on the stick, or wrote over it: the list drops it at
+    /// once, and the import ends with none left (`main`'s `import_drop_name`).
+    Dropped(StickId, Text),
 }
 
 impl From<Press> for Msg {
@@ -58,8 +64,10 @@ pub struct Brought {
     pub files: Vec<Found>,
     /// The vault files.
     pub vaults: Vec<Found>,
-    /// A stick is still in: no key loads now, and the files that may hold one load as it is
-    /// pulled (`Out::LoadAfterPull`).
+    /// No key may load now (the self-test has not passed, or a stick is in): the files that may
+    /// hold one load as soon as keys may (`Out::LoadAfterPull`). The loader leaves a file of one
+    /// xprv or one hex line to be opened, as `main` did: a hex file may be a hash (KEY-FORMS
+    /// §6.3), so `Found::name` of such a file is never loaded at the pull.
     pub keys_wait: bool,
     /// Files Import asked for and could not read.
     pub not_read: usize,
@@ -90,7 +98,9 @@ pub enum Out {
     /// Unlock the vault the sheet offers.
     #[withheld]
     Unlock(Unlock),
-    /// The stick was pulled: the seeds of these files, brought in with it in, load now.
+    /// Keys may load now (the self-test passed, no stick in): the seeds of these files, brought in
+    /// before, load. The loader leaves a file of one xprv or one hex line to be opened, as `main`
+    /// did (KEY-FORMS §6.3: a hex file may be a hash).
     LoadAfterPull(Vec<Text>),
     /// The import is over: nothing waits.
     Ended,

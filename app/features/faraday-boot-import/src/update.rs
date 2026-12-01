@@ -2,9 +2,10 @@ use faraday_kernel::{
     Carried, Ctx, Effects, FactsChanged, Feature, Notice, Public, SelfTest, View,
 };
 use faraday_pass_field as pass;
+use faraday_port::ask::Memory as AskMemory;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
-use faraday_port::storage::{Codes, Read, ReadCodes, StickInfo};
+use faraday_port::storage::{Codes, Read, ReadCodes, StickId, StickInfo};
 use faraday_port::values::Medium;
 use faraday_port::{Failure, Text};
 
@@ -114,15 +115,24 @@ impl Feature for BootImport {
             Msg::Read(reading, answer) => read(state, &reading, answer, cx),
             Msg::Codes(reading, answer) => codes(state, &reading, answer, cx),
             Msg::Unlocked(name) => unlocked(state, &name),
+            Msg::Memory(reading, free) => memory(state, &reading, free, cx),
+            Msg::Dropped(stick, name) => dropped(state, &stick, &name, cx),
         }
     }
 
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Fx {
         match notice {
-            // The list and the offered vault stay; what was typed for it does not.
+            // The list and the offered vault stay; what was typed for it does not, and the codes
+            // that waited for Load or Leave are given up, as `main` gives them up when the
+            // sheet is not the one shown: no words, the picture left as a file.
             Notice::Left => {
                 clear_pass(state, cx);
-                Effects::none()
+                if state.asks.is_empty() {
+                    Effects::none()
+                } else {
+                    state.asks.clear();
+                    finish(state, cx)
+                }
             }
             Notice::Hide | Notice::Shared(_) | Notice::LockStopped => Effects::none(),
             Notice::Facts(FactsChanged::Sticks) => sticks(state, cx),
@@ -152,6 +162,8 @@ impl Feature for BootImport {
             | Msg::Key(_)
             | Msg::Read(..)
             | Msg::Codes(..)
+            | Msg::Memory(..)
+            | Msg::Dropped(..)
             | Msg::Unlocked(_) => None,
         }
     }
@@ -209,6 +221,14 @@ fn end(state: &mut State, cx: &Ctx<'_>) -> Fx {
 fn sticks(state: &mut State, cx: &Ctx<'_>) -> Fx {
     let view = &cx.view;
     let mut fx = Effects::none();
+    // A stick's arrival empties the passphrase, and none is typed while one is in (KEYS.md §2).
+    if stick_in(view) {
+        clear_pass(state, cx);
+    }
+    // The list comes back only when every stick in is a boot stick; with another in, the stick
+    // is visited and the import waits (`main`'s `import_keeps_home`).
+    let boots = view.facts.sticks.listed.iter().all(|s| s.boot);
+    let mut pulled = false;
     if state.import.is_none() {
         fx = look(state, cx);
     } else if let Some(import) = state.import.as_mut() {
@@ -233,6 +253,8 @@ fn sticks(state: &mut State, cx: &Ctx<'_>) -> Fx {
             (Some(stick), false) => {
                 if import.asked {
                     import.in_stick = true;
+                } else if !boots {
+                    // Visited with the other stick; the list waits for it to be pulled.
                 } else if stick.boot && import.lists(stick) {
                     import.in_stick = true;
                     fx = fx.out(Out::Listed);
@@ -243,6 +265,7 @@ fn sticks(state: &mut State, cx: &Ctx<'_>) -> Fx {
             // Pulled: what was not answered never will be.
             (None, true) => {
                 import.in_stick = false;
+                import.memory = false;
                 for f in import
                     .files
                     .iter_mut()
@@ -251,11 +274,11 @@ fn sticks(state: &mut State, cx: &Ctx<'_>) -> Fx {
                     f.state = Staged::Failed(Why::Gone);
                 }
                 clear_pass(state, cx);
-                return finish(state, cx);
+                pulled = true;
             }
             // The boot stick back under another id, with the listing the list shows.
             (None, false) => {
-                if let Some(b) = boot.filter(|_| !import.asked) {
+                if let Some(b) = boot.filter(|_| !import.asked && boots) {
                     if import.lists(b) {
                         import.stick = b.id.clone();
                         import.in_stick = true;
@@ -267,7 +290,11 @@ fn sticks(state: &mut State, cx: &Ctx<'_>) -> Fx {
             }
         }
     }
-    if !stick_in(view) && !state.load_after.is_empty() {
+    // What waited for the pull is finished with it, a vault that came too or not.
+    if pulled {
+        fx = fx.and(finish(state, cx));
+    }
+    if view.facts.may_load_keys() && !state.load_after.is_empty() {
         let names = core::mem::take(&mut state.load_after);
         fx = fx.out(Out::LoadAfterPull(names));
     }
@@ -336,7 +363,8 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
 }
 
 /// Import pressed: the ticked files, and those alone, are asked of the stick; once every one is
-/// answered, what they held is handed on.
+/// answered, what they held is handed on. A ticked vault file waits for what this computer has
+/// free first, and is not read where it does not fit (`main`'s `import_go`).
 fn go(state: &mut State) -> Fx {
     state.round = state.round.wrapping_add(1);
     let round = state.round;
@@ -345,39 +373,95 @@ fn go(state: &mut State) -> Fx {
     };
     import.asked = true;
     import.round = round;
-    let mut fx = Effects::none();
-    let stick = import.stick.clone();
     let skip = import.skip.clone();
+    let mut vault = false;
     for f in import.files.iter_mut() {
-        if f.state != Staged::Listed || skip.contains(&f.name) {
-            continue;
+        if f.state == Staged::Listed && !skip.contains(&f.name) {
+            f.state = Staged::Reading;
+            vault |= f.vault;
         }
-        f.state = Staged::Reading;
+    }
+    if vault {
+        import.memory = true;
+        return Effects::none().ask(
+            AskMemory,
+            Reading {
+                round,
+                name: Text::default(),
+            },
+            Msg::Memory,
+        );
+    }
+    reads(import)
+}
+
+/// Asks the stick for every file waiting to be read.
+fn reads(import: &Import) -> Fx {
+    let mut fx = Effects::none();
+    for f in import.files.iter().filter(|f| f.state == Staged::Reading) {
         let reading = Reading {
-            round,
+            round: import.round,
             name: f.name.clone(),
         };
+        let stick = import.stick.clone();
+        let name = f.name.clone();
         fx = if is_png(&f.name) {
-            fx.ask(
-                ReadCodes {
-                    stick: stick.clone(),
-                    name: f.name.clone(),
-                },
-                reading,
-                Msg::Codes,
-            )
+            fx.ask(ReadCodes { stick, name }, reading, Msg::Codes)
         } else {
-            fx.ask(
-                Read {
-                    stick: stick.clone(),
-                    name: f.name.clone(),
-                },
-                reading,
-                Msg::Read,
-            )
+            fx.ask(Read { stick, name }, reading, Msg::Read)
         };
     }
     fx
+}
+
+/// Why a vault file of `size` bytes is not read, by what is free (`main`'s `read_refusal`): the
+/// file and a copy beside it must fit; not knowing, a file over 4 MiB is not read.
+fn short(size: u64, free: Option<u32>) -> Option<Why> {
+    const MIB: u64 = 1024 * 1024;
+    match free {
+        Some(free) => {
+            let need = u32::try_from(size.saturating_mul(2).div_ceil(MIB)).unwrap_or(u32::MAX);
+            (need > free).then_some(Why::Memory { need, free })
+        }
+        None => (size > 4 * MIB).then_some(Why::MemoryUnknown),
+    }
+}
+
+/// What this computer has free, for the pressing that asked: the vault files that do not fit are
+/// not read, the rest are asked for. Any other answer is dropped.
+fn memory(state: &mut State, reading: &Reading, free: Option<u32>, cx: &Ctx<'_>) -> Fx {
+    let Some(import) = state.import.as_mut() else {
+        return Effects::none();
+    };
+    if !import.memory || !import.asked || import.round != reading.round {
+        return Effects::none();
+    }
+    import.memory = false;
+    for f in import
+        .files
+        .iter_mut()
+        .filter(|f| f.state == Staged::Reading && f.vault)
+    {
+        if let Some(why) = short(f.size, free) {
+            f.state = Staged::Failed(why);
+        }
+    }
+    let fx = reads(import);
+    fx.and(finish(state, cx))
+}
+
+/// A file of the import's stick was deleted or written over by Faraday: the list drops it at
+/// once, and the import ends with none left.
+fn dropped(state: &mut State, stick: &StickId, name: &str, cx: &Ctx<'_>) -> Fx {
+    let Some(import) = state.import.as_mut().filter(|i| i.stick == *stick) else {
+        return Effects::none();
+    };
+    import.drop_name(name);
+    if import.files.is_empty() {
+        end(state, cx)
+    } else {
+        Effects::none()
+    }
 }
 
 /// An answer for the file this reading names, while the import waits for it: any other is
@@ -532,7 +616,7 @@ fn finish(state: &mut State, cx: &Ctx<'_>) -> Fx {
         .iter()
         .filter(|f| matches!(f.state, Staged::Failed(_)))
         .count();
-    let keys_wait = stick_in(&cx.view);
+    let keys_wait = !cx.view.facts.may_load_keys();
     let mut files = Vec::new();
     let mut vaults = Vec::new();
     for held in core::mem::take(&mut imp.items) {
