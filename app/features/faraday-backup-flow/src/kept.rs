@@ -34,6 +34,8 @@ pub const KEPT: CarryName = CarryName::new("backup_flow.kept", true, false);
 #[derive(Public)]
 pub struct Kept {
     body: Text,
+    /// The entry was there but not readable (another version, not text): it holds no lines.
+    unread: bool,
 }
 
 impl Kept {
@@ -41,12 +43,16 @@ impl Kept {
     pub(crate) fn of(flows: &[&BackupFlow]) -> Kept {
         Kept {
             body: encode(flows),
+            unread: false,
         }
     }
 
     /// The flow to resume: the one on screen, else the first that reads, with the others beside
-    /// it. The count is how many were dropped.
+    /// it. The count is how many were dropped; an entry that was not readable is one dropped.
     pub(crate) fn flow(&self) -> (Option<BackupFlow>, usize) {
+        if self.unread {
+            return (None, 1);
+        }
         let (mut flows, dropped) = decode(self.body.as_bytes());
         let at = flows.iter().position(|f| f.on_screen).unwrap_or(0);
         if at >= flows.len() {
@@ -66,11 +72,28 @@ impl CarryValue for Kept {
         Bytes::new(self.body.as_bytes().to_vec())
     }
 
-    /// A state of another version, or not text, is not read.
+    /// A state of another version, or not text, is not read: it is still an entry the start takes
+    /// (and so wipes), holding no lines, so the start can say one backup was dropped; `None` would
+    /// look like no entry at all.
     fn decode(bytes: &[u8]) -> Option<Kept> {
-        let body = core::str::from_utf8(bytes).ok()?;
-        has_version(body).then(|| Kept {
-            body: Text::of(body),
+        // An empty entry is no entry (`main`'s `usize::from(!bytes.is_empty())`): no notice.
+        if bytes.is_empty() {
+            return None;
+        }
+        let unread = Kept {
+            body: Text::new(),
+            unread: true,
+        };
+        let Ok(body) = core::str::from_utf8(bytes) else {
+            return Some(unread);
+        };
+        Some(if has_version(body) {
+            Kept {
+                body: Text::of(body),
+                unread: false,
+            }
+        } else {
+            unread
         })
     }
 }

@@ -122,8 +122,12 @@ fn another_version_drops_every_flow() {
     assert_eq!(read(&none).1, 1);
     let (flows, dropped) = read("");
     assert_eq!((flows.len(), dropped), (0, 0));
-    assert!(<Kept as faraday_kernel::CarryValue>::decode(other.as_bytes()).is_none());
-    assert!(<Kept as faraday_kernel::CarryValue>::decode(&[0xff, 0xfe]).is_none());
+    for bytes in [other.as_bytes(), &[0xff, 0xfe][..]] {
+        let kept = <Kept as faraday_kernel::CarryValue>::decode(bytes).expect("an entry is taken");
+        let (flow, dropped) = kept.flow();
+        assert!(flow.is_none());
+        assert_eq!(dropped, 1);
+    }
 }
 
 /// Invariant: A line that does not read spoils only its own flow; the flows around it are kept.
@@ -465,8 +469,8 @@ fn a_backup_that_cannot_be_carried_is_named_in_one_notice() {
     assert!(seen(fx).notes.is_empty());
 }
 
-/// Invariant: An entry that cannot be read (another version, or not text) starts the flow as if there were none, and no entry is left to a later start (R22).
-/// Regression: A state of another version is half read into a flow that is not the person's, or a start with nothing carried is told a backup was dropped.
+/// Invariant: An entry that cannot be read (another version, or not text) starts the flow as if there were none, says once that a kept backup was dropped (as `main` did), and leaves no entry to a later start (R22); nothing carried, or an empty entry, says nothing.
+/// Regression: A state of another version is half read into a flow that is not the person's, or is dropped unsaid, or a start with nothing carried is told a backup was dropped.
 /// Owner: app
 #[test]
 fn an_entry_that_cannot_be_read_starts_a_fresh_flow() {
@@ -482,6 +486,13 @@ fn an_entry_that_cannot_be_read_starts_a_fresh_flow() {
         let mut carried = carry_of(body);
         let (f, fx) = <BackupFlow as StepFlow>::start(&mut carried, &cx);
         assert!(!f.begun() && f.kind == Kind::Gpg && f.beside.is_empty());
+        assert_eq!(seen(fx).notes.len(), 1);
+        let none: Option<Kept> = carried.take(KEPT);
+        assert!(none.is_none());
+    }
+    for mut carried in [Carried::empty(), carry_of("")] {
+        let (f, fx) = <BackupFlow as StepFlow>::start(&mut carried, &cx);
+        assert!(!f.begun() && f.kind == Kind::Gpg);
         assert!(seen(fx).notes.is_empty());
         let none: Option<Kept> = carried.take(KEPT);
         assert!(none.is_none());
