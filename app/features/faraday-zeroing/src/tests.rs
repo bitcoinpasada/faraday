@@ -142,18 +142,35 @@ fn emptied(outs: &[Out]) -> usize {
 #[test]
 fn a_hold_not_a_tap_deletes_a_vault_a_key_file_and_zeroes() {
     let v = view();
-    // (chosen file, what the sheet is set to, key files told, needs a hold)
-    let cases: [(Option<&str>, Option<Press>, &[&str], bool); 8] = [
-        (Some("notes.txt"), None, &[], false),
-        (Some("wallet.bin"), None, &[], true),
-        (Some("Old.KDBX"), None, &[], true),
-        (Some("k.KeyX"), None, &[], true),
-        (Some("plain.bin"), None, &[], false),
-        (Some("plain.bin"), None, &["plain.bin"], true),
-        (None, Some(Press::Free), &[], true),
-        (None, Some(Press::Whole), &[], true),
+    struct Case {
+        file: Option<&'static str>,
+        what: Option<Press>,
+        key_files: &'static [&'static str],
+        hold: bool,
+    }
+    let case = |file, what, key_files, hold| Case {
+        file,
+        what,
+        key_files,
+        hold,
+    };
+    let cases = [
+        case(Some("notes.txt"), None, &[][..], false),
+        case(Some("wallet.bin"), None, &[][..], true),
+        case(Some("Old.KDBX"), None, &[][..], true),
+        case(Some("k.KeyX"), None, &[][..], true),
+        case(Some("plain.bin"), None, &[][..], false),
+        case(Some("plain.bin"), None, &["plain.bin"][..], true),
+        case(None, Some(Press::Free), &[][..], true),
+        case(None, Some(Press::Whole), &[][..], true),
     ];
-    for (file, what, key_files, hold) in cases {
+    for Case {
+        file,
+        what,
+        key_files,
+        hold,
+    } in cases
+    {
         let mut state = opened(&v, &file.into_iter().collect::<Vec<_>>());
         let _ = run(&mut state, &v, Msg::KeyFiles(names(key_files)));
         if let Some(what) = what {
