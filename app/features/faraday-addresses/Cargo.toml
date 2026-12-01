@@ -16,6 +16,7 @@ faraday-bip = { path = "../../../core/faraday-bip" }
 faraday-codec = { path = "../../../core/faraday-codec" }
 faraday-intake = { path = "../../../core/faraday-intake" }
 faraday-keys = { path = "../../../core/faraday-keys" }
+faraday-crypto = { path = "../../../core/faraday-crypto" }
 faraday-text = { path = "../../../core/faraday-text" }
 
 [dev-dependencies]

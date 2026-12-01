@@ -466,6 +466,7 @@ dependencies = [
  "faraday-app-test",
  "faraday-bip",
  "faraday-codec",
+ "faraday-crypto",
  "faraday-intake",
  "faraday-kernel",
  "faraday-keys",
