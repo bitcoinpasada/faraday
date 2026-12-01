@@ -1,24 +1,26 @@
 //! A feature of the app: the boot import: the list tile, the Import and TextSeed sheets.
 //! Section 09 §4.4 and §4.6, §4.7: the feature's shape.
 
-#![expect(dead_code, reason = "the fields are read once the bodies are written")]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+mod kind;
 mod model;
 mod msg;
 mod page;
 mod present;
 mod state;
+#[cfg(test)]
+mod tests;
 mod update;
 
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
-pub use model::Model;
-pub use msg::{Msg, Out, Press};
+pub use model::{Model, Step};
+pub use msg::{Brought, Found, Msg, Out, Press, Reading, Unlock};
 pub use state::State;
 pub use update::Refusal;
 

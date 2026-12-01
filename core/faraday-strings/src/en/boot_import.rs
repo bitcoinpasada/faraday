@@ -102,6 +102,14 @@ macro_rules! words_boot_import {
     boot_import_unlock: "Unlock",
     /// Text in `unlocking`. `{}`: `time`.
     boot_import_unlocking: "Unlocking · {}",
+    /// Text in the list: why a file Import asked for was not read, when the stick said none.
+    boot_import_read_failed: "it could not be read",
+    /// Refusal of Import: the stick holds files other than the ones listed.
+    boot_import_listing_changed: "The stick's files are not the ones listed",
+    /// Refusal of Import: no file Faraday reads is ticked.
+    boot_import_nothing_ticked: "No file is ticked",
+    /// Refusal of Unlock: no vault waits for its passphrase.
+    boot_import_no_vault: "No vault waits for its passphrase",
         }
     };
 }

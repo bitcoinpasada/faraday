@@ -1,20 +1,314 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_present::Present;
+use faraday_organisms::content::{Block, Content};
+use faraday_organisms::{ButtonModel, Offered, RowModel, Shown, Style};
+use faraday_pass_field::Which;
+use faraday_port::Text;
+use faraday_port::values::Medium;
+use faraday_present::{Present, offer, pass_model};
+use faraday_strings::Strings;
 
-use crate::{BootImport, Model, Refusal, State};
+use crate::kind::{Kind, size_text, stick_kind};
+use crate::state::{Import, Said, Staged, StagedFile, Why};
+use crate::update::offered;
+use crate::{BootImport, Model, Msg, Press, Refusal, State, Step};
+
+/// What the medium the machine started from is called where a sentence says it.
+fn noun(s: &Strings, card: bool) -> &'static str {
+    if card {
+        s.medium_started_from_sd_card
+    } else {
+        s.medium_stick_inline
+    }
+}
 
 impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        todo!()
+    fn words(&self, show: &Show<'_>) -> Line {
+        let s = show.strings();
+        match self {
+            Refusal::StickOut(card) => {
+                Line::Filled(Text::fill(s.boot_import_put_back, &[noun(s, *card)]))
+            }
+            Refusal::NotClean => Line::Fixed(s.boot_import_not_clean),
+            Refusal::Asked => Line::Fixed(s.boot_import_being_imported),
+            Refusal::Listing => Line::Fixed(s.boot_import_listing_changed),
+            Refusal::NothingTicked => Line::Fixed(s.boot_import_nothing_ticked),
+            Refusal::NotKind(size) => Line::Filled(Text::fill(
+                s.boot_import_not_a_kind,
+                &[size_text(*size, s).as_str()],
+            )),
+            Refusal::NoVault => Line::Fixed(s.boot_import_no_vault),
+            Refusal::SelfTest => Line::Fixed(s.vault_load_after_selftest),
+            Refusal::PullStick(card) => {
+                Line::Filled(Text::fill(s.boot_import_pull_medium, &[noun(s, *card)]))
+            }
+            Refusal::Eye => Line::Fixed(s.vault_show_passphrases),
+        }
     }
 }
 
 impl Refused for Refusal {}
 
+fn gate(state: &State, view: &View<'_>, press: Press) -> Offered<Press> {
+    offer::<Press, BootImport>(state, &Msg::Press(press.clone()), press, view)
+}
+
+fn button<'s>(
+    state: &State,
+    view: &View<'_>,
+    label: &'static str,
+    style: Style,
+    press: Press,
+) -> ButtonModel<'s, Press> {
+    ButtonModel {
+        label: Shown::plain(label),
+        style,
+        offered: gate(state, view, press),
+        chosen: false,
+        icon: None,
+    }
+}
+
+/// What a kind of file is called.
+fn kind_name(kind: Kind, s: &Strings) -> &'static str {
+    match kind {
+        Kind::Psbt => s.stick_kind_psbt,
+        Kind::Text => s.stick_kind_text,
+        Kind::Transaction => s.stick_kind_transaction,
+        Kind::Sheet => s.stick_kind_print_sheet,
+        Kind::Vault => s.stick_kind_vault,
+        Kind::Efi => s.stick_kind_efi_image,
+        Kind::Qr => s.stick_kind_qr_codes,
+        Kind::File => s.stick_kind_file,
+    }
+}
+
+/// What a file is, by its name alone.
+fn by_name(file: &StagedFile, s: &Strings) -> &'static str {
+    if file.vault {
+        s.stick_kind_vault
+    } else {
+        stick_kind(&file.name).map_or("", |k| kind_name(k, s))
+    }
+}
+
+/// What a file's row says of it.
+fn line(file: &StagedFile, s: &Strings, card: bool) -> Text {
+    let size = size_text(file.size, s);
+    match &file.state {
+        Staged::Listed => Text::fill(s.boot_import_by_name, &[by_name(file, s), size.as_str()]),
+        Staged::NotRead => Text::fill(s.boot_import_not_a_kind, &[size.as_str()]),
+        Staged::Reading => Text::fill(s.boot_import_being_read, &[size.as_str()]),
+        Staged::Failed(why) => {
+            let why = match why {
+                Why::Gone => Text::fill(s.boot_import_the_was, &[noun(s, card)]),
+                Why::Failed(_) => Text::of(s.boot_import_read_failed),
+            };
+            Text::fill(s.boot_import_not_read, &[why.as_str()])
+        }
+        Staged::Vault => Text::fill(s.boot_import_vault_n, &[size.as_str()]),
+        Staged::Read => Text::of(&format!("{} · {}", by_name(file, s), size.as_str())),
+        Staged::Codes(said) => match said {
+            Said::NoCode => Text::of(s.boot_import_no_qr_code),
+            Said::NotRead => Text::of(s.boot_import_not_a_psbt),
+            Said::Asked { .. } => Text::of(s.boot_import_its_codes),
+            Said::Seeds { codes, words } => {
+                let kinds = vec![s.kind_name_seed_words; *words].join(", ");
+                let n = u64::try_from(*codes).unwrap_or(u64::MAX);
+                Text::fill(
+                    s.boot_import_qr,
+                    &[
+                        &n.to_string(),
+                        if *codes == 1 {
+                            s.boot_import_code
+                        } else {
+                            s.boot_import_codes
+                        },
+                        &kinds,
+                    ],
+                )
+            }
+        },
+    }
+}
+
+/// The list's one line: before Import, "1 vault · 2 PSBTs · 4 other files, by their names",
+/// leaving out what there is none of; after, "3 of 7 files read".
+fn count_line(import: &Import, s: &Strings) -> Text {
+    if import.asked {
+        let asked = import
+            .files
+            .iter()
+            .filter(|f| !matches!(f.state, Staged::Listed | Staged::NotRead))
+            .count();
+        let reading = import
+            .files
+            .iter()
+            .filter(|f| f.state == Staged::Reading)
+            .count();
+        return Text::fill(
+            s.boot_import_files_read,
+            &[
+                &(asked - reading).to_string(),
+                &asked.to_string(),
+            ],
+        );
+    }
+    let (mut vaults, mut psbts, mut other) = (0usize, 0usize, 0usize);
+    for f in import.files.iter().filter(|f| f.state == Staged::Listed) {
+        if f.vault {
+            vaults += 1;
+        } else if stick_kind(&f.name) == Some(Kind::Psbt) {
+            psbts += 1;
+        } else {
+            other += 1;
+        }
+    }
+    let part = |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
+    let mut parts = Vec::new();
+    if vaults > 0 {
+        parts.push(part(vaults, s.boot_import_vault_inline, s.boot_import_vaults));
+    }
+    if psbts > 0 {
+        parts.push(part(psbts, s.boot_import_psbt, s.boot_import_psbts));
+    }
+    if other > 0 {
+        parts.push(part(
+            other,
+            s.boot_import_other_file,
+            s.boot_import_other_files,
+        ));
+    }
+    if parts.is_empty() {
+        Text::of(s.boot_import_no_files)
+    } else {
+        Text::fill(s.boot_import_by_names, &[&parts.join(" · ")])
+    }
+}
+
 impl Present for BootImport {
     type Model<'s> = Model<'s>;
 
-    fn present<'s>(_state: &'s State, _view: &View<'s>, _show: &Show<'s>) -> Model<'s> {
-        todo!()
+    fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
+        let s = show.strings();
+        let card = matches!(view.facts.medium, Medium::SdCard);
+        let mut blocks: Vec<Block<'s, Press>> = Vec::new();
+        if let Some(ask) = state.asks.first() {
+            blocks.push(Block::Headline(Shown::made(Text::fill(
+                s.text_seed_title,
+                &[ask.name.as_str()],
+            ))));
+            blocks.push(Block::Buttons(vec![
+                button(state, view, s.text_seed_leave, Style::Tonal, Press::Leave),
+                button(state, view, s.text_seed_load, Style::Tonal, Press::Load),
+            ]));
+            return Model {
+                step: Step::TextSeed,
+                content: Content(blocks),
+            };
+        }
+        let Some(import) = state.import.as_ref() else {
+            return Model {
+                step: Step::List,
+                content: Content(blocks),
+            };
+        };
+        if let Some(vault) = offered(state) {
+            let size = import
+                .files
+                .iter()
+                .find(|f| f.name == *vault)
+                .map_or_else(Text::default, |f| size_text(f.size, s));
+            blocks.push(Block::Fact {
+                label: Shown::plain(vault),
+                value: Shown::made(Text::fill(s.boot_import_locked, &[size.as_str()])),
+                mono: false,
+            });
+            if view.facts.may_load_keys() {
+                blocks.push(Block::Pass(pass_model(
+                    state
+                        .pass
+                        .read(Which::First, true, view.mode.practice),
+                    Press::Pass,
+                )));
+            } else {
+                blocks.push(Block::Heading(Shown::made(Text::fill(
+                    s.boot_import_pull_medium,
+                    &[noun(s, card)],
+                ))));
+            }
+            blocks.push(Block::Buttons(vec![
+                button(state, view, s.boot_import_cancel, Style::Text, Press::Cancel),
+                button(state, view, s.boot_import_unlock, Style::Filled, Press::Submit),
+            ]));
+            return Model {
+                step: Step::Vault,
+                content: Content(blocks),
+            };
+        }
+        let stick_in = view
+            .facts
+            .sticks
+            .listed
+            .iter()
+            .any(|st| st.id == import.stick);
+        blocks.push(Block::Heading(Shown::made(Text::fill(
+            s.boot_import_read_source,
+            &[import.label.as_str()],
+        ))));
+        blocks.push(Block::Heading(Shown::made(count_line(import, s))));
+        let rows: Vec<RowModel<'s, Press>> = import
+            .files
+            .iter()
+            // Once Import is pressed, the files it did not ask for are not listed.
+            .filter(|f| !(import.asked && matches!(f.state, Staged::Listed | Staged::NotRead)))
+            .map(|f| RowModel {
+                headline: Shown::plain(&f.name),
+                supporting: Shown::made(line(f, s, card)),
+                trailing: None,
+                offered: if import.enabled(f) {
+                    gate(state, view, Press::Tick(f.id))
+                } else {
+                    Offered::No
+                },
+                chosen: import.asked || (import.enabled(f) && import.ticked(f)),
+                whole: false,
+                chevron: false,
+            })
+            .collect();
+        blocks.push(Block::Rows(rows));
+        if !import.asked {
+            if !view.facts.clean {
+                blocks.push(Block::Heading(Shown::plain(s.boot_import_not_clean)));
+            } else if stick_in {
+                blocks.push(Block::Heading(Shown::made(Text::fill(
+                    s.boot_import_remove_when_in,
+                    &[noun(s, card)],
+                ))));
+                if import.may_load_keys() {
+                    blocks.push(Block::Heading(Shown::made(Text::fill(
+                        s.boot_import_key_loads_at_pull,
+                        &[noun(s, card)],
+                    ))));
+                }
+            } else {
+                blocks.push(Block::Heading(Shown::made(Text::fill(
+                    s.boot_import_put_back,
+                    &[noun(s, card)],
+                ))));
+            }
+            let go = if import.may_load_keys() {
+                s.boot_import_import_keys
+            } else {
+                s.boot_import_import
+            };
+            blocks.push(Block::Buttons(vec![
+                button(state, view, s.boot_import_later, Style::Text, Press::Later),
+                button(state, view, go, Style::Filled, Press::Go),
+            ]));
+        }
+        Model {
+            step: Step::List,
+            content: Content(blocks),
+        }
     }
 }
