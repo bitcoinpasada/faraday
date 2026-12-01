@@ -19,6 +19,7 @@ faraday-ots-check = { path = "../../features/faraday-ots-check" }
 
 [dev-dependencies]
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
+faraday-testkit = { path = "../../../tools/faraday-testkit" }
 
 [lints]
 workspace = true

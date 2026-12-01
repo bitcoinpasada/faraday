@@ -11,7 +11,7 @@ pub struct Model<'s> {
 
 /// The page under the sheets: one variant per page.
 pub enum Body<'s> {
-    Catalog(Model<'s>),
+    Catalog(Box<Model<'s>>),
     Tools(faraday_calculators::Model<'s>),
     Lightning(faraday_lightning::Model<'s>),
     Invoice(faraday_lightning::Model<'s>),
