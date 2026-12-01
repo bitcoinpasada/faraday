@@ -8,9 +8,14 @@
 
 mod model;
 mod msg;
+mod names;
 mod page;
 mod present;
+mod rename;
+mod sheets;
 mod state;
+#[cfg(test)]
+mod tests;
 mod update;
 
 use faraday_kernel::{CarryName, JobKind, Public};
@@ -18,7 +23,7 @@ use faraday_port::values::Anchor;
 
 pub use model::{Body, Model, Over};
 pub use msg::{FilesPress, Msg, Out, Press};
-pub use present::{body, over};
+pub use present::{anchor, body, over};
 pub use state::State;
 pub use update::Refusal;
 
@@ -33,4 +38,21 @@ pub enum Page {
 
 pub const JOBS: &[JobKind] = &[];
 pub const CARRY: &[CarryName] = &[];
-pub const ANCHORS: &[Anchor] = &[];
+/// The Files page and the sheet over it that holds a file's menu, its Rename popup or its
+/// Details (06 §4.2); the page's scroll is keyed beside the page.
+pub const ANCHORS: &[Anchor] = &[
+    Anchor {
+        scope: "files.Files",
+        n: 0,
+    },
+    Anchor {
+        scope: "files.FileSheet",
+        n: 1,
+    },
+];
+
+/// Where the Files page's scroll stands, keyed in the motion store beside the page's own anchor.
+pub(crate) const SCROLL: Anchor = Anchor {
+    scope: "files.Files",
+    n: 2,
+};

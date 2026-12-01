@@ -1,16 +1,22 @@
-use core::marker::PhantomData;
+use faraday_organisms::sheet::DialogModel;
+use faraday_templates::menu_page::MenuPageModel;
 
-/// What `present` works out for the composite's own page.
-pub struct Model<'s>(PhantomData<&'s ()>);
+use crate::Press;
+
+/// What `present` works out for the Files page: the menu page's model, whose sections are the
+/// files waiting for the stick and the files that came from it.
+pub struct Model<'s> {
+    pub(crate) page: MenuPageModel<'s, Press>,
+}
 
 /// The page under the sheets: one variant per page.
 pub enum Body<'s> {
     Files(Model<'s>),
 }
 
-/// The sheets over a page.
+/// The sheets over a page: the file menu, the Rename popup or the Details sheet of a file, which
+/// are never up together. A child's sheet (the boot import's, a stick visit's, zeroing's) is
+/// added by the ticket that builds the child.
 pub enum Over<'s> {
-    BootImport(faraday_boot_import::Model<'s>),
-    StickVisit(faraday_stick_visit::Model<'s>),
-    Zeroing(faraday_zeroing::Model<'s>),
+    File(DialogModel<'s, Press>),
 }
