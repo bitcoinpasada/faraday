@@ -6,8 +6,10 @@ use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::{self, MessageRefusal};
 use faraday_kernel::shared::Done as Reply;
 use faraday_kernel::{AtLock, Ctx, FlowMsg, Line, StepFlow, Worded};
+use faraday_organisms::content::Block;
 use faraday_port::Text;
 use faraday_port::event::Key;
+use faraday_present::ShowFlow;
 use faraday_psbt::message::{Error, Format as Standard, Signed};
 
 use crate::sign::Signature;
@@ -319,7 +321,7 @@ fn presses_that_change_the_request_are_refused_while_it_signs() {
     });
 }
 
-/// Invariant: The Message step's choice line shows the first line of the message with each hidden or direction character marked.
+/// Invariant: The Message step's choice line shows the first line with text of the message with each hidden or direction character marked.
 /// Regression: The line is drawn raw, so a right-to-left override or a zero-width space reads as another statement than the one signed.
 /// Owner: app
 #[test]
@@ -327,12 +329,52 @@ fn the_message_choice_line_marks_hidden_characters() {
     let s = session(&[OF_SPENDING], false);
     with_cx(&s, |cx| {
         for hidden in ['\u{202E}', '\u{200B}'] {
-            let flow = ready(cx, SPENDING, &format!("pay{hidden}me\nsecond"));
+            let flow = ready(cx, SPENDING, &format!("\n\npay{hidden}me\nsecond"));
             let marked = format!("pay{}me", faraday_text_field::visible::HIDDEN_MARK);
             assert_eq!(
                 flow.answer(crate::SignStep::Text),
                 Some(crate::SignAnswer::Written(Text::of(&marked)))
             );
+        }
+    });
+}
+
+/// Invariant: The Signature card shows the whole message with each hidden or direction character marked before Sign is pressed, and a signature made later does not change it.
+/// Regression: The card shows no message until a signature arrives, or draws it raw, so a person signs a statement other than the one they read.
+/// Owner: app
+#[test]
+fn the_signature_card_marks_the_message_before_signing() {
+    let s = session(&[OF_SPENDING], false);
+    with_cx(&s, |cx| {
+        for hidden in ['\u{202E}', '\u{200B}'] {
+            let mut flow = ready(
+                cx,
+                SPENDING,
+                &format!("I owe Bob 1 BTC{hidden}CTB 01\nsecond"),
+            );
+            let _ = flow.forward(cx);
+            let _ = flow.own(SignOwn::Format(Format::Bip322), cx);
+            assert_eq!(flow.at(), crate::SignStep::Signature);
+            let marked = format!(
+                "I owe Bob 1 BTC{}CTB 01\nsecond",
+                faraday_text_field::visible::HIDDEN_MARK
+            );
+            assert!(flow.signature().is_none());
+            let drawn = with_show(|show| {
+                <SignFlow as ShowFlow>::card(&flow, &cx.view, show)
+                    .0
+                    .iter()
+                    .find_map(|b| {
+                        if let Block::Fact { label, value, .. } = b
+                            && label.as_str() == faraday_strings::EN.app_message
+                        {
+                            Some(value.as_str().to_string())
+                        } else {
+                            None
+                        }
+                    })
+            });
+            assert_eq!(drawn, Some(marked));
         }
     });
 }

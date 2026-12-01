@@ -5,7 +5,7 @@
 //! `SignMessage` (rule A35: a feature builds no signing job) with a ticket of its own, takes
 //! only the answer carrying the live ticket, and shows a signature only once it verifies for
 //! the receive address asked for and the message written. While the owner signs, every press
-//! but Back and Cancel is refused (rule A26).
+//! is refused: the flow's own by `refuses` (rule A26), Back and Cancel by the runner.
 
 use faraday_kernel::session::{MessageAt, MessageRefusal, SignMessage, WaitingItem, WalletView};
 use faraday_kernel::{
@@ -16,7 +16,7 @@ use faraday_port::Text;
 use faraday_psbt::message::{Error, Format as Standard, Signed, verify};
 use faraday_text::secret::SecretText;
 use faraday_text_field::Rules;
-use faraday_text_field::visible::visible;
+use faraday_text_field::visible::{first_line, visible};
 
 use crate::Out;
 use crate::check::Why;
@@ -326,7 +326,7 @@ fn path_of(
     use faraday_psbt::bitcoin::bip32::ChildNumber;
     let w = view.session.wallet(id).ok_or(SignRefusal::NoSuchWallet)?;
     if !single(w) {
-        return Err(SignRefusal::NotSingleKey);
+        return Err(SignRefusal::MessagesAre);
     }
     let key = w.policy.keys().first().ok_or(SignRefusal::NoKey)?;
     let fp = key.fingerprint().ok_or(SignRefusal::NoOrigin)?;
@@ -383,8 +383,13 @@ impl SignFlow {
         self.problem = None;
         self.signed = None;
         self.signing = false;
-        self.shown.clear();
         self.ticket = self.ticket.wrapping_add(1);
+    }
+
+    /// Works out the whole message with its hidden and direction characters marked, for the
+    /// Signature card; called wherever the text changes.
+    fn mark_message(&mut self) {
+        self.shown = SecretText::of(&visible(self.field.secret().as_str()));
     }
 
     /// A flow begun anew keeps the ticket going, so an answer of the flow before is never live.
@@ -425,6 +430,7 @@ impl SignFlow {
             .lift(|m| FlowMsg::Own(SignOwn::Field(m)), |never| match never {});
         if !before.ct_eq(self.field.secret()) {
             self.drop_signature();
+            self.mark_message();
         }
         fx
     }
@@ -459,7 +465,6 @@ impl SignFlow {
             Ok(made) => match self.verified(&made, cx) {
                 Ok(()) => {
                     self.problem = None;
-                    self.shown = SecretText::of(&visible(self.field.secret().as_str()));
                     self.signed = Some(made);
                 }
                 Err(why) => self.problem = Some(why),
@@ -575,11 +580,10 @@ impl StepFlow for SignFlow {
             SignStep::Address => self
                 .wallet
                 .map(|_| SignAnswer::Wallet(self.named.duplicate())),
-            SignStep::Text => (!self.field.is_empty()).then(|| {
-                SignAnswer::Written(Text::of(&visible(
-                    self.field.secret().as_str().lines().next().unwrap_or(""),
-                )))
-            }),
+            SignStep::Text => {
+                let line = first_line(self.field.secret().as_str());
+                (!line.is_empty()).then(|| SignAnswer::Written(Text::of(&line)))
+            }
             SignStep::Format => {
                 (self.done[s.index()] || self.at == s).then_some(SignAnswer::Format(self.format))
             }
@@ -677,6 +681,7 @@ impl StepFlow for SignFlow {
                     cx,
                 );
                 self.drop_signature();
+                self.mark_message();
             }
             SignOwn::Field(m) => return self.typed(m, cx),
             SignOwn::Signed(ticket, answer) => self.signed(ticket, answer, cx),

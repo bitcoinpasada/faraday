@@ -279,12 +279,14 @@ impl SignFlow {
         if let Some(why) = self.problem() {
             blocks.push(Block::Lost(caution::<SignOf>(said(why.words(show)))));
         }
-        if let Some(made) = self.signature() {
+        if !self.shown().is_empty() {
             blocks.push(Block::Fact {
                 label: Shown::plain(s.app_message),
                 value: Shown::secret(self.shown()),
                 mono: false,
             });
+        }
+        if let Some(made) = self.signature() {
             blocks.push(Block::Fact {
                 label: Shown::plain(s.message_signature),
                 value: Shown::plain(&made.signature),
@@ -440,9 +442,10 @@ impl CheckFlow {
                     blocks.push(Block::Fact {
                         label: Shown::plain(s.check_wallet),
                         value: Shown::made(Text::formatted(format_args!(
-                            "{}, {} {}",
+                            "{} · {} {}/{}",
                             w.name.as_str(),
                             chain,
+                            u8::from(found.change),
                             found.index
                         ))),
                         mono: false,

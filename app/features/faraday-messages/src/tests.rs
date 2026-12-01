@@ -188,6 +188,16 @@ fn sign_runs_every_rule_before_the_key() {
             Some(SignRefusal::FormatNotAllowed)
         );
     });
+    with_cx(&ready, |cx| {
+        // A wallet that is no longer single-key when Sign is pressed is refused as `main` words it.
+        let mut flow = SignFlow::new();
+        let _ = flow.own(SignOwn::Wallet(wallet(SAVINGS)), cx);
+        let _ = flow.own(SignOwn::Message(Text::of("Hello World")), cx);
+        assert_eq!(
+            flow.refuses(&SignOwn::Sign, &cx.view),
+            Some(SignRefusal::MessagesAre)
+        );
+    });
     let waiting = session(&[OF_SPENDING], true);
     with_cx(&waiting, |cx| {
         let mut flow = SignFlow::new();
@@ -525,6 +535,38 @@ fn a_checked_address_no_wallet_holds_says_so() {
         assert_eq!(
             card_fact(&flow, cx, faraday_strings::EN.check_wallet),
             Some(faraday_strings::EN.check_not_an_address.to_string())
+        );
+    });
+}
+
+/// Invariant: Check a signed message words the wallet its address was found in as the wallet's name, the chain's name and the chain and index: "Spending · receive 0/2".
+/// Regression: The line is worded another way than the person was shown before, or names the wrong chain or index.
+/// Owner: app
+#[test]
+fn the_wallet_found_is_worded_with_its_chain_and_index() {
+    let s = session(&[OF_SPENDING], false);
+    with_cx(&s, |cx| {
+        let policy = &s.wallets[SPENDING as usize].policy;
+        let here = policy
+            .address_at(cx.compute, s.keys.network(), false, 2)
+            .map(|a| a.to_string())
+            .unwrap_or_default();
+        let junk = faraday_psbt::base64::encode(&[7u8; 65]);
+        let mut flow = CheckFlow::new();
+        let _ = flow.own(
+            CheckOwn::Brought {
+                name: Text::of("m"),
+                text: faraday_psbt::message::signed_text(&here, &junk, "Hello"),
+            },
+            cx,
+        );
+        let name = s.wallets[SPENDING as usize].name.as_str().to_string();
+        assert_eq!(
+            card_fact(&flow, cx, faraday_strings::EN.check_wallet),
+            Some(format!(
+                "{name} · {} 0/2",
+                faraday_strings::EN.check_receive
+            ))
         );
     });
 }
