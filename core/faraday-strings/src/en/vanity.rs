@@ -101,8 +101,6 @@ macro_rules! words_vanity {
     // ----- vanity (app/features/faraday-vanity) -----
     /// Refusal in `forward`.
     vanity_choose_a_key: "Choose a key",
-    /// Refusal in `use_find`.
-    vanity_has_passphrase: "This key has a passphrase of its own: its find cannot be added as a key",
     /// Refusal in `refuses`.
     vanity_nothing_found: "Nothing found yet",
     /// Refusal in `refuses`.

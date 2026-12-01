@@ -620,9 +620,10 @@ fn a_message_reaches_child_keys_and_a_lock_wipes_it() {
 /// Owner: app
 #[test]
 fn a_message_reaches_vanity_and_a_lock_wipes_it() {
-    use faraday_kernel::FactsChanged;
     use faraday_vanity::{FieldMsg, Own as VOwn, Press as VPress};
-    let view = TestView::device().with_key(faraday_testkit::test_seeds()[0]);
+    let view = TestView::device()
+        .with_key(faraday_testkit::test_seeds()[0])
+        .with_held_key();
     let cx = view.ctx();
     let mut state = Keys::start(&mut Carried::empty(), &cx).0;
     let vanity = |own| Msg::Vanity(FlowMsg::Own(own));
@@ -630,14 +631,23 @@ fn a_message_reaches_vanity_and_a_lock_wipes_it() {
     let _ = Keys::update(&mut state, vanity(VOwn::Press(VPress::Script(2))), &cx);
     let key = |k| vanity(VOwn::Field(FieldMsg::Key(k)));
     let _ = Keys::update(&mut state, key(Key::Char('q')), &cx);
-    let _ = Keys::update(&mut state, key(Key::Enter), &cx);
+    let mut asked = seen(Keys::update(&mut state, key(Key::Enter), &cx));
     assert!(state.vanity.inner().searching());
-    for _ in 0..4000 {
-        if !state.vanity.inner().searching() {
-            break;
-        }
-        let _ = Keys::notice(&mut state, &Notice::Facts(FactsChanged::Time), &cx);
-    }
+    // The session's search job answers with a find.
+    assert_eq!(asked.changes.len(), 1);
+    let (_, reply) = faraday_app_test::changed(asked.changes.remove(0));
+    let (found, _) = reply(faraday_kernel::shared::Done::Session(
+        faraday_kernel::session::Done::Search(faraday_kernel::session::Searched::Found(
+            faraday_kernel::session::SearchFound {
+                counter: 0,
+                account: 0,
+                address: faraday_port::Text::of("bc1qqfound"),
+                suffix: SecretText::of("ZZ"),
+            },
+        )),
+    ));
+    let _ = Keys::update(&mut state, found, &cx);
+    assert!(!state.vanity.inner().searching());
     assert!(state.vanity.inner().suffix_held());
     assert!(state.holds().typed);
     state.at_lock();

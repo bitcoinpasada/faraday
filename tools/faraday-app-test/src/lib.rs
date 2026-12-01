@@ -85,18 +85,19 @@ impl session::Read for TestSession {
         &self.keys
     }
 
-    /// A held key (`with_held_key`) is the loaded key of its place: held key `n` is the `n`th
-    /// seed added; no other key is named by id.
+    /// Every loaded key is named by a handle, as the session names them: key `n` is the `n`th
+    /// loaded (seeds first, then the passphrase keys). It is `held` where `with_held_key` held it.
     fn key(&self, id: faraday_kernel::KeyId) -> Option<session::KeyView<'_>> {
-        let n = self.waiting.iter().position(|w| match w {
+        let n = (0..self.keys.len()).find(|n| faraday_kernel::KeyId::minted(*n as u32) == id)?;
+        let held = self.waiting.iter().any(|w| match w {
             session::WaitingItem::Held(h) => *h == id,
             session::WaitingItem::Psbt(_) => false,
-        })?;
+        });
         let info = self.keys.info(n)?;
         Some(session::KeyView {
             fingerprint: info.fingerprint,
             name: &info.label,
-            held: true,
+            held,
             sample: false,
             made_online: false,
         })
@@ -110,14 +111,10 @@ impl session::Read for TestSession {
         self.wallets.iter().find(|w| w.id == id)
     }
 
-    /// The held keys' handles: the keys `with_held_key` named.
+    /// The handle of every loaded key.
     fn key_ids(&self) -> Vec<faraday_kernel::KeyId> {
-        self.waiting
-            .iter()
-            .filter_map(|w| match w {
-                session::WaitingItem::Held(id) => Some(*id),
-                session::WaitingItem::Psbt(_) => None,
-            })
+        (0..self.keys.len())
+            .map(|n| faraday_kernel::KeyId::minted(n as u32))
             .collect()
     }
 
@@ -649,11 +646,17 @@ impl TestView {
 
     /// A job runs, of `kind`.
     #[must_use]
-    pub fn with_running(mut self, kind: JobKind) -> Self {
+    pub fn with_running(self, kind: JobKind) -> Self {
+        self.with_running_at(kind, 0)
+    }
+
+    /// A job runs, of `kind`, with `done` of its count reached.
+    #[must_use]
+    pub fn with_running_at(mut self, kind: JobKind, done: u32) -> Self {
         self.running.push(faraday_kernel::Running {
             kind,
             began_ms: 0,
-            done: 0,
+            done,
             of: 0,
         });
         self
@@ -1044,4 +1047,20 @@ pub fn answer<M: Message>(ask: AskFor<M>, a: port::Answer) -> M {
 pub fn done<M: Message>(change: ChangeFor<M>, d: shared::Done) -> M {
     let (_change, reply) = change.into_parts();
     reply(d).0
+}
+
+/// The lines of text a frame's ink record holds, in drawing order: what a product test reads of
+/// the screen (`Runtime::seen().ink`).
+#[must_use]
+pub fn ink_texts(ink: Option<&faraday_draw::canvas::Ink>) -> Vec<String> {
+    ink.map(|ink| {
+        ink.0
+            .iter()
+            .filter_map(|i| match &i.kind {
+                faraday_draw::canvas::InkKind::Text { text, .. } => Some(text.as_str().to_string()),
+                _ => None,
+            })
+            .collect()
+    })
+    .unwrap_or_default()
 }

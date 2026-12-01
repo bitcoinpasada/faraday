@@ -1,16 +1,18 @@
 //! The vanity search against the loaded keys: its refusals, its find, the passphrase it names and what a lock wipes.
 
-use faraday_app_test::{TestView, changed, seen};
-use faraday_kernel::session::{self, Change, PassphrasedKey};
+use faraday_app_test::{Seen, TestView, changed, seen};
+use faraday_kernel::session::{self, Change, SearchFound, Searched};
 use faraday_kernel::shared::{AnyChange, Done};
 use faraday_kernel::{
-    AtLock, Carried, Ctx, Ending, FactsChanged, Feature, FlowMsg, FlowRefusal, Gate, KeyId, Notice,
+    AtLock, Carried, ChangeReply, Ctx, Ending, Feature, FlowMsg, FlowRefusal, Gate, KeyId, Notice,
 };
+use faraday_keys::Refusal as KeysRefusal;
+use faraday_port::Text;
 use faraday_port::event::Key;
 use faraday_testkit::test_seeds;
+use faraday_text::secret::SecretText;
 
-use crate::state::ACCOUNT_SHARE;
-use crate::{Answer, FieldMsg, Out, Own, Press, Refusal, State, Step, Vanity};
+use crate::{Answer, FieldMsg, Msg, Out, Own, Press, Refusal, State, Step, Vanity};
 
 fn started(view: &TestView) -> State {
     Vanity::start(&mut Carried::empty(), &view.ctx()).0
@@ -36,14 +38,52 @@ fn type_chars(state: &mut State, cx: &Ctx<'_>, chars: &str) {
     }
 }
 
-/// Ticks until a search under way stops.
-fn grind(state: &mut State, cx: &Ctx<'_>) {
-    for _ in 0..4000 {
-        if !state.inner().searching() {
-            return;
-        }
-        let _ = Vanity::notice(state, &Notice::Facts(FactsChanged::Time), cx);
-    }
+type Reply = ChangeReply<Msg>;
+
+/// One key loaded, which the session names by a handle.
+fn view() -> TestView {
+    TestView::device().with_key(test_seeds()[0])
+}
+
+/// The same key waiting for its backup.
+fn held_view() -> TestView {
+    view().with_held_key()
+}
+
+fn handle(view: &TestView) -> KeyId {
+    view.ctx().view.session.key_ids()[0]
+}
+
+/// What a find says: its counter and the suffix of the passphrase dial.
+fn found_done(counter: u64, suffix: &str) -> Done {
+    Done::Session(session::Done::Search(Searched::Found(SearchFound {
+        counter,
+        account: 0,
+        address: Text::of("bc1qqfound"),
+        suffix: SecretText::of(suffix),
+    })))
+}
+
+fn answer(state: &mut State, cx: &Ctx<'_>, reply: Reply, done: Done) -> Seen<Msg, Out> {
+    let (m, _) = reply(done);
+    seen(Vanity::update(state, m, cx))
+}
+
+/// Enter in the field: the one change it asks of the session.
+fn enter(state: &mut State, cx: &Ctx<'_>) -> (AnyChange, Reply) {
+    let mut fx = seen(Vanity::update(
+        state,
+        FlowMsg::Own(Own::Field(FieldMsg::Key(Key::Enter))),
+        cx,
+    ));
+    assert_eq!(fx.changes.len(), 1);
+    changed(fx.changes.remove(0))
+}
+
+/// The search asked, and its find answered.
+fn searched(state: &mut State, cx: &Ctx<'_>, counter: u64, suffix: &str) {
+    let (_, reply) = enter(state, cx);
+    answer(state, cx, reply, found_done(counter, suffix));
 }
 
 /// The key loaded, the Account dial and Native SegWit chosen, one character typed after the fixed part.
@@ -56,15 +96,14 @@ fn ready(view: &TestView, c: char) -> State {
     state
 }
 
-/// The same, on the Passphrase dial, and the search run to its find.
+/// The same, on the Passphrase dial, and the search answered with a find.
 fn found_on_passphrase(view: &TestView) -> State {
     let cx = view.ctx();
     let mut state = started(view);
     press(&mut state, &cx, Press::Dial(0));
     press(&mut state, &cx, Press::Script(2));
     key(&mut state, &cx, Key::Char('q'));
-    key(&mut state, &cx, Key::Enter);
-    grind(&mut state, &cx);
+    searched(&mut state, &cx, 6, "ZZ");
     state
 }
 
@@ -107,49 +146,105 @@ fn the_prefix_takes_only_characters_an_address_can_have() {
     assert_eq!(state.inner().prefix_text(), "bc1q");
 }
 
-/// Invariant: A search on the Account dial finds an address that begins with the characters typed, stops there, and a Stop before a find returns to the characters; typing while it runs changes nothing.
-/// Regression: The search went on after a find, Stop left the card on a search that was not running, or a key typed while it ran changed what it looked for.
+/// Invariant: Start asks the session's search job once for the key, dial, kind, prefix and first counter chosen, a find answers it and stops the search, a Stop answers nothing more and tells the job to stop, and the find of a stopped search is dropped.
+/// Regression: The search ground inline on time notices, so it could not be stopped in the session and a late find of a stopped search showed.
 /// Owner: app
 #[test]
-fn a_search_finds_an_address_with_the_prefix_and_stops() {
-    let view = TestView::device().with_key(test_seeds()[0]);
+fn a_search_asks_the_job_and_a_stop_drops_its_late_find() {
+    let view = view();
     let cx = view.ctx();
     let mut state = ready(&view, 'q');
     let typed = state.inner().prefix_text().to_string();
-    key(&mut state, &cx, Key::Enter);
+    let (any, reply) = enter(&mut state, &cx);
+    let AnyChange::Session(Change::Search(ask)) = any else {
+        panic!("a search asked");
+    };
+    assert_eq!(ask.key, handle(&view));
+    assert_eq!(ask.prefix.as_str(), typed);
+    assert_eq!(ask.from, 0);
     assert!(state.inner().searching());
     assert_eq!(state.inner().at_step(), Step::Search);
     key(&mut state, &cx, Key::Char('p'));
     assert_eq!(state.inner().prefix_text(), typed);
-    grind(&mut state, &cx);
-    let found = state.inner().found_address().expect("a find").to_string();
-    assert!(found.starts_with(&typed));
+    // Stop: the job is told, the card returns to the characters, the late find is dropped.
+    let mut fx = seen(Vanity::update(
+        &mut state,
+        FlowMsg::Own(Own::Press(Press::Stop)),
+        &cx,
+    ));
+    assert_eq!(fx.changes.len(), 1);
+    let (stop, _) = changed(fx.changes.remove(0));
+    assert!(matches!(stop, AnyChange::Session(Change::StopSearch(_))));
     assert!(!state.inner().searching());
-    let mut other = ready(&view, 'q');
-    key(&mut other, &cx, Key::Enter);
-    press(&mut other, &cx, Press::Stop);
-    assert_eq!(other.inner().at_step(), Step::Prefix);
+    assert_eq!(state.inner().at_step(), Step::Prefix);
+    answer(&mut state, &cx, reply, found_done(3, ""));
+    assert!(state.inner().found_address().is_none());
+    // A search that is answered finds the address and ends.
+    let (_, reply) = enter(&mut state, &cx);
+    answer(&mut state, &cx, reply, found_done(3, ""));
+    assert_eq!(state.inner().found_address(), Some("bc1qqfound"));
+    assert!(!state.inner().searching());
 }
 
-/// Invariant: The search tests a fixed share of candidates at each time notice, whatever the clock says between notices, so a runtime that sends one notice a second still searches.
-/// Regression: The next budget was worked out from the gap between notices, which counts the idle second, so the search tested one candidate a second.
+/// Invariant: Each answer of the job that is no find ends the search with its own reason: every counter tried, no key, and no words or Practice on the passphrase dial.
+/// Regression: A search answered with no find stayed on the running card for ever, or an answer named the wrong reason (no key said as no words, Practice said as no key).
 /// Owner: app
 #[test]
-fn a_notice_tests_its_share_however_far_apart_the_notices_are() {
-    let at = |ms| TestView::device().with_key(test_seeds()[0]).with_now(ms);
-    let first = at(0);
-    let cx = first.ctx();
-    let mut state = started(&first);
-    press(&mut state, &cx, Press::Dial(1));
+fn an_answer_with_no_find_ends_the_search_with_its_reason() {
+    let view = view();
+    let cx = view.ctx();
+    let ended = |dial: u8, done: Searched| {
+        let mut state = started(&view);
+        press(&mut state, &cx, Press::Dial(dial));
+        press(&mut state, &cx, Press::Script(2));
+        key(&mut state, &cx, Key::Char('q'));
+        let (_, reply) = enter(&mut state, &cx);
+        answer(
+            &mut state,
+            &cx,
+            reply,
+            Done::Session(session::Done::Search(done)),
+        );
+        assert!(!state.inner().searching());
+        state
+    };
+    assert!(matches!(
+        ended(1, Searched::Exhausted).inner().error,
+        Some(Refusal::EveryCounter)
+    ));
+    assert!(matches!(
+        ended(1, Searched::NoKey).inner().error,
+        Some(Refusal::NoKey)
+    ));
+    assert!(matches!(
+        ended(0, Searched::NoKey).inner().error,
+        Some(Refusal::NoWords)
+    ));
+    assert!(matches!(
+        ended(0, Searched::Practice).inner().error,
+        Some(Refusal::NoWords)
+    ));
+}
+
+/// Invariant: A lock or leaving the flow while a search runs drops it: the job is told to stop and its late find shows nothing.
+/// Regression: A search ground on after the flow was left and its find, with a suffix, appeared in the next flow.
+/// Owner: app
+#[test]
+fn leaving_the_flow_stops_the_search_and_drops_its_find() {
+    let view = view();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    press(&mut state, &cx, Press::Dial(0));
     press(&mut state, &cx, Press::Script(2));
-    type_chars(&mut state, &cx, "qqq");
-    key(&mut state, &cx, Key::Enter);
-    for second in 1..=3u64 {
-        let view = at(second * 1000);
-        let _ = Vanity::notice(&mut state, &Notice::Facts(FactsChanged::Time), &view.ctx());
-    }
-    assert!(state.inner().searching());
-    assert!(state.inner().tested >= 3 * ACCOUNT_SHARE);
+    key(&mut state, &cx, Key::Char('q'));
+    let (_, reply) = enter(&mut state, &cx);
+    let mut fx = seen(Vanity::notice(&mut state, &Notice::Left, &cx));
+    assert_eq!(fx.changes.len(), 1);
+    let (stop, _) = changed(fx.changes.remove(0));
+    assert!(matches!(stop, AnyChange::Session(Change::StopSearch(_))));
+    answer(&mut state, &cx, reply, found_done(1, "QQ"));
+    assert!(state.inner().found_address().is_none());
+    assert!(!state.inner().suffix_held());
 }
 
 /// Invariant: The passphrase dial is refused in Practice, and Start on it is drawn refused once no key is loaded to have words.
@@ -183,7 +278,7 @@ fn the_passphrase_dial_is_refused_without_a_key_with_words() {
 /// Owner: app
 #[test]
 fn the_passphrase_suffix_shows_after_the_check_and_a_lock_wipes_it() {
-    let view = TestView::device().with_key(test_seeds()[0]);
+    let view = view();
     let cx = view.ctx();
     let mut state = found_on_passphrase(&view);
     assert!(state.inner().suffix_held());
@@ -214,11 +309,15 @@ fn the_passphrase_suffix_shows_after_the_check_and_a_lock_wipes_it() {
 /// Owner: app
 #[test]
 fn use_adds_the_wallet_and_a_late_answer_is_dropped() {
-    let view = TestView::device().with_key(test_seeds()[0]);
+    let view = view();
     let cx = view.ctx();
+    let added = || {
+        Done::Session(session::Done::AddWallet(Ok(
+            faraday_kernel::WalletId::minted(0),
+        )))
+    };
     let mut state = ready(&view, 'q');
-    key(&mut state, &cx, Key::Enter);
-    grind(&mut state, &cx);
+    searched(&mut state, &cx, 0, "");
     let mut fx = seen(Vanity::update(
         &mut state,
         FlowMsg::Own(Own::Press(Press::Use)),
@@ -227,40 +326,31 @@ fn use_adds_the_wallet_and_a_late_answer_is_dropped() {
     assert_eq!(fx.changes.len(), 1);
     let (any, reply) = changed(fx.changes.remove(0));
     assert!(matches!(any, AnyChange::Session(Change::AddWallet(_))));
-    let added = || {
-        Done::Session(session::Done::AddWallet(Ok(
-            faraday_kernel::WalletId::minted(0),
-        )))
-    };
     // Another begins again: the ask in flight is no longer the one awaited.
     press(&mut state, &cx, Press::Another);
-    let (late, _) = reply(added());
-    let fx = seen(Vanity::update(&mut state, late, &cx));
+    let fx = answer(&mut state, &cx, reply, added());
     assert!(fx.outs.is_empty());
     assert_eq!(state.inner().at_step(), Step::Dial);
     // The live ask's answer ends the flow.
     let mut state = ready(&view, 'q');
-    key(&mut state, &cx, Key::Enter);
-    grind(&mut state, &cx);
+    searched(&mut state, &cx, 0, "");
     let mut fx = seen(Vanity::update(
         &mut state,
         FlowMsg::Own(Own::Press(Press::Use)),
         &cx,
     ));
     let (_, reply) = changed(fx.changes.remove(0));
-    let (done, _) = reply(added());
-    let fx = seen(Vanity::update(&mut state, done, &cx));
+    let fx = answer(&mut state, &cx, reply, added());
     assert!(matches!(fx.outs.as_slice(), [Out::Leave(Ending::Finished)]));
 }
 
-/// Invariant: A key made with the passphrase found is held for its backup whenever the session says it added it, also when the flow was left while the session worked.
-/// Regression: The hold was sent only for the answer of the live ask, so Done or Another while the key was made left it added and never held, its suffix nowhere else.
+/// Invariant: Use on the Passphrase dial asks the session to add the key the found suffix makes, with the suffix and a label, and the key added is held for its backup however late the answer comes.
+/// Regression: The added key was not held when the flow was left while the session worked.
 /// Owner: app
 #[test]
-fn a_key_the_passphrase_made_is_held_though_the_flow_was_left() {
-    let view = TestView::device().with_key(test_seeds()[0]);
+fn use_on_the_passphrase_dial_adds_the_key_with_the_suffix_and_holds_it() {
+    let view = view();
     let cx = view.ctx();
-    let fingerprint = cx.view.session.keys().info(0).expect("the key").fingerprint;
     let mut state = found_on_passphrase(&view);
     let mut fx = seen(Vanity::update(
         &mut state,
@@ -269,82 +359,82 @@ fn a_key_the_passphrase_made_is_held_though_the_flow_was_left() {
     ));
     assert_eq!(fx.changes.len(), 1);
     let (any, reply) = changed(fx.changes.remove(0));
-    assert!(matches!(any, AnyChange::Session(Change::WithPassphrase(_))));
-    // Done while the session works, and the flow ends.
+    let AnyChange::Session(Change::AddFound(add)) = any else {
+        panic!("a key added with the suffix");
+    };
+    assert_eq!(add.key, handle(&view));
+    assert_eq!(add.suffix.as_str(), "ZZ");
+    assert!(add.label.as_str().ends_with("vanity passphrase"));
+    // Done while the session works, and the flow ends: the key is held all the same.
     press(&mut state, &cx, Press::Done);
     let _ = Vanity::notice(&mut state, &Notice::Left, &cx);
-    let (late, _) = reply(Done::Session(session::Done::WithPassphrase(Ok(
-        PassphrasedKey {
-            fingerprint,
-            key: Some(KeyId::minted(0)),
-        },
-    ))));
-    let fx = seen(Vanity::update(&mut state, late, &cx));
+    let fx = answer(
+        &mut state,
+        &cx,
+        reply,
+        Done::Session(session::Done::AddFound(Ok(handle(&view)))),
+    );
     assert_eq!(fx.changes.len(), 1);
     let (held, _) = changed(fx.changes.into_iter().next().expect("the hold"));
     assert!(matches!(held, AnyChange::Session(Change::Hold(_))));
 }
 
-/// Invariant: A find whose key waits for its backup shows no address in Your choices or on the card, only that it is to be backed up.
-/// Regression: Your choices drew the whole address of a key that was never backed up.
+/// Invariant: A refusal of the add keeps the find, so Use can be tried again, and says why; a key with no words is refused with nothing said, as `main` refused it.
+/// Regression: The find was dropped with a refusal, or an empty "no words" refusal showed a message.
+/// Owner: app
+#[test]
+fn a_refused_add_keeps_the_find_and_no_words_says_nothing() {
+    let view = view();
+    let cx = view.ctx();
+    for (why, said) in [
+        (KeysRefusal::Words(Text::of("")), false),
+        (
+            KeysRefusal::Duplicate(faraday_bip::keys::Fingerprint([1; 4])),
+            true,
+        ),
+    ] {
+        let mut state = found_on_passphrase(&view);
+        let mut fx = seen(Vanity::update(
+            &mut state,
+            FlowMsg::Own(Own::Press(Press::Use)),
+            &cx,
+        ));
+        let (_, reply) = changed(fx.changes.remove(0));
+        let fx = answer(
+            &mut state,
+            &cx,
+            reply,
+            Done::Session(session::Done::AddFound(Err(why))),
+        );
+        assert!(fx.changes.is_empty());
+        assert_eq!(state.inner().failed.is_some(), said);
+        assert!(state.inner().suffix_held());
+        assert!(refused(&state, &view, Own::Press(Press::Use)).is_none());
+    }
+}
+
+/// Invariant: A find whose key waits for its backup shows no address in Your choices, only that it is to be backed up; a find of a key not waiting shows its address there.
+/// Regression: Your choices drew the whole address of a key that was never backed up, or hid the address of every find.
 /// Owner: app
 #[test]
 fn a_held_key_s_find_shows_no_address() {
-    let held = TestView::device().with_key(test_seeds()[0]).with_held_key();
+    let held = held_view();
     let cx = held.ctx();
     let mut state = ready(&held, 'q');
-    key(&mut state, &cx, Key::Enter);
-    grind(&mut state, &cx);
+    searched(&mut state, &cx, 0, "");
     assert!(state.inner().found_address().is_some());
     assert!(matches!(
         faraday_kernel::StepFlow::answer(state.inner(), Step::Search),
         Some(Answer::BackUp)
     ));
-    let open = TestView::device().with_key(test_seeds()[0]);
+    let open = view();
     let cx = open.ctx();
     let mut state = ready(&open, 'q');
-    key(&mut state, &cx, Key::Enter);
-    grind(&mut state, &cx);
+    searched(&mut state, &cx, 0, "");
     assert!(matches!(
         faraday_kernel::StepFlow::answer(state.inner(), Step::Search),
         Some(Answer::Address(_))
     ));
-}
-
-/// Invariant: Use on the Passphrase dial of a key that has a passphrase of its own is drawn refused, and nothing is asked of the session.
-/// Regression: The suffix alone was added as the passphrase, so the key added was not the one whose address was found; and the refusal came after the press, from a control drawn enabled.
-/// Owner: app
-#[test]
-fn use_refuses_a_key_with_a_passphrase_of_its_own() {
-    let view = TestView::device()
-        .with_key(test_seeds()[0])
-        .with_passphrase_key(0, "TREZOR");
-    let cx = view.ctx();
-    let mut state = started(&view);
-    let own_passphrase = cx
-        .view
-        .session
-        .keys()
-        .info(1)
-        .expect("the passphrased key")
-        .fingerprint;
-    press(&mut state, &cx, Press::Key(own_passphrase));
-    press(&mut state, &cx, Press::Dial(0));
-    press(&mut state, &cx, Press::Script(2));
-    key(&mut state, &cx, Key::Char('q'));
-    key(&mut state, &cx, Key::Enter);
-    grind(&mut state, &cx);
-    assert!(state.inner().found_address().is_some());
-    assert!(matches!(
-        refused(&state, &view, Own::Press(Press::Use)),
-        Some(Refusal::HasPassphrase)
-    ));
-    let fx = seen(Vanity::update(
-        &mut state,
-        FlowMsg::Own(Own::Press(Press::Use)),
-        &cx,
-    ));
-    assert!(fx.changes.is_empty());
 }
 
 /// Invariant: Use says why when the wallet of a find cannot be made, instead of doing nothing.
@@ -352,11 +442,10 @@ fn use_refuses_a_key_with_a_passphrase_of_its_own() {
 /// Owner: app
 #[test]
 fn use_says_why_when_the_wallet_cannot_be_made() {
-    let view = TestView::device().with_key(test_seeds()[0]);
+    let view = view();
     let cx = view.ctx();
     let mut state = ready(&view, 'q');
-    key(&mut state, &cx, Key::Enter);
-    grind(&mut state, &cx);
+    searched(&mut state, &cx, 0, "");
     // The key is gone from the session by the time Use is pressed.
     let gone = TestView::device();
     let fx = seen(Vanity::update(
@@ -368,32 +457,15 @@ fn use_says_why_when_the_wallet_cannot_be_made() {
     assert!(matches!(state.inner().failed, Some(Refusal::NoKey)));
 }
 
-/// Invariant: A search that has tried every counter stops with the card saying so.
-/// Regression: The search went on testing nothing after the last counter, with no reason shown.
-/// Owner: app
-#[test]
-fn a_search_that_tried_every_counter_stops_and_says_so() {
-    let view = TestView::device().with_key(test_seeds()[0]);
-    let cx = view.ctx();
-    let mut v = Vanity::new();
-    v.reset_prefix(&cx);
-    v.key = Some(cx.view.session.keys().info(0).expect("the key").fingerprint);
-    v.running = true;
-    v.cursor = 1 << 31;
-    v.grind(&cx);
-    assert!(!v.running);
-    assert!(matches!(v.error, Some(Refusal::EveryCounter)));
-}
-
 /// Invariant: Enter in the Characters field starts the search, and a later press on the field, with Enter the field's last key, does not.
 /// Regression: After Stop, a press on the field read the field's last key as Enter and started the search again.
 /// Owner: app
 #[test]
 fn a_press_on_the_field_after_stop_does_not_start_the_search() {
-    let view = TestView::device().with_key(test_seeds()[0]);
+    let view = view();
     let cx = view.ctx();
     let mut state = ready(&view, 'q');
-    key(&mut state, &cx, Key::Enter);
+    let _ = enter(&mut state, &cx);
     assert!(state.inner().searching());
     press(&mut state, &cx, Press::Stop);
     assert_eq!(state.inner().at_step(), Step::Prefix);
@@ -429,32 +501,155 @@ fn erasing_into_the_fixed_part_names_no_character() {
 /// Owner: app
 #[test]
 fn the_next_search_starts_after_the_last_find() {
-    let view = TestView::device().with_key(test_seeds()[0]);
+    let view = view();
     let cx = view.ctx();
     let mut state = ready(&view, 'q');
-    key(&mut state, &cx, Key::Enter);
-    grind(&mut state, &cx);
-    let first = state.inner().found.as_ref().expect("a find").counter;
+    searched(&mut state, &cx, 41, "");
     let _ = seen(Vanity::update(&mut state, FlowMsg::Open(Step::Prefix), &cx));
     assert_eq!(state.inner().at_step(), Step::Prefix);
-    key(&mut state, &cx, Key::Enter);
-    assert!(state.inner().searching());
-    assert_eq!(state.inner().cursor, first + 1);
+    let (any, _) = enter(&mut state, &cx);
+    let AnyChange::Session(Change::Search(ask)) = any else {
+        panic!("a search asked");
+    };
+    assert_eq!(ask.from, 42);
 }
 
-/// Invariant: Choosing the key, the dial or the kind of address again drops the find the earlier choice made.
+/// Invariant: Choosing the dial or the kind of address again drops the find the earlier choice made.
 /// Regression: A find stayed after an earlier choice changed, so Use added the wallet of a search that was not the one chosen.
 /// Owner: app
 #[test]
 fn an_earlier_choice_drops_the_find() {
-    let view = TestView::device().with_key(test_seeds()[0]);
+    let view = view();
     let cx = view.ctx();
     for change in [Press::Dial(1), Press::Script(1)] {
         let mut state = ready(&view, 'q');
-        key(&mut state, &cx, Key::Enter);
-        grind(&mut state, &cx);
+        searched(&mut state, &cx, 0, "");
         assert!(state.inner().found_address().is_some());
         press(&mut state, &cx, change);
         assert!(state.inner().found_address().is_none());
     }
+}
+
+/// The blocks the card draws, as label and value text of each fact.
+fn facts_of(state: &State, view: &TestView) -> Vec<(String, String)> {
+    use faraday_organisms::content::Block;
+    use faraday_present::ShowFlow;
+    view.showing(|v, show| {
+        ShowFlow::card(state.inner(), v, show)
+            .0
+            .into_iter()
+            .filter_map(|b| match b {
+                Block::Fact { label, value, .. } => {
+                    Some((label.as_str().to_string(), value.as_str().to_string()))
+                }
+                _ => None,
+            })
+            .collect()
+    })
+}
+
+/// Invariant: The find's suffix stays held after the key it makes is added, so a wallet refused after it leaves the card able to show what the person is told to write down, and a second Use asks for the same key again.
+/// Regression: The suffix was emptied when the key was added, so the card still said to write it down above an empty value and a second Use asked for the loaded key itself.
+/// Owner: app
+#[test]
+fn the_suffix_stays_when_the_wallet_after_the_added_key_is_refused() {
+    let view = view();
+    let cx = view.ctx();
+    let mut state = found_on_passphrase(&view);
+    let mut fx = seen(Vanity::update(
+        &mut state,
+        FlowMsg::Own(Own::Press(Press::Use)),
+        &cx,
+    ));
+    let (_, reply) = changed(fx.changes.remove(0));
+    let fx = answer(
+        &mut state,
+        &cx,
+        reply,
+        Done::Session(session::Done::AddFound(Ok(handle(&view)))),
+    );
+    // The key is added, the hold and the wallet are asked; the wallet is refused.
+    let wallet = fx
+        .changes
+        .into_iter()
+        .map(changed)
+        .find_map(|(any, reply)| {
+            matches!(any, AnyChange::Session(Change::AddWallet(_))).then_some(reply)
+        })
+        .expect("the wallet asked");
+    answer(
+        &mut state,
+        &cx,
+        wallet,
+        Done::Session(session::Done::AddWallet(Err(session::AddRefusal::Refused(
+            KeysRefusal::Moving,
+        )))),
+    );
+    assert!(state.inner().failed.is_some());
+    assert!(state.inner().suffix_held());
+    let mut again = seen(Vanity::update(
+        &mut state,
+        FlowMsg::Own(Own::Press(Press::Use)),
+        &cx,
+    ));
+    let (any, _) = changed(again.changes.remove(0));
+    let AnyChange::Session(Change::AddFound(add)) = any else {
+        panic!("the key asked again");
+    };
+    assert_eq!(add.suffix.as_str(), "ZZ");
+}
+
+/// Invariant: A search under way draws how many it has tried since it began (not the job's whole counter), its rate over the time since it began and the time to expect, and Your choices shows the count.
+/// Regression: The running card drew only the characters searched for, or counted from the job's counter 0, or took no new count at a time notice, or left out the rate and the expected time.
+/// Owner: app
+#[test]
+fn the_running_card_and_your_choices_show_the_count() {
+    let job = faraday_kernel::JobKind("session.search");
+    // A first find at counter 41, then a search begun at 1 s on the clock.
+    let begun = view().with_now(1_000);
+    let cx = begun.ctx();
+    let mut state = ready(&begun, 'q');
+    key(&mut state, &cx, Key::Char('q'));
+    key(&mut state, &cx, Key::Char('q'));
+    searched(&mut state, &cx, 41, "");
+    let _ = seen(Vanity::update(&mut state, FlowMsg::Open(Step::Prefix), &cx));
+    let _ = enter(&mut state, &cx);
+    assert!(state.inner().searching());
+    // At 3 s the job's counter reads 142: 100 tries in 2 s.
+    let later = view().with_now(3_000).with_running_at(job, 142);
+    let cx = later.ctx();
+    let _ = Vanity::notice(
+        &mut state,
+        &Notice::Facts(faraday_kernel::FactsChanged::Time),
+        &cx,
+    );
+    let line = facts_of(&state, &later)
+        .into_iter()
+        .map(|(l, _)| l)
+        .find(|l| l.contains("tried"))
+        .expect("a count drawn");
+    assert_eq!(line, "100 tried · 50 a second · about 10 min expected");
+    assert!(matches!(
+        faraday_kernel::StepFlow::answer(state.inner(), Step::Search),
+        Some(Answer::Tried(100))
+    ));
+}
+
+/// Invariant: The find's card counts the tries of this search, from where it began, not from counter 0.
+/// Regression: A search started after an earlier find said it took as many tries as the counter, the earlier find's included.
+/// Owner: app
+#[test]
+fn a_search_after_a_find_counts_its_own_tries() {
+    let view = view();
+    let cx = view.ctx();
+    let mut state = ready(&view, 'q');
+    searched(&mut state, &cx, 41, "");
+    let _ = seen(Vanity::update(&mut state, FlowMsg::Open(Step::Prefix), &cx));
+    searched(&mut state, &cx, 57, "");
+    let said = facts_of(&state, &view)
+        .into_iter()
+        .map(|(l, _)| l)
+        .find(|l| l.starts_with("Account"))
+        .expect("the find drawn");
+    assert_eq!(said, "Account 0 of this key, after 16 tries");
 }
