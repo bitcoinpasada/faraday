@@ -27,7 +27,7 @@ use crate::slots::{Found, found, held_toward_quorum, slots};
 use crate::state::{Asked, SpendBackup, Standing};
 use crate::tab::{Came, Open, Page, Question, Route};
 use crate::update::Refusal;
-use crate::{Ask, Msg, Out, Own, Press, State, Step};
+use crate::{Ask, Msg, Out, Own, Press, State, Step, Why};
 
 const SLIP39: &str = "duckling enlarge academic academic agency result length solution fridge kidney coal piece deal husband erode duke ajar critical decision keyboard";
 const CODEX32: &str = "ms10testsxxxxxxxxxxxxxxxxxxxxxxxxxx4nzvca9cmczlw";
@@ -462,34 +462,209 @@ fn a_guess_of_several_keys_tries_its_own_shape_first_then_each_kind_once() {
     assert_eq!(h.at(), 0);
 }
 
-/// Invariant: The passphrase question's Yes, Add its passphrase for a stray seed and Again's passphrase sheet would work out the key of a loaded seed with a passphrase, and are refused with "This key was not taken"; No goes on to Taproot, and Again drops the guess whichever it is pressed as.
-/// Regression: A press works out a passphrase key from a loaded seed that this port does not take, or Again leaves a wallet guessed from seeds chosen after its guess was dropped.
+/// A stray seed of the savings wallet: loaded in the session, none of the wallet's keys, and
+/// among what came in, with the savings wallet chosen.
+fn with_a_stray() -> (Held, SpendBackup, Fingerprint) {
+    let (mut held, _) = held_session();
+    let words = ["abandon"; 11].join(" ") + " about";
+    let stray = held
+        .keys
+        .add_words(test_compute(), &words, "stray", None)
+        .unwrap_or(Fingerprint([0; 4]));
+    let mut s = SpendBackup::new();
+    s.came_in(Came::Seed(stray));
+    s.choose(savings_id());
+    (held, s, stray)
+}
+
+/// Invariant: Add its passphrase for a stray seed of the described wallet is refused while keys may not load (self-test not passed), asks the passphrase sheet once they may, and does nothing for a seed that is not a stray of the wallet.
+/// Regression: Add its passphrase reached the key store before the self-test passed, or a stale press opened a passphrase sheet for a seed that is no stray.
 /// Owner: app
 #[test]
-fn a_loaded_seed_with_a_passphrase_is_refused_where_the_guess_asks_for_it() {
-    let mut s = SpendBackup::new();
-    s.everything_pressed(Some(Fingerprint([0; 4])));
-    s.choose(WalletId::minted(3));
-    assert_eq!(s.no_money(), Some(Stepped::Asking));
+fn add_its_passphrase_waits_for_keys_to_load_and_asks_only_for_a_stray() {
+    let (held, mut s, stray) = with_a_stray();
+    let blocked = TestView::device();
+    let mut cx = blocked.ctx();
+    cx.view.session = &held;
+    assert_eq!(
+        StepFlow::refuses(&s, &Own::StrayPass(stray), &cx.view),
+        Some(Refusal::KeysMayNotLoad)
+    );
 
-    assert_eq!(s.passphrase(true), Err(Refusal::KeyNotTaken));
-    assert_eq!(s.error(), Some(&Refusal::KeyNotTaken));
-    assert_eq!(s.stray_pass(), Err(Refusal::KeyNotTaken));
+    let free = TestView::device().with_selftest_passed();
+    let mut cx = free.ctx();
+    cx.view.session = &held;
+    assert!(StepFlow::refuses(&s, &Own::StrayPass(stray), &cx.view).is_none());
+    let fx = seen(StepFlow::own(&mut s, Own::StrayPass(stray), &cx));
+    assert!(matches!(fx.outs.as_slice(), [Out::Ask(Ask::Passphrase(f))] if *f == stray));
+    let fx = seen(StepFlow::own(
+        &mut s,
+        Own::StrayPass(Fingerprint([5; 4])),
+        &cx,
+    ));
+    assert!(fx.outs.is_empty());
+}
+
+/// Invariant: The passphrase question's Yes asks the passphrase sheet only while a guess is asking; with none it does nothing. No goes on to Taproot, and Again drops the guess and opens the camera (Scan more) or, with a seed held, the passphrase sheet that replaces it (Type a passphrase).
+/// Regression: A stale Yes opened a passphrase sheet that added a key for no guess, or Again left a wallet guessed from seeds chosen after its guess was dropped, or opened the wrong thing.
+/// Owner: app
+#[test]
+fn the_question_asks_only_while_a_guess_asks_and_again_drops_the_guess() {
+    let tv = TestView::device();
+    let (mut held, fps) = held_session();
+    held.keys = loaded_seeds_on(Network::Mainnet, 1);
+    let mut cx = tv.ctx();
+    cx.view.session = &held;
+
+    let mut idle = SpendBackup::new();
+    let fx = seen(StepFlow::own(&mut idle, Own::Passphrase(true), &cx));
+    assert!(fx.outs.is_empty(), "no guess is asking");
+
+    let mut s = SpendBackup::new();
+    s.came_in(Came::Seed(fps[0]));
+    s.everything_pressed(Some(fps[0]));
+    let id = typed_wallet(3, &mut held);
+    s.choose(id);
+    assert_eq!(s.no_money(), Some(Stepped::Asking));
     assert!(s.guess(Standing::Guessed).is_some_and(|g| g.asking()));
+    let mut cx = tv.ctx();
+    cx.view.session = &held;
+    let fx = seen(StepFlow::own(&mut s, Own::Passphrase(true), &cx));
+    assert!(matches!(
+        fx.outs.as_slice(),
+        [Out::Ask(Ask::GuessPassphrase)]
+    ));
 
     assert_eq!(
-        s.passphrase(false),
-        Ok(Some(Stepped::Way(way(Kind::Taproot, false))))
+        s.passphrase_no(),
+        Some(Stepped::Way(way(Kind::Taproot, false)))
     );
-    assert_eq!(s.error(), None);
     assert_eq!(s.guess_way(), Some(way(Kind::Taproot, false)));
 
-    assert_eq!(s.again(false), Err(Refusal::KeyNotTaken));
-    assert!(s.guess(Standing::Guessed).is_none());
-    assert_eq!(s.wallet(), None);
-    assert!(!s.everything());
-    assert_eq!(s.open(), Some(Open::Page(Page::Holding)));
-    assert_eq!(s.again(true), Ok(()));
+    for (scan, want_scan) in [(true, true), (false, false)] {
+        let mut a = SpendBackup::new();
+        a.came_in(Came::Seed(fps[0]));
+        a.everything_pressed(Some(fps[0]));
+        a.choose(id);
+        let fx = seen(StepFlow::own(&mut a, Own::Again(scan), &cx));
+        assert!(a.guess(Standing::Guessed).is_none());
+        assert_eq!(a.wallet(), None);
+        if want_scan {
+            assert!(matches!(fx.outs.as_slice(), [Out::Scan(_)]));
+        } else {
+            assert!(matches!(
+                fx.outs.as_slice(),
+                [Out::Ask(Ask::ReplacePassphrase(f))] if *f == fps[0]
+            ));
+        }
+    }
+}
+
+/// Invariant: A passphrase typed on Again's replacing sheet goes to the session as one change, and the key it answers is the seed from now on (what came in is renamed by it, the plain seed remembered) without a guess made; none typed sends nothing.
+/// Regression: Replace kept the plain seed in what came in, or sent an empty passphrase to the session.
+/// Owner: app
+#[test]
+fn a_replacing_passphrase_makes_its_key_the_seed_that_came_in() {
+    use faraday_text::secret::SecretText;
+    let tv = TestView::device();
+    let cx = tv.ctx();
+    let plain = Fingerprint([1; 4]);
+    let made = Fingerprint([2; 4]);
+    let mut s = SpendBackup::new();
+    s.came_in(Came::Seed(plain));
+    let typed = |pass: &str| Own::Typed {
+        plain,
+        passphrase: SecretText::of(pass),
+        why: Why::Replace,
+    };
+    let fx = seen(StepFlow::own(&mut s, typed(""), &cx));
+    assert!(fx.changes.is_empty() && fx.outs.is_empty());
+    let fx = seen(StepFlow::own(&mut s, typed("z"), &cx));
+    assert_eq!(fx.changes.len(), 1);
+    let fx = seen(StepFlow::own(
+        &mut s,
+        Own::Made {
+            plain,
+            why: Why::Replace,
+            made: Some(made),
+        },
+        &cx,
+    ));
+    assert!(fx.outs.is_empty());
+    assert_eq!(s.came(), [Came::Seed(made)]);
+    assert_eq!(s.plain_of(), [(made, plain)]);
+}
+
+/// Invariant: A passphrase typed for a loaded seed goes to the session as one change that adds the key it makes beside the seed; the key the session answers is the seed from now on (what came in is renamed by it, the plain seed remembered) and the guess goes on with it, native SegWit with the passphrase first; no passphrase asks nothing and the guess goes on without one; a key the store refuses is said.
+/// Regression: Check the money's passphrase question did nothing for a typed passphrase, kept the guess on the plain seed, or worked the key out here instead of in the session.
+/// Owner: app
+#[test]
+fn a_passphrase_typed_for_a_loaded_seed_is_sent_to_the_session_and_its_key_is_the_seed() {
+    use faraday_kernel::session::{Change, Done as SessionDone, PassphraseThen, PassphrasedKey};
+    use faraday_kernel::shared::{AnyChange, Done};
+    use faraday_text::secret::SecretText;
+
+    let tv = TestView::device();
+    let cx = tv.ctx();
+    let plain = Fingerprint([1; 4]);
+    let made = Fingerprint([2; 4]);
+    let typed = |pass: &str| {
+        FlowMsg::Own(Own::Typed {
+            plain,
+            passphrase: SecretText::of(pass),
+            why: Why::Guess,
+        })
+    };
+    let ask_session =
+        |fx: &mut Seen<Msg, Out>, answer: Result<PassphrasedKey, faraday_keys::Refusal>| {
+            assert_eq!(fx.changes.len(), 1, "one change is sent");
+            let (request, reply) = faraday_app_test::changed(fx.changes.remove(0));
+            let AnyChange::Session(Change::WithPassphrase(with)) = request else {
+                panic!("the change is the session's WithPassphrase");
+            };
+            assert_eq!(with.key, plain.0);
+            assert_eq!(with.passphrase.as_str(), "TREZOR");
+            assert!(with.then == PassphraseThen::Add);
+            reply(Done::Session(SessionDone::WithPassphrase(answer))).0
+        };
+
+    let mut flow = started(&tv);
+    let _ = send_in(&mut flow, &cx, FlowMsg::Own(Own::Everything));
+    let mut fx = send_in(&mut flow, &cx, typed("TREZOR"));
+    let key = PassphrasedKey {
+        fingerprint: made,
+        key: None,
+    };
+    let answered = ask_session(&mut fx, Ok(key));
+    let fx = send_in(&mut flow, &cx, answered);
+    assert!(
+        fx.outs
+            .iter()
+            .any(|o| matches!(o, Out::Remake(w, Some(k)) if *w == way(Kind::NativeSegwit, true) && *k == made)),
+        "the guess goes on with the key the passphrase made"
+    );
+    assert_eq!(flow.inner().guess_key(), Some(made));
+    assert_eq!(flow.inner().plain_of(), [(made, plain)]);
+
+    // None typed: nothing is asked of the session, the guess goes on without one.
+    let mut flow = started(&tv);
+    let _ = send_in(&mut flow, &cx, FlowMsg::Own(Own::Everything));
+    let fx = send_in(&mut flow, &cx, typed(""));
+    assert!(fx.changes.is_empty());
+    assert!(
+        fx.outs
+            .iter()
+            .any(|o| matches!(o, Out::Remake(w, _) if *w == way(Kind::Taproot, false)))
+    );
+
+    // The store refused the key: said, and the guess stays.
+    let mut flow = started(&tv);
+    let _ = send_in(&mut flow, &cx, FlowMsg::Own(Own::Everything));
+    let mut fx = send_in(&mut flow, &cx, typed("TREZOR"));
+    let answered = ask_session(&mut fx, Err(faraday_keys::Refusal::Moving));
+    let fx = send_in(&mut flow, &cx, answered);
+    assert!(fx.outs.iter().all(|o| !matches!(o, Out::Remake(..))));
+    assert_eq!(flow.inner().error(), Some(&Refusal::KeyNotTaken));
 }
 
 /// Invariant: A guess is shown only while the wallet chosen is the one worked out from seeds; a description that comes in drops it, and a seed's key that goes takes its guess and what came in with it, while the plain seed a passphrase key replaced takes its place.

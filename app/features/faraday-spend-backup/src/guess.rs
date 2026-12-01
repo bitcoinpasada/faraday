@@ -97,6 +97,16 @@ impl Guess {
         }
     }
 
+    /// A passphrase was typed for the seed, and it made the key `fp`: from here on the guess is of
+    /// that key (a guess of several keys stays as shaped), and native SegWit with it is tried.
+    pub fn with_passphrase(&mut self, fp: Fingerprint) -> Stepped {
+        self.pass = true;
+        if !self.multi {
+            self.key = Some(fp);
+        }
+        self.step(1)
+    }
+
     #[must_use]
     pub fn multi(&self) -> bool {
         self.multi

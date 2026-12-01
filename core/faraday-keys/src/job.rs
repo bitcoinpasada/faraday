@@ -707,6 +707,60 @@ pub struct KeysJob {
     pub(crate) checks: Vec<(Fingerprint, DerivationPath)>,
 }
 
+/// The costly part of working out the key a held key's words and a typed passphrase make
+/// ([`crate::Keys::passphrase_job`]): a parse of the words, the stretch (BIP 39's PBKDF2), the
+/// master key and its id. The key comes out whole as [`KeysLoaded`], for the thread that holds the
+/// session to add or to read the fingerprint of ([`KeysLoaded::fingerprints`]); no secret leaves
+/// faraday-keys. The words and the passphrase wipe as the job ends.
+pub struct PassphraseJob {
+    pub(crate) network: Network,
+    pub(crate) language: faraday_bip::bip39::Language,
+    pub(crate) words: Text,
+    pub(crate) passphrase: SecretText,
+    pub(crate) label: Text,
+    /// The held key's words were written on an online computer: so is this key.
+    pub(crate) online: bool,
+}
+
+impl PassphraseJob {
+    /// Costs a parse of the words and what `add_mnemonic` costs: a PBKDF2, a master key and its
+    /// id. The key the words make with the passphrase; no key, with why, for words that do not
+    /// parse.
+    pub fn run(self, c: &Compute) -> KeysLoaded {
+        let mut items = Vec::new();
+        let mut refused = Vec::new();
+        let made = faraday_bip::bip39::Mnemonic::parse(c, self.language, self.words.as_str())
+            .map_err(|e| Refusal::Words(faraday_strings::bip::bip39_error(&e)))
+            .and_then(|m| {
+                crate::session::mnemonic_master(c, &m, self.passphrase.as_str(), self.network)
+                    .map(|master| (m, master))
+            });
+        match made {
+            Ok((m, master)) => items.push(LoadedKey {
+                derived: Vec::new(),
+                entry: crate::session::mnemonic_entry(
+                    c,
+                    master,
+                    &m,
+                    self.passphrase.as_str(),
+                    self.label.as_str(),
+                ),
+                codex32: None,
+                child: None,
+                xor: None,
+                slip39: None,
+                online: self.online,
+            }),
+            Err(e) => refused.push(e),
+        }
+        KeysLoaded {
+            network: self.network,
+            items,
+            refused,
+        }
+    }
+}
+
 /// The keys a [`KeysJob`] worked out, in the order they are added.
 pub struct KeysLoaded {
     /// The network the keys were worked out on; a session on another adds none.

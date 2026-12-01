@@ -3,6 +3,7 @@ use faraday_kernel::{
     Ending, FileId, FlowMsg, Gate, Message, Public, SampleAsk, ScanFor, WalletId,
 };
 use faraday_present::Pressed;
+use faraday_text::secret::SecretText;
 
 use crate::{GuessWay, Step};
 
@@ -36,6 +37,21 @@ pub enum Own {
     Passphrase(bool),
     /// After every kind: back to What do you have?, with the camera (`true`) or a passphrase.
     Again(bool),
+    /// The passphrase typed on the sheet the question or Again opened, for the loaded seed
+    /// `plain`: moved in, sent on to the session and kept nowhere here.
+    #[withheld]
+    Typed {
+        plain: Fingerprint,
+        passphrase: SecretText,
+        why: Why,
+    },
+    /// The session's answer: the key the seed and the passphrase made, none if the key store
+    /// refused it.
+    Made {
+        plain: Fingerprint,
+        why: Why,
+        made: Option<Fingerprint>,
+    },
     /// A card's More about this, by its bit.
     More(u8),
     /// Five more addresses on each chain.
@@ -60,6 +76,15 @@ pub enum Own {
     Sample,
 }
 
+/// What a passphrase typed for a loaded seed is for.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Why {
+    /// Check the money's passphrase question: the guess goes on with the key it makes.
+    Guess,
+    /// Typed after every kind was tried: the seed is its key with the passphrase from now on.
+    Replace,
+}
+
 /// What the flow asks of the rest of the app, as typed asks (the composite wires them).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Ask {
@@ -69,6 +94,9 @@ pub enum Ask {
     Passphrase(Fingerprint),
     /// A passphrase for the seed the guess is made from, and a word asked for.
     GuessPassphrase,
+    /// A passphrase that makes the seed with this fingerprint its key with it, after every kind
+    /// was tried.
+    ReplacePassphrase(Fingerprint),
     /// Copy files in from a stick.
     Stick,
     /// Lock.

@@ -15,8 +15,8 @@ use crate::update::Refusal;
 const MOST_ADDRESSES: u32 = 47;
 
 /// The flow's own state (`main`'s `SpendBackupState`). It holds no secret: the seed words are
-/// the session's keys, the typed cosigner text is the seeds piece's, and a passphrase for a
-/// loaded seed is refused (nothing here works one out). So a lock changes nothing here: every
+/// the session's keys, the typed cosigner text is the seeds piece's, and a passphrase typed
+/// for a loaded seed goes to the session (`WithPassphrase`) and is kept nowhere here. So a lock changes nothing here: every
 /// field is public, and the scope that held it is dropped.
 #[derive(AtLock)]
 pub struct SpendBackup {
@@ -433,36 +433,36 @@ impl SpendBackup {
         self.guess.as_ref().map(|g| g.way(g.at()))
     }
 
-    /// The passphrase question's answer. No: the guess goes on to the next kind. Yes would work
-    /// out the key the loaded seed and a passphrase make: refused, as the seeds piece refuses
-    /// it.
-    pub fn passphrase(&mut self, yes: bool) -> Result<Option<Stepped>, Refusal> {
+    /// The passphrase question's No: the guess goes on to the next kind. Its Yes changes nothing
+    /// here: the sheet that asks for the passphrase opens, and the key it makes comes back as
+    /// `made_for_guess`.
+    pub fn passphrase_no(&mut self) -> Option<Stepped> {
         self.error = None;
-        if yes {
-            self.error = Some(Refusal::KeyNotTaken);
-            return Err(Refusal::KeyNotTaken);
-        }
-        Ok(self.guess_step(2))
+        self.guess_step(2)
     }
 
-    /// Add its passphrase, for a seed that is none of the described wallet's keys: that works
-    /// out a key of a loaded seed and a passphrase, so it is refused.
-    pub fn stray_pass(&mut self) -> Result<(), Refusal> {
+    /// The seed's passphrase was typed for the guess and made the key `fp`: the seed is that key
+    /// from now on, and native SegWit with it is tried.
+    pub fn made_for_guess(&mut self, fp: Fingerprint, plain: Fingerprint) -> Option<Stepped> {
+        self.error = None;
+        self.made_with(fp, plain);
+        let stepped = self.guess.as_mut()?.with_passphrase(fp);
+        if matches!(stepped, Stepped::Way(_)) {
+            self.addresses = 0;
+            self.closed[Page::Check.code()] = false;
+        }
+        Some(stepped)
+    }
+
+    /// The key store refused the key a passphrase makes: said.
+    pub fn key_refused(&mut self) {
         self.error = Some(Refusal::KeyNotTaken);
-        Err(Refusal::KeyNotTaken)
     }
 
     /// After every kind: back to What do you have?, the guess gone and the questions asked
-    /// again, with the camera (`scan`) or, for the seed's passphrase sheet that would replace
-    /// the seed by its key with one, refused.
-    pub fn again(&mut self, scan: bool) -> Result<(), Refusal> {
+    /// again.
+    pub fn again(&mut self) {
         self.drop_guess();
-        if scan {
-            Ok(())
-        } else {
-            self.error = Some(Refusal::KeyNotTaken);
-            Err(Refusal::KeyNotTaken)
-        }
     }
 
     fn drop_guess(&mut self) {

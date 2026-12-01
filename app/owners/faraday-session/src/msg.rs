@@ -18,6 +18,14 @@ pub enum Msg {
     /// A passphrase check's job ended: the change it answers and whether the passphrase matched.
     #[withheld]
     PassChecked(ChangeId, bool),
+    /// A job that works out the key a loaded key's words and a passphrase make ended: the change
+    /// it answers, what is to be done with the key and the key, whole.
+    #[withheld]
+    Passphrased(
+        ChangeId,
+        faraday_kernel::session::PassphraseThen,
+        faraday_keys::job::KeysLoaded,
+    ),
     /// A signing job ended: the change it answers and what it made, the round in it.
     #[withheld]
     Signed(ChangeId, faraday_keys::job::Signing),

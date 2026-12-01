@@ -786,6 +786,282 @@ fn a_tick_past_the_free_slots_is_refused() {
     assert!(Seeds::refuses(&state, &tick(1), &view.ctx().view).is_none());
 }
 
+/// The session's answer to the one change in `fx`, as the message it makes, not yet delivered: the
+/// fingerprint asked for, then (for an add) the handle of the key added (the session's own job is
+/// tested in `faraday-session`).
+fn reply_passphrase(
+    fx: &mut faraday_app_test::Seen<Msg, Out>,
+    made: faraday_bip::keys::Fingerprint,
+    refusal: Option<faraday_keys::Refusal>,
+) -> (faraday_kernel::session::WithPassphrase, Msg) {
+    use faraday_kernel::session::{Change, Done as SessionDone, PassphrasedKey};
+    use faraday_kernel::shared::{AnyChange, Done};
+    assert_eq!(fx.changes.len(), 1, "one change is sent");
+    let (request, reply) = faraday_app_test::changed(fx.changes.remove(0));
+    let AnyChange::Session(Change::WithPassphrase(with)) = request else {
+        panic!("the change is the session's WithPassphrase");
+    };
+    let answer = match refusal {
+        Some(why) => Err(why),
+        None => Ok(PassphrasedKey {
+            fingerprint: made,
+            key: (with.then == faraday_kernel::session::PassphraseThen::Add)
+                .then(|| faraday_kernel::KeyId::minted(9)),
+        }),
+    };
+    let (msg, _) = reply(Done::Session(SessionDone::WithPassphrase(answer)));
+    (with, msg)
+}
+
+/// `reply_passphrase`, delivered at once.
+fn answer_passphrase(
+    state: &mut State,
+    view: &TestView,
+    fx: &mut faraday_app_test::Seen<Msg, Out>,
+    made: faraday_bip::keys::Fingerprint,
+    refusal: Option<faraday_keys::Refusal>,
+) -> (
+    faraday_kernel::session::WithPassphrase,
+    faraday_app_test::Seen<Msg, Out>,
+) {
+    let (with, msg) = reply_passphrase(fx, made, refusal);
+    let cx = view.ctx();
+    (with, seen(Seeds::update(state, msg, &cx)))
+}
+
+/// Use loaded on `plain` with `pass` typed, the fingerprint answered: the add is in flight.
+fn use_loaded_adding(
+    state: &mut State,
+    view: &TestView,
+    plain: faraday_bip::keys::Fingerprint,
+    made: faraday_bip::keys::Fingerprint,
+    pass: &str,
+) -> faraday_app_test::Seen<Msg, Out> {
+    let _ = press(state, view, Press::Piece(Piece::UseLoaded(plain.0)));
+    let _ = press(state, view, Press::AddPass);
+    let _ = pass::update(
+        state
+            .read_mut()
+            .sheet
+            .as_mut()
+            .map(|s| &mut s.pass)
+            .unwrap_or_else(|| unreachable!()),
+        pass::Msg::Fill(SecretText::of(pass)),
+        &view.ctx(),
+    );
+    let mut fx = press(state, view, Press::WithPass);
+    let (_, fx) = answer_passphrase(state, view, &mut fx, made, None);
+    fx
+}
+
+/// Invariant: Use loaded keeps its sheet busy from the press until the key is added, and takes only the answer for the passphrase last asked for and for the sheet that asked: a press during the add starts nothing, and a late answer of a cancelled sheet closes no other sheet and takes no key.
+/// Regression: Use loaded with "x" and then "y" put the key of "x" in the slot, or a cancelled sheet's late answer closed the next key's sheet and took its made key.
+/// Owner: app
+#[test]
+fn use_loaded_takes_only_the_answer_of_its_own_press() {
+    let seeds = test_seeds();
+    let view = ready().with_key(seeds[0]);
+    let plain = view
+        .ctx()
+        .view
+        .session
+        .keys()
+        .first()
+        .map(|k| k.fingerprint)
+        .unwrap_or(faraday_bip::keys::Fingerprint([0; 4]));
+    let made_x = faraday_bip::keys::Fingerprint([1, 1, 1, 1]);
+    let made_y = faraday_bip::keys::Fingerprint([2, 2, 2, 2]);
+
+    // The add of "x" is out: the sheet is busy and a second press starts nothing.
+    let mut state = State::new();
+    state.shape_mut().ticked.push(plain.0);
+    let mut x = use_loaded_adding(&mut state, &view, plain, made_x, "x");
+    assert_eq!(x.changes.len(), 1, "the add of x is sent");
+    assert!(state.read().sheet().is_some_and(|s| s.busy()));
+    let again = press(&mut state, &view, Press::WithPass);
+    assert!(again.changes.is_empty() && again.outs.is_empty());
+    let (with, late_x) = reply_passphrase(&mut x, made_x, None);
+    assert_eq!(with.passphrase.as_str(), "x");
+
+    // The sheet is cancelled and Use loaded asks again with "y": the late answer of "x" is dropped.
+    let _ = press(&mut state, &view, Press::Cancel);
+    assert!(state.read().sheet().is_none());
+    let mut y = use_loaded_adding(&mut state, &view, plain, made_y, "y");
+    let fx = seen(Seeds::update(&mut state, late_x, &view.ctx()));
+    assert!(fx.outs.is_empty(), "the late answer takes nothing");
+    assert!(state.read().sheet().is_some(), "and closes no sheet");
+    assert!(state.shape().keys().is_empty());
+    let (with, fx) = answer_passphrase(&mut state, &view, &mut y, made_y, None);
+    assert_eq!(with.passphrase.as_str(), "y");
+    assert!(
+        fx.outs
+            .iter()
+            .any(|o| matches!(o, Out::Took(f) if *f == made_y))
+    );
+    assert_eq!(state.shape().keys(), [made_y.0]);
+}
+
+/// Invariant: Use loaded on a key with words and a passphrase typed twice asks the session for the key they make (its fingerprint first, then the key added beside the loaded one) and takes that key into the slot, unticking the loaded key; the words and the passphrase are never worked out here. A key the session refuses stays on the sheet, said.
+/// Regression: Use loaded with a passphrase was refused with "This key was not taken", or the loaded key itself was taken in the passphrase key's place.
+/// Owner: app
+#[test]
+fn use_loaded_with_a_passphrase_takes_the_key_the_session_makes() {
+    use faraday_kernel::session::PassphraseThen;
+    let seeds = test_seeds();
+    let view = ready().with_key(seeds[0]);
+    let plain = view
+        .ctx()
+        .view
+        .session
+        .keys()
+        .first()
+        .map(|k| k.fingerprint)
+        .unwrap_or(faraday_bip::keys::Fingerprint([0; 4]));
+    let made = faraday_bip::keys::Fingerprint([9, 9, 9, 9]);
+    for refused in [false, true] {
+        let mut state = State::new();
+        state.shape_mut().ticked.push(plain.0);
+        let _ = press(&mut state, &view, Press::Piece(Piece::UseLoaded(plain.0)));
+        assert!(state.read().sheet().is_some(), "the sheet asks first");
+        let _ = press(&mut state, &view, Press::AddPass);
+        let cx = view.ctx();
+        let _ = pass::update(
+            state
+                .read_mut()
+                .sheet
+                .as_mut()
+                .map(|s| &mut s.pass)
+                .unwrap_or_else(|| unreachable!()),
+            pass::Msg::Fill(SecretText::of("ab")),
+            &cx,
+        );
+        let mut fx = press(&mut state, &view, Press::WithPass);
+        // The fingerprint first: nothing is added yet.
+        let (with, mut fx) = answer_passphrase(&mut state, &view, &mut fx, made, None);
+        assert_eq!(with.key, plain.0);
+        assert_eq!(with.passphrase.as_str(), "ab");
+        assert!(with.then == PassphraseThen::Fingerprint);
+        assert!(fx.outs.is_empty());
+        // Then the key is added beside the loaded one.
+        let why = refused.then_some(faraday_keys::Refusal::Moving);
+        let (with, fx) = answer_passphrase(&mut state, &view, &mut fx, made, why);
+        assert!(with.then == PassphraseThen::Add);
+        assert_eq!(with.passphrase.as_str(), "ab");
+        if refused {
+            assert!(
+                state.read().sheet().is_some(),
+                "the refusal stays on the sheet"
+            );
+            assert!(matches!(
+                state.read().sheet().and_then(|s| s.problem()),
+                Some(ReadProblem::Taken(_))
+            ));
+            assert!(state.shape().keys().is_empty());
+        } else {
+            assert!(state.read().sheet().is_none());
+            assert!(
+                fx.outs
+                    .iter()
+                    .any(|o| matches!(o, Out::Took(f) if *f == made))
+            );
+            assert_eq!(state.shape().keys(), [made.0]);
+            assert!(state.shape().ticked().is_empty());
+        }
+    }
+}
+
+/// Invariant: A wallet's key scanner on a loaded key's words asks the session for the key they and the typed passphrase make, adds nothing until it is one of that wallet's missing keys, and then has the session add it beside the loaded key; a key that is none of the wallet's is refused, and nothing is added.
+/// Regression: The scanner refused every loaded key with a passphrase ("This key was not taken"), or added the key the passphrase made before it was known to be the wallet's.
+/// Owner: app
+#[test]
+fn the_wallet_key_scanner_adds_the_loaded_keys_passphrase_key_only_when_it_is_the_wallets() {
+    use faraday_kernel::session::PassphraseThen;
+    let seeds = test_seeds();
+    let path = "m/48'/0'/0'/2'";
+    let net = Network::Mainnet;
+    let with_pass = {
+        let mut keys = Keys::on(net);
+        let _ = keys.add_words_with(test_compute(), seeds[0].words, "x", "k", None);
+        let spec = Spec::Path(path.parse().unwrap_or_default());
+        keys.key_text(test_compute(), 0, &spec)
+            .and_then(Result::ok)
+            .unwrap_or_default()
+    };
+    let other = account_key(seeds[1].words, net, path);
+    let wanted = faraday_testkit::TestWallet {
+        id: "scan",
+        name: "Scan",
+        descriptor: format!(
+            "wsh(sortedmulti(1,{}/<0;1>/*,{}/<0;1>/*))",
+            with_pass.as_str(),
+            other.as_str()
+        ),
+        cosigner: None,
+        fee: 1_000,
+    };
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_key(seeds[0])
+        .with_loaded_wallet(wanted);
+    let cx = view.ctx();
+    let loaded = cx.view.session.keys().first().map(|k| k.fingerprint);
+    let wallet = cx.view.session.wallets().first().map(|w| w.id);
+    let (Some(loaded), Some(wallet)) = (loaded, wallet) else {
+        panic!("a key and a wallet are loaded");
+    };
+    let wallet_key = cx
+        .view
+        .session
+        .wallet(wallet)
+        .and_then(|w| w.policy.keys().first().and_then(|k| k.fingerprint()))
+        .unwrap_or(loaded);
+    assert!(
+        wallet_key != loaded,
+        "the wallet's first key is the passphrase key"
+    );
+    for (made, added) in [
+        (wallet_key, true),
+        (faraday_bip::keys::Fingerprint([7; 4]), false),
+    ] {
+        let mut state = State::new();
+        let mut open = opening(Source::Loaded(loaded));
+        open.wallet = Some((wallet, Text::of("Scan")));
+        let _ = seen(Seeds::update(&mut state, Msg::Open(open), &view.ctx()));
+        let _ = press(&mut state, &view, Press::AddPass);
+        let _ = pass::update(
+            state
+                .read_mut()
+                .sheet
+                .as_mut()
+                .map(|s| &mut s.pass)
+                .unwrap_or_else(|| unreachable!()),
+            pass::Msg::Fill(SecretText::of("x")),
+            &view.ctx(),
+        );
+        let mut fx = press(&mut state, &view, Press::WithPass);
+        let (with, mut fx) = answer_passphrase(&mut state, &view, &mut fx, made, None);
+        assert!(with.then == PassphraseThen::Fingerprint);
+        if added {
+            assert!(state.read().sheet().is_some_and(|s| s.busy()));
+            let (with, fx) = answer_passphrase(&mut state, &view, &mut fx, made, None);
+            assert!(with.then == PassphraseThen::Add);
+            assert_eq!(with.key, loaded.0);
+            assert_eq!(with.passphrase.as_str(), "x");
+            assert!(
+                fx.outs
+                    .iter()
+                    .any(|o| matches!(o, Out::WalletKey { n: 0, .. }))
+            );
+        } else {
+            assert!(fx.changes.is_empty(), "nothing is added for another key");
+            assert!(matches!(
+                state.read().sheet().and_then(|s| s.problem()),
+                Some(ReadProblem::NotWalletKey(..))
+            ));
+        }
+    }
+}
+
 /// Invariant: A sheet's Skip, Cancel and Xor close it and tell the screen that asked; Xor hands over the words.
 /// Regression: Not this one left the sheet and its words open, or Seed XOR lost the words.
 /// Owner: app

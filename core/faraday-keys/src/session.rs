@@ -25,6 +25,7 @@ use faraday_bip::bip39::{Language, Mnemonic};
 use faraday_bip::bitcoin::bip32::DerivationPath;
 use faraday_bip::keys::{Fingerprint, MasterKey, Network, WifAscii, XprivAscii};
 use faraday_crypto::work::Compute;
+use faraday_text::secret::SecretText;
 use faraday_text::{Text, text};
 use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
@@ -1226,6 +1227,32 @@ impl Keys {
             self.note_made_online(fp);
         }
         Ok(fp)
+    }
+
+    /// What the key `i`'s words and a typed passphrase make, as a job for the worker
+    /// ([`crate::job::PassphraseJob::run`]) and the session to add
+    /// ([`Keys::adopt_loaded`]): the words are copied for the job's time, wiped as it ends, and the
+    /// passphrase is moved in. `None` for a key not held or with no words. Nothing is added here.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the words copied are a wiping text, kept for the job's time only"
+    )]
+    pub fn passphrase_job(
+        &self,
+        i: usize,
+        passphrase: SecretText,
+        label: &str,
+    ) -> Option<crate::job::PassphraseJob> {
+        let e = self.entries.get(i)?;
+        let words = e.key.words.clone()?;
+        Some(crate::job::PassphraseJob {
+            network: self.network,
+            language: e.info.language,
+            words,
+            passphrase,
+            label: Text::of(label),
+            online: self.made_online(e.info.fingerprint),
+        })
     }
 
     /// Costs what `add_with_passphrase` costs. Adds the key key `i`'s

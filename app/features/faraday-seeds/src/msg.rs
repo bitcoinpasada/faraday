@@ -42,6 +42,16 @@ pub enum Added {
     Refused(Taken),
 }
 
+/// What the session answered to the key a loaded key's words and a typed passphrase make, added
+/// beside the loaded one.
+#[derive(Public, PartialEq)]
+pub enum Passphrased {
+    /// The key is held: its fingerprint.
+    Key(Fingerprint),
+    /// The key store refused.
+    Refused(Taken),
+}
+
 /// What the session answered to the wallet the typed seeds make.
 pub enum Made {
     Wallet(WalletId),
@@ -79,12 +89,20 @@ pub enum Msg {
         step: Step,
         fp: Option<Fingerprint>,
     },
-    /// The key store's answer to a key added for a wallet's missing key (the wallet, the key's
-    /// place in it).
+    /// The key store's answer to a key added for a wallet's missing key (the sheet's ticket, the
+    /// wallet, the key's place in it).
     Added {
+        ticket: u32,
         wallet: WalletId,
         n: usize,
         done: Added,
+    },
+    /// The session's answer to the key a loaded key's words and a passphrase make, added for Use
+    /// loaded (the sheet's ticket, the loaded key it was made of).
+    Passphrased {
+        ticket: u32,
+        plain: Fingerprint,
+        done: Passphrased,
     },
     /// The session's answer to the wallet the seeds make.
     #[withheld]
