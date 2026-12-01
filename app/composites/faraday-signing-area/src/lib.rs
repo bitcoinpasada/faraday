@@ -12,6 +12,8 @@ mod page;
 mod present;
 mod state;
 mod update;
+#[cfg(test)]
+mod tests;
 
 use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;
