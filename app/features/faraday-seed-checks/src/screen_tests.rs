@@ -1,0 +1,252 @@
+//! The cards as a person sees them: each press here is a button or a row the presented screen
+//! draws, and what is read is what the screen shows.
+
+use faraday_app_test::{TestView, seen};
+use faraday_kernel::{AtLock, Feature, ScanFor, route};
+use faraday_organisms::Offered;
+use faraday_organisms::content::Block;
+use faraday_port::event::Key;
+use faraday_present::Present;
+use faraday_strings::EN;
+use faraday_text::secret::SecretText;
+
+use crate::flow::step;
+use crate::{Msg, Out, Press, SeedChecks, State};
+
+const ABOUT: &str =
+    "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+const BIP84_ZPUB: &str = "zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYs";
+const BIP84_RECEIVE: &str = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu";
+
+/// What the screen draws that a person presses (label, what a press offers) or reads (label and
+/// value).
+struct Drawn {
+    controls: Vec<(String, Offered<Press>)>,
+    facts: Vec<(String, String)>,
+}
+
+fn drawn(state: &State, view: &TestView) -> Drawn {
+    view.showing(|view, show| {
+        let model = <SeedChecks as Present>::present(state, view, show);
+        let mut d = Drawn {
+            controls: Vec::new(),
+            facts: Vec::new(),
+        };
+        for b in &model.content.0 {
+            match b {
+                Block::Buttons(items) => d.controls.extend(
+                    items
+                        .iter()
+                        .map(|i| (i.label.as_str().to_owned(), i.offered.clone())),
+                ),
+                Block::Rows(rows) => d.controls.extend(
+                    rows.iter()
+                        .map(|r| (r.headline.as_str().to_owned(), r.offered.clone())),
+                ),
+                Block::Fact { label, value, .. } => d
+                    .facts
+                    .push((label.as_str().to_owned(), value.as_str().to_owned())),
+                _ => {}
+            }
+        }
+        d
+    })
+}
+
+/// Presses what the screen labels `label`; false where it is dimmed or not offered.
+fn tap(state: &mut State, view: &TestView, label: &str) -> bool {
+    let found = drawn(state, view)
+        .controls
+        .into_iter()
+        .find(|(l, _)| l == label)
+        .unwrap_or_else(|| panic!("no control {label} on the screen"));
+    match found.1 {
+        Offered::Yes(p) => {
+            let _ = seen(route::<SeedChecks>(state, Msg::from(p), &view.ctx()));
+            true
+        }
+        Offered::Refused(..) | Offered::No => false,
+    }
+}
+
+fn type_in(state: &mut State, text: &str, view: &TestView) {
+    for c in text.chars() {
+        let _ = seen(SeedChecks::update(
+            state,
+            Msg::Key(Key::Char(c)),
+            &view.ctx(),
+        ));
+    }
+}
+
+fn begun(view: &TestView, for_check: bool) -> State {
+    let mut s = State::new();
+    let _ = seen(SeedChecks::update(
+        &mut s,
+        Msg::Begin {
+            for_check,
+            on_keys: false,
+        },
+        &view.ctx(),
+    ));
+    s
+}
+
+fn fact<'a>(d: &'a Drawn, label: &str) -> Option<&'a str> {
+    d.facts
+        .iter()
+        .find(|(l, _)| l == label)
+        .map(|(_, v)| v.as_str())
+}
+
+/// Invariant: A person gets from the words to the Result by pressing what each card draws: Type the words, Continue, No passphrase and an account, and the Result shows the published xpub and receive address; the other spelling of the xpub is a button of the Result.
+/// Regression: A card's control is drawn with a press the flow does not take, or not drawn, so the flow cannot be worked from the screen.
+/// Owner: app
+#[test]
+fn the_flow_is_worked_from_what_each_card_draws() {
+    let view = TestView::device();
+    let mut s = begun(&view, false);
+    assert!(tap(&mut s, &view, EN.forms_bip_39_words));
+    type_in(&mut s, ABOUT, &view);
+    assert!(tap(&mut s, &view, EN.seed_check_continue));
+    assert!(tap(&mut s, &view, EN.seed_check_no_passphrase));
+    assert!(tap(&mut s, &view, EN.explore_native_segwit));
+    let d = drawn(&s, &view);
+    assert_eq!(fact(&d, EN.seed_check_xpub), Some(BIP84_ZPUB));
+    assert_eq!(fact(&d, EN.seed_check_receive), Some(BIP84_RECEIVE));
+    assert!(tap(&mut s, &view, "xpub"));
+    let plain = drawn(&s, &view);
+    assert!(fact(&plain, EN.seed_check_xpub).is_some_and(|x| x.starts_with("xpub")));
+}
+
+/// Invariant: A header of an answered card is a row of the screen: pressing the Account card's header from the Result opens the Account card again and the Result is no longer drawn.
+/// Regression: The header is drawn with no press, or the press leaves the later card on show with the old account's key.
+/// Owner: app
+#[test]
+fn an_answered_header_goes_back_and_drops_the_result() {
+    let view = TestView::device();
+    let mut s = State::new();
+    let _ = seen(SeedChecks::update(
+        &mut s,
+        Msg::OpenFile {
+            words: Some(SecretText::of(ABOUT)),
+            on_keys: false,
+        },
+        &view.ctx(),
+    ));
+    assert!(tap(&mut s, &view, EN.seed_check_no_passphrase));
+    assert!(tap(&mut s, &view, EN.explore_native_segwit));
+    assert!(fact(&drawn(&s, &view), EN.seed_check_xpub).is_some());
+    assert!(tap(&mut s, &view, EN.seed_check_card_account));
+    let d = drawn(&s, &view);
+    assert!(fact(&d, EN.seed_check_xpub).is_none());
+    assert!(d.controls.iter().any(|(l, _)| l == EN.explore_taproot));
+    assert!(s.flow().is_some_and(|f| f.made.is_none()));
+}
+
+/// Invariant: With a stick in the way the Add a passphrase button is drawn dimmed with its refusal, and No passphrase stays a press.
+/// Regression: The passphrase fields are offered while a stick that can read the device's memory is in.
+/// Owner: app
+#[test]
+fn a_stick_dims_the_passphrase_button() {
+    let none = TestView::device();
+    let stick = TestView::device().with_stick_attached();
+    let mut s = State::new();
+    let _ = seen(SeedChecks::update(
+        &mut s,
+        Msg::OpenFile {
+            words: Some(SecretText::of(ABOUT)),
+            on_keys: false,
+        },
+        &none.ctx(),
+    ));
+    let d = drawn(&s, &stick);
+    let add = d
+        .controls
+        .iter()
+        .find(|(l, _)| l == EN.seed_check_add_passphrase)
+        .map(|(_, o)| o);
+    assert!(matches!(add, Some(Offered::Refused(..))));
+    let plain = d
+        .controls
+        .iter()
+        .find(|(l, _)| l == EN.seed_check_no_passphrase)
+        .map(|(_, o)| o);
+    assert!(matches!(plain, Some(Offered::Yes(_))));
+}
+
+/// Invariant: Check a multisig setup's flow draws the Seed and Passphrase cards only: once the key is read the screen offers Done and no account, and Done leaves.
+/// Regression: The shorter flow shows the Account card, which its page never reads.
+/// Owner: app
+#[test]
+fn the_multisig_pages_flow_ends_at_its_passphrase_card() {
+    let view = TestView::device();
+    let mut s = begun(&view, true);
+    assert!(tap(&mut s, &view, EN.forms_bip_39_words));
+    type_in(&mut s, ABOUT, &view);
+    assert!(tap(&mut s, &view, EN.seed_check_continue));
+    assert!(tap(&mut s, &view, EN.seed_check_no_passphrase));
+    let d = drawn(&s, &view);
+    assert!(
+        !d.controls
+            .iter()
+            .any(|(l, _)| l == EN.explore_native_segwit)
+    );
+    assert!(tap(&mut s, &view, EN.seed_check_done));
+    assert!(s.flow().is_none());
+}
+
+/// Invariant: Scan a SeedQR asks for a scan once and its answer is read once: a second answer, or one with no ask waiting, changes nothing.
+/// Regression: A scan answer that arrives late (after Back, a stop or a lock) opens a key nobody asked for.
+/// Owner: app
+#[test]
+fn a_scan_answer_is_read_once_and_only_when_asked() {
+    let view = TestView::device();
+    let mut s = begun(&view, false);
+    let words = || Msg::Scanned {
+        words: SecretText::of(ABOUT),
+        passphrase: SecretText::new(),
+    };
+    // No ask waiting: dropped.
+    let _ = seen(SeedChecks::update(&mut s, words(), &view.ctx()));
+    assert_eq!(s.flow().map(|f| f.open), Some(step::SEED));
+    assert!(s.flow().is_some_and(|f| f.facts.is_none()));
+    // Asked from the Seed card.
+    let label = EN.seed_check_scan;
+    let found = drawn(&s, &view)
+        .controls
+        .into_iter()
+        .find(|(l, _)| l == label)
+        .map(|(_, o)| o);
+    let Some(Offered::Yes(p)) = found else {
+        panic!("no Scan on the Seed card");
+    };
+    let fx = seen(SeedChecks::update(&mut s, Msg::from(p), &view.ctx()));
+    assert!(matches!(fx.outs.as_slice(), [Out::Scan(ScanFor::Key)]));
+    let _ = seen(SeedChecks::update(&mut s, words(), &view.ctx()));
+    assert_eq!(s.flow().map(|f| f.open), Some(step::ACCOUNT));
+    // The answer was taken: a second one, after Another seed, is dropped.
+    assert!(tap(&mut s, &view, EN.seed_check_card_seed));
+    let _ = seen(SeedChecks::update(&mut s, words(), &view.ctx()));
+    assert!(s.flow().is_some_and(|f| f.facts.is_none()));
+}
+
+/// Invariant: A scan asked and a lock before its answer: the answer is dropped and nothing of the key is held.
+/// Regression: The ask outlives the lock, so a SeedQR scanned after the lock is read into the next person's session.
+/// Owner: app
+#[test]
+fn a_lock_drops_the_scan_waited_for() {
+    let view = TestView::device();
+    let mut s = begun(&view, false);
+    assert!(tap(&mut s, &view, EN.seed_check_scan));
+    s.at_lock();
+    let _ = seen(SeedChecks::update(
+        &mut s,
+        Msg::Scanned {
+            words: SecretText::of(ABOUT),
+            passphrase: SecretText::new(),
+        },
+        &view.ctx(),
+    ));
+    assert!(s.flow().is_none_or(|f| f.facts.is_none()));
+}

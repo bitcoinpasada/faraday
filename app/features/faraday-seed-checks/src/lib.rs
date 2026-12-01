@@ -66,3 +66,6 @@ mod copy_tests;
 
 #[cfg(test)]
 mod multisig_tests;
+
+#[cfg(test)]
+mod screen_tests;
