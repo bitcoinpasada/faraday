@@ -3030,29 +3030,83 @@ mod signing {
         assert!(demo_answer(&mut state, &cx, 2).is_ok());
     }
 
-    /// The demo transaction with every input's amount stripped: the same unsigned transaction.
-    fn stripped_demo() -> faraday_port::bytes::Bytes {
+    /// The demo transaction and a second input of 700 sat that is not the device's (a segwit v0
+    /// output of someone else's: the device signs nothing there). `stripped` takes that input's
+    /// amount away; the unsigned transaction is the same either way.
+    fn two_inputs(stripped: bool) -> Psbt {
+        use faraday_bip::bitcoin::absolute::LockTime;
+        use faraday_bip::bitcoin::transaction::Version;
+        use faraday_bip::bitcoin::{
+            Amount, OutPoint, ScriptBuf, Sequence, Transaction, TxIn, TxOut,
+        };
         let mut psbt = psbt_of(DEMO);
-        for input in &mut psbt.inner_mut().inputs {
-            input.witness_utxo = None;
-            input.non_witness_utxo = None;
+        let theirs = psbt.inner().unsigned_tx.output[0].script_pubkey.clone();
+        let funding = Transaction {
+            version: Version::TWO,
+            lock_time: LockTime::ZERO,
+            input: vec![TxIn::default()],
+            output: vec![TxOut {
+                value: Amount::from_sat(700),
+                script_pubkey: theirs,
+            }],
+        };
+        let inner = psbt.inner_mut();
+        inner.unsigned_tx.input.push(TxIn {
+            previous_output: OutPoint::new(funding.compute_txid(), 0),
+            script_sig: ScriptBuf::new(),
+            sequence: Sequence::ENABLE_RBF_NO_LOCKTIME,
+            witness: faraday_bip::bitcoin::Witness::new(),
+        });
+        let mut input = faraday_bip::bitcoin::psbt::Input::default();
+        if !stripped {
+            input.witness_utxo = Some(funding.output[0].clone());
+            input.non_witness_utxo = Some(funding);
         }
-        faraday_port::bytes::Bytes::new(psbt.to_bytes())
+        inner.inputs.push(input);
+        psbt
     }
 
-    /// Invariant: A transaction signed before that comes back with an input's amount missing is refused and nothing is signed, whatever the setting says and again after a lock; one never signed before is not refused for it.
-    /// Regression: A coordinator strips an amount on the second round and the amounts compared are never read (the fee attack past the other-amounts refusal), or a transaction never signed is refused for a missing amount.
+    /// A regtest view that remembers `two_inputs(false)` as signed, noted here or held by an open
+    /// vault's record.
+    fn remembering_two(in_vault: bool) -> TestView {
+        use faraday_kernel::vaults::{Amounts, SignedAmounts};
+        let Some(entry) = SignedAmounts::stated(&two_inputs(false)) else {
+            panic!("the fixture states both amounts");
+        };
+        assert_eq!(entry.amounts.len(), 2);
+        let amounts = if in_vault {
+            Amounts::of_entries(&[entry])
+        } else {
+            let mut amounts = Amounts::default();
+            amounts.note(entry.tx, &entry.amounts);
+            amounts
+        };
+        regtest().with_vaults(Box::new(Remembering {
+            open: faraday_kernel::shared::Empty::new(),
+            amounts,
+        }))
+    }
+
+    fn two_change(stripped: bool) -> Change {
+        sign_change(
+            faraday_port::bytes::Bytes::new(two_inputs(stripped).to_bytes()),
+            None,
+            vec![],
+        )
+    }
+
+    /// Invariant: A transaction signed before that comes back with the amount of an input the device does not sign missing is refused and nothing is signed, whether the record is noted here or held by an open vault, again after a lock; one never signed before is not refused for it and one stating the same amounts signs.
+    /// Regression: A coordinator strips the amount of another party's segwit v0 input on the second round and Sign, finding no amounts to compare, signs what it refused with the amounts stated (the two-round fee attack), or refuses a transaction never signed for a missing amount.
     /// Owner: app
     #[test]
-    fn a_signed_transaction_with_an_amount_missing_is_refused() {
-        for on in [true, false] {
-            let view = remembering(false, on);
+    fn a_signed_transaction_with_an_amount_stripped_is_refused() {
+        for in_vault in [false, true] {
+            let view = remembering_two(in_vault);
             let cx = view.ctx();
             let mut state = started(&view);
             add_words(&mut state, &cx, 1);
-            let strip = || sign_change(stripped_demo(), None, vec![]);
             assert!(matches!(
-                signed(&mut state, &cx, 2, strip()),
+                signed(&mut state, &cx, 2, two_change(true)),
                 Err(NotSigned {
                     why: SignRefusal::OtherAmounts,
                     ..
@@ -3061,26 +3115,20 @@ mod signing {
             state.at_lock();
             add_words(&mut state, &cx, 3);
             assert!(matches!(
-                signed(&mut state, &cx, 4, strip()),
+                signed(&mut state, &cx, 4, two_change(true)),
                 Err(NotSigned {
                     why: SignRefusal::OtherAmounts,
                     ..
                 })
             ));
-            // The same amounts still sign.
-            assert!(demo_answer(&mut state, &cx, 5).is_ok());
+            assert!(signed(&mut state, &cx, 5, two_change(false)).is_ok());
         }
         let fresh = regtest();
         let cx = fresh.ctx();
         let mut state = started(&fresh);
         add_words(&mut state, &cx, 1);
         assert!(!matches!(
-            signed(
-                &mut state,
-                &cx,
-                2,
-                sign_change(stripped_demo(), None, vec![])
-            ),
+            signed(&mut state, &cx, 2, two_change(true)),
             Err(NotSigned {
                 why: SignRefusal::OtherAmounts,
                 ..
