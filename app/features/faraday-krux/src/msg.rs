@@ -1,7 +1,9 @@
+use faraday_kernel::session::{KefOpened, NoRandomness, OpenFailure as OpenFailed, SealFailure};
 use faraday_kernel::{Ending, FlowMsg, Gate, Message, ScanFor, Ticket};
 use faraday_pass_field::{Msg as PassMsg, Press as PassPress};
 use faraday_port::bytes::Bytes;
 use faraday_present::Pressed;
+use faraday_text::secret::SecretText;
 
 use crate::{Slot, Step};
 
@@ -24,6 +26,34 @@ pub enum Own {
         ticket: Ticket,
         got: Result<Bytes, faraday_keys::Refusal>,
     },
+    /// The session's answer to an open, with the ticket of the ask that made it. Withheld: the
+    /// contents are a secret.
+    #[withheld]
+    Opened {
+        ticket: Ticket,
+        got: Result<KefOpened, OpenFailed>,
+    },
+    /// The session's answer to the stop of an open: nothing to take from it.
+    Ended,
+    /// The adapter's bytes for a code to be made, with the ticket of the ask that made it.
+    /// Withheld: the bytes are the code's salt-to-be.
+    #[withheld]
+    Drawn {
+        ticket: Ticket,
+        got: Result<Bytes, NoRandomness>,
+    },
+    /// The session's answer to a seal, with the ticket of the ask that made it. Withheld: a lock
+    /// must not find a sealed code in a log.
+    #[withheld]
+    Sealed {
+        ticket: Ticket,
+        got: Result<Vec<u8>, SealFailure>,
+    },
+    /// A scanned code's text, answered to the scan this flow asked for.
+    #[withheld]
+    Scanned(SecretText),
+    /// The device check cleared the reveal this flow asked for.
+    Cleared(Gate),
 }
 
 /// What the flow tells its parent.
@@ -50,6 +80,14 @@ pub enum Press {
     File(u8),
     /// Open: the passphrase is tried.
     Open,
+    /// Scan a Krux code.
+    Scan,
+    /// The offered code inside is not encrypted: its bytes are read as they are.
+    NotEncrypted,
+    /// The note's or bytes' eye: show them, or hide them.
+    Eye,
+    /// Make the code.
+    Make,
     /// The passphrase as hex bytes or as text.
     Hex,
     /// Cancel on the read: stops the open under way, else closes the read.

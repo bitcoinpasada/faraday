@@ -1,6 +1,8 @@
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, RowModel, Shown, Style};
+use faraday_organisms::{
+    ButtonModel, CautionModel, CautionSize, Offered, QrModel, RowModel, Shown, Style,
+};
 use faraday_pass_field::Which;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow, pass_model};
 use faraday_strings::Strings;
@@ -8,6 +10,7 @@ use faraday_text::Text;
 
 use crate::read::Stage;
 use crate::rules::{IdChoice, Problem, sizes};
+use crate::state::Said;
 use crate::{Answer, Krux, Own, Press, Refusal, Slot, Step};
 
 type Pressed = FlowPress<Step, Press>;
@@ -69,15 +72,20 @@ fn button<'s>(
     }
 }
 
-/// A button drawn and not pressable: what it does is the session owner's, not built.
-fn unbuilt<'s>(label: &'static str, style: Style) -> ButtonModel<'s, Pressed> {
-    ButtonModel {
-        label: Shown::plain(label),
-        style,
-        offered: Offered::No,
-        chosen: false,
-        icon: None,
-    }
+/// Open, or Open anyway once a count above what Krux writes has been asked about
+/// (`seeds/kef.rs:867-871`).
+fn open_button<'s>(
+    flow: &Krux,
+    view: &View<'_>,
+    read: &crate::read::Read,
+    s: &'static Strings,
+) -> ButtonModel<'s, Pressed> {
+    let label = if read.code.high() && read.sure {
+        s.kef_open_anyway
+    } else {
+        s.kef_open
+    };
+    button(flow, view, label, Style::Filled, Press::Open, false)
 }
 
 impl Krux {
@@ -108,8 +116,21 @@ impl Krux {
             if self.not_code {
                 blocks.push(lost(s.kef_read_not_code));
             }
+            if self.handed {
+                blocks.push(lost(s.krux_handed));
+            }
             if !rows.is_empty() {
                 blocks.push(Block::Rows(rows));
+            }
+            if load {
+                blocks.push(Block::Buttons(vec![button(
+                    self,
+                    view,
+                    s.kef_read_scan,
+                    Style::Tonal,
+                    Press::Scan,
+                    false,
+                )]));
             }
             return blocks;
         };
@@ -139,8 +160,9 @@ impl Krux {
                 if read.bad_hex {
                     blocks.push(lost(s.kef_hex_bad));
                 }
-                // Open is not drawn: nothing answers it until the session owner's open exists, and
-                // a control that does nothing is not drawn. `Read::open` and `Read::opened` stay.
+                if read.blocked {
+                    blocks.push(lost(s.read_need_no_stick));
+                }
                 blocks.push(Block::Buttons(vec![
                     button(
                         self,
@@ -162,6 +184,7 @@ impl Krux {
                         Press::CancelRead,
                         false,
                     ),
+                    open_button(self, view, read, s),
                 ]));
             }
             Stage::Working => {
@@ -175,8 +198,66 @@ impl Krux {
                     false,
                 )]));
             }
-            // What an open gave is drawn once the session owner answers it.
-            Stage::Offer | Stage::Note | Stage::Bytes => {}
+            Stage::Offer => {
+                blocks.push(Block::Buttons(vec![
+                    button(
+                        self,
+                        view,
+                        s.kef_cancel,
+                        Style::Text,
+                        Press::CancelRead,
+                        false,
+                    ),
+                    button(
+                        self,
+                        view,
+                        s.kef_not_encrypted,
+                        Style::Tonal,
+                        Press::NotEncrypted,
+                        false,
+                    ),
+                    open_button(self, view, read, s),
+                ]));
+            }
+            Stage::Note | Stage::Bytes => {
+                if let Some(text) = read.shown.as_ref() {
+                    let value = if read.eye {
+                        Shown::secret(text.as_str())
+                    } else {
+                        Shown::made(Text::of(&"\u{2022}".repeat(text.as_str().chars().count())))
+                    };
+                    blocks.push(Block::Fact {
+                        label: Shown::plain(if read.stage() == Stage::Bytes {
+                            s.kef_bytes_title
+                        } else {
+                            s.kef_note_title
+                        }),
+                        value,
+                        mono: read.stage() == Stage::Bytes,
+                    });
+                }
+                if read.retried {
+                    blocks.push(Block::Heading(Shown::plain(s.kef_retried)));
+                }
+                blocks.push(Block::Buttons(vec![
+                    button(
+                        self,
+                        view,
+                        if read.eye { s.krux_hide } else { s.krux_show },
+                        Style::Tonal,
+                        Press::Eye,
+                        read.eye,
+                    ),
+                    button(
+                        self,
+                        view,
+                        s.kef_done,
+                        Style::Filled,
+                        Press::CancelRead,
+                        false,
+                    ),
+                ]));
+            }
         }
         blocks
     }
@@ -262,10 +343,68 @@ impl Krux {
                     .collect(),
             ));
         }
-        blocks.push(Block::Buttons(vec![unbuilt(
+        if let Some(said) = self.said {
+            blocks.push(lost_filled(said, s));
+        }
+        blocks.push(Block::Buttons(vec![button(
+            self,
+            view,
             s.kef_form_make,
             Style::Filled,
+            Press::Make,
+            false,
         )]));
+        blocks
+    }
+}
+
+/// What the Make press, the draw or the seal said, in words (`worker/kef_make.rs:208-229`).
+fn lost_filled<'s>(said: Said, s: &'static Strings) -> Block<'s, Pressed> {
+    let text = match said {
+        Said::NoRandom => Shown::plain(s.kef_form_need_random),
+        Said::Empty => Shown::plain(s.kef_refuse_empty),
+        Said::Passphrase => Shown::plain(s.kef_refuse_passphrase),
+        Said::Count => Shown::plain(s.kef_refuse_count),
+        Said::Id => Shown::plain(s.kef_refuse_id),
+        Said::Version => Shown::plain(s.kef_refuse_version),
+        Said::Duplicate(v) => Shown::made(Text::fill(
+            s.kef_refuse_duplicate,
+            &[&Text::num(u64::from(v))],
+        )),
+        Said::NulEnd(v) => Shown::made(Text::fill(
+            s.kef_refuse_nul_end,
+            &[&Text::num(u64::from(v))],
+        )),
+        Said::Stick => Shown::plain(s.read_need_no_stick),
+        Said::Held => Shown::plain(s.krux_held),
+    };
+    Block::Lost(CautionModel {
+        text,
+        size: CautionSize::Body,
+    })
+}
+
+impl Krux {
+    /// The Code card: the code made, as a picture with its version and rounds under it
+    /// (`worker/kef_make.rs:295-330`).
+    fn code_card<'s>(&'s self, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
+        let Some(made) = self.made.as_ref() else {
+            return Vec::new();
+        };
+        let mut blocks = vec![Block::Heading(Shown::made(Text::fill(
+            s.kef_code_label_version,
+            &[
+                &Text::num(u64::from(made.version)),
+                &Text::num(u64::from(made.count)),
+            ],
+        )))];
+        match made.picture() {
+            Some(code) => blocks.push(Block::Code(QrModel {
+                code,
+                caption: Shown::plain(""),
+            })),
+            None => blocks.push(lost(s.krux_too_big)),
+        }
         blocks
     }
 }
@@ -301,8 +440,7 @@ impl ShowFlow for Krux {
                 pass(self, Slot::Text, Which::First, view),
             ],
             Step::Make => self.make_card(view, s),
-            // No code is made until the session owner seals one: the step is not reached.
-            Step::Code => Vec::new(),
+            Step::Code => self.code_card(s),
         })
     }
 }

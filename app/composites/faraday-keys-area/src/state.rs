@@ -10,7 +10,7 @@ pub(crate) mod built {
     pub(crate) const RANDOMNESS: bool = true;
     pub(crate) const CODEX_SHARES: bool = true;
     pub(crate) const ADD_KEY: bool = true;
-    pub(crate) const KRUX: bool = false;
+    pub(crate) const KRUX: bool = true;
     pub(crate) const BIP85: bool = true;
     pub(crate) const CONVERT: bool = true;
     pub(crate) const VANITY: bool = true;

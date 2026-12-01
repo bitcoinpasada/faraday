@@ -1,13 +1,17 @@
-use faraday_kernel::session::TakeFile;
+use faraday_kernel::session::{
+    Draw, KefId, KefJob, KefOpened, NoRandomness, OpenKef, SealFailure, SealFrom, SealKef, StopKef,
+    TakeFile,
+};
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, Loss, Notice, Public,
     StepFlow, Steps, View, Width,
 };
+use faraday_kernel::{Gate, ScanFor, Ticket};
 use faraday_keys::kef::WRITTEN_VERSIONS;
 
-use crate::read::Read;
+use crate::read::{Go, Landing, OpenFailure, Read, Stage};
 use crate::rules::{Code, IdChoice, Problem, sizes};
-use crate::state::Slot;
+use crate::state::{Made, Said, Slot};
 use crate::{Krux, Out, Own, Press};
 
 /// The most bytes of typed text a code holds (`faraday_kef::COMPRESS_MAX`).
@@ -111,6 +115,20 @@ impl Krux {
         }
     }
 
+    /// Why Make the code is refused, in `main`'s order: a stick, the passphrase typed twice and
+    /// one Faraday writes, then the options (`compute.rs:729-745`, `worker/kef_make.rs:74-87`).
+    fn make_refusal(&self, view: &View<'_>) -> Option<Refusal> {
+        if stick(view) {
+            return Some(Refusal::Stick);
+        }
+        if !self.make_pass.ready()
+            || !faraday_keys::kef::writable_passphrase(self.make_pass.secret().as_str())
+        {
+            return Some(Refusal::Passphrase);
+        }
+        self.options.problem().map(Refusal::Options)
+    }
+
     /// A press on the card of the open step.
     fn press(&mut self, p: Press, cx: &Ctx<'_>) -> FlowFx<Krux> {
         let none = FlowFx::<Krux>::none();
@@ -132,10 +150,36 @@ impl Krux {
                     FlowMsg::Own(Own::Taken { ticket, got })
                 })
             }
-            // The open is the session owner's, which is not built: the press is not drawn and,
-            // if one arrives, nothing starts, so the read never waits on an answer that cannot
-            // come. `Read::open` and `Read::opened` are the seam the owner will be wired to.
-            Press::Open => none,
+            Press::Open => self.open(),
+            Press::Scan => {
+                if self.at != Step::Read
+                    || self.read.is_some()
+                    || self.file.live()
+                    || !cx.view.facts.may_load_keys()
+                {
+                    return none;
+                }
+                none.out(Out::Scan(ScanFor::Krux))
+            }
+            Press::NotEncrypted => {
+                if let Some(read) = self.read.as_mut()
+                    && let Some(landing) = read.not_encrypted(cx.compute)
+                {
+                    self.landed(landing, cx);
+                }
+                none
+            }
+            Press::Eye => match self.read.as_mut() {
+                Some(read) if read.eye => {
+                    read.hide();
+                    none
+                }
+                Some(read) if matches!(read.stage(), Stage::Note | Stage::Bytes) => {
+                    none.out(Out::Reveal(eye_gate()))
+                }
+                Some(_) | None => none,
+            },
+            Press::Make => self.make(),
             Press::Hex => {
                 if let Some(read) = self.read.as_mut()
                     && read.stage() == crate::read::Stage::Ask
@@ -149,15 +193,18 @@ impl Krux {
                 if self.at != Step::Read {
                     return none;
                 }
-                let stopped = self.read.as_mut().is_some_and(Read::stop);
-                if !stopped {
-                    self.read = None;
-                    let _ = faraday_pass_field::update(
-                        &mut self.read_pass,
-                        faraday_pass_field::Msg::Clear,
-                        cx,
-                    );
+                let stopped = self.read.as_mut().is_some_and(|r| r.stop(&mut self.open));
+                if stopped {
+                    return none
+                        .change(StopKef(KefJob::Open), (), |(), ()| FlowMsg::Own(Own::Ended));
                 }
+                self.read = None;
+                self.handed = false;
+                let _ = faraday_pass_field::update(
+                    &mut self.read_pass,
+                    faraday_pass_field::Msg::Clear,
+                    cx,
+                );
                 none
             }
             Press::Pass(slot, p) => self.pass_msg(slot, faraday_pass_field::Msg::Press(p), cx),
@@ -213,11 +260,241 @@ impl Krux {
         match got.ok().and_then(|b| Code::of(b.expose())) {
             Some(code) => {
                 self.not_code = false;
+                self.handed = false;
                 self.read = Some(Read::new(code, 0));
             }
             None => self.not_code = true,
         }
     }
+
+    fn clear_read(&mut self, cx: &Ctx<'_>) {
+        let _ = faraday_pass_field::update(&mut self.read_pass, faraday_pass_field::Msg::Clear, cx);
+    }
+
+    /// Open: the forms go to the session in one change, under a ticket.
+    fn open(&mut self) -> FlowFx<Krux> {
+        let none = FlowFx::<Krux>::none();
+        if self.at != Step::Read {
+            return none;
+        }
+        let Some(read) = self.read.as_mut() else {
+            return none;
+        };
+        let typed = self.read_pass.job_copy();
+        let Some(envelope) = read.code.envelope() else {
+            return none;
+        };
+        match read.open(&typed, &mut self.open) {
+            Go::Nothing => none,
+            Go::Open(ticket, forms) => {
+                none.change(OpenKef { envelope, forms }, ticket, |ticket, got| {
+                    FlowMsg::Own(Own::Opened { ticket, got })
+                })
+            }
+        }
+    }
+
+    /// The session's answer to an open. One that is not the live ask's (after a Cancel, a Back, a
+    /// lock or a newer open) is dropped, and the read is not touched.
+    fn opened(
+        &mut self,
+        ticket: Ticket,
+        got: Result<KefOpened, faraday_kernel::session::OpenFailure>,
+        cx: &Ctx<'_>,
+    ) {
+        let Some(read) = self.read.as_mut() else {
+            return;
+        };
+        let answer = match got {
+            Ok(opened) => Ok((opened.plaintext, opened.retried)),
+            Err(why) => Err(OpenFailure::from(why)),
+        };
+        if let Some(Some(landing)) = read.opened(ticket, answer, &mut self.open, cx.compute) {
+            self.landed(landing, cx);
+        }
+    }
+
+    /// Where an open's contents went. The note, the hex and a code inside are drawn on the read;
+    /// a seed and what the scanner reads have no part to go to here, so the read ends and they
+    /// are dropped, never shown (`seeds/kef.rs:533-538, 692-700`).
+    fn landed(&mut self, landing: Landing, cx: &Ctx<'_>) {
+        match landing {
+            Landing::Note | Landing::Bytes => {}
+            Landing::Deeper => self.clear_read(cx),
+            Landing::Seed | Landing::Scanner => {
+                self.read = None;
+                self.handed = true;
+                self.clear_read(cx);
+            }
+        }
+    }
+
+    /// Make the code: the checks of the Make step, the bytes for the code drawn, then the seal
+    /// (`compute.rs:729-757`, `539-580`).
+    fn make(&mut self) -> FlowFx<Krux> {
+        let none = FlowFx::<Krux>::none();
+        if self.at != Step::Make || self.draw.live() || self.seal.live() {
+            return none;
+        }
+        let Some(spec) = faraday_codec::kef::spec_of(self.options.version) else {
+            self.said = Some(Said::Version);
+            return none;
+        };
+        let random = match &self.options.id {
+            IdChoice::Random(n) => *n,
+            IdChoice::Label(_) | IdChoice::Fingerprint(_) | IdChoice::WordsFingerprint => 0,
+        };
+        self.said = None;
+        self.made = None;
+        let ticket = self.draw.begin();
+        none.change(
+            Draw {
+                what: "kef code",
+                n: spec.iv_len() + random + 4,
+            },
+            ticket,
+            |ticket, got| FlowMsg::Own(Own::Drawn { ticket, got }),
+        )
+    }
+
+    /// The bytes came: one draw for the IV, the id and the number the count's change is taken
+    /// from. A draw that is not the live ask's is dropped.
+    fn drawn(
+        &mut self,
+        ticket: Ticket,
+        got: Result<faraday_port::bytes::Bytes, NoRandomness>,
+    ) -> FlowFx<Krux> {
+        let none = FlowFx::<Krux>::none();
+        if !self.draw.take(ticket) || self.at != Step::Make {
+            return none;
+        }
+        let Ok(bytes) = got else {
+            self.said = Some(Said::NoRandom);
+            return none;
+        };
+        let Some(spec) = faraday_codec::kef::spec_of(self.options.version) else {
+            self.said = Some(Said::Version);
+            return none;
+        };
+        let drawn = bytes.expose();
+        let iv_len = spec.iv_len();
+        let random = match &self.options.id {
+            IdChoice::Random(n) => *n,
+            IdChoice::Label(_) | IdChoice::Fingerprint(_) | IdChoice::WordsFingerprint => 0,
+        };
+        let Some((iv, rest)) = drawn.split_at_checked(iv_len) else {
+            self.said = Some(Said::NoRandom);
+            return none;
+        };
+        let Some((fresh, number)) = rest.split_at_checked(random) else {
+            self.said = Some(Said::NoRandom);
+            return none;
+        };
+        let Ok(number) = <[u8; 4]>::try_from(number).map(u32::from_be_bytes) else {
+            self.said = Some(Said::NoRandom);
+            return none;
+        };
+        let (id, count) = match &self.options.id {
+            IdChoice::Random(_) => (fresh.to_vec(), self.options.count),
+            IdChoice::Label(l) => (
+                l.as_bytes().to_vec(),
+                faraday_keys::kef::count_with_change(self.options.count, number),
+            ),
+            IdChoice::Fingerprint(f) => (
+                fingerprint_id(*f),
+                faraday_keys::kef::count_with_change(self.options.count, number),
+            ),
+            // Made into a fingerprint from the loaded key's words, which this step has none of.
+            IdChoice::WordsFingerprint => {
+                self.said = Some(Said::Id);
+                return none;
+            }
+        };
+        let plaintext =
+            faraday_port::bytes::Bytes::new(self.text.secret().as_str().as_bytes().to_vec());
+        let ticket = self.seal.begin();
+        none.change(
+            SealKef {
+                passphrase: self.make_pass.job_copy(),
+                from: SealFrom::Plaintext(plaintext),
+                version: self.options.version,
+                id: KefId::Bytes(id),
+                count,
+                iv: iv.to_vec(),
+            },
+            ticket,
+            |ticket, got| FlowMsg::Own(Own::Sealed { ticket, got }),
+        )
+    }
+
+    /// The seal's answer. A late one (after a Back, a Left or a lock, or of an older make) is
+    /// dropped. The picture is worked out here, not while drawing.
+    fn sealed(&mut self, ticket: Ticket, got: Result<Vec<u8>, SealFailure>, cx: &Ctx<'_>) {
+        if !self.seal.take(ticket) || self.at != Step::Make {
+            return;
+        }
+        match got {
+            Ok(bytes) => {
+                let low = self.options.low && self.options.low_offered();
+                let text = faraday_codec::kef::base43_encode(&bytes);
+                let ecc = if low {
+                    faraday_codec::qr::Ecc::Low
+                } else {
+                    faraday_codec::qr::Ecc::Medium
+                };
+                let qr = faraday_codec::qr::encode_bounded(
+                    cx.compute,
+                    faraday_codec::qr::Payload::Alphanumeric(text.as_bytes()),
+                    ecc,
+                    LARGEST_CODE,
+                )
+                .ok();
+                let (version, count) = faraday_keys::kef::unwrap(&bytes)
+                    .map_or((self.options.version, self.options.count), |e| {
+                        (e.version, e.count)
+                    });
+                self.made = Some(Made::new(qr, version, count));
+                self.at = Step::Code;
+            }
+            Err(SealFailure::Sealing(e)) => self.said = Some(Said::of(e)),
+            Err(SealFailure::Refused(faraday_kernel::session::KefRefusal::Stick)) => {
+                self.said = Some(Said::Stick);
+            }
+            Err(SealFailure::Refused(_)) => self.said = Some(Said::Held),
+            Err(SealFailure::Stopped) => {}
+        }
+    }
+
+    /// A scanned Krux code's text: a Krux code opens a read, else the card says it is not one.
+    fn scanned(&mut self, text: &faraday_text::secret::SecretText) {
+        if self.at != Step::Read || self.read.is_some() {
+            return;
+        }
+        match Code::of(text.as_str().as_bytes()) {
+            Some(code) => {
+                self.not_code = false;
+                self.handed = false;
+                self.read = Some(Read::new(code, 0));
+            }
+            None => self.not_code = true,
+        }
+    }
+}
+
+/// The gate of the eye on a note or bytes an open gave.
+fn eye_gate() -> Gate {
+    Gate::app(1)
+}
+
+/// The largest code written: a descriptor's (`docs/QR.md`).
+const LARGEST_CODE: u8 = 25;
+
+/// A fingerprint as Krux writes it as a code's id: its 8 lower-case hex characters as text.
+fn fingerprint_id(f: [u8; 4]) -> Vec<u8> {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    f.iter()
+        .flat_map(|b| [HEX[usize::from(b >> 4)], HEX[usize::from(b & 15)]])
+        .collect()
 }
 
 impl StepFlow for Krux {
@@ -295,17 +572,10 @@ impl StepFlow for Krux {
                 Ok(FlowFx::<Krux>::none())
             }
             Step::Make => {
-                if stick(&cx.view) {
-                    return Err(Refusal::Stick);
+                if let Some(why) = self.make_refusal(&cx.view) {
+                    return Err(why);
                 }
-                if !self.make_pass.ready() {
-                    return Err(Refusal::Passphrase);
-                }
-                if let Some(why) = self.options.problem() {
-                    return Err(Refusal::Options(why));
-                }
-                // The seal is the session owner's: nothing is made here.
-                Ok(FlowFx::<Krux>::none())
+                Ok(self.make())
             }
             Step::Code => Ok(FlowFx::<Krux>::none()),
         }
@@ -341,6 +611,29 @@ impl StepFlow for Krux {
                 self.taken(ticket, got);
                 FlowFx::<Krux>::none()
             }
+            Own::Opened { ticket, got } => {
+                self.opened(ticket, got, cx);
+                FlowFx::<Krux>::none()
+            }
+            Own::Drawn { ticket, got } => self.drawn(ticket, got),
+            Own::Sealed { ticket, got } => {
+                self.sealed(ticket, got, cx);
+                FlowFx::<Krux>::none()
+            }
+            Own::Scanned(text) => {
+                self.scanned(&text);
+                FlowFx::<Krux>::none()
+            }
+            Own::Cleared(gate) => {
+                if gate == eye_gate()
+                    && let Some(read) = self.read.as_mut()
+                    && matches!(read.stage(), Stage::Note | Stage::Bytes)
+                {
+                    read.eye = true;
+                }
+                FlowFx::<Krux>::none()
+            }
+            Own::Ended => FlowFx::<Krux>::none(),
         }
     }
 
@@ -350,7 +643,11 @@ impl StepFlow for Krux {
             // `pass_field::stick_arrived` and the sheet's close).
             Notice::Facts(FactsChanged::Sticks) if stick(&cx.view) => {
                 self.file.forget();
+                self.open.forget();
+                self.draw.forget();
+                self.seal.forget();
                 self.read = None;
+                self.made = None;
                 for slot in [Slot::Read, Slot::Text, Slot::Make] {
                     let _ = faraday_pass_field::update(
                         self.pass_mut(slot),
@@ -359,8 +656,20 @@ impl StepFlow for Krux {
                     );
                 }
             }
-            Notice::Left => self.reset(),
-            Notice::Facts(_) | Notice::Hide | Notice::Shared(_) | Notice::LockStopped => {}
+            Notice::Left => {
+                let out = self.read.as_ref().is_some_and(Read::working);
+                self.reset();
+                if out {
+                    return FlowFx::<Krux>::none()
+                        .change(StopKef(KefJob::Open), (), |(), ()| FlowMsg::Own(Own::Ended));
+                }
+            }
+            Notice::Hide => {
+                if let Some(read) = self.read.as_mut() {
+                    read.hide();
+                }
+            }
+            Notice::Facts(_) | Notice::Shared(_) | Notice::LockStopped => {}
         }
         FlowFx::<Krux>::none()
     }
@@ -379,7 +688,16 @@ impl StepFlow for Krux {
             {
                 Some(Refusal::Options(Problem::Id))
             }
-            Own::Press(_) | Own::Pass(..) | Own::Taken { .. } => None,
+            Own::Press(Press::Make) => self.make_refusal(view),
+            Own::Press(_)
+            | Own::Pass(..)
+            | Own::Taken { .. }
+            | Own::Opened { .. }
+            | Own::Ended
+            | Own::Drawn { .. }
+            | Own::Sealed { .. }
+            | Own::Scanned(_)
+            | Own::Cleared(_) => None,
         }
     }
 

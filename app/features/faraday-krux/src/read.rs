@@ -3,6 +3,7 @@
 //! owner's job (rule A35); this state only holds a ticket for it and drops an answer that is
 //! not the live one.
 
+use faraday_kernel::session::{KefRefusal, OpenFailure as OpenFailed};
 use faraday_kernel::{AtLock, Public, Ticket, Waiting};
 use faraday_port::bytes::Bytes;
 use faraday_text::secret::SecretText;
@@ -19,13 +20,33 @@ pub enum Stage {
     Bytes,
 }
 
-/// Why an open gave nothing.
+/// Why an open gave nothing, as the card says it.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum OpenFailure {
     /// Stopped: its answer is never a failure of the passphrase.
     Cancelled,
-    /// Wrong passphrase or damaged code.
+    /// No form opened it: a wrong passphrase or a damaged code read the same.
     Wrong,
+    /// The session refused before any work: a stick in the way.
+    Stick,
+    /// The session refused before any work for another reason (moving, self-test).
+    Held,
+}
+
+impl From<OpenFailed> for OpenFailure {
+    fn from(f: OpenFailed) -> OpenFailure {
+        match f {
+            OpenFailed::Failed => OpenFailure::Wrong,
+            OpenFailed::Stopped => OpenFailure::Cancelled,
+            OpenFailed::Refused(KefRefusal::Stick) => OpenFailure::Stick,
+            OpenFailed::Refused(
+                KefRefusal::Moving
+                | KefRefusal::SelfTest
+                | KefRefusal::NoKey
+                | KefRefusal::NotOffered,
+            ) => OpenFailure::Held,
+        }
+    }
 }
 
 /// What came out of an open, as the road takes it.
@@ -54,9 +75,6 @@ pub struct Read {
     pub(crate) stage: Stage,
     #[lock(public)]
     pub(crate) hex: bool,
-    /// The passphrase forms still to try, the typed one first (popped from the back).
-    #[lock(typed)]
-    pub(crate) forms: Vec<Bytes>,
     #[lock(typed)]
     pub(crate) shown: Option<SecretText>,
     #[lock(typed)]
@@ -67,17 +85,23 @@ pub struct Read {
     pub(crate) failed: bool,
     #[lock(public)]
     pub(crate) bad_hex: bool,
-    #[lock(session)]
-    pub(crate) work: Waiting,
+    /// The last open was refused for a stick in the way.
+    #[lock(public)]
+    pub(crate) blocked: bool,
+    /// The open passed only after putting NULs back (`docs/KEF.md` §4.2).
+    #[lock(public)]
+    pub(crate) retried: bool,
+    /// The contents are shown: the eye is open.
+    #[lock(public)]
+    pub(crate) eye: bool,
 }
 
 /// What a press on Open does next.
-#[derive(Public, PartialEq, Eq)]
 pub enum Go {
-    /// Nothing runs: the count was asked, the hex is bad, or no form is left.
+    /// Nothing runs: the count was asked, the hex is bad, or Open stepped into a code inside.
     Nothing,
-    /// The next form goes to the owner under this ticket.
-    Open(Ticket),
+    /// The forms go to the owner under this ticket, the typed one first.
+    Open(Ticket, Vec<Bytes>),
 }
 
 impl Read {
@@ -87,13 +111,14 @@ impl Read {
             depth,
             stage: Stage::Ask,
             hex: false,
-            forms: Vec::new(),
             shown: None,
             offered: None,
             sure: false,
             failed: false,
             bad_hex: false,
-            work: Waiting::default(),
+            blocked: false,
+            retried: false,
+            eye: false,
         }
     }
 
@@ -107,8 +132,9 @@ impl Read {
     }
 
     /// Open (`seeds/kef.rs:401-479`). Nothing runs before it; a count above 550,000 needs a
-    /// second press; hex that is not whole bytes is refused; the typed form goes first.
-    pub fn open(&mut self, typed: &SecretText) -> Go {
+    /// second press; hex that is not whole bytes is refused; the typed form goes first. All the
+    /// forms go to the owner in one change, which tries them in order.
+    pub fn open(&mut self, typed: &SecretText, work: &mut Waiting) -> Go {
         if self.stage == Stage::Offer {
             if self.code.high() && !self.sure {
                 self.sure = true;
@@ -125,7 +151,7 @@ impl Read {
             self.sure = true;
             return Go::Nothing;
         }
-        let mut forms = if self.hex {
+        let forms = if self.hex {
             match unhex(typed.as_str()) {
                 Some(b) => vec![b],
                 None => {
@@ -141,59 +167,69 @@ impl Read {
                 .map(|z| Bytes::new(z.to_vec()))
                 .collect()
         };
-        forms.reverse();
-        self.forms = forms;
         self.bad_hex = false;
         self.failed = false;
-        self.try_next()
-    }
-
-    /// The next form is asked, or none is left and the read fails back to Ask.
-    fn try_next(&mut self) -> Go {
-        if self.forms.pop().is_none() {
-            self.stage = Stage::Ask;
-            self.failed = true;
-            return Go::Nothing;
-        }
+        self.blocked = false;
         self.stage = Stage::Working;
-        Go::Open(self.work.begin())
+        Go::Open(work.begin(), forms)
     }
 
-    /// The owner's answer to an open. One that is not the live ticket's (a stopped job's, an
-    /// older ask's) is dropped and changes nothing. A wrong form tries the next.
+    /// The owner's answer to an open, with the ticket of the ask that made it. One that is not
+    /// the live ticket's (a stopped job's, an older ask's) is dropped and changes nothing.
+    /// Returns where the contents landed, or `None` when the read went back to Ask.
     pub fn opened(
         &mut self,
         ticket: Ticket,
-        answer: Result<Bytes, OpenFailure>,
+        answer: Result<(Bytes, bool), OpenFailure>,
+        work: &mut Waiting,
         c: &faraday_crypto::work::Compute,
-    ) -> Option<(Go, Option<Landing>)> {
-        if !self.work.take(ticket) || self.stage != Stage::Working {
+    ) -> Option<Option<Landing>> {
+        if !work.take(ticket) || self.stage != Stage::Working {
             return None;
         }
         match answer {
-            Ok(plain) => {
-                self.forms.clear();
-                Some((Go::Nothing, Some(self.road(plain, true, c))))
+            Ok((plain, retried)) => {
+                self.retried = retried;
+                Some(Some(self.road(plain, true, c)))
             }
-            Err(OpenFailure::Cancelled) => {
+            Err(why) => {
                 self.stage = Stage::Ask;
-                self.forms.clear();
-                Some((Go::Nothing, None))
+                match why {
+                    OpenFailure::Cancelled => {}
+                    OpenFailure::Wrong => self.failed = true,
+                    OpenFailure::Stick => self.blocked = true,
+                    OpenFailure::Held => self.failed = true,
+                }
+                Some(None)
             }
-            Err(OpenFailure::Wrong) => Some((self.try_next(), None)),
         }
     }
 
     /// Cancel while working stops the job (its ticket is forgotten, so its late answer is
     /// dropped) and asks again; elsewhere the caller closes the read.
-    pub fn stop(&mut self) -> bool {
+    pub fn stop(&mut self, work: &mut Waiting) -> bool {
         if self.stage != Stage::Working {
             return false;
         }
-        self.work.forget();
+        work.forget();
         self.stage = Stage::Ask;
-        self.forms.clear();
         true
+    }
+
+    /// "Not encrypted" on an offered code: its bytes go the road again, past the offer
+    /// (`seeds/kef.rs:422-427`).
+    pub fn not_encrypted(&mut self, c: &faraday_crypto::work::Compute) -> Option<Landing> {
+        if self.stage != Stage::Offer {
+            return None;
+        }
+        let plain = self.offered.take()?;
+        self.stage = Stage::Ask;
+        Some(self.road(plain, false, c))
+    }
+
+    /// The contents are hidden: the eye is closed.
+    pub fn hide(&mut self) {
+        self.eye = false;
     }
 
     /// The road for what came out (`seeds/kef.rs:529-704`, the part that needs no scanner).
@@ -205,7 +241,14 @@ impl Read {
         {
             return Landing::Seed;
         }
-        if offer && self.depth + 1 < DEPTH_MAX && faraday_codec::kef::recognize(&bytes).is_some() {
+        if offer
+            && self.depth + 1 < DEPTH_MAX
+            && let Some(inner) = Code::of(&bytes)
+        {
+            // The code inside is read as a new code one level down (`seeds/kef.rs:624-634`).
+            self.code = inner;
+            self.depth += 1;
+            self.sure = false;
             self.offered = Some(plain);
             self.stage = Stage::Offer;
             return Landing::Deeper;
@@ -213,6 +256,7 @@ impl Read {
         let Ok(text) = core::str::from_utf8(&bytes) else {
             self.shown = Some(SecretText::of(&faraday_crypto::hex::encode_secret(&bytes)));
             self.stage = Stage::Bytes;
+            self.eye = false;
             return Landing::Bytes;
         };
         let is_code = faraday_codec::kef::recognize(&bytes).is_some();
@@ -222,6 +266,7 @@ impl Read {
         }
         self.shown = Some(SecretText::of(text));
         self.stage = Stage::Note;
+        self.eye = false;
         Landing::Note
     }
 }
@@ -248,10 +293,13 @@ fn is_secret(c: &faraday_crypto::work::Compute, bytes: &[u8], text: &str) -> boo
 fn names_something(c: &faraday_crypto::work::Compute, bytes: &[u8]) -> bool {
     use faraday_kernel::session::FileKind;
     match faraday_secrets::classify(c, "", bytes) {
-        FileKind::Text | FileKind::KeyLine | FileKind::Other => {
-            faraday_codec::classify::classify(bytes)
-                != faraday_codec::classify::PayloadKind::Unknown
-        }
+        // A CompactSeedQR reading of 16 or 32 bytes is a secret kind, which `is_secret` judges
+        // (and leaves a note when the bytes are note text): it names nothing public here.
+        FileKind::Text | FileKind::KeyLine | FileKind::Other => !matches!(
+            faraday_codec::classify::classify(bytes),
+            faraday_codec::classify::PayloadKind::Unknown
+                | faraday_codec::classify::PayloadKind::CompactSeedQr { .. }
+        ),
         _ => true,
     }
 }

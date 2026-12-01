@@ -1,6 +1,8 @@
+use faraday_codec::qr::QrMatrix;
 use faraday_kernel::View;
 use faraday_kernel::session::FileKind;
-use faraday_kernel::{AtLock, FileId, Flow, Public, Waiting};
+use faraday_kernel::{AtLock, FileId, Flow, Holds, Public, Waiting, Wiped};
+use faraday_keys::kef::SealError;
 use faraday_pass_field::{Kind, State as Pass};
 
 use crate::read::Read;
@@ -38,9 +40,93 @@ pub struct Krux {
     /// The file asked for from Files, awaited.
     #[lock(session)]
     pub(crate) file: Waiting,
-    /// The last file read was not a Krux code.
+    /// The last file read, or the last code scanned, was not a Krux code.
     #[lock(public)]
     pub(crate) not_code: bool,
+    /// The open asked of the session, awaited. Kept here, not in the read, so a read dropped
+    /// while it works cannot hand its ticket to the next read.
+    #[lock(session)]
+    pub(crate) open: Waiting,
+    /// The draw for a code to be made, awaited.
+    #[lock(session)]
+    pub(crate) draw: Waiting,
+    /// The seal of the code, awaited.
+    #[lock(session)]
+    pub(crate) seal: Waiting,
+    /// What the Make press said was wrong, or the draw or seal answered.
+    #[lock(public)]
+    pub(crate) said: Option<Said>,
+    /// The code made, once the session sealed it.
+    #[lock(typed)]
+    pub(crate) made: Option<Made>,
+    /// An open's contents went to a part that is not built: they were dropped, not shown.
+    #[lock(public)]
+    pub(crate) handed: bool,
+}
+
+/// What the Make press, the draw or the seal said (`main`'s `refusal_line`, `seeds/kef.rs`).
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Said {
+    /// The adapter had no fresh bytes.
+    NoRandom,
+    /// Nothing to put in a code.
+    Empty,
+    /// A passphrase Faraday does not write.
+    Passphrase,
+    Count,
+    Id,
+    Version,
+    /// Another version gives the same code: the one that works.
+    Duplicate(u8),
+    /// A NUL ends the text: the version that works.
+    NulEnd(u8),
+    /// A stick in the way.
+    Stick,
+    /// The session is moving or the self-test is not passed.
+    Held,
+}
+
+impl Made {
+    /// A code made: the picture is held until a lock empties it.
+    pub(crate) fn new(qr: Option<QrMatrix>, version: u8, count: u32) -> Made {
+        Made {
+            qr: Wiped::new(qr, |q| Holds::secret(q.is_some()), |q| *q = None),
+            version,
+            count,
+        }
+    }
+
+    /// The picture, when the code fits one.
+    pub(crate) fn picture(&self) -> Option<&QrMatrix> {
+        self.qr.as_ref()
+    }
+}
+
+impl Said {
+    /// What a seal's refusal says (`worker/kef_make.rs:208-217`).
+    pub(crate) fn of(e: SealError) -> Said {
+        match e {
+            SealError::Empty => Said::Empty,
+            SealError::Passphrase => Said::Passphrase,
+            SealError::Refused(faraday_keys::kef::Refusal::Count) => Said::Count,
+            SealError::Refused(faraday_keys::kef::Refusal::IdLength) => Said::Id,
+            SealError::Duplicate { instead } => Said::Duplicate(instead),
+            SealError::NulEnd { instead } => Said::NulEnd(instead),
+            SealError::Refused(_) | SealError::Iv | SealError::Cancelled => Said::Version,
+        }
+    }
+}
+
+/// A code made: its picture, and what it says under it. Public (`docs/QR.md` §7.1).
+#[derive(AtLock)]
+pub struct Made {
+    /// The picture, when the code fits one.
+    #[lock(typed)]
+    pub(crate) qr: Wiped<Option<QrMatrix>>,
+    #[lock(public)]
+    pub(crate) version: u8,
+    #[lock(public)]
+    pub(crate) count: u32,
 }
 
 /// The state of the flow: the kernel's part and the flow's own.
@@ -57,6 +143,12 @@ impl Krux {
             options: Options::default(),
             file: Waiting::default(),
             not_code: false,
+            open: Waiting::default(),
+            draw: Waiting::default(),
+            seal: Waiting::default(),
+            said: None,
+            made: None,
+            handed: false,
         }
     }
 
@@ -64,9 +156,18 @@ impl Krux {
     /// on, so a late answer is never taken for a newer ask's.
     pub(crate) fn reset(&mut self) {
         let mut file = core::mem::take(&mut self.file);
+        let mut open = core::mem::take(&mut self.open);
+        let mut draw = core::mem::take(&mut self.draw);
+        let mut seal = core::mem::take(&mut self.seal);
         file.forget();
+        open.forget();
+        draw.forget();
+        seal.forget();
         *self = Krux {
             file,
+            open,
+            draw,
+            seal,
             ..Krux::new()
         };
     }
