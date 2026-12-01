@@ -94,6 +94,12 @@ impl State {
         &self.secrets
     }
 
+    /// Whether the Secret out sheet is up (a secret waiting or the ask for the hold).
+    #[must_use]
+    pub fn secrets_open(&self) -> bool {
+        self.secrets.out().is_some() || self.secrets.plain().is_some()
+    }
+
     /// The power feature's state.
     #[must_use]
     pub fn power(&self) -> &faraday_power::State {

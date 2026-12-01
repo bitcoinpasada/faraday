@@ -19,6 +19,8 @@ pub enum Msg {
     Files(faraday_files_area::Msg),
     /// The Secret out sheet's: a secret offered, a press on its sheet, an answer to its save.
     Secrets(faraday_secrets::Msg),
+    /// The page that offered a secret was left: the sheet closes and its state is wiped.
+    SecretsLeft,
     Press(Press),
     /// A press on the Published words caution.
     Published(crate::PublishedPress),
@@ -42,6 +44,24 @@ impl Msg {
     #[must_use]
     pub fn keys_left() -> Msg {
         Msg::Keys(faraday_keys_area::Msg::Left)
+    }
+
+    /// A page of the device was left: the Secret out sheet over it closes.
+    #[must_use]
+    pub fn secrets_left() -> Msg {
+        Msg::SecretsLeft
+    }
+
+    /// A secret offered to the Secret out sheet.
+    #[must_use]
+    pub fn secrets_offer(secret: faraday_kernel::SecretOut) -> Msg {
+        Msg::Secrets(faraday_secrets::Msg::Offer(secret))
+    }
+
+    /// Back over the open Secret out sheet: its Cancel.
+    #[must_use]
+    pub fn secrets_cancel() -> Msg {
+        Msg::Secrets(faraday_secrets::Msg::Press(faraday_secrets::Press::Cancel))
     }
 
     /// Back on New key's worksheet: one card back.

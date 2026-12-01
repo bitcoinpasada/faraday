@@ -214,6 +214,10 @@ impl Feature for Device {
                 route::<Files>(&mut state.files, m, cx).lift(Msg::Files, files_out)
             }),
             Msg::Secrets(m) => secrets(state, m, cx),
+            Msg::SecretsLeft => {
+                <faraday_secrets::State as AtLock>::at_lock(&mut state.secrets);
+                Effects::none()
+            }
         }
     }
 
@@ -290,7 +294,7 @@ impl Feature for Device {
             }
             Msg::Tools(m) => Tools::refuses(&state.tools, m, view).map(Refusal::Tools),
             // The Secret out sheet refuses nothing: a press it cannot act on is answered on it.
-            Msg::Secrets(_) => None,
+            Msg::Secrets(_) | Msg::SecretsLeft => None,
             Msg::Checks(m) if built::CHECKS => {
                 Checks::refuses(&state.checks, m, view).map(Refusal::Checks)
             }
@@ -311,10 +315,12 @@ pub(crate) fn secrets_open(state: &State) -> bool {
 fn secrets(state: &mut State, msg: faraday_secrets::Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     use faraday_secrets::{Msg as S, Press as P};
     let takes = match &msg {
-        S::Offer(_) => true,
+        // An offer or an ask for the hold opens the sheet; a press or an unprotected medium acts on
+        // one that is up.
+        S::Offer(_) | S::AskPlain(_) => true,
         // An answer to a save already sent finishes it, whether or not the sheet is still up.
         S::Put(_) | S::Removed(_) | S::Outbox(..) => true,
-        S::Press(_) | S::AskPlain(_) | S::UnprotectedOn(_) => secrets_open(state),
+        S::Press(_) | S::UnprotectedOn(_) => secrets_open(state),
     };
     if !takes {
         return Effects::none();

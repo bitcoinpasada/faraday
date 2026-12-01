@@ -851,7 +851,7 @@ fn a_closed_or_locked_sheet_leaves_no_secret_in_the_composite() {
 }
 
 /// Invariant: Leaving the page that offered a secret closes the Secret out sheet and leaves nothing of the secret in the device composite.
-/// Regression: The sheet and its secret stayed up over the next page after the page that sent it was left.
+/// Regression: The composite's own notice of a left page did not wipe the sheet's state (the app's own path to it is `Msg::SecretsLeft`, tested in the device product).
 /// Owner: app
 #[test]
 fn leaving_the_page_closes_the_secret_sheet() {
@@ -872,6 +872,28 @@ fn leaving_the_page_closes_the_secret_sheet() {
     assert!(state.secrets().out().is_none() && state.secrets().plain().is_none());
     assert!(!AtLock::holds(&state).typed);
     assert!(secret_presses(&state, &cx).is_empty());
+}
+
+/// Invariant: An ask for the hold with no secret waiting opens the plain sheet, and Cancel closes it.
+/// Regression: The composite dropped an ask for the hold while no sheet was open, so a plan's or a vault save's unprotected ask never came up.
+/// Owner: app
+#[test]
+fn an_ask_for_the_hold_opens_the_sheet_with_no_secret_waiting() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Device::start(&mut Carried::empty(), &cx).0;
+    let _ = settle(
+        &mut state,
+        Msg::Secrets(faraday_secrets::Msg::AskPlain(faraday_secrets::Plain {
+            name: faraday_text::Text::of("plan"),
+            on: faraday_text::Text::of("stick"),
+            keep: faraday_text::Text::of("stick"),
+            then: faraday_secrets::Then::Lock,
+        })),
+        &cx,
+    );
+    assert!(state.secrets().plain().is_some());
+    assert!(!secret_presses(&state, &cx).is_empty());
 }
 
 /// Invariant: A press on the Secret out sheet while none is open does nothing: no answer is set, nothing is sent to the session and no sheet comes up.
