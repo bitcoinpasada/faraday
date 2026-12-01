@@ -28,6 +28,18 @@ impl<T> Lost<T> {
         self.value = value;
         self.up = true;
     }
+
+    /// Writes `value`; a write of the starting value to a field not yet changed holds nothing.
+    pub(crate) fn put(&mut self, value: T)
+    where
+        T: PartialEq,
+    {
+        if !self.up && value == (self.fresh)() {
+            self.value = value;
+        } else {
+            self.set(value);
+        }
+    }
 }
 
 impl<T> core::ops::Deref for Lost<T> {
@@ -163,8 +175,8 @@ impl BackUp {
     }
 
     pub(crate) fn set_stage(&mut self, stage: Stage) {
-        self.stage.set(stage);
-        self.open.set(None);
+        self.stage.put(stage);
+        self.open.put(None);
     }
 
     pub(crate) fn answers(&self) -> &Answers {
@@ -217,7 +229,7 @@ impl BackUp {
     /// Opens row `n`, or closes the open one.
     pub(crate) fn set_open(&mut self, n: Option<usize>) {
         let item = n.and_then(|n| self.rows.get(n)).map(|r| r.item);
-        self.open.set(item);
+        self.open.put(item);
     }
 
     /// The first row not done: the rows after it wait for it.

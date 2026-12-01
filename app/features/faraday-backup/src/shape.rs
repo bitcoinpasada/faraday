@@ -4,7 +4,7 @@ use faraday_bip::keys::{Fingerprint, Network, ScriptType};
 use faraday_bip::policy::{KeyPath, Template, WalletPolicy};
 use faraday_bip::spend::Lock;
 use faraday_kernel::View;
-use faraday_kernel::session::WalletView;
+use faraday_kernel::session::{WaitingItem, WalletView};
 use faraday_plan::{Seed, Shape};
 use faraday_text::{Text, text};
 
@@ -29,6 +29,14 @@ pub(crate) fn kept_key<'a>(
     view.session.keys().all().find(|k| {
         k.fingerprint == fp
             && (k.has_words() || k.codex32.is_some() || k.xor.is_some() || k.slip39.is_some())
+    })
+}
+
+/// Whether the session holds the key of that seed for its backup (`WaitingItem::Held`).
+fn held_for_backup(view: &View<'_>, fp: Fingerprint) -> bool {
+    view.session.waiting().iter().any(|w| {
+        matches!(w, WaitingItem::Held(id)
+            if view.session.key(*id).is_some_and(|k| k.held && k.fingerprint == fp))
     })
 }
 
@@ -134,11 +142,11 @@ pub(crate) fn shape_of(view: &View<'_>, w: &WalletView) -> Shape {
         })
         .collect();
     let (m, paths) = spend_ways(policy, &fps);
-    // A silent payments wallet whose key is here is planned with its description as the text
-    // file only: its picture is never made while the key is held.
+    // A silent payments wallet whose key is held for this backup is planned with its description
+    // as the text file only: its picture is never made while the key is held.
     let text_files = policy
         .silent()
-        .is_some_and(|r| kept_key(view, r.fingerprint).is_some());
+        .is_some_and(|r| held_for_backup(view, r.fingerprint));
     Shape {
         paths,
         m: m.clamp(1, seeds.len().max(1)),

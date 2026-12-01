@@ -1,7 +1,12 @@
 //! What the wallets area does with a child that is not built.
 
-use faraday_app_test::{TestView, seen};
-use faraday_kernel::{Carried, Feature, FlowMsg, Notice};
+use faraday_app_test::{TestView, seen, test_compute};
+use faraday_bip::keys::Network;
+use faraday_bip::policy::WalletPolicy;
+use faraday_kernel::session::{self, WalletSource, WalletView};
+use faraday_kernel::{AtLock, Carried, Edits, Feature, FlowMsg, Notice, WalletId};
+use faraday_keys::Keys;
+use faraday_text::Text;
 
 use crate::{Msg, Wallets};
 
@@ -33,4 +38,108 @@ fn a_notice_reaches_no_child_that_is_not_built() {
                 .is_empty()
         );
     }
+}
+
+/// What the session holds for these tests: a testnet key and the first wallet of the test kit.
+struct Held {
+    keys: Keys,
+    wallets: Vec<WalletView>,
+}
+
+impl session::Read for Held {
+    fn keys(&self) -> &Keys {
+        &self.keys
+    }
+    fn key(&self, _id: faraday_kernel::KeyId) -> Option<session::KeyView<'_>> {
+        None
+    }
+    fn wallets(&self) -> &[WalletView] {
+        &self.wallets
+    }
+    fn wallet(&self, id: WalletId) -> Option<&WalletView> {
+        self.wallets.iter().find(|w| w.id == id)
+    }
+    fn waiting(&self) -> &[session::WaitingItem] {
+        &[]
+    }
+    fn inbox(&self) -> &[session::FileView] {
+        &[]
+    }
+    fn outbox(&self) -> &[session::FileView] {
+        &[]
+    }
+    fn seeded(&self) -> bool {
+        false
+    }
+    fn edits(&self) -> Edits {
+        Edits::NONE
+    }
+}
+
+fn spending() -> Held {
+    let c = test_compute();
+    let mut keys = Keys::on(Network::Testnet);
+    for s in faraday_testkit::test_seeds() {
+        assert!(keys.add_words(c, s.words, s.name, None).is_ok());
+    }
+    let kit = faraday_testkit::kits()
+        .into_iter()
+        .find(|k| k.name == "Spending")
+        .expect("the kit's wallet");
+    let policy = WalletPolicy::parse_any(c, &kit.descriptor).expect("a wallet");
+    let wallets = vec![WalletView {
+        id: WalletId::minted(0),
+        name: Text::of(kit.name),
+        policy,
+        source: WalletSource::Made,
+        checked: true,
+        network: Network::Testnet,
+    }];
+    Held { keys, wallets }
+}
+
+fn checklist() -> Msg {
+    Msg::Backup(FlowMsg::Own(faraday_backup::Own::Checklist))
+}
+
+fn begin() -> Msg {
+    Msg::Backup(FlowMsg::Own(faraday_backup::Own::Begin {
+        wallet: WalletId::minted(0),
+        from: faraday_backup::From::Wallet,
+    }))
+}
+
+/// Invariant: A message for Back up reaches it and changes what the person sees: once a wallet's backup is begun the checklist can be made, where before there was no wallet to make it for.
+/// Regression: Back up was listed as not built, so the composite answered every message for it with nothing and its screen never left the plan.
+/// Owner: app
+#[test]
+fn a_message_for_back_up_reaches_it_and_changes_what_is_drawn() {
+    let view = TestView::device();
+    let held = spending();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    cx.view.mode.network = Network::Testnet;
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    assert!(Wallets::refuses(&state, &checklist(), &cx.view).is_some());
+    let _ = Wallets::update(&mut state, begin(), &cx);
+    assert!(Wallets::refuses(&state, &checklist(), &cx.view).is_none());
+}
+
+/// Invariant: A lock wipes a backup under way held by the wallets area: nothing is held after it and the plan has no wallet to go on with.
+/// Regression: The area kept its Back up child past the lock, so a backup begun before it was still there, with its wallet, after the unlock.
+/// Owner: app
+#[test]
+fn a_lock_wipes_a_backup_the_wallets_area_holds() {
+    let view = TestView::device();
+    let held = spending();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    cx.view.mode.network = Network::Testnet;
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    assert!(!state.holds().any());
+    let _ = Wallets::update(&mut state, begin(), &cx);
+    assert!(state.holds().session);
+    state.at_lock();
+    assert!(!state.holds().any());
+    assert!(Wallets::refuses(&state, &checklist(), &cx.view).is_some());
 }

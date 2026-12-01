@@ -173,6 +173,12 @@ impl StepFlow for BackUp {
             }
             // The split's job comes with the Seed XOR card: the press is only screened here.
             Own::MakeParts { .. } => FlowFx::<BackUp>::none(),
+            // An answer with no backup begun (one that ended) has nothing to mark.
+            Own::Shown | Own::Copied { .. } | Own::Phrased { .. } | Own::PartChecked { .. }
+                if !self.begun() =>
+            {
+                FlowFx::<BackUp>::none()
+            }
             Own::Shown => {
                 self.marks_mut().shown = true;
                 self.remark();
@@ -213,10 +219,13 @@ impl StepFlow for BackUp {
                 | session::Changed::KeyGone(_)
                 | session::Changed::HeldReleased(_) => {
                     // The open item closes when a key goes, as on `main`.
+                    if !self.begun() {
+                        return FlowFx::<BackUp>::none();
+                    }
                     if !matches!(changed, session::Changed::KeyCame(_)) {
                         self.set_open(None);
                     }
-                    if self.begun() && !self.keys_changed(cx) {
+                    if !self.keys_changed(cx) {
                         self.end();
                         return FlowFx::<BackUp>::none().out(Out::Leave(Ending::Left));
                     }
@@ -304,9 +313,15 @@ impl BackUp {
     /// Why `item` is not left for the next: an item needs to be done first, but the templates
     /// and the envelopes are settled by the step itself. An item not on the checklist is refused.
     pub(crate) fn next_refusal(&self, item: Item) -> Option<Refusal> {
-        let Some(row) = self.index_of(item).and_then(|n| self.rows().get(n)) else {
+        let Some(n) = self.index_of(item) else {
             return Some(Refusal::NotListed);
         };
+        // An item that now waits for another (a key came and added an undone one before it) is
+        // not left from a frame drawn earlier.
+        if !self.reachable(n) {
+            return self.open_refusal(item);
+        }
+        let row = self.rows().get(n)?;
         let settled = matches!(item, Item::Templates | Item::Envelopes);
         (!row.done && !settled).then_some(Refusal::NotDone)
     }

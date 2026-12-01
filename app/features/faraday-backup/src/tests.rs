@@ -9,7 +9,7 @@ use faraday_kernel::{AtLock, Carried, Ctx, Edits, Ending, Notice, Show, StepFlow
 use faraday_keys::Keys;
 use faraday_organisms::Offered;
 use faraday_organisms::content::Block;
-use faraday_plan::Item;
+use faraday_plan::{At, Item};
 use faraday_present::ShowFlow;
 use faraday_strings::EN;
 use faraday_text::Text;
@@ -21,6 +21,22 @@ use crate::{BackUp, From, Out, Own, Press, Refusal, Step};
 struct Held {
     keys: Keys,
     wallets: Vec<WalletView>,
+    /// The key held for its backup, if any: its fingerprint.
+    held_key: Option<faraday_bip::keys::Fingerprint>,
+    waiting: Vec<session::WaitingItem>,
+    name: Text,
+}
+
+impl Held {
+    fn of(keys: Keys, wallets: Vec<WalletView>) -> Held {
+        Held {
+            keys,
+            wallets,
+            held_key: None,
+            waiting: Vec::new(),
+            name: Text::of("Key"),
+        }
+    }
 }
 
 impl session::Read for Held {
@@ -28,7 +44,13 @@ impl session::Read for Held {
         &self.keys
     }
     fn key(&self, _id: faraday_kernel::KeyId) -> Option<session::KeyView<'_>> {
-        None
+        self.held_key.map(|fingerprint| session::KeyView {
+            fingerprint,
+            name: &self.name,
+            held: true,
+            sample: false,
+            made_online: false,
+        })
     }
     fn wallets(&self) -> &[WalletView] {
         &self.wallets
@@ -37,7 +59,7 @@ impl session::Read for Held {
         self.wallets.iter().find(|w| w.id == id)
     }
     fn waiting(&self) -> &[session::WaitingItem] {
-        &[]
+        &self.waiting
     }
     fn inbox(&self) -> &[session::FileView] {
         &[]
@@ -72,10 +94,7 @@ fn held(name: &str, load: bool, parts: usize) -> Held {
     }
     let kit = faraday_testkit::kits().into_iter().find(|k| k.name == name);
     let Some(kit) = kit else {
-        return Held {
-            keys,
-            wallets: Vec::new(),
-        };
+        return Held::of(keys, Vec::new());
     };
     let policy = WalletPolicy::parse_any(c, &kit.descriptor);
     let wallets = policy
@@ -90,7 +109,7 @@ fn held(name: &str, load: bool, parts: usize) -> Held {
             }]
         })
         .unwrap_or_default();
-    Held { keys, wallets }
+    Held::of(keys, wallets)
 }
 
 /// A context over `held` in place of the empty session of the test view, in the mode of the
@@ -118,9 +137,9 @@ fn mainnet_spending(path: &str) -> Held {
     let origin = path.trim_start_matches("m/").replace('\'', "h");
     let descriptor = format!("wpkh([{}/{origin}]{xpub}/<0;1>/*)", fp.expect("a key"));
     let policy = WalletPolicy::parse_any(c, &descriptor).expect("a wallet");
-    Held {
+    Held::of(
         keys,
-        wallets: vec![WalletView {
+        vec![WalletView {
             id: WalletId::minted(0),
             name: Text::of("Spending"),
             policy,
@@ -128,7 +147,7 @@ fn mainnet_spending(path: &str) -> Held {
             checked: true,
             network: Network::Mainnet,
         }],
-    }
+    )
 }
 
 fn begun(cx: &Ctx<'_>) -> BackUp {
@@ -508,8 +527,8 @@ fn a_wallet_its_seed_alone_gives_back_needs_no_description_on_either_network() {
     assert!(begun(&cx).shape().seed_alone_fails);
 }
 
-/// Invariant: A silent payments wallet whose key is here is planned with its description as the text file only, and one whose key is not here is not.
-/// Regression: The shape always said the description may be a QR code, so a held silent payments wallet was planned with the picture its key must never make.
+/// Invariant: A silent payments wallet whose key is held for this backup is planned with its description as the text file only; one whose key is loaded but not held, or not here, is not.
+/// Regression: The shape went by a key being loaded, so a silent payments wallet whose key was backed up and loaded again lost its picture; before, it always said the description may be a QR code, so a held silent payments wallet was planned with the picture its key must never make.
 /// Owner: app
 #[test]
 fn a_held_silent_payments_wallet_is_planned_with_its_description_as_text() {
@@ -553,6 +572,12 @@ fn a_held_silent_payments_wallet_is_planned_with_its_description_as_text() {
     held.wallets.push(here);
     held.wallets.push(away);
     let cx = on(&view, &held);
+    // Loaded but not held for this backup: the picture stays.
+    assert!(!crate::shape::shape_of(&cx.view, &held.wallets[1]).text_files);
+    held.held_key = Some(fp);
+    held.waiting
+        .push(session::WaitingItem::Held(faraday_kernel::KeyId::minted(0)));
+    let cx = on(&view, &held);
     assert!(crate::shape::shape_of(&cx.view, &held.wallets[1]).text_files);
     assert!(!crate::shape::shape_of(&cx.view, &held.wallets[2]).text_files);
 }
@@ -589,4 +614,139 @@ fn a_taproot_multisig_is_planned_with_its_stated_quorum() {
     held.wallets[0].policy = policy;
     let cx = on(&view, &held);
     assert_eq!(crate::shape::shape_of(&cx.view, &held.wallets[0]).m, 2);
+}
+
+/// Invariant: A backup never begun, or already ended, holds nothing a lock would lose: a key that goes with no backup begun, and an answer that arrives after the wallet went, leave `holds().session` false.
+/// Regression: The backup's state latched "held" on any write, even of its starting value, so the first key to go made the idle power-off and the Lock sheet read a backup that was never begun as something to lose.
+/// Owner: app
+#[test]
+fn a_backup_never_begun_or_already_ended_holds_nothing() {
+    let view = TestView::device();
+    let mut held = held("Spending", true, 0);
+    let cx = on(&view, &held);
+    let (mut flow, _) = <BackUp as StepFlow>::start(&mut Carried::empty(), &cx);
+    let gone =
+        shared::Changed::Session(session::Changed::KeyGone(faraday_kernel::KeyId::minted(0)));
+    let _ = flow.notice(&Notice::Shared(&gone), &cx);
+    let released = shared::Changed::Session(session::Changed::HeldReleased(
+        faraday_kernel::KeyId::minted(0),
+    ));
+    let _ = flow.notice(&Notice::Shared(&released), &cx);
+    assert!(!flow.holds().any());
+    // A backup that ended: a stale answer from its last frame marks nothing.
+    let cx = on(&view, &held);
+    let mut flow = begun(&cx);
+    held.wallets.clear();
+    let cx = on(&view, &held);
+    let wallet_gone = shared::Changed::Session(session::Changed::WalletGone(WalletId::minted(0)));
+    let _ = flow.notice(&Notice::Shared(&wallet_gone), &cx);
+    assert!(!flow.holds().any());
+    for own in [
+        Own::Copied { seed: 0 },
+        Own::Shown,
+        Own::Phrased { seed: 0 },
+        Own::PartChecked { seed: 0, part: 0 },
+    ] {
+        let _ = flow.own(own, &cx);
+        assert!(!flow.holds().any());
+    }
+}
+
+/// Invariant: A seed whose key is loaded without words (a master seed) is planned with a vault of its own and is not placed on its own device; a seed with no key loaded is placed there and has no vault.
+/// Regression: A key without words was read as no key, so the plan put its seed on a device of its own that the key never left.
+/// Owner: app
+#[test]
+fn a_key_loaded_without_words_gets_a_vault_and_is_not_on_its_own_device() {
+    let view = TestView::device();
+    let c = test_compute();
+    let mut keys = Keys::on(Network::Testnet);
+    let fp = keys.add_seed(c, &[7u8; 32], "seed").expect("a seed");
+    let derivation: faraday_bip::bitcoin::bip32::DerivationPath =
+        "m/84'/1'/0'".parse().expect("a path");
+    let xpub = keys.xpub_at(c, 0, &derivation).expect("an xpub");
+    let descriptor = format!("wpkh([{fp}/84h/1h/0h]{xpub}/<0;1>/*)");
+    let wallet = |policy| WalletView {
+        id: WalletId::minted(0),
+        name: Text::of("Spending"),
+        policy,
+        source: WalletSource::Made,
+        checked: true,
+        network: Network::Testnet,
+    };
+    let policy = WalletPolicy::parse_any(c, &descriptor).expect("a wallet");
+    let loaded = Held::of(keys, vec![wallet(policy.clone())]);
+    let cx = on(&view, &loaded);
+    let flow = begun(&cx);
+    assert!(flow.shape().seeds[0].shares && !flow.shape().seeds[0].here);
+    assert_eq!(flow.answers().vaults, vec![vec![true]]);
+    let away = |f: &BackUp| {
+        f.mapped()
+            .is_some_and(|m| m.map.iter().any(|s| s.at == At::Away))
+    };
+    assert!(!away(&flow));
+    let none = Held::of(Keys::on(Network::Testnet), vec![wallet(policy)]);
+    let cx = on(&view, &none);
+    let flow = begun(&cx);
+    assert!(!flow.shape().seeds[0].shares);
+    assert!(away(&flow));
+    assert!(flow.answers().vaults.iter().all(|v| v.iter().all(|&h| !h)));
+}
+
+/// Invariant: A press to go on from an item that now waits (a key came and added an undone copy before it) is refused and marks nothing.
+/// Regression: The press was refused only for an item not done, so a press from the frame drawn before the key came marked the envelopes done over the new copy item.
+/// Owner: app
+#[test]
+fn a_press_to_go_on_from_an_item_that_now_waits_is_refused() {
+    let view = TestView::device();
+    let mut held = held("Savings", true, 0);
+    let mut flow = {
+        let cx = on(&view, &held);
+        let mut flow = begun(&cx);
+        let mut answers = flow.answers().clone();
+        answers.wallet = [false; 4];
+        flow.set_answers(answers, &cx);
+        assert!(flow.forward(&cx).is_ok());
+        flow
+    };
+    // The first seed's key goes, and everything before the envelopes is done.
+    held.keys.remove(0);
+    let cx = on(&view, &held);
+    let gone =
+        shared::Changed::Session(session::Changed::KeyGone(faraday_kernel::KeyId::minted(0)));
+    let _ = flow.notice(&Notice::Shared(&gone), &cx);
+    let _ = flow.own(Own::Next(Item::Templates), &cx);
+    for seed in [1, 2] {
+        let _ = flow.own(Own::Copied { seed }, &cx);
+        let _ = flow.own(Own::Next(Item::Copy(seed)), &cx);
+    }
+    assert_eq!(
+        flow.open_row().map(|n| items(&flow)[n]),
+        Some(Item::Envelopes)
+    );
+    // The key comes again: its copy is undone and listed before the envelopes.
+    let c = test_compute();
+    let first = faraday_testkit::test_seeds()
+        .into_iter()
+        .next()
+        .expect("a seed");
+    assert!(
+        held.keys
+            .add_words(c, first.words, first.name, None)
+            .is_ok()
+    );
+    let cx = on(&view, &held);
+    let came =
+        shared::Changed::Session(session::Changed::KeyCame(faraday_kernel::KeyId::minted(0)));
+    let _ = flow.notice(&Notice::Shared(&came), &cx);
+    let list = items(&flow);
+    let copy = list.iter().position(|i| *i == Item::Copy(0));
+    let envelopes = list.iter().position(|i| *i == Item::Envelopes);
+    assert!(copy.zip(envelopes).is_some_and(|(c, e)| c < e));
+    // A press from the frame drawn before it marks nothing.
+    assert!(
+        flow.refuses(&Own::Next(Item::Envelopes), &cx.view)
+            .is_some()
+    );
+    let _ = flow.own(Own::Next(Item::Envelopes), &cx);
+    assert!(!flow.marks().envelopes);
 }

@@ -2482,9 +2482,11 @@ dependencies = [
  "faraday-backup",
  "faraday-backup-flow",
  "faraday-backups-list",
+ "faraday-bip",
  "faraday-core-import",
  "faraday-create",
  "faraday-kernel",
+ "faraday-keys",
  "faraday-organisms",
  "faraday-port",
  "faraday-present",
@@ -2495,6 +2497,8 @@ dependencies = [
  "faraday-spend-backup",
  "faraday-strings",
  "faraday-templates",
+ "faraday-testkit",
+ "faraday-text",
  "faraday-wallets",
 ]
 

@@ -12,7 +12,7 @@ pub(crate) mod built {
     pub(crate) const CORE_IMPORT: bool = false;
     pub(crate) const ADDRESSES: bool = false;
     pub(crate) const SILENT: bool = false;
-    pub(crate) const BACKUP: bool = false;
+    pub(crate) const BACKUP: bool = true;
     pub(crate) const BACKUP_FLOW: bool = false;
     pub(crate) const BACKUPS_LIST: bool = false;
     pub(crate) const SPEND_BACKUP: bool = false;
