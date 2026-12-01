@@ -1,0 +1,262 @@
+//! The text field's rules: what it takes and refuses, an edit inside the text, a press and a drag,
+//! what a lock leaves of what was typed, and the marks drawn for invisible characters.
+
+use faraday_app_test::{TestView, seen};
+use faraday_forms::Form;
+use faraday_kernel::{AtLock, Message};
+use faraday_port::event::Key;
+
+use crate::visible::{BREAK_MARK, HIDDEN_MARK, first_line, visible};
+use crate::{Edit, Last, Line, Msg, Refused, Rules, State, typed, update};
+
+fn send(state: &mut State, msg: Msg) {
+    let view = TestView::device();
+    let _ = seen(update(state, msg, &view.ctx()));
+}
+
+fn key(state: &mut State, key: Key) -> Last {
+    send(state, Msg::Key(key));
+    state.last()
+}
+
+fn type_in(state: &mut State, text: &str) {
+    for c in text.chars() {
+        let _ = key(state, Key::Char(c));
+    }
+}
+
+fn text(state: &State) -> &str {
+    state.secret().as_str()
+}
+
+/// Invariant: A control character is no key of a field: the text, the caret and the selection are as they were, and a character that only draws as a mark (a zero-width one) is typed.
+/// Regression: A control character typed or pasted into a field is kept in the text and draws as nothing, so a passphrase or an address differs from what the person sees.
+/// Owner: app
+#[test]
+fn a_control_character_is_no_key_of_a_field() {
+    let mut s = State::new(Rules::any());
+    type_in(&mut s, "ab");
+    for c in ['\u{7}', '\r', '\n', '\u{85}', '\u{7f}'] {
+        assert_eq!(key(&mut s, Key::Char(c)), Last::Ignored, "{c:?}");
+    }
+    assert_eq!(text(&s), "ab");
+    assert_eq!(key(&mut s, Key::Char('\u{200b}')), Last::Typed);
+    assert_eq!(text(&s), "ab\u{200b}");
+}
+
+/// Invariant: A word field typed in Latin letters takes ASCII letters (as lower case) and the space, at the end and inside the text, and refuses every other character with its reason.
+/// Regression: An accented letter or a digit typed inside a Latin word field is accepted, so a word that is on no list reaches the seed.
+/// Owner: app
+#[test]
+fn a_latin_word_field_takes_ascii_letters_and_space_only() {
+    let mut s = State::new(Rules::latin());
+    type_in(&mut s, "Abandon ab");
+    assert_eq!(text(&s), "abandon ab");
+    for c in ['é', '7', '-', 'ß'] {
+        assert_eq!(key(&mut s, Key::Char(c)), Last::Refused(Refused::Letters));
+    }
+    let _ = key(&mut s, Key::Home);
+    assert_eq!(key(&mut s, Key::Char('é')), Last::Refused(Refused::Letters));
+    assert_eq!(key(&mut s, Key::Char('Z')), Last::Typed);
+    assert_eq!(text(&s), "zabandon ab");
+    assert_eq!(s.edit().caret, Some(1));
+}
+
+/// Invariant: A capped field that would take less than was typed keeps its original text and its caret, whether the characters go in at the end or inside it; a text over the cap is not filled in.
+/// Regression: An edit inside a field at its cap drops the end of the text it pushed past the cap, so what is kept is a shortened text the person never typed.
+/// Owner: app
+#[test]
+fn a_capped_field_that_takes_less_keeps_the_original() {
+    let mut s = State::new(Rules::any().capped(4));
+    type_in(&mut s, "abcd");
+    assert_eq!(key(&mut s, Key::Char('e')), Last::Refused(Refused::TooLong));
+    let _ = key(&mut s, Key::Left);
+    let _ = key(&mut s, Key::Left);
+    let before = s.edit();
+    assert_eq!(key(&mut s, Key::Char('x')), Last::Refused(Refused::TooLong));
+    assert_eq!((text(&s), s.edit()), ("abcd", before));
+    // A multi-byte character counts in bytes.
+    let mut t = State::new(Rules::any().capped(4));
+    type_in(&mut t, "abc");
+    assert_eq!(key(&mut t, Key::Char('é')), Last::Refused(Refused::TooLong));
+    send(
+        &mut t,
+        Msg::Fill(faraday_text::secret::SecretText::of("abcde")),
+    );
+    assert_eq!(text(&t), "abc");
+}
+
+/// Invariant: Left, Right, Home, End, Backspace, Delete and a typed character act at the caret and on the selection; Shift grows the selection, and a typed character replaces it.
+/// Regression: Backspace inside a field deletes its last character, or a selection is kept when a character is typed over it.
+/// Owner: app
+#[test]
+fn an_edit_inside_the_text_is_made_where_the_caret_is() {
+    let mut s = State::new(Rules::any());
+    type_in(&mut s, "abcd");
+    let _ = key(&mut s, Key::Left);
+    let _ = key(&mut s, Key::Left);
+    assert_eq!(key(&mut s, Key::Backspace), Last::Typed);
+    assert_eq!((text(&s), s.edit().caret), ("acd", Some(1)));
+    assert_eq!(key(&mut s, Key::Delete), Last::Typed);
+    assert_eq!(text(&s), "ad");
+    type_in(&mut s, "xy");
+    assert_eq!((text(&s), s.edit().caret), ("axyd", Some(3)));
+    send(&mut s, Msg::Shift(true));
+    let _ = key(&mut s, Key::Home);
+    assert_eq!(s.edit().selected(4), Some((0, 3)));
+    send(&mut s, Msg::Shift(false));
+    assert_eq!(key(&mut s, Key::Char('Q')), Last::Typed);
+    assert_eq!((text(&s), s.edit().caret), ("Qd", Some(1)));
+    let _ = key(&mut s, Key::End);
+    assert_eq!(s.edit(), Edit::default());
+    assert_eq!(key(&mut s, Key::Delete), Last::Ignored);
+}
+
+/// Invariant: Up and Down move the caret a line only in a field of several lines, and on its first or last line they are left to the screen to scroll.
+/// Regression: Up in a one-line field jumps the caret to its start, or Down on the last line of a message is swallowed so the page does not scroll.
+/// Owner: app
+#[test]
+fn up_and_down_move_the_caret_only_in_a_field_of_several_lines() {
+    let lines = vec![
+        Line {
+            first: 0,
+            edges: vec![0, 10, 20, 30],
+            band: Some((0, 20)),
+        },
+        Line {
+            first: 3,
+            edges: vec![0, 10, 20, 30],
+            band: Some((20, 40)),
+        },
+    ];
+    let mut one = State::new(Rules::any());
+    let mut many = State::new(Rules::any().multiline());
+    for s in [&mut one, &mut many] {
+        type_in(s, "abcdef");
+        send(s, Msg::Drawn(lines.clone()));
+        let _ = key(s, Key::Left);
+        let _ = key(s, Key::Left);
+    }
+    assert_eq!(key(&mut one, Key::Up), Last::Ignored);
+    assert_eq!(one.edit().caret, Some(4));
+    assert_eq!(key(&mut many, Key::Up), Last::Moved);
+    assert_eq!(many.edit().caret, Some(1));
+    assert_eq!(key(&mut many, Key::Up), Last::Ignored);
+    assert_eq!(key(&mut many, Key::Down), Last::Moved);
+    assert_eq!(many.edit().caret, Some(4));
+}
+
+/// Invariant: A press puts the caret at the nearest edge; a second press soon after selects all, or nothing if all was; a drag across an edge selects what it went over; Shift extends from where the caret was.
+/// Regression: A drag of a few pixels inside one character selects it, or a double press leaves the caret where it was instead of selecting all of the field.
+/// Owner: app
+#[test]
+fn a_press_a_double_press_and_a_drag_place_the_caret_and_the_selection() {
+    let mut s = State::new(Rules::any());
+    type_in(&mut s, "abcd");
+    let line = Line {
+        first: 0,
+        edges: vec![0, 10, 20, 30, 40],
+        band: None,
+    };
+    send(&mut s, Msg::Drawn(vec![line]));
+    let press = |s: &mut State, from: i32, at: i32, double: bool| {
+        send(
+            s,
+            Msg::Placed {
+                from: (from, 5),
+                at: (at, 5),
+                double,
+            },
+        );
+    };
+    press(&mut s, 21, 21, false);
+    assert_eq!(
+        (s.edit(), s.dragged()),
+        (
+            Edit {
+                caret: Some(2),
+                anchor: None
+            },
+            false
+        )
+    );
+    press(&mut s, 20, 24, false);
+    assert_eq!(
+        (s.edit(), s.dragged()),
+        (
+            Edit {
+                caret: Some(2),
+                anchor: None
+            },
+            false
+        )
+    );
+    press(&mut s, 11, 11, true);
+    assert!(s.edit().all(4));
+    press(&mut s, 11, 11, true);
+    assert_eq!(s.edit().selected(4), None);
+    press(&mut s, 5, 24, false);
+    assert_eq!((s.edit().selected(4), s.dragged()), (Some((0, 2)), true));
+    press(&mut s, 12, 12, false);
+    send(&mut s, Msg::Shift(true));
+    press(&mut s, 31, 31, false);
+    assert_eq!(s.edit().selected(4), Some((1, 3)));
+}
+
+/// Invariant: What was typed is gone from the field after a lock, the field says it holds a secret while it does, and no print of the field shows the text.
+/// Regression: A field's text stays in the app's state after a lock, or its Debug print writes what was typed.
+/// Owner: app
+#[test]
+fn a_lock_wipes_what_was_typed_and_a_print_shows_none_of_it() {
+    let mut s = State::new(Rules::any());
+    assert!(!s.holds().typed);
+    type_in(&mut s, "hunter2");
+    assert!(s.holds().typed);
+    assert!(!format!("{s:?}").contains("hunter"));
+    let m = Msg::Key(Key::Char('q'));
+    assert!(m.public().is_none());
+    s.at_lock();
+    assert!(s.is_empty() && !s.holds().typed);
+    assert_eq!(s.edit(), Edit::default());
+}
+
+/// Invariant: A control character other than a newline is drawn as one mark, a line break other than a newline as another, and a zero-width or formatting character as the first, one mark for one character; a text with none is shown as it is.
+/// Regression: A control or zero-width character in a signed message or an address is drawn as nothing, so a person signs or checks text that differs from what they read.
+/// Owner: app
+#[test]
+fn invisible_characters_are_drawn_as_marks() {
+    let shown = visible("a\u{7}b\u{200b}c\u{ad}d\re\u{2028}f\ng");
+    assert_eq!(
+        shown,
+        format!("a{HIDDEN_MARK}b{HIDDEN_MARK}c{HIDDEN_MARK}d{BREAK_MARK}e{BREAK_MARK}f\ng")
+    );
+    assert!(matches!(
+        visible("plain\ntext"),
+        std::borrow::Cow::Borrowed(_)
+    ));
+    assert_eq!(first_line("\n\u{200b}x\ny"), format!("{HIDDEN_MARK}x"));
+}
+
+/// Invariant: The Krux form is read and never typed; every other key form takes typing.
+/// Regression: A Krux encrypted code is typed into a field and so reaches a parser that only a scan or a file may feed.
+/// Owner: app
+#[test]
+fn the_krux_form_is_never_typed() {
+    assert!(!typed(Form::Krux));
+    assert!(typed(Form::Words));
+    assert!(typed(Form::Codex32));
+}
+
+/// Invariant: The caret shows from the last key or press, on for a half period and off for one, and a frame that drew it differently from now is a changed frame.
+/// Regression: The caret does not restart on a key, so it can be off while the person types.
+/// Owner: app
+#[test]
+fn the_caret_blinks_from_the_last_key() {
+    let view = TestView::device().with_now(10_000);
+    let mut s = State::new(Rules::any());
+    let _ = seen(update(&mut s, Msg::Key(Key::Char('a')), &view.ctx()));
+    assert!(s.caret_on(10_000, false) && s.caret_on(10_529, false));
+    assert!(!s.caret_on(10_530, false) && s.caret_on(10_530, true));
+    send(&mut s, Msg::CaretDrawn(Some(true)));
+    assert!(s.caret_changed(10_600, false) && !s.caret_changed(10_100, false));
+}

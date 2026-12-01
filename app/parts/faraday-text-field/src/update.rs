@@ -1,0 +1,217 @@
+//! The part's messages and the one place a key or a press changes the field.
+
+use faraday_kernel::{Ctx, Effects, Message, Never, Public};
+use faraday_port::event::Key;
+use faraday_text::secret::SecretText;
+
+use crate::edit::Edit;
+use crate::lines::{self, Line};
+use crate::rules::Refused;
+use crate::state::{Last, State};
+
+/// What a press on this part sends; its owner's `Press` holds it.
+#[derive(Public, PartialEq)]
+pub enum Press {
+    /// The field's box: typing goes to it. Where the caret goes is `Msg::Placed`.
+    Field,
+}
+
+#[derive(Message)]
+pub enum Msg {
+    /// A press on the part.
+    Press(Press),
+    /// One key; the character is typed text, so the variant is withheld from the log.
+    #[withheld]
+    Key(Key),
+    /// Shift went down (`true`) or up.
+    Shift(bool),
+    /// A press on the field released at `at`, the press having gone down at `from`: the caret
+    /// goes there; a `double` press soon after selects all of the field, or nothing if all was; a
+    /// drag across an edge selects what it went over; with Shift held the selection runs from
+    /// where it was.
+    Placed {
+        from: (i32, i32),
+        at: (i32, i32),
+        double: bool,
+    },
+    /// Where the last frame drew each line of the field.
+    Drawn(Vec<Line>),
+    /// Whether the last frame drew a caret, and whether it showed.
+    CaretDrawn(Option<bool>),
+    /// Replaces the text, with the caret at its end; withheld. A text over the field's cap is not
+    /// taken.
+    #[withheld]
+    Fill(SecretText),
+    /// Wipes the text: the screen is left, the entry is given up or done.
+    Clear,
+    /// Typing goes to the field now: the caret is at the end and nothing is selected.
+    Focus,
+}
+
+impl From<Press> for Msg {
+    fn from(press: Press) -> Msg {
+        Msg::Press(press)
+    }
+}
+
+/// A press moves the caret more than this far across, in pixels, or across a character edge by
+/// more than the least, and it is a drag.
+const DRAG_PX: i32 = 12;
+const DRAG_LEAST_PX: i32 = 3;
+
+pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> {
+    let now = cx.view.clock.now_ms;
+    match msg {
+        Msg::Press(Press::Field) => state.caret_at = now,
+        Msg::Key(key) => {
+            state.caret_at = now;
+            state.last = key_in(state, key);
+        }
+        Msg::Shift(held) => state.shift = held,
+        Msg::Placed { from, at, double } => {
+            state.caret_at = now;
+            place(state, from, at, double);
+        }
+        Msg::Drawn(lines) => state.lines = lines,
+        Msg::CaretDrawn(shown) => state.caret_drawn = shown,
+        Msg::Fill(text) => {
+            state.last = Last::Nothing;
+            if state.rules.most.is_none_or(|m| text.len() <= m) {
+                state.text.set(text.as_str());
+                state.edit = Edit::default();
+            } else {
+                state.last = Last::Refused(Refused::TooLong);
+            }
+        }
+        Msg::Clear => state.clear(),
+        Msg::Focus => {
+            state.edit = Edit::default();
+            state.caret_at = now;
+        }
+    }
+    Effects::none()
+}
+
+/// Applies one key: the caret moves, or the text changes where the caret is or in place of what is
+/// selected.
+fn key_in(state: &mut State, key: Key) -> Last {
+    let n = state.chars();
+    let e = state.edit;
+    let (caret, selected) = (e.caret_in(n), e.selected(n));
+    let shift = state.shift;
+    // The caret moved to `to`: with Shift the selection grows from where it began.
+    let go = |state: &mut State, to: usize, grow: bool| {
+        let anchor = if grow { e.anchor.or(Some(caret)) } else { None };
+        state.edit = Edit::placed(to, anchor, n);
+        Last::Moved
+    };
+    match key {
+        Key::Up | Key::Down if state.rules.lines => {
+            match lines::line_step(&state.lines, caret, key == Key::Up) {
+                Some(to) => go(state, to, shift),
+                // On the first line or the last: the key goes on, to scroll as it would.
+                None => Last::Ignored,
+            }
+        }
+        Key::Left | Key::Right => {
+            let left = key == Key::Left;
+            let to = match selected {
+                Some((lo, hi)) if !shift => {
+                    if left {
+                        lo
+                    } else {
+                        hi
+                    }
+                }
+                _ if left => caret.saturating_sub(1),
+                _ => (caret + 1).min(n),
+            };
+            go(state, to, shift)
+        }
+        // Home and End let a selection go and put the caret at the field's start or end.
+        Key::Home => go(state, 0, shift),
+        Key::End => go(state, n, shift),
+        Key::Char(c) => match state.rules.takes(c) {
+            Ok(Some(c)) => {
+                let (lo, hi) = selected.unwrap_or((caret, caret));
+                splice(state, (lo, hi), Some(c))
+            }
+            // A control character is no key of a field.
+            Ok(None) => Last::Ignored,
+            Err(why) => Last::Refused(why),
+        },
+        Key::Backspace | Key::Delete => {
+            let (lo, hi) = match (selected, key) {
+                (Some(r), _) => r,
+                (None, Key::Backspace) if caret > 0 => (caret - 1, caret),
+                (None, Key::Delete) if caret < n => (caret, caret + 1),
+                _ => return Last::Ignored,
+            };
+            splice(state, (lo, hi), None)
+        }
+        Key::Enter => Last::Enter,
+        Key::Escape => Last::Escape,
+        Key::Up
+        | Key::Down
+        | Key::Tab
+        | Key::BackTab
+        | Key::PageUp
+        | Key::PageDown
+        | Key::SelectAll
+        | Key::Paste => Last::Ignored,
+    }
+}
+
+/// Characters `lo` to `hi` replaced with `insert`. What follows is held in a `SecretText` while
+/// the text is cut, which wipes what it drops, and put back. A field that would take less than it
+/// was given keeps the original text. The caret is left after what was typed.
+fn splice(state: &mut State, (lo, hi): (usize, usize), insert: Option<char>) -> Last {
+    let t = state.text.as_str();
+    let byte = |i: usize| t.char_indices().nth(i).map_or(t.len(), |(b, _)| b);
+    let (blo, bhi) = (byte(lo), byte(hi));
+    let grown = blo + insert.map_or(0, char::len_utf8) + (t.len() - bhi);
+    if state.rules.most.is_some_and(|m| grown > m) {
+        return Last::Refused(Refused::TooLong);
+    }
+    let tail = SecretText::of(&t[bhi..]);
+    state.text.truncate(blo);
+    if let Some(c) = insert {
+        state.text.push(c);
+    }
+    state.text.push_str(&tail);
+    let at = lo + usize::from(insert.is_some());
+    state.edit = Edit::placed(at, None, state.chars());
+    Last::Typed
+}
+
+/// A press released at `at`: the caret goes there (`main`'s `field_press`).
+fn place(state: &mut State, from: (i32, i32), at: (i32, i32), double: bool) {
+    let n = state.chars();
+    let index = |p| lines::index_at(&state.lines, p);
+    let dx = (at.0 - from.0).abs();
+    let moved = dx + (at.1 - from.1).abs();
+    let dragged = dx > DRAG_PX || (moved > DRAG_LEAST_PX && index(at) != index(from));
+    let to = index(at).map_or(n, |i| i.min(n));
+    let e = state.edit;
+    state.edit = if double && !dragged {
+        if e.all(n) {
+            Edit::placed(to, None, n)
+        } else {
+            Edit {
+                caret: None,
+                anchor: Some(0),
+            }
+        }
+    } else {
+        let anchor = if dragged {
+            Some(index(from).map_or(0, |i| i.min(n)))
+        } else if state.shift {
+            Some(e.anchor.unwrap_or(e.caret_in(n)))
+        } else {
+            None
+        };
+        Edit::placed(to, anchor, n)
+    };
+    state.dragged = dragged;
+    state.last = Last::Moved;
+}

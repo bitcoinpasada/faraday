@@ -1,33 +1,30 @@
 //! An application part: a text field, its caret and selection, invisible characters.
 //! Section 09 §4.3: `State` (fields private), `Msg`, `Press`, `update`, a `Read<'s>` view for its
 //! owner's `present`, and `AtLock` for `State`.
+//!
+//! The field holds its text in `SecretText` alone: never `Clone`, never printed, wiped by a clear,
+//! a lock and a drop. The owner drives it with `Msg`: a key, a pointer press, Shift, the lines the
+//! last frame drew. Which field typing goes to is the owner's call (`main`'s `typing_target`), and
+//! so are the screen's own keys: Enter, Escape and a paste come back as [`Last`].
 
-#![expect(dead_code, reason = "the fields are read once the bodies are written")]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
-use core::marker::PhantomData;
+mod edit;
+mod lines;
+mod read;
+mod rules;
+mod state;
+#[cfg(test)]
+mod tests;
+mod update;
+pub mod visible;
 
-use faraday_kernel::{AtLock, Ctx, Effects, Message, Never};
-
-#[derive(AtLock)]
-pub struct State {
-    #[lock(public)]
-    skeleton: (),
-}
-
-#[derive(Message)]
-pub enum Msg {}
-
-/// What a press on this part sends; its owner's `Press` holds it.
-#[derive(Clone, PartialEq, Debug)]
-pub enum Press {}
-
-pub fn update(_state: &mut State, _msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Never> {
-    todo!()
-}
-
-/// The read view the owner's `present` maps to a kit model.
-pub struct Read<'s>(PhantomData<&'s State>);
+pub use edit::Edit;
+pub use lines::Line;
+pub use read::Read;
+pub use rules::{Chars, Refused, Rules, typed};
+pub use state::{Last, State};
+pub use update::{Msg, Press, update};
