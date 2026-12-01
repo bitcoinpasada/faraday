@@ -6,7 +6,7 @@
 
 use faraday_bip::bip39::Language;
 use faraday_bip::keys::{Fingerprint, ScriptType};
-use faraday_kernel::{AtLock, Holds, Public};
+use faraday_kernel::{AtLock, Holds, Public, Waiting};
 use faraday_keys::Keys;
 use faraday_pass_field as pass;
 use faraday_text::Text;
@@ -114,6 +114,9 @@ pub struct Flow {
     pub(crate) problem: Option<Problem>,
     /// The check's key: a store of the flow's own, never one of the session's keys.
     pub(crate) keys: Keys,
+    /// Keep this key was sent: the change whose answer is waited for (the check has left `keys`
+    /// in it). Any other answer is dropped.
+    pub(crate) keeping: Waiting,
     pub(crate) facts: Option<Facts>,
     pub(crate) path_open: bool,
     pub(crate) path: Text,
@@ -143,6 +146,7 @@ impl Flow {
             pass: pass::State::pair(pass::Kind::Bip39),
             problem: None,
             keys,
+            keeping: Waiting::default(),
             facts: None,
             path_open: false,
             path: Text::default(),
@@ -232,6 +236,7 @@ impl AtLock for Flow {
 
     fn at_lock(&mut self) {
         self.keys.check_forget();
+        self.keeping.forget();
         self.words.clear();
         AtLock::at_lock(&mut self.pass);
         AtLock::at_lock(&mut self.ways);

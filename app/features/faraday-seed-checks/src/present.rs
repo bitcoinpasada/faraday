@@ -1,5 +1,5 @@
-use faraday_bip::keys::ScriptType;
-use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
+use faraday_bip::keys::{Fingerprint, ScriptType};
+use faraday_kernel::{Line, Public, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
     ButtonModel, FieldModel, Listed, Offered, QrModel, RowModel, Shown, Style, WordGridModel,
@@ -18,6 +18,7 @@ type Pressing = FlowPress<Step, Press>;
 impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Line {
         match self {
+            Refusal::SelfTest => Line::Fixed(_show.strings().vault_load_after_selftest),
             Refusal::Stick(card) => {
                 let s = _show.strings();
                 let noun = if *card {
@@ -32,6 +33,24 @@ impl Worded for Refusal {
 }
 
 impl Refused for Refusal {}
+
+/// What a key kept says.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Said {
+    /// The key of this fingerprint was kept.
+    Added(Fingerprint),
+}
+
+impl Worded for Said {
+    fn words(&self, show: &Show<'_>) -> Line {
+        match self {
+            Said::Added(fp) => Line::Filled(Text::fill(
+                show.strings().entry_add_key_added,
+                &[&Text::formatted(format_args!("{fp}"))],
+            )),
+        }
+    }
+}
 
 /// What the last refusal says.
 fn problem_text(p: &Problem, s: &'static Strings) -> Text {
@@ -482,6 +501,7 @@ fn result_card<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Blo
             Style::Tonal,
             Press::AnotherSeed,
         ),
+        button(f, view, s.seed_check_keep, Style::Tonal, Press::Keep),
         button(f, view, s.seed_check_done, Style::Filled, Press::Done),
     ]));
     blocks

@@ -1,4 +1,5 @@
-use faraday_kernel::{Ending, FlowMsg, Message, ScanFor};
+use faraday_kernel::session::NotKept;
+use faraday_kernel::{Ending, FlowMsg, KeyId, Message, ScanFor, Ticket};
 use faraday_pass_field as pass;
 use faraday_port::event::Key;
 use faraday_present::Pressed;
@@ -36,6 +37,13 @@ pub enum Own {
     Scanned {
         words: SecretText,
         passphrase: SecretText,
+    },
+    /// The session's answer to Keep this key, with the ticket of the change that asked. It holds
+    /// the check where the key was not kept, so it is withheld.
+    #[withheld]
+    Kept {
+        ticket: Ticket,
+        done: Result<KeyId, NotKept>,
     },
 }
 
@@ -101,6 +109,8 @@ pub enum Press {
     Another,
     /// Result card: another seed.
     AnotherSeed,
+    /// Result card: keep the key in the session.
+    Keep,
     /// Done.
     Done,
 }

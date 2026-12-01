@@ -1,6 +1,7 @@
 use faraday_bip::keys::{Network, ScriptType};
+use faraday_kernel::session::{KeepCheck, NotKept};
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, Notice, Public, ScanFor,
+    AtLock, Back, KeyId, FlowMsg, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, Notice, Public, ScanFor, SelfTest, Ticket,
     StepFlow, Steps, View, Width,
 };
 use faraday_keys::Keys;
@@ -15,13 +16,15 @@ use crate::account::{Account, coin};
 use crate::flow::{Answer, Facts, Flow, Problem, Step, step};
 use crate::made::{self, Refused};
 use crate::path;
-use crate::{Out, Own, Page, Press};
+use crate::{Out, Own, Page, Press, Said};
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
 pub enum Refusal {
     /// A stick is in the way of keys and secrets; whether the medium is a card.
     Stick(bool),
+    /// Keep this key before the self-test has passed.
+    SelfTest,
 }
 
 /// A stick is in the way of keys: one is listed, or the kernel shows storage attached.
@@ -129,6 +132,7 @@ impl StepFlow for Flow {
             Own::Scanned { words, passphrase } => scanned(self, &words, &passphrase, cx),
             Own::Key(key) => typed(self, key, cx),
             Own::Press(p) => press(self, p, cx),
+            Own::Kept { ticket, done } => kept(self, ticket, done, cx),
         }
     }
 
@@ -178,7 +182,17 @@ impl StepFlow for Flow {
             Own::Press(Press::UsePass) if stick && !self.pass.is_empty() => {
                 Some(Refusal::Stick(card))
             }
-            Own::Press(_) | Own::Key(_) | Own::Begin { .. } | Own::Scanned { .. } => None,
+            // Keep this key loads a key as Add a key does: after the self-test, and with no stick
+            // in the way.
+            Own::Press(Press::Keep) if !matches!(view.facts.selftest, SelfTest::Passed) => {
+                Some(Refusal::SelfTest)
+            }
+            Own::Press(Press::Keep) if !view.facts.may_load_keys() => Some(Refusal::Stick(card)),
+            Own::Press(_)
+            | Own::Key(_)
+            | Own::Begin { .. }
+            | Own::Scanned { .. }
+            | Own::Kept { .. } => None,
         }
     }
 
@@ -271,6 +285,7 @@ fn reset_cards(f: &mut Flow, from: u8, forget: bool) {
         f.made = None;
         f.code = None;
     }
+    f.keeping.forget();
     f.problem = None;
 }
 
@@ -563,6 +578,20 @@ fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
             reset_cards(f, step::SEED, true);
             open_card(f, step::SEED);
         }
+        // The check leaves the flow's store in whole and goes to the session; the card stays as it
+        // is until the answer comes.
+        Press::Keep => {
+            if f.made.is_none() || f.keeping.live() {
+                return FlowFx::<Flow>::none();
+            }
+            let Some(taken) = f.keys.check_take() else {
+                return FlowFx::<Flow>::none();
+            };
+            let ticket = f.keeping.begin();
+            return FlowFx::<Flow>::none().change(KeepCheck(taken), ticket, |ticket, done| {
+                FlowMsg::Own(Own::Kept { ticket, done })
+            });
+        }
         Press::Done => {
             f.end();
             return FlowFx::<Flow>::none().out(Out::Leave(Ending::Finished));
@@ -575,6 +604,39 @@ fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
         *f = Flow::new(fresh_keys(&cx.view), for_check, on_keys);
     }
     FlowFx::<Flow>::none()
+}
+
+/// The session's answer to Keep this key: kept, the flow ends as `main`'s Keep ended it; refused,
+/// the refusal is drawn and the check is held again. An answer that is not the live one (after a
+/// Back, a Cancel or a lock) is dropped, and the check it carries is wiped as it drops.
+fn kept(
+    f: &mut Flow,
+    ticket: Ticket,
+    done: Result<KeyId, NotKept>,
+    cx: &Ctx<'_>,
+) -> FlowFx<Flow> {
+    if !f.begun || !f.keeping.take(ticket) {
+        return FlowFx::<Flow>::none();
+    }
+    match done {
+        Ok(id) => {
+            let said = cx.view.session.key(id).map(|k| k.fingerprint);
+            f.end();
+            let fx = FlowFx::<Flow>::none();
+            let fx = match said {
+                Some(fp) => fx.note(Said::Added(fp)),
+                None => fx,
+            };
+            fx.out(Out::Leave(Ending::Finished))
+        }
+        Err(NotKept { why, check }) => {
+            if let Some(taken) = check {
+                f.keys.check_return(taken);
+            }
+            f.problem = Some(Problem::Keys(why));
+            FlowFx::<Flow>::none()
+        }
+    }
 }
 
 /// A key typed goes to the field the open card shows: the word grid, the passphrase pair or the

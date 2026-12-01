@@ -29,6 +29,7 @@ pub use flow::{Answer, Flow, Step};
 pub use made::Made;
 pub use model::Model;
 pub use msg::{Msg, Out, Own, Press};
+pub use present::Said;
 pub use update::Refusal;
 
 /// The feature: one step flow (03 §9), so `Feature`, `Present` and `faraday_present::Page` come
