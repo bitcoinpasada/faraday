@@ -12,10 +12,10 @@ use faraday_port::event::Key;
 use faraday_vault::records::kind;
 
 use crate::fault::Fault;
+use crate::msg::Which;
 use crate::restore::Live;
 use crate::rules::{self, Unusable};
 use crate::state::Paperkey;
-use crate::msg::Which;
 use crate::told::Told;
 use crate::{Gpg, Msg, Out, Press, State};
 
@@ -296,8 +296,7 @@ fn renew(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 
 /// The key is marked revoked, as importing its own revocation certificate marks it in GnuPG.
 fn mark_revoked(state: &State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    let (Some((vault, record)), Some(now)) =
-        (state.shown, rules::clock(cx.view.clock.known()))
+    let (Some((vault, record)), Some(now)) = (state.shown, rules::clock(cx.view.clock.known()))
     else {
         return Effects::none();
     };
@@ -349,12 +348,12 @@ fn edited(
             let Some((_, _, r)) = shown_key(state, &cx.view) else {
                 return Effects::none();
             };
-            let (Some(facts), Some(cert)) = (gpg_facts(r), r.public(gpg_field::CERTIFICATE))
-            else {
+            let (Some(facts), Some(cert)) = (gpg_facts(r), r.public(gpg_field::CERTIFICATE)) else {
                 return Effects::none();
             };
             let id = facts.user_ids.first().map_or("", |u| u.as_str());
-            let name = faraday_port::Text::fill("{}.asc", &[&rules::file_stem(id, &facts.fingerprint)]);
+            let name =
+                faraday_port::Text::fill("{}.asc", &[&rules::file_stem(id, &facts.fingerprint)]);
             let taken = cx
                 .view
                 .session
@@ -371,7 +370,10 @@ fn edited(
             };
             Effects::none()
                 .change(put, (), |(), done| Msg::Placed(done.is_ok()))
-                .note(Told::Renewed(name, cx.view.facts.medium == faraday_port::values::Medium::SdCard))
+                .note(Told::Renewed(
+                    name,
+                    cx.view.facts.medium == faraday_port::values::Medium::SdCard,
+                ))
         }
     }
 }

@@ -1,7 +1,9 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_keys::vault::gpg_facts;
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::{ButtonModel, CautionModel, FieldModel, Offered, Shown, Style};
+use faraday_organisms::{
+    ButtonModel, CautionModel, FieldModel, HoldModel, HoldTone, Offered, Shown, Style,
+};
 use faraday_pgp::{fingerprint_text, utc_date};
 use faraday_port::Text;
 use faraday_present::{Present, offer};
@@ -135,6 +137,9 @@ fn key_blocks<'s>(
     let Some(facts) = gpg_facts(r) else {
         return;
     };
+    // Dates are the person's own zone (`main`'s `shown`); the key's own times stay UTC.
+    let zone = view.settings.zone_min;
+    let local = |t: u32| utc_date(rules::local_secs(u64::from(t), zone));
     let id = facts.user_ids.first().map_or("", |u| u.as_str());
     blocks.push(Block::Heading(Shown::made(Text::of(id))));
     blocks.push(Block::Fact {
@@ -152,7 +157,7 @@ fn key_blocks<'s>(
     });
     blocks.push(Block::Fact {
         label: Shown::plain(s.gpg_created),
-        value: Shown::made(utc_date(u64::from(facts.created))),
+        value: Shown::made(local(facts.created)),
         mono: false,
     });
     blocks.push(Block::Fact {
@@ -160,15 +165,12 @@ fn key_blocks<'s>(
         value: if facts.expiry == 0 {
             Shown::plain(s.gpg_never)
         } else {
-            Shown::made(utc_date(u64::from(facts.created) + u64::from(facts.expiry)))
+            Shown::made(local(facts.created.saturating_add(facts.expiry)))
         },
         mono: false,
     });
     if let Some(t) = rules::revoked_at(r) {
-        blocks.push(lost(Text::fill(
-            s.vault_revoked_date,
-            &[&utc_date(u64::from(t))],
-        )));
+        blocks.push(lost(Text::fill(s.vault_revoked_date, &[&local(t)])));
     }
     let shown = state
         .paperkey
@@ -195,6 +197,72 @@ fn key_blocks<'s>(
         ),
         button(state, view, s.gpg_sign_a_file, Style::Tonal, Press::Sign),
     ]));
+    let kept = faraday_keys::vault::gpg_revocation_kept_at(r);
+    blocks.push(Block::Fact {
+        label: Shown::plain(s.vault_revocation_certificate),
+        value: match kept {
+            Some(t) => Shown::made(Text::fill(s.vault_kept_with_the_key, &[&local(t)])),
+            None => Shown::plain(s.vault_none_kept),
+        },
+        mono: false,
+    });
+    if kept.is_none() && rules::revoked_at(r).is_none() {
+        blocks.push(Block::Buttons(vec![button(
+            state,
+            view,
+            s.gpg_keep_revocation_action,
+            Style::Tonal,
+            Press::KeepRevocation,
+        )]));
+    }
+    // The term now, then the new term to choose: nothing is renewed until one is chosen.
+    blocks.push(Block::Fact {
+        label: Shown::plain(s.vault_renew_label),
+        value: if facts.expiry == 0 {
+            Shown::plain(s.vault_term_never)
+        } else {
+            Shown::made(Text::fill(
+                s.vault_term_until,
+                &[&local(facts.created.saturating_add(facts.expiry))],
+            ))
+        },
+        mono: false,
+    });
+    let terms = [
+        (s.vault_1_year, 1),
+        (s.vault_2_years, 2),
+        (s.vault_3_years, 3),
+        (s.vault_5_years, 5),
+        (s.vault_never, 0),
+    ];
+    blocks.push(Block::Buttons(
+        terms
+            .into_iter()
+            .map(|(label, years)| {
+                let mut b = button(state, view, label, Style::Tonal, Press::Term(years));
+                b.chosen = state.term == Some(years);
+                b
+            })
+            .collect(),
+    ));
+    blocks.push(Block::Buttons(vec![button(
+        state,
+        view,
+        s.vault_renew,
+        Style::Tonal,
+        Press::Renew,
+    )]));
+    blocks.push(Block::Hold(HoldModel {
+        label: Shown::plain(s.vault_hold_to_mark_revoked),
+        tone: HoldTone::Warning,
+        id: crate::HOLD,
+        offered: offer::<Press, Gpg>(
+            state,
+            &Msg::Press(Press::MarkRevoked),
+            Press::MarkRevoked,
+            view,
+        ),
+    }));
 }
 
 /// The restore under way: the line being typed, those checked, what was refused.
@@ -241,13 +309,16 @@ fn restore_blocks<'s>(
                 .map(|f| Shown::made(fault_text(s, f, &state.names))),
             offered: Offered::No,
         }));
-        blocks.push(Block::Buttons(vec![button(
-            state,
-            view,
-            s.gpg_restore_next,
-            Style::Tonal,
-            Press::Next,
-        )]));
+        blocks.push(Block::Buttons(vec![
+            button(state, view, s.gpg_restore_next, Style::Tonal, Press::Next),
+            button(
+                state,
+                view,
+                s.gpg_restore_scan_paperkey,
+                Style::Tonal,
+                Press::Scan,
+            ),
+        ]));
     } else {
         blocks.push(Block::Buttons(vec![button(
             state,

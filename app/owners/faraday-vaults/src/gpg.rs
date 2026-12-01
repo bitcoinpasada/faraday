@@ -64,11 +64,12 @@ pub(crate) fn edit(
                 ],
             )
         }
-        GpgChange::KeepRevocation(at) => match store.gpg_keep_revocation(c, id, change.record, at)
-        {
-            Ok(wrote) => return (Ok(()), wrote),
-            Err(why) => Err(why),
-        },
+        GpgChange::KeepRevocation(at) => {
+            match store.gpg_keep_revocation(c, id, change.record, at) {
+                Ok(wrote) => return (Ok(()), wrote),
+                Err(why) => Err(why),
+            }
+        }
     };
     match written {
         Ok(()) => (Ok(()), true),

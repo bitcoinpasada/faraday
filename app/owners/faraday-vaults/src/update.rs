@@ -1,8 +1,8 @@
+use faraday_gpg::Gpg;
 use faraday_kernel::vaults::{self, Change};
 use faraday_kernel::{AnyChange, ChangeId, Done, Owner};
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, Route, View, route};
 use faraday_keys::vault::VaultId;
-use faraday_gpg::Gpg;
 use faraday_totp::Totp;
 use faraday_vault::records::kind;
 use faraday_vault_contents::VaultContents;
@@ -1096,7 +1096,13 @@ fn restored_key(state: &mut State, restored: faraday_keys::gpg::Restored) -> Eff
     if state.open.store.read_only(id).is_some() || state.open.store.is_locked(id) {
         return Effects::none();
     }
-    if state.open.store.insert(id, &restored.made.key).is_none() {
+    // A vault holding the key already takes it no more (the page refused it too; this one is
+    // the owner's, for a vault opened since).
+    let held = state.open.store.records(id).of(kind::GPG).any(|(_, r)| {
+        faraday_keys::vault::gpg_facts(r)
+            .is_some_and(|f| f.fingerprint == restored.made.facts.fingerprint)
+    });
+    if held || state.open.store.insert(id, &restored.made.key).is_none() {
         return Effects::none();
     }
     state.open.edited(id);

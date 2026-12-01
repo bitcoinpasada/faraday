@@ -15,9 +15,9 @@ mod present;
 mod restore;
 mod rules;
 mod state;
-mod told;
 #[cfg(test)]
 mod tests;
+mod told;
 mod update;
 
 use faraday_kernel::{CarryName, JobKind};
@@ -39,5 +39,10 @@ pub const CARRY: &[CarryName] = &[];
 pub(crate) const SCROLL: Anchor = Anchor {
     scope: "vaults.Gpg",
     n: 1,
+};
+/// The hold that marks the key revoked.
+pub(crate) const HOLD: Anchor = Anchor {
+    scope: "vaults.Gpg",
+    n: 2,
 };
 pub const ANCHORS: &[Anchor] = &[];
