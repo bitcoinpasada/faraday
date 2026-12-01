@@ -1,5 +1,6 @@
 use faraday_checks_area::Checks;
 use faraday_devices::Devices;
+use faraday_files_area::Files;
 use faraday_guide_sheet::GuideSheet;
 use faraday_home::Home;
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, Route, Top, View, route};
@@ -118,6 +119,8 @@ impl Feature for Device {
                     Some(Area::Checks) => Effects::none(),
                     // Nor does the tools area.
                     Some(Area::Tools) => Effects::none(),
+                    // The files area takes no answer to its reveal yet: it has no message for one.
+                    Some(Area::Files) => Effects::none(),
                     None => Effects::none().out(Out::Top(Top::Cleared(gate))),
                 }
             }
@@ -136,7 +139,7 @@ impl Feature for Device {
                     cx,
                 ),
                 // The checks area takes no answer to its scan yet: it has no message for one.
-                Some(Area::Checks | Area::Tools) => Effects::none(),
+                Some(Area::Checks | Area::Tools | Area::Files) => Effects::none(),
                 None => Effects::none(),
             },
             Msg::Signing(m) => {
@@ -148,7 +151,9 @@ impl Feature for Device {
             Msg::Tools(m) => when(built::TOOLS, || {
                 route::<Tools>(&mut state.tools, m, cx).lift(Msg::Tools, tools_out)
             }),
-            Msg::Files(_) => todo!(),
+            Msg::Files(m) => when(built::FILES, || {
+                route::<Files>(&mut state.files, m, cx).lift(Msg::Files, files_out)
+            }),
         }
     }
 
@@ -189,6 +194,9 @@ impl Feature for Device {
             .and(when(built::TOOLS, || {
                 <Tools as Feature>::notice(&mut state.tools, notice, cx).lift(Msg::Tools, tools_out)
             }))
+            .and(when(built::FILES, || {
+                <Files as Feature>::notice(&mut state.files, notice, cx).lift(Msg::Files, files_out)
+            }))
     }
 
     /// Each child that is built puts what it carries, in the order the composite holds them
@@ -202,6 +210,7 @@ impl Feature for Device {
         <Signing as Feature>::carry(&mut state.signing, into);
         <Checks as Feature>::carry(&mut state.checks, into);
         <Tools as Feature>::carry(&mut state.tools, into);
+        <Files as Feature>::carry(&mut state.files, into);
     }
 
     fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
@@ -213,6 +222,9 @@ impl Feature for Device {
             Msg::Keys(m) => Keys::refuses(&state.keys, m, view).map(Refusal::Keys),
             Msg::Wallets(m) => WalletsArea::refuses(&state.wallets, m, view).map(Refusal::Wallets),
             Msg::Signing(m) => Signing::refuses(&state.signing, m, view).map(Refusal::Signing),
+            Msg::Files(m) if built::FILES => {
+                Files::refuses(&state.files, m, view).map(|r| match r {})
+            }
             Msg::Tools(m) if built::TOOLS => {
                 Tools::refuses(&state.tools, m, view).map(|r| match r {})
             }
@@ -241,7 +253,7 @@ fn dropped_ask(state: &mut State) -> Effects<Msg, Out> {
             Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::Dropped))
         }
         // The signing area asks for no reveal, so it has none to drop.
-        Some(Area::Signing | Area::Checks | Area::Tools) | None => Effects::none(),
+        Some(Area::Signing | Area::Checks | Area::Tools | Area::Files) | None => Effects::none(),
     }
 }
 
@@ -397,6 +409,16 @@ pub(crate) fn tools_out(out: faraday_tools_area::Out) -> Route<Msg, Out> {
         T::Scan(scan) => Route::To(Msg::AreaAsked(Area::Tools, Ask::Scan(scan))),
         T::Sample(sample) => Route::Up(Out::Sample(sample)),
         T::Go(tool) => match tool {},
+    }
+}
+
+/// What the files area asks of the composite: a scan goes to the scan feature and a reveal to the
+/// device check.
+pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
+    use faraday_files_area::Out as F;
+    match out {
+        F::Scan(scan) => Route::To(Msg::AreaAsked(Area::Files, Ask::Scan(scan))),
+        F::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Files, Ask::Reveal(gate))),
     }
 }
 

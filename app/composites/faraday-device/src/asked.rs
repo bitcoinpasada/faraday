@@ -11,6 +11,7 @@ pub enum Area {
     Signing,
     Checks,
     Tools,
+    Files,
 }
 
 /// What an area asks.

@@ -43,8 +43,7 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
             Body::Checks(faraday_checks_area::body(&state.checks, page, view, show))
         }
         Page::Tools(page) => Body::Tools(faraday_tools_area::body(&state.tools, page, view, show)),
-        // The Files page is not built.
-        Page::Files(_) => todo!(),
+        Page::Files(page) => Body::Files(faraday_files_area::body(&state.files, page, view, show)),
     }
 }
 
@@ -76,10 +75,14 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
     let tools = faraday_tools_area::over(&state.tools, view, show)
         .into_iter()
         .map(|(anchor, over)| (anchor, Over::Tools(over)));
+    let files = faraday_files_area::over(&state.files, view, show)
+        .into_iter()
+        .map(|(anchor, over)| (anchor, Over::Files(over)));
     keys.chain(wallets)
         .chain(signing)
         .chain(checks)
         .chain(tools)
+        .chain(files)
         .collect()
 }
 
@@ -93,8 +96,19 @@ pub fn anchor(page: Page) -> Anchor {
         Page::Signing(page) => signing_anchor(page),
         Page::Checks(page) => checks_anchor(page),
         Page::Tools(page) => tools_anchor(page),
-        // The Files page is not built.
-        Page::Files(_) => todo!(),
+        Page::Files(page) => files_anchor(page),
+    }
+}
+
+/// The files area names no anchor of its own yet, as the signing area's.
+fn files_anchor(page: faraday_files_area::Page) -> Anchor {
+    use faraday_files_area::Page as P;
+    let n = match page {
+        P::Files => 0,
+    };
+    Anchor {
+        scope: "device.Files",
+        n,
     }
 }
 

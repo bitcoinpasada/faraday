@@ -13,8 +13,7 @@ impl Drawn<Press> for Body<'_> {
             Body::Signing(body) => ui.within(Press::Signing, |ui| body.draw(ui)),
             Body::Checks(body) => ui.within(Press::Checks, |ui| body.draw(ui)),
             Body::Tools(body) => ui.within(Press::Tools, |ui| body.draw(ui)),
-            // The Files page is not built.
-            Body::Files(_) => todo!(),
+            Body::Files(body) => ui.within(Press::Files, |ui| body.draw(ui)),
         }
     }
 }
@@ -28,7 +27,9 @@ impl Drawn<Press> for Over<'_> {
             // No sheet of the scan feature or the other areas comes up yet.
             Over::Checks(over) => ui.within(Press::Checks, |ui| over.draw(ui)),
             Over::Tools(over) => ui.within(Press::Tools, |ui| over.draw(ui)),
-            Over::Scan(_) | Over::Files(_) => todo!(),
+            Over::Files(over) => ui.within(Press::Files, |ui| over.draw(ui)),
+            // No sheet of the scan feature comes up yet.
+            Over::Scan(_) => todo!(),
         }
     }
 }

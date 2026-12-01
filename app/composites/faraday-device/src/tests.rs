@@ -362,6 +362,28 @@ fn the_tools_areas_page_sample_and_scan_go_up() {
     ));
 }
 
+/// Invariant: What the files area asks of the composite goes to the device check or the scan feature, recorded for the files area: its reveal is asked of the device check and no other area's answer is taken for it.
+/// Regression: The files area's `Out` arms were left out, so a Files page that asked for a reveal or a scan did nothing, or its ask was recorded for another area.
+/// Owner: app
+#[test]
+fn the_files_areas_asks_are_recorded_for_it() {
+    use crate::update::files_out;
+    use faraday_files_area::Out as F;
+    use faraday_kernel::{Gate, Route, ScanFor};
+    assert!(matches!(
+        files_out(F::Scan(ScanFor::Psbt)),
+        Route::To(Msg::AreaAsked(
+            crate::Area::Files,
+            crate::Ask::Scan(ScanFor::Psbt)
+        ))
+    ));
+    let gate = Gate::app(1);
+    assert!(matches!(
+        files_out(F::Reveal(gate)),
+        Route::To(Msg::AreaAsked(crate::Area::Files, crate::Ask::Reveal(g))) if g == gate
+    ));
+}
+
 /// Invariant: What the checks area asks of the composite is lifted as the keys area's is: its page opens as the device's own page, and a scan it asks is recorded for the checks area before it goes to the scan feature.
 /// Regression: The checks area's `Out` arms were left out, so a Check page that opened another page or asked for a scan did nothing, or its scan's answer went to another area.
 /// Owner: app
