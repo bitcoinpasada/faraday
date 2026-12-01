@@ -447,3 +447,29 @@ fn a_key_record_is_marked_online_when_the_app_runs_online() {
     assert_eq!(flags(true, false, offline), Some(BACKUP_PENDING));
     assert_eq!(flags(false, false, offline), None);
 }
+
+/// Invariant: A private key inside a payment link is found wherever the check runs, as the link's address, its query value or a request parameter; a link of public text is not refused.
+/// Regression: The check did not cut a token at `?` and `&`, so a key in front of or after a link's query passed as one long unknown token.
+/// Owner: app
+#[test]
+fn a_private_key_in_a_payment_link_is_found() {
+    for key in [WIF, XPRV] {
+        for link in [
+            format!("bitcoin:{key}?amount=1"),
+            format!("bitcoin:{key}?req-x=1"),
+            format!("bitcoin:1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2?label={key}&amount=1"),
+        ] {
+            assert!(
+                matches!(checked(&link), TextCheck::Secret(_) | TextCheck::Inside(_)),
+                "{link}"
+            );
+        }
+    }
+    for link in [
+        "bitcoin:1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2",
+        "bitcoin:1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2?amount=1&label=rent",
+        "bitcoin:bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq?amount=0.01",
+    ] {
+        assert_eq!(checked(link), TextCheck::Fine, "{link}");
+    }
+}

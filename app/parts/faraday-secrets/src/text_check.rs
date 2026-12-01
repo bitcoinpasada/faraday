@@ -138,7 +138,7 @@ fn digits(t: &str) -> Option<SecretKind> {
 }
 
 /// The signs that join a value to its name or are put round it.
-const JOINS: &str = ",;=()[]{}<>\"'|";
+const JOINS: &str = ",;=?&()[]{}<>\"'|";
 
 /// The types of UR known to be public: a PSBT. Parts of any other type
 /// are not shown until the message is whole and read.
@@ -176,7 +176,7 @@ fn add_labelled<'a>(parts: &mut Vec<&'a str>, piece: &'a str) {
 /// token long enough to be a key, and a classification for one that
 /// holds a private key's letters. Each whitespace-separated token, whole,
 /// trimmed of the punctuation round it, cut at the signs that join a
-/// value to its name (`,;=()[]{}<>"'|`), and again at `:` and `/` (a
+/// value to its name (`,;=?&()[]{}<>"'|`, so a payment link's query too), and again at `:` and `/` (a
 /// label such as `p2wpkh:` or `nostr:`), as a secret of the classifier or
 /// a key's shape; and the `ur:` parts put together.
 fn tokens(c: &Compute, t: &str) -> Option<TextCheck> {
