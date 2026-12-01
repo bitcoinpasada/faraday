@@ -4977,7 +4977,8 @@ mod kef {
     }
 // ---- what the Inbox's files give together ----
 
-const OTHER_WORDS: &str = "legal winner thank year wave sausage worth useful legal winner thank yellow";
+const OTHER_WORDS: &str =
+    "legal winner thank year wave sausage worth useful legal winner thank yellow";
 
 /// Invariant: The Inbox says which wallet file describes a wallet the session already holds, which words file makes a seed that is not loaded, and drops both when the file is removed or the session locks.
 /// Regression: Load was offered for a wallet already loaded and a seed from a deleted or locked-away file stayed listed, because what the files give was worked out once and kept.

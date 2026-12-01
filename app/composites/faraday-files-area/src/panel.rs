@@ -36,10 +36,15 @@ pub(crate) fn rows(view: &View<'_>) -> Vec<Row> {
     let found = view.session.found();
     let mut rows = Vec::new();
     for w in found.wallets.iter().filter(|w| w.loaded.is_none()) {
-        let Some(file) = first(&w.files) else { continue };
+        let Some(file) = first(&w.files) else {
+            continue;
+        };
         let n = w.keys.len();
         let more = if w.files.len() > 1 {
-            let said = Text::fill(EN.inbox_panel_files_agree, &[&Text::num(w.files.len() as u64)]);
+            let said = Text::fill(
+                EN.inbox_panel_files_agree,
+                &[&Text::num(w.files.len() as u64)],
+            );
             Text::formatted(format_args!(" {}", said.as_str()))
         } else {
             Text::new()
@@ -64,7 +69,9 @@ pub(crate) fn rows(view: &View<'_>) -> Vec<Row> {
         });
     }
     for s in found.potential() {
-        let Some(file) = first(&s.files) else { continue };
+        let Some(file) = first(&s.files) else {
+            continue;
+        };
         rows.push(Row {
             name: s.label.clone(),
             line: hex(s.fingerprint),
@@ -72,7 +79,9 @@ pub(crate) fn rows(view: &View<'_>) -> Vec<Row> {
         });
     }
     for x in &found.xpubs {
-        let Some(file) = first(&x.files) else { continue };
+        let Some(file) = first(&x.files) else {
+            continue;
+        };
         rows.push(Row {
             name: hex(x.fingerprint),
             line: x.path.clone(),

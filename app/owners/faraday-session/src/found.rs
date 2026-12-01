@@ -108,7 +108,11 @@ pub(crate) fn read(c: &Compute, name: &str, bytes: &[u8], kind: FileKind) -> Giv
                 .map(|policy| GivenWallet {
                     name: file_wallet_name(name, text),
                     descriptor: same_wallet(&policy),
-                    keys: policy.keys().iter().filter_map(PolicyKey::fingerprint).collect(),
+                    keys: policy
+                        .keys()
+                        .iter()
+                        .filter_map(PolicyKey::fingerprint)
+                        .collect(),
                     shape: shape(&policy),
                     needed: policy.quorum().map_or(1, |(need, _)| need),
                 });
@@ -118,7 +122,12 @@ pub(crate) fn read(c: &Compute, name: &str, bytes: &[u8], kind: FileKind) -> Giv
             }
         }
         FileKind::Words => Gives {
-            seed: faraday_keys::identity::fingerprint_of_words(c, &faraday_intake::file_words(text), "").ok(),
+            seed: faraday_keys::identity::fingerprint_of_words(
+                c,
+                &faraday_intake::file_words(text),
+                "",
+            )
+            .ok(),
             ..Gives::default()
         },
         FileKind::Key | FileKind::KeyWithSecret => Gives {
@@ -182,7 +191,11 @@ pub(crate) fn assemble(
         }
     }
     for key in keys.all() {
-        match found.seeds.iter_mut().find(|s| s.fingerprint == key.fingerprint) {
+        match found
+            .seeds
+            .iter_mut()
+            .find(|s| s.fingerprint == key.fingerprint)
+        {
             Some(s) => s.loaded = true,
             None => found.seeds.push(FoundSeed {
                 fingerprint: key.fingerprint,
@@ -194,7 +207,11 @@ pub(crate) fn assemble(
     }
     for (view, gives) in files {
         let Some(w) = &gives.wallet else { continue };
-        match found.wallets.iter_mut().find(|f| f.descriptor == w.descriptor) {
+        match found
+            .wallets
+            .iter_mut()
+            .find(|f| f.descriptor == w.descriptor)
+        {
             Some(f) => f.files.push(view.id),
             None => found.wallets.push(FoundWallet {
                 name: w.name.clone(),
@@ -215,7 +232,12 @@ pub(crate) fn assemble(
                 name: w.name.clone(),
                 descriptor,
                 files: Vec::new(),
-                keys: w.policy.keys().iter().filter_map(PolicyKey::fingerprint).collect(),
+                keys: w
+                    .policy
+                    .keys()
+                    .iter()
+                    .filter_map(PolicyKey::fingerprint)
+                    .collect(),
                 shape: shape(&w.policy),
                 needed: w.policy.quorum().map_or(1, |(need, _)| need),
                 seeds_here: 0,
@@ -229,7 +251,10 @@ pub(crate) fn assemble(
     }
     for (view, gives) in files {
         let Some(x) = &gives.xpub else { continue };
-        if found.wallets.iter().any(|w| w.descriptor.contains(x.xpub.as_str()))
+        if found
+            .wallets
+            .iter()
+            .any(|w| w.descriptor.contains(x.xpub.as_str()))
             || seeds.contains(&x.fingerprint)
         {
             continue;

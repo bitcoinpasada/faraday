@@ -108,11 +108,9 @@ pub(crate) fn label(offer: Offer, shares: usize) -> Text {
 pub(crate) fn qr_fits(kind: FileKind, len: Option<usize>) -> bool {
     match kind {
         FileKind::Vault => false,
-        FileKind::Psbt
-        | FileKind::Wallet
-        | FileKind::Key
-        | FileKind::Message
-        | FileKind::Share => true,
+        FileKind::Psbt | FileKind::Wallet | FileKind::Key | FileKind::Message | FileKind::Share => {
+            true
+        }
         _ => len.is_some_and(|n| n != 0 && n <= faraday_qr::envelope::MAX_FILE),
     }
 }
@@ -173,15 +171,12 @@ pub(crate) fn inbox_with(view: &View<'_>, file: &FileView, found: &Found) -> Vec
         .collect(),
         FileKind::Share => vec![Offer::RestoreShares],
         FileKind::Message => vec![Offer::CheckMessage(id)],
-        FileKind::Text => {
-            signs_messages(view)
-                
-                .then_some(Offer::SignMessage(id))
-                .into_iter()
-                .chain([Offer::CheckAddress(id)])
-                .chain(into_vault())
-                .collect()
-        }
+        FileKind::Text => signs_messages(view)
+            .then_some(Offer::SignMessage(id))
+            .into_iter()
+            .chain([Offer::CheckAddress(id)])
+            .chain(into_vault())
+            .collect(),
         FileKind::KruxCode => vec![Offer::OpenCode(id)],
         FileKind::CoreWallet => vec![Offer::ReadWallet(id)],
         FileKind::Vault
