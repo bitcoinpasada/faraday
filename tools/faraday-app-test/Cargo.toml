@@ -18,6 +18,7 @@ faraday-crypto = { path = "../../core/faraday-crypto" }
 faraday-keys = { path = "../../core/faraday-keys" }
 faraday-bip = { path = "../../core/faraday-bip" }
 faraday-psbt = { path = "../../core/faraday-psbt" }
+faraday-draw = { path = "../../kit/faraday-draw" }
 
 [lints]
 workspace = true

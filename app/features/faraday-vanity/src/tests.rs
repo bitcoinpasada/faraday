@@ -40,9 +40,14 @@ fn type_chars(state: &mut State, cx: &Ctx<'_>, chars: &str) {
 
 type Reply = ChangeReply<Msg>;
 
-/// One key loaded and held, so the session names it by a handle.
+/// One key loaded, which the session names by a handle.
 fn view() -> TestView {
-    TestView::device().with_key(test_seeds()[0]).with_held_key()
+    TestView::device().with_key(test_seeds()[0])
+}
+
+/// The same key waiting for its backup.
+fn held_view() -> TestView {
+    view().with_held_key()
 }
 
 fn handle(view: &TestView) -> KeyId {
@@ -408,12 +413,12 @@ fn a_refused_add_keeps_the_find_and_no_words_says_nothing() {
     }
 }
 
-/// Invariant: A find whose key waits for its backup shows no address in Your choices or on the card, only that it is to be backed up.
-/// Regression: Your choices drew the whole address of a key that was never backed up.
+/// Invariant: A find whose key waits for its backup shows no address in Your choices, only that it is to be backed up; a find of a key not waiting shows its address there.
+/// Regression: Your choices drew the whole address of a key that was never backed up, or hid the address of every find.
 /// Owner: app
 #[test]
 fn a_held_key_s_find_shows_no_address() {
-    let held = view();
+    let held = held_view();
     let cx = held.ctx();
     let mut state = ready(&held, 'q');
     searched(&mut state, &cx, 0, "");
@@ -421,6 +426,14 @@ fn a_held_key_s_find_shows_no_address() {
     assert!(matches!(
         faraday_kernel::StepFlow::answer(state.inner(), Step::Search),
         Some(Answer::BackUp)
+    ));
+    let open = view();
+    let cx = open.ctx();
+    let mut state = ready(&open, 'q');
+    searched(&mut state, &cx, 0, "");
+    assert!(matches!(
+        faraday_kernel::StepFlow::answer(state.inner(), Step::Search),
+        Some(Answer::Address(_))
     ));
 }
 

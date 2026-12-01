@@ -959,6 +959,23 @@ impl Run {
     }
 }
 
+impl Run {
+    /// Turns the ink record on, so `texts` can read what a frame drew.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the product test reads the text the page drew"
+    )]
+    fn watch_text(&mut self) {
+        self.runtime.record_ink(true);
+        self.rest();
+    }
+
+    /// The lines of text the last frame drew.
+    fn texts(&self) -> Vec<String> {
+        faraday_app_test::ink_texts(self.runtime.seen().ink)
+    }
+}
+
 fn keys_press(is: impl Fn(&KeysPress) -> bool) -> impl Fn(&Press) -> bool {
     move |p| matches!(p, Press::App(AppPress::Device(faraday_device::Press::Keys(k))) if is(k))
 }
@@ -1233,4 +1250,105 @@ fn a_search_over_a_loaded_key_finds_and_use_adds_its_wallet() {
     run.touch_where(&use_find);
     run.rest();
     assert!(!run.draws_where(&use_find), "Use ended the flow");
+}
+
+fn vanity_press(p: faraday_vanity::Press) -> Press {
+    Press::App(AppPress::Device(faraday_device::Press::Keys(
+        KeysPress::Vanity(faraday_present::FlowPress::Own(p)),
+    )))
+}
+
+/// A search for `bc1qq` on the passphrase dial over the `n`th key the Key card lists, begun from
+/// Tools and run to its find; the card's own buttons are scrolled to.
+fn vanity_finds_on_passphrase(run: &mut Run, n: usize) {
+    use faraday_vanity::Press as P;
+    open_keys_page(run, faraday_kernel::Tool::Vanity);
+    let keys: Vec<Press> = run
+        .runtime
+        .hits()
+        .iter()
+        .filter(|h| {
+            matches!(
+                &h.press,
+                Press::App(AppPress::Device(faraday_device::Press::Keys(
+                    KeysPress::Vanity(faraday_present::FlowPress::Own(P::Key(_)))
+                )))
+            )
+        })
+        .map(|h| h.press.clone())
+        .collect();
+    run.touch(&keys[n]);
+    run.touch(&vanity_press(P::Dial(0)));
+    run.touch(&vanity_press(P::Script(2)));
+    run.rest();
+    run.input(Input::Key(faraday_port::event::Key::Char('q')));
+    run.input(Input::Key(faraday_port::event::Key::Enter));
+    run.rest();
+    run.scroll_to(&vanity_press(P::Use));
+}
+
+/// Invariant: On the session as the device runs it, a passphrase-dial find over a key is added as a key of its own held for its backup, the wallet is named after the loaded key and the new key is listed on the Key card; a find over the key held for its backup draws no address, and one over a key not held draws it.
+/// Regression: The feature's add of a found key read the session's handles through a test fake that named held keys only, so the real handle of a key just made, the hold and the wallet's name were never run.
+/// Owner: app
+#[test]
+fn a_passphrase_dial_find_is_added_as_a_held_key_with_its_wallet() {
+    use faraday_vanity::Press as P;
+    let backup = faraday_strings::EN.glance_back_up_before;
+    let own_label = faraday_text::Text::fill(
+        faraday_strings::EN.vanity_vanity_passphrase,
+        &["Test key 1"],
+    );
+    let own_label = own_label.as_str();
+    let mut run = with_the_key_loaded();
+    run.watch_text();
+
+    vanity_finds_on_passphrase(&mut run, 0);
+    let card = run.texts();
+    assert!(
+        card.iter().any(|t| t.starts_with("bc1qq")),
+        "a key not held for its backup shows its find's address: {card:?}"
+    );
+    run.touch(&vanity_press(P::Use));
+    run.rest();
+    assert_eq!(run.page().0, "device.Tools", "Use ended the flow");
+    open_wallets(&mut run);
+    assert!(
+        run.texts()
+            .iter()
+            .any(|t| t.starts_with("Test key 1 · bc1qq")),
+        "the wallet is named after the loaded key: {:?}",
+        run.texts()
+    );
+
+    // The key the suffix made has a passphrase of its own and waits for its backup.
+    vanity_finds_on_passphrase(&mut run, 1);
+    let card = run.texts();
+    assert!(
+        card.iter().any(|t| t.as_str() == backup),
+        "the key held for its backup says so: {card:?}"
+    );
+    assert!(
+        !card.iter().any(|t| t.starts_with("bc1qq")),
+        "the key held for its backup shows no address: {card:?}"
+    );
+    run.touch(&vanity_press(P::Use));
+    run.rest();
+    open_keys_page(&mut run, faraday_kernel::Tool::Vanity);
+    let listed = run.texts();
+    // The label wraps on the small panel: its first line names the key it was made from.
+    let from_own = format!("{own_label} · ");
+    assert!(
+        listed.iter().any(|t| t.starts_with(&from_own)),
+        "a find over a key with a passphrase of its own is a key too: {listed:?}"
+    );
+}
+
+/// The Wallets page, from Home.
+fn open_wallets(run: &mut Run) {
+    run.touch(&Press::App(AppPress::Open(Page::Device(
+        faraday_device::Page::Home,
+    ))));
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Place(faraday_home::Place::Wallets),
+    ))));
 }

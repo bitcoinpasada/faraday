@@ -491,6 +491,7 @@ dependencies = [
  "faraday-atoms",
  "faraday-bip",
  "faraday-crypto",
+ "faraday-draw",
  "faraday-kernel",
  "faraday-keys",
  "faraday-port",
