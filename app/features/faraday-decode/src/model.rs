@@ -9,7 +9,7 @@ use crate::Why;
 /// the transaction taken apart. Drawing reads it and works nothing out.
 pub enum Model<'s> {
     Landing(Landing<'s>),
-    Apart(Box<Apart>),
+    Apart(Box<Apart<'s>>),
 }
 
 /// The words the landing draws (the page names no string).
@@ -39,8 +39,8 @@ pub struct Landing<'s> {
 
 /// Type it's field, open.
 pub struct Typing<'s> {
-    /// The end of what is typed (`typed::WINDOW_CHARS` characters at most), worked out when the
-    /// text changes; a mistyped secret, so shown as one.
+    /// What is typed, whole: the kit's field keeps the end of it in view. A mistyped secret, so
+    /// shown as one.
     pub text: &'s str,
 }
 
@@ -65,7 +65,7 @@ pub enum Tone {
 }
 
 /// A transaction taken apart.
-pub struct Apart {
+pub struct Apart<'s> {
     pub words: ResultWords,
     pub source: Text,
     /// Label, value, whether the value is in the mono face.
@@ -74,14 +74,15 @@ pub struct Apart {
     pub inputs: Vec<Row>,
     pub outputs_heading: Text,
     pub outputs: Vec<Row>,
-    /// The hex, when it is shown.
-    pub hex: Option<Text>,
+    /// The hex, when it is shown: worked out when the transaction was decoded.
+    pub hex: Option<&'s Text>,
 }
 
 pub struct ResultWords {
     pub heading: &'static str,
     pub source_label: &'static str,
     pub back: &'static str,
+    pub another: &'static str,
     pub show_hex: &'static str,
     pub hide_hex: &'static str,
     pub hex_shown: bool,

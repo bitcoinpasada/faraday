@@ -9,11 +9,9 @@ use crate::Page;
 #[derive(Message)]
 pub enum Msg {
     Press(Press),
-    /// A key typed into Type it's field. A mistyped secret, so withheld.
-    #[withheld]
-    Key(char),
-    /// Backspace in the field.
-    Backspace,
+    /// A key, a pointer press, Shift or what the last frame drew, for Type it's field: the
+    /// text-field part's own message (the caret, a character mended in the middle, Enter as Next).
+    Field(faraday_text_field::Msg),
     /// The clipboard's text, for the field. Withheld, as the text typed is.
     #[withheld]
     Pasted(SecretText),
@@ -49,6 +47,10 @@ pub enum Out {
 pub enum Press {
     /// Type it: the field opens.
     TypeIt,
+    /// Another transaction: the field again, its text kept to be mended.
+    Another,
+    /// The field's box: typing goes to it.
+    Field(faraday_text_field::Press),
     /// The field's Clear.
     Clear,
     /// The field's Next: its text is read.

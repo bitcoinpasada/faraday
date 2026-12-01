@@ -1,9 +1,12 @@
 use faraday_kernel::session::TakeFile;
+use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, ScanFor, View};
+use faraday_text::secret::SecretText;
+use faraday_text_field::{Last, Msg as FieldMsg};
 
 use crate::state::Shown;
 use crate::tx::{self, AmountsFrom, Read, Refused, Source};
-use crate::typed::Why;
+use crate::typed::{TYPED_MAX, Typed, Why};
 use crate::{Decode, Msg, Out, Page, Press, State};
 
 /// Why a message is refused before `update` sees it. None is: what Decode cannot do it says
@@ -37,35 +40,40 @@ impl Feature for Decode {
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
             Msg::Press(press) => press_of(state, press, cx),
-            Msg::Key(ch) => {
-                if let Some(t) = state.typed_mut() {
-                    t.key(ch);
+            Msg::Field(m) => {
+                let Some(t) = state.typed_mut() else {
+                    return Effects::none();
+                };
+                let _ = faraday_text_field::update(t.field_mut(), m, cx);
+                match t.after_field() {
+                    // Enter is Next.
+                    Last::Enter => next(state, cx, Source::Typed),
+                    _ => Effects::none(),
                 }
-                Effects::none()
-            }
-            Msg::Backspace => {
-                if let Some(t) = state.typed_mut() {
-                    t.backspace();
-                }
-                Effects::none()
             }
             Msg::Pasted(text) => {
-                if let Some(t) = state.typed_mut() {
-                    t.paste(text.as_str());
-                }
+                paste(state, text, cx);
                 Effects::none()
             }
             Msg::Scanned(text) => {
                 state.close_result();
                 state.open_typed();
-                if let Some(t) = state.typed_mut() {
-                    t.paste(text.as_str());
+                if paste(state, text, cx) {
+                    next(state, cx, Source::Scanned)
+                } else {
+                    // The answer was empty or too large: the field says so, and so does a note.
+                    match state.typed().and_then(Typed::refused) {
+                        Some(why) => Effects::none().note(Said::Why(why)),
+                        None => Effects::none(),
+                    }
                 }
-                next(state, cx)
             }
             Msg::File(id, back) => take(id, back),
             Msg::Taken(id, back, Ok(bytes)) => {
-                let source = file_name(cx, id).map_or(Source::Typed, Source::File);
+                // A file whose name cannot be found any more is gone.
+                let Some(source) = file_name(cx, id).map(Source::File) else {
+                    return Effects::none().note(Said::NoSuchFile);
+                };
                 match tx::read(cx.compute, bytes.expose(), false) {
                     Some(read) => show(state, cx, read, source, back),
                     None => Effects::none().note(Said::NotATransaction),
@@ -75,9 +83,25 @@ impl Feature for Decode {
         }
     }
 
-    fn notice(state: &mut State, notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match notice {
             Notice::Left => state.left(),
+            // A wallet loaded or dropped, or another network: what each output pays is looked up
+            // again for the wallets the session holds now.
+            Notice::Shared(Changed::Session(
+                session::Changed::WalletCame(_)
+                | session::Changed::WalletGone(_)
+                | session::Changed::Network(_),
+            )) => {
+                if let Some(on) = state.shown_mut() {
+                    tx::relook(
+                        cx.compute,
+                        &mut on.decoded,
+                        cx.view.session.wallets(),
+                        cx.view.mode.network,
+                    );
+                }
+            }
             Notice::Hide | Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
         }
         Effects::none()
@@ -88,13 +112,35 @@ impl Feature for Decode {
     }
 }
 
+/// The clipboard's or a scan's text replaces the field's, the caret at its end. Nothing, or over
+/// [`TYPED_MAX`], leaves what was typed and says why under the field. Returns whether it was
+/// taken.
+fn paste(state: &mut State, text: SecretText, cx: &Ctx<'_>) -> bool {
+    let Some(t) = state.typed_mut() else {
+        return false;
+    };
+    let why = if text.as_str().is_empty() {
+        Some(Why::PastedNothing)
+    } else if text.len() > TYPED_MAX {
+        Some(Why::TooLarge)
+    } else {
+        None
+    };
+    t.refuse(why);
+    if why.is_some() {
+        return false;
+    }
+    let _ = faraday_text_field::update(t.field_mut(), FieldMsg::Fill(text), cx);
+    true
+}
+
 /// Costs what `tx::read` and `show` cost: the field's text is read.
-fn next(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+fn next(state: &mut State, cx: &Ctx<'_>, source: Source) -> Effects<Msg, Out> {
     let Some(t) = state.typed_mut() else {
         return Effects::none();
     };
     match t.next(cx.compute) {
-        Some(read) => show(state, cx, read, Source::Typed, Page::Decode),
+        Some(read) => show(state, cx, read, source, Page::Decode),
         None => Effects::none().note(Said::Why(Why::NotATransaction)),
     }
 }
@@ -117,19 +163,29 @@ fn file_name(cx: &Ctx<'_>, id: faraday_kernel::FileId) -> Option<faraday_text::T
 
 fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match press {
-        Press::TypeIt => {
-            // From a result: the field again, the text kept.
+        // From a result, Another is the field again, the text kept to be mended.
+        Press::TypeIt | Press::Another => {
             state.close_result();
             state.open_typed();
+            if let Some(t) = state.typed_mut() {
+                let _ = faraday_text_field::update(t.field_mut(), FieldMsg::Focus, cx);
+            }
+            Effects::none()
+        }
+        Press::Field(p) => {
+            if let Some(t) = state.typed_mut() {
+                let _ = faraday_text_field::update(t.field_mut(), FieldMsg::Press(p), cx);
+            }
             Effects::none()
         }
         Press::Clear => {
             if let Some(t) = state.typed_mut() {
-                t.clear();
+                let _ = faraday_text_field::update(t.field_mut(), FieldMsg::Clear, cx);
+                t.refuse(None);
             }
             Effects::none()
         }
-        Press::Next => next(state, cx),
+        Press::Next => next(state, cx, Source::Typed),
         Press::Hex => {
             state.toggle_hex();
             Effects::none()
@@ -180,11 +236,7 @@ fn show(
     ) {
         Ok(mut decoded) => {
             decoded.amounts_from = from;
-            state.show(Shown {
-                decoded,
-                back,
-                show_hex: false,
-            });
+            state.show(Shown::new(decoded, back));
             Effects::none()
         }
         Err(refused) => Effects::none().note(Said::Refused(refused)),

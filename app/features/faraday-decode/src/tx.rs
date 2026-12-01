@@ -15,6 +15,8 @@ use faraday_text::Text;
 pub(crate) enum Source {
     /// Typed or pasted text.
     Typed,
+    /// A scan's answer.
+    Scanned,
     /// A held file, by its name.
     File(Text),
 }
@@ -54,8 +56,10 @@ pub(crate) struct DecodedInput {
 /// One output, as decoded.
 pub(crate) struct DecodedOutput {
     pub amount: u64,
-    /// Its address on the session's network; `None` where the script has none.
-    pub address: Option<Address>,
+    /// What the row's headline says: its address on the session's network in groups of four, or,
+    /// where the script has none (a pay-to-key, an OP_RETURN, a bare multisig), the hex of its
+    /// script. Worked out when the transaction is decoded, never while drawing.
+    pub head: Text,
     pub kind: ScriptKind,
     pub ours: Option<Ours>,
 }
@@ -84,7 +88,8 @@ pub(crate) struct Decoded {
     /// The fee: only when every input's amount is stated.
     pub fee: Option<u64>,
     pub amounts_from: AmountsFrom,
-    /// The whole transaction, for its hex.
+    /// The whole transaction: its outputs are looked up again when the session's wallets
+    /// change.
     pub tx: Transaction,
 }
 
@@ -151,6 +156,51 @@ pub(crate) fn ours_of(
     })
 }
 
+/// An address or an id in groups of four, so a long one wraps.
+pub(crate) fn grouped(s: &str) -> Text {
+    let mut out = Text::with_room(s.len() + s.len() / 4);
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && i % 4 == 0 {
+            out.push(' ');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// Costs an address derivation per wallet. One output, as the session's wallets and network see
+/// it.
+fn output_of(c: &Compute, o: &TxOut, wallets: &[WalletView], network: Network) -> DecodedOutput {
+    let address = Address::from_script(
+        &o.script_pubkey,
+        faraday_bip::bitcoin::Network::from(network),
+    )
+    .ok();
+    let ours = address
+        .as_ref()
+        .and_then(|a| ours_of(c, wallets, network, a));
+    DecodedOutput {
+        amount: o.value.to_sat(),
+        head: match &address {
+            Some(a) => grouped(&a.to_string()),
+            None => faraday_crypto::hex::encode_string(o.script_pubkey.as_bytes()),
+        },
+        kind: script_kind(&o.script_pubkey),
+        ours,
+    }
+}
+
+/// Costs what `decode` costs for the outputs: each output looked up again, for the wallets the
+/// session holds now and its network.
+pub(crate) fn relook(c: &Compute, decoded: &mut Decoded, wallets: &[WalletView], network: Network) {
+    decoded.outputs = decoded
+        .tx
+        .output
+        .iter()
+        .map(|o| output_of(c, o, wallets, network))
+        .collect();
+}
+
 /// Costs an address derivation per output address and wallet. Takes `tx` apart. `prevouts` are
 /// the outputs its inputs spend, in order, where the source states them.
 ///
@@ -190,22 +240,7 @@ pub(crate) fn decode(
     let outputs = tx
         .output
         .iter()
-        .map(|o| {
-            let address = Address::from_script(
-                &o.script_pubkey,
-                faraday_bip::bitcoin::Network::from(network),
-            )
-            .ok();
-            let ours = address
-                .as_ref()
-                .and_then(|a| ours_of(c, wallets, network, a));
-            DecodedOutput {
-                amount: o.value.to_sat(),
-                address,
-                kind: script_kind(&o.script_pubkey),
-                ours,
-            }
-        })
+        .map(|o| output_of(c, o, wallets, network))
         .collect();
     Ok(Decoded {
         source,

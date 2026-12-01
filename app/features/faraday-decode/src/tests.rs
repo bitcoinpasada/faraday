@@ -3,13 +3,17 @@
 
 use faraday_app_test::{TestView, seen, test_compute};
 use faraday_bip::bitcoin::{Amount, Transaction, TxOut};
+use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::{AtLock, Feature, Notice, WalletId};
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
+use faraday_port::event::Key;
+use faraday_text_field::{Last, Msg as FieldMsg};
+
 use crate::state::Shown;
 use crate::tx::{self, AmountsFrom, Read, Refused, Source};
-use crate::typed::{TYPED_MAX, Typed, WINDOW_CHARS, Why};
+use crate::typed::{TYPED_MAX, Typed, Why};
 use crate::{Decode, Msg, Out, Page, Press, State, Tone};
 
 /// The first transaction ever sent, as the hex of its bytes.
@@ -184,47 +188,113 @@ fn a_psbt_with_a_silent_payment_field_is_not_decoded() {
     assert!(tx::read(c, &with.to_bytes(), false).is_none());
 }
 
-fn typed_with(text: &str) -> Typed {
+fn typed_with(cx: &faraday_kernel::Ctx<'_>, text: &str) -> Typed {
     let mut t = Typed::new();
-    t.paste(text);
+    let _ = faraday_text_field::update(t.field_mut(), FieldMsg::Fill(SecretText::of(text)), cx);
     t
 }
 
-/// Invariant: The field takes no more than a megabyte; a paste over it or an empty one changes nothing and says why, and typing past it is ignored.
-/// Regression: A paste over the cap replaced the text, or the field grew without a bound.
+/// A key of the field, as the composite sends it.
+fn key(state: &mut State, cx: &faraday_kernel::Ctx<'_>, key: Key) -> Last {
+    let _ = Decode::update(state, Msg::Field(FieldMsg::Key(key)), cx);
+    state
+        .typed_mut()
+        .map_or(Last::Nothing, |t| t.field_mut().last())
+}
+
+fn type_text(state: &mut State, cx: &faraday_kernel::Ctx<'_>, text: &str) {
+    for ch in text.chars() {
+        key(state, cx, Key::Char(ch));
+    }
+}
+
+/// Invariant: The field holds no more than a megabyte; a paste over it or an empty one changes nothing and says why, and typing past it is refused with the same words.
+/// Regression: A paste over the cap replaced the text, or the field grew without a bound, or a refused character gave no reason.
 /// Owner: app
 #[test]
 fn the_field_holds_no_more_than_its_cap() {
-    let mut t = typed_with("abc");
-    t.paste("");
-    assert_eq!((t.text(), t.refused()), ("abc", Some(Why::PastedNothing)));
-    t.paste(&"a".repeat(TYPED_MAX + 1));
-    assert_eq!((t.text(), t.refused()), ("abc", Some(Why::TooLarge)));
-    t.paste(&"a".repeat(TYPED_MAX));
-    assert_eq!(t.text().len(), TYPED_MAX);
-    assert!(!t.key('b'));
-    assert_eq!(t.text().len(), TYPED_MAX);
-    t.backspace();
-    assert!(t.key('b') && !t.key('\n'));
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = State::new();
+    let _ = Decode::update(&mut state, Press::TypeIt.into(), &cx);
+    let _ = Decode::update(&mut state, Msg::Pasted(SecretText::of("abc")), &cx);
+    let at = |state: &State| {
+        state
+            .typed()
+            .map(|t| (t.text().to_owned(), t.refused()))
+            .unwrap_or_default()
+    };
+    let _ = Decode::update(&mut state, Msg::Pasted(SecretText::of("")), &cx);
+    assert_eq!(at(&state), ("abc".to_owned(), Some(Why::PastedNothing)));
+    let big = SecretText::of(&"a".repeat(TYPED_MAX + 1));
+    let _ = Decode::update(&mut state, Msg::Pasted(big), &cx);
+    assert_eq!(at(&state), ("abc".to_owned(), Some(Why::TooLarge)));
+    let full = SecretText::of(&"a".repeat(TYPED_MAX));
+    let _ = Decode::update(&mut state, Msg::Pasted(full), &cx);
+    assert_eq!(at(&state).0.len(), TYPED_MAX);
+    assert_eq!(at(&state).1, None);
+    key(&mut state, &cx, Key::Char('b'));
+    assert_eq!(at(&state), ("a".repeat(TYPED_MAX), Some(Why::TooLarge)));
+    key(&mut state, &cx, Key::Backspace);
+    key(&mut state, &cx, Key::Char('b'));
+    assert!(at(&state).0.ends_with('b') && at(&state).1.is_none());
 }
 
-/// Invariant: Only a PSBT or a transaction is taken from the field, and the text stays whether it is read or not.
-/// Regression: Any text was decoded, or the text was dropped when it was refused.
+/// Invariant: The caret is moved with the arrow keys and a character typed there is put in the middle of the text, and Enter reads the text as Next does.
+/// Regression: Typing only appended and backspaced at the end, so a mistyped character far back meant deleting everything after it, and Enter did nothing.
+/// Owner: app
+#[test]
+fn a_character_is_mended_mid_text_and_enter_is_next() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = State::new();
+    let _ = Decode::update(&mut state, Press::TypeIt.into(), &cx);
+    type_text(&mut state, &cx, "0100x00");
+    key(&mut state, &cx, Key::Left);
+    key(&mut state, &cx, Key::Left);
+    key(&mut state, &cx, Key::Backspace);
+    key(&mut state, &cx, Key::Char('0'));
+    assert_eq!(state.typed().map(Typed::text), Some("0100000"));
+    // The head of a transaction put in front of what was pasted, then Enter.
+    let mut state = State::new();
+    let _ = Decode::update(&mut state, Press::TypeIt.into(), &cx);
+    let _ = Decode::update(&mut state, Msg::Pasted(SecretText::of(&TX[2..])), &cx);
+    key(&mut state, &cx, Key::Home);
+    type_text(&mut state, &cx, "01");
+    assert_eq!(state.typed().map(Typed::text), Some(TX));
+    assert!(state.shown().is_none());
+    key(&mut state, &cx, Key::Enter);
+    assert!(state.shown().is_some());
+}
+
+/// Invariant: Only a PSBT or a transaction is taken from the field, a transaction only as hex, and the text stays whether it is read or not.
+/// Regression: Any text was decoded, or text that is no hex but whose bytes happen to be a transaction was, or the text was dropped when it was refused.
 /// Owner: app
 #[test]
 fn the_field_takes_only_a_psbt_or_a_transaction() {
-    let mut t = typed_with("not a transaction");
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut t = typed_with(&cx, "not a transaction");
     assert!(t.next(test_compute()).is_none());
     assert_eq!(t.refused(), Some(Why::NotATransaction));
     assert_eq!(t.text(), "not a transaction");
     assert!(matches!(
-        typed_with(TX).next(test_compute()),
+        typed_with(&cx, TX).next(test_compute()),
         Some(Read::Transaction(_))
     ));
     assert!(matches!(
-        typed_with(PSBT.trim()).next(test_compute()),
+        typed_with(&cx, PSBT.trim()).next(test_compute()),
         Some(Read::Psbt(_))
     ));
+    // A transaction whose bytes are all plain ASCII, typed as the characters themselves: not hex,
+    // so not a transaction; as a file's bytes it is one.
+    let mut ascii = vec![1, 0, 0, 0, 1];
+    ascii.extend([b'A'; 32]);
+    ascii.extend([0, 0, 0, 0, 0, 0x7f, 0x7f, 0x7f, 0x7f, 1]);
+    ascii.extend([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    assert!(ascii.is_ascii() && faraday_psbt::transaction::decode(&ascii).is_some());
+    assert!(tx::read(test_compute(), &ascii, true).is_none());
+    assert!(tx::read(test_compute(), &ascii, false).is_some());
 }
 
 /// Invariant: A transaction typed and read is on show, and a lock leaves neither the text nor the result.
@@ -236,9 +306,7 @@ fn a_lock_wipes_the_typed_text_and_the_result() {
     let cx = view.ctx();
     let mut state = State::new();
     let _ = Decode::update(&mut state, Press::TypeIt.into(), &cx);
-    for ch in TX.chars() {
-        let _ = Decode::update(&mut state, Msg::Key(ch), &cx);
-    }
+    type_text(&mut state, &cx, TX);
     assert!(state.holds().typed);
     let _ = Decode::update(&mut state, Press::Next.into(), &cx);
     assert!(
@@ -270,11 +338,40 @@ fn a_refused_text_gives_a_note_and_leaving_drops_the_field() {
     assert!(state.typed().is_none());
 }
 
-/// Typed text decoded and drawn: the model the page draws, for `state`.
-fn apart(view: &TestView, state: &State) -> Box<crate::Apart> {
+/// What the page draws for a transaction taken apart, held outside the frame.
+struct Looked {
+    source: Text,
+    facts: Vec<(&'static str, Text, bool)>,
+    inputs: Vec<crate::Row>,
+    outputs: Vec<crate::Row>,
+    hex: Option<Text>,
+}
+
+fn row(r: &crate::Row) -> crate::Row {
+    crate::Row {
+        head: r.head.duplicate(),
+        under: r.under.duplicate(),
+        amount: r.amount.as_ref().map(Text::duplicate),
+        whose: r.whose.as_ref().map(|(t, tone)| (t.duplicate(), *tone)),
+        whole: r.whole,
+    }
+}
+
+/// Typed text decoded and drawn: what the page draws, for `state`.
+fn apart(view: &TestView, state: &State) -> Looked {
     view.showing(
         |v, s| match <Decode as faraday_present::Present>::present(state, v, s) {
-            crate::Model::Apart(a) => a,
+            crate::Model::Apart(a) => Looked {
+                source: a.source.duplicate(),
+                facts: a
+                    .facts
+                    .iter()
+                    .map(|(l, v, m)| (*l, v.duplicate(), *m))
+                    .collect(),
+                inputs: a.inputs.iter().map(row).collect(),
+                outputs: a.outputs.iter().map(row).collect(),
+                hex: a.hex.map(Text::duplicate),
+            },
             crate::Model::Landing(_) => panic!("a transaction is on show"),
         },
     )
@@ -324,11 +421,8 @@ fn a_sequence_of_replace_by_fee_is_worded_and_the_hex_is_whole() {
         Err(_) => panic!("the transaction decodes"),
     };
     let mut state = State::new();
-    state.show(Shown {
-        decoded,
-        back: Page::Decode,
-        show_hex: true,
-    });
+    state.show(Shown::new(decoded, Page::Decode));
+    state.toggle_hex();
     let a = apart(&view, &state);
     assert!(
         a.inputs[0]
@@ -357,15 +451,11 @@ fn on_show(tx: &Transaction, prevouts: &[Option<TxOut>]) -> State {
 
 fn shown_of(decoded: tx::Decoded) -> State {
     let mut state = State::new();
-    state.show(Shown {
-        decoded,
-        back: Page::Decode,
-        show_hex: false,
-    });
+    state.show(Shown::new(decoded, Page::Decode));
     state
 }
 
-fn fact<'a>(a: &'a crate::Apart, label: &str) -> &'a str {
+fn fact<'a>(a: &'a Looked, label: &str) -> &'a str {
     a.facts
         .iter()
         .find(|f| f.0 == label)
@@ -488,27 +578,86 @@ fn an_address_of_a_loaded_wallet_is_found_with_its_chain_and_index() {
     assert!(tx::ours_of(c, &loaded, Network::Testnet, &other).is_none());
 }
 
-/// Invariant: The field draws only the end of a long text, the last window of characters, kept as the text changes (typed, backspaced, pasted, cleared), while the whole text is still what Next reads.
-/// Regression: The field drew the whole text up to a megabyte each frame.
+/// Invariant: An output whose script has no address (a pay-to-key, an OP_RETURN) is drawn with the hex of its script as its headline, never blank.
+/// Regression: Such an output was drawn with an empty headline, so the person could not see what it pays.
 /// Owner: app
 #[test]
-fn the_field_draws_only_the_end_of_a_long_text() {
-    let mut t = typed_with(&"é".repeat(WINDOW_CHARS * 3));
-    assert_eq!(t.window().chars().count(), WINDOW_CHARS);
-    assert!(t.window().chars().all(|c| c == 'é'));
-    assert!(t.key('z'));
-    assert!(t.window().ends_with('z') && t.window().chars().count() == WINDOW_CHARS);
-    t.backspace();
-    assert!(t.window().ends_with('é') && t.window().chars().count() == WINDOW_CHARS);
-    t.paste("short");
-    assert_eq!(t.window(), "short");
-    t.paste(&"a".repeat(WINDOW_CHARS + 5));
-    t.clear();
-    assert_eq!(t.window(), "");
-    let long = format!("{}{}", "b".repeat(TYPED_MAX / 2), "c");
-    t.paste(&long);
-    assert_eq!(t.text().len(), long.len());
-    assert_eq!(t.window().len(), WINDOW_CHARS);
+fn an_output_with_no_address_shows_its_script() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = State::new();
+    let _ = Decode::update(&mut state, Press::TypeIt.into(), &cx);
+    let _ = Decode::update(&mut state, Msg::Pasted(SecretText::of(TX)), &cx);
+    let _ = Decode::update(&mut state, Press::Next.into(), &cx);
+    let a = apart(&view, &state);
+    for o in &a.outputs {
+        assert!(o.head.as_str().starts_with("4104") && o.head.as_str().ends_with("ac"));
+        assert_eq!(o.head.as_str().len(), 2 * 67);
+    }
+    // An OP_RETURN's data is its script's hex too.
+    let mut tx = paying(&[0]);
+    tx.output[0].script_pubkey =
+        faraday_bip::bitcoin::ScriptBuf::from_bytes(vec![0x6a, 0x02, 0xab, 0xcd]);
+    let state = on_show(&tx, &[]);
+    assert_eq!(apart(&view, &state).outputs[0].head.as_str(), "6a02abcd");
+}
+
+/// Invariant: What each output pays is looked up again when the session's wallets change: an output once marked as back to a wallet is a payment away when that wallet is gone.
+/// Regression: The whose line was worked out once at decode and went stale when a wallet was loaded or dropped.
+/// Owner: app
+#[test]
+fn the_whose_lines_follow_the_wallets() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let tx = paying(&[1000]);
+    let mut decoded = match no_wallets(&tx, &[]) {
+        Ok(d) => d,
+        Err(_) => panic!("the transaction decodes"),
+    };
+    decoded.outputs[0].ours = Some(tx::Ours {
+        wallet: WalletId::minted(0),
+        change: false,
+        index: 0,
+    });
+    let mut state = shown_of(decoded);
+    let tone = |state: &State| apart(&view, state).outputs[0].whose.as_ref().map(|w| w.1);
+    assert!(tone(&state) == Some(Tone::Ours));
+    let gone = Changed::Session(session::Changed::WalletGone(WalletId::minted(0)));
+    let _ = Decode::notice(&mut state, &Notice::Shared(&gone), &cx);
+    assert!(tone(&state) == Some(Tone::Away));
+}
+
+/// Invariant: Another from a transaction taken apart returns to the field with the text kept, to be mended, and the transaction is gone.
+/// Regression: The result had no way back to the field, so mending a mistyped transaction meant leaving Decode and typing it all again.
+/// Owner: app
+#[test]
+fn another_returns_to_the_field_with_the_text_kept() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = State::new();
+    let _ = Decode::update(&mut state, Press::TypeIt.into(), &cx);
+    let _ = Decode::update(&mut state, Msg::Pasted(SecretText::of(TX)), &cx);
+    let _ = Decode::update(&mut state, Press::Next.into(), &cx);
+    assert!(state.shown().is_some());
+    let fx = seen(Decode::update(&mut state, Press::Another.into(), &cx));
+    assert!(fx.outs.is_empty() && state.shown().is_none());
+    assert_eq!(state.typed().map(Typed::text), Some(TX));
+}
+
+/// Invariant: The hex under Show the hex is worked out when the transaction is decoded and only read afterwards, so it is there before Show the hex is pressed.
+/// Regression: The hex was serialized, encoded and spaced on every frame it was drawn.
+/// Owner: app
+#[test]
+fn the_hex_is_built_once_at_decode() {
+    let tx = paying(&[1000]);
+    let state = on_show(&tx, &[]);
+    let hex: String = state
+        .shown()
+        .map_or(String::new(), |s| s.hex.as_str().split(' ').collect());
+    assert_eq!(
+        hex,
+        faraday_bip::bitcoin::consensus::encode::serialize_hex(&tx)
+    );
 }
 
 /// Invariant: Back from a transaction opened from the nonce check goes to that page, and one opened on Decode's own landing leaves Decode for the page that opened it.
@@ -527,25 +676,23 @@ fn back_returns_to_the_page_that_opened_decode() {
         Ok(d) => d,
         Err(_) => panic!("the transaction decodes"),
     };
-    state.show(Shown {
-        decoded,
-        back: Page::NonceCheck,
-        show_hex: false,
-    });
+    state.show(Shown::new(decoded, Page::NonceCheck));
     let fx = seen(Decode::update(&mut state, Press::Back.into(), &cx));
     assert!(matches!(fx.outs.as_slice(), [Out::Open(Page::NonceCheck)]));
 }
 
-/// Invariant: A scan's answer is read as the typed text is: a transaction in it is taken apart, and one that is none is refused with a note, the text kept in the field.
-/// Regression: The scan's answer never reached Decode, so a scanned transaction was dropped.
+/// Invariant: A scan's answer is read as the typed text is, and labelled as scanned: a transaction in it is taken apart, one that is none is refused with a note, and an answer that is too large is refused as too large without reading the old text.
+/// Regression: The scan's answer never reached Decode, was labelled "Typed text", or a refused answer read the text that was there before and showed that transaction.
 /// Owner: app
 #[test]
-fn a_scan_answer_is_decoded_as_typed_text() {
+fn a_scan_answer_is_decoded_as_scanned_text() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = State::new();
     let _ = Decode::update(&mut state, Msg::Scanned(SecretText::of(TX)), &cx);
     assert!(state.shown().is_some());
+    let a = apart(&view, &state);
+    assert_eq!(a.source.as_str(), "Scanned");
     let mut state = State::new();
     let fx = seen(Decode::update(
         &mut state,
@@ -554,4 +701,32 @@ fn a_scan_answer_is_decoded_as_typed_text() {
     ));
     assert_eq!(fx.notes.len(), 1);
     assert!(state.shown().is_none() && state.typed().is_some());
+    // Over the cap: the text typed before is not read, and the field says why.
+    let mut state = State::new();
+    let _ = Decode::update(&mut state, Press::TypeIt.into(), &cx);
+    let _ = Decode::update(&mut state, Msg::Pasted(SecretText::of(TX)), &cx);
+    let big = SecretText::of(&"a".repeat(TYPED_MAX + 1));
+    let fx = seen(Decode::update(&mut state, Msg::Scanned(big), &cx));
+    assert_eq!(fx.notes.len(), 1);
+    assert!(state.shown().is_none());
+    assert_eq!(state.typed().and_then(Typed::refused), Some(Why::TooLarge));
+}
+
+/// Invariant: A held file that the session no longer has is said to be gone and is not decoded or labelled as typed text.
+/// Regression: A file that could not be found when its bytes arrived was decoded as "Typed text", and a file the session could not give said "Not a PSBT or a transaction".
+/// Owner: app
+#[test]
+fn a_gone_file_says_it_is_gone() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = State::new();
+    let id = faraday_kernel::FileId::minted(0);
+    let bytes = faraday_crypto::Secret::new(TX.as_bytes().to_vec());
+    let fx = seen(Decode::update(
+        &mut state,
+        Msg::Taken(id, Page::Decode, Ok(bytes)),
+        &cx,
+    ));
+    assert_eq!(fx.notes.len(), 1);
+    assert!(state.shown().is_none());
 }

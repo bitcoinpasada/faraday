@@ -841,6 +841,7 @@ dependencies = [
  "faraday-templates",
  "faraday-testkit",
  "faraday-text",
+ "faraday-text-field",
 ]
 
 [[package]]

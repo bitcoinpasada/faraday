@@ -1,4 +1,5 @@
 use faraday_kernel::{AtLock, plain_at_lock};
+use faraday_text::Text;
 
 use crate::Page;
 use crate::tx::Decoded;
@@ -9,6 +10,39 @@ pub(crate) struct Shown {
     pub decoded: Decoded,
     pub back: Page,
     pub show_hex: bool,
+    /// The transaction's bytes as hex in groups of sixteen, worked out once when it is decoded
+    /// (`docs/spec/03` rule A18): `present` only reads it.
+    pub hex: Text,
+}
+
+impl Shown {
+    /// Costs a serialization and a hex encoding of the whole transaction.
+    pub(crate) fn new(decoded: Decoded, back: Page) -> Shown {
+        let hex = spaced(
+            faraday_crypto::hex::encode_string(&faraday_bip::bitcoin::consensus::serialize(
+                &decoded.tx,
+            ))
+            .as_str(),
+        );
+        Shown {
+            decoded,
+            back,
+            show_hex: false,
+            hex,
+        }
+    }
+}
+
+/// Hex in groups of sixteen, so a long run wraps.
+fn spaced(hex: &str) -> Text {
+    let mut out = Text::with_room(hex.len() + hex.len() / 16);
+    for (i, c) in hex.as_bytes().chunks(16).enumerate() {
+        if i > 0 {
+            out.push(' ');
+        }
+        out.push_str(&Text::from_utf8_lossy(c));
+    }
+    out
 }
 
 // A transaction is public data; a lock drops it with the `Option` that holds it.
@@ -47,6 +81,10 @@ impl State {
 
     pub(crate) fn shown(&self) -> Option<&Shown> {
         self.shown.as_ref()
+    }
+
+    pub(crate) fn shown_mut(&mut self) -> Option<&mut Shown> {
+        self.shown.as_mut()
     }
 
     pub(crate) fn show(&mut self, shown: Shown) {

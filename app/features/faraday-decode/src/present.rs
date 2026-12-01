@@ -1,4 +1,4 @@
-use faraday_bip::bitcoin::{Amount, consensus};
+use faraday_bip::bitcoin::Amount;
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused as Refused_, Show, View, Worded};
 use faraday_present::Present;
@@ -6,7 +6,7 @@ use faraday_text::{Text, text};
 
 use crate::model::{self, Landing, LandingWords, ResultWords, Tone, Typing};
 use crate::state::Shown as OnShow;
-use crate::tx::{AmountsFrom, Decoded, DecodedInput, DecodedOutput, ScriptKind, Source};
+use crate::tx::{AmountsFrom, Decoded, DecodedInput, DecodedOutput, ScriptKind, Source, grouped};
 use crate::{Decode, Model, Page, Refusal, Refused, Said, State, Why};
 
 impl Worded for Refusal {
@@ -29,7 +29,7 @@ impl Worded for Said {
             }
             Said::Why(why) => Line::Fixed(why_words(show, *why)),
             Said::NotATransaction => Line::Fixed(s.compare_not_a_transaction),
-            Said::NoSuchFile => Line::Fixed(s.compare_not_a_transaction),
+            Said::NoSuchFile => Line::Fixed(s.decode_file_gone),
         }
     }
 }
@@ -42,30 +42,6 @@ fn why_words(show: &Show<'_>, why: Why) -> &'static str {
         Why::TooLarge => s.decode_typed_too_large,
         Why::NotATransaction => s.compare_not_a_transaction,
     }
-}
-
-/// An address or an id in groups of four, so a long one wraps.
-fn grouped(s: &str) -> Text {
-    let mut out = Text::with_room(s.len() + s.len() / 4);
-    for (i, c) in s.chars().enumerate() {
-        if i > 0 && i % 4 == 0 {
-            out.push(' ');
-        }
-        out.push(c);
-    }
-    out
-}
-
-/// Hex in groups of sixteen, so a long run wraps.
-fn spaced(hex: &str) -> Text {
-    let mut out = Text::with_room(hex.len() + hex.len() / 16);
-    for (i, c) in hex.as_bytes().chunks(16).enumerate() {
-        if i > 0 {
-            out.push(' ');
-        }
-        out.push_str(&Text::from_utf8_lossy(c));
-    }
-    out
 }
 
 /// Satoshis as bitcoin, eight places.
@@ -196,6 +172,9 @@ fn amounts_text(show: &Show<'_>, from: &AmountsFrom) -> Text {
         AmountsFrom::Psbt(Source::Typed) => {
             Text::fill(s.decode_amounts_from, &[s.decode_typed_source])
         }
+        AmountsFrom::Psbt(Source::Scanned) => {
+            Text::fill(s.decode_amounts_from, &[s.decode_scanned_source])
+        }
         AmountsFrom::None => Text::of(s.decode_amounts_none),
         AmountsFrom::Disagree => Text::of(s.decode_amounts_disagree),
     }
@@ -204,11 +183,12 @@ fn amounts_text(show: &Show<'_>, from: &AmountsFrom) -> Text {
 fn source_text(show: &Show<'_>, source: &Source) -> Text {
     match source {
         Source::Typed => Text::of(show.strings().decode_typed_source),
+        Source::Scanned => Text::of(show.strings().decode_scanned_source),
         Source::File(name) => name.duplicate(),
     }
 }
 
-fn result(show: &Show<'_>, view: &View<'_>, on: &OnShow) -> model::Apart {
+fn result<'s>(show: &Show<'_>, view: &View<'_>, on: &'s OnShow) -> model::Apart<'s> {
     let s = show.strings();
     let d: &Decoded = &on.decoded;
     let fee = match d.fee {
@@ -263,10 +243,7 @@ fn result(show: &Show<'_>, view: &View<'_>, on: &OnShow) -> model::Apart {
         .map(|o| {
             let (whose, tone) = whose(show, view, o);
             model::Row {
-                head: o
-                    .address
-                    .as_ref()
-                    .map_or(Text::new(), |a| grouped(&a.to_string())),
+                head: o.head.duplicate(),
                 under: Text::of(kind_name(show, o.kind)),
                 amount: Some(btc(show, o.amount)),
                 whose: Some((whose, tone)),
@@ -274,9 +251,7 @@ fn result(show: &Show<'_>, view: &View<'_>, on: &OnShow) -> model::Apart {
             }
         })
         .collect();
-    let hex = on
-        .show_hex
-        .then(|| spaced(faraday_crypto::hex::encode_string(&consensus::serialize(&d.tx)).as_str()));
+    let hex = on.show_hex.then_some(&on.hex);
     model::Apart {
         words: ResultWords {
             heading: s.decode_decode_a_transaction,
@@ -284,6 +259,7 @@ fn result(show: &Show<'_>, view: &View<'_>, on: &OnShow) -> model::Apart {
                 Page::NonceCheck => s.decode_back_nonce_check,
                 Page::Decode | Page::SignerCheck => s.decode_back_back,
             },
+            another: s.decode_another,
             source_label: s.decode_card_transaction,
             show_hex: s.decode_show_the_hex,
             hide_hex: s.decode_hide_the_hex,
@@ -331,7 +307,7 @@ impl Present for Decode {
                 .filter(|f| f.kind == FileKind::Transaction)
                 .map(|f| (f.id, f.name.duplicate()))
                 .collect(),
-            typed: state.typed().map(|t| Typing { text: t.window() }),
+            typed: state.typed().map(|t| Typing { text: t.text() }),
             why: state
                 .typed()
                 .and_then(|t| t.refused())

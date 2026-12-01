@@ -40,9 +40,12 @@ fn a_lock_wipes_what_decode_holds() {
     let cx = view.ctx();
     let mut state = Signing::start(&mut Carried::empty(), &cx).0;
     let _ = Signing::update(&mut state, decode(faraday_decode::Press::TypeIt), &cx);
-    for ch in "0100".chars() {
-        let _ = Signing::update(&mut state, Msg::Decode(faraday_decode::Msg::Key(ch)), &cx);
-    }
+    let typed = faraday_text::secret::SecretText::of("0100");
+    let _ = Signing::update(
+        &mut state,
+        Msg::Decode(faraday_decode::Msg::Pasted(typed)),
+        &cx,
+    );
     assert_eq!(field(&view, &state).as_deref(), Some("0100"));
     state.at_lock();
     assert_eq!(field(&view, &state), None);

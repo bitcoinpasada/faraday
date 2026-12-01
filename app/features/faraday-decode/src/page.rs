@@ -54,7 +54,8 @@ fn landing<'a>(l: &'a Landing<'a>) -> Content<'a, Press> {
                 text: Shown::secret(t.text),
                 focused: true,
                 error: l.why.as_ref().map(|(_, words)| Shown::plain(*words)),
-                offered: Offered::No,
+                // The kit's offered field: the caret, and the end of the text in view.
+                offered: Offered::Yes(Press::Field(faraday_text_field::Press::Field)),
             }));
             blocks.push(Block::Buttons(vec![
                 button(w.next, Style::Filled, Press::Next),
@@ -90,7 +91,7 @@ fn landing<'a>(l: &'a Landing<'a>) -> Content<'a, Press> {
     Content(blocks)
 }
 
-fn result<'a>(r: &'a Apart) -> Content<'a, Press> {
+fn result<'a>(r: &'a Apart<'a>) -> Content<'a, Press> {
     let mut blocks = vec![Block::Heading(Shown::plain(r.words.heading))];
     blocks.push(Block::Fact {
         label: Shown::plain(r.words.source_label),
@@ -132,9 +133,10 @@ fn result<'a>(r: &'a Apart) -> Content<'a, Press> {
             Style::Outlined,
             Press::Hex,
         ),
+        button(r.words.another, Style::Outlined, Press::Another),
         button(r.words.back, Style::Text, Press::Back),
     ]));
-    if let Some(hex) = &r.hex {
+    if let Some(hex) = r.hex {
         blocks.push(Block::Fact {
             label: Shown::plain(""),
             value: Shown::plain(hex),

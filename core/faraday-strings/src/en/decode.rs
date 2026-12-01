@@ -124,6 +124,12 @@ macro_rules! words_decode {
     decode_clear: "Clear",
     /// Source line of a transaction read from typed or pasted text.
     decode_typed_source: "Typed text",
+    /// Source line of a transaction read from a scan's answer.
+    decode_scanned_source: "Scanned",
+    /// Button under a transaction taken apart: the field again, its text kept.
+    decode_another: "Another",
+    /// Note when a held file is no longer in Files as Decode asks for it.
+    decode_file_gone: "That file is no longer in Files",
     /// Refusal under Type it's field: a text over what the field holds
     /// (`decode::TYPED_MAX`); a larger one is opened as a file.
     decode_typed_too_large: "Larger than 1 MB: not read",
