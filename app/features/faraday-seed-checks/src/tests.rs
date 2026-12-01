@@ -3,6 +3,7 @@
 //! `tools/vectors/addresses`.
 
 use faraday_app_test::{TestView, seen};
+use faraday_bip::keys::Network;
 use faraday_kernel::{AtLock, FactsChanged, Feature, Notice};
 use faraday_pass_field as pass;
 use faraday_port::event::Key;
@@ -83,6 +84,46 @@ fn the_published_bip84_account_gives_its_xpub_and_addresses() {
     );
     assert_eq!(made.change.as_ref().map(|t| t.as_str()), Some(BIP84_CHANGE));
     assert_eq!(open(&s), step::RESULT);
+}
+
+/// Invariant: Each other account of the published test seed gives the xpub and first receive address its standard publishes: BIP-44's (what Bitcoin Core makes of the phrase), BIP-49's on a test network (its upub) and BIP-86's.
+/// Regression: An account is derived at the wrong purpose, coin type or script, so the Result shows a key that is not the wallet app's for that account.
+/// Owner: app
+#[test]
+fn each_published_account_gives_its_standard_xpub_and_first_receive_address() {
+    let cases = [
+        (
+            Network::Mainnet,
+            Account::Legacy,
+            "xpub6BosfCnifzxcFwrSzQiqu2DBVTshkCXacvNsWGYJVVhhawA7d4R5WSWGFNbi8Aw6ZRc1brxMyWMzG3DSSSSoekkudhUd9yLb6qx39T9nMdj",
+            "1LqBGSKuX5yYUonjxT5qGfpUsXKYYWeabA",
+        ),
+        (
+            Network::Testnet,
+            Account::NestedSegwit,
+            "upub5EFU65HtV5TeiSHmZZm7FUffBGy8UKeqp7vw43jYbvZPpoVsgU93oac7Wk3u6moKegAEWtGNF8DehrnHtv21XXEMYRUocHqguyjknFHYfgY",
+            "2Mww8dCYPUpKHofjgcXcBCEGmniw9CoaiD2",
+        ),
+        (
+            Network::Mainnet,
+            Account::Taproot,
+            "xpub6BgBgsespWvERF3LHQu6CnqdvfEvtMcQjYrcRzx53QJjSxarj2afYWcLteoGVky7D3UKDP9QyrLprQ3VCECoY49yfdDEHGCtMMj92pReUsQ",
+            "bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr",
+        ),
+    ];
+    for (network, account, xpub, receive) in cases {
+        let v = TestView::device_on(network);
+        let s = resulted(&v, account);
+        let made = s.flow().and_then(|f| f.made.as_ref()).unwrap();
+        let shown = made.spelled.as_ref().unwrap_or(&made.plain);
+        assert_eq!(shown.as_str(), xpub, "{}", account.name());
+        assert_eq!(
+            made.receive.as_ref().map(|t| t.as_str()),
+            Some(receive),
+            "{}",
+            account.name()
+        );
+    }
 }
 
 /// Invariant: With a stick in the way, Open from a file, adding a passphrase, a press on the passphrase fields and using a typed passphrase are refused, and a stick with the Seed card plain refuses nothing else.
