@@ -6658,6 +6658,42 @@ fn keep_ends_the_wait_for_a_published_key_and_never_for_a_sample() {
     assert!(state.key(sample).is_none());
 }
 
+/// Invariant: On Mainnet a key a vault says was written online is the key the caution waits on, and the session's answer to the hold (`KeepPublished`) ends the wait and keeps the key.
+/// Regression: A key marked made online raised no caution, or the hold's answer was taken only for a key published otherwise, so the online-made key waited for ever or was dropped.
+/// Owner: app
+#[test]
+fn the_hold_keeps_a_key_written_online() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let fx = give(
+        &mut state,
+        &cx,
+        1,
+        Change::AddKey(AddKey {
+            key: KeyInput::Words(SecretText::of(WORDS)),
+            passphrase: Some(SecretText::of("a passphrase of no sample")),
+        }),
+    );
+    let Some((_, Done::Session(session::Done::AddKey(Ok(key))))) = fx.dones.into_iter().next()
+    else {
+        panic!("the key was refused");
+    };
+    assert_eq!(state.published_pending(), None);
+    let of = state.store.view(key).expect("held").fingerprint;
+    state.store.keys_mut().note_made_online(of);
+    assert_eq!(state.published_pending(), Some(key));
+    assert!(state.key(key).is_some_and(|k| k.made_online && !k.sample));
+    let _ = give(
+        &mut state,
+        &cx,
+        2,
+        Change::KeepPublished(session::KeepPublished(key)),
+    );
+    assert_eq!(state.published_pending(), None);
+    assert!(state.key(key).is_some());
+}
+
 /// Invariant: On Testnet no key is the one the caution waits on, a sample included.
 /// Regression: The caution came on every network, though only Mainnet spends coins that anyone can take.
 /// Owner: app

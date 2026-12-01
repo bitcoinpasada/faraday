@@ -656,3 +656,72 @@ fn the_stick_visits_outs_show_the_page_and_ask_the_lock() {
         Some(faraday_power::Which::LockAsk)
     ));
 }
+
+/// What the caution draws that a person can press: the foot's buttons and the hold.
+fn caution_offers(view: &TestView) -> Vec<crate::PublishedPress> {
+    use faraday_organisms::Offered;
+    use faraday_organisms::content::Block;
+    view.showing(|v, s| {
+        let Some((_, dialog)) = crate::published::sheet(v, s) else {
+            return Vec::new();
+        };
+        let mut offers = Vec::new();
+        for block in &dialog.sheet.body.0 {
+            if let Block::Hold(hold) = block
+                && let Offered::Yes(crate::Press::Published(p)) = &hold.offered
+            {
+                offers.push(p.clone());
+            }
+        }
+        for button in &dialog.sheet.foot.items {
+            if let Offered::Yes(crate::Press::Published(p)) = &button.offered {
+                offers.push(p.clone());
+            }
+        }
+        offers
+    })
+}
+
+/// How many changes a press on the caution sends to the session.
+fn caution_changes(view: &TestView, press: crate::PublishedPress) -> usize {
+    let cx = view.ctx();
+    let mut state = Device::start(&mut Carried::empty(), &cx).0;
+    seen(Device::update(&mut state, Msg::Published(press), &cx))
+        .changes
+        .len()
+}
+
+/// Invariant: The caution offers a public sample Remove alone, a key written online the hold and Remove, and any other published key Keep and Remove.
+/// Regression: A sample could be kept, or a key written online was kept by a press, or Keep was missing for a key published otherwise.
+/// Owner: app
+#[test]
+fn the_caution_offers_what_the_key_may_take() {
+    use crate::PublishedPress::{Hold, Keep, Remove};
+    let on = || TestView::device();
+    assert!(caution_offers(&on()) == Vec::new());
+    assert!(caution_offers(&on().with_published_key(true, false)) == vec![Remove]);
+    assert!(caution_offers(&on().with_published_key(false, true)) == vec![Hold, Remove]);
+    assert!(caution_offers(&on().with_published_key(false, false)) == vec![Keep, Remove]);
+}
+
+/// Invariant: A Keep or a Hold that the caution does not offer for the key that waits sends nothing to the session: a sample takes neither, a key written online is kept by the hold alone, and any other published key by Keep alone; Remove and what is offered send one change.
+/// Regression: A press of Keep kept a key written online without the hold, or Keep or the hold kept a sample, or the hold kept a key not written online.
+/// Owner: app
+#[test]
+fn a_keep_or_hold_the_caution_does_not_offer_does_nothing() {
+    use crate::PublishedPress::{Hold, Keep, Remove};
+    let on = || TestView::device();
+    let sample = on().with_published_key(true, false);
+    assert_eq!(caution_changes(&sample, Keep), 0);
+    assert_eq!(caution_changes(&sample, Hold), 0);
+    assert_eq!(caution_changes(&sample, Remove), 1);
+    let online = on().with_published_key(false, true);
+    assert_eq!(caution_changes(&online, Keep), 0);
+    assert_eq!(caution_changes(&online, Hold), 1);
+    assert_eq!(caution_changes(&online, Remove), 1);
+    let other = on().with_published_key(false, false);
+    assert_eq!(caution_changes(&other, Hold), 0);
+    assert_eq!(caution_changes(&other, Keep), 1);
+    // Nothing waits: no press sends anything.
+    assert_eq!(caution_changes(&on(), Remove), 0);
+}

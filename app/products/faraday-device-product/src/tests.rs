@@ -1079,8 +1079,8 @@ fn a_sample_key_from_a_vault_opens_the_caution_with_remove_alone() {
     assert!(!caution_up(&run));
 }
 
-/// Invariant: A sample key typed in as words opens the Published words caution with Remove alone, and a press of Keep that is not drawn keeps nothing: only Remove ends it.
-/// Regression: The caution came only for one way a key comes in, or a sample could be kept on Mainnet.
+/// Invariant: A sample key typed in as words opens the Published words caution with Remove alone, and only Remove ends it.
+/// Regression: The caution came only for one way a key comes in, or drew a Keep for a sample.
 /// Owner: app
 #[test]
 fn a_sample_key_typed_in_opens_the_caution_with_remove_alone() {
@@ -1091,8 +1091,8 @@ fn a_sample_key_typed_in_opens_the_caution_with_remove_alone() {
     assert!(!caution_up(&run));
 }
 
-/// Invariant: A published key that is no sample opens the caution with Keep for testing and Remove; Keep ends it for good, and the key stays.
-/// Regression: Keep did not reach the session, so the caution came again at once, or Keep removed the key.
+/// Invariant: A published key that is no sample opens the caution with Keep for testing and Remove; Keep ends it for good.
+/// Regression: Keep did not reach the session, so the caution came again at once.
 /// Owner: app
 #[test]
 fn a_published_key_is_kept_for_testing_and_the_caution_does_not_return() {

@@ -33,6 +33,9 @@ struct TestSession {
     /// The session's wallets: the loaded ones, then the silent payments records.
     wallets: Vec<session::WalletView>,
     edits: faraday_kernel::Edits,
+    /// The key the Published words caution waits on (`with_published_key`): the place of its
+    /// seed, whether it is a sample and whether it was written online.
+    published: Option<(usize, bool, bool)>,
 }
 
 /// The vaults as the Lock sheet reads them: none open, the vaults a sealing Lock cannot seal and
@@ -80,6 +83,11 @@ impl vaults::Read for TestVaults {
     }
 }
 
+/// The handle of the published key at seed place `n`: apart from the held keys' (`0..`).
+fn published_id(n: usize) -> faraday_kernel::KeyId {
+    faraday_kernel::KeyId::minted(1000 + n as u32)
+}
+
 impl session::Read for TestSession {
     fn keys(&self) -> &Keys {
         &self.keys
@@ -88,6 +96,18 @@ impl session::Read for TestSession {
     /// Every loaded key is named by a handle, as the session names them: key `n` is the `n`th
     /// loaded (seeds first, then the passphrase keys). It is `held` where `with_held_key` held it.
     fn key(&self, id: faraday_kernel::KeyId) -> Option<session::KeyView<'_>> {
+        if let Some((n, sample, made_online)) = self.published
+            && id == published_id(n)
+        {
+            let info = self.keys.info(n)?;
+            return Some(session::KeyView {
+                fingerprint: info.fingerprint,
+                name: &info.label,
+                held: false,
+                sample,
+                made_online,
+            });
+        }
         let n = (0..self.keys.len()).find(|n| faraday_kernel::KeyId::minted(*n as u32) == id)?;
         let held = self.waiting.iter().any(|w| match w {
             session::WaitingItem::Held(h) => *h == id,
@@ -101,6 +121,10 @@ impl session::Read for TestSession {
             sample: false,
             made_online: false,
         })
+    }
+
+    fn published_pending(&self) -> Option<faraday_kernel::KeyId> {
+        self.published.map(|(n, ..)| published_id(n))
     }
 
     fn wallets(&self) -> &[session::WalletView] {
@@ -168,6 +192,7 @@ pub struct TestView {
     checked: Vec<&'static str>,
     started: Started,
     held: u32,
+    published: Option<(usize, bool, bool)>,
     outbox: Vec<String>,
     /// The Inbox's files, by name and kind (a test answers the read of one itself).
     inbox: Vec<(String, session::FileKind)>,
@@ -254,6 +279,7 @@ impl TestView {
                 outbox: Vec::new(),
                 wallets: Vec::new(),
                 edits: faraday_kernel::Edits::NONE,
+                published: None,
             }),
             vaults: Box::new(shared::Empty::new()),
             settings: facts::settings(),
@@ -277,6 +303,7 @@ impl TestView {
             checked: Vec::new(),
             started: Started::Power,
             held: 0,
+            published: None,
             outbox: Vec::new(),
             inbox: Vec::new(),
             secret_files: Vec::new(),
@@ -444,6 +471,7 @@ impl TestView {
             outbox,
             wallets,
             edits: self.edits,
+            published: self.published,
         });
         self.rebuild_vaults();
     }
@@ -601,6 +629,19 @@ impl TestView {
     #[must_use]
     pub fn with_held_key(mut self) -> Self {
         self.held += 1;
+        self.rebuild_session();
+        self
+    }
+
+    /// The first key (the first test seed, added if no key is yet) waits on the Published words
+    /// caution, as a sample (`sample`) or a key a vault says was written online
+    /// (`made_online`); the two are set independently.
+    #[must_use]
+    pub fn with_published_key(mut self, sample: bool, made_online: bool) -> Self {
+        if self.seeds.is_empty() {
+            self.seeds.push(faraday_testkit::test_seeds()[0]);
+        }
+        self.published = Some((0, sample, made_online));
         self.rebuild_session();
         self
     }

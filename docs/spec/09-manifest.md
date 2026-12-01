@@ -761,7 +761,7 @@ jobs in a crate that never routes.
 
 **Built:** the Published words caution in `faraday-device` (`published.rs`): while the session says a key waits on it (`session::Read::published_pending`: a key whose words are published, or written on an online computer, held on Mainnet with no demo and not kept), the composite draws a dialog over whatever page is open, in `main`'s words. A public sample has Remove alone, a key written on an online computer has Remove and a hold to keep it, any other published key has Keep for testing and Remove. Remove sends `RemoveKey` and Keep and the hold send `KeepPublished`, which the session owner answers with `Keys::keep_published`; a sample is never kept, whatever is sent, and what spend-backup's `withheld` reads changes in the same step. Test: through presses in `faraday-device-product` (a sample by Load from a vault and by typed words, a published key kept), and in `faraday-session` (Keep, Remove and no caution off Mainnet). Not tested through the product: the hold for a key written online and a mode other than Mainnet (the product's test run starts on Mainnet only and no test vault carries a key written online).
 
-`faraday-device` exports `State`, `Msg`, `Out`, `Press`, `Page` (06 §4.2), `Body<'s>`, `Over<'s>`,
+`faraday-device` exports `State`, `Msg`, `Out`, `Press`, `PublishedPress` (what a press on the Published words caution sends), `Page` (06 §4.2), `Body<'s>`, `Over<'s>`,
 `Device` (its feature type), and in its `frame` module what the device app and the online app
 share: `FrameSheetModel<'s>` (the power, devices and guide sheets' models) and
 
