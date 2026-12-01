@@ -20,4 +20,6 @@ pub enum Over<'s> {
     Files(faraday_files_area::Over<'s>),
     /// The Published words caution, over whatever page is open.
     Published(faraday_organisms::sheet::DialogModel<'s, crate::Press>),
+    /// The Secret out sheet, or the ask for the hold that saves its secret unprotected.
+    Secrets(Box<faraday_organisms::sheet::DialogModel<'s, crate::Press>>),
 }

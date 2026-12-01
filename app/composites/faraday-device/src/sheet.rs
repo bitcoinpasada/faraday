@@ -1,0 +1,219 @@
+//! The Secret out sheet as the device draws it (`main`'s `secret_out_sheet` and `plain_sheet`):
+//! where a secret goes, and the hold that sends one out as a plain file. The part keeps the
+//! state; this reads it and offers its presses.
+
+use faraday_kernel::View;
+use faraday_kernel::vaults::PutRefusal;
+use faraday_organisms::content::{Block, Content};
+use faraday_organisms::sheet::{DialogModel, SheetModel};
+use faraday_organisms::{ButtonModel, ButtonsModel, HoldModel, HoldTone, Offered, Shown, Style};
+use faraday_port::values::{Anchor, Medium};
+use faraday_secrets::{Ack, Answer, Keep, Plain, SecretOut, Then};
+use faraday_strings::EN;
+use faraday_text::Text;
+
+use crate::Press;
+
+const SCROLL: Anchor = Anchor {
+    scope: "device.Secrets.Scroll",
+    n: 0,
+};
+
+const HOLD: Anchor = Anchor {
+    scope: "device.Secrets.Hold",
+    n: 0,
+};
+
+fn press(p: faraday_secrets::Press) -> Press {
+    Press::Secrets(p)
+}
+
+fn button<'s>(label: Shown<'s>, style: Style, p: faraday_secrets::Press) -> ButtonModel<'s, Press> {
+    ButtonModel {
+        label,
+        style,
+        offered: Offered::Yes(press(p)),
+        chosen: false,
+        icon: None,
+    }
+}
+
+/// The medium's noun, mid-sentence.
+pub(crate) fn noun(view: &View<'_>) -> &'static str {
+    match view.facts.medium {
+        Medium::SdCard => EN.medium_card_or_stick_inline,
+        Medium::Stick | Medium::Desktop => EN.medium_stick_inline,
+    }
+}
+
+/// "for the stick", mid-sentence.
+fn for_the(view: &View<'_>) -> &'static str {
+    match view.facts.medium {
+        Medium::SdCard => EN.medium_for_the_card_or_stick_inline,
+        Medium::Stick | Medium::Desktop => EN.medium_for_the_stick_inline,
+    }
+}
+
+/// Why the last press changed nothing, in words. An Outbox write the session refused has no
+/// words yet.
+fn answer<'s>(answer: Option<Answer>) -> Option<Block<'s, Press>> {
+    let line = match answer? {
+        Answer::NoVaultOpen => Text::of(EN.bip85_no_vault_is_open),
+        Answer::VaultRefused(why) => match why {
+            PutRefusal::Holds => Text::fill(EN.vault_holds_key, &[EN.vaults_vault]),
+            PutRefusal::AsksFirst => Text::fill(EN.vault_holds_share, &[EN.vaults_vault]),
+            PutRefusal::NoRoom => Text::of(EN.vaults_slot_too_small),
+            PutRefusal::Unwritable => Text::of(EN.vaults_cannot_write),
+            PutRefusal::Short(_) => Text::of(EN.vaults_memory_short),
+            PutRefusal::NoVault => Text::of(EN.bip85_no_vault_is_open),
+        },
+        Answer::OutboxRefused => return None,
+    };
+    Some(Block::Heading(Shown::made(line)))
+}
+
+fn dialog<'s>(
+    blocks: Vec<Block<'s, Press>>,
+    foot: Vec<ButtonModel<'s, Press>>,
+) -> DialogModel<'s, Press> {
+    DialogModel {
+        sheet: SheetModel {
+            head: None,
+            body: Content(blocks),
+            foot: ButtonsModel::row(foot),
+            beside: Some(press(faraday_secrets::Press::Cancel)),
+            scroll: SCROLL,
+        },
+        want: 0.0,
+    }
+}
+
+/// The sheet on show: the ask for the hold while one waits, else the secret waiting; none when
+/// nothing is on it.
+pub(crate) fn secrets<'s>(
+    state: &'s faraday_secrets::State,
+    view: &View<'s>,
+) -> Option<DialogModel<'s, Press>> {
+    let read = state.read();
+    if let Some(plain) = read.plain() {
+        let vault = read.out().is_some_and(|o| !matches!(o.keep, Keep::None))
+            && view.vaults.current().is_some();
+        return Some(plain_sheet(plain, vault, view));
+    }
+    read.out().map(|out| out_sheet(out, read.answer(), view))
+}
+
+/// **Save without encryption?**: where the file goes and how safe that is, the hold that saves
+/// it, and Put it in a vault where the secret can go into the open vault, else Cancel.
+fn plain_sheet<'s>(plain: &'s Plain, vault: bool, view: &View<'s>) -> DialogModel<'s, Press> {
+    let noun = noun(view);
+    let first = Text::fill(
+        EN.plain_goes_on,
+        &[plain.name.as_str(), plain.on.as_str(), noun],
+    );
+    let second = Text::fill(EN.plain_stick_exposed, &[noun, noun]);
+    let blocks = vec![
+        Block::Headline(Shown::plain(EN.plain_title)),
+        Block::Heading(Shown::made(first)),
+        Block::Heading(Shown::made(second)),
+        Block::Hold(HoldModel {
+            label: Shown::plain(EN.plain_hold),
+            tone: HoldTone::Error,
+            id: HOLD,
+            offered: Offered::Yes(press(faraday_secrets::Press::Hold)),
+        }),
+    ];
+    let other = if vault && plain.then == Then::Secret {
+        button(
+            Shown::plain(EN.plain_into_vault),
+            Style::Tonal,
+            faraday_secrets::Press::Vault,
+        )
+    } else {
+        button(
+            Shown::plain(EN.secret_out_cancel),
+            Style::Text,
+            faraday_secrets::Press::Cancel,
+        )
+    };
+    dialog(blocks, vec![other])
+}
+
+/// The secret waiting: what it is and who can use it, where it can go (the open vault, or
+/// unprotected past a hold), and the forms the file can take.
+fn out_sheet<'s>(
+    out: &'s SecretOut,
+    said: Option<Answer>,
+    view: &View<'s>,
+) -> DialogModel<'s, Press> {
+    let head = if out.ack == Ack::Unknown {
+        EN.secret_out_this_may
+    } else {
+        EN.secret_out_title
+    };
+    let names: Vec<&str> = out.names().iter().map(|n| n.as_str()).collect();
+    let fact = |label: &'static str, value: Shown<'s>| Block::Fact {
+        label: Shown::plain(label),
+        value,
+        mono: false,
+    };
+    let mut blocks = vec![
+        Block::Headline(Shown::plain(head)),
+        fact(EN.secret_out_file, Shown::made(Text::joined(&names, ", "))),
+        fact(EN.secret_out_what_label, Shown::plain(&out.what)),
+        fact(EN.secret_out_who_can, Shown::plain(&out.gives)),
+    ];
+    let mut foot = Vec::new();
+    if !matches!(out.keep, Keep::None) {
+        blocks.push(Block::Heading(Shown::plain(EN.secret_out_sealed)));
+        if view.vaults.current().is_some() {
+            foot.push(button(
+                Shown::plain(EN.plain_into_vault),
+                Style::Filled,
+                faraday_secrets::Press::Vault,
+            ));
+        }
+    }
+    if out.forms.len() > 1 {
+        blocks.push(Block::Buttons(
+            out.forms
+                .iter()
+                .enumerate()
+                .map(|(i, f)| ButtonModel {
+                    label: Shown::plain(f.label),
+                    style: Style::Outlined,
+                    offered: Offered::Yes(press(faraday_secrets::Press::Form(i))),
+                    chosen: i == out.form,
+                    icon: None,
+                })
+                .collect(),
+        ));
+    }
+    blocks.extend(answer(said));
+    let unprotected = if out.to_visit {
+        Text::fill(EN.secret_out_unprotected_medium, &[noun(view)])
+    } else {
+        Text::fill(EN.secret_out_unprotected, &[for_the(view)])
+    };
+    blocks.push(Block::Heading(Shown::made(unprotected)));
+    if !out.to_visit {
+        blocks.push(fact(
+            EN.secret_out_stays_label,
+            Shown::plain(EN.secret_out_stays),
+        ));
+    }
+    foot.push(button(
+        Shown::made(Text::fill(
+            EN.secret_out_put_it_unprotected,
+            &[for_the(view)],
+        )),
+        Style::Tonal,
+        faraday_secrets::Press::Unprotected,
+    ));
+    foot.push(button(
+        Shown::plain(EN.secret_out_cancel),
+        Style::Text,
+        faraday_secrets::Press::Cancel,
+    ));
+    dialog(blocks, foot)
+}

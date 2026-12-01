@@ -91,12 +91,22 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
     let published = crate::published::sheet(view, show)
         .map(|(anchor, dialog)| (anchor, Over::Published(dialog)))
         .into_iter();
+    let secrets = crate::sheet::secrets(&state.secrets, view)
+        .map(|dialog| {
+            let anchor = Anchor {
+                scope: "device.Secrets",
+                n: 0,
+            };
+            (anchor, Over::Secrets(Box::new(dialog)))
+        })
+        .into_iter();
     keys.chain(wallets)
         .chain(signing)
         .chain(checks)
         .chain(tools)
         .chain(files)
         .chain(published)
+        .chain(secrets)
         .collect()
 }
 

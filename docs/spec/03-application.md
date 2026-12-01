@@ -33,6 +33,7 @@ types (A1).
 | `lock` | `AtLock`, `Holds`, `Loss` (§2.3); `Carried`, `CarryName`, `CarryValue` (section 05, §7.3) |
 | `nav` | `Nav<P>`, the one navigation every frame uses (section 06, §4.3) |
 | `handle` | `KeyId`, `WalletId`, `FileId`, `Ticket`, `Waiting` (§3.3, §8); `ScanFor`, `Gate`, `SampleAsk` and `Tool`, the asks two composites name (section 06, section 09 §4.1) |
+| `secret` | `SecretOut`, `Keep`, `SecretFile`, `Ack`, `Then`, `Plain`: a secret on its way out, for a feature's `Out` to carry (section 09, `faraday-secrets`) |
 | `words` | `Worded`, `Refused`, `Line`, the wording of `port::Failure` (§10) |
 
 The derive crate (`role = "kernel"`, a proc-macro crate) derives `Message`, `Public` and `AtLock`.

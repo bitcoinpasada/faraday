@@ -32,6 +32,11 @@ impl Drawn<Press> for Over<'_> {
                 let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
                 faraday_organisms::sheet::dialog(dialog, ui, (0.0, w, h));
             }
+            // The sheet is a dialog on a wide panel and the small panel's sheet on a small one.
+            Over::Secrets(dialog) => {
+                let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
+                faraday_organisms::sheet::dialog(dialog, ui, (0.0, w, h));
+            }
             // No sheet of the scan feature comes up yet.
             Over::Scan(_) => todo!(),
         }

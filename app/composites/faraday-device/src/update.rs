@@ -3,7 +3,9 @@ use faraday_devices::Devices;
 use faraday_files_area::Files;
 use faraday_guide_sheet::GuideSheet;
 use faraday_home::Home;
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, Route, Top, View, route};
+use faraday_kernel::{
+    AtLock, Carried, Ctx, Effects, Feature, Notice, Public, Route, Top, View, route,
+};
 use faraday_keys_area::Keys;
 use faraday_power::Power;
 use faraday_signing_area::Signing;
@@ -211,6 +213,11 @@ impl Feature for Device {
             Msg::Files(m) => when(built::FILES, || {
                 route::<Files>(&mut state.files, m, cx).lift(Msg::Files, files_out)
             }),
+            Msg::Secrets(m) => secrets(state, m, cx),
+            Msg::SecretsLeft => {
+                <faraday_secrets::State as AtLock>::at_lock(&mut state.secrets);
+                Effects::none()
+            }
         }
     }
 
@@ -220,6 +227,8 @@ impl Feature for Device {
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         if matches!(notice, Notice::Left) {
             state.waiting.left();
+            // The sheet belongs to the page that offered the secret: that page left, it closes.
+            <faraday_secrets::State as AtLock>::at_lock(&mut state.secrets);
         }
         <Home as Feature>::notice(&mut state.home, notice, cx)
             .lift(Msg::Home, home_out)
@@ -284,12 +293,55 @@ impl Feature for Device {
                 Files::refuses(&state.files, m, view).map(Refusal::Files)
             }
             Msg::Tools(m) => Tools::refuses(&state.tools, m, view).map(Refusal::Tools),
+            // The Secret out sheet refuses nothing: a press it cannot act on is answered on it.
+            Msg::Secrets(_) | Msg::SecretsLeft => None,
             Msg::Checks(m) if built::CHECKS => {
                 Checks::refuses(&state.checks, m, view).map(Refusal::Checks)
             }
             _ => None,
         }
     }
+}
+
+/// Whether the Secret out sheet is up: a secret waits on it, or its ask for the hold does.
+pub(crate) fn secrets_open(state: &State) -> bool {
+    state.secrets.out().is_some() || state.secrets.plain().is_some()
+}
+
+/// A message of the Secret out sheet. A secret offered opens it; a press, an ask or an answer
+/// while none is open does nothing. Its saves go to the session as the part sends them. What a
+/// press finished (the secret saved, dropped or handed on) ends the sheet: its state is wiped,
+/// so nothing of the secret stays here once it is done.
+fn secrets(state: &mut State, msg: faraday_secrets::Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    use faraday_secrets::{Msg as S, Press as P};
+    let takes = match &msg {
+        // An offer or an ask for the hold opens the sheet; a press or an unprotected medium acts on
+        // one that is up.
+        S::Offer(_) | S::AskPlain(_) => true,
+        // An answer to a save already sent finishes it, whether or not the sheet is still up.
+        S::Put(_) | S::Removed(_) | S::Outbox(..) => true,
+        S::Press(_) | S::UnprotectedOn(_) => secrets_open(state),
+    };
+    if !takes {
+        return Effects::none();
+    }
+    // The part leaves the ask for the hold to its owner, who names the medium.
+    let msg = match msg {
+        S::Press(P::Unprotected) => {
+            S::UnprotectedOn(faraday_text::Text::of(crate::sheet::noun(&cx.view)))
+        }
+        other => other,
+    };
+    let fx = faraday_secrets::update(&mut state.secrets, msg, cx).lift(Msg::Secrets, secrets_out);
+    if state.secrets.take_finished().is_some() {
+        <faraday_secrets::State as AtLock>::at_lock(&mut state.secrets);
+    }
+    fx
+}
+
+/// The Secret out sheet tells its owner nothing by an out.
+fn secrets_out(out: faraday_kernel::Never) -> Route<Msg, Out> {
+    match out {}
 }
 
 /// What an area does when it is built; an area that is not built does nothing.

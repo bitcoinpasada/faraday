@@ -183,6 +183,10 @@ fn back(state: &mut DeviceApp, cx: &Ctx<'_>) -> Effects<Msg, Top> {
         {
             Effects::none().then(Msg::Device(faraday_device::Msg::sheet_back()))
         }
+        // Back over the open Secret out sheet is its Cancel: the page stays.
+        None if state.device().secrets_open() => {
+            Effects::none().then(Msg::Device(faraday_device::Msg::secrets_cancel()))
+        }
         None => {
             let left = state.parts().1.nav_mut().back();
             left_settings(left, state)
@@ -194,6 +198,17 @@ fn back(state: &mut DeviceApp, cx: &Ctx<'_>) -> Effects<Msg, Top> {
 /// not, the owner is told (A13), so what its screen held goes and the frame and the owner stay
 /// in step (06 §4.4). The device composite's pages hold nothing a feature's screen needs yet.
 fn left_settings(left: Option<Page>, state: &DeviceApp) -> Effects<Msg, Top> {
+    let fx = left_page(left, state);
+    // A page of the device left: the Secret out sheet it offered goes with it, secret and all.
+    match left {
+        Some(Page::Device(page)) if !matches!(state.frame().nav().shown(), Page::Device(p) if p == page) => {
+            fx.then(Msg::Device(faraday_device::Msg::secrets_left()))
+        }
+        _ => fx,
+    }
+}
+
+fn left_page(left: Option<Page>, state: &DeviceApp) -> Effects<Msg, Top> {
     let shown = state.frame().nav().shown();
     match left {
         Some(Page::Settings(_)) if !matches!(shown, Page::Settings(_)) => {
@@ -391,6 +406,48 @@ mod tests {
             state.frame().nav().shown(),
             Page::Device(faraday_device::Page::Home)
         ));
+    }
+
+    /// A secret offered on New key's page.
+    fn offered(state: &mut DeviceApp, view: &TestView) {
+        let page = faraday_device::Page::Keys(faraday_keys_area::Page::KeyGen);
+        send(state, Msg::Open(Page::Device(page)), view);
+        let secret = faraday_kernel::SecretOut::new(
+            "seed.txt",
+            faraday_port::bytes::Bytes::new(b"abandon abandon about".to_vec()),
+            "a seed",
+            "all of it",
+        );
+        send(
+            state,
+            Msg::Device(faraday_device::Msg::secrets_offer(secret)),
+            view,
+        );
+        assert!(state.device().secrets_open());
+    }
+
+    /// Invariant: Back over the open Secret out sheet closes it and wipes the secret, and the page under it stays; the next Back leaves the page. Leaving the page for another by the app's navigation also closes the sheet and holds nothing of the secret.
+    /// Regression: The product sent the composite nothing when a page was left and Back went past the sheet, so the sheet and the seed in it stayed drawn over the next page until a lock.
+    /// Owner: app
+    #[test]
+    fn back_and_leaving_the_page_close_the_secret_sheet() {
+        let view = TestView::device();
+        let mut state = started(&view);
+        offered(&mut state, &view);
+        let page = state.frame().nav().shown();
+        send(&mut state, Msg::Press(AppPress::Back), &view);
+        assert!(!state.device().secrets_open());
+        assert!(!faraday_kernel::AtLock::holds(state.device()).typed);
+        assert_eq!(state.frame().nav().shown(), page);
+
+        offered(&mut state, &view);
+        send(
+            &mut state,
+            Msg::Open(Page::Device(faraday_device::Page::Home)),
+            &view,
+        );
+        assert!(!state.device().secrets_open());
+        assert!(!faraday_kernel::AtLock::holds(state.device()).typed);
     }
 
     /// Invariant: Leaving New key's page by Back, or for another page, drops the codex32 worksheet with the rolls it held.

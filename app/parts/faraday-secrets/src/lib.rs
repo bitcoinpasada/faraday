@@ -15,16 +15,15 @@
 #[cfg(test)]
 mod forms_tests;
 mod kind;
-mod sheet;
 mod state;
 #[cfg(test)]
 mod tests;
 mod text_check;
 mod update;
 
+pub use faraday_kernel::{Ack, Keep, Plain, SecretFile, SecretOut, Then};
 pub use faraday_scan_part::{TEXT_MAX, classify, read_key, read_keys};
 pub use kind::{Exposure, SecretKind, exposure, may_be_secret};
-pub use sheet::{Ack, Keep, Plain, SecretFile, SecretOut, Then};
 pub use state::{Answer, Finished, Read, State};
 pub use text_check::{MAX_TEXT, TextCheck, check};
 pub use update::{Msg, Press, update};

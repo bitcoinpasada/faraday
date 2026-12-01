@@ -725,3 +725,195 @@ fn a_keep_or_hold_the_caution_does_not_offer_does_nothing() {
     // Nothing waits: no press sends anything.
     assert_eq!(caution_changes(&on(), Remove), 0);
 }
+
+fn secret_sheet_offer() -> faraday_secrets::SecretOut {
+    faraday_secrets::SecretOut::new(
+        "seed.txt",
+        faraday_port::bytes::Bytes::new(b"abandon abandon about".to_vec()),
+        "a seed",
+        "all of it",
+    )
+}
+
+/// The presses the Secret out sheet draws now.
+fn secret_presses(state: &State, cx: &Ctx<'_>) -> Vec<crate::Press> {
+    use faraday_app_test::{hits_of, with_show};
+    with_show(|show| {
+        crate::over(state, &cx.view, show)
+            .into_iter()
+            .flat_map(|(_, over)| {
+                hits_of((1000, 30000), |ui| {
+                    <crate::Over<'_> as faraday_present::Drawn<crate::Press>>::draw(&over, ui);
+                })
+                .into_iter()
+                .map(|hit| hit.press)
+            })
+            .collect()
+    })
+}
+
+fn secrets_press(press: faraday_secrets::Press) -> Msg {
+    Msg::Press(crate::Press::Secrets(press))
+}
+
+/// Invariant: A secret a feature offers opens the Secret out sheet over the page, and Unprotected then the held hold puts the file in the Outbox marked secret under the name it was offered with; the sheet ends once the Outbox has taken it, and nothing of the secret stays in the composite.
+/// Regression: A secret offered to the device was dropped with no sheet, or its Save never reached the Outbox, or the sheet and its secret stayed after the save.
+/// Owner: app
+#[test]
+fn a_secret_offered_opens_the_sheet_and_its_save_goes_to_the_outbox() {
+    use faraday_kernel::AnyChange;
+    use faraday_kernel::session::Change;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Device::start(&mut Carried::empty(), &cx).0;
+    assert!(secret_presses(&state, &cx).is_empty());
+
+    let _ = settle(
+        &mut state,
+        Msg::Secrets(faraday_secrets::Msg::Offer(secret_sheet_offer())),
+        &cx,
+    );
+    assert!(state.secrets().out().is_some());
+    let unprotected = crate::Press::Secrets(faraday_secrets::Press::Unprotected);
+    assert!(secret_presses(&state, &cx).contains(&unprotected));
+
+    // Unprotected asks for the hold, which is what the sheet then draws; nothing is sent yet.
+    let fx = seen(Device::update(
+        &mut state,
+        secrets_press(faraday_secrets::Press::Unprotected),
+        &cx,
+    ));
+    assert!(fx.changes.is_empty());
+    assert!(
+        secret_presses(&state, &cx).contains(&crate::Press::Secrets(faraday_secrets::Press::Hold))
+    );
+
+    let mut fx = seen(Device::update(
+        &mut state,
+        secrets_press(faraday_secrets::Press::Hold),
+        &cx,
+    ));
+    assert_eq!(fx.changes.len(), 1);
+    let (any, reply) = faraday_app_test::changed(fx.changes.remove(0));
+    let AnyChange::Session(Change::PutOutbox(put)) = any else {
+        panic!("a write to the Outbox");
+    };
+    assert_eq!(&*put.name, "seed.txt");
+    assert!(put.secret);
+    // Until the Outbox answers, the secret stays on the sheet.
+    assert!(state.secrets().out().is_some());
+    let (msg, _) = reply(faraday_kernel::Done::Session(
+        faraday_kernel::session::Done::PutOutbox(Ok(faraday_kernel::FileId::minted(1))),
+    ));
+    let _ = settle(&mut state, msg, &cx);
+    assert!(state.secrets().out().is_none() && state.secrets().plain().is_none());
+    assert!(!AtLock::holds(&state).typed);
+    assert!(secret_presses(&state, &cx).is_empty());
+}
+
+/// Invariant: Cancel on the Secret out sheet and a lock each leave nothing of the secret in the device composite: no secret waits, no ask for the hold, and the composite holds no secret on its way.
+/// Regression: The device composite kept the offered secret in its state after the sheet closed or after a lock, where a later screen or the next person could reach it.
+/// Owner: app
+#[test]
+fn a_closed_or_locked_sheet_leaves_no_secret_in_the_composite() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Device::start(&mut Carried::empty(), &cx).0;
+    let offer = |state: &mut State| {
+        let _ = settle(
+            state,
+            Msg::Secrets(faraday_secrets::Msg::Offer(secret_sheet_offer())),
+            &cx,
+        );
+        let _ = settle(
+            state,
+            secrets_press(faraday_secrets::Press::Unprotected),
+            &cx,
+        );
+        assert!(AtLock::holds(&*state).typed);
+        assert!(state.secrets().plain().is_some());
+    };
+    offer(&mut state);
+    let _ = settle(
+        &mut state,
+        secrets_press(faraday_secrets::Press::Cancel),
+        &cx,
+    );
+    assert!(state.secrets().out().is_none() && state.secrets().plain().is_none());
+    assert!(!AtLock::holds(&state).typed);
+    assert!(secret_presses(&state, &cx).is_empty());
+
+    offer(&mut state);
+    AtLock::at_lock(&mut state);
+    assert!(state.secrets().out().is_none() && state.secrets().plain().is_none());
+    assert!(!AtLock::holds(&state).typed);
+    assert!(secret_presses(&state, &cx).is_empty());
+}
+
+/// Invariant: Leaving the page that offered a secret closes the Secret out sheet and leaves nothing of the secret in the device composite.
+/// Regression: The composite's own notice of a left page did not wipe the sheet's state (the app's own path to it is `Msg::SecretsLeft`, tested in the device product).
+/// Owner: app
+#[test]
+fn leaving_the_page_closes_the_secret_sheet() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Device::start(&mut Carried::empty(), &cx).0;
+    let _ = settle(
+        &mut state,
+        Msg::Secrets(faraday_secrets::Msg::Offer(secret_sheet_offer())),
+        &cx,
+    );
+    assert!(state.secrets().out().is_some());
+    let _ = seen(Device::notice(
+        &mut state,
+        &faraday_kernel::Notice::Left,
+        &cx,
+    ));
+    assert!(state.secrets().out().is_none() && state.secrets().plain().is_none());
+    assert!(!AtLock::holds(&state).typed);
+    assert!(secret_presses(&state, &cx).is_empty());
+}
+
+/// Invariant: An ask for the hold with no secret waiting opens the plain sheet, and Cancel closes it.
+/// Regression: The composite dropped an ask for the hold while no sheet was open, so a plan's or a vault save's unprotected ask never came up.
+/// Owner: app
+#[test]
+fn an_ask_for_the_hold_opens_the_sheet_with_no_secret_waiting() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Device::start(&mut Carried::empty(), &cx).0;
+    let _ = settle(
+        &mut state,
+        Msg::Secrets(faraday_secrets::Msg::AskPlain(faraday_secrets::Plain {
+            name: faraday_text::Text::of("plan"),
+            on: faraday_text::Text::of("stick"),
+            keep: faraday_text::Text::of("stick"),
+            then: faraday_secrets::Then::Lock,
+        })),
+        &cx,
+    );
+    assert!(state.secrets().plain().is_some());
+    assert!(!secret_presses(&state, &cx).is_empty());
+}
+
+/// Invariant: A press on the Secret out sheet while none is open does nothing: no answer is set, nothing is sent to the session and no sheet comes up.
+/// Regression: A stale press (the sheet put away as it was pressed) set the part's no-vault answer or sent a save with nothing on the sheet.
+/// Owner: app
+#[test]
+fn a_press_with_no_sheet_open_does_nothing() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Device::start(&mut Carried::empty(), &cx).0;
+    for press in [
+        faraday_secrets::Press::Vault,
+        faraday_secrets::Press::Hold,
+        faraday_secrets::Press::Unprotected,
+        faraday_secrets::Press::Cancel,
+    ] {
+        let fx = seen(Device::update(&mut state, secrets_press(press), &cx));
+        assert!(fx.changes.is_empty() && fx.outs.is_empty() && fx.thens.is_empty());
+        assert!(state.secrets().answer().is_none());
+        assert!(state.secrets().out().is_none() && state.secrets().plain().is_none());
+    }
+    assert!(secret_presses(&state, &cx).is_empty());
+}
