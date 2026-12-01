@@ -15,6 +15,9 @@ mod model;
 mod msg;
 mod outcome;
 mod page;
+pub mod plan;
+#[cfg(test)]
+mod plan_tests;
 mod present;
 mod run;
 mod state;

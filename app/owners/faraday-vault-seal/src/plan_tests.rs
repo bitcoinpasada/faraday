@@ -1,0 +1,207 @@
+//! A plan kept in an open vault, written and read back (`plan.rs`).
+
+use faraday_app_test::test_compute;
+use faraday_bip::policy::WalletPolicy;
+use faraday_crypto::Zeroizing;
+use faraday_keys::job::StretchJob;
+use faraday_keys::vault::{OpenVaults, SEAL_RANDOM_LEN, VaultId};
+use faraday_plan::{Answers, Seed, Shape};
+use faraday_text::{Text, secret::SecretText};
+use faraday_vault::Record;
+use faraday_vault::records::{field, kind};
+
+use crate::plan::{self, NotSaved, PlanSource, Saved};
+
+fn vault(store: &mut OpenVaults) -> VaultId {
+    let file = StretchJob::make(
+        [1; 16],
+        Text::of("t"),
+        faraday_vault::Cost {
+            memory_kib: 64 * 1024,
+            passes: 3,
+            lanes: faraday_vault::file::LANES,
+        },
+        SecretText::of("abc"),
+        Zeroizing::new([9; SEAL_RANDOM_LEN]),
+        None,
+    )
+    .run(test_compute())
+    .into_made()
+    .unwrap_or_default();
+    let stretched = StretchJob::open(file, SecretText::of("abc")).run(test_compute());
+    store
+        .adopt(stretched)
+        .ok()
+        .map(|(id, _)| id)
+        .unwrap_or_else(|| unreachable!())
+}
+
+/// The testkit's 2 of 3 wallet with its keys in the written order, and with the first and last
+/// swapped (a sorted multisig is the same wallet either way).
+fn wallets() -> (WalletPolicy, WalletPolicy) {
+    let c = test_compute();
+    let text = faraday_testkit::savings();
+    let bare = text.split('#').next().unwrap_or_default().to_string();
+    let inner = bare
+        .strip_prefix("wsh(sortedmulti(2,")
+        .and_then(|t| t.strip_suffix("))"))
+        .unwrap_or_default();
+    let keys: Vec<&str> = inner.split(',').collect();
+    assert_eq!(keys.len(), 3);
+    let swapped = format!("wsh(sortedmulti(2,{},{},{}))", keys[2], keys[1], keys[0]);
+    (
+        WalletPolicy::parse_any(c, &bare).expect("a wallet"),
+        WalletPolicy::parse_any(c, &swapped).expect("the same wallet"),
+    )
+}
+
+fn shape(policy: &WalletPolicy) -> Shape {
+    let fps = {
+        let mut v = Vec::new();
+        for f in policy.keys().iter().filter_map(|k| k.fingerprint()) {
+            if !v.contains(&f) {
+                v.push(f);
+            }
+        }
+        v
+    };
+    Shape {
+        m: 2,
+        paths: Vec::new(),
+        keys: fps.len(),
+        seeds: fps
+            .iter()
+            .map(|f| Seed {
+                name: faraday_keys::fp_text(*f),
+                here: true,
+                shares: false,
+                passphrase: false,
+            })
+            .collect(),
+        splits: true,
+        vaults: 0,
+        seed_alone_fails: true,
+        text_files: false,
+        silent: false,
+        said: false,
+    }
+}
+
+fn source<'a>(
+    policy: &'a WalletPolicy,
+    text: &'a str,
+    answers: &'a Answers,
+    names: &'a [String],
+) -> PlanSource<'a> {
+    PlanSource {
+        wallet_text: text,
+        policy,
+        held: Vec::new(),
+        shape: shape(policy),
+        medium: "USB sticks",
+        answers,
+        names,
+        extras: &[],
+        notes: None,
+    }
+}
+
+fn plans(store: &OpenVaults, id: VaultId) -> usize {
+    store.records(id).of(kind::PLAN).count()
+}
+
+/// Invariant: A plan saved into an open vault is one record of the wallet: saving it again as it is writes nothing, and saving it changed replaces it rather than adding a second.
+/// Regression: The old record was left in place when the new one went in, so each save added a plan and the Backups list showed the wallet once per save.
+/// Owner: app
+#[test]
+fn a_saved_plan_replaces_the_one_the_wallet_kept() {
+    let c = test_compute();
+    let mut store = OpenVaults::default();
+    let id = vault(&mut store);
+    let (policy, _) = wallets();
+    let text = policy.to_descriptor_checksummed();
+    let mut answers = Answers::defaults(&shape(&policy));
+    let names = vec![String::from("Home"); answers.places];
+    assert_eq!(
+        plan::save(&mut store, c, id, &source(&policy, &text, &answers, &names)),
+        Ok(Saved::Written)
+    );
+    assert_eq!(plans(&store, id), 1);
+    assert_eq!(
+        plan::save(&mut store, c, id, &source(&policy, &text, &answers, &names)),
+        Ok(Saved::Kept)
+    );
+    answers.split = !answers.split;
+    assert_eq!(
+        plan::save(&mut store, c, id, &source(&policy, &text, &answers, &names)),
+        Ok(Saved::Written)
+    );
+    assert_eq!(plans(&store, id), 1);
+}
+
+/// Invariant: A plan kept for the same keys in another order, whose shares the wallet does not read, is neither written over nor forgotten.
+/// Regression: The save replaced any record of the wallet, so the shares of the other order were lost with the record.
+/// Owner: app
+#[test]
+fn a_plan_for_the_other_key_order_is_not_written_over() {
+    let c = test_compute();
+    let mut store = OpenVaults::default();
+    let id = vault(&mut store);
+    let (policy, other) = wallets();
+    let mut answers = Answers::defaults(&shape(&policy));
+    answers.split = true;
+    let names = vec![String::new(); answers.places];
+    let text = policy.to_descriptor_checksummed();
+    assert_eq!(
+        plan::save(&mut store, c, id, &source(&policy, &text, &answers, &names)),
+        Ok(Saved::Written)
+    );
+    assert!(plan::refused(&store, c, id, &other));
+    assert!(!plan::refused(&store, c, id, &policy));
+    let other_text = other.to_descriptor_checksummed();
+    assert_eq!(
+        plan::save(
+            &mut store,
+            c,
+            id,
+            &source(&other, &other_text, &answers, &names)
+        ),
+        Err(NotSaved::OtherOrder)
+    );
+    assert!(!plan::forget(&mut store, c, id, &other));
+    assert_eq!(plans(&store, id), 1);
+    assert!(plan::forget(&mut store, c, id, &policy));
+    assert_eq!(plans(&store, id), 0);
+}
+
+/// Invariant: A plan record whose wallet or answers do not read (a vault file from a stick) is not the wallet's plan: it is never refused over, replaced or forgotten, and nothing panics.
+/// Regression: A record that did not parse stopped every save of every wallet in the vault.
+/// Owner: app
+#[test]
+fn a_plan_record_that_does_not_read_is_left_alone() {
+    let c = test_compute();
+    let mut store = OpenVaults::default();
+    let id = vault(&mut store);
+    let (policy, _) = wallets();
+    let bad_wallet = Record::new(kind::PLAN).with(field::PLAN_WALLET, b"not a wallet");
+    let bad_answers = Record::new(kind::PLAN)
+        .with(
+            field::PLAN_WALLET,
+            policy.to_descriptor_checksummed().as_bytes(),
+        )
+        .with(field::PLAN_ANSWERS, b"split\nvault x\n\xff");
+    assert!(store.insert(id, bad_wallet).is_some());
+    assert!(store.insert(id, bad_answers).is_some());
+    let answers = Answers::defaults(&shape(&policy));
+    let names = vec![String::new(); answers.places];
+    assert!(!plan::refused(&store, c, id, &policy));
+    let shape = shape(&policy);
+    assert!(plan::extras_of(&store, c, id, &policy, &shape, &answers).is_empty());
+    let text = policy.to_descriptor_checksummed();
+    assert_eq!(
+        plan::save(&mut store, c, id, &source(&policy, &text, &answers, &names)),
+        Ok(Saved::Written)
+    );
+    // The record that is not a wallet's stays; the unreadable one of this wallet is replaced.
+    assert_eq!(plans(&store, id), 2);
+}

@@ -60,6 +60,7 @@ impl Worded for Refusal {
             Refusal::FilesAfterLock => Line::Fixed(EN.backup_flow_files_after_lock),
             Refusal::Practice => Line::Fixed(EN.practice_refused),
             Refusal::SetNeedsInput => Line::Fixed(EN.c32_set_not_built),
+            Refusal::OtherKeyOrder => Line::Fixed(EN.plan_store_other_key_order),
         }
     }
 }

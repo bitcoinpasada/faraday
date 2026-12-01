@@ -49,6 +49,9 @@ pub enum Refusal {
     Practice,
     /// Add a share, Replace and Rotate the set: nothing types the strings in or sends the draw yet.
     SetNeedsInput,
+    /// A vault keeps the wallet's plan for the other key order, which the wallet does not read: a
+    /// Make would be lost with the plan, so none is made.
+    OtherKeyOrder,
 }
 
 /// The value an answered step shows in Your choices.
@@ -363,7 +366,7 @@ impl StepFlow for BackUp {
             // gives come with the press (`note`), after what a press lets go.
             Own::Board(_) | Own::PastLock(_) => None,
             Own::SetAdd | Own::SetReplace(_) | Own::SetRotate | Own::SetMake => {
-                BackUp::c32_refusal(m, view)
+                BackUp::c32_refusal(m, view, self.other_order())
             }
             // An answer (the split's result) is never refused (03 section 2.2): `parts_made`
             // drops one that no longer applies and says so.

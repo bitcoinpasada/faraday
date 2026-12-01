@@ -69,8 +69,9 @@ fn gated<'s>(
     style: Style,
     press: Press,
     view: &View<'_>,
+    other_order: bool,
 ) -> ButtonModel<'s, Press2> {
-    let offered = match BackUp::c32_refusal(&Own::from(press.clone()), view) {
+    let offered = match BackUp::c32_refusal(&Own::from(press.clone()), view, other_order) {
         None => Offered::Yes(FlowPress::Own(press)),
         Some(r) => Offered::Refused(FlowPress::Own(press), refused(&r)),
     };
@@ -176,7 +177,13 @@ impl BackUp {
                 if held >= form.need() {
                     blocks.push(Block::Buttons(vec![ButtonModel {
                         label: Shown::made(Text::fill(EN.c32_make_share, &[index.as_str()])),
-                        ..gated(EN.c32_make_share, Style::Filled, Press::SetMake, view)
+                        ..gated(
+                            EN.c32_make_share,
+                            Style::Filled,
+                            Press::SetMake,
+                            view,
+                            self.other_order(),
+                        )
                     }]));
                 }
             }
@@ -292,6 +299,7 @@ impl BackUp {
                     Style::Filled,
                     Press::SetMake,
                     view,
+                    self.other_order(),
                 )]));
             }
         }
@@ -356,8 +364,20 @@ impl BackUp {
                 // more).
                 if form.k >= 2 {
                     blocks.push(Block::Buttons(vec![
-                        gated(EN.c32_add_a_share, Style::Outlined, Press::SetAdd, view),
-                        gated(EN.c32_rotate, Style::Outlined, Press::SetRotate, view),
+                        gated(
+                            EN.c32_add_a_share,
+                            Style::Outlined,
+                            Press::SetAdd,
+                            view,
+                            self.other_order(),
+                        ),
+                        gated(
+                            EN.c32_rotate,
+                            Style::Outlined,
+                            Press::SetRotate,
+                            view,
+                            self.other_order(),
+                        ),
                     ]));
                 }
                 match st.and_then(|s| s.rebuilds()) {
@@ -475,7 +495,13 @@ impl BackUp {
                             EN.c32_replace,
                             &[Text::from_char_uppercase(index_char(j)).as_str()],
                         )),
-                        ..gated(EN.c32_replace, Style::Outlined, Press::SetReplace(j), view)
+                        ..gated(
+                            EN.c32_replace,
+                            Style::Outlined,
+                            Press::SetReplace(j),
+                            view,
+                            self.other_order(),
+                        )
                     }]));
                 }
             }

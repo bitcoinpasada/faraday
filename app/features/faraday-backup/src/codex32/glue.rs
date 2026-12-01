@@ -78,10 +78,11 @@ impl BackUp {
     /// a walk whose input nothing sends yet (the typed strings, the draw), so they are refused
     /// until something does, and no walk to destroying a paper string can start; a Make makes a
     /// secret, which Practice does not (`docs/spec/03-application.md`, Rule A32).
-    pub(crate) fn c32_refusal(press: &Own, view: &View<'_>) -> Option<Refusal> {
+    pub(crate) fn c32_refusal(press: &Own, view: &View<'_>, other_order: bool) -> Option<Refusal> {
         match press {
             Own::SetAdd | Own::SetReplace(_) | Own::SetRotate => Some(Refusal::SetNeedsInput),
             Own::SetMake if view.mode.practice => Some(Refusal::Practice),
+            Own::SetMake if other_order => Some(Refusal::OtherKeyOrder),
             _ => None,
         }
     }

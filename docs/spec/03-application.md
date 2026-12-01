@@ -628,13 +628,28 @@ composite is the one place the hand-over is written, and its test is one routing
   the three starts and of Make (`main`'s `c32_lock_refusal` reads the rule live and key-wide: the
   backup's locked flow, or any made, not done flow of any wallet holding the seed; the board's
   `PastLock` flag is this backup's alone, and the code reads it but it is no claim of that rule);
-  the refusal of a Make while the saved plan is kept for the other key order (the plan records
-  of the open vaults are not read here yet); the "how many strings are there" stepper of a set
+  the "how many strings are there" stepper of a set
   with unknown strings (`main`'s `c32_exist`, with its past-lock refusal and the note of more
   unknown strings); the session's record of a set or a share made (its facts, the strings kept
   and the saved plan), the dating of strings in the Backups record, and the composite's carrying
   of the reveal's answer and of the scan's text to the item (the composite has no message for
   either yet).
+- **Built:** the plan kept in an open vault, read and written (`faraday-plan` `kept`, `faraday-vault-seal`
+  `plan`, `faraday-backup` `plan`): a plan record's wallet and answers are read as untrusted text (a
+  record that does not read is not the wallet's plan), the seed numbers of a plan kept for the same
+  keys in another order are renumbered (`seed_map`, `answers_in_order`, `reads_for`, `note_in_order`),
+  and the owner builds the record from the answers and the map, writes it over the wallet's old
+  record only where the new one fits, forgets a wallet's records, and leaves a record kept for the other
+  key order alone (`plan_refused`). Back up reads the open vaults at Begin: the last saved plan that
+  reads for the wallet is its starting answers, and a Make is drawn refused, and refused, while a
+  vault keeps the plan for the other key order.
+- **Open:** the plan store's routing: nothing calls the owner's `plan::save` and `plan::forget` yet
+  (Back up has no message that asks to save, the vault composite no change that carries it, and the
+  Backups record's seals line is not written); the chart's `Out::Notes` is still dropped by
+  `faraday-wallets-area`; `main`'s `plan_save_vaults` (which open vaults a plan is saved into) is not
+  ported, so the other-order refusal looks at every open vault; Begin keeps no Krux-code drop
+  (`kef_dropped` needs which seeds cannot have a code); the Begin read and the Make refusal have no test
+  (the test view has no open vault), and a parse of each plan record is paid at Begin.
 - **Open:** the lock's limits on the board (paper and files stay as made, only the last place and a
   stick of a vault alone go) are in the board's model but in force nowhere: nothing sends
   `Own::PastLock`, and the flow that writes the backup (its lock) must send `PastLock(true)` and

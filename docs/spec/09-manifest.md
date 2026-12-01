@@ -612,7 +612,7 @@ In `app/owners/`, `owner = true`. Their crates may call `Job::heavy` and `Job::s
 | `faraday-vault-list` | feature | the list and Create a vault | keys, vault, bip, codec, pass-field, text, crypto | `vault-list-create.md` |
 | `faraday-vault-unlock` | feature | Unlock (`Job::heavy`) | keys, vault, pass-field, text, crypto | `vault-unlock.md` |
 | `faraday-vault-contents` | feature | inside a vault, KeePass export | keys, vault, bip, codec, crypto, psbt, pass-field, secrets, text, intake | `vault-contents.md` |
-| `faraday-vault-seal` | feature | the seal at a lock (`Job::seal`) | keys, vault, crypto, plan, text | `vault-seal.md` |
+| `faraday-vault-seal` | feature | the seal at a lock (`Job::seal`) | bip, keys, vault, crypto, plan, text | `vault-seal.md` |
 | `faraday-totp` | feature | one-time codes | keys, vault, text | `totp-codes.md` |
 | `faraday-gpg` | feature | GPG keys, paperkey restore | keys, pgp, vault | `gpg-keys.md` |
 

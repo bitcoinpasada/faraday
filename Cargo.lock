@@ -2431,6 +2431,7 @@ name = "faraday-vault-seal"
 version = "0.0.0"
 dependencies = [
  "faraday-app-test",
+ "faraday-bip",
  "faraday-crypto",
  "faraday-kernel",
  "faraday-keys",
@@ -2440,6 +2441,7 @@ dependencies = [
  "faraday-present",
  "faraday-strings",
  "faraday-templates",
+ "faraday-testkit",
  "faraday-text",
  "faraday-vault",
 ]

@@ -13,6 +13,7 @@ mod checklist;
 mod codex32;
 mod model;
 mod msg;
+mod plan;
 mod present;
 mod shape;
 mod state;

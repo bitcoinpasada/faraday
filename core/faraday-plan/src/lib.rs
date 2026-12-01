@@ -15,6 +15,7 @@ pub mod age;
 pub mod codex32;
 mod copies;
 mod groups;
+pub mod kept;
 pub mod question;
 pub mod sets;
 mod setup_sticks;

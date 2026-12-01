@@ -6,6 +6,11 @@ use super::*;
 impl OpenVaults {
     // ---- reading ----
 
+    /// A lookup. Each open vault, in the order they were opened.
+    pub fn ids(&self) -> impl Iterator<Item = VaultId> + '_ {
+        self.slots.iter().map(|s| s.id)
+    }
+
     /// A lookup. Open vault `id`'s records, for reading. Empty for an id
     /// this store has not made or has closed.
     pub fn records(&self, id: VaultId) -> Records<'_> {

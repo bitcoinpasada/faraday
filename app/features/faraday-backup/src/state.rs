@@ -122,6 +122,10 @@ pub struct BackUp {
     /// What the board holds between presses: the chip held, the menu, the empty sticks.
     #[lock(session)]
     board: Lost<BoardState>,
+    /// A vault keeps the wallet's plan for the other key order, which the wallet does not read:
+    /// read at Begin, and a Make is refused while it is so.
+    #[lock(session)]
+    other_order: Lost<bool>,
     /// The wallet's flow is past its lock: paper and files stay as made. Set by the flow that
     /// writes the backup (`Own::PastLock`); a backup begun here is not.
     #[lock(session)]
@@ -186,6 +190,7 @@ impl BackUp {
             rows: Lost::new(Vec::new),
             open: Lost::new(|| None),
             board: Lost::new(BoardState::default),
+            other_order: Lost::new(|| false),
             past_lock: Lost::new(|| false),
             edits: Lost::new(Vec::new),
             added: Lost::new(|| None),
@@ -203,6 +208,11 @@ impl BackUp {
             Some(From::Vault) => Out::Finished(From::Vault),
             None => Out::Leave(faraday_kernel::Ending::Finished),
         }
+    }
+
+    /// A vault keeps the wallet's plan for the other key order, which it does not read.
+    pub(crate) fn other_order(&self) -> bool {
+        *self.other_order
     }
 
     pub(crate) fn wallet(&self) -> Option<WalletId> {
@@ -360,13 +370,30 @@ impl BackUp {
             *self = BackUp::new();
             return false;
         }
-        let mut answers = Answers::defaults(&self.shape);
-        // A key with a codex32 set places that set: one string per place (`docs/CODEX32.md`
-        // §9.5).
-        let c32 = self.c32_sets(&cx.view);
-        if c32.iter().any(Option::is_some) {
-            answers = faraday_plan::codex32::standard_over(cx.compute, &self.shape, &c32, answers);
-        }
+        // The last plan a vault saved for the wallet, else the defaults.
+        let saved = (*self.wallet)
+            .and_then(|id| cx.view.session.wallet(id))
+            .map(|w| crate::plan::kept(cx.compute, &cx.view, &w.policy, &self.shape));
+        self.other_order
+            .set(saved.as_ref().is_some_and(|k| k.other_order));
+        let mut answers = match saved.and_then(|k| k.answers) {
+            Some(a) => a,
+            None => {
+                let mut answers = Answers::defaults(&self.shape);
+                // A key with a codex32 set places that set: one string per place
+                // (`docs/CODEX32.md` §9.5).
+                let c32 = self.c32_sets(&cx.view);
+                if c32.iter().any(Option::is_some) {
+                    answers = faraday_plan::codex32::standard_over(
+                        cx.compute,
+                        &self.shape,
+                        &c32,
+                        answers,
+                    );
+                }
+                answers
+            }
+        };
         let (xor, slip39) = self.set_facts(&cx.view);
         sets::sync_placed(&mut answers, &self.shape, &xor, &slip39);
         self.answers.set(answers);
