@@ -216,16 +216,41 @@ impl Read {
             return Landing::Bytes;
         };
         let is_code = faraday_codec::kef::recognize(&bytes).is_some();
-        let secret = faraday_intake::secret_text(c, text.trim()).is_some()
-            || faraday_intake::seed_in_code(c, &bytes).is_some();
-        let public = !is_code
-            && faraday_codec::classify::classify(&bytes)
-                != faraday_codec::classify::PayloadKind::Unknown;
-        if (is_code && !secret) || secret || public {
+        let secret = is_secret(c, &bytes, text);
+        if is_code || secret || (!is_code && names_something(c, &bytes)) {
             return Landing::Scanner;
         }
         self.shown = Some(SecretText::of(text));
         self.stage = Stage::Note;
         Landing::Note
+    }
+}
+
+/// Costs what `faraday_secrets::check` costs. Whether text that came out of a code is a secret
+/// the scanner takes (`main`'s `scan_read::secret_kind`, `seeds/kef.rs:672-677`): the shared
+/// text check, whose first step is that classifier. 16 or 32 bytes of note text are a note here,
+/// though a scanned code of those bytes is a CompactSeedQR. What the check cannot judge (over
+/// its text limit, part of a code) goes to the scanner, never shown as a note.
+fn is_secret(c: &faraday_crypto::work::Compute, bytes: &[u8], text: &str) -> bool {
+    use faraday_secrets::{SecretKind, TextCheck};
+    match faraday_secrets::check(c, text) {
+        TextCheck::Fine | TextCheck::SeedHex => false,
+        TextCheck::Secret(SecretKind::CompactSeedQr) => !is_note_text(bytes),
+        TextCheck::TooLong | TextCheck::Partial | TextCheck::Secret(_) | TextCheck::Inside(_) => {
+            true
+        }
+    }
+}
+
+/// Costs what `faraday_secrets::classify` costs. Whether a plain text that is no code names
+/// something the scanner reads: a file kind Files files it as, else a payload the codec names
+/// (`main`'s `public_kind`, `seeds/kef.rs:678-690`).
+fn names_something(c: &faraday_crypto::work::Compute, bytes: &[u8]) -> bool {
+    use faraday_kernel::session::FileKind;
+    match faraday_secrets::classify(c, "", bytes) {
+        FileKind::Text | FileKind::KeyLine | FileKind::Other => {
+            faraday_codec::classify::classify(bytes) != faraday_codec::classify::PayloadKind::Unknown
+        }
+        _ => true,
     }
 }
