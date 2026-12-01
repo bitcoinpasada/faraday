@@ -12,7 +12,7 @@ pub struct QrShow {
     /// What the code holds, as the title.
     pub title: Text,
     pub source: Source,
-    /// Whoever scans it can use it: a secret's view is UR alone and is closed by a hide.
+    /// Whoever scans it can use it: a secret's view offers no format and is closed by a hide.
     pub secret: bool,
     /// A caution under the title, never in a picture.
     pub caution: Option<Text>,

@@ -8,8 +8,8 @@ use faraday_port::bytes::Bytes;
 use faraday_qr::bbqr::{self, Error as Bbqr};
 use faraday_qr::{Refusal, specter};
 
-use crate::{asked, 
-    Around, Fed, Kind, Msg, Note, Pasted, Press, State, VaultWay, Way, Which, Whole, Why,
+use crate::{
+    Around, Fed, Kind, Msg, Note, Pasted, Press, State, VaultWay, Way, Which, Whole, Why, asked,
     secret_kind, update,
 };
 
@@ -517,7 +517,8 @@ fn a_file_or_address_scan_takes_no_secret_of_any_kind() {
     let words_beside = format!("# my seed\n{WORDS}");
     let sig = format!("H{}=", "A".repeat(86));
     // A signed message (address, signature, message) whose body is a share.
-    let share_inside = format!("bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq\n{sig}\n{CODEX32_SHARE}");
+    let share_inside =
+        format!("bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq\n{sig}\n{CODEX32_SHARE}");
     for ask in [ScanFor::File, ScanFor::Address] {
         for text in [
             CODEX32_SECRET,
@@ -540,10 +541,7 @@ fn a_file_or_address_scan_takes_no_secret_of_any_kind() {
             }
         }
         let mut s = State::new();
-        assert_eq!(
-            refused(feed(&mut s, ask, HEX_LINE)),
-            Why::Secret(Kind::Wif)
-        );
+        assert_eq!(refused(feed(&mut s, ask, HEX_LINE)), Why::Secret(Kind::Wif));
     }
 }
 

@@ -243,9 +243,12 @@ fn code_read(state: &mut State, ask: ScanFor, input: Input, cx: &Ctx<'_>) -> Eff
             // Sign a message signs the code's own bytes, not the text filed for it.
             let own = (ask == ScanFor::Message)
                 .then(|| Bytes::new(state.part.scanned_own(whole.bytes())));
-            let text = core::str::from_utf8(own.as_ref().map_or(whole.bytes(), |b| b.expose().as_slice()))
-                .ok()
-                .map(SecretText::of);
+            let text = core::str::from_utf8(
+                own.as_ref()
+                    .map_or(whole.bytes(), |b| b.expose().as_slice()),
+            )
+            .ok()
+            .map(SecretText::of);
             match text {
                 Some(text) if asked(ask, whole.kind()) => {
                     state.end();
