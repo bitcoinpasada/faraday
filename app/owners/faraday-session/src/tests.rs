@@ -2878,7 +2878,7 @@ mod signing {
         }
     }
 
-    /// Invariant: SignMessage refuses before it signs, with the reason: no wallet, a wallet of several keys, a wallet's key with no master fingerprint, a key held for its backup or not loaded, an index no normal child has, and a format the address cannot carry; a key held when the job ends is refused as held.
+    /// Invariant: SignMessage refuses before it signs, with the reason: no wallet, a wallet of several keys, a wallet's key with no master fingerprint, a key held for its backup or not loaded, an address the key does not give at its path (before a format the address cannot carry is), an index no normal child has, and a format the address cannot carry; a key held when the job ends is refused as held.
     /// Regression: A held key signs (at the press or while the job ran), a wallet of several keys signs, or a refusal answers another reason.
     /// Owner: app
     #[test]
@@ -3034,6 +3034,17 @@ mod signing {
             .err(),
             Some(MessageRefusal::Format(_))
         ));
+        // A wrong address is refused as such before the format is: the key does not sign first.
+        same!(
+            here(
+                &mut state,
+                101,
+                key_at(fp, "m/44'/1'/0'/0/0", ScriptType::Legacy, "bcrt1qnotthis"),
+                Format::Bip322
+            )
+            .err(),
+            Some(MessageRefusal::NotThisAddress(fp))
+        );
         // A key held for its backup, at the press and when the job ends.
         let good = key_at(fp, "m/84'/1'/0'/0/0", ScriptType::NativeSegwit, "x");
         let mut fx = give(
