@@ -902,10 +902,11 @@ mod tests {
         let view = TestView::device()
             .with_key(seeds[0])
             .with_vault_holding("Home", &[], &[0]);
-        let (body, _) = read(&view, None);
+        let sheet = State::new(Some(Which::Power));
+        let (body, _) = read_state(&view, &sheet);
         assert!(!body.iter().any(|l| l.starts_with("hold:")));
         let view = view.with_unsealed_vaults(&["Home"]);
-        let (body, _) = read(&view, None);
+        let (body, _) = read_state(&view, &sheet);
         assert!(body.contains(&"hold:Hold to power off".to_owned()));
         assert!(body.contains(&"lost:Home \u{b7} Changes not sealed".to_owned()));
     }
