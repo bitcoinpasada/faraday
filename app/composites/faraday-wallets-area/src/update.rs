@@ -377,12 +377,19 @@ fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Eff
             )
             .lift(Msg::Backup, backup_out)
         }),
+        Asker::Addresses => when(built::ADDRESSES, || {
+            route::<faraday_addresses::Addresses>(
+                &mut state.addresses,
+                faraday_addresses::Msg::Scanned(text),
+                cx,
+            )
+            .lift(Msg::Addresses, addresses_out)
+        }),
         Asker::Wallets
         | Asker::Create
         | Asker::Restore
         | Asker::Seeds
         | Asker::CoreImport
-        | Asker::Addresses
         | Asker::Silent
         | Asker::BackupFlow
         | Asker::SpendBackup => Effects::none(),

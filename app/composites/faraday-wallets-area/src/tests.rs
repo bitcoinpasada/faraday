@@ -999,3 +999,46 @@ fn a_lock_empties_the_core_wallet_import_in_the_wallets_area() {
     assert!(!state.holds().any());
     assert!(!state.core_import.inner().file_chosen());
 }
+
+/// What Check an address draws in the field and under it, for `state`.
+fn check_field(view: &TestView, state: &crate::State) -> (String, bool) {
+    view.showing(
+        |v, s| match crate::present::body(state, crate::Page::CheckAddress, v, s) {
+            crate::Body::CheckAddress(m) => (m.typed.to_owned(), m.error.is_some()),
+            _ => panic!("Check an address is the page"),
+        },
+    )
+}
+
+/// Invariant: A message for Check an address reaches it, and a scan it asked for opens it on the scanned text, checked at once.
+/// Regression: The area left Check an address marked as not built, so a pasted address was dropped and a scan's answer went to no one.
+/// Owner: app
+#[test]
+fn a_message_and_a_scan_reach_check_an_address() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    let paste = |text: &str| Msg::Addresses(faraday_addresses::Msg::Pasted(SecretText::of(text)));
+    let _ = Wallets::update(&mut state, paste("hello"), &cx);
+    assert_eq!(check_field(&view, &state), ("hello".to_owned(), true));
+    let ask = Msg::Asked(Ask::Scan(Asker::Addresses, faraday_kernel::ScanFor::Address));
+    let _ = Wallets::update(&mut state, ask, &cx);
+    let _ = Wallets::update(&mut state, Msg::Scanned(SecretText::of("scanned")), &cx);
+    assert_eq!(check_field(&view, &state), ("scanned".to_owned(), true));
+}
+
+/// Invariant: A lock empties the field of Check an address the area holds, so a mistyped secret is not drawn or held after it.
+/// Regression: The area's lock did not reach Check an address, so the text typed stayed in its field.
+/// Owner: app
+#[test]
+fn a_lock_wipes_check_an_addresss_field() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    let paste = Msg::Addresses(faraday_addresses::Msg::Pasted(SecretText::of("hello")));
+    let _ = Wallets::update(&mut state, paste, &cx);
+    assert!(state.holds().typed);
+    state.at_lock();
+    assert!(!state.holds().typed);
+    assert_eq!(check_field(&view, &state).0, "");
+}
