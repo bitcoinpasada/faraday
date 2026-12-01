@@ -485,3 +485,73 @@ fn the_contents_card_draws_the_text_field() {
         ]
     );
 }
+
+const SEED: &str =
+    "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+const SEEDQR: &str = "000000000000000000000000000000000000000000000003";
+const XPRV: &str = "xprv9s21ZrQH143K3QTDL4LXw2F7HEK3wJUD2nW2nRk4stbPy6cq3jPPqjiChkVvvNKmPGJxWUtg6LnF5kejMRNNU3TGtRBeJgk33yuGBxrMPHi";
+const WIF: &str = "KwDiBf89QgGbjEhKnhXJuH7LrciVrZi3qYjgd9M7rFU73sVHnoWn";
+const NSEC: &str = "nsec1vl029mgpspedva04g90vltkh6fvh240zqtv9k0t9af8935ke9laqsnlfe5";
+const CODEX32_SECRET: &str = "ms10testsxxxxxxxxxxxxxxxxxxxxxxxxxx4nzvca9cmczlw";
+const CODEX32_SHARE: &str = "ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm";
+const SLIP39: &str = "shadow pistol academic always adequate wildlife fancy gross oasis cylinder mustang wrist rescue view short owner flip making coding armed";
+const OTPAUTH: &str = "otpauth://totp/Mail:me?secret=JBSWY3DPEHPK3PXP&issuer=Mail";
+const UR_SEED: &str = "ur:crypto-seed/oeadgdhkwzdtfthptokigtvwnnjsqzcxknsktdsfecsbbk";
+/// LND's published cipher seed (`tools/vectors/aezeed`), 24 words whose BIP-39 checksum fails.
+const AEZEED: &str = "ability liquid travel stem barely drastic pact cupboard apple thrive morning oak feature tissue couch old math inform success suggest drink motion know royal";
+const PAPERKEY: &str = include_str!("../../../../tools/vectors/paperkey/faraday-key.txt");
+
+fn landed(plain: &[u8]) -> Option<Landing> {
+    let mut r = read(10_000);
+    let Go::Open(t) = r.open(&SecretText::new()) else {
+        panic!("open asks")
+    };
+    r.opened(t, Ok(Bytes::new(plain.to_vec())), test_compute())
+        .and_then(|(_, landed)| landed)
+}
+
+/// Invariant: Every secret form `main`'s scanner named (a seed's words, SeedQR digits, a words list's bad checksum, an aezeed, a codex32 secret and share, a SLIP-39 share, a WIF, an extended private key with and without its origin, a Nostr key, a UR seed, a TOTP setup code, vault entries, a paperkey) that a code opens to goes to the scanner and is never shown as a note.
+/// Regression: The read judges a secret by the seed and key readers alone, so a paperkey, a Nostr key, a share, a TOTP code or vault entries opened from a code are shown on the screen as a note.
+/// Owner: app
+#[test]
+fn what_main_read_as_a_secret_goes_to_the_scanner_not_the_screen() {
+    let bad_checksum = ["abandon"; 12].join(" ");
+    let origin = format!("[00000000/84'/0'/0']{XPRV}");
+    let entries = "title: Mail\nusername: me\npassword: hunter2";
+    let forms: [(&str, &str); 16] = [
+        ("words", SEED),
+        ("SeedQR digits", SEEDQR),
+        ("words, bad checksum", &bad_checksum),
+        ("aezeed", AEZEED),
+        ("codex32 secret", CODEX32_SECRET),
+        ("codex32 share", CODEX32_SHARE),
+        ("SLIP-39 share", SLIP39),
+        ("WIF", WIF),
+        ("xprv", XPRV),
+        ("xprv with origin", &origin),
+        ("Nostr key", NSEC),
+        ("UR seed", UR_SEED),
+        ("TOTP setup code", OTPAUTH),
+        ("vault entries", entries),
+        ("paperkey", PAPERKEY),
+        ("text around a WIF", &format!("my key\n{WIF}")),
+    ];
+    for (kind, text) in forms {
+        assert_eq!(
+            landed(text.as_bytes()),
+            Some(Landing::Scanner),
+            "{kind} is not read as a secret"
+        );
+    }
+}
+
+/// Invariant: Text that names nothing and holds no secret is shown as a note, and a code opened to text of 16 bytes is still a note.
+/// Regression: Everything an open gives goes to the scanner, so a person's own note is never shown.
+/// Owner: app
+#[test]
+fn a_plain_note_is_shown_and_a_public_file_goes_to_the_scanner() {
+    assert_eq!(landed(b"buy milk on friday"), Some(Landing::Note));
+    assert_eq!(landed(b"sixteen bytes ok"), Some(Landing::Note));
+    let address = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq";
+    assert_eq!(landed(address.as_bytes()), Some(Landing::Scanner));
+}
