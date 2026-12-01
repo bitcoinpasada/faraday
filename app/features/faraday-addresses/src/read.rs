@@ -29,36 +29,24 @@ pub enum Secret {
     Share,
 }
 
-/// Costs what `secret_text` costs (a mnemonic's checksum, a WIF's checksum) and a codex32 and
-/// SLIP-39 parse. Why pasted text is refused for holding a secret.
+/// Costs what `faraday_secrets::check` costs. Why pasted text is refused for holding a secret:
+/// the shared text check's (`faraday-secrets`), one check for every field that refuses a
+/// secret. A text too long for the check is not a secret here: the field takes at most
+/// [`crate::FIELD_MAX`] characters and a file is read for addresses whole.
 pub fn pasted_secret(c: &Compute, text: &str) -> Option<Secret> {
-    let t = text.trim();
-    let words: Vec<&str> = t.split_whitespace().collect();
-    if matches!(words.len(), 12 | 15 | 18 | 21 | 24)
-        && faraday_bip::bip39::Language::ALL
-            .iter()
-            .any(|l| words.iter().all(|w| l.find_in(w).is_some()))
-    {
-        return Some(Secret::Words);
-    }
-    match faraday_intake::secret_text(c, t) {
-        Some(faraday_intake::TextSecret::Words) => return Some(Secret::Words),
-        Some(_) => return Some(Secret::PrivateKey),
-        None => {}
-    }
-    if faraday_keys::identity::is_wif(t) {
-        return Some(Secret::PrivateKey);
-    }
-    if matches!(t.len(), 48 | 96) && t.bytes().all(|b| b.is_ascii_digit()) {
-        return Some(Secret::SeedQr);
-    }
-    let lower = faraday_text::Text::lowercase(t);
-    if faraday_bip::codex32::Codex32::parse(&lower).is_ok()
-        || faraday_bip::slip39::Share::parse(&lower).is_ok()
-    {
-        return Some(Secret::Share);
-    }
-    None
+    use faraday_secrets::{SecretKind as K, TextCheck};
+    let kind = match faraday_secrets::check(c, text) {
+        TextCheck::Fine | TextCheck::TooLong => return None,
+        TextCheck::Secret(k) | TextCheck::Inside(k) => k,
+        TextCheck::Partial => return Some(Secret::Share),
+        TextCheck::SeedHex => return Some(Secret::Words),
+    };
+    Some(match kind {
+        K::SeedWords => Secret::Words,
+        K::SeedQr | K::CompactSeedQr => Secret::SeedQr,
+        K::Codex32Secret | K::Codex32Share | K::Slip39Share => Secret::Share,
+        _ => Secret::PrivateKey,
+    })
 }
 
 /// `None` when `text` is not an address; the refusal; or the address, from a `bitcoin:` link as

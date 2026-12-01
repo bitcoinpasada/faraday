@@ -1,15 +1,23 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_present::Present;
 
-use crate::{Addresses, Model, Refusal, State};
+use crate::{Addresses, Model, Refusal, Said, State};
 
 impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Line {
-        todo!()
+        match *self {}
     }
 }
 
 impl Refused for Refusal {}
+
+impl Worded for Said {
+    fn words(&self, show: &Show<'_>) -> Line {
+        match self {
+            Said::FileGone => Line::Fixed(show.strings().decode_file_gone),
+        }
+    }
+}
 
 impl Present for Addresses {
     type Model<'s> = Model<'s>;

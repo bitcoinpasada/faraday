@@ -467,15 +467,16 @@ dependencies = [
  "faraday-bip",
  "faraday-codec",
  "faraday-crypto",
- "faraday-intake",
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",
  "faraday-port",
  "faraday-present",
+ "faraday-secrets",
  "faraday-strings",
  "faraday-templates",
  "faraday-text",
+ "faraday-text-field",
 ]
 
 [[package]]
