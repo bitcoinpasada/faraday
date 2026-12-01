@@ -9,6 +9,6 @@ pub enum Body<'s> {
 /// The sheets over a page.
 pub enum Over<'s> {
     Device(faraday_device::Over<'s>),
-    Strip(faraday_strip::Model<'s>),
+    Strip(Box<faraday_strip::Model<'s>>),
     Frame(faraday_device::frame::FrameSheetModel<'s>),
 }

@@ -328,7 +328,7 @@ pub fn over<'s>(app: &'s OnlineApp, view: &View<'s>, show: &Show<'s>) -> Vec<(An
     );
     over.push((
         faraday_strip::ANCHORS[0],
-        Over::Strip(Strip::present(app.strip(), view, show)),
+        Over::Strip(Box::new(Strip::present(app.strip(), view, show))),
     ));
     over
 }
