@@ -300,6 +300,17 @@ impl Keys {
         })
     }
 
+    /// A store holding, for a job that compares public keys with a seed's, only the check `taken`
+    /// holds, as its check: what [`Keys::compare_view`] gives for the check held, worked out from
+    /// the taken one. Its master is behind the same `Arc`, never a copy; its words are copied for
+    /// the job's time, wiped as the copy drops, and no passphrase or seed comes with it. Nothing
+    /// leaves the crate; `taken` stays whole where it was.
+    pub fn compare_view_taken(taken: &TakenCheck, network: faraday_bip::keys::Network) -> Keys {
+        let mut view = Keys::on(network);
+        view.check = Some(taken.held.job_copy());
+        view
+    }
+
     /// The key the check holds is erased: the check is done or left.
     pub fn check_forget(&mut self) {
         self.check = None;

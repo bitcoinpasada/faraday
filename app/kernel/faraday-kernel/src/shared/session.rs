@@ -445,6 +445,28 @@ pub enum CompareSeed {
     /// The same for a key made of a master seed with no words (a SLIP-39 or codex32 backup, a
     /// scanned seed): the bytes moved in and wiped as the job ends.
     Seed(Bytes),
+    /// The key a check holds, taken out of the flow's store whole: the job works the compare out
+    /// of it inside `faraday-keys` and the answer gives it back ([`Comparison::check`]). A
+    /// moving session, a fault, a stop, a newer compare or a lock drops it, wiped.
+    Check(faraday_keys::TakenCheck),
+}
+
+/// What a `Compare` answers: what it found, and the check a [`CompareSeed::Check`] moved in, whole,
+/// for the flow to hold again (`None` for another seed, and where the answer was refused before
+/// any job).
+pub struct Comparison {
+    pub result: Result<Compared, Refusal>,
+    pub check: Option<faraday_keys::TakenCheck>,
+}
+
+impl Comparison {
+    /// An answer that holds no check.
+    pub fn of(result: Result<Compared, Refusal>) -> Comparison {
+        Comparison {
+            result,
+            check: None,
+        }
+    }
 }
 
 /// What a key, an address or a wallet the person gives is held against: the seed and the account
@@ -843,7 +865,7 @@ pub enum Done {
     RenameWallet(Result<(), Refusal>),
     MarkChecked(Result<(), Refusal>),
     CheckPassphrase(bool),
-    Compare(Result<Compared, Refusal>),
+    Compare(Comparison),
     WithPassphrase(Result<PassphrasedKey, Refusal>),
     OpenKef(Result<KefOpened, OpenFailure>),
     SealKef(Result<Vec<u8>, SealFailure>),
@@ -879,7 +901,7 @@ change!(Session, RemoveWallet => Result<(), Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, RenameWallet => Result<(), Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, MarkChecked => Result<(), Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, CheckPassphrase => bool, false);
-change!(Session, Compare => Result<Compared, Refusal>, Err(Refusal::NoSuchFile));
+change!(Session, Compare => Comparison, Comparison::of(Err(Refusal::NoSuchFile)));
 change!(Session, WithPassphrase => Result<PassphrasedKey, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, OpenKef => Result<KefOpened, OpenFailure>, Err(OpenFailure::Stopped));
 change!(Session, SealKef => Result<Vec<u8>, SealFailure>, Err(SealFailure::Stopped));

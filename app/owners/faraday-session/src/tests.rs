@@ -4220,7 +4220,7 @@ mod compare {
 
     fn answer_of(fx: seen_type::Seen) -> Result<Compared, Refusal> {
         match fx.dones.into_iter().next() {
-            Some((_, Done::Session(session::Done::Compare(done)))) => done,
+            Some((_, Done::Session(session::Done::Compare(done)))) => done.result,
             _ => panic!("the compare was not answered"),
         }
     }
@@ -4386,6 +4386,137 @@ mod compare {
         ));
     }
 
+    /// The answer of a compare, whole: the job is worked and its message given back.
+    fn ask_whole(state: &mut State, cx: &Ctx<'_>, n: u32, change: Change) -> session::Comparison {
+        let mut fx = give(state, cx, n, change);
+        assert!(
+            fx.dones.is_empty(),
+            "nothing is answered before the job ends"
+        );
+        let (_, msg) = work(fx.jobs.remove(0));
+        match seen(Session::update(state, msg, cx))
+            .dones
+            .into_iter()
+            .next()
+        {
+            Some((_, Done::Session(session::Done::Compare(done)))) => done,
+            _ => panic!("the compare was not answered"),
+        }
+    }
+
+    /// The check of the words as a flow's store gives it up.
+    fn taken(cx: &Ctx<'_>, pass: &str) -> (faraday_keys::Keys, faraday_keys::TakenCheck) {
+        let mut flow = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet);
+        assert!(flow.check_read(cx.compute, WORDS, pass).is_ok());
+        let check = flow.check_take().expect("the check holds a key");
+        (flow, check)
+    }
+
+    /// Invariant: A check the flow gave up whole is compared as the same words and passphrase are (the account's key, its addresses, another origin, the key without the passphrase, a value no comparison takes), and the answer gives the check back whole, so that it can be compared again and then kept.
+    /// Regression: A compare of a taken check answered another outcome than the words do, or left the check in the job so that Keep this key had nothing to keep.
+    /// Owner: app
+    #[test]
+    fn a_taken_check_compares_as_its_words_do_and_comes_back_to_be_kept() {
+        let view = TestView::device();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let plain = account(&cx, "");
+        let pass = account(&cx, "TREZOR");
+        for (p, a) in [("", &plain), ("TREZOR", &pass)] {
+            let texts = [
+                origin_key(plain.fingerprint, &plain.xpub),
+                origin_key(pass.fingerprint, &pass.xpub),
+                origin_key(Fingerprint([1, 2, 3, 4]), &plain.xpub),
+                RECEIVE_0.to_string(),
+                CHANGE_0.to_string(),
+                "hello".to_string(),
+            ];
+            let (mut flow, mut check) = taken(&cx, p);
+            for (i, text) in texts.iter().enumerate() {
+                let n = 10 + i as u32;
+                let want = ask(&mut state, &cx, n, change(words(p), a, text));
+                let got = ask_whole(
+                    &mut state,
+                    &cx,
+                    n + 20,
+                    change(CompareSeed::Check(check), a, text),
+                );
+                assert_eq!(got.result, want, "{text} with passphrase {p:?}");
+                check = got.check.expect("the check came back whole");
+            }
+            // The check that came back is kept as the key the words make.
+            flow.check_return(check);
+            let fx = keep_check(&mut state, &cx, 50, &mut flow);
+            assert!(kept(&fx).is_ok(), "the returned check is kept");
+            state.at_lock();
+        }
+    }
+
+    /// Invariant: A compare of a taken check that a newer compare replaces, a lock stops or a moving session refuses is answered once with no check in the answer, and the late result of its job is delivered to no one.
+    /// Regression: A late answer of a check's compare reached the flow, which then held a check the lock had meant to wipe.
+    /// Owner: app
+    #[test]
+    fn a_taken_check_is_given_back_only_by_the_answer_that_is_current() {
+        let view = TestView::device();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let a = account(&cx, "");
+        let own = origin_key(a.fingerprint, &a.xpub);
+        // A newer compare replaces it: the older answers `Replaced`, without the check.
+        let mut older = give(
+            &mut state,
+            &cx,
+            1,
+            change(CompareSeed::Check(taken(&cx, "").1), &a, &own),
+        );
+        let newer = give(&mut state, &cx, 2, change(words(""), &a, &own));
+        assert!(matches!(
+            newer.dones.first(),
+            Some((i, Done::Session(session::Done::Compare(session::Comparison {
+                result: Ok(Compared::Replaced),
+                check: None,
+            })))) if *i == id(1)
+        ));
+        let (_, msg) = work(older.jobs.remove(0));
+        let fx = seen(Session::update(&mut state, msg, &cx));
+        assert!(fx.dones.is_empty(), "the late result is dropped");
+        // A lock stops the one out: it answers a refusal with no check, and the late result is
+        // dropped.
+        let mut out = give(
+            &mut state,
+            &cx,
+            3,
+            change(CompareSeed::Check(taken(&cx, "").1), &a, &own),
+        );
+        let fx = seen(Session::notice(&mut state, &Notice::LockStopped, &cx));
+        assert!(matches!(
+            fx.dones.as_slice(),
+            [(i, Done::Session(session::Done::Compare(session::Comparison {
+                result: Err(Refusal::Moving),
+                check: None,
+            })))] if *i == id(3)
+        ));
+        let (_, msg) = work(out.jobs.remove(0));
+        let fx = seen(Session::update(&mut state, msg, &cx));
+        assert!(fx.dones.is_empty(), "the late result is dropped");
+        // A moving session refuses it with no job.
+        state.move_answered();
+        let fx = give(
+            &mut state,
+            &cx,
+            4,
+            change(CompareSeed::Check(taken(&cx, "").1), &a, &own),
+        );
+        assert!(fx.jobs.is_empty());
+        assert!(matches!(
+            fx.dones.as_slice(),
+            [(i, Done::Session(session::Done::Compare(session::Comparison {
+                result: Err(Refusal::Moving),
+                check: None,
+            })))] if *i == id(4)
+        ));
+    }
+
     /// Invariant: Each compare is answered exactly once with its own change: one a newer compare replaces (asked, or refused for a key not held, a move or a secret) is answered `Replaced` at once and its job's result is dropped, and one a lock restarted the session under is never answered by the new session.
     /// Regression: A replaced compare was never answered (its reply entry stayed), or its late result still answered under the newer compare's value.
     /// Owner: app
@@ -4399,7 +4530,7 @@ mod compare {
         let replaced = |fx: &seen_type::Seen, n: u32| {
             matches!(
                 fx.dones.first(),
-                Some((i, Done::Session(session::Done::Compare(Ok(Compared::Replaced))))) if *i == id(n)
+                Some((i, Done::Session(session::Done::Compare(session::Comparison { result: Ok(Compared::Replaced), .. })))) if *i == id(n)
             )
         };
         let mut older = give(&mut state, &cx, 1, change(words(""), &a, &own));
@@ -4414,7 +4545,7 @@ mod compare {
         let fx = seen(Session::update(&mut state, msg, &cx));
         assert!(matches!(
             fx.dones.as_slice(),
-            [(i, Done::Session(session::Done::Compare(Ok(Compared::Matches(Some(_))))))] if *i == id(2)
+            [(i, Done::Session(session::Done::Compare(session::Comparison { result: Ok(Compared::Matches(Some(_))), .. })))] if *i == id(2)
         ));
         // A secret given in its place answers the one out too.
         let mut out = give(&mut state, &cx, 3, change(words(""), &a, &own));
@@ -4422,7 +4553,7 @@ mod compare {
         assert!(replaced(&fx, 3));
         assert!(matches!(
             fx.dones.get(1),
-            Some((i, Done::Session(session::Done::Compare(Ok(Compared::Secret(_)))))) if *i == id(4)
+            Some((i, Done::Session(session::Done::Compare(session::Comparison { result: Ok(Compared::Secret(_)), .. })))) if *i == id(4)
         ));
         let (_, msg) = work(out.jobs.remove(0));
         assert!(seen(Session::update(&mut state, msg, &cx)).dones.is_empty());
@@ -4455,8 +4586,8 @@ mod compare {
         assert!(matches!(
             fx.dones.as_slice(),
             [
-                (i, Done::Session(session::Done::Compare(Ok(Compared::Replaced)))),
-                (j, Done::Session(session::Done::Compare(Err(Refusal::Words(_))))),
+                (i, Done::Session(session::Done::Compare(session::Comparison { result: Ok(Compared::Replaced), .. }))),
+                (j, Done::Session(session::Done::Compare(session::Comparison { result: Err(Refusal::Words(_)), .. }))),
             ] if *i == id(1) && *j == id(2)
         ));
         let (_, msg) = work(older.jobs.remove(0));
@@ -4469,8 +4600,8 @@ mod compare {
         assert!(matches!(
             fx.dones.as_slice(),
             [
-                (i, Done::Session(session::Done::Compare(Ok(Compared::Replaced)))),
-                (j, Done::Session(session::Done::Compare(Err(Refusal::Moving)))),
+                (i, Done::Session(session::Done::Compare(session::Comparison { result: Ok(Compared::Replaced), .. }))),
+                (j, Done::Session(session::Done::Compare(session::Comparison { result: Err(Refusal::Moving), .. }))),
             ] if *i == id(3) && *j == id(4)
         ));
         let (_, msg) = work(older.jobs.remove(0));
@@ -4497,7 +4628,7 @@ mod compare {
         let fx = seen(Session::notice(&mut state, &Notice::LockStopped, &cx));
         assert!(matches!(
             fx.dones.as_slice(),
-            [(i, Done::Session(session::Done::Compare(Err(Refusal::Moving))))] if *i == id(1)
+            [(i, Done::Session(session::Done::Compare(session::Comparison { result: Err(Refusal::Moving), .. })))] if *i == id(1)
         ));
         let fx = seen(Session::notice(&mut state, &Notice::LockStopped, &cx));
         assert!(fx.dones.is_empty(), "each compare is answered once");

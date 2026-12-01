@@ -77,7 +77,9 @@ impl Feature for Session {
             Msg::Given(id, change) => given(state, id, change, cx),
             Msg::Entropy(answer) => entropy(state, answer, cx),
             Msg::PassChecked(id, matched) => answer(id, session::Done::CheckPassphrase(matched)),
-            Msg::Compared(id, answered) => crate::compare::compared(state, id, answered),
+            Msg::Compared(id, answered, check) => {
+                crate::compare::compared(state, id, answered, check)
+            }
             Msg::KefOpened(id, answered) => crate::kef::opened(state, id, answered),
             Msg::KefSealed(id, answered) => crate::kef::sealed(state, id, answered),
             Msg::KefTimed(id, ran) => crate::kef::timed(state, id, ran, cx),
@@ -383,8 +385,10 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 )),
             }
         }
-        Change::Compare(_) if state.moving() => crate::compare::replaced(state)
-            .and(answer(id, session::Done::Compare(Err(KeyRefusal::Moving)))),
+        Change::Compare(_) if state.moving() => crate::compare::replaced(state).and(answer(
+            id,
+            session::Done::Compare(session::Comparison::of(Err(KeyRefusal::Moving))),
+        )),
         Change::Compare(compare) => crate::compare::start(state, id, compare, cx),
         Change::OpenKef(open) => crate::kef::open(state, id, open, cx),
         Change::SealKef(seal) => crate::kef::seal(state, id, seal, cx),

@@ -14,9 +14,9 @@ use faraday_bip::keys::{Fingerprint, Network, ScriptType};
 use faraday_bip::policy::{PolicyKey, WalletPolicy};
 use faraday_bip::slip132;
 use faraday_crypto::work::Compute;
-use faraday_kernel::session::{self, Compare, CompareSeed, Compared};
+use faraday_kernel::session::{self, Compare, CompareSeed, Compared, Comparison};
 use faraday_kernel::{ChangeId, Ctx, Effects, Job, JobKind};
-use faraday_keys::{Keys, Refusal};
+use faraday_keys::{Keys, Refusal, TakenCheck};
 use faraday_port::bytes::Bytes;
 use faraday_secrets::{MAX_TEXT, TextCheck, check};
 use faraday_strings::EN;
@@ -39,6 +39,9 @@ enum Source {
     Words(SecretText, SecretText),
     /// The check's key, read again from its master seed.
     Seed(Bytes),
+    /// The check taken whole, read in `faraday-keys` for the job's time and given back with the
+    /// answer: only its view is here, in `Work::taken` the check itself.
+    Check(Box<Keys>),
 }
 
 /// The job's input: the change it answers, the seed and what it is held against; the words, the
@@ -47,6 +50,8 @@ struct Work {
     id: ChangeId,
     network: Network,
     source: Source,
+    /// The check a `CompareSeed::Check` moved in, to be given back whole with the answer.
+    taken: Option<TakenCheck>,
     fingerprint: Fingerprint,
     without: Option<Fingerprint>,
     derivation: DerivationPath,
@@ -64,6 +69,7 @@ fn run(work: Work, c: &Compute) -> Msg {
         id,
         network,
         source,
+        taken,
         fingerprint,
         without,
         derivation,
@@ -75,17 +81,18 @@ fn run(work: Work, c: &Compute) -> Msg {
     } = work;
     let (keys, held) = match source {
         Source::Loaded(keys) => (*keys, false),
+        Source::Check(keys) => (*keys, true),
         Source::Words(words, passphrase) => {
             let mut keys = Keys::on(network);
             if let Err(e) = keys.check_read(c, words.as_str(), passphrase.as_str()) {
-                return Msg::Compared(id, Err(e));
+                return Msg::Compared(id, Err(e), taken);
             }
             (keys, true)
         }
         Source::Seed(seed) => {
             let mut keys = Keys::on(network);
             if let Err(e) = keys.check_read_seed(c, seed.expose()) {
-                return Msg::Compared(id, Err(e));
+                return Msg::Compared(id, Err(e), taken);
             }
             (keys, true)
         }
@@ -104,7 +111,7 @@ fn run(work: Work, c: &Compute) -> Msg {
         kind,
         cosigner,
     };
-    Msg::Compared(id, Ok(compare(&seed, &made, network, &text)))
+    Msg::Compared(id, Ok(compare(&seed, &made, network, &text)), taken)
 }
 
 /// The account the value is held against, as the Result shows it.
@@ -428,7 +435,7 @@ pub(crate) fn start(
     if let Some(why) = refusal(cx.compute, network, change.text.as_str()) {
         return older.and(crate::update::answer(
             id,
-            session::Done::Compare(Ok(Compared::Secret(why))),
+            session::Done::Compare(Comparison::of(Ok(Compared::Secret(why)))),
         ));
     }
     let Compare {
@@ -442,7 +449,13 @@ pub(crate) fn start(
         cosigner,
         text,
     } = change;
+    let mut taken = None;
     let source = match seed {
+        CompareSeed::Check(check) => {
+            let view = Keys::compare_view_taken(&check, network);
+            taken = Some(check);
+            Some(Source::Check(Box::new(view)))
+        }
         CompareSeed::Loaded(key) => state
             .store
             .place(key)
@@ -457,7 +470,7 @@ pub(crate) fn start(
     match source {
         None => older.and(crate::update::answer(
             id,
-            session::Done::Compare(Err(Refusal::Words(Text::of("")))),
+            session::Done::Compare(Comparison::of(Err(Refusal::Words(Text::of(""))))),
         )),
         Some(source) => {
             state.compare_job_out(id);
@@ -467,6 +480,7 @@ pub(crate) fn start(
                     id,
                     network,
                     source,
+                    taken,
                     fingerprint,
                     without,
                     derivation,
@@ -486,7 +500,10 @@ pub(crate) fn start(
 /// dropped when it comes: a newer compare, answered or refused, is the only one left (A22).
 pub(crate) fn replaced(state: &mut State) -> Effects<Msg, Out> {
     match state.compare_job_stopped() {
-        Some(old) => crate::update::answer(old, session::Done::Compare(Ok(Compared::Replaced))),
+        Some(old) => crate::update::answer(
+            old,
+            session::Done::Compare(Comparison::of(Ok(Compared::Replaced))),
+        ),
         None => Effects::none(),
     }
 }
@@ -495,7 +512,10 @@ pub(crate) fn replaced(state: &mut State) -> Effects<Msg, Out> {
 /// a refusal and the part that asked ends its wait.
 pub(crate) fn stopped(state: &mut State) -> Effects<Msg, Out> {
     match state.compare_job_stopped() {
-        Some(id) => crate::update::answer(id, session::Done::Compare(Err(Refusal::Moving))),
+        Some(id) => crate::update::answer(
+            id,
+            session::Done::Compare(Comparison::of(Err(Refusal::Moving))),
+        ),
         None => Effects::none(),
     }
 }
@@ -505,10 +525,18 @@ pub(crate) fn compared(
     state: &mut State,
     id: ChangeId,
     answered: Result<Compared, Refusal>,
+    check: Option<TakenCheck>,
 ) -> Effects<Msg, Out> {
     if !state.compare_job_is(id) {
+        // A late answer: its check drops here, wiped.
         return Effects::none();
     }
     state.compare_job_done();
-    crate::update::answer(id, session::Done::Compare(answered))
+    crate::update::answer(
+        id,
+        session::Done::Compare(Comparison {
+            result: answered,
+            check,
+        }),
+    )
 }

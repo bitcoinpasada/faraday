@@ -23,6 +23,7 @@ pub enum Msg {
     Compared(
         ChangeId,
         Result<faraday_kernel::session::Compared, faraday_keys::Refusal>,
+        Option<faraday_keys::TakenCheck>,
     ),
     /// A Krux code's open ended: the change it answers and the contents or why there are none.
     #[withheld]
