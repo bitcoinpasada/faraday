@@ -3,7 +3,7 @@ use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
 use faraday_organisms::{
     ButtonModel, ButtonsModel, CautionModel, CautionSize, ChoiceModel, HoldModel, HoldTone,
-    OptionRow, Offered, RowModel, Shown, Style,
+    Offered, OptionRow, RowModel, Shown, Style,
 };
 use faraday_port::Text;
 use faraday_present::{Present, offer};
@@ -12,7 +12,7 @@ use faraday_strings::EN;
 use crate::facts::is_image;
 use crate::said::judged_line;
 use crate::state::Page;
-use crate::{Model, Msg, Press, Refusal, SecureBoot, State, ENROL, SIGN, scroll};
+use crate::{ENROL, Model, Msg, Press, Refusal, SIGN, SecureBoot, State, scroll};
 
 impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
@@ -213,7 +213,13 @@ fn images<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> DialogModel
         }]));
         blocks.push(Block::Buttons(vec![
             button(state, view, sign_label, Style::Tonal, sign),
-            button(state, view, EN.vault_check, Style::Outlined, Press::Check(f.id)),
+            button(
+                state,
+                view,
+                EN.vault_check,
+                Style::Outlined,
+                Press::Check(f.id),
+            ),
         ]));
     }
     if let Some(line) = &state.checked {
@@ -239,13 +245,7 @@ fn sign<'s>(state: &'s State, view: &View<'s>) -> DialogModel<'s, Press> {
         };
         if judged.passed() {
             blocks.push(Block::Heading(line));
-            blocks.push(hold(
-                state,
-                view,
-                EN.vault_hold_to_sign,
-                SIGN,
-                Press::Sign,
-            ));
+            blocks.push(hold(state, view, EN.vault_hold_to_sign, SIGN, Press::Sign));
         } else {
             blocks.push(Block::Lost(CautionModel {
                 text: line,
@@ -253,6 +253,12 @@ fn sign<'s>(state: &'s State, view: &View<'s>) -> DialogModel<'s, Press> {
             }));
         }
     }
-    let foot = vec![button(state, view, EN.vault_back, Style::Outlined, Press::Back)];
+    let foot = vec![button(
+        state,
+        view,
+        EN.vault_back,
+        Style::Outlined,
+        Press::Back,
+    )];
     dialog(blocks, foot, scroll(2))
 }

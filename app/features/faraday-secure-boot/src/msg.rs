@@ -28,7 +28,10 @@ pub enum Msg {
     Close,
     /// Make an owner's keys for the backup flow's Make. `by` is the flow's own mark, which the
     /// answer carries back. The owner is as typed.
-    Make { by: u32, owner: Text },
+    Make {
+        by: u32,
+        owner: Text,
+    },
     /// The session's randomness for a ticket's ask.
     #[withheld]
     Drew(u32, Result<Bytes, NoRandomness>),

@@ -1,15 +1,12 @@
 use faraday_kernel::session::{self, Draw, FileKind, PutOutbox, TakeFile};
 use faraday_kernel::shared::Changed;
-use faraday_kernel::{
-    Carried, Ctx, Effects, Feature, FileId, Job, Notice, Public, View, vaults,
-};
+use faraday_kernel::{Carried, Ctx, Effects, Feature, FileId, Job, Notice, Public, View, vaults};
 use faraday_keys::Refusal as KeysRefusal;
 use faraday_keys::vault::sb_field as f;
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
 use faraday_port::values::Medium;
-use faraday_sb::{Check, Policy};
-use faraday_strings::EN;
+use faraday_sb::Policy;
 use faraday_vault::records::kind;
 
 use crate::facts::{Failure, is_image, shown};
@@ -352,7 +349,8 @@ fn drew_for(
     match stage {
         Stage::Make { by, owner, now } => {
             let Ok(drawn) = drew else {
-                return Effects::none().out(Out::Made(by, Box::new(Err(MakeRefusal::NoRandomness))));
+                return Effects::none()
+                    .out(Out::Made(by, Box::new(Err(MakeRefusal::NoRandomness))));
             };
             let ticket = state.begin(Stage::Making { by });
             let input = make::Input {
@@ -376,9 +374,7 @@ fn drew_for(
                 .open()
                 .sb_enrolment(subject.vault, i, &seed, policy(state), now);
             match made {
-                Some(Ok(files)) => {
-                    put_all(state, files, Put::Enrolment)
-                }
+                Some(Ok(files)) => put_all(state, files, Put::Enrolment),
                 Some(Err(e)) => Effects::none().note(Said::Failed(Failure::from(e))),
                 None => Effects::none(),
             }
@@ -553,16 +549,7 @@ fn checked(state: &mut State, name: &Text, bytes: &[u8], view: &View<'_>) -> Fx 
     else {
         return Effects::none();
     };
-    let said = match faraday_sb::pe::check(bytes, cert) {
-        Ok(Check::Valid) => EN.secureboot_signed_by_vault,
-        Ok(Check::OtherSigner) => EN.secureboot_signed_by_other,
-        Ok(Check::Altered) => EN.secureboot_changed,
-        Ok(Check::Unsigned) => EN.secureboot_not_signed,
-        Ok(Check::Unreadable) => EN.secureboot_its_signature,
-        Ok(Check::NotRead) => EN.secureboot_signed_not_read,
-        Err(e) => crate::said::failure_text(Failure::from(e)),
-    };
-    let line = Text::of(&format!("{}: {said}", name.as_str()));
+    let line = crate::said::check_line(name, faraday_sb::pe::check(bytes, cert));
     state.checked = Some(line.clone());
     Effects::none().note(Said::Checked(line))
 }
@@ -573,12 +560,15 @@ fn put_for(
     put: Result<FileId, KeysRefusal>,
     view: &View<'_>,
 ) -> Fx {
-    let Some((t, Stage::Putting {
-        asked,
-        answered,
-        put: put_n,
-        ..
-    })) = state.pending.as_mut()
+    let Some((
+        t,
+        Stage::Putting {
+            asked,
+            answered,
+            put: put_n,
+            ..
+        },
+    )) = state.pending.as_mut()
     else {
         return Effects::none();
     };

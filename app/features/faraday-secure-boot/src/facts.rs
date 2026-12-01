@@ -1,8 +1,8 @@
 //! What a Secure Boot record shows, a file's name and the words for what the keys' crate says:
 //! `main`'s `secure_boot::{guid_text, shown, is_image, error_text, refusal_text}`.
 
-use faraday_keys::vault::{RecordView, sb_field as f};
 use faraday_kernel::Public;
+use faraday_keys::vault::{RecordView, sb_field as f};
 use faraday_port::Text;
 
 /// What the keys' crate refuses (`faraday_sb::Error`), as a value the feature may keep and send:

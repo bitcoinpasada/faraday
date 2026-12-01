@@ -56,10 +56,9 @@ pub(crate) fn judged_line(j: &Judged) -> Line {
             EN.secureboot_older_release,
             &[v.as_str(), running.as_str()],
         )),
-        Judged::NotListed(v) => Line::Filled(Text::fill(
-            EN.secureboot_not_release_boot,
-            &[v.as_str()],
-        )),
+        Judged::NotListed(v) => {
+            Line::Filled(Text::fill(EN.secureboot_not_release_boot, &[v.as_str()]))
+        }
     }
 }
 
@@ -82,4 +81,19 @@ impl Worded for Said {
             Said::Checked(line) => Line::Filled(line.clone()),
         }
     }
+}
+
+/// The line a checked image is shown with: its name, then what the check found of its signature.
+pub(crate) fn check_line(name: &Text, found: Result<faraday_sb::Check, faraday_sb::Error>) -> Text {
+    use faraday_sb::Check;
+    let said = match found {
+        Ok(Check::Valid) => EN.secureboot_signed_by_vault,
+        Ok(Check::OtherSigner) => EN.secureboot_signed_by_other,
+        Ok(Check::Altered) => EN.secureboot_changed,
+        Ok(Check::Unsigned) => EN.secureboot_not_signed,
+        Ok(Check::Unreadable) => EN.secureboot_its_signature,
+        Ok(Check::NotRead) => EN.secureboot_signed_not_read,
+        Err(e) => failure_text(Failure::from(e)),
+    };
+    Text::of(&format!("{}: {said}", name.as_str()))
 }

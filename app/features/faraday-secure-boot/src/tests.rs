@@ -5,9 +5,9 @@ use std::sync::LazyLock;
 
 use faraday_app_test::{Seen, TestView, changed, hits_of, seen, with_show, work};
 use faraday_kernel::session::{self, Change as SessionChange, FileKind, NoRandomness};
+use faraday_kernel::shared::Changed;
 use faraday_kernel::shared::{AnyChange, Done};
 use faraday_kernel::vaults::{self, Changed as VaultsChanged};
-use faraday_kernel::shared::Changed;
 use faraday_kernel::{AtLock, Carried, ChangeReply, Ctx, Edits, Feature, FileId, Holds, Worded};
 use faraday_keys::vault::{OpenVaults, VaultId};
 use faraday_port::Text;
@@ -16,7 +16,7 @@ use faraday_present::{Page as _, Present};
 use faraday_sb::Check;
 
 use crate::{
-    Built, Judged, MakeRefusal, Msg, Out, Page, Press, Refusal, SecureBoot, Said, State, Subject,
+    Built, Judged, MakeRefusal, Msg, Out, Page, Press, Refusal, Said, SecureBoot, State, Subject,
 };
 
 const EFI: &[u8] = include_bytes!("../../../../tools/vectors/release-sums/BOOTX64.EFI");
@@ -221,7 +221,11 @@ fn give_files(
         let SessionChange::TakeFile(take) = change else {
             panic!("a file taken")
         };
-        let body = if take.0 == asc_file() { asc } else { file(take.0) };
+        let body = if take.0 == asc_file() {
+            asc
+        } else {
+            file(take.0)
+        };
         let msg = answered(reply, session::Done::TakeFile(Ok(bytes(body))));
         last = step(state, msg, cx);
     }
@@ -295,15 +299,18 @@ fn made_keys_come_named_with_their_enrolment_files() {
     assert_eq!(
         names,
         [
-            "PK.auth", "KEK.auth", "db.auth", "PK.esl", "KEK.esl", "db.esl", "PK.cer",
-            "KEK.cer", "db.cer"
+            "PK.auth", "KEK.auth", "db.auth", "PK.esl", "KEK.esl", "db.esl", "PK.cer", "KEK.cer",
+            "db.cer"
         ]
     );
     let view = TestView::device();
     let cx = at(&view);
     let mut state = started();
     let nameless = make(&mut state, &cx, 3, "   ", Some(&[0x5a; 64])).expect("keys");
-    assert_eq!(nameless.name.as_str(), crate::guid_text(&nameless.subject).as_str());
+    assert_eq!(
+        nameless.name.as_str(),
+        crate::guid_text(&nameless.subject).as_str()
+    );
 }
 
 /// Invariant: The answer to a draw or to the keys made carries the ask it came for: a late one, or one for another ask, makes nothing and says nothing.
@@ -514,7 +521,14 @@ fn enrolment_is_for_the_keys_named_not_the_first_in_the_vault() {
             certificate = Some(put.bytes.expose().clone());
         }
     }
-    let pk = |built: &Built| built.record.view().public(3).expect("PK certificate").to_vec();
+    let pk = |built: &Built| {
+        built
+            .record
+            .view()
+            .public(3)
+            .expect("PK certificate")
+            .to_vec()
+    };
     assert_eq!(certificate, Some(pk(&MADE)));
     assert_ne!(pk(&MADE), pk(&other));
 }
@@ -626,7 +640,11 @@ fn signed() -> Signed {
             &cx,
         );
         assert_eq!(done.notes.len(), 1);
-        (state, out.bytes.expose().clone(), out.name.as_str().to_string())
+        (
+            state,
+            out.bytes.expose().clone(),
+            out.name.as_str().to_string(),
+        )
     };
     Signed {
         state,
@@ -646,7 +664,12 @@ fn a_release_boot_program_is_signed_and_put_under_its_own_name() {
     assert_eq!(s.name, "BOOTX64.EFI");
     assert_eq!(s.state.page, Page::Keys);
     assert!(s.state.picked.is_none());
-    let db = MADE.record.view().public(7).expect("db certificate").to_vec();
+    let db = MADE
+        .record
+        .view()
+        .public(7)
+        .expect("db certificate")
+        .to_vec();
     assert_eq!(faraday_sb::pe::check(&s.bytes, &db), Ok(Check::Valid));
 }
 
