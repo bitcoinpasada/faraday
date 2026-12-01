@@ -39,7 +39,7 @@ fn grouped(s: &str) -> Text {
 }
 
 /// What the page says under the field of a text it did not check.
-fn why_words(s: &Strings, why: Why) -> Text {
+pub(crate) fn why_words(s: &Strings, why: Why) -> Text {
     match why {
         Why::PastedNothing => Text::of(s.pasted_nothing),
         Why::Secret(Secret::Words) => Text::of(s.pasted_words),
@@ -51,6 +51,7 @@ fn why_words(s: &Strings, why: Why) -> Text {
         Why::NotText => Text::of(s.address_check_not_text),
         Why::Descriptor => Text::of(s.address_check_descriptor),
         Why::NoneInFile => Text::of(s.address_check_none_in_file),
+        Why::NotSearchable => Text::of(s.explore_not_an_address),
     }
 }
 

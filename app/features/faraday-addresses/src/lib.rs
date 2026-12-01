@@ -5,10 +5,10 @@
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
-#![expect(dead_code, reason = "Explore reads the path helpers once it is built")]
 
 mod accounts;
 mod drawn;
+mod explore;
 mod list;
 mod look;
 mod model;
@@ -26,6 +26,7 @@ mod tests;
 use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;
 
+pub use explore::{Eye, Explore, ExploreModel, ExplorePress, Match, PRESETS, Step, Tab};
 pub use list::{Listed, Outcome, Row};
 pub use look::{CHUNK, Found, LOOK, Look, Script, Stepped};
 pub use model::Model;
@@ -69,9 +70,11 @@ pub enum Why {
     Descriptor,
     /// The file holds no address.
     NoneInFile,
+    /// Explore's search takes letters and digits, at most 90: this paste is not an address to look for.
+    NotSearchable,
 }
 
-pub const JOBS: &[JobKind] = &[LOOK];
+pub const JOBS: &[JobKind] = &[LOOK, explore::find::FIND];
 pub const CARRY: &[CarryName] = &[];
 /// Each page and sheet (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[

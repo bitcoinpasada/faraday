@@ -1,6 +1,7 @@
 use faraday_kernel::{AtLock, Waiting};
 use faraday_text_field::{Rules, State as Field};
 
+use crate::explore::Explore;
 use crate::list::Listed;
 use crate::look::Look;
 use crate::{FIELD_MAX, Why};
@@ -32,6 +33,9 @@ pub struct State {
     /// The look further under way.
     #[lock(public)]
     look_ask: Waiting,
+    /// Explore: its key, path, search, eyes and made wallet.
+    #[lock(typed)]
+    explore: Explore,
 }
 
 impl State {
@@ -45,6 +49,7 @@ impl State {
             file_ask: Waiting::default(),
             paste_ask: Waiting::default(),
             look_ask: Waiting::default(),
+            explore: Explore::new(),
         }
     }
 
@@ -54,6 +59,14 @@ impl State {
 
     pub(crate) fn field_mut(&mut self) -> &mut Field {
         &mut self.field
+    }
+
+    pub(crate) fn explore(&self) -> &Explore {
+        &self.explore
+    }
+
+    pub(crate) fn explore_mut(&mut self) -> &mut Explore {
+        &mut self.explore
     }
 
     pub(crate) fn refusal(&self) -> Option<Why> {
@@ -123,6 +136,7 @@ impl State {
     /// The page left: the text and everything asked for are gone. Whether a look further was under
     /// way.
     pub(crate) fn left(&mut self) -> bool {
+        let explore_under_way = self.explore.left();
         let under_way = self.forget();
         self.file_ask.forget();
         self.paste_ask.forget();
@@ -130,8 +144,9 @@ impl State {
             file_ask: self.file_ask.clone(),
             paste_ask: self.paste_ask.clone(),
             look_ask: self.look_ask.clone(),
+            explore: std::mem::replace(&mut self.explore, Explore::new()),
             ..State::new()
         };
-        under_way
+        under_way || explore_under_way
     }
 }

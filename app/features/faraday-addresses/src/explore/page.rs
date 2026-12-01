@@ -1,0 +1,86 @@
+//! Explore's pages: the items of the model drawn from kit blocks. A control is drawn only where its
+//! press does something.
+
+use faraday_organisms::content::{self, Block, Content};
+use faraday_organisms::{
+    BODY_M, ButtonModel, CautionModel, CautionSize, FieldModel, FlowText, Offered, Shown, Style, Ui,
+};
+use faraday_templates::menu_page::page_span;
+use faraday_templates::screen::page_room;
+
+use super::present::{Btn, ExploreModel, Item};
+use crate::{Addresses, Press};
+
+fn buttons(list: &[Btn]) -> Block<'_, Press> {
+    Block::Buttons(
+        list.iter()
+            .map(|b| ButtonModel {
+                label: Shown::plain(&b.label),
+                style: if b.chosen {
+                    Style::Filled
+                } else {
+                    Style::Outlined
+                },
+                offered: Offered::Yes(Press::Explore(b.press.clone())),
+                chosen: b.chosen,
+                icon: None,
+            })
+            .collect(),
+    )
+}
+
+impl Addresses {
+    /// Draws Explore's page.
+    pub fn draw_explore(m: &ExploreModel<'_>, ui: &mut Ui<'_, Press>) {
+        let (cw, _) = page_room(ui);
+        let (x, w) = page_span(ui.compact, 0.0, cw);
+        let mut blocks: Vec<Block<'_, Press>> = Vec::new();
+        for item in &m.items {
+            match item {
+                Item::Heading(t) => blocks.push(Block::Heading(Shown::plain(*t))),
+                Item::Para(t) => blocks.push(Block::Para(FlowText {
+                    runs: vec![(Shown::plain(t), false)],
+                    role: BODY_M,
+                })),
+                Item::Fact { label, value, mono } => blocks.push(Block::Fact {
+                    label: Shown::plain(*label),
+                    value: Shown::plain(value),
+                    mono: *mono,
+                }),
+                Item::Secret { label, value } => blocks.push(Block::Fact {
+                    label: Shown::plain(label),
+                    value: Shown::secret(value.as_str()),
+                    mono: true,
+                }),
+                Item::Field {
+                    label,
+                    typed,
+                    edit,
+                    error,
+                    press,
+                } => blocks.push(Block::Field(FieldModel {
+                    edit: Some(*edit),
+                    label: Some(Shown::plain(*label)),
+                    text: Shown::secret(typed),
+                    focused: true,
+                    error: error.as_ref().map(Shown::plain),
+                    offered: Offered::Yes(Press::Explore(press.clone())),
+                })),
+                Item::Buttons(list) => {
+                    if !list.is_empty() {
+                        blocks.push(buttons(list));
+                    }
+                }
+                Item::Good(t) => blocks.push(Block::Good(CautionModel {
+                    text: Shown::plain(t),
+                    size: CautionSize::Label,
+                })),
+                Item::Lost(t) => blocks.push(Block::Lost(CautionModel {
+                    text: Shown::plain(t),
+                    size: CautionSize::Label,
+                })),
+            }
+        }
+        content::draw(&Content(blocks), ui, (x, 0.0, w));
+    }
+}

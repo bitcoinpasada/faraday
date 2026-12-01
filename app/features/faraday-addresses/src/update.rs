@@ -12,6 +12,7 @@ use faraday_text::secret::SecretText;
 use faraday_text_field::{Last, Msg as FieldMsg};
 
 use crate::accounts::unmade;
+use crate::explore;
 use crate::list::{Outcome, listed};
 use crate::look::{LOOK, Look};
 use crate::read::{address_read, pasted_secret};
@@ -53,6 +54,13 @@ impl Feature for Addresses {
             Msg::Clipboard(ticket, answer) => clipboard(state, cx, ticket, answer),
             Msg::Taken(ticket, _, taken) => taken_file(state, cx, ticket, taken),
             Msg::Looked(ticket, step) => looked(state, ticket, step),
+            Msg::PathField(m) => explore::update::path_field(state, m, cx),
+            Msg::QueryField(m) => explore::update::query_field(state, m, cx),
+            Msg::ExploreClipboard(ticket, answer) => {
+                explore::update::clipboard(state, cx, ticket, answer)
+            }
+            Msg::Found(ticket, step) => explore::update::found(state, cx, ticket, step),
+            Msg::Made(ticket, done) => explore::update::made(state, cx, ticket, done),
         }
     }
 
@@ -62,9 +70,11 @@ impl Feature for Addresses {
             Notice::Shared(Changed::Session(
                 session::Changed::WalletCame(_) | session::Changed::WalletGone(_),
             )) => wallets_changed(state, cx),
-            Notice::Hide | Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {
+            Notice::Hide => {
+                state.explore_mut().shown_mut().clear();
                 Effects::none()
             }
+            Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => Effects::none(),
         }
     }
 
@@ -85,7 +95,7 @@ fn forgotten(state: &mut State) -> Fx {
 /// The page left or opens again: the text and everything asked for are gone.
 fn left(state: &mut State) -> Fx {
     if state.left() {
-        Effects::none().stop(LOOK)
+        Effects::none().stop(LOOK).stop(explore::find::FIND)
     } else {
         Effects::none()
     }
@@ -234,6 +244,7 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
         }
         Press::Another => left(state),
         Press::Field(p) => field(state, FieldMsg::from(p), cx),
+        Press::Explore(p) => explore::update::press(state, p, cx),
     }
 }
 

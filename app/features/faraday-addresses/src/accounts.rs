@@ -26,7 +26,7 @@ const KINDS: [ScriptType; 4] = [
 ];
 
 /// The descriptor of one single key of this script.
-fn descriptor(script: ScriptType, key: &str) -> Text {
+pub(crate) fn descriptor(script: ScriptType, key: &str) -> Text {
     let k = text!("{key}/<0;1>/*");
     match script {
         ScriptType::NativeSegwit => text!("wpkh({})", k.as_str()),

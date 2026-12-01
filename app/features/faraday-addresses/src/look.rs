@@ -67,7 +67,17 @@ pub enum Script {
 }
 
 impl Script {
-    fn of(t: ScriptType) -> Script {
+    /// The script of a kind of key.
+    pub(crate) fn kind(self) -> ScriptType {
+        match self {
+            Script::Legacy => ScriptType::Legacy,
+            Script::Nested => ScriptType::NestedSegwit,
+            Script::Native => ScriptType::NativeSegwit,
+            Script::Taproot => ScriptType::Taproot,
+        }
+    }
+
+    pub(crate) fn of(t: ScriptType) -> Script {
         match t {
             ScriptType::Legacy => Script::Legacy,
             ScriptType::NestedSegwit => Script::Nested,

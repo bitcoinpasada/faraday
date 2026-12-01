@@ -1,0 +1,70 @@
+//! Explore: a loaded key at any path (`main`'s `explore/`). The path is read by the derivation-path
+//! parser and its purpose names the script; the extended public key, the public key and the
+//! address at the path are worked out on the message that changes what they come from. The key's
+//! secret, its extended private keys and an address's private key are each behind an eye, hidden
+//! until it is pressed ([`shown`]). The path's account's addresses are listed and searched for one
+//! typed ([`find`]).
+
+pub(crate) mod find;
+pub(crate) mod make;
+pub(crate) mod page;
+pub(crate) mod present;
+pub(crate) mod shown;
+pub(crate) mod state;
+pub(crate) mod update;
+
+use faraday_kernel::Public;
+
+pub use find::{Match, Step};
+pub use present::ExploreModel;
+pub use shown::Eye;
+pub use state::Explore;
+
+/// The presets, by purpose: BIP-84, 86, 49 and 44 receive address 0, and BIP-48's multisig account.
+pub const PRESETS: [(&str, &str); 5] = [
+    ("BIP-84", "84h/{c}h/0h/0/0"),
+    ("BIP-86", "86h/{c}h/0h/0/0"),
+    ("BIP-49", "49h/{c}h/0h/0/0"),
+    ("BIP-44", "44h/{c}h/0h/0/0"),
+    ("BIP-48", "48h/{c}h/0h/2h"),
+];
+
+/// Explore's three pages.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Tab {
+    Path,
+    Addresses,
+    Find,
+}
+
+/// What a press on Explore's pages sends.
+#[derive(Clone, PartialEq, faraday_present::Pressed)]
+pub enum ExplorePress {
+    /// The loaded key at this place.
+    Key(u8),
+    /// The preset at this place of `PRESETS`.
+    Preset(u8),
+    /// The script at this place of the four, for a path whose purpose names none.
+    Script(u8),
+    /// The path's last level up or down.
+    Index(i8),
+    Page(Tab),
+    /// The address list's chain: `false` receive, `true` change.
+    Chain(bool),
+    /// The address list's first index, a page of ten up or down.
+    Step(i8),
+    /// The search's depth at this place of `DEPTHS`.
+    Depth(u8),
+    /// Search, or stop the search under way.
+    Search,
+    Paste,
+    Eye(Eye),
+    /// Make a wallet at the explored account.
+    Make,
+    /// The made wallet's note is done.
+    MadeDone,
+    /// The path's box: typing goes to it.
+    PathBox(faraday_text_field::Press),
+    /// The search's box: typing goes to it.
+    QueryBox(faraday_text_field::Press),
+}

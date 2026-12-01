@@ -5,7 +5,7 @@ use faraday_port::bytes::Bytes;
 use faraday_present::Pressed;
 use faraday_text::secret::SecretText;
 
-use crate::{Page, Stepped};
+use crate::{ExplorePress, Page, Step, Stepped};
 
 #[derive(Message)]
 pub enum Msg {
@@ -28,6 +28,19 @@ pub enum Msg {
     Taken(Ticket, FileId, Result<Bytes, KeysRefusal>),
     /// A chunk of the look further, answered under the ticket of the look that asked.
     Looked(Ticket, Stepped),
+    /// A key or a press on Explore's path box. Withheld: it carries typed characters.
+    #[withheld]
+    PathField(faraday_text_field::Msg),
+    /// A key or a press on Explore's search box. Withheld, as the text typed is.
+    #[withheld]
+    QueryField(faraday_text_field::Msg),
+    /// The clipboard's answer to the ask Explore's paste made.
+    #[withheld]
+    ExploreClipboard(Ticket, Result<SecretText, Failure>),
+    /// A chunk of Explore's search, answered under the ticket of the ask that made it.
+    Found(Ticket, Step),
+    /// The session's answer to the wallet Explore asked to add.
+    Made(Ticket, Result<faraday_kernel::WalletId, Box<faraday_kernel::session::AddRefusal>>),
 }
 
 impl From<Press> for Msg {
@@ -66,4 +79,6 @@ pub enum Press {
     Another,
     /// The field's box: typing goes to it.
     Field(faraday_text_field::Press),
+    /// A press on Explore's pages.
+    Explore(ExplorePress),
 }
