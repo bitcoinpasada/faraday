@@ -21,6 +21,10 @@ macro_rules! words_stick_visit {
     stick_visit_why_gone: "it is no longer there",
     /// Said in a write's or a read's line: any other failure.
     stick_visit_why_other: "it failed",
+    /// What a PSBT file is called in a visit's lines.
+    stick_visit_kind_psbt: "PSBT",
+    /// A size under a thousand bytes in a visit's lines. `{}`: the count.
+    stick_visit_size_bytes: "{}\u{a0}B",
         }
     };
 }

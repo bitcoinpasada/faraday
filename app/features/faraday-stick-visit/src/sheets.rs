@@ -146,18 +146,7 @@ pub(crate) fn sheet(
         }
         Sheet::WriteOut => {
             let then = match &state.lock_to_write {
-                Some(wait) => {
-                    let names = wait
-                        .names
-                        .iter()
-                        .map(Text::as_str)
-                        .collect::<Vec<_>>()
-                        .join(", ");
-                    Text::fill(
-                        s.write_out_lock_names,
-                        &[&names, wait.stick.as_deref().unwrap_or("")],
-                    )
-                }
+                Some(wait) => lock_names_line(s, wait),
                 None if view.facts.sticks.listed.is_empty() => {
                     Text::fill(s.write_out_lock_plug, &[words::a(s, m)])
                 }
@@ -218,4 +207,15 @@ pub(crate) fn sheet(
         },
         want: 0.0,
     })
+}
+
+/// The Write out sheet's line for a write waiting for the lock: its files and the stick's label.
+pub(crate) fn lock_names_line(s: &Strings, wait: &crate::wait::WriteWait) -> Text {
+    let names = wait
+        .names
+        .iter()
+        .map(Text::as_str)
+        .collect::<Vec<_>>()
+        .join(", ");
+    Text::fill(s.write_out_lock_names, &[&names, wait.label.as_str()])
 }

@@ -62,7 +62,7 @@ pub(crate) fn a(s: &Strings, m: Medium) -> &'static str {
 /// What a file of this kind is called.
 pub(crate) fn kind_name(s: &Strings, kind: FileKind) -> &'static str {
     match kind {
-        FileKind::Psbt => "PSBT",
+        FileKind::Psbt => s.stick_visit_kind_psbt,
         FileKind::Wallet => s.kind_name_wallet_descriptor,
         FileKind::SecretWallet => s.kind_name_secret_wallet,
         FileKind::Transaction => s.kind_name_finished,
@@ -98,7 +98,7 @@ pub(crate) fn size_text(s: &Strings, bytes: u64) -> Text {
     } else if bytes >= 1000 {
         Text::fill(s.kind_line_kb, &[&one(bytes as f64 / 1e3)])
     } else {
-        text!("{bytes}\u{a0}B")
+        Text::fill(s.stick_visit_size_bytes, &[&text!("{bytes}")])
     }
 }
 

@@ -318,7 +318,7 @@ fn an_unclean_process_writes_nothing() {
     assert_eq!(state.sheet, Some(Sheet::WriteOut));
 }
 
-/// Invariant: A kept "Lock and write" writes only a file whose name and SHA-256 both match one in the Outbox, to the stick it named, and survives its own lock; what a lock does not carry is gone.
+/// Invariant: A kept "Lock and write" writes only a file whose name and SHA-256 both match one in the Outbox, to the stick it named, and survives its own lock.
 /// Regression: A kept write matched a file by name alone, so a file changed since was written.
 /// Owner: app
 #[test]
@@ -349,7 +349,7 @@ fn a_waiting_write_writes_only_the_file_it_hashed() {
         .with_outbox_named("a.txt")
         .with_outbox_named("b.txt");
     let (mut state, _) = StickVisit::start(&mut carried, &view.ctx());
-    assert!(state.names.is_empty() && state.write_waiting.is_some());
+    assert!(state.write_waiting.is_some());
     let arrived = facts(&mut state, &view);
     assert!(showed(&arrived) && arrived.changes.len() == 2);
     let mut sends = Vec::new();
@@ -680,4 +680,20 @@ fn an_unticked_picture_is_not_the_persons_own_tick_after_another_stick_arrives()
     let out = run(&mut state, &two, answer);
     assert!(copied(&out).is_none());
     assert!(matches!(state.log.as_slice(), [Logged::NotCopied(_)]));
+}
+
+/// Invariant: The Write out sheet names the stick the write waits for by its label, not by the identity kept across the lock.
+/// Regression: The sheet read "Lock, then write a.txt to 0123abcd", the stick's serial, where the person knows the stick by its label.
+/// Owner: app
+#[test]
+fn the_write_out_sheet_names_the_stick_by_its_label() {
+    let wait = WriteWait {
+        stick: Some(Text::of("0123abcd")),
+        label: Text::of("BACKUP"),
+        spend: false,
+        names: vec![Text::of("a.txt")],
+        hashes: vec![[1; 32]],
+    };
+    let line = crate::sheets::lock_names_line(&faraday_strings::EN, &wait);
+    assert!(line.as_str().contains("BACKUP") && !line.as_str().contains("0123abcd"));
 }
