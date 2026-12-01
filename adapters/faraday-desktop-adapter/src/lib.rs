@@ -1,35 +1,684 @@
 //! An adapter: sticks as folders (the folder `Place` from `faraday-files`), `ToggleStick`,
 //! Downloads, opening, the print folder, the camera list (09 §6).
 
+use std::collections::{BTreeSet, VecDeque};
 use std::fs;
 use std::io::Write as _;
-use std::path::PathBuf;
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
+use faraday_crypto::sha256;
 use faraday_files::{Place, Wiped, Zeroed};
-use faraday_port::{Adapters, Effect, Event, Waker};
+use faraday_port::bytes::Bytes;
+use faraday_port::event::{HostFact, SticksFact};
+use faraday_port::host::{HostAnswer, HostAsk, Openable};
+use faraday_port::order::Order;
+use faraday_port::storage::{
+    self, Codes, NameRefused, OnTaken, Room, Sha256, StickId, StickInfo, Unrenamed, Written,
+    Zeroing,
+};
+use faraday_port::system::{Reason, SystemAnswer, SystemAsk};
+use faraday_port::{Adapters, Answer, Ask, AskId, Effect, Event, Failure, Waker};
+use faraday_storage::{Sticks, Storage};
 use faraday_strings::EN;
 use faraday_text::Text;
 
+/// How often Downloads is looked at again.
+const RESCAN: Duration = Duration::from_millis(700);
+/// The boot stick's folder (Stick 1).
+const BOOT: &str = "BOOTSTICK";
+/// The first backup stick's folder, Stick 2.
+const FIRST: &str = "STICK-2";
+/// The one address the Settings About note opens.
+const INSTITUTE: &str = "https://nakamotoinstitute.org";
+
+/// The sticks' folders, shared between the adapter (the pills) and the thread that works them.
+struct Folders {
+    dir: PathBuf,
+    /// The folder names of the sticks that are in.
+    attached: BTreeSet<String>,
+    /// The listing made last, so a vault is not read again while its name and size stand.
+    before: Vec<StickInfo>,
+}
+
+type Shared = Arc<Mutex<Folders>>;
+
+/// What the host thread does: a file of this computer's, or the print folder.
+enum Job {
+    Host(HostAsk),
+    Print(faraday_port::ask::PrintJob),
+}
+
 /// The desktop's adapter: folder sticks and the host.
 pub struct Desktop {
-    _private: (),
+    storage: Storage,
+    folders: Shared,
+    /// Events made on the caller's thread, in the order they are taken.
+    ready: VecDeque<Event>,
+    jobs: Sender<(AskId, Job)>,
+    answers: Receiver<Event>,
+    /// Generations whose asks not begun are dropped (`Exit::Reset`).
+    reset: Arc<Mutex<BTreeSet<u32>>>,
+    /// Downloads is told again at the next look.
+    resend: Arc<AtomicBool>,
+    /// Where PDFs are saved.
+    print: Arc<Mutex<PathBuf>>,
+    stop: Arc<AtomicBool>,
+}
+
+impl Drop for Desktop {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
 }
 
 impl Desktop {
+    /// The sticks' folder `sticks` (made the first time, with an empty boot stick and Stick 2),
+    /// and the Downloads folder (the home folder's `Downloads` when none is given). The boot
+    /// stick is in; PDFs go to `faraday-print` in the home folder.
     #[must_use]
-    pub fn new(_sticks: Text, _downloads: Option<Text>, _waker: Arc<dyn Waker>) -> Self {
-        todo!()
+    pub fn new(sticks: Text, downloads: Option<Text>, waker: Arc<dyn Waker>) -> Self {
+        let dir = PathBuf::from(sticks.as_str());
+        // A folder that cannot be made is reported by `PrepareDemoSticks`; the sticks are then
+        // simply not there.
+        let _ = prepare(&dir);
+        let mut attached = BTreeSet::new();
+        if dir.join(BOOT).is_dir() {
+            attached.insert(BOOT.to_string());
+        }
+        let folders: Shared = Arc::new(Mutex::new(Folders {
+            dir,
+            attached,
+            before: Vec::new(),
+        }));
+        let mut storage = Storage::folders(Box::new(FolderSticks(folders.clone())));
+        storage.wake_with(waker.clone());
+        let downloads =
+            downloads.map_or_else(|| home_folder("Downloads"), |d| PathBuf::from(d.as_str()));
+        let print = Arc::new(Mutex::new(home_folder("faraday-print")));
+        let stop = Arc::new(AtomicBool::new(false));
+        let resend = Arc::new(AtomicBool::new(false));
+        let reset = Arc::new(Mutex::new(BTreeSet::new()));
+        let (events, answers) = mpsc::channel();
+        let (jobs, job_rx) = mpsc::channel();
+        watch_downloads(
+            downloads.clone(),
+            events.clone(),
+            waker.clone(),
+            stop.clone(),
+            resend.clone(),
+        );
+        work_host(
+            job_rx,
+            events,
+            waker,
+            Host {
+                downloads,
+                print: print.clone(),
+                reset: reset.clone(),
+            },
+        );
+        Desktop {
+            storage,
+            folders,
+            ready: VecDeque::new(),
+            jobs,
+            answers,
+            reset,
+            resend,
+            print,
+            stop,
+        }
+    }
+
+    /// Where PDFs are saved, in place of `faraday-print` in the home folder.
+    #[must_use]
+    pub fn print_into(self, dir: Text) -> Self {
+        if let Ok(mut print) = self.print.lock() {
+            *print = PathBuf::from(dir.as_str());
+        }
+        self
+    }
+
+    /// Puts the stick of folder `name` in, or pulls it out; a backup stick's folder is made the
+    /// first time. Tells the app the sticks now.
+    fn toggle(&mut self, name: &str) {
+        if !plain(name) {
+            return;
+        }
+        if let Ok(mut f) = self.folders.lock()
+            && !f.attached.remove(name)
+        {
+            if name != BOOT {
+                let _ = fs::create_dir_all(f.dir.join(name));
+            }
+            f.attached.insert(name.to_string());
+        }
+        self.tell_sticks();
+    }
+
+    fn tell_sticks(&mut self) {
+        let now = FolderSticks(self.folders.clone()).list();
+        self.ready.push_back(Event::Sticks(SticksFact::Listed(now)));
+    }
+
+    fn dropped(&self, id: &AskId) -> bool {
+        self.reset.lock().is_ok_and(|g| g.contains(&id.generation))
     }
 }
 
 impl Adapters for Desktop {
-    fn carry(&mut self, _effect: Effect) {
-        todo!()
+    fn carry(&mut self, effect: Effect) {
+        match effect {
+            Effect::Ask(id, Ask::Host(ask)) => {
+                let _ = self.jobs.send((id, Job::Host(ask)));
+            }
+            Effect::Ask(id, Ask::Print(job)) => {
+                let _ = self.jobs.send((id, Job::Print(job)));
+            }
+            Effect::Ask(id, Ask::System(SystemAsk::PrepareDemoSticks)) => {
+                let made = match self.folders.lock() {
+                    Ok(f) => prepare(&f.dir).map_err(|(path, e)| Reason::File {
+                        path: Text::of(&path.display().to_string()),
+                        detail: io_text(e),
+                    }),
+                    Err(_) => Err(Reason::Adapter),
+                };
+                self.ready.push_back(Event::Answer(
+                    id,
+                    Answer::System(SystemAnswer::PrepareDemoSticks(made)),
+                ));
+            }
+            Effect::Order(Order::ToggleStick(StickId(name))) => self.toggle(name.as_str()),
+            Effect::Order(Order::Exit(faraday_port::order::Exit::Reset(generation))) => {
+                if let Ok(mut g) = self.reset.lock() {
+                    g.insert(generation);
+                }
+                // The folder sticks attached stay; the sticks and Downloads are told again.
+                self.resend.store(true, Ordering::Relaxed);
+                self.tell_sticks();
+            }
+            effect @ Effect::Ask(_, Ask::Storage(_) | Ask::Keep(_) | Ask::Forget | Ask::Memory) => {
+                if let Effect::Ask(id, _) = &effect
+                    && self.dropped(id)
+                {
+                    return;
+                }
+                self.storage.carry(effect);
+            }
+            // Not this adapter's: the root routes these elsewhere.
+            _ => {}
+        }
     }
 
     fn poll(&mut self) -> Option<Event> {
-        todo!()
+        if let Some(event) = self.ready.pop_front() {
+            return Some(event);
+        }
+        if let Ok(event) = self.answers.try_recv() {
+            return Some(event);
+        }
+        self.storage.poll()
+    }
+}
+
+/// The folders of this computer the host thread works in.
+struct Host {
+    downloads: PathBuf,
+    print: Arc<Mutex<PathBuf>>,
+    reset: Arc<Mutex<BTreeSet<u32>>>,
+}
+
+/// Runs the host's asks one at a time, off the caller's thread.
+fn work_host(jobs: Receiver<(AskId, Job)>, out: Sender<Event>, waker: Arc<dyn Waker>, host: Host) {
+    let spawned = std::thread::Builder::new()
+        .name(String::from("host"))
+        .spawn(move || {
+            for (id, job) in jobs {
+                // An ask of a generation that was dropped and not begun is not answered.
+                if host.reset.lock().is_ok_and(|g| g.contains(&id.generation)) {
+                    continue;
+                }
+                let answer = match job {
+                    Job::Host(HostAsk::Read { path }) => {
+                        Answer::Host(HostAnswer::Read(read_host(Path::new(path.as_str()))))
+                    }
+                    Job::Host(HostAsk::Save { name, bytes }) => Answer::Host(HostAnswer::Saved(
+                        save_download(&host.downloads, name.as_str(), bytes.expose()),
+                    )),
+                    Job::Host(HostAsk::Open(what)) => {
+                        Answer::Host(HostAnswer::Opened(open(&host.downloads, &what)))
+                    }
+                    Job::Print(job) => {
+                        let dir = host.print.lock().map(|p| p.clone()).unwrap_or_default();
+                        Answer::Printed(save_pdf(&dir, job.name.as_str(), job.pdf.expose()))
+                    }
+                };
+                if out.send(Event::Answer(id, answer)).is_err() {
+                    return;
+                }
+                waker.wake();
+            }
+        });
+    drop(spawned);
+}
+
+/// Looks at Downloads every [`RESCAN`] on a thread of its own and tells the app when it changed
+/// (the first look at once), or again when asked to.
+fn watch_downloads(
+    downloads: PathBuf,
+    out: Sender<Event>,
+    waker: Arc<dyn Waker>,
+    stop: Arc<AtomicBool>,
+    resend: Arc<AtomicBool>,
+) {
+    let spawned = std::thread::Builder::new()
+        .name(String::from("downloads"))
+        .spawn(move || {
+            let mut last: Option<Vec<(Text, u64)>> = None;
+            while !stop.load(Ordering::Relaxed) {
+                let files = host_listing(&downloads);
+                if (resend.swap(false, Ordering::Relaxed) || last.as_ref() != Some(&files))
+                    && out
+                        .send(Event::Host(HostFact::Downloads {
+                            dir: Text::of(&downloads.display().to_string()),
+                            files: files.clone(),
+                        }))
+                        .is_err()
+                {
+                    return;
+                }
+                if last.as_ref() != Some(&files) {
+                    waker.wake();
+                }
+                last = Some(files);
+                // In short steps, so a dropped adapter's thread ends soon.
+                for _ in 0..7 {
+                    if stop.load(Ordering::Relaxed) || resend.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    std::thread::sleep(RESCAN / 7);
+                }
+            }
+        });
+    drop(spawned);
+}
+
+/// The person's home folder: `HOME`, and on Windows `USERPROFILE` when `HOME` is not set.
+fn home() -> Option<PathBuf> {
+    let home = std::env::var_os("HOME").filter(|h| !h.is_empty());
+    #[cfg(windows)]
+    let home = home.or_else(|| std::env::var_os("USERPROFILE").filter(|h| !h.is_empty()));
+    home.map(PathBuf::from)
+}
+
+/// `name` in the home folder; in the folder the program runs in where there is none.
+fn home_folder(name: &str) -> PathBuf {
+    home().map_or_else(|| PathBuf::from(name), |h| h.join(name))
+}
+
+/// Makes the stick folders the first time: the sticks folder, an empty boot stick and an empty
+/// Stick 2. The boot stick starts empty and nothing is ever added to it; nothing in a folder is
+/// ever moved, renamed or removed, so a person's sticks stay as they left them across installs.
+/// A boot stick folder renamed or removed is not made again (its mark says it was made). Stick 2
+/// is made if it is not there.
+fn prepare(dir: &Path) -> Result<(), (PathBuf, std::io::Error)> {
+    let boot = dir.join(BOOT);
+    let first = dir.join(FIRST);
+    let made = dir.join(".faraday-sticks");
+    if !made.exists() {
+        fs::create_dir_all(&boot).map_err(|e| (boot.clone(), e))?;
+        fs::write(&made, "BOOTSTICK and STICK-2 made\n").map_err(|e| (made.clone(), e))?;
+    }
+    fs::create_dir_all(&first).map_err(|e| (first, e))
+}
+
+/// Whether `name` is one folder's name: no path, no drive.
+fn plain(name: &str) -> bool {
+    !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\', ':', '\0'])
+}
+
+/// The files in a folder of this computer's, newest first, with their sizes: no folders, and
+/// none of an operating system's own.
+fn host_listing(dir: &Path) -> Vec<(Text, u64)> {
+    let Ok(d) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut files: Vec<(std::time::SystemTime, Text, u64)> = d
+        .flatten()
+        .filter_map(|e| {
+            let name = Text::of(e.file_name().to_str()?);
+            if faraday_files::foreign(name.as_str()) {
+                return None;
+            }
+            // A link is listed as what it points to.
+            let m = fs::metadata(e.path()).ok()?;
+            m.is_file().then(|| {
+                let when = m.modified().unwrap_or(std::time::UNIX_EPOCH);
+                (when, name, m.len())
+            })
+        })
+        .collect();
+    files.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    files.into_iter().map(|(_, n, s)| (n, s)).collect()
+}
+
+/// The port's failure for an operating system error.
+fn io_failure(e: &std::io::Error) -> Failure {
+    use std::io::ErrorKind as K;
+    match e.kind() {
+        K::StorageFull => Failure::NoRoom,
+        K::PermissionDenied | K::ReadOnlyFilesystem => Failure::ReadOnly,
+        _ => Failure::Gone,
+    }
+}
+
+/// Reads a file of this computer's that Transfer sends: refused over the limit a file read
+/// has, never cut.
+fn read_host(path: &Path) -> Result<Bytes, Failure> {
+    use std::io::Read;
+    let f = fs::File::open(path).map_err(|e| io_failure(&e))?;
+    let mut bytes = Vec::new();
+    f.take(faraday_files::MAX_READ + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| io_failure(&e))?;
+    if bytes.len() as u64 > faraday_files::MAX_READ {
+        return Err(Failure::TooLarge);
+    }
+    Ok(Bytes::new(bytes))
+}
+
+/// Saves a file Transfer received into `dir` under `name`, or `name (2)`, `name (3)` and on
+/// before its extension when that is taken, up to 999: a new file each time, never over one.
+/// Returns its path.
+fn save_download(dir: &Path, name: &str, bytes: &[u8]) -> Result<Text, Failure> {
+    let name = faraday_files::checked(name).map_err(|_| Failure::Gone)?;
+    fs::create_dir_all(dir).map_err(|e| io_failure(&e))?;
+    let (stem, ext) = match name.rfind('.') {
+        Some(i) if i > 0 => (&name[..i], &name[i..]),
+        _ => (name, ""),
+    };
+    for n in 1..1000 {
+        let candidate = if n == 1 {
+            name.to_string()
+        } else {
+            format!("{stem} ({n}){ext}")
+        };
+        let path = dir.join(&candidate);
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(mut f) => {
+                f.write_all(bytes)
+                    .and_then(|()| f.sync_all())
+                    .map_err(|e| io_failure(&e))?;
+                return Ok(Text::of(&path.display().to_string()));
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(io_failure(&e)),
+        }
+    }
+    Err(Failure::NoRoom)
+}
+
+/// Saves a PDF in the print folder, which is made if it is not there.
+fn save_pdf(dir: &Path, name: &str, pdf: &[u8]) -> Result<Text, Failure> {
+    let name = faraday_files::checked(name).map_err(|_| Failure::Gone)?;
+    fs::create_dir_all(dir).map_err(|e| io_failure(&e))?;
+    let path = dir.join(name);
+    fs::write(&path, pdf).map_err(|e| io_failure(&e))?;
+    Ok(Text::of(&path.display().to_string()))
+}
+
+/// Whether `xdg-open` is on the path, to open a folder with; `explorer.exe` on Windows always.
+fn can_open() -> bool {
+    #[cfg(windows)]
+    {
+        true
+    }
+    #[cfg(not(windows))]
+    {
+        std::env::var_os("PATH").is_some_and(|paths| {
+            std::env::split_paths(&paths).any(|d| d.join("xdg-open").is_file())
+        })
+    }
+}
+
+/// Opens Downloads in this computer's file manager, the one fixed address in its browser, or a
+/// file the Starter saved in its viewer.
+fn open(downloads: &Path, what: &Openable) -> Result<(), Failure> {
+    if !can_open() {
+        return Err(Failure::Unavailable);
+    }
+    match what {
+        Openable::Downloads => open_with(downloads.as_os_str()),
+        Openable::Institute => open_with(std::ffi::OsStr::new(INSTITUTE)),
+        Openable::File(path) => open_with(std::ffi::OsStr::new(path.as_str())),
+    }
+}
+
+fn open_with(target: &std::ffi::OsStr) -> Result<(), Failure> {
+    #[cfg(windows)]
+    let program = {
+        // From the system folder, not from the search path, so that no other `explorer.exe`
+        // can answer.
+        let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
+        PathBuf::from(root).join("explorer.exe")
+    };
+    #[cfg(not(windows))]
+    let program = PathBuf::from("xdg-open");
+    let mut child = std::process::Command::new(program)
+        .arg(target)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| io_failure(&e))?;
+    // Reaped when it ends, without holding anything up.
+    std::thread::spawn(move || child.wait());
+    Ok(())
+}
+
+/// The port's failure for the words a folder's `Place` refused with.
+fn failure(why: &Text) -> Failure {
+    let why = why.as_str();
+    let larger = EN.files_larger_than.split("{}").next().unwrap_or_default();
+    if why == EN.fat_full {
+        Failure::NoRoom
+    } else if why == EN.files_read_only || why == EN.files_denied {
+        Failure::ReadOnly
+    } else if !larger.is_empty() && why.starts_with(larger) {
+        Failure::TooLarge
+    } else {
+        Failure::Gone
+    }
+}
+
+/// A token for the listing's reads, minted where the adapter looks at the sticks.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a mint: the adapter's look at the sticks draws nothing (docs/COMPUTE.md section 3)"
+)]
+fn compute() -> faraday_crypto::work::Compute {
+    faraday_crypto::work::Compute::new(faraday_crypto::work::Hooks {
+        count: |_| {},
+        stop: || false,
+        progress: |_, _| {},
+    })
+}
+
+/// The sticks as folders: the work of the sticks' thread.
+struct FolderSticks(Shared);
+
+impl FolderSticks {
+    /// The folder of an attached stick.
+    fn place(&self, stick: &StickId) -> Result<FolderPlace, Failure> {
+        let name = stick.0.as_str();
+        let f = self.0.lock().map_err(|_| Failure::Gone)?;
+        if !plain(name) || !f.attached.contains(name) {
+            return Err(Failure::Gone);
+        }
+        let path = f.dir.join(name);
+        path.is_dir()
+            .then_some(FolderPlace(path))
+            .ok_or(Failure::Gone)
+    }
+}
+
+fn hashes(of: &[Sha256]) -> Vec<[u8; 32]> {
+    of.iter().map(|h| h.0).collect()
+}
+
+impl Sticks for FolderSticks {
+    fn list(&mut self) -> Vec<StickInfo> {
+        let c = compute();
+        let Ok(mut f) = self.0.lock() else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for name in f.attached.iter() {
+            // A folder renamed or removed is a stick pulled.
+            let path = f.dir.join(name);
+            if !path.is_dir() {
+                continue;
+            }
+            let mut place = FolderPlace(path);
+            let files = faraday_files::listing(&mut place);
+            let id = StickId(Text::of(name));
+            let vaults = match f.before.iter().find(|s| s.id == id && s.files == files) {
+                Some(s) => s.vaults.clone(),
+                None => faraday_files::vault_names(&c, &mut place, &files),
+            };
+            out.push(StickInfo {
+                id,
+                label: Text::of(name),
+                boot: name == BOOT,
+                serial: None,
+                files,
+                vaults,
+                make: storage::StickMake::default(),
+            });
+        }
+        f.before.clone_from(&out);
+        out
+    }
+
+    fn read(&mut self, ask: storage::Read) -> Result<Bytes, Failure> {
+        let mut place = self.place(&ask.stick)?;
+        faraday_files::read_whole(&mut place, ask.name.as_str())
+            .map(Bytes::new)
+            .map_err(|e| failure(&e))
+    }
+
+    fn read_codes(&mut self, ask: storage::ReadCodes) -> Result<Codes, Failure> {
+        let c = compute();
+        let mut place = self.place(&ask.stick)?;
+        let (picture, codes) = faraday_files::read_qr_png(&c, &mut place, ask.name.as_str())
+            .map_err(|e| failure(&e))?;
+        Ok(Codes {
+            picture: Bytes::new(picture.to_vec()),
+            codes: codes.iter().map(|c| Bytes::new(c.clone())).collect(),
+        })
+    }
+
+    fn write(&mut self, ask: storage::Write) -> Result<Written, Failure> {
+        let c = compute();
+        let mut place = self.place(&ask.stick)?;
+        let on_taken = match ask.on_taken {
+            OnTaken::Ask => faraday_files::OnTaken::Ask,
+            OnTaken::Beside => faraday_files::OnTaken::Beside,
+            OnTaken::Over(h) => faraday_files::OnTaken::Over(h.0),
+        };
+        match faraday_files::write_file(
+            &c,
+            &mut place,
+            ask.name.as_str(),
+            ask.bytes.expose(),
+            &hashes(&ask.copies),
+            ask.replace,
+            ask.renamed,
+            on_taken,
+        ) {
+            Ok(wrote_as) => Ok(Written::Wrote { wrote_as }),
+            Err(faraday_files::WriteRefused::NameTaken {
+                on_stick,
+                sha: Some(sha),
+            }) => Ok(Written::NameTaken {
+                on_stick,
+                sha: Sha256(sha),
+            }),
+            // The file in the way is over the read limit or cannot be read: no hash to name.
+            Err(faraday_files::WriteRefused::NameTaken { sha: None, .. }) => Err(Failure::TooLarge),
+            Err(faraday_files::WriteRefused::Failed(why)) => Err(failure(&why)),
+        }
+    }
+
+    fn wipe(&mut self, ask: storage::Wipe) -> Result<storage::Wiped, Failure> {
+        let mut place = self.place(&ask.stick)?;
+        match faraday_files::wipe(&mut place, ask.name.as_str()).map_err(|e| failure(&e))? {
+            Wiped::Zeroed => Ok(storage::Wiped::Zeroed),
+            Wiped::NameOnly => Ok(storage::Wiped::NameOnly),
+        }
+    }
+
+    fn space(&mut self, ask: storage::Space) -> Result<Room, Failure> {
+        let (free, size) = self.place(&ask.stick)?.space().map_err(|e| failure(&e))?;
+        Ok(Room { free, size })
+    }
+
+    fn zero_free(&mut self, ask: storage::ZeroFree) -> Result<Zeroing, Failure> {
+        let z = self
+            .place(&ask.stick)?
+            .zero_free(ask.from)
+            .map_err(|e| failure(&e))?;
+        Ok(Zeroing {
+            next: z.next,
+            total: z.total,
+            done: z.done,
+        })
+    }
+
+    fn make_empty(&mut self, ask: storage::MakeEmpty) -> Result<(), Failure> {
+        self.place(&ask.stick)?
+            .make_empty()
+            .map_err(|e| failure(&e))
+    }
+
+    fn rename(&mut self, ask: storage::Rename) -> Result<(), Unrenamed> {
+        let c = compute();
+        let mut place = self.place(&ask.stick).map_err(Unrenamed::Failed)?;
+        let vaults: Vec<Vec<[u8; 32]>> = ask.vaults.iter().map(|v| hashes(v)).collect();
+        faraday_files::rename(&c, &mut place, ask.from.as_str(), ask.to.as_str(), &vaults).map_err(
+            |e| match e {
+                faraday_files::Unrenamed::Taken => Unrenamed::Taken,
+                faraday_files::Unrenamed::SameVault => Unrenamed::SameVault,
+                faraday_files::Unrenamed::Failed(why) => Unrenamed::Failed(failure(&why)),
+            },
+        )
+    }
+
+    // A folder has no volume label.
+    fn name(&mut self, _ask: storage::Name) -> Result<(), NameRefused> {
+        Err(NameRefused::Failed(Failure::Unsupported))
+    }
+
+    fn hash(&mut self, ask: storage::Hash) -> Result<Sha256, Failure> {
+        let bytes = self.read(storage::Read {
+            stick: ask.stick,
+            name: ask.name,
+        })?;
+        Ok(Sha256(sha256(bytes.expose())))
+    }
+
+    fn has(&self, stick: &StickId) -> bool {
+        self.0
+            .lock()
+            .is_ok_and(|f| f.attached.contains(stick.0.as_str()))
     }
 }
 
