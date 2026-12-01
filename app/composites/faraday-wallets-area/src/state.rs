@@ -13,7 +13,7 @@ pub(crate) mod built {
     pub(crate) const PUBLIC_FILES: bool = false;
     pub(crate) const CORE_IMPORT: bool = false;
     pub(crate) const ADDRESSES: bool = false;
-    pub(crate) const SILENT: bool = false;
+    pub(crate) const SILENT: bool = true;
     pub(crate) const BACKUP: bool = true;
     pub(crate) const BACKUP_FLOW: bool = true;
     pub(crate) const BACKUPS_LIST: bool = true;

@@ -1,6 +1,8 @@
+use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::AddRefusal;
 use faraday_kernel::vaults::PutRefusal;
-use faraday_kernel::{Ending, FlowMsg, Message, ScanFor, WalletId};
+use faraday_kernel::{Ending, FlowMsg, Message, Public, ScanFor, WalletId};
+use faraday_port::Text;
 use faraday_present::Pressed;
 
 use crate::Step;
@@ -16,7 +18,9 @@ pub enum Own {
     /// A silent wallet of the session opened as the page of this flow.
     Wallet(WalletId),
     /// The vault owner's answer to the scan key put in the vault.
-    Put(Result<(), PutRefusal>),
+    Put(Fingerprint, Result<(), PutRefusal>),
+    /// The session's answer to the record file written.
+    Written,
     /// The session's answer to the wallet added.
     Added(Result<WalletId, Box<AddRefusal>>),
 }
@@ -57,4 +61,14 @@ impl core::convert::From<Press> for Own {
     fn from(press: Press) -> Own {
         Own::Press(press)
     }
+}
+
+/// What a toast says.
+#[derive(Public)]
+pub enum Toast {
+    NoVault,
+    /// The scan key is in the vault: the title it went in under.
+    InVault(Text),
+    Added,
+    NotAdded,
 }

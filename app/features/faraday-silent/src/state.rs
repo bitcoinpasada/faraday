@@ -79,3 +79,11 @@ impl Silent {
         self.shown.as_ref().map(|(_, s)| s)
     }
 }
+
+pub(crate) fn fp_text(fp: Fingerprint) -> Text {
+    let mut out = Text::new();
+    for byte in fp.0 {
+        out.push_str(&format!("{byte:02x}"));
+    }
+    out
+}

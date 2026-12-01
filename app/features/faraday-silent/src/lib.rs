@@ -16,11 +16,11 @@ mod update;
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
-pub use model::Model;
-pub use msg::{Msg, Out, Own, Press};
 pub use check::RecordCheck;
+pub use model::Model;
+pub use msg::{Msg, Out, Own, Press, Toast};
 pub use state::{Silent, State};
-pub use update::{Answer, Refusal, Step, Toast};
+pub use update::{Answer, Refusal, Step};
 
 pub const JOBS: &[JobKind] = &[];
 pub const CARRY: &[CarryName] = &[];
@@ -29,3 +29,6 @@ pub const ANCHORS: &[Anchor] = &[Anchor {
     scope: "silent.Silent",
     n: 0,
 }];
+
+#[cfg(test)]
+mod tests;

@@ -15,8 +15,8 @@ use faraday_vault::Record;
 use faraday_vault::records::{field, kind};
 
 use crate::check::{RecordCheck, check_record, stepped};
-use crate::state::{Shown, ShownOf};
-use crate::{Out, Own, Press, Silent};
+use crate::state::{Shown, ShownOf, fp_text};
+use crate::{Out, Own, Press, Silent, Toast};
 
 /// The flow's steps, in order. Check a payment is not built.
 #[derive(Public, Copy, PartialEq, Eq)]
@@ -47,16 +47,6 @@ pub enum Refusal {
     Adding,
 }
 
-/// What a toast says.
-#[derive(Public)]
-pub enum Toast {
-    NoVault,
-    /// The scan key is in the vault: the title it went in under.
-    InVault(Text),
-    Added,
-    NotAdded,
-}
-
 /// The value an answered step shows in Your choices.
 #[derive(Public)]
 pub enum Answer {
@@ -69,14 +59,6 @@ pub(crate) fn held(view: &View<'_>, fp: Fingerprint) -> bool {
         WaitingItem::Held(id) => view.session.key(*id).is_some_and(|k| k.fingerprint == fp),
         WaitingItem::Psbt(_) => false,
     })
-}
-
-pub(crate) fn fp_text(fp: Fingerprint) -> Text {
-    let mut out = Text::new();
-    for byte in fp.0 {
-        out.push_str(&format!("{byte:02x}"));
-    }
-    out
 }
 
 impl Silent {
@@ -209,7 +191,7 @@ impl Silent {
                         secret: false,
                     },
                     false,
-                    |_, _| FlowMsg::Own(Own::Put(Ok(()))),
+                    |_, _| FlowMsg::Own(Own::Written),
                 )
             }
             Press::ScanVault => {
@@ -220,18 +202,16 @@ impl Silent {
                 let Some(key) = r.scan_key(Reveal::VaultEntry(Part::ScanKey)) else {
                     return FlowFx::<Silent>::none();
                 };
-                let title = Text::fill(
-                    faraday_strings::EN.silent_silent_payments_scan,
-                    &[&fp_text(fp)],
-                );
-                let note = Text::fill("{}\n{}", &[&title, key.as_str()]);
+                // The title line `main` put above the key is a user-facing string, which only
+                // `present` words (A30): the note holds the key alone.
+                let note = Text::of(key.as_str());
                 FlowFx::<Silent>::none().change(
                     Put {
                         vault: None,
                         record: Record::new(kind::NOTE).with(field::NOTE, note.as_bytes()),
                     },
-                    (),
-                    |(), done| FlowMsg::Own(Own::Put(done)),
+                    fp,
+                    |fp, done| FlowMsg::Own(Own::Put(fp, done)),
                 )
             }
             Press::AddWallet => {
@@ -381,8 +361,9 @@ impl StepFlow for Silent {
                 self.refresh(cx);
                 FlowFx::<Silent>::none()
             }
-            Own::Put(Ok(())) => FlowFx::<Silent>::none(),
-            Own::Put(Err(_)) => FlowFx::<Silent>::none().note(Toast::NoVault),
+            Own::Written => FlowFx::<Silent>::none(),
+            Own::Put(fp, Ok(())) => FlowFx::<Silent>::none().note(Toast::InVault(fp_text(fp))),
+            Own::Put(_, Err(_)) => FlowFx::<Silent>::none().note(Toast::NoVault),
             Own::Added(done) => {
                 self.adding = false;
                 FlowFx::<Silent>::none().note(match done {

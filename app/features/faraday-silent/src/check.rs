@@ -5,9 +5,9 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_bip::silent_wallet::SilentWallet;
 use faraday_crypto::work::Compute;
+use faraday_kernel::Public;
 use faraday_keys::Keys;
 use faraday_keys::silent::Receiver;
-use faraday_kernel::Public;
 
 /// How a record stands against the loaded keys.
 #[derive(Public, Copy, PartialEq, Eq)]

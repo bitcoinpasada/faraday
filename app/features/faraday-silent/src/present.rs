@@ -6,8 +6,8 @@ use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
 
 use crate::check::RecordCheck;
-use crate::update::{Toast, fp_text};
-use crate::{Answer, Own, Press, Refusal, Silent, Step};
+use crate::state::fp_text;
+use crate::{Answer, Own, Press, Refusal, Silent, Step, Toast};
 
 type Pressing = FlowPress<Step, Press>;
 
@@ -30,7 +30,10 @@ impl Worded for Toast {
         let s = show.strings();
         match self {
             Toast::NoVault => Line::Fixed(s.silent_no_vault_open),
-            Toast::InVault(title) => Line::Filled(Text::fill(s.silent_is_in_the_vault, &[title])),
+            Toast::InVault(fp) => {
+                let title = Text::fill(s.silent_silent_payments_scan, &[fp]);
+                Line::Filled(Text::fill(s.silent_is_in_the_vault, &[&title]))
+            }
             Toast::Added => Line::Fixed(s.silent_added_to_your),
             Toast::NotAdded => Line::Fixed(s.silent_no_address),
         }
@@ -84,7 +87,11 @@ impl Silent {
         })]
     }
 
-    fn address_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
+    fn address_card<'s>(
+        &'s self,
+        view: &View<'s>,
+        s: &'static Strings,
+    ) -> Vec<Block<'s, Pressing>> {
         let mut blocks = Vec::new();
         let Some(shown) = self.shown() else {
             return blocks;
@@ -102,7 +109,12 @@ impl Silent {
             }),
             (None, false, Some(RecordCheck::Differs)) => {
                 let named = self.key.map(fp_text).unwrap_or_default();
-                let line = if view.session.keys().all().any(|k| Some(k.fingerprint) == self.key) {
+                let line = if view
+                    .session
+                    .keys()
+                    .all()
+                    .any(|k| Some(k.fingerprint) == self.key)
+                {
                     Text::fill(s.silent_record_differs, &[&named])
                 } else {
                     Text::fill(s.silent_record_differs_unloaded, &[&named])
@@ -130,7 +142,10 @@ impl Silent {
         let label = if self.label == 0 {
             Said::plain(s.silent_no_label)
         } else {
-            Said::made(Text::fill(s.silent_label, &[&Text::num(u64::from(self.label))]))
+            Said::made(Text::fill(
+                s.silent_label,
+                &[&Text::num(u64::from(self.label))],
+            ))
         };
         blocks.push(Block::Fact {
             label,
@@ -146,7 +161,11 @@ impl Silent {
                 Said::made(Text::fill(s.silent_record, &[&named])),
                 Press::Record,
             ),
-            self.button(view, Said::plain(s.silent_add_as_a_wallet), Press::AddWallet),
+            self.button(
+                view,
+                Said::plain(s.silent_add_as_a_wallet),
+                Press::AddWallet,
+            ),
         ]));
         blocks
     }
@@ -182,9 +201,7 @@ impl ShowFlow for Silent {
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
         ChoiceLine(match a {
-            Answer::Key(fp) => {
-                Line::Filled(Text::fill(s.silent_silent_payment, &[&fp_text(*fp)]))
-            }
+            Answer::Key(fp) => Line::Filled(Text::fill(s.silent_silent_payment, &[&fp_text(*fp)])),
         })
     }
 
