@@ -1455,5 +1455,10 @@ fn a_code_that_is_no_psbt_is_named_and_the_scanner_stays_open() {
     let fx = code(&mut state, &view, "hello");
     assert_eq!(fx.notes.len(), 1);
     assert!(fx.outs.is_empty());
-    assert!(state.sweep().sheet().is_some_and(|s| s.review().is_none() && s.scanning()));
+    assert!(
+        state
+            .sweep()
+            .sheet()
+            .is_some_and(|s| s.review().is_none() && s.scanning())
+    );
 }

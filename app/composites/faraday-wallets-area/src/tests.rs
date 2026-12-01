@@ -1199,10 +1199,17 @@ fn a_key_typed_on_a_wallets_page_reaches_its_field() {
 
 /// The Sweep sheet opened and its Scan pressed through the area; the ask that went up.
 fn sweep_scan_asked(state: &mut State, cx: &faraday_kernel::Ctx<'_>) -> Vec<crate::Out> {
-    for press in [faraday_seeds::Press::SweepOpen, faraday_seeds::Press::SweepScan] {
+    for press in [
+        faraday_seeds::Press::SweepOpen,
+        faraday_seeds::Press::SweepScan,
+    ] {
         let _ = settle(state, Msg::Seeds(faraday_seeds::Msg::Press(press)), cx);
     }
-    settle(state, Msg::Seeds(faraday_seeds::Msg::Press(faraday_seeds::Press::SweepScan)), cx)
+    settle(
+        state,
+        Msg::Seeds(faraday_seeds::Msg::Press(faraday_seeds::Press::SweepScan)),
+        cx,
+    )
 }
 
 /// Invariant: A private key the Sweep sheet's scan answers is swept: it reaches the sheet, which holds it until a lock takes it down; an answer for a scan another page asked for never reaches the sheet.
