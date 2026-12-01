@@ -1374,6 +1374,13 @@ fn a_pair_put_beside_keeps_one_stem_and_goes_beside_any_file() {
                 secret: false,
             }),
         );
+        assert!(
+            fx.outs.iter().all(|o| matches!(
+                o,
+                Top::Shared(Changed::Session(session::Changed::FileCame(_)))
+            )),
+            "a pair put beside sends no FileGone"
+        );
         match only_done(fx) {
             session::Done::PutOutboxPairBeside(Ok(placed)) => placed,
             _ => panic!("the pair was refused"),
@@ -1408,6 +1415,70 @@ fn a_pair_put_beside_keeps_one_stem_and_goes_beside_any_file() {
     );
     let four = pair(&mut state, "c.png", "c.kef", "four");
     assert_eq!(names(&four), (Some("c-2.png".into()), "c-2.kef".into()));
+}
+
+fn pair_change(png: &str, kef: &str, text: &str, secret: bool) -> Change {
+    let bytes = || faraday_port::bytes::Bytes::new(text.as_bytes().to_vec());
+    Change::PutOutboxPairBeside(session::PutOutboxPairBeside {
+        png: Some((Text::of(png), bytes())),
+        file: (Text::of(kef), bytes()),
+        secret,
+    })
+}
+
+/// Invariant: A held pair never goes over a file of the same bytes that is not held: the file stays listed with its handle, no `FileGone` is sent, and the pair is put beside it under one suffix.
+/// Regression: The pair counted a name free when its holder had the same bytes whatever the hold, then replaced it and dropped its handle without a word.
+/// Owner: app
+#[test]
+fn a_held_pair_goes_beside_an_unheld_file_of_the_same_bytes() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let first = match only_done(give(&mut state, &cx, 1, put_change("a.png", "x", false))) {
+        session::Done::PutOutbox(Ok(f)) => f,
+        _ => panic!("the file was refused"),
+    };
+    let fx = give(&mut state, &cx, 2, pair_change("a.png", "a.kef", "x", true));
+    assert!(fx.outs.iter().all(|o| !matches!(
+        o,
+        Top::Shared(Changed::Session(session::Changed::FileGone(_)))
+    )),);
+    let session::Done::PutOutboxPairBeside(Ok(placed)) = only_done(fx) else {
+        panic!("the pair was refused");
+    };
+    assert_eq!(
+        placed.png.map(|p| p.name.as_str().to_owned()).as_deref(),
+        Some("a-2.png")
+    );
+    assert_eq!(placed.file.name.as_str(), "a-2.kef");
+    assert_eq!(state.outbox().len(), 3);
+    assert!(state.outbox().iter().any(|f| f.id == first));
+}
+
+/// Invariant: A file waiting under the name in other letters, with the same bytes and the same hold, is left as it is and answered with the name the Outbox lists, not the name asked.
+/// Regression: The pair answered the name it asked for while the Outbox listed the file as `A.PNG`.
+/// Owner: app
+#[test]
+fn a_pair_answers_the_name_the_outbox_lists_for_a_file_it_leaves() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let first = match only_done(give(&mut state, &cx, 1, put_change("A.PNG", "x", false))) {
+        session::Done::PutOutbox(Ok(f)) => f,
+        _ => panic!("the file was refused"),
+    };
+    let session::Done::PutOutboxPairBeside(Ok(placed)) = only_done(give(
+        &mut state,
+        &cx,
+        2,
+        pair_change("a.png", "a.kef", "x", false),
+    )) else {
+        panic!("the pair was refused");
+    };
+    let png = placed.png.unwrap_or_else(|| panic!("no picture answered"));
+    assert_eq!((png.file, png.name.as_str()), (first, "A.PNG"));
+    assert_eq!(placed.file.name.as_str(), "a.kef");
+    assert_eq!(state.outbox().len(), 2);
 }
 
 /// Invariant: A pair whose bytes read as a secret is refused as a whole without the person's hold: neither file is listed.

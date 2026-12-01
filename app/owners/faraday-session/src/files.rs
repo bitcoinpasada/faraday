@@ -146,6 +146,11 @@ fn suffixed(name: &str, n: u32) -> Text {
     Text::of(&format!("{stem}-{n}{ext}"))
 }
 
+/// Whether the file `v` is not named `taken`, in letters of either case.
+fn same_name_not(v: &FileView, taken: &str) -> bool {
+    !v.name.as_str().eq_ignore_ascii_case(taken)
+}
+
 /// `name` as a free name in `list`: itself, or `stem-2.ext`, `stem-3.ext` (`main`'s one
 /// case-insensitive name finder).
 fn free_name(list: &List, name: &str) -> Text {
@@ -397,15 +402,26 @@ impl Files {
                 return Err(Refusal::SecretNotHeld);
             }
         }
+        // A name is free when no file of the Outbox holds it, or the one that does is the same
+        // file (the same bytes and the same hold), and when no Inbox file of other bytes holds it.
         let fits = |n: u32, this: &Files| {
             files.iter().all(|(name, bytes)| {
                 let taken = suffixed(name.as_str(), n);
-                [&this.outbox, &this.inbox].iter().all(|list| {
-                    list.views.iter().zip(&list.bytes).all(|(v, b)| {
-                        !v.name.as_str().eq_ignore_ascii_case(taken.as_str())
-                            || b.expose() == bytes.expose()
-                    })
-                })
+                let same = |v: &FileView, b: &Bytes| {
+                    !v.name.as_str().eq_ignore_ascii_case(taken.as_str())
+                        || b.expose() == bytes.expose()
+                };
+                this.outbox
+                    .views
+                    .iter()
+                    .zip(&this.outbox.bytes)
+                    .all(|(v, b)| same(v, b) && (v.secret == secret || same_name_not(v, &taken)))
+                    && this
+                        .inbox
+                        .views
+                        .iter()
+                        .zip(&this.inbox.bytes)
+                        .all(|(v, b)| same(v, b))
             })
         };
         let mut n = 1;
@@ -415,23 +431,28 @@ impl Files {
         let mut placed = Vec::new();
         for (name, bytes) in files {
             let name = suffixed(name.as_str(), n);
-            let waiting = self.outbox.views.iter().position(|v| v.name == name);
-            if let Some(at) = waiting
+            // The same file waiting, in either case of its name, is left as it is.
+            if let Some(at) = self.outbox.named(name.as_str())
                 && self.outbox.bytes[at].expose() == bytes.expose()
                 && self.outbox.views[at].secret == secret
             {
                 placed.push(Placed {
                     file: self.outbox.views[at].id,
-                    name,
+                    name: self.outbox.views[at].name.clone(),
                     changed: false,
                 });
                 continue;
             }
-            let put = self.put_outbox(c, &name, bytes, secret)?;
+            let kind = classify(c, name.as_str(), bytes.expose());
+            let file = self.add(FileBox::Outbox, name.clone(), bytes, kind);
+            let at = self.outbox.place(file);
+            if secret && let Some(at) = at {
+                self.outbox.views[at].secret = true;
+            }
             placed.push(Placed {
-                file: put.file,
-                name,
-                changed: put.changed,
+                file,
+                name: at.map_or(name, |at| self.outbox.views[at].name.clone()),
+                changed: true,
             });
         }
         let file = placed.pop().ok_or(Refusal::NoSuchFile)?;
