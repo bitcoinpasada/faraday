@@ -331,7 +331,9 @@ impl StepFlow for SignFlow {
 
     fn answer(&self, s: SignStep) -> Option<SignAnswer> {
         match s {
-            SignStep::Address => self.wallet.map(|_| SignAnswer::Wallet(self.named.duplicate())),
+            SignStep::Address => self
+                .wallet
+                .map(|_| SignAnswer::Wallet(self.named.duplicate())),
             SignStep::Text => (!self.text.is_empty())
                 .then(|| SignAnswer::Written(Text::of(self.text.lines().next().unwrap_or("")))),
             SignStep::Format => {

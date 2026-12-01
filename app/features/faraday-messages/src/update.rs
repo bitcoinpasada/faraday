@@ -21,7 +21,9 @@ impl Feature for Messages {
                 page: Page::Message,
                 sign,
                 check,
-            }, Effects::none())
+            },
+            Effects::none(),
+        )
     }
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {

@@ -1,8 +1,6 @@
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, Offered, RowModel, Shown, Style,
-};
+use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, RowModel, Shown, Style};
 use faraday_port::Text;
 use faraday_present::{ChoiceLine, FlowPress, Present, ShowFlow};
 use faraday_strings::Strings;
@@ -77,7 +75,6 @@ impl Worded for CheckRefusal {
 
 impl Refused for CheckRefusal {}
 
-
 impl Present for Messages {
     type Model<'s> = Model<'s>;
 
@@ -131,11 +128,7 @@ fn forward<'s>(label: &'static str, why: Option<SignRefusal>) -> ButtonModel<'s,
 impl SignFlow {
     /// The Address card: a row for each wallet, dimmed with its reason where it cannot sign, and
     /// the receive index.
-    fn address_card<'s>(
-        &'s self,
-        view: &View<'s>,
-        show: &Show<'s>,
-    ) -> Vec<Block<'s, SignOf>> {
+    fn address_card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Vec<Block<'s, SignOf>> {
         let s = show.strings();
         let session = view.session;
         let rows = session
@@ -223,7 +216,14 @@ impl SignFlow {
             ))));
         }
         blocks.push(Block::Buttons(vec![
-            sign_button(self, view, s.message_scan, Style::Tonal, SignPress::Scan, false),
+            sign_button(
+                self,
+                view,
+                s.message_scan,
+                Style::Tonal,
+                SignPress::Scan,
+                false,
+            ),
             forward(
                 s.message_continue,
                 text.is_empty().then_some(SignRefusal::NotWritten),
