@@ -83,6 +83,8 @@ pub enum Out {
     /// reads as.
     #[withheld]
     Copied { name: Text, bytes: Bytes, own: bool },
+    /// Lock: the Lock card's and the Write out sheet's button. The parent asks the lock.
+    Lock,
 }
 
 /// What a press on this feature's page sends.
@@ -108,4 +110,16 @@ pub enum Press {
     Beside,
     /// Cancel the sheet that asks.
     Cancel,
+    /// Show this stick, by its place in the listing.
+    Stick(u8),
+    /// A small panel's tab: the stick's (true), or In Faraday's.
+    Tab(bool),
+    /// Select all of In Faraday, or unselect it when every one is selected.
+    OutAll,
+    /// Tick or untick the Inbox's file in this row.
+    Inbox(u16),
+    /// Unselect every file of the stick.
+    InAll,
+    /// Lock, from the Lock card or the Write out sheet.
+    Lock,
 }

@@ -48,7 +48,15 @@ pub(crate) fn copy(state: &mut State, cx: &Ctx<'_>) -> Fx {
     let mut fx = Effects::none();
     let names: Vec<Text> = state.inn.clone();
     for name in names {
-        if state.reading.contains(&name) || !stick.files.iter().any(|(n, _)| *n == name) {
+        let Some((_, size)) = stick.files.iter().find(|(n, _)| *n == name) else {
+            continue;
+        };
+        // A file that is not read is unticked, as it cannot come in.
+        if crate::ticks::unread_why(stick, &name, *size).is_some() {
+            state.inn.retain(|n| *n != name);
+            continue;
+        }
+        if state.reading.contains(&name) {
             continue;
         }
         state.reading.push(name.clone());

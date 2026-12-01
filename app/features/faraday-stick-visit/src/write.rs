@@ -263,6 +263,7 @@ pub(crate) fn wrote(state: &mut State, ask: &Ask, how: Wrote, cx: &Ctx<'_>) -> F
     let sent = state.sending.remove(at);
     match how {
         Wrote::As(wrote_as) => {
+            crate::receipt::add(state, ask, &sent.sha, None, cx);
             // Written and read back: the same file in both places, under the name the stick
             // keeps it by (a Keep both's other name is another file).
             if wrote_as.eq_ignore_ascii_case(&ask.name) {
@@ -305,6 +306,7 @@ pub(crate) fn wrote(state: &mut State, ask: &Ask, how: Wrote, cx: &Ctx<'_>) -> F
             Effects::none()
         }
         Wrote::Failed(why) => {
+            crate::receipt::add(state, ask, &sent.sha, Some(why), cx);
             state.log.push(Logged::NotWritten(ask.name.clone(), why));
             Effects::none()
         }

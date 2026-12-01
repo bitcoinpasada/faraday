@@ -127,6 +127,12 @@ pub(crate) fn arrived(state: &mut State, cx: &Ctx<'_>) -> Fx {
     {
         state.visited.push(boot.id.clone());
     }
+    // What a visit ticks on its own, and the stick's tab on a small panel.
+    state.out = crate::ticks::default_out(state, cx);
+    if let Some(stick) = cx.view.facts.sticks.listed.get(state.shown) {
+        state.inn = crate::ticks::default_in(cx, stick);
+    }
+    state.tab_stick = true;
     Effects::none()
         .out(Out::Show)
         .and(crate::write::write_waiting(state, cx))

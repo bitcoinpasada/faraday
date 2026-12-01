@@ -4,7 +4,7 @@ use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, View};
 use crate::arrive::{self, Fx};
 use crate::state::{Origin, Sheet};
 use crate::wait::{WRITE_WAITING, WriteWait};
-use crate::{Msg, Out, Press, State, StickVisit, copy, pills, same_ask, write};
+use crate::{Msg, Out, Press, State, StickVisit, copy, pills, same_ask, ticks, write};
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
@@ -121,14 +121,13 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
             }
         }
         Press::In(i) => {
-            let name = cx
-                .view
-                .facts
-                .sticks
-                .listed
-                .get(state.shown)
-                .and_then(|s| s.files.get(usize::from(i)))
-                .map(|(n, _)| n.clone());
+            // A file that is not read cannot be ticked.
+            let name = cx.view.facts.sticks.listed.get(state.shown).and_then(|s| {
+                let (n, size) = s.files.get(usize::from(i))?;
+                crate::ticks::unread_why(s, n, *size)
+                    .is_none()
+                    .then(|| n.clone())
+            });
             if let Some(name) = name {
                 toggle(&mut state.inn, &name);
                 toggle(&mut state.inn_own, &name);
@@ -141,6 +140,44 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
             }
             Effects::none()
         }
+        Press::Stick(k) => {
+            let k = usize::from(k);
+            if let Some(stick) = cx.view.facts.sticks.listed.get(k) {
+                state.shown = k;
+                state.inn = ticks::default_in(cx, stick);
+                state.inn_own.clear();
+                return same_ask::ask(state, cx);
+            }
+            Effects::none()
+        }
+        Press::Tab(stick) => {
+            state.tab_stick = stick;
+            Effects::none()
+        }
+        Press::OutAll => {
+            out_all(state, cx);
+            Effects::none()
+        }
+        Press::InAll => {
+            state.inn.clear();
+            state.inn_own.clear();
+            Effects::none()
+        }
+        Press::Inbox(i) => {
+            let held = held_on_stick(state, &cx.view);
+            let name = cx
+                .view
+                .session
+                .inbox()
+                .get(usize::from(i))
+                .filter(|f| !f.secret && !held.contains(&f.name))
+                .map(|f| f.name.clone());
+            if let Some(name) = name {
+                toggle(&mut state.from_inbox, &name);
+            }
+            Effects::none()
+        }
+        Press::Lock => Effects::none().out(Out::Lock),
         Press::Copy => copy::copy(state, cx),
         Press::Write => write::ask(state, cx, None),
         Press::Replace => write::answer_taken(state, cx, true),
@@ -166,5 +203,57 @@ fn toggle(list: &mut Vec<faraday_text::Text>, name: &faraday_text::Text) {
         list.remove(at);
     } else {
         list.push(name.clone());
+    }
+}
+
+/// The Inbox's files the stick shown holds already, by name: their rows cannot be ticked.
+pub(crate) fn held_on_stick(state: &State, view: &View<'_>) -> Vec<faraday_text::Text> {
+    let Some(stick) = view.facts.sticks.listed.get(state.shown) else {
+        return Vec::new();
+    };
+    view.session
+        .inbox()
+        .iter()
+        .filter(|f| stick.files.iter().any(|(n, _)| *n == f.name))
+        .map(|f| f.name.clone())
+        .collect()
+}
+
+/// Select all of In Faraday: every Outbox file but an unprotected secret, and every Inbox file
+/// that is no secret and not on the stick already; or none, where all of those are chosen.
+fn out_all(state: &mut State, cx: &faraday_kernel::Ctx<'_>) {
+    let held = held_on_stick(state, &cx.view);
+    let out: Vec<faraday_text::Text> = cx
+        .view
+        .session
+        .outbox()
+        .iter()
+        .filter(|f| !f.secret)
+        .map(|f| f.name.clone())
+        .collect();
+    let inbox: Vec<faraday_text::Text> = cx
+        .view
+        .session
+        .inbox()
+        .iter()
+        .filter(|f| !f.secret && !held.contains(&f.name))
+        .map(|f| f.name.clone())
+        .collect();
+    let every = out.iter().all(|n| state.out.contains(n))
+        && inbox.iter().all(|n| state.from_inbox.contains(n));
+    if every {
+        state.out.clear();
+        state.from_inbox.retain(|n| !inbox.contains(n));
+    } else {
+        for n in out {
+            if !state.out.contains(&n) {
+                state.out.push(n);
+            }
+        }
+        for n in inbox {
+            if !state.from_inbox.contains(&n) {
+                state.from_inbox.push(n);
+            }
+        }
     }
 }

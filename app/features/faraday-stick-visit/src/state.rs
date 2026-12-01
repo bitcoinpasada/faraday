@@ -128,6 +128,29 @@ pub enum Logged {
     Given(Text),
 }
 
+/// One file of the last write: what became of it.
+#[derive(Public, PartialEq, Eq)]
+pub struct Receipted {
+    pub name: Text,
+    /// The SHA-256 of the bytes written.
+    pub sha: Sha256,
+    /// Why it was not written, when it was not; else written, read back and matched.
+    pub failed: Option<Why>,
+}
+
+/// What the last write wrote, kept for this process: "Written to STICK at 14:02" and a row per
+/// file. The next write replaces it.
+#[derive(Public, PartialEq, Eq)]
+pub struct Receipt {
+    /// The write that made it, by its ticket.
+    pub ticket: u32,
+    /// The stick's label.
+    pub label: Text,
+    /// When the first answer came, Unix seconds, when the clock is known.
+    pub at: Option<u64>,
+    pub files: Vec<Receipted>,
+}
+
 /// The stick visit. It holds no secret: file bytes travel in a message and are gone with it, and
 /// names and hashes are public. A lock ends the process; only the write waiting crosses it
 /// (`carry`).
@@ -155,6 +178,9 @@ pub struct State {
     /// The stick shown, by index.
     #[lock(public)]
     pub(crate) shown: usize,
+    /// On a small panel the stick's tab is the one on show, not In Faraday's.
+    #[lock(public)]
+    pub(crate) tab_stick: bool,
     /// Where the visit began, to go back to when the stick is pulled.
     #[lock(public)]
     pub(crate) origin: Option<Origin>,
@@ -179,6 +205,9 @@ pub struct State {
     /// What the last write or copy did.
     #[lock(public)]
     pub(crate) log: Vec<Logged>,
+    /// What the last write wrote.
+    #[lock(public)]
+    pub(crate) receipt: Option<Receipt>,
     /// The files the write would write whose names are taken, while the sheet asks.
     #[lock(public)]
     pub(crate) taken: Vec<Taken>,
@@ -222,6 +251,7 @@ impl State {
             visited: Vec::new(),
             looked: false,
             shown: 0,
+            tab_stick: true,
             origin: None,
             sheet: None,
             out: Vec::new(),
@@ -230,6 +260,7 @@ impl State {
             reading: Vec::new(),
             from_inbox: Vec::new(),
             log: Vec::new(),
+            receipt: None,
             taken: Vec::new(),
             names: VecDeque::new(),
             wrote: Vec::new(),

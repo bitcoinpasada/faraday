@@ -1,8 +1,19 @@
-use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_present::Present;
-use faraday_strings::EN;
+use core::marker::PhantomData;
 
-use crate::{Model, Refusal, State, StickVisit};
+use faraday_kernel::session::FileKind;
+use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_organisms::content::{Block, Content};
+use faraday_organisms::{
+    ButtonModel, CautionModel, CautionSize, Offered, Paint, Role, RowModel, Shown, Style,
+};
+use faraday_port::storage::StickInfo;
+use faraday_present::{Present, offer};
+use faraday_strings::{EN, Strings};
+use faraday_text::{Text, text};
+
+use crate::model::Page;
+use crate::words;
+use crate::{Model, Msg, Press, Refusal, State, StickVisit};
 
 impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Line {
@@ -15,10 +26,437 @@ impl Worded for Refusal {
 
 impl Refused for Refusal {}
 
+/// A control and the press it sends, through the one gate.
+pub(crate) fn control(
+    state: &State,
+    view: &View<'_>,
+    label: Shown<'static>,
+    style: Style,
+    press: Press,
+    on: bool,
+) -> ButtonModel<'static, Press> {
+    ButtonModel {
+        label,
+        style,
+        offered: if on {
+            offer::<Press, StickVisit>(state, &Msg::Press(press.clone()), press, view)
+        } else {
+            Offered::No
+        },
+        chosen: false,
+        icon: None,
+    }
+}
+
+fn row(
+    state: &State,
+    view: &View<'_>,
+    (name, line): (&Text, Text),
+    tag: Option<(&'static str, Paint)>,
+    chosen: bool,
+    press: Option<Press>,
+) -> RowModel<'static, Press> {
+    RowModel {
+        headline: Shown::made(name.clone()),
+        supporting: Shown::made(line),
+        trailing: tag.map(|(t, p)| (Shown::plain(t), p)),
+        offered: match press {
+            Some(p) => offer::<Press, StickVisit>(state, &Msg::Press(p.clone()), p, view),
+            None => Offered::No,
+        },
+        chosen,
+        whole: false,
+        chevron: false,
+    }
+}
+
+/// How the Outbox file is held: public, sealed under a passphrase, or an unprotected secret.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Exposure {
+    Public,
+    Sealed,
+    Secret,
+}
+
+fn exposure(kind: FileKind, secret: bool) -> Exposure {
+    if secret {
+        Exposure::Secret
+    } else if kind == FileKind::Vault {
+        Exposure::Sealed
+    } else {
+        Exposure::Public
+    }
+}
+
+fn caution(text: Text) -> CautionModel<'static> {
+    CautionModel {
+        text: Shown::made(text),
+        size: CautionSize::Label,
+    }
+}
+
+/// In Faraday's column: the Outbox by who may read it, the Inbox's files to copy out, Write, and
+/// the last write's receipt.
+fn faraday(
+    state: &State,
+    view: &View<'_>,
+    s: &'static Strings,
+    stick: Option<&StickInfo>,
+    usable: bool,
+) -> Content<'static, Press> {
+    let m = view.facts.medium;
+    let mut blocks = vec![Block::Heading(Shown::plain(s.visit_in_faraday))];
+    let outbox = view.session.outbox();
+    let mark = |name: &Text, out: bool| {
+        stick
+            .and_then(|st| state.same.find(&st.id, name))
+            .is_some_and(|k| k.out_row == out)
+    };
+    for (group, label) in [
+        (Exposure::Public, s.files_public),
+        (Exposure::Sealed, s.files_written_sealed),
+        (Exposure::Secret, s.files_unprotected_secrets),
+    ] {
+        let rows: Vec<RowModel<'static, Press>> = outbox
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| exposure(f.kind, f.secret) == group)
+            .map(|(i, f)| {
+                let tag = if usable && mark(&f.name, true) {
+                    (words::on_this(s, m), Role::Ok.paint())
+                } else if group == Exposure::Secret {
+                    (s.files_unprotected, Role::Error.paint())
+                } else {
+                    (s.files_ready, Role::Ok.paint())
+                };
+                row(
+                    state,
+                    view,
+                    (&f.name, Text::of(words::kind_name(s, f.kind))),
+                    Some(tag),
+                    state.out.contains(&f.name),
+                    (usable && u16::try_from(i).is_ok()).then_some(Press::Out(i as u16)),
+                )
+            })
+            .collect();
+        if rows.is_empty() {
+            continue;
+        }
+        let head = text!("{} · {}", label, rows.len());
+        blocks.push(Block::Heading(Shown::made(head)));
+        blocks.push(Block::Rows(rows));
+    }
+    if outbox.is_empty() {
+        blocks.push(Block::Heading(Shown::made(Text::fill(
+            s.visit_nothing_waits,
+            &[words::for_the(s, m)],
+        ))));
+    }
+    // The Inbox's files, written from here to the stick.
+    let held = crate::update::held_on_stick(state, view);
+    let inbox = view.session.inbox();
+    if !inbox.is_empty() {
+        let head = text!("{} · {}", words::from_box(s, m), inbox.len());
+        blocks.push(Block::Heading(Shown::made(head)));
+        let rows = inbox
+            .iter()
+            .enumerate()
+            .map(|(i, f)| {
+                let on_it = held.contains(&f.name);
+                let tag = if on_it {
+                    (words::on_this(s, m), Role::OnSurfaceVariant.paint())
+                } else if f.secret {
+                    (s.visit_inbox_tag_secret, Role::Error.paint())
+                } else if f.kind == FileKind::Vault {
+                    (s.visit_inbox_tag_sealed, Role::Ok.paint())
+                } else {
+                    (s.visit_inbox_tag_public, Role::OnSurfaceVariant.paint())
+                };
+                let pick = usable && !on_it && !f.secret && u16::try_from(i).is_ok();
+                row(
+                    state,
+                    view,
+                    (&f.name, Text::of(words::kind_name(s, f.kind))),
+                    Some(tag),
+                    state.from_inbox.contains(&f.name),
+                    pick.then_some(Press::Inbox(i as u16)),
+                )
+            })
+            .collect();
+        blocks.push(Block::Rows(rows));
+    }
+    if usable {
+        let n = outbox
+            .iter()
+            .filter(|f| state.out.contains(&f.name))
+            .count()
+            + inbox
+                .iter()
+                .filter(|f| state.from_inbox.contains(&f.name))
+                .count();
+        let word = if n == 1 { s.visit_file } else { s.visit_files };
+        let label = Text::fill(s.visit_write, &[&Text::num(n as u64), word]);
+        let every = outbox
+            .iter()
+            .filter(|f| !f.secret)
+            .all(|f| state.out.contains(&f.name))
+            && inbox
+                .iter()
+                .filter(|f| !f.secret && !held.contains(&f.name))
+                .all(|f| state.from_inbox.contains(&f.name));
+        let all = if every {
+            s.visit_unselect_all
+        } else {
+            s.visit_select_all
+        };
+        blocks.push(Block::Buttons(vec![
+            control(
+                state,
+                view,
+                Shown::plain(all),
+                Style::Text,
+                Press::OutAll,
+                true,
+            ),
+            control(
+                state,
+                view,
+                Shown::made(label),
+                Style::Filled,
+                Press::Write,
+                n > 0,
+            ),
+        ]));
+    }
+    if let Some(r) = &state.receipt {
+        let head = match r.at {
+            Some(t) => Text::fill(
+                s.heading_written_to_time,
+                &[
+                    &r.label,
+                    &words::time_of_day(t, view.settings.zone_min.unwrap_or(0)),
+                ],
+            ),
+            None => Text::fill(s.heading_written_to_label, &[&r.label]),
+        };
+        blocks.push(Block::Good(caution(head)));
+        let rows = r
+            .files
+            .iter()
+            .map(|f| {
+                let (word, paint) = match f.failed {
+                    None => (s.receipt_rows_verified, Role::Ok.paint()),
+                    Some(w) => (words::why(s, w), Role::Error.paint()),
+                };
+                row(
+                    state,
+                    view,
+                    (&f.name, Text::new()),
+                    Some((word, paint)),
+                    false,
+                    None,
+                )
+            })
+            .collect();
+        blocks.push(Block::Rows(rows));
+    }
+    Content(blocks)
+}
+
+/// The stick's column: its chips, its files and what Import does; or why there is no stick to use.
+fn stick_column(
+    state: &State,
+    view: &View<'_>,
+    s: &'static Strings,
+    stick: Option<&StickInfo>,
+    usable: bool,
+) -> Content<'static, Press> {
+    let m = view.facts.medium;
+    let mut blocks = vec![Block::Heading(Shown::plain(words::on_box(s, m)))];
+    let listed = &view.facts.sticks.listed;
+    if listed.len() > 1 {
+        let chips = listed
+            .iter()
+            .enumerate()
+            .filter_map(|(k, st)| {
+                let k = u8::try_from(k).ok()?;
+                let mut b = control(
+                    state,
+                    view,
+                    Shown::made(st.label.clone()),
+                    Style::Outlined,
+                    Press::Stick(k),
+                    true,
+                );
+                b.chosen = usize::from(k) == state.shown;
+                Some(b)
+            })
+            .collect();
+        blocks.push(Block::Buttons(chips));
+    }
+    let Some(st) = stick else {
+        let line = if view.facts.sticks.attached {
+            Text::fill(s.files_attached_unreadable, &[words::noun(s, m)])
+        } else {
+            Text::fill(s.files_waiting_medium, &[words::a(s, m)])
+        };
+        blocks.push(Block::Heading(Shown::made(line)));
+        return Content(blocks);
+    };
+    if !usable {
+        // A stick in while something is held: Lock first.
+        blocks.push(Block::Heading(Shown::made(Text::fill(
+            s.files_lock_to_use,
+            &[words::noun(s, m)],
+        ))));
+        blocks.push(Block::Buttons(vec![control(
+            state,
+            view,
+            Shown::plain(s.files_lock),
+            Style::Filled,
+            Press::Lock,
+            true,
+        )]));
+        return Content(blocks);
+    }
+    if st.files.is_empty() {
+        blocks.push(Block::Heading(Shown::made(Text::fill(
+            s.visit_no_files,
+            &[words::noun(s, m)],
+        ))));
+    }
+    let rows = st
+        .files
+        .iter()
+        .enumerate()
+        .map(|(i, (name, size))| {
+            let settings = crate::arrive::is_settings(name);
+            let unread = crate::ticks::unread_why(st, name, *size);
+            let vault = st.vaults.iter().any(|v| v == name);
+            let line = if settings {
+                Text::of(s.visit_settings)
+            } else if let Some(u) = unread {
+                Text::of(words::unread(s, u))
+            } else if state.reading.contains(name) {
+                Text::fill(s.visit_being_read, &[&words::size_text(s, *size)])
+            } else {
+                text!(
+                    "{} · {}",
+                    words::stick_kind(s, name, vault),
+                    words::size_text(s, *size).as_str()
+                )
+            };
+            let held = state
+                .same
+                .find(&st.id, name)
+                .is_some_and(|k| k.size == *size);
+            let tag = held.then_some((s.visit_in_faraday, Role::Ok.paint()));
+            let pick = !settings && unread.is_none() && u16::try_from(i).is_ok();
+            row(
+                state,
+                view,
+                (name, line),
+                tag,
+                state.inn.contains(name),
+                pick.then_some(Press::In(i as u16)),
+            )
+        })
+        .collect();
+    blocks.push(Block::Rows(rows));
+    let n = state.inn.len();
+    let word = if n == 1 { s.visit_file } else { s.visit_files };
+    let import = Text::fill(s.visit_import, &[&Text::num(n as u64), word]);
+    let mut buttons = Vec::new();
+    if n > 0 {
+        buttons.push(control(
+            state,
+            view,
+            Shown::plain(s.visit_unselect_all),
+            Style::Text,
+            Press::InAll,
+            true,
+        ));
+    }
+    buttons.push(control(
+        state,
+        view,
+        Shown::made(import),
+        Style::Tonal,
+        Press::Copy,
+        n > 0,
+    ));
+    // Import and load, Import and sign: the Inbox's owner takes a copied file in, so they have
+    // no press yet.
+    buttons.push(control(
+        state,
+        view,
+        Shown::plain(s.visit_import_and_load),
+        Style::Filled,
+        Press::Copy,
+        false,
+    ));
+    blocks.push(Block::Buttons(buttons));
+    Content(blocks)
+}
+
 impl Present for StickVisit {
     type Model<'s> = Model<'s>;
 
-    fn present<'s>(_state: &'s State, _view: &View<'s>, _show: &Show<'s>) -> Model<'s> {
-        todo!()
+    fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
+        let s = show.strings();
+        let m = view.facts.medium;
+        let listed = &view.facts.sticks.listed;
+        let stick = listed.get(state.shown.min(listed.len().saturating_sub(1)));
+        let holds = view.facts.holds;
+        let usable = stick.is_some() && view.facts.clean && !(holds.kept || holds.typed);
+        let on = stick.map_or_else(
+            || Text::of(words::on_box(s, m)),
+            |st| Text::fill(s.backups_on_stick, &[&st.label]),
+        );
+        let mut tabs = vec![
+            control(
+                state,
+                view,
+                Shown::plain(s.visit_in_faraday),
+                Style::Outlined,
+                Press::Tab(false),
+                true,
+            ),
+            control(
+                state,
+                view,
+                Shown::made(on),
+                Style::Outlined,
+                Press::Tab(true),
+                true,
+            ),
+        ];
+        tabs[0].chosen = !state.tab_stick;
+        tabs[1].chosen = state.tab_stick;
+        let log = state
+            .log
+            .iter()
+            .rev()
+            .take(2)
+            .map(|l| {
+                let (t, ok) = words::logged(s, m, l);
+                if ok {
+                    Block::Good(caution(t))
+                } else {
+                    Block::Lost(caution(t))
+                }
+            })
+            .collect();
+        Model {
+            page: Page {
+                tabs: Content(vec![Block::Buttons(tabs)]),
+                tab_stick: state.tab_stick,
+                faraday: faraday(state, view, s, stick, usable),
+                stick: stick_column(state, view, s, stick, usable),
+                log: Content(log),
+            },
+            sheet: crate::sheets::sheet(state, view, s),
+            held: PhantomData,
+        }
     }
 }
