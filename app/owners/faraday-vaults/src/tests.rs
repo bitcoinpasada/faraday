@@ -1663,7 +1663,10 @@ fn a_made_keys_file_is_pending_only_while_its_vault_seals() {
     );
     assert!(job.is_some());
     assert!(Read::key_file_pending(&state, made));
-    assert!(!Read::key_file_pending(&state, chosen), "a chosen file is not made");
+    assert!(
+        !Read::key_file_pending(&state, chosen),
+        "a chosen file is not made"
+    );
     assert!(!Read::key_file_pending(&state, other));
     state.open.store.seal_ended(id, false);
     assert!(!Read::key_file_pending(&state, made), "the seal ended");
