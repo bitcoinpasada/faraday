@@ -321,3 +321,37 @@ fn the_eye_is_asked_through_the_composite_and_answered_once() {
     let _ = seen(Vaults::update(&mut state, Msg::Cleared(gate), &cx));
     assert!(!state.gpg.shows_paperkey(), "a late answer is dropped");
 }
+
+/// Invariant: opening a GPG key's item shows the key's page in place of the item's, Back on it shows the item's page again, and leaving the contents (another kind, Back) puts the key's page away.
+/// Regression: the composite never sent the GPG owner the key opened, so the key's page, its paperkey and its signing were unreachable.
+/// Owner: app
+#[test]
+fn a_gpg_keys_item_opens_the_keys_page_and_back_shows_the_item_again() {
+    use faraday_vault_contents::{Msg as C, Press as P};
+    let view = TestView::device().with_selftest_passed();
+    let (mut state, id, at) = open_with_key(&view);
+    let cx = view.ctx();
+    let on_gpg_page = |state: &State| {
+        view.showing(|v, s| {
+            matches!(
+                <Vaults as faraday_present::Present>::present(state, v, s),
+                crate::Model::Gpg(_)
+            )
+        })
+    };
+    let _ = drive(&mut state, Msg::Contents(C::Show(id)), &cx);
+    assert!(!on_gpg_page(&state), "the list of keys is not the key's page");
+    let _ = drive(&mut state, Msg::Contents(C::Press(P::Kind(4))), &cx);
+    let _ = drive(&mut state, Msg::Contents(C::Press(P::Item(at))), &cx);
+    assert_eq!(state.gpg.shown(), Some((id, at)));
+    assert!(on_gpg_page(&state));
+    // Back on the key's page: the item's page again, and the key is no longer shown.
+    let _ = drive(&mut state, Msg::Gpg(faraday_gpg::Press::Back.into()), &cx);
+    assert_eq!(state.gpg.shown(), None);
+    assert!(!on_gpg_page(&state));
+    // Opened again, then the kind left by its list: the key's page goes.
+    let _ = drive(&mut state, Msg::Contents(C::Press(P::Item(at))), &cx);
+    assert!(on_gpg_page(&state));
+    let _ = drive(&mut state, Msg::Contents(C::Press(P::Kind(0))), &cx);
+    assert_eq!(state.gpg.shown(), None);
+}

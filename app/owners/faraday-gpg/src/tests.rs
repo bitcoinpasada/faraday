@@ -223,7 +223,7 @@ fn a_small_text_is_only_what_a_person_can_read() {
     assert!(rules::small_text(b"a\x07b").is_none());
 }
 
-/// Invariant: Sign a file with a key that is revoked, past its term or made after now tells the person why and sends nothing; with a usable key it sends the key and the clock's time, and with no clock the press is refused before it reaches the key.
+/// Invariant: Sign a file with a key that is revoked, past its term or made after now tells the person why and sends nothing; with a usable key it opens the signing page, and with no clock the press is refused before it reaches the key.
 /// Regression: signing went on with a revoked or expired key.
 /// Owner: app
 #[test]
@@ -233,26 +233,25 @@ fn sign_a_file_is_refused_for_an_unusable_key() {
         let mut state = State::new();
         let cx = cx_at(h, at);
         drop(route::<Gpg>(&mut state, Msg::Show(h.id, h.at), &cx));
-        seen(route::<Gpg>(&mut state, Press::Sign.into(), &cx))
+        let fx = seen(route::<Gpg>(&mut state, Press::Sign.into(), &cx));
+        (fx, state)
     };
     let usable = held(Some(&key), None);
-    let fx = sign(&usable, Some(THEN + DAY));
-    assert!(
-        matches!(fx.outs.as_slice(), [])
-    );
+    let (fx, state) = sign(&usable, Some(THEN + DAY));
     assert!(fx.notes.is_empty());
+    assert!(state.sign.is_some(), "the signing page is open");
     for (h, at) in [
         (held(Some(&key), Some(THEN + 5)), THEN + DAY),
         (held(Some(&key), None), THEN + 11 * DAY),
         (held(Some(&key), None), THEN - 30),
     ] {
-        let fx = sign(&h, Some(at));
-        assert!(fx.outs.is_empty(), "nothing is sent for an unusable key");
+        let (fx, state) = sign(&h, Some(at));
+        assert!(state.sign.is_none(), "no page opens for an unusable key");
         assert_eq!(fx.notes.len(), 1, "the person is told why");
     }
     // No clock: refused before the update, with one note and no key looked at.
-    let fx = sign(&usable, None);
-    assert!(fx.outs.is_empty());
+    let (fx, state) = sign(&usable, None);
+    assert!(state.sign.is_none());
     assert_eq!(fx.notes.len(), 1);
     let mut state = State::new();
     let cx = cx_at(&usable, None);
@@ -896,4 +895,198 @@ fn a_time_reads_in_the_persons_zone() {
     assert_eq!(date(Some(0)).as_str(), "2023-11-14");
     assert_eq!(date(Some(120)).as_str(), "2023-11-15");
     assert_eq!(date(Some(-300)).as_str(), "2023-11-14");
+}
+
+/// The key shown and a view whose Inbox holds `files` (named, in order), as Files holds them.
+fn signing(files: &[&str], outbox: &[&str]) -> (Held, State) {
+    let mut view = TestView::device().with_selftest_passed();
+    for f in files {
+        view = view.with_inbox_file(f, faraday_kernel::session::FileKind::Other);
+    }
+    for f in outbox {
+        view = view.with_outbox_named(f);
+    }
+    let key = made("Ann <ann@example.org>", 0);
+    let h = held_in(view, Some(&key), None);
+    let mut state = State::new();
+    let cx = cx_at(&h, Some(THEN + DAY));
+    drop(route::<Gpg>(&mut state, Msg::Show(h.id, h.at), &cx));
+    (h, state)
+}
+
+/// Each `ReadFile` of `fx` answered with the bytes of its file (`bytes` in the Inbox's order),
+/// the answers sent back; what they led to, as one effect.
+fn read_all(
+    state: &mut State,
+    h: &Held,
+    fx: faraday_app_test::Seen<Msg, Out>,
+    bytes: &[&[u8]],
+) -> faraday_app_test::Seen<Msg, Out> {
+    use faraday_kernel::shared::{AnyChange, Done, session};
+    let cx = cx_at(h, Some(THEN + DAY));
+    let mut sent = Vec::new();
+    for change in fx.changes {
+        let (any, reply) = faraday_app_test::changed(change);
+        let AnyChange::Session(session::Change::ReadFile(read)) = any else {
+            panic!("only files are read")
+        };
+        let at = cx
+            .view
+            .session
+            .inbox()
+            .iter()
+            .position(|f| f.id == read.0)
+            .expect("a file of the Inbox");
+        let answer = Ok(faraday_port::bytes::Bytes::new(bytes[at].to_vec()));
+        sent.push(reply(Done::Session(session::Done::ReadFile(answer))).0);
+    }
+    let mut all = seen(faraday_kernel::Effects::<Msg, Out>::none());
+    for msg in sent {
+        let fx = seen(route::<Gpg>(state, msg, &cx));
+        all.changes.extend(fx.changes);
+        all.notes.extend(fx.notes);
+        all.outs.extend(fx.outs);
+    }
+    all
+}
+
+/// The page opened and read, and the lone file ticked: Sign, the sheet and the hold pressed.
+fn hold_signing(state: &mut State, h: &Held, bytes: &[&[u8]]) -> faraday_app_test::Seen<Msg, Out> {
+    let cx = cx_at(h, Some(THEN + DAY));
+    let fx = seen(route::<Gpg>(state, Press::Sign.into(), &cx));
+    drop(read_all(state, h, fx, bytes));
+    drop(route::<Gpg>(state, Press::SignSheet.into(), &cx));
+    seen(route::<Gpg>(state, Press::SignHold.into(), &cx))
+}
+
+/// Invariant: Sign a file's hold reads each ticked file again and signs it only while its bytes are those ticked and no file of the signature's name waits in the Outbox; a signature is one detached armoured block named `{file}.asc`, and the person is told how many wait or why one did not.
+/// Regression: a file replaced after it was ticked was signed, and a signature written over a waiting file of its name.
+/// Owner: app
+#[test]
+fn the_hold_signs_a_ticked_file_only_while_it_is_unchanged_and_its_signature_is_free() {
+    use faraday_kernel::shared::{AnyChange, Done, session};
+    let ticked: &[u8] = b"hello\n";
+    // The file is read, ticked as the only one, and signed once its bytes still hash the same.
+    let (h, mut state) = signing(&["a.txt"], &[]);
+    let fx = hold_signing(&mut state, &h, &[ticked]);
+    let cx = cx_at(&h, Some(THEN + DAY));
+    let mut fx = read_all(&mut state, &h, fx, &[ticked]);
+    assert!(fx.notes.is_empty(), "nothing is told before the signature is placed");
+    let put = fx.changes.pop().expect("the signature is offered to the Outbox");
+    let (any, reply) = faraday_app_test::changed(put);
+    let AnyChange::Session(session::Change::PutOutbox(put)) = any else {
+        panic!("a file for the Outbox")
+    };
+    assert_eq!(put.name.as_str(), "a.txt.asc");
+    assert!(put.bytes.expose().starts_with(b"-----BEGIN PGP SIGNATURE-----"));
+    let msg = reply(Done::Session(session::Done::PutOutbox(Ok(
+        faraday_kernel::FileId::minted(500),
+    ))))
+    .0;
+    let told = seen(route::<Gpg>(&mut state, msg, &cx));
+    assert_eq!(told.notes.len(), 1, "the person is told one signature waits");
+    // The file changed after it was ticked: not signed, and the person is told.
+    let (h, mut state) = signing(&["a.txt"], &[]);
+    let fx = hold_signing(&mut state, &h, &[ticked]);
+    let fx = read_all(&mut state, &h, fx, &[b"changed\n"]);
+    assert!(fx.changes.is_empty());
+    assert_eq!(fx.notes.len(), 1);
+    // A signature of that name waits: nothing is put over it; one of other letters is no hindrance.
+    let (h, mut state) = signing(&["a.txt"], &["a.txt.asc"]);
+    let fx = hold_signing(&mut state, &h, &[ticked]);
+    let fx = read_all(&mut state, &h, fx, &[ticked]);
+    assert!(fx.changes.is_empty());
+    assert_eq!(fx.notes.len(), 1);
+    let (h, mut state) = signing(&["a.txt"], &["A.TXT.ASC"]);
+    let fx = hold_signing(&mut state, &h, &[ticked]);
+    let fx = read_all(&mut state, &h, fx, &[ticked]);
+    assert_eq!(fx.changes.len(), 1);
+}
+
+/// Invariant: the signing page takes only the answers of the listing it asked: a read for another ticket, for a file not asked for or after the page was left lists nothing, and a lock or leaving the page takes the files read off it.
+/// Regression: a late read of an earlier listing, or of another file, put files on the page, and the hashes and texts of files stayed after Lock.
+/// Owner: app
+#[test]
+fn only_the_listing_asked_is_taken_and_a_lock_takes_it_away() {
+    use faraday_kernel::shared::{AnyChange, Done, session};
+    let (h, mut state) = signing(&["a.txt", "b.txt"], &[]);
+    let cx = cx_at(&h, Some(THEN + DAY));
+    // Two listings: the first one's answers are stale.
+    let first = seen(route::<Gpg>(&mut state, Press::Sign.into(), &cx));
+    let second = seen(route::<Gpg>(&mut state, Press::Sign.into(), &cx));
+    let stale = read_all(&mut state, &h, first, &[b"one", b"two"]);
+    assert!(stale.changes.is_empty());
+    assert!(state.sign.as_ref().is_some_and(|p| p.files.is_empty()));
+    // An answer for a file the page did not ask for is dropped too.
+    let (any, reply) = faraday_app_test::changed(second.changes.into_iter().next().expect("a read"));
+    let AnyChange::Session(session::Change::ReadFile(read)) = any else {
+        panic!("a file is read")
+    };
+    let _ = read;
+    let answer = Ok(faraday_port::bytes::Bytes::new(b"x".to_vec()));
+    let msg = reply(Done::Session(session::Done::ReadFile(answer))).0;
+    let Msg::Listed(ticket, _, bytes) = msg else {
+        panic!("the answer is a listed file")
+    };
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Listed(ticket, faraday_kernel::FileId::minted(999), bytes),
+        &cx,
+    ));
+    assert!(state.sign.as_ref().is_some_and(|p| p.files.is_empty()));
+    // A page that took a file holds it as a secret until a lock.
+    let fx = seen(route::<Gpg>(&mut state, Press::Sign.into(), &cx));
+    drop(read_all(&mut state, &h, fx, &[b"one", b"two"]));
+    assert!(state.holds().typed, "the files read are held");
+    state.at_lock();
+    assert!(state.sign.is_none());
+    assert!(!state.holds().typed);
+}
+
+/// The one `ReadFile` of `fx` answered with `bytes` (or no file), the message that comes back.
+fn answer_read(mut fx: faraday_app_test::Seen<Msg, Out>, bytes: Option<&[u8]>) -> Msg {
+    use faraday_kernel::shared::{AnyChange, Done, session};
+    let (any, reply) = faraday_app_test::changed(fx.changes.remove(0));
+    assert!(matches!(
+        any,
+        AnyChange::Session(session::Change::ReadFile(_))
+    ));
+    let answer = match bytes {
+        Some(b) => Ok(faraday_port::bytes::Bytes::new(b.to_vec())),
+        None => <session::ReadFile as faraday_kernel::shared::Change>::fault(),
+    };
+    reply(Done::Session(session::Done::ReadFile(answer))).0
+}
+
+/// Invariant: a public key chosen from Files is read through its handle and the restore begins from what is read; the answer of an earlier choice is dropped, a file gone from Files is told as gone, and in Practice nothing is chosen.
+/// Regression: the public key a restore begins from could only be handed in by message, and a late answer began a restore from the wrong key.
+/// Owner: app
+#[test]
+fn a_public_key_chosen_from_files_begins_the_restore_it_names() {
+    let key = made("Ann <ann@example.org>", 0);
+    let (h, mut state) = signing(&["ann.asc", "bob.asc"], &[]);
+    let cx = cx_at(&h, Some(THEN));
+    let (ann, bob) = (cx.view.session.inbox()[0].id, cx.view.session.inbox()[1].id);
+    let first = seen(route::<Gpg>(&mut state, Msg::Choose(ann, Vec::new()), &cx));
+    let second = seen(route::<Gpg>(&mut state, Msg::Choose(bob, Vec::new()), &cx));
+    let late = answer_read(first, Some(&certificate_of(&key)));
+    drop(route::<Gpg>(&mut state, late, &cx));
+    assert!(!state.is_restoring(), "the earlier choice is no longer asked");
+    let answer = answer_read(second, Some(&certificate_of(&key)));
+    drop(route::<Gpg>(&mut state, answer, &cx));
+    assert!(state.is_restoring());
+    let gone = seen(route::<Gpg>(&mut state, Msg::Choose(ann, Vec::new()), &cx));
+    let answer = answer_read(gone, None);
+    drop(route::<Gpg>(&mut state, answer, &cx));
+    assert!(!state.is_restoring());
+    assert_eq!(state.begin_fault, Some(Fault::FileGone));
+    let practice = held_in(TestView::demo(), None, None);
+    assert_eq!(
+        Gpg::refuses(
+            &state,
+            &Msg::Choose(ann, Vec::new()),
+            &practice.view.ctx().view
+        ),
+        Some(Refusal::Practice)
+    );
 }
