@@ -58,6 +58,12 @@ macro_rules! words_sweep {
     sweep_no_inputs: "No input of this PSBT spends this key",
     /// The hold that signs.
     sweep_hold: "Hold to sign",
+    /// A blocked warning of the sweep's PSBT, which nothing signs past.
+    sweep_warning_blocked: "Blocked: this PSBT has a fault that stops the signature",
+    /// A danger of the sweep's PSBT.
+    sweep_warning_danger: "Danger: this PSBT carries a risk the signature must be held for",
+    /// A danger of the sweep's PSBT that the hold does not sign past.
+    sweep_warning_not_holdable: "Danger: this PSBT carries a risk that stops the signature",
     /// After signing, finished. `{}`: how many inputs.
     sweep_signed_final: "Signed {} inputs. The transaction is in Files, For the stick",
     /// After signing, not finished. `{}`: how many inputs.

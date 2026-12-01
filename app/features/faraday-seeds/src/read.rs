@@ -1,0 +1,274 @@
+//! The seed passphrase sheet's state (`main`'s `seeds::read`): the words a seed was read as, or
+//! a key already loaded, the passphrase typed twice through `faraday-pass-field`, and why the
+//! sheet asks. The words wait here, never drawn, until a choice loads them or the sheet closes.
+
+use faraday_bip::keys::Fingerprint;
+use faraday_kernel::{AtLock, Holds, Public, WalletId};
+use faraday_keys::kef::Envelope;
+use faraday_pass_field as pass;
+use faraday_text::Text;
+use faraday_text::secret::SecretText;
+
+/// What the Spend tab opened the sheet for.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum ForSpendBackup {
+    /// A seed the intake scanner read: the camera comes back after.
+    Intake,
+    /// The seed's passphrase, asked by Check the money: the guess goes on with it.
+    Guess,
+    /// The seed's passphrase, typed after every kind was tried: the seed is its key with the
+    /// passphrase from now on.
+    Replace,
+    /// A seed that is none of the described wallet's keys: with a passphrase that gives one of
+    /// them, it is that key.
+    Stray,
+}
+
+/// The form a seed was read in, for the sheet's title.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum ReadAs {
+    SeedQr,
+    Words,
+    Compact,
+}
+
+/// The words a passphrase is asked for: the ones the camera read, or those of a key already
+/// loaded, which stay in the session's keys and are used there.
+pub enum Source {
+    /// Words the camera read, held here until a choice loads them or the sheet closes.
+    Words(SecretText),
+    /// The words of the loaded key with this fingerprint.
+    Loaded(Fingerprint),
+}
+
+/// How a seed read comes to the sheet.
+pub struct Opening {
+    pub source: Source,
+    /// For a seed read by a wallet's key scanner: the wallet, whose missing keys alone it may
+    /// load as, and why the sheet asks.
+    pub wallet: Option<(WalletId, Text)>,
+    /// Open by the Spend tab, and what for.
+    pub spend: Option<ForSpendBackup>,
+    /// The form the seed was read in.
+    pub read_as: Option<ReadAs>,
+    /// The code read is also this Krux encrypted code: the sheet offers it.
+    pub kef: Option<Envelope>,
+}
+
+/// Why the last choice did not load: what the sheet says under its fields.
+#[derive(Public, PartialEq)]
+pub enum Problem {
+    /// The two fields differ.
+    Differ,
+    /// Both fields are empty.
+    TypePassphrase,
+    /// The key is already one of the wallet's, at this place (counted from 1).
+    KeyAlready(usize),
+    /// The key is none of the wallet's: its fingerprint and the wallet's name.
+    NotWalletKey(Fingerprint, Text),
+    /// The passphrase field refused a key.
+    Typing(pass::Refused),
+    /// The key store refused.
+    Taken(crate::state::Taken),
+    /// A stick is attached; carries whether the medium is a card.
+    Stick(bool),
+}
+
+/// One open sheet.
+pub struct Sheet {
+    pub(crate) source: Source,
+    /// A key already loaded from these words with no passphrase; none for words the camera read.
+    pub(crate) loaded: Option<Fingerprint>,
+    /// The key the words make with no passphrase.
+    pub(crate) plain: Option<Fingerprint>,
+    /// Add a passphrase was pressed: the fields show.
+    pub(crate) adding: bool,
+    /// The passphrase and the one again.
+    pub(crate) pass: pass::State,
+    pub(crate) problem: Option<Problem>,
+    pub(crate) wallet: Option<(WalletId, Text)>,
+    pub(crate) spend: Option<ForSpendBackup>,
+    /// The key the passphrase typed twice makes: worked out once typing has paused, never while
+    /// drawing. A fingerprint: public.
+    pub(crate) with: Option<Fingerprint>,
+    pub(crate) read_as: Option<ReadAs>,
+    /// "Key 2 of Savings": the loaded wallet that has the key, worked out when the seed was read.
+    pub(crate) key_of: Option<(usize, Text)>,
+    /// Twelve, 18 or 24 words read, on a plain sheet: it offers Seed XOR.
+    pub(crate) xor: bool,
+    pub(crate) kef: Option<Envelope>,
+    /// The ticket of the job running for this sheet; an answer of another is stale.
+    pub(crate) job: Option<u32>,
+}
+
+impl Sheet {
+    pub(crate) fn new(o: Opening, plain: Option<Fingerprint>, adding: bool) -> Sheet {
+        let pass = pass::State::pair(pass::Kind::Bip39);
+        let words = match &o.source {
+            Source::Words(w) => w.as_str().split_whitespace().count(),
+            Source::Loaded(_) => 0,
+        };
+        let plain_sheet = o.wallet.is_none() && o.spend.is_none();
+        let loaded = match &o.source {
+            Source::Loaded(fp) => Some(*fp),
+            Source::Words(_) => None,
+        };
+        let start_adding = matches!(
+            o.spend,
+            Some(ForSpendBackup::Guess | ForSpendBackup::Replace | ForSpendBackup::Stray)
+        );
+        Sheet {
+            xor: plain_sheet && matches!(words, 12 | 18 | 24),
+            source: o.source,
+            loaded,
+            plain,
+            adding: adding || start_adding,
+            pass,
+            problem: None,
+            wallet: o.wallet,
+            spend: o.spend,
+            with: None,
+            read_as: o.read_as,
+            key_of: None,
+            kef: o.kef,
+            job: None,
+        }
+    }
+
+    /// The key the passphrase typed twice makes, once it is typed twice alike.
+    #[must_use]
+    pub fn with(&self) -> Option<Fingerprint> {
+        self.with
+    }
+
+    /// The key the words make with no passphrase.
+    #[must_use]
+    pub fn plain(&self) -> Option<Fingerprint> {
+        self.plain
+    }
+
+    /// Add a passphrase was pressed: the fields show.
+    #[must_use]
+    pub fn adding(&self) -> bool {
+        self.adding
+    }
+
+    /// The passphrase pair.
+    #[must_use]
+    pub fn pass(&self) -> &pass::State {
+        &self.pass
+    }
+
+    /// Why the last choice did not load.
+    #[must_use]
+    pub fn problem(&self) -> Option<&Problem> {
+        self.problem.as_ref()
+    }
+
+    /// Whether a job for this sheet is out.
+    #[must_use]
+    pub fn busy(&self) -> bool {
+        self.job.is_some()
+    }
+
+    /// Whether the sheet offers Seed XOR.
+    #[must_use]
+    pub fn xor(&self) -> bool {
+        self.xor
+    }
+
+    /// Whether the sheet offers the Krux code.
+    #[must_use]
+    pub fn kef(&self) -> bool {
+        self.kef.is_some()
+    }
+
+    /// The form it was read in.
+    #[must_use]
+    pub fn read_as(&self) -> Option<ReadAs> {
+        self.read_as
+    }
+
+    /// The wallet that has the key, as "Key 2 of Savings".
+    #[must_use]
+    pub fn key_of(&self) -> Option<&(usize, Text)> {
+        self.key_of.as_ref()
+    }
+
+    /// The reason a wallet's key scanner gave for asking.
+    #[must_use]
+    pub fn reason(&self) -> Option<&Text> {
+        self.wallet.as_ref().map(|(_, r)| r)
+    }
+
+    /// What the Spend tab opened it for.
+    #[must_use]
+    pub fn spend(&self) -> Option<ForSpendBackup> {
+        self.spend
+    }
+
+    /// Whether the sheet is a plain one: no wallet, no Spend tab.
+    #[must_use]
+    pub fn plain_sheet(&self) -> bool {
+        self.wallet.is_none() && self.spend.is_none()
+    }
+}
+
+/// The sheet, and what stays across a lock (nothing secret does).
+#[derive(Default)]
+pub struct Read {
+    pub(crate) sheet: Option<Sheet>,
+    /// A passphrase carried from an opened code to the next seed's fields.
+    pub(crate) carried: Option<SecretText>,
+    /// The next ticket.
+    pub(crate) seq: u32,
+}
+
+impl Read {
+    /// The sheet, while it is open.
+    #[must_use]
+    pub fn sheet(&self) -> Option<&Sheet> {
+        self.sheet.as_ref()
+    }
+
+    pub(crate) fn ticket(&mut self) -> u32 {
+        self.seq = self.seq.wrapping_add(1);
+        self.seq
+    }
+}
+
+impl AtLock for Read {
+    /// A sheet open holds the words; a carried passphrase is a secret too.
+    fn holds(&self) -> Holds {
+        let typed = self.sheet.is_some() || self.carried.is_some();
+        Holds {
+            kept: false,
+            typed,
+            session: false,
+            asks_first: None,
+        }
+    }
+
+    /// The passphrase's eye closes; what was typed stays.
+    fn hide(&mut self) {
+        if let Some(s) = self.sheet.as_mut() {
+            AtLock::hide(&mut s.pass);
+        }
+    }
+
+    /// The sheet's words, its passphrase pair and any carried passphrase are dropped.
+    fn at_lock(&mut self) {
+        self.sheet = None;
+        self.carried = None;
+    }
+}
+
+impl Source {
+    /// A copy for a job: it wipes with the job. Named, since a secret is never `Clone` by chance.
+    pub(crate) fn duplicate(&self) -> Source {
+        match self {
+            Source::Words(w) => Source::Words(SecretText::of(w.as_str())),
+            Source::Loaded(fp) => Source::Loaded(*fp),
+        }
+    }
+}

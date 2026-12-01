@@ -1,14 +1,110 @@
-use faraday_kernel::{Gate, Message, ScanFor};
+use faraday_bip::keys::Fingerprint;
+use faraday_kernel::session::Confirm;
+use faraday_kernel::{Gate, KeyId, Message, Public, ScanFor, WalletId};
+use faraday_keys::kef::Envelope;
+use faraday_pass_field as pass;
+use faraday_port::bytes::Bytes;
+use faraday_port::event::Key;
 use faraday_present::Pressed;
+use faraday_text::secret::SecretText;
+
+use crate::read::{ForSpendBackup, Opening, Source};
+use crate::shape::Focus;
+use crate::state::Taken;
+
+/// What a job of the sheet works out.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Step {
+    /// The key the two fields make, for the sheet to show.
+    With,
+    /// The key a choice loads: Plain, or with the passphrase.
+    Choose { with_pass: bool },
+}
+
+/// Where a code the camera read came from.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Scanned {
+    /// The Sweep sheet's own scanner.
+    Sweep,
+    /// Home's Scan.
+    Home,
+    /// Any other scanner: a private key there is refused.
+    Other,
+}
+
+/// What the key store answered to a key added by the sheet.
+#[derive(Public, PartialEq)]
+pub enum Added {
+    Key(KeyId),
+    /// The key is already here: taken as the existing key.
+    Duplicate,
+    /// The key store refused.
+    Refused(Taken),
+}
+
+/// What the session answered to the wallet the typed seeds make.
+pub enum Made {
+    Wallet(WalletId),
+    /// A wallet of several keys comes in only through the sheet that shows its keys.
+    Unconfirmed(Box<Confirm>),
+    Refused(Taken),
+}
 
 #[derive(Message)]
 pub enum Msg {
     Press(Press),
+    /// A key typed: a character of a passphrase, of the private key or of a box. A secret, so
+    /// withheld.
+    #[withheld]
+    Key(Key),
+    /// A seed was read: the sheet asks how it loads.
+    #[withheld]
+    Open(Opening),
+    /// A passphrase opened Krux code carries to the next seed's fields.
+    #[withheld]
+    Carry(SecretText),
+    /// A private key read by Home's Scan or a read card: the Sweep sheet opens on it.
+    #[withheld]
+    SweepKey(SecretText),
+    /// A code the camera read, for the Sweep sheet's scanner.
+    #[withheld]
+    Code(Scanned, Bytes),
+    /// The Sweep sheet's own scanner closed.
+    Back,
+    /// Typing in the sheet's passphrase fields has paused: the key the two make is worked out.
+    Paused,
+    /// A job's answer: its ticket, what it worked out and the key it gave.
+    Worked {
+        ticket: u32,
+        step: Step,
+        fp: Option<Fingerprint>,
+    },
+    /// The key store's answer to a key added for a wallet's missing key (the wallet, the key's
+    /// place in it).
+    Added {
+        wallet: WalletId,
+        n: usize,
+        done: Added,
+    },
+    /// The session's answer to the wallet the seeds make.
+    #[withheld]
+    Made(Made),
+    /// A file put in the Outbox.
+    Put(bool),
+    /// A slider pressed, dragged or stepped to a value.
+    Slide {
+        id: u8,
+        value: u8,
+    },
+    /// A timed run of the Krux read is out, or ended.
+    Timing(bool),
+    /// A timed run's answer, in milliseconds, none for a run that was stopped.
+    Timed(Option<u64>),
 }
 
 impl From<Press> for Msg {
-    fn from(_press: Press) -> Msg {
-        todo!()
+    fn from(press: Press) -> Msg {
+        Msg::Press(press)
     }
 }
 
@@ -17,10 +113,125 @@ impl From<Press> for Msg {
 pub enum Out {
     /// Ask for a scan.
     Scan(ScanFor),
+    /// The camera on or off.
+    Camera(bool),
     /// A press that would show a secret.
     Reveal(Gate),
+    /// The sheet closed with nothing taken.
+    Closed,
+    /// Not this one: the words go and the intake scanner comes back.
+    Skipped,
+    /// The seed is none of a loaded key's: Add a key takes the words and the passphrase as typed.
+    #[withheld]
+    Typed {
+        words: SecretText,
+        passphrase: SecretText,
+    },
+    /// It is a Seed XOR part: Add a key's form opens with these words in.
+    #[withheld]
+    Xor(SecretText),
+    /// The code is also a Krux encrypted code: open it as one.
+    #[withheld]
+    Kef(Envelope),
+    /// The choice for the screen that asked: the seed and its passphrase, and the key they make.
+    #[withheld]
+    Chosen(Chosen),
+    /// A loaded key was taken into a slot of the flow (the seeds piece's slot).
+    Took(Fingerprint),
+    /// A seed loaded as a missing key of a wallet: the wallet, the key's place in it.
+    WalletKey {
+        wallet: WalletId,
+        n: usize,
+        key: KeyId,
+    },
+    /// The wallet the seeds make was made.
+    Made(WalletId),
+    /// A wallet of several keys waits for the sheet that shows its keys.
+    #[withheld]
+    Unconfirmed(Box<Confirm>),
+    /// The Sweep sheet closed, its key erased.
+    Swept,
+}
+
+/// What a choice on the sheet gives the screen that asked.
+pub struct Chosen {
+    /// The words, or the loaded key they are of.
+    pub source: Source,
+    /// The passphrase, empty for none.
+    pub passphrase: SecretText,
+    /// The key the words make with it.
+    pub key: Fingerprint,
+    /// The loaded key the words are of, when they are.
+    pub loaded: Option<Fingerprint>,
+    /// What the Spend tab opened the sheet for.
+    pub spend: Option<ForSpendBackup>,
+}
+
+/// What a press on the piece's boxes and buttons sends (`main`'s `SeedsAction`).
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Piece {
+    /// On to the wallet's shape: M of N, the kind, the path.
+    Shape,
+    /// Back to the seeds.
+    Keys,
+    /// The kind, by its place among the kinds of this many keys.
+    Kind(u8),
+    /// One account up or down.
+    Account(bool),
+    /// The kind's standard path.
+    Standard,
+    /// A path typed in.
+    Custom,
+    /// Typing goes to this box: a press in it.
+    Focus(Focus),
+    /// Typing goes to this box, opened by a button beside it, not pressed in.
+    Open(Focus),
+    /// Empty a cosigner's box.
+    Clear(u8),
+    /// A seed already loaded, by fingerprint.
+    UseLoaded([u8; 4]),
+    /// Ticks or unticks a loaded key among those to use.
+    Tick([u8; 4]),
+    /// Uses the ticked loaded keys, in the order ticked, as far as the slots and the passphrase
+    /// question go.
+    UseTicked,
+    /// Make the wallet.
+    Make,
 }
 
 /// What a press on this feature's page sends.
 #[derive(Clone, PartialEq, Pressed)]
-pub enum Press {}
+pub enum Press {
+    /// Load the seed with no passphrase.
+    Plain,
+    /// Show the two passphrase fields.
+    AddPass,
+    /// A press on the passphrase's box or eye.
+    Pass(pass::Press),
+    /// Load the seed with the passphrase typed twice.
+    WithPass,
+    /// It is a Seed XOR part.
+    Xor,
+    /// Not this one.
+    Skip,
+    /// The code is also a Krux encrypted code: open it as one.
+    Kef,
+    /// The sheet's Cancel.
+    Cancel,
+    /// The Tools tile: the Sweep sheet, with nothing read.
+    SweepOpen,
+    /// Typing goes to the private key's field.
+    SweepField,
+    /// The key typed is read.
+    SweepUse,
+    /// The camera: for the key, or once it is read for the PSBT.
+    SweepScan,
+    /// The hold that signs.
+    SweepHold,
+    /// What was signed, as a QR code.
+    SweepShowQr,
+    /// The sheet closes and the key is erased.
+    SweepDone,
+    /// A press on the seeds piece.
+    Piece(Piece),
+}

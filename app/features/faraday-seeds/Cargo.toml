@@ -20,9 +20,11 @@ faraday-intake = { path = "../../../core/faraday-intake" }
 faraday-keys = { path = "../../../core/faraday-keys" }
 faraday-psbt = { path = "../../../core/faraday-psbt" }
 faraday-vault = { path = "../../../core/faraday-vault" }
+faraday-text = { path = "../../../core/faraday-text" }
 
 [dev-dependencies]
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
+faraday-testkit = { path = "../../../tools/faraday-testkit" }
 
 [lints]
 workspace = true

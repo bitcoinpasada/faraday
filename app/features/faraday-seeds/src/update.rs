@@ -1,10 +1,38 @@
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, View};
+use faraday_bip::keys::{Fingerprint, Network};
+use faraday_crypto::work::Compute;
+use faraday_kernel::session::{AddKey, AddRefusal, AddWallet, KeyInput, PutOutbox, WalletSource};
+use faraday_kernel::{
+    Carried, Ctx, Effects, FactsChanged, Feature, Job, JobKind, Notice, Public, ScanFor, View,
+};
+use faraday_keys::Keys;
+use faraday_pass_field as pass;
+use faraday_port::event::Key;
+use faraday_port::values::Medium;
+use faraday_text::Text;
+use faraday_text::secret::SecretText;
 
-use crate::{Msg, Out, Seeds, State};
+use crate::msg::{Added, Chosen, Made, Piece, Scanned, Step};
+use crate::read::{Opening, Problem as ReadProblem, Sheet as ReadSheet, Source};
+use crate::shape::cosigner_key;
+use crate::state::Lacks;
+use crate::state::Taken;
+use crate::sweep::{self, Problem as SweepProblem, Sheet as SweepSheet};
+use crate::words::sign_error_text;
+use crate::{Msg, Out, Press, Seeds, State};
+
+/// The job that works out a key from words and a passphrase.
+pub(crate) const WORK: JobKind = JobKind("seeds.work");
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
-pub enum Refusal {}
+pub enum Refusal {
+    /// Practice takes no private key: it is an online computer.
+    Practice,
+    /// A stick is in the way of keys; whether the medium is a card.
+    Stick(bool),
+    /// No free slot to tick.
+    NoFreeSlot,
+}
 
 impl Feature for Seeds {
     type State = State;
@@ -16,15 +44,1123 @@ impl Feature for Seeds {
         (State::new(), Effects::none())
     }
 
-    fn update(_state: &mut State, _msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        todo!()
+    fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        match msg {
+            Msg::Press(p) => press(state, p, cx),
+            Msg::Key(k) => typed(state, k, cx),
+            Msg::Open(o) => open(state, o, cx),
+            Msg::Carry(c) => {
+                state.read_mut().carried = Some(c);
+                Effects::none()
+            }
+            Msg::SweepKey(text) => sweep_from_card(state, &text, cx),
+            Msg::Code(on, bytes) => code(state, on, bytes.expose().as_slice(), cx),
+            Msg::Back => {
+                state.sweep_mut().scanning = false;
+                Effects::none().out(Out::Camera(false))
+            }
+            Msg::Paused => paused(state, cx),
+            Msg::Worked { ticket, step, fp } => worked(state, ticket, step, fp, cx),
+            Msg::Added { wallet, n, done } => added(state, wallet, n, done),
+            Msg::Made(m) => made(state, m),
+            Msg::Put(_) => Effects::none(),
+            Msg::Slide { id, value } => {
+                slide(state, id, value);
+                Effects::none()
+            }
+            Msg::Timing(on) => {
+                state.timing_mut().out = on;
+                Effects::none()
+            }
+            Msg::Timed(ms) => {
+                let _ = state.timing_mut().finish(ms);
+                Effects::none()
+            }
+        }
     }
 
-    fn notice(_state: &mut State, _notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        todo!()
+    fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        match notice {
+            // The page is gone: the sheet's words, the passphrase pair and the key swept go.
+            Notice::Left => {
+                state.read_mut().sheet = None;
+                state.read_mut().carried = None;
+                state.sweep_mut().tidy();
+            }
+            Notice::Hide => faraday_kernel::AtLock::hide(state),
+            // A stick arriving: the passphrase pair takes no typing, and what was typed into it
+            // and the key it made are dropped.
+            Notice::Facts(FactsChanged::Sticks) => {
+                if stick_in_the_way(&cx.view)
+                    && let Some(s) = state.read_mut().sheet.as_mut()
+                {
+                    let _ = pass::update(&mut s.pass, pass::Msg::Clear, cx);
+                    s.with = None;
+                }
+            }
+            Notice::Facts(
+                FactsChanged::Display
+                | FactsChanged::Cameras
+                | FactsChanged::Time
+                | FactsChanged::Downloads
+                | FactsChanged::System,
+            )
+            | Notice::Shared(_)
+            | Notice::LockStopped => {}
+        }
+        Effects::none()
     }
 
-    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
-        todo!()
+    fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
+        let card = view.facts.medium == Medium::SdCard;
+        match msg {
+            Msg::Press(Press::SweepOpen) if view.mode.practice => Some(Refusal::Practice),
+            // A press on a passphrase field with a stick in the way is refused.
+            Msg::Press(Press::Pass(pass::Press::Box(_))) if stick_in_the_way(view) => {
+                Some(Refusal::Stick(card))
+            }
+            // The Krux code waits for the stick to be out.
+            Msg::Press(Press::Kef) if !view.facts.may_load_keys() => Some(Refusal::Stick(card)),
+            Msg::Press(Press::Piece(Piece::Tick(fp)))
+                if !state.shape().ticked().contains(fp) && state.shape().ticks_full() =>
+            {
+                Some(Refusal::NoFreeSlot)
+            }
+            _ => None,
+        }
     }
+}
+
+/// A stick is in the way of keys: one is listed, or the kernel shows storage attached.
+fn stick_in_the_way(view: &View<'_>) -> bool {
+    let sticks = &view.facts.sticks;
+    sticks.attached || !sticks.listed.is_empty()
+}
+
+fn network_of(view: &View<'_>) -> Network {
+    view.mode.network
+}
+
+/// The key the words make with `passphrase`, in a store of its own: costs a PBKDF2 and an
+/// elliptic-curve multiplication.
+fn fingerprint_of(
+    c: &Compute,
+    network: Network,
+    words: &str,
+    passphrase: &str,
+) -> Option<Fingerprint> {
+    Keys::on(network)
+        .add_words_with(c, words, passphrase, "", None)
+        .ok()
+}
+
+/// What the key store refused, as a value the sheet words.
+fn taken(r: &faraday_keys::Refusal) -> Taken {
+    use faraday_keys::Refusal as K;
+    match r {
+        K::Words(t) => Taken::Words(t.clone()),
+        K::StickAttached(_) => Taken::Stick,
+        K::NotAllowed(_) => Taken::NotAllowed,
+        K::Duplicate(_)
+        | K::WrongKey { .. }
+        | K::NotOfWallet { .. }
+        | K::NotAWallet(_)
+        | K::Network { .. }
+        | K::SilentDiffers(_)
+        | K::SilentOtherKey { .. }
+        | K::NotYourKey(_)
+        | K::NotBackedUp(_)
+        | K::Unconfirmed
+        | K::AccountUnchosen
+        | K::MuSigOneSeed
+        | K::NameTaken(_)
+        | K::NoSuchFile
+        | K::OtherBytes(_)
+        | K::SigningUnavailable
+        | K::Moving
+        | K::SecretNotHeld => Taken::Other,
+    }
+}
+
+// ---- the seed passphrase sheet ----
+
+/// Which of a wallet's keys a fingerprint is.
+enum Found {
+    /// The wallet's key at this place, not held here.
+    Missing(usize),
+    /// The wallet's key at this place, held here already.
+    Here(usize),
+    None,
+}
+
+fn found(view: &View<'_>, wallet: faraday_kernel::WalletId, fp: Fingerprint) -> Found {
+    let Some(w) = view.session.wallet(wallet) else {
+        return Found::None;
+    };
+    match w
+        .policy
+        .keys()
+        .iter()
+        .position(|k| k.fingerprint() == Some(fp))
+    {
+        Some(n) if view.session.keys().position(fp).is_some() => Found::Here(n),
+        Some(n) => Found::Missing(n),
+        None => Found::None,
+    }
+}
+
+/// A seed was read: the sheet asks how it loads. Words that are no BIP-39 seed go to Add a key as
+/// typed words, which says what is wrong with them.
+fn open(state: &mut State, o: Opening, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let view = &cx.view;
+    let network = network_of(view);
+    // A carried passphrase is for this read alone, seed or not.
+    let carried = state.read_mut().carried.take();
+    let fx = Effects::none().out(Out::Camera(false));
+    let plain = match &o.source {
+        Source::Words(w) => fingerprint_of(cx.compute, network, w.as_str(), ""),
+        Source::Loaded(fp) => Some(*fp),
+    };
+    let plain_mode = o.wallet.is_none() && o.spend.is_none();
+    if plain.is_none() && plain_mode {
+        if let Source::Words(words) = o.source {
+            return fx.out(Out::Typed {
+                words,
+                passphrase: carried.unwrap_or_default(),
+            });
+        }
+        return fx;
+    }
+    // A loaded key with words and no passphrase asks first; one without words, or that has one,
+    // is taken as it is.
+    if let Source::Loaded(fp) = &o.source {
+        let asks = view
+            .session
+            .keys()
+            .find(*fp)
+            .is_some_and(|k| k.has_words() && (!k.has_passphrase || o.spend.is_some()));
+        if !asks {
+            return fx;
+        }
+    }
+    let adding = carried.is_some()
+        || matches!(
+            o.spend,
+            Some(
+                crate::read::ForSpendBackup::Guess
+                    | crate::read::ForSpendBackup::Replace
+                    | crate::read::ForSpendBackup::Stray
+            )
+        );
+    let mut sheet = ReadSheet::new(o, plain, adding);
+    if let Some(c) = carried {
+        let _ = pass::update(&mut sheet.pass, pass::Msg::Fill(c), cx);
+    }
+    // "Key 2 of Savings": the loaded wallet that has the key.
+    sheet.key_of = plain.and_then(|fp| {
+        view.session
+            .wallets()
+            .iter()
+            .find_map(|w| match found(view, w.id, fp) {
+                Found::Missing(n) | Found::Here(n) => Some((n + 1, w.name.clone())),
+                Found::None => None,
+            })
+    });
+    state.read_mut().sheet = Some(sheet);
+    fx
+}
+
+fn close(state: &mut State) {
+    state.read_mut().sheet = None;
+}
+
+fn press(state: &mut State, p: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    match p {
+        Press::Plain => choose(state, false, cx),
+        Press::WithPass => {
+            let Some(s) = state.read_mut().sheet.as_mut() else {
+                return Effects::none();
+            };
+            // The two fields alike, then not empty.
+            if s.pass.differ() {
+                s.problem = Some(ReadProblem::Differ);
+                Effects::none()
+            } else if s.pass.is_empty() {
+                s.problem = Some(ReadProblem::TypePassphrase);
+                Effects::none()
+            } else {
+                choose(state, true, cx)
+            }
+        }
+        Press::AddPass => {
+            if let Some(s) = state.read_mut().sheet.as_mut() {
+                s.adding = true;
+                s.problem = None;
+                let _ = pass::update(
+                    &mut s.pass,
+                    pass::Msg::Press(pass::Press::Box(pass::Which::First)),
+                    cx,
+                );
+            }
+            Effects::none()
+        }
+        Press::Pass(p) => {
+            if let Some(s) = state.read_mut().sheet.as_mut() {
+                let _ = pass::update(&mut s.pass, pass::Msg::Press(p), cx);
+            }
+            Effects::none()
+        }
+        Press::Cancel => {
+            close(state);
+            Effects::none().out(Out::Closed)
+        }
+        Press::Skip => {
+            close(state);
+            Effects::none().out(Out::Skipped)
+        }
+        Press::Xor => {
+            let Some(s) = state.read_mut().sheet.take() else {
+                return Effects::none();
+            };
+            match s.source {
+                Source::Words(w) if s.xor => Effects::none().out(Out::Xor(w)),
+                Source::Words(_) | Source::Loaded(_) => {
+                    state.read_mut().sheet = None;
+                    Effects::none()
+                }
+            }
+        }
+        Press::Kef => {
+            let Some(e) = state.read_mut().sheet.as_mut().and_then(|s| s.kef.take()) else {
+                return Effects::none();
+            };
+            close(state);
+            Effects::none().out(Out::Kef(e))
+        }
+        Press::SweepOpen => {
+            let network = network_of(&cx.view);
+            let s = state.sweep_mut();
+            s.sheet = Some(SweepSheet::new(network));
+            s.scanning = false;
+            Effects::none()
+        }
+        Press::SweepField => {
+            if let Some(s) = state.sweep_mut().sheet.as_mut() {
+                s.typing = true;
+            }
+            Effects::none()
+        }
+        Press::SweepUse => sweep_use(state, cx),
+        Press::SweepScan => {
+            let scan = match state.sweep().sheet() {
+                Some(s) if s.has_key() => ScanFor::Psbt,
+                Some(_) => ScanFor::Key,
+                None => return Effects::none(),
+            };
+            state.sweep_mut().scanning = true;
+            Effects::none().out(Out::Scan(scan)).out(Out::Camera(true))
+        }
+        Press::SweepHold => sweep_sign(state, cx),
+        Press::SweepShowQr => sweep_qr(state, cx),
+        Press::SweepDone => {
+            let s = state.sweep_mut();
+            s.sheet = None;
+            s.scanning = false;
+            Effects::none().out(Out::Swept)
+        }
+        Press::Piece(p) => piece(state, p, cx),
+    }
+}
+
+/// The job's input: what the words and the passphrase are, and what a loaded key's words are.
+struct Work {
+    ticket: u32,
+    step: Step,
+    source: Source,
+    passphrase: SecretText,
+    network: Network,
+    keys: Option<Keys>,
+}
+
+fn work(w: Work, c: &Compute) -> Msg {
+    let fp = match &w.source {
+        Source::Words(words) => fingerprint_of(c, w.network, words.as_str(), w.passphrase.as_str()),
+        Source::Loaded(fp) => w.keys.as_ref().and_then(|k| {
+            let i = k.position(*fp)?;
+            k.fingerprint_with(c, i, w.passphrase.as_str())
+        }),
+    };
+    Msg::Worked {
+        ticket: w.ticket,
+        step: w.step,
+        fp,
+    }
+}
+
+fn start(state: &mut State, step: Step, passphrase: SecretText, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let network = network_of(&cx.view);
+    let ticket = state.read_mut().ticket();
+    let Some(s) = state.read_mut().sheet.as_mut() else {
+        return Effects::none();
+    };
+    s.job = Some(ticket);
+    let keys = matches!(s.source, Source::Loaded(_)).then(|| cx.view.session.keys().job_view());
+    Effects::none().job(Job::new(
+        WORK,
+        Work {
+            ticket,
+            step,
+            source: s.source.duplicate(),
+            passphrase,
+            network,
+            keys,
+        },
+        work,
+    ))
+}
+
+/// A choice: its key is worked out on the worker, then the seed loads as chosen.
+fn choose(state: &mut State, with_pass: bool, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some(s) = state.read().sheet() else {
+        return Effects::none();
+    };
+    if s.busy() {
+        return Effects::none();
+    }
+    let passphrase = if with_pass {
+        s.pass.job_copy()
+    } else {
+        SecretText::new()
+    };
+    start(state, Step::Choose { with_pass }, passphrase, cx)
+}
+
+/// Typing has paused: the key the two fields make is worked out once they match.
+fn paused(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some(s) = state.read().sheet() else {
+        return Effects::none();
+    };
+    if s.busy() || !s.pass.ready() {
+        return Effects::none();
+    }
+    let passphrase = s.pass.job_copy();
+    start(state, Step::With, passphrase, cx)
+}
+
+fn worked(
+    state: &mut State,
+    ticket: u32,
+    step: Step,
+    fp: Option<Fingerprint>,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    let Some(s) = state.read_mut().sheet.as_mut() else {
+        return Effects::none();
+    };
+    // An answer of another ticket is stale: the sheet it was for is gone.
+    if s.job != Some(ticket) {
+        return Effects::none();
+    }
+    s.job = None;
+    match step {
+        Step::With => {
+            // Only while the two fields still match.
+            s.with = fp.filter(|_| s.pass.ready());
+            Effects::none()
+        }
+        Step::Choose { with_pass } => match fp {
+            Some(fp) => finish(state, with_pass, fp, cx),
+            None => Effects::none(),
+        },
+    }
+}
+
+/// Loads the seed as chosen, with its key `fp`.
+fn finish(state: &mut State, with_pass: bool, fp: Fingerprint, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let view = &cx.view;
+    let Some(s) = state.read_mut().sheet.as_mut() else {
+        return Effects::none();
+    };
+    let passphrase = if with_pass {
+        s.pass.job_copy()
+    } else {
+        SecretText::new()
+    };
+    // A wallet's key scanner adds only a missing key of that wallet.
+    if let Some((wallet, _)) = s.wallet.clone() {
+        match found(view, wallet, fp) {
+            Found::Missing(n) => {
+                let Source::Words(words) = &s.source else {
+                    // A loaded key's own words are the session's: the screen that asked adds it.
+                    return take_out(state, passphrase, fp);
+                };
+                let key = KeyInput::Words(SecretText::of(words.as_str()));
+                let passphrase = with_pass.then_some(passphrase);
+                return Effects::none().change(
+                    AddKey { key, passphrase },
+                    (wallet, n),
+                    |(wallet, n), done| Msg::Added {
+                        wallet,
+                        n,
+                        done: match done {
+                            Ok(id) => Added::Key(id),
+                            Err(faraday_keys::Refusal::Duplicate(_)) => Added::Duplicate,
+                            Err(e) => Added::Refused(taken(&e)),
+                        },
+                    },
+                );
+            }
+            Found::Here(n) => {
+                s.problem = Some(ReadProblem::KeyAlready(n + 1));
+                return Effects::none();
+            }
+            Found::None => {
+                let name = view
+                    .session
+                    .wallet(wallet)
+                    .map(|w| w.name.clone())
+                    .unwrap_or_default();
+                s.problem = Some(ReadProblem::NotWalletKey(fp, name));
+                return Effects::none();
+            }
+        }
+    }
+    take_out(state, passphrase, fp)
+}
+
+/// The sheet closes and the choice goes to the screen that asked; a loaded key with no
+/// passphrase is taken into the piece's slot.
+fn take_out(state: &mut State, passphrase: SecretText, fp: Fingerprint) -> Effects<Msg, Out> {
+    let Some(s) = state.read_mut().sheet.take() else {
+        return Effects::none();
+    };
+    let ReadSheet {
+        source,
+        loaded,
+        spend,
+        ..
+    } = s;
+    match (loaded, source, spend) {
+        (None, Source::Words(words), _) => Effects::none().out(Out::Typed { words, passphrase }),
+        (None, Source::Loaded(_), _) => Effects::none(),
+        (Some(plain), source, None) if passphrase.is_empty() => {
+            let _ = source;
+            state.shape_mut().take(plain.0);
+            state.shape_mut().untick(plain.0);
+            Effects::none().out(Out::Took(plain))
+        }
+        (loaded, source, spend) => Effects::none().out(Out::Chosen(Chosen {
+            source,
+            passphrase,
+            key: fp,
+            loaded,
+            spend,
+        })),
+    }
+}
+
+/// The key store's answer to a key added for a wallet's missing key.
+fn added(
+    state: &mut State,
+    wallet: faraday_kernel::WalletId,
+    n: usize,
+    done: Added,
+) -> Effects<Msg, Out> {
+    let Some(s) = state.read_mut().sheet.as_mut() else {
+        return Effects::none();
+    };
+    match done {
+        Added::Key(key) => {
+            close(state);
+            Effects::none().out(Out::WalletKey { wallet, n, key })
+        }
+        Added::Duplicate => {
+            s.problem = Some(ReadProblem::KeyAlready(n + 1));
+            Effects::none()
+        }
+        Added::Refused(why) => {
+            s.problem = Some(ReadProblem::Taken(why));
+            Effects::none()
+        }
+    }
+}
+
+// ---- keys typed ----
+
+fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    if state.read().sheet().is_some() {
+        return typed_pass(state, key, cx);
+    }
+    if state.sweep().sheet().is_some_and(SweepSheet::typing) {
+        return typed_wif(state, key, cx);
+    }
+    typed_shape(state, key);
+    Effects::none()
+}
+
+/// Keys typed into the sheet's passphrase fields.
+fn typed_pass(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some(s) = state.read_mut().sheet.as_mut() else {
+        return Effects::none();
+    };
+    // With the fields hidden only Enter counts: it loads the seed plain.
+    if !s.adding {
+        return if key == Key::Enter {
+            choose(state, false, cx)
+        } else {
+            Effects::none()
+        };
+    }
+    let _ = pass::update(&mut s.pass, pass::Msg::Key(key, pass::By::Screen), cx);
+    match s.pass.last() {
+        pass::Last::Enter => return press(state, Press::WithPass, cx),
+        pass::Last::Refused(why) => {
+            s.problem = Some(ReadProblem::Typing(why));
+        }
+        pass::Last::Typed => {
+            // The key the two make is worked out once typing pauses; none is shown until then.
+            s.with = None;
+            s.problem = None;
+        }
+        pass::Last::Nothing | pass::Last::Escape | pass::Last::Ignored => {}
+    }
+    Effects::none()
+}
+
+/// Keys typed into the Sweep sheet's field: the characters a WIF is written in, Backspace,
+/// Enter to read it, Escape to leave the field.
+fn typed_wif(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some(s) = state.sweep_mut().sheet.as_mut() else {
+        return Effects::none();
+    };
+    match key {
+        Key::Char(c) if c.is_ascii_alphanumeric() => s.typed.push(c),
+        Key::Char(_) => {}
+        Key::Backspace => {
+            s.typed.pop();
+        }
+        Key::Escape => s.typing = false,
+        Key::Enter => return sweep_use(state, cx),
+        Key::Delete
+        | Key::Up
+        | Key::Down
+        | Key::Left
+        | Key::Right
+        | Key::Tab
+        | Key::BackTab
+        | Key::Home
+        | Key::End
+        | Key::PageUp
+        | Key::PageDown
+        | Key::SelectAll
+        | Key::Paste => return Effects::none(),
+    }
+    s.problem = None;
+    Effects::none()
+}
+
+/// Typing into the piece's boxes, and the arrow keys on its slider.
+fn typed_shape(state: &mut State, key: Key) {
+    let shape = state.shape_mut();
+    if !shape.shaping() {
+        return;
+    }
+    if shape.focus().is_none() {
+        let step: i64 = match key {
+            Key::Left => -1,
+            Key::Right => 1,
+            _ => return,
+        };
+        let id = shape.slider;
+        let Some((lo, hi, v)) = shape.slider_at(id) else {
+            return;
+        };
+        let to = (v as i64 + step).clamp(lo as i64, hi as i64);
+        slide(state, id, to as u8);
+        return;
+    }
+    match key {
+        Key::Char(c) => {
+            shape.typed(c);
+        }
+        Key::Backspace => {
+            shape.erase();
+        }
+        Key::Enter | Key::Escape | Key::Tab => shape.focus = None,
+        _ => {}
+    }
+    state.set_lacks(None);
+}
+
+/// A slider pressed, dragged or stepped to `value`.
+fn slide(state: &mut State, id: u8, value: u8) {
+    let shape = state.shape_mut();
+    shape.slider = id;
+    shape.focus = None;
+    match id {
+        0 => shape.set_m(usize::from(value)),
+        1 => shape.set_n(usize::from(value)),
+        _ => {}
+    }
+}
+
+// ---- the seeds piece ----
+
+fn piece(state: &mut State, p: Piece, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let network = network_of(&cx.view);
+    match p {
+        Piece::Make => return make(state, cx),
+        Piece::UseLoaded(fp) => return use_loaded(state, fp, cx),
+        Piece::UseTicked => return use_ticked(state, cx),
+        Piece::Shape
+        | Piece::Keys
+        | Piece::Kind(_)
+        | Piece::Account(_)
+        | Piece::Standard
+        | Piece::Custom
+        | Piece::Focus(_)
+        | Piece::Open(_)
+        | Piece::Clear(_)
+        | Piece::Tick(_) => {}
+    }
+    state.set_lacks(None);
+    let s = state.shape_mut();
+    if !matches!(p, Piece::Focus(_) | Piece::Open(_) | Piece::Custom) {
+        s.focus = None;
+    }
+    match p {
+        Piece::Shape => s.start_shape(),
+        Piece::Keys => s.shaping = false,
+        Piece::Kind(k) => {
+            if let Some(&kind) = s.kinds().get(usize::from(k)) {
+                s.kind = kind;
+            }
+        }
+        Piece::Account(up) => {
+            s.custom = None;
+            s.account = if up {
+                s.account.saturating_add(1).min(0x7fff_ffff)
+            } else {
+                s.account.saturating_sub(1)
+            };
+        }
+        Piece::Standard => s.custom = None,
+        Piece::Custom => {
+            if s.custom.is_none() {
+                s.custom = Some(s.kind.path_at(network, s.account));
+            }
+            s.focus = Some(crate::shape::Focus::Path);
+        }
+        Piece::Focus(f) | Piece::Open(f) => s.focus = Some(f),
+        Piece::Clear(k) => {
+            if let Some(c) = s.cosigners.get_mut(usize::from(k)) {
+                c.clear();
+                s.focus = Some(crate::shape::Focus::Cosigner(k));
+            }
+        }
+        Piece::Tick(fp) => {
+            if let Some(at) = s.ticked.iter().position(|f| *f == fp) {
+                s.ticked.remove(at);
+            } else if !s.ticks_full() {
+                s.ticked.push(fp);
+            }
+        }
+        Piece::Make | Piece::UseLoaded(_) | Piece::UseTicked => {}
+    }
+    Effects::none()
+}
+
+/// Takes loaded key `fp` into the flow's slot. A key with words and no passphrase asks first
+/// whether it has one: the sheet opens, and the key is not yet taken.
+fn use_loaded(state: &mut State, fp: [u8; 4], cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let fingerprint = Fingerprint(fp);
+    let asks = cx
+        .view
+        .session
+        .keys()
+        .find(fingerprint)
+        .is_some_and(|k| k.has_words() && !k.has_passphrase);
+    if asks {
+        return open(
+            state,
+            Opening {
+                source: Source::Loaded(fingerprint),
+                wallet: None,
+                spend: None,
+                read_as: None,
+                kef: None,
+            },
+            cx,
+        );
+    }
+    state.shape_mut().take(fp);
+    Effects::none().out(Out::Took(fingerprint))
+}
+
+/// Uses the ticked keys in the order ticked. A tick goes only when its key is taken; a key that
+/// asks for its passphrase waits on the sheet, still ticked until the sheet takes it.
+fn use_ticked(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let keys = cx.view.session.keys();
+    let mut ticked: Vec<[u8; 4]> = state.shape().ticked().to_vec();
+    // A key no longer loaded, or taken in another way, is not used.
+    ticked.retain(|fp| keys.position_of(*fp).is_some());
+    ticked.retain(|fp| !state.shape().keys().contains(fp));
+    state.shape_mut().ticked.clone_from(&ticked);
+    let mut fx = Effects::none();
+    for fp in ticked {
+        let before = state.read().sheet().is_some();
+        fx = fx.and(use_loaded(state, fp, cx));
+        if !before && state.read().sheet().is_some() {
+            break;
+        }
+        if state.shape().keys().contains(&fp) {
+            state.shape_mut().untick(fp);
+        }
+    }
+    fx
+}
+
+/// The wallet the piece describes now, or what it still lacks. Costs a key derivation per seed
+/// and a parse of the description.
+pub(crate) fn descriptor(state: &State, cx: &Ctx<'_>) -> Result<Text, Lacks> {
+    let view = &cx.view;
+    let c = cx.compute;
+    let net = network_of(view);
+    let s = state.shape();
+    let path = s.derivation(net).ok_or(Lacks::Derivation)?;
+    let parsed: faraday_bip::bitcoin::bip32::DerivationPath =
+        path.parse().map_err(|_| Lacks::Derivation)?;
+    let spec = faraday_keys::Spec::Path(parsed);
+    let mut keys: Vec<Text> = Vec::new();
+    for fp in s
+        .keys()
+        .iter()
+        .copied()
+        .filter(|fp| view.session.keys().position_of(*fp).is_some())
+    {
+        let i = view
+            .session
+            .keys()
+            .position_of(fp)
+            .ok_or(Lacks::SeedUnloaded)?;
+        let text = view
+            .session
+            .keys()
+            .key_text(c, i, &spec)
+            .ok_or(Lacks::SeedUnloaded)?
+            .map_err(Lacks::Keys)?;
+        keys.push(text);
+    }
+    if keys.is_empty() {
+        return Err(Lacks::NoSeedYet);
+    }
+    for b in s.cosigners() {
+        let at = keys.len() + 1;
+        match cosigner_key(b) {
+            Some(key) => {
+                // A key of the other network makes no wallet here.
+                if let Ok(k) = faraday_bip::policy::PolicyKey::parse(&key) {
+                    let kn = if k.network_kind() == faraday_bip::bitcoin::NetworkKind::Main {
+                        Network::Mainnet
+                    } else {
+                        Network::Testnet
+                    };
+                    if kn.is_mainnet() != net.is_mainnet() {
+                        return Err(Lacks::OtherNetwork(at, kn, net));
+                    }
+                }
+                keys.push(key);
+            }
+            None if b.trim().is_empty() => return Err(Lacks::NoAccount(at)),
+            None => return Err(Lacks::NotAccount(at)),
+        }
+    }
+    if keys.len() != s.n().max(1) {
+        return Err(Lacks::KeysInHand(keys.len(), s.n()));
+    }
+    // A single key of a multi-key kind is made as native SegWit, without notice.
+    let kind = if keys.len() == 1 && s.kind().multi() {
+        crate::kind::NewKind::NativeSegwit
+    } else {
+        s.kind()
+    };
+    let d = kind.descriptor(s.m().max(1), &keys);
+    faraday_bip::policy::WalletPolicy::parse_any(c, &d)
+        .map_err(|e| Lacks::Keys(Text::of(&format!("{e:?}"))))?;
+    Ok(d)
+}
+
+/// Makes the wallet the piece describes.
+fn make(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let d = match descriptor(state, cx) {
+        Ok(d) => d,
+        Err(e) => {
+            state.set_lacks(Some(e));
+            return Effects::none();
+        }
+    };
+    let Ok(policy) = faraday_bip::policy::WalletPolicy::parse_any(cx.compute, &d) else {
+        return Effects::none();
+    };
+    let name = crate::words::wallet_name(state.shape().n().max(1), |x| {
+        cx.view.session.wallets().iter().any(|w| w.name == x)
+    });
+    state.set_lacks(None);
+    Effects::none().change(
+        AddWallet {
+            policy,
+            name: Some(name),
+            source: WalletSource::TypedSeeds,
+        },
+        false,
+        |_, done| {
+            Msg::Made(match done {
+                Ok(id) => Made::Wallet(id),
+                Err(AddRefusal::Unconfirmed(confirm)) => Made::Unconfirmed(Box::new(confirm)),
+                Err(AddRefusal::Refused(e)) => Made::Refused(taken(&e)),
+            })
+        },
+    )
+}
+
+fn made(state: &mut State, m: Made) -> Effects<Msg, Out> {
+    match m {
+        Made::Wallet(id) => Effects::none().out(Out::Made(id)),
+        // Held for its sheet: the hold runs Make again.
+        Made::Unconfirmed(confirm) => Effects::none().out(Out::Unconfirmed(confirm)),
+        Made::Refused(why) => {
+            state.set_lacks(Some(Lacks::Taken(why)));
+            Effects::none()
+        }
+    }
+}
+
+// ---- Sweep ----
+
+/// The WIF in `text`, typed or scanned, becomes the key the sheet sweeps, the sheet opening on its
+/// addresses; else the sheet, or the scanner, says why not. Costs what reading a WIF costs.
+fn read_key(sheet: &mut SweepSheet, text: &str, cx: &Ctx<'_>) -> Result<(), SweepProblem> {
+    let view = &cx.view;
+    if view.mode.practice {
+        return Err(SweepProblem::Practice);
+    }
+    let card = view.facts.medium == Medium::SdCard;
+    sheet
+        .keys
+        .set_stick_attached(stick_in_the_way(view).then_some(""));
+    sheet.keys.sweep_read(cx.compute, text).map_err(|r| {
+        use faraday_keys::sweep::Refusal as R;
+        match r {
+            R::NotAKey => SweepProblem::NotAKey,
+            R::Network { mainnet: true } => SweepProblem::MainnetKey(view.mode.network),
+            R::Network { mainnet: false } => SweepProblem::TestKey,
+            R::StickAttached => SweepProblem::Stick(card),
+        }
+    })?;
+    // The key's addresses, each with its code: worked out once, here.
+    let codes: Vec<_> = sheet.keys.sweep().map_or_else(Vec::new, |k| {
+        k.addresses()
+            .iter()
+            .map(|(kind, address)| {
+                let code = faraday_codec::qr::encode(
+                    cx.compute,
+                    faraday_codec::qr::Payload::Bytes(address.as_bytes()),
+                    faraday_codec::qr::Ecc::Medium,
+                )
+                .ok();
+                (*kind, Text::of(address), code)
+            })
+            .collect()
+    });
+    sheet.codes = codes;
+    sheet.problem = None;
+    Ok(())
+}
+
+/// Use this key: the WIF typed is taken out before it is read, so it is lost on a refusal.
+fn sweep_use(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some(sheet) = state.sweep_mut().sheet.as_mut() else {
+        return Effects::none();
+    };
+    let typed = core::mem::take(&mut sheet.typed);
+    if typed.is_empty() {
+        return Effects::none();
+    }
+    match read_key(sheet, typed.as_str(), cx) {
+        Ok(()) => Effects::none(),
+        Err(why) => {
+            sheet.problem = Some(why);
+            Effects::none()
+        }
+    }
+}
+
+/// A private key read by Home's Scan or a read card: the Sweep sheet opens on it.
+fn sweep_from_card(state: &mut State, text: &SecretText, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let mut sheet = SweepSheet::new(network_of(&cx.view));
+    sheet.typing = false;
+    match read_key(&mut sheet, text.as_str(), cx) {
+        Ok(()) => {
+            let s = state.sweep_mut();
+            s.sheet = Some(sheet);
+            s.scanning = false;
+            Effects::none().out(Out::Camera(false))
+        }
+        Err(why) => {
+            // No sheet opens on a key that was not taken.
+            state.sweep_mut().sheet = None;
+            Effects::none().out(Out::Camera(false)).note(why)
+        }
+    }
+}
+
+/// A code the camera read, where a private key may be: the Sweep sheet's scanner takes the key,
+/// and once it is read the PSBT; Home's Scan opens the Sweep sheet on a key; every other scanner
+/// refuses one.
+fn code(state: &mut State, on: Scanned, bytes: &[u8], cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let all = Text::from_utf8_lossy(bytes);
+    let text = all.trim();
+    let wif = faraday_keys::identity::is_wif(text);
+    match on {
+        Scanned::Sweep if wif => {
+            let Some(sheet) = state.sweep_mut().sheet.as_mut() else {
+                return Effects::none();
+            };
+            match read_key(sheet, text, cx) {
+                Ok(()) => {
+                    state.sweep_mut().scanning = false;
+                    Effects::none().out(Out::Camera(false))
+                }
+                Err(why) => Effects::none().note(why),
+            }
+        }
+        Scanned::Sweep => {
+            let has_key = state.sweep().sheet().is_some_and(SweepSheet::has_key);
+            if !has_key {
+                return Effects::none().note(SweepProblem::NotAKey);
+            }
+            sweep_psbt(state, bytes, cx)
+        }
+        Scanned::Home if wif => sweep_from_card(state, &SecretText::of(text), cx),
+        Scanned::Home | Scanned::Other if wif => Effects::none().note(SweepProblem::Elsewhere),
+        Scanned::Home | Scanned::Other => Effects::none(),
+    }
+}
+
+/// A code read on the sweep's scanner once its key is in: a PSBT closes the camera and its review
+/// opens on the sheet; anything else is named on the scanner.
+fn sweep_psbt(state: &mut State, bytes: &[u8], cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some(read) = sweep::read_psbt(cx.compute, bytes) else {
+        return Effects::none().note(SweepProblem::NotPsbt);
+    };
+    let Some(sheet) = state.sweep_mut().sheet.as_mut() else {
+        return Effects::none();
+    };
+    let review = sweep::review(cx.compute, &cx.view, &sheet.keys, read);
+    sheet.review = Some(review);
+    sheet.signed = None;
+    sheet.problem = None;
+    state.sweep_mut().scanning = false;
+    Effects::none().out(Out::Camera(false))
+}
+
+/// The hold: the key's inputs are signed past the holdable dangers its review shows; the signed
+/// PSBT, and the finished transaction when every input is signed, go to the Outbox.
+fn sweep_sign(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let c = cx.compute;
+    let view = &cx.view;
+    let Some(sheet) = state.sweep_mut().sheet.as_mut() else {
+        return Effects::none();
+    };
+    let Some(r) = sheet.review.as_ref() else {
+        return Effects::none();
+    };
+    if r.stop.is_some() {
+        return Effects::none();
+    }
+    let (mut psbt, accepted, v2) = (r.psbt.clone(), r.accepted.clone(), r.v2.clone());
+    let refs = view.session.keys().key_refs(c);
+    let policies: Vec<_> = view
+        .session
+        .wallets()
+        .iter()
+        .map(|w| w.policy.clone())
+        .collect();
+    let ctx = faraday_psbt::Context {
+        network: view.mode.network,
+        keys: &refs,
+        wallets: &policies,
+        musig_session: None,
+    };
+    let result = match sheet.keys.sweep_sign(c, &mut psbt, (ctx, &accepted)) {
+        Some(Ok(result)) => result,
+        Some(Err(e)) => {
+            sheet.problem = Some(SweepProblem::Signing(sign_error_text(&e)));
+            return Effects::none();
+        }
+        None => return Effects::none(),
+    };
+    // In the version it came in, or nothing written.
+    let Ok(bytes) = sweep::out_bytes(v2.as_ref(), &psbt) else {
+        sheet.problem = Some(SweepProblem::NotWritten);
+        return Effects::none();
+    };
+    let mut done = psbt.clone();
+    let hex = match faraday_psbt::finalize(&mut done) {
+        Ok(Some(tx)) => Some(Text::of(
+            &faraday_psbt::bitcoin::consensus::encode::serialize_hex(&tx),
+        )),
+        Ok(None) | Err(_) => None,
+    };
+    let mut fx = Effects::none().change(
+        PutOutbox {
+            name: Text::of("sweep-signed.psbt"),
+            bytes: faraday_port::bytes::Bytes::new(bytes.clone()),
+            secret: false,
+        },
+        false,
+        |_, done| Msg::Put(done.is_ok()),
+    );
+    if let Some(h) = &hex {
+        fx = fx.change(
+            PutOutbox {
+                name: Text::of("sweep-final.txn"),
+                bytes: faraday_port::bytes::Bytes::new(h.as_bytes().to_vec()),
+                secret: false,
+            },
+            false,
+            |_, done| Msg::Put(done.is_ok()),
+        );
+    }
+    sheet.signed = Some(sweep::Signed {
+        inputs: result.signed_inputs.len(),
+        psbt: bytes,
+        hex,
+        qr: None,
+    });
+    sheet.problem = None;
+    fx
+}
+
+/// What was signed, as a QR code: the finished transaction when there is one, else the PSBT.
+fn sweep_qr(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some(done) = state
+        .sweep_mut()
+        .sheet
+        .as_mut()
+        .and_then(|s| s.signed.as_mut())
+    else {
+        return Effects::none();
+    };
+    let payload: &[u8] = match &done.hex {
+        Some(h) => h.as_bytes(),
+        None => &done.psbt,
+    };
+    done.qr = faraday_codec::qr::encode(
+        cx.compute,
+        faraday_codec::qr::Payload::Bytes(payload),
+        faraday_codec::qr::Ecc::Low,
+    )
+    .ok();
+    Effects::none()
 }
