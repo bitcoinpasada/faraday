@@ -179,3 +179,51 @@ fn make_the_checklist_saves_the_plan() {
         "the plan goes to the vault owner"
     );
 }
+
+/// Invariant: A vault opened after Back up began, keeping the wallet's plan for the other key order, refuses Make the checklist at the press.
+/// Regression: The other key order was read once at Begin, so a vault unlocked later was not counted and the plan saved over its shares came back refused with no word.
+/// Owner: app
+#[test]
+fn a_vault_opened_later_with_the_other_key_orders_plan_refuses_the_make() {
+    use faraday_kernel::Notice;
+    use faraday_kernel::shared::Changed;
+    let (policy, other) = wallets();
+    let saved = saved_answers(&policy, true);
+    let held = held_of(&other);
+    let first = TestView::device().with_selftest_passed();
+    let mut flow = begun(&on(&first, &held));
+    assert!(!flow.other_order());
+    let shelf = shelf(&policy, &saved);
+    let id = shelf.1;
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_vaults(Box::new(shelf));
+    let cx = on(&view, &held);
+    drop(flow.notice(
+        &Notice::Shared(&Changed::Vaults(vaults::Changed::Opened(id))),
+        &cx,
+    ));
+    assert!(matches!(flow.forward(&cx), Err(Refusal::OtherKeyOrder)));
+}
+
+/// Invariant: A save the open vaults refuse is said, and the board's edits wait for the next save; one they take clears the edits.
+/// Regression: The refusal was dropped with no word, and the edits were forgotten whether or not any vault kept them.
+/// Owner: app
+#[test]
+fn a_refused_plan_save_is_said_and_keeps_the_boards_edits() {
+    let (policy, _) = wallets();
+    let view = TestView::device().with_selftest_passed();
+    let held = held_of(&policy);
+    let cx = on(&view, &held);
+    let mut flow = begun(&cx);
+    flow.note_edit(faraday_plan::Edit::Clear(faraday_plan::At::Software));
+    let fx = seen(flow.own(
+        Own::PlanSaved(Err(vaults::PlanRefusal::NoRoom)),
+        &cx,
+    ));
+    assert_eq!(fx.notes.len(), 1);
+    assert_eq!(flow.edits().len(), 1);
+    let fx = seen(flow.own(Own::PlanSaved(Ok(())), &cx));
+    assert!(fx.notes.is_empty());
+    assert!(flow.edits().is_empty());
+}

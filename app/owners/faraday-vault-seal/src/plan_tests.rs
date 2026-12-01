@@ -206,3 +206,70 @@ fn a_plan_record_that_does_not_read_is_left_alone() {
     // The record that is not a wallet's stays; the unreadable one of this wallet is replaced.
     assert_eq!(plans(&store, id), 2);
 }
+
+/// Invariant: A chart note edits the record kept for the wallet's own key order and leaves a record of the same wallet kept for the other order as it is.
+/// Regression: The edit took every record of the wallet out and wrote one back, so the shares the other order's record held were lost with it.
+/// Owner: app
+#[test]
+fn a_chart_note_leaves_the_other_key_orders_record() {
+    use faraday_kernel::vaults::NoteEdit;
+    use faraday_keys::vault::Staged;
+    let c = test_compute();
+    let mut store = OpenVaults::default();
+    let id = vault(&mut store);
+    let (policy, other) = wallets();
+    let mut split = Answers::defaults(&shape(&policy));
+    split.split = true;
+    let plain = Answers::defaults(&shape(&other));
+    let record = |p: &WalletPolicy, a: &Answers| {
+        Record::new(kind::PLAN)
+            .with(field::PLAN_WALLET, p.to_descriptor_checksummed().as_bytes())
+            .with(field::PLAN_ANSWERS, a.to_text().as_bytes())
+    };
+    // The record of the wallet's own order first, then the one of the other order with shares.
+    assert!(store.insert(id, Staged::Made(record(&other, &plain))).is_some());
+    assert!(store.insert(id, Staged::Made(record(&policy, &split))).is_some());
+    let edit = NoteEdit::Holder([1, 2, 3, 4], Text::of("Alice"));
+    assert_eq!(
+        plan::edit_notes(&mut store, c, id, &other, &edit),
+        Ok(Saved::Written)
+    );
+    assert_eq!(plans(&store, id), 2);
+    let kept = store
+        .records(id)
+        .of(kind::PLAN)
+        .filter(|(_, r)| r.public_text(field::PLAN_ANSWERS) == Some(&*split.to_text()))
+        .count();
+    assert_eq!(kept, 1);
+}
+
+/// Invariant: A save keeps the places' names and the keys waiting for their backup that the record held, where the save names none.
+/// Regression: A save wrote an empty name for every place and no `held` line over the record, and the names, kept nowhere else, were lost.
+/// Owner: app
+#[test]
+fn a_save_keeps_the_names_and_held_keys_the_record_held() {
+    let c = test_compute();
+    let mut store = OpenVaults::default();
+    let id = vault(&mut store);
+    let (policy, _) = wallets();
+    let text = policy.to_descriptor_checksummed();
+    let mut answers = Answers::defaults(&shape(&policy));
+    let mut names = vec![String::new(); answers.places];
+    names[0] = String::from("Home");
+    let fp = policy.keys().iter().find_map(|k| k.fingerprint()).expect("a key");
+    let mut first = source(&policy, &text, &answers, &names);
+    first.held = vec![fp];
+    assert_eq!(plan::save(&mut store, c, id, &first), Ok(Saved::Written));
+    answers.split = !answers.split;
+    let none = vec![String::new(); answers.places];
+    assert_eq!(
+        plan::save(&mut store, c, id, &source(&policy, &text, &answers, &none)),
+        Ok(Saved::Written)
+    );
+    let (_, r) = store.records(id).of(kind::PLAN).next().expect("the plan");
+    assert_eq!(r.public_all(field::PLAN_PLACE).next(), Some(&b"Home"[..]));
+    assert!(
+        r.public_text(field::PLAN_ANSWERS)
+            .is_some_and(|t| t.contains("held "))
+    );
+}

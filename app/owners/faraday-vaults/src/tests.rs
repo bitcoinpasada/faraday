@@ -254,19 +254,29 @@ fn view_contents_matches_the_file_the_vault_was_opened_from() {
 
 /// An open vault the composite keeps, from a file made for the test.
 fn kept_open(state: &mut State, name: &str) -> faraday_keys::vault::VaultId {
+    kept_open_of(state, name, 7, 1)
+}
+
+/// Another vault file of its own identifier, kept open beside the first.
+fn kept_open_of(
+    state: &mut State,
+    name: &str,
+    vault: u8,
+    file: u32,
+) -> faraday_keys::vault::VaultId {
     use faraday_kernel::FileId;
     use faraday_keys::job::StretchJob;
     use faraday_text::secret::SecretText;
     let stretched =
-        StretchJob::open(made_file(), SecretText::of("abc")).run(faraday_app_test::test_compute());
+        StretchJob::open(made_file_of(vault), SecretText::of("abc")).run(faraday_app_test::test_compute());
     let opened = faraday_vault_unlock::Opened {
         stretched,
-        file: FileId::minted(1),
+        file: FileId::minted(file),
         name: Text::of(name),
         key_file: None,
     };
     assert!(crate::update::keep(state, opened).is_ok());
-    state.open.each()[0].id
+    state.open.each().last().map(|o| o.id).unwrap_or_else(|| unreachable!())
 }
 
 /// Invariant: an open vault with changes is what a lock asks about first, an unchanged one is not, and after the lock nothing of it is held.
@@ -1116,4 +1126,59 @@ fn a_plan_is_saved_and_noted_in_the_open_vault() {
             .any(|n| n.starts_with(b"holder 01020304"))
     });
     assert!(held_note);
+}
+
+/// Invariant: A plan saved with the answers keeping it in no vault, outside any flow, takes no vault's plan away; only the flow's vaults the answers leave out lose theirs.
+/// Regression: Saving with no vault kept sent a Forget that deleted the wallet's plan, with its places' names and notes, from every open vault.
+/// Owner: app
+#[test]
+fn a_plan_kept_in_no_vault_deletes_only_the_flows_left_out_vaults() {
+    use faraday_kernel::vaults::{Plan, PlanChange, PlanSave};
+    use faraday_vault::records::kind;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let a = kept_open(&mut state, "a.kdbx");
+    let b = kept_open_of(&mut state, "b.kdbx", 8, 2);
+    assert_ne!(a, b);
+    let (policy, shape) = plan_wallet();
+    let mut answers = faraday_plan::Answers::defaults(&shape);
+    let save = |answers: &faraday_plan::Answers, left_out: Vec<_>, flow: Vec<_>| PlanSave {
+        wallet_text: policy.to_descriptor_checksummed().to_string(),
+        policy: policy.clone(),
+        held: Vec::new(),
+        shape: shape.clone(),
+        medium: String::from("USB sticks"),
+        answers: answers.clone(),
+        names: Vec::new(),
+        notes: None,
+        edits: Vec::new(),
+        flow,
+        left_out,
+    };
+    let give = |state: &mut State, n: u32, s: PlanSave| {
+        let fx = seen(Vaults::update(
+            state,
+            Msg::Given(
+                ChangeId { generation: 0, n },
+                AnyChange::Vaults(Change::Plan(Plan(Box::new(PlanChange::Save(Box::new(s)))))),
+            ),
+            &cx,
+        ));
+        assert!(matches!(
+            fx.dones[0].1,
+            Done::Vaults(vaults::Done::Plan(Ok(())))
+        ));
+    };
+    let plans = |state: &State, id| state.open.store.records(id).of(kind::PLAN).count();
+    give(&mut state, 1, save(&answers, Vec::new(), vec![a, b]));
+    assert_eq!((plans(&state, a), plans(&state, b)), (1, 1));
+    // The answers keep the plan in no vault: with no flow's vault left out, nothing is deleted.
+    answers.unkept = (0..answers.vaults_made(&shape).len().max(1)).collect();
+    give(&mut state, 2, save(&answers, Vec::new(), Vec::new()));
+    assert_eq!((plans(&state, a), plans(&state, b)), (1, 1));
+    // The flow's vault left out loses its plan where the save writes another vault.
+    answers.unkept.clear();
+    give(&mut state, 3, save(&answers, vec![b], vec![a]));
+    assert_eq!((plans(&state, a), plans(&state, b)), (1, 0));
 }
