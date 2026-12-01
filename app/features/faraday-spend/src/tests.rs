@@ -182,3 +182,35 @@ fn a_miniscript_wallet_needs_the_seeds_of_its_fewest_way() {
         .expect("parses");
     assert_eq!(crate::needed(&policy), 1);
 }
+
+/// Invariant: A way of a wallet with a relative wait is open to a transaction only when its first input's sequence counts blocks and has reached the wait.
+/// Regression: A spend whose input sequence is final or too low is shown as able to take the waiting way, and the person signs a transaction no node relays.
+/// Owner: app
+#[test]
+fn a_way_with_a_wait_is_open_only_to_a_sequence_that_reaches_it() {
+    let tv = TestView::device();
+    let cx = tv.ctx();
+    let kits = kits();
+    let inheritance = kits.iter().find(|k| k.id == "inheritance").expect("the kit");
+    let bytes = unsigned(inheritance).expect("a spend");
+    let ways_at = |sequence: u32| {
+        let (psbt, _) = faraday_psbt::Psbt::parse_bytes(cx.compute, &bytes)
+            .map(|p| (p, ()))
+            .expect("a PSBT");
+        let mut inner = psbt.into_inner();
+        inner.unsigned_tx.input[0].sequence = faraday_bip::bitcoin::Sequence(sequence);
+        let held = crate::held::Held::of(&cx);
+        let policy = faraday_bip::policy::WalletPolicy::parse_any(cx.compute, &inheritance.descriptor)
+            .expect("parses");
+        crate::paths::paths(&held, &policy, &faraday_psbt::Psbt::from(inner))
+            .into_iter()
+            .map(|p| (p.locks.is_empty(), p.sequence_ok))
+            .collect::<Vec<_>>()
+    };
+    // The way with no wait is always open; the waiting one counts blocks of its sequence.
+    let open = |ways: &[(bool, bool)]| ways.iter().filter(|(_, ok)| *ok).count();
+    assert_eq!(open(&ways_at(0xffff_ffff)), 1);
+    assert_eq!(open(&ways_at(52_559)), 1);
+    assert_eq!(open(&ways_at(52_560)), 2);
+    assert_eq!(open(&ways_at(52_560 | 1 << 22)), 1);
+}

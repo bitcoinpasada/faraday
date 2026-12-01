@@ -11,6 +11,7 @@ use crate::fresh::worked_out;
 use crate::held::Held;
 use crate::kind::{Kind, opens_round};
 use crate::open::Open;
+use crate::paths::PathView;
 use crate::problem::{NotOpened, Problem};
 use crate::state::Pending;
 use crate::work::Work;
@@ -187,6 +188,21 @@ impl Spend {
     fn held_kind(h: &Held<'_>, w: &Work) -> Option<(Kind, usize)> {
         let policy = h.policy(w.wallet?)?;
         Some((Kind::of(policy), crate::kind::needed(policy)))
+    }
+
+    /// Costs what `spend_paths` costs. The ways of the open spend's wallet, read against its
+    /// transaction; none where the wallet is not found or has one way.
+    #[must_use]
+    pub fn paths(&self, cx: &Ctx<'_>) -> Vec<PathView> {
+        let Some(o) = self.open.as_ref() else {
+            return Vec::new();
+        };
+        let held = Held::of(cx);
+        o.work
+            .wallet
+            .and_then(|w| held.policy(w))
+            .map(|policy| crate::paths::paths(&held, policy, &o.work.spend.psbt))
+            .unwrap_or_default()
     }
 
     /// Costs an inspection when the PSBT or the session changed: keeps the open spend in step.
