@@ -205,7 +205,8 @@ impl Feature for Gpg {
             }
             Msg::Begin(..) | Msg::Choose(..) => view.mode.practice.then_some(Refusal::Practice),
             Msg::Press(
-                Press::Tick(_)
+                Press::Back
+                | Press::Tick(_)
                 | Press::TickAll
                 | Press::ShowText(_)
                 | Press::SignSheet
@@ -249,6 +250,17 @@ fn show(state: &mut State, vault: VaultId, record: usize, cx: &Ctx<'_>) {
 
 fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match press {
+        Press::Back => {
+            // As leaving the page: no paperkey, no signing page, no lines typed.
+            *state.paperkey = None;
+            end_sign(state);
+            state.begins.forget();
+            state.shown = None;
+            state.waiting = None;
+            state.term = None;
+            end_restore(state);
+            Effects::none().out(Out::Back)
+        }
         Press::Eye => {
             if state.paperkey.is_some() {
                 *state.paperkey = None;

@@ -461,6 +461,15 @@ impl Present for Gpg {
     fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
         let s = show.strings();
         let mut blocks = Vec::new();
+        if state.shown.is_some() {
+            blocks.push(Block::Buttons(vec![button(
+                state,
+                view,
+                s.vault_back,
+                Style::Text,
+                Press::Back,
+            )]));
+        }
         key_blocks(state, view, s, &mut blocks);
         sign_blocks(state, view, s, &mut blocks);
         restore_blocks(state, view, s, &mut blocks);

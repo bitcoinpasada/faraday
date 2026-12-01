@@ -107,6 +107,11 @@ impl State {
         }
     }
 
+    /// The key shown, by its vault and place in it.
+    pub fn shown(&self) -> Option<(VaultId, usize)> {
+        self.shown
+    }
+
     /// The paperkey is on show.
     pub fn shows_paperkey(&self) -> bool {
         self.paperkey.is_some()

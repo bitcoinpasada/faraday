@@ -69,6 +69,8 @@ pub enum Out {
     /// The camera is asked for a paperkey's code; the answer is `Msg::Code`, taken only while
     /// this ask is out.
     Scan(ScanFor),
+    /// The key's page is put away: its parent shows the item's page again.
+    Back,
 }
 
 /// Which edit of the record an answer is for.
@@ -85,6 +87,8 @@ pub enum Which {
 /// What a press on this feature's page sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
+    /// Back from the key's page to the item's.
+    Back,
     /// The paperkey's eye: shows it behind the device check, or takes it off the screen.
     Eye,
     /// Sign a file with the key shown: its page lists the Inbox's files.
