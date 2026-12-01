@@ -213,6 +213,8 @@ fn add_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
     match out {
         A::Scan(scan) => Route::Up(Out::Scan(scan)),
         A::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+        // A key added for Add a key itself needs nothing of the composite.
+        A::Added(_) => Route::Drop,
     }
 }
 

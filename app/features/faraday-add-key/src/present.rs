@@ -114,7 +114,9 @@ fn problem_text(p: &Problem, s: &'static Strings) -> Text {
                 &[&Text::formatted(format_args!("{fp}"))],
             ),
             faraday_keys::Refusal::Words(t) => Text::fill(s.wallet_not_a_valid, &[t]),
-            faraday_keys::Refusal::StickAttached(noun) => Text::fill(s.stick_keys_keys_load, &[*noun]),
+            faraday_keys::Refusal::StickAttached(noun) => {
+                Text::fill(s.stick_keys_keys_load, &[*noun])
+            }
             _ => Text::of(s.wallet_not_a_valid),
         },
         Problem::Pass(why) => Text::of(match why {

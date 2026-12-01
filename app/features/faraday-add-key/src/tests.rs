@@ -175,7 +175,10 @@ fn a_set_is_ready_only_at_its_threshold() {
     let mut p = crate::Parts::default();
     assert!(p.add_codex32(SHARE_A).is_ok());
     assert!(!p.ready(Form::Codex32), "one string of two");
-    assert!(p.add_codex32(OTHER_SEED).is_err(), "a string of another seed");
+    assert!(
+        p.add_codex32(OTHER_SEED).is_err(),
+        "a string of another seed"
+    );
     assert!(!p.ready(Form::Codex32));
     assert!(p.add_codex32(SHARE_C).is_ok());
     assert!(p.ready(Form::Codex32));
@@ -282,7 +285,9 @@ fn a_key_loaded_already_is_refused_except_for_words() {
     assert!(fx.outs.is_empty());
     assert!(matches!(
         s.problem,
-        Some(crate::state::Problem::Keys(faraday_keys::Refusal::Duplicate(_)))
+        Some(crate::state::Problem::Keys(
+            faraday_keys::Refusal::Duplicate(_)
+        ))
     ));
     let mut s = State::new();
     type_text(&mut s, ABANDON);

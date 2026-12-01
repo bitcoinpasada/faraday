@@ -25,7 +25,7 @@ impl From<Press> for Msg {
             Press::KeyGen(p) => Msg::KeyGen(p.into()),
             Press::Randomness(p) => match p {},
             Press::CodexShares(p) => match p {},
-            Press::AddKey(p) => match p {},
+            Press::AddKey(p) => Msg::AddKey(p.into()),
             Press::Krux(p) => Msg::Krux(p.into()),
             Press::Bip85(p) => Msg::Bip85(p.into()),
             Press::Convert(p) => Msg::Convert(p.into()),

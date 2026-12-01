@@ -444,9 +444,9 @@ pub(crate) fn added(
         Err(KeysRefusal::Duplicate(fingerprint))
             if as_given
                 && matches!(
-                begun.back,
-                Back::Nowhere | Back::Restore | Back::SpendBackup | Back::Wallets
-            ) =>
+                    begun.back,
+                    Back::Nowhere | Back::Restore | Back::SpendBackup | Back::Wallets
+                ) =>
         {
             state.reset(begun);
             Effects::none().out(Out::Added(Added {

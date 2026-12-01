@@ -7,7 +7,7 @@ pub(crate) mod built {
     pub(crate) const KEYGEN: bool = false;
     pub(crate) const RANDOMNESS: bool = false;
     pub(crate) const CODEX_SHARES: bool = false;
-    pub(crate) const ADD_KEY: bool = false;
+    pub(crate) const ADD_KEY: bool = true;
     pub(crate) const KRUX: bool = false;
     pub(crate) const BIP85: bool = false;
     pub(crate) const CONVERT: bool = false;
