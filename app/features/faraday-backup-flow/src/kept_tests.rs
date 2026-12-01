@@ -465,8 +465,8 @@ fn a_backup_that_cannot_be_carried_is_named_in_one_notice() {
     assert!(seen(fx).notes.is_empty());
 }
 
-/// Invariant: An entry that cannot be read (another version, or not text) starts the flow as if there were none, and no entry is left to a later start (R22).
-/// Regression: A state of another version is half read into a flow that is not the person's, or a start with nothing carried is told a backup was dropped.
+/// Invariant: An entry that cannot be read (another version, or not text) starts the flow as if there were none, says once that a kept backup was dropped (as `main` did), and leaves no entry to a later start (R22); nothing carried says nothing.
+/// Regression: A state of another version is half read into a flow that is not the person's, or is dropped unsaid, or a start with nothing carried is told a backup was dropped.
 /// Owner: app
 #[test]
 fn an_entry_that_cannot_be_read_starts_a_fresh_flow() {
@@ -482,10 +482,13 @@ fn an_entry_that_cannot_be_read_starts_a_fresh_flow() {
         let mut carried = carry_of(body);
         let (f, fx) = <BackupFlow as StepFlow>::start(&mut carried, &cx);
         assert!(!f.begun() && f.kind == Kind::Gpg && f.beside.is_empty());
-        assert!(seen(fx).notes.is_empty());
+        assert_eq!(seen(fx).notes.len(), 1);
         let none: Option<Kept> = carried.take(KEPT);
         assert!(none.is_none());
     }
+    let (f, fx) = <BackupFlow as StepFlow>::start(&mut Carried::empty(), &cx);
+    assert!(!f.begun() && f.kind == Kind::Gpg);
+    assert!(seen(fx).notes.is_empty());
 }
 
 /// Invariant: A wallet flow is read only with a wallet part that reads: a wallet kind with none, a made one that does not name its wallet, and a wallet line that does not read or names what `main` refused (a kind number nothing writes, a wallet id that is not 64 hex digits, answers that do not read against the shape) drop the flow whole.
