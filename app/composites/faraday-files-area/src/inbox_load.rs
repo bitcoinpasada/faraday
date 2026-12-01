@@ -115,7 +115,18 @@ impl Loader {
         self.to_load.clear();
         self.keys_wait = b.keys_wait;
         self.said = true;
-        let mut fx = Effects::none();
+        // The secrets the import left on the stick are noted on the stick's card.
+        let left = (!b.secrets.is_empty()).then(|| {
+            Msg::StickVisit(faraday_stick_visit::Msg::Unprotected {
+                stick: b.stick.clone(),
+                label: b.label.clone(),
+                names: b.secrets.clone(),
+            })
+        });
+        let mut fx = match left {
+            Some(left) => Effects::none().then(left),
+            None => Effects::none(),
+        };
         for f in b.files.into_iter().chain(b.vaults) {
             self.puts += 1;
             fx = fx.change(
@@ -134,7 +145,7 @@ impl Loader {
             );
         }
         if self.puts == 0 {
-            return self.finish();
+            return fx.and(self.finish());
         }
         fx
     }

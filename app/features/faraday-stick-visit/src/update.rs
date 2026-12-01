@@ -4,7 +4,7 @@ use faraday_port::storage::StickId;
 use faraday_text::Text;
 
 use crate::arrive::{self, Fx};
-use crate::state::{Origin, Sheet};
+use crate::state::{Origin, Sheet, Unprotected};
 use crate::wait::{WRITE_WAITING, WriteWait};
 use crate::{Msg, Out, Press, State, StickVisit, copy, pills, same_ask, ticks, write};
 
@@ -57,6 +57,25 @@ impl Feature for StickVisit {
             } => copy::put_answer(state, &ask, own, size, kept, cx),
             Msg::Marked => Effects::none(),
             Msg::Deleted { stick, name } => deleted(state, &stick, &name, cx),
+            Msg::Unprotected {
+                stick,
+                label,
+                names,
+            } => {
+                match state.unprotected.iter_mut().find(|u| u.stick == stick) {
+                    Some(u) => u.add(label, names),
+                    None => {
+                        let mut u = Unprotected {
+                            stick,
+                            label: Text::of(""),
+                            names: Vec::new(),
+                        };
+                        u.add(label, names);
+                        state.unprotected.push(u);
+                    }
+                }
+                Effects::none()
+            }
             Msg::Said(line) => {
                 state.log.push(line);
                 Effects::none()
@@ -131,6 +150,7 @@ impl Feature for StickVisit {
             | Msg::Put { .. }
             | Msg::Marked
             | Msg::Deleted { .. }
+            | Msg::Unprotected { .. }
             | Msg::Said(..) => None,
         }
     }
@@ -148,6 +168,10 @@ impl Feature for StickVisit {
 /// ticked by the person (`main` kept a tick of the same name on another stick). The visit keeps no
 /// notice of the secret files on a stick, so that part of `main`'s drop has nothing to drop here.
 fn deleted(state: &mut State, stick: &StickId, name: &Text, cx: &Ctx<'_>) -> Fx {
+    for u in state.unprotected.iter_mut().filter(|u| u.stick == *stick) {
+        u.names.retain(|n| n != name);
+    }
+    state.unprotected.retain(|u| !u.names.is_empty());
     let shown = cx.view.facts.sticks.listed.get(state.shown);
     if shown.is_none_or(|s| s.id == *stick) {
         state.inn.retain(|n| n != name);

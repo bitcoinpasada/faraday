@@ -43,7 +43,7 @@ pub use pills::{MAX_STICK_PILLS, Pill, PillsFor, Wanted, pills, pressed};
 pub use same::{Mark, SameFiles};
 pub use state::{
     Answer, Ask, Logged, NameTaken, Origin, Receipt, Receipted, Send, Sending, Sent, Sheet, State,
-    Taken, Then, Why,
+    Taken, Then, Unprotected, Why,
 };
 pub use update::Refusal;
 pub use wait::{WRITE_WAITING, WriteWait};

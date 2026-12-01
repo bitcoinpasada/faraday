@@ -2053,3 +2053,23 @@ fn a_renamed_vault_the_import_brought_unlocks_as_the_file_the_inbox_kept() {
         "the import's offer of the vault ended"
     );
 }
+
+/// Invariant: A seed file the import leaves on the stick is named in the stick visit's notice of the secret files left on it, as the stick's card draws it.
+/// Regression: The names in `Brought::secrets` reached nobody, so the person was not told that a seed file was still on the stick.
+/// Owner: app
+#[test]
+fn a_seed_file_the_import_leaves_on_the_stick_is_named_in_the_visits_notice() {
+    use faraday_present::Present as _;
+    let (state, view, _) = imported(&[("words.txt", 20)], &[], |_| WORDS);
+    let drawn: Vec<String> = view.showing(|v, s| {
+        faraday_stick_visit::StickVisit::present(&state.stick_visit, v, s)
+            .notices()
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
+    });
+    assert_eq!(
+        drawn,
+        ["boot holds 1 unprotected secret: words.txt. Do not plug it into an online computer."]
+    );
+}
