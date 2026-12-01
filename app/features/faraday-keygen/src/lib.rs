@@ -18,6 +18,7 @@ mod steps;
 #[cfg(test)]
 mod tests;
 mod update;
+mod why;
 
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
@@ -27,7 +28,8 @@ pub use msg::{Msg, Out, Own, Press};
 pub use start::{STARTS, Start};
 pub use state::{KeyGen, State};
 pub use steps::{Answer, MADE, Step};
-pub use update::{Refusal, Why};
+pub use update::Refusal;
+pub use why::Why;
 
 pub const JOBS: &[JobKind] = &[];
 pub const CARRY: &[CarryName] = &[];

@@ -1,14 +1,13 @@
-use faraday_bip::keys::{Fingerprint, Network};
 use faraday_kernel::session::Hold;
 use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Gate, KeyId, Loss, Notice,
     Public, StepFlow, Steps, View, Width,
 };
 use faraday_key_making::{COUNTS, LockRefusal, Press as Making};
-use faraday_text::Text;
 
 use crate::start::Start;
 use crate::steps::{Answer, MADE, Step};
+use crate::why::Why;
 use crate::{KeyGen, Out, Own, Press};
 
 /// The gate the words' Show is asked under: the device check answers it before they show.
@@ -31,32 +30,6 @@ pub enum Refusal {
     Lock(LockRefusal),
     /// Done with the quiz before every word was answered or the person skipped.
     QuizOpen,
-}
-
-/// Why the session refused the key added: the facts `main` worded, kept public.
-#[derive(Public)]
-pub enum Why {
-    /// A stick is in the way.
-    Stick,
-    Duplicate(Fingerprint),
-    Words(Text),
-    NotAllowed(Text),
-    Network(Network, Network),
-    Other,
-}
-
-impl Why {
-    fn of(refusal: &faraday_keys::Refusal) -> Why {
-        use faraday_keys::Refusal as R;
-        match refusal {
-            R::StickAttached(_) => Why::Stick,
-            R::Duplicate(fp) => Why::Duplicate(*fp),
-            R::Words(t) => Why::Words(t.clone()),
-            R::NotAllowed(t) => Why::NotAllowed(t.clone()),
-            R::Network { offered, loaded } => Why::Network(*offered, *loaded),
-            _ => Why::Other,
-        }
-    }
 }
 
 fn position(s: Step) -> usize {
