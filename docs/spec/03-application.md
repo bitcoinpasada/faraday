@@ -829,6 +829,8 @@ pub mod vaults {
     /// needed when its last seal ran out (Lock tries again, and Lock without saving is offered
     /// beside it; kept until the vault changes).
     pub struct LockBlock { pub name: Text, pub over: Option<usize>, pub short: Option<u32> }
+    /// `Opened` and `Closed` are sent by the vault owner: `Opened` where it keeps a vault Unlock
+    /// or Create opened (`kept`), `Closed` where a seal lets one go and at a lock that goes on.
     /// `Nonces`: the nonce history's generation moved (§7.5).
     pub enum Changed { Opened(VaultId), Closed(VaultId), Edited(VaultId), Nonces }
 }
@@ -1314,7 +1316,7 @@ compared again.
 **What fills it.**
 
 - A vault opened, with the setting on: when its Unlock or Create child reports it open (the
-  step where `Changed::Opened` belongs; no owner sends it yet, see the Built line), the owner reads its nonce records into `held`, one map per vault, and counts its unreadable custom values whose
+  step where the owner sends `Changed::Opened`), the owner reads its nonce records into `held`, one map per vault, and counts its unreadable custom values whose
   title is a nonce record's (`is_record_title`). A vault whose custom data is read-only or
   ambiguous gives no entries. The read is a walk of the vault's records in `update`.
 - `NoteNonces { tx, entries }`, with the setting on and a vault open: the entries of `tx` not
@@ -1390,8 +1392,7 @@ seal's wait for randomness agree with what the seal writes.
 **Built:** the history (`Nonces`, in `faraday-vaults`' state and the kernel's `shared::vaults`),
 `NoteNonces`, `Changed::Nonces`, `vaults::Read::nonces`, the record's codec and the write at a
 sealing `Close` (`faraday-vault-seal` `nonces`, `faraday-vaults` `history`). A vault is read where
-the owner keeps what Unlock opened (`Changed::Opened` and `Changed::Closed` are sent by no owner
-yet: the notice belongs to the step that keeps a vault and the one that lets it go), and the setting is
+the owner keeps what Unlock opened (the owner sends `Changed::Opened` there and `Changed::Closed` where a vault is let go), and the setting is
 followed at that step and at `Settings(Choices)`. A `Nonces` a feature's test builds with
 `of_entries` has one vault without a handle (`held`'s `None`), which `used_before` names `Before::Here`. A seal
 counts as changed a vault that waiting entries would write into (`Open::changed`, marked when the
@@ -1463,11 +1464,11 @@ vault's record of the wallet, `Changed::Edited` for each vault written. The chan
 `Change`. Each `NotSet` case has its own `Unraised`: `Full` is `NoRoom`, `Short` is `Short` with
 the MiB `faraday_vault_contents::short_need_mib` says, `Unwritable` is `Unwritable`; only
 `NotSet::Full` and a count past the record's most are answered `NoRoom`. `Sealing` is a vault the store
-holds locked, and no seal on `next` is known to run outside a lock. **The catch-up waits on
-`Changed::Opened`:** no owner sends `Changed::Opened` or `Changed::Closed` yet (the vault owner
-keeps a vault at `kept` and lets it go at the seal's `Put`, which are the steps to send them
-from), so silent payments' retry at `Changed::Opened`, and at `Changed::Closed`, cannot happen
-until a ticket sends them; until then it retries at the next label handed out. **Not held by a
+holds locked, and no seal on `next` is known to run outside a lock. **The catch-up at `Changed::Opened`:** the vault owner sends `Changed::Opened` at `kept` and
+`Changed::Closed` where a seal lets a vault go and where a lock that goes on lets the rest go; silent
+payments sends `RaiseLabels` again at `Opened` for each count its session handed out. `lock_one`
+has no caller outside tests yet: its nonce write still comes before the refusal of a seal under
+way, to be moved below `faraday_vault_seal::is_sealing` when the vault card's Lock calls it. **Not held by a
 test:** `NotSet::Full` becoming `NoRoom` (a made vault cannot be brought to its ceiling), `Short` and `Unwritable` (a memory shortfall and an unwritable record cannot be made
 from a made vault) and the read-only vault (a read-only document cannot be made without a hand-built
 file); the retry rule above is the feature's.

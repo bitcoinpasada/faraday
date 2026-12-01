@@ -600,14 +600,18 @@ fn a_label_count_past_the_records_most_names_the_vault_as_full() {
 fn opens_told(fx: &Seen, id: VaultId) -> usize {
     fx.outs
         .iter()
-        .filter(|o| matches!(o, Top::Shared(Changed::Vaults(vaults::Changed::Opened(v))) if *v == id))
+        .filter(
+            |o| matches!(o, Top::Shared(Changed::Vaults(vaults::Changed::Opened(v))) if *v == id),
+        )
         .count()
 }
 
 fn closes_told(fx: &Seen, id: VaultId) -> usize {
     fx.outs
         .iter()
-        .filter(|o| matches!(o, Top::Shared(Changed::Vaults(vaults::Changed::Closed(v))) if *v == id))
+        .filter(
+            |o| matches!(o, Top::Shared(Changed::Vaults(vaults::Changed::Closed(v))) if *v == id),
+        )
         .count()
 }
 
@@ -639,10 +643,12 @@ fn a_vault_kept_is_announced_as_opened() {
         Msg::Opened(Box::new(opened_of("c.kdbx", 7, 3))),
         &cx,
     ));
-    assert!(again.outs.iter().all(|o| !matches!(
-        o,
-        Top::Shared(Changed::Vaults(vaults::Changed::Opened(_)))
-    )));
+    assert!(
+        again
+            .outs
+            .iter()
+            .all(|o| !matches!(o, Top::Shared(Changed::Vaults(vaults::Changed::Opened(_)))))
+    );
     assert_eq!(state.open.each().len(), 2);
 }
 
