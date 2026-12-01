@@ -1,12 +1,50 @@
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, ScanFor, View};
+use faraday_kernel::{Carried, Ctx, Effects, Facts, Feature, Notice, Public, ScanFor, View};
+use faraday_port::bytes::Bytes;
 use faraday_scan_part::{Around, Fed, asked};
 use faraday_text::secret::SecretText;
 
-use crate::{Msg, Out, Scan, State};
+use crate::{Msg, Out, Press, Scan, State};
+
+/// Whether a stick is in or listed: a key load and the camera wait for it to be out.
+fn stick_in(facts: &Facts) -> bool {
+    facts.sticks.attached || !facts.sticks.listed.is_empty()
+}
+
+/// One press on the sheet. The part decides the eye, a way over and Scan again; what the part
+/// gives up (a way taken, a scan to begin again) leaves here.
+fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let own = match press {
+        Press::Eye => Some(faraday_scan_part::Press::Eye),
+        Press::Go(i) => Some(faraday_scan_part::Press::Go(i)),
+        Press::Again => Some(faraday_scan_part::Press::Again),
+        Press::Cancel => None,
+    };
+    let Some(own) = own else {
+        state.end();
+        return Effects::none().out(Out::Camera(false));
+    };
+    let _ = faraday_scan_part::update(&mut state.part, own.into(), cx);
+    if let Some(gone) = state.part.take_gone() {
+        // The way over is taken and the scan is done with: the code goes with it.
+        state.ask = None;
+        state.stream = None;
+        return Effects::none().out(Out::Way(gone));
+    }
+    if state.part.take_again() && state.open() {
+        // Scan again: the card is gone, the camera comes on, its stream is named afresh.
+        state.stream = None;
+        let _ = faraday_scan_part::update(&mut state.part, faraday_scan_part::Msg::Begin, cx);
+        return Effects::none().out(Out::Camera(true));
+    }
+    Effects::none()
+}
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
-pub enum Refusal {}
+pub enum Refusal {
+    /// A way that loads a key, or Scan again, while a stick is in: the stick comes out first.
+    StickIn,
+}
 
 impl Feature for Scan {
     type State = State;
@@ -58,8 +96,7 @@ impl Feature for Scan {
                 }
                 Effects::none()
             }
-            // The sheet draws no press yet.
-            Msg::Press(press) => match press {},
+            Msg::Press(press) => pressed(state, press, cx),
         }
     }
 
@@ -67,8 +104,20 @@ impl Feature for Scan {
         Effects::none()
     }
 
-    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
-        None
+    fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
+        let Msg::Press(press) = msg else { return None };
+        let facts = view.facts;
+        match press {
+            Press::Go(i) => {
+                let card = state.part.card()?;
+                let way = card.ways().get(*i)?;
+                (way.loads_a_key() && !facts.may_load_keys()).then_some(Refusal::StickIn)
+            }
+            Press::Again => {
+                (state.part.card().is_some() && stick_in(facts)).then_some(Refusal::StickIn)
+            }
+            Press::Eye | Press::Cancel => None,
+        }
     }
 }
 
@@ -91,6 +140,14 @@ fn code_read(
                 Some(text) if asked(ask, whole.kind()) => {
                     state.end();
                     Effects::none().out(Out::Camera(false)).out(Out::Read(text))
+                }
+                // A code that is no UTF-8 (a raw Krux code, a binary PSBT) goes up as its bytes.
+                None if asked(ask, whole.kind()) => {
+                    let (kind, bytes) = (whole.kind(), Bytes::new(whole.bytes().to_vec()));
+                    state.end();
+                    Effects::none()
+                        .out(Out::Camera(false))
+                        .out(Out::Code(kind, bytes))
                 }
                 _ => {
                     // The read card stands in place of the picture; the camera goes off.

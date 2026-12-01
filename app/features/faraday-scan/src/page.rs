@@ -1,11 +1,110 @@
-use faraday_organisms::Ui;
+//! The scan sheet: its title, the camera's picture with the line and bar over it or the read
+//! card in its place, and the foot with Scan again, Cancel or Done and the ways over. A control
+//! is drawn only where its press does something.
 
+use faraday_organisms::content::{self, Block, Content};
+use faraday_organisms::viewfinder::{self, ViewfinderModel};
+use faraday_organisms::{BODY_M, ButtonModel, FlowText, Icon, Shown, Style, Ui};
+use faraday_templates::menu_page::page_span;
+use faraday_templates::screen::page_room;
+
+use crate::model::{CardView, Foot, Sheet};
 use crate::{Model, Press, Scan};
+
+/// The picture's height for its width.
+const PICTURE_RATIO: f32 = 0.75;
+
+fn buttons<'a>(foot: &'a [Foot]) -> Block<'a, Press> {
+    Block::Buttons(
+        foot.iter()
+            .map(|f| ButtonModel {
+                label: Shown::plain(&f.label),
+                style: f.style,
+                offered: f.offered.clone(),
+                chosen: false,
+                icon: None,
+            })
+            .collect(),
+    )
+}
+
+fn para<'a>(text: Shown<'a>) -> Block<'a, Press> {
+    Block::Para(FlowText {
+        runs: vec![(text, false)],
+        role: BODY_M,
+    })
+}
+
+/// The read card: what was read, the facts that say which one, the text behind its eye.
+fn card<'a>(c: &'a CardView<'a>) -> Vec<Block<'a, Press>> {
+    let mut blocks = vec![Block::Fact {
+        label: Shown::plain(c.label),
+        value: Shown::plain(c.kind),
+        mono: false,
+    }];
+    for fact in &c.facts {
+        blocks.push(para(Shown::plain(fact)));
+    }
+    if let Some((text, shown)) = c.masked {
+        blocks.push(Block::Fact {
+            label: Shown::plain(""),
+            value: if shown {
+                Shown::secret(text)
+            } else {
+                Shown::plain("••••••••")
+            },
+            mono: true,
+        });
+        blocks.push(Block::Buttons(vec![ButtonModel {
+            label: Shown::plain(if shown {
+                faraday_strings::EN.tip_hide
+            } else {
+                faraday_strings::EN.tip_show
+            }),
+            style: Style::Text,
+            offered: faraday_organisms::Offered::Yes(Press::Eye),
+            chosen: false,
+            icon: Some(if shown { Icon::EyeOff } else { Icon::Eye }),
+        }]));
+    }
+    if c.not_kept {
+        blocks.push(para(Shown::plain(faraday_strings::EN.read_not_kept)));
+    }
+    if c.stick_in {
+        blocks.push(para(Shown::plain(faraday_strings::EN.read_need_no_stick)));
+    }
+    blocks
+}
+
+fn sheet(s: &Sheet<'_>, ui: &mut Ui<'_, Press>) {
+    let (cw, _) = page_room(ui);
+    let (x, w) = page_span(ui.compact, 0.0, cw);
+    let head = Content(vec![Block::Headline(Shown::plain(s.title))]);
+    let mut y = content::draw(&head, ui, (x, 0.0, w)) + 12.0;
+    match &s.card {
+        Some(c) => {
+            let body = Content(card(c));
+            y += content::draw(&body, ui, (x, y, w)) + 12.0;
+        }
+        None => {
+            let mut m = ViewfinderModel::new(Shown::plain(&s.state));
+            m.parts = s.parts;
+            let h = w * PICTURE_RATIO;
+            viewfinder::draw(&m, ui, (x, y, w, h));
+            y += h + 12.0;
+        }
+    }
+    let foot = Content(vec![buttons(&s.foot)]);
+    content::draw(&foot, ui, (x, y, w));
+}
 
 impl faraday_present::Page for Scan {
     type Press = Press;
 
-    fn draw(_model: &Model<'_>, _ui: &mut Ui<'_, Press>) {
-        todo!()
+    fn draw(model: &Model<'_>, ui: &mut Ui<'_, Press>) {
+        match model {
+            Model::Closed => {}
+            Model::Scan(s) => sheet(s, ui),
+        }
     }
 }

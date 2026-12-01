@@ -1,6 +1,7 @@
 use faraday_kernel::{Message, ScanFor};
 use faraday_port::AskId;
 use faraday_port::bytes::Bytes;
+use faraday_scan_part::{Gone, Kind};
 use faraday_present::Pressed;
 use faraday_text::secret::SecretText;
 
@@ -47,8 +48,24 @@ pub enum Out {
     /// The text a scan read.
     #[withheld]
     Read(SecretText),
+    /// A whole code the ask takes that is not UTF-8 (a raw Krux code, a binary PSBT), as its
+    /// bytes and what it is.
+    #[withheld]
+    Code(Kind, Bytes),
+    /// A way over taken from the read card, with the code it carries.
+    #[withheld]
+    Way(Gone),
 }
 
 /// What a press on this feature's page sends.
 #[derive(Clone, PartialEq, Pressed)]
-pub enum Press {}
+pub enum Press {
+    /// The eye on the read card's unrecognised text.
+    Eye,
+    /// Way over `i` from the read card.
+    Go(usize),
+    /// Scan again, from the read card.
+    Again,
+    /// Cancel or Done: the scan ends and the camera goes off.
+    Cancel,
+}

@@ -7,7 +7,7 @@ use faraday_port::AskId;
 use faraday_port::bytes::Bytes;
 use faraday_text::secret::SecretText;
 
-use crate::{Msg, Out, Scan, State};
+use crate::{Msg, Out, Press, Scan, State};
 
 const WORDS: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon \
                      abandon abandon about";
@@ -34,7 +34,7 @@ fn send(state: &mut State, view: &TestView, msg: Msg) -> Vec<Out> {
 fn read_text(outs: &[Out]) -> Option<&str> {
     outs.iter().find_map(|o| match o {
         Out::Read(t) => Some(t.as_str()),
-        Out::Camera(_) => None,
+        Out::Camera(_) | Out::Code(..) | Out::Way(_) => None,
     })
 }
 
@@ -168,4 +168,104 @@ fn read_text_goes_up_and_the_camera_goes_off() {
     let outs = send(&mut s, &view, Msg::Read(SecretText::of("abc")));
     assert_eq!(read_text(&outs), Some("abc"));
     assert!(outs.iter().any(|o| matches!(o, Out::Camera(false))));
+}
+
+const PSBT_V2: &str = "70736274ff01020402000000010401010105010201fb040200000000010e200b0ad921419c1c8719735d72dc739f9ea9e0638d1fe4c1eef0f9944084815fc8010f0400000000000103080008af2f000000000104160014c430f64c4756da310dbd1a085572ef299926272c000103088bbdeb0b0000000001041600144dd193ac964a56ac1b9e1cca8454fe2f474f851300";
+
+fn unhex(hex: &str) -> Vec<u8> {
+    (0..hex.len())
+        .step_by(2)
+        .filter_map(|i| u8::from_str_radix(hex.get(i..i + 2)?, 16).ok())
+        .collect()
+}
+
+/// A scan for `ask` that read `text` and stands on the card.
+fn carded(view: &TestView, ask: ScanFor, text: &str) -> State {
+    let mut s = started(view);
+    let _ = send(&mut s, view, Msg::Ask(ask));
+    let _ = send(&mut s, view, Msg::Streaming(stream(1)));
+    let outs = send(
+        &mut s,
+        view,
+        Msg::Code {
+            stream: stream(1),
+            code: code(text),
+        },
+    );
+    assert!(matches!(outs.as_slice(), [Out::Camera(false)]));
+    s
+}
+
+/// Invariant: A whole code the ask takes that is no UTF-8, a PSBT in its binary form, goes up as its bytes and what it is, and the camera goes off; it is not shown as a card.
+/// Regression: A raw binary PSBT or Krux code is shown as a card, or dropped, because only text goes up.
+/// Owner: app
+#[test]
+fn a_whole_code_that_is_no_utf_8_goes_up_as_its_bytes() {
+    let view = TestView::device().with_selftest_passed();
+    let mut s = started(&view);
+    let _ = send(&mut s, &view, Msg::Ask(ScanFor::Psbt));
+    let _ = send(&mut s, &view, Msg::Streaming(stream(1)));
+    let raw = unhex(PSBT_V2);
+    assert!(core::str::from_utf8(&raw).is_err());
+    let outs = send(
+        &mut s,
+        &view,
+        Msg::Code {
+            stream: stream(1),
+            code: Bytes::new(raw.clone()),
+        },
+    );
+    let [Out::Camera(false), Out::Code(kind, bytes)] = outs.as_slice() else {
+        panic!("not the camera off and the code: {}", outs.len());
+    };
+    assert_eq!(*kind, faraday_scan_part::Kind::Psbt);
+    assert_eq!(bytes.expose(), &raw);
+    assert!(!s.open());
+}
+
+/// Invariant: A way over taken from the read card goes up with the code and ends the scan; Scan again turns the camera on afresh and forgets the stream; Cancel ends the scan with the camera off; while a stick is in, Scan again is refused and says why.
+/// Regression: A press on the card does nothing, the code stays after a way, or Scan again keeps the first scan's stream.
+/// Owner: app
+#[test]
+fn the_cards_presses_take_a_way_scan_again_or_end_the_scan() {
+    let view = TestView::device().with_selftest_passed();
+    // A way over.
+    let mut s = carded(&view, ScanFor::Psbt, "a note, not a PSBT");
+    let outs = send(&mut s, &view, Msg::Press(Press::Go(0)));
+    assert!(matches!(outs.as_slice(), [Out::Way(_)]));
+    assert!(!s.open());
+    assert!(s.read().card().is_none());
+    // Scan again.
+    let mut s = carded(&view, ScanFor::Psbt, "a note, not a PSBT");
+    let outs = send(&mut s, &view, Msg::Press(Press::Again));
+    assert!(matches!(outs.as_slice(), [Out::Camera(true)]));
+    assert!(s.open() && s.read().card().is_none());
+    assert!(
+        send(
+            &mut s,
+            &view,
+            Msg::Code {
+                stream: stream(1),
+                code: code("a note, not a PSBT")
+            }
+        )
+        .is_empty()
+    );
+    // Cancel.
+    let mut s = carded(&view, ScanFor::Psbt, "a note, not a PSBT");
+    let outs = send(&mut s, &view, Msg::Press(Press::Cancel));
+    assert!(matches!(outs.as_slice(), [Out::Camera(false)]));
+    assert!(!s.open() && s.read().card().is_none());
+    // A stick in the way of Scan again.
+    let stuck = TestView::device()
+        .with_selftest_passed()
+        .with_stick_attached();
+    let s = carded(&view, ScanFor::Psbt, "a note, not a PSBT");
+    let cx = stuck.ctx();
+    assert!(
+        <Scan as Feature>::refuses(&s, &Msg::Press(Press::Again), &cx.view).is_some()
+    );
+    assert!(
+        <Scan as Feature>::refuses(&s, &Msg::Press(Press::Go(0)), &cx.view).is_none()
+    );
 }
