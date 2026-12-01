@@ -4,13 +4,18 @@
 //! as it is typed, and Enter as Next.
 
 use faraday_crypto::work::Compute;
-use faraday_kernel::{AtLock, Public};
-use faraday_text_field::{Last, Refused, Rules, State};
+use faraday_kernel::{AtLock, Ctx, Public};
+use faraday_text::secret::SecretText;
+use faraday_text_field::{Last, Msg, Refused, Rules, State};
 
 use crate::tx::{self, Read};
 
 /// The most the field holds, bytes: what the clipboard gives. A larger text is opened as a file.
 pub const TYPED_MAX: usize = 1 << 20;
+
+/// The most characters the field draws on each side of the caret: the text is long enough to be a
+/// PSBT, and what the kit's field draws is only a line of it.
+pub const WINDOW: usize = 256;
 
 /// Why the last paste or Next read nothing, shown under the field.
 #[derive(Public, Copy, PartialEq, Eq)]
@@ -27,6 +32,10 @@ pub enum Why {
 pub(crate) struct Typed {
     #[lock(typed)]
     field: State,
+    /// The characters round the caret, worked out when the field changes and kept for drawing;
+    /// the text itself is never handed to the kit's field (up to 1 MiB each frame).
+    #[lock(typed)]
+    window: SecretText,
     #[lock(public)]
     refused: Option<Why>,
 }
@@ -35,12 +44,18 @@ impl Typed {
     pub(crate) fn new() -> Typed {
         Typed {
             field: State::new(Rules::any().capped(TYPED_MAX)),
+            window: SecretText::new(),
             refused: None,
         }
     }
 
     pub(crate) fn text(&self) -> &str {
         self.field.secret().as_str()
+    }
+
+    /// What the page draws of the text: the characters round the caret.
+    pub(crate) fn window(&self) -> &str {
+        self.window.as_str()
     }
 
     pub(crate) fn refused(&self) -> Option<Why> {
@@ -64,8 +79,31 @@ impl Typed {
         last
     }
 
-    pub(crate) fn field_mut(&mut self) -> &mut State {
-        &mut self.field
+    /// A message to the field's part, and the window worked out again from what it did.
+    pub(crate) fn apply(&mut self, msg: Msg, cx: &Ctx<'_>) {
+        let _ = faraday_text_field::update(&mut self.field, msg, cx);
+        self.window_again();
+    }
+
+    /// The window: the whole text when it is short, else [`WINDOW`] characters each side of the
+    /// caret.
+    fn window_again(&mut self) {
+        let text = self.field.secret().as_str();
+        let n = text.chars().count();
+        if n <= 2 * WINDOW {
+            self.window.set(text);
+            return;
+        }
+        let caret = self.field.edit().caret_in(n);
+        let (lo, hi) = (caret.saturating_sub(WINDOW), (caret + WINDOW).min(n));
+        let mut at = text.char_indices().map(|(i, _)| i).chain([text.len()]);
+        let from = at.nth(lo).unwrap_or(text.len());
+        let to = at.nth(hi - lo - 1).unwrap_or(text.len());
+        self.window.set(&text[from..to]);
+    }
+
+    pub(crate) fn last(&self) -> Last {
+        self.field.last()
     }
 
     pub(crate) fn refuse(&mut self, why: Option<Why>) {

@@ -39,8 +39,8 @@ pub struct Landing<'s> {
 
 /// Type it's field, open.
 pub struct Typing<'s> {
-    /// What is typed, whole: the kit's field keeps the end of it in view. A mistyped secret, so
-    /// shown as one.
+    /// What is typed, as far as is drawn: the characters round the caret, the whole text when it
+    /// is short, worked out when the field changed. A mistyped secret, so shown as one.
     pub text: &'s str,
 }
 

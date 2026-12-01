@@ -307,7 +307,7 @@ impl Present for Decode {
                 .filter(|f| f.kind == FileKind::Transaction)
                 .map(|f| (f.id, f.name.duplicate()))
                 .collect(),
-            typed: state.typed().map(|t| Typing { text: t.text() }),
+            typed: state.typed().map(|t| Typing { text: t.window() }),
             why: state
                 .typed()
                 .and_then(|t| t.refused())

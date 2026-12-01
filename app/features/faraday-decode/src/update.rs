@@ -44,7 +44,7 @@ impl Feature for Decode {
                 let Some(t) = state.typed_mut() else {
                     return Effects::none();
                 };
-                let _ = faraday_text_field::update(t.field_mut(), m, cx);
+                t.apply(m, cx);
                 match t.after_field() {
                     // Enter is Next.
                     Last::Enter => next(state, cx, Source::Typed),
@@ -130,7 +130,7 @@ fn paste(state: &mut State, text: SecretText, cx: &Ctx<'_>) -> bool {
     if why.is_some() {
         return false;
     }
-    let _ = faraday_text_field::update(t.field_mut(), FieldMsg::Fill(text), cx);
+    t.apply(FieldMsg::Fill(text), cx);
     true
 }
 
@@ -168,19 +168,19 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
             state.close_result();
             state.open_typed();
             if let Some(t) = state.typed_mut() {
-                let _ = faraday_text_field::update(t.field_mut(), FieldMsg::Focus, cx);
+                t.apply(FieldMsg::Focus, cx);
             }
             Effects::none()
         }
         Press::Field(p) => {
             if let Some(t) = state.typed_mut() {
-                let _ = faraday_text_field::update(t.field_mut(), FieldMsg::Press(p), cx);
+                t.apply(FieldMsg::Press(p), cx);
             }
             Effects::none()
         }
         Press::Clear => {
             if let Some(t) = state.typed_mut() {
-                let _ = faraday_text_field::update(t.field_mut(), FieldMsg::Clear, cx);
+                t.apply(FieldMsg::Clear, cx);
                 t.refuse(None);
             }
             Effects::none()

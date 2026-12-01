@@ -190,7 +190,7 @@ fn a_psbt_with_a_silent_payment_field_is_not_decoded() {
 
 fn typed_with(cx: &faraday_kernel::Ctx<'_>, text: &str) -> Typed {
     let mut t = Typed::new();
-    let _ = faraday_text_field::update(t.field_mut(), FieldMsg::Fill(SecretText::of(text)), cx);
+    t.apply(FieldMsg::Fill(SecretText::of(text)), cx);
     t
 }
 
@@ -199,7 +199,7 @@ fn key(state: &mut State, cx: &faraday_kernel::Ctx<'_>, key: Key) -> Last {
     let _ = Decode::update(state, Msg::Field(FieldMsg::Key(key)), cx);
     state
         .typed_mut()
-        .map_or(Last::Nothing, |t| t.field_mut().last())
+        .map_or(Last::Nothing, |t| t.last())
 }
 
 fn type_text(state: &mut State, cx: &faraday_kernel::Ctx<'_>, text: &str) {
@@ -275,6 +275,37 @@ fn a_typed_key_is_never_public() {
     use faraday_kernel::Message;
     assert!(Msg::Field(FieldMsg::Key(Key::Char('x'))).public().is_none());
     assert!(Msg::Press(Press::Next).public().is_some());
+}
+
+/// What the field draws of the text: the landing's typed text.
+fn drawn(view: &TestView, state: &State) -> String {
+    view.showing(
+        |v, s| match <Decode as faraday_present::Present>::present(state, v, s) {
+            crate::Model::Landing(l) => l.typed.map(|t| t.text.to_owned()).unwrap_or_default(),
+            crate::Model::Apart(_) => panic!("the field is on show"),
+        },
+    )
+}
+
+/// Invariant: A long text in the field is drawn as the characters round the caret and never whole, and the window follows the caret; a short text is drawn whole.
+/// Regression: The page handed the kit's field the whole text, up to a megabyte, to be measured on every frame.
+/// Owner: app
+#[test]
+fn a_long_text_is_drawn_as_a_window_round_the_caret() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = State::new();
+    let _ = Decode::update(&mut state, Press::TypeIt.into(), &cx);
+    type_text(&mut state, &cx, "abc");
+    assert_eq!(drawn(&view, &state), "abc");
+    let long = format!("{}{}{}", "a".repeat(5000), "b".repeat(5000), "c".repeat(5000));
+    let _ = Decode::update(&mut state, Msg::Pasted(SecretText::of(&long)), &cx);
+    let at_end = drawn(&view, &state);
+    assert!(at_end.len() < 1000 && at_end.ends_with("ccc") && !at_end.contains('a'));
+    key(&mut state, &cx, Key::Home);
+    let at_home = drawn(&view, &state);
+    assert!(at_home.len() < 1000 && at_home.starts_with("aaa") && !at_home.contains('c'));
+    assert_eq!(state.typed().map(|t| t.text().len()), Some(long.len()));
 }
 
 /// Invariant: Only a PSBT or a transaction is taken from the field, a transaction only as hex, and the text stays whether it is read or not.
