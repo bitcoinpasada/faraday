@@ -1,4 +1,4 @@
-use faraday_kernel::{AtLock, Flow};
+use faraday_kernel::{AtLock, Flow, Ticket, Waiting};
 use faraday_psbt::Psbt;
 
 use crate::open::Open;
@@ -16,14 +16,25 @@ pub struct Spend {
     /// Files asked of the session's Outbox and not yet answered.
     #[lock(session)]
     pub(crate) outs: Vec<crate::outbox::OutWait>,
-    /// The last ticket given.
+    /// The signing's answer awaited: its ticket is live while `pending` holds the PSBT asked.
+    #[lock(public)]
+    pub(crate) signing: Waiting,
+    /// The last ticket given to a file the Outbox is asked for (several wait at once).
     #[lock(public)]
     pub(crate) ticket: u32,
 }
 
 /// A signing out: the ticket and the PSBT it was asked for.
 pub struct Pending {
-    pub(crate) ticket: u32,
+    /// The ticket `signing` gave. Only the update tests read it, to answer the ask they made.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "`Waiting` decides the answer; a test names the ticket"
+        )
+    )]
+    pub(crate) ticket: Ticket,
     pub(crate) from: Psbt,
 }
 
@@ -38,8 +49,15 @@ impl Spend {
             open: None,
             pending: None,
             outs: Vec::new(),
+            signing: Waiting::default(),
             ticket: 0,
         }
+    }
+
+    /// The signing asked is no longer awaited: its answer, if it comes, is stale.
+    pub(crate) fn drop_signing(&mut self) {
+        self.signing.forget();
+        self.pending = None;
     }
 
     /// The spend open, if one is.

@@ -3,7 +3,7 @@ use faraday_kernel::session::{NotSigned, Sign, SignRefusal, WaitingItem};
 use faraday_kernel::vaults::{NoteAmounts, SignedAmounts};
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Loss, Notice, Public, StepFlow,
-    Steps, View, WalletId, Width,
+    Steps, Ticket, View, WalletId, Width,
 };
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
@@ -87,7 +87,7 @@ impl StepFlow for Spend {
     }
 
     fn running(&self) -> bool {
-        self.pending.is_some()
+        self.signing.live()
     }
 
     fn begun(&self) -> bool {
@@ -160,7 +160,7 @@ impl StepFlow for Spend {
 
     fn cancelled(&mut self) -> Ending {
         self.open = None;
-        self.pending = None;
+        self.drop_signing();
         self.outs.clear();
         Ending::Cancelled
     }
@@ -310,7 +310,7 @@ impl Spend {
         let mut spend = crate::spend::Spending::new_kept(psbt, v2, name.as_str());
         let fresh = worked_out(cx, &held, &mut spend, None);
         self.open = Some(Open::new(Work::opened_with(spend, fresh)));
-        self.pending = None;
+        self.drop_signing();
         // What waited for the replaced spend is no file of this one.
         self.outs.clear();
         self.refresh(cx);
@@ -428,8 +428,7 @@ impl Spend {
         let psbt = Bytes::new(from.to_bytes());
         let round = o.take_round();
         let accepted = o.work.held.clone();
-        self.ticket += 1;
-        let ticket = self.ticket;
+        let ticket = self.signing.begin();
         self.pending = Some(Pending { ticket, from });
         FlowFx::<Spend>::none().change(
             Sign {
@@ -449,11 +448,11 @@ impl Spend {
     /// stated, for an answer that is not a pass of nonces alone.
     fn signed(
         &mut self,
-        ticket: u32,
+        ticket: Ticket,
         done: Result<faraday_kernel::session::Signed, NotSigned>,
         cx: &Ctx<'_>,
     ) -> (bool, Option<NoteAmounts>) {
-        if self.pending.as_ref().is_none_or(|p| p.ticket != ticket) {
+        if !self.signing.take(ticket) {
             return (false, None);
         }
         let Some(p) = self.pending.take() else {

@@ -158,13 +158,15 @@ fn an_answer_under_another_ticket_is_dropped() {
     let cx = tv.ctx();
     let mut s = offered(&cx, unsigned(&kits()[0]).expect("a spend"));
     let psbt = s.open().expect("opened").work.spend.psbt.clone();
+    let stale = s.signing.begin();
+    let live = s.signing.begin();
     s.pending = Some(crate::state::Pending {
-        ticket: 2,
+        ticket: live,
         from: psbt.clone(),
     });
     let _ = s.own(
         Own::Signed {
-            ticket: 1,
+            ticket: stale,
             done: Ok(faraday_kernel::session::Signed {
                 psbt: Bytes::new(psbt.to_bytes()),
                 round: Some(MusigSession::new(
@@ -181,7 +183,7 @@ fn an_answer_under_another_ticket_is_dropped() {
         },
         &cx,
     );
-    assert!(s.pending.is_some());
+    assert!(s.pending.is_some() && s.signing.live());
     assert!(!s.open().is_some_and(|o| o.round_held()));
 }
 
