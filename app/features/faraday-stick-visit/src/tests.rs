@@ -1,1 +1,514 @@
+//! The stick visit by what a person or the disk process does: a stick arriving and leaving, the
+//! visit's gate, copying in, writing out, a name taken on the stick and the write that waits for
+//! a lock.
 
+use faraday_app_test::{Seen, TestView, asked, changed, seen};
+use faraday_kernel::{
+    Carried, Done, FactsChanged, Feature, Holds, Notice, AnyChange, route, session,
+};
+use faraday_port::bytes::Bytes;
+use faraday_port::storage::{
+    Codes, OnTaken, Sha256, StickId, StickInfo, StickMake, StorageAsk,
+};
+use faraday_port::{Ask as PortAsk, Order};
+use faraday_text::Text;
+
+use crate::state::{Ask, Logged, NameTaken, Sheet};
+use crate::wait::WriteWait;
+use crate::{Msg, Origin, Out, Press, State, StickVisit, Wrote};
+
+fn stick(id: &str, boot: bool, files: &[(&str, u64)]) -> StickInfo {
+    StickInfo {
+        id: StickId(Text::of(id)),
+        label: Text::of(id),
+        boot,
+        serial: None,
+        files: files.iter().map(|(n, s)| (Text::of(n), *s)).collect(),
+        vaults: Vec::new(),
+        make: StickMake::default(),
+    }
+}
+
+fn id(s: &str) -> StickId {
+    StickId(Text::of(s))
+}
+
+fn run(state: &mut State, view: &TestView, msg: Msg) -> Seen<Msg, Out> {
+    seen(route::<StickVisit>(state, msg, &view.ctx()))
+}
+
+fn facts(state: &mut State, view: &TestView) -> Seen<Msg, Out> {
+    seen(StickVisit::notice(
+        state,
+        &Notice::Facts(FactsChanged::Sticks),
+        &view.ctx(),
+    ))
+}
+
+fn showed(s: &Seen<Msg, Out>) -> bool {
+    s.outs.iter().any(|o| matches!(o, Out::Show))
+}
+
+fn locked_first(s: &Seen<Msg, Out>) -> bool {
+    s.outs.iter().any(|o| matches!(o, Out::LockFirst))
+}
+
+fn copied(s: &Seen<Msg, Out>) -> Option<bool> {
+    s.outs.iter().find_map(|o| match o {
+        Out::Copied { own, .. } => Some(*own),
+        _ => None,
+    })
+}
+
+fn sha(bytes: &[u8]) -> Sha256 {
+    Sha256(faraday_crypto::sha256(bytes))
+}
+
+fn ask(ticket: u32, stick: &str, name: &str) -> Ask {
+    Ask {
+        ticket,
+        stick: id(stick),
+        name: Text::of(name),
+    }
+}
+
+/// A TakeFile change answered with these bytes.
+fn answered(change: faraday_kernel::ChangeFor<Msg>, bytes: &[u8]) -> Msg {
+    let (what, reply) = changed(change);
+    assert!(matches!(what, AnyChange::Session(session::Change::TakeFile(_))));
+    let done = Done::Session(session::Done::TakeFile(Ok(Bytes::new(bytes.to_vec()))));
+    reply(done).0
+}
+
+/// The write an ask carries: the file's name, whether it replaces, and what a taken name does.
+fn written(ask: faraday_kernel::AskFor<Msg>) -> Option<(Text, bool, OnTaken)> {
+    match asked(ask).0 {
+        PortAsk::Storage(StorageAsk::Write {
+            name,
+            replace,
+            on_taken,
+            ..
+        }) => Some((name, replace, on_taken)),
+        _ => None,
+    }
+}
+
+/// The SeedQR of a twelve-word seed, as the digits it is read as.
+fn seedqr() -> Vec<u8> {
+    let mut digits = "0000".repeat(11);
+    digits.push_str("0003");
+    digits.into_bytes()
+}
+
+/// Invariant: A visit from Add a key goes whether or not a key or secret is held, a visit from any other page goes only with nothing held, and a visit with no stick in goes nowhere; each refusal is one note.
+/// Regression: The visit opened over a held key, so the stick pane stood over a session that must lock first.
+/// Owner: app
+#[test]
+fn a_visit_from_any_page_but_add_a_key_goes_only_with_nothing_held() {
+    let held = Holds {
+        kept: true,
+        ..Holds::NONE
+    };
+    let view = TestView::device()
+        .with_sticks(vec![stick("a", false, &[])])
+        .with_holds(held);
+    let mut state = State::new(None);
+    let from_add = run(&mut state, &view, Msg::Visit(Origin::AddKey));
+    assert!(showed(&from_add) && from_add.notes.is_empty());
+    let elsewhere = run(&mut state, &view, Msg::Visit(Origin::Elsewhere));
+    assert!(!showed(&elsewhere) && elsewhere.notes.len() == 1);
+    let free = TestView::device().with_sticks(vec![stick("a", false, &[])]);
+    assert!(showed(&run(&mut state, &free, Msg::Visit(Origin::Elsewhere))));
+    let none = TestView::device();
+    let nothing = run(&mut state, &none, Msg::Visit(Origin::AddKey));
+    assert!(!showed(&nothing) && nothing.notes.len() == 1);
+}
+
+/// Invariant: A stick arriving while the camera is on is not taken: the visit shows and Lock is offered only once the camera is off.
+/// Regression: A stick shown by the kernel during a scan put the Lock sheet over the scan without turning the camera off.
+/// Owner: app
+#[test]
+fn a_stick_arriving_while_the_camera_is_on_is_held_back() {
+    let view = TestView::device().with_sticks(vec![stick("a", false, &[])]);
+    let mut state = State::new(None);
+    let _ = run(&mut state, &view, Msg::Camera(true));
+    let arrived = facts(&mut state, &view);
+    assert!(!showed(&arrived) && !locked_first(&arrived));
+    let off = run(&mut state, &view, Msg::Camera(false));
+    assert!(showed(&off));
+    let unclean = TestView::device()
+        .with_sticks(vec![stick("a", false, &[])])
+        .with_unclean();
+    let mut state = State::new(None);
+    let _ = run(&mut state, &unclean, Msg::Camera(true));
+    assert!(!locked_first(&facts(&mut state, &unclean)));
+    let off = run(&mut state, &unclean, Msg::Camera(false));
+    assert!(locked_first(&off) && !showed(&off));
+}
+
+/// Invariant: A process that holds something a lock loses is offered Lock when a stick arrives, never the visit, and a write that waited is given up.
+/// Regression: A stick arriving over an unclean process opened the visit, and a kept write went to it.
+/// Owner: app
+#[test]
+fn a_stick_arriving_over_an_unclean_process_offers_lock() {
+    let view = TestView::device()
+        .with_sticks(vec![stick("a", false, &[("x.txt", 1)])])
+        .with_unclean();
+    let wait = WriteWait {
+        stick: Some(Text::of("id:a")),
+        spend: false,
+        names: vec![Text::of("x.txt")],
+        hashes: vec![[1; 32]],
+    };
+    let mut state = State::new(Some(wait));
+    let arrived = facts(&mut state, &view);
+    assert!(locked_first(&arrived) && !showed(&arrived));
+    assert!(arrived.changes.is_empty() && state.write_waiting.is_none());
+}
+
+/// Invariant: When the last stick goes, what was pressed with it in carries on, and the Pull sheet is gone.
+/// Regression: The Pull sheet stood after its stick went and the press waiting on it never ran.
+/// Owner: app
+#[test]
+fn a_stick_pulled_lets_what_waited_carry_on() {
+    let with = TestView::device().with_sticks(vec![stick("a", false, &[])]);
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &with);
+    state.sheet = Some(Sheet::Pull);
+    let out = facts(&mut state, &TestView::device());
+    assert!(out.outs.iter().any(|o| matches!(o, Out::Pulled)));
+    assert!(state.sheet.is_none());
+}
+
+/// Invariant: A picture holding a SeedQR comes in only on the person's own tick: another is dropped, left listed, and said so; an answer of another batch is dropped whatever it holds.
+/// Regression: A picture of a seed's code was copied into the Inbox from a default tick or a late answer.
+/// Owner: app
+#[test]
+fn a_pictures_secret_codes_come_in_only_on_the_persons_own_tick() {
+    let view = TestView::device().with_sticks(vec![stick("a", false, &[("seed.png", 9)])]);
+    let picture = |ticket: u32| Msg::Codes {
+        ask: ask(ticket, "a", "seed.png"),
+        codes: Ok(Codes {
+            picture: Bytes::new(vec![9; 9]),
+            codes: vec![Bytes::new(seedqr())],
+        }),
+    };
+    let mut state = State::new(None);
+    state.ticket = 1;
+    state.reading.push(Text::of("seed.png"));
+    state.inn.push(Text::of("seed.png"));
+    let dropped = run(&mut state, &view, picture(1));
+    assert!(copied(&dropped).is_none());
+    assert!(matches!(state.log.as_slice(), [Logged::NotCopied(_)]));
+    state.reading.push(Text::of("seed.png"));
+    state.inn_own.push(Text::of("seed.png"));
+    assert_eq!(copied(&run(&mut state, &view, picture(1))), Some(true));
+    state.reading.push(Text::of("seed.png"));
+    state.inn_own.push(Text::of("seed.png"));
+    assert!(copied(&run(&mut state, &view, picture(2))).is_none());
+}
+
+/// Invariant: A read answered after its stick was pulled, or for a file not being read, copies nothing.
+/// Regression: A late read answer put a pulled stick's file into the Inbox.
+/// Owner: app
+#[test]
+fn a_read_for_a_pulled_stick_or_an_unasked_file_is_dropped() {
+    let view = TestView::device().with_sticks(vec![stick("a", false, &[("n.txt", 3)])]);
+    let read = |stick: &str, name: &str| Msg::Read {
+        ask: ask(1, stick, name),
+        bytes: Ok(Bytes::new(b"abc".to_vec())),
+    };
+    for (stick, name, comes) in [("gone", "n.txt", false), ("a", "other.txt", false), ("a", "n.txt", true)] {
+        let mut state = State::new(None);
+        state.ticket = 1;
+        state.reading.push(Text::of("n.txt"));
+        let got = copied(&run(&mut state, &view, read(stick, name)));
+        assert_eq!(got.is_some(), comes, "{stick} {name}");
+    }
+}
+
+/// Invariant: Overwrite on the name-taken sheet sends the write over only with the SHA-256 of the file on the stick, else beside it, and the bytes sent again must still be those first sent.
+/// Regression: Overwrite replaced a file nothing proved was a copy, or sent other bytes than the first write.
+/// Owner: app
+#[test]
+fn overwrite_is_only_with_the_hash_of_the_file_on_the_stick() {
+    let view = TestView::device()
+        .with_sticks(vec![stick("a", false, &[("v.kdbx", 9)])])
+        .with_outbox_named("v.kdbx");
+    let first = b"first bytes".to_vec();
+    let entry = |on_stick: Option<Sha256>| NameTaken {
+        stick: id("a"),
+        name: Text::of("v.kdbx"),
+        on_stick: Text::of("v.kdbx"),
+        sha: on_stick,
+        sent: Some(sha(&first)),
+        beside: Text::new(),
+    };
+    let known = Some(sha(b"on stick"));
+    for (press, on_stick, expect) in [
+        (Press::Overwrite, known, OnTaken::Over(sha(b"on stick"))),
+        (Press::Overwrite, None, OnTaken::Beside),
+        (Press::Beside, known, OnTaken::Beside),
+    ] {
+        let mut state = State::new(None);
+        state.names.push_back(entry(on_stick));
+        state.sheet = Some(Sheet::NameTaken);
+        let mut pressed = run(&mut state, &view, Msg::Press(press));
+        let take = answered(pressed.changes.remove(0), &first);
+        let mut then = run(&mut state, &view, take);
+        let (name, _, on_taken) = written(then.asks.remove(0)).expect("a write");
+        assert_eq!((name.as_str(), on_taken), ("v.kdbx", expect));
+        assert!(state.sheet.is_none());
+    }
+    let mut state = State::new(None);
+    state.names.push_back(entry(Some(sha(b"on stick"))));
+    let mut pressed = run(&mut state, &view, Msg::Press(Press::Overwrite));
+    let take = answered(pressed.changes.remove(0), b"changed since");
+    let then = run(&mut state, &view, take);
+    assert!(then.asks.is_empty());
+    assert!(matches!(state.log.as_slice(), [Logged::Given(_)]));
+}
+
+/// Invariant: Replace and Keep both act only with the Already on the stick sheet up: a press on the sheet's last frame sends nothing.
+/// Regression: Replace and Keep both wrote the ticked files with no sheet to hold the choice.
+/// Owner: app
+#[test]
+fn replace_and_keep_both_act_only_with_their_sheet() {
+    let view = TestView::device()
+        .with_sticks(vec![stick("a", false, &[("out.txt", 1)])])
+        .with_outbox_named("out.txt");
+    let mut state = State::new(None);
+    state.out.push(Text::of("out.txt"));
+    for press in [Press::Replace, Press::KeepBoth] {
+        let none = run(&mut state, &view, Msg::Press(press));
+        assert!(none.changes.is_empty() && none.asks.is_empty());
+    }
+    let ask_first = run(&mut state, &view, Msg::Press(Press::Write));
+    assert!(ask_first.changes.is_empty());
+    assert_eq!(state.sheet, Some(Sheet::Taken));
+    assert_eq!(state.taken.len(), 1);
+    let keep = run(&mut state, &view, Msg::Press(Press::KeepBoth));
+    assert_eq!(keep.changes.len(), 1);
+    assert!(state.sheet.is_none());
+}
+
+/// Invariant: A process that is not clean writes nothing: the Write out sheet stands until it locks.
+/// Regression: Write sent files the disk process would refuse, or kept them as written.
+/// Owner: app
+#[test]
+fn an_unclean_process_writes_nothing() {
+    let view = TestView::device()
+        .with_sticks(vec![stick("a", false, &[])])
+        .with_outbox_named("out.txt")
+        .with_unclean();
+    let mut state = State::new(None);
+    state.out.push(Text::of("out.txt"));
+    let sent = run(&mut state, &view, Msg::Press(Press::Write));
+    assert!(sent.changes.is_empty() && sent.asks.is_empty());
+    assert_eq!(state.sheet, Some(Sheet::WriteOut));
+}
+
+/// Invariant: A kept "Lock and write" writes only a file whose name and SHA-256 both match one in the Outbox, to the stick it named, and survives its own lock; what a lock does not carry is gone.
+/// Regression: A kept write matched a file by name alone, so a file changed since was written.
+/// Owner: app
+#[test]
+fn a_waiting_write_writes_only_the_file_it_hashed() {
+    let a = b"alpha".to_vec();
+    let b = b"beta".to_vec();
+    let wait = WriteWait {
+        stick: Some(Text::of("id:s")),
+        spend: false,
+        names: vec![Text::of("a.txt"), Text::of("b.txt")],
+        hashes: vec![sha(&a).0, sha(&b).0],
+    };
+    let mut carried = Carried::empty();
+    let mut earlier = State::new(None);
+    earlier.lock_to_write = Some(wait);
+    earlier.names.push_back(NameTaken {
+        stick: id("s"),
+        name: Text::of("gone"),
+        on_stick: Text::of("gone"),
+        sha: None,
+        sent: None,
+        beside: Text::new(),
+    });
+    StickVisit::carry(&mut earlier, &mut carried);
+    let view = TestView::device()
+        .with_sticks(vec![stick("s", false, &[])])
+        .with_outbox_named("a.txt")
+        .with_outbox_named("b.txt");
+    let (mut state, _) = StickVisit::start(&mut carried, &view.ctx());
+    assert!(state.names.is_empty() && state.write_waiting.is_some());
+    let arrived = facts(&mut state, &view);
+    assert!(showed(&arrived) && arrived.changes.len() == 2);
+    let mut sends = Vec::new();
+    for (change, bytes) in arrived.changes.into_iter().zip([&a, &b'x'.to_ne_bytes().to_vec()]) {
+        let msg = answered(change, bytes);
+        let mut then = run(&mut state, &view, msg);
+        sends.extend(then.asks.drain(..).filter_map(written));
+    }
+    assert_eq!(sends.len(), 1);
+    assert_eq!(sends[0].0.as_str(), "a.txt");
+    assert!(state.write_waiting.is_none());
+}
+
+/// Invariant: A kept write that names a stick not yet in waits for it, and one that names no stick writes nothing.
+/// Regression: A waiting write went to the first stick that came, whichever it was.
+/// Owner: app
+#[test]
+fn a_waiting_write_goes_only_to_the_stick_it_named() {
+    let wait = |stick: Option<&str>| WriteWait {
+        stick: stick.map(Text::of),
+        spend: false,
+        names: vec![Text::of("a.txt")],
+        hashes: vec![sha(b"alpha").0],
+    };
+    let view = TestView::device()
+        .with_sticks(vec![stick("other", false, &[])])
+        .with_outbox_named("a.txt");
+    let mut state = State::new(Some(wait(Some("id:s"))));
+    let arrived = facts(&mut state, &view);
+    assert!(arrived.changes.is_empty() && state.write_waiting.is_some());
+    let mut state = State::new(Some(wait(None)));
+    let arrived = facts(&mut state, &view);
+    assert!(arrived.changes.is_empty() && state.write_waiting.is_none());
+}
+
+/// Invariant: A kept write's names and hashes are read back only whole: a control character, a short hash, a line with no name or a missing hash gives up the whole write, and a good one reads back as written.
+/// Regression: A newline in a file name made a second line in the kept list.
+/// Owner: app
+#[test]
+fn a_kept_write_that_does_not_read_back_whole_is_given_up() {
+    use faraday_kernel::CarryValue;
+    let good = WriteWait {
+        stick: Some(Text::of("0123abcd")),
+        spend: true,
+        names: vec![Text::of("a b.txt"), Text::of("c.png")],
+        hashes: vec![[7; 32], [9; 32]],
+    };
+    let kept = good.encode();
+    assert!(WriteWait::decode(kept.expose()) == Some(good));
+    let line = |hash: &str, name: &str| format!("\n\n{hash} {name}");
+    let hash = "ab".repeat(32);
+    for bad in [
+        format!("{}{}", "id:s", line(&hash, "new\nline")),
+        format!("{}{}", "id:s", line(&hash[..60], "short.txt")),
+        format!("{}{}", "id:s", line(&hash, "")),
+        format!("{}{}", "id:s", line(&"zz".repeat(32), "x.txt")),
+        format!("{}{}", "id:s", line(&hash, "tab\there")),
+        String::from("id:s\n"),
+    ] {
+        assert!(WriteWait::decode(bad.as_bytes()).is_none(), "{bad:?}");
+    }
+    let split = WriteWait {
+        stick: None,
+        spend: false,
+        names: vec![Text::of("a")],
+        hashes: Vec::new(),
+    };
+    assert!(split.sound().is_none());
+}
+
+/// Invariant: The files known the same on a stick are forgotten when the stick is pulled, and a file is marked the same only when its name, size and SHA-256 all match what the stick hashed.
+/// Regression: A pulled stick's marks stood for the next stick of the same name, and a file of the same name and size but other bytes was marked.
+/// Owner: app
+#[test]
+fn files_are_marked_the_same_only_by_name_size_and_hash() {
+    let both = TestView::device()
+        .with_sticks(vec![
+            stick("a", false, &[("n.txt", 5)]),
+            stick("b", false, &[]),
+        ])
+        .with_outbox_named("n.txt");
+    let mut state = State::new(None);
+    state.looked = true;
+    let first = facts(&mut state, &both);
+    assert_eq!(first.asks.len(), 1);
+    let theirs = sha(b"hello");
+    let hashed = run(
+        &mut state,
+        &both,
+        Msg::Hashed {
+            ask: ask(0, "a", "n.txt"),
+            sha: Some(theirs),
+        },
+    );
+    assert_eq!(hashed.changes.len(), 1);
+    let mut changes = hashed.changes;
+    let other = answered(changes.remove(0), b"world");
+    let _ = run(&mut state, &both, other);
+    assert!(state.same.find(&id("a"), "n.txt").is_none());
+    let hashed = run(
+        &mut state,
+        &both,
+        Msg::Hashed {
+            ask: ask(0, "a", "n.txt"),
+            sha: Some(theirs),
+        },
+    );
+    let mut changes = hashed.changes;
+    let same = answered(changes.remove(0), b"hello");
+    let _ = run(&mut state, &both, same);
+    assert!(state.same.find(&id("a"), "N.TXT").is_some());
+    let _ = run(
+        &mut state,
+        &both,
+        Msg::Hashed {
+            ask: ask(0, "b", "n.txt"),
+            sha: Some(theirs),
+        },
+    );
+    let one = TestView::device().with_sticks(vec![stick("b", false, &[])]);
+    let _ = facts(&mut state, &one);
+    assert!(state.same.find(&id("a"), "n.txt").is_none());
+}
+
+/// Invariant: Faraday Demo's pills plug a stick's folder in or pull it; on a device, whose sticks are put in by hand, a press does nothing.
+/// Regression: A device's pill press asked the host to plug a folder in.
+/// Owner: app
+#[test]
+fn a_pill_plugs_a_folder_in_only_where_sticks_are_folders() {
+    let mut state = State::new(None);
+    let device = run(&mut state, &TestView::device(), Msg::Press(Press::Pill(2)));
+    assert!(device.orders.is_empty());
+    let demo = run(&mut state, &TestView::demo(), Msg::Press(Press::Pill(2)));
+    assert!(matches!(
+        demo.orders.as_slice(),
+        [Order::ToggleStick(StickId(t))] if t.as_str() == "STICK-2"
+    ));
+    let boot = run(&mut state, &TestView::demo(), Msg::Press(Press::Pill(1)));
+    assert!(matches!(
+        boot.orders.as_slice(),
+        [Order::ToggleStick(StickId(t))] if t.as_str() == "BOOTSTICK"
+    ));
+}
+
+/// Invariant: A write answered after a newer write began, or for a file not sent, changes nothing: no log line, no file leaves the Outbox.
+/// Regression: A late write answer marked a file written that the new write had not sent.
+/// Owner: app
+#[test]
+fn a_late_write_answer_changes_nothing() {
+    let view = TestView::device()
+        .with_sticks(vec![stick("a", false, &[])])
+        .with_outbox_named("out.txt");
+    let mut state = State::new(None);
+    state.write_ticket = 2;
+    let late = run(
+        &mut state,
+        &view,
+        Msg::Wrote {
+            ask: ask(1, "a", "out.txt"),
+            how: Wrote::As(Text::of("out.txt")),
+        },
+    );
+    assert!(late.changes.is_empty() && state.log.is_empty());
+    let unsent = run(
+        &mut state,
+        &view,
+        Msg::Wrote {
+            ask: ask(2, "a", "out.txt"),
+            how: Wrote::As(Text::of("out.txt")),
+        },
+    );
+    assert!(unsent.changes.is_empty() && state.log.is_empty());
+}
