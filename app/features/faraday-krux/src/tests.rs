@@ -929,7 +929,7 @@ fn make_draws_then_seals_and_draws_the_code() {
     assert!(k.made.as_ref().is_none_or(|m| m.picture().is_none()));
 }
 
-/// Invariant: Make the code is refused with a stick in the way, a passphrase typed once or wrongly or one Faraday does not write, and says when no fresh bytes came or the seal refused; an answer of an older make or after a Back is dropped.
+/// Invariant: Make the code is refused with a stick in the way, a passphrase typed once or wrongly or one Faraday does not write, and says when no fresh bytes came or the seal refused; an answer of an older make, or after a Cancel, is dropped.
 /// Regression: A code is made past a refusal, or a refusal reads as nothing, or an old seal lands on a newer step.
 /// Owner: app
 #[test]

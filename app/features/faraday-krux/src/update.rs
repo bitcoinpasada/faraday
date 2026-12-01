@@ -465,7 +465,7 @@ impl Krux {
         )
     }
 
-    /// The seal's answer. A late one (after a Back, a Left or a lock, or of an older make) is
+    /// The seal's answer. A late one (after a Cancel, a Left or a lock, or of an older make) is
     /// dropped. The picture is worked out here, not while drawing.
     fn sealed(&mut self, ticket: Ticket, got: Result<Vec<u8>, SealFailure>, cx: &Ctx<'_>) {
         if !self.seal.take(ticket) || self.at != Step::Make {
