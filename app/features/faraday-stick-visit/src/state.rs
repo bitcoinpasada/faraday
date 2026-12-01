@@ -1,13 +1,245 @@
-use faraday_kernel::AtLock;
+use std::collections::VecDeque;
 
+use faraday_kernel::{AtLock, FileId, Public};
+use faraday_port::storage::{Sha256, StickId};
+use faraday_text::Text;
+
+use crate::same::SameFiles;
+use crate::wait::WriteWait;
+
+/// Where a visit began: from Add a key a visit goes whether or not a secret is held (the key file
+/// loads at the pull); from any other page only when none is.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Origin {
+    AddKey,
+    Elsewhere,
+}
+
+/// A sheet this feature raises.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Sheet {
+    /// Already on the stick: Replace, Keep both, Cancel.
+    Taken,
+    /// A vault's name is taken on the stick: Overwrite held, Beside, Cancel.
+    NameTaken,
+    /// The process is not clean: nothing is written until it locks.
+    WriteOut,
+    /// What needs the stick out.
+    Pull,
+}
+
+/// Why a read or a write failed, as the person is told.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Why {
+    NoRoom,
+    ReadOnly,
+    TooLarge,
+    Gone,
+    Other,
+}
+
+/// What an answer is for: the batch that asked, the stick and the file. An answer of another
+/// batch is dropped.
+#[derive(Public, PartialEq, Eq)]
+pub struct Ask {
+    pub ticket: u32,
+    pub stick: StickId,
+    pub name: Text,
+}
+
+/// A file the visit sends: where it is held and which it is.
+#[derive(Public, PartialEq, Eq)]
+pub struct Send {
+    pub ask: Ask,
+    pub id: FileId,
+    /// A copy from the Inbox, which stays there when written.
+    pub inbox: bool,
+    /// What the answer to this file's bytes is for.
+    pub then: Then,
+}
+
+/// What a file's bytes, once taken from its owner, are for.
+#[derive(Public, PartialEq, Eq)]
+pub enum Then {
+    /// Written to the stick; `replace` over a file of its name (a vault's: over the same vault),
+    /// and whether it is a vault, whose taken name the disk process asks about.
+    Write { replace: bool, vault: bool },
+    /// Written again after the name-taken sheet's answer: the bytes must still be those first sent.
+    Again { sent: Sha256, on_taken: Answer },
+    /// Compared with the stick's file of this name and size, whose hash came.
+    Compare { sha: Sha256, size: u64 },
+    /// Written from a kept "Lock and write": its name and hash must both match.
+    Waiting { sha: [u8; 32] },
+}
+
+/// The name-taken sheet's answer.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Answer {
+    Beside,
+    Over(Sha256),
+}
+
+/// A file of the write under way: where it is held and the hash of the bytes sent.
+#[derive(Public, PartialEq, Eq)]
+pub struct Sending {
+    pub name: Text,
+    pub id: FileId,
+    pub inbox: bool,
+    pub sha: Sha256,
+    pub size: u64,
+}
+
+/// One row of the Already on the stick sheet: a file whose name is taken, and the name Keep both
+/// writes it under.
+#[derive(Public, PartialEq, Eq)]
+pub struct Taken {
+    pub name: Text,
+    pub keep_as: Text,
+}
+
+/// A vault's write the disk process refused for its name, waiting for the person's answer.
+#[derive(Public, PartialEq, Eq)]
+pub struct NameTaken {
+    pub stick: StickId,
+    pub name: Text,
+    /// The file on the stick that has the name.
+    pub on_stick: Text,
+    /// That file's SHA-256, when it could be read.
+    pub sha: Option<Sha256>,
+    /// The SHA-256 of the bytes the write sent, which the answer sends again.
+    pub sent: Option<Sha256>,
+    /// The free name Save beside writes it under.
+    pub beside: Text,
+}
+
+/// One line of what the last write or copy did.
+#[derive(Public, PartialEq, Eq)]
+pub enum Logged {
+    /// A file read as a secret that the person did not tick: not copied.
+    NotCopied(Text),
+    /// A read that failed.
+    NotRead(Text, Why),
+    Wrote {
+        name: Text,
+        wrote_as: Text,
+    },
+    NotWritten(Text, Why),
+    /// A write given up: the name was taken and the answer was Cancel, or the stick was pulled.
+    Given(Text),
+}
+
+/// The stick visit. It holds no secret: file bytes travel in a message and are gone with it, and
+/// names and hashes are public. A lock ends the process; only the write waiting crosses it
+/// (`carry`).
 #[derive(AtLock)]
 pub struct State {
+    /// The sticks listed when the facts were last read.
     #[lock(public)]
-    skeleton: (),
+    pub(crate) seen: Vec<StickId>,
+    /// A stick (or storage the kernel shows) arrived while the camera was on: held back, and taken
+    /// as arriving once the camera is off.
+    #[lock(public)]
+    pub(crate) held: bool,
+    /// The camera is on, reading codes (told by the page that holds it).
+    #[lock(public)]
+    pub(crate) camera: bool,
+    /// "Not now" was chosen for the sticks present.
+    #[lock(public)]
+    pub(crate) not_now: bool,
+    /// The sticks present that the visit has been on screen for since they arrived.
+    #[lock(public)]
+    pub(crate) visited: Vec<StickId>,
+    /// The first stick has been looked at this power-on.
+    #[lock(public)]
+    pub(crate) looked: bool,
+    /// The stick shown, by index.
+    #[lock(public)]
+    pub(crate) shown: usize,
+    /// Where the visit began, to go back to when the stick is pulled.
+    #[lock(public)]
+    pub(crate) origin: Option<Origin>,
+    /// The sheet this feature has up.
+    #[lock(public)]
+    pub(crate) sheet: Option<Sheet>,
+    /// Outbox files chosen to write, by name.
+    #[lock(public)]
+    pub(crate) out: Vec<Text>,
+    /// Stick files chosen to copy, by name.
+    #[lock(public)]
+    pub(crate) inn: Vec<Text>,
+    /// The stick files the person ticked themselves, as opposed to the visit's defaults.
+    #[lock(public)]
+    pub(crate) inn_own: Vec<Text>,
+    /// Stick files asked for and not yet answered, by name.
+    #[lock(public)]
+    pub(crate) reading: Vec<Text>,
+    /// Inbox files chosen to write.
+    #[lock(public)]
+    pub(crate) from_inbox: Vec<Text>,
+    /// What the last write or copy did.
+    #[lock(public)]
+    pub(crate) log: Vec<Logged>,
+    /// The files the write would write whose names are taken, while the sheet asks.
+    #[lock(public)]
+    pub(crate) taken: Vec<Taken>,
+    /// The vault writes refused for their names; the first is on the sheet.
+    #[lock(public)]
+    pub(crate) names: VecDeque<NameTaken>,
+    /// The names the write under way wrote, for the free name the sheet offers.
+    #[lock(public)]
+    pub(crate) wrote: Vec<Text>,
+    /// The batch of reads that asked: an answer carrying another is dropped.
+    #[lock(public)]
+    pub(crate) ticket: u32,
+    /// The batch of writes that asked, likewise.
+    #[lock(public)]
+    pub(crate) write_ticket: u32,
+    /// The write under way: each file sent, to find it again when its answer comes.
+    #[lock(public)]
+    pub(crate) sending: Vec<Sending>,
+    /// The kernel shows storage attached, listed or not.
+    #[lock(public)]
+    pub(crate) attached: bool,
+    /// The files known the same in Faraday and on a stick.
+    #[lock(public)]
+    pub(crate) same: SameFiles,
+    /// A "Lock and write" was pressed: kept across the lock now coming.
+    #[lock(public)]
+    pub(crate) lock_to_write: Option<WriteWait>,
+    /// The lock was "Lock and write": the stick it names is written at once when it comes.
+    #[lock(public)]
+    pub(crate) write_waiting: Option<WriteWait>,
 }
 
 impl State {
-    pub(crate) fn new() -> State {
-        State { skeleton: () }
+    pub(crate) fn new(write_waiting: Option<WriteWait>) -> State {
+        let lock_to_write = None;
+        State {
+            seen: Vec::new(),
+            held: false,
+            camera: false,
+            not_now: false,
+            visited: Vec::new(),
+            looked: false,
+            shown: 0,
+            origin: None,
+            sheet: None,
+            out: Vec::new(),
+            inn: Vec::new(),
+            inn_own: Vec::new(),
+            reading: Vec::new(),
+            from_inbox: Vec::new(),
+            log: Vec::new(),
+            taken: Vec::new(),
+            names: VecDeque::new(),
+            wrote: Vec::new(),
+            ticket: 0,
+            write_ticket: 0,
+            sending: Vec::new(),
+            attached: false,
+            same: SameFiles::default(),
+            lock_to_write,
+            write_waiting,
+        }
     }
 }

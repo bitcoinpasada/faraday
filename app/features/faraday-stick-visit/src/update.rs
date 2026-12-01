@@ -1,10 +1,19 @@
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, View};
+use faraday_kernel::FactsChanged;
 
-use crate::{Msg, Out, State, StickVisit};
+use crate::arrive::{self, Fx};
+use crate::state::{Origin, Sheet};
+use crate::wait::{WRITE_WAITING, WriteWait};
+use crate::{Msg, Out, Press, State, StickVisit, copy, pills, same_ask, write};
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
-pub enum Refusal {}
+pub enum Refusal {
+    /// A visit with no stick in.
+    NoStick,
+    /// A visit from any page but Add a key, while a key or secret is held.
+    SecretHeld,
+}
 
 impl Feature for StickVisit {
     type State = State;
@@ -12,19 +21,150 @@ impl Feature for StickVisit {
     type Out = Out;
     type Refusal = Refusal;
 
-    fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
-        (State::new(), Effects::none())
+    fn start(carried: &mut Carried, _cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
+        let waiting = carried.take::<WriteWait>(WRITE_WAITING);
+        (State::new(waiting), Effects::none())
     }
 
-    fn update(_state: &mut State, _msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        todo!()
+    fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        match msg {
+            Msg::Press(press) => press_of(state, press, cx),
+            Msg::Visit(origin) => {
+                state.origin = Some(origin);
+                Effects::none().out(Out::Show)
+            }
+            Msg::Camera(on) => {
+                state.camera = on;
+                if on {
+                    Effects::none()
+                } else {
+                    arrive::release_held(state, cx)
+                }
+            }
+            Msg::Read { ask, bytes } => copy::read(state, &ask, bytes, cx),
+            Msg::Codes { ask, codes } => copy::codes(state, &ask, codes, cx),
+            Msg::Hashed { ask, sha } => same_ask::hashed(state, &ask, sha, cx),
+            Msg::Took { send, bytes } => write::took(state, send, bytes, cx),
+            Msg::Wrote { ask, how } => write::wrote(state, &ask, how, cx),
+            Msg::Marked => Effects::none(),
+        }
     }
 
-    fn notice(_state: &mut State, _notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        todo!()
+    fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        match notice {
+            // Replace and Keep both act only with their sheet.
+            Notice::Left => {
+                if state.sheet == Some(Sheet::Taken) {
+                    state.sheet = None;
+                }
+                state.taken.clear();
+                Effects::none()
+            }
+            // No secret is shown by this feature.
+            Notice::Hide => Effects::none(),
+            Notice::Shared(_) => {
+                // A file that went from the Outbox is no longer chosen.
+                let outbox = cx.view.session.outbox();
+                state.out.retain(|n| outbox.iter().any(|f| f.name == *n));
+                Effects::none()
+            }
+            Notice::Facts(changed) => match changed {
+                FactsChanged::Sticks => arrive::sticks_changed(state, cx),
+                FactsChanged::Display
+                | FactsChanged::Cameras
+                | FactsChanged::Time
+                | FactsChanged::Downloads
+                | FactsChanged::System => Effects::none(),
+            },
+            // A lock that stopped at the seal: the write kept for it is undone.
+            Notice::LockStopped => {
+                state.lock_to_write = None;
+                Effects::none()
+            }
+        }
     }
 
-    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
-        todo!()
+    fn refuses(_state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
+        match msg {
+            Msg::Visit(origin) => {
+                if view.facts.sticks.listed.is_empty() {
+                    return Some(Refusal::NoStick);
+                }
+                let held = view.facts.holds.kept || view.facts.holds.typed;
+                (*origin == Origin::Elsewhere && held).then_some(Refusal::SecretHeld)
+            }
+            Msg::Press(_)
+            | Msg::Camera(_)
+            | Msg::Read { .. }
+            | Msg::Codes { .. }
+            | Msg::Hashed { .. }
+            | Msg::Took { .. }
+            | Msg::Wrote { .. }
+            | Msg::Marked => None,
+        }
+    }
+
+    fn carry(state: &mut State, into: &mut Carried) {
+        if let Some(wait) = state.lock_to_write.take() {
+            into.put(WRITE_WAITING, &wait);
+        }
+    }
+}
+
+fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
+    match press {
+        Press::Pill(n) => {
+            let folders = !cx.view.facts.abilities.names_sticks;
+            match pills::pressed(n, folders) {
+                Some(order) => Effects::none().order(order),
+                None => Effects::none(),
+            }
+        }
+        Press::In(i) => {
+            let name = cx
+                .view
+                .facts
+                .sticks
+                .listed
+                .get(state.shown)
+                .and_then(|s| s.files.get(usize::from(i)))
+                .map(|(n, _)| n.clone());
+            if let Some(name) = name {
+                toggle(&mut state.inn, &name);
+                toggle(&mut state.inn_own, &name);
+            }
+            Effects::none()
+        }
+        Press::Out(i) => {
+            if let Some(f) = cx.view.session.outbox().get(usize::from(i)) {
+                toggle(&mut state.out, &f.name);
+            }
+            Effects::none()
+        }
+        Press::Copy => copy::copy(state, cx),
+        Press::Write => write::ask(state, cx, None),
+        Press::Replace => write::answer_taken(state, cx, true),
+        Press::KeepBoth => write::answer_taken(state, cx, false),
+        Press::Overwrite => write::answer_name(state, true, cx),
+        Press::Beside => write::answer_name(state, false, cx),
+        Press::Cancel => {
+            match state.sheet {
+                Some(Sheet::NameTaken) => write::cancel_name(state, cx),
+                Some(Sheet::Taken | Sheet::WriteOut | Sheet::Pull) => {
+                    state.taken.clear();
+                    state.sheet = None;
+                }
+                None => {}
+            }
+            Effects::none()
+        }
+    }
+}
+
+fn toggle(list: &mut Vec<faraday_text::Text>, name: &faraday_text::Text) {
+    if let Some(at) = list.iter().position(|n| n == name) {
+        list.remove(at);
+    } else {
+        list.push(name.clone());
     }
 }

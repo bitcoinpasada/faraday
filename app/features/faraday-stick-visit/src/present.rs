@@ -1,11 +1,15 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_present::Present;
+use faraday_strings::EN;
 
 use crate::{Model, Refusal, State, StickVisit};
 
 impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Line {
-        todo!()
+        Line::Fixed(match self {
+            Refusal::NoStick => EN.stick_visit_no_stick,
+            Refusal::SecretHeld => EN.stick_visit_secret_held,
+        })
     }
 }
 

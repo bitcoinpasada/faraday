@@ -1,0 +1,471 @@
+//! Write out: the ticked Outbox files and Inbox copies go to the stick. Each file's bytes are taken
+//! from the session, hashed, written whole in one ask and, once written, an Outbox file leaves the
+//! Outbox by `MarkWritten` (the session refuses unless its bytes are those written).
+
+use faraday_kernel::session::{FileKind, FileView, MarkWritten, TakeFile};
+use faraday_kernel::{Ctx, Effects};
+use faraday_port::bytes::Bytes;
+use faraday_port::storage::{OnTaken, Sha256, StickId, StickInfo, Write, Written};
+use faraday_text::Text;
+
+use crate::arrive::{Fx, identity};
+use crate::copy::why;
+use crate::names::free_name;
+use crate::state::{Answer, Ask, Logged, NameTaken, Send, Sending, Sheet, State, Taken, Then};
+use crate::{Msg, Wrote};
+
+/// The stick shown, when one is.
+fn shown<'a>(state: &State, cx: &'a Ctx<'_>) -> Option<&'a StickInfo> {
+    cx.view.facts.sticks.listed.get(state.shown)
+}
+
+/// A file of this name in the box, as FAT compares names.
+fn file<'a>(cx: &'a Ctx<'_>, name: &str, inbox: bool) -> Option<&'a FileView> {
+    let list = if inbox {
+        cx.view.session.inbox()
+    } else {
+        cx.view.session.outbox()
+    };
+    list.iter().find(|f| f.name.as_str() == name)
+}
+
+/// The files the visit's Write sends: each chosen Outbox file, then each chosen Inbox file, with
+/// whether it came from the Inbox. A take-away's `scope` limits it to its own names and no Inbox
+/// file.
+fn files<'a>(
+    state: &State,
+    cx: &'a Ctx<'_>,
+    scope: Option<&[Text]>,
+) -> Vec<(&'a FileView, bool)> {
+    let out = cx
+        .view
+        .session
+        .outbox()
+        .iter()
+        .filter(|f| state.out.contains(&f.name))
+        .filter(|f| scope.is_none_or(|s| s.contains(&f.name)))
+        .map(|f| (f, false));
+    let inbox = cx
+        .view
+        .session
+        .inbox()
+        .iter()
+        .filter(|_| scope.is_none())
+        .filter(|f| state.from_inbox.contains(&f.name))
+        .map(|f| (f, true));
+    out.chain(inbox).collect()
+}
+
+/// The files the write would write whose names are taken on the stick shown, each with the name
+/// Keep both writes it under. A vault is not listed: the disk process asks about its name.
+fn taken_rows(state: &State, cx: &Ctx<'_>, scope: Option<&[Text]>) -> Vec<Taken> {
+    let Some(stick) = shown(state, cx) else {
+        return Vec::new();
+    };
+    let mut names: Vec<Text> = stick.files.iter().map(|(n, _)| n.clone()).collect();
+    let mut rows = Vec::new();
+    for (f, _) in files(state, cx, scope) {
+        let on = stick
+            .files
+            .iter()
+            .any(|(n, _)| n.eq_ignore_ascii_case(&f.name));
+        if !on || f.kind == FileKind::Vault {
+            continue;
+        }
+        let keep_as = free_name(&names, &f.name);
+        names.push(keep_as.clone());
+        rows.push(Taken {
+            name: f.name.clone(),
+            keep_as,
+        });
+    }
+    rows
+}
+
+/// The visit's Write: the sheet first when a file's name is taken and the choice decides what
+/// becomes of it; otherwise written at once. A process that is not clean asks to lock first, as
+/// the disk process would refuse the write.
+pub(crate) fn ask(state: &mut State, cx: &Ctx<'_>, scope: Option<Vec<Text>>) -> Fx {
+    if !cx.view.facts.clean {
+        state.sheet = Some(Sheet::WriteOut);
+        return Effects::none();
+    }
+    if shown(state, cx).is_none() {
+        return Effects::none();
+    }
+    let rows = taken_rows(state, cx, scope.as_deref());
+    if rows.is_empty() {
+        return send(state, cx, false, scope.as_deref());
+    }
+    state.taken = rows;
+    state.sheet = Some(Sheet::Taken);
+    Effects::none()
+}
+
+/// Replace or Keep both, with the sheet that asks: a second press on its last frame has nothing
+/// left to answer.
+pub(crate) fn answer_taken(state: &mut State, cx: &Ctx<'_>, replace: bool) -> Fx {
+    if state.sheet != Some(Sheet::Taken) {
+        return Effects::none();
+    }
+    state.sheet = None;
+    send(state, cx, replace, None)
+}
+
+/// Sends every chosen file: its bytes are asked of the session first.
+fn send(state: &mut State, cx: &Ctx<'_>, replace: bool, scope: Option<&[Text]>) -> Fx {
+    if !cx.view.facts.clean {
+        state.taken.clear();
+        state.sheet = Some(Sheet::WriteOut);
+        return Effects::none();
+    }
+    if state.sheet == Some(Sheet::Taken) {
+        state.sheet = None;
+    }
+    let taken: Vec<Text> = std::mem::take(&mut state.taken)
+        .into_iter()
+        .map(|t| t.name)
+        .collect();
+    let Some(stick) = shown(state, cx) else {
+        return Effects::none();
+    };
+    let id = stick.id.clone();
+    state.log.clear();
+    state.wrote.clear();
+    state.write_ticket = state.write_ticket.wrapping_add(1);
+    let mut fx = Effects::none();
+    for (f, inbox) in files(state, cx, scope) {
+        let vault = f.kind == FileKind::Vault;
+        // A vault goes over the same vault on the stick only from the Outbox: a copy from Files
+        // that the session did not write could be older than what the stick holds.
+        let over = if vault {
+            !inbox
+        } else {
+            replace && taken.contains(&f.name)
+        };
+        fx = fx.and(take(
+            Send {
+                ask: Ask {
+                    ticket: state.write_ticket,
+                    stick: id.clone(),
+                    name: f.name.clone(),
+                },
+                id: f.id,
+                inbox,
+                then: Then::Write {
+                    replace: over,
+                    vault,
+                },
+            },
+        ));
+    }
+    fx
+}
+
+/// Asks the session for the bytes of one file.
+pub(crate) fn take(send: Send) -> Fx {
+    let id = send.id;
+    Effects::none().change(TakeFile(id), send, |send, done| Msg::Took {
+        send,
+        bytes: done.ok(),
+    })
+}
+
+/// The bytes of a file this feature asked for. An answer of another write is dropped.
+pub(crate) fn took(state: &mut State, send: Send, bytes: Option<Bytes>, cx: &Ctx<'_>) -> Fx {
+    let Some(bytes) = bytes else {
+        return Effects::none();
+    };
+    let sha = Sha256(faraday_crypto::sha256_whole(cx.compute, bytes.expose()));
+    let ask = &send.ask;
+    match send.then {
+        Then::Compare { sha: theirs, size } => {
+            if bytes.expose().len() as u64 == size && sha == theirs {
+                state.same.put(&ask.stick, &ask.name, size, !send.inbox);
+            }
+            Effects::none()
+        }
+        Then::Write { replace, vault } => {
+            if ask.ticket != state.write_ticket {
+                return Effects::none();
+            }
+            let on_taken = if vault { OnTaken::Ask } else { OnTaken::Beside };
+            go(state, &send, bytes, sha, replace, on_taken)
+        }
+        Then::Waiting { sha: kept } => {
+            // A file is written only when its name and its SHA-256 both match.
+            if sha.0 != kept || ask.ticket != state.write_ticket {
+                return Effects::none();
+            }
+            go(state, &send, bytes, sha, false, OnTaken::Beside)
+        }
+        Then::Again {
+            sent,
+            on_taken,
+        } => {
+            // The bytes must still be those the first send had.
+            if sha != sent {
+                state.log.push(Logged::Given(ask.name.clone()));
+                return Effects::none();
+            }
+            let on_taken = match on_taken {
+                Answer::Over(over) => OnTaken::Over(over),
+                Answer::Beside => OnTaken::Beside,
+            };
+            go(state, &send, bytes, sha, true, on_taken)
+        }
+    }
+}
+
+/// The write itself: whole bytes, one ask.
+fn go(
+    state: &mut State,
+    send: &Send,
+    bytes: Bytes,
+    sha: Sha256,
+    replace: bool,
+    on_taken: OnTaken,
+) -> Fx {
+    let ask = &send.ask;
+    state.sending.retain(|s| s.name != ask.name);
+    state.sending.push(Sending {
+        name: ask.name.clone(),
+        id: send.id,
+        inbox: send.inbox,
+        sha,
+        size: bytes.expose().len() as u64,
+    });
+    Effects::none().ask(
+        Write {
+            stick: ask.stick.clone(),
+            name: ask.name.clone(),
+            bytes,
+            copies: Vec::new(),
+            replace,
+            renamed: false,
+            on_taken,
+        },
+        Ask {
+            ticket: ask.ticket,
+            stick: ask.stick.clone(),
+            name: ask.name.clone(),
+        },
+        |ask, answer| Msg::Wrote {
+            ask,
+            how: match answer {
+                Ok(Written::Wrote { wrote_as }) => Wrote::As(wrote_as),
+                Ok(Written::NameTaken { on_stick, sha }) => Wrote::Taken { on_stick, sha },
+                Err(failure) => Wrote::Failed(why(&failure)),
+            },
+        },
+    )
+}
+
+/// A write's answer. One of another write, or for a file not sent, is dropped.
+pub(crate) fn wrote(state: &mut State, ask: &Ask, how: Wrote, cx: &Ctx<'_>) -> Fx {
+    if ask.ticket != state.write_ticket {
+        return Effects::none();
+    }
+    let Some(at) = state.sending.iter().position(|s| s.name == ask.name) else {
+        return Effects::none();
+    };
+    let sent = state.sending.remove(at);
+    match how {
+        Wrote::As(wrote_as) => {
+            // Written and read back: the same file in both places, under the name the stick
+            // keeps it by (a Keep both's other name is another file).
+            if wrote_as.eq_ignore_ascii_case(&ask.name) {
+                state.same.put(&ask.stick, &wrote_as, sent.size, !sent.inbox);
+            }
+            state.wrote.push(wrote_as.clone());
+            state.log.push(Logged::Wrote {
+                name: ask.name.clone(),
+                wrote_as,
+            });
+            if sent.inbox {
+                // A copy from the Inbox stays there, for the next stick.
+                state.from_inbox.retain(|n| *n != ask.name);
+                Effects::none()
+            } else {
+                state.out.retain(|n| *n != ask.name);
+                Effects::none().change(
+                    MarkWritten {
+                        file: sent.id,
+                        sha: sent.sha,
+                    },
+                    (),
+                    |(), _done| Msg::Marked,
+                )
+            }
+        }
+        Wrote::Taken { on_stick, sha } => {
+            state.names.push_back(NameTaken {
+                stick: ask.stick.clone(),
+                name: ask.name.clone(),
+                on_stick,
+                sha: Some(sha),
+                sent: Some(sent.sha),
+                beside: Text::new(),
+            });
+            refresh(state, cx);
+            state.sheet = Some(Sheet::NameTaken);
+            Effects::none()
+        }
+        Wrote::Failed(why) => {
+            state.log.push(Logged::NotWritten(ask.name.clone(), why));
+            Effects::none()
+        }
+    }
+}
+
+/// The free names of the queue worked out again: beside what each stick lists and what this write
+/// wrote.
+fn refresh(state: &mut State, cx: &Ctx<'_>) {
+    let listed = &cx.view.facts.sticks.listed;
+    let wrote = state.wrote.clone();
+    for t in &mut state.names {
+        let mut taken: Vec<Text> = listed
+            .iter()
+            .find(|s| s.id == t.stick)
+            .map(|s| s.files.iter().map(|(n, _)| n.clone()).collect())
+            .unwrap_or_default();
+        taken.extend(wrote.iter().cloned());
+        t.beside = free_name(&taken, &t.name);
+    }
+}
+
+/// The first name-taken entry answered with Save beside, or with Overwrite (held) where `over`:
+/// the write is sent again, the bytes as the first send had them (their SHA-256 is checked when
+/// they come). Overwrite is only with the SHA-256 of the file on the stick, else Beside.
+pub(crate) fn answer_name(state: &mut State, over: bool, cx: &Ctx<'_>) -> Fx {
+    if state.names.is_empty() {
+        return Effects::none();
+    }
+    if !cx.view.facts.clean {
+        // Every entry is given up as Cancel gives it up.
+        for t in std::mem::take(&mut state.names) {
+            state.log.push(Logged::Given(t.name));
+        }
+        state.sheet = Some(Sheet::WriteOut);
+        return Effects::none();
+    }
+    let Some(t) = state.names.pop_front() else {
+        return Effects::none();
+    };
+    let on_taken = match (over, t.sha) {
+        (true, Some(sha)) => Answer::Over(sha),
+        _ => Answer::Beside,
+    };
+    let mut fx = Effects::none();
+    // The bytes are found again by name; one that is gone or changed is a cancel.
+    let found = t
+        .sent
+        .and_then(|sent| file(cx, &t.name, false).or_else(|| file(cx, &t.name, true)).map(|f| (f, sent)));
+    match found {
+        Some((f, sent)) => {
+            let inbox = file(cx, &t.name, false).is_none();
+            fx = fx.and(take(Send {
+                ask: Ask {
+                    ticket: state.write_ticket,
+                    stick: t.stick.clone(),
+                    name: t.name.clone(),
+                },
+                id: f.id,
+                inbox,
+                then: Then::Again { sent, on_taken },
+            }));
+        }
+        None => state.log.push(Logged::Given(t.name.clone())),
+    }
+    next_name(state, cx);
+    fx
+}
+
+/// Cancel on the name-taken sheet: nothing is written; the file stays For the stick.
+pub(crate) fn cancel_name(state: &mut State, cx: &Ctx<'_>) {
+    match state.names.pop_front() {
+        Some(t) => state.log.push(Logged::Given(t.name)),
+        None => state.sheet = None,
+    }
+    next_name(state, cx);
+}
+
+/// The next entry of the queue is shown, or the sheet closes.
+fn next_name(state: &mut State, cx: &Ctx<'_>) {
+    if state.names.is_empty() {
+        if state.sheet == Some(Sheet::NameTaken) {
+            state.sheet = None;
+        }
+    } else {
+        refresh(state, cx);
+        state.sheet = Some(Sheet::NameTaken);
+    }
+}
+
+/// Entries for a stick no longer attached are cancelled.
+pub(crate) fn pulled(state: &mut State, listed: &[StickId]) -> Fx {
+    let gone: Vec<NameTaken> = {
+        let (gone, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut state.names)
+            .into_iter()
+            .partition(|t| !listed.contains(&t.stick));
+        state.names = kept.into();
+        gone
+    };
+    for t in gone {
+        state.log.push(Logged::Given(t.name));
+    }
+    if state.names.is_empty() && state.sheet == Some(Sheet::NameTaken) {
+        state.sheet = None;
+    }
+    Effects::none()
+}
+
+/// "Lock and write" was pressed before the lock: the files For the stick are written to the stick
+/// that came, and read back. Not clean: given up. A stick named and not in keeps the wait.
+pub(crate) fn write_waiting(state: &mut State, cx: &Ctx<'_>) -> Fx {
+    let Some(wait) = state.write_waiting.take() else {
+        return Effects::none();
+    };
+    if !cx.view.facts.clean {
+        // Given up: the Lock sheet asks first.
+        return Effects::none();
+    }
+    // The stick it named, wherever it is among those in; no other is written by itself, and none
+    // named writes nothing.
+    let Some(named) = &wait.stick else {
+        return Effects::none();
+    };
+    let Some(at) = cx
+        .view
+        .facts
+        .sticks
+        .listed
+        .iter()
+        .position(|s| identity(s) == *named)
+    else {
+        state.write_waiting = Some(wait);
+        return Effects::none();
+    };
+    state.shown = at;
+    let id = cx.view.facts.sticks.listed[at].id.clone();
+    state.write_ticket = state.write_ticket.wrapping_add(1);
+    let mut fx = Effects::none();
+    for (name, hash) in wait.names.iter().zip(&wait.hashes) {
+        // Only a file of this name that is not a secret; its bytes' hash is checked when they come.
+        let Some(f) = file(cx, name, false).filter(|f| !f.secret) else {
+            continue;
+        };
+        state.out.push(name.clone());
+        fx = fx.and(take(Send {
+            ask: Ask {
+                ticket: state.write_ticket,
+                stick: id.clone(),
+                name: name.clone(),
+            },
+            id: f.id,
+            inbox: false,
+            then: Then::Waiting { sha: *hash },
+        }));
+    }
+    fx
+}

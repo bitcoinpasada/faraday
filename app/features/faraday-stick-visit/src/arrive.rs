@@ -1,0 +1,140 @@
+//! A stick arriving and leaving (`main`'s `stick/events.rs`): the listing and the kernel's view of
+//! attached storage come as one notice; this feature tells them apart by what it saw last.
+
+use faraday_kernel::{Ctx, Effects};
+use faraday_port::storage::{StickId, StickInfo};
+use faraday_text::{Text, text};
+
+use crate::state::{Sheet, State};
+use crate::{Msg, Out};
+
+pub(crate) type Fx = Effects<Msg, Out>;
+
+/// A stick told from another: by its FAT volume serial; a folder the host lists has none, and is
+/// told by where it is.
+#[must_use]
+pub fn identity(stick: &StickInfo) -> Text {
+    match stick.serial {
+        Some(s) => text!("{s:08x}"),
+        None => text!("id:{}", stick.id.0.as_str()),
+    }
+}
+
+/// What is held that a lock would lose or wipe: a key store or open vault, or a secret on its way.
+#[must_use]
+pub(crate) fn holds_secret(cx: &Ctx<'_>) -> bool {
+    let holds = cx.view.facts.holds;
+    holds.kept || holds.typed
+}
+
+/// The listing or the kernel's view of attached storage changed.
+pub(crate) fn sticks_changed(state: &mut State, cx: &Ctx<'_>) -> Fx {
+    let facts = &cx.view.facts.sticks;
+    let ids: Vec<StickId> = facts.listed.iter().map(|s| s.id.clone()).collect();
+    let before = std::mem::replace(&mut state.seen, ids.clone());
+    let was_attached = std::mem::replace(&mut state.attached, facts.attached);
+    let had = !before.is_empty() || was_attached;
+    state.visited.retain(|v| ids.contains(v));
+    state.same.keep(&ids);
+    if state.shown >= ids.len() {
+        state.shown = 0;
+    }
+    let names: Vec<&Text> = facts
+        .listed
+        .get(state.shown)
+        .map(|s| s.files.iter().map(|(n, _)| n).collect())
+        .unwrap_or_default();
+    state.inn.retain(|n| names.contains(&n));
+    state.inn_own.retain(|n| names.contains(&n));
+    let mut fx = crate::same_ask::ask(state, cx).and(crate::write::pulled(state, &ids));
+    if ids.is_empty() {
+        state.not_now = false;
+        if !facts.attached {
+            // Nothing is in the way now: what waited on the stick carries on.
+            state.held = false;
+            return fx.and(nothing_in_the_way(state, had));
+        }
+        if !was_attached {
+            // Storage the kernel shows, not listed: held back while the camera is on, else any
+            // other than a clean process locks first.
+            if state.camera {
+                state.held = true;
+            } else if !cx.view.facts.clean {
+                fx = fx.out(Out::LockFirst);
+            }
+        }
+        return fx;
+    }
+    if ids == before {
+        return fx.and(release_held(state, cx));
+    }
+    // A stick arriving while the camera is on is held back, and arrives when the camera is off:
+    // the scanner is never replaced with its camera still on.
+    if state.camera {
+        state.held = true;
+        return fx;
+    }
+    fx.and(arrived(state, cx))
+}
+
+/// The last thing in the way is gone. `had` is whether something was in the way before.
+fn nothing_in_the_way(state: &mut State, had: bool) -> Fx {
+    if state.sheet == Some(Sheet::Pull) {
+        state.sheet = None;
+    }
+    if had {
+        Effects::none().out(Out::Pulled)
+    } else {
+        Effects::none()
+    }
+}
+
+/// A stick held back while the camera was on arrives once it is off.
+pub(crate) fn release_held(state: &mut State, cx: &Ctx<'_>) -> Fx {
+    if !state.held || state.camera {
+        return Effects::none();
+    }
+    state.held = false;
+    let facts = &cx.view.facts.sticks;
+    if facts.listed.is_empty() {
+        if facts.attached && !cx.view.facts.clean {
+            return Effects::none().out(Out::LockFirst);
+        }
+        Effects::none()
+    } else {
+        arrived(state, cx)
+    }
+}
+
+/// A stick arrived, or one held back is taken now. Only a clean process takes it; any other
+/// locks first.
+pub(crate) fn arrived(state: &mut State, cx: &Ctx<'_>) -> Fx {
+    state.log.clear();
+    // The first look at the boot stick this power-on.
+    let first_look = !state.looked;
+    state.looked = true;
+    if !cx.view.facts.clean {
+        // The Lock card is what Files draws, and nothing waiting is written.
+        state.write_waiting = None;
+        state.not_now = false;
+        return Effects::none().out(Out::LockFirst);
+    }
+    // A boot stick with nothing but the settings file has nothing to offer: its first look is its
+    // visit.
+    if first_look
+        && let Some(boot) = cx.view.facts.sticks.listed.iter().find(|s| s.boot)
+        && boot.files.iter().all(|(n, _)| is_settings(n))
+    {
+        state.visited.push(boot.id.clone());
+    }
+    Effects::none()
+        .out(Out::Show)
+        .and(crate::write::write_waiting(state, cx))
+        .and(crate::same_ask::ask(state, cx))
+}
+
+/// Faraday's own settings file, which a visit never lists as a file of the person's.
+#[must_use]
+pub fn is_settings(name: &str) -> bool {
+    name.eq_ignore_ascii_case(faraday_files::SETTINGS_FILE)
+}
