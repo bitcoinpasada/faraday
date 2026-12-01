@@ -8,17 +8,16 @@
 use faraday_app_test::TestView;
 use faraday_bip::bitcoin::consensus::deserialize;
 use faraday_bip::bitcoin::psbt::Psbt;
-use faraday_bip::bitcoin::secp256k1::{Secp256k1, SecretKey};
 use faraday_bip::bitcoin::{
     Amount, OutPoint, ScriptBuf, Sequence, Transaction, TxIn, TxOut, Txid, Witness,
     absolute::LockTime, transaction::Version,
 };
 use faraday_bip::keys::{Fingerprint, Network};
-use faraday_bip::silent::Receiver;
 use faraday_bip::silent_wallet::SilentWallet;
 use faraday_crypto::hex::decode_vec;
 use faraday_kernel::{Carried, Feature, FlowMsg, WalletId};
 use faraday_psbt::transaction::Spending;
+use faraday_testkit::VectorReceiver;
 use serde_json::Value;
 
 use crate::payment::{Checked, answer_by};
@@ -31,8 +30,12 @@ fn unhex(v: &Value) -> Vec<u8> {
     decode_vec(v.as_str().expect("hex text")).expect("hex")
 }
 
-fn secret(v: &Value) -> SecretKey {
-    SecretKey::from_slice(&unhex(v)).expect("a private key")
+fn receiver_of(given: &Value) -> VectorReceiver {
+    let keys = &given["key_material"];
+    VectorReceiver::new(
+        &unhex(&keys["scan_priv_key"]),
+        &unhex(&keys["spend_priv_key"]),
+    )
 }
 
 /// The case's transaction as a PSBT: its inputs finalized as the case gives them, each stating
@@ -49,7 +52,9 @@ fn psbt_of(given: &Value) -> Vec<u8> {
             sequence: Sequence::MAX,
             witness: Witness::default(),
         });
-        spent.push(ScriptBuf::from_bytes(unhex(&v["prevout"]["scriptPubKey"]["hex"])));
+        spent.push(ScriptBuf::from_bytes(unhex(
+            &v["prevout"]["scriptPubKey"]["hex"],
+        )));
         let sig = ScriptBuf::from_bytes(unhex(&v["scriptSig"]));
         let wit = unhex(&v["txinwitness"]);
         let wit: Witness = if wit.is_empty() {
@@ -101,7 +106,6 @@ fn psbt_of(given: &Value) -> Vec<u8> {
 /// Owner: app
 #[test]
 fn a_payment_is_checked_as_bip_352_s_vectors_say() {
-    let secp = Secp256k1::new();
     let cases: Vec<Value> = serde_json::from_str(VECTORS).expect("the vectors parse");
     let mut paid_cases = 0;
     for case in &cases {
@@ -109,11 +113,7 @@ fn a_payment_is_checked_as_bip_352_s_vectors_say() {
         for test in case["receiving"].as_array().expect("receiving") {
             let (given, expected) = (&test["given"], &test["expected"]);
             let spending = Spending::read(&psbt_of(given)).expect("a PSBT is read");
-            let receiver = Receiver::new(
-                secret(&given["key_material"]["scan_priv_key"]),
-                secret(&given["key_material"]["spend_priv_key"]).public_key(&secp),
-                Network::Mainnet,
-            );
+            let receiver = receiver_of(given);
             // The change label, then the labels the case gives.
             let mut labels = vec![0];
             labels.extend(
@@ -126,7 +126,7 @@ fn a_payment_is_checked_as_bip_352_s_vectors_say() {
             let checked = answer_by(
                 &spending,
                 Some(|tx: &Transaction, scripts: &[&[u8]], labels: &[u32]| {
-                    faraday_bip::silent::find_payments(&secp, &receiver, tx, scripts, labels)
+                    receiver.payments_in(tx, scripts, labels)
                 }),
                 &labels,
             )
@@ -177,7 +177,6 @@ fn a_payment_is_checked_as_bip_352_s_vectors_say() {
 /// Owner: app
 #[test]
 fn a_record_shows_the_address_the_vectors_publish_for_its_keys() {
-    let secp = Secp256k1::new();
     let cases: Vec<Value> = serde_json::from_str(VECTORS).expect("the vectors parse");
     let mut shown_cases = 0;
     for case in &cases {
@@ -186,21 +185,27 @@ fn a_record_shows_the_address_the_vectors_publish_for_its_keys() {
             continue;
         };
         let given = &test["given"];
-        let scan = secret(&given["key_material"]["scan_priv_key"]);
+        let receiver = receiver_of(given);
         let record = SilentWallet {
             network: Network::Mainnet,
             fingerprint: Fingerprint([0, 0, 0, 1]),
             account: 0,
-            scan: scan.public_key(&secp),
-            spend: secret(&given["key_material"]["spend_priv_key"]).public_key(&secp),
+            scan: receiver.scan_public_key(),
+            spend: receiver.spend_public_key(),
             labels: 0,
         };
         let view = TestView::device().with_silent_wallet(record);
         let cx = view.ctx();
         let mut state = <Silent as Feature>::start(&mut Carried::empty(), &cx).0;
-        let _ = Silent::update(&mut state, FlowMsg::Own(Own::Wallet(WalletId::minted(0))), &cx);
+        let _ = Silent::update(
+            &mut state,
+            FlowMsg::Own(Own::Wallet(WalletId::minted(0))),
+            &cx,
+        );
         let address = state.inner().shown().and_then(|s| s.address.clone());
-        let published = test["expected"]["addresses"][0].as_str().expect("an address");
+        let published = test["expected"]["addresses"][0]
+            .as_str()
+            .expect("an address");
         assert_eq!(address.as_deref(), Some(published), "{comment}");
         shown_cases += 1;
     }

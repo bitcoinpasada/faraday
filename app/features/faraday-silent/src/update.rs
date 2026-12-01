@@ -1,7 +1,9 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
 use faraday_bip::silent_wallet::{MAX_LABELS, SilentWallet};
-use faraday_kernel::session::{AddRefusal, AddWallet, PutOutbox, TakeFile, WaitingItem, WalletSource};
+use faraday_kernel::session::{
+    AddRefusal, AddWallet, PutOutbox, TakeFile, WaitingItem, WalletSource,
+};
 use faraday_kernel::vaults::Put;
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Notice, Public, StepFlow,
@@ -10,7 +12,6 @@ use faraday_kernel::{
 use faraday_keys::silent::Receiver;
 use faraday_keys::{Part, Reveal};
 use faraday_port::Text;
-use faraday_strings::EN;
 use faraday_port::bytes::Bytes;
 use faraday_port::values::Medium;
 use faraday_vault::Record;
@@ -18,7 +19,7 @@ use faraday_vault::records::{field, kind};
 
 use crate::check::{RecordCheck, check_record, stepped};
 use crate::payment::{Verdict, answer, is_transaction, read_with};
-use crate::state::{Gather, Shown, ShownOf, fp_text};
+use crate::state::{Gather, Shown, ShownOf, fp_text, scan_key_title};
 use crate::{Out, Own, Press, Silent, Toast};
 
 /// The flow's steps, in order.
@@ -248,10 +249,9 @@ impl Silent {
                 let Some(key) = r.scan_key(Reveal::VaultEntry(Part::ScanKey)) else {
                     return FlowFx::<Silent>::none();
                 };
-                // `main`'s title line above the key. Its words are the strings' own
-                // `silent_silent_payments_scan`, the one source the toast naming the title
-                // (`present`) reads too, so the two cannot drift.
-                let title = Text::fill(EN.silent_silent_payments_scan, &[&fp_text(fp)]);
+                // `main`'s title line above the key, formed by `present::scan_key_title`: the one
+                // place the title is worded, which the toast then names as it was written.
+                let title = scan_key_title(fp);
                 let note = Text::fill("{}\n{}", &[&*title, key.as_str()]);
                 FlowFx::<Silent>::none().change(
                     Put {
@@ -457,7 +457,9 @@ impl StepFlow for Silent {
             Own::Written(name, true) => FlowFx::<Silent>::none()
                 .note(Toast::Waits(name, cx.view.facts.medium == Medium::SdCard)),
             Own::Written(_, false) => FlowFx::<Silent>::none(),
-            Own::Put(fp, Ok(())) => FlowFx::<Silent>::none().note(Toast::InVault(fp_text(fp))),
+            Own::Put(fp, Ok(())) => {
+                FlowFx::<Silent>::none().note(Toast::InVault(scan_key_title(fp)))
+            }
             Own::Put(_, Err(_)) => FlowFx::<Silent>::none().note(Toast::NoVault),
             Own::Added(done) => {
                 self.adding = false;

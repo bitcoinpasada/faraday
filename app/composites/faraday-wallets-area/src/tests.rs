@@ -866,5 +866,9 @@ fn silent_payments_holds_no_secret_in_the_wallets_area() {
         faraday_silent::Press::Key(fingerprint),
     )));
     let _ = Wallets::update(&mut state, press, &cx);
+    // The page is reached first: with Silent switched off the press is dropped and nothing is
+    // held either way, so the claim would pass over a page that was never opened.
+    use faraday_kernel::StepFlow;
+    assert_eq!(state.silent.inner().at(), faraday_silent::Step::Address);
     assert!(!state.holds().any());
 }

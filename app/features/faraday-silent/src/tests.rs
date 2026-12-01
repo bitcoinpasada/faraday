@@ -9,7 +9,7 @@ use faraday_bip::keys::{Fingerprint, Network};
 use faraday_bip::silent_wallet::SilentWallet;
 use faraday_kernel::session::{self, FileKind};
 use faraday_kernel::shared::{AnyChange, Done};
-use faraday_kernel::{AtLock, Worded, Carried, Feature, FileId, FlowMsg, StepFlow, WalletId};
+use faraday_kernel::{AtLock, Carried, Feature, FileId, FlowMsg, StepFlow, WalletId, Worded};
 use faraday_keys::Keys;
 use faraday_port::bytes::Bytes;
 use faraday_testkit::test_seeds;
@@ -335,7 +335,9 @@ fn a_refused_add_as_a_wallet_says_why() {
             }
         })
     };
-    let differs = words(faraday_keys::Refusal::SilentDiffers(faraday_port::Text::of("0f056943")));
+    let differs = words(faraday_keys::Refusal::SilentDiffers(
+        faraday_port::Text::of("0f056943"),
+    ));
     assert!(differs.contains("0f056943") && differs.contains("does not match"));
     let moving = words(faraday_keys::Refusal::Moving);
     assert!(moving.contains("network is changing"));

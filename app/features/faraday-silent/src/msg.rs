@@ -73,7 +73,7 @@ impl core::convert::From<Press> for Own {
 #[derive(Public)]
 pub enum Toast {
     NoVault,
-    /// The scan key is in the vault: the title it went in under.
+    /// The scan key is in the vault: the title it went in under (`present::scan_key_title`).
     InVault(Text),
     Added,
     /// The session refused the wallet: its own refusal, worded where it is shown.

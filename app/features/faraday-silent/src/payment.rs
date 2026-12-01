@@ -76,8 +76,10 @@ pub(crate) fn answer(
     let labels: Vec<u32> = (0..=labels_out).collect();
     answer_by(
         spending,
-        receiver.map(|r| move |tx: &Transaction, scripts: &[&[u8]], labels: &[u32]| {
-            r.payments_in(tx, scripts, labels)
+        receiver.map(|r| {
+            move |tx: &Transaction, scripts: &[&[u8]], labels: &[u32]| {
+                r.payments_in(tx, scripts, labels)
+            }
         }),
         &labels,
     )

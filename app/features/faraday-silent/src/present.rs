@@ -30,9 +30,7 @@ fn refusal_words(s: &'static Strings, why: &faraday_keys::Refusal) -> Text {
         R::NotAllowed(t) => Text::fill(s.wallet_is_not_a_key, &[t]),
         R::StickAttached(noun) => Text::fill(s.stick_keys_keys_load, &[*noun]),
         R::SilentDiffers(fp) => Text::fill(s.wallet_silent_differs, &[fp]),
-        R::SilentOtherKey { key, record } => {
-            Text::fill(s.wallet_silent_other_key, &[key, record])
-        }
+        R::SilentOtherKey { key, record } => Text::fill(s.wallet_silent_other_key, &[key, record]),
         R::NotYourKey(fp) => Text::fill(s.wallet_not_your_key, &[fp]),
         R::NotBackedUp(fp) => Text::fill(s.wallet_not_backed_up, &[fp]),
         R::Unconfirmed => Text::of(s.wallet_confirm_unconfirmed),
@@ -71,10 +69,7 @@ impl Worded for Toast {
         let s = show.strings();
         match self {
             Toast::NoVault => Line::Fixed(s.silent_no_vault_open),
-            Toast::InVault(fp) => {
-                let title = Text::fill(s.silent_silent_payments_scan, &[fp]);
-                Line::Filled(Text::fill(s.silent_is_in_the_vault, &[&title]))
-            }
+            Toast::InVault(title) => Line::Filled(Text::fill(s.silent_is_in_the_vault, &[title])),
             Toast::Added => Line::Fixed(s.silent_added_to_your),
             Toast::NotATransaction => Line::Fixed(s.silent_not_a_transaction),
             Toast::NotAdded(why) => Line::Filled(refusal_words(s, why)),

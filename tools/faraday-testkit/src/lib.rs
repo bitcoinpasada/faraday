@@ -8,9 +8,12 @@ use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
 use faraday_text::Text;
 
+mod bip352;
 mod efi;
 mod psbts;
 mod vault;
+
+pub use bip352::VectorReceiver;
 
 /// One test seed: its name and its words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
