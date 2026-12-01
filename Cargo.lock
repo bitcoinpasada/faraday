@@ -897,13 +897,17 @@ dependencies = [
 name = "faraday-device"
 version = "0.0.0"
 dependencies = [
+ "faraday-add-key",
  "faraday-app-test",
  "faraday-checks-area",
  "faraday-devices",
  "faraday-files-area",
+ "faraday-forms",
  "faraday-guide-sheet",
  "faraday-home",
  "faraday-kernel",
+ "faraday-key-making",
+ "faraday-keygen",
  "faraday-keys-area",
  "faraday-organisms",
  "faraday-port",
@@ -1771,6 +1775,7 @@ dependencies = [
  "faraday-scan-part",
  "faraday-strings",
  "faraday-templates",
+ "faraday-text",
 ]
 
 [[package]]

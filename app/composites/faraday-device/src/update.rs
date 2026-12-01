@@ -6,7 +6,7 @@ use faraday_keys_area::Keys;
 use faraday_power::Power;
 use faraday_wallets_area::Wallets as WalletsArea;
 
-use crate::{Device, Msg, Out, Page, State};
+use crate::{Area, Ask, Device, Msg, Out, Page, State};
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
@@ -57,7 +57,49 @@ impl Feature for Device {
             }
             // The features and areas below are not built: no page of theirs is shown and no
             // sheet of theirs comes up, so no message of theirs arrives.
-            Msg::Scan(_) | Msg::Signing(_) | Msg::Checks(_) | Msg::Tools(_) | Msg::Files(_) => {
+            Msg::Scan(m) => {
+                route::<faraday_scan::Scan>(&mut state.scan, m, cx).lift(Msg::Scan, scan_out)
+            }
+            Msg::AreaAsked(who, Ask::Reveal(gate)) => {
+                state.waiting.ask_reveal(who);
+                Self::update(state, Msg::Devices(faraday_devices::Msg::Reveal(gate)), cx)
+            }
+            Msg::AreaAsked(who, Ask::Scan(scan)) => {
+                state.waiting.ask_scan(who);
+                Self::update(state, Msg::Scan(faraday_scan::Msg::Ask(scan)), cx)
+            }
+            // An area's gate is of the app's space; a vault owner's goes up to the root. An
+            // answer nobody waits for goes up as it did.
+            Msg::Cleared(gate) => {
+                let area = if gate.is_vaults() {
+                    None
+                } else {
+                    state.waiting.cleared()
+                };
+                match area {
+                    Some(Area::Keys) => {
+                        Self::update(state, Msg::Keys(faraday_keys_area::Msg::Cleared(gate)), cx)
+                    }
+                    Some(Area::Wallets) => Self::update(
+                        state,
+                        Msg::Wallets(faraday_wallets_area::Msg::Cleared(gate)),
+                        cx,
+                    ),
+                    None => Effects::none().out(Out::Top(Top::Cleared(gate))),
+                }
+            }
+            Msg::Scanned(text) => match state.waiting.scanned() {
+                Some(Area::Keys) => {
+                    Self::update(state, Msg::Keys(faraday_keys_area::Msg::Scanned(text)), cx)
+                }
+                Some(Area::Wallets) => Self::update(
+                    state,
+                    Msg::Wallets(faraday_wallets_area::Msg::Scanned(text)),
+                    cx,
+                ),
+                None => Effects::none(),
+            },
+            Msg::Signing(_) | Msg::Checks(_) | Msg::Tools(_) | Msg::Files(_) => {
                 todo!()
             }
         }
@@ -67,6 +109,9 @@ impl Feature for Device {
     /// not built and take none. The keys and wallets areas take it on to the children of theirs
     /// that are built.
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        if matches!(notice, Notice::Left) {
+            state.waiting.left();
+        }
         <Home as Feature>::notice(&mut state.home, notice, cx)
             .lift(Msg::Home, home_out)
             .and(
@@ -199,23 +244,22 @@ pub(crate) fn devices_out(out: faraday_devices::Out) -> Route<Msg, Out> {
         D::PowerOff => Route::To(Msg::Power(faraday_power::Msg::Show(
             faraday_power::Which::Power,
         ))),
-        // A gate is asked only from outside the app, by a top state's `Top::Reveal` (the vault
-        // owner's), so every answer goes up for the root to give to the one that asked.
-        D::Cleared(gate) => Route::Up(Out::Top(Top::Cleared(gate))),
+        // An answer goes to the area that asked under its gate, else up to the root, which gives
+        // it to the top state that asked (the vault owner's).
+        D::Cleared(gate) => Route::To(Msg::Cleared(gate)),
     }
 }
 
 /// What the keys area asks of the composite: its page, ending, camera and sample go up, and a
-/// press that would show a secret goes to the device check. A scan is not taken yet: the scan
-/// feature has no message that opens it.
+/// press that would show a secret goes to the device check. A scan goes to the scan feature.
 pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
     use faraday_keys_area::Out as K;
     match out {
         K::Open(page) => Route::Up(Out::Open(Page::Keys(page))),
         K::Leave(ending) => Route::Up(Out::Leave(ending)),
-        K::Scan(_) => Route::Drop,
+        K::Scan(scan) => Route::To(Msg::AreaAsked(Area::Keys, Ask::Scan(scan))),
         K::Camera(on) => Route::Up(Out::Camera(on)),
-        K::Reveal(gate) => Route::To(Msg::Devices(faraday_devices::Msg::Reveal(gate))),
+        K::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Keys, Ask::Reveal(gate))),
         K::Sample(sample) => Route::Up(Out::Sample(sample)),
     }
 }
@@ -226,8 +270,17 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
     match out {
         W::Open(page) => Route::Up(Out::Open(Page::Wallets(page))),
         W::Leave(ending) => Route::Up(Out::Leave(ending)),
-        W::Scan(_) => Route::Drop,
-        W::Reveal(gate) => Route::To(Msg::Devices(faraday_devices::Msg::Reveal(gate))),
+        W::Scan(scan) => Route::To(Msg::AreaAsked(Area::Wallets, Ask::Scan(scan))),
+        W::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Wallets, Ask::Reveal(gate))),
         W::Sample(sample) => Route::Up(Out::Sample(sample)),
+    }
+}
+
+/// What the scan feature asks of the composite: the camera goes up, and what it read goes to the
+/// area that asked.
+pub(crate) fn scan_out(out: faraday_scan::Out) -> Route<Msg, Out> {
+    match out {
+        faraday_scan::Out::Camera(on) => Route::Up(Out::Camera(on)),
+        faraday_scan::Out::Read(text) => Route::To(Msg::Scanned(text)),
     }
 }

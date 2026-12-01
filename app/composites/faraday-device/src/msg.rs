@@ -1,7 +1,8 @@
 use faraday_kernel::{Ending, FrameSheet, Message, SampleAsk, Top};
 use faraday_present::Pressed;
+use faraday_text::secret::SecretText;
 
-use crate::Page;
+use crate::{Area, Ask, Page};
 
 #[derive(Message)]
 pub enum Msg {
@@ -17,6 +18,14 @@ pub enum Msg {
     Tools(faraday_tools_area::Msg),
     Files(faraday_files_area::Msg),
     Press(Press),
+    /// An area's reveal or scan on its way up: the composite records the area, then asks.
+    AreaAsked(Area, Ask),
+    /// The device check cleared a gate: the area that asked under it is told; any other gate
+    /// goes up to the root.
+    Cleared(faraday_kernel::Gate),
+    /// The scan feature read this text: the area that asked for the scan is told.
+    #[withheld]
+    Scanned(SecretText),
 }
 
 impl Msg {

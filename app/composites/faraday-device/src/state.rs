@@ -12,7 +12,7 @@ pub struct State {
     #[lock(kept)]
     pub(crate) devices: faraday_devices::State,
     #[lock(kept)]
-    scan: faraday_scan::State,
+    pub(crate) scan: faraday_scan::State,
     #[lock(kept)]
     pub(crate) guide: faraday_guide_sheet::State,
     #[lock(kept)]
@@ -27,6 +27,9 @@ pub struct State {
     tools: faraday_tools_area::State,
     #[lock(kept)]
     files: faraday_files_area::State,
+    /// The reveal and the scan an area asked, waiting for their answers.
+    #[lock(kept)]
+    pub(crate) waiting: crate::asked::Waiting,
 }
 
 impl State {
@@ -48,6 +51,7 @@ impl State {
             checks: <faraday_checks_area::Checks as Feature>::start(carried, cx).0,
             tools: <faraday_tools_area::Tools as Feature>::start(carried, cx).0,
             files: <faraday_files_area::Files as Feature>::start(carried, cx).0,
+            waiting: crate::asked::Waiting::default(),
         };
         let effects = home_fx
             .lift(Msg::Home, crate::update::home_out)

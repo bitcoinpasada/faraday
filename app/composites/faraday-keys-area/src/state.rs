@@ -43,6 +43,18 @@ pub struct State {
 }
 
 impl State {
+    /// New key's state.
+    #[must_use]
+    pub fn keygen(&self) -> &faraday_keygen::State {
+        &self.keygen
+    }
+
+    /// Add a key's state.
+    #[must_use]
+    pub fn add_key(&self) -> &faraday_add_key::State {
+        &self.add_key
+    }
+
     /// The codex32 worksheet's state.
     #[must_use]
     pub fn codex_shares(&self) -> &faraday_codex_shares::State {

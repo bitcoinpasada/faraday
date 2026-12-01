@@ -16,15 +16,20 @@ impl Feature for Scan {
         (State::new(), Effects::none())
     }
 
-    fn update(_state: &mut State, _msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        todo!()
+    fn update(_state: &mut State, msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        match msg {
+            Msg::Ask(_) => Effects::none().out(Out::Camera(true)),
+            Msg::Read(text) => Effects::none().out(Out::Camera(false)).out(Out::Read(text)),
+            // The sheet draws no press yet.
+            Msg::Press(press) => match press {},
+        }
     }
 
     fn notice(_state: &mut State, _notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        todo!()
+        Effects::none()
     }
 
     fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
-        todo!()
+        None
     }
 }
