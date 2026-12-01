@@ -509,6 +509,10 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             id,
             session::Done::ReadFile(state.files.take(read.0).ok_or(KeyRefusal::NoSuchFile)),
         ),
+        Change::HeldIsDigest(held) => answer(
+            id,
+            session::Done::HeldIsDigest(state.files.is_digest(cx.compute, held.file, &held.digest)),
+        ),
         Change::RemoveFile(remove) => {
             let went = state.files.remove(remove.0);
             let mut fx = answer(id, session::Done::RemoveFile(Ok(())));

@@ -157,8 +157,7 @@ impl OtsCheck {
             Which::File => self
                 .file
                 .as_ref()
-                .filter(|g| !g.digest_only)
-                .and_then(|g| g.id),
+                .and_then(|g| g.keyline.or(if g.digest_only { None } else { g.id })),
             Which::Header => self.header.as_ref().and_then(|g| g.id),
         };
         let fits = |k: FileKind| match which {
@@ -170,7 +169,9 @@ impl OtsCheck {
             .session
             .inbox()
             .iter()
-            .filter(|f| !f.secret && fits(f.kind))
+            .filter(|f| {
+                (!f.secret || (which == Which::File && self.stands_for_digest(f))) && fits(f.kind)
+            })
             .map(|f| RowModel {
                 headline: Shown::made(f.name.duplicate()),
                 supporting: Shown::plain(""),

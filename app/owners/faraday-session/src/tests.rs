@@ -4713,6 +4713,86 @@ fn a_read_of_a_held_file_leaves_it_listed() {
     ));
 }
 
+/// Invariant: A held file is told apart by a SHA-256 as its text in 64 hex digits of either case with white space around them, as its whole-file hash, as neither, or as no longer held; a file held as a secret answers the same and no byte of it comes out.
+/// Regression: A text file of the proof's SHA-256 is marked secret as a key line, so the OTS check could not read it, and a key line that was itself the stamped file got no Result.
+/// Owner: app
+#[test]
+fn a_held_file_is_told_apart_by_a_sha256_without_giving_a_byte() {
+    use session::HeldDigest::{Gone, Neither, Text as Written, Whole};
+    const STAMPED: &[u8] = include_bytes!(
+        "../../../../tools/vectors/opentimestamps/examples/different-blockchains.txt"
+    );
+    let digest = faraday_crypto::sha256(STAMPED);
+    let lower = faraday_crypto::hex::encode_string(&digest);
+    let upper = lower.as_str().to_ascii_uppercase();
+    let mut one_off = lower.as_str().to_owned();
+    one_off.replace_range(
+        63..,
+        if lower.as_str().ends_with('0') {
+            "1"
+        } else {
+            "0"
+        },
+    );
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let ask = |state: &mut State, n: u32, file, digest: [u8; 32]| match only_done(give(
+        state,
+        &cx,
+        n,
+        Change::HeldIsDigest(session::HeldIsDigest { file, digest }),
+    )) {
+        session::Done::HeldIsDigest(held) => held,
+        _ => panic!("the compare was not answered"),
+    };
+    let cases: [(&str, String, session::HeldDigest); 7] = [
+        ("lower.txt", lower.as_str().to_owned(), Written),
+        ("upper.txt", upper, Written),
+        ("newline.txt", format!("{}\n", lower.as_str()), Written),
+        ("off.txt", one_off, Neither),
+        ("text.txt", "different blockchains\n".to_owned(), Neither),
+        ("longer.txt", format!("{}00", lower.as_str()), Neither),
+        (
+            "stamped.txt",
+            String::from_utf8_lossy(STAMPED).into_owned(),
+            Whole,
+        ),
+    ];
+    for (n, (name, text, want)) in cases.into_iter().enumerate() {
+        let arrived = arrive(&mut state, &cx, 1 + n as u32, name, text.as_bytes());
+        assert_eq!(
+            ask(&mut state, 50 + n as u32, arrived.file, digest),
+            want,
+            "{name}"
+        );
+    }
+    // A key line that is itself the stamped file: its own hash is the digest asked about.
+    let line = format!("{}\n", lower.as_str());
+    let own = faraday_crypto::sha256(line.as_bytes());
+    let arrived = arrive(&mut state, &cx, 20, "own.txt", line.as_bytes());
+    assert_eq!(ask(&mut state, 60, arrived.file, own), Whole);
+    let lower_file = state
+        .inbox()
+        .iter()
+        .find(|f| f.name.as_str() == "lower.txt")
+        .map(|f| (f.id, f.secret, f.kind));
+    let Some((id, secret, kind)) = lower_file else {
+        panic!("the file is not held");
+    };
+    assert!(
+        secret && kind == FileKind::KeyLine,
+        "held as a key line, a secret"
+    );
+    let _ = give(
+        &mut state,
+        &cx,
+        80,
+        Change::RemoveFile(session::RemoveFile(id)),
+    );
+    assert_eq!(ask(&mut state, 81, id, digest), Gone);
+}
+
 mod kef {
     use super::*;
     use faraday_app_test::{work, work_stopped};
