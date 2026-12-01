@@ -4811,7 +4811,7 @@ fn held_is(file: faraday_kernel::FileId, kind: session::HeldHash, digest: &str) 
     })
 }
 
-/// Invariant: A held key line file of 128 hex digits is the file a SHA-1 or RIPEMD-160 proof stands for when its whole hash under that kind is the proof's digest, and no byte of it comes out; a digest of the wrong length, the text read as hex under a hash other than SHA-256, and a different kind are neither.
+/// Invariant: A held key line file of 128 hex digits is the file a SHA-1 or RIPEMD-160 proof stands for when its whole hash under that kind is the proof's digest, and no byte of it comes out; under a different kind it is neither.
 /// Regression: The compare took a SHA-256 only, so a key line under a SHA-1 or RIPEMD-160 proof (`main`'s seed.hex under seed.hex.ots, Committed) was not offered.
 /// Owner: app
 #[test]
