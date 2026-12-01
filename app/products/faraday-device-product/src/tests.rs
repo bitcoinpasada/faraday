@@ -1143,13 +1143,57 @@ fn a_digit_typed_on_new_keys_dice_step_changes_what_is_drawn() {
         |k| matches!(k, KeysPress::KeyGen(FlowPress::Own(P::Making(M::Way(w)))) if *w == dice),
     ));
     run.rest();
-    // Next has no drawn control on this card yet; Enter is Next, as typed.
-    run.input(Input::Key(faraday_port::event::Key::Enter));
-    run.rest();
+    // Choosing the way moved on to the entries.
     let before = run.last.clone();
     run.rest();
     assert_eq!(run.last, before, "the page is still at rest");
     run.input(Input::Key(faraday_port::event::Key::Char('3')));
     run.rest();
     assert_ne!(run.last, before);
+}
+
+/// Invariant: A person with a touch screen alone reaches New key's Entries step by choosing a way, enters flips by their pads, makes the words with the card's own Next and reaches Lock in.
+/// Regression: No card drew a Next control and a way chosen did not move on, so the Entries step and everything after it was reached only by typing Enter.
+/// Owner: app
+#[test]
+fn new_key_is_walked_to_lock_in_by_presses_alone() {
+    use faraday_key_making::{Press as M, Way};
+    use faraday_keygen::Press as P;
+    use faraday_present::FlowPress;
+    let mut run = with_the_key_loaded();
+    open_keys_page(&mut run, faraday_kernel::Tool::NewKey);
+    run.touch_where(keys_press(|k| {
+        matches!(k, KeysPress::KeyGen(FlowPress::Own(P::Start(0))))
+    }));
+    run.rest();
+    run.touch_where(keys_press(|k| {
+        matches!(
+            k,
+            KeysPress::KeyGen(FlowPress::Own(P::Making(M::Words(12))))
+        )
+    }));
+    run.rest();
+    let coins = Way::Coins.index();
+    run.touch_where(keys_press(
+        |k| matches!(k, KeysPress::KeyGen(FlowPress::Own(P::Making(M::Way(w)))) if *w == coins),
+    ));
+    run.rest();
+    let on_card = |p: FlowPress<faraday_keygen::Step, P>| {
+        Press::App(AppPress::Device(faraday_device::Press::Keys(
+            KeysPress::KeyGen(p),
+        )))
+    };
+    let tails = on_card(FlowPress::Own(P::Making(M::Flip(false))));
+    run.scroll_to(&tails);
+    for _ in 0..128 {
+        run.touch(&tails);
+    }
+    run.rest();
+    let next = on_card(FlowPress::Forward);
+    run.scroll_to(&next);
+    run.touch(&next);
+    run.rest();
+    let lock = on_card(FlowPress::Own(P::Lock));
+    run.scroll_to(&lock);
+    run.touch(&lock);
 }

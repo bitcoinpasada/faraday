@@ -49,7 +49,6 @@ fn entered(asks_passphrase: bool) -> KeyGen {
     let _ = making(&mut kg, Making::Words(12));
     let _ = making(&mut kg, Making::Way(Way::Coins.index()));
     let v = view();
-    let _ = StepFlow::forward(&mut kg, &v.ctx());
     assert_eq!(kg.at, Step::Enter);
     for _ in 0..128 {
         let _ = making(&mut kg, Making::Flip(false));
@@ -474,8 +473,6 @@ fn at_the_dice(way: Way) -> KeyGen {
     let _ = press(&mut kg, Press::Start(place(Start::Make(Form::Words))));
     let _ = making(&mut kg, Making::Words(12));
     let _ = making(&mut kg, Making::Way(way.index()));
-    let v = view();
-    let _ = StepFlow::forward(&mut kg, &v.ctx());
     assert_eq!(kg.at, Step::Enter);
     kg
 }
@@ -603,4 +600,139 @@ fn enter_changes_nothing_where_the_step_must_refuse_to_go_on() {
     let msg = done(change, Answer::Session(Done::AddKey(Ok(KeyId::minted(1)))));
     let _ = StepFlow::own(&mut kg, flows_own(msg), &v.ctx());
     assert_eq!(kg.at, Step::Words);
+}
+
+/// Types `keys` into `typed` and sends `taps` to `tapped`, which are what each key is taken as,
+/// then asks for the entries' state of both.
+fn same_entries(way: Way, keys: &[Key], taps: &[Making]) {
+    let v = view();
+    let mut typed = at_the_dice(way);
+    let mut tapped = at_the_dice(way);
+    for key in keys {
+        let _ = StepFlow::own(&mut typed, Own::Key(*key), &v.ctx());
+    }
+    for tap in taps {
+        let _ = making(&mut tapped, tap.clone());
+    }
+    assert_eq!(typed.making.progress(), tapped.making.progress());
+    assert_eq!(typed.making.note(), tapped.making.note());
+    assert_eq!(typed.making.rank(), tapped.making.rank());
+    assert!(typed.making.progress().0 > 0, "entries were taken");
+}
+
+/// Invariant: A flip, a card or a hex digit typed on the Entries step leaves the flow as the same entry tapped does, by the keys `main`'s typing box took (H, T, 1 and 0 for coins and for dice read as flips, a rank then a suit letter for cards, a hex digit), a refused card refused as tapped, and a key the source does not take changes nothing.
+/// Regression: A typed coin, card or hex entry reached nothing, or a path of its own that took a key the tapped pad refuses.
+/// Owner: app
+#[test]
+fn typed_coins_cards_and_hex_leave_the_flow_as_tapped_ones_do() {
+    use Key::Char as C;
+    same_entries(
+        Way::Coins,
+        &[
+            C('h'),
+            C('0'),
+            C('T'),
+            C('1'),
+            C('H'),
+            C('t'),
+            C('x'),
+            C('4'),
+        ],
+        &[
+            Making::Flip(true),
+            Making::Flip(false),
+            Making::Flip(false),
+            Making::Flip(true),
+            Making::Flip(true),
+            Making::Flip(false),
+        ],
+    );
+    same_entries(
+        Way::DiceFlips,
+        &[C('4'), C('h'), C('t'), C('1'), C('7'), C('x')],
+        &[
+            Making::DieFlip(4),
+            Making::Flip(true),
+            Making::Flip(false),
+            Making::DieFlip(1),
+            Making::DieFlip(7),
+        ],
+    );
+    same_entries(
+        Way::Hex,
+        &[C('a'), C('F'), C('3'), C('g'), C('z')],
+        &[Making::Hex('a'), Making::Hex('F'), Making::Hex('3')],
+    );
+    // A rank waits for its suit, a repeated card is refused with the note a tapped one gets, and
+    // a letter that is neither a rank nor a suit is not the entries'.
+    same_entries(
+        Way::Cards,
+        &[
+            C('a'),
+            C('s'),
+            C('k'),
+            C('h'),
+            C('t'),
+            C('x'),
+            C('a'),
+            C('S'),
+        ],
+        &[
+            Making::Rank(0),
+            Making::Suit(0),
+            Making::Rank(12),
+            Making::Suit(1),
+            Making::Rank(9),
+            Making::Rank(0),
+            Making::Suit(0),
+        ],
+    );
+}
+
+/// Invariant: A key made from coins typed is the key the same coins tapped make.
+/// Regression: Typed flips fill the entries differently from tapped ones, so the words they make differ.
+/// Owner: app
+#[test]
+fn typed_coins_make_the_words_tapped_coins_make() {
+    let v = view();
+    let mut typed = at_the_dice(Way::Coins);
+    let mut tapped = at_the_dice(Way::Coins);
+    for n in 0..128 {
+        let heads = n % 3 == 0;
+        let key = Key::Char(if n % 2 == 0 {
+            if heads { 'h' } else { 't' }
+        } else if heads {
+            '1'
+        } else {
+            '0'
+        });
+        let _ = StepFlow::own(&mut typed, Own::Key(key), &v.ctx());
+        let _ = making(&mut tapped, Making::Flip(heads));
+    }
+    assert!(StepFlow::forward(&mut typed, &v.ctx()).is_ok());
+    assert!(StepFlow::forward(&mut tapped, &v.ctx()).is_ok());
+    assert_eq!((typed.at, tapped.at), (Step::Key, Step::Key));
+    for i in 0..12 {
+        assert!(typed.making.word(i).is_some());
+        assert_eq!(typed.making.word(i), tapped.making.word(i));
+    }
+}
+
+/// Invariant: Choosing an option on Source moves on to Entries by itself, the one already chosen too, and a place that is no option moves nothing.
+/// Regression: A way pressed on Source stays on Source, so on a touch screen the Entries step is reached only by Enter.
+/// Owner: app
+#[test]
+fn choosing_a_way_on_source_moves_on_to_the_entries() {
+    let mut kg = KeyGen::new(false);
+    let _ = press(&mut kg, Press::Start(place(Start::Make(Form::Words))));
+    let _ = making(&mut kg, Making::Words(12));
+    assert_eq!(kg.at, Step::Source);
+    let _ = making(&mut kg, Making::Way(200));
+    assert_eq!(kg.at, Step::Source);
+    let _ = making(&mut kg, Making::Way(Way::Hex.index()));
+    assert_eq!((kg.at, kg.making().way()), (Step::Enter, Way::Hex));
+    assert!(StepFlow::answer(&kg, Step::Source).is_some());
+    assert!(StepFlow::open(&mut kg, Step::Source));
+    let _ = making(&mut kg, Making::Way(Way::Hex.index()));
+    assert_eq!(kg.at, Step::Enter);
 }
