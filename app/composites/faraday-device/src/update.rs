@@ -24,6 +24,8 @@ pub enum Refusal {
     Wallets(faraday_wallets_area::Refusal),
     /// A child of the signing area's.
     Signing(faraday_signing_area::Refusal),
+    /// The files area's or a child of it.
+    Files(faraday_files_area::Refusal),
     /// A child of the tools area's.
     Tools(faraday_tools_area::Refusal),
     /// A child of the checks area's.
@@ -239,7 +241,7 @@ impl Feature for Device {
             Msg::Wallets(m) => WalletsArea::refuses(&state.wallets, m, view).map(Refusal::Wallets),
             Msg::Signing(m) => Signing::refuses(&state.signing, m, view).map(Refusal::Signing),
             Msg::Files(m) if built::FILES => {
-                Files::refuses(&state.files, m, view).map(|r| match r {})
+                Files::refuses(&state.files, m, view).map(Refusal::Files)
             }
             Msg::Tools(m) => Tools::refuses(&state.tools, m, view).map(Refusal::Tools),
             Msg::Checks(m) if built::CHECKS => {
@@ -500,6 +502,9 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
     match out {
         F::Scan(scan) => Route::To(Msg::AreaAsked(Area::Files, Ask::Scan(scan))),
         F::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Files, Ask::Reveal(gate))),
+        // A file's offer opens another feature's page for that file; no feature here takes a file
+        // yet, so it is dropped (09 §4, faraday-files-area's Open line).
+        F::Open(_) => Route::Drop,
     }
 }
 
