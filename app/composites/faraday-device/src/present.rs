@@ -42,8 +42,9 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
         Page::Checks(page) => {
             Body::Checks(faraday_checks_area::body(&state.checks, page, view, show))
         }
-        // The other areas' pages are not built.
-        Page::Tools(_) | Page::Files(_) => todo!(),
+        Page::Tools(page) => Body::Tools(faraday_tools_area::body(&state.tools, page, view, show)),
+        // The Files page is not built.
+        Page::Files(_) => todo!(),
     }
 }
 
@@ -72,7 +73,14 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
     let checks = faraday_checks_area::over(&state.checks, view, show)
         .into_iter()
         .map(|(anchor, over)| (anchor, Over::Checks(over)));
-    keys.chain(wallets).chain(signing).chain(checks).collect()
+    let tools = faraday_tools_area::over(&state.tools, view, show)
+        .into_iter()
+        .map(|(anchor, over)| (anchor, Over::Tools(over)));
+    keys.chain(wallets)
+        .chain(signing)
+        .chain(checks)
+        .chain(tools)
+        .collect()
 }
 
 /// The page's anchor: the motion store's scope and the page turn's.
@@ -84,8 +92,25 @@ pub fn anchor(page: Page) -> Anchor {
         Page::Wallets(page) => faraday_wallets_area::anchor(page),
         Page::Signing(page) => signing_anchor(page),
         Page::Checks(page) => checks_anchor(page),
-        // The other areas' pages are not built.
-        Page::Tools(_) | Page::Files(_) => todo!(),
+        Page::Tools(page) => tools_anchor(page),
+        // The Files page is not built.
+        Page::Files(_) => todo!(),
+    }
+}
+
+/// The tools area names no anchor of its own yet, as the signing area's.
+fn tools_anchor(page: faraday_tools_area::Page) -> Anchor {
+    use faraday_tools_area::Page as P;
+    let n = match page {
+        P::Catalog => 0,
+        P::Tools => 1,
+        P::Lightning => 2,
+        P::Invoice => 3,
+        P::OtsCheck => 4,
+    };
+    Anchor {
+        scope: "device.Tools",
+        n,
     }
 }
 

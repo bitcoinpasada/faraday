@@ -333,6 +333,35 @@ fn the_signing_areas_page_and_ending_go_up() {
     ));
 }
 
+/// Invariant: What the tools area asks of the composite is lifted as the keys area's is: its page opens as the device's own page, its ending and sample go up, and a scan it asks is recorded for the tools area before it goes to the scan feature.
+/// Regression: The tools area's `Out` arms were left out, so a Tools page that opened a tool, asked for a sample or for a scan did nothing, or its scan's answer went to another area.
+/// Owner: app
+#[test]
+fn the_tools_areas_page_sample_and_scan_go_up() {
+    use crate::update::tools_out;
+    use faraday_kernel::{Ending, Route, SampleAsk, ScanFor};
+    use faraday_tools_area::{Out as T, Page as P};
+    assert!(matches!(
+        tools_out(T::Open(P::Lightning)),
+        Route::Up(Out::Open(crate::Page::Tools(P::Lightning)))
+    ));
+    assert!(matches!(
+        tools_out(T::Leave(Ending::Left)),
+        Route::Up(Out::Leave(Ending::Left))
+    ));
+    assert!(matches!(
+        tools_out(T::Sample(SampleAsk::Spend)),
+        Route::Up(Out::Sample(SampleAsk::Spend))
+    ));
+    assert!(matches!(
+        tools_out(T::Scan(ScanFor::Psbt)),
+        Route::To(Msg::AreaAsked(
+            crate::Area::Tools,
+            crate::Ask::Scan(ScanFor::Psbt)
+        ))
+    ));
+}
+
 /// Invariant: What the checks area asks of the composite is lifted as the keys area's is: its page opens as the device's own page, and a scan it asks is recorded for the checks area before it goes to the scan feature.
 /// Regression: The checks area's `Out` arms were left out, so a Check page that opened another page or asked for a scan did nothing, or its scan's answer went to another area.
 /// Owner: app

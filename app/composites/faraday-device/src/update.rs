@@ -6,6 +6,7 @@ use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, Route, Top,
 use faraday_keys_area::Keys;
 use faraday_power::Power;
 use faraday_signing_area::Signing;
+use faraday_tools_area::Tools;
 use faraday_wallets_area::Wallets as WalletsArea;
 
 use crate::state::built;
@@ -115,6 +116,8 @@ impl Feature for Device {
                     Some(Area::Signing) => Effects::none(),
                     // Nor does the checks area: its `Out` has no reveal.
                     Some(Area::Checks) => Effects::none(),
+                    // Nor does the tools area.
+                    Some(Area::Tools) => Effects::none(),
                     None => Effects::none().out(Out::Top(Top::Cleared(gate))),
                 }
             }
@@ -133,7 +136,7 @@ impl Feature for Device {
                     cx,
                 ),
                 // The checks area takes no answer to its scan yet: it has no message for one.
-                Some(Area::Checks) => Effects::none(),
+                Some(Area::Checks | Area::Tools) => Effects::none(),
                 None => Effects::none(),
             },
             Msg::Signing(m) => {
@@ -142,7 +145,10 @@ impl Feature for Device {
             Msg::Checks(m) => when(built::CHECKS, || {
                 route::<Checks>(&mut state.checks, m, cx).lift(Msg::Checks, checks_out)
             }),
-            Msg::Tools(_) | Msg::Files(_) => todo!(),
+            Msg::Tools(m) => when(built::TOOLS, || {
+                route::<Tools>(&mut state.tools, m, cx).lift(Msg::Tools, tools_out)
+            }),
+            Msg::Files(_) => todo!(),
         }
     }
 
@@ -180,6 +186,9 @@ impl Feature for Device {
                 <Checks as Feature>::notice(&mut state.checks, notice, cx)
                     .lift(Msg::Checks, checks_out)
             }))
+            .and(when(built::TOOLS, || {
+                <Tools as Feature>::notice(&mut state.tools, notice, cx).lift(Msg::Tools, tools_out)
+            }))
     }
 
     /// Each child that is built puts what it carries, in the order the composite holds them
@@ -192,6 +201,7 @@ impl Feature for Device {
         <WalletsArea as Feature>::carry(&mut state.wallets, into);
         <Signing as Feature>::carry(&mut state.signing, into);
         <Checks as Feature>::carry(&mut state.checks, into);
+        <Tools as Feature>::carry(&mut state.tools, into);
     }
 
     fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
@@ -203,6 +213,9 @@ impl Feature for Device {
             Msg::Keys(m) => Keys::refuses(&state.keys, m, view).map(Refusal::Keys),
             Msg::Wallets(m) => WalletsArea::refuses(&state.wallets, m, view).map(Refusal::Wallets),
             Msg::Signing(m) => Signing::refuses(&state.signing, m, view).map(Refusal::Signing),
+            Msg::Tools(m) if built::TOOLS => {
+                Tools::refuses(&state.tools, m, view).map(|r| match r {})
+            }
             Msg::Checks(m) if built::CHECKS => {
                 Checks::refuses(&state.checks, m, view).map(|r| match r {})
             }
@@ -228,7 +241,7 @@ fn dropped_ask(state: &mut State) -> Effects<Msg, Out> {
             Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::Dropped))
         }
         // The signing area asks for no reveal, so it has none to drop.
-        Some(Area::Signing | Area::Checks) | None => Effects::none(),
+        Some(Area::Signing | Area::Checks | Area::Tools) | None => Effects::none(),
     }
 }
 
@@ -371,6 +384,19 @@ pub(crate) fn checks_out(out: faraday_checks_area::Out) -> Route<Msg, Out> {
         C::Open(page) => Route::Up(Out::Open(Page::Checks(page))),
         C::Scan(scan) => Route::To(Msg::AreaAsked(Area::Checks, Ask::Scan(scan))),
         C::Go(tool) => match tool {},
+    }
+}
+
+/// What the tools area asks of the composite: its page, ending and sample go up, and a scan goes
+/// to the scan feature. A tool has no value yet (the kernel's `Tool` is empty).
+pub(crate) fn tools_out(out: faraday_tools_area::Out) -> Route<Msg, Out> {
+    use faraday_tools_area::Out as T;
+    match out {
+        T::Open(page) => Route::Up(Out::Open(Page::Tools(page))),
+        T::Leave(ending) => Route::Up(Out::Leave(ending)),
+        T::Scan(scan) => Route::To(Msg::AreaAsked(Area::Tools, Ask::Scan(scan))),
+        T::Sample(sample) => Route::Up(Out::Sample(sample)),
+        T::Go(tool) => match tool {},
     }
 }
 
