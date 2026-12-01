@@ -1157,6 +1157,7 @@ key and the inspection, under `ctx.compute`; `main` reused Spend's inspection wh
 | `BackupFirst(fps)` | a key the inspection names (`participating_keys`) is held for its backup: every such key, in that order | `sign_here_backup_first` |
 | `NoRandomness` | an input of the PSBT has a MuSig2 field (`main`'s `spend_opens_round`) and the session is not seeded (`Read::seeded`) | `no_randomness` |
 | `NoSigningKey` | no key the inspection names is held by the session | `wallet_no_signing_key` |
+| `OtherAmounts` | the same transaction was signed before and now states other amounts, with no override. **Open:** not built; its owner is the vault owner's signed-amount memory (the amounts signed, kept under the `seal_amounts` setting), a later change; until it is built nothing refuses this | `sign_here_this_transaction` (`amounts_refused`) |
 
 The signing keys are the inspection's `participating_keys` that the session holds, as in `main`.
 `wallet` names the spend's wallet; the signing does not read it, and a wallet no longer in the
