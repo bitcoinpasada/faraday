@@ -34,10 +34,20 @@ pub enum Msg {
     /// A vault the list made, in the Outbox and locked (F301).
     #[withheld]
     Made(Box<faraday_vault_list::Made>),
-    /// A vault the boot import brought is unlocked with the passphrase typed on the import's page:
-    /// Unlock's page is picked for that file and its try started. The field is moved in whole.
+    /// The Files area's import asks to unlock a vault it brought (`Top::UnlockAsked`): the file the
+    /// Inbox holds, the name it keeps it under and the passphrase typed on the import's page.
+    /// Unlock's own job opens it, and the answer goes back by the ticket.
     #[withheld]
-    Import(Box<faraday_vault_unlock::Import>),
+    UnlockAsked(
+        faraday_kernel::Ticket,
+        FileId,
+        Text,
+        faraday_kernel::feature::UnlockText,
+    ),
+    /// Unlock ended an unlock the import asked for with the vault still locked: the import is told
+    /// if this is the file it asked for.
+    #[withheld]
+    ImportNotOpened(FileId, faraday_kernel::feature::UnlockAnswer),
     /// A vault file of the list is opened.
     OpenFile(FileId, Text),
     /// A vault Unlock opened, to be kept.

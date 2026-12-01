@@ -1928,6 +1928,22 @@ fn vault_bytes() -> Vec<u8> {
     bytes
 }
 
+/// The passphrase typed again on the import's page and Unlock pressed: the ticket of the ask that goes up.
+fn unlock_asked(state: &mut State, view: &TestView) -> faraday_kernel::Ticket {
+    for c in "pass".chars() {
+        let key = Msg::BootImport(faraday_boot_import::Msg::Key(Key::Char(c)));
+        let _ = send(state, view, key);
+    }
+    let fx = pumped(state, view, boot_press(faraday_boot_import::Press::Submit));
+    fx.outs
+        .iter()
+        .find_map(|o| match o {
+            Out::Unlock(ticket, ..) => Some(*ticket),
+            _ => None,
+        })
+        .expect("the vault is asked to be unlocked")
+}
+
 /// Invariant: A vault Import brought and the Inbox kept under another name is unlocked as the file the Inbox holds, with the passphrase typed on the import's page, and the vault area's answer for that file ends the import's offer of the vault under the name Import read it as.
 /// Regression: The import's Unlock was dropped, or named the stick's file, so a renamed vault unlocked the older file of its name, or the answer named the kept name and the import waited for the vault for ever.
 /// Owner: app
@@ -1969,22 +1985,69 @@ fn a_renamed_vault_the_import_brought_unlocks_as_the_file_the_inbox_kept() {
         .outs
         .iter()
         .filter_map(|o| match o {
-            Out::Unlock(file, unlock) => Some((*file, unlock)),
+            Out::Unlock(ticket, file, unlock) => Some((*ticket, *file, unlock)),
             _ => None,
         })
         .collect();
-    let [(file, unlock)] = unlocks.as_slice() else {
+    let [(ticket, file, unlock)] = unlocks.as_slice() else {
         panic!("the vault area is asked once to unlock");
     };
     assert_ne!(*file, old, "the older a.kdbx is not the file unlocked");
     assert_eq!(*file, new);
     assert_eq!(unlock.vault, "a-2.kdbx");
-    assert_eq!(unlock.passphrase.bytes(), 4);
+    assert_eq!(unlock.passphrase.as_str(), "pass");
     assert!(
         state.boot_import.open(),
         "no answer yet: the vault is still offered"
     );
-    let _ = pumped(&mut state, &pulled, Msg::Unlocked(new));
+    // The answer of another ticket is dropped; a wrong passphrase leaves the vault offered; a
+    // second answer of the same ticket is dropped.
+    let mut other = faraday_kernel::Waiting::default();
+    let _ = other.begin();
+    let _ = other.begin();
+    let stale = other.begin();
+    assert_ne!(stale, *ticket);
+    let _ = pumped(
+        &mut state,
+        &pulled,
+        Msg::UnlockAnswered(stale, faraday_kernel::feature::UnlockAnswer::Opened),
+    );
+    assert!(
+        state.boot_import.open(),
+        "an answer of another ticket is dropped"
+    );
+    let _ = pumped(
+        &mut state,
+        &pulled,
+        Msg::UnlockAnswered(*ticket, faraday_kernel::feature::UnlockAnswer::Wrong),
+    );
+    assert!(
+        state.boot_import.open(),
+        "a wrong passphrase leaves the vault offered"
+    );
+    let _ = pumped(
+        &mut state,
+        &pulled,
+        Msg::UnlockAnswered(*ticket, faraday_kernel::feature::UnlockAnswer::Opened),
+    );
+    assert!(state.boot_import.open(), "the ask was answered once");
+    // Asked again, and answered: the vault is open.
+    let again = unlock_asked(&mut state, &pulled);
+    assert_ne!(again, *ticket, "a second ask has a ticket of its own");
+    let _ = pumped(
+        &mut state,
+        &pulled,
+        Msg::UnlockAnswered(*ticket, faraday_kernel::feature::UnlockAnswer::Opened),
+    );
+    assert!(
+        state.boot_import.open(),
+        "the first ask's answer is dropped after a second ask"
+    );
+    let _ = pumped(
+        &mut state,
+        &pulled,
+        Msg::UnlockAnswered(again, faraday_kernel::feature::UnlockAnswer::Opened),
+    );
     assert!(
         !state.boot_import.open(),
         "the import's offer of the vault ended"

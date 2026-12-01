@@ -612,6 +612,28 @@ fn what_the_camera_reads_for_the_vault_owner_goes_up_with_its_ticket() {
     assert!(settle(&mut state, read("00 04 ff"), &cx).is_empty());
 }
 
+/// Invariant: The vault owner's answer to the unlock the import asked for goes down to the Files area with its ticket and answer, which is the area that asked.
+/// Regression: The device composite dropped the answer, so the import waited for ever on a vault the owner had opened or refused.
+/// Owner: app
+#[test]
+fn the_vault_owners_unlock_answer_goes_down_to_the_files_area() {
+    use faraday_kernel::Waiting;
+    use faraday_kernel::feature::UnlockAnswer;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Device::start(&mut Carried::empty(), &cx).0;
+    let ticket = Waiting::default().begin();
+    let fx = seen(Device::update(
+        &mut state,
+        Msg::UnlockAnswered(ticket, UnlockAnswer::Wrong),
+        &cx,
+    ));
+    assert!(matches!(
+        fx.thens.as_slice(),
+        [Msg::Files(faraday_files_area::Msg::UnlockAnswered(t, UnlockAnswer::Wrong))] if *t == ticket
+    ));
+}
+
 /// Invariant: The stick visit's outs the files area passes up reach the device as `main` did, by what a person sees: a stick that came in shows the Files page, one that came in over something a lock loses raises Power's Lock sheet, and the visit's Lock begins the lock, or asks first with the sheet where the process holds something a lock loses.
 /// Regression: The files area's visit outs had no arm in the device, so a stick plugged in opened nothing, an unclean process was never offered Lock and the Lock button did nothing.
 /// Owner: app

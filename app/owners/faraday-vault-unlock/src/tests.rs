@@ -656,12 +656,7 @@ fn a_lock_that_stops_ends_an_unlock_press_at_any_step() {
 /// A vault the boot import brought, with the passphrase `text` typed on its page, as Files hands
 /// it over.
 fn brought_in(text: &str, view: &TestView) -> Msg {
-    let mut field = pass::State::new(pass::Kind::Vault);
-    let _ = pass::update(
-        &mut field,
-        pass::Msg::Fill(SecretText::of(text)),
-        &view.ctx(),
-    );
+    let _ = view;
     Msg::Import(Box::new(crate::Import {
         open: Open {
             file: FileId::minted(1),
@@ -669,7 +664,7 @@ fn brought_in(text: &str, view: &TestView) -> Msg {
             made: false,
             parts: None,
         },
-        passphrase: field,
+        passphrase: SecretText::of(text),
     }))
 }
 
@@ -728,10 +723,9 @@ fn a_wrong_passphrase_of_the_import_leaves_the_vault_locked_and_tells_the_import
             Msg::Opened(1, Box::new(stretched)),
             &cx,
         ));
-        let failed = fx
-            .outs
-            .iter()
-            .any(|o| matches!(o, crate::Out::NotOpened(f) if *f == FileId::minted(1)));
+        let failed = fx.outs.iter().any(|o| {
+            matches!(o, crate::Out::NotOpened(f, faraday_kernel::feature::UnlockAnswer::Wrong) if *f == FileId::minted(1))
+        });
         let opened = fx.outs.iter().any(|o| matches!(o, crate::Out::Opened(_)));
         assert_eq!(opened, works);
         assert_eq!(failed, !works);
@@ -762,7 +756,11 @@ fn an_import_unlock_during_another_unlock_is_refused_and_wipes_its_passphrase() 
         brought_in("theirs", &view),
         &cx,
     ));
-    assert!(fx.asks.is_empty() && fx.changes.is_empty() && fx.outs.is_empty());
+    assert!(fx.asks.is_empty() && fx.changes.is_empty());
+    assert!(
+        matches!(fx.outs.as_slice(), [crate::Out::NotOpened(f, faraday_kernel::feature::UnlockAnswer::Refused(_))] if *f == FileId::minted(1)),
+        "the import is told it was refused"
+    );
     assert_eq!(state.pass.secret().as_str(), "mine");
     assert!(!state.imported);
 }

@@ -78,6 +78,13 @@ pub trait Root: Sized + 'static {
     /// What the scan the vault owner asked for read (`Top::ScanRead`): the message that gives it
     /// to the vault owner, by the ticket. Default `None`: the text is dropped, and wiped.
     fn scan_read(&self, ticket: Ticket, text: feature::ScanText) -> Option<Addr<Self>> { None }
+    /// The Files area's import asks the vault owner to unlock a vault (`Top::UnlockAsked`): the
+    /// message that gives it the ask. Default `None`: the passphrase is dropped, and wiped.
+    fn unlock_asked(&self, ticket: Ticket, file: FileId, name: feature::UnlockName,
+                    passphrase: feature::UnlockText) -> Option<Addr<Self>> { None }
+    /// How the vault owner's unlock ended (`Top::UnlockAnswered`): the message that gives it to
+    /// the Files area by the ticket. Default `None`: the answer is dropped.
+    fn unlock_answered(&self, ticket: Ticket, answer: feature::UnlockAnswer) -> Option<Addr<Self>> { None }
     /// The window's close button, as a message (desktop roots).
     fn close_asked(&self) -> Option<Addr<Self>>;
     /// Present then draw (04 §1, V5): the app's frame and the page its navigation shows,
@@ -194,6 +201,15 @@ pub enum Top {
     /// owner, which takes it only for the ask it has out. Withheld: the text is a secret.
     #[withheld]
     ScanRead(Ticket, ScanText),
+    /// The Files area's import asks the vault owner to unlock a vault it brought in: the Inbox
+    /// file, the name it keeps it under and the passphrase. `Root::unlock_asked`'s message to the
+    /// vault owner, which answers with `UnlockAnswered` and the same ticket. Withheld: the
+    /// passphrase is a secret.
+    #[withheld]
+    UnlockAsked(Ticket, FileId, UnlockName, UnlockText),
+    /// How that unlock ended (opened, wrong passphrase, or another refusal in words): the Files
+    /// area takes it through `Root::unlock_answered`'s message, only for the ticket it has out.
+    UnlockAnswered(Ticket, UnlockAnswer),
     /// The Starter only: build the lock scope, after `PrepareDemoSticks` answers `Ok` (§7.9).
     Open,
 }

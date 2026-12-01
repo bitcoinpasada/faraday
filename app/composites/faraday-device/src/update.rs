@@ -218,6 +218,9 @@ impl Feature for Device {
                 <faraday_secrets::State as AtLock>::at_lock(&mut state.secrets);
                 Effects::none()
             }
+            Msg::UnlockAnswered(ticket, answer) => Effects::none().then(Msg::Files(
+                faraday_files_area::Msg::UnlockAnswered(ticket, answer),
+            )),
         }
     }
 
@@ -618,10 +621,14 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
         // `main` took the person back to the page saved on the visit or unlocked a vault sealed
         // for it; no page or vault is kept here, so nothing waits for the pull.
         F::Pulled => Route::Drop,
-        // The vault owner is a top state of the app, not a child of this composite, and `Out` has
-        // no way to reach it: the import's vault is not unlocked until the app routes it
-        // (09 §4, faraday-boot-import's Open line).
-        F::Unlock(..) => Route::Drop,
+        // The vault owner is a top state of the app, not a child of this composite: the ask goes
+        // up with the Files area's ticket, and its answer comes back as `Top::UnlockAnswered`.
+        F::Unlock(ticket, file, unlock) => Route::Up(Out::Top(Top::UnlockAsked(
+            ticket,
+            file,
+            unlock.vault,
+            unlock.passphrase,
+        ))),
     }
 }
 

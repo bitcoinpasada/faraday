@@ -90,6 +90,27 @@ pub trait Root: Sized + 'static {
     ) -> Option<Addr<Self>> {
         None
     }
+    /// The Files area's import asks the vault owner to unlock a vault it brought
+    /// (`Top::UnlockAsked`): the message that gives the ask to the vault owner. Default `None`: the
+    /// passphrase is dropped, and wiped, and nothing comes back.
+    fn unlock_asked(
+        &self,
+        _ticket: faraday_kernel::Ticket,
+        _file: faraday_kernel::FileId,
+        _name: faraday_kernel::feature::UnlockName,
+        _passphrase: faraday_kernel::feature::UnlockText,
+    ) -> Option<Addr<Self>> {
+        None
+    }
+    /// How the vault owner's unlock ended (`Top::UnlockAnswered`): the message that gives it to
+    /// the Files area, by the ticket. Default `None`: the answer is dropped.
+    fn unlock_answered(
+        &self,
+        _ticket: faraday_kernel::Ticket,
+        _answer: faraday_kernel::feature::UnlockAnswer,
+    ) -> Option<Addr<Self>> {
+        None
+    }
     /// The window's close button, as a message (desktop roots).
     fn close_asked(&self) -> Option<Addr<Self>>;
     /// Present then draw (04 §1, V5): the app's frame and the page its navigation shows,

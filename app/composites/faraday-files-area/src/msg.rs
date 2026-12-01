@@ -45,9 +45,9 @@ pub enum Msg {
     /// asked (`Out::Unlock`).
     #[withheld]
     Unlock(faraday_boot_import::Unlock),
-    /// The vault area opened the vault of this file the import offered: the import is told, by the
-    /// name it read the file as.
-    Unlocked(FileId),
+    /// The vault owner's answer to the unlock asked with this ticket (`Top::UnlockAnswered`): the
+    /// import is told, by the name it read the file as. Dropped for any other ticket.
+    UnlockAnswered(Ticket, faraday_kernel::feature::UnlockAnswer),
     /// Keys may load: the seeds of these files, by the names Import read them as.
     AfterPull(Vec<Text>),
     /// The session's answer to a file of the import put in the Inbox: the name asked, its kind.
@@ -97,10 +97,10 @@ pub enum Out {
     /// The last stick went.
     Pulled,
     /// The import's vault of this file in the Inbox is unlocked with the passphrase typed on the
-    /// import's page (`Unlock::vault` is the name the Inbox keeps it under): the vault area opens
-    /// its Unlock for the file, and answers with `Msg::Unlocked` once it is open.
+    /// import's page (`Unlock::vault` is the name the Inbox keeps it under): the parent gives it to
+    /// the vault owner with the ticket, and the answer comes back as `Msg::UnlockAnswered`.
     #[withheld]
-    Unlock(FileId, faraday_boot_import::Unlock),
+    Unlock(Ticket, FileId, faraday_boot_import::Unlock),
     /// The Lock card's or the Write out sheet's Lock: the parent asks the lock.
     Lock,
 }

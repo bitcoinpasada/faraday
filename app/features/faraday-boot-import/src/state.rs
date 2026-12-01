@@ -148,6 +148,12 @@ pub(crate) struct Import {
     /// Once imported: the vaults brought in, by file name, each waiting for its Unlock or Cancel.
     #[lock(session)]
     pub(crate) unlocking: Option<Vec<Text>>,
+    /// The vault offered was handed to the vault owner and not answered yet.
+    #[lock(session)]
+    pub(crate) trying: bool,
+    /// Why the vault offered stayed locked, said under its field; gone with the next try.
+    #[lock(public)]
+    pub(crate) error: Option<crate::Declined>,
 }
 
 /// A stick's files with their sizes, bar the settings file.
@@ -175,6 +181,8 @@ impl Import {
             items: Vec::new(),
             skip: Vec::new(),
             unlocking: None,
+            trying: false,
+            error: None,
         };
         for (name, size) in own_files(boot) {
             let id = u32::try_from(import.files.len()).unwrap_or(u32::MAX);

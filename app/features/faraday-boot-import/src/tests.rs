@@ -502,7 +502,7 @@ fn a_vault_waits_for_its_passphrase_until_the_stick_is_pulled() {
         panic!("the vault is handed to be unlocked");
     };
     assert_eq!(unlock.vault, "a.kdbx");
-    assert_eq!(unlock.passphrase.bytes(), 4);
+    assert_eq!(unlock.passphrase.as_str(), "pass");
     assert_eq!(state.pass.bytes(), 0, "the field moved out whole");
     // Unlocked: the next is offered; Cancel on the last ends the import.
     let _ = deliver(&mut state, &ready, Msg::Unlocked(Text::of("a.kdbx")));
@@ -515,6 +515,89 @@ fn a_vault_waits_for_its_passphrase_until_the_stick_is_pulled() {
         BootImport::refuses(&state, &submit, &ready.ctx().view),
         Some(Refusal::NoVault)
     ));
+}
+
+/// What the vault's page says under its passphrase field: the lines of its caution blocks.
+fn cautions(state: &State, view: &TestView) -> Vec<String> {
+    use faraday_organisms::content::Block;
+    use faraday_present::Present;
+    view.showing(|v, show| {
+        BootImport::present(state, v, show)
+            .content
+            .0
+            .iter()
+            .filter_map(|b| match b {
+                Block::Lost(c) => Some(c.text.as_str().to_owned()),
+                _ => None,
+            })
+            .collect()
+    })
+}
+
+/// Invariant: A wrong passphrase the vault owner answered is said under the import's own field, the field is empty and the vault stays offered for another try; the answer of a vault no longer offered says nothing; a second Unlock while the first is unanswered is not sent.
+/// Regression: The import never heard of a wrong passphrase and showed nothing, kept the typed text after handing it on, or sent a second try with the first still out.
+/// Owner: app
+#[test]
+fn a_wrong_passphrase_is_said_under_the_import_field_and_the_vault_stays_offered() {
+    let view = with(stick("sdb1", true, &[("a.kdbx", 5000)], &["a.kdbx"]));
+    let mut state = started(&view).0;
+    let _ = import_all(&mut state, &view, |_| vault_bytes(), &[]);
+    let ready = TestView::device().with_selftest_passed();
+    for c in "pass".chars() {
+        let _ = deliver(&mut state, &ready, Msg::Key(Key::Char(c)));
+    }
+    let s = press(&mut state, &ready, Press::Submit);
+    assert!(matches!(s.outs.as_slice(), [Out::Unlock(_)]));
+    assert_eq!(state.pass.bytes(), 0, "the typed text went out whole");
+    // Unlock again before the answer: nothing is sent.
+    let s = press(&mut state, &ready, Press::Submit);
+    assert!(s.outs.is_empty());
+    assert!(cautions(&state, &ready).is_empty());
+    // An answer for another vault says nothing.
+    let _ = deliver(
+        &mut state,
+        &ready,
+        Msg::NotUnlocked(Text::of("b.kdbx"), crate::Declined::Wrong),
+    );
+    assert!(cautions(&state, &ready).is_empty());
+    let _ = deliver(
+        &mut state,
+        &ready,
+        Msg::NotUnlocked(Text::of("a.kdbx"), crate::Declined::Wrong),
+    );
+    assert_eq!(
+        cautions(&state, &ready),
+        [faraday_strings::EN.vault_error_wrong]
+    );
+    assert!(state.open(), "the vault is offered again");
+    // Another refusal is said in its own words, and the next try clears the line.
+    let _ = deliver(
+        &mut state,
+        &ready,
+        Msg::NotUnlocked(
+            Text::of("a.kdbx"),
+            crate::Declined::Said(Text::of("No room")),
+        ),
+    );
+    assert_eq!(
+        cautions(&state, &ready),
+        [faraday_strings::EN.vault_error_wrong]
+    );
+    for c in "pass".chars() {
+        let _ = deliver(&mut state, &ready, Msg::Key(Key::Char(c)));
+    }
+    let s = press(&mut state, &ready, Press::Submit);
+    assert!(matches!(s.outs.as_slice(), [Out::Unlock(_)]));
+    assert!(cautions(&state, &ready).is_empty());
+    let _ = deliver(
+        &mut state,
+        &ready,
+        Msg::NotUnlocked(
+            Text::of("a.kdbx"),
+            crate::Declined::Said(Text::of("No room")),
+        ),
+    );
+    assert_eq!(cautions(&state, &ready), ["No room"]);
 }
 
 /// Invariant: The files brought in with the stick still in wait for the pull and load once it is pulled, never before, by what they hold: a file of one key line (an xprv or a hex seed, which may be a hash) is left to be opened, and a seed under any name waits.

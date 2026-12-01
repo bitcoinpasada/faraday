@@ -17,6 +17,7 @@ use faraday_vault::file::Error;
 use crate::need::{APP_MIB, Need, need_mib};
 use crate::problem::Problem;
 use crate::state::{KeyFile, Pick, Stage, may_load};
+use crate::words::{answer_for, busy_answer};
 use crate::{Import, Msg, Open, Opened, Out, Press, State, UNLOCK, VaultUnlock};
 
 /// Why a message is refused before `update` sees it.
@@ -208,10 +209,11 @@ fn fail(state: &mut State, problem: Problem) -> Effects<Msg, Out> {
 
 /// A try that came by the boot import ended with the vault locked: the import is told.
 fn not_opened(state: &State) -> Effects<Msg, Out> {
-    match (&state.pick, state.imported) {
-        (Some(pick), true) => Effects::none().out(Out::NotOpened(pick.file)),
-        (Some(_) | None, _) => Effects::none(),
-    }
+    let (Some(pick), true, Some(problem)) = (&state.pick, state.imported, &state.problem) else {
+        return Effects::none();
+    };
+    let answer = answer_for(problem);
+    Effects::none().out(Out::NotOpened(pick.file, answer))
 }
 
 /// A vault the boot import brought: picked, its passphrase moved in whole, and Unlock pressed.
@@ -223,10 +225,12 @@ fn imported(state: &mut State, import: Import) -> Effects<Msg, Out> {
     } = import;
     if state.stage != Stage::Idle || state.busy() {
         AtLock::at_lock(&mut passphrase);
-        return Effects::none();
+        // An unlock is under way: the import is told, and starts nothing of its own.
+        return Effects::none().out(Out::NotOpened(open.file, busy_answer()));
     }
     let _ = picked(state, open);
-    state.pass = passphrase;
+    // The passphrase is the copy the job takes: no field of this page holds it.
+    state.pending.phrase = Some(passphrase);
     state.imported = true;
     go(state)
 }
@@ -262,11 +266,23 @@ pub(crate) fn begin(
     if !may_load(&cx.view) {
         return Some(Err(Problem::RemoveFirst));
     }
-    if state.pass.is_empty() {
-        return Some(Err(Problem::TypeThePassphrase));
+    if state.imported && state.pending.phrase.is_some() {
+        // The import's passphrase is the copy the job takes, already held.
+        if state
+            .pending
+            .phrase
+            .as_ref()
+            .is_some_and(|p| p.as_str().is_empty())
+        {
+            return Some(Err(Problem::TypeThePassphrase));
+        }
+    } else {
+        if state.pass.is_empty() {
+            return Some(Err(Problem::TypeThePassphrase));
+        }
+        // The passphrase checked is the passphrase used.
+        state.pending.phrase = Some(state.pass.job_copy());
     }
-    // The passphrase checked is the passphrase used.
-    state.pending.phrase = Some(state.pass.job_copy());
     state.stage = Stage::Vault;
     Some(Ok(pick))
 }

@@ -17,6 +17,8 @@ mod gpg_tests;
 mod history;
 #[cfg(test)]
 mod history_tests;
+#[cfg(test)]
+mod import_unlock_tests;
 mod labels;
 mod model;
 mod msg;

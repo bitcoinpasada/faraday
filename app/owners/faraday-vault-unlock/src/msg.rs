@@ -19,10 +19,10 @@ pub struct Open {
 }
 
 /// A vault the boot import brought into Files, to unlock with the passphrase typed on the
-/// import's page: the field moves in whole, so the text is never copied out of it.
+/// import's page: the wiping text moves in whole, so it is held once and never copied.
 pub struct Import {
     pub open: Open,
-    pub passphrase: faraday_pass_field::State,
+    pub passphrase: faraday_kernel::feature::UnlockText,
 }
 
 #[derive(Message)]
@@ -83,9 +83,9 @@ pub enum Out {
     Opened(Box<Opened>),
     /// Unlock was left.
     Left,
-    /// A try that came by the boot import ended with the vault still locked, and the page says
-    /// why: the import is told.
-    NotOpened(FileId),
+    /// A try that came by the boot import ended with the vault still locked, or was refused
+    /// before it began: the import is told why, in the words the page says it in.
+    NotOpened(FileId, faraday_kernel::feature::UnlockAnswer),
 }
 
 /// What a press on this feature's page sends.

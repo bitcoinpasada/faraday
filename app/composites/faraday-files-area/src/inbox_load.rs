@@ -6,10 +6,11 @@
 //! nothing of a file is kept here, only names and counts.
 
 use faraday_boot_import::{Brought, Unlock};
+use faraday_kernel::feature::UnlockAnswer;
 use faraday_kernel::shared::session::{
     AddKey, AddWallet, Arrived, FileKind, KeyInput, PutInbox, ReadFile, WalletSource,
 };
-use faraday_kernel::{AtLock, Ctx, Effects, FileId, Public};
+use faraday_kernel::{AtLock, Ctx, Effects, FileId, Public, Ticket, Waiting};
 use faraday_port::bytes::Bytes;
 use faraday_strings::EN;
 use faraday_text::Text;
@@ -65,6 +66,13 @@ pub(crate) struct Loader {
     /// A toast is due when the last answer comes in.
     #[lock(session)]
     said: bool,
+    /// The vault owner's unlock of a vault the import brought: its ticket, live until it is
+    /// answered, a second ask or a lock.
+    #[lock(session)]
+    unlock_ask: Waiting,
+    /// The file that ask is for (not secret; with the ticket forgotten at a lock, it answers nothing).
+    #[lock(public)]
+    unlock_file: Option<FileId>,
 }
 
 /// A wallet's name from its file's: the stem, its words capitalised (`main`'s `name_of_file`).
@@ -191,7 +199,7 @@ impl Loader {
     /// name was kept as is the one asked for, whatever the stick called it. A vault the Inbox
     /// does not hold under that name (not put yet, or put and gone) is not unlocked, and the
     /// passphrase is wiped as it drops.
-    pub(crate) fn unlock(&self, mut unlock: Unlock) -> Effects<Msg, Out> {
+    pub(crate) fn unlock(&mut self, mut unlock: Unlock) -> Effects<Msg, Out> {
         let came = self
             .held
             .iter()
@@ -202,17 +210,37 @@ impl Loader {
         };
         let file = came.file;
         unlock.vault = came.kept.clone();
-        Effects::none().out(Out::Unlock(file, unlock))
+        // A second ask makes the first stale: its answer is dropped.
+        let ticket = self.unlock_ask.begin();
+        self.unlock_file = Some(file);
+        Effects::none().out(Out::Unlock(ticket, file, unlock))
     }
 
-    /// The vault area opened the vault of this file: the import is told the name it read it as.
-    pub(crate) fn unlocked(&self, file: FileId) -> Effects<Msg, Out> {
-        match self.held.iter().find(|h| h.file == file) {
-            Some(came) => Effects::none().then(Msg::BootImport(
-                faraday_boot_import::Msg::Unlocked(came.asked.clone()),
-            )),
-            None => Effects::none(),
+    /// The vault owner answered the unlock asked with this ticket: the import is told, by the name
+    /// it read the file as. An answer of any other ticket (an ask since replaced, or ended by a
+    /// lock) is dropped.
+    pub(crate) fn answered(&mut self, ticket: Ticket, answer: UnlockAnswer) -> Effects<Msg, Out> {
+        if !self.unlock_ask.take(ticket) {
+            return Effects::none();
         }
+        let Some(file) = self.unlock_file.take() else {
+            return Effects::none();
+        };
+        let Some(came) = self.held.iter().find(|h| h.file == file) else {
+            return Effects::none();
+        };
+        let name = came.asked.clone();
+        let told = match answer {
+            UnlockAnswer::Opened => faraday_boot_import::Msg::Unlocked(name),
+            UnlockAnswer::Wrong => {
+                faraday_boot_import::Msg::NotUnlocked(name, faraday_boot_import::Declined::Wrong)
+            }
+            UnlockAnswer::Refused(words) => faraday_boot_import::Msg::NotUnlocked(
+                name,
+                faraday_boot_import::Declined::Said(words),
+            ),
+        };
+        Effects::none().then(Msg::BootImport(told))
     }
 
     fn read(&mut self, id: FileId, kind: FileKind) -> Effects<Msg, Out> {

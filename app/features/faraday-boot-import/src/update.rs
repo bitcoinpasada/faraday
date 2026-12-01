@@ -12,7 +12,7 @@ use faraday_port::{Failure, Text};
 
 use crate::kind::is_png;
 use crate::state::{Ask, Contents, Held, Import, Said, Staged, State, Why};
-use crate::{BootImport, Brought, Found, Msg, Out, Press, Reading, Short, Unlock};
+use crate::{BootImport, Brought, Declined, Found, Msg, Out, Press, Reading, Short, Unlock};
 
 type Fx = Effects<Msg, Out>;
 
@@ -116,6 +116,7 @@ impl Feature for BootImport {
             Msg::Read(reading, answer) => read(state, &reading, answer, cx),
             Msg::Codes(reading, answer) => codes(state, &reading, answer, cx),
             Msg::Unlocked(name) => unlocked(state, &name),
+            Msg::NotUnlocked(name, why) => not_unlocked(state, &name, why),
             Msg::Memory(reading, free) => memory(state, &reading, free, cx),
             Msg::Dropped(stick, name) => dropped(state, &stick, &name, cx),
         }
@@ -165,7 +166,8 @@ impl Feature for BootImport {
             | Msg::Codes(..)
             | Msg::Memory(..)
             | Msg::Dropped(..)
-            | Msg::Unlocked(_) => None,
+            | Msg::Unlocked(_)
+            | Msg::NotUnlocked(..) => None,
         }
     }
 }
@@ -712,7 +714,17 @@ fn submit(state: &mut State) -> Fx {
     let Some(vault) = state.offered().cloned() else {
         return Effects::none();
     };
-    let passphrase = core::mem::replace(&mut state.pass, pass::State::new(pass::Kind::Vault));
+    let Some(import) = state.import.as_mut() else {
+        return Effects::none();
+    };
+    // One try at a time: the answer of the one under way ends it.
+    if import.trying {
+        return Effects::none();
+    }
+    import.trying = true;
+    import.error = None;
+    // The text moves out whole and the field is left empty: it is wiped on the answer, whatever it is.
+    let passphrase = state.pass.take();
     Effects::none().out(Out::Unlock(Unlock { vault, passphrase }))
 }
 
@@ -733,6 +745,22 @@ fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Fx {
     }
 }
 
+/// The vault owner left the vault offered locked: the page says why under its field (the field is
+/// empty, the text went to the owner) and the vault stays offered. An answer for a vault no longer
+/// offered, or with no try out, is dropped.
+fn not_unlocked(state: &mut State, name: &Text, why: Declined) -> Fx {
+    if state.offered() != Some(name) {
+        return Effects::none();
+    }
+    if let Some(import) = state.import.as_mut()
+        && import.trying
+    {
+        import.trying = false;
+        import.error = Some(why);
+    }
+    Effects::none()
+}
+
 /// The vault was unlocked: it is no longer offered.
 fn unlocked(state: &mut State, name: &Text) -> Fx {
     if state.offered() != Some(name) {
@@ -743,6 +771,8 @@ fn unlocked(state: &mut State, name: &Text) -> Fx {
         && let Some(names) = import.unlocking.as_mut()
     {
         names.remove(0);
+        import.trying = false;
+        import.error = None;
         if names.is_empty() {
             state.import = None;
             fx = fx.out(Out::Ended);

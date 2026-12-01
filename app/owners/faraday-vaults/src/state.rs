@@ -536,6 +536,13 @@ pub struct State {
     /// answered, the page is left or a lock.
     #[lock(session)]
     pub(crate) scan: faraday_kernel::Waiting,
+    /// The unlock the Files area's import has out: its ticket and the file asked for, until it is
+    /// answered, replaced by a second ask or a lock.
+    #[lock(public)]
+    pub(crate) import_ask: Option<(faraday_kernel::Ticket, faraday_kernel::FileId)>,
+    /// Whether that ask is still live: a lock ends it, so a late answer says nothing.
+    #[lock(session)]
+    pub(crate) import_live: faraday_kernel::Waiting,
     /// The nonce history (03 §7.5): not secret, carried by no entry, emptied after the seal.
     #[lock(session)]
     pub(crate) nonces: Nonces,
@@ -559,6 +566,8 @@ impl State {
                 .take::<Summaries>(crate::summaries::SUMMARIES)
                 .unwrap_or_default(),
             gates: Gates::default(),
+            import_ask: None,
+            import_live: faraday_kernel::Waiting::default(),
             scan: faraday_kernel::Waiting::default(),
             nonces: Nonces::default(),
             amounts: crate::signed::start(carried, cx.view.settings.seal_amounts),

@@ -8,6 +8,7 @@ use faraday_vault::kdbx::Error as Kdbx;
 use faraday_vault::kdbx::Unsupported;
 
 use crate::problem::Problem;
+use faraday_kernel::feature::UnlockAnswer;
 
 /// Memory in MiB as a person reads it.
 pub fn mib_text(mib: u32, s: &Strings) -> Text {
@@ -115,4 +116,21 @@ pub fn problem_line(p: &Problem, noun: &str, s: &Strings) -> Text {
         }),
         Problem::Stopped(e, free) => stopped_text(e, *free, s),
     }
+}
+
+/// What the import is told of a try that ended with the vault locked, for `problem`.
+pub(crate) fn answer_for(problem: &Problem) -> UnlockAnswer {
+    match problem {
+        Problem::Wrong { .. } => UnlockAnswer::Wrong,
+        other => UnlockAnswer::Refused(problem_line(
+            other,
+            faraday_strings::EN.medium_card_or_stick_inline,
+            &faraday_strings::EN,
+        )),
+    }
+}
+
+/// What the import is told of a try refused because an unlock is under way.
+pub(crate) fn busy_answer() -> UnlockAnswer {
+    UnlockAnswer::Refused(Text::of(faraday_strings::EN.working_vault_open))
 }

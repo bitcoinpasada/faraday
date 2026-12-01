@@ -410,6 +410,16 @@ impl<R: Root> Runtime<R> {
                     self.queue.push(Item::Msg(addr));
                 }
             }
+            Top::UnlockAsked(ticket, file, name, passphrase) => {
+                if let Some(addr) = self.root.unlock_asked(ticket, file, name, passphrase) {
+                    self.queue.push(Item::Msg(addr));
+                }
+            }
+            Top::UnlockAnswered(ticket, answer) => {
+                if let Some(addr) = self.root.unlock_answered(ticket, answer) {
+                    self.queue.push(Item::Msg(addr));
+                }
+            }
             Top::Open => {
                 if has_outside::<R>() && self.phase == Phase::Closed {
                     self.build_scope(None);

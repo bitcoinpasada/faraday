@@ -4,7 +4,7 @@ use crate::cx::{Ctx, FactsChanged, View};
 use crate::effects::Effects;
 use crate::handle::Gate;
 use crate::lock::{AtLock, Carried};
-use crate::message::Message;
+use crate::message::{Message, Public};
 use crate::shared;
 use crate::words::Refused;
 
@@ -78,6 +78,27 @@ pub fn route<F: Feature>(
 /// dependency of its own.
 pub use faraday_text::secret::SecretText as ScanText;
 
+/// A vault's passphrase, for `Top::UnlockAsked`: the same wiping text, named so the runtime needs
+/// no dependency of its own.
+pub use faraday_text::secret::SecretText as UnlockText;
+
+/// The name the Inbox keeps a vault file under, and the words of a refusal, for the unlock's
+/// messages: the same text, named so the runtime needs no dependency of its own.
+pub use faraday_text::Text as UnlockName;
+
+/// How the vault owner's unlock of a vault the Files area's import brought ended
+/// (`Top::UnlockAnswered`).
+#[derive(Public)]
+pub enum UnlockAnswer {
+    /// The vault is open.
+    Opened,
+    /// The passphrase is wrong: the vault stays locked.
+    Wrong,
+    /// Another refusal (`main`'s `unlock_error`), in the words Unlock says it in: the vault stays
+    /// locked.
+    Refused(UnlockName),
+}
+
 /// In the kernel's `feature` module: what the top states tell the runtime.
 #[derive(Message)]
 pub enum Top {
@@ -134,6 +155,17 @@ pub enum Top {
     /// out. Withheld: the text is a secret.
     #[withheld]
     ScanRead(crate::Ticket, ScanText),
+    /// The Files area's import asks the vault owner to unlock a vault it brought in: the file the
+    /// Inbox holds (with the name it keeps it under) and its passphrase. The runtime gives
+    /// `Root::unlock_asked`'s message to the vault owner, which answers with `UnlockAnswered` and
+    /// the same ticket; with no such message the passphrase is dropped, and wiped. Withheld: the
+    /// passphrase is a secret.
+    #[withheld]
+    UnlockAsked(crate::Ticket, crate::FileId, UnlockName, UnlockText),
+    /// How that unlock ended, for the ticket that asked: the runtime gives
+    /// `Root::unlock_answered`'s message to the Files area, which takes it only for the ask it
+    /// has out.
+    UnlockAnswered(crate::Ticket, UnlockAnswer),
     /// The Starter only: build the lock scope, after `PrepareDemoSticks` answers `Ok`.
     Open,
 }

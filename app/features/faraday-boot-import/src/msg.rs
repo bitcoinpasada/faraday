@@ -31,6 +31,9 @@ pub enum Msg {
     Codes(Reading, Result<Codes, Failure>),
     /// The vault the import offered was unlocked: the next is offered.
     Unlocked(Text),
+    /// The vault owner left the vault of this name locked: the page says why under its field, and
+    /// the vault is offered again.
+    NotUnlocked(Text, Declined),
     /// What this computer has free, MiB, for the pressing of Import that asked: the vault files
     /// that do not fit are not read.
     Memory(Reading, Option<u32>),
@@ -99,12 +102,21 @@ pub struct Brought {
     pub why: Option<Short>,
 }
 
-/// A vault's passphrase, for the vault owner to unlock it with: the field that holds it moves
-/// whole, so the typed text is never copied out of its part.
+/// A vault's passphrase, for the vault owner to unlock it with: the field's text moves out whole
+/// and the field is left empty, so the typed text is held once and wiped as it drops.
 pub struct Unlock {
     /// The vault file's name.
     pub vault: Text,
-    pub passphrase: pass::State,
+    pub passphrase: faraday_kernel::feature::UnlockText,
+}
+
+/// Why the vault owner left a vault locked.
+#[derive(Public)]
+pub enum Declined {
+    /// The passphrase is wrong.
+    Wrong,
+    /// Another refusal, in the words Unlock says it in.
+    Said(Text),
 }
 
 /// What the feature tells its parent.

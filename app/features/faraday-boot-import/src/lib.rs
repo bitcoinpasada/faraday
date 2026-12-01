@@ -20,7 +20,7 @@ use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
 pub use model::{Model, Step};
-pub use msg::{Brought, Found, Msg, Out, Press, Reading, Short, Unlock};
+pub use msg::{Brought, Declined, Found, Msg, Out, Press, Reading, Short, Unlock};
 pub use present::short_words;
 pub use state::State;
 pub use update::Refusal;

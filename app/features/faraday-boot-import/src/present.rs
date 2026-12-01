@@ -1,17 +1,17 @@
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::{ButtonModel, Offered, RowModel, Shown, Style};
+use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, RowModel, Shown, Style};
 use faraday_pass_field::Which;
 use faraday_port::Text;
 use faraday_port::values::Medium;
 use faraday_present::{Present, offer, pass_model};
 use faraday_strings::Strings;
 
-use crate::Short;
 use crate::kind::{Kind, size_text, stick_kind};
 use crate::state::{Import, Said, Staged, StagedFile, Why};
 use crate::{BootImport, Model, Msg, Press, Refusal, State, Step};
+use crate::{Declined, Short};
 
 /// What the medium the machine started from is called where a sentence says it.
 fn noun(s: &Strings, card: bool) -> &'static str {
@@ -310,6 +310,19 @@ impl Present for BootImport {
                     s.boot_import_pull_medium,
                     &[noun(s, card)],
                 ))));
+            }
+            if import.trying {
+                blocks.push(Block::Heading(Shown::plain(s.working_vault_open)));
+            }
+            if let Some(why) = &import.error {
+                let line = match why {
+                    Declined::Wrong => Text::of(s.vault_error_wrong),
+                    Declined::Said(words) => words.clone(),
+                };
+                blocks.push(Block::Lost(CautionModel {
+                    text: Shown::made(line),
+                    size: CautionSize::Body,
+                }));
             }
             blocks.push(Block::Buttons(vec![
                 button(

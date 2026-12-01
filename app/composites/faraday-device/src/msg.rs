@@ -21,6 +21,12 @@ pub enum Msg {
     Secrets(faraday_secrets::Msg),
     /// The page that offered a secret was left: the sheet closes and its state is wiped.
     SecretsLeft,
+    /// The vault owner's answer to the unlock the Files area's import asked for
+    /// (`Top::UnlockAnswered`): it goes to the Files area, which takes it only for its ticket.
+    UnlockAnswered(
+        faraday_kernel::Ticket,
+        faraday_kernel::feature::UnlockAnswer,
+    ),
     Press(Press),
     /// A press on the Published words caution.
     Published(crate::PublishedPress),

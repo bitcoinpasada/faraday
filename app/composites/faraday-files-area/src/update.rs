@@ -207,7 +207,7 @@ impl Feature for Files {
             Msg::Brought(brought) => state.loader.brought(brought),
             Msg::AfterPull(names) => state.loader.after_pull(&names),
             Msg::Unlock(unlock) => state.loader.unlock(unlock),
-            Msg::Unlocked(file) => state.loader.unlocked(file),
+            Msg::UnlockAnswered(ticket, answer) => state.loader.answered(ticket, answer),
             Msg::Put(asked, kind, answer) => state.loader.put(asked, kind, answer),
             Msg::Fetched(id, kind, answer) => state.loader.fetched(id, kind, answer, cx),
             Msg::Loaded(kind, ok) => state.loader.loaded(kind, ok),
@@ -335,7 +335,7 @@ impl Feature for Files {
             | Msg::Brought(_)
             | Msg::AfterPull(_)
             | Msg::Unlock(_)
-            | Msg::Unlocked(_)
+            | Msg::UnlockAnswered(..)
             | Msg::Put(..)
             | Msg::Fetched(..)
             | Msg::Loaded(..)
