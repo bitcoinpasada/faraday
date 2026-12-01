@@ -31,23 +31,15 @@ pub(crate) struct Asked {
 }
 
 impl Asked {
-    /// Remember a reveal ask. Refused while another child's waits; the same child asking again
-    /// replaces its own, since the Devices sheet's Cancel gives no answer.
-    pub(crate) fn ask_reveal(&mut self, who: Asker, gate: Gate) -> bool {
-        if self.reveal.is_some_and(|(open, _)| open != who) {
-            return false;
-        }
+    /// Remember a reveal ask. One slot, as `main` had: the newest ask replaces the open one, so
+    /// the older gate's answer clears nothing.
+    pub(crate) fn ask_reveal(&mut self, who: Asker, gate: Gate) {
         self.reveal = Some((who, gate));
-        true
     }
 
     /// Remember a scan ask, on the same terms.
-    pub(crate) fn ask_scan(&mut self, who: Asker) -> bool {
-        if self.scan.is_some_and(|open| open != who) {
-            return false;
-        }
+    pub(crate) fn ask_scan(&mut self, who: Asker) {
         self.scan = Some(who);
-        true
     }
 
     /// The child whose reveal this gate answers, once; none for any other gate.
@@ -64,6 +56,11 @@ impl Asked {
     /// The child whose scan this text answers, once.
     pub(crate) fn scanned(&mut self) -> Option<Asker> {
         self.scan.take()
+    }
+
+    /// The Devices sheet was put away without an answer: the reveal waits no more.
+    pub(crate) fn dropped(&mut self) {
+        self.reveal = None;
     }
 
     /// The page was left: nothing waits.

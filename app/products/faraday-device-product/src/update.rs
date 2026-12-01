@@ -202,11 +202,16 @@ fn left_settings(left: Option<Page>, state: &DeviceApp) -> Effects<Msg, Top> {
         Some(Page::Vaults(_)) if !matches!(shown, Page::Vaults(_)) => {
             Effects::none().out(Top::VaultsLeft)
         }
-        // New key's page: the codex32 worksheet over it holds secrets and goes with the page.
-        Some(Page::Device(page))
-            if page.is_new_key() && !matches!(shown, Page::Device(p) if p.is_new_key()) =>
-        {
+        // A keys page (New key, Add a key): the codex32 worksheet over New key holds secrets and
+        // goes with the page, and an ask of the page's waits no more.
+        Some(Page::Device(page @ faraday_device::Page::Keys(_))) if !matches!(shown, Page::Device(p) if p == page) => {
             Effects::none().then(Msg::Device(faraday_device::Msg::keys_left()))
+        }
+        // A wallets page: what an ask of it waits for goes with the page.
+        Some(Page::Device(faraday_device::Page::Wallets(_)))
+            if !matches!(shown, Page::Device(faraday_device::Page::Wallets(_))) =>
+        {
+            Effects::none().then(Msg::Device(faraday_device::Msg::wallets_left()))
         }
         _ => Effects::none(),
     }
@@ -228,8 +233,10 @@ fn out(out: faraday_device::Out) -> Route<Msg, Top> {
         Out::Sample(_) => Route::Drop,
         // A flow that ends leaves its page, as Back does.
         Out::Leave(_) => Route::To(Msg::Press(AppPress::Back)),
-        // Nothing built sends a camera hold yet.
-        Out::Camera(_) => todo!(),
+        // The camera's holder is not routed here yet (06 §6.2: the app's frames have no path to a
+        // feature), so a hold is dropped: a scan ask waits for text that does not come, and a
+        // page left or a lock ends it.
+        Out::Camera(_) => Route::Drop,
     }
 }
 
@@ -438,6 +445,61 @@ mod tests {
         let sheet = state.device().keys().codex_shares();
         assert!(!sheet.open() && !sheet.make().entered_any() && sheet.make().seq_len() == 0);
         assert_ne!(state.frame().nav().shown(), new_key);
+    }
+
+    /// Invariant: A page left by the app's own navigation ends the press that waited for the device check and the scan that waited for the camera, so a late answer is nobody's and an ask of an area never makes the app panic.
+    /// Regression: The root never told the device composite that New key's page was left, so a Show answered after the page was left still opened its words; and an area's scan ended in an unrouted camera hold.
+    /// Owner: app
+    #[test]
+    fn a_page_left_ends_the_ask_of_its_area() {
+        let view = on_a_monitor();
+        let gate = Gate::app(1);
+        let cleared_up = |state: &mut DeviceApp| {
+            let mut outs = Vec::new();
+            let mut waiting = vec![Msg::Device(faraday_device::Msg::Cleared(gate))];
+            while let Some(msg) = waiting.pop() {
+                let fx = seen(route::<App>(state, msg, &view.ctx()));
+                outs.extend(fx.outs);
+                waiting.extend(fx.thens);
+            }
+            outs.iter()
+                .any(|o| matches!(o, Top::Cleared(g) if *g == gate))
+        };
+        let mut state = started(&view);
+        send(
+            &mut state,
+            devices(faraday_devices::Msg::Usb(vec![kvm()])),
+            &view,
+        );
+        let page = faraday_device::Page::Keys(faraday_keys_area::Page::KeyGen);
+        send(&mut state, Msg::Open(Page::Device(page)), &view);
+        // The child asks as its Show press does (the page's words are not made here).
+        let ask = faraday_keys_area::Ask::Reveal(faraday_keys_area::Asker::KeyGen, gate);
+        send(
+            &mut state,
+            Msg::Device(faraday_device::Msg::Keys(faraday_keys_area::Msg::Asked(
+                ask,
+            ))),
+            &view,
+        );
+        assert_eq!(waiting(&state), Some(gate));
+        // Another page opens: New key is left, and the answer that comes is nobody's.
+        send(
+            &mut state,
+            Msg::Open(Page::Device(faraday_device::Page::Home)),
+            &view,
+        );
+        assert!(cleared_up(&mut state));
+        // A scan an area asks for goes to the scan feature; the camera hold is not routed yet.
+        let scan = faraday_device::Ask::Scan(faraday_kernel::ScanFor::Key);
+        send(
+            &mut state,
+            Msg::Device(faraday_device::Msg::AreaAsked(
+                faraday_device::Area::Keys,
+                scan,
+            )),
+            &view,
+        );
     }
 
     fn devices(msg: faraday_devices::Msg) -> Msg {

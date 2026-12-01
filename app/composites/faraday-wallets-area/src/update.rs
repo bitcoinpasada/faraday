@@ -99,19 +99,17 @@ impl Feature for Wallets {
             Msg::Noted(_) => Effects::none(),
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
             Msg::Asked(Ask::Reveal(who, gate)) => {
-                // A second child's ask while one waits is refused (`main` held one gate).
-                if state.asked.ask_reveal(who, gate) {
-                    Effects::none().out(Out::Reveal(gate))
-                } else {
-                    Effects::none()
-                }
+                state.asked.ask_reveal(who, gate);
+                Effects::none().out(Out::Reveal(gate))
             }
             Msg::Asked(Ask::Scan(who, scan)) => {
-                if state.asked.ask_scan(who) {
-                    Effects::none().out(Out::Scan(scan))
-                } else {
-                    Effects::none()
-                }
+                state.asked.ask_scan(who);
+                Effects::none().out(Out::Scan(scan))
+            }
+            // The Devices sheet went away without an answer (Cancel, Back, the Lock sheet).
+            Msg::Dropped => {
+                state.asked.dropped();
+                Effects::none()
             }
             // An answer nobody waits for (a lock or a page left came between, or it is another
             // ask's gate) is dropped.
@@ -123,6 +121,11 @@ impl Feature for Wallets {
                 Some(who) => scanned(state, who, text, cx),
                 None => Effects::none(),
             },
+            // A page of the area was left: no ask waits.
+            Msg::Left => {
+                state.asked.left();
+                Effects::none()
+            }
         }
     }
 
@@ -297,6 +300,8 @@ impl Feature for Wallets {
             | Msg::Press(_)
             | Msg::Asked(_)
             | Msg::Cleared(_)
+            | Msg::Dropped
+            | Msg::Left
             | Msg::Scanned(_) => None,
         }
     }

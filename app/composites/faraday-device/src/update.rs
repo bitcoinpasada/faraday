@@ -42,17 +42,38 @@ impl Feature for Device {
                 // sheet goes (`main`'s `lock_sheet_replaces_devices`). Only devices is told: a
                 // notice to power would give a mode change's Lock sheet up.
                 let left = <Devices as Feature>::notice(&mut state.devices, &Notice::Left, cx);
-                fx.and(left.lift(Msg::Devices, devices_out))
+                let dropped = dropped_ask(state);
+                fx.and(left.lift(Msg::Devices, devices_out)).and(dropped)
             }
             Msg::Guide(m) => {
                 route::<GuideSheet>(&mut state.guide, m, cx).lift(Msg::Guide, guide_out)
             }
             Msg::Devices(m) => {
-                route::<Devices>(&mut state.devices, m, cx).lift(Msg::Devices, devices_out)
+                // Cancel (and Back over the sheet, which sends it) gives no answer: the ask ends
+                // (`main`'s `cancel`).
+                let cancel = matches!(
+                    m,
+                    faraday_devices::Msg::Press(faraday_devices::Press::Cancel)
+                );
+                let fx =
+                    route::<Devices>(&mut state.devices, m, cx).lift(Msg::Devices, devices_out);
+                if cancel {
+                    fx.and(dropped_ask(state))
+                } else {
+                    fx
+                }
             }
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
-            Msg::Keys(m) => route::<Keys>(&mut state.keys, m, cx).lift(Msg::Keys, keys_out),
+            Msg::Keys(m) => {
+                if matches!(m, faraday_keys_area::Msg::Left) {
+                    state.waiting.left();
+                }
+                route::<Keys>(&mut state.keys, m, cx).lift(Msg::Keys, keys_out)
+            }
             Msg::Wallets(m) => {
+                if matches!(m, faraday_wallets_area::Msg::Left) {
+                    state.waiting.left();
+                }
                 route::<WalletsArea>(&mut state.wallets, m, cx).lift(Msg::Wallets, wallets_out)
             }
             // The features and areas below are not built: no page of theirs is shown and no
@@ -153,6 +174,18 @@ impl Feature for Device {
             Msg::Wallets(m) => WalletsArea::refuses(&state.wallets, m, view).map(Refusal::Wallets),
             _ => None,
         }
+    }
+}
+
+/// The reveal an area asked for waits no more (the Devices sheet went without an answer): the
+/// area that asked is told, so its record goes too and a late answer clears nothing.
+fn dropped_ask(state: &mut State) -> Effects<Msg, Out> {
+    match state.waiting.dropped() {
+        Some(Area::Keys) => Effects::none().then(Msg::Keys(faraday_keys_area::Msg::Dropped)),
+        Some(Area::Wallets) => {
+            Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::Dropped))
+        }
+        None => Effects::none(),
     }
 }
 

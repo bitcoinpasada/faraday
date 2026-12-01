@@ -43,6 +43,11 @@ impl Waiting {
         self.scan.take()
     }
 
+    /// The area whose reveal waits no more, once.
+    pub(crate) fn dropped(&mut self) -> Option<Area> {
+        self.reveal.take()
+    }
+
     pub(crate) fn left(&mut self) {
         self.reveal = None;
         self.scan = None;

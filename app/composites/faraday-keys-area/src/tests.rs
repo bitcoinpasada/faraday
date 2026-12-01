@@ -375,18 +375,24 @@ fn show_asked(state: &mut State, cx: &Ctx<'_>) -> Gate {
     }
 }
 
-/// Add a key on its Xprv form, with Scan pressed: the scan it asked for is up.
+/// Add a key on its Xprv form, with the scan it asks for up. Add a key draws no Scan yet, so
+/// the ask is the message its press will send (`Out::Scan`, lifted by the area), not a press.
 fn add_key_scanning(state: &mut State, cx: &Ctx<'_>) {
+    open_xprv(state, cx);
+    let ask = Msg::Asked(Ask::Scan(Asker::AddKey, ScanFor::Key));
+    assert!(matches!(
+        settle(state, ask, cx).as_slice(),
+        [Out::Scan(ScanFor::Key)]
+    ));
+}
+
+/// Add a key shown on its Xprv form, with nothing typed.
+fn open_xprv(state: &mut State, cx: &Ctx<'_>) {
     let _ = settle(
         state,
         Msg::AddKey(faraday_add_key::Msg::Form(Form::Xprv.code())),
         cx,
     );
-    let scan = Msg::AddKey(faraday_add_key::Press::Scan.into());
-    assert!(matches!(
-        settle(state, scan, cx).as_slice(),
-        [Out::Scan(ScanFor::Key)]
-    ));
 }
 
 /// Invariant: The device check's answer to a Show on New key shows the words, only for the gate that was asked, and a lock or leaving the page between the ask and the answer drops it.
@@ -412,8 +418,10 @@ fn the_device_checks_answer_shows_the_words_of_the_child_that_asked() {
     let _ = settle(&mut state, show(), &cx);
     assert!(!state.keygen.inner().making().shown());
     let again = show_asked(&mut state, &cx);
-    let _ = Keys::notice(&mut state, &Notice::Left, &cx);
-    assert!(state.asked.cleared(again).is_none());
+    // The page is left as the product leaves it (`Msg::Left`): the late answer shows nothing.
+    let _ = settle(&mut state, Msg::Left, &cx);
+    let _ = settle(&mut state, Msg::Cleared(again), &cx);
+    assert!(!state.keygen.inner().making().shown());
 }
 
 /// Invariant: A lock between the device check's ask and its answer drops the answer.
@@ -427,7 +435,8 @@ fn a_lock_between_the_ask_and_the_answer_drops_it() {
     new_key_made(&mut state, &cx);
     let gate = show_asked(&mut state, &cx);
     state.at_lock();
-    assert!(state.asked.cleared(gate).is_none());
+    let _ = settle(&mut state, Msg::Cleared(gate), &cx);
+    assert!(!state.keygen.inner().making().shown());
 }
 
 /// Invariant: A scan's text reaches the child that asked for the scan and no other, and a lock or leaving the page between the ask and the text drops it.
@@ -444,50 +453,57 @@ fn a_scans_text_reaches_the_child_that_asked_and_no_other() {
     assert!(!state.add_key.typed());
     let _ = settle(&mut state, Msg::Scanned(text()), &cx);
     assert!(state.add_key.typed());
-    // A lock between the ask and the text drops it.
+    // A lock between the ask and the text drops it: Add a key is shown again after the lock, as
+    // it is when the person returns, so only the dropped ask keeps the text out.
     let mut state = Keys::start(&mut Carried::empty(), &cx).0;
     add_key_scanning(&mut state, &cx);
     state.at_lock();
+    open_xprv(&mut state, &cx);
     let _ = settle(&mut state, Msg::Scanned(text()), &cx);
     assert!(!state.add_key.typed());
     // New key asked and Add a key did not: Add a key is told nothing.
     let mut state = Keys::start(&mut Carried::empty(), &cx).0;
-    let _ = settle(
-        &mut state,
-        Msg::AddKey(faraday_add_key::Msg::Form(Form::Xprv.code())),
-        &cx,
-    );
+    open_xprv(&mut state, &cx);
     let scan = Msg::Asked(Ask::Scan(Asker::KeyGen, ScanFor::Key));
     let outs = settle(&mut state, scan, &cx);
     assert!(matches!(outs.as_slice(), [Out::Scan(ScanFor::Key)]));
     let _ = settle(&mut state, Msg::Scanned(text()), &cx);
     assert!(!state.add_key.typed());
-    // Leaving the page drops a scan's text too.
+    // Leaving the page (as the product leaves it) drops a scan's text too.
     let mut state = Keys::start(&mut Carried::empty(), &cx).0;
     add_key_scanning(&mut state, &cx);
-    let _ = Keys::notice(&mut state, &Notice::Left, &cx);
+    let _ = settle(&mut state, Msg::Left, &cx);
+    open_xprv(&mut state, &cx);
     let _ = settle(&mut state, Msg::Scanned(text()), &cx);
     assert!(!state.add_key.typed());
 }
 
-/// Invariant: While one child's reveal or scan waits for its answer, another child's ask is refused and goes no further up; the same child asking again goes up again.
-/// Regression: The keys area sent every ask up, so two children's asks were open at once and an answer could not tell whose it was.
+/// Invariant: One ask is open at a time and the newest wins, as on `main`: another child's ask replaces the open one and the older gate's late answer shows nothing; the Devices sheet's Cancel ends the ask, and a later Show is answered.
+/// Regression: A stale record refused every other child's ask until a lock, so a cancelled Show locked the area's other reveals out; or a replaced ask's late answer opened the words.
 /// Owner: app
 #[test]
-fn a_second_ask_while_one_is_open_is_refused() {
+fn the_newest_ask_wins_and_a_cancel_ends_it() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = Keys::start(&mut Carried::empty(), &cx).0;
-    let ask = |who, gate| Msg::Asked(Ask::Reveal(who, gate));
-    let first = settle(&mut state, ask(Asker::KeyGen, Gate::app(1)), &cx);
-    assert!(matches!(first.as_slice(), [Out::Reveal(_)]));
-    assert!(settle(&mut state, ask(Asker::Krux, Gate::app(1)), &cx).is_empty());
-    let again = settle(&mut state, ask(Asker::KeyGen, Gate::app(1)), &cx);
-    assert!(matches!(again.as_slice(), [Out::Reveal(_)]));
-    let scan = |who| Msg::Asked(Ask::Scan(who, ScanFor::Key));
-    assert!(matches!(
-        settle(&mut state, scan(Asker::AddKey), &cx).as_slice(),
-        [Out::Scan(_)]
-    ));
-    assert!(settle(&mut state, scan(Asker::KeyGen), &cx).is_empty());
+    new_key_made(&mut state, &cx);
+    let first = show_asked(&mut state, &cx);
+    // Another child asks: it goes up and replaces the Show.
+    let other = settle(
+        &mut state,
+        Msg::Asked(Ask::Reveal(Asker::Krux, Gate::app(9))),
+        &cx,
+    );
+    assert!(matches!(other.as_slice(), [Out::Reveal(_)]));
+    let _ = settle(&mut state, Msg::Cleared(first), &cx);
+    assert!(!state.keygen.inner().making().shown());
+    // Show again, then the sheet is put away without an answer: nothing is open, and the next
+    // Show is answered.
+    let second = show_asked(&mut state, &cx);
+    let _ = settle(&mut state, Msg::Dropped, &cx);
+    let _ = settle(&mut state, Msg::Cleared(second), &cx);
+    assert!(!state.keygen.inner().making().shown());
+    let third = show_asked(&mut state, &cx);
+    let _ = settle(&mut state, Msg::Cleared(third), &cx);
+    assert!(state.keygen.inner().making().shown());
 }

@@ -87,19 +87,17 @@ impl Feature for Keys {
             }),
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
             Msg::Asked(Ask::Reveal(who, gate)) => {
-                // A second child's ask while one waits is refused (`main` held one gate).
-                if state.asked.ask_reveal(who, gate) {
-                    Effects::none().out(Out::Reveal(gate))
-                } else {
-                    Effects::none()
-                }
+                state.asked.ask_reveal(who, gate);
+                Effects::none().out(Out::Reveal(gate))
             }
             Msg::Asked(Ask::Scan(who, scan)) => {
-                if state.asked.ask_scan(who) {
-                    Effects::none().out(Out::Scan(scan))
-                } else {
-                    Effects::none()
-                }
+                state.asked.ask_scan(who);
+                Effects::none().out(Out::Scan(scan))
+            }
+            // The Devices sheet went away without an answer (Cancel, Back, the Lock sheet).
+            Msg::Dropped => {
+                state.asked.dropped();
+                Effects::none()
             }
             // An answer nobody waits for (a lock or a page left came between, or it is another
             // ask's gate) is dropped.
@@ -111,10 +109,13 @@ impl Feature for Keys {
                 Some(who) => scanned(state, who, text, cx),
                 None => Effects::none(),
             },
-            Msg::Left => when(built::CODEX_SHARES, || {
-                <CodexShares as Feature>::notice(&mut state.codex_shares, &Notice::Left, cx)
-                    .lift(Msg::CodexShares, codex_shares_out)
-            }),
+            Msg::Left => {
+                state.asked.left();
+                when(built::CODEX_SHARES, || {
+                    <CodexShares as Feature>::notice(&mut state.codex_shares, &Notice::Left, cx)
+                        .lift(Msg::CodexShares, codex_shares_out)
+                })
+            }
             Msg::OpenAddKey(code) => when(built::ADD_KEY, || {
                 // A worksheet that handed over its flow is closed: what it held is dropped.
                 if built::CODEX_SHARES {
@@ -244,6 +245,7 @@ impl Feature for Keys {
             | Msg::Scanned(_)
             | Msg::OpenAddKey(_)
             | Msg::OpenCodex32
+            | Msg::Dropped
             | Msg::Left => None,
         }
     }

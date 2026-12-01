@@ -19,6 +19,8 @@ pub enum Msg {
     OpenCodex32,
     /// New key's page was left (Back, Escape or another page): the worksheet is dropped.
     Left,
+    /// The Devices sheet was put away without an answer: no reveal waits.
+    Dropped,
     Press(Press),
     /// A child's reveal or scan on its way up: the area remembers which child asked, then asks.
     Asked(Ask),

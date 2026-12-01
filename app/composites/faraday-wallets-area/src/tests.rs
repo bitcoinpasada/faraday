@@ -631,6 +631,7 @@ fn a_lock_keeps_the_lists_records_and_not_the_wallet_it_showed() {
     let after = Wallets::start(&mut carried, &cx).0;
     assert_eq!(after.backups_list.area().records().len(), 1);
     assert_eq!(after.backups_list.area().at(), 0);
+}
 
 /// Runs a message and every message it queues, as the runtime does, and gives what went up.
 fn settle(state: &mut State, msg: Msg, cx: &faraday_kernel::Ctx<'_>) -> Vec<crate::Out> {
@@ -662,8 +663,8 @@ fn on_made_string(state: &mut State, cx: &faraday_kernel::Ctx<'_>) {
     }
 }
 
-/// Invariant: The device check's answer to a Show on the codex32 item reaches Back up, only for the gate it asked, and no answer reaches it while another child's ask is the one open, a lock or leaving the page drops it, and a second ask is refused while one waits.
-/// Regression: The area lifted Back up's reveal and dropped the answer, so the string never showed; or gave an answer to a child that had not asked; or kept the ask across a lock or accepted a second.
+/// Invariant: The device check's answer to a Show on the codex32 item reaches Back up, only for the gate it asked, and no answer reaches it while another child's ask is the one open, a lock or leaving the page drops it, the newest ask replaces the open one, and the Devices sheet's Cancel ends it.
+/// Regression: The area lifted Back up's reveal and dropped the answer, so the string never showed; or gave an answer to a child that had not asked; or kept the ask across a lock, or a cancelled ask was never ended.
 /// Owner: app
 #[test]
 fn the_device_checks_answer_shows_the_string_to_the_child_that_asked() {
@@ -686,29 +687,57 @@ fn the_device_checks_answer_shows_the_string_to_the_child_that_asked() {
     assert!(!state.backup.inner().codex32_shown());
     let _ = settle(&mut state, Msg::Cleared(gate), &cx);
     assert!(state.backup.inner().codex32_shown());
-    // Another child's ask is the open one: Back up's own ask is refused and its answer is not
-    // given to it.
+    // Another child asks after Back up's Show: the newest ask is the open one, and the Show's
+    // gate answers nothing.
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
     on_made_string(&mut state, &cx);
-    let other = Msg::Asked(Ask::Reveal(Asker::Restore, gate));
+    let _ = settle(&mut state, show(), &cx);
+    let other = Msg::Asked(Ask::Reveal(Asker::Restore, Gate::app(9)));
     assert!(matches!(
         settle(&mut state, other, &cx).as_slice(),
         [crate::Out::Reveal(_)]
     ));
-    assert!(settle(&mut state, show(), &cx).is_empty());
     let _ = settle(&mut state, Msg::Cleared(gate), &cx);
     assert!(!state.backup.inner().codex32_shown());
-    // A lock, and a page left, between the ask and the answer.
-    for between in 0..2 {
+    // The Devices sheet is put away without an answer (Cancel): the answer that comes is
+    // dropped, and Back up's next Show is answered. The seeds sheet's reveal is not refused.
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    on_made_string(&mut state, &cx);
+    let outs = settle(&mut state, show(), &cx);
+    let [crate::Out::Reveal(cancelled)] = outs.as_slice() else {
+        panic!("one reveal asked");
+    };
+    let cancelled = *cancelled;
+    let _ = settle(&mut state, Msg::Dropped, &cx);
+    let _ = settle(&mut state, Msg::Cleared(cancelled), &cx);
+    assert!(!state.backup.inner().codex32_shown());
+    let seeds = Msg::Asked(Ask::Reveal(Asker::Seeds, Gate::app(8)));
+    assert!(matches!(
+        settle(&mut state, seeds, &cx).as_slice(),
+        [crate::Out::Reveal(_)]
+    ));
+    let _ = settle(&mut state, Msg::Dropped, &cx);
+    let outs = settle(&mut state, show(), &cx);
+    let [crate::Out::Reveal(again)] = outs.as_slice() else {
+        panic!("one reveal asked");
+    };
+    let again = *again;
+    let _ = settle(&mut state, Msg::Cleared(again), &cx);
+    assert!(state.backup.inner().codex32_shown());
+    // A lock, and a page left (as the product leaves it), between the ask and the answer. After
+    // the lock the item is made again, so only the dropped ask keeps the string hidden.
+    for lock in [true, false] {
         let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
         on_made_string(&mut state, &cx);
         let _ = settle(&mut state, show(), &cx);
-        if between == 0 {
+        if lock {
             state.at_lock();
+            on_made_string(&mut state, &cx);
         } else {
-            let _ = Wallets::notice(&mut state, &Notice::Left, &cx);
+            let _ = settle(&mut state, Msg::Left, &cx);
         }
-        assert!(state.asked.cleared(gate).is_none());
+        let _ = settle(&mut state, Msg::Cleared(gate), &cx);
+        assert!(!state.backup.inner().codex32_shown());
     }
 }
 
@@ -737,29 +766,33 @@ fn a_scans_text_reaches_the_item_that_asked_and_no_other() {
     assert_eq!(state.backup.inner().codex32_typed(), 0);
     let _ = settle(&mut state, Msg::Scanned(text()), &cx);
     assert_eq!(state.backup.inner().codex32_typed(), 45);
-    // Another child's scan is the open one: Back up's is refused and the text is not its.
+    // Another child asks for a scan after Back up: the newest ask is the open one, and the text
+    // is not Back up's.
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
     on_made_string(&mut state, &cx);
+    asked(&mut state);
     let other = Msg::Asked(Ask::Scan(Asker::Restore, faraday_kernel::ScanFor::Key));
     assert!(matches!(
         settle(&mut state, other, &cx).as_slice(),
         [crate::Out::Scan(_)]
     ));
-    assert!(settle(&mut state, own(Own::ScanCopy), &cx).is_empty());
     let _ = settle(&mut state, Msg::Scanned(text()), &cx);
     assert_eq!(state.backup.inner().codex32_typed(), 0);
-    // A page left between the ask and the text: the text is dropped.
-    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    on_made_string(&mut state, &cx);
-    asked(&mut state);
-    let _ = Wallets::notice(&mut state, &Notice::Left, &cx);
-    assert!(state.asked.scanned().is_none());
-    // A lock between them: the ask is gone.
-    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    on_made_string(&mut state, &cx);
-    asked(&mut state);
-    state.at_lock();
-    assert!(state.asked.scanned().is_none());
+    // A lock, and a page left (as the product leaves it), between the ask and the text: the
+    // item is made again after the lock, so only the dropped ask keeps the text out.
+    for lock in [true, false] {
+        let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+        on_made_string(&mut state, &cx);
+        asked(&mut state);
+        if lock {
+            state.at_lock();
+            on_made_string(&mut state, &cx);
+        } else {
+            let _ = settle(&mut state, Msg::Left, &cx);
+        }
+        let _ = settle(&mut state, Msg::Scanned(text()), &cx);
+        assert_eq!(state.backup.inner().codex32_typed(), 0);
+    }
 }
 
 /// Invariant: A change the chart makes to a wallet's notes reaches the vault owner as one change, rather than being dropped on the way up.

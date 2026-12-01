@@ -2,7 +2,7 @@
 
 use faraday_app_test::{TestView, seen};
 use faraday_forms::Form;
-use faraday_kernel::{AtLock, Carried, Ctx, Feature, FlowMsg, Gate, Notice};
+use faraday_kernel::{AtLock, Carried, Ctx, Feature, FlowMsg, Gate};
 use faraday_key_making::{Press as Making, Way};
 use faraday_keygen::{Own, Press as KeyPress, STARTS};
 use faraday_text::secret::SecretText;
@@ -61,8 +61,25 @@ fn shown(state: &State) -> bool {
     state.keys().keygen().inner().making().shown()
 }
 
-/// Invariant: A Show on New key is answered by the device check into New key, not up to the root, and a lock or a page left between the press and the answer drops the answer.
-/// Regression: The device composite sent every answer of the device check up to the root, so the words never showed; or kept the ask across a lock.
+/// New key with Show pressed while a device is held: the Devices sheet holds the press, and the
+/// gate it holds is the one the answer will carry.
+fn show_held(state: &mut State, cx: &Ctx<'_>) -> Gate {
+    new_key_made(state, cx);
+    let outs = settle(state, show(), cx);
+    assert!(matches!(outs.as_slice(), [Out::Front(_)]));
+    assert!(!shown(state));
+    state
+        .devices()
+        .waiting()
+        .expect("the sheet holds the press")
+}
+
+fn understood() -> Msg {
+    Msg::Devices(faraday_devices::Press::Understood.into())
+}
+
+/// Invariant: A Show on New key is answered by the device check into New key, not up to the root, and a lock, a page left or the sheet's Cancel between the press and the answer drops the answer.
+/// Regression: The device composite sent every answer of the device check up to the root, so the words never showed; or kept the ask across a lock, a page left or a Cancel, so a late answer showed them.
 /// Owner: app
 #[expect(
     clippy::disallowed_methods,
@@ -73,13 +90,9 @@ fn the_device_checks_answer_to_an_area_goes_back_into_it() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = Device::start(&mut Carried::empty(), &cx).0;
-    new_key_made(&mut state, &cx);
-    let outs = settle(&mut state, show(), &cx);
-    // The Devices sheet holds the press; the person's I understand lets it through.
-    assert!(matches!(outs.as_slice(), [Out::Front(_)]));
-    assert!(!shown(&state));
-    let understood = Msg::Devices(faraday_devices::Press::Understood.into());
-    let outs = settle(&mut state, understood, &cx);
+    let _ = show_held(&mut state, &cx);
+    // The person's I understand lets the press through.
+    let outs = settle(&mut state, understood(), &cx);
     assert!(!outs.iter().any(|o| matches!(o, Out::Top(_))));
     assert!(shown(&state));
     // A gate of the vault owner's goes up to the root as it did.
@@ -89,38 +102,65 @@ fn the_device_checks_answer_to_an_area_goes_back_into_it() {
         up.as_slice(),
         [Out::Top(faraday_kernel::Top::Cleared(g))] if *g == vault
     ));
-    // A lock, and a page left, between the ask and the answer.
-    for lock in [true, false] {
+    // Between the ask and the answer: a lock, New key's page left (the message the product sends
+    // for it) and the Devices sheet's Cancel (what Back sends over it). The answer then goes
+    // up as nobody's, and does not reach the area even if it comes by another way.
+    for between in 0..3 {
         let mut state = Device::start(&mut Carried::empty(), &cx).0;
-        new_key_made(&mut state, &cx);
-        // The device check is holding the press: its answer is still to come.
-        state.waiting.ask_reveal(crate::Area::Keys);
-        if lock {
-            state.at_lock();
-        } else {
-            let _ = Device::notice(&mut state, &Notice::Left, &cx);
+        let gate = show_held(&mut state, &cx);
+        match between {
+            0 => state.at_lock(),
+            1 => {
+                let _ = settle(&mut state, keys(faraday_keys_area::Msg::Left), &cx);
+            }
+            _ => {
+                let _ = settle(&mut state, Msg::devices_away(), &cx);
+            }
         }
-        let outs = settle(&mut state, Msg::Cleared(Gate::app(1)), &cx);
+        let outs = settle(&mut state, Msg::Cleared(gate), &cx);
         assert!(matches!(outs.as_slice(), [Out::Top(_)]));
+        assert!(!shown(&state));
+        let _ = settle(&mut state, keys(faraday_keys_area::Msg::Cleared(gate)), &cx);
         assert!(!shown(&state));
     }
 }
 
-/// Invariant: A scan Add a key asked for is read by the scan feature and its text fills Add a key's line, and a lock or a page left between the ask and the text drops it.
-/// Regression: The device composite dropped the area's scan, so Scan did nothing and no text ever came back.
+/// Invariant: The Lock sheet coming up over the Devices sheet ends the press that waited under it: its late answer shows nothing.
+/// Regression: The ask survived the Lock sheet replacing the Devices sheet, so the area kept a record that no sheet could answer.
+/// Owner: app
+#[test]
+fn a_lock_sheet_over_the_devices_sheet_ends_the_ask() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Device::start(&mut Carried::empty(), &cx).0;
+    let gate = show_held(&mut state, &cx);
+    let lock = Msg::Power(faraday_power::Msg::Show(faraday_power::Which::LockAsk));
+    let _ = settle(&mut state, lock, &cx);
+    let _ = settle(&mut state, keys(faraday_keys_area::Msg::Cleared(gate)), &cx);
+    assert!(!shown(&state));
+}
+
+/// Invariant: A scan Add a key asked for fills Add a key's line, and a lock or a page left between the ask and the text drops it.
+/// Regression: The device composite dropped the area's scan, so no text ever came back; or kept the ask across a lock or a page left, so a scan nobody waited for landed in Add a key.
 /// Owner: app
 #[test]
 fn a_scan_add_a_key_asked_for_fills_its_line() {
     let view = TestView::device();
     let cx = view.ctx();
     let text = || SecretText::of("xprv-scanned");
-    let ready = |state: &mut State| {
+    let open_form = |state: &mut State| {
         let form = faraday_keys_area::Msg::AddKey(faraday_add_key::Msg::Form(Form::Xprv.code()));
         let _ = settle(state, keys(form), &cx);
-        let scan = keys(faraday_keys_area::Msg::AddKey(
-            faraday_add_key::Press::Scan.into(),
-        ));
-        let outs = settle(state, scan, &cx);
+    };
+    // Add a key draws no Scan yet: the ask is the message its press will send, lifted by the
+    // area (`Out::Scan`) and routed here as the composite routes it.
+    let ready = |state: &mut State| {
+        open_form(state);
+        let ask = keys(faraday_keys_area::Msg::Asked(faraday_keys_area::Ask::Scan(
+            faraday_keys_area::Asker::AddKey,
+            faraday_kernel::ScanFor::Key,
+        )));
+        let outs = settle(state, ask, &cx);
         assert!(matches!(outs.as_slice(), [Out::Camera(true)]));
     };
     let read = |state: &mut State| settle(state, Msg::Scan(faraday_scan::Msg::Read(text())), &cx);
@@ -129,15 +169,17 @@ fn a_scan_add_a_key_asked_for_fills_its_line() {
     assert!(!state.keys().add_key().typed());
     let _ = read(&mut state);
     assert!(state.keys().add_key().typed());
-    // A page left, and a lock, between the ask and the text.
+    // A lock, and a page left, between the ask and the text; the form is shown again after, so
+    // only the dropped ask keeps the text out.
     for lock in [true, false] {
         let mut state = Device::start(&mut Carried::empty(), &cx).0;
         ready(&mut state);
         if lock {
             state.at_lock();
         } else {
-            let _ = Device::notice(&mut state, &Notice::Left, &cx);
+            let _ = settle(&mut state, keys(faraday_keys_area::Msg::Left), &cx);
         }
+        open_form(&mut state);
         let _ = read(&mut state);
         assert!(!state.keys().add_key().typed());
     }

@@ -41,6 +41,12 @@ impl Msg {
         Msg::Keys(faraday_keys_area::Msg::sheet_back())
     }
 
+    /// A page of the wallets area was left: the area drops what waited for an answer.
+    #[must_use]
+    pub fn wallets_left() -> Msg {
+        Msg::Wallets(faraday_wallets_area::Msg::Left)
+    }
+
     /// The Devices sheet is put away without an answer: what waited under it is dropped.
     #[must_use]
     pub fn devices_away() -> Msg {
