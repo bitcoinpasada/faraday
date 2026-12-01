@@ -1966,6 +1966,7 @@ dependencies = [
  "faraday-templates",
  "faraday-testkit",
  "faraday-vault",
+ "serde_json",
 ]
 
 [[package]]

@@ -10,6 +10,45 @@ use crate::payment::{Checked, btc, is_transaction};
 use crate::state::fp_text;
 use crate::{Answer, Own, Press, Refusal, Silent, Step, Toast};
 
+/// The session's own words for a wallet it refused (`main`'s `Refusal::text`), every refusal
+/// named: the ones about files are worded by the domain.
+fn refusal_words(s: &'static Strings, why: &faraday_keys::Refusal) -> Text {
+    use faraday_keys::Refusal as R;
+    match why {
+        R::Words(t) => Text::fill(s.wallet_not_a_valid, &[t]),
+        R::Duplicate(fp) => Text::fill(s.wallet_is_already_loaded, &[&fp_text(*fp)]),
+        R::WrongKey { wanted, got } => Text::fill(s.wallet_these_words_give, &[got, wanted]),
+        R::NotOfWallet { got, wallet } => Text::fill(s.wallet_these_words, &[got, wallet]),
+        R::NotAWallet(e) => Text::fill(s.wallet_not_a_wallet, &[e]),
+        R::Network { offered, loaded } => Text::fill(
+            s.wallet_is_not_the_network,
+            &[
+                faraday_strings::network_name(*offered),
+                faraday_strings::network_name(*loaded),
+            ],
+        ),
+        R::NotAllowed(t) => Text::fill(s.wallet_is_not_a_key, &[t]),
+        R::StickAttached(noun) => Text::fill(s.stick_keys_keys_load, &[*noun]),
+        R::SilentDiffers(fp) => Text::fill(s.wallet_silent_differs, &[fp]),
+        R::SilentOtherKey { key, record } => {
+            Text::fill(s.wallet_silent_other_key, &[key, record])
+        }
+        R::NotYourKey(fp) => Text::fill(s.wallet_not_your_key, &[fp]),
+        R::NotBackedUp(fp) => Text::fill(s.wallet_not_backed_up, &[fp]),
+        R::Unconfirmed => Text::of(s.wallet_confirm_unconfirmed),
+        R::AccountUnchosen => Text::of(s.wallet_account_unchosen),
+        R::MuSigOneSeed => Text::of(s.wallet_musig_one_seed),
+        R::Moving => Text::of(s.wallet_moving),
+        R::NameTaken(_)
+        | R::NoSuchFile
+        | R::OtherBytes(_)
+        | R::SigningUnavailable
+        | R::SecretNotHeld => why
+            .file_text()
+            .unwrap_or_else(|| Text::of(s.wallet_no_such_file)),
+    }
+}
+
 type Pressing = FlowPress<Step, Press>;
 
 impl Worded for Refusal {
@@ -38,7 +77,7 @@ impl Worded for Toast {
             }
             Toast::Added => Line::Fixed(s.silent_added_to_your),
             Toast::NotATransaction => Line::Fixed(s.silent_not_a_transaction),
-            Toast::NotAdded => Line::Fixed(s.silent_not_added),
+            Toast::NotAdded(why) => Line::Filled(refusal_words(s, why)),
             Toast::Waits(name, card) => {
                 let on = if *card {
                     s.medium_for_the_card_or_stick_inline

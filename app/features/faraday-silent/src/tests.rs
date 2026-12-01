@@ -9,7 +9,7 @@ use faraday_bip::keys::{Fingerprint, Network};
 use faraday_bip::silent_wallet::SilentWallet;
 use faraday_kernel::session::{self, FileKind};
 use faraday_kernel::shared::{AnyChange, Done};
-use faraday_kernel::{AtLock, Carried, Feature, FileId, FlowMsg, StepFlow, WalletId};
+use faraday_kernel::{AtLock, Worded, Carried, Feature, FileId, FlowMsg, StepFlow, WalletId};
 use faraday_keys::Keys;
 use faraday_port::bytes::Bytes;
 use faraday_testkit::test_seeds;
@@ -320,6 +320,25 @@ fn a_refused_add_as_a_wallet_is_told_and_can_be_pressed_again() {
     let fx = seen(Silent::update(&mut state, FlowMsg::Own(refusal), &cx));
     assert_eq!(fx.notes.len(), 1);
     assert!(!refused(&state, &view, Press::AddWallet));
+}
+
+/// Invariant: A wallet the session refuses is told with the refusal's own words, naming the key it is about, not a generic line.
+/// Regression: Every refused Add as a wallet toasted one fixed line, so a record that differs from its key looked like any other refusal.
+/// Owner: app
+#[test]
+fn a_refused_add_as_a_wallet_says_why() {
+    let words = |why: faraday_keys::Refusal| {
+        faraday_app_test::with_show(|show| {
+            match crate::update::not_added(session::AddRefusal::Refused(why)).words(show) {
+                faraday_kernel::Line::Fixed(t) => t.to_string(),
+                faraday_kernel::Line::Filled(t) => t.to_string(),
+            }
+        })
+    };
+    let differs = words(faraday_keys::Refusal::SilentDiffers(faraday_port::Text::of("0f056943")));
+    assert!(differs.contains("0f056943") && differs.contains("does not match"));
+    let moving = words(faraday_keys::Refusal::Moving);
+    assert!(moving.contains("network is changing"));
 }
 
 /// Invariant: The scan key goes into the open vault as a note whose first line is the key's title and whose second is the BIP-392 scan key.

@@ -1,7 +1,7 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
 use faraday_bip::silent_wallet::{MAX_LABELS, SilentWallet};
-use faraday_kernel::session::{AddWallet, PutOutbox, TakeFile, WaitingItem, WalletSource};
+use faraday_kernel::session::{AddRefusal, AddWallet, PutOutbox, TakeFile, WaitingItem, WalletSource};
 use faraday_kernel::vaults::Put;
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Notice, Public, StepFlow,
@@ -10,6 +10,7 @@ use faraday_kernel::{
 use faraday_keys::silent::Receiver;
 use faraday_keys::{Part, Reveal};
 use faraday_port::Text;
+use faraday_strings::EN;
 use faraday_port::bytes::Bytes;
 use faraday_port::values::Medium;
 use faraday_vault::Record;
@@ -247,10 +248,10 @@ impl Silent {
                 let Some(key) = r.scan_key(Reveal::VaultEntry(Part::ScanKey)) else {
                     return FlowFx::<Silent>::none();
                 };
-                // `main`'s title line above the key. It is the note's content, formed as a file
-                // name is (`silent-{}.txt` above), not a screen's text: the toast names the
-                // same title through `present`.
-                let title = Text::fill("Silent payments scan key \u{b7} {}", &[&fp_text(fp)]);
+                // `main`'s title line above the key. Its words are the strings' own
+                // `silent_silent_payments_scan`, the one source the toast naming the title
+                // (`present`) reads too, so the two cannot drift.
+                let title = Text::fill(EN.silent_silent_payments_scan, &[&fp_text(fp)]);
                 let note = Text::fill("{}\n{}", &[&*title, key.as_str()]);
                 FlowFx::<Silent>::none().change(
                     Put {
@@ -462,7 +463,7 @@ impl StepFlow for Silent {
                 self.adding = false;
                 FlowFx::<Silent>::none().note(match done {
                     Ok(_) => Toast::Added,
-                    Err(_) => Toast::NotAdded,
+                    Err(e) => not_added(*e),
                 })
             }
         }
@@ -510,4 +511,13 @@ impl StepFlow for Silent {
     fn cancelled(&mut self) -> Ending {
         Ending::Cancelled
     }
+}
+
+/// The toast of a wallet the session refused: its own refusal, so the words are `main`'s.
+pub(crate) fn not_added(refusal: AddRefusal) -> Toast {
+    Toast::NotAdded(Box::new(match refusal {
+        AddRefusal::Refused(why) => why,
+        // The wallet waits for its confirmation: the keys' own refusal for that.
+        AddRefusal::Unconfirmed(_) => faraday_keys::Refusal::Unconfirmed,
+    }))
 }

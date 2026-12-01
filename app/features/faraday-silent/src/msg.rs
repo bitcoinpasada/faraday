@@ -76,7 +76,8 @@ pub enum Toast {
     /// The scan key is in the vault: the title it went in under.
     InVault(Text),
     Added,
-    NotAdded,
+    /// The session refused the wallet: its own refusal, worded where it is shown.
+    NotAdded(Box<faraday_keys::Refusal>),
     /// The file is no transaction.
     NotATransaction,
     /// The record file waits in the Outbox: its name, and whether the device boots from a card (else a stick).

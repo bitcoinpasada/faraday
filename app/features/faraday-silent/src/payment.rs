@@ -4,6 +4,8 @@
 //! Nothing here is a secret: the transaction, its previous outputs and the answer are public. The
 //! receiver that scans holds the scan private key and is dropped with the call.
 
+use faraday_bip::bitcoin::Transaction;
+use faraday_bip::silent::Payment;
 use faraday_kernel::Public;
 use faraday_kernel::session::FileKind;
 use faraday_keys::silent::Receiver;
@@ -71,6 +73,22 @@ pub(crate) fn answer(
     receiver: Option<&Receiver>,
     labels_out: u32,
 ) -> Option<Checked> {
+    let labels: Vec<u32> = (0..=labels_out).collect();
+    answer_by(
+        spending,
+        receiver.map(|r| move |tx: &Transaction, scripts: &[&[u8]], labels: &[u32]| {
+            r.payments_in(tx, scripts, labels)
+        }),
+        &labels,
+    )
+}
+
+/// [`answer`] with the scan given as a function of the transaction, its inputs' scripts and the
+/// labels, none where the key is not loaded: the check's own rules apart from the key that scans.
+pub(crate) fn answer_by<F>(spending: &Spending, scan: Option<F>, labels: &[u32]) -> Option<Checked>
+where
+    F: FnOnce(&Transaction, &[&[u8]], &[u32]) -> Result<Vec<Payment>, faraday_bip::silent::Error>,
+{
     let prevouts = spending.prevouts()?;
     let tx = spending.tx();
     for (input, prevout) in tx.input.iter().zip(&prevouts) {
@@ -80,12 +98,11 @@ pub(crate) fn answer(
             return Some(Checked::Unsigned);
         }
     }
-    let Some(receiver) = receiver else {
+    let Some(scan) = scan else {
         return Some(Checked::KeyNotLoaded);
     };
-    let labels: Vec<u32> = (0..=labels_out).collect();
     let scripts: Vec<&[u8]> = prevouts.iter().map(|s| s.as_bytes()).collect();
-    Some(match receiver.payments_in(tx, &scripts, &labels) {
+    Some(match scan(tx, &scripts, labels) {
         Err(_) => Checked::NoInputs,
         Ok(found) if found.is_empty() => Checked::NotPaid,
         Ok(found) => Checked::Paid(

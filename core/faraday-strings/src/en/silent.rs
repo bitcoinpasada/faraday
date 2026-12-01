@@ -52,8 +52,6 @@ macro_rules! words_silent {
     silent_silent_payments: "Silent payments",
     /// Toast in `silent_add_wallet`.
     silent_added_to_your: "Added to your wallets",
-    /// Toast of Add as a wallet when the session refused the wallet.
-    silent_not_added: "Not added to your wallets",
     /// Toast in `silent_check`.
     silent_not_a_transaction: "Not a transaction",
     /// Caution under a silent payments wallet's address while no key with
