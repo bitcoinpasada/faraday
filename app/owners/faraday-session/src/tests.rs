@@ -2546,7 +2546,7 @@ mod signing {
         assert_eq!(answer.signing.signed_inputs.len(), 1);
     }
 
-    /// Invariant: A danger the person held past on Review signs when it is accepted and refuses when it is not, and an answer to a refusal carries no PSBT.
+    /// Invariant: A danger the person held past on Review signs when it is accepted and refuses when it is not.
     /// Regression: Sign ignores `accepted` (signs past every danger, or refuses every one), or answers a half-signed PSBT with a refusal.
     /// Owner: app
     #[test]
@@ -2591,7 +2591,7 @@ mod signing {
         assert!(past.is_ok_and(|s| s.signing.signed_inputs.len() == 1));
     }
 
-    /// Invariant: Every refusal of Sign gives the MuSig2 round back whole, with the reason, whichever refusal it is and before any job.
+    /// Invariant: Every refusal of Sign gives the MuSig2 round back whole, with the reason, whichever refusal it is.
     /// Regression: A refusal drops the round (its secret nonces are lost and the spend cannot finish), or answers the wrong reason for a network, a held key, a missing seed, no key or a PSBT that does not read.
     /// Owner: app
     #[test]
