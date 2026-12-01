@@ -10,7 +10,7 @@ use faraday_vault_unlock::VaultUnlock;
 
 use crate::state::{Asker, OpenVault, Reader};
 use crate::summaries::{Summary, hex_id};
-use crate::{history, labels};
+use crate::{history, labels, ticks};
 
 use crate::{Msg, Out, State, Vaults};
 
@@ -540,6 +540,19 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             let (answer, raised) = labels::raise(state, &raise, cx.compute);
             let mut fx = Effects::none().done(id, Done::Vaults(vaults::Done::RaiseLabels(answer)));
             for v in raised {
+                state.open.edited(v);
+                fx = fx.out(Out::Shared(faraday_kernel::shared::Changed::Vaults(
+                    vaults::Changed::Edited(v),
+                )));
+            }
+            fx
+        }
+        // A register sheet's ticks kept in every vault holding the wallet (03 §7), answered
+        // without a word to the person, as `main` did.
+        AnyChange::Vaults(Change::KeepTicks(keep)) => {
+            let (answer, written) = ticks::keep(state, &keep, cx.compute);
+            let mut fx = Effects::none().done(id, Done::Vaults(vaults::Done::KeepTicks(answer)));
+            for v in written {
                 state.open.edited(v);
                 fx = fx.out(Out::Shared(faraday_kernel::shared::Changed::Vaults(
                     vaults::Changed::Edited(v),

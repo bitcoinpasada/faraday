@@ -13,6 +13,7 @@ mod history;
 #[cfg(test)]
 mod history_tests;
 mod labels;
+mod ticks;
 mod model;
 mod msg;
 mod page;

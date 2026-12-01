@@ -1,4 +1,9 @@
 use faraday_bip::keys::Fingerprint;
+use faraday_bip::policy::WalletPolicy;
+use faraday_crypto::work::Compute;
+use faraday_kernel::shared::session::WalletSource;
+use faraday_kernel::vaults::KeepTicks;
+use faraday_vault::records::{field, kind};
 use faraday_kernel::shared::session::{CheckPassphrase, RenameWallet};
 use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, ScanFor, View, WalletId};
@@ -19,6 +24,31 @@ pub enum Refusal {
     /// A register sheet's ticks name a key the wallet does not have, or are not one per key of
     /// the policy the sheet asked about: nothing is merged.
     NotInWallet,
+}
+
+/// Costs a parse of each wallet record of each open vault. A wallet that came from a vault takes
+/// the ticks that vault's records of the same wallet keep, key by key and never by place: a
+/// second record of the wallet in another key order adds its ticks to the first's, as `main`'s
+/// load did. The person's ticks of this session are kept.
+fn read_back(state: &mut State, id: WalletId, policy: &WalletPolicy, view: &View<'_>, c: &Compute) {
+    let same = policy.same_text();
+    let store = view.vaults.open();
+    for vault in store.ids() {
+        for (_, r) in store.records(vault).of(kind::WALLET) {
+            let Some(own) = r
+                .public_text(field::WALLET)
+                .and_then(|t| WalletPolicy::parse_any(c, t).ok())
+            else {
+                continue;
+            };
+            if *own.same_text() != *same {
+                continue;
+            }
+            let checked = r.keys_checked();
+            let ticks: Vec<bool> = (0..own.keys().len()).map(|k| checked.contains(&k)).collect();
+            state.merge_ticks(id, &own, &ticks);
+        }
+    }
 }
 
 /// The fingerprints of the keys loaded now.
@@ -200,7 +230,22 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             wallet,
             from,
             ticks,
-        } => state.merge_ticks(wallet, &from, &ticks),
+        } => {
+            state.merge_ticks(wallet, &from, &ticks);
+            // Each open vault keeping the wallet keeps the ticks too (`main`'s
+            // `vault_keep_sheet_ticks`).
+            if let Some(policy) = state.policy_of(wallet) {
+                let keep = KeepTicks {
+                    policy: policy.clone(),
+                    from: *from,
+                    ticks,
+                };
+                return Effects::none().change(keep, (), |(), done| {
+                    Msg::TicksKept(done)
+                });
+            }
+        }
+        Msg::TicksKept(_) => {}
         Msg::PassChecked { ticket, matched } => return checked(state, ticket, matched, cx),
     }
     Effects::none()
@@ -230,8 +275,11 @@ impl Feature for Wallets {
         match notice {
             Notice::Shared(Changed::Session(changed)) => match changed {
                 session::Changed::WalletCame(id) => {
-                    if let Some(w) = cx.view.session.wallet(*id) {
-                        state.came(*id, &w.policy, cx.view.session.keys(), cx.compute);
+                    if let Some(w) = cx.view.session.wallet(*id)
+                        && state.came(*id, &w.policy, cx.view.session.keys(), cx.compute)
+                        && matches!(w.source, WalletSource::Vault(_))
+                    {
+                        read_back(state, *id, &w.policy, &cx.view, cx.compute);
                     }
                 }
                 session::Changed::WalletGone(id) => state.gone(*id),
@@ -299,6 +347,7 @@ impl Feature for Wallets {
                 .then_some(Refusal::Gone),
             Msg::Press(Press::Make | Press::Restore | Press::SpendBackup | Press::ScanKey)
             | Msg::Key(_)
+            | Msg::TicksKept(_)
             | Msg::PassChecked { .. }
             | Msg::Renamed => None,
         }

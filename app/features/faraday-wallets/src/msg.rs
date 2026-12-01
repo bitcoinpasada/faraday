@@ -31,6 +31,9 @@ pub enum Msg {
         from: Box<WalletPolicy>,
         ticks: Vec<bool>,
     },
+    /// The vaults' answer to the ticks written into them. `main` told the person nothing of it,
+    /// so nothing is worded.
+    TicksKept(Result<(), faraday_kernel::vaults::TicksRefusal>),
 }
 
 impl From<Press> for Msg {

@@ -169,6 +169,18 @@ pub struct RaiseLabels {
     pub labels: u32,
 }
 
+/// A register sheet's ticks were merged into a wallet's key checks (03 §7): every open vault's
+/// record of the same wallet takes the keys ticked, each matched by the key itself, never by its
+/// place (`main`'s `vault_keep_sheet_ticks`). None is cleared.
+pub struct KeepTicks {
+    /// The wallet as the session holds it.
+    pub policy: WalletPolicy,
+    /// The policy the sheet asked about.
+    pub from: WalletPolicy,
+    /// One flag per key of `from`.
+    pub ticks: Vec<bool>,
+}
+
 pub enum Change {
     Put(Put),
     Close(Close),
@@ -176,6 +188,8 @@ pub enum Change {
     NoteNonces(NoteNonces),
     /// Boxed: a wallet's policy is large.
     RaiseLabels(Box<RaiseLabels>),
+    /// Boxed: two policies are large.
+    KeepTicks(Box<KeepTicks>),
 }
 
 /// Why a `Put` went nowhere: the vault owner's own, since `faraday_keys::Refusal` words what a key
@@ -244,12 +258,38 @@ pub enum Unraised {
     Sealing,
 }
 
+/// Why a [`KeepTicks`] wrote nothing in a vault or in any. `main` told the person none of it.
+#[derive(Public, PartialEq, Eq)]
+pub enum TicksRefusal {
+    /// No open vault holds the wallet's record.
+    NoVault,
+    /// The vaults whose record was not written; every other one holding the wallet was.
+    NotAll(Vec<NotKept>),
+}
+
+/// A vault whose record of the wallet took no tick, and why.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub struct NotKept {
+    pub vault: VaultId,
+    pub why: Unkept,
+}
+
+/// Why one vault's record took no tick.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Unkept {
+    /// The vault cannot be written.
+    ReadOnly,
+    /// The vault is being sealed.
+    Sealing,
+}
+
 pub enum Done {
     Put(Result<(), PutRefusal>),
     Close(Closed),
     Plan(Result<(), PlanRefusal>),
     NoteNonces(()),
     RaiseLabels(Result<(), LabelsRefusal>),
+    KeepTicks(Result<(), TicksRefusal>),
 }
 
 pub enum Changed {
@@ -266,6 +306,7 @@ change!(Vaults, Close => Closed, Closed::All);
 change!(Vaults, Plan => Result<(), PlanRefusal>, Err(PlanRefusal::NoVault));
 change!(Vaults, NoteNonces => (), ());
 change!(Vaults, RaiseLabels => Result<(), LabelsRefusal>, Err(LabelsRefusal::NoVault));
+change!(Vaults, KeepTicks => Result<(), TicksRefusal>, Err(TicksRefusal::NoVault));
 
 /// One signature that verified: the x of its key, the x of its nonce point (ECDSA's `r`,
 /// BIP-340's `R.x`; a MuSig2 partial's first public nonce) and the message it verified against
