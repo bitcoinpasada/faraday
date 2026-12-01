@@ -1,16 +1,32 @@
-use faraday_kernel::{Message, ScanFor};
+use faraday_keys::Refusal as KeysRefusal;
+use faraday_kernel::{FileId, Message, ScanFor};
+use faraday_port::bytes::Bytes;
 use faraday_present::Pressed;
+use faraday_text::Text;
 
 use crate::Page;
 
 #[derive(Message)]
 pub enum Msg {
     Press(Press),
+    /// A key typed into Type it's field. A mistyped secret, so withheld.
+    #[withheld]
+    Key(char),
+    /// Backspace in the field.
+    Backspace,
+    /// The clipboard's text, for the field. Withheld, as the text typed is.
+    #[withheld]
+    Pasted(Text),
+    /// A held file is decoded: the file, and the page Back returns to.
+    File(FileId, Page),
+    /// The session's answer to a file asked for.
+    #[withheld]
+    Taken(FileId, Page, Result<Bytes, KeysRefusal>),
 }
 
 impl From<Press> for Msg {
-    fn from(_press: Press) -> Msg {
-        todo!()
+    fn from(press: Press) -> Msg {
+        Msg::Press(press)
     }
 }
 
@@ -25,4 +41,15 @@ pub enum Out {
 
 /// What a press on this feature's page sends.
 #[derive(Clone, PartialEq, Pressed)]
-pub enum Press {}
+pub enum Press {
+    /// Type it: the field opens.
+    TypeIt,
+    /// The field's Clear.
+    Clear,
+    /// The field's Next: its text is read.
+    Next,
+    /// The transaction's hex is shown or hidden.
+    Hex,
+    /// Back from the result.
+    Back,
+}

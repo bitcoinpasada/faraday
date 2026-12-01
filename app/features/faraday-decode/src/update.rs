@@ -1,10 +1,28 @@
+use faraday_kernel::session::TakeFile;
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, View};
 
-use crate::{Decode, Msg, Out, State};
+use crate::state::Shown;
+use crate::tx::{self, AmountsFrom, Read, Refused, Source};
+use crate::typed::Why;
+use crate::{Decode, Msg, Out, Page, Press, State};
 
-/// Why a message is refused before `update` sees it.
+/// Why a message is refused before `update` sees it. None is: what Decode cannot do it says
+/// with a note (`Said`).
 #[derive(Public)]
 pub enum Refusal {}
+
+/// What a note tells the person.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Said {
+    /// The transaction is not decoded.
+    Refused(Refused),
+    /// The text typed or pasted is no PSBT or transaction.
+    Why(Why),
+    /// The file is no PSBT or transaction.
+    NotATransaction,
+    /// The file is gone.
+    NoSuchFile,
+}
 
 impl Feature for Decode {
     type State = State;
@@ -16,15 +34,137 @@ impl Feature for Decode {
         (State::new(), Effects::none())
     }
 
-    fn update(_state: &mut State, _msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        todo!()
+    fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        match msg {
+            Msg::Press(press) => press_of(state, press, cx),
+            Msg::Key(ch) => {
+                if let Some(t) = state.typed_mut() {
+                    t.key(ch);
+                }
+                Effects::none()
+            }
+            Msg::Backspace => {
+                if let Some(t) = state.typed_mut() {
+                    t.backspace();
+                }
+                Effects::none()
+            }
+            Msg::Pasted(text) => {
+                if let Some(t) = state.typed_mut() {
+                    t.paste(text.as_str());
+                }
+                Effects::none()
+            }
+            Msg::File(id, back) => Effects::none().change(TakeFile(id), (id, back), |(id, back), done| {
+                Msg::Taken(id, back, done)
+            }),
+            Msg::Taken(id, back, Ok(bytes)) => {
+                let source = file_name(cx, id).map_or(Source::Typed, Source::File);
+                match tx::read(cx.compute, bytes.expose()) {
+                    Some(read) => show(state, cx, read, source, back),
+                    None => Effects::none().note(Said::NotATransaction),
+                }
+            }
+            Msg::Taken(_, _, Err(_)) => Effects::none().note(Said::NoSuchFile),
+        }
     }
 
-    fn notice(_state: &mut State, _notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        todo!()
+    fn notice(state: &mut State, notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        match notice {
+            Notice::Left => state.left(),
+            Notice::Hide | Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
+        }
+        Effects::none()
     }
 
     fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
-        todo!()
+        None
+    }
+}
+
+fn file_name(cx: &Ctx<'_>, id: faraday_kernel::FileId) -> Option<faraday_text::Text> {
+    let s = cx.view.session;
+    s.inbox()
+        .iter()
+        .chain(s.outbox())
+        .find(|f| f.id == id)
+        .map(|f| f.name.clone())
+}
+
+fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    match press {
+        Press::TypeIt => {
+            // From a result: the field again, the text kept.
+            state.close_result();
+            state.open_typed();
+            Effects::none()
+        }
+        Press::Clear => {
+            if let Some(t) = state.typed_mut() {
+                t.clear();
+            }
+            Effects::none()
+        }
+        Press::Next => {
+            let Some(t) = state.typed_mut() else {
+                return Effects::none();
+            };
+            match t.next(cx.compute) {
+                Some(read) => show(state, cx, read, Source::Typed, Page::Decode),
+                None => Effects::none().note(Said::Why(Why::NotATransaction)),
+            }
+        }
+        Press::Hex => {
+            state.toggle_hex();
+            Effects::none()
+        }
+        Press::Back => {
+            state.close_result();
+            Effects::none()
+        }
+    }
+}
+
+/// Costs what `tx::decode` costs. A PSBT is taken apart as it states its amounts; a finished
+/// transaction has no amounts going in here (the Inbox's PSBTs are `tx::amounts_in`'s).
+fn show(
+    state: &mut State,
+    cx: &Ctx<'_>,
+    read: Read,
+    source: Source,
+    back: Page,
+) -> Effects<Msg, Out> {
+    let (tx, prevouts, from) = match read {
+        Read::Psbt(p) => {
+            let prevouts = tx::prevouts_of(&p);
+            (
+                p.unsigned_tx().clone(),
+                prevouts,
+                AmountsFrom::Psbt(source.clone()),
+            )
+        }
+        Read::Transaction(tx) => {
+            let (prevouts, from) = tx::amounts_in(&tx, &[]);
+            (tx, prevouts, from)
+        }
+    };
+    match tx::decode(
+        cx.compute,
+        &tx,
+        &prevouts,
+        cx.view.session.wallets(),
+        cx.view.mode.network,
+        source,
+    ) {
+        Ok(mut decoded) => {
+            decoded.amounts_from = from;
+            state.show(Shown {
+                decoded,
+                back,
+                show_hex: false,
+            });
+            Effects::none()
+        }
+        Err(refused) => Effects::none().note(Said::Refused(refused)),
     }
 }

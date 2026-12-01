@@ -12,6 +12,8 @@ mod msg;
 mod page;
 mod present;
 mod state;
+mod tx;
+mod typed;
 mod update;
 
 use faraday_kernel::{CarryName, JobKind, Public};
@@ -20,7 +22,9 @@ use faraday_port::values::Anchor;
 pub use model::Model;
 pub use msg::{Msg, Out, Press};
 pub use state::State;
-pub use update::Refusal;
+pub use tx::Refused;
+pub use typed::{TYPED_MAX, Why};
+pub use update::{Refusal, Said};
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct Decode;
