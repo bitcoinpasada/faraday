@@ -4,7 +4,7 @@
 //! indices at a time as a job, with how far it has got and **Stop**.
 
 use faraday_bip::bitcoin::secp256k1::Secp256k1;
-use faraday_bip::keys::{Fingerprint, Network};
+use faraday_bip::keys::{Fingerprint, Network, ScriptType};
 use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::WalletView;
@@ -57,6 +57,26 @@ struct UnderWay {
     next: u32,
 }
 
+/// The script of a place's addresses.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Script {
+    Legacy,
+    Nested,
+    Native,
+    Taproot,
+}
+
+impl Script {
+    fn of(t: ScriptType) -> Script {
+        match t {
+            ScriptType::Legacy => Script::Legacy,
+            ScriptType::NestedSegwit => Script::Nested,
+            ScriptType::NativeSegwit => Script::Native,
+            ScriptType::Taproot => Script::Taproot,
+        }
+    }
+}
+
 /// Where the address is: the wallet, the chain and the index, and each key's path to it.
 #[derive(Public)]
 pub struct Found {
@@ -67,6 +87,10 @@ pub struct Found {
     pub account: bool,
     pub change: bool,
     pub index: u32,
+    /// The script the place's addresses are of.
+    pub script: Script,
+    /// Signatures needed and keys, for a place of several keys.
+    pub multi: Option<(usize, usize)>,
     /// Each key's fingerprint and the path of the address under it, `m/84h/0h/0h/0/12`.
     pub keys: Vec<(Fingerprint, Text)>,
 }
@@ -135,6 +159,8 @@ impl Look {
             place,
             name: name.clone(),
             account: place >= self.wallets,
+            script: Script::of(policy.script_type()),
+            multi: policy.quorum(),
             change,
             index,
             keys,
@@ -144,6 +170,16 @@ impl Look {
 
     pub(crate) fn found(&self) -> Option<&Found> {
         self.found.as_ref()
+    }
+
+    /// How many places are wallets and how many are key accounts.
+    pub(crate) fn counts(&self) -> (usize, usize) {
+        (self.wallets, self.policies.len() - self.wallets)
+    }
+
+    /// The name of the first place: the one wallet, when only one was looked in.
+    pub(crate) fn first_name(&self) -> Option<&Text> {
+        self.names.first()
     }
 
     pub(crate) fn looked(&self) -> u32 {

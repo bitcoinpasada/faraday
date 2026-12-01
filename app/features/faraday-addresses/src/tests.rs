@@ -349,3 +349,71 @@ fn a_loaded_keys_standard_account_is_found() {
     );
     assert!(state.look().is_some_and(|l| l.found().is_none()));
 }
+
+/// What the page draws for `state`: each control's press, in the order drawn, and what the card says.
+fn drawn(view: &TestView, state: &State) -> (Vec<Press>, Option<(bool, String)>) {
+    view.showing(|v, s| {
+        let model = <Addresses as faraday_present::Present>::present(state, v, s);
+        let presses = faraday_app_test::hits_of((480, 4000), |ui| {
+            <Addresses as faraday_present::Page>::draw(&model, ui)
+        })
+        .into_iter()
+        .map(|h| h.press)
+        .collect();
+        let card = model
+            .card
+            .as_ref()
+            .map(|c| (c.found, c.head.as_str().to_owned()));
+        (presses, card)
+    })
+}
+
+/// Invariant: A missed address draws the longer looks and no Stop; the look pressed draws Stop in their place, and when it finds the address the card says where and offers no look.
+/// Regression: The page drew the looks of a find, or a look under way offered the looks again instead of Stop.
+/// Owner: app
+#[test]
+fn the_looks_drawn_are_the_ones_that_can_be_pressed_and_a_find_ends_them() {
+    let view = view();
+    let mut state = State::new();
+    let _ = pasted(&mut state, &view, &address(&view, true, 150));
+    let (presses, card) = drawn(&view, &state);
+    assert_eq!(card, Some((false, "Not found".to_owned())));
+    assert!(presses.contains(&Press::LookTo(1)) && presses.contains(&Press::LookTo(2)));
+    assert!(!presses.contains(&Press::Stop));
+    let mut fx = press(&mut state, &view, Press::LookTo(1));
+    let (presses, _) = drawn(&view, &state);
+    assert!(presses.contains(&Press::Stop));
+    assert!(!presses.contains(&Press::LookTo(1)));
+    while let Some(job) = fx.jobs.pop() {
+        let m = run(job);
+        fx = deliver(&mut state, &view, m);
+    }
+    let (presses, card) = drawn(&view, &state);
+    assert!(card.is_some_and(|(found, head)| found && head.starts_with("Found in ")));
+    assert!(!presses.iter().any(|p| matches!(p, Press::LookTo(_) | Press::Stop)));
+}
+
+/// Invariant: A find in a loaded key's standard account says it is the key's account, and a file's text files are drawn to choose from while the field is empty, each pressing to read that file.
+/// Regression: A key's account was worded as a wallet's, or the waiting files were not drawn once the field was empty.
+/// Owner: app
+#[test]
+fn a_key_account_is_worded_as_the_keys_and_waiting_files_are_drawn() {
+    let seed = faraday_testkit::TestSeed {
+        name: "abandon",
+        words: WORDS,
+    };
+    let view = TestView::device_on(Network::Mainnet)
+        .with_selftest_passed()
+        .with_key(seed);
+    let mut state = State::new();
+    let _ = pasted(
+        &mut state,
+        &view,
+        "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu",
+    );
+    let (_, card) = drawn(&view, &state);
+    assert!(card.is_some_and(|(found, head)| found && head.starts_with("Found in key ")));
+    let (view, text, _) = with_files(view);
+    let (presses, _) = drawn(&view, &State::new());
+    assert!(presses.contains(&Press::File(text)));
+}

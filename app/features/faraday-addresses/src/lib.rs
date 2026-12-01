@@ -1,10 +1,14 @@
 //! A feature of the app: Explore and Check an address.
 //! Section 09 §4.4 and §4.6, §4.7: the feature's shape.
 
-#![expect(dead_code, reason = "present reads these once its body is written")]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
+)]
+
+#![expect(
+    dead_code,
+    reason = "Explore reads the path helpers once it is built"
 )]
 
 mod accounts;
@@ -26,7 +30,7 @@ use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;
 
 pub use list::{Listed, Outcome, Row};
-pub use look::{CHUNK, Found, LOOK, Look, Stepped};
+pub use look::{CHUNK, Found, LOOK, Look, Script, Stepped};
 pub use model::Model;
 pub use msg::{Msg, Out, Press};
 pub use path::{DEPTHS, PathError, account_of, implied_script, parse_path, stepped};
