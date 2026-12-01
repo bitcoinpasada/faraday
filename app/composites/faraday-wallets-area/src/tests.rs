@@ -871,4 +871,30 @@ fn silent_payments_holds_no_secret_in_the_wallets_area() {
     use faraday_kernel::StepFlow;
     assert_eq!(state.silent.inner().at(), faraday_silent::Step::Address);
     assert!(!state.holds().any());
+/// Invariant: A lock carries the backups in progress through the wallets area: after it the one that was shown is shown, the other is beside it, and a carried backup that does not read is named once in a notice the area passes on.
+/// Regression: The area throws away what its backup flow's start tells, so a backup dropped at a lock goes unsaid, or it starts the flow without what the last build carried.
+/// Owner: app
+#[test]
+fn a_carried_backup_that_does_not_read_is_named_once_by_the_area() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    let mut carried = Carried::empty();
+    Wallets::carry(&mut state, &mut carried);
+    let body = "version\t3\nflow\tgpg\t0\t0\t0\t\t\t1\nplan\tzz\t\t0\t0\tp\n";
+    let mut bad = Carried::from_carry(
+        faraday_port::storage::Carry {
+            inbox: Vec::new(),
+            outbox: Vec::new(),
+            kept: vec![(
+                Text::of("backup_flow.kept"),
+                faraday_port::bytes::Bytes::new(body.as_bytes().to_vec()),
+            )],
+        },
+        false,
+    );
+    let (_, fx) = Wallets::start(&mut bad, &cx);
+    assert_eq!(seen(fx).notes.len(), 1);
+    let (_, fx) = Wallets::start(&mut carried, &cx);
+    assert!(seen(fx).notes.is_empty());
 }

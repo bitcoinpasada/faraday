@@ -1,5 +1,11 @@
 use faraday_kernel::{AtLock, Carried, Ctx, Feature};
 
+/// What the backup flow's start tells, in its own messages.
+pub(crate) type FlowFx = faraday_kernel::Effects<
+    <faraday_backup_flow::BackupFlow as Feature>::Msg,
+    <faraday_backup_flow::BackupFlow as Feature>::Out,
+>;
+
 use crate::asked::Asked;
 
 /// Whether a child is built: its `update`, `notice`, `refuses` and `carry` are no longer stubs.
@@ -52,10 +58,12 @@ pub struct State {
 }
 
 impl State {
-    /// Every child started from what the last build carried; what a child's start tells is
-    /// nothing yet.
-    pub(crate) fn start(carried: &mut Carried, cx: &Ctx<'_>) -> State {
-        State {
+    /// Every child started from what the last build carried. What a child's start tells is
+    /// nothing yet but the backup flow's: it says once that a kept backup was dropped, and the
+    /// composite lifts that.
+    pub(crate) fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, FlowFx) {
+        let (backup_flow, flow_fx) = <faraday_backup_flow::BackupFlow as Feature>::start(carried, cx);
+        let state = State {
             wallets: <faraday_wallets::Wallets as Feature>::start(carried, cx).0,
             create: <faraday_create::MakeWallet as Feature>::start(carried, cx).0,
             restore: <faraday_restore::Restore as Feature>::start(carried, cx).0,
@@ -65,10 +73,11 @@ impl State {
             addresses: <faraday_addresses::Addresses as Feature>::start(carried, cx).0,
             silent: <faraday_silent::Silent as Feature>::start(carried, cx).0,
             backup: <faraday_backup::BackUp as Feature>::start(carried, cx).0,
-            backup_flow: <faraday_backup_flow::BackupFlow as Feature>::start(carried, cx).0,
+            backup_flow,
             backups_list: <faraday_backups_list::BackupsList as Feature>::start(carried, cx).0,
             spend_backup: <faraday_spend_backup::SpendBackup as Feature>::start(carried, cx).0,
             asked: Asked::default(),
-        }
+        };
+        (state, flow_fx)
     }
 }
