@@ -590,17 +590,17 @@ fn removing_a_file_no_stick_holds_asks_first() {
         seen(route::<Files>(state, Msg::Press(Press::Files(p)), &cx))
     };
     let drawn = |state: &State| -> Vec<Press> {
-        let memo = faraday_kernel::Memo::new();
-        let show = faraday_kernel::Show::new(&faraday_strings::EN, &memo, None);
-        over(state, &cx.view, &show)
-            .into_iter()
-            .flat_map(|(_, sheet)| {
-                hits_of((480, 2000), |ui| {
-                    <Over<'_> as Drawn<Press>>::draw(&sheet, ui)
+        view.showing(|_, show| {
+            over(state, &cx.view, show)
+                .into_iter()
+                .flat_map(|(_, sheet)| {
+                    hits_of((480, 2000), |ui| {
+                        <Over<'_> as Drawn<Press>>::draw(&sheet, ui)
+                    })
                 })
-            })
-            .map(|h| h.press)
-            .collect()
+                .map(|h| h.press)
+                .collect()
+        })
     };
     let hold = Press::Files(FilesPress::DeleteHold);
     for lost in [FileId::minted(1), FileId::minted(2)] {
@@ -627,7 +627,11 @@ fn removing_a_file_no_stick_holds_asks_first() {
 /// Owner: app
 #[test]
 fn the_key_file_of_a_sealing_vault_is_not_removed() {
-    struct Sealing<'a>(faraday_keys::vault::OpenVaults, FileId, &'a std::cell::Cell<bool>);
+    struct Sealing<'a>(
+        faraday_keys::vault::OpenVaults,
+        FileId,
+        &'a std::cell::Cell<bool>,
+    );
     impl faraday_kernel::vaults::Read for Sealing<'_> {
         fn open(&self) -> &faraday_keys::vault::OpenVaults {
             &self.0

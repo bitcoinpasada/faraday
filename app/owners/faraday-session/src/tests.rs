@@ -5039,7 +5039,9 @@ fn the_inbox_finds_what_its_files_give_and_forgets_it_with_them() {
 fn foreign_key_file(path: &str) -> String {
     let c = faraday_app_test::test_compute();
     let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet);
-    let fp = keys.add_seed(c, &[7u8; 32], "").ok().expect("a seed");
+    let Ok(fp) = keys.add_seed(c, &[7u8; 32], "") else {
+        panic!("the seed is refused");
+    };
     let parsed: DerivationPath = path.parse().unwrap_or_default();
     let xpub = keys.xpub_at(c, 0, &parsed).expect("an account key");
     format!(
