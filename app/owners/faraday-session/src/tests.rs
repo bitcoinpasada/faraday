@@ -7166,3 +7166,214 @@ mod slip39_set_source {
         assert!(moved.store.keys().slip39_set_facts().is_none());
     }
 }
+
+mod vault_key_source {
+    use super::*;
+    use faraday_app_test::{test_compute, work};
+    use faraday_bip::keys::Fingerprint;
+    use faraday_kernel::session::{LoadVaultKey, VaultKeyRefusal};
+    use faraday_keys::Keys;
+    use faraday_keys::vault::{OpenVaults, VaultId};
+
+    /// The words' key under `passphrase`, as the keys make it.
+    fn key_of(passphrase: &str) -> Fingerprint {
+        let mut keys = Keys::on(faraday_bip::keys::Network::Mainnet);
+        keys.add_words_with(test_compute(), WORDS, passphrase, "", None)
+            .expect("the words make a key")
+    }
+
+    /// An open vault with the key of [`WORDS`] kept, with `passphrase` stored beside it.
+    fn vault_with(passphrase: Option<&str>) -> (OpenVaults, VaultId) {
+        use faraday_crypto::Zeroizing;
+        use faraday_keys::job::StretchJob;
+        use faraday_keys::vault::SEAL_RANDOM_LEN;
+        use faraday_vault::records::{field, kind, words_payload};
+        use faraday_vault::{Cost, Record};
+        let c = test_compute();
+        let made = StretchJob::make(
+            [7; 16],
+            faraday_text::Text::of("t"),
+            Cost {
+                memory_kib: 64 * 1024,
+                passes: 3,
+                lanes: faraday_vault::file::LANES,
+            },
+            SecretText::of("abc"),
+            Zeroizing::new([9; SEAL_RANDOM_LEN]),
+            None,
+        )
+        .run(c)
+        .into_made()
+        .unwrap_or_default();
+        let mut store = OpenVaults::default();
+        let Ok((vault, _)) = store.adopt(StretchJob::open(made, SecretText::of("abc")).run(c))
+        else {
+            panic!("the vault file opens")
+        };
+        let Ok(m) = faraday_keys::words::parse(c, faraday_bip::bip39::Language::English, WORDS)
+        else {
+            panic!("the words parse")
+        };
+        let mut record = Record::new(kind::KEY).with(field::KEY, &words_payload(&m));
+        if let Some(p) = passphrase {
+            record = record.with(field::KEY_PASSPHRASE, p.as_bytes());
+        }
+        store.insert(vault, record);
+        (store, vault)
+    }
+
+    /// The place of the vault's key record.
+    fn place(store: &OpenVaults, vault: VaultId) -> usize {
+        store
+            .records(vault)
+            .of(faraday_vault::records::kind::KEY)
+            .map(|(i, _)| i)
+            .next()
+            .expect("the vault keeps a key")
+    }
+
+    fn ask(vault: VaultId, record: usize, fingerprint: Fingerprint) -> Change {
+        Change::LoadVaultKey(LoadVaultKey {
+            vault,
+            record,
+            fingerprint,
+        })
+    }
+
+    fn answer(fx: &mut seen_type::Seen) -> Result<Fingerprint, VaultKeyRefusal> {
+        match fx.dones.pop() {
+            Some((_, Done::Session(session::Done::LoadVaultKey(answer)))) => answer,
+            _ => panic!("the load was not answered"),
+        }
+    }
+
+    /// The change given and its job run to its end, as the runtime does.
+    fn loaded(
+        state: &mut State,
+        cx: &Ctx<'_>,
+        n: u32,
+        change: Change,
+    ) -> Result<Fingerprint, VaultKeyRefusal> {
+        let mut fx = give(state, cx, n, change);
+        if fx.jobs.is_empty() {
+            return answer(&mut fx);
+        }
+        assert!(
+            fx.dones.is_empty(),
+            "nothing is answered before the job ends"
+        );
+        let (_, msg) = work(fx.jobs.remove(0));
+        answer(&mut seen(Session::update(state, msg, cx)))
+    }
+
+    fn view_with(store: OpenVaults) -> TestView {
+        TestView::device()
+            .with_selftest_passed()
+            .with_vaults(Box::new(Shelf(store)))
+    }
+
+    /// Invariant: A vault's key record chosen in Convert is loaded into the session with the passphrase the record stores, as a key of its own fingerprint, and the vault is left as it was.
+    /// Regression: The record's stored passphrase is dropped (a different key loads or none), or the load edits the vault.
+    /// Owner: app
+    #[test]
+    fn a_vault_key_loads_with_its_stored_passphrase_and_the_vault_is_left_alone() {
+        let (store, vault) = vault_with(Some("kept"));
+        let before = store.version(vault);
+        let at = place(&store, vault);
+        let view = view_with(store);
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let fp = key_of("kept");
+        assert_ne!(fp, key_of(""));
+        assert_eq!(
+            loaded(&mut state, &cx, 1, ask(vault, at, fp)).ok(),
+            Some(fp)
+        );
+        assert_eq!(
+            state
+                .keys()
+                .all()
+                .map(|k| k.fingerprint)
+                .collect::<Vec<_>>(),
+            vec![fp]
+        );
+        assert_eq!(cx.view.vaults.open().version(vault), before);
+        // The key without the passphrase is not the one chosen: nothing more loads.
+        assert!(matches!(
+            loaded(&mut state, &cx, 2, ask(vault, at, key_of(""))),
+            Err(VaultKeyRefusal::Gone)
+        ));
+        assert_eq!(state.keys().len(), 1);
+        // Asked again for the key held, the answer is the key.
+        assert_eq!(
+            loaded(&mut state, &cx, 3, ask(vault, at, fp)).ok(),
+            Some(fp)
+        );
+        assert_eq!(state.keys().len(), 1);
+    }
+
+    /// Invariant: A vault key is not loaded with a stick attached, before the self-test has passed, in a moving session, or from a record that is not there; each says why and leaves the keys as they were.
+    /// Regression: The load runs past the places keys may not load, or a place that is not a key record loads another.
+    /// Owner: app
+    #[test]
+    fn a_vault_key_is_refused_where_keys_may_not_load() {
+        let (store, vault) = vault_with(None);
+        let at = place(&store, vault);
+        let fp = key_of("");
+        let view = view_with(store);
+        let cx = view.ctx();
+
+        let with_stick = TestView::device()
+            .with_selftest_passed()
+            .with_stick_attached()
+            .with_vaults(Box::new(Shelf(vault_with(None).0)));
+        let cx_stick = with_stick.ctx();
+        let mut state = started(&with_stick);
+        assert!(matches!(
+            loaded(&mut state, &cx_stick, 1, ask(vault, at, fp)),
+            Err(VaultKeyRefusal::Keys(Refusal::StickAttached(_)))
+        ));
+        assert_eq!(state.keys().len(), 0);
+
+        let early = TestView::device().with_vaults(Box::new(Shelf(vault_with(None).0)));
+        let cx_early = early.ctx();
+        let mut state = started(&early);
+        assert!(matches!(
+            loaded(&mut state, &cx_early, 1, ask(vault, at, fp)),
+            Err(VaultKeyRefusal::SelfTest)
+        ));
+        assert_eq!(state.keys().len(), 0);
+
+        let mut state = started(&view);
+        assert!(matches!(
+            loaded(&mut state, &cx, 1, ask(vault, at + 5, fp)),
+            Err(VaultKeyRefusal::Gone)
+        ));
+        let _ = follow(&mut state, &cx, 2, faraday_bip::keys::Network::Testnet);
+        assert!(matches!(
+            loaded(&mut state, &cx, 3, ask(vault, at, fp)),
+            Err(VaultKeyRefusal::Moving)
+        ));
+        assert_eq!(state.keys().len(), 0);
+    }
+
+    /// Invariant: A lock that comes while a vault key is loading answers the load stopped, and the key the job works out afterwards is dropped: the session holds none.
+    /// Regression: The late result of a load joins the keys after a lock, leaving a key in a session that was wiped.
+    /// Owner: app
+    #[test]
+    fn a_lock_mid_load_leaves_no_key() {
+        let (store, vault) = vault_with(None);
+        let at = place(&store, vault);
+        let fp = key_of("");
+        let view = view_with(store);
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let mut fx = give(&mut state, &cx, 1, ask(vault, at, fp));
+        let (_, msg) = work(fx.jobs.remove(0));
+        let mut stop = seen(Session::notice(&mut state, &Notice::LockStopped, &cx));
+        assert!(matches!(answer(&mut stop), Err(VaultKeyRefusal::Stopped)));
+        let late = seen(Session::update(&mut state, msg, &cx));
+        assert!(late.dones.is_empty());
+        assert_eq!(state.keys().len(), 0);
+    }
+}

@@ -1,7 +1,7 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::{
-    self, AezeedRefusal, Draw, ForgetAezeed, ForgetSet, HoldShare, NoRandomness, ReadAezeed,
-    ShareRefusal,
+    self, AezeedRefusal, Draw, ForgetAezeed, ForgetSet, HoldShare, LoadVaultKey, NoRandomness,
+    ReadAezeed, ShareRefusal, VaultKeyRefusal,
 };
 use faraday_kernel::shared::Changed;
 use faraday_kernel::{
@@ -17,6 +17,7 @@ use crate::set::{self, SetAct, SetState};
 use crate::state::Failed;
 use crate::target::{ROWS, Slip, TAKE_MAX, Target, slip_after, slip_fits, slip_need};
 use crate::value::{Eye, Typed, WORDS, copy_is};
+use crate::vault_key::{self, NoVaultKey};
 use crate::{Convert, Out, Own, Press};
 use faraday_keys::slip39_set::SetFacts;
 use faraday_text::secret::SecretText;
@@ -77,6 +78,13 @@ pub enum Said {
     Aezeed(NoAezeed),
     /// A share typed was not held, for this reason.
     Share(Text),
+    /// The key of an open vault is loaded and is the source.
+    VaultKeyLoaded {
+        fingerprint: Fingerprint,
+        vault: Text,
+    },
+    /// The key of an open vault was not loaded, for this reason.
+    VaultKey(NoVaultKey),
 }
 
 /// Why an aezeed read held nothing, as the entry words it.
@@ -232,6 +240,57 @@ impl Convert {
             });
         }
         fx
+    }
+
+    /// The key of an open vault is asked of the session to load, as the vault's own Load does.
+    /// An ask still out is answered in its own turn and only the newest ticket counts.
+    fn load_vault_key(&mut self, fp: Fingerprint) -> FlowFx<Convert> {
+        let none = FlowFx::<Convert>::none();
+        let Some(row) = self.vault_keys.iter().find(|r| r.fingerprint == fp) else {
+            return none;
+        };
+        let change = LoadVaultKey {
+            vault: row.vault,
+            record: row.record,
+            fingerprint: fp,
+        };
+        let ticket = self.loading.begin();
+        none.change(change, ticket, |ticket, answer| {
+            faraday_kernel::FlowMsg::Own(Own::VaultKey { ticket, answer })
+        })
+    }
+
+    /// The session's answer: the key is loaded and is the source, with a note of where it came
+    /// from, or the note says why it was not loaded.
+    fn vault_key_loaded(
+        &mut self,
+        ticket: Ticket,
+        answer: Result<Fingerprint, VaultKeyRefusal>,
+    ) -> FlowFx<Convert> {
+        let none = FlowFx::<Convert>::none();
+        if !self.loading.take(ticket) {
+            return none;
+        }
+        match answer {
+            Ok(fp) => {
+                let from = self
+                    .vault_keys
+                    .iter()
+                    .find(|r| r.fingerprint == fp)
+                    .map(|r| r.vault_name.clone())
+                    .unwrap_or_default();
+                let forgot = self.forget_aezeed();
+                self.choose(fp);
+                forgot.note(Said::VaultKeyLoaded {
+                    fingerprint: fp,
+                    vault: from,
+                })
+            }
+            Err(why) => match NoVaultKey::of(why) {
+                Some(said) => none.note(Said::VaultKey(said)),
+                None => none,
+            },
+        }
     }
 
     /// A typed share is given to the session to hold. A share still out is answered by the
@@ -627,6 +686,7 @@ impl Convert {
                     return forgot;
                 }
             }
+            Press::VaultKey(fp) => return self.load_vault_key(fp),
             Press::OtherForms => self.other_forms = !self.other_forms,
             Press::To(place) => {
                 let Some(target) = row_for(self, &cx.view, place) else {
@@ -881,7 +941,9 @@ impl StepFlow for Convert {
             (Some(only), None) => Some(only.fingerprint),
             _ => None,
         };
-        (Convert::new(key), FlowFx::<Convert>::none())
+        let mut flow = Convert::new(key);
+        flow.vault_keys = vault_key::rows(cx.compute, &cx.view);
+        (flow, FlowFx::<Convert>::none())
     }
 
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<Convert>, Refusal> {
@@ -970,6 +1032,7 @@ impl StepFlow for Convert {
             Own::Aezeed { ticket, answer } => self.aezeed_read(ticket, answer),
             Own::HoldShare(share) => self.hold_share(share),
             Own::Share { ticket, answer } => self.share_held(ticket, answer, cx),
+            Own::VaultKey { ticket, answer } => self.vault_key_loaded(ticket, answer),
             Own::Forgot => FlowFx::<Convert>::none(),
             Own::Cleared(gate) => {
                 if self.revealing && gate == reveal() && self.at == Step::Result {
@@ -1005,7 +1068,10 @@ impl StepFlow for Convert {
                 | FactsChanged::Downloads
                 | FactsChanged::System,
             ) => {}
-            Notice::Shared(Changed::Vaults(_) | Changed::Settings(_)) => {}
+            Notice::Shared(Changed::Vaults(_)) => {
+                self.vault_keys = vault_key::rows(cx.compute, &cx.view);
+            }
+            Notice::Shared(Changed::Settings(_)) => {}
             Notice::Shared(Changed::Session(
                 session::Changed::KeyCame(_)
                 | session::Changed::KeyGone(_)
@@ -1061,6 +1127,7 @@ impl StepFlow for Convert {
             | Own::Aezeed { .. }
             | Own::HoldShare(_)
             | Own::Share { .. }
+            | Own::VaultKey { .. }
             | Own::Forgot => None,
             Own::Typed(key) => {
                 let typing = matches!(
@@ -1078,6 +1145,16 @@ impl StepFlow for Convert {
                     .position_of(fp.0)
                     .is_none()
                     .then_some(Refusal::NoKey),
+                Press::VaultKey(fp) => {
+                    if stick_in_the_way(view) {
+                        Some(Refusal::Stick)
+                    } else {
+                        self.vault_keys
+                            .iter()
+                            .all(|r| r.fingerprint != *fp)
+                            .then_some(Refusal::NotOffered)
+                    }
+                }
                 Press::OtherForms | Press::Another | Press::Done => None,
                 Press::SetAgain => self.set.is_none().then_some(Refusal::NotOffered),
                 Press::SetAct(act) => set_facts(self, view.session.keys())

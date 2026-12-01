@@ -85,6 +85,9 @@ impl Feature for Session {
             Msg::KefSealed(id, answered) => crate::kef::sealed(state, id, answered),
             Msg::Searched(id, answer) => crate::search::searched(state, id, answer),
             Msg::AezeedRead(id, read) => crate::aezeed::read_done(state, id, read),
+            Msg::VaultKeyLoaded(id, chosen, loaded) => {
+                crate::vault_key::loaded(state, id, chosen, loaded, cx)
+            }
             Msg::KefTimed(id, ran) => crate::kef::timed(state, id, ran, cx),
             Msg::Passphrased(id, then, loaded) => {
                 crate::passphrase::made(state, id, then, loaded, cx)
@@ -117,6 +120,7 @@ impl Feature for Session {
                 .and(crate::held::stopped(state))
                 .and(crate::search::stopped(state))
                 .and(crate::aezeed::stopped(state))
+                .and(crate::vault_key::stopped(state))
                 .and(crate::kef::stopped(state)),
             _ => Effects::none(),
         }
@@ -135,6 +139,7 @@ impl Feature for Session {
             | Msg::KefTimed(..)
             | Msg::Searched(..)
             | Msg::AezeedRead(..)
+            | Msg::VaultKeyLoaded(..)
             | Msg::Passphrased(..)
             | Msg::Signed(..)
             | Msg::MessageSigned(..) => None,
@@ -458,6 +463,8 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         Change::HoldShare(_) if state.moving() => crate::slip39_set::moving(id),
         Change::HoldShare(hold) => crate::slip39_set::hold(state, id, hold, cx),
         Change::ForgetSet(forget) => crate::slip39_set::forget(state, id, forget),
+        Change::LoadVaultKey(_) if state.moving() => crate::vault_key::moving(id),
+        Change::LoadVaultKey(load) => crate::vault_key::start(state, id, load, cx),
         Change::WithPassphrase(with) => crate::passphrase::start(state, id, with),
         Change::MarkChecked(mark) => {
             if state.wallets.mark_checked(mark.0) {

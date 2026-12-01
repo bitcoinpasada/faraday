@@ -1107,3 +1107,181 @@ mod slip39_set {
         assert!(forgets(&mut left(&mut c)));
     }
 }
+
+mod vault_key {
+    use super::*;
+    use faraday_app_test::test_compute;
+    use faraday_kernel::session::{Change, LoadVaultKey, VaultKeyRefusal};
+    use faraday_kernel::{AnyChange, Carried, ChangeFor};
+    use faraday_keys::vault::{OpenVaults, VaultId};
+
+    type Ask = ChangeFor<FlowMsg<Step, Own>>;
+
+    /// The open vaults a test gives the view.
+    struct Shelf(OpenVaults);
+
+    impl faraday_kernel::vaults::Read for Shelf {
+        fn open(&self) -> &OpenVaults {
+            &self.0
+        }
+        fn current(&self) -> Option<VaultId> {
+            None
+        }
+        fn edits(&self) -> faraday_kernel::Edits {
+            faraday_kernel::Edits::NONE
+        }
+    }
+
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "A35: the vaults' owner opens a vault; the test opens one to read its key records"
+    )]
+    /// A vault open with the key of `ABOUT` kept, labelled "Cold".
+    fn kept() -> (OpenVaults, VaultId) {
+        use faraday_crypto::Zeroizing;
+        use faraday_keys::job::StretchJob;
+        use faraday_keys::vault::SEAL_RANDOM_LEN;
+        use faraday_text::secret::SecretText;
+        use faraday_vault::records::{field, kind, words_payload};
+        use faraday_vault::{Cost, Record};
+        let c = test_compute();
+        let made = StretchJob::make(
+            [7; 16],
+            faraday_text::Text::of("t"),
+            Cost {
+                memory_kib: 64 * 1024,
+                passes: 3,
+                lanes: faraday_vault::file::LANES,
+            },
+            SecretText::of("abc"),
+            Zeroizing::new([9; SEAL_RANDOM_LEN]),
+            None,
+        )
+        .run(c)
+        .into_made()
+        .unwrap_or_default();
+        let mut store = OpenVaults::default();
+        let Ok((id, _)) = store.adopt(StretchJob::open(made, SecretText::of("abc")).run(c)) else {
+            panic!("the vault file opens")
+        };
+        let Ok(m) = faraday_keys::words::parse(c, faraday_bip::bip39::Language::English, ABOUT)
+        else {
+            panic!("the words parse")
+        };
+        store.insert(
+            id,
+            Record::new(kind::KEY)
+                .with(field::KEY, &words_payload(&m))
+                .with(field::KEY_LABEL, b"Cold"),
+        );
+        (store, id)
+    }
+
+    fn about() -> Fingerprint {
+        let mut keys = faraday_keys::Keys::on(Network::Mainnet);
+        keys.add_words(test_compute(), ABOUT, "", None)
+            .expect("the words make a key")
+    }
+
+    fn with_vault() -> TestView {
+        TestView::device()
+            .with_selftest_passed()
+            .with_vaults(Box::new(Shelf(kept().0)))
+    }
+
+    fn opened_flow(v: &TestView) -> Convert {
+        StepFlow::start(&mut Carried::empty(), &v.ctx()).0
+    }
+
+    fn ask(c: &mut Convert, v: &TestView) -> Ask {
+        let mut fx = press(c, v, Press::VaultKey(about()));
+        assert_eq!(fx.changes.len(), 1);
+        fx.changes.remove(0)
+    }
+
+    fn answered(
+        c: &mut Convert,
+        v: &TestView,
+        ask: Ask,
+        answer: Result<Fingerprint, VaultKeyRefusal>,
+    ) -> Seen {
+        let msg = done(ask, Answer::Session(Done::LoadVaultKey(answer)));
+        seen(StepFlow::own(c, own_of(msg), &v.ctx()))
+    }
+
+    /// Invariant: The key of an open vault is listed under From by its fingerprint and label and the vault's name; pressing it asks the session to load that record, and the answer of the live ticket makes the loaded key the source and opens To with a note naming the vault, while an older ticket's answer does nothing.
+    /// Regression: The row is lost, the press loads a record other than the one shown, or an answer asked before the last chooses a key.
+    /// Owner: app
+    #[test]
+    fn a_vault_key_is_asked_by_ticket_and_the_live_answer_opens_it_as_the_source() {
+        let v = with_vault();
+        let mut c = opened_flow(&v);
+        let fp = about();
+        assert_eq!(c.vault_keys.len(), 1);
+        assert_eq!(c.vault_keys[0].fingerprint, fp);
+        assert!(c.vault_keys[0].line.as_str().ends_with("Cold"));
+
+        let first = ask(&mut c, &v);
+        let (any, _) = faraday_app_test::changed(first);
+        let AnyChange::Session(Change::LoadVaultKey(LoadVaultKey {
+            vault,
+            record,
+            fingerprint,
+        })) = any
+        else {
+            panic!("the flow asks the session to load the key");
+        };
+        let (store, id) = kept();
+        assert_eq!(vault, id);
+        assert_eq!(
+            Some(record),
+            store
+                .records(id)
+                .of(faraday_vault::records::kind::KEY)
+                .map(|(i, _)| i)
+                .next()
+        );
+        assert_eq!(fingerprint, fp);
+
+        let old = ask(&mut c, &v);
+        let live = ask(&mut c, &v);
+        let loaded = TestView::device()
+            .with_selftest_passed()
+            .with_vaults(Box::new(Shelf(kept().0)))
+            .with_key(seed(ABOUT));
+        assert!(answered(&mut c, &loaded, old, Ok(fp)).notes.is_empty() && c.key.is_none());
+        let fx = answered(&mut c, &loaded, live, Ok(fp));
+        assert_eq!(fx.notes.len(), 1);
+        assert_eq!((c.key, c.aezeed, c.at), (Some(fp), false, Step::To));
+        assert!(c.done[Step::From.index()]);
+    }
+
+    /// Invariant: A vault key the session refuses is a note and chooses nothing; a stick attached refuses the press itself, and a key that is not a row is not offered.
+    /// Regression: A refused load leaves the flow on a key it does not hold, or the press loads past a stick.
+    /// Owner: app
+    #[test]
+    fn a_refused_vault_key_chooses_nothing() {
+        let v = with_vault();
+        let mut c = opened_flow(&v);
+        let live = ask(&mut c, &v);
+        let fx = answered(&mut c, &v, live, Err(VaultKeyRefusal::SelfTest));
+        assert_eq!(fx.notes.len(), 1);
+        assert!(c.key.is_none() && c.at == Step::From);
+        let live = ask(&mut c, &v);
+        let fx = answered(&mut c, &v, live, Err(VaultKeyRefusal::Stopped));
+        assert!(fx.notes.is_empty() && c.key.is_none());
+
+        let own = Own::from(Press::VaultKey(about()));
+        assert!(StepFlow::refuses(&c, &own, &v.ctx().view).is_none());
+        let other = Own::from(Press::VaultKey(Fingerprint([9, 9, 9, 9])));
+        assert_eq!(
+            StepFlow::refuses(&c, &other, &v.ctx().view),
+            Some(Refusal::NotOffered)
+        );
+        let stuck = with_vault().with_stick_attached();
+        assert_eq!(
+            StepFlow::refuses(&c, &own, &stuck.ctx().view),
+            Some(Refusal::Stick)
+        );
+    }
+}

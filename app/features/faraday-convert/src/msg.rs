@@ -1,5 +1,5 @@
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::session::{AezeedRefusal, NoRandomness, ShareRefusal};
+use faraday_kernel::session::{AezeedRefusal, NoRandomness, ShareRefusal, VaultKeyRefusal};
 use faraday_kernel::{Ending, FlowMsg, Gate, Message, ScanFor, Ticket};
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
@@ -52,6 +52,13 @@ pub enum Own {
         ticket: Ticket,
         answer: Result<(), ShareRefusal>,
     },
+    /// The session's answer to the vault key asked to load: its ticket, the key's fingerprint or
+    /// why none is loaded.
+    #[withheld]
+    VaultKey {
+        ticket: Ticket,
+        answer: Result<Fingerprint, VaultKeyRefusal>,
+    },
     /// The session dropped the source held.
     Forgot,
 }
@@ -78,6 +85,8 @@ impl core::convert::From<Ending> for Out {
 pub enum Press {
     /// Choose a loaded key.
     Key(Fingerprint),
+    /// Load the key of an open vault, by its fingerprint, and choose it.
+    VaultKey(Fingerprint),
     /// Open or close From's Other forms.
     OtherForms,
     /// A row of `ROWS`, by its place.

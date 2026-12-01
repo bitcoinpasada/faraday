@@ -21,6 +21,7 @@ mod target;
 mod tests;
 mod update;
 mod value;
+mod vault_key;
 
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
@@ -32,6 +33,7 @@ pub use set::{SetAct, SetState};
 pub use state::{Convert, Failed, State};
 pub use target::{NotOffered, ROWS, Row, Slip, Target, What};
 pub use update::{Answer, NoAezeed, Refusal, Said, Step};
+pub use vault_key::{NoVaultKey, VaultKeyRow};
 
 pub const JOBS: &[JobKind] = &[];
 pub const CARRY: &[CarryName] = &[];
