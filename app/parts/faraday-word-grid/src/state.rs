@@ -1,0 +1,346 @@
+//! The part's state: the words typed on a list, on the computer's keyboard into text or on the
+//! list's own keyboard (`main`'s `EntryState::{typed, keys, language_at, word_count, shift,
+//! languages}`).
+
+use core::fmt;
+
+use faraday_bip::bip39::Language;
+use faraday_kernel::{AtLock, Holds, Public};
+use faraday_text::secret::SecretText;
+
+use crate::entry::{ENTRY_WORDS, WordEntry};
+use crate::words::{self, WordKey};
+use crate::{COUNTS, LANGUAGES, on_screen};
+
+/// Why the words typed are not a list of words of the list.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Fault {
+    /// The word in this place (counted from 1) is on no word of the list at this place of
+    /// [`LANGUAGES`].
+    NotInList { at: u16, language: u8 },
+}
+
+/// The words' indices on the list: inline, wiped on drop, never copied and printed by count only.
+pub struct Indices {
+    words: [u16; ENTRY_WORDS],
+    n: usize,
+}
+
+impl Indices {
+    fn new() -> Indices {
+        Indices {
+            words: [0; ENTRY_WORDS],
+            n: 0,
+        }
+    }
+
+    fn push(&mut self, i: u16) -> bool {
+        if self.n == ENTRY_WORDS {
+            return false;
+        }
+        self.words[self.n] = i;
+        self.n += 1;
+        true
+    }
+
+    /// The indices, in order.
+    pub fn as_slice(&self) -> &[u16] {
+        &self.words[..self.n]
+    }
+}
+
+impl Drop for Indices {
+    fn drop(&mut self) {
+        self.words.fill(0);
+        self.n = 0;
+    }
+}
+
+impl fmt::Debug for Indices {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Indices({} words)", self.n)
+    }
+}
+
+/// The words typed: the text of a Latin list, or the entry of a list with a keyboard of its own.
+/// It holds no plain text outside `SecretText` and the entry's inline keys, has no `Clone`, and
+/// its `Debug` names a count only.
+pub struct State {
+    /// The BIP-39 list the words are typed from, by its place in [`LANGUAGES`].
+    pub(crate) language_at: u8,
+    /// How many words were chosen, 0 until one is: 12 boxes.
+    pub(crate) count: u8,
+    /// The words as typed, for a list typed on the computer's keyboard.
+    pub(crate) typed: SecretText,
+    /// The word entry, for a list typed on an on-screen keyboard; `None` for a Latin list, whose
+    /// words are typed into `typed`.
+    pub(crate) keys: Option<Box<WordEntry>>,
+    /// Every list's words go on the word keyboard (a small panel has no keyboard of its own).
+    pub(crate) on_keys: bool,
+    /// The on-screen keyboard's shift is on.
+    pub(crate) shift: bool,
+    /// The lists other than English are shown to choose from.
+    pub(crate) languages: bool,
+    /// What the last key did, for the owner.
+    pub(crate) last: Option<WordKey>,
+}
+
+/// The entry a list is typed on: up to 24 words, as many as are taken when the key is added.
+fn typer(lang: Language) -> Box<WordEntry> {
+    Box::new(WordEntry::new(lang, 24))
+}
+
+impl State {
+    /// An empty entry on English. `on_keys`: every list's words go on the word keyboard.
+    #[must_use]
+    pub fn new(on_keys: bool) -> State {
+        let mut state = State {
+            language_at: 0,
+            count: 0,
+            typed: SecretText::new(),
+            keys: None,
+            on_keys,
+            shift: false,
+            languages: false,
+            last: None,
+        };
+        state.restart_keys();
+        state
+    }
+
+    /// The BIP-39 list the words are typed from.
+    #[must_use]
+    pub fn language(&self) -> Language {
+        LANGUAGES[usize::from(self.language_at) % LANGUAGES.len()]
+    }
+
+    /// Its place in [`LANGUAGES`].
+    #[must_use]
+    pub fn language_at(&self) -> u8 {
+        self.language_at
+    }
+
+    /// How many word boxes the choice asks for: 12 until another count is chosen.
+    #[must_use]
+    pub fn chosen(&self) -> usize {
+        if COUNTS.contains(&self.count) {
+            usize::from(self.count)
+        } else {
+            12
+        }
+    }
+
+    /// How many word boxes to show with `filled` words in: the count chosen, or all 24 once the
+    /// words run past it.
+    #[must_use]
+    pub fn boxes(&self, filled: usize) -> usize {
+        let chosen = self.chosen();
+        if filled > chosen { 24 } else { chosen }
+    }
+
+    /// How many words are in: taken, on a list's own keyboard; typed whole, on a Latin one.
+    #[must_use]
+    pub fn filled(&self) -> usize {
+        match self.keys.as_ref() {
+            Some(w) => w.committed(),
+            None => self.typed.split_whitespace().count(),
+        }
+    }
+
+    /// Whether any word or key is held: a typed secret.
+    #[must_use]
+    pub fn holds_any(&self) -> bool {
+        !self.typed.is_empty() || self.keys.as_ref().is_some_and(|w| w.holds_any())
+    }
+
+    /// Nothing is typed.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        !self.holds_any()
+    }
+
+    /// What the last key did.
+    #[must_use]
+    pub fn last(&self) -> Option<WordKey> {
+        self.last
+    }
+
+    /// The on-screen keyboard's shift is on.
+    #[must_use]
+    pub fn shift(&self) -> bool {
+        self.shift
+    }
+
+    /// The list of lists is open.
+    #[must_use]
+    pub fn languages(&self) -> bool {
+        self.languages
+    }
+
+    /// The entry of a list with a keyboard of its own.
+    #[must_use]
+    pub fn keys(&self) -> Option<&WordEntry> {
+        self.keys.as_deref()
+    }
+
+    /// The words typed as text, for a Latin list: a secret, read only to be drawn masked.
+    #[must_use]
+    pub fn typed(&self) -> &str {
+        self.typed.as_str()
+    }
+
+    /// Starts the on-screen keyboard's words over on the list chosen.
+    pub(crate) fn restart_keys(&mut self) {
+        let lang = self.language();
+        if on_screen(lang) || self.on_keys {
+            self.keys = Some(typer(lang));
+        } else {
+            self.keys = None;
+        }
+    }
+
+    /// Clears the words: the words, the count and the refusal's source.
+    pub(crate) fn clear_words(&mut self) {
+        self.count = 0;
+        self.typed.clear();
+        self.last = None;
+        if self.keys.is_some() {
+            self.restart_keys();
+        }
+    }
+
+    /// Chooses the list `at`: a list with a keyboard of its own, or any on a small panel, starts
+    /// its words over; one typed in Latin letters keeps them.
+    pub(crate) fn choose_language(&mut self, at: u8, lang: Language) {
+        self.language_at = at;
+        self.shift = false;
+        self.last = None;
+        self.keys = (on_screen(lang) || self.on_keys).then(|| typer(lang));
+        if self.on_keys {
+            self.languages = false;
+        }
+    }
+
+    /// Puts the words `idx` of `lang`, at its place `at` in [`LANGUAGES`], in as typed, with the
+    /// count set to theirs: pasted words, each already on the list.
+    pub(crate) fn put_words(&mut self, at: u8, idx: &[u16]) {
+        self.language_at = at;
+        let lang = self.language();
+        if self.keys.is_some() || on_screen(lang) {
+            let mut w = typer(lang);
+            for &i in idx {
+                w.put(i);
+            }
+            self.keys = Some(w);
+            self.typed.clear();
+        } else {
+            self.typed.clear();
+            for &i in idx {
+                if let Some(t) = lang.typed(i) {
+                    for c in t.as_chars() {
+                        self.typed.push(*c);
+                    }
+                }
+                self.typed.push(' ');
+            }
+        }
+        self.count = u8::try_from(idx.len()).unwrap_or(0);
+        self.last = None;
+    }
+
+    /// Puts words typed as text in, a sample's or words read from a file: on the keyboard's words
+    /// where it has them.
+    pub(crate) fn fill(&mut self, text: &str) {
+        let lang = self.language();
+        if self.keys.is_some() {
+            let mut w = typer(lang);
+            for word in text.split_whitespace() {
+                for c in word.chars() {
+                    w.type_char(c);
+                }
+                w.take_typed();
+            }
+            self.keys = Some(w);
+        } else {
+            self.typed.set(text);
+            self.typed.push(' ');
+        }
+        self.last = None;
+    }
+
+    /// Takes the word being typed on the entry, then gives the indices of the words typed, or
+    /// the first that is on no list.
+    pub fn take_indices(&mut self) -> Result<Indices, Fault> {
+        let language = self.language_at;
+        let lang = self.language();
+        let mut out = Indices::new();
+        if let Some(w) = self.keys.as_mut() {
+            w.take_typed();
+            for i in w.committed_indices() {
+                out.push(i);
+            }
+            return Ok(out);
+        }
+        for (k, word) in self.typed.split_whitespace().enumerate() {
+            let Some(i) = words::typed_index(lang, word) else {
+                return Err(Fault::NotInList {
+                    at: u16::try_from(k + 1).unwrap_or(u16::MAX),
+                    language,
+                });
+            };
+            if !out.push(i) {
+                break;
+            }
+        }
+        Ok(out)
+    }
+
+    /// Wipes the words and the keys; the list and the count stay.
+    pub(crate) fn wipe(&mut self) {
+        self.typed.clear();
+        if let Some(w) = self.keys.as_mut() {
+            w.wipe();
+        }
+        self.shift = false;
+        self.languages = false;
+        self.last = None;
+    }
+}
+
+/// Counts only, never a word.
+impl fmt::Debug for State {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "word_grid::State({} words, list {})",
+            self.filled(),
+            self.language_at
+        )
+    }
+}
+
+impl AtLock for State {
+    fn holds(&self) -> Holds {
+        Holds {
+            kept: false,
+            typed: self.holds_any(),
+            session: false,
+            asks_first: None,
+        }
+    }
+
+    /// The words stay; nothing here is on show but what is typed, and masking is the feature's.
+    fn hide(&mut self) {}
+
+    fn at_lock(&mut self) {
+        self.wipe();
+    }
+}
+
+impl State {
+    /// Whether every list's words go on the word keyboard.
+    #[must_use]
+    pub fn on_keys(&self) -> bool {
+        self.on_keys
+    }
+}

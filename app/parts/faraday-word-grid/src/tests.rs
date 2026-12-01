@@ -1,0 +1,186 @@
+//! The word grid's rules: a typed word is taken only where it is on the list, the on-screen
+//! keyboard offers only keys that continue a word, Tab completes a single match, a caret key
+//! reopens the word beside it, and a lock leaves no word.
+
+use faraday_app_test::{TestView, seen};
+use faraday_bip::bip39::Language;
+use faraday_kernel::AtLock;
+use faraday_port::event::Key;
+
+use crate::{Fault, LANGUAGES, Msg, Press, State, WordEntry, update};
+
+fn keys(state: &mut State, text: &str) {
+    let view = TestView::device();
+    for c in text.chars() {
+        let _ = seen(update(state, Msg::Key(Key::Char(c), false), &view.ctx()));
+    }
+}
+
+fn press(state: &mut State, press: Press) {
+    let view = TestView::device();
+    let _ = seen(update(state, Msg::Press(press), &view.ctx()));
+}
+
+fn english() -> State {
+    State::new(false)
+}
+
+/// Invariant: A word typed on a Latin list is taken as a word of the list only where it is on the list; the first that is not is named by its place.
+/// Regression: A misspelt word reaches the mnemonic parser as if it were a word, so the refusal names the checksum and not the word to correct.
+/// Owner: app
+#[test]
+fn a_word_not_on_the_list_is_named_by_its_place() {
+    let mut s = english();
+    keys(&mut s, "abandon ");
+    keys(&mut s, "zzzz ");
+    assert_eq!(
+        s.take_indices().err(),
+        Some(Fault::NotInList { at: 2, language: 0 })
+    );
+}
+
+/// Invariant: Words typed on the list in full give their places on the list, in the order typed.
+/// Regression: The words come back in another order or with another word's place, so a key is made from other words than the person typed.
+/// Owner: app
+#[test]
+fn typed_words_give_their_places_in_order() {
+    let mut s = english();
+    keys(&mut s, "zoo abandon ");
+    let got = s.take_indices();
+    let want = [
+        Language::English.find_in("zoo"),
+        Language::English.find_in("abandon"),
+    ];
+    assert_eq!(
+        got.as_ref().map(|i| i.as_slice().to_vec()),
+        Ok(vec![
+            want[0].unwrap_or(u16::MAX),
+            want[1].unwrap_or(u16::MAX)
+        ])
+    );
+}
+
+/// Invariant: Tab completes the word typed where the letters can become one word of the list and no other.
+/// Regression: Tab leaves a single-match prefix as typed, so the word is refused at Add.
+/// Owner: app
+#[test]
+fn tab_completes_a_single_match() {
+    let mut s = english();
+    let view = TestView::device();
+    keys(&mut s, "abando");
+    let _ = seen(update(&mut s, Msg::Key(Key::Tab, false), &view.ctx()));
+    assert_eq!(s.typed(), "abandon ");
+}
+
+/// Invariant: A word typed whole and alone on its prefix is taken at once, with the space a person would type.
+/// Regression: A whole word stays open until Space, so a typed word runs into the next.
+/// Owner: app
+#[test]
+fn a_whole_word_is_taken_at_once() {
+    let mut s = english();
+    keys(&mut s, "zoo");
+    assert_eq!(s.typed(), "zoo ");
+}
+
+/// Invariant: On the list's own keyboard a key that continues no word is ignored, and a key that does is live before it is pressed.
+/// Regression: Any key is taken, so the person types a prefix no word has and the strip is empty with no way to see why.
+/// Owner: app
+#[test]
+fn a_key_that_continues_no_word_is_ignored() {
+    let mut s = State::new(true);
+    let view = TestView::device();
+    let _ = seen(update(&mut s, Msg::Press(Press::Key('q')), &view.ctx()));
+    let Some(w) = s.keys() else {
+        panic!("the entry is on the keyboard");
+    };
+    assert!(!w.live().contains('w'), "no English word starts with qw");
+    assert!(
+        w.live().contains('u'),
+        "quarter, quick and more go on with u"
+    );
+    press(&mut s, Press::Key('w'));
+    let Some(w) = s.keys() else {
+        panic!("the entry is on the keyboard");
+    };
+    assert_eq!(w.prefix(), &['q']);
+}
+
+/// Invariant: A candidate pressed is taken as the next word, and Backspace on an empty field steps back into the word before it.
+/// Regression: Backspace on an empty prefix does nothing, so a wrong word taken cannot be corrected on the keyboard.
+/// Owner: app
+#[test]
+fn backspace_on_an_empty_field_reopens_the_word_before() {
+    let mut s = State::new(true);
+    for c in "aband".chars() {
+        press(&mut s, Press::Key(c));
+    }
+    press(&mut s, Press::Candidate(0));
+    assert_eq!(s.filled(), 1);
+    press(&mut s, Press::Back);
+    assert_eq!(s.filled(), 0);
+    let Some(w) = s.keys() else {
+        panic!("the entry is on the keyboard");
+    };
+    assert_eq!(w.prefix().iter().collect::<String>(), "abandon");
+}
+
+/// Invariant: A caret key past a word's left edge opens the word before it for an edit, and the words after it are put back where they were once it is taken again.
+/// Regression: Past a word's edge the earlier word was not reopened (main 0d9ef7dd7).
+/// Owner: app
+#[test]
+fn a_caret_key_past_the_edge_reopens_the_earlier_word() {
+    let mut w = WordEntry::new(Language::English, 12);
+    for word in ["abandon", "zoo"] {
+        for c in word.chars() {
+            w.type_char(c);
+        }
+        w.take_typed();
+    }
+    assert_eq!(w.committed(), 2);
+    let moved = w.caret_key(Key::Left, None, false);
+    assert!(moved.is_some());
+    assert!(w.is_open(), "the word before the caret is open");
+    assert_eq!(w.committed(), 1);
+    assert!(w.close_word());
+    assert_eq!(w.committed(), 2, "the held word is put back after it");
+}
+
+/// Invariant: After a lock the words, the keys and the held words are gone and the state holds nothing.
+/// Regression: A lock leaves the typed words in the entry, so the next person to use the device reads a key's words on Add a key.
+/// Owner: app
+#[test]
+fn a_lock_leaves_no_word() {
+    for on_keys in [false, true] {
+        let mut s = State::new(on_keys);
+        keys(&mut s, "abandon ability ");
+        press(&mut s, Press::Key('z'));
+        assert!(s.holds().typed, "the words are held before the lock");
+        s.at_lock();
+        assert!(!s.holds().any());
+        assert_eq!(s.filled(), 0);
+    }
+}
+
+/// Invariant: The print of the state names a count and never a word.
+/// Regression: The state's debug print shows the words typed, so one log line is a seed.
+/// Owner: app
+#[test]
+fn the_print_names_no_word() {
+    let mut s = english();
+    keys(&mut s, "abandon ");
+    let shown = format!("{s:?}");
+    assert!(!shown.contains("abandon"));
+}
+
+/// Invariant: The list chosen decides which keyboard types the words: a Latin list is typed as text, kana and the other three on their own keyboard.
+/// Regression: Japanese words are typed into the Latin text field, which has no key for them.
+/// Owner: app
+#[test]
+fn a_list_with_its_own_keyboard_is_typed_on_it() {
+    let mut s = english();
+    assert!(s.keys().is_none());
+    for (at, lang) in LANGUAGES.iter().enumerate() {
+        press(&mut s, Press::Language(at as u8));
+        assert_eq!(s.keys().is_some(), crate::on_screen(*lang));
+    }
+}

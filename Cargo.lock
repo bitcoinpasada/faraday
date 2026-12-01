@@ -2493,6 +2493,7 @@ dependencies = [
 name = "faraday-ways-in"
 version = "0.0.0"
 dependencies = [
+ "faraday-app-test",
  "faraday-forms",
  "faraday-intake",
  "faraday-kernel",
@@ -2519,6 +2520,7 @@ dependencies = [
 name = "faraday-word-grid"
 version = "0.0.0"
 dependencies = [
+ "faraday-app-test",
  "faraday-bip",
  "faraday-kernel",
  "faraday-port",
