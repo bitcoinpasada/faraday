@@ -25,7 +25,7 @@ pub struct QrSheet<'s> {
     pub(crate) subtitle: Text,
     pub(crate) caution: Option<&'s Text>,
     /// Whether scanning it is safe, said beside the code itself.
-    pub(crate) secret: bool,
+    pub(crate) tag: &'static str,
     pub(crate) code: Option<&'s faraday_codec::qr::QrMatrix>,
     pub(crate) whole: Option<&'s Text>,
     /// Format, part size and speed, each a row, none where there is no choice.
@@ -54,9 +54,12 @@ pub struct CardView<'s> {
     pub(crate) facts: Vec<Text>,
     /// The unrecognised text, its eye, and whether it is shown.
     pub(crate) masked: Option<(&'s str, bool)>,
-    pub(crate) not_kept: bool,
+    /// The eye's words: show, or hide again.
+    pub(crate) eye: &'static str,
+    /// The line that says the code is not kept, where it is not.
+    pub(crate) not_kept: Option<&'static str>,
     /// The line that says a stick is in the way of a way that loads a key.
-    pub(crate) stick_in: bool,
+    pub(crate) stick_in: Option<&'static str>,
 }
 
 /// A button of the foot, its words and whether it is offered.

@@ -22,7 +22,7 @@ use faraday_port::values::Anchor;
 
 pub use model::Model;
 pub use msg::{Msg, Out, Press};
-pub use qr::{QrShow, QrView};
+pub use qr::{Enveloped, Fault, QrShow, QrView};
 pub use state::State;
 pub use update::{Refusal, Said};
 pub use words::{fact, label, made, note, progress, way, why_text};

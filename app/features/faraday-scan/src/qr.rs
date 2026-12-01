@@ -159,3 +159,48 @@ impl QrView {
         self.frames.get(i)
     }
 }
+
+/// Why the sender made no codes, as a note holds it.
+#[derive(faraday_kernel::Public, Copy, PartialEq, Eq)]
+pub enum Fault {
+    TooLargeForBbqr,
+    Code,
+    Envelope(Enveloped),
+}
+
+/// Why a Faraday file envelope was refused.
+#[derive(faraday_kernel::Public, Copy, PartialEq, Eq)]
+pub enum Enveloped {
+    Size,
+    Kind,
+    Name,
+    TooLarge,
+    NotEnvelope,
+    NoName,
+    NoKind,
+    NoData,
+    NotBase64,
+    Mismatch,
+}
+
+impl From<Error> for Fault {
+    fn from(e: Error) -> Fault {
+        use faraday_qr::envelope::Error as E;
+        match e {
+            Error::TooLargeForBbqr => Fault::TooLargeForBbqr,
+            Error::Code => Fault::Code,
+            Error::Envelope(e) => Fault::Envelope(match e {
+                E::Size => Enveloped::Size,
+                E::Kind => Enveloped::Kind,
+                E::Name => Enveloped::Name,
+                E::TooLarge => Enveloped::TooLarge,
+                E::NotEnvelope => Enveloped::NotEnvelope,
+                E::NoName => Enveloped::NoName,
+                E::NoKind => Enveloped::NoKind,
+                E::NoData => Enveloped::NoData,
+                E::NotBase64 => Enveloped::NotBase64,
+                E::Mismatch => Enveloped::Mismatch,
+            }),
+        }
+    }
+}

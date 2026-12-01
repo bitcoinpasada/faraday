@@ -56,22 +56,15 @@ fn card<'a>(c: &'a CardView<'a>) -> Vec<Block<'a, Press>> {
             mono: true,
         });
         blocks.push(Block::Buttons(vec![ButtonModel {
-            label: Shown::plain(if shown {
-                faraday_strings::EN.tip_hide
-            } else {
-                faraday_strings::EN.tip_show
-            }),
+            label: Shown::plain(c.eye),
             style: Style::Text,
             offered: faraday_organisms::Offered::Yes(Press::Eye),
             chosen: false,
             icon: Some(if shown { Icon::EyeOff } else { Icon::Eye }),
         }]));
     }
-    if c.not_kept {
-        blocks.push(para(Shown::plain(faraday_strings::EN.read_not_kept)));
-    }
-    if c.stick_in {
-        blocks.push(para(Shown::plain(faraday_strings::EN.read_need_no_stick)));
+    for line in [c.not_kept, c.stick_in].into_iter().flatten() {
+        blocks.push(para(Shown::plain(line)));
     }
     blocks
 }
@@ -114,11 +107,7 @@ fn qr_sheet(s: &QrSheet<'_>, ui: &mut Ui<'_, Press>) {
     if let Some(c) = s.caution {
         blocks.push(para(Shown::plain(c)));
     }
-    blocks.push(para(Shown::plain(if s.secret {
-        faraday_strings::EN.qr_secret_whoever_scans
-    } else {
-        faraday_strings::EN.qr_public_safe_to_scan
-    })));
+    blocks.push(para(Shown::plain(s.tag)));
     if let Some(code) = s.code {
         blocks.push(Block::Code(QrModel {
             code,

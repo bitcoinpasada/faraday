@@ -114,7 +114,11 @@ fn qr_sheet<'s>(q: &'s QrView, view: &View<'s>) -> QrSheet<'s> {
         title: q.title(),
         subtitle,
         caution: q.caution(),
-        secret: q.secret(),
+        tag: if q.secret() {
+            EN.qr_secret_whoever_scans
+        } else {
+            EN.qr_public_safe_to_scan
+        },
         code: q.code(at),
         whole: q.whole(),
         rows,
@@ -167,8 +171,14 @@ impl Present for Scan {
                         kind: label(kind, &EN),
                         facts: card.facts().iter().map(|f| crate::fact(f, &EN)).collect(),
                         masked: secret,
-                        not_kept: card.not_kept(),
-                        stick_in: stick_in(view.facts) && card.ways().iter().any(Way::loads_a_key),
+                        eye: match secret {
+                            Some((_, true)) => EN.tip_hide,
+                            _ => EN.tip_show,
+                        },
+                        not_kept: card.not_kept().then_some(EN.read_not_kept),
+                        stick_in: (stick_in(view.facts)
+                            && card.ways().iter().any(Way::loads_a_key))
+                        .then_some(EN.read_need_no_stick),
                     }),
                     foot,
                 })
@@ -204,7 +214,10 @@ impl Present for Scan {
 impl Worded for Said {
     fn words(&self, _show: &Show<'_>) -> Line {
         match self {
-            Said::Cannot(why) => Line::Filled(Text::fill(EN.open_qr_cannot_make, &[why])),
+            Said::Cannot(fault) => {
+                let why = crate::words::cannot(*fault, &EN);
+                Line::Filled(Text::fill(EN.open_qr_cannot_make, &[why]))
+            }
         }
     }
 }

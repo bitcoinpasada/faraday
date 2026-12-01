@@ -5,6 +5,7 @@ use faraday_port::bytes::Bytes;
 use faraday_scan_part::{Around, Fed, asked};
 use faraday_text::secret::SecretText;
 
+use crate::qr::Fault;
 use crate::{Msg, Out, Press, Scan, State};
 
 /// Whether a stick is in or listed: a key load and the camera wait for it to be out.
@@ -33,7 +34,7 @@ fn paste(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 fn qr_pressed(state: &mut State, press: &Press, cx: &Ctx<'_>) -> Option<Effects<Msg, Out>> {
     let remade = |r: Result<(), faraday_qr::send::Error>| match r {
         Ok(()) => Effects::none(),
-        Err(e) => Effects::none().note(Said::Cannot(crate::words::cannot(e, &faraday_strings::EN))),
+        Err(e) => Effects::none().note(Said::Cannot(e.into())),
     };
     Some(match press {
         Press::QrFormat(i) => remade(state.qr.as_mut().map_or(Ok(()), |q| q.format(cx, *i))),
@@ -101,8 +102,8 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 /// What a note tells the person.
 #[derive(Public)]
 pub enum Said {
-    /// The sender made no codes of it: why, in words.
-    Cannot(&'static str),
+    /// The sender made no codes of it.
+    Cannot(Fault),
 }
 
 /// Why a message is refused before `update` sees it.
@@ -167,8 +168,7 @@ impl Feature for Scan {
                     state.qr = Some(view);
                     Effects::none()
                 }
-                Err(e) => Effects::none()
-                    .note(Said::Cannot(crate::words::cannot(e, &faraday_strings::EN))),
+                Err(e) => Effects::none().note(Said::Cannot(e.into())),
             },
             Msg::Saved => Effects::none(),
             Msg::Press(press) => pressed(state, press, cx),

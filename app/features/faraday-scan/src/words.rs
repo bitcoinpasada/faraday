@@ -248,11 +248,22 @@ pub fn made(made: faraday_qr::send::Made, s: &'static Strings) -> Text {
 }
 
 /// Why the sender made no codes, as the sheet says it.
-pub(crate) fn cannot(e: faraday_qr::send::Error, s: &'static Strings) -> &'static str {
-    use faraday_qr::send::Error;
-    match e {
-        Error::TooLargeForBbqr => s.bbqr_frames_too_large,
-        Error::Envelope(e) => envelope_words(e, s),
-        Error::Code => s.qr_send_code_failed,
+pub(crate) fn cannot(fault: crate::qr::Fault, s: &'static Strings) -> &'static str {
+    use crate::qr::{Enveloped as E, Fault};
+    match fault {
+        Fault::TooLargeForBbqr => s.bbqr_frames_too_large,
+        Fault::Code => s.qr_send_code_failed,
+        Fault::Envelope(e) => match e {
+            E::Size => s.envelope_size,
+            E::Kind => s.envelope_kind,
+            E::Name => s.envelope_name,
+            E::TooLarge => s.envelope_too_large,
+            E::NotEnvelope => s.envelope_not,
+            E::NoName => s.envelope_no_name,
+            E::NoKind => s.envelope_no_kind,
+            E::NoData => s.envelope_no_data,
+            E::NotBase64 => s.envelope_not_base64,
+            E::Mismatch => s.envelope_mismatch,
+        },
     }
 }
