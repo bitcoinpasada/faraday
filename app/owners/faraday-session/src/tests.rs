@@ -2778,6 +2778,102 @@ mod signing {
         assert_eq!(back.as_ref().map(MusigSession::txid), txid);
     }
 
+    /// The vaults as `Sign` reads them: none open, holding what the signed amounts remember.
+    struct Remembering {
+        open: faraday_kernel::shared::Empty,
+        amounts: faraday_kernel::vaults::Amounts,
+    }
+
+    impl faraday_kernel::vaults::Read for Remembering {
+        fn open(&self) -> &faraday_keys::vault::OpenVaults {
+            faraday_kernel::vaults::Read::open(&self.open)
+        }
+
+        fn current(&self) -> Option<faraday_keys::vault::VaultId> {
+            None
+        }
+
+        fn edits(&self) -> faraday_kernel::Edits {
+            faraday_kernel::Edits::NONE
+        }
+
+        fn amounts(&self) -> faraday_kernel::vaults::Amounts {
+            self.amounts.clone()
+        }
+    }
+
+    /// A regtest view whose signed amounts hold the demo transaction as signed with `amounts`
+    /// (one more satoshi than it states when `other`), and the setting `on` or off.
+    fn remembering(other: bool, on: bool) -> TestView {
+        let (tx, stated) = crate::signing::stated(&psbt_of(DEMO)).unwrap_or_default();
+        let mut amounts = faraday_kernel::vaults::Amounts::default();
+        let signed_with: Vec<u64> = stated.iter().map(|a| a + u64::from(other)).collect();
+        amounts.note(tx, &signed_with);
+        amounts.set_on(on);
+        regtest().with_vaults(Box::new(Remembering {
+            open: faraday_kernel::shared::Empty::new(),
+            amounts,
+        }))
+    }
+
+    fn demo_answer(state: &mut State, cx: &Ctx<'_>, n: u32) -> Result<session::Signed, NotSigned> {
+        signed(state, cx, n, sign_change(bytes_of(DEMO), None, vec![]))
+    }
+
+    /// Invariant: A transaction signed before that now states other amounts for its inputs is refused and nothing is signed, with the setting on or off, and again after a lock; one stating the same amounts signs again.
+    /// Regression: Sign signs the same transaction twice with an input amount lied about the second time (the fee attack on a signer that trusts what the PSBT states), or refuses a transaction whose amounts are the same.
+    /// Owner: app
+    #[test]
+    fn a_transaction_stating_other_amounts_than_when_signed_is_refused() {
+        for on in [true, false] {
+            let view = remembering(true, on);
+            let cx = view.ctx();
+            let mut state = started(&view);
+            add_words(&mut state, &cx, 1);
+            let answer = demo_answer(&mut state, &cx, 2);
+            assert!(matches!(
+                answer,
+                Err(NotSigned {
+                    why: SignRefusal::OtherAmounts,
+                    ..
+                })
+            ));
+            // After a lock the session holds nothing; what remembers is not the session's.
+            state.at_lock();
+            add_words(&mut state, &cx, 3);
+            let again = demo_answer(&mut state, &cx, 4);
+            assert!(matches!(
+                again,
+                Err(NotSigned {
+                    why: SignRefusal::OtherAmounts,
+                    ..
+                })
+            ));
+        }
+        let same = remembering(false, true);
+        let cx = same.ctx();
+        let mut state = started(&same);
+        add_words(&mut state, &cx, 1);
+        assert!(demo_answer(&mut state, &cx, 2).is_ok());
+    }
+
+    /// Invariant: The refusal of other amounts comes before the one that no key of the session signs the transaction.
+    /// Regression: A session with no key says it holds no signing key for a transaction it would first refuse for its amounts, or the amounts are never read.
+    /// Owner: app
+    #[test]
+    fn other_amounts_are_refused_before_the_missing_key() {
+        let view = remembering(true, true);
+        let cx = view.ctx();
+        let mut state = started(&view);
+        assert!(matches!(
+            demo_answer(&mut state, &cx, 1),
+            Err(NotSigned {
+                why: SignRefusal::OtherAmounts,
+                ..
+            })
+        ));
+    }
+
     /// Invariant: A MuSig2 pass of a seeded session draws a nonce of its own each time, and signing last after Bitcoin Core writes the device's partial signature beside its nonce.
     /// Regression: Every pass draws from the same seed (a nonce shared twice), or a signing that follows Core's round writes no partial signature.
     /// Owner: app
