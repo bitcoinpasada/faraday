@@ -740,10 +740,8 @@ impl SpendBackup {
                 Press::NoMoney,
             ));
         }
-        // Money that cannot be looked for is not said to show.
-        if hold == Withheld::No {
-            left.push(forward(s.spend_backup_yes_my_money, Style::Filled));
-        }
+        // A wallet with a key held for its backup keeps the Yes beside the warning, as `main` did.
+        left.push(forward(s.spend_backup_yes_my_money, Style::Filled));
         blocks.push(Block::Buttons(left));
         blocks
     }

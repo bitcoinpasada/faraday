@@ -1221,8 +1221,8 @@ fn check_the_money_draws_nothing_for_a_wallet_awaiting_the_published_words_cauti
     assert_eq!(flow.inner().at(), Step::Check);
 }
 
-/// Invariant: Check the money draws the "Back up before you receive" line in place of the addresses of a wallet one of whose keys is held for its backup, and offers no "Yes, my money shows" for it.
-/// Regression: A wallet with a key made here and not yet backed up had its receive addresses listed and was marked checked.
+/// Invariant: Check the money draws the "Back up before you receive" line in place of the addresses of a wallet one of whose keys is held for its backup, and keeps "Yes, my money shows" beside it, which marks the wallet checked as for any wallet.
+/// Regression: A wallet with a key made here and not yet backed up had its receive addresses listed, or lost its Yes.
 /// Owner: app
 #[test]
 fn check_the_money_hides_the_addresses_of_a_wallet_with_a_key_held_for_its_backup() {
@@ -1242,9 +1242,9 @@ fn check_the_money_hides_the_addresses_of_a_wallet_with_a_key_held_for_its_backu
     for a in addresses_of(&flow) {
         assert!(!said.contains(&a));
     }
-    assert!(!said.iter().any(|t| t == EN.spend_backup_yes_my_money));
-    let forward = send_in(&mut flow, &cx, FlowMsg::Forward);
-    assert!(forward.outs.is_empty());
+    assert!(said.iter().any(|t| t == EN.spend_backup_yes_my_money));
+    let yes = press_in(&mut flow, &cx, EN.spend_backup_yes_my_money);
+    assert!(matches!(yes.outs.as_slice(), [Out::Checked(id)] if *id == savings_id()));
 
     // A key held that is none of the wallet's hides nothing.
     held.held = vec![(KeyId::minted(0), Fingerprint([9; 4]))];

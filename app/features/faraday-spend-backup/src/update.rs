@@ -271,12 +271,12 @@ impl StepFlow for SpendBackup {
             Page::Map | Page::Check | Page::Write | Page::Bring => {}
         }
         let a = self.around(&cx.view);
-        // A wallet whose addresses are held back shows no money to say yes to.
+        // A wallet that waits on the published-words caution shows no money to say yes to.
         if page == Page::Check
             && !self.from_card()
             && self
                 .chosen(&cx.view)
-                .is_some_and(|w| withheld(w, &cx.view) != Withheld::No)
+                .is_some_and(|w| withheld(w, &cx.view) == Withheld::Caution)
         {
             return Ok(FlowFx::<SpendBackup>::none());
         }
