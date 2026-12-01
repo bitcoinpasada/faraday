@@ -1428,7 +1428,7 @@ fn practice_takes_no_scanned_private_key() {
     let cx = demo.ctx();
     let fx = seen(Seeds::update(
         &mut state,
-        Msg::Code(Scanned::Home, Bytes::new(wif(1, NetworkKind::Main).into_bytes())),
+        Msg::Code(Scanned::Home, Bytes::new(wif(1, NetworkKind::Test).into_bytes())),
         &cx,
     ));
     assert_eq!(fx.notes.len(), 1);
