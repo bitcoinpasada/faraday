@@ -8,7 +8,7 @@ use faraday_port::Text;
 use faraday_port::bytes::Bytes;
 
 use crate::read::{
-    FIELD_CHARS, HashName, JOB_BYTES, Why, header_bytes, hex_text_digest, hex_of, network_of,
+    FIELD_CHARS, HashName, JOB_BYTES, Why, header_bytes, hex_of, hex_text_digest, network_of,
     parse_header, shown, unhex,
 };
 use crate::state::{Field, FileGiven, HeaderGiven, Named, ProofGiven, Verdict, Which};
@@ -54,14 +54,14 @@ impl OtsCheck {
         let next = ORDER[Self::index(from) + 1..]
             .iter()
             .copied()
-            .find(|k| *k == Step::Result || !self.done(*k))
+            .find(|k| *k == Step::Result || !self.filled(*k))
             .unwrap_or(Step::Result);
         self.at = next;
         if self.shown.is_none() && self.at == Step::Result {
             self.at = ORDER[..3]
                 .iter()
                 .copied()
-                .find(|k| !self.done(*k))
+                .find(|k| !self.filled(*k))
                 .unwrap_or(Step::Result);
         }
     }
@@ -118,7 +118,13 @@ impl OtsCheck {
     }
 
     /// Costs `Proof::parse`.
-    fn take_proof(&mut self, c: &Compute, id: FileId, name: Text, bytes: &[u8]) -> FlowFx<OtsCheck> {
+    fn take_proof(
+        &mut self,
+        c: &Compute,
+        id: FileId,
+        name: Text,
+        bytes: &[u8],
+    ) -> FlowFx<OtsCheck> {
         match Proof::parse(c, bytes) {
             Ok(proof) => {
                 self.proof = Some(ProofGiven {
@@ -148,7 +154,10 @@ impl OtsCheck {
         bytes: &[u8],
         raw_ok: bool,
     ) -> bool {
-        let parsed = match (network_of(cx.view.mode.network.name()), header_bytes(bytes, raw_ok)) {
+        let parsed = match (
+            network_of(cx.view.mode.network.name()),
+            header_bytes(bytes, raw_ok),
+        ) {
             (None, _) => Err(Why::UnknownNetwork),
             (_, None) => Err(Why::NotAHeader),
             (Some(n), Some(b)) => parse_header(n, &b),
@@ -297,9 +306,18 @@ impl StepFlow for OtsCheck {
 
     fn answer(&self, s: Step) -> Option<Answer> {
         match s {
-            Step::Proof => self.proof.as_ref().map(|g| Answer::Named(clone_named(&g.name))),
-            Step::File => self.file.as_ref().map(|g| Answer::Named(clone_named(&g.name))),
-            Step::Header => self.header.as_ref().map(|g| Answer::Named(clone_named(&g.name))),
+            Step::Proof => self
+                .proof
+                .as_ref()
+                .map(|g| Answer::Named(clone_named(&g.name))),
+            Step::File => self
+                .file
+                .as_ref()
+                .map(|g| Answer::Named(clone_named(&g.name))),
+            Step::Header => self
+                .header
+                .as_ref()
+                .map(|g| Answer::Named(clone_named(&g.name))),
             Step::Result => self.shown.as_ref().map(|r| Answer::Verdict(r.verdict)),
         }
     }

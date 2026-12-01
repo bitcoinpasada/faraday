@@ -3,9 +3,9 @@ use faraday_port::Text;
 use faraday_port::bytes::Bytes;
 use faraday_present::Pressed;
 
+use crate::Step;
 use crate::read::HashName;
 use crate::state::{Field, Which};
-use crate::Step;
 
 /// What a flow's `update` takes: the runner's messages and the flow's own.
 pub type Msg = FlowMsg<Step, Own>;

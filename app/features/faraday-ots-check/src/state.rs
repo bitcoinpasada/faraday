@@ -162,7 +162,7 @@ impl OtsCheck {
     }
 
     /// Whether the card is filled.
-    pub(crate) fn done(&self, step: Step) -> bool {
+    pub(crate) fn filled(&self, step: Step) -> bool {
         match step {
             Step::Proof => self.proof.is_some(),
             Step::File => self.file.is_some(),

@@ -1,10 +1,10 @@
+use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    BODY_M, ButtonModel, CautionModel, CautionSize, FieldModel, FlowText, Offered, RowModel,
-    Shown, Style,
+    BODY_M, ButtonModel, CautionModel, CautionSize, FieldModel, FlowText, Offered, RowModel, Shown,
+    Style,
 };
-use faraday_kernel::session::FileKind;
 use faraday_port::Text;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
@@ -26,7 +26,9 @@ fn op_name(op: HashName, s: &Strings) -> &'static str {
 
 fn why_words(why: Why, s: &Strings) -> Line {
     Line::Fixed(match why {
-        Why::Version(v) => return Line::Filled(Text::fill(s.ots_err_version, &[&Text::num(u64::from(v))])),
+        Why::Version(v) => {
+            return Line::Filled(Text::fill(s.ots_err_version, &[&Text::num(u64::from(v))]));
+        }
         Why::ProofTooLarge => s.ots_err_proof_too_large,
         Why::TooManyEntries => s.ots_err_too_many_entries,
         Why::TooMuchWork => s.ots_err_too_much_work,
@@ -143,11 +145,20 @@ fn item_text(i: &Item, s: &Strings) -> Text {
 
 impl OtsCheck {
     /// The files a card offers, one row each, and why the card refused the last value.
-    fn files_card<'s>(&'s self, which: Which, view: &View<'s>, show: &Show<'s>) -> Vec<Block<'s, Of>> {
+    fn files_card<'s>(
+        &'s self,
+        which: Which,
+        view: &View<'s>,
+        show: &Show<'s>,
+    ) -> Vec<Block<'s, Of>> {
         let s = show.strings();
         let chosen_id = match which {
             Which::Proof => self.proof.as_ref().and_then(|g| g.id),
-            Which::File => self.file.as_ref().filter(|g| !g.digest_only).and_then(|g| g.id),
+            Which::File => self
+                .file
+                .as_ref()
+                .filter(|g| !g.digest_only)
+                .and_then(|g| g.id),
             Which::Header => self.header.as_ref().and_then(|g| g.id),
         };
         let fits = |k: FileKind| match which {
