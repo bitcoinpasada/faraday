@@ -1,7 +1,6 @@
 //! A step-flow feature of the app: BIP-85 child keys.
 //! Section 09 §4.4: the `StepFlow` type in place of the unit struct, and its `Step`.
 
-#![expect(dead_code, reason = "the fields are read once the bodies are written")]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -18,8 +17,8 @@ use faraday_port::values::Anchor;
 
 pub use model::Model;
 pub use msg::{Msg, Out, Own, Press};
-pub use state::{Bip85, State};
-pub use update::{Answer, Refusal, Step};
+pub use state::{App, Bip85, State};
+pub use update::{Answer, Refusal, Step, Toast};
 
 pub const JOBS: &[JobKind] = &[];
 pub const CARRY: &[CarryName] = &[];

@@ -437,6 +437,10 @@ macro_rules! words_bip85 {
     bip85_continue: "Continue",
     /// The value card's button: start again on the same key.
     bip85_another: "Another",
+    /// The value card's eye, closed.
+    bip85_show: "Show",
+    /// The value card's eye, open.
+    bip85_hide: "Hide",
     /// Line in `card`.
     bip85_path: "Path",
     /// Text in `card`. `{}`: `v.name`.

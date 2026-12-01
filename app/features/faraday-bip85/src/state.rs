@@ -1,10 +1,97 @@
-use faraday_kernel::{AtLock, Flow};
+use faraday_kernel::{AtLock, Flow, Holds, Public};
+use faraday_keys::Held;
+use faraday_port::Text;
+
+use crate::Step;
+
+/// Which BIP-85 application is derived, in the order the card lists them.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum App {
+    Words,
+    Wif,
+    Xprv,
+    Hex,
+    Base64,
+    Base85,
+}
+
+impl App {
+    pub const ALL: [App; 6] = [
+        App::Words,
+        App::Wif,
+        App::Xprv,
+        App::Hex,
+        App::Base64,
+        App::Base85,
+    ];
+
+    /// The least, the most and the first length (`main`'s `lengths`); none for Wif and Xprv.
+    pub fn lengths(self) -> (usize, usize, usize) {
+        use faraday_bip::bip85;
+        match self {
+            App::Words => (12, 24, 24),
+            App::Hex => (bip85::HEX_BYTES.0, bip85::HEX_BYTES.1, 32),
+            App::Base64 => (bip85::BASE64_LENGTHS.0, bip85::BASE64_LENGTHS.1, 21),
+            App::Base85 => (bip85::BASE85_LENGTHS.0, bip85::BASE85_LENGTHS.1, 12),
+            App::Wif | App::Xprv => (0, 0, 0),
+        }
+    }
+
+    pub fn has_length(self) -> bool {
+        !matches!(self, App::Wif | App::Xprv)
+    }
+}
+
+/// The child on show: gone when hidden, when its card is left and at a lock. Hand-written: an
+/// enum (rule A11).
+pub(crate) enum Child {
+    Hidden,
+    Shown(Held<faraday_port::Text>),
+}
+
+impl AtLock for Child {
+    fn holds(&self) -> Holds {
+        Holds::secret(matches!(self, Child::Shown(_)))
+    }
+
+    fn hide(&mut self) {
+        *self = Child::Hidden;
+    }
+
+    fn at_lock(&mut self) {
+        *self = Child::Hidden;
+    }
+}
 
 /// The flow's own state.
 #[derive(AtLock)]
 pub struct Bip85 {
     #[lock(public)]
-    skeleton: (),
+    pub(crate) at: Step,
+    #[lock(public)]
+    pub(crate) done: [bool; 4],
+    /// The key picked, by its fingerprint.
+    #[lock(public)]
+    pub(crate) key: Option<[u8; 4]>,
+    #[lock(public)]
+    pub(crate) app: App,
+    #[lock(public)]
+    pub(crate) length: usize,
+    /// The index as typed: digits.
+    #[lock(public)]
+    pub(crate) index: Text,
+    /// The derived value, while its eye is open.
+    #[lock(shown)]
+    pub(crate) child: Child,
+    /// Taken anew at every edit; the device check's answer and the vault's carry it.
+    #[lock(public)]
+    pub(crate) ticket: u32,
+    /// The device check was asked, under this ticket.
+    #[lock(public)]
+    pub(crate) revealing: bool,
+    /// Child words wait at "Record it as a child seed?".
+    #[lock(public)]
+    pub(crate) asking: bool,
 }
 
 /// The state of the flow: the kernel's part and the flow's own.
@@ -12,6 +99,30 @@ pub type State = Flow<Bip85>;
 
 impl Bip85 {
     pub(crate) fn new() -> Bip85 {
-        Bip85 { skeleton: () }
+        Bip85 {
+            at: Step::Key,
+            done: [false; 4],
+            key: None,
+            app: App::Words,
+            length: App::Words.lengths().2,
+            index: Text::of("0"),
+            child: Child::Hidden,
+            ticket: 0,
+            revealing: false,
+            asking: false,
+        }
+    }
+
+    /// The index as a number BIP-85 takes.
+    pub fn index(&self) -> Option<u32> {
+        self.index
+            .parse::<u32>()
+            .ok()
+            .filter(|i| *i <= faraday_bip::bip85::MAX_INDEX)
+    }
+
+    /// The value is on show.
+    pub fn shown(&self) -> bool {
+        matches!(self.child, Child::Shown(_))
     }
 }

@@ -287,9 +287,15 @@ fn cleared(state: &mut State, who: Asker, gate: Gate, cx: &Ctx<'_>) -> Effects<M
             )
             .lift(Msg::Convert, convert_out)
         }),
-        Asker::AddKey | Asker::Krux | Asker::Bip85 | Asker::Vanity | Asker::SecureBoot => {
-            Effects::none()
-        }
+        Asker::Bip85 => when(built::BIP85, || {
+            route::<Bip85>(
+                &mut state.bip85,
+                FlowMsg::Own(faraday_bip85::Own::Cleared(gate)),
+                cx,
+            )
+            .lift(Msg::Bip85, bip85_out)
+        }),
+        Asker::AddKey | Asker::Krux | Asker::Vanity | Asker::SecureBoot => Effects::none(),
     }
 }
 
