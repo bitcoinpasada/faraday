@@ -14,7 +14,7 @@ use faraday_port::bytes::Bytes;
 use faraday_present::{FlowPress, ShowFlow};
 use faraday_psbt::{InputSignature, MusigSession, SigKind, SignResult, WarningKind};
 use faraday_strings::EN;
-use faraday_testkit::{kits, registrable, spend, test_seeds, unsigned};
+use faraday_testkit::{kits, musig_unsigned, registrable, spend, test_seeds, unsigned};
 
 use crate::review_tests::{at_review, drawn_lines, tweaked};
 use crate::{Own, Press, Spend, Step};
@@ -232,13 +232,13 @@ fn each_refusal_of_the_session_is_worded() {
     assert!(said.contains(&EN.psbt_error_not_psbt.to_string()));
 }
 
-/// Invariant: A refusal gives the MuSig2 round back whole, so the nonces already made are not made again.
-/// Regression: A refused signing drops the round the press took, and the next press draws new nonces for a transaction another device holds the old ones of.
+/// Invariant: A refusal that brings back a MuSig2 round with every nonce signed away ends it, as a signing does: the next pass opens a new round.
+/// Regression: A refused signing keeps an emptied round, so the next pass signs on a round that has no nonce left to use.
 /// Owner: app
 #[test]
-fn a_refusal_gives_the_round_back() {
+fn a_refusal_ends_a_round_that_is_spent() {
     let (_, held, _) = refused(|_| SignRefusal::NoSigningKey, true);
-    assert!(held);
+    assert!(!held);
 }
 
 /// Invariant: A signed answer moves the spend on from Sign and shows the key that signed as signed here.
@@ -288,4 +288,89 @@ fn a_signed_answer_shows_its_keys_as_signed_here() {
     assert!(
         drawn_lines(&s, &tv).contains(&("fact", format!("{}: {}", EN.app_sign, said.as_str())))
     );
+}
+
+/// How many files a press or answer asked the Outbox to take.
+fn puts(fx: FlowFx<Spend>) -> usize {
+    let mut n = 0;
+    for c in faraday_app_test::seen(fx).changes {
+        if let AnyChange::Session(Change::PutOutbox(_)) = faraday_app_test::changed(c).0 {
+            n += 1;
+        }
+    }
+    n
+}
+
+/// The answer of a signing that wrote nothing: the bytes sent, no key signed, no round.
+fn answered_with_nothing(tv: &TestView, s: &mut Spend, bytes: Vec<u8>) -> FlowFx<Spend> {
+    let ticket = s.ticket;
+    s.own(
+        Own::Signed {
+            ticket,
+            done: Ok(Signed {
+                psbt: Bytes::new(bytes),
+                round: None,
+                signing: SignResult {
+                    signed_inputs: Vec::new(),
+                    nonces_shared: 0,
+                    nonces_written: Vec::new(),
+                    complete: false,
+                },
+            }),
+        },
+        &tv.ctx(),
+    )
+}
+
+/// Invariant: A signing that changed nothing in the PSBT and signed nothing puts no part file in the Outbox.
+/// Regression: Every signing answer plans a part file, so a pass that wrote nothing leaves "-part.psbt" holding the PSBT as it came.
+/// Owner: app
+#[test]
+fn a_signing_that_changed_nothing_puts_no_part_file() {
+    let (unsigned_bytes, _) = spend().expect("the Savings spend");
+    let tv = TestView::demo()
+        .with_key(test_seeds()[1])
+        .with_loaded_wallet(kits()[0].clone());
+    let mut s = reviewed(&tv, unsigned_bytes.clone());
+    assert_eq!(signings(press(&mut s, &tv, Press::SignHere)).len(), 1);
+    let fx = answered_with_nothing(&tv, &mut s, unsigned_bytes);
+    assert_eq!(puts(fx), 0);
+}
+
+/// Invariant: A signing that drew no nonce and wrote no signature does not open a round, though the spend is a MuSig2 one: the pass is a signing that was done before, and Sign is done.
+/// Regression: A MuSig2 pass the answer says carries no round is read as one that opens a round, so Sign is never marked done and the spend is sent back to Nonces for good.
+/// Owner: app
+#[test]
+fn a_musig_pass_that_returns_no_round_is_not_a_pass_of_nonces() {
+    let tv = TestView::demo()
+        .with_key(test_seeds()[0])
+        .with_key(test_seeds()[1])
+        .with_key(test_seeds()[2])
+        .with_seeded()
+        .with_loaded_wallet(faraday_testkit::TestWallet {
+            id: "musig",
+            name: "MuSig2",
+            descriptor: faraday_testkit::musig_policy()
+                .expect("the MuSig2 policy")
+                .to_descriptor_checksummed()
+                .to_string(),
+            cosigner: None,
+            fee: 1_000,
+        });
+    let bytes = musig_unsigned().expect("a MuSig2 spend");
+    let mut s = reviewed(&tv, bytes.clone());
+    assert!(
+        s.open()
+            .is_some_and(|o| crate::kind::opens_round(&o.work.inspection)),
+        "a spend that opens a round"
+    );
+    let sent = signings(press(&mut s, &tv, Press::SignHere));
+    assert_eq!(
+        sent.len(),
+        1,
+        "{:?}",
+        s.open().map(|o| o.work.error.clone())
+    );
+    let _ = answered_with_nothing(&tv, &mut s, bytes);
+    assert_ne!(StepFlow::at(&s), Step::Nonces);
 }

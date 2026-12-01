@@ -141,3 +141,27 @@ fn a_put_answered_after_a_nonce_hold_is_taken_back() {
     assert_eq!(asked(fx), (0, 1));
     assert!(s.open().expect("opened").work.out_names.signed.is_none());
 }
+
+/// Invariant: A new spend offered, or a cancel, forgets the files waiting for the spend before: an answer that comes later records nothing and puts nothing.
+/// Regression: A file read for the spend before is answered after the next spend opened, and its name is recorded as the new spend's file.
+/// Owner: app
+#[test]
+fn an_offer_and_a_cancel_forget_what_waited() {
+    use faraday_kernel::StepFlow;
+    let tv = TestView::demo()
+        .with_key(test_seeds()[0])
+        .with_outbox_named("spend-signed.psbt");
+    let mut s = at_review(&tv, unsigned(&kits()[0]).expect("a spend"));
+    let _ = waiting_for(&mut s, Piece::Signed, b"signed bytes");
+    let _ = s.own(
+        Own::Offer {
+            name: Text::of("another.psbt"),
+            bytes: Bytes::new(unsigned(&kits()[1]).expect("another spend")),
+        },
+        &tv.ctx(),
+    );
+    assert!(s.outs.is_empty());
+    let _ = waiting_for(&mut s, Piece::Signed, b"signed bytes");
+    let _ = StepFlow::cancelled(&mut s);
+    assert!(s.outs.is_empty());
+}

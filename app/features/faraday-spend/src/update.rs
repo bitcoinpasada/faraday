@@ -160,6 +160,7 @@ impl StepFlow for Spend {
     fn cancelled(&mut self) -> Ending {
         self.open = None;
         self.pending = None;
+        self.outs.clear();
         Ending::Cancelled
     }
 }
@@ -303,6 +304,8 @@ impl Spend {
         let fresh = worked_out(cx, &held, &mut spend, None);
         self.open = Some(Open::new(Work::opened_with(spend, fresh)));
         self.pending = None;
+        // What waited for the replaced spend is no file of this one.
+        self.outs.clear();
         self.refresh(cx);
     }
 
@@ -457,6 +460,7 @@ impl Spend {
                 if !o.keep_round(&p.from, not.round) {
                     return false;
                 }
+                o.end_spent_round();
                 let (problem, step) = refusal_problem(not.why);
                 if let Some(step) = step {
                     o.work.open = Some(step);
@@ -464,6 +468,9 @@ impl Spend {
                 o.work.error = Some(problem);
             }
             Ok(signed) => {
+                // A round in the answer is what makes a pass without a signature a pass of nonces
+                // (`main`'s `SignWork::run`).
+                let carries_round = signed.round.is_some();
                 if !o.keep_round(&p.from, signed.round) {
                     return false;
                 }
@@ -480,7 +487,7 @@ impl Spend {
                     }
                 }
                 // A pass that drew nonces and wrote no signature opens a round and nothing else.
-                let nonce_only = fps.is_empty() && opens_round(&o.work.inspection);
+                let nonce_only = fps.is_empty() && carries_round;
                 o.work
                     .spend
                     .take_signed(psbt, fps, signed.signing.nonces_written, nonce_only);
