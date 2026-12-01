@@ -651,3 +651,33 @@ fn the_sheet_answers_only_for_the_files_that_asked() {
     let then = run(&mut state, &view, changed_since);
     assert!(then.asks.is_empty(), "a file changed since is not written");
 }
+
+/// Invariant: A picture the person unticked stays out of the person's own ticks, so a later arrival's default tick never lets its SeedQR in.
+/// Regression: Unticking a default-ticked picture left its name in the own ticks, and the next arrival's default tick copied its SeedQR into the Inbox.
+/// Owner: app
+#[test]
+fn an_unticked_picture_is_not_the_persons_own_tick_after_another_stick_arrives() {
+    let one = TestView::device().with_sticks(vec![stick("a", false, &[("IMG_0001.png", 9)])]);
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &one);
+    assert_eq!(state.inn, vec![Text::of("IMG_0001.png")]);
+    let _ = run(&mut state, &one, Msg::Press(Press::In(0)));
+    assert!(state.inn.is_empty());
+    let two = TestView::device().with_sticks(vec![
+        stick("a", false, &[("IMG_0001.png", 9)]),
+        stick("b", false, &[]),
+    ]);
+    let _ = facts(&mut state, &two);
+    assert_eq!(state.inn, vec![Text::of("IMG_0001.png")]);
+    let _ = run(&mut state, &two, Msg::Press(Press::Copy));
+    let answer = Msg::Codes {
+        ask: ask(state.ticket, "a", "IMG_0001.png"),
+        codes: Ok(Codes {
+            picture: Bytes::new(vec![9; 9]),
+            codes: vec![Bytes::new(seedqr())],
+        }),
+    };
+    let out = run(&mut state, &two, answer);
+    assert!(copied(&out).is_none());
+    assert!(matches!(state.log.as_slice(), [Logged::NotCopied(_)]));
+}

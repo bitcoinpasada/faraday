@@ -135,8 +135,15 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
                     .then(|| n.clone())
             });
             if let Some(name) = name {
-                toggle(&mut state.inn, &name);
-                toggle(&mut state.inn_own, &name);
+                // The two lists stay paired: a file leaving `inn` leaves `inn_own`, and one
+                // coming in enters both.
+                if state.inn.contains(&name) {
+                    state.inn.retain(|n| *n != name);
+                    state.inn_own.retain(|n| *n != name);
+                } else {
+                    state.inn.push(name.clone());
+                    state.inn_own.push(name);
+                }
             }
             Effects::none()
         }

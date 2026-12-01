@@ -131,6 +131,7 @@ pub(crate) fn arrived(state: &mut State, cx: &Ctx<'_>) -> Fx {
     state.out = crate::ticks::default_out(state, cx);
     if let Some(stick) = cx.view.facts.sticks.listed.get(state.shown) {
         state.inn = crate::ticks::default_in(cx, stick);
+        state.inn_own.clear();
     }
     state.tab_stick = true;
     Effects::none()
