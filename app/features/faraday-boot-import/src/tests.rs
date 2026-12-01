@@ -1207,8 +1207,44 @@ fn a_vault_is_known_by_its_contents_not_by_the_listing() {
     );
 }
 
+/// Invariant: The row of a file Import read says a vault by what the file holds: an unmarked vault reads as a vault and a marked file that holds none reads as its kind.
+/// Regression: The row went by the listing's mark, so a vault the listing missed read as its kind line and a marked non-vault read as a vault.
+/// Owner: app
+#[test]
+fn a_vaults_row_is_told_by_its_contents_not_by_the_listing() {
+    let view = with(stick(
+        "sdb1",
+        true,
+        &[("locked.bin", 400), ("fake.kdbx", 5000), ("last.txt", 9)],
+        &["fake.kdbx"],
+    ));
+    let mut state = started(&view).0;
+    let mut asks = press(&mut state, &view, Press::Go).asks;
+    // The marked file waits for the free memory, asked first.
+    let (_, reply) = faraday_app_test::asked(asks.remove(0));
+    let (msg, _) = reply(Answer::Memory(Some(8192)));
+    asks.extend(routed(&mut state, &view, msg).asks);
+    let mut reads = requests(asks);
+    let mut line_of = |state: &mut State, name: &str, bytes: Vec<u8>| {
+        let at = reads.iter().position(|r| r.0 == name).expect("asked");
+        let (_, _, reply) = reads.remove(at);
+        let (msg, _) = reply(read_ok(&bytes));
+        let _ = routed(state, &view, msg);
+        row_lines(state, &view)
+            .into_iter()
+            .find(|l| l.0 == name)
+            .expect("listed")
+            .1
+    };
+    let locked = line_of(&mut state, "locked.bin", vault_bytes());
+    assert!(locked.starts_with("Vault · "), "the row says {locked:?}");
+    let fake = line_of(&mut state, "fake.kdbx", b"not a vault".to_vec());
+    assert!(!fake.starts_with("Vault"), "the row says {fake:?}");
+    // The last file is left unanswered so the rows stay drawn.
+}
+
 /// Invariant: The secrets left on the stick are counted by what the files hold: a file with a seed or a key line under any name, and a picture whose code held a seed (once however many), and no file that holds none.
-/// Regression: A seed in a misnamed file was left on the stick unmentioned, or a PSBT's name was told as a secret left.
+/// Regression: A seed in a misnamed file was left on the stick unmentioned, or a file that holds no secret was told as one.
 /// Owner: app
 #[test]
 fn the_secrets_left_on_the_stick_are_told_by_contents() {
