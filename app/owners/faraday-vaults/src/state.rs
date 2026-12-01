@@ -534,7 +534,7 @@ pub struct State {
     pub(crate) gates: Gates,
     /// The camera ask the GPG page has out (the paperkey's code): its ticket, live until it is
     /// answered, the page is left or a lock.
-    #[lock(public)]
+    #[lock(session)]
     pub(crate) scan: faraday_kernel::Waiting,
     /// The nonce history (03 §7.5): not secret, carried by no entry, emptied after the seal.
     #[lock(session)]

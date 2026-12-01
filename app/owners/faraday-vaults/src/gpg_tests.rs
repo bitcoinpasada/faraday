@@ -434,14 +434,20 @@ fn a_paperkey_scan_is_answered_by_its_ticket_alone() {
     let _ = seen(Vaults::update(&mut state, read(*second, &code), &cx));
     let taken = state.gpg.lines_checked();
     assert!(taken > 0, "the scanned code gave its lines");
-    // A lock: the lines a code gave are gone, and the late read gives none.
+    // A lock: the lines a code gave are gone.
     let third = scan_asks(&mut state, Msg::Gpg(faraday_gpg::Press::Scan.into()), &cx);
     let _ = seen(Vaults::update(&mut state, read(third[0], &code), &cx));
     assert!(state.gpg.lines_checked() > 0);
     faraday_kernel::AtLock::at_lock(&mut state);
     assert_eq!(state.gpg.lines_checked(), 0);
     assert!(!state.gpg.is_restoring());
-    let _ = seen(Vaults::update(&mut state, read(third[0], &code), &cx));
+    // An ask still out at the lock (no read in between) ends there, so its late read is dropped.
+    let (mut state, code) = restoring(&view);
+    let asked = scan_asks(&mut state, Msg::Gpg(faraday_gpg::Press::Scan.into()), &cx);
+    assert!(state.scan.live());
+    faraday_kernel::AtLock::at_lock(&mut state);
+    assert!(!state.scan.live(), "the ask ends at the lock");
+    let _ = seen(Vaults::update(&mut state, read(asked[0], &code), &cx));
     assert_eq!(state.gpg.lines_checked(), 0);
 }
 
