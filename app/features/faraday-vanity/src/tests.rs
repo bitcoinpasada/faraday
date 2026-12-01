@@ -599,30 +599,39 @@ fn the_suffix_stays_when_the_wallet_after_the_added_key_is_refused() {
     assert_eq!(add.suffix.as_str(), "ZZ");
 }
 
-/// Invariant: A search under way draws how many it has tried, its rate and, once measured, the time to expect; Your choices shows the count.
-/// Regression: The running card drew only the characters searched for, so a search that runs for hours showed no sign that it moved.
+/// Invariant: A search under way draws how many it has tried since it began (not the job's whole counter), its rate over the time since it began and the time to expect, and Your choices shows the count.
+/// Regression: The running card drew only the characters searched for, or counted from the job's counter 0, or took no new count at a time notice, or left out the rate and the expected time.
 /// Owner: app
 #[test]
 fn the_running_card_and_your_choices_show_the_count() {
-    let view = view().with_running(faraday_kernel::JobKind("session.search"));
-    let cx = view.ctx();
-    let mut state = ready(&view, 'q');
+    let job = faraday_kernel::JobKind("session.search");
+    // A first find at counter 41, then a search begun at 1 s on the clock.
+    let begun = view().with_now(1_000);
+    let cx = begun.ctx();
+    let mut state = ready(&begun, 'q');
+    key(&mut state, &cx, Key::Char('q'));
+    key(&mut state, &cx, Key::Char('q'));
+    searched(&mut state, &cx, 41, "");
+    let _ = seen(Vanity::update(&mut state, FlowMsg::Open(Step::Prefix), &cx));
     let _ = enter(&mut state, &cx);
     assert!(state.inner().searching());
-    let line = facts_of(&state, &view)
-        .into_iter()
-        .map(|(l, _)| l)
-        .find(|l| l.contains("tried"))
-        .expect("a count drawn");
-    assert_eq!(line, "0 tried · Measuring");
+    // At 3 s the job's counter reads 142: 100 tries in 2 s.
+    let later = view().with_now(3_000).with_running_at(job, 142);
+    let cx = later.ctx();
     let _ = Vanity::notice(
         &mut state,
         &Notice::Facts(faraday_kernel::FactsChanged::Time),
         &cx,
     );
+    let line = facts_of(&state, &later)
+        .into_iter()
+        .map(|(l, _)| l)
+        .find(|l| l.contains("tried"))
+        .expect("a count drawn");
+    assert_eq!(line, "100 tried · 50 a second · about 10 min expected");
     assert!(matches!(
         faraday_kernel::StepFlow::answer(state.inner(), Step::Search),
-        Some(Answer::Tried(0))
+        Some(Answer::Tried(100))
     ));
 }
 

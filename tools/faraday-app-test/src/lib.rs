@@ -605,11 +605,17 @@ impl TestView {
 
     /// A job runs, of `kind`.
     #[must_use]
-    pub fn with_running(mut self, kind: JobKind) -> Self {
+    pub fn with_running(self, kind: JobKind) -> Self {
+        self.with_running_at(kind, 0)
+    }
+
+    /// A job runs, of `kind`, with `done` of its count reached.
+    #[must_use]
+    pub fn with_running_at(mut self, kind: JobKind, done: u32) -> Self {
         self.running.push(faraday_kernel::Running {
             kind,
             began_ms: 0,
-            done: 0,
+            done,
             of: 0,
         });
         self
