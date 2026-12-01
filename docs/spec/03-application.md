@@ -1004,7 +1004,7 @@ sealed and stays open with its changes; the lock stops: 05 §7.2 step 3). Held b
   changes and seal jobs, their answers and `Done`s) and every answer of generation 0 is
   delivered; every other answer of the scope is dropped unread and wipes as it drops. Held by the
   runtime (section 05, R16).
-- **Rule A35.** `faraday-keys`' job builders and store views (`job_view`, `compare_view`, `passphrase_job`, the
+- **Rule A35.** `faraday-keys`' job builders and store views (`job_view`, `compare_view`, `compare_view_taken`, `search_view`, `passphrase_job`, the
   signing, stretch and seal jobs' constructors) and its message signing (`Keys::sign_message`)
   are called only in the shared owners' crates, so no feature signs, or builds a job, past the
   session's refusals (a key held for its backup). `Ctx` lends `compute` and `View` lends

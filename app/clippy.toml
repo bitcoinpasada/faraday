@@ -108,6 +108,8 @@ disallowed-methods = [
     { path = "faraday_kernel::Job::seal", reason = "A35: only the shared owners build the seal" },
     { path = "faraday_keys::Keys::job_view", reason = "A35: a feature takes no copy of the session's keys for a job; the shared owners do" },
     { path = "faraday_keys::Keys::compare_view", reason = "A35: only the shared owners build a job or a view of the session's keys" },
+    { path = "faraday_keys::Keys::compare_view_taken", reason = "A35: only the shared owners build a job or a view of the session's keys" },
+    { path = "faraday_keys::Keys::search_view", reason = "A35: only the shared owners build a job or a view of the session's keys" },
     { path = "faraday_keys::Keys::passphrase_job", reason = "A35: only the shared owners build a job or a view of the session's keys" },
     { path = "faraday_keys::Keys::sign_job", reason = "A35: only the shared owners build a job or a view of the session's keys" },
     { path = "faraday_keys::Keys::sign_message", reason = "A35: only the shared owners build a job or a view of the session's keys" },
