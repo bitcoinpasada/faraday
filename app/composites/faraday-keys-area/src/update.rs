@@ -298,7 +298,15 @@ fn cleared(state: &mut State, who: Asker, gate: Gate, cx: &Ctx<'_>) -> Effects<M
             )
             .lift(Msg::Vanity, vanity_out)
         }),
-        Asker::AddKey | Asker::Krux | Asker::SecureBoot => Effects::none(),
+        Asker::Krux => when(built::KRUX, || {
+            route::<Krux>(
+                &mut state.krux,
+                FlowMsg::Own(faraday_krux::Own::Cleared(gate)),
+                cx,
+            )
+            .lift(Msg::Krux, krux_out)
+        }),
+        Asker::AddKey | Asker::SecureBoot => Effects::none(),
     }
 }
 
@@ -309,14 +317,19 @@ fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Eff
             route::<AddKey>(&mut state.add_key, faraday_add_key::Msg::Scanned(text), cx)
                 .lift(Msg::AddKey, add_key_out)
         }),
+        Asker::Krux => when(built::KRUX, || {
+            route::<Krux>(
+                &mut state.krux,
+                FlowMsg::Own(faraday_krux::Own::Scanned(text)),
+                cx,
+            )
+            .lift(Msg::Krux, krux_out)
+        }),
         // New key hands a scanned key to Add a key through its own out, which is open work, and
         // the other flows take no scanned text.
-        Asker::KeyGen
-        | Asker::Krux
-        | Asker::Bip85
-        | Asker::Convert
-        | Asker::Vanity
-        | Asker::SecureBoot => Effects::none(),
+        Asker::KeyGen | Asker::Bip85 | Asker::Convert | Asker::Vanity | Asker::SecureBoot => {
+            Effects::none()
+        }
     }
 }
 

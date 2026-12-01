@@ -1352,8 +1352,10 @@ dependencies = [
  "faraday-pass-field",
  "faraday-port",
  "faraday-present",
+ "faraday-secrets",
  "faraday-strings",
  "faraday-templates",
+ "faraday-text",
 ]
 
 [[package]]
