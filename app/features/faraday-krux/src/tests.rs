@@ -775,13 +775,47 @@ fn an_open_answered_after_a_leave_a_stick_or_a_lock_is_dropped() {
         let late = answer(opened(b"buy milk"));
         let first = press(&mut k, &v, Press::File(0));
         let _ = give(&mut k, &v, answered(first, unhex(CODE_20)));
+        let (_, _new) = asked(press(&mut k, &v, Press::Open));
         let _ = give(&mut k, &v, late);
         assert!(
-            k.read()
-                .is_none_or(|r| r.stage() == Stage::Ask && r.shown.is_none()),
-            "case {how}"
+            k.read().is_some_and(|r| r.working() && r.shown.is_none()),
+            "case {how}: the late answer touches nothing of the read begun after"
         );
     }
+}
+
+/// Invariant: A code inside a code starts as a new read (not hex, no NUL retry carried over); a session refusal says the session is not ready, not a wrong passphrase; switching to hex empties what was typed.
+/// Regression: The inner code says its bytes passed after putting NULs back, or a moving session reads as a wrong passphrase, or a text passphrase is sent as hex bytes.
+/// Owner: app
+#[test]
+fn an_inner_code_starts_fresh_a_held_session_is_not_a_wrong_passphrase_and_hex_clears() {
+    let strings = &faraday_strings::EN;
+    let v = view();
+    let mut k = on_a_read(&v);
+    let (_, answer) = opening(&mut k, &v);
+    let outer = Done::OpenKef(Ok(KefOpened {
+        plaintext: Bytes::new(unhex(CODE_20)),
+        retried: true,
+    }));
+    let _ = give(&mut k, &v, answer(outer));
+    let plain = button_press(&k, &v, strings.kef_not_encrypted);
+    let _ = press(&mut k, &v, plain);
+    assert!(k.read().is_some_and(|r| r.stage() == Stage::Bytes));
+    assert!(!drawn(&k, &v).contains(&Drawn::Heading(strings.kef_retried.to_string())));
+    let mut k = on_a_read(&v);
+    let (_, answer) = opening(&mut k, &v);
+    let _ = give(
+        &mut k,
+        &v,
+        answer(Done::OpenKef(Err(Failed::Refused(KefRefusal::Moving)))),
+    );
+    let card = drawn(&k, &v);
+    assert!(card.contains(&Drawn::Lost(strings.krux_held.to_string())));
+    assert!(!card.contains(&Drawn::Lost(strings.kef_failed.to_string())));
+    fill(&mut k, &v, Slot::Read, "deadbeef");
+    assert!(!k.read_pass.is_empty());
+    let _ = press(&mut k, &v, Press::Hex);
+    assert!(k.read_pass.is_empty());
 }
 
 /// Invariant: A code no passphrase form opened asks again and says it failed, a stick in the way says so, and a code inside a code is offered, then read as a code one level down, or as the bytes it is.
@@ -986,7 +1020,11 @@ fn a_running_draw_or_seal_holds_the_text_and_options_and_can_be_stopped() {
     assert!(k.running());
     assert!(!StepFlow::open(&mut k, Step::Contents));
     let _ = press(&mut k, &v, Press::Version(5));
-    let _ = give(&mut k, &v, Own::Pass(Slot::Make, PassMsg::Fill(SecretText::of("x"))));
+    let _ = give(
+        &mut k,
+        &v,
+        Own::Pass(Slot::Make, PassMsg::Fill(SecretText::of("x"))),
+    );
     assert_eq!(k.options.version, 20);
     assert_eq!(k.make_pass.secret().as_str(), "one");
     let _ = give(&mut k, &v, sealed(Done::SealKef(Ok(unhex(CODE_20)))));

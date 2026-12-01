@@ -192,6 +192,12 @@ impl Krux {
                 {
                     read.hex = !read.hex;
                     read.bad_hex = false;
+                    // What was typed as one form is not carried into the other (`main`).
+                    let _ = faraday_pass_field::update(
+                        &mut self.read_pass,
+                        faraday_pass_field::Msg::Clear,
+                        cx,
+                    );
                 }
                 none
             }

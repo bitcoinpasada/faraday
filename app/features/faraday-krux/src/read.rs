@@ -88,6 +88,9 @@ pub struct Read {
     /// The last open was refused for a stick in the way.
     #[lock(public)]
     pub(crate) blocked: bool,
+    /// The last open was refused by the session for another reason (moving, self-test).
+    #[lock(public)]
+    pub(crate) held: bool,
     /// The open passed only after putting NULs back (`docs/KEF.md` §4.2).
     #[lock(public)]
     pub(crate) retried: bool,
@@ -145,6 +148,7 @@ impl Read {
             failed: false,
             bad_hex: false,
             blocked: false,
+            held: false,
             retried: false,
             eye: Eye::default(),
         }
@@ -198,6 +202,7 @@ impl Read {
         self.bad_hex = false;
         self.failed = false;
         self.blocked = false;
+        self.held = false;
         self.stage = Stage::Working;
         Go::Open(work.begin(), forms)
     }
@@ -226,7 +231,7 @@ impl Read {
                     OpenFailure::Cancelled => {}
                     OpenFailure::Wrong => self.failed = true,
                     OpenFailure::Stick => self.blocked = true,
-                    OpenFailure::Held => self.failed = true,
+                    OpenFailure::Held => self.held = true,
                 }
                 Some(None)
             }
@@ -274,11 +279,11 @@ impl Read {
             && let Some(inner) = Code::of(&bytes)
         {
             // The code inside is read as a new code one level down (`seeds/kef.rs:624-634`).
-            self.code = inner;
-            self.depth += 1;
-            self.sure = false;
-            self.offered = Some(plain);
-            self.stage = Stage::Offer;
+            // A fresh read: the outer one's NUL retry and hex form are not the inner code's.
+            let mut next = Read::new(inner, self.depth + 1);
+            next.offered = Some(plain);
+            next.stage = Stage::Offer;
+            *self = next;
             return Landing::Deeper;
         }
         let Ok(text) = core::str::from_utf8(&bytes) else {

@@ -157,6 +157,9 @@ impl Krux {
                 if read.failed {
                     blocks.push(lost(s.kef_failed));
                 }
+                if read.held {
+                    blocks.push(lost(s.krux_held));
+                }
                 if read.bad_hex {
                     blocks.push(lost(s.kef_hex_bad));
                 }
@@ -243,7 +246,11 @@ impl Krux {
                     button(
                         self,
                         view,
-                        if read.eye.is_open() { s.krux_hide } else { s.krux_show },
+                        if read.eye.is_open() {
+                            s.krux_hide
+                        } else {
+                            s.krux_show
+                        },
                         Style::Tonal,
                         Press::Eye,
                         read.eye.is_open(),
