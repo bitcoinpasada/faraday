@@ -9,7 +9,7 @@ use faraday_text::Text;
 use crate::edit;
 use crate::kind::Kind;
 use crate::plan::Target;
-use crate::{Answer, BackupFlow, Press, Refusal, Step};
+use crate::{Answer, BackupFlow, Press, Refusal, Said, Step};
 
 type P = FlowPress<Step, Press>;
 
@@ -27,6 +27,14 @@ impl Worded for Refusal {
 }
 
 impl Refused for Refusal {}
+
+impl Worded for Said {
+    fn words(&self, show: &Show<'_>) -> Line {
+        match self {
+            Said::Dropped => Line::Fixed(show.strings().backup_flow_dropped),
+        }
+    }
+}
 
 /// The medium's noun, mid-sentence.
 fn noun(s: &Strings, medium: Medium) -> &'static str {

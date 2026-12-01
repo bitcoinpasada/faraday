@@ -193,3 +193,28 @@ fn a_scan_add_a_key_asked_for_fills_its_line() {
         assert!(!state.keys().add_key().typed());
     }
 }
+
+/// Invariant: A backup the last build carried that does not read is named in a notice the device passes on at start, so the person is told it was dropped.
+/// Regression: The device composite throws away what the wallets area tells at start, so a backup in progress is gone with nothing said.
+/// Owner: app
+#[test]
+fn a_kept_backup_that_does_not_read_is_named_at_the_device_start() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let body = "version\t3\nflow\tgpg\t0\t0\t0\t\t\t1\nplan\tzz\t\t0\t0\tp\n";
+    let mut bad = Carried::from_carry(
+        faraday_port::storage::Carry {
+            inbox: Vec::new(),
+            outbox: Vec::new(),
+            kept: vec![(
+                faraday_text::Text::of("backup_flow.kept"),
+                faraday_port::bytes::Bytes::new(body.as_bytes().to_vec()),
+            )],
+        },
+        false,
+    );
+    let (_, fx) = Device::start(&mut bad, &cx);
+    assert_eq!(seen(fx).notes.len(), 1);
+    let (_, fx) = Device::start(&mut Carried::empty(), &cx);
+    assert!(seen(fx).notes.is_empty());
+}

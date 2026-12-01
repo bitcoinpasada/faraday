@@ -39,7 +39,8 @@ impl Feature for Wallets {
     type Refusal = Refusal;
 
     fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
-        (State::start(carried, cx), Effects::none())
+        let (state, flow_fx) = State::start(carried, cx);
+        (state, flow_fx.lift(Msg::BackupFlow, backup_flow_out))
     }
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {

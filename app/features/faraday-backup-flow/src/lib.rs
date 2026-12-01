@@ -10,6 +10,7 @@
 mod edit;
 mod figures;
 mod flow;
+mod holds;
 mod kept;
 mod kind;
 mod live;
@@ -22,6 +23,7 @@ mod seed_names;
 mod state;
 mod sticks;
 mod update;
+mod wallet;
 
 #[cfg(test)]
 mod flow_tests;
@@ -36,18 +38,20 @@ use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
 pub use flow::{BackupFlow, Dropped};
+pub use holds::{HOLDS, Hold, Holds};
 pub use kept::{KEPT, Kept};
 pub use kind::{Kind, MIN_PLACES, Step};
 pub use model::Model;
-pub use msg::{Msg, Out, Own, Press};
+pub use msg::{Msg, Out, Own, Press, Said};
 pub use plan::{Plan, PublicOn, Target, Tidied, VaultPlan, stick_target, target_stick};
 pub use receipt::{Receipt, ReceiptFile};
 pub use state::State;
 pub use sticks::{Bound, Confirm, Pick, Problem, Sealed, Slot, Subject, VaultRead, Written};
 pub use update::{Answer, Refusal};
+pub use wallet::{Again, ReadBack, SeedKept, ShapeKept, WalletPart};
 
 pub const JOBS: &[JobKind] = &[];
-pub const CARRY: &[CarryName] = &[KEPT];
+pub const CARRY: &[CarryName] = &[HOLDS, KEPT];
 /// Each page (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[Anchor {
     scope: "backup_flow.BackupFlow",

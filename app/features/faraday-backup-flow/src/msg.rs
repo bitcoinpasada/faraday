@@ -92,3 +92,10 @@ impl core::convert::From<Press> for Own {
         }
     }
 }
+
+/// What the flow tells the person once, apart from a refusal.
+#[derive(faraday_kernel::Public, Copy, PartialEq, Eq)]
+pub enum Said {
+    /// A kept backup did not read and was dropped, as `main` said it.
+    Dropped,
+}

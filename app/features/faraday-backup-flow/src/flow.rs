@@ -8,10 +8,12 @@ use faraday_kernel::AtLock;
 use faraday_text::Text;
 
 use crate::edit::{self, Declined, PlaceSlots, Rules};
+use crate::holds::Hold;
 use crate::kind::{Kind, Step};
 use crate::live::Live;
 use crate::plan::{Plan, PublicOn, Target, VaultPlan};
 use crate::sticks::{Sealed, Slot, Subject};
+use crate::wallet::WalletPart;
 
 /// One flow.
 #[derive(AtLock)]
@@ -54,6 +56,17 @@ pub struct BackupFlow {
     /// each, which the plan's answers do not draw.
     #[lock(public)]
     pub(crate) setup: bool,
+    /// A wallet's part, as `main` kept it across a lock: its shape, its answers, the keys it holds
+    /// back, what its vaults were sealed with. A wallet flow always has one.
+    #[lock(public)]
+    pub(crate) wallet: Option<WalletPart>,
+    /// The other flows in progress, kept beside the one shown and carried with it.
+    #[lock(typed)]
+    pub(crate) beside: Vec<BackupFlow>,
+    /// Keys that waited for their backup when the last lock came and whose flow did not read:
+    /// carried on until a flow of theirs reads (`holds.rs`).
+    #[lock(public)]
+    pub(crate) holds: Vec<Hold>,
     /// The screen's state and the secrets the flow holds: wiped at a lock.
     #[lock(typed)]
     pub(crate) live: Live,
@@ -89,6 +102,9 @@ impl BackupFlow {
             adding: false,
             on_screen: true,
             setup: false,
+            wallet: kind.is_wallet().then(WalletPart::blank),
+            beside: Vec::new(),
+            holds: Vec::new(),
             live: Live::default(),
         };
         f.sync_slots();

@@ -33,12 +33,13 @@ pub struct State {
 }
 
 impl State {
-    /// Every child started from what the last build carried, and what Home and Power tell at
-    /// start. The other children's starts tell nothing yet.
+    /// Every child started from what the last build carried, and what Home, Power, Devices
+    /// and the wallets area tell at start. The other children's starts tell nothing yet.
     pub(crate) fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
         let (home, home_fx) = <faraday_home::Home as Feature>::start(carried, cx);
         let (power, power_fx) = <faraday_power::Power as Feature>::start(carried, cx);
         let (devices, devices_fx) = <faraday_devices::Devices as Feature>::start(carried, cx);
+        let (wallets, wallets_fx) = <faraday_wallets_area::Wallets as Feature>::start(carried, cx);
         let state = State {
             home,
             power,
@@ -46,7 +47,7 @@ impl State {
             scan: <faraday_scan::Scan as Feature>::start(carried, cx).0,
             guide: <faraday_guide_sheet::GuideSheet as Feature>::start(carried, cx).0,
             keys: <faraday_keys_area::Keys as Feature>::start(carried, cx).0,
-            wallets: <faraday_wallets_area::Wallets as Feature>::start(carried, cx).0,
+            wallets,
             signing: <faraday_signing_area::Signing as Feature>::start(carried, cx).0,
             checks: <faraday_checks_area::Checks as Feature>::start(carried, cx).0,
             tools: <faraday_tools_area::Tools as Feature>::start(carried, cx).0,
@@ -56,7 +57,8 @@ impl State {
         let effects = home_fx
             .lift(Msg::Home, crate::update::home_out)
             .and(power_fx.lift(Msg::Power, crate::update::power_out))
-            .and(devices_fx.lift(Msg::Devices, crate::update::devices_out));
+            .and(devices_fx.lift(Msg::Devices, crate::update::devices_out))
+            .and(wallets_fx.lift(Msg::Wallets, crate::update::wallets_out));
         (state, effects)
     }
 
