@@ -14,7 +14,7 @@ impl From<Press> for Msg {
         match press {
             Press::Files(p) => match p {},
             Press::BootImport(p) => Msg::BootImport(p.into()),
-            Press::StickVisit(p) => match p {},
+            Press::StickVisit(p) => Msg::StickVisit(p.into()),
             Press::Zeroing(p) => Msg::Zeroing(p.into()),
         }
     }
