@@ -19,6 +19,7 @@ mod present;
 mod read;
 mod state;
 mod update;
+mod ways;
 
 #[cfg(test)]
 mod tests;
@@ -36,6 +37,7 @@ pub use read::{Secret, Unread, address_read, pasted_secret};
 pub use state::State;
 pub use update::Refusal;
 pub use update::Said;
+pub use ways::Way;
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct Addresses;
@@ -72,6 +74,8 @@ pub enum Why {
     NoneInFile,
     /// Explore's search takes letters and digits, at most 90: this paste is not an address to look for.
     NotSearchable,
+    /// The session did not make the wallet of the find's account.
+    NotMade,
 }
 
 pub const JOBS: &[JobKind] = &[LOOK, explore::find::FIND];

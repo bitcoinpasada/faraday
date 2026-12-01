@@ -1,7 +1,7 @@
-use faraday_kernel::session::{FileKind, TakeFile};
+use faraday_kernel::session::{AddRefusal, AddWallet, FileKind, TakeFile, WalletSource};
 use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::{
-    Carried, Ctx, Effects, Feature, FileId, Notice, Public, ScanFor, Ticket, View,
+    Carried, Ctx, Effects, Feature, FileId, Notice, Public, ScanFor, Ticket, View, WalletId,
 };
 use faraday_port::Failure;
 use faraday_port::ask::Clipboard;
@@ -16,6 +16,7 @@ use crate::explore;
 use crate::list::{Outcome, listed};
 use crate::look::{LOOK, Look};
 use crate::read::{address_read, pasted_secret};
+use crate::ways::{self, Way};
 use crate::{Addresses, FIELD_MAX, FILE_MAX, Msg, Out, Press, State, Stepped, Why};
 
 /// Why a message is refused before `update` sees it. None is: a control the page cannot use is
@@ -54,6 +55,7 @@ impl Feature for Addresses {
             Msg::Clipboard(ticket, answer) => clipboard(state, cx, ticket, answer),
             Msg::Taken(ticket, _, taken) => taken_file(state, cx, ticket, taken),
             Msg::Looked(ticket, step) => looked(state, ticket, step),
+            Msg::Added(ticket, done) => added(state, ticket, done),
             Msg::PathField(m) => explore::update::path_field(state, m, cx),
             Msg::QueryField(m) => explore::update::query_field(state, m, cx),
             Msg::ExploreClipboard(ticket, answer) => {
@@ -251,6 +253,7 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
             }
             Effects::none()
         }
+        Press::Way(way) => way_over(state, cx, way),
         Press::Back => back_to_list(state),
         Press::LookTo(i) => look_to(state, cx, i),
         Press::Stop => {
@@ -405,6 +408,47 @@ fn looked(state: &mut State, ticket: Ticket, step: Stepped) -> Fx {
             Effects::none()
         }
     }
+}
+
+/// A way over from the find on show: its wallet is opened, or the wallet of its account is made.
+/// A press for a way the find does not offer now (the wallet came or went) does nothing.
+fn way_over(state: &mut State, cx: &Ctx<'_>, way: Way) -> Fx {
+    let shown = active(state).and_then(|l| ways::to(l, cx.view.session.wallets()));
+    match shown {
+        Some(to) if to.way() == way => match to {
+            ways::To::Open(id) => Effects::none().out(Out::OpenWallet(id)),
+            ways::To::Make(policy) => {
+                let ticket = state.way_ask().begin();
+                let add = AddWallet {
+                    policy,
+                    // The session names the wallet after its key and account.
+                    name: None,
+                    source: WalletSource::Made,
+                };
+                Effects::none().change(add, ticket, |ticket, done| {
+                    Msg::Added(ticket, done.map_err(Box::new))
+                })
+            }
+        },
+        _ => Effects::none(),
+    }
+}
+
+/// The session answered the wallet of a find's account. An answer to another ask than the last is
+/// dropped; a refusal is worded under the field.
+fn added(
+    state: &mut State,
+    ticket: Ticket,
+    done: Result<WalletId, Box<AddRefusal>>,
+) -> Fx {
+    if !state.way_ask().take(ticket) {
+        return Effects::none();
+    }
+    // The wallet is in the session: the find now offers to open it.
+    if done.is_err() {
+        state.refuse(Why::NotMade);
+    }
+    Effects::none()
 }
 
 /// A wallet came or went: a look that began in other wallets looks no further.

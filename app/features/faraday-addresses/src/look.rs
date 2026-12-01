@@ -178,6 +178,16 @@ impl Look {
         self.under_way = None;
     }
 
+    /// The loaded wallet at a place of the look, when the place is a wallet.
+    pub(crate) fn wallet_at(&self, place: usize) -> Option<WalletId> {
+        self.loaded.get(place).copied()
+    }
+
+    /// The policy at a place of the look, a wallet's or a key account's.
+    pub(crate) fn policy_at(&self, place: usize) -> Option<&WalletPolicy> {
+        self.policies.get(place)
+    }
+
     pub(crate) fn found(&self) -> Option<&Found> {
         self.found.as_ref()
     }

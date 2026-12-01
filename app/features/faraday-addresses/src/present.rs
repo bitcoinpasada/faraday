@@ -1,4 +1,4 @@
-use faraday_kernel::session::FileKind;
+use faraday_kernel::session::{FileKind, WalletView};
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_present::Present;
 use faraday_strings::Strings;
@@ -8,6 +8,7 @@ use crate::list::Outcome;
 use crate::look::{Found, Look, Script};
 use crate::model::{Card, Fact, List, ListRow, Words};
 use crate::read::Unread;
+use crate::ways::{self, Way};
 use crate::{Addresses, Model, Refusal, Said, Secret, State, Why};
 
 impl Worded for Refusal {
@@ -48,6 +49,7 @@ pub(crate) fn why_words(s: &Strings, why: Why) -> Text {
         Why::Secret(Secret::Share) => Text::of(s.pasted_share),
         Why::Unread(u) => unread_words(s, u),
         Why::NotBitcoin => Text::of(s.address_check_not_bitcoin),
+        Why::NotMade => Text::of(s.create_not_made_yet),
         Why::NotText => Text::of(s.address_check_not_text),
         Why::Descriptor => Text::of(s.address_check_descriptor),
         Why::NoneInFile => Text::of(s.address_check_none_in_file),
@@ -130,7 +132,7 @@ fn searched(s: &Strings, look: &Look) -> Text {
     )
 }
 
-fn found_card(s: &Strings, look: &Look, f: &Found) -> Card {
+fn found_card(s: &Strings, look: &Look, f: &Found, wallets: &[WalletView]) -> Card {
     let place = Text::fill(
         if f.change {
             s.address_check_change
@@ -198,6 +200,17 @@ fn found_card(s: &Strings, look: &Look, f: &Found) -> Card {
         facts,
         looks: Vec::new(),
         stoppable: false,
+        ways: ways::to(look, wallets)
+            .map(|to| {
+                let way = to.way();
+                let words = match way {
+                    Way::Open => s.explore_open_wallet,
+                    Way::Make => s.explore_make_wallet,
+                };
+                (way, words)
+            })
+            .into_iter()
+            .collect(),
     }
 }
 
@@ -209,9 +222,9 @@ fn key_line(s: &Strings, fp: &faraday_bip::keys::Fingerprint, path: &Text) -> Te
 }
 
 /// The card of a look: found where, or the miss with the longer looks offered.
-fn card(s: &Strings, look: &Look) -> Card {
+fn card(s: &Strings, look: &Look, wallets: &[WalletView]) -> Card {
     if let Some(f) = look.found() {
-        return found_card(s, look, f);
+        return found_card(s, look, f, wallets);
     }
     let progress = look.progress();
     let value = match progress {
@@ -249,6 +262,7 @@ fn card(s: &Strings, look: &Look) -> Card {
         ],
         looks,
         stoppable: progress.is_some(),
+        ways: Vec::new(),
     }
 }
 
@@ -338,7 +352,7 @@ impl Present for Addresses {
             can_paste: view.facts.abilities.clipboard,
             load_first: state.load_first(),
             list,
-            card: open_look.map(|l| card(s, l)),
+            card: open_look.map(|l| card(s, l, view.session.wallets())),
             row_open: shown.is_some(),
         }
     }

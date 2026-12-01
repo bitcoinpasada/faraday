@@ -64,6 +64,8 @@ pub struct Card {
     /// The longer looks offered (the press's place, the words), or a look under way to stop.
     pub looks: Vec<(u8, Text)>,
     pub stoppable: bool,
+    /// The way over from a find: open its wallet, or make a wallet of its account.
+    pub ways: Vec<(crate::Way, &'static str)>,
 }
 
 /// One fact: a label over the lines of its value.

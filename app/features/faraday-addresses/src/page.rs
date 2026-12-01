@@ -140,6 +140,11 @@ impl faraday_present::Page for Addresses {
                 .iter()
                 .map(|(i, words)| button(words, Style::Filled, Press::LookTo(*i)))
                 .collect();
+            ends.extend(
+                c.ways
+                    .iter()
+                    .map(|(way, words)| button(*words, Style::Filled, Press::Way(*way))),
+            );
             if c.stoppable {
                 ends.push(button(wd.stop, Style::Outlined, Press::Stop));
             }

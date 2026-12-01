@@ -33,6 +33,9 @@ pub struct State {
     /// The look further under way.
     #[lock(public)]
     look_ask: Waiting,
+    /// The wallet made of a find's account.
+    #[lock(public)]
+    way_ask: Waiting,
     /// Explore: its key, path, search, eyes and made wallet.
     #[lock(typed)]
     explore: Explore,
@@ -49,6 +52,7 @@ impl State {
             file_ask: Waiting::default(),
             paste_ask: Waiting::default(),
             look_ask: Waiting::default(),
+            way_ask: Waiting::default(),
             explore: Explore::new(),
         }
     }
@@ -117,6 +121,10 @@ impl State {
         &mut self.paste_ask
     }
 
+    pub(crate) fn way_ask(&mut self) -> &mut Waiting {
+        &mut self.way_ask
+    }
+
     pub(crate) fn look_ask(&mut self) -> &mut Waiting {
         &mut self.look_ask
     }
@@ -140,10 +148,12 @@ impl State {
         let under_way = self.forget();
         self.file_ask.forget();
         self.paste_ask.forget();
+        self.way_ask.forget();
         *self = State {
             file_ask: self.file_ask.clone(),
             paste_ask: self.paste_ask.clone(),
             look_ask: self.look_ask.clone(),
+            way_ask: self.way_ask.clone(),
             explore: std::mem::replace(&mut self.explore, Explore::new()),
             ..State::new()
         };

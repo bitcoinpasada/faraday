@@ -28,6 +28,12 @@ pub enum Msg {
     Taken(Ticket, FileId, Result<Bytes, KeysRefusal>),
     /// A chunk of the look further, answered under the ticket of the look that asked.
     Looked(Ticket, Stepped),
+    /// The session's answer to the wallet a find's account asked to make, under the ticket of
+    /// that ask.
+    Added(
+        Ticket,
+        Result<faraday_kernel::WalletId, Box<faraday_kernel::session::AddRefusal>>,
+    ),
     /// A key or a press on Explore's path box. Withheld: it carries typed characters.
     #[withheld]
     PathField(faraday_text_field::Msg),
@@ -57,6 +63,8 @@ impl From<Press> for Msg {
 pub enum Out {
     /// Show one of its pages (06 §4.3).
     Open(Page),
+    /// Open the wallet a find is in, or the wallet made from the find's account.
+    OpenWallet(faraday_kernel::WalletId),
     /// Ask for a scan.
     Scan(ScanFor),
 }
@@ -82,6 +90,8 @@ pub enum Press {
     Another,
     /// The field's box: typing goes to it.
     Field(faraday_text_field::Press),
+    /// A way over from the find on show: open its wallet, or make a wallet of its account.
+    Way(crate::Way),
     /// A press on Explore's pages.
     Explore(ExplorePress),
 }

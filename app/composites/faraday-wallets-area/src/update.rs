@@ -498,6 +498,10 @@ fn addresses_out(out: faraday_addresses::Out) -> Route<Msg, Out> {
             faraday_addresses::Page::Explore => Page::Explore,
             faraday_addresses::Page::CheckAddress => Page::CheckAddress,
         })),
+        // The wallet's page opens as one the Core wallet import took.
+        A::OpenWallet(id) => Route::To(Msg::Wallets(faraday_wallets::Msg::Press(
+            faraday_wallets::Press::Open(id),
+        ))),
         A::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Addresses, scan))),
     }
 }
@@ -590,6 +594,7 @@ fn addresses_built(m: &faraday_addresses::Msg) -> bool {
             | P::Paste
             | P::File(_)
             | P::Row(_)
+            | P::Way(_)
             | P::Back
             | P::LookTo(_)
             | P::Stop
@@ -601,6 +606,7 @@ fn addresses_built(m: &faraday_addresses::Msg) -> bool {
         | A::Scanned(_)
         | A::Clipboard(..)
         | A::Taken(..)
-        | A::Looked(..) => built::CHECK_ADDRESS,
+        | A::Looked(..)
+        | A::Added(..) => built::CHECK_ADDRESS,
     }
 }
