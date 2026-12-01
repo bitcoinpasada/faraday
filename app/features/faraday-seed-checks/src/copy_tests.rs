@@ -1,0 +1,115 @@
+//! Check my copy: the numbers a drawn SeedQR holds, the grid it is copied onto and the typed
+//! check of words, a passphrase on paper and a value.
+
+use faraday_app_test::TestView;
+use faraday_kernel::AtLock;
+use faraday_port::event::Key;
+use faraday_text::Text;
+
+use crate::copy_check::{Typed, WordCheck, copy_indices, copy_key, pin_on, seedqr_side};
+
+fn typed(c: &mut WordCheck, text: &str, v: &TestView) {
+    for ch in text.chars() {
+        let _ = c.key(Key::Char(ch), &v.ctx());
+    }
+}
+
+/// Invariant: A Standard SeedQR of 48 or 96 digits and a Compact one of 16 or 32 bytes give the words' numbers, a copy of another length or with a number past the list gives none, and a copy whose last word is wrong still reads.
+/// Regression: A SeedQR copied by hand with one word wrong is refused as unreadable, so the person is not told which word differs.
+/// Owner: app
+#[test]
+fn a_drawn_seedqr_gives_its_words_numbers() {
+    let standard = "000000000000000000000000000000000000000000000003";
+    let n = copy_indices(standard.as_bytes()).unwrap();
+    assert_eq!(&n.as_slice()[..11], &[0; 11]);
+    assert_eq!(n.as_slice()[11], 3);
+    // The checksum is not asked: the last word is another and the copy still reads.
+    let wrong = "000000000000000000000000000000000000000000000004";
+    assert_eq!(copy_indices(wrong.as_bytes()).unwrap().as_slice()[11], 4);
+    let compact = copy_indices(&[0u8; 16]).unwrap();
+    assert_eq!(compact.as_slice().len(), 12);
+    assert_eq!(compact.as_slice()[11], 3);
+    assert!(copy_indices(&[0u8; 32]).unwrap().as_slice().len() == 24);
+    assert!(copy_indices(b"0000").is_none());
+    assert!(copy_indices(b"").is_none());
+    let past = "000000000000000000000000000000000000000000002048";
+    assert!(copy_indices(past.as_bytes()).is_none());
+    assert!(copy_indices(&[0u8; 17]).is_none());
+}
+
+/// Invariant: A SeedQR of 12 words is drawn 25 squares a side standard and 21 compact, one of 24 words 29 and 25, and the copy grid's mark stays on the grid whatever it was.
+/// Regression: The copy grid is drawn at the wrong size for the seed, or its mark is left past the last block after a smaller grid.
+/// Owner: app
+#[test]
+fn the_copy_grid_is_the_seedqrs_size_and_keeps_its_mark_on_it() {
+    assert_eq!(seedqr_side(12, false), 25);
+    assert_eq!(seedqr_side(12, true), 21);
+    assert_eq!(seedqr_side(24, false), 29);
+    assert_eq!(seedqr_side(24, true), 25);
+    // Blocks of five: 21 is five a side, 29 six a side.
+    assert_eq!(pin_on(false, 35, 21), 24);
+    assert_eq!(pin_on(false, 35, 29), 35);
+    assert_eq!(pin_on(true, 40, 25), 24);
+    assert_eq!(pin_on(false, 3, 25), 3);
+    assert!(copy_key(true, false, Key::Left));
+    assert!(!copy_key(true, true, Key::Left));
+    assert!(copy_key(true, true, Key::Down));
+    assert!(!copy_key(false, false, Key::Down));
+}
+
+/// Invariant: A value typed back takes printable ASCII, says so on anything else, compares on Enter, closes on Escape and is gone after a lock.
+/// Regression: A copy of a backup's value takes a character the backup cannot hold, or stays typed after a lock.
+/// Owner: app
+#[test]
+fn a_value_typed_back_is_printable_ascii_and_gone_at_lock() {
+    let v = TestView::device();
+    let mut c = WordCheck::value();
+    typed(&mut c, "ab c~", &v);
+    assert_eq!(c.whole().as_str(), "ab c~");
+    assert_eq!(c.key(Key::Char('\u{e9}'), &v.ctx()), Typed::Nothing);
+    assert!(c.error().is_some());
+    assert_eq!(c.whole().as_str(), "ab c~");
+    let _ = c.key(Key::Backspace, &v.ctx());
+    assert!(c.error().is_none());
+    assert_eq!(c.whole().as_str(), "ab c");
+    assert_eq!(c.key(Key::Enter, &v.ctx()), Typed::Compare);
+    assert_eq!(c.key(Key::Escape, &v.ctx()), Typed::Close);
+    assert!(c.holds().typed);
+    c.at_lock();
+    assert!(!c.holds().typed);
+    assert!(c.whole().is_empty());
+}
+
+/// Invariant: A passphrase on paper typed back is held in the passphrase field, compares on Enter and is gone after a lock.
+/// Regression: A passphrase typed back is left in a plain text after the check is locked.
+/// Owner: app
+#[test]
+fn a_passphrase_typed_back_compares_on_enter_and_is_gone_at_lock() {
+    let v = TestView::device();
+    let mut c = WordCheck::passphrase();
+    typed(&mut c, "hunter", &v);
+    assert_eq!(c.whole().as_str(), "hunter");
+    assert_eq!(c.key(Key::Enter, &v.ctx()), Typed::Compare);
+    c.at_lock();
+    assert!(!c.holds().typed);
+    assert!(c.whole().is_empty());
+}
+
+/// Invariant: The words typed back are taken as each is finished, and a word that differs keeps the words before it, names the line, and typing goes on from it.
+/// Regression: A wrong word clears the whole check, so a person retypes words that were right.
+/// Owner: app
+#[test]
+fn a_word_that_differs_keeps_the_words_before_it() {
+    let v = TestView::device();
+    let mut c = WordCheck::words(12, false);
+    typed(&mut c, "abandon abandon zoo abandon ", &v);
+    assert_eq!(c.taken(), 4);
+    c.wrong(3, Text::of("line"), &v.ctx());
+    assert_eq!(c.taken(), 2);
+    assert_eq!(c.error().map(Text::as_str), Some("line"));
+    typed(&mut c, "abandon ", &v);
+    assert_eq!(c.taken(), 3);
+    assert!(c.holds().typed);
+    c.at_lock();
+    assert!(!c.holds().typed);
+}

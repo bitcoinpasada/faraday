@@ -8,6 +8,7 @@
 )]
 
 mod account;
+mod copy_check;
 mod flow;
 mod made;
 mod model;
@@ -22,6 +23,9 @@ use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;
 
 pub use account::{ACCOUNTS, Account, coin};
+pub use copy_check::{
+    MISSES, Numbers, PIN_MAX, Typed, WordCheck, copy_indices, copy_key, pin_on, seedqr_side,
+};
 pub use flow::Flow;
 pub use made::Made;
 pub use model::Model;
@@ -55,3 +59,6 @@ pub const ANCHORS: &[Anchor] = &[
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod copy_tests;
