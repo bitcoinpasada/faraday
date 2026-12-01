@@ -462,6 +462,7 @@ fn the_word_keyboard_is_kept_for_the_next_seed() {
     assert!(tap(&mut s, &view, EN.explore_native_segwit));
     // A step back to the Seed card.
     assert!(choose(&mut s, &view, Step::Seed));
+    assert!(tap(&mut s, &view, EN.forms_bip_39_words));
     type_in(&mut s, "aband", &view);
     assert!(tap(&mut s, &view, "abandon"), "no pill after a step back");
     // Another seed.
@@ -470,6 +471,7 @@ fn the_word_keyboard_is_kept_for_the_next_seed() {
     assert!(tap(&mut s, &view, EN.seed_check_no_passphrase));
     assert!(tap(&mut s, &view, EN.explore_native_segwit));
     assert!(tap(&mut s, &view, EN.seed_check_another_seed));
+    assert!(tap(&mut s, &view, EN.forms_bip_39_words));
     type_in(&mut s, "aband", &view);
     assert!(tap(&mut s, &view, "abandon"), "no pill for another seed");
 }
