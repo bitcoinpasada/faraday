@@ -801,6 +801,11 @@ mod tests {
         }
     }
 
+    /// The least width the layout gives a node.
+    fn least_node() -> f32 {
+        CHART_NODE_MIN
+    }
+
     fn chart(keys: usize) -> ChartModel<'static, P> {
         ChartModel {
             direction: Direction::WalletFirst,
@@ -859,9 +864,18 @@ mod tests {
     #[test]
     fn keys_that_do_not_fit_a_line_wrap_onto_the_next() {
         let spots = arrange(5, 0.0, 400.0);
-        assert!(spots.iter().all(|s| s.1 >= 100.0));
+        assert!(spots.iter().all(|s| s.1 >= least_node()));
         assert!(spots.iter().any(|s| s.2 == 1));
         assert!(spots.iter().all(|s| s.0 >= 0.0 && s.0 + s.1 <= 400.01));
+        let mut c = canvas(160);
+        let mut heights = (0.0, 0.0);
+        frame(&mut c, &at_rest(None), |ui| {
+            heights = (
+                draw(&chart(5), ui, (0.0, 0.0, 400.0)),
+                draw(&chart(2), ui, (0.0, 0.0, 400.0)),
+            );
+        });
+        assert!(heights.0 > heights.1);
     }
 
     /// Invariant: a node that is not offered a press draws no press, and one offered draws one.

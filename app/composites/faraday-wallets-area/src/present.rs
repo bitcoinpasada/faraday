@@ -2,6 +2,7 @@ use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_port::values::Anchor;
 use faraday_present::Present;
 
+use crate::state::built;
 use crate::{Body, Over, Page, Refusal, State};
 
 impl Worded for Refusal {
@@ -25,18 +26,29 @@ impl Worded for Refusal {
 
 impl Refused for Refusal {}
 
+/// The ways in the Wallets pages offer: each only where the child it opens is built.
+fn ways() -> faraday_wallets::Ways {
+    faraday_wallets::Ways {
+        create: built::CREATE,
+        restore: built::RESTORE,
+        spend_backup: built::SPEND_BACKUP,
+    }
+}
+
 /// What `present` works out for the page the frame's navigation shows: the child that owns it.
 pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) -> Body<'s> {
     match page {
         Page::WalletsStart => Body::WalletsStart(faraday_wallets::page(
             &state.wallets,
             faraday_wallets::Page::WalletsStart,
+            ways(),
             view,
             show,
         )),
         Page::Wallets => Body::Wallets(faraday_wallets::page(
             &state.wallets,
             faraday_wallets::Page::Wallets,
+            ways(),
             view,
             show,
         )),

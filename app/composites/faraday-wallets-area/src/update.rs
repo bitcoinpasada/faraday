@@ -269,9 +269,11 @@ fn wallets_out(out: faraday_wallets::Out) -> Route<Msg, Out> {
         W::Reveal(gate) => Route::Up(Out::Reveal(gate)),
         // The vault's plan record has no writer yet: the change is dropped.
         W::Notes(..) => Route::Drop,
-        W::CreateWallet => Route::Up(Out::Open(Page::Create)),
-        W::RestoreWallet => Route::Up(Out::Open(Page::Restore)),
-        W::SpendBackup => Route::Up(Out::Open(Page::SpendBackup)),
+        // A page whose child is not built has nothing to show: no way in opens it.
+        W::CreateWallet if built::CREATE => Route::Up(Out::Open(Page::Create)),
+        W::RestoreWallet if built::RESTORE => Route::Up(Out::Open(Page::Restore)),
+        W::SpendBackup if built::SPEND_BACKUP => Route::Up(Out::Open(Page::SpendBackup)),
+        W::CreateWallet | W::RestoreWallet | W::SpendBackup => Route::Drop,
     }
 }
 

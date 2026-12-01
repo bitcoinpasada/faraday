@@ -275,11 +275,18 @@ fn a_lock_takes_the_sweep_sheet_down() {
     assert!(!state.holds().typed);
     assert_eq!(sheets(&view, &state), 0);
 }
+
 /// Invariant: A press on the backup board reaches Back up through the area and opens the board for changes, and a lock leaves nothing of the board the area holds.
 /// Regression: The area passed Back up's messages on without its board's presses, so the board drawn in the area took no press, and its held chip and plan stayed past a lock.
 /// Owner: app
 #[test]
 fn a_press_on_the_board_reaches_back_up_and_a_lock_wipes_the_board() {
+    let view = TestView::device();
+    let held = spending();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    cx.view.mode.network = Network::Testnet;
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
     let _ = Wallets::update(&mut state, begin(), &cx);
     let opened = |state: &crate::State| state.backup.inner().view().is_some_and(|v| v.custom);
     assert!(!opened(&state));
@@ -443,4 +450,34 @@ fn a_lock_wipes_the_passphrase_the_wallets_child_holds() {
     // The field is closed: a key now is a name's, and there is none to take it.
     let fx = seen(Wallets::update(&mut state, typed(Key::Enter), &cx));
     assert!(fx.changes.is_empty() && fx.outs.is_empty());
+}
+
+/// Invariant: A press on a way in whose child is not built opens nothing and does not reach the child's page; Restore, which is built, opens its page.
+/// Regression: Make a new wallet and Spend from a backup opened pages whose `present` is not built, so the next frame ended the app.
+/// Owner: app
+#[test]
+fn a_press_on_a_way_in_whose_child_is_not_built_opens_nothing() {
+    let view = TestView::device();
+    let held = spending();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    cx.view.mode.network = Network::Testnet;
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    let press = |p| Msg::Wallets(faraday_wallets::Msg::Press(p));
+    for p in [
+        faraday_wallets::Press::Make,
+        faraday_wallets::Press::SpendBackup,
+    ] {
+        let fx = seen(Wallets::update(&mut state, press(p), &cx));
+        assert!(fx.outs.is_empty() && fx.changes.is_empty());
+    }
+    let fx = seen(Wallets::update(
+        &mut state,
+        press(faraday_wallets::Press::Restore),
+        &cx,
+    ));
+    assert!(matches!(
+        fx.outs.as_slice(),
+        [crate::Out::Open(crate::Page::Restore)]
+    ));
 }

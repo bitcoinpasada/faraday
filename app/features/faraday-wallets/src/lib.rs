@@ -6,7 +6,6 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
-pub mod age;
 mod card;
 mod chart;
 mod keycheck;
@@ -22,13 +21,21 @@ mod update;
 use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;
 
-pub use chart::{Field, Found, NoteChange, destroy_in};
-pub use keycheck::all_keys_loaded;
+pub use chart::{Field, NoteChange};
 pub use model::Model;
 pub use msg::{Msg, Out, Press};
 pub use present::page;
 pub use state::State;
 pub use update::Refusal;
+
+/// Which of the ways in this feature opens have their child built: a way in whose child is not
+/// built is drawn dimmed and takes no press (a page that is not built has nothing to show).
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub struct Ways {
+    pub create: bool,
+    pub restore: bool,
+    pub spend_backup: bool,
+}
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct Wallets;

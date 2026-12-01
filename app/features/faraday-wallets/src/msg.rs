@@ -8,10 +8,13 @@ use crate::chart::{Field, NoteChange};
 #[derive(Message)]
 pub enum Msg {
     Press(Press),
-    /// A key of the computer's keyboard, while a new name is typed.
+    /// A key of the computer's keyboard, while a new name or a chart's passphrase is typed. A
+    /// character of a passphrase is a secret, so withheld.
+    #[withheld]
     Key(Key),
-    /// The session's answer to a rename: whether the wallet took the name.
-    Renamed(bool),
+    /// The session answered the rename. It answers Ok for a wallet it does not hold, so there is
+    /// no refusal to word.
+    Renamed,
 }
 
 impl From<Press> for Msg {

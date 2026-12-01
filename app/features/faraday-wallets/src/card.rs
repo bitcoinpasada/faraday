@@ -3,7 +3,7 @@
 //! drawing is the kit's.
 
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::session::WalletView;
+use faraday_kernel::session::{WaitingItem, WalletView};
 use faraday_kernel::{Show, View};
 use faraday_organisms::chart::{
     CardLine, CardName, ChartModel, Direction, LineLook, LineModel, NodeModel, Signatures, Signing,
@@ -15,7 +15,6 @@ use faraday_present::offer;
 use faraday_strings::Strings;
 use faraday_text::Text;
 
-use crate::chart::Field;
 use crate::keycheck::{Count, Mark};
 use crate::present::{Ready, ready_of, shape};
 use crate::{Msg, Press, State, Wallets};
@@ -70,7 +69,6 @@ fn count_line<'s>(count: Count, s: &'s Strings) -> Option<CardLine<'s, Press>> {
 /// A wallet's card.
 fn card<'s>(
     state: &'s State,
-    view: &View<'s>,
     w: &WalletView,
     loaded: &[Fingerprint],
     s: &'s Strings,
@@ -83,7 +81,8 @@ fn card<'s>(
         _ => CardName::Shown {
             name: Shown::made(w.name.clone()),
             rename_label: Shown::plain(s.compact_rename),
-            rename: gate(state, view, Press::Rename(w.id)),
+            // No key reaches the feature yet, so a name cannot be typed.
+            rename: Offered::No,
         },
     };
     let mut lines = vec![CardLine {
@@ -102,7 +101,8 @@ fn card<'s>(
     } else {
         Signing::Short {
             label: Shown::plain(s.compact_scan_a_key),
-            offered: gate(state, view, Press::ScanKey),
+            // The scan does not name its wallet, and the composite drops it.
+            offered: Offered::No,
         }
     };
     WalletCardModel {
@@ -126,7 +126,7 @@ fn chart<'s>(
     state: &'s State,
     view: &View<'s>,
     w: &WalletView,
-    loaded: &[Fingerprint],
+    held: &[Fingerprint],
     s: &'s Strings,
 ) -> ChartModel<'s, Press> {
     let wallet = NodeModel {
@@ -151,7 +151,7 @@ fn chart<'s>(
             let mut lines = Vec::new();
             let mut press = None;
             if let Some(row) = rows.get(i) {
-                let (text, tone) = mark_line(&row.mark, row.waits(loaded), s);
+                let (text, tone) = mark_line(&row.mark, row.waits(held), s);
                 lines.push(LineModel::label(text, tone));
                 if matches!(row.mark, Mark::Checked | Mark::Unchecked) {
                     press = Some(gate(
@@ -164,17 +164,11 @@ fn chart<'s>(
                     ));
                 }
             }
-            if let Some(f) = fp {
+            if fp.is_some() {
                 let mut name =
                     LineModel::label(Shown::plain(s.glance_sheet_name_holder), Role::Primary);
-                name.press = Some(gate(
-                    state,
-                    view,
-                    Press::Chart {
-                        wallet: w.id,
-                        field: Field::Holder(f.0),
-                    },
-                ));
+                // Naming a holder is not built: the chart's sheet is not drawn.
+                name.press = Some(Offered::No);
                 lines.push(name);
             }
             NodeModel {
@@ -210,8 +204,19 @@ pub(crate) fn content<'s>(
 ) -> Content<'s, Press> {
     let s = show.strings();
     let loaded: Vec<Fingerprint> = view.session.keys().all().map(|k| k.fingerprint).collect();
+    // The keys still held for their backup: a Yours key among them signs once it is done.
+    let held: Vec<Fingerprint> = view
+        .session
+        .waiting()
+        .iter()
+        .filter_map(|w| match w {
+            WaitingItem::Held(id) => view.session.key(*id).filter(|k| k.held),
+            _ => None,
+        })
+        .map(|k| k.fingerprint)
+        .collect();
     Content(vec![
-        Block::Part(Organism::WalletCard(card(state, view, w, &loaded, s))),
-        Block::Part(Organism::Chart(chart(state, view, w, &loaded, s))),
+        Block::Part(Organism::WalletCard(card(state, w, &loaded, s))),
+        Block::Part(Organism::Chart(chart(state, view, w, &held, s))),
     ])
 }

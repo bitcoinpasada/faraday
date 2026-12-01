@@ -1,6 +1,5 @@
-//! The Wallets feature's rules: how old a copy's check is and when it is due, what vouches for
-//! each key of a wallet of several keys, the person's ticks, a name typed, and what a lock
-//! leaves.
+//! The Wallets feature's rules: what vouches for each key of a wallet of several keys, the
+//! person's ticks, a name typed, the chart's passphrase, and what a lock leaves.
 
 use faraday_app_test::{TestView, seen, test_compute};
 use faraday_bip::bitcoin::bip32::DerivationPath;
@@ -9,98 +8,20 @@ use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::Clock;
 use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::{AtLock, Feature, KeyId, Notice, WalletId};
-use faraday_plan::{Answers, At, KeyForm, Mark as Marked, Medium, Note, Piece, What, Writing};
+use faraday_pass_field as pass;
+use faraday_plan::{At, KeyForm, Medium, Piece, What, Writing};
 use faraday_port::event::Key;
 use faraday_testkit::{savings, test_seeds};
 use faraday_text::Text;
 
-use crate::age::{Age, Interval, Length, Line, NodeAge, age_of, is_due};
-use crate::chart::{self, Field, Found, NoteChange};
-use crate::keycheck::{Count, KeyCheck, KeyChecks, Mark, all_keys_loaded};
+use crate::chart::{self, Field, NoteChange};
+use crate::keycheck::{Count, KeyCheck, KeyChecks, Mark};
 
 /// What each key of `k` is known by.
 fn states_of(k: &KeyChecks) -> Vec<KeyCheck> {
     k.rows().iter().map(|r| r.mark.state()).collect()
 }
 use crate::{Msg, Out, Press, Refusal, State, Wallets};
-
-const T: &str = "2026-10-23";
-
-/// Invariant: A date reads as an age at each boundary: today, yesterday, days under 60, one month, months under 24, then years; a month-end day is whole on the last day of a shorter month.
-/// Regression: A copy checked 59 days ago reads "2 months", or one checked on 29 February reads 11 months on the last day of February, so a place shows younger or older than it is.
-/// Owner: app
-#[test]
-fn a_date_reads_as_an_age_at_each_boundary() {
-    let age = |d: &str| age_of(d, T);
-    assert_eq!(age("2026-10-23"), Some(Age::Today));
-    assert_eq!(age("2026-10-22"), Some(Age::Yesterday));
-    assert_eq!(age("2026-10-20"), Some(Age::Days(3)));
-    assert_eq!(age("2026-08-25"), Some(Age::Days(59)));
-    assert_eq!(age("2026-08-24"), Some(Age::Month));
-    assert_eq!(age("2024-11-23"), Some(Age::Months(23)));
-    assert_eq!(age("2024-10-23"), Some(Age::Years(2)));
-    assert_eq!(age_of("2024-02-29", "2025-02-28"), Some(Age::Months(12)));
-    assert_eq!(age_of("2025-08-31", "2026-08-30"), Some(Age::Months(11)));
-    assert_eq!(age_of("2025-08-31", "2026-09-30"), Some(Age::Months(13)));
-}
-
-/// Invariant: A copy is due once its check is 12 months old, or a wallet's margin in days where that is shorter, or it has no date, or its date is later than today; never with the clock not checked.
-/// Regression: A copy 14 months old shows no due mark, or one with the clock unset shows "to check" on a time that is not known.
-/// Owner: app
-#[test]
-fn a_copy_is_due_after_twelve_months_or_with_no_date_once_the_clock_is_checked() {
-    let none = Interval::default();
-    assert_eq!(age_of("2025-08-14", T), Some(Age::Months(14)));
-    assert!(is_due("2025-08-14", T, none));
-    assert!(!is_due("2026-01-10", T, none));
-    // The day a check is 12 whole months old it is due; the day before it is not.
-    assert!(is_due("2025-10-23", T, none));
-    assert!(!is_due("2025-10-24", T, none));
-    assert!(is_due("", T, none));
-    assert!(!is_due("2025-08-14", "", none));
-    assert!(!is_due("", "", none));
-    // A date later than today shows no age and is due.
-    assert_eq!(age_of("2026-11-01", T), None);
-    assert!(is_due("2026-11-01", T, none));
-    assert!(is_due("2036-01-01", T, Interval::of(Some(30))));
-    // A margin of 30 days makes 31 days old due; 400 days is no shorter than a year.
-    assert!(is_due("2026-09-22", T, Interval::of(Some(30))));
-    assert!(!is_due("2026-09-24", T, Interval::of(Some(30))));
-    assert_eq!(Interval::of(Some(400)).length(), Length::Months(12));
-    assert_eq!(Interval::of(Some(0)).length(), Length::Days(1));
-}
-
-/// Invariant: A place's line says an older copy or a copy never checked as a warning, a copy checked with no date as checked, and otherwise the age of its oldest dated copy, due or not.
-/// Regression: A place with one copy never checked reads as checked because its other copy has a date, or its due mark follows the newest copy.
-/// Owner: app
-#[test]
-fn a_place_says_its_oldest_copy_and_warns_for_one_never_checked() {
-    let some = |d: &str| Some(d.to_string());
-    let iv = Interval::default();
-    assert_eq!(NodeAge::of(&[], false, T, iv), None);
-    let both = NodeAge::of(&[some("2025-08-14"), some("2026-10-01")], false, T, iv).unwrap();
-    assert_eq!(
-        both.line(),
-        (
-            Line::LastChecked(Some(Age::Months(14)), "2025-08-14".into()),
-            true
-        )
-    );
-    let never = NodeAge::of(&[some("2026-10-01"), None], false, T, iv).unwrap();
-    assert_eq!(never.line(), (Line::Never, true));
-    let undated = NodeAge::of(&[some("")], false, T, iv).unwrap();
-    assert_eq!(undated.line(), (Line::CheckedNoDate, true));
-    let older = NodeAge::of(&[some("2026-10-01")], true, T, iv).unwrap();
-    assert_eq!(older.line(), (Line::Older, true));
-    // With the clock not checked nothing is due and no age is told.
-    let unset = NodeAge::of(&[some("2025-08-14")], false, "", iv).unwrap();
-    assert_eq!(
-        unset.line(),
-        (Line::LastChecked(None, "2025-08-14".into()), false)
-    );
-    let unset_never = NodeAge::of(&[None], true, "", iv).unwrap();
-    assert!(!unset_never.due && !unset_never.clock);
-}
 
 fn policy(text: &str) -> WalletPolicy {
     let body = text.split('#').next().unwrap_or(text);
@@ -147,13 +68,11 @@ fn a_loaded_key_is_yours_and_ticks_count_the_rest() {
         [KeyCheck::Yours, KeyCheck::Unchecked, KeyCheck::Unchecked]
     );
     assert_eq!(k.count(), Count::Unchecked(2));
-    assert_eq!(k.unchecked(), 2);
     assert!(k.tick(1));
     assert_eq!(k.count(), Count::Unchecked(1));
     assert_eq!(states_of(&k)[1], KeyCheck::Checked);
     assert!(k.tick(2));
     assert_eq!(k.count(), Count::All);
-    assert_eq!(k.unchecked(), 0);
     assert!(k.tick(1));
     assert_eq!(k.count(), Count::Unchecked(1));
     // A key a loaded key gives is not the person's to tick, and neither is a place there is not.
@@ -196,8 +115,41 @@ fn a_key_that_is_not_what_the_loaded_key_gives_is_wrong() {
     assert!(k.tick(1));
     assert!(k.tick(2));
     // Every other key checked, and still no green line.
-    assert_eq!(k.unchecked(), 0);
     assert_eq!(k.count(), Count::NoLine);
+}
+
+/// Invariant: A key whose public key is the loaded key's at its path but whose chain code is not is Wrong, never Yours.
+/// Regression: A cosigner's key is judged by its public key alone, so a key with another chain code reads Yours and signs for addresses the device does not derive.
+/// Owner: app
+#[test]
+fn a_key_with_only_another_chain_code_is_wrong() {
+    let view = demo_with(&[0]);
+    let c = test_compute();
+    let p = savings_policy();
+    let path = p.keys()[0].path().expect("an origin path").clone();
+    let given = view
+        .ctx()
+        .view
+        .session
+        .keys()
+        .xpub_at(c, 0, &path)
+        .expect("a loaded key gives it");
+    assert_eq!(
+        checks_of(&view, &p).rows()[0].mark,
+        Mark::Yours { single: false }
+    );
+    let other = faraday_bip::bitcoin::bip32::Xpub {
+        chain_code: faraday_bip::bitcoin::bip32::ChainCode::from([7u8; 32]),
+        ..given
+    };
+    assert_eq!(other.public_key, given.public_key);
+    let text = savings()
+        .split('#')
+        .next()
+        .unwrap_or_default()
+        .replace(&given.to_string(), &other.to_string());
+    let k = checks_of(&view, &policy(&text));
+    assert_eq!(states_of(&k)[0], KeyCheck::Wrong);
 }
 
 /// Invariant: A key at a single-key account's path (three steps, the first hardened 44, 49, 84 or 86) is marked as the person's single-key account; a key at a multisig path is not.
@@ -226,8 +178,6 @@ fn a_key_at_a_single_key_accounts_path_is_marked_so() {
     assert_eq!(k.rows()[0].mark, Mark::Yours { single: true });
     let multi = checks_of(&view, &savings_policy());
     assert_eq!(multi.rows()[0].mark, Mark::Yours { single: false });
-    assert!(all_keys_loaded(keys, &p));
-    assert!(!all_keys_loaded(keys, &savings_policy()));
 }
 
 /// Invariant: A wallet of one key has no key checks.
@@ -243,7 +193,6 @@ fn a_wallet_of_one_key_has_no_key_checks() {
     let k = checks_of(&view, &policy(&one.descriptor));
     assert!(k.rows().is_empty());
     assert_eq!(k.count(), Count::NoLine);
-    assert_eq!(k.unchecked(), 0);
 }
 
 /// Invariant: A seed loaded later makes its key Yours and the ticks stay; a key removed puts it back to not checked with the ticks still there.
@@ -301,38 +250,13 @@ fn a_yours_key_held_for_its_backup_waits() {
     assert!(!unchecked.rows()[0].waits(&[fp]));
 }
 
-/// The wallet of `savings()` with its keys listed in the other order.
-fn reversed(p: &WalletPolicy) -> WalletPolicy {
-    let text = savings();
-    let body = text.split('#').next().unwrap_or_default();
-    let inner = body
-        .strip_prefix("wsh(sortedmulti(2,")
-        .and_then(|b| b.strip_suffix("))"))
-        .expect("the savings shape");
-    let mut keys: Vec<&str> = inner.split(',').collect();
-    keys.reverse();
-    let other = policy(&format!("wsh(sortedmulti(2,{}))", keys.join(",")));
-    assert_ne!(other.keys()[0], p.keys()[0]);
-    other
-}
-
-/// Invariant: A sheet's ticks carry to the wallet by key, never by place: the same wallet with its keys in another order gets each tick on the same key.
-/// Regression: A tick on the sheet of a wallet in another key order lands on another cosigner's key (the ticks were carried by place).
-/// Owner: app
-#[test]
-fn a_tick_on_a_sheet_in_another_key_order_lands_on_the_same_key() {
-    let view = demo_with(&[]);
-    let held = savings_policy();
-    let sheet = reversed(&held);
-    let mut k = checks_of(&view, &held);
-    // The sheet's second key is the wallet's second key; its first is the wallet's third.
-    k.merge_ticks(&held, &sheet, &[true, false, false]);
-    assert_eq!(k.ticks(), [false, false, true]);
-    // A tick the wallet has stays, and a sheet that is not for this many keys ticks nothing.
-    k.merge_ticks(&held, &sheet, &[false, false, true]);
-    assert_eq!(k.ticks(), [true, false, true]);
-    k.merge_ticks(&held, &sheet, &[true]);
-    assert_eq!(k.ticks(), [true, false, true]);
+/// The ticks the person made on wallet `id`'s keys, one per key.
+fn ticks_of(state: &State, id: WalletId) -> Vec<bool> {
+    state
+        .rows(id)
+        .iter()
+        .map(|r| r.mark == Mark::Checked)
+        .collect()
 }
 
 fn state_with(view: &TestView, id: WalletId) -> State {
@@ -362,9 +286,9 @@ fn a_tick_for_a_wallet_that_left_changes_no_wallet() {
     );
     state.gone(a);
     assert!(!state.tick(a, 1));
-    assert_eq!(state.ticks(b), [false; 3]);
+    assert_eq!(ticks_of(&state, b), [false; 3]);
     assert!(state.tick(b, 1));
-    assert_eq!(state.ticks(b), [false, true, false]);
+    assert_eq!(ticks_of(&state, b), [false, true, false]);
     // The press is refused before `update` sees it, with the wallet no longer held.
     let ctx = view.ctx();
     let press = Msg::Press(Press::Tick { wallet: a, key: 1 });
@@ -374,7 +298,7 @@ fn a_tick_for_a_wallet_that_left_changes_no_wallet() {
     ));
     // `update` itself changes nothing for it.
     let _ = Wallets::update(&mut state, press, &ctx);
-    assert_eq!(state.ticks(b), [false, true, false]);
+    assert_eq!(ticks_of(&state, b), [false, true, false]);
 }
 
 /// Invariant: A key removed from the session puts what it vouched for back to not checked in every wallet held, through the session's notice.
@@ -391,7 +315,7 @@ fn a_key_that_goes_makes_its_wallets_keys_unchecked() {
     let gone = Changed::Session(session::Changed::KeyGone(KeyId::minted(0)));
     let _ = Wallets::notice(&mut state, &Notice::Shared(&gone), &without.ctx());
     assert_eq!(state.rows(id)[0].mark, Mark::Unchecked);
-    assert_eq!(state.unchecked(id), 3);
+    assert_eq!(state.count(id), Count::Unchecked(3));
     let left = Changed::Session(session::Changed::WalletGone(id));
     let _ = Wallets::notice(&mut state, &Notice::Shared(&left), &without.ctx());
     assert!(state.rows(id).is_empty());
@@ -440,26 +364,8 @@ fn a_rename_for_a_wallet_not_held_is_refused() {
     ));
 }
 
-/// Invariant: The money of a wallet moves to the wallet Create made while a move is under way, and the move ends with either wallet.
-/// Regression: A move that outlives its wallet sends money to a wallet that was taken back.
-/// Owner: app
-#[test]
-fn a_move_follows_its_two_wallets() {
-    let (from, to) = (WalletId::minted(1), WalletId::minted(2));
-    let mut state = State::new();
-    state.moved_to(to);
-    assert_eq!(state.moving(), None);
-    state.move_begin(from);
-    state.moved_to(to);
-    assert_eq!(state.moving(), Some((from, Some(to))));
-    state.gone(to);
-    assert_eq!(state.moving(), Some((from, None)));
-    state.gone(from);
-    assert_eq!(state.moving(), None);
-}
-
-/// Invariant: A lock leaves nothing: the key states, the ticks, a name half typed and a move are gone, and the state holds nothing a lock would lose. It holds no secret.
-/// Regression: A tick, a name or a move made before a lock is still there for the next person.
+/// Invariant: A lock leaves nothing: the key states, the ticks, a name half typed are gone, and the state holds nothing a lock would lose. It holds no secret.
+/// Regression: A tick or a name made before a lock is still there for the next person.
 /// Owner: app
 #[test]
 fn a_lock_leaves_nothing_held() {
@@ -469,7 +375,6 @@ fn a_lock_leaves_nothing_held() {
     assert!(!state.holds().any());
     assert!(state.tick(id, 1));
     state.rename_begin(id, "Savings");
-    state.move_begin(id);
     let held = state.holds();
     assert!(held.session && !held.kept && !held.typed);
     state.at_lock();
@@ -477,7 +382,6 @@ fn a_lock_leaves_nothing_held() {
     assert!(state.rows(id).is_empty());
     assert!(!state.holds_wallet(id));
     assert!(state.renaming().is_none());
-    assert_eq!(state.moving(), None);
 }
 
 fn xor_part(seed: usize, part: usize) -> What {
@@ -521,7 +425,7 @@ fn a_date_is_kept_only_with_the_clock_checked_and_is_the_local_day() {
     assert_eq!(chart::today(&clock(false, 0)).as_str(), "");
 }
 
-/// Invariant: A part or share of a set (Seed XOR, SLIP-39), written or kept, is never marked Checked by the chart's check; the other things of the node are.
+/// Invariant: A part or share of a set (Seed XOR, SLIP-39), written or kept, is never among the things the chart's check marks Checked; the other things of the node are.
 /// Regression: Checking a node dated a Seed XOR part that nothing compared (F276), so the chart read a part as checked that may be wrong.
 /// Owner: app
 #[test]
@@ -542,117 +446,10 @@ fn a_sets_parts_and_shares_are_never_marked_checked() {
         (at, words(0)),
         (at, What::Sheet),
     ];
-    let mut notes = Vec::new();
-    chart::checked(&mut notes, &things, &Text::of("2026-01-10"));
     assert_eq!(
-        notes,
-        vec![
-            Note::Checked(at, words(0), Text::of("2026-01-10")),
-            Note::Checked(at, What::Sheet, Text::of("2026-01-10")),
-        ]
+        chart::checkable(&things),
+        vec![(at, words(0)), (at, What::Sheet)]
     );
-}
-
-/// Invariant: A mark or a check replaces only the note on the same thing at the same place: a later date or mark on one thing leaves the notes on others, and a mark is not a check.
-/// Regression: A new date wiped the dates of the other things of the node, or a second mark left two notes on one thing.
-/// Owner: app
-#[test]
-fn a_mark_or_a_check_replaces_only_the_note_on_the_same_thing() {
-    let (p0, p1) = (At::Place(0), At::Place(1));
-    let mut notes = vec![
-        Note::Checked(p0, words(0), Text::of("2025-01-01")),
-        Note::Checked(p1, words(0), Text::of("2025-02-02")),
-        Note::Checked(p0, What::Sheet, Text::of("2025-03-03")),
-    ];
-    chart::checked(&mut notes, &[(p0, words(0))], &Text::of("2026-01-10"));
-    assert_eq!(
-        notes,
-        vec![
-            Note::Checked(p1, words(0), Text::of("2025-02-02")),
-            Note::Checked(p0, What::Sheet, Text::of("2025-03-03")),
-            Note::Checked(p0, words(0), Text::of("2026-01-10")),
-        ]
-    );
-    chart::marked(&mut notes, &[(p0, words(0))], Marked::Lost);
-    chart::marked(&mut notes, &[(p0, words(0))], Marked::Exposed);
-    let on_it: Vec<_> = notes
-        .iter()
-        .filter(|n| matches!(n, Note::Marked(a, w, _) if *a == p0 && *w == words(0)))
-        .collect();
-    assert_eq!(on_it, vec![&Note::Marked(p0, words(0), Marked::Exposed)]);
-    assert_eq!(notes.len(), 4);
-}
-
-/// Invariant: Every coin moved is dated once a wallet and only with a date: with no date nothing is written, and a later date replaces the earlier.
-/// Regression: Coins moved are dated with an empty date, or each press adds another date to the plan.
-/// Owner: app
-#[test]
-fn a_move_needs_a_date_and_replaces_the_one_before() {
-    let mut notes = Vec::new();
-    assert!(!chart::moved(&mut notes, &Text::new()));
-    assert!(notes.is_empty());
-    assert!(chart::moved(&mut notes, &Text::of("2026-01-10")));
-    assert!(chart::moved(&mut notes, &Text::of("2026-02-11")));
-    assert_eq!(notes, vec![Note::Moved(Text::of("2026-02-11"))]);
-}
-
-/// Invariant: A holder's or a vault's name is kept trimmed and an empty name takes the note away; a name replaces the one before for the same key or vault only.
-/// Regression: Saving an empty name left the old holder, or a name saved for one key took the name of another.
-/// Owner: app
-#[test]
-fn an_empty_name_takes_a_holder_or_a_vault_name_away() {
-    let other = [9, 9, 9, 9];
-    let mut notes = vec![Note::Holder(other, Text::of("Bo"))];
-    chart::holder(&mut notes, FP, "  Alice's Coldcard ");
-    chart::holder(&mut notes, FP, "Alice");
-    chart::vault_name(&mut notes, 0, "Safe");
-    chart::vault_name(&mut notes, 1, "Deposit");
-    chart::vault_name(&mut notes, 0, "  ");
-    assert_eq!(
-        notes,
-        vec![
-            Note::Holder(other, Text::of("Bo")),
-            Note::Holder(FP, Text::of("Alice")),
-            Note::VaultName(1, Text::of("Deposit")),
-        ]
-    );
-    chart::holder(&mut notes, FP, "");
-    assert!(
-        !notes
-            .iter()
-            .any(|n| matches!(n, Note::Holder(f, _) if *f == FP))
-    );
-}
-
-/// Invariant: Only an old Seed XOR part or SLIP-39 share kept on the map can be destroyed: it leaves the notes with its own, and a thing of any other kind is refused with nothing changed.
-/// Regression: Destroying a seed's words copy took it off the plan and its notes with it.
-/// Owner: app
-#[test]
-fn only_a_kept_old_part_or_share_is_destroyed() {
-    let at = At::Place(0);
-    let d = Text::of("2026-01-10");
-    let notes = vec![
-        Note::Checked(at, What::XorKept(0, FP), d.clone()),
-        Note::Checked(at, What::XorKept(0, [5, 5, 5, 5]), d.clone()),
-        Note::Checked(at, What::Slip39Kept(0, 7, 0, 1), d.clone()),
-        Note::Checked(at, words(0), d.clone()),
-    ];
-    let after = chart::destroyed(&notes, What::XorKept(0, FP)).expect("a kept part");
-    assert_eq!(after.len(), 3);
-    assert!(!after.contains(&notes[0]));
-    let after = chart::destroyed(&notes, What::Slip39Kept(0, 7, 0, 1)).expect("a kept share");
-    assert_eq!(after.len(), 3);
-    assert!(!after.contains(&notes[2]));
-    assert_eq!(chart::destroyed(&notes, words(0)), None);
-    assert_eq!(chart::destroyed(&notes, What::Sheet), None);
-    let mut kept = notes.clone();
-    assert!(!NoteChange::Destroyed(words(0)).apply(&mut kept));
-    assert_eq!(kept, notes);
-    assert!(NoteChange::Destroyed(What::XorKept(0, FP)).apply(&mut kept));
-    assert_eq!(kept.len(), 3);
-    let mut answers = Answers::default();
-    assert!(!crate::destroy_in(&mut answers, words(0)));
-    assert!(crate::destroy_in(&mut answers, What::XorKept(0, FP)));
 }
 
 /// What the session holds for the passphrase tests: one key, loaded with the passphrase "faraday".
@@ -767,11 +564,10 @@ fn a_passphrase_that_makes_the_key_marks_its_things_checked_and_is_wiped() {
         [Out::Notes(w, NoteChange::Check { things, .. })]
             if *w == id && things == &[(At::Place(0), What::Passphrase(0))]
     ));
-    assert!(matches!(state.chart_found(), Some(Found::Matched { .. })));
     assert!(!state.holds().typed);
 }
 
-/// Invariant: A passphrase that does not make the fingerprint marks nothing, is wiped, and says so; so does one for a key that is not loaded; a key typed after the answer drops it.
+/// Invariant: A passphrase that does not make the fingerprint marks nothing and is wiped; so does one for a key that is not loaded.
 /// Regression: A wrong passphrase marked the line Checked, or stayed typed in the field after the check.
 /// Owner: app
 #[test]
@@ -780,16 +576,11 @@ fn a_passphrase_that_does_not_make_the_key_marks_nothing_and_is_wiped() {
     open_pass(&held, &mut state, id, fp);
     keys(&held, &mut state, "wrong");
     assert!(enter(&held, &mut state).is_empty());
-    assert!(matches!(state.chart_found(), Some(Found::Different)));
     assert!(!state.holds().typed);
-    // A key typed after the answer drops it.
-    keys(&held, &mut state, "x");
-    assert!(state.chart_found().is_none());
     // The right passphrase for a key no loaded key has.
     open_pass(&held, &mut state, id, [0, 0, 0, 0]);
     keys(&held, &mut state, "faraday");
     assert!(enter(&held, &mut state).is_empty());
-    assert!(matches!(state.chart_found(), Some(Found::Different)));
     assert!(!state.holds().typed);
 }
 
@@ -815,7 +606,16 @@ fn hiding_the_screen_keeps_the_passphrase_typed() {
     let (held, mut state, id, fp) = pass_check();
     open_pass(&held, &mut state, id, fp);
     keys(&held, &mut state, "faraday");
+    let view = TestView::demo();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    let eye = pass::Msg::Press(pass::Press::Eye);
+    if let Some(c) = state.chart_mut() {
+        let _ = pass::update(&mut c.pass, eye, &cx);
+    }
+    assert!(state.chart_mut().is_some_and(|c| c.pass.shown()));
     state.hide();
+    assert!(state.chart_mut().is_some_and(|c| !c.pass.shown()));
     assert!(state.holds().typed);
     assert!(enter(&held, &mut state).len() == 1);
 }
@@ -835,7 +635,7 @@ fn a_lock_wipes_the_passphrase_typed_into_the_chart() {
     assert!(keys(&held, &mut state, "x").is_empty());
 }
 
-/// Invariant: A holder's name takes 48 characters, no control character, and Enter hands the name on for its key and closes the field; an empty name is handed on to take the note away.
+/// Invariant: A holder's name takes 48 characters and no control character, and Enter hands the name on for its key and closes the field; an empty name is handed on to take the note away.
 /// Regression: A name typed past the limit, or Enter that leaves the field open so the next key edits a name already saved.
 /// Owner: app
 #[test]
@@ -843,9 +643,7 @@ fn a_holders_name_is_handed_on_at_enter_and_the_field_closes() {
     let (held, mut state, id, fp) = pass_check();
     open(&held, &mut state, id, Field::Holder(fp));
     keys(&held, &mut state, "\u{7}");
-    assert_eq!(state.chart_name(), Some(""));
     keys(&held, &mut state, &"a".repeat(60));
-    assert_eq!(state.chart_name().map(|n| n.chars().count()), Some(48));
     let outs = enter(&held, &mut state);
     let Some(Out::Notes(w, NoteChange::Holder(f, name))) = outs.first() else {
         panic!("a holder's name");
@@ -866,6 +664,17 @@ fn a_holders_name_is_handed_on_at_enter_and_the_field_closes() {
 fn a_chart_field_for_a_wallet_that_left_is_refused_and_closes() {
     let (held, mut state, id, fp) = pass_check();
     let gone = WalletId::minted(9);
+    let view = TestView::demo();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    let press = Msg::Press(Press::Chart {
+        wallet: gone,
+        field: Field::Holder(fp),
+    });
+    assert!(matches!(
+        Wallets::refuses(&state, &press, &cx.view),
+        Some(Refusal::Gone)
+    ));
     open(&held, &mut state, gone, Field::Holder(fp));
     assert!(state.chart().is_none());
     open(&held, &mut state, id, Field::Holder(fp));
@@ -900,7 +709,7 @@ fn rename_key(held: &Held, state: &mut State, k: Key) -> faraday_app_test::Seen<
     seen(Wallets::update(state, Msg::Key(k), &cx))
 }
 
-/// Invariant: Enter in the new name sends the name, its first line and trimmed, to the session to be kept, and ends the typing; an empty name sends nothing; the session's refusal is told.
+/// Invariant: Enter in the new name sends the name, its first line and trimmed, to the session to be kept, and ends the typing; an empty name sends nothing; the session's answer asks nothing more.
 /// Regression: Enter did nothing, so a typed name was never kept, or an empty name replaced a wallet's name.
 /// Owner: app
 #[test]
@@ -925,16 +734,10 @@ fn enter_in_the_new_name_renames_the_wallet_and_ends_the_typing() {
     rename_key(&held, &mut state, Key::Char(' '));
     let fx = rename_key(&held, &mut state, Key::Enter);
     assert!(renamed_to(fx).is_empty() && state.renaming().is_none());
-    // The wallet had left: its name is refused, and the person is told.
+    // The session's answer to a kept name needs nothing more of the feature.
     let view = TestView::demo();
-    let fx = seen(Wallets::update(
-        &mut state,
-        Msg::Renamed(false),
-        &view.ctx(),
-    ));
-    assert_eq!(fx.notes.len(), 1);
-    let fx = seen(Wallets::update(&mut state, Msg::Renamed(true), &view.ctx()));
-    assert!(fx.notes.is_empty());
+    let fx = seen(Wallets::update(&mut state, Msg::Renamed, &view.ctx()));
+    assert!(fx.notes.is_empty() && fx.outs.is_empty());
 }
 
 /// Invariant: Pressing the name again keeps what is typed; pressing another wallet's name starts that one.
@@ -960,17 +763,36 @@ fn pressing_the_name_again_keeps_what_is_typed() {
     assert_eq!(state.renaming(), Some((other, "Joint")));
 }
 
-/// Invariant: The Wallets pages list the wallets held and offer the three ways in this feature opens; a press on one asks the parent for its flow.
-/// Regression: A way in was drawn and pressed and went nowhere, or a held wallet was left off the page.
+/// Invariant: The Wallets pages list the wallets held and offer a way in only where the child it opens is built: an unbuilt one is drawn dimmed and takes no press; a press on a built one asks the parent for its flow.
+/// Regression: A way in was drawn and pressed and opened a page nothing could draw, or a held wallet was left off the page.
 /// Owner: app
 #[test]
 fn the_page_offers_the_ways_in_and_each_asks_for_its_flow() {
+    use faraday_organisms::Offered;
+    use faraday_templates::menu_page::Body;
     let view = demo_with(&[]);
     let state = State::new();
+    let built = crate::Ways {
+        create: false,
+        restore: true,
+        spend_backup: false,
+    };
     faraday_app_test::with_show(|show| {
-        let model = <Wallets as faraday_present::Present>::present(&state, &view.ctx().view, show);
+        let model = crate::page(
+            &state,
+            crate::Page::WalletsStart,
+            built,
+            &view.ctx().view,
+            show,
+        );
         // No wallet held: the ways alone.
         assert_eq!(model.page.sections.len(), 1);
+        let Body::Tiles(ways) = &model.page.sections[0].body else {
+            panic!("the ways are tiles");
+        };
+        assert!(matches!(ways[0].offered, Offered::No));
+        assert!(matches!(ways[1].offered, Offered::Yes(Press::Restore)));
+        assert!(matches!(ways[2].offered, Offered::No));
     });
     let (held, state, _, _) = pass_check();
     let mut cx = view.ctx();
@@ -998,11 +820,11 @@ fn the_page_offers_the_ways_in_and_each_asks_for_its_flow() {
     }
 }
 
-/// Invariant: A wallet's row on Wallets start is offered and opens its card: the press shows that wallet on the Wallets page, which draws its card (Rename, and Scan a key where it is short of keys) and, for each key not checked, a node a person can tick.
-/// Regression: A wallet row that opens nothing, a card that offers no Rename, or a key with nothing to press to tick it.
+/// Invariant: A wallet's row on Wallets start is offered and opens its card: the press shows that wallet on the Wallets page, which draws its card (its name and, for each key not checked, a node a person can tick; a press that does nothing yet (Rename, Scan a key, Name its holder) is drawn dimmed.
+/// Regression: A wallet row that opens nothing, a key with nothing to press to tick it, or a press drawn live that does nothing.
 /// Owner: app
 #[test]
-fn a_wallet_row_opens_its_card_with_rename_and_a_tick_for_each_key_to_check() {
+fn a_wallet_row_opens_its_card_with_a_tick_for_each_key_to_check() {
     use faraday_organisms::Offered;
     use faraday_organisms::content::{Block, Organism};
     use faraday_templates::menu_page::Body;
@@ -1011,7 +833,13 @@ fn a_wallet_row_opens_its_card_with_rename_and_a_tick_for_each_key_to_check() {
     let mut cx = view.ctx();
     cx.view.session = &held;
     faraday_app_test::with_show(|show| {
-        let start = crate::page(&state, crate::Page::WalletsStart, &cx.view, show);
+        let start = crate::page(
+            &state,
+            crate::Page::WalletsStart,
+            crate::Ways::default(),
+            &cx.view,
+            show,
+        );
         let Body::Tiles(rows) = &start.page.sections[0].body else {
             panic!("the wallets are tiles");
         };
@@ -1028,7 +856,13 @@ fn a_wallet_row_opens_its_card_with_rename_and_a_tick_for_each_key_to_check() {
     .outs;
     assert!(matches!(outs.as_slice(), [Out::Open(crate::Page::Wallets)]));
     faraday_app_test::with_show(|show| {
-        let page = crate::page(&state, crate::Page::Wallets, &cx.view, show);
+        let page = crate::page(
+            &state,
+            crate::Page::Wallets,
+            crate::Ways::default(),
+            &cx.view,
+            show,
+        );
         let Body::Block(content) = &page.page.sections[0].body else {
             panic!("the card is a block");
         };
@@ -1041,14 +875,162 @@ fn a_wallet_row_opens_its_card_with_rename_and_a_tick_for_each_key_to_check() {
         };
         assert!(matches!(
             &card.name,
-            faraday_organisms::chart::CardName::Shown { rename: Offered::Yes(Press::Rename(w)), .. }
-                if *w == id
+            faraday_organisms::chart::CardName::Shown {
+                rename: Offered::No,
+                ..
+            }
         ));
         // Keys of savings not loaded here: each unchecked key can be ticked.
-        let ticks = chart.rows[1]
-            .iter()
-            .filter(|n| matches!(n.press, Some(Offered::Yes(Press::Tick { .. }))))
-            .count();
-        assert!(ticks >= 1);
+        for (i, node) in chart.rows[1].iter().enumerate() {
+            assert!(
+                matches!(
+                    node.press,
+                    Some(Offered::Yes(Press::Tick { wallet, key })) if wallet == id && usize::from(key) == i
+                ),
+                "key {i} can be ticked"
+            );
+            // Naming a holder is drawn dimmed.
+            assert!(
+                node.lines
+                    .iter()
+                    .any(|l| matches!(l.press, Some(Offered::No)))
+            );
+        }
+        assert_eq!(chart.rows[1].len(), 3);
     });
+}
+
+/// A session holding the test seed 0 with no passphrase, its backup done, and the savings wallet.
+fn savings_held() -> (Held, State, WalletId) {
+    let c = test_compute();
+    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Testnet);
+    let seed = test_seeds()[0];
+    assert!(keys.add_words(c, seed.words, seed.name, None).is_ok());
+    let id = WalletId::minted(1);
+    let mut state = State::new();
+    state.came(id, &savings_policy(), &keys, c);
+    let wallets = vec![session::WalletView {
+        id,
+        name: Text::of("Savings"),
+        policy: savings_policy(),
+        source: session::WalletSource::Made,
+        checked: true,
+        network: faraday_bip::keys::Network::Testnet,
+    }];
+    (Held { keys, wallets }, state, id)
+}
+
+/// Invariant: A loaded key whose backup is done reads "Yours, can sign" on the chart, not "signs after its backup".
+/// Regression: Every loaded key was taken for one held for its backup, so each Yours key on the chart read "signs after its backup".
+/// Owner: app
+#[test]
+fn a_loaded_key_with_its_backup_done_reads_yours_on_the_chart() {
+    use faraday_organisms::content::{Block, Organism};
+    use faraday_templates::menu_page::Body;
+    let (held, state, id) = savings_held();
+    let view = TestView::demo();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    faraday_app_test::with_show(|show| {
+        let page = crate::page(
+            &state,
+            crate::Page::Wallets,
+            crate::Ways::default(),
+            &cx.view,
+            show,
+        );
+        let Body::Block(content) = &page.page.sections[0].body else {
+            panic!("the card is a block");
+        };
+        let [_, Block::Part(Organism::Chart(chart))] = content.0.as_slice() else {
+            panic!("a card, then its chart");
+        };
+        let s = show.strings();
+        assert_eq!(state.rows(id)[0].mark, Mark::Yours { single: false });
+        assert_eq!(chart.rows[1][0].lines[0].text.as_str(), s.mscheck_yours);
+    });
+}
+
+/// Invariant: A wallet that states no quorum (miniscript, MuSig2, a tree) needs every seed in it: with one of two seeds loaded it is neither "single key" nor able to spend.
+/// Regression: A wallet with no stated quorum counted as one key needed, so one key of two read "Can spend" and "single key".
+/// Owner: app
+#[test]
+fn a_wallet_with_no_stated_quorum_needs_every_seed() {
+    use crate::present::{Ready, ready_of, shape};
+    let text = savings();
+    let body = text.split('#').next().unwrap_or_default();
+    let inner = body
+        .strip_prefix("wsh(sortedmulti(2,")
+        .and_then(|b| b.strip_suffix("))"))
+        .expect("the savings shape");
+    let k: Vec<&str> = inner.split(',').collect();
+    let both = policy(&format!("wsh(and_v(v:pk({}),pk({})))", k[0], k[1]));
+    assert!(both.quorum().is_none());
+    let view = demo_with(&[0]);
+    let loaded = [seed_fp(&view, 0)];
+    let (ready, here, need) = ready_of(&both, &loaded);
+    assert_eq!((ready, here, need), (Ready::Some, 1, 2));
+    assert_eq!(ready_of(&both, &[]).0, Ready::Watch);
+    let both_loaded = demo_with(&[0, 1]);
+    let fps = [seed_fp(&both_loaded, 0), seed_fp(&both_loaded, 1)];
+    assert_eq!(ready_of(&both, &fps).0, Ready::Spend);
+    faraday_app_test::with_show(|show| {
+        assert_eq!(shape(&both, show.strings()).as_str(), "2 of 2");
+    });
+}
+
+/// Invariant: Leaving the page closes the chart's open field and wipes the passphrase typed into it.
+/// Regression: The passphrase typed to be checked stayed in the app's state after the person left the page, until a lock.
+/// Owner: app
+#[test]
+fn leaving_the_page_wipes_the_chart_passphrase() {
+    let (held, mut state, id, fp) = pass_check();
+    open_pass(&held, &mut state, id, fp);
+    keys(&held, &mut state, "faraday");
+    assert!(state.holds().typed);
+    let view = TestView::demo();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    let _ = Wallets::notice(&mut state, &Notice::Left, &cx);
+    assert!(!state.holds().typed);
+    assert!(state.chart().is_none());
+}
+
+/// Invariant: A press but a chart's own or a tick closes the open chart field and wipes what was typed in it, so the keys that follow are the rename's.
+/// Regression: An open chart field kept taking keys after the person pressed Rename, so the new name went into a hidden field.
+/// Owner: app
+#[test]
+fn another_press_closes_the_chart_field_and_the_keys_go_to_the_rename() {
+    let (held, mut state, id, fp) = pass_check();
+    open_pass(&held, &mut state, id, fp);
+    keys(&held, &mut state, "far");
+    assert!(state.holds().typed);
+    // A tick leaves the field open.
+    let view = TestView::demo();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    let _ = Wallets::update(
+        &mut state,
+        Msg::Press(Press::Tick { wallet: id, key: 1 }),
+        &cx,
+    );
+    assert!(state.chart().is_some());
+    rename_press(&held, &mut state, id);
+    assert!(state.chart().is_none() && !state.holds().typed);
+    for c in "Bo".chars() {
+        rename_key(&held, &mut state, Key::Char(c));
+    }
+    let fx = rename_key(&held, &mut state, Key::Enter);
+    assert!(fx.outs.is_empty());
+    assert_eq!(renamed_to(fx).len(), 1);
+}
+
+/// Invariant: A key typed while the chart's passphrase field is open is withheld from the log and a replay: the message never reads as public.
+/// Regression: The characters of a passphrase travelled in a public message variant, open to a log or a replay.
+/// Owner: app
+#[test]
+fn a_typed_key_is_never_public() {
+    use faraday_kernel::Message;
+    assert!(Msg::Key(Key::Char('x')).public().is_none());
+    assert!(Msg::Press(Press::Make).public().is_some());
 }

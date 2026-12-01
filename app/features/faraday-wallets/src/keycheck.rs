@@ -155,17 +155,6 @@ pub(crate) fn key_rows(keys: &Keys, c: &Compute, policy: &WalletPolicy) -> Vec<K
         .collect()
 }
 
-/// A lookup: whether every key of `policy` has an origin (its fingerprint and its path) and the
-/// fingerprint is a loaded key's. Run after the session found no key under a loaded fingerprint
-/// that is not what that key gives at its path, every key is then a loaded key's own at its path:
-/// nothing in the wallet came in from outside.
-pub fn all_keys_loaded(keys: &Keys, policy: &WalletPolicy) -> bool {
-    policy.keys().iter().all(|k| {
-        k.fingerprint()
-            .is_some_and(|fp| keys.position(fp).is_some())
-    })
-}
-
 /// What the line under a wallet's keys says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Count {
@@ -264,30 +253,6 @@ impl KeyChecks {
         &self.ticks
     }
 
-    /// Merges the ticks a sheet took (`ticks`, one per key of `from`, the policy the sheet asked
-    /// about) into the person's ticks of `policy`, the policy of the wallet that was added or was
-    /// already loaded. A key is matched by itself (fingerprint, path and extended key all equal),
-    /// never by its place, since the same wallet can list its keys in another order; a tick the
-    /// wallet has stays, and a key of `from` that no key of `policy` equals ticks nothing.
-    pub(crate) fn merge_ticks(
-        &mut self,
-        policy: &WalletPolicy,
-        from: &WalletPolicy,
-        ticks: &[bool],
-    ) {
-        if self.ticks.len() != policy.keys().len() || from.keys().len() != ticks.len() {
-            return;
-        }
-        for (key, _) in from.keys().iter().zip(ticks).filter(|(_, t)| **t) {
-            for (mine, tick) in policy.keys().iter().zip(self.ticks.iter_mut()) {
-                if mine == key {
-                    *tick = true;
-                }
-            }
-        }
-        self.apply();
-    }
-
     /// Toggles the tick of key `i` where the person's tick decides it (the key is unchecked or
     /// checked by them: never a key a loaded key gives, never a wrong one); whether it did.
     pub(crate) fn tick(&mut self, i: usize) -> bool {
@@ -301,15 +266,6 @@ impl KeyChecks {
             return true;
         }
         false
-    }
-
-    /// How many keys are not checked: what the caution over the receive addresses counts, none
-    /// showing while none is.
-    pub(crate) fn unchecked(&self) -> usize {
-        self.states
-            .iter()
-            .filter(|s| **s == KeyCheck::Unchecked)
-            .count()
     }
 
     /// The line under the keys.

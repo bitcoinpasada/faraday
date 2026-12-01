@@ -6,7 +6,7 @@ use faraday_pass_field as pass;
 use faraday_port::event::Key;
 use faraday_text::Text;
 
-use crate::chart::{self, Field, Found, NoteChange};
+use crate::chart::{self, Field, NoteChange};
 use crate::{Msg, Out, Page, Press, State, Wallets};
 
 /// Why a message is refused before `update` sees it.
@@ -38,7 +38,7 @@ fn rename_commit(state: &mut State) -> Effects<Msg, Out> {
             name: Text::of(&name),
         },
         0u8,
-        |_, done| Msg::Renamed(done.is_ok()),
+        |_, _| Msg::Renamed,
     )
 }
 
@@ -66,13 +66,9 @@ fn chart_key(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                     drop(typed);
                     let date = chart::today(&cx.view.clock);
                     if matched {
-                        open.found = Some(Found::Matched {
-                            things: things.clone(),
-                            date: date.clone(),
-                        });
+                        let things = chart::checkable(&things);
                         Effects::none().out(Out::Notes(wallet, NoteChange::Check { things, date }))
                     } else {
-                        open.found = Some(Found::Different);
                         Effects::none()
                     }
                 }
@@ -80,13 +76,10 @@ fn chart_key(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                     state.chart_close();
                     Effects::none()
                 }
-                pass::Last::Typed => {
-                    open.found = None;
-                    Effects::none()
-                }
-                pass::Last::Nothing | pass::Last::Refused(_) | pass::Last::Ignored => {
-                    Effects::none()
-                }
+                pass::Last::Typed
+                | pass::Last::Nothing
+                | pass::Last::Refused(_)
+                | pass::Last::Ignored => Effects::none(),
             }
         }
     }
@@ -140,6 +133,12 @@ impl Feature for Wallets {
     }
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        // A press but its own closes the chart's open field, and a passphrase typed in it.
+        if let Msg::Press(p) = &msg
+            && !matches!(p, Press::Chart { .. } | Press::Tick { .. })
+        {
+            state.chart_close();
+        }
         match msg {
             Msg::Press(Press::Tick { wallet, key }) => {
                 let _ = state.tick(wallet, usize::from(key));
@@ -181,8 +180,7 @@ impl Feature for Wallets {
                 | Key::SelectAll
                 | Key::Paste,
             ) => {}
-            Msg::Renamed(true) => {}
-            Msg::Renamed(false) => return Effects::none().note(Refusal::Gone),
+            Msg::Renamed => {}
         }
         Effects::none()
     }
@@ -214,7 +212,11 @@ impl Feature for Wallets {
                 | session::Changed::FileGone(_)
                 | session::Changed::Network(_) => {}
             },
-            Notice::Left => state.rename_cancel(),
+            Notice::Left => {
+                state.rename_cancel();
+                // The typed passphrase goes with the page that asked for it.
+                state.chart_close();
+            }
             Notice::Shared(Changed::Vaults(_) | Changed::Settings(_))
             | Notice::Hide
             | Notice::Facts(_)
@@ -240,7 +242,7 @@ impl Feature for Wallets {
                 .then_some(Refusal::Gone),
             Msg::Press(Press::Make | Press::Restore | Press::SpendBackup | Press::ScanKey)
             | Msg::Key(_)
-            | Msg::Renamed(_) => None,
+            | Msg::Renamed => None,
         }
     }
 }
