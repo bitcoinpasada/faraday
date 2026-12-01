@@ -547,6 +547,10 @@ fn a_file_that_comes_in_is_put_in_the_inbox() {
     };
     assert_eq!(put.name.as_str(), "note.txt");
     assert_eq!(put.bytes.expose().as_slice(), b"hello");
-    let fx = send(&mut state, &view, Msg::Arrived(Err(faraday_text::Text::of("no"))));
+    let fx = send(
+        &mut state,
+        &view,
+        Msg::Arrived(Err(faraday_text::Text::of("no"))),
+    );
     assert_eq!(fx.notes.len(), 1);
 }

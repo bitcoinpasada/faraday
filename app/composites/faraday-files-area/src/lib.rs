@@ -7,9 +7,9 @@
 )]
 
 mod model;
-mod offers;
 mod msg;
 mod names;
+mod offers;
 mod page;
 mod present;
 mod rename;
@@ -23,8 +23,8 @@ use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;
 
 pub use model::{Body, Model, Over};
-pub use offers::Offer;
 pub use msg::{FilesPress, Msg, Out, Press};
+pub use offers::Offer;
 pub use present::{anchor, body, over};
 pub use state::State;
 pub use update::Refusal;

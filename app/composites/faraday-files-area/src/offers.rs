@@ -135,10 +135,14 @@ pub(crate) fn inbox(view: &View<'_>, file: &FileView) -> Vec<Offer> {
         .into_iter()
         .chain(into_vault())
         .collect(),
-        FileKind::SeedPart => [Offer::Restore(id), Offer::CheckBackup(id), Offer::LoadKey(id)]
-            .into_iter()
-            .chain(into_vault())
-            .collect(),
+        FileKind::SeedPart => [
+            Offer::Restore(id),
+            Offer::CheckBackup(id),
+            Offer::LoadKey(id),
+        ]
+        .into_iter()
+        .chain(into_vault())
+        .collect(),
         FileKind::Share => vec![Offer::RestoreShares],
         FileKind::Message => vec![Offer::CheckMessage(id)],
         FileKind::Text => {

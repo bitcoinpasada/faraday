@@ -2,20 +2,18 @@
 //! kit (`main`'s `menu_sheet`, `rename_sheet` and `details_sheet`).
 
 use faraday_kernel::View;
+use faraday_kernel::session::FileKind;
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
-use faraday_organisms::{
-    ButtonModel, ButtonsModel, FieldModel, HoldModel, HoldTone, Shown, Style,
-};
-use faraday_kernel::session::FileKind;
+use faraday_organisms::{ButtonModel, ButtonsModel, FieldModel, HoldModel, HoldTone, Shown, Style};
 use faraday_port::values::Anchor;
 use faraday_strings::EN;
 use faraday_text::Text;
 
+use crate::offers;
 use crate::present::{gate, kind_name};
 use crate::rename;
 use crate::update::{held, loses, offered};
-use crate::offers;
 use crate::{FilesPress, Press, State};
 
 const HOLD: Anchor = Anchor {
