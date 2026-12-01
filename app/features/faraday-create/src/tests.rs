@@ -1,1 +1,521 @@
+//! Make a new wallet's rules: the kinds and their shape, the keys a slot takes and refuses, the
+//! make and the session's answers, Check, taking back, the steps, what a lock leaves. The tests
+//! call the flow's own methods; the runner that drives them is the kernel's.
 
+use faraday_app_test::{Seen, TestView, changed, seen, test_compute};
+use faraday_bip::keys::{Fingerprint, Network};
+use faraday_kernel::session::{
+    AddRefusal, Confirm, Done, Follow, Followed, KeyView, WalletSource, WalletView,
+};
+use faraday_kernel::shared::{AnyChange, Done as Reply};
+use faraday_kernel::{AtLock, Ctx, Edits, FlowMsg, KeyId, StepFlow, WalletId, session};
+use faraday_keys::Keys;
+use faraday_testkit::test_seeds;
+use faraday_text::Text;
+
+use crate::kind::{BackupForm, NewKind, OLD_SHARES_CODE};
+use crate::msg::{Out, Own, Press};
+use crate::state::MakeWallet;
+use crate::steps::{Answer, Step};
+use crate::{CosignerRefusal, Refusal, from_kept_code, key_for_slot};
+
+/// The session a test reads: seeds added as keys, and wallets given.
+struct Session {
+    keys: Keys,
+    wallets: Vec<WalletView>,
+}
+
+impl Session {
+    fn of(seeds: &[usize]) -> Session {
+        let mut keys = Keys::on(Network::Mainnet);
+        for &i in seeds {
+            let seed = &test_seeds()[i];
+            keys.add_words(test_compute(), seed.words, seed.name, None)
+                .expect("a test seed");
+        }
+        Session {
+            keys,
+            wallets: Vec::new(),
+        }
+    }
+
+    fn fp(&self, i: usize) -> Fingerprint {
+        self.keys.info(i).expect("a key").fingerprint
+    }
+
+    fn id(&self, i: usize) -> KeyId {
+        let _ = self.fp(i);
+        KeyId::minted(u32::try_from(i).expect("few"))
+    }
+
+    /// Key `i`'s account text at `kind`'s derivation, account `account`.
+    fn text(&self, i: usize, kind: NewKind, account: u32) -> Text {
+        let spec = kind.spec(Network::Mainnet, account).expect("a spec");
+        self.keys
+            .key_text(test_compute(), i, &spec)
+            .expect("a key")
+            .expect("a key text")
+    }
+}
+
+impl session::Read for Session {
+    fn keys(&self) -> &Keys {
+        &self.keys
+    }
+
+    fn key(&self, id: KeyId) -> Option<KeyView<'_>> {
+        let at = (0..self.keys.len()).find(|i| self.id(*i) == id)?;
+        let k = self.keys.info(at)?;
+        Some(KeyView {
+            fingerprint: k.fingerprint,
+            name: &k.label,
+            held: true,
+            sample: false,
+            made_online: false,
+        })
+    }
+
+    fn wallets(&self) -> &[WalletView] {
+        &self.wallets
+    }
+
+    fn wallet(&self, id: WalletId) -> Option<&WalletView> {
+        self.wallets.iter().find(|w| w.id == id)
+    }
+
+    fn waiting(&self) -> &[session::WaitingItem] {
+        &[]
+    }
+
+    fn inbox(&self) -> &[session::FileView] {
+        &[]
+    }
+
+    fn outbox(&self) -> &[session::FileView] {
+        &[]
+    }
+
+    fn seeded(&self) -> bool {
+        false
+    }
+
+    fn edits(&self) -> Edits {
+        Edits::NONE
+    }
+}
+
+fn view() -> TestView {
+    TestView::device().with_selftest_passed()
+}
+
+fn cx<'a>(tv: &'a TestView, s: &'a Session) -> Ctx<'a> {
+    let mut c = tv.ctx();
+    c.view.session = s;
+    c
+}
+
+type Fx = Seen<FlowMsg<Step, Own>, Out>;
+
+/// A press the flow offers: the message is refused by nothing, and it is sent.
+fn press(f: &mut MakeWallet, c: &Ctx<'_>, p: Press) -> Fx {
+    let own = Own::from(p);
+    assert!(
+        StepFlow::refuses(f, &own, &c.view).is_none(),
+        "the flow offers this press"
+    );
+    seen(StepFlow::own(f, own, c))
+}
+
+fn refused(f: &MakeWallet, c: &Ctx<'_>, p: Press) -> Option<Refusal> {
+    StepFlow::refuses(f, &Own::from(p), &c.view)
+}
+
+fn forward(f: &mut MakeWallet, c: &Ctx<'_>) -> Result<Fx, Refusal> {
+    StepFlow::forward(f, c).map(seen)
+}
+
+fn own_of(msg: FlowMsg<Step, Own>) -> Own {
+    match msg {
+        FlowMsg::Own(own) => own,
+        _ => panic!("an answer is the flow's own message"),
+    }
+}
+
+/// The session's answer to the first change of `fx`, which `check` reads before the flow gets
+/// the answer back: what the flow sent, and the flow told the answer.
+fn answer(
+    f: &mut MakeWallet,
+    c: &Ctx<'_>,
+    fx: &mut Fx,
+    given: Reply,
+    check: impl FnOnce(&AnyChange),
+) -> Fx {
+    let (change, reply) = changed(fx.changes.remove(0));
+    check(&change);
+    let (msg, _) = reply(given);
+    seen(StepFlow::own(f, own_of(msg), c))
+}
+
+fn session_done(d: Done) -> Reply {
+    Reply::Session(d)
+}
+
+fn some_change(change: &AnyChange) -> &session::Change {
+    match change {
+        AnyChange::Session(c) => c,
+        _ => panic!("a session change"),
+    }
+}
+
+/// A flow opened on Keys for a multisig of two keys, two of two.
+fn multi_keys(f: &mut MakeWallet, c: &Ctx<'_>) {
+    let _ = press(f, c, Press::Kind(NewKind::Multi.index()));
+    assert_eq!(f.at, Step::Quorum);
+    let _ = press(f, c, Press::N(-1));
+    let _ = forward(f, c).expect("Quorum moves on");
+    assert_eq!(f.at, Step::Keys);
+}
+
+fn here(f: &mut MakeWallet, c: &Ctx<'_>, slot: u8, fp: Fingerprint) {
+    let _ = press(f, c, Press::SlotHere(slot, fp));
+}
+
+/// A cosigner's key text offered for the slot that waits, taken and followed.
+fn cosigner(f: &mut MakeWallet, c: &Ctx<'_>, text: &Text) {
+    let mut fx = seen(StepFlow::own(f, Own::Offered(text.clone()), c));
+    let net = faraday_bip::keys::Network::Mainnet;
+    let mut followed = false;
+    let after = answer(
+        f,
+        c,
+        &mut fx,
+        session_done(Done::Follow(Ok(Followed::Same))),
+        |ch| {
+            followed = matches!(some_change(ch), session::Change::Follow(Follow(n)) if *n == net);
+        },
+    );
+    assert!(followed, "the key's network is followed first");
+    assert!(after.changes.is_empty());
+}
+
+/// Invariant: A kind's number in a flow kept across a lock reads back as the same kind; 8 was a kind since removed and reads as none; 10 reads as a single key backed up as codex32 shares.
+/// Regression: MuSig2 is given its place in the list as its number, so a flow kept before a kind was added resumes as another kind.
+/// Owner: app
+#[test]
+fn a_kept_kinds_number_reads_back_as_the_same_kind() {
+    for kind in NewKind::ALL {
+        assert_eq!(NewKind::from_code(kind.code()), Some(kind));
+    }
+    assert_eq!(NewKind::MuSig.code(), 9);
+    assert_eq!(NewKind::from_code(8), None);
+    assert_eq!(NewKind::from_code(11), None);
+    assert_eq!(
+        from_kept_code(OLD_SHARES_CODE),
+        Some((NewKind::NativeSegwit, Some(BackupForm::Codex32)))
+    );
+}
+
+/// Invariant: A multisig has 2 to 15 keys with a slot for each, and m stays from 1 to n, as the person steps them and as a kind change carries them; a single key has one slot and no quorum.
+/// Regression: The stepper runs m past n or n below 2 or above 15, or a kind change keeps the slots of a multisig under a single key, so a wallet is made of a quorum no descriptor holds.
+/// Owner: app
+#[test]
+fn a_multisig_has_two_to_fifteen_keys_and_m_stays_within_them() {
+    let (tv, s) = (view(), Session::of(&[]));
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::new();
+    let _ = press(&mut f, &c, Press::Kind(NewKind::Multi.index()));
+    assert!(matches!(
+        StepFlow::answer(&f, Step::Quorum),
+        Some(Answer::Quorum { m: 2, n: 3 })
+    ));
+    let _ = press(&mut f, &c, Press::M(-5));
+    assert_eq!(f.draft.m, 1);
+    let _ = press(&mut f, &c, Press::M(100));
+    assert_eq!(f.draft.m, 3);
+    let _ = press(&mut f, &c, Press::N(-100));
+    assert_eq!((f.draft.m, f.draft.n, f.draft.slots.len()), (2, 2, 2));
+    let _ = press(&mut f, &c, Press::N(100));
+    assert_eq!((f.draft.m, f.draft.n, f.draft.slots.len()), (2, 15, 15));
+    // A single key has one slot and no quorum; the steps are its own.
+    let mut one = MakeWallet::new();
+    let _ = press(&mut one, &c, Press::Kind(NewKind::NativeSegwit.index()));
+    assert_eq!(one.draft.slots.len(), 1);
+    assert_eq!(
+        StepFlow::steps(&one).list,
+        vec![Step::Kind, Step::BackupForm, Step::Keys, Step::Check]
+    );
+    assert!(matches!(
+        refused(&one, &c, Press::M(1)),
+        Some(Refusal::NotOffered)
+    ));
+    // Back to Kind with fifteen slots: a single key's kind leaves one.
+    let _ = StepFlow::back(&mut f);
+    assert_eq!(f.at, Step::Kind);
+    let _ = press(&mut f, &c, Press::Kind(NewKind::Taproot.index()));
+    assert_eq!(f.draft.slots.len(), 1);
+}
+
+/// Invariant: MuSig2 takes every key to sign, so its m is its n whatever the person presses, and a change of n carries m with it.
+/// Regression: The quorum stepper lets MuSig2's m drop under its n, so a wallet is made that the keys cannot all sign for.
+/// Owner: app
+#[test]
+fn musig_signs_with_every_key() {
+    let (tv, s) = (view(), Session::of(&[]));
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::new();
+    let _ = press(&mut f, &c, Press::Kind(NewKind::MuSig.index()));
+    assert_eq!((f.draft.m, f.draft.n), (3, 3));
+    let _ = press(&mut f, &c, Press::M(-1));
+    assert_eq!(f.draft.m, 3);
+    let _ = press(&mut f, &c, Press::N(-1));
+    assert_eq!((f.draft.m, f.draft.n), (2, 2));
+    let _ = press(&mut f, &c, Press::N(2));
+    assert_eq!((f.draft.m, f.draft.n), (4, 4));
+}
+
+/// Invariant: A bare xpub without its origin is refused, as a file's key, as an offered one and as a typed one; a key with its origin at the kind's derivation is taken.
+/// Regression: A key without `[fingerprint/path]` is taken for a slot on a guessed path, so the wallet's addresses are not the signer's.
+/// Owner: app
+#[test]
+fn a_bare_xpub_without_its_origin_is_refused() {
+    let other = Session::of(&[2]);
+    let with_origin = other.text(0, NewKind::Multi, 0);
+    let bare = Text::of(with_origin.split_once(']').expect("an origin").1);
+    assert!(matches!(
+        key_for_slot(NewKind::Multi, false, &bare),
+        Err(CosignerRefusal::OriginMissing)
+    ));
+    assert_eq!(
+        key_for_slot(NewKind::Multi, false, &with_origin).expect("a key"),
+        with_origin
+    );
+    let (tv, s) = (view(), Session::of(&[0]));
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::new();
+    multi_keys(&mut f, &c);
+    let fx = seen(StepFlow::own(&mut f, Own::Offered(bare), &c));
+    assert!(fx.changes.is_empty(), "no key is followed or taken");
+    assert!(matches!(
+        f.failed,
+        Some(Refusal::Cosigner(CosignerRefusal::OriginMissing))
+    ));
+    assert_eq!(f.draft.filled(), 0);
+    cosigner(&mut f, &c, &with_origin);
+    assert_eq!(f.draft.filled(), 1);
+}
+
+/// Invariant: A slot takes a key the session holds, or a cosigner's key with its origin given; a key the session does not hold, or one already in another slot, is refused, and a slot left empty or for later stops the make.
+/// Regression: A slot takes a fingerprint the session no longer holds, or the same key twice, so the wallet cannot be signed or repeats a signer.
+/// Owner: app
+#[test]
+fn a_slot_takes_a_held_key_once_and_the_make_needs_every_slot() {
+    let (tv, s) = (view(), Session::of(&[0, 1]));
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::new();
+    multi_keys(&mut f, &c);
+    let stranger = Session::of(&[2]).fp(0);
+    assert!(matches!(
+        refused(&f, &c, Press::SlotHere(0, stranger)),
+        Some(Refusal::NotHeld)
+    ));
+    here(&mut f, &c, 0, s.fp(0));
+    assert!(matches!(
+        refused(&f, &c, Press::SlotHere(1, s.fp(0))),
+        Some(Refusal::KeyTaken { slot: 1, other: 0 })
+    ));
+    assert!(matches!(forward(&mut f, &c), Err(Refusal::SlotEmpty(1))));
+    let _ = press(&mut f, &c, Press::SlotLater(1));
+    assert!(matches!(forward(&mut f, &c), Err(Refusal::SlotLater(1))));
+}
+
+/// Invariant: The make adds the wallet the slots describe to the session as made here, and the session's answer opens Check; Check's Continue marks it checked and hands on.
+/// Regression: The make sends another policy than the slots, treats a refusal as made, or Check hands on before the session marks the wallet.
+/// Owner: app
+#[test]
+fn the_make_adds_the_wallet_and_check_marks_it() {
+    let (tv, s) = (view(), Session::of(&[0, 1]));
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::new();
+    multi_keys(&mut f, &c);
+    here(&mut f, &c, 0, s.fp(0));
+    here(&mut f, &c, 1, s.fp(1));
+    let mut fx = forward(&mut f, &c).expect("the slots are ready");
+    assert!(f.running());
+    let mut added = false;
+    let _ = answer(
+        &mut f,
+        &c,
+        &mut fx,
+        session_done(Done::AddWallet(Ok(WalletId::minted(0)))),
+        |ch| {
+            added = matches!(some_change(ch), session::Change::AddWallet(a)
+                if matches!(a.source, WalletSource::Made) && a.name.is_none());
+        },
+    );
+    assert!(added);
+    assert_eq!(f.at, Step::Check);
+    assert!(
+        StepFlow::answer(&f, Step::Check).is_none(),
+        "not yet checked"
+    );
+    // Edits to the wallet once made are refused.
+    assert!(matches!(
+        refused(&f, &c, Press::N(1)),
+        Some(Refusal::NotOffered | Refusal::Made)
+    ));
+    let mut fx = forward(&mut f, &c).expect("Check marks");
+    let after = answer(
+        &mut f,
+        &c,
+        &mut fx,
+        session_done(Done::MarkChecked(Ok(()))),
+        |ch| assert!(matches!(some_change(ch), session::Change::MarkChecked(_))),
+    );
+    assert!(matches!(after.outs.as_slice(), [Out::Checked { .. }]));
+    assert!(matches!(
+        StepFlow::answer(&f, Step::Check),
+        Some(Answer::Check(_))
+    ));
+}
+
+/// Invariant: The session's refusal of the wallet stays on the card and nothing is made; a wallet held for its sheet waits for Confirm, which makes it.
+/// Regression: A refused or held wallet opens Check, so the person is shown a wallet the session does not have.
+/// Owner: app
+#[test]
+fn a_refused_wallet_is_not_made() {
+    let (tv, s) = (view(), Session::of(&[0, 1]));
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::new();
+    multi_keys(&mut f, &c);
+    here(&mut f, &c, 0, s.fp(0));
+    here(&mut f, &c, 1, s.fp(1));
+    let mut fx = forward(&mut f, &c).expect("ready");
+    let (change, reply) = changed(fx.changes.remove(0));
+    let session::Change::AddWallet(add) = some_change(&change) else {
+        panic!("the wallet is added");
+    };
+    let held = Confirm {
+        policy: add.policy.clone(),
+        name: None,
+        source: WalletSource::Made,
+    };
+    let (msg, _) = reply(session_done(Done::AddWallet(Err(AddRefusal::Unconfirmed(
+        held,
+    )))));
+    let _ = StepFlow::own(&mut f, own_of(msg), &c);
+    assert_eq!(f.at, Step::Keys);
+    assert!(f.confirm.is_some());
+    let mut fx = press(&mut f, &c, Press::Confirm);
+    let after = answer(
+        &mut f,
+        &c,
+        &mut fx,
+        session_done(Done::ConfirmWallet(Ok(WalletId::minted(0)))),
+        |ch| assert!(matches!(some_change(ch), session::Change::ConfirmWallet(_))),
+    );
+    assert!(after.changes.is_empty());
+    assert_eq!(f.at, Step::Check);
+}
+
+/// Invariant: A wallet on the vault waits for the vault's stick, and the vault choice is fixed once a key sits in a slot; a single key backed up as codex32 shares makes its key elsewhere.
+/// Regression: The make runs with a vault chosen and none open, or the choice changes under keys already chosen, or a Codex32 backup makes its key on the Keys card.
+/// Owner: app
+#[test]
+fn the_vault_and_the_shares_card_answer_as_the_flow_offers() {
+    let (tv, s) = (view(), Session::of(&[0, 1]));
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::new();
+    multi_keys(&mut f, &c);
+    let _ = press(&mut f, &c, Press::ExistingVault(true));
+    here(&mut f, &c, 0, s.fp(0));
+    here(&mut f, &c, 1, s.fp(1));
+    assert!(matches!(
+        forward(&mut f, &c),
+        Err(Refusal::VaultStickPending)
+    ));
+    let mut g = MakeWallet::new();
+    multi_keys(&mut g, &c);
+    here(&mut g, &c, 0, s.fp(0));
+    assert!(matches!(
+        refused(&g, &c, Press::ExistingVault(true)),
+        Some(Refusal::VaultFixed)
+    ));
+    let mut one = MakeWallet::new();
+    let _ = press(&mut one, &c, Press::Kind(NewKind::NativeSegwit.index()));
+    let _ = press(&mut one, &c, Press::Backup(BackupForm::Codex32.index()));
+    assert_eq!(one.at, Step::Keys);
+    assert!(matches!(
+        refused(&one, &c, Press::KeyOnCard(0)),
+        Some(Refusal::SharesElsewhere)
+    ));
+    let mut words = MakeWallet::new();
+    let _ = press(&mut words, &c, Press::Kind(NewKind::NativeSegwit.index()));
+    let _ = press(&mut words, &c, Press::Backup(BackupForm::Words.index()));
+    assert!(refused(&words, &c, Press::KeyOnCard(0)).is_none());
+}
+
+/// Invariant: Continue needs a kind, then goes Kind, Quorum, Keys, Check for a multisig and Kind, Backup form, Keys, Check for a single key; Back walks the same list in reverse and leaves from Kind.
+/// Regression: A kind is skipped, or Continue moves on from an unchosen kind, or Back from Kind stays in the flow.
+/// Owner: app
+#[test]
+fn the_steps_go_forward_and_back_in_the_kinds_order() {
+    let (tv, s) = (view(), Session::of(&[]));
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::new();
+    assert!(matches!(forward(&mut f, &c), Err(Refusal::NoKind)));
+    let _ = press(&mut f, &c, Press::Kind(NewKind::Multi.index()));
+    assert_eq!(f.at, Step::Quorum);
+    let _ = forward(&mut f, &c).expect("Quorum");
+    assert_eq!(f.at, Step::Keys);
+    assert!(matches!(
+        StepFlow::back(&mut f),
+        faraday_kernel::Back::Stepped
+    ));
+    assert_eq!(f.at, Step::Quorum);
+    let _ = StepFlow::back(&mut f);
+    assert_eq!(f.at, Step::Kind);
+    assert!(matches!(
+        StepFlow::back(&mut f),
+        faraday_kernel::Back::Leave
+    ));
+    let mut one = MakeWallet::new();
+    let _ = press(&mut one, &c, Press::Kind(NewKind::Taproot.index()));
+    assert_eq!(one.at, Step::BackupForm);
+    assert!(matches!(
+        forward(&mut one, &c),
+        Err(Refusal::BackupFormUnanswered)
+    ));
+    let _ = press(&mut one, &c, Press::Backup(BackupForm::Words.index()));
+    assert_eq!(one.at, Step::Keys);
+}
+
+/// Invariant: A lock wipes what the flow holds, its kind, its slots and its typed key, and leaves a flow that has begun nothing; no secret type of the flow is `Clone` or `Debug`.
+/// Regression: A lock leaves the chosen keys or the typed xpub in the flow, or the flow's state is given a copy or a printout that carries them.
+/// Owner: app
+#[test]
+fn a_lock_leaves_the_flow_empty_and_its_state_unprintable() {
+    let (tv, s) = (view(), Session::of(&[0]));
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::new();
+    multi_keys(&mut f, &c);
+    here(&mut f, &c, 0, s.fp(0));
+    assert!(StepFlow::begun(&f));
+    AtLock::at_lock(&mut f);
+    assert!(!StepFlow::begun(&f));
+    assert_eq!(f.at, Step::Kind);
+    assert_eq!(f.draft.filled(), 0);
+
+    trait NotClone<A> {
+        fn probe() {}
+    }
+    impl<T: ?Sized> NotClone<()> for T {}
+    impl<T: Clone> NotClone<u8> for T {}
+    trait NotDebug<A> {
+        fn probe() {}
+    }
+    impl<T: ?Sized> NotDebug<()> for T {}
+    impl<T: core::fmt::Debug> NotDebug<u8> for T {}
+    <MakeWallet as NotClone<_>>::probe();
+    <MakeWallet as NotDebug<_>>::probe();
+    <Own as NotClone<_>>::probe();
+}

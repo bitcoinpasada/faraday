@@ -28,6 +28,7 @@ mod update;
 mod words;
 
 pub use files::{TEXT_MAX, classify};
+pub use key_file::{read_key, read_keys};
 pub use kind::{Exposure, SecretKind, exposure, may_be_secret};
 pub use sheet::{Ack, Keep, Plain, SecretFile, SecretOut, Then};
 pub use state::{Answer, Finished, Read, State};

@@ -84,8 +84,9 @@ impl MakeWallet {
             name: None,
             source: WalletSource::Made,
         };
-        Ok(FlowFx::<MakeWallet>::none()
-            .change(add, false, |_, done| FlowMsg::Own(Own::WalletAdded(done.map_err(Box::new)))))
+        Ok(FlowFx::<MakeWallet>::none().change(add, false, |_, done| {
+            FlowMsg::Own(Own::WalletAdded(done.map_err(Box::new)))
+        }))
     }
 
     /// The first key of the slots recorded as a BIP-85 child seed (F166): what the child notice

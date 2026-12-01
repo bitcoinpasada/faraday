@@ -650,7 +650,7 @@ marked. Every row adds the feature base.
 | `faraday-secure-boot` | keys | `secure-boot.md` | its flow in KeyGen and Backup | crypto, keys, sb, vault, guide |
 | `faraday-wallets-area` (composite) | device | none | none of its own | its twelve children |
 | `faraday-wallets` | wallets | `wallets.md` | WalletsStart, Wallets | pass-field, bip, crypto, intake, keys, paper, plan, psbt, text, vault |
-| `faraday-create` | wallets | `create-wallet.md` | Create | key-making, pass-field, text-field, bip, codec, crypto, intake, keys, qr, vault |
+| `faraday-create` | wallets | `create-wallet.md` | Create | key-making, pass-field, secrets, text-field, bip, codec, crypto, intake, keys, qr, text, vault |
 | `faraday-restore` | wallets | `restore-wallet.md` | Restore | ways-in, pass-field, forms, text, bip, crypto, intake, keys, vault |
 | `faraday-seeds` | wallets | `seeds.md` | the SeedRead and Sweep sheets | pass-field, bip, codec, crypto, intake, keys, psbt, text, vault; dev: testkit |
 | `faraday-public-files` | wallets | `public-files.md` | none: rows in Backup and Files | bip, codec, crypto, intake, paper, qr |
