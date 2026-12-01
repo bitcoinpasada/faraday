@@ -21,7 +21,10 @@ pub enum Msg {
     Press(Press),
     /// Delete files, or the visit's notice of secret files, or the file menu's Delete, or the
     /// boot import's list: the sheet opens on `stick` with `chosen` ticked.
-    Open { stick: StickId, chosen: Vec<Text> },
+    Open {
+        stick: StickId,
+        chosen: Vec<Text>,
+    },
     /// The files the boot import still reads, as it tells them whenever they change.
     Reading(Vec<(StickId, Text)>),
     /// The files chosen as a key file since power-on, as the vaults tell them.

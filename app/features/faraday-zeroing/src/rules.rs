@@ -15,7 +15,8 @@ fn is_vault_name(stick: Option<&StickInfo>, file: &str) -> bool {
 
 /// A `.keyx` file, or a file chosen as a key file since power-on.
 fn is_key_file(state: &State, file: &str) -> bool {
-    file.to_ascii_lowercase().ends_with(".keyx") || state.key_files().iter().any(|k| k.as_str() == file)
+    file.to_ascii_lowercase().ends_with(".keyx")
+        || state.key_files().iter().any(|k| k.as_str() == file)
 }
 
 fn chosen_any(d: &Delete, is: impl Fn(&Text) -> bool) -> bool {

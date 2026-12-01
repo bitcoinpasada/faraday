@@ -70,9 +70,7 @@ impl Worded for Said {
             )),
             Said::StoppedBy(percent, why) => {
                 let why = match why {
-                    Why::Pulled(medium) => {
-                        Text::fill(s.stick_wipe_the_was, &[noun(s, *medium)])
-                    }
+                    Why::Pulled(medium) => Text::fill(s.stick_wipe_the_was, &[noun(s, *medium)]),
                     Why::Failed(failure) => text_of(&failure.words(show)),
                 };
                 Line::Filled(Text::fill(
@@ -112,7 +110,11 @@ fn size_text(s: &Strings, bytes: u64) -> Text {
 }
 
 fn files_word(s: &Strings, n: usize) -> &'static str {
-    if n == 1 { s.stick_wipe_file } else { s.stick_wipe_files }
+    if n == 1 {
+        s.stick_wipe_file
+    } else {
+        s.stick_wipe_files
+    }
 }
 
 fn count(n: usize) -> Text {
@@ -126,9 +128,7 @@ impl Present for Zeroing {
         let sheet = if let Some(z) = state.zeroing() {
             Some(zeroing_sheet(state, z, view, show))
         } else {
-            state
-                .ask()
-                .map(|d| delete_sheet(state, d, view, show))
+            state.ask().map(|d| delete_sheet(state, d, view, show))
         };
         Model { sheet }
     }
@@ -179,10 +179,7 @@ fn amount(s: &Strings, d: &Delete, whole: bool) -> Text {
             let ms = shown.saturating_mul(passes) / (TYPICAL_MBPS << 20) * 1000;
             Text::fill(
                 s.stick_wipe_to_write,
-                &[
-                    size_text(s, shown).as_str(),
-                    minutes_text(s, ms).as_str(),
-                ],
+                &[size_text(s, shown).as_str(), minutes_text(s, ms).as_str()],
             )
         }
         None => Text::of(s.stick_wipe_reading),
@@ -319,12 +316,7 @@ fn delete_sheet<'s>(
             label: Shown::made(label),
             tone: HoldTone::Error,
             id: HOLD,
-            offered: offer::<Press, Zeroing>(
-                state,
-                &Msg::Press(Press::Held),
-                Press::Held,
-                view,
-            ),
+            offered: offer::<Press, Zeroing>(state, &Msg::Press(Press::Held), Press::Held, view),
         }));
     } else {
         let label = Text::fill(

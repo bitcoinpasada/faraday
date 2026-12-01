@@ -267,11 +267,9 @@ fn go(state: &mut State, cx: &Ctx<'_>) -> Fx {
 
 /// The next step of zeroing, from cluster `from`.
 fn zero_from(stick: StickId, ticket: u32, from: u32) -> Fx {
-    Effects::none().ask(
-        storage::ZeroFree { stick, from },
-        ticket,
-        |ticket, done| Msg::Step { ticket, done },
-    )
+    Effects::none().ask(storage::ZeroFree { stick, from }, ticket, |ticket, done| {
+        Msg::Step { ticket, done }
+    })
 }
 
 /// The stick's space, for the sheet that asked: another sheet's or none's is dropped.
