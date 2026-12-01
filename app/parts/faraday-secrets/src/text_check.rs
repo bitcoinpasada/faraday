@@ -268,7 +268,9 @@ fn tokens(c: &Compute, t: &str) -> Option<TextCheck> {
             if seed_hex(part) {
                 return Some(TextCheck::SeedHex);
             }
-            if let Some(kind) = named(faraday_scan_part::secret_text_kind(c, part)).or_else(|| shape(part)) {
+            if let Some(kind) =
+                named(faraday_scan_part::secret_text_kind(c, part)).or_else(|| shape(part))
+            {
                 return Some(TextCheck::Inside(kind));
             }
             if Text::ascii_lowercase(part).contains("prv")

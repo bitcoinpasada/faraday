@@ -28,9 +28,9 @@ mod tests;
 mod update;
 mod words;
 
+pub use card::{Around, Card, Fact, Gone, VaultWay, Way};
 pub use files::{LineForm, TEXT_MAX, classify, line_form};
 pub use key_file::{read_key, read_keys};
-pub use card::{Around, Card, Fact, Gone, VaultWay, Way};
 pub use kind::{Kind, Piece, Route, asked};
 pub use parts::{Progress, Which};
 pub use public::{public_kind, unknown_kind};

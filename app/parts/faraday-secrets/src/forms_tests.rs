@@ -496,7 +496,16 @@ fn a_psbt_the_device_refuses_is_not_a_psbt_file() {
 fn send_text_refuses_what_the_scanner_calls_a_secret() {
     let c = test_compute();
     for text in [
-        SEED, SEEDQR, XPRV, WIF, NSEC, CODEX32_SECRET, CODEX32_SHARE, SLIP39, OTPAUTH, MIGRATION,
+        SEED,
+        SEEDQR,
+        XPRV,
+        WIF,
+        NSEC,
+        CODEX32_SECRET,
+        CODEX32_SHARE,
+        SLIP39,
+        OTPAUTH,
+        MIGRATION,
         "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon",
     ] {
         assert!(
@@ -508,7 +517,10 @@ fn send_text_refuses_what_the_scanner_calls_a_secret() {
             "Send text refuses {text}"
         );
     }
-    for text in ["buy milk, call mum", "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"] {
+    for text in [
+        "buy milk, call mum",
+        "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq",
+    ] {
         assert_eq!(faraday_scan_part::secret_kind(c, text.as_bytes()), None);
         assert_eq!(check(c, text), TextCheck::Fine, "{text}");
     }
