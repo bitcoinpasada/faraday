@@ -788,31 +788,25 @@ def _a9(c, crates, feature_like, r):
 # no struct in the tree uses; a macro that writes one is reviewed as a new macro.
 HAND_WRITTEN_AT_LOCK = {
     "faraday_backup": {
-        "state.rs:Lost": "a value the lock rebuilds from its own `fresh` function and holds only while `up`; there is no field to mark",
-        "codex32/mod.rs:Strings": "`holds` is typed if any of four collections is non-empty, and `hide` clears the shown, qr and revealing fields by what is typed: conditions across fields",
-        "codex32/mod.rs:Codex": "a list of `Strings` items: it folds their `holds` and reaches each in turn, which no field mark says",
+        "state.rs:Lost": "a generic cell over any `T` (no `AtLock` bound): it is the field type that says session while `up` and puts `value` back to `fresh()`; its own fields are not states to mark",
+        "codex32/mod.rs:Strings": "`hide` puts the string away and, only when nothing is typed, returns to the list (`list()`: resets `at`, `found` and the skip caution): a condition across `typed` and the view fields; the lock rebuilds it by `Strings::new(seed)`, which keeps `seed`",
     },
     "faraday_codex_shares": {
-        "state.rs:State": "`holds` is `make.holds_any()` and `hide` masks the sheets and puts the code away; the lock rebuilds the state whole",
+        "state.rs:State": "its one field `make` is a worksheet (`Make`) whose `holds_any`, `mask` and `hide_qr` are conditions across about twenty of its fields and which has no `AtLock`; `open` goes back to false by the lock rebuilding the state whole",
     },
     "faraday_create": {
-        "state.rs:MakeWallet": "`holds` reads the card's entered keys and asks first when the keys are kept nowhere; `hide` reaches into the card",
-    },
-    "faraday_devices": {
-        "inputs.rs:Inputs": "held devices are wiped one by one and `holds` reads whether a device has a code",
+        "state.rs:MakeWallet": "`holds` asks first when the draft's keys are kept nowhere (`keys_kept_nowhere`, read across `draft`, `card` and `confirm`); the lock rebuilds the state whole, and a test holds that every field is back at its start",
     },
     "faraday_restore": {
-        "state.rs:Restore": "the lock rebuilds the state whole (`Restore::new`) and it holds nothing secret",
+        "state.rs:Restore": "holds nothing secret; the lock rebuilds it whole (`Restore::new`: `m` and `n` start at 1) and its test holds that each field, `kind` and `at` included, is back at its start, which a `public` mark (left standing) would break and no field type here resets to a start value",
     },
     "faraday_seeds": {
-        "read.rs:Read": "`holds` reads whether a sheet or a carried passphrase exists; `hide` reaches into the sheet's passphrase",
-        "shape.rs:Shape": "the lock rebuilds the state whole and `holds` reads what a cosigner typed",
-        "sweep.rs:Sweep": "`holds` reads whether a key was typed or read; `hide` clears the typed key only",
+        "read.rs:Read": "its `Sheet` holds a Krux `Envelope` (a codec type: no `AtLock` can be written for it here) and an open sheet counts as typed whatever its source; `seq` stays across a lock",
+        "shape.rs:Shape": "session while `keys` is non-empty or a cosigner is typed, and the lock puts every field back to its default: no field type says either, and the struct is `Public` whole",
+        "sweep.rs:Sweep": "its `Sheet` holds a key store (`Keys`) and QR matrices, none with an `AtLock`, and `hide` clears the typed key only while the key read stays",
     },
     "faraday_wallets": {
-        "state.rs:Cards": "`holds` is session if any held card has a tick; the lock clears the list and `shown`, not field by field",
-        "state.rs:Rename": "a tuple struct over `Option<..>` whose `holds` is whether it is `Some`; its field type has no `AtLock` of its own",
-        "state.rs:Open": "`holds` is typed from the chart's pass field and session from `Some`; `hide` reaches inside the `Option`",
+        "state.rs:Cards": "session if any held wallet's `KeyChecks` has a tick set (`KeyChecks` is a cache of derived rows with no `AtLock`; its ticks are one `Vec<bool>` among its fields)",
     },
     "faraday_session": {
         "store.rs:Store": "`holds` reads whether the key store holds secret material and whether anything is held; the lock clears the store through its own method",

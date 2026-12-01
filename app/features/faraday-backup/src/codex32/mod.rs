@@ -389,8 +389,9 @@ impl AtLock for Strings {
 }
 
 /// The codex32 items of the backup, one for each seed that has strings, and the strings checked.
-#[derive(Default)]
+#[derive(Default, AtLock)]
 pub(crate) struct Codex {
+    #[lock(typed)]
     items: Vec<Strings>,
 }
 
@@ -420,26 +421,5 @@ impl Codex {
 
     pub(crate) fn existing_mut(&mut self, seed: usize) -> Option<&mut Strings> {
         self.items.iter_mut().find(|s| s.seed == seed)
-    }
-}
-
-impl AtLock for Codex {
-    fn holds(&self) -> Holds {
-        self.items
-            .iter()
-            .fold(Holds::NONE, |h, s| h.merge(s.holds()))
-    }
-
-    fn hide(&mut self) {
-        for s in &mut self.items {
-            s.hide();
-        }
-    }
-
-    fn at_lock(&mut self) {
-        for s in &mut self.items {
-            s.at_lock();
-        }
-        self.items.clear();
     }
 }

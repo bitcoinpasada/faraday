@@ -4,7 +4,7 @@
 //! notes into a vault's plan record is the vault's (`plan_store`), not built here.
 
 use faraday_crypto::date;
-use faraday_kernel::{Clock, WalletId};
+use faraday_kernel::{AtLock, Clock, Public, Underway, WalletId};
 use faraday_pass_field as pass;
 use faraday_plan::{At, KeyForm, What};
 use faraday_text::Text;
@@ -17,7 +17,7 @@ pub(crate) const CHART_NAME_MAX: usize = 48;
 pub(crate) type Thing = (At, What);
 
 /// What a chart's sheet asks the person to type or compare.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Public, PartialEq)]
 pub enum Field {
     /// The name of whoever holds the key with this master fingerprint.
     Holder([u8; 4]),
@@ -29,16 +29,25 @@ pub enum Field {
 }
 
 /// A chart's field open on a wallet.
+#[derive(AtLock)]
 pub(crate) struct Chart {
+    #[lock(public)]
     pub(crate) wallet: WalletId,
+    #[lock(public)]
     pub(crate) field: Field,
-    /// The name typed, for a holder or a vault.
-    pub(crate) name: String,
+    /// The name typed, for a holder or a vault: the person's, no secret.
+    #[lock(session)]
+    pub(crate) name: Text,
     /// The passphrase typed: the one field a passphrase is typed in.
+    #[lock(typed)]
     pub(crate) pass: pass::State,
     /// The ticket of the check the session is running for the passphrase just entered: the
     /// field takes no key but Escape, and no press, while it is set.
+    #[lock(public)]
     pub(crate) checking: Option<u32>,
+    /// The open field is something a lock loses for as long as it is open.
+    #[lock(session)]
+    open: Underway,
 }
 
 impl Chart {
@@ -46,7 +55,8 @@ impl Chart {
         Chart {
             wallet,
             field,
-            name: String::new(),
+            name: Text::default(),
+            open: Underway,
             pass: pass::State::new(pass::Kind::Bip39),
             checking: None,
         }

@@ -7,7 +7,7 @@
 //! ([`target_count`]), and every press beside a target counts for the session until
 //! [`BESIDE_LIMIT`] closes the door.
 
-use faraday_kernel::{AtLock, Holds, Public};
+use faraday_kernel::{AtLock, Public};
 use faraday_text::{Text, secret::SecretText};
 
 /// How long the code is.
@@ -43,32 +43,46 @@ pub(crate) const DRAW_WHAT: &str = "faraday input code";
 
 /// A device whose input is held back. Never `Clone`, never printed: the code, the targets'
 /// places and what it typed are secret until it is decided.
+#[derive(AtLock)]
 pub(crate) struct NewInput {
     /// The adapter's number for it.
+    #[lock(public)]
     pub(crate) id: u32,
     /// What it calls itself: a claim, not a fact.
+    #[lock(public)]
     pub(crate) name: Text,
+    #[lock(public)]
     pub(crate) keyboard: bool,
+    #[lock(public)]
     pub(crate) pointer: bool,
     /// It names places on the screen: a touchscreen.
+    #[lock(public)]
     pub(crate) touch: bool,
     /// The code it must type; `None` until the session's randomness arrived.
+    #[lock(typed)]
     code: Option<SecretText>,
     /// Where each target it must press is, as fractions of the room the sheet leaves for it (0
     /// to `u16::MAX` across and down); `None` until the randomness arrived.
+    #[lock(typed)]
     spots: Option<Vec<(u16, u16)>>,
     /// The target showing: how many it has pressed in this run.
+    #[lock(session)]
     pub(crate) reached: usize,
     /// How many times it pressed beside a target.
+    #[lock(public)]
     pub(crate) missed: usize,
     /// What it has typed so far, the last few letters.
+    #[lock(typed)]
     typed: SecretText,
     /// How many letters it has typed in all.
+    #[lock(session)]
     letters: usize,
     /// It has acted since it was held: only then does its sheet show.
+    #[lock(public)]
     pub(crate) used: bool,
     /// A keyboard still named by the notice that stays: it has not acted and the notice was not
     /// closed.
+    #[lock(public)]
     noticed: bool,
 }
 
@@ -229,47 +243,33 @@ impl faraday_kernel::CarryValue for Counts {
 
 /// The input devices area: the devices held back, the ones ignored, how many were kept out for
 /// the wrong code. Its fields are private; the code is drawn from the session's randomness.
-#[derive(Default)]
+#[derive(Default, AtLock)]
 pub struct Inputs {
     /// Devices held back, waiting for a code or a decision.
+    #[lock(typed)]
     held: Vec<NewInput>,
     /// Devices kept out until they are unplugged: the adapter's number and the name it gave.
+    #[lock(session)]
     ignored: Vec<(u32, Text)>,
     /// How many keyboards and touchscreens were kept out this session.
+    #[lock(public)]
     kept_out: usize,
     /// How many presses beside a target any device made this session.
+    #[lock(public)]
     beside: usize,
     /// How many letters keyboards that did not type their code made and that were then kept out
     /// or unplugged this session.
+    #[lock(public)]
     wrong: usize,
     /// Nothing trusted can point, as the adapter says: a pointer may approve itself.
+    #[lock(public)]
     alone: bool,
     /// A trusted device types, as the adapter says.
+    #[lock(public)]
     typist: bool,
     /// Decisions the adapter has not been told: believed (`true`) or kept out (`false`).
+    #[lock(public)]
     decisions: Vec<(u32, bool)>,
-}
-
-/// Holds the codes and what was typed of them: gone after a lock.
-impl AtLock for Inputs {
-    fn holds(&self) -> Holds {
-        Holds {
-            kept: false,
-            typed: self.held.iter().any(|d| d.code.is_some()),
-            session: false,
-            asks_first: None,
-        }
-    }
-
-    fn hide(&mut self) {}
-
-    fn at_lock(&mut self) {
-        for d in &mut self.held {
-            d.wipe();
-        }
-        self.held.clear();
-        self.ignored.clear();
-    }
 }
 
 impl Inputs {

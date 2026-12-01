@@ -8,8 +8,9 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
-use faraday_kernel::{AtLock, Holds, WalletId};
+use faraday_kernel::{AtLock, Holds, Underway, WalletId};
 use faraday_keys::Keys;
+use faraday_text::Text;
 
 use crate::chart::{Chart, Field};
 use crate::keycheck::{Count, KeyChecks, KeyRow};
@@ -24,10 +25,16 @@ struct Held {
     checks: KeyChecks,
 }
 
-/// A new name being typed for a wallet.
+/// A new name being typed for a wallet: lost at a lock, no secret.
+#[derive(AtLock)]
 struct Renaming {
+    #[lock(public)]
     wallet: WalletId,
-    name: String,
+    #[lock(session)]
+    name: Text,
+    /// The typing is something a lock loses for as long as it goes on.
+    #[lock(session)]
+    under_way: Underway,
 }
 
 /// The wallets held with their key checks, and the wallet the Wallets page shows. Nothing here is
@@ -56,60 +63,18 @@ impl AtLock for Cards {
     }
 }
 
-/// The new name being typed: lost at a lock, no secret.
-struct Rename(Option<Renaming>);
-
-impl AtLock for Rename {
-    fn holds(&self) -> Holds {
-        Holds {
-            session: self.0.is_some(),
-            ..Holds::NONE
-        }
-    }
-
-    fn hide(&mut self) {}
-
-    fn at_lock(&mut self) {
-        self.0 = None;
-    }
-}
-
-/// The chart's open field, and the passphrase typed into it: the one secret of the feature.
-/// and the count of the checks begun, so an answer of an earlier chart's check is never taken for
-/// the open one's.
-struct Open(Option<Chart>, u32);
-
-impl AtLock for Open {
-    fn holds(&self) -> Holds {
-        Holds {
-            typed: self.0.as_ref().is_some_and(|c| c.pass.holds_any()),
-            session: self.0.is_some(),
-            ..Holds::NONE
-        }
-    }
-
-    fn hide(&mut self) {
-        if let Some(c) = self.0.as_mut() {
-            c.pass.hide();
-        }
-    }
-
-    fn at_lock(&mut self) {
-        if let Some(c) = self.0.as_mut() {
-            c.pass.at_lock();
-        }
-        self.0 = None;
-    }
-}
-
 #[derive(AtLock)]
 pub struct State {
     #[lock(session)]
     cards: Cards,
     #[lock(session)]
-    rename: Rename,
+    rename: Option<Renaming>,
     #[lock(typed)]
-    chart: Open,
+    chart: Option<Chart>,
+    /// The count of the checks begun, so an answer of an earlier chart's check is never taken
+    /// for the open one's.
+    #[lock(public)]
+    checks_begun: u32,
 }
 
 impl State {
@@ -119,8 +84,9 @@ impl State {
                 held: Vec::new(),
                 shown: None,
             },
-            rename: Rename(None),
-            chart: Open(None, 0),
+            rename: None,
+            chart: None,
+            checks_begun: 0,
         }
     }
 
@@ -144,10 +110,10 @@ impl State {
         if self.cards.shown == Some(id) {
             self.cards.shown = None;
         }
-        if self.rename.0.as_ref().is_some_and(|r| r.wallet == id) {
-            self.rename.0 = None;
+        if self.rename.as_ref().is_some_and(|r| r.wallet == id) {
+            self.rename = None;
         }
-        if self.chart.0.as_ref().is_some_and(|c| c.wallet == id) {
+        if self.chart.as_ref().is_some_and(|c| c.wallet == id) {
             self.chart_close();
         }
     }
@@ -212,13 +178,20 @@ impl State {
 
     /// Starts typing a new name for wallet `id`, from its name now.
     pub(crate) fn rename_begin(&mut self, id: WalletId, name: &str) {
-        let name: String = name.chars().take(NAME_MAX).collect();
-        self.rename.0 = Some(Renaming { wallet: id, name });
+        let mut text = Text::default();
+        for c in name.chars().take(NAME_MAX) {
+            text.push(c);
+        }
+        self.rename = Some(Renaming {
+            wallet: id,
+            name: text,
+            under_way: Underway,
+        });
     }
 
     /// A character typed into the new name, up to [`NAME_MAX`].
     pub(crate) fn rename_type(&mut self, c: char) {
-        if let Some(r) = self.rename.0.as_mut()
+        if let Some(r) = self.rename.as_mut()
             && r.name.chars().count() < NAME_MAX
         {
             r.name.push(c);
@@ -227,19 +200,19 @@ impl State {
 
     /// The last character of the new name erased.
     pub(crate) fn rename_backspace(&mut self) {
-        if let Some(r) = self.rename.0.as_mut() {
+        if let Some(r) = self.rename.as_mut() {
             r.name.pop();
         }
     }
 
     /// The typing of a new name ended without a name.
     pub(crate) fn rename_cancel(&mut self) {
-        self.rename.0 = None;
+        self.rename = None;
     }
 
     /// The new name being typed and the wallet it is for, if one is.
     pub(crate) fn renaming(&self) -> Option<(WalletId, &str)> {
-        self.rename.0.as_ref().map(|r| (r.wallet, r.name.as_str()))
+        self.rename.as_ref().map(|r| (r.wallet, r.name.as_str()))
     }
 }
 
@@ -249,33 +222,33 @@ impl State {
     pub(crate) fn chart_open(&mut self, id: WalletId, field: Field) {
         self.chart_close();
         if self.holds_wallet(id) {
-            self.chart.0 = Some(Chart::open(id, field));
+            self.chart = Some(Chart::open(id, field));
         }
     }
 
     /// The chart's field closes: a typed passphrase is wiped with it.
     pub(crate) fn chart_close(&mut self) {
         // The field wipes on drop.
-        self.chart.0 = None;
+        self.chart = None;
     }
 
     /// The check of the typed passphrase begins: the passphrase leaves the field and the field waits
     /// for the answer. The ticket of the check; `None` with no passphrase field open or one
     /// already checking.
     pub(crate) fn chart_check_begin(&mut self) -> Option<(u32, faraday_text::secret::SecretText)> {
-        let ticket = self.chart.1.wrapping_add(1);
-        let open = self.chart.0.as_mut()?;
+        let ticket = self.checks_begun.wrapping_add(1);
+        let open = self.chart.as_mut()?;
         if open.checking.is_some() {
             return None;
         }
-        self.chart.1 = ticket;
+        self.checks_begun = ticket;
         open.checking = Some(ticket);
         Some((ticket, open.pass.take()))
     }
 
     /// Whether the chart's passphrase is being checked: its field shows that and takes no key.
     pub(crate) fn chart_checking(&self) -> bool {
-        self.chart.0.as_ref().is_some_and(|c| c.checking.is_some())
+        self.chart.as_ref().is_some_and(|c| c.checking.is_some())
     }
 
     /// The check of ticket `ticket` ended: the open chart's wallet and passphrase line, if the
@@ -284,7 +257,7 @@ impl State {
         &mut self,
         ticket: u32,
     ) -> Option<(WalletId, [u8; 4], Vec<crate::chart::Thing>)> {
-        let open = self.chart.0.as_mut()?;
+        let open = self.chart.as_mut()?;
         if open.checking != Some(ticket) {
             return None;
         }
@@ -297,10 +270,10 @@ impl State {
 
     /// The chart's open field and its wallet.
     pub(crate) fn chart(&self) -> Option<(WalletId, &Field)> {
-        self.chart.0.as_ref().map(|c| (c.wallet, &c.field))
+        self.chart.as_ref().map(|c| (c.wallet, &c.field))
     }
 
     pub(crate) fn chart_mut(&mut self) -> Option<&mut Chart> {
-        self.chart.0.as_mut()
+        self.chart.as_mut()
     }
 }
