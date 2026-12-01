@@ -80,6 +80,8 @@ pub struct Open {
     blocked: Vec<VaultId>,
     /// The session's random answers the seals of the changed vaults take.
     answers: usize,
+    /// Each open vault holding changes a seal would write, by the name it shows, as read.
+    unsealed: Vec<Text>,
     /// What the vaults and the session were when [`Open::kept_in`] was read.
     kept_read: Option<(Vec<(VaultId, u64)>, Edits)>,
     /// Which open vault holds each session wallet and key, as read.
@@ -248,6 +250,12 @@ impl Open {
         self.blocks.clear();
         self.blocked.clear();
         self.answers = 0;
+        self.unsealed = self
+            .each
+            .iter()
+            .filter(|o| self.changed(o.id))
+            .map(|o| self.vault_label(o))
+            .collect();
         // A memory shortfall is kept only while the vault is as it was.
         let each = &self.each;
         let store = &self.store;
@@ -463,6 +471,7 @@ impl AtLock for Open {
         self.blocks.clear();
         self.blocked.clear();
         self.answers = 0;
+        self.unsealed.clear();
         self.kept_read = None;
         self.kept_in.clear();
         self.short.clear();
@@ -559,6 +568,10 @@ impl vaults::Read for Reader<'_> {
         &self.open.kept_in
     }
 
+    fn unsealed(&self) -> &[Text] {
+        &self.open.unsealed
+    }
+
     fn nonces(&self) -> Nonces {
         self.nonces.clone()
     }
@@ -591,6 +604,10 @@ impl vaults::Read for State {
 
     fn kept_in(&self) -> &[KeptIn] {
         &self.open.kept_in
+    }
+
+    fn unsealed(&self) -> &[Text] {
+        &self.open.unsealed
     }
 
     fn nonces(&self) -> Nonces {

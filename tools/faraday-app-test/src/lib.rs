@@ -42,6 +42,7 @@ struct TestVaults {
     blocks: Vec<vaults::LockBlock>,
     answers: usize,
     kept: Vec<vaults::KeptIn>,
+    unsealed: Vec<faraday_port::Text>,
 }
 
 impl vaults::Read for TestVaults {
@@ -67,6 +68,10 @@ impl vaults::Read for TestVaults {
 
     fn kept_in(&self) -> &[vaults::KeptIn] {
         &self.kept
+    }
+
+    fn unsealed(&self) -> &[faraday_port::Text] {
+        &self.unsealed
     }
 }
 
@@ -154,6 +159,8 @@ pub struct TestView {
     /// The vaults a sealing Lock cannot seal, and the answers the seals take.
     vault_blocks: Vec<vaults::LockBlock>,
     vault_answers: usize,
+    /// The open vaults holding changes a seal would write, by name.
+    vault_unsealed: Vec<faraday_port::Text>,
     /// What an open vault holds of the session: the vault's name, the loaded wallets (by place)
     /// and the keys (by place) it holds a record of.
     vault_holds: Vec<(String, Vec<u32>, Vec<usize>)>,
@@ -249,6 +256,7 @@ impl TestView {
             edits: faraday_kernel::Edits::NONE,
             vault_blocks: Vec::new(),
             vault_answers: 0,
+            vault_unsealed: Vec::new(),
             vault_holds: Vec::new(),
             from_vault: Vec::new(),
         }
@@ -381,6 +389,7 @@ impl TestView {
             blocks: self.vault_blocks.clone(),
             answers: self.vault_answers,
             kept,
+            unsealed: self.vault_unsealed.clone(),
         });
     }
 
@@ -397,6 +406,15 @@ impl TestView {
     pub fn with_answers(mut self, answers: usize) -> Self {
         self.answers = answers;
         self.rebuild_session();
+        self
+    }
+
+    /// The open vaults holding changes a seal would write, by the name each shows
+    /// (`vaults::Read::unsealed`).
+    #[must_use]
+    pub fn with_unsealed_vaults(mut self, names: &[&str]) -> Self {
+        self.vault_unsealed = names.iter().map(|n| faraday_port::Text::of(n)).collect();
+        self.rebuild_vaults();
         self
     }
 

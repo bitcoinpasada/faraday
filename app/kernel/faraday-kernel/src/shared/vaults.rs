@@ -45,6 +45,11 @@ pub trait Read {
     fn seal_answers(&self) -> usize {
         0
     }
+    /// Each open vault holding changes a seal would write, by the name it shows, as read when a
+    /// vault changed: a power off, which does not seal, loses them (`main`'s `kept_wiped_now`).
+    fn unsealed(&self) -> &[Text] {
+        &[]
+    }
     /// Which open vault still holds each session wallet and key, read when a vault or the session
     /// changed (never worked out while drawing): the Lock card and the Power sheet say what a
     /// lock keeps from it (`main`'s `wallets_wiped` and `key_vault`). Empty outside the vault

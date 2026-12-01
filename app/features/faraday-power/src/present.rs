@@ -80,6 +80,18 @@ fn wiped(s: &Strings, view: &View<'_>) -> Vec<Wiped> {
             nowhere: true,
         });
     }
+    // An open vault with changes a seal would write: leaving does not seal, so they are lost
+    // (`main`'s `kept_wiped_now`).
+    for name in view.vaults.unsealed() {
+        lines.push(Wiped {
+            line: Text::of(&format!(
+                "{} \u{b7} {}",
+                name.as_str(),
+                s.vaults_changes_not_sealed
+            )),
+            nowhere: true,
+        });
+    }
     lines.extend(keys_and_wallets(view, s));
     // What is nowhere else first, where it is read.
     lines.sort_by_key(|l| !l.nowhere);
@@ -199,10 +211,9 @@ fn lock_buttons<'s>(
 }
 
 /// Whether leaving takes a hold (`main`'s `power_sheet`, `sheets.rs:1894`): files wait for the
-/// stick, or a key or wallet is kept nowhere else. Open: a vault with changes also does, and no
-/// open vault can be listed with its change count yet, so that case reads false.
+/// stick, an open vault holds changes a seal would write, or a key or wallet is kept nowhere else.
 fn needs_hold(view: &View<'_>, lines: &[Wiped]) -> bool {
-    let vault_changes = false;
+    let vault_changes = !view.vaults.unsealed().is_empty();
     !view.session.outbox().is_empty() || vault_changes || lines.iter().any(|l| l.nowhere)
 }
 
@@ -880,5 +891,22 @@ mod tests {
             .with_vault_holding("Home", &[0], &[]);
         let (body, _) = read(&view, None);
         assert!(body.contains(&format!("fact:{name} \u{b7} in Home")));
+    }
+
+    /// Invariant: Power off takes a hold while an open vault has changes a seal would write, even where every key is kept in a vault, and the sheet names that vault.
+    /// Regression: A key kept in an open vault made the sheet a plain Power off, and one press lost the vault's unsealed entries.
+    /// Owner: app
+    #[test]
+    fn power_off_holds_and_names_an_open_vault_with_unsealed_changes() {
+        let seeds = test_seeds();
+        let view = TestView::device()
+            .with_key(seeds[0])
+            .with_vault_holding("Home", &[], &[0]);
+        let (body, _) = read(&view, None);
+        assert!(!body.iter().any(|l| l.starts_with("hold:")));
+        let view = view.with_unsealed_vaults(&["Home"]);
+        let (body, _) = read(&view, None);
+        assert!(body.contains(&"hold:Hold to power off".to_owned()));
+        assert!(body.contains(&"lost:Home \u{b7} Changes not sealed".to_owned()));
     }
 }
