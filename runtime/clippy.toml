@@ -93,6 +93,7 @@ disallowed-methods = [
     { path = "faraday_keys::vault::IntoRecord::into_record", reason = "key boundary (docs/KEYS.md): a held secret leaves its guard only at a named site, under #[expect]" },
     { path = "faraday_kernel::Show::new", reason = "V8: an update forms no text; only the runtime builds a Show" },
     { path = "faraday_runtime::Runtime::record_ink", reason = "R4: the ink record is for the tour root" },
+    { path = "faraday_kernel::Gate::of_vaults", reason = "06 §7: only the vault owner makes a gate of its own space" },
 ]
 
 disallowed-types = [

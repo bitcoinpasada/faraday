@@ -136,21 +136,28 @@ impl Root for Device {
         }
     }
 
-    /// No stream fact has a feature to go to yet: the device check and the camera are not built.
-    /// The device check's view of the USB devices and the screen goes to the device check.
+    /// The device check's facts go to the device check (06 §6.1). The camera, host and system
+    /// facts have no feature in this app yet.
     fn fact(&self, _tops: &Tops<'_, Self>, fact: Stream) -> Option<Addr<Self>> {
-        let Stream::Devices(fact) = fact else {
-            return None;
+        use faraday_port::event::DevicesFact as F;
+        let fact = match fact {
+            Stream::Devices(fact) => fact,
+            Stream::Camera(_) | Stream::Host(_) | Stream::System(_) => return None,
         };
-        let msg = match fact {
-            faraday_port::event::DevicesFact::Usb(devices) => faraday_devices::Msg::Usb(devices),
-            faraday_port::event::DevicesFact::Screen(edid) => faraday_devices::Msg::Screen(edid),
-            faraday_port::event::DevicesFact::BootUsb(names) => {
-                faraday_devices::Msg::BootUsb(names)
-            }
-            _ => return None,
-        };
-        Some(Addr::App(Msg::Device(faraday_device::Msg::Devices(msg))))
+        match fact {
+            F::Usb(_) | F::Screen(_) | F::BootUsb(_) | F::Trust { .. } => Some(Addr::App(
+                Msg::Device(faraday_device::Msg::Devices(fact.into())),
+            )),
+            // A held-back device's facts are not passed: the code's draw of a device announced
+            // waits for the session's changes (`todo!()`), so announcing one would panic, and
+            // `Tapped` needs the root to resolve it into `Msg::Hit`. The device stays held back,
+            // which fails closed (06 §7, Open).
+            F::NewInput { .. }
+            | F::Typed { .. }
+            | F::Tapped { .. }
+            | F::Used { .. }
+            | F::Gone { .. } => None,
+        }
     }
 
     /// A mode change shows the Lock sheet, which asks first.

@@ -481,6 +481,10 @@ const GATES_KEPT: usize = 16;
 impl Gates {
     /// The gate to put to the device check for a child's `inner`; none when the count ran out,
     /// so nothing is asked and nothing is shown.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the vault owner makes the gates of its own space (06 §7)"
+    )]
     pub(crate) fn ask(&mut self, who: Asker, inner: Gate) -> Option<Gate> {
         let last = self.last.checked_add(1)?;
         let outer = Gate::of_vaults(last)?;

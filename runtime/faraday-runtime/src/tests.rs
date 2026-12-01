@@ -63,6 +63,8 @@ enum Msg {
     Held(u32),
     Share,
     Open,
+    /// The product says the vault pages were left (`Top::VaultsLeft`).
+    LeaveVaults,
     Lock(Lock),
     End(End),
     /// A carry that holds an only copy, as the session puts (§7.6).
@@ -399,6 +401,7 @@ impl<P: Place> Feature for Probe<P> {
                 settings::Changed::Choices,
             ))),
             Msg::Open => Effects::none().out(Top::Open),
+            Msg::LeaveVaults => Effects::none().out(Top::VaultsLeft),
             Msg::Lock(lock) => Effects::none().out(Top::Lock(lock)),
             Msg::Move(mode) => Effects::none().out(Top::ModeMove(mode)),
             Msg::MoveBehindCascade(mode) => {
@@ -2267,4 +2270,17 @@ fn a_move_past_the_cascade_bound_still_gives_its_mode_before_the_lock() {
     assert!(at("settings:Moved(2)") < at("settings:carry"));
     assert_eq!(runtime.generation, before + 1);
     assert_eq!(runtime.started, faraday_kernel::Started::Moved);
+}
+
+/// Invariant: The app's `Top::VaultsLeft` reaches the vault part as `Notice::Left` and no other part.
+/// Regression: The runtime's step from the product's note that the vault pages were left to the vault owner's notice was held by no test, so a shown secret could stay in the vault owner's state while Home was up.
+/// Owner: runtime
+#[test]
+fn a_note_that_the_vault_pages_were_left_gives_the_vault_part_its_notice() {
+    let mut runtime = started(Device::new());
+    take_log();
+    send(&mut runtime, Addr::App(Msg::LeaveVaults));
+    let log = take_log();
+    assert!(log.contains(&"vaults:notice Left".to_string()));
+    assert!(!log.contains(&"settings:notice Left".to_string()));
 }

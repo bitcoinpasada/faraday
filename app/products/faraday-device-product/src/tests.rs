@@ -568,6 +568,19 @@ fn an_eye_shows_its_secret_only_after_the_device_check_clears() {
     let masked = picture(&mut run);
     eye(&mut run);
     assert_eq!(run.sheets(), 1);
+    // Put away without the check: nothing shows.
+    run.touch_where(|p| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Devices(
+                faraday_devices::Press::Cancel
+            )))
+        )
+    });
+    // The rows of the words, above where the notice of the put-away sheet is drawn.
+    let rows = 480 * 4 * 500;
+    assert_eq!(picture(&mut run)[..rows], masked[..rows]);
+    eye(&mut run);
     understood(&mut run);
     assert_eq!(run.sheets(), 0);
     assert_ne!(picture(&mut run), masked);
