@@ -195,7 +195,7 @@ fn a_stick_arriving_while_the_camera_is_on_is_held_back() {
     assert!(locked_first(&off) && !showed(&off));
 }
 
-/// Invariant: The boot stick alone at its first look leaves the page as it is; a listing with another stick shows the visit.
+/// Invariant: The boot stick alone at its first look leaves the page as it is, and put back after a pull shows the visit; a listing with another stick shows the visit.
 /// Regression: The visit sent Show for the boot stick at power-on, so the device opened Files where `main` left Home.
 /// Owner: app
 #[test]
@@ -203,6 +203,8 @@ fn the_boot_stick_alone_at_its_first_look_leaves_the_page() {
     let boot = TestView::device().with_sticks(vec![stick("boot", true, &[("x.txt", 1)])]);
     let mut state = State::new(None);
     assert!(!showed(&facts(&mut state, &boot)));
+    let _ = facts(&mut state, &TestView::device());
+    assert!(showed(&facts(&mut state, &boot)));
     let both = TestView::device().with_sticks(vec![
         stick("boot", true, &[("x.txt", 1)]),
         stick("a", false, &[]),
