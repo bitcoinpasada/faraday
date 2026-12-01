@@ -1,25 +1,35 @@
-//! A step-flow feature of the app: Convert.
+//! A step-flow feature of the app: Convert a seed.
 //! Section 09 §4.4: the `StepFlow` type in place of the unit struct, and its `Step`.
+//!
+//! A loaded key written in another standard, the same wallet: every conversion is
+//! `faraday-keys`' and reads its result back first (a SeedQR once more through the scanner's
+//! decoder); this flow holds the result until it is left or the session locks.
 
-#![expect(dead_code, reason = "the fields are read once the bodies are written")]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+mod make;
 mod model;
 mod msg;
 mod present;
 mod state;
+mod target;
+#[cfg(test)]
+mod tests;
 mod update;
+mod value;
 
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
+pub use faraday_bip::keys::Fingerprint;
 pub use model::Model;
 pub use msg::{Msg, Out, Own, Press};
-pub use state::{Convert, State};
-pub use update::{Answer, Refusal, Step};
+pub use state::{Convert, Failed, State};
+pub use target::{NotOffered, ROWS, Row, Slip, Target, What};
+pub use update::{Answer, Refusal, Said, Step};
 
 pub const JOBS: &[JobKind] = &[];
 pub const CARRY: &[CarryName] = &[];

@@ -1,33 +1,653 @@
-use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_organisms::content::Content;
+use faraday_bip::bip39::Language;
+use faraday_bip::keys::{Fingerprint, Network};
+use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
+use faraday_keys::KeyInfo;
+use faraday_organisms::content::{Block, Content};
+use faraday_organisms::{
+    ButtonModel, CautionModel, CautionSize, ChoiceModel, FieldModel, Offered, OptionRow, QrModel,
+    RowModel, Shown, Style,
+};
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
+use faraday_strings::Strings;
+use faraday_text::Text;
 
-use crate::{Answer, Convert, Press, Refusal, Step};
+use crate::target::{NotOffered, ROWS, Slip, What};
+use crate::value::place_in;
+use crate::{Answer, Convert, Own, Press, Refusal, Said, Step, Target};
+
+type Pressing = FlowPress<Step, Press>;
+
+fn fp_text(fp: Fingerprint) -> Text {
+    let mut out = Text::new();
+    for byte in fp.0 {
+        out.push_str(&format!("{byte:02x}"));
+    }
+    out
+}
+
+/// What a loaded key was loaded from, as far as its facts say.
+fn source(s: &'static Strings, key: &KeyInfo) -> Text {
+    if let Some(n) = key.word_count {
+        return Text::fill(s.convert_from_words, &[&Text::num(u64::from(n))]);
+    }
+    if let Some(set) = &key.codex32 {
+        return Text::fill(s.convert_from_codex32, &[&Text::num(set.length as u64)]);
+    }
+    Text::of(s.convert_from_seed)
+}
+
+/// A target's name, as this network writes it.
+fn target_name(s: &'static Strings, t: Target, network: Network) -> &'static str {
+    match t {
+        Target::SeedHex => s.convert_seed,
+        Target::Xprv if network != Network::Mainnet => s.convert_tprv,
+        Target::Xprv => s.convert_xprv,
+        Target::Words => s.convert_words,
+        Target::SeedQr => s.convert_seedqr,
+        Target::CompactSeedQr => s.convert_compact,
+        Target::HexEntropy => s.convert_entropy,
+        Target::WordNumbers => s.convert_numbers,
+        Target::Starts => s.convert_starts,
+        Target::SeedXor => s.convert_xor,
+        Target::SlipOne => s.convert_slip39,
+        Target::SlipSet => s.convert_slip39_set,
+        Target::Codex32 => s.convert_codex32,
+    }
+}
+
+/// The line under a target's name.
+fn target_line(s: &'static Strings, t: Target) -> &'static str {
+    match t {
+        Target::SeedHex => s.convert_seed_line,
+        Target::Xprv => s.convert_xprv_line,
+        Target::Words => s.convert_words_line,
+        Target::SeedQr => s.convert_seedqr_line,
+        Target::CompactSeedQr => s.convert_compact_line,
+        Target::HexEntropy => s.convert_entropy_line,
+        Target::WordNumbers => s.convert_numbers_line,
+        Target::Starts => s.convert_starts_line,
+        Target::SeedXor => s.convert_xor_line,
+        Target::SlipOne => s.convert_slip39_line,
+        Target::SlipSet => s.convert_slip39_set_line,
+        Target::Codex32 => s.convert_codex32_line,
+    }
+}
+
+fn restores_in(s: &'static Strings, t: Target) -> &'static str {
+    match t {
+        Target::SeedHex => s.convert_seed_restores,
+        Target::Xprv => s.convert_xprv_restores,
+        Target::Words => s.convert_words_restores,
+        Target::SeedQr => s.convert_seedqr_restores,
+        Target::CompactSeedQr => s.convert_compact_restores,
+        Target::HexEntropy => s.convert_entropy_restores,
+        Target::WordNumbers => s.convert_numbers_restores,
+        Target::Starts => s.convert_starts_restores,
+        Target::SeedXor => s.convert_xor_restores,
+        Target::SlipOne | Target::SlipSet => s.convert_slip39_restores,
+        Target::Codex32 => s.convert_codex32_restores,
+    }
+}
+
+/// What the value is called above it.
+fn secret_name(s: &'static Strings, t: Target) -> &'static str {
+    match t {
+        Target::SeedHex => s.convert_secret_seed,
+        Target::Xprv => s.convert_secret_xprv,
+        Target::Words => s.convert_secret_words,
+        Target::SeedQr | Target::CompactSeedQr => s.convert_secret_code,
+        Target::HexEntropy => s.convert_secret_entropy,
+        Target::WordNumbers => s.convert_secret_numbers,
+        Target::Starts => s.convert_secret_starts,
+        Target::SeedXor => s.convert_secret_xor,
+        Target::SlipOne | Target::SlipSet => s.convert_secret_slip39,
+        Target::Codex32 => s.convert_secret_codex32,
+    }
+}
+
+fn not_offered(s: &'static Strings, n: NotOffered) -> (&'static str, &'static str) {
+    match n {
+        NotOffered::Slip39Of64 => (s.convert_no_slip39_64, s.convert_no_slip39_64_line),
+        NotOffered::NoWords => (s.convert_no_words, s.convert_no_words_line),
+        NotOffered::NoShares => (s.convert_no_shares, s.convert_no_shares_line),
+        NotOffered::NoList => (s.convert_no_list, s.convert_no_list_line),
+        NotOffered::NoShamir39 => (s.convert_no_shamir39, s.convert_no_shamir39_line),
+    }
+}
 
 impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        todo!()
+    fn words(&self, show: &Show<'_>) -> Line {
+        let s = show.strings();
+        match self {
+            Refusal::NoKey | Refusal::NoTarget => Line::Fixed(s.convert_not_chosen),
+            Refusal::NotOffered => Line::Fixed(s.flow_refused_not_offered),
+            Refusal::Waiting => Line::Fixed(s.flow_refused_running),
+            Refusal::Stick => {
+                Line::Filled(Text::fill(s.stick_keys_keys_load, &[s.medium_stick_inline]))
+            }
+        }
+    }
+}
+
+impl Worded for Said {
+    fn words(&self, show: &Show<'_>) -> Line {
+        match self {
+            Said::NoRandomness => Line::Fixed(show.strings().no_randomness),
+        }
     }
 }
 
 impl Refused for Refusal {}
 
+impl Convert {
+    /// A press as the card offers it: refused where the one gate refuses it.
+    fn offered(&self, view: &View<'_>, press: Press) -> Offered<Pressing> {
+        match StepFlow::refuses(self, &Own::from(press.clone()), view) {
+            None => Offered::Yes(FlowPress::Own(press)),
+            Some(why) => Offered::Refused(FlowPress::Own(press), faraday_present::refused(&why)),
+        }
+    }
+
+    fn button<'s>(
+        &self,
+        view: &View<'_>,
+        label: Shown<'s>,
+        style: Style,
+        press: Press,
+    ) -> ButtonModel<'s, Pressing> {
+        ButtonModel {
+            label,
+            style,
+            offered: self.offered(view, press),
+            chosen: false,
+            icon: None,
+        }
+    }
+
+    /// A count with its two steps; `plus` is not offered where the draw cannot pay for it.
+    fn stepper<'s>(
+        &self,
+        view: &View<'_>,
+        label: Shown<'s>,
+        value: usize,
+        (minus, plus): (Press, Press),
+        fits: bool,
+    ) -> Vec<Block<'s, Pressing>> {
+        let mut more = self.button(view, Shown::plain("+"), Style::Tonal, plus);
+        if !fits {
+            more.offered = Offered::No;
+        }
+        vec![
+            Block::Fact {
+                label,
+                value: Shown::made(Text::of(&value.to_string())),
+                mono: true,
+            },
+            Block::Buttons(vec![
+                self.button(view, Shown::plain("\u{2212}"), Style::Tonal, minus),
+                more,
+            ]),
+        ]
+    }
+
+    /// The Standard fact of a result: the target's, with what the settings made it.
+    fn standard(&self, s: &'static Strings, target: Target, seed_len: Option<usize>) -> Text {
+        match target {
+            Target::SeedXor => {
+                Text::fill(s.convert_xor_standard, &[&Text::num(u64::from(self.parts))])
+            }
+            Target::Codex32 if self.settings && self.k > 0 => Text::fill(
+                s.convert_codex32_set,
+                &[&Text::num(u64::from(self.k)), &Text::num(u64::from(self.n))],
+            ),
+            Target::Codex32 => Text::of(s.convert_codex32_secret),
+            Target::SlipSet => self.slip_standard(s),
+            Target::SlipOne => Text::fill(
+                s.convert_slip39_standard,
+                &[if seed_len == Some(16) { "20" } else { "33" }],
+            ),
+            _ => Text::of(target_line(s, target)),
+        }
+    }
+
+    /// The Standard fact of a SLIP-39 set of the shape in the settings.
+    fn slip_standard(&self, s: &'static Strings) -> Text {
+        if self.slip.len() > 1 {
+            let mut shapes = Text::new();
+            for (at, &(k, n)) in self.slip.iter().enumerate() {
+                if at > 0 {
+                    shapes.push_str(s.convert_slip39_shape_sep);
+                    shapes.push(' ');
+                }
+                shapes.push_str(&Text::fill(
+                    s.convert_slip39_shape,
+                    &[&Text::num(u64::from(k)), &Text::num(u64::from(n))],
+                ));
+            }
+            return Text::fill(
+                s.convert_slip39_groups_standard,
+                &[
+                    &Text::num(u64::from(self.slip_t)),
+                    &Text::num(self.slip.len() as u64),
+                    &shapes,
+                ],
+            );
+        }
+        let (k, n) = self.slip.first().copied().unwrap_or((2, 3));
+        Text::fill(
+            s.convert_slip39_set_standard,
+            &[&Text::num(u64::from(k)), &Text::num(u64::from(n))],
+        )
+    }
+
+    fn keys_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
+        let rows = view
+            .session
+            .keys()
+            .all()
+            .map(|k| OptionRow {
+                name: Shown::made(fp_text(k.fingerprint)),
+                line: Shown::made(source(s, k)),
+                on: self.key == Some(k.fingerprint),
+                press: FlowPress::Own(Press::Key(k.fingerprint)),
+                tip: None,
+            })
+            .collect();
+        vec![Block::Choose(ChoiceModel {
+            rows,
+            more: None,
+            enabled: !self.draw.live(),
+        })]
+    }
+
+    fn to_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
+        let keys = view.session.keys();
+        let Some(info) = self
+            .key
+            .and_then(|fp| keys.position_of(fp.0))
+            .and_then(|i| keys.info(i))
+        else {
+            return Vec::new();
+        };
+        let network = keys.network();
+        let rows = ROWS
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| r.applies(info))
+            .map(|(place, r)| match r.what {
+                What::Target(t) => RowModel {
+                    headline: Shown::plain(target_name(s, t, network)),
+                    supporting: Shown::plain(target_line(s, t)),
+                    trailing: None,
+                    offered: self.offered(view, Press::To(place as u8)),
+                    chosen: self.target == Some(t),
+                    whole: false,
+                    chevron: false,
+                },
+                What::Not(n) => {
+                    let (name, line) = not_offered(s, n);
+                    RowModel {
+                        headline: Shown::plain(name),
+                        supporting: Shown::plain(line),
+                        trailing: None,
+                        offered: Offered::No,
+                        chosen: false,
+                        whole: false,
+                        chevron: false,
+                    }
+                }
+            })
+            .collect();
+        vec![Block::Rows(rows)]
+    }
+
+    fn settings_card<'s>(
+        &'s self,
+        view: &View<'s>,
+        s: &'static Strings,
+    ) -> Vec<Block<'s, Pressing>> {
+        let mut blocks = Vec::new();
+        let draws = match self.target {
+            Some(Target::SeedXor) => {
+                blocks.extend(self.stepper(
+                    view,
+                    Shown::plain(s.convert_parts),
+                    usize::from(self.parts),
+                    (Press::Parts(-1), Press::Parts(1)),
+                    true,
+                ));
+                true
+            }
+            Some(Target::SlipSet) => {
+                blocks.extend(self.slip_steppers(view, s));
+                true
+            }
+            // The codex32 threshold and count are not drawn: see `Refusal::NotOffered` on K and N.
+            Some(_) | None => false,
+        };
+        if draws {
+            blocks.push(Block::Fact {
+                label: Shown::plain(s.convert_fresh),
+                value: Shown::plain(s.convert_fresh_value),
+                mono: false,
+            });
+        }
+        blocks.push(Block::Buttons(vec![self.button(
+            view,
+            Shown::plain(s.convert_make),
+            Style::Filled,
+            Press::Make,
+        )]));
+        blocks
+    }
+
+    fn slip_steppers<'s>(&self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
+        let mut blocks = Vec::new();
+        let one = self.slip.len() == 1;
+        let fits = |by: Slip| self.slip_offered(view, by);
+        blocks.extend(self.stepper(
+            view,
+            Shown::plain(s.convert_slip39_groups),
+            self.slip.len(),
+            (Press::Slip(Slip::Groups(-1)), Press::Slip(Slip::Groups(1))),
+            fits(Slip::Groups(1)),
+        ));
+        if !one {
+            blocks.extend(self.stepper(
+                view,
+                Shown::plain(s.convert_slip39_groups_needed),
+                usize::from(self.slip_t),
+                (Press::Slip(Slip::GroupK(-1)), Press::Slip(Slip::GroupK(1))),
+                fits(Slip::GroupK(1)),
+            ));
+        }
+        for (g, &(k, n)) in self.slip.iter().enumerate() {
+            let g8 = g as u8;
+            let num = Text::num(g as u64 + 1);
+            let (needed, made) = if one {
+                (
+                    Text::of(s.convert_slip39_needed),
+                    Text::of(s.convert_slip39_made),
+                )
+            } else {
+                (
+                    Text::fill(s.convert_slip39_group_needed, &[&num]),
+                    Text::fill(s.convert_slip39_group_made, &[&num]),
+                )
+            };
+            if n > 1 {
+                blocks.extend(self.stepper(
+                    view,
+                    Shown::made(needed),
+                    usize::from(k),
+                    (Press::Slip(Slip::K(g8, -1)), Press::Slip(Slip::K(g8, 1))),
+                    fits(Slip::K(g8, 1)),
+                ));
+            }
+            blocks.extend(self.stepper(
+                view,
+                Shown::made(made),
+                usize::from(n),
+                (Press::Slip(Slip::N(g8, -1)), Press::Slip(Slip::N(g8, 1))),
+                fits(Slip::N(g8, 1)),
+            ));
+        }
+        blocks
+    }
+
+    /// How the last comparison went, at the top of the card.
+    fn found_line<'s>(&self, s: &'static Strings) -> Option<Block<'s, Pressing>> {
+        let line = match self.found? {
+            true => {
+                let groups = self.groups_made();
+                match self.found_part {
+                    Some(n) if groups.len() > 1 => {
+                        let (g, m) = place_in(&groups, n - 1);
+                        Text::fill(
+                            s.convert_copy_matches_group_share,
+                            &[&Text::num(g as u64), &Text::num(m as u64)],
+                        )
+                    }
+                    Some(n) => Text::fill(s.convert_copy_matches_part, &[&Text::num(n as u64)]),
+                    None => Text::of(s.convert_copy_matches),
+                }
+            }
+            false => Text::of(s.convert_copy_differs),
+        };
+        let text = Shown::made(line);
+        Some(if self.found == Some(true) {
+            Block::Good(CautionModel {
+                text,
+                size: CautionSize::Body,
+            })
+        } else {
+            Block::Lost(CautionModel {
+                text,
+                size: CautionSize::Body,
+            })
+        })
+    }
+
+    /// Check my copy while it is open: the copy typed back as dots with its count.
+    fn check_blocks<'s>(&self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
+        let Some(typed) = self.typed() else {
+            return Vec::new();
+        };
+        let n = typed.chars().count();
+        vec![
+            Block::Field(FieldModel {
+                label: Some(Shown::made(Text::fill(
+                    s.convert_your_copy,
+                    &[&Text::num(n as u64)],
+                ))),
+                text: Shown::made(Text::of(&"\u{2022}".repeat(n))),
+                focused: true,
+                error: None,
+                offered: Offered::No,
+                edit: None,
+            }),
+            Block::Buttons(vec![
+                self.button(
+                    view,
+                    Shown::plain(s.convert_compare),
+                    Style::Tonal,
+                    Press::Compare,
+                ),
+                self.button(
+                    view,
+                    Shown::plain(s.convert_clear),
+                    Style::Text,
+                    Press::CheckClear,
+                ),
+            ]),
+        ]
+    }
+
+    fn result_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
+        let mut blocks = Vec::new();
+        match self.failed {
+            Some(crate::Failed::NotSameWallet) => {
+                blocks.push(Block::Heading(Shown::plain(s.convert_not_same_wallet)))
+            }
+            Some(crate::Failed::NotGiven) => {
+                blocks.push(Block::Heading(Shown::plain(s.convert_not_given)))
+            }
+            None => blocks.extend(self.value_blocks(view, s)),
+        }
+        blocks.push(Block::Buttons(vec![
+            self.button(
+                view,
+                Shown::plain(s.convert_another),
+                Style::Tonal,
+                Press::Another,
+            ),
+            self.button(
+                view,
+                Shown::plain(s.convert_done),
+                Style::Tonal,
+                Press::Done,
+            ),
+        ]));
+        blocks
+    }
+
+    fn value_blocks<'s>(
+        &'s self,
+        view: &View<'s>,
+        s: &'static Strings,
+    ) -> Vec<Block<'s, Pressing>> {
+        let Some(target) = self.target else {
+            return Vec::new();
+        };
+        let keys = view.session.keys();
+        let Some(info) = self
+            .key
+            .and_then(|fp| keys.position_of(fp.0))
+            .and_then(|i| keys.info(i))
+        else {
+            return Vec::new();
+        };
+        let mut blocks = Vec::new();
+        blocks.extend(self.found_line(s));
+        let open = self.shown().is_some() || self.code().is_some();
+        match (self.code(), self.shown()) {
+            (Some((code, _)), _) => blocks.push(Block::Code(QrModel {
+                code,
+                caption: Shown::plain(secret_name(s, target)),
+            })),
+            (None, Some(text)) => blocks.push(Block::Fact {
+                label: Shown::plain(secret_name(s, target)),
+                value: Shown::secret(text),
+                mono: true,
+            }),
+            (None, None) => blocks.push(Block::Fact {
+                label: Shown::plain(secret_name(s, target)),
+                value: Shown::plain("\u{2022}\u{2022}\u{2022}\u{2022}"),
+                mono: true,
+            }),
+        }
+        blocks.push(Block::Buttons(vec![self.button(
+            view,
+            Shown::plain(if open { s.tip_hide } else { s.tip_show }),
+            Style::Tonal,
+            Press::Show,
+        )]));
+        if let Some((at, n)) = self.part_of() {
+            let mut parts = Vec::new();
+            if at > 0 {
+                parts.push(self.button(
+                    view,
+                    Shown::plain(s.convert_previous_share),
+                    Style::Tonal,
+                    Press::Part(-1),
+                ));
+            }
+            if at + 1 < n {
+                parts.push(self.button(
+                    view,
+                    Shown::plain(s.convert_next_share),
+                    Style::Tonal,
+                    Press::Part(1),
+                ));
+            }
+            blocks.push(Block::Buttons(parts));
+        }
+        let fact = |label: &'static str, value: Text| Block::Fact {
+            label: Shown::plain(label),
+            value: Shown::made(value),
+            mono: false,
+        };
+        blocks.push(fact(
+            s.convert_standard,
+            self.standard(s, target, info.seed_len),
+        ));
+        blocks.push(fact(
+            s.convert_restores_in,
+            Text::of(restores_in(s, target)),
+        ));
+        blocks.push(fact(
+            s.convert_fingerprint,
+            Text::fill(s.convert_same_as_source, &[&fp_text(info.fingerprint)]),
+        ));
+        if target.lacks_list() && info.language != Language::English {
+            blocks.push(fact(s.convert_word_list, Text::of(info.language.name())));
+        }
+        let paths = if self.paths.is_empty() {
+            Text::of(s.convert_no_wallet)
+        } else {
+            let mut joined = Text::new();
+            for (at, (name, path)) in self.paths.iter().enumerate() {
+                if at > 0 {
+                    joined.push_str("; ");
+                }
+                joined.push_str(&Text::fill(s.convert_wallet_path, &[name, path]));
+            }
+            joined
+        };
+        blocks.push(fact(s.convert_paths, paths));
+        if info.has_passphrase {
+            blocks.push(fact(
+                s.convert_passphrase,
+                Text::of(if target.keeps_passphrase_apart() {
+                    s.convert_keeps_passphrase
+                } else {
+                    s.convert_holds_passphrase
+                }),
+            ));
+        }
+        blocks.extend(self.check_blocks(view, s));
+        if self.checkable {
+            blocks.push(Block::Buttons(vec![self.button(
+                view,
+                Shown::plain(s.convert_check),
+                Style::Tonal,
+                Press::Check,
+            )]));
+        }
+        blocks
+    }
+}
+
 impl ShowFlow for Convert {
     type Press = Press;
 
-    fn title(&self, _s: Step, _show: &Show<'_>) -> Line {
-        todo!()
+    fn title(&self, step: Step, show: &Show<'_>) -> Line {
+        let s = show.strings();
+        Line::Fixed(match step {
+            Step::From => s.convert_from_title,
+            Step::To => s.convert_to_title,
+            Step::Settings => s.convert_settings_title,
+            Step::Result => s.convert_result_title,
+        })
     }
 
-    fn choice(&self, _a: &Answer, _show: &Show<'_>) -> ChoiceLine {
-        todo!()
+    fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
+        let s = show.strings();
+        ChoiceLine(match a {
+            Answer::Key(fp) => Line::Filled(fp_text(*fp)),
+            Answer::Target(t) => {
+                let network = if self.test_net {
+                    Network::Testnet
+                } else {
+                    Network::Mainnet
+                };
+                Line::Fixed(target_name(s, *t, network))
+            }
+            Answer::Settings => match self.target {
+                Some(t) => Line::Filled(self.standard(s, t, None)),
+                None => Line::Fixed(s.convert_settings_title),
+            },
+            Answer::Made => Line::Fixed(s.convert_result_title),
+        })
     }
 
-    fn card<'s>(
-        &'s self,
-        _view: &View<'s>,
-        _show: &Show<'s>,
-    ) -> Content<'s, FlowPress<Step, Press>> {
-        todo!()
+    fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, FlowPress<Step, Press>> {
+        let s = show.strings();
+        Content(match self.at {
+            Step::From => self.keys_card(view, s),
+            Step::To => self.to_card(view, s),
+            Step::Settings => self.settings_card(view, s),
+            Step::Result => self.result_card(view, s),
+        })
     }
 }

@@ -116,6 +116,21 @@ impl Feature for Keys {
                         .lift(Msg::CodexShares, codex_shares_out)
                 })
             }
+            Msg::OpenConvert(key) => when(built::CONVERT, || {
+                // What an earlier visit held is dropped, then the key is chosen as a press on
+                // its row would choose it.
+                let left = <Convert as Feature>::notice(&mut state.convert, &Notice::Left, cx)
+                    .lift(Msg::Convert, convert_out);
+                let chose = route::<Convert>(
+                    &mut state.convert,
+                    FlowMsg::Own(faraday_convert::Own::Press(faraday_convert::Press::Key(
+                        key,
+                    ))),
+                    cx,
+                )
+                .lift(Msg::Convert, convert_out);
+                left.and(chose).out(Out::Open(Page::Convert))
+            }),
             Msg::OpenAddKey(code) => when(built::ADD_KEY, || {
                 // A worksheet that handed over its flow is closed: what it held is dropped.
                 if built::CODEX_SHARES {
@@ -244,6 +259,7 @@ impl Feature for Keys {
             | Msg::Cleared(_)
             | Msg::Scanned(_)
             | Msg::OpenAddKey(_)
+            | Msg::OpenConvert(_)
             | Msg::OpenCodex32
             | Msg::Dropped
             | Msg::Left => None,
@@ -263,12 +279,17 @@ fn cleared(state: &mut State, who: Asker, gate: Gate, cx: &Ctx<'_>) -> Effects<M
             )
             .lift(Msg::KeyGen, keygen_out)
         }),
-        Asker::AddKey
-        | Asker::Krux
-        | Asker::Bip85
-        | Asker::Convert
-        | Asker::Vanity
-        | Asker::SecureBoot => Effects::none(),
+        Asker::Convert => when(built::CONVERT, || {
+            route::<Convert>(
+                &mut state.convert,
+                FlowMsg::Own(faraday_convert::Own::Cleared(gate)),
+                cx,
+            )
+            .lift(Msg::Convert, convert_out)
+        }),
+        Asker::AddKey | Asker::Krux | Asker::Bip85 | Asker::Vanity | Asker::SecureBoot => {
+            Effects::none()
+        }
     }
 }
 

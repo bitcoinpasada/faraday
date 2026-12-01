@@ -1,17 +1,144 @@
-use faraday_kernel::{AtLock, Flow};
+use faraday_bip::keys::Fingerprint;
+use faraday_kernel::{AtLock, Flow, Public, Waiting};
+use faraday_text::Text;
 
-/// The flow's own state.
+use crate::target::Target;
+use crate::update::Step;
+use crate::value::{Eye, Typed, Value};
+
+/// Why a press gave no value: the line in its place.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Failed {
+    /// It did not read back as the same wallet.
+    NotSameWallet,
+    /// Any other reason.
+    NotGiven,
+}
+
+/// The flow's own state: public facts, and the value with what shows and checks it.
 #[derive(AtLock)]
 pub struct Convert {
     #[lock(public)]
-    skeleton: (),
+    pub(crate) at: Step,
+    /// Which cards are done, by `Step::index`.
+    #[lock(public)]
+    pub(crate) done: [bool; 4],
+    /// The key chosen.
+    #[lock(public)]
+    pub(crate) key: Option<Fingerprint>,
+    #[lock(public)]
+    pub(crate) other_forms: bool,
+    /// The target pressed.
+    #[lock(public)]
+    pub(crate) target: Option<Target>,
+    /// The target pressed has a Settings card in this session.
+    #[lock(public)]
+    pub(crate) settings: bool,
+    /// The session's network was a test one when the target was pressed.
+    #[lock(public)]
+    pub(crate) test_net: bool,
+    /// The share of a result of several that shows, from 0.
+    #[lock(public)]
+    pub(crate) part: usize,
+    #[lock(public)]
+    pub(crate) checkable: bool,
+    #[lock(public)]
+    pub(crate) failed: Option<Failed>,
+    /// A press on Show waits on the device check.
+    #[lock(public)]
+    pub(crate) revealing: bool,
+    /// The Paths fact: each path the loaded wallets use from the key, worked out on the press.
+    #[lock(public)]
+    pub(crate) paths: Vec<(Text, Text)>,
+    #[lock(public)]
+    pub(crate) parts: u8,
+    #[lock(public)]
+    pub(crate) slip_t: u8,
+    #[lock(public)]
+    pub(crate) slip: Vec<(u8, u8)>,
+    #[lock(public)]
+    pub(crate) k: u8,
+    #[lock(public)]
+    pub(crate) n: u8,
+    /// What the last comparison found, until the next key or press.
+    #[lock(public)]
+    pub(crate) found: Option<bool>,
+    #[lock(public)]
+    pub(crate) found_part: Option<usize>,
+    /// The value made.
+    #[lock(typed)]
+    pub(crate) held: Option<Value>,
+    #[lock(shown)]
+    pub(crate) eye: Eye,
+    /// Check my copy, while open.
+    #[lock(typed)]
+    pub(crate) check: Option<Typed>,
+    /// The session's answer to the randomness asked.
+    #[lock(session)]
+    pub(crate) draw: Waiting,
 }
 
 /// The state of the flow: the kernel's part and the flow's own.
 pub type State = Flow<Convert>;
 
 impl Convert {
-    pub(crate) fn new() -> Convert {
-        Convert { skeleton: () }
+    /// A flow on From, or on To with `key` chosen.
+    pub(crate) fn new(key: Option<Fingerprint>) -> Convert {
+        Convert {
+            at: if key.is_some() { Step::To } else { Step::From },
+            done: [key.is_some(), false, false, false],
+            key,
+            other_forms: false,
+            target: None,
+            settings: false,
+            test_net: false,
+            part: 0,
+            checkable: false,
+            failed: None,
+            revealing: false,
+            paths: Vec::new(),
+            parts: 2,
+            slip_t: 1,
+            slip: vec![(2, 3)],
+            k: 0,
+            n: 1,
+            found: None,
+            found_part: None,
+            held: None,
+            eye: Eye::Shut,
+            check: None,
+            draw: Waiting::default(),
+        }
+    }
+
+    /// The flow opened on `key`, as Explore opens it.
+    pub fn on(key: Fingerprint) -> Convert {
+        Convert::new(Some(key))
+    }
+
+    /// The text the open eye shows: none with the eye shut, or for a code.
+    pub fn shown(&self) -> Option<&str> {
+        match &self.eye {
+            Eye::Open(t) if !t.is_empty() => Some(t.as_str()),
+            Eye::Open(_) | Eye::Shut => None,
+        }
+    }
+
+    /// The code and its word count, while the eye is open on one.
+    pub fn code(&self) -> Option<(&faraday_codec::qr::QrMatrix, usize)> {
+        match (&self.eye, &self.held) {
+            (Eye::Open(_), Some(Value::Code(m, words))) => Some((m, *words)),
+            _ => None,
+        }
+    }
+
+    /// What Check my copy has typed, while it is open.
+    pub fn typed(&self) -> Option<&str> {
+        self.check.as_ref().map(|c| c.text.as_str())
+    }
+
+    /// Whether a value is held, masked or not.
+    pub fn holds_value(&self) -> bool {
+        self.held.is_some()
     }
 }

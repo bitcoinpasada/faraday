@@ -508,3 +508,75 @@ fn the_newest_ask_wins_and_a_cancel_ends_it() {
     let _ = settle(&mut state, Msg::Cleared(third), &cx);
     assert!(state.keygen.inner().making().shown());
 }
+
+const CONVERT_WORDS: &str =
+    "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+
+/// Convert a seed on the one key held, made to Words and its Show asked.
+fn convert_made(view: &TestView, state: &mut State) -> Gate {
+    let cx = view.ctx();
+    let fp = cx
+        .view
+        .session
+        .keys()
+        .all()
+        .next()
+        .map(|k| k.fingerprint)
+        .expect("a key");
+    let own = |p| Msg::Convert(FlowMsg::Own(faraday_convert::Own::Press(p)));
+    let _ = settle(state, own(faraday_convert::Press::Key(fp)), &cx);
+    let words = faraday_convert::ROWS
+        .iter()
+        .position(|r| r.target() == Some(faraday_convert::Target::Words))
+        .expect("a row") as u8;
+    let _ = settle(state, own(faraday_convert::Press::To(words)), &cx);
+    match settle(state, own(faraday_convert::Press::Show), &cx).as_slice() {
+        [Out::Reveal(gate)] => *gate,
+        _ => panic!("one reveal asked"),
+    }
+}
+
+/// Invariant: A message to Convert a seed reaches it through the keys area, its Show is asked of the device check and shows the value only for the answer given to it, and a lock leaves it nothing of the value.
+/// Regression: The keys area leaves Convert's line at `false`, so presses on its cards do nothing; or the device check's answer is not given to Convert, so the value never shows; or a lock leaves the value held.
+/// Owner: app
+#[test]
+fn a_message_reaches_convert_and_a_lock_wipes_it() {
+    let view = TestView::device().with_key(faraday_testkit::TestSeed {
+        name: "Test key",
+        words: CONVERT_WORDS,
+    });
+    let cx = view.ctx();
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    let gate = convert_made(&view, &mut state);
+    assert!(state.convert.inner().holds_value());
+    assert!(state.convert.inner().shown().is_none());
+    let _ = settle(&mut state, Msg::Cleared(gate), &cx);
+    assert_eq!(state.convert.inner().shown(), Some(CONVERT_WORDS));
+    AtLock::at_lock(&mut state);
+    assert!(!state.convert.inner().holds_value());
+    assert!(state.convert.inner().shown().is_none());
+}
+
+/// Invariant: Opening Convert a seed on a key from another page chooses the key, so the flow stands on To, and opens its page.
+/// Regression: The key Explore opened Convert on is not chosen, so the page opens on From with nothing answered.
+/// Owner: app
+#[test]
+fn opening_convert_on_a_key_stands_on_to_with_the_key_chosen() {
+    let view = TestView::device().with_key(faraday_testkit::TestSeed {
+        name: "Test key",
+        words: CONVERT_WORDS,
+    });
+    let cx = view.ctx();
+    let fp = cx
+        .view
+        .session
+        .keys()
+        .all()
+        .next()
+        .map(|k| k.fingerprint)
+        .expect("a key");
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    let outs = settle(&mut state, Msg::OpenConvert(fp), &cx);
+    assert!(matches!(outs.as_slice(), [Out::Open(Page::Convert)]));
+    assert!(faraday_kernel::StepFlow::at(state.convert.inner()) == faraday_convert::Step::To);
+}

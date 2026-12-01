@@ -1,14 +1,32 @@
-use faraday_kernel::{Ending, FlowMsg, Gate, Message, ScanFor};
+use faraday_bip::keys::Fingerprint;
+use faraday_kernel::session::NoRandomness;
+use faraday_kernel::{Ending, FlowMsg, Gate, Message, ScanFor, Ticket};
+use faraday_port::bytes::Bytes;
+use faraday_port::event::Key;
 use faraday_present::Pressed;
 
 use crate::Step;
+use crate::target::Slip;
 
 /// What a flow's `update` takes: the runner's messages and the flow's own.
 pub type Msg = FlowMsg<Step, Own>;
 
 /// The flow's own messages (presses on a step's card, answers).
 #[derive(Message)]
-pub enum Own {}
+pub enum Own {
+    Press(Press),
+    /// A key typed into Check my copy. Withheld: it is typed text.
+    #[withheld]
+    Typed(Key),
+    /// The session's answer to the randomness asked: its ticket, the bytes or why none.
+    #[withheld]
+    Drew {
+        ticket: Ticket,
+        answer: Result<Bytes, NoRandomness>,
+    },
+    /// The device check's answer to a press that would show the value.
+    Cleared(Gate),
+}
 
 /// What the flow tells its parent.
 #[derive(Message)]
@@ -22,17 +40,45 @@ pub enum Out {
 }
 
 impl core::convert::From<Ending> for Out {
-    fn from(_ending: Ending) -> Out {
-        todo!()
+    fn from(ending: Ending) -> Out {
+        Out::Leave(ending)
     }
 }
 
 /// What a press on one of the flow's own controls sends.
 #[derive(Clone, PartialEq, Pressed)]
-pub enum Press {}
+pub enum Press {
+    /// Choose a loaded key.
+    Key(Fingerprint),
+    /// Open or close From's Other forms.
+    OtherForms,
+    /// A row of `ROWS`, by its place.
+    To(u8),
+    /// More (1) or fewer (-1) Seed XOR parts.
+    Parts(i8),
+    /// The codex32 threshold, a step up or down.
+    K(i8),
+    /// The codex32 count.
+    N(i8),
+    /// A change to the SLIP-39 shape.
+    Slip(Slip),
+    /// Make the result from the settings.
+    Make,
+    /// The next or previous share of a result of several.
+    Part(i8),
+    /// Show or hide the value.
+    Show,
+    /// Open or close Check my copy.
+    Check,
+    Compare,
+    CheckClear,
+    /// Start again on the same key.
+    Another,
+    Done,
+}
 
 impl core::convert::From<Press> for Own {
-    fn from(_press: Press) -> Own {
-        todo!()
+    fn from(press: Press) -> Own {
+        Own::Press(press)
     }
 }

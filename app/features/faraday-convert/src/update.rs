@@ -1,20 +1,474 @@
+use faraday_bip::keys::Fingerprint;
+use faraday_kernel::session::{self, Draw, NoRandomness};
+use faraday_kernel::shared::Changed;
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Public, StepFlow, Steps, View, Width,
+    Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, Gate, Notice, Public, StepFlow,
+    Steps, Ticket, View, Width,
 };
+use faraday_port::bytes::Bytes;
+use faraday_port::event::Key;
+use faraday_text::{Text, text};
 
-use crate::{Convert, Out, Own};
+use crate::make::{self, Shape};
+use crate::state::Failed;
+use crate::target::{ROWS, Slip, TAKE_MAX, Target, slip_after, slip_fits, slip_need};
+use crate::value::{Eye, Typed, WORDS, copy_is};
+use crate::{Convert, Out, Own, Press};
 
-/// The flow's steps, in order.
+/// The flow's steps, in order: Settings only where the target pressed has any.
 #[derive(Public, Copy, PartialEq, Eq)]
-pub enum Step {}
+pub enum Step {
+    From,
+    To,
+    Settings,
+    Result,
+}
+
+impl Step {
+    pub(crate) fn index(self) -> usize {
+        match self {
+            Step::From => 0,
+            Step::To => 1,
+            Step::Settings => 2,
+            Step::Result => 3,
+        }
+    }
+}
 
 /// Why a step or a message is refused.
-#[derive(Public)]
-pub enum Refusal {}
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    /// The key is not loaded, or none is chosen.
+    NoKey,
+    /// No target is pressed.
+    NoTarget,
+    /// The row or control does not apply to the key or the card.
+    NotOffered,
+    /// A draw of randomness is awaited.
+    Waiting,
+    /// A stick is attached: no copy is typed or used.
+    Stick,
+}
 
 /// The value an answered step shows in Your choices.
 #[derive(Public)]
-pub struct Answer;
+pub enum Answer {
+    Key(Fingerprint),
+    Target(Target),
+    Settings,
+    Made,
+}
+
+/// What the flow tells with a note: nothing else changes.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Said {
+    NoRandomness,
+}
+
+/// The gate Show is asked under: the device check answers it before the value shows.
+pub(crate) fn reveal() -> Gate {
+    Gate::app(1)
+}
+
+fn stick_in_the_way(view: &View<'_>) -> bool {
+    view.facts.sticks.attached || !view.facts.sticks.listed.is_empty()
+}
+
+fn makes_secrets(view: &View<'_>) -> bool {
+    !view.mode.practice
+}
+
+/// The row at `place`, if it applies to the key chosen and is a target.
+fn row_for(c: &Convert, view: &View<'_>, place: u8) -> Option<Target> {
+    let target = ROWS.get(usize::from(place))?.target()?;
+    key_for(c, view, target).map(|_| target)
+}
+
+/// The place of the key chosen, if `target` is a row that applies to it.
+fn key_for(c: &Convert, view: &View<'_>, target: Target) -> Option<usize> {
+    let keys = view.session.keys();
+    let i = keys.position_of(c.key?.0)?;
+    let info = keys.info(i)?;
+    ROWS.iter()
+        .any(|r| r.target() == Some(target) && r.applies(info))
+        .then_some(i)
+}
+
+impl Convert {
+    fn order(&self) -> Vec<Step> {
+        let mut order = vec![Step::From, Step::To];
+        if self.settings && self.target.is_some() {
+            order.push(Step::Settings);
+        }
+        order.push(Step::Result);
+        order
+    }
+
+    /// Drops the value and what is typed to check it.
+    fn drop_value(&mut self) {
+        self.held = None;
+        self.revealing = false;
+        self.eye = Eye::Shut;
+        self.check = None;
+        self.found = None;
+        self.found_part = None;
+    }
+
+    /// Drops the result, as leaving its card does; with `keep_target` the target stays, for
+    /// its Settings card. Any draw awaited is forgotten.
+    fn drop_result(&mut self, keep_target: bool) {
+        self.drop_value();
+        self.draw.forget();
+        self.part = 0;
+        self.checkable = false;
+        self.failed = None;
+        self.paths.clear();
+        self.done[Step::Settings.index()] = false;
+        self.done[Step::Result.index()] = false;
+        if !keep_target {
+            self.target = None;
+            self.settings = false;
+            self.done[Step::To.index()] = false;
+        }
+    }
+
+    /// Chooses `key`, and To opens. Another key starts a SLIP-39 shape afresh.
+    fn choose(&mut self, key: Fingerprint) {
+        self.drop_result(false);
+        if self.key != Some(key) {
+            self.slip_t = 1;
+            self.slip = vec![(2, 3)];
+        }
+        self.key = Some(key);
+        self.done[Step::From.index()] = true;
+        self.at = Step::To;
+    }
+
+    pub(crate) fn groups_made(&self) -> Vec<u8> {
+        if self.target == Some(Target::SlipSet) {
+            self.slip.iter().map(|g| g.1).collect()
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// Works out what the open eye shows.
+    fn refresh_eye(&mut self) {
+        if matches!(self.eye, Eye::Open(_)) {
+            let shown = self.held.as_ref().map(|v| {
+                v.display(&self.groups_made(), self.part, &WORDS)
+                    .unwrap_or_default()
+            });
+            self.eye = shown.map_or(Eye::Shut, Eye::Open);
+        }
+    }
+
+    /// The share that shows and the count, for a result of several.
+    pub fn part_of(&self) -> Option<(usize, usize)> {
+        let n = self.held.as_ref().map_or(0, crate::value::Value::count);
+        (n > 1).then(|| (self.part.min(n - 1), n))
+    }
+
+    fn seed_len(&self, view: &View<'_>) -> usize {
+        let keys = view.session.keys();
+        self.key
+            .and_then(|k| keys.position_of(k.0))
+            .and_then(|i| keys.info(i))
+            .and_then(|k| k.seed_len)
+            .unwrap_or(32)
+    }
+
+    fn open_settings(&mut self, target: Target) {
+        self.drop_result(false);
+        self.target = Some(target);
+        self.settings = true;
+        self.done[Step::To.index()] = true;
+        self.at = Step::Settings;
+    }
+
+    /// A key typed into Check my copy; whether it was taken.
+    fn check_key(&mut self, key: Key) -> bool {
+        let Some(check) = self.check.as_mut() else {
+            return false;
+        };
+        match key {
+            // Every value with a check is printable ASCII: anything else cannot be part of a
+            // right copy, and is not typed.
+            Key::Char(ch) if !(' '..='~').contains(&ch) => return true,
+            Key::Char(ch) => check.text.push(ch),
+            Key::Backspace | Key::Delete => {
+                check.text.pop();
+            }
+            Key::Enter => self.compare(),
+            Key::Escape => self.toggle_check(),
+            _ => return false,
+        }
+        if !matches!(key, Key::Enter | Key::Escape) {
+            self.found = None;
+            self.found_part = None;
+        }
+        true
+    }
+
+    fn toggle_check(&mut self) {
+        self.found = None;
+        self.found_part = None;
+        self.check = match (&self.check, &self.held) {
+            (None, Some(_)) if self.checkable => Some(Typed::default()),
+            _ => None,
+        };
+    }
+
+    /// Compares what is typed with the value. A match closes the check; a difference wipes
+    /// what was typed. Nothing typed compares nothing.
+    fn compare(&mut self) {
+        use crate::value::Value;
+        let target = self.target;
+        let (Some(check), Some(value)) = (self.check.as_mut(), self.held.as_ref()) else {
+            return;
+        };
+        if check.text.is_empty() {
+            return;
+        }
+        let (same, part) = match value {
+            Value::Text(t) => (copy_is(target, check.text.as_str(), t), None),
+            Value::Set(parts) => {
+                let hit = parts
+                    .iter()
+                    .position(|p| copy_is(target, check.text.as_str(), p));
+                (
+                    hit.is_some(),
+                    hit.filter(|_| parts.len() > 1).map(|i| i + 1),
+                )
+            }
+            Value::Code(..) => return,
+        };
+        check.text.clear();
+        self.found = Some(same);
+        self.found_part = part;
+        if same {
+            self.check = None;
+        }
+    }
+
+    fn make(&mut self, target: Target, cx: &Ctx<'_>) -> FlowFx<Convert> {
+        let Some(_) = key_for(self, &cx.view, target) else {
+            return FlowFx::<Convert>::none();
+        };
+        if target.draws_randomness() && !makes_secrets(&cx.view) {
+            return FlowFx::<Convert>::none();
+        }
+        let settings = target.has_settings() && makes_secrets(&cx.view);
+        let (keys, i) = (
+            cx.view.session.keys(),
+            key_for(self, &cx.view, target).unwrap_or(0),
+        );
+        let n = make::need(keys, i, target, &self.shape(settings));
+        if n == 0 {
+            self.finish(target, settings, &[], cx);
+            return FlowFx::<Convert>::none();
+        }
+        let ticket = self.draw.begin();
+        FlowFx::<Convert>::none().change(
+            Draw {
+                what: "convert split",
+                n,
+            },
+            ticket,
+            |ticket, answer| faraday_kernel::FlowMsg::Own(Own::Drew { ticket, answer }),
+        )
+    }
+
+    fn shape(&self, settings: bool) -> Shape<'_> {
+        let (parts, k, n) = if settings {
+            (self.parts, self.k, self.n)
+        } else {
+            (2, 0, 1)
+        };
+        Shape {
+            parts,
+            k,
+            n,
+            slip_t: self.slip_t,
+            slip: &self.slip,
+        }
+    }
+
+    /// The press's result: the value, or the line in its place. Result opens.
+    fn finish(&mut self, target: Target, settings: bool, random: &[u8], cx: &Ctx<'_>) {
+        let Some(i) = key_for(self, &cx.view, target) else {
+            return;
+        };
+        let keys = cx.view.session.keys();
+        let Some(info) = keys.info(i) else {
+            return;
+        };
+        let given = make::convert(keys, cx.compute, i, target, &self.shape(settings), random);
+        let (checkable, paths) = (
+            target.checks(info.language),
+            paths_of(&cx.view, info.fingerprint),
+        );
+        self.drop_result(false);
+        let (held, failed) = match given {
+            Ok(value) => (Some(value), None),
+            Err(faraday_keys::Convert::NotSameWallet) => (None, Some(Failed::NotSameWallet)),
+            Err(_) => (None, Some(Failed::NotGiven)),
+        };
+        self.checkable = checkable && failed.is_none();
+        self.held = held;
+        self.failed = failed;
+        self.target = Some(target);
+        self.settings = settings;
+        self.paths = paths;
+        for step in [Step::To, Step::Settings, Step::Result] {
+            self.done[step.index()] = true;
+        }
+        self.at = Step::Result;
+    }
+
+    fn drew(
+        &mut self,
+        ticket: Ticket,
+        answer: Result<Bytes, NoRandomness>,
+        cx: &Ctx<'_>,
+    ) -> FlowFx<Convert> {
+        if !self.draw.take(ticket) {
+            return FlowFx::<Convert>::none();
+        }
+        let Ok(bytes) = answer else {
+            return FlowFx::<Convert>::none().note(Said::NoRandomness);
+        };
+        if let Some(target) = self.target {
+            // The key is found again by its fingerprint: the places may have moved.
+            self.finish(target, self.settings, bytes.expose(), cx);
+        }
+        FlowFx::<Convert>::none()
+    }
+
+    fn press(&mut self, p: Press, cx: &Ctx<'_>) -> FlowFx<Convert> {
+        let none = FlowFx::<Convert>::none;
+        match p {
+            Press::Key(fp) => {
+                if cx.view.session.keys().position_of(fp.0).is_some() {
+                    self.choose(fp);
+                }
+            }
+            Press::OtherForms => self.other_forms = !self.other_forms,
+            Press::To(place) => {
+                let Some(target) = row_for(self, &cx.view, place) else {
+                    return none();
+                };
+                self.test_net =
+                    cx.view.session.keys().network() != faraday_bip::keys::Network::Mainnet;
+                if target.draws_randomness() && !makes_secrets(&cx.view) {
+                    return none();
+                }
+                if target.has_settings() && makes_secrets(&cx.view) {
+                    self.open_settings(target);
+                } else {
+                    return self.make(target, cx);
+                }
+            }
+            Press::Parts(by) => self.parts = self.parts.saturating_add_signed(by).clamp(2, 4),
+            Press::K(by) => {
+                self.k = match (self.k, by.signum()) {
+                    (0, 1) => 2,
+                    (0, _) | (2, -1) => 0,
+                    (k, d) => k.saturating_add_signed(d).clamp(2, 9),
+                };
+                self.n = if self.k == 0 {
+                    1
+                } else {
+                    self.n.clamp(self.k, 31).max(self.k)
+                };
+            }
+            Press::N(by) => {
+                if self.k > 0 {
+                    self.n = self.n.saturating_add_signed(by).clamp(self.k, 31);
+                }
+            }
+            Press::Slip(by) => {
+                let len = self.seed_len(&cx.view);
+                let (t, slip) = slip_after(self.slip_t, &self.slip, by);
+                if slip_need(len, t, &slip) <= TAKE_MAX {
+                    (self.slip_t, self.slip) = (t, slip);
+                }
+            }
+            Press::Make => {
+                if let Some(target) = self.target.filter(|_| self.settings) {
+                    return self.make(target, cx);
+                }
+            }
+            Press::Part(d) => {
+                if let Some((at, n)) = self.part_of() {
+                    self.part = if d < 0 {
+                        at.saturating_sub(1)
+                    } else {
+                        (at + 1).min(n - 1)
+                    };
+                    self.refresh_eye();
+                }
+            }
+            Press::Show => {
+                if self.held.is_some() {
+                    if matches!(self.eye, Eye::Open(_)) {
+                        self.eye = Eye::Shut;
+                    } else {
+                        // The value shows only once the device check has cleared the press.
+                        self.revealing = true;
+                        return none().out(Out::Reveal(reveal()));
+                    }
+                }
+            }
+            Press::Check => self.toggle_check(),
+            Press::Compare => self.compare(),
+            Press::CheckClear => {
+                self.found = None;
+                self.found_part = None;
+                if let Some(c) = self.check.as_mut() {
+                    c.text.clear();
+                }
+            }
+            Press::Another => {
+                // Only a key still loaded is carried in.
+                let key = self
+                    .key
+                    .filter(|fp| cx.view.session.keys().position_of(fp.0).is_some());
+                self.reset(key);
+            }
+            Press::Done => {
+                self.reset(None);
+                return none().out(Out::Leave(Ending::Finished));
+            }
+        }
+        none()
+    }
+
+    /// Everything forgotten, the flow on `key`; the ticket count goes on.
+    fn reset(&mut self, key: Option<Fingerprint>) {
+        let mut draw = core::mem::take(&mut self.draw);
+        draw.forget();
+        *self = Convert::new(key);
+        self.draw = draw;
+    }
+}
+
+/// The Paths fact: each wallet's name and path the loaded wallets use from `fp`; present words it.
+fn paths_of(view: &View<'_>, fp: Fingerprint) -> Vec<(Text, Text)> {
+    let mut out = Vec::new();
+    for w in view.session.wallets() {
+        for k in w.policy.keys() {
+            let Some(path) = k.path().filter(|_| k.fingerprint() == Some(fp)) else {
+                continue;
+            };
+            let line = (w.name.clone(), text!("m/{path}"));
+            if !out.contains(&line) {
+                out.push(line);
+            }
+        }
+    }
+    out
+}
 
 impl StepFlow for Convert {
     type Step = Step;
@@ -24,66 +478,249 @@ impl StepFlow for Convert {
     type Answer = Answer;
 
     fn steps(&self) -> Steps<Step> {
-        todo!()
+        Steps {
+            list: self.order(),
+            known: true,
+        }
     }
 
     fn at(&self) -> Step {
-        todo!()
+        self.at
     }
 
-    fn answer(&self, _s: Step) -> Option<Answer> {
-        todo!()
+    fn answer(&self, s: Step) -> Option<Answer> {
+        if !self.done[s.index()] {
+            return None;
+        }
+        match s {
+            Step::From => self.key.map(Answer::Key),
+            Step::To => self.target.map(Answer::Target),
+            Step::Settings => Some(Answer::Settings),
+            Step::Result => Some(Answer::Made),
+        }
     }
 
     fn back_stop(&self) -> Option<Step> {
-        todo!()
+        None
     }
 
     fn running(&self) -> bool {
-        todo!()
+        false
     }
 
     fn begun(&self) -> bool {
-        todo!()
+        self.key.is_some() || self.target.is_some()
     }
 
     fn cancel(&self) -> CancelOffer {
-        todo!()
+        CancelOffer::Now
     }
 
     fn width(&self, _s: Step) -> Width {
-        todo!()
+        Width::Column
     }
 
-    fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (Convert, FlowFx<Convert>) {
-        (Convert::new(), FlowFx::<Convert>::none())
+    /// Opens on the key when exactly one is loaded.
+    fn start(_carried: &mut Carried, cx: &Ctx<'_>) -> (Convert, FlowFx<Convert>) {
+        let mut all = cx.view.session.keys().all();
+        let key = match (all.next(), all.next()) {
+            (Some(only), None) => Some(only.fingerprint),
+            _ => None,
+        };
+        (Convert::new(key), FlowFx::<Convert>::none())
     }
 
-    fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<Convert>, Refusal> {
-        todo!()
+    fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<Convert>, Refusal> {
+        match self.at {
+            Step::From => {
+                if self.done[Step::From.index()] {
+                    self.at = Step::To;
+                    Ok(FlowFx::<Convert>::none())
+                } else {
+                    Err(Refusal::NoKey)
+                }
+            }
+            Step::To => match self.target {
+                Some(t) if self.settings => {
+                    self.open_settings(t);
+                    Ok(FlowFx::<Convert>::none())
+                }
+                Some(t) => Ok(self.make(t, cx)),
+                None => Err(Refusal::NoTarget),
+            },
+            Step::Settings => match self.target {
+                Some(t) => Ok(self.make(t, cx)),
+                None => Err(Refusal::NoTarget),
+            },
+            Step::Result => {
+                self.reset(None);
+                Ok(FlowFx::<Convert>::none().out(Out::Leave(Ending::Finished)))
+            }
+        }
     }
 
     fn back(&mut self) -> Back {
-        todo!()
+        self.draw.forget();
+        let order = self.order();
+        match order.iter().position(|s| *s == self.at) {
+            Some(here) if here > 0 => {
+                let to = order[here - 1];
+                match to {
+                    Step::Settings => self.drop_result(true),
+                    _ => self.drop_result(false),
+                }
+                self.at = to;
+                Back::Stepped
+            }
+            _ => Back::Leave,
+        }
     }
 
-    fn open(&mut self, _s: Step) -> bool {
-        todo!()
+    fn open(&mut self, s: Step) -> bool {
+        if self.at == s {
+            return true;
+        }
+        if !self.order().contains(&s)
+            || !(0..s.index()).all(|i| self.done[i] || (i == 2 && !self.settings))
+        {
+            return false;
+        }
+        match s {
+            Step::Result => {}
+            Step::Settings => self.drop_result(true),
+            Step::From | Step::To => self.drop_result(false),
+        }
+        self.at = s;
+        true
     }
 
-    fn own(&mut self, _m: Own, _cx: &Ctx<'_>) -> FlowFx<Convert> {
-        todo!()
+    fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<Convert> {
+        match m {
+            Own::Press(p) => self.press(p, cx),
+            Own::Typed(key) => {
+                self.check_key(key);
+                FlowFx::<Convert>::none()
+            }
+            Own::Drew { ticket, answer } => self.drew(ticket, answer, cx),
+            Own::Cleared(gate) => {
+                if self.revealing && gate == reveal() && self.at == Step::Result {
+                    self.eye = Eye::Open(Text::new());
+                    self.refresh_eye();
+                }
+                self.revealing = false;
+                FlowFx::<Convert>::none()
+            }
+        }
     }
 
-    fn notice(&mut self, _n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<Convert> {
-        todo!()
+    fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Convert> {
+        match n {
+            Notice::Left => self.reset(None),
+            Notice::Hide | Notice::LockStopped => {}
+            Notice::Facts(FactsChanged::Sticks) => {
+                // A stick attached: the copy typed goes.
+                if stick_in_the_way(&cx.view) {
+                    self.check = None;
+                    self.found = None;
+                    self.found_part = None;
+                }
+            }
+            Notice::Facts(
+                FactsChanged::Display
+                | FactsChanged::Cameras
+                | FactsChanged::Time
+                | FactsChanged::Downloads
+                | FactsChanged::System,
+            ) => {}
+            Notice::Shared(Changed::Vaults(_) | Changed::Settings(_)) => {}
+            Notice::Shared(Changed::Session(
+                session::Changed::KeyCame(_)
+                | session::Changed::KeyGone(_)
+                | session::Changed::WalletCame(_)
+                | session::Changed::WalletGone(_)
+                | session::Changed::FileCame(_)
+                | session::Changed::FileGone(_)
+                | session::Changed::HeldReleased(_)
+                | session::Changed::Network(_),
+            )) => {
+                // Keys and wallets changed: the result's paths and key may be stale.
+                let key = self
+                    .key
+                    .filter(|fp| cx.view.session.keys().position_of(fp.0).is_some());
+                if key != self.key || self.held.is_some() || self.target.is_some() {
+                    self.reset(key);
+                }
+            }
+        }
+        FlowFx::<Convert>::none()
     }
 
-    fn refuses(&self, _m: &Own, _view: &View<'_>) -> Option<Refusal> {
-        todo!()
+    fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
+        let waiting = self.draw.live();
+        match m {
+            Own::Drew { .. } | Own::Cleared(_) => None,
+            Own::Typed(key) => {
+                let typing = matches!(
+                    key,
+                    Key::Char(_) | Key::Backspace | Key::Delete | Key::Enter | Key::Tab
+                );
+                (typing && self.check.is_some() && stick_in_the_way(view)).then_some(Refusal::Stick)
+            }
+            Own::Press(Press::Show) => self.held.is_none().then_some(Refusal::NotOffered),
+            Own::Press(_) if waiting => Some(Refusal::Waiting),
+            Own::Press(p) => match p {
+                Press::Key(fp) => view
+                    .session
+                    .keys()
+                    .position_of(fp.0)
+                    .is_none()
+                    .then_some(Refusal::NoKey),
+                Press::OtherForms | Press::Another | Press::Done => None,
+                Press::To(place) => match row_for(self, view, *place) {
+                    Some(t) if t.draws_randomness() && !makes_secrets(view) => {
+                        Some(Refusal::NotOffered)
+                    }
+                    Some(_) => None,
+                    None => Some(Refusal::NotOffered),
+                },
+                // A split codex32 set is made without the identifiers other sets carry, which
+                // `main` passed: not offered until they are (Open).
+                Press::K(_) | Press::N(_) => Some(Refusal::NotOffered),
+                Press::Parts(_) | Press::Slip(_) | Press::Make => {
+                    (self.at != Step::Settings || !self.settings).then_some(Refusal::NotOffered)
+                }
+                Press::Part(_) => self.part_of().is_none().then_some(Refusal::NotOffered),
+                Press::Show => None,
+                Press::Check => {
+                    // A code's copy is scanned back, which is not built here.
+                    let by_scan = self.target.is_some_and(Target::is_code);
+                    if !self.checkable || by_scan {
+                        Some(Refusal::NotOffered)
+                    } else if self.check.is_none() && stick_in_the_way(view) {
+                        Some(Refusal::Stick)
+                    } else {
+                        None
+                    }
+                }
+                Press::Compare | Press::CheckClear => match &self.check {
+                    None => Some(Refusal::NotOffered),
+                    Some(c) if !c.text.is_empty() && stick_in_the_way(view) => Some(Refusal::Stick),
+                    Some(_) => None,
+                },
+            },
+        }
     }
 
     fn cancelled(&mut self) -> Ending {
-        todo!()
+        self.reset(None);
+        Ending::Cancelled
+    }
+}
+
+impl Convert {
+    /// Whether a press on the SLIP-39 shape leaves one the randomness can pay for: the card
+    /// shows the button disabled otherwise.
+    pub fn slip_offered(&self, view: &View<'_>, by: Slip) -> bool {
+        slip_fits(self.seed_len(view), self.slip_t, &self.slip, by)
     }
 }
