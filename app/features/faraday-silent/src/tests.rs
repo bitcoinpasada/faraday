@@ -804,3 +804,17 @@ fn a_label_handed_out_is_raised_in_the_open_vaults() {
     ));
     assert!(fx.changes.is_empty());
 }
+
+/// Invariant: A vault opened after the page began is counted at the next "+", so a label its record already gave is not given again.
+/// Regression: The count came from a cache whose key does not move when a vault opens, so "+" gave label 1 over a record at 5 (the vaults read when the page was worked out).
+/// Owner: app
+#[test]
+fn a_vault_opened_while_the_page_is_kept_is_counted() {
+    let none = seed_view();
+    let mut state = started(&none);
+    pick(&mut state, &none, Press::Key(first_fp(&none)));
+    assert_eq!(state.inner().label, 0);
+    let later = vault_view(5);
+    pick(&mut state, &later, Press::LabelUp);
+    assert_eq!(state.inner().label, 6);
+}

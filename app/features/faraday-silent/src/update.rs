@@ -186,16 +186,17 @@ impl Silent {
         session.chain(vaults).fold(self.count(rec), u32::max)
     }
 
-    /// The most labels any record, session wallet, vault or earlier press has handed out for the
-    /// page.
+    /// The most labels any record, session wallet, open vault or earlier press has handed out for
+    /// the page. The vaults are read at the call, since the cache's key does not move when a vault
+    /// opens, closes or changes (03 §7.6).
     fn handed(&self, view: &View<'_>) -> u32 {
         let record = self.record(view).map_or(0, |r| r.labels);
-        let kept = self
+        let live = self
             .shown()
             .and_then(|s| s.record.as_ref())
             .and_then(WalletPolicy::silent)
-            .map_or(0, |r| self.count(r));
-        record.max(kept).max(self.shown().map_or(0, |s| s.handed))
+            .map_or(0, |r| self.counted(view, r));
+        record.max(live).max(self.shown().map_or(0, |s| s.handed))
     }
 
     /// The record of the key the page gives, as a wallet.
