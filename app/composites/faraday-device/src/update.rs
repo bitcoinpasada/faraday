@@ -403,12 +403,13 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
     }
 }
 
-/// What the checks area asks of the composite: its page goes up, and a scan goes to the scan
+/// What the checks area asks of the composite: its page and ending go up, a scan goes to the scan
 /// feature, and a tool opens the page that holds it.
 pub(crate) fn checks_out(out: faraday_checks_area::Out) -> Route<Msg, Out> {
     use faraday_checks_area::Out as C;
     match out {
         C::Open(page) => Route::Up(Out::Open(Page::Checks(page))),
+        C::Leave(ending) => Route::Up(Out::Leave(ending)),
         C::Scan(scan) => Route::To(Msg::AreaAsked(Area::Checks, Ask::Scan(scan))),
         C::Go(tool) => go(tool),
     }
