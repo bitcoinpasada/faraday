@@ -1,5 +1,5 @@
 use faraday_kernel::WalletId;
-use faraday_kernel::session::{AddRefusal, Signed};
+use faraday_kernel::session::{AddRefusal, NotSigned, Signed};
 use faraday_kernel::{Ending, FlowMsg, Message, ScanFor};
 use faraday_keys::Refusal as KeyRefusal;
 use faraday_port::Text;
@@ -28,7 +28,7 @@ pub enum Own {
     #[withheld]
     Signed {
         ticket: u32,
-        done: Result<Signed, KeyRefusal>,
+        done: Result<Signed, NotSigned>,
     },
     /// The nonce check holds the spend (or no longer does).
     NonceHold(bool),

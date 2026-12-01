@@ -171,6 +171,12 @@ fn an_answer_under_another_ticket_is_dropped() {
                     psbt.unsigned_tx().compute_txid(),
                     &[1; 32],
                 )),
+                signing: faraday_psbt::SignResult {
+                    signed_inputs: Vec::new(),
+                    nonces_shared: 0,
+                    nonces_written: Vec::new(),
+                    complete: false,
+                },
             }),
         },
         &cx,

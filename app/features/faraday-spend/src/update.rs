@@ -1,5 +1,5 @@
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::session::{Sign, WaitingItem};
+use faraday_kernel::session::{NotSigned, Sign, SignRefusal, WaitingItem};
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Loss, Notice, Public, StepFlow,
     Steps, View, Width,
@@ -12,7 +12,8 @@ use crate::held::Held;
 use crate::kind::{Kind, opens_round};
 use crate::open::Open;
 use crate::paths::PathView;
-use crate::problem::{NotOpened, Problem};
+use crate::problem::{Cause, NotOpened, Problem};
+use crate::review::review_stop;
 use crate::state::Pending;
 use crate::work::Work;
 use crate::{Out, Own, Press, Spend};
@@ -353,6 +354,17 @@ impl Spend {
         if o.work.stop_at_undone_step(o.round_held()) {
             return none;
         }
+        // Never past a warning that stops, a danger not held, nor a Review still owed.
+        if let Some((step, place)) = o.work.review_owed() {
+            o.work.open = Some(step);
+            o.work.error = Some(Problem::FinishFirst(place));
+            return none;
+        }
+        if let Some(stop) = review_stop(&o.work.inspection, &o.work.held) {
+            o.work.open = Some(Step::Transaction);
+            o.work.error = Some(Problem::Stopped(stop));
+            return none;
+        }
         // A key made here signs nothing until its backup is done.
         let session = cx.view.session;
         let waiting: Vec<Fingerprint> = session
@@ -400,6 +412,7 @@ impl Spend {
         let from = o.work.spend.psbt.clone();
         let psbt = Bytes::new(from.to_bytes());
         let round = o.take_round();
+        let accepted = o.work.held.clone();
         self.ticket += 1;
         let ticket = self.ticket;
         self.pending = Some(Pending { ticket, from });
@@ -408,6 +421,7 @@ impl Spend {
                 wallet,
                 psbt,
                 round,
+                accepted,
             },
             ticket,
             |ticket, done| FlowMsg::Own(Own::Signed { ticket, done }),
@@ -415,10 +429,12 @@ impl Spend {
     }
 
     /// A signing's answer: applied only to the spend that still holds the PSBT it was asked for.
+    /// A refusal is said in its words, with the round moved back whole; a signing marks the keys
+    /// that wrote a signature as signed here.
     fn signed(
         &mut self,
         ticket: u32,
-        done: Result<faraday_kernel::session::Signed, faraday_keys::Refusal>,
+        done: Result<faraday_kernel::session::Signed, NotSigned>,
         cx: &Ctx<'_>,
     ) -> bool {
         if self.pending.as_ref().is_none_or(|p| p.ticket != ticket) {
@@ -432,11 +448,15 @@ impl Spend {
         };
         let mut applied = false;
         match done {
-            Err(e) => {
-                o.work.error = Some(
-                    e.file_text()
-                        .map_or(Problem::NoSigningKey, Problem::Signing),
-                );
+            Err(not) => {
+                if !o.keep_round(&p.from, not.round) {
+                    return false;
+                }
+                let (problem, step) = refusal_problem(not.why);
+                if let Some(step) = step {
+                    o.work.open = Some(step);
+                }
+                o.work.error = Some(problem);
             }
             Ok(signed) => {
                 if !o.keep_round(&p.from, signed.round) {
@@ -447,27 +467,21 @@ impl Spend {
                     return false;
                 };
                 let held = Held::of(cx);
-                let before: Vec<Fingerprint> = o.work.signers.clone();
                 let prior = o.work.spend.psbt.clone();
-                let changed = psbt != prior;
+                let mut fps: Vec<Fingerprint> = Vec::new();
+                for s in &signed.signing.signed_inputs {
+                    if !fps.contains(&s.fingerprint) {
+                        fps.push(s.fingerprint);
+                    }
+                }
+                // A pass that drew nonces and wrote no signature opens a round and nothing else.
+                let nonce_only = fps.is_empty() && opens_round(&o.work.inspection);
                 o.work
                     .spend
-                    .take_signed(psbt, Vec::new(), Vec::new(), !changed);
+                    .take_signed(psbt, fps, signed.signing.nonces_written, nonce_only);
                 let mut spend = o.work.spend.clone();
                 let view = o.view();
                 let fresh = worked_out(cx, &held, &mut spend, view.as_ref());
-                let now: Vec<Fingerprint> = fresh.signing.signers.clone();
-                let fps: Vec<Fingerprint> = now
-                    .iter()
-                    .filter(|f| !before.contains(f) && held.holds(**f))
-                    .copied()
-                    .collect();
-                let nonce_only = fps.is_empty() && opens_round(&o.work.inspection);
-                for fp in fps {
-                    if !o.work.spend.signed_here.contains(&fp) {
-                        o.work.spend.signed_here.push(fp);
-                    }
-                }
                 o.work.spend = spend;
                 o.work.carry_review(&prior);
                 o.work.take(fresh);
@@ -483,5 +497,23 @@ impl Spend {
         }
         self.refresh(cx);
         applied
+    }
+}
+
+/// What a refused signing says, and the step it opens where it has one.
+fn refusal_problem(why: SignRefusal) -> (Problem, Option<Step>) {
+    match why {
+        SignRefusal::BackupFirst(fps) => (
+            Problem::BackupFirst(fps.iter().map(ToString::to_string).collect()),
+            Some(Step::Signers),
+        ),
+        SignRefusal::NoSigningKey => (Problem::NoSigningKey, None),
+        SignRefusal::NoRandomness => (Problem::NoRandomness, None),
+        SignRefusal::Keys(e) => (
+            e.file_text()
+                .map_or(Problem::NoSigningKey, Problem::Signing),
+            None,
+        ),
+        SignRefusal::Psbt(e) => (Problem::Refused(Cause::Sign(e)), None),
     }
 }

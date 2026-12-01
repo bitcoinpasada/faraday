@@ -1,0 +1,166 @@
+//! Review's card: each warning the step stands on is drawn in its words and tone, and the table of
+//! inputs and outputs marks the wallet's own change.
+
+use faraday_app_test::TestView;
+use faraday_bip::bitcoin;
+use faraday_kernel::StepFlow;
+use faraday_organisms::content::Block;
+use faraday_port::Text;
+use faraday_port::bytes::Bytes;
+use faraday_present::ShowFlow;
+use faraday_psbt::Level;
+use faraday_strings::EN;
+use faraday_testkit::{kits, registrable, test_seeds, unsigned};
+
+use crate::{Own, Spend, Step};
+
+/// A spend of `bytes` open on its Review step.
+pub(crate) fn at_review(tv: &TestView, bytes: Vec<u8>) -> Spend {
+    let mut s = Spend::new();
+    let _ = s.own(
+        Own::Offer {
+            name: Text::of("spend.psbt"),
+            bytes: Bytes::new(bytes),
+        },
+        &tv.ctx(),
+    );
+    assert!(StepFlow::open(&mut s, Step::Transaction));
+    s
+}
+
+/// The PSBT `bytes` with `f` done to it.
+pub(crate) fn tweaked(bytes: &[u8], f: impl FnOnce(&mut bitcoin::Psbt)) -> Vec<u8> {
+    let mut psbt = bitcoin::Psbt::deserialize(bytes).expect("a PSBT");
+    f(&mut psbt);
+    psbt.serialize()
+}
+
+/// What the card says, line by line, with the kind of line it is drawn as: what is lost, a
+/// caution, a plain line, or a row's headline, supporting line and trailing text.
+pub(crate) fn drawn_lines(s: &Spend, tv: &TestView) -> Vec<(&'static str, String)> {
+    tv.showing(|view, show| {
+        let mut out = Vec::new();
+        for block in ShowFlow::card(s, view, show).0 {
+            match block {
+                Block::Lost(c) => out.push(("lost", c.text.as_str().to_string())),
+                Block::Caution(c) => out.push(("caution", c.text.as_str().to_string())),
+                Block::Heading(h) => out.push(("plain", h.as_str().to_string())),
+                Block::Rows(rows) => {
+                    for r in rows {
+                        out.push((
+                            "row",
+                            format!(
+                                "{} | {} | {}",
+                                r.headline.as_str(),
+                                r.supporting.as_str(),
+                                r.trailing.as_ref().map_or("", |t| t.0.as_str())
+                            ),
+                        ));
+                    }
+                }
+                _ => {}
+            }
+        }
+        out
+    })
+}
+
+fn has(lines: &[(&'static str, String)], kind: &str, text: &str) -> bool {
+    lines.iter().any(|(k, t)| *k == kind && t == text)
+}
+
+/// Invariant: A blocked warning of the transaction is drawn on Review in its own words as what is lost, not only the reason Review stops.
+/// Regression: Review shows "does not sign this transaction" and not which input is left unsigned or why, so the person cannot tell what to change in the coordinator.
+/// Owner: app
+#[test]
+fn a_blocked_warning_is_drawn_in_its_words() {
+    let tv = TestView::demo().with_key(test_seeds()[0]);
+    let s = at_review(&tv, registrable(&kits()[0]).expect("a spend"));
+    let inspection = &s.open().expect("opened").work.inspection;
+    let blocked = inspection
+        .warnings
+        .iter()
+        .find(|w| w.level == Level::Blocked)
+        .expect("a blocked warning");
+    assert_eq!(blocked.kind, faraday_psbt::WarningKind::WalletNotRegistered);
+    let said = Text::fill(EN.psbt_warn_wallet_not_registered, &["0"]);
+    assert!(has(&drawn_lines(&s, &tv), "lost", said.as_str()));
+}
+
+/// Invariant: A danger of the transaction is drawn on Review in its own words as what is lost, with the fee it states.
+/// Regression: A fee far above the amount sent shows only "hold to pay this fee", with no figure to hold it against.
+/// Owner: app
+#[test]
+fn a_danger_is_drawn_with_the_fee_it_states() {
+    let tv = TestView::demo().with_key(test_seeds()[0]);
+    let bytes = tweaked(&unsigned(&kits()[1]).expect("a spend"), |p| {
+        p.unsigned_tx.output[1].value = bitcoin::Amount::from_sat(1_000_000);
+    });
+    let s = at_review(&tv, bytes);
+    let danger = s
+        .open()
+        .expect("opened")
+        .work
+        .inspection
+        .warnings
+        .iter()
+        .find(|w| w.level == Level::Danger)
+        .cloned()
+        .expect("a danger");
+    let faraday_psbt::Detail::FeeShare { fee, pct } = danger.detail else {
+        panic!("the fee's share expected, got {:?}", danger.detail);
+    };
+    let said = Text::fill(
+        EN.step_review_fee_share,
+        &[&fee.to_string(), &pct.to_string()],
+    );
+    assert!(has(&drawn_lines(&s, &tv), "lost", said.as_str()));
+}
+
+/// Invariant: A notice of the transaction is drawn on Review in its own words as a plain line, not as what is lost.
+/// Regression: Every warning is drawn alike, so a note about a field this device does not read looks as grave as a danger.
+/// Owner: app
+#[test]
+fn a_notice_is_drawn_as_a_plain_line() {
+    let tv = TestView::demo().with_key(test_seeds()[0]);
+    let bytes = tweaked(&unsigned(&kits()[1]).expect("a spend"), |p| {
+        p.unknown.insert(
+            bitcoin::psbt::raw::Key {
+                type_value: 0xf0,
+                key: vec![1],
+            },
+            vec![2],
+        );
+    });
+    let s = at_review(&tv, bytes);
+    let lines = drawn_lines(&s, &tv);
+    assert!(has(&lines, "plain", EN.psbt_warn_unknown_field), "{lines:?}");
+    assert!(!has(&lines, "lost", EN.psbt_warn_unknown_field));
+}
+
+/// Invariant: The table on Review lists the inputs and the outputs with the fee, marks the output that is the wallet's own change, and does not mark one that pays another.
+/// Regression: A foreign output is drawn as change, so a payment to someone else is read as money that comes back.
+/// Owner: app
+#[test]
+fn the_table_marks_change_and_not_a_recipient() {
+    let tv = TestView::demo().with_key(test_seeds()[0]);
+    let s = at_review(&tv, unsigned(&kits()[1]).expect("a spend"));
+    let rows: Vec<String> = drawn_lines(&s, &tv)
+        .into_iter()
+        .filter(|(k, _)| *k == "row")
+        .map(|(_, t)| t)
+        .collect();
+    let own = format!("{} · {}", EN.step_change, EN.step_verified);
+    assert!(rows.iter().any(|r| r.starts_with(EN.step_input)), "{rows:?}");
+    assert_eq!(
+        rows.iter().filter(|r| r.starts_with(&own)).count(),
+        1,
+        "{rows:?}"
+    );
+    assert_eq!(
+        rows.iter().filter(|r| r.starts_with(EN.step_sends)).count(),
+        1,
+        "{rows:?}"
+    );
+    assert!(rows.iter().any(|r| r.starts_with(EN.step_fee)), "{rows:?}");
+}

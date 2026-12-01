@@ -24,13 +24,17 @@ mod read;
 mod register;
 mod review;
 mod spend;
+mod table;
 mod state;
 mod update;
+mod warnings;
 mod words;
 mod work;
 
 #[cfg(test)]
 mod register_tests;
+#[cfg(test)]
+mod review_tests;
 #[cfg(test)]
 mod rule_tests;
 #[cfg(test)]
@@ -50,7 +54,9 @@ pub use register::{RegisterAsk, RegisterWhy, Said};
 pub use review::{Stop, review_stop, sign_is_stopped};
 pub use spend::{Signing, Spending, Written};
 pub use state::{Spend, State};
+pub use table::{InRow, OutRow, Table, Whose};
 pub use update::{Answer, Refusal};
+pub use warnings::warning_words;
 pub use words::shape_line;
 pub use work::Work;
 

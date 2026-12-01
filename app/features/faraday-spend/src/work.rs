@@ -29,6 +29,8 @@ pub struct Work {
     pub(crate) held: Vec<WarningKind>,
     pub(crate) error: Option<Problem>,
     pub(crate) inspection: Inspection,
+    /// The table of inputs and outputs Review draws, worked out with the inspection.
+    pub(crate) table: crate::table::Table,
     /// What the inspection is of: the PSBT and the session's edits.
     pub(crate) inspected: Option<(Psbt, Edits)>,
     pub(crate) signers: Vec<Fingerprint>,
@@ -68,6 +70,7 @@ impl Work {
             done: [false; 10],
             held: Vec::new(),
             error: None,
+            table: crate::table::Table::default(),
             inspection: fresh.inspection.clone(),
             inspected: None,
             signers: Vec::new(),
@@ -95,6 +98,7 @@ impl Work {
 
     /// Moves only: keeps what `worked_out` made.
     pub(crate) fn take(&mut self, f: Fresh) {
+        self.table = crate::table::Table::of(&f.inspection);
         self.inspection = f.inspection;
         self.refused = f.refused;
         self.inspected = Some((f.psbt, f.edits));

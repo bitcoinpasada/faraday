@@ -1,8 +1,8 @@
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, FieldModel, HoldModel, HoldTone, Offered, RowModel,
-    Shown, Style,
+    ButtonModel, CautionModel, CautionSize, FieldModel, HoldModel, HoldTone, Offered, Role,
+    RowModel, Shown, Style,
 };
 use faraday_port::Text;
 use faraday_port::values::Anchor;
@@ -191,6 +191,89 @@ impl Spend {
         }
     }
 
+    /// Review's warnings, each in its own words and tone: a blocked one or a danger is what is
+    /// lost, a caution is in the warning tone, a notice is stated plain. None says there are none.
+    fn warning_blocks<'s>(
+        s: &'static Strings,
+        i: &faraday_psbt::Inspection,
+    ) -> Vec<Block<'s, P>> {
+        use faraday_psbt::Level;
+        if i.warnings.is_empty() {
+            return vec![Block::Heading(Shown::plain(s.step_no_warnings))];
+        }
+        i.warnings
+            .iter()
+            .map(|w| {
+                let text = Shown::made(crate::warnings::warning_words(&w.detail, s));
+                match w.level {
+                    Level::Blocked | Level::Danger => Block::Lost(CautionModel {
+                        text,
+                        size: CautionSize::Body,
+                    }),
+                    Level::Caution => Block::Caution(CautionModel {
+                        text,
+                        size: CautionSize::Body,
+                    }),
+                    Level::Info => Block::Heading(text),
+                }
+            })
+            .collect()
+    }
+
+    /// The inputs and outputs: what each is and how much, its outpoint or address under it; the
+    /// wallet's own outputs say they are verified; then the fee.
+    fn table_rows<'s>(s: &'static Strings, t: &crate::table::Table) -> Block<'s, P> {
+        use crate::table::Whose;
+        let amount = |sat: u64| (Shown::made(btc(sat)), Role::OnSurface.paint());
+        let row = |headline: Shown<'s>, supporting: Shown<'s>, trailing, whole| RowModel {
+            headline,
+            supporting,
+            trailing: Some(trailing),
+            offered: Offered::No,
+            chosen: false,
+            whole,
+            chevron: false,
+        };
+        let mut rows = Vec::new();
+        for inp in &t.inputs {
+            rows.push(row(
+                Shown::plain(s.step_input),
+                Shown::made(Text::of(&inp.outpoint)),
+                match inp.sat {
+                    Some(sat) => amount(sat),
+                    None => (Shown::plain("?"), Role::OnSurface.paint()),
+                },
+                false,
+            ));
+        }
+        for o in &t.outputs {
+            let what = match o.whose {
+                Whose::Others => Shown::plain(s.step_sends),
+                Whose::Own { change, .. } => Shown::made(Text::of(&format!(
+                    "{} · {}",
+                    if change { s.step_change } else { s.step_receive },
+                    s.step_verified
+                ))),
+            };
+            rows.push(row(
+                what,
+                Shown::made(Text::of(&o.address)),
+                amount(o.sat),
+                false,
+            ));
+        }
+        rows.push(row(
+            Shown::plain(s.step_fee),
+            Shown::plain(""),
+            match t.fee {
+                Some(sat) => amount(sat),
+                None => (Shown::plain(s.step_fee_not_known), Role::OnSurface.paint()),
+            },
+            false,
+        ));
+        Block::Rows(rows)
+    }
+
     /// The register sheet as a card: the wallet's shape, the readings, the name field, the
     /// refusal of the last hold, each cosigner's key with its mark and tick, the checksum and the
     /// hold that registers.
@@ -348,6 +431,7 @@ impl ShowFlow for Spend {
                         None => Text::of(s.step_fee_not_known),
                     },
                 ));
+                blocks.extend(Self::warning_blocks(s, i));
                 // A wallet of several keys is signed only once registered: where the PSBT carries
                 // every key it offers to, else the descriptor is to be loaded (`main`'s Review).
                 if i.warnings
@@ -366,6 +450,7 @@ impl ShowFlow for Spend {
                         blocks.push(Block::Heading(Shown::plain(s.register_load_descriptor)));
                     }
                 }
+                blocks.push(Self::table_rows(s, &w.table));
                 if let Some(stop) = review_stop(i, &w.held) {
                     blocks.push(Block::Lost(CautionModel {
                         text: Shown::plain(stop.words(s)),
