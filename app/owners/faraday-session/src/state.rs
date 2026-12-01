@@ -124,6 +124,12 @@ impl State {
         }
     }
 
+    /// The Inbox's found wallets, seeds and keys worked out now: at the start, for the files a
+    /// lock carried over.
+    pub(crate) fn refresh_all(&mut self) {
+        self.files.refresh(self.wallets.views(), self.store.keys());
+    }
+
     /// The keys' signing contexts blinded again from the session's seed, when the seed arrives
     /// and whenever the person's randomness changes it (`docs/KEYS.md` §2).
     pub(crate) fn reblind(&mut self, c: &faraday_crypto::work::Compute) {

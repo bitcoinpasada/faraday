@@ -58,6 +58,7 @@ impl Feature for Session {
         if cx.view.mode.practice {
             state.store.practice(cx.view.mode.samples);
         }
+        state.refresh_all();
         // The system's answers are asked for at the start: the first is the seed, the rest the
         // pool (F102; `main` asked for one more than the pool holds).
         state.random.begin(cx.view.clock.now_ms);

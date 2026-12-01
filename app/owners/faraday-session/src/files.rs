@@ -195,7 +195,11 @@ impl Files {
             // What was carried was public; a file that now reads as one that may hold a secret
             // is not kept.
             if !may_be_secret(kind) {
-                files.add(FileBox::Inbox, name, bytes, kind);
+                let gave = found::read(c, name.as_str(), bytes.expose(), kind);
+                let id = files.add(FileBox::Inbox, name, bytes, kind);
+                if let Some(at) = files.inbox.place(id) {
+                    files.inbox.gives[at] = gave;
+                }
             }
         }
         let marks: SecretOut = from.take(SECRET_OUT).unwrap_or_default();

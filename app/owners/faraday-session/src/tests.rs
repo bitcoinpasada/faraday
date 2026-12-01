@@ -5034,3 +5034,139 @@ fn the_inbox_finds_what_its_files_give_and_forgets_it_with_them() {
     let after = state.found();
     assert!(after.wallets.is_empty() && after.seeds.is_empty() && after.xpubs.is_empty());
 }
+
+/// The key expression of another seed's account key at `path`, as a key file holds it.
+fn foreign_key_file(path: &str) -> String {
+    let c = faraday_app_test::test_compute();
+    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet);
+    let fp = keys.add_seed(c, &[7u8; 32], "").ok().expect("a seed");
+    let parsed: DerivationPath = path.parse().unwrap_or_default();
+    let xpub = keys.xpub_at(c, 0, &parsed).expect("an account key");
+    format!(
+        "[{}/{}]{}",
+        String::from_utf8_lossy(&fp.to_hex()),
+        path.trim_start_matches("m/"),
+        xpub
+    )
+}
+
+/// Invariant: A public Inbox file carried across a lock still gives what it gave: the wallet it describes is in `found` after the restart, with the file listed, and a wallet loaded then is its wallet.
+/// Regression: Carried files were listed with nothing read from them, so after every lock the panel lost the wallet and the file's menu offered Load for a wallet already loaded.
+/// Owner: app
+#[test]
+fn a_carried_wallet_file_still_gives_its_wallet_after_the_restart() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let _ = add_words(&mut state, &cx, 1);
+    let own = format!(
+        "wpkh([{}/84'/0'/0']{}/0/*)",
+        fingerprint(&state),
+        xpub(&state, "m/84'/0'/0'")
+    );
+    let _ = arrive(&mut state, &cx, 2, "family-wallet.txt", own.as_bytes());
+    let mut carried = Carried::empty();
+    Session::carry(&mut state, &mut carried);
+    let mut next = Session::start(&mut carried, &cx).0;
+    let file = next.inbox().first().expect("the file is carried").id;
+    let found = next.found();
+    let w = found
+        .wallets
+        .iter()
+        .find(|w| w.files.contains(&file))
+        .expect("the carried file still gives its wallet");
+    assert_eq!(w.loaded, None);
+    let _ = add_words(&mut next, &cx, 3);
+    let loaded = wallet_answer(add_wallet(&mut next, &cx, 4, read(&own))).ok();
+    assert!(loaded.is_some());
+    assert_eq!(next.found().loaded_for(file), loaded);
+}
+
+/// Invariant: What the Inbox finds follows the session: a wallet file read before its wallet is loaded says it is loaded once it is, and a words file's seed is loaded once its key is.
+/// Regression: Found was worked out when a file arrived and not again when a wallet or a key arrived later, so Load stayed on offer for a wallet the session held.
+/// Owner: app
+#[test]
+fn what_the_inbox_finds_follows_a_wallet_and_a_key_that_come_later() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let _ = add_words(&mut state, &cx, 1);
+    let own = format!(
+        "wpkh([{}/84'/0'/0']{}/0/*)",
+        fingerprint(&state),
+        xpub(&state, "m/84'/0'/0'")
+    );
+    let mut fresh = started(&view);
+    let wallet_file = arrive(&mut fresh, &cx, 2, "mine.txt", own.as_bytes());
+    let words_file = arrive(&mut fresh, &cx, 3, "words.txt", WORDS.as_bytes());
+    assert_eq!(fresh.found().loaded_for(wallet_file.file), None);
+    assert!(fresh.found().seeds.iter().all(|s| !s.loaded));
+    let _ = add_words(&mut fresh, &cx, 4);
+    let seed = fresh
+        .found()
+        .seeds
+        .iter()
+        .find(|s| s.files.contains(&words_file.file))
+        .expect("the words file gives its seed");
+    assert!(seed.loaded, "the key came after the file");
+    let loaded = wallet_answer(add_wallet(&mut fresh, &cx, 5, read(&own))).ok();
+    assert!(loaded.is_some());
+    assert_eq!(fresh.found().loaded_for(wallet_file.file), loaded);
+}
+
+/// Invariant: Of the account key files in the Inbox, only a single-key purpose with its origin is offered as a potential wallet: a BIP-84 key is found, a BIP-48 cosigner key is not.
+/// Regression: A change to the purpose filter listed cosigner keys as wallets of their own, or dropped every key file.
+/// Owner: app
+#[test]
+fn only_a_single_key_account_file_is_found_as_a_potential_wallet() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let single = arrive(
+        &mut state,
+        &cx,
+        1,
+        "single.txt",
+        foreign_key_file("m/84'/0'/0'").as_bytes(),
+    );
+    let cosigner = arrive(
+        &mut state,
+        &cx,
+        2,
+        "cosigner.txt",
+        foreign_key_file("m/48'/0'/0'/2'").as_bytes(),
+    );
+    let xpubs = &state.found().xpubs;
+    assert_eq!(xpubs.len(), 1);
+    assert!(xpubs[0].files.contains(&single.file));
+    assert!(!xpubs[0].files.contains(&cosigner.file));
+    assert_eq!(xpubs[0].path.as_str(), "m/84h/0h/0h");
+}
+
+/// Invariant: An arrival that reads as a secret by more than its kind (seed words with one stray non-UTF-8 byte) is marked secret in the Inbox and does not cross a lock, while a public file beside it does.
+/// Regression: The arrival's secret mark was dropped, so the Inbox row lost its Secret tag for text only the second read recognises, and a lock carried it.
+/// Owner: app
+#[test]
+fn an_arrival_read_as_a_secret_is_marked_and_a_public_file_beside_it_is_carried() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let mut stray = PHRASE.as_bytes().to_vec();
+    stray.push(0xFF);
+    let secret = arrive(&mut state, &cx, 1, "stray.txt", &stray);
+    let public = arrive(
+        &mut state,
+        &cx,
+        2,
+        "notes.txt",
+        foreign_key_file("m/84'/0'/0'").as_bytes(),
+    );
+    let row = |id| state.inbox().iter().find(|f| f.id == id).map(|f| f.secret);
+    assert_eq!(row(secret.file), Some(true));
+    assert_eq!(row(public.file), Some(false));
+    let mut carried = Carried::empty();
+    Session::carry(&mut state, &mut carried);
+    let kept = carried.take_files(FileBox::Inbox);
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].0.as_str(), "notes.txt");
+}
