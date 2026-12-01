@@ -228,3 +228,27 @@ fn the_card_lists_the_seals_waiting_for_randomness_until_it_arrives() {
         .with_answers(3);
     assert!(wiped_of(&f, &ready).is_empty());
 }
+
+/// Invariant: While the seals wait for randomness, the card names each open vault whose changes wait, and names none once the answers have arrived.
+/// Regression: The card said only that the seals wait, and the vault whose changes a lock would lose was named nowhere.
+/// Owner: app
+#[test]
+fn the_card_names_each_vault_whose_changes_wait_for_randomness() {
+    let f = made("Work key", 2, 0);
+    let waiting = TestView::device()
+        .with_vault_seal(Vec::new(), 3)
+        .with_unsealed_vaults(&["Home"]);
+    assert_eq!(
+        wiped_of(&f, &waiting),
+        vec![
+            ("Waiting for randomness".to_owned(), true),
+            ("Home \u{b7} Changes not sealed".to_owned(), true),
+        ]
+    );
+    let ready = TestView::device()
+        .with_vault_seal(Vec::new(), 3)
+        .with_unsealed_vaults(&["Home"])
+        .with_seeded()
+        .with_answers(3);
+    assert!(wiped_of(&f, &ready).is_empty());
+}

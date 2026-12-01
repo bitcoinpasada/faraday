@@ -4,11 +4,11 @@
 use faraday_plan::{At, Spot, Tag, What};
 use faraday_text::Text;
 
+use crate::BackupFlow;
 use crate::edit::{
     self, Declined, Gated, PlaceSlots, Rules, add_place, also_vault, can_continue,
     ignored_while_writing, place_vault, remove_place, together,
 };
-use crate::BackupFlow;
 use crate::kind::Kind;
 use crate::plan::{Plan, Target, VaultPlan, stick_target, target_stick};
 use crate::seed_names::{seed_stick_file_of, seed_stick_name};

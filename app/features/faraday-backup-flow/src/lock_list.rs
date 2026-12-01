@@ -85,6 +85,26 @@ impl BackupFlow {
                 line: Text::of(s.waiting_for_randomness),
                 nowhere: true,
             });
+            // Each vault with changes that wait for it, unless a line above names it already
+            // (`main`'s `kept_wiped_now`).
+            for name in view.vaults.unsealed() {
+                if view
+                    .vaults
+                    .lock_blocks()
+                    .iter()
+                    .any(|b| b.loses() && b.name == *name)
+                {
+                    continue;
+                }
+                out.wiped.push(Wiped {
+                    line: Text::of(&format!(
+                        "{} \u{b7} {}",
+                        name.as_str(),
+                        s.vaults_changes_not_sealed
+                    )),
+                    nowhere: true,
+                });
+            }
         }
         // Each key and wallet by where else it is, the read the Power sheet shares.
         out.wiped.extend(keys_and_wallets(view, s));
