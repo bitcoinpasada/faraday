@@ -56,7 +56,7 @@ impl Worded for Said {
             Said::NameOnly(n) => one(s.stick_wipe_name_only, n),
             Said::NotDeleted(n, why) => Line::Filled(Text::fill(
                 s.stick_wipe_not_deleted,
-                &[n.as_str(), text_of(&why.words(show)).as_str()],
+                &[n.as_str(), text_of(&why.failure().words(show)).as_str()],
             )),
             Said::FreeZeroed(label) => one(s.stick_wipe_free_space, label),
             Said::PartitionZeroed(label) => one(s.stick_wipe_s_partition_zeroed, label),
@@ -70,8 +70,10 @@ impl Worded for Said {
             )),
             Said::StoppedBy(percent, why) => {
                 let why = match why {
-                    Why::Pulled(medium) => Text::fill(s.stick_wipe_the_was, &[noun(s, *medium)]),
-                    Why::Failed(failure) => text_of(&failure.words(show)),
+                    Why::Pulled(pulled) => {
+                        Text::fill(s.stick_wipe_the_was, &[noun(s, Medium::from(*pulled))])
+                    }
+                    Why::Failed(kind) => text_of(&kind.failure().words(show)),
                 };
                 Line::Filled(Text::fill(
                     s.stick_wipe_stopped,

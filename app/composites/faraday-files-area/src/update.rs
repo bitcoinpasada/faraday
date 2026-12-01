@@ -36,7 +36,7 @@ pub enum Refusal {
     /// The boot import's own refusal.
     BootImport(<faraday_boot_import::BootImport as Feature>::Refusal),
     /// What zeroing said, as a line for the person.
-    Said(crate::told::Told, bool),
+    Said(faraday_zeroing::Said, bool),
     /// Delete files or zeroing's own refusal: a file the boot import still reads, or a hold that
     /// a tap does not give.
     Zeroing(<Zeroing as Feature>::Refusal),
@@ -81,7 +81,7 @@ fn zeroing_out(out: faraday_zeroing::Out) -> Route<Msg, Out> {
         Z::Deleted { stick, name, .. } => Route::To(Msg::BootImport(
             faraday_boot_import::Msg::Dropped(stick, name),
         )),
-        Z::Log(said, ok) => Route::To(Msg::ZeroingSaid((&said).into(), ok)),
+        Z::Log(said, ok) => Route::To(Msg::ZeroingSaid(said, ok)),
         Z::Emptied { .. } => Route::Drop,
     }
 }

@@ -21,7 +21,7 @@ use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
 pub use model::Model;
-pub use msg::{Msg, Out, Press, Said, What, Why};
+pub use msg::{Kind, Msg, Out, Press, Pulled, Said, What, Why};
 pub use state::State;
 pub use update::Refusal;
 

@@ -8,7 +8,7 @@ use faraday_port::storage::{
 };
 use faraday_port::{Answer, Ask, Failure, Text};
 
-use crate::{Msg, Out, Press, Refusal, Said, State, Why, Zeroing};
+use crate::{Kind, Msg, Out, Press, Refusal, Said, State, Why, Zeroing};
 
 type Reply = Box<dyn FnOnce(StorageAnswer) -> Msg>;
 
@@ -437,7 +437,7 @@ fn a_failed_delete_and_a_failed_step_say_why() {
     let [deleted] = logged(&s.outs)[..] else {
         panic!("one line logged");
     };
-    assert!(matches!(deleted, Said::NotDeleted(n, Failure::Gone) if n.as_str() == "plain.bin"));
+    assert!(matches!(deleted, Said::NotDeleted(n, Kind::Gone) if n.as_str() == "plain.bin"));
     let deleted_words = worded(&v, deleted);
     assert!(deleted_words.contains(&worded(&v, &Failure::Gone)));
 
@@ -449,7 +449,7 @@ fn a_failed_delete_and_a_failed_step_say_why() {
     };
     assert!(matches!(
         stopped,
-        Said::StoppedBy(0, Why::Failed(Failure::ReadOnly))
+        Said::StoppedBy(0, Why::Failed(Kind::ReadOnly))
     ));
     let stopped_words = worded(&v, stopped);
     assert!(stopped_words.contains(&worded(&v, &Failure::ReadOnly)));

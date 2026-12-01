@@ -312,7 +312,7 @@ fn wiped(
                 })
                 .out(Out::Log(said, true))
         }
-        Err(why) => Effects::none().out(Out::Log(Said::NotDeleted(name, why), false)),
+        Err(why) => Effects::none().out(Out::Log(Said::NotDeleted(name, (&why).into()), false)),
     }
 }
 
@@ -343,7 +343,7 @@ fn emptied(state: &mut State, ticket: u32, done: Result<(), Failure>) -> Fx {
             let (stick, ticket) = (z.stick.clone(), z.ticket);
             Effects::none().out(out).and(zero_from(stick, ticket, 2))
         }
-        Err(why) => fail(state, Why::Failed(why)),
+        Err(why) => fail(state, Why::Failed((&why).into())),
     }
 }
 
@@ -358,7 +358,7 @@ fn stepped(state: &mut State, ticket: u32, done: Result<Step, Failure>, cx: &Ctx
     };
     let step = match done {
         Ok(step) => step,
-        Err(why) => return fail(state, Why::Failed(why)),
+        Err(why) => return fail(state, Why::Failed((&why).into())),
     };
     z.next = step.next;
     z.total = z.total.max(step.total);
@@ -416,7 +416,7 @@ fn sticks_changed(state: &mut State, cx: &Ctx<'_>) -> Fx {
         state.set_ask(None);
     }
     if state.zeroing().is_some_and(|z| !here(&z.stick)) {
-        return fail(state, Why::Pulled(cx.view.facts.medium));
+        return fail(state, Why::Pulled(cx.view.facts.medium.into()));
     }
     Effects::none()
 }
