@@ -966,11 +966,11 @@ dependencies = [
  "faraday-text",
  "faraday-tools-area",
  "faraday-totp",
+ "faraday-vanity",
  "faraday-vault-contents",
  "faraday-vault-list",
  "faraday-vault-unlock",
  "faraday-vaults",
- "faraday-vanity",
  "faraday-wallets-area",
 ]
 

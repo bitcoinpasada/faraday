@@ -717,6 +717,7 @@ fn a_key_typed_on_a_keys_page_reaches_its_field() {
     let vanity = |own| Msg::Vanity(FlowMsg::Own(own));
     let _ = Keys::update(&mut state, vanity(VOwn::Press(VPress::Dial(0))), &cx);
     let _ = Keys::update(&mut state, vanity(VOwn::Press(VPress::Script(2))), &cx);
-    typed(&mut state, Page::Vanity, 'q');
-    assert!(state.vanity.inner().prefix_text().ends_with('q'));
+    let fixed = state.vanity.inner().prefix_text().to_owned();
+    typed(&mut state, Page::Vanity, 'x');
+    assert_eq!(state.vanity.inner().prefix_text(), format!("{fixed}x"));
 }
