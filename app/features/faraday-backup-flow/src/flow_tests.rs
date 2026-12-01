@@ -1,7 +1,7 @@
 //! Backing up a key: the flow's slots, the figures' rules, the step list and what a lock leaves.
 
 use faraday_app_test::TestView;
-use faraday_kernel::{AtLock, StepFlow};
+use faraday_kernel::{AtLock, StepFlow, Underway};
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::StickMake;
 use faraday_text::Text;
@@ -95,6 +95,7 @@ pub(crate) fn reading(
         checked: false,
         first: false,
         chosen: false,
+        under: Underway,
     }
 }
 
@@ -113,6 +114,7 @@ pub(crate) fn writing(held: Vec<(Text, Bytes)>) -> Writing {
         held,
         label: t("A"),
         serial: None,
+        under: Underway,
     }
 }
 
@@ -139,6 +141,34 @@ fn a_lock_leaves_no_file_read_no_file_waiting_and_no_wish() {
     assert!(!f.holds().typed && f.holds().session);
     f.at_lock();
     assert!(f.live.writing.is_none());
+}
+
+/// Invariant: A lock leaves the flow's screen state as a new flow has it: no card open, no stick ignored or tried, no question or refusal standing, no vault being unlocked or made.
+/// Regression: A field of the flow's live state is left out of the derive's marks, so a lock leaves it set and the flow resumes with a stale question or choice.
+/// Owner: app
+#[test]
+fn a_lock_clears_what_the_screen_kept() {
+    let mut f = places(2);
+    let l = &mut f.live;
+    l.open = Some(Step::Sticks);
+    l.ignored = vec![t("s1")];
+    l.problem = Some(Problem::Boot);
+    l.no_pass = Some(1);
+    l.not_it = Some((0, t("a.kdbx")));
+    l.tried_from = vec![(0, 1, t("a.kdbx"))];
+    l.unlocking = Some(0);
+    l.creating = Some(1);
+    l.making = true;
+    l.crowd = true;
+    l.want = Some(1);
+    l.later_ask = Some(0);
+    l.stick_sheet = Some(1);
+    f.at_lock();
+    let l = &f.live;
+    assert!(l.open.is_none() && l.ignored.is_empty() && l.problem.is_none());
+    assert!(l.no_pass.is_none() && l.not_it.is_none() && l.tried_from.is_empty());
+    assert!(l.unlocking.is_none() && l.creating.is_none() && !l.making && !l.crowd);
+    assert!(l.want.is_none() && l.later_ask.is_none() && l.stick_sheet.is_none());
 }
 
 /// Invariant: A lock puts a flow back on the card its step leaves it at: Lock goes to Write (Vaults if adding), Make to Write once made and not adding else to Vaults, a made flow at Write with a vault never sealed back to Vaults adding, and Write with no stick to Done.

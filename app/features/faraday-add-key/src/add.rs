@@ -83,7 +83,7 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
         }
         Press::Replace => {
             let ready = match state.clash.take() {
-                Some(Clash { string }) => state.parts.replace(string),
+                Some(clash) => state.parts.replace(clash.into_string()),
                 None => false,
             };
             if ready {
@@ -261,7 +261,7 @@ fn add_part(state: &mut State, cx: &Ctx<'_>) -> bool {
                     Ok(false)
                 }
                 Ok(PartAdded::Clash(string)) => {
-                    state.clash = Some(Clash { string });
+                    state.clash = Some(Clash::new(string));
                     Ok(false)
                 }
                 Err(e) => Err(e),

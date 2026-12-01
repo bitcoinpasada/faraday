@@ -10,6 +10,8 @@ use faraday_port::ask::{Ask, AskId};
 use faraday_port::camera::{CameraId, CameraInfo, Failure, Started};
 use faraday_port::event::Key;
 
+use crate::dice::Part;
+use crate::state::Stream;
 use crate::{Msg, Offers, Out, Press, Randomness, State};
 
 fn cameras() -> Vec<CameraInfo> {
@@ -105,6 +107,26 @@ fn nothing_is_collected_before_a_source_is_chosen() {
     let _ = press(&mut state, &view, Press::Source(OwnSource::Dice));
     let _ = press(&mut state, &view, Press::Roll(3));
     assert!(state.holds().typed);
+}
+
+/// Invariant: A lock leaves Add randomness as it opens: no source chosen, the rolls and the dice entry gone, the stream off and nothing waiting for an answer.
+/// Regression: A field is left out of the derive's marks, so a chosen source, the rolls, a dice entry or the stream survives a lock.
+/// Owner: app
+#[test]
+fn a_lock_puts_the_page_back_as_it_opened() {
+    let view = TestView::device();
+    let mut state = State::new(Offers::default());
+    let _ = press(&mut state, &view, Press::Source(OwnSource::Dice));
+    let _ = press(&mut state, &view, Press::Roll(3));
+    state.stream = Stream::Starting;
+    state.done = true;
+    state.drawing = true;
+    state.focus = Some(Part::Dice);
+    assert!(state.holds().typed);
+    state.at_lock();
+    assert!(!state.page.chosen() && state.page.source() == OwnSource::Camera);
+    assert!(state.stream == Stream::Off && !state.done && !state.drawing && state.focus.is_none());
+    assert!(!state.holds().any());
 }
 
 /// Invariant: A dice batch goes to the session once, with its source, its count and its commitment, and the page then holds none of it.

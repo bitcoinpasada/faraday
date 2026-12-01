@@ -265,6 +265,19 @@ pub enum OwnSource {
     PointerKeys,
 }
 
+/// A lock puts the source back on the first one listed.
+impl crate::AtLock for OwnSource {
+    fn holds(&self) -> crate::Holds {
+        crate::Holds::NONE
+    }
+
+    fn hide(&mut self) {}
+
+    fn at_lock(&mut self) {
+        *self = OwnSource::Camera;
+    }
+}
+
 /// What a person added in this session, counted as it was taken: a count says what was taken, not
 /// how strong it is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

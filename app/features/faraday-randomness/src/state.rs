@@ -1,4 +1,4 @@
-use faraday_kernel::{AtLock, Holds};
+use faraday_kernel::{AtLock, Holds, Wiped, plain_at_lock};
 use faraday_port::ask::AskId;
 
 use crate::dice::{DiceEntry, Part};
@@ -29,17 +29,25 @@ pub(crate) enum Stream {
 
 /// What Add randomness holds: the batch being entered, wiped as it is added, as the page goes
 /// and at the lock; the counts of what was added are the session's (03 §7).
+#[derive(AtLock)]
 pub struct State {
+    #[lock(public)]
     pub(crate) offers: Offers,
+    #[lock(typed)]
     pub(crate) page: Own,
+    #[lock(session)]
     pub(crate) stream: Stream,
     /// A batch was just added from the page and the page shows it, with Done and Another.
+    #[lock(session)]
     pub(crate) done: bool,
     /// The dice entry a host opened (Create's passphrase), its rolls and the one-die roller.
-    pub(crate) dice: DiceEntry,
+    #[lock(typed)]
+    pub(crate) dice: Wiped<DiceEntry>,
     /// Where the dice entry's typing goes.
+    #[lock(session)]
     pub(crate) focus: Option<Part>,
     /// The roller's draw of 32 bytes is asked and not answered.
+    #[lock(session)]
     pub(crate) drawing: bool,
 }
 
@@ -50,7 +58,11 @@ impl State {
             page: Own::unchosen(),
             stream: Stream::Off,
             done: false,
-            dice: DiceEntry::default(),
+            dice: Wiped::new(
+                DiceEntry::default(),
+                |d| Holds::secret(d.holds()),
+                DiceEntry::at_lock,
+            ),
             focus: None,
             drawing: false,
         }
@@ -63,24 +75,17 @@ impl State {
     }
 }
 
-impl AtLock for State {
+/// A lock puts the camera's stream off: the host's answer of it is not kept.
+impl AtLock for Stream {
     fn holds(&self) -> Holds {
-        let mut holds = self.page.holds();
-        holds.typed |= self.dice.holds();
-        holds
+        Holds::NONE
     }
 
-    fn hide(&mut self) {
-        self.page.hide();
-    }
+    fn hide(&mut self) {}
 
-    /// Everything goes and nothing is added: a lock restarts the process.
     fn at_lock(&mut self) {
-        self.page.at_lock();
-        self.dice.at_lock();
-        self.focus = None;
-        self.drawing = false;
-        self.stream = Stream::Off;
-        self.done = false;
+        *self = Stream::Off;
     }
 }
+
+plain_at_lock!(Part);

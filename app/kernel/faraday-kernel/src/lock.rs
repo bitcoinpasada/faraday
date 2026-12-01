@@ -41,6 +41,15 @@ impl Holds {
         asks_first: None,
     };
 
+    /// A secret on its way where `held`, nothing else.
+    #[must_use]
+    pub fn secret(held: bool) -> Holds {
+        Holds {
+            typed: held,
+            ..Holds::NONE
+        }
+    }
+
     /// What two states hold together: each flag set where either sets it, the first loss named.
     #[must_use]
     pub fn merge(self, other: Holds) -> Holds {
@@ -258,5 +267,235 @@ impl Carried {
     /// (05 §7.3). The files stay.
     pub fn keep_any_mode(&mut self) {
         self.entries.retain(|entry| entry.any_mode);
+    }
+}
+
+// What a field of a struct state may be, so that `#[derive(AtLock)]` marks it (03 §2.3, rule A11).
+
+/// `AtLock` for a value that holds nothing a lock counts and that a lock puts back to its default.
+macro_rules! resets {
+    ($($t:ty),* $(,)?) => {
+        $(
+            impl AtLock for $t {
+                fn holds(&self) -> Holds {
+                    Holds::NONE
+                }
+
+                fn hide(&mut self) {}
+
+                fn at_lock(&mut self) {
+                    *self = <$t>::default();
+                }
+            }
+        )*
+    };
+}
+
+resets!(
+    bool, char, u8, u16, u32, u64, u128, usize, i8, i16, i32, i64, i128, isize, Text
+);
+
+/// `AtLock` for a type of a feature's own that holds no secret and is no state of its own: a
+/// lock counts nothing for it and the `Option`, `Vec` or struct that holds it empties it.
+#[macro_export]
+macro_rules! plain_at_lock {
+    ($($t:ty),* $(,)?) => {
+        $(
+            impl $crate::AtLock for $t {
+                fn holds(&self) -> $crate::Holds {
+                    $crate::Holds::NONE
+                }
+
+                fn hide(&mut self) {}
+
+                fn at_lock(&mut self) {}
+            }
+        )*
+    };
+}
+
+plain_at_lock!(faraday_port::storage::StickMake);
+
+/// Held bytes are a secret on their way while any are in; a lock wipes and empties them.
+impl AtLock for Bytes {
+    fn holds(&self) -> Holds {
+        Holds {
+            typed: !self.expose().is_empty(),
+            ..Holds::NONE
+        }
+    }
+
+    fn hide(&mut self) {}
+
+    fn at_lock(&mut self) {
+        faraday_crypto::Zeroize::zeroize(self);
+    }
+}
+
+/// A typed line is a secret on its way while it is not empty; a lock wipes it.
+impl AtLock for faraday_text::secret::SecretText {
+    fn holds(&self) -> Holds {
+        Holds {
+            typed: !self.is_empty(),
+            ..Holds::NONE
+        }
+    }
+
+    fn hide(&mut self) {}
+
+    fn at_lock(&mut self) {
+        self.clear();
+    }
+}
+
+/// What the value inside holds; a lock wipes it and puts `None`.
+impl<T: AtLock> AtLock for Option<T> {
+    fn holds(&self) -> Holds {
+        self.as_ref().map_or(Holds::NONE, AtLock::holds)
+    }
+
+    fn hide(&mut self) {
+        if let Some(v) = self {
+            v.hide();
+        }
+    }
+
+    fn at_lock(&mut self) {
+        if let Some(v) = self {
+            v.at_lock();
+        }
+        *self = None;
+    }
+}
+
+/// What the items hold together; a lock wipes each and empties the list (its room stays).
+impl<T: AtLock> AtLock for Vec<T> {
+    fn holds(&self) -> Holds {
+        self.iter().fold(Holds::NONE, |h, v| h.merge(v.holds()))
+    }
+
+    fn hide(&mut self) {
+        self.iter_mut().for_each(AtLock::hide);
+    }
+
+    fn at_lock(&mut self) {
+        self.iter_mut().for_each(AtLock::at_lock);
+        self.clear();
+    }
+}
+
+/// What the items hold together; a lock wipes each.
+impl<T: AtLock, const N: usize> AtLock for [T; N] {
+    fn holds(&self) -> Holds {
+        self.iter().fold(Holds::NONE, |h, v| h.merge(v.holds()))
+    }
+
+    fn hide(&mut self) {
+        self.iter_mut().for_each(AtLock::hide);
+    }
+
+    fn at_lock(&mut self) {
+        self.iter_mut().for_each(AtLock::at_lock);
+    }
+}
+
+macro_rules! at_lock_tuples {
+    ($(($($t:ident $i:tt),+))*) => {
+        $(
+            impl<$($t: AtLock),+> AtLock for ($($t,)+) {
+                fn holds(&self) -> Holds {
+                    Holds::NONE$(.merge(self.$i.holds()))+
+                }
+
+                fn hide(&mut self) {
+                    $(self.$i.hide();)+
+                }
+
+                fn at_lock(&mut self) {
+                    $(self.$i.at_lock();)+
+                }
+            }
+        )*
+    };
+}
+
+at_lock_tuples! {
+    (A 0, B 1)
+    (A 0, B 1, C 2)
+}
+
+/// A value a lock loses and that is no secret, such as the mark of a read or a write under way:
+/// it is "something a lock loses" (`Holds::session`) for as long as it exists. The `Option` that
+/// holds it drops it at a lock.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Underway;
+
+impl AtLock for Underway {
+    fn holds(&self) -> Holds {
+        Holds {
+            session: true,
+            ..Holds::NONE
+        }
+    }
+
+    fn hide(&mut self) {}
+
+    fn at_lock(&mut self) {}
+}
+
+/// A value of a type that carries its own wiping (a library's collection of secrets, a dice
+/// entry), with the lock rule beside it: what it counts as held and how a lock empties it. It
+/// reads and writes through `Deref` as the value does.
+pub struct Wiped<T> {
+    value: T,
+    held: fn(&T) -> Holds,
+    wipe: fn(&mut T),
+}
+
+impl<T> Wiped<T> {
+    /// A value that counts as `held` says and that `wipe` empties.
+    pub fn new(value: T, held: fn(&T) -> Holds, wipe: fn(&mut T)) -> Self {
+        Wiped { value, held, wipe }
+    }
+
+    /// A secret that wipes itself when dropped, held where its holder (an `Option` or a list)
+    /// drops it at a lock: it counts as a secret on its way for as long as it exists.
+    pub fn dropped(value: T) -> Self {
+        Wiped {
+            value,
+            held: |_| Holds::secret(true),
+            wipe: |_| {},
+        }
+    }
+
+    /// The value, out of its wrapper.
+    pub fn into_inner(self) -> T {
+        self.value
+    }
+}
+
+impl<T> core::ops::Deref for Wiped<T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        &self.value
+    }
+}
+
+impl<T> core::ops::DerefMut for Wiped<T> {
+    fn deref_mut(&mut self) -> &mut T {
+        &mut self.value
+    }
+}
+
+impl<T> AtLock for Wiped<T> {
+    fn holds(&self) -> Holds {
+        (self.held)(&self.value)
+    }
+
+    fn hide(&mut self) {}
+
+    fn at_lock(&mut self) {
+        (self.wipe)(&mut self.value);
     }
 }

@@ -41,7 +41,9 @@ pub use flow::{
     Back, CancelOffer, Ending, Flow, FlowFx, FlowMsg, FlowRefusal, StepFlow, Steps, Width,
 };
 pub use handle::{FileId, Gate, KeyId, SampleAsk, ScanFor, Ticket, Tool, Waiting, WalletId};
-pub use lock::{AtLock, Carried, CarryName, CarryValue, FileBox, Holds, Loss, MOVED, Moved};
+pub use lock::{
+    AtLock, Carried, CarryName, CarryValue, FileBox, Holds, Loss, MOVED, Moved, Underway, Wiped,
+};
 pub use message::{Message, Never, Public};
 pub use nav::{Frame, FrameSheet, Holder, Nav};
 pub use shared::{AnyChange, Change, ChangeId, Done, Owner, session, settings, vaults};

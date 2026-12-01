@@ -5,7 +5,7 @@
 //! None of these types is `Clone` or `Debug`: a copy of the held bytes would outlive the lock, and
 //! a print would show them.
 
-use faraday_kernel::{AtLock, Holds};
+use faraday_kernel::{AtLock, Underway, plain_at_lock};
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::StickMake;
 use faraday_text::Text;
@@ -25,8 +25,8 @@ pub enum Purpose {
 }
 
 /// The vault files read off a stick, with their bytes in wiping buffers.
-#[derive(Default)]
-pub struct ReadFiles(Vec<(VaultRead, Bytes)>);
+#[derive(Default, AtLock)]
+pub struct ReadFiles(#[lock(typed)] Vec<(VaultRead, Bytes)>);
 
 impl ReadFiles {
     /// Adds a file read.
@@ -51,122 +51,181 @@ impl ReadFiles {
 }
 
 /// A stick being read.
+#[derive(AtLock)]
 pub struct Reading {
     /// The shell's id for it.
-    pub id: Text,
+    #[lock(session)]
+    pub(crate) id: Text,
     /// The slot it is read for.
-    pub slot: usize,
+    #[lock(session)]
+    pub(crate) slot: usize,
     /// What for.
-    pub purpose: Purpose,
+    #[lock(session)]
+    pub(crate) purpose: Purpose,
     /// Its label.
-    pub label: Text,
+    #[lock(session)]
+    pub(crate) label: Text,
     /// What the device reports of itself.
-    pub make: StickMake,
+    #[lock(session)]
+    pub(crate) make: StickMake,
     /// Its serial.
-    pub serial: Option<u32>,
+    #[lock(session)]
+    pub(crate) serial: Option<u32>,
     /// Its files.
-    pub listing: Vec<(Text, u64)>,
+    #[lock(session)]
+    pub(crate) listing: Vec<(Text, u64)>,
     /// Files still being read.
-    pub pending: Vec<Text>,
+    #[lock(session)]
+    pub(crate) pending: Vec<Text>,
     /// The space is still being asked for.
-    pub space_pending: bool,
+    #[lock(session)]
+    pub(crate) space_pending: bool,
     /// Free bytes.
-    pub free: Option<u64>,
+    #[lock(session)]
+    pub(crate) free: Option<u64>,
     /// The vault files read, with their bytes.
-    pub files: ReadFiles,
+    #[lock(typed)]
+    pub(crate) files: ReadFiles,
     /// Why it cannot be used, or is refused.
-    pub problem: Option<Problem>,
+    #[lock(session)]
+    pub(crate) problem: Option<Problem>,
     /// Why a vault file on the stick was not read: this computer has not the memory for it.
-    pub short: Option<Text>,
+    #[lock(session)]
+    pub(crate) short: Option<Text>,
     /// How each vault the stick keeps is kept on it, as chosen.
-    pub picks: Vec<(usize, Pick)>,
+    #[lock(session)]
+    pub(crate) picks: Vec<(usize, Pick)>,
     /// Bound: waits for the stick to be pulled.
-    pub bound: bool,
+    #[lock(session)]
+    pub(crate) bound: bool,
     /// The second-stick hold is still needed (the write).
-    pub hold: bool,
+    #[lock(session)]
+    pub(crate) hold: bool,
     /// The vault whose copy on this stick differs from one already in Files: the vault, this
     /// stick's file and the label of the copy in Files.
-    pub differs: Option<(usize, Text, Text)>,
+    #[lock(session)]
+    pub(crate) differs: Option<(usize, Text, Text)>,
     /// The vaults whose copy on this stick was declined.
-    pub declined: Vec<usize>,
+    #[lock(session)]
+    pub(crate) declined: Vec<usize>,
     /// The stick is the medium the machine started from: it stays in.
-    pub boot: bool,
+    #[lock(session)]
+    pub(crate) boot: bool,
     /// The copy was refused until the hold is done.
-    pub checked: bool,
+    #[lock(session)]
+    pub(crate) checked: bool,
     /// This reading first bound the stick to its slot.
-    pub first: bool,
+    #[lock(session)]
+    pub(crate) first: bool,
     /// The person pressed **Use {label}** for it: it is bound once read with no second tap, unless
     /// it reads like a stick bound to another place.
-    pub chosen: bool,
+    #[lock(session)]
+    pub(crate) chosen: bool,
+    /// The read or write is under way: a lock loses it.
+    #[lock(session)]
+    pub(crate) under: Underway,
 }
 
 /// A write under way. Its plain files are held until the vault files sent with them are written.
+#[derive(AtLock)]
 pub struct Writing {
     /// The stick's id.
-    pub id: Text,
+    #[lock(session)]
+    pub(crate) id: Text,
     /// The slot.
-    pub slot: usize,
+    #[lock(session)]
+    pub(crate) slot: usize,
     /// The stick it is for: its result is counted for this target, wherever its slot is by then.
-    pub target: Target,
+    #[lock(session)]
+    pub(crate) target: Target,
     /// Files sent and not yet answered: the name sent and its SHA-256.
-    pub pending: Vec<(Text, [u8; 32])>,
+    #[lock(session)]
+    pub(crate) pending: Vec<(Text, [u8; 32])>,
     /// Files answered, read back and matched: the name written as.
-    pub done: Vec<(Text, [u8; 32])>,
+    #[lock(session)]
+    pub(crate) done: Vec<(Text, [u8; 32])>,
     /// The files sent that are not vaults, by the name sent: each may be written again once when
     /// it does not read back.
-    pub plain: Vec<Text>,
+    #[lock(session)]
+    pub(crate) plain: Vec<Text>,
     /// The files written again, by the name the flow meant them under.
-    pub retried: Vec<Text>,
+    #[lock(session)]
+    pub(crate) retried: Vec<Text>,
     /// A name a file was sent again under, with the name the flow meant it under.
-    pub aliases: Vec<(Text, Text)>,
+    #[lock(session)]
+    pub(crate) aliases: Vec<(Text, Text)>,
     /// Pictures written whose codes are being read back: the name written as, the name meant, and
     /// the file's SHA-256.
-    pub qr: Vec<(Text, Text, [u8; 32])>,
+    #[lock(session)]
+    pub(crate) qr: Vec<(Text, Text, [u8; 32])>,
     /// The vault files sent and not yet written.
-    pub vaults_open: Vec<Text>,
+    #[lock(session)]
+    pub(crate) vaults_open: Vec<Text>,
     /// The plain files held back until `vaults_open` is empty: name and bytes.
-    pub held: Vec<(Text, Bytes)>,
+    #[lock(typed)]
+    pub(crate) held: Vec<(Text, Bytes)>,
     /// The stick's label.
-    pub label: Text,
+    #[lock(session)]
+    pub(crate) label: Text,
     /// The stick's FAT volume serial.
-    pub serial: Option<u32>,
+    #[lock(session)]
+    pub(crate) serial: Option<u32>,
+    /// The read or write is under way: a lock loses it.
+    #[lock(session)]
+    pub(crate) under: Underway,
 }
 
 /// What the screen keeps of a flow, and the secrets it holds; none of it is kept across a lock.
-#[derive(Default)]
+#[derive(Default, AtLock)]
 pub struct Live {
     /// The card open, where the person opened another than the flow's step.
+    #[lock(session)]
     pub(crate) open: Option<Step>,
     /// The stick being read.
+    #[lock(session)]
     pub(crate) reading: Option<Reading>,
     /// Sticks (by id) left alone until they are pulled.
+    #[lock(session)]
     pub(crate) ignored: Vec<Text>,
     /// A write under way.
+    #[lock(session)]
     pub(crate) writing: Option<Writing>,
     /// A line over the card: why the last stick was refused.
+    #[lock(session)]
     pub(crate) problem: Option<Problem>,
     /// The vault whose "I do not have its passphrase" is open.
+    #[lock(session)]
     pub(crate) no_pass: Option<usize>,
     /// The vault and the file of the last mismatch: that file is another vault.
+    #[lock(session)]
     pub(crate) not_it: Option<(usize, Text)>,
     /// For each known vault, the slot and the stick's file name of the file tried for it.
+    #[lock(session)]
     pub(crate) tried_from: Vec<(usize, usize, Text)>,
     /// The vault being unlocked.
+    #[lock(session)]
     pub(crate) unlocking: Option<usize>,
     /// The vault being made, while its form shows.
+    #[lock(session)]
     pub(crate) creating: Option<usize>,
     /// The key is being made.
+    #[lock(session)]
     pub(crate) making: bool,
     /// Two sticks are in.
+    #[lock(session)]
     pub(crate) crowd: bool,
     /// The waiting stick the person pressed last: the next stick put in goes to it.
+    #[lock(session)]
     pub(crate) want: Option<usize>,
     /// The stick asked whether to check later, while its dialog shows.
+    #[lock(session)]
     pub(crate) later_ask: Option<usize>,
     /// The checked stick whose sheet is open at Bring in the sticks.
+    #[lock(session)]
     pub(crate) stick_sheet: Option<usize>,
     /// The codex32 string the round's last **Copy the key** stopped on, offered to be typed in
     /// place. A secret.
+    #[lock(typed)]
     pub(crate) wish: Option<Bytes>,
 }
 
@@ -181,30 +240,6 @@ impl Live {
         self.unlocking = None;
         self.reading = None;
     }
-
-    /// A secret is held: a vault file read, a plain file waiting to be written or the wish.
-    fn holds_secret(&self) -> bool {
-        self.reading.as_ref().is_some_and(|r| !r.files.is_empty())
-            || self.writing.as_ref().is_some_and(|w| !w.held.is_empty())
-            || self.wish.is_some()
-    }
 }
 
-impl AtLock for Live {
-    fn holds(&self) -> Holds {
-        Holds {
-            typed: self.holds_secret(),
-            // A read or a write under way is lost at a lock; it is not secret.
-            session: self.reading.is_some() || self.writing.is_some(),
-            ..Holds::NONE
-        }
-    }
-
-    fn hide(&mut self) {
-        // Nothing of it is on show: the files are bytes, the wish is typed in place by a press.
-    }
-
-    fn at_lock(&mut self) {
-        *self = Live::default();
-    }
-}
+plain_at_lock!(Purpose, VaultRead, Pick, Problem, Target, Step);

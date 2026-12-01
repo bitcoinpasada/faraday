@@ -9,7 +9,7 @@ use faraday_bip::codex32::{self, Codex32};
 use faraday_bip::keys::Fingerprint;
 use faraday_bip::slip39;
 use faraday_forms::Form;
-use faraday_kernel::{AtLock, Holds, Public, WalletId};
+use faraday_kernel::{AtLock, Public, WalletId, Wiped, plain_at_lock};
 use faraday_keys::Refusal as KeysRefusal;
 use faraday_keys::xprv::HexSeedRefusal;
 use faraday_pass_field as pass;
@@ -111,30 +111,58 @@ pub(crate) enum Problem {
 
 /// A string at an index already in, which differs from the one held (`docs/CODEX32.md` §8.5):
 /// held until Keep the one held or Replace it. Its string is a secret and wipes itself.
+/// A codex32 string held for the answer to a clash: the string wipes itself as it is dropped.
+#[derive(AtLock)]
 pub(crate) struct Clash {
-    pub(crate) string: Codex32,
+    #[lock(typed)]
+    pub(crate) string: Wiped<Codex32>,
+}
+
+impl Clash {
+    pub(crate) fn new(string: Codex32) -> Clash {
+        Clash {
+            string: Wiped::dropped(string),
+        }
+    }
+
+    pub(crate) fn into_string(self) -> Codex32 {
+        self.string.into_inner()
+    }
 }
 
 /// Add a key's state.
+#[derive(AtLock)]
 pub struct State {
+    #[lock(typed)]
     pub(crate) ways: ways::State,
+    #[lock(public)]
     pub(crate) begun: Begin,
+    #[lock(typed)]
     pub(crate) pass: pass::State,
     /// Typing goes to the passphrase rather than the words.
+    #[lock(session)]
     pub(crate) on_passphrase: bool,
     /// What is typed in a form other than words: a share's words, a string, a key, a seed.
+    #[lock(typed)]
     pub(crate) line: SecretText,
-    pub(crate) parts: Parts,
+    #[lock(typed)]
+    pub(crate) parts: Wiped<Parts>,
+    #[lock(typed)]
     pub(crate) clash: Option<Clash>,
     /// The last string typed was in already, the same.
+    #[lock(session)]
     pub(crate) already: bool,
+    #[lock(session)]
     pub(crate) problem: Option<Problem>,
     /// The problem is the passphrase field's refusal of the key just typed: it stays until the
     /// next key.
+    #[lock(session)]
     pub(crate) refused: bool,
     /// A key is on its way to the session and its answer has not come.
+    #[lock(session)]
     pub(crate) adding: bool,
     /// The key on its way is words, which take a seed already loaded as given.
+    #[lock(session)]
     pub(crate) as_given: bool,
 }
 
@@ -157,7 +185,7 @@ impl State {
             pass: pass.waiting_for_eye(),
             on_passphrase: false,
             line: SecretText::new(),
-            parts: Parts::default(),
+            parts: Parts::held(),
             clash: None,
             already: false,
             problem: None,
@@ -239,33 +267,4 @@ impl State {
     }
 }
 
-impl AtLock for State {
-    fn holds(&self) -> Holds {
-        Holds {
-            kept: false,
-            typed: self.holds_any(),
-            session: false,
-            asks_first: None,
-        }
-    }
-
-    /// The passphrase's eye closes; what was typed stays.
-    fn hide(&mut self) {
-        self.ways.hide();
-        self.pass.hide();
-    }
-
-    fn at_lock(&mut self) {
-        self.ways.at_lock();
-        self.pass.at_lock();
-        self.line.clear();
-        self.parts.clear();
-        self.clash = None;
-        self.problem = None;
-        self.already = false;
-        self.refused = false;
-        self.adding = false;
-        self.as_given = false;
-        self.on_passphrase = false;
-    }
-}
+plain_at_lock!(Problem);

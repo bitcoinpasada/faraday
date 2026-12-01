@@ -10,7 +10,7 @@ use faraday_bip::codex32::{self, Codex32};
 use faraday_bip::slip39;
 use faraday_entropy::SeedXor;
 use faraday_forms::Form;
-use faraday_kernel::Ctx;
+use faraday_kernel::{Ctx, Holds, Wiped};
 
 use crate::state::Problem;
 
@@ -59,6 +59,16 @@ pub(crate) enum Added {
 }
 
 impl Parts {
+    /// No part in, with the lock rule beside it: any part in is a secret on its way, and a lock
+    /// forgets every part.
+    pub(crate) fn held() -> Wiped<Parts> {
+        Wiped::new(
+            Parts::default(),
+            |p| Holds::secret(p.holds_any()),
+            Parts::clear,
+        )
+    }
+
     /// Whether any share, string or part is in: each is a secret held.
     #[must_use]
     pub fn holds_any(&self) -> bool {

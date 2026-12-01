@@ -6,7 +6,7 @@
 
 use faraday_entropy::{CameraNoise, CardDraws, CoinFlips, DiceRolls, FrameStats, PointerKeys};
 use faraday_kernel::session::OwnSource;
-use faraday_kernel::{AtLock, Holds};
+use faraday_kernel::{AtLock, Holds, Wiped, plain_at_lock};
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_strings::EN;
@@ -62,29 +62,41 @@ impl Note {
 
 /// Add randomness while it is open. Its batches are the person's own randomness and are wiped as
 /// they are added, as the page goes and at the lock.
+#[derive(AtLock)]
 pub(crate) struct Own {
     /// The source shown.
+    #[lock(session)]
     source: OwnSource,
     /// The person has chosen `source`: until then no pad is live, no key is taken and no camera
     /// runs (owner, 2026-10-26: nothing is collected passively).
+    #[lock(session)]
     chosen: bool,
     /// Rolls not yet added.
-    dice: DiceRolls,
+    #[lock(typed)]
+    dice: Wiped<DiceRolls>,
     /// Flips not yet added.
-    coins: CoinFlips,
+    #[lock(typed)]
+    coins: Wiped<CoinFlips>,
     /// Cards drawn from the deck being entered, not yet added.
-    cards: CardDraws,
+    #[lock(typed)]
+    cards: Wiped<CardDraws>,
     /// Pointer moves and keys not yet added.
-    pk: PointerKeys,
+    #[lock(typed)]
+    pk: Wiped<PointerKeys>,
     /// Dice are entered by typing, with the box shown; or by buttons.
-    typing: bool,
+    #[lock(session)]
+    typing: Wiped<bool>,
     /// A card's rank, picked before its suit.
+    #[lock(session)]
     rank: Option<u8>,
     /// The camera's newest frame's luma, while the camera is on; wiped when replaced.
+    #[lock(typed)]
     frame: Option<Bytes>,
     /// The last frame taken's statistics, taken or refused.
-    last_frame: Option<FrameStats>,
+    #[lock(session)]
+    last_frame: Wiped<Option<FrameStats>>,
     /// What the last press could not do.
+    #[lock(session)]
     note: Option<Note>,
 }
 
@@ -94,14 +106,30 @@ impl Own {
         Own {
             source: OwnSource::Camera,
             chosen: false,
-            dice: DiceRolls::new(),
-            coins: CoinFlips::new(),
-            cards: CardDraws::new(),
-            pk: PointerKeys::new(),
-            typing: true,
+            dice: Wiped::new(
+                DiceRolls::new(),
+                |d| Holds::secret(!d.is_empty()),
+                DiceRolls::clear,
+            ),
+            coins: Wiped::new(
+                CoinFlips::new(),
+                |c| Holds::secret(!c.is_empty()),
+                CoinFlips::clear,
+            ),
+            cards: Wiped::new(
+                CardDraws::new(),
+                |c| Holds::secret(!c.is_empty()),
+                CardDraws::clear,
+            ),
+            pk: Wiped::new(
+                PointerKeys::new(),
+                |p| Holds::secret(!p.is_empty()),
+                PointerKeys::clear,
+            ),
+            typing: Wiped::new(true, |_| Holds::NONE, |t| *t = true),
             rank: None,
             frame: None,
-            last_frame: None,
+            last_frame: Wiped::new(None, |_| Holds::NONE, |f| *f = None),
             note: None,
         }
     }
@@ -118,7 +146,7 @@ impl Own {
 
     /// Dice are entered by typing (the box) rather than by buttons.
     pub(crate) fn typing(&self) -> bool {
-        self.typing
+        *self.typing
     }
 
     /// The rank picked, waiting for its suit.
@@ -128,7 +156,7 @@ impl Own {
 
     /// The last frame taken's statistics, taken or refused.
     pub(crate) fn last_frame(&self) -> Option<FrameStats> {
-        self.last_frame
+        *self.last_frame
     }
 
     /// What the last press could not do.
@@ -249,7 +277,7 @@ impl Own {
             Act::Rank(r) if self.source == OwnSource::Cards => self.rank = Some(r),
             Act::Suit(s) if self.source == OwnSource::Cards => self.suit(s),
             Act::Frame if self.source == OwnSource::Camera => return self.take_frame(),
-            Act::Typing(t) => self.typing = t,
+            Act::Typing(t) => *self.typing = t,
             Act::Undo => self.undo(),
             Act::Clear => self.clear_shown(),
             Act::Add => return self.take_batch(),
@@ -280,7 +308,7 @@ impl Own {
         };
         let mut camera = CameraNoise::new();
         let (stats, taken) = camera.push(luma.expose());
-        self.last_frame = Some(stats);
+        *self.last_frame = Some(stats);
         if !taken {
             self.note = Some(Note::TooLittleVariation);
             return None;
@@ -388,23 +416,4 @@ fn key_code(key: &Key) -> Option<u32> {
     }
 }
 
-impl AtLock for Own {
-    /// Entries not yet added and a camera frame are a secret on their way.
-    fn holds(&self) -> Holds {
-        Holds {
-            kept: false,
-            typed: self.dice.len() + self.coins.len() + self.cards.len() + self.pk.len() > 0
-                || self.frame.is_some(),
-            session: false,
-            asks_first: None,
-        }
-    }
-
-    fn hide(&mut self) {}
-
-    /// Every batch not yet added goes, the last frame, and the source chosen: a lock restarts the
-    /// process, so nothing is carried.
-    fn at_lock(&mut self) {
-        *self = Own::unchosen();
-    }
-}
+plain_at_lock!(Note);

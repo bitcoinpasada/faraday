@@ -10,6 +10,7 @@ use faraday_forms::Form;
 use faraday_pass_field as pass;
 use faraday_text::secret::SecretText;
 
+use crate::state::Problem;
 use crate::{AddKey, Msg, Press, Refusal, State};
 
 fn type_text(state: &mut State, text: &str) {
@@ -41,6 +42,23 @@ fn enter(state: &mut State, view: &TestView) -> usize {
     seen(AddKey::update(state, Msg::Key(Key::Enter), &view.ctx()))
         .changes
         .len()
+}
+
+/// Invariant: A lock leaves Add a key with no refusal and none of its flags set, as when it was opened, though nothing secret is in.
+/// Regression: A field is left out of the derive's marks, so a refusal or a flag of the card survives a lock and shows on the card the next process opens.
+/// Owner: app
+#[test]
+fn a_lock_forgets_the_refusal_and_the_flags() {
+    let mut s = State::new();
+    s.problem = Some(Problem::EveryPartHas);
+    s.on_passphrase = true;
+    s.already = true;
+    s.refused = true;
+    s.adding = true;
+    s.as_given = true;
+    s.at_lock();
+    assert!(s.problem.is_none() && !s.already && !s.refused && !s.adding && !s.as_given);
+    assert!(!s.on_passphrase && !s.holds().any());
 }
 
 /// Invariant: A lock leaves nothing typed: the words, the passphrase, the line, the parts and a string held in a clash are gone and the state holds nothing.
@@ -82,9 +100,9 @@ fn a_lock_leaves_nothing_typed() {
     // A string held for its answer.
     let mut s = State::new();
     choose(&mut s, Form::Codex32, &view);
-    s.clash = Some(crate::state::Clash {
-        string: faraday_bip::codex32::Codex32::parse(SHARE_C).unwrap(),
-    });
+    s.clash = Some(crate::state::Clash::new(
+        faraday_bip::codex32::Codex32::parse(SHARE_C).unwrap(),
+    ));
     assert!(s.holds().typed);
     s.at_lock();
     assert!(!s.holds().any());
