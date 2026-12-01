@@ -13,6 +13,7 @@ mod flow;
 mod made;
 mod model;
 mod msg;
+mod multisig_check;
 mod page;
 mod path;
 mod present;
@@ -62,3 +63,6 @@ mod tests;
 
 #[cfg(test)]
 mod copy_tests;
+
+#[cfg(test)]
+mod multisig_tests;

@@ -1,0 +1,106 @@
+//! Check a multisig setup's seed: what the seed the check holds is to a setup's cosigners (`main`'s
+//! `multisig_check`). The seed is the one the flow's own store holds for the Seed and Passphrase
+//! cards; the setup is public. Reading a setup (the scanner, Files' reader, the wallets loaded)
+//! and the rows of the confirmation sheet belong to the owners that hold those; here are the
+//! refusals of a setup's text and the answer for a seed against a setup.
+
+mod judge;
+
+use faraday_bip::policy::WalletPolicy;
+use faraday_crypto::work::Compute;
+use faraday_keys::Keys;
+use faraday_strings::EN;
+use faraday_text::Text;
+
+pub use judge::{SeedIs, held_in};
+
+/// The cards of Check a multisig setup's seed check: the Seed and Passphrase cards only.
+pub const CARDS: usize = 2;
+
+/// What the seed given to Check a seed against it is to the setup.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SeedAnswer {
+    /// The seed is these cosigners' key, by their places, and the warning line where another
+    /// cosigner's fingerprint is the seed's with a key that is not.
+    Key(Vec<usize>, Option<Text>),
+    /// Not a key of the wallet; `true` where the same words with no passphrase make a cosigner.
+    Not(bool),
+    /// A cosigner's fingerprint is the seed's and its key is not: the warning line.
+    Changed(Text),
+}
+
+/// Whether a file of Files reads as a wallet of more than one key.
+#[must_use]
+pub fn is_setup(policy: Option<&WalletPolicy>) -> bool {
+    policy.is_some_and(|p| p.keys().len() > 1)
+}
+
+/// Whether the text holds an extended private key: a setup that does is refused.
+#[must_use]
+pub fn holds_private_key(text: &str) -> bool {
+    const HEADS: [&str; 10] = [
+        "xprv", "yprv", "zprv", "tprv", "uprv", "vprv", "Yprv", "Zprv", "Uprv", "Vprv",
+    ];
+    text.split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|t| t.len() > 100 && HEADS.iter().any(|h| t.starts_with(h)))
+}
+
+/// The line a setup's text is refused with before it is read, if it is: a private key in it.
+#[must_use]
+pub fn refused_text(text: &str) -> Option<Text> {
+    holds_private_key(text).then(|| Text::of(EN.mscheck_private))
+}
+
+/// The line for a setup that is not a wallet of several keys.
+#[must_use]
+pub fn one_key() -> Text {
+    Text::of(EN.mscheck_refused_one_key)
+}
+
+/// Costs a read of the text, its checksum, its quorum and a derivation of each key. Reads `text`
+/// as a wallet of several keys, or gives the line why it is refused: a private key, a descriptor
+/// checksum that fails, a text that is not a wallet, one key alone.
+pub fn check_text(c: &Compute, text: &str) -> Result<WalletPolicy, Text> {
+    if let Some(line) = refused_text(text) {
+        return Err(line);
+    }
+    let trimmed = text.trim();
+    let facts = faraday_bip::descriptor::script_type(trimmed)
+        .and_then(|_| faraday_bip::descriptor::checksum_facts(c, trimmed));
+    if let Some(f) = &facts
+        && let Some((given, false)) = &f.given
+    {
+        return Err(Text::fill(EN.mscheck_checksum_fails, &[given, &f.checksum]));
+    }
+    let policy = faraday_intake::wallet::read_wallet(c, text).map_err(|e| e.text())?;
+    if !is_setup(Some(&policy)) {
+        return Err(one_key());
+    }
+    Ok(policy)
+}
+
+/// Costs what [`held_in`] costs. The answer for the seed `keys` holds against `policy`; `None`
+/// where it holds none.
+#[must_use]
+pub fn seed_given(c: &Compute, keys: &Keys, policy: &WalletPolicy) -> Option<SeedAnswer> {
+    let warning = |k: usize| {
+        let key = policy.keys().get(k)?;
+        let (fp, path) = (key.fingerprint()?, key.path()?);
+        let shown = Text::replaced(&Text::formatted(format_args!("{path}")), "'", "h");
+        let at = if shown.as_str().is_empty() {
+            Text::of("m")
+        } else {
+            Text::formatted(format_args!("m/{}", shown.as_str()))
+        };
+        Some(Text::fill(
+            EN.mscheck_wrong_key,
+            &[&Text::formatted(format_args!("{fp}")), &at],
+        ))
+    };
+    Some(match held_in(c, keys, policy)? {
+        SeedIs::Key(ours, finger) => SeedAnswer::Key(ours, finger.and_then(warning)),
+        SeedIs::Fingerprint(k) => warning(k).map_or(SeedAnswer::Not(false), SeedAnswer::Changed),
+        SeedIs::Without => SeedAnswer::Not(true),
+        SeedIs::Neither => SeedAnswer::Not(false),
+    })
+}
