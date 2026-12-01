@@ -6566,3 +6566,164 @@ mod aezeed_source {
         }
     }
 }
+
+mod slip39_set_source {
+    use super::*;
+    use faraday_bip::keys::Network;
+    use faraday_bip::slip39::{self, Share};
+    use faraday_kernel::session::{ForgetSet, HoldShare, ShareRefusal};
+
+    // SLIP-39's published vectors (`tools/vectors/slip39/vectors.json`): vector 4 is a 2-of-3 set
+    // (two shares of it), vector 2 a share with a bad checksum, vector 6 two shares of different
+    // sets. The view is on the test network, as the vectors are public samples.
+    const A: &str = "shadow pistol academic always adequate wildlife fancy gross oasis cylinder \
+        mustang wrist rescue view short owner flip making coding armed";
+    const B: &str = "shadow pistol academic acid actress prayer class unknown daughter sweater \
+        depict flip twice unkind craft early superior advocate guest smoking";
+    const BAD_CHECKSUM: &str = "duckling enlarge academic academic agency result length solution \
+        fridge kidney coal piece deal husband erode duke ajar critical decision kidney";
+    const OTHER_SET: &str = "adequate smoking academic acid debut wine petition glen cluster slow \
+        rhyme slow simple epidemic rumor junk tracks treat olympic tolerate";
+
+    fn hold(share: &str) -> Change {
+        Change::HoldShare(HoldShare {
+            share: SecretText::of(share),
+        })
+    }
+
+    /// The share given, answered at once (holding is no job).
+    fn held(state: &mut State, cx: &Ctx<'_>, n: u32, share: &str) -> Result<(), ShareRefusal> {
+        let mut fx = give(state, cx, n, hold(share));
+        assert!(fx.jobs.is_empty(), "holding a share is no job");
+        match fx.dones.pop() {
+            Some((i, Done::Session(session::Done::HoldShare(answer)))) if i == id(n) => answer,
+            _ => panic!("the share was not answered"),
+        }
+    }
+
+    fn refused(answer: Result<(), ShareRefusal>) -> String {
+        match answer {
+            Err(ShareRefusal::Refused(line)) => line.as_str().to_string(),
+            Err(ShareRefusal::Moving) => panic!("moving, not refused by the keys"),
+            Ok(()) => panic!("the share was held"),
+        }
+    }
+
+    /// Invariant: Typed shares of a SLIP-39 set are held one at a time as Convert's source, not as keys: the set's facts say when a quorum is typed, and the key list does not change.
+    /// Regression: A share is added to the key list, a share typed in capitals or with spaces round it is refused, or the set recovers before its threshold is typed.
+    /// Owner: app
+    #[test]
+    fn typed_shares_are_held_until_the_set_recovers() {
+        let view = TestView::device_on(Network::Testnet).with_selftest_passed();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let loud = format!("  {}  ", A.to_uppercase());
+        assert!(held(&mut state, &cx, 1, &loud).is_ok());
+        let facts = state.store.keys().slip39_set_facts().expect("held");
+        assert!(!facts.recoverable);
+        assert_eq!(facts.groups[0].members.len(), 1);
+        assert!(held(&mut state, &cx, 2, B).is_ok());
+        let facts = state.store.keys().slip39_set_facts().expect("held");
+        assert!(facts.recoverable && facts.groups[0].quorum);
+        assert_eq!(state.keys().len(), 0);
+    }
+
+    /// Invariant: A share with a bad checksum, a share of another set, one given twice and a word off the list are each refused in the words `main` gave SLIP-39's own error, and what was held stays.
+    /// Regression: A refusal replaces or clears the set held, or says something other than the error SLIP-39 gave.
+    /// Owner: app
+    #[test]
+    fn each_refusal_says_slip39s_words_and_keeps_the_set() {
+        let view = TestView::device_on(Network::Testnet).with_selftest_passed();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        assert!(held(&mut state, &cx, 1, A).is_ok());
+        let before = state
+            .store
+            .keys()
+            .slip39_set_facts()
+            .cloned()
+            .expect("held");
+
+        let bad = Share::parse(BAD_CHECKSUM).err().expect("a bad checksum");
+        assert_eq!(
+            refused(held(&mut state, &cx, 2, BAD_CHECKSUM)),
+            faraday_strings::bip::slip39_error(&bad).as_str()
+        );
+        let other = [
+            Share::parse(A).expect("a"),
+            Share::parse(OTHER_SET).expect("other"),
+        ];
+        let not_same = slip39::check_gathered(&other).err().expect("another set");
+        assert_eq!(
+            refused(held(&mut state, &cx, 3, OTHER_SET)),
+            faraday_strings::bip::slip39_error(&not_same).as_str()
+        );
+        let twice = [Share::parse(A).expect("a"), Share::parse(A).expect("a")];
+        let again = slip39::check_gathered(&twice).err().expect("a duplicate");
+        assert_eq!(
+            refused(held(&mut state, &cx, 4, A)),
+            faraday_strings::bip::slip39_error(&again).as_str()
+        );
+        let off = refused(held(&mut state, &cx, 5, "zzzz academic"));
+        assert!(!off.is_empty());
+        assert_eq!(state.store.keys().slip39_set_facts().cloned(), Some(before));
+    }
+
+    /// Invariant: A forget drops the set held, and a lock drops it with the keys.
+    /// Regression: The set outlives the flow that held it or a lock.
+    /// Owner: app
+    #[test]
+    fn forget_and_lock_drop_the_set() {
+        let view = TestView::device_on(Network::Testnet).with_selftest_passed();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        assert!(held(&mut state, &cx, 1, A).is_ok());
+        let fx = give(&mut state, &cx, 2, Change::ForgetSet(ForgetSet));
+        assert!(matches!(
+            fx.dones.as_slice(),
+            [(i, Done::Session(session::Done::ForgetSet(())))] if *i == id(2)
+        ));
+        assert!(state.store.keys().slip39_set_facts().is_none());
+
+        let mut locked = started(&view);
+        assert!(held(&mut locked, &cx, 1, A).is_ok());
+        assert!(locked.store.keys().holds_secret());
+        locked.at_lock();
+        assert!(locked.store.keys().slip39_set_facts().is_none());
+        assert!(!locked.store.keys().holds_secret());
+    }
+
+    /// Invariant: A share reaching a moving session is refused as `Moving`, one reaching a session with a stick attached or before the self-test has passed is refused with the keys' own sentence, and each holds nothing.
+    /// Regression: A share is held while the session moves, beside an attached stick or while keys may not load, which `main` refused.
+    /// Owner: app
+    #[test]
+    fn a_moving_session_a_stick_and_an_early_share_hold_nothing() {
+        let early = TestView::device_on(Network::Testnet);
+        let stick = TestView::device_on(Network::Testnet)
+            .with_selftest_passed()
+            .with_stick_attached();
+        let noun = crate::store::stick_in_the_way(stick.ctx().view.facts).expect("a stick in");
+        let stick_line =
+            faraday_text::Text::fill(faraday_strings::EN.stick_keys_keys_load, &[noun]);
+        for (view, said) in [
+            (&early, faraday_strings::EN.vault_load_after_selftest),
+            (&stick, stick_line.as_str()),
+        ] {
+            let cx = view.ctx();
+            let mut state = started(view);
+            assert_eq!(refused(held(&mut state, &cx, 1, A)), said);
+            assert!(state.store.keys().slip39_set_facts().is_none());
+        }
+
+        let view = TestView::device_on(Network::Testnet).with_selftest_passed();
+        let cx = view.ctx();
+        let mut moved = started(&view);
+        let moves = follow(&mut moved, &cx, 1, Network::Mainnet);
+        assert!(follow_answer(&moves).is_ok());
+        assert!(matches!(
+            held(&mut moved, &cx, 2, A),
+            Err(ShareRefusal::Moving)
+        ));
+        assert!(moved.store.keys().slip39_set_facts().is_none());
+    }
+}
