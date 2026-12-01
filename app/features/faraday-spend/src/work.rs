@@ -1,0 +1,350 @@
+//! The transaction being signed with its flow state: the open step, what is done, the holds on
+//! Review, the inspection kept current, and when Review is owed again (`main`'s `SpendState`).
+//! Holds no secret: the MuSig2 round is `Open`'s.
+
+use faraday_kernel::{Edits, plain_at_lock};
+use faraday_port::Text;
+use faraday_psbt::{Detail, Inspection, Level, Psbt, WarningKind};
+use faraday_strings::EN;
+
+use crate::fresh::Fresh;
+use crate::kind::{Kind, Step, needed};
+use crate::review::{Stop, review_stop};
+use crate::spend::{Signing, Spend};
+use faraday_bip::keys::Fingerprint;
+
+/// What Review showed of an inspection: every warning but a MuSig2 nonce replaced, and the keys
+/// that take part.
+pub(crate) struct ReviewShown {
+    warnings: Vec<(Level, WarningKind, Detail)>,
+    keys: Vec<Fingerprint>,
+}
+
+/// A transaction being signed, with its flow's state.
+pub struct Work {
+    pub(crate) spend: Spend,
+    pub(crate) open: Option<Step>,
+    pub(crate) done: [bool; 10],
+    /// The holdable dangers held on Review (F136), passed to signing.
+    pub(crate) held: Vec<WarningKind>,
+    pub(crate) error: Option<Text>,
+    pub(crate) inspection: Inspection,
+    /// What the inspection is of: the PSBT and the session's edits.
+    pub(crate) inspected: Option<(Psbt, Edits)>,
+    pub(crate) signers: Vec<Fingerprint>,
+    pub(crate) to_sign: Vec<Fingerprint>,
+    pub(crate) in_file: Vec<Fingerprint>,
+    pub(crate) failed: Vec<Fingerprint>,
+    pub(crate) wallet: Option<usize>,
+    pub(crate) steps: Vec<Step>,
+    pub(crate) needed: usize,
+    pub(crate) complete: bool,
+    pub(crate) opened: bool,
+    pub(crate) refused: Option<Text>,
+    reviewed: Option<Psbt>,
+    shown: Option<ReviewShown>,
+}
+
+plain_at_lock!(Work);
+
+impl Work {
+    /// A spend opened on `spend`, worked out as `fresh` says; its open step is set by `settle`.
+    pub(crate) fn opened_with(spend: Spend, fresh: Fresh) -> Work {
+        let mut w = Work {
+            refused: None,
+            spend,
+            open: None,
+            done: [false; 10],
+            held: Vec::new(),
+            error: None,
+            inspection: fresh.inspection.clone(),
+            inspected: None,
+            signers: Vec::new(),
+            to_sign: Vec::new(),
+            in_file: Vec::new(),
+            failed: Vec::new(),
+            wallet: None,
+            steps: Vec::new(),
+            needed: 1,
+            complete: false,
+            opened: false,
+            reviewed: None,
+            shown: None,
+        };
+        w.take(fresh);
+        w.done[Step::Wallet.index()] = true;
+        w
+    }
+
+    /// Moves only: keeps what `worked_out` made.
+    pub(crate) fn take(&mut self, f: Fresh) {
+        self.inspection = f.inspection;
+        self.refused = f.refused;
+        self.inspected = Some((f.psbt, f.edits));
+        self.keep_signing(&f.signing);
+        // Check was passed for another wallet, or none: owed again.
+        if self.spend.wallet_id != f.wallet_id {
+            self.done[Step::Check.index()] = false;
+            self.spend.wallet_id = f.wallet_id;
+        }
+        self.wallet = f.wallet;
+        self.complete = f.complete && !self.spend.nonce_hold;
+    }
+
+    pub(crate) fn keep_signing(&mut self, now: &Signing) {
+        self.signers = now.signers.clone();
+        self.to_sign = now.to_sign.clone();
+        self.in_file = now.in_file.clone();
+        self.failed = now.failed.clone();
+    }
+
+    /// Whether the inspection is of the PSBT as it is, with the session as it is.
+    pub(crate) fn inspected_for(&self, edits: Edits) -> bool {
+        self.inspected
+            .as_ref()
+            .is_some_and(|(p, e)| *e == edits && *p == self.spend.psbt)
+    }
+
+    /// Review is gone through for the PSBT as it is, and Check too where the wallet is known: a
+    /// spend's files go to the Outbox only then.
+    #[must_use]
+    pub fn reviewed_now(&self) -> bool {
+        self.reviewed.as_ref() == Some(&self.spend.psbt)
+            && (self.wallet.is_none() || self.done[Step::Check.index()])
+    }
+
+    pub(crate) fn mark_reviewed(&mut self) {
+        self.reviewed = Some(self.spend.psbt.clone());
+        self.shown = Some(self.review_shown());
+    }
+
+    /// Review was gone through for `before`, the PSBT before this device signed it: it vouches for
+    /// the signed one. What Review showed stays the baseline.
+    pub(crate) fn carry_review(&mut self, before: &Psbt) {
+        if self.reviewed.as_ref() == Some(before) {
+            self.reviewed = Some(self.spend.psbt.clone());
+        }
+    }
+
+    /// Review is owed again where the PSBT changed since it was gone through.
+    pub(crate) fn review_lapse(&mut self) {
+        if self.reviewed.as_ref().is_some_and(|p| *p != self.spend.psbt) {
+            self.reviewed = None;
+        }
+    }
+
+    fn review_shown(&self) -> ReviewShown {
+        ReviewShown {
+            warnings: self
+                .inspection
+                .warnings
+                .iter()
+                // A round's own nonce moving is not something Review showed or held.
+                .filter(|w| w.kind != WarningKind::MusigNonceReplaced)
+                .map(|w| (w.level, w.kind.clone(), w.detail.clone()))
+                .collect(),
+            keys: self.inspection.participating_keys.clone(),
+        }
+    }
+
+    /// Review is owed again where the inspection was made again and shows a warning (counted, with
+    /// its detail) or a key Review never showed: the step is undone and nothing is held. The same
+    /// warnings (as multisets) and keys leave Review as it was.
+    pub(crate) fn review_lapse_inspection(&mut self) {
+        let Some(before) = self.shown.as_ref() else {
+            return;
+        };
+        let now = self.review_shown();
+        fn same<T: PartialEq>(a: &[T], b: &[T]) -> bool {
+            let mut rest: Vec<&T> = b.iter().collect();
+            a.len() == b.len()
+                && a.iter().all(|k| {
+                    rest.iter()
+                        .position(|r| *r == k)
+                        .map(|i| rest.swap_remove(i))
+                        .is_some()
+                })
+        }
+        let keys = now.keys.iter().all(|k| before.keys.contains(k))
+            && before.keys.iter().all(|k| now.keys.contains(k));
+        if same(&now.warnings, &before.warnings) && keys {
+            return;
+        }
+        self.shown = None;
+        self.reviewed = None;
+        self.done[Step::Transaction.index()] = false;
+        self.held.clear();
+    }
+
+    /// The first step of Review and Check not done yet, with its place in the steps (from 1):
+    /// `None` once the spend is reviewed.
+    #[must_use]
+    pub fn review_owed(&self) -> Option<(Step, usize)> {
+        if self.reviewed_now() {
+            return None;
+        }
+        let owed = |n: Step| {
+            (n == Step::Transaction && self.reviewed.as_ref() != Some(&self.spend.psbt))
+                || (n == Step::Check && self.wallet.is_some() && !self.done[n.index()])
+        };
+        let i = self
+            .steps
+            .iter()
+            .position(|&n| owed(n))
+            .or_else(|| self.steps.iter().position(|&n| n == Step::Transaction))
+            .unwrap_or(0);
+        Some((self.steps.get(i).copied().unwrap_or(Step::Transaction), i + 1))
+    }
+
+    /// Collect is done and the spend complete: Finish opens, or Review first where it is owed.
+    pub(crate) fn open_finish(&mut self) {
+        self.done[Step::Collect.index()] = true;
+        match self.review_owed() {
+            None => self.open = Some(Step::Finish),
+            Some((owed, place)) => {
+                self.open = Some(owed);
+                self.error = Some(finish_first(place));
+            }
+        }
+    }
+
+    /// Review's Continue: whether it stops, the reason then said as the error.
+    pub(crate) fn stopped(&mut self) -> bool {
+        let Some(why) = review_stop(&self.inspection, &self.held) else {
+            return false;
+        };
+        self.error = Some(Text::of(why.words()));
+        true
+    }
+
+    /// The fee hold: the holdable dangers are held, only where a fee is what stops Review, on the
+    /// inspection as it is now. Whether it held.
+    pub(crate) fn hold(&mut self, edits: Edits) -> bool {
+        if !self.inspected_for(edits)
+            || review_stop(&self.inspection, &[]) != Some(Stop::HoldFirst)
+        {
+            return false;
+        }
+        self.held = self.inspection.holdable();
+        true
+    }
+
+    /// Continue on `n`: it is done, Review's continue marks the PSBT reviewed, and the next step
+    /// not done opens. False where Review's continue is stopped.
+    pub(crate) fn continue_step(&mut self, n: Step) -> bool {
+        if n == Step::Transaction && self.stopped() {
+            return false;
+        }
+        self.done[n.index()] = true;
+        if n == Step::Transaction {
+            self.mark_reviewed();
+        }
+        self.open = self.steps.iter().copied().find(|s| !self.done[s.index()]);
+        self.error = None;
+        true
+    }
+
+    /// Where a step before the one a press needs (never past Sign) is not done, opens it with the
+    /// error that says so. `round_held`: this device holds a MuSig2 round. Whether it did.
+    pub(crate) fn stop_at_undone_step(&mut self, round_held: bool) -> bool {
+        let last = if !round_held && crate::kind::opens_round(&self.inspection) {
+            Step::Nonces
+        } else {
+            Step::Sign
+        };
+        let before: Vec<Step> = self
+            .steps
+            .iter()
+            .copied()
+            .take_while(|&n| n != last && n != Step::Sign)
+            .collect();
+        if let Some(pos) = before.iter().position(|&n| !self.done[n.index()]) {
+            self.open = Some(before[pos]);
+            self.error = Some(finish_first(pos + 1));
+            return true;
+        }
+        false
+    }
+
+    /// Keeps the spend in step with the session: its steps, needed signatures, and the open step.
+    pub(crate) fn settle(&mut self, policy_kind: Option<(Kind, usize)>, checked: bool) {
+        self.review_lapse();
+        let (kind, needed) = policy_kind.unwrap_or((
+            if self.inspection.participating_keys.len() > 1 {
+                Kind::Multi(faraday_bip::policy::Wrapper::Wsh)
+            } else {
+                Kind::Single(faraday_bip::keys::ScriptType::NativeSegwit)
+            },
+            1,
+        ));
+        self.needed = needed;
+        self.steps = kind.steps();
+        if self.wallet.is_some() && checked {
+            self.done[Step::Check.index()] = true;
+        }
+        let stale = self.open.is_some_and(|o| !self.steps.contains(&o));
+        if stale || !self.opened {
+            self.open = self.steps.iter().copied().find(|s| !self.done[s.index()]);
+            self.opened = true;
+        }
+    }
+
+    /// The nonce check's hold is `held`: a held spend is not finished; a lifted one is finished
+    /// again. Whether it was lifted.
+    pub(crate) fn apply_nonce_hold(&mut self, held: bool) -> bool {
+        if held == self.spend.nonce_hold {
+            return false;
+        }
+        self.spend.nonce_hold = held;
+        if held {
+            self.spend.finished = None;
+            self.complete = false;
+            false
+        } else {
+            self.complete = self.spend.finish().is_ok();
+            self.complete
+        }
+    }
+
+    /// What a signing leaves open once it is worked out again.
+    pub(crate) fn open_after_sign(&mut self) {
+        if self.complete {
+            self.done[Step::Collect.index()] = true;
+            self.open = Some(self.review_owed().map_or(Step::Finish, |(n, _)| n));
+        } else if self.steps.contains(&Step::Collect) {
+            self.open = Some(Step::Collect);
+        } else {
+            self.open = Some(Step::Finish);
+        }
+    }
+
+    /// Whether the open spend still holds `input`.
+    #[must_use]
+    pub fn spend_holds(&self, input: &Psbt) -> bool {
+        self.spend.psbt == *input
+    }
+
+    /// Whether the key `fp` signs here: the spend is not complete and no warning stops Sign, the
+    /// key is one the spend uses with inputs it can sign, none of the keys the spend uses owes its
+    /// backup (`waiting`), and the key has not signed here.
+    #[must_use]
+    pub fn signs_here(&self, fp: Fingerprint, waiting: &[Fingerprint]) -> bool {
+        let keys = &self.inspection.participating_keys;
+        !self.complete
+            && !crate::review::sign_is_stopped(&self.inspection)
+            && self.to_sign.contains(&fp)
+            && !self.spend.signed_here.contains(&fp)
+            && keys.contains(&fp)
+            && !keys.iter().any(|k| waiting.contains(k))
+    }
+
+    #[must_use]
+    pub fn needed_for(policy: &faraday_bip::policy::WalletPolicy) -> usize {
+        needed(policy)
+    }
+}
+
+/// "Finish step N first".
+pub(crate) fn finish_first(place: usize) -> Text {
+    Text::fill(EN.primary_finish_step, &[&Text::num(place as u64)])
+}

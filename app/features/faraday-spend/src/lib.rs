@@ -1,25 +1,43 @@
 //! A step-flow feature of the app: Spend and its review.
 //! Section 09 §4.4: the `StepFlow` type in place of the unit struct, and its `Step`.
+//!
+//! This part holds the spend's model and rules: opening a PSBT, Review and its stops, signing
+//! through the session's `Sign`, collecting other devices' signatures and finishing.
 
-#![expect(dead_code, reason = "the fields are read once the bodies are written")]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+mod collect;
+mod fresh;
+mod held;
+mod kind;
 mod model;
 mod msg;
+mod open;
 mod present;
+mod read;
+mod review;
+mod spend;
 mod state;
 mod update;
+mod words;
+mod work;
 
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
+pub use kind::{Kind, Step, needed, opens_round};
 pub use model::Model;
 pub use msg::{Msg, Out, Own, Press};
+pub use open::Open;
+pub use read::{is_silent_payment_psbt, read_psbt, read_psbt_kept};
+pub use review::{Stop, review_stop, sign_is_stopped};
+pub use spend::{Signing, Spend as Transaction, Written};
 pub use state::{Spend, State};
-pub use update::{Answer, Refusal, Step};
+pub use update::{Answer, Refusal};
+pub use work::Work;
 
 pub const JOBS: &[JobKind] = &[];
 pub const CARRY: &[CarryName] = &[];

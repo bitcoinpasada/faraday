@@ -1,4 +1,8 @@
+use faraday_kernel::session::Signed;
 use faraday_kernel::{Ending, FlowMsg, Message, ScanFor};
+use faraday_keys::Refusal as KeyRefusal;
+use faraday_port::Text;
+use faraday_port::bytes::Bytes;
 use faraday_present::Pressed;
 
 use crate::Step;
@@ -6,9 +10,27 @@ use crate::Step;
 /// What a flow's `update` takes: the runner's messages and the flow's own.
 pub type Msg = FlowMsg<Step, Own>;
 
-/// The flow's own messages (presses on a step's card, answers).
+/// The flow's own messages.
 #[derive(Message)]
-pub enum Own {}
+pub enum Own {
+    /// A press on one of the flow's own controls.
+    Press(Press),
+    /// A PSBT offered to open as a spend: the name of the file or scan it came from, and its
+    /// bytes.
+    #[withheld]
+    Offer { name: Text, bytes: Bytes },
+    /// Another device's PSBT to merge into the spend: its name and bytes.
+    #[withheld]
+    Collect { name: Text, bytes: Bytes },
+    /// The session's answer to a signing: the ticket it was asked under.
+    #[withheld]
+    Signed {
+        ticket: u32,
+        done: Result<Signed, KeyRefusal>,
+    },
+    /// The nonce check holds the spend (or no longer does).
+    NonceHold(bool),
+}
 
 /// What the flow tells its parent.
 #[derive(Message)]
@@ -20,17 +42,22 @@ pub enum Out {
 }
 
 impl core::convert::From<Ending> for Out {
-    fn from(_ending: Ending) -> Out {
-        todo!()
+    fn from(ending: Ending) -> Out {
+        Out::Leave(ending)
     }
 }
 
 /// What a press on one of the flow's own controls sends.
 #[derive(Clone, PartialEq, Pressed)]
-pub enum Press {}
+pub enum Press {
+    /// Hold the holdable dangers on Review (F136).
+    Hold,
+    /// Sign with the keys held here.
+    SignHere,
+}
 
 impl core::convert::From<Press> for Own {
-    fn from(_press: Press) -> Own {
-        todo!()
+    fn from(press: Press) -> Own {
+        Own::Press(press)
     }
 }

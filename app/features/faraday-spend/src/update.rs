@@ -1,16 +1,29 @@
+use faraday_bip::keys::Fingerprint;
+use faraday_kernel::session::{Sign, WaitingItem};
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Public, StepFlow, Steps, View, Width,
+    Back, CancelOffer, FlowMsg, Carried, Ctx, Ending, FlowFx, Loss, Notice, Public, StepFlow, Steps, View,
+    Width,
 };
+use faraday_port::Text;
+use faraday_port::bytes::Bytes;
+use faraday_strings::EN;
 
-use crate::{Out, Own, Spend};
+use crate::fresh::worked_out;
+use crate::held::Held;
+use crate::kind::{Kind, opens_round};
+use crate::open::Open;
+use crate::state::Pending;
+use crate::work::Work;
+use crate::{Out, Own, Press, Spend};
 
-/// The flow's steps, in order.
-#[derive(Public, Copy, PartialEq, Eq)]
-pub enum Step {}
+pub use crate::kind::Step;
 
 /// Why a step or a message is refused.
 #[derive(Public)]
-pub enum Refusal {}
+pub enum Refusal {
+    /// No spend is open.
+    NoSpend,
+}
 
 /// The value an answered step shows in Your choices.
 #[derive(Public)]
@@ -24,35 +37,70 @@ impl StepFlow for Spend {
     type Answer = Answer;
 
     fn steps(&self) -> Steps<Step> {
-        todo!()
+        match &self.open {
+            Some(o) => Steps {
+                list: o.work.steps.clone(),
+                known: true,
+            },
+            None => Steps {
+                list: vec![Step::Wallet],
+                known: false,
+            },
+        }
     }
 
     fn at(&self) -> Step {
-        todo!()
+        self.open
+            .as_ref()
+            .and_then(|o| {
+                let w = &o.work;
+                w.open
+                    .or_else(|| w.steps.iter().copied().find(|s| !w.done[s.index()]))
+                    .or_else(|| w.steps.last().copied())
+            })
+            .unwrap_or(Step::Wallet)
     }
 
-    fn answer(&self, _s: Step) -> Option<Answer> {
-        todo!()
+    fn answer(&self, s: Step) -> Option<Answer> {
+        self.open
+            .as_ref()
+            .filter(|o| o.work.done[s.index()])
+            .map(|_| Answer)
     }
 
+    /// Back may not reach the steps before Sign once a key here has signed, nor before Nonces once
+    /// a round is open here (its nonces are never made again).
     fn back_stop(&self) -> Option<Step> {
-        todo!()
+        let o = self.open.as_ref()?;
+        let made = if !o.work.spend.signed_here.is_empty() {
+            Step::Sign
+        } else if o.round_held() {
+            Step::Nonces
+        } else {
+            return None;
+        };
+        let at = o.work.steps.iter().position(|&k| k == made)?;
+        o.work.steps.get(at + 1).copied()
     }
 
     fn running(&self) -> bool {
-        todo!()
+        self.pending.is_some()
     }
 
     fn begun(&self) -> bool {
-        todo!()
+        self.open.is_some()
     }
 
     fn cancel(&self) -> CancelOffer {
-        todo!()
+        if self.open.is_some() {
+            CancelOffer::Ask(Loss("spend.Spend"))
+        } else {
+            CancelOffer::Now
+        }
     }
 
     fn width(&self, _s: Step) -> Width {
-        todo!()
+        Width::Column
     }
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (Spend, FlowFx<Spend>) {
@@ -60,30 +108,280 @@ impl StepFlow for Spend {
     }
 
     fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<Spend>, Refusal> {
-        todo!()
+        let at = self.at();
+        let o = self.open.as_mut().ok_or(Refusal::NoSpend)?;
+        o.work.continue_step(at);
+        Ok(FlowFx::<Spend>::none())
     }
 
     fn back(&mut self) -> Back {
-        todo!()
+        Back::Leave
     }
 
-    fn open(&mut self, _s: Step) -> bool {
-        todo!()
+    fn open(&mut self, s: Step) -> bool {
+        match self.open.as_mut() {
+            Some(o) if o.work.steps.contains(&s) => {
+                o.work.open = Some(s);
+                o.work.error = None;
+                true
+            }
+            _ => false,
+        }
     }
 
-    fn own(&mut self, _m: Own, _cx: &Ctx<'_>) -> FlowFx<Spend> {
-        todo!()
+    fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<Spend> {
+        match m {
+            Own::Press(Press::Hold) => {
+                if let Some(o) = self.open.as_mut() {
+                    o.work.hold(cx.view.session.edits());
+                }
+                FlowFx::<Spend>::none()
+            }
+            Own::Press(Press::SignHere) => self.sign_here(cx),
+            Own::Offer { name, bytes } => {
+                self.offer(&name, &bytes, cx);
+                FlowFx::<Spend>::none()
+            }
+            Own::Collect { name, bytes } => {
+                self.collect(&name, &bytes, cx);
+                FlowFx::<Spend>::none()
+            }
+            Own::Signed { ticket, done } => {
+                self.signed(ticket, done, cx);
+                FlowFx::<Spend>::none()
+            }
+            Own::NonceHold(held) => {
+                if let Some(o) = self.open.as_mut() {
+                    o.work.apply_nonce_hold(held);
+                }
+                FlowFx::<Spend>::none()
+            }
+        }
     }
 
-    fn notice(&mut self, _n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<Spend> {
-        todo!()
+    fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Spend> {
+        match n {
+            // Leaving the page keeps the spend, a flow in progress, with its round.
+            Notice::Left | Notice::Hide | Notice::LockStopped | Notice::Facts(_) => {}
+            // A wallet or key came or went: the spend is read again against the session.
+            Notice::Shared(_) => self.refresh(cx),
+        }
+        FlowFx::<Spend>::none()
     }
 
-    fn refuses(&self, _m: &Own, _view: &View<'_>) -> Option<Refusal> {
-        todo!()
+    fn refuses(&self, m: &Own, _view: &View<'_>) -> Option<Refusal> {
+        match m {
+            Own::Press(_) | Own::Collect { .. } if self.open.is_none() => Some(Refusal::NoSpend),
+            _ => None,
+        }
     }
 
     fn cancelled(&mut self) -> Ending {
-        todo!()
+        self.open = None;
+        self.pending = None;
+        Ending::Cancelled
+    }
+}
+
+impl Spend {
+    fn held_kind(h: &Held<'_>, w: &Work) -> Option<(Kind, usize)> {
+        let policy = h.policy(w.wallet?)?;
+        Some((Kind::of(policy), crate::kind::needed(policy)))
+    }
+
+    /// Costs an inspection when the PSBT or the session changed: keeps the open spend in step.
+    pub(crate) fn refresh(&mut self, cx: &Ctx<'_>) {
+        let Some(o) = self.open.as_mut() else {
+            return;
+        };
+        let held = Held::of(cx);
+        let edits = cx.view.session.edits();
+        if !o.work.inspected_for(edits) {
+            let view = o.view();
+            let fresh = worked_out(cx, &held, &mut o.work.spend, view.as_ref());
+            o.work.take(fresh);
+            o.work.review_lapse_inspection();
+        }
+        let kind = Self::held_kind(&held, &o.work);
+        let checked = o
+            .work
+            .wallet
+            .and_then(|w| held.id(w))
+            .and_then(|id| cx.view.session.wallet(id))
+            .is_some_and(|w| w.checked);
+        o.work.settle(kind, checked);
+    }
+
+    /// Opens `bytes` as a spend: a file that is no PSBT, or a silent payment's, is refused with
+    /// its words in the error of nothing (the caller says it) and no spend opens.
+    fn offer(&mut self, name: &Text, bytes: &Bytes, cx: &Ctx<'_>) {
+        let Some((psbt, v2)) = crate::read::read_psbt_kept(cx, bytes.expose()) else {
+            return;
+        };
+        let held = Held::of(cx);
+        let mut spend = crate::spend::Spend::new_kept(psbt, v2, name.as_str());
+        let fresh = worked_out(cx, &held, &mut spend, None);
+        self.open = Some(Open::new(Work::opened_with(spend, fresh)));
+        self.pending = None;
+        self.refresh(cx);
+    }
+
+    /// Why an offered file does not open: not a PSBT, or a silent payment's.
+    #[must_use]
+    pub fn why_not(cx: &Ctx<'_>, bytes: &[u8]) -> &'static str {
+        if crate::read::is_silent_payment_psbt(cx, bytes) {
+            EN.start_spend_silent_payments
+        } else {
+            EN.start_spend_not_a_psbt
+        }
+    }
+
+    fn collect(&mut self, name: &Text, bytes: &Bytes, cx: &Ctx<'_>) {
+        let Some(o) = self.open.as_mut() else {
+            return;
+        };
+        let held = Held::of(cx);
+        let before = o.work.spend.clone();
+        match o.work.spend.collect(cx, &held, bytes.expose(), name.as_str()) {
+            Err(why) => {
+                o.work.spend = before;
+                o.work.error = Some(why);
+            }
+            Ok(added) => {
+                o.work.error = added.is_empty().then(|| Text::fill(EN.collect_has_nothing, &[name.as_str()]));
+                o.work.inspected = None;
+            }
+        }
+        self.refresh(cx);
+        if let Some(o) = self.open.as_mut()
+            && o.work.complete
+        {
+            o.work.open_finish();
+        }
+    }
+
+    /// Signs with the keys held here: the refusals first, then the session is asked.
+    fn sign_here(&mut self, cx: &Ctx<'_>) -> FlowFx<Spend> {
+        self.refresh(cx);
+        let none = FlowFx::<Spend>::none();
+        let Some(o) = self.open.as_mut() else {
+            return none;
+        };
+        if o.work.stop_at_undone_step(o.round_held()) {
+            return none;
+        }
+        // A key made here signs nothing until its backup is done.
+        let session = cx.view.session;
+        let waiting: Vec<Fingerprint> = session
+            .waiting()
+            .iter()
+            .filter_map(|w| match w {
+                WaitingItem::Held(id) => session.key(*id).map(|k| k.fingerprint),
+                WaitingItem::Psbt(_) => None,
+            })
+            .collect();
+        let backup: Vec<String> = o
+            .work
+            .inspection
+            .participating_keys
+            .iter()
+            .filter(|fp| waiting.contains(fp))
+            .map(|fp| fp.to_string())
+            .collect();
+        if !backup.is_empty() {
+            o.work.error = Some(Text::fill(EN.sign_here_backup_first, &[&backup.join(", ")]));
+            o.work.open = Some(Step::Signers);
+            return none;
+        }
+        // A MuSig2 round opened here draws secret nonces from a seed of the session's: nothing
+        // is drawn without one.
+        if opens_round(&o.work.inspection) && !session.seeded() {
+            o.work.error = Some(Text::of(EN.no_randomness));
+            return none;
+        }
+        let held = Held::of(cx);
+        let Some(wallet) = o.work.wallet.and_then(|w| held.id(w)) else {
+            o.work.error = Some(Text::of(EN.wallet_no_signing_key));
+            return none;
+        };
+        if !o.work.inspection.participating_keys.iter().any(|fp| held.holds(*fp)) {
+            o.work.error = Some(Text::of(EN.wallet_no_signing_key));
+            return none;
+        }
+        let from = o.work.spend.psbt.clone();
+        let psbt = Bytes::new(from.to_bytes());
+        let round = o.take_round();
+        self.ticket += 1;
+        let ticket = self.ticket;
+        self.pending = Some(Pending { ticket, from });
+        FlowFx::<Spend>::none().change(
+            Sign {
+                wallet,
+                psbt,
+                round,
+            },
+            ticket,
+            |ticket, done| FlowMsg::Own(Own::Signed { ticket, done }),
+        )
+    }
+
+    /// A signing's answer: applied only to the spend that still holds the PSBT it was asked for.
+    fn signed(
+        &mut self,
+        ticket: u32,
+        done: Result<faraday_kernel::session::Signed, faraday_keys::Refusal>,
+        cx: &Ctx<'_>,
+    ) {
+        let Some(p) = self.pending.take().filter(|p| p.ticket == ticket) else {
+            return;
+        };
+        let Some(o) = self.open.as_mut() else {
+            return;
+        };
+        match done {
+            Err(e) => {
+                o.work.error = Some(e.file_text().unwrap_or_else(|| Text::of(EN.wallet_no_signing_key)));
+            }
+            Ok(signed) => {
+                if !o.keep_round(&p.from, signed.round) {
+                    return;
+                }
+                o.end_spent_round();
+                let Some((psbt, _)) = crate::read::read_psbt_kept(cx, signed.psbt.expose()) else {
+                    return;
+                };
+                let held = Held::of(cx);
+                let before: Vec<Fingerprint> = o.work.signers.clone();
+                let prior = o.work.spend.psbt.clone();
+                let changed = psbt != prior;
+                o.work.spend.take_signed(psbt, Vec::new(), Vec::new(), !changed);
+                let mut spend = o.work.spend.clone();
+                let view = o.view();
+                let fresh = worked_out(cx, &held, &mut spend, view.as_ref());
+                let now: Vec<Fingerprint> = fresh.signing.signers.clone();
+                let fps: Vec<Fingerprint> = now
+                    .iter()
+                    .filter(|f| !before.contains(f) && held.holds(**f))
+                    .copied()
+                    .collect();
+                let nonce_only = fps.is_empty() && opens_round(&o.work.inspection);
+                for fp in fps {
+                    if !o.work.spend.signed_here.contains(&fp) {
+                        o.work.spend.signed_here.push(fp);
+                    }
+                }
+                o.work.spend = spend;
+                o.work.carry_review(&prior);
+                o.work.take(fresh);
+                o.work.error = None;
+                if !nonce_only {
+                    o.work.done[Step::Sign.index()] = true;
+                    o.work.open_after_sign();
+                } else {
+                    o.work.open = Some(Step::Nonces);
+                }
+            }
+        }
+        self.refresh(cx);
     }
 }
