@@ -377,6 +377,20 @@ pub struct AddFound {
     pub label: Text,
 }
 
+/// Add the BIP-85 child of a held key as a key of the session, as `main`'s Load as a key did: the
+/// English words child of `words` words at `index` below the held key with this fingerprint. The
+/// child is worked out inside `faraday-keys` and no words leave it. The child carries the mark of
+/// its parent (a published or online-made parent makes it so, as `main`'s `note_child`), and is
+/// recorded as a child seed of it only when `record`. The new key is answered by its handle.
+/// Refused as `AddKey` is (a stick attached, a key already held, not a sample in Practice, a
+/// moving session) and as `Words` for a key not loaded or a length or index BIP-85 does not take.
+pub struct AddChild {
+    pub parent: Fingerprint,
+    pub words: u8,
+    pub index: u32,
+    pub record: bool,
+}
+
 /// Keep this key for a check: the check a flow's store gave up, moved in whole (the key and what
 /// it was read from; never `Clone`, not `Debug`, wiped as it drops). `main`'s `Keys::check_keep`
 /// and `check_keep_codex32`.
@@ -902,6 +916,7 @@ pub struct Release(pub KeyId);
 pub enum Change {
     AddKey(AddKey),
     AddFound(AddFound),
+    AddChild(AddChild),
     KeepCheck(KeepCheck),
     RemoveKey(RemoveKey),
     RemoveAll(RemoveAll),
@@ -947,6 +962,7 @@ pub enum Change {
 pub enum Done {
     AddKey(Result<KeyId, Refusal>),
     AddFound(Result<KeyId, Refusal>),
+    AddChild(Result<KeyId, Refusal>),
     KeepCheck(Result<KeyId, NotKept>),
     RemoveKey(Result<(), Refusal>),
     RemoveAll(Result<(), Refusal>),
@@ -987,6 +1003,7 @@ pub enum Done {
 
 change!(Session, AddKey => Result<KeyId, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, AddFound => Result<KeyId, Refusal>, Err(Refusal::NoSuchFile));
+change!(Session, AddChild => Result<KeyId, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, KeepCheck => Result<KeyId, NotKept>, Err(NotKept { why: Refusal::NoSuchFile, check: None }));
 change!(Session, RemoveKey => Result<(), Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, RemoveAll => Result<(), Refusal>, Err(Refusal::NoSuchFile));

@@ -6152,3 +6152,168 @@ mod add_found {
         assert_eq!(state.keys().len(), 0);
     }
 }
+
+mod add_child {
+    use super::*;
+    use faraday_bip::keys::{Fingerprint, Network};
+    use faraday_kernel::session::AddChild;
+
+    /// BIP-85's published master and its published 12- and 24-word children at index 0.
+    const MASTER: &str = "xprv9s21ZrQH143K2LBWUUQRFXhucrQqBpKdRRxNVq2zBqsx8HVqFk2uYo8kmbaLLHRdqtQpUm98uKfu3vca1LqdGhUtyoFnCNkfmXRyPXLjbKb";
+    const TWELVE: &str = "girl mad pet galaxy egg matter matrix prison refuse sense ordinary nose";
+    const TWENTY_FOUR: &str = "puppy ocean match cereal symbol another shed magic wrap hammer bulb intact gadget divorce twin tonight reason outdoor destroy simple truth cigar social volcano";
+
+    fn parent(state: &mut State, cx: &Ctx<'_>, n: u32) -> Fingerprint {
+        let fx = give(
+            state,
+            cx,
+            n,
+            Change::AddKey(AddKey {
+                key: KeyInput::Xprv(SecretText::of(MASTER)),
+                passphrase: None,
+            }),
+        );
+        match fx.dones.into_iter().next() {
+            Some((_, Done::Session(session::Done::AddKey(Ok(key))))) => {
+                state.store.view(key).expect("held").fingerprint
+            }
+            _ => panic!("the master was refused"),
+        }
+    }
+
+    fn load(
+        state: &mut State,
+        cx: &Ctx<'_>,
+        n: u32,
+        of: Fingerprint,
+        words: u8,
+        record: bool,
+    ) -> Result<KeyId, Refusal> {
+        let fx = give(
+            state,
+            cx,
+            n,
+            Change::AddChild(AddChild {
+                parent: of,
+                words,
+                index: 0,
+                record,
+            }),
+        );
+        match fx.dones.into_iter().next() {
+            Some((_, Done::Session(session::Done::AddChild(answer)))) => answer,
+            _ => panic!("the load was not answered"),
+        }
+    }
+
+    fn fingerprint_of(view: &TestView, words: &str) -> Fingerprint {
+        let cx = view.ctx();
+        let mut other = started(view);
+        let fx = give(
+            &mut other,
+            &cx,
+            1,
+            Change::AddKey(AddKey {
+                key: KeyInput::Words(SecretText::of(words)),
+                passphrase: None,
+            }),
+        );
+        match fx.dones.into_iter().next() {
+            Some((_, Done::Session(session::Done::AddKey(Ok(key))))) => {
+                other.store.view(key).expect("held").fingerprint
+            }
+            _ => panic!("the words were refused"),
+        }
+    }
+
+    /// Invariant: Load as a key adds the key of BIP-85's published child words (12 and 24 of them, index 0) of the published master, and records it as a child seed only when asked.
+    /// Regression: The child loaded is another key than the standard's child, or is recorded as a child seed unasked or never.
+    /// Owner: app
+    #[test]
+    fn a_loaded_child_is_the_published_child() {
+        let view = TestView::device_on(Network::Mainnet);
+        let cx = view.ctx();
+        for (n, words, record) in [(12u8, TWELVE, false), (24, TWENTY_FOUR, true)] {
+            let mut state = started(&view);
+            let of = parent(&mut state, &cx, 1);
+            let child = load(&mut state, &cx, 2, of, n, record).expect("loaded");
+            let fp = state.store.view(child).expect("held").fingerprint;
+            assert_eq!(fp, fingerprint_of(&view, words), "{n} words");
+            let at = state.store.place(child).expect("held");
+            let kept = state.store.keys().info(at).and_then(|k| k.child_of);
+            assert_eq!(
+                kept.map(|c| (c.parent, c.words, c.index)),
+                record.then_some((of.0, n, 0)),
+                "{n} words"
+            );
+        }
+    }
+
+    /// Invariant: A child loaded from a key written on an online computer is marked so, and the published-keys caution names it, though the person kept its parent.
+    /// Regression: The child loaded without noting its parent, so a key from a published or online-made parent lost the caution `main` showed.
+    /// Owner: app
+    #[test]
+    fn a_loaded_child_carries_its_parent_s_mark() {
+        let view = TestView::device_on(Network::Mainnet);
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let fx = give(
+            &mut state,
+            &cx,
+            1,
+            Change::AddKey(AddKey {
+                key: KeyInput::Words(SecretText::of(WORDS)),
+                passphrase: Some(SecretText::of("a passphrase of no sample")),
+            }),
+        );
+        let Some((_, Done::Session(session::Done::AddKey(Ok(key))))) = fx.dones.into_iter().next()
+        else {
+            panic!("the parent was refused");
+        };
+        let of = state.store.view(key).expect("held").fingerprint;
+        state.store.keys_mut().note_made_online(of);
+        // The person has kept the parent, so only a child that carries its mark is warned about.
+        state.store.keys_mut().keep_published(of);
+        assert_eq!(state.store.keys().published_pending(), None);
+        let child = load(&mut state, &cx, 2, of, 12, false).expect("loaded");
+        let fp = state.store.view(child).expect("held").fingerprint;
+        assert_eq!(state.store.keys().published_pending(), Some(fp));
+    }
+
+    /// Invariant: A child that is already held, a key not loaded, a words count BIP-85 does not take, a stick attached and a moving session are each refused, and add no key.
+    /// Regression: A second load of the same child is held twice, a missing parent or a length of 13 adds a wrong key, or a load goes through past a stick or a move.
+    /// Owner: app
+    #[test]
+    fn a_child_the_session_cannot_take_is_refused() {
+        let view = TestView::device_on(Network::Mainnet);
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let of = parent(&mut state, &cx, 1);
+        load(&mut state, &cx, 2, of, 12, false).expect("loaded");
+        assert!(matches!(
+            load(&mut state, &cx, 3, of, 12, false),
+            Err(Refusal::Duplicate(_))
+        ));
+        assert!(matches!(
+            load(&mut state, &cx, 4, Fingerprint([1, 2, 3, 4]), 12, false),
+            Err(Refusal::Words(_))
+        ));
+        assert!(matches!(
+            load(&mut state, &cx, 5, of, 13, false),
+            Err(Refusal::Words(_))
+        ));
+        assert_eq!(state.keys().len(), 2);
+        state.store.set_stick(Some("stick"));
+        assert!(matches!(
+            load(&mut state, &cx, 6, of, 24, false),
+            Err(Refusal::StickAttached(_))
+        ));
+        assert_eq!(state.keys().len(), 2);
+        let mut moving = started(&view);
+        let _ = follow(&mut moving, &cx, 1, Network::Testnet);
+        assert_eq!(
+            load(&mut moving, &cx, 2, of, 12, false),
+            Err(Refusal::Moving)
+        );
+    }
+}

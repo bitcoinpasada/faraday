@@ -296,6 +296,25 @@ impl Store {
         self.enroll(fp)
     }
 
+    /// Costs what `Keys::add_bip85_child` costs. The BIP-85 words child at `index` of the held
+    /// key with fingerprint `parent`, under a handle; refused as `add` refuses, and for a key not
+    /// loaded. The words are worked out and dropped inside `faraday-keys`.
+    pub(crate) fn add_child(
+        &mut self,
+        c: &Compute,
+        parent: faraday_bip::keys::Fingerprint,
+        words: usize,
+        index: u32,
+        record: bool,
+    ) -> Result<KeyId, Refusal> {
+        let place = self
+            .keys
+            .position_of(parent.0)
+            .ok_or_else(|| Refusal::Words(Text::new()))?;
+        let fp = self.keys.add_bip85_child(c, place, words, index, record)?;
+        self.enroll(fp)
+    }
+
     /// The handle of the key `fp` just added to the key store.
     fn enroll(&mut self, fp: faraday_bip::keys::Fingerprint) -> Result<KeyId, Refusal> {
         let record = self
