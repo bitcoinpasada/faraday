@@ -1,0 +1,266 @@
+//! What a wallet's public files do for a person: a kind read from a message is one of the fifteen
+//! and no other, a multisig config or split sheets that rebuild another wallet are not written, a
+//! wallet with no public files writes none, a silent wallet whose key waits has no descriptor code
+//! and its sheet is made as waiting, and Specter DIY's pictures are as many as its numbered parts.
+
+use std::cell::Cell;
+
+use faraday_app_test::test_compute;
+use faraday_bip::keys::{Fingerprint, Network};
+use faraday_bip::policy::WalletPolicy;
+use faraday_crypto::work::Compute;
+use faraday_strings::EN;
+
+use crate::{
+    Backing, Codes, Inputs, Part, PublicFile, Shown, Then, answer_kept, files, made, parts_made,
+    pictures,
+};
+
+const MULTI: &str = "wsh(sortedmulti(2,[6738736c/48h/0h/0h/2h]xpub6FC1fXFP1GXLX5TKtcjHGT4q89SDRehkQLtbKJ2PzWcvbBHtyDsJPLtpLtkGqYNYZdVVAjRQ5kug9CsapegmmeRutpP7PW4u4wVF9JfkDhw/<0;1>/*,[b2b1f0cf/48h/0h/0h/2h]xpub6EWhjpPa6FqrcaPBuGBZRJVjzGJ1ZsMygRF26RwN932Vfkn1gyCiTbECVitBjRCkexEvetLdiqzTcYimmzYxyR1BZ79KNevgt61PDcukmC7/<0;1>/*))";
+const SINGLE: &str = "wpkh([0f056943/84h/0h/0h]xpub6CRQzb8u9dmMcq5XAwwRn9gcoYCjndJkhKgD11WKzbVGd932UmrExWFxCAvRnDN3ez6ZujLmMvmLBaSWdfWVn75L83Qxu1qSX4fJNrJg2Gt/<0;1>/*)";
+
+/// A backup that answers as set: whether the config and the sheets rebuild the wallet, and what
+/// `held` the sheet was last asked with.
+struct Fake {
+    config: Option<&'static str>,
+    sheets_rebuild: bool,
+    sheet_held: Cell<Option<bool>>,
+}
+
+impl Fake {
+    fn rebuilding() -> Self {
+        Self {
+            config: Some("name: Joint\n"),
+            sheets_rebuild: true,
+            sheet_held: Cell::new(None),
+        }
+    }
+}
+
+impl Backing for Fake {
+    fn has_multisig_config(&self) -> bool {
+        true
+    }
+    fn checked_config(&self, _c: &Compute, _n: Network) -> Option<String> {
+        self.config.map(str::to_string)
+    }
+    fn splits(&self) -> bool {
+        true
+    }
+    fn split_plan(&self, _n: usize, _m: usize, _omit: usize) -> Vec<Vec<usize>> {
+        vec![vec![0], vec![1]]
+    }
+    fn sheets_rebuild(&self, _c: &Compute, _n: Network, _plan: &[Vec<usize>]) -> bool {
+        self.sheets_rebuild
+    }
+    fn wallet_json(&self) -> String {
+        "{}".to_string()
+    }
+    fn sheet(&self, _c: &Compute, _n: Network, _s: &[Option<Fingerprint>], held: bool) -> String {
+        self.sheet_held.set(Some(held));
+        "faraday-sheet 1\nkind: wallet\nname: Joint\ndescriptor: wsh()\n".to_string()
+    }
+    fn split_share(&self, row: &[usize]) -> Option<String> {
+        Some(format!("share {row:?}"))
+    }
+    fn sheet_share(&self, i: usize, of: usize, share: &str) -> String {
+        format!("faraday-sheet 1\nkind: share\nname: Joint\nindex: {i}\nof: {of}\nshare: {share}\n")
+    }
+}
+
+fn inputs(descriptor: &str, blank: bool, held: bool) -> Inputs {
+    let c = test_compute();
+    let policy = WalletPolicy::parse_any(c, descriptor).expect("a sample descriptor");
+    Inputs::new(
+        "Joint Savings",
+        policy,
+        Network::Mainnet,
+        Vec::new(),
+        "2 of 2",
+        (2, 2),
+        None,
+        blank,
+        held,
+    )
+}
+
+/// Invariant: A kind read from a message is one of the fifteen rows, and any other number names no kind; the multisig config, the split shares and Specter DIY's pictures are the slow ones.
+/// Regression: A value outside the rows is guessed into the nearest kind, so a stale or forged press makes a file the person never asked for.
+/// Owner: app
+#[test]
+fn a_kind_read_from_a_message_is_one_of_the_fifteen_and_no_other() {
+    for n in 0..=255u8 {
+        let kind = PublicFile::from_wire(n);
+        assert_eq!(kind.is_some(), (1..=15).contains(&n), "value {n}");
+        if let Some(k) = kind {
+            assert_eq!(k.wire(), n);
+        }
+    }
+    let slow: Vec<u8> = PublicFile::all()
+        .filter(|k| k.slow())
+        .map(PublicFile::wire)
+        .collect();
+    assert_eq!(slow, [2, 4, 14]);
+}
+
+/// Invariant: A multisig config that does not rebuild the wallet is not written: no file, and the toast says it rebuilds another.
+/// Regression: The check on the config is dropped, so a config for another wallet goes to the stick as this wallet's.
+/// Owner: app
+#[test]
+fn a_config_that_rebuilds_another_wallet_is_not_written() {
+    let c = test_compute();
+    let inp = inputs(MULTI, false, false);
+    let bad = Fake {
+        config: None,
+        ..Fake::rebuilding()
+    };
+    let m = made(c, &inp, &bad, PublicFile::MultisigConfig);
+    assert!(m.files.is_empty());
+    assert_eq!(m.toast.as_deref(), Some(EN.backup_config_rebuilds_another));
+    let good = made(c, &inp, &Fake::rebuilding(), PublicFile::MultisigConfig);
+    assert_eq!(good.files.len(), 1);
+    assert_eq!(good.files[0].0, "joint-savings-multisig-config.txt");
+    assert!(good.toast.is_none());
+}
+
+/// Invariant: Split sheets that do not rebuild the wallet are not written: no file or picture, and the toast says they rebuild another.
+/// Regression: The check on the sheets is dropped, so shares of another wallet go out under this wallet's name.
+/// Owner: app
+#[test]
+fn split_sheets_that_rebuild_another_wallet_are_not_written() {
+    let c = test_compute();
+    let inp = inputs(MULTI, false, false);
+    let bad = Fake {
+        sheets_rebuild: false,
+        ..Fake::rebuilding()
+    };
+    let m = made(c, &inp, &bad, PublicFile::SplitShares);
+    assert!(m.files.is_empty() && m.pictures.is_empty());
+    assert_eq!(m.toast.as_deref(), Some(EN.backup_sheets_rebuild_another));
+    let good = made(c, &inp, &Fake::rebuilding(), PublicFile::SplitShares);
+    let names: Vec<&str> = good.files.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "joint-savings-share-1-of-2.pdf",
+            "joint-savings-share-1-of-2.txt",
+            "joint-savings-share-2-of-2.pdf",
+            "joint-savings-share-2-of-2.txt",
+        ]
+    );
+    assert_eq!(good.pictures.len(), 2);
+}
+
+/// Invariant: A wallet with no public files makes none of any kind: no file, no picture, no toast.
+/// Regression: A silent record a loaded key contradicts still writes its descriptor and sheets.
+/// Owner: app
+#[test]
+fn a_wallet_with_no_public_files_makes_none() {
+    let c = test_compute();
+    let inp = inputs(SINGLE, true, false);
+    let backing = Fake::rebuilding();
+    for kind in PublicFile::all() {
+        let m = files(c, &inp, &backing, kind, true);
+        assert!(m.files.is_empty() && m.pictures.is_empty(), "{kind:?}");
+    }
+    assert!(pictures(&inp, &backing, PublicFile::DescriptorQr).is_empty());
+}
+
+/// Invariant: A silent wallet whose key waits for its backup has no descriptor code, and its sheet is made as waiting; one whose key does not wait has both.
+/// Regression: The held flag is dropped, so the sheet carries an address code of a key not yet backed up, or the code of the descriptor is written.
+/// Owner: app
+#[test]
+fn a_held_wallet_has_no_descriptor_code_and_its_sheet_is_made_held() {
+    let c = test_compute();
+    let backing = Fake::rebuilding();
+    let held = inputs(SINGLE, false, true);
+    assert!(pictures(&held, &backing, PublicFile::DescriptorQr).is_empty());
+    let sheet = files(c, &held, &backing, PublicFile::BackupSheet, true);
+    assert_eq!(backing.sheet_held.get(), Some(true));
+    assert_eq!(sheet.files.len(), 1);
+    let free = inputs(SINGLE, false, false);
+    assert_eq!(pictures(&free, &backing, PublicFile::DescriptorQr).len(), 1);
+    let _ = files(c, &free, &backing, PublicFile::BackupSheet, true);
+    assert_eq!(backing.sheet_held.get(), Some(false));
+}
+
+/// Invariant: Specter DIY's pictures are named as many as its numbered parts, each part its own file, and a text that fits a part is one unnumbered code.
+/// Regression: The names are counted from a different split than the codes, so a part is overwritten or a code has no name.
+/// Owner: app
+#[test]
+fn specter_diy_pictures_are_as_many_as_its_parts() {
+    let backing = Fake::rebuilding();
+    let (name, text) = &crate::pictures::specter_diy_parts("joint", "addwallet short")[0];
+    assert_eq!(
+        (name.as_str(), text.as_str()),
+        ("joint-specter-diy.png", "addwallet short")
+    );
+    let many = pictures(
+        &inputs(MULTI, false, false),
+        &backing,
+        PublicFile::SpecterDiyQr,
+    );
+    let Codes::Parts(parts) = &many[0].codes else {
+        panic!("Specter's pictures are numbered parts");
+    };
+    let k = parts.len();
+    assert!(k > 1, "a two key command is past one code");
+    for (j, (name, text)) in parts.iter().enumerate() {
+        assert_eq!(
+            name,
+            &format!("joint-savings-specter-diy-part-{}-of-{k}.png", j + 1)
+        );
+        assert!(text.starts_with(&format!("p{}of{k} ", j + 1)));
+    }
+}
+
+/// Invariant: The checklist's public file is its picture where the form has one and the text where it has the text or the picture came to nothing, the text's files first.
+/// Regression: A held wallet's checklist makes no file at all because the picture came to nothing and the text is not made in its place.
+/// Owner: app
+#[test]
+fn a_checklist_file_falls_back_to_its_text_when_the_picture_is_nothing() {
+    let c = test_compute();
+    let backing = Fake::rebuilding();
+    let held = inputs(SINGLE, false, true);
+    let step = |text| Part::Public {
+        what: PublicFile::Descriptor,
+        picture: Some(Shown::Descriptor),
+        text,
+    };
+    let m = parts_made(c, &held, &backing, vec![step(false)]);
+    assert_eq!(m.files.len(), 1);
+    assert!(m.pictures.is_empty());
+    let free = inputs(SINGLE, false, false);
+    let m = parts_made(c, &free, &backing, vec![step(false)]);
+    assert!(m.files.is_empty());
+    assert_eq!(m.pictures.len(), 1);
+    let both = parts_made(c, &free, &backing, vec![step(true)]);
+    assert_eq!((both.files.len(), both.pictures.len()), (1, 1));
+}
+
+/// Invariant: A worker's answer is dropped where the person moved, the wallet is gone, or the backup is no longer open (except for one kind pressed alone).
+/// Regression: A late answer lands on another screen or for a wallet that is no longer open.
+/// Owner: app
+#[test]
+fn a_late_answer_is_dropped() {
+    assert!(answer_kept(true, true, true, Then::Files));
+    assert!(!answer_kept(false, true, true, Then::Files));
+    assert!(!answer_kept(true, false, true, Then::Out));
+    assert!(!answer_kept(true, true, false, Then::Checklist));
+    assert!(answer_kept(true, true, false, Then::Out));
+}
+
+/// Invariant: A silent payments descriptor is not written here; the other software's files are named for the wallet.
+/// Regression: The silent kind writes the scan key's descriptor into the public files.
+/// Owner: app
+#[test]
+fn the_silent_descriptor_is_not_written_here() {
+    let c = test_compute();
+    let inp = inputs(SINGLE, false, false);
+    let backing = Fake::rebuilding();
+    let m = files(c, &inp, &backing, PublicFile::SpDescriptor, true);
+    assert!(m.files.is_empty() && m.pictures.is_empty());
+    let d = files(c, &inp, &backing, PublicFile::Descriptor, true);
+    assert_eq!(d.files[0].0, "joint-savings-descriptor.txt");
+    assert!(String::from_utf8_lossy(&d.files[0].1).contains('#'));
+}

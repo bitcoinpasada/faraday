@@ -7,18 +7,31 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+mod backing;
+mod files;
+mod kind;
 mod model;
 mod msg;
 mod page;
+mod pictures;
 mod present;
 mod state;
+#[cfg(test)]
+mod tests;
 mod update;
 
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
+pub use backing::Backing;
+pub use files::{
+    Inputs, Made, Part, Shown, Then, answer_kept, code_head, file_stem, file_text, files, made,
+    parts_made,
+};
+pub use kind::PublicFile;
 pub use model::Model;
 pub use msg::{Msg, Out, Press};
+pub use pictures::{Codes, Picture, part_line, pictures};
 pub use state::State;
 pub use update::Refusal;
 
