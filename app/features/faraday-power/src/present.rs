@@ -61,12 +61,20 @@ fn for_the(medium: Medium, s: &Strings) -> &'static str {
     }
 }
 
+/// Which sheet reads what is wiped: the Power sheet, the Lock sheet or the idle warning.
+#[derive(Clone, Copy)]
+enum Leaving {
+    Power,
+    LockAsk,
+    Idle,
+}
+
 /// What a lock wipes, from what the session holds, as `main`'s `kept_wiped_now` lists it for a
 /// mode change: the files for the stick, each key by its name and where else it is, and each
 /// wallet (the one read the Lock card shares, `faraday_present::lock_read`); what is nowhere else
 /// first. There is no Kept list, and no line for Make a new wallet under way: nothing the session
 /// holds says which feature held a key (open: a read of whether Make a new wallet holds one).
-fn wiped(s: &Strings, view: &View<'_>, power_off: bool) -> Vec<Wiped> {
+fn wiped(s: &Strings, view: &View<'_>, leaving: Leaving) -> Vec<Wiped> {
     let mut lines = Vec::new();
     let n = view.session.outbox().len();
     if n > 0 {
@@ -81,24 +89,31 @@ fn wiped(s: &Strings, view: &View<'_>, power_off: bool) -> Vec<Wiped> {
         });
     }
     // An open vault with changes a seal would write: a power off does not seal, so they are lost.
-    // A lock seals them, so a Lock sheet or the idle warning names one only where the seals wait
-    // for randomness, and not where a block line names it already (`main`'s `kept_wiped_now`).
-    if power_off || seal_waits(view) {
-        let mut named: Vec<&Text> = if power_off {
-            Vec::new()
-        } else {
-            view.vaults
-                .lock_blocks()
-                .iter()
-                .filter(|b| b.loses())
-                .map(|b| &b.name)
-                .collect()
-        };
-        for name in view.vaults.unsealed() {
-            if let Some(at) = named.iter().position(|n| **n == *name) {
-                named.remove(at);
-                continue;
+    // A lock seals them, so a lock sheet names one only where the seals wait for randomness or
+    // where a sealing lock would lose it (`main`'s `kept_wiped_now`); the Lock sheet leaves out a
+    // vault its block lines name already, and the idle warning draws no block lines.
+    let losing: Vec<&Text> = view
+        .vaults
+        .lock_blocks()
+        .iter()
+        .filter(|b| b.loses())
+        .map(|b| &b.name)
+        .collect();
+    let waits = seal_waits(view);
+    let mut named = losing.clone();
+    for name in view.vaults.unsealed() {
+        let listed = match leaving {
+            Leaving::Power => true,
+            Leaving::LockAsk => {
+                let at = named.iter().position(|n| **n == *name);
+                if let Some(at) = at {
+                    named.remove(at);
+                }
+                waits && at.is_none()
             }
+            Leaving::Idle => waits || losing.contains(&name),
+        };
+        if listed {
             lines.push(Wiped {
                 line: Text::of(&format!(
                     "{} \u{b7} {}",
@@ -264,7 +279,7 @@ impl Present for Power {
                 } else {
                     s.power_power_off
                 };
-                let lines = wiped(s, view, true);
+                let lines = wiped(s, view, Leaving::Power);
                 let hold = needs_hold(view, &lines);
                 let mut items = vec![on(s.power_cancel, Style::Tonal, Press::Away)];
                 if hold {
@@ -389,7 +404,7 @@ impl Present for Power {
         body.extend(headline.map(Block::Headline));
         // Every lock the sheet asks about says what it wipes.
         if which == Which::LockAsk {
-            let lines = wiped(s, view, false);
+            let lines = wiped(s, view, Leaving::LockAsk);
             if !lines.is_empty() {
                 body.push(Block::Heading(Shown::plain(s.kept_sections_wiped)));
                 body.extend(lines.into_iter().map(wiped_block));
@@ -526,7 +541,7 @@ fn idle_warn_blocks<'s>(
             &[&keys, key, &wallets, wallet, &vaults, vault],
         ),
     ));
-    let nowhere: Vec<String> = wiped(s, view, false)
+    let nowhere: Vec<String> = wiped(s, view, Leaving::Idle)
         .into_iter()
         .filter(|l| l.nowhere)
         .filter_map(|l| l.line.as_str().split(" \u{b7} ").next().map(str::to_owned))
@@ -973,5 +988,34 @@ mod tests {
         let named = |what: &str| body.iter().filter(|l| l.contains(what)).count();
         assert_eq!(named("Home"), 1, "{body:?}");
         assert_eq!(named("Work \u{b7} Changes not sealed"), 1, "{body:?}");
+    }
+
+    /// Invariant: A vault the sealing lock would lose, past the ceiling, is named once by the Lock sheet and by the idle warning, which draws no block lines, even where the seals do not wait for randomness.
+    /// Regression: The idle warning skipped the vault because a block line was assumed to name it, so the idle lock lost a vault's changes with no word of it.
+    /// Owner: app
+    #[test]
+    fn a_vault_past_the_ceiling_is_named_by_the_lock_sheet_and_the_idle_warning() {
+        use faraday_kernel::vaults::LockBlock;
+        let view = TestView::device()
+            .with_seeded()
+            .with_answers(5)
+            .with_vault_seal(
+                vec![LockBlock {
+                    name: Text::of("Home"),
+                    over: Some(12),
+                    short: None,
+                    moved: None,
+                }],
+                1,
+            )
+            .with_unsealed_vaults(&["Home"]);
+        for which in [Which::LockAsk, Which::IdleWarn] {
+            let (body, _) = read_state(&view, &State::new(Some(which)));
+            let named = body
+                .iter()
+                .filter(|l| l.starts_with("lost:") && l.contains("Home"))
+                .count();
+            assert_eq!(named, 1, "{which:?}: {body:?}");
+        }
     }
 }

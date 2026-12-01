@@ -774,9 +774,10 @@ pub mod vaults {
         /// drawing: the Lock card and the Power sheet say "in {vault}" from it
         /// (`faraday_present::lock_read`, `main`'s `wallets_wiped` and `key_vault`).
         fn kept_in(&self) -> &[KeptIn];
-        /// Each open vault holding changes a seal would write, by the name it shows, read when a
-        /// vault changed (and at once after an edit on its contents page): a power off, which
-        /// does not seal, loses them, so the Power sheet names each and asks for a hold.
+        /// Each open vault holding changes a seal would write, by the name it shows, read at the
+        /// end of every update and notice of the vault owner: a power off, which does not seal,
+        /// loses them, so the Power sheet names each and asks for a hold; a lock sheet names one
+        /// only where the seals wait for randomness or a sealing lock would lose it.
         fn unsealed(&self) -> &[Text];
         /// The nonce history (§7.5): an owned copy whose maps are shared (`Arc`), so a job
         /// takes it; cheap. `Nonces::default()` (`Off`) outside the scope and with no vault open.

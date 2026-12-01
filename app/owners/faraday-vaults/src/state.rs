@@ -219,8 +219,8 @@ impl Open {
     }
 
     /// Each open vault holding changes a seal would write, by the name it shows: read at the end
-    /// of every update and notice (lookups only), so that a power off right after a save or a
-    /// note reads them (`unsealed`).
+    /// of every update and notice, so that a power off right after a save or a note reads them.
+    /// It costs a look-up of each open vault's label record, and works nothing else out.
     pub(crate) fn refresh_unsealed(&mut self) {
         self.unsealed = self
             .each
@@ -320,7 +320,7 @@ impl Open {
                     .into_iter()
                     .find(|t| self.blocked.contains(t))?;
                 let to = self.each.iter().find(|e| e.id == target)?;
-                Some((o.id, self.vault_label(o), to.file.clone()))
+                Some((o.id, self.vault_label(o), self.vault_label(to)))
             });
             let Some((id, name, to)) = more else { break };
             self.blocks.push(LockBlock {

@@ -1111,7 +1111,7 @@ fn a_lock_without_saving_lets_the_original_go_with_its_target() {
     let blocks = state.lock_blocks().to_vec();
     assert_eq!(blocks.len(), 2);
     let original = blocks.iter().find(|l| l.moved.is_some());
-    assert!(original.is_some_and(|l| l.moved == Some(Text::of("b.kdbx")) && !l.loses()));
+    assert!(original.is_some_and(|l| l.moved == Some(Text::of("t")) && !l.loses()));
     assert!(state.open.named(a) && state.open.named(b));
     // Lock without saving: the target is sealed first; its draw fails and it is let go.
     let fx = seen(Vaults::update(
