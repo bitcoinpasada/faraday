@@ -109,13 +109,8 @@ impl Feature for Keys {
                 Some(who) => scanned(state, who, text, cx),
                 None => Effects::none(),
             },
-            Msg::Left => {
-                state.asked.left();
-                when(built::CODEX_SHARES, || {
-                    <CodexShares as Feature>::notice(&mut state.codex_shares, &Notice::Left, cx)
-                        .lift(Msg::CodexShares, codex_shares_out)
-                })
-            }
+            // A page of the area was left: no ask waits, and each built child hears it (03 A13).
+            Msg::Left => Self::notice(state, &Notice::Left, cx),
             Msg::OpenConvert(key) => when(built::CONVERT, || {
                 // What an earlier visit held is dropped, then the key is chosen as a press on
                 // its row would choose it.

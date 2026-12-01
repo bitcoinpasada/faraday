@@ -935,3 +935,29 @@ fn every_kind_number_make_a_new_wallet_writes_is_read_by_the_backup_flow() {
         assert_eq!(read, written.contains(&code), "kind number {code}");
     }
 }
+
+/// Invariant: A passphrase typed into a chart's field on the Wallets page is gone when the person leaves a page of the wallets area.
+/// Regression: The area's `Msg::Left` told no child, so Wallets kept the typed passphrase after a page was left.
+/// Owner: app
+#[test]
+fn leaving_a_page_clears_the_passphrase_the_wallets_child_holds() {
+    let view = TestView::device();
+    let held = spending();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    cx.view.mode.network = Network::Testnet;
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    came(&mut state, &cx);
+    let open = Msg::Wallets(faraday_wallets::Msg::Press(faraday_wallets::Press::Chart {
+        wallet: WalletId::minted(0),
+        field: faraday_wallets::Field::Passphrase {
+            key: [1, 2, 3, 4],
+            things: Vec::new(),
+        },
+    }));
+    let _ = Wallets::update(&mut state, open, &cx);
+    let _ = Wallets::update(&mut state, typed(Key::Char('x')), &cx);
+    assert!(state.holds().typed);
+    let _ = Wallets::update(&mut state, Msg::Left, &cx);
+    assert!(!state.holds().typed);
+}

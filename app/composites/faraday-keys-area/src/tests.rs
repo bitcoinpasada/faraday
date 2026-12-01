@@ -644,3 +644,21 @@ fn a_message_reaches_vanity_and_a_lock_wipes_it() {
     assert!(!state.vanity.inner().suffix_held());
     assert!(!state.holds().any());
 }
+
+/// Invariant: A key's words typed on Add a key are gone when the person leaves a page of the keys area.
+/// Regression: The area's `Msg::Left` told only the worksheet, so Add a key kept the typed words after a page was left and the next page's person read them.
+/// Owner: app
+#[test]
+fn leaving_a_page_clears_what_was_typed_on_add_a_key() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    let _ = Keys::update(
+        &mut state,
+        Msg::AddKey(faraday_add_key::Msg::Key(Key::Char('a'))),
+        &cx,
+    );
+    assert!(state.add_key.typed());
+    let _ = Keys::update(&mut state, Msg::Left, &cx);
+    assert!(!state.add_key.typed());
+}

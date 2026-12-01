@@ -122,11 +122,8 @@ impl Feature for Wallets {
                 Some(who) => scanned(state, who, text, cx),
                 None => Effects::none(),
             },
-            // A page of the area was left: no ask waits.
-            Msg::Left => {
-                state.asked.left();
-                Effects::none()
-            }
+            // A page of the area was left: no ask waits, and each built child hears it (03 A13).
+            Msg::Left => Self::notice(state, &Notice::Left, cx),
         }
     }
 
