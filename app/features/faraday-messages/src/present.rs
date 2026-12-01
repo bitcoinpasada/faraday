@@ -229,6 +229,7 @@ impl SignFlow {
             focused: true,
             error: None,
             offered: Offered::No,
+            edit: None,
         })];
         if !field.is_empty() {
             blocks.push(Block::Heading(Shown::made(Text::fill(
