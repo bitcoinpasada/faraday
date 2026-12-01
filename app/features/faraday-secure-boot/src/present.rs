@@ -1,20 +1,258 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_present::Present;
+use faraday_organisms::content::{Block, Content};
+use faraday_organisms::sheet::{DialogModel, SheetModel};
+use faraday_organisms::{
+    ButtonModel, ButtonsModel, CautionModel, CautionSize, ChoiceModel, HoldModel, HoldTone,
+    OptionRow, Offered, RowModel, Shown, Style,
+};
+use faraday_port::Text;
+use faraday_present::{Present, offer};
+use faraday_strings::EN;
 
-use crate::{Model, Refusal, SecureBoot, State};
+use crate::facts::is_image;
+use crate::said::judged_line;
+use crate::state::Page;
+use crate::{Model, Msg, Press, Refusal, SecureBoot, State, ENROL, SIGN, scroll};
 
 impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        todo!()
+    fn words(&self, show: &Show<'_>) -> Line {
+        match self {
+            Refusal::Practice => Line::Fixed(show.strings().practice_refused),
+        }
     }
 }
 
 impl Refused for Refusal {}
 
+fn button<'s>(
+    state: &State,
+    view: &View<'_>,
+    label: &'static str,
+    style: Style,
+    press: Press,
+) -> ButtonModel<'s, Press> {
+    ButtonModel {
+        label: Shown::plain(label),
+        style,
+        offered: offer::<Press, SecureBoot>(state, &Msg::Press(press.clone()), press, view),
+        chosen: false,
+        icon: None,
+    }
+}
+
+fn hold<'s>(
+    state: &State,
+    view: &View<'_>,
+    label: &'static str,
+    id: faraday_port::values::Anchor,
+    press: Press,
+) -> Block<'s, Press> {
+    Block::Hold(HoldModel {
+        label: Shown::plain(label),
+        tone: HoldTone::Warning,
+        id,
+        offered: offer::<Press, SecureBoot>(state, &Msg::Press(press.clone()), press, view),
+    })
+}
+
+fn dialog<'s>(
+    blocks: Vec<Block<'s, Press>>,
+    foot: Vec<ButtonModel<'s, Press>>,
+    scroll: faraday_port::values::Anchor,
+) -> DialogModel<'s, Press> {
+    DialogModel {
+        sheet: SheetModel {
+            head: None,
+            body: Content(blocks),
+            foot: ButtonsModel::row(foot),
+            beside: Some(Press::Close),
+            scroll,
+        },
+        want: 0.0,
+    }
+}
+
 impl Present for SecureBoot {
     type Model<'s> = Model<'s>;
 
-    fn present<'s>(_state: &'s State, _view: &View<'s>, _show: &Show<'s>) -> Model<'s> {
-        todo!()
+    fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
+        if state.subject.is_none() {
+            return Model { sheet: None };
+        }
+        let sheet = match state.page {
+            Page::Keys => keys(state, view),
+            Page::Images => images(state, view, show),
+            Page::Sign(_) => sign(state, view),
+        };
+        Model { sheet: Some(sheet) }
     }
+}
+
+/// The record's enrolment controls (`main`'s `secure_boot_rows`).
+fn keys<'s>(state: &'s State, view: &View<'s>) -> DialogModel<'s, Press> {
+    let mut blocks = vec![Block::Headline(Shown::plain(EN.vault_secure_boot))];
+    if let Some(shown) = &state.shown {
+        blocks.push(Block::Fact {
+            label: Shown::plain(EN.vault_owner_guid),
+            value: Shown::plain(&shown.owner),
+            mono: true,
+        });
+        blocks.push(Block::Fact {
+            label: Shown::plain(EN.vault_pk_kek_db),
+            value: Shown::plain(&shown.names[0]),
+            mono: false,
+        });
+        for name in &shown.names[1..] {
+            blocks.push(Block::Fact {
+                label: Shown::plain(""),
+                value: Shown::plain(name),
+                mono: false,
+            });
+        }
+    }
+    blocks.push(Block::Heading(Shown::plain(EN.vault_enrolment_adds)));
+    let option = |label: &'static str, own: bool| OptionRow {
+        name: Shown::plain(label),
+        line: Shown::plain(""),
+        on: state.own_only == own,
+        press: Press::OwnOnly(own),
+        tip: None,
+    };
+    blocks.push(Block::Choose(ChoiceModel {
+        rows: vec![
+            option(EN.vault_windows_compatible, false),
+            option(EN.vault_own_keys_only, true),
+        ],
+        more: None,
+        enabled: true,
+    }));
+    blocks.push(Block::Caution(CautionModel {
+        text: Shown::plain(if state.own_only {
+            EN.vault_own_keys_only_warning
+        } else {
+            EN.vault_yours_with_microsoft
+        }),
+        size: CautionSize::Body,
+    }));
+    let mut foot = Vec::new();
+    if state.waits {
+        foot.push(button(
+            state,
+            view,
+            EN.backup_flow_first,
+            Style::Filled,
+            Press::BackUp,
+        ));
+    } else {
+        // Neither list holds Microsoft's third-party certificates, so writing the files is a
+        // hold.
+        blocks.push(hold(
+            state,
+            view,
+            EN.vault_hold_for_enrolment_files,
+            ENROL,
+            Press::Enrol,
+        ));
+    }
+    foot.push(button(
+        state,
+        view,
+        EN.vault_sign_or_check,
+        Style::Tonal,
+        Press::Images,
+    ));
+    foot.push(button(
+        state,
+        view,
+        EN.vault_back_to_the_vault,
+        Style::Outlined,
+        Press::Close,
+    ));
+    dialog(blocks, foot, scroll(0))
+}
+
+/// Sign or check: each EFI image of the Inbox with Sign and Check, the last check's line.
+fn images<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> DialogModel<'s, Press> {
+    let mut blocks = vec![Block::Headline(Shown::plain(EN.vault_sign_or_check))];
+    let session: &'s dyn faraday_kernel::session::Read = view.session;
+    let files: Vec<_> = session
+        .inbox()
+        .iter()
+        .filter(|f| is_image(f.name.as_str()))
+        .collect();
+    if files.is_empty() {
+        let from = if matches!(view.facts.medium, faraday_port::values::Medium::SdCard) {
+            show.strings().medium_from_the_card_or_stick_inline
+        } else {
+            show.strings().medium_from_the_stick_inline
+        };
+        blocks.push(Block::Heading(Shown::made(Text::fill(
+            EN.vault_no_efi_image,
+            &[from],
+        ))));
+    }
+    for f in &files {
+        let sign_label = if state.waits {
+            EN.backup_flow_first
+        } else {
+            EN.vault_sign
+        };
+        let sign = if state.waits {
+            Press::BackUp
+        } else {
+            Press::Pick(f.id)
+        };
+        blocks.push(Block::Rows(vec![RowModel {
+            headline: Shown::plain(&f.name),
+            supporting: Shown::plain(""),
+            trailing: None,
+            offered: Offered::No,
+            chosen: false,
+            whole: false,
+            chevron: false,
+        }]));
+        blocks.push(Block::Buttons(vec![
+            button(state, view, sign_label, Style::Tonal, sign),
+            button(state, view, EN.vault_check, Style::Outlined, Press::Check(f.id)),
+        ]));
+    }
+    if let Some(line) = &state.checked {
+        blocks.push(Block::Heading(Shown::plain(line)));
+    }
+    let foot = vec![button(
+        state,
+        view,
+        EN.vault_back_to_the_keys,
+        Style::Outlined,
+        Press::Images,
+    )];
+    dialog(blocks, foot, scroll(1))
+}
+
+/// The page that signs the image picked: the release check's line, then the hold.
+fn sign<'s>(state: &'s State, view: &View<'s>) -> DialogModel<'s, Press> {
+    let mut blocks = vec![Block::Headline(Shown::plain(EN.vault_sign_or_check))];
+    if let Some((_, judged)) = &state.picked {
+        let line = match judged_line(judged) {
+            Line::Fixed(s) => Shown::plain(s),
+            Line::Filled(t) => Shown::made(t),
+        };
+        if judged.passed() {
+            blocks.push(Block::Heading(line));
+            blocks.push(hold(
+                state,
+                view,
+                EN.vault_hold_to_sign,
+                SIGN,
+                Press::Sign,
+            ));
+        } else {
+            blocks.push(Block::Lost(CautionModel {
+                text: line,
+                size: CautionSize::Body,
+            }));
+        }
+    }
+    let foot = vec![button(state, view, EN.vault_back, Style::Outlined, Press::Back)];
+    dialog(blocks, foot, scroll(2))
 }

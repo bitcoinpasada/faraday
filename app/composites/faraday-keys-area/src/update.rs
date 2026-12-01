@@ -434,11 +434,12 @@ fn vanity_out(out: faraday_vanity::Out) -> Route<Msg, Out> {
     }
 }
 
-/// What the Secure Boot keys flow asks of the composite: its reveal goes up.
+/// What the Secure Boot keys feature asks of the composite. It is not yet routed: the composite
+/// does not show the sheet (`built::SECURE_BOOT`), so each ask is dropped until it does.
 fn secure_boot_out(out: faraday_secure_boot::Out) -> Route<Msg, Out> {
     match out {
-        faraday_secure_boot::Out::Reveal(gate) => {
-            Route::To(Msg::Asked(Ask::Reveal(Asker::SecureBoot, gate)))
-        }
+        faraday_secure_boot::Out::Made(..)
+        | faraday_secure_boot::Out::BackUp
+        | faraday_secure_boot::Out::SetTime => Route::Drop,
     }
 }

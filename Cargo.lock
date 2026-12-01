@@ -1862,6 +1862,7 @@ dependencies = [
  "faraday-sb",
  "faraday-strings",
  "faraday-templates",
+ "faraday-testkit",
  "faraday-vault",
 ]
 
