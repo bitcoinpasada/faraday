@@ -333,6 +333,13 @@ fn emptied(state: &mut State, ticket: u32, done: Result<(), Failure>) -> Fx {
                 label: z.label.clone(),
                 serial: z.serial,
             };
+            if z.stop {
+                // Stop pressed while the partition was being emptied: no step follows.
+                let percent = z.percent();
+                return Effects::none()
+                    .out(out)
+                    .and(end(state, Said::Stopped(percent), false));
+            }
             let (stick, ticket) = (z.stick.clone(), z.ticket);
             Effects::none().out(out).and(zero_from(stick, ticket, 2))
         }

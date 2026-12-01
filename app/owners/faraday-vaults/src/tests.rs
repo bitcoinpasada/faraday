@@ -1547,3 +1547,95 @@ fn an_edited_vault_is_unsealed_before_the_next_wall_second() {
     assert_eq!(state.unsealed().len(), 1);
     assert_eq!(state.unsealed()[0].as_str(), "t");
 }
+
+/// The names of the key files used, as the Delete sheet reads them from the composite.
+fn used(state: &State) -> Vec<String> {
+    use faraday_kernel::vaults::Read;
+    state
+        .key_files_used()
+        .iter()
+        .map(|t| t.as_str().to_owned())
+        .collect()
+}
+
+/// Invariant: a file chosen as Unlock's key file is in the composite's key files used, which the Delete sheet reads, so deleting it from a stick takes a hold.
+/// Regression: the composite answered an empty list (the kernel's default), so a key file used at Unlock was deleted from a stick by a tap.
+/// Owner: app
+#[test]
+fn a_key_file_chosen_at_unlock_is_read_from_the_composite() {
+    use faraday_kernel::{FileId, route};
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let made = faraday_vault_list::Made {
+        name: Text::of("a.kdbx"),
+        file: FileId::minted(1),
+        id: [1; 16],
+        sha: [5; 32],
+        parts: None,
+    };
+    let _ = seen(Vaults::update(&mut state, Msg::Made(Box::new(made)), &cx));
+    assert!(used(&state).is_empty());
+    let pick = Msg::Unlock(faraday_vault_unlock::Msg::Press(
+        faraday_vault_unlock::Press::KeyPick(FileId::minted(2), Text::of("k.bin")),
+    ));
+    let _ = seen(route::<Vaults>(&mut state, pick, &cx));
+    assert_eq!(used(&state), ["k.bin"]);
+}
+
+/// Invariant: a file chosen as Create's key file is in the composite's key files used, so a vault created with key file `photo.jpg` takes a hold to delete `photo.jpg` from a stick.
+/// Regression: Create's key file was recorded nowhere, and the vault's only key file was deleted from a stick by a tap.
+/// Owner: app
+#[test]
+fn a_key_file_chosen_at_create_is_read_from_the_composite() {
+    use faraday_kernel::FileId;
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let list = |p| Msg::List(faraday_vault_list::Msg::Press(p));
+    drive(&mut state, list(faraday_vault_list::Press::Create), &cx);
+    drive(
+        &mut state,
+        list(faraday_vault_list::Press::KeyFile(
+            FileId::minted(3),
+            Text::of("photo.jpg"),
+        )),
+        &cx,
+    );
+    assert_eq!(used(&state), ["photo.jpg"]);
+}
+
+/// Invariant: a file chosen at an open vault's Choose a file is in the composite's key files used, so deleting it from a stick takes a hold.
+/// Regression: an open vault's key file was recorded nowhere, and it was deleted from a stick by a tap.
+/// Owner: app
+#[test]
+fn a_key_file_chosen_for_an_open_vault_is_read_from_the_composite() {
+    use faraday_kernel::session::FileKind;
+    use faraday_vault_contents::Press;
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_inbox_file("photo.jpg", FileKind::Key);
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let opened = faraday_vault_unlock::Opened {
+        stretched: faraday_keys::job::StretchJob::open(
+            made_file(),
+            faraday_text::secret::SecretText::of("abc"),
+        )
+        .run(faraday_app_test::test_compute()),
+        file: faraday_kernel::FileId::minted(1),
+        name: Text::of("a.kdbx"),
+        key_file: None,
+    };
+    drive(&mut state, Msg::Opened(Box::new(opened)), &cx);
+    for p in [Press::More, Press::KeyAsk, Press::KeyChoose] {
+        drive(&mut state, contents(p), &cx);
+    }
+    let file = faraday_kernel::FileId::minted(100);
+    drive(
+        &mut state,
+        contents(Press::KeyPick(file, Text::of("photo.jpg"))),
+        &cx,
+    );
+    assert_eq!(used(&state), ["photo.jpg"]);
+}

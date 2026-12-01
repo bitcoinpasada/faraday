@@ -59,8 +59,8 @@ pub struct State {
     pub(crate) pick: Option<Pick>,
     #[lock(public)]
     pub(crate) key_file: Option<KeyFile>,
-    /// The names of the files chosen as a key file since power-on, kept (not wiped by a lock,
-    /// as `main` kept them) so that deleting one from a stick takes a hold. RAM only.
+    /// The names of the files chosen as a key file since the last lock, kept (not wiped by leaving the page;
+    /// a lock starts the list again, as `main`'s process did) so that deleting one from a stick takes a hold. RAM only.
     #[lock(public)]
     pub(crate) key_files_used: Vec<Text>,
     #[lock(public)]
@@ -116,9 +116,17 @@ impl State {
         self.stage != Stage::Idle || self.owed > 0 || self.running.is_some()
     }
 
-    /// The names of the files chosen as a key file since power-on.
+    /// The names of the files chosen as a key file since the last lock.
     pub fn key_files_used(&self) -> &[Text] {
         &self.key_files_used
+    }
+
+    /// A file of Files was chosen as a key file elsewhere (Create's, an open vault's): its name
+    /// joins the list.
+    pub fn note_key_file(&mut self, name: Text) {
+        if !self.key_files_used.contains(&name) {
+            self.key_files_used.push(name);
+        }
     }
 
     /// The vault picked, if any.

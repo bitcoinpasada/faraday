@@ -50,7 +50,7 @@ pub trait Read {
     fn unsealed(&self) -> &[Text] {
         &[]
     }
-    /// The names of the files chosen as a key file since power-on, kept so that deleting one from
+    /// The names of the files chosen as a key file since the last lock, kept so that deleting one from
     /// a stick takes a hold (`main`'s `key_files_used`). Empty outside the vault owner.
     fn key_files_used(&self) -> &[Text] {
         &[]

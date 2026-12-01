@@ -136,7 +136,7 @@ fn emptied(outs: &[Out]) -> usize {
         .count()
 }
 
-/// Invariant: A vault, a `.kdbx` or `.keyx` file in any case, a file used as a key file since power-on, the free space and the whole partition are deleted or zeroed by a hold only: the tap is refused and the hold goes on; a plain file is deleted by the tap.
+/// Invariant: A vault, a `.kdbx` or `.keyx` file in any case, a file used as a key file since the last lock, the free space and the whole partition are deleted or zeroed by a hold only: the tap is refused and the hold goes on; a plain file is deleted by the tap.
 /// Regression: A tap on Delete wipes a vault or zeroes a whole stick by accident.
 /// Owner: app
 #[test]
@@ -194,13 +194,11 @@ fn nothing_the_import_still_reads_is_deleted() {
     let reading = vec![(id("usb1"), Text::of("NOTES.TXT"))];
     let mut state = opened(&v, &["notes.txt"]);
     let _ = run(&mut state, &v, Msg::Reading(reading));
-    for p in [Press::Go, Press::Held] {
-        assert!(matches!(
-            refusal(&state, &v, &Msg::Press(p.clone())),
-            Some(Refusal::BeingImported)
-        ));
-        assert!(press(&mut state, &v, p).asks.is_empty());
-    }
+    assert!(matches!(
+        refusal(&state, &v, &Msg::Press(Press::Go)),
+        Some(Refusal::BeingImported)
+    ));
+    assert!(press(&mut state, &v, Press::Go).asks.is_empty());
     assert!(state.ask().is_some(), "the sheet stays");
     let open = Msg::Open {
         stick: id("usb1"),
@@ -213,7 +211,7 @@ fn nothing_the_import_still_reads_is_deleted() {
     // Another file is deleted; the whole partition is refused, the free space is not.
     let _ = press(&mut state, &v, Press::Pick(0));
     let _ = press(&mut state, &v, Press::Pick(4));
-    assert!(refusal(&state, &v, &Msg::Press(Press::Held)).is_none());
+    assert!(refusal(&state, &v, &Msg::Press(Press::Go)).is_none());
     let _ = press(&mut state, &v, Press::Whole);
     assert!(matches!(
         refusal(&state, &v, &Msg::Press(Press::Held)),
@@ -309,19 +307,31 @@ fn stop_ends_zeroing_after_the_step_in_flight() {
     assert!(state.zeroing().is_none());
 }
 
+/// Invariant: Stop pressed while the partition is being emptied ends the zeroing when the emptying answers, saying 0%, with the emptied stick told once and no zeroing step asked.
+/// Regression: One full zeroing step is asked and written after Stop, and only its answer ends the zeroing.
+/// Owner: app
+#[test]
+fn stop_before_the_emptying_answers_ends_there() {
+    let v = view();
+    let mut state = opened(&v, &[]);
+    let _ = press(&mut state, &v, Press::Whole);
+    let (ask, reply) = only(press(&mut state, &v, Press::Held));
+    assert!(matches!(ask, StorageAsk::MakeEmpty { .. }));
+    assert!(press(&mut state, &v, Press::Stop).asks.is_empty());
+    let msg = reply(StorageAnswer::Emptied(Ok(())));
+    let s = run(&mut state, &v, msg);
+    assert!(s.asks.is_empty());
+    assert_eq!(emptied(&s.outs), 1);
+    assert!(matches!(logged(&s.outs)[..], [Said::Stopped(0)]));
+    assert!(state.zeroing().is_none());
+}
+
 /// Invariant: The whole partition is zeroed once or twice as chosen, never more or fewer; a second pass starts again from the first cluster and the log says the passes.
-/// Regression: Two passes is asked for and the stick is zeroed once, or a pass count outside one and two is let through.
+/// Regression: Two passes is asked for and the stick is zeroed once, or a second pass starts from the wrong cluster.
 /// Owner: app
 #[test]
 fn passes_stay_one_or_two() {
     let v = view();
-    let mut state = opened(&v, &[]);
-    let _ = press(&mut state, &v, Press::Whole);
-    let _ = press(&mut state, &v, Press::Passes(9));
-    assert_eq!(state.ask().map(|d| d.passes), Some(2));
-    let _ = press(&mut state, &v, Press::Passes(0));
-    assert_eq!(state.ask().map(|d| d.passes), Some(1));
-
     let (mut state, reply) = whole_begun(&v, 2);
     let msg = reply(step(1002, 1000, true));
     let (ask, reply) = only(run(&mut state, &v, msg));

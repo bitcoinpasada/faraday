@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 
 use faraday_app_test::{TestView, seen, test_compute};
 use faraday_crypto::Zeroizing;
-use faraday_kernel::{AtLock, Feature, FileId, Notice};
+use faraday_kernel::{AtLock, Feature, FileId, Notice, route};
 use faraday_keys::job::StretchJob;
 use faraday_keys::vault::SEAL_RANDOM_LEN;
 use faraday_pass_field as pass;
@@ -214,24 +214,23 @@ fn a_lock_wipes_what_unlock_holds() {
     assert!(!state.holds_made_parts());
 }
 
-/// Invariant: a file chosen as the key file is remembered by name until power-off, past choosing another, leaving the page and a lock, so that deleting it from a stick takes a hold.
+/// Invariant: a file chosen as the key file is remembered by name until the next lock, past choosing another and leaving the page, so that deleting it from a stick takes a hold.
 /// Regression: a key file chosen for Unlock was deleted from a stick by a tap, as a plain file is.
 /// Owner: app
 #[test]
-fn a_chosen_key_file_is_remembered_by_name_past_a_lock() {
+fn a_chosen_key_file_is_remembered_by_name_until_the_next_lock() {
     let view = ready_view();
     let mut state = picked(false);
     let cx = view.ctx();
     assert!(state.key_files_used().is_empty());
     for (n, name) in [(2, "k.bin"), (3, "other.bin"), (3, "other.bin")] {
-        let _ = seen(VaultUnlock::update(
+        let _ = seen(route::<VaultUnlock>(
             &mut state,
             Msg::Press(Press::KeyPick(FileId::minted(n), Text::of(name))),
             &cx,
         ));
     }
     let _ = seen(VaultUnlock::notice(&mut state, &Notice::Left, &cx));
-    state.at_lock();
     let used: Vec<&str> = state.key_files_used().iter().map(Text::as_str).collect();
     assert_eq!(used, ["k.bin", "other.bin"]);
 }
