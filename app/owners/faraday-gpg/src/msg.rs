@@ -1,8 +1,9 @@
 use faraday_kernel::vaults::GpgRefusal;
-use faraday_kernel::{Gate, Message, Public, ScanFor};
+use faraday_kernel::{FileId, Gate, Message, Public, ScanFor, Ticket};
 use faraday_keys::gpg::Restored;
 use faraday_keys::vault::VaultId;
 use faraday_port::Text;
+use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_present::Pressed;
 
@@ -21,6 +22,14 @@ pub enum Msg {
     /// Withheld: it begins a restore, whose lines are secret.
     #[withheld]
     Begin(Vec<u8>, Vec<(VaultId, Text)>),
+    /// A public key's file of Files was chosen to restore from, with the name each open vault
+    /// shows: the file is read through its handle and the restore begins from it. Withheld as
+    /// `Begin` is.
+    #[withheld]
+    Choose(FileId, Vec<(VaultId, Text)>),
+    /// The chosen public key's file was read, for the ticket that asked.
+    #[withheld]
+    Chosen(Ticket, Vec<(VaultId, Text)>, Result<Bytes, ()>),
     /// The vault owner answered an edit of the key's record.
     Edited(Which, Result<(), GpgRefusal>),
     /// The renewed key's public file was offered to the Outbox; whether it went in.
@@ -28,6 +37,15 @@ pub enum Msg {
     /// A paperkey code was scanned: its lines are taken at once in place of those typed.
     #[withheld]
     Code(Vec<u8>),
+    /// A file of the Inbox was read for the signing page's list, for the ticket that asked.
+    #[withheld]
+    Listed(Ticket, FileId, Result<Bytes, ()>),
+    /// A ticked file was read again at the hold: its name, the hash it was ticked with and its
+    /// bytes, for the ticket that asked.
+    #[withheld]
+    Read(Ticket, Text, [u8; 32], Result<Bytes, ()>),
+    /// A signature was offered to the Outbox, for the ticket that asked; whether it went in.
+    Put(Ticket, bool),
 }
 
 impl From<Press> for Msg {
@@ -44,10 +62,6 @@ pub enum Out {
     Reveal(Gate),
     /// "Set the time": the settings owner's page.
     SetTime,
-    /// The key may sign at this time (Unix seconds of the clock), in this vault at this place:
-    /// the signing page's files are the session's to hand over.
-    #[withheld]
-    Sign(VaultId, usize, u32),
     /// The key restored from the paperkey, to be kept where the plan says. Withheld: it holds
     /// the key's seeds.
     #[withheld]
@@ -55,6 +69,8 @@ pub enum Out {
     /// The camera is asked for a paperkey's code; the answer is `Msg::Code`, taken only while
     /// this ask is out.
     Scan(ScanFor),
+    /// The key's page is put away: its parent shows the item's page again.
+    Back,
 }
 
 /// Which edit of the record an answer is for.
@@ -71,10 +87,24 @@ pub enum Which {
 /// What a press on this feature's page sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
+    /// Back from the key's page to the item's.
+    Back,
     /// The paperkey's eye: shows it behind the device check, or takes it off the screen.
     Eye,
-    /// Sign a file with the key shown.
+    /// Sign a file with the key shown: its page lists the Inbox's files.
     Sign,
+    /// The file listed at this place is ticked, or not any more.
+    Tick(u32),
+    /// Every listed file is ticked, or none when every one is.
+    TickAll,
+    /// The text of the file listed at this place is shown, or put away.
+    ShowText(u32),
+    /// Sign the ticked files: opens **Sign with {key}**.
+    SignSheet,
+    /// Cancel on **Sign with {key}**.
+    SignCancel,
+    /// The hold on **Sign with {key}**: signs the ticked files.
+    SignHold,
     /// The paperkey line typed so far ends here.
     Next,
     /// Line `n` of the paperkey and those after it are typed again.

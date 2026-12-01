@@ -56,6 +56,7 @@ pub fn anchor(model: &Model<'_>) -> Anchor {
         Model::Unlock(_) => 1,
         Model::Contents(_) => 2,
         Model::Codes(_) => 3,
+        Model::Gpg(_) => 4,
     }]
 }
 
@@ -77,5 +78,9 @@ pub const ANCHORS: &[Anchor] = &[
     Anchor {
         scope: "vaults.Codes",
         n: 0,
+    },
+    Anchor {
+        scope: "vaults.Gpg",
+        n: 1,
     },
 ];

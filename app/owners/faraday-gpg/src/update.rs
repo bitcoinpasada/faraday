@@ -1,8 +1,10 @@
 use faraday_kernel::session::PutOutbox;
-use faraday_kernel::shared::Changed;
+use faraday_kernel::shared::session::ReadFile;
+use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::vaults::{GpgChange, GpgEdit, GpgRefusal};
 use faraday_kernel::{
-    Carried, Ctx, Effects, FactsChanged, Feature, Gate, Notice, Public, ScanFor, View, vaults,
+    Carried, Ctx, Effects, FactsChanged, Feature, FileId, Gate, Notice, Public, ScanFor, Ticket,
+    View, vaults,
 };
 use faraday_keys::session::Reveal;
 use faraday_keys::vault::{VaultId, gpg_facts, gpg_field};
@@ -15,6 +17,7 @@ use crate::fault::Fault;
 use crate::msg::Which;
 use crate::restore::Live;
 use crate::rules::{self, Unusable};
+use crate::sign::{self, Page, Run};
 use crate::state::Paperkey;
 use crate::told::Told;
 use crate::{Gpg, Msg, Out, Press, State};
@@ -75,16 +78,41 @@ impl Feature for Gpg {
                 }
                 Effects::none()
             }
+            Msg::Choose(id, names) => {
+                let ticket = state.begins.begin();
+                Effects::none().change(ReadFile(id), (ticket, names), |(ticket, names), done| {
+                    Msg::Chosen(ticket, names, done.map_err(|_| ()))
+                })
+            }
+            Msg::Chosen(ticket, names, read) => {
+                if !state.begins.take(ticket) {
+                    return Effects::none();
+                }
+                match read {
+                    Ok(file) => begin(state, file.expose(), names),
+                    Err(()) => {
+                        end_restore(state);
+                        state.names = names;
+                        state.begin_fault = Some(Fault::FileGone);
+                    }
+                }
+                Effects::none()
+            }
             Msg::Edited(which, done) => edited(state, which, done, cx),
             Msg::Placed(_) => Effects::none(),
+            Msg::Listed(ticket, id, read) => listed(state, ticket, id, read, cx),
+            Msg::Read(ticket, name, hash, read) => signed_read(state, ticket, name, hash, read, cx),
+            Msg::Put(ticket, went) => put(state, ticket, went, cx),
         }
     }
 
-    fn notice(state: &mut State, notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match notice {
             // The page is no longer shown: no paperkey, no key shown, no lines typed.
             Notice::Left => {
                 *state.paperkey = None;
+                end_sign(state);
+                state.begins.forget();
                 state.shown = None;
                 state.waiting = None;
                 state.term = None;
@@ -95,6 +123,9 @@ impl Feature for Gpg {
             Notice::Hide => {
                 *state.paperkey = None;
                 state.waiting = None;
+                if let Some(page) = state.sign.as_mut() {
+                    page.shown.clear();
+                }
             }
             // A vault's records changed or it closed: the places in it may have moved.
             Notice::Shared(Changed::Vaults(
@@ -103,6 +134,8 @@ impl Feature for Gpg {
                 if state.shown.is_some_and(|(v, _)| v == *id) {
                     *state.paperkey = None;
                     state.waiting = None;
+                    // The place the page was opened for may have moved: it is opened again.
+                    end_sign(state);
                     if matches!(
                         notice,
                         Notice::Shared(Changed::Vaults(vaults::Changed::Closed(_)))
@@ -110,6 +143,16 @@ impl Feature for Gpg {
                         state.shown = None;
                         state.term = None;
                     }
+                }
+            }
+            // A file came to the Inbox or went from it: the signing page lists it, or forgets it.
+            Notice::Shared(Changed::Session(session::Changed::FileCame(id))) => {
+                return file_came(state, *id, cx);
+            }
+            Notice::Shared(Changed::Session(session::Changed::FileGone(id))) => {
+                if let Some(page) = state.sign.as_mut() {
+                    page.gone(*id);
+                    page.listed_all(cx.view.session.inbox());
                 }
             }
             Notice::Shared(_) | Notice::Facts(FactsChanged::Time) | Notice::Facts(_) => {}
@@ -160,13 +203,26 @@ impl Feature for Gpg {
                     None
                 }
             }
-            Msg::Begin(..) => view.mode.practice.then_some(Refusal::Practice),
+            Msg::Begin(..) | Msg::Choose(..) => view.mode.practice.then_some(Refusal::Practice),
+            Msg::Press(
+                Press::Back
+                | Press::Tick(_)
+                | Press::TickAll
+                | Press::ShowText(_)
+                | Press::SignSheet
+                | Press::SignCancel
+                | Press::SignHold,
+            ) => None,
             Msg::Show(..)
             | Msg::Cleared(_)
             | Msg::Key(_)
             | Msg::Code(_)
             | Msg::Edited(..)
-            | Msg::Placed(_) => None,
+            | Msg::Placed(_)
+            | Msg::Chosen(..)
+            | Msg::Listed(..)
+            | Msg::Read(..)
+            | Msg::Put(..) => None,
         }
     }
 }
@@ -184,6 +240,7 @@ fn show(state: &mut State, vault: VaultId, record: usize, cx: &Ctx<'_>) {
         return;
     }
     if state.shown != Some((vault, record)) {
+        end_sign(state);
         *state.paperkey = None;
         state.waiting = None;
         state.term = None;
@@ -193,6 +250,17 @@ fn show(state: &mut State, vault: VaultId, record: usize, cx: &Ctx<'_>) {
 
 fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match press {
+        Press::Back => {
+            // As leaving the page: no paperkey, no signing page, no lines typed.
+            *state.paperkey = None;
+            end_sign(state);
+            state.begins.forget();
+            state.shown = None;
+            state.waiting = None;
+            state.term = None;
+            end_restore(state);
+            Effects::none().out(Out::Back)
+        }
         Press::Eye => {
             if state.paperkey.is_some() {
                 *state.paperkey = None;
@@ -206,6 +274,35 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Effects::none().out(Out::Reveal(gate))
         }
         Press::Sign => sign(state, cx),
+        Press::Tick(k) => {
+            if let Some(page) = state.sign.as_mut() {
+                page.tick(k as usize, cx.view.session.inbox());
+            }
+            Effects::none()
+        }
+        Press::TickAll => {
+            if let Some(page) = state.sign.as_mut() {
+                page.tick_all(cx.view.session.inbox());
+            }
+            Effects::none()
+        }
+        Press::ShowText(k) => {
+            if let Some(page) = state.sign.as_mut() {
+                page.toggle_text(k as usize, cx.view.session.inbox());
+            }
+            Effects::none()
+        }
+        Press::SignSheet => {
+            sign_sheet(state, cx);
+            Effects::none()
+        }
+        Press::SignCancel => {
+            if let Some(page) = state.sign.as_mut() {
+                page.sheet = false;
+            }
+            Effects::none()
+        }
+        Press::SignHold => sign_hold(state, cx),
         Press::Next => {
             if let Some(live) = state.restore.as_mut() {
                 live.hand_in(false);
@@ -406,7 +503,8 @@ fn cleared(state: &mut State, gate: Gate, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     Effects::none()
 }
 
-/// Sign a file: the key must be usable at the time the clock gives (`main`'s `gpg_sign_ticked`).
+/// Sign a file: the key must be usable at the time the clock gives (`main`'s `gpg_sign_ticked`);
+/// the page lists the Inbox's files, each read through its handle and hashed once.
 fn sign(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let Some((vault, record)) = state.shown else {
         return Effects::none();
@@ -420,11 +518,266 @@ fn sign(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         return Effects::none();
     };
     match rules::usable(&facts, rules::revoked_at(view), now) {
-        Ok(()) => match now {
-            Some(at) => Effects::none().out(Out::Sign(vault, record, at)),
-            None => Effects::none().note(Unusable::NoClock),
-        },
+        Ok(()) if now.is_some() => {
+            let listing = state.reads.begin();
+            let ids: Vec<FileId> = sign::signable(cx.view.session.inbox())
+                .map(|f| f.id)
+                .collect();
+            *state.sign = Some(Page::new(
+                vault,
+                record,
+                facts.fingerprint,
+                listing,
+                ids.clone(),
+            ));
+            ids.into_iter()
+                .fold(Effects::none(), |fx, id| fx.and(read_listed(listing, id)))
+        }
+        Ok(()) => Effects::none().note(Unusable::NoClock),
         Err(why) => Effects::none().note(why),
+    }
+}
+
+/// The session is asked for the bytes of an Inbox file, for the page's list.
+fn read_listed(listing: Ticket, id: FileId) -> Effects<Msg, Out> {
+    Effects::none().change(ReadFile(id), (listing, id), |(listing, id), done| {
+        Msg::Listed(listing, id, done.map_err(|_| ()))
+    })
+}
+
+fn end_sign(state: &mut State) {
+    *state.sign = None;
+    state.reads.forget();
+    state.signs.forget();
+}
+
+/// A file came to the Inbox while the page is up: it is listed too, unless it is a signature.
+fn file_came(state: &mut State, id: FileId, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some(page) = state.sign.as_mut() else {
+        return Effects::none();
+    };
+    let signable = sign::signable(cx.view.session.inbox()).any(|f| f.id == id);
+    if !signable || page.pending.contains(&id) || page.files.iter().any(|f| f.id == id) {
+        return Effects::none();
+    }
+    page.pending.push(id);
+    read_listed(page.listing, id)
+}
+
+/// A file of the list was read: hashed, and its text kept when it is small. An answer of another
+/// ticket, or for a file not asked for, is dropped.
+fn listed(
+    state: &mut State,
+    ticket: Ticket,
+    id: FileId,
+    read: Result<Bytes, ()>,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    let Some(page) = state.sign.as_mut() else {
+        return Effects::none();
+    };
+    if page.listing != ticket || !page.pending.contains(&id) {
+        return Effects::none();
+    }
+    page.pending.retain(|p| *p != id);
+    let inbox = cx.view.session.inbox();
+    if let (Ok(bytes), Some(file)) = (read, inbox.iter().find(|f| f.id == id)) {
+        let bytes = bytes.expose();
+        page.files.push(sign::Listed {
+            id,
+            name: file.name.clone(),
+            size: bytes.len(),
+            hash: faraday_crypto::sha256_whole(cx.compute, bytes),
+            text: rules::small_text(bytes),
+        });
+    }
+    page.listed_all(inbox);
+    Effects::none()
+}
+
+/// **Sign** on the page: opens **Sign with {key}** when the page is this key's and a listed file is
+/// ticked. Signs nothing and asks nothing (`main`'s `gpg_sign_sheet_open`).
+fn sign_sheet(state: &mut State, cx: &Ctx<'_>) {
+    let key = shown_key(state, &cx.view).and_then(|(_, _, r)| gpg_facts(r));
+    let Some(page) = state.sign.as_mut() else {
+        return;
+    };
+    if key.is_none_or(|k| k.fingerprint != page.key)
+        || page.chosen(cx.view.session.inbox()).is_empty()
+    {
+        return;
+    }
+    page.sheet = true;
+}
+
+/// The hold on **Sign with {key}**: each ticked file is read again, and signed once its bytes are
+/// those that were ticked (`main`'s `gpg_sign_ticked`). Nothing signs with no sheet up or with the
+/// clock not known.
+fn sign_hold(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some(now) = rules::clock(cx.view.clock.known()) else {
+        return Effects::none();
+    };
+    if !state.sign.as_ref().is_some_and(|p| p.sheet) {
+        return Effects::none();
+    }
+    // The page was opened for another key: nothing is signed (`main`'s `gpg_page_reset`).
+    let Some((_, _, r)) = shown_key(state, &cx.view) else {
+        end_sign(state);
+        return Effects::none();
+    };
+    let Some(facts) = gpg_facts(r) else {
+        return Effects::none();
+    };
+    if state
+        .sign
+        .as_ref()
+        .is_some_and(|p| p.key != facts.fingerprint)
+    {
+        end_sign(state);
+        return Effects::none();
+    }
+    if let Err(why) = rules::usable(&facts, rules::revoked_at(r), Some(now)) {
+        if let Some(page) = state.sign.as_mut() {
+            page.sheet = false;
+        }
+        return Effects::none().note(why);
+    }
+    let ticket = state.signs.begin();
+    let Some(page) = state.sign.as_mut() else {
+        return Effects::none();
+    };
+    page.sheet = false;
+    let ticked = std::mem::take(&mut page.ticks);
+    let mut run = Run {
+        ticket,
+        now,
+        waiting: Vec::new(),
+        placing: 0,
+        written: 0,
+        failure: None,
+    };
+    let mut fx = Effects::none();
+    for (name, hash) in ticked {
+        let found = cx
+            .view
+            .session
+            .inbox()
+            .iter()
+            .find(|f| f.name == name)
+            .map(|f| f.id);
+        let Some(id) = found else {
+            run.failure
+                .get_or_insert_with(|| Told::Changed(name.clone()));
+            continue;
+        };
+        run.waiting.push((name.clone(), hash));
+        fx = fx.and(Effects::none().change(
+            ReadFile(id),
+            (ticket, name, hash),
+            |(ticket, name, hash), done| Msg::Read(ticket, name, hash, done.map_err(|_| ())),
+        ));
+    }
+    let ended = run.done();
+    page.run = Some(run);
+    if ended {
+        fx = fx.and(finish(state, cx));
+    }
+    fx
+}
+
+/// A ticked file was read again: signed when its bytes still hash as ticked and no file of the
+/// signature's name waits in the Outbox. An answer of another ticket or for a file not waited for
+/// is dropped.
+fn signed_read(
+    state: &mut State,
+    ticket: Ticket,
+    name: faraday_port::Text,
+    hash: [u8; 32],
+    read: Result<Bytes, ()>,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    let Some(page) = state.sign.as_mut() else {
+        return Effects::none();
+    };
+    let (vault, record) = (page.vault, page.record);
+    let Some(run) = page.run.as_mut().filter(|r| r.ticket == ticket) else {
+        return Effects::none();
+    };
+    let Some(at) = run.waiting.iter().position(|w| w.0 == name && w.1 == hash) else {
+        return Effects::none();
+    };
+    run.waiting.remove(at);
+    let mut fx = Effects::none();
+    let unchanged = read
+        .as_ref()
+        .is_ok_and(|b| faraday_crypto::sha256_whole(cx.compute, b.expose()) == hash);
+    let out = faraday_port::Text::fill("{}.asc", &[name.as_str()]);
+    let exists = cx
+        .view
+        .session
+        .outbox()
+        .iter()
+        .any(|f| f.name.as_str().eq_ignore_ascii_case(out.as_str()));
+    match read {
+        Ok(bytes) if unchanged && !exists => {
+            if let Some(sig) =
+                cx.view
+                    .vaults
+                    .open()
+                    .gpg_sign_armored(vault, record, bytes.expose(), run.now)
+            {
+                run.placing += 1;
+                let put = PutOutbox {
+                    name: out,
+                    bytes: Bytes::new(sig.as_str().as_bytes().to_vec()),
+                    secret: false,
+                };
+                fx = Effects::none()
+                    .change(put, ticket, |ticket, done| Msg::Put(ticket, done.is_ok()));
+            }
+        }
+        _ if !unchanged => {
+            run.failure.get_or_insert(Told::Changed(name));
+        }
+        _ => {
+            run.failure.get_or_insert(Told::Exists(out));
+        }
+    }
+    if run.done() {
+        fx = fx.and(finish(state, cx));
+    }
+    fx
+}
+
+/// A signature was offered to the Outbox: counted once it went in.
+fn put(state: &mut State, ticket: Ticket, went: bool, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some(run) = state
+        .sign
+        .as_mut()
+        .and_then(|p| p.run.as_mut())
+        .filter(|r| r.ticket == ticket && r.placing > 0)
+    else {
+        return Effects::none();
+    };
+    run.placing -= 1;
+    run.written += usize::from(went);
+    if run.done() {
+        return finish(state, cx);
+    }
+    Effects::none()
+}
+
+/// What the person is told once every ticked file is answered: how many signatures wait, or why
+/// the first file was not signed.
+fn finish(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some(run) = state.sign.as_mut().and_then(|p| p.run.take()) else {
+        return Effects::none();
+    };
+    let card = cx.view.facts.medium == faraday_port::values::Medium::SdCard;
+    match (run.written, run.failure) {
+        (0, Some(why)) => Effects::none().note(why),
+        (0, None) => Effects::none(),
+        (n, _) => Effects::none().note(Told::Signed(n, card)),
     }
 }
 

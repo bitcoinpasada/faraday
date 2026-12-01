@@ -116,6 +116,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Msg::Made(made) => made_vault(state, *made, cx),
             Msg::OpenFile(file, name) => open_file(state, file, name, cx),
             Msg::Contents(m) => {
+                let seen = Seen::of(&m);
                 // The form that Add an entry opened on the codes screen's behalf ends with its
                 // Save or Cancel: the codes screen is shown again, as `main` left it behind the
                 // form.
@@ -146,7 +147,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                     state.open.from_codes = false;
                     return fx.and(open_codes(state, cx));
                 }
-                fx
+                fx.and(key_page(state, seen, cx))
             }
             Msg::Totp(m) => {
                 let reader = Reader {
@@ -1141,6 +1142,54 @@ fn contents_out(out: faraday_vault_contents::Out) -> Route<Msg, Out> {
     }
 }
 
+/// What a message to the contents page does to the item shown, as far as the GPG key's page is
+/// concerned: a record's page opened, or the item left.
+enum Seen {
+    Item(usize),
+    Left,
+    Neither,
+}
+
+impl Seen {
+    fn of(m: &faraday_vault_contents::Msg) -> Seen {
+        use faraday_vault_contents::{Msg as C, Press as P};
+        match m {
+            C::Press(P::Item(i)) => Seen::Item(*i),
+            C::Press(P::ItemBack | P::Back | P::Kind(_) | P::Tab(_)) | C::Show(_) | C::Open(..) => {
+                Seen::Left
+            }
+            _ => Seen::Neither,
+        }
+    }
+}
+
+/// A key of an open vault whose page was opened is shown on the GPG page (`main` shows the key's
+/// page where its item is opened); any other page of the contents puts it away.
+fn key_page(state: &mut State, seen: Seen, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let reader = Reader {
+        open: &state.open,
+        current: state.contents.current(),
+        nonces: &state.nonces,
+        amounts: &state.amounts,
+    };
+    let reading = reading(cx, &reader);
+    match seen {
+        Seen::Neither => Effects::none(),
+        Seen::Left => Gpg::notice(&mut state.gpg, &Notice::Left, &reading).lift(Msg::Gpg, gpg_out),
+        Seen::Item(record) => {
+            let Some(id) = state.contents.current() else {
+                return Effects::none();
+            };
+            let left = Gpg::notice(&mut state.gpg, &Notice::Left, &reading).lift(Msg::Gpg, gpg_out);
+            left.and(Vaults::update(
+                state,
+                Msg::Gpg(faraday_gpg::Msg::Show(id, record)),
+                cx,
+            ))
+        }
+    }
+}
+
 /// What the codes screen tells its parent: a row opens its entry; Add an entry opens the form of
 /// the vault last shown; Set the time goes up to the root (`Top::SetTime`).
 fn totp_out(out: faraday_totp::Out) -> Route<Msg, Out> {
@@ -1159,12 +1208,14 @@ fn gpg_out(out: faraday_gpg::Out) -> Route<Msg, Out> {
     match out {
         faraday_gpg::Out::Reveal(gate) => Route::To(Msg::Asked(Asker::Gpg, gate)),
         faraday_gpg::Out::SetTime => Route::Up(Out::SetTime),
+        // Back from the key's page: the item's page is shown again.
+        faraday_gpg::Out::Back => Route::To(Msg::Contents(faraday_vault_contents::Msg::Press(
+            faraday_vault_contents::Press::ItemBack,
+        ))),
         // The signing page, the camera's holder and the plan's vaults a restored key is kept in
         // (the backup flow's) are not built under the vault composite: nothing is signed, no scan
         // is opened and no key is kept from here yet.
-        faraday_gpg::Out::Sign(..) | faraday_gpg::Out::Scan(_) | faraday_gpg::Out::Restored(_) => {
-            Route::Drop
-        }
+        faraday_gpg::Out::Scan(_) | faraday_gpg::Out::Restored(_) => Route::Drop,
     }
 }
 

@@ -14,6 +14,7 @@ mod page;
 mod present;
 mod restore;
 mod rules;
+mod sign;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -44,5 +45,10 @@ pub(crate) const SCROLL: Anchor = Anchor {
 pub(crate) const HOLD: Anchor = Anchor {
     scope: "vaults.Gpg",
     n: 2,
+};
+/// The hold that signs the ticked files.
+pub(crate) const SIGN_HOLD: Anchor = Anchor {
+    scope: "vaults.Gpg",
+    n: 3,
 };
 pub const ANCHORS: &[Anchor] = &[];

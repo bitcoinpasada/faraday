@@ -216,6 +216,18 @@ macro_rules! words_gpg {
     gpg_revoked_renews_nothing: "A revoked key is not renewed",
     /// Button on a GPG key's page: keep the revocation certificate the key lacks.
     gpg_keep_revocation_action: "Keep a revocation certificate",
+    /// Heading on the signing page, over the Inbox's files.
+    gpg_sign_files_title: "Files to sign",
+    /// Row on the signing page when the Inbox holds nothing to sign.
+    gpg_sign_no_files: "No file in Files to sign",
+    /// Button on the signing page: ticks every listed file, or none when every one is ticked.
+    gpg_sign_tick_all: "Tick all",
+    /// Button under a file on the signing page: shows its text.
+    gpg_sign_show_text: "Show the text",
+    /// Button under a file on the signing page: puts its text away.
+    gpg_sign_hide_text: "Hide the text",
+    /// Row of a file on the signing page. `{}`: the name, the size in bytes.
+    gpg_sign_file_line: "{} · {} bytes",
         }
     };
 }

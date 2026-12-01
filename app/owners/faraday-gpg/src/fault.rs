@@ -13,6 +13,8 @@ use faraday_port::Text;
 pub enum Fault {
     /// Not one armoured public key block Faraday takes as public.
     NotPublic,
+    /// The public key's file is no longer in Files.
+    FileGone,
     /// A key of another algorithm, as `gpg --list-keys` names it.
     Algorithm(Text),
     /// A key of another OpenPGP version.
