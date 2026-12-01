@@ -5,6 +5,7 @@ use faraday_kernel::{
 
 use crate::edit::{self, Gated};
 use crate::flow::Dropped;
+use crate::kept::{KEPT, Kept};
 use crate::kind::Kind;
 use crate::{BackupFlow, Out, Own, Step};
 
@@ -125,8 +126,12 @@ impl StepFlow for BackupFlow {
     }
 
     /// A flow at Where as a GPG key's; the kept flows and the kind come with the kept state.
-    fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (BackupFlow, FlowFx<BackupFlow>) {
-        (BackupFlow::new(Kind::Gpg), FlowFx::<BackupFlow>::none())
+    fn start(carried: &mut Carried, _cx: &Ctx<'_>) -> (BackupFlow, FlowFx<BackupFlow>) {
+        let kept = carried
+            .take::<Kept>(KEPT)
+            .and_then(|k| k.flow().0)
+            .unwrap_or_else(|| BackupFlow::new(Kind::Gpg));
+        (kept, FlowFx::<BackupFlow>::none())
     }
 
     fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<BackupFlow>, Refusal> {
@@ -255,8 +260,9 @@ impl StepFlow for BackupFlow {
 
     /// At a lock the flow resumes on the card its step leaves it at. The flow itself is encoded by
     /// the kept state (`kept.rs`).
-    fn carry(&mut self, _into: &mut Carried) {
+    fn carry(&mut self, into: &mut Carried) {
         self.reset_for_lock();
+        into.put(KEPT, &Kept::of(&[&*self]));
     }
 }
 
