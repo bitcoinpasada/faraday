@@ -61,6 +61,7 @@ fn only_the_rows_of_built_tools_are_drawn_and_each_opens_its_tool() {
         Tool::CheckMessage,
         Tool::Bip85,
         Tool::ConvertXpub,
+        Tool::CheckAddress,
     ] {
         assert!(presses.contains(&Press::Check(tool)));
         assert!(matches!(
@@ -69,13 +70,25 @@ fn only_the_rows_of_built_tools_are_drawn_and_each_opens_its_tool() {
         ));
     }
     assert!(presses.contains(&Press::Backup));
-    for tool in [
-        Tool::SeedCheck,
-        Tool::MultisigCheck,
-        Tool::CheckAddress,
-        Tool::SignerCheck,
-        Tool::NonceCheck,
+    // The seed checks begin their flow, which opens its page.
+    for (tool, page) in [
+        (Tool::SeedCheck, Page::SeedCheck),
+        (Tool::MultisigCheck, Page::MultisigCheck),
     ] {
+        assert!(presses.contains(&Press::Check(tool)));
+        let fx = seen(Checks::update(
+            &mut state,
+            Msg::from(Press::Check(tool)),
+            &cx,
+        ));
+        assert!(fx.outs.is_empty());
+        let mut outs = Vec::new();
+        for then in fx.thens {
+            outs.extend(seen(Checks::update(&mut state, then, &cx)).outs);
+        }
+        assert!(matches!(outs.as_slice(), [Out::Open(p)] if *p == page));
+    }
+    for tool in [Tool::SignerCheck, Tool::NonceCheck] {
         assert!(!presses.contains(&Press::Check(tool)));
     }
 }

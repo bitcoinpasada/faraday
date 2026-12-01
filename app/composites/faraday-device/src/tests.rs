@@ -429,3 +429,143 @@ fn the_checks_areas_page_and_scan_go_up() {
         ))
     ));
 }
+
+fn begin_check(for_check: bool) -> Msg {
+    Msg::Checks(faraday_checks_area::Msg::begin(for_check))
+}
+
+fn check_press(press: faraday_checks_area::Press) -> Msg {
+    Msg::Press(crate::Press::Checks(press))
+}
+
+/// Invariant: A message for the checks area reaches it through the device composite, and what it asks comes up as the device's own page: a seed check begun, or a row pressed, opens its page, and Check an address opens the wallets area's page.
+/// Regression: The device composite's checks arms were switched off, so every message for the checks area was dropped and no Check row opened anything.
+/// Owner: app
+#[test]
+fn a_checks_message_reaches_the_area_and_its_pages_open() {
+    use faraday_checks_area::{Page as C, Press as P};
+    use faraday_kernel::Tool;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Device::start(&mut Carried::empty(), &cx).0;
+    let outs = settle(&mut state, begin_check(true), &cx);
+    assert!(matches!(
+        outs.as_slice(),
+        [Out::Open(crate::Page::Checks(C::MultisigCheck))]
+    ));
+    let outs = settle(&mut state, check_press(P::Check(Tool::SeedCheck)), &cx);
+    assert!(matches!(
+        outs.as_slice(),
+        [Out::Open(crate::Page::Checks(C::SeedCheck))]
+    ));
+    let outs = settle(&mut state, check_press(P::Check(Tool::CheckAddress)), &cx);
+    assert!(matches!(
+        outs.as_slice(),
+        [Out::Open(crate::Page::Wallets(
+            faraday_wallets_area::Page::CheckAddress
+        ))]
+    ));
+}
+
+/// Invariant: The Check page the device composite presents draws its rows, the seed checks' and Check an address among them, and each press of a row is the checks area's.
+/// Regression: The Check page's rows of the seed checks and Check an address were left out of the grid, so the device presented a page without them.
+/// Owner: app
+#[test]
+fn the_check_page_draws_through_the_device_composite() {
+    use faraday_app_test::{hits_of, with_show};
+    use faraday_checks_area::Press as P;
+    use faraday_kernel::Tool;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let state = Device::start(&mut Carried::empty(), &cx).0;
+    let presses: Vec<crate::Press> = with_show(|show| {
+        let body = crate::body(&state, crate::Page::CHECK, &cx.view, show);
+        hits_of((1000, 30000), |ui| {
+            <crate::Body<'_> as faraday_present::Drawn<crate::Press>>::draw(&body, ui);
+        })
+        .into_iter()
+        .map(|hit| hit.press)
+        .collect()
+    });
+    for tool in [Tool::SeedCheck, Tool::MultisigCheck, Tool::CheckAddress] {
+        assert!(presses.contains(&crate::Press::Checks(P::Check(tool))));
+    }
+}
+
+/// Invariant: A scan the seed checks asked for goes through the device composite and its answer comes back to them: the key is read and held, and a lock wipes it.
+/// Regression: The device composite sent a scan's answer for the checks area nowhere, or its lock did not reach the area, so a key read for a check was dropped or stayed for the next person.
+/// Owner: app
+#[test]
+fn a_scanned_seed_reaches_the_seed_checks_and_a_lock_wipes_it() {
+    use faraday_app_test::{hits_of, with_show};
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let started = || {
+        let mut state = Device::start(&mut Carried::empty(), &cx).0;
+        let _ = settle(&mut state, begin_check(false), &cx);
+        state
+    };
+    // The press that turns the camera on is the card's Scan: found among those it draws.
+    let drawn: Vec<crate::Press> = with_show(|show| {
+        let state = started();
+        let body = crate::body(
+            &state,
+            crate::Page::Checks(faraday_checks_area::Page::SeedCheck),
+            &cx.view,
+            show,
+        );
+        hits_of((1000, 30000), |ui| {
+            <crate::Body<'_> as faraday_present::Drawn<crate::Press>>::draw(&body, ui);
+        })
+        .into_iter()
+        .map(|hit| hit.press)
+        .collect()
+    });
+    let mut scanning = None;
+    for press in drawn {
+        let mut state = started();
+        let outs = settle(&mut state, Msg::Press(press), &cx);
+        if outs.iter().any(|o| matches!(o, Out::Camera(true))) {
+            scanning = Some(state);
+            break;
+        }
+    }
+    let mut state = scanning.expect("the seed card draws a Scan press");
+    let words = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+    let _ = settle(&mut state, Msg::Scanned(SecretText::of(words)), &cx);
+    assert!(state.checks.holds().kept);
+    state.at_lock();
+    assert!(!state.checks.holds().kept);
+}
+
+/// Invariant: Opening Explore from a tile tells the wallets area it is shown beside opening its page, and Sign a message asked of the wallets area opens the signing area's page.
+/// Regression: Explore opened without being told, so it drew only its head; the wallets area's Go was dropped, so Sign a message on a found address did nothing.
+/// Owner: app
+#[test]
+fn explore_is_told_it_is_shown_and_the_wallets_area_can_open_a_tool() {
+    use crate::update::{checks_out, wallets_out};
+    use faraday_kernel::{Route, Tool};
+    let explore = faraday_wallets_area::Page::Explore;
+    assert!(matches!(
+        checks_out(faraday_checks_area::Out::Go(Tool::Explore)),
+        Route::To(Msg::Wallets(faraday_wallets_area::Msg::Show(p))) if p == explore
+    ));
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Device::start(&mut Carried::empty(), &cx).0;
+    let outs = settle(
+        &mut state,
+        Msg::Wallets(faraday_wallets_area::Msg::Show(explore)),
+        &cx,
+    );
+    assert!(matches!(
+        outs.as_slice(),
+        [Out::Open(crate::Page::Wallets(p))] if *p == explore
+    ));
+    assert!(matches!(
+        wallets_out(faraday_wallets_area::Out::Go(Tool::SignMessage)),
+        Route::Up(Out::Open(crate::Page::Signing(
+            faraday_signing_area::Page::Message
+        )))
+    ));
+}
