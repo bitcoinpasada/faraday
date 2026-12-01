@@ -13,7 +13,7 @@ use faraday_text::{Text, text};
 
 use crate::model::Page;
 use crate::words;
-use crate::{Model, Msg, Press, Refusal, State, StickVisit};
+use crate::{Model, Msg, Press, Refusal, State, StickVisit, Unprotected};
 
 impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Line {
@@ -92,6 +92,15 @@ fn caution(text: Text) -> CautionModel<'static> {
     CautionModel {
         text: Shown::made(text),
         size: CautionSize::Label,
+    }
+}
+
+/// The notice of the secret files left on a stick: its label, how many and which.
+fn notice_line(s: &'static Strings, u: &Unprotected) -> Text {
+    let list = Text::joined(&u.names, ", ");
+    match u.names.len() {
+        1 => Text::fill(s.unprotected_one, &[&u.label, &list]),
+        n => Text::fill(s.unprotected_many, &[&u.label, &Text::num(n as u64), &list]),
     }
 }
 
@@ -307,6 +316,9 @@ fn stick_column(
         blocks.push(Block::Heading(Shown::made(line)));
         return Content(blocks);
     };
+    if let Some(u) = state.unprotected.iter().find(|u| u.stick == st.id) {
+        blocks.push(Block::Lost(caution(notice_line(s, u))));
+    }
     if !usable {
         // A stick in while something is held: Lock first.
         blocks.push(Block::Heading(Shown::made(Text::fill(

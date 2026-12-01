@@ -43,6 +43,7 @@ pub(crate) fn sticks_changed(state: &mut State, cx: &Ctx<'_>) -> Fx {
         state.same.forget_asks();
     }
     state.same.keep(&ids);
+    state.unprotected.retain(|u| ids.contains(&u.stick));
     if state.shown >= ids.len() {
         state.shown = 0;
     }

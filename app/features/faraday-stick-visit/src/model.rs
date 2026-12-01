@@ -1,6 +1,6 @@
 use core::marker::PhantomData;
 
-use faraday_organisms::content::Content;
+use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::DialogModel;
 
 use crate::Press;
@@ -22,4 +22,23 @@ pub(crate) struct Page {
     pub(crate) stick: Content<'static, Press>,
     /// The last two lines of the log.
     pub(crate) log: Content<'static, Press>,
+}
+
+impl Model<'_> {
+    /// The lines of the stick's card that tell which secret files are left on it, as drawn.
+    #[must_use]
+    pub fn notices(&self) -> Vec<&str> {
+        self.page
+            .stick
+            .0
+            .iter()
+            .filter_map(|b| {
+                if let Block::Lost(c) = b {
+                    Some(c.text.as_str())
+                } else {
+                    None
+                }
+            })
+            .collect()
+    }
 }

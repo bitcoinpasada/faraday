@@ -112,6 +112,28 @@ pub struct Taken {
     pub keep_as: Text,
 }
 
+/// The secret files this session left unprotected on one stick: its notice on the visit, by
+/// names only (`main`'s `Unprotected`).
+#[derive(Public, PartialEq, Eq)]
+pub struct Unprotected {
+    pub stick: StickId,
+    pub label: Text,
+    /// The names, each once, in the order they came.
+    pub names: Vec<Text>,
+}
+
+impl Unprotected {
+    /// Adds the names that are not here, and the label the stick has now.
+    pub fn add(&mut self, label: Text, names: Vec<Text>) {
+        self.label = label;
+        for name in names {
+            if !self.names.contains(&name) {
+                self.names.push(name);
+            }
+        }
+    }
+}
+
 /// A vault's write the disk process refused for its name, waiting for the person's answer.
 #[derive(Public, PartialEq, Eq)]
 pub struct NameTaken {
@@ -251,6 +273,9 @@ pub struct State {
     /// (a failure in it is the port's own, which is not `Public`).
     #[lock(session)]
     pub(crate) log: Vec<Logged>,
+    /// The secret files left unprotected on each stick, noted for its card.
+    #[lock(public)]
+    pub(crate) unprotected: Vec<Unprotected>,
     /// What the last write wrote.
     #[lock(public)]
     pub(crate) receipt: Option<Receipt>,
@@ -327,6 +352,7 @@ impl State {
             reading: Vec::new(),
             from_inbox: Vec::new(),
             log: Vec::new(),
+            unprotected: Vec::new(),
             receipt: None,
             taken: Vec::new(),
             names: VecDeque::new(),

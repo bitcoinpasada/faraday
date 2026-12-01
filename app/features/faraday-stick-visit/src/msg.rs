@@ -63,6 +63,13 @@ pub enum Msg {
         stick: StickId,
         name: Text,
     },
+    /// Secret files left on `stick` (labelled `label`) by what was read from it: they join its
+    /// notice, which says which secrets are still on it.
+    Unprotected {
+        stick: StickId,
+        label: Text,
+        names: Vec<Text>,
+    },
     /// A line zeroing said of a delete or a zeroing, for the log.
     #[withheld]
     Said(Logged),
