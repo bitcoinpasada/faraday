@@ -94,11 +94,15 @@ fn forgotten(state: &mut State) -> Fx {
 
 /// The page left or opens again: the text and everything asked for are gone.
 fn left(state: &mut State) -> Fx {
-    if state.left() {
-        Effects::none().stop(LOOK).stop(explore::find::FIND)
-    } else {
-        Effects::none()
+    let (look, find) = state.left();
+    let mut fx = Effects::none();
+    if look {
+        fx = fx.stop(LOOK);
     }
+    if find {
+        fx = fx.stop(explore::find::FIND);
+    }
+    fx
 }
 
 /// The look on show: a listed row's answer when one is open, the check's own otherwise.

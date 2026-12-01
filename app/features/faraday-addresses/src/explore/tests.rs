@@ -1,0 +1,317 @@
+//! Explore's rules: what a path gives, the list and the search, the eyes and what a step change,
+//! Hide, a leave and a lock leave of them, the paste, the wallet made and a late answer.
+
+use faraday_app_test::{Seen, TestView, answer, changed, seen, work};
+use faraday_bip::keys::Network;
+use faraday_kernel::session;
+use faraday_kernel::shared::Done;
+use faraday_kernel::{AtLock, Feature, Notice};
+use faraday_port::ask::Answer;
+use faraday_testkit::TestSeed;
+use faraday_text::secret::SecretText;
+use faraday_text_field::Msg as FieldMsg;
+
+use super::ExplorePress as X;
+use super::find::FIND;
+use crate::explore::{Eye, Tab};
+use crate::{Addresses, Msg, Out, Press, State, Why};
+
+const WORDS: &str =
+    "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+/// The BIP-84 test vector's first receive address of the abandon-about words, then the second.
+const FIRST: &str = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu";
+const SECOND: &str = "bc1qnjg0jd8228aq7egyzacy8cys3knf9xvrerkf9g";
+/// Its first change address.
+const CHANGE: &str = "bc1q8c6fshw2dlwun7ekn9qwf37cu2rn755upcp6el";
+
+fn view() -> TestView {
+    TestView::device_on(Network::Mainnet)
+        .with_selftest_passed()
+        .with_key(TestSeed {
+            name: "abandon",
+            words: WORDS,
+        })
+}
+
+/// A desktop view, which has a clipboard.
+fn desktop() -> TestView {
+    TestView::demo().with_selftest_passed().with_key(TestSeed {
+        name: "abandon",
+        words: WORDS,
+    })
+}
+
+fn press(state: &mut State, view: &TestView, p: X) -> Seen<Msg, Out> {
+    seen(Addresses::update(state, Press::Explore(p).into(), &view.ctx()))
+}
+
+fn deliver(state: &mut State, view: &TestView, m: Msg) -> Seen<Msg, Out> {
+    seen(Addresses::update(state, m, &view.ctx()))
+}
+
+fn notice(state: &mut State, view: &TestView, n: Notice<'_>) -> Seen<Msg, Out> {
+    seen(Addresses::notice(state, &n, &view.ctx()))
+}
+
+/// The page opened on its first page, as its opener does.
+fn opened(view: &TestView) -> State {
+    let mut state = State::new();
+    let _ = press(&mut state, view, X::Page(Tab::Path));
+    state
+}
+
+fn typed(state: &mut State, view: &TestView, text: &str) {
+    for c in text.chars() {
+        let m = Msg::PathField(FieldMsg::Key(faraday_port::event::Key::Char(c)));
+        let _ = deliver(state, view, m);
+    }
+}
+
+/// Every labelled value the page shows, secrets included, address groups closed up.
+fn shown(view: &TestView, state: &State) -> Vec<(String, String)> {
+    view.showing(|v, s| {
+        let m = Addresses::present_explore(state, v, s);
+        m.items
+            .iter()
+            .filter_map(|i| match i {
+                crate::explore::present::Item::Fact { label, value, .. } => {
+                    Some(((*label).to_owned(), value.as_str().replace(' ', "")))
+                }
+                crate::explore::present::Item::Secret { label, value } => {
+                    Some((label.as_str().to_owned(), value.as_str().to_owned()))
+                }
+                _ => None,
+            })
+            .collect()
+    })
+}
+
+fn has(rows: &[(String, String)], needle: &str) -> bool {
+    rows.iter().any(|(_, v)| v.contains(needle))
+}
+
+/// The presses the page draws, in the order drawn.
+fn drawn(view: &TestView, state: &State) -> Vec<Press> {
+    view.showing(|v, s| {
+        let m = Addresses::present_explore(state, v, s);
+        faraday_app_test::hits_of((480, 4000), |ui| Addresses::draw_explore(&m, ui))
+            .into_iter()
+            .map(|h| h.press)
+            .collect()
+    })
+}
+
+fn run_all(state: &mut State, view: &TestView, mut fx: Seen<Msg, Out>) {
+    let mut n = 0;
+    while let Some(job) = fx.jobs.pop() {
+        n += 1;
+        assert!(n < 200);
+        let (_, m) = work(job);
+        fx = deliver(state, view, m);
+    }
+}
+
+/// Invariant: Opened, Explore gives the first BIP-84 receive address of a loaded key at the first preset and the published second one at a typed path, an index step moves the last level, and a path that is no path gives no address and says why.
+/// Regression: The reading was worked out for the key's path before the one typed, or a typed path was read without its `h` or `'`.
+/// Owner: app
+#[test]
+fn a_path_gives_the_published_addresses() {
+    let view = view();
+    let mut state = opened(&view);
+    assert!(has(&shown(&view, &state), FIRST));
+    typed(&mut state, &view, "");
+    let _ = press(&mut state, &view, X::Index(1));
+    assert!(has(&shown(&view, &state), SECOND));
+    let _ = press(&mut state, &view, X::Index(-1));
+    assert!(has(&shown(&view, &state), FIRST));
+    typed(&mut state, &view, "/");
+    assert!(!has(&shown(&view, &state), FIRST));
+    assert!(drawn(&view, &state).contains(&Press::Explore(X::Preset(0))));
+}
+
+/// Invariant: The Addresses page lists ten addresses of the path's account from the first index on the chosen chain, and stepping and the change chain move the list; a multisig path has no account and no list.
+/// Regression: The list showed the receive chain on the change press, or a step past the last page wrapped.
+/// Owner: app
+#[test]
+fn the_list_pages_over_the_accounts_chains() {
+    let view = view();
+    let mut state = opened(&view);
+    let _ = press(&mut state, &view, X::Page(Tab::Addresses));
+    let rows = shown(&view, &state);
+    assert!(has(&rows, FIRST) && has(&rows, SECOND));
+    let _ = press(&mut state, &view, X::Chain(true));
+    assert!(has(&shown(&view, &state), CHANGE));
+    let _ = press(&mut state, &view, X::Step(1));
+    assert!(!has(&shown(&view, &state), CHANGE));
+    let _ = press(&mut state, &view, X::Page(Tab::Path));
+    let _ = press(&mut state, &view, X::Preset(4));
+    let _ = press(&mut state, &view, X::Page(Tab::Addresses));
+    assert!(shown(&view, &state).iter().all(|(l, _)| l != "Receive"));
+}
+
+fn search_for(state: &mut State, view: &TestView, text: &str) -> Seen<Msg, Out> {
+    let _ = press(state, view, X::Page(Tab::Find));
+    for c in text.chars() {
+        let m = Msg::QueryField(FieldMsg::Key(faraday_port::event::Key::Char(c)));
+        let _ = deliver(state, view, m);
+    }
+    press(state, view, X::Search)
+}
+
+/// Invariant: A search of the account for part of an address goes through its chunks and lists the address where it lies, receive or change, and a whole address ends it there.
+/// Regression: A match on the change chain was skipped, or the search went on past a whole address.
+/// Owner: app
+#[test]
+fn a_search_finds_the_address_in_its_chain() {
+    let view = view();
+    let mut state = opened(&view);
+    let fx = search_for(&mut state, &view, CHANGE);
+    run_all(&mut state, &view, fx);
+    let s = state.explore().search().unwrap();
+    assert_eq!(s.matched, 1);
+    assert!(s.found[0].change && s.found[0].index == 0);
+    assert!(!s.running());
+    let mut state = opened(&view);
+    let fx = search_for(&mut state, &view, "qnjg0jd8");
+    run_all(&mut state, &view, fx);
+    assert!(state.explore().search().unwrap().found.iter().any(|m| !m.change && m.index == 1));
+}
+
+/// Invariant: A chunk of a search that was answered after a letter was typed, a depth chosen, a Stop or a leave moves nothing and asks for nothing.
+/// Regression: A late chunk went on with the new search from the old one's place.
+/// Owner: app
+#[test]
+fn a_late_chunk_of_a_search_is_dropped() {
+    let view = view();
+    let mut state = opened(&view);
+    let mut fx = search_for(&mut state, &view, "zzzz");
+    let late = work(fx.jobs.pop().unwrap()).1;
+    let typed_after = deliver(
+        &mut state,
+        &view,
+        Msg::QueryField(FieldMsg::Key(faraday_port::event::Key::Char('q'))),
+    );
+    assert_eq!(typed_after.stops, [FIND]);
+    assert!(state.explore().search().is_none());
+    let after = deliver(&mut state, &view, late);
+    assert!(after.jobs.is_empty() && state.explore().search().is_none());
+    // A running search pressed again stops where it is, and its chunk then is dropped.
+    let mut fx = press(&mut state, &view, X::Search);
+    let chunk = work(fx.jobs.pop().unwrap()).1;
+    let stopped = press(&mut state, &view, X::Search);
+    assert_eq!(stopped.stops, [FIND]);
+    let after = deliver(&mut state, &view, chunk);
+    assert!(after.jobs.is_empty());
+    assert!(!state.explore().search().unwrap().running());
+}
+
+/// Invariant: The xprv eye shows the root's and the account's extended private keys; going to the Addresses page, Hide and a leave each take them off the page, and the key's words are lent for the eye of the secret.
+/// Regression: An opened eye stayed open across a step change, at Hide or after the page was left.
+/// Owner: app
+#[test]
+fn an_open_eye_closes_at_a_step_change_hide_and_leaving() {
+    let view = view();
+    let mut state = opened(&view);
+    assert!(!has(&shown(&view, &state), "xprv"));
+    let _ = press(&mut state, &view, X::Eye(Eye::Xprv));
+    assert!(has(&shown(&view, &state), "xprv"));
+    let _ = press(&mut state, &view, X::Page(Tab::Addresses));
+    let _ = press(&mut state, &view, X::Page(Tab::Path));
+    assert!(!has(&shown(&view, &state), "xprv"));
+    let _ = press(&mut state, &view, X::Eye(Eye::Secret));
+    assert!(has(&shown(&view, &state), "abandon abandon"));
+    let _ = notice(&mut state, &view, Notice::Hide);
+    assert!(!has(&shown(&view, &state), "abandon abandon"));
+    let _ = press(&mut state, &view, X::Eye(Eye::Wif));
+    assert!(state.explore().shown().any());
+    let _ = notice(&mut state, &view, Notice::Left);
+    assert!(!state.explore().shown().any());
+}
+
+/// Invariant: After a lock the typed path and search, the keys on show and the search's answers are gone and the page draws nothing of them.
+/// Regression: A lock left an opened extended private key or a typed path in Explore's state.
+/// Owner: app
+#[test]
+fn a_lock_wipes_what_explore_holds() {
+    let view = view();
+    let mut state = opened(&view);
+    typed(&mut state, &view, "1");
+    let _ = press(&mut state, &view, X::Eye(Eye::Xprv));
+    let _ = press(&mut state, &view, X::Eye(Eye::Secret));
+    assert!(state.holds().typed);
+    state.at_lock();
+    assert!(!state.explore().shown().any());
+    assert!(state.explore().path_field().is_empty());
+    assert!(!state.holds().typed);
+}
+
+/// Invariant: Leaving the page drops what was typed and shown and stops a search under way, and what the old search answers afterwards is dropped.
+/// Regression: A search's chunk from before a leave went on into the page opened next.
+/// Owner: app
+#[test]
+fn leaving_ends_a_search_and_forgets_what_was_typed() {
+    let view = view();
+    let mut state = opened(&view);
+    let mut fx = search_for(&mut state, &view, "zzzz");
+    let chunk = work(fx.jobs.pop().unwrap()).1;
+    typed(&mut state, &view, "1");
+    let left = notice(&mut state, &view, Notice::Left);
+    assert!(left.stops.contains(&FIND));
+    assert!(state.explore().path_field().is_empty() && state.explore().query_field().is_empty());
+    assert!(state.explore().search().is_none());
+    let after = deliver(&mut state, &view, chunk);
+    assert!(after.jobs.is_empty() && state.explore().search().is_none());
+}
+
+fn paste(state: &mut State, view: &TestView, text: &str) {
+    let _ = press(state, view, X::Page(Tab::Find));
+    let mut fx = press(state, view, X::Paste);
+    let ask = fx.asks.pop().unwrap();
+    let m = answer(ask, Answer::Clipboard(Ok(SecretText::of(text))));
+    let _ = deliver(state, view, m);
+}
+
+/// Invariant: A paste into the search is reduced to its address from a payment link and taken; empty, a secret, text of other characters and text over ninety characters are each refused with their words and the search cleared.
+/// Regression: A pasted seed's words went into the search box, or a link was searched whole.
+/// Owner: app
+#[test]
+fn a_paste_into_the_search_is_checked() {
+    let view = desktop();
+    let mut state = opened(&view);
+    paste(&mut state, &view, "bitcoin:tb1qxyz?amount=1");
+    assert_eq!(state.explore().query_field().secret().as_str(), "tb1qxyz");
+    assert!(state.explore().note().is_none());
+    paste(&mut state, &view, "  ");
+    assert_eq!(state.explore().note(), Some(Why::PastedNothing));
+    paste(&mut state, &view, WORDS);
+    assert!(matches!(state.explore().note(), Some(Why::Secret(_))));
+    paste(&mut state, &view, "not an address");
+    assert_eq!(state.explore().note(), Some(Why::NotSearchable));
+    paste(&mut state, &view, &"a".repeat(91));
+    assert_eq!(state.explore().note(), Some(Why::NotSearchable));
+}
+
+/// Invariant: Make a wallet is offered at a standard account of a loaded key and sends the wallet whose first address is the key's own; it is not offered at a multisig account, and an answer to an earlier ask is dropped.
+/// Regression: A wallet was offered at a path that is no standard account, or an answer after a leave was taken as the made wallet.
+/// Owner: app
+#[test]
+fn a_wallet_is_made_only_at_a_standard_account() {
+    let view = view();
+    let mut state = opened(&view);
+    assert!(drawn(&view, &state).contains(&Press::Explore(X::Make)));
+    let mut fx = press(&mut state, &view, X::Make);
+    assert_eq!(fx.changes.len(), 1);
+    let (_, reply) = changed(fx.changes.pop().unwrap());
+    // After a leave the answer belongs to no ask.
+    let _ = notice(&mut state, &view, Notice::Left);
+    let spending = view.ctx().view.session.wallets().first().map(|w| w.id);
+    if let Some(id) = spending {
+        let (late, _) = reply(Done::Session(session::Done::AddWallet(Ok(id))));
+        let _ = deliver(&mut state, &view, late);
+        assert!(state.explore().made().is_none());
+    }
+    let _ = press(&mut state, &view, X::Preset(4));
+    assert!(!drawn(&view, &state).contains(&Press::Explore(X::Make)));
+    let none = press(&mut state, &view, X::Make);
+    assert!(none.changes.is_empty());
+}

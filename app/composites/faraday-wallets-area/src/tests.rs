@@ -1045,3 +1045,45 @@ fn a_lock_wipes_check_an_addresss_field() {
     assert!(!state.holds().typed);
     assert_eq!(check_field(&view, &state).0, "");
 }
+
+/// The path Explore draws in its box, and whether it names a key at all.
+fn explore_facts(view: &TestView, state: &crate::State) -> usize {
+    view.showing(
+        |v, s| match crate::present::body(state, crate::Page::Explore, v, s) {
+            crate::Body::Explore(m) => m.items.len(),
+            _ => panic!("Explore is the page"),
+        },
+    )
+}
+
+/// Invariant: A press on Explore reaches it through the area and a path is worked out for the key loaded, so the page draws more than its head; a lock leaves the page with no key on show.
+/// Regression: The area left Explore marked as not built, so every press on it was dropped and the page stayed empty.
+/// Owner: app
+#[test]
+fn a_message_reaches_explore() {
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_key(faraday_testkit::TestSeed {
+            name: "abandon",
+            words: "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+        });
+    let cx = view.ctx();
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    let before = explore_facts(&view, &state);
+    let open = Msg::Addresses(faraday_addresses::Msg::Press(
+        faraday_addresses::Press::Explore(faraday_addresses::ExplorePress::Page(
+            faraday_addresses::Tab::Path,
+        )),
+    ));
+    let _ = Wallets::update(&mut state, open, &cx);
+    assert!(explore_facts(&view, &state) > before);
+    let eye = Msg::Addresses(faraday_addresses::Msg::Press(
+        faraday_addresses::Press::Explore(faraday_addresses::ExplorePress::Eye(
+            faraday_addresses::Eye::Xprv,
+        )),
+    ));
+    let _ = Wallets::update(&mut state, eye, &cx);
+    assert!(state.holds().typed);
+    state.at_lock();
+    assert!(!state.holds().typed);
+}

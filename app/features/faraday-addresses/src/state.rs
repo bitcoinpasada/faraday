@@ -134,8 +134,8 @@ impl State {
     }
 
     /// The page left: the text and everything asked for are gone. Whether a look further was under
-    /// way.
-    pub(crate) fn left(&mut self) -> bool {
+    /// way, and whether Explore's search was.
+    pub(crate) fn left(&mut self) -> (bool, bool) {
         let explore_under_way = self.explore.left();
         let under_way = self.forget();
         self.file_ask.forget();
@@ -147,6 +147,6 @@ impl State {
             explore: std::mem::replace(&mut self.explore, Explore::new()),
             ..State::new()
         };
-        under_way || explore_under_way
+        (under_way, explore_under_way)
     }
 }

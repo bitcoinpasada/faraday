@@ -68,3 +68,6 @@ pub enum ExplorePress {
     /// The search's box: typing goes to it.
     QueryBox(faraday_text_field::Press),
 }
+
+#[cfg(test)]
+mod tests;

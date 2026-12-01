@@ -5,7 +5,7 @@ pub enum Body<'s> {
     Create(faraday_create::Model<'s>),
     Restore(faraday_restore::Model<'s>),
     CoreWallet(faraday_core_import::Model<'s>),
-    Explore(faraday_addresses::Model<'s>),
+    Explore(faraday_addresses::ExploreModel<'s>),
     CheckAddress(faraday_addresses::Model<'s>),
     Silent(faraday_silent::Model<'s>),
     Backup(faraday_backup::Model<'s>),
