@@ -415,18 +415,21 @@ fn refusal(c: &Compute, network: Network, text: &str) -> Option<Text> {
 
 /// The change: a secret or too long a value is refused with no job, as `main` refused it when
 /// the value was taken; a key not loaded, or whose words are not held, is refused as
-/// `WithPassphrase` refuses it; else the job. A compare still out is dropped: only the newest
-/// answers.
+/// `WithPassphrase` refuses it; else the job. A compare still out is answered `Replaced` at once
+/// and its job's result dropped, whatever this one's outcome (A22).
 pub(crate) fn start(
     state: &mut State,
     id: ChangeId,
     change: Compare,
     cx: &Ctx<'_>,
 ) -> Effects<Msg, Out> {
+    let older = replaced(state);
     let network = state.store.keys().network();
     if let Some(why) = refusal(cx.compute, network, change.text.as_str()) {
-        state.compare_job_done();
-        return crate::update::answer(id, session::Done::Compare(Ok(Compared::Secret(why))));
+        return older.and(crate::update::answer(
+            id,
+            session::Done::Compare(Ok(Compared::Secret(why))),
+        ));
     }
     let Compare {
         seed,
@@ -452,13 +455,13 @@ pub(crate) fn start(
         CompareSeed::Seed(seed) => Some(Source::Seed(seed)),
     };
     match source {
-        None => crate::update::answer(
+        None => older.and(crate::update::answer(
             id,
             session::Done::Compare(Err(Refusal::Words(Text::of("")))),
-        ),
+        )),
         Some(source) => {
             state.compare_job_out(id);
-            Effects::none().job(Job::new(
+            older.job(Job::new(
                 COMPARE,
                 Work {
                     id,
@@ -479,6 +482,15 @@ pub(crate) fn start(
     }
 }
 
+/// The compare still out, if any, is answered `Replaced` and forgotten, so its job's result is
+/// dropped when it comes: a newer compare, answered or refused, is the only one left (A22).
+pub(crate) fn replaced(state: &mut State) -> Effects<Msg, Out> {
+    match state.compare_job_stopped() {
+        Some(old) => crate::update::answer(old, session::Done::Compare(Ok(Compared::Replaced))),
+        None => Effects::none(),
+    }
+}
+
 /// A lock stopped at the seal: the job it dropped never answers (05 §7.2), so it is answered with
 /// a refusal and the part that asked ends its wait.
 pub(crate) fn stopped(state: &mut State) -> Effects<Msg, Out> {
@@ -488,8 +500,7 @@ pub(crate) fn stopped(state: &mut State) -> Effects<Msg, Out> {
     }
 }
 
-/// The job ended: answered unless a newer compare was asked meanwhile, whose answer is the only
-/// one given.
+/// The job ended: answered unless a newer compare replaced it, which answered it already.
 pub(crate) fn compared(
     state: &mut State,
     id: ChangeId,

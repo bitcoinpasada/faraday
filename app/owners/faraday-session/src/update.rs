@@ -346,9 +346,8 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 )),
             }
         }
-        Change::Compare(_) if state.moving() => {
-            answer(id, session::Done::Compare(Err(KeyRefusal::Moving)))
-        }
+        Change::Compare(_) if state.moving() => crate::compare::replaced(state)
+            .and(answer(id, session::Done::Compare(Err(KeyRefusal::Moving)))),
         Change::Compare(compare) => crate::compare::start(state, id, compare, cx),
         Change::WithPassphrase(with) => crate::passphrase::start(state, id, with),
         Change::MarkChecked(mark) => {

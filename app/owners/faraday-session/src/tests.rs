@@ -3712,7 +3712,7 @@ fn a_checked_key_is_kept_by_add_key_with_what_it_was_read_from() {
     assert_eq!(state.store.keys().len(), 1);
 }
 
-/// Invariant: A key a check made of a master seed with no words (a SLIP-39 or codex32 backup, a scanned seed) is kept by `AddKey` with the seed, under the fingerprint the check showed.
+/// Invariant: A key a check made of a master seed with no words (a SLIP-39 backup, a scanned seed) is kept by `AddKey` with the seed, under the fingerprint the check showed.
 /// Regression: Keep this key for a key with no words was refused or loaded another key.
 /// Owner: app
 #[test]
@@ -3996,39 +3996,100 @@ mod compare {
         ));
     }
 
-    /// Invariant: Each compare is answered once with its own change, and only the newest: the answer of an older compare that comes after a newer was asked is dropped, and so is one that comes after a lock restarted the session.
-    /// Regression: A late answer for a value the person had since changed (or for a session since locked) was shown under the new value.
+    /// Invariant: Each compare is answered exactly once with its own change: one a newer compare replaces (asked, or refused for a key not held, a move or a secret) is answered `Replaced` at once and its job's result is dropped, and one a lock restarted the session under is never answered by the new session.
+    /// Regression: A replaced compare was never answered (its reply entry stayed), or its late result still answered under the newer compare's value.
     /// Owner: app
     #[test]
-    fn only_the_newest_compare_answers_and_a_lock_drops_the_rest() {
+    fn every_compare_is_answered_once_and_a_replaced_one_at_once() {
         let view = TestView::device();
         let cx = view.ctx();
         let mut state = started(&view);
         let a = account(&cx, "");
         let own = origin_key(a.fingerprint, &a.xpub);
+        let replaced = |fx: &seen_type::Seen, n: u32| {
+            matches!(
+                fx.dones.first(),
+                Some((i, Done::Session(session::Done::Compare(Ok(Compared::Replaced))))) if *i == id(n)
+            )
+        };
         let mut older = give(&mut state, &cx, 1, change(words(""), &a, &own));
+        assert!(older.dones.is_empty());
         let mut newer = give(&mut state, &cx, 2, change(words(""), &a, RECEIVE_0));
-        assert!(older.dones.is_empty() && newer.dones.is_empty());
-        // The older one ends after the newer was asked: no answer.
+        assert!(replaced(&newer, 1) && newer.dones.len() == 1);
+        // The older one's job ends after: nothing more is answered for it.
         let (_, msg) = work(older.jobs.remove(0));
         let fx = seen(Session::update(&mut state, msg, &cx));
-        assert!(fx.dones.is_empty(), "a superseded compare is not answered");
+        assert!(fx.dones.is_empty(), "a replaced compare answers once");
         let (_, msg) = work(newer.jobs.remove(0));
         let fx = seen(Session::update(&mut state, msg, &cx));
         assert!(matches!(
             fx.dones.as_slice(),
             [(i, Done::Session(session::Done::Compare(Ok(Compared::Matches(Some(_))))))] if *i == id(2)
         ));
-        // A compare out when the session restarts at a lock is never answered by the new one.
+        // A secret given in its place answers the one out too.
         let mut out = give(&mut state, &cx, 3, change(words(""), &a, &own));
+        let fx = give(&mut state, &cx, 4, change(words(""), &a, WORDS));
+        assert!(replaced(&fx, 3));
+        assert!(matches!(
+            fx.dones.get(1),
+            Some((i, Done::Session(session::Done::Compare(Ok(Compared::Secret(_)))))) if *i == id(4)
+        ));
+        let (_, msg) = work(out.jobs.remove(0));
+        assert!(seen(Session::update(&mut state, msg, &cx)).dones.is_empty());
+        // A compare out when the session restarts at a lock is never answered by the new one.
+        let mut out = give(&mut state, &cx, 5, change(words(""), &a, &own));
         let mut fresh = started(&view);
         let (_, msg) = work(out.jobs.remove(0));
         let fx = seen(Session::update(&mut fresh, msg, &cx));
         assert!(fx.dones.is_empty(), "a lock drops the answer");
     }
 
-    /// Invariant: A lock that stops at the seal answers the compare it dropped once with a refusal, a compare asked while the session moves is refused, and nothing of a compare (words, passphrase, seed) stays in the session once it was asked.
-    /// Regression: The part that asked waited for a compare that never answered, or a compare out kept its words in the session's state.
+    /// Invariant: A newer compare that is refused (a key not held, a session that is moving) retires the one out: the older is answered `Replaced`, the newer refused, and the older job's result is delivered to no one.
+    /// Regression: The older job's result still answered after a newer compare was refused, so its answer showed under the newer pick.
+    /// Owner: app
+    #[test]
+    fn a_refused_newer_compare_drops_the_older_job() {
+        let view = TestView::device();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let a = account(&cx, "");
+        let own = origin_key(a.fingerprint, &a.xpub);
+        let gone = faraday_kernel::KeyId::minted(99);
+        let mut older = give(&mut state, &cx, 1, change(words(""), &a, &own));
+        let fx = give(
+            &mut state,
+            &cx,
+            2,
+            change(CompareSeed::Loaded(gone), &a, &own),
+        );
+        assert!(matches!(
+            fx.dones.as_slice(),
+            [
+                (i, Done::Session(session::Done::Compare(Ok(Compared::Replaced)))),
+                (j, Done::Session(session::Done::Compare(Err(Refusal::Words(_))))),
+            ] if *i == id(1) && *j == id(2)
+        ));
+        let (_, msg) = work(older.jobs.remove(0));
+        let fx = seen(Session::update(&mut state, msg, &cx));
+        assert!(fx.dones.is_empty(), "the older result is dropped");
+        // The same when the newer is refused for a move.
+        let mut older = give(&mut state, &cx, 3, change(words(""), &a, &own));
+        state.move_answered();
+        let fx = give(&mut state, &cx, 4, change(words(""), &a, &own));
+        assert!(matches!(
+            fx.dones.as_slice(),
+            [
+                (i, Done::Session(session::Done::Compare(Ok(Compared::Replaced)))),
+                (j, Done::Session(session::Done::Compare(Err(Refusal::Moving)))),
+            ] if *i == id(3) && *j == id(4)
+        ));
+        let (_, msg) = work(older.jobs.remove(0));
+        let fx = seen(Session::update(&mut state, msg, &cx));
+        assert!(fx.dones.is_empty(), "the older result is dropped");
+    }
+
+    /// Invariant: A lock that stops at the seal answers the compare it dropped once with a refusal, a compare asked while the session moves is refused, and the check's key does not join the session's keys.
+    /// Regression: The part that asked waited for a compare that never answered, or the compare's key was loaded into the session.
     /// Owner: app
     #[test]
     fn a_stopped_lock_answers_the_compare_it_dropped() {

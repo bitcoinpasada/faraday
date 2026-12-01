@@ -370,6 +370,8 @@ pub enum Compared {
     /// The value is a secret or too long a value: refused, and the field it came from is to be
     /// emptied.
     Secret(Text),
+    /// A newer compare was asked before this one ended: its result is dropped.
+    Replaced,
 }
 
 /// What `WithPassphrase` does with the key the words and the passphrase make.
