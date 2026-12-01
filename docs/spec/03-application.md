@@ -1021,6 +1021,7 @@ The session's changes, from the inventory's uses (`features/wallets.md`, `add-ke
 | Change | Moves in | Done |
 |---|---|---|
 | `AddKey` | the key as a `KeyInput` (below) and its passphrase (`SecretText`) | `Result<KeyId, faraday_keys::Refusal>` |
+| `AddFound` | the handle of a loaded key, the suffix a passphrase search found (`SecretText`, from `SearchFound.suffix`) and a label | `Result<KeyId, Refusal>`: the key's words again under its own passphrase followed by the suffix, worked out inside `faraday-keys` (`main`'s `add_with_suffix`); refused as `AddKey` is (a stick attached, a key already held, not a sample in Practice, a moving session) and as `Words` for a key not loaded or with no words |
 | `RemoveKey`, `RemoveAll` | | `Result<(), Refusal>` |
 | `AddWallet` | policy, name, source | `Result<WalletId, AddRefusal>`; `AddRefusal::Unconfirmed(Confirm)` for a wallet of several keys (F254) |
 | `AddKept` | policy, name, source | `Result<WalletId, Refusal>`: the one named way a wallet comes in with no sheet (F254), for a vault's own wallets and the public samples; every refusal before the sheet stands. Only the session, the vault crates (`faraday-vault-list`, `-unlock`, `-contents`, `faraday-vaults`) and `faraday-strip` (Practice's samples) name it, held by `lint-layers` (A22) |

@@ -367,6 +367,16 @@ pub struct AddKey {
     pub passphrase: Option<SecretText>,
 }
 
+/// Add the held key's words again under its own passphrase followed by a found suffix (what a
+/// passphrase search found, `SearchFound.suffix`), as `main`'s `Keys::add_with_suffix`. The suffix
+/// is moved in and wipes as it drops; the new key is answered by its handle. Refused as `AddKey`
+/// is (a stick attached, Practice, a key already held) and for a key not loaded or with no words.
+pub struct AddFound {
+    pub key: KeyId,
+    pub suffix: SecretText,
+    pub label: Text,
+}
+
 /// Keep this key for a check: the check a flow's store gave up, moved in whole (the key and what
 /// it was read from; never `Clone`, not `Debug`, wiped as it drops). `main`'s `Keys::check_keep`
 /// and `check_keep_codex32`.
@@ -867,6 +877,7 @@ pub struct Release(pub KeyId);
 
 pub enum Change {
     AddKey(AddKey),
+    AddFound(AddFound),
     KeepCheck(KeepCheck),
     RemoveKey(RemoveKey),
     RemoveAll(RemoveAll),
@@ -910,6 +921,7 @@ pub enum Change {
 )]
 pub enum Done {
     AddKey(Result<KeyId, Refusal>),
+    AddFound(Result<KeyId, Refusal>),
     KeepCheck(Result<KeyId, NotKept>),
     RemoveKey(Result<(), Refusal>),
     RemoveAll(Result<(), Refusal>),
@@ -948,6 +960,7 @@ pub enum Done {
 }
 
 change!(Session, AddKey => Result<KeyId, Refusal>, Err(Refusal::NoSuchFile));
+change!(Session, AddFound => Result<KeyId, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, KeepCheck => Result<KeyId, NotKept>, Err(NotKept { why: Refusal::NoSuchFile, check: None }));
 change!(Session, RemoveKey => Result<(), Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, RemoveAll => Result<(), Refusal>, Err(Refusal::NoSuchFile));

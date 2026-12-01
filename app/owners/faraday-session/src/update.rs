@@ -171,6 +171,9 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         Change::AddKey(_) if state.moving() => {
             answer(id, session::Done::AddKey(Err(KeyRefusal::Moving)))
         }
+        Change::AddFound(_) if state.moving() => {
+            answer(id, session::Done::AddFound(Err(KeyRefusal::Moving)))
+        }
         Change::AddWallet(_) if state.moving() => answer(
             id,
             session::Done::AddWallet(Err(session::AddRefusal::Refused(KeyRefusal::Moving))),
@@ -210,6 +213,19 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 .add(cx.compute, add.key, add.passphrase, cx.view.vaults.open());
             let came = added.as_ref().ok().copied();
             let mut fx = answer(id, session::Done::AddKey(added));
+            if let Some(key) = came {
+                state.changed();
+                fx = fx.out(said(session::Changed::KeyCame(key)));
+                fx = fx.and(forged(state, cx));
+            }
+            fx
+        }
+        Change::AddFound(add) => {
+            let added = state
+                .store
+                .add_found(cx.compute, add.key, add.suffix, add.label.as_str());
+            let came = added.as_ref().ok().copied();
+            let mut fx = answer(id, session::Done::AddFound(added));
             if let Some(key) = came {
                 state.changed();
                 fx = fx.out(said(session::Changed::KeyCame(key)));
