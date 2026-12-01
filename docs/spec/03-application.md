@@ -1264,29 +1264,33 @@ still follow it. Turned down: a `WalletId`, which names only the session's walle
 Silent payments sends `RaiseLabels` each time it hands out a label, and again at
 `Changed::Opened` while its count is above what the opened vault may hold. A `NoRoom` or
 `ReadOnly` refusal is not tried again until the vault's version changes, as on `main`; a `Short`,
-`Unwritable` or `Sealing` one is: the feature learns to try again from its own next hand-out of a
-label, from `Changed::Edited` (a seal ended or the vault changed) and from `Changed::Opened`, and
-never from a timer. It words a refusal
+`Unwritable` or `Sealing` one is. While a `Short` or `Unwritable` count waits, the feature tries
+again at every press, every storage event and every worker answer it gets, as `main`'s catch-up
+did (memory may have come, or a seal ended, with no change the vault shows), so a count refused for
+memory is saved before a Lock seals; a `Sealing` one is tried again at `Changed::Edited` (a seal
+ended or the vault changed), and a count above what an opened vault may hold again at
+`Changed::Opened`. Nothing on `next` holds "a write waits" yet: the feature is the silent
+payments ticket's, so this rule is the spec's alone until it is built. It words a refusal
 with the vault's name read from `view.vaults.open()`, once until what is refused changes (`main`'s
 `silent_label_count_not_saved`); which refusals it has told is its own state.
 
 - **Rule A39.** `RaiseLabels` never lowers a count, writes only records of the same wallet, and
   is answered once with each vault it could not raise. Held by update tests of the vault owner:
   a raise, a record at a higher count left, a record of another wallet left, no vault holding
-  it and a vault with no room (a count past the record's most); a read-only vault is not held by
+  it and a vault with no room (a count past the record's most; `NotSet::Full` itself is not held, see the Built line); a read-only vault is not held by
   a test (see the Built line).
 
 **Built:** `RaiseLabels` and its refusals (`faraday-vaults` `labels`): a count raised in each open
 vault's record of the wallet, `Changed::Edited` for each vault written. The change is boxed in
 `Change`. Each `NotSet` case has its own `Unraised`: `Full` is `NoRoom`, `Short` is `Short` with
 the MiB `faraday_vault_contents::short_need_mib` says, `Unwritable` is `Unwritable`; only
-`NoRoom` and a count past the record's most are answered `NoRoom`. `Sealing` is a vault the store
+`NotSet::Full` and a count past the record's most are answered `NoRoom`. `Sealing` is a vault the store
 holds locked, and no seal on `next` is known to run outside a lock. **The catch-up waits on
 `Changed::Opened`:** no owner sends `Changed::Opened` or `Changed::Closed` yet (the vault owner
 keeps a vault at `kept` and lets it go at the seal's `Put`, which are the steps to send them
 from), so silent payments' retry at `Changed::Opened`, and at `Changed::Closed`, cannot happen
 until a ticket sends them; until then it retries at the next label handed out. **Not held by a
-test:** `Short` and `Unwritable` (a memory shortfall and an unwritable record cannot be made
+test:** `NotSet::Full` becoming `NoRoom` (a made vault cannot be brought to its ceiling), `Short` and `Unwritable` (a memory shortfall and an unwritable record cannot be made
 from a made vault) and the read-only vault (a read-only document cannot be made without a hand-built
 file); the retry rule above is the feature's.
 

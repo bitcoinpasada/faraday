@@ -34,7 +34,7 @@ fn read_one(state: &mut State, id: VaultId) {
 }
 
 /// The setting as the view states it, against the value the history last read: turned on, every
-/// open vault is read again; turned off, what was read goes and what waits stays.
+/// open vault is read again; turned off, what was read and what waits both stay (only compared and written no more).
 pub(crate) fn follow_setting(state: &mut State, on: bool) {
     if state.nonces.set_on(on) && on {
         read_all(state);

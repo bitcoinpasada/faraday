@@ -534,6 +534,47 @@ fn a_vault_locked_alone_gets_what_waits() {
     assert_eq!(nonce_records(&state, id).len(), 1);
 }
 
+/// Invariant: a vault the card's Lock closes at once (nothing to write into it) leaves the owner's list and the history, and the last one leaves nothing waiting.
+/// Regression: `lock_one` returned the seal's effects without syncing the list or the history, so a closed vault stayed listed and what waited was kept with no vault open.
+/// Owner: app
+#[test]
+fn a_vault_the_card_closes_at_once_leaves_the_list_and_the_history() {
+    let (on, off) = (settings(true), settings(false));
+    let view = TestView::device().with_selftest_passed();
+    let mut cx = view.ctx();
+    cx.view.settings = &on;
+    let mut state = start(&view);
+    let (a, b) = (
+        open(&mut state, &cx, "a.kdbx", 7, 1),
+        open(&mut state, &cx, "b.kdbx", 8, 2),
+    );
+    state.open.store.insert(
+        a,
+        faraday_vault_seal::nonces::record_of(&[5; 32], &[entry(3)]),
+    );
+    crate::history::opened(&mut state, true, a);
+    // Nothing waits, so the card's Lock closes `a` inside the call.
+    let _ = crate::lock_one(&mut state, a, &cx);
+    assert_eq!(state.open.each().len(), 1);
+    assert_eq!(
+        vaults::Read::nonces(&state).used_before(&entry(3), &[]),
+        None
+    );
+    // Off, what waits is not written into `b`, so its Lock closes it inside the call too.
+    let _ = note(&mut state, &cx, 9, vec![entry(6)]);
+    cx.view.settings = &off;
+    let _ = seen(Vaults::notice(
+        &mut state,
+        &faraday_kernel::Notice::Shared(&Changed::Settings(
+            faraday_kernel::settings::Changed::Choices,
+        )),
+        &cx,
+    ));
+    let _ = crate::lock_one(&mut state, b, &cx);
+    assert!(state.open.each().is_empty());
+    assert!(vaults::Read::nonces(&state).pending().is_empty());
+}
+
 /// Invariant: a label count past what the wallet's record holds is refused naming the vault as having no room, and the vault's count stays.
 /// Regression: the refusal was folded into a silent success, so a count the record could not hold was believed saved.
 /// Owner: app

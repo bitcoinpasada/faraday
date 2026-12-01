@@ -232,7 +232,7 @@ pub enum Unraised {
     /// holds: not sent again until the vault changes.
     NoRoom,
     /// Memory is short for the copy of the document that finding out takes: this many MiB are
-    /// needed. Sent again, as `main` did, whenever the feature next hands out a label.
+    /// needed. Sent again, as `main` did, at every press, storage event and worker answer while it waits.
     Short(u32),
     /// The record is one the seal cannot write. Sent again as `Short` is.
     Unwritable,

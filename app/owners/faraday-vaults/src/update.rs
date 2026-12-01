@@ -567,7 +567,17 @@ pub fn lock_one(state: &mut State, id: VaultId, cx: &Ctx<'_>) -> Option<Effects<
         waits_for: state.open.waits_for(id),
     };
     let fx = faraday_vault_seal::lock_one(&mut state.seal, &mut state.open.store, target, cx)?;
-    Some(fx.lift(Msg::Seal, seal_out))
+    // A vault with nothing to write is closed inside the call: the owner is put in step as at a
+    // `Msg::Seal`, so it leaves the list and the history and nothing waits with no vault open.
+    state.open.sync();
+    let before = state.nonces.generation();
+    history::closed(state);
+    remember_short(state);
+    Some(
+        settle_key_files(state)
+            .and(fx.lift(Msg::Seal, seal_out))
+            .and(history::told(state, before)),
+    )
 }
 
 /// A plan change made on the store. Every vault it would write is checked first (open, writable,
