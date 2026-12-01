@@ -10,6 +10,10 @@ macro_rules! words_decode {
     decode_other_script: "Other script",
     /// Text in `sequence_text`.
     decode_final: "final",
+    /// Text in `sequence_text`: a sequence number that signals replace-by-fee.
+    decode_replace_by_fee: "replace-by-fee",
+    /// Text in `sequence_text`. `{}`: the number as eight hex digits; `{}`: what it says.
+    decode_sequence_text: "0x{} · {}",
     /// Text in `sequence_text`.
     decode_locktime_no_rbf: "locktime on, no replace-by-fee",
     /// Text in `sequence_text`.

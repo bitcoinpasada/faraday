@@ -1,5 +1,5 @@
 use faraday_kernel::session::TakeFile;
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, View};
+use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, ScanFor, View};
 
 use crate::state::Shown;
 use crate::tx::{self, AmountsFrom, Read, Refused, Source};
@@ -55,11 +55,7 @@ impl Feature for Decode {
                 }
                 Effects::none()
             }
-            Msg::File(id, back) => {
-                Effects::none().change(TakeFile(id), (id, back), |(id, back), done| {
-                    Msg::Taken(id, back, done)
-                })
-            }
+            Msg::File(id, back) => take(id, back),
             Msg::Taken(id, back, Ok(bytes)) => {
                 let source = file_name(cx, id).map_or(Source::Typed, Source::File);
                 match tx::read(cx.compute, bytes.expose()) {
@@ -82,6 +78,13 @@ impl Feature for Decode {
     fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
         None
     }
+}
+
+/// A held file is asked for; its bytes come back as `Msg::Taken`.
+fn take(id: faraday_kernel::FileId, back: Page) -> Effects<Msg, Out> {
+    Effects::none().change(TakeFile(id), (id, back), |(id, back), done| {
+        Msg::Taken(id, back, done)
+    })
 }
 
 fn file_name(cx: &Ctx<'_>, id: faraday_kernel::FileId) -> Option<faraday_text::Text> {
@@ -124,6 +127,8 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
             state.close_result();
             Effects::none()
         }
+        Press::File(id) => take(id, Page::Decode),
+        Press::Scan => Effects::none().out(Out::Scan(ScanFor::Psbt)),
     }
 }
 

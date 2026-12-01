@@ -52,4 +52,8 @@ pub enum Press {
     Hex,
     /// Back from the result.
     Back,
+    /// A held transaction is chosen.
+    File(FileId),
+    /// Scan a transaction.
+    Scan,
 }
