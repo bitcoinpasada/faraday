@@ -81,9 +81,17 @@ impl Present for Messages {
     /// The page on show: Sign a message, or Check a signed message.
     fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
         match state.page {
-            Page::Message => Model::Sign(<SignFlow as Present>::present(&state.sign, view, show)),
+            Page::Message => Model::Sign(Box::new(<SignFlow as Present>::present(
+                &state.sign,
+                view,
+                show,
+            ))),
             Page::CheckMessage => {
-                Model::Check(<CheckFlow as Present>::present(&state.check, view, show))
+                Model::Check(Box::new(<CheckFlow as Present>::present(
+                    &state.check,
+                    view,
+                    show,
+                )))
             }
         }
     }
