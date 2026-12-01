@@ -422,3 +422,25 @@ fn a_key_with_no_saved_plan_takes_new_parts() {
         Some(fresh_parts())
     );
 }
+
+/// Invariant: When new Seed XOR parts are made after the plan was saved, the next save names the set they replaced, so the notes on its parts follow them to the kept old parts.
+/// Regression: The replaced set was not sent, so a note on a part stayed on the same part number of the new set (`note_replaced` not called in `parts_made` fails this).
+/// Owner: app
+#[test]
+fn a_save_after_new_parts_names_the_set_they_replaced() {
+    let (held, _) = xor_key_with_old_sets(0);
+    let view = TestView::device().with_selftest_passed();
+    let cx = on(&view, &held);
+    let mut flow = begun(&cx);
+    let first = saves(seen(flow.forward(&cx).expect("the checklist")).changes);
+    assert!(first[0].replaced.is_empty());
+    let old = flow.answers().xor(0).cloned().expect("the key's set");
+    drop(flow.own(Own::PlanSaved(Ok(())), &cx));
+    let made = Own::PartsMade {
+        seed: 0,
+        parts: fresh_parts(),
+    };
+    let sent = saves(seen(flow.own(made, &cx)).changes);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].replaced, vec![(0, old)]);
+}

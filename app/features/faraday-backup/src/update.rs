@@ -509,6 +509,7 @@ impl BackUp {
             names: self.names().to_vec(),
             notes: None,
             edits: self.edits().to_vec(),
+            replaced: self.replaced().to_vec(),
             flow: Vec::new(),
             left_out: Vec::new(),
         }));
@@ -597,14 +598,21 @@ impl BackUp {
         }
         let new = Xor { seed, parts };
         let mut answers: Answers = self.answers().clone();
+        let mut replaced = None;
         if self.parts_of(seed) > 0 {
             // Make new parts: the old set's placed parts stay as kept old parts.
+            replaced = answers.xor(seed).cloned();
             if answers
                 .make_new_parts(self.shape(), seed, new.clone())
                 .is_none()
             {
                 return FlowFx::<BackUp>::none().note(Refusal::NoMoreOldParts);
             }
+        }
+        // A note on a part of the set replaced follows the part to its kept old place when the
+        // plan is saved.
+        if let Some(old) = replaced {
+            self.note_replaced(seed, old);
         }
         let (mut xor, slip39) = self.set_facts(&cx.view);
         if let Some(slot) = xor.get_mut(seed) {

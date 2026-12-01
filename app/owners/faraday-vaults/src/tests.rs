@@ -1123,6 +1123,7 @@ fn a_plan_is_saved_and_noted_in_the_open_vault() {
             names: Vec::new(),
             notes: None,
             edits: Vec::new(),
+            replaced: Vec::new(),
             flow: Vec::new(),
             left_out: Vec::new(),
         }))
@@ -1171,6 +1172,7 @@ fn a_plan_kept_in_no_vault_deletes_only_the_flows_left_out_vaults() {
         names: Vec::new(),
         notes: None,
         edits: Vec::new(),
+        replaced: Vec::new(),
         flow,
         left_out,
     };
@@ -1216,6 +1218,7 @@ fn plan_save(
         names: Vec::new(),
         notes: None,
         edits: Vec::new(),
+        replaced: Vec::new(),
         flow,
         left_out: Vec::new(),
     }
