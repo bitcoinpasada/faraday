@@ -6,7 +6,7 @@ use faraday_kernel::shared::Changed;
 use faraday_kernel::vaults::{self, Change, GpgChange, GpgEdit, GpgRefusal};
 use faraday_kernel::{AnyChange, ChangeId, Done, Feature, Top};
 use faraday_keys::gpg::{Made, Restored, create};
-use faraday_keys::vault::{IntoRecord, VaultId, gpg_facts, gpg_field, gpg_revocation_kept_at};
+use faraday_keys::vault::{VaultId, gpg_facts, gpg_field, gpg_revocation_kept_at};
 use faraday_text::Text;
 use faraday_vault::Record;
 use faraday_vault::records::kind;
@@ -28,9 +28,18 @@ fn made(seed: u8) -> Made {
 
 /// The key's record as an older Faraday kept it: no revocation certificate.
 fn without_revocation(key: &Made) -> Record {
-    let mut r = (&key.key).into_record();
-    r.set(gpg_field::REVOCATION, &[]);
-    r
+    let facts = &key.facts;
+    Record::new(kind::GPG)
+        .with(gpg_field::PRIMARY, &[0x51; 32])
+        .with(gpg_field::CREATED, &facts.created.to_le_bytes())
+        .with(gpg_field::SUBKEY, &[0x52; 32])
+        .with(
+            gpg_field::SUBKEY_CREATED,
+            &facts.subkey_created.to_le_bytes(),
+        )
+        .with(gpg_field::USER_ID, facts.user_ids[0].as_str().as_bytes())
+        .with(gpg_field::EXPIRY, &facts.expiry.to_le_bytes())
+        .with(gpg_field::CERTIFICATE, &key.certificate)
 }
 
 fn edit(
@@ -269,7 +278,7 @@ fn the_eye_is_asked_through_the_composite_and_answered_once() {
         panic!("the device check is asked once")
     };
     assert!(!state.gpg.shows_paperkey());
-    let stranger = faraday_kernel::Gate::of_vaults(900).expect("a gate");
+    let stranger = faraday_kernel::Gate::app(7);
     let _ = seen(Vaults::update(&mut state, Msg::Cleared(stranger), &cx));
     assert!(
         !state.gpg.shows_paperkey(),

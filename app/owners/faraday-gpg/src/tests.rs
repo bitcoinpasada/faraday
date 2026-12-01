@@ -500,14 +500,24 @@ fn restore_is_refused_in_practice_and_with_a_stick_in_the_way() {
 
 /// An open vault holding `key` as an older Faraday kept it: with no revocation certificate.
 fn held_old(key: &Made) -> Held {
-    use faraday_keys::vault::IntoRecord;
     let mut store = OpenVaults::default();
     let stretched = StretchJob::open(file().clone(), SecretText::of("abc")).run(test_compute());
     let Ok((id, _)) = store.adopt(stretched) else {
         panic!("the vault file opens")
     };
-    let mut record = (&key.key).into_record();
-    record.set(gpg_field::REVOCATION, &[]);
+    // The record's fields, from the seeds `made` gave `create` and what `create` made public.
+    let facts = &key.facts;
+    let record = faraday_vault::Record::new(faraday_vault::records::kind::GPG)
+        .with(gpg_field::PRIMARY, &[0x31; 32])
+        .with(gpg_field::CREATED, &facts.created.to_le_bytes())
+        .with(gpg_field::SUBKEY, &[0x42; 32])
+        .with(
+            gpg_field::SUBKEY_CREATED,
+            &facts.subkey_created.to_le_bytes(),
+        )
+        .with(gpg_field::USER_ID, facts.user_ids[0].as_str().as_bytes())
+        .with(gpg_field::EXPIRY, &facts.expiry.to_le_bytes())
+        .with(gpg_field::CERTIFICATE, &key.certificate);
     let at = store.insert(id, record).expect("the key goes in");
     Held {
         view: TestView::device()
