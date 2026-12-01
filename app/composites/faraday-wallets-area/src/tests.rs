@@ -144,7 +144,7 @@ fn a_lock_wipes_a_backup_the_wallets_area_holds() {
     assert!(Wallets::refuses(&state, &checklist(), &cx.view).is_some());
 }
 
-/// Invariant: A message for Restore reaches it and changes what its page draws: a kind pressed moves the flow to its next step.
+/// Invariant: A message for Restore reaches it: a kind pressed moves the flow to its next step.
 /// Regression: The composite leaves Restore marked as not built, so a press on its page is dropped and the page stays on Kind.
 /// Owner: app
 #[test]

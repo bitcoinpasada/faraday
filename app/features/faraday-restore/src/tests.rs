@@ -12,6 +12,7 @@ use faraday_testkit::test_seeds;
 use faraday_text::Text;
 use faraday_ways_in::{Opening, SlotRefusal, Wants};
 
+use crate::Kind;
 use crate::config::{MergeRefusal, merge, parts, readable};
 use crate::{Count, Msg, Out, Own, Press, Restore, State, Step};
 
@@ -326,23 +327,32 @@ fn a_key_removed_from_the_session_opens_its_slot() {
 }
 
 /// Invariant: Back from Description returns to Kind with the kind kept, Back from Kind leaves, and a lock leaves nothing of what was in hand: the kind, the quorum, the seeds taken and the step.
-/// Regression: A lock leaves the seeds taken and the step on the screen for the next person, or Back drops the kind chosen.
+/// Regression: A lock leaves the kind, the quorum, the seeds taken or the step on the screen for the next person, or Back drops the kind chosen.
 /// Owner: app
 #[test]
 fn back_keeps_the_kind_and_a_lock_leaves_nothing() {
     let (tv, first, _) = two_keys();
-    let mut flow = at_seeds(&tv);
+    let mut flow = started(&tv);
+    let _ = say(&mut flow, &tv, Own::Kind(1));
+    assert_eq!(flow.inner().kind, Kind::Taproot);
+    let _ = press(&mut flow, &tv, "I have the seed", 0);
     let _ = say(&mut flow, &tv, Own::Took(first));
     let _ = seen(route::<Restore>(&mut flow, FlowMsg::Back, &tv.ctx()));
     let _ = seen(route::<Restore>(&mut flow, FlowMsg::Back, &tv.ctx()));
     assert_eq!(flow.inner().at, Step::Kind);
+    assert_eq!(flow.inner().kind, Kind::Taproot, "Back keeps the kind");
     let left = seen(route::<Restore>(&mut flow, FlowMsg::Back, &tv.ctx()));
     assert!(matches!(left.outs.as_slice(), [Out::Leave(_)]));
-    let mut flow = at_seeds(&tv);
+    let mut flow = started(&tv);
+    let _ = say(&mut flow, &tv, Own::Kind(4));
+    assert_eq!(flow.inner().kind, Kind::Multi);
+    assert_eq!((flow.inner().m, flow.inner().n), (2, 3));
     let _ = say(&mut flow, &tv, Own::Took(first));
     flow.at_lock();
     let held = flow.inner();
     assert_eq!(held.at, Step::Kind);
+    assert_eq!(held.kind, Kind::NativeSegwit);
+    assert_eq!((held.m, held.n), (1, 1));
     assert!(held.taken.is_empty() && !StepFlow::begun(held));
 }
 
@@ -364,7 +374,8 @@ fn the_open_slots_ways_in_are_drawn_and_not_pressable() {
         labels
     });
     assert!(all.iter().any(|l| l == "Type the words"), "still drawn");
-    for way in ["Type the words", "Other forms"] {
+    assert!(all.iter().any(|l| l == "codex32"), "codex32 still drawn");
+    for way in ["Type the words", "codex32", "Other forms"] {
         assert!(!pressable.iter().any(|l| l == way), "{way} is pressable");
     }
 }
