@@ -1,14 +1,30 @@
-use faraday_kernel::{Ending, FlowMsg, Gate, Message, ScanFor};
+use faraday_kernel::{Ending, FlowMsg, Gate, Message, ScanFor, Ticket};
+use faraday_pass_field::{Msg as PassMsg, Press as PassPress};
+use faraday_port::bytes::Bytes;
 use faraday_present::Pressed;
 
-use crate::Step;
+use crate::{Slot, Step};
 
 /// What a flow's `update` takes: the runner's messages and the flow's own.
 pub type Msg = FlowMsg<Step, Own>;
 
-/// The flow's own messages (presses on a step's card, answers).
+/// The flow's own messages (presses on a step's card, typed keys, answers).
 #[derive(Message)]
-pub enum Own {}
+pub enum Own {
+    /// A press of the flow's own.
+    Press(Press),
+    /// A message of one passphrase field: a key or a press. Withheld: a key's character is a
+    /// secret.
+    #[withheld]
+    Pass(Slot, PassMsg),
+    /// The session's answer to a file asked for, with the ticket of the ask that made it.
+    /// Withheld: the bytes are a code, and a lock must not find them in a log.
+    #[withheld]
+    Taken {
+        ticket: Ticket,
+        got: Result<Bytes, faraday_keys::Refusal>,
+    },
+}
 
 /// What the flow tells its parent.
 #[derive(Message)]
@@ -22,17 +38,39 @@ pub enum Out {
 }
 
 impl core::convert::From<Ending> for Out {
-    fn from(_ending: Ending) -> Out {
-        todo!()
+    fn from(ending: Ending) -> Out {
+        Out::Leave(ending)
     }
 }
 
 /// What a press on one of the flow's own controls sends.
 #[derive(Clone, PartialEq, Pressed)]
-pub enum Press {}
+pub enum Press {
+    /// A file of Files, by its place among the Krux codes on offer: it is read.
+    File(u8),
+    /// Open: the passphrase is tried.
+    Open,
+    /// The passphrase as hex bytes or as text.
+    Hex,
+    /// Cancel on the read: stops the open under way, else closes the read.
+    CancelRead,
+    /// A press of a passphrase field.
+    Pass(Slot, PassPress),
+    /// A version, 20 or 5, in Options.
+    Version(u8),
+    /// Low error correction, in Options.
+    Low,
+    /// A sheet side, in modules, in Options.
+    Size(u8),
+    /// The id: 8 random bytes or 16.
+    Id(u8),
+}
 
 impl core::convert::From<Press> for Own {
-    fn from(_press: Press) -> Own {
-        todo!()
+    fn from(press: Press) -> Own {
+        match press {
+            Press::Pass(slot, p) => Own::Pass(slot, PassMsg::Press(p)),
+            other => Own::Press(other),
+        }
     }
 }

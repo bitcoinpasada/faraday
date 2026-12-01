@@ -54,8 +54,6 @@ pub struct Read {
     pub(crate) stage: Stage,
     #[lock(public)]
     pub(crate) hex: bool,
-    #[lock(typed)]
-    pub(crate) typed: SecretText,
     /// The passphrase forms still to try, the typed one first (popped from the back).
     #[lock(typed)]
     pub(crate) forms: Vec<Bytes>,
@@ -89,7 +87,6 @@ impl Read {
             depth,
             stage: Stage::Ask,
             hex: false,
-            typed: SecretText::new(),
             forms: Vec::new(),
             shown: None,
             offered: None,
@@ -111,7 +108,7 @@ impl Read {
 
     /// Open (`seeds/kef.rs:401-479`). Nothing runs before it; a count above 550,000 needs a
     /// second press; hex that is not whole bytes is refused; the typed form goes first.
-    pub fn open(&mut self) -> Go {
+    pub fn open(&mut self, typed: &SecretText) -> Go {
         if self.stage == Stage::Offer {
             if self.code.high() && !self.sure {
                 self.sure = true;
@@ -129,17 +126,17 @@ impl Read {
             return Go::Nothing;
         }
         let mut forms = if self.hex {
-            match unhex(self.typed.as_str()) {
+            match unhex(typed.as_str()) {
                 Some(b) => vec![b],
                 None => {
                     self.bad_hex = true;
                     return Go::Nothing;
                 }
             }
-        } else if self.typed.is_empty() {
+        } else if typed.is_empty() {
             vec![Bytes::new(Vec::new())]
         } else {
-            faraday_keys::kef::reading_passphrases(self.typed.as_str())
+            faraday_keys::kef::reading_passphrases(typed.as_str())
                 .into_iter()
                 .map(|z| Bytes::new(z.to_vec()))
                 .collect()

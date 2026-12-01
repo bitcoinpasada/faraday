@@ -24,7 +24,7 @@ pub use read::{Landing, OpenFailure, Read, Stage};
 pub use rules::{
     COUNT_ASKED, Code, DEPTH_MAX, IdChoice, Options, Problem, is_note_text, side, sizes, unhex,
 };
-pub use state::{Krux, State};
+pub use state::{Krux, Slot, State};
 pub use update::{Answer, Refusal, Step};
 
 pub const JOBS: &[JobKind] = &[];

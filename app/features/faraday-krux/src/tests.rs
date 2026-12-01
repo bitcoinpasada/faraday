@@ -42,7 +42,7 @@ fn krux_s_own_code_is_read_and_its_entropy_is_a_seed() {
         (20, 10_000, &b"an id"[..])
     );
     let mut r = Read::new(code, 0);
-    let Go::Open(t) = r.open() else {
+    let Go::Open(t) = r.open(&faraday_text::secret::SecretText::new()) else {
         panic!("open asks")
     };
     let got = r.opened(t, Ok(Bytes::new(unhex(PLAIN_20))), test_compute());
@@ -55,9 +55,9 @@ fn krux_s_own_code_is_read_and_its_entropy_is_a_seed() {
 #[test]
 fn a_count_above_what_krux_writes_needs_a_second_open() {
     let mut r = read(600_000);
-    assert_eq!(r.open(), Go::Nothing);
+    assert_eq!(r.open(&faraday_text::secret::SecretText::new()), Go::Nothing);
     assert_eq!(r.stage(), Stage::Ask);
-    assert!(matches!(r.open(), Go::Open(_)));
+    assert!(matches!(r.open(&faraday_text::secret::SecretText::new()), Go::Open(_)));
 }
 
 /// Invariant: A stopped job's late answer is never applied, and a wrong passphrase form tries the next one.
@@ -66,7 +66,7 @@ fn a_count_above_what_krux_writes_needs_a_second_open() {
 #[test]
 fn a_stopped_opens_late_answer_is_dropped() {
     let mut r = read(10_000);
-    let Go::Open(t) = r.open() else {
+    let Go::Open(t) = r.open(&faraday_text::secret::SecretText::new()) else {
         panic!("open asks")
     };
     assert!(r.stop());
@@ -74,7 +74,7 @@ fn a_stopped_opens_late_answer_is_dropped() {
     assert!(late.is_none());
     assert_eq!(r.stage(), Stage::Ask);
     assert!(r.shown.is_none());
-    let Go::Open(t) = r.open() else {
+    let Go::Open(t) = r.open(&faraday_text::secret::SecretText::new()) else {
         panic!("open asks")
     };
     let wrong = r.opened(t, Err(OpenFailure::Wrong), test_compute());
@@ -88,13 +88,12 @@ fn a_stopped_opens_late_answer_is_dropped() {
 #[test]
 fn a_lock_empties_the_passphrase_and_the_contents() {
     let mut r = read(10_000);
-    r.typed.push_str("secret");
-    let Go::Open(t) = r.open() else {
+    let Go::Open(t) = r.open(&faraday_text::secret::SecretText::new()) else {
         panic!("open asks")
     };
     let _ = r.opened(t, Ok(Bytes::new(b"a plain note".to_vec())), test_compute());
     assert!(r.holds().typed);
     r.at_lock();
     assert!(!r.holds().typed);
-    assert!(r.typed.is_empty() && r.shown.is_none());
+    assert!(r.shown.is_none());
 }
