@@ -3661,6 +3661,7 @@ fn a_stopped_lock_answers_the_passphrase_jobs_it_dropped() {
     ));
     let fx = seen(Session::notice(&mut state, &Notice::LockStopped, &cx));
     assert!(fx.dones.is_empty(), "each job is answered once");
+}
 
 // ---- arrivals in the Inbox ----
 
