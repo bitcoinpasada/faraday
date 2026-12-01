@@ -295,8 +295,9 @@ resets!(
     bool, char, u8, u16, u32, u64, u128, usize, i8, i16, i32, i64, i128, isize, Text
 );
 
-/// `AtLock` for a type of a feature's own that holds no secret and is no state of its own: a
-/// lock counts nothing for it and the `Option`, `Vec` or struct that holds it empties it.
+/// `AtLock` for a type of a feature's own that holds no secret: a lock counts nothing for it and
+/// does nothing to it. It is for a value an `Option` or a `Vec` holds (they drop it at a lock) or
+/// one that needs no reset; never for a type that holds a secret.
 #[macro_export]
 macro_rules! plain_at_lock {
     ($($t:ty),* $(,)?) => {
@@ -453,24 +454,29 @@ pub struct Wiped<T> {
 }
 
 impl<T> Wiped<T> {
-    /// A value that counts as `held` says and that `wipe` empties.
+    /// A value that counts as `held` says and that `wipe` empties. The caller states both and
+    /// nothing checks them: a `held` that says nothing, or a `wipe` that leaves the value
+    /// standing, leaves a secret behind a lock, so each must match what the type holds.
     pub fn new(value: T, held: fn(&T) -> Holds, wipe: fn(&mut T)) -> Self {
         Wiped { value, held, wipe }
-    }
-
-    /// A secret that wipes itself when dropped, held where its holder (an `Option` or a list)
-    /// drops it at a lock: it counts as a secret on its way for as long as it exists.
-    pub fn dropped(value: T) -> Self {
-        Wiped {
-            value,
-            held: |_| Holds::secret(true),
-            wipe: |_| {},
-        }
     }
 
     /// The value, out of its wrapper.
     pub fn into_inner(self) -> T {
         self.value
+    }
+}
+
+impl<T: faraday_crypto::Zeroize + faraday_crypto::ZeroizeOnDrop> Wiped<T> {
+    /// A secret that wipes itself, held for as long as it exists. Hold it in an `Option` or a
+    /// `Vec` (a lock wipes it, then drops it); alone in a struct it would still count as held
+    /// after a lock.
+    pub fn dropped(value: T) -> Self {
+        Wiped {
+            value,
+            held: |_| Holds::secret(true),
+            wipe: faraday_crypto::Zeroize::zeroize,
+        }
     }
 }
 

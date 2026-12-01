@@ -1,4 +1,4 @@
-use faraday_kernel::{AtLock, Holds, Wiped, plain_at_lock};
+use faraday_kernel::{AtLock, Holds, Public, Wiped, plain_at_lock};
 use faraday_port::ask::AskId;
 
 use crate::dice::{DiceEntry, Part};
@@ -6,7 +6,7 @@ use crate::own::Own;
 
 /// What the product offers beyond what the facts say: a build choice the composite sets
 /// (02 §3.1), not a port fact.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Public, Copy, Default, PartialEq, Eq)]
 pub struct Offers {
     /// A pointer and keys are offered as a source.
     pub pointer_keys: bool,
