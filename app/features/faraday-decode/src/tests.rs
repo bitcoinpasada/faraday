@@ -309,6 +309,14 @@ fn a_long_text_is_drawn_as_a_window_round_the_caret() {
     let at_home = drawn(&view, &state);
     assert!(at_home.len() < 1000 && at_home.starts_with("aaa") && !at_home.contains('c'));
     assert_eq!(state.typed().map(|t| t.text().len()), Some(long.len()));
+    // The caret drawn is the part's: at Home it is the window's start, and the window starts at
+    // the text's.
+    let edit = |state: &State| state.typed().map(|t| t.drawn().1);
+    let at_home = edit(&state).map(|e| (e.first, e.caret));
+    assert_eq!(at_home, Some((0, Some(0))));
+    key(&mut state, &cx, Key::End);
+    let at_end = edit(&state);
+    assert!(at_end.is_some_and(|e| e.first > 10_000 && e.caret.is_none()));
 }
 
 /// Invariant: Only a PSBT or a transaction is taken from the field, a transaction only as hex, and the text stays whether it is read or not.

@@ -1949,6 +1949,7 @@ fn draw_typed_in_region(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
     let view = faraday_draw::geom::Rect::new(0, 0, 200, 200);
     ui.region(faraday_atoms::region::Region::new(REGION, view), |ui| {
         let model = faraday_atoms::field::FieldModel {
+            edit: None,
             label: None,
             text: faraday_atoms::Shown::plain("abc"),
             focused: true,

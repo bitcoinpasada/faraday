@@ -27,6 +27,23 @@ pub struct FieldModel<'s, A> {
     pub error: Option<Shown<'s>>,
     /// The press that focuses it.
     pub offered: Offered<A>,
+    /// Where the caret and the selection are in `text`, and how far into the whole text it
+    /// starts, when the field's owner keeps them (the text-field part does); `None` reads
+    /// [`Ui::edit`].
+    pub edit: Option<FieldEdit>,
+}
+
+/// A field's caret and selection as its owner keeps them, for a `text` that may be only a window
+/// of what is typed: worked out by the owner when the text changes, only read while drawing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct FieldEdit {
+    /// The characters of the typed text before `text`: what a press or a drag placed in `text`
+    /// is counted from.
+    pub first: usize,
+    /// The caret in `text`; at its end when `None`.
+    pub caret: Option<usize>,
+    /// The selection's other end in `text`, while something is selected.
+    pub anchor: Option<usize>,
 }
 
 /// Draws the field with its label's top-left at (x, y), `w` wide. Returns the height it takes.
@@ -54,6 +71,17 @@ pub fn draw<A: Pressed>(
         ui.offered(&m.offered, |ui, press, off| match press {
             Some(action) if !off => {
                 ui.hit_drawn(x, top, w, fh, action.clone());
+                let host = m.edit.map(|e| {
+                    std::mem::replace(
+                        &mut ui.edit,
+                        Edit {
+                            field: None,
+                            caret: e.caret,
+                            anchor: e.anchor,
+                        },
+                    )
+                });
+                let before = ui.fields.len();
                 ui.typed(
                     x + FIELD_PAD,
                     top,
@@ -66,6 +94,12 @@ pub fn draw<A: Pressed>(
                     m.focused,
                     action,
                 );
+                if let (Some(e), Some(host)) = (m.edit, host) {
+                    ui.edit = host;
+                    for f in &mut ui.fields[before..] {
+                        f.first += e.first;
+                    }
+                }
             }
             press => {
                 ui.field_box_off((x, top, w));
@@ -489,6 +523,57 @@ impl<A: Pressed> Ui<'_, A> {
 mod tests {
     use crate::ui::testing::*;
     use faraday_draw::canvas::InkKind;
+
+    /// What a field's owner keeps of a window of a long text: the field drawn and what the host saw.
+    fn drawn_window(edit: Option<crate::field::FieldEdit>) -> (usize, usize, usize, bool) {
+        use crate::offered::Offered;
+        let mut canvas = canvas(160);
+        let (mut first, mut edges, mut texts, mut host_kept) = (0, 0, 0, false);
+        frame(&mut canvas, &at_rest(None), |ui| {
+            ui.clear(page());
+            let m = crate::field::FieldModel {
+                label: None,
+                text: crate::Shown::plain("abcde"),
+                focused: true,
+                error: None,
+                offered: Offered::Yes(P(1)),
+                edit,
+            };
+            crate::field::draw(&m, ui, (16.0, 16.0, 280.0));
+            first = ui.fields[0].first;
+            edges = ui.fields[0].edges.len();
+            host_kept = ui.edit == crate::field::Edit::default();
+        });
+        for i in canvas.ink() {
+            if matches!(i.kind, InkKind::Text { .. }) {
+                texts += 1;
+            }
+        }
+        (first, edges, texts, host_kept)
+    }
+
+    /// Invariant: A field handed a window of a long text, with the caret and selection in it and where it starts, counts a press or a drag in it from the start of the whole text, draws the selection it was given, and leaves the host's own caret as it was.
+    /// Regression: A press in the window of a long field placed the caret from the window's start, not the text's, or the drawn caret ignored the owner's and sat at the end.
+    /// Owner: kit
+    #[test]
+    fn a_field_given_a_window_counts_from_the_start_of_the_whole_text() {
+        let (first, edges, plain, kept) = drawn_window(None);
+        assert_eq!((first, edges, kept), (0, 6, true));
+        let own = |caret, anchor| {
+            Some(crate::field::FieldEdit {
+                first: 1000,
+                caret,
+                anchor,
+            })
+        };
+        let (first, edges, _, kept) = drawn_window(own(Some(2), None));
+        assert_eq!((first, edges, kept), (1000, 6, true));
+        let (_, _, selected, _) = drawn_window(own(Some(3), Some(1)));
+        assert!(
+            selected > plain,
+            "the selection is not drawn in its own ink"
+        );
+    }
 
     /// Invariant: A field in error says what is wrong in a line under the field, in the error colour, and takes that line's room; a field at rest shows no such line, and its label stands above it.
     /// Regression: The error line is drawn over the field, past its room, or in the text colour.

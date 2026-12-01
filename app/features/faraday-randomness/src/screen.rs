@@ -92,6 +92,7 @@ pub fn blocks<'s, A: Pressed>(
     let per = fill(EN.vault_dice_per_word, &[&list.dice_per_word().to_string()]);
     out.push(para(Shown::made(Text::of(&per))));
     out.push(Block::Field(FieldModel {
+        edit: None,
         label: Some(Shown::plain(EN.keygen_dice_faces_caption)),
         text: Shown::secret(rolls),
         focused: focus == Some(Part::Dice),

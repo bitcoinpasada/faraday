@@ -98,6 +98,7 @@ pub(crate) fn page<'s>(
             }
         };
         blocks.push(Block::Field(FieldModel {
+            edit: None,
             label: Some(Shown::plain(label(s, form.kind, f.number))),
             text,
             focused,

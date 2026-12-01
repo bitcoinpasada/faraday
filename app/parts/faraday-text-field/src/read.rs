@@ -33,9 +33,31 @@ impl<'s> Read<'s> {
         visible(self.state.text.as_str())
     }
 
+    /// The characters in view, worked out when the text or the caret last changed: the whole text
+    /// when it is short, else [`crate::WINDOW`] characters each side of the caret.
+    pub fn window(&self) -> &'s str {
+        let w = &self.state.window;
+        &self.state.text.as_str()[w.from..w.to]
+    }
+
+    /// [`Read::window`] with its hidden characters drawn as marks.
+    pub fn shown_window(&self) -> Cow<'s, str> {
+        visible(self.window())
+    }
+
+    /// The characters of the text before the window.
+    pub fn first(&self) -> usize {
+        self.state.window.first
+    }
+
+    /// The caret and the selection as they stand in the window's characters.
+    pub fn window_edit(&self) -> Edit {
+        self.state.edit.within(&self.state.window)
+    }
+
     /// The text's length in characters, for the dots of a field drawn as dots.
     pub fn chars(&self) -> usize {
-        self.state.chars()
+        self.state.window.total
     }
 
     /// The caret and the selection.

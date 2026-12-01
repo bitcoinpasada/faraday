@@ -21,6 +21,7 @@ mod state;
 mod tests;
 mod update;
 pub mod visible;
+mod window;
 
 pub use edit::Edit;
 pub use lines::Line;
@@ -28,3 +29,4 @@ pub use read::Read;
 pub use rules::{Chars, Refused, Rules, typed};
 pub use state::{Last, State};
 pub use update::{Msg, Press, update};
+pub use window::WINDOW;

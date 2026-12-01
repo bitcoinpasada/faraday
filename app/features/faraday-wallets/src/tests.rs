@@ -1380,3 +1380,146 @@ fn a_tick_for_a_key_the_wallet_does_not_have_is_refused() {
     assert_eq!(ticks_of(&state, id), [false; 3]);
     assert_eq!(state.rows(id).len(), 3);
 }
+
+struct Shelf(faraday_keys::vault::OpenVaults);
+
+impl faraday_kernel::vaults::Read for Shelf {
+    fn open(&self) -> &faraday_keys::vault::OpenVaults {
+        &self.0
+    }
+    fn current(&self) -> Option<faraday_keys::vault::VaultId> {
+        None
+    }
+    fn edits(&self) -> faraday_kernel::Edits {
+        faraday_kernel::Edits::NONE
+    }
+}
+
+/// An open vault holding a record of `p` with these places ticked, and one of another wallet
+/// with its first key ticked.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test makes and opens a vault file, which in the app only the vault owners do"
+)]
+fn shelf(p: &WalletPolicy, ticked: &[usize]) -> Shelf {
+    use faraday_keys::job::StretchJob;
+    use faraday_keys::vault::SEAL_RANDOM_LEN;
+    use faraday_text::secret::SecretText;
+    use faraday_vault::Record;
+    use faraday_vault::records::{self, field, kind};
+    let mut store = faraday_keys::vault::OpenVaults::default();
+    let file = StretchJob::make(
+        [1; 16],
+        Text::of("t"),
+        faraday_vault::Cost {
+            memory_kib: 64 * 1024,
+            passes: 3,
+            lanes: faraday_vault::file::LANES,
+        },
+        SecretText::of("abc"),
+        faraday_crypto::Zeroizing::new([9; SEAL_RANDOM_LEN]),
+        None,
+    )
+    .run(test_compute())
+    .into_made()
+    .unwrap_or_default();
+    let stretched = StretchJob::open(file, SecretText::of("abc")).run(test_compute());
+    let Ok((id, _)) = store.adopt(stretched) else {
+        panic!("the vault file opens")
+    };
+    for (policy, places) in [(p.clone(), ticked), (other_policy(), &[0][..])] {
+        let mut record = Record::new(kind::WALLET)
+            .with(field::WALLET, policy.to_descriptor_checksummed().as_bytes())
+            .with(field::WALLET_NAME, b"Savings");
+        records::set_keys_checked(&mut record, places);
+        assert!(store.insert(id, record).is_some());
+    }
+    Shelf(store)
+}
+
+/// `held` with its one wallet from a vault.
+fn from_vault(mut held: Held) -> Held {
+    held.wallets[0].source = session::WalletSource::Vault(Text::of("a.kdbx"));
+    held
+}
+
+fn came(state: &mut State, held: &Held, shelf: Shelf, id: WalletId) {
+    let view = TestView::demo().with_vaults(Box::new(shelf));
+    let mut cx = view.ctx();
+    cx.view.session = held;
+    let _ = Wallets::notice(
+        state,
+        &Notice::Shared(&Changed::Session(session::Changed::WalletCame(id))),
+        &cx,
+    );
+}
+
+/// Invariant: A wallet that comes from a vault takes the ticks the vault's record of it keeps, each on the key itself whatever order the record lists its keys in, and takes them again when the vault is opened again after a lock; a wallet that did not come from a vault takes none.
+/// Regression: The ticks were lost at every lock, so each key the person had checked asked again after an unlock, or a record in another key order ticked the wrong key.
+/// Owner: app
+#[test]
+fn a_vaults_ticks_come_back_when_the_wallet_does() {
+    let (held, _, id, _) = pass_check();
+    let held = from_vault(held);
+    // The record lists its keys as the savings wallet's third, first, second: it ticked its
+    // first place, which is the wallet's third key.
+    let mut state = State::new();
+    came(&mut state, &held, shelf(&savings_reordered(), &[0]), id);
+    assert_eq!(ticks_of(&state, id), [false, false, true]);
+    // A lock loses them, and the wallet coming again from the opened vault brings them back.
+    state.at_lock();
+    assert!(!state.holds_wallet(id));
+    came(&mut state, &held, shelf(&savings_reordered(), &[0]), id);
+    assert_eq!(ticks_of(&state, id), [false, false, true]);
+}
+
+/// Invariant: A wallet that did not come from a vault takes no tick from an open vault that happens to keep it, and one that is already held keeps the ticks of this session.
+/// Regression: Any wallet the session gained while a vault was open was ticked from the vault, marking keys the person had not checked in this session.
+/// Owner: app
+#[test]
+fn only_a_wallet_from_a_vault_reads_the_vaults_ticks() {
+    let (held, _, id, _) = pass_check();
+    let mut state = State::new();
+    came(&mut state, &held, shelf(&savings_policy(), &[0, 1]), id);
+    assert_eq!(ticks_of(&state, id), [false; 3]);
+    let held = from_vault(held);
+    came(&mut state, &held, shelf(&savings_policy(), &[0, 1]), id);
+    // Held already: the same wallet coming again changes nothing.
+    assert_eq!(ticks_of(&state, id), [false; 3]);
+}
+
+/// Invariant: A register sheet's ticks, once merged, are handed to the vaults to keep, with the wallet as the session holds it; a sheet that is refused hands nothing.
+/// Regression: The merged ticks stayed in the session, so the next lock lost them.
+/// Owner: app
+#[test]
+fn a_merged_sheet_is_handed_to_the_vaults() {
+    use faraday_kernel::AnyChange;
+    use faraday_kernel::vaults::Change;
+    let (held, mut state, id, _) = pass_check();
+    let view = TestView::demo();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    let msg = Msg::Ticked {
+        wallet: id,
+        from: Box::new(savings_reordered()),
+        ticks: vec![true, false, false],
+    };
+    let fx = seen(Wallets::update(&mut state, msg, &cx));
+    assert_eq!(fx.changes.len(), 1);
+    let (change, _) = faraday_app_test::changed(fx.changes.into_iter().next().expect("a change"));
+    let AnyChange::Vaults(Change::KeepTicks(keep)) = change else {
+        panic!("the vaults keep the ticks")
+    };
+    assert_eq!(keep.policy.same_text(), savings_policy().same_text());
+    assert_eq!(keep.ticks, [true, false, false]);
+    assert_eq!(keep.from.keys(), savings_reordered().keys());
+    // The wallet the feature does not hold is refused before the update and hands nothing.
+    let refused = ticked(
+        &held,
+        &mut state,
+        WalletId::minted(9),
+        savings_policy(),
+        &[true; 3],
+    );
+    assert!(matches!(refused, Some(Refusal::Gone)));
+}

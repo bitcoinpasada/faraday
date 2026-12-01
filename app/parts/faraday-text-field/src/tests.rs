@@ -260,3 +260,59 @@ fn the_caret_blinks_from_the_last_key() {
     send(&mut s, Msg::CaretDrawn(Some(true)));
     assert!(s.caret_changed(10_600, false) && !s.caret_changed(10_100, false));
 }
+
+/// Invariant: A text of a megabyte is in view as at most twice the window of characters round the caret, worked out when the text or the caret changes: the field's read of it at the end, after Home and after a move into the middle hands the same few characters whatever the text's length, with the caret and the selection counted in them, and a short text is in view whole.
+/// Regression: Drawing a long field measured the whole text, up to a megabyte, on every frame, or the window stayed where the caret was before a key moved it.
+/// Owner: app
+#[test]
+fn a_megabyte_text_is_in_view_as_a_window_round_the_caret() {
+    use crate::WINDOW;
+    let mut s = State::new(Rules::any().capped(1 << 20));
+    type_in(&mut s, "abc");
+    assert_eq!((s.read(0).window(), s.read(0).first()), ("abc", 0));
+    let long = format!(
+        "{}{}{}",
+        "a".repeat(1 << 18),
+        "b".repeat(1 << 18),
+        "c".repeat((1 << 20) - (1 << 19))
+    );
+    assert_eq!(long.len(), 1 << 20);
+    send(
+        &mut s,
+        Msg::Fill(faraday_text::secret::SecretText::of(&long)),
+    );
+    let at_end = s.read(0);
+    assert!(at_end.window().chars().count() <= 2 * WINDOW);
+    assert!(at_end.window().ends_with("ccc") && !at_end.window().contains('a'));
+    assert_eq!(at_end.first(), (1 << 20) - WINDOW);
+    assert_eq!(at_end.window_edit(), Edit::default());
+    let _ = key(&mut s, Key::Home);
+    let at_home = s.read(0);
+    assert!(at_home.window().starts_with("aaa") && !at_home.window().contains('c'));
+    assert_eq!((at_home.first(), at_home.window_edit().caret), (0, Some(0)));
+    // Into the middle: the caret is a window's length in, the window round it.
+    for _ in 0..WINDOW + 3 {
+        let _ = key(&mut s, Key::Right);
+    }
+    let middle = s.read(0);
+    assert!(middle.window().chars().count() <= 2 * WINDOW);
+    assert_eq!(middle.first(), 3);
+    assert_eq!(middle.window_edit().caret, Some(WINDOW));
+    // A selection from the start reaches past the window and is held to its edge.
+    s.shift = true;
+    let _ = key(&mut s, Key::Home);
+    let selected = s.read(0);
+    assert_eq!(selected.window_edit().anchor, Some(WINDOW));
+}
+
+/// Invariant: A lock leaves nothing in view of what was typed: the field's window is empty and its text and caret are gone.
+/// Regression: The window kept for drawing outlived a lock in the field's state.
+/// Owner: app
+#[test]
+fn a_lock_leaves_no_window_of_what_was_typed() {
+    let mut s = State::new(Rules::any());
+    type_in(&mut s, "hunter2");
+    assert_eq!(s.read(0).window(), "hunter2");
+    s.at_lock();
+    assert_eq!((s.read(0).window(), s.read(0).first()), ("", 0));
+}

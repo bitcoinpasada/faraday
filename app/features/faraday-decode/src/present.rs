@@ -289,7 +289,7 @@ impl Present for Decode {
             return Model::Apart(Box::new(result(show, view, on)));
         }
         let s = show.strings();
-        Model::Landing(Landing {
+        Model::Landing(Box::new(Landing {
             words: LandingWords {
                 heading: s.decode_decode_a_transaction,
                 choose: s.decode_choose_transaction,
@@ -307,12 +307,15 @@ impl Present for Decode {
                 .filter(|f| f.kind == FileKind::Transaction)
                 .map(|f| (f.id, f.name.duplicate()))
                 .collect(),
-            typed: state.typed().map(|t| Typing { text: t.window() }),
+            typed: state.typed().map(|t| {
+                let (text, edit) = t.drawn();
+                Typing { text, edit }
+            }),
             why: state
                 .typed()
                 .and_then(|t| t.refused())
                 .map(|w| (w, why_words(show, w))),
             held: core::marker::PhantomData,
-        })
+        }))
     }
 }

@@ -8,7 +8,7 @@ use crate::Why;
 /// What `present` works out for the screen (04 §2): the page before a transaction is chosen, or
 /// the transaction taken apart. Drawing reads it and works nothing out.
 pub enum Model<'s> {
-    Landing(Landing<'s>),
+    Landing(Box<Landing<'s>>),
     Apart(Box<Apart<'s>>),
 }
 
@@ -40,8 +40,11 @@ pub struct Landing<'s> {
 /// Type it's field, open.
 pub struct Typing<'s> {
     /// What is typed, as far as is drawn: the characters round the caret, the whole text when it
-    /// is short, worked out when the field changed. A mistyped secret, so shown as one.
+    /// is short, worked out by the field's part when it changed. A mistyped secret, so shown as
+    /// one.
     pub text: &'s str,
+    /// The caret and the selection in `text`, and where it starts in the whole.
+    pub edit: faraday_organisms::FieldEdit,
 }
 
 /// One row of the inputs or outputs.

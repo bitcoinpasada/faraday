@@ -1,20 +1,506 @@
-use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_present::Present;
+use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
+use faraday_organisms::content::{Block, Content};
+use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, RowModel, Shown, Style};
+use faraday_port::Text;
+use faraday_present::{ChoiceLine, FlowPress, Present, ShowFlow};
+use faraday_strings::Strings;
 
-use crate::{Messages, Model, Refusal, State};
+use crate::{
+    CheckFlow, CheckPress, CheckRefusal, CheckStep, Format, Messages, Model, Outcome, Page,
+    Refusal, SignAnswer, SignFlow, SignPress, SignRefusal, SignStep, State, Verdict, Why,
+};
+
+type SignOf = FlowPress<SignStep, SignPress>;
+type CheckOf = FlowPress<CheckStep, CheckPress>;
+
+/// A line `present` wrote, as the kit shows it.
+fn said(line: Line) -> Shown<'static> {
+    match line {
+        Line::Fixed(s) => Shown::plain(s),
+        Line::Filled(t) => Shown::made(t),
+    }
+}
+
+fn format_name(f: Format, s: &Strings) -> &'static str {
+    match f {
+        Format::Bip322 => s.messages_bip_322,
+        Format::Bip137 => s.messages_bip_137,
+    }
+}
+
+fn caution<'s, A>(text: Shown<'s>) -> CautionModel<'s> {
+    let _ = core::marker::PhantomData::<A>;
+    CautionModel {
+        text,
+        size: CautionSize::Body,
+    }
+}
 
 impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Line {
-        todo!()
+        match *self {}
     }
 }
 
 impl Refused for Refusal {}
 
+impl Worded for SignRefusal {
+    fn words(&self, show: &Show<'_>) -> Line {
+        let s = show.strings();
+        let named = |line: &str, fp: &[u8; 4]| {
+            let hex: String = fp.iter().map(|b| format!("{b:02x}")).collect();
+            Line::Filled(Text::fill(line, &[&Text::of(&hex)]))
+        };
+        Line::Fixed(match self {
+            SignRefusal::Held(_) => s.message_waits_backup,
+            SignRefusal::KeyNotLoaded => s.wallet_the_wallet_s_key,
+            SignRefusal::NotYourKey(fp) => return named(s.wallet_not_your_key, fp),
+            SignRefusal::CannotDerive(fp) => return named(s.message_key_cannot_derive, fp),
+            SignRefusal::NotThisAddress(fp) => return named(s.message_key_not_this_address, fp),
+            SignRefusal::Signing(why) => why_text(*why, s),
+            SignRefusal::NoSuchWallet => s.wallet_no_such_wallet,
+            SignRefusal::NotSingleKey => s.message_single_key_only,
+            SignRefusal::MessagesAre => s.wallet_messages_are,
+            SignRefusal::Waiting => s.messages_signing_waits,
+            SignRefusal::KeyNotHeld => s.message_key_not_held,
+            SignRefusal::WaitsBackup => s.message_waits_backup,
+            SignRefusal::NoKey => s.wallet_the_wallet_has,
+            SignRefusal::NoOrigin => s.wallet_the_wallet_s_xpub,
+            SignRefusal::NoPath => s.wallet_the_wallet_s,
+            SignRefusal::NoneChosen => s.message_none_chosen,
+            SignRefusal::NotWritten => s.message_not_written,
+            SignRefusal::FormatNotAllowed => s.message_error_unsupported_format,
+        })
+    }
+}
+
+impl Refused for SignRefusal {}
+
+impl Worded for CheckRefusal {
+    fn words(&self, show: &Show<'_>) -> Line {
+        match self {
+            CheckRefusal::NoWallet => Line::Fixed(show.strings().check_not_an_address),
+        }
+    }
+}
+
+impl Refused for CheckRefusal {}
+
 impl Present for Messages {
     type Model<'s> = Model<'s>;
 
-    fn present<'s>(_state: &'s State, _view: &View<'s>, _show: &Show<'s>) -> Model<'s> {
-        todo!()
+    /// The page on show: Sign a message, or Check a signed message.
+    fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
+        match state.page {
+            Page::Message => Model::Sign(Box::new(<SignFlow as Present>::present(
+                &state.sign,
+                view,
+                show,
+            ))),
+            Page::CheckMessage => Model::Check(Box::new(<CheckFlow as Present>::present(
+                &state.check,
+                view,
+                show,
+            ))),
+        }
+    }
+}
+
+fn sign_button<'s>(
+    flow: &SignFlow,
+    view: &View<'_>,
+    label: &'static str,
+    style: Style,
+    press: SignPress,
+    chosen: bool,
+) -> ButtonModel<'s, SignOf> {
+    let own = crate::SignOwn::from(press.clone());
+    let offered = match <SignFlow as StepFlow>::refuses(flow, &own, view) {
+        None => Offered::Yes(FlowPress::Own(press)),
+        Some(why) => Offered::Refused(FlowPress::Own(press), faraday_present::refused(&why)),
+    };
+    ButtonModel {
+        label: Shown::plain(label),
+        style,
+        offered,
+        chosen,
+        icon: None,
+    }
+}
+
+/// Continue: the flow's Forward, refused as the flow refuses it.
+fn forward<'s>(label: &'static str, why: Option<SignRefusal>) -> ButtonModel<'s, SignOf> {
+    ButtonModel {
+        label: Shown::plain(label),
+        style: Style::Filled,
+        offered: match why {
+            None => Offered::Yes(FlowPress::Forward),
+            Some(why) => Offered::Refused(FlowPress::Forward, faraday_present::refused(&why)),
+        },
+        chosen: false,
+        icon: None,
+    }
+}
+
+impl SignFlow {
+    /// The Address card: a row for each wallet, dimmed with its reason where it cannot sign, and
+    /// the receive index.
+    fn address_card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Vec<Block<'s, SignOf>> {
+        let s = show.strings();
+        let session = view.session;
+        let rows = session
+            .wallets()
+            .iter()
+            .filter(|w| crate::sign::lists(self.of_key(), w))
+            .map(|w| {
+                let press = FlowPress::Own(SignPress::Wallet(w.id));
+                let (offered, supporting) = match crate::sign::pick(view, w.id) {
+                    None => (Offered::Yes(press), Shown::plain("")),
+                    Some(why) => (
+                        Offered::Refused(press, faraday_present::refused(&why)),
+                        said(why.words(show)),
+                    ),
+                };
+                RowModel {
+                    headline: Shown::plain(&w.name),
+                    supporting,
+                    trailing: None,
+                    offered,
+                    chosen: self.chosen().is_some_and(|(id, _)| id == w.id),
+                    whole: false,
+                    chevron: false,
+                }
+            })
+            .collect();
+        let mut blocks = vec![
+            Block::Heading(Shown::plain(s.message_which_wallet)),
+            Block::Rows(rows),
+        ];
+        if let Some((id, index)) = self.chosen()
+            && let Some(w) = session.wallet(id)
+        {
+            blocks.push(Block::Fact {
+                label: Shown::made(Text::fill(
+                    s.message_receive_address,
+                    &[&Text::num(u64::from(index))],
+                )),
+                value: if self.address().is_empty() {
+                    Shown::plain(&w.name)
+                } else {
+                    Shown::plain(self.address())
+                },
+                mono: !self.address().is_empty(),
+            });
+            let mut less = sign_button(
+                self,
+                view,
+                s.messages_previous_address,
+                Style::Tonal,
+                SignPress::Index(-1),
+                false,
+            );
+            if index == 0 {
+                less.offered = Offered::No;
+            }
+            blocks.push(Block::Buttons(vec![
+                less,
+                sign_button(
+                    self,
+                    view,
+                    s.messages_next_address,
+                    Style::Tonal,
+                    SignPress::Index(1),
+                    false,
+                ),
+            ]));
+        }
+        let none = self.chosen().is_none().then_some(SignRefusal::NoneChosen);
+        blocks.push(Block::Buttons(vec![forward(s.message_continue, none)]));
+        blocks
+    }
+
+    /// The Message card: what is written, its length, Scan and Continue.
+    fn text_card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Vec<Block<'s, SignOf>> {
+        let s = show.strings();
+        let field = self.message();
+        let mut blocks = vec![Block::Field(faraday_organisms::FieldModel {
+            label: Some(Shown::plain(s.app_message)),
+            text: Shown::made(Text::of(&field.read(0).shown())),
+            focused: true,
+            error: None,
+            offered: Offered::No,
+            edit: None,
+        })];
+        if !field.is_empty() {
+            blocks.push(Block::Heading(Shown::made(Text::fill(
+                s.message_characters,
+                &[&Text::num(field.chars() as u64)],
+            ))));
+        }
+        blocks.push(Block::Buttons(vec![
+            sign_button(
+                self,
+                view,
+                s.message_scan,
+                Style::Tonal,
+                SignPress::Scan,
+                false,
+            ),
+            forward(
+                s.message_continue,
+                field.is_empty().then_some(SignRefusal::NotWritten),
+            ),
+        ]));
+        blocks
+    }
+
+    /// The Format card: BIP-322 and BIP-137, dimmed where the wallet's script cannot sign in it.
+    fn format_card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Vec<Block<'s, SignOf>> {
+        let s = show.strings();
+        let choice = |f: Format| {
+            sign_button(
+                self,
+                view,
+                format_name(f, s),
+                Style::Tonal,
+                SignPress::Format(f),
+                self.format() == f,
+            )
+        };
+        vec![Block::Buttons(vec![
+            choice(Format::Bip322),
+            choice(Format::Bip137),
+        ])]
+    }
+
+    /// The Signature card: Sign the message, what refused it, and Another message.
+    fn signature_card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Vec<Block<'s, SignOf>> {
+        let s = show.strings();
+        let mut blocks = Vec::new();
+        if let Some(why) = self.problem() {
+            blocks.push(Block::Lost(caution::<SignOf>(said(why.words(show)))));
+        }
+        if !self.shown().is_empty() {
+            blocks.push(Block::Fact {
+                label: Shown::plain(s.app_message),
+                value: Shown::secret(self.shown()),
+                mono: false,
+            });
+        }
+        if let Some(made) = self.signature() {
+            blocks.push(Block::Fact {
+                label: Shown::plain(s.message_signature),
+                value: Shown::plain(&made.signature),
+                mono: true,
+            });
+        }
+        blocks.push(Block::Buttons(vec![
+            sign_button(
+                self,
+                view,
+                s.message_sign_the_message,
+                Style::Filled,
+                SignPress::Sign,
+                false,
+            ),
+            sign_button(
+                self,
+                view,
+                s.catalog_another_message,
+                Style::Tonal,
+                SignPress::Another,
+                false,
+            ),
+        ]));
+        blocks
+    }
+}
+
+impl ShowFlow for SignFlow {
+    type Press = SignPress;
+
+    fn title(&self, step: SignStep, show: &Show<'_>) -> Line {
+        let s = show.strings();
+        Line::Fixed(match step {
+            SignStep::Address => s.app_address,
+            SignStep::Text => s.app_message,
+            SignStep::Format => s.app_format,
+            SignStep::Signature => s.app_signature,
+        })
+    }
+
+    fn choice(&self, a: &SignAnswer, show: &Show<'_>) -> ChoiceLine {
+        let s = show.strings();
+        ChoiceLine(match a {
+            SignAnswer::Wallet(name) => Line::Filled(name.duplicate()),
+            SignAnswer::Written(first) => {
+                Line::Filled(Text::formatted(format_args!("\"{}\"", first.as_str())))
+            }
+            SignAnswer::Format(f) => Line::Fixed(format_name(*f, s)),
+        })
+    }
+
+    fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, SignOf> {
+        Content(match self.at() {
+            SignStep::Address => self.address_card(view, show),
+            SignStep::Text => self.text_card(view, show),
+            SignStep::Format => self.format_card(view, show),
+            SignStep::Signature => self.signature_card(view, show),
+        })
+    }
+}
+
+fn check_button<'s>(
+    flow: &CheckFlow,
+    view: &View<'_>,
+    label: &'static str,
+    style: Style,
+    press: CheckPress,
+) -> ButtonModel<'s, CheckOf> {
+    let own = crate::CheckOwn::from(press.clone());
+    let offered = match <CheckFlow as StepFlow>::refuses(flow, &own, view) {
+        None => Offered::Yes(FlowPress::Own(press)),
+        Some(why) => Offered::Refused(FlowPress::Own(press), faraday_present::refused(&why)),
+    };
+    ButtonModel {
+        label: Shown::plain(label),
+        style,
+        offered,
+        chosen: false,
+        icon: None,
+    }
+}
+
+fn why_text(why: Why, s: &Strings) -> &'static str {
+    match why {
+        Why::UnsupportedFormat => s.message_error_unsupported_format,
+        Why::UnsupportedVariant => s.message_error_unsupported_variant,
+        Why::UnsupportedAddress => s.message_error_unsupported_address,
+        Why::Malformed => s.message_error_malformed,
+        Why::Invalid => s.message_error_invalid,
+    }
+}
+
+impl CheckFlow {
+    /// The Result card: what the check made of the message, and where the address was found.
+    fn result_card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Vec<Block<'s, CheckOf>> {
+        let s = show.strings();
+        let mut blocks = Vec::new();
+        match self.shown() {
+            None => blocks.push(Block::Heading(Shown::plain(s.check_no_signed_message))),
+            Some((_, Outcome::NotSigned)) => {
+                blocks.push(Block::Lost(caution::<CheckOf>(Shown::made(Text::fill(
+                    s.check_not_a_signed,
+                    &[view.session.keys().network().name()],
+                )))));
+            }
+            Some((name, Outcome::Checked(report))) => {
+                blocks.push(Block::Fact {
+                    label: Shown::plain(s.check_file),
+                    value: Shown::plain(name),
+                    mono: false,
+                });
+                blocks.push(Block::Fact {
+                    label: Shown::plain(s.check_address),
+                    value: Shown::plain(&report.address),
+                    mono: true,
+                });
+                blocks.push(Block::Fact {
+                    label: Shown::plain(s.check_message),
+                    value: Shown::plain(&report.shown),
+                    mono: false,
+                });
+                match report.verdict {
+                    Verdict::Valid(f) => {
+                        blocks.push(Block::Good(caution::<CheckOf>(Shown::made(Text::fill(
+                            s.check_signature_valid,
+                            &[format_name(f, s)],
+                        )))));
+                        blocks.push(Block::Caution(caution::<CheckOf>(Shown::plain(
+                            s.check_a_valid_signature,
+                        ))));
+                    }
+                    Verdict::Refused(why) => blocks.push(Block::Lost(caution::<CheckOf>(
+                        Shown::plain(why_text(why, s)),
+                    ))),
+                }
+                let wallet = report
+                    .found
+                    .and_then(|f| view.session.wallet(f.wallet).map(|w| (f, w)));
+                if wallet.is_none() {
+                    blocks.push(Block::Fact {
+                        label: Shown::plain(s.check_wallet),
+                        value: Shown::plain(s.check_not_an_address),
+                        mono: false,
+                    });
+                }
+                if let Some((found, w)) = wallet {
+                    let chain = if found.change {
+                        s.check_change
+                    } else {
+                        s.check_receive
+                    };
+                    blocks.push(Block::Fact {
+                        label: Shown::plain(s.check_wallet),
+                        value: Shown::made(Text::formatted(format_args!(
+                            "{} · {} {}/{}",
+                            w.name.as_str(),
+                            chain,
+                            u8::from(found.change),
+                            found.index
+                        ))),
+                        mono: false,
+                    });
+                    blocks.push(Block::Buttons(vec![check_button(
+                        self,
+                        view,
+                        s.backups_open_wallet,
+                        Style::Tonal,
+                        CheckPress::OpenWallet,
+                    )]));
+                }
+            }
+        }
+        blocks.push(Block::Buttons(vec![check_button(
+            self,
+            view,
+            s.catalog_another_message,
+            Style::Tonal,
+            CheckPress::Another,
+        )]));
+        blocks
+    }
+}
+
+impl ShowFlow for CheckFlow {
+    type Press = CheckPress;
+
+    fn title(&self, step: CheckStep, show: &Show<'_>) -> Line {
+        let s = show.strings();
+        Line::Fixed(match step {
+            CheckStep::Pick => s.check_message,
+            CheckStep::Result => s.decode_card_result,
+        })
+    }
+
+    fn choice(&self, a: &Text, _show: &Show<'_>) -> ChoiceLine {
+        ChoiceLine(Line::Filled(a.duplicate()))
+    }
+
+    fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, CheckOf> {
+        let s = show.strings();
+        Content(match self.at() {
+            CheckStep::Pick => vec![
+                Block::Heading(Shown::plain(s.check_no_signed_message)),
+                Block::Buttons(vec![check_button(
+                    self,
+                    view,
+                    s.message_scan,
+                    Style::Tonal,
+                    CheckPress::Scan,
+                )]),
+            ],
+            CheckStep::Result => self.result_card(view, show),
+        })
     }
 }
