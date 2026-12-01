@@ -157,9 +157,9 @@ fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Eff
         Asker::Invoice => when(built::LIGHTNING, || {
             route::<Lightning>(
                 &mut state.lightning,
-                faraday_lightning::Msg::Invoice(FlowMsg::Own(faraday_lightning::InvoiceOwn::Brought(
-                    Text::of(&text),
-                ))),
+                faraday_lightning::Msg::Invoice(FlowMsg::Own(
+                    faraday_lightning::InvoiceOwn::Brought(Text::of(&text)),
+                )),
                 cx,
             )
             .lift(Msg::Lightning, lightning_out)
@@ -180,9 +180,9 @@ fn cleared(state: &mut State, gate: Gate, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     when(built::LIGHTNING, || {
         route::<Lightning>(
             &mut state.lightning,
-            faraday_lightning::Msg::Lightning(FlowMsg::Own(faraday_lightning::LightningOwn::Cleared(
-                gate,
-            ))),
+            faraday_lightning::Msg::Lightning(FlowMsg::Own(
+                faraday_lightning::LightningOwn::Cleared(gate),
+            )),
             cx,
         )
         .lift(Msg::Lightning, lightning_out)

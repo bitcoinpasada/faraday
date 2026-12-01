@@ -2,10 +2,12 @@
 
 use faraday_app_test::{TestView, hits_of, seen, with_show};
 use faraday_kernel::session::FileKind;
-use faraday_kernel::{AtLock, Carried, Ctx, Feature, FlowMsg, Tool};
+use faraday_kernel::{AtLock, Carried, Ctx, Feature, FlowMsg, Gate, ScanFor, Tool};
+use faraday_port::event::Key;
 use faraday_testkit::{kits, test_seeds};
+use faraday_text::secret::SecretText;
 
-use crate::{Body, Msg, Out, Page, Press, Refusal, State, Tools, body};
+use crate::{Ask, Asker, Body, Msg, Out, Page, Press, Refusal, State, Tools, body};
 
 fn started(cx: &Ctx<'_>) -> State {
     Tools::start(&mut Carried::empty(), cx).0
@@ -49,17 +51,149 @@ fn press(state: &mut State, cx: &Ctx<'_>, tool: Tool) -> (Option<Refusal>, Vec<O
     (None, seen(Tools::update(state, msg, cx)).outs)
 }
 
-/// Invariant: A message to a child of the Tools area that is not built is answered with nothing, so a press or a stray message never reaches a stub's `todo!()`.
-/// Regression: the composite routed every message to its child, and a message to the OTS check panicked in its stub update.
+/// What the calculators page shows in its field.
+fn calculator_field(state: &State, cx: &Ctx<'_>) -> (faraday_calculators::Tool, String) {
+    with_show(|show| match body(state, Page::Tools, &cx.view, show) {
+        Body::Tools(m) => (m.tool, m.field.text.to_owned()),
+        _ => unreachable!("the calculators page is the calculators' body"),
+    })
+}
+
+fn typed(c: char) -> faraday_text_field::Msg {
+    faraday_text_field::Msg::Key(Key::Char(c))
+}
+
+/// Invariant: A key typed on a calculator reaches its field through the Tools area and shows, and a lock empties the field.
+/// Regression: The Tools area leaves the calculators' line at `false`, so a key typed on a calculator is dropped and a typed secret key survives a lock.
 /// Owner: app
 #[test]
-fn a_message_to_a_child_that_is_not_built_does_nothing() {
+fn a_message_reaches_the_calculators_and_a_lock_wipes_it() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = started(&cx);
-    let fx = Tools::update(&mut state, Msg::OtsCheck(FlowMsg::Forward), &cx);
-    assert!(seen(fx).order.is_empty());
-    assert!(Tools::refuses(&state, &Msg::OtsCheck(FlowMsg::Forward), &cx.view).is_none());
+    let _ = Tools::update(
+        &mut state,
+        Msg::Calculators(faraday_calculators::Msg::Field(typed('a'))),
+        &cx,
+    );
+    assert_eq!(calculator_field(&state, &cx).1, "a");
+    assert!(state.holds().typed);
+    state.at_lock();
+    assert_eq!(calculator_field(&state, &cx).1, "");
+    assert!(!state.holds().typed);
+}
+
+/// Invariant: A tile of a calculator opens the Tools page on that calculator.
+/// Regression: A tile opened the page but the calculators stayed on Hashes, so Units opened as Hashes.
+/// Owner: app
+#[test]
+fn a_calculator_tile_opens_that_calculator() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&cx);
+    assert_eq!(
+        calculator_field(&state, &cx).0,
+        faraday_calculators::Tool::Hashes
+    );
+    let (refused, outs) = press(&mut state, &cx, Tool::Units);
+    assert!(refused.is_none());
+    assert!(opens(&outs, Page::Tools));
+    assert_eq!(
+        calculator_field(&state, &cx).0,
+        faraday_calculators::Tool::Units
+    );
+}
+
+/// Invariant: A text brought to Decode a Lightning invoice reaches it through the Tools area, and a lock empties the field.
+/// Regression: The Tools area leaves Lightning's line at `false`, so what is pasted in the invoice field is dropped, and a lock leaves it for the next person.
+/// Owner: app
+#[test]
+fn a_message_reaches_lightning_and_a_lock_wipes_it() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&cx);
+    let _ = Tools::update(
+        &mut state,
+        Msg::Lightning(faraday_lightning::Msg::Invoice(FlowMsg::Own(
+            faraday_lightning::InvoiceOwn::Field(typed('l')),
+        ))),
+        &cx,
+    );
+    assert!(state.holds().typed);
+    state.at_lock();
+    assert!(!state.holds().typed);
+}
+
+/// Invariant: A key typed in the OTS check's hash field reaches it through the Tools area, and a lock empties the field.
+/// Regression: The Tools area leaves the OTS check's line at `false`, so the typing is dropped, and a lock leaves a typed hash.
+/// Owner: app
+#[test]
+fn a_message_reaches_the_ots_check_and_a_lock_wipes_it() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&cx);
+    let ots = |own| Msg::OtsCheck(FlowMsg::Own(own));
+    let _ = Tools::update(
+        &mut state,
+        ots(faraday_ots_check::Own::Focus(
+            faraday_ots_check::Field::Hash,
+        )),
+        &cx,
+    );
+    let _ = Tools::update(
+        &mut state,
+        ots(faraday_ots_check::Own::Field(typed('a'))),
+        &cx,
+    );
+    assert!(state.holds().typed);
+    state.at_lock();
+    assert!(!state.holds().typed);
+}
+
+/// Invariant: A scan answers only the child that asked, once; a scan nobody asked for is dropped.
+/// Regression: A scanned secret reached whichever child was open, or a second scan reached the child again.
+/// Owner: app
+#[test]
+fn a_scan_answers_the_child_that_asked_once() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&cx);
+    let _ = Tools::update(&mut state, Msg::Scanned(SecretText::of("abc")), &cx);
+    assert_eq!(calculator_field(&state, &cx).1, "");
+    let ask = Msg::Asked(Ask::Scan(Asker::Calculators, ScanFor::Text));
+    let outs = seen(Tools::update(&mut state, ask, &cx)).outs;
+    assert!(matches!(outs.as_slice(), [Out::Scan(_)]));
+    let _ = Tools::update(&mut state, Msg::Scanned(SecretText::of("abc")), &cx);
+    assert!(state.asked.scanned().is_none());
+    let _ = Tools::update(
+        &mut state,
+        Msg::Asked(Ask::Scan(Asker::OtsCheck, ScanFor::Text)),
+        &cx,
+    );
+    let _ = Tools::update(&mut state, Msg::Left, &cx);
+    assert!(state.asked.scanned().is_none());
+}
+
+/// Invariant: The device check's answer reaches Lightning only for the gate it asked under, once, and not after the page is left.
+/// Regression: Any cleared gate was given to Lightning, or an answer after a Back still showed the node key.
+/// Owner: app
+#[test]
+fn a_cleared_gate_answers_only_the_ask_under_it() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&cx);
+    let gate = Gate::app(faraday_lightning::SHOW_GATE);
+    let _ = Tools::update(&mut state, Msg::Asked(Ask::Reveal(gate)), &cx);
+    assert!(
+        !state
+            .asked
+            .cleared(Gate::app(faraday_lightning::SHOW_GATE + 1))
+    );
+    let _ = Tools::update(&mut state, Msg::Left, &cx);
+    assert!(!state.asked.cleared(gate));
+    let _ = Tools::update(&mut state, Msg::Asked(Ask::Reveal(gate)), &cx);
+    assert!(state.asked.cleared(gate));
+    assert!(!state.asked.cleared(gate));
 }
 
 /// Invariant: Back up a wallet, drawn with no wallet loaded, is refused when pressed; with a wallet loaded it opens.

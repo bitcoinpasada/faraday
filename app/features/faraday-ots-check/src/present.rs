@@ -2,8 +2,8 @@ use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    BODY_M, ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, FlowText, Offered, RowModel, Shown,
-    Style,
+    BODY_M, ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, FlowText, Offered,
+    RowModel, Shown, Style,
 };
 use faraday_port::Text;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};

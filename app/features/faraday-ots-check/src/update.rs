@@ -8,8 +8,8 @@ use faraday_port::Text;
 use faraday_port::bytes::Bytes;
 
 use crate::read::{
-    HashName, JOB_BYTES, Why, header_bytes, hex_of, hex_text_digest, network_of,
-    parse_header, shown, unhex,
+    HashName, JOB_BYTES, Why, header_bytes, hex_of, hex_text_digest, network_of, parse_header,
+    shown, unhex,
 };
 use crate::state::{Field, FileGiven, HeaderGiven, Named, ProofGiven, Verdict, Which};
 use crate::{HASH, Msg, OtsCheck, Out, Own};
