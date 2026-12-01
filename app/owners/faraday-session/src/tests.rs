@@ -5739,16 +5739,7 @@ mod search {
     /// Owner: app
     #[test]
     fn a_slice_reports_the_counter_it_reached() {
-        use std::sync::atomic::{AtomicU32, Ordering};
-        static SEEN: (AtomicU32, AtomicU32) = (AtomicU32::new(0), AtomicU32::new(0));
-        let c = faraday_crypto::work::Compute::new(faraday_crypto::work::Hooks {
-            count: |_| {},
-            stop: || false,
-            progress: |done, of| {
-                SEEN.0.store(done, Ordering::SeqCst);
-                SEEN.1.store(of, Ordering::SeqCst);
-            },
-        });
+        faraday_app_test::forget_counts();
         let view = TestView::device();
         let cx = view.ctx();
         let mut state = started(&view);
@@ -5759,13 +5750,9 @@ mod search {
             2,
             search(key, SearchDial::Account, "bc1qqq", 0),
         );
-        let parts = fx.jobs.remove(0).into_parts();
-        let msg = (parts.run)(&c);
+        let (_, msg) = work(fx.jobs.remove(0));
         assert!(matches!(msg, Msg::Searched(_, Slice::Next(32))));
-        assert_eq!(
-            (SEEN.0.load(Ordering::SeqCst), SEEN.1.load(Ordering::SeqCst)),
-            (32, 1 << 31)
-        );
+        assert_eq!(faraday_app_test::progressed(), Some((32, 1 << 31)));
     }
 
     /// Invariant: Removing the searched key, or every key, answers the search out as stopped at once, starts no further slice and delivers no find for the gone key; removing another key leaves the search going.

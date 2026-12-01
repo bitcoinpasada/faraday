@@ -735,6 +735,7 @@ impl TestView {
 
 thread_local! {
     static COUNTED: RefCell<Vec<Work>> = const { RefCell::new(Vec::new()) };
+    static PROGRESS: std::cell::Cell<Option<(u32, u32)>> = const { std::cell::Cell::new(None) };
     static COMPUTE: &'static Compute = mint();
 }
 
@@ -767,7 +768,7 @@ fn mint() -> &'static Compute {
     Box::leak(Box::new(Compute::new(Hooks {
         count: note,
         stop: || false,
-        progress: |_, _| {},
+        progress: |done, of| PROGRESS.with(|p| p.set(Some((done, of)))),
     })))
 }
 
@@ -785,9 +786,17 @@ pub fn counted() -> Vec<Work> {
     COUNTED.with(|counted| counted.borrow().clone())
 }
 
-/// Clears the count of this thread's test token.
+/// The last progress (done, of) this thread's test token was told since the last
+/// `forget_counts`.
+#[must_use]
+pub fn progressed() -> Option<(u32, u32)> {
+    PROGRESS.with(std::cell::Cell::get)
+}
+
+/// Clears the count and the progress of this thread's test token.
 pub fn forget_counts() {
     COUNTED.with(|counted| counted.borrow_mut().clear());
+    PROGRESS.with(|p| p.set(None));
 }
 
 /// Runs `f` with a `Show` made as the runtime makes one: the English strings, an empty memo and
