@@ -244,6 +244,8 @@ pub enum Press {
     SweepUse,
     /// The hold that signs.
     SweepHold,
+    /// The sheet's Scan: its own scanner asks for a private key, or once the key is in, a PSBT.
+    SweepScan,
     /// What was signed, as a QR code.
     SweepShowQr,
     /// The sheet closes and the key is erased.

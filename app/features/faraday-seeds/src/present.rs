@@ -155,8 +155,7 @@ fn read<'s>(
     dialog(blocks, foot, Some(Press::Cancel))
 }
 
-/// The Sweep sheet: with no key read, the field; with one, the key's addresses (no Scan is drawn
-/// while the wallets area drops the camera a sheet asks for); with a PSBT, its review and the hold; once signed, what was signed and Show as QR.
+/// The Sweep sheet: with no key read, the field; with one, the key's addresses; Scan until a PSBT is read; with a PSBT, its review and the hold; once signed, what was signed and Show as QR.
 fn sweep<'s>(
     s: &'s SweepSheet,
     state: &State,
@@ -166,6 +165,9 @@ fn sweep<'s>(
     let on = |label, style, press| button(state, view, label, style, press);
     let mut blocks = vec![Block::Headline(Shown::plain(EN.catalog_sweep_key))];
     let mut foot = vec![on(EN.sweep_done, Style::Text, Press::SweepDone)];
+    if s.review().is_none() {
+        foot.push(on(EN.sweep_scan, Style::Tonal, Press::SweepScan));
+    }
     match s.name() {
         None => {
             blocks.push(Block::Field(faraday_organisms::FieldModel {

@@ -5,7 +5,7 @@ use faraday_kernel::session::{
     WalletSource, WithPassphrase,
 };
 use faraday_kernel::{
-    Carried, Ctx, Effects, FactsChanged, Feature, Job, JobKind, Notice, Public, View,
+    Carried, Ctx, Effects, FactsChanged, Feature, Job, JobKind, Notice, Public, ScanFor, View,
 };
 use faraday_keys::Keys;
 use faraday_pass_field as pass;
@@ -58,7 +58,12 @@ impl Feature for Seeds {
             }
             Msg::SweepKey(text) => sweep_from_card(state, &text, cx),
             Msg::Code(on, bytes) => code(state, on, bytes.expose().as_slice(), cx),
-            Msg::Back => Effects::none().out(Out::Camera(false)),
+            Msg::Back => {
+                if let Some(s) = state.sweep_mut().sheet.as_mut() {
+                    s.scanning = false;
+                }
+                Effects::none().out(Out::Camera(false))
+            }
             Msg::Paused => paused(state, cx),
             Msg::Worked { ticket, step, fp } => worked(state, ticket, step, fp, cx),
             Msg::Added {
@@ -366,6 +371,14 @@ fn press(state: &mut State, p: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             }
             Effects::none()
         }
+        Press::SweepScan => match state.sweep_mut().sheet.as_mut() {
+            Some(s) => {
+                s.scanning = true;
+                s.problem = None;
+                Effects::none().out(Out::Scan(ScanFor::Sweep))
+            }
+            None => Effects::none(),
+        },
         Press::SweepUse => sweep_use(state, cx),
         Press::SweepHold => sweep_sign(state, cx),
         Press::SweepShowQr => sweep_qr(state, cx),
@@ -1147,13 +1160,21 @@ fn code(state: &mut State, on: Scanned, bytes: &[u8], cx: &Ctx<'_>) -> Effects<M
     let all = Text::from_utf8_lossy(bytes);
     let text = all.trim();
     let wif = faraday_keys::identity::is_wif(text);
+    // An answer for the sweep's scanner reaches the sheet only while its Scan waits: one that
+    // comes after the sheet closed, after Back or twice is dropped.
+    if on == Scanned::Sweep && !state.sweep().sheet().is_some_and(SweepSheet::scanning) {
+        return Effects::none();
+    }
     match on {
         Scanned::Sweep if wif => {
             let Some(sheet) = state.sweep_mut().sheet.as_mut() else {
                 return Effects::none();
             };
             match read_key(sheet, text, cx) {
-                Ok(()) => Effects::none().out(Out::Camera(false)),
+                Ok(()) => {
+                    sheet.scanning = false;
+                    Effects::none().out(Out::Camera(false))
+                }
                 Err(why) => Effects::none().note(why),
             }
         }
@@ -1180,6 +1201,7 @@ fn sweep_psbt(state: &mut State, bytes: &[u8], cx: &Ctx<'_>) -> Effects<Msg, Out
         return Effects::none();
     };
     let review = sweep::review(cx.compute, &cx.view, &sheet.keys, read);
+    sheet.scanning = false;
     sheet.review = Some(review);
     sheet.signed = None;
     sheet.problem = None;
