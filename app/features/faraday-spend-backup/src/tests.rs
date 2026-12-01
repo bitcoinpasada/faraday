@@ -1,1 +1,634 @@
+//! Spend from a backup's rules: what the intake takes and refuses, which wallet a seed or a file
+//! opens, how the guess walks the kinds, what a press changes and what a lock leaves.
 
+use faraday_app_test::test_compute;
+use faraday_bip::keys::{Fingerprint, Network};
+use faraday_bip::policy::WalletPolicy;
+use faraday_kernel::session::{FileKind, WalletSource, WalletView};
+use faraday_kernel::{AtLock, FileId, KeyId, WalletId};
+use faraday_keys::Keys;
+use faraday_testkit::{savings, test_seeds};
+
+use crate::guess::{Guess, GuessWay, Kind, Stepped};
+use crate::intake::{
+    Arrived, AutoOpen, FileTaken, PartForm, PartRead, PsbtArrival, SeedRead, UnderWay, WalletFile,
+    arrived, auto_open, file_taken, may_rebuild, part_form, part_read, psbt_arrival,
+    seed_fingerprint, seed_read,
+};
+use crate::page::{Came, Open, Page, Question, Route};
+use crate::slots::{Found, found, held_toward_quorum, slots};
+use crate::state::{Asked, SpendBackup, Standing};
+use crate::update::Refusal;
+
+const SLIP39: &str = "duckling enlarge academic academic agency result length solution fridge kidney coal piece deal husband erode duke ajar critical decision keyboard";
+const CODEX32: &str = "ms10testsxxxxxxxxxxxxxxxxxxxxxxxxxx4nzvca9cmczlw";
+
+fn asked() -> Asked {
+    Asked {
+        ready: false,
+        described: false,
+        wallets: false,
+        seeds_here: 0,
+    }
+}
+
+fn way(kind: Kind, passphrase: bool) -> GuessWay {
+    GuessWay { kind, passphrase }
+}
+
+/// Invariant: A code is taken as a part of a key only if it parses as a SLIP-39 share (read in lower case, so a capitalised share counts) or as a codex32 string as given; a codex32 string in mixed case, a seed's words and any other text are no part.
+/// Regression: A mixed-case codex32 string, which BIP 93 refuses, or the seed's own twelve words are sent to Add a key as a part, and the key built from them is wrong or the sheet breaks.
+/// Owner: app
+#[test]
+fn only_a_share_or_a_codex32_string_that_parses_is_a_part() {
+    assert_eq!(part_form(SLIP39.as_bytes()), Some(PartForm::Slip39));
+    assert_eq!(
+        part_form(SLIP39.to_uppercase().as_bytes()),
+        Some(PartForm::Slip39)
+    );
+    assert_eq!(
+        part_form(format!("\n {SLIP39} \n").as_bytes()),
+        Some(PartForm::Slip39)
+    );
+    assert_eq!(part_form(CODEX32.as_bytes()), Some(PartForm::Codex32));
+    assert_eq!(
+        part_form(CODEX32.to_uppercase().as_bytes()),
+        Some(PartForm::Codex32)
+    );
+    let mixed = format!("MS10{}", &CODEX32[4..]);
+    assert_eq!(part_form(mixed.as_bytes()), None);
+    let words = ["abandon"; 11].join(" ") + " about";
+    assert_eq!(part_form(words.as_bytes()), None);
+    assert_eq!(part_form(b"not a code"), None);
+    assert_eq!(part_form(&[0xff, 0xfe]), None);
+}
+
+/// Invariant: A part is taken only while keys may load; with keys not loadable the scanner says so and takes none, and a code that is no part is none either way.
+/// Regression: A share read with a stick attached is added to the key store anyway, or a code that is no part is answered with the stick's refusal.
+/// Owner: app
+#[test]
+fn a_part_is_taken_only_while_keys_may_load() {
+    assert_eq!(
+        part_read(SLIP39.as_bytes(), true),
+        PartRead::Take(PartForm::Slip39)
+    );
+    assert_eq!(
+        part_read(CODEX32.as_bytes(), false),
+        PartRead::KeysCannotLoad
+    );
+    assert_eq!(part_read(b"hello", false), PartRead::NotAPart);
+}
+
+/// Invariant: A seed read by the intake scanner is told apart: words that are no seed are refused and the camera stays; with no description the sheet asks how it loads; with a description a missing key loads at once, a key already here is said so, and a seed that is none of its keys asks for its passphrase.
+/// Regression: A seed of another wallet is loaded as one of this wallet's keys, or a key already loaded is loaded again, or words that are no seed open the passphrase sheet.
+/// Owner: app
+#[test]
+fn a_seed_read_is_told_by_the_wallet_it_is_read_for() {
+    let c = test_compute();
+    let keys_of = |w: &str| seed_fingerprint(c, w);
+    let abandon = ["abandon"; 11].join(" ") + " about";
+    let plain = keys_of(&abandon);
+    assert_eq!(plain, Some(Fingerprint([0x73, 0xc5, 0xda, 0x0a])));
+    assert_eq!(keys_of("not a seed at all"), None);
+
+    let fp = plain.unwrap_or(Fingerprint([0; 4]));
+    let other = Fingerprint([1, 2, 3, 4]);
+    let wallet = [
+        crate::Slot {
+            fingerprint: Some(other),
+            held: true,
+        },
+        crate::Slot {
+            fingerprint: Some(fp),
+            held: false,
+        },
+    ];
+    assert_eq!(seed_read(None, Some(&wallet)), SeedRead::NotASeed);
+    assert_eq!(seed_read(None, None), SeedRead::NotASeed);
+    assert_eq!(seed_read(Some(fp), None), SeedRead::Ask);
+    assert_eq!(seed_read(Some(fp), Some(&wallet)), SeedRead::Load(1));
+    assert_eq!(seed_read(Some(other), Some(&wallet)), SeedRead::Already(0));
+    assert_eq!(
+        seed_read(Some(Fingerprint([9; 4])), Some(&wallet)),
+        SeedRead::NotKey
+    );
+}
+
+fn wallet_of(keys: &Keys) -> (WalletView, [Fingerprint; 3]) {
+    let c = test_compute();
+    let seeds = test_seeds();
+    let fps = seeds.map(|s| {
+        let mut probe = Keys::on(Network::Mainnet);
+        probe
+            .add_words(c, s.words, s.name, None)
+            .unwrap_or(Fingerprint([0; 4]))
+    });
+    let policy = WalletPolicy::parse_any(c, &savings());
+    let policy = policy.unwrap_or_else(|e| panic!("{e:?}"));
+    let _ = keys;
+    (
+        WalletView {
+            id: WalletId::minted(0),
+            name: Default::default(),
+            policy,
+            source: WalletSource::Made,
+            checked: false,
+            network: Network::Mainnet,
+        },
+        fps,
+    )
+}
+
+/// Invariant: A wallet's keys are found by fingerprint in the wallet's own order; a key of the wallet that no loaded key gives is missing, one that is loaded is here, and the quorum counts only held slots, at most the signatures needed.
+/// Regression: A seed already loaded is offered as missing, a seed of another wallet counts toward the quorum, or the wallet counts more keys held than it needs and reads ready too early.
+/// Owner: app
+#[test]
+fn a_wallets_keys_are_found_and_counted_toward_its_quorum() {
+    let c = test_compute();
+    let seeds = test_seeds();
+    let mut keys = Keys::on(Network::Mainnet);
+    let (wallet, fps) = wallet_of(&keys);
+    let none = slots(&wallet, &keys);
+    assert_eq!(none.len(), 3);
+    assert_eq!(held_toward_quorum(&none, 2, true), 0);
+
+    keys.add_words(c, seeds[0].words, seeds[0].name, None).ok();
+    let one = slots(&wallet, &keys);
+    assert_eq!(found(&one, fps[0]), Found::Here(0));
+    assert_eq!(found(&one, fps[1]), Found::Missing(1));
+    assert_eq!(found(&one, Fingerprint([9; 4])), Found::None);
+    assert_eq!(held_toward_quorum(&one, 2, true), 1);
+
+    keys.add_words(c, seeds[1].words, seeds[1].name, None).ok();
+    keys.add_words(c, seeds[2].words, seeds[2].name, None).ok();
+    let all = slots(&wallet, &keys);
+    assert_eq!(held_toward_quorum(&all, 2, true), 2);
+    // Where no quorum is stated, one seed in two slots counts once.
+    let twice = [all[0], all[0]];
+    assert_eq!(held_toward_quorum(&twice, 2, false), 1);
+    assert_eq!(held_toward_quorum(&twice, 2, true), 2);
+}
+
+/// Invariant: A wallet file is taken only while no described wallet is open; sheets are merged and rebuild the wallet only when no wallet is ready and they are whole; a key, a transaction and any other file are named for what they are.
+/// Regression: A second description replaces the wallet already open, or the sheets rebuild over a ready wallet, or a transaction is read as a wallet.
+/// Owner: app
+#[test]
+fn a_wallet_file_is_taken_only_with_no_description_open() {
+    assert_eq!(
+        file_taken(FileKind::Wallet, true, true),
+        FileTaken::DescriptionRead
+    );
+    assert_eq!(
+        file_taken(FileKind::Wallet, true, false),
+        FileTaken::UseWallet
+    );
+    assert_eq!(
+        file_taken(FileKind::Wallet, false, false),
+        FileTaken::UseWallet
+    );
+    assert_eq!(
+        file_taken(FileKind::Share, false, false),
+        FileTaken::Sheet { rebuild: true }
+    );
+    assert_eq!(
+        file_taken(FileKind::Share, true, true),
+        FileTaken::Sheet { rebuild: false }
+    );
+    assert_eq!(file_taken(FileKind::Key, false, false), FileTaken::PublicKey);
+    assert_eq!(
+        file_taken(FileKind::KeyWithSecret, false, false),
+        FileTaken::PublicKey
+    );
+    assert_eq!(
+        file_taken(FileKind::Psbt, true, true),
+        FileTaken::Transaction
+    );
+    assert_eq!(file_taken(FileKind::Pdf, false, false), FileTaken::InFiles);
+    assert!(may_rebuild(false, true));
+    assert!(!may_rebuild(true, true));
+    assert!(!may_rebuild(false, false));
+}
+
+fn file(index: usize, same: u8, came: bool) -> WalletFile<u8> {
+    WalletFile { index, same, came }
+}
+
+/// Invariant: With no wallet open the description opens by itself only when there is one: on the paper route of the files brought in here, on the vault route of every file once every open vault holds seeds, never on the words route; forms of one wallet count once, several wallets wait for the person, and no wallet file leaves the sheets to rebuild.
+/// Regression: Two wallet files are opened as one, a file never brought in here opens on the paper route, or a vault that holds a wallet's keys but no seeds opens a wallet beside the person.
+/// Owner: app
+#[test]
+fn the_description_opens_by_itself_only_when_there_is_one() {
+    let paper = Some(Route::Paper);
+    let vault = Some(Route::Vault);
+    // One file brought in.
+    assert_eq!(
+        auto_open(paper, false, false, vec![file(3, 1, true), file(4, 2, false)]),
+        AutoOpen::Use(3)
+    );
+    // The same wallet in two forms counts once, the first.
+    assert_eq!(
+        auto_open(paper, false, false, vec![file(0, 7, true), file(1, 7, true)]),
+        AutoOpen::Use(0)
+    );
+    // Two wallets wait.
+    assert_eq!(
+        auto_open(paper, false, false, vec![file(0, 1, true), file(1, 2, true)]),
+        AutoOpen::Nothing
+    );
+    // None: the sheets.
+    assert_eq!(
+        auto_open::<u8>(paper, false, false, vec![file(0, 1, false)]),
+        AutoOpen::Rebuild
+    );
+    // A wallet is open already.
+    assert_eq!(
+        auto_open(paper, true, false, vec![file(0, 1, true)]),
+        AutoOpen::Nothing
+    );
+    // The vault route: every file, once the vaults hold only seeds.
+    assert_eq!(
+        auto_open(vault, false, true, vec![file(5, 1, false)]),
+        AutoOpen::Use(5)
+    );
+    assert_eq!(
+        auto_open(vault, false, false, vec![file(5, 1, true)]),
+        AutoOpen::Nothing
+    );
+    // The words route, and no route.
+    assert_eq!(
+        auto_open(Some(Route::Words), false, true, vec![file(0, 1, true)]),
+        AutoOpen::Nothing
+    );
+    assert_eq!(
+        auto_open(None, false, true, vec![file(0, 1, true)]),
+        AutoOpen::Nothing
+    );
+}
+
+/// Invariant: A file that arrives while the tab is open opens the wallet or rebuilds it only when none is ready, and a PSBT is taken once a wallet is ready or a route is taken; a PSBT of the spend under way is collected into it, another is refused while that spend has an open step, a signature or collected parts and not before it is finished.
+/// Regression: A second transaction replaces a spend that holds a signature, or the spend's own transaction scanned twice starts a second spend.
+/// Owner: app
+#[test]
+fn a_psbt_during_a_spend_is_collected_or_refused() {
+    assert_eq!(
+        arrived(FileKind::Wallet, false, None),
+        Arrived::UseWallet
+    );
+    assert_eq!(arrived(FileKind::Wallet, true, None), Arrived::NotTaken);
+    assert_eq!(arrived(FileKind::Share, false, None), Arrived::Rebuild);
+    assert_eq!(arrived(FileKind::Share, true, None), Arrived::NotTaken);
+    assert_eq!(arrived(FileKind::Psbt, false, None), Arrived::NotTaken);
+    assert_eq!(arrived(FileKind::Psbt, false, Some(Route::Words)), Arrived::Psbt);
+    assert_eq!(arrived(FileKind::Psbt, true, None), Arrived::Psbt);
+
+    let under = |finished, step_open, signed_here, collected| {
+        Some(UnderWay {
+            finished,
+            step_open,
+            signed_here,
+            collected,
+        })
+    };
+    assert_eq!(psbt_arrival(None, false), PsbtArrival::NewSpend);
+    assert_eq!(psbt_arrival(None, true), PsbtArrival::NewSpend);
+    assert_eq!(
+        psbt_arrival(under(false, true, true, true), true),
+        PsbtArrival::Collect
+    );
+    assert_eq!(
+        psbt_arrival(under(false, true, false, false), false),
+        PsbtArrival::Refused
+    );
+    assert_eq!(
+        psbt_arrival(under(false, false, true, false), false),
+        PsbtArrival::Refused
+    );
+    assert_eq!(
+        psbt_arrival(under(false, false, false, true), false),
+        PsbtArrival::Refused
+    );
+    assert_eq!(
+        psbt_arrival(under(false, false, false, false), false),
+        PsbtArrival::NewSpend
+    );
+    assert_eq!(
+        psbt_arrival(under(true, true, true, true), false),
+        PsbtArrival::NewSpend
+    );
+}
+
+/// Invariant: What What do you have? asks next follows what came in: nothing once a wallet is ready or described or the vault's wallets wait for a choice; Anything for one seed until That's everything; the description for several seeds; the shape once no description can be found.
+/// Regression: A second question is asked of a person whose wallet is open, or That's everything leaves one seed asking again.
+/// Owner: app
+#[test]
+fn the_question_follows_what_came_in() {
+    let mut s = SpendBackup::new();
+    let with = |seeds_here| Asked { seeds_here, ..asked() };
+    assert_eq!(s.question(with(0)), Question::None);
+    assert_eq!(s.question(with(1)), Question::Anything);
+    assert_eq!(s.question(with(2)), Question::Description);
+    assert_eq!(
+        s.question(Asked { ready: true, ..with(2) }),
+        Question::None
+    );
+    assert_eq!(
+        s.question(Asked { described: true, ..with(2) }),
+        Question::None
+    );
+    s.no_description_pressed();
+    assert_eq!(s.question(with(2)), Question::Shape);
+    s.everything_pressed(None);
+    assert_eq!(s.question(with(1)), Question::None);
+    s.start_over();
+    s.came_in(Came::Seed(Fingerprint([1; 4])));
+    s.vault_unlocked();
+    assert_eq!(
+        s.question(Asked { wallets: true, ..with(2) }),
+        Question::None
+    );
+    assert_eq!(s.question(with(2)), Question::Description);
+}
+
+/// Invariant: A guess of one key walks native SegWit, asks about a passphrase, then Taproot, nested SegWit and legacy, each way listed once as having no money, and ends with none left after the last; every way is of the key it began from.
+/// Regression: The walk skips the passphrase question, lists a way twice when its answer comes again after a cancelled hold, or ends before legacy.
+/// Owner: app
+#[test]
+fn no_money_walks_the_single_ways_and_lists_each_once() {
+    let mut g = Guess::single(Some(KeyId::minted(4)));
+    assert_eq!(g.key(), Some(KeyId::minted(4)));
+    assert_eq!(g.total(), 5);
+    assert_eq!(g.way(0), way(Kind::NativeSegwit, false));
+    assert_eq!(g.no_money(), Stepped::Asking);
+    assert!(g.asking());
+    // Answered again: listed once.
+    assert_eq!(g.no_money(), Stepped::Asking);
+    assert_eq!(g.tried(), [way(Kind::NativeSegwit, false)]);
+    // No passphrase: on to way 2.
+    assert_eq!(g.step(2), Stepped::Way(way(Kind::Taproot, false)));
+    assert!(!g.asking());
+    assert_eq!(g.no_money(), Stepped::Way(way(Kind::NestedSegwit, false)));
+    assert_eq!(g.no_money(), Stepped::Way(way(Kind::Legacy, false)));
+    assert!(!g.none());
+    assert_eq!(g.no_money(), Stepped::Done);
+    assert!(g.none());
+    assert_eq!(
+        g.tried(),
+        [
+            way(Kind::NativeSegwit, false),
+            way(Kind::Taproot, false),
+            way(Kind::NestedSegwit, false),
+            way(Kind::Legacy, false),
+        ]
+    );
+}
+
+/// Invariant: A guess of several keys tries the kind the seeds were shaped as first and then the others in the order native, Taproot, nested, legacy, each kind once, without a passphrase question.
+/// Regression: A guess shaped as nested multisig tries native twice or never tries legacy, or asks a passphrase question of several keys.
+/// Owner: app
+#[test]
+fn a_guess_of_several_keys_tries_its_own_shape_first_then_each_kind_once() {
+    for shaped in [Kind::Multi, Kind::TapMulti, Kind::MultiNested, Kind::MultiLegacy] {
+        let g = Guess::several(shaped);
+        assert_eq!(g.total(), 4);
+        let ways: Vec<Kind> = (0..4).map(|at| g.way(at).kind).collect();
+        assert_eq!(ways[0], shaped, "{shaped:?}");
+        let mut sorted = ways.clone();
+        sorted.sort_by_key(|k| *k as u8);
+        sorted.dedup();
+        assert_eq!(sorted.len(), 4, "{ways:?}");
+        let others: Vec<Kind> = ways[1..].to_vec();
+        let order = [Kind::Multi, Kind::TapMulti, Kind::MultiNested, Kind::MultiLegacy];
+        let expected: Vec<Kind> = order.into_iter().filter(|k| *k != shaped).collect();
+        assert_eq!(others, expected, "{shaped:?}");
+        assert!(ways.iter().all(|_| !g.way(0).passphrase));
+    }
+    let mut g = Guess::several(Kind::MultiNested);
+    assert_eq!(g.no_money(), Stepped::Way(way(Kind::Multi, false)));
+    assert_eq!(g.no_money(), Stepped::Way(way(Kind::TapMulti, false)));
+    assert_eq!(g.no_money(), Stepped::Way(way(Kind::MultiLegacy, false)));
+    assert_eq!(g.no_money(), Stepped::Done);
+    // A way held back for its sheet leaves the way before standing.
+    let mut h = Guess::several(Kind::Multi);
+    assert_eq!(h.step(1), Stepped::Way(way(Kind::TapMulti, false)));
+    h.hold_at(0);
+    assert_eq!(h.at(), 0);
+}
+
+/// Invariant: The passphrase question's Yes, Add its passphrase for a stray seed and Again's passphrase sheet would work out the key of a loaded seed with a passphrase, and are refused with "This key was not taken"; No goes on to Taproot, and Again drops the guess whichever it is pressed as.
+/// Regression: A press works out a passphrase key from a loaded seed that this port does not take, or Again leaves a wallet guessed from seeds chosen after its guess was dropped.
+/// Owner: app
+#[test]
+fn a_loaded_seed_with_a_passphrase_is_refused_where_the_guess_asks_for_it() {
+    let mut s = SpendBackup::new();
+    s.everything_pressed(Some(KeyId::minted(0)));
+    s.choose(WalletId::minted(3));
+    assert_eq!(s.no_money(), Some(Stepped::Asking));
+
+    assert_eq!(s.passphrase(true), Err(Refusal::KeyNotTaken));
+    assert_eq!(s.error(), Some(&Refusal::KeyNotTaken));
+    assert_eq!(s.stray_pass(), Err(Refusal::KeyNotTaken));
+    assert!(s.guess(Standing::Guessed).is_some_and(|g| g.asking()));
+
+    assert_eq!(
+        s.passphrase(false),
+        Ok(Some(Stepped::Way(way(Kind::Taproot, false))))
+    );
+    assert_eq!(s.error(), None);
+    assert_eq!(s.guess_way(), Some(way(Kind::Taproot, false)));
+
+    assert_eq!(s.again(false), Err(Refusal::KeyNotTaken));
+    assert!(s.guess(Standing::Guessed).is_none());
+    assert_eq!(s.wallet(), None);
+    assert!(!s.everything());
+    assert_eq!(s.open(), Some(Open::Page(Page::Holding)));
+    assert_eq!(s.again(true), Ok(()));
+}
+
+/// Invariant: A guess is shown only while the wallet chosen is the one worked out from seeds; a description that comes in drops it, and a seed's key that goes takes its guess and what came in with it, while the plain seed a passphrase key replaced takes its place.
+/// Regression: A guess made from a seed that was removed opens another key's wallet, or a description loaded after a guess still walks the kinds.
+/// Owner: app
+#[test]
+fn a_guess_ends_with_its_wallet_or_its_key() {
+    let a = Fingerprint([1; 4]);
+    let b = Fingerprint([2; 4]);
+    let mut s = SpendBackup::new();
+    s.guess_start(Guess::single(Some(KeyId::minted(1))));
+    assert!(s.guess(Standing::Guessed).is_some());
+    assert!(s.guess(Standing::Described).is_none());
+    assert!(s.guess(Standing::None).is_none());
+    s.described_in();
+    assert_eq!(s.route(), Some(Route::Paper));
+    assert!(s.walkthrough());
+    assert!(s.guess(Standing::Guessed).is_none());
+
+    // A vault route stays a vault route.
+    let mut v = SpendBackup::new();
+    v.vault_unlocked();
+    v.described_in();
+    assert_eq!(v.route(), Some(Route::Vault));
+
+    let mut s = SpendBackup::new();
+    s.came_in(Came::Seed(a));
+    s.came_in(Came::Seed(a));
+    assert_eq!(s.came(), [Came::Seed(a)]);
+    s.guess_start(Guess::single(None));
+    s.made_with(a, b);
+    s.forget_key(a, false, true, true);
+    assert!(s.guess(Standing::Guessed).is_none());
+    assert_eq!(s.came(), [Came::Seed(b)]);
+    assert!(s.plain_of().is_empty());
+
+    // Another key gone leaves the guess.
+    let mut t = SpendBackup::new();
+    t.guess_start(Guess::single(None));
+    t.came_in(Came::Seed(a));
+    t.forget_key(b, false, false, false);
+    assert!(t.guess(Standing::Guessed).is_some());
+    assert_eq!(t.came(), [Came::Seed(a)]);
+}
+
+/// Invariant: Choosing another wallet opens the money check and the write page again and counts the addresses from the start; choosing the one already chosen changes nothing.
+/// Regression: A check answered for one wallet is taken as answered for the next, and a payment is written for a wallet whose money was never checked.
+/// Owner: app
+#[test]
+fn choosing_another_wallet_asks_the_money_check_again() {
+    let (one, two) = (WalletId::minted(1), WalletId::minted(2));
+    let mut s = SpendBackup::new();
+    s.choose(one);
+    s.close(Page::Check);
+    s.close(Page::Write);
+    s.more_addresses();
+    assert!(s.closed(Page::Check) && s.closed(Page::Write));
+    assert_eq!(s.addresses(), 5);
+    s.choose(one);
+    assert!(s.closed(Page::Check) && s.closed(Page::Write));
+    assert_eq!(s.addresses(), 5);
+    s.choose(two);
+    assert!(!s.closed(Page::Check) && !s.closed(Page::Write));
+    assert_eq!(s.addresses(), 0);
+    assert_eq!(s.wallet(), Some(two));
+    // The wallet to spend from: the only one, or the one a PSBT spends from; never over one chosen.
+    let mut s = SpendBackup::new();
+    assert_eq!(s.only(&[one], None), Some(one));
+    assert_eq!(s.only(&[one, two], Some(two)), Some(two));
+    assert_eq!(s.only(&[one, two], None), None);
+    assert_eq!(s.only(&[], None), None);
+    s.choose(one);
+    assert_eq!(s.only(&[two], Some(two)), None);
+}
+
+/// Invariant: Show more addresses adds five on each chain and stops at 47.
+/// Regression: The list of addresses grows past what the page draws and the memo of receive addresses grows with it.
+/// Owner: app
+#[test]
+fn more_addresses_stop_at_forty_seven() {
+    let mut s = SpendBackup::new();
+    for _ in 0..20 {
+        s.more_addresses();
+    }
+    assert_eq!(s.addresses(), 47);
+}
+
+/// Invariant: A page past Holding is done only with a wallet ready, Check and Write when the person closed them and Bring with a spend, Away never; from a wallet's card Check is also done once the wallet is checked this power-on and Write once there is a spend.
+/// Regression: A page the person closed stays done after the wallet went, or Away counts as done and the tab ends with the spend still open.
+/// Owner: app
+#[test]
+fn a_page_is_done_only_with_what_it_asks() {
+    let mut s = SpendBackup::new();
+    s.close(Page::Map);
+    s.close(Page::Check);
+    assert!(s.page_done(Page::Map, false, false, false));
+    assert!(!s.page_done(Page::Safe, false, false, false));
+    assert!(s.page_done(Page::Holding, true, false, false));
+    assert!(!s.page_done(Page::Holding, false, false, false));
+    assert!(s.page_done(Page::Check, true, false, false));
+    assert!(!s.page_done(Page::Check, false, true, true));
+    assert!(!s.page_done(Page::Write, true, true, false));
+    assert!(s.page_done(Page::Bring, false, false, true));
+    assert!(!s.page_done(Page::Away, true, true, true));
+
+    let mut c = SpendBackup::new();
+    c.spend_from(WalletId::minted(0), Route::Paper);
+    assert!(c.page_done(Page::Check, true, true, false));
+    assert!(!c.page_done(Page::Check, false, true, false));
+    assert!(!c.page_done(Page::Check, true, false, false));
+    assert!(c.page_done(Page::Write, false, false, true));
+    assert!(!c.page_done(Page::Write, true, true, false));
+}
+
+/// Invariant: The tab's pages are the map, What do you have?, the check, the write and the bring, from a wallet's card only the check and the write with the write bringing the transaction; a kept page code of the old Open the wallet reads as What do you have? and a code past the last names none.
+/// Regression: A tab kept across a lock opens on a page that is no longer drawn, or panics on a code a later build never wrote.
+/// Owner: app
+#[test]
+fn the_pages_listed_follow_how_the_tab_was_entered() {
+    assert_eq!(
+        Page::listed(false),
+        [Page::Map, Page::Holding, Page::Check, Page::Write, Page::Bring]
+    );
+    assert_eq!(Page::listed(true), [Page::Check, Page::Write]);
+    assert_eq!(Page::bring(false), Page::Bring);
+    assert_eq!(Page::bring(true), Page::Write);
+    assert_eq!(Page::kept(3), Some(Page::Holding));
+    assert_eq!(Page::kept(2), Some(Page::Holding));
+    assert_eq!(Page::kept(7), Some(Page::Away));
+    assert_eq!(Page::kept(8), None);
+    assert_eq!(Page::kept(255), None);
+}
+
+/// Invariant: Start over keeps only the map and the stick closed and opens What do you have?; a wallet taken from a file that is not the one chosen starts the tab afresh with only that file and where it was opened from, and the same wallet changes nothing.
+/// Regression: The files of the last wallet come into the next one's list, or the same wallet's file taken again wipes the pages the person closed.
+/// Owner: app
+#[test]
+fn start_over_and_a_new_wallet_keep_only_what_belongs_to_the_tab() {
+    let mut s = SpendBackup::new();
+    s.close(Page::Map);
+    s.close(Page::Safe);
+    s.choose(WalletId::minted(1));
+    s.close(Page::Check);
+    s.opened_from(Some(crate::page::From::Home));
+    s.came_in(Came::File(FileId::minted(1)));
+    s.described_in();
+
+    s.fresh_for(WalletId::minted(1), FileId::minted(9));
+    assert!(s.closed(Page::Check));
+    assert_eq!(s.came(), [Came::File(FileId::minted(1))]);
+
+    s.fresh_for(WalletId::minted(2), FileId::minted(9));
+    assert!(s.closed(Page::Map) && s.closed(Page::Safe) && !s.closed(Page::Check));
+    assert_eq!(s.came(), [Came::File(FileId::minted(9))]);
+    assert_eq!(s.from(), Some(crate::page::From::Home));
+    assert_eq!(s.wallet(), None);
+    assert_eq!(s.route(), None);
+    assert_eq!(s.open(), Some(Open::Page(Page::Holding)));
+
+    s.close(Page::Write);
+    s.start_over();
+    assert!(s.closed(Page::Map) && s.closed(Page::Safe) && !s.closed(Page::Write));
+    assert!(s.came().is_empty());
+    assert_eq!(s.from(), None);
+    assert!(s.walkthrough());
+    assert_eq!(s.open(), Some(Open::Page(Page::Holding)));
+}
+
+/// Invariant: A lock leaves the tab where it was and holds nothing: the route, the card open, the pages closed, what came in and the wallet chosen are still there, and the state reports no secret held before or after.
+/// Regression: A lock sends the person back to the map with what came in forgotten, or a field of the state holds a secret that the lock does not report.
+/// Owner: app
+#[test]
+fn a_lock_leaves_the_tab_on_the_same_page_holding_nothing() {
+    let mut s = SpendBackup::new();
+    s.spend_from(WalletId::minted(4), Route::Words);
+    s.close(Page::Map);
+    s.choose(WalletId::minted(4));
+    s.came_in(Came::Seed(Fingerprint([5; 4])));
+    s.card(Page::Check);
+    s.everything_pressed(Some(KeyId::minted(2)));
+    assert!(!s.holds().any());
+    s.at_lock();
+    assert!(!s.holds().any());
+    assert_eq!(s.route(), Some(Route::Words));
+    assert!(s.closed(Page::Map));
+    assert_eq!(s.wallet(), Some(WalletId::minted(4)));
+    assert_eq!(s.came(), [Came::Seed(Fingerprint([5; 4]))]);
+    assert_eq!(s.open(), Some(Open::Page(Page::Check)));
+    assert!(s.everything());
+}

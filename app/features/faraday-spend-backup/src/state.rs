@@ -1,4 +1,5 @@
 use faraday_bip::keys::Fingerprint;
+use faraday_kernel::session::WalletSource;
 use faraday_kernel::{AtLock, Flow, WalletId};
 
 use crate::guess::{Guess, GuessWay, Stepped};
@@ -485,6 +486,49 @@ impl SpendBackup {
             }
         }
         self.came.retain(|c| *c != Came::Seed(fp));
+    }
+
+    /// A vault unlocked from this tab: the wallet is opened from the vault from now on.
+    pub fn vault_unlocked(&mut self) {
+        self.route = Some(Route::Vault);
+        self.walkthrough = true;
+    }
+
+    /// Spend from this wallet, from its card (or from the Loaded view): the tab starts at the
+    /// check of a wallet already open. The route is the words route for a wallet made from
+    /// seeds here (typed words, typed seeds, or a statement whose keys are all held), the vault
+    /// route for a vault's, else the paper route. The map and the stick count as seen.
+    pub fn spend_from(&mut self, id: WalletId, route: Route) {
+        self.choose(id);
+        self.from_card = true;
+        self.help = false;
+        self.route = Some(route);
+        self.closed[Page::Map.code()] = true;
+        self.closed[Page::Safe.code()] = true;
+        self.walkthrough = true;
+    }
+
+    /// The route a wallet taken from its card gives: by where it came from and whether its
+    /// keys are all held.
+    #[must_use]
+    pub fn route_of(source: &WalletSource, keys_here: bool) -> Route {
+        match source {
+            WalletSource::TypedWords | WalletSource::TypedSeeds => Route::Words,
+            WalletSource::Made if keys_here => Route::Words,
+            WalletSource::Vault(_) => Route::Vault,
+            WalletSource::Made | WalletSource::Named(_) => Route::Paper,
+        }
+    }
+
+    /// The seed `plain` is now the key `fp` (made with a passphrase): what came in is renamed
+    /// by its fingerprint, and the plain seed it replaced is remembered.
+    pub fn made_with(&mut self, fp: Fingerprint, plain: Fingerprint) {
+        self.plain_of.push((fp, plain));
+        for c in &mut self.came {
+            if *c == Came::Seed(plain) {
+                *c = Came::Seed(fp);
+            }
+        }
     }
 
     /// The guess's key is the one held back for its sheet.
