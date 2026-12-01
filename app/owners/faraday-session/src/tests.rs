@@ -2878,6 +2878,81 @@ mod signing {
         }
     }
 
+    /// Invariant: SignMessage in BIP-322 answers, for the key BIP 322 publishes (its WIF, as a master key at the path `m`) and its p2wpkh address, the published signatures, for both of the BIP's messages.
+    /// Regression: The BIP-322 signing path through the session signs a transaction other than BIP 322's, at another path or key, or writes another form than BIP 322's simple signature.
+    /// Owner: app
+    #[test]
+    fn bip322_signs_the_published_vectors() {
+        use faraday_bip::bitcoin::PrivateKey;
+        use faraday_bip::bitcoin::bip32::Xpriv;
+        // The vectors file's first two cases, `smp` (the BIP's own mark) removed; the 71-byte form, which is the low-R one this device writes.
+        let cases = [
+            (
+                "",
+                "AkcwRAIgM2gBAQqvZX15ZiysmKmQpDrG83avLIT492QBzLnQIxYCIBaTpOaD20qRlEylyxFSeEA2ba9YOixpX8z46TSDtS40ASECx/EgAxlkQpQ9hYjgGu6EBCPMVPwVIVJqO4XCsMvViHI=",
+            ),
+            (
+                "Hello World",
+                "AkcwRAIgZRfIY3p7/DoVTty6YZbWS71bc5Vct9p9Fia83eRmw2QCICK/ENGfwLtptFluMGs2KsqoNSk89pO7F29zJLUx9a/sASECx/EgAxlkQpQ9hYjgGu6EBCPMVPwVIVJqO4XCsMvViHI=",
+            ),
+        ];
+        let address = "bc1q9vza2e8x573nczrlzms0wvx3gsqjx7vavgkx0l";
+        let wif = match PrivateKey::from_wif("L3VFeEujGtevx9w18HD1fhRbCH67Az2dpCymeRE1SoPK6XQtaN2k")
+        {
+            Ok(wif) => wif,
+            Err(_) => panic!("the WIF does not read"),
+        };
+        // A master key whose key is the WIF's: version, depth 0, no parent, child 0, any chain code.
+        let mut raw = vec![0x04, 0x88, 0xAD, 0xE4, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        raw.extend([7u8; 32]);
+        raw.push(0);
+        raw.extend(wif.inner.secret_bytes());
+        let xprv = match Xpriv::decode(&raw) {
+            Ok(x) => x.to_string(),
+            Err(_) => panic!("the master key does not build"),
+        };
+        let view = TestView::device();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let fx = give(
+            &mut state,
+            &cx,
+            1,
+            Change::AddKey(AddKey {
+                key: KeyInput::Xprv(SecretText::of(&xprv)),
+                passphrase: None,
+            }),
+        );
+        assert!(matches!(
+            fx.dones.into_iter().next(),
+            Some((_, Done::Session(session::Done::AddKey(Ok(_)))))
+        ));
+        let fp = fp_of(&state);
+        for (n, (text, published)) in cases.into_iter().enumerate() {
+            let fx = give(
+                &mut state,
+                &cx,
+                2 + n as u32,
+                Change::SignMessage(SignMessage {
+                    at: MessageAt::Key {
+                        fingerprint: fp,
+                        path: DerivationPath::master(),
+                        script: ScriptType::NativeSegwit,
+                        address: Text::of(address),
+                    },
+                    text: Text::of(text),
+                    format: Format::Bip322,
+                }),
+            );
+            let answer = match settled(&mut state, &cx, fx) {
+                session::Done::SignMessage(Ok(answer)) => answer,
+                _ => panic!("{text:?} was refused"),
+            };
+            assert_eq!(answer.address, Text::of(address));
+            assert_eq!(answer.signature, Text::of(published));
+        }
+    }
+
     /// Invariant: SignMessage refuses before it signs, with the reason: no wallet, a wallet of several keys, a wallet's key with no master fingerprint, a key held for its backup or not loaded, an address the key does not give at its path (before a format the address cannot carry is), an index no normal child has, and a format the address cannot carry; a key held when the job ends is refused as held.
     /// Regression: A held key signs (at the press or while the job ran), a wallet of several keys signs, or a refusal answers another reason.
     /// Owner: app
