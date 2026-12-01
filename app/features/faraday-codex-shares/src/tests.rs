@@ -251,6 +251,22 @@ fn rest_and_add_refuse_what_is_in() {
     assert!(s.make().strings().is_some());
 }
 
+/// Invariant: A press that carries a rolled face or a typed key reaches the feature as a withheld `Typed` message, never a loggable `Press`, and still enters the work.
+/// Regression: The dice pad's face or a codex32 key lands in the log as a press.
+/// Owner: app
+#[test]
+fn a_pad_face_or_a_key_is_never_a_logged_press() {
+    assert!(matches!(
+        Msg::from(Press::Face(3)),
+        Msg::Typed(Press::Face(3))
+    ));
+    assert!(matches!(
+        Msg::from(Press::Key(Key::Char('q'))),
+        Msg::Typed(Press::Key(_))
+    ));
+    assert!(matches!(Msg::from(Press::Next), Msg::Press(Press::Next)));
+}
+
 /// Invariant: On dice of ten faces and up a first digit that could begin a face waits, 0 on a ten-faced die is 10, and changing the dice in the middle of a character clears its rolls and says so.
 /// Regression: A two-digit face is rolled as two faces, or a die changed mid-character keeps the rolls of the other die.
 /// Owner: app
@@ -278,9 +294,9 @@ fn dice_digits_wait_and_a_change_mid_character_clears() {
     assert_eq!(s.make().seq_len(), 1);
     // A face above the dice is not a roll.
     let view = TestView::device();
-    let _ = send(&mut s, Msg::Roll(11), &view);
+    let _ = send(&mut s, Press::Face(11).into(), &view);
     assert_eq!(s.make().seq_len(), 1);
-    let _ = send(&mut s, Msg::Roll(3), &view);
+    let _ = send(&mut s, Press::Face(3).into(), &view);
     assert_eq!(s.make().seq_len(), 2);
     assert_eq!(s.make().dice_choice().faces, 10);
     assert_eq!(DiceChoice::default().faces, 6);
@@ -299,7 +315,7 @@ fn equal_pairs_are_struck() {
     press(&mut s, Press::Next);
     // Five first faces, then die 1's second face: the pair is equal.
     for face in [3, 2, 1, 2, 3, 3] {
-        let _ = send(&mut s, Msg::Roll(face), &view);
+        let _ = send(&mut s, Press::Face(face).into(), &view);
     }
     assert_eq!(s.make().seq_len(), 6);
     assert!(s.make().rows().iter().any(|r| r.bit().is_none()));
@@ -412,7 +428,7 @@ fn a_lock_leaves_no_secret() {
     typ(&mut s, "name");
     press(&mut s, Press::Next);
     press(&mut s, Press::Next);
-    let _ = send(&mut s, Msg::Roll(2), &view);
+    let _ = send(&mut s, Press::Face(2).into(), &view);
     assert!(s.holds().typed);
     s.at_lock();
     assert!(!s.holds().any());

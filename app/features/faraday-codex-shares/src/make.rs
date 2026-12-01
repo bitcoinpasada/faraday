@@ -778,7 +778,7 @@ impl Make {
             // The parent's: Suggest draws through `suggest`, Lock in is `ready_to_lock`.
             Press::Suggest | Press::Lock => {}
             // The roller's: the host sends them to `five_press`.
-            Press::Roll | Press::StopRoll | Press::Reach(_) => {}
+            Press::Roll | Press::StopRoll | Press::Reach(_) | Press::Face(_) | Press::Key(_) => {}
         }
     }
 
@@ -858,6 +858,8 @@ impl Make {
             | Press::Roll
             | Press::StopRoll
             | Press::Reach(_)
+            | Press::Face(_)
+            | Press::Key(_)
             | Press::Sample => {}
         }
     }

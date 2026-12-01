@@ -12,13 +12,15 @@ use crate::types::{Begin, Cell, Given};
 #[derive(Message)]
 pub enum Msg {
     Press(Press),
-    /// A key of the computer's keyboard or the codex32 keyboard on screen. A character typed is
-    /// a secret (the entropy, a share's character), so the variant is withheld from the log.
+    /// A press that carries what the person rolled or typed: a face of the dice pad, a key of the
+    /// codex32 keyboard on screen. Withheld from the log (spec rule V6); `From<Press>` puts these
+    /// presses here and `Msg::Press` never holds one.
+    #[withheld]
+    Typed(Press),
+    /// A key of the computer's keyboard. A character typed is a secret (the entropy, a share's
+    /// character), so the variant is withheld from the log.
     #[withheld]
     Key(Key),
-    /// A face pressed on the dice's pad: the entropy itself, so withheld.
-    #[withheld]
-    Roll(u8),
     /// The flow begun fresh: the identifiers taken, the scheme fixed or not, the dice kept.
     Begin(Begin),
     /// The flow begun on strings typed into Add a key's codex32 form, and the strongest mark
@@ -46,7 +48,11 @@ pub enum Msg {
 
 impl From<Press> for Msg {
     fn from(press: Press) -> Msg {
-        Msg::Press(press)
+        if press.secret() {
+            Msg::Typed(press)
+        } else {
+            Msg::Press(press)
+        }
     }
 }
 
@@ -63,8 +69,8 @@ pub enum Out {
     ByHand,
 }
 
-/// What a press on this feature's page sends. Nothing secret: a typed character or a rolled
-/// face is `Msg::Key` or `Msg::Roll`.
+/// What a press on this feature's page sends. A press that carries a rolled face or a typed
+/// character is `secret()` and reaches `Msg` only as `Typed`.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
     /// A card's press, by its place: opens it when every earlier card is done.
@@ -121,4 +127,15 @@ pub enum Press {
     StopRoll,
     /// The roller's reach, by its place: a pass, a character, a share, the end.
     Reach(u8),
+    /// A face of the dice's pad, 1 to the dice's faces.
+    Face(u8),
+    /// A key of the codex32 keyboard on screen.
+    Key(Key),
+}
+
+impl Press {
+    /// Whether the press carries what the person rolled or typed (spec rule V6).
+    pub fn secret(&self) -> bool {
+        matches!(self, Press::Face(_) | Press::Key(_))
+    }
 }

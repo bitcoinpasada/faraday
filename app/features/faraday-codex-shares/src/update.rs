@@ -78,10 +78,17 @@ impl Feature for CodexShares {
                 state.make_mut().key(cx.compute, key);
                 handed(state, hand)
             }
-            Msg::Roll(face) => {
+            Msg::Typed(Press::Face(face)) => {
                 state.make_mut().face(cx.compute, face);
                 Effects::none()
             }
+            Msg::Typed(Press::Key(key)) => {
+                let hand = state.make().by_hand();
+                state.make_mut().key(cx.compute, key);
+                handed(state, hand)
+            }
+            // A press that is not secret never arrives typed.
+            Msg::Typed(_) => Effects::none(),
             Msg::Begin(begin) => {
                 state.begin(begin);
                 Effects::none()
@@ -185,10 +192,12 @@ impl Feature for CodexShares {
                 | Press::Roll
                 | Press::StopRoll
                 | Press::Reach(_)
+                | Press::Face(_)
+                | Press::Key(_)
                 | Press::Sample,
             )
             | Msg::Key(_)
-            | Msg::Roll(_)
+            | Msg::Typed(_)
             | Msg::Begin(_)
             | Msg::Given { .. }
             | Msg::Sample(_)
