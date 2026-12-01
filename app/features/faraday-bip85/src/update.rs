@@ -51,6 +51,10 @@ pub enum Refusal {
     Practice,
     /// Save with no vault open.
     NoVault,
+    /// Load as a key before the self-test has passed.
+    SelfTest,
+    /// Load as a key with a stick attached (the card, where the medium is the card).
+    Stick(bool),
 }
 
 /// What a toast says.
@@ -492,6 +496,14 @@ impl StepFlow for Bip85 {
             Own::Press(Press::Save) if view.mode.practice => Some(Refusal::Practice),
             Own::Press(Press::Save) if view.vaults.current().is_none() => Some(Refusal::NoVault),
             Own::Press(Press::Load) if view.mode.practice => Some(Refusal::Practice),
+            Own::Press(Press::Load)
+                if !matches!(view.facts.selftest, faraday_kernel::SelfTest::Passed) =>
+            {
+                Some(Refusal::SelfTest)
+            }
+            Own::Press(Press::Load) if !view.facts.may_load_keys() => Some(Refusal::Stick(
+                matches!(view.facts.medium, faraday_port::values::Medium::SdCard),
+            )),
             Own::Press(_) | Own::Key(_) | Own::Cleared(_) | Own::Put(..) | Own::Loaded(..) => None,
         }
     }

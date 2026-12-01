@@ -574,7 +574,7 @@ fn a_save_the_vault_refuses_says_why_in_the_vaults_words() {
 #[test]
 fn load_as_a_key_asks_then_sends_the_child_to_the_session() {
     let (s, fp) = session();
-    let tv = TestView::device_on(Network::Mainnet);
+    let tv = TestView::device_on(Network::Mainnet).with_selftest_passed();
     with_cx(&s, &tv, |cx| {
         let mut flow = Bip85::new();
         to_value(&mut flow, fp, 4, 21, cx);
@@ -608,5 +608,66 @@ fn load_as_a_key_asks_then_sends_the_child_to_the_session() {
             drawn(&flow, cx, EN.bip85_load_as_a_key),
             Some(Drawn::Refused)
         );
+    });
+}
+
+/// Invariant: Load as a key is refused at the press before the self-test has passed and while a stick is attached, before "Record it as a child seed?" is asked.
+/// Regression: The question was asked and the session refused only after the answer, so a person answered for a key that could not load.
+/// Owner: app
+#[test]
+fn load_as_a_key_is_refused_where_keys_may_not_load() {
+    let (s, fp) = session();
+    let before = TestView::device_on(Network::Mainnet);
+    let stick = TestView::device_on(Network::Mainnet)
+        .with_selftest_passed()
+        .with_stick_attached();
+    for (tv, want) in [(&before, true), (&stick, false)] {
+        with_cx(&s, tv, |cx| {
+            let mut flow = Bip85::new();
+            to_value(&mut flow, fp, 0, 12, cx);
+            assert_eq!(
+                drawn(&flow, cx, EN.bip85_load_as_a_key),
+                Some(Drawn::Refused)
+            );
+            assert!(
+                matches!(
+                    flow.refuses(&Own::Press(Press::Load), &cx.view),
+                    Some(Refusal::SelfTest) if want
+                ) || matches!(
+                    flow.refuses(&Own::Press(Press::Load), &cx.view),
+                    Some(Refusal::Stick(_)) if !want
+                )
+            );
+        });
+    }
+}
+
+/// Invariant: The session's answer to Load as a key toasts the key added when it carries the live ticket, and an answer of an older ask says nothing.
+/// Regression: A late answer toasted a key for a child since edited, or the answer was never worded.
+/// Owner: app
+#[test]
+fn the_sessions_answer_to_load_is_toasted_once_for_the_live_ticket() {
+    let (s, fp) = session();
+    let tv = TestView::device_on(Network::Mainnet).with_selftest_passed();
+    with_cx(&s, &tv, |cx| {
+        let mut flow = Bip85::new();
+        to_value(&mut flow, fp, 0, 12, cx);
+        let live = flow.ticket;
+        let stale = seen(flow.own(
+            Own::Loaded(
+                live.wrapping_sub(1),
+                Err(faraday_keys::Refusal::Words(faraday_port::Text::new())),
+            ),
+            cx,
+        ));
+        assert!(stale.notes.is_empty());
+        let now = seen(flow.own(
+            Own::Loaded(
+                live,
+                Err(faraday_keys::Refusal::Words(faraday_port::Text::new())),
+            ),
+            cx,
+        ));
+        assert_eq!(now.notes.len(), 1);
     });
 }

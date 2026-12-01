@@ -13,11 +13,23 @@ use crate::{Answer, App, Bip85, Press, Refusal, Step, Toast};
 impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
         let s = show.strings();
+        if let Refusal::Stick(card) = self {
+            return Line::Filled(Text::fill(
+                s.stick_keys_keys_load,
+                &[if *card {
+                    s.medium_card_or_stick_inline
+                } else {
+                    s.medium_stick_inline
+                }],
+            ));
+        }
         Line::Fixed(match self {
             Refusal::NoKey => s.bip85_which_key,
             Refusal::BadIndex => s.bip85_index_limits,
             Refusal::Practice => s.practice_refused,
             Refusal::NoVault => s.bip85_no_vault_is_open,
+            Refusal::SelfTest => s.vault_load_after_selftest,
+            Refusal::Stick(_) => return Line::Fixed(""),
         })
     }
 }
