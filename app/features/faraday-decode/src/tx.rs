@@ -1,7 +1,7 @@
 //! Decode's rules (`main`'s `decode/mod.rs`): a transaction taken apart as facts, never as text.
 //! The words are `present`'s (A30). Nothing here holds a secret: a transaction is public data.
 
-use faraday_bip::bitcoin::{Address, Script, ScriptBuf, Transaction, TxOut, Txid, Witness, Wtxid};
+use faraday_bip::bitcoin::{Address, Script, Transaction, TxOut, Txid, Wtxid};
 use faraday_bip::keys::Network;
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::WalletView;
@@ -56,7 +56,6 @@ pub(crate) struct DecodedOutput {
     pub amount: u64,
     /// Its address on the session's network; `None` where the script has none.
     pub address: Option<Address>,
-    pub script: ScriptBuf,
     pub kind: ScriptKind,
     pub ours: Option<Ours>,
 }
@@ -203,7 +202,6 @@ pub(crate) fn decode(
             DecodedOutput {
                 amount: o.value.to_sat(),
                 address,
-                script: o.script_pubkey.clone(),
                 kind: script_kind(&o.script_pubkey),
                 ours,
             }
@@ -287,14 +285,4 @@ pub(crate) fn read(c: &Compute, data: &[u8]) -> Option<Read> {
         return Some(Read::Psbt(v0));
     }
     faraday_psbt::transaction::read_raw(data).map(Read::Transaction)
-}
-
-/// The unsigned transaction with its signatures taken off, as a PSBT holds it.
-pub(crate) fn bare(tx: &Transaction) -> Transaction {
-    let mut bare = tx.clone();
-    for i in &mut bare.input {
-        i.script_sig = ScriptBuf::new();
-        i.witness = Witness::new();
-    }
-    bare
 }

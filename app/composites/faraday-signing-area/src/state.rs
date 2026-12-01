@@ -1,13 +1,22 @@
 use faraday_kernel::{AtLock, Carried, Ctx, Feature};
 
+/// Whether a child is built: its `update`, `notice`, `refuses` and `carry` are no longer stubs.
+/// A child that is not built is told nothing and answers nothing, so no message or notice of
+/// its reaches a `todo!()`; the ticket that builds a child sets its line to `true` (09 §4.6).
+pub(crate) mod built {
+    pub(crate) const SPEND: bool = false;
+    pub(crate) const DECODE: bool = true;
+    pub(crate) const MESSAGES: bool = false;
+}
+
 #[derive(AtLock)]
 pub struct State {
     #[lock(kept)]
-    spend: faraday_spend::State,
+    pub(crate) spend: faraday_spend::State,
     #[lock(kept)]
-    decode: faraday_decode::State,
+    pub(crate) decode: faraday_decode::State,
     #[lock(kept)]
-    messages: faraday_messages::State,
+    pub(crate) messages: faraday_messages::State,
 }
 
 impl State {

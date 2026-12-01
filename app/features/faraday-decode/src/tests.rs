@@ -232,3 +232,63 @@ fn a_refused_text_gives_a_note_and_leaving_drops_the_field() {
     let _ = Decode::notice(&mut state, &Notice::Left, &cx);
     assert!(state.typed().is_none());
 }
+
+/// Typed text decoded and drawn: the model the page draws, for `state`.
+fn apart(view: &TestView, state: &State) -> Box<crate::Apart> {
+    view.showing(
+        |v, s| match <Decode as faraday_present::Present>::present(state, v, s) {
+            crate::Model::Apart(a) => a,
+            crate::Model::Landing(_) => panic!("a transaction is on show"),
+        },
+    )
+}
+
+/// Invariant: A transaction typed and read is drawn with its id, its one input and two outputs, no fee (a finished transaction states no amounts) and each sequence in words.
+/// Regression: The page drew the input's sequence as bare hex, or a fee for a transaction that states no amounts.
+/// Owner: app
+#[test]
+fn a_typed_transaction_is_drawn_with_its_id_inputs_outputs_and_sequence() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = State::new();
+    let _ = Decode::update(&mut state, Press::TypeIt.into(), &cx);
+    let _ = Decode::update(&mut state, Msg::Pasted(SecretText::of(TX)), &cx);
+    let _ = Decode::update(&mut state, Press::Next.into(), &cx);
+    let a = apart(&view, &state);
+    let id: String = a.facts[0].1.as_str().split(' ').collect();
+    assert_eq!(
+        id,
+        "f4184fc596403b9d638783cf57adfe4c75c605f6356fbc91338530e9831e9e16"
+    );
+    assert_eq!((a.inputs.len(), a.outputs.len()), (1, 2));
+    assert!(a.inputs[0].under.as_str().starts_with("Sequence 0xffffffff · final"));
+    let fee = a.facts.iter().find(|f| f.0 == "Fee").map(|f| f.1.as_str());
+    assert_eq!(fee, Some("Not stated: the amounts going in are not here"));
+    assert!(a.hex.is_none());
+    let _ = Decode::update(&mut state, Press::Hex.into(), &cx);
+    assert!(apart(&view, &state).hex.is_some());
+}
+
+/// Invariant: A sequence that opts in to replace-by-fee is drawn in words, and the hex under Show the hex is the transaction's own bytes.
+/// Regression: A sequence of 0xfffffffd was drawn as the fixed text of another case, or the hex was cut or reordered.
+/// Owner: app
+#[test]
+fn a_sequence_of_replace_by_fee_is_worded_and_the_hex_is_whole() {
+    let view = TestView::device().with_selftest_passed();
+    let mut tx = paying(&[1000]);
+    tx.input[0].sequence = faraday_bip::bitcoin::Sequence(0xffff_fffd);
+    let decoded = match no_wallets(&tx, &[]) {
+        Ok(d) => d,
+        Err(_) => panic!("the transaction decodes"),
+    };
+    let mut state = State::new();
+    state.show(Shown {
+        decoded,
+        back: Page::Decode,
+        show_hex: true,
+    });
+    let a = apart(&view, &state);
+    assert!(a.inputs[0].under.as_str().starts_with("Sequence 0xfffffffd · replace-by-fee"));
+    let hex: String = a.hex.as_ref().map_or(String::new(), |h| h.as_str().split(' ').collect());
+    assert_eq!(hex, faraday_bip::bitcoin::consensus::encode::serialize_hex(&tx));
+}

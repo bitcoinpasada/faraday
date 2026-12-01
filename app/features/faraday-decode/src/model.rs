@@ -9,7 +9,7 @@ use crate::Why;
 /// the transaction taken apart. Drawing reads it and works nothing out.
 pub enum Model<'s> {
     Landing(Landing<'s>),
-    Result(Box<Result>),
+    Apart(Box<Apart>),
 }
 
 /// The words the landing draws (the page names no string).
@@ -44,7 +44,7 @@ pub struct Typing<'s> {
 }
 
 /// One row of the inputs or outputs.
-pub struct Line {
+pub struct Row {
     /// An outpoint or an address, whole.
     pub head: Text,
     /// What is under it.
@@ -64,15 +64,15 @@ pub enum Tone {
 }
 
 /// A transaction taken apart.
-pub struct Result {
+pub struct Apart {
     pub words: ResultWords,
     pub source: Text,
     /// Label, value, whether the value is in the mono face.
     pub facts: Vec<(&'static str, Text, bool)>,
     pub inputs_heading: Text,
-    pub inputs: Vec<Line>,
+    pub inputs: Vec<Row>,
     pub outputs_heading: Text,
-    pub outputs: Vec<Line>,
+    pub outputs: Vec<Row>,
     /// The hex, when it is shown.
     pub hex: Option<Text>,
 }

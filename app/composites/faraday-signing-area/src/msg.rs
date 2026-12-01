@@ -12,8 +12,13 @@ pub enum Msg {
 }
 
 impl From<Press> for Msg {
-    fn from(_press: Press) -> Msg {
-        todo!()
+    /// A child whose page presses nothing yet is routed by the ticket that builds it.
+    fn from(press: Press) -> Msg {
+        match press {
+            Press::Spend(p) => Msg::Spend(p.into()),
+            Press::Decode(p) => Msg::Decode(p.into()),
+            Press::Messages(p) => match p {},
+        }
     }
 }
 

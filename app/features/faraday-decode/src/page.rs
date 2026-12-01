@@ -8,7 +8,7 @@ use faraday_organisms::{
 use faraday_templates::menu_page::page_span;
 use faraday_templates::screen::page_room;
 
-use crate::model::{Landing, Line, Result, Tone};
+use crate::model::{Apart, Landing, Row, Tone};
 use crate::{Decode, Model, Press};
 
 fn button<'s>(label: &'static str, style: Style, press: Press) -> ButtonModel<'s, Press> {
@@ -36,7 +36,7 @@ fn tone(t: Tone) -> Paint {
     }
 }
 
-fn line_row(l: &Line) -> RowModel<'_, Press> {
+fn line_row(l: &Row) -> RowModel<'_, Press> {
     RowModel {
         headline: Shown::plain(&l.head),
         supporting: Shown::plain(&l.under),
@@ -97,7 +97,7 @@ fn landing<'a>(l: &'a Landing<'a>) -> Content<'a, Press> {
     Content(blocks)
 }
 
-fn result<'a>(r: &'a Result) -> Content<'a, Press> {
+fn result<'a>(r: &'a Apart) -> Content<'a, Press> {
     let mut blocks = vec![Block::Heading(Shown::plain(r.words.heading))];
     blocks.push(Block::Fact {
         label: Shown::plain(r.words.source_label),
@@ -145,7 +145,7 @@ impl faraday_present::Page for Decode {
         let (x, w) = page_span(ui.compact, 0.0, cw);
         let content = match model {
             Model::Landing(l) => landing(l),
-            Model::Result(r) => result(r),
+            Model::Apart(r) => result(r),
         };
         content::draw(&content, ui, (x, 0.0, w));
     }

@@ -1,10 +1,33 @@
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, View};
+use faraday_kernel::{
+    Carried, Ctx, Effects, Feature, Message, Notice, Public, Route, View, route,
+};
 
-use crate::{Msg, Out, Signing, State};
+use crate::state::built;
+use crate::{Msg, Out, Page, Signing, State};
 
-/// Why a message is refused before `update` sees it.
+/// Why a message is refused before `update` sees it: the child's own refusal.
 #[derive(Public)]
-pub enum Refusal {}
+pub enum Refusal {
+    Decode(<faraday_decode::Decode as Feature>::Refusal),
+}
+
+/// What a child that is built does; a child that is not built does nothing.
+fn when<M: Message, O: Message>(built: bool, fx: impl FnOnce() -> Effects<M, O>) -> Effects<M, O> {
+    if built { fx() } else { Effects::none() }
+}
+
+/// What Decode asks of the composite.
+fn decode_out(out: faraday_decode::Out) -> Route<Msg, Out> {
+    use faraday_decode::Out as D;
+    match out {
+        D::Open(page) => Route::Up(Out::Open(match page {
+            faraday_decode::Page::Decode => Page::Decode,
+            faraday_decode::Page::NonceCheck => Page::NonceCheck,
+            faraday_decode::Page::SignerCheck => Page::SignerCheck,
+        })),
+        D::Scan(scan) => Route::Up(Out::Scan(scan)),
+    }
+}
 
 impl Feature for Signing {
     type State = State;
@@ -16,15 +39,35 @@ impl Feature for Signing {
         (State::start(carried, cx), Effects::none())
     }
 
-    fn update(_state: &mut State, _msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        todo!()
+    fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        match msg {
+            Msg::Spend(_) => when(built::SPEND, || todo!()),
+            Msg::Decode(m) => when(built::DECODE, || {
+                route::<faraday_decode::Decode>(&mut state.decode, m, cx)
+                    .lift(Msg::Decode, decode_out)
+            }),
+            Msg::Messages(_) => when(built::MESSAGES, || todo!()),
+            Msg::Press(press) => Self::update(state, Msg::from(press), cx),
+        }
     }
 
-    fn notice(_state: &mut State, _notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        todo!()
+    /// Every notice goes to each child that is built, in order (03 A21).
+    fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        let mut fx = Effects::none();
+        fx = fx.and(when(built::SPEND, || todo!()));
+        fx = fx.and(when(built::DECODE, || {
+            <faraday_decode::Decode as Feature>::notice(&mut state.decode, notice, cx)
+                .lift(Msg::Decode, decode_out)
+        }));
+        fx.and(when(built::MESSAGES, || todo!()))
     }
 
-    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
-        todo!()
+    fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
+        match msg {
+            Msg::Decode(m) if built::DECODE => {
+                faraday_decode::Decode::refuses(&state.decode, m, view).map(Refusal::Decode)
+            }
+            Msg::Spend(_) | Msg::Decode(_) | Msg::Messages(_) | Msg::Press(_) => None,
+        }
     }
 }

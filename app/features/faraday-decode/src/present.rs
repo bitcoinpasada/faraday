@@ -202,7 +202,7 @@ fn source_text(show: &Show<'_>, source: &Source) -> Text {
     }
 }
 
-fn result(show: &Show<'_>, view: &View<'_>, on: &OnShow) -> model::Result {
+fn result(show: &Show<'_>, view: &View<'_>, on: &OnShow) -> model::Apart {
     let s = show.strings();
     let d: &Decoded = &on.decoded;
     let fee = match d.fee {
@@ -239,7 +239,7 @@ fn result(show: &Show<'_>, view: &View<'_>, on: &OnShow) -> model::Result {
         .inputs
         .iter()
         .enumerate()
-        .map(|(i, input)| model::Line {
+        .map(|(i, input)| model::Row {
             head: text!("{i} · {}:{}", input.outpoint.0, input.outpoint.1),
             under: input_line(show, input),
             amount: input.amount.map(|a| btc(show, a)),
@@ -252,7 +252,7 @@ fn result(show: &Show<'_>, view: &View<'_>, on: &OnShow) -> model::Result {
         .iter()
         .map(|o| {
             let (whose, tone) = whose(show, view, o);
-            model::Line {
+            model::Row {
                 head: o
                     .address
                     .as_ref()
@@ -267,7 +267,7 @@ fn result(show: &Show<'_>, view: &View<'_>, on: &OnShow) -> model::Result {
     let hex = on
         .show_hex
         .then(|| spaced(faraday_crypto::hex::encode_string(&consensus::serialize(&d.tx)).as_str()));
-    model::Result {
+    model::Apart {
         words: ResultWords {
             heading: s.decode_decode_a_transaction,
             back: match on.back {
@@ -294,7 +294,7 @@ impl Present for Decode {
 
     fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
         if let Some(on) = state.shown() {
-            return Model::Result(Box::new(result(show, view, on)));
+            return Model::Apart(Box::new(result(show, view, on)));
         }
         let s = show.strings();
         Model::Landing(Landing {
