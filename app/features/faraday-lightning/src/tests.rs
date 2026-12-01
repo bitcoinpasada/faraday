@@ -368,3 +368,69 @@ fn core_lightning_words_make_a_node_and_wrong_words_none() {
         assert_eq!(flow.at(), LightningStep::Node);
     });
 }
+
+const SPANISH: &str = "ábaco ábaco ábaco ábaco ábaco ábaco ábaco ábaco ábaco ábaco ábaco abierto";
+
+/// Invariant: Core Lightning's words typed in another language than English are refused with the not-English line and give no node.
+/// Regression: Spanish words were read as English words, or refused with the line of words that are no words.
+/// Owner: app
+#[test]
+fn core_lightning_words_in_another_language_are_refused_by_name() {
+    with_key(TestView::device(), |cx, _| {
+        let mut flow = LightningFlow::new();
+        let _ = flow.own(LightningOwn::Pick(NodeSource::CoreLightning), cx);
+        let _ = flow.own(
+            LightningOwn::Words(faraday_text_field::Msg::Fill(
+                faraday_text::secret::SecretText::of(SPANISH),
+            )),
+            cx,
+        );
+        let _ = flow.own(LightningOwn::Read, cx);
+        assert!(flow.node().is_none());
+        assert_eq!(
+            flow.error().map(Text::as_str),
+            Some(faraday_strings::EN.lightning_hsm_not_english)
+        );
+        assert_eq!(flow.at(), LightningStep::Words);
+    });
+}
+
+/// Invariant: A loaded key whose words are Spanish gives its ldk-node key but no Core Lightning key: choosing it as Core Lightning's leaves the page on the sources with no node.
+/// Regression: A key of another language than English was read as Core Lightning's English words, or left a node of the key chosen before on show.
+/// Owner: app
+#[test]
+fn a_loaded_key_in_another_language_gives_no_core_lightning_node() {
+    let view = TestView::device().with_key(faraday_testkit::TestSeed {
+        name: "Spanish",
+        words: SPANISH,
+    });
+    let cx = view.ctx();
+    let fp = cx
+        .view
+        .session
+        .keys()
+        .info(0)
+        .map(|i| i.fingerprint.0)
+        .unwrap_or_default();
+    let mut flow = LightningFlow::new();
+    let _ = flow.own(LightningOwn::Pick(NodeSource::Key(fp)), &cx);
+    assert!(flow.node().is_some());
+    let _ = flow.own(LightningOwn::Pick(NodeSource::KeyCln(fp)), &cx);
+    assert!(flow.node().is_none());
+    assert_eq!(flow.at(), LightningStep::Source);
+}
+
+/// Invariant: A read of words that fails leaves no node line from the key chosen before it.
+/// Regression: The node of a loaded key stayed on the page after a failed read of typed words.
+/// Owner: app
+#[test]
+fn a_failed_read_clears_the_node_line() {
+    with_key(TestView::device(), |cx, fp| {
+        let mut flow = LightningFlow::new();
+        let _ = flow.own(LightningOwn::Pick(NodeSource::Key(fp)), cx);
+        assert!(flow.node().is_some());
+        let _ = flow.own(LightningOwn::Read, cx);
+        assert!(flow.node().is_none());
+        assert!(flow.error().is_some());
+    });
+}

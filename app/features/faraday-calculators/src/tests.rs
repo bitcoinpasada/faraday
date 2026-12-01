@@ -373,3 +373,67 @@ fn a_lock_wipes_what_is_typed_and_what_it_worked_out() {
     let _ = Calculators::notice(&mut s, &Notice::Left, &cx);
     assert!(s.text().is_empty() && s.outcome().is_none());
 }
+
+/// Invariant: An amount that would be more than every satoshi there will be reads as that many satoshi, in any unit.
+/// Regression: A very long amount overflowed or read as more than 21 million bitcoin.
+/// Owner: app
+#[test]
+fn an_amount_reads_at_most_every_satoshi_there_will_be() {
+    assert_eq!(crate::units::sats("9999999999999999", 0), crate::MAX_SATS);
+    assert_eq!(crate::units::sats("21000000.00000001", 1), crate::MAX_SATS);
+    assert_eq!(crate::units::sats("21000000", 1), crate::MAX_SATS);
+    assert_eq!(crate::units::sats("0.00000001", 1), 1);
+}
+
+/// Invariant: A policy that is not one is refused with the line that says so and what the compiler said.
+/// Regression: A bad policy gave no line, or the line of a script that does not compile.
+/// Owner: app
+#[test]
+fn the_miniscript_compiler_says_why_a_policy_is_refused() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut s = State::new();
+    with(&mut s, &cx, Tool::Miniscript, "pk(");
+    assert_eq!(s.outcome().and_then(|o| o.note), Some(Note::NotPolicy));
+    let said = faraday_app_test::with_show(|show| {
+        let model = <Calculators as faraday_present::Present>::present(&s, &cx.view, show);
+        model.note.map(|t| t.as_str().to_owned())
+    });
+    assert!(said.is_some_and(|t| t.starts_with("Not a policy: ")));
+}
+
+/// Invariant: A policy names a loaded key by its fingerprint, and the descriptor carries that key's account key with both chains and says it is one this device holds.
+/// Regression: A fingerprint of a loaded key was refused as not a key, or the descriptor named another key.
+/// Owner: app
+#[test]
+fn a_loaded_key_is_named_by_its_fingerprint_in_a_policy() {
+    let view = TestView::device().with_key(faraday_testkit::test_seeds()[0]);
+    let cx = view.ctx();
+    let fp = cx
+        .view
+        .session
+        .keys()
+        .info(0)
+        .map(|i| i.fingerprint.to_string())
+        .unwrap_or_default();
+    let mut s = State::new();
+    with(&mut s, &cx, Tool::Miniscript, &format!("pk({fp})"));
+    assert_eq!(s.outcome().and_then(|o| o.note), None);
+    let descriptor = data(&s, Head::Descriptor).unwrap_or_default();
+    assert!(descriptor.starts_with("wsh("), "{descriptor}");
+    assert!(descriptor.contains(&fp) && descriptor.contains("/<0;1>/*"));
+    assert_eq!(word(&s, Head::Wallet), Some(Word::OneThisDevice));
+}
+
+/// Invariant: A name in a policy that is no loaded key's fingerprint compiles as written, and the result says its keys still need their origins.
+/// Regression: A name of a key that is not loaded was refused, or the result said it was a wallet this device holds.
+/// Owner: app
+#[test]
+fn a_name_that_is_no_loaded_key_needs_its_origin() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut s = State::new();
+    with(&mut s, &cx, Tool::Miniscript, "pk(deadbeef)");
+    assert_eq!(s.outcome().and_then(|o| o.note), None);
+    assert_eq!(word(&s, Head::Wallet), Some(Word::KeysNeedOrigins));
+}

@@ -380,6 +380,7 @@ impl StepFlow for LightningFlow {
                     NodeSource::Key(_) | NodeSource::KeyCln(_) => {
                         if self.find(source, cx).is_err() {
                             self.source = None;
+                            self.at = LightningStep::Source;
                         }
                     }
                 }
