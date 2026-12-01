@@ -106,18 +106,24 @@ fn held_in(view: TestView, key: Option<&Made>, revoked: Option<u32>) -> Held {
 
 /// An open vault holding both keys.
 fn held_two(first: &Made, second: &Made) -> Held {
-    let mut h = held(Some(first), None);
+    held_two_in(TestView::device().with_selftest_passed(), first, second)
+}
+
+/// An open vault holding both keys, in `view`.
+fn held_two_in(view: TestView, first: &Made, second: &Made) -> Held {
     let mut shelf = OpenVaults::default();
     let stretched = StretchJob::open(file().clone(), SecretText::of("abc")).run(test_compute());
     let Ok((id, _)) = shelf.adopt(stretched) else {
         panic!("the vault file opens")
     };
-    h.at = shelf.insert(id, &first.key).expect("the first goes in");
-    h.second = shelf.insert(id, &second.key);
-    h.view = TestView::device()
-        .with_selftest_passed()
-        .with_vaults(Box::new(Shelf(shelf)));
-    h
+    let at = shelf.insert(id, &first.key).expect("the first goes in");
+    let second = shelf.insert(id, &second.key);
+    Held {
+        view: view.with_vaults(Box::new(Shelf(shelf))),
+        id,
+        at,
+        second,
+    }
 }
 
 fn cx_at(h: &Held, at: Option<u32>) -> Ctx<'_> {
@@ -959,8 +965,8 @@ fn hold_signing(state: &mut State, h: &Held, bytes: &[&[u8]]) -> faraday_app_tes
     seen(route::<Gpg>(state, Press::SignHold.into(), &cx))
 }
 
-/// Invariant: Sign a file's hold reads each ticked file again and signs it only while its bytes are those ticked and no file of the signature's name waits in the Outbox; a signature is one detached armoured block named `{file}.asc`, and the person is told how many wait or why one did not.
-/// Regression: a file replaced after it was ticked was signed, and a signature written over a waiting file of its name.
+/// Invariant: Sign a file's hold reads each ticked file again and signs it only while its bytes are those ticked and no file of the signature's name, in any letter case, waits in the Outbox; a signature is one detached armoured block named `{file}.asc`, and the person is told how many wait or why one did not.
+/// Regression: a file replaced after it was ticked was signed, and a signature written over a waiting file of its name, in any letter case.
 /// Owner: app
 #[test]
 fn the_hold_signs_a_ticked_file_only_while_it_is_unchanged_and_its_signature_is_free() {
@@ -1005,7 +1011,7 @@ fn the_hold_signs_a_ticked_file_only_while_it_is_unchanged_and_its_signature_is_
     let fx = read_all(&mut state, &h, fx, &[b"changed\n"]);
     assert!(fx.changes.is_empty());
     assert_eq!(fx.notes.len(), 1);
-    // A signature of that name waits: nothing is put over it; one of other letters is no hindrance.
+    // A signature of that name waits, in any letter case: nothing is put over it.
     let (h, mut state) = signing(&["a.txt"], &["a.txt.asc"]);
     let fx = hold_signing(&mut state, &h, &[ticked]);
     let fx = read_all(&mut state, &h, fx, &[ticked]);
@@ -1014,48 +1020,93 @@ fn the_hold_signs_a_ticked_file_only_while_it_is_unchanged_and_its_signature_is_
     let (h, mut state) = signing(&["a.txt"], &["A.TXT.ASC"]);
     let fx = hold_signing(&mut state, &h, &[ticked]);
     let fx = read_all(&mut state, &h, fx, &[ticked]);
-    assert_eq!(fx.changes.len(), 1);
+    assert!(fx.changes.is_empty(), "a file of that name in other letters is not replaced");
+    assert_eq!(fx.notes.len(), 1);
 }
 
-/// Invariant: the signing page takes only the answers of the listing it asked: a read for another ticket, for a file not asked for or after the page was left lists nothing, and a lock or leaving the page takes the files read off it.
-/// Regression: a late read of an earlier listing, or of another file, put files on the page, and the hashes and texts of files stayed after Lock.
+/// Invariant: the signing page takes only the answers of the listing it asked: a read for another ticket, for an Inbox file not asked for, or a second one for a file already listed adds nothing; leaving the page and a lock take the files read off it.
+/// Regression: a late read of an earlier listing, or of a signature file never asked for, put files on the page, and the hashes and texts of files stayed after Left and Lock.
 /// Owner: app
 #[test]
-fn only_the_listing_asked_is_taken_and_a_lock_takes_it_away() {
-    use faraday_kernel::shared::{AnyChange, Done, session};
-    let (h, mut state) = signing(&["a.txt", "b.txt"], &[]);
+fn only_the_listing_asked_is_taken_and_leaving_or_a_lock_takes_it_away() {
+    let (h, mut state) = signing(&["a.txt", "x.txt.asc"], &[]);
     let cx = cx_at(&h, Some(THEN + DAY));
+    let (a, x) = (cx.view.session.inbox()[0].id, cx.view.session.inbox()[1].id);
+    let files = |s: &State| s.sign.as_ref().map_or(0, |p| p.files.len());
     // Two listings: the first one's answers are stale.
     let first = seen(route::<Gpg>(&mut state, Press::Sign.into(), &cx));
     let second = seen(route::<Gpg>(&mut state, Press::Sign.into(), &cx));
     let stale = read_all(&mut state, &h, first, &[b"one", b"two"]);
     assert!(stale.changes.is_empty());
-    assert!(state.sign.as_ref().is_some_and(|p| p.files.is_empty()));
-    // An answer for a file the page did not ask for is dropped too.
-    let (any, reply) =
-        faraday_app_test::changed(second.changes.into_iter().next().expect("a read"));
-    let AnyChange::Session(session::Change::ReadFile(read)) = any else {
-        panic!("a file is read")
-    };
-    let _ = read;
-    let answer = Ok(faraday_port::bytes::Bytes::new(b"x".to_vec()));
-    let msg = reply(Done::Session(session::Done::ReadFile(answer))).0;
-    let Msg::Listed(ticket, _, bytes) = msg else {
+    assert_eq!(files(&state), 0);
+    // The live ticket, for an Inbox file the page did not ask for: dropped.
+    let Msg::Listed(ticket, id, bytes) = answer_read(second, Some(b"one")) else {
         panic!("the answer is a listed file")
     };
-    drop(route::<Gpg>(
-        &mut state,
-        Msg::Listed(ticket, faraday_kernel::FileId::minted(999), bytes),
-        &cx,
-    ));
-    assert!(state.sign.as_ref().is_some_and(|p| p.files.is_empty()));
-    // A page that took a file holds it as a secret until a lock.
+    assert_eq!(id, a);
+    let again = || Ok(faraday_port::bytes::Bytes::new(b"one".to_vec()));
+    drop(route::<Gpg>(&mut state, Msg::Listed(ticket, x, again()), &cx));
+    assert_eq!(files(&state), 0);
+    // The file asked for is listed once, however often it is answered.
+    drop(route::<Gpg>(&mut state, Msg::Listed(ticket, a, bytes), &cx));
+    drop(route::<Gpg>(&mut state, Msg::Listed(ticket, a, again()), &cx));
+    assert_eq!(files(&state), 1);
+    assert!(state.holds().typed, "the files read are held");
+    // Left takes the page and what it read away; so does a lock.
+    state_left(&mut state, &cx);
+    assert!(state.sign.is_none());
+    let fx = seen(route::<Gpg>(&mut state, Msg::Show(h.id, h.at), &cx));
+    drop(fx);
     let fx = seen(route::<Gpg>(&mut state, Press::Sign.into(), &cx));
     drop(read_all(&mut state, &h, fx, &[b"one", b"two"]));
-    assert!(state.holds().typed, "the files read are held");
+    assert_eq!(files(&state), 1);
     state.at_lock();
     assert!(state.sign.is_none());
     assert!(!state.holds().typed);
+}
+
+/// Invariant: the hold signs nothing, and asks for no file, with no sheet up, with the clock not known or once another key is shown; Sign with nothing ticked opens no sheet.
+/// Regression: a hold pressed with no sheet, no clock or on a page opened for another key signed.
+/// Owner: app
+#[test]
+fn the_hold_signs_nothing_without_its_sheet_a_clock_or_the_key_it_was_opened_for() {
+    let key = made("Ann <ann@example.org>", 0);
+    let other = made("Bob <bob@example.org>", 0);
+    let mut view = TestView::device().with_selftest_passed();
+    view = view.with_inbox_file("a.txt", faraday_kernel::session::FileKind::Other);
+    view = view.with_inbox_file("b.txt", faraday_kernel::session::FileKind::Other);
+    let h = held_two_in(view, &key, &other);
+    let cx = cx_at(&h, Some(THEN + DAY));
+    let page = |state: &mut State, tick: bool| {
+        let _ = route::<Gpg>(state, Msg::Show(h.id, h.at), &cx);
+        let fx = seen(route::<Gpg>(state, Press::Sign.into(), &cx));
+        drop(read_all(state, &h, fx, &[b"one", b"two"]));
+        if tick {
+            drop(route::<Gpg>(state, Press::Tick(0).into(), &cx));
+        }
+    };
+    let nothing = |fx: faraday_app_test::Seen<Msg, Out>| fx.changes.is_empty();
+    // Two files and none ticked: Sign opens no sheet.
+    let mut state = State::new();
+    page(&mut state, false);
+    drop(route::<Gpg>(&mut state, Press::SignSheet.into(), &cx));
+    assert!(state.sign.as_ref().is_some_and(|p| !p.sheet));
+    // Ticked, but no sheet: the hold asks for nothing.
+    let mut state = State::new();
+    page(&mut state, true);
+    assert!(nothing(seen(route::<Gpg>(&mut state, Press::SignHold.into(), &cx))));
+    // The sheet up, then no clock: the hold asks for nothing.
+    drop(route::<Gpg>(&mut state, Press::SignSheet.into(), &cx));
+    assert!(state.sign.as_ref().is_some_and(|p| p.sheet));
+    let no_clock = cx_at(&h, None);
+    assert!(nothing(seen(route::<Gpg>(&mut state, Press::SignHold.into(), &no_clock))));
+    // Another key shown after the page was opened and a file ticked: nothing is signed.
+    let mut state = State::new();
+    page(&mut state, true);
+    let second = h.second.expect("a second key");
+    drop(route::<Gpg>(&mut state, Msg::Show(h.id, second), &cx));
+    drop(route::<Gpg>(&mut state, Press::SignSheet.into(), &cx));
+    assert!(nothing(seen(route::<Gpg>(&mut state, Press::SignHold.into(), &cx))));
 }
 
 /// The one `ReadFile` of `fx` answered with `bytes` (or no file), the message that comes back.

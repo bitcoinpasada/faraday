@@ -717,7 +717,7 @@ fn signed_read(
         .session
         .outbox()
         .iter()
-        .any(|f| f.name.as_str() == out.as_str());
+        .any(|f| f.name.as_str().eq_ignore_ascii_case(out.as_str()));
     match read {
         Ok(bytes) if unchanged && !exists => {
             if let Some(sig) =

@@ -357,4 +357,11 @@ fn a_gpg_keys_item_opens_the_keys_page_and_back_shows_the_item_again() {
     assert!(on_gpg_page(&state));
     let _ = drive(&mut state, Msg::Contents(C::Press(P::Kind(0))), &cx);
     assert_eq!(state.gpg.shown(), None);
+    // Opened again, then the contents left by Back: the key's page goes too.
+    let _ = drive(&mut state, Msg::Contents(C::Show(id)), &cx);
+    let _ = drive(&mut state, Msg::Contents(C::Press(P::Kind(4))), &cx);
+    let _ = drive(&mut state, Msg::Contents(C::Press(P::Item(at))), &cx);
+    assert!(on_gpg_page(&state));
+    let _ = drive(&mut state, Msg::Contents(C::Press(P::Back)), &cx);
+    assert_eq!(state.gpg.shown(), None);
 }
