@@ -73,6 +73,10 @@ fn shelf(policy: &WalletPolicy, answers: &faraday_plan::Answers) -> Shelf {
 }
 
 /// The same, with the places' names the record kept.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test makes and opens a vault file, which in the app only the vault owners do"
+)]
 fn shelf_named(policy: &WalletPolicy, answers: &faraday_plan::Answers, names: &[&str]) -> Shelf {
     let mut store = OpenVaults::default();
     let file = StretchJob::make(
