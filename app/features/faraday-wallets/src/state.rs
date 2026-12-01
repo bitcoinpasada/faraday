@@ -93,15 +93,23 @@ impl State {
     /// Costs a key derivation per key of `policy` under a loaded fingerprint. A wallet came: its
     /// key states are worked out once, here, and drawing only reads them. A wallet held already
     /// keeps its ticks.
-    pub(crate) fn came(&mut self, id: WalletId, policy: &WalletPolicy, keys: &Keys, c: &Compute) {
+    /// Whether the wallet is new here.
+    pub(crate) fn came(
+        &mut self,
+        id: WalletId,
+        policy: &WalletPolicy,
+        keys: &Keys,
+        c: &Compute,
+    ) -> bool {
         if self.cards.held.iter().any(|h| h.id == id) {
-            return;
+            return false;
         }
         self.cards.held.push(Held {
             id,
             policy: policy.clone(),
             checks: KeyChecks::of(keys, c, policy),
         });
+        true
     }
 
     /// A wallet left: its key states, a name being typed for it and a move from or to it go too.
@@ -159,6 +167,15 @@ impl State {
         if let Some(h) = self.cards.held.iter_mut().find(|h| h.id == id) {
             h.checks.merge_ticks(&h.policy, from, ticks);
         }
+    }
+
+    /// The wallet `id` as this feature holds it; `None` for a wallet not held.
+    pub(crate) fn policy_of(&self, id: WalletId) -> Option<&WalletPolicy> {
+        self.cards
+            .held
+            .iter()
+            .find(|h| h.id == id)
+            .map(|h| &h.policy)
     }
 
     /// The Wallets page shows wallet `id`'s card.

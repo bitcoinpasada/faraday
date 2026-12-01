@@ -612,7 +612,7 @@ In `app/owners/`, `owner = true`. Their crates may call `Job::heavy` and `Job::s
 |---|---|---|---|---|
 | `faraday-session` | feature | the key store, wallets, what waits, Inbox and Outbox, the session's randomness, keys held for backup (03 §7.1); `impl session::Read` | keys, bip, crypto, entropy, psbt, intake, paper, vault, text, secrets | `wallets.md` (the session), `files-inbox.md` (Inbox, Outbox), `randomness.md` (the session's), `lock.md` (held for backup) |
 | `faraday-settings` | feature | the person's choices, Set the time, the settings file (03 §7.2) | paper, text | `settings-time.md` |
-| `faraday-vaults` | composite | the open vaults and the vault features; the nonce history (`NoteNonces`) and the wallet records' label counts (`RaiseLabels`) (03 §7.5, §7.6); `impl vaults::Read` | bip, keys, vault, crypto, plan, and its six children | the vault area |
+| `faraday-vaults` | composite | the open vaults and the vault features; the nonce history (`NoteNonces`) the wallet records' label counts (`RaiseLabels`) and a register sheet's key ticks (`KeepTicks`) (03 §7, §7.5, §7.6); `impl vaults::Read` | bip, keys, vault, crypto, plan, and its six children | the vault area |
 | `faraday-vault-list` | feature | the list and Create a vault | keys, vault, bip, codec, pass-field, text, crypto | `vault-list-create.md` |
 | `faraday-vault-unlock` | feature | Unlock (`Job::heavy`) | keys, vault, pass-field, text, crypto | `vault-unlock.md` |
 | `faraday-vault-contents` | feature | inside a vault, KeePass export | keys, vault, bip, codec, crypto, psbt, pass-field, secrets, text, intake | `vault-contents.md` |
