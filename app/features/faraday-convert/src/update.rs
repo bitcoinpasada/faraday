@@ -589,7 +589,7 @@ impl Convert {
             cx.view.session.keys(),
             key_for(self, &cx.view, target).unwrap_or(0),
         );
-        let n = make::need(keys, i, target, &self.shape(settings));
+        let n = make::need(keys, i, target, &self.shape(settings, &[]));
         if n == 0 {
             self.finish(target, settings, &[], cx);
             return FlowFx::<Convert>::none();
@@ -605,7 +605,7 @@ impl Convert {
         )
     }
 
-    fn shape(&self, settings: bool) -> Shape<'_> {
+    fn shape<'a>(&'a self, settings: bool, taken: &'a [[u8; 4]]) -> Shape<'a> {
         let (parts, k, n) = if settings {
             (self.parts, self.k, self.n)
         } else {
@@ -617,6 +617,7 @@ impl Convert {
             n,
             slip_t: self.slip_t,
             slip: &self.slip,
+            taken,
         }
     }
 
@@ -629,7 +630,19 @@ impl Convert {
         let Some(info) = keys.source_info(i) else {
             return;
         };
-        let given = make::convert(keys, cx.compute, i, target, &self.shape(settings), random);
+        let taken = if target == Target::Codex32 {
+            crate::taken::ids(&cx.view)
+        } else {
+            Vec::new()
+        };
+        let given = make::convert(
+            keys,
+            cx.compute,
+            i,
+            target,
+            &self.shape(settings, &taken),
+            random,
+        );
         let (checkable, paths) = (
             target.checks(info.language),
             paths_of(&cx.view, info.fingerprint),
@@ -1184,8 +1197,8 @@ impl StepFlow for Convert {
                     Some(_) => None,
                     None => Some(Refusal::NotOffered),
                 },
-                // A split codex32 set is made without the identifiers other sets carry, which
-                // `main` passed: not offered until they are (Open).
+                // The split is passed the identifiers other sets carry; the steppers are not drawn
+                // (09, Open).
                 Press::K(_) | Press::N(_) => Some(Refusal::NotOffered),
                 Press::Parts(_) => {
                     (self.at != Step::Settings || !self.settings || self.set.is_some())

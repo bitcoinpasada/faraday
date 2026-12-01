@@ -7446,3 +7446,144 @@ mod vault_key_source {
         assert_eq!(state.keys().len(), 0);
     }
 }
+
+mod set_records {
+    use super::*;
+    use faraday_bip::keys::Fingerprint;
+    use faraday_kernel::session::{RecordRefusal, RecordSet, SetMade};
+    use faraday_keys::slip39_set::{GroupFacts, SetFacts};
+    use faraday_vault::slip39::{Group, Slip39Facts};
+    use faraday_vault::xor::XorFacts;
+
+    fn record(
+        state: &mut State,
+        cx: &Ctx<'_>,
+        n: u32,
+        key: Fingerprint,
+        made: SetMade,
+    ) -> Result<(), RecordRefusal> {
+        let mut fx = give(state, cx, n, Change::RecordSet(RecordSet { key, made }));
+        match fx.dones.pop() {
+            Some((i, Done::Session(session::Done::RecordSet(answer)))) if i == id(n) => answer,
+            _ => panic!("the record was not answered"),
+        }
+    }
+
+    fn held(state: &State) -> Fingerprint {
+        state.keys().all().next().expect("a key").fingerprint
+    }
+
+    fn facts(identifier: u16) -> Slip39Facts {
+        Slip39Facts {
+            identifier,
+            exponent: 0,
+            threshold: 1,
+            groups: vec![Group {
+                threshold: 2,
+                count: 3,
+                made: 0b111,
+            }],
+        }
+    }
+
+    fn typed(identifier: u16) -> Box<SetFacts> {
+        Box::new(SetFacts {
+            identifier,
+            extendable: false,
+            iteration_exponent: 0,
+            secret_len: 16,
+            group_threshold: 1,
+            group_count: 1,
+            groups: vec![GroupFacts {
+                index: 0,
+                threshold: 2,
+                members: vec![0, 1],
+                quorum: true,
+            }],
+            recoverable: true,
+        })
+    }
+
+    /// Invariant: A set Convert made and saved is recorded on the held key it was made of, as the key's Check or Convert page sees it; a second set of a kind, a key no longer held and facts the layout cannot hold are refused and record nothing.
+    /// Regression: A saved set is recorded on no key, on a key that was not asked, over the set the key had, or a refusal still changes the record.
+    /// Owner: app
+    #[test]
+    fn a_saved_set_is_recorded_on_its_key_and_refusals_record_nothing() {
+        let view = TestView::device();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let _ = add_words(&mut state, &cx, 1);
+        let fp = held(&state);
+        let xor = XorFacts {
+            parts: vec![[1; 4], [2; 4]],
+        };
+        assert_eq!(
+            record(&mut state, &cx, 2, fp, SetMade::Xor(xor.clone())),
+            Ok(())
+        );
+        assert_eq!(state.keys().all().next().unwrap().xor, Some(xor));
+        let other = XorFacts {
+            parts: vec![[3; 4], [4; 4]],
+        };
+        assert_eq!(
+            record(&mut state, &cx, 3, fp, SetMade::Xor(other)),
+            Err(RecordRefusal::Kept)
+        );
+        assert_eq!(
+            record(
+                &mut state,
+                &cx,
+                4,
+                Fingerprint([9; 4]),
+                SetMade::Slip39(facts(5))
+            ),
+            Err(RecordRefusal::NotHeld)
+        );
+        let mut unsound = facts(5);
+        unsound.exponent = 99;
+        assert_eq!(
+            record(&mut state, &cx, 5, fp, SetMade::Slip39(unsound)),
+            Err(RecordRefusal::Unsound)
+        );
+        assert!(state.keys().all().next().unwrap().slip39.is_none());
+        assert_eq!(
+            record(&mut state, &cx, 6, fp, SetMade::Slip39(facts(5))),
+            Ok(())
+        );
+        assert_eq!(state.keys().all().next().unwrap().slip39, Some(facts(5)));
+    }
+
+    /// Invariant: A rotated SLIP-39 set replaces the record of the set it rotated, and is recorded nowhere when no held key records that set or the identifier did not change.
+    /// Regression: A rotate leaves the old set recorded, replaces another key's set, or records a set that kept its identifier.
+    /// Owner: app
+    #[test]
+    fn a_rotate_replaces_the_record_it_rotated() {
+        let view = TestView::device();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let _ = add_words(&mut state, &cx, 1);
+        let fp = held(&state);
+        let rotated = |old, new| SetMade::Slip39Rotated {
+            old: typed(old),
+            new: facts(new),
+        };
+        assert_eq!(
+            record(&mut state, &cx, 2, fp, rotated(5, 6)),
+            Err(RecordRefusal::NotHeld)
+        );
+        assert_eq!(
+            record(&mut state, &cx, 3, fp, SetMade::Slip39(facts(5))),
+            Ok(())
+        );
+        assert_eq!(
+            record(&mut state, &cx, 4, fp, rotated(5, 5)),
+            Err(RecordRefusal::SameIdentifier)
+        );
+        assert_eq!(
+            record(&mut state, &cx, 5, fp, rotated(7, 6)),
+            Err(RecordRefusal::NotHeld)
+        );
+        assert_eq!(record(&mut state, &cx, 6, fp, rotated(5, 6)), Ok(()));
+        assert_eq!(state.keys().all().next().unwrap().slip39, Some(facts(6)));
+    }
+}
