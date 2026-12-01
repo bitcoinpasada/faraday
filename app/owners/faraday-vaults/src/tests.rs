@@ -1575,7 +1575,9 @@ fn used(state: &State) -> Vec<String> {
 #[test]
 fn a_key_file_chosen_at_unlock_is_read_from_the_composite() {
     use faraday_kernel::{FileId, route};
-    let view = TestView::device().with_selftest_passed();
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_inbox_file("k.bin", faraday_kernel::session::FileKind::Other);
     let cx = view.ctx();
     let mut state = start(&view);
     let made = faraday_vault_list::Made {
@@ -1588,7 +1590,7 @@ fn a_key_file_chosen_at_unlock_is_read_from_the_composite() {
     let _ = seen(Vaults::update(&mut state, Msg::Made(Box::new(made)), &cx));
     assert!(used(&state).is_empty());
     let pick = Msg::Unlock(faraday_vault_unlock::Msg::Press(
-        faraday_vault_unlock::Press::KeyPick(FileId::minted(2), Text::of("k.bin")),
+        faraday_vault_unlock::Press::KeyPick(FileId::minted(100), Text::of("k.bin")),
     ));
     let _ = seen(route::<Vaults>(&mut state, pick, &cx));
     assert_eq!(used(&state), ["k.bin"]);
@@ -1600,7 +1602,9 @@ fn a_key_file_chosen_at_unlock_is_read_from_the_composite() {
 #[test]
 fn a_key_file_chosen_at_create_is_read_from_the_composite() {
     use faraday_kernel::FileId;
-    let view = TestView::device().with_selftest_passed();
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_inbox_file("photo.jpg", faraday_kernel::session::FileKind::Other);
     let cx = view.ctx();
     let mut state = start(&view);
     let list = |p| Msg::List(faraday_vault_list::Msg::Press(p));
@@ -1608,7 +1612,7 @@ fn a_key_file_chosen_at_create_is_read_from_the_composite() {
     drive(
         &mut state,
         list(faraday_vault_list::Press::KeyFile(
-            FileId::minted(3),
+            FileId::minted(100),
             Text::of("photo.jpg"),
         )),
         &cx,
