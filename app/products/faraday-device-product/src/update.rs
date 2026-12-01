@@ -290,6 +290,10 @@ mod tests {
     fn a_vault_ask_waits_for_a_held_capture_device_and_is_answered_up() {
         use faraday_runtime::Root;
         let view = on_a_monitor();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the test makes a gate of the vault owner's space to see it routed"
+        )]
         let gate = Gate::of_vaults(1).unwrap_or(Gate::app(0));
         let ask = |state: &mut DeviceApp, msg: Msg| {
             let mut outs = Vec::new();

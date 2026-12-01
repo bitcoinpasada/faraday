@@ -140,6 +140,10 @@ mod tests {
     /// Invariant: A gate made for a feature inside the app is never a vault owner's gate, whatever number it is given.
     /// Regression: `Gate` had a public field, so any crate could mint a gate in the vault owner's space and be answered as it.
     /// Owner: app
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test makes vault gates to compare them with in-app ones"
+    )]
     #[test]
     fn an_in_app_gate_never_equals_a_vault_gate() {
         for n in [0, 1, 4, 1 << 30, (1 << 31) - 1, 1 << 31, u32::MAX] {

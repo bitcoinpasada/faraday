@@ -916,7 +916,6 @@ dependencies = [
  "faraday-bip",
  "faraday-device",
  "faraday-devices",
- "faraday-draw",
  "faraday-fixture-adapters",
  "faraday-home",
  "faraday-kernel",

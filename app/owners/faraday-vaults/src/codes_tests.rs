@@ -484,3 +484,59 @@ fn a_stale_answer_to_the_codes_screen_shows_nothing_on_the_entry_page() {
     drive(&mut state, Msg::Cleared(entry_ask[0]), &cx);
     assert!(draws_qr(&view, &state));
 }
+
+/// An entry's page with its TOTP QR eye pressed: the gate asked, and the state.
+fn eye_pressed(cx: &Ctx<'_>) -> (State, faraday_kernel::Gate) {
+    let (mut state, _, at) = opened(cx);
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::Kind(ENTRIES)),
+        cx,
+    );
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::Item(at)),
+        cx,
+    );
+    let eye = contents(faraday_vault_contents::Press::Eye(
+        faraday_vault_contents::Secret::TotpQr,
+    ));
+    let asked = drive_asks(&mut state, eye, cx);
+    assert_eq!(asked.len(), 1);
+    (state, asked[0])
+}
+
+/// Invariant: A notice that the vault pages were left takes a shown secret out of the vault owner's state, with no press on the page.
+/// Regression: Leaving the vault pages for Home kept the words of an eye in the owner's state while Home was up.
+/// Owner: app
+#[test]
+fn leaving_the_vault_pages_takes_the_shown_secret_out_of_the_state() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = cx_at(&view);
+    let (mut state, gate) = eye_pressed(&cx);
+    drive(&mut state, Msg::Cleared(gate), &cx);
+    assert!(state.contents.holds_a_secret());
+    let _ = seen(Vaults::notice(
+        &mut state,
+        &faraday_kernel::Notice::Left,
+        &cx,
+    ));
+    assert!(!state.contents.holds_a_secret());
+}
+
+/// Invariant: An answer of the device check that comes after the vault pages were left shows nothing.
+/// Regression: The vault owner kept the gate of an ask across leaving, so a late answer showed a secret on a page the person had left.
+/// Owner: app
+#[test]
+fn an_answer_after_leaving_the_vault_pages_shows_nothing() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = cx_at(&view);
+    let (mut state, gate) = eye_pressed(&cx);
+    let _ = seen(Vaults::notice(
+        &mut state,
+        &faraday_kernel::Notice::Left,
+        &cx,
+    ));
+    drive(&mut state, Msg::Cleared(gate), &cx);
+    assert!(!state.contents.holds_a_secret());
+}

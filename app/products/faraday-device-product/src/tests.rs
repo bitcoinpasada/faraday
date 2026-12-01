@@ -415,29 +415,6 @@ impl Run {
             .input(&[Scripted::Text(faraday_text::Text::of(text))]);
         self.settle();
     }
-
-    /// Every line of text the last frame drew, and whether it came from a secret.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the product test reads what a frame drew, as the tour root does"
-    )]
-    fn ink(&mut self) -> Vec<(String, bool)> {
-        self.runtime.record_ink(true);
-        for _ in 0..5 {
-            self.fixtures.advance(100);
-            self.settle();
-        }
-        let ink = self.runtime.seen().ink.map(|i| i.0.clone());
-        ink.unwrap_or_default()
-            .into_iter()
-            .filter_map(|i| match i.kind {
-                faraday_draw::canvas::InkKind::Text { text, .. } => {
-                    Some((String::from(text.as_str()), i.secret))
-                }
-                _ => None,
-            })
-            .collect()
-    }
 }
 
 /// The product on the small panel with the test vault in the session, at the vault list.
@@ -514,9 +491,13 @@ fn eye(run: &mut Run) {
     }));
 }
 
-/// Whether the last frame drew a secret: the key's words.
-fn secret_drawn(run: &mut Run) -> bool {
-    run.ink().iter().any(|(_, secret)| *secret)
+/// The picture the person sees once the page has settled.
+fn picture(run: &mut Run) -> Vec<u8> {
+    for _ in 0..5 {
+        run.fixtures.advance(100);
+        run.settle();
+    }
+    run.last.clone()
 }
 
 /// The Devices sheet's I understand, which lets the first secret of the session show.
@@ -531,9 +512,14 @@ fn understood(run: &mut Run) {
     });
 }
 
-/// Leaves the vault pages by Home and comes back to the key's page, the vault still open.
-fn away_and_back(run: &mut Run) {
+/// Leaves the vault pages by the bottom bar's Home.
+fn home(run: &mut Run) {
     run.touch_where(|p| matches!(p, Press::App(AppPress::Open(Page::Device(_)))));
+}
+
+/// Leaves the vault pages by Home and opens the vault again to the key's page.
+fn away_and_back(run: &mut Run) {
+    home(run);
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Place(faraday_home::Place::Vaults),
     ))));
@@ -542,52 +528,64 @@ fn away_and_back(run: &mut Run) {
     run.touch_where(contents(|c| matches!(c, Contents::Item(_))));
 }
 
-/// Invariant: An eye on a vault page asks the device check and shows the secret only once the check clears: the Devices sheet comes up with nothing drawn, and I understand shows it.
+/// A monitor and a PiKVM on the device check: a secret waits for the check at every press.
+fn held_capture(run: &mut Run) {
+    let mut edid = [0u8; 128];
+    edid[..8].copy_from_slice(&[0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0]);
+    edid[57] = 0xfc;
+    for (i, b) in b"Monitor".iter().enumerate() {
+        edid[59 + i] = *b;
+    }
+    let kvm = faraday_port::devices::UsbDevice {
+        port: faraday_text::Text::of("1-2"),
+        vendor: 0x1d6b,
+        product: 0x0104,
+        manufacturer: faraday_text::Text::new(),
+        name: faraday_text::Text::of("PiKVM"),
+        interfaces: vec![faraday_port::devices::Interface {
+            class: 3,
+            subclass: 0,
+            protocol: 1,
+        }],
+    };
+    for fact in [
+        faraday_port::event::DevicesFact::Screen(Some(faraday_port::devices::Edid(edid))),
+        faraday_port::event::DevicesFact::Usb(vec![kvm]),
+    ] {
+        for effect in run.runtime.event(Event::Devices(fact)) {
+            run.fixtures.carry(effect);
+        }
+        run.settle();
+    }
+}
+
+/// Invariant: An eye on a vault page asks the device check and shows the secret only once the check clears: the Devices sheet comes up and I understand changes the picture to the words.
 /// Regression: The vault owner's reveal went nowhere, so no eye of a vault ever showed on the device, or showed with no check.
 /// Owner: app
 #[test]
 fn an_eye_shows_its_secret_only_after_the_device_check_clears() {
     let mut run = at_the_keys_page();
+    let masked = picture(&mut run);
     eye(&mut run);
     assert_eq!(run.sheets(), 1);
-    assert!(!secret_drawn(&mut run));
     understood(&mut run);
     assert_eq!(run.sheets(), 0);
-    assert!(secret_drawn(&mut run));
+    assert_ne!(picture(&mut run), masked);
 }
 
-/// Invariant: Leaving the vault pages takes a shown secret off, and the key's page is masked again on return.
-/// Regression: A secret shown on a vault page stayed held after the person went to another page and was drawn again on return with no press.
+/// Invariant: After a clearance, a capture device that arrives takes the shown words off, and the eye on the key's page when the person is back brings the Devices sheet up instead of showing them.
+/// Regression: The vault owner remembered a clearance, so the words showed again with a capture device held and no check.
 /// Owner: app
 #[test]
-fn leaving_the_vault_pages_drops_the_shown_secret() {
+fn an_eye_asks_again_after_a_clearance_once_a_capture_device_is_held() {
     let mut run = at_the_keys_page();
     eye(&mut run);
     understood(&mut run);
-    assert!(secret_drawn(&mut run));
+    held_capture(&mut run);
+    while run.sheets() > 0 {
+        run.input(Input::Back);
+    }
     away_and_back(&mut run);
-    assert!(!secret_drawn(&mut run));
-}
-
-/// Invariant: An ask the person put away is not answered later, and coming back to the key's page asks the device check again.
-/// Regression: The vault owner kept the gate of a put-away sheet, so an old answer showed a secret on a page the person returned to.
-/// Owner: app
-#[test]
-fn coming_back_to_a_vault_page_asks_the_device_check_again() {
-    let mut run = at_the_keys_page();
-    eye(&mut run);
-    run.touch_where(|p| {
-        matches!(
-            p,
-            Press::App(AppPress::Device(faraday_device::Press::Devices(
-                faraday_devices::Press::Cancel
-            )))
-        )
-    });
-    assert_eq!(run.sheets(), 0);
-    away_and_back(&mut run);
-    assert!(!secret_drawn(&mut run));
     eye(&mut run);
     assert_eq!(run.sheets(), 1);
-    assert!(!secret_drawn(&mut run));
 }

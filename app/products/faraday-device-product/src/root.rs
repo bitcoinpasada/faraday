@@ -137,8 +137,20 @@ impl Root for Device {
     }
 
     /// No stream fact has a feature to go to yet: the device check and the camera are not built.
-    fn fact(&self, _tops: &Tops<'_, Self>, _fact: Stream) -> Option<Addr<Self>> {
-        None
+    /// The device check's view of the USB devices and the screen goes to the device check.
+    fn fact(&self, _tops: &Tops<'_, Self>, fact: Stream) -> Option<Addr<Self>> {
+        let Stream::Devices(fact) = fact else {
+            return None;
+        };
+        let msg = match fact {
+            faraday_port::event::DevicesFact::Usb(devices) => faraday_devices::Msg::Usb(devices),
+            faraday_port::event::DevicesFact::Screen(edid) => faraday_devices::Msg::Screen(edid),
+            faraday_port::event::DevicesFact::BootUsb(names) => {
+                faraday_devices::Msg::BootUsb(names)
+            }
+            _ => return None,
+        };
+        Some(Addr::App(Msg::Device(faraday_device::Msg::Devices(msg))))
     }
 
     /// A mode change shows the Lock sheet, which asks first.
@@ -272,6 +284,10 @@ mod tests {
     /// Owner: app
     #[test]
     fn the_vault_owners_reveal_goes_to_the_device_check_and_back() {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the test makes a gate of the vault owner's space to see it routed"
+        )]
         let gate = Gate::of_vaults(4).unwrap_or(Gate::app(0));
         assert!(Device.cleared(Gate::app(4)).is_none());
         assert!(matches!(
