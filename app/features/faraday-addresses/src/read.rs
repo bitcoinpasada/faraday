@@ -103,10 +103,9 @@ mod tests {
 
     const ADDR: &str = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu";
 
-    // Invariant: an address of another network is refused naming both networks; a `bitcoin:` link
-    // gives its address; a checksum fault is told apart from text that is no address.
-    // Regression: a wrong-network address checked as if it were the loaded network's.
-    // Owner: app
+    /// Invariant: an address of another network is refused naming both networks; a `bitcoin:` link gives its address; a checksum fault is told apart from text that is no address.
+    /// Regression: a wrong-network address checked as if it were the loaded network's.
+    /// Owner: app
     #[test]
     fn address_text_is_read_as_main_read_it() {
         let main = Network::Mainnet;
@@ -115,10 +114,16 @@ mod tests {
         assert!(matches!(address_read(&uri, main), Some(Ok(_))));
         assert!(matches!(
             address_read(ADDR, Network::Testnet),
-            Some(Err(Unread::WrongNetwork { of: Network::Mainnet, here: Network::Testnet }))
+            Some(Err(Unread::WrongNetwork {
+                of: Network::Mainnet,
+                here: Network::Testnet
+            }))
         ));
         let bad = format!("{}x", &ADDR[..ADDR.len() - 1]);
-        assert_eq!(address_read(&bad, main).and_then(Result::err), Some(Unread::ChecksumFails));
+        assert_eq!(
+            address_read(&bad, main).and_then(Result::err),
+            Some(Unread::ChecksumFails)
+        );
         assert!(address_read("hello", main).is_none());
     }
 }

@@ -11,8 +11,8 @@ mod model;
 mod msg;
 mod page;
 mod path;
-mod read;
 mod present;
+mod read;
 mod state;
 mod update;
 
@@ -20,9 +20,9 @@ use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;
 
 pub use model::Model;
+pub use msg::{Msg, Out, Press};
 pub use path::{DEPTHS, PathError, account_of, implied_script, parse_path, stepped};
 pub use read::{Secret, Unread, address_read, pasted_secret};
-pub use msg::{Msg, Out, Press};
 pub use state::State;
 pub use update::Refusal;
 

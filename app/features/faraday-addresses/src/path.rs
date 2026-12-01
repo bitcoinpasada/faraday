@@ -72,7 +72,10 @@ pub fn parse_path(text: &str) -> Result<DerivationPath, PathError> {
 /// A script is implied only by a hardened first level that is a script's purpose.
 pub fn implied_script(path: &DerivationPath) -> Option<ScriptType> {
     match path.as_ref().first()? {
-        ChildNumber::Hardened { index } => ScriptType::ALL.iter().copied().find(|s| s.purpose() == *index),
+        ChildNumber::Hardened { index } => ScriptType::ALL
+            .iter()
+            .copied()
+            .find(|s| s.purpose() == *index),
         ChildNumber::Normal { .. } => None,
     }
 }
@@ -89,10 +92,14 @@ pub fn account_of(path: &DerivationPath) -> Option<DerivationPath> {
         return None;
     }
     match levels {
-        [account @ .., ChildNumber::Normal { index: 0 | 1 }, ChildNumber::Normal { .. }] => {
-            Some(DerivationPath::from(account))
+        [
+            account @ ..,
+            ChildNumber::Normal { index: 0 | 1 },
+            ChildNumber::Normal { .. },
+        ] => Some(DerivationPath::from(account)),
+        _ if !levels.is_empty() && levels.iter().all(ChildNumber::is_hardened) => {
+            Some(path.clone())
         }
-        _ if !levels.is_empty() && levels.iter().all(ChildNumber::is_hardened) => Some(path.clone()),
         _ => None,
     }
 }
@@ -106,10 +113,9 @@ pub fn stepped(from: u32, d: i32) -> u32 {
 mod tests {
     use super::*;
 
-    // Invariant: a typed path is refused for each fault `main` named, and a hardened 84 implies
-    // native SegWit.
-    // Regression: a trailing slash read as an empty level, or a level of 2^31 accepted.
-    // Owner: app
+    /// Invariant: a typed path is refused for each fault `main` named, and a hardened 84 implies native SegWit.
+    /// Regression: a trailing slash read as an empty level, or a level of 2^31 accepted.
+    /// Owner: app
     #[test]
     fn path_faults_are_named() {
         assert_eq!(parse_path("84h//0"), Err(PathError::EmptyLevel));
@@ -121,22 +127,25 @@ mod tests {
         assert_eq!(implied_script(&p), Some(ScriptType::NativeSegwit));
     }
 
-    // Invariant: multisig paths have no account; `…/0|1/i` and an all-hardened path do.
-    // Regression: Explore listing addresses of a BIP-48 path as if single-key.
-    // Owner: app
+    /// Invariant: multisig paths have no account; `…/0|1/i` and an all-hardened path do.
+    /// Regression: Explore listing addresses of a BIP-48 path as if single-key.
+    /// Owner: app
     #[test]
     fn account_of_refuses_multisig() {
         let acc = |t: &str| account_of(&parse_path(t).unwrap_or_default());
         assert_eq!(acc("48h/0h/0h/2h"), None);
         assert_eq!(acc("45/0/1"), None);
-        assert_eq!(acc("84h/0h/0h/0/5").map(|a| a.to_string()), Some("84'/0'/0'".into()));
+        assert_eq!(
+            acc("84h/0h/0h/0/5").map(|a| a.to_string()),
+            Some("84'/0'/0'".into())
+        );
         assert_eq!(acc("0/1").map(|a| a.to_string()), Some(String::new()));
         assert_eq!(acc("2/5"), None);
     }
 
-    // Invariant: the first index of the addresses page stays within 0..LAST_FROM.
-    // Regression: stepping past the last page wrapped the index.
-    // Owner: app
+    /// Invariant: the first index of the addresses page stays within 0..LAST_FROM.
+    /// Regression: stepping past the last page wrapped the index.
+    /// Owner: app
     #[test]
     fn page_step_clamps() {
         assert_eq!(stepped(0, -1), 0);
