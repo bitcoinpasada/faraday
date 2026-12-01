@@ -2,9 +2,9 @@
 //! `convert/mod.rs` `Target`, `ROWS`, `slip_after`).
 
 use faraday_bip::bip39::Language;
-use faraday_keys::KeyInfo;
 use faraday_kernel::Public;
 use faraday_kernel::session::ANSWER_POOL;
+use faraday_keys::KeyInfo;
 
 /// The most SLIP-39 groups, and shares in a group: SLIP-39's own limit.
 pub(crate) const MAX_SLIP: usize = faraday_bip::slip39::MAX_COUNT;

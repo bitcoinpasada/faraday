@@ -43,7 +43,7 @@ pub struct Convert {
     pub(crate) failed: Option<Failed>,
     /// The Paths fact: each path the loaded wallets use from the key, worked out on the press.
     #[lock(public)]
-    pub(crate) paths: Vec<Text>,
+    pub(crate) paths: Vec<(Text, Text)>,
     #[lock(public)]
     pub(crate) parts: u8,
     #[lock(public)]

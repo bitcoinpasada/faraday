@@ -3,10 +3,10 @@
 
 use faraday_bip::bip39::Language;
 use faraday_codec::qr::QrMatrix;
+use faraday_crypto::Zeroizing;
 use faraday_crypto::work::Compute;
 use faraday_keys::operations::WordsForm;
 use faraday_keys::{Convert, Held, Keys, Reveal};
-use faraday_crypto::Zeroizing;
 
 use crate::target::{Target, groups};
 use crate::value::Value;

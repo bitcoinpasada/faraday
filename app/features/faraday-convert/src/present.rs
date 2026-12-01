@@ -13,10 +13,9 @@ impl Worded for Refusal {
             Refusal::NoKey | Refusal::NoTarget => Line::Fixed(s.convert_not_chosen),
             Refusal::NotOffered => Line::Fixed(s.flow_refused_not_offered),
             Refusal::Waiting => Line::Fixed(s.flow_refused_running),
-            Refusal::Stick => Line::Filled(Text::fill(
-                s.stick_keys_keys_load,
-                &[s.medium_stick_inline],
-            )),
+            Refusal::Stick => {
+                Line::Filled(Text::fill(s.stick_keys_keys_load, &[s.medium_stick_inline]))
+            }
         }
     }
 }

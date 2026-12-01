@@ -2,8 +2,8 @@ use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::{self, Draw, NoRandomness};
 use faraday_kernel::shared::Changed;
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, Notice, Public,
-    StepFlow, Steps, Ticket, View, Width,
+    Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, Notice, Public, StepFlow, Steps,
+    Ticket, View, Width,
 };
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
@@ -11,7 +11,7 @@ use faraday_text::{Text, text};
 
 use crate::make::{self, Shape};
 use crate::state::Failed;
-use crate::target::{ROWS, Slip, Target, TAKE_MAX, slip_after, slip_fits, slip_need};
+use crate::target::{ROWS, Slip, TAKE_MAX, Target, slip_after, slip_fits, slip_need};
 use crate::value::{Eye, Typed, WORDS, copy_is};
 use crate::{Convert, Out, Own, Press};
 
@@ -149,10 +149,10 @@ impl Convert {
     /// Works out what the open eye shows.
     fn refresh_eye(&mut self) {
         if matches!(self.eye, Eye::Open(_)) {
-            let shown = self
-                .held
-                .as_ref()
-                .map(|v| v.display(&self.groups_made(), self.part, &WORDS).unwrap_or_default());
+            let shown = self.held.as_ref().map(|v| {
+                v.display(&self.groups_made(), self.part, &WORDS)
+                    .unwrap_or_default()
+            });
             self.eye = shown.map_or(Eye::Shut, Eye::Open);
         }
     }
@@ -230,7 +230,10 @@ impl Convert {
                 let hit = parts
                     .iter()
                     .position(|p| copy_is(target, check.text.as_str(), p));
-                (hit.is_some(), hit.filter(|_| parts.len() > 1).map(|i| i + 1))
+                (
+                    hit.is_some(),
+                    hit.filter(|_| parts.len() > 1).map(|i| i + 1),
+                )
             }
             Value::Code(..) => return,
         };
@@ -250,7 +253,10 @@ impl Convert {
             return FlowFx::<Convert>::none();
         }
         let settings = target.has_settings() && makes_secrets(&cx.view);
-        let (keys, i) = (cx.view.session.keys(), key_for(self, &cx.view, target).unwrap_or(0));
+        let (keys, i) = (
+            cx.view.session.keys(),
+            key_for(self, &cx.view, target).unwrap_or(0),
+        );
         let n = make::need(keys, i, target, &self.shape(settings));
         if n == 0 {
             self.finish(target, settings, &[], cx);
@@ -292,7 +298,10 @@ impl Convert {
             return;
         };
         let given = make::convert(keys, cx.compute, i, target, &self.shape(settings), random);
-        let (checkable, paths) = (target.checks(info.language), paths_of(&cx.view, info.fingerprint));
+        let (checkable, paths) = (
+            target.checks(info.language),
+            paths_of(&cx.view, info.fingerprint),
+        );
         self.drop_result(false);
         let (held, failed) = match given {
             Ok(value) => (Some(value), None),
@@ -384,7 +393,11 @@ impl Convert {
             }
             Press::Part(d) => {
                 if let Some((at, n)) = self.part_of() {
-                    self.part = if d < 0 { at.saturating_sub(1) } else { (at + 1).min(n - 1) };
+                    self.part = if d < 0 {
+                        at.saturating_sub(1)
+                    } else {
+                        (at + 1).min(n - 1)
+                    };
                     self.refresh_eye();
                 }
             }
@@ -431,18 +444,15 @@ impl Convert {
     }
 }
 
-/// The Paths fact's lines: each path the loaded wallets use from `fp`.
-fn paths_of(view: &View<'_>, fp: Fingerprint) -> Vec<Text> {
+/// The Paths fact: each wallet's name and path the loaded wallets use from `fp`; present words it.
+fn paths_of(view: &View<'_>, fp: Fingerprint) -> Vec<(Text, Text)> {
     let mut out = Vec::new();
     for w in view.session.wallets() {
         for k in w.policy.keys() {
             let Some(path) = k.path().filter(|_| k.fingerprint() == Some(fp)) else {
                 continue;
             };
-            let line = Text::fill(
-                faraday_strings::EN.convert_wallet_path,
-                &[&w.name, &text!("m/{path}")],
-            );
+            let line = (w.name.clone(), text!("m/{path}"));
             if !out.contains(&line) {
                 out.push(line);
             }
@@ -561,7 +571,9 @@ impl StepFlow for Convert {
         if self.at == s {
             return true;
         }
-        if !self.order().contains(&s) || !(0..s.index()).all(|i| self.done[i] || (i == 2 && !self.settings)) {
+        if !self.order().contains(&s)
+            || !(0..s.index()).all(|i| self.done[i] || (i == 2 && !self.settings))
+        {
             return false;
         }
         match s {
@@ -672,9 +684,7 @@ impl StepFlow for Convert {
                 }
                 Press::Compare | Press::CheckClear => match &self.check {
                     None => Some(Refusal::NotOffered),
-                    Some(c) if !c.text.is_empty() && stick_in_the_way(view) => {
-                        Some(Refusal::Stick)
-                    }
+                    Some(c) if !c.text.is_empty() && stick_in_the_way(view) => Some(Refusal::Stick),
                     Some(_) => None,
                 },
             },

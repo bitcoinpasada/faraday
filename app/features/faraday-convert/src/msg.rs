@@ -1,6 +1,6 @@
+use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::NoRandomness;
 use faraday_kernel::{Ending, FlowMsg, Gate, Message, ScanFor, Ticket};
-use faraday_bip::keys::Fingerprint;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_present::Pressed;
