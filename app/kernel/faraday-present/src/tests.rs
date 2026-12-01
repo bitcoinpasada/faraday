@@ -475,3 +475,72 @@ fn the_heading_counts_the_open_step() {
     });
     assert_eq!(FlowRefusal::Own(Nope).drawn(), Drawn::Dimmed);
 }
+
+/// Invariant: Every failed read or write of the port is worded as a line the person can read, none is empty, and a leftover temporary file is named.
+/// Regression: The wording of a port failure was left unwritten, so a failed read or write panicked where the note was drawn.
+/// Owner: app
+#[test]
+fn a_failed_read_or_write_is_worded() {
+    use faraday_port::Failure;
+    use faraday_port::ask::OsError;
+    use faraday_text::Text;
+    let all = [
+        Failure::Unsupported,
+        Failure::Unavailable,
+        Failure::Busy,
+        Failure::Silent,
+        Failure::Gone,
+        Failure::TooLarge,
+        Failure::NoRoom,
+        Failure::ReadOnly,
+        Failure::NotFat,
+        Failure::Malformed,
+        Failure::Empty,
+        Failure::Declined,
+        Failure::Adapter,
+        Failure::LeftBehind(Text::of("vault.tmp")),
+        Failure::Os(OsError(5)),
+    ];
+    with_show(|show| {
+        for failure in &all {
+            let said = match failure.words(show) {
+                Line::Fixed(text) => text.to_string(),
+                Line::Filled(text) => text.to_string(),
+            };
+            assert!(!said.is_empty());
+        }
+        let Line::Filled(name) = Failure::LeftBehind(Text::of("vault.tmp")).words(show) else {
+            panic!("the leftover file is named");
+        };
+        assert!(name.contains("vault.tmp"));
+    });
+}
+
+/// Invariant: A job of a feature's kind that runs shows its busy line with the share done where it counts, and a job of another kind, or none, shows nothing.
+/// Regression: The busy line was left unwritten, so a running job drew no line or the page panicked.
+/// Owner: app
+#[test]
+fn a_running_job_shows_its_busy_line() {
+    use faraday_kernel::{JobKind, Running};
+    const MAKE: JobKind = JobKind("vault-make");
+    let run = |kind, done, of| Running {
+        kind,
+        began_ms: 0,
+        done,
+        of,
+    };
+    with_show(|show| {
+        let none: [Running; 0] = [];
+        assert!(crate::busy(&none, MAKE, show).is_none());
+        let other = [run(JobKind("vault-unlock.stretch"), 1, 2)];
+        assert!(crate::busy(&other, MAKE, show).is_none());
+        let counted = [run(MAKE, 1, 4)];
+        let model = crate::busy(&counted, MAKE, show);
+        let model = model.expect("a running job shows its line");
+        assert!(!model.line.as_str().is_empty());
+        assert_eq!(model.done, Some(0.25));
+        let uncounted = [run(MAKE, 0, 0)];
+        let model = crate::busy(&uncounted, MAKE, show).expect("an uncounted job shows its line");
+        assert_eq!(model.done, None);
+    });
+}
