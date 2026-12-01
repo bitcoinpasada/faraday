@@ -55,9 +55,11 @@ impl Feature for Decode {
                 }
                 Effects::none()
             }
-            Msg::File(id, back) => Effects::none().change(TakeFile(id), (id, back), |(id, back), done| {
-                Msg::Taken(id, back, done)
-            }),
+            Msg::File(id, back) => {
+                Effects::none().change(TakeFile(id), (id, back), |(id, back), done| {
+                    Msg::Taken(id, back, done)
+                })
+            }
             Msg::Taken(id, back, Ok(bytes)) => {
                 let source = file_name(cx, id).map_or(Source::Typed, Source::File);
                 match tx::read(cx.compute, bytes.expose()) {

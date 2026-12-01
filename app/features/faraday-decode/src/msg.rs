@@ -1,5 +1,5 @@
-use faraday_keys::Refusal as KeysRefusal;
 use faraday_kernel::{FileId, Message, ScanFor};
+use faraday_keys::Refusal as KeysRefusal;
 use faraday_port::bytes::Bytes;
 use faraday_present::Pressed;
 use faraday_text::secret::SecretText;

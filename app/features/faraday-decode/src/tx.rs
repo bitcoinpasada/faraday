@@ -1,9 +1,7 @@
 //! Decode's rules (`main`'s `decode/mod.rs`): a transaction taken apart as facts, never as text.
 //! The words are `present`'s (A30). Nothing here holds a secret: a transaction is public data.
 
-use faraday_bip::bitcoin::{
-    Address, Script, ScriptBuf, Transaction, TxOut, Txid, Witness, Wtxid,
-};
+use faraday_bip::bitcoin::{Address, Script, ScriptBuf, Transaction, TxOut, Txid, Witness, Wtxid};
 use faraday_bip::keys::Network;
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::WalletView;

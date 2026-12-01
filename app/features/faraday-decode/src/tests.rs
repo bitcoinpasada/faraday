@@ -106,7 +106,10 @@ fn a_fee_is_stated_only_from_every_input_amount() {
     assert!(all.iter().all(Option::is_some));
     let out: u64 = tx.output.iter().map(|o| o.value.to_sat()).sum();
     let paid_in = all[0].as_ref().map_or(0, |o| o.value.to_sat());
-    assert_eq!(no_wallets(&tx, &all).map(|d| d.fee), Ok(Some(paid_in - out)));
+    assert_eq!(
+        no_wallets(&tx, &all).map(|d| d.fee),
+        Ok(Some(paid_in - out))
+    );
     assert_eq!(no_wallets(&tx, &[None]).map(|d| d.fee), Ok(None));
     assert_eq!(no_wallets(&tx, &[]).map(|d| d.fee), Ok(None));
     // Inputs short of the outputs state no fee.
@@ -201,7 +204,11 @@ fn a_lock_wipes_the_typed_text_and_the_result() {
     }
     assert!(state.holds().typed);
     let _ = Decode::update(&mut state, Press::Next.into(), &cx);
-    assert!(state.shown().is_some_and(|s: &Shown| s.back == Page::Decode));
+    assert!(
+        state
+            .shown()
+            .is_some_and(|s: &Shown| s.back == Page::Decode)
+    );
     assert!(state.holds().typed);
     state.at_lock();
     assert!(state.typed().is_none() && state.shown().is_none());
