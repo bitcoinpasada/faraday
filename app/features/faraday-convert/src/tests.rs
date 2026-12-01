@@ -450,10 +450,10 @@ fn the_from_and_to_cards_draw_only_what_the_key_allows() {
 }
 
 /// Invariant: A codex32 split is not offered: Settings draws no threshold or count, and a replayed press on either is refused.
-/// Regression: The port splits a codex32 set without the identifiers other sets on the device carry, which `main` passed, so it may repeat one.
+/// Regression: The threshold and count are offered with no stepper drawn for them, so a press the card does not show is taken.
 /// Owner: app
 #[test]
-fn a_codex32_split_is_not_offered_without_the_identifiers_in_use() {
+fn the_codex32_split_steppers_are_not_offered() {
     let v = view(&[TWELVE]);
     let mut c = Convert::new(None);
     // A key made of words has no 16 or 32 byte seed, so the card is put at Settings as the press
@@ -601,7 +601,7 @@ mod aezeed {
         clippy::disallowed_methods,
         reason = "A35: the session owner builds this job; the test holds the source it would hold, to convert from it"
     )]
-    fn held_keys() -> Keys {
+    pub(super) fn held_keys() -> Keys {
         let mut keys = Keys::on(Network::Testnet);
         let mut idx = [0u16; 24];
         for (slot, w) in idx.iter_mut().zip(LND.split_whitespace()) {
@@ -703,6 +703,7 @@ mod aezeed {
             n: 1,
             slip_t: 1,
             slip: &[(2, 3)],
+            taken: &[],
         };
         let hex = convert(&keys, c, at, Target::SeedHex, &shape, &[]).ok();
         let shown = hex.and_then(|v| v.display(&[], 0, &crate::value::WORDS));
@@ -809,6 +810,7 @@ mod aezeed {
             n: 1,
             slip_t: 1,
             slip: &[(2, 3)],
+            taken: &[],
         };
         let need = crate::make::need(
             ctx.view.session.keys(),
@@ -1402,5 +1404,53 @@ mod set_facts {
             _ => panic!("no SLIP-39 facts"),
         }
         assert!(crate::facts_of(c, Target::SlipSet, &[A, "zzz"]).is_none());
+    }
+}
+
+mod taken_ids {
+    use super::*;
+    use crate::make::{Shape, convert};
+    use faraday_app_test::test_compute;
+    use faraday_keys::Keys;
+
+    /// The identifier of the set a split made: the four characters after `ms1` and the threshold.
+    fn identifier(made: crate::value::Value) -> String {
+        let shown = made.display(&[], 0, &crate::value::WORDS).expect("a set");
+        let at = shown.as_str().find("ms1").expect("a codex32 string");
+        shown.as_str()[at + 4..at + 8].to_string()
+    }
+
+    /// Invariant: A codex32 set Convert splits never takes an identifier another set on the device carries: with one taken the set made has another.
+    /// Regression: The split is passed no identifiers (the empty list) and so draws one a held set already has.
+    /// Owner: app
+    #[test]
+    fn a_split_never_draws_a_taken_identifier() {
+        let c = test_compute();
+        let keys = super::aezeed::held_keys();
+        let random = vec![5u8; faraday_keys::codex32_random_len(2)];
+        let split = |taken: &[[u8; 4]]| {
+            let shape = Shape {
+                parts: 2,
+                k: 2,
+                n: 3,
+                slip_t: 1,
+                slip: &[(2, 3)],
+                taken,
+            };
+            convert(
+                &keys,
+                c,
+                Keys::AEZEED_SOURCE,
+                Target::Codex32,
+                &shape,
+                &random,
+            )
+            .ok()
+            .map(identifier)
+        };
+        let first = split(&[]).expect("a set");
+        let bytes: [u8; 4] = first.as_bytes().try_into().expect("four characters");
+        let again = split(&[bytes]).expect("a set");
+        assert_ne!(first.to_ascii_lowercase(), again.to_ascii_lowercase());
     }
 }
