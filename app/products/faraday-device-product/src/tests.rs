@@ -1117,3 +1117,39 @@ fn a_character_typed_on_explore_reaches_its_path() {
     run.rest();
     assert_ne!(run.last, before);
 }
+
+/// Invariant: A digit typed on New key's dice step is a roll, so the page draws one more entry than before the key.
+/// Regression: The keys area sent no typed key to New key, so dice could be rolled only by touch on the device.
+/// Owner: app
+#[test]
+fn a_digit_typed_on_new_keys_dice_step_changes_what_is_drawn() {
+    use faraday_key_making::{Press as M, Way};
+    use faraday_keygen::Press as P;
+    use faraday_present::FlowPress;
+    let mut run = with_the_key_loaded();
+    open_keys_page(&mut run, faraday_kernel::Tool::NewKey);
+    run.touch_where(keys_press(|k| {
+        matches!(k, KeysPress::KeyGen(FlowPress::Own(P::Start(0))))
+    }));
+    run.rest();
+    run.touch_where(keys_press(|k| {
+        matches!(
+            k,
+            KeysPress::KeyGen(FlowPress::Own(P::Making(M::Words(12))))
+        )
+    }));
+    let dice = Way::DiceHashed.index();
+    run.touch_where(keys_press(
+        |k| matches!(k, KeysPress::KeyGen(FlowPress::Own(P::Making(M::Way(w)))) if *w == dice),
+    ));
+    run.rest();
+    // Next has no drawn control on this card yet; Enter is Next, as typed.
+    run.input(Input::Key(faraday_port::event::Key::Enter));
+    run.rest();
+    let before = run.last.clone();
+    run.rest();
+    assert_eq!(run.last, before, "the page is still at rest");
+    run.input(Input::Key(faraday_port::event::Key::Char('3')));
+    run.rest();
+    assert_ne!(run.last, before);
+}

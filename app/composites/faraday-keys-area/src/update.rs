@@ -297,7 +297,14 @@ fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, 
             Msg::CodexShares(faraday_codex_shares::Msg::Key(key)),
             cx,
         ),
-        Page::KeyGen | Page::KefTool => Effects::none(),
+        // Enter is Next, as tapped; the other keys are the Entries step's.
+        Page::KeyGen if key == Key::Enter => Keys::update(state, Msg::KeyGen(FlowMsg::Forward), cx),
+        Page::KeyGen => Keys::update(
+            state,
+            Msg::KeyGen(FlowMsg::Own(faraday_keygen::Own::Key(key))),
+            cx,
+        ),
+        Page::KefTool => Effects::none(),
     }
 }
 

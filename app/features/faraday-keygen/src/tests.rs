@@ -467,3 +467,45 @@ fn a_stick_arriving_empties_the_passphrase() {
     );
     assert!(kg.making().pass().is_empty());
 }
+
+/// A flow on its Entries step with dice rolled as `way` names, nothing rolled yet.
+fn at_the_dice(way: Way) -> KeyGen {
+    let mut kg = KeyGen::new(false);
+    let _ = press(&mut kg, Press::Start(place(Start::Make(Form::Words))));
+    let _ = making(&mut kg, Making::Words(12));
+    let _ = making(&mut kg, Making::Way(way.index()));
+    let v = view();
+    let _ = StepFlow::forward(&mut kg, &v.ctx());
+    assert_eq!(kg.at, Step::Enter);
+    kg
+}
+
+/// Invariant: A roll typed on the Entries step leaves the flow as the same roll tapped does, a 0 or a 7 refused as it is tapped, and Backspace takes the last entry back as Undo does.
+/// Regression: A typed digit reached a path of its own or none, so the device took a roll the tapped pad refuses or none the person typed.
+/// Owner: app
+#[test]
+fn typed_dice_leave_the_flow_as_tapped_dice_do() {
+    let v = view();
+    for way in [Way::DiceHashed, Way::DiceSixAsZero, Way::DiceWords] {
+        let mut typed = at_the_dice(way);
+        let mut tapped = at_the_dice(way);
+        // Rolls, a 0 and a 7 (refused), a 5 and a 6 (refused under direct selection's first
+        // faces), then one back.
+        for c in ['3', '0', '5', '7', '6', '1', '8', '4'] {
+            let _ = StepFlow::own(&mut typed, Own::Key(Key::Char(c)), &v.ctx());
+            let _ = making(&mut tapped, Making::Roll(c as u8 - b'0'));
+            assert_eq!(typed.making.progress(), tapped.making.progress());
+            assert_eq!(typed.making.note(), tapped.making.note());
+        }
+        let _ = StepFlow::own(&mut typed, Own::Key(Key::Backspace), &v.ctx());
+        let _ = making(&mut tapped, Making::Undo);
+        assert_eq!(typed.making.progress(), tapped.making.progress());
+        assert_eq!(typed.making.note(), tapped.making.note());
+        assert!(typed.making.progress().0 > 0, "rolls were taken");
+        // A letter and Enter are not the entries'.
+        let before = typed.making.progress();
+        let _ = StepFlow::own(&mut typed, Own::Key(Key::Char('x')), &v.ctx());
+        let _ = StepFlow::own(&mut typed, Own::Key(Key::Enter), &v.ctx());
+        assert_eq!(typed.making.progress(), before);
+    }
+}

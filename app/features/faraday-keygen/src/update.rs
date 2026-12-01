@@ -81,6 +81,19 @@ impl KeyGen {
         FlowFx::<KeyGen>::none().change(add, false, |_, done| FlowMsg::Own(Own::Added(done)))
     }
 
+    /// A key typed on the Entries step goes to the press a tapped entry sends, so its checks are
+    /// the same: a digit is a roll (the making refuses a 0, a 7 and a face the procedure does not
+    /// take), Backspace takes the last entry back. Anything else is not the entries'.
+    fn typed(&mut self, key: faraday_port::event::Key, cx: &Ctx<'_>) -> FlowFx<KeyGen> {
+        use faraday_port::event::Key;
+        let press = match key {
+            Key::Char(c) if c.is_ascii_digit() => Making::Roll(c as u8 - b'0'),
+            Key::Backspace => Making::Undo,
+            _ => return FlowFx::<KeyGen>::none(),
+        };
+        self.making_msg(faraday_key_making::Msg::Press(press), cx)
+    }
+
     /// A message of the making, on the step that takes it.
     fn making_msg(&mut self, msg: faraday_key_making::Msg, cx: &Ctx<'_>) -> FlowFx<KeyGen> {
         use faraday_key_making::Msg as M;
@@ -345,6 +358,7 @@ impl StepFlow for KeyGen {
             // The presses of the making are made into its messages by `From<Press>`.
             Own::Press(Press::Making(p)) => self.making_msg(faraday_key_making::Msg::Press(p), cx),
             Own::Making(msg) => self.making_msg(msg, cx),
+            Own::Key(key) => self.typed(key, cx),
             Own::Added(Ok(key)) => self.added(key),
             Own::Added(Err(why)) => {
                 self.adding = false;
@@ -396,7 +410,12 @@ impl StepFlow for KeyGen {
             Own::Press(Press::Lock) if self.at == Step::Key => {
                 faraday_key_making::lock_refusal(&self.making, view).map(Refusal::Lock)
             }
-            Own::Press(_) | Own::Making(_) | Own::Added(_) | Own::Held | Own::Cleared(_) => None,
+            Own::Press(_)
+            | Own::Making(_)
+            | Own::Key(_)
+            | Own::Added(_)
+            | Own::Held
+            | Own::Cleared(_) => None,
         }
     }
 

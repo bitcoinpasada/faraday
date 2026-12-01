@@ -1,4 +1,5 @@
 use faraday_kernel::{Ending, FlowMsg, Gate, KeyId, Message, ScanFor};
+use faraday_port::event::Key;
 use faraday_present::Pressed;
 
 use crate::Step;
@@ -15,6 +16,10 @@ pub enum Own {
     /// carries entries and typed characters, which are secrets.
     #[withheld]
     Making(faraday_key_making::Msg),
+    /// A key typed on the page: on the Entries step a digit is a roll and Backspace takes the last
+    /// entry back, each by the path its tapped press takes. Withheld: it is an entry.
+    #[withheld]
+    Key(Key),
     /// The session's answer to the key added: its handle, or why it was refused.
     Added(Result<KeyId, faraday_keys::Refusal>),
     /// The session's answer to the hold put on the key added (made here, so held until backed up).

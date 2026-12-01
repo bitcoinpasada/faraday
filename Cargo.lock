@@ -954,6 +954,8 @@ dependencies = [
  "faraday-fixture-adapters",
  "faraday-home",
  "faraday-kernel",
+ "faraday-key-making",
+ "faraday-keygen",
  "faraday-keys-area",
  "faraday-organisms",
  "faraday-port",

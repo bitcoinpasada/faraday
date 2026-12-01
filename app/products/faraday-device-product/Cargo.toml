@@ -30,6 +30,8 @@ faraday-wallets-area = { path = "../../composites/faraday-wallets-area" }
 faraday-addresses = { path = "../../features/faraday-addresses" }
 faraday-bip85 = { path = "../../features/faraday-bip85" }
 faraday-vanity = { path = "../../features/faraday-vanity" }
+faraday-keygen = { path = "../../features/faraday-keygen" }
+faraday-key-making = { path = "../../parts/faraday-key-making" }
 faraday-codex-shares = { path = "../../features/faraday-codex-shares" }
 faraday-totp = { path = "../../owners/faraday-totp" }
 faraday-vault-list = { path = "../../owners/faraday-vault-list" }
