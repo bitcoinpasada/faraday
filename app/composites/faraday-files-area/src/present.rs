@@ -13,6 +13,7 @@ use crate::{Body, Files, FilesPress, Model, Msg, Over, Page, Press, Refusal, SCR
 impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Line {
         match self {
+            Refusal::KeyPending => Line::Fixed(EN.files_area_key_pending),
             Refusal::Gone => Line::Fixed(EN.wallet_no_such_file),
             Refusal::NotRemoved(why) | Refusal::NotKept(why) => Line::Filled(why.clone()),
         }

@@ -55,6 +55,12 @@ pub trait Read {
     fn key_files_used(&self) -> &[Text] {
         &[]
     }
+    /// Whether `file` is the `.keyx` of a key made for an open vault whose seal is under way and
+    /// cannot take the key back: the file stays listed until the seal settles (`main`'s
+    /// `outbox_may_remove`). False outside the vault owner.
+    fn key_file_pending(&self, _file: crate::FileId) -> bool {
+        false
+    }
     /// Which open vault still holds each session wallet and key, read when a vault or the session
     /// changed (never worked out while drawing): the Lock card and the Power sheet say what a
     /// lock keeps from it (`main`'s `wallets_wiped` and `key_vault`). Empty outside the vault

@@ -20,6 +20,9 @@ pub enum Refusal {
     /// for (a press drawn before the file left; Rename of a file that is not waiting for the
     /// stick): `main`'s menu refused when the file at the place was another.
     Gone,
+    /// The file is the `.keyx` of a made key still pending on a vault whose seal is under way:
+    /// it stays listed (`main`'s `outbox_may_remove`).
+    KeyPending,
     /// The session did not remove the file, and why in words.
     NotRemoved(Text),
     /// The session did not keep a file that came in, and why in words.
@@ -120,9 +123,16 @@ impl Feature for Files {
     fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
         match msg {
             Msg::Press(crate::Press::Files(press)) | Msg::File(press) => match press {
-                FilesPress::Menu(id) | FilesPress::Details(id) | FilesPress::Remove(id) => {
+                FilesPress::Menu(id) | FilesPress::Details(id) => {
                     held(view, *id).is_none().then_some(Refusal::Gone)
                 }
+                FilesPress::Remove(id) => match held(view, *id) {
+                    None => Some(Refusal::Gone),
+                    Some(_) => view
+                        .vaults
+                        .key_file_pending(*id)
+                        .then_some(Refusal::KeyPending),
+                },
                 // Only a file waiting for the stick has Rename in its menu.
                 FilesPress::Rename(id) => {
                     (!held(view, *id).is_some_and(|(out, _)| out)).then_some(Refusal::Gone)
@@ -138,11 +148,13 @@ impl Feature for Files {
                     (!crate::panel::rows(view).iter().any(|r| r.offer == *offer))
                         .then_some(Refusal::Gone)
                 }
-                FilesPress::DeleteHold => state
-                    .menus
-                    .deleting
-                    .is_none_or(|id| held(view, id).is_none())
-                    .then_some(Refusal::Gone),
+                FilesPress::DeleteHold => match state.menus.deleting {
+                    Some(id) if held(view, id).is_some() => view
+                        .vaults
+                        .key_file_pending(id)
+                        .then_some(Refusal::KeyPending),
+                    _ => Some(Refusal::Gone),
+                },
                 FilesPress::Close | FilesPress::Field | FilesPress::RenameGo => None,
             },
             Msg::BootImport(_)
