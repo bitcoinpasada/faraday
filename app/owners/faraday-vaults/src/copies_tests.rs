@@ -137,3 +137,89 @@ fn the_hashes_seen_of_a_vault_are_still_known_after_a_lock() {
     assert!(later.made_or_unlocked(&digest));
     assert!(later.vault_copies(&digest).contains(&OPENED_FROM));
 }
+
+/// Invariant: two vaults of one file name, one from the Outbox and one from the Inbox, sealed in one lock each get the digest of their own seal: a write of one vault never names the other's file as a copy of it.
+/// Regression: a seal's digest was paired with an open vault by file name, so the second vault's record took the first's digest and a later write put one vault over the other's file on a stick.
+/// Owner: app
+#[test]
+fn two_vaults_of_one_name_sealed_in_one_lock_keep_their_own_digests() {
+    use faraday_kernel::AnyChange;
+    use faraday_kernel::ChangeId;
+    use faraday_kernel::vaults::{Change, Close};
+    let view = TestView::device().with_selftest_passed().with_seeded();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let mut ids = Vec::new();
+    for (vault, file, from) in [(7u8, 1u32, [0xA1; 32]), (8, 2, [0xB1; 32])] {
+        let mut opened = opened_of("v.kdbx", vault, file);
+        opened.sha = Some(from);
+        let _ = seen(Vaults::update(
+            &mut state,
+            Msg::Opened(Box::new(opened)),
+            &cx,
+        ));
+        let id = state
+            .open
+            .each()
+            .last()
+            .map(|o| o.id)
+            .unwrap_or_else(|| unreachable!());
+        assert!(state.open.store.set_passphrase(id, SecretText::of("new")));
+        state.open.edited(id);
+        ids.push(id);
+    }
+    let _ = seen(Vaults::update(
+        &mut state,
+        Msg::Given(
+            ChangeId {
+                generation: 0,
+                n: 1,
+            },
+            AnyChange::Vaults(Change::Close(Close {
+                seal: true,
+                idle: false,
+            })),
+        ),
+        &cx,
+    ));
+    for _ in 0..2 {
+        let draw = Bytes::new(vec![9; SEAL_RANDOM_LEN + 32]);
+        let fx = seen(Vaults::update(
+            &mut state,
+            Msg::Seal(faraday_vault_seal::Msg::Drawn(Ok(draw))),
+            &cx,
+        ));
+        for job in fx.jobs {
+            let (_, done) = faraday_app_test::work(job);
+            let _ = seen(Vaults::update(&mut state, done, &cx));
+        }
+        let _ = seen(Vaults::update(
+            &mut state,
+            Msg::Seal(faraday_vault_seal::Msg::Put(Ok(FileId::minted(0)))),
+            &cx,
+        ));
+    }
+    let digest_of = |id: VaultId| {
+        state
+            .seal
+            .outcomes()
+            .iter()
+            .find_map(|o| match (o.id, o.how) {
+                (Some(i), faraday_vault_seal::How::Sealed { digest, .. }) if i == id => {
+                    Some(digest)
+                }
+                _ => None,
+            })
+    };
+    let (a, b) = (
+        digest_of(ids[0]).expect("sealed"),
+        digest_of(ids[1]).expect("sealed"),
+    );
+    assert_ne!(a, b);
+    let mut of_a = vec![[0xA1; 32], a];
+    of_a.sort_unstable();
+    let mut of_b = vec![[0xB1; 32], b];
+    of_b.sort_unstable();
+    assert_eq!(state.vault_copies(&a), of_a);
+    assert_eq!(state.vault_copies(&b), of_b);
+}

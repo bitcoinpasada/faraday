@@ -181,6 +181,7 @@ fn stop(state: &mut State, close: ChangeId, id: VaultId, name: Text, why: Why) -
     }
     state.run = None;
     state.outcomes.push(Outcome {
+        id: Some(id),
         name: name.clone(),
         how: How::Kept(why),
     });
@@ -221,6 +222,7 @@ pub(crate) fn advance(state: &mut State, store: &mut OpenVaults, cx: &Ctx<'_>) -
         if all && target.waits_for.iter().any(|t| run.lost.contains(t)) {
             run.lost.push(id);
             state.outcomes.push(Outcome {
+                id: Some(target.id),
                 name: target.name,
                 how: How::Lost(Why::Declined),
             });
@@ -234,6 +236,7 @@ pub(crate) fn advance(state: &mut State, store: &mut OpenVaults, cx: &Ctx<'_>) -
                 store.close(id);
             }
             state.outcomes.push(Outcome {
+                id: Some(target.id),
                 name: target.name,
                 how: How::Closed,
             });
@@ -280,6 +283,7 @@ pub(crate) fn fail(state: &mut State, target: Target, why: Why) -> Option<Next> 
     match close {
         Some(_) if may_lose => {
             state.outcomes.push(Outcome {
+                id: Some(target.id),
                 name: target.name,
                 how: How::Lost(why),
             });
@@ -288,6 +292,7 @@ pub(crate) fn fail(state: &mut State, target: Target, why: Why) -> Option<Next> 
         None => {
             state.run = None;
             state.outcomes.push(Outcome {
+                id: Some(target.id),
                 name: target.name,
                 how: How::Kept(why),
             });
@@ -298,6 +303,7 @@ pub(crate) fn fail(state: &mut State, target: Target, why: Why) -> Option<Next> 
         }
         Some(_) => {
             state.outcomes.push(Outcome {
+                id: Some(target.id),
                 name: target.name,
                 how: How::Lost(why),
             });
@@ -467,6 +473,7 @@ pub(crate) fn put(state: &mut State, store: &mut OpenVaults, taken: bool, cx: &C
         store.seal_ended(target.id, true);
         let (count, digest) = pending.unwrap_or((1, [0; 32]));
         state.outcomes.push(Outcome {
+            id: Some(target.id),
             name: target.name,
             how: How::Sealed {
                 count,

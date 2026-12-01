@@ -356,6 +356,7 @@ fn what_the_lock_did_is_carried_once() {
     let cx = view.ctx();
     let mut state = State::new(Outcomes::default());
     state.outcomes.push(crate::Outcome {
+        id: None,
         name: Text::of("a.kdbx"),
         how: How::Sealed {
             count: 3,
@@ -364,6 +365,7 @@ fn what_the_lock_did_is_carried_once() {
         },
     });
     state.outcomes.push(crate::Outcome {
+        id: None,
         name: Text::of("b.kdbx"),
         how: How::Lost(Why::Full(12)),
     });

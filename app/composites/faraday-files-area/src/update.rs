@@ -74,7 +74,9 @@ fn visit_refuses(
         msg,
         faraday_stick_visit::Msg::Press(faraday_stick_visit::Press::Copy)
     );
-    if copy && state.boot_import.tile_up() && view.facts.clean {
+    // `main` hid the tile while a key or secret was held: the visit's own gate speaks then.
+    let secret = view.facts.holds.kept || view.facts.holds.typed;
+    if copy && state.boot_import.tile_up() && !secret {
         return Some(Refusal::ImportListing);
     }
     faraday_stick_visit::StickVisit::refuses(&state.stick_visit, msg, view).map(Refusal::StickVisit)

@@ -439,32 +439,21 @@ fn take_back_lost_keys(state: &mut State, cx: &Ctx<'_>) {
 /// copy of it from Files is this session's (public facts: a SHA-256 of a vault file).
 fn record_seals(state: &mut State) {
     use faraday_vault_seal::How;
-    let sealed: Vec<(faraday_text::Text, [u8; 32])> = state
-        .seal
-        .outcomes()
+    let from = state.open.seals_read.min(state.seal.outcomes().len());
+    let sealed: Vec<(Option<VaultId>, [u8; 32])> = state.seal.outcomes()[from..]
         .iter()
         .filter_map(|o| match o.how {
-            How::Sealed { digest, .. } => Some((o.name.clone(), digest)),
+            How::Sealed { digest, .. } => Some((o.id, digest)),
             How::Closed | How::Lost(_) | How::Kept(_) => None,
         })
         .collect();
-    for (name, digest) in sealed {
-        let each = &mut state.open.each;
-        let at = each
-            .iter()
-            .position(|o| {
-                o.digest != Some(digest) && o.file.as_str().eq_ignore_ascii_case(name.as_str())
-            })
-            .or_else(|| {
-                each.iter().position(|o| {
-                    o.digest != Some(digest)
-                        && crate::state::written_as(o.file.as_str(), name.as_str())
-                })
-            });
-        if let Some(o) = at.and_then(|at| each.get_mut(at)) {
-            let (id, parent) = (o.vault_id, o.digest.replace(digest));
-            state.summaries.sealed(&id, parent, digest);
-        }
+    state.open.seals_read = state.seal.outcomes().len();
+    for (id, digest) in sealed {
+        let Some(o) = state.open.each.iter_mut().find(|o| Some(o.id) == id) else {
+            continue;
+        };
+        let (vault, parent) = (o.vault_id, o.digest.replace(digest));
+        state.summaries.sealed(&vault, parent, digest);
     }
 }
 
@@ -586,6 +575,8 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                     waits_for: state.open.waits_for(o.id),
                 })
                 .collect();
+            // The seal starts its outcomes again: each is read once.
+            state.open.seals_read = 0;
             let fx = faraday_vault_seal::lock(
                 &mut state.seal,
                 &mut state.open.store,
@@ -703,6 +694,7 @@ pub fn lock_one(state: &mut State, id: VaultId, cx: &Ctx<'_>) -> Option<Effects<
         named: false,
         waits_for: state.open.waits_for(id),
     };
+    state.open.seals_read = 0;
     let fx = faraday_vault_seal::lock_one(&mut state.seal, &mut state.open.store, target, cx)?;
     // A vault with nothing to write is closed inside the call: the owner is put in step as at a
     // `Msg::Seal`, so it leaves the list and the history and nothing waits with no vault open.

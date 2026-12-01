@@ -2,6 +2,7 @@
 //! public facts only (a name, a count, a digest), never a record or a key.
 
 use faraday_kernel::{CarryName, CarryValue, Public};
+use faraday_keys::vault::VaultId;
 use faraday_port::bytes::Bytes;
 use faraday_text::Text;
 
@@ -47,6 +48,9 @@ pub enum How {
 /// One vault's outcome, by the name of its file.
 #[derive(Public, PartialEq, Eq)]
 pub struct Outcome {
+    /// The open vault it was, while the lock that made it runs; not carried (a handle means
+    /// nothing to the next build).
+    pub id: Option<VaultId>,
     pub name: Text,
     pub how: How,
 }
@@ -136,7 +140,11 @@ impl CarryValue for Outcomes {
                 }
                 _ => return None,
             };
-            all.push(Outcome { name, how });
+            all.push(Outcome {
+                id: None,
+                name,
+                how,
+            });
             bytes = rest;
         }
         Some(Outcomes(all))

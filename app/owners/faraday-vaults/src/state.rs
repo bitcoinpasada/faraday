@@ -74,6 +74,8 @@ pub(crate) fn written_as(vault_file: &str, outcome: &str) -> bool {
 pub struct Open {
     pub(crate) store: OpenVaults,
     pub(crate) each: Vec<OpenVault>,
+    /// How many of the seal's outcomes the summaries have been told: each is read once.
+    pub(crate) seals_read: usize,
     /// What the vaults were when [`Open::blocks`] and [`Open::answers`] were read: each vault, the
     /// store's version of it and its edits not taken back.
     read: Vec<(VaultId, u64, usize)>,
@@ -490,6 +492,7 @@ impl AtLock for Open {
     fn at_lock(&mut self) {
         self.store.clear();
         self.each.clear();
+        self.seals_read = 0;
         self.read.clear();
         self.blocks.clear();
         self.blocked.clear();
