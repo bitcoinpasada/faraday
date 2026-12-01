@@ -843,7 +843,7 @@ fn told_opened(state: &mut crate::State, view: &TestView, vault: VaultId) -> Vec
         .collect()
 }
 
-/// Invariant: A label handed out while no vault was open is raised in the record of a vault that opens afterwards, at the count handed out, and none is sent for a key that handed out none.
+/// Invariant: A label handed out while no vault was open is sent again as a raise to the open vaults when one opens, at the count handed out, and none is sent for a key that handed out none.
 /// Regression: The raise was sent only at the press, answered "no vault", and never again, so a label given before Unlock was given again after a restart (no catch-up at `Changed::Opened`).
 /// Owner: app
 #[test]
