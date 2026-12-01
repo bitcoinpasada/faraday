@@ -130,7 +130,7 @@ fn why_words(s: &Strings, why: Why) -> Text {
     crate::present::why_words(s, why)
 }
 
-fn make_words(s: &Strings, why: &MakeWhy) -> Text {
+pub(crate) fn make_words(s: &Strings, why: &MakeWhy) -> Text {
     match why {
         MakeWhy::NotLoaded => Text::of(s.explore_load_a_key),
         MakeWhy::Differs(path) => Text::fill(s.made_wallet_differs, &[path.as_str()]),
@@ -311,7 +311,10 @@ fn path_page<'s>(
     ];
     if of.is_some_and(|o| super::make::offered(view, o)) {
         nav.push(btn(s.explore_make_wallet, ExplorePress::Make, false));
-    } else if of.is_some_and(|o| super::make::existing(view, o).is_some()) {
+    } else if let Some(id) = of.and_then(|o| super::make::existing(view, o))
+        // The note under the page already offers the wallet it made.
+        && state.explore().made().is_none_or(|m| m.id != id)
+    {
         nav.push(btn(s.explore_open_wallet, ExplorePress::OpenWallet, false));
     }
     items.push(Item::Buttons(nav));
@@ -329,7 +332,7 @@ fn made_notes(items: &mut Vec<Item<'_>>, s: &Strings, state: &State, view: &View
     {
         items.push(Item::Good(m.name.clone()));
         items.push(Item::Buttons(vec![
-            btn(s.explore_open_wallet, ExplorePress::OpenWallet, false),
+            btn(s.explore_open_wallet, ExplorePress::OpenMade, false),
             btn(s.made_wallet_done, ExplorePress::MadeDone, false),
         ]));
     }

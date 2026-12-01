@@ -28,6 +28,10 @@ pub(crate) enum To {
 /// The way over from `look`'s find with the wallets loaded now: the wallet it was found in, or the
 /// loaded wallet of the account it was found in, or the wallet to make of that account.
 pub(crate) fn to(look: &Look, wallets: &[WalletView]) -> Option<To> {
+    // A row of a file's list offers no way over, as in `main`.
+    if look.listed {
+        return None;
+    }
     let found = look.found()?;
     if !found.account {
         let id = look.wallet_at(found.place)?;

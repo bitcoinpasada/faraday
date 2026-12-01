@@ -1106,6 +1106,12 @@ fn opening_explore_works_its_reading_out() {
     assert_eq!(explore_facts(&view, &state), before);
     let _ = Wallets::update(&mut state, Msg::Show(crate::Page::Explore), &cx);
     assert!(explore_facts(&view, &state) > before);
+    // With no key loaded Explore still draws what it has.
+    let bare = TestView::device().with_selftest_passed();
+    let cx = bare.ctx();
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    let _ = Wallets::update(&mut state, Msg::Show(crate::Page::Explore), &cx);
+    assert!(explore_facts(&bare, &state) > 0);
 }
 
 /// Invariant: A find's Open the wallet in Check an address, pressed through the area, opens that wallet's page in the area.

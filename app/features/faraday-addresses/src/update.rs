@@ -1,4 +1,4 @@
-use faraday_kernel::session::{AddRefusal, AddWallet, FileKind, TakeFile, WalletSource};
+use faraday_kernel::session::{AddRefusal, FileKind, TakeFile};
 use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::{
     Carried, Ctx, Effects, Feature, FileId, Notice, Public, ScanFor, Ticket, View, WalletId,
@@ -13,8 +13,9 @@ use faraday_text_field::{Last, Msg as FieldMsg};
 
 use crate::accounts::unmade;
 use crate::explore;
+use crate::explore::state::{AccountOf, MakeWhy};
 use crate::list::{Outcome, listed};
-use crate::look::{LOOK, Look};
+use crate::look::{self, LOOK, Look};
 use crate::read::{address_read, pasted_secret};
 use crate::ways::{self, Way};
 use crate::{Addresses, FIELD_MAX, FILE_MAX, Msg, Out, Press, State, Stepped, Why};
@@ -418,16 +419,35 @@ fn way_over(state: &mut State, cx: &Ctx<'_>, way: Way) -> Fx {
         Some(to) if to.way() == way => match to {
             ways::To::Open(id) => Effects::none().out(Out::OpenWallet(id)),
             ways::To::Make(policy) => {
-                let ticket = state.way_ask().begin();
-                let add = AddWallet {
-                    policy: *policy,
-                    // The session names the wallet after its key and account.
-                    name: None,
-                    source: WalletSource::Made,
+                state.clear_refusal();
+                // As Explore's Make: the key is still loaded and its own first address is the
+                // wallet's.
+                let keys = cx.view.session.keys();
+                let of = policy.keys().first().and_then(|k| {
+                    Some(AccountOf {
+                        key: Some(k.fingerprint()?),
+                        account: Text::of(&k.path()?.to_string()),
+                        script: look::Script::of(policy.script_type()),
+                        network: keys.network(),
+                        loaded: keys.position(k.fingerprint()?).is_some(),
+                    })
+                });
+                let made = match of {
+                    Some(of) => explore::make::prepare(cx, &of),
+                    None => Err(MakeWhy::NotLoaded),
                 };
-                Effects::none().change(add, ticket, |ticket, done| {
-                    Msg::Added(ticket, done.map_err(Box::new))
-                })
+                match made {
+                    Ok(add) => {
+                        let ticket = state.way_ask().begin();
+                        Effects::none().change(add, ticket, |ticket, done| {
+                            Msg::Added(ticket, done.map_err(Box::new))
+                        })
+                    }
+                    Err(why) => {
+                        state.set_make_why(why);
+                        Effects::none()
+                    }
+                }
             }
         },
         _ => Effects::none(),

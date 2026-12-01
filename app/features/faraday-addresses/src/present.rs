@@ -346,7 +346,11 @@ impl Present for Addresses {
             },
             typed,
             edit,
-            error: state.refusal().map(|w| why_words(s, w)),
+            error: state.refusal().map(|w| why_words(s, w)).or_else(|| {
+                state
+                    .make_why()
+                    .map(|w| crate::explore::present::make_words(s, w))
+            }),
             files,
             empty: nothing,
             can_paste: view.facts.abilities.clipboard,

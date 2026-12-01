@@ -2,6 +2,7 @@ use faraday_kernel::{AtLock, Waiting};
 use faraday_text_field::{Rules, State as Field};
 
 use crate::explore::Explore;
+use crate::explore::state::MakeWhy;
 use crate::list::Listed;
 use crate::look::Look;
 use crate::{FIELD_MAX, Why};
@@ -15,6 +16,9 @@ pub struct State {
     /// Why the text was not checked, under the field.
     #[lock(public)]
     refusal: Option<Why>,
+    /// Why a wallet of the find's account was not made, before the session was asked.
+    #[lock(public)]
+    make_why: Option<MakeWhy>,
     /// Whether the address was not searched for want of a wallet.
     #[lock(public)]
     load_first: bool,
@@ -46,6 +50,7 @@ impl State {
         State {
             field: Field::new(Rules::any().capped(FIELD_MAX)),
             refusal: None,
+            make_why: None,
             load_first: false,
             look: None,
             list: None,
@@ -97,6 +102,19 @@ impl State {
         self.list.as_mut()
     }
 
+    pub(crate) fn make_why(&self) -> Option<&MakeWhy> {
+        self.make_why.as_ref()
+    }
+
+    pub(crate) fn set_make_why(&mut self, why: MakeWhy) {
+        self.make_why = Some(why);
+    }
+
+    pub(crate) fn clear_refusal(&mut self) {
+        self.refusal = None;
+        self.make_why = None;
+    }
+
     pub(crate) fn refuse(&mut self, why: Why) {
         self.refusal = Some(why);
     }
@@ -133,11 +151,14 @@ impl State {
     /// under way: its answer is dropped and the caller stops the job.
     pub(crate) fn forget(&mut self) -> bool {
         self.refusal = None;
+        self.make_why = None;
         self.load_first = false;
         self.list = None;
         self.look = None;
         let under_way = self.look_ask.live();
         self.look_ask.forget();
+        // A late answer to a Make is not worded in the next check.
+        self.way_ask.forget();
         under_way
     }
 

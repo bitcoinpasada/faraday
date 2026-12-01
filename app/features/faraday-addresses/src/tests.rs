@@ -4,7 +4,7 @@
 use faraday_app_test::{TestView, changed, seen, test_compute, work};
 use faraday_bip::keys::Network;
 use faraday_kernel::session::{self, FileKind};
-use faraday_kernel::shared::{Changed, Done};
+use faraday_kernel::shared::{AnyChange, Changed, Done};
 use faraday_kernel::{AtLock, Feature, FileId, Job, Notice};
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
@@ -12,6 +12,7 @@ use faraday_testkit::{TestWallet, kits};
 use faraday_text::secret::SecretText;
 use faraday_text_field::Msg as FieldMsg;
 
+use crate::accounts::same_account;
 use crate::{Addresses, FILE_MAX, LOOK, Msg, Outcome, Press, Secret, State, Why};
 
 const WORDS: &str =
@@ -481,6 +482,93 @@ fn a_rows_look_is_its_own_after_back() {
     assert_eq!(press(&mut state, &view, Press::LookTo(1)).jobs.len(), 1);
 }
 
+fn refused() -> Done {
+    Done::Session(session::Done::AddWallet(Err(
+        faraday_kernel::session::AddRefusal::Refused(faraday_keys::Refusal::Words(
+            faraday_text::Text::of("x"),
+        )),
+    )))
+}
+
+const ABANDON_FIRST: &str = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu";
+
+fn abandon() -> TestView {
+    TestView::device_on(Network::Mainnet)
+        .with_selftest_passed()
+        .with_key(faraday_testkit::TestSeed {
+            name: "abandon",
+            words: WORDS,
+        })
+}
+
+/// Invariant: The answer to a Make is worded only in the check that asked it: a new check (a paste, a scan, Another) between the ask and a refusing answer drops the answer, and a Make pressed again clears the earlier refusal, so a made wallet is never drawn under "Not made yet".
+/// Regression: A late refusal of the first find's Make was worded under the next check's field, and a refusal stayed on the page after a later Make succeeded.
+/// Owner: app
+#[test]
+fn a_makes_answer_is_worded_in_its_own_check_and_a_new_make_clears_the_refusal() {
+    let view = abandon();
+    let mut state = State::new();
+    let _ = pasted(&mut state, &view, ABANDON_FIRST);
+    let mut fx = press(&mut state, &view, Press::Way(crate::Way::Make));
+    let (_, reply) = changed(fx.changes.pop().unwrap());
+    // Another address is checked before the answer comes.
+    let _ = pasted(&mut state, &view, "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa");
+    let (late, _) = reply(refused());
+    let _ = deliver(&mut state, &view, late);
+    assert_eq!(state.refusal(), None);
+    // A refusal, then a Make that is pressed again: the refusal is gone with the press.
+    let _ = pasted(&mut state, &view, ABANDON_FIRST);
+    let mut fx = press(&mut state, &view, Press::Way(crate::Way::Make));
+    let (_, reply) = changed(fx.changes.pop().unwrap());
+    let (msg, _) = reply(refused());
+    let _ = deliver(&mut state, &view, msg);
+    assert_eq!(state.refusal(), Some(Why::NotMade));
+    let fx = press(&mut state, &view, Press::Way(crate::Way::Make));
+    assert_eq!(fx.changes.len(), 1);
+    assert_eq!(state.refusal(), None);
+}
+
+/// Invariant: Make from a find is refused, as Explore's is, when the key of the account is no longer loaded: nothing is sent to the session and the page says to load a key.
+/// Regression: Make added a "made here" wallet of a key that had left the session, with no check of the key or its first address.
+/// Owner: app
+#[test]
+fn a_make_of_a_key_that_left_is_refused_before_the_session() {
+    let with_key = abandon();
+    let mut state = State::new();
+    let _ = pasted(&mut state, &with_key, ABANDON_FIRST);
+    let without = TestView::device_on(Network::Mainnet).with_selftest_passed();
+    let fx = press(&mut state, &without, Press::Way(crate::Way::Make));
+    assert!(fx.changes.is_empty());
+    assert!(matches!(
+        state.make_why(),
+        Some(crate::explore::state::MakeWhy::NotLoaded)
+    ));
+}
+
+/// Invariant: A find of a file's list, opened from its row, offers neither Open the wallet nor Make a wallet, and pressing them does nothing.
+/// Regression: A row's find offered Open and Make, which `main` offered only on a check of one address.
+/// Owner: app
+#[test]
+fn a_file_rows_find_offers_no_way_over() {
+    let (view, a, _) = with_files(view());
+    let first = address(&view, false, 5);
+    let second = address(&view, true, 6);
+    let mut state = State::new();
+    taking(
+        &mut state,
+        &view,
+        a,
+        format!("{first}\n{second}\n").into_bytes(),
+    );
+    let _ = press(&mut state, &view, Press::Row(0));
+    assert!(row_look(&state, 0).found().is_some());
+    let (presses, _) = drawn(&view, &state);
+    assert!(!presses.contains(&Press::Way(crate::Way::Open)));
+    assert!(!presses.contains(&Press::Way(crate::Way::Make)));
+    let none = press(&mut state, &view, Press::Way(crate::Way::Open));
+    assert!(none.outs.is_empty() && none.changes.is_empty());
+}
+
 /// Invariant: A find in a loaded wallet draws Open the wallet and presses to the kernel's open of that wallet; a find in a key's account no wallet is made from draws Make a wallet, which sends one AddWallet of that account, drawing no Open; a refused make is worded under the field, and the answer of a make that a leave came after is dropped.
 /// Regression: A find offered no way over, or Make was offered for an account a wallet already is, or a late answer was worded as a refusal on the next check.
 /// Owner: app
@@ -516,14 +604,15 @@ fn a_find_opens_its_wallet_or_makes_one_of_its_account() {
     assert!(!presses.contains(&Press::Way(crate::Way::Open)));
     let mut fx = press(&mut state, &view, Press::Way(crate::Way::Make));
     assert_eq!(fx.changes.len(), 1);
-    let refused = || {
-        Done::Session(session::Done::AddWallet(Err(
-            faraday_kernel::session::AddRefusal::Refused(faraday_keys::Refusal::Words(
-                faraday_text::Text::of("x"),
-            )),
-        )))
-    };
-    let (_, reply) = changed(fx.changes.pop().unwrap());
+    let (change, reply) = changed(fx.changes.pop().unwrap());
+    // The change is the wallet of the account found, made here.
+    let found = state.look().unwrap().found().unwrap().place;
+    assert!(matches!(
+        &change,
+        AnyChange::Session(session::Change::AddWallet(add))
+            if add.source == session::WalletSource::Made
+                && same_account(&add.policy, state.look().unwrap().policy_at(found).unwrap())
+    ));
     let (msg, _) = reply(refused());
     let _ = deliver(&mut state, &view, msg);
     assert_eq!(state.refusal(), Some(Why::NotMade));

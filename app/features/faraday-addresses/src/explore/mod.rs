@@ -61,8 +61,10 @@ pub enum ExplorePress {
     Eye(Eye),
     /// Make a wallet at the explored account.
     Make,
-    /// Open the wallet made at the explored account, or the one already there.
+    /// Open the wallet already made at the explored account.
     OpenWallet,
+    /// Open the wallet this page made, the one its note names.
+    OpenMade,
     /// The made wallet's note is done.
     MadeDone,
     /// The path's box: typing goes to it.

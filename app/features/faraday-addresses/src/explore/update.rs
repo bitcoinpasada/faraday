@@ -61,6 +61,14 @@ pub(crate) fn account_policy(cx: &Ctx<'_>, of: &AccountOf) -> Option<WalletPolic
     WalletPolicy::from_xpub(xpub, of.script.kind()).ok()
 }
 
+/// The wallet is opened when it is still loaded.
+fn open(cx: &Ctx<'_>, id: Option<WalletId>) -> Fx {
+    match id.filter(|id| cx.view.session.wallets().iter().any(|w| w.id == *id)) {
+        Some(id) => Effects::none().out(Out::OpenWallet(id)),
+        None => Effects::none(),
+    }
+}
+
 /// A press on Explore.
 pub(crate) fn press(state: &mut State, p: ExplorePress, cx: &Ctx<'_>) -> Fx {
     let fx = apply(state, p, cx);
@@ -111,12 +119,11 @@ fn apply(state: &mut State, p: ExplorePress, cx: &Ctx<'_>) -> Fx {
         ExplorePress::Make => return make(state, cx),
         ExplorePress::OpenWallet => {
             let at = account_of(e, &cx.view).and_then(|o| existing(&cx.view, &o));
+            return open(cx, at);
+        }
+        ExplorePress::OpenMade => {
             let made = e.made().map(|m| m.id);
-            let loaded = |id: &WalletId| cx.view.session.wallets().iter().any(|w| w.id == *id);
-            return match at.or(made).filter(loaded) {
-                Some(id) => Effects::none().out(Out::OpenWallet(id)),
-                None => Effects::none(),
-            };
+            return open(cx, made);
         }
         ExplorePress::MadeDone => {
             e.set_made(None);

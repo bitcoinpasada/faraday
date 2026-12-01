@@ -449,30 +449,49 @@ fn a_secret_in_a_payment_links_message_is_refused() {
     assert!(state.explore().query_field().is_empty());
 }
 
-/// Invariant: The wallet Explore made is offered to open, and pressing it sends the kernel's open of that wallet; with no wallet made nothing is sent.
-/// Regression: The made wallet's note offered only Done, so the person had no way over to the wallet.
+/// Invariant: The made wallet's note opens the wallet it names, and the page's own Open opens the wallet of the account shown; with no wallet made the note's Open sends nothing, and when the path moves to an account a wallet of which exists each button opens its own.
+/// Regression: The note's Open sent the wallet of the path shown now, so after a path change it opened another wallet than the note named.
 /// Owner: app
 #[test]
 fn the_made_wallet_is_opened_from_explore() {
-    let spending = kits().into_iter().find(|k| k.id == "spending").unwrap();
+    let kit = |id: &str| kits().into_iter().find(|k| k.id == id).unwrap();
     let view = TestView::device_on(Network::Testnet)
         .with_selftest_passed()
-        .with_loaded_wallet(spending)
-        .with_key(TestSeed {
-            name: "abandon",
-            words: WORDS,
-        });
-    let id = view.ctx().view.session.wallets()[0].id;
+        .with_loaded_wallet(kit("spending"))
+        .with_loaded_wallet(kit("savings"))
+        .with_key(faraday_testkit::test_seeds().into_iter().next().unwrap());
+    let id_of = |name: &str| {
+        let cx = view.ctx();
+        cx.view
+            .session
+            .wallets()
+            .iter()
+            .find(|w| w.name.as_str() == name)
+            .unwrap()
+            .id
+    };
+    let (of_account, made_id) = (id_of("Spending"), id_of("Savings"));
     let mut state = opened(&view);
     assert!(
-        press(&mut state, &view, X::OpenWallet).outs.is_empty(),
+        press(&mut state, &view, X::OpenMade).outs.is_empty(),
         "nothing is made yet"
     );
+    let fill = |state: &mut State, path: &str| {
+        let m = Msg::PathField(FieldMsg::Fill(SecretText::of(path)));
+        let _ = deliver(state, &view, m);
+    };
+    fill(&mut state, "86h/1h/0h/0/0");
     let mut fx = press(&mut state, &view, X::Make);
     let (_, reply) = changed(fx.changes.pop().unwrap());
-    let (made, _) = reply(Done::Session(session::Done::AddWallet(Ok(id))));
+    let (made, _) = reply(Done::Session(session::Done::AddWallet(Ok(made_id))));
     let _ = deliver(&mut state, &view, made);
+    assert!(drawn(&view, &state).contains(&Press::Explore(X::OpenMade)));
+    // The path moves to the account the spending wallet is of: its page button opens that wallet, the
+    // note still opens the wallet it names.
+    fill(&mut state, "84h/1h/0h/0/0");
     assert!(drawn(&view, &state).contains(&Press::Explore(X::OpenWallet)));
     let fx = press(&mut state, &view, X::OpenWallet);
-    assert!(matches!(fx.outs.as_slice(), [Out::OpenWallet(w)] if *w == id));
+    assert!(matches!(fx.outs.as_slice(), [Out::OpenWallet(w)] if *w == of_account));
+    let fx = press(&mut state, &view, X::OpenMade);
+    assert!(matches!(fx.outs.as_slice(), [Out::OpenWallet(w)] if *w == made_id));
 }
