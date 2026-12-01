@@ -1188,7 +1188,7 @@ key and the inspection, under `ctx.compute`; `main` reused Spend's inspection wh
 | `Keys(Network { .. })` | the PSBT is on a network of another kind (§7.4 above) | |
 | `BackupFirst(fps)` | a key the inspection names (`participating_keys`) is held for its backup: every such key, in that order | `sign_here_backup_first` |
 | `NoRandomness` | an input of the PSBT has a MuSig2 field (`main`'s `spend_opens_round`) and the session is not seeded (`Read::seeded`) | `no_randomness` |
-| `OtherAmounts` | the same transaction was signed before and now states other amounts, with no override; compared against §7.7's `Amounts` through `view.vaults.amounts().refused(..)`, whatever the setting says. **Open:** not built (§7.7's Open): `Sign` does not read `refused` yet and `SignRefusal` has no `OtherAmounts`; until it is built nothing refuses this | `sign_here_this_transaction` (`amounts_refused`) |
+| `OtherAmounts` | the same transaction was signed before and now states other amounts, with no override; compared against §7.7's `Amounts` through `view.vaults.amounts().refused(..)`, whatever the setting says. Built (§7.7) | `sign_here_this_transaction` (`amounts_refused`) |
 | `NoSigningKey` | no key the inspection names is held by the session | `wallet_no_signing_key` |
 
 The signing keys are the inspection's `participating_keys` that the session holds, as in `main`.
@@ -1274,7 +1274,7 @@ update out of it. Turned down: `main`'s call in the press's own update with the 
 which A35 now refuses (`Keys::sign_message`), since a feature would sign past the session's
 refusals.
 
-**Open:** the refusal to sign the same transaction again with other amounts is the session's `Sign`, reading §7.7's `Amounts` (the owner is built), and the note after the answer is Spend's.
+**Open:** built: the refusal to sign the same transaction again with other amounts (`Sign` reads §7.7's `Amounts`). Not built: the note after the answer, which is Spend's.
 
 ### 7.5 The nonce history
 
@@ -1567,11 +1567,11 @@ A vault that gains a record is changed, and is sealed as any changed vault is; `
 
 **Open:** built: `Amounts`, `NoteAmounts`, `vaults::Read::amounts`, the record's codec and the write
 at a sealing `Close` and at a vault's own Lock (`faraday-vault-seal` `amounts`, `faraday-vaults`
-`signed`), read where the owner keeps what Unlock opened and followed at `Settings(Choices)`, with what waits carried across a lock. Not built: the refusal itself. The session's `Sign` calls `view.vaults.amounts().refused(&tx_hash,
-&stated)` after `BackupFirst` and `NoRandomness` and before `NoSigningKey`, and answers `Refusal::OtherAmounts` (string
+`signed`), read where the owner keeps what Unlock opened and followed at `Settings(Choices)`, with what waits carried across a lock, and the refusal itself: the session's `Sign` calls `view.vaults.amounts().refused(&tx_hash,
+&stated)` after `BackupFirst` and `NoRandomness` and before `NoSigningKey`, and answers `SignRefusal::OtherAmounts` (string
 `sign_here_this_transaction`) on `Some`; the hash is the SHA-256 of the unsigned transaction and
-`stated` the amounts of the inputs, only when every input states one (`main`'s `memory::stated`);
-Spend sends `NoteAmounts` with the same two after `Sign`'s answer. The Settings page's count
+`stated` the amounts of the inputs, only when every input states one (`main`'s `memory::stated`). Not built:
+Spend's `NoteAmounts` with the same two after `Sign`'s answer. The Settings page's count
 reads `remembered()` when that page is built.
 
 ## 8. Worker answers

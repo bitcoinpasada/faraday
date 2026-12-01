@@ -2816,6 +2816,10 @@ mod signing {
         }))
     }
 
+    #[expect(
+        clippy::result_large_err,
+        reason = "the answer is the kernel's `NotSigned`"
+    )]
     fn demo_answer(state: &mut State, cx: &Ctx<'_>, n: u32) -> Result<session::Signed, NotSigned> {
         signed(state, cx, n, sign_change(bytes_of(DEMO), None, vec![]))
     }
