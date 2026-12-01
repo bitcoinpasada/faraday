@@ -201,8 +201,9 @@ fn tokens(c: &Compute, t: &str) -> Option<TextCheck> {
         .then_some(TextCheck::Partial)
 }
 
-/// `tok` with each valid `%XX` that is an ASCII character decoded (a key is ASCII), or `None`
-/// when it has none. The copy is a [`Text`], which wipes what it holds.
+/// `tok` as a form-encoded value: each valid `%XX` that is an ASCII character decoded, each one
+/// above ASCII and each `+` read as a space (a key is ASCII, so these only cut it free of what is
+/// beside it), or `None` when it has none. The copy is a [`Text`], which wipes what it holds.
 fn percent_decoded(tok: &str) -> Option<Text> {
     let bytes = tok.as_bytes();
     let hex = |b: u8| char::from(b).to_digit(16);
@@ -210,20 +211,27 @@ fn percent_decoded(tok: &str) -> Option<Text> {
     let mut i = 0;
     let mut from = 0;
     while i < bytes.len() {
-        if bytes[i] == b'%'
+        let (ch, len) = if bytes[i] == b'+' {
+            (' ', 1)
+        } else if bytes[i] == b'%'
             && i + 2 < bytes.len()
             && let (Some(h), Some(l)) = (hex(bytes[i + 1]), hex(bytes[i + 2]))
-            && h < 8
-            && let Some(ch) = char::from_u32(h * 16 + l)
         {
-            let o = out.get_or_insert_with(|| Text::with_room(tok.len()));
-            o.push_str(&tok[from..i]);
-            o.push(ch);
-            i += 3;
-            from = i;
+            let ch = if h < 8 {
+                char::from_u32(h * 16 + l)
+            } else {
+                None
+            };
+            (ch.unwrap_or(' '), 3)
         } else {
             i += 1;
-        }
+            continue;
+        };
+        let o = out.get_or_insert_with(|| Text::with_room(tok.len()));
+        o.push_str(&tok[from..i]);
+        o.push(ch);
+        i += len;
+        from = i;
     }
     let mut o = out?;
     o.push_str(&tok[from..]);
