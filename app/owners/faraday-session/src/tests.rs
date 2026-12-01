@@ -5518,11 +5518,11 @@ mod search {
         }
     }
 
-    /// Invariant: A search is refused for a key that is not held and for the passphrase dial over a key with a passphrase of its own, with no job; the account dial turns such a key's own master.
+    /// Invariant: A search is refused, with no job, for a key that is not held; over a key with a passphrase of its own the passphrase dial finds what the engine finds with the suffix appended to that passphrase.
     /// Regression: A search over a missing key started a job, or the passphrase dial searched without the key's own passphrase and found addresses of another key.
     /// Owner: app
     #[test]
-    fn a_search_over_no_key_or_a_passphrased_key_is_refused() {
+    fn a_search_over_no_key_is_refused_and_over_a_passphrased_key_appends_to_it() {
         let view = TestView::device();
         let cx = view.ctx();
         let mut state = started(&view);
@@ -5548,14 +5548,20 @@ mod search {
         else {
             panic!("the key was refused");
         };
+        let (counter, _, address, suffix) =
+            engine(&state, &cx, faraday_keys::Dial::Passphrase, "bc1qq");
         let fx = give(
             &mut state,
             &cx,
             3,
-            search(held, SearchDial::Passphrase, "bc1qc", 0),
+            search(held, SearchDial::Passphrase, "bc1qq", 0),
         );
-        assert!(fx.jobs.is_empty());
-        assert!(matches!(searched(&fx), Some((i, Searched::Passphrased)) if *i == id(3)));
+        let fx = finished(&mut state, &cx, fx);
+        let f = found(&fx, 3);
+        assert_eq!(
+            (f.counter, f.address.as_str(), f.suffix.as_str()),
+            (counter, address.as_str(), suffix.as_str())
+        );
         let fx = give(
             &mut state,
             &cx,
