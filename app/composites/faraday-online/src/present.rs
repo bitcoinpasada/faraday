@@ -1,43 +1,334 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_organisms::Pressed;
+use faraday_organisms::menu::MenuLine;
+use faraday_organisms::nav::WaysModel;
+use faraday_organisms::nav::{
+    Badge, Dest, More, NavModel, RailModel, Raise, SearchBarModel, SidebarModel, TopBarModel,
+};
+use faraday_organisms::{ButtonModel, Icon, NameSuffix, Offered, Pressed, Shown, Style};
 use faraday_port::values::Anchor;
-use faraday_templates::screen::FrameModel;
+use faraday_power::Power;
+use faraday_present::{Present, offer};
+use faraday_strip::Strip;
+use faraday_templates::screen::{BarSearch, FrameModel, Nav, Notice, SIDEBAR_W, Side, nav_of};
 
-use crate::{Body, OnlineApp, Over, Page, Press, Refusal};
+use crate::{Body, Msg, Online, OnlineApp, Over, Page, Press, Refusal};
 
 impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        todo!()
+    fn words(&self, show: &Show<'_>) -> Line {
+        match self {
+            Refusal::Device(r) => r.words(show),
+            Refusal::Strip(r) => r.words(show),
+        }
     }
 }
 
 impl Refused for Refusal {}
 
 /// The page the online app's `Nav` shows; an owner's is the product's to present (06 §4.2).
-pub fn shown(_app: &OnlineApp) -> Page {
-    todo!()
+pub fn shown(app: &OnlineApp) -> Page {
+    app.frame().nav().shown()
 }
 
-/// The frame's model, its presses lifted into the product's (06 §4.2).
+/// The destinations of the online app (06 §4.3), in the bar's order. Transfer is not one.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Dest_ {
+    Home,
+    Check,
+    Wallets,
+    Files,
+    Vaults,
+    Tools,
+    Settings,
+}
+
+/// The page a destination opens.
+fn dest_page(dest: Dest_) -> Page {
+    use faraday_device::Page as D;
+    match dest {
+        Dest_::Home => Page::Device(D::Home),
+        Dest_::Check => Page::Device(D::CHECK),
+        Dest_::Wallets => Page::Device(D::WALLETS),
+        Dest_::Files => Page::Device(D::FILES),
+        Dest_::Vaults => Page::Vaults(faraday_kernel::vaults::Page::Vaults),
+        Dest_::Tools => Page::Device(D::TOOLS),
+        Dest_::Settings => Page::Settings(faraday_kernel::settings::Page::Settings),
+    }
+}
+
+/// The destination a page belongs under, if it is under one.
+fn under(page: Page) -> Option<Dest_> {
+    use faraday_device::Page as D;
+    match page {
+        Page::Device(D::Home) => Some(Dest_::Home),
+        Page::Device(D::Checks(_)) => Some(Dest_::Check),
+        Page::Device(D::Wallets(_)) => Some(Dest_::Wallets),
+        Page::Device(D::Files(_)) => Some(Dest_::Files),
+        Page::Device(D::Tools(_)) => Some(Dest_::Tools),
+        Page::Vaults(_) => Some(Dest_::Vaults),
+        Page::Settings(_) => Some(Dest_::Settings),
+        Page::Device(D::Keys(_) | D::Signing(_)) | Page::Transfer | Page::SelfTestFailed => None,
+    }
+}
+
+/// Home's first actions beside the bar's search: the three tonal buttons and the one Start button
+/// that stands for them where they do not fit.
+fn ways<'s, R: Pressed>(
+    app: &'s OnlineApp,
+    view: &View<'s>,
+    s: &'static faraday_strings::Strings,
+    lift: fn(Press) -> R,
+) -> WaysModel<'s, R> {
+    use faraday_home::Press as H;
+    let offered = |p: H| {
+        let press = Press::Device(faraday_device::Press::Home(p));
+        offer::<R, Online>(app, &Msg::from(press.clone()), lift(press), view)
+    };
+    let button = |icon: Icon, label: &'static str, p: H| ButtonModel {
+        label: Shown::plain(label),
+        style: Style::Tonal,
+        offered: offered(p),
+        chosen: false,
+        icon: Some(icon),
+    };
+    WaysModel {
+        pills: vec![
+            button(Icon::Flag, s.home_ways_new_short, H::Make),
+            button(Icon::Wallet, s.home_ways_restore_short, H::Restore),
+            button(Icon::Sign, s.home_ways_spend_short, H::SpendBackup),
+        ],
+        start: ButtonModel {
+            label: Shown::plain(s.home_ways_start),
+            style: Style::Filled,
+            offered: offered(H::Make),
+            chosen: false,
+            icon: None,
+        },
+        pills_ok: true,
+        raise: Some(Raise::Level),
+    }
+}
+
+/// The top app bar's ⋮ and its rows (06 §4.5): Settings on the navigation bar's windows and, on
+/// the small panel off Home, Lock (while something is held) and Power off.
+fn more<'s, R: Pressed>(
+    app: &'s OnlineApp,
+    view: &View<'s>,
+    s: &'static faraday_strings::Strings,
+    small: bool,
+    lift: fn(Press) -> R,
+) -> Option<More<'s, R>> {
+    let row = |label: &'static str, p: Press| {
+        MenuLine::Item(
+            Shown::plain(label),
+            offer::<R, Online>(app, &Msg::from(p.clone()), lift(p), view),
+            false,
+        )
+    };
+    let display = &view.facts.display;
+    let mut last = Vec::new();
+    if faraday_templates::screen::bar_window(display.width, display.height, display.dpi) {
+        last.push(row(
+            s.compact_settings,
+            Press::Open(dest_page(Dest_::Settings)),
+        ));
+    }
+    if small && shown(app) != Page::Device(faraday_device::Page::Home) {
+        let holds = view.facts.holds;
+        if holds.kept || holds.typed || holds.session {
+            last.push(row(s.compact_lock, Press::Lock));
+        }
+        last.push(row(s.nav_power_off, Press::Power));
+    }
+    if last.is_empty() {
+        return None;
+    }
+    Some(More {
+        press: lift(Press::More),
+        tip: Shown::plain(s.nav_more),
+        open: app
+            .frame()
+            .sheets()
+            .contains(&faraday_kernel::FrameSheet::Menu),
+        first: Vec::new(),
+        last,
+        close: lift(Press::Back),
+        close_label: Shown::plain(s.nav_close),
+    })
+}
+
+/// The frame's model, its presses lifted into the product's (06 §4.2): the navigation, the top
+/// app bar and, on the wide layout, the bar's search.
 pub fn frame_model<'s, R: Pressed>(
-    _app: &'s OnlineApp,
-    _view: &View<'s>,
-    _show: &Show<'s>,
-    _lift: fn(Press) -> R,
+    app: &'s OnlineApp,
+    view: &View<'s>,
+    show: &Show<'s>,
+    lift: fn(Press) -> R,
 ) -> FrameModel<'s, R> {
-    todo!()
+    let s = show.strings();
+    let page = shown(app);
+    let here = under(page);
+    // The navigation the window gets: the Pi's menu, the bar, the rail or the sidebar.
+    let d = &view.facts.display;
+    let nav = nav_of(d.width, d.height, d.dpi);
+    // The small panel (compact and short) is the one the Pi's menu serves.
+    let small = nav == Nav::Menu;
+    let dest_of = |(dest, icon, label): (Dest_, Icon, &'static str)| {
+        let press = Press::Open(dest_page(dest));
+        Dest {
+            icon: icon.into(),
+            label: Shown::plain(label),
+            offered: offer::<R, Online>(app, &Msg::from(press.clone()), lift(press), view),
+            current: here == Some(dest),
+            badge: Badge::None,
+            flows: 0,
+            // The bar keeps five destinations; Check and Settings are the rail's.
+            bar: !matches!(dest, Dest_::Check | Dest_::Settings),
+        }
+    };
+    let all = [
+        (Dest_::Home, Icon::House, s.compact_home),
+        (Dest_::Check, Icon::Verify, s.compact_check),
+        (Dest_::Wallets, Icon::Wallet, s.compact_wallets),
+        (Dest_::Files, Icon::File, s.compact_files),
+        (Dest_::Vaults, Icon::Vault, s.compact_vaults),
+        (Dest_::Tools, Icon::Tools, s.compact_tools),
+        (Dest_::Settings, Icon::Settings, s.compact_settings),
+    ];
+    let many = || Shown::plain(s.nav_badge_many);
+    // The rail and the sidebar carry the destinations, so the foot's bar has none; the Pi's Home
+    // is the menu of places, so no bar there either.
+    let (dests, side) = match nav {
+        Nav::Rail => {
+            let (top, under) = all.split_at(all.len() - 1);
+            let rail = RailModel {
+                nav: NavModel {
+                    dests: top.iter().copied().map(dest_of).collect(),
+                    many: many(),
+                },
+                under: under.iter().copied().map(dest_of).collect(),
+                foot: Vec::new(),
+                button: None,
+                mark: true,
+            };
+            (Vec::new(), Side::Rail(rail))
+        }
+        Nav::Sidebar => {
+            let sidebar = SidebarModel {
+                w: SIDEBAR_W,
+                raised: true,
+                suffix: NameSuffix::Demo,
+                tabs: all.iter().copied().map(dest_of).collect(),
+                many: many(),
+                // Scan has no press here yet: drawn dimmed, taking none.
+                scan: ButtonModel {
+                    label: Shown::plain(s.home_scan),
+                    style: Style::Tonal,
+                    offered: Offered::No,
+                    chosen: false,
+                    icon: Some(Icon::Scan),
+                },
+                lock_held: None,
+            };
+            (Vec::new(), Side::Sidebar(sidebar))
+        }
+        Nav::Menu if page == Page::Device(faraday_device::Page::Home) => (Vec::new(), Side::None),
+        Nav::Menu | Nav::Bar => (all.iter().copied().map(dest_of).collect(), Side::None),
+    };
+    let title = match here {
+        Some(Dest_::Home) => s.compact_home,
+        Some(Dest_::Check) => s.compact_check,
+        Some(Dest_::Wallets) => s.compact_wallets,
+        Some(Dest_::Files) => s.compact_files,
+        Some(Dest_::Vaults) => s.compact_vaults,
+        Some(Dest_::Tools) => s.compact_tools,
+        Some(Dest_::Settings) => s.compact_settings,
+        None => "",
+    };
+    let home_press = |p: faraday_home::Press| lift(Press::Device(faraday_device::Press::Home(p)));
+    let search = (page == Page::Device(faraday_device::Page::Home)).then(|| BarSearch {
+        field: SearchBarModel {
+            typed: Shown::plain(app.find()),
+            hint: Shown::plain(s.home_search_hint),
+            focused: app.find_focused(),
+            here: home_press(faraday_home::Press::Focus),
+            clear: (
+                home_press(faraday_home::Press::Clear),
+                Shown::plain(s.vault_search_clear),
+            ),
+            raise: Some(Raise::Level),
+        },
+        ways: Some(ways(app, view, s, lift)),
+    });
+    FrameModel {
+        nav: NavModel {
+            dests,
+            many: many(),
+        },
+        top: TopBarModel {
+            back: None,
+            title: Shown::plain(title),
+            pill_w: 0.0,
+            item_name: false,
+            in_sheet: false,
+            under: None,
+            right: f32::MAX,
+            // The small panel's bar has no power button: Lock and Power off are the ⋮'s rows.
+            power: (!small).then(|| (lift(Press::Power), Shown::plain(s.tip_power))),
+            tools: Vec::new(),
+            more: more(app, view, s, small, lift),
+        },
+        busy: None,
+        search,
+        side,
+        keyboard: None,
+        pills: None,
+        tip: None,
+        // The keyboards held back, named until a key is typed on a keyboard or the × is pressed.
+        notices: faraday_device::notices(app.device(), show)
+            .into_iter()
+            .map(|(text, press)| Notice {
+                text: Shown::made(text),
+                close: lift(Press::Device(press)),
+            })
+            .collect(),
+        keyboard_button: None,
+        held: None,
+    }
 }
 
-/// The shown page's model; `None` when the shown page is an owner's.
-pub fn body<'s>(_app: &'s OnlineApp, _view: &View<'s>, _show: &Show<'s>) -> Option<Body<'s>> {
-    todo!()
+/// The shown page's model; `None` when the shown page is an owner's, and for Transfer, which
+/// nothing opens in this build.
+pub fn body<'s>(app: &'s OnlineApp, view: &View<'s>, show: &Show<'s>) -> Option<Body<'s>> {
+    match shown(app) {
+        Page::Device(page) => Some(Body::Device(Box::new(faraday_device::body(
+            app.device(),
+            page,
+            view,
+            show,
+        )))),
+        Page::SelfTestFailed => {
+            Power::failed(app.device().power(), view, show).map(Body::SelfTestFailed)
+        }
+        Page::Transfer | Page::Vaults(_) | Page::Settings(_) => None,
+    }
 }
 
-/// The sheets over the page, each with its anchor, the lowest first.
-pub fn over<'s>(
-    _app: &'s OnlineApp,
-    _view: &View<'s>,
-    _show: &Show<'s>,
-) -> Vec<(Anchor, Over<'s>)> {
-    todo!()
+/// The sheets over the page, each with its anchor, the lowest first. The strip is the last: its
+/// model is always there, and the product draws it along the foot and over it the Samples sheet
+/// where one is open.
+pub fn over<'s>(app: &'s OnlineApp, view: &View<'s>, show: &Show<'s>) -> Vec<(Anchor, Over<'s>)> {
+    let mut over: Vec<(Anchor, Over<'s>)> = faraday_device::over(app.device(), view, show)
+        .into_iter()
+        .map(|(anchor, sheet)| (anchor, Over::Device(sheet)))
+        .collect();
+    over.extend(
+        faraday_device::frame::sheets(app.device(), app.frame().sheets(), view, show)
+            .into_iter()
+            .map(|(anchor, sheet)| (anchor, Over::Frame(sheet))),
+    );
+    over.push((
+        faraday_strip::ANCHORS[0],
+        Over::Strip(Strip::present(app.strip(), view, show)),
+    ));
+    over
 }

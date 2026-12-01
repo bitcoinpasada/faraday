@@ -1,10 +1,18 @@
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, View};
+use faraday_kernel::{
+    Carried, Ctx, Effects, Feature, Frame, FrameSheet, Notice, Public, Route, Top, View, route,
+};
+use faraday_strip::Strip;
 
-use crate::{Msg, Online, OnlineApp, Out};
+use crate::{Msg, Online, OnlineApp, Out, Page, Press};
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
-pub enum Refusal {}
+pub enum Refusal {
+    /// The device composite refused it.
+    Device(faraday_device::Refusal),
+    /// The strip refused it: a sample off Practice, on Mainnet, with a stick in the way.
+    Strip(faraday_strip::Refusal),
+}
 
 impl Feature for Online {
     type State = OnlineApp;
@@ -12,19 +20,253 @@ impl Feature for Online {
     type Out = Out;
     type Refusal = Refusal;
 
-    fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (OnlineApp, Effects<Msg, Out>) {
-        todo!()
+    fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (OnlineApp, Effects<Msg, Out>) {
+        OnlineApp::start(carried, cx)
     }
 
-    fn update(_state: &mut OnlineApp, _msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        todo!()
+    fn update(state: &mut OnlineApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        match msg {
+            Msg::Device(m) => {
+                let (device, _, _) = state.parts();
+                route::<faraday_device::Device>(device, m, cx).lift(Msg::Device, device_out)
+            }
+            Msg::Strip(m) => {
+                let (_, strip, _) = state.parts();
+                route::<Strip>(strip, m, cx).lift(Msg::Strip, strip_out)
+            }
+            // Transfer is not opened by anything in this build, so nothing is sent to it.
+            Msg::Transfer(_) => Effects::none(),
+            Msg::Away(sheet) => {
+                take_out(state.parts().2, sheet);
+                unhide(state.parts().2);
+                Effects::none()
+            }
+            Msg::Front(sheet) => {
+                cover(state.parts().2, sheet);
+                if sheet.is_none() {
+                    unhide(state.parts().2);
+                }
+                hide_under(sheet)
+            }
+            Msg::Open(page) => {
+                take_out(state.parts().2, FrameSheet::Menu);
+                let left = state.parts().2.nav_mut().open(page);
+                let fx = left_settings(left, state);
+                match page {
+                    // The vault owner opens its codes screen itself, behind the device check.
+                    Page::Vaults(page @ faraday_kernel::vaults::Page::Codes) => {
+                        fx.out(Top::VaultsShown(page))
+                    }
+                    _ => fx,
+                }
+            }
+            // The first wallet a load added is shown: the Wallets page, then its card.
+            Msg::ShowWallet(id) => {
+                let open = <Online as Feature>::update(
+                    state,
+                    Msg::Open(Page::Device(faraday_device::Page::WALLETS)),
+                    cx,
+                );
+                open.then(Msg::Device(faraday_device::Msg::Wallets(
+                    faraday_wallets_area::Press::Wallets(faraday_wallets::Press::Open(id)).into(),
+                )))
+            }
+            Msg::Find { typed, focused } => {
+                state.set_find(typed, focused);
+                Effects::none()
+            }
+            Msg::Press(Press::Back) => back(state, cx),
+            Msg::Press(Press::Forward) => {
+                let left = state.parts().2.nav_mut().forward();
+                left_settings(left, state)
+            }
+            Msg::Press(Press::More) => {
+                cover(state.parts().2, Some(FrameSheet::Menu));
+                hide_under(Some(FrameSheet::Menu))
+            }
+            // Any other press puts the menu away first, then does what it says (06 §4.5).
+            Msg::Press(press) => {
+                take_out(state.parts().2, FrameSheet::Menu);
+                Self::update(state, Msg::of_press(press), cx)
+            }
+        }
     }
 
-    fn notice(_state: &mut OnlineApp, _notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        todo!()
+    /// Every notice goes to the device composite, which tells its children, and to the strip.
+    fn notice(state: &mut OnlineApp, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        let (device, strip, _) = state.parts();
+        <faraday_device::Device as Feature>::notice(device, notice, cx)
+            .lift(Msg::Device, device_out)
+            .and(<Strip as Feature>::notice(strip, notice, cx).lift(Msg::Strip, strip_out))
     }
 
-    fn refuses(_state: &OnlineApp, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
-        todo!()
+    /// What the lock leaves the next build: the device composite's children carry (05 §7.4).
+    fn carry(state: &mut OnlineApp, into: &mut Carried) {
+        let (device, _, _) = state.parts();
+        <faraday_device::Device as Feature>::carry(device, into);
+    }
+
+    fn refuses(state: &OnlineApp, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
+        match msg {
+            Msg::Device(m) => <faraday_device::Device as Feature>::refuses(state.device(), m, view)
+                .map(Refusal::Device),
+            Msg::Strip(m) => {
+                <Strip as Feature>::refuses(state.strip(), m, view).map(Refusal::Strip)
+            }
+            Msg::Press(press) => match Msg::of_press(press.clone()) {
+                Msg::Press(_) => None,
+                other => Self::refuses(state, &other, view),
+            },
+            _ => None,
+        }
+    }
+}
+
+/// A sheet that comes over the page takes every secret off the screen, and they stay off when it
+/// is put away.
+fn hide_under(sheet: Option<FrameSheet>) -> Effects<Msg, Out> {
+    match sheet {
+        None => Effects::none(),
+        Some(_) => Effects::none().out(Top::Hide),
+    }
+}
+
+/// A sheet comes up in its place of the stack. The Lock sheet and the Power sheet replace the
+/// Devices sheet: the press that waited under it is dropped by the composite, and the sheet goes
+/// from the stack so it does not come back empty when the Lock sheet is put away. A New input
+/// sheet waits under it and stays.
+fn cover(frame: &mut Frame<Page>, sheet: Option<FrameSheet>) {
+    if matches!(
+        sheet,
+        Some(FrameSheet::Lock | FrameSheet::LockAsk | FrameSheet::Power)
+    ) {
+        take_out(frame, FrameSheet::Devices);
+    }
+    frame.front(sheet);
+}
+
+/// A menu left on top of the stack after what stood over it went is put away: a menu hidden
+/// under another sheet does not come back (06 §4.5).
+fn unhide(frame: &mut Frame<Page>) {
+    if frame.sheets().first() == Some(&FrameSheet::Menu) {
+        frame.front(None);
+    }
+}
+
+/// The sheet is taken out of the stack, whatever is over it; the others keep their places.
+fn take_out(frame: &mut Frame<Page>, sheet: FrameSheet) {
+    if !frame.sheets().contains(&sheet) {
+        return;
+    }
+    let keep: Vec<FrameSheet> = frame
+        .sheets()
+        .iter()
+        .copied()
+        .filter(|s| *s != sheet)
+        .collect();
+    while !frame.sheets().is_empty() {
+        frame.front(None);
+    }
+    for s in keep {
+        frame.front(Some(s));
+    }
+}
+
+/// Back goes first to the Samples sheet where it is open, then to the top sheet of the frame's
+/// stack, then one page back (06 §4.3).
+fn back(state: &mut OnlineApp, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    match state.frame().sheets().first() {
+        // The power feature's own sheets: Away puts the sheet away in its state and tells the
+        // frame.
+        Some(FrameSheet::Lock | FrameSheet::LockAsk | FrameSheet::IdleWarn | FrameSheet::Power) => {
+            <Online as Feature>::update(
+                state,
+                Msg::Device(faraday_device::Msg::Power(faraday_power::Msg::Press(
+                    faraday_power::Press::Away,
+                ))),
+                cx,
+            )
+        }
+        // The New input sheet stays until the device is decided: Back does nothing over it.
+        Some(FrameSheet::NewInput) => Effects::none(),
+        // The Devices sheet is put away, and the feature drops the press that waited under it.
+        Some(FrameSheet::Devices) => {
+            take_out(state.parts().2, FrameSheet::Devices);
+            <Online as Feature>::update(state, Msg::Device(faraday_device::Msg::devices_away()), cx)
+        }
+        Some(_) => {
+            state.parts().2.front(None);
+            Effects::none()
+        }
+        // The Samples sheet is closed by Back, as its Not now does.
+        None if state.strip().menu() == Some(faraday_strip::Menu::Samples) => {
+            Effects::none().then(Msg::Strip(faraday_strip::Press::NotNow.into()))
+        }
+        // New key's worksheet goes back a card at a time; its first card's Back leaves the page.
+        None if matches!(state.frame().nav().shown(), Page::Device(p) if p.is_new_key())
+            && state.device().keys().codex_shares().card_before().is_some() =>
+        {
+            Effects::none().then(Msg::Device(faraday_device::Msg::sheet_back()))
+        }
+        None => {
+            let left = state.parts().2.nav_mut().back();
+            left_settings(left, state)
+        }
+    }
+}
+
+/// A page left by the navigation: where it was the settings owner's, and the page shown now is
+/// not, the owner is told, so what its screen held goes and the frame and the owner stay in step
+/// (06 §4.4).
+fn left_settings(left: Option<Page>, state: &OnlineApp) -> Effects<Msg, Out> {
+    let shown = state.frame().nav().shown();
+    match left {
+        Some(Page::Settings(_)) if !matches!(shown, Page::Settings(_)) => {
+            Effects::none().out(Top::SettingsLeft)
+        }
+        Some(Page::Vaults(_)) if !matches!(shown, Page::Vaults(_)) => {
+            Effects::none().out(Top::VaultsLeft)
+        }
+        // A keys page: the codex32 worksheet over New key holds secrets and goes with the page.
+        Some(Page::Device(page @ faraday_device::Page::Keys(_))) if !matches!(shown, Page::Device(p) if p == page) => {
+            Effects::none().then(Msg::Device(faraday_device::Msg::keys_left()))
+        }
+        // A wallets page: what an ask of it waits for goes with the page.
+        Some(Page::Device(page @ faraday_device::Page::Wallets(_))) if !matches!(shown, Page::Device(p) if p == page) => {
+            Effects::none().then(Msg::Device(faraday_device::Msg::wallets_left()))
+        }
+        _ => Effects::none(),
+    }
+}
+
+/// What the device composite tells the app: a page to show or a sheet to put up is the app's own
+/// message, an ending goes to the runtime.
+pub(crate) fn device_out(out: faraday_device::Out) -> Route<Msg, Out> {
+    use faraday_device::Out as D;
+    match out {
+        D::Open(page) => Route::To(Msg::Open(Page::Device(page))),
+        D::Vaults => Route::To(Msg::Open(Page::Vaults(
+            faraday_kernel::vaults::Page::Vaults,
+        ))),
+        D::Settings => Route::To(Msg::Open(Page::Settings(
+            faraday_kernel::settings::Page::Settings,
+        ))),
+        D::Front(sheet) => Route::To(Msg::Front(sheet)),
+        D::Away(sheet) => Route::To(Msg::Away(sheet)),
+        D::Top(top) => Route::Up(top),
+        D::Search { typed, focused } => Route::To(Msg::Find { typed, focused }),
+        // A published sample asked for has no path to the strip's own load: dropped.
+        D::Sample(_) => Route::Drop,
+        // A flow that ends leaves its page, as Back does.
+        D::Leave(_) => Route::To(Msg::Press(Press::Back)),
+        // The camera's holder is not routed here yet, so a hold is dropped.
+        D::Camera(_) => Route::Drop,
+    }
+}
+
+/// What the strip tells the app: the first wallet a load added is shown.
+pub(crate) fn strip_out(out: faraday_strip::Out) -> Route<Msg, Out> {
+    match out {
+        faraday_strip::Out::Show(id) => Route::To(Msg::ShowWallet(id)),
     }
 }

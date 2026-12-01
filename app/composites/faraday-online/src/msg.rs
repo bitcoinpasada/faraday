@@ -1,4 +1,4 @@
-use faraday_kernel::Message;
+use faraday_kernel::{FrameSheet, Message, WalletId};
 use faraday_present::Pressed;
 
 use crate::Page;
@@ -9,11 +9,46 @@ pub enum Msg {
     Strip(faraday_strip::Msg),
     Transfer(faraday_transfer::Msg),
     Press(Press),
+    /// A frame sheet comes up or the top one goes (06 §4.4), from a child's `Out::Front`.
+    Front(Option<FrameSheet>),
+    /// A frame sheet is put away by name, whatever is over it.
+    Away(FrameSheet),
+    /// A page is shown (06 §4.3), from a destination or a child's `Out::Open`.
+    Open(Page),
+    /// Home's search field changed (from the device composite's `Out::Search`): the bar shows it.
+    Find {
+        typed: faraday_text::Text,
+        focused: bool,
+    },
+    /// The wallet a load added first is shown on the Wallets page.
+    ShowWallet(WalletId),
 }
 
 impl From<Press> for Msg {
-    fn from(_press: Press) -> Msg {
-        todo!()
+    /// A press reaches the app as itself: `update` puts the ⋮ menu away before it acts on any
+    /// press (06 §4.5).
+    fn from(press: Press) -> Msg {
+        Msg::Press(press)
+    }
+}
+
+impl Msg {
+    /// What a press other than the ⋮'s, Back and Forward does, as the message that does it.
+    pub(crate) fn of_press(press: Press) -> Msg {
+        match press {
+            Press::Device(p) => Msg::Device(p.into()),
+            Press::Strip(p) => Msg::Strip(p.into()),
+            // Nothing opens Transfer in this build, so no press of it exists.
+            Press::Transfer(p) => match p {},
+            Press::Open(page) => Msg::Open(page),
+            Press::Power => Msg::Device(faraday_device::Msg::Power(faraday_power::Msg::Show(
+                faraday_power::Which::Power,
+            ))),
+            Press::Lock => Msg::Device(faraday_device::Msg::Power(faraday_power::Msg::Lock {
+                asks_first: true,
+            })),
+            Press::More | Press::Back | Press::Forward => Msg::Press(press),
+        }
     }
 }
 
@@ -27,5 +62,12 @@ pub enum Press {
     Strip(faraday_strip::Press),
     Transfer(faraday_transfer::Press),
     Open(Page),
+    /// The top bar's Power control and the ⋮ menu's Power off: the Power sheet.
+    Power,
+    /// The ⋮ menu's Lock: the Lock sheet, which asks first.
+    Lock,
+    /// The top bar's ⋮: the menu comes up (06 §4.5).
+    More,
     Back,
+    Forward,
 }

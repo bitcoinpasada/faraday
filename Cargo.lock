@@ -1788,16 +1788,25 @@ name = "faraday-online"
 version = "0.0.0"
 dependencies = [
  "faraday-app-test",
+ "faraday-bip",
  "faraday-device",
+ "faraday-devices",
+ "faraday-guide-sheet",
+ "faraday-home",
  "faraday-kernel",
  "faraday-organisms",
  "faraday-organisms-online",
  "faraday-port",
+ "faraday-power",
  "faraday-present",
  "faraday-strings",
  "faraday-strip",
  "faraday-templates",
+ "faraday-testkit",
+ "faraday-text",
  "faraday-transfer",
+ "faraday-wallets",
+ "faraday-wallets-area",
 ]
 
 [[package]]

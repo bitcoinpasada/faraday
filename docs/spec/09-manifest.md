@@ -871,7 +871,7 @@ Its normal edges: the feature base, its eleven direct children's crates. Dev: ap
 
 | Crate | Directory | Role, metadata | Inventory | Adds (normal) |
 |---|---|---|---|---|
-| `faraday-online` | `app/composites/` | composite, `online` | none of its own | device, strip, transfer, organisms-online |
+| `faraday-online` | `app/composites/` | composite, `online` | none of its own | device, strip, transfer, organisms-online, text, home, power, devices, guide-sheet, wallets, wallets-area (the strip's `Out::Show` opens a wallet; the frame's Power, Devices and Guide sheets and the failed self-test page are drawn here) |
 | `faraday-strip` | `app/features/` | feature, `online` | `practice-demo.md` | samples, organisms-online, intake, keys, bip (the wallet a job reads), forms (the form a sample key is read in) |
 | `faraday-transfer` | `app/features/` | feature, `online` | `transfer.md` | text-field, codec, crypto, intake, qr, text |
 | `faraday-starter` | `app/composites/` | composite, `online` | `starter-app.md` | its seven children, transfer, scan |
@@ -893,15 +893,17 @@ the product's to present (06 §4.2), so `Body` has no owner variant and the comp
 owner and no `Tops`:
 
 ```rust
-pub struct OnlineApp { online: State, frame: Frame<Page> }   // 06 §4.1
+pub struct OnlineApp { online: State, frame: Frame<Page>, find, find_focused }   // 06 §4.1
 pub struct Online;                                           // Feature<State = OnlineApp, Out = Top>
 pub enum Page { Device(device::Page), Transfer, Vaults(vaults::Page), Settings(settings::Page),
                 SelfTestFailed }                             // the owners' pages: the kernel's types
 pub enum Body<'s> { Device(device::Body<'s>), Transfer(transfer::Model<'s>),
                     SelfTestFailed(device::FailedModel<'s>) }
 pub enum Over<'s> { Device(device::Over<'s>), Strip(strip::Model<'s>), Frame(FrameSheetModel<'s>) }
+                                                  // `over` always ends with Strip: the product draws it along the foot
 #[derive(Pressed)]
-pub enum Press { Device(device::Press), Strip(strip::Press), Transfer(transfer::Press), Open(Page), Back }
+pub enum Press { Device(device::Press), Strip(strip::Press), Transfer(transfer::Press), Open(Page),
+                 Power, Lock, More, Back, Forward }   // no press opens Transfer in the first Demo build
 
 pub fn shown(app: &OnlineApp) -> Page;
 pub fn frame_model<'s, R: Pressed>(app: &'s OnlineApp, view: &View<'s>, show: &Show<'s>,
