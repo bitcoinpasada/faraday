@@ -11,7 +11,7 @@ pub struct Model<'s> {
 
 /// The page under the sheets: one variant per page.
 pub enum Body<'s> {
-    Files(Model<'s>),
+    Files(Box<Model<'s>>),
 }
 
 /// The sheets over a page: the file menu, the Rename popup or the Details sheet of a file, which

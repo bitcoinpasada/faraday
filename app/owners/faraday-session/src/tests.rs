@@ -4975,6 +4975,8 @@ mod kef {
         ));
         assert!(run_late(&mut state, &end.ctx(), out).dones.is_empty());
     }
+}
+
 // ---- what the Inbox's files give together ----
 
 const OTHER_WORDS: &str =

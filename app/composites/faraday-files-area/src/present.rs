@@ -124,7 +124,7 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, _show: &Show<'s>)
                     }]),
                 });
             }
-            Body::Files(Model {
+            Body::Files(Box::new(Model {
                 page: MenuPageModel {
                     scroll: SCROLL,
                     row: None,
@@ -141,7 +141,7 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, _show: &Show<'s>)
                     tile_scroll: None,
                     own: None,
                 },
-            })
+            }))
         }
     }
 }

@@ -35,7 +35,7 @@ pub struct State {
     #[lock(kept)]
     pub(crate) tools: faraday_tools_area::State,
     #[lock(kept)]
-    files: faraday_files_area::State,
+    pub(crate) files: faraday_files_area::State,
     /// The reveal and the scan an area asked, waiting for their answers.
     #[lock(kept)]
     pub(crate) waiting: crate::asked::Waiting,
