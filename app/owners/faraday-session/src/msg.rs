@@ -18,6 +18,17 @@ pub enum Msg {
     /// A passphrase check's job ended: the change it answers and whether the passphrase matched.
     #[withheld]
     PassChecked(ChangeId, bool),
+    /// A signing job ended: the change it answers and what it made, the round in it.
+    #[withheld]
+    Signed(ChangeId, faraday_keys::job::Signing),
+    /// A message-signing job ended: the change it answers, the key's fingerprint (to read its hold
+    /// again) and the answer.
+    #[withheld]
+    MessageSigned(
+        ChangeId,
+        faraday_bip::keys::Fingerprint,
+        Result<faraday_psbt::message::Signed, faraday_kernel::session::MessageRefusal>,
+    ),
 }
 
 impl From<Press> for Msg {
