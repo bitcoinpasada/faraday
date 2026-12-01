@@ -917,3 +917,87 @@ fn the_inbox_panel_lists_what_the_files_give_and_a_press_asks_for_it() {
     // The loaded wallet's file is no row, so its Load is refused.
     assert!(ask(&mut state, Offer::LoadWallet(l)).0);
 }
+
+/// A stick of these files, boot or not.
+fn a_stick(id: &str, boot: bool, files: &[(&str, u64)]) -> faraday_port::storage::StickInfo {
+    use faraday_port::storage::{StickId, StickInfo, StickMake};
+    StickInfo {
+        id: StickId(faraday_text::Text::of(id)),
+        label: faraday_text::Text::of(id),
+        boot,
+        serial: None,
+        files: files
+            .iter()
+            .map(|(n, s)| (faraday_text::Text::of(n), *s))
+            .collect(),
+        vaults: Vec::new(),
+        make: StickMake::default(),
+    }
+}
+
+/// Invariant: A stick's Copy on the Files page reads the ticked files of the stick shown and puts each in the Inbox by asking the session once under its name and bytes, as the visit asks it.
+/// Regression: The visit's messages were dropped by the composite, so a file read from a stick never reached the Inbox.
+/// Owner: app
+#[test]
+fn a_ticked_stick_file_is_read_and_put_in_the_inbox() {
+    use faraday_kernel::FactsChanged;
+    use faraday_port::storage::StorageAnswer;
+    let view = TestView::device().with_sticks(vec![a_stick("a", false, &[("n.txt", 3)])]);
+    let mut state = start(&view);
+    let _ = Files::notice(&mut state, &Notice::Facts(FactsChanged::Sticks), &view.ctx());
+    let mut fx = send(
+        &mut state,
+        &view,
+        Msg::Press(Press::StickVisit(faraday_stick_visit::Press::Copy)),
+    );
+    assert!(!refused(&fx));
+    assert_eq!(fx.asks.len(), 1);
+    let (_, reply) = faraday_app_test::asked(fx.asks.remove(0));
+    let read = reply(faraday_port::Answer::Storage(StorageAnswer::Read(Ok(
+        faraday_port::bytes::Bytes::new(b"abc".to_vec()),
+    ))))
+    .0;
+    let mut fx = send(&mut state, &view, read);
+    assert_eq!(fx.changes.len(), 1);
+    let (any, _) = changed(fx.changes.remove(0));
+    let AnyChange::Session(session::Change::PutInbox(put)) = any else {
+        panic!("the Inbox was not asked");
+    };
+    assert_eq!(put.name.as_str(), "n.txt");
+    assert_eq!(put.bytes.expose().as_slice(), b"abc");
+}
+
+/// Invariant: Import on the stick's card is refused, with a note and nothing asked, while the boot import's list stands, by either route a press takes; with the list answered or not up it goes on, and no other press of the visit is refused for it.
+/// Regression: Copy in read a stick's files while the boot stick's import list was up, so nothing of the stick was held back until the import was answered (`main`'s `visit_act`).
+/// Owner: app
+#[test]
+fn copy_in_is_refused_while_the_boot_imports_list_stands() {
+    use faraday_boot_import::BootImport;
+    use faraday_kernel::FactsChanged;
+    use faraday_stick_visit::{Msg as Visit, Press as VPress};
+    let both = TestView::device().with_sticks(vec![
+        a_stick("boot", true, &[("seed.txt", 5)]),
+        a_stick("a", false, &[("n.txt", 3)]),
+    ]);
+    let mut state = start(&both);
+    let _ = <BootImport as Feature>::notice(
+        &mut state.boot_import,
+        &Notice::Facts(FactsChanged::Sticks),
+        &both.ctx(),
+    );
+    assert!(state.boot_import.listing());
+    let routes = [
+        Msg::Press(Press::StickVisit(VPress::Copy)),
+        Msg::StickVisit(Visit::Press(VPress::Copy)),
+    ];
+    for msg in routes {
+        let fx = send(&mut state, &both, msg);
+        assert!(refused(&fx) && fx.asks.is_empty());
+    }
+    let fx = send(&mut state, &both, Msg::StickVisit(Visit::Press(VPress::InAll)));
+    assert!(!refused(&fx));
+    let plain = TestView::device().with_sticks(vec![a_stick("a", false, &[("n.txt", 3)])]);
+    let mut free = start(&plain);
+    let fx = send(&mut free, &plain, Msg::StickVisit(Visit::Press(VPress::Copy)));
+    assert!(!refused(&fx));
+}

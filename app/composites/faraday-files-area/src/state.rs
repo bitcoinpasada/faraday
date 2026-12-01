@@ -91,9 +91,9 @@ impl Menus {
 #[derive(AtLock)]
 pub struct State {
     #[lock(kept)]
-    boot_import: faraday_boot_import::State,
+    pub(crate) boot_import: faraday_boot_import::State,
     #[lock(kept)]
-    stick_visit: faraday_stick_visit::State,
+    pub(crate) stick_visit: faraday_stick_visit::State,
     #[lock(kept)]
     zeroing: faraday_zeroing::State,
     #[lock(session)]

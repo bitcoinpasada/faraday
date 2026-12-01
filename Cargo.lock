@@ -2247,6 +2247,7 @@ dependencies = [
  "faraday-fat",
  "faraday-files",
  "faraday-intake",
+ "faraday-keys",
  "faraday-kernel",
  "faraday-organisms",
  "faraday-port",

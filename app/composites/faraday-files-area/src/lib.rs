@@ -40,7 +40,7 @@ pub enum Page {
 }
 
 pub const JOBS: &[JobKind] = &[];
-pub const CARRY: &[CarryName] = &[];
+pub const CARRY: &[CarryName] = faraday_stick_visit::CARRY;
 /// The Files page and the sheet over it that holds a file's menu, its Rename popup or its
 /// Details (06 §4.2); the page's scroll is keyed beside the page.
 pub const ANCHORS: &[Anchor] = &[

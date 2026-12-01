@@ -154,6 +154,8 @@ pub struct Receipt {
     /// When the first answer came, Unix seconds, when the clock is known.
     pub at: Option<u64>,
     pub files: Vec<Receipted>,
+    /// The write was a take-away's: its files are not what a later visit's vault goes over.
+    pub by_flow: bool,
 }
 
 /// The stick visit. It holds no secret: file bytes travel in a message and are gone with it, and
@@ -228,6 +230,9 @@ pub struct State {
     /// The batch of writes that asked, likewise.
     #[lock(public)]
     pub(crate) write_ticket: u32,
+    /// The write of that batch is a take-away's, for its receipt.
+    #[lock(public)]
+    pub(crate) write_by_flow: bool,
     /// The write under way: each file sent, to find it again when its answer comes.
     #[lock(public)]
     pub(crate) sending: Vec<Sending>,
@@ -289,6 +294,7 @@ impl State {
             wrote: Vec::new(),
             ticket: 0,
             write_ticket: 0,
+            write_by_flow: false,
             sending: Vec::new(),
             attached: false,
             same: SameFiles::default(),

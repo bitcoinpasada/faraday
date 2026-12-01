@@ -47,6 +47,12 @@ impl Feature for StickVisit {
             Msg::Took { send, bytes } => write::took(state, send, bytes, cx),
             Msg::Wrote { ask, how } => write::wrote(state, &ask, how, cx),
             Msg::TakeWrite(names) => write::take_write(state, &names, cx),
+            Msg::Put {
+                ask,
+                own,
+                size,
+                kept,
+            } => copy::put_answer(state, &ask, own, size, kept, cx),
             Msg::Marked => Effects::none(),
         }
     }
@@ -104,6 +110,7 @@ impl Feature for StickVisit {
             | Msg::Took { .. }
             | Msg::Wrote { .. }
             | Msg::TakeWrite(_)
+            | Msg::Put { .. }
             | Msg::Marked => None,
         }
     }

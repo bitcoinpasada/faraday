@@ -4,7 +4,7 @@
 
 use faraday_app_test::{Seen, TestView, asked, changed, seen};
 use faraday_kernel::{
-    AnyChange, Carried, Done, FactsChanged, Feature, Holds, Notice, route, session,
+    AnyChange, Carried, Done, FactsChanged, Feature, FileId, Holds, Notice, route, session,
 };
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::{Codes, OnTaken, Sha256, StickId, StickInfo, StickMake, StorageAsk};
@@ -51,11 +51,35 @@ fn locked_first(s: &Seen<Msg, Out>) -> bool {
     s.outs.iter().any(|o| matches!(o, Out::LockFirst))
 }
 
-fn copied(s: &Seen<Msg, Out>) -> Option<bool> {
-    s.outs.iter().find_map(|o| match o {
-        Out::Copied { own, .. } => Some(*own),
-        _ => None,
-    })
+/// Whether the Inbox was asked to hold a file for this answer, and what became of it once the
+/// session answered as a new file under the name it came with: `Some(true)` it stays, `Some(false)`
+/// the session was asked to remove it again, `None` it was never asked.
+fn copied(state: &mut State, view: &TestView, mut s: Seen<Msg, Out>) -> Option<bool> {
+    let (what, reply) = changed(s.changes.pop()?);
+    let AnyChange::Session(session::Change::PutInbox(put)) = what else {
+        return None;
+    };
+    let file = view
+        .ctx()
+        .view
+        .session
+        .inbox()
+        .iter()
+        .find(|f| f.name == put.name)
+        .map_or(FileId::minted(1), |f| f.id);
+    let done = Done::Session(session::Done::PutInbox(Ok(session::Arrived {
+        file,
+        name: put.name,
+        how: session::Arrival::Listed,
+    })));
+    let after = run(state, view, reply(done).0);
+    let removed = after.changes.into_iter().any(|c| {
+        matches!(
+            changed(c).0,
+            AnyChange::Session(session::Change::RemoveFile(_))
+        )
+    });
+    Some(!removed)
 }
 
 fn sha(bytes: &[u8]) -> Sha256 {
@@ -204,14 +228,16 @@ fn a_pictures_secret_codes_come_in_only_on_the_persons_own_tick() {
     state.reading.push(Text::of("seed.png"));
     state.inn.push(Text::of("seed.png"));
     let dropped = run(&mut state, &view, picture(1));
-    assert!(copied(&dropped).is_none());
+    assert_eq!(copied(&mut state, &view, dropped), None);
     assert!(matches!(state.log.as_slice(), [Logged::NotCopied(_)]));
     state.reading.push(Text::of("seed.png"));
     state.inn_own.push(Text::of("seed.png"));
-    assert_eq!(copied(&run(&mut state, &view, picture(1))), Some(true));
+    let own = run(&mut state, &view, picture(1));
+    assert_eq!(copied(&mut state, &view, own), Some(true));
     state.reading.push(Text::of("seed.png"));
     state.inn_own.push(Text::of("seed.png"));
-    assert!(copied(&run(&mut state, &view, picture(2))).is_none());
+    let late = run(&mut state, &view, picture(2));
+    assert_eq!(copied(&mut state, &view, late), None);
 }
 
 /// Invariant: A read answered after its stick was pulled, or for a file not being read, copies nothing.
@@ -232,9 +258,90 @@ fn a_read_for_a_pulled_stick_or_an_unasked_file_is_dropped() {
         let mut state = State::new(None);
         state.ticket = 1;
         state.reading.push(Text::of("n.txt"));
-        let got = copied(&run(&mut state, &view, read(stick, name)));
+        let answer = run(&mut state, &view, read(stick, name));
+        let got = copied(&mut state, &view, answer);
         assert_eq!(got.is_some(), comes, "{stick} {name}");
     }
+}
+
+/// The session's answer to a file the visit put in the Inbox, as the visit is told it.
+fn put_msg(ticket: u32, own: bool, file: FileId, name: &str, new: bool) -> Msg {
+    Msg::Put {
+        ask: ask(ticket, "a", "n.txt"),
+        own,
+        size: 3,
+        kept: Some(crate::Kept {
+            file,
+            name: Text::of(name),
+            new,
+        }),
+    }
+}
+
+/// Whether the visit asked the session to take the file `id` out of the Inbox again.
+fn removed(s: Seen<Msg, Out>, id: FileId) -> bool {
+    s.changes.into_iter().any(|c| {
+        matches!(
+            changed(c).0,
+            AnyChange::Session(session::Change::RemoveFile(session::RemoveFile(f))) if f == id
+        )
+    })
+}
+
+/// Invariant: A copied file the Inbox reads as a secret stays only when the person ticked it themselves: any other is taken out of the Inbox again and said not copied, a secret that was listed already is left, and the removal is asked whichever batch the answer is for.
+/// Regression: Copied files all went into the Inbox, so a seed file left on a stick by default tick was held in the session.
+/// Owner: app
+#[test]
+fn a_copied_secret_stays_only_on_the_persons_own_tick() {
+    let view = TestView::device()
+        .with_sticks(vec![stick("a", false, &[("n.txt", 3)])])
+        .with_inbox_file("n.txt", session::FileKind::Words)
+        .with_secret_file("n.txt");
+    let file = view.ctx().view.session.inbox()[0].id;
+    let mut state = State::new(None);
+    state.ticket = 1;
+    let out = run(&mut state, &view, put_msg(1, false, file, "n.txt", true));
+    assert!(removed(out, file));
+    assert!(matches!(state.log.as_slice(), [Logged::NotCopied(_)]));
+    state.log.clear();
+    let own = run(&mut state, &view, put_msg(1, true, file, "n.txt", true));
+    assert!(!removed(own, file) && state.log.is_empty());
+    let listed = run(&mut state, &view, put_msg(1, false, file, "n.txt", false));
+    assert!(!removed(listed, file));
+    let late = run(&mut state, &view, put_msg(0, false, file, "n.txt", true));
+    assert!(removed(late, file) && state.log.is_empty());
+    let plain = TestView::device()
+        .with_sticks(vec![stick("a", false, &[("n.txt", 3)])])
+        .with_inbox_file("n.txt", session::FileKind::Other);
+    let file = plain.ctx().view.session.inbox()[0].id;
+    let kept = run(&mut state, &plain, put_msg(1, false, file, "n.txt", true));
+    assert!(!removed(kept, file));
+}
+
+/// Invariant: A copied file is known the same as the stick's only under the name it came with: one the Inbox kept under another name, or one not kept, is not, and an answer of another batch marks nothing.
+/// Regression: A copied file was marked the same on the stick before the Inbox answered, so a file the Inbox renamed or refused showed as held.
+/// Owner: app
+#[test]
+fn a_copied_file_is_the_same_only_under_the_name_it_came_with() {
+    let view = TestView::device().with_sticks(vec![stick("a", false, &[("n.txt", 3)])]);
+    let mut state = State::new(None);
+    state.ticket = 1;
+    let file = FileId::minted(100);
+    let _ = run(&mut state, &view, put_msg(1, false, file, "n-2.txt", true));
+    assert!(state.same.find(&id("a"), "n.txt").is_none());
+    let none = Msg::Put {
+        ask: ask(1, "a", "n.txt"),
+        own: false,
+        size: 3,
+        kept: None,
+    };
+    let _ = run(&mut state, &view, none);
+    assert!(state.same.find(&id("a"), "n.txt").is_none());
+    assert!(matches!(state.log.as_slice(), [Logged::NotRead(..)]));
+    let _ = run(&mut state, &view, put_msg(0, false, file, "n.txt", true));
+    assert!(state.same.find(&id("a"), "n.txt").is_none());
+    let _ = run(&mut state, &view, put_msg(1, false, file, "n.txt", true));
+    assert_eq!(state.same.find(&id("a"), "n.txt").map(|m| m.size), Some(3));
 }
 
 /// Invariant: Overwrite on the name-taken sheet sends the write over only with the SHA-256 of the file on the stick, else beside it, and the bytes sent again must still be those first sent.
@@ -678,7 +785,7 @@ fn an_unticked_picture_is_not_the_persons_own_tick_after_another_stick_arrives()
         }),
     };
     let out = run(&mut state, &two, answer);
-    assert!(copied(&out).is_none());
+    assert_eq!(copied(&mut state, &two, out), None);
     assert!(matches!(state.log.as_slice(), [Logged::NotCopied(_)]));
 }
 
@@ -709,7 +816,7 @@ fn a_tick_made_on_a_pulled_stick_is_not_the_persons_own_on_the_next() {
         }),
     };
     let out = run(&mut state, &only_a, answer);
-    assert!(copied(&out).is_none());
+    assert_eq!(copied(&mut state, &only_a, out), None);
     assert!(matches!(state.log.as_slice(), [Logged::NotCopied(_)]));
 }
 
@@ -732,7 +839,8 @@ fn a_picture_the_person_unticks_and_reticks_comes_in_as_their_own_tick() {
             codes: vec![Bytes::new(seedqr())],
         }),
     };
-    assert_eq!(copied(&run(&mut state, &view, answer)), Some(true));
+    let out = run(&mut state, &view, answer);
+    assert_eq!(copied(&mut state, &view, out), Some(true));
 }
 
 /// Invariant: A hash answered for a stick listed before it was pulled and plugged in again starts no compare, so the file is never marked the same on the old stick's hash.
@@ -778,7 +886,7 @@ fn the_write_out_sheet_names_the_stick_by_its_label() {
     assert!(line.as_str().contains("BACKUP") && !line.as_str().contains("0123abcd"));
 }
 
-/// Invariant: A name-taken vault sent again goes over the file on the stick only when it comes from the Outbox, never from the Inbox.
+/// Invariant: A name-taken vault sent again goes over the file on the stick only when it comes from the Outbox or from Files and this session has it, never from any other Inbox copy.
 /// Regression: Save beside or Overwrite resent an Inbox vault with replace set, so the disk process could write an older copy over a newer one.
 /// Owner: app
 #[test]
@@ -798,7 +906,12 @@ fn a_vault_sent_again_replaces_only_from_the_outbox() {
     let from_inbox = TestView::device()
         .with_sticks(sticks)
         .with_inbox_file("v.kdbx", session::FileKind::Vault);
-    for (view, replaces) in [(from_outbox, true), (from_inbox, false)] {
+    let known = from_inbox.ctx().view.session.inbox()[0].id;
+    let mine = TestView::device()
+        .with_sticks(vec![stick("a", false, &[("v.kdbx", 9)])])
+        .with_inbox_file("v.kdbx", session::FileKind::Vault)
+        .with_vaults(Box::new(Knows(Default::default(), known)));
+    for (view, replaces) in [(from_outbox, true), (from_inbox, false), (mine, true)] {
         let mut state = State::new(None);
         state.names.push_back(NameTaken {
             stick: entry.stick.clone(),
@@ -815,6 +928,71 @@ fn a_vault_sent_again_replaces_only_from_the_outbox() {
         let (_, replace, _) = written(then.asks.remove(0)).expect("a write");
         assert_eq!(replace, replaces);
     }
+}
+
+/// A vault owner that knows one vault file: it is open, opened from `file`.
+struct Knows(faraday_keys::vault::OpenVaults, FileId);
+
+impl faraday_kernel::vaults::Read for Knows {
+    fn open(&self) -> &faraday_keys::vault::OpenVaults {
+        &self.0
+    }
+    fn current(&self) -> Option<faraday_keys::vault::VaultId> {
+        None
+    }
+    fn edits(&self) -> faraday_kernel::Edits {
+        faraday_kernel::Edits::NONE
+    }
+    fn made_or_unlocked(&self, file: FileId, _sha: &[u8; 32]) -> bool {
+        file == self.1
+    }
+}
+
+/// Whether the write of the one Inbox vault `v.kdbx` (bytes `b"bytes"`) goes over a file of its
+/// name on the stick, with the vault owner `knows` and the visit's `receipt`.
+fn inbox_vault_replaces(knows: bool, receipt: Option<crate::Receipt>) -> bool {
+    let plain = TestView::device()
+        .with_sticks(vec![stick("a", false, &[("v.kdbx", 9)])])
+        .with_inbox_file("v.kdbx", session::FileKind::Vault);
+    let file = plain.ctx().view.session.inbox()[0].id;
+    let mine = if knows { file } else { FileId::minted(999) };
+    let view = plain.with_vaults(Box::new(Knows(Default::default(), mine)));
+    let mut state = State::new(None);
+    state.from_inbox.push(Text::of("v.kdbx"));
+    state.receipt = receipt;
+    let mut pressed = run(&mut state, &view, Msg::Press(Press::Write));
+    let take = answered(pressed.changes.remove(0), b"bytes");
+    let mut then = run(&mut state, &view, take);
+    written(then.asks.remove(0)).map(|(_, replace, _)| replace).unwrap_or(false)
+}
+
+fn receipt_of(by_flow: bool, failed: Option<crate::Why>) -> crate::Receipt {
+    crate::Receipt {
+        ticket: 1,
+        label: Text::of("a"),
+        at: None,
+        files: vec![crate::Receipted {
+            name: Text::of("v.kdbx"),
+            sha: sha(b"bytes"),
+            failed,
+        }],
+        by_flow,
+    }
+}
+
+/// Invariant: A vault from Files goes over the same vault on the stick only when this session unlocked or made it (the vault owner says so) or the last write of the visit put these bytes on a stick; a take-away's write, a failed one and any other copy do not.
+/// Regression: A vault copied from Files never replaced the vault on the stick, so a vault the person had just unlocked and changed was written beside the old one.
+/// Owner: app
+#[test]
+fn a_vault_from_files_replaces_only_one_this_session_has() {
+    assert!(!inbox_vault_replaces(false, None));
+    assert!(inbox_vault_replaces(true, None));
+    assert!(inbox_vault_replaces(false, Some(receipt_of(false, None))));
+    assert!(!inbox_vault_replaces(false, Some(receipt_of(true, None))));
+    assert!(!inbox_vault_replaces(
+        false,
+        Some(receipt_of(false, Some(crate::Why::Gone)))
+    ));
 }
 
 /// Invariant: A compare begun before a stick was pulled marks nothing when its bytes arrive after the stick, or another of the same id, is plugged in again.

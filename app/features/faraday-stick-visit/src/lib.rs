@@ -37,7 +37,7 @@ use faraday_port::values::Anchor;
 pub use arrive::{identity, is_settings};
 pub use folders::{BOOT_FOLDER, FIRST_BACKUP, backup_folder, folder_number};
 pub use model::Model;
-pub use msg::{Msg, Out, Press, Wrote};
+pub use msg::{Kept, Msg, Out, Press, Wrote};
 pub use names::free_name;
 pub use pills::{MAX_STICK_PILLS, Pill, PillsFor, Wanted, pills, pressed};
 pub use same::{Mark, SameFiles};

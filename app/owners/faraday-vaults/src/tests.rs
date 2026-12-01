@@ -327,6 +327,34 @@ fn kept_open_of(
         .unwrap_or_else(|| unreachable!())
 }
 
+/// Invariant: a vault file is this session's when an open vault was opened from it or when its hash was seen to be a copy of an open vault; a file of any other handle and hash, and a copy of a vault no longer open, are not.
+/// Regression: the vault owner answered no for every vault file, so a vault the person unlocked from Files never went over the same vault on a stick.
+/// Owner: app
+#[test]
+fn a_vault_file_is_this_sessions_when_it_was_opened_or_seen_as_a_copy() {
+    use faraday_kernel::FileId;
+    use faraday_kernel::vaults::Read;
+    let view = TestView::device().with_selftest_passed();
+    let mut state = start(&view);
+    let _ = kept_open_of(&mut state, "a.kdbx", 7, 1);
+    let open_id = state.open.each()[0].vault_id;
+    assert!(state.made_or_unlocked(FileId::minted(1), &[5; 32]));
+    assert!(!state.made_or_unlocked(FileId::minted(2), &[5; 32]));
+    let summary = |id: [u8; 32], copy: u8| crate::Summary {
+        file: Text::of("a.kdbx"),
+        id,
+        name: Text::of("a"),
+        entries: 0,
+        copies: vec![[copy; 32]],
+        parents: Vec::new(),
+    };
+    state.summaries.merge(summary(open_id, 5));
+    assert!(state.made_or_unlocked(FileId::minted(2), &[5; 32]));
+    assert!(!state.made_or_unlocked(FileId::minted(2), &[6; 32]));
+    state.summaries.merge(summary([9; 32], 6));
+    assert!(!state.made_or_unlocked(FileId::minted(2), &[6; 32]));
+}
+
 /// Invariant: an open vault with changes is what a lock asks about first, an unchanged one is not, and after the lock nothing of it is held.
 /// Regression: the Lock sheet never asked about a vault with unsealed changes (the open-vault case read as false), so a Lock lost them without a word.
 /// Owner: app

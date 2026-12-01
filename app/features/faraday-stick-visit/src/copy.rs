@@ -3,6 +3,7 @@
 
 use faraday_codec::classify::is_compact_seedqr;
 use faraday_intake::seedqr_words;
+use faraday_kernel::session::{Arrival, PutInbox, RemoveFile};
 use faraday_kernel::{Ctx, Effects};
 use faraday_port::Failure;
 use faraday_port::bytes::Bytes;
@@ -10,8 +11,9 @@ use faraday_port::storage::{Codes, Read, ReadCodes};
 use faraday_text::Text;
 
 use crate::arrive::Fx;
+use crate::msg::Kept;
 use crate::state::{Ask, Logged, State, Why};
-use crate::{Msg, Out};
+use crate::Msg;
 
 /// What a failure is, as the person is told.
 pub(crate) fn why(failure: &Failure) -> Why {
@@ -98,6 +100,72 @@ fn asked(state: &mut State, ask: &Ask) -> bool {
     true
 }
 
+/// The Inbox is asked to hold the file, as the session names it; its answer says what became of it.
+fn put(ask: &Ask, own: bool, bytes: Bytes) -> Fx {
+    let size = bytes.expose().len() as u64;
+    let name = ask.name.clone();
+    Effects::none().change(
+        PutInbox { name, bytes },
+        (
+            Ask {
+                ticket: ask.ticket,
+                stick: ask.stick.clone(),
+                name: ask.name.clone(),
+            },
+            own,
+            size,
+        ),
+        |(ask, own, size), done| Msg::Put {
+            ask,
+            own,
+            size,
+            kept: done.ok().map(|a| Kept {
+                file: a.file,
+                name: a.name,
+                new: a.how != Arrival::Already,
+            }),
+        },
+    )
+}
+
+/// The Inbox's answer to a file put there. A file that reads as a secret and was not ticked by
+/// the person is taken out again, whichever batch asked; the rest of the answer is for the batch
+/// asked last only. The same file is marked the same as the stick's only under its own name.
+pub(crate) fn put_answer(
+    state: &mut State,
+    ask: &Ask,
+    own: bool,
+    size: u64,
+    kept: Option<Kept>,
+    cx: &Ctx<'_>,
+) -> Fx {
+    let current = ask.ticket == state.ticket;
+    let Some(kept) = kept else {
+        if current {
+            state
+                .log
+                .push(Logged::NotRead(ask.name.clone(), Why::Other));
+        }
+        return Effects::none();
+    };
+    let secret = cx
+        .view
+        .session
+        .inbox()
+        .iter()
+        .any(|f| f.id == kept.file && f.secret);
+    if !own && kept.new && secret {
+        if current {
+            state.log.push(Logged::NotCopied(ask.name.clone()));
+        }
+        return Effects::none().change(RemoveFile(kept.file), (), |(), _done| Msg::Marked);
+    }
+    if current && kept.name == ask.name {
+        state.same.put(&ask.stick, &ask.name, size, false);
+    }
+    Effects::none()
+}
+
 /// A file's bytes, or why not. A stick no longer listed, or another batch, is dropped.
 pub(crate) fn read(
     state: &mut State,
@@ -120,16 +188,7 @@ pub(crate) fn read(
     state.inn.retain(|n| *n != ask.name);
     state.inn_own.retain(|n| *n != ask.name);
     match bytes {
-        Ok(bytes) => {
-            state
-                .same
-                .put(&ask.stick, &ask.name, bytes.expose().len() as u64, false);
-            Effects::none().out(Out::Copied {
-                name: ask.name.clone(),
-                bytes,
-                own,
-            })
-        }
+        Ok(bytes) => put(ask, own, bytes),
         Err(failure) => {
             state
                 .log
@@ -173,11 +232,7 @@ pub(crate) fn codes(
                 state.log.push(Logged::NotCopied(ask.name.clone()));
                 return Effects::none();
             }
-            Effects::none().out(Out::Copied {
-                name: ask.name.clone(),
-                bytes: read.picture,
-                own,
-            })
+            put(ask, own, read.picture)
         }
         Err(failure) => {
             state

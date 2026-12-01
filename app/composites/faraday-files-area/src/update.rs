@@ -2,7 +2,7 @@ use faraday_kernel::session::FileView;
 use faraday_kernel::shared::session::{PutInbox, ReadFile, RemoveFile, RenameFile};
 use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::{
-    Carried, Ctx, Effects, Feature, FileId, Notice, Public, Ticket, Underway, View,
+    Carried, Ctx, Effects, Feature, FileId, Notice, Public, Route, Ticket, Underway, View, route,
 };
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
@@ -27,6 +27,33 @@ pub enum Refusal {
     NotRemoved(Text),
     /// The session did not keep a file that came in, and why in words.
     NotKept(Text),
+    /// The stick visit's own refusal (no stick in, a secret held).
+    StickVisit(<faraday_stick_visit::StickVisit as Feature>::Refusal),
+    /// Import on the stick's card (copy in) while the boot import's list stands: nothing of the
+    /// stick is read before the import is answered (`main`'s `visit_act`).
+    ImportListing,
+}
+
+/// What the stick visit asks of the composite. The frame owns what the visit shows, the Lock
+/// card and the Pull sheet's end; the visit asks no scan.
+fn visit_out(out: faraday_stick_visit::Out) -> Route<Msg, Out> {
+    use faraday_stick_visit::Out as V;
+    match out {
+        V::Scan(_) | V::Show | V::LockFirst | V::Pulled | V::Lock => Route::Drop,
+    }
+}
+
+/// Whether the visit's message is refused: Copy while the import's list stands, else the visit's
+/// own refusals.
+fn visit_refuses(state: &State, msg: &faraday_stick_visit::Msg, view: &View<'_>) -> Option<Refusal> {
+    let copy = matches!(
+        msg,
+        faraday_stick_visit::Msg::Press(faraday_stick_visit::Press::Copy)
+    );
+    if copy && state.boot_import.listing() {
+        return Some(Refusal::ImportListing);
+    }
+    faraday_stick_visit::StickVisit::refuses(&state.stick_visit, msg, view).map(Refusal::StickVisit)
 }
 
 /// The file `id` of the Inbox or the Outbox, whichever holds it.
@@ -69,9 +96,15 @@ impl Feature for Files {
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
-            // The children are stubs: nothing reaches their `todo!()`; the ticket that builds
-            // one routes its messages here.
-            Msg::BootImport(_) | Msg::StickVisit(_) | Msg::Zeroing(_) => Effects::none(),
+            // The boot import and zeroing are not routed yet: the ticket that builds one routes
+            // its messages here.
+            Msg::BootImport(_) | Msg::Zeroing(_) => Effects::none(),
+            Msg::StickVisit(m) => route::<faraday_stick_visit::StickVisit>(
+                &mut state.stick_visit,
+                m,
+                cx,
+            )
+            .lift(Msg::StickVisit, visit_out),
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
             Msg::File(press) => file(state, press, cx),
             Msg::Key(key) => typed(state, key, cx),
@@ -91,7 +124,7 @@ impl Feature for Files {
         }
     }
 
-    fn notice(state: &mut State, notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match notice {
             // Another page is shown or a lock is under way: nothing of the popups stays, and a
             // rename answered later is dropped.
@@ -117,7 +150,13 @@ impl Feature for Files {
             )
             | Notice::Facts(_) => {}
         }
-        Effects::none()
+        // The visit hears every notice: a stick arriving is a fact it reads.
+        <faraday_stick_visit::StickVisit as Feature>::notice(&mut state.stick_visit, notice, cx)
+            .lift(Msg::StickVisit, visit_out)
+    }
+
+    fn carry(state: &mut State, into: &mut Carried) {
+        <faraday_stick_visit::StickVisit as Feature>::carry(&mut state.stick_visit, into);
     }
 
     fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
@@ -157,8 +196,11 @@ impl Feature for Files {
                 },
                 FilesPress::Close | FilesPress::Field | FilesPress::RenameGo => None,
             },
+            Msg::Press(crate::Press::StickVisit(p)) => {
+                visit_refuses(state, &faraday_stick_visit::Msg::from(p.clone()), view)
+            }
+            Msg::StickVisit(m) => visit_refuses(state, m, view),
             Msg::BootImport(_)
-            | Msg::StickVisit(_)
             | Msg::Zeroing(_)
             | Msg::Press(_)
             | Msg::Key(_)

@@ -27,6 +27,7 @@ pub(crate) fn add(state: &mut State, ask: &Ask, sha: &Sha256, failed: Option<Why
             label,
             at: cx.view.clock.checked(),
             files: Vec::new(),
+            by_flow: state.write_by_flow,
         });
     }
     if let Some(r) = state.receipt.as_mut() {

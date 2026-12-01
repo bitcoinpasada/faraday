@@ -642,6 +642,16 @@ impl vaults::Read for State {
         self.unlock.key_files_used()
     }
 
+    fn made_or_unlocked(&self, file: faraday_kernel::FileId, sha: &[u8; 32]) -> bool {
+        let open = self.open.each();
+        open.iter().any(|o| o.source == file)
+            || self
+                .summaries
+                .all()
+                .iter()
+                .any(|s| s.copies.contains(sha) && open.iter().any(|o| o.vault_id == s.id))
+    }
+
     fn nonces(&self) -> Nonces {
         self.nonces.clone()
     }

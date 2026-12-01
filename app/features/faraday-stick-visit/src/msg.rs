@@ -1,4 +1,4 @@
-use faraday_kernel::{Message, Public, ScanFor};
+use faraday_kernel::{FileId, Message, Public, ScanFor};
 use faraday_port::Failure;
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::{Codes, Sha256};
@@ -46,8 +46,28 @@ pub enum Msg {
     /// The take-away's Write: these are the files its flow offers now; of them the ticked ones
     /// are written, never the settings file, other chosen files or the Inbox's.
     TakeWrite(Vec<Text>),
-    /// An Outbox file's removal after it was written: the owner's answer.
+    /// A file copied into the Inbox: the session's answer, carrying the batch that asked.
+    Put {
+        ask: Ask,
+        /// The person ticked the file themselves.
+        own: bool,
+        /// The file's length, for marking it the same as the stick's.
+        size: u64,
+        kept: Option<Kept>,
+    },
+    /// An Outbox file's removal after it was written, or the Inbox's after a secret was
+    /// refused: the owner's answer.
     Marked,
+}
+
+/// What the Inbox did with a file the visit put there.
+#[derive(Public, PartialEq, Eq)]
+pub struct Kept {
+    pub file: FileId,
+    /// The name it has in the Inbox: another when the Inbox held a different file of its name.
+    pub name: Text,
+    /// Not a file the Inbox listed already.
+    pub new: bool,
 }
 
 /// What a write came to, as the person is told.
@@ -81,11 +101,6 @@ pub enum Out {
     LockFirst,
     /// The last stick went: what was pressed with it in carries on.
     Pulled,
-    /// A stick file was read for the Inbox. `own` is whether the person ticked it themselves: a
-    /// file that reads as a secret comes in only then, and the Inbox's owner decides what a file
-    /// reads as.
-    #[withheld]
-    Copied { name: Text, bytes: Bytes, own: bool },
     /// Lock: the Lock card's and the Write out sheet's button. The parent asks the lock.
     Lock,
 }

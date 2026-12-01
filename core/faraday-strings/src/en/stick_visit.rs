@@ -11,6 +11,8 @@ macro_rules! words_stick_visit {
     /// Said when a visit is asked for while a key or a secret is held: a stick is visited with
     /// nothing held.
     stick_visit_secret_held: "Lock first: a stick is visited with nothing held",
+    /// Said when Import is pressed on the stick's card while the boot import's list is up.
+    stick_visit_import_listing: "Answer the boot stick's import first",
     /// Said in a write's or a read's line: the stick has no room for the file.
     stick_visit_why_no_room: "no room on it",
     /// Said in a write's line: the stick refuses writes.

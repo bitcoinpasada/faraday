@@ -3,7 +3,7 @@
 //! Outbox by `MarkWritten` (the session refuses unless its bytes are those written).
 
 use faraday_kernel::session::{FileKind, FileView, MarkWritten, TakeFile};
-use faraday_kernel::{Ctx, Effects};
+use faraday_kernel::{Ctx, Effects, FileId};
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::{OnTaken, Sha256, StickId, StickInfo, Write, Written};
 use faraday_text::Text;
@@ -138,6 +138,7 @@ fn send(state: &mut State, cx: &Ctx<'_>, replace: bool) -> Fx {
     state.log.clear();
     state.wrote.clear();
     state.write_ticket = state.write_ticket.wrapping_add(1);
+    state.write_by_flow = state.scope.is_some();
     let mut fx = Effects::none();
     for (f, inbox) in files(state, cx) {
         let vault = f.kind == FileKind::Vault;
@@ -202,13 +203,15 @@ pub(crate) fn took(state: &mut State, send: Send, bytes: Option<Bytes>, cx: &Ctx
             if ask.ticket != state.write_ticket || expect.is_some_and(|kept| sha.0 != kept) {
                 return Effects::none();
             }
+            // A vault from Files goes over the same vault only when this session has it.
+            let replace = replace || (vault && send.inbox && this_sessions(state, cx, send.id, &sha));
             let on_taken = if vault { OnTaken::Ask } else { OnTaken::Beside };
             go(state, &send, bytes, sha, replace, on_taken)
         }
         Then::Plan => planned(state, &send, sha, cx),
         Then::Again { sent, on_taken } => {
-            // A copy from Files never goes over a vault on the stick: it may be older.
-            // The bytes must still be those the first send had.
+            // A copy from Files goes over a vault on the stick only when this session has it
+            // (it may be older). The bytes must still be those the first send had.
             if sha != sent {
                 state.log.push(Logged::Given(ask.name.clone()));
                 return Effects::none();
@@ -217,9 +220,21 @@ pub(crate) fn took(state: &mut State, send: Send, bytes: Option<Bytes>, cx: &Ctx
                 Answer::Over(over) => OnTaken::Over(over),
                 Answer::Beside => OnTaken::Beside,
             };
-            go(state, &send, bytes, sha, !send.inbox, on_taken)
+            let replace = !send.inbox || this_sessions(state, cx, send.id, &sha);
+            go(state, &send, bytes, sha, replace, on_taken)
         }
     }
+}
+
+/// Whether a vault file of Files, whose bytes hash to `sha`, is one this session unlocked or
+/// wrote: the vault owner knows it, or the last write of the visit put these bytes on a stick
+/// (a take-away's write does not count). A copy that is neither could be older than what a stick
+/// holds (`main`'s `vault_is_this_sessions`).
+fn this_sessions(state: &State, cx: &Ctx<'_>, file: FileId, sha: &Sha256) -> bool {
+    cx.view.vaults.made_or_unlocked(file, &sha.0)
+        || state.receipt.as_ref().is_some_and(|r| {
+            !r.by_flow && r.files.iter().any(|f| f.sha == *sha && f.failed.is_none())
+        })
 }
 
 /// The write itself: whole bytes, one ask.

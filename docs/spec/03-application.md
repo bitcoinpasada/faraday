@@ -804,6 +804,10 @@ pub mod vaults {
         fn nonces(&self) -> Nonces;
         /// The signed amounts (§7.7): an owned copy whose maps are shared, as `nonces` is.
         fn amounts(&self) -> Amounts;
+        /// Whether the vault file (its handle and SHA-256) is one this session unlocked or made:
+        /// a copy from Files goes over the same vault on a stick only then. False outside the
+        /// vault owner.
+        fn made_or_unlocked(&self, file: FileId, sha: &[u8; 32]) -> bool;
     }
     /// One signature that verified: the x of its key, the x of its nonce point (ECDSA's `r`,
     /// BIP-340's `R.x`; a MuSig2 partial's first public nonce) and the message it verified

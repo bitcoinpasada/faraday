@@ -78,6 +78,13 @@ pub trait Read {
     fn amounts(&self) -> Amounts {
         Amounts::default()
     }
+    /// Whether the vault file `file`, whose SHA-256 is `sha`, is one this session unlocked or
+    /// made: the file an open vault was opened from, or a file whose hash was seen to be a copy of
+    /// an open vault. A copy from Files goes over the same vault on a stick only then (`main`'s
+    /// `vault_is_this_sessions`). False outside the vault owner.
+    fn made_or_unlocked(&self, _file: crate::FileId, _sha: &[u8; 32]) -> bool {
+        false
+    }
 }
 
 /// An open vault a sealing Lock names: its changes would be lost (it is past the ceiling, or
@@ -732,5 +739,20 @@ impl AtLock for Nonces {
     /// Empty: not secret, and carried by no entry (03 §7.5).
     fn at_lock(&mut self) {
         *self = Nonces::default();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Read;
+    use crate::FileId;
+    use crate::shared::Empty;
+
+    /// Invariant: A vault reader that is not the vault owner never says a vault file is one this session unlocked or made, so nothing it serves lets a copy from Files go over a vault on a stick.
+    /// Regression: The fact defaulted to true, and the Starter's and every feature test's reader let any copy replace the vault on a stick.
+    /// Owner: app
+    #[test]
+    fn a_reader_that_is_not_the_vault_owner_knows_no_session_vault() {
+        assert!(!Empty::new().made_or_unlocked(FileId::minted(1), &[7; 32]));
     }
 }
