@@ -68,7 +68,7 @@ impl Feature for Wallets {
                 route::<faraday_core_import::CoreImport>(&mut state.core_import, m, cx)
                     .lift(Msg::CoreImport, core_import_out)
             }),
-            Msg::Addresses(m) => when(built::ADDRESSES, || {
+            Msg::Addresses(m) => when(addresses_built(&m), || {
                 route::<faraday_addresses::Addresses>(&mut state.addresses, m, cx)
                     .lift(Msg::Addresses, addresses_out)
             }),
@@ -259,7 +259,7 @@ impl Feature for Wallets {
                 faraday_core_import::CoreImport::refuses(&state.core_import, m, view)
                     .map(Refusal::CoreImport)
             }
-            Msg::Addresses(m) if built::ADDRESSES => {
+            Msg::Addresses(m) if addresses_built(m) => {
                 faraday_addresses::Addresses::refuses(&state.addresses, m, view)
                     .map(Refusal::Addresses)
             }
@@ -377,12 +377,19 @@ fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Eff
             )
             .lift(Msg::Backup, backup_out)
         }),
+        Asker::Addresses => when(built::CHECK_ADDRESS, || {
+            route::<faraday_addresses::Addresses>(
+                &mut state.addresses,
+                faraday_addresses::Msg::Scanned(text),
+                cx,
+            )
+            .lift(Msg::Addresses, addresses_out)
+        }),
         Asker::Wallets
         | Asker::Create
         | Asker::Restore
         | Asker::Seeds
         | Asker::CoreImport
-        | Asker::Addresses
         | Asker::Silent
         | Asker::BackupFlow
         | Asker::SpendBackup => Effects::none(),
@@ -564,5 +571,36 @@ fn spend_backup_out(out: faraday_spend_backup::Out) -> Route<Msg, Out> {
         | S::Remake(..)
         | S::Checked(_)
         | S::ShowWallet(_) => Route::Drop,
+    }
+}
+
+/// Whether the page a message of the addresses feature is for is built: Explore's messages by its
+/// own line, the rest Check an address's.
+fn addresses_built(m: &faraday_addresses::Msg) -> bool {
+    use faraday_addresses::{Msg as A, Press as P};
+    match m {
+        A::Press(P::Explore(_))
+        | A::PathField(_)
+        | A::QueryField(_)
+        | A::ExploreClipboard(..)
+        | A::Found(..)
+        | A::Made(..) => built::EXPLORE,
+        A::Press(
+            P::Scan
+            | P::Paste
+            | P::File(_)
+            | P::Row(_)
+            | P::Back
+            | P::LookTo(_)
+            | P::Stop
+            | P::Another
+            | P::Field(_),
+        )
+        | A::Field(_)
+        | A::Pasted(_)
+        | A::Scanned(_)
+        | A::Clipboard(..)
+        | A::Taken(..)
+        | A::Looked(..) => built::CHECK_ADDRESS,
     }
 }

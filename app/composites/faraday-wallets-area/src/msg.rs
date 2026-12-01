@@ -48,7 +48,7 @@ impl From<Press> for Msg {
             Press::Seeds(p) => Msg::Seeds(p.into()),
             Press::PublicFiles(p) => match p {},
             Press::CoreImport(p) => Msg::CoreImport(p.into()),
-            Press::Addresses(p) => match p {},
+            Press::Addresses(p) => Msg::Addresses(p.into()),
             Press::Silent(p) => Msg::Silent(p.into()),
             Press::Backup(p) => Msg::Backup(p.into()),
             Press::BackupFlow(p) => Msg::BackupFlow(p.into()),

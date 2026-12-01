@@ -1,0 +1,329 @@
+//! **Look further** on the address check (`main`'s `address_find/look.rs`): an address that is none
+//! of the first hundred receive and change addresses of any loaded wallet is looked for to a
+//! thousand, then ten thousand, in every wallet that was loaded when the look began, a chunk of
+//! indices at a time as a job, with how far it has got and **Stop**.
+
+use faraday_bip::bitcoin::secp256k1::Secp256k1;
+use faraday_bip::keys::{Fingerprint, Network, ScriptType};
+use faraday_bip::policy::WalletPolicy;
+use faraday_crypto::work::Compute;
+use faraday_kernel::session::WalletView;
+use faraday_kernel::{Job, JobKind, Public, Ticket, WalletId};
+use faraday_text::Text;
+
+use crate::Msg;
+use crate::accounts::Account;
+use crate::path::DEPTHS;
+
+/// The job that looks through one chunk of indices.
+pub const LOOK: JobKind = JobKind("addresses.look");
+
+/// How many indices of each chain one chunk takes.
+pub const CHUNK: u32 = 64;
+
+/// Where a look is: an address not found to `looked` indices of each chain, and the look beyond it
+/// under way. Public: an address, scripts and wallets' policies.
+#[derive(Public)]
+pub struct Look {
+    /// The script looked for.
+    target: Vec<u8>,
+    /// The address looked for, as it is shown.
+    pub(crate) address: Text,
+    /// The wallets looked in, by place, as they were when the look began.
+    policies: Vec<WalletPolicy>,
+    /// The ids of those wallets: what tells that the loaded wallets are still the ones looked in.
+    loaded: Vec<WalletId>,
+    /// The wallets' names, by place; past the wallets, the names of the keys whose standard
+    /// accounts are looked in.
+    names: Vec<Text>,
+    /// How many of the places are loaded wallets: the rest are key accounts.
+    wallets: usize,
+    /// Whether the loaded wallets changed since the look began: it looks no further, since a place
+    /// may hold another wallet.
+    ended: bool,
+    /// Indices of each chain every wallet is known not to hold it in.
+    looked: u32,
+    /// The look under way.
+    under_way: Option<UnderWay>,
+    /// What it was found in, once it was.
+    found: Option<Found>,
+    /// Whether the address is one of a file's several.
+    pub(crate) listed: bool,
+}
+
+#[derive(Public, Copy, PartialEq, Eq)]
+struct UnderWay {
+    depth: u32,
+    next: u32,
+}
+
+/// The script of a place's addresses.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Script {
+    Legacy,
+    Nested,
+    Native,
+    Taproot,
+}
+
+impl Script {
+    /// The script of a kind of key.
+    pub(crate) fn kind(self) -> ScriptType {
+        match self {
+            Script::Legacy => ScriptType::Legacy,
+            Script::Nested => ScriptType::NestedSegwit,
+            Script::Native => ScriptType::NativeSegwit,
+            Script::Taproot => ScriptType::Taproot,
+        }
+    }
+
+    pub(crate) fn of(t: ScriptType) -> Script {
+        match t {
+            ScriptType::Legacy => Script::Legacy,
+            ScriptType::NestedSegwit => Script::Nested,
+            ScriptType::NativeSegwit => Script::Native,
+            ScriptType::Taproot => Script::Taproot,
+        }
+    }
+}
+
+/// Where the address is: the wallet, the chain and the index, and each key's path to it.
+#[derive(Public)]
+pub struct Found {
+    pub place: usize,
+    /// The wallet's name, or the key's, when `account`.
+    pub name: Text,
+    /// Whether the place is a loaded key's standard account, no wallet made from it.
+    pub account: bool,
+    pub change: bool,
+    pub index: u32,
+    /// The script the place's addresses are of.
+    pub script: Script,
+    /// Signatures needed and keys, for a place of several keys.
+    pub multi: Option<(usize, usize)>,
+    /// Each key's fingerprint and the path of the address under it, `m/84h/0h/0h/0/12`.
+    pub keys: Vec<(Fingerprint, Text)>,
+}
+
+/// What a look's chunk found: the indices it went through to `next`, or the place of a find.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub struct Stepped {
+    pub next: u32,
+    pub found: Option<(usize, bool, u32)>,
+}
+
+/// What one chunk of the job takes.
+struct Chunk {
+    ticket: Ticket,
+    policies: Vec<WalletPolicy>,
+    target: Vec<u8>,
+    start: u32,
+    end: u32,
+}
+
+impl Look {
+    /// A miss at the first depth in `wallets`.
+    pub(crate) fn new(
+        address: Text,
+        target: Vec<u8>,
+        wallets: &[WalletView],
+        accounts: &[Account],
+    ) -> Look {
+        Look {
+            target,
+            address,
+            policies: wallets
+                .iter()
+                .map(|w| w.policy.clone())
+                .chain(accounts.iter().map(|a| a.policy.clone()))
+                .collect(),
+            loaded: wallets.iter().map(|w| w.id).collect(),
+            names: wallets
+                .iter()
+                .map(|w| w.name.clone())
+                .chain(accounts.iter().map(|a| a.label.clone()))
+                .collect(),
+            wallets: wallets.len(),
+            ended: false,
+            looked: DEPTHS[0],
+            under_way: None,
+            found: None,
+            listed: false,
+        }
+    }
+
+    /// The wallet at `place` holds the address at this chain and index: what it was found in.
+    pub(crate) fn found_at(&mut self, place: usize, change: bool, index: u32) {
+        let (Some(policy), Some(name)) = (self.policies.get(place), self.names.get(place)) else {
+            return;
+        };
+        let keys = policy
+            .keys()
+            .iter()
+            .filter_map(|k| {
+                let path = format!("m/{}/{}/{index}", k.path()?, u8::from(change));
+                Some((k.fingerprint()?, Text::of(&path.replace('\'', "h"))))
+            })
+            .collect();
+        self.found = Some(Found {
+            place,
+            name: name.clone(),
+            account: place >= self.wallets,
+            script: Script::of(policy.script_type()),
+            multi: policy.quorum(),
+            change,
+            index,
+            keys,
+        });
+        self.under_way = None;
+    }
+
+    pub(crate) fn found(&self) -> Option<&Found> {
+        self.found.as_ref()
+    }
+
+    /// How many places are wallets and how many are key accounts.
+    pub(crate) fn counts(&self) -> (usize, usize) {
+        (self.wallets, self.policies.len() - self.wallets)
+    }
+
+    /// The name of the first place: the one wallet, when only one was looked in.
+    pub(crate) fn first_name(&self) -> Option<&Text> {
+        self.names.first()
+    }
+
+    pub(crate) fn looked(&self) -> u32 {
+        self.looked
+    }
+
+    /// How far the look under way is, and its depth.
+    pub(crate) fn progress(&self) -> Option<(u32, u32)> {
+        self.under_way.map(|u| (u.next, u.depth))
+    }
+
+    pub(crate) fn running(&self) -> bool {
+        self.under_way.is_some()
+    }
+
+    /// Whether the loaded wallets changed since the look began, and it ended without a find.
+    pub(crate) fn ended(&self) -> bool {
+        self.ended && self.found.is_none()
+    }
+
+    /// The depths still offered: those past what was looked at, while the look can go on.
+    pub(crate) fn offered(&self) -> impl Iterator<Item = (u8, u32)> + '_ {
+        let open = self.found.is_none() && !self.ended;
+        DEPTHS
+            .iter()
+            .enumerate()
+            .filter(move |&(_, &d)| open && d > self.looked)
+            .map(|(i, &d)| (i as u8, d))
+    }
+
+    /// The loaded wallets, as the session lists them now: when they are not the ones the look began
+    /// in it ends, the indices it did look at kept as looked. Whether it ended just now.
+    pub(crate) fn sync(&mut self, wallets: &[WalletView]) -> bool {
+        let same = wallets.len() == self.loaded.len()
+            && wallets.iter().zip(&self.loaded).all(|(w, id)| w.id == *id);
+        if self.ended || same {
+            return false;
+        }
+        self.ended = true;
+        self.stop();
+        true
+    }
+
+    /// A look to the depth at `i` starts where the last one ended, when nothing is under way, the
+    /// depth is past what was looked at, nothing is found and the wallets are the same.
+    pub(crate) fn begin(&mut self, i: u8, ticket: Ticket) -> Option<Job<Msg>> {
+        let depth = *DEPTHS.get(usize::from(i))?;
+        if self.under_way.is_some() || depth <= self.looked || self.found.is_some() || self.ended {
+            return None;
+        }
+        self.under_way = Some(UnderWay {
+            depth,
+            next: self.looked,
+        });
+        self.chunk(ticket)
+    }
+
+    /// The look under way ends where it is, the indices it went through kept as looked.
+    pub(crate) fn stop(&mut self) {
+        if let Some(u) = self.under_way.take() {
+            self.looked = self.looked.max(u.next);
+        }
+    }
+
+    /// A chunk's answer: a find ends the look; otherwise the next chunk, or the depth is done.
+    pub(crate) fn stepped(&mut self, step: Stepped, ticket: Ticket) -> Option<Job<Msg>> {
+        let u = self.under_way?;
+        if let Some((place, change, index)) = step.found {
+            self.found_at(place, change, index);
+            return None;
+        }
+        if step.next >= u.depth {
+            self.looked = u.depth;
+            self.under_way = None;
+            return None;
+        }
+        self.under_way = Some(UnderWay {
+            depth: u.depth,
+            next: step.next.max(u.next),
+        });
+        self.chunk(ticket)
+    }
+
+    fn chunk(&self, ticket: Ticket) -> Option<Job<Msg>> {
+        let u = self.under_way?;
+        let input = Chunk {
+            ticket,
+            policies: self.policies.clone(),
+            target: self.target.clone(),
+            start: u.next,
+            end: u.next.saturating_add(CHUNK).min(u.depth),
+        };
+        Some(Job::new(LOOK, input, run))
+    }
+}
+
+/// Costs an address derivation for each index of the chunk, on both chains of every wallet: the
+/// first place that holds the target, or how far the chunk went.
+fn run(chunk: Chunk, c: &Compute) -> Msg {
+    let secp = Secp256k1::verification_only();
+    let mut next = chunk.start;
+    for i in chunk.start..chunk.end {
+        for (w, policy) in chunk.policies.iter().enumerate() {
+            for change in [false, true] {
+                let at = policy.script_at_with(c, &secp, change, i).ok();
+                if at.as_ref().map(|s| s.as_bytes()) == Some(chunk.target.as_slice()) {
+                    return Msg::Looked(
+                        chunk.ticket,
+                        Stepped {
+                            next: i,
+                            found: Some((w, change, i)),
+                        },
+                    );
+                }
+            }
+        }
+        next = i + 1;
+    }
+    Msg::Looked(chunk.ticket, Stepped { next, found: None })
+}
+
+impl Look {
+    /// Costs an address derivation for each index of the first depth of each place. The first
+    /// place that holds `addr` in the first depth, wallets before accounts: the place, the chain
+    /// and the index.
+    pub(crate) fn first_find(
+        &self,
+        c: &Compute,
+        net: Network,
+        addr: &faraday_bip::bitcoin::Address,
+    ) -> Option<(usize, bool, u32)> {
+        self.policies.iter().enumerate().find_map(|(w, p)| {
+            let (change, index) = p.find_address(c, net, addr, DEPTHS[0])?;
+            Some((w, change, index))
+        })
+    }
+}

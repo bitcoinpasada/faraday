@@ -1,16 +1,54 @@
-use faraday_kernel::{Message, ScanFor};
+use faraday_kernel::{FileId, Message, ScanFor, Ticket};
+use faraday_keys::Refusal as KeysRefusal;
+use faraday_port::Failure;
+use faraday_port::bytes::Bytes;
 use faraday_present::Pressed;
+use faraday_text::secret::SecretText;
 
-use crate::Page;
+use crate::{ExplorePress, Page, Step, Stepped};
 
 #[derive(Message)]
 pub enum Msg {
     Press(Press),
+    /// A key, a pointer press, Shift or what the last frame drew, for the address field: the
+    /// text-field part's own message. Withheld: it carries typed characters.
+    #[withheld]
+    Field(faraday_text_field::Msg),
+    /// The clipboard's text (Ctrl+V), checked at once. Withheld, as the text typed is.
+    #[withheld]
+    Pasted(SecretText),
+    /// A scan's answer: the page opens empty on it and it is checked at once.
+    #[withheld]
+    Scanned(SecretText),
+    /// The clipboard's answer to the ask this ticket made.
+    #[withheld]
+    Clipboard(Ticket, Result<SecretText, Failure>),
+    /// The session's answer to the file asked for under this ticket.
+    #[withheld]
+    Taken(Ticket, FileId, Result<Bytes, KeysRefusal>),
+    /// A chunk of the look further, answered under the ticket of the look that asked.
+    Looked(Ticket, Stepped),
+    /// A key or a press on Explore's path box. Withheld: it carries typed characters.
+    #[withheld]
+    PathField(faraday_text_field::Msg),
+    /// A key or a press on Explore's search box. Withheld, as the text typed is.
+    #[withheld]
+    QueryField(faraday_text_field::Msg),
+    /// The clipboard's answer to the ask Explore's paste made.
+    #[withheld]
+    ExploreClipboard(Ticket, Result<SecretText, Failure>),
+    /// A chunk of Explore's search, answered under the ticket of the ask that made it.
+    Found(Ticket, Step),
+    /// The session's answer to the wallet Explore asked to add.
+    Made(
+        Ticket,
+        Result<faraday_kernel::WalletId, Box<faraday_kernel::session::AddRefusal>>,
+    ),
 }
 
 impl From<Press> for Msg {
-    fn from(_press: Press) -> Msg {
-        todo!()
+    fn from(press: Press) -> Msg {
+        Msg::Press(press)
     }
 }
 
@@ -25,4 +63,25 @@ pub enum Out {
 
 /// What a press on this feature's page sends.
 #[derive(Clone, PartialEq, Pressed)]
-pub enum Press {}
+pub enum Press {
+    /// Scan an address.
+    Scan,
+    /// The clipboard's text into the field, checked at once.
+    Paste,
+    /// The text file held in the Inbox, read for its addresses.
+    File(FileId),
+    /// The address at this place of a file's list, its answer shown.
+    Row(u8),
+    /// Back from a row's answer to the list.
+    Back,
+    /// **Look further** to the depth at this place of `DEPTHS`.
+    LookTo(u8),
+    /// **Stop** the look further.
+    Stop,
+    /// Another: the page again, empty, to check the next address.
+    Another,
+    /// The field's box: typing goes to it.
+    Field(faraday_text_field::Press),
+    /// A press on Explore's pages.
+    Explore(ExplorePress),
+}

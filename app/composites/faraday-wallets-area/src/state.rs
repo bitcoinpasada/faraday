@@ -18,7 +18,13 @@ pub(crate) mod built {
     pub(crate) const SEEDS: bool = true;
     pub(crate) const PUBLIC_FILES: bool = false;
     pub(crate) const CORE_IMPORT: bool = true;
-    pub(crate) const ADDRESSES: bool = false;
+    /// Check an address and what a scan's answer is for.
+    pub(crate) const CHECK_ADDRESS: bool = true;
+    /// Explore: its page, its search, its eyes and the wallet it makes.
+    pub(crate) const EXPLORE: bool = true;
+    /// The addresses feature as a whole: told what happens to the session and the lock while either
+    /// of its pages is built.
+    pub(crate) const ADDRESSES: bool = CHECK_ADDRESS || EXPLORE;
     pub(crate) const SILENT: bool = true;
     pub(crate) const BACKUP: bool = true;
     pub(crate) const BACKUP_FLOW: bool = true;

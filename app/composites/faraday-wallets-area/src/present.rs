@@ -74,11 +74,11 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
             view,
             show,
         )),
-        Page::Explore => Body::Explore(faraday_addresses::Addresses::present(
-            &state.addresses,
-            view,
-            show,
-        )),
+        Page::Explore => Body::Explore(if built::EXPLORE {
+            faraday_addresses::Addresses::present_explore(&state.addresses, view, show)
+        } else {
+            faraday_addresses::ExploreModel { items: Vec::new() }
+        }),
         Page::CheckAddress => Body::CheckAddress(faraday_addresses::Addresses::present(
             &state.addresses,
             view,

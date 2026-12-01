@@ -1,26 +1,41 @@
 //! A feature of the app: Explore and Check an address.
 //! Section 09 §4.4 and §4.6, §4.7: the feature's shape.
 
-#![expect(dead_code, reason = "the fields are read once the bodies are written")]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+mod accounts;
+mod drawn;
+mod explore;
+mod list;
+mod look;
 mod model;
 mod msg;
 mod page;
+mod path;
 mod present;
+mod read;
 mod state;
 mod update;
+
+#[cfg(test)]
+mod tests;
 
 use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;
 
+pub use explore::{Explore, ExploreModel, ExplorePress, Eye, Match, PRESETS, Step, Tab};
+pub use list::{Listed, Outcome, Row};
+pub use look::{CHUNK, Found, LOOK, Look, Script, Stepped};
 pub use model::Model;
 pub use msg::{Msg, Out, Press};
+pub use path::{DEPTHS, PathError, account_of, implied_script, parse_path, stepped};
+pub use read::{Secret, Unread, address_read, pasted_secret};
 pub use state::State;
 pub use update::Refusal;
+pub use update::Said;
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct Addresses;
@@ -32,7 +47,34 @@ pub enum Page {
     CheckAddress,
 }
 
-pub const JOBS: &[JobKind] = &[];
+/// The most characters the field takes: more than any address or payment link is read at.
+pub const FIELD_MAX: usize = 400;
+
+/// The largest file read for addresses, bytes.
+pub const FILE_MAX: usize = 64 * 1024;
+
+/// Why text was not checked, under the field in the error colour (`main`'s refusal line).
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Why {
+    /// The clipboard had nothing, or the text was only white space.
+    PastedNothing,
+    /// The text is a secret: it was refused and the field emptied.
+    Secret(Secret),
+    /// An address-like text that is refused.
+    Unread(Unread),
+    /// The text is no address.
+    NotBitcoin,
+    /// The file is empty, over [`FILE_MAX`], or not UTF-8 text.
+    NotText,
+    /// The file is a wallet's descriptor.
+    Descriptor,
+    /// The file holds no address.
+    NoneInFile,
+    /// Explore's search takes letters and digits, at most 90: this paste is not an address to look for.
+    NotSearchable,
+}
+
+pub const JOBS: &[JobKind] = &[LOOK, explore::find::FIND];
 pub const CARRY: &[CarryName] = &[];
 /// Each page and sheet (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[

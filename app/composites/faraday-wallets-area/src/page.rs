@@ -18,7 +18,10 @@ impl Drawn<Press> for Body<'_> {
             Body::CoreWallet(m) => ui.within(Press::CoreImport, |ui| {
                 faraday_core_import::CoreImport::draw(m, ui)
             }),
-            Body::Explore(m) | Body::CheckAddress(m) => ui.within(Press::Addresses, |ui| {
+            Body::Explore(m) => ui.within(Press::Addresses, |ui| {
+                faraday_addresses::Addresses::draw_explore(m, ui)
+            }),
+            Body::CheckAddress(m) => ui.within(Press::Addresses, |ui| {
                 faraday_addresses::Addresses::draw(m, ui)
             }),
             Body::Silent(m) => ui.within(Press::Silent, |ui| faraday_silent::Silent::draw(m, ui)),

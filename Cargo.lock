@@ -466,15 +466,18 @@ dependencies = [
  "faraday-app-test",
  "faraday-bip",
  "faraday-codec",
- "faraday-intake",
+ "faraday-crypto",
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",
  "faraday-port",
  "faraday-present",
+ "faraday-secrets",
  "faraday-strings",
  "faraday-templates",
+ "faraday-testkit",
  "faraday-text",
+ "faraday-text-field",
 ]
 
 [[package]]
