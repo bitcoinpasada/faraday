@@ -3,7 +3,7 @@
 
 use faraday_app_test::{TestView, seen};
 use faraday_kernel::{Feature, ScanFor, route};
-use faraday_organisms::Offered;
+use faraday_organisms::{Offered, WordGridModel};
 use faraday_organisms::content::Block;
 use faraday_port::event::Key;
 use faraday_present::Present;
@@ -23,6 +23,9 @@ const BIP84_RECEIVE: &str = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu";
 struct Drawn {
     controls: Vec<(String, Offered<Press>)>,
     facts: Vec<(String, String)>,
+    /// The words in the grid's cells, in place order, and the headings drawn.
+    cells: Vec<(String, String)>,
+    headings: Vec<String>,
 }
 
 fn drawn(state: &State, view: &TestView) -> Drawn {
@@ -31,6 +34,8 @@ fn drawn(state: &State, view: &TestView) -> Drawn {
         let mut d = Drawn {
             controls: Vec::new(),
             facts: Vec::new(),
+            cells: Vec::new(),
+            headings: Vec::new(),
         };
         for b in &model.content.0 {
             match b {
@@ -46,6 +51,12 @@ fn drawn(state: &State, view: &TestView) -> Drawn {
                 Block::Fact { label, value, .. } => d
                     .facts
                     .push((label.as_str().to_owned(), value.as_str().to_owned())),
+                Block::Words(WordGridModel::Listed(words)) => d.cells.extend(
+                    words
+                        .iter()
+                        .map(|w| (w.number.as_str().to_owned(), w.word.as_str().to_owned())),
+                ),
+                Block::Heading(h) => d.headings.push(h.as_str().to_owned()),
                 _ => {}
             }
         }
@@ -229,4 +240,47 @@ fn a_scan_answer_is_read_once_and_only_when_asked() {
     assert!(tap(&mut s, &view, EN.seed_check_card_seed));
     let _ = seen(SeedChecks::update(&mut s, words(), &view.ctx()));
     assert!(s.flow().is_some_and(|f| f.facts.is_none()));
+}
+
+/// Invariant: Words typed on the computer's keys land in the grid's cells in their places, the word being typed is drawn with the words it can become, and a count chip pressed is a press the screen takes.
+/// Regression: The Seed card draws no cell, so a person types words that are nowhere on the screen and cannot see which place they are in.
+/// Owner: app
+#[test]
+fn a_word_typed_lands_in_its_cell() {
+    let view = TestView::device();
+    let mut s = begun(&view, false);
+    assert!(tap(&mut s, &view, EN.forms_bip_39_words));
+    type_in(&mut s, "abandon aba", &view);
+    let d = drawn(&s, &view);
+    assert_eq!(d.cells, vec![("1".to_owned(), "abandon".to_owned())]);
+    assert!(d.headings.iter().any(|h| h == "aba"));
+    assert!(d.headings.iter().any(|h| h.contains("abandon")));
+    type_in(&mut s, "ndon ", &view);
+    assert_eq!(drawn(&s, &view).cells.len(), 2);
+    assert!(tap(&mut s, &view, &format!("{} words", 15)));
+}
+
+/// Invariant: On the word keyboard a candidate the screen offers is a pill: pressing it puts that word in the next cell.
+/// Regression: The candidate pills are drawn with a press the grid does not take, or the chosen word lands in no cell.
+/// Owner: app
+#[test]
+fn a_candidate_chosen_lands_in_its_cell() {
+    let view = TestView::device();
+    let mut s = State::new();
+    let _ = seen(SeedChecks::update(
+        &mut s,
+        Msg::Begin {
+            for_check: false,
+            on_keys: true,
+        },
+        &view.ctx(),
+    ));
+    assert!(tap(&mut s, &view, EN.forms_bip_39_words));
+    type_in(&mut s, "aband", &view);
+    assert!(drawn(&s, &view).cells.is_empty());
+    assert!(tap(&mut s, &view, "abandon"));
+    assert_eq!(
+        drawn(&s, &view).cells,
+        vec![("1".to_owned(), "abandon".to_owned())]
+    );
 }

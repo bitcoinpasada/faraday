@@ -60,6 +60,8 @@ pub enum Press {
     Type,
     /// Scan a SeedQR.
     Scan,
+    /// A word the keyed grid offers, by its place in the strip.
+    Candidate(u8),
     /// The words typed are taken.
     Words,
     /// Passphrase card: no passphrase.

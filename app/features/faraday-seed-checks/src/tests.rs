@@ -304,3 +304,21 @@ fn eleven_levels_are_too_deep_and_ten_are_not() {
         Some(Problem::Path(PathError::TooDeep))
     ));
 }
+
+/// Invariant: Leaving the page drops the words typed on the grid, the passphrase and the key the check holds, and the flow with them.
+/// Regression: A page left by Back or a tab change keeps the seed of a check in the feature for the next person to find.
+/// Owner: app
+#[test]
+fn leaving_the_page_drops_words_passphrase_and_key() {
+    let v = TestView::device();
+    let mut s = opened(&v);
+    press(&mut s, Press::Type, &v);
+    send(&mut s, Msg::Key(Key::Char('a')), &v);
+    assert!(s.holds().typed);
+    let _ = seen(SeedChecks::notice(&mut s, &Notice::Left, &v.ctx()));
+    assert!(s.flow().is_none() && !s.holds().typed);
+    let mut s = resulted(&v, Account::NativeSegwit);
+    assert!(s.holds().kept);
+    let _ = seen(SeedChecks::notice(&mut s, &Notice::Left, &v.ctx()));
+    assert!(s.flow().is_none() && !s.holds().kept);
+}

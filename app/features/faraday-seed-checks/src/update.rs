@@ -417,6 +417,11 @@ fn press(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             f.problem = None;
             return Effects::none().out(Out::Scan(ScanFor::Key));
         }
+        Press::Candidate(n) => {
+            if f.typing && f.open == step::SEED {
+                let _ = grid::update(f.ways.grid_mut(), grid::Msg::Pick(n), cx);
+            }
+        }
         Press::Words => words(f, cx),
         Press::NoPass => read(f, false, cx),
         Press::AddPass => f.adding = true,

@@ -1,7 +1,9 @@
 use faraday_bip::keys::ScriptType;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::{ButtonModel, FieldModel, Offered, RowModel, Shown, Style};
+use faraday_organisms::{
+    ButtonModel, FieldModel, Listed, Offered, RowModel, Shown, Style, WordGridModel,
+};
 use faraday_pass_field as pass;
 use faraday_present::{Present, offer, pass_model};
 use faraday_strings::Strings;
@@ -154,24 +156,113 @@ fn seed_card<'s>(
     s: &'static Strings,
 ) -> Vec<Block<'s, Press>> {
     if f.typing {
-        return vec![
-            Block::Heading(Shown::made(Text::fill(
-                s.seed_check_words_n,
-                &[&Text::num(f.ways.grid().filled() as u64)],
-            ))),
-            Block::Buttons(vec![button(
-                state,
-                view,
-                s.seed_check_continue,
-                Style::Filled,
-                Press::Words,
-            )]),
-        ];
+        return typing_blocks(state, f, view, s);
     }
     vec![Block::Buttons(vec![
         button(state, view, s.forms_bip_39_words, Style::Tonal, Press::Type),
         button(state, view, s.seed_check_scan, Style::Tonal, Press::Scan),
     ])]
+}
+
+/// The word grid as the Seed card draws it: the count chips, the words taken in their places, the
+/// word being typed, and what it can still become (a pill each on the word keyboard, a line on
+/// the computer's keys).
+fn typing_blocks<'s>(
+    state: &State,
+    f: &'s Flow,
+    view: &View<'_>,
+    s: &'static Strings,
+) -> Vec<Block<'s, Press>> {
+    let read = faraday_word_grid::Read::of(f.ways.grid());
+    let language = read.language();
+    let mut blocks = Vec::new();
+    let counts = faraday_word_grid::COUNTS
+        .iter()
+        .map(|&n| {
+            ButtonModel {
+                label: Shown::made(Text::fill(s.seed_check_words_n, &[&Text::num(u64::from(n))])),
+                chosen: read.chosen() == usize::from(n),
+                ..button(
+                    state,
+                    view,
+                    "",
+                    Style::Tonal,
+                    Press::Ways(faraday_ways_in::Press::Grid(faraday_word_grid::Press::Count(n))),
+                )
+            }
+        })
+        .collect();
+    blocks.push(Block::Buttons(counts));
+    let mut taken: Vec<Listed<'s>> = Vec::new();
+    let mut typing: &'s str = "";
+    let mut candidates: Vec<u16> = Vec::new();
+    if let Some(keys) = read.keys() {
+        taken.extend(keys.committed_indices().enumerate().map(|(i, w)| Listed {
+            word: Shown::plain(language.word(w)),
+            number: Shown::made(Text::formatted(format_args!("{}", i + 1))),
+        }));
+        candidates.extend(keys.candidates());
+    } else {
+        let text = read.typed();
+        let mut parts = text.split(' ');
+        let last = parts.next_back().unwrap_or("");
+        taken.extend(parts.enumerate().map(|(i, w)| Listed {
+            word: Shown::secret(w),
+            number: Shown::made(Text::formatted(format_args!("{}", i + 1))),
+        }));
+        typing = last;
+        candidates.extend(
+            faraday_word_grid::typed_candidates(language, last)
+                .into_iter()
+                .take(faraday_word_grid::MAX_CANDIDATES),
+        );
+    }
+    blocks.push(Block::Heading(Shown::made(Text::fill(
+        s.seed_check_words_n,
+        &[&Text::num(read.filled() as u64)],
+    ))));
+    if !taken.is_empty() {
+        blocks.push(Block::Words(WordGridModel::Listed(taken)));
+    }
+    if !typing.is_empty() {
+        blocks.push(Block::Heading(Shown::secret(typing)));
+    }
+    if read.keys().is_some() {
+        let pills = candidates
+            .iter()
+            .enumerate()
+            .map(|(n, &w)| {
+                let label: &'static str = language.word(w);
+                button(
+                    state,
+                    view,
+                    label,
+                    Style::Tonal,
+                    Press::Candidate(n.min(usize::from(u8::MAX)) as u8),
+                )
+            })
+            .collect::<Vec<_>>();
+        if !pills.is_empty() {
+            blocks.push(Block::Buttons(pills));
+        }
+    } else if !candidates.is_empty() && !typing.is_empty() {
+        let line = candidates
+            .iter()
+            .map(|&w| language.word(w))
+            .collect::<Vec<_>>()
+            .join(" ");
+        blocks.push(Block::Heading(Shown::made(Text::formatted(format_args!(
+            "{line}"
+        )))));
+    }
+    blocks.push(Block::Buttons(vec![button(
+        state,
+        view,
+        s.seed_check_continue,
+        Style::Filled,
+        Press::Words,
+    )]));
+    blocks
 }
 
 fn passphrase_card<'s>(
