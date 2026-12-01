@@ -6,6 +6,7 @@ use faraday_bip::keys::Fingerprint;
 use faraday_port::bytes::Bytes;
 use faraday_text::Text;
 
+use crate::shared::session::RecordSet;
 use crate::{KeyId, Public};
 
 /// What a secret becomes in a vault.
@@ -72,6 +73,9 @@ pub struct SecretOut {
     /// Further files that go out with `name` and `bytes`, one file each: the other shares of a
     /// set, which never share a file.
     pub also: Vec<(Text, Bytes)>,
+    /// The public facts of a whole set the files are, to be recorded on its key once they are
+    /// written, never a part or a share. The sheet's owner takes it at the offer.
+    pub made: Option<RecordSet>,
 }
 
 impl SecretOut {
@@ -88,6 +92,7 @@ impl SecretOut {
             ack: Ack::Any,
             to_visit: false,
             also: Vec::new(),
+            made: None,
         }
     }
 

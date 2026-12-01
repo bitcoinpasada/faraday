@@ -40,6 +40,9 @@ pub struct State {
     /// wipes it.
     #[lock(typed)]
     pub(crate) secrets: faraday_secrets::State,
+    /// The set the secret on the sheet is part of, recorded once its files are written.
+    #[lock(typed)]
+    pub(crate) recording: crate::recording::Recording,
     /// The reveal and the scan an area asked, waiting for their answers.
     #[lock(kept)]
     pub(crate) waiting: crate::asked::Waiting,
@@ -66,6 +69,7 @@ impl State {
             tools: <faraday_tools_area::Tools as Feature>::start(carried, cx).0,
             files: <faraday_files_area::Files as Feature>::start(carried, cx).0,
             secrets: faraday_secrets::State::new(),
+            recording: crate::recording::Recording::Nothing,
             waiting: crate::asked::Waiting::default(),
         };
         let effects = home_fx

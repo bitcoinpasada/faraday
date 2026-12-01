@@ -1,6 +1,6 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::{AezeedRefusal, NoRandomness, ShareRefusal, VaultKeyRefusal};
-use faraday_kernel::{Ending, FlowMsg, Gate, Message, ScanFor, Ticket};
+use faraday_kernel::{Ending, FlowMsg, Gate, Message, ScanFor, SecretOut, Ticket};
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_present::Pressed;
@@ -72,6 +72,10 @@ pub enum Out {
     Scan(ScanFor),
     /// A press that would show a secret.
     Reveal(Gate),
+    /// What was made, offered to the Secret out sheet: moved, never copied. Withheld: it is the
+    /// secret.
+    #[withheld]
+    Secret(SecretOut),
 }
 
 impl core::convert::From<Ending> for Out {
@@ -123,6 +127,8 @@ pub enum Press {
     DestroyOthers,
     /// Drop the set held and type it again.
     SetAgain,
+    /// Offer what was made, as a file or one file for each share, to the Secret out sheet.
+    Save,
     /// Start again on the same key.
     Another,
     Done,
