@@ -230,7 +230,10 @@ fn search(state: &mut State, cx: &Ctx<'_>) -> Fx {
         return Effects::none();
     };
     e.set_note(None);
-    let depth = DEPTHS.get(usize::from(e.depth())).copied().unwrap_or(DEPTHS[0]);
+    let depth = DEPTHS
+        .get(usize::from(e.depth()))
+        .copied()
+        .unwrap_or(DEPTHS[0]);
     let s = Search::new(of, policy, &query, depth);
     let ticket = e.find_ask().begin();
     let job = s.chunk(n, ticket);
@@ -332,9 +335,8 @@ fn open_eye(state: &mut State, cx: &Ctx<'_>, eye: Eye) {
                 (_, Some(p)) => p,
                 (_, None) => return,
             };
-            let made = || -> Option<Held<_>> {
-                keys.wif_at(cx.compute, place, &at, Reveal::AddressKey)
-            };
+            let made =
+                || -> Option<Held<_>> { keys.wif_at(cx.compute, place, &at, Reveal::AddressKey) };
             s.toggle_wif(at.clone(), made);
         }
     }

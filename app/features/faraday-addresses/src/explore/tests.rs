@@ -42,7 +42,11 @@ fn desktop() -> TestView {
 }
 
 fn press(state: &mut State, view: &TestView, p: X) -> Seen<Msg, Out> {
-    seen(Addresses::update(state, Press::Explore(p).into(), &view.ctx()))
+    seen(Addresses::update(
+        state,
+        Press::Explore(p).into(),
+        &view.ctx(),
+    ))
 }
 
 fn deliver(state: &mut State, view: &TestView, m: Msg) -> Seen<Msg, Out> {
@@ -174,7 +178,15 @@ fn a_search_finds_the_address_in_its_chain() {
     let mut state = opened(&view);
     let fx = search_for(&mut state, &view, "qnjg0jd8");
     run_all(&mut state, &view, fx);
-    assert!(state.explore().search().unwrap().found.iter().any(|m| !m.change && m.index == 1));
+    assert!(
+        state
+            .explore()
+            .search()
+            .unwrap()
+            .found
+            .iter()
+            .any(|m| !m.change && m.index == 1)
+    );
 }
 
 /// Invariant: A chunk of a search that was answered after a letter was typed, a depth chosen, a Stop or a leave moves nothing and asks for nothing.

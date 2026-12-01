@@ -89,7 +89,12 @@ impl Shown {
         self.xprv.is_some()
     }
 
-    pub(crate) fn set_xprv(&mut self, at: DerivationPath, root: Held<XprivAscii>, a: Held<XprivAscii>) {
+    pub(crate) fn set_xprv(
+        &mut self,
+        at: DerivationPath,
+        root: Held<XprivAscii>,
+        a: Held<XprivAscii>,
+    ) {
         self.xprv = Some((at, root, a));
     }
 
@@ -98,7 +103,11 @@ impl Shown {
     }
 
     /// The address key at `at` opened or closed, `made` the key when it opens.
-    pub(crate) fn toggle_wif(&mut self, at: DerivationPath, made: impl FnOnce() -> Option<Held<WifAscii>>) {
+    pub(crate) fn toggle_wif(
+        &mut self,
+        at: DerivationPath,
+        made: impl FnOnce() -> Option<Held<WifAscii>>,
+    ) {
         if let Some(k) = self.wifs.iter().position(|(p, _)| *p == at) {
             self.wifs.remove(k);
         } else if let Some(w) = made() {

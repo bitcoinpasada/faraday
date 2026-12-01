@@ -787,6 +787,9 @@ def _a9(c, crates, feature_like, r):
 # the derive. Not caught: an impl written by a `macro_rules!` (the token after `for` is `$`), which
 # no struct in the tree uses; a macro that writes one is reviewed as a new macro.
 HAND_WRITTEN_AT_LOCK = {
+    "faraday_addresses": {
+        "explore/shown.rs:Shown": "`holds` reads whether any eye is open (`any()`); `hide` and the lock both drop every secret held (`clear()`, each `Held` wiping as it drops); its fields are secrets of types with no `AtLock` of their own",
+    },
     "faraday_backup": {
         "state.rs:Lost": "a generic cell over any `T` (no `AtLock` bound): it is the field type that says session while `up` and puts `value` back to `fresh()`; its own fields are not states to mark",
         "codex32/mod.rs:Strings": "`hide` puts the string away and, only when nothing is typed, returns to the list (`list()`: resets `at`, `found` and the skip caution): a condition across `typed` and the view fields; the lock rebuilds it by `Strings::new(seed)`, which keeps `seed`",

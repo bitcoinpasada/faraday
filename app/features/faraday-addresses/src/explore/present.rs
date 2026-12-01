@@ -2,8 +2,8 @@
 //! session shows. Drawing reads it and works nothing out.
 
 use faraday_bip::bitcoin::bip32::DerivationPath;
-use faraday_keys::{Reveal, Revealed};
 use faraday_kernel::{Show, View};
+use faraday_keys::{Reveal, Revealed};
 use faraday_organisms::FieldEdit;
 use faraday_strings::Strings;
 use faraday_text::Text;
@@ -169,7 +169,13 @@ impl Addresses {
 }
 
 /// The extended-key and address facts of what the path gives.
-fn reading_facts(items: &mut Vec<Item<'_>>, s: &Strings, state: &State, view: &View<'_>, coin: u32) {
+fn reading_facts(
+    items: &mut Vec<Item<'_>>,
+    s: &Strings,
+    state: &State,
+    view: &View<'_>,
+    coin: u32,
+) {
     let e = state.explore();
     let keys = view.session.keys();
     let key = e.key_of(keys);
@@ -207,10 +213,7 @@ fn reading_facts(items: &mut Vec<Item<'_>>, s: &Strings, state: &State, view: &V
 
 fn account_line(s: &Strings, of: &AccountOf) -> Text {
     let path = of.account.as_str().replace('\'', "h");
-    Text::fill(
-        s.explore_account_path,
-        &[&path, script_name(s, of.script)],
-    )
+    Text::fill(s.explore_account_path, &[&path, script_name(s, of.script)])
 }
 
 fn path_page<'s>(
@@ -231,10 +234,7 @@ fn path_page<'s>(
             keys.all()
                 .enumerate()
                 .map(|(i, k)| Btn {
-                    label: Text::fill(
-                        "{} {}",
-                        &[k.label.trim(), &k.fingerprint.to_string()],
-                    ),
+                    label: Text::fill("{} {}", &[k.label.trim(), &k.fingerprint.to_string()]),
                     press: ExplorePress::Key(i as u8),
                     chosen: Some(k.fingerprint) == chosen,
                 })
@@ -265,17 +265,34 @@ fn path_page<'s>(
         PRESETS
             .iter()
             .enumerate()
-            .map(|(i, (name, _))| btn(name, ExplorePress::Preset(i as u8), text == crate::path::normal(&preset(i, coin))))
+            .map(|(i, (name, _))| {
+                btn(
+                    name,
+                    ExplorePress::Preset(i as u8),
+                    text == crate::path::normal(&preset(i, coin)),
+                )
+            })
             .collect(),
     ));
     let implied = path.as_ref().ok().and_then(implied_script);
     if implied.is_none() {
         items.push(Item::Buttons(
-            [Script::Native, Script::Taproot, Script::Nested, Script::Legacy]
-                .iter()
-                .enumerate()
-                .map(|(i, t)| btn(script_name(s, *t), ExplorePress::Script(i as u8), e.script() == *t))
-                .collect(),
+            [
+                Script::Native,
+                Script::Taproot,
+                Script::Nested,
+                Script::Legacy,
+            ]
+            .iter()
+            .enumerate()
+            .map(|(i, t)| {
+                btn(
+                    script_name(s, *t),
+                    ExplorePress::Script(i as u8),
+                    e.script() == *t,
+                )
+            })
+            .collect(),
         ));
     }
     if let Some(of) = of {
@@ -288,7 +305,11 @@ fn path_page<'s>(
     reading_facts(items, s, state, view, coin);
     eyes(items, s, state, view, place, path.ok());
     let mut nav = vec![
-        btn(s.explore_addresses, ExplorePress::Page(Tab::Addresses), false),
+        btn(
+            s.explore_addresses,
+            ExplorePress::Page(Tab::Addresses),
+            false,
+        ),
         btn(s.explore_find, ExplorePress::Page(Tab::Find), false),
     ];
     if of.is_some_and(|o| super::make::offered(view, o)) {
@@ -329,9 +350,21 @@ fn eyes<'s>(
     let shown = e.shown();
     let keys = view.session.keys();
     items.push(Item::Buttons(vec![
-        btn(s.explore_secret, ExplorePress::Eye(super::Eye::Secret), shown.secret()),
-        btn(s.explore_xprvs, ExplorePress::Eye(super::Eye::Xprv), shown.xprvs().is_some()),
-        btn(s.explore_wif, ExplorePress::Eye(super::Eye::Wif), path.as_ref().is_some_and(|p| shown.wif(p).is_some())),
+        btn(
+            s.explore_secret,
+            ExplorePress::Eye(super::Eye::Secret),
+            shown.secret(),
+        ),
+        btn(
+            s.explore_xprvs,
+            ExplorePress::Eye(super::Eye::Xprv),
+            shown.xprvs().is_some(),
+        ),
+        btn(
+            s.explore_wif,
+            ExplorePress::Eye(super::Eye::Wif),
+            path.as_ref().is_some_and(|p| shown.wif(p).is_some()),
+        ),
     ]));
     if shown.secret() {
         if let Some(forms) = shown.seed() {
@@ -340,7 +373,9 @@ fn eyes<'s>(
                 let name = match (k, index) {
                     (0, _) => Text::of(s.explore_master_seed),
                     (_, b's') => Text::of(s.explore_codex32_secret),
-                    (_, i) => Text::fill(s.explore_codex32_share, &[&Text::from_char(char::from(i))]),
+                    (_, i) => {
+                        Text::fill(s.explore_codex32_share, &[&Text::from_char(char::from(i))])
+                    }
                 };
                 items.push(Item::Secret {
                     label: name,
@@ -440,11 +475,23 @@ fn addresses_page<'s>(
     let account: Option<DerivationPath> = of.account.as_str().parse().ok();
     for (index, address) in rows {
         items.push(Item::Fact {
-            label: if e.change() { s.explore_change } else { s.explore_receive },
-            value: Text::fill("{}  {}", &[num(u64::from(*index)).as_str(), grouped(address.as_str()).as_str()]),
+            label: if e.change() {
+                s.explore_change
+            } else {
+                s.explore_receive
+            },
+            value: Text::fill(
+                "{}  {}",
+                &[
+                    num(u64::from(*index)).as_str(),
+                    grouped(address.as_str()).as_str(),
+                ],
+            ),
             mono: true,
         });
-        let at = account.as_ref().map(|a| address_path(a, e.change(), *index));
+        let at = account
+            .as_ref()
+            .map(|a| address_path(a, e.change(), *index));
         let open = at.as_ref().is_some_and(|p| e.shown().wif(p).is_some());
         items.push(Item::Buttons(vec![btn(
             s.explore_wif,
@@ -536,8 +583,15 @@ fn find_page<'s>(
     for m in &search.found {
         let label = num(u64::from(m.index));
         items.push(Item::Fact {
-            label: if m.change { s.explore_change } else { s.explore_receive },
-            value: Text::fill("{}  {}", &[label.as_str(), grouped(m.address.as_str()).as_str()]),
+            label: if m.change {
+                s.explore_change
+            } else {
+                s.explore_receive
+            },
+            value: Text::fill(
+                "{}  {}",
+                &[label.as_str(), grouped(m.address.as_str()).as_str()],
+            ),
             mono: true,
         });
     }

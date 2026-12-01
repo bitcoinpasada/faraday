@@ -40,7 +40,10 @@ pub enum Msg {
     /// A chunk of Explore's search, answered under the ticket of the ask that made it.
     Found(Ticket, Step),
     /// The session's answer to the wallet Explore asked to add.
-    Made(Ticket, Result<faraday_kernel::WalletId, Box<faraday_kernel::session::AddRefusal>>),
+    Made(
+        Ticket,
+        Result<faraday_kernel::WalletId, Box<faraday_kernel::session::AddRefusal>>,
+    ),
 }
 
 impl From<Press> for Msg {

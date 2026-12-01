@@ -26,7 +26,7 @@ mod tests;
 use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;
 
-pub use explore::{Eye, Explore, ExploreModel, ExplorePress, Match, PRESETS, Step, Tab};
+pub use explore::{Explore, ExploreModel, ExplorePress, Eye, Match, PRESETS, Step, Tab};
 pub use list::{Listed, Outcome, Row};
 pub use look::{CHUNK, Found, LOOK, Look, Script, Stepped};
 pub use model::Model;

@@ -7,8 +7,8 @@ use faraday_bip::bitcoin::bip32::{ChildNumber, DerivationPath};
 use faraday_bip::bitcoin::{Address, CompressedPublicKey, NetworkKind};
 use faraday_bip::keys::ScriptType;
 use faraday_bip::policy::{Template, WalletPolicy};
-use faraday_kernel::{Ctx, View};
 use faraday_kernel::session::{AddWallet, WalletSource};
+use faraday_kernel::{Ctx, View};
 use faraday_keys::Spec;
 use faraday_text::{Text, text};
 
