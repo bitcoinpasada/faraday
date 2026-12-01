@@ -4437,3 +4437,309 @@ mod compare {
         ));
     }
 }
+
+mod kef {
+    use super::*;
+    use faraday_app_test::work;
+    use faraday_kernel::FactsChanged;
+    use faraday_kernel::session::{
+        KefId, KefJob, KefRefusal, KefTime, OpenFailure, OpenKef, SealFailure, SealFrom, SealKef,
+        StopKef,
+    };
+    use faraday_keys::kef::{Envelope, SealError};
+    use faraday_port::bytes::Bytes;
+
+    const COUNT: u32 = 10_000;
+    const PASS: &str = "correct horse";
+
+    fn view() -> TestView {
+        TestView::device().with_selftest_passed()
+    }
+
+    fn seal_of(from: SealFrom, id: KefId, pass: &str) -> Change {
+        Change::SealKef(SealKef {
+            passphrase: SecretText::of(pass),
+            from,
+            version: 20,
+            id,
+            count: COUNT,
+            iv: vec![3; 12],
+        })
+    }
+
+    fn plain(bytes: &[u8]) -> SealFrom {
+        SealFrom::Plaintext(Bytes::new(bytes.to_vec()))
+    }
+
+    fn open_of(code: &[u8], forms: &[&str]) -> Change {
+        let envelope: Envelope = faraday_keys::kef::unwrap(code).expect("a code");
+        Change::OpenKef(OpenKef {
+            envelope,
+            forms: forms.iter().map(|f| Bytes::new(f.as_bytes().to_vec())).collect(),
+        })
+    }
+
+    /// Runs the one job a change started and gives what the owner answers.
+    fn run(state: &mut State, cx: &Ctx<'_>, mut fx: seen_type::Seen) -> seen_type::Seen {
+        assert!(fx.dones.is_empty(), "nothing is answered before the job ends");
+        let (_, msg) = work(fx.jobs.remove(0));
+        seen(Session::update(state, msg, cx))
+    }
+
+    fn sealed(fx: seen_type::Seen) -> Result<Vec<u8>, SealFailure> {
+        match fx.dones.into_iter().next() {
+            Some((_, Done::Session(session::Done::SealKef(done)))) => done,
+            _ => panic!("the seal was not answered"),
+        }
+    }
+
+    fn opened(fx: seen_type::Seen) -> Result<session::KefOpened, OpenFailure> {
+        match fx.dones.into_iter().next() {
+            Some((_, Done::Session(session::Done::OpenKef(done)))) => done,
+            _ => panic!("the open was not answered"),
+        }
+    }
+
+    fn code(state: &mut State, cx: &Ctx<'_>, n: u32, plaintext: &[u8]) -> Vec<u8> {
+        let fx = give(state, cx, n, seal_of(plain(plaintext), KefId::Bytes(b"id".to_vec()), PASS));
+        sealed(run(state, cx, fx)).expect("a code")
+    }
+
+    /// Invariant: A code the session seals opens under its passphrase to what was sealed, the forms are tried in order until one opens, and when none does the open answers a failure.
+    /// Regression: The open stopped at the first form that failed, so a code whose passphrase was the second form never opened, or a failed open answered nothing.
+    /// Owner: app
+    #[test]
+    fn a_sealed_code_opens_under_the_second_form_and_no_form_is_a_failure() {
+        let view = view();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let sealed = code(&mut state, &cx, 1, b"sixteen byte txt");
+        let fx = give(&mut state, &cx, 2, open_of(&sealed, &["wrong", PASS]));
+        let got = opened(run(&mut state, &cx, fx)).expect("it opens");
+        assert_eq!(got.plaintext.expose().as_slice(), b"sixteen byte txt");
+        assert!(!got.retried);
+        let fx = give(&mut state, &cx, 3, open_of(&sealed, &["wrong", "worse"]));
+        assert!(matches!(
+            opened(run(&mut state, &cx, fx)),
+            Err(OpenFailure::Failed)
+        ));
+        let fx = give(&mut state, &cx, 4, open_of(&sealed, &[]));
+        assert!(matches!(
+            opened(run(&mut state, &cx, fx)),
+            Err(OpenFailure::Failed)
+        ));
+    }
+
+    /// Invariant: A loaded key sealed as a code gives its seed entropy under the id of its words' fingerprint, and a key that is not loaded, a plaintext asked for a fingerprint id, or a seal the kef refuses before its work is refused with nothing started.
+    /// Regression: The code held another id than the key's words' fingerprint, a key not held was sealed as nothing, or a refusal of the seal still started a job.
+    /// Owner: app
+    #[test]
+    fn a_loaded_keys_entropy_is_sealed_under_its_fingerprint_and_refusals_start_nothing() {
+        let view = view();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let key = add_words(&mut state, &cx, 1);
+        let fingerprint = state.key(key).expect("held").fingerprint;
+        let fx = give(&mut state, &cx, 2, seal_of(SealFrom::Key(key), KefId::WordsFingerprint, PASS));
+        let made = sealed(run(&mut state, &cx, fx)).expect("a code");
+        let envelope = faraday_keys::kef::unwrap(&made).expect("a code");
+        assert_eq!(envelope.id, fingerprint.0.to_vec());
+        let fx = give(&mut state, &cx, 3, open_of(&made, &[PASS]));
+        let got = opened(run(&mut state, &cx, fx)).expect("it opens");
+        // BIP 39's first vector: twelve words of the entropy 00..00.
+        assert_eq!(got.plaintext.expose().as_slice(), &[0u8; 16]);
+        let gone = KeyId::minted(99);
+        for (n, change, why) in [
+            (4, seal_of(SealFrom::Key(gone), KefId::WordsFingerprint, PASS), KefRefusal::NoKey),
+            (5, seal_of(plain(b"x"), KefId::WordsFingerprint, PASS), KefRefusal::NotOffered),
+        ] {
+            let fx = give(&mut state, &cx, n, change);
+            assert!(fx.jobs.is_empty());
+            assert_eq!(sealed(fx), Err(SealFailure::Refused(why)));
+        }
+        // What the kef refuses before its work is answered as it says, after the job.
+        let fx = give(&mut state, &cx, 6, seal_of(plain(b"x"), KefId::Bytes(vec![]), "pass\u{e9}"));
+        assert_eq!(
+            sealed(run(&mut state, &cx, fx)),
+            Err(SealFailure::Sealing(SealError::Passphrase))
+        );
+    }
+
+    /// Invariant: No code is opened or sealed while the session is moving, a stick is in the way or the self-test has not passed, and each is answered a refusal with no job.
+    /// Regression: An open or a seal ran with a stick attached, before the self-test, or after the session moved.
+    /// Owner: app
+    #[test]
+    fn an_open_and_a_seal_are_refused_with_a_stick_in_the_way_before_the_self_test_and_when_moving() {
+        let sealing = view();
+        let cx = sealing.ctx();
+        let mut state = started(&sealing);
+        let made = code(&mut state, &cx, 1, b"a note");
+        let both = |state: &mut State, cx: &Ctx<'_>, n: u32, why: KefRefusal| {
+            let fx = give(state, cx, n, open_of(&made, &[PASS]));
+            assert!(fx.jobs.is_empty());
+            assert!(matches!(opened(fx), Err(OpenFailure::Refused(w)) if w == why));
+            let fx = give(state, cx, n + 1, seal_of(plain(b"x"), KefId::Bytes(vec![]), PASS));
+            assert!(fx.jobs.is_empty());
+            assert_eq!(sealed(fx), Err(SealFailure::Refused(why)));
+        };
+        let stick = view().with_stick_attached();
+        both(&mut state, &stick.ctx(), 2, KefRefusal::Stick);
+        let early = TestView::device();
+        both(&mut state, &early.ctx(), 4, KefRefusal::SelfTest);
+        state.move_answered();
+        both(&mut state, &cx, 6, KefRefusal::Moving);
+    }
+
+    /// Invariant: Each open is answered once with its own change: a newer open, a stop, a stick arriving or a lock answers the one out `Stopped` at once and its job's late result is delivered to no one, and an open answered leaves the session able to run again.
+    /// Regression: A stopped or replaced open answered twice or never, its late plaintext reached the part that asked, or an answered open still counted as out.
+    /// Owner: app
+    #[test]
+    fn every_open_is_answered_once_and_a_stopped_one_never_delivers_its_late_result() {
+        let view = view();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let made = code(&mut state, &cx, 1, b"a note");
+        let stopped = |fx: &seen_type::Seen, n: u32| {
+            matches!(
+                fx.dones.first(),
+                Some((i, Done::Session(session::Done::OpenKef(Err(OpenFailure::Stopped))))) if *i == id(n)
+            )
+        };
+        let late = |state: &mut State, mut fx: seen_type::Seen| {
+            let (_, msg) = work(fx.jobs.remove(0));
+            seen(Session::update(state, msg, &cx))
+        };
+        // A newer open answers the older `Stopped`; the older's result is dropped.
+        let older = give(&mut state, &cx, 2, open_of(&made, &[PASS]));
+        let newer = give(&mut state, &cx, 3, open_of(&made, &[PASS]));
+        assert!(stopped(&newer, 2) && newer.dones.len() == 1);
+        assert!(late(&mut state, older).dones.is_empty());
+        assert!(opened(late(&mut state, newer)).is_ok());
+        // A stop answers the open and itself; the late result is dropped.
+        let out = give(&mut state, &cx, 4, open_of(&made, &[PASS]));
+        let fx = give(&mut state, &cx, 5, Change::StopKef(StopKef(KefJob::Open)));
+        assert!(stopped(&fx, 4));
+        assert!(matches!(
+            fx.dones.get(1),
+            Some((i, Done::Session(session::Done::StopKef(())))) if *i == id(5)
+        ));
+        assert!(late(&mut state, out).dones.is_empty());
+        // A lock stopping at the seal, and a stick arriving, answer it once.
+        let out = give(&mut state, &cx, 6, open_of(&made, &[PASS]));
+        let fx = seen(Session::notice(&mut state, &Notice::LockStopped, &cx));
+        assert!(stopped(&fx, 6) && fx.dones.len() == 1);
+        assert!(seen(Session::notice(&mut state, &Notice::LockStopped, &cx)).dones.is_empty());
+        assert!(late(&mut state, out).dones.is_empty());
+        let out = give(&mut state, &cx, 7, open_of(&made, &[PASS]));
+        let stuck = self::view().with_stick_attached();
+        let fx = seen(Session::notice(
+            &mut state,
+            &Notice::Facts(FactsChanged::Sticks),
+            &stuck.ctx(),
+        ));
+        assert!(stopped(&fx, 7));
+        assert!(late(&mut state, out).dones.is_empty());
+        // The session that lock restarted never answers the old one's job.
+        let out = give(&mut state, &cx, 8, open_of(&made, &[PASS]));
+        let mut fresh = started(&view);
+        assert!(late(&mut fresh, out).dones.is_empty());
+    }
+
+    /// Invariant: What an open gave is held by no part of the session once it is answered, and a lock leaves nothing of an open or a seal out: no hold is reported, and a timed run asked after is started, not refused for a job out.
+    /// Regression: The session kept the opened contents or its job after the answer or a lock, so the session counted as holding a secret or refused the next run.
+    /// Owner: app
+    #[test]
+    fn nothing_of_an_open_or_a_seal_is_held_after_its_answer_and_after_a_lock() {
+        let view = view();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let made = code(&mut state, &cx, 1, b"a note");
+        let none = |state: &State| {
+            let h = state.holds();
+            !h.kept && !h.typed && !h.session
+        };
+        let fx = give(&mut state, &cx, 2, open_of(&made, &[PASS]));
+        assert!(none(&state));
+        assert!(opened(run(&mut state, &cx, fx)).is_ok());
+        assert!(none(&state));
+        let timed = give(&mut state, &cx, 3, Change::KefTime(KefTime));
+        assert_eq!(timed.jobs.len(), 1, "an answered open is no longer out");
+        let _ = seen(Session::notice(&mut state, &Notice::LockStopped, &cx));
+        let out = give(&mut state, &cx, 4, seal_of(plain(b"x"), KefId::Bytes(vec![]), PASS));
+        assert_eq!(out.jobs.len(), 1);
+        let _ = seen(Session::notice(&mut state, &Notice::LockStopped, &cx));
+        state.at_lock();
+        assert!(none(&state));
+        let again = give(&mut state, &cx, 5, Change::KefTime(KefTime));
+        assert_eq!(again.jobs.len(), 1, "a lock left no open or seal out");
+    }
+
+    /// Invariant: A seal is answered once with its own change, and a newer seal, a stop or a lock answers the one out `Stopped` so its late code is delivered to no one.
+    /// Regression: A stopped seal answered its code afterwards, or a replaced seal answered twice.
+    /// Owner: app
+    #[test]
+    fn every_seal_is_answered_once_and_a_stopped_one_never_delivers_its_late_code() {
+        let view = view();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let ask = |state: &mut State, n: u32| {
+            give(state, &cx, n, seal_of(plain(b"a note"), KefId::Bytes(vec![]), PASS))
+        };
+        let older = ask(&mut state, 1);
+        let newer = ask(&mut state, 2);
+        assert!(matches!(
+            newer.dones.first(),
+            Some((i, Done::Session(session::Done::SealKef(Err(SealFailure::Stopped))))) if *i == id(1)
+        ));
+        assert!(run_late(&mut state, &cx, older).dones.is_empty());
+        let out = ask(&mut state, 3);
+        let fx = give(&mut state, &cx, 4, Change::StopKef(StopKef(KefJob::Seal)));
+        assert_eq!(fx.dones.len(), 2);
+        assert!(run_late(&mut state, &cx, out).dones.is_empty());
+        // The newer one was replaced by the one stopped; the last asked is the one answered.
+        assert!(run_late(&mut state, &cx, newer).dones.is_empty());
+        let last = ask(&mut state, 5);
+        assert!(sealed(run(&mut state, &cx, last)).is_ok());
+    }
+
+    fn run_late(state: &mut State, cx: &Ctx<'_>, mut fx: seen_type::Seen) -> seen_type::Seen {
+        let (_, msg) = work(fx.jobs.remove(0));
+        seen(Session::update(state, msg, cx))
+    }
+
+    /// Invariant: The timed run answers the milliseconds the clock saw from its change to its job's end, at least one, and nothing for a run that was stopped, replaced, or asked while an open or a seal is out.
+    /// Regression: The rate was the clock's reading rather than the time taken, a stopped run kept a rate, or a run started beside an open.
+    /// Owner: app
+    #[test]
+    fn the_timed_run_answers_the_time_taken_and_nothing_when_stopped_or_beside_an_open() {
+        let start = view().with_now(1000);
+        let end = view().with_now(1040);
+        let mut state = started(&start);
+        let timed = |fx: seen_type::Seen| match fx.dones.into_iter().next() {
+            Some((_, Done::Session(session::Done::KefTime(ms)))) => ms,
+            _ => panic!("the run was not answered"),
+        };
+        let fx = give(&mut state, &start.ctx(), 1, Change::KefTime(KefTime));
+        assert_eq!(timed(run(&mut state, &end.ctx(), fx)), Some(40));
+        // A stop answers it `None`; its late result is dropped.
+        let out = give(&mut state, &start.ctx(), 2, Change::KefTime(KefTime));
+        let fx = give(&mut state, &start.ctx(), 3, Change::StopKef(StopKef(KefJob::Timing)));
+        assert_eq!(timed(fx), None);
+        assert!(run_late(&mut state, &end.ctx(), out).dones.is_empty());
+        // A seal out leaves no room for it.
+        let _ = give(&mut state, &start.ctx(), 4, seal_of(plain(b"x"), KefId::Bytes(vec![]), PASS));
+        let fx = give(&mut state, &start.ctx(), 5, Change::KefTime(KefTime));
+        assert!(fx.jobs.is_empty());
+        assert_eq!(timed(fx), None);
+        // An open stops a run out as it starts.
+        let mut state = started(&start);
+        let made = code(&mut state, &start.ctx(), 6, b"a note");
+        let out = give(&mut state, &start.ctx(), 7, Change::KefTime(KefTime));
+        let fx = give(&mut state, &start.ctx(), 8, open_of(&made, &[PASS]));
+        assert!(matches!(
+            fx.dones.first(),
+            Some((i, Done::Session(session::Done::KefTime(None)))) if *i == id(7)
+        ));
+        assert!(run_late(&mut state, &end.ctx(), out).dones.is_empty());
+    }
+}
