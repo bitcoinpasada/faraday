@@ -4,7 +4,8 @@ use faraday_bip::silent_wallet::{MAX_LABELS, SilentWallet};
 use faraday_kernel::session::{
     AddRefusal, AddWallet, PutOutbox, TakeFile, WaitingItem, WalletSource,
 };
-use faraday_kernel::vaults::{LabelsRefusal, Put, RaiseLabels, Unraised};
+use faraday_kernel::shared::Changed;
+use faraday_kernel::vaults::{self, LabelsRefusal, Put, RaiseLabels, Unraised};
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Notice, Public, StepFlow,
     Steps, View, Width,
@@ -641,9 +642,30 @@ impl StepFlow for Silent {
 
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Silent> {
         match n {
-            Notice::Shared(_) => {
+            Notice::Shared(changed) => {
                 self.refresh(cx);
-                return self.again(FlowFx::<Silent>::none());
+                let fx = self.again(FlowFx::<Silent>::none());
+                // A vault opened: the counts this session raised while it was not open are written
+                // into its record (03 §7.6, `main`'s catch-up), the ones already waiting aside.
+                return match changed {
+                    Changed::Vaults(vaults::Changed::Opened(_)) => {
+                        self.handed_out.iter().fold(fx, |fx, sent| {
+                            let labels = sent.silent().map_or(0, |w| w.labels);
+                            let waits = self.pending.iter().any(|p| {
+                                p.silent().is_some_and(|w| {
+                                    sent.silent().is_some_and(|s| same_record(w, s))
+                                        && w.labels >= labels
+                                })
+                            });
+                            if labels == 0 || waits {
+                                fx
+                            } else {
+                                raise(fx, sent.clone())
+                            }
+                        })
+                    }
+                    _ => fx,
+                };
             }
             Notice::Left | Notice::Hide | Notice::Facts(_) | Notice::LockStopped => {}
         }
