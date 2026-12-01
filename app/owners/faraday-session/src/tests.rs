@@ -4440,7 +4440,7 @@ mod compare {
 
 mod kef {
     use super::*;
-    use faraday_app_test::work;
+    use faraday_app_test::{work, work_stopped};
     use faraday_kernel::FactsChanged;
     use faraday_kernel::session::{
         KefId, KefJob, KefRefusal, KefTime, OpenFailure, OpenKef, SealFailure, SealFrom, SealKef,
@@ -4772,23 +4772,6 @@ mod kef {
     /// Owner: app
     #[test]
     fn a_lock_asking_the_running_jobs_to_stop_ends_an_open_a_seal_and_a_timed_run() {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "a mint: a token whose job was asked to stop, as a lock asks it"
-        )]
-        let stopped = faraday_crypto::work::Compute::new(faraday_crypto::work::Hooks {
-            count: |_| {},
-            stop: || true,
-            progress: |_, _| {},
-        });
-        let run_stopped = |state: &mut State, cx: &Ctx<'_>, mut fx: seen_type::Seen| {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "the test runs the job with a token whose stop was asked, as the runtime does at a lock"
-            )]
-            let parts = fx.jobs.remove(0).into_parts();
-            seen(Session::update(state, (parts.run)(&stopped), cx))
-        };
         let view = view();
         let cx = view.ctx();
         let mut state = started(&view);
@@ -4814,6 +4797,11 @@ mod kef {
             Some((_, Done::Session(session::Done::KefTime(ms)))) => assert_eq!(ms, None),
             _ => panic!("the run was not answered"),
         }
+    }
+
+    fn run_stopped(state: &mut State, cx: &Ctx<'_>, mut fx: seen_type::Seen) -> seen_type::Seen {
+        let (_, msg) = work_stopped(fx.jobs.remove(0));
+        seen(Session::update(state, msg, cx))
     }
 
     fn run_late(state: &mut State, cx: &Ctx<'_>, mut fx: seen_type::Seen) -> seen_type::Seen {

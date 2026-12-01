@@ -111,6 +111,8 @@ impl TestView {
 }
 /// Minted with Compute::unchecked under expect (R2); counts costly work by kind.
 pub fn test_compute() -> &'static Compute;
+/// A job's work run inline with a token whose stop was asked, as the runtime does at a lock.
+pub fn work_stopped<M: Message>(job: Job<M>) -> (JobKind, M);
 /// What an update returned, by kind, in order, no kind left out; `order`
 /// gives each effect's kind in the order returned, across the kinds.
 pub struct Seen<M, O> { /* orders, asks, changes, jobs, thens, outs, notes,

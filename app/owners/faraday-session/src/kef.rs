@@ -85,9 +85,6 @@ struct OpenWork {
 fn run_open(work: OpenWork, c: &Compute) -> Msg {
     let OpenWork { id, jobs } = work;
     for job in jobs {
-        if c.stop_asked() {
-            return Msg::KefOpened(id, Err(OpenFailure::Stopped));
-        }
         match job.run(c) {
             Ok(mut opened) => {
                 let plaintext = Bytes::new(core::mem::take(&mut *opened.plaintext));

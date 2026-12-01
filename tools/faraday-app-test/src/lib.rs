@@ -738,6 +738,22 @@ thread_local! {
     static COMPUTE: &'static Compute = mint();
 }
 
+/// A token whose stop is asked from the start: a mint of this crate's, counting nothing.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a mint: the test support's own token whose stop was asked, as a lock asks it (R2)"
+)]
+fn stopped_compute() -> &'static Compute {
+    thread_local! {
+        static STOPPED: &'static Compute = Box::leak(Box::new(Compute::new(Hooks {
+            count: |_| {},
+            stop: || true,
+            progress: |_, _| {},
+        })));
+    }
+    STOPPED.with(|compute| *compute)
+}
+
 fn note(work: Work) {
     COUNTED.with(|counted| counted.borrow_mut().push(work));
 }
@@ -917,6 +933,14 @@ pub fn changed<M: Message>(change: ChangeFor<M>) -> (shared::AnyChange, ChangeRe
 pub fn work<M: Message>(job: Job<M>) -> (JobKind, M) {
     let parts = job.into_parts();
     let message = (parts.run)(test_compute());
+    (parts.kind, message)
+}
+
+/// A job's work run inline with a token whose stop was asked, as the runtime does at a lock.
+#[must_use]
+pub fn work_stopped<M: Message>(job: Job<M>) -> (JobKind, M) {
+    let parts = job.into_parts();
+    let message = (parts.run)(stopped_compute());
     (parts.kind, message)
 }
 

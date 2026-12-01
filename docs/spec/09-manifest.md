@@ -89,7 +89,7 @@ the domain's tests and examples name these paths to read fixtures and to time, a
 | **mint** | R2, R10: `Compute::new` and `Compute::unchecked` (allowed only under `#[expect(..., reason)]`) |
 | **keys** | the key boundary and costly-work paths of `main`'s `faraday/clippy.toml` (70 paths: seeds in hand, signing, vault open and seal, master keys) |
 | **app** | A16: `AskFor::into_parts`, `ChangeFor::into_parts`, `Effects::into_list`, `Job::into_parts`; R1 and 05 §6: `Memo::new`, `Memo::end_frame`, `Memo::clear`; 04: `Show::new`; R4: `Runtime::record_ink`; the vault owner's gate constructor `Gate::of_vaults` |
-| **owner** | A35: `Job::heavy`, `Job::seal`, and the key store's job builders and views (`Keys::job_view`, `Keys::compare_view`, `Keys::passphrase_job`, `Keys::sign_job`, `Keys::sign_message` and `StretchJob`'s `open`, `open_within` and `make`) (a feature reads the session's keys for a job through the shared owners, never a copy of its own); A37: the nonce history's changers `Nonces::read_vault`, `Nonces::note`, `Nonces::keep_open` and `Nonces::set_on` (03 §7.5) |
+| **owner** | A35: `Job::heavy`, `Job::seal`, and the key store's job builders and views (`Keys::job_view`, `Keys::compare_view`, `Keys::passphrase_job`, `Keys::sign_job`, `Keys::sign_message`, `Keys::kef_entropy`, the Krux jobs `OpenJob::new` and `SealJob::new` and the seed's `seed_plaintext`, and `StretchJob`'s `open`, `open_within` and `make`) (a feature reads the session's keys for a job through the shared owners, never a copy of its own); A37: the nonce history's changers `Nonces::read_vault`, `Nonces::note`, `Nonces::keep_open` and `Nonces::set_on` (03 §7.5) |
 | **flow** | V12: `FlowModel::new` and its `with_*` methods, allowed in the presentation kernel under `#[allow]` |
 
 | Directory | `clippy.toml` holds | Notes |
@@ -1086,7 +1086,7 @@ All in `tools/`, `layer = "tool"`; nothing a root ships depends on one (T1, `lin
 
 | Crate | Directory | Metadata | Normal edges | Purpose |
 |---|---|---|---|---|
-| `faraday-app-test` | `tools/faraday-app-test/` | `checks = "app"` | kernel, port, strings, session, settings, vaults, testkit, crypto, keys, bip, psbt | the application's test support (07 §2.2): `TestView`, `test_compute`, `Seen`, `seen`, `answer`, `done`, `with_show` |
+| `faraday-app-test` | `tools/faraday-app-test/` | `checks = "app"` | kernel, port, strings, session, settings, vaults, testkit, crypto, keys, bip, psbt | the application's test support (07 §2.2): `TestView`, `test_compute`, `Seen`, `seen`, `work_stopped`, `answer`, `done`, `with_show` |
 | `faraday-fixture-adapters` | `tools/faraday-fixture-adapters/` | `checks = "root"` | port, testkit, crypto, text, files, fat | the tour root's, the journeys' and the leak crate's adapters: fixture sticks, fixed randomness, scripted clock and input, recorded print |
 | `faraday-leaks` | `tools/faraday-leaks/` | `checks = "app"` | none | the leak flows (07 §6.2); dev: runtime, device-product, demo-product, starter-product, device, session, vaults, settings, fixture-adapters, leak-scan, keys |
 | `faraday-testkit` | `tools/faraday-testkit/` | `checks = "domain"` | bip, crypto, psbt, codec, qr, files, fat, vault, and the other domain crates its test data names | the test data (section 10 §6): the test wallets, seeds and words, the spends, the MuSig2 rounds, the test vaults, the test EFI image, over domain types; its edge to `faraday-core` cut, what it took from it rewritten over the domain; no application edge |
