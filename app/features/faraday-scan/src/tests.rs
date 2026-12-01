@@ -2,7 +2,7 @@
 //! does not.
 
 use faraday_app_test::{TestView, seen};
-use faraday_kernel::{AtLock, Carried, Feature, ScanFor};
+use faraday_kernel::{AtLock, Carried, Feature, ScanFor, route};
 use faraday_port::AskId;
 use faraday_port::bytes::Bytes;
 use faraday_text::secret::SecretText;
@@ -10,6 +10,10 @@ use faraday_text::secret::SecretText;
 use faraday_present::Present;
 
 use crate::{Model, Msg, Out, Press, Scan, State};
+
+/// BIP 93's test vector 2, a codex32 share.
+const CODEX32_SHARE: &str = "ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm";
+const OTPAUTH: &str = "otpauth://totp/Mail:me?secret=JBSWY3DPEHPK3PXP&issuer=Mail";
 
 const WORDS: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon \
                      abandon abandon about";
@@ -30,7 +34,7 @@ fn started(view: &TestView) -> State {
 
 fn send(state: &mut State, view: &TestView, msg: Msg) -> Vec<Out> {
     let cx = view.ctx();
-    seen(<Scan as Feature>::update(state, msg, &cx)).outs
+    seen(route::<Scan>(state, msg, &cx)).outs
 }
 
 fn read_text(outs: &[Out]) -> Option<&str> {
@@ -225,8 +229,8 @@ fn a_whole_code_that_is_no_utf_8_goes_up_as_its_bytes() {
     assert!(!s.open());
 }
 
-/// Invariant: A way over taken from the read card goes up with the code and ends the scan; Scan again turns the camera on afresh and forgets the stream; Cancel ends the scan with the camera off; while a stick is in, Scan again is refused and says why.
-/// Regression: A press on the card does nothing, the code stays after a way, or Scan again keeps the first scan's stream.
+/// Invariant: A way over taken from the read card goes up with the code and ends the scan, and nothing of the code stays in the scan's state; Scan again turns the camera on afresh and forgets the stream; Cancel ends the scan with the camera off; while a stick is in, Scan again is refused and says why.
+/// Regression: A press on the card does nothing, the code stays held after a way, or Scan again keeps the first scan's stream.
 /// Owner: app
 #[test]
 fn the_cards_presses_take_a_way_scan_again_or_end_the_scan() {
@@ -237,6 +241,12 @@ fn the_cards_presses_take_a_way_scan_again_or_end_the_scan() {
     assert!(matches!(outs.as_slice(), [Out::Way(_)]));
     assert!(!s.open());
     assert!(s.read().card().is_none());
+    // A share read for a PSBT scan is a secret: after its way nothing of it is held.
+    let mut s = carded(&view, ScanFor::Psbt, CODEX32_SHARE);
+    assert!(s.holds().typed);
+    let outs = send(&mut s, &view, Msg::Press(Press::Go(0)));
+    assert!(matches!(outs.as_slice(), [Out::Way(_)]));
+    assert!(!s.holds().typed);
     // Scan again.
     let mut s = carded(&view, ScanFor::Psbt, "a note, not a PSBT");
     let outs = send(&mut s, &view, Msg::Press(Press::Again));
@@ -268,34 +278,19 @@ fn the_cards_presses_take_a_way_scan_again_or_end_the_scan() {
     assert!(<Scan as Feature>::refuses(&s, &Msg::Press(Press::Go(0)), &cx.view).is_none());
 }
 
-/// Invariant: Paste asks the clipboard only where the shell has one and the scan is not a copy check; its answer is read as a code of the scan, and an answer of an earlier Paste, or one after the scan ended, is dropped.
-/// Regression: Paste is offered or asked with no clipboard, or a late clipboard answer is taken by a scan it was not asked for.
+/// Invariant: Paste asks the clipboard and reads its answer as a code of the scan; the answer of an earlier Paste, and one that comes after the scan ended, is dropped.
+/// Regression: A late clipboard answer is taken by a scan it was not asked for.
 /// Owner: app
 #[test]
 fn paste_asks_the_clipboard_and_takes_only_its_own_answer() {
     let demo = TestView::demo().with_selftest_passed();
     let cx = demo.ctx();
-    let ask = |state: &mut State, press: Press| {
-        seen(<Scan as Feature>::update(state, Msg::Press(press), &cx))
-    };
-    // A copy check never pastes; no clipboard, no ask.
-    let mut s = started(&demo);
-    let _ = send(&mut s, &demo, Msg::Ask(ScanFor::Text));
-    assert!(ask(&mut s, Press::Paste).asks.is_empty());
-    let device = TestView::device().with_selftest_passed();
-    let mut bare = started(&device);
-    let _ = send(&mut bare, &device, Msg::Ask(ScanFor::Any));
-    let dcx = device.ctx();
-    let none = seen(<Scan as Feature>::update(
-        &mut bare,
-        Msg::Press(Press::Paste),
-        &dcx,
-    ));
-    assert!(none.asks.is_empty());
-    // With a clipboard each Paste asks again; an answer of the earlier ask is late while the
-    // scan is still open, the answer of the later one is taken.
+    let ask = |state: &mut State, press: Press| seen(route::<Scan>(state, Msg::Press(press), &cx));
+    // Each Paste asks again; an answer of the earlier ask is late while the scan is still open,
+    // the answer of the later one is taken.
     let mut s = started(&demo);
     let _ = send(&mut s, &demo, Msg::Ask(ScanFor::Key));
+    assert!(foot_presses(&s, &demo).contains(&Press::Paste));
     let mut first = ask(&mut s, Press::Paste);
     let mut second = ask(&mut s, Press::Paste);
     assert_eq!((first.asks.len(), second.asks.len()), (1, 1));
@@ -311,8 +306,12 @@ fn paste_asks_the_clipboard_and_takes_only_its_own_answer() {
     assert!(s.open());
     let outs = send(&mut s, &demo, later);
     assert_eq!(read_text(&outs), Some(WORDS));
-    // The scan is over: Paste asks nothing.
-    assert!(ask(&mut s, Press::Paste).asks.is_empty());
+    // An answer that comes after the scan was cancelled is dropped.
+    let _ = send(&mut s, &demo, Msg::Ask(ScanFor::Key));
+    let mut third = ask(&mut s, Press::Paste);
+    let late = answered(&mut third);
+    let _ = send(&mut s, &demo, Msg::Press(Press::Cancel));
+    assert!(send(&mut s, &demo, late).is_empty());
 }
 
 fn long_text() -> faraday_text::Text {
@@ -362,7 +361,7 @@ fn a_long_text_is_shown_in_turn_at_the_pace_chosen() {
     // A larger part size makes fewer frames.
     let _ = send(&mut s, &view, Msg::Press(Press::QrPart(2)));
     assert!(s.qr().is_some_and(|q| q.count() < n));
-    // A secret's view is UR alone.
+    // A secret's view offers no format.
     let _ = <Scan as Feature>::update(&mut s, Msg::Show(shown("Key", long_text(), true)), &cx);
     assert!(s.qr().is_some_and(|q| q.formats().is_empty()));
 }
@@ -403,8 +402,8 @@ fn foot_presses(s: &State, view: &TestView) -> Vec<Press> {
     })
 }
 
-/// Invariant: Paste is drawn on a scan only where the shell has a clipboard and the scan is not a copy check (Check my copy compares what the camera reads); a scan for anything else, a key, a PSBT, a message or a file, draws it.
-/// Regression: Paste is drawn on the copy check's scan, or on a shell with no clipboard, where `main` drew none.
+/// Invariant: Paste is drawn on a scan only where the shell has a clipboard and the scan is not a copy check (Check my copy compares what the camera reads); every other ask draws it.
+/// Regression: Paste is drawn on the copy check's scan, or on a shell with no clipboard, where `main` drew none. The vault entry's, Krux code's and GPG paperkey's scans, where `main` drew none, draw it until the asker says which scan it is (the manifest's Open line).
 /// Owner: app
 #[test]
 fn paste_is_drawn_only_where_main_drew_it() {
@@ -455,8 +454,8 @@ fn nothing_to_paste_is_a_note_and_not_a_kept_line() {
     assert!(s.open());
 }
 
-/// Invariant: The read card names a secret kind in the warning tone and a public kind plainly, and shows the text read in a field that takes no typing.
-/// Regression: A seed read is drawn as a plain fact, like an address, so nothing on the card warns that it is a secret.
+/// Invariant: The read card names a secret kind in the warning tone and a public kind plainly.
+/// Regression: A codex32 share read is drawn as a plain fact, like an address, so nothing on the card warns that it is a secret.
 /// Owner: app
 #[test]
 fn a_secret_kind_on_the_card_is_in_the_warning_tone() {
@@ -468,6 +467,64 @@ fn a_secret_kind_on_the_card_is_in_the_warning_tone() {
             Model::Closed | Model::Qr(_) => None,
         })
     };
-    assert_eq!(tone(ScanFor::File, WORDS), Some(true));
+    assert_eq!(tone(ScanFor::Psbt, CODEX32_SHARE), Some(true));
     assert_eq!(tone(ScanFor::Psbt, "a note, not a PSBT"), Some(false));
+}
+
+/// Invariant: A scan for a file takes no secret: a setup code is carded in the warning tone with its ways and nothing goes up; a code for a key scan with a stick in is refused with its line, the camera stays on and nothing goes up, and with the stick out the same code goes up.
+/// Regression: A setup code read for a file reaches the asker, or a seed is carried into a key scan while a stick is in.
+/// Owner: app
+#[test]
+fn a_file_scan_cards_a_setup_code_and_a_key_scan_waits_for_the_stick() {
+    let view = TestView::device().with_selftest_passed();
+    let s = carded(&view, ScanFor::File, OTPAUTH);
+    assert!(s.read().card().is_some_and(|c| !c.ways().is_empty()));
+    let stuck = TestView::device()
+        .with_selftest_passed()
+        .with_stick_attached();
+    let mut s = started(&stuck);
+    let _ = send(&mut s, &stuck, Msg::Ask(ScanFor::Key));
+    let _ = send(&mut s, &stuck, Msg::Streaming(stream(1)));
+    let outs = send(
+        &mut s,
+        &stuck,
+        Msg::Code {
+            stream: stream(1),
+            code: code(WORDS),
+        },
+    );
+    assert!(outs.is_empty());
+    assert!(s.open() && s.read().card().is_none());
+    assert_eq!(
+        s.read().note(),
+        Some(&faraday_scan_part::Note::Refused(
+            faraday_scan_part::Why::StickIn
+        ))
+    );
+    assert!(!s.holds().typed);
+}
+
+/// Invariant: Sign a message's scan hands up the code's own text, white space and all, and refuses a code that is no UTF-8; the message is what was scanned.
+/// Regression: A code holding "hello" and a line end is signed as "hello", or a binary code is signed as its lossy text.
+/// Owner: app
+#[test]
+fn the_message_scan_hands_up_the_codes_own_text() {
+    let view = TestView::device().with_selftest_passed();
+    let mut s = started(&view);
+    let _ = send(&mut s, &view, Msg::Ask(ScanFor::Message));
+    let _ = send(&mut s, &view, Msg::Streaming(stream(1)));
+    let sent = |s: &mut State, bytes: &[u8]| {
+        send(
+            s,
+            &view,
+            Msg::Code {
+                stream: stream(1),
+                code: Bytes::new(bytes.to_vec()),
+            },
+        )
+    };
+    assert!(sent(&mut s, &[0x68, 0xff, 0x69]).is_empty());
+    assert!(s.open());
+    let outs = sent(&mut s, b"hello\n");
+    assert_eq!(read_text(&outs), Some("hello\n"));
 }

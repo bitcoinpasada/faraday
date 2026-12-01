@@ -396,18 +396,19 @@ impl State {
                 }
             }
         };
-        self.whole(c, how, named, ext, data)
+        self.whole(c, ask, named, ext, data)
     }
 
     /// The kind of a whole code, a secret first and then what Files files it as.
     fn whole(
         &mut self,
         c: &Compute,
-        how: Secrets,
+        ask: ScanFor,
         named: Option<Text>,
         ext: &'static str,
         data: Zeroizing<Vec<u8>>,
     ) -> Fed {
+        let how = secrets_of(ask);
         if let Some(kind) = secret_of(c, how, &data) {
             if names(how, kind) {
                 return self.refuse(Why::Secret(kind));
@@ -425,7 +426,7 @@ impl State {
         // `scanned_secret`), named as one.
         if named.is_none()
             && filed_as == faraday_kernel::session::FileKind::KeyLine
-            && matches!(how, Secrets::Named | Secrets::Routed)
+            && matches!(ask, ScanFor::File | ScanFor::Address)
         {
             return self.refuse(Why::Secret(Kind::Wif));
         }

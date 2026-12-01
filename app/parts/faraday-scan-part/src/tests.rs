@@ -8,7 +8,7 @@ use faraday_port::bytes::Bytes;
 use faraday_qr::bbqr::{self, Error as Bbqr};
 use faraday_qr::{Refusal, specter};
 
-use crate::{
+use crate::{asked, 
     Around, Fed, Kind, Msg, Note, Pasted, Press, State, VaultWay, Way, Which, Whole, Why,
     secret_kind, update,
 };
@@ -29,6 +29,8 @@ const CODEX32_SECRET: &str = "ms10testsxxxxxxxxxxxxxxxxxxxxxxxxxx4nzvca9cmczlw";
 const CODEX32_SHARE: &str = "ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm";
 /// A published SLIP-39 share (20 words).
 const SLIP39: &str = "shadow pistol academic always adequate wildlife fancy gross oasis cylinder mustang wrist rescue view short owner flip making coding armed";
+/// A hex seed line: 32 bytes written as 64 hex digits.
+const HEX_LINE: &str = "abababababababababababababababababababababababababababababababab";
 const OTPAUTH: &str = "otpauth://totp/Mail:me?secret=JBSWY3DPEHPK3PXP&issuer=Mail";
 
 fn feed(state: &mut State, ask: ScanFor, text: &str) -> Fed {
@@ -505,4 +507,61 @@ fn paste_refuses_a_secret_by_name_and_takes_a_seed_where_one_is_loaded() {
         pasted(&mut s, ScanFor::Address, "a note"),
         Fed::Whole(_)
     ));
+}
+
+/// Invariant: A scan for a file or an address never takes a secret of any kind into its flow: a codex32 string or share, a SLIP-39 share, a setup code, seed words beside a note, a share inside other text and a hex seed line are each refused by name or carded with their ways, and a hex seed line is named a private key.
+/// Regression: A scan for a file or an address hands a share, a setup code or a seed up to the asker as plain text.
+/// Owner: app
+#[test]
+fn a_file_or_address_scan_takes_no_secret_of_any_kind() {
+    let words_beside = format!("# my seed\n{WORDS}");
+    let sig = format!("H{}=", "A".repeat(86));
+    // A signed message (address, signature, message) whose body is a share.
+    let share_inside = format!("bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq\n{sig}\n{CODEX32_SHARE}");
+    for ask in [ScanFor::File, ScanFor::Address] {
+        for text in [
+            CODEX32_SECRET,
+            CODEX32_SHARE,
+            SLIP39,
+            OTPAUTH,
+            words_beside.as_str(),
+            share_inside.as_str(),
+            HEX_LINE,
+        ] {
+            let mut s = State::new();
+            match feed(&mut s, ask, text) {
+                Fed::Refused(_) => {}
+                Fed::Whole(w) => assert!(
+                    !asked(ask, w.kind()),
+                    "{ask:?} would take {:?} of {text:?}",
+                    w.kind()
+                ),
+                Fed::Waiting => panic!("{text:?} waits"),
+            }
+        }
+        let mut s = State::new();
+        assert_eq!(
+            refused(feed(&mut s, ask, HEX_LINE)),
+            Why::Secret(Kind::Wif)
+        );
+    }
+}
+
+/// Invariant: The message scan takes plain text and a signed message and no other kind of code, and a single code that is no UTF-8 is refused as unreadable.
+/// Regression: An address, a PSBT or a descriptor read for Sign a message is handed up as the message, or a binary code is signed as its lossy text.
+/// Owner: app
+#[test]
+fn the_message_scan_takes_plain_text_and_refuses_what_is_not_text() {
+    let mut s = State::new();
+    let address = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq";
+    let w = whole(feed(&mut s, ScanFor::Message, address));
+    assert_eq!(w.kind(), Kind::Address);
+    assert!(!asked(ScanFor::Message, w.kind()));
+    let w = whole(feed(&mut s, ScanFor::Message, "a note to sign"));
+    assert!(asked(ScanFor::Message, w.kind()));
+    assert_eq!(
+        refused(s.feed(test_compute(), ScanFor::Message, &[0x68, 0xff, 0x69])),
+        Why::NotHere(Kind::Unreadable)
+    );
+    assert!(s.scanned_own(b"x") == b"x");
 }
