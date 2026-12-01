@@ -86,9 +86,9 @@ impl CarryValue for Holds {
     /// Line by line, as `main` read its gate: a line that does not read costs only itself and
     /// every other hold is kept, because dropping the entry would release every hold in it.
     fn decode(bytes: &[u8]) -> Option<Holds> {
-        let body = core::str::from_utf8(bytes).ok()?;
+        let body = Text::from_utf8_lossy(bytes);
         let mut holds: Vec<Hold> = Vec::new();
-        for line in body.lines() {
+        for line in body.as_str().lines() {
             if holds.len() >= MAX_HOLDS {
                 break;
             }

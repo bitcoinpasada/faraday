@@ -873,7 +873,7 @@ fn silent_payments_holds_no_secret_in_the_wallets_area() {
     assert!(!state.holds().any());
 }
 
-/// Invariant: A lock carries the backups in progress through the wallets area: after it the one that was shown is shown, the other is beside it, and a carried backup that does not read is named once in a notice the area passes on.
+/// Invariant: A lock carries the backups in progress through the wallets area, and a carried backup that does not read is named once in a notice the area passes on.
 /// Regression: The area throws away what its backup flow's start tells, so a backup dropped at a lock goes unsaid, or it starts the flow without what the last build carried.
 /// Owner: app
 #[test]
@@ -899,4 +899,39 @@ fn a_carried_backup_that_does_not_read_is_named_once_by_the_area() {
     assert_eq!(seen(fx).notes.len(), 1);
     let (_, fx) = Wallets::start(&mut carried, &cx);
     assert!(seen(fx).notes.is_empty());
+}
+
+/// A kept body of a wallet's backup in progress that came from Make a new wallet or Restore with this kind number.
+fn kept_again(code: u8) -> Carried {
+    let body = format!("version\t3\nflow\tw\t0\t0\t0\t\t\t1\nwagain\t0\t{code}\t1\t1\t0\n");
+    Carried::from_carry(
+        faraday_port::storage::Carry {
+            inbox: Vec::new(),
+            outbox: Vec::new(),
+            kept: vec![(
+                Text::of("backup_flow.kept"),
+                faraday_port::bytes::Bytes::new(body.into_bytes()),
+            )],
+        },
+        false,
+    )
+}
+
+/// Invariant: A wallet's backup in progress that Make a new wallet or Restore began comes back after a lock for every kind number Make a new wallet writes, and only for those.
+/// Regression: A kind is added to Make a new wallet and not to the numbers the backup flow reads, so each lock drops the backup of a wallet of that kind and says so.
+/// Owner: app
+#[test]
+fn every_kind_number_make_a_new_wallet_writes_is_read_by_the_backup_flow() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut written: Vec<u8> = faraday_create::NewKind::ALL
+        .iter()
+        .map(|k| k.code())
+        .collect();
+    written.push(faraday_create::OLD_SHARES_CODE);
+    for code in 0..=u8::MAX {
+        let (_, fx) = Wallets::start(&mut kept_again(code), &cx);
+        let read = seen(fx).notes.is_empty();
+        assert_eq!(read, written.contains(&code), "kind number {code}");
+    }
 }

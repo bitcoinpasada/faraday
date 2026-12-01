@@ -4,6 +4,7 @@
 use faraday_app_test::{TestView, seen};
 use faraday_bip::policy::WalletId;
 use faraday_kernel::{AtLock, Carried, StepFlow};
+use faraday_plan::Answers;
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::Carry;
 use faraday_port::storage::StickMake;
@@ -348,6 +349,11 @@ fn wallet_made() -> BackupFlow {
         (t("seed.png"), ReadBack::Seed(t("0a1b2c3d"))),
         (t("codex.png"), ReadBack::Codex32(t("0a1b2c3d"), b'c')),
     ];
+    // Answers that are not the defaults, so a lost line shows.
+    let mut answers = Answers::defaults(&w.shape.shape());
+    answers.omit = 1;
+    answers.split = !answers.split;
+    w.answers = answers.to_text();
     w.again = Some(Again {
         restore: true,
         kind: 9,
@@ -387,6 +393,8 @@ fn a_wallet_backup_made_and_unwritten_is_carried_and_finished_after_the_lock() {
     assert!(w.shape == want.shape);
     assert!(w.pieces && w.readback == want.readback && w.again == want.again);
     assert_eq!(w.answers(), want.answers());
+    assert!(w.answers() != Some(Answers::defaults(&w.shape.shape())));
+    assert_eq!(w.answers, want.answers);
     // Nothing is lost or added by a second lock.
     assert_eq!(text_of(&[&g]), before);
     // The rest is written after the unlock.
@@ -505,6 +513,25 @@ fn a_wallet_flow_is_read_only_with_a_wallet_part_that_reads() {
         assert!(good.contains(from), "{from}");
         assert_eq!(read(&good.replacen(from, to, 1)).1, 1, "{to}");
     }
+    // Answers with every field but not for this shape (a vault row for another count of
+    // seeds) are refused.
+    let mut wide = wallet_made();
+    let part = wide.wallet.as_mut().expect("part");
+    part.shape.seeds.push(SeedKept {
+        name: t("9a8b7c6d"),
+        here: true,
+        passphrase: false,
+        shares: false,
+    });
+    let other = Answers::defaults(&part.shape.shape()).to_text();
+    let other = other.as_str().replace('\n', "|");
+    let line = good
+        .lines()
+        .find(|l| l.starts_with("wans\t"))
+        .expect("the answers line");
+    let misfit = good.replacen(line, &format!("wans\t{other}"), 1);
+    assert_ne!(misfit, good);
+    assert_eq!(read(&misfit).1, 1, "answers for another shape");
     let (flows, _) = read(&good.replace("wagain\t1\t9", "wagain\t1\t10"));
     assert_eq!(flows.len(), 1, "the kind folded into Single key is read");
     assert_eq!(
@@ -542,6 +569,27 @@ fn the_holds_outlive_a_flow_entry_that_does_not_read() {
     StepFlow::carry(&mut f, &mut again);
     let holds: Holds = again.take(HOLDS).expect("carried again");
     assert_eq!(holds.0.len(), 2);
+}
+
+/// Invariant: A hold line that does not read (a byte that is not text, a field short) costs only that hold: every other hold of the entry is kept.
+/// Regression: One bad byte drops the whole holds entry, so every key that waited for its backup is released.
+/// Owner: app
+#[test]
+fn a_hold_line_that_is_not_text_costs_only_itself() {
+    let mut body = b"gpg\taa\tone\t\t\n".to_vec();
+    body.extend_from_slice(b"gpg\tbb\tbad\xff\t\t\n");
+    body.extend_from_slice(b"gpg\tcc\ttwo\t\t\n");
+    let mut carried = Carried::from_carry(
+        Carry {
+            inbox: Vec::new(),
+            outbox: Vec::new(),
+            kept: vec![(t("backup_flow.holds"), Bytes::new(body))],
+        },
+        false,
+    );
+    let holds: Holds = carried.take(HOLDS).expect("the entry reads");
+    let ids: Vec<&str> = holds.0.iter().map(|h| h.id.as_str()).collect();
+    assert!(ids.contains(&"aa") && ids.contains(&"cc"), "{ids:?}");
 }
 
 /// Invariant: A hold a flow that reads is the key of is not carried beside it, and a key whose copies are all written is carried no more.
