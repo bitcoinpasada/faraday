@@ -2,6 +2,7 @@ use faraday_bip::keys::Fingerprint;
 use faraday_kernel::{AtLock, Flow, Public, Waiting};
 use faraday_text::Text;
 
+use crate::set::SetState;
 use crate::target::Target;
 use crate::update::Step;
 use crate::value::{Eye, Typed, Value};
@@ -88,6 +89,18 @@ pub struct Convert {
     /// The session's answer to the aezeed read asked.
     #[lock(session)]
     pub(crate) reading: Waiting,
+    /// The source is the SLIP-39 set the session holds, which is no key: `key` is then none.
+    #[lock(public)]
+    pub(crate) set: Option<SetState>,
+    /// As `owed`, for a SLIP-39 set.
+    #[lock(public)]
+    pub(crate) owed_set: bool,
+    /// The session's answer to the share given.
+    #[lock(session)]
+    pub(crate) sharing: Waiting,
+    /// The draws Rotate has asked again because the set's identifier came up.
+    #[lock(public)]
+    pub(crate) tries: u8,
 }
 
 /// The state of the flow: the kernel's part and the flow's own.
@@ -123,6 +136,10 @@ impl Convert {
             aezeed: false,
             owed: false,
             reading: Waiting::default(),
+            set: None,
+            owed_set: false,
+            sharing: Waiting::default(),
+            tries: 0,
         }
     }
 

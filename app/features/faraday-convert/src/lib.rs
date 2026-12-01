@@ -14,6 +14,7 @@ mod make;
 mod model;
 mod msg;
 mod present;
+mod set;
 mod state;
 mod target;
 #[cfg(test)]
@@ -27,6 +28,7 @@ use faraday_port::values::Anchor;
 pub use faraday_bip::keys::Fingerprint;
 pub use model::Model;
 pub use msg::{Msg, Out, Own, Press};
+pub use set::{SetAct, SetState};
 pub use state::{Convert, Failed, State};
 pub use target::{NotOffered, ROWS, Row, Slip, Target, What};
 pub use update::{Answer, NoAezeed, Refusal, Said, Step};

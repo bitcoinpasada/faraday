@@ -9,8 +9,9 @@ use faraday_organisms::{
 };
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
-use faraday_text::Text;
+use faraday_text::{Text, text};
 
+use crate::set::{self, SetAct};
 use crate::target::{NotOffered, ROWS, Slip, What};
 use crate::value::place_in;
 use crate::{Answer, Convert, NoAezeed, Own, Press, Refusal, Said, Step, Target};
@@ -105,6 +106,24 @@ fn secret_name(s: &'static Strings, t: Target) -> &'static str {
     }
 }
 
+/// A set action's name.
+fn act_name(s: &'static Strings, act: SetAct) -> &'static str {
+    match act {
+        SetAct::Add => s.convert_set_add,
+        SetAct::Replace => s.convert_set_replace,
+        SetAct::Rotate => s.convert_set_rotate,
+    }
+}
+
+/// The line under a set action's name.
+fn act_line(s: &'static Strings, act: SetAct) -> &'static str {
+    match act {
+        SetAct::Add => s.convert_set_add_line,
+        SetAct::Replace => s.convert_set_replace_line,
+        SetAct::Rotate => s.convert_set_rotate_line,
+    }
+}
+
 fn not_offered(s: &'static Strings, n: NotOffered) -> (&'static str, &'static str) {
     match n {
         NotOffered::Slip39Of64 => (s.convert_no_slip39_64, s.convert_no_slip39_64_line),
@@ -143,6 +162,9 @@ impl Worded for Said {
             )),
             // The keys' own words, filled already.
             Said::Aezeed(NoAezeed::Refused(why)) => Line::Filled(Text::of(why.as_str())),
+            Said::Share(why) => {
+                Line::Filled(Text::fill(show.strings().convert_set_not_added, &[why]))
+            }
         }
     }
 }
@@ -276,14 +298,318 @@ impl Convert {
                 tip: None,
             });
         }
-        vec![Block::Choose(ChoiceModel {
+        // The SLIP-39 set the session holds is not a key: its row opens To once an action is offered.
+        let mut blocks = Vec::new();
+        if let Some(f) = self.set.as_ref().and_then(|_| keys.slip39_set_facts()) {
+            rows.push(OptionRow {
+                name: Shown::made(Text::fill(
+                    s.convert_set_summary,
+                    &[&text!("{:04x}", f.identifier)],
+                )),
+                line: Shown::made(Text::fill(
+                    s.convert_set_id_value,
+                    &[
+                        &text!("{:04x}", f.identifier),
+                        &Text::num(u64::from(f.group_threshold)),
+                        &Text::num(u64::from(f.group_count)),
+                    ],
+                )),
+                on: true,
+                press: FlowPress::Forward,
+                tip: None,
+            });
+        }
+        blocks.push(Block::Choose(ChoiceModel {
             rows,
             more: None,
             enabled: !self.draw.live(),
-        })]
+        }));
+        if self.set.is_some() {
+            blocks.extend(self.set_groups(view, s));
+        }
+        blocks
+    }
+
+    /// The groups of the set held, as far as they are typed, and the way to type it again.
+    fn set_groups<'s>(&self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
+        let mut blocks = Vec::new();
+        let Some(f) = view.session.keys().slip39_set_facts() else {
+            return blocks;
+        };
+        for g in &f.groups {
+            let typed = if g.members.is_empty() {
+                Text::of(s.convert_set_none)
+            } else {
+                let mut joined = Text::new();
+                for (at, m) in g.members.iter().enumerate() {
+                    if at > 0 {
+                        joined.push_str(", ");
+                    }
+                    joined.push_str(&Text::num(u64::from(*m) + 1));
+                }
+                joined
+            };
+            let state = if g.quorum {
+                s.convert_set_enough
+            } else {
+                s.convert_set_not_enough
+            };
+            blocks.push(Block::Fact {
+                label: Shown::made(Text::fill(
+                    s.convert_set_group,
+                    &[&Text::num(u64::from(g.index) + 1)],
+                )),
+                value: Shown::made(Text::fill(
+                    s.convert_set_group_value,
+                    &[&Text::num(u64::from(g.threshold)), &typed, &Text::of(state)],
+                )),
+                mono: false,
+            });
+        }
+        blocks.push(Block::Buttons(vec![self.button(
+            view,
+            Shown::plain(s.convert_set_again),
+            Style::Text,
+            Press::SetAgain,
+        )]));
+        blocks
+    }
+
+    /// To for a set held: its three actions, each not offered with what it still needs.
+    fn set_to_card<'s>(&self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
+        let Some(f) = view.session.keys().slip39_set_facts() else {
+            return Vec::new();
+        };
+        let rows = [SetAct::Add, SetAct::Replace, SetAct::Rotate]
+            .into_iter()
+            .map(|act| {
+                let (line, offered) = match set::offered(f, act) {
+                    Ok(()) => (
+                        Shown::plain(act_line(s, act)),
+                        self.offered(view, Press::SetAct(act)),
+                    ),
+                    Err(n) => {
+                        let said = if act == SetAct::Rotate {
+                            s.convert_set_needs_groups
+                        } else {
+                            s.convert_set_needs_shares
+                        };
+                        (
+                            Shown::made(Text::fill(said, &[&Text::num(u64::from(n))])),
+                            Offered::No,
+                        )
+                    }
+                };
+                RowModel {
+                    headline: Shown::plain(act_name(s, act)),
+                    supporting: line,
+                    trailing: None,
+                    offered,
+                    chosen: self.set.as_ref().and_then(|x| x.act) == Some(act),
+                    whole: false,
+                    chevron: false,
+                }
+            })
+            .collect();
+        vec![Block::Rows(rows)]
+    }
+
+    /// Settings for a set's action: the share to make, or what Rotate does with the old set.
+    fn set_settings_card<'s>(
+        &'s self,
+        view: &View<'s>,
+        s: &'static Strings,
+    ) -> Vec<Block<'s, Pressing>> {
+        let mut blocks = Vec::new();
+        let (Some(f), Some(x)) = (view.session.keys().slip39_set_facts(), self.set.as_ref()) else {
+            return blocks;
+        };
+        let mut make = true;
+        if x.act == Some(SetAct::Rotate) {
+            for g in 0..f.group_count {
+                blocks.extend(self.stepper(
+                    view,
+                    Shown::made(Text::fill(
+                        s.convert_set_lost,
+                        &[&Text::num(u64::from(g) + 1)],
+                    )),
+                    usize::from(x.lost.get(usize::from(g)).copied().unwrap_or(0)),
+                    (Press::Lost(g, -1), Press::Lost(g, 1)),
+                    true,
+                ));
+            }
+            let count = faraday_keys::slip39_set::rotate_count(
+                f.group_threshold,
+                &set::rotate_groups(f, &x.lost),
+            );
+            if count.may_be_in_other_hands {
+                blocks.push(Block::Heading(Shown::plain(s.convert_set_other_hands)));
+                make = false;
+            } else {
+                let mut buttons = Vec::new();
+                for g in &f.groups {
+                    for &m in &g.members {
+                        let mut b = self.button(
+                            view,
+                            Shown::made(Text::fill(
+                                s.convert_set_destroyed,
+                                &[
+                                    &Text::num(u64::from(g.index) + 1),
+                                    &Text::num(u64::from(m) + 1),
+                                ],
+                            )),
+                            Style::Tonal,
+                            Press::Destroy(g.index, m),
+                        );
+                        b.chosen = x.destroyed.contains(&(g.index, m));
+                        buttons.push(b);
+                    }
+                }
+                let mut others = self.button(
+                    view,
+                    Shown::plain(s.convert_set_destroyed_others),
+                    Style::Tonal,
+                    Press::DestroyOthers,
+                );
+                others.chosen = x.others;
+                buttons.push(others);
+                blocks.push(Block::Buttons(buttons));
+                if set::all_destroyed(f, x) {
+                    blocks.extend(self.slip_steppers(view, s));
+                    blocks.push(Block::Fact {
+                        label: Shown::plain(s.convert_fresh),
+                        value: Shown::plain(s.convert_fresh_value),
+                        mono: false,
+                    });
+                } else {
+                    make = false;
+                }
+            }
+        } else {
+            if set::quorum_groups(f).len() > 1 {
+                blocks.extend(self.stepper(
+                    view,
+                    Shown::plain(s.convert_set_group_step),
+                    usize::from(x.group) + 1,
+                    (Press::SetGroup(-1), Press::SetGroup(1)),
+                    true,
+                ));
+            }
+            blocks.extend(self.stepper(
+                view,
+                Shown::plain(s.convert_set_member),
+                usize::from(x.member) + 1,
+                (Press::SetMember(-1), Press::SetMember(1)),
+                true,
+            ));
+            if x.act == Some(SetAct::Add) {
+                blocks.push(Block::Heading(Shown::plain(s.convert_set_add_note)));
+            }
+        }
+        if make {
+            blocks.push(Block::Buttons(vec![self.button(
+                view,
+                Shown::plain(s.convert_make),
+                Style::Filled,
+                Press::Make,
+            )]));
+        }
+        blocks
+    }
+
+    /// Result for a share or a set made, or the line that says why not.
+    fn set_value_blocks<'s>(
+        &'s self,
+        view: &View<'s>,
+        s: &'static Strings,
+    ) -> Vec<Block<'s, Pressing>> {
+        let (Some(f), Some(x)) = (view.session.keys().slip39_set_facts(), self.set.as_ref()) else {
+            return Vec::new();
+        };
+        if let Some(line) = &x.refused {
+            return vec![Block::Heading(Shown::made(line.duplicate()))];
+        }
+        let mut blocks = Vec::new();
+        blocks.extend(self.found_line(s));
+        let open = self.shown().is_some();
+        blocks.push(Block::Fact {
+            label: Shown::plain(s.convert_secret_slip39),
+            value: match self.shown() {
+                Some(text) => Shown::secret(text),
+                None => Shown::plain("\u{2022}\u{2022}\u{2022}\u{2022}"),
+            },
+            mono: true,
+        });
+        blocks.push(Block::Buttons(vec![self.button(
+            view,
+            Shown::plain(if open { s.tip_hide } else { s.tip_show }),
+            Style::Tonal,
+            Press::Show,
+        )]));
+        if let Some((at, n)) = self.part_of() {
+            let mut parts = Vec::new();
+            if at > 0 {
+                parts.push(self.button(
+                    view,
+                    Shown::plain(s.convert_previous_share),
+                    Style::Tonal,
+                    Press::Part(-1),
+                ));
+            }
+            if at + 1 < n {
+                parts.push(self.button(
+                    view,
+                    Shown::plain(s.convert_next_share),
+                    Style::Tonal,
+                    Press::Part(1),
+                ));
+            }
+            blocks.push(Block::Buttons(parts));
+        }
+        let fact = |label: &'static str, value: Text| Block::Fact {
+            label: Shown::plain(label),
+            value: Shown::made(value),
+            mono: false,
+        };
+        let standard = match x.act {
+            Some(SetAct::Rotate) => self.slip_standard(s),
+            _ => Text::fill(
+                s.convert_set_share_standard,
+                &[
+                    &Text::num(u64::from(x.group) + 1),
+                    &Text::num(u64::from(x.member) + 1),
+                    &text!("{:04x}", f.identifier),
+                ],
+            ),
+        };
+        blocks.push(fact(s.convert_standard, standard));
+        blocks.push(fact(
+            s.convert_restores_in,
+            Text::of(s.convert_slip39_restores),
+        ));
+        blocks.push(fact(
+            s.convert_passphrase,
+            Text::of(s.convert_set_passphrase),
+        ));
+        if x.act == Some(SetAct::Rotate) {
+            blocks.push(fact(s.convert_set_old, Text::of(s.convert_set_old_value)));
+        }
+        blocks.extend(self.check_blocks(view, s));
+        if self.checkable {
+            blocks.push(Block::Buttons(vec![self.button(
+                view,
+                Shown::plain(s.convert_check),
+                Style::Tonal,
+                Press::Check,
+            )]));
+        }
+        blocks
     }
 
     fn to_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
+        if self.set.is_some() {
+            return self.set_to_card(view, s);
+        }
         let keys = view.session.keys();
         let Some((_, info)) = self.source(keys) else {
             return Vec::new();
@@ -325,6 +651,9 @@ impl Convert {
         view: &View<'s>,
         s: &'static Strings,
     ) -> Vec<Block<'s, Pressing>> {
+        if self.set.is_some() {
+            return self.set_settings_card(view, s);
+        }
         let mut blocks = Vec::new();
         let draws = match self.target {
             Some(Target::SeedXor) => {
@@ -491,6 +820,7 @@ impl Convert {
             Some(crate::Failed::NotGiven) => {
                 blocks.push(Block::Heading(Shown::plain(s.convert_not_given)))
             }
+            None if self.set.is_some() => blocks.extend(self.set_value_blocks(view, s)),
             None => blocks.extend(self.value_blocks(view, s)),
         }
         blocks.push(Block::Buttons(vec![
@@ -664,6 +994,10 @@ impl ShowFlow for Convert {
         let s = show.strings();
         ChoiceLine(match a {
             Answer::Key(fp) => Line::Filled(fp_text(*fp)),
+            Answer::Set(id) => {
+                Line::Filled(Text::fill(s.convert_set_summary, &[&text!("{id:04x}")]))
+            }
+            Answer::Act(act) => Line::Fixed(act_name(s, *act)),
             Answer::Target(t) => {
                 let network = if self.test_net {
                     Network::Testnet

@@ -445,6 +445,9 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         Change::ReadAezeed(read) => crate::aezeed::read(state, id, read, cx),
         Change::StopAezeed(stop) => crate::aezeed::stop(state, id, stop),
         Change::ForgetAezeed(forget) => crate::aezeed::forget(state, id, forget),
+        Change::HoldShare(_) if state.moving() => crate::slip39_set::moving(id),
+        Change::HoldShare(hold) => crate::slip39_set::hold(state, id, hold, cx),
+        Change::ForgetSet(forget) => crate::slip39_set::forget(state, id, forget),
         Change::WithPassphrase(with) => crate::passphrase::start(state, id, with),
         Change::MarkChecked(mark) => {
             if state.wallets.mark_checked(mark.0) {

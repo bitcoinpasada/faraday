@@ -161,6 +161,8 @@ pub struct TestView {
     /// The aezeed words `with_aezeed` has the session hold as Convert's source, read without a
     /// passphrase.
     aezeed: Option<&'static str>,
+    /// The SLIP-39 shares `with_slip39_set` has the session hold as Convert's source.
+    slip39: Vec<&'static str>,
     seeded: bool,
     answers: usize,
     wallets: Vec<TestWallet>,
@@ -269,6 +271,7 @@ impl TestView {
             },
             seeds: Vec::new(),
             aezeed: None,
+            slip39: Vec::new(),
             passphrased: Vec::new(),
             seeded: false,
             answers: 0,
@@ -329,6 +332,16 @@ impl TestView {
         self
     }
 
+    /// These SLIP-39 shares held as Convert's source, as the session owner's holds leave them
+    /// (`Keys::slip39_set_hold`); the view is on the test network, as the published vectors are
+    /// samples. Panics on a share the keys refuse.
+    #[must_use]
+    pub fn with_slip39_set(mut self, shares: &[&'static str]) -> Self {
+        self.slip39 = shares.to_vec();
+        self.rebuild_session();
+        self
+    }
+
     /// The session from what the builders added: the seeds' keys, the held keys, the Outbox
     /// files, whatever the order they were called in.
     #[expect(
@@ -357,6 +370,9 @@ impl TestView {
                 .aezeed_seed_job(&idx, Default::default())
                 .run(test_compute());
             keys.aezeed_hold(read).expect("a test aezeed");
+        }
+        for share in &self.slip39 {
+            keys.slip39_set_hold(share).expect("a test share");
         }
         assert!(
             self.held as usize <= self.seeds.len() + self.passphrased.len(),

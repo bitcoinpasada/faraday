@@ -950,6 +950,28 @@ pub enum AezeedRefusal {
     Refused(Text),
 }
 
+/// Hold one more typed share of a SLIP-39 set as Convert's source: the share as typed (any
+/// case and spacing), moved in. The owner holds it with the shares held before
+/// (`Keys::slip39_set_hold`) and never as a key; the facts of the set held (identifier, groups,
+/// thresholds, the members typed, whether it recovers) are read from the keys' view. A share
+/// refused leaves what was held as it was. An aezeed held as the source is dropped.
+pub struct HoldShare {
+    pub share: SecretText,
+}
+
+/// Drops the SLIP-39 set held as the source.
+pub struct ForgetSet;
+
+/// Why a [`HoldShare`] held nothing.
+pub enum ShareRefusal {
+    /// A moving session takes no share.
+    Moving,
+    /// The refusal, worded as `main` worded it: a stick attached, Practice, a published sample's
+    /// set on Mainnet, a share that does not parse or is of another set, a duplicate member, a
+    /// bad checksum, or the self-test not yet passed.
+    Refused(Text),
+}
+
 pub enum Change {
     AddKey(AddKey),
     AddFound(AddFound),
@@ -993,6 +1015,8 @@ pub enum Change {
     ReadAezeed(ReadAezeed),
     StopAezeed(StopAezeed),
     ForgetAezeed(ForgetAezeed),
+    HoldShare(HoldShare),
+    ForgetSet(ForgetSet),
 }
 
 #[expect(
@@ -1042,6 +1066,8 @@ pub enum Done {
     ReadAezeed(Result<Fingerprint, AezeedRefusal>),
     StopAezeed(()),
     ForgetAezeed(()),
+    HoldShare(Result<(), ShareRefusal>),
+    ForgetSet(()),
 }
 
 change!(Session, AddKey => Result<KeyId, Refusal>, Err(Refusal::NoSuchFile));
@@ -1089,3 +1115,5 @@ change!(Session, Release => (), ());
 change!(Session, ReadAezeed => Result<Fingerprint, AezeedRefusal>, Err(AezeedRefusal::Stopped));
 change!(Session, StopAezeed => (), ());
 change!(Session, ForgetAezeed => (), ());
+change!(Session, HoldShare => Result<(), ShareRefusal>, Err(ShareRefusal::Moving));
+change!(Session, ForgetSet => (), ());
