@@ -5,6 +5,8 @@ use faraday_kernel::{AtLock, Public, WalletId};
 pub enum Menu {
     /// The preview sizes.
     Size,
+    /// The sticks the strip's width left no room for, one row each.
+    Sticks,
     /// Load samples' sheet: the sample wallets and keys to tick, and Load ticked.
     Samples,
 }
@@ -44,6 +46,9 @@ pub struct State {
     /// The preview chosen, in dp; none is the window.
     #[lock(public)]
     preview: Option<(u16, u16)>,
+    /// How far the strip's row is scrolled sideways, dp.
+    #[lock(public)]
+    scroll: u16,
     #[lock(public)]
     wallets: Vec<Row>,
     #[lock(public)]
@@ -59,6 +64,7 @@ impl State {
         State {
             menu: None,
             preview: None,
+            scroll: 0,
             wallets: Vec::new(),
             keys: Vec::new(),
             tally: None,
@@ -75,6 +81,16 @@ impl State {
     #[must_use]
     pub fn preview(&self) -> Option<(u16, u16)> {
         self.preview
+    }
+
+    /// How far the strip's row is scrolled sideways, dp.
+    #[must_use]
+    pub fn scroll(&self) -> u16 {
+        self.scroll
+    }
+
+    pub(crate) fn set_scroll(&mut self, scroll: u16) {
+        self.scroll = scroll;
     }
 
     pub(crate) fn set_menu(&mut self, menu: Option<Menu>) {

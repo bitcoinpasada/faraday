@@ -14,6 +14,7 @@ mod page;
 mod present;
 mod rows;
 mod state;
+mod sticks;
 mod update;
 
 use faraday_kernel::{CarryName, JobKind};

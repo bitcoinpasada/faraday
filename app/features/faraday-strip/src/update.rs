@@ -109,6 +109,10 @@ fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
             state.set_menu(None);
             Effects::none().order(Order::ToggleStick(id))
         }
+        Press::Scroll(to) => {
+            state.set_scroll(to);
+            Effects::none()
+        }
         Press::Tick(pick) => {
             state.tick(pick);
             Effects::none()

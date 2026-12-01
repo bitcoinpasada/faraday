@@ -6,8 +6,9 @@ use faraday_organisms::{
     Shown, Style,
 };
 use faraday_organisms_online::PREVIEW_SIZES;
-use faraday_organisms_online::strip::StripModel;
+use faraday_organisms_online::strip::{Fold, StripModel};
 use faraday_port::Text;
+use faraday_port::storage::StickId;
 use faraday_port::values::Medium;
 use faraday_present::{Present, offer};
 use faraday_samples::SAMPLES;
@@ -17,6 +18,7 @@ use faraday_strings::Strings;
 use crate::labels::{key_kind, key_name, wallet_kind, wallet_name};
 use crate::rows::{on, tickable};
 use crate::state::Row;
+use crate::sticks::pills;
 use crate::{LOAD, Menu, Model, Msg, Pick, Press, Refusal, SAMPLES_SHEET, State, Strip};
 
 /// The medium mid-sentence: "stick".
@@ -82,21 +84,39 @@ fn button<'s>(
     }
 }
 
-/// The strip: the mode's name, the stick pills, Samples where it is on and Size, with the Size
-/// menu's rows while it is open.
+/// The strip: the mode's name, the stick pills (folded into "Sticks · N" where the window is
+/// narrow), Samples where it is on and Size, with the open menu's rows.
 fn bar<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> StripModel<'s, Press> {
     let names = size_names(s);
-    let mut controls = Vec::new();
-    for st in &view.facts.sticks.listed {
-        controls.push(button(
+    let pills = pills(view, s);
+    let sticks: Vec<_> = pills
+        .iter()
+        .map(|p| {
+            button(
+                state,
+                view,
+                Shown::made(p.label.clone()),
+                Style::Tonal,
+                Press::Stick(StickId(p.folder.clone())),
+                p.inserted,
+            )
+        })
+        .collect();
+    let fold = (!pills.is_empty()).then(|| Fold {
+        button: button(
             state,
             view,
-            Shown::made(st.label.clone()),
+            Shown::plain(s.host_sticks_short),
             Style::Tonal,
-            Press::Stick(st.id.clone()),
-            true,
-        ));
-    }
+            Press::Menu(Menu::Sticks),
+            state.menu() == Some(Menu::Sticks),
+        ),
+        labels: (1..=pills.len())
+            .map(|k| Shown::made(Text::fill(s.stick_pill_more, &[&k.to_string()])))
+            .collect(),
+        short: Shown::plain(s.host_sticks_short),
+    });
+    let mut controls = Vec::new();
     if on(view) {
         controls.push(button(
             state,
@@ -117,16 +137,18 @@ fn bar<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> StripModel<'s
         .get(now)
         .copied()
         .unwrap_or(s.settings_preview_this_window);
-    controls.push(button(
-        state,
-        view,
-        Shown::made(Text::fill(s.host_size, &[current])),
-        Style::Tonal,
-        Press::Menu(Menu::Size),
-        state.menu() == Some(Menu::Size),
-    ));
-    let menu = if state.menu() == Some(Menu::Size) {
-        names
+    let size = |label: Shown<'s>| {
+        button(
+            state,
+            view,
+            label,
+            Style::Tonal,
+            Press::Menu(Menu::Size),
+            state.menu() == Some(Menu::Size),
+        )
+    };
+    let menu = match state.menu() {
+        Some(Menu::Size) => names
             .iter()
             .enumerate()
             .map(|(at, name)| {
@@ -143,14 +165,33 @@ fn bar<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> StripModel<'s
                     at == now,
                 )
             })
-            .collect()
-    } else {
-        Vec::new()
+            .collect(),
+        Some(Menu::Sticks) => pills
+            .iter()
+            .map(|p| {
+                button(
+                    state,
+                    view,
+                    Shown::made(p.label.clone()),
+                    Style::Text,
+                    Press::Stick(StickId(p.folder.clone())),
+                    p.inserted,
+                )
+            })
+            .collect(),
+        _ => Vec::new(),
     };
     StripModel {
         head: Shown::plain(if view.mode.practice { s.mode_demo } else { "" }),
+        sticks,
+        fold,
         controls,
+        size: size(Shown::made(Text::fill(s.host_size, &[current]))),
+        size_short: size(Shown::plain(s.host_size_short)),
         menu,
+        menu_at_fold: state.menu() == Some(Menu::Sticks),
+        scroll: state.scroll(),
+        pan: Press::Scroll,
     }
 }
 

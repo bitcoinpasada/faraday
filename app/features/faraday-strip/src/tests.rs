@@ -4,7 +4,10 @@
 use faraday_app_test::{TestView, changed, seen, work};
 use faraday_kernel::shared::AnyChange;
 use faraday_kernel::{Feature, PracticeSamples, route, session};
-use faraday_port::Order;
+use faraday_organisms::Offered;
+use faraday_port::storage::{StickId, StickInfo, StickMake};
+use faraday_port::{Order, Text};
+use faraday_present::Present;
 
 use crate::{LOAD, Menu, Msg, Out, Press, Refusal, State, Strip};
 
@@ -142,4 +145,68 @@ fn load_is_refused_with_a_stick_in_nothing_ticked_or_a_load_running() {
     let busy = practice().with_running(LOAD);
     assert_eq!(refuse(&busy, &state), Some(Refusal::Busy));
     assert!(press(&mut state, &stuck, Press::Load).jobs.is_empty());
+}
+
+fn stick_in(folder: &str) -> StickInfo {
+    StickInfo {
+        id: StickId(Text::of(folder)),
+        label: Text::of(folder),
+        boot: folder == "BOOTSTICK",
+        serial: None,
+        files: Vec::new(),
+        vaults: Vec::new(),
+        make: StickMake::default(),
+    }
+}
+
+/// What each stick pill reads and what pressing it sends, in the strip's order.
+fn pills_of(view: &TestView, state: &State) -> Vec<(String, Offered<Press>)> {
+    view.showing(|v, show| {
+        let model = Strip::present(state, v, show);
+        model
+            .bar
+            .sticks
+            .iter()
+            .map(|b| (b.label.as_str().to_string(), b.offered.clone()))
+            .collect()
+    })
+}
+
+/// Invariant: Every stick folder has a pill, in or out, and pressing one that is out asks the adapter to plug that folder in.
+/// Regression: A folder not plugged in has no pill, so a stick can never be attached from the strip.
+/// Owner: app
+#[test]
+fn a_detached_stick_shows_as_a_pill_and_pressing_it_asks_to_attach() {
+    let state = State::new();
+    let view = practice();
+    let pills = pills_of(&view, &state);
+    let names: Vec<&str> = pills.iter().map(|(l, _)| l.as_str()).collect();
+    assert_eq!(names, ["Boot stick · out", "Stick 2 · out"]);
+    let asked = Press::Stick(StickId(Text::of("STICK-2")));
+    assert!(pills[1].1 == Offered::Yes(asked.clone()));
+    let sent = press(&mut State::new(), &view, asked);
+    assert!(matches!(
+        sent.orders.as_slice(),
+        [Order::ToggleStick(StickId(t))] if t.as_str() == "STICK-2"
+    ));
+    // Sticks that are in read so, and a third folder gets its pill.
+    let held = practice().with_sticks(vec![stick_in("BOOTSTICK"), stick_in("STICK-3")]);
+    let names: Vec<String> = pills_of(&held, &state)
+        .into_iter()
+        .map(|(l, _)| l)
+        .collect();
+    assert_eq!(names, ["Boot stick · in", "Stick 2 · out", "Stick 3 · in"]);
+}
+
+/// Invariant: A press on a scroll arrow moves the row to the offset it carries, and the strip is drawn at that offset.
+/// Regression: The arrows press but the row stays where it was, so a narrow window's later controls cannot be reached.
+/// Owner: app
+#[test]
+fn the_strips_scroll_moves_to_the_offset_pressed() {
+    let view = practice();
+    let mut state = State::new();
+    let _ = press(&mut state, &view, Press::Scroll(120));
+    assert_eq!(state.scroll(), 120);
+    let shown = view.showing(|v, show| Strip::present(&state, v, show).bar.scroll);
+    assert_eq!(shown, 120);
 }

@@ -1,21 +1,112 @@
 //! Faraday Demo's host strip (09 §3.3): the bar along the window's foot with the mode's name,
-//! the stick pills, Samples and Size, and the menu one of them has open above it.
+//! the stick pills, Samples and Size, and the menu one of them has open above it. A narrow window
+//! sheds in the order of [`fit`], and a row still wider than the window scrolls sideways by the
+//! two arrows at its ends.
+
+mod fit;
 
 use faraday_atoms::button::{self, ButtonModel};
-use faraday_atoms::{Pressed, Shown, Ui};
+use faraday_atoms::{Icon, Look, Offered, Pressed, Shown, Style, Ui};
 use faraday_tokens::dims::{BODY_S, BUTTON_H, GAP, GAP_SMALL, PAD};
 use faraday_tokens::palette::Role;
 
-/// What the strip holds: its head, its controls from the left, and the open menu's rows.
+pub use fit::{Fit, Sticks, Widths, fit};
+
+/// The pill the stick pills fold into where the strip is narrow, and what it reads.
+pub struct Fold<'s, A> {
+    /// Its press, its look and whether it is chosen (its menu is open); its label is
+    /// replaced by the one of `labels` or `short`.
+    pub button: ButtonModel<'s, A>,
+    /// "Sticks · N" for N sticks it holds, from 1: `labels[N - 1]`.
+    pub labels: Vec<Shown<'s>>,
+    /// "Sticks", where the strip is narrowest.
+    pub short: Shown<'s>,
+}
+
+/// What the strip holds.
 pub struct StripModel<'s, A> {
     /// The mode's name, at the strip's start; empty for none.
     pub head: Shown<'s>,
-    /// The controls in the order drawn. A control that opens a menu is `chosen` while it is open;
-    /// a stick pill while its stick is in.
+    /// The stick pills in their order, the boot stick first. A pill is `chosen` while its stick
+    /// is in.
+    pub sticks: Vec<ButtonModel<'s, A>>,
+    /// The pill they fold into; none where there is no stick.
+    pub fold: Option<Fold<'s, A>>,
+    /// The controls after the sticks: Samples. A control that opens a menu is `chosen` while it
+    /// is open.
     pub controls: Vec<ButtonModel<'s, A>>,
-    /// The open menu's rows, drawn in a column above the bar at its end; none while no menu is
-    /// open. A row is `chosen` where it is the current choice.
+    /// Size, with the size's name and alone.
+    pub size: ButtonModel<'s, A>,
+    pub size_short: ButtonModel<'s, A>,
+    /// The open menu's rows, drawn in a column above the bar; none while no menu is open. A row
+    /// is `chosen` where it is the current choice.
     pub menu: Vec<ButtonModel<'s, A>>,
+    /// The menu stands over the fold pill rather than at the strip's end.
+    pub menu_at_fold: bool,
+    /// How far the row is scrolled sideways, dp, as last asked for.
+    pub scroll: u16,
+    /// The press that scrolls the row to an offset, dp.
+    pub pan: fn(u16) -> A,
+}
+
+fn look<A>(b: &ButtonModel<'_, A>) -> Look {
+    if b.chosen {
+        Look::Selected
+    } else {
+        Look::from(b.style)
+    }
+}
+
+/// The fold pill as it reads for `rest` sticks, or "Sticks" alone.
+fn folded<'s, A: Pressed>(f: &Fold<'s, A>, rest: usize, short: bool) -> ButtonModel<'s, A> {
+    let label = if short {
+        f.short.clone()
+    } else {
+        f.labels
+            .get(rest.saturating_sub(1))
+            .cloned()
+            .unwrap_or_else(|| f.short.clone())
+    };
+    ButtonModel {
+        label,
+        style: f.button.style,
+        offered: f.button.offered.clone(),
+        chosen: f.button.chosen,
+        icon: None,
+    }
+}
+
+/// What the row holds as drawn at a fit.
+fn pieces<'a, 's, A: Pressed>(
+    m: &'a StripModel<'s, A>,
+    fit: Fit,
+) -> (Vec<ButtonModel<'s, A>>, Vec<&'a ButtonModel<'s, A>>, bool) {
+    let n = m.sticks.len();
+    let mut drawn = Vec::new();
+    let mut at_fold = false;
+    if let Some(f) = &m.fold {
+        match fit.sticks {
+            Sticks::All => {}
+            Sticks::Folded(k) => {
+                drawn.push(folded(f, n.saturating_sub(k), false));
+                at_fold = true;
+            }
+            Sticks::Alone => {
+                drawn.push(folded(f, n, false));
+                at_fold = true;
+            }
+            Sticks::AloneShort => {
+                drawn.push(folded(f, n, true));
+                at_fold = true;
+            }
+        }
+    }
+    let kept = match fit.sticks {
+        Sticks::All => m.sticks.iter().collect(),
+        Sticks::Folded(k) => m.sticks.iter().take(k).collect(),
+        Sticks::Alone | Sticks::AloneShort => Vec::new(),
+    };
+    (drawn, kept, at_fold)
 }
 
 /// Draws the strip along the foot of the frame.
@@ -23,24 +114,124 @@ pub fn draw<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
     let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
     let bar = ui.button_height(BUTTON_H);
     let y = h - bar - GAP_SMALL;
-    let mut x = PAD;
-    if !m.head.as_str().is_empty() {
+    let room = w - 2.0 * PAD;
+    let width = |ui: &Ui<'_, A>, b: &ButtonModel<'_, A>| {
+        ui.button_width(b.label.as_str(), look(b)) + GAP_SMALL
+    };
+    let head_w = if m.head.as_str().is_empty() {
+        0.0
+    } else {
+        ui.measure_as(BODY_S, m.head.as_str()) + GAP
+    };
+    let stick_w: Vec<f32> = m.sticks.iter().map(|b| width(ui, b)).collect();
+    let fold_w = |rest: usize, short: bool| match &m.fold {
+        Some(f) => width(ui, &folded(f, rest, short)),
+        None => 0.0,
+    };
+    let widths = Widths {
+        head: head_w,
+        sticks: &stick_w,
+        fold: &fold_w,
+        fixed: m.controls.iter().map(|b| width(ui, b)).sum(),
+        size: width(ui, &m.size),
+        size_short: width(ui, &m.size_short),
+    };
+    let fit = fit(&widths, room);
+    let content = widths.of(fit);
+    let (fold_pill, kept, at_fold) = pieces(m, fit);
+    // A row wider than the window scrolls between two arrows.
+    let arrow = bar + GAP_SMALL;
+    let scrolls = content > room;
+    let (view_x, view_w) = if scrolls {
+        (PAD + arrow, room - 2.0 * arrow)
+    } else {
+        (PAD, room)
+    };
+    let max = (content - view_w).max(0.0);
+    let offset = f32::from(m.scroll).min(max);
+    let mut x = if scrolls {
+        view_x - offset
+    } else {
+        // The whole row centred.
+        PAD + (room - content) / 2.0
+    };
+    let clip = ui.rect(view_x, y - GAP_SMALL, view_w, bar + 2.0 * GAP_SMALL);
+    let mark = ui.presses_mark();
+    if scrolls {
+        ui.c.push_clip(clip);
+    }
+    if fit.head && head_w > 0.0 {
         ui.showing(&m.head, |ui| {
             let cy = y + (bar - ui.line_as(BODY_S)) / 2.0;
-            x += ui.text_as(x, cy, BODY_S, Role::OnSurfaceVariant, m.head.as_str()) + GAP;
+            ui.text_as(x, cy, BODY_S, Role::OnSurfaceVariant, m.head.as_str());
         });
+        x += head_w;
     }
-    for c in &m.controls {
-        x += ui.showing(&c.label, |ui| button::draw(c, ui, (x, y, None, bar))) + GAP_SMALL;
+    for b in kept {
+        x += ui.showing(&b.label, |ui| button::draw(b, ui, (x, y, None, bar))) + GAP_SMALL;
     }
-    // The menu opens up from the bar, at the strip's end, one row above the next.
+    let mut fold_x = None;
+    for b in &fold_pill {
+        fold_x = Some(x);
+        x += ui.showing(&b.label, |ui| button::draw(b, ui, (x, y, None, bar))) + GAP_SMALL;
+    }
+    for b in &m.controls {
+        x += ui.showing(&b.label, |ui| button::draw(b, ui, (x, y, None, bar))) + GAP_SMALL;
+    }
+    let size = if fit.size_short {
+        &m.size_short
+    } else {
+        &m.size
+    };
+    ui.showing(&size.label, |ui| button::draw(size, ui, (x, y, None, bar)));
+    if scrolls {
+        ui.c.pop_clip();
+        ui.clip_presses_since(mark, clip);
+        let step = (view_w * 0.6).max(1.0);
+        let to = |at: f32| (m.pan)(at.round().clamp(0.0, f32::from(u16::MAX)) as u16);
+        let edge = |icon: Icon, offered: Offered<A>| ButtonModel {
+            label: Shown::plain(""),
+            style: Style::Text,
+            offered,
+            chosen: false,
+            icon: Some(icon),
+        };
+        let back = edge(
+            Icon::ChevronLeft,
+            if offset > 0.0 {
+                Offered::Yes(to((offset - step).max(0.0)))
+            } else {
+                Offered::No
+            },
+        );
+        let forward = edge(
+            Icon::ChevronRight,
+            if offset < max {
+                Offered::Yes(to((offset + step).min(max)))
+            } else {
+                Offered::No
+            },
+        );
+        button::draw(&back, ui, (PAD, y, Some(bar), bar));
+        button::draw(&forward, ui, (w - PAD - bar, y, Some(bar), bar));
+    }
+    // The menu opens up from the bar, at the strip's end or over the fold pill, one row above
+    // the next.
+    let over = fold_x.filter(|_| m.menu_at_fold && at_fold);
     let mut my = y - GAP_SMALL;
     for r in m.menu.iter().rev() {
         my -= bar;
         ui.showing(&r.label, |ui| {
-            let rw = ui.button_icon_width(r.label.as_str(), faraday_atoms::Look::from(r.style));
-            button::draw(r, ui, ((w - rw - PAD).max(PAD), my, None, bar));
+            let rw = ui.button_icon_width(r.label.as_str(), Look::from(r.style));
+            let mx = match over {
+                Some(fx) => fx.clamp(PAD, (w - rw - PAD).max(PAD)),
+                None => (w - rw - PAD).max(PAD),
+            };
+            button::draw(r, ui, (mx, my, None, bar));
         });
         my -= GAP_SMALL;
     }
 }
+
+#[cfg(test)]
+mod tests;

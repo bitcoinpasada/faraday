@@ -39,6 +39,8 @@ pub enum Press {
     Size(Option<(u16, u16)>),
     /// A stick pill: plugs or pulls that folder stick.
     Stick(StickId),
+    /// The strip's row scrolled sideways to this offset, dp.
+    Scroll(u16),
     /// A tick box of the sheet.
     Tick(Pick),
     /// Select all, or Unselect all while any is ticked.
