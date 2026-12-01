@@ -1,4 +1,6 @@
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, View};
+use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, ScanFor, View};
+use faraday_scan_part::{Around, Fed, asked};
+use faraday_text::secret::SecretText;
 
 use crate::{Msg, Out, Scan, State};
 
@@ -16,10 +18,46 @@ impl Feature for Scan {
         (State::new(), Effects::none())
     }
 
-    fn update(_state: &mut State, msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
-            Msg::Ask(_) => Effects::none().out(Out::Camera(true)),
-            Msg::Read(text) => Effects::none().out(Out::Camera(false)).out(Out::Read(text)),
+            Msg::Ask(ask) => {
+                // A new scan starts afresh: the last one's parts, card and stream are gone.
+                state.end();
+                state.ask = Some(ask);
+                Effects::none().out(Out::Camera(true))
+            }
+            Msg::Read(text) => {
+                state.end();
+                Effects::none().out(Out::Camera(false)).out(Out::Read(text))
+            }
+            Msg::Streaming(stream) => {
+                if state.open() {
+                    state.stream = Some(stream);
+                }
+                Effects::none()
+            }
+            Msg::Code { stream, code } => {
+                let Some(ask) = state.ask.filter(|_| state.stream == Some(stream)) else {
+                    return Effects::none();
+                };
+                code_read(state, ask, code, cx)
+            }
+            Msg::Pass {
+                stream,
+                read,
+                whole,
+                module_tenths,
+            } => {
+                if state.open() && state.stream == Some(stream) {
+                    let pass = faraday_scan_part::Msg::Pass {
+                        read,
+                        whole,
+                        module_tenths,
+                    };
+                    let _ = faraday_scan_part::update(&mut state.part, pass, cx);
+                }
+                Effects::none()
+            }
             // The sheet draws no press yet.
             Msg::Press(press) => match press {},
         }
@@ -31,5 +69,36 @@ impl Feature for Scan {
 
     fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
         None
+    }
+}
+
+/// One code of the scan's stream: the part puts it together and says what it is; a whole code
+/// the ask takes goes to the parent as text and the camera goes off, one it does not take is
+/// shown as the read card with the camera off, and a part or a refusal leaves the camera on
+/// with the line the part keeps.
+fn code_read(
+    state: &mut State,
+    ask: ScanFor,
+    code: faraday_port::bytes::Bytes,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    let msg = faraday_scan_part::Msg::Code { code, ask };
+    let _ = faraday_scan_part::update(&mut state.part, msg, cx);
+    match state.part.take_fed() {
+        Some(Fed::Whole(whole)) => {
+            let text = core::str::from_utf8(whole.bytes()).ok().map(SecretText::of);
+            match text {
+                Some(text) if asked(ask, whole.kind()) => {
+                    state.end();
+                    Effects::none().out(Out::Camera(false)).out(Out::Read(text))
+                }
+                _ => {
+                    // The read card stands in place of the picture; the camera goes off.
+                    state.part.show(cx.compute, whole, &Around::none());
+                    Effects::none().out(Out::Camera(false))
+                }
+            }
+        }
+        Some(Fed::Waiting | Fed::Refused(_)) | None => Effects::none(),
     }
 }

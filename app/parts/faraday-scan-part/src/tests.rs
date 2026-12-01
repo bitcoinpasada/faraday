@@ -94,10 +94,7 @@ fn each_secret_a_code_can_be_is_named_by_its_kind() {
         assert_eq!(secret_kind(c, text.as_bytes()), Some(kind), "{text}");
     }
     // A CompactSeedQR is 16 bytes no text kind took.
-    assert_eq!(
-        secret_kind(c, &[0xFA; 16]),
-        Some(Kind::CompactSeedQr)
-    );
+    assert_eq!(secret_kind(c, &[0xFA; 16]), Some(Kind::CompactSeedQr));
     for text in [
         "lunch at noon",
         "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq",
@@ -114,7 +111,16 @@ fn each_secret_a_code_can_be_is_named_by_its_kind() {
 fn send_text_names_what_the_scanner_names() {
     let c = test_compute();
     for text in [
-        WORDS, BAD_WORDS, SEEDQR, XPRV, WIF, NSEC, CODEX32_SECRET, CODEX32_SHARE, SLIP39, OTPAUTH,
+        WORDS,
+        BAD_WORDS,
+        SEEDQR,
+        XPRV,
+        WIF,
+        NSEC,
+        CODEX32_SECRET,
+        CODEX32_SHARE,
+        SLIP39,
+        OTPAUTH,
     ] {
         let kind = secret_kind(c, text.as_bytes()).expect(text);
         assert_eq!(
@@ -130,13 +136,24 @@ fn send_text_names_what_the_scanner_names() {
 /// Owner: app
 #[test]
 fn a_scan_names_a_secret_it_does_not_take_and_takes_the_one_it_was_asked_for() {
-    for ask in [ScanFor::File, ScanFor::Psbt, ScanFor::Wallet, ScanFor::Address] {
+    for ask in [
+        ScanFor::File,
+        ScanFor::Psbt,
+        ScanFor::Wallet,
+        ScanFor::Address,
+    ] {
         let mut s = State::new();
-        assert_eq!(refused(feed(&mut s, ask, WORDS)), Why::Secret(Kind::SeedWords));
+        assert_eq!(
+            refused(feed(&mut s, ask, WORDS)),
+            Why::Secret(Kind::SeedWords)
+        );
         assert_eq!(refused(feed(&mut s, ask, WIF)), Why::Secret(Kind::Wif));
     }
     let mut s = State::new();
-    assert_eq!(whole(feed(&mut s, ScanFor::Key, WORDS)).kind(), Kind::SeedWords);
+    assert_eq!(
+        whole(feed(&mut s, ScanFor::Key, WORDS)).kind(),
+        Kind::SeedWords
+    );
     assert_eq!(whole(feed(&mut s, ScanFor::Key, WIF)).kind(), Kind::Wif);
     // Home's Scan routes a seed, a share and an xprv; a WIF is named and refused.
     for (text, kind) in [
@@ -146,12 +163,21 @@ fn a_scan_names_a_secret_it_does_not_take_and_takes_the_one_it_was_asked_for() {
     ] {
         assert_eq!(whole(feed(&mut s, ScanFor::Any, text)).kind(), kind);
     }
-    assert_eq!(refused(feed(&mut s, ScanFor::Any, WIF)), Why::Secret(Kind::Wif));
+    assert_eq!(
+        refused(feed(&mut s, ScanFor::Any, WIF)),
+        Why::Secret(Kind::Wif)
+    );
     // Sixteen bytes of text that no kind takes are a message, but a key written as text is not.
     let sixteen = "sixteen letters!";
     assert_eq!(sixteen.len(), 16);
-    assert_eq!(whole(feed(&mut s, ScanFor::Message, sixteen)).kind(), Kind::Text);
-    assert_eq!(refused(feed(&mut s, ScanFor::Message, XPRV)), Why::Secret(Kind::Xprv));
+    assert_eq!(
+        whole(feed(&mut s, ScanFor::Message, sixteen)).kind(),
+        Kind::Text
+    );
+    assert_eq!(
+        refused(feed(&mut s, ScanFor::Message, XPRV)),
+        Why::Secret(Kind::Xprv)
+    );
 }
 
 /// Invariant: A whole code that is no secret is named for what Files would file it as: an address, a payment request, a silent payment address, an invoice, a web address, labels, a Faraday file envelope, text.
@@ -165,7 +191,10 @@ fn a_whole_code_is_named_for_what_it_is() {
         kind("bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"),
         Kind::Address
     );
-    assert_eq!(kind("bitcoin:bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"), Kind::PaymentRequest);
+    assert_eq!(
+        kind("bitcoin:bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"),
+        Kind::PaymentRequest
+    );
     assert_eq!(kind("lnbc1pvjluezpp5qqqsyq"), Kind::Invoice);
     assert_eq!(kind("https://example.org/a"), Kind::Web);
     assert_eq!(kind(r#"{"type":"addr","ref":"x"}"#), Kind::Labels);
@@ -187,7 +216,10 @@ fn a_bbqr_transfer_is_put_together_and_refuses_what_does_not_belong() {
     let parts = bbqr_parts(&long, 120);
     assert!(parts.len() >= 3, "{}", parts.len());
     let mut s = State::new();
-    assert!(matches!(feed(&mut s, ScanFor::Text, &parts[0]), Fed::Waiting));
+    assert!(matches!(
+        feed(&mut s, ScanFor::Text, &parts[0]),
+        Fed::Waiting
+    ));
     assert!(s.in_parts());
     assert!(matches!(
         s.note(),
@@ -205,7 +237,10 @@ fn a_bbqr_transfer_is_put_together_and_refuses_what_does_not_belong() {
     for p in &other {
         last = feed(&mut s, ScanFor::Text, p);
     }
-    assert_eq!(whole(last).bytes(), "another text, a different one ".repeat(20).as_bytes());
+    assert_eq!(
+        whole(last).bytes(),
+        "another text, a different one ".repeat(20).as_bytes()
+    );
     // The first transfer, read again from its start, is whole too.
     let mut last = Fed::Waiting;
     for p in &parts {
@@ -219,7 +254,10 @@ fn a_bbqr_transfer_is_put_together_and_refuses_what_does_not_belong() {
         Why::Qr(Refusal::Bbqr(Bbqr::Malformed(_)))
     ));
     let over = format!("B$2U0200{}", "A".repeat(bbqr::MAX_FRAME));
-    assert_eq!(refused(feed(&mut s, ScanFor::Text, &over)), Why::Qr(Refusal::TooLong));
+    assert_eq!(
+        refused(feed(&mut s, ScanFor::Text, &over)),
+        Why::Qr(Refusal::TooLong)
+    );
 }
 
 /// Invariant: Specter's numbered parts are put together in whatever order they come and read as written, and a part of another set is refused.
@@ -245,20 +283,32 @@ fn numbered_parts_are_put_together() {
 fn a_ur_in_parts_is_read_and_a_new_message_replaces_the_old() {
     let message = "ur bytes text carried in parts ".repeat(8);
     let mut one = faraday_codec::ur::Encoder::bytes(message.as_bytes(), 24).expect("encoder");
-    let mut two = faraday_codec::ur::Encoder::bytes(b"another message entirely, in parts too, longer than one", 24)
-        .expect("encoder");
+    let mut two = faraday_codec::ur::Encoder::bytes(
+        b"another message entirely, in parts too, longer than one",
+        24,
+    )
+    .expect("encoder");
     let mut s = State::new();
-    assert!(matches!(feed(&mut s, ScanFor::Text, &one.next_part()), Fed::Waiting));
+    assert!(matches!(
+        feed(&mut s, ScanFor::Text, &one.next_part()),
+        Fed::Waiting
+    ));
     let first = match s.note() {
         Some(Note::Progress(p)) => p.clone(),
         other => panic!("{other:?}"),
     };
     assert_eq!(first.what, Which::Ur);
     // Not a part of a UR: refused, and the first message stays.
-    assert_eq!(refused(feed(&mut s, ScanFor::Text, "ur:bytes/not-a-part")), Why::NotAPart);
+    assert_eq!(
+        refused(feed(&mut s, ScanFor::Text, "ur:bytes/not-a-part")),
+        Why::NotAPart
+    );
     assert!(s.in_parts());
     // A part of another message starts that one.
-    assert!(matches!(feed(&mut s, ScanFor::Text, &two.next_part()), Fed::Waiting));
+    assert!(matches!(
+        feed(&mut s, ScanFor::Text, &two.next_part()),
+        Fed::Waiting
+    ));
     assert_eq!(s.note(), Some(&Note::NewUr));
     let mut last = Fed::Waiting;
     for _ in 0..200 {
@@ -300,8 +350,14 @@ fn the_card_offers_the_ways_that_take_what_was_read() {
     let share = ways(ScanFor::Key, CODEX32_SHARE, &a);
     assert_eq!(share.ways(), &[Way::Share]);
     assert_eq!(share.facts().len(), 1);
-    assert_eq!(ways(ScanFor::Any, OTPAUTH, &a).ways(), &[Way::AddTo(Text::of("Vault"))]);
-    let none = Around { vault: VaultWay::Make, ..around() };
+    assert_eq!(
+        ways(ScanFor::Any, OTPAUTH, &a).ways(),
+        &[Way::AddTo(Text::of("Vault"))]
+    );
+    let none = Around {
+        vault: VaultWay::Make,
+        ..around()
+    };
     let made = ways(ScanFor::Any, OTPAUTH, &none);
     assert_eq!(made.ways(), &[Way::MakeVault]);
     assert!(made.not_kept());
@@ -309,7 +365,10 @@ fn the_card_offers_the_ways_that_take_what_was_read() {
     assert_eq!(text.ways(), &[Way::Keep, Way::Note, Way::SignMessage]);
     assert_eq!(text.masked(), Some(("an ordinary note kept", false)));
     // The seed check never loads a key line.
-    let check = Around { seed_check: true, ..around() };
+    let check = Around {
+        seed_check: true,
+        ..around()
+    };
     assert!(ways(ScanFor::Key, XPRV, &check).ways().is_empty());
     assert_eq!(ways(ScanFor::Key, XPRV, &a).ways(), &[Way::Key]);
 }
@@ -326,7 +385,9 @@ fn a_key_is_not_loaded_nor_the_camera_turned_on_with_a_stick_in() {
     let mut s = State::new();
     let fed = feed(&mut s, ScanFor::Key, WORDS);
     s.show(test_compute(), whole(fed), &around());
-    let stick = TestView::device().with_selftest_passed().with_stick_attached();
+    let stick = TestView::device()
+        .with_selftest_passed()
+        .with_stick_attached();
     let cx = stick.ctx();
     let _ = seen(update(&mut s, Msg::Press(Press::Go(0)), &cx));
     assert!(s.card().is_some());
@@ -354,9 +415,15 @@ fn the_eye_masks_and_scan_again_wipes_the_card() {
     let fed = feed(&mut s, ScanFor::Any, "an ordinary note kept");
     s.show(test_compute(), whole(fed), &around());
     let _ = seen(update(&mut s, Msg::Press(Press::Eye), &cx));
-    assert_eq!(s.card().and_then(|c| c.masked()), Some(("an ordinary note kept", true)));
+    assert_eq!(
+        s.card().and_then(|c| c.masked()),
+        Some(("an ordinary note kept", true))
+    );
     let _ = seen(update(&mut s, Msg::Press(Press::Eye), &cx));
-    assert_eq!(s.card().and_then(|c| c.masked()), Some(("an ordinary note kept", false)));
+    assert_eq!(
+        s.card().and_then(|c| c.masked()),
+        Some(("an ordinary note kept", false))
+    );
     let _ = seen(update(&mut s, Msg::Press(Press::Again), &cx));
     assert!(s.card().is_none());
     assert!(s.take_again());
@@ -375,7 +442,10 @@ fn a_lock_drops_what_the_scan_holds() {
     let parts = bbqr_parts(&"a transfer under way ".repeat(20), 100);
     let _ = seen(update(
         &mut s,
-        Msg::Code { code: code(&parts[0]), ask: ScanFor::Text },
+        Msg::Code {
+            code: code(&parts[0]),
+            ask: ScanFor::Text,
+        },
         &cx,
     ));
     assert!(s.in_parts());
@@ -403,7 +473,15 @@ fn a_new_scan_starts_afresh_and_a_code_too_fine_is_said() {
     let _ = seen(update(&mut s, Msg::Begin, &cx));
     assert!(!s.in_parts());
     let pass = |s: &mut State, whole: bool| {
-        let _ = seen(update(s, Msg::Pass { read: false, whole, module_tenths: 10 }, &cx));
+        let _ = seen(update(
+            s,
+            Msg::Pass {
+                read: false,
+                whole,
+                module_tenths: 10,
+            },
+            &cx,
+        ));
     };
     pass(&mut s, false);
     pass(&mut s, false);
@@ -430,5 +508,8 @@ fn a_file_with_secret_text_beside_it_is_named_not_carded() {
     let mut s = State::new();
     let file = format!("{key}\n{}\n", groups.join("\n"));
     assert_eq!(refused(feed(&mut s, ScanFor::Any, &file)), Why::HoldsSecret);
-    assert_eq!(whole(feed(&mut s, ScanFor::Any, key)).kind(), Kind::AccountKey);
+    assert_eq!(
+        whole(feed(&mut s, ScanFor::Any, key)).kind(),
+        Kind::AccountKey
+    );
 }

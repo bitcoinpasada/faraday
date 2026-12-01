@@ -28,7 +28,10 @@ pub enum Msg {
     /// One code the decoder read, or Paste gave, for a scan asked for `ask`. Withheld: it may be
     /// a seed.
     #[withheld]
-    Code { code: Bytes, ask: ScanFor },
+    Code {
+        code: Bytes,
+        ask: ScanFor,
+    },
     /// What one scan pass saw of a code: it read, it looked at the whole frame, and how fine the
     /// modules were in tenths of a pixel.
     Pass {

@@ -116,10 +116,7 @@ pub(crate) type Kept = faraday_intake::Kept;
 /// What a whole UR message is as a file, or why not: `Ok(None)` is a type the registry does not
 /// read (its name). A message to sign is signed as it is: bytes that are no text are refused by
 /// `text_only`, as a single binary code is.
-pub(crate) fn ur_kept(
-    message: ur::Message,
-    text_only: bool,
-) -> Result<Kept, UrWhy> {
+pub(crate) fn ur_kept(message: ur::Message, text_only: bool) -> Result<Kept, UrWhy> {
     Ok(match message {
         ur::Message::Psbt(p) => (None, "psbt", p),
         ur::Message::Bytes(b) => {
@@ -128,17 +125,15 @@ pub(crate) fn ur_kept(
             }
             faraday_intake::arrival(faraday_qr::classify_text(&Text::from_utf8_lossy(&b)))
         }
-        ur::Message::Other { ur_type, cbor } => {
-            match faraday_qr::registry::read(&ur_type, &cbor) {
-                Ok(Some(faraday_qr::registry::Read::Psbt(p))) => (None, "psbt", Zeroizing::new(p)),
-                Ok(Some(faraday_qr::registry::Read::Keys(t)))
-                | Ok(Some(faraday_qr::registry::Read::Descriptor(t))) => {
-                    (None, "txt", Zeroizing::new(t.into_bytes()))
-                }
-                Ok(None) => return Err(UrWhy::Unknown(ur_type)),
-                Err(why) => return Err(UrWhy::Registry(why)),
+        ur::Message::Other { ur_type, cbor } => match faraday_qr::registry::read(&ur_type, &cbor) {
+            Ok(Some(faraday_qr::registry::Read::Psbt(p))) => (None, "psbt", Zeroizing::new(p)),
+            Ok(Some(faraday_qr::registry::Read::Keys(t)))
+            | Ok(Some(faraday_qr::registry::Read::Descriptor(t))) => {
+                (None, "txt", Zeroizing::new(t.into_bytes()))
             }
-        }
+            Ok(None) => return Err(UrWhy::Unknown(ur_type)),
+            Err(why) => return Err(UrWhy::Registry(why)),
+        },
     })
 }
 

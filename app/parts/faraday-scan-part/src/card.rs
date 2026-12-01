@@ -123,11 +123,7 @@ impl Around {
 pub enum Fact {
     /// "Share C of NAME · 2 needed": which share of which set a share read is, and how many make
     /// the key.
-    Share {
-        index: Text,
-        id: Text,
-        needed: Text,
-    },
+    Share { index: Text, id: Text, needed: Text },
     /// "73c5da0a · m/48h/1h/0h/2h": an account key's master and path.
     Account(Text),
 }

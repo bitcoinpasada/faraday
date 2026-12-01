@@ -12,7 +12,7 @@ use crate::Kind;
 /// Costs a mnemonic's checksum, a codex32 and a SLIP-39 parse, a WIF's checksum and a CRC-24
 /// over a paperkey's lines. The secret kind one code read is, if it is one.
 pub fn secret_kind(c: &Compute, bytes: &[u8]) -> Option<Kind> {
-    if is_paperkey(bytes) {
+    if faraday_keys::gpg::is_paperkey(bytes) {
         return Some(Kind::Paperkey);
     }
     // A CompactSeedQR is 16 or 32 bytes of entropy that no text kind took.
@@ -33,7 +33,7 @@ pub fn is_compact_text(bytes: &[u8]) -> bool {
 /// bytes of text no other kind takes are the message, but a key written as text is still
 /// refused.
 pub fn message_secret_kind(c: &Compute, bytes: &[u8]) -> Option<Kind> {
-    if is_paperkey(bytes) {
+    if faraday_keys::gpg::is_paperkey(bytes) {
         return Some(Kind::Paperkey);
     }
     if is_compact_text(bytes) {
@@ -60,7 +60,7 @@ pub fn secret_text_kind(c: &Compute, text: &str) -> Option<Kind> {
     if matches!(t.len(), 48 | 96) && t.bytes().all(|b| b.is_ascii_digit()) {
         return Some(Kind::SeedQr);
     }
-    if is_wif(t) {
+    if faraday_keys::identity::is_wif(t) {
         return Some(Kind::Wif);
     }
     if t.get(..5).is_some_and(|p| p.eq_ignore_ascii_case("nsec1")) {
@@ -117,36 +117,6 @@ pub fn secret_text_kind(c: &Compute, text: &str) -> Option<Kind> {
     None
 }
 
-/// Costs a base58 checksum. Whether `text` is a WIF private key (`faraday_keys::identity::is_wif`:
-/// at most 64 characters, the decoder is quadratic in the text).
-fn is_wif(text: &str) -> bool {
-    text.len() <= 64 && faraday_bip::bitcoin::PrivateKey::from_wif(text).is_ok()
-}
-
-/// Costs a CRC-24 over each line and over the whole. Whether a code is a paperkey, of any key,
-/// read as **Scan the paperkey** reads one (`faraday_keys::gpg::is_paperkey`): its base16 lines
-/// whole, or a first line numbered 1 that holds its CRC and starts with format 0 and key version
-/// 4, or its raw form whole.
-fn is_paperkey(bytes: &[u8]) -> bool {
-    use faraday_pgp::paperkey;
-    if bytes.starts_with(&[0, 4]) {
-        return paperkey::read_raw(bytes).is_ok_and(|d| paperkey::entries(&d).is_ok());
-    }
-    let Ok(text) = core::str::from_utf8(bytes) else {
-        return false;
-    };
-    if paperkey::read_text(text).is_ok() {
-        return true;
-    }
-    let first = text
-        .split('\n')
-        .map(str::trim_start)
-        .find(|t| !t.is_empty() && !t.starts_with('#'));
-    first.is_some_and(|t| {
-        t.starts_with("1:") && paperkey::line(1, t).is_ok_and(|l| l.bytes.starts_with(&[0, 4]))
-    })
-}
-
 /// A lookup per word and a CRC-32C over 29 bytes. Whether the words are an LND aezeed: 24 words
 /// of the English list, its version byte and its CRC-32C holding.
 fn is_aezeed(words: &[&str]) -> bool {
@@ -194,5 +164,5 @@ fn checksum_holds(lang: Language, words: &[&str]) -> bool {
             None => return false,
         }
     }
-    faraday_bip::bip39::Mnemonic::from_indices(lang, &idx).is_ok()
+    faraday_keys::words::from_indices(lang, &idx).is_ok()
 }

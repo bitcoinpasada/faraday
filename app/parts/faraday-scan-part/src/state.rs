@@ -151,7 +151,8 @@ fn names(how: Secrets, kind: Kind) -> bool {
         Secrets::Named | Secrets::Message => named,
         // Home's Scan routes a seed (Add a key), an xprv, and an aezeed (Lightning).
         Secrets::Routed => {
-            named && !matches!(kind, Kind::SeedQr | Kind::CompactSeedQr | Kind::SeedWords)
+            named
+                && !matches!(kind, Kind::SeedQr | Kind::CompactSeedQr | Kind::SeedWords)
                 && !matches!(kind, Kind::Xprv | Kind::Aezeed)
         }
     }
@@ -382,7 +383,12 @@ impl State {
                 return self.refuse(Why::Secret(kind));
             }
             self.note = None;
-            return Fed::Whole(Whole { kind, named, ext, data });
+            return Fed::Whole(Whole {
+                kind,
+                named,
+                ext,
+                data,
+            });
         }
         let filed_as = faraday_secrets::classify(c, "", &data);
         if named.is_none()
@@ -398,7 +404,12 @@ impl State {
         }
         let kind = public_kind(filed_as, named.is_some(), &data);
         self.note = None;
-        Fed::Whole(Whole { kind, named, ext, data })
+        Fed::Whole(Whole {
+            kind,
+            named,
+            ext,
+            data,
+        })
     }
 
     fn refuse(&mut self, why: Why) -> Fed {

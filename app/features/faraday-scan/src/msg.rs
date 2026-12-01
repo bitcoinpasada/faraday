@@ -1,4 +1,6 @@
 use faraday_kernel::{Message, ScanFor};
+use faraday_port::AskId;
+use faraday_port::bytes::Bytes;
 use faraday_present::Pressed;
 use faraday_text::secret::SecretText;
 
@@ -10,11 +12,30 @@ pub enum Msg {
     /// The text the camera's decoder read: it goes to the parent, and the camera goes off.
     #[withheld]
     Read(SecretText),
+    /// The camera answered the scan's `camera::On`: the stream the scan reads from here on.
+    #[withheld]
+    Streaming(AskId),
+    /// One code the scanner read in a stream, as its bytes. A code of another stream, or one
+    /// that comes when no scan is open, is dropped. Withheld: it may be a seed.
+    #[withheld]
+    Code {
+        stream: AskId,
+        code: Bytes,
+    },
+    /// What one scan pass of a stream saw of a code (`CameraFact::Seen`): it read, it looked at
+    /// the whole frame, and how fine the modules were in tenths of a pixel.
+    #[withheld]
+    Pass {
+        stream: AskId,
+        read: bool,
+        whole: bool,
+        module_tenths: u16,
+    },
 }
 
 impl From<Press> for Msg {
-    fn from(_press: Press) -> Msg {
-        todo!()
+    fn from(press: Press) -> Msg {
+        Msg::Press(press)
     }
 }
 

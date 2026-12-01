@@ -1,7 +1,6 @@
 //! A feature of the app: the scan sheet, its read card and the QR view.
 //! Section 09 §4.4 and §4.6, §4.7: the feature's shape.
 
-#![expect(dead_code, reason = "the fields are read once the bodies are written")]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -12,7 +11,10 @@ mod msg;
 mod page;
 mod present;
 mod state;
+#[cfg(test)]
+mod tests;
 mod update;
+mod words;
 
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
@@ -21,6 +23,7 @@ pub use model::Model;
 pub use msg::{Msg, Out, Press};
 pub use state::State;
 pub use update::Refusal;
+pub use words::{fact, label, note, progress, way, why_text};
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct Scan;

@@ -1836,6 +1836,7 @@ dependencies = [
  "faraday-forms",
  "faraday-intake",
  "faraday-kernel",
+ "faraday-keys",
  "faraday-pgp",
  "faraday-port",
  "faraday-qr",
