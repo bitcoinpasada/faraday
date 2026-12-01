@@ -1,0 +1,299 @@
+//! Check an address's rules: what is searched, what is refused, what a file is read as, how the
+//! look further goes on and what a late answer, a lock and a leave leave behind.
+
+use faraday_app_test::{TestView, changed, seen, test_compute};
+use faraday_bip::keys::Network;
+use faraday_kernel::session::{self, FileKind};
+use faraday_kernel::shared::{Changed, Done};
+use faraday_kernel::{AtLock, Feature, FileId, Job, Notice};
+use faraday_port::bytes::Bytes;
+use faraday_port::event::Key;
+use faraday_testkit::{TestWallet, kits};
+use faraday_text::secret::SecretText;
+use faraday_text_field::Msg as FieldMsg;
+
+use crate::{Addresses, FILE_MAX, LOOK, Msg, Outcome, Press, Secret, State, Why};
+
+const WORDS: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+
+fn spending() -> TestWallet {
+    kits().into_iter().find(|k| k.id == "spending").unwrap()
+}
+
+/// A testnet device holding the Spending wallet, a single native SegWit key.
+fn view() -> TestView {
+    TestView::device_on(Network::Testnet)
+        .with_selftest_passed()
+        .with_loaded_wallet(spending())
+}
+
+fn address(view: &TestView, change: bool, index: u32) -> String {
+    let wallets = view.ctx().view.session.wallets();
+    wallets[0]
+        .policy
+        .address_at(test_compute(), Network::Testnet, change, index)
+        .unwrap()
+        .to_string()
+}
+
+fn pasted(
+    state: &mut State,
+    view: &TestView,
+    text: &str,
+) -> faraday_app_test::Seen<Msg, crate::Out> {
+    seen(Addresses::update(
+        state,
+        Msg::Pasted(SecretText::of(text)),
+        &view.ctx(),
+    ))
+}
+
+fn press(
+    state: &mut State,
+    view: &TestView,
+    p: Press,
+) -> faraday_app_test::Seen<Msg, crate::Out> {
+    seen(Addresses::update(state, p.into(), &view.ctx()))
+}
+
+fn run(job: Job<Msg>) -> Msg {
+    (job.into_parts().run)(test_compute())
+}
+
+fn deliver(
+    state: &mut State,
+    view: &TestView,
+    m: Msg,
+) -> faraday_app_test::Seen<Msg, crate::Out> {
+    seen(Addresses::update(state, m, &view.ctx()))
+}
+
+/// Invariant: An address of a loaded wallet's first hundred receive or change addresses is found, naming the wallet, the chain and the index; one beyond them is a miss that offers the longer looks.
+/// Regression: The first search stopped short of the wallet's change chain or its first hundred indices.
+/// Owner: app
+#[test]
+fn a_wallets_first_hundred_addresses_are_found() {
+    let view = view();
+    let mut state = State::new();
+    for (change, index) in [(false, 3), (true, 5), (false, 100)] {
+        let _ = pasted(&mut state, &view, &address(&view, change, index));
+        let found = state.look().and_then(|l| l.found());
+        assert!(
+            found.is_some_and(|f| f.place == 0 && f.change == change && f.index == index),
+            "{change} {index}"
+        );
+    }
+    let _ = pasted(&mut state, &view, &address(&view, false, 150));
+    let look = state.look().unwrap();
+    assert!(look.found().is_none());
+    assert_eq!(look.offered().map(|(_, d)| d).collect::<Vec<_>>(), [1_000, 10_000]);
+}
+
+/// Invariant: The look further goes on from where the first search ended, a chunk at a time, through the change chain too, and ends on a find.
+/// Regression: The chunks skipped the change chain, or ended without a find that lay past the first hundred.
+/// Owner: app
+#[test]
+fn the_look_further_finds_an_address_past_the_first_hundred() {
+    let view = view();
+    let mut state = State::new();
+    let _ = pasted(&mut state, &view, &address(&view, true, 150));
+    let mut fx = press(&mut state, &view, Press::LookTo(1));
+    let mut chunks = 0;
+    while let Some(job) = fx.jobs.pop() {
+        chunks += 1;
+        assert!(chunks < 20);
+        let m = run(job);
+        fx = deliver(&mut state, &view, m);
+    }
+    let found = state.look().and_then(|l| l.found());
+    assert!(found.is_some_and(|f| f.change && f.index == 150));
+    assert!(!state.look().unwrap().running());
+}
+
+/// Invariant: Stop keeps the indices already looked at, and a chunk answered after a Stop or for an earlier look moves nothing and asks for nothing.
+/// Regression: A chunk that came back after Stop moved the new look on from its own place.
+/// Owner: app
+#[test]
+fn a_late_chunk_is_dropped_and_stop_keeps_what_was_looked() {
+    let view = view();
+    let mut state = State::new();
+    let _ = pasted(&mut state, &view, &address(&view, false, 5_000));
+    let mut fx = press(&mut state, &view, Press::LookTo(1));
+    let first = run(fx.jobs.pop().unwrap());
+    fx = deliver(&mut state, &view, first);
+    let second = run(fx.jobs.pop().unwrap());
+    let stopped = press(&mut state, &view, Press::Stop);
+    assert_eq!(stopped.stops, [LOOK]);
+    assert_eq!(state.look().unwrap().looked(), 164);
+    let again = press(&mut state, &view, Press::LookTo(1));
+    assert_eq!(again.jobs.len(), 1);
+    let late = deliver(&mut state, &view, second);
+    assert!(late.jobs.is_empty());
+    assert_eq!(state.look().unwrap().progress(), Some((164, 1_000)));
+}
+
+/// Invariant: Loading or dropping a wallet ends a look begun in the others, and its answer after that is dropped.
+/// Regression: A look went on in a list of wallets that was no longer the one it began in.
+/// Owner: app
+#[test]
+fn a_wallet_change_ends_the_look() {
+    let view = view();
+    let mut state = State::new();
+    let _ = pasted(&mut state, &view, &address(&view, false, 5_000));
+    let mut fx = press(&mut state, &view, Press::LookTo(1));
+    let job = fx.jobs.pop().unwrap();
+    let none = TestView::device_on(Network::Testnet).with_selftest_passed();
+    let gone = faraday_kernel::WalletId::minted(0);
+    let said = seen(Addresses::notice(
+        &mut state,
+        &Notice::Shared(&Changed::Session(session::Changed::WalletGone(gone))),
+        &none.ctx(),
+    ));
+    assert_eq!(said.stops, [LOOK]);
+    assert!(state.look().unwrap().ended());
+    let late = deliver(&mut state, &none, run(job));
+    assert!(late.jobs.is_empty());
+}
+
+/// Invariant: Leaving the page drops the text, the result and the look, and stops it.
+/// Regression: The look kept running, or its result stayed, after the page was left.
+/// Owner: app
+#[test]
+fn leaving_drops_the_page_and_stops_the_look() {
+    let view = view();
+    let mut state = State::new();
+    let _ = pasted(&mut state, &view, &address(&view, false, 5_000));
+    let mut fx = press(&mut state, &view, Press::LookTo(1));
+    let job = fx.jobs.pop().unwrap();
+    let left = seen(Addresses::notice(&mut state, &Notice::Left, &view.ctx()));
+    assert_eq!(left.stops, [LOOK]);
+    assert!(state.look().is_none() && state.field().is_empty());
+    let late = deliver(&mut state, &view, run(job));
+    assert!(late.jobs.is_empty() && state.look().is_none());
+}
+
+/// Invariant: With no wallet loaded nothing is searched and the page says to load one, rather than saying the address was not found.
+/// Regression: An address checked with no wallet loaded read as a miss.
+/// Owner: app
+#[test]
+fn nothing_is_searched_without_a_wallet() {
+    let bare = TestView::device_on(Network::Testnet).with_selftest_passed();
+    let a = address(&view(), false, 0);
+    let mut state = State::new();
+    let _ = pasted(&mut state, &bare, &a);
+    assert!(state.look().is_none() && state.load_first());
+}
+
+/// Invariant: Text that holds a secret is refused naming it, and the field is emptied so nothing of it stays.
+/// Regression: A pasted seed's words stayed in the field, or were checked as text.
+/// Owner: app
+#[test]
+fn a_secret_is_refused_and_the_field_emptied() {
+    let view = view();
+    let mut state = State::new();
+    let _ = pasted(&mut state, &view, &address(&view, false, 0));
+    assert!(state.holds().typed);
+    let _ = pasted(&mut state, &view, WORDS);
+    assert_eq!(state.refusal(), Some(Why::Secret(Secret::Words)));
+    assert!(state.field().is_empty() && state.look().is_none());
+    assert!(!state.holds().typed);
+}
+
+/// Invariant: After a lock the typed text is gone, whatever page the person was on.
+/// Regression: A lock left an address, or a secret mistyped into the field, in the state.
+/// Owner: app
+#[test]
+fn a_lock_wipes_the_typed_text() {
+    let view = view();
+    let mut state = State::new();
+    let _ = pasted(&mut state, &view, &address(&view, false, 0));
+    assert!(state.holds().typed);
+    state.at_lock();
+    assert!(state.field().is_empty());
+    assert!(!state.holds().typed && !state.holds().session && !state.holds().kept);
+}
+
+/// Invariant: White space is no character of the field, typing forgets the result, and Enter checks the text.
+/// Regression: A space typed into the field was taken, or an edited address kept the old result.
+/// Owner: app
+#[test]
+fn the_field_takes_no_white_space_and_enter_checks() {
+    let view = view();
+    let mut state = State::new();
+    let a = address(&view, false, 2);
+    let key = |state: &mut State, k: Key| {
+        let _ = deliver(state, &view, Msg::Field(FieldMsg::Key(k)));
+    };
+    for c in a.chars() {
+        key(&mut state, Key::Char(c));
+        key(&mut state, Key::Char(' '));
+    }
+    assert_eq!(state.field().secret().as_str(), a);
+    key(&mut state, Key::Enter);
+    assert!(state.look().and_then(|l| l.found()).is_some());
+    key(&mut state, Key::Backspace);
+    assert!(state.look().is_none());
+}
+
+fn with_files(view: TestView) -> (TestView, FileId, FileId) {
+    let view = view
+        .with_inbox_file("a.txt", FileKind::Text)
+        .with_inbox_file("b.txt", FileKind::Text)
+        .with_inbox_file("w.txt", FileKind::Wallet);
+    let ids: Vec<FileId> = view.ctx().view.session.inbox().iter().map(|f| f.id).collect();
+    (view, ids[0], ids[2])
+}
+
+/// Presses a file and answers the one change it makes with `bytes`.
+fn taking(state: &mut State, view: &TestView, id: FileId, bytes: Vec<u8>) {
+    let mut fx = press(state, view, Press::File(id));
+    let (_, reply) = changed(fx.changes.pop().unwrap());
+    let (m, _) = reply(Done::Session(session::Done::TakeFile(Ok(Bytes::new(bytes)))));
+    let _ = deliver(state, view, m);
+}
+
+/// Invariant: A file is read as main read it: empty, over 64 KiB or not UTF-8 is not text, a wallet is refused, one address is checked as typed and several are listed.
+/// Regression: A file over the size limit, or a file of bytes, was read for addresses.
+/// Owner: app
+#[test]
+fn a_file_is_read_for_its_addresses() {
+    let (view, a, w) = with_files(view());
+    let one = address(&view, false, 1);
+    let two = address(&view, true, 2);
+    let mut state = State::new();
+    for bytes in [vec![], vec![b' '; 3], vec![0xff, 0xfe, b'a'], vec![b'a'; FILE_MAX + 1]] {
+        taking(&mut state, &view, a, bytes);
+        assert_eq!(state.refusal(), Some(Why::NotText));
+    }
+    taking(&mut state, &view, a, b"nothing here".to_vec());
+    assert_eq!(state.refusal(), Some(Why::NoneInFile));
+    let _ = press(&mut state, &view, Press::File(w));
+    assert_eq!(state.refusal(), Some(Why::Descriptor));
+    taking(&mut state, &view, a, one.clone().into_bytes());
+    assert!(state.look().and_then(|l| l.found()).is_some_and(|f| f.index == 1));
+    taking(&mut state, &view, a, format!("{one}\n{two}\n").into_bytes());
+    let list = state.list().unwrap();
+    assert_eq!(list.rows.len(), 2);
+    assert!(state.look().is_none() && state.field().is_empty());
+    assert!(list.rows.iter().all(|r| matches!(
+        &r.outcome,
+        Outcome::Checked(l) if l.found().is_some()
+    )));
+}
+
+/// Invariant: A file's answer that belongs to an earlier press is dropped: only the file last asked for is read.
+/// Regression: A slow answer for the first file was read after the person had chosen another.
+/// Owner: app
+#[test]
+fn a_file_answer_of_an_earlier_ask_is_dropped() {
+    let (view, a, _) = with_files(view());
+    let ids: Vec<FileId> = view.ctx().view.session.inbox().iter().map(|f| f.id).collect();
+    let mut state = State::new();
+    let mut first = press(&mut state, &view, Press::File(a));
+    let _ = press(&mut state, &view, Press::File(ids[1]));
+    let (_, reply) = changed(first.changes.pop().unwrap());
+    let text = address(&view, false, 1).into_bytes();
+    let (late, _) = reply(Done::Session(session::Done::TakeFile(Ok(Bytes::new(text)))));
+    let _ = deliver(&mut state, &view, late);
+    assert!(state.look().is_none() && state.refusal().is_none());
+}

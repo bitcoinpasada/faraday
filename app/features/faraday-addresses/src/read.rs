@@ -114,4 +114,17 @@ mod tests {
         );
         assert!(address_read("hello", main).is_none());
     }
+
+    /// Invariant: Text of a seed's words or a private key is named as the secret it is, and an address is none.
+    /// Regression: The secret check answered nothing for a seed's words, so a pasted seed was read as an address.
+    /// Owner: app
+    #[test]
+    fn pasted_secrets_are_named() {
+        let c = faraday_app_test::test_compute();
+        let words = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+        assert_eq!(pasted_secret(c, words), Some(Secret::Words));
+        let wif = "5HueCGU8rMjxEXxiPuD5BDku4MkFqeZyd4dZ1jvhTVqvbTLvyTJ";
+        assert_eq!(pasted_secret(c, wif), Some(Secret::PrivateKey));
+        assert_eq!(pasted_secret(c, ADDR), None);
+    }
 }
