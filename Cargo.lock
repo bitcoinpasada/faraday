@@ -1171,9 +1171,9 @@ dependencies = [
  "faraday-demo-product",
  "faraday-desktop-adapter",
  "faraday-fixture-adapters",
+ "faraday-kernel",
  "faraday-port",
  "faraday-runtime",
- "faraday-storage",
  "faraday-testkit",
  "faraday-window",
 ]
