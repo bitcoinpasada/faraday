@@ -412,6 +412,24 @@ pub struct PutOutbox {
     pub secret: bool,
 }
 
+/// A file put in the Outbox beside one of its name and never over it: the owner picks the first
+/// free name (`name`, `stem-2.ext`, `stem-3.ext`, letters of either case alike) in the same
+/// change that puts the file. The same file already waiting under `name` is left as it is. For
+/// the file's own earlier pass, which should be replaced, `PutOutbox` is the call. `secret` is
+/// as in [`PutOutbox`].
+pub struct PutOutboxBeside {
+    pub name: Text,
+    pub bytes: Bytes,
+    pub secret: bool,
+}
+
+/// Where a put beside placed its file: the handle and the name it has.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Placed {
+    pub file: FileId,
+    pub name: Text,
+}
+
 pub struct TakeFile(pub FileId);
 
 pub struct RemoveFile(pub FileId);
@@ -450,6 +468,7 @@ pub enum Change {
     Seed(Seed),
     AddOwn(AddOwn),
     PutOutbox(PutOutbox),
+    PutOutboxBeside(PutOutboxBeside),
     TakeFile(TakeFile),
     RemoveFile(RemoveFile),
     RenameFile(RenameFile),
@@ -481,6 +500,7 @@ pub enum Done {
     Seed(()),
     AddOwn(()),
     PutOutbox(Result<FileId, Refusal>),
+    PutOutboxBeside(Result<Placed, Refusal>),
     TakeFile(Result<Bytes, Refusal>),
     RemoveFile(Result<(), Refusal>),
     RenameFile(Result<(), Refusal>),
@@ -510,6 +530,7 @@ change!(Session, Draw => Result<Bytes, NoRandomness>, Err(NoRandomness::System))
 change!(Session, Seed => (), ());
 change!(Session, AddOwn => (), ());
 change!(Session, PutOutbox => Result<FileId, Refusal>, Err(Refusal::NoSuchFile));
+change!(Session, PutOutboxBeside => Result<Placed, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, TakeFile => Result<Bytes, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, RemoveFile => Result<(), Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, RenameFile => Result<(), Refusal>, Err(Refusal::NoSuchFile));

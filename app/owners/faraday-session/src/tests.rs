@@ -1282,6 +1282,76 @@ fn the_outbox_keeps_one_file_to_a_name_and_marks_only_what_was_written() {
     assert_eq!(state.outbox().len(), 1);
 }
 
+/// Invariant: A file put beside one of its name never replaces it: each different file keeps its own name (`a.txt`, `a-2.txt`, then `A-3.TXT` for a third put as `A.TXT`: taken in letters of either case, named in the letters asked), the answer says the name it got, and the same file put again is answered with the name it already has and is not listed twice; a replacing put still replaces.
+/// Regression: A part file put beside another of its name over it, or under a name another put took between the read and the put, losing a signed part.
+/// Owner: app
+#[test]
+fn a_file_put_beside_keeps_the_one_waiting_and_says_its_name() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let mut next = 0;
+    let mut beside = |state: &mut State, name: &str, text: &str| {
+        next += 1;
+        let fx = give(
+            state,
+            &cx,
+            next,
+            Change::PutOutboxBeside(session::PutOutboxBeside {
+                name: Text::of(name),
+                bytes: faraday_port::bytes::Bytes::new(text.as_bytes().to_vec()),
+                secret: false,
+            }),
+        );
+        match only_done(fx) {
+            session::Done::PutOutboxBeside(Ok(placed)) => placed,
+            _ => panic!("the file was refused"),
+        }
+    };
+    let one = beside(&mut state, "a.txt", "one");
+    let two = beside(&mut state, "a.txt", "two");
+    let three = beside(&mut state, "A.TXT", "three");
+    assert_eq!(
+        [one.name.as_str(), two.name.as_str(), three.name.as_str()],
+        ["a.txt", "a-2.txt", "A-3.TXT"]
+    );
+    assert_eq!(state.outbox().len(), 3);
+    let again = beside(&mut state, "a.txt", "one");
+    assert_eq!(again, one);
+    assert_eq!(state.outbox().len(), 3);
+
+    // The replacing put is a file's own earlier pass: it still goes over the file of its name.
+    let fx = give(&mut state, &cx, 90, put_change("a.txt", "newer", false));
+    assert!(matches!(only_done(fx), session::Done::PutOutbox(Ok(_))));
+    assert_eq!(state.outbox().len(), 3);
+    assert!(state.outbox().iter().all(|f| f.id != one.file));
+}
+
+/// Invariant: A file put beside is refused when its bytes read as a secret and the person did not hold to save it as it is, as the replacing put refuses it; nothing is listed.
+/// Regression: The beside put taking a seed phrase into the Outbox without the person's hold.
+/// Owner: app
+#[test]
+fn a_secret_put_beside_without_the_hold_is_refused() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let fx = give(
+        &mut state,
+        &cx,
+        1,
+        Change::PutOutboxBeside(session::PutOutboxBeside {
+            name: Text::of("words.txt"),
+            bytes: faraday_port::bytes::Bytes::new(PHRASE.as_bytes().to_vec()),
+            secret: false,
+        }),
+    );
+    assert!(matches!(
+        only_done(fx),
+        session::Done::PutOutboxBeside(Err(Refusal::SecretNotHeld))
+    ));
+    assert!(state.outbox().is_empty());
+}
+
 // ---- the review's fixes ----
 
 fn put_change(name: &str, text: &str, secret: bool) -> Change {

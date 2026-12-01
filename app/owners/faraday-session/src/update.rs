@@ -387,6 +387,28 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 fx
             }
         },
+        Change::PutOutboxBeside(put) => match state.files.put_outbox_beside(
+            cx.compute,
+            &put.name,
+            put.bytes,
+            put.secret,
+        ) {
+            Err(refusal) => answer(id, session::Done::PutOutboxBeside(Err(refusal))),
+            Ok(placed) => {
+                let mut fx = answer(
+                    id,
+                    session::Done::PutOutboxBeside(Ok(session::Placed {
+                        file: placed.file,
+                        name: placed.name,
+                    })),
+                );
+                if placed.changed {
+                    state.changed();
+                    fx = fx.out(said(session::Changed::FileCame(placed.file)));
+                }
+                fx
+            }
+        },
         Change::TakeFile(take) => answer(
             id,
             session::Done::TakeFile(state.files.take(take.0).ok_or(KeyRefusal::NoSuchFile)),
