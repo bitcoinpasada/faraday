@@ -1,7 +1,7 @@
 //! The command line (S6: no event is made here).
 
 use faraday_demo_product::DemoOptions;
-use faraday_kernel::settings::TextSize;
+use faraday_demo_product::TextSize;
 use faraday_port::Text;
 use faraday_window::WindowOptions;
 

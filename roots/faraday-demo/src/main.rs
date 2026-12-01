@@ -3,14 +3,13 @@
 
 mod options;
 
-use std::collections::VecDeque;
 use std::process::ExitCode;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
 use faraday_demo_product::Demo;
 use faraday_desktop_adapter::Desktop;
-use faraday_port::{Adapters, Answer, Ask, Effect, Event, Exit, Failure, Order, Text, Waker};
+use faraday_port::{Adapters, Ask, Effect, Event, Exit, Order, Text, Waker};
 use faraday_runtime::{Phase, Root, Runtime, Workers};
 use faraday_window::{Window, WindowOptions};
 
@@ -88,19 +87,13 @@ fn adapters(
     let window = Window::open(window, Arc::clone(waker))
         .map_err(|failure| format!("the window did not open: {failure:?}"))?;
     let desktop = Desktop::new(Text::of(sticks), downloads.map(Text::of), Arc::clone(waker));
-    Ok(DemoAdapters {
-        window,
-        desktop,
-        ready: VecDeque::new(),
-    })
+    Ok(DemoAdapters { window, desktop })
 }
 
 /// The Demo's adapters behind one value: each effect to the adapter of its family.
 struct DemoAdapters {
     window: Window,
     desktop: Desktop,
-    /// Answers the root itself gives.
-    ready: VecDeque<Event>,
 }
 
 impl Adapters for DemoAdapters {
@@ -114,16 +107,12 @@ impl Adapters for DemoAdapters {
                 Ask::Host(_)
                 | Ask::Print(_)
                 | Ask::System(_)
+                | Ask::Settings(_)
                 | Ask::Storage(_)
                 | Ask::Keep(_)
                 | Ask::Forget
                 | Ask::Memory,
             ) => self.desktop.carry(effect),
-            // The Demo changes no setting of the machine.
-            Effect::Ask(id, Ask::Settings(_)) => {
-                let answer = Answer::Settings(Err(Failure::Unsupported));
-                self.ready.push_back(Event::Answer(id, answer));
-            }
             // A reset reaches both: the window drops its picture, the desktop the asks of the
             // dropped scope and tells the sticks again.
             Effect::Order(Order::Exit(Exit::Reset(generation))) => {
@@ -138,9 +127,6 @@ impl Adapters for DemoAdapters {
     }
 
     fn poll(&mut self) -> Option<Event> {
-        if let Some(event) = self.ready.pop_front() {
-            return Some(event);
-        }
         self.window.poll().or_else(|| self.desktop.poll())
     }
 }
