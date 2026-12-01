@@ -1,1 +1,443 @@
+//! The nonce check's rules, over explicit inputs.
 
+use faraday_kernel::vaults::{History, NonceEntry, Nonces};
+use faraday_psbt::SigKind;
+use faraday_psbt::musig::VerifiedPartial;
+use faraday_psbt::verify::{
+    Determinism, InputSignatures, NonceMode, NonceReuse, SigKey, SignaturePresent, Unchecked, Verdict,
+};
+use faraday_text::Text;
+
+use super::*;
+use crate::check::{NonceCheck, NonceRow, Rest, Unmatched, UsedBefore};
+use crate::make::{Worked, make};
+
+fn row(input: usize, verdict: Verdict) -> NonceRow {
+    NonceRow {
+        input,
+        name: Text::of("abcd"),
+        verdict,
+        preimage: false,
+        recomputed: None,
+        unmatched: None,
+        entry: None,
+    }
+}
+
+fn check() -> NonceCheck {
+    NonceCheck {
+        rows: Vec::new(),
+        reused: Vec::new(),
+        mismatched: Vec::new(),
+        unread: 0,
+        disagree: 0,
+        not_evaluated: Vec::new(),
+        fields_refused: Vec::new(),
+        tx: [0; 32],
+        partials: Vec::new(),
+        used_before: Vec::new(),
+        history: History::Off,
+        history_gen: 0,
+    }
+}
+
+/// The answer before `rest` was one pass.
+fn old(c: &NonceCheck, inputs: &[usize]) -> Rest {
+    let mut out = if c.unread > 0 {
+        Rest::Unknown
+    } else {
+        Rest::Fine
+    };
+    for &i in inputs {
+        let mine = || c.rows.iter().filter(move |r| r.input == i);
+        if c.mismatched.contains(&i)
+            || c.reused.iter().any(|r| r.inputs.contains(&i))
+            || c.used_before.iter().any(|u| u.inputs.contains(&i))
+            || mine().any(|r| r.wrong())
+        {
+            return Rest::Wrong;
+        }
+        if c.not_evaluated.contains(&i) || mine().any(|r| r.unchecked()) {
+            out = Rest::Unknown;
+        }
+    }
+    out
+}
+
+fn reuse(inputs: Vec<usize>) -> NonceReuse {
+    NonceReuse {
+        keys: Vec::new(),
+        unread: Vec::new(),
+        kind: SigKind::Ecdsa,
+        nonce: Text::of("00"),
+        inputs,
+    }
+}
+
+/// Invariant: What the check says of a set of inputs does not depend on their order or repeats, and a finding on an input outside the set changes nothing.
+/// Regression: `rest` was made one pass over the rows and a warning's inputs were once read per input, so an order or a repeat could change the answer (main's `rest_answers_as_before_for_every_kind_of_finding`).
+/// Owner: app
+#[test]
+fn rest_answers_as_before_for_every_kind_of_finding() {
+    let valid = |i| row(i, Verdict::Valid);
+    let mut cases: Vec<(NonceCheck, Rest)> = Vec::new();
+    let mut c = check();
+    c.rows = vec![valid(0), valid(5), valid(6)];
+    cases.push((c, Rest::Fine));
+    let mut c = check();
+    c.rows = vec![valid(5), row(6, Verdict::Invalid)];
+    cases.push((c, Rest::Wrong));
+    let mut c = check();
+    c.mismatched = vec![6];
+    cases.push((c, Rest::Wrong));
+    let mut c = check();
+    c.reused = vec![reuse(vec![1, 6])];
+    cases.push((c, Rest::Wrong));
+    let mut c = check();
+    c.used_before = vec![UsedBefore {
+        key: [1; 32],
+        name: Text::of("k"),
+        inputs: vec![5],
+    }];
+    cases.push((c, Rest::Wrong));
+    let mut c = check();
+    c.not_evaluated = vec![5];
+    cases.push((c, Rest::Unknown));
+    let mut c = check();
+    c.rows = vec![row(6, Verdict::Unchecked(Unchecked::NoPrevout))];
+    cases.push((c, Rest::Unknown));
+    let mut c = check();
+    c.unread = 1;
+    cases.push((c, Rest::Unknown));
+    let mut c = check();
+    c.unread = 1;
+    c.mismatched = vec![5];
+    cases.push((c, Rest::Wrong));
+    let mut c = check();
+    c.not_evaluated = vec![5];
+    c.rows = vec![row(6, Verdict::Invalid)];
+    cases.push((c, Rest::Wrong));
+    // Findings on inputs outside the set change nothing.
+    let mut c = check();
+    c.mismatched = vec![1];
+    c.reused = vec![reuse(vec![2])];
+    c.not_evaluated = vec![3];
+    c.rows = vec![
+        row(0, Verdict::Invalid),
+        row(4, Verdict::Unchecked(Unchecked::NoPrevout)),
+    ];
+    cases.push((c, Rest::Fine));
+    for (n, (c, want)) in cases.iter().enumerate() {
+        for set in [vec![5, 6, 7], vec![7, 6, 5], vec![5, 5], vec![]] {
+            assert_eq!(
+                c.rest(set.iter().copied()),
+                old(c, &set),
+                "case {n} {set:?}"
+            );
+        }
+        assert_eq!(c.rest([5, 6, 7]), *want, "case {n}");
+    }
+}
+
+fn hex32(s: &str) -> [u8; 32] {
+    let v = faraday_crypto::hex::decode_vec(s).unwrap();
+    v.try_into().unwrap()
+}
+
+/// BIP-340's test vector 0 (the key, the message of zeros and the signature), as a signature
+/// row that verified.
+fn bip340_vector_0() -> SignaturePresent {
+    let key = faraday_psbt::bitcoin::secp256k1::XOnlyPublicKey::from_slice(&hex32(
+        "F9308A019258C31049344F85F89D5229B531C845836F99B08601F113BCE036F9",
+    ))
+    .unwrap();
+    SignaturePresent {
+        input: 0,
+        key: SigKey::Schnorr(key),
+        fingerprint: None,
+        ours: false,
+        kind: SigKind::Schnorr,
+        sighash: faraday_psbt::SighashKind::NonStandard(0),
+        bytes: faraday_crypto::hex::decode_vec(concat!(
+            "E907831F80848D1069A5371B402410364BDF1C5F8307B0084C55F1CE2DCA8215",
+            "25F66A4A85EA8B71E482A74F382D2CE5EBEEE8FDB2172F477DF4900D310536C0"
+        ))
+        .unwrap(),
+        leaf: None,
+        finalized: false,
+        verdict: Verdict::Valid,
+        message: Some([0; 32]),
+        preimage: false,
+        origin_left_out: false,
+    }
+}
+
+/// Invariant: A signature that verified is kept under its key's x, its nonce's x (the first half of a Schnorr signature) and the message it verified over, and no other row is kept.
+/// Regression: An entry made from the wrong half of a signature, or from a row that did not verify, would match another transaction's nonce or accuse an honest one.
+/// Owner: app
+#[test]
+fn a_verified_signature_is_kept_by_key_nonce_and_message() {
+    let sig = bip340_vector_0();
+    let e = entry_of_signature(&sig).unwrap();
+    assert_eq!(
+        e.key,
+        hex32("F9308A019258C31049344F85F89D5229B531C845836F99B08601F113BCE036F9")
+    );
+    assert_eq!(
+        e.r,
+        hex32("E907831F80848D1069A5371B402410364BDF1C5F8307B0084C55F1CE2DCA8215")
+    );
+    assert_eq!(e.msg, [0; 32]);
+    let mut invalid = sig.clone();
+    invalid.verdict = Verdict::Invalid;
+    assert_eq!(entry_of_signature(&invalid), None);
+    let mut unchecked = sig.clone();
+    unchecked.verdict = Verdict::Unchecked(Unchecked::NoPrevout);
+    unchecked.message = None;
+    assert_eq!(entry_of_signature(&unchecked), None);
+    let mut unread = sig;
+    unread.key = SigKey::Unknown;
+    assert_eq!(entry_of_signature(&unread), None);
+}
+
+/// Invariant: A MuSig2 partial signature is kept under its participant's x, the x of its first public nonce point and its round, and is named by the first eight hex characters of the participant.
+/// Regression: A partial kept under the aggregate key or the second nonce point would never meet the same participant's nonce reused in another round.
+/// Owner: app
+#[test]
+fn a_verified_partial_is_kept_by_participant_nonce_and_round() {
+    // BIP-327's first public key (the key of BIP-340's vector 0, even y).
+    let participant = faraday_psbt::bitcoin::secp256k1::PublicKey::from_slice(
+        &faraday_crypto::hex::decode_vec(
+            "02F9308A019258C31049344F85F89D5229B531C845836F99B08601F113BCE036F9",
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let p = VerifiedPartial {
+        participant,
+        nonce_x: [7; 32],
+        round: [9; 32],
+    };
+    let e = entry_of_partial(&p);
+    assert_eq!(
+        e.key,
+        hex32("F9308A019258C31049344F85F89D5229B531C845836F99B08601F113BCE036F9")
+    );
+    assert_eq!((e.r, e.msg), ([7; 32], [9; 32]));
+    assert_eq!(partial_name(&p).as_str(), "f9308a01");
+}
+
+fn entry(key: u8, r: u8, msg: u8) -> NonceEntry {
+    NonceEntry {
+        key: [key; 32],
+        r: [r; 32],
+        msg: [msg; 32],
+    }
+}
+
+fn with_row(e: NonceEntry, input: usize) -> NonceRow {
+    NonceRow {
+        entry: Some(e),
+        ..row(input, Verdict::Valid)
+    }
+}
+
+/// Invariant: A key whose nonce an open vault holds over another message is named with the inputs that carry it, and held back; the same message again, or a nonce of this file's own, is not.
+/// Regression: Comparing a file with the history it was itself noted into would refuse every transaction signed a second time (main's `NonceCheck::against`, F227).
+/// Owner: app
+#[test]
+fn a_nonce_used_before_over_another_message_is_named_and_the_same_message_is_not() {
+    let history = Nonces::of_entries(&[entry(1, 2, 3)]);
+
+    let mut again = check();
+    again.rows = vec![with_row(entry(1, 2, 3), 0)];
+    again.against(&history);
+    assert!(again.used_before.is_empty() && !again.held_back());
+    assert!(matches!(history.history(), History::Clean { vaults: 1 }));
+    assert_eq!(again.history, history.history());
+
+    let mut other = check();
+    other.rows = vec![with_row(entry(1, 2, 4), 5), with_row(entry(1, 2, 4), 2)];
+    other.against(&history);
+    assert_eq!(other.used_before.len(), 1);
+    assert_eq!(other.used_before[0].key, [1; 32]);
+    assert_eq!(other.used_before[0].inputs, vec![2, 5]);
+    assert!(other.held_back() && other.wrong() && !other.sound());
+    assert_eq!(other.rest([2]), Rest::Wrong);
+    assert_eq!(other.rest([3]), Rest::Fine);
+
+    // The file's own entry for the other message is its own reuse rule's, not the history's.
+    let mut own = check();
+    own.rows = vec![with_row(entry(1, 2, 3), 0), with_row(entry(1, 2, 4), 1)];
+    own.against(&history);
+    assert_eq!(own.used_before.len(), 0);
+}
+
+/// Invariant: A key found stays named by a check whatever the history says later, and a history that is off changes nothing.
+/// Regression: A check compared again after its vault closed lost the warning and offered the transaction (F227).
+/// Owner: app
+#[test]
+fn a_key_found_stays_named_when_the_history_goes_off() {
+    let history = Nonces::of_entries(&[entry(1, 2, 3)]);
+    let mut c = check();
+    c.rows = vec![with_row(entry(1, 2, 4), 0)];
+    c.against(&history);
+    assert!(c.held_back());
+    c.against(&Nonces::default());
+    assert_eq!(c.history, History::Off);
+    assert!(c.held_back());
+    assert_eq!(c.used_before[0].inputs, vec![0]);
+}
+
+/// Invariant: A nonce used twice in one transaction or before holds the check back, and a fresh transaction with every signature valid does not.
+/// Regression: A check with a reused nonce was offered as sound (a reused nonce gives the key away).
+/// Owner: app
+#[test]
+fn a_reused_nonce_holds_the_check_back() {
+    let mut c = check();
+    c.rows = vec![with_row(entry(1, 2, 3), 0)];
+    assert!(c.sound() && !c.held_back() && !c.refused(true));
+    assert_eq!(c.headline(), Headline::Valid { total: 1, here: 0 });
+    c.reused = vec![reuse(vec![0])];
+    assert!(c.held_back() && !c.sound() && c.refused(true));
+    assert_eq!(c.headline(), Headline::Wrong);
+}
+
+/// A PSBT of one input whose taproot key path states the key of `bip340_vector_0` and its place.
+fn one_input_psbt(states_place: bool) -> faraday_psbt::Psbt {
+    use faraday_psbt::bitcoin::{
+        Amount, OutPoint, ScriptBuf, Sequence, Transaction, TxIn, TxOut, Witness, absolute,
+        bip32, transaction,
+    };
+    let tx = Transaction {
+        version: transaction::Version::TWO,
+        lock_time: absolute::LockTime::ZERO,
+        input: vec![TxIn {
+            previous_output: OutPoint::null(),
+            script_sig: ScriptBuf::new(),
+            sequence: Sequence::MAX,
+            witness: Witness::new(),
+        }],
+        output: vec![TxOut {
+            value: Amount::from_sat(1000),
+            script_pubkey: ScriptBuf::new(),
+        }],
+    };
+    let mut inner = faraday_psbt::bitcoin::Psbt::from_unsigned_tx(tx).unwrap();
+    if states_place {
+        let SigKey::Schnorr(x) = bip340_vector_0().key else {
+            unreachable!()
+        };
+        inner.inputs[0].tap_internal_key = Some(x);
+        inner.inputs[0].tap_key_origins.insert(
+            x,
+            (
+                Vec::new(),
+                (bip32::Fingerprint::from([1, 2, 3, 4]), bip32::DerivationPath::master()),
+            ),
+        );
+    }
+    faraday_psbt::Psbt::parse_bytes(&faraday_crypto::work::Compute::unchecked(), &inner.serialize())
+        .unwrap()
+}
+
+/// Invariant: A signature enters the nonce history only where its key is proved here at the place the input states: a file's own key with a fingerprint it states is never kept on its word.
+/// Regression: A file could fill the history with keys of its own, or cost a derivation with a signature that is false (main's `Session::nonce_check`, the filter on `of_signature`).
+/// Owner: app
+#[test]
+fn a_signature_is_kept_only_where_its_key_is_proved_here() {
+    let mut sig = bip340_vector_0();
+    sig.fingerprint = Some(faraday_bip::keys::Fingerprint([1, 2, 3, 4]));
+    fn work<'a>(psbt: &'a faraday_psbt::Psbt, sig: &SignaturePresent) -> Worked<'a> {
+        Worked {
+            psbt,
+            signatures: vec![InputSignatures {
+                index: 0,
+                signatures: vec![sig.clone()],
+            }],
+            made: &[],
+            tx: [5; 32],
+        }
+    }
+
+    let psbt = one_input_psbt(true);
+    let mut asked = 0;
+    let proved = make(work(&psbt, &sig), |fp, _, _| {
+        asked += 1;
+        assert_eq!(fp, faraday_bip::keys::Fingerprint([1, 2, 3, 4]));
+        true
+    });
+    assert_eq!((asked, proved.rows.len()), (1, 1));
+    assert!(proved.rows[0].entry.is_some());
+    assert_eq!(proved.tx, [5; 32]);
+
+    let refused = make(work(&psbt, &sig), |_, _, _| false);
+    assert!(refused.rows[0].entry.is_none());
+
+    // An input that states no place is never asked, and its signature is not kept.
+    let unplaced = one_input_psbt(false);
+    let none = make(work(&unplaced, &sig), |_, _, _| panic!("asked"));
+    assert!(none.rows[0].entry.is_none());
+}
+
+/// Invariant: A signature a key held here recomputed is read as made by that nonce rule, one no rule reproduces is wrong, and one nobody could match says why (no origin, finalized, not run).
+/// Regression: A signature matched to a recompute of another input, key or signature would be passed as made here (main's `Session::nonce_check`).
+/// Owner: app
+#[test]
+fn a_recomputed_signature_is_matched_by_input_key_leaf_and_bytes() {
+    let psbt = one_input_psbt(false);
+    let sig = bip340_vector_0();
+    let determinism = |input: usize, signature: Vec<u8>, mode| Determinism {
+        input,
+        key: sig.key.clone(),
+        leaf: None,
+        fingerprint: faraday_bip::keys::Fingerprint([1, 2, 3, 4]),
+        signature,
+        hashed: true,
+        mode,
+    };
+    let rows_of = |made: &[Determinism], sig: &SignaturePresent| {
+        make(
+            Worked {
+                psbt: &psbt,
+                signatures: vec![InputSignatures {
+                    index: 0,
+                    signatures: vec![sig.clone()],
+                }],
+                made,
+                tx: [0; 32],
+            },
+            |_, _, _| false,
+        )
+        .rows
+        .remove(0)
+    };
+
+    let made = [determinism(0, sig.bytes.clone(), Some(NonceMode::Bip340))];
+    let row = rows_of(&made, &sig);
+    assert_eq!(row.recomputed, Some(Some(NonceMode::Bip340)));
+    assert_eq!(row.unmatched, None);
+    assert!(!row.wrong());
+
+    let made = [determinism(0, sig.bytes.clone(), None)];
+    assert!(rows_of(&made, &sig).wrong());
+
+    // Another input's, or another signature's, recompute does not match.
+    let made = [
+        determinism(1, sig.bytes.clone(), Some(NonceMode::Bip340)),
+        determinism(0, vec![0; 64], Some(NonceMode::Bip340)),
+    ];
+    let row = rows_of(&made, &sig);
+    assert_eq!(row.recomputed, None);
+    assert_eq!(row.unmatched, Some(Unmatched::NoOrigin));
+
+    let mut left_out = sig.clone();
+    left_out.origin_left_out = true;
+    assert_eq!(rows_of(&[], &left_out).unmatched, Some(Unmatched::NotRun));
+
+    let mut finalized = sig;
+    finalized.fingerprint = Some(faraday_bip::keys::Fingerprint([1, 2, 3, 4]));
+    finalized.ours = true;
+    finalized.finalized = true;
+    assert_eq!(rows_of(&[], &finalized).unmatched, Some(Unmatched::Finalized));
+}
