@@ -75,7 +75,9 @@ impl AtLock for Rename {
 }
 
 /// The chart's open field, and the passphrase typed into it: the one secret of the feature.
-struct Open(Option<Chart>);
+/// and the count of the checks begun, so an answer of an earlier chart's check is never taken for
+/// the open one's.
+struct Open(Option<Chart>, u32);
 
 impl AtLock for Open {
     fn holds(&self) -> Holds {
@@ -118,7 +120,7 @@ impl State {
                 shown: None,
             },
             rename: Rename(None),
-            chart: Open(None),
+            chart: Open(None, 0),
         }
     }
 
@@ -255,6 +257,42 @@ impl State {
     pub(crate) fn chart_close(&mut self) {
         // The field wipes on drop.
         self.chart.0 = None;
+    }
+
+    /// The check of the typed passphrase begins: the passphrase leaves the field and the field waits
+    /// for the answer. The ticket of the check; `None` with no passphrase field open or one
+    /// already checking.
+    pub(crate) fn chart_check_begin(&mut self) -> Option<(u32, faraday_text::secret::SecretText)> {
+        let ticket = self.chart.1.wrapping_add(1);
+        let open = self.chart.0.as_mut()?;
+        if open.checking.is_some() {
+            return None;
+        }
+        self.chart.1 = ticket;
+        open.checking = Some(ticket);
+        Some((ticket, open.pass.take()))
+    }
+
+    /// Whether the chart's passphrase is being checked: its field shows that and takes no key.
+    pub(crate) fn chart_checking(&self) -> bool {
+        self.chart.0.as_ref().is_some_and(|c| c.checking.is_some())
+    }
+
+    /// The check of ticket `ticket` ended: the open chart's wallet and passphrase line, if the
+    /// answer is for it. Another ticket or no chart open is `None`.
+    pub(crate) fn chart_check_end(
+        &mut self,
+        ticket: u32,
+    ) -> Option<(WalletId, [u8; 4], Vec<crate::chart::Thing>)> {
+        let open = self.chart.0.as_mut()?;
+        if open.checking != Some(ticket) {
+            return None;
+        }
+        open.checking = None;
+        match &open.field {
+            Field::Passphrase { key, things } => Some((open.wallet, *key, things.clone())),
+            Field::Holder(_) | Field::VaultName(_) => None,
+        }
     }
 
     /// The chart's open field and its wallet.

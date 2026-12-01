@@ -1,7 +1,7 @@
 //! The Wallets feature's rules: what vouches for each key of a wallet of several keys, the
 //! person's ticks, a name typed, the chart's passphrase, and what a lock leaves.
 
-use faraday_app_test::{TestView, seen, test_compute};
+use faraday_app_test::{TestView, seen, test_compute, work};
 use faraday_bip::bitcoin::bip32::DerivationPath;
 use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
@@ -545,11 +545,29 @@ fn keys(held: &Held, state: &mut State, typed: &str) -> Vec<Out> {
     outs
 }
 
-fn key(held: &Held, state: &mut State, key: Key) -> Vec<Out> {
+fn key_seen(held: &Held, state: &mut State, key: Key) -> faraday_app_test::Seen<Msg, Out> {
     let view = TestView::demo();
     let mut cx = view.ctx();
     cx.view.session = held;
-    seen(Wallets::update(state, Msg::Key(key), &cx)).outs
+    seen(Wallets::update(state, Msg::Key(key), &cx))
+}
+
+/// A key, with the job it starts run to its end and its answer given back: what the person sees.
+fn key(held: &Held, state: &mut State, key: Key) -> Vec<Out> {
+    let mut fx = key_seen(held, state, key);
+    let mut outs = std::mem::take(&mut fx.outs);
+    for job in fx.jobs {
+        let (_, answer) = work(job);
+        outs.extend(answered(held, state, answer).outs);
+    }
+    outs
+}
+
+fn answered(held: &Held, state: &mut State, answer: Msg) -> faraday_app_test::Seen<Msg, Out> {
+    let view = TestView::demo();
+    let mut cx = view.ctx();
+    cx.view.session = held;
+    seen(Wallets::update(state, answer, &cx))
 }
 
 fn enter(held: &Held, state: &mut State) -> Vec<Out> {
@@ -1106,4 +1124,87 @@ fn a_typed_key_is_never_public() {
     use faraday_kernel::Message;
     assert!(Msg::Key(Key::Char('x')).public().is_none());
     assert!(Msg::Press(Press::Make).public().is_some());
+}
+
+/// Invariant: The chart's passphrase is checked in a job: Enter starts one and the field takes no key and no second Enter while it runs; the answer marks the line Checked, and nothing holds the passphrase once the answer is in.
+/// Regression: The check ran inside update, stalling the screen for the key stretch, or a second Enter started a second check.
+/// Owner: app
+#[test]
+fn the_passphrase_check_is_a_job_and_the_field_waits_for_it() {
+    let (held, mut state, id, fp) = pass_check();
+    open_pass(&held, &mut state, id, fp);
+    keys(&held, &mut state, "faraday");
+    let mut fx = key_seen(&held, &mut state, Key::Enter);
+    assert!(fx.outs.is_empty(), "nothing is marked before the answer");
+    assert_eq!(fx.jobs.len(), 1);
+    assert!(state.chart_checking());
+    assert!(
+        !state.holds().typed,
+        "the passphrase has left the field for the job"
+    );
+    // No second press while it runs.
+    assert!(key_seen(&held, &mut state, Key::Char('x')).jobs.is_empty());
+    assert!(key_seen(&held, &mut state, Key::Enter).jobs.is_empty());
+    let (_, answer) = work(fx.jobs.remove(0));
+    let outs = answered(&held, &mut state, answer).outs;
+    assert!(matches!(
+        outs.as_slice(),
+        [Out::Notes(w, NoteChange::Check { .. })] if *w == id
+    ));
+    assert!(!state.chart_checking());
+    assert!(!state.holds().typed);
+}
+
+/// Invariant: An answer of the passphrase check that arrives after the person left the page, pressed elsewhere or the device locked is dropped: nothing is marked, and nothing holds the passphrase.
+/// Regression: A late answer marked a line Checked for a chart the person had closed, or for a later chart's check.
+/// Owner: app
+#[test]
+fn a_late_passphrase_answer_is_dropped() {
+    use faraday_kernel::Notice;
+    let ends: [fn(&Held, &mut State); 3] = [
+        |held, state| {
+            let view = TestView::demo();
+            let mut cx = view.ctx();
+            cx.view.session = held;
+            let fx = seen(Wallets::notice(state, &Notice::Left, &cx));
+            assert_eq!(fx.stops.len(), 1, "the job is asked to stop");
+        },
+        |_, state| state.at_lock(),
+        |held, state| {
+            let view = TestView::demo();
+            let mut cx = view.ctx();
+            cx.view.session = held;
+            let _ = Wallets::update(state, Msg::Press(Press::Rename(WalletId::minted(1))), &cx);
+        },
+    ];
+    for end in ends {
+        let (held, mut state, id, fp) = pass_check();
+        open_pass(&held, &mut state, id, fp);
+        keys(&held, &mut state, "faraday");
+        let mut fx = key_seen(&held, &mut state, Key::Enter);
+        let (_, answer) = work(fx.jobs.remove(0));
+        end(&held, &mut state);
+        assert!(answered(&held, &mut state, answer).outs.is_empty());
+        assert!(!state.holds().typed);
+    }
+}
+
+/// Invariant: A check's answer belongs to the chart that asked: a chart opened after the first closed does not take the first's answer.
+/// Regression: Ticket numbers restarted with each chart, so an old answer marked a new chart's line.
+/// Owner: app
+#[test]
+fn an_answer_of_an_earlier_chart_is_not_taken_by_the_next() {
+    let (held, mut state, id, fp) = pass_check();
+    open_pass(&held, &mut state, id, fp);
+    keys(&held, &mut state, "faraday");
+    let mut first = key_seen(&held, &mut state, Key::Enter);
+    let (_, old) = work(first.jobs.remove(0));
+    assert!(key_seen(&held, &mut state, Key::Escape).stops.len() == 1);
+    open_pass(&held, &mut state, id, fp);
+    keys(&held, &mut state, "faraday");
+    let mut second = key_seen(&held, &mut state, Key::Enter);
+    assert!(answered(&held, &mut state, old).outs.is_empty());
+    assert!(state.chart_checking());
+    let (_, new) = work(second.jobs.remove(0));
+    assert_eq!(answered(&held, &mut state, new).outs.len(), 1);
 }

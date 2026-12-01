@@ -1,12 +1,14 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::shared::session::RenameWallet;
 use faraday_kernel::shared::{Changed, session};
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, ScanFor, View, WalletId};
+use faraday_kernel::{
+    Carried, Ctx, Effects, Feature, Job, Notice, Public, ScanFor, View, WalletId,
+};
 use faraday_pass_field as pass;
 use faraday_port::event::Key;
 use faraday_text::Text;
 
-use crate::chart::{self, Field, NoteChange};
+use crate::chart::{self, Field, NoteChange, PASS_CHECK};
 use crate::{Msg, Out, Page, Press, State, Wallets};
 
 /// Why a message is refused before `update` sees it.
@@ -56,21 +58,31 @@ fn chart_key(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Field::VaultName(v) => name_key(state, key, wallet, |name| {
             NoteChange::VaultName(v, Text::of(name))
         }),
-        Field::Passphrase { key: fp, things } => {
+        Field::Passphrase { key: fp, .. } => {
+            // A check running takes no second Enter and no key: only Escape, which ends it.
+            if state.chart_checking() {
+                if key == Key::Escape {
+                    state.chart_close();
+                    return Effects::none().stop(PASS_CHECK);
+                }
+                return Effects::none();
+            }
+            let Some(open) = state.chart_mut() else {
+                return Effects::none();
+            };
             let _ = pass::update(&mut open.pass, pass::Msg::Key(key, pass::By::Hardware), cx);
             match open.pass.last() {
                 pass::Last::Enter => {
-                    let typed = open.pass.take();
-                    let matched =
-                        chart::pass_matches(cx.view.session.keys(), cx.compute, fp, &typed);
-                    drop(typed);
-                    let date = chart::today(&cx.view.clock);
-                    if matched {
-                        let things = chart::checkable(&things);
-                        Effects::none().out(Out::Notes(wallet, NoteChange::Check { things, date }))
-                    } else {
-                        Effects::none()
-                    }
+                    let Some((ticket, typed)) = state.chart_check_begin() else {
+                        return Effects::none();
+                    };
+                    // A key not loaded compares as different: no job, the typed passphrase wiped.
+                    let Some(input) = chart::pass_check(cx.view.session.keys(), ticket, fp, typed)
+                    else {
+                        let _ = state.chart_check_end(ticket);
+                        return Effects::none();
+                    };
+                    Effects::none().job(Job::new(PASS_CHECK, input, chart::run_pass_check))
                 }
                 pass::Last::Escape => {
                     state.chart_close();
@@ -83,6 +95,20 @@ fn chart_key(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             }
         }
     }
+}
+
+/// The check's answer: a match marks the passphrase's line of the chart checked, if the chart is
+/// still open on that check.
+fn checked(state: &mut State, ticket: u32, matched: bool, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some((wallet, _, things)) = state.chart_check_end(ticket) else {
+        return Effects::none();
+    };
+    if !matched {
+        return Effects::none();
+    }
+    let date = chart::today(&cx.view.clock);
+    let things = chart::checkable(&things);
+    Effects::none().out(Out::Notes(wallet, NoteChange::Check { things, date }))
 }
 
 /// A key into a holder's or a vault's name: Enter hands the name on and closes the field.
@@ -122,6 +148,54 @@ fn name_key(
     Effects::none()
 }
 
+fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    match msg {
+        Msg::Press(Press::Tick { wallet, key }) => {
+            let _ = state.tick(wallet, usize::from(key));
+        }
+        Msg::Press(Press::Rename(wallet)) => {
+            // Pressing the name again keeps what is typed.
+            if state.renaming().is_none_or(|(w, _)| w != wallet)
+                && let Some(w) = cx.view.session.wallet(wallet)
+            {
+                state.rename_begin(wallet, w.name.as_str());
+            }
+        }
+        Msg::Press(Press::Chart { wallet, field }) => state.chart_open(wallet, field),
+        Msg::Press(Press::Open(wallet)) => {
+            state.show_wallet(wallet);
+            return Effects::none().out(Out::Open(Page::Wallets));
+        }
+        Msg::Press(Press::ScanKey) => return Effects::none().out(Out::Scan(ScanFor::Key)),
+        Msg::Press(Press::Make) => return Effects::none().out(Out::CreateWallet),
+        Msg::Press(Press::Restore) => return Effects::none().out(Out::RestoreWallet),
+        Msg::Press(Press::SpendBackup) => return Effects::none().out(Out::SpendBackup),
+        Msg::Key(key) if state.chart().is_some() => return chart_key(state, key, cx),
+        Msg::Key(Key::Char(c)) => state.rename_type(c),
+        Msg::Key(Key::Backspace) => state.rename_backspace(),
+        Msg::Key(Key::Escape) => state.rename_cancel(),
+        Msg::Key(Key::Enter) => return rename_commit(state),
+        Msg::Key(
+            Key::Delete
+            | Key::Up
+            | Key::Down
+            | Key::Left
+            | Key::Right
+            | Key::Tab
+            | Key::BackTab
+            | Key::Home
+            | Key::End
+            | Key::PageUp
+            | Key::PageDown
+            | Key::SelectAll
+            | Key::Paste,
+        ) => {}
+        Msg::Renamed => {}
+        Msg::PassChecked { ticket, matched } => return checked(state, ticket, matched, cx),
+    }
+    Effects::none()
+}
+
 impl Feature for Wallets {
     type State = State;
     type Msg = Msg;
@@ -133,56 +207,17 @@ impl Feature for Wallets {
     }
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        // A press but its own closes the chart's open field, and a passphrase typed in it.
+        // A press but its own closes the chart's open field, and a passphrase typed in it; a check
+        // running for it is stopped.
+        let mut stop = false;
         if let Msg::Press(p) = &msg
             && !matches!(p, Press::Chart { .. } | Press::Tick { .. })
         {
+            stop = state.chart_checking();
             state.chart_close();
         }
-        match msg {
-            Msg::Press(Press::Tick { wallet, key }) => {
-                let _ = state.tick(wallet, usize::from(key));
-            }
-            Msg::Press(Press::Rename(wallet)) => {
-                // Pressing the name again keeps what is typed.
-                if state.renaming().is_none_or(|(w, _)| w != wallet)
-                    && let Some(w) = cx.view.session.wallet(wallet)
-                {
-                    state.rename_begin(wallet, w.name.as_str());
-                }
-            }
-            Msg::Press(Press::Chart { wallet, field }) => state.chart_open(wallet, field),
-            Msg::Press(Press::Open(wallet)) => {
-                state.show_wallet(wallet);
-                return Effects::none().out(Out::Open(Page::Wallets));
-            }
-            Msg::Press(Press::ScanKey) => return Effects::none().out(Out::Scan(ScanFor::Key)),
-            Msg::Press(Press::Make) => return Effects::none().out(Out::CreateWallet),
-            Msg::Press(Press::Restore) => return Effects::none().out(Out::RestoreWallet),
-            Msg::Press(Press::SpendBackup) => return Effects::none().out(Out::SpendBackup),
-            Msg::Key(key) if state.chart().is_some() => return chart_key(state, key, cx),
-            Msg::Key(Key::Char(c)) => state.rename_type(c),
-            Msg::Key(Key::Backspace) => state.rename_backspace(),
-            Msg::Key(Key::Escape) => state.rename_cancel(),
-            Msg::Key(Key::Enter) => return rename_commit(state),
-            Msg::Key(
-                Key::Delete
-                | Key::Up
-                | Key::Down
-                | Key::Left
-                | Key::Right
-                | Key::Tab
-                | Key::BackTab
-                | Key::Home
-                | Key::End
-                | Key::PageUp
-                | Key::PageDown
-                | Key::SelectAll
-                | Key::Paste,
-            ) => {}
-            Msg::Renamed => {}
-        }
-        Effects::none()
+        let fx = step(state, msg, cx);
+        if stop { fx.stop(PASS_CHECK) } else { fx }
     }
 
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
@@ -214,8 +249,13 @@ impl Feature for Wallets {
             },
             Notice::Left => {
                 state.rename_cancel();
-                // The typed passphrase goes with the page that asked for it.
+                // The typed passphrase goes with the page that asked for it, and a check running
+                // for it is stopped.
+                let stop = state.chart_checking();
                 state.chart_close();
+                if stop {
+                    return Effects::none().stop(PASS_CHECK);
+                }
             }
             Notice::Shared(Changed::Vaults(_) | Changed::Settings(_))
             | Notice::Hide
@@ -242,6 +282,7 @@ impl Feature for Wallets {
                 .then_some(Refusal::Gone),
             Msg::Press(Press::Make | Press::Restore | Press::SpendBackup | Press::ScanKey)
             | Msg::Key(_)
+            | Msg::PassChecked { .. }
             | Msg::Renamed => None,
         }
     }

@@ -6,8 +6,10 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_crypto::date;
 use faraday_crypto::work::Compute;
-use faraday_kernel::{Clock, WalletId};
+use faraday_kernel::{Clock, JobKind, WalletId};
 use faraday_keys::Keys;
+
+use crate::Msg;
 use faraday_pass_field as pass;
 use faraday_plan::{At, KeyForm, What};
 use faraday_text::Text;
@@ -40,6 +42,9 @@ pub(crate) struct Chart {
     pub(crate) name: String,
     /// The passphrase typed: the one field a passphrase is typed in.
     pub(crate) pass: pass::State,
+    /// The ticket of the check running for the passphrase just entered; the field takes no key
+    /// while it is set.
+    pub(crate) checking: Option<u32>,
 }
 
 impl Chart {
@@ -49,6 +54,7 @@ impl Chart {
             field,
             name: String::new(),
             pass: pass::State::new(pass::Kind::Bip39),
+            checking: None,
         }
     }
 
@@ -89,13 +95,48 @@ pub(crate) fn checkable(things: &[Thing]) -> Vec<Thing> {
         .collect()
 }
 
-/// Costs a PBKDF2 and an elliptic-curve multiplication. Whether the passphrase makes the
-/// fingerprint `fp` from the words of the loaded key with that fingerprint; false for a key not
-/// loaded and one with no words.
-pub(crate) fn pass_matches(keys: &Keys, c: &Compute, fp: [u8; 4], typed: &SecretText) -> bool {
-    keys.position_of(fp)
-        .and_then(|i| keys.fingerprint_with(c, i, typed.as_str()))
-        .is_some_and(|made| made == Fingerprint(fp))
+/// The job that checks a typed passphrase against a loaded key.
+pub(crate) const PASS_CHECK: JobKind = JobKind("wallets.pass_check");
+
+/// The job's input: the store holding the one key with its words, the fingerprint to make and the
+/// typed passphrase. All of it wipes when the work ends or the job is dropped.
+pub(crate) struct PassCheck {
+    pub(crate) ticket: u32,
+    pub(crate) fp: [u8; 4],
+    pub(crate) keys: Keys,
+    pub(crate) typed: SecretText,
+}
+
+/// The job for the key with master fingerprint `fp` and the typed passphrase; `None` for a key not
+/// loaded (it compares as different, with no job).
+pub(crate) fn pass_check(
+    keys: &Keys,
+    ticket: u32,
+    fp: [u8; 4],
+    typed: SecretText,
+) -> Option<PassCheck> {
+    let i = keys.position_of(fp)?;
+    Some(PassCheck {
+        ticket,
+        fp,
+        keys: keys.compare_view(Some(i))?,
+        typed,
+    })
+}
+
+/// Costs a PBKDF2 (BIP 39's 2048 rounds of HMAC-SHA512) and an elliptic-curve multiplication: a
+/// key stretched, 240 ms on the Pi 3B+ by the device's timing log (`Work::Kdf`, "key stretched",
+/// `main`'s stick shell), so a job and never `update`. Whether the passphrase makes the
+/// fingerprint from the words of the key; false for one with no words.
+pub(crate) fn run_pass_check(job: PassCheck, c: &Compute) -> Msg {
+    let matched = job
+        .keys
+        .fingerprint_with(c, 0, job.typed.as_str())
+        .is_some_and(|made| made == Fingerprint(job.fp));
+    Msg::PassChecked {
+        ticket: job.ticket,
+        matched,
+    }
 }
 
 /// A change to the notes a wallet's plan keeps, asked of whoever writes the plan's record in the

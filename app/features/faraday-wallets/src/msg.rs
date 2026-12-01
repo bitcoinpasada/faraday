@@ -15,6 +15,13 @@ pub enum Msg {
     /// The session answered the rename. It answers Ok for a wallet it does not hold, so there is
     /// no refusal to word.
     Renamed,
+    /// The job that checks the chart's passphrase ended: its ticket and whether the passphrase
+    /// makes the key's fingerprint. An answer of another ticket, or for a chart no longer open,
+    /// is dropped.
+    PassChecked {
+        ticket: u32,
+        matched: bool,
+    },
 }
 
 impl From<Press> for Msg {
