@@ -18,6 +18,12 @@ pub enum Msg {
     /// A passphrase check's job ended: the change it answers and whether the passphrase matched.
     #[withheld]
     PassChecked(ChangeId, bool),
+    /// A comparison's job ended: the change it answers and what it found.
+    #[withheld]
+    Compared(
+        ChangeId,
+        Result<faraday_kernel::session::Compared, faraday_keys::Refusal>,
+    ),
     /// A job that works out the key a loaded key's words and a passphrase make ended: the change
     /// it answers, what is to be done with the key and the key, whole.
     #[withheld]

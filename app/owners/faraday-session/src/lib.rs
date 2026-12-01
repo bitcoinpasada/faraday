@@ -8,6 +8,7 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+mod compare;
 mod files;
 mod model;
 mod msg;
@@ -40,6 +41,7 @@ pub const JOBS: &[JobKind] = &[
     signing::SIGN,
     signing::SIGN_MESSAGE,
     update::PASS_CHECK,
+    compare::COMPARE,
     passphrase::WITH_PASSPHRASE,
 ];
 pub const CARRY: &[CarryName] = &[files::SECRET_OUT];

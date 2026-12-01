@@ -3662,3 +3662,459 @@ fn a_stopped_lock_answers_the_passphrase_jobs_it_dropped() {
     let fx = seen(Session::notice(&mut state, &Notice::LockStopped, &cx));
     assert!(fx.dones.is_empty(), "each job is answered once");
 }
+
+// ---- keep a checked key, and compare ----
+
+/// Invariant: The key a check holds is kept by `AddKey` with what the check was read from: it joins the session under the fingerprint the check showed (the passphrase applied), as a `KeyCame` says, and the same key again is refused as a duplicate.
+/// Regression: Keep this key loaded the words without the passphrase, so the session held another key than the one checked, or loaded a key twice.
+/// Owner: app
+#[test]
+fn a_checked_key_is_kept_by_add_key_with_what_it_was_read_from() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let mut checked = faraday_keys::Keys::on(state.store.keys().network());
+    let facts = checked
+        .check_read(cx.compute, WORDS, "TREZOR")
+        .map_err(|_| ())
+        .expect("the check reads");
+    let keep = |state: &mut State, n: u32| {
+        give(
+            state,
+            &cx,
+            n,
+            Change::AddKey(AddKey {
+                key: KeyInput::Words(SecretText::of(WORDS)),
+                passphrase: Some(SecretText::of("TREZOR")),
+            }),
+        )
+    };
+    let fx = keep(&mut state, 1);
+    let Some((_, Done::Session(session::Done::AddKey(Ok(key))))) = fx.dones.first() else {
+        panic!("the key was refused");
+    };
+    assert_eq!(
+        state.store.view(*key).map(|k| k.fingerprint),
+        Some(facts.fingerprint)
+    );
+    assert!(fx.outs.iter().any(|o| matches!(
+        o,
+        faraday_kernel::Top::Shared(Changed::Session(session::Changed::KeyCame(k))) if k == key
+    )));
+    let again = keep(&mut state, 2);
+    assert!(matches!(
+        again.dones.as_slice(),
+        [(
+            _,
+            Done::Session(session::Done::AddKey(Err(Refusal::Duplicate(_))))
+        )]
+    ));
+    assert_eq!(state.store.keys().len(), 1);
+}
+
+/// Invariant: A key a check made of a master seed with no words (a SLIP-39 backup, a scanned seed) is kept by `AddKey` with the seed, under the fingerprint the check showed.
+/// Regression: Keep this key for a key with no words was refused or loaded another key.
+/// Owner: app
+#[test]
+fn a_checked_seed_is_kept_by_add_key_with_its_seed() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let seed = [7u8; 32];
+    let mut checked = faraday_keys::Keys::on(state.store.keys().network());
+    let facts = checked
+        .check_read_seed(cx.compute, &seed)
+        .map_err(|_| ())
+        .expect("the check reads");
+    let fx = give(
+        &mut state,
+        &cx,
+        1,
+        Change::AddKey(AddKey {
+            key: KeyInput::Seed(faraday_port::bytes::Bytes::new(seed.to_vec())),
+            passphrase: None,
+        }),
+    );
+    let Some((_, Done::Session(session::Done::AddKey(Ok(key))))) = fx.dones.first() else {
+        panic!("the key was refused");
+    };
+    assert_eq!(
+        state.store.view(*key).map(|k| k.fingerprint),
+        Some(facts.fingerprint)
+    );
+}
+
+mod compare {
+    use super::*;
+    use faraday_app_test::work;
+    use faraday_bip::bitcoin::bip32::{DerivationPath, Xpub};
+    use faraday_bip::keys::{Fingerprint, ScriptType};
+    use faraday_kernel::session::{Compare, CompareSeed, Compared};
+    use faraday_strings::EN;
+    use faraday_text::Text;
+
+    /// BIP 84's published first receive and change addresses of the account `m/84'/0'/0'` of the
+    /// twelve words above (`tools/vectors/` has no copy; the BIP's own test vectors).
+    const RECEIVE_0: &str = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu";
+    const CHANGE_0: &str = "bc1q8c6fshw2dlwun7ekn9qwf37cu2rn755upcp6el";
+
+    /// What the Result shows of an account of the words: public values.
+    struct Account {
+        fingerprint: Fingerprint,
+        without: Option<Fingerprint>,
+        xpub: Xpub,
+        derivation: DerivationPath,
+    }
+
+    fn path() -> DerivationPath {
+        "m/84'/0'/0'".parse().expect("a path")
+    }
+
+    fn account(cx: &Ctx<'_>, pass: &str) -> Account {
+        let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet);
+        let facts = keys
+            .check_read(cx.compute, WORDS, pass)
+            .map_err(|_| ())
+            .expect("the check reads");
+        let derivation = path();
+        let xpub = keys
+            .check_xpub_at(cx.compute, &derivation)
+            .expect("an xpub");
+        Account {
+            fingerprint: facts.fingerprint,
+            without: facts.without,
+            xpub,
+            derivation,
+        }
+    }
+
+    /// The key as a wallet app writes it: its origin, then the key.
+    fn origin_key(fp: Fingerprint, xpub: &Xpub) -> String {
+        format!("[{fp}/84h/0h/0h]{xpub}")
+    }
+
+    fn change(seed: CompareSeed, a: &Account, text: &str) -> Change {
+        Change::Compare(Compare {
+            seed,
+            fingerprint: a.fingerprint,
+            without: a.without,
+            derivation: a.derivation.clone(),
+            path: Text::of("m/84h/0h/0h"),
+            xpub: a.xpub,
+            kind: ScriptType::NativeSegwit,
+            cosigner: false,
+            text: Text::of(text),
+        })
+    }
+
+    fn words(pass: &str) -> CompareSeed {
+        CompareSeed::Words {
+            words: SecretText::of(WORDS),
+            passphrase: (!pass.is_empty()).then(|| SecretText::of(pass)),
+        }
+    }
+
+    /// The answer of a compare: the job is worked and its message given back.
+    fn ask(state: &mut State, cx: &Ctx<'_>, n: u32, change: Change) -> Result<Compared, Refusal> {
+        let mut fx = give(state, cx, n, change);
+        if fx.jobs.is_empty() {
+            return answer_of(fx);
+        }
+        assert!(
+            fx.dones.is_empty(),
+            "nothing is answered before the job ends"
+        );
+        let (_, msg) = work(fx.jobs.remove(0));
+        answer_of(seen(Session::update(state, msg, cx)))
+    }
+
+    fn answer_of(fx: seen_type::Seen) -> Result<Compared, Refusal> {
+        match fx.dones.into_iter().next() {
+            Some((_, Done::Session(session::Done::Compare(done)))) => done,
+            _ => panic!("the compare was not answered"),
+        }
+    }
+
+    /// Invariant: A key, an address and a wallet file the person gives are held against the key a check made of its words and passphrase: the account's own key and its first receive and change addresses (BIP 84's published ones) match, the key of another origin or at another path differs, and the key the same words make with no passphrase is named.
+    /// Regression: The comparison ignored the passphrase (the key without it was read), matched a key at another path, or found no address of the account.
+    /// Owner: app
+    #[test]
+    fn a_checked_key_is_compared_with_a_key_an_address_and_the_key_without_its_passphrase() {
+        let view = TestView::device();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let plain = account(&cx, "");
+        let pass = account(&cx, "TREZOR");
+        let mut run = |n: u32, a: &Account, text: &str, p: &str| {
+            ask(&mut state, &cx, n, change(words(p), a, text))
+        };
+        // The account of the words with no passphrase.
+        let own = origin_key(plain.fingerprint, &plain.xpub);
+        assert_eq!(run(1, &plain, &own, ""), Ok(Compared::Matches(None)));
+        let found = run(2, &plain, RECEIVE_0, "");
+        assert_eq!(
+            found,
+            Ok(Compared::Matches(Some(Text::fill(
+                EN.seed_check_found_receive,
+                &[&Text::num(0), &Text::of("m/84h/0h/0h/0/0")]
+            ))))
+        );
+        let found = run(3, &plain, CHANGE_0, "");
+        assert!(
+            matches!(found, Ok(Compared::Matches(Some(t))) if t.as_str().starts_with("Change address 0"))
+        );
+        // Another origin, and the same key at another path.
+        let other = origin_key(Fingerprint([1, 2, 3, 4]), &plain.xpub);
+        assert_eq!(
+            run(4, &plain, &other, ""),
+            Ok(Compared::Differs(None, false))
+        );
+        let elsewhere = format!("[{}/84h/0h/1h]{}", plain.fingerprint, plain.xpub);
+        assert_eq!(
+            run(5, &plain, &elsewhere, ""),
+            Ok(Compared::Differs(
+                Some(Text::fill(
+                    EN.seed_check_other_path,
+                    &[&Text::of("m/84h/0h/1h")]
+                )),
+                false
+            ))
+        );
+        // With the passphrase, its own key matches and the one without it is named as such.
+        let with = origin_key(pass.fingerprint, &pass.xpub);
+        assert_eq!(run(6, &pass, &with, "TREZOR"), Ok(Compared::Matches(None)));
+        assert_eq!(
+            run(7, &pass, &own, "TREZOR"),
+            Ok(Compared::Differs(
+                Some(Text::of(EN.seed_check_without_pass)),
+                false
+            ))
+        );
+    }
+
+    /// Invariant: A loaded key, and a key a check made of a master seed with no words, are compared as the words are: the account's own key matches, another differs.
+    /// Regression: The compare of a loaded key read the check's store (nothing there) or no key, or the seed's key was read with another network's master.
+    /// Owner: app
+    #[test]
+    fn a_loaded_key_and_a_checked_seed_are_compared_with_their_own_account() {
+        let view = TestView::device();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let loaded = add_words(&mut state, &cx, 1);
+        let a = account(&cx, "");
+        let own = origin_key(a.fingerprint, &a.xpub);
+        assert_eq!(
+            ask(
+                &mut state,
+                &cx,
+                2,
+                change(CompareSeed::Loaded(loaded), &a, &own)
+            ),
+            Ok(Compared::Matches(None))
+        );
+        assert_eq!(
+            ask(
+                &mut state,
+                &cx,
+                3,
+                change(CompareSeed::Loaded(loaded), &a, RECEIVE_0)
+            ),
+            Ok(Compared::Matches(Some(Text::fill(
+                EN.seed_check_found_receive,
+                &[&Text::num(0), &Text::of("m/84h/0h/0h/0/0")]
+            ))))
+        );
+        // A key not loaded is refused, with no job.
+        let gone = faraday_kernel::KeyId::minted(99);
+        assert!(matches!(
+            ask(
+                &mut state,
+                &cx,
+                4,
+                change(CompareSeed::Loaded(gone), &a, &own)
+            ),
+            Err(Refusal::Words(_))
+        ));
+        // A master seed with no words: its own account.
+        let seed = [7u8; 32];
+        let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet);
+        let facts = keys
+            .check_read_seed(cx.compute, &seed)
+            .map_err(|_| ())
+            .expect("the check reads");
+        let derivation = path();
+        let xpub = keys
+            .check_xpub_at(cx.compute, &derivation)
+            .expect("an xpub");
+        let s = Account {
+            fingerprint: facts.fingerprint,
+            without: None,
+            xpub,
+            derivation,
+        };
+        let mine = origin_key(s.fingerprint, &s.xpub);
+        let kept = || CompareSeed::Seed(faraday_port::bytes::Bytes::new(seed.to_vec()));
+        assert_eq!(
+            ask(&mut state, &cx, 5, change(kept(), &s, &mine)),
+            Ok(Compared::Matches(None))
+        );
+        assert_eq!(
+            ask(&mut state, &cx, 6, change(kept(), &s, &own)),
+            Ok(Compared::Differs(None, false))
+        );
+    }
+
+    /// Invariant: A secret given to compare (the seed's words, a private key) and a value over the size limit are refused at once, with no job and nothing worked out, and the answer says to empty the field.
+    /// Regression: A typed seed or private key went to the worker and was read as a wallet, or stayed in the field the compare took it from.
+    /// Owner: app
+    #[test]
+    fn a_secret_or_too_long_a_value_is_refused_without_a_job() {
+        let view = TestView::device();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let a = account(&cx, "");
+        for (n, text) in [
+            (1, WORDS.to_string()),
+            (2, XPRV.to_string()),
+            (3, WIF.to_string()),
+        ] {
+            let fx = give(&mut state, &cx, n, change(words(""), &a, &text));
+            assert!(fx.jobs.is_empty(), "a secret starts no job");
+            assert!(matches!(
+                answer_of(fx),
+                Ok(Compared::Secret(t)) if t.as_str() == EN.seed_check_compare_private
+            ));
+        }
+        let long = "x".repeat(faraday_secrets::MAX_TEXT + 1);
+        let fx = give(&mut state, &cx, 4, change(words(""), &a, &long));
+        assert!(fx.jobs.is_empty());
+        assert!(matches!(answer_of(fx), Ok(Compared::Secret(_))));
+        // What is no key, address or wallet is refused, and the field stays.
+        assert!(matches!(
+            ask(&mut state, &cx, 5, change(words(""), &a, "hello")),
+            Ok(Compared::Refused(_))
+        ));
+    }
+
+    /// Invariant: Each compare is answered exactly once with its own change: one a newer compare replaces (asked, or refused for a key not held, a move or a secret) is answered `Replaced` at once and its job's result is dropped, and one a lock restarted the session under is never answered by the new session.
+    /// Regression: A replaced compare was never answered (its reply entry stayed), or its late result still answered under the newer compare's value.
+    /// Owner: app
+    #[test]
+    fn every_compare_is_answered_once_and_a_replaced_one_at_once() {
+        let view = TestView::device();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let a = account(&cx, "");
+        let own = origin_key(a.fingerprint, &a.xpub);
+        let replaced = |fx: &seen_type::Seen, n: u32| {
+            matches!(
+                fx.dones.first(),
+                Some((i, Done::Session(session::Done::Compare(Ok(Compared::Replaced))))) if *i == id(n)
+            )
+        };
+        let mut older = give(&mut state, &cx, 1, change(words(""), &a, &own));
+        assert!(older.dones.is_empty());
+        let mut newer = give(&mut state, &cx, 2, change(words(""), &a, RECEIVE_0));
+        assert!(replaced(&newer, 1) && newer.dones.len() == 1);
+        // The older one's job ends after: nothing more is answered for it.
+        let (_, msg) = work(older.jobs.remove(0));
+        let fx = seen(Session::update(&mut state, msg, &cx));
+        assert!(fx.dones.is_empty(), "a replaced compare answers once");
+        let (_, msg) = work(newer.jobs.remove(0));
+        let fx = seen(Session::update(&mut state, msg, &cx));
+        assert!(matches!(
+            fx.dones.as_slice(),
+            [(i, Done::Session(session::Done::Compare(Ok(Compared::Matches(Some(_))))))] if *i == id(2)
+        ));
+        // A secret given in its place answers the one out too.
+        let mut out = give(&mut state, &cx, 3, change(words(""), &a, &own));
+        let fx = give(&mut state, &cx, 4, change(words(""), &a, WORDS));
+        assert!(replaced(&fx, 3));
+        assert!(matches!(
+            fx.dones.get(1),
+            Some((i, Done::Session(session::Done::Compare(Ok(Compared::Secret(_)))))) if *i == id(4)
+        ));
+        let (_, msg) = work(out.jobs.remove(0));
+        assert!(seen(Session::update(&mut state, msg, &cx)).dones.is_empty());
+        // A compare out when the session restarts at a lock is never answered by the new one.
+        let mut out = give(&mut state, &cx, 5, change(words(""), &a, &own));
+        let mut fresh = started(&view);
+        let (_, msg) = work(out.jobs.remove(0));
+        let fx = seen(Session::update(&mut fresh, msg, &cx));
+        assert!(fx.dones.is_empty(), "a lock drops the answer");
+    }
+
+    /// Invariant: A newer compare that is refused (a key not held, a session that is moving) retires the one out: the older is answered `Replaced`, the newer refused, and the older job's result is delivered to no one.
+    /// Regression: The older job's result still answered after a newer compare was refused, so its answer showed under the newer pick.
+    /// Owner: app
+    #[test]
+    fn a_refused_newer_compare_drops_the_older_job() {
+        let view = TestView::device();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let a = account(&cx, "");
+        let own = origin_key(a.fingerprint, &a.xpub);
+        let gone = faraday_kernel::KeyId::minted(99);
+        let mut older = give(&mut state, &cx, 1, change(words(""), &a, &own));
+        let fx = give(
+            &mut state,
+            &cx,
+            2,
+            change(CompareSeed::Loaded(gone), &a, &own),
+        );
+        assert!(matches!(
+            fx.dones.as_slice(),
+            [
+                (i, Done::Session(session::Done::Compare(Ok(Compared::Replaced)))),
+                (j, Done::Session(session::Done::Compare(Err(Refusal::Words(_))))),
+            ] if *i == id(1) && *j == id(2)
+        ));
+        let (_, msg) = work(older.jobs.remove(0));
+        let fx = seen(Session::update(&mut state, msg, &cx));
+        assert!(fx.dones.is_empty(), "the older result is dropped");
+        // The same when the newer is refused for a move.
+        let mut older = give(&mut state, &cx, 3, change(words(""), &a, &own));
+        state.move_answered();
+        let fx = give(&mut state, &cx, 4, change(words(""), &a, &own));
+        assert!(matches!(
+            fx.dones.as_slice(),
+            [
+                (i, Done::Session(session::Done::Compare(Ok(Compared::Replaced)))),
+                (j, Done::Session(session::Done::Compare(Err(Refusal::Moving)))),
+            ] if *i == id(3) && *j == id(4)
+        ));
+        let (_, msg) = work(older.jobs.remove(0));
+        let fx = seen(Session::update(&mut state, msg, &cx));
+        assert!(fx.dones.is_empty(), "the older result is dropped");
+    }
+
+    /// Invariant: A lock that stops at the seal answers the compare it dropped once with a refusal, a compare asked while the session moves is refused, and the check's key does not join the session's keys.
+    /// Regression: The part that asked waited for a compare that never answered, or the compare's key was loaded into the session.
+    /// Owner: app
+    #[test]
+    fn a_stopped_lock_answers_the_compare_it_dropped() {
+        let view = TestView::device();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let a = account(&cx, "");
+        let own = origin_key(a.fingerprint, &a.xpub);
+        let fx = give(&mut state, &cx, 1, change(words("TREZOR"), &a, &own));
+        assert_eq!(fx.jobs.len(), 1);
+        assert!(
+            state.store.keys().is_empty(),
+            "the check's key is not the session's"
+        );
+        let fx = seen(Session::notice(&mut state, &Notice::LockStopped, &cx));
+        assert!(matches!(
+            fx.dones.as_slice(),
+            [(i, Done::Session(session::Done::Compare(Err(Refusal::Moving))))] if *i == id(1)
+        ));
+        let fx = seen(Session::notice(&mut state, &Notice::LockStopped, &cx));
+        assert!(fx.dones.is_empty(), "each compare is answered once");
+        state.move_answered();
+        assert!(matches!(
+            ask(&mut state, &cx, 2, change(words(""), &a, &own)),
+            Err(Refusal::Moving)
+        ));
+    }
+}

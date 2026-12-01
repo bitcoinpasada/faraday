@@ -223,6 +223,12 @@ impl Store {
             .filter_map(|s| Some((s.id, self.keys.info(self.keys.place_of(s.record)?)?)))
     }
 
+    /// The place of key `id` in the key store.
+    pub(crate) fn place(&self, id: KeyId) -> Option<usize> {
+        let slot = self.slots.iter().find(|s| s.id == id)?;
+        self.keys.place_of(slot.record)
+    }
+
     pub(crate) fn view(&self, id: KeyId) -> Option<KeyView<'_>> {
         let slot = self.slots.iter().find(|s| s.id == id)?;
         let info = self.keys.info(self.keys.place_of(slot.record)?)?;

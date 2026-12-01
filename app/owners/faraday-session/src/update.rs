@@ -75,6 +75,7 @@ impl Feature for Session {
             Msg::Given(id, change) => given(state, id, change, cx),
             Msg::Entropy(answer) => entropy(state, answer, cx),
             Msg::PassChecked(id, matched) => answer(id, session::Done::CheckPassphrase(matched)),
+            Msg::Compared(id, answered) => crate::compare::compared(state, id, answered),
             Msg::Passphrased(id, then, loaded) => {
                 crate::passphrase::made(state, id, then, loaded, cx)
             }
@@ -92,7 +93,9 @@ impl Feature for Session {
                 Effects::none()
             }
             Notice::Facts(FactsChanged::Time) => waited(state, cx),
-            Notice::LockStopped => crate::passphrase::stopped(state),
+            Notice::LockStopped => {
+                crate::passphrase::stopped(state).and(crate::compare::stopped(state))
+            }
             _ => Effects::none(),
         }
     }
@@ -103,6 +106,7 @@ impl Feature for Session {
             Msg::Given(..)
             | Msg::Entropy(..)
             | Msg::PassChecked(..)
+            | Msg::Compared(..)
             | Msg::Passphrased(..)
             | Msg::Signed(..)
             | Msg::MessageSigned(..) => None,
@@ -342,6 +346,9 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 )),
             }
         }
+        Change::Compare(_) if state.moving() => crate::compare::replaced(state)
+            .and(answer(id, session::Done::Compare(Err(KeyRefusal::Moving)))),
+        Change::Compare(compare) => crate::compare::start(state, id, compare, cx),
         Change::WithPassphrase(with) => crate::passphrase::start(state, id, with),
         Change::MarkChecked(mark) => {
             if state.wallets.mark_checked(mark.0) {
