@@ -7,8 +7,8 @@ pub enum Msg {
 }
 
 impl From<Press> for Msg {
-    fn from(_press: Press) -> Msg {
-        todo!()
+    fn from(press: Press) -> Msg {
+        Msg::Press(press)
     }
 }
 
@@ -18,4 +18,7 @@ pub enum Out {}
 
 /// What a press on this feature's page sends.
 #[derive(Clone, PartialEq, Pressed)]
-pub enum Press {}
+pub enum Press {
+    /// Show the wallet at this place in the list.
+    Choose(usize),
+}

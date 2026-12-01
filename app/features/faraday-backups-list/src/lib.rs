@@ -1,32 +1,53 @@
 //! A feature of the app: Backups.
 //! Section 09 §4.4 and §4.6, §4.7: the feature's shape.
+//!
+//! The list of every wallet's backups: each wallet's places, what each holds, what this device saw
+//! of it, and the records a lock keeps. The model and the rules are built; the screen's drawing and
+//! the composite's reads are not (the spec's Open line).
 
-#![expect(dead_code, reason = "the fields are read once the bodies are written")]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+mod area;
+mod dated;
+mod entries;
+mod facts;
+mod kept;
+mod lines;
 mod model;
 mod msg;
 mod page;
 mod present;
+mod record;
 mod state;
+#[cfg(test)]
+mod tests;
 mod update;
+mod vault_state;
 
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
+pub use area::{Area, Held, Marks, Synced};
+pub use dated::{Check, KeptPlan, copy_takes, fits, notes_after};
+pub use entries::{Entry, Known, counts, entries};
+pub use facts::{Age, Currency, Facts, OpenVault, Receipt, Summary, VaultFile, Vaults, Waiting};
+pub use kept::{KEPT, Kept, decode, encode};
+pub use lines::{Line, Tone, backup_line_from, no_plan_kept_lines, record_lines};
 pub use model::Model;
 pub use msg::{Msg, Out, Press};
+pub use record::{CopyRead, Dated, KefMark, Record, Spot, place_line, worse};
 pub use state::State;
 pub use update::Refusal;
+pub use vault_state::{summary_fits, summary_has_seed, vault_state};
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct BackupsList;
 
 pub const JOBS: &[JobKind] = &[];
-pub const CARRY: &[CarryName] = &[];
+pub const CARRY: &[CarryName] = &[KEPT];
 /// Each page and sheet (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[Anchor {
     scope: "backups_list.Backups",
