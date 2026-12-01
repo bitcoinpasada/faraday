@@ -227,6 +227,35 @@ fn counts(s: &Strings, keys: usize, wallets: usize, from: &Text) -> Option<Text>
 }
 
 impl Worded for Said {
+    fn names_key(&self) -> Option<Fingerprint> {
+        match self {
+            Said::KeyLoaded(fp) => Some(*fp),
+            Said::Loaded { .. }
+            | Said::Refused { .. }
+            | Said::NotAKey { .. }
+            | Said::Saved { .. }
+            | Said::Renamed { .. }
+            | Said::NameRemoved
+            | Said::Deleted
+            | Said::Trimmed { .. }
+            | Said::TrimRefused
+            | Said::Copied { .. }
+            | Said::Moved { .. }
+            | Said::CopyRefused { .. }
+            | Said::Put { .. }
+            | Said::SavedToStick { .. }
+            | Said::SaveChanged
+            | Said::NoRandomness
+            | Said::KeyFileNextSeal
+            | Said::KeyNotKept
+            | Said::KeyFileGone { .. }
+            | Said::KeyFileRefused { .. }
+            | Said::Exported { .. }
+            | Said::ExportNotPut
+            | Said::ExportChecked => None,
+        }
+    }
+
     fn words(&self, show: &Show<'_>) -> Line {
         let s = show.strings();
         let text = match self {

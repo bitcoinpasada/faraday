@@ -1,5 +1,6 @@
 //! Effects: one ordered list of orders, asks, changes, jobs, outs and notes (03 §4).
 
+use faraday_bip::keys::Fingerprint;
 use faraday_crypto::work::Compute;
 use faraday_port as port;
 
@@ -33,8 +34,8 @@ pub enum Fx<M, O> {
     Note(Note),
     /// To the runtime's motion store: where the view goes (04 §8.2).
     View(ViewOrder),
-    /// The frame's notes go: the one on show and the ones waiting.
-    DropNotes,
+    /// The notes that name this key go, the one on show and the ones waiting; others stay.
+    DropNotes(Fingerprint),
 }
 
 impl<M: Message, O: Message> Effects<M, O> {
@@ -112,10 +113,10 @@ impl<M: Message, O: Message> Effects<M, O> {
         self.push(Fx::Note(Note::new(n)))
     }
 
-    /// Drops the notes the frame holds, the one on show and those waiting (a key a note named
-    /// is gone). Notes a feature queues after it are shown.
-    pub fn drop_notes(self) -> Self {
-        self.push(Fx::DropNotes)
+    /// Withdraws the notes that name this key (a key added), the one on show and those waiting:
+    /// a key that is gone is no longer news. Every other note keeps its turn.
+    pub fn drop_notes(self, key: Fingerprint) -> Self {
+        self.push(Fx::DropNotes(key))
     }
 
     pub fn view(self, v: ViewOrder) -> Self {
@@ -146,7 +147,7 @@ impl<M: Message, O: Message> Effects<M, O> {
                 },
                 Fx::Note(n) => lifted.push(Fx::Note(n)),
                 Fx::View(v) => lifted.push(Fx::View(v)),
-                Fx::DropNotes => lifted.push(Fx::DropNotes),
+                Fx::DropNotes(k) => lifted.push(Fx::DropNotes(k)),
             }
         }
         Effects(lifted)
@@ -343,6 +344,12 @@ pub struct Note(Box<dyn Worded>);
 impl Note {
     pub fn new<W: Worded + Public>(w: W) -> Self {
         Note(Box::new(w))
+    }
+
+    /// The key the note names, where it names one.
+    #[must_use]
+    pub fn names_key(&self) -> Option<Fingerprint> {
+        self.0.names_key()
     }
 
     /// What the note says, as the frame's snackbar words it.

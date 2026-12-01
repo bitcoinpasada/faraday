@@ -9,7 +9,7 @@ use core::marker::PhantomData;
 use std::sync::Arc;
 
 use faraday_atoms::{Pressed, Ui};
-use faraday_bip::keys::Network;
+use faraday_bip::keys::{Fingerprint, Network};
 use faraday_kernel::settings;
 use faraday_kernel::shared::{self, AnyChange, ChangeId, Done, Empty, Owner};
 use faraday_kernel::{
@@ -66,8 +66,12 @@ enum Msg {
     /// The product says the vault pages were left (`Top::VaultsLeft`).
     LeaveVaults,
     /// A note, then the notes dropped.
+    /// A note naming no key.
     Say,
-    Unsay,
+    /// A note naming the key of this first byte.
+    SayKey(u8),
+    /// The notes naming the key of this first byte are dropped.
+    Unsay(u8),
     Lock(Lock),
     /// A hide on its own, as the device sends it when a screen capture may be near (`Top::Hide`).
     Hide,
@@ -421,7 +425,8 @@ impl<P: Place> Feature for Probe<P> {
             Msg::Open => Effects::none().out(Top::Open),
             Msg::LeaveVaults => Effects::none().out(Top::VaultsLeft),
             Msg::Say => Effects::none().note(crate::lock::KeepLost),
-            Msg::Unsay => Effects::none().drop_notes(),
+            Msg::SayKey(k) => Effects::none().note(Named(Fingerprint([k, 0, 0, 0]))),
+            Msg::Unsay(k) => Effects::none().drop_notes(Fingerprint([k, 0, 0, 0])),
             Msg::Lock(lock) => Effects::none().out(Top::Lock(lock)),
             Msg::Hide => Effects::none().out(Top::Hide),
             Msg::Move(mode) => Effects::none().out(Top::ModeMove(mode)),
@@ -2599,17 +2604,45 @@ fn the_vault_parts_camera_ask_and_its_answer_go_through_the_roots_hooks() {
     assert!(!log.iter().any(|l| l.starts_with("settings:ScanGot")));
 }
 
-/// Invariant: A note a feature queued is on show until the feature drops the notes, and after the drop none is on show or waiting; a note queued after the drop is shown.
-/// Regression: No feature could drop a note, so the line "Key added" stayed up after the key it named was removed.
+/// A note about a key, as a key added says.
+#[derive(Public, Copy, PartialEq, Eq)]
+struct Named(Fingerprint);
+
+impl faraday_kernel::Worded for Named {
+    fn words(&self, _show: &Show<'_>) -> faraday_kernel::Line {
+        faraday_kernel::Line::Fixed("named")
+    }
+
+    fn names_key(&self) -> Option<Fingerprint> {
+        Some(self.0)
+    }
+}
+
+/// Invariant: Dropping the notes of a key withdraws the notes that name it, the one on show and the ones waiting, and no other: the note on show goes and the next waiting comes up at once, a note that names no key keeps its turn, and a dropped note never comes up later.
+/// Regression: A drop that emptied the whole queue lost notes about other things unseen, or one that left a dropped note waiting showed a key that was gone once the time had passed.
 /// Owner: runtime
 #[test]
-fn a_dropped_note_is_not_shown() {
+fn a_note_about_a_removed_key_is_withdrawn_and_the_others_wait_their_turn() {
     let mut runtime = started(Device::new());
+    // On show: a note about key 1. Waiting: a note about no key, then another about key 1.
+    send(&mut runtime, Addr::App(Msg::SayKey(1)));
     send(&mut runtime, Addr::App(Msg::Say));
-    send(&mut runtime, Addr::App(Msg::Say));
-    assert!(runtime.notes.up().is_some());
-    send(&mut runtime, Addr::App(Msg::Unsay));
-    assert!(runtime.notes.up().is_none());
-    send(&mut runtime, Addr::App(Msg::Say));
+    send(&mut runtime, Addr::App(Msg::SayKey(1)));
+    send(&mut runtime, Addr::App(Msg::Unsay(1)));
+    // The one that names no key is on show now, at once.
+    let up = runtime.notes.up().expect("the next note comes up at once");
+    assert!(up.note.names_key().is_none());
+    // Once its time passes nothing else comes up: the second note of key 1 was withdrawn too.
+    at(&mut runtime, 5_000);
+    at(&mut runtime, 10_000);
+    let shown_again = runtime
+        .notes
+        .up()
+        .is_some_and(|up| up.note.names_key().is_some());
+    assert!(!shown_again);
+    // A note about another key is not touched, and a note queued after the drop is shown.
+    send(&mut runtime, Addr::App(Msg::SayKey(2)));
+    send(&mut runtime, Addr::App(Msg::Unsay(1)));
+    send(&mut runtime, Addr::App(Msg::SayKey(1)));
     assert!(runtime.notes.up().is_some());
 }

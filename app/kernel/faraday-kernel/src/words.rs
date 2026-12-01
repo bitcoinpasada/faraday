@@ -1,5 +1,6 @@
 //! Refusals and the wording (03 §10).
 
+use faraday_bip::keys::Fingerprint;
 use faraday_port::Failure;
 use faraday_text::Text;
 
@@ -11,6 +12,11 @@ use crate::message::Public;
 /// `update`.
 pub trait Worded: Send + 'static {
     fn words(&self, show: &Show<'_>) -> Line;
+    /// The key this note is about, where it names one (a key added): a note naming a key that
+    /// is removed is withdrawn (`Fx::DropNotes`). No other note names one.
+    fn names_key(&self) -> Option<Fingerprint> {
+        None
+    }
 }
 
 /// `Filled` is `faraday_strings::fill` of a template.

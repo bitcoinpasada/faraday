@@ -137,8 +137,11 @@ impl<R: Root> Runtime<R> {
                         self.frame.want();
                     }
                 }
-                Fx::DropNotes => {
-                    if self.notes.drop_shown() {
+                Fx::DropNotes(key) => {
+                    if self
+                        .notes
+                        .drop_naming(|n| n.names_key() == Some(key), self.clock.now_ms)
+                    {
                         self.frame.want();
                     }
                 }

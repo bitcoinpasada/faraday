@@ -18,6 +18,12 @@ pub enum Said {
 }
 
 impl Worded for Said {
+    fn names_key(&self) -> Option<Fingerprint> {
+        match self {
+            Said::Added(fp) => Some(*fp),
+        }
+    }
+
     fn words(&self, show: &Show<'_>) -> Line {
         match self {
             Said::Added(fp) => Line::Filled(Text::fill(

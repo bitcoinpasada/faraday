@@ -287,8 +287,8 @@ pub enum Fx<M, O> {
     Note(Note),
     /// To the runtime's motion store: where the view goes (section 04, §8.2).
     View(ViewOrder),
-    /// The frame's notes go: the one on show and the ones waiting (the runtime drops both).
-    DropNotes,
+    /// The notes that name this key go, the one on show and the ones waiting; others stay.
+    DropNotes(Fingerprint),
 }
 
 impl<M: Message, O: Message> Effects<M, O> {
@@ -306,8 +306,9 @@ impl<M: Message, O: Message> Effects<M, O> {
     pub fn then(self, m: M) -> Self;
     pub fn out(self, o: O) -> Self;
     pub fn note<W: Worded + Public>(self, n: W) -> Self;
-    /// Drops the frame's notes, the one on show and those waiting.
-    pub fn drop_notes(self) -> Self;
+    /// Withdraws the notes that name this key (`Worded::names_key`), the one on show and those
+    /// waiting; every other note keeps its turn.
+    pub fn drop_notes(self, key: Fingerprint) -> Self;
     pub fn view(self, v: ViewOrder) -> Self;
     /// A composite takes a child's effects into its own (§6).
     pub fn lift<N: Message, P: Message>(self, msg: fn(M) -> N, out: fn(O) -> Route<N, P>) -> Effects<N, P>;

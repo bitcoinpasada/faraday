@@ -123,7 +123,7 @@ pub(crate) fn update(press: PublishedPress, view: &View<'_>) -> Effects<Msg, Out
         PublishedPress::Remove => {
             // The "Key ... added" note of the key just removed goes with it (`main` cleared it).
             Effects::none()
-                .drop_notes()
+                .drop_notes(key.fingerprint)
                 .change(RemoveKey(id), false, |_, _| Msg::PublishedDone)
         }
         // A sample is never kept: only Remove takes it.
