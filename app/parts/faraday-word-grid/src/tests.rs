@@ -125,7 +125,7 @@ fn backspace_on_an_empty_field_reopens_the_word_before() {
 }
 
 /// Invariant: A caret key past a word's left edge opens the word before it for an edit, and the words after it are put back where they were once it is taken again.
-/// Regression: Past a word's edge the earlier word was not reopened (main 0d9ef7dd7).
+/// Regression: Past a word's edge the earlier word was not reopened (main 0d9ef7dd7)
 /// Owner: app
 #[test]
 fn a_caret_key_past_the_edge_reopens_the_earlier_word() {
@@ -182,5 +182,19 @@ fn a_list_with_its_own_keyboard_is_typed_on_it() {
     for (at, lang) in LANGUAGES.iter().enumerate() {
         press(&mut s, Press::Language(at as u8));
         assert_eq!(s.keys().is_some(), crate::on_screen(*lang));
+    }
+}
+
+/// Invariant: A word of a list is found by the keys that type it, whatever its accents or script: a Spanish word with a tilde by its ASCII fold, a Korean word by its jamo.
+/// Regression: Words of a non-Latin list, or typed without their accents, are not found on their BIP-39 list, so a valid seed is not recognised (main 1dff48548)
+/// Owner: app
+#[test]
+fn a_word_is_found_by_the_keys_that_type_it() {
+    for lang in [Language::Spanish, Language::Korean, Language::French] {
+        let found = (0..2048u16).find(|&i| !lang.word(i).is_ascii());
+        let Some(i) = found else { continue };
+        let Some(keys) = lang.typed(i) else { continue };
+        let typed: String = keys.as_chars().iter().collect();
+        assert_eq!(crate::typed_index(lang, &typed), Some(i));
     }
 }

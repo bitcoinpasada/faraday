@@ -1,13 +1,254 @@
-use faraday_kernel::AtLock;
+//! What Add a key holds: the form and the words typed on it, the parts collected, the passphrase
+//! (typed twice where `main` asks it twice) and the last refusal (`main`'s `EntryState`).
+//!
+//! Every secret is held by a type that wipes: `SecretText`, the grid's entry, the parts, the
+//! passphrase field. Nothing here is `Clone`, and the state's `Debug` is not derived.
 
-#[derive(AtLock)]
+use faraday_bip::bip39;
+use faraday_bip::codex32::{self, Codex32};
+use faraday_bip::keys::Fingerprint;
+use faraday_bip::slip39;
+use faraday_forms::Form;
+use faraday_kernel::{AtLock, Holds, Public, WalletId};
+use faraday_keys::Refusal as KeysRefusal;
+use faraday_keys::xprv::HexSeedRefusal;
+use faraday_pass_field as pass;
+use faraday_text::secret::SecretText;
+use faraday_ways_in as ways;
+
+use crate::parts::Parts;
+
+/// Where the key goes once it is added, as far as Add a key itself acts on it (`main`'s `back`).
+#[derive(Public, Copy, PartialEq, Eq, Default)]
+pub enum Back {
+    /// Add a key was opened for itself.
+    #[default]
+    Nowhere,
+    /// Restore's open slot: it takes only a key that fills a slot, and asks the passphrase once.
+    Restore,
+    /// Spend from a backup: the passphrase is asked once.
+    SpendBackup,
+    /// Wallets.
+    Wallets,
+    /// Check a signer: a key that is not the one asked for reads as the wrong seed.
+    SignerCheck,
+    /// Any other screen.
+    Other,
+}
+
+/// How Add a key was begun.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub struct Begin {
+    /// Which opener drew the ways in.
+    pub opening: ways::Opening,
+    /// The fingerprint of the slot the key is meant for.
+    pub wanted: Option<Fingerprint>,
+    /// The loaded wallet any of whose missing keys the words may give.
+    pub wallet: Option<WalletId>,
+    /// Where the key goes.
+    pub back: Back,
+    /// Every list's words go on the word keyboard (a small panel has none of its own).
+    pub on_keys: bool,
+}
+
+impl Begin {
+    /// Add a key opened for itself.
+    #[must_use]
+    pub fn add_a_key() -> Begin {
+        Begin {
+            opening: ways::Opening::AddAKey,
+            wanted: None,
+            wallet: None,
+            back: Back::Nowhere,
+            on_keys: false,
+        }
+    }
+}
+
+/// The last refusal, as a typed value; `present` words it (A30).
+pub(crate) enum Problem {
+    /// The word in this place is on no word of the list at this place.
+    NotInList { at: u16, language: u8 },
+    /// The words are not a mnemonic: a count, a checksum.
+    Mnemonic(bip39::Error),
+    /// A share that is not one.
+    NotSlip39(slip39::Error),
+    /// A share that is in already.
+    ShareDuplicate,
+    /// No room for another share.
+    SharesFull,
+    /// A string that is not a codex32 string; `index` is its share index character, lower case.
+    NotCodex32 {
+        error: codex32::Error,
+        index: Option<u8>,
+    },
+    /// A string of another seed.
+    OtherSeedString,
+    /// A Seed XOR part whose words are not BIP-39 words.
+    NotWords(bip39::Error),
+    /// A Seed XOR part past the parts' room, or of another size.
+    EveryPartHas,
+    /// Seed XOR needs more parts.
+    XorNeeds,
+    /// A hex seed that is not one.
+    Hex(HexSeedRefusal),
+    /// The session refused the key.
+    Keys(KeysRefusal),
+    /// The passphrase field refused the key just typed.
+    Pass(pass::Refused),
+}
+
+/// A string at an index already in, which differs from the one held (`docs/CODEX32.md` §8.5):
+/// held until Keep the one held or Replace it. Its string is a secret and wipes itself.
+pub(crate) struct Clash {
+    pub(crate) string: Codex32,
+}
+
+/// Add a key's state.
 pub struct State {
-    #[lock(public)]
-    skeleton: (),
+    pub(crate) ways: ways::State,
+    pub(crate) begun: Begin,
+    pub(crate) pass: pass::State,
+    /// Typing goes to the passphrase rather than the words.
+    pub(crate) on_passphrase: bool,
+    /// What is typed in a form other than words: a share's words, a string, a key, a seed.
+    pub(crate) line: SecretText,
+    pub(crate) parts: Parts,
+    pub(crate) clash: Option<Clash>,
+    /// The last string typed was in already, the same.
+    pub(crate) already: bool,
+    pub(crate) problem: Option<Problem>,
+    /// The problem is the passphrase field's refusal of the key just typed: it stays until the
+    /// next key.
+    pub(crate) refused: bool,
+    /// A key is on its way to the session and its answer has not come.
+    pub(crate) adding: bool,
 }
 
 impl State {
     pub(crate) fn new() -> State {
-        State { skeleton: () }
+        State::begin(Begin::add_a_key())
+    }
+
+    /// A fresh entry begun as `begun` says.
+    pub(crate) fn begin(begun: Begin) -> State {
+        let pair = Self::asks_twice(&begun);
+        let pass = if pair {
+            pass::State::pair(pass::Kind::Bip39)
+        } else {
+            pass::State::new(pass::Kind::Bip39)
+        };
+        State {
+            ways: ways::State::new(begun.on_keys),
+            begun,
+            pass: pass.waiting_for_eye(),
+            on_passphrase: false,
+            line: SecretText::new(),
+            parts: Parts::default(),
+            clash: None,
+            already: false,
+            problem: None,
+            refused: false,
+            adding: false,
+        }
+    }
+
+    /// Whether the BIP-39 passphrase is typed twice: nothing checks it, and a typo makes another
+    /// key. Not where it is checked against a wallet (Restore, Spend from a backup, a wallet's
+    /// missing key).
+    fn asks_twice(b: &Begin) -> bool {
+        b.wallet.is_none() && !matches!(b.back, Back::Restore | Back::SpendBackup)
+    }
+
+    /// Whether the passphrase is asked twice here.
+    #[must_use]
+    pub fn pair(&self) -> bool {
+        Self::asks_twice(&self.begun)
+    }
+
+    /// The passphrase is asked twice and the two differ: the key waits.
+    #[must_use]
+    pub fn differs(&self) -> bool {
+        self.pair() && self.pass.differ()
+    }
+
+    /// The form being typed.
+    #[must_use]
+    pub fn form(&self) -> Form {
+        self.ways.form()
+    }
+
+    /// Something typed: the words or the line.
+    #[must_use]
+    pub fn typed(&self) -> bool {
+        match self.form() {
+            Form::Words => !self.ways.grid().is_empty(),
+            _ => !self.line.is_empty(),
+        }
+    }
+
+    /// Whether any secret is held: a word, a part, a passphrase, a typed line.
+    #[must_use]
+    pub fn holds_any(&self) -> bool {
+        self.ways.grid().holds_any()
+            || self.pass.holds_any()
+            || !self.line.is_empty()
+            || self.parts.holds_any()
+            || self.clash.is_some()
+    }
+
+    /// The parts collected.
+    #[must_use]
+    pub fn parts(&self) -> &Parts {
+        &self.parts
+    }
+
+    /// A key is on its way to the session.
+    #[must_use]
+    pub fn adding(&self) -> bool {
+        self.adding
+    }
+
+    /// Forgets everything typed and chosen, and begins again as `begun` says.
+    pub(crate) fn reset(&mut self, begun: Begin) {
+        *self = State::begin(begun);
+    }
+
+    /// Clears the problem, but the passphrase field's refusal of the key just typed, which stays
+    /// until the next key.
+    pub(crate) fn clear_problem(&mut self) {
+        if !core::mem::take(&mut self.refused) {
+            self.problem = None;
+        }
+    }
+}
+
+impl AtLock for State {
+    fn holds(&self) -> Holds {
+        Holds {
+            kept: false,
+            typed: self.holds_any(),
+            session: false,
+            asks_first: None,
+        }
+    }
+
+    /// The passphrase's eye closes; what was typed stays.
+    fn hide(&mut self) {
+        self.ways.hide();
+        self.pass.hide();
+    }
+
+    fn at_lock(&mut self) {
+        self.ways.at_lock();
+        self.pass.at_lock();
+        self.line.clear();
+        self.parts.clear();
+        self.clash = None;
+        self.problem = None;
+        self.already = false;
+        self.refused = false;
+        self.adding = false;
+        self.on_passphrase = false;
     }
 }

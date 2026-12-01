@@ -48,7 +48,7 @@ impl State {
     }
 
     /// Forgets what the form holds and shows `form` with the chips of the other forms.
-    pub(crate) fn choose(&mut self, form: Form) {
+    pub fn choose_form(&mut self, form: Form) {
         let on_keys = self.grid.on_keys();
         self.grid = grid::State::new(on_keys);
         self.form = form;

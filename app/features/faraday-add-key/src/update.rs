@@ -1,12 +1,29 @@
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, View};
+use faraday_forms::Form;
+use faraday_kernel::{
+    Carried, Ctx, Effects, FactsChanged, Feature, Notice, Public, SelfTest, View,
+};
+use faraday_pass_field as pass;
 
-use crate::{AddKey, Msg, Out, State};
+use crate::add::{added, key_in, press_in};
+use crate::state::State;
+use crate::{AddKey as Feat, Msg, Out, Press};
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
-pub enum Refusal {}
+pub enum Refusal {
+    /// The self-test has not passed: keys load once it has.
+    SelfTest,
+    /// A stick is in the way; true where the medium is a card.
+    Stick(bool),
+    /// The two passphrases differ: the key waits.
+    Differ,
+    /// The passphrase was typed with a hardware keyboard and its eye has not been opened once.
+    Eye,
+    /// The parts in are not enough to make the key.
+    NotReady,
+}
 
-impl Feature for AddKey {
+impl Feature for Feat {
     type State = State;
     type Msg = Msg;
     type Out = Out;
@@ -16,15 +33,84 @@ impl Feature for AddKey {
         (State::new(), Effects::none())
     }
 
-    fn update(_state: &mut State, _msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        todo!()
+    fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        match msg {
+            Msg::Press(press) => press_in(state, press, cx),
+            Msg::Key(key) => key_in(state, key, cx),
+            Msg::Begin(begun) => {
+                state.reset(begun);
+                Effects::none()
+            }
+            Msg::Added(done) => added(state, done, cx),
+        }
     }
 
-    fn notice(_state: &mut State, _notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        todo!()
+    fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        match notice {
+            // What was typed into a screen is dropped however the screen was left (A13).
+            Notice::Left => {
+                let begun = state.begun;
+                state.reset(begun);
+            }
+            // The eye of the passphrase closes; what was typed stays.
+            Notice::Hide => {
+                use faraday_kernel::AtLock;
+                state.hide();
+            }
+            // A stick arriving empties the passphrase fields.
+            Notice::Facts(FactsChanged::Sticks) => {
+                let _ = pass::update(&mut state.pass, pass::Msg::Clear, cx);
+            }
+            Notice::Facts(
+                FactsChanged::Display
+                | FactsChanged::Cameras
+                | FactsChanged::Time
+                | FactsChanged::Downloads
+                | FactsChanged::System,
+            )
+            | Notice::Shared(_)
+            | Notice::LockStopped => {}
+        }
+        Effects::none()
     }
 
-    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
-        todo!()
+    fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
+        let Msg::Press(press) = msg else { return None };
+        match press {
+            Press::Add | Press::Recover => {
+                if !matches!(view.facts.selftest, SelfTest::Passed) {
+                    return Some(Refusal::SelfTest);
+                }
+                if !view.facts.may_load_keys() {
+                    return Some(Refusal::Stick(matches!(
+                        view.facts.medium,
+                        faraday_port::values::Medium::SdCard
+                    )));
+                }
+                if state.differs() {
+                    return Some(Refusal::Differ);
+                }
+                if state.pass.waits() {
+                    return Some(Refusal::Eye);
+                }
+                let form = state.form();
+                if matches!(press, Press::Recover)
+                    && matches!(form, Form::Slip39 | Form::Codex32 | Form::Xor)
+                    && !state.parts.ready(form)
+                {
+                    return Some(Refusal::NotReady);
+                }
+                None
+            }
+            Press::Ways(_)
+            | Press::Pass(_)
+            | Press::Clear
+            | Press::Part
+            | Press::Field
+            | Press::Passphrase
+            | Press::Scan
+            | Press::Keep
+            | Press::Replace => None,
+        }
     }
 }

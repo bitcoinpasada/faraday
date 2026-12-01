@@ -1,0 +1,439 @@
+//! What a press and a key do, and how a key is added (`main`'s `entry_act`, `entry_add`,
+//! `form_add_part`, `form_recover` and the key handlers of its state).
+
+use faraday_bip::bip39::Language;
+use faraday_forms::Form;
+use faraday_kernel::session::{AddKey, KeyInput};
+use faraday_kernel::{Ctx, Effects, KeyId};
+use faraday_keys::Refusal as KeysRefusal;
+use faraday_pass_field as pass;
+use faraday_port::bytes::Bytes;
+use faraday_port::event::Key;
+use faraday_text::secret::SecretText;
+use faraday_ways_in as ways;
+use faraday_word_grid as grid;
+
+use crate::parts::Added as PartAdded;
+use crate::present::Said;
+use crate::state::{Back, Clash, Problem, State};
+use crate::{Added, Msg, Out, Press};
+
+/// One press.
+pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    match press {
+        Press::Ways(press) => {
+            let before = state.form();
+            let form_chosen = matches!(press, ways::Press::Form(_));
+            let _ = ways::update(&mut state.ways, ways::Msg::Press(press), cx);
+            state.problem = None;
+            if form_chosen || state.form() != before {
+                // A new form starts with nothing held: the passphrase and what was typed go.
+                let begun = state.begun;
+                let form = state.form();
+                state.reset(begun);
+                state.ways.choose_form(form);
+            }
+            Effects::none()
+        }
+        Press::Pass(press) => {
+            let _ = pass::update(&mut state.pass, pass::Msg::Press(press), cx);
+            state.on_passphrase = true;
+            Effects::none()
+        }
+        Press::Add => add_words(state),
+        Press::Clear => {
+            let _ = ways::update(&mut state.ways, ways::Msg::Grid(grid::Msg::Clear), cx);
+            state.line.clear();
+            state.problem = None;
+            Effects::none()
+        }
+        Press::Part => {
+            add_part(state, cx);
+            Effects::none()
+        }
+        Press::Recover => recover(state),
+        Press::Field => {
+            state.on_passphrase = false;
+            let _ = pass::update(
+                &mut state.pass,
+                pass::Msg::Press(pass::Press::Box(pass::Which::First)),
+                cx,
+            );
+            Effects::none()
+        }
+        Press::Passphrase => {
+            state.on_passphrase = !(state.on_passphrase && !state.pass.on_again());
+            let _ = pass::update(
+                &mut state.pass,
+                pass::Msg::Press(pass::Press::Box(pass::Which::First)),
+                cx,
+            );
+            Effects::none()
+        }
+        Press::Scan => Effects::none().out(Out::Scan(faraday_kernel::ScanFor::Key)),
+        Press::Keep => {
+            state.clash = None;
+            Effects::none()
+        }
+        Press::Replace => {
+            let ready = match state.clash.take() {
+                Some(Clash { string }) => state.parts.replace(string),
+                None => false,
+            };
+            if ready {
+                recover(state)
+            } else {
+                Effects::none()
+            }
+        }
+    }
+}
+
+/// One key of the computer's keyboard.
+pub(crate) fn key_in(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    state.clear_problem();
+    // A codex32 string at an index already in waits on its answer; Escape keeps the one held.
+    if state.clash.is_some() {
+        if key == Key::Escape {
+            state.clash = None;
+        }
+        return Effects::none();
+    }
+    if state.on_passphrase {
+        return pass_key(state, key, cx);
+    }
+    match state.form() {
+        Form::Words => words_key(state, key, cx),
+        Form::Xprv | Form::HexSeed => line_key(state, key),
+        Form::Slip39 | Form::Codex32 | Form::Xor => part_key(state, key, cx),
+        Form::Krux => Effects::none(),
+    }
+}
+
+/// A key while the passphrase field has the keyboard. Enter says what to do with the words or
+/// parts typed. A character and Backspace are the field's, with the stick rule; where one is
+/// refused the field says why.
+fn pass_key(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let _ = pass::update(&mut state.pass, pass::Msg::Key(key, pass::By::Hardware), cx);
+    match state.pass.last() {
+        pass::Last::Refused(why) => {
+            state.problem = Some(Problem::Pass(why));
+            state.refused = true;
+        }
+        // The first field's Enter moves to the second.
+        pass::Last::Enter if state.pair() && !state.pass.on_again() => {
+            let _ = pass::update(
+                &mut state.pass,
+                pass::Msg::Press(pass::Press::Box(pass::Which::Again)),
+                cx,
+            );
+        }
+        pass::Last::Enter => {
+            return if state.form() == Form::Words {
+                add_words(state)
+            } else {
+                recover(state)
+            };
+        }
+        pass::Last::Escape => {
+            state.on_passphrase = false;
+        }
+        // Tab of a field that is not a pair leaves it.
+        pass::Last::Ignored if key == Key::Tab => state.on_passphrase = false,
+        pass::Last::Nothing | pass::Last::Typed | pass::Last::Ignored => {}
+    }
+    Effects::none()
+}
+
+/// A key on the words form: into the grid; Enter adds.
+fn words_key(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let _ = ways::update(
+        &mut state.ways,
+        ways::Msg::Grid(grid::Msg::Key(key, false)),
+        cx,
+    );
+    match state.ways.grid().last() {
+        Some(grid::WordKey::Enter) => return add_words(state),
+        Some(grid::WordKey::NotInList(at)) => {
+            state.problem = Some(Problem::NotInList {
+                at: u16::try_from(at).unwrap_or(u16::MAX),
+                language: state.ways.grid().language_at(),
+            });
+        }
+        Some(grid::WordKey::Edited | grid::WordKey::Escape | grid::WordKey::Ignored) | None => {}
+    }
+    Effects::none()
+}
+
+/// One line of text: what is typed is kept as it is, with its case (`docs/KEY-FORMS.md` §6).
+fn line_key(state: &mut State, key: Key) -> Effects<Msg, Out> {
+    match key {
+        Key::Char(c) if !c.is_control() => state.line.push(c),
+        Key::Backspace => {
+            state.line.pop();
+        }
+        Key::Enter => return recover(state),
+        _ => {}
+    }
+    Effects::none()
+}
+
+/// The word just typed into `line`, the way Tab completes it: the one word of the list this
+/// form's words come from that its letters can still become, if only one.
+fn tab_word(state: &State) -> Option<faraday_text::Text> {
+    match state.form() {
+        Form::Xor => grid::completion(Language::English, &state.line),
+        Form::Slip39 => grid::slip39_completion(&state.line),
+        Form::Words | Form::Codex32 | Form::Krux | Form::Xprv | Form::HexSeed => None,
+    }
+}
+
+/// Completes the word just typed into `line`.
+fn complete_word(state: &mut State) {
+    if let Some(word) = tab_word(state) {
+        let cut = state.line.rfind(' ').map(|i| i + 1).unwrap_or(0);
+        state.line.truncate(cut);
+        state.line.push_str(&word);
+        state.line.push(' ');
+    }
+}
+
+/// A key typed into a form other than words: SLIP-39 shares, a codex32 string or Seed XOR parts.
+/// Letters complete a word that is whole; Tab completes the one it can only be.
+fn part_key(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let codex32 = state.form() == Form::Codex32;
+    match key {
+        Key::Char(c) if c.is_ascii_alphabetic() || (codex32 && c.is_ascii_digit()) => {
+            state.line.push(c.to_ascii_lowercase());
+            state.already = false;
+            if !codex32 {
+                let prefix = state.line.rsplit(' ').next().unwrap_or("");
+                if !prefix.is_empty() && tab_word(state).as_deref() == Some(prefix) {
+                    complete_word(state);
+                }
+            }
+        }
+        Key::Char(' ') if !codex32 => {
+            if !state.line.is_empty() && !state.line.ends_with(' ') {
+                state.line.push(' ');
+            }
+        }
+        Key::Tab if !codex32 => complete_word(state),
+        Key::Backspace => {
+            state.line.pop();
+        }
+        Key::Enter if state.line.trim().is_empty() => return recover(state),
+        Key::Enter => {
+            let done = add_part(state, cx);
+            if done {
+                return recover(state);
+            }
+        }
+        _ => {}
+    }
+    Effects::none()
+}
+
+/// The typed text as one more part: a share, a string or a Seed XOR part. Returns whether a codex32
+/// string just completed the key (it is the key already).
+fn add_part(state: &mut State, cx: &Ctx<'_>) -> bool {
+    let form = state.form();
+    let text: String = state
+        .line
+        .trim()
+        .chars()
+        .flat_map(char::to_lowercase)
+        .collect();
+    let result: Result<bool, Problem> = match form {
+        Form::Slip39 => state.parts.add_slip39(&text).map(|()| false),
+        Form::Xor => state.parts.add_xor(cx, &text).map(|()| false),
+        Form::Codex32 => {
+            // Read as typed: BIP 93 refuses mixed case.
+            let given = state.line.trim().to_owned();
+            state.already = false;
+            match state.parts.add_codex32(&given) {
+                Ok(PartAdded::New) => Ok(state.parts.ready(Form::Codex32)),
+                Ok(PartAdded::Already) => {
+                    state.already = true;
+                    Ok(false)
+                }
+                Ok(PartAdded::Clash(string)) => {
+                    state.clash = Some(Clash { string });
+                    Ok(false)
+                }
+                Err(e) => Err(e),
+            }
+        }
+        Form::Words | Form::Krux | Form::Xprv | Form::HexSeed => Ok(false),
+    };
+    match result {
+        Ok(done) => {
+            state.line.clear();
+            state.problem = None;
+            done
+        }
+        Err(problem) => {
+            state.problem = Some(problem);
+            false
+        }
+    }
+}
+
+/// The words of `idx`, as the list's own words, separated by spaces.
+fn joined(lang: Language, idx: &[u16]) -> SecretText {
+    let mut words = SecretText::new();
+    for (k, i) in idx.iter().enumerate() {
+        if k > 0 {
+            words.push(' ');
+        }
+        words.push_str(lang.word(*i));
+    }
+    words
+}
+
+/// Sends the key to the session: one change, whose answer is `Msg::Added`.
+fn send(state: &mut State, key: KeyInput, passphrase: Option<SecretText>) -> Effects<Msg, Out> {
+    state.problem = None;
+    state.adding = true;
+    Effects::none().change(AddKey { key, passphrase }, 0u8, |_, done| Msg::Added(done))
+}
+
+/// Add key on the words form: the words typed must be on the list and make a mnemonic, then the
+/// session takes them with the passphrase.
+fn add_words(state: &mut State) -> Effects<Msg, Out> {
+    if state.adding {
+        return Effects::none();
+    }
+    let lang = state.ways.grid().language();
+    let idx = match state.ways.grid_mut().take_indices() {
+        Ok(idx) => idx,
+        Err(grid::Fault::NotInList { at, language }) => {
+            state.problem = Some(Problem::NotInList { at, language });
+            return Effects::none();
+        }
+    };
+    if let Err(e) = faraday_keys::words::from_indices(lang, idx.as_slice()) {
+        state.problem = Some(Problem::Mnemonic(e));
+        return Effects::none();
+    }
+    let words = joined(lang, idx.as_slice());
+    let pass = state.pass.job_copy();
+    send(state, KeyInput::Words(words), Some(pass))
+}
+
+/// Puts the parts together, or takes the line typed, and adds the key they make.
+fn recover(state: &mut State) -> Effects<Msg, Out> {
+    if state.adding {
+        return Effects::none();
+    }
+    let form = state.form();
+    match form {
+        Form::Words => add_words(state),
+        Form::Krux => Effects::none(),
+        Form::Slip39 => {
+            // SLIP-39's words are its own list's: the session parses each as a share.
+            let shares: Vec<SecretText> = state
+                .parts
+                .slip39
+                .iter()
+                .map(|s| {
+                    let mut text = SecretText::new();
+                    for k in 0..s.word_count() {
+                        if k > 0 {
+                            text.push(' ');
+                        }
+                        text.push_str(s.word(k));
+                    }
+                    text
+                })
+                .collect();
+            let pass = state.pass.job_copy();
+            send(state, KeyInput::Shares(shares), Some(pass))
+        }
+        Form::Codex32 => {
+            let strings: Vec<SecretText> = state
+                .parts
+                .codex32
+                .iter()
+                .map(|s| SecretText::of(s.encode().as_str()))
+                .collect();
+            send(state, KeyInput::Shares(strings), None)
+        }
+        Form::Xor => match state.parts.xor.entropy() {
+            Ok(entropy) => {
+                match faraday_keys::words::from_entropy(Language::English, entropy.as_bytes()) {
+                    Ok(m) => {
+                        let words = joined(Language::English, m.indices());
+                        let pass = state.pass.job_copy();
+                        send(state, KeyInput::Words(words), Some(pass))
+                    }
+                    Err(e) => {
+                        state.problem = Some(Problem::NotWords(e));
+                        Effects::none()
+                    }
+                }
+            }
+            Err(_) => {
+                state.problem = Some(Problem::XorNeeds);
+                Effects::none()
+            }
+        },
+        Form::Xprv => {
+            let text = SecretText::of(state.line.trim());
+            send(state, KeyInput::Xprv(text), None)
+        }
+        Form::HexSeed => match faraday_keys::xprv::parse_hex_seed(state.line.trim()) {
+            Ok(seed) => {
+                let bytes = Bytes::new(seed.to_vec());
+                send(state, KeyInput::Seed(bytes), None)
+            }
+            Err(e) => {
+                state.problem = Some(Problem::Hex(e));
+                Effects::none()
+            }
+        },
+    }
+}
+
+/// The session's answer to the key sent.
+pub(crate) fn added(
+    state: &mut State,
+    done: Result<KeyId, KeysRefusal>,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    state.adding = false;
+    let begun = state.begun;
+    match done {
+        Ok(id) => {
+            let Some(fingerprint) = cx.view.session.key(id).map(|k| k.fingerprint) else {
+                state.reset(begun);
+                return Effects::none();
+            };
+            state.reset(begun);
+            Effects::none()
+                .note(Said::Added(fingerprint))
+                .out(Out::Added(Added {
+                    fingerprint,
+                    key: Some(id),
+                }))
+        }
+        // A seed already loaded is taken as given by a Restore slot, Spend from a backup and
+        // Wallets, and by Add a key itself: the screen goes on as for a key just loaded.
+        Err(KeysRefusal::Duplicate(fingerprint))
+            if matches!(
+                begun.back,
+                Back::Nowhere | Back::Restore | Back::SpendBackup | Back::Wallets
+            ) =>
+        {
+            state.reset(begun);
+            Effects::none().out(Out::Added(Added {
+                fingerprint,
+                key: None,
+            }))
+        }
+        Err(e) => {
+            state.problem = Some(Problem::Keys(e));
+            Effects::none()
+        }
+    }
+}

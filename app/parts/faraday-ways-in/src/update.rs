@@ -35,7 +35,7 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
     match msg {
         Msg::Press(Press::Form(code)) => {
             if let Some(form) = Form::from_code(code) {
-                state.choose(form);
+                state.choose_form(form);
             }
         }
         Msg::Press(Press::OtherForms) => state.other_forms = true,

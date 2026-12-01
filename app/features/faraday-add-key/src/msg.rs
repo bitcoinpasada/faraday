@@ -1,15 +1,40 @@
-use faraday_kernel::{Gate, Message, ScanFor};
+use faraday_bip::keys::Fingerprint;
+use faraday_kernel::{Gate, KeyId, Message, Public, ScanFor};
+use faraday_keys::Refusal as KeysRefusal;
+use faraday_pass_field as pass;
+use faraday_port::event::Key;
 use faraday_present::Pressed;
+use faraday_ways_in as ways;
+
+use crate::state::Begin;
 
 #[derive(Message)]
 pub enum Msg {
     Press(Press),
+    /// A key of the computer's keyboard. The character is a secret, so the variant is withheld
+    /// from the log.
+    #[withheld]
+    Key(Key),
+    /// Add a key begun: the fields forgotten, the opener and where the key goes taken.
+    Begin(Begin),
+    /// The session's answer to the key sent.
+    #[withheld]
+    Added(Result<KeyId, KeysRefusal>),
 }
 
 impl From<Press> for Msg {
-    fn from(_press: Press) -> Msg {
-        todo!()
+    fn from(press: Press) -> Msg {
+        Msg::Press(press)
     }
+}
+
+/// What a key added tells the parent: whose it is, and its handle where the session minted one
+/// (a seed already loaded has the session's handle already, which the parent reads by the
+/// fingerprint).
+#[derive(Public, Copy, PartialEq, Eq)]
+pub struct Added {
+    pub fingerprint: Fingerprint,
+    pub key: Option<KeyId>,
 }
 
 /// What the feature tells its parent.
@@ -19,8 +44,33 @@ pub enum Out {
     Scan(ScanFor),
     /// A press that would show a secret.
     Reveal(Gate),
+    /// A key came in, or was in already and is taken as given.
+    Added(Added),
 }
 
 /// What a press on this feature's page sends.
 #[derive(Clone, PartialEq, Pressed)]
-pub enum Press {}
+pub enum Press {
+    /// The form pick and the word grid under it.
+    Ways(ways::Press),
+    /// The passphrase's boxes and eye.
+    Pass(pass::Press),
+    /// Add key on the words form.
+    Add,
+    /// Clear.
+    Clear,
+    /// Add the typed text as one more share, string or part.
+    Part,
+    /// Make the key of the parts, or of the line typed.
+    Recover,
+    /// A field of the form pressed: neither passphrase field has the focus.
+    Field,
+    /// The passphrase's chip: its field opens or closes.
+    Passphrase,
+    /// Scan a SeedQR.
+    Scan,
+    /// Keep the codex32 string held at the index typed.
+    Keep,
+    /// Replace the string held with the one typed.
+    Replace,
+}
