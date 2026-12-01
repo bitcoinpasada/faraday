@@ -10,6 +10,7 @@ pub mod board;
 #[cfg(test)]
 mod board_tests;
 mod checklist;
+mod codex32;
 mod model;
 mod msg;
 mod present;
@@ -17,12 +18,18 @@ mod shape;
 mod state;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_codex32;
 mod update;
 
 use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;
 
 pub use checklist::{Kind, Title};
+pub use codex32::rules::{
+    Differs, Found, Mark, Proof, Rotation, check, next_index, prove, rotation, stick_name,
+    stick_name_is, stick_names,
+};
 pub use model::Model;
 pub use msg::{From, Msg, Out, Own, Press};
 pub use state::{BackUp, State};

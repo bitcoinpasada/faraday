@@ -1,6 +1,8 @@
 use faraday_kernel::{Ending, FlowMsg, Gate, Message, ScanFor, WalletId};
 use faraday_plan::Item;
+use faraday_port::event::Key;
 use faraday_present::Pressed;
+use faraday_text::secret::SecretText;
 
 use crate::board::BoardPress;
 use crate::{Page, Step};
@@ -40,6 +42,28 @@ pub enum Own {
     /// order of the parts: they are the seed's set now, and its old set is kept where the plan
     /// can keep it.
     PartsMade { seed: usize, parts: Vec<[u8; 4]> },
+    /// Seed `seed`'s codex32 strings were made here, each with its share index (a bech32
+    /// value): the item compares what is typed back with them, and a scan counts only when it
+    /// equals one.
+    #[withheld]
+    StringsMade {
+        seed: usize,
+        strings: Vec<(usize, SecretText)>,
+    },
+    /// String `j` of the open codex32 item is to be typed back.
+    OpenString(usize),
+    /// A key of the codex32 keyboard on the open string.
+    #[withheld]
+    StringKey(Key),
+    /// What the camera read off the Codex32QR drawn of the open string.
+    #[withheld]
+    StringScanned(SecretText),
+    /// **Continue** on the open string.
+    StringNext,
+    /// **Skip** on the open string: a first press asks, a second goes on.
+    StringSkip,
+    /// Back to the codex32 item's list of strings.
+    StringList,
 }
 
 /// Where a backup was begun from (03 §6.1).
@@ -83,6 +107,14 @@ pub enum Press {
     Next(Item),
     /// A press on the board (boxed: the largest press would otherwise size every page's model).
     Board(Box<BoardPress>),
+    /// String `j` of the codex32 item is to be typed back.
+    OpenString(usize),
+    /// Continue on the open string.
+    StringNext,
+    /// Skip the open string.
+    StringSkip,
+    /// Back to the list of strings.
+    StringList,
 }
 
 impl core::convert::From<Press> for Own {
@@ -92,6 +124,10 @@ impl core::convert::From<Press> for Own {
             Press::Open(n) => Own::Open(n),
             Press::Next(n) => Own::Next(n),
             Press::Board(p) => Own::Board(*p),
+            Press::OpenString(j) => Own::OpenString(j),
+            Press::StringNext => Own::StringNext,
+            Press::StringSkip => Own::StringSkip,
+            Press::StringList => Own::StringList,
         }
     }
 }

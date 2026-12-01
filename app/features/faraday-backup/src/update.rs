@@ -222,6 +222,34 @@ impl StepFlow for BackUp {
                 FlowFx::<BackUp>::none()
             }
             Own::PartsMade { seed, parts } => self.parts_made(seed, parts, cx),
+            Own::StringsMade { seed, strings } => {
+                self.c32_made(seed, strings);
+                FlowFx::<BackUp>::none()
+            }
+            Own::OpenString(j) => {
+                self.c32_open(j);
+                FlowFx::<BackUp>::none()
+            }
+            Own::StringKey(key) => {
+                self.c32_key(key);
+                FlowFx::<BackUp>::none()
+            }
+            Own::StringScanned(text) => {
+                self.c32_scanned(&text);
+                FlowFx::<BackUp>::none()
+            }
+            Own::StringNext => {
+                self.c32_next(cx);
+                FlowFx::<BackUp>::none()
+            }
+            Own::StringSkip => {
+                self.c32_skip(cx);
+                FlowFx::<BackUp>::none()
+            }
+            Own::StringList => {
+                self.c32_list();
+                FlowFx::<BackUp>::none()
+            }
         }
     }
 
@@ -278,6 +306,13 @@ impl StepFlow for BackUp {
             // An answer (the split's result) is never refused (03 section 2.2): `parts_made`
             // drops one that no longer applies and says so.
             Own::PartsMade { .. }
+            | Own::StringsMade { .. }
+            | Own::OpenString(_)
+            | Own::StringKey(_)
+            | Own::StringScanned(_)
+            | Own::StringNext
+            | Own::StringSkip
+            | Own::StringList
             | Own::Shown
             | Own::Copied { .. }
             | Own::Phrased { .. }

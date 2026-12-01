@@ -195,10 +195,19 @@ impl ShowFlow for BackUp {
                         Offered::Refused(FlowPress::Own(Press::Next(r.item)), refused(&refusal))
                     }
                 };
-                Content(vec![
-                    Block::Heading(Shown::made(title_text(&r.title))),
-                    Block::Buttons(vec![button(label, Style::Filled, offered)]),
-                ])
+                let mut blocks = vec![Block::Heading(Shown::made(title_text(&r.title)))];
+                // The string open is typed back before the item goes on.
+                match r.item {
+                    Item::Codex32(i) if self.codex().item(i).is_some_and(|s| s.at().is_some()) => {
+                        blocks.extend(self.c32_blocks(i, r.item));
+                    }
+                    Item::Codex32(i) => {
+                        blocks.extend(self.c32_blocks(i, r.item));
+                        blocks.push(Block::Buttons(vec![button(label, Style::Filled, offered)]));
+                    }
+                    _ => blocks.push(Block::Buttons(vec![button(label, Style::Filled, offered)])),
+                }
+                Content(blocks)
             }
         }
     }

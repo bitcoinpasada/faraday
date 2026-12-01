@@ -5,6 +5,7 @@ use faraday_plan::{Answers, At, Edit, Item, Mapped, Shape, What, sets};
 use crate::From;
 use crate::board::{BoardState, BoardView};
 use crate::checklist::{self, Marks, Row};
+use crate::codex32::Codex;
 use crate::shape::{kept_key, seed_fingerprints, shape_of};
 
 /// What a backup under way holds that a lock loses and that is no secret: it is "something a
@@ -134,6 +135,13 @@ pub struct BackUp {
     /// The board as it is drawn: worked out when the plan, the keys or the board's state change.
     #[lock(session)]
     view: Lost<Option<BoardView>>,
+    /// The strings placed on paper for each seed's codex32 set, by seed: what the codex32 item
+    /// has to check.
+    #[lock(session)]
+    paper: Lost<Vec<Vec<usize>>>,
+    /// The codex32 items' strings, made here or typed back: secret, wiped at a lock.
+    #[lock(typed)]
+    codex: Codex,
 }
 
 /// The two stages of a wallet's backup (`wallet-backup.md`): the plan, then its checklist.
@@ -181,6 +189,8 @@ impl BackUp {
             edits: Lost::new(Vec::new),
             added: Lost::new(|| None),
             view: Lost::new(|| None),
+            paper: Lost::new(Vec::new),
+            codex: Codex::default(),
         }
     }
 
@@ -286,7 +296,6 @@ impl BackUp {
         self.rows.iter().position(|r| r.item == item)
     }
 
-    #[cfg(test)]
     pub(crate) fn marks(&self) -> &Marks {
         &self.marks
     }
@@ -338,6 +347,12 @@ impl BackUp {
             return false;
         }
         let mut answers = Answers::defaults(&self.shape);
+        // A key with a codex32 set places that set: one string per place (`docs/CODEX32.md`
+        // §9.5).
+        let c32 = self.c32_sets(&cx.view);
+        if c32.iter().any(Option::is_some) {
+            answers = faraday_plan::codex32::standard_over(cx.compute, &self.shape, &c32, answers);
+        }
         let (xor, slip39) = self.set_facts(&cx.view);
         sets::sync_placed(&mut answers, &self.shape, &xor, &slip39);
         self.answers.set(answers);
@@ -363,6 +378,17 @@ impl BackUp {
             .collect();
         self.parts.set(parts);
         true
+    }
+
+    /// Each seed's codex32 set, where its key here keeps one.
+    pub(crate) fn c32_sets(
+        &self,
+        view: &View<'_>,
+    ) -> Vec<Option<faraday_vault::codex32::SetFacts>> {
+        self.fps
+            .iter()
+            .map(|fp| kept_key(view, *fp).and_then(|k| k.codex32.clone()))
+            .collect()
     }
 
     /// Each seed's Seed XOR and SLIP-39 set, where its key is here and keeps one: what the plan
@@ -391,6 +417,9 @@ impl BackUp {
     /// An open row that is no longer the next to do closes.
     pub(crate) fn rebuild(&mut self, cx: &Ctx<'_>) {
         let mapped = Mapped::of(cx.compute, &self.shape, &self.answers);
+        let paper: Vec<Vec<usize>> = (0..self.shape.seeds.len())
+            .map(|i| faraday_plan::codex32::paper_strings(&self.answers, &mapped, i))
+            .collect();
         let cards = matches!(cx.view.facts.medium, faraday_port::values::Medium::SdCard);
         let rows = checklist::rows(
             &self.shape,
@@ -398,8 +427,10 @@ impl BackUp {
             &mapped,
             &self.marks,
             &self.parts,
+            &paper,
             cards,
         );
+        self.paper.set(paper);
         self.rows.set(rows);
         self.mapped.set(Some(mapped));
         self.keep_open();
@@ -432,9 +463,35 @@ impl BackUp {
     /// Recomputes the rows' done marks from what was done, without working the map out again.
     pub(crate) fn remark(&mut self) {
         for r in self.rows.iter_mut() {
-            r.done = checklist::done(r.item, &self.marks, &self.parts);
+            r.done = checklist::done(r.item, &self.marks, &self.parts, &self.paper);
         }
         self.keep_open();
+    }
+
+    /// The strings placed on paper for seed `i`'s codex32 set.
+    pub(crate) fn paper_of(&self, i: usize) -> &[usize] {
+        self.paper.get(i).map_or(&[], Vec::as_slice)
+    }
+
+    /// The fingerprint of seed `i`.
+    pub(crate) fn fingerprint_of(&self, i: usize) -> Option<Fingerprint> {
+        self.fps.get(i).copied()
+    }
+
+    pub(crate) fn codex(&self) -> &Codex {
+        &self.codex
+    }
+
+    pub(crate) fn codex_mut(&mut self) -> &mut Codex {
+        &mut self.codex
+    }
+
+    /// The codex32 item whose card is open, by its seed.
+    pub(crate) fn open_codex(&self) -> Option<usize> {
+        match (*self.open)? {
+            Item::Codex32(i) => Some(i),
+            _ => None,
+        }
     }
 
     /// Ends the backup: nothing of the wallet stays.

@@ -565,6 +565,16 @@ composite is the one place the hand-over is written, and its test is one routing
   joins the plan; the shape carries the stated quorum and ways to spend, the shares of a key
   loaded without words, and the text-file reading of a held silent payments wallet; a backup
   under way is held until the lock (`holds().session`), and a lock or the wallet going ends it.
+- Built: the codex32 item (`faraday-backup`, `codex32/`): a key with a codex32 set places its
+  strings on paper at the start; the item lists the strings placed (checked, skipped or not
+  checked) and opens one to type back; a string is checked only at its full length (box for box
+  against a string made here, else its checksum and its threshold, identifier and index), a
+  scanned copy counts only when it equals a string made here, strings typed back count once they
+  rebuild the key (`faraday-keys`) and a share is never proved by the secret (`prove`), Skip asks
+  once and skips on the second press, and the item is done when every string placed is checked or
+  skipped; the strings made and typed back are `SecretText`, held as typed (`holds().typed`) and
+  wiped at a lock; the stick names of a string and its Codex32QR (`stick_names`) and the rules of
+  rotating a set and of the next free index are exported.
 - Built: the backup board (`faraday-backup` `board/`, drawn by the kit's board organism): the plan stage
   shows the places with their paper and sticks, the vaults on a stick, the watch-only software and the
   list of what can be placed, read-only until Customize backup, the ready plans first. Its rules and
@@ -587,7 +597,7 @@ composite is the one place the hand-over is written, and its test is one routing
   organism draws one column of boxes), the names typed with a vault open, the marks that follow a
   vault's stick, the sheet-waiting save without encryption, and a tour that reaches the board;
   the plan's questions; the
-  codex32 item; the item cards (the shown seed and SeedQR, the typed-back check of the words, the
+  item cards (the shown seed and SeedQR, the typed-back check of the words, the
   passphrase and the Seed XOR parts, the scan, Krux codes, the vault, seed files, sheets, public
   files, the descriptor, Sticks) and their done marks, which an item reads as not done until each
   is built (Copy, Passphrase and Seed XOR parts take theirs from the matches the cards send);
