@@ -761,6 +761,11 @@ fn a_stick_arriving_empties_the_passphrase() {
     let mut state = started(&view).0;
     let _ = import_all(&mut state, &view, |_| b"vault bytes".to_vec(), &[]);
     let ready = TestView::device().with_selftest_passed();
+    let _ = seen(BootImport::notice(
+        &mut state,
+        &Notice::Facts(FactsChanged::Sticks),
+        &ready.ctx(),
+    ));
     for c in "hunter2".chars() {
         let _ = deliver(&mut state, &ready, Msg::Key(Key::Char(c)));
     }
