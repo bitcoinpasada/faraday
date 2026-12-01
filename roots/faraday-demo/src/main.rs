@@ -12,7 +12,7 @@ use faraday_demo_product::Demo;
 use faraday_desktop_adapter::Desktop;
 use faraday_port::{Adapters, Answer, Ask, Effect, Event, Exit, Failure, Order, Text, Waker};
 use faraday_runtime::{Phase, Root, Runtime, Workers};
-use faraday_window::Window;
+use faraday_window::{Window, WindowOptions};
 
 /// The longest the loop sleeps when nothing is pending: the window adapter does not wait, so the
 /// loop's own sleep is the pace of its pass.
@@ -59,8 +59,13 @@ fn main() -> ExitCode {
     let options = options::parse();
     let gate = Arc::new(Gate::new());
     let waker: Arc<dyn Waker> = Arc::clone(&gate) as Arc<dyn Waker>;
-    let sticks = options.sticks.clone();
-    let adapters = match adapters(options, &waker) {
+    let options::Options {
+        product,
+        window,
+        sticks,
+        downloads,
+    } = options;
+    let adapters = match adapters(window, &sticks, downloads.as_deref(), &waker) {
         Ok(adapters) => adapters,
         Err(why) => {
             eprintln!("faraday: {why}");
@@ -68,25 +73,24 @@ fn main() -> ExitCode {
         }
     };
     eprintln!("faraday: sticks are folders in {sticks}");
-    let mut rt = Runtime::new(product(), waker, Workers::Threads);
+    let mut rt = Runtime::new(Demo::new(product), waker, Workers::Threads);
     run(&mut rt, adapters, &gate)
 }
 
-/// The Demo product value, with its `DemoOptions` from the command line.
-fn product() -> Demo {
-    // Stopped: `Demo` has no way to be made from `DemoOptions` outside its crate (09 §4.8 gives
-    // the struct and no constructor), and the product crate is another piece's.
-    todo!()
-}
 
 /// The window and the desktop adapter (which holds the folder sticks and the storage over them)
 /// behind one value, both woken by the loop's waker.
-fn adapters(options: options::Options, waker: &Arc<dyn Waker>) -> Result<DemoAdapters, String> {
-    let window = Window::open(options.window, Arc::clone(waker))
+fn adapters(
+    window: WindowOptions,
+    sticks: &str,
+    downloads: Option<&str>,
+    waker: &Arc<dyn Waker>,
+) -> Result<DemoAdapters, String> {
+    let window = Window::open(window, Arc::clone(waker))
         .map_err(|failure| format!("the window did not open: {failure:?}"))?;
     let desktop = Desktop::new(
-        Text::of(&options.sticks),
-        options.downloads.as_deref().map(Text::of),
+        Text::of(sticks),
+        downloads.map(Text::of),
         Arc::clone(waker),
     );
     Ok(DemoAdapters {

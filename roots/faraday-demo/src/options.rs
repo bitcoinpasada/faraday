@@ -9,13 +9,6 @@ const HELP: &str = "faraday [--sticks DIR] [--size WxH] [--transfer] [--download
 
 /// What the command line gives: the product's options, the window's, and the two folders.
 pub struct Options {
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "read by `product`, once the Demo can be made from them"
-        )
-    )]
     pub product: DemoOptions,
     pub window: WindowOptions,
     /// The folder the sticks are folders in.
