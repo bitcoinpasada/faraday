@@ -313,7 +313,7 @@ pub(crate) fn read(c: &Compute, data: &[u8], typed: bool) -> Option<Read> {
     }
     if typed {
         let t = data.trim_ascii();
-        if t.is_empty() || t.len() % 2 != 0 || !t.iter().all(u8::is_ascii_hexdigit) {
+        if t.is_empty() || !t.len().is_multiple_of(2) || !t.iter().all(u8::is_ascii_hexdigit) {
             return None;
         }
     }
