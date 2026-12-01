@@ -1692,3 +1692,59 @@ fn a_made_keys_file_is_pending_only_while_its_vault_seals() {
     let _ = seen(route::<Vaults>(&mut state, close, &cx));
     assert!(!Read::key_file_pending(&state, made), "the vault is closed");
 }
+
+fn put_note(state: &mut State, cx: &faraday_kernel::Ctx<'_>, n: u32) -> Option<vaults::Done> {
+    use faraday_vault::records::{field, kind};
+    let fx = seen(Vaults::update(
+        state,
+        Msg::Given(
+            ChangeId { generation: 0, n },
+            AnyChange::Vaults(Change::Put(Put {
+                vault: None,
+                record: Record::new(kind::NOTE).with(field::NOTE, b"child key"),
+            })),
+        ),
+        cx,
+    ));
+    assert_eq!(fx.dones.len(), 1);
+    match fx.dones.into_iter().next() {
+        Some((_, Done::Vaults(done))) => Some(done),
+        _ => None,
+    }
+}
+
+/// Invariant: a record a feature saves while a vault is open is written into that vault and answered as saved, and the vault counts as changed so a lock seals it.
+/// Regression: every Save into the open vault was answered "no vault", with a vault open, and nothing was written.
+/// Owner: app
+#[test]
+fn a_save_with_a_vault_open_is_written_into_it() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open(&mut state, "a.kdbx");
+    let before = state.open.store.records(id).len();
+    assert!(matches!(
+        put_note(&mut state, &cx, 1),
+        Some(vaults::Done::Put(Ok(())))
+    ));
+    assert_eq!(state.open.store.records(id).len(), before + 1);
+    assert!(state.open.changed(id));
+}
+
+/// Invariant: a Save into a vault that has no room for the record is answered as full, never as no vault open, and writes nothing.
+/// Regression: a full vault was worded as none open.
+/// Owner: app
+#[test]
+fn a_save_into_a_full_vault_is_answered_full() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open(&mut state, "a.kdbx");
+    state.open.store.lower_limit(1);
+    let before = state.open.store.records(id).len();
+    assert!(matches!(
+        put_note(&mut state, &cx, 1),
+        Some(vaults::Done::Put(Err(vaults::PutRefusal::NoRoom)))
+    ));
+    assert_eq!(state.open.store.records(id).len(), before);
+}

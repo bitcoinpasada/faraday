@@ -281,8 +281,15 @@ pub enum Change {
 pub enum PutRefusal {
     /// The vault asked for is not open, or none is open and none was named.
     NoVault,
-    /// The vault has no room for the record: the file would pass its ceiling, or be unwritable.
+    /// The vault is full: the record would pass its ceiling.
     NoRoom,
+    /// The vault cannot be written (read-only, or being sealed), or the seal would refuse the
+    /// record.
+    Unwritable,
+    /// The vault already holds this key.
+    Holds,
+    /// Memory is short for a copy of this many bytes, which the count of room needs.
+    Short(usize),
 }
 
 /// How a `Close` ended.
