@@ -6,7 +6,7 @@ use faraday_kernel::{Clock, Public};
 use faraday_text::Text;
 
 /// Which of Set the time's two fields typing goes to.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Public, Copy, PartialEq, Eq)]
 pub enum Focus {
     /// `YYYY-MM-DD`.
     Date,

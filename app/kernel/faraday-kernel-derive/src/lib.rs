@@ -551,10 +551,36 @@ pub fn public(input: TokenStream) -> TokenStream {
         })
     });
     let shown = match_self(&item, true, &|_, name, shape| debug_arm(name, shape, true));
+    // Every field's type must be `Public` (03 §3.1); the function's name is what the error shows.
+    let mut checks = String::new();
+    let mut check = |owner: &str, shape: &Shape| {
+        if let Shape::Named(fs) | Shape::Tuple(fs) = shape {
+            for f in fs {
+                let n = f.name.clone().unwrap_or_default();
+                let at = if owner.is_empty() {
+                    n
+                } else {
+                    format!("{owner}_{n}")
+                };
+                checks.push_str(&format!(
+                    "fn public_field_{at}_must_have_a_public_type<T: ::faraday_kernel::Public>() {{}} public_field_{at}_must_have_a_public_type::<{}>();",
+                    f.ty
+                ));
+            }
+        }
+    };
+    match &item.body {
+        Body::Struct(shape) => check("", shape),
+        Body::Enum(vs) => {
+            for v in vs {
+                check(&v.name, &v.shape);
+            }
+        }
+    }
     let code = format!(
         "{sealed} {{}}
         {public} {{}}
-        {clone} {{ fn clone(&self) -> Self {{ {cloned} }} }}
+        {clone} {{ fn clone(&self) -> Self {{ {checks} {cloned} }} }}
         {debug} {{
             fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {{ {shown} }}
         }}"
@@ -574,6 +600,12 @@ pub fn at_lock(input: TokenStream) -> TokenStream {
     let mut marked: Vec<String> = Vec::new();
     let mut public: Vec<(String, String)> = Vec::new();
     let mut errors = String::new();
+    if matches!(item.body, Body::Enum(_)) {
+        errors.push_str(&format!(
+            "compile_error!(\"{}: AtLock is derived on a struct; an enum writes its impl by hand (03 §2.3)\");",
+            item.name
+        ));
+    }
     if let Body::Struct(Shape::Named(fs)) | Body::Struct(Shape::Tuple(fs)) = &item.body {
         for f in fs {
             let name = f.name.clone().unwrap_or_default();

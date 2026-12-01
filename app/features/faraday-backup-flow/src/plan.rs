@@ -5,7 +5,7 @@ use faraday_plan::{At, Spot, stick_vault, sticks_at};
 use faraday_text::{Text, text};
 
 /// What a stick is for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Public, Copy, PartialEq, Eq)]
 pub enum Target {
     /// The stick for all the vaults a place keeps: where a place keeps one vault, or where the
     /// person chose **One stick for both**.
@@ -126,7 +126,7 @@ impl Target {
 }
 
 /// A vault of the plan.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Public, Default, PartialEq, Eq)]
 pub struct VaultPlan {
     /// The plan gives it as a vault that exists already, not a new one.
     pub existing: bool,
@@ -150,7 +150,7 @@ impl VaultPlan {
 }
 
 /// Which stick carries a plan's public files.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Public, Copy, Default, PartialEq, Eq)]
 pub enum PublicOn {
     /// The stick of the place `public_at` names.
     #[default]

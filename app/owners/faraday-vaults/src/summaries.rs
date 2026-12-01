@@ -6,7 +6,7 @@ use faraday_kernel::Public;
 use faraday_text::Text;
 
 /// What is remembered of one vault.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Public, PartialEq, Eq)]
 pub struct Summary {
     /// The file it was last seen in.
     pub file: Text,

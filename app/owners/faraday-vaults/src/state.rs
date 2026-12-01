@@ -457,7 +457,7 @@ impl vaults::Read for State {
 }
 
 /// The child of the vault composite that asked the device check to show a secret.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Public, Copy, PartialEq, Eq)]
 pub enum Asker {
     Contents,
     Totp,

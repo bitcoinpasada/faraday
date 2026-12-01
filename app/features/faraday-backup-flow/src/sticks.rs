@@ -9,7 +9,7 @@ use faraday_text::Text;
 use crate::plan::Target;
 
 /// How a vault is kept at a place's stick, decided at Bring in the sticks.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Public, PartialEq, Eq)]
 pub enum Pick {
     /// Written beside what the stick holds, under a free name.
     New,
@@ -18,7 +18,7 @@ pub enum Pick {
 }
 
 /// How the person confirmed a stick's place.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Public, Copy, PartialEq, Eq)]
 pub enum Confirm {
     /// A tap: it reads differently from every stick already bound.
     Tap,
@@ -27,7 +27,7 @@ pub enum Confirm {
 }
 
 /// One vault file a stick holds, as it was read.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Public, PartialEq, Eq)]
 pub struct VaultRead {
     /// Its name on the stick.
     pub name: Text,
@@ -38,7 +38,7 @@ pub struct VaultRead {
 }
 
 /// What Bring in the sticks kept of a stick.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Public, PartialEq, Eq)]
 pub struct Bound {
     /// Its volume label.
     pub label: Text,
@@ -66,7 +66,7 @@ pub struct Bound {
 }
 
 /// What a written stick holds.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Public, PartialEq, Eq)]
 pub struct Written {
     /// The stick's id when it was written (not kept across a lock: a stick put back is another
     /// id).

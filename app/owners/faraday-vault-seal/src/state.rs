@@ -8,7 +8,7 @@ use crate::outcome::{Outcome, Outcomes};
 
 /// An open vault the lock is to seal: its handle in the store and the name its file is written
 /// under.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Public, PartialEq, Eq)]
 pub struct Target {
     pub id: VaultId,
     pub name: Text,

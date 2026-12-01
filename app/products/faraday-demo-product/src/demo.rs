@@ -1,9 +1,9 @@
 use faraday_bip::keys::Network;
+use faraday_kernel::settings::TextSize;
 use faraday_kernel::{Carried, Facts, Mode, Modes, Public, Show, View};
 use faraday_organisms::Ui;
 use faraday_port::event::Input;
 use faraday_runtime::{Addr, Nothing, Root, Stream, Tops};
-use faraday_templates::TextSize;
 
 use crate::Press;
 
