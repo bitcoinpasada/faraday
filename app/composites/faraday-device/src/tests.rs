@@ -940,6 +940,31 @@ fn a_set_is_recorded_when_its_files_are_written_and_not_when_cancelled() {
     ));
     assert!(fx.changes.is_empty());
     assert!(!AtLock::holds(&state).typed);
+    assert!(matches!(
+        state.recording,
+        crate::recording::Recording::Nothing
+    ));
+
+    // A page left closes the sheet and drops the facts it waited with.
+    let route =
+        crate::update::keys_out(faraday_keys_area::Out::Secret(Box::new(secret_of_a_set())));
+    let faraday_kernel::Route::To(offer) = route else {
+        panic!("the secret goes to the sheet");
+    };
+    let _ = settle(&mut state, offer, &cx);
+    assert!(matches!(
+        state.recording,
+        crate::recording::Recording::Set(_)
+    ));
+    let _ = seen(Device::notice(
+        &mut state,
+        &faraday_kernel::Notice::Left,
+        &cx,
+    ));
+    assert!(matches!(
+        state.recording,
+        crate::recording::Recording::Nothing
+    ));
 
     // Written: the Outbox's answer ends the sheet and sends the record.
     let route =
