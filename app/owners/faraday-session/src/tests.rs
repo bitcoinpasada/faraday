@@ -4475,13 +4475,19 @@ mod kef {
         let envelope: Envelope = faraday_keys::kef::unwrap(code).expect("a code");
         Change::OpenKef(OpenKef {
             envelope,
-            forms: forms.iter().map(|f| Bytes::new(f.as_bytes().to_vec())).collect(),
+            forms: forms
+                .iter()
+                .map(|f| Bytes::new(f.as_bytes().to_vec()))
+                .collect(),
         })
     }
 
     /// Runs the one job a change started and gives what the owner answers.
     fn run(state: &mut State, cx: &Ctx<'_>, mut fx: seen_type::Seen) -> seen_type::Seen {
-        assert!(fx.dones.is_empty(), "nothing is answered before the job ends");
+        assert!(
+            fx.dones.is_empty(),
+            "nothing is answered before the job ends"
+        );
         let (_, msg) = work(fx.jobs.remove(0));
         seen(Session::update(state, msg, cx))
     }
@@ -4501,7 +4507,12 @@ mod kef {
     }
 
     fn code(state: &mut State, cx: &Ctx<'_>, n: u32, plaintext: &[u8]) -> Vec<u8> {
-        let fx = give(state, cx, n, seal_of(plain(plaintext), KefId::Bytes(b"id".to_vec()), PASS));
+        let fx = give(
+            state,
+            cx,
+            n,
+            seal_of(plain(plaintext), KefId::Bytes(b"id".to_vec()), PASS),
+        );
         sealed(run(state, cx, fx)).expect("a code")
     }
 
@@ -4540,7 +4551,12 @@ mod kef {
         let mut state = started(&view);
         let key = add_words(&mut state, &cx, 1);
         let fingerprint = state.key(key).expect("held").fingerprint;
-        let fx = give(&mut state, &cx, 2, seal_of(SealFrom::Key(key), KefId::WordsFingerprint, PASS));
+        let fx = give(
+            &mut state,
+            &cx,
+            2,
+            seal_of(SealFrom::Key(key), KefId::WordsFingerprint, PASS),
+        );
         let made = sealed(run(&mut state, &cx, fx)).expect("a code");
         let envelope = faraday_keys::kef::unwrap(&made).expect("a code");
         assert_eq!(envelope.id, fingerprint.0.to_vec());
@@ -4550,15 +4566,28 @@ mod kef {
         assert_eq!(got.plaintext.expose().as_slice(), &[0u8; 16]);
         let gone = KeyId::minted(99);
         for (n, change, why) in [
-            (4, seal_of(SealFrom::Key(gone), KefId::WordsFingerprint, PASS), KefRefusal::NoKey),
-            (5, seal_of(plain(b"x"), KefId::WordsFingerprint, PASS), KefRefusal::NotOffered),
+            (
+                4,
+                seal_of(SealFrom::Key(gone), KefId::WordsFingerprint, PASS),
+                KefRefusal::NoKey,
+            ),
+            (
+                5,
+                seal_of(plain(b"x"), KefId::WordsFingerprint, PASS),
+                KefRefusal::NotOffered,
+            ),
         ] {
             let fx = give(&mut state, &cx, n, change);
             assert!(fx.jobs.is_empty());
             assert_eq!(sealed(fx), Err(SealFailure::Refused(why)));
         }
         // What the kef refuses before its work is answered as it says, after the job.
-        let fx = give(&mut state, &cx, 6, seal_of(plain(b"x"), KefId::Bytes(vec![]), "pass\u{e9}"));
+        let fx = give(
+            &mut state,
+            &cx,
+            6,
+            seal_of(plain(b"x"), KefId::Bytes(vec![]), "pass\u{e9}"),
+        );
         assert_eq!(
             sealed(run(&mut state, &cx, fx)),
             Err(SealFailure::Sealing(SealError::Passphrase))
@@ -4569,7 +4598,8 @@ mod kef {
     /// Regression: An open or a seal ran with a stick attached, before the self-test, or after the session moved.
     /// Owner: app
     #[test]
-    fn an_open_and_a_seal_are_refused_with_a_stick_in_the_way_before_the_self_test_and_when_moving() {
+    fn an_open_and_a_seal_are_refused_with_a_stick_in_the_way_before_the_self_test_and_when_moving()
+    {
         let sealing = view();
         let cx = sealing.ctx();
         let mut state = started(&sealing);
@@ -4578,7 +4608,12 @@ mod kef {
             let fx = give(state, cx, n, open_of(&made, &[PASS]));
             assert!(fx.jobs.is_empty());
             assert!(matches!(opened(fx), Err(OpenFailure::Refused(w)) if w == why));
-            let fx = give(state, cx, n + 1, seal_of(plain(b"x"), KefId::Bytes(vec![]), PASS));
+            let fx = give(
+                state,
+                cx,
+                n + 1,
+                seal_of(plain(b"x"), KefId::Bytes(vec![]), PASS),
+            );
             assert!(fx.jobs.is_empty());
             assert_eq!(sealed(fx), Err(SealFailure::Refused(why)));
         };
@@ -4628,7 +4663,11 @@ mod kef {
         let out = give(&mut state, &cx, 6, open_of(&made, &[PASS]));
         let fx = seen(Session::notice(&mut state, &Notice::LockStopped, &cx));
         assert!(stopped(&fx, 6) && fx.dones.len() == 1);
-        assert!(seen(Session::notice(&mut state, &Notice::LockStopped, &cx)).dones.is_empty());
+        assert!(
+            seen(Session::notice(&mut state, &Notice::LockStopped, &cx))
+                .dones
+                .is_empty()
+        );
         assert!(late(&mut state, out).dones.is_empty());
         let out = give(&mut state, &cx, 7, open_of(&made, &[PASS]));
         let stuck = self::view().with_stick_attached();
@@ -4665,7 +4704,12 @@ mod kef {
         let timed = give(&mut state, &cx, 3, Change::KefTime(KefTime));
         assert_eq!(timed.jobs.len(), 1, "an answered open is no longer out");
         let _ = seen(Session::notice(&mut state, &Notice::LockStopped, &cx));
-        let out = give(&mut state, &cx, 4, seal_of(plain(b"x"), KefId::Bytes(vec![]), PASS));
+        let out = give(
+            &mut state,
+            &cx,
+            4,
+            seal_of(plain(b"x"), KefId::Bytes(vec![]), PASS),
+        );
         assert_eq!(out.jobs.len(), 1);
         let _ = seen(Session::notice(&mut state, &Notice::LockStopped, &cx));
         state.at_lock();
@@ -4683,7 +4727,12 @@ mod kef {
         let cx = view.ctx();
         let mut state = started(&view);
         let ask = |state: &mut State, n: u32| {
-            give(state, &cx, n, seal_of(plain(b"a note"), KefId::Bytes(vec![]), PASS))
+            give(
+                state,
+                &cx,
+                n,
+                seal_of(plain(b"a note"), KefId::Bytes(vec![]), PASS),
+            )
         };
         let older = ask(&mut state, 1);
         let newer = ask(&mut state, 2);
@@ -4723,11 +4772,21 @@ mod kef {
         assert_eq!(timed(run(&mut state, &end.ctx(), fx)), Some(40));
         // A stop answers it `None`; its late result is dropped.
         let out = give(&mut state, &start.ctx(), 2, Change::KefTime(KefTime));
-        let fx = give(&mut state, &start.ctx(), 3, Change::StopKef(StopKef(KefJob::Timing)));
+        let fx = give(
+            &mut state,
+            &start.ctx(),
+            3,
+            Change::StopKef(StopKef(KefJob::Timing)),
+        );
         assert_eq!(timed(fx), None);
         assert!(run_late(&mut state, &end.ctx(), out).dones.is_empty());
         // A seal out leaves no room for it.
-        let _ = give(&mut state, &start.ctx(), 4, seal_of(plain(b"x"), KefId::Bytes(vec![]), PASS));
+        let _ = give(
+            &mut state,
+            &start.ctx(),
+            4,
+            seal_of(plain(b"x"), KefId::Bytes(vec![]), PASS),
+        );
         let fx = give(&mut state, &start.ctx(), 5, Change::KefTime(KefTime));
         assert!(fx.jobs.is_empty());
         assert_eq!(timed(fx), None);

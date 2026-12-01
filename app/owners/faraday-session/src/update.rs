@@ -103,11 +103,9 @@ impl Feature for Session {
                 }
             }
             Notice::Facts(FactsChanged::Time) => waited(state, cx),
-            Notice::LockStopped => {
-                crate::passphrase::stopped(state)
-                    .and(crate::compare::stopped(state))
-                    .and(crate::kef::stopped(state))
-            }
+            Notice::LockStopped => crate::passphrase::stopped(state)
+                .and(crate::compare::stopped(state))
+                .and(crate::kef::stopped(state)),
             _ => Effects::none(),
         }
     }

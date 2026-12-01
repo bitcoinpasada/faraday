@@ -114,14 +114,11 @@ fn run_seal(work: (ChangeId, SealJob), c: &Compute) -> Msg {
 /// Costs a PBKDF2 of [`TIMED_ROUNDS`] rounds: whether it ran to its end.
 fn run_time(work: (ChangeId, Arc<AtomicBool>), c: &Compute) -> Msg {
     let (id, stop) = work;
-    let ran = faraday_crypto::pbkdf2_hmac_sha256_block(
-        c,
-        b"timing",
-        b"run",
-        TIMED_ROUNDS,
-        &mut |_| !stop.load(Ordering::SeqCst),
-    )
-    .is_some();
+    let ran =
+        faraday_crypto::pbkdf2_hmac_sha256_block(c, b"timing", b"run", TIMED_ROUNDS, &mut |_| {
+            !stop.load(Ordering::SeqCst)
+        })
+        .is_some();
     Msg::KefTimed(id, ran)
 }
 
@@ -149,10 +146,9 @@ fn stop_time(state: &mut State) -> Effects<Msg, Out> {
 /// The open out, if any, is stopped and answered `Stopped`, so its job's result is dropped.
 fn stop_open(state: &mut State) -> Effects<Msg, Out> {
     match state.kef.open.take() {
-        Some(r) => crate::update::answer(
-            r.stop(),
-            session::Done::OpenKef(Err(OpenFailure::Stopped)),
-        ),
+        Some(r) => {
+            crate::update::answer(r.stop(), session::Done::OpenKef(Err(OpenFailure::Stopped)))
+        }
         None => Effects::none(),
     }
 }
@@ -160,19 +156,16 @@ fn stop_open(state: &mut State) -> Effects<Msg, Out> {
 /// The seal out, if any, is stopped and answered `Stopped`.
 fn stop_seal(state: &mut State) -> Effects<Msg, Out> {
     match state.kef.seal.take() {
-        Some(r) => crate::update::answer(
-            r.stop(),
-            session::Done::SealKef(Err(SealFailure::Stopped)),
-        ),
+        Some(r) => {
+            crate::update::answer(r.stop(), session::Done::SealKef(Err(SealFailure::Stopped)))
+        }
         None => Effects::none(),
     }
 }
 
 /// Every Krux job out is stopped and answered: a lock or a stick arriving.
 pub(crate) fn stopped(state: &mut State) -> Effects<Msg, Out> {
-    stop_open(state)
-        .and(stop_seal(state))
-        .and(stop_time(state))
+    stop_open(state).and(stop_seal(state)).and(stop_time(state))
 }
 
 /// A stop: the job named is stopped and answered; the stop itself is answered.
@@ -243,9 +236,7 @@ pub(crate) fn seal(
     cx: &Ctx<'_>,
 ) -> Effects<Msg, Out> {
     let older = stop_seal(state).and(stop_time(state));
-    let refuse = |why: SealFailure| {
-        crate::update::answer(id, session::Done::SealKef(Err(why)))
-    };
+    let refuse = |why: SealFailure| crate::update::answer(id, session::Done::SealKef(Err(why)));
     if let Some(why) = refused(state, cx) {
         return older.and(refuse(SealFailure::Refused(why)));
     }
@@ -328,12 +319,7 @@ pub(crate) fn time(state: &mut State, id: ChangeId, _: KefTime, cx: &Ctx<'_>) ->
 
 /// The timed job ended: the milliseconds the clock saw, at least 1, none for a run that was
 /// stopped; answered unless a stop or a newer run answered it already.
-pub(crate) fn timed(
-    state: &mut State,
-    id: ChangeId,
-    ran: bool,
-    cx: &Ctx<'_>,
-) -> Effects<Msg, Out> {
+pub(crate) fn timed(state: &mut State, id: ChangeId, ran: bool, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let Some(run) = state.kef.time.take_if(|t| t.id == id) else {
         return Effects::none();
     };
