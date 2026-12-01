@@ -290,24 +290,27 @@ fn paste_asks_the_clipboard_and_takes_only_its_own_answer() {
         &dcx,
     ));
     assert!(none.asks.is_empty());
-    // With a clipboard the first ask is answered; the second answer of the same ticket is late.
+    // With a clipboard each Paste asks again; an answer of the earlier ask is late while the
+    // scan is still open, the answer of the later one is taken.
     let mut s = started(&demo);
     let _ = send(&mut s, &demo, Msg::Ask(ScanFor::Key));
     let mut first = ask(&mut s, Press::Paste);
-    assert_eq!(first.asks.len(), 1);
-    let first = first.asks.remove(0);
-    let msg = faraday_app_test::answer(
-        first,
-        faraday_port::Answer::Clipboard(Ok(SecretText::of(WORDS))),
-    );
-    let Msg::Pasted(ticket, text) = msg else {
-        panic!("the clipboard's answer is Pasted");
+    let mut second = ask(&mut s, Press::Paste);
+    assert_eq!((first.asks.len(), second.asks.len()), (1, 1));
+    let answered = |fx: &mut faraday_app_test::Seen<Msg, Out>| {
+        faraday_app_test::answer(
+            fx.asks.remove(0),
+            faraday_port::Answer::Clipboard(Ok(SecretText::of(WORDS))),
+        )
     };
-    let outs = send(&mut s, &demo, Msg::Pasted(ticket, text));
+    let early = answered(&mut first);
+    let later = answered(&mut second);
+    assert!(send(&mut s, &demo, early).is_empty());
+    assert!(s.open());
+    let outs = send(&mut s, &demo, later);
     assert_eq!(read_text(&outs), Some(WORDS));
-    // The scan is over: the same ticket's answer, again, is late.
-    let late = Msg::Pasted(ticket, Ok(SecretText::of(WORDS)));
-    assert!(send(&mut s, &demo, late).is_empty());
+    // The scan is over: Paste asks nothing.
+    assert!(ask(&mut s, Press::Paste).asks.is_empty());
 }
 
 fn long_text() -> faraday_text::Text {
