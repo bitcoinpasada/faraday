@@ -1082,7 +1082,7 @@ fn typing_changes(tool: faraday_kernel::Tool, find: &str) -> bool {
     run.last != before
 }
 
-/// Invariant: A character typed in the Tools catalog's Find a tool narrows its tiles, and one typed on Addresses' Check field, a calculator's field and Core wallet's passphrase reaches that field and the page draws it, while a key on Explore, whose two fields need the focus, changes nothing.
+/// Invariant: A character typed in the Tools catalog's Find a tool narrows its tiles, and one typed on Addresses' Check field, a calculator's field and Core wallet's passphrase reaches that field and the page draws it.
 /// Regression: The device routed no key to the wallets and tools areas, so these fields and Find a tool could not be typed in on the device.
 /// Owner: app
 #[test]
@@ -1091,5 +1091,28 @@ fn typed_characters_reach_the_wallets_and_tools_fields() {
     assert!(typing_changes(Tool::CheckAddress, "check address"));
     assert!(typing_changes(Tool::ReadCoreWallet, "core wallet"));
     assert!(typing_changes(Tool::Hashes, "hashes"));
-    assert!(!typing_changes(Tool::Explore, "explore"));
+}
+
+/// Invariant: A character typed on Explore, with its path box pressed, reaches the path and the page draws it.
+/// Regression: Explore's two fields needed the focus, which the area did not hold, so a typed key reached neither and the path could not be typed on the device.
+/// Owner: app
+#[test]
+fn a_character_typed_on_explore_reaches_its_path() {
+    let mut run = with_the_key_loaded();
+    open_keys_page(&mut run, faraday_kernel::Tool::Explore);
+    run.touch_where(|p| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Wallets(
+                faraday_wallets_area::Press::Addresses(faraday_addresses::Press::Explore(
+                    faraday_addresses::ExplorePress::PathBox(_)
+                ))
+            )))
+        )
+    });
+    run.rest();
+    let before = run.last.clone();
+    run.input(Input::Key(faraday_port::event::Key::Char('7')));
+    run.rest();
+    assert_ne!(run.last, before);
 }

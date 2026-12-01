@@ -943,6 +943,7 @@ dependencies = [
 name = "faraday-device-product"
 version = "0.0.0"
 dependencies = [
+ "faraday-addresses",
  "faraday-app-test",
  "faraday-bip",
  "faraday-bip85",

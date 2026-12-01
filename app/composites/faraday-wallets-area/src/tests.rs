@@ -1161,8 +1161,8 @@ fn a_finds_open_wallet_reaches_the_wallets_page() {
     );
 }
 
-/// Invariant: A key typed on Addresses' Check field, Core wallet's passphrase or the codex32 string of Back up reaches that feature's field through the wallets area, and a key on Explore, whose two fields need the focus, reaches none.
-/// Regression: The area had no arm for a typed key, so these fields of the area could not be typed in on the device.
+/// Invariant: A key typed on Addresses' Check field, Core wallet's passphrase or the codex32 string of Back up reaches that feature's field through the wallets area, and a key on Explore reaches the field of the page it is on (the path's, the search's) and none on its address list.
+/// Regression: The area had no arm for a typed key, then none for Explore, so its path and search could not be typed in on the device.
 /// Owner: app
 #[test]
 fn a_key_typed_on_a_wallets_page_reaches_its_field() {
@@ -1175,6 +1175,24 @@ fn a_key_typed_on_a_wallets_page_reaches_its_field() {
     };
     assert!(typed_on(crate::Page::CheckAddress));
     assert!(typed_on(crate::Page::CoreWallet));
-    assert!(!typed_on(crate::Page::Explore));
     assert!(!typed_on(crate::Page::WalletsStart));
+    let on_tab = |tab, c| {
+        use faraday_addresses::{ExplorePress, Press as P};
+        let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+        let press = P::Explore(ExplorePress::Page(tab));
+        let _ = Wallets::update(
+            &mut state,
+            Msg::Addresses(faraday_addresses::Msg::Press(press)),
+            &cx,
+        );
+        let _ = Wallets::update(
+            &mut state,
+            Msg::Key(crate::Page::Explore, Key::Char(c)),
+            &cx,
+        );
+        state.holds().typed
+    };
+    assert!(on_tab(faraday_addresses::Tab::Path, '7'));
+    assert!(on_tab(faraday_addresses::Tab::Find, 'q'));
+    assert!(!on_tab(faraday_addresses::Tab::Addresses, '7'));
 }

@@ -74,6 +74,12 @@ impl State {
         &self.explore
     }
 
+    /// The page Explore is on: the one whose field has the typing.
+    #[must_use]
+    pub fn explore_tab(&self) -> crate::Tab {
+        self.explore.tab()
+    }
+
     pub(crate) fn explore_mut(&mut self) -> &mut Explore {
         &mut self.explore
     }

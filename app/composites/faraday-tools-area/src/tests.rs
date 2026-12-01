@@ -388,8 +388,8 @@ fn find_a_tool_holds_forty_characters_and_no_control() {
     assert!(matches!(&last[..], [Out::Search { focused: true, .. }]));
 }
 
-/// Invariant: A key typed on the calculators page reaches the calculator's field and one typed on the OTS check page reaches its hash field, while a key on Lightning, whose fields depend on its step, reaches none.
-/// Regression: The area had no arm for a typed key, so no calculator's field could be typed in on the device.
+/// Invariant: A key typed on the calculators page reaches the calculator's field and one typed on the OTS check page reaches its hash field, and one typed on Lightning reaches the words' field on its words card and none on its source card.
+/// Regression: The area had no arm for a typed key, then none for Lightning, so no calculator's field and no Core Lightning words could be typed in on the device.
 /// Owner: app
 #[test]
 fn a_key_typed_on_a_tools_page_reaches_its_field() {
@@ -397,7 +397,18 @@ fn a_key_typed_on_a_tools_page_reaches_its_field() {
     let cx = view.ctx();
     let mut state = started(&cx);
     let _ = Tools::update(&mut state, Msg::Key(Page::Lightning, Key::Char('q')), &cx);
-    assert!(!state.holds().typed);
+    assert!(!state.holds().typed, "the source card has no field");
+    let lightning = |own| Msg::Lightning(faraday_lightning::Msg::Lightning(FlowMsg::Own(own)));
+    let _ = Tools::update(
+        &mut state,
+        lightning(faraday_lightning::LightningOwn::Pick(
+            faraday_lightning::NodeSource::CoreLightning,
+        )),
+        &cx,
+    );
+    let _ = Tools::update(&mut state, Msg::Key(Page::Lightning, Key::Char('q')), &cx);
+    assert!(state.holds().typed, "the words card's field takes it");
+    state.at_lock();
     let _ = Tools::update(&mut state, Msg::Key(Page::Tools, Key::Char('q')), &cx);
     assert_eq!(calculator_field(&state, &cx).1, "q");
     state.at_lock();

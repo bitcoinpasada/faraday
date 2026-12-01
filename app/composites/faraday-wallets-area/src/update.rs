@@ -310,9 +310,9 @@ impl Feature for Wallets {
     }
 }
 
-/// A key typed on a page goes to the feature whose field that page holds. Explore's two fields
-/// need the focus, which the area does not hold, so Explore takes none; no other page has a
-/// field.
+/// A key typed on a page goes to the feature whose field that page holds. Explore's page on
+/// show holds one field, as `main` routed it: the path's on Path, the search's on Find, none on
+/// the address list; no other page has a field.
 fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let msg = match page {
         Page::Wallets => Msg::Wallets(faraday_wallets::Msg::Key(key)),
@@ -324,9 +324,17 @@ fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, 
         Page::Create => Msg::Create(FlowMsg::Own(faraday_create::Own::Xpub(
             faraday_text_field::Msg::Key(key),
         ))),
+        Page::Explore => match state.addresses.explore_tab() {
+            faraday_addresses::Tab::Path => Msg::Addresses(faraday_addresses::Msg::PathField(
+                faraday_text_field::Msg::Key(key),
+            )),
+            faraday_addresses::Tab::Find => Msg::Addresses(faraday_addresses::Msg::QueryField(
+                faraday_text_field::Msg::Key(key),
+            )),
+            faraday_addresses::Tab::Addresses => return Effects::none(),
+        },
         Page::WalletsStart
         | Page::Restore
-        | Page::Explore
         | Page::Silent
         | Page::BackupFlow
         | Page::Backups

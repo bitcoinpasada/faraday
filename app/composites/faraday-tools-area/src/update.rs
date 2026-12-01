@@ -108,8 +108,8 @@ fn ots_check_out(out: faraday_ots_check::Out) -> Route<Msg, Out> {
 }
 
 /// A key typed on a page goes to the feature whose field that page holds, and on the catalog to
-/// Find a tool. Lightning's fields depend on its step, which the area does not hold, so Lightning
-/// takes none.
+/// Find a tool. Lightning's field is the words' on its words card, as `main` routed it; its other
+/// cards have none, and the passphrase has no key route here.
 fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let msg = match (page, key) {
         (Page::Catalog, Key::Char(c)) => Msg::Typed(c),
@@ -131,7 +131,17 @@ fn field_key(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<M
         Page::Invoice => Msg::Lightning(faraday_lightning::Msg::Invoice(FlowMsg::Own(
             faraday_lightning::InvoiceOwn::Field(faraday_text_field::Msg::Key(key)),
         ))),
-        Page::Catalog | Page::Lightning => return Effects::none(),
+        Page::Lightning => match state.lightning.lightning_step() {
+            faraday_lightning::LightningStep::Words => {
+                Msg::Lightning(faraday_lightning::Msg::Lightning(FlowMsg::Own(
+                    faraday_lightning::LightningOwn::Words(faraday_text_field::Msg::Key(key)),
+                )))
+            }
+            faraday_lightning::LightningStep::Source | faraday_lightning::LightningStep::Node => {
+                return Effects::none();
+            }
+        },
+        Page::Catalog => return Effects::none(),
     };
     Tools::update(state, msg, cx)
 }

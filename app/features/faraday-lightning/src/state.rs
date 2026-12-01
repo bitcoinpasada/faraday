@@ -15,6 +15,12 @@ pub struct State {
 }
 
 impl State {
+    /// The card Lightning node key is on: the words card's field has the typing.
+    #[must_use]
+    pub fn lightning_step(&self) -> crate::LightningStep {
+        faraday_kernel::StepFlow::at(self.lightning.inner())
+    }
+
     /// The node's private key is on screen.
     #[must_use]
     pub fn private_key_shown(&self) -> bool {
