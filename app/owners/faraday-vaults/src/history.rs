@@ -9,7 +9,7 @@ use faraday_kernel::{Effects, Top};
 use faraday_keys::vault::VaultId;
 use faraday_vault_seal::nonces;
 
-use crate::{Msg, State};
+use crate::{Msg, State, signed};
 
 /// `Changed::Nonces`, where the history's generation moved since `before`.
 pub(crate) fn told(state: &State, before: u64) -> Effects<Msg, Top> {
@@ -69,21 +69,21 @@ pub(crate) fn note(state: &mut State, tx: [u8; 32], entries: &[NonceEntry]) -> b
     added
 }
 
-/// Costs a walk of each open vault's nonce records, where something waits. The vaults a seal
-/// would write something of `pending` into are counted as changed (`seal_answers`, `lock_blocks`
-/// and the Lock sheet agree with what the seal writes).
-fn marks(state: &mut State) {
-    let found: Vec<VaultId> = if state.nonces.is_on() && !state.nonces.pending().is_empty() {
-        state
-            .open
-            .each()
-            .iter()
-            .map(|o| o.id)
-            .filter(|&id| nonces::lacks(&state.open.store, id, state.nonces.pending()))
-            .collect()
-    } else {
-        Vec::new()
-    };
+/// Costs a walk of each open vault's nonce and signed-amount records, where something waits. The
+/// vaults a seal would write something of what waits into are counted as changed (`seal_answers`,
+/// `lock_blocks` and the Lock sheet agree with what the seal writes).
+pub(crate) fn marks(state: &mut State) {
+    let nonces = state.nonces.is_on() && !state.nonces.pending().is_empty();
+    let found: Vec<VaultId> = state
+        .open
+        .each()
+        .iter()
+        .map(|o| o.id)
+        .filter(|&id| {
+            (nonces && nonces::lacks(&state.open.store, id, state.nonces.pending()))
+                || signed::lacks(state, id)
+        })
+        .collect();
     state.open.set_nonce_marks(found);
 }
 

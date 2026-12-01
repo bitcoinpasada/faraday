@@ -1,0 +1,215 @@
+//! The signed amounts (03 §7.7): what each transaction signed here stated for its inputs, so that
+//! the same transaction stating other amounts is refused (`main`'s `memory::MemoryArea`).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+use faraday_keys::vault::VaultId;
+
+use super::Before;
+use crate::lock::{AtLock, Holds};
+use crate::message::Public;
+
+/// The most transactions the memory holds waiting for a seal (`main`'s `MAX`).
+pub const AMOUNTS_CAP: usize = 1000;
+
+/// One signed transaction: the SHA-256 of its unsigned form and the amount each input stated, in
+/// satoshis. Not secret.
+#[derive(Public, PartialEq, Eq)]
+pub struct SignedAmounts {
+    pub tx: [u8; 32],
+    pub amounts: Vec<u64>,
+}
+
+/// Every amounts list a transaction was signed with, by transaction.
+type Index = BTreeMap<[u8; 32], Vec<Vec<u64>>>;
+
+fn add(index: &mut Index, e: &SignedAmounts) {
+    let lists = index.entry(e.tx).or_default();
+    if !lists.contains(&e.amounts) {
+        lists.push(e.amounts.clone());
+    }
+}
+
+/// What a signing compares against: what each open vault held when it was read, and what was
+/// noted here since (03 §7.7). Not secret. Its fields are private and the vault owner alone
+/// changes it (A40); a clone shares its maps.
+#[derive(Clone, Default)]
+pub struct Amounts {
+    /// The setting, as the owner last read it.
+    on: bool,
+    /// What each open vault holds. A vault's `None` is a test's (`of_entries`).
+    held: Vec<(Option<VaultId>, Arc<Index>)>,
+    /// Noted here and not yet in a vault, the oldest first.
+    pending: Arc<Vec<SignedAmounts>>,
+    /// Goes up when the memory changes.
+    generation: u64,
+}
+
+impl Amounts {
+    /// Costs a map lookup per open vault. Where `tx` was signed with amounts other than
+    /// `amounts` (an open vault's record is named before one noted here); `None` with the setting
+    /// off.
+    #[must_use]
+    pub fn refused(&self, tx: &[u8; 32], amounts: &[u64]) -> Option<Before> {
+        if !self.on {
+            return None;
+        }
+        let other = |i: &Index| {
+            i.get(tx)
+                .is_some_and(|lists| lists.iter().any(|a| a.as_slice() != amounts))
+        };
+        self.held
+            .iter()
+            .find(|(_, h)| other(h))
+            .map(|(v, _)| v.map_or(Before::Here, Before::Vault))
+            .or_else(|| {
+                self.pending
+                    .iter()
+                    .any(|e| e.tx == *tx && e.amounts.as_slice() != amounts)
+                    .then_some(Before::Here)
+            })
+    }
+
+    /// Costs a map lookup per open vault. The amounts `tx` was signed with, and where, an open
+    /// vault's record named before one noted here; `None` with the setting off.
+    #[must_use]
+    pub fn signed(&self, tx: &[u8; 32]) -> Option<(Vec<u64>, Before)> {
+        if !self.on {
+            return None;
+        }
+        self.held
+            .iter()
+            .find_map(|(v, h)| {
+                let a = h.get(tx)?.first()?;
+                Some((a.clone(), v.map_or(Before::Here, Before::Vault)))
+            })
+            .or_else(|| {
+                self.pending
+                    .iter()
+                    .find(|e| e.tx == *tx)
+                    .map(|e| (e.amounts.clone(), Before::Here))
+            })
+    }
+
+    /// How many transactions are remembered: those the open vaults hold and those waiting, each
+    /// once, whatever the setting.
+    #[must_use]
+    pub fn remembered(&self) -> usize {
+        let mut seen = BTreeSet::new();
+        for h in self.held.iter().map(|(_, h)| h) {
+            seen.extend(h.keys().copied());
+        }
+        seen.extend(self.pending.iter().map(|e| e.tx));
+        seen.len()
+    }
+
+    /// Goes up whenever the memory changes.
+    #[must_use]
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    /// The transactions noted here and not yet in a vault, for the seal.
+    #[must_use]
+    pub fn pending(&self) -> &[SignedAmounts] {
+        &self.pending
+    }
+
+    /// The setting as last set.
+    #[must_use]
+    pub fn is_on(&self) -> bool {
+        self.on
+    }
+
+    fn is_empty(&self) -> bool {
+        self.held.is_empty() && self.pending.is_empty()
+    }
+
+    /// Takes in what open vault `id` holds, in place of what it was read to hold before. Nothing
+    /// is read with the setting off.
+    pub fn read_vault(&mut self, id: VaultId, entries: &[SignedAmounts]) {
+        if !self.on {
+            return;
+        }
+        let mut index = Index::new();
+        for e in entries {
+            add(&mut index, e);
+        }
+        self.held.retain(|(v, _)| *v != Some(id));
+        self.held.push((Some(id), Arc::new(index)));
+        self.generation += 1;
+    }
+
+    /// Adds `tx` with the amounts its inputs stated, with the setting on, unless it is waiting
+    /// already (the first stay); whether it was added. Past [`AMOUNTS_CAP`] the oldest goes.
+    pub fn note(&mut self, tx: [u8; 32], amounts: &[u64]) -> bool {
+        if !self.on || amounts.is_empty() || self.pending.iter().any(|e| e.tx == tx) {
+            return false;
+        }
+        let pending = Arc::make_mut(&mut self.pending);
+        pending.push(SignedAmounts {
+            tx,
+            amounts: amounts.to_vec(),
+        });
+        if pending.len() > AMOUNTS_CAP {
+            pending.remove(0);
+        }
+        self.generation += 1;
+        true
+    }
+
+    /// `open` are the vaults open now: what was read from any other leaves. What waits stays until
+    /// a lock. Whether anything went.
+    pub fn keep_open(&mut self, open: &[VaultId]) -> bool {
+        let before = self.held.len();
+        self.held
+            .retain(|(v, _)| v.is_some_and(|v| open.contains(&v)));
+        let changed = self.held.len() != before;
+        if changed {
+            self.generation += 1;
+        }
+        changed
+    }
+
+    /// The setting, as the owner reads it. Whether it changed.
+    pub fn set_on(&mut self, on: bool) -> bool {
+        if self.on == on {
+            return false;
+        }
+        self.on = on;
+        self.generation += 1;
+        true
+    }
+
+    /// One open vault holding `entries`, for a feature's tests.
+    #[cfg(any(test, feature = "testkit"))]
+    #[must_use]
+    pub fn of_entries(entries: &[SignedAmounts]) -> Amounts {
+        let mut index = Index::new();
+        for e in entries {
+            add(&mut index, e);
+        }
+        Amounts {
+            on: true,
+            held: vec![(None, Arc::new(index))],
+            ..Amounts::default()
+        }
+    }
+}
+
+impl AtLock for Amounts {
+    fn holds(&self) -> Holds {
+        Holds {
+            session: !self.is_empty(),
+            ..Holds::NONE
+        }
+    }
+
+    fn hide(&mut self) {}
+
+    /// Empty: not secret, and carried by no entry (03 §7.7).
+    fn at_lock(&mut self) {
+        *self = Amounts::default();
+    }
+}

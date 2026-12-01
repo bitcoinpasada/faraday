@@ -10,6 +10,7 @@
 #[cfg(test)]
 mod codes_tests;
 mod history;
+mod signed;
 #[cfg(test)]
 mod history_tests;
 mod labels;

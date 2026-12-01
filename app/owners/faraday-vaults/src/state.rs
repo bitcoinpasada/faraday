@@ -1,5 +1,5 @@
 use faraday_crypto::work::Compute;
-use faraday_kernel::vaults::{self, LockBlock, Nonces};
+use faraday_kernel::vaults::{self, Amounts, LockBlock, Nonces};
 use faraday_kernel::{AtLock, Carried, Ctx, Edits, Feature, Gate, Holds, Loss, Public};
 use faraday_keys::vault::{OpenVaults, SEAL_RANDOM_LEN, VaultId};
 use faraday_text::Text;
@@ -404,6 +404,9 @@ pub struct State {
     /// The nonce history (03 §7.5): not secret, carried by no entry, emptied after the seal.
     #[lock(session)]
     pub(crate) nonces: Nonces,
+    /// The signed amounts (03 §7.7): not secret, carried by no entry, emptied after the seal.
+    #[lock(session)]
+    pub(crate) amounts: Amounts,
 }
 
 impl State {
@@ -419,6 +422,7 @@ impl State {
             summaries: Summaries::default(),
             gates: Gates::default(),
             nonces: Nonces::default(),
+            amounts: Amounts::default(),
         }
     }
 }
@@ -430,6 +434,7 @@ pub(crate) struct Reader<'a> {
     pub(crate) open: &'a Open,
     pub(crate) current: Option<VaultId>,
     pub(crate) nonces: &'a Nonces,
+    pub(crate) amounts: &'a Amounts,
 }
 
 impl vaults::Read for Reader<'_> {
@@ -456,6 +461,10 @@ impl vaults::Read for Reader<'_> {
     fn nonces(&self) -> Nonces {
         self.nonces.clone()
     }
+
+    fn amounts(&self) -> Amounts {
+        self.amounts.clone()
+    }
 }
 
 impl vaults::Read for State {
@@ -481,6 +490,10 @@ impl vaults::Read for State {
 
     fn nonces(&self) -> Nonces {
         self.nonces.clone()
+    }
+
+    fn amounts(&self) -> Amounts {
+        self.amounts.clone()
     }
 }
 
