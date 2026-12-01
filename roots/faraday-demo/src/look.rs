@@ -1,6 +1,6 @@
 //! The Demo window's title and icon (the window adapter holds no strings and decodes no picture).
 
-use faraday_strings::EN;
+use faraday_demo_product::window_titles;
 use faraday_window::{Icon, Look};
 
 /// The application icon, a PNG of 8-bit RGBA.
@@ -13,9 +13,10 @@ pub fn look() -> Look {
 
 /// A `Look` whose icon is `png`'s pixels; a picture that is not 8-bit RGBA leaves the icon out.
 fn look_of(png: &[u8]) -> Look {
+    let (title, panel_title) = window_titles();
     Look {
-        title: EN.desktop_title.to_string(),
-        panel_title: EN.desktop_title_panel.to_string(),
+        title: title.to_string(),
+        panel_title: panel_title.to_string(),
         icon: decode(png),
     }
 }
@@ -47,8 +48,9 @@ mod tests {
     #[test]
     fn the_window_takes_the_titles_and_the_icon() {
         let look = look();
-        assert_eq!(look.title, EN.desktop_title);
-        assert_eq!(look.panel_title, EN.desktop_title_panel);
+        let (title, panel_title) = window_titles();
+        assert_eq!(look.title, title);
+        assert_eq!(look.panel_title, panel_title);
         assert!(look.panel_title.contains("{}"));
         let Some(icon) = look.icon else {
             panic!("the application icon did not decode")
@@ -65,6 +67,6 @@ mod tests {
     fn a_bad_picture_leaves_only_the_icon_out() {
         let look = look_of(b"not a png");
         assert!(look.icon.is_none());
-        assert_eq!(look.title, EN.desktop_title);
+        assert_eq!(look.title, window_titles().0);
     }
 }

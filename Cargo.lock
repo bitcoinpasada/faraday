@@ -1175,7 +1175,6 @@ dependencies = [
  "faraday-fixture-adapters",
  "faraday-port",
  "faraday-runtime",
- "faraday-strings",
  "faraday-testkit",
  "faraday-window",
  "png",
