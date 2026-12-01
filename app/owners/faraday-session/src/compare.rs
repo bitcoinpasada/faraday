@@ -60,8 +60,9 @@ struct Work {
     text: Text,
 }
 
-/// Costs what `compare` costs, and for the check's key what `Keys::check_read` costs (a PBKDF2,
-/// twice with a passphrase) or `check_read_seed` (a master key).
+/// Costs what `compare` costs, and for words or a seed moved in what `Keys::check_read` costs (a
+/// PBKDF2, twice with a passphrase) or `check_read_seed` (a master key); a check taken whole is not
+/// read again.
 fn run(work: Work, c: &Compute) -> Msg {
     let Work {
         id,

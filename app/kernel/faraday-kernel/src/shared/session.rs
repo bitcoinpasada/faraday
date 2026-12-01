@@ -452,8 +452,8 @@ pub enum CompareSeed {
 }
 
 /// What a `Compare` answers: what it found, and the check a [`CompareSeed::Check`] moved in, whole,
-/// for the flow to hold again (`None` for another seed, and where the answer was refused before
-/// any job).
+/// for the flow to hold again (`None` for another seed, and for an answer that drops it: a moving
+/// session, a newer compare, a stop, a lock or a fault).
 pub struct Comparison {
     pub result: Result<Compared, Refusal>,
     pub check: Option<faraday_keys::TakenCheck>,
