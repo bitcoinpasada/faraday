@@ -6,6 +6,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
+faraday-atoms = { path = "../../kit/faraday-atoms", features = ["testing"] }
 faraday-kernel = { path = "../../app/kernel/faraday-kernel" }
 faraday-port = { path = "../../core/faraday-port" }
 faraday-strings = { path = "../../core/faraday-strings" }

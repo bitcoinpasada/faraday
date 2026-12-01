@@ -228,7 +228,7 @@ fn a_lock_takes_the_sweep_sheet_down() {
     state.at_lock();
     assert!(!state.holds().typed);
     assert_eq!(sheets(&view, &state), 0);
-
+}
 /// Invariant: A press on the backup board reaches Back up through the area and opens the board for changes, and a lock leaves nothing of the board the area holds.
 /// Regression: The area passed Back up's messages on without its board's presses, so the board drawn in the area took no press, and its held chip and plan stayed past a lock.
 /// Owner: app

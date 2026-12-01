@@ -3,8 +3,8 @@
 //! is the press of `act.rs`.
 
 use faraday_organisms::board::{
-    BoardModel, ButtonRow, ChipModel, ChipTone, Fact, FormModel, GroupModel, PlaceModel,
-    SheetModel, SheetRow, SoftwareModel, StickModel, VaultModel, ZoneModel,
+    BoardModel, ButtonRow, ChipModel, ChipTone, Fact, FormModel, GroupModel, KeepsModel,
+    PlaceModel, SheetModel, SheetRow, SoftwareModel, StickModel, VaultModel, ZoneModel,
 };
 use faraday_organisms::{Look, Shown};
 use faraday_plan::AloneKind;
@@ -14,7 +14,7 @@ use faraday_strings::EN;
 use super::menu::MenuRow;
 use super::plans::read_only_buttons;
 use super::view::{BoardView, CardView, ChipView, Entry, StickView, VaultView, ZoneView};
-use super::{BoardPress, BoardState, Chip, Zone};
+use super::{BoardPress, BoardState, Chip, Thing, Zone};
 use crate::{Press, Step};
 
 /// What a press on the board is to the page: the flow's own press.
@@ -76,13 +76,19 @@ fn chip<'s>(c: &'s ChipView, state: &BoardState) -> ChipModel<'s, Act> {
         off,
         menu: c.menu.then(|| act(BoardPress::Menu(c.chip))),
         forms,
+        asks: None,
+        keeps: None,
     }
 }
 
-fn entry<'s>(e: &'s Entry, state: &BoardState) -> ChipModel<'s, Act> {
+fn entry<'s>(e: &'s Entry, v: &BoardView, state: &BoardState) -> ChipModel<'s, Act> {
+    let vault = match e.chip.thing() {
+        Thing::Vault(n) => Some(n),
+        _ => None,
+    };
     let tone = if state.held == Some(e.chip) {
         ChipTone::Held
-    } else if e.dim {
+    } else if e.dim || e.faint {
         ChipTone::Dim
     } else {
         ChipTone::Plain
@@ -92,9 +98,24 @@ fn entry<'s>(e: &'s Entry, state: &BoardState) -> ChipModel<'s, Act> {
         line: Shown::plain(&e.count),
         tone,
         press: Some(act(BoardPress::Chip(e.chip))),
-        off: None,
+        off: vault.map(|n| act(BoardPress::RemoveVault(n))),
         menu: (e.menu && !e.dim).then(|| act(BoardPress::Menu(e.chip))),
         forms: Vec::new(),
+        asks: vault.zip(e.holds.as_ref()).map(|(n, line)| {
+            (
+                Shown::plain(line),
+                Shown::plain(EN.board_take_off),
+                act(BoardPress::RemoveVaultSure(n)),
+            )
+        }),
+        keeps: vault.and_then(|n| {
+            let on = v.vault_keeps.iter().find(|(k, _)| *k == n)?.1;
+            Some(KeepsModel {
+                label: Shown::plain(EN.board_keeps_plan),
+                on,
+                press: act(BoardPress::VaultKeeps(n)),
+            })
+        }),
     }
 }
 
@@ -114,10 +135,10 @@ fn vault<'s>(v: &'s VaultView, state: &BoardState) -> VaultModel<'s, Act> {
     }
 }
 
-fn stick<'s>(s: &'s StickView, state: &BoardState) -> StickModel<'s, Act> {
+fn stick<'s>(s: &'s StickView, v: &BoardView, state: &BoardState) -> StickModel<'s, Act> {
     StickModel {
         label: Shown::plain(&s.label),
-        remove: Some(act(s.remove)),
+        remove: (v.custom && !(v.locked && !s.files.chips.is_empty())).then(|| act(s.remove)),
         vaults: s.vaults.iter().map(|v| vault(v, state)).collect(),
         files: zone(&s.files, state),
     }
@@ -127,12 +148,19 @@ fn place<'s>(c: &'s CardView, v: &BoardView, state: &BoardState) -> PlaceModel<'
     let asks = (state.removing_place == Some(c.p))
         .then_some(c.holds.as_ref())
         .flatten()
-        .map(Shown::plain);
+        .map(|line| {
+            (
+                Shown::plain(line),
+                Shown::plain(EN.board_take_off),
+                act(BoardPress::RemovePlaceSure(c.p)),
+            )
+        });
     PlaceModel {
         name: Shown::plain(&c.name),
-        remove: v.custom.then(|| act(BoardPress::RemovePlace(c.p))),
+        remove: (v.custom && v.places.len() > 1 && (!v.locked || c.p + 1 == v.places.len()))
+            .then(|| act(BoardPress::RemovePlace(c.p))),
         paper: zone(&c.paper, state),
-        sticks: c.sticks.iter().map(|s| stick(s, state)).collect(),
+        sticks: c.sticks.iter().map(|s| stick(s, v, state)).collect(),
         add_stick: v.custom.then(|| {
             (
                 Shown::plain(EN.board_add_stick),
@@ -224,10 +252,15 @@ fn sheet<'s>(state: &'s BoardState) -> Option<SheetModel<'s, Act>> {
     None
 }
 
-fn group<'s>(head: Shown<'s>, entries: &'s [Entry], state: &BoardState) -> GroupModel<'s, Act> {
+fn group<'s>(
+    head: Shown<'s>,
+    entries: &'s [Entry],
+    v: &BoardView,
+    state: &BoardState,
+) -> GroupModel<'s, Act> {
     GroupModel {
         head,
-        chips: entries.iter().map(|e| entry(e, state)).collect(),
+        chips: entries.iter().map(|e| entry(e, v, state)).collect(),
     }
 }
 
@@ -264,21 +297,27 @@ pub fn model<'s>(v: &'s BoardView, state: &'s BoardState) -> BoardModel<'s, Act>
     }
     let mut list = Vec::new();
     if v.custom {
-        list.push(group(Shown::plain(EN.board_seeds), &v.seeds, state));
-        list.push(group(Shown::plain(EN.board_passphrases), &v.passes, state));
+        list.push(group(Shown::plain(EN.board_seeds), &v.seeds, v, state));
+        list.push(group(
+            Shown::plain(EN.board_passphrases),
+            &v.passes,
+            v,
+            state,
+        ));
         list.push(group(
             Shown::plain(EN.board_wallet_description),
             &v.description,
+            v,
             state,
         ));
-        list.push(group(Shown::plain(EN.board_vaults), &v.vaults, state));
+        list.push(group(Shown::plain(EN.board_vaults), &v.vaults, v, state));
         for g in v.c32.iter().chain(&v.parts) {
-            list.push(group(Shown::plain(&g.head), &g.strings, state));
+            list.push(group(Shown::plain(&g.head), &g.strings, v, state));
         }
         if let Some(e) = &v.software_entry {
             list.push(GroupModel {
                 head: Shown::plain(EN.board_watch_only),
-                chips: vec![entry(e, state)],
+                chips: vec![entry(e, v, state)],
             });
         }
         if v.vault_room {
@@ -297,7 +336,7 @@ pub fn model<'s>(v: &'s BoardView, state: &'s BoardState) -> BoardModel<'s, Act>
             .then(|| (Shown::plain(EN.board_add_place), act(BoardPress::AddPlace))),
         software: v.software.as_ref().map(|s| SoftwareModel {
             title: Shown::plain(&s.title),
-            remove: v.custom.then(|| act(BoardPress::RemoveSoftware)),
+            remove: (v.custom && !v.locked).then(|| act(BoardPress::RemoveSoftware)),
             scanned: zone(&s.scanned, state),
             stick: s.stick.as_ref().map(|z| zone(z, state)),
         }),

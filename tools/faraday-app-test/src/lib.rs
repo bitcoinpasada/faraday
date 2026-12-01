@@ -5,6 +5,8 @@
 
 use std::cell::RefCell;
 
+use faraday_atoms::ui::testing::canvas_sized;
+use faraday_atoms::{MotionStore, Pointer, Pressed, Theme, Ui};
 use faraday_bip::keys::Network;
 use faraday_crypto::work::{Compute, Hooks, Work};
 use faraday_kernel::shared;
@@ -481,6 +483,28 @@ pub fn with_show<R>(f: impl FnOnce(&Show<'_>) -> R) -> R {
     let show = Show::new(&faraday_strings::EN, &memo, None);
     f(&show)
 }
+
+/// The controls a frame leaves: what `draw` puts on a canvas of `width` by `height` pixels at 160
+/// dpi, in the order drawn, with nothing pressed. [`hit_at`] says which a press at a point takes.
+pub fn hits_of<A: Pressed>(
+    (width, height): (u16, u16),
+    draw: impl FnOnce(&mut Ui<'_, A>),
+) -> Vec<Hit<A>> {
+    let mut c = canvas_sized(160, (width, height));
+    let mut store = MotionStore::new();
+    let pointer = Pointer {
+        at: None,
+        down: false,
+        focused: None,
+        hovered: None,
+        pressed: None,
+    };
+    let mut ui = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
+    draw(&mut ui);
+    ui.finish().hits
+}
+
+pub use faraday_atoms::{Hit, hit_at};
 
 /// The kind of one effect, for the order an update returned them in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

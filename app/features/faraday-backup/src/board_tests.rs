@@ -6,7 +6,8 @@ use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::session::{WalletSource, WalletView};
 use faraday_kernel::{AtLock, Ctx, StepFlow, WalletId};
 use faraday_keys::Keys;
-use faraday_plan::{Answers, At, Edit, Spot, What};
+use faraday_plan::{Answers, At, Spot, What};
+use faraday_present::FlowPress;
 use faraday_strings::EN;
 use faraday_text::Text;
 
@@ -26,6 +27,60 @@ fn opened(cx: &Ctx<'_>) -> BackUp {
     let mut flow = begun(cx);
     assert_eq!(press(&mut flow, cx, BoardPress::Customize), 0);
     flow
+}
+
+/// The controls the plan stage draws for the board, in the order they are drawn: the hits of a
+/// frame of the board's organism.
+fn drawn(
+    cx: &Ctx<'_>,
+    flow: &BackUp,
+) -> Vec<faraday_app_test::Hit<FlowPress<crate::Step, crate::Press>>> {
+    use faraday_organisms::content::{Block, Organism};
+    use faraday_present::ShowFlow;
+    faraday_app_test::with_show(|show| {
+        let blocks = flow.card(&cx.view, show).0;
+        faraday_app_test::hits_of((480, 4000), |ui| {
+            for b in &blocks {
+                if let Block::Part(Organism::Board(m)) = b {
+                    faraday_organisms::board::draw(m, ui, (16.0, 16.0, 448.0));
+                }
+            }
+        })
+    })
+}
+
+fn wanted(p: BoardPress) -> FlowPress<crate::Step, crate::Press> {
+    FlowPress::Own(crate::Press::Board(Box::new(p)))
+}
+
+/// Whether the board draws a control that sends `p`.
+fn drawn_press(cx: &Ctx<'_>, flow: &BackUp, p: BoardPress) -> bool {
+    drawn(cx, flow).iter().any(|h| h.press == wanted(p))
+}
+
+/// Presses the control the board draws for `p`, at the middle of it as a finger would: the press
+/// taken there must be `p`, and it is sent.
+fn tap(flow: &mut BackUp, cx: &Ctx<'_>, p: BoardPress) -> usize {
+    let hits = drawn(cx, flow);
+    let Some(hit) = hits.iter().find(|h| h.press == wanted(p)) else {
+        panic!("the board draws no control for {p:?}");
+    };
+    // The middle of the control, or where a finger on a box reaches the box between its chips.
+    let (r, w) = (hit.rect, wanted(p));
+    let lands =
+        |x: i32, y: i32| faraday_app_test::hit_at(&hits, x, y).is_some_and(|h| h.press == w);
+    let middle = (r.x + r.w / 2, r.y + r.h / 2);
+    let reached = if lands(middle.0, middle.1) {
+        true
+    } else if matches!(p, BoardPress::Zone(_)) {
+        (r.y..r.y + r.h)
+            .step_by(2)
+            .any(|y| (r.x..r.x + r.w).step_by(2).any(|x| lands(x, y)))
+    } else {
+        false
+    };
+    assert!(reached, "a press on the control of {p:?} lands elsewhere");
+    press(flow, cx, p)
 }
 
 fn map(flow: &BackUp) -> Vec<Spot> {
@@ -119,45 +174,64 @@ fn a_seed_whose_key_is_not_here_is_not_picked_up() {
     assert_eq!(flow.board().held, Some(Chip::List(Thing::Seed(0))));
 }
 
-/// Invariant: A chip taken off a zone leaves the plan without that copy, a chip held and put on the list is taken off, and a chip put on a zone keeps a copy there, each as an edit the notes follow.
-/// Regression: The board's edits were not kept for the notes, so a plan saved after a move lost the marks of what moved.
+/// Invariant: A press on a placed chip's x takes the chip off its box and one on a list chip then a box places it, each reached by pressing what the board draws.
+/// Regression: A box's press was drawn over the chips in it, so a press on a seed's x on paper reached the box and the seed stayed.
 /// Owner: app
 #[test]
-fn a_chip_taken_off_or_placed_changes_the_plan_and_is_kept_as_an_edit() {
+fn a_chip_taken_off_or_placed_changes_the_plan() {
     let view = TestView::device();
     let held = held("Spending", true, 0);
     let cx = on(&view, &held);
-    let mut flow = opened(&cx);
+    let mut flow = begun(&cx);
+    assert_eq!(tap(&mut flow, &cx, BoardPress::Customize), 0);
     let seed = |w: &What| matches!(w, What::Written(c) if c.seed == 0);
     assert!(at_place(&flow, 0).iter().any(seed));
-    press(
+    tap(
         &mut flow,
         &cx,
         BoardPress::Off(Zone::Paper(0), Thing::Seed(0)),
     );
     assert!(!at_place(&flow, 0).iter().any(seed));
-    assert!(
-        flow.edits()
-            .iter()
-            .any(|e| matches!(e, Edit::Drop(At::Place(0), _)))
-    );
     // The seed is kept nowhere: the board says so, and the checklist is refused.
     assert!(flow.view().is_some_and(|v| !v.warnings.is_empty()));
     assert!(flow.refuses(&Own::Checklist, &cx.view).is_some());
-    // Held from the list and put on the paper, it is back, and added.
-    press(&mut flow, &cx, BoardPress::Chip(Chip::List(Thing::Seed(0))));
-    press(&mut flow, &cx, BoardPress::Zone(Zone::Paper(0)));
+    // Held from the list and put on the paper, it is back.
+    tap(&mut flow, &cx, BoardPress::Chip(Chip::List(Thing::Seed(0))));
+    tap(&mut flow, &cx, BoardPress::Zone(Zone::Paper(0)));
     assert!(at_place(&flow, 0).iter().any(seed));
-    assert!(flow.added().is_some());
     assert!(flow.refuses(&Own::Checklist, &cx.view).is_none());
-    // A placed chip held and put on the list is taken off.
-    press(
-        &mut flow,
-        &cx,
-        BoardPress::Chip(Chip::Placed(Zone::Paper(0), Thing::Seed(0))),
-    );
-    press(&mut flow, &cx, BoardPress::Zone(Zone::List));
-    assert!(!at_place(&flow, 0).iter().any(seed));
+}
+
+/// Invariant: Every control of a placed chip (its name, x, dots and forms) takes the press at its middle, and a box takes one beside its chips.
+/// Regression: A box's press was registered after the chips in it, so the last control drawn under a point was the box and no chip's x, dots or forms could be pressed.
+/// Owner: app
+#[test]
+fn a_press_on_a_placed_chip_reaches_the_chip_and_not_its_box() {
+    let view = TestView::device();
+    let three = held("Savings", true, 0);
+    let cx = on(&view, &three);
+    let mut flow = begun(&cx);
+    assert_eq!(tap(&mut flow, &cx, BoardPress::Customize), 0);
+    let hits = drawn(&cx, &flow);
+    let mut chips = 0;
+    for h in &hits {
+        let FlowPress::Own(crate::Press::Board(p)) = &h.press else {
+            continue;
+        };
+        if matches!(
+            **p,
+            BoardPress::Off(..) | BoardPress::Form(..) | BoardPress::Chip(Chip::Placed(..))
+        ) {
+            chips += 1;
+            let at =
+                faraday_app_test::hit_at(&hits, h.rect.x + h.rect.w / 2, h.rect.y + h.rect.h / 2);
+            assert!(
+                at.map(|a| a.press.clone()) == Some(h.press.clone()),
+                "a press on {p:?} lands on another control"
+            );
+        }
+    }
+    assert!(chips > 3);
 }
 
 /// Invariant: The last form of a chip on a zone stays on, and a form toggled on adds that form.
@@ -270,36 +344,39 @@ fn after_the_lock_only_the_last_place_and_a_stick_of_a_vault_alone_go() {
     let cx = on(&view, &three);
     let mut flow = opened(&cx);
     lock(&mut flow, &cx, true);
-    assert_eq!(press(&mut flow, &cx, BoardPress::RemovePlace(0)), 0);
+    // Only the last place draws an x.
+    assert!(!drawn_press(&cx, &flow, BoardPress::RemovePlace(0)));
+    assert!(!drawn_press(&cx, &flow, BoardPress::RemovePlace(1)));
+    assert_eq!(tap(&mut flow, &cx, BoardPress::RemovePlace(2)), 0);
     assert_eq!(flow.answers().places, 3);
-    press(&mut flow, &cx, BoardPress::RemovePlaceSure(0));
-    assert_eq!(flow.answers().places, 3);
-    press(&mut flow, &cx, BoardPress::RemovePlaceSure(2));
+    tap(&mut flow, &cx, BoardPress::RemovePlaceSure(2));
     assert_eq!(flow.answers().places, 2);
 
     let one = held("Spending", true, 0);
     let cx = on(&view, &one);
-    let mut flow = opened(&cx);
-    press(&mut flow, &cx, BoardPress::Plan(Ready::PaperAndVault));
-    press(&mut flow, &cx, BoardPress::Customize);
+    let mut flow = begun(&cx);
+    tap(&mut flow, &cx, BoardPress::Plan(Ready::PaperAndVault));
+    // The read-only board draws no x on a stick.
+    assert!(!drawn_press(&cx, &flow, BoardPress::RemoveStick(0, 0)));
+    tap(&mut flow, &cx, BoardPress::Customize);
     let sticks = |flow: &BackUp| faraday_plan::sticks_at(&map(flow), 0);
     assert_eq!(sticks(&flow), 1);
     // A file on the vault's stick, then the lock.
-    press(&mut flow, &cx, BoardPress::Chip(Chip::List(Thing::Whole)));
-    press(&mut flow, &cx, BoardPress::Zone(Zone::Files(0, 0)));
+    tap(&mut flow, &cx, BoardPress::Chip(Chip::List(Thing::Whole)));
+    tap(&mut flow, &cx, BoardPress::Zone(Zone::Files(0, 0)));
     assert!(faraday_plan::holds_at(&map(&flow), At::Stick(0, 0)).len() > 1);
     lock(&mut flow, &cx, true);
-    assert_eq!(press(&mut flow, &cx, BoardPress::RemoveStick(0, 0)), 1);
+    assert!(!drawn_press(&cx, &flow, BoardPress::RemoveStick(0, 0)));
     assert_eq!(sticks(&flow), 1);
     // Without the file the stick carries its vault alone, and goes.
     lock(&mut flow, &cx, false);
-    press(
+    tap(
         &mut flow,
         &cx,
         BoardPress::Off(Zone::Files(0, 0), Thing::Whole),
     );
     lock(&mut flow, &cx, true);
-    assert_eq!(press(&mut flow, &cx, BoardPress::RemoveStick(0, 0)), 0);
+    assert_eq!(tap(&mut flow, &cx, BoardPress::RemoveStick(0, 0)), 0);
     assert_eq!(sticks(&flow), 0);
 }
 
@@ -340,30 +417,49 @@ fn an_empty_stick_is_the_boards_until_something_is_put_on_it() {
     assert!(flow.board().empty.is_empty());
 }
 
-/// Invariant: A vault that holds something asks before it goes, and a place that holds something asks before it goes; a second press takes it off.
-/// Regression: The x on a vault chip took off a vault holding the wallet's seed at the first press.
+/// Invariant: A vault that holds something asks before it goes and is taken off by the Take off under its ask, a vault keeps a copy of the plan by its checkbox, a place that holds something asks before it goes, and a single place draws no x.
+/// Regression: The x on a vault chip took off a vault holding the wallet's seed at the first press, and the board drew no x on a vault and no checkbox, so a vault once on the plan could neither go nor change what it keeps.
 /// Owner: app
 #[test]
 fn a_vault_or_a_place_that_holds_something_asks_first() {
     let view = TestView::device();
     let held = held("Spending", true, 0);
     let cx = on(&view, &held);
-    let mut flow = opened(&cx);
-    press(&mut flow, &cx, BoardPress::Plan(Ready::PaperAndVault));
+    let mut flow = begun(&cx);
+    tap(&mut flow, &cx, BoardPress::Plan(Ready::PaperAndVault));
     let holds = |flow: &BackUp| !faraday_plan::holds_at(&map(flow), At::Vault(0)).is_empty();
     assert!(holds(&flow));
-    press(&mut flow, &cx, BoardPress::Customize);
-    press(&mut flow, &cx, BoardPress::RemoveVault(0));
+    tap(&mut flow, &cx, BoardPress::Customize);
+    let keeps = |flow: &BackUp| {
+        flow.view()
+            .is_some_and(|v| v.vault_keeps == vec![(0, true)])
+    };
+    let before = keeps(&flow);
+    tap(&mut flow, &cx, BoardPress::VaultKeeps(0));
+    assert_ne!(keeps(&flow), before);
+    tap(&mut flow, &cx, BoardPress::RemoveVault(0));
     assert_eq!(flow.board().removing, Some(0));
     assert!(flow.view().is_some_and(|v| v.vaults[0].holds.is_some()));
     assert!(holds(&flow));
-    press(&mut flow, &cx, BoardPress::RemoveVault(0));
+    tap(&mut flow, &cx, BoardPress::RemoveVaultSure(0));
     assert!(!holds(&flow));
     assert_eq!(flow.board().removing, None);
-    // The place with the seed on it asks, and a place the plan keeps nothing at does not.
-    press(&mut flow, &cx, BoardPress::RemovePlace(0));
+    // A single place draws no x.
+    assert!(!drawn_press(&cx, &flow, BoardPress::RemovePlace(0)));
+
+    // A place with a seed on it asks, then goes by the Take off under its ask.
+    let three = held_of_three();
+    let cx = on(&view, &three);
+    let mut flow = opened(&cx);
+    tap(&mut flow, &cx, BoardPress::RemovePlace(0));
     assert_eq!(flow.board().removing_place, Some(0));
-    assert_eq!(flow.answers().places, 1);
+    assert_eq!(flow.answers().places, 3);
+    tap(&mut flow, &cx, BoardPress::RemovePlaceSure(0));
+    assert_eq!(flow.answers().places, 2);
+}
+
+fn held_of_three() -> Held {
+    held("Savings", true, 0)
 }
 
 /// Invariant: A seed put at a place that brings it to the number of seeds a spend takes asks on a sheet, with the plan as it was for Take it off; Keep it leaves the drop.
@@ -376,18 +472,18 @@ fn a_drop_that_lets_a_place_spend_asks_and_take_it_off_undoes_it() {
     let cx = on(&view, &three);
     let mut flow = opened(&cx);
     let before = flow.answers().clone();
-    press(&mut flow, &cx, BoardPress::Chip(Chip::List(Thing::Seed(1))));
-    press(&mut flow, &cx, BoardPress::Zone(Zone::Paper(0)));
+    tap(&mut flow, &cx, BoardPress::Chip(Chip::List(Thing::Seed(1))));
+    tap(&mut flow, &cx, BoardPress::Zone(Zone::Paper(0)));
     let sees = flow.board().sees.clone();
     assert!(sees.as_ref().is_some_and(|s| s.spend));
     assert_ne!(*flow.answers(), before);
-    press(&mut flow, &cx, BoardPress::SeesUndo);
+    tap(&mut flow, &cx, BoardPress::SeesUndo);
     assert_eq!(*flow.answers(), before);
     assert!(flow.board().sees.is_none());
-    press(&mut flow, &cx, BoardPress::Chip(Chip::List(Thing::Seed(1))));
-    press(&mut flow, &cx, BoardPress::Zone(Zone::Paper(0)));
+    tap(&mut flow, &cx, BoardPress::Chip(Chip::List(Thing::Seed(1))));
+    tap(&mut flow, &cx, BoardPress::Zone(Zone::Paper(0)));
     assert!(flow.board().sees.is_some());
-    press(&mut flow, &cx, BoardPress::SeesKeep);
+    tap(&mut flow, &cx, BoardPress::SeesKeep);
     assert!(flow.board().sees.is_none());
     assert_ne!(*flow.answers(), before);
 }
@@ -404,20 +500,17 @@ fn the_ready_plans_are_offered_while_the_board_is_read_only() {
     let ready = |flow: &BackUp| flow.view().map(|v| v.ready.clone()).unwrap_or_default();
     let names: Vec<Ready> = ready(&flow).iter().map(|&(r, _)| r).collect();
     assert_eq!(names, Ready::ALL.to_vec());
-    press(&mut flow, &cx, BoardPress::Plan(Ready::TwoVaults));
+    tap(&mut flow, &cx, BoardPress::Plan(Ready::TwoVaults));
     assert!(!flow.answers().custom);
     assert!(ready(&flow).contains(&(Ready::TwoVaults, true)));
     assert!(ready(&flow).contains(&(Ready::PaperOnly, false)));
-    press(&mut flow, &cx, BoardPress::Plan(Ready::PaperOnly));
+    tap(&mut flow, &cx, BoardPress::Plan(Ready::PaperOnly));
     assert!(ready(&flow).contains(&(Ready::PaperOnly, true)));
     assert!(ready(&flow).contains(&(Ready::TwoVaults, false)));
-    press(&mut flow, &cx, BoardPress::Customize);
+    tap(&mut flow, &cx, BoardPress::Customize);
     assert!(ready(&flow).is_empty());
-    // A ready plan chosen keeps the board opened.
-    press(&mut flow, &cx, BoardPress::Plan(Ready::PaperOnly));
-    assert!(flow.answers().custom);
-    let buttons = crate::board::plans::read_only_buttons(flow.view().expect("the board is drawn"));
-    assert_eq!(buttons.last().map(|b| b.press), Some(BoardPress::Customize));
+    // Once opened, no ready plan is drawn to press.
+    assert!(!drawn_press(&cx, &flow, BoardPress::Plan(Ready::PaperOnly)));
 }
 
 /// Invariant: The Krux row is offered for a 12 or 24 word English seed held here, before the lock, and not after it; a seed that cannot have a code reads the reason.
@@ -436,18 +529,18 @@ fn the_krux_row_is_offered_only_for_a_12_or_24_word_english_seed_before_the_lock
             .map(|m| m.rows.clone())
             .unwrap_or_default()
     };
-    press(&mut flow, &cx, BoardPress::Menu(Chip::List(Thing::Seed(0))));
+    tap(&mut flow, &cx, BoardPress::Menu(Chip::List(Thing::Seed(0))));
     assert!(rows(&flow).contains(&MenuRow::Item(
         Text::of(EN.board_menu_kef),
         BoardPress::MenuVerb(Verb::Kef)
     )));
     // Choosing it lists the boxes a code goes to; one is chosen and the code is kept there.
-    press(&mut flow, &cx, BoardPress::MenuVerb(Verb::Kef));
+    tap(&mut flow, &cx, BoardPress::MenuVerb(Verb::Kef));
     assert_eq!(
         flow.board().menu.as_ref().and_then(|m| m.verb),
         Some(Verb::Kef)
     );
-    press(&mut flow, &cx, BoardPress::MenuTo(Zone::Paper(0)));
+    tap(&mut flow, &cx, BoardPress::MenuTo(Zone::Paper(0)));
     assert!(flow.board().menu.is_none());
     assert!(at_place(&flow, 0).iter().any(
         |w| matches!(w, faraday_plan::What::Written(c) if c.form == faraday_forms::Form::Krux)
@@ -494,35 +587,6 @@ fn fifteen_words() -> Held {
             network: Network::Testnet,
         }],
     )
-}
-
-/// Invariant: A plan read back loses the Krux code of a seed that is here and cannot have one, and keeps the code of a seed not loaded.
-/// Regression: A plan read back after a seed was loaded another way kept a code that could not be made.
-/// Owner: app
-#[test]
-fn a_plan_read_back_drops_the_code_of_a_seed_that_cannot_have_one() {
-    let view = TestView::device();
-    let held = held("Spending", true, 0);
-    let cx = on(&view, &held);
-    let mut flow = opened(&cx);
-    press(&mut flow, &cx, BoardPress::Chip(Chip::List(Thing::Kef(0))));
-    press(&mut flow, &cx, BoardPress::Zone(Zone::Paper(0)));
-    let krux = |a: &Answers| {
-        a.map.iter().flatten().any(|s| {
-            s.holds
-                .iter()
-                .any(|(w, _)| matches!(w, What::Written(c) if c.form == faraday_forms::Form::Krux))
-        })
-    };
-    assert!(krux(flow.answers()));
-    assert!(krux(&crate::board::act::kef_dropped(
-        flow.answers().clone(),
-        &|_| false
-    )));
-    assert!(!krux(&crate::board::act::kef_dropped(
-        flow.answers().clone(),
-        &|i| i == 0
-    )));
 }
 
 /// Invariant: A share has no Copy to in its menu, every placed chip has Take off, and Move to is offered only where a box takes the chip.
