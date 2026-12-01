@@ -10,7 +10,10 @@ mod model;
 mod msg;
 mod page;
 mod present;
+mod rows;
 mod state;
+#[cfg(test)]
+mod tests;
 mod update;
 
 use faraday_kernel::{CarryName, JobKind, Public};
@@ -19,6 +22,7 @@ use faraday_port::values::Anchor;
 pub use model::{Body, Model, Over};
 pub use msg::{Msg, Out, Press};
 pub use present::{body, over};
+pub use rows::Backup;
 pub use state::State;
 pub use update::Refusal;
 
@@ -35,4 +39,14 @@ pub enum Page {
 
 pub const JOBS: &[JobKind] = &[];
 pub const CARRY: &[CarryName] = &[];
-pub const ANCHORS: &[Anchor] = &[];
+/// Each page and sheet (06 §4.2): the Check page's scroll and the backup menu's.
+pub const ANCHORS: &[Anchor] = &[SCROLL, BACKUPS];
+
+pub(crate) const SCROLL: Anchor = Anchor {
+    scope: "checks.Check",
+    n: 0,
+};
+pub(crate) const BACKUPS: Anchor = Anchor {
+    scope: "checks.Backups",
+    n: 1,
+};

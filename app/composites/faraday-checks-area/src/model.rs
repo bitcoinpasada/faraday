@@ -1,18 +1,22 @@
-use core::marker::PhantomData;
-use faraday_kernel::Never;
+use faraday_organisms::sheet::DialogModel;
+use faraday_templates::menu_page::MenuPageModel;
 
-/// What `present` works out for the composite's own page.
-pub struct Model<'s>(PhantomData<&'s ()>);
+use crate::Press;
+
+/// What `present` works out for the composite's own page: the Check page on the menu page.
+pub struct Model<'s> {
+    pub(crate) page: MenuPageModel<'s, Press>,
+}
 
 /// The page under the sheets: one variant per page.
 pub enum Body<'s> {
-    Check(Model<'s>),
+    Check(Box<Model<'s>>),
     SeedCheck(faraday_seed_checks::Model<'s>),
     MultisigCheck(faraday_seed_checks::Model<'s>),
 }
 
 /// The sheets over a page.
 pub enum Over<'s> {
-    #[doc(hidden)]
-    None(Never, PhantomData<&'s ()>),
+    /// Check a backup: the forms it takes, as a dialog.
+    Backups(Box<DialogModel<'s, Press>>),
 }
