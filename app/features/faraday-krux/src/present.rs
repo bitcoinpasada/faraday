@@ -139,23 +139,9 @@ impl Krux {
                 if read.bad_hex {
                     blocks.push(lost(s.kef_hex_bad));
                 }
-                let high = code.high() && !read.sure;
-                if high {
-                    blocks.push(lost(s.kef_count_high));
-                }
+                // Open is not drawn: nothing answers it until the session owner's open exists, and
+                // a control that does nothing is not drawn. `Read::open` and `Read::opened` stay.
                 blocks.push(Block::Buttons(vec![
-                    button(
-                        self,
-                        view,
-                        if code.high() {
-                            s.kef_open_anyway
-                        } else {
-                            s.kef_open
-                        },
-                        Style::Filled,
-                        Press::Open,
-                        false,
-                    ),
                     button(
                         self,
                         view,

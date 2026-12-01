@@ -283,20 +283,205 @@ fn next_is_refused_until_the_contents_and_the_passphrase_are_in_order() {
     assert!(!StepFlow::open(&mut k, Step::Code));
 }
 
-/// Invariant: Open on a code held starts nothing the session does not do, and Cancel while it waits stops it and asks again.
-/// Regression: Cancel leaves the read working with its ticket live.
+/// Invariant: An Open press that nothing can answer leaves the read asking for the passphrase, never working, and Cancel closes the read.
+/// Regression: Open leaves the read on Working with no answer coming and only Cancel on the card.
 /// Owner: app
 #[test]
-fn cancel_on_a_working_read_stops_it() {
+fn an_open_nothing_can_answer_does_not_leave_the_read_working() {
     let v = view();
     let mut k = Krux::new();
     let first = press(&mut k, &v, Press::File(0));
     let _ = StepFlow::own(&mut k, answered(first, unhex(CODE_20)), &v.ctx());
     let fx = press(&mut k, &v, Press::Open);
-    assert!(fx.changes.is_empty() && k.running());
-    assert!(!StepFlow::open(&mut k, Step::Contents));
-    let _ = press(&mut k, &v, Press::CancelRead);
-    assert!(!k.running() && k.read().is_some());
+    assert!(fx.changes.is_empty() && !k.running());
+    assert!(k.read().is_some_and(|r| r.stage() == Stage::Ask));
     let _ = press(&mut k, &v, Press::CancelRead);
     assert!(k.read().is_none());
+}
+
+/// What one block of a card draws, as a person would read it.
+#[derive(Debug, PartialEq)]
+enum Drawn {
+    Heading(String),
+    Lost(String),
+    Pass,
+    Row(String, bool),
+    Button(String, bool, bool),
+}
+
+fn drawn(k: &Krux, v: &TestView) -> Vec<Drawn> {
+    cards(k, v).0
+}
+
+/// The card, and the press of each drawn button that takes one, by label.
+fn cards(k: &Krux, v: &TestView) -> (Vec<Drawn>, Vec<(String, Press)>) {
+    use faraday_organisms::Offered;
+    use faraday_organisms::content::Block;
+    use faraday_present::{FlowPress, ShowFlow};
+    let own = |o: &Offered<FlowPress<Step, Press>>| match o {
+        Offered::Yes(FlowPress::Own(p)) => Some(p.clone()),
+        Offered::Yes(_) | Offered::Refused(..) | Offered::No => None,
+    };
+    v.showing(|view, show| {
+        let mut out = Vec::new();
+        let mut presses = Vec::new();
+        for b in ShowFlow::card(k, view, show).0 {
+            match b {
+                Block::Heading(t) => out.push(Drawn::Heading(t.as_str().to_string())),
+                Block::Lost(c) => out.push(Drawn::Lost(c.text.as_str().to_string())),
+                Block::Pass(_) => out.push(Drawn::Pass),
+                Block::Rows(rows) => out.extend(rows.iter().map(|r| {
+                    Drawn::Row(r.headline.as_str().to_string(), own(&r.offered).is_some())
+                })),
+                Block::Buttons(bs) => {
+                    for b in &bs {
+                        let label = b.label.as_str().to_string();
+                        let p = own(&b.offered);
+                        out.push(Drawn::Button(label.clone(), p.is_some(), b.chosen));
+                        presses.extend(p.map(|p| (label, p)));
+                    }
+                }
+                _ => {}
+            }
+        }
+        (out, presses)
+    })
+}
+
+/// The press of the drawn button named `label`.
+fn button_press(k: &Krux, v: &TestView, label: &str) -> Press {
+    cards(k, v)
+        .1
+        .into_iter()
+        .find_map(|(l, p)| (l == label).then_some(p))
+        .unwrap_or_else(|| panic!("no pressable button {label} is drawn"))
+}
+
+fn on_a_read(v: &TestView) -> Krux {
+    let mut k = Krux::new();
+    let first = press(&mut k, v, Press::File(0));
+    let _ = StepFlow::own(&mut k, answered(first, unhex(CODE_20)), &v.ctx());
+    k
+}
+
+/// Invariant: Files draws one row per Krux code held, pressable while keys may be loaded and dimmed with a stick in the way, and says a file that is no code is not one.
+/// Regression: A code in Files has no row, or a row takes a press with a stick plugged in, or a file that is not a code reads as nothing.
+/// Owner: app
+#[test]
+fn the_files_card_lists_the_codes_and_waits_for_the_stick() {
+    let strings = &faraday_strings::EN;
+    let file = faraday_text::Text::fill(strings.kef_read_file, &["code.kef"]);
+    let v = view();
+    let mut k = Krux::new();
+    let card = drawn(&k, &v);
+    assert_eq!(card[0], Drawn::Heading(strings.kef_read_files.to_string()));
+    assert_eq!(card[1], Drawn::Row(file.as_str().to_string(), true));
+    let stuck = view().with_stick_attached();
+    assert_eq!(
+        drawn(&k, &stuck)[1],
+        Drawn::Row(file.as_str().to_string(), false)
+    );
+    let first = press(&mut k, &v, Press::File(0));
+    let _ = StepFlow::own(&mut k, answered(first, b"not a code".to_vec()), &v.ctx());
+    assert!(drawn(&k, &v).contains(&Drawn::Lost(strings.kef_read_not_code.to_string())));
+}
+
+/// Invariant: A code held draws its count, its id and the passphrase asked, with Enter as hex and Cancel pressable and no Open while nothing answers it; Enter as hex swaps the heading and Cancel closes the read.
+/// Regression: Open is drawn and does nothing, or the count and id of the header are missing, or a drawn button takes no press.
+/// Owner: app
+#[test]
+fn the_read_card_draws_the_header_and_the_passphrase_and_no_open() {
+    let strings = &faraday_strings::EN;
+    let v = view();
+    let mut k = on_a_read(&v);
+    let card = drawn(&k, &v);
+    let count = faraday_text::Text::fill(strings.kef_count_only, &[&faraday_text::Text::num(10_000)]);
+    let id = faraday_text::Text::fill(strings.kef_id_line, &[&faraday_text::Text::of("an id")]);
+    assert_eq!(card[0], Drawn::Heading(count.as_str().to_string()));
+    assert_eq!(card[1], Drawn::Heading(id.as_str().to_string()));
+    assert_eq!(card[2], Drawn::Heading(strings.kef_passphrase.to_string()));
+    assert_eq!(card[3], Drawn::Pass);
+    let labels: Vec<_> = card
+        .iter()
+        .filter_map(|d| match d {
+            Drawn::Button(l, _, _) => Some(l.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(labels, [strings.kef_enter_hex, strings.kef_cancel]);
+    let hex = button_press(&k, &v, strings.kef_enter_hex);
+    let _ = press(&mut k, &v, hex);
+    let card = drawn(&k, &v);
+    assert!(card.contains(&Drawn::Heading(strings.kef_hex.to_string())));
+    let cancel = button_press(&k, &v, strings.kef_cancel);
+    let _ = press(&mut k, &v, cancel);
+    assert!(k.read().is_none());
+}
+
+/// Invariant: Hex that is not whole bytes is drawn as said, and a read that failed every form says so.
+/// Regression: A refused hex or a failed read draws nothing, so the person sees no reason.
+/// Owner: app
+#[test]
+fn the_read_card_says_why_an_open_gave_nothing() {
+    let strings = &faraday_strings::EN;
+    let v = view();
+    let mut k = on_a_read(&v);
+    let hex = button_press(&k, &v, strings.kef_enter_hex);
+    let _ = press(&mut k, &v, hex);
+    fill(&mut k, &v, Slot::Read, "zz");
+    if let Some(r) = k.read.as_mut() {
+        let _ = r.open(k.read_pass.secret());
+    }
+    assert!(drawn(&k, &v).contains(&Drawn::Lost(strings.kef_hex_bad.to_string())));
+    let mut r = read(10_000);
+    let Go::Open(t) = r.open(&SecretText::new()) else {
+        panic!("open asks")
+    };
+    let _ = r.opened(t, Err(OpenFailure::Wrong), test_compute());
+    k.read = Some(r);
+    assert!(drawn(&k, &v).contains(&Drawn::Lost(strings.kef_failed.to_string())));
+}
+
+/// Invariant: Make draws the passphrase twice, the version and id choices with the one chosen marked, a press on a drawn choice moves the mark, and Make the code is drawn and takes no press.
+/// Regression: A choice is pressed and the mark stays, or Make the code takes a press with no code to make.
+/// Owner: app
+#[test]
+fn the_make_card_marks_the_choice_pressed_and_holds_make_the_code() {
+    let strings = &faraday_strings::EN;
+    let v = view();
+    let mut k = Krux::new();
+    k.at = Step::Make;
+    let card = drawn(&k, &v);
+    assert_eq!(card.iter().filter(|d| **d == Drawn::Pass).count(), 2);
+    let chosen = |card: &[Drawn], label: &str| {
+        card.iter()
+            .any(|d| matches!(d, Drawn::Button(l, _, true) if l == label))
+    };
+    assert!(chosen(&card, strings.kef_mode_gcm) && !chosen(&card, strings.kef_mode_ecb));
+    let ecb = button_press(&k, &v, strings.kef_mode_ecb);
+    let _ = press(&mut k, &v, ecb);
+    let card = drawn(&k, &v);
+    assert!(chosen(&card, strings.kef_mode_ecb) && !chosen(&card, strings.kef_mode_gcm));
+    assert!(card.contains(&Drawn::Button(
+        strings.kef_form_make.to_string(),
+        false,
+        false
+    )));
+}
+
+/// Invariant: Contents draws the text's field under its heading.
+/// Regression: The step draws no field, so nothing can be typed to put in a code.
+/// Owner: app
+#[test]
+fn the_contents_card_draws_the_text_field() {
+    let v = view();
+    let mut k = Krux::new();
+    k.at = Step::Contents;
+    assert_eq!(
+        drawn(&k, &v),
+        [
+            Drawn::Heading(faraday_strings::EN.kef_tool_text.to_string()),
+            Drawn::Pass
+        ]
+    );
 }

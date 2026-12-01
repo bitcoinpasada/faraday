@@ -5,7 +5,7 @@ use faraday_kernel::{
 };
 use faraday_keys::kef::WRITTEN_VERSIONS;
 
-use crate::read::{Go, Read};
+use crate::read::Read;
 use crate::rules::{Code, IdChoice, Problem, sizes};
 use crate::state::Slot;
 use crate::{Krux, Out, Own, Press};
@@ -132,19 +132,10 @@ impl Krux {
                     FlowMsg::Own(Own::Taken { ticket, got })
                 })
             }
-            Press::Open => {
-                if self.at != Step::Read || !cx.view.facts.may_load_keys() {
-                    return none;
-                }
-                if let Some(read) = self.read.as_mut() {
-                    // The open itself is the session owner's: the ticket is held, the stage is
-                    // Working until Cancel, and nothing is sent.
-                    match read.open(self.read_pass.secret()) {
-                        Go::Open(_) | Go::Nothing => {}
-                    }
-                }
-                none
-            }
+            // The open is the session owner's, which is not built: the press is not drawn and,
+            // if one arrives, nothing starts, so the read never waits on an answer that cannot
+            // come. `Read::open` and `Read::opened` are the seam the owner will be wired to.
+            Press::Open => none,
             Press::Hex => {
                 if let Some(read) = self.read.as_mut()
                     && read.stage() == crate::read::Stage::Ask
