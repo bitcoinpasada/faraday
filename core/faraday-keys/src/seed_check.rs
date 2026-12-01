@@ -51,7 +51,7 @@ pub(crate) struct HeldCheck {
 /// the crate through it: it only moves between two stores ([`Keys::check_take`],
 /// [`Keys::keep_taken`], [`Keys::check_return`]).
 pub struct TakenCheck {
-    held: HeldCheck,
+    held: Box<HeldCheck>,
 }
 
 impl HeldCheck {
@@ -256,13 +256,15 @@ impl Keys {
     /// check. The flow that read it gives it up to keep it in the session's store
     /// ([`Keys::keep_taken`]).
     pub fn check_take(&mut self) -> Option<TakenCheck> {
-        self.check.take().map(|held| TakenCheck { held })
+        self.check.take().map(|held| TakenCheck {
+            held: Box::new(held),
+        })
     }
 
     /// A check a refused [`Keys::keep_taken`] gave back is held again, as it was; any check held
     /// is replaced.
     pub fn check_return(&mut self, taken: TakenCheck) {
-        self.check = Some(taken.held);
+        self.check = Some(*taken.held);
     }
 
     /// Costs what `check_keep` costs (`add_words_with`, or for a codex32 set finished with an
@@ -280,7 +282,7 @@ impl Keys {
     ) -> Result<Fingerprint, (Refusal, Option<TakenCheck>)> {
         // The store's own check slot holds it for this call alone, so that the same paths run
         // as `main`'s; it is empty here and left empty.
-        let prior = self.check.replace(taken.held);
+        let prior = self.check.replace(*taken.held);
         let r = match vaults.check_keep_codex32(c, self, label) {
             Some(r) => r,
             None => self.check_keep(c, label),
@@ -288,7 +290,14 @@ impl Keys {
         let back = self.check.take();
         self.check = prior;
         // A refusal always leaves the check in the slot, so it comes back with the refusal.
-        r.map_err(|e| (e, back.map(|held| TakenCheck { held })))
+        r.map_err(|e| {
+            (
+                e,
+                back.map(|held| TakenCheck {
+                    held: Box::new(held),
+                }),
+            )
+        })
     }
 
     /// The key the check holds is erased: the check is done or left.
