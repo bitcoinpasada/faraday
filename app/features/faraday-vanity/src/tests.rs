@@ -49,7 +49,10 @@ fn the_prefix_takes_only_characters_an_address_can_have() {
     let cx = view.ctx();
     let mut state = ready(&view, '1');
     let fixed = state.inner().prefix_text().len();
-    assert_eq!(fixed, 4, "bech32 has no 1 after the separator, so none was added");
+    assert_eq!(
+        fixed, 4,
+        "bech32 has no 1 after the separator, so none was added"
+    );
     let refused = Vanity::refuses(&state, &FlowMsg::Forward, &cx.view);
     assert!(refused.is_none());
     let before = state.inner().at_step();
@@ -141,18 +144,22 @@ fn use_adds_the_wallet_and_a_late_answer_is_dropped() {
     let mut state = ready(&view, 'q');
     own(&mut state, &cx, Own::Enter);
     grind(&mut state, &cx);
-    let mut fx = seen(Vanity::update(&mut state, FlowMsg::Own(Own::Press(Press::Use)), &cx));
+    let mut fx = seen(Vanity::update(
+        &mut state,
+        FlowMsg::Own(Own::Press(Press::Use)),
+        &cx,
+    ));
     assert_eq!(fx.changes.len(), 1);
     let (any, reply) = changed(fx.changes.remove(0));
     assert!(matches!(any, AnyChange::Session(Change::AddWallet(_))));
-    let refused = || {
-        Done::Session(session::Done::AddWallet(Err(
-            session::AddRefusal::Refused(faraday_keys::Refusal::Moving),
+    let added = || {
+        Done::Session(session::Done::AddWallet(Ok(
+            faraday_kernel::WalletId::minted(0),
         )))
     };
     // Another begins again: the ask in flight is no longer the one awaited.
     press(&mut state, &cx, Press::Another);
-    let (late, _) = reply(refused());
+    let (late, _) = reply(added());
     let fx = seen(Vanity::update(&mut state, late, &cx));
     assert!(fx.outs.is_empty());
     assert_eq!(state.inner().at_step(), Step::Dial);
@@ -160,7 +167,11 @@ fn use_adds_the_wallet_and_a_late_answer_is_dropped() {
     let mut state = ready(&view, 'q');
     own(&mut state, &cx, Own::Enter);
     grind(&mut state, &cx);
-    let mut fx = seen(Vanity::update(&mut state, FlowMsg::Own(Own::Press(Press::Use)), &cx));
+    let mut fx = seen(Vanity::update(
+        &mut state,
+        FlowMsg::Own(Own::Press(Press::Use)),
+        &cx,
+    ));
     let (_, reply) = changed(fx.changes.remove(0));
     let (done, _) = reply(Done::Session(session::Done::AddWallet(Ok(
         faraday_kernel::WalletId::minted(0),
@@ -179,7 +190,13 @@ fn use_refuses_a_key_with_a_passphrase_of_its_own() {
         .with_passphrase_key(0, "TREZOR");
     let cx = view.ctx();
     let mut state = started(&view);
-    let own_passphrase = cx.view.session.keys().info(1).expect("the passphrased key").fingerprint;
+    let own_passphrase = cx
+        .view
+        .session
+        .keys()
+        .info(1)
+        .expect("the passphrased key")
+        .fingerprint;
     press(&mut state, &cx, Press::Key(own_passphrase));
     press(&mut state, &cx, Press::Dial(0));
     press(&mut state, &cx, Press::Script(2));
@@ -187,6 +204,10 @@ fn use_refuses_a_key_with_a_passphrase_of_its_own() {
     own(&mut state, &cx, Own::Enter);
     grind(&mut state, &cx);
     assert!(state.inner().found_address().is_some());
-    let fx = seen(Vanity::update(&mut state, FlowMsg::Own(Own::Press(Press::Use)), &cx));
+    let fx = seen(Vanity::update(
+        &mut state,
+        FlowMsg::Own(Own::Press(Press::Use)),
+        &cx,
+    ));
     assert!(fx.changes.is_empty());
 }

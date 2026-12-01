@@ -1,7 +1,9 @@
 use faraday_bip::keys::{Fingerprint, ScriptType};
 use faraday_bip::policy::WalletPolicy;
 use faraday_bip::vanity::Kind;
-use faraday_kernel::session::{AddRefusal, AddWallet, Hold, PassphraseThen, WalletSource, WithPassphrase};
+use faraday_kernel::session::{
+    AddRefusal, AddWallet, Hold, PassphraseThen, WalletSource, WithPassphrase,
+};
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, Gate, Notice, Public,
     StepFlow, Steps, View, Width,
@@ -28,7 +30,13 @@ pub enum Step {
     Search,
 }
 
-const STEPS: [Step; 5] = [Step::Key, Step::Dial, Step::Script, Step::Prefix, Step::Search];
+const STEPS: [Step; 5] = [
+    Step::Key,
+    Step::Dial,
+    Step::Script,
+    Step::Prefix,
+    Step::Search,
+];
 
 /// Which dial the counter turns.
 #[derive(Public, Copy, PartialEq, Eq)]
@@ -170,7 +178,10 @@ impl Vanity {
             self.using = false;
             return Fx::none();
         };
-        let label = keys.info(place).map(|k| k.label.clone()).unwrap_or_default();
+        let label = keys
+            .info(place)
+            .map(|k| k.label.clone())
+            .unwrap_or_default();
         let key = match keys.key_text(cx.compute, place, &Spec::Single(script, account)) {
             Some(Ok(t)) => t,
             Some(Err(_)) | None => {
@@ -192,9 +203,7 @@ impl Vanity {
             AddWallet {
                 policy,
                 name: Some(name),
-                source: WalletSource::Named(Text::of(
-                    "Vanity search",
-                )),
+                source: WalletSource::Named(Text::of("Vanity search")),
             },
             ticket,
             |t, done| FlowMsg::Own(Own::Added(t, done.map_err(Box::new))),
@@ -232,7 +241,7 @@ impl Vanity {
                         then: PassphraseThen::Add,
                     },
                     ticket,
-                    |t, done| FlowMsg::Own(Own::Passphrased(t, done.map_err(|r| r))),
+                    |t, done| FlowMsg::Own(Own::Passphrased(t, done)),
                 )
             }
         }
@@ -268,16 +277,21 @@ impl StepFlow for Vanity {
     }
 
     fn answer(&self, s: Step) -> Option<Answer> {
-        let reached = STEPS.iter().position(|x| *x == s) <= STEPS.iter().position(|x| *x == self.at);
+        let reached =
+            STEPS.iter().position(|x| *x == s) <= STEPS.iter().position(|x| *x == self.at);
         match s {
             Step::Key => self.key.map(Answer::Key),
             Step::Dial => (reached && self.key.is_some()).then_some(Answer::Dial(self.dial)),
             Step::Script => (reached && self.key.is_some()).then_some(Answer::Script(self.script)),
-            Step::Prefix => (self.at == Step::Search || (self.at == Step::Prefix && !self.prefix.is_empty()))
-                .then(|| Answer::Prefix(Text::of(self.prefix.as_str()))),
+            Step::Prefix => (self.at == Step::Search
+                || (self.at == Step::Prefix && !self.prefix.is_empty()))
+            .then(|| Answer::Prefix(Text::of(self.prefix.as_str()))),
             Step::Search => match &self.found {
                 Some(_) if self.key.is_some() => Some(Answer::Address(
-                    self.found.as_ref().map(|f| Text::of(f.address.as_str())).unwrap_or_default(),
+                    self.found
+                        .as_ref()
+                        .map(|f| Text::of(f.address.as_str()))
+                        .unwrap_or_default(),
                 )),
                 _ if self.running => Some(Answer::Tried(self.tested)),
                 _ => None,
@@ -544,7 +558,8 @@ impl StepFlow for Vanity {
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
         match m {
-            Own::Press(Press::Dial(i)) => (Dial::ALL.get(usize::from(*i)) == Some(&Dial::Passphrase)
+            Own::Press(Press::Dial(i)) => (Dial::ALL.get(usize::from(*i))
+                == Some(&Dial::Passphrase)
                 && !words(view, self.key))
             .then_some(Refusal::NoWords),
             Own::Press(Press::Use) => {

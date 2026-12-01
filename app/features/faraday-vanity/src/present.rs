@@ -1,9 +1,11 @@
 use faraday_bip::keys::Network;
-use faraday_bip::vanity::{self, Kind};
 use faraday_bip::keys::ScriptType;
+use faraday_bip::vanity::{self, Kind};
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::{ButtonModel, ChoiceModel, FieldModel, Offered, OptionRow, Shown as Said, Style};
+use faraday_organisms::{
+    ButtonModel, ChoiceModel, FieldModel, Offered, OptionRow, Shown as Said, Style,
+};
 use faraday_port::Text;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
@@ -32,9 +34,10 @@ impl Worded for Refusal {
             Refusal::NoKey => Line::Fixed(s.vanity_choose_a_key),
             Refusal::NoWords => Line::Fixed(s.vanity_this_key_was),
             Refusal::TypeAtLeast => Line::Fixed(s.vanity_type_at_least),
-            Refusal::CannotStand(c) => {
-                Line::Filled(Text::fill(s.vanity_cannot_stand, &[&Text::of(&c.to_string())]))
-            }
+            Refusal::CannotStand(c) => Line::Filled(Text::fill(
+                s.vanity_cannot_stand,
+                &[&Text::of(&c.to_string())],
+            )),
             Refusal::EveryCounter => Line::Fixed(s.vanity_every_counter),
             Refusal::HasPassphrase => Line::Fixed(s.vanity_has_passphrase),
             Refusal::NoFind => Line::Fixed(s.vanity_nothing_found),
@@ -89,7 +92,7 @@ fn thousands(n: u64) -> Text {
     let digits = n.to_string();
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(c);
@@ -109,7 +112,12 @@ impl Vanity {
         }
     }
 
-    fn button<'s>(&self, view: &View<'_>, label: Said<'s>, press: Press) -> ButtonModel<'s, Pressing> {
+    fn button<'s>(
+        &self,
+        view: &View<'_>,
+        label: Said<'s>,
+        press: Press,
+    ) -> ButtonModel<'s, Pressing> {
         ButtonModel {
             label,
             style: Style::Text,
@@ -147,7 +155,11 @@ impl Vanity {
                 more: None,
                 enabled: true,
             }),
-            Block::Buttons(vec![self.button(view, Said::plain(s.vanity_add_a_key), Press::AddKey)]),
+            Block::Buttons(vec![self.button(
+                view,
+                Said::plain(s.vanity_add_a_key),
+                Press::AddKey,
+            )]),
         ]
     }
 
@@ -216,7 +228,10 @@ impl Vanity {
         }
         blocks.push(Block::Buttons(vec![self.button(
             view,
-            Said::made(Text::fill(s.vanity_search_prefix, &[&Text::of(self.prefix.as_str())])),
+            Said::made(Text::fill(
+                s.vanity_search_prefix,
+                &[&Text::of(self.prefix.as_str())],
+            )),
             Press::Start,
         )]));
         blocks
@@ -229,9 +244,17 @@ impl Vanity {
         if let Some(f) = &self.found {
             blocks.push(fact(Said::plain(s.vanity_found), Said::plain(""), false));
             if self.held(view) {
-                blocks.push(fact(Said::plain(s.glance_back_up_before), Said::plain(""), false));
+                blocks.push(fact(
+                    Said::plain(s.glance_back_up_before),
+                    Said::plain(""),
+                    false,
+                ));
             } else {
-                blocks.push(fact(Said::plain(""), Said::made(Text::of(f.address.as_str())), true));
+                blocks.push(fact(
+                    Said::plain(""),
+                    Said::made(Text::of(f.address.as_str())),
+                    true,
+                ));
             }
             match self.dial {
                 Dial::Account => blocks.push(fact(
@@ -250,9 +273,21 @@ impl Vanity {
                         Said::made(Text::of(&masked))
                     };
                     blocks.push(fact(Said::plain(s.vanity_added_to_passphrase), value, true));
-                    let eye = if self.shown { s.vanity_hide } else { s.vanity_show };
-                    blocks.push(Block::Buttons(vec![self.button(view, Said::plain(eye), Press::Show)]));
-                    blocks.push(fact(Said::plain(s.vanity_these_characters), Said::plain(""), false));
+                    let eye = if self.shown {
+                        s.vanity_hide
+                    } else {
+                        s.vanity_show
+                    };
+                    blocks.push(Block::Buttons(vec![self.button(
+                        view,
+                        Said::plain(eye),
+                        Press::Show,
+                    )]));
+                    blocks.push(fact(
+                        Said::plain(s.vanity_these_characters),
+                        Said::plain(""),
+                        false,
+                    ));
                 }
             }
             let mut buttons = Vec::new();
@@ -263,7 +298,11 @@ impl Vanity {
                     Said::plain(s.vanity_open_in_silent_payments),
                     Press::Use,
                 )),
-                _ => buttons.push(self.button(view, Said::plain(s.vanity_open_this_wallet), Press::Use)),
+                _ => buttons.push(self.button(
+                    view,
+                    Said::plain(s.vanity_open_this_wallet),
+                    Press::Use,
+                )),
             }
             buttons.push(self.button(view, Said::plain(s.vanity_another), Press::Another));
             buttons.push(self.button(view, Said::plain(s.vanity_done), Press::Done));
@@ -299,11 +338,21 @@ impl Vanity {
                 })
                 .unwrap_or_default();
             blocks.push(fact(
-                Said::made(Text::fill(s.vanity_searching_prefix, &[&Text::of(self.prefix.as_str())])),
-                Said::made(Text::fill(s.vanity_tried, &[&thousands(self.tested), &rate, &left])),
+                Said::made(Text::fill(
+                    s.vanity_searching_prefix,
+                    &[&Text::of(self.prefix.as_str())],
+                )),
+                Said::made(Text::fill(
+                    s.vanity_tried,
+                    &[&thousands(self.tested), &rate, &left],
+                )),
                 false,
             ));
-            blocks.push(Block::Buttons(vec![self.button(view, Said::plain(s.vanity_stop), Press::Stop)]));
+            blocks.push(Block::Buttons(vec![self.button(
+                view,
+                Said::plain(s.vanity_stop),
+                Press::Stop,
+            )]));
         } else {
             if let Some(why) = &self.error {
                 blocks.push(fact(
@@ -317,7 +366,10 @@ impl Vanity {
             }
             blocks.push(Block::Buttons(vec![self.button(
                 view,
-                Said::made(Text::fill(s.vanity_search_prefix, &[&Text::of(self.prefix.as_str())])),
+                Said::made(Text::fill(
+                    s.vanity_search_prefix,
+                    &[&Text::of(self.prefix.as_str())],
+                )),
                 Press::Start,
             )]));
         }
@@ -346,7 +398,10 @@ impl ShowFlow for Vanity {
             Answer::Dial(d) => Line::Fixed(dial_name(s, *d).0),
             Answer::Script(i) => Line::Filled(script_name(
                 s,
-                Kind::ALL.get(usize::from(*i)).copied().unwrap_or(Kind::ALL[2]),
+                Kind::ALL
+                    .get(usize::from(*i))
+                    .copied()
+                    .unwrap_or(Kind::ALL[2]),
                 None,
             )),
             Answer::Prefix(t) => Line::Filled(Text::of(t.as_str())),

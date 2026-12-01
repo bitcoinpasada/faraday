@@ -1,7 +1,7 @@
+use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::{AddRefusal, PassphrasedKey};
 use faraday_kernel::{Ending, FlowMsg, Gate, Message, Ticket, WalletId};
 use faraday_keys::Refusal as KeysRefusal;
-use faraday_bip::keys::Fingerprint;
 use faraday_present::Pressed;
 
 use crate::Step;
