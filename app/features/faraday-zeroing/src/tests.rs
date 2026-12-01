@@ -1,7 +1,7 @@
 //! Deleting files and zeroing a stick, by what a person presses and what the stick answers.
 
 use faraday_app_test::{Seen, TestView, asked, seen};
-use faraday_kernel::{FactsChanged, Feature, Notice, route};
+use faraday_kernel::{FactsChanged, Feature, Line, Notice, Worded, route};
 use faraday_organisms::content::Block;
 use faraday_port::storage::{
     Room, StickId, StickInfo, StickMake, StorageAnswer, StorageAsk, Wiped, Zeroing as Step,
@@ -413,4 +413,38 @@ fn the_sheet_draws_a_hold_for_a_vault_and_a_tap_for_a_plain_file() {
     };
     assert_eq!(drawn(&["wallet.bin"]), (true, false));
     assert_eq!(drawn(&["notes.txt"]), (false, true));
+}
+
+/// The words a logged line is drawn with.
+fn worded(v: &TestView, said: &Said) -> String {
+    v.showing(|_, show| match said.words(show) {
+        Line::Fixed(t) => t.to_string(),
+        Line::Filled(t) => t.as_str().to_string(),
+    })
+}
+
+/// Invariant: A file that failed to delete and a zeroing step that failed are logged with the kernel's words for the failure, in the sheet's own sentence.
+/// Regression: A failed delete or zeroing step is logged with no reason, or with another failure's words.
+/// Owner: app
+#[test]
+fn a_failed_delete_and_a_failed_step_say_why() {
+    let v = view();
+    let mut state = opened(&v, &["plain.bin"]);
+    let (ask, reply) = only(press(&mut state, &v, Press::Go));
+    assert!(matches!(ask, StorageAsk::Wipe { .. }));
+    let msg = reply(StorageAnswer::Wiped(Err(Failure::Gone)));
+    let s = run(&mut state, &v, msg);
+    let [said] = logged(&s.outs)[..] else {
+        panic!("one line logged");
+    };
+    assert_eq!(worded(&v, said), "plain.bin not deleted: the stick is gone");
+
+    let (mut state, reply) = whole_begun(&v, 1);
+    let msg = reply(StorageAnswer::Zeroing(Err(Failure::ReadOnly)));
+    let s = run(&mut state, &v, msg);
+    let [said] = logged(&s.outs)[..] else {
+        panic!("one line logged");
+    };
+    assert_eq!(worded(&v, said), "Stopped at 0%: the stick is read-only");
+    assert!(state.zeroing().is_none());
 }
