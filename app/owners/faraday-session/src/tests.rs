@@ -4507,6 +4507,7 @@ mod compare {
             Err(Refusal::Moving)
         ));
     }
+}
 
 /// Invariant: Reading a held file by its handle gives its bytes and leaves the file listed, and says nothing of it leaving; a handle the session no longer holds is refused.
 /// Regression: The Details sheet asked the session for a file's bytes and the file left its list with them.
