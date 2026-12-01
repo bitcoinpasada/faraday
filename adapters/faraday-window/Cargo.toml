@@ -14,8 +14,6 @@ faraday-tokens = { path = "../../kit/faraday-tokens" }
 winit.workspace = true
 softbuffer.workspace = true
 getrandom.workspace = true
-# The window icon on X11, from the app's PNG (view.rs, docs/deps/png.md).
-png.workspace = true
 # Wipes the pasted text the system clipboard hands over (clipboard.rs).
 zeroize.workspace = true
 

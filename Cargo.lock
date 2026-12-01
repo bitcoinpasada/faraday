@@ -1175,8 +1175,10 @@ dependencies = [
  "faraday-fixture-adapters",
  "faraday-port",
  "faraday-runtime",
+ "faraday-strings",
  "faraday-testkit",
  "faraday-window",
+ "png",
 ]
 
 [[package]]
@@ -2986,7 +2988,6 @@ dependencies = [
  "faraday-tokens",
  "faraday-v4l2",
  "getrandom 0.4.3",
- "png",
  "softbuffer",
  "windows-sys 0.52.0",
  "winit",

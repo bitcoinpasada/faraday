@@ -1,6 +1,7 @@
 //! Faraday Demo's root: the command line, the window, desktop and storage adapters, and the loop
 //! of 02 §1 (09 §7).
 
+mod look;
 mod options;
 
 use std::process::ExitCode;

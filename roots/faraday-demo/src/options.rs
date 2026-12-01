@@ -77,6 +77,7 @@ pub fn read(args: impl IntoIterator<Item = String>, home: &str) -> Result<Option
         transfer: false,
     };
     let mut window = WindowOptions {
+        look: crate::look::look(),
         size: None,
         panel: None,
         aspect: None,
