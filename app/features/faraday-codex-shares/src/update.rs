@@ -1,4 +1,5 @@
 use faraday_kernel::session::Draw;
+use faraday_kernel::settings::MotionStyle;
 use faraday_kernel::{
     AtLock, Carried, Ctx, Effects, FactsChanged, Feature, Notice, Public, SampleAsk, View,
 };
@@ -67,6 +68,10 @@ impl Feature for CodexShares {
                     Effects::none()
                 }
             }
+            Msg::Press(press @ (Press::Roll | Press::StopRoll | Press::Reach(_))) => {
+                state.make_mut().five_press(&press, cx.view.clock.now_ms);
+                ask_five(state)
+            }
             Msg::Press(press) => act(state, &press, cx),
             Msg::Key(key) => {
                 let hand = state.make().by_hand();
@@ -101,6 +106,17 @@ impl Feature for CodexShares {
                 }
                 Effects::none()
             }
+            // An answer the roller no longer wants is dropped; with none to give it stops.
+            Msg::Drew(answer) => {
+                let now = cx.view.clock.now_ms;
+                state.make_mut().five_answered(
+                    cx.compute,
+                    now,
+                    reduced(cx),
+                    answer.as_ref().ok().map(|b| &b.expose()[..]),
+                );
+                ask_five(state)
+            }
             Msg::Loaded(answer) => {
                 match answer {
                     Ok(()) => {
@@ -115,17 +131,22 @@ impl Feature for CodexShares {
         }
     }
 
-    fn notice(state: &mut State, notice: &Notice<'_>, _cx: &Ctx<'_>) -> Fx {
+    fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Fx {
         match notice {
             // What was entered is dropped however the flow was left (A13).
             Notice::Left => *state = State::new(),
             // The sheets are masked and the code put away; what was entered stays.
             Notice::Hide => state.hide(),
+            // The dice tumble and land as time goes on.
+            Notice::Facts(FactsChanged::Time) => {
+                let now = cx.view.clock.now_ms;
+                let _ = state.make_mut().five_tick(cx.compute, now, reduced(cx));
+                return ask_five(state);
+            }
             Notice::Facts(
                 FactsChanged::Sticks
                 | FactsChanged::Display
                 | FactsChanged::Cameras
-                | FactsChanged::Time
                 | FactsChanged::Downloads
                 | FactsChanged::System,
             )
@@ -161,6 +182,9 @@ impl Feature for CodexShares {
                 | Press::Faces(_)
                 | Press::DiceSheet
                 | Press::Colour(_)
+                | Press::Roll
+                | Press::StopRoll
+                | Press::Reach(_)
                 | Press::Sample,
             )
             | Msg::Key(_)
@@ -169,6 +193,7 @@ impl Feature for CodexShares {
             | Msg::Given { .. }
             | Msg::Sample(_)
             | Msg::Drawn(_)
+            | Msg::Drew(_)
             | Msg::Loaded(_) => None,
         }
     }
@@ -202,4 +227,25 @@ fn handed(state: &State, was: bool) -> Fx {
     } else {
         Effects::none()
     }
+}
+
+/// The roller's draw of 32 bytes, asked once while it waits for one.
+fn ask_five(state: &mut State) -> Fx {
+    if !state.make().five_wants_draw() {
+        return Effects::none();
+    }
+    state.make_mut().five_asked();
+    Effects::none().change(
+        Draw {
+            what: "codex32 dice roller",
+            n: 32,
+        },
+        0u8,
+        |_, answer| Msg::Drew(answer),
+    )
+}
+
+/// Whether Reduce motion is on.
+fn reduced(cx: &Ctx<'_>) -> bool {
+    matches!(cx.view.settings.appearance.motion, Some(MotionStyle::Off))
 }

@@ -30,7 +30,7 @@ use faraday_port::values::Anchor;
 
 pub use dice::{DiceEntry, Pad, Part, STRONG_BITS, Used, dice_aim, dice_word_indices, dice_words};
 pub use die::{ROW_H, die_alone, five_dice};
-pub use five::{FiveRoller, REACHES, Reach, Where};
+pub use five::{Act as FiveAct, FiveRoller, REACHES, Reach, Where};
 pub use model::Model;
 pub use msg::{Msg, Out, Press};
 pub use roller::{Act, PerClick, Roller, Sim};

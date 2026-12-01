@@ -36,6 +36,9 @@ pub enum Msg {
     /// The system's randomness for Suggest.
     #[withheld]
     Drawn(Result<Bytes, NoRandomness>),
+    /// The session's 32 bytes for the five dice roller: its faces are made of them.
+    #[withheld]
+    Drew(Result<Bytes, NoRandomness>),
     /// The session's answer to the key the set makes, asked by Lock in.
     #[withheld]
     Loaded(Result<(), KeysRefusal>),
@@ -112,4 +115,10 @@ pub enum Press {
     Colour(u8),
     /// Use a sample, in Practice.
     Sample,
+    /// The five dice roller: roll as much as one click does.
+    Roll,
+    /// The roller: stop the click's rolls where they are.
+    StopRoll,
+    /// The roller's reach, by its place: a pass, a character, a share, the end.
+    Reach(u8),
 }

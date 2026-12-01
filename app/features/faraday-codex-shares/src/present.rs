@@ -1,7 +1,87 @@
+use faraday_bip::codex32::{CORRECTION_BOUND, MAX_EDITS, Refusal as Decoded};
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_present::Present;
+use faraday_text::Text;
 
-use crate::{CodexShares, Model, Refusal, State};
+use crate::correct::Mark;
+use crate::{CodexShares, Model, Note, Place, Refusal, State};
+
+impl Worded for Note {
+    fn words(&self, show: &Show<'_>) -> Line {
+        let s = show.strings();
+        match self {
+            Note::FourCharacters => Line::Fixed(s.codex32_four_characters),
+            Note::Refused(e) => Line::Filled(Text::fill(
+                s.codex32_refused,
+                &[&faraday_strings::bip::codex32_error(e)],
+            )),
+            Note::Keys(r) => match r {
+                faraday_keys::Refusal::Duplicate(fp) => Line::Filled(Text::fill(
+                    s.wallet_is_already_loaded,
+                    &[&Text::formatted(format_args!("{fp}"))],
+                )),
+                faraday_keys::Refusal::StickAttached(noun) => {
+                    Line::Filled(Text::fill(s.stick_keys_keys_load, &[*noun]))
+                }
+                _ => Line::Fixed(s.wallet_not_a_valid),
+            },
+            Note::IndexTaken => Line::Fixed(s.c32r_index_taken),
+            Note::NoSample => Line::Fixed(s.c32r_demo_no_sample),
+            Note::TypeItBack => Line::Fixed(s.codex32_type_it_back),
+            Note::DiceChanged => Line::Fixed(s.codex32_dice_changed),
+        }
+    }
+}
+
+impl Worded for Place {
+    fn words(&self, show: &Show<'_>) -> Line {
+        let s = show.strings();
+        match self {
+            Place::AddAKey => Line::Fixed(s.codex32_used_in_add_a_key),
+            Place::Key(fp) => Line::Filled(Text::fill(
+                s.codex32_used_by_key_set,
+                &[&Text::formatted(format_args!("{fp}"))],
+            )),
+            Place::Plan => Line::Fixed(s.codex32_used_in_plan),
+            Place::Vault(name) => Line::Filled(Text::fill(s.codex32_used_in_vault, &[name])),
+        }
+    }
+}
+
+impl Worded for Mark {
+    fn words(&self, show: &Show<'_>) -> Line {
+        let s = show.strings();
+        Line::Fixed(match self {
+            Mark::Corrected => s.codex32_correct_entry_corrected,
+            Mark::Repaired => s.codex32_correct_repairs_unchecked,
+        })
+    }
+}
+
+/// The correction's refusal, in words. The longest run of unreadable boxes it can fill is the
+/// longer checksum's.
+pub fn correction_words(r: &Decoded, show: &Show<'_>) -> Line {
+    let s = show.strings();
+    match r {
+        Decoded::Malformed(e) => Line::Filled(Text::fill(
+            s.codex32_correct_malformed,
+            &[&faraday_strings::bip::codex32_error(e)],
+        )),
+        Decoded::HeaderFixed => Line::Fixed(s.codex32_correct_header_fixed),
+        Decoded::TooManyUnreadable => Line::Filled(Text::fill(
+            s.codex32_correct_too_many_unreadable,
+            &[
+                &Text::num(CORRECTION_BOUND as u64),
+                &Text::num(MAX_EDITS as u64),
+            ],
+        )),
+        Decoded::NotFound => Line::Fixed(s.codex32_correct_not_found),
+        Decoded::NotAString(e) => Line::Filled(Text::fill(
+            s.codex32_correct_not_a_string,
+            &[&faraday_strings::bip::codex32_error(e)],
+        )),
+    }
+}
 
 impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
@@ -22,7 +102,11 @@ impl Refused for Refusal {}
 impl Present for CodexShares {
     type Model<'s> = Model<'s>;
 
-    fn present<'s>(state: &'s State, _view: &View<'s>, _show: &Show<'s>) -> Model<'s> {
-        Model { make: state.make() }
+    fn present<'s>(state: &'s State, _view: &View<'s>, show: &Show<'s>) -> Model<'s> {
+        let make = state.make();
+        Model {
+            make,
+            note: make.note().map(|n| n.words(show)),
+        }
     }
 }

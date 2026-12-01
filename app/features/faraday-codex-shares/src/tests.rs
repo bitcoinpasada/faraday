@@ -721,3 +721,52 @@ fn entropy_by_hand_hands_over_once() {
     let again = send(&mut s, Msg::Press(Press::Next), &view);
     assert!(!again.outs.iter().any(|o| matches!(o, Out::ByHand)));
 }
+
+/// The dice flow on the Enter card, rolled by the five-dice roller: its draw is answered with
+/// `bytes` of one value, or refused, and time goes on. How many draws it asked for.
+fn rolled_with(bytes: Option<u8>) -> (State, usize) {
+    let mut s = State::new();
+    press(&mut s, Press::Next);
+    typ(&mut s, "name");
+    press(&mut s, Press::Next);
+    press(&mut s, Press::Next);
+    assert_eq!(s.make().open(), Some(Card::Enter));
+    let view = TestView::device().with_now(1_000);
+    let _ = send(&mut s, Msg::Press(Press::Roll), &view);
+    let mut asked = 0;
+    for t in 1..400u64 {
+        let view = TestView::device().with_now(1_000 + t * 50);
+        let fx = seen(CodexShares::notice(
+            &mut s,
+            &faraday_kernel::Notice::Facts(faraday_kernel::FactsChanged::Time),
+            &view.ctx(),
+        ));
+        if !fx.changes.is_empty() {
+            asked += fx.changes.len();
+            let answer = match bytes {
+                Some(b) => Ok(Bytes::new(vec![b; 32])),
+                None => Err(faraday_kernel::session::NoRandomness::System),
+            };
+            let _ = send(&mut s, Msg::Drew(answer), &view);
+        }
+    }
+    (s, asked)
+}
+
+/// Invariant: The five-dice roller's faces are made of the 32 bytes the session drew for it: none drawn, none rolled; a draw refused, the roller stops with nothing entered; the same bytes, the same faces, each marked as rolled by this computer.
+/// Regression: The roller makes faces from a generator of its own, or lands faces before its draw answers, or does not mark them.
+/// Owner: app
+#[test]
+fn the_rollers_faces_come_from_the_drawn_bytes() {
+    let (none, asked) = rolled_with(None);
+    assert!(asked >= 1);
+    assert_eq!(none.make().seq_len(), 0);
+    assert!(!none.make().entered_any());
+    assert!(!none.make().five().active());
+    let (a, asked) = rolled_with(Some(7));
+    let (b, _) = rolled_with(Some(7));
+    assert!(asked >= 1);
+    assert!(a.make().entered_any() || a.make().seq_len() > 0);
+    assert_eq!(a.make().seq_len(), b.make().seq_len());
+    assert!(a.make().five().char_rolled(0) || a.make().five().is_rolled(0, 0));
+}

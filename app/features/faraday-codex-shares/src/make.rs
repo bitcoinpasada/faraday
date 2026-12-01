@@ -18,6 +18,8 @@
 //! Every secret here is held by a wiping type and nothing is `Clone` or `Debug`: the work set,
 //! the rolls, the strings made and typed in, the QR code, the string typed back.
 
+mod five;
+
 use faraday_bip::codex32::{Codex32, INDEX_ORDER, Length, MAX_SHARES, MAX_THRESHOLD, Scheme};
 use faraday_codec::qr::QrMatrix;
 use faraday_crypto::work::Compute;
@@ -25,6 +27,7 @@ use faraday_crypto::{Zeroize, Zeroizing};
 use faraday_entropy::booklet::{self, BOOKLET_DICE, BookletChar};
 use faraday_keys::{Held, Making, Reveal, WorkSet};
 use faraday_port::event::Key;
+use faraday_randomness::FiveRoller;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
@@ -140,6 +143,9 @@ pub struct Make {
     made: Vec<Vec<Made>>,
     rolled: bool,
     typed: bool,
+    /// The five-dice roller, and whether it waits for its draw's answer.
+    five: FiveRoller,
+    five_drawing: bool,
     tab: u8,
     seen: Vec<bool>,
     view: u8,
@@ -200,6 +206,8 @@ impl Make {
             made: Vec::new(),
             rolled: false,
             typed: false,
+            five: FiveRoller::default(),
+            five_drawing: false,
             tab: 0,
             seen: Vec::new(),
             view: 0,
@@ -760,6 +768,8 @@ impl Make {
             | Press::Check => self.view_press(press),
             // The parent's: Suggest draws through `suggest`, Lock in is `ready_to_lock`.
             Press::Suggest | Press::Lock => {}
+            // The roller's: the host sends them to `five_press`.
+            Press::Roll | Press::StopRoll | Press::Reach(_) => {}
         }
     }
 
@@ -836,6 +846,9 @@ impl Make {
             | Press::Faces(_)
             | Press::DiceSheet
             | Press::Colour(_)
+            | Press::Roll
+            | Press::StopRoll
+            | Press::Reach(_)
             | Press::Sample => {}
         }
     }
@@ -872,6 +885,7 @@ impl Make {
 
     /// The flow is left or put aside: the sheets are masked (§6.4.6).
     pub fn mask(&mut self) {
+        self.five.stop();
         self.hidden = true;
         self.cell = None;
     }
@@ -1092,6 +1106,7 @@ impl Make {
                     .map(|_| Vec::new())
                     .collect();
                 self.work = Some(w);
+                self.five.reset();
                 true
             }
             Err(e) => {
@@ -1201,6 +1216,7 @@ impl Make {
         if n == self.dice_choice.faces {
             return;
         }
+        self.five.stop();
         if !self.dice_changeable() {
             self.seq.clear();
             self.pending = None;
@@ -1376,6 +1392,7 @@ impl Make {
         }
         self.undo_entry();
         self.replay();
+        self.five.trim(self.entered_all(), self.seq.len());
     }
 
     /// [`Make::undo`] on the entry alone.
