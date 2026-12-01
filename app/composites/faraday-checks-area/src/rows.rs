@@ -71,12 +71,9 @@ impl Row {
             Row::SeedCheck | Row::Multisig => false,
             // Check an address, Check a signer and the nonce check are open work.
             Row::Address | Row::Signed | Row::Signatures => false,
-            Row::Transaction
-            | Row::Dice
-            | Row::Backup
-            | Row::Message
-            | Row::Child
-            | Row::Xpub => true,
+            Row::Transaction | Row::Dice | Row::Backup | Row::Message | Row::Child | Row::Xpub => {
+                true
+            }
         }
     }
 
@@ -99,10 +96,7 @@ impl Row {
 
     /// Marked Seed: the row works from the seed.
     pub(crate) fn seed(self) -> bool {
-        matches!(
-            self,
-            Row::SeedCheck | Row::Dice | Row::Backup | Row::Child
-        )
+        matches!(self, Row::SeedCheck | Row::Dice | Row::Backup | Row::Child)
     }
 
     /// Its name and the line under it.
