@@ -557,7 +557,7 @@ mod aezeed {
     use faraday_keys::Keys;
     use faraday_text::secret::SecretText;
 
-    // LND's cipher seed (`cipherseed_test.go`): a published node, held on the test network.
+    // A seed LND's own aezeed package made at the production cost (`tools/reference/aezeed`): a published node, held on the test network.
     const LND: &str = "above judge emerge veteran reform crunch system all snap please \
         shoulder vault hurt city quarter cover enlist swear success suggest drink wagon enrich body";
     const ENTROPY: &str = "81b637d86359e6960de795e41e0b4cfd";
@@ -733,5 +733,92 @@ mod aezeed {
         let mut loaded = Convert::new(None);
         let _ = press(&mut loaded, &v, Press::Key(fp(&v, 0)));
         assert!(refused(&loaded, &v, Press::To(row(Target::SeedHex))).is_none());
+    }
+
+    /// A view whose session holds the aezeed, beside one loaded key.
+    fn holding_view() -> TestView {
+        let mut v = TestView::device_on(Network::Testnet).with_selftest_passed();
+        v = v.with_key(seed(TWELVE));
+        v.with_aezeed(LND)
+    }
+
+    /// The flow after the session's answer of the aezeed it holds.
+    fn on_aezeed(v: &TestView) -> Convert {
+        let fp = v
+            .ctx()
+            .view
+            .session
+            .keys()
+            .source_info(Keys::AEZEED_SOURCE)
+            .map(|k| k.fingerprint)
+            .expect("the aezeed is held");
+        holding(v, fp)
+    }
+
+    /// Invariant: A cancelled Convert, a Convert reset by a change of the keys, and a cancel while the read is still out each still tell the session to forget the aezeed when the page is left.
+    /// Regression: A reset drops what the flow owes the session, so the aezeed read stays in the key store (or lands there late) after its screen is gone.
+    /// Owner: app
+    #[test]
+    fn a_cancel_or_a_reset_still_owes_the_forget_at_the_leave() {
+        let v = holding_view();
+        let left = |c: &mut Convert| seen(StepFlow::notice(c, &Notice::Left, &v.ctx()));
+
+        // Cancelled after the read: the aezeed is held and the flow was reset.
+        let mut c = on_aezeed(&v);
+        let _ = StepFlow::cancelled(&mut c);
+        assert!(forgets(&mut left(&mut c)));
+        // Once sent, it is not sent again.
+        assert!(left(&mut c).changes.is_empty());
+
+        // Cancelled while the read is out.
+        let mut c = Convert::new(None);
+        let _ask = typed(&mut c, &v);
+        let _ = StepFlow::cancelled(&mut c);
+        assert!(forgets(&mut left(&mut c)));
+
+        // The keys change under a flow with a read out and a target made.
+        let mut c = made(&v, 0, Target::SeedHex);
+        let _ask = typed(&mut c, &v);
+        let gone = Notice::Shared(&faraday_kernel::shared::Changed::Session(
+            faraday_kernel::session::Changed::KeyGone(faraday_kernel::KeyId::minted(0)),
+        ));
+        let _ = StepFlow::notice(&mut c, &gone, &v.ctx());
+        assert!(c.target.is_none());
+        assert!(forgets(&mut left(&mut c)));
+    }
+
+    /// Invariant: A press on a row of the held aezeed makes the conversion from it: its 16 bytes of entropy are the seed hex, and a SLIP-39 set on it asks for the randomness of a 16-byte seed.
+    /// Regression: The flow looks the source up as a loaded key's place, so the aezeed makes nothing and a set on it is sized for 32 bytes.
+    /// Owner: app
+    #[test]
+    fn a_row_pressed_on_the_held_aezeed_converts_it() {
+        let v = holding_view();
+        let mut c = on_aezeed(&v);
+        let _ = press(&mut c, &v, Press::To(row(Target::SeedHex)));
+        assert_eq!((c.holds_value(), c.at), (true, Step::Result));
+        let shown = c
+            .held
+            .as_ref()
+            .and_then(|h| h.display(&[], 0, &crate::value::WORDS));
+        assert_eq!(shown.as_ref().map(|t| t.as_str()), Some(ENTROPY));
+
+        let ctx = v.ctx();
+        let shape = Shape {
+            parts: 2,
+            k: 0,
+            n: 1,
+            slip_t: 1,
+            slip: &[(2, 3)],
+        };
+        let need = crate::make::need(
+            ctx.view.session.keys(),
+            Keys::AEZEED_SOURCE,
+            Target::SlipSet,
+            &shape,
+        );
+        assert_eq!(
+            need,
+            faraday_keys::slip39_random_len(16, 1, &crate::target::groups(&[(2, 3)]))
+        );
     }
 }

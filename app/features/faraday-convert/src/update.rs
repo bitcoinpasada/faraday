@@ -187,11 +187,13 @@ impl Convert {
     fn choose_aezeed(&mut self, key: Fingerprint) {
         self.choose(key);
         self.aezeed = true;
+        self.owed = true;
     }
 
     /// The session is told to drop the aezeed it holds, if this flow holds or asked for one.
-    fn forget_aezeed(&self) -> FlowFx<Convert> {
-        if self.aezeed || self.reading.live() {
+    fn forget_aezeed(&mut self) -> FlowFx<Convert> {
+        if self.owed || self.aezeed || self.reading.live() {
+            self.owed = false;
             FlowFx::<Convert>::none().change(ForgetAezeed, 0u8, |_, ()| {
                 faraday_kernel::FlowMsg::Own(Own::Forgot)
             })
@@ -204,6 +206,7 @@ impl Convert {
     /// still out is answered by the session as stopped and its ticket no longer counts.
     fn read_aezeed(&mut self, words: SecretText, passphrase: SecretText) -> FlowFx<Convert> {
         let ticket = self.reading.begin();
+        self.owed = true;
         FlowFx::<Convert>::none().change(
             ReadAezeed { words, passphrase },
             ticket,
@@ -388,7 +391,7 @@ impl Convert {
             return;
         };
         let keys = cx.view.session.keys();
-        let Some(info) = keys.info(i) else {
+        let Some(info) = keys.source_info(i) else {
             return;
         };
         let given = make::convert(keys, cx.compute, i, target, &self.shape(settings), random);
@@ -543,9 +546,11 @@ impl Convert {
         draw.forget();
         let mut reading = core::mem::take(&mut self.reading);
         reading.forget();
+        let owed = self.owed;
         *self = Convert::new(key);
         self.draw = draw;
         self.reading = reading;
+        self.owed = owed;
     }
 }
 

@@ -80,6 +80,11 @@ pub struct Convert {
     /// `key` is then the fingerprint of its seed.
     #[lock(public)]
     pub(crate) aezeed: bool,
+    /// The session may hold an aezeed this flow asked for or chose and has not yet sent a forget
+    /// for. It outlives a reset, so a cancel or a keys-changed reset still sends the forget at
+    /// the next `Notice::Left`.
+    #[lock(public)]
+    pub(crate) owed: bool,
     /// The session's answer to the aezeed read asked.
     #[lock(session)]
     pub(crate) reading: Waiting,
@@ -116,6 +121,7 @@ impl Convert {
             check: None,
             draw: Waiting::default(),
             aezeed: false,
+            owed: false,
             reading: Waiting::default(),
         }
     }

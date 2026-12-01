@@ -26,7 +26,7 @@ pub(crate) fn need(keys: &Keys, i: usize, target: Target, s: &Shape<'_>) -> usiz
         Target::SeedXor => faraday_keys::seed_xor_random_len(s.parts),
         Target::Codex32 => faraday_keys::codex32_random_len(s.k),
         Target::SlipSet => faraday_keys::slip39_random_len(
-            keys.info(i).and_then(|k| k.seed_len).unwrap_or(32),
+            keys.source_info(i).and_then(|k| k.seed_len).unwrap_or(32),
             s.slip_t,
             &groups(s.slip),
         ),

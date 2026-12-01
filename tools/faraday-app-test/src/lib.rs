@@ -147,6 +147,9 @@ pub struct TestView {
     seeds: Vec<TestSeed>,
     /// The keys `with_passphrase_key` added: the seed's place and the passphrase.
     passphrased: Vec<(usize, &'static str)>,
+    /// The aezeed words `with_aezeed` has the session hold as Convert's source, read without a
+    /// passphrase.
+    aezeed: Option<&'static str>,
     seeded: bool,
     answers: usize,
     wallets: Vec<TestWallet>,
@@ -253,6 +256,7 @@ impl TestView {
                 last_input_ms: 0,
             },
             seeds: Vec::new(),
+            aezeed: None,
             passphrased: Vec::new(),
             seeded: false,
             answers: 0,
@@ -302,6 +306,16 @@ impl TestView {
         self
     }
 
+    /// The aezeed of these 24 words (no passphrase) held as Convert's source, as the session
+    /// owner's read leaves it (`Keys::aezeed_hold`); a published node, so the view is on the test
+    /// network. Panics on words the keys refuse.
+    #[must_use]
+    pub fn with_aezeed(mut self, words: &'static str) -> Self {
+        self.aezeed = Some(words);
+        self.rebuild_session();
+        self
+    }
+
     /// The session from what the builders added: the seeds' keys, the held keys, the Outbox
     /// files, whatever the order they were called in.
     #[expect(
@@ -318,6 +332,18 @@ impl TestView {
         for (i, pass) in &self.passphrased {
             keys.add_with_passphrase(test_compute(), *i, pass, "passphrased")
                 .expect("a test passphrase key");
+        }
+        if let Some(words) = self.aezeed {
+            let mut idx = [0u16; faraday_keys::lightning::AEZEED_WORDS];
+            for (slot, w) in idx.iter_mut().zip(words.split_whitespace()) {
+                *slot = faraday_bip::bip39::Language::English
+                    .index_of(w)
+                    .expect("a word of the list");
+            }
+            let read = keys
+                .aezeed_seed_job(&idx, Default::default())
+                .run(test_compute());
+            keys.aezeed_hold(read).expect("a test aezeed");
         }
         assert!(
             self.held as usize <= self.seeds.len(),

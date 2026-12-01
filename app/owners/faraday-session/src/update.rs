@@ -442,7 +442,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         Change::Search(search) => crate::search::start(state, id, search, cx.view.mode.practice),
         Change::StopSearch(stop) => crate::search::stop(state, id, stop),
         Change::ReadAezeed(_) if state.moving() => crate::aezeed::moving(state, id),
-        Change::ReadAezeed(read) => crate::aezeed::read(state, id, read),
+        Change::ReadAezeed(read) => crate::aezeed::read(state, id, read, cx),
         Change::StopAezeed(stop) => crate::aezeed::stop(state, id, stop),
         Change::ForgetAezeed(forget) => crate::aezeed::forget(state, id, forget),
         Change::WithPassphrase(with) => crate::passphrase::start(state, id, with),

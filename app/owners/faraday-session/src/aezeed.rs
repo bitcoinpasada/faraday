@@ -10,9 +10,10 @@
 use faraday_bip::bip39::Language;
 use faraday_crypto::Zeroizing;
 use faraday_kernel::session::{self, AezeedRefusal, ForgetAezeed, ReadAezeed, StopAezeed};
-use faraday_kernel::{AtLock, ChangeId, Effects, Job, JobKind, plain_at_lock};
+use faraday_kernel::{AtLock, ChangeId, Ctx, Effects, Job, JobKind, plain_at_lock};
 use faraday_keys::lightning::{AEZEED_WORDS, AezeedJob, AezeedRead};
 
+use crate::store::stick_in_the_way;
 use crate::{Msg, Out, State};
 
 /// The job that stretches the aezeed's passphrase and opens the words.
@@ -90,8 +91,28 @@ pub(crate) fn moving(state: &mut State, id: ChangeId) -> Effects<Msg, Out> {
 
 /// A read: the words are read, then they and the passphrase are moved into the job. A read still
 /// out is answered `Stopped` whatever this one's outcome, so the newer ask is the only one left.
-pub(crate) fn read(state: &mut State, id: ChangeId, change: ReadAezeed) -> Effects<Msg, Out> {
+pub(crate) fn read(
+    state: &mut State,
+    id: ChangeId,
+    change: ReadAezeed,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
     let older = replaced(state);
+    // As `main` opened the aezeed entry only when keys may load: a stick in the way or a
+    // self-test not yet passed refuses before any work, and the words are dropped unread.
+    let refusal = if let Some(line) = stick_in_the_way(cx.view.facts) {
+        Some(line)
+    } else if !cx.view.facts.may_load_keys() {
+        Some(faraday_strings::EN.vault_load_after_selftest)
+    } else {
+        None
+    };
+    if let Some(line) = refusal {
+        return older.and(crate::update::answer(
+            id,
+            session::Done::ReadAezeed(Err(AezeedRefusal::Refused(faraday_text::Text::of(line)))),
+        ));
+    }
     let ReadAezeed { words, passphrase } = change;
     let words = match numbers(words.as_str()) {
         Ok(words) => words,

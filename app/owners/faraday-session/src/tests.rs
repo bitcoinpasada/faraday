@@ -6325,8 +6325,9 @@ mod aezeed_source {
     use faraday_kernel::session::{AezeedRefusal, ForgetAezeed, ReadAezeed, StopAezeed};
     use faraday_keys::{Keys, Reveal};
 
-    // LND's cipher seed vectors (`cipherseed_test.go`), the ones the keys' own test uses. The
-    // sample is a published node, which Mainnet refuses: the view is on the test network.
+    // Seeds LND's own aezeed package made at the production cost (`tools/reference/aezeed`), the
+    // ones the keys' own test uses; the second is made under a passphrase. The sample is a
+    // published node, which Mainnet refuses: the view is on the test network.
     const LND: &str = "above judge emerge veteran reform crunch system all snap please \
         shoulder vault hurt city quarter cover enlist swear success suggest drink wagon enrich body";
     const LND_WITH_PASSPHRASE: &str = "absorb century submit father path glove gloom super divert \
@@ -6382,7 +6383,7 @@ mod aezeed_source {
     /// Owner: app
     #[test]
     fn typed_words_are_read_and_held_as_the_source() {
-        let view = TestView::device_on(Network::Testnet);
+        let view = TestView::device_on(Network::Testnet).with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         let fp = answered(&mut state, &cx, 1, read(LND, ""))
@@ -6411,7 +6412,7 @@ mod aezeed_source {
     /// Owner: app
     #[test]
     fn a_wrong_passphrase_or_bad_words_hold_nothing() {
-        let view = TestView::device_on(Network::Testnet);
+        let view = TestView::device_on(Network::Testnet).with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         let right = "!very_safe_55345_password*";
@@ -6447,7 +6448,7 @@ mod aezeed_source {
     /// Owner: app
     #[test]
     fn forget_and_lock_drop_it_and_a_stopped_read_holds_nothing() {
-        let view = TestView::device_on(Network::Testnet);
+        let view = TestView::device_on(Network::Testnet).with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         assert!(answered(&mut state, &cx, 1, read(LND, "")).is_ok());
@@ -6511,7 +6512,7 @@ mod aezeed_source {
     /// Owner: app
     #[test]
     fn a_moving_session_and_a_stick_hold_nothing() {
-        let view = TestView::device_on(Network::Testnet);
+        let view = TestView::device_on(Network::Testnet).with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         state.store.set_stick(Some("stick"));
@@ -6528,5 +6529,30 @@ mod aezeed_source {
             answered(&mut moved, &cx, 2, read(LND, "")),
             Err(AezeedRefusal::Moving)
         ));
+    }
+
+    /// Invariant: A read before the self-test has passed, or with a stick attached, is refused before any work, as every way a key comes in is, and holds nothing.
+    /// Regression: The owner starts the stretch and holds an aezeed while keys may not load, which `main` refused.
+    /// Owner: app
+    #[test]
+    fn no_read_before_the_self_test_or_beside_a_stick() {
+        let early = TestView::device_on(Network::Testnet);
+        let stick = TestView::device_on(Network::Testnet)
+            .with_selftest_passed()
+            .with_stick_attached();
+        for view in [&early, &stick] {
+            let cx = view.ctx();
+            let mut state = started(view);
+            let fx = give(&mut state, &cx, 1, read(LND, ""));
+            assert!(fx.jobs.is_empty(), "no stretch is started");
+            assert!(matches!(
+                fx.dones.as_slice(),
+                [(
+                    _,
+                    Done::Session(session::Done::ReadAezeed(Err(AezeedRefusal::Refused(_))))
+                )]
+            ));
+            assert_eq!(held_hex(&state), None);
+        }
     }
 }
