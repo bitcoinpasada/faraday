@@ -1,5 +1,7 @@
 use faraday_bip::keys::{Network, ScriptType};
-use faraday_kernel::{AtLock, Carried, Ctx, Effects, FactsChanged, Feature, Notice, Public, View};
+use faraday_kernel::{
+    AtLock, Carried, Ctx, Effects, FactsChanged, Feature, Notice, Public, ScanFor, View,
+};
 use faraday_keys::Keys;
 use faraday_pass_field as pass;
 use faraday_port::event::Key;
@@ -173,6 +175,7 @@ fn reset_cards(f: &mut Flow, from: u8, forget: bool, cx: &Ctx<'_>) {
         f.keys.check_forget();
     }
     if from == step::SEED {
+        f.scanning = false;
         let _ = grid::update(f.ways.grid_mut(), grid::Msg::Reset(false), cx);
         f.words.clear();
         f.typed = false;
@@ -285,6 +288,10 @@ fn scanned(
     let Some(f) = state.flow_mut() else {
         return Effects::none();
     };
+    // An answer nothing waits for (after a Back, a stop or a lock) is dropped.
+    if !core::mem::take(&mut f.scanning) {
+        return Effects::none();
+    }
     f.keys
         .set_stick_attached(stick_in_the_way(&cx.view).then_some(""));
     match f
@@ -401,7 +408,14 @@ fn press(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         },
         Press::Type => {
             f.typing = true;
+            f.scanning = false;
             f.problem = None;
+        }
+        // A SeedQR is read by the scanner: its answer is taken once.
+        Press::Scan => {
+            f.scanning = true;
+            f.problem = None;
+            return Effects::none().out(Out::Scan(ScanFor::Key));
         }
         Press::Words => words(f, cx),
         Press::NoPass => read(f, false, cx),

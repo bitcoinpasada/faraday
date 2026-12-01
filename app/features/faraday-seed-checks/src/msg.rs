@@ -58,6 +58,8 @@ pub enum Press {
     Ways(ways::Press),
     /// Type the words.
     Type,
+    /// Scan a SeedQR.
+    Scan,
     /// The words typed are taken.
     Words,
     /// Passphrase card: no passphrase.

@@ -56,6 +56,8 @@ pub struct Flow {
     pub(crate) ways: ways::State,
     /// The words are being typed.
     pub(crate) typing: bool,
+    /// A scan was asked for and its answer is waited for: one answer is taken, once.
+    pub(crate) scanning: bool,
     /// The words taken, until the Passphrase card has read them.
     pub(crate) words: SecretText,
     /// Words were taken (or are held by the check) and the passphrase is to come.
@@ -85,6 +87,7 @@ impl Flow {
             for_check,
             ways: ways::State::new(on_keys),
             typing: false,
+            scanning: false,
             words: SecretText::new(),
             typed: false,
             adding: false,
@@ -156,6 +159,7 @@ impl AtLock for Flow {
     }
 
     fn at_lock(&mut self) {
+        self.scanning = false;
         self.keys.check_forget();
         self.words.clear();
         AtLock::at_lock(&mut self.pass);
