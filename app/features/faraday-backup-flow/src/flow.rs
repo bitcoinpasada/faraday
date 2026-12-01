@@ -12,6 +12,7 @@ use crate::kind::{Kind, Step};
 use crate::live::Live;
 use crate::plan::{Plan, PublicOn, Target, VaultPlan};
 use crate::sticks::{Sealed, Slot, Subject};
+use crate::holds::Hold;
 use crate::wallet::WalletPart;
 
 /// One flow.
@@ -62,6 +63,10 @@ pub struct BackupFlow {
     /// The other flows in progress, kept beside the one shown and carried with it.
     #[lock(typed)]
     pub(crate) beside: Vec<BackupFlow>,
+    /// Keys that waited for their backup when the last lock came and whose flow did not read:
+    /// carried on until a flow of theirs reads (`holds.rs`).
+    #[lock(public)]
+    pub(crate) holds: Vec<Hold>,
     /// The screen's state and the secrets the flow holds: wiped at a lock.
     #[lock(typed)]
     pub(crate) live: Live,
@@ -99,6 +104,7 @@ impl BackupFlow {
             setup: false,
             wallet: kind.is_wallet().then(WalletPart::blank),
             beside: Vec::new(),
+            holds: Vec::new(),
             live: Live::default(),
         };
         f.sync_slots();

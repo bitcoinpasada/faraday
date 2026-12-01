@@ -11,6 +11,7 @@ use faraday_text::Text;
 
 use crate::BackupFlow;
 use crate::flow_tests::{reading, writing};
+use crate::holds::{HOLDS, Holds};
 use crate::kept::{self, KEPT, Kept};
 use crate::kind::{Kind, Step};
 use crate::receipt::{Receipt, ReceiptFile};
@@ -495,6 +496,60 @@ fn a_wallet_flow_is_read_only_with_a_wallet_part_that_reads() {
     let (flows, _) = read(&good.replace("wagain\t1\t9", "wagain\t1\t10"));
     assert_eq!(flows.len(), 1, "the kind folded into Single key is read");
     assert_eq!(read(&format!("{good}restore\t00\n")).1, 1, "a restore line spoils its flow");
+}
+
+/// Invariant: The keys that wait for their backup (a GPG key, Secure Boot keys, a wallet's held keys) are carried in an entry of their own, so a lock whose flow entry does not read still carries each key's kind, id, name, held fingerprints and wallet id, and the next lock carries them again.
+/// Regression: The holds live only in the flow's entry, so a flow that does not read (another version, a line past reading) loses what each key was waiting for and a wallet's held keys are released.
+/// Owner: app
+#[test]
+fn the_holds_outlive_a_flow_entry_that_does_not_read() {
+    let mut shown = made();
+    shown.beside = vec![wallet_made()];
+    let mut carried = Carried::empty();
+    StepFlow::carry(&mut shown, &mut carried);
+    let lost: Option<Kept> = carried.take(KEPT);
+    assert!(lost.is_some());
+    let v = TestView::device();
+    let cx = v.ctx();
+    let (mut f, _) = <BackupFlow as StepFlow>::start(&mut carried, &cx);
+    assert!(!f.begun() && f.beside.is_empty());
+    assert_eq!(f.holds.len(), 2);
+    let w = f.holds.iter().find(|h| h.kind == Kind::Wallet).expect("the wallet's hold");
+    assert_eq!(w.id.as_str(), "ab12");
+    assert_eq!(w.held, vec![t("0a1b2c3d"), t("4e5f6a7b")]);
+    assert_eq!(w.wallet.as_str(), "ab".repeat(32));
+    let mut again = Carried::empty();
+    StepFlow::carry(&mut f, &mut again);
+    let holds: Holds = again.take(HOLDS).expect("carried again");
+    assert_eq!(holds.0.len(), 2);
+}
+
+/// Invariant: A hold a flow that reads is the key of is not carried beside it, and a key whose copies are all written is carried no more.
+/// Regression: Every lock doubles the holds, or a key written to every place stays held for ever.
+/// Owner: app
+#[test]
+fn a_hold_is_carried_only_while_its_key_waits() {
+    let mut shown = made();
+    shown.beside = vec![wallet_made()];
+    let mut carried = Carried::empty();
+    StepFlow::carry(&mut shown, &mut carried);
+    let v = TestView::device();
+    let cx = v.ctx();
+    let (mut f, _) = <BackupFlow as StepFlow>::start(&mut carried, &cx);
+    assert_eq!((f.holds.len(), f.beside.len()), (0, 1));
+    f.slots[1].written = Some(Written {
+        stick: t(""),
+        label: t("STICK B"),
+        serial: None,
+        time: Some(100),
+        files: vec![(t("b.asc"), [5; 32])],
+    });
+    assert!(!f.waiting());
+    let mut again = Carried::empty();
+    StepFlow::carry(&mut f, &mut again);
+    let holds: Holds = again.take(HOLDS).expect("the wallet still waits");
+    assert_eq!(holds.0.len(), 1);
+    assert!(holds.0[0].kind == Kind::Wallet);
 }
 
 /// Invariant: A lock carries the flow on the card it resumes at, and a vault file read, a plain file waiting to be written and the codex32 wish are not in what is carried; the wipe after the carry leaves none of them.

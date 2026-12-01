@@ -5,6 +5,7 @@ use faraday_kernel::{
 
 use crate::edit::{self, Gated};
 use crate::flow::Dropped;
+use crate::holds::{HOLDS, Holds};
 use crate::kept::{KEPT, Kept};
 use crate::kind::Kind;
 use crate::present::Said;
@@ -140,7 +141,11 @@ impl StepFlow for BackupFlow {
         } else {
             FlowFx::<BackupFlow>::none()
         };
-        (flow.unwrap_or_else(|| BackupFlow::new(Kind::Gpg)), fx)
+        let mut flow = flow.unwrap_or_else(|| BackupFlow::new(Kind::Gpg));
+        if let Some(holds) = carried.take::<Holds>(HOLDS) {
+            flow.take_holds(holds);
+        }
+        (flow, fx)
     }
 
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<BackupFlow>, Refusal> {
@@ -281,6 +286,10 @@ impl StepFlow for BackupFlow {
         self.on_screen = true;
         let mut all: Vec<&BackupFlow> = vec![&*self];
         all.extend(self.beside.iter());
+        let holds = self.holds_to_carry();
+        if !holds.0.is_empty() {
+            into.put(HOLDS, &holds);
+        }
         into.put(KEPT, &Kept::of(&all));
     }
 }

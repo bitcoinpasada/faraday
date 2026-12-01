@@ -554,6 +554,7 @@ impl BackupFlow {
             setup: false,
             wallet: None,
             beside: Vec::new(),
+            holds: Vec::new(),
             live: Live::default(),
         }
     }
