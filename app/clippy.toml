@@ -112,6 +112,8 @@ disallowed-methods = [
     { path = "faraday_keys::job::StretchJob::open", reason = "A35: only the shared owners build a job or a view of the session's keys" },
     { path = "faraday_keys::job::StretchJob::open_within", reason = "A35: only the shared owners build a job or a view of the session's keys" },
     { path = "faraday_keys::job::StretchJob::make", reason = "A35: only the shared owners build a job or a view of the session's keys" },
+    { path = "faraday_keys::vault::OpenVaults::seal_job", reason = "A35: only the shared owners build the seal" },
+    { path = "faraday_keys::kef::SealJob::new", reason = "A35: only the shared owners build the seal" },
     { path = "faraday_templates::flow::FlowModel::new", reason = "V12: a flow's model is filled once, by the presentation kernel's blanket impl (docs/spec/04-presentation.md section 5)" },
     { path = "faraday_templates::flow::FlowModel::with_choices", reason = "V12: a flow's model is filled once, by the presentation kernel's blanket impl (docs/spec/04-presentation.md section 5)" },
     { path = "faraday_templates::flow::FlowModel::with_under", reason = "V12: a flow's model is filled once, by the presentation kernel's blanket impl (docs/spec/04-presentation.md section 5)" },

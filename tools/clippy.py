@@ -34,7 +34,7 @@ from pathlib import Path
 SETS = [
     ("flow", re.compile(r"^faraday_templates::flow::FlowModel::")),
     ("mint", re.compile(r"::Compute::")),
-    ("owner", re.compile(r"^(faraday_kernel::Job::(heavy|seal)|faraday_keys::Keys::(job_view|compare_view|sign_job)|faraday_keys::job::StretchJob::(open|open_within|make))$")),
+    ("owner", re.compile(r"^(faraday_kernel::Job::(heavy|seal)|faraday_keys::Keys::(job_view|compare_view|sign_job)|faraday_keys::job::StretchJob::(open|open_within|make)|faraday_keys::vault::OpenVaults::seal_job|faraday_keys::kef::SealJob::new)$")),
     ("runtime-owned", re.compile(r"^faraday_kernel::(\w+::into_(parts|list)|Memo::)")),
     ("app", re.compile(r"^(faraday_kernel::|faraday_runtime::Runtime::record_ink$)")),
     ("io-rt", re.compile(r"^std::(fs|net|process|env)::")),
