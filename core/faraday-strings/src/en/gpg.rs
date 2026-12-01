@@ -189,6 +189,29 @@ macro_rules! words_gpg {
     vault_sign_sheet_title: "Sign with {}",
     /// Row on Sign with {key}: the time the signatures will carry.
     vault_signature_time: "Signature time",
+    // ----- GPG keys in a vault (faraday-gpg) -----
+    /// Row on a GPG key's page: the key's paperkey, shown behind its eye.
+    gpg_paperkey: "Paperkey",
+    /// Button on a GPG key's page: shows the paperkey.
+    gpg_show_paperkey: "Show the paperkey",
+    /// Button on a GPG key's page: takes the paperkey off the screen.
+    gpg_hide_paperkey: "Hide the paperkey",
+    /// Button on a GPG key's page.
+    gpg_sign_a_file: "Sign a file",
+    /// Row on a GPG key's page: when the key was made.
+    gpg_created: "Created",
+    /// Row on a GPG key's page: when the key's term ends.
+    gpg_expires: "Expires",
+    /// Row on a GPG key's page: the signing subkey.
+    gpg_subkey: "Signing subkey",
+    /// Said when a press needs a GPG key and none is selected.
+    gpg_no_key_selected: "No GPG key is selected",
+    /// Said when a restore is pressed in Practice, which makes no secrets.
+    gpg_practice_restores_nothing: "Practice restores no keys",
+    /// Said when a restore press comes with no public key chosen.
+    gpg_restore_no_public_key: "Choose its public key first",
+    /// Said when a key cannot be restored with a stick in the way or the self-test not passed.
+    gpg_restore_remove_first: "Remove the stick first",
         }
     };
 }

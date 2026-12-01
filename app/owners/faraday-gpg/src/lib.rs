@@ -2,25 +2,31 @@
 //! Section 09 §4.4 and §4.5: the feature's shape, `impl shared::Owner` where it is a top state,
 //! its `Press`; the vaults and the settings re-export the kernel's `Page`.
 
-#![expect(dead_code, reason = "the fields are read once the bodies are written")]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+mod fault;
 mod model;
 mod msg;
 mod page;
 mod present;
+mod restore;
+mod rules;
 mod state;
+#[cfg(test)]
+mod tests;
 mod update;
 
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
+pub use fault::Fault;
 pub use model::Model;
 pub use msg::{Msg, Out, Press};
 pub use state::State;
+pub use rules::{DEFAULT_YEARS, SKEW, TEXT_MAX, Unusable, YEAR, small_text};
 pub use update::Refusal;
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
@@ -28,4 +34,9 @@ pub struct Gpg;
 
 pub const JOBS: &[JobKind] = &[];
 pub const CARRY: &[CarryName] = &[];
+/// Where the page's scroll stands.
+pub(crate) const SCROLL: Anchor = Anchor {
+    scope: "vaults.Gpg",
+    n: 1,
+};
 pub const ANCHORS: &[Anchor] = &[];
