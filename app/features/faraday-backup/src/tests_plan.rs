@@ -398,7 +398,7 @@ fn a_saved_plan_at_four_old_sets_refuses_new_parts() {
     assert_eq!(flow.parts_of(0), 2);
 }
 
-/// Invariant: A key with a Seed XOR set and no saved plan takes new parts, as `main` did: the plan has nothing old to keep.
+/// Invariant: A key with a Seed XOR set and no saved plan takes new parts, as `main` did: the starting plan keeps no old set, so there is room.
 /// Regression: The refusal of every key that has a set also refused one whose plan was never saved (the whole-set refusal in `parts_refusal` fails this).
 /// Owner: app
 #[test]
