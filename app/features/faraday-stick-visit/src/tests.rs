@@ -13,7 +13,7 @@ use faraday_text::Text;
 
 use crate::state::{Ask, Logged, NameTaken, Sending, Sheet};
 use crate::wait::WriteWait;
-use crate::{Msg, Origin, Out, Press, State, StickVisit, Wrote};
+use crate::{Msg, Origin, Out, Press, Sent, State, StickVisit, Wrote};
 
 fn stick(id: &str, boot: bool, files: &[(&str, u64)]) -> StickInfo {
     StickInfo {
@@ -107,15 +107,35 @@ fn answered(change: faraday_kernel::ChangeFor<Msg>, bytes: &[u8]) -> Msg {
 
 /// The write an ask carries: the file's name, whether it replaces, and what a taken name does.
 fn written(ask: faraday_kernel::AskFor<Msg>) -> Option<(Text, bool, OnTaken)> {
+    sent_write(ask).map(|(name, replace, on_taken, _)| (name, replace, on_taken))
+}
+
+/// The write an ask carries, as `written` gives it, and the copies it names to the disk process.
+fn sent_write(ask: faraday_kernel::AskFor<Msg>) -> Option<(Text, bool, OnTaken, Vec<[u8; 32]>)> {
     match asked(ask).0 {
         PortAsk::Storage(StorageAsk::Write {
             name,
             replace,
             on_taken,
+            copies,
             ..
-        }) => Some((name, replace, on_taken)),
+        }) => Some((
+            name,
+            replace,
+            on_taken,
+            copies.into_iter().map(|c| c.0).collect(),
+        )),
         _ => None,
     }
+}
+
+/// The bytes of a file that is a vault by its contents (KeePass 4 and a vault's length): `tag`
+/// tells one from another.
+fn vault_bytes(tag: u8) -> Vec<u8> {
+    let mut bytes = vec![tag; 400];
+    bytes[..8].copy_from_slice(&faraday_codec::vault_file::SIGNATURE);
+    bytes[10..12].copy_from_slice(&4u16.to_le_bytes());
+    bytes
 }
 
 /// The SeedQR of a twelve-word seed, as the digits it is read as.
@@ -621,8 +641,12 @@ fn a_late_write_answer_changes_nothing() {
     let view = TestView::device()
         .with_sticks(vec![stick("a", false, &[])])
         .with_outbox_named("out.txt");
+    let file = view.ctx().view.session.outbox()[0].id;
     let wrote = |ticket: u32| Msg::Wrote {
-        ask: ask(ticket, "a", "out.txt"),
+        sent: Sent {
+            ask: ask(ticket, "a", "out.txt"),
+            file,
+        },
         how: Wrote::As(Text::of("out.txt")),
     };
     let mut state = State::new(None);
@@ -933,7 +957,7 @@ fn a_vault_sent_again_replaces_only_from_the_outbox() {
         name: Text::of("v.kdbx"),
         on_stick: Text::of("v.kdbx"),
         sha: Some(sha(b"on stick")),
-        sent: Some(sha(b"bytes")),
+        sent: Some(sha(&vault_bytes(1))),
         id: faraday_kernel::FileId::minted(1),
         inbox: false,
         beside: Text::new(),
@@ -945,11 +969,10 @@ fn a_vault_sent_again_replaces_only_from_the_outbox() {
     let from_inbox = TestView::device()
         .with_sticks(sticks)
         .with_inbox_file("v.kdbx", session::FileKind::Vault);
-    let known = from_inbox.ctx().view.session.inbox()[0].id;
     let mine = TestView::device()
         .with_sticks(vec![stick("a", false, &[("v.kdbx", 9)])])
         .with_inbox_file("v.kdbx", session::FileKind::Vault)
-        .with_vaults(Box::new(Knows(Default::default(), known)));
+        .with_vaults(Box::new(Knows::of(&[vault_bytes(1)])));
     for (view, inbox, replaces) in [
         (from_outbox, false, true),
         (from_inbox, true, false),
@@ -975,19 +998,35 @@ fn a_vault_sent_again_replaces_only_from_the_outbox() {
         });
         state.sheet = Some(Sheet::NameTaken);
         let mut pressed = run(&mut state, &view, Msg::Press(Press::Overwrite));
-        let take = answered(pressed.changes.remove(0), b"bytes");
+        let take = answered(pressed.changes.remove(0), &vault_bytes(1));
         let mut then = run(&mut state, &view, take);
         let (_, replace, _) = written(then.asks.remove(0)).expect("a write");
         assert_eq!(replace, replaces);
     }
 }
 
-/// A vault owner that knows one vault file: it is open, opened from `file`.
-struct Knows(faraday_keys::vault::OpenVaults, FileId);
+/// A vault owner that knows the vault files this session unlocked, made or sealed, each by its
+/// SHA-256, and the older copy each was sealed from.
+struct Knows {
+    open: faraday_keys::vault::OpenVaults,
+    mine: Vec<[u8; 32]>,
+}
+
+impl Knows {
+    fn of(files: &[Vec<u8>]) -> Knows {
+        Knows {
+            open: Default::default(),
+            mine: files.iter().map(|f| faraday_crypto::sha256(f)).collect(),
+        }
+    }
+}
+
+/// The copy every vault of `Knows` was sealed from.
+const OLDER: [u8; 32] = [0xAA; 32];
 
 impl faraday_kernel::vaults::Read for Knows {
     fn open(&self) -> &faraday_keys::vault::OpenVaults {
-        &self.0
+        &self.open
     }
     fn current(&self) -> Option<faraday_keys::vault::VaultId> {
         None
@@ -995,25 +1034,36 @@ impl faraday_kernel::vaults::Read for Knows {
     fn edits(&self) -> faraday_kernel::Edits {
         faraday_kernel::Edits::NONE
     }
-    fn made_or_unlocked(&self, file: FileId, _sha: &[u8; 32]) -> bool {
-        file == self.1
+    fn made_or_unlocked(&self, sha: &[u8; 32]) -> bool {
+        self.mine.contains(sha)
+    }
+    fn vault_copies(&self, sha: &[u8; 32]) -> Vec<[u8; 32]> {
+        let mut out = vec![*sha];
+        if self.mine.contains(sha) {
+            out.push(OLDER);
+        }
+        out.sort_unstable();
+        out
     }
 }
 
-/// Whether the write of the one Inbox vault `v.kdbx` (bytes `b"bytes"`) goes over a file of its
-/// name on the stick, with the vault owner `knows` and the visit's `receipt`.
+/// Whether the write of the one Inbox vault `v.kdbx` goes over a file of its name on the stick,
+/// with the vault owner `knows` it and the visit's `receipt`.
 fn inbox_vault_replaces(knows: bool, receipt: Option<crate::Receipt>) -> bool {
     let plain = TestView::device()
         .with_sticks(vec![stick("a", false, &[("v.kdbx", 9)])])
         .with_inbox_file("v.kdbx", session::FileKind::Vault);
-    let file = plain.ctx().view.session.inbox()[0].id;
-    let mine = if knows { file } else { FileId::minted(999) };
-    let view = plain.with_vaults(Box::new(Knows(Default::default(), mine)));
+    let seen = if knows {
+        vec![vault_bytes(1)]
+    } else {
+        Vec::new()
+    };
+    let view = plain.with_vaults(Box::new(Knows::of(&seen)));
     let mut state = State::new(None);
     state.from_inbox.push(Text::of("v.kdbx"));
     state.receipt = receipt;
     let mut pressed = run(&mut state, &view, Msg::Press(Press::Write));
-    let take = answered(pressed.changes.remove(0), b"bytes");
+    let take = answered(pressed.changes.remove(0), &vault_bytes(1));
     let mut then = run(&mut state, &view, take);
     written(then.asks.remove(0))
         .map(|(_, replace, _)| replace)
@@ -1027,14 +1077,14 @@ fn receipt_of(by_flow: bool, failed: Option<crate::Why>) -> crate::Receipt {
         at: None,
         files: vec![crate::Receipted {
             name: Text::of("v.kdbx"),
-            sha: sha(b"bytes"),
+            sha: sha(&vault_bytes(1)),
             failed,
         }],
         by_flow,
     }
 }
 
-/// Invariant: A vault from Files goes over the same vault on the stick only when this session unlocked or made it (the vault owner says so) or the last write of the visit put these bytes on a stick; a take-away's write, a failed one and any other copy do not.
+/// Invariant: A vault from Files is asked to go over the same vault on the stick only when the vault owner has seen its hash (this session made, unlocked or sealed it) or the last write of the visit put these bytes on a stick; a take-away's write, a failed one and any other copy are not.
 /// Regression: A vault copied from Files never replaced the vault on the stick, so a vault the person had just unlocked and changed was written beside the old one.
 /// Owner: app
 #[test]
@@ -1076,7 +1126,10 @@ fn the_name_taken_resend_is_the_file_that_was_sent() {
             size: 5,
         });
         let taken = Msg::Wrote {
-            ask: ask(1, "a", "v.kdbx"),
+            sent: Sent {
+                ask: ask(1, "a", "v.kdbx"),
+                file,
+            },
             how: Wrote::Taken {
                 on_stick: Text::of("v.kdbx"),
                 sha: sha(b"on stick"),
@@ -1303,4 +1356,93 @@ fn a_kept_write_skips_a_secret_file() {
     let mut state = State::new(Some(wait));
     let arrived = facts(&mut state, &view);
     assert!(arrived.changes.is_empty());
+}
+
+/// Invariant: A vault is written with its own line: the SHA-256 of itself and of the older copies the vault owner says it was sealed from, so the disk process takes a copy of the same vault on the stick for it; a file that is no vault names none, and a vault from Files that the vault owner does not know names only itself.
+/// Regression: The visit sent no copies with a write, so a vault went over its own older copy on the stick under no name but its own and a copy that was not this session's was written beside the one on the stick.
+/// Owner: app
+#[test]
+fn a_vault_is_written_with_the_copies_the_vault_owner_knows() {
+    let write = |view: &TestView, name: &str, bytes: &[u8], outbox: bool| {
+        let mut state = State::new(None);
+        if outbox {
+            state.out.push(Text::of(name));
+        } else {
+            state.from_inbox.push(Text::of(name));
+        }
+        let mut pressed = run(&mut state, view, Msg::Press(Press::Write));
+        let take = answered(pressed.changes.remove(0), bytes);
+        let mut then = run(&mut state, view, take);
+        sent_write(then.asks.remove(0)).expect("a write")
+    };
+    let sticks = vec![stick("a", false, &[])];
+    let mine = vault_bytes(1);
+    let mut line = vec![faraday_crypto::sha256(&mine), OLDER];
+    line.sort_unstable();
+    let view = TestView::device()
+        .with_sticks(sticks.clone())
+        .with_outbox_named("v.kdbx")
+        .with_vaults(Box::new(Knows::of(&[mine.clone()])));
+    assert_eq!(write(&view, "v.kdbx", &mine, true).3, line);
+    let view = TestView::device()
+        .with_sticks(sticks.clone())
+        .with_inbox_file("v.kdbx", session::FileKind::Vault)
+        .with_vaults(Box::new(Knows::of(&[mine.clone()])));
+    let (_, replace, _, copies) = write(&view, "v.kdbx", &mine, false);
+    assert!(replace && copies == line);
+    // Another vault from Files: this session did not unlock or make it.
+    let other = vault_bytes(2);
+    let (_, replace, _, copies) = write(&view, "v.kdbx", &other, false);
+    assert!(!replace);
+    assert_eq!(copies, vec![faraday_crypto::sha256(&other)]);
+    // A file that is no vault names no copy.
+    let view = TestView::device()
+        .with_sticks(sticks)
+        .with_outbox_named("a.txt");
+    assert!(write(&view, "a.txt", b"plain", true).3.is_empty());
+}
+
+/// Invariant: A write of an Outbox vault and an Inbox vault of one name to one stick is two files in flight: each name-taken answer asks about the file it came for, by its handle and box, and neither answer is dropped.
+/// Regression: Files in flight were keyed by name, so the second file's send dropped the first's entry and its answer was ignored, or the sheet asked about the other file.
+/// Owner: app
+#[test]
+fn an_outbox_and_an_inbox_file_of_one_name_are_both_answered() {
+    let view = TestView::device()
+        .with_sticks(vec![stick("a", false, &[])])
+        .with_outbox_named("v.kdbx")
+        .with_inbox_file("v.kdbx", session::FileKind::Vault);
+    let (out_id, in_id) = {
+        let ctx = view.ctx();
+        (
+            ctx.view.session.outbox()[0].id,
+            ctx.view.session.inbox()[0].id,
+        )
+    };
+    let mut state = State::new(None);
+    state.out.push(Text::of("v.kdbx"));
+    state.from_inbox.push(Text::of("v.kdbx"));
+    let pressed = run(&mut state, &view, Msg::Press(Press::Write));
+    assert_eq!(pressed.changes.len(), 2);
+    let mut writes = Vec::new();
+    for change in pressed.changes {
+        let take = answered(change, &vault_bytes(1));
+        let mut then = run(&mut state, &view, take);
+        writes.push(then.asks.remove(0));
+    }
+    let ticket = state.write_ticket;
+    for (file, _) in [(out_id, ()), (in_id, ())] {
+        let taken = Msg::Wrote {
+            sent: Sent {
+                ask: ask(ticket, "a", "v.kdbx"),
+                file,
+            },
+            how: Wrote::Taken {
+                on_stick: Text::of("v.kdbx"),
+                sha: sha(b"on stick"),
+            },
+        };
+        let _ = run(&mut state, &view, taken);
+    }
+    let asked_about: Vec<(FileId, bool)> = state.names.iter().map(|t| (t.id, t.inbox)).collect();
+    assert_eq!(asked_about, vec![(out_id, false), (in_id, true)]);
 }

@@ -45,7 +45,7 @@ impl Feature for StickVisit {
             Msg::Codes { ask, codes } => copy::codes(state, &ask, codes, cx),
             Msg::Hashed { ask, sha } => same_ask::hashed(state, &ask, sha, cx),
             Msg::Took { send, bytes } => write::took(state, send, bytes, cx),
-            Msg::Wrote { ask, how } => write::wrote(state, &ask, how, cx),
+            Msg::Wrote { sent, how } => write::wrote(state, &sent, how, cx),
             Msg::TakeWrite(names) => write::take_write(state, &names, cx),
             Msg::Put {
                 ask,

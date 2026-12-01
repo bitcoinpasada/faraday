@@ -47,6 +47,14 @@ pub struct Ask {
     pub name: Text,
 }
 
+/// A file written and the ask that wrote it: the answer finds the file in flight by its handle,
+/// since an Outbox file and an Inbox file may have one name.
+#[derive(Public, PartialEq, Eq)]
+pub struct Sent {
+    pub ask: Ask,
+    pub file: FileId,
+}
+
 /// A file the visit sends: where it is held and which it is.
 #[derive(Public, PartialEq, Eq)]
 pub struct Send {

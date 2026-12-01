@@ -301,6 +301,10 @@ pub struct State {
     /// The boot stick was looked at once this power-on.
     #[lock(session)]
     pub(crate) looked: bool,
+    /// Whether the list step is up on Files (`main`'s tile): put up where the list comes up,
+    /// taken down at Later, at any other stick arriving and when the reads end.
+    #[lock(session)]
+    pub(crate) tile: bool,
     /// Which pressing of Import the next answers are for.
     #[lock(session)]
     pub(crate) round: u32,
@@ -316,6 +320,7 @@ impl State {
             asks: Vec::new(),
             load_after: Vec::new(),
             looked: false,
+            tile: false,
             round: 0,
             pass: pass::State::new(pass::Kind::Vault),
         }
@@ -346,6 +351,14 @@ impl State {
     #[must_use]
     pub fn open(&self) -> bool {
         self.import.is_some()
+    }
+
+    /// Whether the list step is up on Files, as `main`'s `import_tile_up`: put up with the list,
+    /// it stays through Import and the reads and comes down at Later, at another stick arriving
+    /// and when the reads end. Nothing of a stick's own card is read while it is up.
+    #[must_use]
+    pub fn tile_up(&self) -> bool {
+        self.tile && self.import.is_some()
     }
 
     /// Whether the list step stands: an import waits for Import to be pressed.

@@ -3,7 +3,7 @@
 //! Outbox by `MarkWritten` (the session refuses unless its bytes are those written).
 
 use faraday_kernel::session::{FileKind, FileView, MarkWritten, TakeFile};
-use faraday_kernel::{Ctx, Effects, FileId};
+use faraday_kernel::{Ctx, Effects};
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::{OnTaken, Sha256, StickId, StickInfo, Write, Written};
 use faraday_text::Text;
@@ -11,7 +11,9 @@ use faraday_text::Text;
 use crate::arrive::{Fx, identity};
 use crate::copy::why;
 use crate::names::free_name;
-use crate::state::{Answer, Ask, Logged, NameTaken, Send, Sending, Sheet, State, Taken, Then};
+use crate::state::{
+    Answer, Ask, Logged, NameTaken, Send, Sending, Sent, Sheet, State, Taken, Then,
+};
 use crate::wait::WriteWait;
 use crate::{Msg, Wrote};
 
@@ -204,10 +206,9 @@ pub(crate) fn took(state: &mut State, send: Send, bytes: Option<Bytes>, cx: &Ctx
                 return Effects::none();
             }
             // A vault from Files goes over the same vault only when this session has it.
-            let replace =
-                replace || (vault && send.inbox && this_sessions(state, cx, send.id, &sha));
+            let replace = replace || (vault && send.inbox && this_sessions(state, cx, &sha));
             let on_taken = if vault { OnTaken::Ask } else { OnTaken::Beside };
-            go(state, &send, bytes, sha, replace, on_taken)
+            go(state, cx, &send, bytes, sha, replace, on_taken)
         }
         Then::Plan => planned(state, &send, sha, cx),
         Then::Again { sent, on_taken } => {
@@ -221,18 +222,18 @@ pub(crate) fn took(state: &mut State, send: Send, bytes: Option<Bytes>, cx: &Ctx
                 Answer::Over(over) => OnTaken::Over(over),
                 Answer::Beside => OnTaken::Beside,
             };
-            let replace = !send.inbox || this_sessions(state, cx, send.id, &sha);
-            go(state, &send, bytes, sha, replace, on_taken)
+            let replace = !send.inbox || this_sessions(state, cx, &sha);
+            go(state, cx, &send, bytes, sha, replace, on_taken)
         }
     }
 }
 
 /// Whether a vault file of Files, whose bytes hash to `sha`, is one this session unlocked or
-/// wrote: the vault owner knows it, or the last write of the visit put these bytes on a stick
-/// (a take-away's write does not count). A copy that is neither could be older than what a stick
-/// holds (`main`'s `vault_is_this_sessions`).
-fn this_sessions(state: &State, cx: &Ctx<'_>, file: FileId, sha: &Sha256) -> bool {
-    cx.view.vaults.made_or_unlocked(file, &sha.0)
+/// wrote: the vault owner has seen its hash as a copy of an open vault, or the last write of the
+/// visit put these bytes on a stick (a take-away's write does not count). A copy that is neither
+/// could be older than what a stick holds (`main`'s `vault_is_this_sessions`).
+fn this_sessions(state: &State, cx: &Ctx<'_>, sha: &Sha256) -> bool {
+    cx.view.vaults.made_or_unlocked(&sha.0)
         || state.receipt.as_ref().is_some_and(|r| {
             !r.by_flow && r.files.iter().any(|f| f.sha == *sha && f.failed.is_none())
         })
@@ -241,6 +242,7 @@ fn this_sessions(state: &State, cx: &Ctx<'_>, file: FileId, sha: &Sha256) -> boo
 /// The write itself: whole bytes, one ask.
 fn go(
     state: &mut State,
+    cx: &Ctx<'_>,
     send: &Send,
     bytes: Bytes,
     sha: Sha256,
@@ -248,7 +250,22 @@ fn go(
     on_taken: OnTaken,
 ) -> Fx {
     let ask = &send.ask;
-    state.sending.retain(|s| s.name != ask.name);
+    // The vault's own line goes with the write, so that the disk process takes a copy of the
+    // same vault on the stick for it and refuses one that is not this session's (`main`'s
+    // `vault_copies`, sent with every write).
+    let copies = if faraday_codec::vault_file::is_vault_file(bytes.expose()) {
+        cx.view
+            .vaults
+            .vault_copies(&sha.0)
+            .into_iter()
+            .map(Sha256)
+            .collect()
+    } else {
+        Vec::new()
+    };
+    state
+        .sending
+        .retain(|s| !(s.name == ask.name && s.id == send.id));
     state.sending.push(Sending {
         name: ask.name.clone(),
         id: send.id,
@@ -261,18 +278,21 @@ fn go(
             stick: ask.stick.clone(),
             name: ask.name.clone(),
             bytes,
-            copies: Vec::new(),
+            copies,
             replace,
             renamed: false,
             on_taken,
         },
-        Ask {
-            ticket: ask.ticket,
-            stick: ask.stick.clone(),
-            name: ask.name.clone(),
+        Sent {
+            ask: Ask {
+                ticket: ask.ticket,
+                stick: ask.stick.clone(),
+                name: ask.name.clone(),
+            },
+            file: send.id,
         },
-        |ask, answer| Msg::Wrote {
-            ask,
+        |sent, answer| Msg::Wrote {
+            sent,
             how: match answer {
                 Ok(Written::Wrote { wrote_as }) => Wrote::As(wrote_as),
                 Ok(Written::NameTaken { on_stick, sha }) => Wrote::Taken { on_stick, sha },
@@ -283,30 +303,35 @@ fn go(
 }
 
 /// A write's answer. One of another write, or for a file not sent, is dropped.
-pub(crate) fn wrote(state: &mut State, ask: &Ask, how: Wrote, cx: &Ctx<'_>) -> Fx {
+pub(crate) fn wrote(state: &mut State, sent: &Sent, how: Wrote, cx: &Ctx<'_>) -> Fx {
+    let ask = &sent.ask;
     if ask.ticket != state.write_ticket {
         return Effects::none();
     }
-    let Some(at) = state.sending.iter().position(|s| s.name == ask.name) else {
+    let Some(at) = state
+        .sending
+        .iter()
+        .position(|s| s.name == ask.name && s.id == sent.file)
+    else {
         return Effects::none();
     };
-    let sent = state.sending.remove(at);
+    let flight = state.sending.remove(at);
     match how {
         Wrote::As(wrote_as) => {
-            crate::receipt::add(state, ask, &sent.sha, None, cx);
+            crate::receipt::add(state, ask, &flight.sha, None, cx);
             // Written and read back: the same file in both places, under the name the stick
             // keeps it by (a Keep both's other name is another file).
             if wrote_as.eq_ignore_ascii_case(&ask.name) {
                 state
                     .same
-                    .put(&ask.stick, &wrote_as, sent.size, !sent.inbox);
+                    .put(&ask.stick, &wrote_as, flight.size, !flight.inbox);
             }
             state.wrote.push(wrote_as.clone());
             state.log.push(Logged::Wrote {
                 name: ask.name.clone(),
                 wrote_as,
             });
-            if sent.inbox {
+            if flight.inbox {
                 // A copy from the Inbox stays there, for the next stick.
                 state.from_inbox.retain(|n| *n != ask.name);
                 Effects::none()
@@ -314,8 +339,8 @@ pub(crate) fn wrote(state: &mut State, ask: &Ask, how: Wrote, cx: &Ctx<'_>) -> F
                 state.out.retain(|n| *n != ask.name);
                 Effects::none().change(
                     MarkWritten {
-                        file: sent.id,
-                        sha: sent.sha,
+                        file: flight.id,
+                        sha: flight.sha,
                     },
                     (),
                     |(), _done| Msg::Marked,
@@ -328,9 +353,9 @@ pub(crate) fn wrote(state: &mut State, ask: &Ask, how: Wrote, cx: &Ctx<'_>) -> F
                 name: ask.name.clone(),
                 on_stick,
                 sha: Some(sha),
-                sent: Some(sent.sha),
-                id: sent.id,
-                inbox: sent.inbox,
+                sent: Some(flight.sha),
+                id: flight.id,
+                inbox: flight.inbox,
                 beside: Text::new(),
             });
             refresh(state, cx);
@@ -338,7 +363,7 @@ pub(crate) fn wrote(state: &mut State, ask: &Ask, how: Wrote, cx: &Ctx<'_>) -> F
             Effects::none()
         }
         Wrote::Failed(why) => {
-            crate::receipt::add(state, ask, &sent.sha, Some(why), cx);
+            crate::receipt::add(state, ask, &flight.sha, Some(why), cx);
             state.log.push(Logged::NotWritten(ask.name.clone(), why));
             Effects::none()
         }

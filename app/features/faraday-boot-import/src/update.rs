@@ -204,12 +204,14 @@ fn look(state: &mut State, cx: &Ctx<'_>) -> Fx {
         return Effects::none();
     }
     state.import = Some(Import::listed(boot));
+    state.tile = true;
     Effects::none().out(Out::Listed)
 }
 
 /// Ends the import: nothing waits, and nothing typed for it stays.
 fn end(state: &mut State, cx: &Ctx<'_>) -> Fx {
     state.import = None;
+    state.tile = false;
     state.asks.clear();
     clear_pass(state, cx);
     Effects::none().out(Out::Ended)
@@ -228,6 +230,15 @@ fn sticks(state: &mut State, cx: &Ctx<'_>) -> Fx {
     // The list comes back only when every stick in is a boot stick; with another in, the stick
     // is visited and the import waits (`main`'s `import_keeps_home`).
     let boots = view.facts.sticks.listed.iter().all(|s| s.boot);
+    // Any other stick arriving takes the list down; only the import's stick coming back puts it
+    // up again (`main`'s `stick_arrived`).
+    if state
+        .import
+        .as_ref()
+        .is_some_and(|i| view.facts.sticks.listed.iter().any(|s| s.id != i.stick))
+    {
+        state.tile = false;
+    }
     let mut pulled = false;
     if state.import.is_none() {
         fx = look(state, cx);
@@ -257,6 +268,7 @@ fn sticks(state: &mut State, cx: &Ctx<'_>) -> Fx {
                     // Visited with the other stick; the list waits for it to be pulled.
                 } else if stick.boot && import.lists(stick) {
                     import.in_stick = true;
+                    state.tile = true;
                     fx = fx.out(Out::Listed);
                 } else {
                     return end(state, cx);
@@ -282,6 +294,7 @@ fn sticks(state: &mut State, cx: &Ctx<'_>) -> Fx {
                     if import.lists(b) {
                         import.stick = b.id.clone();
                         import.in_stick = true;
+                        state.tile = true;
                         fx = fx.out(Out::Listed);
                     } else {
                         return end(state, cx);
@@ -342,6 +355,8 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
         }
         Press::Go => go(state),
         Press::Later => {
+            // The list gives Files back; the import waits.
+            state.tile = false;
             clear_pass(state, cx);
             Effects::none().out(Out::Later)
         }
@@ -603,6 +618,7 @@ fn finish(state: &mut State, cx: &Ctx<'_>) -> Fx {
         import,
         asks,
         load_after,
+        tile,
         ..
     } = state;
     let Some(imp) = import.as_mut() else {
@@ -611,6 +627,8 @@ fn finish(state: &mut State, cx: &Ctx<'_>) -> Fx {
     if !imp.asked || imp.unlocking.is_some() || imp.reading() || !asks.is_empty() {
         return Effects::none();
     }
+    // The reads are over: the list step is over with them.
+    *tile = false;
     let not_read = imp
         .files
         .iter()

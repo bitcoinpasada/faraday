@@ -18,6 +18,7 @@ impl Worded for Refusal {
             Refusal::NotRemoved(why) | Refusal::NotKept(why) => Line::Filled(why.clone()),
             Refusal::StickVisit(r) => r.words(show),
             Refusal::ImportListing => Line::Fixed(EN.stick_visit_import_listing),
+            Refusal::BootImport(r) => r.words(show),
         }
     }
 }

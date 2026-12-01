@@ -5,7 +5,7 @@ use faraday_port::storage::{Codes, Sha256};
 use faraday_present::Pressed;
 use faraday_text::Text;
 
-use crate::state::{Ask, Origin, Send};
+use crate::state::{Ask, Origin, Send, Sent};
 
 #[derive(Message)]
 pub enum Msg {
@@ -40,7 +40,7 @@ pub enum Msg {
     },
     /// A write's answer.
     Wrote {
-        ask: Ask,
+        sent: Sent,
         how: Wrote,
     },
     /// The take-away's Write: these are the files its flow offers now; of them the ticked ones

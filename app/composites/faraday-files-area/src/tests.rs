@@ -971,45 +971,117 @@ fn a_ticked_stick_file_is_read_and_put_in_the_inbox() {
     assert_eq!(put.bytes.expose().as_slice(), b"abc");
 }
 
-/// Invariant: Import on the stick's card is refused, with a note and nothing asked, while the boot import's list stands, by either route a press takes; with the list answered or not up it goes on, and no other press of the visit is refused for it.
-/// Regression: Copy in read a stick's files while the boot stick's import list was up, so nothing of the stick was held back until the import was answered (`main`'s `visit_act`).
-/// Owner: app
-#[test]
-fn copy_in_is_refused_while_the_boot_imports_list_stands() {
-    use faraday_boot_import::BootImport;
+/// A files page whose boot stick came in with these files after it started with no stick: the
+/// boot import lists them from the notice, as it does in the app.
+fn boot_listed(files: &[(&str, u64)]) -> (State, TestView) {
+    let none = TestView::device();
+    let mut state = start(&none);
+    let view = TestView::device().with_sticks(vec![a_stick("boot", true, files)]);
+    sticks_changed(&mut state, &view);
+    (state, view)
+}
+
+fn sticks_changed(state: &mut State, view: &TestView) {
     use faraday_kernel::FactsChanged;
-    use faraday_stick_visit::{Msg as Visit, Press as VPress};
-    let both = TestView::device().with_sticks(vec![
-        a_stick("boot", true, &[("seed.txt", 5)]),
-        a_stick("a", false, &[("n.txt", 3)]),
-    ]);
-    let mut state = start(&both);
-    let _ = <BootImport as Feature>::notice(
-        &mut state.boot_import,
+    let _ = seen(Files::notice(
+        state,
         &Notice::Facts(FactsChanged::Sticks),
-        &both.ctx(),
-    );
-    assert!(state.boot_import.listing());
+        &view.ctx(),
+    ));
+}
+
+/// Copy on the stick's card, by both routes a press takes: whether each is refused with a note
+/// and nothing asked.
+fn copy_refused(state: &mut State, view: &TestView) -> bool {
+    use faraday_stick_visit::{Msg as Visit, Press as VPress};
     let routes = [
         Msg::Press(Press::StickVisit(VPress::Copy)),
         Msg::StickVisit(Visit::Press(VPress::Copy)),
     ];
-    for msg in routes {
-        let fx = send(&mut state, &both, msg);
-        assert!(refused(&fx) && fx.asks.is_empty());
-    }
+    let said: Vec<bool> = routes
+        .into_iter()
+        .map(|msg| {
+            let fx = send(state, view, msg);
+            refused(&fx) && fx.asks.is_empty()
+        })
+        .collect();
+    said.iter().all(|r| *r)
+}
+
+fn boot_press(press: faraday_boot_import::Press) -> Msg {
+    Msg::Press(Press::BootImport(press))
+}
+
+/// Invariant: Import on the stick's card (copy in) is refused, with a note and nothing asked, from the boot stick's list coming up until Later is pressed; after Later it reads the stick's files.
+/// Regression: Copy in read a stick's files while the boot stick's list was up, or stayed refused after Later, which is what Later is for (`main`'s `import_tile_up`).
+/// Owner: app
+#[test]
+fn copy_in_is_refused_while_the_boot_imports_list_is_up_and_goes_on_after_later() {
+    let (mut state, view) = boot_listed(&[("n.txt", 3)]);
+    assert!(copy_refused(&mut state, &view));
+    let _ = send(
+        &mut state,
+        &view,
+        boot_press(faraday_boot_import::Press::Later),
+    );
+    let fx = send(
+        &mut state,
+        &view,
+        Msg::StickVisit(faraday_stick_visit::Msg::Press(
+            faraday_stick_visit::Press::Copy,
+        )),
+    );
+    assert!(!refused(&fx) && fx.asks.len() == 1);
+}
+
+/// Invariant: Import on the stick's card stays refused while the import's files are being read, and goes on once the last one is read.
+/// Regression: Copy in was allowed after Import was pressed, so another stick's files came into the Inbox while the import still read (`main` kept its tile up until the reads ended).
+/// Owner: app
+#[test]
+fn copy_in_is_refused_while_the_boot_imports_files_are_read() {
+    use faraday_port::storage::StorageAnswer;
+    let (mut state, view) = boot_listed(&[("n.txt", 3)]);
+    let mut fx = send(
+        &mut state,
+        &view,
+        boot_press(faraday_boot_import::Press::Go),
+    );
+    assert!(!refused(&fx) && fx.asks.len() == 1);
+    assert!(copy_refused(&mut state, &view));
+    let (_, reply) = faraday_app_test::asked(fx.asks.remove(0));
+    let read = reply(faraday_port::Answer::Storage(StorageAnswer::Read(Ok(
+        faraday_port::bytes::Bytes::new(b"abc".to_vec()),
+    ))))
+    .0;
+    let _ = send(&mut state, &view, read);
+    let fx = send(
+        &mut state,
+        &view,
+        Msg::StickVisit(faraday_stick_visit::Msg::Press(
+            faraday_stick_visit::Press::Copy,
+        )),
+    );
+    assert!(!refused(&fx));
+}
+
+/// Invariant: A second stick arriving while the boot import's list is up takes the list down: Copy on that stick's card is not refused for the import.
+/// Regression: The import's list held every stick's Copy until it was answered, though `main` took it down at any stick arriving and visited the other stick.
+/// Owner: app
+#[test]
+fn a_second_stick_arriving_frees_copy_in_from_the_boot_imports_list() {
+    let (mut state, view) = boot_listed(&[("seed.txt", 5)]);
+    assert!(copy_refused(&mut state, &view));
+    let both = TestView::device().with_sticks(vec![
+        a_stick("boot", true, &[("seed.txt", 5)]),
+        a_stick("a", false, &[("n.txt", 3)]),
+    ]);
+    sticks_changed(&mut state, &both);
     let fx = send(
         &mut state,
         &both,
-        Msg::StickVisit(Visit::Press(VPress::InAll)),
-    );
-    assert!(!refused(&fx));
-    let plain = TestView::device().with_sticks(vec![a_stick("a", false, &[("n.txt", 3)])]);
-    let mut free = start(&plain);
-    let fx = send(
-        &mut free,
-        &plain,
-        Msg::StickVisit(Visit::Press(VPress::Copy)),
+        Msg::StickVisit(faraday_stick_visit::Msg::Press(
+            faraday_stick_visit::Press::Copy,
+        )),
     );
     assert!(!refused(&fx));
 }

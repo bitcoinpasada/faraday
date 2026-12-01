@@ -29,9 +29,28 @@ pub enum Refusal {
     NotKept(Text),
     /// The stick visit's own refusal (no stick in, a secret held).
     StickVisit(<faraday_stick_visit::StickVisit as Feature>::Refusal),
-    /// Import on the stick's card (copy in) while the boot import's list stands: nothing of the
-    /// stick is read before the import is answered (`main`'s `visit_act`).
+    /// Import on the stick's card (copy in) while the boot import's list is up: nothing of the
+    /// stick is read until Later, or until the import's reads are over (`main`'s `visit_act`).
     ImportListing,
+    /// The boot import's own refusal.
+    BootImport(<faraday_boot_import::BootImport as Feature>::Refusal),
+}
+
+/// What the boot import asks of the composite: nothing is answered yet. The frame owns what the
+/// import shows (its sheet, the files it brought, the scan, the reveal and the pulled stick's
+/// load), and the page's tile follows `tile_up`.
+fn boot_out(out: faraday_boot_import::Out) -> Route<Msg, Out> {
+    use faraday_boot_import::Out as B;
+    match out {
+        B::Scan(_)
+        | B::Reveal(_)
+        | B::Listed
+        | B::Later
+        | B::Brought(_)
+        | B::Unlock(_)
+        | B::LoadAfterPull(_)
+        | B::Ended => Route::Drop,
+    }
 }
 
 /// What the stick visit asks of the composite. The frame owns what the visit shows, the Lock
@@ -43,8 +62,9 @@ fn visit_out(out: faraday_stick_visit::Out) -> Route<Msg, Out> {
     }
 }
 
-/// Whether the visit's message is refused: Copy while the import's list stands, else the visit's
-/// own refusals.
+/// Whether the visit's message is refused: Copy while the boot import's list is up (`main`'s
+/// `import_tile_up`: from the list's coming up until Later, another stick or the end of its
+/// reads, in a clean process), else the visit's own refusals.
 fn visit_refuses(
     state: &State,
     msg: &faraday_stick_visit::Msg,
@@ -54,7 +74,7 @@ fn visit_refuses(
         msg,
         faraday_stick_visit::Msg::Press(faraday_stick_visit::Press::Copy)
     );
-    if copy && state.boot_import.listing() {
+    if copy && state.boot_import.tile_up() && view.facts.clean {
         return Some(Refusal::ImportListing);
     }
     faraday_stick_visit::StickVisit::refuses(&state.stick_visit, msg, view).map(Refusal::StickVisit)
@@ -100,9 +120,12 @@ impl Feature for Files {
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
-            // The boot import and zeroing are not routed yet: the ticket that builds one routes
-            // its messages here.
-            Msg::BootImport(_) | Msg::Zeroing(_) => Effects::none(),
+            // Zeroing is not routed yet: the ticket that builds it routes its messages here.
+            Msg::Zeroing(_) => Effects::none(),
+            Msg::BootImport(m) => {
+                route::<faraday_boot_import::BootImport>(&mut state.boot_import, m, cx)
+                    .lift(Msg::BootImport, boot_out)
+            }
             Msg::StickVisit(m) => {
                 route::<faraday_stick_visit::StickVisit>(&mut state.stick_visit, m, cx)
                     .lift(Msg::StickVisit, visit_out)
@@ -152,9 +175,17 @@ impl Feature for Files {
             )
             | Notice::Facts(_) => {}
         }
-        // The visit hears every notice: a stick arriving is a fact it reads.
-        <faraday_stick_visit::StickVisit as Feature>::notice(&mut state.stick_visit, notice, cx)
-            .lift(Msg::StickVisit, visit_out)
+        // The boot import and the visit hear every notice: a stick arriving is a fact they read.
+        <faraday_boot_import::BootImport as Feature>::notice(&mut state.boot_import, notice, cx)
+            .lift(Msg::BootImport, boot_out)
+            .and(
+                <faraday_stick_visit::StickVisit as Feature>::notice(
+                    &mut state.stick_visit,
+                    notice,
+                    cx,
+                )
+                .lift(Msg::StickVisit, visit_out),
+            )
     }
 
     fn carry(state: &mut State, into: &mut Carried) {
@@ -202,8 +233,17 @@ impl Feature for Files {
                 visit_refuses(state, &faraday_stick_visit::Msg::from(p.clone()), view)
             }
             Msg::StickVisit(m) => visit_refuses(state, m, view),
-            Msg::BootImport(_)
-            | Msg::Zeroing(_)
+            Msg::Press(crate::Press::BootImport(p)) => faraday_boot_import::BootImport::refuses(
+                &state.boot_import,
+                &faraday_boot_import::Msg::from(p.clone()),
+                view,
+            )
+            .map(Refusal::BootImport),
+            Msg::BootImport(m) => {
+                faraday_boot_import::BootImport::refuses(&state.boot_import, m, view)
+                    .map(Refusal::BootImport)
+            }
+            Msg::Zeroing(_)
             | Msg::Press(_)
             | Msg::Key(_)
             | Msg::Renamed(..)
