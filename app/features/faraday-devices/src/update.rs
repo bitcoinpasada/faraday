@@ -277,6 +277,10 @@ impl Feature for Devices {
                 let a = state.check_mut().screen_changed(edid.as_ref());
                 arrived(state, a)
             }
+            Msg::Unread(source) => {
+                let a = state.check_mut().unread(source);
+                arrived(state, a)
+            }
             Msg::BootUsb(names) => {
                 if names.is_empty() {
                     return Effects::none();

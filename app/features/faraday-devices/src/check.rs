@@ -3,7 +3,7 @@
 
 use faraday_kernel::Public;
 use faraday_port::devices::{Edid, UsbDevice};
-use faraday_port::event::Machine;
+use faraday_port::event::{Machine, Watched};
 use faraday_strings::EN;
 use faraday_text::Text;
 
@@ -31,6 +31,8 @@ pub struct DeviceCheck {
     understood: Vec<Reminder>,
     /// The USB devices of concern attached now.
     present: Vec<Concern>,
+    /// The sources whose look failed and has not been told since: items that hold.
+    unread: Vec<Concern>,
     /// What the sheet names: each item found and not yet checked again or let through.
     held: Vec<Concern>,
     /// What Continue anyway let through, by key.
@@ -39,6 +41,14 @@ pub struct DeviceCheck {
     asking: bool,
     /// The sheet is due once no other sheet is up.
     due: bool,
+}
+
+/// The key of the item for a source that could not be read.
+fn unread_key(source: Watched) -> &'static str {
+    match source {
+        Watched::Usb => "unread-usb",
+        Watched::Screen => "unread-screen",
+    }
 }
 
 impl DeviceCheck {
@@ -107,6 +117,7 @@ impl DeviceCheck {
         }
         out.extend(self.screen.clone());
         out.extend(self.present.iter().filter(|c| !c.kind.receiver()).cloned());
+        out.extend(self.unread.iter().cloned());
         out.retain(|c| !self.let_through.contains(&c.key));
         out
     }
@@ -223,6 +234,7 @@ impl DeviceCheck {
     /// The USB devices attached now, as the adapter read them. Whether something of concern
     /// arrived.
     pub(crate) fn usb(&mut self, devices: &[UsbDevice]) -> bool {
+        self.read_again(Watched::Usb);
         self.present = devices
             .iter()
             .filter_map(|u| {
@@ -249,6 +261,7 @@ impl DeviceCheck {
         if !self.read {
             return false;
         }
+        self.read_again(Watched::Screen);
         let before = !self.reminders_due().is_empty();
         self.let_through.retain(|k| k.as_str() != SCREEN);
         self.held.retain(|c| c.key.as_str() != SCREEN);
@@ -257,6 +270,36 @@ impl DeviceCheck {
         self.set_screen(edid);
         let reminded = !before && !self.reminders_due().is_empty();
         self.concerns_changed(reminded)
+    }
+
+    /// The look at `source` failed: a "could not be checked" item is held, and brings the sheet
+    /// up. One let through before is held again. Whether it arrived.
+    pub(crate) fn unread(&mut self, source: Watched) -> bool {
+        if !self.read {
+            return false;
+        }
+        let key = unread_key(source);
+        self.let_through.retain(|k| k.as_str() != key);
+        if !self.unread.iter().any(|c| c.key.as_str() == key) {
+            self.unread.push(Concern {
+                key: Text::of(key),
+                name: Text::of(match source {
+                    Watched::Usb => EN.devices_unread_usb,
+                    Watched::Screen => EN.devices_unread_screen,
+                }),
+                kind: Kind::Unread,
+            });
+        }
+        self.concerns_changed(false)
+    }
+
+    /// A look at `source` that worked was told: its "could not be checked" item goes, from the
+    /// sheet too, and a new failure is held again even if the old one was let through.
+    fn read_again(&mut self, source: Watched) {
+        let key = unread_key(source);
+        self.unread.retain(|c| c.key.as_str() != key);
+        self.held.retain(|c| c.key.as_str() != key);
+        self.let_through.retain(|k| k.as_str() != key);
     }
 
     /// New items are held and bring the sheet up; gone ones stay named until Check again.

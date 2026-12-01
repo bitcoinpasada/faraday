@@ -236,10 +236,23 @@ pub enum SticksFact {
     BootMedium(BootMedium),
 }
 
+/// What the device check's watch looks at.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Watched {
+    /// The USB devices attached (`DevicesFact::Usb`).
+    Usb,
+    /// The screen's EDID (`DevicesFact::Screen`).
+    Screen,
+}
+
 pub enum DevicesFact {
     /// The device check's view, while the app watches.
     Usb(Vec<UsbDevice>),
     Screen(Option<Edid>),
+    /// The look at this source failed and the adapter cannot say what is there: the device
+    /// check holds a "could not be checked" item until a `Usb` or `Screen` tells the source.
+    /// Sent once per run of failed looks.
+    Unread(Watched),
     /// The USB devices present when the start window closed.
     BootUsb(Vec<Text>),
     NewInput {

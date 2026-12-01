@@ -20,6 +20,8 @@ pub enum Kind {
     VirtualMachine,
     /// The screen is a TV: its EDID says so.
     Tv,
+    /// The look at the USB devices or the screen failed: what is attached is not known.
+    Unread,
 }
 
 impl Kind {
@@ -36,6 +38,7 @@ impl Kind {
             Kind::BoltReceiver => EN.devices_bolt_notice,
             Kind::VirtualMachine => EN.devices_virtual_machine,
             Kind::Tv => EN.devices_tv,
+            Kind::Unread => EN.devices_unread,
         }
     }
 }

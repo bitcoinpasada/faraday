@@ -820,6 +820,27 @@ fn a_pointer(id: u32) -> faraday_port::event::DevicesFact {
     }
 }
 
+/// Invariant: A device look that failed (`Unread`) holds a vault's eye behind the Devices sheet, and a good look at that source lets the sheet's I understand show the words.
+/// Regression: The root dropped the fact or the check ignored it, so a secret showed with a capture device the adapter could not see.
+/// Owner: app
+#[test]
+fn an_unread_look_holds_an_eye_until_the_source_reads_again() {
+    use faraday_port::event::{DevicesFact as F, Watched};
+    let mut run = at_the_keys_page();
+    let masked = picture(&mut run);
+    device_fact(&mut run, F::Unread(Watched::Usb));
+    while run.sheets() > 0 {
+        run.input(Input::Back);
+    }
+    eye(&mut run);
+    assert_eq!(run.sheets(), 1);
+    // The source reads again, and the sheet's I understand lets the words through.
+    device_fact(&mut run, F::Usb(Vec::new()));
+    understood(&mut run);
+    assert_eq!(run.sheets(), 0);
+    assert_ne!(picture(&mut run), masked);
+}
+
 /// Invariant: A new pointer that is pressed shows the New input sheet, and the sheet goes when the device is unplugged.
 /// Regression: The device product's root held back a held device's facts, so a pointer plugged in after start never showed its sheet.
 /// Owner: app

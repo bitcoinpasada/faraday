@@ -25,6 +25,12 @@ macro_rules! words_starter {
     devices_real_computer: "Faraday must start on a real computer.",
     /// The name of a screen whose EDID gives no name.
     devices_this_screen: "This screen",
+    /// What the device check says of a source it could not read, after its name.
+    devices_unread: "could not be checked",
+    /// The name of the USB devices when the look at them failed.
+    devices_unread_usb: "The USB devices",
+    /// The name of the screen when the look at it failed.
+    devices_unread_screen: "The screen",
     /// What a TV can do.
     devices_tv: "a TV can record what it shows",
     /// A USB device that gives no name: `{}` is its vendor:product ID.

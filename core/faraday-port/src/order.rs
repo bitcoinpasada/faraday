@@ -14,7 +14,7 @@ pub enum Order {
         id: InputId,
         believed: bool,
     },
-    /// Run the device check and send `DevicesFact::Usb` and `Screen`.
+    /// Run the device check and send `DevicesFact::Usb` and `Screen`, or `Unread` for a source that cannot be read.
     WatchDevices(bool),
     /// Whether this process has held or typed no secret; the stick
     /// adapter publishes it for the grant helper.

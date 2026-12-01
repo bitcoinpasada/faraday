@@ -5,7 +5,7 @@ use faraday_kernel::{AtLock, Carried, CarryValue, FrameSheet, Gate, Notice, rout
 use faraday_organisms::content::Block;
 use faraday_port::bytes::Bytes;
 use faraday_port::devices::{Edid, Interface, UsbDevice};
-use faraday_port::event::Machine;
+use faraday_port::event::{Machine, Watched};
 use faraday_port::{Order, Text};
 
 use crate::inputs::Inputs;
@@ -107,6 +107,76 @@ fn a_kvm_is_held_and_let_through_only_after_it_asked() {
     ));
     let _ = run(&mut state, Msg::Press(Press::Continue));
     let _ = run(&mut state, Msg::Press(Press::LetThrough));
+    assert!(!state.check().holding());
+}
+
+/// What the Devices sheet says of each item it names, after its name.
+fn items_of(state: &State) -> Vec<String> {
+    let view = TestView::device();
+    let ctx = view.ctx();
+    with_show(|show| {
+        let model = Devices::present_devices(state, &ctx.view, show);
+        let Some(dialog) = model.sheet else {
+            return Vec::new();
+        };
+        dialog
+            .sheet
+            .body
+            .0
+            .iter()
+            .filter_map(|b| match b {
+                Block::Fact { value, .. } => Some(value.as_str().to_string()),
+                _ => None,
+            })
+            .collect()
+    })
+}
+
+/// Invariant: A look at the USB devices or the screen that failed holds the check: the next press that would show a secret asks the Devices sheet, which names the source as one that could not be checked, and Continue anyway lets it through.
+/// Regression: An `Unread` fact told nothing, so a secret shows with a capture device attached that the adapter could not see.
+/// Owner: app
+#[test]
+fn an_unread_source_holds_a_secret_until_it_is_let_through() {
+    for source in [Watched::Usb, Watched::Screen] {
+        let mut state = state_on(&machine());
+        let out = run(&mut state, Msg::Unread(source)).outs;
+        assert!(fronted(&out));
+        assert!(out.iter().any(|o| matches!(o, Out::Hide)));
+        assert!(state.check().holding());
+        let out = run(&mut state, Msg::Reveal(Gate::app(1))).outs;
+        assert_eq!(cleared(&out), None);
+        assert_eq!(
+            items_of(&state),
+            vec![faraday_strings::EN.devices_unread.to_string()]
+        );
+        let _ = run(&mut state, Msg::Press(Press::Continue));
+        let out = run(&mut state, Msg::Press(Press::LetThrough)).outs;
+        assert_eq!(cleared(&out), Some(Gate::app(1)));
+        assert!(!state.check().holding());
+        let out = run(&mut state, Msg::Reveal(Gate::app(2))).outs;
+        assert_eq!(cleared(&out), Some(Gate::app(2)));
+        // A look that fails again after that is held again.
+        let _ = run(&mut state, Msg::Unread(source));
+        assert!(state.check().holding());
+    }
+}
+
+/// Invariant: A good look at a source ends its "could not be checked" item, from the sheet too, so the next press that would show a secret clears at once; a good look at the other source does not.
+/// Regression: The item stays after the adapter reads again, so every eye asks the sheet until Check again or Continue anyway.
+/// Owner: app
+#[test]
+fn a_good_look_clears_what_could_not_be_checked() {
+    let mut state = state_on(&machine());
+    let _ = run(&mut state, Msg::Unread(Watched::Usb));
+    let _ = run(&mut state, Msg::Usb(vec![]));
+    assert!(!state.check().holding());
+    let out = run(&mut state, Msg::Reveal(Gate::app(1))).outs;
+    assert_eq!(cleared(&out), Some(Gate::app(1)));
+
+    let _ = run(&mut state, Msg::Unread(Watched::Screen));
+    let _ = run(&mut state, Msg::Usb(vec![]));
+    assert!(state.check().holding());
+    let _ = run(&mut state, Msg::Screen(Some(edid("Monitor"))));
     assert!(!state.check().holding());
 }
 

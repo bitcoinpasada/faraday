@@ -150,6 +150,7 @@ impl Root for Device {
         match fact {
             F::Usb(_)
             | F::Screen(_)
+            | F::Unread(_)
             | F::BootUsb(_)
             | F::NewInput { .. }
             | F::Typed { .. }

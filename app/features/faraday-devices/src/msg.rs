@@ -2,7 +2,7 @@ use faraday_kernel::session::NoRandomness;
 use faraday_kernel::{FrameSheet, Gate, Message};
 use faraday_port::bytes::Bytes;
 use faraday_port::devices::{Edid, UsbDevice};
-use faraday_port::event::DevicesFact;
+use faraday_port::event::{DevicesFact, Watched};
 use faraday_present::Pressed;
 use faraday_text::Text;
 
@@ -18,6 +18,8 @@ pub enum Msg {
     Usb(Vec<UsbDevice>),
     /// The screen's EDID as read now.
     Screen(Option<Edid>),
+    /// The look at this source failed: what is there is not known until it is told.
+    Unread(Watched),
     /// What was plugged in when the start window closed.
     BootUsb(Vec<Text>),
     /// A device the adapter holds back.
@@ -79,6 +81,7 @@ impl From<DevicesFact> for Msg {
         match fact {
             DevicesFact::Usb(d) => Msg::Usb(d),
             DevicesFact::Screen(e) => Msg::Screen(e),
+            DevicesFact::Unread(w) => Msg::Unread(w),
             DevicesFact::BootUsb(n) => Msg::BootUsb(n),
             DevicesFact::NewInput {
                 id,

@@ -351,10 +351,17 @@ pub enum SticksFact {
 ### 3.6 Devices
 
 ```rust
+/// What the device check's watch looks at.
+pub enum Watched { Usb, Screen }
+
 pub enum DevicesFact {
     /// The device check's view, while the app watches (§4.9).
     Usb(Vec<UsbDevice>),
     Screen(Option<Edid>),
+    /// The look at this source failed and the adapter cannot say what is there. Sent once per
+    /// run of failed looks, never as "nothing attached" or "no screen"; the next `Usb` or
+    /// `Screen` that is told for that source ends the run. A `WatchDevices(true)` forgets it.
+    Unread(Watched),
     /// The USB devices present when the start window closed.
     BootUsb(Vec<Text>),
     NewInput { id: InputId, name: Text, keyboard: bool, pointer: bool, touch: bool },
@@ -636,7 +643,8 @@ pub enum Order {
     AimInput(Option<InputId>),
     /// The person let a held device in, or kept it out.
     DecideInput { id: InputId, believed: bool },
-    /// Run the device check and send `DevicesFact::Usb` and `Screen`.
+    /// Run the device check and send `DevicesFact::Usb` and `Screen`, or `Unread` for a source
+    /// that cannot be read.
     WatchDevices(bool),
     /// Whether this process has held or typed no secret; the stick
     /// adapter publishes it for the grant helper.

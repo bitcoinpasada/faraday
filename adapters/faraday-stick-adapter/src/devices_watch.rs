@@ -3,16 +3,17 @@
 //! they change, from the same sources `main` read: `/sys/bus/usb/devices` and the connected
 //! connector's EDID under `/sys/class/drm`.
 //!
-//! The port has no fact for a look that failed. A failed look therefore tells nothing: what was
-//! last told stays what the check holds, the look is made again at the next turn, and a failure
-//! is never sent as "nothing attached" or "no screen".
+//! A failed look is never sent as "nothing attached" or "no screen": it tells
+//! `DevicesFact::Unread` for its source, once per run of failed looks, so the device check holds
+//! a "could not be checked" item. The look is made again at the next turn, and the next good
+//! look tells the list or the screen, which ends the run.
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use faraday_port::devices::Edid;
 use faraday_port::devices::UsbDevice;
-use faraday_port::event::DevicesFact;
+use faraday_port::event::{DevicesFact, Watched};
 
 use crate::{machine, orient, usb};
 
@@ -31,6 +32,10 @@ pub struct DevicesWatch {
     screen_seen: Vec<u8>,
     /// The EDID read at start, which every device check the app builds starts from.
     screen_at_start: Vec<u8>,
+    /// The USB looks are failing and `Unread(Usb)` was told for the run.
+    usb_unread: bool,
+    /// The screen looks are failing and `Unread(Screen)` was told for the run.
+    screen_unread: bool,
     looked: Option<Instant>,
     /// What the last failed look was, for the dev log.
     pub failed: Option<&'static str>,
@@ -55,6 +60,8 @@ impl DevicesWatch {
             usb_told: None,
             screen_seen: edid_at_start.to_vec(),
             screen_at_start: edid_at_start.to_vec(),
+            usb_unread: false,
+            screen_unread: false,
             looked: None,
             failed: None,
         }
@@ -63,12 +70,15 @@ impl DevicesWatch {
     /// `Order::WatchDevices(on)`. Every `true` is a device check that has been told nothing (the
     /// app is built again after a lock whose keep failed, as `main`'s `start_again` knew): the
     /// first look tells the USB list, and the screen when it differs from the one read at
-    /// start, which the new check starts from. Turned off, nothing more is sent.
+    /// start, which the new check starts from; a source that fails is told `Unread` again.
+    /// Turned off, nothing more is sent.
     pub fn set(&mut self, on: bool) {
         self.on = on;
         self.looked = None;
         self.usb_told = None;
         self.screen_seen = self.screen_at_start.clone();
+        self.usb_unread = false;
+        self.screen_unread = false;
     }
 
     /// The facts a look now makes, when the watch is on and a look is due.
@@ -85,28 +95,51 @@ impl DevicesWatch {
         self.failed = None;
         match usb::devices_read(&self.usb_root) {
             Some(now) => {
+                // After a failed look the list is told whatever it was before.
                 if self.usb_told.as_ref() != Some(&now) {
                     facts.push(DevicesFact::Usb(now.clone()));
                     self.usb_told = Some(now);
                 }
+                self.usb_unread = false;
             }
-            None => self.failed = Some("the USB devices could not be read"),
+            None => {
+                self.failed = Some("the USB devices could not be read");
+                self.usb_told = None;
+                if !std::mem::replace(&mut self.usb_unread, true) {
+                    facts.push(DevicesFact::Unread(Watched::Usb));
+                }
+            }
         }
         if self.screen {
-            match orient::drm_edid_read(&self.drm_root) {
-                Some(now) if now != self.screen_seen => match edid_of(&now) {
-                    // `Some(None)`: no connected screen with an EDID now.
-                    Some(edid) => {
-                        facts.push(DevicesFact::Screen(edid));
-                        self.screen_seen = now;
-                    }
-                    None => self.failed = Some("the screen's EDID is shorter than a block"),
-                },
-                Some(_) => {}
-                None => self.failed = Some("the screen could not be read"),
-            }
+            self.look_at_screen(&mut facts);
         }
         facts
+    }
+}
+
+impl DevicesWatch {
+    fn look_at_screen(&mut self, facts: &mut Vec<DevicesFact>) {
+        let failed = match orient::drm_edid_read(&self.drm_root) {
+            None => Some("the screen could not be read"),
+            // Unchanged, and not owed after a failed look.
+            Some(now) if now == self.screen_seen && !self.screen_unread => None,
+            Some(now) => match edid_of(&now) {
+                // `Some(None)`: no connected screen with an EDID now.
+                Some(edid) => {
+                    facts.push(DevicesFact::Screen(edid));
+                    self.screen_seen = now;
+                    self.screen_unread = false;
+                    None
+                }
+                None => Some("the screen's EDID is shorter than a block"),
+            },
+        };
+        if let Some(why) = failed {
+            self.failed = Some(why);
+            if !std::mem::replace(&mut self.screen_unread, true) {
+                facts.push(DevicesFact::Unread(Watched::Screen));
+            }
+        }
     }
 }
 
@@ -192,6 +225,7 @@ mod tests {
             .filter_map(|f| match f {
                 DevicesFact::Usb(d) => Some(d),
                 DevicesFact::Screen(_)
+                | DevicesFact::Unread(_)
                 | DevicesFact::BootUsb(_)
                 | DevicesFact::NewInput { .. }
                 | DevicesFact::Typed { .. }
@@ -336,11 +370,29 @@ mod tests {
         assert!(orient::drm_edid_read(&sys.drm).is_none());
     }
 
-    /// Invariant: a USB look that fails (the directory gone, a device's identity or an interface's class unreadable) tells nothing, so it is never "nothing attached", and what was told stays.
-    /// Regression: a failed read taken as an empty list, which clears a KVM from the check.
+    fn unread_of(facts: &[DevicesFact]) -> Vec<Watched> {
+        facts
+            .iter()
+            .filter_map(|f| match f {
+                DevicesFact::Unread(w) => Some(*w),
+                DevicesFact::Usb(_)
+                | DevicesFact::Screen(_)
+                | DevicesFact::BootUsb(_)
+                | DevicesFact::NewInput { .. }
+                | DevicesFact::Typed { .. }
+                | DevicesFact::Tapped { .. }
+                | DevicesFact::Used { .. }
+                | DevicesFact::Gone { .. }
+                | DevicesFact::Trust { .. } => None,
+            })
+            .collect()
+    }
+
+    /// Invariant: a USB look that fails (the directory gone, a device's identity or an interface's class unreadable) is told as `Unread(Usb)`, never as an empty list, and once for the run of failures, not at each look.
+    /// Regression: a failed read taken as an empty list, or `Unread` sent at every look while it keeps failing.
     /// Owner: adapter
     #[test]
-    fn a_failed_usb_look_is_not_an_empty_list() {
+    fn a_failed_usb_look_is_unread_once_and_never_an_empty_list() {
         let sys = Sys::new("usbfail");
         sys.kvm();
         let mut watch = sys.watch();
@@ -349,9 +401,11 @@ mod tests {
         // An interface whose class cannot be read.
         fs::remove_file(sys.usb.join("1-3:1.0").join("bInterfaceClass")).unwrap();
         watch.looked = None;
-        assert!(watch.due().is_empty());
+        let first = watch.due();
+        assert_eq!(unread_of(&first), vec![Watched::Usb]);
+        assert!(usb_of(&first).is_empty());
         assert!(watch.failed.is_some());
-        // A device whose identity cannot be read.
+        // A device whose identity cannot be read: the same run of failures.
         sys.unplug_kvm();
         Sys::put(&sys.usb, "1-4", "product", "no ids");
         watch.looked = None;
@@ -364,27 +418,55 @@ mod tests {
         assert!(watch.failed.is_some());
     }
 
-    /// Invariant: a USB look that fails before any list was told tells nothing either, and the first look that works tells the list.
-    /// Regression: the first failure taken as an empty list.
+    /// Invariant: a watch whose USB directory cannot be read says `Unread(Usb)` once, and the first good look after it tells the list, even the list last told before the failure.
+    /// Regression: the list not told again after a failure, so the check's item for the failed look is never cleared.
     /// Owner: adapter
     #[test]
-    fn a_watch_started_on_an_unreadable_directory_tells_the_list_once_it_reads() {
+    fn a_good_look_after_a_failed_one_tells_the_list_again() {
         let sys = Sys::new("usbfirst");
+        sys.kvm();
+        let mut watch = sys.watch();
+        watch.set(true);
+        assert_eq!(usb_of(&watch.due()).len(), 1);
+        fs::rename(&sys.usb, sys.usb.with_extension("away")).unwrap();
+        watch.looked = None;
+        assert_eq!(unread_of(&watch.due()), vec![Watched::Usb]);
+        watch.looked = None;
+        assert!(watch.due().is_empty());
+        fs::rename(sys.usb.with_extension("away"), &sys.usb).unwrap();
+        watch.looked = None;
+        let told = watch.due();
+        assert_eq!(usb_of(&told).len(), 1);
+        assert!(unread_of(&told).is_empty());
+        // A later failure is a new run.
+        fs::remove_dir_all(&sys.usb).unwrap();
+        watch.looked = None;
+        assert_eq!(unread_of(&watch.due()), vec![Watched::Usb]);
+    }
+
+    /// Invariant: a watch started on an unreadable directory says `Unread(Usb)` at its first look, and the first look that works tells the list.
+    /// Regression: the first failure taken as an empty list, or told nothing so the check reads it as nothing attached.
+    /// Owner: adapter
+    #[test]
+    fn a_watch_started_on_an_unreadable_directory_is_unread_until_it_reads() {
+        let sys = Sys::new("usbstart");
         fs::remove_dir_all(&sys.usb).unwrap();
         let mut watch = sys.watch();
         watch.set(true);
-        assert!(usb_of(&watch.due()).is_empty());
+        let first = watch.due();
+        assert_eq!(unread_of(&first), vec![Watched::Usb]);
+        assert!(usb_of(&first).is_empty());
         fs::create_dir_all(&sys.usb).unwrap();
         sys.kvm();
         watch.looked = None;
         assert_eq!(usb_of(&watch.due()).len(), 1);
     }
 
-    /// Invariant: a screen look that fails (the connectors cannot be listed, a connected one's EDID cannot be read, an EDID is shorter than a block) tells nothing, so it is never "no screen" and never a block of zeros.
-    /// Regression: a failed read taken as no screen, which clears a held TV from the check.
+    /// Invariant: a screen look that fails (a connected one's EDID cannot be read, an EDID is shorter than a block, the connectors cannot be listed) is told as `Unread(Screen)` once, never as no screen, and the good look after it tells the screen, though it is the one told before.
+    /// Regression: a failed read taken as no screen, no `Unread` sent, or the same screen not told again so the item stays.
     /// Owner: adapter
     #[test]
-    fn a_failed_screen_look_is_not_no_screen() {
+    fn a_failed_screen_look_is_unread_once_and_the_next_good_one_is_told() {
         let sys = Sys::new("screenfail");
         let mut watch = sys.watch();
         watch.set(true);
@@ -395,17 +477,40 @@ mod tests {
         // Connected, its EDID unreadable.
         fs::remove_file(sys.drm.join("card0-HDMI-A-1").join("edid")).unwrap();
         watch.looked = None;
-        assert!(watch.due().is_empty());
+        assert_eq!(unread_of(&watch.due()), vec![Watched::Screen]);
         assert!(watch.failed.is_some());
-        // An EDID cut short.
+        // An EDID cut short: the same run.
         fs::write(sys.drm.join("card0-HDMI-A-1").join("edid"), [9u8; 40]).unwrap();
         watch.looked = None;
         assert!(watch.due().is_empty());
         assert!(watch.failed.is_some());
-        // The connectors cannot be listed.
+        // The connectors cannot be listed: the same run.
         fs::remove_dir_all(&sys.drm).unwrap();
         watch.looked = None;
         assert!(watch.due().is_empty());
         assert!(watch.failed.is_some());
+        // The first screen reads again: told, though it is the one last told.
+        sys.screen(&[7u8; 128]);
+        watch.looked = None;
+        assert!(matches!(
+            watch.due().as_slice(),
+            [DevicesFact::Screen(Some(Edid(b)))] if *b == [7u8; 128]
+        ));
+        watch.looked = None;
+        assert!(watch.due().is_empty());
+    }
+
+    /// Invariant: a second `WatchDevices(true)` forgets an earlier `Unread`, so a check built again is told that the source is still unread.
+    /// Regression: the run of failures remembered across the order, so the new check never learns the look fails and reads nothing as nothing attached.
+    /// Owner: adapter
+    #[test]
+    fn a_second_watch_order_tells_unread_again() {
+        let sys = Sys::new("unreadagain");
+        fs::remove_dir_all(&sys.usb).unwrap();
+        let mut watch = sys.watch();
+        watch.set(true);
+        assert_eq!(unread_of(&watch.due()), vec![Watched::Usb]);
+        watch.set(true);
+        assert_eq!(unread_of(&watch.due()), vec![Watched::Usb]);
     }
 }
