@@ -749,11 +749,12 @@ fn a_compare_begun_before_a_pull_marks_nothing_after_it() {
     state.looked = true;
     let _ = facts(&mut state, &with);
     let theirs = sha(b"hello");
+    let ticket = state.same_ticket;
     let mut hashed = run(
         &mut state,
         &with,
         Msg::Hashed {
-            ask: ask(state.same_ticket, "a", "n.txt"),
+            ask: ask(ticket, "a", "n.txt"),
             sha: Some(theirs),
         },
     );
@@ -763,4 +764,169 @@ fn a_compare_begun_before_a_pull_marks_nothing_after_it() {
     let _ = facts(&mut state, &with);
     let _ = run(&mut state, &with, late);
     assert!(state.same.find(&id("a"), "n.txt").is_none());
+}
+
+fn with_vaults(mut s: StickInfo, vaults: &[&str]) -> StickInfo {
+    s.vaults = vaults.iter().map(|v| Text::of(v)).collect();
+    s
+}
+
+/// Invariant: A stick file that is not read in (over the read limit) is never ticked: not on arrival, not by a press on its row, and not by Copy.
+/// Regression: A file too large to read was ticked, and Copy asked the disk process for it.
+/// Owner: app
+#[test]
+fn a_file_over_the_read_limit_is_not_ticked_or_copied() {
+    let big = faraday_codec::MAX_READ + 1;
+    let view =
+        TestView::device().with_sticks(vec![stick("a", false, &[("big.bin", big), ("ok.txt", 3)])]);
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &view);
+    assert_eq!(state.inn, vec![Text::of("ok.txt")]);
+    let _ = run(&mut state, &view, Msg::Press(Press::In(0)));
+    assert_eq!(state.inn, vec![Text::of("ok.txt")]);
+    state.inn.push(Text::of("big.bin"));
+    state.inn.retain(|n| n.as_str() != "ok.txt");
+    let copy = run(&mut state, &view, Msg::Press(Press::Copy));
+    assert!(copy.asks.is_empty() && state.inn.is_empty());
+}
+
+/// Invariant: A vault file over 4 MiB is not read and not ticked, where this computer does not say how much memory it has free; one under it is.
+/// Regression: A large vault file was read whole into memory that may not hold it.
+/// Owner: app
+#[test]
+fn a_vault_over_four_mib_is_not_ticked() {
+    let view = TestView::device().with_sticks(vec![with_vaults(
+        stick(
+            "a",
+            false,
+            &[
+                ("big.kdbx", 4 * 1024 * 1024 + 1),
+                ("small.kdbx", 4 * 1024 * 1024),
+            ],
+        ),
+        &["big.kdbx", "small.kdbx"],
+    )]);
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &view);
+    assert_eq!(state.inn, vec![Text::of("small.kdbx")]);
+}
+
+/// Invariant: A name-taken question for a stick that is pulled is given up, and the sheet closes.
+/// Regression: The name-taken sheet stood for a stick that was no longer in.
+/// Owner: app
+#[test]
+fn a_pulled_stick_gives_up_its_name_taken_questions() {
+    let two = TestView::device().with_sticks(vec![stick("a", false, &[]), stick("b", false, &[])]);
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &two);
+    state.names.push_back(NameTaken {
+        stick: id("b"),
+        name: Text::of("v.kdbx"),
+        on_stick: Text::of("v.kdbx"),
+        sha: None,
+        sent: None,
+        beside: Text::new(),
+    });
+    state.sheet = Some(Sheet::NameTaken);
+    let one = TestView::device().with_sticks(vec![stick("a", false, &[])]);
+    let _ = facts(&mut state, &one);
+    assert!(state.names.is_empty() && state.sheet.is_none());
+}
+
+/// Invariant: A boot stick holding only Faraday's settings file is visited by its first look; one holding another file is not.
+/// Regression: The boot stick's settings file alone left the stick marked as one not visited yet.
+/// Owner: app
+#[test]
+fn a_boot_stick_with_only_the_settings_file_counts_as_visited() {
+    let settings = faraday_files::SETTINGS_FILE;
+    for (files, visited) in [
+        (vec![(settings, 4)], true),
+        (vec![(settings, 4), ("x.txt", 1)], false),
+    ] {
+        let view = TestView::device().with_sticks(vec![stick("boot", true, &files)]);
+        let mut state = State::new(None);
+        let _ = facts(&mut state, &view);
+        assert_eq!(state.visited.contains(&id("boot")), visited);
+    }
+}
+
+/// Invariant: A secret held unprotected is never ticked to go out by default or by Select all, and a press on an Inbox secret's row ticks nothing.
+/// Regression: A visit ticked an unprotected secret by default and Write sent it.
+/// Owner: app
+#[test]
+fn an_unprotected_secret_is_not_ticked_to_go_out() {
+    let view = TestView::device()
+        .with_sticks(vec![stick("a", false, &[])])
+        .with_outbox_named("pub.psbt")
+        .with_outbox_named("sec.psbt")
+        .with_secret_file("sec.psbt");
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &view);
+    assert_eq!(state.out, vec![Text::of("pub.psbt")]);
+    state.out.clear();
+    let _ = run(&mut state, &view, Msg::Press(Press::OutAll));
+    assert_eq!(state.out, vec![Text::of("pub.psbt")]);
+}
+
+/// Invariant: A secret file of the Inbox is not ticked to be written out, by its row or by Select all.
+/// Regression: An Inbox secret was ticked and written to a stick.
+/// Owner: app
+#[test]
+fn an_inbox_secret_is_not_ticked() {
+    let view = TestView::device()
+        .with_sticks(vec![stick("a", false, &[])])
+        .with_inbox_file("sec.txt", session::FileKind::Text)
+        .with_inbox_file("pub.txt", session::FileKind::Text)
+        .with_secret_file("sec.txt");
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &view);
+    let _ = run(&mut state, &view, Msg::Press(Press::Inbox(0)));
+    assert!(state.from_inbox.is_empty());
+    let _ = run(&mut state, &view, Msg::Press(Press::Inbox(1)));
+    assert_eq!(state.from_inbox, vec![Text::of("pub.txt")]);
+    state.from_inbox.clear();
+    let _ = run(&mut state, &view, Msg::Press(Press::OutAll));
+    assert_eq!(state.from_inbox, vec![Text::of("pub.txt")]);
+}
+
+/// Invariant: A take-away's write through a lock keeps no unprotected secret: only the other ticked files are hashed for the next process.
+/// Regression: A secret file waited through a lock to be written by the next process.
+/// Owner: app
+#[test]
+fn a_secret_does_not_wait_through_a_lock() {
+    let view = TestView::device()
+        .with_sticks(vec![stick("a", false, &[])])
+        .with_outbox_named("pub.psbt")
+        .with_outbox_named("sec.psbt")
+        .with_secret_file("sec.psbt")
+        .with_unclean();
+    let mut state = State::new(None);
+    state.out = vec![Text::of("pub.psbt"), Text::of("sec.psbt")];
+    let fx = run(
+        &mut state,
+        &view,
+        Msg::TakeWrite(vec![Text::of("pub.psbt"), Text::of("sec.psbt")]),
+    );
+    assert_eq!(fx.changes.len(), 1);
+}
+
+/// Invariant: A kept write names no secret file: one in the Outbox that is held as an unprotected secret now is not written.
+/// Regression: The next process wrote a file that had become a secret since it was hashed.
+/// Owner: app
+#[test]
+fn a_kept_write_skips_a_secret_file() {
+    let view = TestView::device()
+        .with_sticks(vec![stick("s", false, &[])])
+        .with_outbox_named("sec.psbt")
+        .with_secret_file("sec.psbt");
+    let wait = WriteWait {
+        stick: Some(Text::of("id:s")),
+        label: Text::default(),
+        spend: false,
+        names: vec![Text::of("sec.psbt")],
+        hashes: vec![[1; 32]],
+    };
+    let mut state = State::new(Some(wait));
+    let arrived = facts(&mut state, &view);
+    assert!(arrived.changes.is_empty());
 }

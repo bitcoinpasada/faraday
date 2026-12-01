@@ -158,6 +158,8 @@ pub struct TestView {
     outbox: Vec<String>,
     /// The Inbox's files, by name and kind (a test answers the read of one itself).
     inbox: Vec<(String, session::FileKind)>,
+    /// The names of the files (either box) held as an unprotected secret.
+    secret_files: Vec<String>,
     /// The silent payments records the session holds as wallets.
     silent: Vec<faraday_bip::silent_wallet::SilentWallet>,
     running: Vec<faraday_kernel::Running>,
@@ -261,6 +263,7 @@ impl TestView {
             held: 0,
             outbox: Vec::new(),
             inbox: Vec::new(),
+            secret_files: Vec::new(),
             silent: Vec::new(),
             running: Vec::new(),
             edits: faraday_kernel::Edits::NONE,
@@ -328,7 +331,7 @@ impl TestView {
                 id: faraday_kernel::FileId::minted(n as u32),
                 name: faraday_port::Text::of(&self.outbox[n]),
                 kind: session::FileKind::Psbt,
-                secret: false,
+                secret: self.secret_files.contains(&self.outbox[n]),
             })
             .collect();
         let inbox = self
@@ -339,7 +342,7 @@ impl TestView {
                 id: faraday_kernel::FileId::minted(n),
                 name: faraday_port::Text::of(name),
                 kind: *kind,
-                secret: false,
+                secret: self.secret_files.contains(name),
             })
             .collect();
         let loaded = self
@@ -506,6 +509,15 @@ impl TestView {
     #[must_use]
     pub fn with_inbox_file(mut self, name: &str, kind: session::FileKind) -> Self {
         self.inbox.push((name.to_string(), kind));
+        self.rebuild_session();
+        self
+    }
+
+    /// Any file of this name in either box is held as an unprotected secret. Add it before or
+    /// after the file.
+    #[must_use]
+    pub fn with_secret_file(mut self, name: &str) -> Self {
+        self.secret_files.push(name.to_string());
         self.rebuild_session();
         self
     }
