@@ -18,6 +18,8 @@ pub(crate) struct Kept {
     /// A vault keeps a plan record of the wallet for the other key order that the wallet does
     /// not read: nothing is written over it, and a Make would be lost with the plan.
     pub other_order: bool,
+    /// The places' names of the record the answers came from.
+    pub names: Vec<String>,
 }
 
 /// Costs a parse of each plan record of each open vault. The plan the open vaults keep for
@@ -42,6 +44,10 @@ pub(crate) fn kept(c: &Compute, view: &View<'_>, wallet: &WalletPolicy, shape: &
                 continue;
             }
             if out.answers.is_none() {
+                out.names = r
+                    .public_all(field::PLAN_PLACE)
+                    .map(|b| String::from_utf8_lossy(b).into_owned())
+                    .collect();
                 out.answers = text
                     .and_then(|t| answers_in_order(&d, t, wallet))
                     .and_then(|t| Answers::from_text(shape, &t));
@@ -49,4 +55,34 @@ pub(crate) fn kept(c: &Compute, view: &View<'_>, wallet: &WalletPolicy, shape: &
         }
     }
     out
+}
+
+/// The plan the chart shows for wallet `id` when no vault keeps one: the answers its Backups
+/// record holds, read against the wallet's shape, in the form a save takes (`main`'s
+/// `chart_notes_change` saves it with the note). `None` where the wallet is gone or the record
+/// holds no plan that reads.
+pub fn recorded_plan(
+    view: &View<'_>,
+    id: faraday_kernel::WalletId,
+    answers: &str,
+) -> Option<faraday_kernel::vaults::PlanSave> {
+    let wallet = view.session.wallet(id)?;
+    let shape = crate::shape::shape_of(view, wallet);
+    let read = Answers::from_text(&shape, answers)?;
+    Some(faraday_kernel::vaults::PlanSave {
+        wallet_text: String::from(&*wallet.policy.to_descriptor_checksummed()),
+        policy: wallet.policy.clone(),
+        held: Vec::new(),
+        shape,
+        medium: String::from(match view.facts.medium {
+            faraday_port::values::Medium::SdCard => faraday_strings::EN.medium_card_or_stick,
+            _ => faraday_strings::EN.medium_stick,
+        }),
+        answers: read,
+        names: Vec::new(),
+        notes: None,
+        edits: Vec::new(),
+        flow: Vec::new(),
+        left_out: Vec::new(),
+    })
 }

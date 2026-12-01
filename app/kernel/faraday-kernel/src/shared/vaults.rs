@@ -87,8 +87,6 @@ pub struct Plan(pub Box<PlanChange>);
 pub enum PlanChange {
     /// Save the plan into the vault that keeps it, else the current one.
     Save(Box<PlanSave>),
-    /// Take the wallet's plan out of every open vault: the answers keep it in none.
-    Forget(Box<faraday_bip::policy::WalletPolicy>),
     /// A change to the notes the plan keeps, from the wallet's chart.
     Notes(Box<PlanNotes>),
 }
@@ -108,12 +106,26 @@ pub struct PlanSave {
     pub names: Vec<String>,
     /// Notes to keep as the plan's, `None` where the record's own stay.
     pub notes: Option<Vec<faraday_plan::Note>>,
+    /// The board's edits to the map since the plan was last saved: each vault's notes follow
+    /// them (`main`'s `notes_after`).
+    pub edits: Vec<faraday_plan::Edit>,
+    /// The open vaults of the wallet's flow, which hold the plan too (`main`'s
+    /// `plan_save_vaults`). None outside a flow.
+    pub flow: Vec<VaultId>,
+    /// The open vaults of the flow the answers leave out of keeping the plan (`main`'s
+    /// `plan_left_out`): none is written, and the plan one kept for the wallet goes where the
+    /// save writes another vault or the answers keep it in none. None outside a flow, which
+    /// deletes nothing.
+    pub left_out: Vec<VaultId>,
 }
 
 /// A change of the chart to a wallet's notes.
 pub struct PlanNotes {
     pub policy: faraday_bip::policy::WalletPolicy,
     pub edit: NoteEdit,
+    /// The plan the chart shows, saved into the current vault with the note where no open vault
+    /// keeps the wallet's plan (`main`'s `chart_notes_change`).
+    pub plan: Option<Box<PlanSave>>,
 }
 
 /// What the chart changes in the notes.
@@ -158,8 +170,10 @@ pub enum Closed {
 /// Why a [`Plan`] was not written.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum PlanRefusal {
-    /// No vault is open to hold it, or the one that does is read-only.
+    /// No vault is open to hold it.
     NoVault,
+    /// The vault that would hold it is locked or read-only.
+    Unwritable,
     /// A vault keeps the wallet's plan for the other key order: nothing is written over it.
     OtherOrder,
     /// The record does not fit: the one kept stays.

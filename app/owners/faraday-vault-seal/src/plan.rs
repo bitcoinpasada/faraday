@@ -37,6 +37,8 @@ pub struct PlanSource<'a> {
     pub extras: &'a [String],
     /// The notes on the map, or those the record kept.
     pub notes: Option<&'a [Note]>,
+    /// The board's edits since the plan was last saved: the notes follow them.
+    pub edits: &'a [faraday_plan::Edit],
 }
 
 /// The plan records of the wallet `policy` that open vault `id` holds, read: each place, its
@@ -91,10 +93,6 @@ pub struct Built {
 pub fn build(store: &OpenVaults, c: &Compute, id: VaultId, src: &PlanSource<'_>) -> Option<Built> {
     store.facts(id)?;
     let (answers, shape, w) = (src.answers, &src.shape, src.policy);
-    let mut text = answers.to_text();
-    for fp in &src.held {
-        text.push_str(&format!("held {}\n", &*fp_text(*fp)));
-    }
     let all = kept(store, c, id);
     let refused = all.iter().any(|(_, r, d)| {
         d.is_of(w) && !d.same_keys(w) && !reads_for(d, r.public_text(field::PLAN_ANSWERS), w)
@@ -113,12 +111,36 @@ pub fn build(store: &OpenVaults, c: &Compute, id: VaultId, src: &PlanSource<'_>)
         })
         .next()
         .unwrap_or_default();
+    // What the record held stays: the keys it says wait for their backup, and the places' names
+    // (kept nowhere else) where this save names none.
+    let first = ours.iter().find_map(|i| store.records(id).get(*i));
+    let mut text = answers.to_text();
+    let mut held: Vec<Text> = src.held.iter().map(|fp| fp_text(*fp)).collect();
+    for line in first
+        .and_then(|r| r.public_text(field::PLAN_ANSWERS))
+        .map(faraday_plan::text::held_in)
+        .unwrap_or_default()
+    {
+        if !held.contains(&line) {
+            held.push(line);
+        }
+    }
+    for fp in &held {
+        text.push_str(&format!("held {}\n", &**fp));
+    }
     let text = with_seals(&text, &seals);
     let mut record = Record::new(kind::PLAN)
         .with(field::PLAN_WALLET, src.wallet_text.as_bytes())
         .with(field::PLAN_ANSWERS, text.as_bytes());
+    let old_names: Vec<Text> = first
+        .map(|r| r.public_all(field::PLAN_PLACE).map(Text::from_utf8_lossy).collect())
+        .unwrap_or_default();
     for p in 0..answers.places {
-        let name = src.names.get(p).map_or("", |n| n.trim());
+        let given = src.names.get(p).map_or("", |n| n.trim());
+        let name = match (given, old_names.get(p)) {
+            ("", Some(old)) => &**old,
+            _ => given,
+        };
         record.push(field::PLAN_PLACE, name.as_bytes());
     }
     for spot in place_map(c, shape, answers) {
@@ -166,6 +188,20 @@ pub fn build(store: &OpenVaults, c: &Compute, id: VaultId, src: &PlanSource<'_>)
             })
             .collect(),
     };
+    let notes: Vec<Text> = if src.edits.is_empty() {
+        notes
+    } else {
+        let parsed: Vec<Note> = notes
+            .iter()
+            .filter_map(|t| Note::from_text(t, usize::MAX))
+            .collect();
+        src.edits
+            .iter()
+            .fold(parsed, |n, &e| faraday_plan::notes_after(&n, e, &[]))
+            .iter()
+            .map(Note::to_text)
+            .collect()
+    };
     for n in &notes {
         record.push(field::PLAN_NOTE, n.as_bytes());
     }
@@ -206,31 +242,69 @@ pub enum Saved {
     Written,
 }
 
-/// Costs what `build` costs, and the room check. Writes the plan for `src` into open vault `id`
-/// over the one the wallet kept there: the old record is taken out first and put back when the
-/// new one does not fit. A vault that changed is counted by the caller.
+/// A record checked to fit in its vault, not yet written.
+pub struct Prepared {
+    staged: Staged,
+    ours: Vec<usize>,
+}
+
+/// Costs what `build` costs, and the room check. The write of the plan for `src` into open vault
+/// `id`, checked and not made: `None` where the vault already keeps that record. A caller that
+/// writes several vaults prepares every one before it writes any.
+pub fn prepare(
+    store: &OpenVaults,
+    c: &Compute,
+    id: VaultId,
+    src: &PlanSource<'_>,
+) -> Result<Option<Prepared>, NotSaved> {
+    if store.facts(id).is_none() || store.is_locked(id) || store.read_only(id).is_some() {
+        return Err(NotSaved::Locked);
+    }
+    let Some(built) = build(store, c, id, src) else {
+        return Ok(None);
+    };
+    if built.refused {
+        return Err(NotSaved::OtherOrder);
+    }
+    fits(store, c, id, built.record, built.ours)
+}
+
+/// The room check: the old records are counted out as the write takes them out.
+fn fits(
+    store: &OpenVaults,
+    c: &Compute,
+    id: VaultId,
+    record: Record,
+    ours: Vec<usize>,
+) -> Result<Option<Prepared>, NotSaved> {
+    let staged = Staged::Made(record);
+    if store.fit(c, id, &ours, &[&staged]) != Room::Fits {
+        return Err(NotSaved::NoRoom);
+    }
+    Ok(Some(Prepared { staged, ours }))
+}
+
+/// Writes a [`Prepared`] record into open vault `id` over the ones it replaces. A vault that
+/// changed is counted by the caller.
+pub fn write(store: &mut OpenVaults, id: VaultId, made: Prepared) -> Result<Saved, NotSaved> {
+    take(store, id, &made.ours);
+    store.insert(id, made.staged).ok_or(NotSaved::Locked)?;
+    Ok(Saved::Written)
+}
+
+/// Costs what `prepare` costs. Writes the plan for `src` into open vault `id` over the one the
+/// wallet kept there; nothing changes where it does not fit. A vault that changed is counted by
+/// the caller.
 pub fn save(
     store: &mut OpenVaults,
     c: &Compute,
     id: VaultId,
     src: &PlanSource<'_>,
 ) -> Result<Saved, NotSaved> {
-    if store.facts(id).is_none() || store.is_locked(id) || store.read_only(id).is_some() {
-        return Err(NotSaved::Locked);
+    match prepare(store, c, id, src)? {
+        Some(made) => write(store, id, made),
+        None => Ok(Saved::Kept),
     }
-    let Some(built) = build(store, c, id, src) else {
-        return Ok(Saved::Kept);
-    };
-    if built.refused {
-        return Err(NotSaved::OtherOrder);
-    }
-    let staged = Staged::Made(built.record);
-    if store.fit(c, id, &built.ours, &[&staged]) != Room::Fits {
-        return Err(NotSaved::NoRoom);
-    }
-    take(store, id, &built.ours);
-    store.insert(id, staged).ok_or(NotSaved::Locked)?;
-    Ok(Saved::Written)
 }
 
 /// Costs a parse per plan record. Open vault `id` no longer keeps a plan for `w`, which the
@@ -292,32 +366,35 @@ pub fn extras_of(
 }
 
 /// Costs a parse per plan record and a fit check. The chart's change to the notes of the plan
-/// open vault `id` keeps for `w`: the record is written again with the notes after it, nothing
-/// else of it touched. A plan for the other key order is not edited; the vault changed where it
-/// says `Written`.
-pub fn edit_notes(
-    store: &mut OpenVaults,
+/// open vault `id` keeps for `w`, checked and not made: the record for the wallet's own key
+/// order is written again with the notes after it, nothing else of it touched, and a record kept
+/// for the other key order stays as it is. `None` where the notes are the same.
+pub fn prepare_notes(
+    store: &OpenVaults,
     c: &Compute,
     id: VaultId,
     w: &WalletPolicy,
     edit: &faraday_kernel::vaults::NoteEdit,
-) -> Result<Saved, NotSaved> {
+) -> Result<Option<Prepared>, NotSaved> {
     use faraday_kernel::vaults::NoteEdit;
     if store.facts(id).is_none() || store.is_locked(id) || store.read_only(id).is_some() {
         return Err(NotSaved::Locked);
     }
     let all = kept(store, c, id);
-    let ours: Vec<usize> = all
-        .iter()
-        .filter(|(_, _, d)| d.is_of(w))
+    let theirs = all.iter().filter(|(_, _, d)| d.is_of(w));
+    let mine: Vec<usize> = theirs
+        .clone()
+        .filter(|(_, _, d)| d.same_keys(w))
         .map(|(i, _, _)| *i)
         .collect();
-    let Some((_, base, d)) = all.iter().find(|(_, _, d)| d.is_of(w)) else {
-        return Err(NotSaved::NoPlan);
+    let Some((_, base, _)) = theirs.clone().find(|(_, _, d)| d.same_keys(w)) else {
+        return Err(if theirs.count() == 0 {
+            NotSaved::NoPlan
+        } else {
+            NotSaved::OtherOrder
+        });
     };
-    if !d.same_keys(w) {
-        return Err(NotSaved::OtherOrder);
-    }
+    let ours = mine;
     let mut record = Record::new(kind::PLAN);
     let mut notes: Vec<(Text, Option<Note>)> = Vec::new();
     for (number, bytes) in base.public_fields() {
@@ -363,13 +440,38 @@ pub fn edit_notes(
         .filter_map(|i| store.records(id).get(*i))
         .any(|r| r.same_fields(&record));
     if same {
-        return Ok(Saved::Kept);
+        return Ok(None);
     }
-    let staged = Staged::Made(record);
-    if store.fit(c, id, &ours, &[&staged]) != Room::Fits {
-        return Err(NotSaved::NoRoom);
+    fits(store, c, id, record, ours)
+}
+
+/// Costs what `prepare_notes` costs. Writes the chart's change to the notes of the plan open
+/// vault `id` keeps for `w`; the vault changed where it says `Written`.
+pub fn edit_notes(
+    store: &mut OpenVaults,
+    c: &Compute,
+    id: VaultId,
+    w: &WalletPolicy,
+    edit: &faraday_kernel::vaults::NoteEdit,
+) -> Result<Saved, NotSaved> {
+    match prepare_notes(store, c, id, w, edit)? {
+        Some(made) => write(store, id, made),
+        None => Ok(Saved::Kept),
     }
-    take(store, id, &ours);
-    store.insert(id, staged).ok_or(NotSaved::Locked)?;
-    Ok(Saved::Written)
+}
+
+/// The notes a chart change adds to a plan that has none, as the plan is first saved with it.
+pub fn notes_of(edit: &faraday_kernel::vaults::NoteEdit) -> Vec<Note> {
+    use faraday_kernel::vaults::NoteEdit;
+    match edit {
+        NoteEdit::Check { things, date } => things
+            .iter()
+            .map(|&(at, what)| Note::Checked(at, what, date.duplicate()))
+            .collect(),
+        NoteEdit::Holder(fp, name) if !name.is_empty() => vec![Note::Holder(*fp, name.duplicate())],
+        NoteEdit::VaultName(v, name) if !name.is_empty() => {
+            vec![Note::VaultName(*v, name.duplicate())]
+        }
+        NoteEdit::Holder(..) | NoteEdit::VaultName(..) => Vec::new(),
+    }
 }

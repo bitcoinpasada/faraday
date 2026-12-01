@@ -498,22 +498,23 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
     }
 }
 
-/// A plan change made on the store: each open vault that keeps the wallet's plan is written (the
-/// current vault, else the first, where none does), and counted changed where it was. A vault
-/// keeping the plan for the other key order refuses the whole change, so no vault is written.
+/// A plan change made on the store. Every vault it would write is checked first (open, writable,
+/// not keeping the plan for the other key order, room for the record): one refusal writes
+/// nothing anywhere (`main`'s `plan_save_with`).
 fn plan_change(
     state: &mut State,
     change: vaults::PlanChange,
     cx: &Ctx<'_>,
 ) -> Result<(), vaults::PlanRefusal> {
-    use faraday_vault_seal::plan::{self, NotSaved, PlanSource, Saved};
+    use faraday_vault_seal::plan::{self, NotSaved};
     use vaults::{PlanChange, PlanRefusal};
     let c = cx.compute;
     let ids: Vec<_> = state.open.store.ids().collect();
     let why = |e: NotSaved| match e {
         NotSaved::OtherOrder => PlanRefusal::OtherOrder,
         NotSaved::NoRoom => PlanRefusal::NoRoom,
-        NotSaved::Locked | NotSaved::NoPlan => PlanRefusal::NoVault,
+        NotSaved::Locked => PlanRefusal::Unwritable,
+        NotSaved::NoPlan => PlanRefusal::NoVault,
     };
     let keeps = |state: &State, w: &faraday_bip::policy::WalletPolicy| -> Vec<_> {
         ids.iter()
@@ -522,75 +523,125 @@ fn plan_change(
             .collect()
     };
     match change {
-        PlanChange::Forget(w) => {
-            for &v in &ids {
-                if plan::forget(&mut state.open.store, c, v, &w) {
+        PlanChange::Save(save) => save_plan(state, &save, &ids, &keeps(state, &save.policy), cx),
+        PlanChange::Notes(n) => {
+            let targets = keeps(state, &n.policy);
+            if targets.is_empty() {
+                // The plan the chart shows is saved with the note into the current vault.
+                let Some(mut save) = n.plan else {
+                    return Err(PlanRefusal::NoVault);
+                };
+                save.notes = Some(plan::notes_of(&n.edit));
+                return save_plan(state, &save, &ids, &[], cx);
+            }
+            let mut made = Vec::new();
+            for v in targets {
+                match plan::prepare_notes(&state.open.store, c, v, &n.policy, &n.edit) {
+                    Ok(Some(p)) => made.push((v, p)),
+                    Ok(None) => {}
+                    Err(e) => return Err(why(e)),
+                }
+            }
+            for (v, p) in made {
+                if plan::write(&mut state.open.store, v, p).is_ok() {
                     state.open.edited(v);
                 }
             }
             Ok(())
         }
-        PlanChange::Save(save) => {
-            if ids
-                .iter()
-                .any(|&v| plan::refused(&state.open.store, c, v, &save.policy))
-            {
-                return Err(PlanRefusal::OtherOrder);
-            }
-            let mut targets = keeps(state, &save.policy);
-            if targets.is_empty() {
-                let current = state.contents.current().filter(|v| ids.contains(v));
-                targets.extend(current.or_else(|| ids.first().copied()));
-            }
-            if targets.is_empty() {
-                return Err(PlanRefusal::NoVault);
-            }
-            for v in targets {
-                let extras: Vec<String> = plan::extras_of(
-                    &state.open.store,
-                    c,
-                    v,
-                    &save.policy,
-                    &save.shape,
-                    &save.answers,
-                )
-                .iter()
-                .map(|t| String::from(&**t))
-                .collect();
-                let src = PlanSource {
-                    wallet_text: &save.wallet_text,
-                    policy: &save.policy,
-                    held: save.held.clone(),
-                    shape: save.shape.clone(),
-                    medium: &save.medium,
-                    answers: &save.answers,
-                    names: &save.names,
-                    extras: &extras,
-                    notes: save.notes.as_deref(),
-                };
-                match plan::save(&mut state.open.store, c, v, &src) {
-                    Ok(Saved::Written) => state.open.edited(v),
-                    Ok(Saved::Kept) => {}
-                    Err(e) => return Err(why(e)),
-                }
-            }
-            Ok(())
-        }
-        PlanChange::Notes(n) => {
-            let targets = keeps(state, &n.policy);
-            if targets.is_empty() {
-                return Err(PlanRefusal::NoVault);
-            }
-            for v in targets {
-                match plan::edit_notes(&mut state.open.store, c, v, &n.policy, &n.edit) {
-                    Ok(Saved::Written) => state.open.edited(v),
-                    Ok(Saved::Kept) => {}
-                    Err(e) => return Err(why(e)),
-                }
-            }
-            Ok(())
+    }
+}
+
+/// The plan saved into the vault that keeps it (`keepers`), else the current one, and into the
+/// flow's other vaults; the vaults the answers leave out lose theirs. `main`'s `plan_save_vaults`
+/// and `plan_left_out`: outside a flow nothing is left out, so nothing is deleted.
+fn save_plan(
+    state: &mut State,
+    save: &vaults::PlanSave,
+    ids: &[faraday_keys::vault::VaultId],
+    keepers: &[faraday_keys::vault::VaultId],
+    cx: &Ctx<'_>,
+) -> Result<(), vaults::PlanRefusal> {
+    use faraday_vault_seal::plan::{self, NotSaved, PlanSource};
+    use vaults::PlanRefusal;
+    let c = cx.compute;
+    if ids
+        .iter()
+        .any(|&v| plan::refused(&state.open.store, c, v, &save.policy))
+    {
+        return Err(PlanRefusal::OtherOrder);
+    }
+    let mut targets = keepers.to_vec();
+    if targets.is_empty() {
+        let current = state.contents.current().filter(|v| ids.contains(v));
+        targets.extend(current.or_else(|| ids.first().copied()));
+    }
+    for &v in &save.flow {
+        if ids.contains(&v) && !targets.contains(&v) {
+            targets.push(v);
         }
     }
+    targets.retain(|v| !save.left_out.contains(v));
+    if targets.is_empty() {
+        if ids.is_empty() {
+            return Err(PlanRefusal::NoVault);
+        }
+        // Every vault is left out: a plan the answers keep in some vault is not written yet, and
+        // the vaults left out keep theirs until it is.
+        let any = save
+            .answers
+            .vaults_made(&save.shape)
+            .iter()
+            .any(|&v| save.answers.keeps_plan(v));
+        if any {
+            return Ok(());
+        }
+    }
+    let mut made = Vec::new();
+    for &v in &targets {
+        let extras: Vec<String> = plan::extras_of(
+            &state.open.store,
+            c,
+            v,
+            &save.policy,
+            &save.shape,
+            &save.answers,
+        )
+        .iter()
+        .map(|t| String::from(&**t))
+        .collect();
+        let src = PlanSource {
+            wallet_text: &save.wallet_text,
+            policy: &save.policy,
+            held: save.held.clone(),
+            shape: save.shape.clone(),
+            medium: &save.medium,
+            answers: &save.answers,
+            names: &save.names,
+            extras: &extras,
+            notes: save.notes.as_deref(),
+            edits: &save.edits,
+        };
+        match plan::prepare(&state.open.store, c, v, &src) {
+            Ok(Some(p)) => made.push((v, p)),
+            Ok(None) => {}
+            Err(NotSaved::NoPlan) => {}
+            Err(NotSaved::OtherOrder) => return Err(PlanRefusal::OtherOrder),
+            Err(NotSaved::NoRoom) => return Err(PlanRefusal::NoRoom),
+            Err(NotSaved::Locked) => return Err(PlanRefusal::Unwritable),
+        }
+    }
+    for &v in &save.left_out {
+        if ids.contains(&v) && plan::forget(&mut state.open.store, c, v, &save.policy) {
+            state.open.edited(v);
+        }
+    }
+    for (v, p) in made {
+        if plan::write(&mut state.open.store, v, p).is_ok() {
+            state.open.edited(v);
+        }
+    }
+    Ok(())
 }
 
 impl Owner for Vaults {

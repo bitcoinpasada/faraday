@@ -126,6 +126,14 @@ pub struct BackUp {
     /// read at Begin, and a Make is refused while it is so.
     #[lock(session)]
     other_order: Lost<bool>,
+    /// The places' names the saved plan kept: written back with every save, so that a save never
+    /// writes empty names over kept ones.
+    #[lock(session)]
+    names: Lost<Vec<String>>,
+    /// A vault holds this backup's plan, saved at Make the checklist: later changes to it are
+    /// saved too, as `main` saved them.
+    #[lock(session)]
+    saved: Lost<bool>,
     /// The wallet's flow is past its lock: paper and files stay as made. Set by the flow that
     /// writes the backup (`Own::PastLock`); a backup begun here is not.
     #[lock(session)]
@@ -191,6 +199,8 @@ impl BackUp {
             open: Lost::new(|| None),
             board: Lost::new(BoardState::default),
             other_order: Lost::new(|| false),
+            names: Lost::new(Vec::new),
+            saved: Lost::new(|| false),
             past_lock: Lost::new(|| false),
             edits: Lost::new(Vec::new),
             added: Lost::new(|| None),
@@ -217,6 +227,36 @@ impl BackUp {
 
     pub(crate) fn set_other_order(&mut self, on: bool) {
         self.other_order.set(on);
+    }
+
+    /// The places' names the saved plan kept.
+    pub(crate) fn names(&self) -> &[String] {
+        &self.names
+    }
+
+    /// Whether the plan was saved at Make the checklist.
+    pub(crate) fn saved(&self) -> bool {
+        *self.saved
+    }
+
+    pub(crate) fn set_saved(&mut self, on: bool) {
+        self.saved.set(on);
+    }
+
+    /// The board's edits and the thing it added are in the vault now.
+    pub(crate) fn edits_saved(&mut self) {
+        self.edits.set(Vec::new());
+        self.added.set(None);
+    }
+
+    /// Reads the open vaults again for a plan of the other key order, which a vault opened since
+    /// Begin may keep.
+    pub(crate) fn reread_other_order(&mut self, cx: &Ctx<'_>) {
+        let Some(w) = (*self.wallet).and_then(|id| cx.view.session.wallet(id)) else {
+            return;
+        };
+        let other = crate::plan::kept(cx.compute, &cx.view, &w.policy, &self.shape).other_order;
+        self.other_order.set(other);
     }
 
     pub(crate) fn wallet(&self) -> Option<WalletId> {
@@ -380,6 +420,8 @@ impl BackUp {
             .map(|w| crate::plan::kept(cx.compute, &cx.view, &w.policy, &self.shape));
         self.other_order
             .set(saved.as_ref().is_some_and(|k| k.other_order));
+        self.names
+            .set(saved.as_ref().map(|k| k.names.clone()).unwrap_or_default());
         let mut answers = match saved.and_then(|k| k.answers) {
             Some(mut a) => {
                 self.kef_dropped(&cx.view, &mut a);

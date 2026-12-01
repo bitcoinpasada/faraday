@@ -103,6 +103,7 @@ fn source<'a>(
         names,
         extras: &[],
         notes: None,
+        edits: &[],
     }
 }
 

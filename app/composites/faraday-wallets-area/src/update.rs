@@ -1,3 +1,4 @@
+use faraday_kernel::vaults::PlanRefusal;
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Message, Notice, Public, Route, View, route};
 
 use crate::state::built;
@@ -19,6 +20,8 @@ pub enum Refusal {
     BackupFlow(<faraday_backup_flow::BackupFlow as Feature>::Refusal),
     BackupsList(<faraday_backups_list::BackupsList as Feature>::Refusal),
     SpendBackup(<faraday_spend_backup::SpendBackup as Feature>::Refusal),
+    /// The chart's note was not written into the open vaults.
+    PlanNotSaved(faraday_kernel::vaults::PlanRefusal),
 }
 
 /// What a child that is built does; a child that is not built does nothing.
@@ -85,8 +88,11 @@ impl Feature for Wallets {
                 route::<faraday_spend_backup::SpendBackup>(&mut state.spend_backup, m, cx)
                     .lift(Msg::SpendBackup, spend_backup_out)
             }),
-            Msg::Notes(wallet, change) => notes(wallet, change, cx),
-            // A note that found no vault to hold it is lost as it was before the vault wrote it.
+            Msg::Notes(wallet, change) => notes(state, wallet, change, cx),
+            // No vault open holds no note, and says nothing (`main`); a vault that refused says so.
+            Msg::Noted(Err(why)) if why != PlanRefusal::NoVault => {
+                Effects::none().note(Refusal::PlanNotSaved(why))
+            }
             Msg::Noted(_) => Effects::none(),
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
         }
@@ -265,6 +271,7 @@ impl Feature for Wallets {
 /// The chart's change to a wallet's notes, asked of the vault owner, which writes it into each
 /// open vault that keeps the wallet's plan. Nothing where the wallet is gone.
 fn notes(
+    state: &State,
     wallet: faraday_kernel::WalletId,
     change: faraday_wallets::NoteChange,
     cx: &Ctx<'_>,
@@ -279,9 +286,21 @@ fn notes(
         N::Holder(fp, name) => NoteEdit::Holder(fp, name),
         N::VaultName(v, name) => NoteEdit::VaultName(v, name),
     };
+    // The plan the chart shows, for a wallet no open vault keeps one of: its Backups record's.
+    let id = w.policy.id().to_hex();
+    let plan = state
+        .backups_list
+        .area()
+        .records()
+        .iter()
+        .find(|r| *r.id == *id)
+        .filter(|r| !r.answers.is_empty())
+        .and_then(|r| faraday_backup::recorded_plan(&cx.view, wallet, &r.answers))
+        .map(Box::new);
     let change = PlanChange::Notes(Box::new(PlanNotes {
         policy: w.policy.clone(),
         edit,
+        plan,
     }));
     Effects::none().change(Plan(Box::new(change)), false, |_, done| Msg::Noted(done))
 }

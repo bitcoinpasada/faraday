@@ -61,6 +61,7 @@ impl Worded for Refusal {
             Refusal::Practice => Line::Fixed(EN.practice_refused),
             Refusal::SetNeedsInput => Line::Fixed(EN.c32_set_not_built),
             Refusal::OtherKeyOrder => Line::Fixed(EN.plan_store_other_key_order),
+            Refusal::PlanNotSaved(why) => Line::Fixed(plan_refusal_words(*why)),
         }
     }
 }
@@ -223,5 +224,15 @@ impl crate::BackUp {
             faraday_port::values::Medium::SdCard => EN.medium_card_or_stick,
             _ => EN.medium_stick,
         }
+    }
+}
+
+/// Why the open vaults did not take the plan, as the toast says it.
+fn plan_refusal_words(why: faraday_kernel::vaults::PlanRefusal) -> &'static str {
+    use faraday_kernel::vaults::PlanRefusal;
+    match why {
+        PlanRefusal::NoVault | PlanRefusal::Unwritable => EN.vaults_cannot_write,
+        PlanRefusal::OtherOrder => EN.plan_store_other_key_order,
+        PlanRefusal::NoRoom => EN.vaults_slot_too_small,
     }
 }

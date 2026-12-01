@@ -1055,11 +1055,11 @@ fn plan_wallet() -> (faraday_bip::policy::WalletPolicy, faraday_plan::Shape) {
     (policy, shape)
 }
 
-/// Invariant: a plan saved through the vault owner is written into the open vault that was current, the vault is counted changed, a note added by the chart lands in the same record, and forgetting takes the record out; each change is answered once.
-/// Regression: the owner answered a plan change as a Put and wrote nothing, so no vault ever kept a plan, and a note or a forget never reached the record.
+/// Invariant: a plan saved through the vault owner is written into the open vault that was current, the vault is counted changed, and a note added by the chart lands in the same record; each change is answered once.
+/// Regression: the owner answered a plan change as a Put and wrote nothing, so no vault ever kept a plan, and a note never reached the record.
 /// Owner: app
 #[test]
-fn a_plan_is_saved_noted_and_forgotten_in_the_open_vault() {
+fn a_plan_is_saved_and_noted_in_the_open_vault() {
     use faraday_kernel::vaults::{NoteEdit, Plan, PlanChange, PlanNotes, PlanSave};
     use faraday_vault::records::kind;
     let view = TestView::device();
@@ -1094,6 +1094,9 @@ fn a_plan_is_saved_noted_and_forgotten_in_the_open_vault() {
             answers: answers.clone(),
             names: Vec::new(),
             notes: None,
+            edits: Vec::new(),
+            flow: Vec::new(),
+            left_out: Vec::new(),
         }))
     ));
     assert_eq!(plans(&state), 1);
@@ -1104,6 +1107,7 @@ fn a_plan_is_saved_noted_and_forgotten_in_the_open_vault() {
         PlanChange::Notes(Box::new(PlanNotes {
             policy: policy.clone(),
             edit: NoteEdit::Holder([1, 2, 3, 4], Text::of("Alice")),
+            plan: None,
         }))
     ));
     assert_eq!(plans(&state), 1);
@@ -1112,6 +1116,4 @@ fn a_plan_is_saved_noted_and_forgotten_in_the_open_vault() {
             .any(|n| n.starts_with(b"holder 01020304"))
     });
     assert!(held_note);
-    assert!(give(&mut state, 3, PlanChange::Forget(Box::new(policy))));
-    assert_eq!(plans(&state), 0);
 }

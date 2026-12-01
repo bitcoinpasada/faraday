@@ -34,6 +34,7 @@ pub use codex32::rules::{
     stick_name_is, stick_names,
 };
 pub use model::Model;
+pub use plan::recorded_plan;
 pub use msg::{From, Msg, Out, Own, Press};
 pub use state::{BackUp, State};
 pub use update::{Answer, Refusal, Step};

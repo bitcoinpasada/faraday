@@ -1,3 +1,5 @@
+use faraday_kernel::vaults::PlanRefusal;
+use faraday_strings::EN;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_port::values::Anchor;
 use faraday_present::Present;
@@ -20,6 +22,11 @@ impl Worded for Refusal {
             Refusal::BackupFlow(r) => r.words(show),
             Refusal::BackupsList(r) => r.words(show),
             Refusal::SpendBackup(r) => r.words(show),
+            Refusal::PlanNotSaved(why) => Line::Fixed(match why {
+                PlanRefusal::NoVault | PlanRefusal::Unwritable => EN.vaults_cannot_write,
+                PlanRefusal::OtherOrder => EN.plan_store_other_key_order,
+                PlanRefusal::NoRoom => EN.vaults_slot_too_small,
+            }),
         }
     }
 }

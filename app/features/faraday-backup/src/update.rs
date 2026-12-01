@@ -52,6 +52,8 @@ pub enum Refusal {
     /// A vault keeps the wallet's plan for the other key order, which the wallet does not read: a
     /// Make would be lost with the plan, so none is made.
     OtherKeyOrder,
+    /// The plan was not written into the open vaults: nothing is changed in any of them.
+    PlanNotSaved(faraday_kernel::vaults::PlanRefusal),
 }
 
 /// The value an answered step shows in Your choices.
@@ -159,6 +161,115 @@ impl StepFlow for BackUp {
     }
 
     fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<BackUp> {
+        let before = self.answers().clone();
+        let fx = self.own_step(m, cx);
+        // What changes the plan after Make the checklist saved it is saved too, as `main` saved
+        // the edits that followed.
+        if self.begun() && self.saved() && self.stage() == Stage::Checklist && *self.answers() != before
+        {
+            return fx.and(self.plan_fx(cx));
+        }
+        fx
+    }
+
+    fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<BackUp> {
+        match n {
+            Notice::Shared(Changed::Session(changed)) => match changed {
+                session::Changed::KeyCame(_)
+                | session::Changed::KeyGone(_)
+                | session::Changed::HeldReleased(_) => {
+                    // The open item closes when a key goes, as on `main`.
+                    if !self.begun() {
+                        return FlowFx::<BackUp>::none();
+                    }
+                    if !matches!(changed, session::Changed::KeyCame(_)) {
+                        self.set_open(None);
+                    }
+                    if !self.keys_changed(cx) {
+                        self.end();
+                        return FlowFx::<BackUp>::none().out(Out::Leave(Ending::Left));
+                    }
+                    FlowFx::<BackUp>::none()
+                }
+                session::Changed::WalletGone(id) if self.wallet() == Some(*id) => {
+                    self.end();
+                    FlowFx::<BackUp>::none().out(Out::Leave(Ending::Left))
+                }
+                session::Changed::WalletCame(_)
+                | session::Changed::WalletGone(_)
+                | session::Changed::FileCame(_)
+                | session::Changed::FileGone(_)
+                | session::Changed::Network(_) => FlowFx::<BackUp>::none(),
+            },
+            // A vault opened since Begin may keep the plan for the other key order.
+            Notice::Shared(Changed::Vaults(_)) => {
+                self.reread_other_order(cx);
+                FlowFx::<BackUp>::none()
+            }
+            Notice::Shared(Changed::Settings(_)) => FlowFx::<BackUp>::none(),
+            Notice::Left | Notice::Hide | Notice::Facts(_) | Notice::LockStopped => {
+                FlowFx::<BackUp>::none()
+            }
+        }
+    }
+
+    fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
+        match m {
+            Own::Begin { wallet, .. } => view
+                .session
+                .wallet(*wallet)
+                .is_none()
+                .then_some(Refusal::NoWallet),
+            Own::Checklist => self.checklist_refusal(),
+            Own::Open(item) => self.open_refusal(*item),
+            Own::Next(item) => self.next_refusal(*item),
+            Own::MakeParts { seed } => self.parts_refusal(*seed),
+            // A press the board takes and does nothing with changes nothing; the lines the lock
+            // gives come with the press (`note`), after what a press lets go.
+            Own::Board(_) | Own::PastLock(_) => None,
+            Own::SetAdd | Own::SetReplace(_) | Own::SetRotate | Own::SetMake => {
+                BackUp::c32_refusal(m, view, self.other_order())
+            }
+            // An answer (the split's result) is never refused (03 section 2.2): `parts_made`
+            // drops one that no longer applies and says so.
+            Own::PartsMade { .. }
+            | Own::StringsMade { .. }
+            | Own::OpenString(_)
+            | Own::StringKey(_)
+            | Own::StringScanned(_)
+            | Own::StringNext
+            | Own::StringSkip
+            | Own::StringList
+            | Own::SetMark { .. }
+            | Own::SetCounted
+            | Own::SetDestroyed(_)
+            | Own::SetLeave
+            | Own::ShowString(_)
+            | Own::HideString
+            | Own::Cleared(_)
+            | Own::ScanCopy
+            | Own::SetK(_)
+            | Own::SetN(_)
+            | Own::SetDrawn(_)
+            | Own::Qr
+            | Own::BlockAt(_)
+            | Own::Rows(_)
+            | Own::Shown
+            | Own::Copied { .. }
+            | Own::Phrased { .. }
+            | Own::PlanSaved(_)
+            | Own::PartChecked { .. } => None,
+        }
+    }
+
+    fn cancelled(&mut self) -> Ending {
+        self.end();
+        Ending::Cancelled
+    }
+}
+
+impl BackUp {
+    fn own_step(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<BackUp> {
         match m {
             Own::Begin { wallet, from } => {
                 if self.begin(wallet, from, cx) {
@@ -185,12 +296,22 @@ impl StepFlow for BackUp {
             // The split's job comes with the Seed XOR card: the press is only screened here.
             Own::MakeParts { .. } => FlowFx::<BackUp>::none(),
             // A vault found to keep the plan for the other key order refuses from now on.
-            Own::PlanSaved(done) => {
-                if matches!(done, Err(faraday_kernel::vaults::PlanRefusal::OtherOrder)) {
-                    self.set_other_order(true);
+            Own::PlanSaved(done) => match done {
+                Ok(()) => {
+                    self.edits_saved();
+                    self.set_saved(true);
+                    FlowFx::<BackUp>::none()
                 }
-                FlowFx::<BackUp>::none()
-            }
+                // No vault open holds no plan, and says nothing (`main`).
+                Err(faraday_kernel::vaults::PlanRefusal::NoVault) => FlowFx::<BackUp>::none(),
+                // The board's edits stay for the next save.
+                Err(why) => {
+                    if matches!(why, faraday_kernel::vaults::PlanRefusal::OtherOrder) {
+                        self.set_other_order(true);
+                    }
+                    FlowFx::<BackUp>::none().note(Refusal::PlanNotSaved(why))
+                }
+            },
             Own::Board(press) => match self.board_press(press, cx) {
                 Some(refusal) => FlowFx::<BackUp>::none().note(refusal),
                 None => FlowFx::<BackUp>::none(),
@@ -322,98 +443,6 @@ impl StepFlow for BackUp {
         }
     }
 
-    fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<BackUp> {
-        match n {
-            Notice::Shared(Changed::Session(changed)) => match changed {
-                session::Changed::KeyCame(_)
-                | session::Changed::KeyGone(_)
-                | session::Changed::HeldReleased(_) => {
-                    // The open item closes when a key goes, as on `main`.
-                    if !self.begun() {
-                        return FlowFx::<BackUp>::none();
-                    }
-                    if !matches!(changed, session::Changed::KeyCame(_)) {
-                        self.set_open(None);
-                    }
-                    if !self.keys_changed(cx) {
-                        self.end();
-                        return FlowFx::<BackUp>::none().out(Out::Leave(Ending::Left));
-                    }
-                    FlowFx::<BackUp>::none()
-                }
-                session::Changed::WalletGone(id) if self.wallet() == Some(*id) => {
-                    self.end();
-                    FlowFx::<BackUp>::none().out(Out::Leave(Ending::Left))
-                }
-                session::Changed::WalletCame(_)
-                | session::Changed::WalletGone(_)
-                | session::Changed::FileCame(_)
-                | session::Changed::FileGone(_)
-                | session::Changed::Network(_) => FlowFx::<BackUp>::none(),
-            },
-            Notice::Shared(Changed::Vaults(_) | Changed::Settings(_)) => FlowFx::<BackUp>::none(),
-            Notice::Left | Notice::Hide | Notice::Facts(_) | Notice::LockStopped => {
-                FlowFx::<BackUp>::none()
-            }
-        }
-    }
-
-    fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
-        match m {
-            Own::Begin { wallet, .. } => view
-                .session
-                .wallet(*wallet)
-                .is_none()
-                .then_some(Refusal::NoWallet),
-            Own::Checklist => self.checklist_refusal(),
-            Own::Open(item) => self.open_refusal(*item),
-            Own::Next(item) => self.next_refusal(*item),
-            Own::MakeParts { seed } => self.parts_refusal(*seed),
-            // A press the board takes and does nothing with changes nothing; the lines the lock
-            // gives come with the press (`note`), after what a press lets go.
-            Own::Board(_) | Own::PastLock(_) => None,
-            Own::SetAdd | Own::SetReplace(_) | Own::SetRotate | Own::SetMake => {
-                BackUp::c32_refusal(m, view, self.other_order())
-            }
-            // An answer (the split's result) is never refused (03 section 2.2): `parts_made`
-            // drops one that no longer applies and says so.
-            Own::PartsMade { .. }
-            | Own::StringsMade { .. }
-            | Own::OpenString(_)
-            | Own::StringKey(_)
-            | Own::StringScanned(_)
-            | Own::StringNext
-            | Own::StringSkip
-            | Own::StringList
-            | Own::SetMark { .. }
-            | Own::SetCounted
-            | Own::SetDestroyed(_)
-            | Own::SetLeave
-            | Own::ShowString(_)
-            | Own::HideString
-            | Own::Cleared(_)
-            | Own::ScanCopy
-            | Own::SetK(_)
-            | Own::SetN(_)
-            | Own::SetDrawn(_)
-            | Own::Qr
-            | Own::BlockAt(_)
-            | Own::Rows(_)
-            | Own::Shown
-            | Own::Copied { .. }
-            | Own::Phrased { .. }
-            | Own::PlanSaved(_)
-            | Own::PartChecked { .. } => None,
-        }
-    }
-
-    fn cancelled(&mut self) -> Ending {
-        self.end();
-        Ending::Cancelled
-    }
-}
-
-impl BackUp {
     fn set_action(&mut self, action: SetAction) -> FlowFx<BackUp> {
         self.c32_set(action);
         FlowFx::<BackUp>::none()
@@ -444,29 +473,28 @@ impl BackUp {
         Ok(self.plan_fx(cx))
     }
 
-    /// The plan put in the open vaults, as Make the checklist keeps it (`main`'s `plan_save`):
-    /// the vault owner writes it, or takes it out of every vault where the answers keep it in
-    /// none. Nothing where the wallet is gone.
+    /// The plan put in the open vaults, as Make the checklist keeps it (`main`'s `plan_save`): the
+    /// vault owner writes it where a vault keeps it, else into the current one. Nothing where the
+    /// wallet is gone. This backup is begun outside a wallet's flow, which has no vaults of its
+    /// own to write or to leave out, so nothing is deleted.
     fn plan_fx(&self, cx: &Ctx<'_>) -> FlowFx<BackUp> {
         use faraday_kernel::vaults::{Plan, PlanChange, PlanSave};
         let Some(wallet) = self.wallet().and_then(|id| cx.view.session.wallet(id)) else {
             return FlowFx::<BackUp>::none();
         };
-        let made = self.answers().vaults_made(self.shape());
-        let change = if !made.is_empty() && !made.iter().any(|&v| self.answers().keeps_plan(v)) {
-            PlanChange::Forget(Box::new(wallet.policy.clone()))
-        } else {
-            PlanChange::Save(Box::new(PlanSave {
-                wallet_text: String::from(&*wallet.policy.to_descriptor_checksummed()),
-                policy: wallet.policy.clone(),
-                held: Vec::new(),
-                shape: self.shape().clone(),
-                medium: String::from(self.medium_noun(cx.view.facts.medium)),
-                answers: self.answers().clone(),
-                names: Vec::new(),
-                notes: None,
-            }))
-        };
+        let change = PlanChange::Save(Box::new(PlanSave {
+            wallet_text: String::from(&*wallet.policy.to_descriptor_checksummed()),
+            policy: wallet.policy.clone(),
+            held: Vec::new(),
+            shape: self.shape().clone(),
+            medium: String::from(self.medium_noun(cx.view.facts.medium)),
+            answers: self.answers().clone(),
+            names: self.names().to_vec(),
+            notes: None,
+            edits: self.edits().to_vec(),
+            flow: Vec::new(),
+            left_out: Vec::new(),
+        }));
         FlowFx::<BackUp>::none().change(Plan(Box::new(change)), false, |_, done| {
             faraday_kernel::FlowMsg::Own(Own::PlanSaved(done))
         })
