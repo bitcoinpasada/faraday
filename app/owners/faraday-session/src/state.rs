@@ -160,6 +160,10 @@ impl session::Read for State {
         self.store.infos().map(|(id, _)| id).collect()
     }
 
+    fn published_pending(&self) -> Option<KeyId> {
+        self.store.published_pending()
+    }
+
     fn wallets(&self) -> &[WalletView] {
         self.wallets.views()
     }

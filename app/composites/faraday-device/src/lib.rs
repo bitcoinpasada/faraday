@@ -12,6 +12,7 @@ mod model;
 mod msg;
 mod page;
 mod present;
+mod published;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -25,6 +26,7 @@ pub use frame::FailedModel;
 pub use model::{Body, Over};
 pub use msg::{Msg, Out, Press};
 pub use present::{anchor, body, notices, over};
+pub use published::PublishedPress;
 pub use state::State;
 pub use update::Refusal;
 

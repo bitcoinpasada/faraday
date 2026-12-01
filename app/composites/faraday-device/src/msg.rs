@@ -18,6 +18,10 @@ pub enum Msg {
     Tools(faraday_tools_area::Msg),
     Files(faraday_files_area::Msg),
     Press(Press),
+    /// A press on the Published words caution.
+    Published(crate::PublishedPress),
+    /// The session answered the caution's Remove or Keep: nothing more is done.
+    PublishedDone,
     /// A key typed on the shown page: the page's area takes it for its feature's field.
     #[withheld]
     Key(Page, faraday_port::event::Key),
@@ -71,6 +75,7 @@ impl From<Press> for Msg {
             Press::Checks(p) => Msg::Checks(p.into()),
             Press::Tools(p) => Msg::Tools(p.into()),
             Press::Files(p) => Msg::Files(p.into()),
+            Press::Published(p) => Msg::Published(p),
         }
     }
 }
@@ -116,4 +121,5 @@ pub enum Press {
     Checks(faraday_checks_area::Press),
     Tools(faraday_tools_area::Press),
     Files(faraday_files_area::Press),
+    Published(crate::PublishedPress),
 }

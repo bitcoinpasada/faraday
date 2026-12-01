@@ -6597,6 +6597,76 @@ mod aezeed_source {
             assert_eq!(held_hex(&state), None);
         }
     }
+/// BIP 39's second test vector: published, and no sample of Faraday's.
+const PUBLISHED: &str =
+    "legal winner thank year wave sausage worth useful legal winner thank yellow";
+
+fn add_text(state: &mut State, cx: &Ctx<'_>, n: u32, words: &str) -> KeyId {
+    let fx = give(
+        state,
+        cx,
+        n,
+        Change::AddKey(AddKey {
+            key: KeyInput::Words(SecretText::of(words)),
+            passphrase: None,
+        }),
+    );
+    match fx.dones.into_iter().next() {
+        Some((_, Done::Session(session::Done::AddKey(Ok(key))))) => key,
+        _ => panic!("the key was refused"),
+    }
+}
+
+/// Invariant: On Mainnet a published key that is no sample is the key the caution waits on until Keep for testing, which ends the wait and keeps the key; a sample stays the one it waits on whatever Keep is sent, and only Remove ends it.
+/// Regression: The session answered no pending key and took no Keep, so the Published words caution had nothing to draw or to answer.
+/// Owner: app
+#[test]
+fn keep_ends_the_wait_for_a_published_key_and_never_for_a_sample() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let published = add_text(&mut state, &cx, 1, PUBLISHED);
+    assert_eq!(state.published_pending(), Some(published));
+    let _ = give(
+        &mut state,
+        &cx,
+        2,
+        Change::KeepPublished(session::KeepPublished(published)),
+    );
+    assert_eq!(state.published_pending(), None);
+    assert!(state.key(published).is_some());
+
+    let sample = add_words(&mut state, &cx, 3);
+    assert!(state.key(sample).is_some_and(|k| k.sample));
+    assert_eq!(state.published_pending(), Some(sample));
+    let _ = give(
+        &mut state,
+        &cx,
+        4,
+        Change::KeepPublished(session::KeepPublished(sample)),
+    );
+    assert_eq!(state.published_pending(), Some(sample));
+    let _ = give(
+        &mut state,
+        &cx,
+        5,
+        Change::RemoveKey(session::RemoveKey(sample)),
+    );
+    assert_eq!(state.published_pending(), None);
+    assert!(state.key(sample).is_none());
+}
+
+/// Invariant: On Testnet no key is the one the caution waits on, a sample included.
+/// Regression: The caution came on every network, though only Mainnet spends coins that anyone can take.
+/// Owner: app
+#[test]
+fn no_key_waits_on_the_caution_off_mainnet() {
+    let view = TestView::device_on(faraday_bip::keys::Network::Testnet);
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let _ = add_text(&mut state, &cx, 1, PUBLISHED);
+    let _ = add_words(&mut state, &cx, 2);
+    assert_eq!(state.published_pending(), None);
 }
 
 mod slip39_set_source {

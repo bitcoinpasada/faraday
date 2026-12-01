@@ -77,6 +77,8 @@ impl Feature for Device {
                 }
             }
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
+            Msg::Published(press) => crate::published::update(press, &cx.view),
+            Msg::PublishedDone => Effects::none(),
             // A key goes to the area that owns the shown page. Home, Signing, Files and Checks
             // have no field.
             Msg::Key(page, key) => match page {
