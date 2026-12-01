@@ -1,9 +1,10 @@
 //! What the signing composite does with Decode, the one child built.
 
 use faraday_app_test::{TestView, seen};
-use faraday_kernel::{AtLock, Carried, Feature, Notice};
+use faraday_kernel::{AtLock, Carried, Feature, Notice, ScanFor};
+use faraday_text::secret::SecretText;
 
-use crate::{Body, Msg, Page, Signing, State, body};
+use crate::{Body, Msg, Out, Page, Signing, State, body};
 
 /// Whether Decode's field is open on the page the composite draws, and what it holds.
 fn field(view: &TestView, state: &State) -> Option<String> {
@@ -61,4 +62,41 @@ fn a_notice_reaches_decode_only() {
     assert_eq!(field(&view, &state), None);
     let fx = Signing::notice(&mut state, &Notice::Hide, &cx);
     assert!(seen(fx).order.is_empty());
+}
+
+/// Invariant: Decode's Scan is asked up through the composite and its answer comes back to Decode once, its transaction taken apart; an answer with no scan asked is dropped.
+/// Regression: The composite carried the ask up but nothing back, so a scanned transaction never reached Decode.
+/// Owner: app
+#[test]
+fn a_scan_answer_comes_back_to_decode_once() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = Signing::start(&mut Carried::empty(), &cx).0;
+    let shown = |state: &State| {
+        view.showing(|v, s| {
+            matches!(
+                body(state, Page::Decode, v, s),
+                Body::Decode(faraday_decode::Model::Apart(_))
+            )
+        })
+    };
+    let tx = "0100000001c997a5e56e104102fa209c6a852dd90660a20b2d9c352423edce25857fcd3704000000004847304402204e45e16932b8af514961a1d3a1a25fdf3f4f7732e9d624c6c61548ab5fb8cd410220181522ec8eca07de4860a4acdd12909d831cc56cbbac4622082221a8768d1d0901ffffffff0200ca9a3b00000000434104ae1a62fe09c5f51b13905f07f06b99a2f7159b2225f374cd378d71302fa28414e7aab37397f554a7df5f142c21c1b7303b8a0626f1baded5c72a704f7e6cd84cac00286bee0000000043410411db93e1dcdb8a016b49840f8c53bc1eb68a382e97b1482ecad7b148a6909a5cb2e0eaddfb84ccf9744464f82e160bfa9b8b64f9d4c03f999b8643f656b412a3ac00000000";
+    // Nothing asked: the answer is dropped.
+    let _ = Signing::update(&mut state, Msg::Scanned(SecretText::of(tx)), &cx);
+    assert!(!shown(&state));
+    // Decode's Scan goes up as the composite's own, then the answer reaches Decode.
+    let fx = Signing::update(&mut state, decode(faraday_decode::Press::Scan), &cx);
+    let then = seen(fx).thens;
+    assert!(matches!(then.as_slice(), [Msg::DecodeAsked(ScanFor::Psbt)]));
+    let fx = Signing::update(&mut state, Msg::DecodeAsked(ScanFor::Psbt), &cx);
+    assert!(matches!(
+        seen(fx).outs.as_slice(),
+        [Out::Scan(ScanFor::Psbt)]
+    ));
+    let _ = Signing::update(&mut state, Msg::Scanned(SecretText::of(tx)), &cx);
+    assert!(shown(&state));
+    // The answer was taken once.
+    let _ = Signing::update(&mut state, decode(faraday_decode::Press::Back), &cx);
+    let _ = Signing::update(&mut state, Msg::Scanned(SecretText::of(tx)), &cx);
+    assert!(!shown(&state));
 }
