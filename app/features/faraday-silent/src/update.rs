@@ -4,7 +4,7 @@ use faraday_bip::silent_wallet::{MAX_LABELS, SilentWallet};
 use faraday_kernel::session::{
     AddRefusal, AddWallet, PutOutbox, TakeFile, WaitingItem, WalletSource,
 };
-use faraday_kernel::vaults::{Put, RaiseLabels};
+use faraday_kernel::vaults::{LabelsRefusal, Put, RaiseLabels, Unraised};
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Notice, Public, StepFlow,
     Steps, View, Width,
@@ -199,6 +199,72 @@ impl Silent {
         record.max(live).max(self.shown().map_or(0, |s| s.handed))
     }
 
+    /// Sends again the raise a vault could not take for want of memory or a seal that could not
+    /// write, as `main` did at every press and storage event.
+    fn again(&self, fx: FlowFx<Silent>) -> FlowFx<Silent> {
+        match &self.pending {
+            Some(sent) => raise(fx, sent.clone()),
+            None => fx,
+        }
+    }
+
+    /// The vault owner's answer to the count `sent`: each refusal is told once, until the count
+    /// is raised in that record again; one that memory or the seal caused is sent again.
+    fn raised(
+        &mut self,
+        sent: WalletPolicy,
+        done: Result<(), LabelsRefusal>,
+        view: &View<'_>,
+    ) -> FlowFx<Silent> {
+        let same = |a: &WalletPolicy, b: &WalletPolicy| match (a.silent(), b.silent()) {
+            (Some(a), Some(b)) => same_record(a, b),
+            _ => false,
+        };
+        let newer = self.pending.as_ref().is_none_or(|p| {
+            !same(p, &sent) || p.silent().map(|w| w.labels) <= sent.silent().map(|w| w.labels)
+        });
+        let refused = match done {
+            Ok(()) => {
+                self.told.retain(|(_, t)| !same(t, &sent));
+                if newer {
+                    self.pending = None;
+                }
+                return FlowFx::<Silent>::none();
+            }
+            Err(LabelsRefusal::NoVault) => return FlowFx::<Silent>::none(),
+            Err(LabelsRefusal::NotAll(refused)) => refused,
+        };
+        if newer {
+            self.pending = refused
+                .iter()
+                .any(|r| matches!(r.why, Unraised::Short(_) | Unraised::Unwritable))
+                .then(|| sent.clone());
+        }
+        let store = view.vaults.open();
+        let mut tell = Vec::new();
+        for r in refused {
+            // A vault being sealed is sent again when it changes: not told.
+            if r.why == Unraised::Sealing
+                || self.told.iter().any(|(v, t)| *v == r.vault && *t == sent)
+            {
+                continue;
+            }
+            self.told.push((r.vault, sent.clone()));
+            let name = store
+                .records(r.vault)
+                .of(kind::SLOT_LABEL)
+                .find_map(|(_, rec)| rec.public_text(field::LABEL))
+                .filter(|l| !l.is_empty())
+                .map(Text::of);
+            tell.push((name, r.why));
+        }
+        if tell.is_empty() {
+            FlowFx::<Silent>::none()
+        } else {
+            FlowFx::<Silent>::none().note(Toast::NotSaved(tell))
+        }
+    }
+
     /// The record of the key the page gives, as a wallet.
     fn wallet_of(&self, view: &View<'_>, r: &Receiver) -> Option<SilentWallet> {
         let fingerprint = self.key?;
@@ -290,14 +356,7 @@ impl Silent {
                 }
                 self.refresh(cx);
                 match raised {
-                    Some(rec) => FlowFx::<Silent>::none().change(
-                        RaiseLabels {
-                            labels: rec.labels,
-                            policy: WalletPolicy::of_silent(rec),
-                        },
-                        (),
-                        |(), done| FlowMsg::Own(Own::Raised(done)),
-                    ),
+                    Some(rec) => raise(FlowFx::<Silent>::none(), WalletPolicy::of_silent(rec)),
                     None => FlowFx::<Silent>::none(),
                 }
             }
@@ -393,6 +452,19 @@ impl Silent {
             }
         }
     }
+}
+
+/// `fx` and the raise of `sent`'s count in the open vaults' records.
+fn raise(fx: FlowFx<Silent>, sent: WalletPolicy) -> FlowFx<Silent> {
+    let labels = sent.silent().map_or(0, |w| w.labels);
+    fx.change(
+        RaiseLabels {
+            labels,
+            policy: sent.clone(),
+        },
+        sent,
+        |sent, done| FlowMsg::Own(Own::Raised(Box::new(sent), done)),
+    )
 }
 
 fn empty() -> Shown {
@@ -509,7 +581,8 @@ impl StepFlow for Silent {
                 if self.refuses(&Own::Press(p.clone()), &cx.view).is_some() {
                     return FlowFx::<Silent>::none();
                 }
-                self.press(p, cx)
+                let fx = self.press(p, cx);
+                self.again(fx)
             }
             Own::Wallet(id) => {
                 self.answered = None;
@@ -530,8 +603,7 @@ impl StepFlow for Silent {
                 FlowFx::<Silent>::none()
             }
             Own::Taken(id, got) => self.taken(id, got, cx),
-            // Nothing is worded for a refusal yet (09 Open): the count is kept in the session.
-            Own::Raised(_) => FlowFx::<Silent>::none(),
+            Own::Raised(sent, done) => self.raised(*sent, done, &cx.view),
             Own::Written(name, true) => FlowFx::<Silent>::none()
                 .note(Toast::Waits(name, cx.view.facts.medium == Medium::SdCard)),
             Own::Written(_, false) => FlowFx::<Silent>::none(),
@@ -549,7 +621,10 @@ impl StepFlow for Silent {
 
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Silent> {
         match n {
-            Notice::Shared(_) => self.refresh(cx),
+            Notice::Shared(_) => {
+                self.refresh(cx);
+                return self.again(FlowFx::<Silent>::none());
+            }
             Notice::Left | Notice::Hide | Notice::Facts(_) | Notice::LockStopped => {}
         }
         FlowFx::<Silent>::none()

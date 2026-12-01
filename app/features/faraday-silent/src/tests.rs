@@ -6,10 +6,11 @@ use faraday_bip::bitcoin::{
     consensus::encode::serialize, transaction::Version,
 };
 use faraday_bip::keys::{Fingerprint, Network};
+use faraday_bip::policy::WalletPolicy;
 use faraday_bip::silent_wallet::SilentWallet;
 use faraday_kernel::session::{self, FileKind};
 use faraday_kernel::shared::{AnyChange, Done};
-use faraday_kernel::vaults::{self, Change as VaultChange};
+use faraday_kernel::vaults::{self, Change as VaultChange, LabelsRefusal, NotRaised, Unraised};
 use faraday_kernel::{
     AtLock, Carried, Edits, Feature, FileId, FlowMsg, StepFlow, WalletId, Worded,
 };
@@ -753,6 +754,11 @@ impl vaults::Read for Shelf {
 
 /// A view with the first key loaded and an open vault holding the key's wallet record at `labels`.
 fn vault_view(labels: u32) -> TestView {
+    vault_view_id(labels).0
+}
+
+/// `vault_view` and the id of its vault.
+fn vault_view_id(labels: u32) -> (TestView, VaultId) {
     let record = SilentWallet {
         labels,
         ..record_on_device()
@@ -761,7 +767,7 @@ fn vault_view(labels: u32) -> TestView {
         faraday_vault::Record::new(kind::WALLET).with(field::WALLET, record.to_text().as_bytes()),
     ])
     .expect("a vault");
-    seed_view().with_vaults(Box::new(Shelf(store, id)))
+    (seed_view().with_vaults(Box::new(Shelf(store, id))), id)
 }
 
 /// Invariant: A key's page counts the labels an open vault's wallet record for the key holds, so a label given before a lock is not given again.
@@ -817,4 +823,74 @@ fn a_vault_opened_while_the_page_is_kept_is_counted() {
     let later = vault_view(5);
     pick(&mut state, &later, Press::LabelUp);
     assert_eq!(state.inner().label, 6);
+}
+
+/// Presses "+" and gives the raise it sent, as the vault owner would take it.
+fn raised_by(state: &mut crate::State, view: &TestView, press: Press) -> Vec<WalletPolicy> {
+    let cx = view.ctx();
+    let fx = seen(Silent::update(state, FlowMsg::Own(Own::Press(press)), &cx));
+    fx.changes
+        .into_iter()
+        .filter_map(|c| match changed(c).0 {
+            AnyChange::Vaults(VaultChange::RaiseLabels(raise)) => Some(raise.policy),
+            _ => None,
+        })
+        .collect()
+}
+
+fn answer_raise(
+    state: &mut crate::State,
+    view: &TestView,
+    sent: &WalletPolicy,
+    why: Option<(VaultId, Unraised)>,
+) -> usize {
+    let done = match why {
+        None => Ok(()),
+        Some((vault, why)) => Err(LabelsRefusal::NotAll(vec![NotRaised { vault, why }])),
+    };
+    let cx = view.ctx();
+    let fx = seen(Silent::update(
+        state,
+        FlowMsg::Own(Own::Raised(Box::new(sent.clone()), done)),
+        &cx,
+    ));
+    fx.notes.len()
+}
+
+/// Invariant: A vault's refusal of the raised label count is told once, and told again only when the count is raised again.
+/// Regression: The answer to the raise was dropped, so a read-only vault gave its labels again after a restart with no word (`Own::Raised` did nothing).
+/// Owner: app
+#[test]
+fn a_refused_label_count_is_told_once() {
+    let (view, id) = vault_view_id(0);
+    let mut state = started(&view);
+    pick(&mut state, &view, Press::Key(first_fp(&view)));
+    let sent = raised_by(&mut state, &view, Press::LabelUp).remove(0);
+    let why = Some((id, Unraised::ReadOnly));
+    assert_eq!(answer_raise(&mut state, &view, &sent, why), 1);
+    assert_eq!(answer_raise(&mut state, &view, &sent, why), 0);
+    let next = raised_by(&mut state, &view, Press::LabelUp).remove(0);
+    assert_eq!(answer_raise(&mut state, &view, &next, why), 1);
+}
+
+/// Invariant: A raise a vault could not take for want of memory is sent again at the next press, and a retry that succeeds tells nothing and is not sent again.
+/// Regression: The count was never sent again, so it was lost at the restart where `main` saved it before the Lock sealed (no retry of a short refusal).
+/// Owner: app
+#[test]
+fn a_raise_short_of_memory_is_sent_again_until_it_succeeds() {
+    let (view, id) = vault_view_id(0);
+    let mut state = started(&view);
+    pick(&mut state, &view, Press::Key(first_fp(&view)));
+    let sent = raised_by(&mut state, &view, Press::LabelUp).remove(0);
+    let short = Some((id, Unraised::Short(64)));
+    assert_eq!(answer_raise(&mut state, &view, &sent, short), 1);
+    let again = raised_by(&mut state, &view, Press::Record);
+    assert_eq!(again, vec![sent.clone()]);
+    assert_eq!(answer_raise(&mut state, &view, &sent, short), 0);
+    assert_eq!(
+        raised_by(&mut state, &view, Press::Record),
+        vec![sent.clone()]
+    );
+    assert_eq!(answer_raise(&mut state, &view, &sent, None), 0);
+    assert!(raised_by(&mut state, &view, Press::Record).is_empty());
 }

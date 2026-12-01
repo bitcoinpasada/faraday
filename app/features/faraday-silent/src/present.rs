@@ -1,3 +1,4 @@
+use faraday_kernel::vaults::Unraised;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{ButtonModel, ChoiceModel, Offered, OptionRow, Shown as Said, Style};
@@ -76,6 +77,25 @@ impl Worded for Toast {
             Toast::Added => Line::Fixed(s.silent_added_to_your),
             Toast::NotATransaction => Line::Fixed(s.silent_not_a_transaction),
             Toast::NotAdded(why) => Line::Filled(refusal_words(s, why)),
+            Toast::NotSaved(vaults) => {
+                let lines: Vec<Text> = vaults
+                    .iter()
+                    .map(|(name, why)| {
+                        let name = name.clone().unwrap_or_else(|| Text::of(s.vaults_vault));
+                        let why = match why {
+                            Unraised::ReadOnly | Unraised::Unwritable | Unraised::Sealing => {
+                                Text::of(s.vaults_cannot_write)
+                            }
+                            Unraised::NoRoom => Text::of(s.vaults_slot_too_small),
+                            Unraised::Short(mib) => {
+                                Text::fill(s.vault_error_memory, &[&Text::num(u64::from(*mib))])
+                            }
+                        };
+                        Text::fill(s.silent_label_count_not_saved, &[&name, &why])
+                    })
+                    .collect();
+                Line::Filled(Text::joined(&lines, " · "))
+            }
             Toast::Waits(name, card) => {
                 let on = if *card {
                     s.medium_for_the_card_or_stick_inline

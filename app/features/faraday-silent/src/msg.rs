@@ -1,6 +1,7 @@
 use faraday_bip::keys::Fingerprint;
+use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::session::AddRefusal;
-use faraday_kernel::vaults::{LabelsRefusal, PutRefusal};
+use faraday_kernel::vaults::{LabelsRefusal, PutRefusal, Unraised};
 use faraday_kernel::{Ending, FileId, FlowMsg, Message, Public, ScanFor, WalletId};
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
@@ -25,8 +26,9 @@ pub enum Own {
     /// The session's answer to a file's bytes asked for, for a check of a payment: none where the
     /// file is gone.
     Taken(FileId, Option<Bytes>),
-    /// The vault owner's answer to a label count raised in the open vaults' records.
-    Raised(Result<(), LabelsRefusal>),
+    /// The vault owner's answer to a label count raised in the open vaults' records: the record
+    /// sent, and how it went.
+    Raised(Box<WalletPolicy>, Result<(), LabelsRefusal>),
     /// The session's answer to the wallet added.
     Added(Result<WalletId, Box<AddRefusal>>),
 }
@@ -84,4 +86,7 @@ pub enum Toast {
     NotATransaction,
     /// The record file waits in the Outbox: its name, and whether the device boots from a card (else a stick).
     Waits(Text, bool),
+    /// A vault did not take the label count: its name (none where it has none) and why. Each
+    /// refusal is told once.
+    NotSaved(Vec<(Option<Text>, Unraised)>),
 }

@@ -2,6 +2,7 @@ use faraday_bip::keys::{Fingerprint, Network};
 use faraday_bip::policy::WalletPolicy;
 use faraday_bip::silent_wallet::SilentWallet;
 use faraday_kernel::{AtLock, Edits, FileId, Flow, Public, WalletId};
+use faraday_keys::vault::VaultId;
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
 
@@ -82,6 +83,14 @@ pub struct Silent {
     /// scan and spend points), kept whichever page is open and never lowered.
     #[lock(public)]
     pub(crate) handed_out: Vec<WalletPolicy>,
+    /// The raises a vault refused that were told, by vault and the record sent: told once, until
+    /// the count is raised in that record again.
+    #[lock(public)]
+    pub(crate) told: Vec<(VaultId, WalletPolicy)>,
+    /// The raise a vault could not take for want of memory or a seal that could not write: sent
+    /// again at the next press and storage event.
+    #[lock(public)]
+    pub(crate) pending: Option<WalletPolicy>,
     /// The session wallet this is the page of, once there is one.
     #[lock(public)]
     pub(crate) wallet: Option<WalletId>,
@@ -109,6 +118,8 @@ impl Silent {
             key: None,
             label: 0,
             handed_out: Vec::new(),
+            told: Vec::new(),
+            pending: None,
             wallet: None,
             shown: None,
             adding: false,
