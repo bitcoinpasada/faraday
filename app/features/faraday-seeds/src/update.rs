@@ -1,8 +1,8 @@
 use faraday_bip::keys::{Fingerprint, Network};
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{
-    AddKey, AddRefusal, AddWallet, KeyInput, PassphraseThen, PassphrasedKey, PutOutbox, WalletSource,
-    WithPassphrase,
+    AddKey, AddRefusal, AddWallet, KeyInput, PassphraseThen, PassphrasedKey, PutOutbox,
+    WalletSource, WithPassphrase,
 };
 use faraday_kernel::{
     Carried, Ctx, Effects, FactsChanged, Feature, Job, JobKind, Notice, Public, View,
@@ -397,7 +397,6 @@ fn start(state: &mut State, step: Step, passphrase: SecretText, cx: &Ctx<'_>) ->
                 WithPassphrase {
                     key,
                     passphrase,
-                    label: Text::new(),
                     then: PassphraseThen::Fingerprint,
                 },
                 (ticket, step),
@@ -511,7 +510,6 @@ fn finish(
                         WithPassphrase {
                             key,
                             passphrase,
-                            label: Text::new(),
                             then: PassphraseThen::Add,
                         },
                         (wallet, n),
@@ -520,7 +518,9 @@ fn finish(
                             n,
                             done: match done {
                                 Ok(PassphrasedKey { key: Some(id), .. }) => Added::Key(id),
-                                Ok(PassphrasedKey { key: None, .. }) => Added::Refused(Taken::Other),
+                                Ok(PassphrasedKey { key: None, .. }) => {
+                                    Added::Refused(Taken::Other)
+                                }
                                 Err(e) => Added::Refused(taken(&e)),
                             },
                         },
@@ -561,17 +561,10 @@ fn finish(
     // passphrase make and adds it beside the loaded one; the sheet stays until it answers.
     if let (Source::Loaded(plain), None, false) = (&s.source, &s.spend, passphrase.is_empty()) {
         let plain = *plain;
-        let label = view
-            .session
-            .keys()
-            .key_label(plain)
-            .map(|l| Text::fill(faraday_strings::EN.seed_read_key_passphrase, &[&Text::of(l)]))
-            .unwrap_or_default();
         return Effects::none().change(
             WithPassphrase {
                 key: plain.0,
                 passphrase,
-                label,
                 then: PassphraseThen::Add,
             },
             plain,

@@ -1,11 +1,11 @@
 use faraday_bip::keys::Fingerprint;
-use faraday_text::Text;
-use faraday_text::secret::SecretText;
 use faraday_kernel::session::{self, PassphraseThen, WalletView, WithPassphrase};
 use faraday_kernel::shared::Changed;
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Notice, Public, StepFlow, Steps, View, Width,
+    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Notice, Public, StepFlow, Steps,
+    View, Width,
 };
+use faraday_text::secret::SecretText;
 
 use crate::around::{Around, Withheld, withheld};
 use crate::slots::{held_toward_quorum, slots};
@@ -149,7 +149,6 @@ impl SpendBackup {
         plain: Fingerprint,
         passphrase: SecretText,
         why: Why,
-        cx: &Ctx<'_>,
     ) -> FlowFx<SpendBackup> {
         if passphrase.is_empty() {
             return match why {
@@ -160,21 +159,10 @@ impl SpendBackup {
                 Why::Replace => FlowFx::<SpendBackup>::none(),
             };
         }
-        let s = &faraday_strings::EN;
-        let label = match cx.view.session.keys().key_label(plain) {
-            Some(l)
-                if !l.is_empty()
-                    && !l.eq_ignore_ascii_case(faraday_keys::fp_text(plain).as_str()) =>
-            {
-                Text::fill(s.spend_backup_passphrase_n, &[&Text::of(l)])
-            }
-            _ => Text::of(s.spend_backup_passphrase_inline),
-        };
         FlowFx::<SpendBackup>::none().change(
             WithPassphrase {
                 key: plain.0,
                 passphrase,
-                label,
                 then: PassphraseThen::Add,
             },
             (plain, why),
@@ -396,7 +384,7 @@ impl StepFlow for SpendBackup {
                 plain,
                 passphrase,
                 why,
-            } => self.typed(plain, passphrase, why, cx),
+            } => self.typed(plain, passphrase, why),
             Own::Made { plain, why, made } => match (made, why) {
                 (Some(fp), Why::Guess) => {
                     let stepped = self.made_for_guess(fp, plain);

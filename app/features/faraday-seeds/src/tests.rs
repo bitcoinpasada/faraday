@@ -795,7 +795,10 @@ fn answer_passphrase(
     fx: &mut faraday_app_test::Seen<Msg, Out>,
     made: faraday_bip::keys::Fingerprint,
     refusal: Option<faraday_keys::Refusal>,
-) -> (faraday_kernel::session::WithPassphrase, faraday_app_test::Seen<Msg, Out>) {
+) -> (
+    faraday_kernel::session::WithPassphrase,
+    faraday_app_test::Seen<Msg, Out>,
+) {
     use faraday_kernel::session::{Change, Done as SessionDone, PassphrasedKey};
     use faraday_kernel::shared::{AnyChange, Done};
     assert_eq!(fx.changes.len(), 1, "one change is sent");
@@ -863,7 +866,10 @@ fn use_loaded_with_a_passphrase_takes_the_key_the_session_makes() {
         assert!(with.then == PassphraseThen::Add);
         assert_eq!(with.passphrase.as_str(), "ab");
         if refused {
-            assert!(state.read().sheet().is_some(), "the refusal stays on the sheet");
+            assert!(
+                state.read().sheet().is_some(),
+                "the refusal stays on the sheet"
+            );
             assert!(matches!(
                 state.read().sheet().and_then(|s| s.problem()),
                 Some(ReadProblem::Taken(_))
@@ -871,7 +877,11 @@ fn use_loaded_with_a_passphrase_takes_the_key_the_session_makes() {
             assert!(state.shape().keys().is_empty());
         } else {
             assert!(state.read().sheet().is_none());
-            assert!(fx.outs.iter().any(|o| matches!(o, Out::Took(f) if *f == made)));
+            assert!(
+                fx.outs
+                    .iter()
+                    .any(|o| matches!(o, Out::Took(f) if *f == made))
+            );
             assert_eq!(state.shape().keys(), [made.0]);
             assert!(state.shape().ticked().is_empty());
         }
@@ -899,7 +909,11 @@ fn the_wallet_key_scanner_adds_the_loaded_keys_passphrase_key_only_when_it_is_th
     let wanted = faraday_testkit::TestWallet {
         id: "scan",
         name: "Scan",
-        descriptor: format!("wsh(sortedmulti(1,{}/<0;1>/*,{}/<0;1>/*))", with_pass.as_str(), other.as_str()),
+        descriptor: format!(
+            "wsh(sortedmulti(1,{}/<0;1>/*,{}/<0;1>/*))",
+            with_pass.as_str(),
+            other.as_str()
+        ),
         cosigner: None,
         fee: 1_000,
     };
@@ -919,8 +933,14 @@ fn the_wallet_key_scanner_adds_the_loaded_keys_passphrase_key_only_when_it_is_th
         .wallet(wallet)
         .and_then(|w| w.policy.keys().first().and_then(|k| k.fingerprint()))
         .unwrap_or(loaded);
-    assert!(wallet_key != loaded, "the wallet's first key is the passphrase key");
-    for (made, added) in [(wallet_key, true), (faraday_bip::keys::Fingerprint([7; 4]), false)] {
+    assert!(
+        wallet_key != loaded,
+        "the wallet's first key is the passphrase key"
+    );
+    for (made, added) in [
+        (wallet_key, true),
+        (faraday_bip::keys::Fingerprint([7; 4]), false),
+    ] {
         let mut state = State::new();
         let mut open = opening(Source::Loaded(loaded));
         open.wallet = Some((wallet, Text::of("Scan")));
@@ -943,7 +963,11 @@ fn the_wallet_key_scanner_adds_the_loaded_keys_passphrase_key_only_when_it_is_th
             let (with, fx) = answer_passphrase(&mut state, &view, &mut fx, made, None);
             assert!(with.then == PassphraseThen::Add);
             assert_eq!(with.key, loaded.0);
-            assert!(fx.outs.iter().any(|o| matches!(o, Out::WalletKey { n: 0, .. })));
+            assert!(
+                fx.outs
+                    .iter()
+                    .any(|o| matches!(o, Out::WalletKey { n: 0, .. }))
+            );
         } else {
             assert!(fx.changes.is_empty(), "nothing is added for another key");
             assert!(matches!(

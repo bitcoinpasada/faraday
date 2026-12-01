@@ -11,6 +11,7 @@ use faraday_kernel::session::{self, PassphraseThen, PassphrasedKey, WithPassphra
 use faraday_kernel::{ChangeId, Effects, Job, JobKind};
 use faraday_keys::Refusal;
 use faraday_keys::job::{KeysLoaded, PassphraseJob};
+use faraday_text::Text;
 
 use crate::{Msg, Out, State};
 
@@ -33,25 +34,25 @@ fn run(work: Work, c: &Compute) -> Msg {
 
 /// The change: a refusal answered with no job for a key not loaded or without words (`main`'s
 /// `add_with_passphrase` refused it as `Words`), else the job.
-pub(crate) fn start(
-    state: &State,
-    id: ChangeId,
-    change: WithPassphrase,
-) -> Effects<Msg, Out> {
+pub(crate) fn start(state: &State, id: ChangeId, change: WithPassphrase) -> Effects<Msg, Out> {
     let WithPassphrase {
         key,
         passphrase,
-        label,
         then,
     } = change;
     let keys = state.store.keys();
-    let job = keys
-        .position_of(key)
-        .and_then(|i| keys.passphrase_job(i, passphrase, label.as_str()));
+    let job = keys.position_of(key).and_then(|i| {
+        let named = keys.info(i).map(|k| k.label.as_str()).unwrap_or_default();
+        let label = Text::fill(
+            faraday_strings::EN.seed_read_key_passphrase,
+            &[&Text::of(named)],
+        );
+        keys.passphrase_job(i, passphrase, label.as_str())
+    });
     match job {
         None => crate::update::answer(
             id,
-            session::Done::WithPassphrase(Err(Refusal::Words(faraday_text::Text::of("")))),
+            session::Done::WithPassphrase(Err(Refusal::Words(Text::of("")))),
         ),
         Some(job) => Effects::none().job(Job::new(WITH_PASSPHRASE, Work { id, then, job }, run)),
     }
@@ -71,7 +72,7 @@ pub(crate) fn made(
         let why = loaded
             .first_refusal()
             .cloned()
-            .unwrap_or_else(|| Refusal::Words(faraday_text::Text::of("")));
+            .unwrap_or_else(|| Refusal::Words(Text::of("")));
         return done(Err(why));
     };
     match then {
@@ -101,7 +102,7 @@ pub(crate) fn made(
                     key: Some(key),
                 })),
                 (_, Some(why)) => done(Err(why.clone())),
-                (_, None) => done(Err(Refusal::Words(faraday_text::Text::of("")))),
+                (_, None) => done(Err(Refusal::Words(Text::of("")))),
             }
         }
     }

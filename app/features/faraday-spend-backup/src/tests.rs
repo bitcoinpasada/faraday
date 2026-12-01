@@ -476,7 +476,9 @@ fn the_guess_asks_for_a_loaded_seeds_passphrase_and_again_drops_the_guess() {
     ] {
         let fx = send(&mut flow, &tv, FlowMsg::Own(own));
         assert!(
-            fx.outs.iter().any(|o| matches!(o, Out::Ask(a) if *a == ask)),
+            fx.outs
+                .iter()
+                .any(|o| matches!(o, Out::Ask(a) if *a == ask)),
             "{ask:?} is asked"
         );
         assert_eq!(flow.inner().error(), None);
@@ -520,17 +522,18 @@ fn a_passphrase_typed_for_a_loaded_seed_is_sent_to_the_session_and_its_key_is_th
             why: Why::Guess,
         })
     };
-    let ask_session = |fx: &mut Seen<Msg, Out>, answer: Result<PassphrasedKey, faraday_keys::Refusal>| {
-        assert_eq!(fx.changes.len(), 1, "one change is sent");
-        let (request, reply) = faraday_app_test::changed(fx.changes.remove(0));
-        let AnyChange::Session(Change::WithPassphrase(with)) = request else {
-            panic!("the change is the session's WithPassphrase");
+    let ask_session =
+        |fx: &mut Seen<Msg, Out>, answer: Result<PassphrasedKey, faraday_keys::Refusal>| {
+            assert_eq!(fx.changes.len(), 1, "one change is sent");
+            let (request, reply) = faraday_app_test::changed(fx.changes.remove(0));
+            let AnyChange::Session(Change::WithPassphrase(with)) = request else {
+                panic!("the change is the session's WithPassphrase");
+            };
+            assert_eq!(with.key, plain.0);
+            assert_eq!(with.passphrase.as_str(), "TREZOR");
+            assert!(with.then == PassphraseThen::Add);
+            reply(Done::Session(SessionDone::WithPassphrase(answer))).0
         };
-        assert_eq!(with.key, plain.0);
-        assert_eq!(with.passphrase.as_str(), "TREZOR");
-        assert!(with.then == PassphraseThen::Add);
-        reply(Done::Session(SessionDone::WithPassphrase(answer))).0
-    };
 
     let mut flow = started(&tv);
     let _ = send_in(&mut flow, &cx, FlowMsg::Own(Own::Everything));

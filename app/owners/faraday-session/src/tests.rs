@@ -2345,7 +2345,6 @@ fn with_passphrase(
         Change::WithPassphrase(session::WithPassphrase {
             key,
             passphrase: SecretText::of(pass),
-            label: faraday_text::Text::of("With passphrase"),
             then,
         }),
     );
@@ -2355,7 +2354,10 @@ fn with_passphrase(
             _ => panic!("no answer"),
         };
     }
-    assert!(fx.dones.is_empty(), "nothing is answered before the job ends");
+    assert!(
+        fx.dones.is_empty(),
+        "nothing is answered before the job ends"
+    );
     let (_, msg) = work(fx.jobs.remove(0));
     let mut fx = seen(Session::update(state, msg, cx));
     match fx.dones.pop() {

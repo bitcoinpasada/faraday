@@ -329,12 +329,11 @@ pub enum PassphraseThen {
 }
 
 /// Works out the key a loaded key's words and a typed passphrase make (03 §7.3). The key is
-/// named by its fingerprint, as `CheckPassphrase` names it.
+/// named by its fingerprint, as `CheckPassphrase` names it; the key made is labelled "<the loaded
+/// key's label> · passphrase" by the session.
 pub struct WithPassphrase {
     pub key: [u8; 4],
     pub passphrase: SecretText,
-    /// The label the key made carries when it is added.
-    pub label: Text,
     pub then: PassphraseThen,
 }
 
