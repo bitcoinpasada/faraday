@@ -1283,7 +1283,7 @@ fn the_outbox_keeps_one_file_to_a_name_and_marks_only_what_was_written() {
 }
 
 /// Invariant: A file put beside one of its name never replaces it: each different file keeps its own name (`a.txt`, `a-2.txt`, then `A-3.TXT` for a third put as `A.TXT`: taken in letters of either case, named in the letters asked), the answer says the name it got, and the same file put again is answered with the name it already has and is not listed twice; a replacing put still replaces.
-/// Regression: A part file put beside another of its name over it, or under a name another put took between the read and the put, losing a signed part.
+/// Regression: A part file put beside another of its name over it, losing a signed part.
 /// Owner: app
 #[test]
 fn a_file_put_beside_keeps_the_one_waiting_and_says_its_name() {

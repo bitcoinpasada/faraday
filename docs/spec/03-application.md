@@ -887,8 +887,8 @@ The answer is `Placed` (the handle and the name it has); the secret rule is `Put
 sends it yet; Spend's part files and signed copies are its first users.
 
 **The register sheet's key ticks.** A wallet's key checks, and the person's ticks in them, are the
-wallets feature's state (`faraday-wallets`), not the session owner's: they are lost at a lock and
-are no secret. The feature takes `Msg::Ticked { wallet, from, ticks }`, sent by the composite
+wallets feature's state (`faraday-wallets`), not the session owner's: the ticks no vault holds
+are lost at a lock (a vault remembers them, F286 point 6), and they are no secret. The feature takes `Msg::Ticked { wallet, from, ticks }`, sent by the composite
 when Spend says a wallet was registered (`Said::Registered`): `from` is the policy the sheet
 asked about and `ticks` one flag per key of it. Each ticked key is matched by itself
 (fingerprint, path and extended key all equal), never by its place, since the same wallet can
@@ -898,7 +898,9 @@ and never adds or changes a key. A tick the wallet already has stays. The messag
 and `from`'s keys differ in number, and (`Refusal::Gone`) when the wallet is not held. `main`
 (`wallet.rs` `merge_key_ticks`, `keycheck.rs` `merge_ticks`) ignored a tick for a key not in the
 wallet and merged the rest. **Built:** `Msg::Ticked` and its merge in `faraday-wallets`.
-**Open:** the composite does not yet send it.
+**Open:** the composite does not yet send it (after the wallets feature has the wallet's
+`WalletCame`, or it is refused as `Gone`); the sheet's ticks are not yet written into the open
+vaults (`main`'s `vault_keep_sheet_ticks`, `wallet.rs:4808-4810`).
 
 - Built: the settings owner holds the choices and the mode asked for, reads the boot stick's settings file by `main`'s rules (`faraday-settings`'s `file`), answers `Set`, and carries `settings.kept` and `settings.mode` (both `any_mode`); a mode press is refused when it is the mode in use, and `Press::ModeLock` asks the Lock sheet through `Top::ModeLock` (05 §1.1).
 
