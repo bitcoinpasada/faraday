@@ -1383,7 +1383,12 @@ fn a_scanned_key_is_refused_for_each_reason_and_the_scanner_stays_open() {
     let fx = code(&mut state, &view, &wif(1, NetworkKind::Test));
     assert_eq!(fx.notes.len(), 1);
     assert!(fx.outs.is_empty());
-    assert!(state.sweep().sheet().is_some_and(|s| !s.has_key() && s.scanning()));
+    assert!(
+        state
+            .sweep()
+            .sheet()
+            .is_some_and(|s| !s.has_key() && s.scanning())
+    );
     let test = TestView::device_on(Network::Testnet);
     let mut on_test = scanning(&test);
     let fx = code(&mut on_test, &test, &wif(1, NetworkKind::Main));
@@ -1428,7 +1433,10 @@ fn practice_takes_no_scanned_private_key() {
     let cx = demo.ctx();
     let fx = seen(Seeds::update(
         &mut state,
-        Msg::Code(Scanned::Home, Bytes::new(wif(1, NetworkKind::Test).into_bytes())),
+        Msg::Code(
+            Scanned::Home,
+            Bytes::new(wif(1, NetworkKind::Test).into_bytes()),
+        ),
         &cx,
     ));
     assert_eq!(fx.notes.len(), 1);
