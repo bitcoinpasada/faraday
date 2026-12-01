@@ -85,6 +85,16 @@ fn started(view: &TestView) -> crate::State {
     <Silent as Feature>::start(&mut Carried::empty(), &cx).0
 }
 
+fn first_fp(view: &TestView) -> faraday_bip::keys::Fingerprint {
+    view.ctx()
+        .view
+        .session
+        .keys()
+        .info(0)
+        .expect("a key")
+        .fingerprint
+}
+
 fn pick(state: &mut crate::State, view: &TestView, press: Press) {
     let cx = view.ctx();
     let _ = Silent::update(state, FlowMsg::Own(Own::Press(press)), &cx);
@@ -98,7 +108,7 @@ fn a_key_picked_gives_its_address_and_labels() {
     let seed = test_seeds().into_iter().next().expect("a seed");
     let cx_view = TestView::device().with_key(seed);
     let mut state = started(&cx_view);
-    pick(&mut state, &cx_view, Press::Key(0));
+    pick(&mut state, &cx_view, Press::Key(first_fp(&cx_view)));
     assert_eq!(state.inner().at(), Step::Address);
     let plain = state.inner().shown().and_then(|s| s.address.clone());
     assert!(plain.is_some_and(|a| a.starts_with("sp1") || a.starts_with("tsp1")));
@@ -140,7 +150,7 @@ fn the_page_holds_no_secret_once_it_shows_an_address() {
     let seed = test_seeds().into_iter().next().expect("a seed");
     let view = TestView::device().with_key(seed);
     let mut state = started(&view);
-    pick(&mut state, &view, Press::Key(0));
+    pick(&mut state, &view, Press::Key(first_fp(&view)));
     pick(&mut state, &view, Press::LabelUp);
     assert!(state.inner().shown().is_some_and(|s| s.address.is_some()));
     assert!(!state.holds().any());

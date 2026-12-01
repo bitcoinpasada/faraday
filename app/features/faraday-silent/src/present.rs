@@ -68,15 +68,14 @@ impl Silent {
             .session
             .keys()
             .all()
-            .enumerate()
-            .map(|(i, k)| OptionRow {
+            .map(|k| OptionRow {
                 name: Said::made(Text::fill(
                     s.silent_silent_payment,
                     &[&fp_text(k.fingerprint)],
                 )),
                 line: Said::made(k.label.clone()),
                 on: self.key == Some(k.fingerprint),
-                press: FlowPress::Own(Press::Key(u8::try_from(i).unwrap_or(u8::MAX))),
+                press: FlowPress::Own(Press::Key(k.fingerprint)),
                 tip: None,
             })
             .collect();

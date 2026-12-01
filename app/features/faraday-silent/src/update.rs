@@ -155,16 +155,10 @@ impl Silent {
 
     fn press(&mut self, press: Press, cx: &Ctx<'_>) -> FlowFx<Silent> {
         match press {
-            Press::Key(i) => {
-                let Some(fp) = cx
-                    .view
-                    .session
-                    .keys()
-                    .info(usize::from(i))
-                    .map(|k| k.fingerprint)
-                else {
+            Press::Key(fp) => {
+                if cx.view.session.keys().position(fp).is_none() {
                     return FlowFx::<Silent>::none();
-                };
+                }
                 self.key = Some(fp);
                 self.wallet = None;
                 self.label = 0;

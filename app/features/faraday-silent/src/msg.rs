@@ -43,8 +43,8 @@ impl core::convert::From<Ending> for Out {
 /// What a press on one of the flow's own controls sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
-    /// A loaded key, by its place among them.
-    Key(u8),
+    /// A loaded key, by its fingerprint: a change to the list does not move the choice.
+    Key(Fingerprint),
     /// The next label.
     LabelUp,
     /// The label before.
