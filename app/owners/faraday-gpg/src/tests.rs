@@ -9,6 +9,7 @@ use faraday_kernel::{AtLock, Ctx, Edits, Feature, Notice, route, vaults};
 use faraday_keys::gpg::{Made, create};
 use faraday_keys::job::StretchJob;
 use faraday_keys::vault::{OpenVaults, SEAL_RANDOM_LEN, VaultId, gpg_field};
+use faraday_organisms::Offered;
 use faraday_organisms::content::Block;
 use faraday_pgp::{Armor, armor};
 use faraday_port::Text;
@@ -143,13 +144,19 @@ fn secrets(h: &Held, state: &State) -> Vec<String> {
     })
 }
 
-/// Whether a button the page draws carries the label `of` picks from the strings.
-fn drawn(h: &Held, state: &State, of: fn(&faraday_strings::Strings) -> &'static str) -> bool {
+/// Whether the page draws a button that sends `press` (offered or refused).
+fn drawn(h: &Held, state: &State, press: Press) -> bool {
     h.view.showing(|view, show| {
-        let label = of(show.strings());
-        <Gpg as Present>::present(state, view, show).0.0.iter().any(
-            |b| matches!(b, Block::Buttons(row) if row.iter().any(|x| x.label.as_str() == label)),
-        )
+        <Gpg as Present>::present(state, view, show)
+            .0
+            .0
+            .iter()
+            .any(|b| {
+                matches!(b, Block::Buttons(row) if row.iter().any(|x| matches!(
+                    &x.offered,
+                    Offered::Yes(p) | Offered::Refused(p, _) if *p == press
+                )))
+            })
     })
 }
 
@@ -767,7 +774,7 @@ fn marking_revoked_and_keeping_a_revocation_ask_only_when_they_should() {
         Some(GpgChange::MarkRevoked(THEN + DAY))
     );
     // A key made here keeps its revocation: nothing to make.
-    assert!(!drawn(&h, &state, |s| s.gpg_keep_revocation_action));
+    assert!(!drawn(&h, &state, Press::KeepRevocation));
     // One an older Faraday made has none: with a checked clock it is made at that time, and with
     // a clock only guessed, not.
     let old = held_old(&key);
@@ -779,7 +786,7 @@ fn marking_revoked_and_keeping_a_revocation_ask_only_when_they_should() {
         sent(&mut fx).map(|e| e.edit),
         Some(GpgChange::KeepRevocation(THEN + DAY))
     );
-    assert!(drawn(&old, &state, |s| s.gpg_keep_revocation_action));
+    assert!(drawn(&old, &state, Press::KeepRevocation));
     let guess = cx_at(&old, Some(THEN + DAY));
     let fx = seen(route::<Gpg>(
         &mut state,
