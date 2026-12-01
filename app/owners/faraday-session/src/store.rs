@@ -375,6 +375,12 @@ impl Store {
         Ok(fp)
     }
 
+    /// The handle of the key held with this fingerprint.
+    pub(crate) fn id_of(&self, fp: faraday_bip::keys::Fingerprint) -> Option<KeyId> {
+        let record = self.keys.find(fp)?.id;
+        self.slots.iter().find(|s| s.record == record).map(|s| s.id)
+    }
+
     /// Key `id` goes. Its hold stays with the key's identity: the key typed in again is held
     /// again. Whether it was here.
     pub(crate) fn remove(&mut self, id: KeyId) -> bool {

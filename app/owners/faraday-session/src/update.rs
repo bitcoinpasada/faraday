@@ -75,6 +75,9 @@ impl Feature for Session {
             Msg::Given(id, change) => given(state, id, change, cx),
             Msg::Entropy(answer) => entropy(state, answer, cx),
             Msg::PassChecked(id, matched) => answer(id, session::Done::CheckPassphrase(matched)),
+            Msg::Passphrased(id, then, loaded) => {
+                crate::passphrase::made(state, id, then, loaded, cx)
+            }
             Msg::Signed(id, done) => crate::signing::signed(id, done),
             Msg::MessageSigned(id, fingerprint, answered) => {
                 crate::signing::message_signed(state, id, fingerprint, answered)
@@ -99,6 +102,7 @@ impl Feature for Session {
             Msg::Given(..)
             | Msg::Entropy(..)
             | Msg::PassChecked(..)
+            | Msg::Passphrased(..)
             | Msg::Signed(..)
             | Msg::MessageSigned(..) => None,
         }
@@ -122,11 +126,11 @@ impl Owner for Session {
     }
 }
 
-fn said(change: session::Changed) -> Out {
+pub(crate) fn said(change: session::Changed) -> Out {
     Top::Shared(shared::Changed::Session(change))
 }
 
-fn answer(id: ChangeId, done: session::Done) -> Effects<Msg, Out> {
+pub(crate) fn answer(id: ChangeId, done: session::Done) -> Effects<Msg, Out> {
     Effects::none().done(id, Done::Session(done))
 }
 
@@ -337,6 +341,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 )),
             }
         }
+        Change::WithPassphrase(with) => crate::passphrase::start(state, id, with),
         Change::MarkChecked(mark) => {
             if state.wallets.mark_checked(mark.0) {
                 state.changed();
@@ -440,7 +445,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
 }
 
 /// The wallets a key that came, or began to be held, makes forged: each is taken out and told.
-fn forged(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+pub(crate) fn forged(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let mut fx = Effects::none();
     for wallet in state.wallets.drop_forged(cx.compute, &state.store) {
         state.changed();

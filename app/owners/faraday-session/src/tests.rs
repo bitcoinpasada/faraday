@@ -2323,6 +2323,169 @@ fn a_passphrase_check_is_a_job_answered_with_whether_it_matches() {
     ));
 }
 
+/// BIP 39's first test vector with the passphrase "TREZOR": its published master key
+/// (`tools/vectors/bip39/vectors.json`, the first English entry), made of the words above.
+const TREZOR_XPRV: &str = "xprv9s21ZrQH143K3h3fDYiay8mocZ3afhfULfb5GX8kCBdno77K4HiA15Tg23wpbeF1pLfs1c5SPmYHrEpTuuRhxMwvKDwqdKiGJS9XFKzUsAF";
+
+/// Works out the key the loaded key `key` and `pass` make, as the change asks, and answers what
+/// the job ended with.
+fn with_passphrase(
+    state: &mut State,
+    cx: &Ctx<'_>,
+    n: u32,
+    key: [u8; 4],
+    pass: &str,
+    then: session::PassphraseThen,
+) -> Result<session::PassphrasedKey, Refusal> {
+    use faraday_app_test::work;
+    let mut fx = give(
+        state,
+        cx,
+        n,
+        Change::WithPassphrase(session::WithPassphrase {
+            key,
+            passphrase: SecretText::of(pass),
+            label: faraday_text::Text::of("With passphrase"),
+            then,
+        }),
+    );
+    if fx.jobs.is_empty() {
+        return match fx.dones.pop() {
+            Some((_, Done::Session(session::Done::WithPassphrase(done)))) => done,
+            _ => panic!("no answer"),
+        };
+    }
+    assert!(fx.dones.is_empty(), "nothing is answered before the job ends");
+    let (_, msg) = work(fx.jobs.remove(0));
+    let mut fx = seen(Session::update(state, msg, cx));
+    match fx.dones.pop() {
+        Some((i, Done::Session(session::Done::WithPassphrase(done)))) if i == id(n) => done,
+        _ => panic!("the change was not answered once with its own id"),
+    }
+}
+
+fn loaded_fingerprint(state: &State) -> [u8; 4] {
+    state
+        .store
+        .keys()
+        .all()
+        .next()
+        .map_or([0; 4], |k| k.fingerprint.0)
+}
+
+/// Invariant: The key a loaded key's words and the passphrase "TREZOR" make is the key BIP 39's published vector gives (its fingerprint is the vector's), it is added beside the loaded key, which stays, and the same passphrase again answers the key already held; a wrong passphrase makes another key, never the loaded one's.
+/// Regression: The key came out of the words alone (the passphrase dropped), the loaded key was replaced by the made one, or the passphrase typed again was refused as a duplicate.
+/// Owner: app
+#[test]
+fn a_passphrase_makes_the_published_key_beside_the_loaded_one() {
+    use faraday_kernel::session::PassphraseThen::{Add, Fingerprint};
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let loaded = add_words(&mut state, &cx, 1);
+    let plain = loaded_fingerprint(&state);
+    let mut vector = faraday_keys::Keys::on(state.store.keys().network());
+    let published = vector
+        .add_xprv(cx.compute, TREZOR_XPRV, "")
+        .map_err(|_| ())
+        .expect("the vector's key");
+
+    // The fingerprint alone adds nothing.
+    let seen_fp = with_passphrase(&mut state, &cx, 2, plain, "TREZOR", Fingerprint)
+        .map(|k| (k.fingerprint, k.key));
+    assert_eq!(seen_fp, Ok((published, None)));
+    assert_eq!(state.store.keys().len(), 1);
+
+    // A wrong passphrase gives another key, neither the loaded one nor the vector's.
+    let wrong = with_passphrase(&mut state, &cx, 3, plain, "TREZOR ", Fingerprint)
+        .map(|k| k.fingerprint)
+        .expect("a key");
+    assert!(wrong != published && wrong.0 != plain);
+
+    // Added: beside the loaded key.
+    let added = with_passphrase(&mut state, &cx, 4, plain, "TREZOR", Add).expect("the key");
+    assert_eq!(added.fingerprint, published);
+    assert!(added.key.is_some_and(|k| k != loaded));
+    assert_eq!(state.store.keys().len(), 2);
+    assert!(state.store.keys().position_of(plain).is_some());
+    assert!(state.store.keys().position(published).is_some());
+
+    // Again: the key already held is the answer, not a refusal.
+    let again = with_passphrase(&mut state, &cx, 5, plain, "TREZOR", Add).expect("the key");
+    assert_eq!(again, added);
+    assert_eq!(state.store.keys().len(), 2);
+}
+
+/// Invariant: A key that is not loaded, or has no words, makes no key with a passphrase: it is refused with no job, and nothing is added.
+/// Regression: A seed loaded without words was given a made-up key, or a key not loaded started a job that never answered.
+/// Owner: app
+#[test]
+fn a_key_without_words_makes_none_with_a_passphrase() {
+    use faraday_kernel::session::PassphraseThen::Add;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let fx = give(
+        &mut state,
+        &cx,
+        1,
+        Change::AddKey(AddKey {
+            key: KeyInput::Seed(faraday_port::bytes::Bytes::new(vec![7; 32])),
+            passphrase: None,
+        }),
+    );
+    assert!(matches!(
+        fx.dones.as_slice(),
+        [(_, Done::Session(session::Done::AddKey(Ok(_))))]
+    ));
+    let seed = loaded_fingerprint(&state);
+    assert!(matches!(
+        with_passphrase(&mut state, &cx, 2, seed, "TREZOR", Add),
+        Err(Refusal::Words(_))
+    ));
+    assert!(matches!(
+        with_passphrase(&mut state, &cx, 3, [1, 2, 3, 4], "TREZOR", Add),
+        Err(Refusal::Words(_))
+    ));
+    assert_eq!(state.store.keys().len(), 1);
+}
+
+/// Invariant: With a stick attached the key a passphrase makes is refused as any key is, and nothing is added.
+/// Regression: The made key was added past the store's refusals (a stick in the way).
+/// Owner: app
+#[test]
+fn a_key_made_with_a_passphrase_is_refused_as_any_key_is() {
+    use faraday_kernel::session::PassphraseThen::Add;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    add_words(&mut state, &cx, 1);
+    let plain = loaded_fingerprint(&state);
+    state.store.set_stick(Some("a stick"));
+    assert!(with_passphrase(&mut state, &cx, 2, plain, "TREZOR", Add).is_err());
+    assert_eq!(state.store.keys().len(), 1);
+}
+
+/// Invariant: After a lock the key a passphrase made is gone, and the passphrase makes it again only from words loaded again.
+/// Regression: A lock left the made key (or its passphrase) in the session.
+/// Owner: app
+#[test]
+fn the_key_a_passphrase_made_is_gone_after_a_lock() {
+    use faraday_kernel::session::PassphraseThen::Add;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    add_words(&mut state, &cx, 1);
+    let plain = loaded_fingerprint(&state);
+    assert!(with_passphrase(&mut state, &cx, 2, plain, "TREZOR", Add).is_ok());
+    state.at_lock();
+    assert!(state.store.keys().is_empty());
+    assert!(matches!(
+        with_passphrase(&mut state, &cx, 3, plain, "TREZOR", Add),
+        Err(Refusal::Words(_))
+    ));
+}
+
 // ---- signing ----
 
 mod signing {

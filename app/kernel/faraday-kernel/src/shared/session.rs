@@ -319,6 +319,33 @@ pub struct CheckPassphrase {
     pub passphrase: SecretText,
 }
 
+/// What `WithPassphrase` does with the key the words and the passphrase make.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum PassphraseThen {
+    /// Answer its fingerprint and add nothing.
+    Fingerprint,
+    /// Answer its fingerprint and add the key beside the loaded one.
+    Add,
+}
+
+/// Works out the key a loaded key's words and a typed passphrase make (03 §7.3). The key is
+/// named by its fingerprint, as `CheckPassphrase` names it.
+pub struct WithPassphrase {
+    pub key: [u8; 4],
+    pub passphrase: SecretText,
+    /// The label the key made carries when it is added.
+    pub label: Text,
+    pub then: PassphraseThen,
+}
+
+/// The key a passphrase made: its fingerprint, and its handle once it is added (`Add`, also for
+/// a key already held).
+#[derive(Public, Copy, PartialEq, Eq)]
+pub struct PassphrasedKey {
+    pub fingerprint: Fingerprint,
+    pub key: Option<KeyId>,
+}
+
 pub struct Follow(pub Network);
 
 /// `Follow`'s answer (03 §7.4).
@@ -464,6 +491,7 @@ pub enum Change {
     RenameWallet(RenameWallet),
     MarkChecked(MarkChecked),
     CheckPassphrase(CheckPassphrase),
+    WithPassphrase(WithPassphrase),
     Follow(Follow),
     Sign(Sign),
     SignMessage(SignMessage),
@@ -496,6 +524,7 @@ pub enum Done {
     RenameWallet(Result<(), Refusal>),
     MarkChecked(Result<(), Refusal>),
     CheckPassphrase(bool),
+    WithPassphrase(Result<PassphrasedKey, Refusal>),
     Follow(Result<Followed, Refusal>),
     Sign(Result<Signed, NotSigned>),
     SignMessage(Result<faraday_psbt::message::Signed, MessageRefusal>),
@@ -523,6 +552,7 @@ change!(Session, RemoveWallet => Result<(), Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, RenameWallet => Result<(), Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, MarkChecked => Result<(), Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, CheckPassphrase => bool, false);
+change!(Session, WithPassphrase => Result<PassphrasedKey, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, Follow => Result<Followed, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, Sign => Result<Signed, NotSigned>, Err(NotSigned {
     why: SignRefusal::Keys(Refusal::SigningUnavailable),
