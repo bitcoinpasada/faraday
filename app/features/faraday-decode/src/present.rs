@@ -289,7 +289,7 @@ impl Present for Decode {
             return Model::Apart(Box::new(result(show, view, on)));
         }
         let s = show.strings();
-        Model::Landing(Landing {
+        Model::Landing(Box::new(Landing {
             words: LandingWords {
                 heading: s.decode_decode_a_transaction,
                 choose: s.decode_choose_transaction,
@@ -316,6 +316,6 @@ impl Present for Decode {
                 .and_then(|t| t.refused())
                 .map(|w| (w, why_words(show, w))),
             held: core::marker::PhantomData,
-        })
+        }))
     }
 }

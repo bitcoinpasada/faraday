@@ -8,7 +8,7 @@ use crate::Why;
 /// What `present` works out for the screen (04 §2): the page before a transaction is chosen, or
 /// the transaction taken apart. Drawing reads it and works nothing out.
 pub enum Model<'s> {
-    Landing(Landing<'s>),
+    Landing(Box<Landing<'s>>),
     Apart(Box<Apart<'s>>),
 }
 

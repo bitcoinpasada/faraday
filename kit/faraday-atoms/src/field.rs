@@ -524,6 +524,57 @@ mod tests {
     use crate::ui::testing::*;
     use faraday_draw::canvas::InkKind;
 
+    /// What a field's owner keeps of a window of a long text: the field drawn and what the host saw.
+    fn drawn_window(edit: Option<crate::field::FieldEdit>) -> (usize, usize, usize, bool) {
+        use crate::offered::Offered;
+        let mut canvas = canvas(160);
+        let (mut first, mut edges, mut texts, mut host_kept) = (0, 0, 0, false);
+        frame(&mut canvas, &at_rest(None), |ui| {
+            ui.clear(page());
+            let m = crate::field::FieldModel {
+                label: None,
+                text: crate::Shown::plain("abcde"),
+                focused: true,
+                error: None,
+                offered: Offered::Yes(P(1)),
+                edit,
+            };
+            crate::field::draw(&m, ui, (16.0, 16.0, 280.0));
+            first = ui.fields[0].first;
+            edges = ui.fields[0].edges.len();
+            host_kept = ui.edit == crate::field::Edit::default();
+        });
+        for i in canvas.ink() {
+            if matches!(i.kind, InkKind::Text { .. }) {
+                texts += 1;
+            }
+        }
+        (first, edges, texts, host_kept)
+    }
+
+    /// Invariant: A field handed a window of a long text, with the caret and selection in it and where it starts, counts a press or a drag in it from the start of the whole text, draws the selection it was given, and leaves the host's own caret as it was.
+    /// Regression: A press in the window of a long field placed the caret from the window's start, not the text's, or the drawn caret ignored the owner's and sat at the end.
+    /// Owner: kit
+    #[test]
+    fn a_field_given_a_window_counts_from_the_start_of_the_whole_text() {
+        let (first, edges, plain, kept) = drawn_window(None);
+        assert_eq!((first, edges, kept), (0, 6, true));
+        let own = |caret, anchor| {
+            Some(crate::field::FieldEdit {
+                first: 1000,
+                caret,
+                anchor,
+            })
+        };
+        let (first, edges, _, kept) = drawn_window(own(Some(2), None));
+        assert_eq!((first, edges, kept), (1000, 6, true));
+        let (_, _, selected, _) = drawn_window(own(Some(3), Some(1)));
+        assert!(
+            selected > plain,
+            "the selection is not drawn in its own ink"
+        );
+    }
+
     /// Invariant: A field in error says what is wrong in a line under the field, in the error colour, and takes that line's room; a field at rest shows no such line, and its label stands above it.
     /// Regression: The error line is drawn over the field, past its room, or in the text colour.
     /// Owner: kit
