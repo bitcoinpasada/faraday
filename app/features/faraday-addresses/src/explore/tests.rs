@@ -7,7 +7,7 @@ use faraday_kernel::session;
 use faraday_kernel::shared::Done;
 use faraday_kernel::{AtLock, Feature, Notice};
 use faraday_port::ask::Answer;
-use faraday_testkit::TestSeed;
+use faraday_testkit::{TestSeed, kits};
 use faraday_text::secret::SecretText;
 use faraday_text_field::Msg as FieldMsg;
 
@@ -309,22 +309,34 @@ fn a_paste_into_the_search_is_checked() {
 /// Owner: app
 #[test]
 fn a_wallet_is_made_only_at_a_standard_account() {
-    let view = view();
+    let spending = kits().into_iter().find(|k| k.id == "spending").unwrap();
+    let view = TestView::device_on(Network::Testnet)
+        .with_selftest_passed()
+        .with_loaded_wallet(spending)
+        .with_key(TestSeed {
+            name: "abandon",
+            words: WORDS,
+        });
+    let id = view.ctx().view.session.wallets()[0].id;
     let mut state = opened(&view);
     assert!(drawn(&view, &state).contains(&Press::Explore(X::Make)));
     let mut fx = press(&mut state, &view, X::Make);
     assert_eq!(fx.changes.len(), 1);
     let (_, reply) = changed(fx.changes.pop().unwrap());
-    // After a leave the answer belongs to no ask.
+    let (made, _) = reply(Done::Session(session::Done::AddWallet(Ok(id))));
+    let _ = deliver(&mut state, &view, made);
+    assert!(state.explore().made().is_some_and(|m| m.id == id));
+    // After a leave the answer to the next make belongs to no ask.
     let _ = notice(&mut state, &view, Notice::Left);
-    let spending = view.ctx().view.session.wallets().first().map(|w| w.id);
-    if let Some(id) = spending {
-        let (late, _) = reply(Done::Session(session::Done::AddWallet(Ok(id))));
-        let _ = deliver(&mut state, &view, late);
-        assert!(state.explore().made().is_none());
-    }
+    let _ = press(&mut state, &view, X::Page(Tab::Path));
+    let mut fx = press(&mut state, &view, X::Make);
+    let (_, reply) = changed(fx.changes.pop().unwrap());
+    let _ = notice(&mut state, &view, Notice::Left);
+    let (late, _) = reply(Done::Session(session::Done::AddWallet(Ok(id))));
+    let _ = deliver(&mut state, &view, late);
+    assert!(state.explore().made().is_none());
     // The coin type of the other network is no standard account of this one.
-    let other = Msg::PathField(FieldMsg::Fill(SecretText::of("84h/1h/0h/0/0")));
+    let other = Msg::PathField(FieldMsg::Fill(SecretText::of("84h/0h/0h/0/0")));
     let _ = deliver(&mut state, &view, other);
     assert!(!drawn(&view, &state).contains(&Press::Explore(X::Make)));
     let none = press(&mut state, &view, X::Make);
