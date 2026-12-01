@@ -96,8 +96,33 @@ fn refused(state: &State, tx: u8, amounts: &[u64]) -> Option<Before> {
     vaults::Read::amounts(state).refused(&[tx; 32], amounts)
 }
 
-/// Invariant: a transaction signed here is read back, with the amounts it stated, after a sealing lock and the vault opened again, and the same transaction stating other amounts is then refused.
-/// Regression: the amounts lived only in memory, so a transaction shown with other amounts after a lock was signed twice (the two-round attack).
+/// The file of vault `id` sealed as it stands in `state`, opened again as Unlock hands it over.
+fn reopened(state: &mut State, id: VaultId, name: &str, file: u32) -> faraday_vault_unlock::Opened {
+    use faraday_keys::job::StretchJob;
+    use faraday_text::secret::SecretText;
+    let sealed = state
+        .open
+        .store
+        .seal_job(
+            id,
+            &[9; faraday_keys::vault::SEAL_RANDOM_LEN],
+            &[0; 16 * 64],
+            None,
+        )
+        .map(|job| job.run(faraday_app_test::test_compute()))
+        .and_then(|s| s.into_file().ok())
+        .unwrap_or_else(|| unreachable!());
+    faraday_vault_unlock::Opened {
+        stretched: StretchJob::open(sealed, SecretText::of("abc"))
+            .run(faraday_app_test::test_compute()),
+        file: faraday_kernel::FileId::minted(file),
+        name: faraday_text::Text::of(name),
+        key_file: None,
+    }
+}
+
+/// Invariant: a transaction signed here is written into the vault at a sealing lock, read from that file when it is opened again, and the same transaction stating other amounts is then refused, naming the vault.
+/// Regression: a vault's signed-amount records were read at no open, so a transaction shown with other amounts in a later session was signed twice (the two-round attack).
 /// Owner: app
 #[test]
 fn a_noted_transaction_is_refused_with_other_amounts_after_a_seal_and_a_reopen() {
@@ -115,21 +140,20 @@ fn a_noted_transaction_is_refused_with_other_amounts_after_a_seal_and_a_reopen()
     // The vault is changed by the note alone: the Lock sheet asks about it.
     assert!(state.open.changed(id));
     sealing_close(&mut state, &cx);
-    let kept = written(&state, id);
-    assert_eq!(kept.len(), 1);
-    // A later session: the same vault read again from its records.
+    assert_eq!(written(&state, id).len(), 1);
+    // A later session opens the sealed file through Unlock's answer.
     let mut later = start(&view);
-    assert!(crate::update::keep(&mut later, opened_of("a.kdbx", 7, 1)).is_ok());
+    let _ = seen(Vaults::update(
+        &mut later,
+        Msg::Opened(Box::new(reopened(&mut state, id, "a.kdbx", 1))),
+        &cx,
+    ));
     let id = later
         .open
         .each()
         .last()
         .map(|o| o.id)
         .unwrap_or_else(|| unreachable!());
-    for e in &kept {
-        later.open.store.insert(id, amounts::record_of(e));
-    }
-    crate::signed::opened(&mut later, true, id);
     assert_eq!(refused(&later, 9, &[5000, 701]), Some(Before::Vault(id)));
     assert_eq!(refused(&later, 9, &[5000, 700]), None);
     assert_eq!(
@@ -138,34 +162,50 @@ fn a_noted_transaction_is_refused_with_other_amounts_after_a_seal_and_a_reopen()
     );
 }
 
-/// Invariant: with the setting off nothing is read, noted, compared or written, and what waited before it was turned off is written at the next seal once it is on again.
-/// Regression: the memory compared and wrote with the setting off, so a person who turned it off still had amounts written into their vault, or refused for a record they chose not to keep.
+/// Invariant: with the setting off a transaction is still compared and noted, and only the write into a vault stops; turned on again, what waited is written at the next seal.
+/// Regression: the setting also switched the comparison and the note off, so with it off a coordinator got a second signature over one transaction with other amounts, which `main` refused.
 /// Owner: app
 #[test]
-fn with_the_setting_off_nothing_is_compared_or_written_and_what_waited_is_kept() {
+fn with_the_setting_off_amounts_are_compared_and_noted_but_not_written() {
     let (on, off) = (settings(true), settings(false));
     let view = TestView::device().with_selftest_passed();
     let mut cx = view.ctx();
-    cx.view.settings = &on;
+    cx.view.settings = &off;
     let mut state = start(&view);
     let id = open(&mut state, &cx, "a.kdbx", 7, 1);
     note(&mut state, &cx, 9, &[10]);
-    cx.view.settings = &off;
+    assert_eq!(refused(&state, 9, &[11]), Some(Before::Here));
+    assert_eq!(
+        vaults::Read::amounts(&state).signed(&[9; 32]),
+        Some((vec![10], Before::Here))
+    );
     choices(&mut state, &cx);
-    assert_eq!(refused(&state, 9, &[11]), None);
-    assert_eq!(vaults::Read::amounts(&state).signed(&[9; 32]), None);
-    // Nothing more is noted, and a sealing lock writes nothing of what waits.
     note(&mut state, &cx, 8, &[20]);
+    assert_eq!(refused(&state, 8, &[21]), Some(Before::Here));
+    assert_eq!(vaults::Read::amounts(&state).remembered(), 2);
+    // A sealing lock writes nothing, and the vault is not changed by what waits.
+    assert!(!state.open.changed(id));
     sealing_close(&mut state, &cx);
     assert!(written(&state, id).is_empty());
-    assert_eq!(vaults::Read::amounts(&state).remembered(), 1);
-    // On again: compared again, and written at the next seal.
+    // On again: what waits is written at the next seal.
     cx.view.settings = &on;
     choices(&mut state, &cx);
-    assert_eq!(refused(&state, 9, &[11]), Some(Before::Here));
-    assert_eq!(refused(&state, 8, &[21]), None);
     sealing_close(&mut state, &cx);
-    assert_eq!(written(&state, id).len(), 1);
+    assert_eq!(written(&state, id).len(), 2);
+}
+
+/// Invariant: a session that never opens a vault notes what it signs and refuses the same transaction with other amounts.
+/// Regression: the memory was off until a vault opened or a setting changed, so a device that signed with no vault open signed the same transaction again with other amounts.
+/// Owner: app
+#[test]
+fn a_session_with_no_vault_notes_and_refuses() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    assert!(state.open.each().is_empty());
+    note(&mut state, &cx, 9, &[5000, 700]);
+    assert_eq!(refused(&state, 9, &[5000, 701]), Some(Before::Here));
+    assert_eq!(refused(&state, 9, &[5000, 700]), None);
 }
 
 /// Invariant: a vault locked alone from its card is sealed holding the signed amounts noted before, so the next session finds them.
@@ -225,11 +265,11 @@ fn the_first_amounts_stay_and_a_vault_record_is_never_replaced() {
     assert_eq!(state.open.store.records(id).of(kind::AMOUNTS).count(), 2);
 }
 
-/// Invariant: a vault closed lets go of what was read from it, and a lock leaves nothing held.
-/// Regression: a closed vault's amounts stayed compared against, refusing a transaction for a vault no longer open, and a lock kept them in the session.
+/// Invariant: a vault closed lets go of what was read from it, what waits stays through the close and is carried across a lock and read back at the next start, and what a vault held is not carried; what waits alone holds nothing a lock would lose.
+/// Regression: a lock dropped what waited, so a transaction shown with other amounts after a lock was signed twice (`main` carried it), and what waited kept the idle power-off from running.
 /// Owner: app
 #[test]
-fn a_closed_vault_and_a_lock_let_the_signed_amounts_go() {
+fn what_waits_is_carried_across_a_lock_and_read_back_at_start() {
     let s = settings(true);
     let view = TestView::device().with_selftest_passed();
     let mut cx = view.ctx();
@@ -256,10 +296,14 @@ fn a_closed_vault_and_a_lock_let_the_signed_amounts_go() {
         &cx,
     ));
     assert_eq!(refused(&state, 9, &[2]), None);
-    // What waits stays until the lock, which empties it.
     assert_eq!(refused(&state, 8, &[4]), Some(Before::Here));
-    assert!(state.holds().session);
-    state.at_lock();
     assert!(!state.holds().session);
+    let mut carried = faraday_kernel::Carried::empty();
+    Vaults::carry(&mut state, &mut carried);
+    state.at_lock();
     assert_eq!(refused(&state, 8, &[4]), None);
+    let later = State::start(&mut carried, &cx);
+    assert_eq!(refused(&later, 8, &[4]), Some(Before::Here));
+    assert_eq!(refused(&later, 8, &[3]), None);
+    assert_eq!(refused(&later, 9, &[2]), None);
 }

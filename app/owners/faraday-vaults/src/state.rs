@@ -404,7 +404,8 @@ pub struct State {
     /// The nonce history (03 §7.5): not secret, carried by no entry, emptied after the seal.
     #[lock(session)]
     pub(crate) nonces: Nonces,
-    /// The signed amounts (03 §7.7): not secret, carried by no entry, emptied after the seal.
+    /// The signed amounts (03 §7.7): not secret, what waits carried by its entry, emptied after
+    /// the seal.
     #[lock(session)]
     pub(crate) amounts: Amounts,
 }
@@ -422,7 +423,7 @@ impl State {
             summaries: Summaries::default(),
             gates: Gates::default(),
             nonces: Nonces::default(),
-            amounts: Amounts::default(),
+            amounts: crate::signed::start(carried, cx.view.settings.seal_amounts),
         }
     }
 }

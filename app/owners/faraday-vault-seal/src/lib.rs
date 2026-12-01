@@ -46,5 +46,5 @@ pub struct VaultSeal;
 pub const SEAL: JobKind = JobKind("vault-seal.seal");
 
 pub const JOBS: &[JobKind] = &[SEAL];
-pub const CARRY: &[CarryName] = &[SEALED];
+pub const CARRY: &[CarryName] = &[SEALED, amounts::WAITING];
 pub const ANCHORS: &[Anchor] = &[];

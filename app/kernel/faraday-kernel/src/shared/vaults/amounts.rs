@@ -34,9 +34,10 @@ fn add(index: &mut Index, e: &SignedAmounts) {
 /// What a signing compares against: what each open vault held when it was read, and what was
 /// noted here since (03 §7.7). Not secret. Its fields are private and the vault owner alone
 /// changes it (A40); a clone shares its maps.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct Amounts {
-    /// The setting, as the owner last read it.
+    /// The setting, as the owner last read it: it decides only what a seal writes (`write_into`,
+    /// `lacks`); what is compared and noted never reads it. On from the start, as `main`'s was.
     on: bool,
     /// What each open vault holds. A vault's `None` is a test's (`of_entries`).
     held: Vec<(Option<VaultId>, Arc<Index>)>,
@@ -48,13 +49,9 @@ pub struct Amounts {
 
 impl Amounts {
     /// Costs a map lookup per open vault. Where `tx` was signed with amounts other than
-    /// `amounts` (an open vault's record is named before one noted here); `None` with the setting
-    /// off.
+    /// `amounts` (an open vault's record is named before one noted here), whatever the setting.
     #[must_use]
     pub fn refused(&self, tx: &[u8; 32], amounts: &[u64]) -> Option<Before> {
-        if !self.on {
-            return None;
-        }
         let other = |i: &Index| {
             i.get(tx)
                 .is_some_and(|lists| lists.iter().any(|a| a.as_slice() != amounts))
@@ -72,12 +69,9 @@ impl Amounts {
     }
 
     /// Costs a map lookup per open vault. The amounts `tx` was signed with, and where, an open
-    /// vault's record named before one noted here; `None` with the setting off.
+    /// vault's record named before one noted here.
     #[must_use]
     pub fn signed(&self, tx: &[u8; 32]) -> Option<(Vec<u64>, Before)> {
-        if !self.on {
-            return None;
-        }
         self.held
             .iter()
             .find_map(|(v, h)| {
@@ -93,7 +87,7 @@ impl Amounts {
     }
 
     /// How many transactions are remembered: those the open vaults hold and those waiting, each
-    /// once, whatever the setting.
+    /// once.
     #[must_use]
     pub fn remembered(&self) -> usize {
         let mut seen = BTreeSet::new();
@@ -122,16 +116,8 @@ impl Amounts {
         self.on
     }
 
-    fn is_empty(&self) -> bool {
-        self.held.is_empty() && self.pending.is_empty()
-    }
-
-    /// Takes in what open vault `id` holds, in place of what it was read to hold before. Nothing
-    /// is read with the setting off.
+    /// Takes in what open vault `id` holds, in place of what it was read to hold before.
     pub fn read_vault(&mut self, id: VaultId, entries: &[SignedAmounts]) {
-        if !self.on {
-            return;
-        }
         let mut index = Index::new();
         for e in entries {
             add(&mut index, e);
@@ -141,10 +127,10 @@ impl Amounts {
         self.generation += 1;
     }
 
-    /// Adds `tx` with the amounts its inputs stated, with the setting on, unless it is waiting
-    /// already (the first stay); whether it was added. Past [`AMOUNTS_CAP`] the oldest goes.
+    /// Adds `tx` with the amounts its inputs stated unless it is waiting already (the first stay);
+    /// whether it was added. Past [`AMOUNTS_CAP`] the oldest goes.
     pub fn note(&mut self, tx: [u8; 32], amounts: &[u64]) -> bool {
-        if !self.on || amounts.is_empty() || self.pending.iter().any(|e| e.tx == tx) {
+        if amounts.is_empty() || self.pending.iter().any(|e| e.tx == tx) {
             return false;
         }
         let pending = Arc::make_mut(&mut self.pending);
@@ -170,6 +156,21 @@ impl Amounts {
             self.generation += 1;
         }
         changed
+    }
+
+    /// What waited at a lock, taken in at the next start: `main`'s carried memory. Only the
+    /// vault owner's `start` calls it, on an empty `Amounts`.
+    pub fn restore(&mut self, waiting: Vec<SignedAmounts>) {
+        let mut pending = Vec::new();
+        for e in waiting {
+            if !e.amounts.is_empty() && !pending.iter().any(|p: &SignedAmounts| p.tx == e.tx) {
+                pending.push(e);
+            }
+        }
+        let over = pending.len().saturating_sub(AMOUNTS_CAP);
+        pending.drain(..over);
+        self.pending = Arc::new(pending);
+        self.generation += 1;
     }
 
     /// The setting, as the owner reads it. Whether it changed.
@@ -198,17 +199,30 @@ impl Amounts {
     }
 }
 
+impl Default for Amounts {
+    fn default() -> Self {
+        Amounts {
+            on: true,
+            held: Vec::new(),
+            pending: Arc::default(),
+            generation: 0,
+        }
+    }
+}
+
 impl AtLock for Amounts {
+    /// What waits is carried across a lock, so it holds nothing a lock would lose; an open vault's
+    /// records are the vault's.
     fn holds(&self) -> Holds {
         Holds {
-            session: !self.is_empty(),
+            session: !self.held.is_empty(),
             ..Holds::NONE
         }
     }
 
     fn hide(&mut self) {}
 
-    /// Empty: not secret, and carried by no entry (03 §7.7).
+    /// Empty: not secret, and `pending` is carried by its entry before this (03 §7.7).
     fn at_lock(&mut self) {
         *self = Amounts::default();
     }

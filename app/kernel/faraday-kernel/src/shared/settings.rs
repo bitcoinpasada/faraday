@@ -59,7 +59,7 @@ impl Default for Settings {
             },
             scale_pct: 100,
             rotation: Orientation::Landscape,
-            seal_amounts: false,
+            seal_amounts: true,
             nonce_history: false,
         }
     }

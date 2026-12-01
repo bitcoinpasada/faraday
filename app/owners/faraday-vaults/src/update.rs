@@ -45,6 +45,7 @@ impl Feature for Vaults {
     /// What the lock did with each vault goes across (05 §7.4).
     fn carry(state: &mut State, into: &mut Carried) {
         <faraday_vault_seal::VaultSeal as Feature>::carry(&mut state.seal, into);
+        signed::carry(state, into);
     }
 }
 
