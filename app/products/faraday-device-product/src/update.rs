@@ -212,8 +212,10 @@ fn out(out: faraday_device::Out) -> Route<Msg, Top> {
         Out::Away(sheet) => Route::To(Msg::Away(sheet)),
         Out::Top(top) => Route::Up(top),
         Out::Search { typed, focused } => Route::To(Msg::Find { typed, focused }),
-        // Nothing built sends a scan, a camera hold or a sample yet.
-        Out::Leave(_) | Out::Camera(_) | Out::Sample(_) => todo!(),
+        // The device app has no Practice and no strip: a sample asked for is dropped (09 §2.1).
+        Out::Sample(_) => Route::Drop,
+        // Nothing built sends a scan or a camera hold yet.
+        Out::Leave(_) | Out::Camera(_) => todo!(),
     }
 }
 

@@ -274,6 +274,9 @@ pub struct Begin {
     pub fixed: Option<(u8, u8)>,
     /// The dice the person chose earlier this session.
     pub dice: DiceChoice,
+    /// The flow runs in Practice: the person's own rolled strings never leave the entry
+    /// screen (`docs/CODEX32.md` §12).
+    pub practice: bool,
 }
 
 /// A symbol's character, lowercase, from a masked scan of the whole alphabet.

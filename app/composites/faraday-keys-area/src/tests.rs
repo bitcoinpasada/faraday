@@ -116,7 +116,13 @@ fn a_message_reaches_the_codex32_worksheet_and_a_lock_wipes_it() {
     let cx = view.ctx();
     let mut state = Keys::start(&mut Carried::empty(), &cx).0;
     assert!(!state.codex_shares.open());
-    let _ = Keys::update(&mut state, Msg::OpenCodex32, &cx);
+    // The choice on New key's Start card, as the person presses it, and what it sends on.
+    let mut waiting = vec![Msg::KeyGen(FlowMsg::Own(Own::Press(KeyPress::Start(
+        STARTS[1].index(),
+    ))))];
+    while let Some(msg) = waiting.pop() {
+        waiting.extend(seen(Keys::update(&mut state, msg, &cx)).thens);
+    }
     assert!(state.codex_shares.open());
     let _ = Keys::update(
         &mut state,
@@ -131,6 +137,34 @@ fn a_message_reaches_the_codex32_worksheet_and_a_lock_wipes_it() {
     assert_eq!(state.codex_shares.make().identifier().as_str(), "a");
     state.at_lock();
     assert_eq!(state.codex_shares.make().identifier().as_str(), "");
+    assert!(!state.codex_shares.open());
+}
+
+/// Invariant: Continue on the Entropy card's Type shares by hand closes the worksheet and opens Add a key.
+/// Regression: The hand-over is dropped by the keys area, so the way is drawn and its Continue shows nothing.
+/// Owner: app
+#[test]
+fn type_shares_by_hand_opens_add_a_key_and_closes_the_worksheet() {
+    use faraday_codex_shares::Press as Sheet;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    let mut opened = false;
+    let mut waiting = vec![Msg::OpenCodex32];
+    waiting.extend([Sheet::Next.into()].map(Msg::CodexShares));
+    for c in "name".chars() {
+        waiting.push(Msg::CodexShares(faraday_codex_shares::Msg::Key(Key::Char(
+            c,
+        ))));
+    }
+    waiting.extend([Sheet::Next, Sheet::Way(2), Sheet::Next].map(|p| Msg::CodexShares(p.into())));
+    waiting.reverse();
+    while let Some(msg) = waiting.pop() {
+        let fx = seen(Keys::update(&mut state, msg, &cx));
+        opened |= fx.outs.iter().any(|o| matches!(o, Out::Open(Page::Entry)));
+        waiting.extend(fx.thens);
+    }
+    assert!(opened);
     assert!(!state.codex_shares.open());
 }
 

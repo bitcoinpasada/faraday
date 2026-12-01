@@ -176,6 +176,8 @@ pub struct Make {
     sample: bool,
     /// In Practice, the sample's published strings; `None` outside Practice.
     demo: Option<Vec<Codex32>>,
+    /// The flow runs in Practice (told at begin): the strings made never leave the entry.
+    practice: bool,
 }
 
 impl Make {
@@ -230,6 +232,7 @@ impl Make {
             hand: false,
             sample: false,
             demo: None,
+            practice: opening.practice,
         };
         if booklet::faces_ok(opening.dice.faces) {
             m.dice_choice = opening.dice;
@@ -991,7 +994,7 @@ impl Make {
             Some(Card::Enter) if self.strings.is_some() => {
                 // In Practice the strings made never leave the entry: the sample stands in their
                 // place (§12).
-                if !self.sample && self.demo.is_some() && !self.put_sample(c) {
+                if self.practice && !self.sample && !self.put_sample(c) {
                     return;
                 }
                 self.seen = vec![false; self.tabs().len()];
@@ -1046,7 +1049,8 @@ impl Make {
     /// Practice has no sample.
     fn put_sample(&mut self, c: &Compute) -> bool {
         let Some(set) = self.demo.as_ref() else {
-            return true;
+            self.note = Some(Note::NoSample);
+            return false;
         };
         let n = set.first().map_or(0, Codex32::threshold) + 1;
         match WorkSet::given(c, set, Making::All(n)) {

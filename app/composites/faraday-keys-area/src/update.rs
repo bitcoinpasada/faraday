@@ -252,6 +252,7 @@ fn codex_begin(cx: &Ctx<'_>) -> faraday_codex_shares::Begin {
     }
     faraday_codex_shares::Begin {
         taken,
+        practice: cx.view.mode.practice,
         ..Default::default()
     }
 }

@@ -871,7 +871,13 @@ The session's changes, from the inventory's uses (`features/wallets.md`, `add-ke
 
 ```rust
 /// A key as it comes in: each variant a wiping type, moved in (K-3).
-pub enum KeyInput { Words(SecretText), Seed(Bytes), Xprv(SecretText), Shares(Vec<SecretText>) }
+pub enum KeyInput {
+    Words(SecretText),
+    Seed(Bytes),
+    Xprv(SecretText),
+    Shares(Vec<SecretText>),
+    Codex32(faraday_keys::CodexKey),
+}
 /// F254's sheet: the wallet of several keys the person is shown before it comes in. The
 /// session checks it again at `ConfirmWallet`.
 pub struct Confirm { pub policy: WalletPolicy, pub name: Option<Text>, pub source: WalletSource }

@@ -71,15 +71,17 @@ impl KeyGen {
         self.at
     }
 
-    /// The Start card's choices this flow offers: making words; making codex32 shares (its
-    /// cards are `codex-shares`', not routed yet, so it is not offered) and SLIP-39 making are
+    /// The Start card's choices this flow offers: making words and making codex32 shares (its
+    /// cards are `codex-shares`', which the parent opens on `Out::Codex32`); SLIP-39 making is
     /// open work, and the ways of adding a key already held only where `held_offered`.
     pub fn starts(&self) -> Vec<Start> {
         STARTS
             .iter()
             .copied()
             .filter(|s| match s {
-                Start::Make(f) => matches!(f, faraday_forms::Form::Words),
+                Start::Make(f) => {
+                    matches!(f, faraday_forms::Form::Words | faraday_forms::Form::Codex32)
+                }
                 Start::Type(_) | Start::Scan => self.held_offered,
             })
             .collect()

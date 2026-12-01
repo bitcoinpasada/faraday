@@ -4,7 +4,8 @@
 
 use faraday_app_test::{TestView, seen};
 use faraday_bip::codex32::{Codex32, Refusal as Decoded};
-use faraday_kernel::{AtLock, Feature, Holds};
+use faraday_kernel::shared::AnyChange;
+use faraday_kernel::{AtLock, Feature, Holds, KeyId};
 use faraday_keys::Reveal;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
@@ -372,7 +373,7 @@ fn a_loaded_flow_takes_only_view_presses() {
     assert!(s.make().check_open());
     // A locked flow asks nothing more.
     let fx = send(&mut s, Msg::Press(Press::Lock), &view);
-    assert!(fx.outs.is_empty());
+    assert!(fx.changes.is_empty());
 }
 
 /// Invariant: Lock in is refused before the set is whole on Strings made, before the self-test has passed, and with a stick in the way.
@@ -837,4 +838,126 @@ fn the_rollers_faces_come_from_the_drawn_bytes() {
     assert!(a.make().entered_any() || a.make().seq_len() > 0);
     assert_eq!(a.make().seq_len(), b.make().seq_len());
     assert!(a.make().five().char_rolled(0) || a.make().five().is_rolled(0, 0));
+}
+
+/// Locks the flow in on `view`: Lock in sends the session's `AddKey`, its answer carries the key
+/// `minted(1)`; what the flow sends then is returned as the session's changes.
+fn lock_and_answer(s: &mut State, view: &TestView) -> Vec<faraday_kernel::session::Change> {
+    let asked = send(s, Msg::Press(Press::Lock), view);
+    let mut sent = Vec::new();
+    for c in asked.changes {
+        let (AnyChange::Session(change), _) = faraday_app_test::changed(c) else {
+            panic!("Lock in is a session change")
+        };
+        sent.push(change);
+    }
+    let after = send(s, Msg::Loaded(Ok(Some(KeyId::minted(1)))), view);
+    for c in after.changes {
+        let (AnyChange::Session(change), _) = faraday_app_test::changed(c) else {
+            panic!("the hold is a session change")
+        };
+        sent.push(change);
+    }
+    sent
+}
+
+/// Invariant: A set made here is added and then held for its backup, so no wallet signs with it before the backup is done; a set typed in or corrected is added and not held.
+/// Regression: Lock in answers without sending Hold for a set made here, so a wallet using the key signs at once.
+/// Owner: app
+#[test]
+fn a_set_made_here_is_held_for_its_backup_and_one_typed_in_is_not() {
+    use faraday_kernel::session::Change;
+    let view = TestView::device().with_selftest_passed();
+    let mut made = made_card();
+    let sent = lock_and_answer(&mut made, &view);
+    assert_eq!(sent.len(), 2);
+    assert!(matches!(sent[0], Change::AddKey(_)));
+    assert!(matches!(&sent[1], Change::Hold(h) if h.0 == KeyId::minted(1)));
+    assert!(made.make().locked());
+
+    let mut typed = State::new();
+    let _ = send(
+        &mut typed,
+        Msg::Given {
+            kind: Given::Rest,
+            strings: vec![
+                Codex32::parse(SHARE_A).expect("A"),
+                Codex32::parse(SHARE_C).expect("C"),
+            ],
+            mark: Some(Mark::Corrected),
+            begin: Begin::default(),
+        },
+        &view,
+    );
+    press(&mut typed, Press::Next);
+    press(&mut typed, Press::Next);
+    assert_eq!(typed.make().open(), Some(Card::Strings));
+    let n = typed.make().strings().map_or(0, <[_]>::len);
+    for _ in 0..n {
+        press(&mut typed, Press::Skip);
+        press(&mut typed, Press::Skip);
+    }
+    assert_eq!(typed.make().open(), Some(Card::Made));
+    let sent = lock_and_answer(&mut typed, &view);
+    assert_eq!(sent.len(), 1);
+    assert!(matches!(sent[0], Change::AddKey(_)));
+    assert!(typed.make().locked());
+}
+
+/// A flow begun in Practice, on its Enter card with a set named `xyzs` typed in by hand.
+fn practice_flow() -> State {
+    let view = TestView::device();
+    let mut s = State::new();
+    let _ = send(
+        &mut s,
+        Msg::Begin(Begin {
+            practice: true,
+            ..Begin::default()
+        }),
+        &view,
+    );
+    press(&mut s, Press::Next);
+    typ(&mut s, "xyzs");
+    press(&mut s, Press::Next);
+    press(&mut s, Press::Way(1));
+    press(&mut s, Press::Next);
+    assert_eq!(s.make().open(), Some(Card::Enter));
+    typ(&mut s, DATA_A);
+    typ(&mut s, DATA_C);
+    assert!(
+        s.make()
+            .strings()
+            .is_some_and(|v| v.iter().all(|t| t.as_str().starts_with("ms12xyzs")))
+    );
+    s
+}
+
+/// Invariant: In Practice the strings the person's own entry made never leave the entry card: with no sample Continue stays on Enter with the no-sample note, and with the sample Strings shows the sample's strings.
+/// Regression: Practice shows the strings of a seed rolled or typed there, or a missing sample lets them through.
+/// Owner: app
+#[test]
+fn in_practice_the_own_strings_are_replaced_by_the_sample_or_stay_on_enter() {
+    let mut none = practice_flow();
+    press(&mut none, Press::Next);
+    assert_eq!(none.make().open(), Some(Card::Enter));
+    assert!(matches!(none.make().note(), Some(Note::NoSample)));
+
+    let mut with = practice_flow();
+    let view = TestView::device();
+    let sample = vec![
+        Codex32::parse(SHARE_A).expect("A"),
+        Codex32::parse(SHARE_C).expect("C"),
+    ];
+    let _ = send(&mut with, Msg::Sample(sample), &view);
+    press(&mut with, Press::Next);
+    assert_eq!(with.make().open(), Some(Card::Sheets));
+    assert!(with.make().sample());
+    let shown: Vec<String> = with
+        .make()
+        .strings()
+        .expect("strings")
+        .iter()
+        .map(|t| t.as_str().to_owned())
+        .collect();
+    assert!(!shown.is_empty() && shown.iter().all(|t| t.starts_with("ms12name")));
 }
