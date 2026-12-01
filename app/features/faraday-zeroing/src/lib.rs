@@ -1,7 +1,6 @@
 //! A feature of the app: delete and zeroing.
 //! Section 09 §4.4 and §4.6, §4.7: the feature's shape.
 
-#![expect(dead_code, reason = "the fields are read once the bodies are written")]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -11,14 +10,18 @@ mod model;
 mod msg;
 mod page;
 mod present;
+mod rules;
 mod state;
 mod update;
+
+#[cfg(test)]
+mod tests;
 
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
 pub use model::Model;
-pub use msg::{Msg, Out, Press};
+pub use msg::{Msg, Out, Press, Said, What, Why};
 pub use state::State;
 pub use update::Refusal;
 
@@ -38,3 +41,17 @@ pub const ANCHORS: &[Anchor] = &[
         n: 1,
     },
 ];
+
+/// Where a sheet's scroll stands, keyed beside the sheet's own anchor.
+pub(crate) fn scroll(n: u32) -> Anchor {
+    Anchor {
+        scope: "zeroing.Scroll",
+        n,
+    }
+}
+
+/// The Delete sheet's hold.
+pub(crate) const HOLD: Anchor = Anchor {
+    scope: "zeroing.Hold",
+    n: 2,
+};
