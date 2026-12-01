@@ -102,10 +102,6 @@ impl Typed {
         self.window.set(&text[from..to]);
     }
 
-    pub(crate) fn last(&self) -> Last {
-        self.field.last()
-    }
-
     pub(crate) fn refuse(&mut self, why: Option<Why>) {
         self.refused = why;
     }

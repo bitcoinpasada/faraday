@@ -182,12 +182,19 @@ impl Psbt {
     /// carries a BIP-375 silent payment field (version 0 or 2) or a version 2 one that does not
     /// read as version 0. The one reading of "a PSBT" for what the device takes in.
     pub fn read(c: &Compute, bytes: &[u8]) -> Option<Self> {
+        Self::read_kept(c, bytes).map(|(p, _)| p)
+    }
+
+    /// Costs what [`Psbt::read`] costs: the same reading, and with the version 0 form the
+    /// version 2 PSBT it was read from when it came as one, for a caller that answers in the
+    /// version it was given.
+    pub fn read_kept(c: &Compute, bytes: &[u8]) -> Option<(Self, Option<crate::v2::PsbtV2>)> {
         let text = core::str::from_utf8(bytes).ok().map(str::trim);
         if let Some(p) = Self::parse_bytes(c, bytes)
             .ok()
             .or_else(|| Self::parse_base64(c, text?).ok())
         {
-            return (!p.has_silent_fields()).then_some(p);
+            return (!p.has_silent_fields()).then_some((p, None));
         }
         let v2 = crate::v2::PsbtV2::parse_bytes(c, bytes)
             .ok()
@@ -195,7 +202,8 @@ impl Psbt {
         if v2.has_silent_fields() {
             return None;
         }
-        v2.to_v0(c).ok()
+        let v0 = v2.to_v0(c).ok()?;
+        Some((v0, Some(v2)))
     }
 
     /// Whether a version 0 PSBT carries a BIP-375 field type (global 0x07 or 0x08, input 0x1d or

@@ -662,6 +662,46 @@ fn a_psbt_that_spends_nothing_of_the_key_is_not_signed() {
     assert!(state.sweep().sheet().is_some_and(|s| s.signed().is_none()));
 }
 
+/// BIP-375's vector: a version 2 PSBT with silent payment fields.
+const PSBT_SILENT: &str = "cHNidP8B+wQCAAAAAQIEAgAAAAEEAQEBBQEBAQYBAAABDiAYpxdmOwurFLEqGncTI/8eQHndUy5d0T4o6hCBxwCYSgEPBAAAAAABAQqghgEAAAAAAAFSIgICyBe7dSGvw16pbzv7Jw5utQ3f+lVgYnuWH+wA8pllCL9HMEQCIHLzeIUvuENyYHLyUHbw53Vg7UwuBHFm7mpibHW/2znWAiAhKq5fCVdONB9YhvX/8y9XFuq5AwpKU3nmAWtqTULcJAEBAwQBAAAAIgYCyBe7dSGvw16pbzv7Jw5utQ3f+lVgYnuWH+wA8pllCL8IAAAAgAAAAAABEAT+////Ih0Cekh/wZ+3aYd7h0LW6hgRjzxOcrHqjG3mAqetSkHb4GghA+yk/xG3KOLg9gzmIilDpv9VudlfYnv5qZ0IS8hy1QpbIh4Cekh/wZ+3aYd7h0LW6hgRjzxOcrHqjG3mAqetSkHb4GhAihOzmFVF9yvW6JcUrrkJs+NUqEKpu4tWzQ7e0h34oZlZizEiikngvX6VzhBT98WyistUOmhwdgDjzomCLuMgIQABAwgYcwEAAAAAAAEEIlEgMm31D+Cge3rLcgcL6ztjLrmtFbppXMHlqmqgB7YUb9gBCUICekh/wZ+3aYd7h0LW6hgRjzxOcrHqjG3mAqetSkHb4GgDYeGx6d5eQssgB/fKVLng1X7ROTj61W0/GeV1E6j84DkA";
+
+/// Invariant: The sweep refuses a PSBT with a BIP-375 silent payment field, in version 0 and in version 2, opening no review, where it reviews and signs the same PSBT without the field.
+/// Regression: The sweep read a PSBT its own way, with no silent payment check, and signed one that every other reader of what the device takes in refuses.
+/// Owner: app
+#[test]
+fn the_sweep_refuses_a_psbt_with_a_silent_payment_field() {
+    let view = ready();
+    let cx = view.ctx();
+    let reviewed = |bytes: Vec<u8>| {
+        let mut state = State::new();
+        sweep_with(&mut state, &view, &wif(1, NetworkKind::Main));
+        let _ = seen(Seeds::update(
+            &mut state,
+            Msg::Code(Scanned::Sweep, Bytes::new(bytes)),
+            &cx,
+        ));
+        state.sweep().sheet().and_then(|s| s.review()).is_some()
+    };
+    let mut state = State::new();
+    sweep_with(&mut state, &view, &wif(1, NetworkKind::Main));
+    let plain = sweep_psbt(&state, &account_to_address());
+    assert!(reviewed(plain.clone()));
+    // Version 0 with one BIP-375 field type among its unknown fields.
+    let mut with =
+        faraday_psbt::Psbt::parse_bytes(test_compute(), &plain).unwrap_or_else(|_| unreachable!());
+    with.inner_mut().unknown.insert(
+        bitcoin::psbt::raw::Key {
+            type_value: 0x07,
+            key: vec![],
+        },
+        vec![0],
+    );
+    assert!(!reviewed(with.to_bytes()));
+    assert!(!reviewed(with.to_base64().into_bytes()));
+    // Version 2.
+    assert!(!reviewed(PSBT_SILENT.as_bytes().to_vec()));
+}
+
 /// Invariant: Done and a lock erase the swept key and the sweep, and a page left erases them, with no message sent by hand.
 /// Regression: A swept private key stayed in the app's state after leaving the page, because a flag for a scanner the wallets area never opens kept it, and after Done or a lock.
 /// Owner: app

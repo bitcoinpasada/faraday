@@ -110,5 +110,9 @@ fn a_scan_answer_comes_back_to_decode_once() {
 #[test]
 fn what_decode_is_sent_is_never_public() {
     use faraday_kernel::Message;
-    assert!(Msg::Decode(faraday_decode::Msg::Pasted(SecretText::of("0100"))).public().is_none());
+    assert!(
+        Msg::Decode(faraday_decode::Msg::Pasted(SecretText::of("0100")))
+            .public()
+            .is_none()
+    );
 }

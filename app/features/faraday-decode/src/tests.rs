@@ -197,9 +197,7 @@ fn typed_with(cx: &faraday_kernel::Ctx<'_>, text: &str) -> Typed {
 /// A key of the field, as the composite sends it.
 fn key(state: &mut State, cx: &faraday_kernel::Ctx<'_>, key: Key) -> Last {
     let _ = Decode::update(state, Msg::Field(FieldMsg::Key(key)), cx);
-    state
-        .typed_mut()
-        .map_or(Last::Nothing, |t| t.last())
+    state.typed_mut().map_or(Last::Nothing, |t| t.after_field())
 }
 
 fn type_text(state: &mut State, cx: &faraday_kernel::Ctx<'_>, text: &str) {
@@ -298,7 +296,12 @@ fn a_long_text_is_drawn_as_a_window_round_the_caret() {
     let _ = Decode::update(&mut state, Press::TypeIt.into(), &cx);
     type_text(&mut state, &cx, "abc");
     assert_eq!(drawn(&view, &state), "abc");
-    let long = format!("{}{}{}", "a".repeat(5000), "b".repeat(5000), "c".repeat(5000));
+    let long = format!(
+        "{}{}{}",
+        "a".repeat(5000),
+        "b".repeat(5000),
+        "c".repeat(5000)
+    );
     let _ = Decode::update(&mut state, Msg::Pasted(SecretText::of(&long)), &cx);
     let at_end = drawn(&view, &state);
     assert!(at_end.len() < 1000 && at_end.ends_with("ccc") && !at_end.contains('a'));

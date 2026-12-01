@@ -243,23 +243,13 @@ pub(crate) fn btc(sat: u64) -> Text {
 }
 
 /// The PSBT in `data`, as bytes or as base64 text, in version 0, with the version 2 PSBT it was
-/// read from when it came as one.
+/// read from when it came as one; none when it carries a BIP-375 silent payment field, as
+/// everywhere on the device.
 pub(crate) fn read_psbt(
     c: &Compute,
     data: &[u8],
 ) -> Option<(Psbt, Option<faraday_psbt::v2::PsbtV2>)> {
-    let text = core::str::from_utf8(data).ok().map(str::trim);
-    let v0 = Psbt::parse_bytes(c, data)
-        .ok()
-        .or_else(|| text.and_then(|t| Psbt::parse_base64(c, t).ok()));
-    if let Some(p) = v0 {
-        return Some((p, None));
-    }
-    let v2 = faraday_psbt::v2::PsbtV2::parse_bytes(c, data)
-        .ok()
-        .or_else(|| text.and_then(|t| faraday_psbt::v2::PsbtV2::parse_base64(c, t).ok()))?;
-    let v0 = v2.to_v0(c).ok()?;
-    Some((v0, Some(v2)))
+    Psbt::read_kept(c, data)
 }
 
 /// The signed PSBT `signed` as it goes out, in the version it came in: a version 2 PSBT as read

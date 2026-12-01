@@ -157,11 +157,7 @@ fn file_name(cx: &Ctx<'_>, id: faraday_kernel::FileId) -> Option<faraday_text::T
 
 /// A held file's bytes arrived: what they read as and the file's name, or what the note says. A
 /// file whose name cannot be found any more is gone.
-pub(crate) fn taken(
-    cx: &Ctx<'_>,
-    id: FileId,
-    bytes: &[u8],
-) -> Result<(Read, Source), Said> {
+pub(crate) fn taken(cx: &Ctx<'_>, id: FileId, bytes: &[u8]) -> Result<(Read, Source), Said> {
     let source = file_name(cx, id)
         .map(Source::File)
         .ok_or(Said::NoSuchFile)?;
