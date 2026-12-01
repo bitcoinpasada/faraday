@@ -1829,13 +1829,18 @@ dependencies = [
 name = "faraday-scan-part"
 version = "0.0.0"
 dependencies = [
+ "faraday-app-test",
  "faraday-bip",
  "faraday-codec",
+ "faraday-crypto",
+ "faraday-forms",
  "faraday-intake",
  "faraday-kernel",
  "faraday-pgp",
  "faraday-port",
  "faraday-qr",
+ "faraday-secrets",
+ "faraday-text",
 ]
 
 [[package]]

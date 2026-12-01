@@ -1,0 +1,454 @@
+//! The scanner sheet's state: a scan's parts, the code read last, the read card, and the line
+//! worth saying (`main`'s `ScanState`, `Camera` and `scan_key::read_code`).
+
+use faraday_codec::ur;
+use faraday_crypto::Zeroizing;
+use faraday_crypto::work::Compute;
+use faraday_kernel::{AtLock, Holds, ScanFor};
+use faraday_port::Text;
+use faraday_port::bytes::Bytes;
+use faraday_qr::{Refusal, Step};
+
+use crate::card::{Card, Gone};
+use crate::parts::{self, Parts, Progress, UrFed, UrWhy, Which};
+use crate::{Kind, message_secret_kind, public_kind, secret_kind};
+
+/// Passes in a row that see a code too fine to read before the sheet says so.
+pub const TOO_FINE_PASSES: u32 = 3;
+
+/// Below this, in tenths of a pixel a module, a code is too fine for the camera to read.
+pub const TOO_FINE_TENTHS: u16 = 25;
+
+/// Why a code is not taken: the line under the picture says it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Why {
+    /// A secret this scanner names and never files (F167): a seed in any form, a paperkey, a
+    /// private key, words that are no seed.
+    Secret(Kind),
+    /// The code, a file with secret text beside it, is a secret scan: named, never carded as an
+    /// account key or a wallet.
+    HoldsSecret,
+    /// BBQr, numbered parts or a file envelope refused.
+    Qr(Refusal),
+    /// A text that starts as a UR and is no part of one.
+    NotAPart,
+    /// A whole UR of a type the registry does not read.
+    UrUnknown(Text),
+    /// The registry's refusal of a UR type.
+    Registry(faraday_qr::registry::Error),
+    /// A code of this kind is not used here ("A transaction to sign · not used here").
+    NotHere(Kind),
+}
+
+/// The last thing worth saying about what was read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Note {
+    /// A transfer in parts, how far.
+    Progress(Progress),
+    /// A part began another UR message, which replaced the one being read.
+    NewUr,
+    /// A code refused.
+    Refused(Why),
+    /// A code in view for several passes of the whole frame, too fine for the camera.
+    TooFine,
+}
+
+/// A whole code, once its parts are together: what it is, its name when it brought one, its
+/// extension and its bytes, wiped when it is dropped. Not `Clone`.
+pub struct Whole {
+    kind: Kind,
+    named: Option<Text>,
+    ext: &'static str,
+    data: Zeroizing<Vec<u8>>,
+}
+
+impl core::fmt::Debug for Whole {
+    /// The kind and the length, never the bytes.
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "Whole({:?}, {} bytes)", self.kind, self.data.len())
+    }
+}
+
+impl Whole {
+    /// What it is.
+    pub fn kind(&self) -> Kind {
+        self.kind
+    }
+
+    /// The bytes.
+    pub fn bytes(&self) -> &[u8] {
+        &self.data
+    }
+
+    /// The name a transfer in parts brought.
+    pub fn named(&self) -> Option<&Text> {
+        self.named.as_ref()
+    }
+
+    /// The extension the file it is filed as takes.
+    pub fn ext(&self) -> &'static str {
+        self.ext
+    }
+
+    pub(crate) fn into_parts(self) -> (Option<Text>, &'static str, Zeroizing<Vec<u8>>) {
+        (self.named, self.ext, self.data)
+    }
+}
+
+/// What one code did.
+#[derive(Debug)]
+pub enum Fed {
+    /// Part of a transfer: the progress is the note.
+    Waiting,
+    /// Refused: the reason is the note.
+    Refused(Why),
+    /// A whole code.
+    Whole(Whole),
+}
+
+/// How a scan for a purpose treats a secret (`main`'s `read_code` and the scanners that came
+/// before it).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Secrets {
+    /// Named and refused: a scanner for a file, a PSBT, a wallet, or an address never files one.
+    Named,
+    /// The message scanner's: as `Named`, but 16 or 32 bytes of text no other kind takes are the
+    /// message.
+    Message,
+    /// Home's Scan: a seed in any form, a share, an xprv, an aezeed, vault entries and a setup
+    /// code come back whole, for the owner to route; the others are named and refused.
+    Routed,
+    /// A scan for a key or for text to compare: every kind comes back whole.
+    Whole,
+}
+
+fn secrets_of(ask: ScanFor) -> Secrets {
+    match ask {
+        ScanFor::File | ScanFor::Psbt | ScanFor::Wallet | ScanFor::Address => Secrets::Named,
+        ScanFor::Message => Secrets::Message,
+        ScanFor::Any => Secrets::Routed,
+        ScanFor::Key | ScanFor::Text => Secrets::Whole,
+    }
+}
+
+/// Whether a scan with this policy names `kind` and refuses it (`main`'s `secret_note`).
+fn names(how: Secrets, kind: Kind) -> bool {
+    let named = matches!(
+        kind,
+        Kind::Paperkey
+            | Kind::SeedQr
+            | Kind::CompactSeedQr
+            | Kind::SeedWords
+            | Kind::Wif
+            | Kind::Xprv
+            | Kind::SpendKey
+            | Kind::Nostr
+            | Kind::BadChecksum
+            | Kind::Aezeed
+    );
+    match how {
+        Secrets::Whole => false,
+        Secrets::Named | Secrets::Message => named,
+        // Home's Scan routes a seed (Add a key), an xprv, and an aezeed (Lightning).
+        Secrets::Routed => {
+            named && !matches!(kind, Kind::SeedQr | Kind::CompactSeedQr | Kind::SeedWords)
+                && !matches!(kind, Kind::Xprv | Kind::Aezeed)
+        }
+    }
+}
+
+/// The scanner sheet's state.
+pub struct State {
+    pub(crate) parts: Parts,
+    /// The last single plain code's own bytes, untrimmed: what Sign a message signs. `None` for
+    /// a code in parts or one that is not plain.
+    pub(crate) single: Option<Bytes>,
+    pub(crate) card: Option<Card>,
+    pub(crate) note: Option<Note>,
+    /// Codes read so far.
+    pub(crate) reads: usize,
+    /// Passes in a row that found a code too fine to read.
+    pub(crate) too_fine: u32,
+    /// What the last code gave and the owner has not taken.
+    pub(crate) fed: Option<Fed>,
+    /// A way over was pressed: the card is gone and this is what it takes.
+    pub(crate) gone: Option<Gone>,
+    /// Scan again was pressed and let through: the owner turns the camera on.
+    pub(crate) again: bool,
+}
+
+impl Default for State {
+    fn default() -> State {
+        State::new()
+    }
+}
+
+impl State {
+    /// A scan not begun: no parts, no card, nothing read.
+    pub fn new() -> State {
+        State {
+            parts: Parts::default(),
+            single: None,
+            card: None,
+            note: None,
+            reads: 0,
+            too_fine: 0,
+            fed: None,
+            gone: None,
+            again: false,
+        }
+    }
+
+    /// A scan begins afresh: the parts, the card and the line of the one before are wiped (a new
+    /// UR animation starts, it does not take the last one's parts).
+    pub(crate) fn begin(&mut self) {
+        *self = State::new();
+    }
+
+    /// The scan ends: what it held is wiped.
+    pub(crate) fn end(&mut self) {
+        *self = State::new();
+    }
+
+    /// Whether a transfer in parts is part-way through.
+    pub fn in_parts(&self) -> bool {
+        self.parts.busy()
+    }
+
+    /// The share of a transfer in parts read so far, for the bar inside the viewfinder.
+    pub fn parts_read(&self) -> Option<f32> {
+        let (have, of) = self.parts.share()?;
+        Some(have as f32 / of as f32)
+    }
+
+    /// The card, when one is up.
+    pub fn card(&self) -> Option<&Card> {
+        self.card.as_ref()
+    }
+
+    /// The last thing worth saying.
+    pub fn note(&self) -> Option<&Note> {
+        self.note.as_ref()
+    }
+
+    /// Codes read so far.
+    pub fn reads(&self) -> usize {
+        self.reads
+    }
+
+    /// What the last code gave, once.
+    pub fn take_fed(&mut self) -> Option<Fed> {
+        self.fed.take()
+    }
+
+    /// The card's way over that was pressed, with the code it takes, once.
+    pub fn take_gone(&mut self) -> Option<Gone> {
+        self.gone.take()
+    }
+
+    /// Whether Scan again was pressed and let through, once.
+    pub fn take_again(&mut self) -> bool {
+        core::mem::take(&mut self.again)
+    }
+
+    /// The text as scanned: the last single code's own bytes when `read` is what they make,
+    /// otherwise `read` itself.
+    pub fn scanned_own(&self, read: &[u8]) -> Vec<u8> {
+        match &self.single {
+            Some(own) if trimmed(own.expose()) == read => own.expose().clone(),
+            _ => read.to_vec(),
+        }
+    }
+
+    /// Puts the card up for `whole`, with the line cleared (the camera is off behind it).
+    pub fn show(&mut self, c: &Compute, whole: Whole, around: &crate::Around) {
+        self.card = Some(Card::of(c, whole, around));
+        self.note = None;
+    }
+
+    /// What a scan pass saw of a code: only a pass over the whole frame can say it is too fine; a
+    /// reduced copy is fine because it is small, and leaves the count alone unless it read the
+    /// code.
+    pub(crate) fn pass(&mut self, read: bool, whole: bool, module_tenths: u16) {
+        let fine = module_tenths < TOO_FINE_TENTHS;
+        if read || (whole && !fine) {
+            self.too_fine = 0;
+        } else if whole {
+            self.too_fine += 1;
+        }
+        if self.too_fine >= TOO_FINE_PASSES {
+            self.note = Some(Note::TooFine);
+        }
+    }
+
+    /// Costs what `secret_kind` and the file classification cost, a codex32 or SLIP-39 parse,
+    /// and what the parts cost. One code the camera read or Paste gave, for a scan asked for
+    /// `ask`: a transfer in parts is put together first; a secret the scan names is refused; a
+    /// whole code is classified. What it read is wiped once done with: it may be a seed.
+    pub fn feed(&mut self, c: &Compute, ask: ScanFor, code: &[u8]) -> Fed {
+        self.reads += 1;
+        self.single = None;
+        let how = secrets_of(ask);
+        let raw = Text::from_utf8_lossy(code);
+        let text = Text::of(raw.trim());
+        // A wrong arrival is named, not refused generically (`docs/QR.md` §1): a seed in any
+        // form, a private key or a paperkey never goes in a box.
+        if let Some(kind) = secret_of(c, how, code).filter(|k| names(how, *k)) {
+            return self.refuse(Why::Secret(kind));
+        }
+        // BBQr and numbered parts are put together here; anything else is read as before.
+        let mut item: Option<parts::Kept> = None;
+        match self.parts.assembler.feed(&raw) {
+            Step::Part {
+                what,
+                have,
+                total,
+                missing,
+            } => {
+                self.note = Some(Note::Progress(Progress {
+                    what: Which::from(what),
+                    have,
+                    total,
+                    missing,
+                }));
+                return Fed::Waiting;
+            }
+            Step::Refused(why) => return self.refuse(Why::Qr(why)),
+            Step::Done(arrived) => item = Some(faraday_intake::arrival(arrived)),
+            Step::NotMine => {}
+        }
+        if item.is_none() && ur::is_ur(&text) {
+            let message = match parts::ur_feed(&mut self.parts.decoder, &text) {
+                Ok(UrFed::Whole(m)) => m,
+                Ok(UrFed::More { restarted }) => {
+                    self.note = Some(if restarted {
+                        Note::NewUr
+                    } else {
+                        match parts::ur_progress(&self.parts.decoder) {
+                            Some(p) => Note::Progress(p),
+                            None => return Fed::Waiting,
+                        }
+                    });
+                    return Fed::Waiting;
+                }
+                Err(()) => return self.refuse(Why::NotAPart),
+            };
+            match parts::ur_kept(message, matches!(ask, ScanFor::Message | ScanFor::Text)) {
+                Ok(kept) => item = Some(kept),
+                Err(UrWhy::NotText) => return self.refuse(Why::NotHere(Kind::Unreadable)),
+                Err(UrWhy::Unknown(t)) => return self.refuse(Why::UrUnknown(t)),
+                Err(UrWhy::Registry(e)) => return self.refuse(Why::Registry(e)),
+            }
+        }
+        let (named, ext, data) = match item {
+            Some(i) => i,
+            None if is_psbt(c, code) => (None, "psbt", Zeroizing::new(code.to_vec())),
+            None => {
+                // A Krux encrypted code read as raw bytes keeps its bytes: the text above would
+                // change each one that is no UTF-8.
+                if core::str::from_utf8(code).is_err()
+                    && faraday_codec::kef::recognize(code).is_some()
+                {
+                    (None, "txt", Zeroizing::new(code.to_vec()))
+                } else {
+                    self.single = Some(Bytes::new(code.to_vec()));
+                    let mut arrived = faraday_intake::arrival(faraday_qr::classify_text(&text));
+                    // A signed message keeps the bytes as they were read: its text may end in the
+                    // white space the trimmed text drops, and that is part of what was signed.
+                    if arrived.1 == "txt"
+                        && faraday_secrets::classify(c, "", code)
+                            == faraday_kernel::session::FileKind::Message
+                    {
+                        arrived.2 = Zeroizing::new(code.to_vec());
+                    }
+                    arrived
+                }
+            }
+        };
+        self.whole(c, how, named, ext, data)
+    }
+
+    /// The kind of a whole code, a secret first and then what Files files it as.
+    fn whole(
+        &mut self,
+        c: &Compute,
+        how: Secrets,
+        named: Option<Text>,
+        ext: &'static str,
+        data: Zeroizing<Vec<u8>>,
+    ) -> Fed {
+        if let Some(kind) = secret_of(c, how, &data) {
+            if names(how, kind) {
+                return self.refuse(Why::Secret(kind));
+            }
+            self.note = None;
+            return Fed::Whole(Whole { kind, named, ext, data });
+        }
+        let filed_as = faraday_secrets::classify(c, "", &data);
+        if named.is_none()
+            && matches!(
+                filed_as,
+                faraday_kernel::session::FileKind::SecretWallet
+                    | faraday_kernel::session::FileKind::KeyWithSecret
+            )
+        {
+            // A file with secret text beside it is a secret scan: named, never carded as an
+            // account key or a wallet.
+            return self.refuse(Why::HoldsSecret);
+        }
+        let kind = public_kind(filed_as, named.is_some(), &data);
+        self.note = None;
+        Fed::Whole(Whole { kind, named, ext, data })
+    }
+
+    fn refuse(&mut self, why: Why) -> Fed {
+        self.note = Some(Note::Refused(why.clone()));
+        Fed::Refused(why)
+    }
+}
+
+/// The secret kind `code` is, by the policy's classifier.
+fn secret_of(c: &Compute, how: Secrets, code: &[u8]) -> Option<Kind> {
+    match how {
+        Secrets::Message => message_secret_kind(c, code),
+        Secrets::Named | Secrets::Routed | Secrets::Whole => secret_kind(c, code),
+    }
+}
+
+/// A PSBT in its binary form.
+fn is_psbt(c: &Compute, code: &[u8]) -> bool {
+    code.starts_with(b"psbt\xff")
+        && faraday_secrets::classify(c, "", code) == faraday_kernel::session::FileKind::Psbt
+}
+
+/// The trimmed text of a code.
+fn trimmed(bytes: &[u8]) -> Vec<u8> {
+    Text::from_utf8_lossy(bytes).trim().as_bytes().to_vec()
+}
+
+/// What a lock does: the scan whole goes (its parts, the code, the card), and `hide` shuts the
+/// card's eye.
+impl AtLock for State {
+    fn holds(&self) -> Holds {
+        Holds {
+            kept: false,
+            typed: self.parts.busy()
+                || self.single.is_some()
+                || self.card.as_ref().is_some_and(Card::holds_secret)
+                || self.fed.is_some()
+                || self.gone.is_some(),
+            session: self.card.is_some() || self.note.is_some() || self.reads > 0,
+            asks_first: None,
+        }
+    }
+
+    fn hide(&mut self) {
+        if let Some(card) = self.card.as_mut() {
+            card.hide();
+        }
+    }
+
+    fn at_lock(&mut self) {
+        self.end();
+    }
+}
