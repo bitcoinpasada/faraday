@@ -806,6 +806,10 @@ pub mod vaults {
         /// loses them, so the Power sheet names each and asks for a hold; a lock sheet names one
         /// only where the seals wait for randomness or a sealing lock would lose it.
         fn unsealed(&self) -> &[Text];
+        /// Whether `file` is the `.keyx` of a key made for an open vault whose seal is under way
+        /// and cannot take the key back: the file stays listed until the seal settles (`main`'s
+        /// `outbox_may_remove`, negated). False outside the vault owner.
+        fn key_file_pending(&self, file: FileId) -> bool;
         /// The nonce history (§7.5): an owned copy whose maps are shared (`Arc`), so a job
         /// takes it; cheap. `Nonces::default()` (`Off`) outside the scope and with no vault open.
         fn nonces(&self) -> Nonces;

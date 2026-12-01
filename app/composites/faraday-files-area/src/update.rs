@@ -1,5 +1,5 @@
 use faraday_kernel::session::FileView;
-use faraday_kernel::shared::session::{PutInbox, ReadFile, RemoveFile, RenameFile};
+use faraday_kernel::shared::session::{Arrival, PutInbox, ReadFile, RemoveFile, RenameFile};
 use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::{
     Carried, Ctx, Effects, Feature, FileId, Notice, Public, Route, Ticket, Underway, View, route,
@@ -28,6 +28,10 @@ pub enum Refusal {
     NotRemoved(Text),
     /// The session did not keep a file that came in, and why in words.
     NotKept(Text),
+    /// A file that came in took another name, as the Inbox had a different file under its own
+    /// (the name it came with, the name it was kept under): said to the person (`main`'s
+    /// `inbox_name_for`).
+    KeptAs(Text, Text),
     /// The stick visit's own refusal (no stick in, a secret held).
     StickVisit(<faraday_stick_visit::StickVisit as Feature>::Refusal),
     /// Import on the stick's card (copy in) while the boot import's list is up: nothing of the
@@ -183,14 +187,20 @@ impl Feature for Files {
             Msg::Renamed(ticket, answer) => renamed(state, ticket, answer),
             Msg::Read(ticket, id, answer) => read(state, ticket, id, answer, cx),
             Msg::Arrive(name, bytes) => {
-                Effects::none().change(PutInbox { name, bytes }, 0u8, |_, done| {
+                let asked = name.clone();
+                Effects::none().change(PutInbox { name, bytes }, asked, |asked, done| {
                     Msg::Arrived(
-                        done.map(|_| ())
-                            .map_err(|r| r.file_text().unwrap_or_else(rename::no_such_file)),
+                        done.map(|arrived| {
+                            (arrived.how == Arrival::Renamed).then_some((asked, arrived.name))
+                        })
+                        .map_err(|r| r.file_text().unwrap_or_else(rename::no_such_file)),
                     )
                 })
             }
-            Msg::Arrived(Ok(())) | Msg::Removed(Ok(())) => Effects::none(),
+            Msg::Arrived(Ok(Some((asked, kept)))) => {
+                Effects::none().note(Refusal::KeptAs(asked, kept))
+            }
+            Msg::Arrived(Ok(None)) | Msg::Removed(Ok(())) => Effects::none(),
             Msg::Arrived(Err(why)) => Effects::none().note(Refusal::NotKept(why)),
             Msg::Removed(Err(why)) => Effects::none().note(Refusal::NotRemoved(why)),
         }

@@ -188,7 +188,16 @@ fn a_late_answer_to_a_rename_is_dropped() {
     // The first answer comes late: nothing changes.
     let _ = send(&mut state, &view, answer(first));
     assert!(rename_open(&state, &view));
-    assert!(state.menus.rename.as_ref().is_some_and(|r| r.file == b));
+    assert_eq!(
+        sheet_text(&state, &view).headline.as_deref(),
+        Some(
+            faraday_strings::EN
+                .rename_title
+                .replace("{}", "b.txt")
+                .as_str()
+        ),
+        "the popup drawn is still the second file's"
+    );
     // The answer to the live ask closes its popup.
     let _ = send(&mut state, &view, answer(second));
     assert!(!rename_open(&state, &view));
@@ -211,16 +220,11 @@ fn a_rename_the_session_refuses_keeps_the_popup_and_says_why() {
         <session::RenameFile as Change>::fault(),
     ));
     let _ = send(&mut state, &view, done(ask, refusal));
-    let shown = state.menus.rename.as_ref().and_then(|r| r.refused.clone());
-    assert!(shown.is_some_and(|t| !t.as_str().is_empty()));
+    let shown = sheet_text(&state, &view).field_error;
+    assert!(shown.is_some_and(|t| !t.is_empty()));
     type_in(&mut state, &view, "y");
-    assert!(
-        state
-            .menus
-            .rename
-            .as_ref()
-            .is_some_and(|r| r.refused.is_none())
-    );
+    assert!(rename_open(&state, &view));
+    assert!(sheet_text(&state, &view).field_error.is_none());
 }
 
 /// Invariant: Only a file waiting for the stick can be renamed, and a press for a file the session no longer holds is refused: the menu acts on the file it was opened for, never on whatever is at its place.
@@ -287,7 +291,7 @@ fn a_sheet_goes_with_its_file_with_the_page_and_with_a_lock() {
     assert!(!rename_open(&state, &view));
     let _ = press(&mut state, &view, FilesPress::Details(id));
     let _ = Files::notice(&mut state, &Notice::Left, &view.ctx());
-    assert!(state.menus.details.is_none());
+    assert!(!sheet_text(&state, &view).up);
     open_rename(&mut state, &view, id);
     assert!(state.holds().session);
     state.at_lock();
@@ -305,6 +309,47 @@ fn page_presses(state: &State, view: &TestView) -> Vec<Press> {
         .map(|h| h.press)
         .collect()
     })
+}
+
+/// The blocks of the file sheet that is drawn, as text: each headline, then each fact as its
+/// label and value, then a field's text and its error line (what the person reads).
+#[derive(Default)]
+struct SheetText {
+    headline: Option<String>,
+    facts: Vec<(String, String)>,
+    field_error: Option<String>,
+    up: bool,
+}
+
+fn sheet_text(state: &State, view: &TestView) -> SheetText {
+    use faraday_organisms::content::Block;
+    view.showing(|v, s| {
+        let mut out = SheetText::default();
+        for (_, sheet) in over(state, v, s) {
+            let Over::File(dialog) = sheet else { continue };
+            out.up = true;
+            for block in &dialog.sheet.body.0 {
+                match block {
+                    Block::Headline(h) => out.headline = Some(h.as_str().to_owned()),
+                    Block::Fact { label, value, .. } => out
+                        .facts
+                        .push((label.as_str().to_owned(), value.as_str().to_owned())),
+                    Block::Field(f) => {
+                        out.field_error = f.error.as_ref().map(|e| e.as_str().to_owned());
+                    }
+                    _ => {}
+                }
+            }
+        }
+        out
+    })
+}
+
+fn fact(text: &SheetText, label: &str) -> Option<String> {
+    text.facts
+        .iter()
+        .find(|(l, _)| l == label)
+        .map(|(_, v)| v.clone())
 }
 
 fn sheet_presses(state: &State, view: &TestView) -> Vec<Press> {
@@ -377,14 +422,21 @@ fn details_reads_the_file_and_shows_its_size_and_sha_256() {
     let fx = press(&mut state, &view, FilesPress::Details(id));
     let (asked, answer) = read_asked(fx, b"abc");
     assert_eq!(asked, id);
-    let waiting = state.menus.details.as_ref();
-    assert!(waiting.is_some_and(|d| d.size.is_none() && d.sha.is_none()));
-    let _ = send(&mut state, &view, answer);
-    let d = state.menus.details.as_ref();
-    assert_eq!(d.and_then(|d| d.size), Some(3));
-    let sha = d.and_then(|d| d.sha).unwrap_or_default();
+    let waiting = sheet_text(&state, &view);
+    assert!(fact(&waiting, faraday_strings::EN.details_size).is_none());
     assert_eq!(
-        faraday_crypto::hex::encode_string(&sha).as_str(),
+        fact(&waiting, faraday_strings::EN.details_sha).as_deref(),
+        Some(faraday_strings::EN.details_reading)
+    );
+    let _ = send(&mut state, &view, answer);
+    let read = sheet_text(&state, &view);
+    assert_eq!(
+        fact(&read, faraday_strings::EN.details_size).as_deref(),
+        Some("3 bytes")
+    );
+    let sha = fact(&read, faraday_strings::EN.details_sha).unwrap_or_default();
+    assert_eq!(
+        sha.replace(' ', ""),
         "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
     );
 }
@@ -403,10 +455,21 @@ fn a_late_read_is_dropped() {
     let _ = press(&mut state, &view, FilesPress::Close);
     let (_, second) = read_asked(press(&mut state, &view, FilesPress::Details(two)), b"xy");
     let _ = send(&mut state, &view, first);
-    let d = state.menus.details.as_ref();
-    assert!(d.is_some_and(|d| d.file == two && d.size.is_none() && d.sha.is_none()));
+    let waiting = sheet_text(&state, &view);
+    assert_eq!(
+        fact(&waiting, faraday_strings::EN.details_name).as_deref(),
+        Some("two.txt")
+    );
+    assert!(fact(&waiting, faraday_strings::EN.details_size).is_none());
+    assert_eq!(
+        fact(&waiting, faraday_strings::EN.details_sha).as_deref(),
+        Some(faraday_strings::EN.details_reading)
+    );
     let _ = send(&mut state, &view, second);
-    assert_eq!(state.menus.details.as_ref().and_then(|d| d.size), Some(2));
+    assert_eq!(
+        fact(&sheet_text(&state, &view), faraday_strings::EN.details_size).as_deref(),
+        Some("2 bytes")
+    );
 }
 
 /// Invariant: A file the session cannot read leaves the Details sheet saying why, with no size or hash.
@@ -423,8 +486,13 @@ fn a_read_the_session_refuses_says_why() {
         <session::ReadFile as Change>::fault(),
     ));
     let _ = send(&mut state, &view, done(ask, refusal));
-    let d = state.menus.details.as_ref();
-    assert!(d.is_some_and(|d| d.sha.is_none() && d.why.as_ref().is_some_and(|w| !w.as_str().is_empty())));
+    let shown = sheet_text(&state, &view);
+    assert!(fact(&shown, faraday_strings::EN.details_size).is_none());
+    let sha = fact(&shown, faraday_strings::EN.details_sha).unwrap_or_default();
+    assert!(
+        sha != faraday_strings::EN.details_reading && !sha.is_empty(),
+        "the sheet says why, not Reading"
+    );
 }
 
 /// What the menu of file `id` draws, as the presses it holds.
@@ -712,6 +780,48 @@ fn a_file_that_comes_in_is_put_in_the_inbox() {
         Msg::Arrived(Err(faraday_text::Text::of("no"))),
     );
     assert_eq!(fx.notes.len(), 1);
+}
+
+/// Invariant: A file that comes in under another name, because the Inbox had a different file under its own, is told to the person with both names, and a file kept as it came or read again says nothing.
+/// Regression: The arrival's answer was dropped, so a file kept as `note-2.txt` was never said to have taken the name.
+/// Owner: app
+#[test]
+fn a_file_kept_under_another_name_is_told() {
+    use faraday_kernel::Line;
+    use faraday_kernel::session::{Arrival, Arrived};
+    let view = TestView::device().with_inbox_file("note.txt", FileKind::Text);
+    let mut state = start(&view);
+    let id = inbox(&view)[0];
+    let mut answer = |name: &str, how: Arrival, kept: &str| {
+        let bytes = faraday_port::bytes::Bytes::new(b"other".to_vec());
+        let mut fx = send(
+            &mut state,
+            &view,
+            Msg::Arrive(faraday_text::Text::of(name), bytes),
+        );
+        let ok = Done::Session(session::Done::PutInbox(Ok(Arrived {
+            file: id,
+            name: faraday_text::Text::of(kept),
+            how,
+        })));
+        send(&mut state, &view, done(fx.changes.remove(0), ok))
+    };
+    let renamed = answer("note.txt", Arrival::Renamed, "note-2.txt");
+    assert_eq!(renamed.notes.len(), 1);
+    let said = view.showing(|_, s| renamed.notes[0].words(s));
+    let Line::Filled(said) = said else {
+        panic!("the note is not a filled line");
+    };
+    assert_eq!(
+        said.as_str(),
+        "note.txt is in Files already: this one kept as note-2.txt"
+    );
+    assert!(answer("a.txt", Arrival::Listed, "a.txt").notes.is_empty());
+    assert!(
+        answer("note.txt", Arrival::Already, "note.txt")
+            .notes
+            .is_empty()
+    );
 }
 
 /// The offers of the one file in the Inbox of `view`.

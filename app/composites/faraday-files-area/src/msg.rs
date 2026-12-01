@@ -33,8 +33,10 @@ pub enum Msg {
     /// asked to hold it. Withheld: the file may be a seed.
     #[withheld]
     Arrive(Text, Bytes),
-    /// The session answered an arrival: why not, in words, when it did not take it.
-    Arrived(Result<(), Text>),
+    /// The session answered an arrival: the name it came with and the name it was kept under
+    /// when the Inbox had a different file under its own, nothing when it came as it was, or why
+    /// not, in words, when the session did not take it.
+    Arrived(Result<Option<(Text, Text)>, Text>),
     /// The session answered a remove: why not, in words, when it did not.
     Removed(Result<(), Text>),
 }

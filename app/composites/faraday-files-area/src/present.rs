@@ -16,6 +16,10 @@ impl Worded for Refusal {
             Refusal::KeyPending => Line::Fixed(EN.files_area_key_pending),
             Refusal::Gone => Line::Fixed(EN.wallet_no_such_file),
             Refusal::NotRemoved(why) | Refusal::NotKept(why) => Line::Filled(why.clone()),
+            Refusal::KeptAs(asked, kept) => Line::Filled(Text::fill(
+                EN.storage_event_kept_as,
+                &[asked.as_str(), kept.as_str()],
+            )),
             Refusal::StickVisit(r) => r.words(show),
             Refusal::ImportListing => Line::Fixed(EN.stick_visit_import_listing),
             Refusal::BootImport(r) => r.words(show),
