@@ -895,7 +895,7 @@ fn a_raise_short_of_memory_is_sent_again_until_it_succeeds() {
     assert!(raised_by(&mut state, &view, Press::Record).is_empty());
 }
 
-/// Invariant: Each record's raise refused for want of memory waits and is sent again on its own, so two keys' labels are both saved once memory comes.
+/// Invariant: Each record's raise refused for want of memory waits and is sent again on its own, and one record's raise taken leaves the other's waiting, so two keys' labels are both saved once memory comes.
 /// Regression: One waiting raise was kept for all records, so an answer for the second key replaced or dropped the first's (one `pending` for every record).
 /// Owner: app
 #[test]
@@ -933,6 +933,7 @@ fn raises_short_of_memory_wait_for_each_record() {
     assert_eq!(again.len(), 2);
     assert!(again.contains(&a) && again.contains(&b));
     answer_raise(&mut state, &view, &a, None);
+    assert_eq!(raised_by(&mut state, &view, Press::Record), vec![b.clone()]);
     answer_raise(&mut state, &view, &b, None);
     assert!(raised_by(&mut state, &view, Press::Record).is_empty());
 }
