@@ -52,3 +52,6 @@ pub const ANCHORS: &[Anchor] = &[
         n: 1,
     },
 ];
+
+#[cfg(test)]
+mod tests;
