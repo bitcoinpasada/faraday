@@ -219,10 +219,13 @@ fn randomness_out(out: faraday_randomness::Out) -> Route<Msg, Out> {
     }
 }
 
-/// What the codex32 worksheet asks of the composite: a sample goes up.
+/// What the codex32 worksheet asks of the composite: a sample goes up. Lock in and the hand-over
+/// to Add a key's form are answered with nothing until the keys area's `built` line takes the
+/// worksheet over (`built::CODEX_SHARES`).
 fn codex_shares_out(out: faraday_codex_shares::Out) -> Route<Msg, Out> {
     match out {
         faraday_codex_shares::Out::Sample(sample) => Route::Up(Out::Sample(sample)),
+        faraday_codex_shares::Out::LockIn | faraday_codex_shares::Out::ByHand => Route::Drop,
     }
 }
 

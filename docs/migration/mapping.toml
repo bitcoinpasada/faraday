@@ -2234,7 +2234,7 @@ feature = ["keygen-flow"]
 [[module]]
 main = "faraday/faraday-core/src/codex32/mod.rs"
 fate = "port"
-next = ["app/features/faraday-codex-shares/src/state.rs", "app/features/faraday-codex-shares/src/update.rs"]
+next = ["app/features/faraday-codex-shares/src/make.rs", "app/features/faraday-codex-shares/src/types.rs", "app/features/faraday-codex-shares/src/state.rs", "app/features/faraday-codex-shares/src/msg.rs", "app/features/faraday-codex-shares/src/update.rs"]
 feature = ["codex-shares"]
 
 [[module]]
@@ -2276,7 +2276,7 @@ feature = ["codex-shares"]
 [[module]]
 main = "faraday/faraday-core/src/codex32_correct/mod.rs"
 fate = "port"
-next = ["app/features/faraday-codex-shares/src/state.rs", "app/features/faraday-codex-shares/src/update.rs"]
+next = ["app/features/faraday-codex-shares/src/correct.rs"]
 feature = ["codex-shares"]
 
 [[module]]
