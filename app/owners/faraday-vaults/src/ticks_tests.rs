@@ -163,3 +163,38 @@ fn a_write_no_vault_can_take_is_told_and_writes_nothing() {
     assert!(fx.outs.is_empty());
     assert_eq!(ticked_in(&state, id), [Vec::<usize>::new()]);
 }
+
+/// Invariant: where one of two open vaults is sealing, a sheet's ticks are written into the other, only that one is counted changed, and the answer names the sealing vault alone.
+/// Regression: a vault being sealed was written, so the seal wrote a file that did not hold its ticks, or the ticks of the other vault were dropped with the refusal.
+/// Owner: app
+#[test]
+fn a_sealing_vault_is_named_and_the_other_is_written() {
+    use faraday_kernel::vaults::{NotKept, Unkept};
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let (own, _) = savings();
+    let a = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
+    let b = kept_open_for_tests(&mut state, "b.kdbx", 8, 2);
+    state.open.store.insert(a, record(&own));
+    state.open.store.insert(b, record(&own));
+    let job = state.open.store.seal_job(
+        b,
+        &[9; faraday_keys::vault::SEAL_RANDOM_LEN],
+        &[0; 16 * 64],
+        None,
+    );
+    assert!(job.is_some());
+    let (fx, answer) = keep(&mut state, &cx, &own, &own, &[true, false, false]);
+    assert_eq!(
+        answer,
+        Err(TicksRefusal::NotAll(vec![NotKept {
+            vault: b,
+            why: Unkept::Sealing
+        }]))
+    );
+    assert!(edited(&fx, a) && !edited(&fx, b));
+    assert!(state.open.changed(a) && !state.open.changed(b));
+    assert_eq!(ticked_in(&state, a), [vec![0]]);
+    assert_eq!(ticked_in(&state, b), [Vec::<usize>::new()]);
+}
