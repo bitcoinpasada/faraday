@@ -9,7 +9,7 @@ use faraday_keys::Reveal;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 
-use crate::correct::{Correction, Mark, Outcome, Press as Fix, Step};
+use crate::correct::{Correction, KeyMarks, Mark, Outcome, Press as Fix, Step, typable};
 use crate::{
     Begin, Card, CodexShares, DiceChoice, Given, Msg, Note, Out, Place, Press, Refusal, Split,
     State, Taken, Way,
@@ -327,7 +327,7 @@ fn a_loaded_flow_takes_only_view_presses() {
     press(&mut s, Press::Skip);
     press(&mut s, Press::Faces(3));
     press(&mut s, Press::Colour(0));
-    press(&mut s, Press::Way(0));
+    press(&mut s, Press::Way(2));
     assert_eq!(s.make().strings().map(<[_]>::len), strings);
     assert_eq!(s.make().dice_choice(), DiceChoice::default());
     assert_eq!(s.make().way(), Way::Typed);
@@ -602,4 +602,122 @@ fn too_many_unreadable_boxes_are_refused() {
     assert_eq!(Correction::run_bound(len), 13);
     assert!(matches!(c.press(Fix::CheckBoxes), Outcome::Edit));
     assert!(!c.is_open());
+}
+
+/// Invariant: A set made from strings typed in has no entry to take back: Backspace on the Enter card changes none of its characters.
+/// Regression: Backspace pops a character of a given set, so the strings shown no longer decode to the key typed in.
+/// Owner: app
+#[test]
+fn undo_leaves_a_given_set_whole() {
+    let view = TestView::device();
+    let mut s = State::new();
+    let given = Msg::Given {
+        kind: Given::Rest,
+        strings: vec![
+            Codex32::parse(SHARE_A).expect("A"),
+            Codex32::parse(SHARE_C).expect("C"),
+        ],
+        mark: None,
+        begin: Begin::default(),
+    };
+    let _ = send(&mut s, given, &view);
+    for _ in 0..5 {
+        press(&mut s, Press::N(-1));
+    }
+    press(&mut s, Press::Next);
+    press(&mut s, Press::Card(Card::Enter.index()));
+    assert_eq!(s.make().open(), Some(Card::Enter));
+    let before: Vec<String> = s
+        .make()
+        .strings()
+        .map(|t| t.iter().map(|x| (**x).to_string()).collect())
+        .unwrap_or_default();
+    assert!(!before.is_empty());
+    let _ = send(&mut s, Msg::Key(Key::Backspace), &view);
+    let after: Vec<String> = s
+        .make()
+        .strings()
+        .map(|t| t.iter().map(|x| (**x).to_string()).collect())
+        .unwrap_or_default();
+    assert_eq!(before, after);
+}
+
+/// Invariant: The sets to try on another device are as many as ceil(n/k), each of k indices, every string in at least one; the secret alone has none.
+/// Regression: A string is left out of every set to try, so a share record is never checked on another device.
+/// Owner: app
+#[test]
+fn sets_to_try_cover_every_string() {
+    let mut s = State::new();
+    let sets = s.make().sets_to_try();
+    assert_eq!(sets.len(), 2);
+    assert!(sets.iter().all(|set| set.len() == 2));
+    let mut seen: Vec<u8> = sets.concat();
+    seen.sort_unstable();
+    seen.dedup();
+    assert_eq!(seen.len(), 3);
+    press(&mut s, Press::Split(3));
+    assert!(s.make().sets_to_try().is_empty());
+}
+
+/// Invariant: A wallet's key is made as shares: the Scheme card does not list the secret alone for it, and lists it otherwise.
+/// Regression: A wallet's key is made as the secret alone, a single string that is the whole key (F240).
+/// Owner: app
+#[test]
+fn shares_only_drops_the_secret_alone() {
+    let view = TestView::device();
+    let mut s = State::new();
+    assert!(s.make().splits().iter().any(|&(_, p)| p == Split::Alone));
+    let begin = Begin {
+        shares_only: true,
+        ..Begin::default()
+    };
+    let _ = send(&mut s, Msg::Begin(begin), &view);
+    assert!(!s.make().splits().iter().any(|&(_, p)| p == Split::Alone));
+}
+
+/// Invariant: A mark is never taken away: a stronger one replaces a weaker and a weaker does not replace a stronger.
+/// Regression: A key whose paper was repaired shows "Share entry corrected" after a later matching, hiding that nothing read the repair.
+/// Owner: app
+#[test]
+fn a_key_mark_only_grows() {
+    let mut marks = KeyMarks::default();
+    let fp = [1, 2, 3, 4];
+    assert_eq!(marks.of(fp), None);
+    marks.note(fp, Mark::Corrected);
+    marks.note(fp, Mark::Repaired);
+    marks.note(fp, Mark::Corrected);
+    assert_eq!(marks.of(fp), Some(Mark::Repaired));
+    assert_eq!(marks.of([9, 9, 9, 9]), None);
+}
+
+/// Invariant: A `?` is typable into a string only while the correction is on and not asking for the retype; no other character is the correction's.
+/// Regression: The correction is off and a `?` is typed, so the form's field holds a box it cannot decode.
+/// Owner: app
+#[test]
+fn a_question_mark_is_typable_only_with_the_tick() {
+    let mut c = Correction::new();
+    assert!(!typable(&c, '?'));
+    let _ = c.press(Fix::Tick);
+    assert!(typable(&c, '?'));
+    assert!(!typable(&c, 'a'));
+}
+
+/// Invariant: The Entropy card's Continue on shares made by hand hands over to Add a key once, and begins no work here.
+/// Regression: Shares made by hand begin a work set here, or the hand-over is sent again on every press.
+/// Owner: app
+#[test]
+fn entropy_by_hand_hands_over_once() {
+    let view = TestView::device();
+    let mut s = State::new();
+    press(&mut s, Press::Next);
+    typ(&mut s, "name");
+    press(&mut s, Press::Next);
+    press(&mut s, Press::Way(2));
+    let way = s.make().way();
+    assert_eq!(way, Way::Shares);
+    let first = send(&mut s, Msg::Press(Press::Next), &view);
+    assert!(first.outs.iter().any(|o| matches!(o, Out::ByHand)));
+    assert!(s.make().by_hand() && s.make().work().is_none());
+    let again = send(&mut s, Msg::Press(Press::Next), &view);
+    assert!(!again.outs.iter().any(|o| matches!(o, Out::ByHand)));
 }
