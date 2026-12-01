@@ -1665,3 +1665,212 @@ fn the_visits_lock_button_asks_the_parent_for_the_lock() {
     );
     assert_eq!(fx.outs.iter().filter(|o| matches!(o, Out::Lock)).count(), 1);
 }
+
+const WORDS: &str =
+    "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+/// A master seed in hex, one line: a key a file may be a hash of too (KEY-FORMS §6.3).
+const HEX_LINE: &str = "000102030405060708090a0b0c0d0e0f";
+
+/// A send, with the messages the composite sends itself delivered too (the runtime's own `then`):
+/// what they ask of the session and say is added to the effects returned.
+fn pumped(state: &mut State, view: &TestView, msg: Msg) -> Fx {
+    let mut fx = send(state, view, msg);
+    let mut next = std::mem::take(&mut fx.thens);
+    while !next.is_empty() {
+        let mut more = Vec::new();
+        for msg in next {
+            let mut then = send(state, view, msg);
+            more.append(&mut then.thens);
+            fx.changes.append(&mut then.changes);
+            fx.notes.append(&mut then.notes);
+            fx.asks.append(&mut then.asks);
+            fx.outs.append(&mut then.outs);
+        }
+        next = more;
+    }
+    fx
+}
+
+/// Import pressed on a boot stick of these files, each read answered with the bytes `of` gives
+/// by name. Returns the page, its view (the stick in, keys wait for the pull) and the effects
+/// that came with the last read, which hold what the composite asked of the session.
+fn imported(
+    files: &[(&str, u64)],
+    inbox: &[&str],
+    of: impl Fn(&str) -> &'static str,
+) -> (State, TestView, Fx) {
+    use faraday_port::storage::{StorageAnswer, StorageAsk};
+    use faraday_port::{Answer, Ask};
+    let mut view = TestView::device().with_sticks(vec![a_stick("boot", true, files)]);
+    for name in inbox {
+        view = view.with_inbox_file(name, FileKind::Words);
+    }
+    let mut state = start(&TestView::device());
+    sticks_changed(&mut state, &view);
+    let mut go = send(
+        &mut state,
+        &view,
+        boot_press(faraday_boot_import::Press::Go),
+    );
+    let mut last = None;
+    for ask in std::mem::take(&mut go.asks) {
+        let (ask, reply) = faraday_app_test::asked(ask);
+        let Ask::Storage(StorageAsk::Read { name, .. }) = ask else {
+            panic!("Import asks only for reads");
+        };
+        let bytes = faraday_port::bytes::Bytes::new(of(name.as_str()).as_bytes().to_vec());
+        let msg = reply(Answer::Storage(StorageAnswer::Read(Ok(bytes)))).0;
+        last = Some(pumped(&mut state, &view, msg));
+    }
+    (state, view, last.expect("a file was read"))
+}
+
+/// Answers each put of these effects as the session would, by the name asked: where it went
+/// (`name`, `how`, the handle it has). Returns every effect the answers brought, in order.
+fn answer_puts(
+    state: &mut State,
+    view: &TestView,
+    fx: Fx,
+    answers: &[(&str, faraday_kernel::session::Arrival, &str, FileId)],
+) -> Vec<Fx> {
+    use faraday_kernel::session::Arrived;
+    let mut after = Vec::new();
+    for change in fx.changes {
+        let (any, reply) = changed(change);
+        let AnyChange::Session(session::Change::PutInbox(put)) = any else {
+            panic!("only puts are asked here");
+        };
+        let (_, how, kept, file) = answers
+            .iter()
+            .find(|a| a.0 == put.name.as_str())
+            .expect("a put nobody expected");
+        let ok = Done::Session(session::Done::PutInbox(Ok(Arrived {
+            file: *file,
+            name: faraday_text::Text::of(kept),
+            how: *how,
+        })));
+        after.push(pumped(state, view, reply(ok).0));
+    }
+    after
+}
+
+/// Invariant: What Import brought is put in the Inbox by the session, a file whose name Files holds under other bytes comes in beside it under the name the session gave, and the toast says how many files came in and which were kept as another name.
+/// Regression: Out::Brought was dropped, so nothing Import read reached the Inbox, or a file kept as another name was not told.
+/// Owner: app
+#[test]
+fn what_import_brought_is_put_in_the_inbox_and_the_toast_names_the_clash() {
+    use faraday_kernel::Line;
+    use faraday_kernel::session::Arrival;
+    let (mut state, view, last) = imported(
+        &[("words.txt", 20), ("note.txt", 12)],
+        &["words.txt", "other.txt"],
+        |n| {
+            if n == "words.txt" {
+                WORDS
+            } else {
+                "meet at nine"
+            }
+        },
+    );
+    let ids = inbox(&view);
+    let after = answer_puts(
+        &mut state,
+        &view,
+        last,
+        &[
+            ("words.txt", Arrival::Renamed, "words-2.txt", ids[1]),
+            ("note.txt", Arrival::Listed, "note.txt", ids[0]),
+        ],
+    );
+    assert_eq!(after.len(), 2, "each file was put");
+    let said: Vec<_> = after.iter().flat_map(|f| &f.notes).collect();
+    assert_eq!(said.len(), 1, "the toast comes once, with the last answer");
+    let Line::Filled(said) = view.showing(|_, s| said[0].words(s)) else {
+        panic!("the toast is not a filled line");
+    };
+    assert_eq!(
+        said.as_str(),
+        "Imported 0 wallets · 0 keys · 2 files · already in Files, kept as words-2.txt"
+    );
+}
+
+/// Invariant: A seed brought in with the stick in loads as the stick is pulled, from the file the Inbox kept it as: Import's name for it is mapped through the name the session gave when another file of that name was in Files.
+/// Regression: The pull's load named the file Import read, so with another words.txt in Files the old file was the one read for its key.
+/// Owner: app
+#[test]
+fn the_pull_loads_the_seed_from_the_file_the_inbox_kept_it_as() {
+    use faraday_kernel::FactsChanged;
+    use faraday_kernel::session::Arrival;
+    let (mut state, view, last) =
+        imported(&[("words.txt", 20)], &["words.txt", "x.txt"], |_| WORDS);
+    let ids = inbox(&view);
+    let (old, new) = (ids[0], ids[1]);
+    let after = answer_puts(
+        &mut state,
+        &view,
+        last,
+        &[("words.txt", Arrival::Renamed, "words-2.txt", new)],
+    );
+    assert!(
+        after.iter().all(|f| f.changes.is_empty()),
+        "no key loads with the stick in"
+    );
+    let pulled = TestView::device().with_selftest_passed();
+    let mut fx = seen(Files::notice(
+        &mut state,
+        &Notice::Facts(FactsChanged::Sticks),
+        &pulled.ctx(),
+    ));
+    let mut thens = std::mem::take(&mut fx.thens);
+    while let Some(msg) = thens.pop() {
+        let mut then = send(&mut state, &pulled, msg);
+        fx.changes.append(&mut then.changes);
+    }
+    assert_eq!(fx.changes.len(), 1);
+    let (any, reply) = changed(fx.changes.remove(0));
+    let AnyChange::Session(session::Change::ReadFile(read)) = any else {
+        panic!("the file was not read back");
+    };
+    assert_ne!(read.0, old, "the old words.txt is not the one read");
+    assert_eq!(read.0, new);
+    let bytes = faraday_port::bytes::Bytes::new(WORDS.as_bytes().to_vec());
+    let msg = reply(Done::Session(session::Done::ReadFile(Ok(bytes)))).0;
+    let mut fx = pumped(&mut state, &pulled, msg);
+    let (any, _) = changed(fx.changes.remove(0));
+    let AnyChange::Session(session::Change::AddKey(add)) = any else {
+        panic!("the seed was not added as a key");
+    };
+    assert!(matches!(add.key, session::KeyInput::Words(_)));
+    assert!(add.passphrase.is_none());
+}
+
+/// Invariant: A file of one hex line is put in the Inbox and never loaded as a key, as Import hands it on and as the stick is pulled.
+/// Regression: A hex file, which may be a hash, was read back and added as a key.
+/// Owner: app
+#[test]
+fn a_key_line_file_is_put_in_the_inbox_and_never_loaded() {
+    use faraday_kernel::FactsChanged;
+    use faraday_kernel::session::Arrival;
+    let (mut state, view, last) = imported(&[("hash.txt", 33)], &["a.txt"], |_| HEX_LINE);
+    let id = inbox(&view)[0];
+    let after = answer_puts(
+        &mut state,
+        &view,
+        last,
+        &[("hash.txt", Arrival::Listed, "hash.txt", id)],
+    );
+    assert_eq!(after.len(), 1, "the file was put");
+    assert!(after.iter().all(|f| f.changes.is_empty()));
+    let pulled = TestView::device().with_selftest_passed();
+    let mut fx = seen(Files::notice(
+        &mut state,
+        &Notice::Facts(FactsChanged::Sticks),
+        &pulled.ctx(),
+    ));
+    let mut thens = std::mem::take(&mut fx.thens);
+    while let Some(msg) = thens.pop() {
+        let mut then = send(&mut state, &pulled, msg);
+        fx.changes.append(&mut then.changes);
+    }
+    assert!(fx.changes.is_empty());
+}

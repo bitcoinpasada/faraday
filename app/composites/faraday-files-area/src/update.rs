@@ -32,6 +32,8 @@ pub enum Refusal {
     /// (the name it came with, the name it was kept under): said to the person (`main`'s
     /// `inbox_name_for`).
     KeptAs(Text, Text),
+    /// What the boot import brought in, said (`main`'s `import_toast`).
+    Imported(Text),
     /// The stick visit's own refusal (no stick in, a secret held).
     StickVisit(<faraday_stick_visit::StickVisit as Feature>::Refusal),
     /// Import on the stick's card (copy in) while the boot import's list is up: nothing of the
@@ -50,14 +52,9 @@ pub enum Refusal {
 fn boot_out(out: faraday_boot_import::Out) -> Route<Msg, Out> {
     use faraday_boot_import::Out as B;
     match out {
-        B::Scan(_)
-        | B::Reveal(_)
-        | B::Listed
-        | B::Later
-        | B::Brought(_)
-        | B::Unlock(_)
-        | B::LoadAfterPull(_)
-        | B::Ended => Route::Drop,
+        B::Scan(_) | B::Reveal(_) | B::Listed | B::Later | B::Unlock(_) | B::Ended => Route::Drop,
+        B::Brought(brought) => Route::To(Msg::Brought(brought)),
+        B::LoadAfterPull(names) => Route::To(Msg::AfterPull(names)),
     }
 }
 
@@ -206,6 +203,11 @@ impl Feature for Files {
             Msg::Arrived(Ok(Some((asked, kept)))) => {
                 Effects::none().note(Refusal::KeptAs(asked, kept))
             }
+            Msg::Brought(brought) => state.loader.brought(brought),
+            Msg::AfterPull(names) => state.loader.after_pull(&names),
+            Msg::Put(asked, kind, answer) => state.loader.put(asked, kind, answer),
+            Msg::Fetched(id, kind, answer) => state.loader.fetched(id, kind, answer, cx),
+            Msg::Loaded(kind, ok) => state.loader.loaded(kind, ok),
             Msg::Arrived(Ok(None)) | Msg::Removed(Ok(())) => Effects::none(),
             Msg::Arrived(Err(why)) => Effects::none().note(Refusal::NotKept(why)),
             Msg::Removed(Err(why)) => Effects::none().note(Refusal::NotRemoved(why)),
@@ -327,6 +329,11 @@ impl Feature for Files {
             | Msg::Renamed(..)
             | Msg::Read(..)
             | Msg::Arrive(..)
+            | Msg::Brought(_)
+            | Msg::AfterPull(_)
+            | Msg::Put(..)
+            | Msg::Fetched(..)
+            | Msg::Loaded(..)
             | Msg::Arrived(_)
             | Msg::Removed(_) => None,
         }

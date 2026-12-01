@@ -98,6 +98,8 @@ pub struct State {
     pub(crate) zeroing: faraday_zeroing::State,
     #[lock(session)]
     pub(crate) menus: Menus,
+    #[lock(session)]
+    pub(crate) loader: crate::inbox_load::Loader,
 }
 
 impl State {
@@ -109,6 +111,7 @@ impl State {
             stick_visit: <faraday_stick_visit::StickVisit as Feature>::start(carried, cx).0,
             zeroing: <faraday_zeroing::Zeroing as Feature>::start(carried, cx).0,
             menus: Menus::new(),
+            loader: Default::default(),
         }
     }
 }

@@ -20,6 +20,7 @@ impl Worded for Refusal {
                 EN.storage_event_kept_as,
                 &[asked.as_str(), kept.as_str()],
             )),
+            Refusal::Imported(said) => Line::Filled(said.clone()),
             Refusal::StickVisit(r) => r.words(show),
             Refusal::ImportListing => Line::Fixed(EN.stick_visit_import_listing),
             Refusal::BootImport(r) => r.words(show),

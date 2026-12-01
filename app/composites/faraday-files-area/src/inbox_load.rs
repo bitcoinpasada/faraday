@@ -1,0 +1,297 @@
+//! The Inbox's loader of what the boot import brought (`main`'s `import_if_read` and
+//! `import_load_after_pull`): each file put in the Inbox by the session owner's `PutInbox` (which
+//! names a file that clashes with one in Files beside it), the wallets and keys among them added
+//! through `AddKey` and `AddWallet`, and what came in counted for the toast. The bytes of a file go
+//! into `PutInbox` at once and are read back by their handle when a key or wallet loads, so
+//! nothing of a file is kept here, only names and counts.
+
+use faraday_boot_import::Brought;
+use faraday_kernel::shared::session::{
+    AddKey, AddWallet, Arrived, FileKind, KeyInput, PutInbox, ReadFile, WalletSource,
+};
+use faraday_kernel::{AtLock, Ctx, Effects, FileId, Public};
+use faraday_port::bytes::Bytes;
+use faraday_strings::EN;
+use faraday_text::Text;
+use faraday_text::secret::SecretText;
+
+use crate::update::Refusal;
+use crate::{Msg, Out};
+
+/// A file of the Inbox that came with the import: the name Import read it as, the name the
+/// Inbox keeps it under and the kind its contents are.
+#[derive(Public)]
+pub(crate) struct Came {
+    pub(crate) asked: Text,
+    pub(crate) kept: Text,
+    pub(crate) file: FileId,
+    pub(crate) kind: FileKind,
+}
+
+/// What the loader holds between messages: names and counts, never a file's bytes.
+#[derive(AtLock, Default)]
+pub(crate) struct Loader {
+    /// Each file put, by the name Import read it as, until the stick is pulled (the pull's names
+    /// are those of Import, and a clash may have renamed the file).
+    #[lock(public)]
+    held: Vec<Came>,
+    /// Answers of the puts still awaited.
+    #[lock(session)]
+    puts: usize,
+    /// Answers of the reads and adds still awaited.
+    #[lock(session)]
+    loads: usize,
+    /// Keys, wallets and files that came in, and files not read, for the toast.
+    #[lock(session)]
+    keys: usize,
+    #[lock(session)]
+    wallets: usize,
+    #[lock(session)]
+    files: usize,
+    #[lock(session)]
+    failed: usize,
+    /// The names of the files kept beside another of their names.
+    #[lock(public)]
+    renamed: Vec<Text>,
+    /// No key loads now: a seed waits for the pull.
+    #[lock(session)]
+    keys_wait: bool,
+    /// The files to load once every put is answered.
+    #[lock(public)]
+    to_load: Vec<(FileId, FileKind)>,
+    /// A toast is due when the last answer comes in.
+    #[lock(session)]
+    said: bool,
+}
+
+/// A wallet's name from its file's: the stem, its words capitalised (`main`'s `name_of_file`).
+fn wallet_name(file: &str) -> Text {
+    let stem = match file.rfind('.') {
+        Some(i) if i > 0 => &file[..i],
+        _ => file,
+    };
+    let words: Vec<String> = stem
+        .strip_suffix("-wallet")
+        .unwrap_or(stem)
+        .split(['-', '_'])
+        .map(|w| {
+            let mut c = w.chars();
+            c.next()
+                .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+                .unwrap_or_default()
+        })
+        .collect();
+    Text::of(&words.join(" "))
+}
+
+/// Whether a file of this kind is read for a key or a wallet.
+fn loads(kind: FileKind) -> bool {
+    matches!(kind, FileKind::Words | FileKind::Wallet)
+}
+
+impl Loader {
+    /// What Import brought: every file and vault put in the Inbox, the session owner naming one
+    /// that clashes. A file that holds one xprv or one hex line is put and never loaded.
+    pub(crate) fn brought(&mut self, b: Brought) -> Effects<Msg, Out> {
+        self.puts = 0;
+        self.loads = 0;
+        self.keys = 0;
+        self.wallets = 0;
+        self.files = 0;
+        self.failed = b.not_read;
+        self.renamed.clear();
+        self.to_load.clear();
+        self.keys_wait = b.keys_wait;
+        self.said = true;
+        let mut fx = Effects::none();
+        for f in b.files.into_iter().chain(b.vaults) {
+            self.puts += 1;
+            fx = fx.change(
+                PutInbox {
+                    name: f.name.clone(),
+                    bytes: f.bytes,
+                },
+                (f.name, f.kind),
+                |(asked, kind), done| {
+                    Msg::Put(
+                        asked,
+                        kind,
+                        done.map_err(|r| r.file_text().unwrap_or_default()),
+                    )
+                },
+            );
+        }
+        if self.puts == 0 {
+            return self.finish();
+        }
+        fx
+    }
+
+    /// The session's answer to a put.
+    pub(crate) fn put(
+        &mut self,
+        asked: Text,
+        kind: FileKind,
+        answer: Result<Arrived, Text>,
+    ) -> Effects<Msg, Out> {
+        self.puts = self.puts.saturating_sub(1);
+        match answer {
+            Ok(a) => {
+                self.files += 1;
+                if a.name.as_str() != asked.as_str() {
+                    self.renamed.push(a.name.clone());
+                }
+                if loads(kind) && !(self.keys_wait && kind == FileKind::Words) {
+                    self.to_load.push((a.file, kind));
+                }
+                self.held.retain(|h| h.asked.as_str() != asked.as_str());
+                self.held.push(Came {
+                    asked,
+                    kept: a.name,
+                    file: a.file,
+                    kind,
+                });
+            }
+            Err(_) => self.failed += 1,
+        }
+        if self.puts > 0 {
+            return Effects::none();
+        }
+        let load = std::mem::take(&mut self.to_load);
+        let mut fx = Effects::none();
+        for (id, kind) in load {
+            fx = fx.and(self.read(id, kind));
+        }
+        if self.loads == 0 { self.finish() } else { fx }
+    }
+
+    /// Keys may load now: the seeds of the files Import named, under the names it read them as,
+    /// whatever the Inbox kept them as.
+    pub(crate) fn after_pull(&mut self, names: &[Text]) -> Effects<Msg, Out> {
+        let mut fx = Effects::none();
+        self.said = false;
+        let wanted: Vec<(FileId, FileKind)> = names
+            .iter()
+            .filter_map(|n| self.held.iter().find(|h| h.asked.as_str() == n.as_str()))
+            .map(|h| (h.file, h.kind))
+            .filter(|(_, k)| *k == FileKind::Words)
+            .collect();
+        self.keys = 0;
+        for (id, kind) in wanted {
+            fx = fx.and(self.read(id, kind));
+        }
+        fx
+    }
+
+    fn read(&mut self, id: FileId, kind: FileKind) -> Effects<Msg, Out> {
+        self.loads += 1;
+        Effects::none().change(ReadFile(id), (id, kind), |(id, kind), done| {
+            Msg::Fetched(
+                id,
+                kind,
+                done.map_err(|r| r.file_text().unwrap_or_default()),
+            )
+        })
+    }
+
+    /// A file read back: its words are added as a key, or its wallet as a wallet.
+    pub(crate) fn fetched(
+        &mut self,
+        id: FileId,
+        kind: FileKind,
+        answer: Result<Bytes, Text>,
+        cx: &Ctx<'_>,
+    ) -> Effects<Msg, Out> {
+        let Ok(bytes) = answer else {
+            return self.loaded(kind, false);
+        };
+        match kind {
+            FileKind::Words => {
+                let mut words = SecretText::new();
+                if let Ok(text) = std::str::from_utf8(bytes.expose()) {
+                    for (i, w) in text.split_whitespace().enumerate() {
+                        if i > 0 {
+                            words.push(' ');
+                        }
+                        words.push_str(w);
+                    }
+                }
+                Effects::none().change(
+                    AddKey {
+                        key: KeyInput::Words(words),
+                        passphrase: None,
+                    },
+                    (),
+                    |(), done| Msg::Loaded(FileKind::Words, done.is_ok()),
+                )
+            }
+            FileKind::Wallet => {
+                let text = Text::from_utf8_lossy(bytes.expose());
+                let Ok(policy) = faraday_intake::wallet::read_wallet(cx.compute, &text) else {
+                    return self.loaded(kind, false);
+                };
+                let name = self
+                    .held
+                    .iter()
+                    .find(|h| h.file == id)
+                    .map(|h| h.kept.clone())
+                    .unwrap_or_default();
+                Effects::none().change(
+                    AddWallet {
+                        policy,
+                        name: Some(wallet_name(name.as_str())),
+                        source: WalletSource::Named(name),
+                    },
+                    (),
+                    |(), done| Msg::Loaded(FileKind::Wallet, done.is_ok()),
+                )
+            }
+            _ => self.loaded(kind, false),
+        }
+    }
+
+    /// The session's answer to an add of a key or a wallet.
+    pub(crate) fn loaded(&mut self, kind: FileKind, ok: bool) -> Effects<Msg, Out> {
+        self.loads = self.loads.saturating_sub(1);
+        if ok {
+            match kind {
+                FileKind::Words => self.keys += 1,
+                _ => self.wallets += 1,
+            }
+        }
+        if self.loads == 0 && self.puts == 0 {
+            return self.finish();
+        }
+        Effects::none()
+    }
+
+    /// Every answer is in: what came in is said once (`main`'s `import_toast`).
+    fn finish(&mut self) -> Effects<Msg, Out> {
+        if !std::mem::take(&mut self.said) {
+            return Effects::none();
+        }
+        let count = |n: usize, one: &str, many: &str| {
+            Text::of(&format!("{n} {}", if n == 1 { one } else { many }))
+        };
+        let wallets = count(
+            self.wallets,
+            EN.boot_import_wallet_inline,
+            EN.boot_import_wallets_inline,
+        );
+        let keys = count(self.keys, EN.boot_import_key, EN.boot_import_keys);
+        let files = count(self.files, EN.boot_import_file, EN.boot_import_files_inline);
+        let mut said = Text::fill(
+            EN.boot_import_imported,
+            &[wallets.as_str(), keys.as_str(), files.as_str()],
+        );
+        if self.failed > 0 {
+            let n = Text::fill(EN.boot_import_n_not_read, &[&self.failed.to_string()]);
+            said = Text::of(&format!("{} · {}", said.as_str(), n.as_str()));
+        }
+        if !self.renamed.is_empty() {
+            let names: Vec<&str> = self.renamed.iter().map(|n| n.as_str()).collect();
+            said = Text::fill(EN.boot_import_kept_as, &[said.as_str(), &names.join(", ")]);
+        }
+        Effects::none().note(Refusal::Imported(said))
+    }
+}

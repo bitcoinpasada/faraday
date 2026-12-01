@@ -37,6 +37,26 @@ pub enum Msg {
     /// when the Inbox had a different file under its own, nothing when it came as it was, or why
     /// not, in words, when the session did not take it.
     Arrived(Result<Option<(Text, Text)>, Text>),
+    /// What the boot import brought: its files go into the Inbox and its wallets and keys load.
+    #[withheld]
+    Brought(faraday_boot_import::Brought),
+    /// Keys may load: the seeds of these files, by the names Import read them as.
+    AfterPull(Vec<Text>),
+    /// The session's answer to a file of the import put in the Inbox: the name asked, its kind.
+    Put(
+        Text,
+        faraday_kernel::shared::session::FileKind,
+        Result<faraday_kernel::shared::session::Arrived, Text>,
+    ),
+    /// A file of the import read back to load its key or wallet.
+    #[withheld]
+    Fetched(
+        FileId,
+        faraday_kernel::shared::session::FileKind,
+        Result<Bytes, Text>,
+    ),
+    /// A key or a wallet of the import was added or not.
+    Loaded(faraday_kernel::shared::session::FileKind, bool),
     /// The session answered a remove: why not, in words, when it did not.
     Removed(Result<(), Text>),
 }
