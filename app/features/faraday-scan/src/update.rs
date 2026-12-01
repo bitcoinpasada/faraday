@@ -104,6 +104,9 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 pub enum Said {
     /// The sender made no codes of it.
     Cannot(Fault),
+    /// The clipboard held nothing: said for the note's own time, then gone (`main`'s
+    /// `NOTE_FLASH_MS`).
+    NothingToPaste,
 }
 
 /// Why a message is refused before `update` sees it.
@@ -182,7 +185,12 @@ impl Feature for Scan {
                     |_| Bytes::new(Vec::new()),
                     |t| Bytes::new(t.as_str().as_bytes().to_vec()),
                 );
-                code_read(state, ask, Input::Pasted(text), cx)
+                let fx = code_read(state, ask, Input::Pasted(text), cx);
+                // The line under the picture does not keep it: the note is said once.
+                if state.part.take_nothing_to_paste() {
+                    return fx.note(Said::NothingToPaste);
+                }
+                fx
             }
         }
     }

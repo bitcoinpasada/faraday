@@ -169,6 +169,7 @@ impl Present for Scan {
                     card: Some(CardView {
                         label: EN.read_label,
                         kind: label(kind, &EN),
+                        secret: kind.secret(),
                         facts: card.facts().iter().map(|f| crate::fact(f, &EN)).collect(),
                         masked: secret,
                         eye: match secret {
@@ -218,6 +219,7 @@ impl Worded for Said {
                 let why = crate::words::cannot(*fault, &EN);
                 Line::Filled(Text::fill(EN.open_qr_cannot_make, &[why]))
             }
+            Said::NothingToPaste => Line::Filled(Text::of(EN.pasted_nothing)),
         }
     }
 }

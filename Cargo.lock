@@ -1837,9 +1837,10 @@ dependencies = [
  "faraday-intake",
  "faraday-kernel",
  "faraday-keys",
+ "faraday-pgp",
  "faraday-port",
+ "faraday-psbt",
  "faraday-qr",
- "faraday-secrets",
  "faraday-text",
 ]
 
@@ -1869,6 +1870,7 @@ dependencies = [
  "faraday-port",
  "faraday-psbt",
  "faraday-qr",
+ "faraday-scan-part",
  "faraday-text",
  "faraday-vault",
 ]

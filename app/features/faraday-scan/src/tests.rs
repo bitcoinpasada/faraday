@@ -7,7 +7,9 @@ use faraday_port::AskId;
 use faraday_port::bytes::Bytes;
 use faraday_text::secret::SecretText;
 
-use crate::{Msg, Out, Press, Scan, State};
+use faraday_present::Present;
+
+use crate::{Model, Msg, Out, Press, Scan, State};
 
 const WORDS: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon \
                      abandon abandon about";
@@ -384,4 +386,88 @@ fn a_secrets_code_goes_with_the_idle_warning_and_every_code_with_a_lock() {
     let _ = <Scan as Feature>::update(&mut s, Msg::Show(shown("Key", long_text(), false)), &cx);
     let _ = send(&mut s, &view, Msg::Press(Press::QrDone));
     assert!(s.qr().is_none());
+}
+
+/// The foot's presses of the scan on show, or none while no sheet is.
+fn foot_presses(s: &State, view: &TestView) -> Vec<Press> {
+    view.showing(|v, show| match <Scan as Present>::present(s, v, show) {
+        Model::Scan(sheet) => sheet
+            .foot
+            .iter()
+            .filter_map(|f| match &f.offered {
+                faraday_organisms::Offered::Yes(p) => Some(p.clone()),
+                _ => None,
+            })
+            .collect(),
+        Model::Closed | Model::Qr(_) => Vec::new(),
+    })
+}
+
+/// Invariant: Paste is drawn on a scan only where the shell has a clipboard and the scan is not a copy check (Check my copy compares what the camera reads); a scan for anything else, a key, a PSBT, a message or a file, draws it.
+/// Regression: Paste is drawn on the copy check's scan, or on a shell with no clipboard, where `main` drew none.
+/// Owner: app
+#[test]
+fn paste_is_drawn_only_where_main_drew_it() {
+    let demo = TestView::demo().with_selftest_passed();
+    for ask in [
+        ScanFor::Psbt,
+        ScanFor::Key,
+        ScanFor::Wallet,
+        ScanFor::Address,
+        ScanFor::Message,
+        ScanFor::File,
+        ScanFor::Any,
+    ] {
+        let mut s = started(&demo);
+        let _ = send(&mut s, &demo, Msg::Ask(ask));
+        assert!(foot_presses(&s, &demo).contains(&Press::Paste), "{ask:?}");
+    }
+    let mut s = started(&demo);
+    let _ = send(&mut s, &demo, Msg::Ask(ScanFor::Text));
+    assert!(!foot_presses(&s, &demo).contains(&Press::Paste));
+    let device = TestView::device().with_selftest_passed();
+    let mut s = started(&device);
+    let _ = send(&mut s, &device, Msg::Ask(ScanFor::Any));
+    assert!(!foot_presses(&s, &device).contains(&Press::Paste));
+}
+
+/// Invariant: Pasting nothing says "Nothing to paste" once, as a note that goes with its time, and the scan's own line does not keep it.
+/// Regression: The words stay under the picture until the next code, where `main` showed them a short while.
+/// Owner: app
+#[test]
+fn nothing_to_paste_is_a_note_and_not_a_kept_line() {
+    let demo = TestView::demo().with_selftest_passed();
+    let cx = demo.ctx();
+    let mut s = started(&demo);
+    let _ = send(&mut s, &demo, Msg::Ask(ScanFor::Key));
+    let mut fx = seen(<Scan as Feature>::update(
+        &mut s,
+        Msg::Press(Press::Paste),
+        &cx,
+    ));
+    let msg = faraday_app_test::answer(
+        fx.asks.remove(0),
+        faraday_port::Answer::Clipboard(Ok(SecretText::of("  "))),
+    );
+    let fx = seen(<Scan as Feature>::update(&mut s, msg, &cx));
+    assert_eq!(fx.notes.len(), 1);
+    assert!(s.read().note().is_none());
+    assert!(s.open());
+}
+
+/// Invariant: The read card names a secret kind in the warning tone and a public kind plainly, and shows the text read in a field that takes no typing.
+/// Regression: A seed read is drawn as a plain fact, like an address, so nothing on the card warns that it is a secret.
+/// Owner: app
+#[test]
+fn a_secret_kind_on_the_card_is_in_the_warning_tone() {
+    let view = TestView::device().with_selftest_passed();
+    let tone = |ask: ScanFor, text: &str| {
+        let s = carded(&view, ask, text);
+        view.showing(|v, show| match <Scan as Present>::present(&s, v, show) {
+            Model::Scan(sheet) => sheet.card.map(|c| c.secret),
+            Model::Closed | Model::Qr(_) => None,
+        })
+    };
+    assert_eq!(tone(ScanFor::File, WORDS), Some(true));
+    assert_eq!(tone(ScanFor::Psbt, "a note, not a PSBT"), Some(false));
 }

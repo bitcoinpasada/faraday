@@ -374,7 +374,7 @@ impl State {
                     // A signed message keeps the bytes as they were read: its text may end in the
                     // white space the trimmed text drops, and that is part of what was signed.
                     if arrived.1 == "txt"
-                        && faraday_secrets::classify(c, "", code)
+                        && crate::classify(c, "", code)
                             == faraday_kernel::session::FileKind::Message
                     {
                         arrived.2 = Zeroizing::new(code.to_vec());
@@ -407,7 +407,7 @@ impl State {
                 data,
             });
         }
-        let filed_as = faraday_secrets::classify(c, "", &data);
+        let filed_as = crate::classify(c, "", &data);
         if named.is_none()
             && matches!(
                 filed_as,
@@ -427,6 +427,16 @@ impl State {
             ext,
             data,
         })
+    }
+
+    /// Whether the last Paste found nothing to paste; the note is taken, so the line under the
+    /// picture does not keep it (the owner says it once).
+    pub fn take_nothing_to_paste(&mut self) -> bool {
+        if self.note == Some(Note::NothingToPaste) {
+            self.note = None;
+            return true;
+        }
+        false
     }
 
     /// Costs what [`Self::feed`] costs and what `secret_text` and `seed_in_code` cost. The
@@ -455,7 +465,7 @@ impl State {
         }
         // A text that reads as a signed message is taken as pasted: it may end in the white
         // space the trim drops, and that was signed.
-        if faraday_secrets::classify(c, "", text) == faraday_kernel::session::FileKind::Message {
+        if crate::classify(c, "", text) == faraday_kernel::session::FileKind::Message {
             return self.feed(c, ask, text);
         }
         self.feed(c, ask, t.as_bytes())
@@ -511,7 +521,7 @@ fn pasted_secret(c: &Compute, text: &str, seeds: bool) -> Option<Pasted> {
 /// A PSBT in its binary form.
 fn is_psbt(c: &Compute, code: &[u8]) -> bool {
     code.starts_with(b"psbt\xff")
-        && faraday_secrets::classify(c, "", code) == faraday_kernel::session::FileKind::Psbt
+        && crate::classify(c, "", code) == faraday_kernel::session::FileKind::Psbt
 }
 
 /// The trimmed text of a code.

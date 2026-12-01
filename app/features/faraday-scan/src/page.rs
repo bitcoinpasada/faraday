@@ -4,7 +4,10 @@
 
 use faraday_organisms::content::{self, Block, Content};
 use faraday_organisms::viewfinder::{self, ViewfinderModel};
-use faraday_organisms::{BODY_M, ButtonModel, FlowText, Icon, QrModel, Shown, Style, Ui};
+use faraday_organisms::{
+    BODY_M, ButtonModel, CautionModel, CautionSize, FieldModel, FlowText, Icon, Offered, QrModel,
+    Shown, Style, Ui,
+};
 use faraday_templates::menu_page::page_span;
 use faraday_templates::screen::page_room;
 
@@ -37,24 +40,39 @@ fn para<'a>(text: Shown<'a>) -> Block<'a, Press> {
 
 /// The read card: what was read, the facts that say which one, the text behind its eye.
 fn card<'a>(c: &'a CardView<'a>) -> Vec<Block<'a, Press>> {
-    let mut blocks = vec![Block::Fact {
-        label: Shown::plain(c.label),
-        value: Shown::plain(c.kind),
-        mono: false,
-    }];
+    // What was read: a secret kind is in the warning tone (`main`'s read card).
+    let mut blocks = if c.secret {
+        vec![
+            para(Shown::plain(c.label)),
+            Block::Caution(CautionModel {
+                text: Shown::plain(c.kind),
+                size: CautionSize::Body,
+            }),
+        ]
+    } else {
+        vec![Block::Fact {
+            label: Shown::plain(c.label),
+            value: Shown::plain(c.kind),
+            mono: false,
+        }]
+    };
     for fact in &c.facts {
         blocks.push(para(Shown::plain(fact)));
     }
     if let Some((text, shown)) = c.masked {
-        blocks.push(Block::Fact {
-            label: Shown::plain(""),
-            value: if shown {
+        // The text sits in a field that takes no typing, as `main`'s secret field did.
+        blocks.push(Block::Field(FieldModel {
+            edit: None,
+            label: None,
+            text: if shown {
                 Shown::secret(text)
             } else {
                 Shown::plain("••••••••")
             },
-            mono: true,
-        });
+            focused: false,
+            error: None,
+            offered: Offered::No,
+        }));
         blocks.push(Block::Buttons(vec![ButtonModel {
             label: Shown::plain(c.eye),
             style: Style::Text,

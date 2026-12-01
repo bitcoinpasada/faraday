@@ -51,6 +51,8 @@ pub struct CardView<'s> {
     pub(crate) label: &'static str,
     /// The kind read, as the card names it.
     pub(crate) kind: &'static str,
+    /// The kind read is a secret: its line is in the warning tone.
+    pub(crate) secret: bool,
     pub(crate) facts: Vec<Text>,
     /// The unrecognised text, its eye, and whether it is shown.
     pub(crate) masked: Option<(&'s str, bool)>,

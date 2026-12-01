@@ -197,7 +197,7 @@ impl Card {
             Kind::Wallet => vec![Way::Wallet],
             Kind::SplitSheets => vec![Way::Restore],
             Kind::AccountKey => {
-                facts.extend(faraday_secrets::read_key(&text).and_then(|key| account_fact(&key)));
+                facts.extend(crate::read_key(&text).and_then(|key| account_fact(&key)));
                 vec![Way::UseKey]
             }
             k if k.route() == Route::Sheet => {

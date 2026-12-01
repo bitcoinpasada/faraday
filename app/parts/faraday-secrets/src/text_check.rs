@@ -8,7 +8,6 @@
 use faraday_scan_part::{Kind, LineForm, classify, line_form};
 
 use crate::kind::{Exposure, SecretKind, exposure};
-use crate::scan;
 use faraday_bip::bip39::Language;
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::FileKind;
