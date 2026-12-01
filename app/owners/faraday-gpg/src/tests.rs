@@ -922,7 +922,11 @@ fn a_paperkey_scan_answers_only_the_ask_that_asked() {
         Msg::Begin(certificate_of(&key), Vec::new()),
         &cx,
     ));
-    drop(route::<Gpg>(&mut state, Msg::Code(SecretText::of(&text)), &cx));
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Code(SecretText::of(&text)),
+        &cx,
+    ));
     assert_eq!(state.restore.as_ref().map(|l| l.checked()), Some(0));
     let demo = held_in(TestView::demo(), None, None);
     assert_eq!(

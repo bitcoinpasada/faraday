@@ -109,11 +109,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 if !state.scan.take(ticket) {
                     return Effects::none();
                 }
-                Vaults::update(
-                    state,
-                    Msg::Gpg(faraday_gpg::Msg::Code(text)),
-                    cx,
-                )
+                Vaults::update(state, Msg::Gpg(faraday_gpg::Msg::Code(text)), cx)
             }
             Msg::Cleared(gate) => match state.gates.answer(gate) {
                 Some((Asker::Contents, inner)) => Vaults::update(

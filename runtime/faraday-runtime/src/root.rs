@@ -74,7 +74,11 @@ pub trait Root: Sized + 'static {
     }
     /// The vault owner asks the camera for a code (`Top::ScanAsked`): the message that opens the
     /// app's scan for the ticket's asker. Default `None`: no scan opens and nothing comes back.
-    fn scan_asked(&self, _ticket: faraday_kernel::Ticket, _scan: faraday_kernel::ScanFor) -> Option<Addr<Self>> {
+    fn scan_asked(
+        &self,
+        _ticket: faraday_kernel::Ticket,
+        _scan: faraday_kernel::ScanFor,
+    ) -> Option<Addr<Self>> {
         None
     }
     /// What the scan the vault owner asked for read (`Top::ScanRead`): the message that gives it
