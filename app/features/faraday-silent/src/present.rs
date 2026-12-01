@@ -1,4 +1,4 @@
-use faraday_kernel::vaults::Unraised;
+use faraday_kernel::vaults::{PutRefusal, Unraised};
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{ButtonModel, ChoiceModel, Offered, OptionRow, Shown as Said, Style};
@@ -70,6 +70,16 @@ impl Worded for Toast {
         let s = show.strings();
         match self {
             Toast::NoVault => Line::Fixed(s.silent_no_vault_open),
+            Toast::Refused(why, name) => Line::Filled(match why {
+                PutRefusal::Holds => {
+                    let name = name.clone().unwrap_or_else(|| Text::of(s.vaults_vault));
+                    Text::fill(s.vault_holds_key, &[&name])
+                }
+                PutRefusal::NoRoom => Text::of(s.vaults_slot_too_small),
+                PutRefusal::Unwritable => Text::of(s.vaults_cannot_write),
+                PutRefusal::Short(_) => Text::of(s.vaults_memory_short),
+                PutRefusal::NoVault => Text::of(s.silent_no_vault_open),
+            }),
             Toast::InVault(fp) => {
                 let title = Text::fill(s.silent_silent_payments_scan, &[&*fp_text(*fp)]);
                 Line::Filled(Text::fill(s.silent_is_in_the_vault, &[&*title]))

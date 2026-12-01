@@ -1,6 +1,7 @@
 //! The sheet's state: a secret waiting for the person to say where it goes, and the hold that
 //! sends one out as a plain file (`main`'s `SecretsArea`).
 
+use faraday_kernel::vaults::PutRefusal;
 use faraday_kernel::{AtLock, Holds, Public};
 use faraday_text::Text;
 
@@ -11,8 +12,9 @@ use crate::sheet::{Keep, Plain, SecretOut, Then};
 pub enum Answer {
     /// No vault is open to put the secret in.
     NoVaultOpen,
-    /// The vault refused the record (it does not fit, or holds it): the sheet stays as it was.
-    VaultRefused,
+    /// The vault refused the record, and why (it is full, cannot be written, holds the key or has
+    /// no memory for it): the sheet stays as it was, and its owner words the reason.
+    VaultRefused(PutRefusal),
     /// The session refused a file's write to the Outbox: the secret stays on the sheet, nothing
     /// is reported as saved.
     OutboxRefused,

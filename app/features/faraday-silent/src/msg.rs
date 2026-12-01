@@ -77,6 +77,8 @@ impl core::convert::From<Press> for Own {
 #[derive(Public)]
 pub enum Toast {
     NoVault,
+    /// The vault refused the record, and the label of the vault it went to (none where it has none).
+    Refused(PutRefusal, Option<Text>),
     /// The scan key of this key is in the vault, under its note's title.
     InVault(Fingerprint),
     Added,

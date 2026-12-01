@@ -1026,3 +1026,39 @@ fn raises_short_of_memory_wait_for_each_record() {
     answer_raise(&mut state, &view, &b, None);
     assert!(raised_by(&mut state, &view, Press::Record).is_empty());
 }
+
+/// Invariant: A scan key's Save the vault refuses says why in the words the vault gives everywhere: a full vault that it holds no more, and a vault that holds the key, by its name, that it already holds it; neither says no vault is open.
+/// Regression: Every refusal of the vault's Put toasted "No vault is open", so a full vault or a key already held read as a vault never opened.
+/// Owner: app
+#[test]
+fn a_scan_key_save_the_vault_refuses_says_why_in_the_vaults_words() {
+    use faraday_kernel::vaults::PutRefusal;
+    use faraday_strings::EN;
+    let view = vault_view(0);
+    let mut state = started(&view);
+    let cx = view.ctx();
+    let said = |why: PutRefusal| {
+        faraday_app_test::with_show(|show| {
+            match crate::update::put_refused(why, &cx.view).words(show) {
+                faraday_kernel::Line::Fixed(t) => t.to_owned(),
+                faraday_kernel::Line::Filled(t) => t.as_str().to_owned(),
+            }
+        })
+    };
+    assert_eq!(said(PutRefusal::NoRoom), EN.vaults_slot_too_small);
+    assert_eq!(
+        said(PutRefusal::Holds),
+        faraday_port::Text::fill(EN.vault_holds_key, &[&faraday_port::Text::of("Test vault")])
+            .as_str()
+    );
+    assert_eq!(said(PutRefusal::Unwritable), EN.vaults_cannot_write);
+    assert_eq!(said(PutRefusal::Short(1 << 20)), EN.vaults_memory_short);
+    assert_eq!(said(PutRefusal::NoVault), EN.silent_no_vault_open);
+    let fp = first_fp(&view);
+    let fx = seen(Silent::update(
+        &mut state,
+        FlowMsg::Own(Own::Put(fp, Err(PutRefusal::Holds))),
+        &cx,
+    ));
+    assert_eq!(fx.notes.len(), 1, "the refusal is toasted");
+}

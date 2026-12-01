@@ -2,7 +2,7 @@
 
 use faraday_bip::bip39::Language;
 use faraday_bip::bip85::MAX_INDEX;
-use faraday_kernel::vaults::Put;
+use faraday_kernel::vaults::{Put, PutRefusal};
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Gate, Notice, Public, StepFlow,
     Steps, View, Width,
@@ -56,6 +56,8 @@ pub enum Refusal {
 #[derive(Public)]
 pub enum Toast {
     NoVault,
+    /// The vault refused the record, and the label of the vault it went to (none where it has none).
+    Refused(PutRefusal, Option<Text>),
     /// The value is in the vault, under the title of this application, key and index.
     InVault(App, Option<[u8; 4]>, u32),
 }
@@ -422,7 +424,7 @@ impl StepFlow for Bip85 {
                         self.key,
                         self.index().unwrap_or(0),
                     )),
-                    Err(_) => FlowFx::<Bip85>::none().note(Toast::NoVault),
+                    Err(why) => FlowFx::<Bip85>::none().note(put_refused(why, &cx.view)),
                 }
             }
         }
@@ -449,5 +451,27 @@ impl StepFlow for Bip85 {
     fn cancelled(&mut self) -> Ending {
         self.child = Child::Hidden;
         Ending::Cancelled
+    }
+}
+
+/// The open vault's label, where it has one: the name a refusal of Save says it is about.
+pub(crate) fn vault_label(view: &View<'_>) -> Option<Text> {
+    let id = view.vaults.current()?;
+    view.vaults
+        .open()
+        .records(id)
+        .of(kind::SLOT_LABEL)
+        .find_map(|(_, r)| r.public_text(field::LABEL))
+        .filter(|l| !l.is_empty())
+        .map(Text::of)
+}
+
+/// What a refused Save says, one answer for each way the vault refuses.
+pub(crate) fn put_refused(why: PutRefusal, view: &View<'_>) -> Toast {
+    match why {
+        PutRefusal::NoVault => Toast::NoVault,
+        PutRefusal::NoRoom | PutRefusal::Unwritable | PutRefusal::Holds | PutRefusal::Short(_) => {
+            Toast::Refused(why, vault_label(view))
+        }
     }
 }

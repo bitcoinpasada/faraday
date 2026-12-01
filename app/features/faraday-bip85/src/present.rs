@@ -1,3 +1,4 @@
+use faraday_kernel::vaults::PutRefusal;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_keys::fp_text;
 use faraday_organisms::content::{Block, Content};
@@ -29,6 +30,16 @@ impl Worded for Toast {
         let s = show.strings();
         match self {
             Toast::NoVault => Line::Fixed(s.bip85_no_vault_is_open),
+            Toast::Refused(why, name) => Line::Filled(match why {
+                PutRefusal::Holds => {
+                    let name = name.clone().unwrap_or_else(|| Text::of(s.vaults_vault));
+                    Text::fill(s.vault_holds_key, &[&name])
+                }
+                PutRefusal::NoRoom => Text::of(s.vaults_slot_too_small),
+                PutRefusal::Unwritable => Text::of(s.vaults_cannot_write),
+                PutRefusal::Short(_) => Text::of(s.vaults_memory_short),
+                PutRefusal::NoVault => Text::of(s.bip85_no_vault_is_open),
+            }),
             Toast::InVault(app, key, index) => {
                 let title = Bip85::title_of(*app, *key, *index);
                 Line::Filled(Text::fill(s.bip85_is_in_the_vault, &[&title]))
@@ -78,15 +89,7 @@ fn next<'s>(s: &'static Strings, on: bool) -> Block<'s, Pressed> {
 impl Bip85 {
     /// "Save into" the open vault's name: its label, where it has one.
     fn save_label<'s>(&self, view: &View<'_>, s: &'static Strings) -> Shown<'s> {
-        let name = view.vaults.current().and_then(|id| {
-            view.vaults
-                .open()
-                .records(id)
-                .of(kind::SLOT_LABEL)
-                .find_map(|(_, r)| r.public_text(field::LABEL))
-                .filter(|l| !l.is_empty())
-                .map(Text::of)
-        });
+        let name = crate::update::vault_label(view);
         match name {
             Some(name) => Shown::made(Text::fill(s.bip85_save_into, &[&name])),
             None => Shown::plain(s.bip85_save),

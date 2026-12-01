@@ -2,7 +2,7 @@
 //! `secret_cancel`).
 
 use faraday_kernel::session::{PutOutbox, RemoveFile};
-use faraday_kernel::vaults::Put;
+use faraday_kernel::vaults::{Put, PutRefusal};
 use faraday_kernel::{Ctx, Effects, Message, Never, Public};
 use faraday_port::bytes::Bytes;
 use faraday_text::Text;
@@ -116,7 +116,13 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
                     }
                 }
                 // The vault refused it: the sheet stays as it was, with the secret on it.
-                Err(_) => state.answer = Some(Answer::VaultRefused),
+                Err(PutRefusal::NoVault) => state.answer = Some(Answer::NoVaultOpen),
+                Err(
+                    why @ (PutRefusal::NoRoom
+                    | PutRefusal::Unwritable
+                    | PutRefusal::Holds
+                    | PutRefusal::Short(_)),
+                ) => state.answer = Some(Answer::VaultRefused(why)),
             }
             Effects::none()
         }

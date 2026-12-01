@@ -528,3 +528,39 @@ fn the_toast_names_the_value_that_was_saved() {
         );
     });
 }
+
+/// Invariant: A Save the vault refuses says why in the words the vault gives everywhere: a full vault that it holds no more, and a vault that holds the key, by its name, that it already holds it; neither says no vault is open.
+/// Regression: Every refusal of the vault's Put toasted "No vault is open", so a full vault or a key already held read as a vault never opened.
+/// Owner: app
+#[test]
+fn a_save_the_vault_refuses_says_why_in_the_vaults_words() {
+    use faraday_kernel::vaults::PutRefusal;
+    let (s, fp) = session();
+    let tv = with_vault();
+    with_cx(&s, &tv, |cx| {
+        let mut flow = Bip85::new();
+        to_value(&mut flow, fp, 3, 64, cx);
+        let ticket = flow.ticket;
+        let said = |why: PutRefusal| {
+            with_show(|show| match crate::update::put_refused(why, &cx.view).words(show) {
+                Line::Fixed(t) => t.to_owned(),
+                Line::Filled(t) => t.as_str().to_owned(),
+            })
+        };
+        assert_eq!(said(PutRefusal::NoRoom), EN.vaults_slot_too_small);
+        assert_eq!(
+            said(PutRefusal::Holds),
+            Text::fill(EN.vault_holds_key, &[&faraday_port::Text::of("Test vault")]).as_str()
+        );
+        assert_eq!(said(PutRefusal::Unwritable), EN.vaults_cannot_write);
+        assert_eq!(said(PutRefusal::Short(1 << 20)), EN.vaults_memory_short);
+        assert_eq!(said(PutRefusal::NoVault), EN.bip85_no_vault_is_open);
+        assert_eq!(
+            seen(flow.own(Own::Put(ticket, Err(PutRefusal::Holds)), cx))
+                .notes
+                .len(),
+            1,
+            "the live ask's refusal is toasted"
+        );
+    });
+}

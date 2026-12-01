@@ -505,3 +505,29 @@ fn a_private_key_beside_a_percent_escape_is_found() {
         TextCheck::Fine
     );
 }
+
+/// Invariant: A vault's refusal of the secret is kept as the reason it gave (full, holding the key, unwritable, short), so the sheet's owner words a full vault and a vault holding the key differently; none open is the no-vault answer.
+/// Regression: Every refusal of the vault's Put was kept as one general answer, so the owner could say only that the vault refused.
+/// Owner: app
+#[test]
+fn a_vault_refusal_of_the_secret_is_kept_with_its_reason() {
+    use faraday_kernel::vaults::PutRefusal;
+    let view = TestView::device();
+    let cx = view.ctx();
+    for why in [
+        PutRefusal::NoRoom,
+        PutRefusal::Holds,
+        PutRefusal::Unwritable,
+        PutRefusal::Short(1 << 20),
+    ] {
+        let mut state = State::new();
+        let _ = seen(update(&mut state, Msg::Offer(secret()), &cx));
+        let _ = seen(update(&mut state, Msg::Put(Err(why)), &cx));
+        assert_eq!(state.answer(), Some(Answer::VaultRefused(why)));
+        assert!(state.out().is_some(), "the secret stays on the sheet");
+    }
+    let mut state = State::new();
+    let _ = seen(update(&mut state, Msg::Offer(secret()), &cx));
+    let _ = seen(update(&mut state, Msg::Put(Err(PutRefusal::NoVault)), &cx));
+    assert_eq!(state.answer(), Some(Answer::NoVaultOpen));
+}

@@ -5,7 +5,7 @@ use faraday_kernel::session::{
     AddRefusal, AddWallet, PutOutbox, TakeFile, WaitingItem, WalletSource,
 };
 use faraday_kernel::shared::Changed;
-use faraday_kernel::vaults::{self, LabelsRefusal, Put, RaiseLabels, Unraised};
+use faraday_kernel::vaults::{self, LabelsRefusal, Put, PutRefusal, RaiseLabels, Unraised};
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Notice, Public, StepFlow,
     Steps, View, Width,
@@ -654,7 +654,7 @@ impl StepFlow for Silent {
                 .note(Toast::Waits(name, cx.view.facts.medium == Medium::SdCard)),
             Own::Written(_, false) => FlowFx::<Silent>::none(),
             Own::Put(fp, Ok(())) => FlowFx::<Silent>::none().note(Toast::InVault(fp)),
-            Own::Put(_, Err(_)) => FlowFx::<Silent>::none().note(Toast::NoVault),
+            Own::Put(_, Err(why)) => FlowFx::<Silent>::none().note(put_refused(why, &cx.view)),
             Own::Added(done) => {
                 self.adding = false;
                 FlowFx::<Silent>::none().note(match done {
@@ -741,4 +741,26 @@ pub(crate) fn not_added(refusal: AddRefusal) -> Toast {
         // The wallet waits for its confirmation: the keys' own refusal for that.
         AddRefusal::Unconfirmed(_) => faraday_keys::Refusal::Unconfirmed,
     }))
+}
+
+/// The open vault's label, where it has one: the name a refusal of Save says it is about.
+ fn vault_label(view: &View<'_>) -> Option<Text> {
+    let id = view.vaults.current()?;
+    view.vaults
+        .open()
+        .records(id)
+        .of(kind::SLOT_LABEL)
+        .find_map(|(_, r)| r.public_text(field::LABEL))
+        .filter(|l| !l.is_empty())
+        .map(Text::of)
+}
+
+/// What a refused Save says, one answer for each way the vault refuses.
+pub(crate) fn put_refused(why: PutRefusal, view: &View<'_>) -> Toast {
+    match why {
+        PutRefusal::NoVault => Toast::NoVault,
+        PutRefusal::NoRoom | PutRefusal::Unwritable | PutRefusal::Holds | PutRefusal::Short(_) => {
+            Toast::Refused(why, vault_label(view))
+        }
+    }
 }
