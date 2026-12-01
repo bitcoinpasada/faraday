@@ -28,6 +28,13 @@ fn buttons<'a>(choices: &'a [Choice]) -> Block<'a, Press> {
     )
 }
 
+/// Choices two to a row, so a small panel spends two rows on three and not a row on each.
+fn pairs<'a>(b: &mut Vec<Block<'a, Press>>, choices: &'a [Choice]) {
+    for pair in choices.chunks(2) {
+        b.push(buttons(pair));
+    }
+}
+
 fn button<'a>(label: &'static str, style: Style, press: Press) -> ButtonModel<'a, Press> {
     ButtonModel {
         label: Shown::plain(label),
@@ -51,29 +58,40 @@ fn row<'a>(label: &'a Text, press: Press) -> RowModel<'a, Press> {
 }
 
 fn content<'a>(m: &'a Model<'a>) -> Content<'a, Press> {
-    let mut b = vec![Block::Heading(Shown::plain(m.words.calculators))];
-    b.push(buttons(&m.tools));
+    // The page's title names the calculators; no heading of its own spends a row of a small panel.
+    let mut b = Vec::new();
     // Units' unit row goes under its amount, so the amount, what is typed and its field are drawn
     // before the unit buttons push them off a small panel.
     let units = m.tool == crate::Tool::Units;
-    if !m.modes.is_empty() && !units {
-        b.push(buttons(&m.modes));
+    if !units {
+        pairs(&mut b, &m.modes);
     }
     if !m.amounts.is_empty() {
-        b.push(buttons(&m.amounts));
-        let mut more = Vec::new();
+        // The amounts and the ways to add or drop one share rows, two to a row.
+        let mut all: Vec<ButtonModel<'a, Press>> = m
+            .amounts
+            .iter()
+            .map(|c| ButtonModel {
+                label: Shown::plain(&c.label),
+                style: Style::Outlined,
+                offered: Offered::Yes(c.press.clone()),
+                chosen: c.chosen,
+                icon: None,
+            })
+            .collect();
         if m.can_add {
-            more.push(button(
+            all.push(button(
                 m.words.add_amount,
                 Style::Outlined,
                 Press::AddAmount,
             ));
         }
         if let Some(p) = &m.remove {
-            more.push(button(m.words.remove_amount, Style::Text, p.clone()));
+            all.push(button(m.words.remove_amount, Style::Text, p.clone()));
         }
-        if !more.is_empty() {
-            b.push(Block::Buttons(more));
+        while !all.is_empty() {
+            let rest = all.split_off(all.len().min(2));
+            b.push(Block::Buttons(std::mem::replace(&mut all, rest)));
         }
     }
     if !m.cards.is_empty() {
@@ -94,8 +112,8 @@ fn content<'a>(m: &'a Model<'a>) -> Content<'a, Press> {
             ways.push(button(m.words.scan, Style::Outlined, Press::Scan));
         }
         b.push(Block::Buttons(ways));
-        if !m.modes.is_empty() && units {
-            b.push(buttons(&m.modes));
+        if units {
+            pairs(&mut b, &m.modes);
         }
         if !m.files.is_empty() {
             b.push(Block::Rows(
@@ -136,6 +154,9 @@ fn content<'a>(m: &'a Model<'a>) -> Content<'a, Press> {
             )]));
         }
     }
+    // The way to another calculator goes under the one open, two to a row: the open calculator's
+    // field and what it worked out are drawn first, as a small panel has room for little else.
+    pairs(&mut b, &m.tools);
     Content(b)
 }
 
