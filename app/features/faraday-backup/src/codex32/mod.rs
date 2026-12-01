@@ -12,10 +12,11 @@
 //! draws it and `update.rs` reaches the keys and the plan. The strings are secret: they are held
 //! here in `SecretText`, wiped at a lock, and go with the backup.
 //!
-//! **Open:** the making of the string a set action asks for (`set` holds its steps up to it),
-//! the Codex32QR copy grid, and who sends the strings made.
+//! **Open:** who sends the strings made (the plan's split job), who sends the draw a new set
+//! waits for, and the session's record of a set made.
 
 pub(crate) mod card;
+mod copy;
 mod glue;
 pub(crate) mod rules;
 pub(crate) mod set;
@@ -57,6 +58,19 @@ pub(crate) struct Strings {
     shown: Option<usize>,
     /// A press to show the string made at this index waits for the device check.
     revealing: Option<usize>,
+    /// The strings typed back, put aside while a set action takes strings of its own.
+    aside: Vec<SecretText>,
+    /// The indices proved among them.
+    aside_proven: Vec<usize>,
+    /// The new set is waiting for this many random bytes.
+    asked: Option<usize>,
+    /// The Codex32QR of the string shown, to copy by hand (48 characters).
+    qr: Option<faraday_codec::qr::QrMatrix>,
+    /// The block of that Codex32QR marked, by its place in reading order; the row, where it is
+    /// marked by rows.
+    block: usize,
+    /// The Codex32QR is marked row by row rather than block by block.
+    rows: bool,
 }
 
 impl Strings {
@@ -75,6 +89,12 @@ impl Strings {
             note: None,
             shown: None,
             revealing: None,
+            aside: Vec::new(),
+            aside_proven: Vec::new(),
+            asked: None,
+            qr: None,
+            block: 0,
+            rows: false,
         }
     }
 
@@ -125,6 +145,7 @@ impl Strings {
     pub(crate) fn open(&mut self, j: usize) {
         self.at = Some(j);
         self.shown = None;
+        self.qr = None;
         self.revealing = None;
         self.typed.clear();
         self.found = None;
@@ -135,6 +156,7 @@ impl Strings {
     pub(crate) fn list(&mut self) {
         self.at = None;
         self.shown = None;
+        self.qr = None;
         self.revealing = None;
         self.typed.clear();
         self.found = None;
@@ -213,6 +235,26 @@ impl Strings {
         made
     }
 
+    /// Says `note` under the set action, which stays where it is.
+    pub(crate) fn say(&mut self, note: set::Note) {
+        self.note = Some(note);
+        self.asked = None;
+    }
+
+    /// The new set waits for `len` random bytes.
+    pub(crate) fn ask_draw(&mut self, len: usize) {
+        self.note = None;
+        self.asked = Some(len);
+    }
+
+    pub(crate) fn asked(&self) -> Option<usize> {
+        self.asked
+    }
+
+    pub(crate) fn stop_asking(&mut self) {
+        self.asked = None;
+    }
+
     /// The device check cleared the press: the string asked for shows.
     pub(crate) fn cleared(&mut self) {
         self.shown = self.revealing.take().filter(|&j| self.at == Some(j));
@@ -226,6 +268,50 @@ impl Strings {
     /// Hides the string shown.
     pub(crate) fn unshow(&mut self) {
         self.shown = None;
+        self.qr = None;
+    }
+
+    pub(crate) fn qr(&self) -> Option<&faraday_codec::qr::QrMatrix> {
+        self.qr.as_ref()
+    }
+
+    pub(crate) fn block(&self) -> usize {
+        self.block
+    }
+
+    pub(crate) fn by_rows(&self) -> bool {
+        self.rows
+    }
+
+    /// The Codex32QR of the string shown: drawn, or put away. Only a string shown (the device
+    /// check cleared it) of 48 characters has one.
+    pub(crate) fn toggle_qr(&mut self, c: &faraday_crypto::work::Compute) {
+        if self.qr.take().is_some() {
+            return;
+        }
+        if let Some(s) = self.shown() {
+            self.qr = faraday_codec::qr::codex32qr(c, s);
+            self.block = 0;
+        }
+    }
+
+    /// The block (or row) marked: `at`, kept within the code's blocks (rows).
+    pub(crate) fn mark(&mut self, at: usize) {
+        let Some(n) = self.qr.as_ref().map(faraday_codec::qr::QrMatrix::size) else {
+            return;
+        };
+        let count = if self.rows {
+            n
+        } else {
+            faraday_organisms::qr_grid::copy_blocks(n).pow(2)
+        };
+        self.block = at.min(count.saturating_sub(1));
+    }
+
+    /// Marked by rows (`true`) or by blocks, from the first.
+    pub(crate) fn mark_rows(&mut self, rows: bool) {
+        self.rows = rows;
+        self.block = 0;
     }
 
     /// Keeps a string typed back that held, once.
@@ -272,7 +358,10 @@ fn index_of_string(s: &str) -> Option<usize> {
 impl AtLock for Strings {
     fn holds(&self) -> Holds {
         Holds {
-            typed: !self.made.is_empty() || !self.typed.is_empty() || !self.held.is_empty(),
+            typed: !self.made.is_empty()
+                || !self.typed.is_empty()
+                || !self.held.is_empty()
+                || !self.aside.is_empty(),
             ..Holds::NONE
         }
     }
@@ -280,6 +369,7 @@ impl AtLock for Strings {
     /// What is shown goes; what was typed stays.
     fn hide(&mut self) {
         self.shown = None;
+        self.qr = None;
         self.revealing = None;
         if self.typed.is_empty() {
             self.list();

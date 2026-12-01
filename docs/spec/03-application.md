@@ -582,6 +582,18 @@ composite is the one place the hand-over is written, and its test is one routing
   the string made shows only after `Out::Reveal(gate)` is answered with `Own::Cleared(gate)` (the
   gate of the app's own space), and **Scan my copy** asks for `ScanFor::Text` on a string made
   here alone; `faraday-wallets-area` routes a typed key (`Own::StringKey`) to the item.
+- Built: the codex32 item's Make press: **Make share E** takes the strings typed in (a held
+  string typed whole, its checksum and header holding), refuses before the threshold of them
+  (`Note::TypeMore`) and strings that do not rebuild the key (`Note::NotThisSeed`), derives the
+  share at the index asked through `faraday-keys` (`codex32_derive`) and joins it to the plan's
+  form; **Make the new set** takes the threshold and strings chosen (2 to 9, up to 31) and a
+  new identifier of four characters (the old set's and any rotated away refused), asks for the
+  draw (`codex32_random_len`) and splits the seed with `Own::SetDrawn` (a draw too short makes
+  nothing), the new set becoming the plan's set for the seed and replacing the item's strings;
+  both are refused past a flow's lock (`Own::PastLock(true)`), as is the start of Add a share,
+  Replace and Rotate; the string shown has the **Codex32QR** chip at 48 characters, drawn after
+  the device check cleared the string, as the QR copy grid with its Blocks and Rows and the
+  squares the sheet prints grey.
 - Built: the backup board (`faraday-backup` `board/`, drawn by the kit's board organism): the plan stage
   shows the places with their paper and sticks, the vaults on a stick, the watch-only software and the
   list of what can be placed, read-only until Customize backup, the ready plans first. Its rules and

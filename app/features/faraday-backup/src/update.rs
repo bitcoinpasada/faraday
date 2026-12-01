@@ -275,6 +275,32 @@ impl StepFlow for BackUp {
                 self.c32_cleared(gate);
                 FlowFx::<BackUp>::none()
             }
+            Own::SetK(d) => self.set_action(SetAction::K(d)),
+            Own::SetN(d) => self.set_action(SetAction::N(d)),
+            Own::SetMake => {
+                self.c32_make(cx);
+                FlowFx::<BackUp>::none()
+            }
+            Own::SetDrawn(random) => {
+                self.c32_drawn(random.expose(), cx);
+                FlowFx::<BackUp>::none()
+            }
+            Own::PastLock(past) => {
+                self.set_past_lock(past);
+                FlowFx::<BackUp>::none()
+            }
+            Own::Qr => {
+                self.c32_qr(cx);
+                FlowFx::<BackUp>::none()
+            }
+            Own::BlockAt(b) => {
+                self.c32_mark(b);
+                FlowFx::<BackUp>::none()
+            }
+            Own::Rows(r) => {
+                self.c32_mark_rows(r);
+                FlowFx::<BackUp>::none()
+            }
             // Only a string made here has a drawn copy to scan.
             Own::ScanCopy => {
                 if self.c32_can_scan() {
@@ -357,6 +383,14 @@ impl StepFlow for BackUp {
             | Own::HideString
             | Own::Cleared(_)
             | Own::ScanCopy
+            | Own::SetK(_)
+            | Own::SetN(_)
+            | Own::SetMake
+            | Own::SetDrawn(_)
+            | Own::PastLock(_)
+            | Own::Qr
+            | Own::BlockAt(_)
+            | Own::Rows(_)
             | Own::Shown
             | Own::Copied { .. }
             | Own::Phrased { .. }

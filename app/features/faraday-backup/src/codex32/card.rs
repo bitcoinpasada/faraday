@@ -1,6 +1,7 @@
 //! The codex32 item's card: the list of strings placed on paper, and the open string typed back.
 
-use faraday_organisms::content::Block;
+use faraday_organisms::content::{Block, Organism};
+use faraday_organisms::qr_grid::{GridWords, QrGridModel, copy_block_name};
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, FieldModel, Offered, RowModel, Shown, Style,
 };
@@ -10,6 +11,7 @@ use faraday_present::FlowPress;
 use faraday_strings::EN;
 use faraday_text::Text;
 
+use super::copy::printed;
 use super::rules::{Differs, Found, Mark};
 use super::set::{Note, SetStep};
 use crate::{BackUp, Press, Step};
@@ -78,6 +80,31 @@ fn chosen_button<'s>(label: &'static str, press: Press, chosen: bool) -> ButtonM
     }
 }
 
+/// What a set action says, as a caution.
+fn note_block<'s>(note: &Note, id: &Text) -> Block<'s, Press2> {
+    let text = match note {
+        Note::Full => Shown::plain(EN.c32_set_full),
+        Note::NotEnough(maybe) => Shown::made(Text::fill(
+            EN.c32_rotate_not_enough,
+            &[Text::num(*maybe as u64).as_str(), id.as_str()],
+        )),
+        Note::PastLock => Shown::plain(EN.backup_flow_past_lock),
+        Note::TypeMore(more) => Shown::made(Text::fill(
+            EN.c32_set_type_more,
+            &[Text::num(*more as u64).as_str()],
+        )),
+        Note::NotThisSeed => Shown::plain(EN.c32_set_not_this_seed),
+        Note::Identifier => Shown::plain(EN.c32_set_identifier),
+        Note::IdentifierOld => Shown::plain(EN.c32_set_identifier_old),
+        Note::NoRandomness => Shown::plain(EN.no_randomness),
+        Note::Said(line) => Shown::made(line.clone()),
+    };
+    Block::Caution(CautionModel {
+        text,
+        size: CautionSize::Body,
+    })
+}
+
 impl BackUp {
     /// The blocks of the set action under way, or none.
     fn c32_set_blocks<'s>(&'s self, i: usize, blocks: &mut Vec<Block<'s, Press2>>) -> bool {
@@ -93,10 +120,42 @@ impl BackUp {
             SetStep::Typing(j) => {
                 let index = Text::from_char_uppercase(index_char(*j));
                 blocks.push(Block::Heading(Shown::made(if form.indices.contains(j) {
-                    Text::fill(EN.c32_replace, &[index.as_str()])
+                    Text::fill(EN.c32_replacing, &[index.as_str(), id.as_str()])
                 } else {
                     Text::fill(EN.c32_adding, &[index.as_str(), id.as_str()])
                 })));
+                let held = st.all_held().len();
+                blocks.push(Block::Heading(Shown::made(Text::fill(
+                    EN.c32_typed_in,
+                    &[
+                        Text::num(held as u64).as_str(),
+                        Text::num(form.need() as u64).as_str(),
+                        id.as_str(),
+                    ],
+                ))));
+                blocks.push(Block::Field(FieldModel {
+                    label: Some(Shown::plain(EN.c32_type_from_paper)),
+                    text: Shown::secret(st.typed()),
+                    focused: true,
+                    error: None,
+                    offered: Offered::No,
+                }));
+                if let Some(found) = st.found() {
+                    let model = CautionModel {
+                        text: Shown::made(found_text(found, &id)),
+                        size: CautionSize::Body,
+                    };
+                    blocks.push(match found {
+                        Found::Holds(_) => Block::Good(model),
+                        Found::Differs(_) => Block::Caution(model),
+                    });
+                }
+                if held >= form.need() {
+                    blocks.push(Block::Buttons(vec![ButtonModel {
+                        label: Shown::made(Text::fill(EN.c32_make_share, &[index.as_str()])),
+                        ..button(EN.c32_make_share, Style::Filled, Press::SetMake)
+                    }]));
+                }
             }
             SetStep::Marking(marks) => {
                 blocks.push(Block::Heading(Shown::made(Text::fill(
@@ -174,6 +233,46 @@ impl BackUp {
                     .collect();
                 blocks.push(Block::Rows(rows));
             }
+            SetStep::Scheme(k, n) => {
+                blocks.push(Block::Heading(Shown::made(Text::fill(
+                    EN.c32_new_set_of,
+                    &[id.as_str()],
+                ))));
+                for (label, value, fewer, more) in [
+                    (EN.codex32_threshold, *k, Press::SetK(-1), Press::SetK(1)),
+                    (EN.codex32_strings, *n, Press::SetN(-1), Press::SetN(1)),
+                ] {
+                    blocks.push(Block::Fact {
+                        label: Shown::plain(label),
+                        value: Shown::made(Text::of(Text::num(u64::from(value)).as_str())),
+                        mono: false,
+                    });
+                    blocks.push(Block::Buttons(vec![
+                        button(EN.restore_fewer, Style::Outlined, fewer),
+                        button(EN.restore_more, Style::Outlined, more),
+                    ]));
+                }
+                blocks.push(Block::Field(FieldModel {
+                    label: Some(Shown::plain(EN.c32_new_identifier)),
+                    text: Shown::secret(st.typed()),
+                    focused: true,
+                    error: None,
+                    offered: Offered::No,
+                }));
+                let label = if st.asked().is_some() {
+                    EN.waiting_for_randomness
+                } else {
+                    EN.c32_make_new_set
+                };
+                blocks.push(Block::Buttons(vec![button(
+                    label,
+                    Style::Filled,
+                    Press::SetMake,
+                )]));
+            }
+        }
+        if let Some(note) = st.note() {
+            blocks.push(note_block(note, &id));
         }
         blocks.push(Block::Buttons(vec![button(
             EN.c32_leave,
@@ -221,19 +320,8 @@ impl BackUp {
                     })
                     .collect();
                 blocks.push(Block::Rows(rows));
-                match st.and_then(|s| s.note()) {
-                    Some(Note::Full) => blocks.push(Block::Caution(CautionModel {
-                        text: Shown::plain(EN.c32_set_full),
-                        size: CautionSize::Body,
-                    })),
-                    Some(Note::NotEnough(maybe)) => blocks.push(Block::Caution(CautionModel {
-                        text: Shown::made(Text::fill(
-                            EN.c32_rotate_not_enough,
-                            &[Text::num(*maybe as u64).as_str(), id.as_str()],
-                        )),
-                        size: CautionSize::Body,
-                    })),
-                    None => {}
+                if let Some(note) = st.and_then(|s| s.note()) {
+                    blocks.push(note_block(note, &id));
                 }
                 blocks.push(Block::Buttons(vec![
                     button(EN.c32_add_a_share, Style::Outlined, Press::SetAdd),
@@ -280,13 +368,52 @@ impl BackUp {
                     }));
                 }
                 if let Some(shown) = st.and_then(|s| s.shown()) {
-                    blocks.push(Block::Field(FieldModel {
-                        label: Some(Shown::plain(EN.codex32_string)),
-                        text: Shown::secret(shown),
-                        focused: false,
-                        error: None,
-                        offered: Offered::No,
-                    }));
+                    let drawn = st.and_then(|s| s.qr());
+                    if shown.len() == 48 {
+                        blocks.push(Block::Buttons(vec![
+                            chosen_button(EN.codex32_string, Press::Qr, drawn.is_none()),
+                            chosen_button(EN.codex32_codex32qr, Press::Qr, drawn.is_some()),
+                        ]));
+                    }
+                    match (drawn, st) {
+                        (Some(code), Some(st)) => {
+                            let n = code.size();
+                            let pin = st.block();
+                            let name = if st.by_rows() {
+                                Text::fill(EN.seed_grid_row, &[Text::num(pin as u64).as_str()])
+                            } else {
+                                Text::fill(
+                                    EN.copy_grid_block,
+                                    &[copy_block_name(pin, n, true).as_str()],
+                                )
+                            };
+                            blocks.push(Block::Part(Organism::QrGrid(QrGridModel {
+                                code,
+                                printed: |x, y, _| printed(x, y),
+                                lettered: true,
+                                rows: st.by_rows(),
+                                pin,
+                                pick: |b| FlowPress::Own(Press::BlockAt(b)),
+                                mode: |r| FlowPress::Own(Press::Rows(r)),
+                                words: GridWords {
+                                    blocks: Shown::plain(EN.copy_grid_blocks),
+                                    rows: Shown::plain(EN.copy_grid_rows),
+                                    printed: Shown::plain(EN.copy_grid_printed),
+                                    draw: Shown::plain(EN.copy_grid_draw),
+                                    previous: Shown::plain(EN.copy_grid_prev),
+                                    next: Shown::plain(EN.copy_grid_next),
+                                },
+                                name: Shown::made(name),
+                            })));
+                        }
+                        _ => blocks.push(Block::Field(FieldModel {
+                            label: Some(Shown::plain(EN.codex32_string)),
+                            text: Shown::secret(shown),
+                            focused: false,
+                            error: None,
+                            offered: Offered::No,
+                        })),
+                    }
                 }
                 if st.is_some_and(|s| s.made(j).is_some()) {
                     let shown = st.is_some_and(|s| s.shown().is_some());

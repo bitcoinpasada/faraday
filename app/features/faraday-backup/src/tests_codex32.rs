@@ -6,12 +6,13 @@ use faraday_app_test::{TestView, seen, test_compute, with_show};
 use faraday_bip::codex32::Codex32;
 use faraday_bip::keys::Network;
 use faraday_bip::policy::WalletPolicy;
-use faraday_kernel::session::{WalletSource, WalletView};
+use faraday_kernel::session::{Read, WalletSource, WalletView};
 use faraday_kernel::{AtLock, Ctx, Gate, ScanFor, StepFlow, WalletId};
 use faraday_keys::Keys;
-use faraday_organisms::content::Block;
+use faraday_organisms::content::{Block, Organism};
 use faraday_plan::{Item, KeyForm, Medium, Piece, What, Writing, Written};
 use faraday_port::event::Key;
+use faraday_present::FlowPress;
 use faraday_present::ShowFlow;
 use faraday_strings::EN;
 use faraday_text::Text;
@@ -349,14 +350,9 @@ fn rotating_is_not_enough_once_the_threshold_of_strings_may_be_out() {
             out: vec![A]
         }
     );
+    // The last held string destroyed, the new set's threshold and strings are chosen.
     let _ = flow.own(Own::SetDestroyed(C), &cx);
-    assert_eq!(
-        *set_of(&flow),
-        SetStep::Destroying {
-            held: vec![(C, true)],
-            out: vec![A]
-        }
-    );
+    assert_eq!(*set_of(&flow), SetStep::Scheme(2, 2));
     let _ = flow.own(Own::SetLeave, &cx);
     let _ = flow.own(Own::SetRotate, &cx);
     for j in [A, C] {
@@ -475,4 +471,246 @@ fn a_scan_is_asked_for_only_on_a_string_made_here() {
     let _ = flow.own(Own::OpenString(A), &cx);
     let out = seen(flow.own(Own::ScanCopy, &cx)).outs;
     assert!(matches!(out.as_slice(), [Out::Scan(ScanFor::Text)]));
+}
+
+/// The strings typed into a set action, as a person types them.
+fn type_set(flow: &mut BackUp, cx: &Ctx<'_>, strings: &[&str]) {
+    for s in strings {
+        type_in(flow, cx, s);
+    }
+}
+
+fn made_at(flow: &BackUp, j: usize) -> Option<String> {
+    flow.codex()
+        .item(0)
+        .and_then(|s| s.made(j))
+        .map(str::to_owned)
+}
+
+/// Invariant: Make share makes a string of this set at the index asked, from the strings typed in, and it rebuilds the key with a string of the set; before the threshold of strings is typed in, nothing is made and the card says how many are to be typed.
+/// Regression: The share was made from a share index of the strings typed in rather than the one asked, so Add a share made a copy of a string the set already had.
+/// Owner: app
+#[test]
+fn a_share_is_made_at_the_index_asked_from_the_strings_typed_in() {
+    let view = TestView::device();
+    let held = held(SEED);
+    let cx = on(&view, &held);
+    let mut flow = on_codex(&cx);
+    let d = faraday_plan::codex32::index_of(b'd').expect("an index");
+    let _ = flow.own(Own::SetAdd, &cx);
+    type_set(&mut flow, &cx, &[SHARE_A]);
+    let _ = flow.own(Own::SetMake, &cx);
+    assert_eq!(
+        flow.codex().item(0).and_then(|s| s.note().cloned()),
+        Some(Note::TypeMore(2))
+    );
+    assert_eq!(made_at(&flow, d), None);
+    type_set(&mut flow, &cx, &[SHARE_C]);
+    let _ = flow.own(Own::SetMake, &cx);
+    let made = made_at(&flow, d).expect("the share made");
+    let share = Codex32::parse(&made).expect("a codex32 string");
+    assert_eq!(
+        (share.threshold(), share.identifier(), share.share_index()),
+        (2, *b"name", b'd')
+    );
+    let a = Codex32::parse(SHARE_A).expect("share a");
+    assert_eq!(
+        held.keys().codex32_rebuilds(test_compute(), 0, &[a, share]),
+        Some(true)
+    );
+    assert_eq!(*set_of(&flow), SetStep::None);
+    assert_eq!(flow.open_codex(), Some(0));
+    assert!(flow.c32_form(0).is_some_and(|f| f.indices.contains(&d)));
+}
+
+/// Invariant: Strings that do not rebuild this key make no share: the card says so and the step stays.
+/// Regression: The share was derived from strings of another key's set, a string that mixed with the old ones rebuilds nothing.
+/// Owner: app
+#[test]
+fn strings_of_another_key_make_no_share() {
+    let view = TestView::device();
+    let mut other = SEED;
+    other[0] ^= 1;
+    let held = held(other);
+    let cx = on(&view, &held);
+    let mut flow = on_codex(&cx);
+    let _ = flow.own(Own::SetAdd, &cx);
+    type_set(&mut flow, &cx, &[SHARE_A, SHARE_C]);
+    let _ = flow.own(Own::SetMake, &cx);
+    assert!(matches!(set_of(&flow), SetStep::Typing(_)));
+    assert_eq!(
+        flow.codex().item(0).and_then(|s| s.note().cloned()),
+        Some(Note::NotThisSeed)
+    );
+    assert!(
+        lines(&flow, &cx)
+            .iter()
+            .any(|l| l == EN.c32_set_not_this_seed)
+    );
+}
+
+/// Invariant: Past a flow's lock the set actions are refused: Add a share, Replace and Rotate do not start and Make makes nothing, and the card says the backup is past its lock.
+/// Regression: A share made past the lock changed the plan the flow keeps until its writes are done.
+/// Owner: app
+#[test]
+fn past_a_flows_lock_no_string_is_made() {
+    let view = TestView::device();
+    let held = held(SEED);
+    let cx = on(&view, &held);
+    let mut flow = on_codex(&cx);
+    let _ = flow.own(Own::SetAdd, &cx);
+    type_set(&mut flow, &cx, &[SHARE_A, SHARE_C]);
+    let _ = flow.own(Own::PastLock(true), &cx);
+    let _ = flow.own(Own::SetMake, &cx);
+    let d = faraday_plan::codex32::index_of(b'd').expect("an index");
+    assert_eq!(made_at(&flow, d), None);
+    assert!(
+        lines(&flow, &cx)
+            .iter()
+            .any(|l| l == EN.backup_flow_past_lock)
+    );
+    let _ = flow.own(Own::SetLeave, &cx);
+    for start in [Own::SetAdd, Own::SetRotate, Own::SetReplace(C)] {
+        let _ = flow.own(start, &cx);
+        assert_eq!(*set_of(&flow), SetStep::None);
+    }
+}
+
+/// Invariant: A rotation is made under a new identifier and from a draw as long as asked: the old identifier is refused, a draw too short makes nothing, and the new set replaces the old one, its strings rebuilding the key.
+/// Regression: A rotation was made under the old identifier, so the new strings were taken for the old set's.
+/// Owner: app
+#[test]
+fn a_rotated_set_is_made_under_a_new_identifier_from_a_full_draw() {
+    let view = TestView::device();
+    let held = held(SEED);
+    let cx = on(&view, &held);
+    let mut flow = on_codex(&cx);
+    let _ = flow.own(Own::SetRotate, &cx);
+    let _ = flow.own(Own::SetCounted, &cx);
+    for j in [A, C] {
+        let _ = flow.own(Own::SetDestroyed(j), &cx);
+    }
+    assert_eq!(*set_of(&flow), SetStep::Scheme(2, 2));
+    // The old identifier is refused, and nothing is asked for.
+    for ch in "name".chars() {
+        let _ = flow.own(Own::StringKey(Key::Char(ch)), &cx);
+    }
+    let _ = flow.own(Own::SetMake, &cx);
+    assert_eq!(
+        flow.codex().item(0).and_then(|s| s.note().cloned()),
+        Some(Note::IdentifierOld)
+    );
+    assert_eq!(flow.codex().item(0).and_then(|s| s.asked()), None);
+    for _ in 0..4 {
+        let _ = flow.own(Own::StringKey(Key::Backspace), &cx);
+    }
+    for ch in "cash".chars() {
+        let _ = flow.own(Own::StringKey(Key::Char(ch)), &cx);
+    }
+    let _ = flow.own(Own::SetMake, &cx);
+    let asked = faraday_keys::codex32_random_len(2);
+    assert_eq!(flow.codex().item(0).and_then(|s| s.asked()), Some(asked));
+    // A draw too short makes nothing.
+    let short = faraday_crypto::Secret::new(vec![7u8; asked - 1]);
+    let _ = flow.own(Own::SetDrawn(short), &cx);
+    assert!(matches!(set_of(&flow), SetStep::Scheme(2, 2)));
+    assert_eq!(
+        flow.codex().item(0).and_then(|s| s.note().cloned()),
+        Some(Note::NoRandomness)
+    );
+    let _ = flow.own(Own::SetMake, &cx);
+    let full = faraday_crypto::Secret::new((0..asked).map(|b| b as u8 ^ 0x5a).collect::<Vec<u8>>());
+    let _ = flow.own(Own::SetDrawn(full), &cx);
+    assert_eq!(*set_of(&flow), SetStep::None);
+    let form = flow.c32_form(0).expect("the new set");
+    assert_eq!(
+        (form.k, form.identifier, form.indices.len()),
+        (2, *b"cash", 2)
+    );
+    let strings: Vec<Codex32> = form
+        .indices
+        .iter()
+        .filter_map(|&j| made_at(&flow, j))
+        .map(|s| Codex32::parse(&s).expect("a string"))
+        .collect();
+    assert_eq!(strings.len(), 2);
+    assert!(strings.iter().all(|s| s.identifier() == *b"cash"));
+    assert_eq!(
+        held.keys().codex32_rebuilds(test_compute(), 0, &strings),
+        Some(true)
+    );
+    // The old strings are not the item's any more.
+    assert!(made_at(&flow, A).is_some_and(|s| s != SHARE_A));
+}
+
+/// Invariant: A string made here shows as a Codex32QR to copy by hand only once the device check cleared it, 29 squares a side with a block marked from the grid's own presses, and goes back to text and away with Hide.
+/// Regression: The code was drawn from the string as soon as the chip was pressed, before the device check cleared the string.
+/// Owner: app
+#[test]
+fn a_codex32qr_to_copy_is_drawn_only_after_the_device_check() {
+    let view = TestView::device();
+    let held = held(SEED);
+    let cx = on(&view, &held);
+    let mut flow = on_codex(&cx);
+    let _ = flow.own(
+        Own::StringsMade {
+            seed: 0,
+            strings: vec![(A, SecretText::of(SHARE_A))],
+        },
+        &cx,
+    );
+    let _ = flow.own(Own::OpenString(A), &cx);
+    let drawn = |flow: &BackUp| {
+        with_show(|show| {
+            flow.card(&cx.view, show)
+                .0
+                .into_iter()
+                .find_map(|b| match b {
+                    Block::Part(Organism::QrGrid(m)) => Some((m.code.size(), m.pin, m.rows)),
+                    _ => None,
+                })
+        })
+    };
+    // Before the check cleared the string there is no chip and a press draws nothing.
+    let _ = flow.own(Own::Qr, &cx);
+    assert_eq!(drawn(&flow), None);
+    let _ = flow.own(Own::ShowString(A), &cx);
+    let _ = flow.own(Own::Cleared(BackUp::c32_gate()), &cx);
+    // The chip the card draws is the press.
+    let chip = with_show(|show| {
+        flow.card(&cx.view, show)
+            .0
+            .into_iter()
+            .find_map(|b| match b {
+                Block::Buttons(buttons) => buttons
+                    .into_iter()
+                    .find(|b| b.label.as_str() == EN.codex32_codex32qr)
+                    .and_then(|b| match b.offered {
+                        faraday_organisms::Offered::Yes(FlowPress::Own(p)) => Some(p),
+                        _ => None,
+                    }),
+                _ => None,
+            })
+    });
+    let _ = flow.own(Own::from(chip.expect("the Codex32QR chip")), &cx);
+    assert_eq!(drawn(&flow), Some((29, 0, false)));
+    let pick = with_show(|show| {
+        flow.card(&cx.view, show)
+            .0
+            .into_iter()
+            .find_map(|b| match b {
+                Block::Part(Organism::QrGrid(m)) => Some(((m.pick)(7), (m.mode)(true))),
+                _ => None,
+            })
+    });
+    let (block, rows) = pick.expect("the grid");
+    for press in [block, rows] {
+        let FlowPress::Own(p) = press else {
+            panic!("an own press")
+        };
+        let _ = flow.own(Own::from(p), &cx);
+    }
+    assert_eq!(drawn(&flow), Some((29, 0, true)));
+    let _ = flow.own(Own::HideString, &cx);
+    assert_eq!(drawn(&flow), None);
 }

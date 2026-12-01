@@ -86,6 +86,23 @@ pub enum Own {
     Cleared(Gate),
     /// Scan the drawn copy of the open string.
     ScanCopy,
+    /// The new set's threshold, one more or one fewer.
+    SetK(i8),
+    /// The new set's strings, one more or one fewer.
+    SetN(i8),
+    /// **Make share E** or **Make the new set**.
+    SetMake,
+    /// The draw the new set waited for.
+    #[withheld]
+    SetDrawn(faraday_crypto::Secret<Vec<u8>>),
+    /// Whether the backup is past its lock: the set actions are refused while it is.
+    PastLock(bool),
+    /// **Codex32 string** · **Codex32QR**: the string shown as a code to copy by hand, or back.
+    Qr,
+    /// A block (or, marked by rows, a row) of the Codex32QR marked.
+    BlockAt(usize),
+    /// The Codex32QR marked row by row (`true`) or block by block.
+    Rows(bool),
 }
 
 /// Where a backup was begun from (03 §6.1).
@@ -157,6 +174,18 @@ pub enum Press {
     HideString,
     /// Scan the drawn copy of the open string.
     ScanCopy,
+    /// The new set's threshold, one more or one fewer.
+    SetK(i8),
+    /// The new set's strings, one more or one fewer.
+    SetN(i8),
+    /// **Make share E** or **Make the new set**.
+    SetMake,
+    /// The string shown as a code to copy by hand, or back.
+    Qr,
+    /// A block (or row) of the Codex32QR marked.
+    BlockAt(usize),
+    /// The Codex32QR marked by rows or blocks.
+    Rows(bool),
 }
 
 impl core::convert::From<Press> for Own {
@@ -180,6 +209,12 @@ impl core::convert::From<Press> for Own {
             Press::ShowString(j) => Own::ShowString(j),
             Press::HideString => Own::HideString,
             Press::ScanCopy => Own::ScanCopy,
+            Press::SetK(d) => Own::SetK(d),
+            Press::SetN(d) => Own::SetN(d),
+            Press::SetMake => Own::SetMake,
+            Press::Qr => Own::Qr,
+            Press::BlockAt(b) => Own::BlockAt(b),
+            Press::Rows(r) => Own::Rows(r),
         }
     }
 }

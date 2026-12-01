@@ -142,6 +142,9 @@ pub struct BackUp {
     /// The codex32 items' strings, made here or typed back: secret, wiped at a lock.
     #[lock(typed)]
     codex: Codex,
+    /// The backup is past its lock (its writes are not done): the set actions are refused.
+    #[lock(session)]
+    past_lock: Lost<bool>,
 }
 
 /// The two stages of a wallet's backup (`wallet-backup.md`): the plan, then its checklist.
@@ -191,6 +194,7 @@ impl BackUp {
             view: Lost::new(|| None),
             paper: Lost::new(Vec::new),
             codex: Codex::default(),
+            past_lock: Lost::new(|| false),
         }
     }
 
@@ -476,6 +480,15 @@ impl BackUp {
     /// The fingerprint of seed `i`.
     pub(crate) fn fingerprint_of(&self, i: usize) -> Option<Fingerprint> {
         self.fps.get(i).copied()
+    }
+
+    /// Whether the backup is past its lock.
+    pub(crate) fn past_lock(&self) -> bool {
+        *self.past_lock
+    }
+
+    pub(crate) fn set_past_lock(&mut self, past: bool) {
+        self.past_lock.set(past);
     }
 
     pub(crate) fn codex(&self) -> &Codex {
