@@ -25,6 +25,7 @@ faraday-backup = { path = "../../features/faraday-backup" }
 faraday-backup-flow = { path = "../../features/faraday-backup-flow" }
 faraday-backups-list = { path = "../../features/faraday-backups-list" }
 faraday-spend-backup = { path = "../../features/faraday-spend-backup" }
+faraday-text-field = { path = "../../parts/faraday-text-field" }
 
 [dev-dependencies]
 faraday-app-test = { path = "../../../tools/faraday-app-test" }

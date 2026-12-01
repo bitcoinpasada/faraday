@@ -11,6 +11,9 @@ pub enum Msg {
     Lightning(faraday_lightning::Msg),
     OtsCheck(faraday_ots_check::Msg),
     Press(Press),
+    /// A key typed on a page of the area: the page's feature takes it for its field.
+    #[withheld]
+    Key(Page, faraday_port::event::Key),
     /// A key typed on the Tools page goes to Find a tool.
     Typed(char),
     /// Backspace in Find a tool.

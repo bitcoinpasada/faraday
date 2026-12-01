@@ -16,11 +16,11 @@ faraday-templates = { path = "../../../kit/faraday-templates" }
 faraday-calculators = { path = "../../features/faraday-calculators" }
 faraday-lightning = { path = "../../features/faraday-lightning" }
 faraday-ots-check = { path = "../../features/faraday-ots-check" }
+faraday-text-field = { path = "../../parts/faraday-text-field" }
 
 [dev-dependencies]
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
 faraday-testkit = { path = "../../../tools/faraday-testkit" }
-faraday-text-field = { path = "../../parts/faraday-text-field" }
 
 [lints]
 workspace = true

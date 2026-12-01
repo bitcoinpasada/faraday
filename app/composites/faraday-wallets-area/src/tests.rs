@@ -1160,3 +1160,21 @@ fn a_finds_open_wallet_reaches_the_wallets_page() {
         "the wallet's own page is opened by the wallets feature"
     );
 }
+
+/// Invariant: A key typed on Addresses' Check field, Core wallet's passphrase or the codex32 string of Back up reaches that feature's field through the wallets area, and a key on Explore, whose two fields need the focus, reaches none.
+/// Regression: The area had no arm for a typed key, so these fields of the area could not be typed in on the device.
+/// Owner: app
+#[test]
+fn a_key_typed_on_a_wallets_page_reaches_its_field() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let typed_on = |page| {
+        let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+        let _ = Wallets::update(&mut state, Msg::Key(page, Key::Char('q')), &cx);
+        state.holds().typed
+    };
+    assert!(typed_on(crate::Page::CheckAddress));
+    assert!(typed_on(crate::Page::CoreWallet));
+    assert!(!typed_on(crate::Page::Explore));
+    assert!(!typed_on(crate::Page::WalletsStart));
+}

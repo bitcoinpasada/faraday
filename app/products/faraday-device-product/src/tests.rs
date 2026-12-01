@@ -1058,3 +1058,36 @@ fn a_character_typed_on_vanity_reaches_its_field_and_tab_moves_the_ring() {
     run.rest();
     assert_ne!(run.last, before);
 }
+
+/// A page of the wallets or tools area opened straight from Home, at rest.
+fn open_device_page(run: &mut Run, page: faraday_device::Page) {
+    run.touch(&Press::App(AppPress::Open(Page::Device(
+        faraday_device::Page::Home,
+    ))));
+    run.touch(&Press::App(AppPress::Open(Page::Device(page))));
+    run.rest();
+}
+
+/// Whether the character typed on the page changes what it draws.
+fn typing_changes(page: faraday_device::Page) -> bool {
+    let mut run = Run::start();
+    open_device_page(&mut run, page);
+    let before = run.last.clone();
+    run.input(Input::Key(faraday_port::event::Key::Char('7')));
+    run.rest();
+    run.last != before
+}
+
+/// Invariant: A character typed on Addresses' Check field, a calculator's field and Core wallet's passphrase reaches that field and the page draws it, while a key on Explore, whose two fields need the focus, changes nothing.
+/// Regression: The device routed no key to the wallets and tools areas, so these fields could not be typed in on the device.
+/// Owner: app
+#[test]
+fn typed_characters_reach_the_wallets_and_tools_fields() {
+    use faraday_device::Page as D;
+    use faraday_tools_area::Page as T;
+    use faraday_wallets_area::Page as W;
+    assert!(typing_changes(D::Wallets(W::CheckAddress)));
+    assert!(typing_changes(D::Wallets(W::CoreWallet)));
+    assert!(typing_changes(D::Tools(T::Tools)));
+    assert!(!typing_changes(D::Wallets(W::Explore)));
+}

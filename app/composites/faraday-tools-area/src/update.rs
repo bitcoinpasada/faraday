@@ -5,6 +5,7 @@ use faraday_kernel::{
 };
 use faraday_lightning::Lightning;
 use faraday_ots_check::OtsCheck;
+use faraday_port::event::Key;
 
 use crate::needs::{Need, need};
 use faraday_text::Text;
@@ -104,6 +105,25 @@ fn ots_check_out(out: faraday_ots_check::Out) -> Route<Msg, Out> {
             Route::To(Msg::Asked(Ask::Scan(Asker::OtsCheck, scan)))
         }
     }
+}
+
+/// A key typed on a page goes to the feature whose field that page holds. Lightning's fields
+/// depend on its step, which the area does not hold, so Lightning takes none; the catalog's
+/// Find a tool takes `Msg::Typed`.
+fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let msg = match page {
+        Page::Tools => Msg::Calculators(faraday_calculators::Msg::Field(
+            faraday_text_field::Msg::Key(key),
+        )),
+        Page::OtsCheck => Msg::OtsCheck(FlowMsg::Own(faraday_ots_check::Own::Field(
+            faraday_text_field::Msg::Key(key),
+        ))),
+        Page::Invoice => Msg::Lightning(faraday_lightning::Msg::Invoice(FlowMsg::Own(
+            faraday_lightning::InvoiceOwn::Field(faraday_text_field::Msg::Key(key)),
+        ))),
+        Page::Catalog | Page::Lightning => return Effects::none(),
+    };
+    Tools::update(state, msg, cx)
 }
 
 /// A tile of a child opens that child on its tool or page.
@@ -238,6 +258,7 @@ impl Feature for Tools {
             Msg::Press(
                 press @ (Press::Calculators(_) | Press::Lightning(_) | Press::OtsCheck(_)),
             ) => Self::update(state, Msg::from(press), cx),
+            Msg::Key(page, key) => typed(state, page, key, cx),
             Msg::Typed(c) => {
                 state.type_char(c);
                 search(state)
@@ -331,6 +352,7 @@ impl Feature for Tools {
             | Msg::Lightning(_)
             | Msg::OtsCheck(_)
             | Msg::Press(_)
+            | Msg::Key(..)
             | Msg::Typed(_)
             | Msg::Erase
             | Msg::Asked(_)

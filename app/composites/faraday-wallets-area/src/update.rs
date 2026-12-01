@@ -2,6 +2,7 @@ use faraday_kernel::vaults::PlanRefusal;
 use faraday_kernel::{
     Carried, Ctx, Effects, Feature, FlowMsg, Gate, Message, Notice, Public, Route, View, route,
 };
+use faraday_port::event::Key;
 use faraday_text::secret::SecretText;
 
 use crate::state::built;
@@ -99,6 +100,7 @@ impl Feature for Wallets {
             }
             Msg::Noted(_) => Effects::none(),
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
+            Msg::Key(page, key) => typed(state, page, key, cx),
             Msg::Asked(Ask::Reveal(who, gate)) => {
                 state.asked.ask_reveal(who, gate);
                 Effects::none().out(Out::Reveal(gate))
@@ -297,6 +299,7 @@ impl Feature for Wallets {
             | Msg::Notes(..)
             | Msg::Noted(_)
             | Msg::Press(_)
+            | Msg::Key(..)
             | Msg::Asked(_)
             | Msg::Cleared(_)
             | Msg::Dropped
@@ -305,6 +308,31 @@ impl Feature for Wallets {
             | Msg::Scanned(_) => None,
         }
     }
+}
+
+/// A key typed on a page goes to the feature whose field that page holds. Explore's two fields
+/// need the focus, which the area does not hold, so Explore takes none; no other page has a
+/// field.
+fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let msg = match page {
+        Page::Wallets => Msg::Wallets(faraday_wallets::Msg::Key(key)),
+        Page::CoreWallet => Msg::CoreImport(FlowMsg::Own(faraday_core_import::Own::Key(key))),
+        Page::CheckAddress => Msg::Addresses(faraday_addresses::Msg::Field(
+            faraday_text_field::Msg::Key(key),
+        )),
+        Page::Backup => Msg::Backup(FlowMsg::Own(faraday_backup::Own::StringKey(key))),
+        Page::Create => Msg::Create(FlowMsg::Own(faraday_create::Own::Xpub(
+            faraday_text_field::Msg::Key(key),
+        ))),
+        Page::WalletsStart
+        | Page::Restore
+        | Page::Explore
+        | Page::Silent
+        | Page::BackupFlow
+        | Page::Backups
+        | Page::SpendBackup => return Effects::none(),
+    };
+    Wallets::update(state, msg, cx)
 }
 
 /// A page of the area is opened. Explore works its reading out as its first press does, so the

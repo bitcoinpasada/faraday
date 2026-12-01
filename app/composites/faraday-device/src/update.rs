@@ -77,18 +77,21 @@ impl Feature for Device {
                 }
             }
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
-            // A key goes to the area that owns the shown page. The wallets and tools areas take
-            // it in a later change; Home, Signing, Files and Checks have no field.
+            // A key goes to the area that owns the shown page. Home, Signing, Files and Checks
+            // have no field.
             Msg::Key(page, key) => match page {
                 Page::Keys(p) => {
                     Self::update(state, Msg::Keys(faraday_keys_area::Msg::Key(p, key)), cx)
                 }
-                Page::Home
-                | Page::Wallets(_)
-                | Page::Signing(_)
-                | Page::Checks(_)
-                | Page::Tools(_)
-                | Page::Files(_) => Effects::none(),
+                Page::Wallets(p) => Self::update(
+                    state,
+                    Msg::Wallets(faraday_wallets_area::Msg::Key(p, key)),
+                    cx,
+                ),
+                Page::Tools(p) => {
+                    Self::update(state, Msg::Tools(faraday_tools_area::Msg::Key(p, key)), cx)
+                }
+                Page::Home | Page::Signing(_) | Page::Checks(_) | Page::Files(_) => Effects::none(),
             },
             Msg::Keys(m) => {
                 if matches!(m, faraday_keys_area::Msg::Left) {

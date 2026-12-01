@@ -387,3 +387,28 @@ fn find_a_tool_holds_forty_characters_and_no_control() {
     assert_eq!(state.find().as_str().chars().count(), 40);
     assert!(matches!(&last[..], [Out::Search { focused: true, .. }]));
 }
+
+/// Invariant: A key typed on the calculators page reaches the calculator's field and one typed on the OTS check page reaches its hash field, while a key on Lightning, whose fields depend on its step, reaches none.
+/// Regression: The area had no arm for a typed key, so no calculator's field could be typed in on the device.
+/// Owner: app
+#[test]
+fn a_key_typed_on_a_tools_page_reaches_its_field() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&cx);
+    let _ = Tools::update(&mut state, Msg::Key(Page::Lightning, Key::Char('q')), &cx);
+    assert!(!state.holds().typed);
+    let _ = Tools::update(&mut state, Msg::Key(Page::Tools, Key::Char('q')), &cx);
+    assert_eq!(calculator_field(&state, &cx).1, "q");
+    state.at_lock();
+    let ots = |own| Msg::OtsCheck(FlowMsg::Own(own));
+    let _ = Tools::update(
+        &mut state,
+        ots(faraday_ots_check::Own::Focus(
+            faraday_ots_check::Field::Hash,
+        )),
+        &cx,
+    );
+    let _ = Tools::update(&mut state, Msg::Key(Page::OtsCheck, Key::Char('q')), &cx);
+    assert!(state.holds().typed);
+}
