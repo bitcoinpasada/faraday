@@ -194,9 +194,14 @@ pub fn edid_dpi(size: Option<edid::Size>, fb: (u16, u16)) -> Option<u16> {
 /// parameters, instead. Empty when no connector is connected or none
 /// holds an EDID, as on every image without DRM.
 pub fn drm_edid(root: &Path) -> Vec<u8> {
-    let Ok(entries) = std::fs::read_dir(root) else {
-        return Vec::new();
-    };
+    drm_edid_read(root).unwrap_or_default()
+}
+
+/// [`drm_edid`], but `None` when the look itself failed: the directory cannot be listed, or a
+/// connector's status or a connected connector's EDID cannot be read. The device check's
+/// screen watch takes that as "not seen", never as "no screen" (06 section 7).
+pub fn drm_edid_read(root: &Path) -> Option<Vec<u8>> {
+    let entries = std::fs::read_dir(root).ok()?;
     // card0-HDMI-A-1 and the like: a connector, not the card itself.
     let mut connectors: Vec<_> = entries
         .flatten()
@@ -208,14 +213,17 @@ pub fn drm_edid(root: &Path) -> Vec<u8> {
         })
         .collect();
     connectors.sort();
-    connectors
-        .into_iter()
-        .filter(|c| {
-            std::fs::read_to_string(c.join("status")).is_ok_and(|s| s.trim() == "connected")
-        })
-        .filter_map(|c| std::fs::read(c.join("edid")).ok())
-        .find(|e| !e.is_empty())
-        .unwrap_or_default()
+    for c in connectors {
+        let status = std::fs::read_to_string(c.join("status")).ok()?;
+        if status.trim() != "connected" {
+            continue;
+        }
+        let edid = std::fs::read(c.join("edid")).ok()?;
+        if !edid.is_empty() {
+            return Some(edid);
+        }
+    }
+    Some(Vec::new())
 }
 
 /// What is known of the panel at start, and so where Rotation stands.

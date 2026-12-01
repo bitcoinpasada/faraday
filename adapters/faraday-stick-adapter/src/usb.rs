@@ -23,8 +23,20 @@ fn hex<T: TryFrom<u32>>(dir: &Path, name: &str) -> Option<T> {
 /// Every device under `root` (`/sys/bus/usb/devices`), root hubs and
 /// all, sorted by port, each with its interfaces.
 pub fn devices(root: &Path) -> Vec<UsbDevice> {
+    scan(root, false).unwrap_or_default()
+}
+
+/// [`devices`] for the device check's watch: `None` when the look failed, because the
+/// directory cannot be listed or a device's identity or an interface's class cannot be read
+/// (a device that went while it was looked at is read again at the next look). A failed look
+/// is never "nothing attached" (06 section 7).
+pub fn devices_read(root: &Path) -> Option<Vec<UsbDevice>> {
+    scan(root, true)
+}
+
+fn scan(root: &Path, strict: bool) -> Option<Vec<UsbDevice>> {
     let Ok(entries) = fs::read_dir(root) else {
-        return Vec::new();
+        return None;
     };
     let mut names: Vec<String> = entries
         .flatten()
@@ -35,21 +47,27 @@ pub fn devices(root: &Path) -> Vec<UsbDevice> {
     for port in names.iter().filter(|n| !n.contains(':')) {
         let dir = root.join(port);
         let (Some(vendor), Some(product)) = (hex(&dir, "idVendor"), hex(&dir, "idProduct")) else {
+            if strict {
+                return None;
+            }
             continue;
         };
         let prefix = format!("{port}:");
-        let interfaces = names
-            .iter()
-            .filter(|n| n.starts_with(&prefix))
-            .map(|n| {
-                let i = root.join(n);
-                Interface {
-                    class: hex(&i, "bInterfaceClass").unwrap_or(0),
-                    subclass: hex(&i, "bInterfaceSubClass").unwrap_or(0),
-                    protocol: hex(&i, "bInterfaceProtocol").unwrap_or(0),
-                }
-            })
-            .collect();
+        let mut interfaces = Vec::new();
+        for n in names.iter().filter(|n| n.starts_with(&prefix)) {
+            let i = root.join(n);
+            let class = hex(&i, "bInterfaceClass");
+            let subclass = hex(&i, "bInterfaceSubClass");
+            let protocol = hex(&i, "bInterfaceProtocol");
+            if strict && (class.is_none() || subclass.is_none() || protocol.is_none()) {
+                return None;
+            }
+            interfaces.push(Interface {
+                class: class.unwrap_or(0),
+                subclass: subclass.unwrap_or(0),
+                protocol: protocol.unwrap_or(0),
+            });
+        }
         out.push(UsbDevice {
             port: faraday_text::Text::of(port),
             vendor,
@@ -59,7 +77,7 @@ pub fn devices(root: &Path) -> Vec<UsbDevice> {
             interfaces,
         });
     }
-    out
+    Some(out)
 }
 
 #[cfg(test)]

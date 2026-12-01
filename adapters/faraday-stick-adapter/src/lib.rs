@@ -7,9 +7,11 @@
 //! not name: [`Stick::present`], which puts a frame on the panel, and [`Stick::ended`], which says
 //! the status the process ends with.
 //!
-//! Held-back input (`DevicesFact`, `AimInput`, `DecideInput`, `WatchDevices`) fails closed: a
+//! Held-back input (`DevicesFact`'s input facts, `AimInput`, `DecideInput`) fails closed: a
 //! device that is not part of the machine and was not plugged in while the start window was open
-//! sends nothing, and the three orders are not acted on.
+//! sends nothing, and the two orders are not acted on. `WatchDevices` is acted on
+//! (`devices_watch`): the USB list and the screen's EDID are told when they change, and a look
+//! that failed tells nothing.
 #![allow(
     dead_code,
     reason = "the copied files hold the frame grid, the clock boost and the timing hooks whose \
@@ -19,6 +21,7 @@
 mod attached;
 mod clock;
 mod cursor;
+mod devices_watch;
 mod devnodes;
 mod evdev;
 mod fb;

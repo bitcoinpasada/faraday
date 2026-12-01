@@ -22,6 +22,7 @@ use faraday_port::{Adapters, Answer, Ask, AskId, Effect, Failure, Frame, Waker};
 use faraday_storage::unsupported;
 
 use crate::cursor::{Cursor, Pointed};
+use crate::devices_watch::DevicesWatch;
 use crate::evdev::{self, Direct};
 use crate::fb::Depth;
 use crate::files::Files;
@@ -88,6 +89,8 @@ pub struct Stick {
     files: Files,
     boot_params: Vec<u8>,
     drm_edid: Vec<u8>,
+    /// The device check's watch (`Order::WatchDevices`).
+    devices: DevicesWatch,
     /// Frames drawn, and how many end the run.
     drawn: u64,
     frame_limit: Option<u64>,
@@ -279,6 +282,7 @@ impl Stick {
                 .then(|| Timings::new(env!("CARGO_PKG_VERSION"), frame.0, frame.1)),
             files: Files::new(PathBuf::from(o.files.as_str()), !off_device),
             boot_params,
+            devices: DevicesWatch::new(off_device, &drm_edid),
             drm_edid,
             drawn: 0,
             frame_limit: o.frames,
@@ -552,6 +556,7 @@ impl Stick {
             }
         }
         self.close_window();
+        self.look_at_devices();
         let trust = self.trust();
         if self.trust_told != Some(trust) && self.watch.is_some() {
             self.trust_told = Some(trust);
@@ -580,6 +585,16 @@ impl Stick {
                 },
             );
         }
+    }
+
+    /// The device check's watch: the facts a look makes while `WatchDevices` is on, and a failed
+    /// look said in the dev log (it sends nothing).
+    fn look_at_devices(&mut self) {
+        let facts = self.devices.due();
+        if let Some(why) = self.devices.failed {
+            self.say(why);
+        }
+        self.queue.extend(facts.into_iter().map(Event::Devices));
     }
 
     /// Closes the start window (F202) once the USB device list has been quiet, or at the cap: the
@@ -677,9 +692,9 @@ impl Stick {
             Order::CameraOff
             | Order::AimInput(_)
             | Order::DecideInput { .. }
-            | Order::WatchDevices(_)
             | Order::ToggleStick(_)
             | Order::Vibrate { .. } => {}
+            Order::WatchDevices(on) => self.devices.set(on),
             Order::Clean(on) => {
                 if !self.off_device {
                     let put = machine::put_marker(Path::new(machine::CLEAN_MARKER), on, b"clean\n");
@@ -1243,6 +1258,39 @@ mod tests {
         assert_eq!(stick.ended(), None);
         draw(&mut stick);
         assert_eq!(stick.ended(), Some(0));
+        let _ = std::fs::remove_file(path);
+    }
+
+    /// Invariant: `Order::WatchDevices(true)` makes the stick tell the USB list to the device
+    /// check, and `false` stops it.
+    /// Regression: the order dropped in `Stick::order`, so the device check never sees a device.
+    /// Owner: adapter
+    #[test]
+    fn the_watch_order_reaches_the_device_check() {
+        let (mut stick, path) = open("watch");
+        let usb = std::env::temp_dir().join(format!("faraday-stick-usb-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&usb);
+        let put = |dir: &str, name: &str, value: &str| {
+            std::fs::create_dir_all(usb.join(dir)).unwrap();
+            std::fs::write(usb.join(dir).join(name), format!("{value}\n")).unwrap();
+        };
+        put("1-3", "idVendor", "1d6b");
+        put("1-3", "idProduct", "0104");
+        put("1-3", "product", "TinyPilot KVM");
+        stick.devices = DevicesWatch::at(usb.clone(), usb.join("no-drm"), false, &[]);
+        let isa_usb = |e: &Event| matches!(e, Event::Devices(DevicesFact::Usb(d)) if d.len() == 1);
+        stick.order(Order::WatchDevices(true));
+        until(&mut stick, |e| isa_usb(e).then_some(()));
+        stick.order(Order::WatchDevices(false));
+        put("1-4", "idVendor", "046d");
+        put("1-4", "idProduct", "c52b");
+        for _ in 0..20 {
+            while let Some(event) = stick.poll() {
+                assert!(!matches!(event, Event::Devices(DevicesFact::Usb(_))));
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let _ = std::fs::remove_dir_all(&usb);
         let _ = std::fs::remove_file(path);
     }
 }
