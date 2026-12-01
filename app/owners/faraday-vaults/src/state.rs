@@ -1,8 +1,10 @@
+use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
-use faraday_kernel::vaults::{self, Amounts, LockBlock, Nonces};
+use faraday_kernel::vaults::{self, Amounts, KeptIn, KeptOf, LockBlock, Nonces};
 use faraday_kernel::{AtLock, Carried, Ctx, Edits, Feature, Gate, Holds, Loss, Public};
 use faraday_keys::vault::{OpenVaults, SEAL_RANDOM_LEN, VaultId};
 use faraday_text::Text;
+use faraday_vault::records::{field, kind};
 use faraday_vault_seal::Cannot;
 
 use crate::summaries::Summaries;
@@ -78,6 +80,10 @@ pub struct Open {
     blocked: Vec<VaultId>,
     /// The session's random answers the seals of the changed vaults take.
     answers: usize,
+    /// What the vaults and the session were when [`Open::kept_in`] was read.
+    kept_read: Option<(Vec<(VaultId, u64)>, Edits)>,
+    /// Which open vault holds each session wallet and key, as read.
+    kept_in: Vec<KeptIn>,
     /// The vaults whose last seal ran out of memory, with the MiB it needed, the store's version
     /// and the edits at the time: named by the Lock sheet until the vault changes
     /// (`main`'s `Stuck::Short`).
@@ -314,6 +320,85 @@ impl Open {
         self.read = now;
     }
 
+    /// Costs a parse of each open vault's wallet records and of each key record's words, but only
+    /// after a vault or the session changed since the last read. Which open vault holds each
+    /// session wallet (by its descriptor) and key (by its words or master seed), the first that
+    /// does (`main`'s `wallets_wiped` and `key_vault`): what the Lock card and the Power sheet
+    /// say is kept is this read, never worked out while drawing.
+    pub(crate) fn warm_kept(&mut self, c: &Compute, session: &dyn faraday_kernel::session::Read) {
+        let now = (
+            self.each
+                .iter()
+                .map(|o| (o.id, self.store.version(o.id)))
+                .collect::<Vec<_>>(),
+            session.edits(),
+        );
+        if self.kept_read.as_ref() == Some(&now) {
+            return;
+        }
+        let mut held = Vec::new();
+        let named: Vec<(VaultId, Text)> = self
+            .each
+            .iter()
+            .map(|o| (o.id, self.vault_label(o)))
+            .collect();
+        let sames: Vec<(usize, Vec<Text>)> = named
+            .iter()
+            .enumerate()
+            .map(|(n, (id, _))| {
+                let texts = self
+                    .store
+                    .records(*id)
+                    .of(kind::WALLET)
+                    .filter_map(|(_, r)| r.public_text(field::WALLET))
+                    .filter_map(|t| WalletPolicy::parse_any(c, t).ok())
+                    .map(|p| p.same_text())
+                    .collect();
+                (n, texts)
+            })
+            .collect();
+        for w in session.wallets() {
+            let same = w.policy.same_text();
+            let vault = sames
+                .iter()
+                .find(|(_, texts)| texts.iter().any(|t| **t == *same))
+                .and_then(|(n, _)| named.get(*n));
+            if let Some((_, label)) = vault {
+                held.push(KeptIn {
+                    of: KeptOf::Wallet(w.id),
+                    vault: label.clone(),
+                });
+            }
+        }
+        let keys = session.keys();
+        for (k, info) in keys.all().enumerate() {
+            let vault = named.iter().find(|(id, _)| {
+                self.store
+                    .records(*id)
+                    .of(kind::KEY)
+                    .any(|(i, r)| self.store.key_record_holds(c, keys, *id, (i, r), k, false))
+            });
+            if let Some((_, label)) = vault {
+                held.push(KeptIn {
+                    of: KeptOf::Key(info.id),
+                    vault: label.clone(),
+                });
+            }
+        }
+        self.kept_in = held;
+        self.kept_read = Some(now);
+    }
+
+    /// The name the vault shows: its label where it has one, else the file it was opened from.
+    fn vault_label(&self, o: &OpenVault) -> Text {
+        self.store
+            .records(o.id)
+            .of(kind::SLOT_LABEL)
+            .find_map(|(_, r)| r.public_text(field::LABEL))
+            .filter(|l| !l.is_empty())
+            .map_or_else(|| o.file.clone(), Text::of)
+    }
+
     /// A seal of vault `id` ran out of memory and needs `mib`: kept until the
     /// vault changes.
     pub(crate) fn ran_short(&mut self, id: VaultId, mib: u32) {
@@ -378,6 +463,8 @@ impl AtLock for Open {
         self.blocks.clear();
         self.blocked.clear();
         self.answers = 0;
+        self.kept_read = None;
+        self.kept_in.clear();
         self.short.clear();
         self.moved.clear();
         self.from_codes = false;
@@ -468,6 +555,10 @@ impl vaults::Read for Reader<'_> {
         self.open.answers
     }
 
+    fn kept_in(&self) -> &[KeptIn] {
+        &self.open.kept_in
+    }
+
     fn nonces(&self) -> Nonces {
         self.nonces.clone()
     }
@@ -496,6 +587,10 @@ impl vaults::Read for State {
 
     fn seal_answers(&self) -> usize {
         self.open.answers
+    }
+
+    fn kept_in(&self) -> &[KeptIn] {
+        &self.open.kept_in
     }
 
     fn nonces(&self) -> Nonces {

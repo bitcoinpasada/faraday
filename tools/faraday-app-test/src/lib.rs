@@ -41,6 +41,7 @@ struct TestVaults {
     open: shared::Empty,
     blocks: Vec<vaults::LockBlock>,
     answers: usize,
+    kept: Vec<vaults::KeptIn>,
 }
 
 impl vaults::Read for TestVaults {
@@ -62,6 +63,10 @@ impl vaults::Read for TestVaults {
 
     fn seal_answers(&self) -> usize {
         self.answers
+    }
+
+    fn kept_in(&self) -> &[vaults::KeptIn] {
+        &self.kept
     }
 }
 
@@ -146,6 +151,14 @@ pub struct TestView {
     running: Vec<faraday_kernel::Running>,
     /// What the session's edit count has moved to.
     edits: faraday_kernel::Edits,
+    /// The vaults a sealing Lock cannot seal, and the answers the seals take.
+    vault_blocks: Vec<vaults::LockBlock>,
+    vault_answers: usize,
+    /// What an open vault holds of the session: the vault's name, the loaded wallets (by place)
+    /// and the keys (by place) it holds a record of.
+    vault_holds: Vec<(String, Vec<u32>, Vec<usize>)>,
+    /// The loaded wallets that came from a vault, by place: the vault's name.
+    from_vault: Vec<(usize, String)>,
 }
 
 impl TestView {
@@ -234,6 +247,10 @@ impl TestView {
             silent: Vec::new(),
             running: Vec::new(),
             edits: faraday_kernel::Edits::NONE,
+            vault_blocks: Vec::new(),
+            vault_answers: 0,
+            vault_holds: Vec::new(),
+            from_vault: Vec::new(),
         }
     }
 
@@ -266,6 +283,10 @@ impl TestView {
             keys.add_words(test_compute(), seed.words, seed.name, None)
                 .expect("a test seed");
         }
+        assert!(
+            self.held as usize <= self.seeds.len(),
+            "a held key is a loaded key: add the seed with `with_key` first"
+        );
         let waiting = (0..self.held)
             .map(|n| session::WaitingItem::Held(faraday_kernel::KeyId::minted(n)))
             .collect();
@@ -300,7 +321,10 @@ impl TestView {
                     &kit.descriptor,
                 )
                 .expect("a test wallet"),
-                source: session::WalletSource::Named(faraday_port::Text::of(kit.id)),
+                source: match self.from_vault.iter().find(|(at, _)| *at == n) {
+                    Some((_, vault)) => session::WalletSource::Vault(faraday_port::Text::of(vault)),
+                    None => session::WalletSource::Named(faraday_port::Text::of(kit.id)),
+                },
                 checked: self.checked.contains(&kit.id),
                 network: self.mode.network,
             })
@@ -329,6 +353,35 @@ impl TestView {
             wallets,
             edits: self.edits,
         });
+        self.rebuild_vaults();
+    }
+
+    /// The vaults' reads from what the builders said: the seals' blocks and answers, and what the
+    /// vaults hold of the session's wallets and keys.
+    fn rebuild_vaults(&mut self) {
+        let kept = self
+            .vault_holds
+            .iter()
+            .flat_map(|(vault, wallets, keys)| {
+                let wallets = wallets.iter().map(|n| vaults::KeptIn {
+                    of: vaults::KeptOf::Wallet(faraday_kernel::WalletId::minted(*n)),
+                    vault: faraday_port::Text::of(vault),
+                });
+                let keys = keys.iter().filter_map(|k| {
+                    Some(vaults::KeptIn {
+                        of: vaults::KeptOf::Key(self.session.keys().info(*k)?.id),
+                        vault: faraday_port::Text::of(vault),
+                    })
+                });
+                wallets.chain(keys).collect::<Vec<_>>()
+            })
+            .collect();
+        self.vaults = Box::new(TestVaults {
+            open: shared::Empty::new(),
+            blocks: self.vault_blocks.clone(),
+            answers: self.vault_answers,
+            kept,
+        });
     }
 
     /// The session's randomness has arrived (`Read::seeded`).
@@ -351,11 +404,32 @@ impl TestView {
     /// seal, and the seals take `answers` of the session's random answers.
     #[must_use]
     pub fn with_vault_seal(mut self, blocks: Vec<vaults::LockBlock>, answers: usize) -> Self {
-        self.vaults = Box::new(TestVaults {
-            open: shared::Empty::new(),
-            blocks,
-            answers,
-        });
+        self.vault_blocks = blocks;
+        self.vault_answers = answers;
+        self.rebuild_vaults();
+        self
+    }
+
+    /// An open vault named `vault` holds a copy of the loaded wallets `wallets` (by the place
+    /// they were loaded in) and of the keys `keys` (by the place their seeds were added in).
+    #[must_use]
+    pub fn with_vault_holding(mut self, vault: &str, wallets: &[u32], keys: &[usize]) -> Self {
+        self.vault_holds
+            .push((vault.to_owned(), wallets.to_vec(), keys.to_vec()));
+        self.rebuild_vaults();
+        self
+    }
+
+    /// The wallet, loaded in the session from the vault named `vault` (`WalletSource::Vault`).
+    #[must_use]
+    pub fn with_loaded_wallet_from_vault(mut self, kit: TestWallet, vault: &str) -> Self {
+        self.from_vault.push((self.loaded.len(), vault.to_owned()));
+        self.with_loaded_wallet_inner(kit)
+    }
+
+    fn with_loaded_wallet_inner(mut self, kit: TestWallet) -> Self {
+        self.loaded.push(kit);
+        self.rebuild_session();
         self
     }
 
@@ -393,7 +467,8 @@ impl TestView {
         self
     }
 
-    /// A key is held for its backup (`WaitingItem::Held`): the session lists it as waiting.
+    /// The next loaded key is held for its backup (`WaitingItem::Held`): the session lists it as
+    /// waiting. Panics where no key is left to hold, as the session holds no key it does not have.
     #[must_use]
     pub fn with_held_key(mut self) -> Self {
         self.held += 1;
@@ -454,10 +529,8 @@ impl TestView {
     /// (the wallet is not checked). Panics on a descriptor the policy refuses: a test names its
     /// wallets from `faraday-testkit`.
     #[must_use]
-    pub fn with_loaded_wallet(mut self, kit: TestWallet) -> Self {
-        self.loaded.push(kit);
-        self.rebuild_session();
-        self
+    pub fn with_loaded_wallet(self, kit: TestWallet) -> Self {
+        self.with_loaded_wallet_inner(kit)
     }
 
     /// The loaded wallet `id` has passed its Check step here (`WalletView.checked`).

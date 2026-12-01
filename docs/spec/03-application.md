@@ -769,6 +769,11 @@ pub mod vaults {
         fn lock_blocks(&self) -> &[LockBlock];
         /// The session's random answers the seals of the changed vaults take.
         fn seal_answers(&self) -> usize;
+        /// Which open vault holds a record of each session wallet (its descriptor) and key (its
+        /// words or master seed), read when a vault or the session changed, never while
+        /// drawing: the Lock card and the Power sheet say "in {vault}" from it
+        /// (`faraday_present::lock_read`, `main`'s `wallets_wiped` and `key_vault`).
+        fn kept_in(&self) -> &[KeptIn];
         /// The nonce history (§7.5): an owned copy whose maps are shared (`Arc`), so a job
         /// takes it; cheap. `Nonces::default()` (`Off`) outside the scope and with no vault open.
         fn nonces(&self) -> Nonces;

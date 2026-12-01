@@ -3,25 +3,20 @@
 //! `lock_body`).
 //!
 //! Kept: each backup in progress (the shown one and those beside it, `main`'s `power_lines`) and
-//! the files for the stick. Wiped: a key made and held until its backup is written, each vault a
-//! sealing lock would lose, each key by its name and where else it is, each wallet; what is
-//! nowhere else is first and drawn in the error colour. The vaults' own lines with their currency
+//! the files for the stick. Wiped: each vault a sealing lock would lose, the seals waiting for
+//! randomness, each key by its name and where else it is, each wallet (the last two the one read
+//! the Power sheet shares, `faraday_present::lock_read`); what is nowhere else is first and drawn
+//! in the error colour. No line says Make a new wallet ends: nothing the session holds says which
+//! feature held a key. The vaults' own lines with their currency
 //! come from the backups list's receipts, which no feature reads; they are not here.
 
 use faraday_kernel::View;
-use faraday_kernel::session::{WaitingItem, WalletSource};
 use faraday_port::values::Medium;
-use faraday_strings::{Strings, fill};
+use faraday_present::lock_read::{Wiped, keys_and_wallets, seal_waits};
+use faraday_strings::Strings;
 use faraday_text::Text;
 
 use crate::BackupFlow;
-
-/// One line of what the lock wipes, and whether it is kept nowhere else.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Wiped {
-    pub line: Text,
-    pub nowhere: bool,
-}
 
 /// The two lists of the Lock card.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -71,18 +66,6 @@ impl BackupFlow {
                 for_the(view.facts.medium, s)
             )));
         }
-        // A key held until its backup is written is Make a new wallet under way.
-        if view
-            .session
-            .waiting()
-            .iter()
-            .any(|w| matches!(w, WaitingItem::Held(_)))
-        {
-            out.wiped.push(Wiped {
-                line: Text::of(s.lock_held_ends),
-                nowhere: true,
-            });
-        }
         // A vault a sealing lock cannot seal loses its changes; one short of memory is tried
         // again and one whose item moved out waits for the file it moved to.
         for b in view.vaults.lock_blocks().iter().filter(|b| b.loses()) {
@@ -95,51 +78,16 @@ impl BackupFlow {
                 nowhere: true,
             });
         }
-        for key in view.session.keys().all() {
-            let fp: String = key
-                .fingerprint
-                .0
-                .iter()
-                .map(|b| format!("{b:02x}"))
-                .collect();
-            // A key with no name of its own goes by "Seed {fingerprint}".
-            let name =
-                if key.label.as_str().is_empty() || key.label.as_str().eq_ignore_ascii_case(&fp) {
-                    Text::of(&fill(s.vaults_seed_n, &[&fp]))
-                } else {
-                    key.label.clone()
-                };
-            // No copy of a key is checked on `next` yet (`main`'s `seed_copy_checked`), and no
-            // vault is open to hold it.
+        // The seals wait for the session's randomness: the changes of every vault that has any
+        // would be lost.
+        if seal_waits(view) {
             out.wiped.push(Wiped {
-                line: Text::of(&format!(
-                    "{} \u{b7} {}",
-                    name.as_str(),
-                    s.vaults_nowhere_else
-                )),
+                line: Text::of(s.waiting_for_randomness),
                 nowhere: true,
             });
         }
-        let in_files = |name: &str| {
-            view.session
-                .inbox()
-                .iter()
-                .chain(view.session.outbox())
-                .any(|f| f.name.as_str() == name)
-        };
-        for wallet in view.session.wallets() {
-            let (state, nowhere) = match &wallet.source {
-                WalletSource::Vault(v) => (fill(s.vaults_kept_in_vault, &[v.as_str()]), false),
-                WalletSource::Named(file) if in_files(file.as_str()) => {
-                    (String::from(s.vaults_in_files), false)
-                }
-                _ => (String::from(s.vaults_nowhere_else), true),
-            };
-            out.wiped.push(Wiped {
-                line: Text::of(&format!("{} \u{b7} {state}", wallet.name.as_str())),
-                nowhere,
-            });
-        }
+        // Each key and wallet by where else it is, the read the Power sheet shares.
+        out.wiped.extend(keys_and_wallets(view, s));
         // What is nowhere else first, where it is read.
         out.wiped.sort_by_key(|l| !l.nowhere);
         out

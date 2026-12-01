@@ -280,6 +280,7 @@ mod tests {
         let view = |now| {
             TestView::device()
                 .with_holds(kept())
+                .with_key(faraday_testkit::test_seeds()[0])
                 .with_held_key()
                 .with_now(now)
         };

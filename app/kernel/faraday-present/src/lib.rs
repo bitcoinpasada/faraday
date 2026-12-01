@@ -8,6 +8,7 @@
 
 pub mod flow;
 pub mod help;
+pub mod lock_read;
 pub mod screen;
 pub mod stages;
 

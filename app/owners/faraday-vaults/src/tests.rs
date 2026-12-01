@@ -537,6 +537,76 @@ fn the_lock_sheet_reads_the_vault_that_will_not_fit() {
     );
 }
 
+/// Invariant: the vault owner reads which open vault holds each session wallet (by its descriptor) and key (by its words), once a wall second has passed after the change, and a record deleted from the vault is no longer said to be kept there.
+/// Regression: a wallet whose record was deleted from its vault still read as kept in it, and every key loaded from a vault read as kept nowhere else.
+/// Owner: app
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "test: a key's record is made to be put into a vault, which keeps it"
+)]
+fn the_open_vaults_say_which_wallets_and_keys_they_still_hold() {
+    use faraday_kernel::vaults::{KeptOf, Read};
+    use faraday_kernel::{FactsChanged, Notice};
+    use faraday_keys::{Part, Reveal};
+    use faraday_vault::records::{field, kind};
+    let seed = faraday_testkit::test_seeds()[0];
+    let kit = faraday_testkit::kits()[0].clone();
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_key(seed)
+        .with_loaded_wallet(kit.clone());
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open(&mut state, "a.kdbx");
+    let held = |state: &mut State| {
+        let _ = seen(Vaults::notice(
+            state,
+            &Notice::Facts(FactsChanged::Time),
+            &cx,
+        ));
+        state
+            .kept_in()
+            .iter()
+            .map(|k| (k.of, k.vault.as_str().to_owned()))
+            .collect::<Vec<_>>()
+    };
+    assert!(held(&mut state).is_empty());
+    let key = cx
+        .view
+        .session
+        .keys()
+        .key_record(
+            cx.compute,
+            0,
+            None,
+            false,
+            &[],
+            Reveal::VaultEntry(Part::Words),
+        )
+        .expect("the key's record");
+    let key_at = state.open.store.insert(id, key.release()).expect("room");
+    let wallet = Record::new(kind::WALLET).with(field::WALLET, kit.descriptor.as_bytes());
+    let wallet_at = state.open.store.insert(id, wallet).expect("room");
+    let wallet_id = cx.view.session.wallets()[0].id;
+    let key_id = cx.view.session.keys().info(0).expect("the key").id;
+    assert_eq!(
+        held(&mut state),
+        vec![
+            (KeptOf::Wallet(wallet_id), "t".to_owned()),
+            (KeptOf::Key(key_id), "t".to_owned()),
+        ]
+    );
+    // The records deleted from the vault: nothing is kept there any more.
+    assert!(state.open.store.remove(id, wallet_at));
+    assert_eq!(
+        held(&mut state),
+        vec![(KeptOf::Key(key_id), "t".to_owned())]
+    );
+    assert!(state.open.store.remove(id, key_at));
+    assert!(held(&mut state).is_empty());
+}
+
 /// Invariant: a vault whose last seal ran out of memory, changed by a new passphrase alone or by edits, is named by the Lock sheet with what it needs until the vault changes, and then is read again like any other.
 /// Regression: after a memory stop the sheet named nothing and offered only the Lock that failed the same way every press.
 /// Owner: app

@@ -1,4 +1,3 @@
-use faraday_kernel::session::{WaitingItem, WalletSource};
 use faraday_kernel::{Line, Refused, SelfTest, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, Head, HeadTone, SheetModel};
@@ -6,6 +5,7 @@ use faraday_organisms::{
     ButtonModel, ButtonsModel, CautionModel, CautionSize, HoldModel, HoldTone, Icon, Shown, Style,
 };
 use faraday_port::values::{Anchor, Medium};
+use faraday_present::lock_read::{Wiped, keys_and_wallets};
 use faraday_present::{Present, offer};
 use faraday_strings::{Strings, fill};
 use faraday_text::Text;
@@ -53,18 +53,6 @@ fn mode_name(s: &Strings, mode: u8) -> Option<&'static str> {
     }
 }
 
-/// One line of what a lock wipes: its text and whether it is kept nowhere else.
-struct Wiped {
-    line: Text,
-    nowhere: bool,
-}
-
-/// Whether a copy of the key with this fingerprint has been checked. The backup's check is not
-/// built, so none is (`main`'s `seed_copy_checked`).
-fn copy_checked(_view: &View<'_>, _fingerprint: [u8; 4]) -> bool {
-    false
-}
-
 /// Where a file waits to go, mid-sentence, by the medium the device boots from.
 fn for_the(medium: Medium, s: &Strings) -> &'static str {
     match medium {
@@ -74,23 +62,12 @@ fn for_the(medium: Medium, s: &Strings) -> &'static str {
 }
 
 /// What a lock wipes, from what the session holds, as `main`'s `kept_wiped_now` lists it for a
-/// mode change: Make a new wallet under way, the files for the stick, each key by its name and
-/// where else it is, and each wallet; what is nowhere else first. No vault can be open yet, so
-/// no key is in one and there is no Kept list.
+/// mode change: the files for the stick, each key by its name and where else it is, and each
+/// wallet (the one read the Lock card shares, `faraday_present::lock_read`); what is nowhere else
+/// first. There is no Kept list, and no line for Make a new wallet under way: nothing the session
+/// holds says which feature held a key (open: a read of whether Make a new wallet holds one).
 fn wiped(s: &Strings, view: &View<'_>) -> Vec<Wiped> {
     let mut lines = Vec::new();
-    // A key held until its backup is written is Make a new wallet under way.
-    if view
-        .session
-        .waiting()
-        .iter()
-        .any(|w| matches!(w, WaitingItem::Held(_)))
-    {
-        lines.push(Wiped {
-            line: Text::of(s.lock_held_ends),
-            nowhere: true,
-        });
-    }
     let n = view.session.outbox().len();
     if n > 0 {
         let noun = if n == 1 {
@@ -103,53 +80,7 @@ fn wiped(s: &Strings, view: &View<'_>) -> Vec<Wiped> {
             nowhere: true,
         });
     }
-    for key in view.session.keys().all() {
-        let fp = key
-            .fingerprint
-            .0
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect::<String>();
-        // A key with no name of its own goes by "Seed {fingerprint}".
-        let name = if key.label.as_str().is_empty() || key.label.as_str().eq_ignore_ascii_case(&fp)
-        {
-            Text::of(&fill(s.vaults_seed_n, &[&fp]))
-        } else {
-            key.label.clone()
-        };
-        let checked = copy_checked(view, key.fingerprint.0);
-        let state = if checked {
-            s.vaults_copy_checked
-        } else {
-            s.vaults_nowhere_else
-        };
-        lines.push(Wiped {
-            line: Text::of(&format!("{} \u{b7} {state}", name.as_str())),
-            nowhere: !checked,
-        });
-    }
-    // Each wallet by where else it is, as `main`'s `wallets_wiped` words it: in a vault, in a
-    // file held, or nowhere else.
-    let in_files = |name: &str| {
-        view.session
-            .inbox()
-            .iter()
-            .chain(view.session.outbox())
-            .any(|f| f.name.as_str() == name)
-    };
-    for wallet in view.session.wallets() {
-        let (state, nowhere) = match &wallet.source {
-            WalletSource::Vault(v) => (fill(s.vaults_kept_in_vault, &[v.as_str()]), false),
-            WalletSource::Named(file) if in_files(file.as_str()) => {
-                (String::from(s.vaults_in_files), false)
-            }
-            _ => (String::from(s.vaults_nowhere_else), true),
-        };
-        lines.push(Wiped {
-            line: Text::of(&format!("{} \u{b7} {state}", wallet.name.as_str())),
-            nowhere,
-        });
-    }
+    lines.extend(keys_and_wallets(view, s));
     // What is nowhere else first, where it is read.
     lines.sort_by_key(|l| !l.nowhere);
     lines
@@ -916,5 +847,38 @@ mod tests {
         let (body, _) = read_state(&waiting, &State::after_lock(Locked::Asked));
         assert_eq!(body[0], "head:Not locked");
         assert!(!body.iter().any(|l| l.contains("Locked after")));
+    }
+
+    /// Invariant: The Lock sheet lists a key or wallet as kept in a vault only while an open vault holds it, a key held for its backup has its own line and no Make a new wallet line, and a wallet whose vault record is gone is kept nowhere else.
+    /// Regression: The sheet read a deleted vault wallet as kept in its vault, every vault key as nowhere else, and any held key as Make a new wallet ending.
+    /// Owner: app
+    #[test]
+    fn the_lock_sheet_says_what_the_open_vaults_hold_and_names_no_make_that_is_not_under_way() {
+        let seeds = test_seeds();
+        let kit = faraday_testkit::kits()[0].clone();
+        let name = kit.name;
+        let view = TestView::device()
+            .with_key(seeds[0])
+            .with_key(seeds[1])
+            .with_held_key()
+            .with_loaded_wallet_from_vault(kit.clone(), "Home")
+            .with_vault_holding("Home", &[], &[0]);
+        let (body, _) = read(&view, None);
+        assert_eq!(
+            body.iter()
+                .filter(|l| l.starts_with("lost:") || l.starts_with("fact:"))
+                .cloned()
+                .collect::<Vec<_>>(),
+            vec![
+                format!("lost:{} \u{b7} nowhere else", seeds[1].name),
+                format!("lost:{name} \u{b7} nowhere else"),
+                format!("fact:{} \u{b7} in Home", seeds[0].name),
+            ]
+        );
+        let view = TestView::device()
+            .with_loaded_wallet_from_vault(kit, "Home")
+            .with_vault_holding("Home", &[0], &[]);
+        let (body, _) = read(&view, None);
+        assert!(body.contains(&format!("fact:{name} \u{b7} in Home")));
     }
 }

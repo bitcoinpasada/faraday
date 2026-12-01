@@ -206,6 +206,16 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
         {
             state.open.warm(cx.compute);
         }
+        // What the vaults hold of the session's keys and wallets, read again where either
+        // changed, for the Lock card and the Power sheet to say what is kept.
+        if !state.seal.sealing()
+            && matches!(
+                notice,
+                Notice::Shared(_) | Notice::Facts(faraday_kernel::FactsChanged::Time)
+            )
+        {
+            state.open.warm_kept(cx.compute, cx.view.session);
+        }
         // A lock that stopped after sealing and closing some vaults: the contents page no longer
         // lists them, so that it never shows a vault the store has closed (`main`'s `seal_close`).
         let closed = if matches!(notice, Notice::LockStopped) {

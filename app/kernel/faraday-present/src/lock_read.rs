@@ -1,0 +1,87 @@
+//! What a lock keeps and wipes, said once for the Lock card and the Power sheet: each key by its
+//! name and where else it is, each wallet likewise, and whether the seals wait for randomness
+//! (`main`'s `kept_wiped_now`, `key_vault`, `wallets_wiped` and `seal_waits`). A line reads "in
+//! {vault}" only while an open vault still holds a copy, from the vault owner's read
+//! (`vaults::Read::kept_in`, worked out where a vault or the session changed); this module only
+//! words it.
+
+use faraday_kernel::View;
+use faraday_kernel::session::ANSWER_POOL;
+use faraday_kernel::vaults::KeptOf;
+use faraday_strings::{Strings, fill};
+use faraday_text::Text;
+
+/// One line of what a lock wipes, and whether it is kept nowhere else.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Wiped {
+    pub line: Text,
+    pub nowhere: bool,
+}
+
+/// Whether the session's random answers do not hold what the seals of the changed vaults draw:
+/// the seed has not arrived, or fewer answers wait than the seals take (`main`'s `seal_waits`).
+/// The need is capped at the pool's size: the pool refills as the seals draw, so a lock of more
+/// vaults than it holds is no reason to wait for ever (`main`'s `answers_ready`).
+#[must_use]
+pub fn seal_waits(view: &View<'_>) -> bool {
+    let need = view.vaults.seal_answers();
+    need > 0 && (!view.session.seeded() || view.session.answers() < need.min(ANSWER_POOL))
+}
+
+/// Each session key by its name and where else it is: in the open vault that holds a record of
+/// it, else nowhere else (a copy checked is not built, `main`'s `seed_copy_checked`); then each
+/// wallet: in the open vault that holds a record of its descriptor, in a file held, or nowhere
+/// else. Not sorted.
+#[must_use]
+pub fn keys_and_wallets(view: &View<'_>, s: &Strings) -> Vec<Wiped> {
+    let kept = view.vaults.kept_in();
+    let mut lines = Vec::new();
+    for key in view.session.keys().all() {
+        let fp: String = key
+            .fingerprint
+            .0
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        // A key with no name of its own goes by "Seed {fingerprint}".
+        let name = if key.label.as_str().is_empty() || key.label.as_str().eq_ignore_ascii_case(&fp)
+        {
+            Text::of(&fill(s.vaults_seed_n, &[&fp]))
+        } else {
+            key.label.clone()
+        };
+        let vault = kept.iter().find(|k| k.of == KeptOf::Key(key.id));
+        let (state, nowhere) = match vault {
+            Some(k) => (fill(s.vaults_kept_in_vault, &[k.vault.as_str()]), false),
+            None => (String::from(s.vaults_nowhere_else), true),
+        };
+        lines.push(Wiped {
+            line: Text::of(&format!("{} \u{b7} {state}", name.as_str())),
+            nowhere,
+        });
+    }
+    let in_files = |name: &str| {
+        view.session
+            .inbox()
+            .iter()
+            .chain(view.session.outbox())
+            .any(|f| f.name.as_str() == name)
+    };
+    for wallet in view.session.wallets() {
+        let vault = kept.iter().find(|k| k.of == KeptOf::Wallet(wallet.id));
+        let (state, nowhere) = match (vault, &wallet.source) {
+            (Some(k), _) => (fill(s.vaults_kept_in_vault, &[k.vault.as_str()]), false),
+            (None, faraday_kernel::session::WalletSource::Named(file))
+                if in_files(file.as_str()) =>
+            {
+                (String::from(s.vaults_in_files), false)
+            }
+            (None, _) => (String::from(s.vaults_nowhere_else), true),
+        };
+        lines.push(Wiped {
+            line: Text::of(&format!("{} \u{b7} {state}", wallet.name.as_str())),
+            nowhere,
+        });
+    }
+    lines
+}

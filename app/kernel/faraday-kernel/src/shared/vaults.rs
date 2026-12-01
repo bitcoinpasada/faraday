@@ -45,6 +45,13 @@ pub trait Read {
     fn seal_answers(&self) -> usize {
         0
     }
+    /// Which open vault still holds each session wallet and key, read when a vault or the session
+    /// changed (never worked out while drawing): the Lock card and the Power sheet say what a
+    /// lock keeps from it (`main`'s `wallets_wiped` and `key_vault`). Empty outside the vault
+    /// owner and with no vault open.
+    fn kept_in(&self) -> &[KeptIn] {
+        &[]
+    }
     /// The nonce history (03 §7.5): an owned copy whose maps are shared, so a job takes it.
     /// `Off` outside the vault owner and with no vault open.
     fn nonces(&self) -> Nonces {
@@ -82,6 +89,23 @@ impl LockBlock {
     pub fn loses(&self) -> bool {
         self.short.is_none() && self.moved.is_none()
     }
+}
+
+/// What an open vault holds a copy of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeptOf {
+    /// A session wallet, by a wallet record of the same descriptor.
+    Wallet(crate::handle::WalletId),
+    /// A session key, by a key record of the same words or master seed.
+    Key(faraday_keys::KeyId),
+}
+
+/// One thing the session holds and an open vault holds a copy of, with the vault's name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeptIn {
+    pub of: KeptOf,
+    /// The vault's label, else the file it was opened from.
+    pub vault: Text,
 }
 
 /// A record into an open vault, from a feature outside the vault area (`None`: the current one).

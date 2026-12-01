@@ -8,9 +8,9 @@ use faraday_text::Text;
 
 use crate::edit;
 use crate::kind::Kind;
-use crate::lock_list::Wiped;
 use crate::plan::Target;
 use crate::{Answer, BackupFlow, Press, Refusal, Said, Step};
+use faraday_present::lock_read::Wiped;
 
 type P = FlowPress<Step, Press>;
 
