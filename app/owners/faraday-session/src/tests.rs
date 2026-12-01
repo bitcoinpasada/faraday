@@ -2423,6 +2423,129 @@ mod signing {
         assert_eq!(sigs.ok(), Some(1));
     }
 
+    /// A spend of a miniscript wallet whose device key is at account 1 of BIP 48's script 2,
+    /// which no standard account of the key covers: 100 000 sat in, 99 000 out, the wallet's
+    /// receive script with its witness script and key origins filled in.
+    fn account_one_spend(state: &State, policy: &WalletPolicy) -> faraday_port::bytes::Bytes {
+        use faraday_bip::bitcoin::absolute::LockTime;
+        use faraday_bip::bitcoin::bip32::ChildNumber;
+        use faraday_bip::bitcoin::transaction::Version;
+        use faraday_bip::bitcoin::{Amount, OutPoint, ScriptBuf, Sequence, Transaction, TxIn, TxOut};
+        use faraday_bip::miniscript::descriptor::{Descriptor, DescriptorPublicKey};
+        let _ = state;
+        let c = faraday_app_test::test_compute();
+        let spk = policy.script_at(c, false, 0).unwrap_or_default();
+        let funding = Transaction {
+            version: Version::TWO,
+            lock_time: LockTime::ZERO,
+            input: vec![TxIn::default()],
+            output: vec![TxOut {
+                value: Amount::from_sat(100_000),
+                script_pubkey: spk,
+            }],
+        };
+        let theirs = psbt_of(DEMO).inner().unsigned_tx.output[0]
+            .script_pubkey
+            .clone();
+        let tx = Transaction {
+            version: Version::TWO,
+            lock_time: LockTime::ZERO,
+            input: vec![TxIn {
+                previous_output: OutPoint::new(funding.compute_txid(), 0),
+                script_sig: ScriptBuf::new(),
+                sequence: Sequence::ENABLE_RBF_NO_LOCKTIME,
+                witness: faraday_bip::bitcoin::Witness::new(),
+            }],
+            output: vec![TxOut {
+                value: Amount::from_sat(99_000),
+                script_pubkey: theirs,
+            }],
+        };
+        let mut psbt = match faraday_bip::bitcoin::Psbt::from_unsigned_tx(tx) {
+            Ok(p) => p,
+            Err(_) => panic!("unsigned"),
+        };
+        psbt.inputs[0].witness_utxo = Some(funding.output[0].clone());
+        psbt.inputs[0].non_witness_utxo = Some(funding);
+        let descriptor: Descriptor<DescriptorPublicKey> = match policy.to_descriptor().parse() {
+            Ok(d) => d,
+            Err(_) => panic!("a descriptor"),
+        };
+        let receive = match descriptor.into_single_descriptors() {
+            Ok(mut two) => two.remove(0),
+            Err(_) => panic!("two chains"),
+        };
+        psbt.inputs[0].witness_script = receive
+            .at_derivation_index(0)
+            .ok()
+            .and_then(|d| d.explicit_script().ok());
+        let at = [
+            ChildNumber::from_normal_idx(0).unwrap_or(ChildNumber::Normal { index: 0 }),
+            ChildNumber::from_normal_idx(0).unwrap_or(ChildNumber::Normal { index: 0 }),
+        ];
+        let secp = faraday_bip::bitcoin::secp256k1::Secp256k1::verification_only();
+        for key in policy.keys() {
+            let (Some(fp), Some(path), xpub) = (key.fingerprint(), key.path(), key.xpub()) else {
+                continue;
+            };
+            if let Ok(child) = xpub.derive_pub(&secp, &at) {
+                psbt.inputs[0]
+                    .bip32_derivation
+                    .insert(child.public_key, (fp.into(), path.clone().extend(at)));
+            }
+        }
+        faraday_port::bytes::Bytes::new(faraday_psbt::Psbt::from(psbt).to_bytes())
+    }
+
+    /// Invariant: A wallet whose key of the person's is at an account no standard one covers (BIP 48's script 2, account 1) is the person's: Sign signs its input as it does a wallet at account 0.
+    /// Regression: Sign refers to its keys by the standard accounts alone, so a miniscript wallet at another account is not seen as the person's and its input is left unsigned or refused.
+    /// Owner: app
+    #[test]
+    fn a_wallet_at_another_account_signs() {
+        let view = regtest();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        add_words(&mut state, &cx, 1);
+        let zoo = include_str!("../../../../tools/vectors/psbt/wallet-liana.policy")
+            .lines()
+            .nth(2)
+            .unwrap_or_default();
+        let mine = format!(
+            "[{}/48'/1'/1'/2']{}",
+            fingerprint(&state),
+            xpub(&state, "m/48'/1'/1'/2'")
+        );
+        let policy = match WalletPolicy::from_parts(
+            faraday_app_test::test_compute(),
+            "wsh(or_d(pk(@0/**),and_v(v:pkh(@1/**),older(1000))))",
+            &[mine.as_str(), zoo],
+        ) {
+            Ok(p) => p,
+            Err(_) => panic!("the policy does not build"),
+        };
+        let _ = give(
+            &mut state,
+            &cx,
+            2,
+            Change::AddKept(session::AddKept {
+                policy: policy.clone(),
+                name: None,
+                source: WalletSource::Made,
+            }),
+        );
+        let spend = account_one_spend(&state, &policy);
+        let answer = signed(&mut state, &cx, 3, sign_change(spend, None, vec![]));
+        let Ok(answer) = answer else {
+            let why = match answer.err().map(|n| n.why) {
+                Some(SignRefusal::Psbt(e)) => format!("{e:?}"),
+                Some(SignRefusal::NoSigningKey) => "no signing key".to_string(),
+                _ => "another refusal".to_string(),
+            };
+            panic!("the spend was refused: {why}");
+        };
+        assert_eq!(answer.signing.signed_inputs.len(), 1);
+    }
+
     /// Invariant: A danger the person held past on Review signs when it is accepted and refuses when it is not, and an answer to a refusal carries no PSBT.
     /// Regression: Sign ignores `accepted` (signs past every danger, or refuses every one), or answers a half-signed PSBT with a refusal.
     /// Owner: app

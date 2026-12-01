@@ -79,6 +79,37 @@ fn psbt_network(psbt: &Psbt, current: Network) -> Option<Network> {
     None
 }
 
+/// Costs a key derivation per key, and one more per path a wallet names under a held fingerprint
+/// that no account of the key is at. The keys as the PSBT crate refers to them, each with the
+/// extended public key it gives at those wallets' paths, once per path (`main`'s
+/// `register::wallet_xpubs`): what says a wallet holds a key and which of its keys are the
+/// person's. The xpubs are public.
+fn wallet_key_refs(
+    c: &Compute,
+    keys: &Keys,
+    policies: &[WalletPolicy],
+) -> Vec<faraday_psbt::KeyRef> {
+    let mut refs = keys.key_refs(c);
+    for r in &mut refs {
+        let Some(i) = keys.position(r.fingerprint) else {
+            continue;
+        };
+        for key in policies.iter().flat_map(|p| p.keys()) {
+            let Some(path) = key.path() else { continue };
+            if key.fingerprint() != Some(r.fingerprint)
+                || r.xpub_at(path).is_some()
+                || r.extra.iter().any(|(p, _)| p == path)
+            {
+                continue;
+            }
+            if let Some(xpub) = keys.xpub_at(c, i, path) {
+                r.extra.push((path.clone(), xpub));
+            }
+        }
+    }
+    refs
+}
+
 /// Costs a key derivation per key and an inspection. `Sign`: the refusals at once, in the order of
 /// 03 §7.4, each moving the round back; else a job over the masters of the keys the PSBT names
 /// that the session holds.
@@ -104,13 +135,13 @@ pub(crate) fn sign(
     if let Err(refusal) = follow(keys, psbt_network(&psbt, network)) {
         return not_signed(id, SignRefusal::Keys(refusal), round);
     }
-    let refs = keys.key_refs(c);
     let policies: Vec<WalletPolicy> = state
         .wallets
         .views()
         .iter()
         .map(|w| w.policy.clone())
         .collect();
+    let refs = wallet_key_refs(c, keys, &policies);
     let inspection = faraday_psbt::inspect(
         c,
         &psbt,
