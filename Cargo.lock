@@ -1432,6 +1432,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "faraday-nonce-check"
+version = "0.0.0"
+dependencies = [
+ "faraday-app-test",
+ "faraday-bip",
+ "faraday-crypto",
+ "faraday-kernel",
+ "faraday-psbt",
+ "faraday-text",
+]
+
+[[package]]
 name = "faraday-online"
 version = "0.0.0"
 dependencies = [
