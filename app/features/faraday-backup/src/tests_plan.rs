@@ -307,3 +307,140 @@ fn a_change_while_a_save_waits_is_sent_after_its_answer() {
     assert!(last.is_empty());
     assert!(flow.edits().is_empty());
 }
+
+/// A key with a Seed XOR set of two parts, and the plan a vault saved for its wallet after `old`
+/// sets were replaced by new parts (each old set kept, as the plan keeps them).
+fn xor_key_with_old_sets(old: usize) -> (Held, Option<Shelf>) {
+    use faraday_kernel::session::Read;
+    let held = crate::tests::held("Spending", true, 2);
+    if old == 0 {
+        return (held, None);
+    }
+    let policy = held
+        .wallet(WalletId::minted(0))
+        .expect("the wallet")
+        .policy
+        .clone();
+    let view = TestView::device().with_selftest_passed();
+    let flow = begun(&on(&view, &held));
+    let mut answers = flow.answers().clone();
+    for k in 0..old {
+        let k = k as u8;
+        let next = faraday_plan::xor::Xor {
+            seed: 0,
+            parts: vec![[1, 1, 1, k], [2, 2, 2, k]],
+        };
+        assert!(answers.make_new_parts(flow.shape(), 0, next).is_some());
+    }
+    assert_eq!(answers.old_sets(0).count(), old);
+    let shelf = shelf(&policy, &answers);
+    (held, Some(shelf))
+}
+
+/// The parts a person's second split of the key would make.
+fn fresh_parts() -> Vec<[u8; 4]> {
+    vec![[7, 7, 7, 7], [8, 8, 8, 8]]
+}
+
+/// Invariant: A key that has a Seed XOR set takes new parts while the saved plan keeps fewer than four old sets of it, the old set staying in the plan as one more.
+/// Regression: Back up did not read the saved plan before the split, so every key with a set was refused new parts (reverting `parts_refusal` to refuse whenever the key has a set fails this).
+/// Owner: app
+#[test]
+fn a_saved_plan_with_room_takes_new_parts() {
+    let (held, shelf) = xor_key_with_old_sets(3);
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_vaults(Box::new(shelf.expect("a saved plan")));
+    let cx = on(&view, &held);
+    let mut flow = begun(&cx);
+    assert_eq!(flow.answers().old_sets(0).count(), 3);
+    assert!(
+        flow.refuses(&Own::MakeParts { seed: 0 }, &cx.view)
+            .is_none()
+    );
+    let made = Own::PartsMade {
+        seed: 0,
+        parts: fresh_parts(),
+    };
+    let told = seen(flow.own(made, &cx));
+    assert!(told.notes.is_empty());
+    assert_eq!(flow.answers().old_sets(0).count(), 4);
+    assert_eq!(
+        flow.answers().xor(0).map(|x| x.parts.clone()),
+        Some(fresh_parts())
+    );
+}
+
+/// Invariant: A key whose saved plan already keeps four old Seed XOR sets is refused new parts at the press, and parts that arrive anyway are dropped with the toast, so the plan never forgets parts the person still holds.
+/// Regression: The old sets were not counted past this visit's, so a fifth set was taken and the plan dropped parts the person still held on paper (removing the room check in `parts_refusal` fails this).
+/// Owner: app
+#[test]
+fn a_saved_plan_at_four_old_sets_refuses_new_parts() {
+    let (held, shelf) = xor_key_with_old_sets(4);
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_vaults(Box::new(shelf.expect("a saved plan")));
+    let cx = on(&view, &held);
+    let mut flow = begun(&cx);
+    assert!(matches!(
+        flow.refuses(&Own::MakeParts { seed: 0 }, &cx.view),
+        Some(Refusal::NoMoreOldParts)
+    ));
+    let before = flow.answers().clone();
+    let made = Own::PartsMade {
+        seed: 0,
+        parts: fresh_parts(),
+    };
+    assert!(flow.refuses(&made, &cx.view).is_none());
+    let told = seen(flow.own(made, &cx));
+    assert_eq!(*flow.answers(), before);
+    assert_eq!(told.notes.len(), 1);
+    assert_eq!(flow.parts_of(0), 2);
+}
+
+/// Invariant: A key with a Seed XOR set and no saved plan takes new parts, as `main` did: the starting plan keeps no old set, so there is room.
+/// Regression: The refusal of every key that has a set also refused one whose plan was never saved (the whole-set refusal in `parts_refusal` fails this).
+/// Owner: app
+#[test]
+fn a_key_with_no_saved_plan_takes_new_parts() {
+    let (held, _) = xor_key_with_old_sets(0);
+    let view = TestView::device().with_selftest_passed();
+    let cx = on(&view, &held);
+    let mut flow = begun(&cx);
+    assert!(
+        flow.refuses(&Own::MakeParts { seed: 0 }, &cx.view)
+            .is_none()
+    );
+    let made = Own::PartsMade {
+        seed: 0,
+        parts: fresh_parts(),
+    };
+    assert!(seen(flow.own(made, &cx)).notes.is_empty());
+    assert_eq!(flow.parts_of(0), 2);
+    assert_eq!(
+        flow.answers().xor(0).map(|x| x.parts.clone()),
+        Some(fresh_parts())
+    );
+}
+
+/// Invariant: When new Seed XOR parts are made after the plan was saved, the next save names the set they replaced, so the notes on its parts follow them to the kept old parts.
+/// Regression: The replaced set was not sent, so a note on a part stayed on the same part number of the new set (`note_replaced` not called in `parts_made` fails this).
+/// Owner: app
+#[test]
+fn a_save_after_new_parts_names_the_set_they_replaced() {
+    let (held, _) = xor_key_with_old_sets(0);
+    let view = TestView::device().with_selftest_passed();
+    let cx = on(&view, &held);
+    let mut flow = begun(&cx);
+    let first = saves(seen(flow.forward(&cx).expect("the checklist")).changes);
+    assert!(first[0].replaced.is_empty());
+    let old = flow.answers().xor(0).cloned().expect("the key's set");
+    drop(flow.own(Own::PlanSaved(Ok(())), &cx));
+    let made = Own::PartsMade {
+        seed: 0,
+        parts: fresh_parts(),
+    };
+    let sent = saves(seen(flow.own(made, &cx)).changes);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].replaced, vec![(0, old)]);
+}

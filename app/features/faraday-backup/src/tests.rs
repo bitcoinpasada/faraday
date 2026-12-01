@@ -299,33 +299,6 @@ fn finished_from(from: From) {
     );
 }
 
-/// Invariant: A key that already has a set of Seed XOR parts is not split again while the plan's old sets are not read: the press that starts the split is refused before anything is drawn, and parts made for it that arrive anyway are dropped with the toast, never refused.
-/// Regression: Making new parts again counted the old sets of this visit alone, so a key whose saved plan keeps four old sets took a fifth and the plan dropped parts the person still held on paper; a made set was refused after its randomness was drawn.
-/// Owner: app
-#[test]
-fn seed_xor_parts_are_not_made_again_for_a_key_that_has_a_set() {
-    let view = TestView::device();
-    let held = held("Spending", true, 2);
-    let cx = on(&view, &held);
-    let mut flow = begun(&cx);
-    assert_eq!(flow.parts_of(0), 2);
-    assert!(matches!(
-        flow.refuses(&Own::MakeParts { seed: 0 }, &cx.view),
-        Some(Refusal::NoMoreOldParts)
-    ));
-    // The answer is never refused: it is dropped, the plan is as it was and the person is told.
-    let made = Own::PartsMade {
-        seed: 0,
-        parts: vec![[1, 1, 1, 1], [1, 2, 2, 2]],
-    };
-    assert!(flow.refuses(&made, &cx.view).is_none());
-    let before = flow.answers().clone();
-    let told = seen(flow.own(made, &cx));
-    assert_eq!(*flow.answers(), before);
-    assert_eq!(told.notes.len(), 1);
-    assert_eq!(flow.parts_of(0), 2);
-}
-
 /// Invariant: A key with no set of Seed XOR parts takes its first set into the plan, and the Seed XOR item is done only when every part of the set was typed back.
 /// Regression: The item read as done after the first part, leaving the other parts unchecked.
 /// Owner: app

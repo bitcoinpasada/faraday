@@ -104,6 +104,7 @@ fn source<'a>(
         extras: &[],
         notes: None,
         edits: &[],
+        replaced: &[],
     }
 }
 
@@ -284,4 +285,47 @@ fn a_save_keeps_the_names_and_held_keys_the_record_held() {
         r.public_text(field::PLAN_ANSWERS)
             .is_some_and(|t| t.contains("held "))
     );
+}
+
+/// Invariant: A note on a part of the Seed XOR set that Make new parts replaced is kept on that part as the plan now keeps it, an old part, when the plan is saved; the part's note does not stay on a part of the new set.
+/// Regression: The save followed the board's edits only, so after new parts were made a note on a part (a check date, a mark) read as a note on the same part number of the new set and the old part kept none (dropping `replaced` from the notes fold in `prepare` fails this).
+/// Owner: app
+#[test]
+fn a_note_on_a_replaced_part_follows_it_to_the_kept_old_part() {
+    use faraday_plan::xor::Xor;
+    use faraday_plan::{At, Note, What};
+    let c = test_compute();
+    let mut store = OpenVaults::default();
+    let id = vault(&mut store);
+    let (policy, _) = wallets();
+    let text = policy.to_descriptor_checksummed();
+    let answers = Answers::defaults(&shape(&policy));
+    let names = vec![String::new(); answers.places];
+    let old = Xor {
+        seed: 0,
+        parts: vec![[1, 1, 1, 1], [2, 2, 2, 2]],
+    };
+    let note = Note::Checked(At::Place(0), What::xor_part(0, 1), Text::of("2026-11-01"));
+    let mut src = source(&policy, &text, &answers, &names);
+    let first = [note];
+    src.notes = Some(&first);
+    assert_eq!(plan::save(&mut store, c, id, &src), Ok(Saved::Written));
+    let replaced = [(0, old)];
+    let mut src = source(&policy, &text, &answers, &names);
+    src.replaced = &replaced;
+    assert_eq!(plan::save(&mut store, c, id, &src), Ok(Saved::Written));
+    let kept: Vec<String> = store
+        .records(id)
+        .of(kind::PLAN)
+        .flat_map(|(_, r)| {
+            r.public_all(field::PLAN_NOTE)
+                .map(|b| String::from_utf8_lossy(b).into_owned())
+        })
+        .collect();
+    let moved = Note::Checked(
+        At::Place(0),
+        What::XorKept(0, [2, 2, 2, 2]),
+        Text::of("2026-11-01"),
+    );
+    assert_eq!(kept, vec![moved.to_text().to_string()]);
 }

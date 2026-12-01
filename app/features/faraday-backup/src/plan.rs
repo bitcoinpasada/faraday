@@ -82,6 +82,7 @@ pub fn recorded_plan(
         names: Vec::new(),
         notes: None,
         edits: Vec::new(),
+        replaced: Vec::new(),
         flow: Vec::new(),
         left_out: Vec::new(),
     })

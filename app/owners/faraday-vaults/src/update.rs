@@ -703,6 +703,7 @@ fn save_plan(
             extras: &extras,
             notes: save.notes.as_deref(),
             edits: &save.edits,
+            replaced: &save.replaced,
         };
         match plan::prepare(&state.open.store, c, v, &src) {
             Ok(Some(p)) => made.push((v, p)),

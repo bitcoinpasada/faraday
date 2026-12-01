@@ -119,6 +119,10 @@ pub struct PlanSave {
     /// The board's edits to the map since the plan was last saved: each vault's notes follow
     /// them (`main`'s `notes_after`).
     pub edits: Vec<faraday_plan::Edit>,
+    /// The Seed XOR sets Make new parts replaced since the plan was last saved, by seed: a note
+    /// on a part of the set it replaced is on that part kept as an old one (`main`'s
+    /// `NoteFix::NewParts`), after the edits.
+    pub replaced: Vec<(usize, faraday_plan::xor::Xor)>,
     /// The open vaults of the wallet's flow, which hold the plan too (`main`'s
     /// `plan_save_vaults`). None outside a flow.
     pub flow: Vec<VaultId>,

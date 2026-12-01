@@ -509,6 +509,7 @@ impl BackUp {
             names: self.names().to_vec(),
             notes: None,
             edits: self.edits().to_vec(),
+            replaced: self.replaced().to_vec(),
             flow: Vec::new(),
             left_out: Vec::new(),
         }));
@@ -570,11 +571,19 @@ impl BackUp {
         Ok(())
     }
 
-    /// Why seed `seed` is not split again: its key already has a set, and the plan's old sets are
-    /// not read here (the saved plan is not loaded yet), so that room for the set as an old one
-    /// cannot be known. A key with no set takes its first.
+    /// Why seed `seed` is not split again (`main`'s rule): its key already has a set, and the
+    /// plan, read at Begin, cannot keep that set as one more old set (four a seed). A key with no
+    /// set takes its first; a set whose parts the plan does not place leaves nothing to keep.
     fn parts_refusal(&self, seed: usize) -> Option<Refusal> {
-        (self.parts_of(seed) > 0).then_some(Refusal::NoMoreOldParts)
+        if self.parts_of(seed) == 0 {
+            return None;
+        }
+        let mut trial = self.answers().clone();
+        let room = trial
+            .xor(seed)
+            .cloned()
+            .and_then(|cur| trial.make_new_parts(self.shape(), seed, cur));
+        room.is_none().then_some(Refusal::NoMoreOldParts)
     }
 
     /// Seed `seed` was split into `parts`: the first set of a key joins the plan. An answer that
@@ -589,6 +598,22 @@ impl BackUp {
         }
         let new = Xor { seed, parts };
         let mut answers: Answers = self.answers().clone();
+        let mut replaced = None;
+        if self.parts_of(seed) > 0 {
+            // Make new parts: the old set's placed parts stay as kept old parts.
+            replaced = answers.xor(seed).cloned();
+            if answers
+                .make_new_parts(self.shape(), seed, new.clone())
+                .is_none()
+            {
+                return FlowFx::<BackUp>::none().note(Refusal::NoMoreOldParts);
+            }
+        }
+        // A note on a part of the set replaced follows the part to its kept old place when the
+        // plan is saved.
+        if let Some(old) = replaced {
+            self.note_replaced(seed, old);
+        }
         let (mut xor, slip39) = self.set_facts(&cx.view);
         if let Some(slot) = xor.get_mut(seed) {
             *slot = Some(faraday_vault::xor::XorFacts {

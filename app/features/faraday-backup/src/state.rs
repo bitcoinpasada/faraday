@@ -142,6 +142,13 @@ pub struct BackUp {
     /// the map follow them when it is saved.
     #[lock(session)]
     edits: Lost<Vec<Edit>>,
+    /// The sets Make new parts replaced since the plan was last saved, by seed: the notes on their
+    /// parts follow them to the kept old parts when it is saved.
+    #[lock(session)]
+    replaced: Lost<Vec<(usize, faraday_plan::xor::Xor)>>,
+    /// How many of `replaced` the save sent and not yet answered carried.
+    #[lock(session)]
+    replaced_sent: Lost<usize>,
     /// The save sent and not yet answered: how many of the edits it carried, and whether a change
     /// came while it waited (held, and sent once when the answer comes: Rule A26).
     #[lock(session)]
@@ -207,6 +214,8 @@ impl BackUp {
             saved: Lost::new(|| false),
             past_lock: Lost::new(|| false),
             edits: Lost::new(Vec::new),
+            replaced: Lost::new(Vec::new),
+            replaced_sent: Lost::new(|| 0),
             sending: Lost::new(|| None),
             added: Lost::new(|| None),
             view: Lost::new(|| None),
@@ -257,6 +266,7 @@ impl BackUp {
             }
             None => {
                 self.sending.set(Some((self.edits.len(), false)));
+                self.replaced_sent.set(self.replaced.len());
                 true
             }
         }
@@ -277,6 +287,9 @@ impl BackUp {
         let n = n.min(self.edits.len());
         let rest = self.edits[n..].to_vec();
         self.edits.set(rest);
+        let n = (*self.replaced_sent).min(self.replaced.len());
+        let rest = self.replaced[n..].to_vec();
+        self.replaced.set(rest);
     }
 
     /// A place removed from the board takes its name with it, so the names after it stay on their
@@ -292,6 +305,7 @@ impl BackUp {
     /// The board's edits and the thing it added are in the vault now.
     pub(crate) fn edits_saved(&mut self) {
         self.edits.set(Vec::new());
+        self.replaced.set(Vec::new());
         self.added.set(None);
     }
 
@@ -362,6 +376,16 @@ impl BackUp {
     /// The last thing the board added to the map since the plan was last saved, and where.
     pub fn added(&self) -> Option<(At, What)> {
         *self.added
+    }
+
+    /// The sets Make new parts replaced since the plan was last saved.
+    pub(crate) fn replaced(&self) -> &[(usize, faraday_plan::xor::Xor)] {
+        &self.replaced
+    }
+
+    /// Make new parts replaced seed `seed`'s set `old`: the notes follow it at the next save.
+    pub(crate) fn note_replaced(&mut self, seed: usize, old: faraday_plan::xor::Xor) {
+        self.replaced.push((seed, old));
     }
 
     pub(crate) fn note_edit(&mut self, edit: Edit) {

@@ -573,10 +573,10 @@ composite is the one place the hand-over is written, and its test is one routing
   takes no press); the templates and the envelopes are done by their own press, any other item
   is left only when done, and an item is addressed by what it is, so a press from before a key
   went marks no other item; a key that goes closes the open item; a checklist of no backup is
-  refused and never finishes; a key that has a Seed XOR set is refused a new one at the press that
-  starts the split (the saved plan's old sets are not read yet, so room for the old set is not
-  known), a set made that arrives anyway is dropped with the toast, and the first set of a key
-  joins the plan; the shape carries the stated quorum and ways to spend, the shares of a key
+  refused and never finishes; a key that has a Seed XOR set takes new parts while the plan Back up read
+  at its start can keep the set as one more old set (four a seed, and only a set whose parts the
+  plan places is kept), and is refused at the press that starts the split past that; a set made
+  that arrives anyway past it is dropped with the toast, and the first set of a key joins the plan; the shape carries the stated quorum and ways to spend, the shares of a key
   loaded without words, and the text-file reading of a held silent payments wallet; a backup
   under way is held until the lock (`holds().session`), and a lock or the wallet going ends it.
 - Built: the codex32 item (`faraday-backup`, `codex32/`): a key with a codex32 set places its
@@ -648,7 +648,8 @@ composite is the one place the hand-over is written, and its test is one routing
   vault is checked (open, writable, room, not keeping the other key order's plan) before any is
   written, so one refusal writes nothing anywhere; a vault is counted changed where it wrote. A save
   keeps the places' names and the `held` lines the record held, and follows the board's edits in the
-  notes. A chart note for a wallet no open vault keeps saves the plan its Backups record holds into
+  notes; it moves the notes on a set Make new parts replaced to that set's kept old parts
+  (`PlanSave.replaced`). A chart note for a wallet no open vault keeps saves the plan its Backups record holds into
   the current vault with the note, and edits only the record kept for the wallet's own key order. A
   refused save is said (the vault is full, cannot be written, or keeps the other key order's plan).
   Back up reads the open vaults at Begin and again when they change: the last saved plan that reads
@@ -660,8 +661,8 @@ composite is the one place the hand-over is written, and its test is one routing
 - **Open:** the Backups record's seals line is not written; a parse of each plan record is paid at
   Begin; a chart note on a plan kept for the other key order is refused, not renumbered; the
   flow's own open vaults (`flow`, `left_out`) are named by no flow yet, so Back up sends none; the
-  quick paper backup, Keep the words only and the note fixes after new parts or shares are not saved
-  with the plan; a key's `held` line is never taken out once written (it stays after the key's
+  quick paper backup, Keep the words only and the note fixes after a destroyed old part, new SLIP-39
+  shares or a destroyed share are not saved with the plan; a key's `held` line is never taken out once written (it stays after the key's
   backup is done, so the record says a key still waits: the safe side), until the held keys are
   sent; the places' names are kept but not yet typed; no refusal is tested with a vault
   holding the most a vault can (it needs 128 MiB).
@@ -680,7 +681,7 @@ composite is the one place the hand-over is written, and its test is one routing
   files, the descriptor, Sticks) and their done marks, which an item reads as not done until each
   is built (Copy, Passphrase and Seed XOR parts take theirs from the matches the cards send);
   the quick paper backup; the wallet done card; saving the plan into the open vaults and the
-  Backups record; reading the saved plan at the start (which lets a key that has a set take new parts); a Taproot multisig's split and the flow-kept
+  Backups record; a Taproot multisig's split and the flow-kept
   shape of a backup past its lock.
 
 ## 7. The shared owners: the session, the vaults, the settings

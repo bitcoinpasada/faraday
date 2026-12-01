@@ -39,6 +39,8 @@ pub struct PlanSource<'a> {
     pub notes: Option<&'a [Note]>,
     /// The board's edits since the plan was last saved: the notes follow them.
     pub edits: &'a [faraday_plan::Edit],
+    /// The sets Make new parts replaced since then, by seed: the notes follow them, after the edits.
+    pub replaced: &'a [(usize, faraday_plan::xor::Xor)],
 }
 
 /// The plan records of the wallet `policy` that open vault `id` holds, read: each place, its
@@ -195,16 +197,22 @@ pub fn build(store: &OpenVaults, c: &Compute, id: VaultId, src: &PlanSource<'_>)
             })
             .collect(),
     };
-    let notes: Vec<Text> = if src.edits.is_empty() {
+    let notes: Vec<Text> = if src.edits.is_empty() && src.replaced.is_empty() {
         notes
     } else {
         let parsed: Vec<Note> = notes
             .iter()
             .filter_map(|t| Note::from_text(t, usize::MAX))
             .collect();
-        src.edits
+        let edited = src
+            .edits
             .iter()
-            .fold(parsed, |n, &e| faraday_plan::notes_after(&n, e, &[]))
+            .fold(parsed, |n, &e| faraday_plan::notes_after(&n, e, &[]));
+        src.replaced
+            .iter()
+            .fold(edited, |n, (i, old)| {
+                faraday_plan::xor::notes_after_new_parts(&n, *i, old)
+            })
             .iter()
             .map(Note::to_text)
             .collect()
