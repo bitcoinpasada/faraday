@@ -67,7 +67,19 @@ impl Why {
                 ],
             ),
             Why::Moving => Text::of(s.wallet_moving),
-            Why::Wallet(t) => t.clone(),
+            Why::WrongKey { wanted, got } => Text::fill(s.wallet_these_words_give, &[got, wanted]),
+            Why::NotOfWallet { got, wallet } => Text::fill(s.wallet_these_words, &[got, wallet]),
+            Why::NotAWallet(e) => Text::fill(s.wallet_not_a_wallet, &[e]),
+            Why::SilentDiffers(fp) => Text::fill(s.wallet_silent_differs, &[fp]),
+            Why::SilentOtherKey { key, record } => {
+                Text::fill(s.wallet_silent_other_key, &[key, record])
+            }
+            Why::NotYourKey(fp) => Text::fill(s.wallet_not_your_key, &[fp]),
+            Why::NotBackedUp(fp) => Text::fill(s.wallet_not_backed_up, &[fp]),
+            Why::Unconfirmed => Text::of(s.wallet_confirm_unconfirmed),
+            Why::AccountUnchosen => Text::of(s.wallet_account_unchosen),
+            Why::MuSigOneSeed => Text::of(s.wallet_musig_one_seed),
+            Why::File(t) => t.clone().unwrap_or_else(|| Text::of(s.wallet_no_such_file)),
         }
     }
 }

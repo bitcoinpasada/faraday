@@ -2,7 +2,6 @@
 
 use faraday_bip::keys::{Fingerprint, Network};
 use faraday_kernel::Public;
-use faraday_strings::EN;
 use faraday_text::Text;
 
 /// Why the session refused the key added: the facts `main` worded, kept public.
@@ -16,8 +15,27 @@ pub enum Why {
     Network(Network, Network),
     /// The session is moving to another network and takes no key until it has (03 §7.4).
     Moving,
-    /// A refusal that is about a wallet or a file and not about the key: worded already.
-    Wallet(Text),
+    WrongKey {
+        wanted: Text,
+        got: Text,
+    },
+    NotOfWallet {
+        got: Text,
+        wallet: Text,
+    },
+    NotAWallet(Text),
+    SilentDiffers(Text),
+    SilentOtherKey {
+        key: Text,
+        record: Text,
+    },
+    NotYourKey(Text),
+    NotBackedUp(Text),
+    Unconfirmed,
+    AccountUnchosen,
+    MuSigOneSeed,
+    /// A refusal about a file, which the domain words itself (03 §10), or none.
+    File(Option<Text>),
 }
 
 impl Why {
@@ -30,31 +48,30 @@ impl Why {
             R::NotAllowed(t) => Why::NotAllowed(t.clone()),
             R::Network { offered, loaded } => Why::Network(*offered, *loaded),
             R::Moving => Why::Moving,
-            R::WrongKey { wanted, got } => {
-                Why::Wallet(Text::fill(EN.wallet_these_words_give, &[got, wanted]))
-            }
-            R::NotOfWallet { got, wallet } => {
-                Why::Wallet(Text::fill(EN.wallet_these_words, &[got, wallet]))
-            }
-            R::NotAWallet(e) => Why::Wallet(Text::fill(EN.wallet_not_a_wallet, &[e])),
-            R::SilentDiffers(fp) => Why::Wallet(Text::fill(EN.wallet_silent_differs, &[fp])),
-            R::SilentOtherKey { key, record } => {
-                Why::Wallet(Text::fill(EN.wallet_silent_other_key, &[key, record]))
-            }
-            R::NotYourKey(fp) => Why::Wallet(Text::fill(EN.wallet_not_your_key, &[fp])),
-            R::NotBackedUp(fp) => Why::Wallet(Text::fill(EN.wallet_not_backed_up, &[fp])),
-            R::Unconfirmed => Why::Wallet(Text::of(EN.wallet_confirm_unconfirmed)),
-            R::AccountUnchosen => Why::Wallet(Text::of(EN.wallet_account_unchosen)),
-            R::MuSigOneSeed => Why::Wallet(Text::of(EN.wallet_musig_one_seed)),
+            R::WrongKey { wanted, got } => Why::WrongKey {
+                wanted: wanted.clone(),
+                got: got.clone(),
+            },
+            R::NotOfWallet { got, wallet } => Why::NotOfWallet {
+                got: got.clone(),
+                wallet: wallet.clone(),
+            },
+            R::NotAWallet(e) => Why::NotAWallet(e.clone()),
+            R::SilentDiffers(fp) => Why::SilentDiffers(fp.clone()),
+            R::SilentOtherKey { key, record } => Why::SilentOtherKey {
+                key: key.clone(),
+                record: record.clone(),
+            },
+            R::NotYourKey(fp) => Why::NotYourKey(fp.clone()),
+            R::NotBackedUp(fp) => Why::NotBackedUp(fp.clone()),
+            R::Unconfirmed => Why::Unconfirmed,
+            R::AccountUnchosen => Why::AccountUnchosen,
+            R::MuSigOneSeed => Why::MuSigOneSeed,
             R::NameTaken(_)
             | R::NoSuchFile
             | R::OtherBytes(_)
             | R::SigningUnavailable
-            | R::SecretNotHeld => Why::Wallet(
-                refusal
-                    .file_text()
-                    .unwrap_or_else(|| Text::of(EN.wallet_no_such_file)),
-            ),
+            | R::SecretNotHeld => Why::File(refusal.file_text()),
         }
     }
 }

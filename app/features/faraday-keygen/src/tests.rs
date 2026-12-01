@@ -412,6 +412,29 @@ fn a_quiz_without_randomness_waits_on_words() {
     assert_eq!((kg.at, retry.changes.len()), (Step::Quiz, 1));
 }
 
+/// Invariant: When the quiz's seed fails after Back went to Words, the flow stays on Words and Quiz does not open with no quiz.
+/// Regression: The failed seed arrives on Words, leaves Words answered, and the Quiz step opens with no quiz begun.
+/// Owner: app
+#[test]
+fn a_failed_quiz_seed_after_back_keeps_quiz_shut() {
+    let v = view();
+    let mut kg = entered(false);
+    locked(&mut kg);
+    let draw = seen(StepFlow::forward(&mut kg, &v.ctx()).expect("Words"));
+    assert_eq!(StepFlow::back(&mut kg), Back::Stepped);
+    let msg = done(
+        draw.changes.into_iter().next().expect("Draw"),
+        Answer::Session(Done::Draw(Err(
+            faraday_kernel::session::NoRandomness::System,
+        ))),
+    );
+    let _ = StepFlow::own(&mut kg, flows_own(msg), &v.ctx());
+    assert_eq!(kg.at, Step::Words);
+    assert!(!StepFlow::open(&mut kg, Step::Quiz));
+    let retry = seen(StepFlow::forward(&mut kg, &v.ctx()).expect("Words"));
+    assert_eq!((kg.at, retry.changes.len()), (Step::Quiz, 1));
+}
+
 /// Invariant: A stick arriving empties the passphrase pair typed on the Key card.
 /// Regression: A passphrase typed before a stick was put in is kept and added with the key.
 /// Owner: app

@@ -144,10 +144,13 @@ impl KeyGen {
             self.passed.length = true;
             self.at = Step::Source;
         }
-        if seeding && self.making.quiz().is_none() && self.at == Step::Quiz {
-            // No randomness for the order: no quiz begins; Next on Words asks again.
+        if seeding && self.making.quiz().is_none() {
+            // No randomness for the order: no quiz begins, on whichever step the failure
+            // arrives (Back may have left Quiz); Next on Words asks again.
             self.passed.words = false;
-            self.at = Step::Words;
+            if self.at == Step::Quiz {
+                self.at = Step::Words;
+            }
         }
         if source {
             self.passed.source = false;

@@ -24,6 +24,7 @@ faraday-secure-boot = { path = "../../features/faraday-secure-boot" }
 
 [dev-dependencies]
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
+faraday-key-making = { path = "../../parts/faraday-key-making" }
 
 [lints]
 workspace = true

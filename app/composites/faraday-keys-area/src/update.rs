@@ -192,6 +192,9 @@ fn keygen_out(out: faraday_keygen::Out) -> Route<Msg, Out> {
         K::Leave(ending) => Route::Up(Out::Leave(ending)),
         K::Scan(scan) => Route::Up(Out::Scan(scan)),
         K::Reveal(gate) => Route::Up(Out::Reveal(gate)),
+        // The codex32 worksheet and Add a key take the choice over when their tickets build
+        // them (`built`); until then it is answered with nothing.
+        K::Codex32 | K::AddKey(_) => Route::Drop,
     }
 }
 

@@ -1272,6 +1272,7 @@ dependencies = [
  "faraday-codex-shares",
  "faraday-convert",
  "faraday-kernel",
+ "faraday-key-making",
  "faraday-keygen",
  "faraday-krux",
  "faraday-organisms",
