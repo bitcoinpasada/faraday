@@ -8,7 +8,8 @@ use faraday_port::event::Key;
 use faraday_present::Drawn;
 
 use crate::names::{NameRefusal, checked};
-use crate::{Body, Files, FilesPress, Msg, Out, Over, Page, Press, State, body, over};
+use crate::update::loses;
+use crate::{Body, Files, FilesPress, Msg, Offer, Out, Over, Page, Press, State, body, over};
 
 type Fx = faraday_app_test::Seen<Msg, Out>;
 
@@ -335,4 +336,193 @@ fn the_page_lists_the_files_and_each_menu_offers_what_its_file_can_do() {
     assert!(menu.contains(&Press::Files(FilesPress::Details(inn))));
     assert!(menu.contains(&Press::Files(FilesPress::Remove(inn))));
     assert!(!menu.contains(&Press::Files(FilesPress::Rename(inn))));
+}
+
+/// The one read the session was asked for in these effects, and the message its answer makes
+/// when the file gives `bytes`.
+fn read_asked(mut fx: Fx, bytes: &[u8]) -> (FileId, Msg) {
+    assert_eq!(fx.changes.len(), 1, "one ask");
+    let (any, reply) = changed(fx.changes.remove(0));
+    let AnyChange::Session(session::Change::ReadFile(read)) = any else {
+        panic!("the session was not asked to read a file");
+    };
+    let bytes = faraday_port::bytes::Bytes::new(bytes.to_vec());
+    let msg = reply(Done::Session(session::Done::ReadFile(Ok(bytes)))).0;
+    (read.0, msg)
+}
+
+/// Invariant: Details of a file asks the session to read it, keeps the file's size and its SHA-256 (the published FIPS 180 value for "abc") when the answer comes, and says it is reading until then.
+/// Regression: Details showed a file's name and kind only, since the composite had no way to read the file.
+/// Owner: app
+#[test]
+fn details_reads_the_file_and_shows_its_size_and_sha_256() {
+    let view = TestView::device().with_inbox_file("in.txt", FileKind::Text);
+    let mut state = start(&view);
+    let id = inbox(&view)[0];
+    let _ = press(&mut state, &view, FilesPress::Menu(id));
+    let fx = press(&mut state, &view, FilesPress::Details(id));
+    let (asked, answer) = read_asked(fx, b"abc");
+    assert_eq!(asked, id);
+    let waiting = state.menus.details.as_ref();
+    assert!(waiting.is_some_and(|d| d.size.is_none() && d.sha.is_none()));
+    let _ = send(&mut state, &view, answer);
+    let d = state.menus.details.as_ref();
+    assert_eq!(d.and_then(|d| d.size), Some(3));
+    let sha = d.and_then(|d| d.sha).unwrap_or_default();
+    assert_eq!(
+        faraday_crypto::hex::encode_string(&sha).as_str(),
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+}
+
+/// Invariant: A read answered after Details was closed or opened for another file changes nothing: no size, no SHA-256 and no reason is shown for the wrong file.
+/// Regression: A late answer filled the Details sheet of a different file with the first file's hash.
+/// Owner: app
+#[test]
+fn a_late_read_is_dropped() {
+    let view = TestView::device()
+        .with_inbox_file("one.txt", FileKind::Text)
+        .with_inbox_file("two.txt", FileKind::Text);
+    let mut state = start(&view);
+    let [one, two] = [inbox(&view)[0], inbox(&view)[1]];
+    let (_, first) = read_asked(press(&mut state, &view, FilesPress::Details(one)), b"abc");
+    let _ = press(&mut state, &view, FilesPress::Close);
+    let (_, second) = read_asked(press(&mut state, &view, FilesPress::Details(two)), b"xy");
+    let _ = send(&mut state, &view, first);
+    let d = state.menus.details.as_ref();
+    assert!(d.is_some_and(|d| d.file == two && d.size.is_none() && d.sha.is_none()));
+    let _ = send(&mut state, &view, second);
+    assert_eq!(state.menus.details.as_ref().and_then(|d| d.size), Some(2));
+}
+
+/// Invariant: A file the session cannot read leaves the Details sheet saying why, with no size or hash.
+/// Regression: A refused read left "Reading…" up for good.
+/// Owner: app
+#[test]
+fn a_read_the_session_refuses_says_why() {
+    let view = TestView::device().with_inbox_file("one.txt", FileKind::Text);
+    let mut state = start(&view);
+    let id = inbox(&view)[0];
+    let mut fx = press(&mut state, &view, FilesPress::Details(id));
+    let ask = fx.changes.remove(0);
+    let refusal = Done::Session(session::Done::ReadFile(
+        <session::ReadFile as Change>::fault(),
+    ));
+    let _ = send(&mut state, &view, done(ask, refusal));
+    let d = state.menus.details.as_ref();
+    assert!(d.is_some_and(|d| d.sha.is_none() && d.why.as_ref().is_some_and(|w| !w.as_str().is_empty())));
+}
+
+/// What the menu of file `id` draws, as the presses it holds.
+fn menu_of(state: &mut State, view: &TestView, id: FileId) -> Vec<Press> {
+    let _ = press(state, view, FilesPress::Menu(id));
+    sheet_presses(state, view)
+}
+
+fn offers_of(menu: &[Press]) -> Vec<Offer> {
+    menu.iter()
+        .filter_map(|p| match p {
+            Press::Files(FilesPress::Offer(o)) => Some(*o),
+            _ => None,
+        })
+        .collect()
+}
+
+fn out_of(fx: Fx) -> Vec<Offer> {
+    fx.outs
+        .into_iter()
+        .filter_map(|o| match o {
+            Out::Open(offer) => Some(offer),
+            Out::Scan(_) | Out::Reveal(_) => None,
+        })
+        .collect()
+}
+
+/// Invariant: A file's menu draws the offers its kind has, and pressing one closes the menu and sends the out that opens that feature for that file; an offer the menu does not draw is refused.
+/// Regression: The menu offered Rename, Details and Remove for every file, so a PSBT could not be decoded and a words file not restored from Files.
+/// Owner: app
+#[test]
+fn each_kind_offers_what_main_offered_and_a_press_sends_its_out() {
+    let view = TestView::device()
+        .with_outbox_named("a.txt")
+        .with_inbox_file("tx.psbt", FileKind::Psbt)
+        .with_inbox_file("seed.txt", FileKind::Words)
+        .with_inbox_file("share-1.txt", FileKind::Share)
+        .with_inbox_file("m.txt", FileKind::Message)
+        .with_inbox_file("x.bin", FileKind::Other);
+    let mut state = start(&view);
+    let (a, [psbt, words, share, message, other]) = (outbox(&view)[0], {
+        let i = inbox(&view);
+        [i[0], i[1], i[2], i[3], i[4]]
+    });
+    let menu = menu_of(&mut state, &view, psbt);
+    assert_eq!(
+        offers_of(&menu),
+        vec![Offer::CheckSigner(psbt), Offer::Decode(psbt)]
+    );
+    let menu = menu_of(&mut state, &view, words);
+    assert_eq!(
+        offers_of(&menu),
+        vec![
+            Offer::LoadKey(words),
+            Offer::Restore(words),
+            Offer::SpendFromWords(words),
+            Offer::CheckBackup(words)
+        ]
+    );
+    assert_eq!(
+        offers_of(&menu_of(&mut state, &view, share)),
+        vec![Offer::RestoreShares]
+    );
+    assert_eq!(
+        offers_of(&menu_of(&mut state, &view, message)),
+        vec![Offer::CheckMessage(message)]
+    );
+    assert!(offers_of(&menu_of(&mut state, &view, other)).is_empty());
+    assert_eq!(
+        offers_of(&menu_of(&mut state, &view, a)),
+        vec![Offer::ShowQr(a), Offer::CheckSigner(a), Offer::Decode(a)]
+    );
+    // A press sends its out and closes the menu.
+    let _ = press(&mut state, &view, FilesPress::Menu(psbt));
+    let fx = press(&mut state, &view, FilesPress::Offer(Offer::Decode(psbt)));
+    assert_eq!(out_of(fx), vec![Offer::Decode(psbt)]);
+    assert!(state.menus.menu.is_none());
+    // A line the file's menu does not draw is refused.
+    let refused = |o| {
+        let msg = Msg::Press(Press::Files(FilesPress::Offer(o)));
+        Files::refuses(&state, &msg, &view.ctx().view).is_some()
+    };
+    assert!(refused(Offer::Restore(psbt)));
+    assert!(refused(Offer::Decode(FileId::minted(999))));
+    assert!(!refused(Offer::Decode(psbt)));
+}
+
+/// Invariant: Removing an Outbox file that no stick holds (a vault, or a file held as a secret) is asked about first with a hold, and only the hold asks the session to remove it; any other file leaves at once.
+/// Regression: Remove destroyed a vault or a secret nothing else held with one press.
+/// Owner: app
+#[test]
+fn removing_a_file_no_stick_holds_asks_first() {
+    let view = TestView::device().with_outbox_named("a.txt");
+    let mut state = start(&view);
+    let id = outbox(&view)[0];
+    let file = |kind, secret| session::FileView {
+        id,
+        name: faraday_text::Text::of("f"),
+        kind,
+        secret,
+    };
+    assert!(loses(&file(FileKind::Vault, false), true));
+    assert!(loses(&file(FileKind::Words, true), true));
+    assert!(!loses(&file(FileKind::Psbt, false), true));
+    assert!(!loses(&file(FileKind::Vault, true), false));
+    // A file that is not lost leaves at once; the hold of a Delete sheet then asks.
+    let fx = press(&mut state, &view, FilesPress::Remove(id));
+    assert_eq!(fx.changes.len(), 1, "a plain file leaves at once");
+    state.menus.deleting = Some(id);
+    let fx = press(&mut state, &view, FilesPress::DeleteHold);
+    assert_eq!(fx.changes.len(), 1);
+    assert!(state.menus.deleting.is_none());
+    let fx = press(&mut state, &view, FilesPress::DeleteHold);
+    assert!(fx.changes.is_empty(), "no sheet, no ask");
 }

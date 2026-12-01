@@ -1,15 +1,16 @@
 use faraday_kernel::session::FileView;
-use faraday_kernel::shared::session::{RemoveFile, RenameFile};
+use faraday_kernel::shared::session::{ReadFile, RemoveFile, RenameFile};
 use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::{
     Carried, Ctx, Effects, Feature, FileId, Notice, Public, Ticket, Underway, View,
 };
+use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_text::Text;
 
 use crate::names;
 use crate::rename;
-use crate::state::Renaming;
+use crate::state::{Detailing, Renaming};
 use crate::{Files, FilesPress, Msg, Out, State};
 
 /// Why a message is refused before `update` sees it.
@@ -35,6 +36,22 @@ pub(crate) fn held<'a>(view: &View<'a>, id: FileId) -> Option<(bool, &'a FileVie
     })
 }
 
+/// Whether removing this file loses what no stick holds: an Outbox vault, or a file held as a
+/// secret. No stick visit is built, so no stick has been written it (`main`'s `outbox_loss`
+/// reduced to the case with no receipt).
+pub(crate) fn loses(file: &FileView, in_outbox: bool) -> bool {
+    in_outbox && (file.kind == faraday_kernel::session::FileKind::Vault || file.secret)
+}
+
+/// The offers the menu of file `id` draws: its per-kind lines.
+pub(crate) fn offered(view: &View<'_>, id: FileId) -> Vec<crate::Offer> {
+    match held(view, id) {
+        Some((true, f)) => crate::offers::outbox(f),
+        Some((false, f)) => crate::offers::inbox(view, f),
+        None => Vec::new(),
+    }
+}
+
 impl Feature for Files {
     type State = State;
     type Msg = Msg;
@@ -54,6 +71,7 @@ impl Feature for Files {
             Msg::File(press) => file(state, press, cx),
             Msg::Key(key) => typed(state, key, cx),
             Msg::Renamed(ticket, answer) => renamed(state, ticket, answer),
+            Msg::Read(ticket, id, answer) => read(state, ticket, id, answer, cx),
             Msg::Removed(Ok(())) => Effects::none(),
             Msg::Removed(Err(why)) => Effects::none().note(Refusal::NotRemoved(why)),
         }
@@ -88,7 +106,7 @@ impl Feature for Files {
         Effects::none()
     }
 
-    fn refuses(_state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
+    fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
         match msg {
             Msg::Press(crate::Press::Files(press)) | Msg::File(press) => match press {
                 FilesPress::Menu(id) | FilesPress::Details(id) | FilesPress::Remove(id) => {
@@ -98,6 +116,17 @@ impl Feature for Files {
                 FilesPress::Rename(id) => {
                     (!held(view, *id).is_some_and(|(out, _)| out)).then_some(Refusal::Gone)
                 }
+                // A line the file's menu does not draw is refused, as is a share set with no
+                // share file.
+                FilesPress::Offer(offer) => match offer.file() {
+                    Some(id) => (!offered(view, id).contains(offer)).then_some(Refusal::Gone),
+                    None => (crate::offers::share_files(view) == 0).then_some(Refusal::Gone),
+                },
+                FilesPress::DeleteHold => state
+                    .menus
+                    .deleting
+                    .is_none_or(|id| held(view, id).is_none())
+                    .then_some(Refusal::Gone),
                 FilesPress::Close | FilesPress::Field | FilesPress::RenameGo => None,
             },
             Msg::BootImport(_)
@@ -106,6 +135,7 @@ impl Feature for Files {
             | Msg::Press(_)
             | Msg::Key(_)
             | Msg::Renamed(..)
+            | Msg::Read(..)
             | Msg::Removed(_) => None,
         }
     }
@@ -139,16 +169,48 @@ fn file(state: &mut State, press: FilesPress, cx: &Ctx<'_>) -> Effects<Msg, Out>
         FilesPress::RenameGo => return rename_go(state, cx),
         FilesPress::Details(id) => {
             menus.close();
-            menus.details = Some(id);
+            menus.details = Some(Detailing {
+                file: id,
+                size: None,
+                sha: None,
+                why: None,
+            });
+            let ticket = menus.reading.begin();
+            return Effects::none().change(ReadFile(id), (ticket, id), |(ticket, id), done| {
+                Msg::Read(
+                    ticket,
+                    id,
+                    done.map_err(|r| r.file_text().unwrap_or_else(rename::no_such_file)),
+                )
+            });
         }
         FilesPress::Remove(id) => {
             menus.close();
-            return Effects::none().change(RemoveFile(id), 0u8, |_, done| {
-                Msg::Removed(done.map_err(|r| r.file_text().unwrap_or_else(rename::no_such_file)))
-            });
+            if held(&cx.view, id).is_some_and(|(out, f)| loses(f, out)) {
+                menus.deleting = Some(id);
+                return Effects::none();
+            }
+            return remove(id);
+        }
+        FilesPress::DeleteHold => {
+            let Some(id) = menus.deleting.take() else {
+                return Effects::none();
+            };
+            return remove(id);
+        }
+        FilesPress::Offer(offer) => {
+            menus.close();
+            return Effects::none().out(Out::Open(offer));
         }
     }
     Effects::none()
+}
+
+/// The session is asked to remove file `id`.
+fn remove(id: FileId) -> Effects<Msg, Out> {
+    Effects::none().change(RemoveFile(id), 0u8, |_, done| {
+        Msg::Removed(done.map_err(|r| r.file_text().unwrap_or_else(rename::no_such_file)))
+    })
 }
 
 /// The popup's Rename: the name checked, then asked of the session under a new ticket. A name
@@ -182,6 +244,32 @@ fn renamed(state: &mut State, ticket: Ticket, answer: Result<(), Text>) -> Effec
                 r.refused = Some(words);
             }
         }
+    }
+    Effects::none()
+}
+
+/// The session's answer to a read for Details: only the last one asked, for the file the sheet is
+/// up for, is taken. The size and the SHA-256 are kept; the bytes drop here.
+fn read(
+    state: &mut State,
+    ticket: Ticket,
+    id: FileId,
+    answer: Result<Bytes, Text>,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    if !state.menus.reading.take(ticket) {
+        return Effects::none();
+    }
+    let Some(d) = state.menus.details.as_mut().filter(|d| d.file == id) else {
+        return Effects::none();
+    };
+    match answer {
+        Ok(bytes) => {
+            let bytes = bytes.expose();
+            d.size = Some(bytes.len() as u64);
+            d.sha = Some(faraday_crypto::sha256_whole(cx.compute, bytes));
+        }
+        Err(words) => d.why = Some(words),
     }
     Effects::none()
 }

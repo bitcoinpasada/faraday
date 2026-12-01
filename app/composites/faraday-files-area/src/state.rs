@@ -19,6 +19,21 @@ pub(crate) struct Renaming {
     pub(crate) underway: Underway,
 }
 
+/// The Details sheet of a file: what its read gave, the size and SHA-256 of the whole file (never
+/// the bytes, which are dropped as the answer is taken). Nothing of it is secret.
+#[derive(AtLock)]
+pub(crate) struct Detailing {
+    #[lock(public)]
+    pub(crate) file: FileId,
+    #[lock(public)]
+    pub(crate) size: Option<u64>,
+    #[lock(public)]
+    pub(crate) sha: Option<[u8; 32]>,
+    /// The session's words for why the file was not read.
+    #[lock(session)]
+    pub(crate) why: Option<Text>,
+}
+
 /// What the file rows' menus hold between presses: the menu open, the rename in progress and the
 /// details shown, each by the file's handle. At most one of the three is up.
 #[derive(AtLock)]
@@ -27,11 +42,18 @@ pub(crate) struct Menus {
     pub(crate) menu: Option<FileId>,
     #[lock(session)]
     pub(crate) rename: Option<Renaming>,
+    #[lock(session)]
+    pub(crate) details: Option<Detailing>,
+    /// The Outbox file whose Delete sheet is up: the hold asks the session to remove it.
     #[lock(public)]
-    pub(crate) details: Option<FileId>,
+    pub(crate) deleting: Option<FileId>,
     /// The rename the session has been asked and not answered.
     #[lock(session)]
     pub(crate) waiting: Waiting,
+    /// The read of a file for Details the session has been asked and not answered: its own
+    /// counter, so an answer of one kind never ends the other's wait (A25).
+    #[lock(session)]
+    pub(crate) reading: Waiting,
 }
 
 impl Menus {
@@ -40,7 +62,9 @@ impl Menus {
             menu: None,
             rename: None,
             details: None,
+            deleting: None,
             waiting: Waiting::default(),
+            reading: Waiting::default(),
         }
     }
 
@@ -50,13 +74,16 @@ impl Menus {
         self.menu = None;
         self.rename = None;
         self.details = None;
+        self.deleting = None;
         self.waiting.forget();
+        self.reading.forget();
     }
 
     /// Whether any of the three is up for this file.
     pub(crate) fn is_for(&self, id: FileId) -> bool {
         self.menu == Some(id)
-            || self.details == Some(id)
+            || self.deleting == Some(id)
+            || self.details.as_ref().is_some_and(|d| d.file == id)
             || self.rename.as_ref().is_some_and(|r| r.file == id)
     }
 }

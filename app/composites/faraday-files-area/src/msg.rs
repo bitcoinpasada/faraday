@@ -1,7 +1,10 @@
 use faraday_kernel::{FileId, Gate, Message, ScanFor, Ticket};
+use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_present::Pressed;
 use faraday_text::Text;
+
+use crate::Offer;
 
 #[derive(Message)]
 pub enum Msg {
@@ -19,12 +22,16 @@ pub enum Msg {
     /// The session answered the rename the ticket asked: done, or why not in the words a screen
     /// shows. An answer of another ticket, or for a sheet no longer open, is dropped.
     Renamed(Ticket, Result<(), Text>),
+    /// The session answered the read of a file the Details sheet asked for: its bytes, taken for
+    /// their size and SHA-256 and dropped, or why not in the words a screen shows. Withheld: an Inbox file can be a seed.
+    #[withheld]
+    Read(Ticket, FileId, Result<Bytes, Text>),
     /// The session answered a remove: why not, in words, when it did not.
     Removed(Result<(), Text>),
 }
 
 impl From<Press> for Msg {
-    /// A child whose page presses nothing has no press to route (`match p {}`).
+    /// A child whose page presses nothing has no press to route (`match p {}`); the ticket that gives a child presses maps them to its message here, and this stops compiling until it does.
     fn from(press: Press) -> Msg {
         match press {
             Press::Files(p) => Msg::File(p),
@@ -40,6 +47,9 @@ impl From<Press> for Msg {
 pub enum Out {
     Scan(ScanFor),
     Reveal(Gate),
+    /// A file's menu opens another feature's page for the file: the parent routes it to the
+    /// feature that answers.
+    Open(Offer),
 }
 
 /// What a press on a child's page sends.
@@ -67,6 +77,11 @@ pub enum FilesPress {
     RenameGo,
     /// **Details**.
     Details(FileId),
-    /// **Remove**: the file leaves its list.
+    /// **Remove** (**Delete** for a file nothing else holds): the file leaves its list, after
+    /// the hold for a file whose loss cannot be undone.
     Remove(FileId),
+    /// The hold on the Delete sheet, held through.
+    DeleteHold,
+    /// A per-kind line of the menu: another feature's page for the file.
+    Offer(Offer),
 }

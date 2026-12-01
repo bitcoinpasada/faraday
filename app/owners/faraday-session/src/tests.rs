@@ -4507,6 +4507,46 @@ mod compare {
             Err(Refusal::Moving)
         ));
     }
+
+/// Invariant: Reading a held file by its handle gives its bytes and leaves the file listed, and says nothing of it leaving; a handle the session no longer holds is refused.
+/// Regression: The Details sheet asked the session for a file's bytes and the file left its list with them.
+/// Owner: app
+#[test]
+fn a_read_of_a_held_file_leaves_it_listed() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let arrived = arrive(&mut state, &cx, 1, "a.txt", b"abc");
+    let fx = give(
+        &mut state,
+        &cx,
+        2,
+        Change::ReadFile(session::ReadFile(arrived.file)),
+    );
+    assert!(
+        fx.outs.is_empty(),
+        "a read says nothing of the file leaving or coming"
+    );
+    match only_done(fx) {
+        session::Done::ReadFile(Ok(bytes)) => assert_eq!(bytes.expose().as_slice(), b"abc"),
+        _ => panic!("the read was not answered with the bytes"),
+    }
+    assert_eq!(state.inbox().len(), 1);
+    let _ = give(
+        &mut state,
+        &cx,
+        3,
+        Change::RemoveFile(session::RemoveFile(arrived.file)),
+    );
+    assert!(matches!(
+        only_done(give(
+            &mut state,
+            &cx,
+            4,
+            Change::ReadFile(session::ReadFile(arrived.file))
+        )),
+        session::Done::ReadFile(Err(Refusal::NoSuchFile))
+    ));
 }
 
 mod kef {

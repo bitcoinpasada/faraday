@@ -472,6 +472,10 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             id,
             session::Done::TakeFile(state.files.take(take.0).ok_or(KeyRefusal::NoSuchFile)),
         ),
+        Change::ReadFile(read) => answer(
+            id,
+            session::Done::ReadFile(state.files.take(read.0).ok_or(KeyRefusal::NoSuchFile)),
+        ),
         Change::RemoveFile(remove) => {
             let went = state.files.remove(remove.0);
             let mut fx = answer(id, session::Done::RemoveFile(Ok(())));

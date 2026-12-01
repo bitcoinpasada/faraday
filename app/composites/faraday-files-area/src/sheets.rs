@@ -4,15 +4,24 @@
 use faraday_kernel::View;
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
-use faraday_organisms::{ButtonModel, ButtonsModel, FieldModel, Shown, Style};
+use faraday_organisms::{
+    ButtonModel, ButtonsModel, FieldModel, HoldModel, HoldTone, Shown, Style,
+};
+use faraday_kernel::session::FileKind;
 use faraday_port::values::Anchor;
 use faraday_strings::EN;
 use faraday_text::Text;
 
 use crate::present::{gate, kind_name};
 use crate::rename;
-use crate::update::held;
+use crate::update::{held, loses, offered};
+use crate::offers;
 use crate::{FilesPress, Press, State};
+
+const HOLD: Anchor = Anchor {
+    scope: "files.FileSheet",
+    n: 4,
+};
 
 const SCROLL: Anchor = Anchor {
     scope: "files.FileSheet",
@@ -97,9 +106,9 @@ pub(crate) fn sheet<'s>(state: &State, view: &View<'s>) -> Option<DialogModel<'s
             ],
         ));
     }
-    if let Some(id) = menus.details {
-        let (_, file) = file_of(id)?;
-        let blocks = vec![
+    if let Some(d) = &menus.details {
+        let (_, file) = file_of(d.file)?;
+        let mut blocks = vec![
             Block::Headline(Shown::plain(EN.file_menu_details)),
             Block::Fact {
                 label: Shown::plain(EN.details_name),
@@ -112,12 +121,64 @@ pub(crate) fn sheet<'s>(state: &State, view: &View<'s>) -> Option<DialogModel<'s
                 mono: false,
             },
         ];
+        if let Some(size) = d.size {
+            blocks.push(Block::Fact {
+                label: Shown::plain(EN.details_size),
+                value: Shown::made(Text::fill(EN.details_bytes, &[&size.to_string()])),
+                mono: false,
+            });
+        }
+        let sha = match (&d.sha, &d.why) {
+            (Some(sha), _) => sha_text(sha),
+            (None, Some(why)) => Text::fill(EN.details_not_read, &[why.as_str()]),
+            (None, None) => Text::of(EN.details_reading),
+        };
+        blocks.push(Block::Fact {
+            label: Shown::plain(EN.details_sha),
+            value: Shown::made(sha),
+            mono: true,
+        });
         return Some(dialog(
             blocks,
             vec![button(
                 state,
                 view,
                 EN.details_close,
+                Style::Text,
+                FilesPress::Close,
+            )],
+        ));
+    }
+    if let Some(id) = menus.deleting {
+        let (_, file) = file_of(id)?;
+        let vault = file.kind == FileKind::Vault;
+        let blocks = vec![
+            Block::Headline(Shown::made(Text::fill(
+                EN.outbox_delete_title,
+                &[file.name.as_str()],
+            ))),
+            Block::Heading(Shown::plain(if vault {
+                EN.outbox_delete_vault_none
+            } else {
+                EN.outbox_delete_file_none
+            })),
+            Block::Hold(HoldModel {
+                label: Shown::plain(if vault {
+                    EN.outbox_delete_hold_vault
+                } else {
+                    EN.outbox_delete_hold_file
+                }),
+                tone: HoldTone::Warning,
+                id: HOLD,
+                offered: gate(state, view, FilesPress::DeleteHold),
+            }),
+        ];
+        return Some(dialog(
+            blocks,
+            vec![button(
+                state,
+                view,
+                EN.outbox_delete_cancel,
                 Style::Text,
                 FilesPress::Close,
             )],
@@ -133,6 +194,16 @@ pub(crate) fn sheet<'s>(state: &State, view: &View<'s>) -> Option<DialogModel<'s
         Style::Text,
         FilesPress::Close,
     )];
+    let shares = offers::share_files(view);
+    for offer in offered(view, id) {
+        foot.push(ButtonModel {
+            label: Shown::made(offers::label(offer, shares)),
+            style: Style::Outlined,
+            offered: gate(state, view, FilesPress::Offer(offer)),
+            chosen: false,
+            icon: None,
+        });
+    }
     if waits {
         foot.push(button(
             state,
@@ -152,9 +223,25 @@ pub(crate) fn sheet<'s>(state: &State, view: &View<'s>) -> Option<DialogModel<'s
     foot.push(button(
         state,
         view,
-        EN.files_remove,
+        if loses(file, waits) {
+            EN.files_delete
+        } else {
+            EN.files_remove
+        },
         Style::Outlined,
         FilesPress::Remove(id),
     ));
     Some(dialog(blocks, foot))
+}
+
+/// A SHA-256 as it is shown: its hex in groups of eight, as `main`'s Details showed it.
+fn sha_text(sha: &[u8; 32]) -> Text {
+    let hex = faraday_crypto::hex::encode_string(sha);
+    let groups: Vec<&str> = hex
+        .as_str()
+        .as_bytes()
+        .chunks(8)
+        .filter_map(|g| core::str::from_utf8(g).ok())
+        .collect();
+    Text::of(groups.join(" ").as_str())
 }

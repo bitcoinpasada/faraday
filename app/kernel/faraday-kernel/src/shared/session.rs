@@ -667,6 +667,12 @@ pub enum Arrival {
 
 pub struct TakeFile(pub FileId);
 
+/// A read of a held file's bytes, Inbox or Outbox, by its handle: the file stays and nothing
+/// says `FileGone`. The bytes come in a wiping buffer of their own, answered to the ticket that
+/// asked. Today `TakeFile` answers the same; this one keeps meaning "read" if `TakeFile` is
+/// made a real take.
+pub struct ReadFile(pub FileId);
+
 pub struct RemoveFile(pub FileId);
 
 pub struct RenameFile {
@@ -713,6 +719,7 @@ pub enum Change {
     PutOutboxBeside(PutOutboxBeside),
     PutInbox(PutInbox),
     TakeFile(TakeFile),
+    ReadFile(ReadFile),
     RemoveFile(RemoveFile),
     RenameFile(RenameFile),
     MarkWritten(MarkWritten),
@@ -753,6 +760,7 @@ pub enum Done {
     PutOutboxBeside(Result<Placed, Refusal>),
     PutInbox(Result<Arrived, Refusal>),
     TakeFile(Result<Bytes, Refusal>),
+    ReadFile(Result<Bytes, Refusal>),
     RemoveFile(Result<(), Refusal>),
     RenameFile(Result<(), Refusal>),
     MarkWritten(Result<(), Refusal>),
@@ -791,6 +799,7 @@ change!(Session, PutOutbox => Result<FileId, Refusal>, Err(Refusal::NoSuchFile))
 change!(Session, PutOutboxBeside => Result<Placed, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, PutInbox => Result<Arrived, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, TakeFile => Result<Bytes, Refusal>, Err(Refusal::NoSuchFile));
+change!(Session, ReadFile => Result<Bytes, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, RemoveFile => Result<(), Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, RenameFile => Result<(), Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, MarkWritten => Result<(), Refusal>, Err(Refusal::NoSuchFile));
