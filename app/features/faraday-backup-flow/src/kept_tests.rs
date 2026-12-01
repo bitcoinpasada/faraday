@@ -122,8 +122,12 @@ fn another_version_drops_every_flow() {
     assert_eq!(read(&none).1, 1);
     let (flows, dropped) = read("");
     assert_eq!((flows.len(), dropped), (0, 0));
-    assert!(<Kept as faraday_kernel::CarryValue>::decode(other.as_bytes()).is_none());
-    assert!(<Kept as faraday_kernel::CarryValue>::decode(&[0xff, 0xfe]).is_none());
+    for bytes in [other.as_bytes(), &[0xff, 0xfe][..]] {
+        let kept = <Kept as faraday_kernel::CarryValue>::decode(bytes).expect("an entry is taken");
+        let (flow, dropped) = kept.flow();
+        assert!(flow.is_none());
+        assert_eq!(dropped, 1);
+    }
 }
 
 /// Invariant: A line that does not read spoils only its own flow; the flows around it are kept.
