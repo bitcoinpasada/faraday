@@ -16,6 +16,7 @@ use faraday_word_grid as grid;
 use crate::parts::Added as PartAdded;
 use crate::present::Said;
 use crate::state::{Back, Clash, Problem, State};
+use crate::update::blocked;
 use crate::{Added, Msg, Out, Press};
 
 /// One press.
@@ -40,18 +41,23 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
             state.on_passphrase = true;
             Effects::none()
         }
-        Press::Add => add_words(state),
+        Press::Add => add_words(state, cx),
         Press::Clear => {
             let _ = ways::update(&mut state.ways, ways::Msg::Grid(grid::Msg::Clear), cx);
             state.line.clear();
+            // A string held for its answer goes with what was typed: Clear ends the clash.
+            state.clash = None;
             state.problem = None;
             Effects::none()
         }
         Press::Part => {
-            add_part(state, cx);
-            Effects::none()
+            if add_part(state, cx) {
+                recover(state, cx)
+            } else {
+                Effects::none()
+            }
         }
-        Press::Recover => recover(state),
+        Press::Recover => recover(state, cx),
         Press::Field => {
             state.on_passphrase = false;
             let _ = pass::update(
@@ -81,7 +87,7 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
                 None => false,
             };
             if ready {
-                recover(state)
+                recover(state, cx)
             } else {
                 Effects::none()
             }
@@ -92,7 +98,8 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
 /// One key of the computer's keyboard.
 pub(crate) fn key_in(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     state.clear_problem();
-    // A codex32 string at an index already in waits on its answer; Escape keeps the one held.
+    // A codex32 string at an index already in waits on its answer, which Keep, Replace and Clear
+    // give; Escape keeps the one held.
     if state.clash.is_some() {
         if key == Key::Escape {
             state.clash = None;
@@ -104,7 +111,7 @@ pub(crate) fn key_in(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, 
     }
     match state.form() {
         Form::Words => words_key(state, key, cx),
-        Form::Xprv | Form::HexSeed => line_key(state, key),
+        Form::Xprv | Form::HexSeed => line_key(state, key, cx),
         Form::Slip39 | Form::Codex32 | Form::Xor => part_key(state, key, cx),
         Form::Krux => Effects::none(),
     }
@@ -129,11 +136,7 @@ fn pass_key(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             );
         }
         pass::Last::Enter => {
-            return if state.form() == Form::Words {
-                add_words(state)
-            } else {
-                recover(state)
-            };
+            return recover(state, cx);
         }
         pass::Last::Escape => {
             state.on_passphrase = false;
@@ -153,7 +156,7 @@ fn words_key(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         cx,
     );
     match state.ways.grid().last() {
-        Some(grid::WordKey::Enter) => return add_words(state),
+        Some(grid::WordKey::Enter) => return add_words(state, cx),
         Some(grid::WordKey::NotInList(at)) => {
             state.problem = Some(Problem::NotInList {
                 at: u16::try_from(at).unwrap_or(u16::MAX),
@@ -166,13 +169,13 @@ fn words_key(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 }
 
 /// One line of text: what is typed is kept as it is, with its case (`docs/KEY-FORMS.md` §6).
-fn line_key(state: &mut State, key: Key) -> Effects<Msg, Out> {
+fn line_key(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match key {
         Key::Char(c) if !c.is_control() => state.line.push(c),
         Key::Backspace => {
             state.line.pop();
         }
-        Key::Enter => return recover(state),
+        Key::Enter => return recover(state, cx),
         _ => {}
     }
     Effects::none()
@@ -222,11 +225,11 @@ fn part_key(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Key::Backspace => {
             state.line.pop();
         }
-        Key::Enter if state.line.trim().is_empty() => return recover(state),
+        Key::Enter if state.line.trim().is_empty() => return recover(state, cx),
         Key::Enter => {
             let done = add_part(state, cx);
             if done {
-                return recover(state);
+                return recover(state, cx);
             }
         }
         _ => {}
@@ -292,17 +295,26 @@ fn joined(lang: Language, idx: &[u16]) -> SecretText {
 }
 
 /// Sends the key to the session: one change, whose answer is `Msg::Added`.
-fn send(state: &mut State, key: KeyInput, passphrase: Option<SecretText>) -> Effects<Msg, Out> {
+fn send(
+    state: &mut State,
+    key: KeyInput,
+    passphrase: Option<SecretText>,
+    as_given: bool,
+) -> Effects<Msg, Out> {
     state.problem = None;
     state.adding = true;
+    state.as_given = as_given;
     Effects::none().change(AddKey { key, passphrase }, 0u8, |_, done| Msg::Added(done))
 }
 
 /// Add key on the words form: the words typed must be on the list and make a mnemonic, then the
 /// session takes them with the passphrase.
-fn add_words(state: &mut State) -> Effects<Msg, Out> {
+fn add_words(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     if state.adding {
         return Effects::none();
+    }
+    if let Some(refusal) = blocked(state, &cx.view, false) {
+        return Effects::none().note(refusal);
     }
     let lang = state.ways.grid().language();
     let idx = match state.ways.grid_mut().take_indices() {
@@ -318,17 +330,24 @@ fn add_words(state: &mut State) -> Effects<Msg, Out> {
     }
     let words = joined(lang, idx.as_slice());
     let pass = state.pass.job_copy();
-    send(state, KeyInput::Words(words), Some(pass))
+    // The words path takes a seed already loaded as given.
+    send(state, KeyInput::Words(words), Some(pass), true)
 }
 
 /// Puts the parts together, or takes the line typed, and adds the key they make.
-fn recover(state: &mut State) -> Effects<Msg, Out> {
+fn recover(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     if state.adding {
         return Effects::none();
     }
     let form = state.form();
+    if form == Form::Words {
+        return add_words(state, cx);
+    }
+    if let Some(refusal) = blocked(state, &cx.view, true) {
+        return Effects::none().note(refusal);
+    }
     match form {
-        Form::Words => add_words(state),
+        Form::Words => Effects::none(),
         Form::Krux => Effects::none(),
         Form::Slip39 => {
             // SLIP-39's words are its own list's: the session parses each as a share.
@@ -348,7 +367,7 @@ fn recover(state: &mut State) -> Effects<Msg, Out> {
                 })
                 .collect();
             let pass = state.pass.job_copy();
-            send(state, KeyInput::Shares(shares), Some(pass))
+            send(state, KeyInput::Shares(shares), Some(pass), false)
         }
         Form::Codex32 => {
             let strings: Vec<SecretText> = state
@@ -357,7 +376,7 @@ fn recover(state: &mut State) -> Effects<Msg, Out> {
                 .iter()
                 .map(|s| SecretText::of(s.encode().as_str()))
                 .collect();
-            send(state, KeyInput::Shares(strings), None)
+            send(state, KeyInput::Shares(strings), None, false)
         }
         Form::Xor => match state.parts.xor.entropy() {
             Ok(entropy) => {
@@ -365,7 +384,7 @@ fn recover(state: &mut State) -> Effects<Msg, Out> {
                     Ok(m) => {
                         let words = joined(Language::English, m.indices());
                         let pass = state.pass.job_copy();
-                        send(state, KeyInput::Words(words), Some(pass))
+                        send(state, KeyInput::Words(words), Some(pass), false)
                     }
                     Err(e) => {
                         state.problem = Some(Problem::NotWords(e));
@@ -380,12 +399,12 @@ fn recover(state: &mut State) -> Effects<Msg, Out> {
         },
         Form::Xprv => {
             let text = SecretText::of(state.line.trim());
-            send(state, KeyInput::Xprv(text), None)
+            send(state, KeyInput::Xprv(text), None, false)
         }
         Form::HexSeed => match faraday_keys::xprv::parse_hex_seed(state.line.trim()) {
             Ok(seed) => {
                 let bytes = Bytes::new(seed.to_vec());
-                send(state, KeyInput::Seed(bytes), None)
+                send(state, KeyInput::Seed(bytes), None, false)
             }
             Err(e) => {
                 state.problem = Some(Problem::Hex(e));
@@ -402,6 +421,7 @@ pub(crate) fn added(
     cx: &Ctx<'_>,
 ) -> Effects<Msg, Out> {
     state.adding = false;
+    let as_given = core::mem::take(&mut state.as_given);
     let begun = state.begun;
     match done {
         Ok(id) => {
@@ -417,10 +437,13 @@ pub(crate) fn added(
                     key: Some(id),
                 }))
         }
-        // A seed already loaded is taken as given by a Restore slot, Spend from a backup and
-        // Wallets, and by Add a key itself: the screen goes on as for a key just loaded.
+        // Words already loaded are taken as given by a Restore slot, Spend from a backup and
+        // Wallets, and by Add a key itself: the screen goes on as for a key just loaded. A key of
+        // any other form that is loaded already is refused with its text (`main`'s `form_key`);
+        // a SLIP-39 key made here and released by its shares is not built, so it is refused too.
         Err(KeysRefusal::Duplicate(fingerprint))
-            if matches!(
+            if as_given
+                && matches!(
                 begun.back,
                 Back::Nowhere | Back::Restore | Back::SpendBackup | Back::Wallets
             ) =>

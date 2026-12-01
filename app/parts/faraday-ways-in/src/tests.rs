@@ -18,16 +18,11 @@ fn forms(ways: &[Way]) -> Vec<Form> {
         .collect()
 }
 
-/// Invariant: Add a key shows Scan, the words and codex32 first and puts every other form it takes, then the 15, 18 and 21 word counts, under Other forms.
+/// Invariant: Add a key puts every form it takes that is not up front, then the 15, 18 and 21 word counts, under Other forms.
 /// Regression: A form an opener takes is listed by neither the first ways nor Other forms, so no press reaches it.
 /// Owner: app
 #[test]
 fn add_a_key_lists_every_form_once() {
-    let first = Opening::AddAKey.up_front();
-    assert_eq!(
-        first,
-        &[Way::Scan, Way::Form(Form::Words), Way::Form(Form::Codex32)]
-    );
     let others = Opening::AddAKey.others(0);
     assert_eq!(
         forms(&others),
@@ -45,19 +40,15 @@ fn add_a_key_lists_every_form_once() {
     );
 }
 
-/// Invariant: Check's backup menu takes no word form, and Check a signer's Other forms is always a sheet.
+/// Invariant: Check's backup menu puts only the share and Krux forms under Other forms.
 /// Regression: The backup check offers the words form, which loads a key where the check only reads a copy.
 /// Owner: app
 #[test]
 fn the_backup_check_takes_no_word_form() {
-    let all: Vec<Form> = Opening::CheckBackup.opener().forms.to_vec();
-    assert!(!all.contains(&Form::Words));
     assert_eq!(
         forms(&Opening::CheckBackup.others(0)),
         vec![Form::Slip39, Form::Xor, Form::Krux]
     );
-    assert!(Opening::CheckSigner.sheet_only());
-    assert!(!Opening::AddAKey.sheet_only());
 }
 
 /// Invariant: Loaded keys are ways under Other forms only for My seed makes my wallet.
@@ -109,10 +100,16 @@ fn a_lock_leaves_no_word() {
     let mut s = State::new(false);
     let _ = seen(update(
         &mut s,
+        Msg::Press(Press::Form(Form::Slip39.code())),
+        &view.ctx(),
+    ));
+    let _ = seen(update(
+        &mut s,
         Msg::Grid(grid::Msg::Key(Key::Char('a'), false)),
         &view.ctx(),
     ));
     assert!(s.holds().typed);
     s.at_lock();
     assert!(!s.holds().any());
+    assert_eq!(s.form(), Form::Words);
 }

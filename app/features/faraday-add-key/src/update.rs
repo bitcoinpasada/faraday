@@ -21,6 +21,9 @@ pub enum Refusal {
     Eye,
     /// The parts in are not enough to make the key.
     NotReady,
+    /// The key would have to be checked against a wallet, a slot or a fingerprint, and that check
+    /// is not built.
+    Unchecked,
 }
 
 impl Feature for Feat {
@@ -75,42 +78,52 @@ impl Feature for Feat {
     }
 
     fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
-        let Msg::Press(press) = msg else { return None };
-        match press {
-            Press::Add | Press::Recover => {
-                if !matches!(view.facts.selftest, SelfTest::Passed) {
-                    return Some(Refusal::SelfTest);
-                }
-                if !view.facts.may_load_keys() {
-                    return Some(Refusal::Stick(matches!(
-                        view.facts.medium,
-                        faraday_port::values::Medium::SdCard
-                    )));
-                }
-                if state.differs() {
-                    return Some(Refusal::Differ);
-                }
-                if state.pass.waits() {
-                    return Some(Refusal::Eye);
-                }
-                let form = state.form();
-                if matches!(press, Press::Recover)
-                    && matches!(form, Form::Slip39 | Form::Codex32 | Form::Xor)
-                    && !state.parts.ready(form)
-                {
-                    return Some(Refusal::NotReady);
-                }
-                None
-            }
-            Press::Ways(_)
-            | Press::Pass(_)
-            | Press::Clear
-            | Press::Part
-            | Press::Field
-            | Press::Passphrase
-            | Press::Scan
-            | Press::Keep
-            | Press::Replace => None,
+        match msg {
+            // The check that a key is the one a slot, a wallet or a fingerprint wants is not
+            // built: such a begin is refused rather than taking any seed as given.
+            Msg::Begin(begun) if begun.wanted.is_some() => Some(Refusal::Unchecked),
+            Msg::Press(Press::Add) => blocked(state, view, false),
+            Msg::Press(Press::Recover) => blocked(state, view, true),
+            Msg::Press(
+                Press::Ways(_)
+                | Press::Pass(_)
+                | Press::Clear
+                | Press::Part
+                | Press::Field
+                | Press::Passphrase
+                | Press::Scan
+                | Press::Keep
+                | Press::Replace,
+            )
+            | Msg::Key(_)
+            | Msg::Begin(_)
+            | Msg::Added(_) => None,
         }
     }
+}
+
+/// Whether adding a key is refused now. Held by `refuses` for the buttons and at the top of
+/// `add_words` and `recover`, so a hardware Enter meets the same refusals (`main`'s `entry_add`
+/// and `form_recover`). `recovering` is Add key on a form of parts.
+pub(crate) fn blocked(state: &State, view: &View<'_>, recovering: bool) -> Option<Refusal> {
+    if !matches!(view.facts.selftest, SelfTest::Passed) {
+        return Some(Refusal::SelfTest);
+    }
+    if !view.facts.may_load_keys() {
+        return Some(Refusal::Stick(matches!(
+            view.facts.medium,
+            faraday_port::values::Medium::SdCard
+        )));
+    }
+    if state.differs() {
+        return Some(Refusal::Differ);
+    }
+    if state.pass.waits() {
+        return Some(Refusal::Eye);
+    }
+    let form = state.form();
+    if recovering && matches!(form, Form::Slip39 | Form::Codex32 | Form::Xor) && !state.parts.ready(form) {
+        return Some(Refusal::NotReady);
+    }
+    None
 }

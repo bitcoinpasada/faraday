@@ -123,6 +123,8 @@ pub struct State {
     pub(crate) refused: bool,
     /// A key is on its way to the session and its answer has not come.
     pub(crate) adding: bool,
+    /// The key on its way is words, which take a seed already loaded as given.
+    pub(crate) as_given: bool,
 }
 
 impl State {
@@ -150,14 +152,15 @@ impl State {
             problem: None,
             refused: false,
             adding: false,
+            as_given: false,
         }
     }
 
     /// Whether the BIP-39 passphrase is typed twice: nothing checks it, and a typo makes another
-    /// key. Not where it is checked against a wallet (Restore, Spend from a backup, a wallet's
-    /// missing key).
-    fn asks_twice(b: &Begin) -> bool {
-        b.wallet.is_none() && !matches!(b.back, Back::Restore | Back::SpendBackup)
+    /// key. `main` asks once only where the key is checked against a wallet, a slot or a wanted
+    /// fingerprint; none of those checks is built, so it is always asked twice.
+    fn asks_twice(_b: &Begin) -> bool {
+        true
     }
 
     /// Whether the passphrase is asked twice here.
@@ -249,6 +252,7 @@ impl AtLock for State {
         self.already = false;
         self.refused = false;
         self.adding = false;
+        self.as_given = false;
         self.on_passphrase = false;
     }
 }

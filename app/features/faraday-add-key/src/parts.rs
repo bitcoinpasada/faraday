@@ -109,6 +109,11 @@ impl Parts {
     /// One SLIP-39 share more, refused when it is not one or is a repeat.
     pub(crate) fn add_slip39(&mut self, text: &str) -> Result<(), Problem> {
         let share = slip39::Share::parse(text).map_err(Problem::NotSlip39)?;
+        if let Some(first) = self.slip39.first()
+            && first.identifier() != share.identifier()
+        {
+            return Err(Problem::OtherSeedString);
+        }
         if self.slip39.iter().any(|t| t.indices() == share.indices()) {
             return Err(Problem::ShareDuplicate);
         }

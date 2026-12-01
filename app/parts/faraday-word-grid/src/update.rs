@@ -17,10 +17,6 @@ pub enum Press {
     Language(u8),
     /// The list of lists opens or closes.
     Languages,
-    /// A candidate of the strip.
-    Candidate(u8),
-    /// A key of the on-screen keyboard.
-    Key(char),
     /// Backspace of the on-screen keyboard.
     Back,
     /// Shift of the on-screen keyboard.
@@ -31,6 +27,13 @@ pub enum Press {
 pub enum Msg {
     /// A press on the part.
     Press(Press),
+    /// A key of the on-screen keyboard: the character is a seed word's, so the variant is
+    /// withheld from the log (spec rule V6).
+    #[withheld]
+    Letter(char),
+    /// A candidate of the strip chosen: a word of the seed, so the variant is withheld.
+    #[withheld]
+    Pick(u8),
     /// A key of the computer's keyboard; `numbers` lets a word be typed as its four-digit number.
     /// The character is a secret, so the variant is withheld from the log.
     #[withheld]
@@ -58,6 +61,22 @@ impl From<Press> for Msg {
 pub fn update(state: &mut State, msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Never> {
     match msg {
         Msg::Press(press) => press_in(state, press),
+        Msg::Letter(c) => {
+            state.last = None;
+            if let Some(w) = state.keys.as_mut() {
+                w.type_char(c);
+                state.shift = false;
+                if w.word_whole() {
+                    w.take_typed();
+                }
+            }
+        }
+        Msg::Pick(n) => {
+            state.last = None;
+            if let Some(w) = state.keys.as_mut() {
+                w.commit_candidate(usize::from(n));
+            }
+        }
         Msg::Key(key, numbers) => state.last = Some(key_in(state, key, numbers)),
         Msg::Fill(text) => state.fill(text.as_str()),
         Msg::Put(at, idx) => {
@@ -85,20 +104,6 @@ fn press_in(state: &mut State, press: Press) {
             }
         }
         Press::Languages => state.languages = !state.languages,
-        Press::Candidate(n) => {
-            if let Some(w) = state.keys.as_mut() {
-                w.commit_candidate(usize::from(n));
-            }
-        }
-        Press::Key(c) => {
-            if let Some(w) = state.keys.as_mut() {
-                w.type_char(c);
-                state.shift = false;
-                if w.word_whole() {
-                    w.take_typed();
-                }
-            }
-        }
         Press::Back => {
             if let Some(w) = state.keys.as_mut() {
                 w.backspace();

@@ -16,6 +16,11 @@ fn keys(state: &mut State, text: &str) {
     }
 }
 
+fn letter(state: &mut State, c: char) {
+    let view = TestView::device();
+    let _ = seen(update(state, Msg::Letter(c), &view.ctx()));
+}
+
 fn press(state: &mut State, press: Press) {
     let view = TestView::device();
     let _ = seen(update(state, Msg::Press(press), &view.ctx()));
@@ -89,7 +94,7 @@ fn a_whole_word_is_taken_at_once() {
 fn a_key_that_continues_no_word_is_ignored() {
     let mut s = State::new(true);
     let view = TestView::device();
-    let _ = seen(update(&mut s, Msg::Press(Press::Key('q')), &view.ctx()));
+    let _ = seen(update(&mut s, Msg::Letter('q'), &view.ctx()));
     let Some(w) = s.keys() else {
         panic!("the entry is on the keyboard");
     };
@@ -98,7 +103,7 @@ fn a_key_that_continues_no_word_is_ignored() {
         w.live().contains('u'),
         "quarter, quick and more go on with u"
     );
-    press(&mut s, Press::Key('w'));
+    letter(&mut s, 'w');
     let Some(w) = s.keys() else {
         panic!("the entry is on the keyboard");
     };
@@ -112,9 +117,10 @@ fn a_key_that_continues_no_word_is_ignored() {
 fn backspace_on_an_empty_field_reopens_the_word_before() {
     let mut s = State::new(true);
     for c in "aband".chars() {
-        press(&mut s, Press::Key(c));
+        letter(&mut s, c);
     }
-    press(&mut s, Press::Candidate(0));
+    let view = TestView::device();
+    let _ = seen(update(&mut s, Msg::Pick(0), &view.ctx()));
     assert_eq!(s.filled(), 1);
     press(&mut s, Press::Back);
     assert_eq!(s.filled(), 0);
@@ -153,7 +159,7 @@ fn a_lock_leaves_no_word() {
     for on_keys in [false, true] {
         let mut s = State::new(on_keys);
         keys(&mut s, "abandon ability ");
-        press(&mut s, Press::Key('z'));
+        letter(&mut s, 'z');
         assert!(s.holds().typed, "the words are held before the lock");
         s.at_lock();
         assert!(!s.holds().any());

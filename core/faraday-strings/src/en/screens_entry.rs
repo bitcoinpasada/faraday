@@ -75,6 +75,9 @@ macro_rules! words_screens_entry {
     entry_form_one_share_words: "Words of one share",
     /// Text in `entry_form`.
     entry_form_nothing: "Nothing in yet",
+    /// Refusal of Add a key begun for a key that must be checked against a wallet, a slot or a
+    /// fingerprint: the check is not built.
+    entry_form_no_check: "This key cannot be checked here yet",
     /// Text in `entry_form`.
     entry_form_count_one: "1 in",
     /// Text in `entry_form`. `{}`: `n`.

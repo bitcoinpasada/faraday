@@ -44,6 +44,7 @@ impl Worded for Refusal {
             Refusal::Differ => Line::Fixed(s.pass_pair_differ),
             Refusal::Eye => Line::Fixed(s.vault_show_passphrases),
             Refusal::NotReady => Line::Fixed(s.entry_form_nothing),
+            Refusal::Unchecked => Line::Fixed(s.entry_form_no_check),
         }
     }
 }
@@ -113,7 +114,7 @@ fn problem_text(p: &Problem, s: &'static Strings) -> Text {
                 &[&Text::formatted(format_args!("{fp}"))],
             ),
             faraday_keys::Refusal::Words(t) => Text::fill(s.wallet_not_a_valid, &[t]),
-            faraday_keys::Refusal::StickAttached(_) => Text::of(s.vault_load_after_selftest),
+            faraday_keys::Refusal::StickAttached(noun) => Text::fill(s.stick_keys_keys_load, &[*noun]),
             _ => Text::of(s.wallet_not_a_valid),
         },
         Problem::Pass(why) => Text::of(match why {
@@ -166,6 +167,8 @@ impl Present for AddKey {
                     .into_iter()
                     .filter(|_| state.ways.other_forms()),
             )
+            // The Krux code form is not built: no way is drawn that cannot be finished.
+            .filter(|f| *f != Form::Krux)
             .map(|f| {
                 button(
                     state,
@@ -208,6 +211,33 @@ impl Present for AddKey {
                 &[&Text::num(words as u64)],
             ))));
         }
+        if let Some(clash) = &state.clash {
+            blocks.push(Block::Heading(Shown::made(Text::fill(
+                s.codex32_form_clash,
+                &[&Text::formatted(format_args!(
+                    "{}",
+                    crate::parts::share_letter(clash.string.share_index())
+                ))],
+            ))));
+            blocks.push(Block::Buttons(vec![
+                button(
+                    state,
+                    view,
+                    s.codex32_form_keep,
+                    Style::Filled,
+                    Press::Keep,
+                    false,
+                ),
+                button(
+                    state,
+                    view,
+                    s.codex32_form_replace,
+                    Style::Tonal,
+                    Press::Replace,
+                    false,
+                ),
+            ]));
+        }
         if let Some(p) = &state.problem {
             blocks.push(Block::Heading(Shown::made(problem_text(p, s))));
         }
@@ -243,7 +273,8 @@ impl Present for AddKey {
                 false,
             ),
         ];
-        if form != Form::Words && form != Form::Krux {
+        // A share is added on the share forms only; a key's line has Add key alone.
+        if matches!(form, Form::Slip39 | Form::Codex32 | Form::Xor) {
             row.insert(
                 0,
                 button(
@@ -256,16 +287,7 @@ impl Present for AddKey {
                 ),
             );
         }
-        if form == Form::Words {
-            row.push(button(
-                state,
-                view,
-                s.entry_scan_a_seedqr,
-                Style::Outlined,
-                Press::Scan,
-                false,
-            ));
-        }
+        // Scan a SeedQR is not built: its answer has no message yet.
         blocks.push(Block::Buttons(row));
         Model(Content(blocks))
     }
