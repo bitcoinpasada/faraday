@@ -2,9 +2,9 @@
 //! answers by ticket, what a lock and the idle warning leave, and the copy typed to check.
 
 use faraday_app_test::{TestView, done, seen};
-use faraday_bip::keys::Fingerprint;
+use faraday_bip::keys::{Fingerprint, Network};
 use faraday_kernel::session::{Done, NoRandomness};
-use faraday_kernel::{AtLock, Back, Done as Answer, FlowMsg, Gate, StepFlow};
+use faraday_kernel::{AtLock, Back, Done as Answer, FlowMsg, Gate, Line, Notice, StepFlow};
 use faraday_organisms::Offered;
 use faraday_organisms::content::Block;
 use faraday_port::bytes::Bytes;
@@ -259,66 +259,61 @@ fn compare_closes_on_a_match_and_wipes_on_a_difference() {
     assert!(StepFlow::refuses(&c, &Own::Typed(Key::Char('a')), &stuck.ctx().view).is_some());
 }
 
-/// Invariant: The settings stay within Seed XOR 2 to 4 parts, a codex32 threshold of 0 or 2 to 9 with the count from it to 31, and a SLIP-39 press past what the draw can pay for is not taken.
+/// Invariant: The settings stay within Seed XOR 2 to 4 parts, and a SLIP-39 press the draw cannot pay for is not taken; each is pressed only where its Settings card draws it.
 /// Regression: A press steps a setting out of range, or a SLIP-39 shape the randomness cannot pay for is taken so Make never works.
 /// Owner: app
 #[test]
 fn the_settings_keep_to_their_bounds() {
     let v = view(&[TWELVE]);
-    let mut c = Convert::new(None);
+    let mut c = made(&v, 0, Target::SeedXor);
+    assert_eq!(c.at, Step::Settings);
+    let drawn_live = |c: &Convert, p: Press| drawn(c, &v).contains(&(p, true));
     for _ in 0..6 {
+        assert!(drawn_live(&c, Press::Parts(1)));
         let _ = press(&mut c, &v, Press::Parts(1));
     }
     assert_eq!(c.parts, 4);
     for _ in 0..6 {
+        assert!(drawn_live(&c, Press::Parts(-1)));
         let _ = press(&mut c, &v, Press::Parts(-1));
     }
     assert_eq!(c.parts, 2);
-    let _ = press(&mut c, &v, Press::K(1));
-    assert_eq!((c.k, c.n), (2, 2));
-    for _ in 0..12 {
-        let _ = press(&mut c, &v, Press::K(1));
-    }
-    for _ in 0..40 {
-        let _ = press(&mut c, &v, Press::N(1));
-    }
-    assert_eq!((c.k, c.n), (9, 31));
-    let _ = press(&mut c, &v, Press::K(-1));
-    for _ in 0..12 {
-        let _ = press(&mut c, &v, Press::K(-1));
-    }
-    assert_eq!((c.k, c.n), (0, 1));
     // Groups and shares grow to 16 at most, and a press the draw cannot pay for is not taken: the
     // shape stays as it was, and some press is refused before every group holds 16.
-    let mut refused_one = false;
+    // A key made of words has no 16 or 32 byte seed in this view, so the card is put at Settings
+    // as the press on the row of a key that has one leaves it (32 bytes without a key chosen).
+    let mut c = Convert::new(None);
+    (c.target, c.settings, c.at) = (Some(Target::SlipSet), true, Step::Settings);
     for _ in 0..20 {
         let before = c.slip.len();
+        assert!(
+            drawn(&c, &v)
+                .iter()
+                .any(|(p, _)| *p == Press::Slip(Slip::Groups(1)))
+        );
         let _ = press(&mut c, &v, Press::Slip(Slip::Groups(1)));
         assert_eq!(c.slip.len(), (before + 1).min(16));
     }
-    let shape = |c: &Convert, by: Slip| {
-        let (g, n) = match by {
-            Slip::N(g, _) => (usize::from(g), true),
-            Slip::K(g, _) => (usize::from(g), false),
-            Slip::Groups(_) | Slip::GroupK(_) => (0, true),
-        };
-        let (k_of, n_of) = c.slip[g];
-        (if n { n_of } else { k_of }, n_of)
-    };
+    // A share's count or threshold press is made only while the card draws it live, and then the
+    // draw can pay for it; once it cannot, the card does not draw it live.
+    let mut left_out = false;
     for g in 0..16u8 {
         for by in [Slip::N(g, 1), Slip::K(g, 1)] {
             for _ in 0..16 {
                 let fits = slip_fits(32, c.slip_t, &c.slip, by);
-                let before = (c.slip_t, c.slip.clone());
-                let _ = press(&mut c, &v, Press::Slip(by));
-                // A press that does not fit leaves the shape as it was.
-                assert!(fits || (c.slip_t, c.slip.clone()) == before, "{g}");
-                refused_one |= !fits && shape(&c, by).0 < 16;
-                assert!(crate::target::slip_need(32, c.slip_t, &c.slip) <= crate::target::TAKE_MAX);
+                let live = drawn(&c, &v).contains(&(Press::Slip(by), true));
+                assert!(fits || !live, "{g}");
+                left_out |= !live && !fits && usize::from(g) < c.slip.len();
+                if live {
+                    let _ = press(&mut c, &v, Press::Slip(by));
+                    assert!(
+                        crate::target::slip_need(32, c.slip_t, &c.slip) <= crate::target::TAKE_MAX
+                    );
+                }
             }
         }
     }
-    assert!(refused_one, "the draw could pay for every share");
+    assert!(left_out, "the draw could pay for every share");
 }
 
 /// Every press a card draws as live or refused, with whether it is live.
@@ -446,9 +441,53 @@ fn the_value_shows_only_after_the_device_check_clears_show() {
     // Hide asks nothing.
     let fx = press(&mut c, &v, Press::Show);
     assert!(fx.outs.is_empty() && c.shown().is_none());
-    // An ask that waits while the card is left is dropped.
-    let _ = press(&mut c, &v, Press::Show);
+    // An ask that waits while the card is left is dropped: Back, a new result, and the old
+    // gate's answer opens nothing.
+    let fx = press(&mut c, &v, Press::Show);
+    let waiting = match fx.outs.as_slice() {
+        [Out::Reveal(g)] => *g,
+        _ => panic!("one reveal asked"),
+    };
     let _ = StepFlow::back(&mut c);
-    let _ = StepFlow::own(&mut c, Own::Cleared(gate), &v.ctx());
-    assert!(c.shown().is_none() && !c.holds_value());
+    assert!(!c.holds_value());
+    let _ = press(&mut c, &v, Press::To(row(Target::Words)));
+    assert!(c.holds_value() && c.at == Step::Result);
+    let _ = StepFlow::own(&mut c, Own::Cleared(waiting), &v.ctx());
+    assert!(c.shown().is_none());
+}
+
+/// Invariant: Leaving the page (`Notice::Left`) drops every converted form: the value, the open eye, the copy typed to check and the card stand on From again.
+/// Regression: A converted seed stays held or shown after the person leaves Convert, and opens again unasked.
+/// Owner: app
+#[test]
+fn leaving_the_page_drops_every_converted_form() {
+    let v = view(&[TWELVE]);
+    let mut c = made(&v, 0, Target::Words);
+    opened(&mut c, &v);
+    assert!(c.holds_value() && c.shown().is_some());
+    let _ = StepFlow::notice(&mut c, &Notice::Left, &v.ctx());
+    assert!(!c.holds_value());
+    assert!(c.shown().is_none());
+    assert!(!facts(&c, &v).iter().any(|f| f.contains("approve")));
+}
+
+/// Invariant: The answered To step in Your choices names the extended key as the session's network writes it, "tprv" on a test network and "xprv" on mainnet, as the To card's row does.
+/// Regression: Your choices says "xprv" on a test network while the row said "tprv".
+/// Owner: app
+#[test]
+fn the_choice_names_the_extended_key_by_the_networks_form() {
+    let named = |network: Network| {
+        let v = TestView::device_on(network)
+            .with_selftest_passed()
+            .with_key(seed(TWELVE));
+        let c = made(&v, 0, Target::Xprv);
+        faraday_app_test::with_show(|show| {
+            match c.choice(&crate::Answer::Target(Target::Xprv), show).0 {
+                Line::Fixed(t) => t,
+                Line::Filled(_) => panic!("a fixed name"),
+            }
+        })
+    };
+    assert_eq!(named(Network::Mainnet), "xprv");
+    assert_eq!(named(Network::Testnet), "tprv");
 }

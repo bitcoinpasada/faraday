@@ -625,7 +625,14 @@ impl ShowFlow for Convert {
         let s = show.strings();
         ChoiceLine(match a {
             Answer::Key(fp) => Line::Filled(fp_text(*fp)),
-            Answer::Target(t) => Line::Fixed(target_name(s, *t, Network::Mainnet)),
+            Answer::Target(t) => {
+                let network = if self.test_net {
+                    Network::Testnet
+                } else {
+                    Network::Mainnet
+                };
+                Line::Fixed(target_name(s, *t, network))
+            }
             Answer::Settings => match self.target {
                 Some(t) => Line::Filled(self.standard(s, t, None)),
                 None => Line::Fixed(s.convert_settings_title),

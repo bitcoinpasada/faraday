@@ -34,6 +34,9 @@ pub struct Convert {
     /// The target pressed has a Settings card in this session.
     #[lock(public)]
     pub(crate) settings: bool,
+    /// The session's network was a test one when the target was pressed.
+    #[lock(public)]
+    pub(crate) test_net: bool,
     /// The share of a result of several that shows, from 0.
     #[lock(public)]
     pub(crate) part: usize,
@@ -88,6 +91,7 @@ impl Convert {
             other_forms: false,
             target: None,
             settings: false,
+            test_net: false,
             part: 0,
             checkable: false,
             failed: None,

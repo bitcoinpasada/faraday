@@ -358,6 +358,8 @@ impl Convert {
                 let Some(target) = row_for(self, &cx.view, place) else {
                     return none();
                 };
+                self.test_net =
+                    cx.view.session.keys().network() != faraday_bip::keys::Network::Mainnet;
                 if target.draws_randomness() && !makes_secrets(&cx.view) {
                     return none();
                 }
