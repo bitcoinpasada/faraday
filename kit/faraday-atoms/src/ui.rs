@@ -320,6 +320,16 @@ impl<'f, A: Pressed> Ui<'f, A> {
         self.touch = faraday_tokens::dims::touch(window);
     }
 
+    /// The window's class, read from the canvas as [`Ui::size_class`] reads it.
+    pub fn class(&self) -> faraday_tokens::dims::WindowClass {
+        let factor = self.c.scale().factor().max(f32::EPSILON);
+        faraday_tokens::dims::Window {
+            width: self.c.width() as f32 / factor,
+            height: self.c.height() as f32 / factor,
+        }
+        .class()
+    }
+
     /// A child page draws here; its presses are lifted to this one's.
     pub fn within<B: Pressed>(&mut self, lift: fn(B) -> A, f: impl FnOnce(&mut Ui<'_, B>)) {
         let child_edit = self.edit_for_child();

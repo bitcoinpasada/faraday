@@ -156,10 +156,7 @@ fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) 
 /// A bespoke organism: its own draw, which is not yet ported.
 fn part<A: Pressed>(o: &Organism<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) -> f32 {
     match o {
-        Organism::Worksheet(m) => {
-            crate::worksheet::draw(m, ui);
-            0.0
-        }
+        Organism::Worksheet(m) => crate::worksheet::draw(m, ui, at),
         Organism::Chart(m) => crate::chart::draw(m, ui, at),
         Organism::WalletCard(m) => crate::chart::draw_card(m, ui, at),
         Organism::Board(m) => crate::board::draw(m, ui, at),
