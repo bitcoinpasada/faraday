@@ -38,6 +38,7 @@ use faraday_port::values::Anchor;
 pub use code_row::Codes;
 pub use copy::{Cannot, Locked};
 pub use edit::{Done as EditDone, Edit, Refused as EditRefused, apply};
+pub use editing::short_need_mib;
 pub use export::{EXPORT, EXPORT_CHECK, ExportMade};
 pub use key_file::{KeyApplied, KeyEdit, KeyRefused, apply_key_file};
 pub use model::Model;

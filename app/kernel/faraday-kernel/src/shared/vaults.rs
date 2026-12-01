@@ -228,8 +228,14 @@ pub struct NotRaised {
 pub enum Unraised {
     /// The vault cannot be written.
     ReadOnly,
-    /// The record would pass the vault's ceiling, or the memory to find out is short.
+    /// The record would pass the vault's ceiling, or the count is past the most the record
+    /// holds: not sent again until the vault changes.
     NoRoom,
+    /// Memory is short for the copy of the document that finding out takes: this many MiB are
+    /// needed. Sent again, as `main` did, whenever the feature next hands out a label.
+    Short(u32),
+    /// The record is one the seal cannot write. Sent again as `Short` is.
+    Unwritable,
     /// The vault is being sealed: sent again at its next `Changed::Edited`.
     Sealing,
 }
@@ -371,10 +377,11 @@ impl Nonces {
             .or_else(|| other(&self.pending_index).then_some(Before::Here))
     }
 
-    /// How many signatures are remembered: what the open vaults held and what waits, each once.
+    /// How many signatures are remembered: what the open vaults held and what waits, each once,
+    /// whatever the setting (`main`'s `remembered`: with it off, what was read and what waits).
     #[must_use]
     pub fn remembered(&self) -> usize {
-        if self.active() { self.remembered } else { 0 }
+        self.remembered
     }
 
     /// Goes up whenever the history changes: a check made at an older one is compared again.
@@ -522,12 +529,8 @@ impl Nonces {
             return false;
         }
         self.on = on;
-        if !on {
-            // What was read from the vaults is read again when it is on.
-            self.held.clear();
-            self.unread.clear();
-            self.recount();
-        }
+        // What was read stays counted while it is off, as `main` kept it (`active` keeps it
+        // from being compared); every open vault is read again when it is on.
         self.generation += 1;
         true
     }

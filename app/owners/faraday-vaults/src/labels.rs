@@ -59,8 +59,11 @@ pub(crate) fn raise(
             }
             match store.set_publics_in(c, id, place, &[(field::WALLET, text.as_bytes())]) {
                 Ok(()) => wrote = true,
-                Err(NotSet::Full | NotSet::Unwritable | NotSet::Short(_)) => {
-                    why = Some(Unraised::NoRoom);
+                Err(NotSet::Full) => why = Some(Unraised::NoRoom),
+                Err(NotSet::Unwritable) => why = Some(Unraised::Unwritable),
+                Err(NotSet::Short(len)) => {
+                    let mib = faraday_vault_contents::short_need_mib(store, id, len);
+                    why = Some(Unraised::Short(mib));
                 }
             }
         }

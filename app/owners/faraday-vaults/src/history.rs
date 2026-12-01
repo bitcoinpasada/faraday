@@ -91,11 +91,21 @@ fn marks(state: &mut State) {
 /// every writable open vault before it builds the seal targets; a vault that gained a record is
 /// counted changed.
 pub(crate) fn seal(state: &mut State, c: &Compute) {
+    let ids: Vec<VaultId> = state.open.each().iter().map(|o| o.id).collect();
+    write_into(state, c, &ids);
+}
+
+/// The same for one vault, before the vault card's Lock seals it alone (`main` wrote at every
+/// seal, so a vault locked alone loses nothing noted).
+pub(crate) fn seal_one(state: &mut State, c: &Compute, id: VaultId) {
+    write_into(state, c, &[id]);
+}
+
+fn write_into(state: &mut State, c: &Compute, ids: &[VaultId]) {
     if !state.nonces.is_on() || state.nonces.pending().is_empty() {
         return;
     }
-    let ids: Vec<VaultId> = state.open.each().iter().map(|o| o.id).collect();
-    for id in ids {
+    for &id in ids {
         if nonces::write(&mut state.open.store, c, id, state.nonces.pending()) {
             state.open.edited(id);
         }

@@ -1,6 +1,7 @@
 use faraday_kernel::vaults::{self, Change};
 use faraday_kernel::{AnyChange, ChangeId, Done, Owner};
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, Route, View, route};
+use faraday_keys::vault::VaultId;
 use faraday_totp::Totp;
 use faraday_vault::records::kind;
 use faraday_vault_contents::VaultContents;
@@ -549,6 +550,24 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         // Another owner's change is not this one's to answer.
         AnyChange::Session(_) | AnyChange::Settings(_) => Effects::none(),
     }
+}
+
+/// The vault card's Lock: what waits in the nonce history is written into the vault first, as at
+/// every seal, and the vault is then sealed alone and closed (`None` while a seal is under way,
+/// or when `id` is not open). The seal's own messages come back as `Msg::Seal`.
+pub fn lock_one(state: &mut State, id: VaultId, cx: &Ctx<'_>) -> Option<Effects<Msg, Out>> {
+    state.open.each().iter().find(|o| o.id == id)?;
+    history::seal_one(state, cx.compute, id);
+    let o = state.open.each().iter().find(|o| o.id == id)?;
+    let target = faraday_vault_seal::Target {
+        id,
+        name: o.file.clone(),
+        edits: o.changes,
+        named: false,
+        waits_for: state.open.waits_for(id),
+    };
+    let fx = faraday_vault_seal::lock_one(&mut state.seal, &mut state.open.store, target, cx)?;
+    Some(fx.lift(Msg::Seal, seal_out))
 }
 
 /// A plan change made on the store. Every vault it would write is checked first (open, writable,

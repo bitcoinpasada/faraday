@@ -258,7 +258,7 @@ fn a_lock_leaves_no_history() {
 }
 
 /// Invariant: what waits holds at most 10,000 entries, the oldest transaction going first.
-/// Regression: the waiting entries grew without bound, and a vault sealed past its cap.
+/// Regression: the waiting entries grew without bound, so a long session kept every signature it checked in memory.
 /// Owner: app
 #[test]
 fn what_waits_is_cut_to_the_cap_oldest_first() {
@@ -346,11 +346,7 @@ fn raise(
         })),
     );
     let answer = match fx.dones.first() {
-        Some((_, Done::Vaults(vaults::Done::RaiseLabels(a)))) => match a {
-            Ok(()) => Ok(()),
-            Err(LabelsRefusal::NoVault) => Err(LabelsRefusal::NoVault),
-            Err(LabelsRefusal::NotAll(n)) => Err(LabelsRefusal::NotAll(n.clone())),
-        },
+        Some((_, Done::Vaults(vaults::Done::RaiseLabels(a)))) => a.clone(),
         _ => unreachable!(),
     };
     (fx, answer)
@@ -383,4 +379,180 @@ fn a_label_count_is_raised_never_lowered_and_only_for_its_own_wallet() {
     assert_eq!(answer, Ok(()));
     assert!(fx.outs.is_empty());
     assert_eq!(count_of(&state, id), [5, 2]);
+}
+
+/// Invariant: a transaction the vault already holds a nonce record of is written as the union of that record and what waits, so no entry the vault held is lost and a later reuse against it is still refused.
+/// Regression: the seal wrote only the waiting entries in place of the vault's own record of the transaction, dropping what the vault held, so a nonce reused against a dropped entry was never found and leaked the signing key.
+/// Owner: app
+#[test]
+fn a_sealed_record_is_the_union_of_the_vaults_own_and_what_waits() {
+    let s = settings(true);
+    let view = TestView::device().with_selftest_passed();
+    let mut cx = view.ctx();
+    cx.view.settings = &s;
+    let mut state = start(&view);
+    let id = open(&mut state, &cx, "a.kdbx", 7, 1);
+    state.open.store.insert(
+        id,
+        faraday_vault_seal::nonces::record_of(&[9; 32], &[entry(3)]),
+    );
+    crate::history::opened(&mut state, true, id);
+    let _ = note(&mut state, &cx, 9, vec![entry(4)]);
+    let _ = close(&mut state, &cx, true);
+    let written = nonce_records(&state, id);
+    assert_eq!(written.len(), 1);
+    assert_eq!(written[0].0, [9; 32]);
+    assert!(written[0].1.contains(&entry(3)) && written[0].1.contains(&entry(4)));
+}
+
+/// Invariant: a vault holds at most 10,000 nonce entries; a seal that adds more lets the vault's oldest record go and keeps what it just put in.
+/// Regression: the vault's nonce records grew with every seal, so the vault passed its ceiling and could no longer be sealed.
+/// Owner: app
+#[test]
+fn a_vault_past_the_cap_loses_its_oldest_record_and_keeps_the_new_one() {
+    let s = settings(true);
+    let view = TestView::device().with_selftest_passed();
+    let mut cx = view.ctx();
+    cx.view.settings = &s;
+    let mut state = start(&view);
+    let id = open(&mut state, &cx, "a.kdbx", 7, 1);
+    let old: Vec<NonceEntry> = (0..10_000u32)
+        .map(|i| {
+            let mut m = [0u8; 32];
+            m[..4].copy_from_slice(&i.to_le_bytes());
+            NonceEntry {
+                key: [1; 32],
+                r: [2; 32],
+                msg: m,
+            }
+        })
+        .collect();
+    state
+        .open
+        .store
+        .insert(id, faraday_vault_seal::nonces::record_of(&[1; 32], &old));
+    crate::history::opened(&mut state, true, id);
+    let _ = note(&mut state, &cx, 2, vec![entry(7)]);
+    let _ = close(&mut state, &cx, true);
+    let written = nonce_records(&state, id);
+    assert_eq!(written.len(), 1);
+    assert_eq!(written[0].0, [2; 32]);
+}
+
+/// Invariant: a nonce noted with no vault open is not kept and sends no notice, and is still answered once.
+/// Regression: a note with no vault open waited for a vault that never came, so it was written into the next vault opened in another session's place.
+/// Owner: app
+#[test]
+fn a_note_with_no_vault_open_is_answered_and_kept_nowhere() {
+    let s = settings(true);
+    let view = TestView::device().with_selftest_passed();
+    let mut cx = view.ctx();
+    cx.view.settings = &s;
+    let mut state = start(&view);
+    let fx = note(&mut state, &cx, 9, vec![entry(3)]);
+    assert!(!told(&fx));
+    assert_eq!(fx.dones.len(), 1);
+    assert!(vaults::Read::nonces(&state).pending().is_empty());
+}
+
+/// Invariant: a vault opened with the setting off is not read, and once the setting is turned on its records are read and compared.
+/// Regression: a vault opened with the setting off was never read after the setting turned on, so a reuse against its records was missed.
+/// Owner: app
+#[test]
+fn a_vault_opened_with_the_setting_off_is_read_when_it_is_turned_on() {
+    let (on, off) = (settings(true), settings(false));
+    let view = TestView::device().with_selftest_passed();
+    let mut cx = view.ctx();
+    cx.view.settings = &off;
+    let mut state = start(&view);
+    let id = open(&mut state, &cx, "a.kdbx", 7, 1);
+    state.open.store.insert(
+        id,
+        faraday_vault_seal::nonces::record_of(&[9; 32], &[entry(3)]),
+    );
+    crate::history::opened(&mut state, false, id);
+    let nonces = vaults::Read::nonces(&state);
+    assert_eq!(nonces.history(), History::Off);
+    assert_eq!(nonces.used_before(&entry(4), &[]), None);
+    cx.view.settings = &on;
+    let _ = seen(Vaults::notice(
+        &mut state,
+        &faraday_kernel::Notice::Shared(&Changed::Settings(
+            faraday_kernel::settings::Changed::Choices,
+        )),
+        &cx,
+    ));
+    assert_eq!(
+        vaults::Read::nonces(&state).used_before(&entry(4), &[]),
+        Some(Before::Vault(id))
+    );
+}
+
+/// Invariant: with the setting off Settings still counts what the open vaults held and what waits, as it did before.
+/// Regression: the count fell to 0 when the setting was turned off, so the card said nothing was remembered while signatures still waited.
+/// Owner: app
+#[test]
+fn the_count_remembered_stays_with_the_setting_off() {
+    let (on, off) = (settings(true), settings(false));
+    let view = TestView::device().with_selftest_passed();
+    let mut cx = view.ctx();
+    cx.view.settings = &on;
+    let mut state = start(&view);
+    let id = open(&mut state, &cx, "a.kdbx", 7, 1);
+    state.open.store.insert(
+        id,
+        faraday_vault_seal::nonces::record_of(&[9; 32], &[entry(3), entry(4)]),
+    );
+    crate::history::opened(&mut state, true, id);
+    let _ = note(&mut state, &cx, 8, vec![entry(5)]);
+    assert_eq!(vaults::Read::nonces(&state).remembered(), 3);
+    cx.view.settings = &off;
+    let _ = seen(Vaults::notice(
+        &mut state,
+        &faraday_kernel::Notice::Shared(&Changed::Settings(
+            faraday_kernel::settings::Changed::Choices,
+        )),
+        &cx,
+    ));
+    assert_eq!(vaults::Read::nonces(&state).remembered(), 3);
+}
+
+/// Invariant: the vault card's Lock writes what waits into the vault it locks, as every seal does.
+/// Regression: only the lock of every vault wrote what waited, so a vault locked alone from its card was sealed without the noted nonces and the next session missed their reuse.
+/// Owner: app
+#[test]
+fn a_vault_locked_alone_gets_what_waits() {
+    let s = settings(true);
+    let view = TestView::device().with_selftest_passed();
+    let mut cx = view.ctx();
+    cx.view.settings = &s;
+    let mut state = start(&view);
+    let id = open(&mut state, &cx, "a.kdbx", 7, 1);
+    let _ = note(&mut state, &cx, 9, vec![entry(3)]);
+    assert!(nonce_records(&state, id).is_empty());
+    let _ = crate::lock_one(&mut state, id, &cx);
+    assert_eq!(nonce_records(&state, id).len(), 1);
+}
+
+/// Invariant: a label count past what the wallet's record holds is refused naming the vault as having no room, and the vault's count stays.
+/// Regression: the refusal was folded into a silent success, so a count the record could not hold was believed saved.
+/// Owner: app
+#[test]
+fn a_label_count_past_the_records_most_names_the_vault_as_full() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let own = silent(2, 0);
+    let id = crate::tests::kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
+    state.open.store.insert(id, wallet_record(&own));
+    let (fx, answer) = raise(&mut state, &cx, &own, 21);
+    assert_eq!(
+        answer,
+        Err(LabelsRefusal::NotAll(vec![vaults::NotRaised {
+            vault: id,
+            why: vaults::Unraised::NoRoom
+        }]))
+    );
+    assert!(fx.outs.is_empty());
+    assert_eq!(count_of(&state, id), [2]);
 }

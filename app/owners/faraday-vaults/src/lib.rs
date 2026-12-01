@@ -31,7 +31,7 @@ pub use msg::{Msg, Out, Press};
 pub use present::sheets;
 pub use state::{Asker, Gates, Open, OpenVault, State};
 pub use summaries::{Summaries, Summary, hex_id};
-pub use update::Refusal;
+pub use update::{Refusal, lock_one};
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct Vaults;
