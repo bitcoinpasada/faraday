@@ -1672,9 +1672,13 @@ fn file_refusals_and_sign_have_refusals_of_their_own() {
                 wallet: WalletId::minted(0),
                 psbt: faraday_port::bytes::Bytes::new(Vec::new()),
                 round: None,
+                accepted: Vec::new(),
             })
         )),
-        session::Done::Sign(Err(Refusal::SigningUnavailable))
+        session::Done::Sign(Err(session::NotSigned {
+            why: session::SignRefusal::Psbt(_),
+            round: None
+        }))
     ));
 }
 
@@ -2247,4 +2251,632 @@ fn a_passphrase_check_is_a_job_answered_with_whether_it_matches() {
         fx.dones.as_slice(),
         [(_, Done::Session(session::Done::CheckPassphrase(false)))]
     ));
+}
+
+// ---- signing ----
+
+mod signing {
+    use super::*;
+    use faraday_app_test::work;
+    use faraday_bip::keys::{Network, ScriptType};
+    use faraday_kernel::session::{MessageAt, MessageRefusal, NotSigned, SignMessage, SignRefusal};
+    use faraday_psbt::message::Format;
+    use faraday_psbt::{MusigSession, Psbt, WarningKind};
+
+    const DEMO: &str = include_str!("../../../../tools/vectors/psbt/demo-regtest.psbt");
+    const CORE_FINAL: &str = include_str!("../../../../tools/vectors/psbt/signer-core-final.psbt");
+    const ABSURD: &str = include_str!("../../../../tools/vectors/psbt/warn-absurd-fee-rate.psbt");
+    const MUSIG_POLICY: &str =
+        include_str!("../../../../tools/vectors/psbt/wallet-musig-regtest.policy");
+    const MUSIG_FIRST: &str =
+        include_str!("../../../../tools/vectors/psbt/wallet-musig-device-first.psbt");
+    const MUSIG_CORE_FIRST: &str =
+        include_str!("../../../../tools/vectors/psbt/wallet-musig-core-first.psbt");
+    const TWO_OF_THREE: &str = include_str!("../../../../tools/vectors/psbt/wallet-2of3.policy");
+    const MESSAGE: &str = "This is an example of a signed message.";
+    const BIP137: &str = include_str!("../../../../tools/vectors/message/bip137.txt");
+
+    fn psbt_of(text: &str) -> Psbt {
+        match Psbt::parse_base64(faraday_app_test::test_compute(), text.trim()) {
+            Ok(psbt) => psbt,
+            Err(_) => panic!("the fixture does not read"),
+        }
+    }
+
+    fn bytes_of(text: &str) -> faraday_port::bytes::Bytes {
+        faraday_port::bytes::Bytes::new(psbt_of(text).to_bytes())
+    }
+
+    fn sign_change(
+        psbt: faraday_port::bytes::Bytes,
+        round: Option<MusigSession>,
+        accepted: Vec<WarningKind>,
+    ) -> Change {
+        Change::Sign(session::Sign {
+            wallet: WalletId::minted(0),
+            psbt,
+            round,
+            accepted,
+        })
+    }
+
+    /// The answer of a change that may have started a job: the job is worked and its message
+    /// given back to the session.
+    fn settled(state: &mut State, cx: &Ctx<'_>, mut fx: seen_type::Seen) -> session::Done {
+        if !fx.jobs.is_empty() {
+            let (_, msg) = work(fx.jobs.remove(0));
+            fx = seen(Session::update(state, msg, cx));
+        }
+        only_done(fx)
+    }
+
+    fn signed(
+        state: &mut State,
+        cx: &Ctx<'_>,
+        n: u32,
+        change: Change,
+    ) -> Result<session::Signed, NotSigned> {
+        let fx = give(state, cx, n, change);
+        match settled(state, cx, fx) {
+            session::Done::Sign(answer) => answer,
+            _ => panic!("not a signing answer"),
+        }
+    }
+
+    fn message(
+        state: &mut State,
+        cx: &Ctx<'_>,
+        n: u32,
+        at: MessageAt,
+        format: Format,
+    ) -> Result<faraday_psbt::message::Signed, MessageRefusal> {
+        let fx = give(
+            state,
+            cx,
+            n,
+            Change::SignMessage(SignMessage {
+                at,
+                text: Text::of(MESSAGE),
+                format,
+            }),
+        );
+        match settled(state, cx, fx) {
+            session::Done::SignMessage(answer) => answer,
+            _ => panic!("not a message answer"),
+        }
+    }
+
+    fn regtest() -> TestView {
+        TestView::device_on(Network::Regtest)
+    }
+
+    fn fp_of(state: &State) -> faraday_bip::keys::Fingerprint {
+        match state.store.keys().info(0) {
+            Some(k) => k.fingerprint,
+            None => panic!("no key"),
+        }
+    }
+
+    fn seed(state: &mut State, cx: &Ctx<'_>, n: u32) {
+        let _ = give(state, cx, n, Change::Seed(session::Seed(entropy(7))));
+    }
+
+    fn musig_wallet(state: &mut State, cx: &Ctx<'_>, n: u32) {
+        let policy = match WalletPolicy::parse(faraday_app_test::test_compute(), MUSIG_POLICY) {
+            Ok(policy) => policy,
+            Err(_) => panic!("the policy does not read"),
+        };
+        let _ = give(
+            state,
+            cx,
+            n,
+            Change::AddKept(session::AddKept {
+                policy,
+                name: None,
+                source: WalletSource::Made,
+            }),
+        );
+    }
+
+    fn unhex(text: &str) -> Vec<u8> {
+        (0..text.len() / 2)
+            .map(|i| u8::from_str_radix(&text[2 * i..2 * i + 2], 16).unwrap_or(0))
+            .collect()
+    }
+
+    /// Invariant: Sign answers the PSBT with the signature the key makes, the same bytes Bitcoin Core's wallet wrote for the "abandon" key over the same transaction, and says which key signed.
+    /// Regression: Sign answers SigningUnavailable, signs with another key or nonce rule, or leaves who signed unsaid.
+    /// Owner: app
+    #[test]
+    fn a_psbt_is_signed_with_the_signature_bitcoin_core_makes() {
+        let view = regtest();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        add_words(&mut state, &cx, 1);
+        let fp = fp_of(&state);
+        let answer = match signed(&mut state, &cx, 2, sign_change(bytes_of(DEMO), None, vec![])) {
+            Ok(answer) => answer,
+            Err(_) => panic!("the PSBT was refused"),
+        };
+        assert!(answer.round.is_none());
+        assert!(answer.signing.complete);
+        assert_eq!(answer.signing.signed_inputs.len(), 1);
+        assert_eq!(answer.signing.signed_inputs[0].fingerprint, fp);
+        let core = psbt_of(CORE_FINAL);
+        let witness = core.inner().inputs[0]
+            .final_script_witness
+            .clone()
+            .unwrap_or_default();
+        let theirs = witness.iter().next().unwrap_or_default().to_vec();
+        assert_eq!(answer.signing.signed_inputs[0].sig_bytes, theirs);
+        let back = Psbt::parse_bytes(faraday_app_test::test_compute(), answer.psbt.expose());
+        let sigs = back.map(|p| p.inner().inputs[0].partial_sigs.len());
+        assert_eq!(sigs.ok(), Some(1));
+    }
+
+    /// Invariant: A danger the person held past on Review signs when it is accepted and refuses when it is not, and an answer to a refusal carries no PSBT.
+    /// Regression: Sign ignores `accepted` (signs past every danger, or refuses every one), or answers a half-signed PSBT with a refusal.
+    /// Owner: app
+    #[test]
+    fn a_held_danger_signs_only_when_it_is_accepted() {
+        let view = regtest();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        add_words(&mut state, &cx, 1);
+        let c = faraday_app_test::test_compute();
+        let refs = state.store.keys().key_refs(c);
+        let held = faraday_psbt::inspect(
+            c,
+            &psbt_of(ABSURD),
+            &faraday_psbt::Context {
+                network: Network::Regtest,
+                keys: &refs,
+                wallets: &[],
+                musig_session: None,
+            },
+        )
+        .holdable();
+        assert!(held.contains(&WarningKind::AbsurdFeeRate));
+        let refused = signed(&mut state, &cx, 2, sign_change(bytes_of(ABSURD), None, vec![]));
+        assert!(matches!(
+            refused,
+            Err(NotSigned {
+                why: SignRefusal::Psbt(_),
+                round: None
+            })
+        ));
+        let past = signed(&mut state, &cx, 3, sign_change(bytes_of(ABSURD), None, held));
+        assert!(past.is_ok_and(|s| s.signing.signed_inputs.len() == 1));
+    }
+
+    /// Invariant: Every refusal of Sign gives the MuSig2 round back whole, with the reason, whichever refusal it is and before any job.
+    /// Regression: A refusal drops the round (its secret nonces are lost and the spend cannot finish), or answers the wrong reason for a network, a held key, a missing seed, no key or a PSBT that does not read.
+    /// Owner: app
+    #[test]
+    fn every_refusal_of_a_sign_gives_the_round_back() {
+        let view = regtest();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let key = add_words(&mut state, &cx, 1);
+        let fp = fp_of(&state);
+        musig_wallet(&mut state, &cx, 2);
+        seed(&mut state, &cx, 3);
+        // Round 1: the device writes its public nonce and keeps the secret one in the round.
+        let first = match signed(&mut state, &cx, 4, sign_change(bytes_of(MUSIG_FIRST), None, vec![])) {
+            Ok(first) => first,
+            Err(_) => panic!("round 1 was refused"),
+        };
+        assert_eq!(first.signing.nonces_written.len(), 1);
+        assert_eq!(first.signing.nonces_shared, 1);
+        assert!(first.signing.signed_inputs.is_empty());
+        let mut round = first.round;
+        let txid = round.as_ref().map(MusigSession::txid);
+        assert!(round.as_ref().is_some_and(|r| r.len() == 1));
+        let refused = |state: &mut State, n: u32, psbt, round: Option<MusigSession>| {
+            let cx = view.ctx();
+            match signed(state, &cx, n, sign_change(psbt, round, vec![])) {
+                Err(NotSigned { why, round }) => {
+                    assert_eq!(round.as_ref().map(MusigSession::txid), txid);
+                    assert!(round.as_ref().is_some_and(|r| r.len() == 1));
+                    (why, round)
+                }
+                Ok(_) => panic!("the PSBT was signed"),
+            }
+        };
+        // A file that is no PSBT.
+        let junk = faraday_port::bytes::Bytes::new(b"not a psbt".to_vec());
+        let (why, back) = refused(&mut state, 5, junk, round.take());
+        assert!(matches!(why, SignRefusal::Psbt(_)));
+        round = back;
+        // A key held for its backup.
+        let _ = give(&mut state, &cx, 6, Change::Hold(session::Hold(key)));
+        let (why, back) = refused(&mut state, 7, bytes_of(MUSIG_FIRST), round.take());
+        assert!(matches!(&why, SignRefusal::BackupFirst(held) if *held == vec![fp]));
+        round = back;
+        let _ = give(&mut state, &cx, 8, Change::Release(session::Release(key)));
+        // A PSBT of another kind of network, in a session on mainnet.
+        let main_view = TestView::device();
+        let main_cx = main_view.ctx();
+        let mut main_state = started(&main_view);
+        add_words(&mut main_state, &main_cx, 1);
+        seed(&mut main_state, &main_cx, 2);
+        let main_round = round.take();
+        let answer = signed(
+            &mut main_state,
+            &main_cx,
+            3,
+            sign_change(bytes_of(MUSIG_FIRST), main_round, vec![]),
+        );
+        let (why, back) = match answer {
+            Err(NotSigned { why, round }) => (why, round),
+            Ok(_) => panic!("signed on another network"),
+        };
+        assert!(matches!(
+            why,
+            SignRefusal::Keys(faraday_keys::Refusal::Network { .. })
+        ));
+        assert_eq!(back.as_ref().map(MusigSession::txid), txid);
+        round = back;
+        // No seed, in a session that has not drawn one: a round opens only on bytes the system gave.
+        let unseeded = regtest();
+        let un_cx = unseeded.ctx();
+        let mut un_state = started(&unseeded);
+        add_words(&mut un_state, &un_cx, 1);
+        musig_wallet(&mut un_state, &un_cx, 2);
+        let answer = signed(
+            &mut un_state,
+            &un_cx,
+            3,
+            sign_change(bytes_of(MUSIG_FIRST), round.take(), vec![]),
+        );
+        let (why, back) = match answer {
+            Err(NotSigned { why, round }) => (why, round),
+            Ok(_) => panic!("signed with no seed"),
+        };
+        assert!(matches!(why, SignRefusal::NoRandomness));
+        assert_eq!(back.as_ref().map(MusigSession::txid), txid);
+        round = back;
+        // No key of the session signs it.
+        let empty = regtest();
+        let em_cx = empty.ctx();
+        let mut em_state = started(&empty);
+        seed(&mut em_state, &em_cx, 1);
+        let answer = signed(
+            &mut em_state,
+            &em_cx,
+            2,
+            sign_change(bytes_of(MUSIG_FIRST), round.take(), vec![]),
+        );
+        let (why, back) = match answer {
+            Err(NotSigned { why, round }) => (why, round),
+            Ok(_) => panic!("signed with no key"),
+        };
+        assert!(matches!(why, SignRefusal::NoSigningKey));
+        assert_eq!(back.as_ref().map(MusigSession::txid), txid);
+    }
+
+    /// Invariant: A MuSig2 pass of a seeded session draws a nonce of its own each time, and signing last after Bitcoin Core writes the device's partial signature beside its nonce.
+    /// Regression: Every pass draws from the same seed (a nonce shared twice), or a signing that follows Core's round writes no partial signature.
+    /// Owner: app
+    #[test]
+    fn a_musig_pass_draws_its_own_nonce_and_signs_after_core() {
+        let view = regtest();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        add_words(&mut state, &cx, 1);
+        musig_wallet(&mut state, &cx, 2);
+        seed(&mut state, &cx, 3);
+        let one = signed(&mut state, &cx, 4, sign_change(bytes_of(MUSIG_FIRST), None, vec![]));
+        let two = signed(&mut state, &cx, 5, sign_change(bytes_of(MUSIG_FIRST), None, vec![]));
+        let (Ok(one), Ok(two)) = (one, two) else {
+            panic!("a round 1 was refused");
+        };
+        assert_ne!(one.psbt.expose(), two.psbt.expose());
+        let last = signed(
+            &mut state,
+            &cx,
+            6,
+            sign_change(bytes_of(MUSIG_CORE_FIRST), None, vec![]),
+        );
+        let Ok(last) = last else {
+            panic!("the signing after Core was refused");
+        };
+        assert_eq!(last.signing.signed_inputs.len(), 1);
+        assert_eq!(
+            last.signing.signed_inputs[0].musig,
+            Some(faraday_psbt::MusigRole::Partial)
+        );
+        assert!(!last.signing.complete);
+        // Core's nonce and this device's, and this device's partial signature beside them.
+        let back = Psbt::parse_bytes(faraday_app_test::test_compute(), last.psbt.expose());
+        let input = back.map(|p| p.inner().inputs[0].clone());
+        let counts = input.map(|i| {
+            (
+                faraday_psbt::musig::pub_nonces(&i).map(|n| n.len()).ok(),
+                faraday_psbt::musig::partial_sigs(&i).map(|n| n.len()).ok(),
+            )
+        });
+        assert_eq!(counts.ok(), Some((Some(2), Some(1))));
+    }
+
+    /// The records of the file of BIP-137 vectors: `key: value` lines, a blank line between.
+    fn trezor_records() -> Vec<Vec<(String, String)>> {
+        BIP137
+            .split("\n\n")
+            .map(|block| {
+                block
+                    .lines()
+                    .filter(|l| !l.starts_with('#'))
+                    .filter_map(|l| l.split_once(": "))
+                    .map(|(k, v)| (k.to_string(), v.to_string()))
+                    .collect::<Vec<_>>()
+            })
+            .filter(|r: &Vec<(String, String)>| {
+                let get = |k: &str| r.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
+                get("source") == Some("trezor")
+                    && get("no-script-type").is_none()
+                    && get("case").is_some_and(|c| c.ends_with("mainnet"))
+            })
+            .collect()
+    }
+
+    /// Invariant: A message signed in BIP-137 for a loaded key's address is for the address Trezor's published vectors give for the same words and path, carries Trezor's header byte, and checks against that address.
+    /// Regression: SignMessage signs with another key or path, writes another header byte for the address form, or answers another address than the one found.
+    /// Owner: app
+    #[test]
+    fn a_message_is_signed_as_trezor_signs_it() {
+        let view = TestView::device();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let words = "all all all all all all all all all all all all";
+        let fx = give(
+            &mut state,
+            &cx,
+            1,
+            Change::AddKey(AddKey {
+                key: KeyInput::Words(SecretText::of(words)),
+                passphrase: None,
+            }),
+        );
+        assert!(matches!(only_done(fx), session::Done::AddKey(Ok(_))));
+        let fp = fp_of(&state);
+        let records = trezor_records();
+        assert!(records.len() >= 3, "the file has Trezor's three forms");
+        for (n, record) in records.iter().enumerate() {
+            let get = |k: &str| {
+                record
+                    .iter()
+                    .find(|(name, _)| name == k)
+                    .map(|(_, v)| v.clone())
+                    .unwrap_or_default()
+            };
+            let script = match get("script").as_str() {
+                "legacy" => ScriptType::Legacy,
+                "nested-segwit" => ScriptType::NestedSegwit,
+                "native-segwit" => ScriptType::NativeSegwit,
+                other => panic!("a script {other}"),
+            };
+            let at = MessageAt::Key {
+                fingerprint: fp,
+                path: get("path").parse().unwrap_or_default(),
+                script,
+                address: Text::of(&get("address")),
+            };
+            let answer = match message(&mut state, &cx, 10 + n as u32, at, Format::Bip137) {
+                Ok(answer) => answer,
+                Err(_) => panic!("{} was refused", get("case")),
+            };
+            assert_eq!(answer.address, Text::of(&get("address")));
+            // Trezor draws the first RFC 6979 nonce and Faraday grinds a low `r` as Electrum and
+            // Sparrow do, so the bytes differ; the header byte is Trezor's and the signature
+            // holds for Trezor's address.
+            let theirs = unhex(&get("signature-hex"));
+            let ours = faraday_psbt::base64::decode(&answer.signature)
+                .map(|d| d.to_vec())
+                .unwrap_or_default();
+            assert_eq!(ours.first(), theirs.first(), "{}", get("case"));
+            let address = get("address")
+                .parse::<faraday_bip::bitcoin::Address<_>>()
+                .map(|a| a.assume_checked());
+            let checked = address.map(|a| {
+                faraday_psbt::message::verify(&a, MESSAGE, &answer.signature)
+            });
+            assert!(matches!(checked, Ok(Ok(c)) if c.format == Format::Bip137));
+        }
+    }
+
+    /// Invariant: A single-key wallet's receive address signs in BIP-322 and BIP-137 for the address BIP 84 publishes for that key, and both signatures check against it.
+    /// Regression: The wallet's path is not the key's origin then 0 then the index, the signature is for another address than the wallet's, or a format is answered in the other's form.
+    /// Owner: app
+    #[test]
+    fn a_wallets_receive_address_signs_in_both_formats() {
+        let view = TestView::device();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        add_words(&mut state, &cx, 1);
+        let policy = own_wallet(&state);
+        let wallet = match wallet_answer(add_wallet(&mut state, &cx, 2, policy)) {
+            Ok(wallet) => wallet,
+            Err(_) => panic!("the wallet was refused"),
+        };
+        let at = || MessageAt::Wallet { wallet, index: 0 };
+        // BIP 84's first receive address of the "abandon" key.
+        let theirs = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu";
+        for (n, format) in [Format::Bip137, Format::Bip322].into_iter().enumerate() {
+            let answer = match message(&mut state, &cx, 3 + n as u32, at(), format) {
+                Ok(answer) => answer,
+                Err(_) => panic!("{format:?} was refused"),
+            };
+            assert_eq!(answer.address, Text::of(theirs));
+            assert_eq!(answer.format, format);
+            let address = theirs
+                .parse::<faraday_bip::bitcoin::Address<_>>()
+                .map(|a| a.assume_checked());
+            let checked = address.map(|a| {
+                faraday_psbt::message::verify(&a, MESSAGE, &answer.signature)
+            });
+            assert!(matches!(checked, Ok(Ok(c)) if c.format == format));
+        }
+    }
+
+    /// Invariant: SignMessage refuses before it signs, with the reason: no wallet, a wallet of several keys, a wallet's key with no origin, a key held for its backup or not loaded, an index no normal child has, and a format the address cannot carry; a key held when the job ends is refused as held.
+    /// Regression: A held key signs (at the press or while the job ran), a wallet of several keys signs, or a refusal answers another reason.
+    /// Owner: app
+    #[test]
+    fn a_message_refuses_with_its_reason() {
+        macro_rules! same {
+            ($a:expr, $b:expr $(,)?) => {
+                assert!($a == $b)
+            };
+        }
+        let view = regtest();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let key = add_words(&mut state, &cx, 1);
+        let fp = fp_of(&state);
+        let here = |state: &mut State, n: u32, at: MessageAt, format: Format| {
+            message(state, &cx, n, at, format)
+        };
+        let wallet_of = |state: &mut State, n: u32, policy: WalletPolicy| {
+            let _ = give(
+                state,
+                &cx,
+                n,
+                Change::AddKept(session::AddKept {
+                    policy,
+                    name: None,
+                    source: WalletSource::Made,
+                }),
+            );
+            state.wallets.views().last().map(|w| w.id)
+        };
+        // No wallet under the handle.
+        let gone = WalletId::minted(99);
+        same!(
+            here(&mut state, 2, MessageAt::Wallet { wallet: gone, index: 0 }, Format::Bip137).err(),
+            Some(MessageRefusal::Gone)
+        );
+        // A wallet of several keys.
+        let multi = match WalletPolicy::parse(faraday_app_test::test_compute(), TWO_OF_THREE) {
+            Ok(policy) => policy,
+            Err(_) => panic!("the 2 of 3 does not read"),
+        };
+        let multi = wallet_of(&mut state, 3, multi);
+        same!(
+            here(
+                &mut state,
+                4,
+                MessageAt::Wallet { wallet: multi.unwrap_or(gone), index: 0 },
+                Format::Bip137
+            )
+            .err(),
+            Some(MessageRefusal::NotSingle)
+        );
+        // A wallet of a bare xpub has no master fingerprint.
+        let xpub = state
+            .store
+            .keys()
+            .xpub_at(faraday_app_test::test_compute(), 0, &"m/84'/1'/0'".parse().unwrap_or_default());
+        let bare = xpub
+            .and_then(|x| WalletPolicy::from_xpub(x, ScriptType::NativeSegwit).ok())
+            .and_then(|policy| wallet_of(&mut state, 5, policy));
+        same!(
+            here(
+                &mut state,
+                6,
+                MessageAt::Wallet { wallet: bare.unwrap_or(gone), index: 0 },
+                Format::Bip137
+            )
+            .err(),
+            Some(MessageRefusal::NoFingerprint)
+        );
+        // A key the session does not hold, for a found address.
+        let stranger = faraday_bip::keys::Fingerprint([1, 2, 3, 4]);
+        let key_at = |fingerprint, path: &str, script, address: &str| MessageAt::Key {
+            fingerprint,
+            path: path.parse().unwrap_or_default(),
+            script,
+            address: Text::of(address),
+        };
+        same!(
+            here(
+                &mut state,
+                7,
+                key_at(stranger, "m/84'/1'/0'/0/0", ScriptType::NativeSegwit, "x"),
+                Format::Bip137
+            )
+            .err(),
+            Some(MessageRefusal::NotLoaded(stranger))
+        );
+        // Another address than the one the key gives at the path.
+        same!(
+            here(
+                &mut state,
+                8,
+                key_at(fp, "m/84'/1'/0'/0/0", ScriptType::NativeSegwit, "bcrt1qnotthis"),
+                Format::Bip137
+            )
+            .err(),
+            Some(MessageRefusal::NotThisAddress(fp))
+        );
+        // A path too long to derive.
+        let long = format!("m{}", "/0".repeat(faraday_bip::keys::MAX_PATH_STEPS + 1));
+        same!(
+            here(&mut state, 9, key_at(fp, &long, ScriptType::NativeSegwit, "x"), Format::Bip137)
+                .err(),
+            Some(MessageRefusal::CannotDerive(fp))
+        );
+        // The address of a legacy key cannot carry BIP-322's simple form.
+        let legacy = match state.store.keys().xpub_at(
+            faraday_app_test::test_compute(),
+            0,
+            &"m/44'/1'/0'/0/0".parse().unwrap_or_default(),
+        ) {
+            Some(x) => super::super::signing::address_text(
+                &faraday_bip::bitcoin::CompressedPublicKey(x.public_key),
+                ScriptType::Legacy,
+                Network::Regtest,
+            ),
+            None => panic!("no key at the path"),
+        };
+        assert!(matches!(
+            here(
+                &mut state,
+                10,
+                key_at(fp, "m/44'/1'/0'/0/0", ScriptType::Legacy, legacy.as_str()),
+                Format::Bip322
+            )
+            .err(),
+            Some(MessageRefusal::Format(_))
+        ));
+        // A key held for its backup, at the press and when the job ends.
+        let good = key_at(fp, "m/84'/1'/0'/0/0", ScriptType::NativeSegwit, "x");
+        let mut fx = give(
+            &mut state,
+            &cx,
+            11,
+            Change::SignMessage(SignMessage {
+                at: MessageAt::Key {
+                    fingerprint: fp,
+                    path: "m/44'/1'/0'/0/0".parse().unwrap_or_default(),
+                    script: ScriptType::Legacy,
+                    address: legacy.clone(),
+                },
+                text: Text::of("hi"),
+                format: Format::Bip137,
+            }),
+        );
+        assert!(fx.dones.is_empty() && fx.jobs.len() == 1, "the job signs");
+        let _ = give(&mut state, &cx, 12, Change::Hold(session::Hold(key)));
+        let (_, msg) = work(fx.jobs.remove(0));
+        let fx = seen(Session::update(&mut state, msg, &cx));
+        assert!(matches!(
+            only_done(fx),
+            session::Done::SignMessage(Err(MessageRefusal::Held(h))) if h == fp
+        ));
+        same!(
+            here(&mut state, 13, good, Format::Bip137).err(),
+            Some(MessageRefusal::Held(fp))
+        );
+    }
 }

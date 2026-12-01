@@ -139,6 +139,23 @@ impl TestView {
         )
     }
 
+    /// The offline device on `network`: a session that signs a regtest or testnet PSBT (a key
+    /// of the Practice demo is the only one a Practice session takes, so this is not it).
+    #[must_use]
+    pub fn device_on(network: Network) -> Self {
+        TestView::on(
+            network,
+            facts::device(),
+            Mode {
+                network,
+                practice: false,
+                online: false,
+                samples: None,
+                offered: Modes::new(&[1, 2, 3, 4]),
+            },
+        )
+    }
+
     /// Practice, Testnet, online.
     #[must_use]
     pub fn demo() -> Self {

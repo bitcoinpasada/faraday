@@ -303,7 +303,7 @@ fn signed_message(
             .keys
             .xpub_at(c, run.place, &run.path)
             .ok_or(MessageRefusal::CannotDerive(fp))?;
-        let gives = address_of(
+        let gives = address_text(
             &CompressedPublicKey(xpub.public_key),
             run.script,
             network,
@@ -336,7 +336,11 @@ fn signed_message(
 }
 
 /// The address of `pk` as `script` pays to it on `network` (`main`'s `explore::address_of`).
-fn address_of(pk: &CompressedPublicKey, script: ScriptType, network: Network) -> Text {
+pub(crate) fn address_text(
+    pk: &CompressedPublicKey,
+    script: ScriptType,
+    network: Network,
+) -> Text {
     let net = faraday_bip::bitcoin::Network::from(network);
     let kind = NetworkKind::from(net);
     let secp = faraday_bip::bitcoin::secp256k1::Secp256k1::verification_only();
