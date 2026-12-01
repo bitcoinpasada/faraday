@@ -1,9 +1,13 @@
+use faraday_kernel::session::PutOutbox;
 use faraday_kernel::shared::Changed;
+use faraday_kernel::vaults::{GpgChange, GpgEdit, GpgRefusal};
 use faraday_kernel::{
-    Carried, Ctx, Effects, FactsChanged, Feature, Gate, Notice, Public, View, vaults,
+    Carried, Ctx, Effects, FactsChanged, Feature, Gate, Notice, Public, ScanFor, View, vaults,
 };
 use faraday_keys::session::Reveal;
-use faraday_keys::vault::{VaultId, gpg_facts};
+use faraday_keys::vault::{VaultId, gpg_facts, gpg_field};
+use faraday_pgp::{Armor, armor};
+use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_vault::records::kind;
 
@@ -11,6 +15,8 @@ use crate::fault::Fault;
 use crate::restore::Live;
 use crate::rules::{self, Unusable};
 use crate::state::Paperkey;
+use crate::msg::Which;
+use crate::told::Told;
 use crate::{Gpg, Msg, Out, Press, State};
 
 /// Why a message is refused before `update` sees it. Public: no key, no line.
@@ -26,6 +32,12 @@ pub enum Refusal {
     RemoveFirst,
     /// This computer's clock is not known: no signature is made without it.
     NoClock,
+    /// Renew needs the new term chosen first.
+    ChooseTerm,
+    /// The clock is before the key's last signature (GnuPG's "Time conflict").
+    TimeConflict,
+    /// The key was revoked at this time: it renews nothing.
+    Revoked(u32),
 }
 
 impl Feature for Gpg {
@@ -54,12 +66,17 @@ impl Feature for Gpg {
                 begin(state, &file, names);
                 Effects::none()
             }
+            // Only the scan this feature asked for is answered; another, or a late one, is not.
             Msg::Code(bytes) => {
-                if let Some(live) = state.restore.as_mut() {
+                if std::mem::take(&mut state.scanning)
+                    && let Some(live) = state.restore.as_mut()
+                {
                     live.code(&bytes);
                 }
                 Effects::none()
             }
+            Msg::Edited(which, done) => edited(state, which, done, cx),
+            Msg::Placed(_) => Effects::none(),
         }
     }
 
@@ -111,6 +128,27 @@ impl Feature for Gpg {
                     None
                 }
             }
+            Msg::Press(Press::Term(_)) => state.shown.is_none().then_some(Refusal::NoKey),
+            Msg::Press(Press::KeepRevocation) => state.shown.is_none().then_some(Refusal::NoKey),
+            Msg::Press(Press::MarkRevoked) => {
+                if state.shown.is_none() {
+                    Some(Refusal::NoKey)
+                } else if view.clock.known().is_none() {
+                    Some(Refusal::NoClock)
+                } else {
+                    None
+                }
+            }
+            Msg::Press(Press::Renew) => renew_refusal(state, view),
+            Msg::Press(Press::Scan) => {
+                if view.mode.practice {
+                    Some(Refusal::Practice)
+                } else if state.restore.is_none() {
+                    Some(Refusal::NoRestore)
+                } else {
+                    None
+                }
+            }
             Msg::Press(Press::Next | Press::Again(_) | Press::Restore) => {
                 if state.restore.is_none() {
                     Some(Refusal::NoRestore)
@@ -121,7 +159,12 @@ impl Feature for Gpg {
                 }
             }
             Msg::Begin(..) => view.mode.practice.then_some(Refusal::Practice),
-            Msg::Show(..) | Msg::Cleared(_) | Msg::Key(_) | Msg::Code(_) => None,
+            Msg::Show(..)
+            | Msg::Cleared(_)
+            | Msg::Key(_)
+            | Msg::Code(_)
+            | Msg::Edited(..)
+            | Msg::Placed(_) => None,
         }
     }
 }
@@ -173,6 +216,163 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Effects::none()
         }
         Press::Restore => restore(state, cx),
+        Press::Scan => {
+            state.scanning = true;
+            Effects::none().out(Out::Scan(ScanFor::Text))
+        }
+        Press::Term(years) => {
+            state.term = Some(years);
+            Effects::none()
+        }
+        Press::Renew => renew(state, cx),
+        Press::MarkRevoked => mark_revoked(state, cx),
+        Press::KeepRevocation => keep_revocation(state, cx),
+    }
+}
+
+/// The record shown and what it says of itself, as the open vaults hold it now.
+fn shown_key<'a>(
+    state: &State,
+    view: &'a View<'_>,
+) -> Option<(VaultId, usize, faraday_keys::vault::RecordView<'a>)> {
+    let (vault, record) = state.shown?;
+    let r = view.vaults.open().records(vault).get(record)?;
+    (r.kind() == kind::GPG).then_some((vault, record, r))
+}
+
+/// Why Renew is refused before it asks anything, in `main`'s order (`gpg_renew`): a clock not yet
+/// checked is no refusal here (it opens Set the time instead, `time_asked`).
+fn renew_refusal(state: &State, view: &View<'_>) -> Option<Refusal> {
+    let Some((_, _, r)) = shown_key(state, view) else {
+        return Some(Refusal::NoKey);
+    };
+    view.clock.checked()?;
+    let Some(_) = state.term else {
+        return Some(Refusal::ChooseTerm);
+    };
+    let Some(now) = rules::clock(view.clock.known()) else {
+        return Some(Refusal::NoClock);
+    };
+    if let Some(t) = rules::revoked_at(r) {
+        return Some(Refusal::Revoked(t));
+    }
+    let facts = gpg_facts(r)?;
+    let last = rules::certified_at(r).unwrap_or(facts.created);
+    (last > now && last - now >= rules::SKEW).then_some(Refusal::TimeConflict)
+}
+
+/// Renew: new self-signatures with the term chosen, counted from now as `gpg --quick-set-expire`
+/// counts it (`main`'s `gpg_renew`). With the clock not checked, Set the time opens instead.
+fn renew(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    if cx.view.clock.checked().is_none() {
+        return Effects::none().out(Out::SetTime);
+    }
+    let (Some((vault, record, r)), Some(years), Some(now)) = (
+        shown_key(state, &cx.view),
+        state.term,
+        rules::clock(cx.view.clock.known()),
+    ) else {
+        return Effects::none();
+    };
+    let Some(facts) = gpg_facts(r) else {
+        return Effects::none();
+    };
+    // GnuPG signs one second after the last signature when the clock is within 4 seconds of it.
+    let last = rules::certified_at(r).unwrap_or(facts.created);
+    let at = now.max(last.saturating_add(1));
+    let expiry = match years {
+        0 => 0,
+        y => now
+            .saturating_sub(facts.created)
+            .saturating_add(y.saturating_mul(rules::YEAR)),
+    };
+    let edit = GpgEdit {
+        vault,
+        record,
+        edit: GpgChange::Renew { at, expiry },
+    };
+    Effects::none().change(edit, Which::Renew(years), Msg::Edited)
+}
+
+/// The key is marked revoked, as importing its own revocation certificate marks it in GnuPG.
+fn mark_revoked(state: &State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let (Some((vault, record)), Some(now)) =
+        (state.shown, rules::clock(cx.view.clock.known()))
+    else {
+        return Effects::none();
+    };
+    let edit = GpgEdit {
+        vault,
+        record,
+        edit: GpgChange::MarkRevoked(now),
+    };
+    Effects::none().change(edit, Which::Revoke, Msg::Edited)
+}
+
+/// Makes the revocation certificate a record lacks, with the clock as it is: nothing is made
+/// while the clock is not checked or the record keeps one (`main`'s `gpg_keep_revocation`).
+fn keep_revocation(state: &State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some((vault, record, r)) = shown_key(state, &cx.view) else {
+        return Effects::none();
+    };
+    let Some(now) = cx.view.clock.checked().and_then(|t| rules::clock(Some(t))) else {
+        return Effects::none();
+    };
+    if r.has(gpg_field::REVOCATION) {
+        return Effects::none();
+    }
+    let edit = GpgEdit {
+        vault,
+        record,
+        edit: GpgChange::KeepRevocation(now),
+    };
+    Effects::none().change(edit, Which::Keep, Msg::Edited)
+}
+
+/// The vault owner answered an edit: what the person is told, and for a renewal the key's public
+/// file offered to the Outbox, unless a file of that name waits there (GnuPG's batch mode does
+/// not overwrite either).
+fn edited(
+    state: &mut State,
+    which: Which,
+    done: Result<(), GpgRefusal>,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    if let Err(why) = done {
+        return Effects::none().note(Told::Refused(why));
+    }
+    match which {
+        Which::Keep => Effects::none(),
+        Which::Revoke => Effects::none().note(Told::MarkedRevoked),
+        Which::Renew(_) => {
+            state.term = None;
+            let Some((_, _, r)) = shown_key(state, &cx.view) else {
+                return Effects::none();
+            };
+            let (Some(facts), Some(cert)) = (gpg_facts(r), r.public(gpg_field::CERTIFICATE))
+            else {
+                return Effects::none();
+            };
+            let id = facts.user_ids.first().map_or("", |u| u.as_str());
+            let name = faraday_port::Text::fill("{}.asc", &[&rules::file_stem(id, &facts.fingerprint)]);
+            let taken = cx
+                .view
+                .session
+                .outbox()
+                .iter()
+                .any(|f| f.name.as_str().eq_ignore_ascii_case(name.as_str()));
+            if taken {
+                return Effects::none().note(Told::Exists(name));
+            }
+            let put = PutOutbox {
+                name: name.clone(),
+                bytes: Bytes::new(armor(Armor::PublicKey, cert).as_bytes().to_vec()),
+                secret: false,
+            };
+            Effects::none()
+                .change(put, (), |(), done| Msg::Placed(done.is_ok()))
+                .note(Told::Renewed(name, cx.view.facts.medium == faraday_port::values::Medium::SdCard))
+        }
     }
 }
 

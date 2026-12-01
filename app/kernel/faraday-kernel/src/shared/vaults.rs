@@ -227,8 +227,33 @@ pub struct KeepTicks {
     pub ticks: Vec<bool>,
 }
 
+/// An edit of one GPG key's record in an open vault (03 §7, `main`'s `gpg_renew`,
+/// `gpg_mark_revoked` and `gpg_keep_revocation`): the vault owner reads the record as untrusted,
+/// and writes only what is named here. The feature has worked the times out from its clock.
+pub struct GpgEdit {
+    pub vault: VaultId,
+    /// The record's place in the vault.
+    pub record: usize,
+    pub edit: GpgChange,
+}
+
+/// What a [`GpgEdit`] changes in the record.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum GpgChange {
+    /// New self-signatures made at `at` (Unix seconds) with the term `expiry` seconds after the
+    /// key's creation, 0 for none: the record's expiry and certificate are written together.
+    Renew { at: u32, expiry: u32 },
+    /// The key is marked revoked at this time, unless it is marked already (then nothing is
+    /// written and the answer is `Ok`).
+    MarkRevoked(u32),
+    /// The revocation certificate the record lacks is made, signed at this time, and kept; a
+    /// record that keeps one is left as it is (`Ok`).
+    KeepRevocation(u32),
+}
+
 pub enum Change {
     Put(Put),
+    GpgEdit(GpgEdit),
     Close(Close),
     Plan(Plan),
     NoteNonces(NoteNonces),
@@ -330,8 +355,30 @@ pub enum Unkept {
     Sealing,
 }
 
+/// Why a [`GpgEdit`] wrote nothing.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum GpgRefusal {
+    /// The vault is not open.
+    NoVault,
+    /// The vault cannot be written.
+    ReadOnly,
+    /// The vault is being sealed: nothing is written in it now.
+    Sealing,
+    /// The record is not there, or is not a GPG key the owner reads.
+    NoRecord,
+    /// A revoked key is renewed no more.
+    Revoked,
+    /// The record would pass the vault's ceiling.
+    NoRoom,
+    /// The record is one the seal cannot write.
+    Unwritable,
+    /// Memory is short for the copy of the document the write takes: this many MiB are needed.
+    Short(u32),
+}
+
 pub enum Done {
     Put(Result<(), PutRefusal>),
+    GpgEdit(Result<(), GpgRefusal>),
     Close(Closed),
     Plan(Result<(), PlanRefusal>),
     NoteNonces(()),
@@ -350,6 +397,7 @@ pub enum Changed {
 }
 
 change!(Vaults, Put => Result<(), PutRefusal>, Err(PutRefusal::NoVault));
+change!(Vaults, GpgEdit => Result<(), GpgRefusal>, Err(GpgRefusal::NoVault));
 change!(Vaults, Close => Closed, Closed::All);
 change!(Vaults, Plan => Result<(), PlanRefusal>, Err(PlanRefusal::NoVault));
 change!(Vaults, NoteNonces => (), ());

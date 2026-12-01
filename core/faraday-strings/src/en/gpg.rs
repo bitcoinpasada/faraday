@@ -212,6 +212,10 @@ macro_rules! words_gpg {
     gpg_restore_no_public_key: "Choose its public key first",
     /// Said when a key cannot be restored with a stick in the way or the self-test not passed.
     gpg_restore_remove_first: "Remove the stick first",
+    /// Said when a revoked key is asked to renew.
+    gpg_revoked_renews_nothing: "A revoked key is not renewed",
+    /// Button on a GPG key's page: keep the revocation certificate the key lacks.
+    gpg_keep_revocation_action: "Keep a revocation certificate",
         }
     };
 }

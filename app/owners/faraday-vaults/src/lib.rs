@@ -9,6 +9,7 @@
 
 #[cfg(test)]
 mod codes_tests;
+mod gpg;
 mod history;
 #[cfg(test)]
 mod history_tests;

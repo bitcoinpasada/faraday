@@ -20,6 +20,11 @@ impl Worded for Refusal {
             Refusal::Practice => s.gpg_practice_restores_nothing,
             Refusal::RemoveFirst => s.gpg_restore_remove_first,
             Refusal::NoClock => s.gpg_this_computer_s,
+            Refusal::ChooseTerm => s.gpg_choose_the_term,
+            Refusal::TimeConflict => s.gpg_time_conflict,
+            Refusal::Revoked(t) => {
+                return Line::Filled(Text::fill(s.gpg_revoked, &[&utc_date(u64::from(*t))]));
+            }
         })
     }
 }

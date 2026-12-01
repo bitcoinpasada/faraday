@@ -96,3 +96,38 @@ fn upper_hex(bytes: &[u8]) -> Text {
     }
     out
 }
+
+/// When the certificate in a record was last signed: the time of its self-signatures.
+pub fn certified_at(r: RecordView<'_>) -> Option<u32> {
+    faraday_pgp::signature_time(r.public(gpg_field::CERTIFICATE)?)
+}
+
+/// A Unix time as the person's zone reads it (`zone_min`: minutes east of UTC, none until one
+/// is chosen), for `utc_date` to print (`main`'s `local_secs`).
+pub fn local_secs(unix: u64, zone_min: Option<i16>) -> u64 {
+    let at = i64::try_from(unix)
+        .unwrap_or(i64::MAX)
+        .saturating_add(i64::from(zone_min.unwrap_or(0)) * 60);
+    u64::try_from(at).unwrap_or(0)
+}
+
+/// The name a key's public file is filed under, `{stem}.asc`: the user ID's name part, lower
+/// case with dashes, and the fingerprint's last eight digits (`main`'s `file_stem`).
+pub fn file_stem(user_id: &str, fp: &[u8; 20]) -> Text {
+    let name = user_id.split('<').next().unwrap_or(user_id).trim();
+    let name: Text = name
+        .chars()
+        .flat_map(char::to_lowercase)
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    let name = name.trim_matches('-');
+    let tail = upper_hex(&fp[16..]);
+    if name.is_empty() {
+        tail
+    } else {
+        let mut out = Text::of(name);
+        out.push('-');
+        out.push_str(&tail);
+        out
+    }
+}

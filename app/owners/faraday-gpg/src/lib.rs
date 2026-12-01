@@ -15,6 +15,7 @@ mod present;
 mod restore;
 mod rules;
 mod state;
+mod told;
 #[cfg(test)]
 mod tests;
 mod update;
@@ -24,7 +25,7 @@ use faraday_port::values::Anchor;
 
 pub use fault::Fault;
 pub use model::Model;
-pub use msg::{Msg, Out, Press};
+pub use msg::{Msg, Out, Press, Which};
 pub use rules::{DEFAULT_YEARS, SKEW, TEXT_MAX, Unusable, YEAR, small_text};
 pub use state::State;
 pub use update::Refusal;

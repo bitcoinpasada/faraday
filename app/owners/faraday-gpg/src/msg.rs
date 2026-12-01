@@ -1,4 +1,5 @@
-use faraday_kernel::{Gate, Message};
+use faraday_kernel::vaults::GpgRefusal;
+use faraday_kernel::{Gate, Message, Public, ScanFor};
 use faraday_keys::gpg::Restored;
 use faraday_keys::vault::VaultId;
 use faraday_port::Text;
@@ -20,6 +21,10 @@ pub enum Msg {
     /// Withheld: it begins a restore, whose lines are secret.
     #[withheld]
     Begin(Vec<u8>, Vec<(VaultId, Text)>),
+    /// The vault owner answered an edit of the key's record.
+    Edited(Which, Result<(), GpgRefusal>),
+    /// The renewed key's public file was offered to the Outbox; whether it went in.
+    Placed(bool),
     /// A paperkey code was scanned: its lines are taken at once in place of those typed.
     #[withheld]
     Code(Vec<u8>),
@@ -47,6 +52,20 @@ pub enum Out {
     /// the key's seeds.
     #[withheld]
     Restored(Box<Restored>),
+    /// The camera is asked for a paperkey's code; the answer is `Msg::Code`, taken only while
+    /// this ask is out.
+    Scan(ScanFor),
+}
+
+/// Which edit of the record an answer is for.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Which {
+    /// A renewal for this many years (0: never expires).
+    Renew(u32),
+    /// The key marked revoked.
+    Revoke,
+    /// The revocation certificate kept with the key.
+    Keep,
 }
 
 /// What a press on this feature's page sends.
@@ -62,4 +81,14 @@ pub enum Press {
     Again(u32),
     /// Restore the key from the lines checked.
     Restore,
+    /// The camera reads the paperkey's code.
+    Scan,
+    /// The new term, in years (0: never), for Renew.
+    Term(u32),
+    /// Renew the key for the term chosen.
+    Renew,
+    /// Mark the key revoked (held).
+    MarkRevoked,
+    /// Keep the revocation certificate the key lacks.
+    KeepRevocation,
 }
