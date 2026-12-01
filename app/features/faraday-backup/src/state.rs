@@ -444,6 +444,7 @@ impl BackUp {
     /// The open item closes once it is no longer listed or no longer the next to do.
     fn keep_open(&mut self) {
         if self.open.is_some() && self.open_row().is_none_or(|n| !self.reachable(n)) {
+            self.codex.put_away();
             self.open.set(None);
         }
     }

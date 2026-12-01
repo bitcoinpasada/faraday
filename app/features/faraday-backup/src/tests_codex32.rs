@@ -349,6 +349,7 @@ fn rotating_is_not_enough_once_the_threshold_of_strings_may_be_out() {
     let held = held(SEED);
     let cx = on(&view, &held);
     let mut flow = on_codex(&cx);
+    assert!(drawn_refused(&flow, &cx, EN.c32_rotate));
     let _ = flow.own(Own::SetRotate, &cx);
     let _ = flow.own(
         Own::SetMark {
@@ -396,12 +397,18 @@ fn a_share_added_takes_the_next_index_the_set_has_not_used() {
     let held = held(SEED);
     let cx = on(&view, &held);
     let mut flow = on_codex(&cx);
+    assert!(drawn_refused(&flow, &cx, EN.c32_add_a_share));
     let _ = flow.own(Own::SetAdd, &cx);
     let d = faraday_plan::codex32::index_of(b'd').expect("an index");
     assert_eq!(*set_of(&flow), SetStep::Typing(d));
     let _ = flow.own(Own::SetLeave, &cx);
     assert_eq!(*set_of(&flow), SetStep::None);
     let _ = flow.own(Own::OpenString(C), &cx);
+    assert!(drawn_refused(
+        &flow,
+        &cx,
+        EN.c32_replace.split('{').next().unwrap_or("")
+    ));
     let _ = flow.own(Own::SetReplace(C), &cx);
     assert_eq!(*set_of(&flow), SetStep::Typing(C));
 }
@@ -530,6 +537,7 @@ fn a_share_is_made_at_the_index_asked_from_the_strings_typed_in() {
     let cx = on(&view, &held);
     let mut flow = on_codex(&cx);
     let d = faraday_plan::codex32::index_of(b'd').expect("an index");
+    assert!(drawn_refused(&flow, &cx, EN.c32_add_a_share));
     let _ = flow.own(Own::SetAdd, &cx);
     type_set(&mut flow, &cx, &[SHARE_A, SHARE_C]);
     let _ = flow.own(Own::SetMake, &cx);
@@ -560,6 +568,7 @@ fn strings_of_another_key_make_no_share() {
     let held = held(other);
     let cx = on(&view, &held);
     let mut flow = on_codex(&cx);
+    assert!(drawn_refused(&flow, &cx, EN.c32_add_a_share));
     let _ = flow.own(Own::SetAdd, &cx);
     type_set(&mut flow, &cx, &[SHARE_A, SHARE_C]);
     let _ = flow.own(Own::SetMake, &cx);
@@ -575,7 +584,7 @@ fn strings_of_another_key_make_no_share() {
     );
 }
 
-/// Invariant: Past a flow's lock the set actions are refused: Add a share, Replace and Rotate do not start and Make makes nothing, and the card says the backup is past its lock.
+/// Invariant: With the backup's past-lock flag on (nothing turns it on yet), Add a share, Replace and Rotate do not start and Make makes nothing, and the card says the backup is past its lock.
 /// Regression: A share made past the lock changed the plan the flow keeps until its writes are done.
 /// Owner: app
 #[test]
@@ -584,6 +593,7 @@ fn past_a_flows_lock_no_string_is_made() {
     let held = held(SEED);
     let cx = on(&view, &held);
     let mut flow = on_codex(&cx);
+    assert!(drawn_refused(&flow, &cx, EN.c32_add_a_share));
     let _ = flow.own(Own::SetAdd, &cx);
     type_set(&mut flow, &cx, &[SHARE_A, SHARE_C]);
     let _ = flow.own(Own::PastLock(true), &cx);
@@ -614,6 +624,7 @@ fn a_rotated_set_is_made_under_a_new_identifier_from_a_full_draw() {
     let held = held(SEED);
     let cx = on(&view, &held);
     let mut flow = on_codex(&cx);
+    assert!(drawn_refused(&flow, &cx, EN.c32_rotate));
     let _ = flow.own(Own::SetRotate, &cx);
     let _ = flow.own(Own::SetCounted, &cx);
     for j in [A, C] {
@@ -762,6 +773,13 @@ fn buttons(flow: &BackUp, cx: &Ctx<'_>) -> Vec<(String, bool)> {
     })
 }
 
+/// Whether the card draws a button whose label starts with `label` refused.
+fn drawn_refused(flow: &BackUp, cx: &Ctx<'_>, label: &str) -> bool {
+    buttons(flow, cx)
+        .iter()
+        .any(|(l, refused)| l.starts_with(label) && *refused)
+}
+
 /// Invariant: Add a share, Replace and Rotate the set are drawn refused, with the one reason, while nothing can type the strings in or send the draw; no press on them starts a walk to destroying a paper string.
 /// Regression: The three were drawn live, and Rotate led the person to destroy their paper strings, to a new set that could never be made.
 /// Owner: app
@@ -853,4 +871,31 @@ fn a_shown_string_is_gone_once_another_item_is_opened() {
     let _ = flow.own(Own::Open(Item::Templates), &cx);
     let _ = flow.own(Own::Open(Item::Codex32(0)), &cx);
     assert!(!fields(&flow, &cx).iter().any(|f| f == SHARE_A));
+}
+
+/// Invariant: A rebuild that drops the codex32 row while a string is shown closes the item with nothing shown: the string does not wait, held, for the item to open again.
+/// Regression: The rebuild closed the open item without putting away its shown string and code, so they stayed held for an item that was not open.
+/// Owner: app
+#[test]
+fn a_rebuild_that_drops_the_item_leaves_no_string_shown() {
+    let view = TestView::device();
+    let held = held(SEED);
+    let cx = on(&view, &held);
+    let mut flow = on_codex(&cx);
+    let _ = flow.own(
+        Own::StringsMade {
+            seed: 0,
+            strings: vec![(A, SecretText::of(SHARE_A))],
+        },
+        &cx,
+    );
+    let _ = flow.own(Own::OpenString(A), &cx);
+    let _ = flow.own(Own::ShowString(A), &cx);
+    let _ = flow.own(Own::Cleared(BackUp::c32_gate()), &cx);
+    assert!(flow.codex().item(0).is_some_and(|s| s.shown().is_some()));
+    let mut answers = flow.answers().clone();
+    answers.set_c32(flow.shape(), 0, None);
+    flow.set_answers(answers, &cx);
+    assert_eq!(flow.open_codex(), None);
+    assert!(flow.codex().item(0).is_some_and(|s| s.shown().is_none()));
 }
