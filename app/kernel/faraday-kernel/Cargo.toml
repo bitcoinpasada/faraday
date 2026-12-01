@@ -18,6 +18,10 @@ faraday-vault = { path = "../../../core/faraday-vault" }
 faraday-strings = { path = "../../../core/faraday-strings" }
 faraday-kernel-derive = { path = "../faraday-kernel-derive" }
 
+[features]
+# `Nonces::of_entries`, for a feature's tests (03 §7.5).
+testkit = []
+
 [lints]
 workspace = true
 

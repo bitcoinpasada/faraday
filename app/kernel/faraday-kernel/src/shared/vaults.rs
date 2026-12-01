@@ -1,11 +1,16 @@
 //! The vault composite's reads and changes (03 §7.2, §7.3).
 
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+use faraday_bip::policy::WalletPolicy;
 use faraday_keys::vault::{OpenVaults, VaultId};
 use faraday_text::Text;
 use faraday_vault::Record;
 
 use super::change;
 use crate::cx::Edits;
+use crate::lock::{AtLock, Holds};
 use crate::message::Public;
 
 /// The vault area's pages, the vault composite's and its children's (06 §4.2). The kernel's, so
@@ -35,6 +40,11 @@ pub trait Read {
     /// Lock sheet to say whether the pool holds them (`main`'s `seal_answers_needed`).
     fn seal_answers(&self) -> usize {
         0
+    }
+    /// The nonce history (03 §7.5): an owned copy whose maps are shared, so a job takes it.
+    /// `Off` outside the vault owner and with no vault open.
+    fn nonces(&self) -> Nonces {
+        Nonces::default()
     }
 }
 
@@ -141,10 +151,26 @@ pub enum NoteEdit {
     VaultName(usize, Text),
 }
 
+/// The signatures a nonce check found valid in one transaction, to be noted in the history
+/// (03 §7.5). Answered `()` in every case: what is not noted is not an error.
+pub struct NoteNonces {
+    pub tx: [u8; 32],
+    pub entries: Vec<NonceEntry>,
+}
+
+/// A silent payments wallet has handed out `labels` labels: every open vault's record of the
+/// same wallet is raised to that count, never lowered (03 §7.6).
+pub struct RaiseLabels {
+    pub policy: WalletPolicy,
+    pub labels: u32,
+}
+
 pub enum Change {
     Put(Put),
     Close(Close),
     Plan(Plan),
+    NoteNonces(NoteNonces),
+    RaiseLabels(RaiseLabels),
 }
 
 /// Why a `Put` went nowhere: the vault owner's own, since `faraday_keys::Refusal` words what a key
@@ -180,10 +206,39 @@ pub enum PlanRefusal {
     NoRoom,
 }
 
+/// Why a [`RaiseLabels`] did not raise every record it found.
+#[derive(Public, PartialEq, Eq)]
+pub enum LabelsRefusal {
+    /// No open vault holds the wallet's record.
+    NoVault,
+    /// The vaults not raised; every other one holding the wallet was.
+    NotAll(Vec<NotRaised>),
+}
+
+/// A vault whose record of the wallet was not raised, and why.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub struct NotRaised {
+    pub vault: VaultId,
+    pub why: Unraised,
+}
+
+/// Why one vault's record was not raised.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Unraised {
+    /// The vault cannot be written.
+    ReadOnly,
+    /// The record would pass the vault's ceiling, or the memory to find out is short.
+    NoRoom,
+    /// The vault is being sealed: sent again at its next `Changed::Edited`.
+    Sealing,
+}
+
 pub enum Done {
     Put(Result<(), PutRefusal>),
     Close(Closed),
     Plan(Result<(), PlanRefusal>),
+    NoteNonces(()),
+    RaiseLabels(Result<(), LabelsRefusal>),
 }
 
 pub enum Changed {
@@ -191,8 +246,327 @@ pub enum Changed {
     Closed(VaultId),
     /// A record was put in or taken out.
     Edited(VaultId),
+    /// The nonce history's generation moved (03 §7.5).
+    Nonces,
 }
 
 change!(Vaults, Put => Result<(), PutRefusal>, Err(PutRefusal::NoVault));
 change!(Vaults, Close => Closed, Closed::All);
 change!(Vaults, Plan => Result<(), PlanRefusal>, Err(PlanRefusal::NoVault));
+change!(Vaults, NoteNonces => (), ());
+change!(Vaults, RaiseLabels => Result<(), LabelsRefusal>, Err(LabelsRefusal::NoVault));
+
+/// One signature that verified: the x of its key, the x of its nonce point (ECDSA's `r`,
+/// BIP-340's `R.x`; a MuSig2 partial's first public nonce) and the message it verified against
+/// (its sighash; for a MuSig2 partial, SHA-256 of the sighash and the aggregate nonce). Not
+/// secret.
+#[derive(Public, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct NonceEntry {
+    pub key: [u8; 32],
+    pub r: [u8; 32],
+    pub msg: [u8; 32],
+}
+
+/// The most nonce entries one vault keeps, and the most the history holds waiting (F227).
+pub const NONCE_CAP: usize = 10_000;
+
+/// Where a nonce was used before.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Before {
+    /// In an open vault's records.
+    Vault(VaultId),
+    /// Noted here and not yet sealed.
+    Here,
+}
+
+/// What the history says under a check's headline.
+#[derive(Public, Copy, PartialEq, Eq, Default)]
+pub enum History {
+    /// Not compared: no vault open, or the setting off.
+    #[default]
+    Off,
+    /// Compared against `vaults` open vaults, nothing used before.
+    Clean { vaults: usize },
+    /// Compared, but `records` nonce records of the open vaults do not read.
+    Unread { vaults: usize, records: usize },
+}
+
+/// Every message a key's nonce was used over, by key and nonce.
+type Index = BTreeMap<([u8; 32], [u8; 32]), Vec<[u8; 32]>>;
+
+fn add(index: &mut Index, e: &NonceEntry) {
+    let msgs = index.entry((e.key, e.r)).or_default();
+    if !msgs.contains(&e.msg) {
+        msgs.push(e.msg);
+    }
+}
+
+type Waiting = Vec<([u8; 32], Vec<NonceEntry>)>;
+
+/// What a nonce check compares against: what each open vault held when it was read, and what was
+/// noted here since (03 §7.5). Not secret. Its fields are private and the vault owner alone
+/// changes it (A37); a clone shares its maps.
+#[derive(Clone, Default)]
+pub struct Nonces {
+    /// The setting, as the owner last read it.
+    on: bool,
+    /// What each open vault holds.
+    /// A vault's `None` is a test's (`of_entries`), which has no store to name it.
+    held: Vec<(Option<VaultId>, Arc<Index>)>,
+    /// Entries noted here and not yet in a vault, by transaction, the oldest first.
+    pending: Arc<Waiting>,
+    /// The entries of `pending`, by key and nonce.
+    pending_index: Arc<Index>,
+    /// How many nonce records of each open vault do not read.
+    unread: Vec<(VaultId, usize)>,
+    /// How many distinct entries `held` and `pending` hold, counted when they change.
+    remembered: usize,
+    /// Goes up when the history changes.
+    generation: u64,
+}
+
+impl Nonces {
+    /// Whether a vault is open and the setting is on.
+    fn active(&self) -> bool {
+        self.on && !self.held.is_empty()
+    }
+
+    /// How a check reads against it: `Off` with the setting off or no vault open.
+    #[must_use]
+    pub fn history(&self) -> History {
+        let vaults = self.held.len();
+        let records: usize = self.unread.iter().map(|(_, n)| n).sum();
+        if !self.active() {
+            History::Off
+        } else if records > 0 {
+            History::Unread { vaults, records }
+        } else {
+            History::Clean { vaults }
+        }
+    }
+
+    /// Costs a map lookup per open vault. Where `e`'s key used `e`'s nonce over another message;
+    /// one of `own` (the entries of the file `e` is from, whose own reuse is for the check's
+    /// other rule) does not count. An open vault's record is named before one noted here.
+    #[must_use]
+    pub fn used_before(&self, e: &NonceEntry, own: &[NonceEntry]) -> Option<Before> {
+        if !self.active() {
+            return None;
+        }
+        let other = |i: &Index| {
+            i.get(&(e.key, e.r)).is_some_and(|msgs| {
+                msgs.iter().any(|m| {
+                    *m != e.msg
+                        && !own
+                            .iter()
+                            .any(|o| o.key == e.key && o.r == e.r && o.msg == *m)
+                })
+            })
+        };
+        self.held
+            .iter()
+            .find(|(_, h)| other(h))
+            .map(|(v, _)| v.map_or(Before::Here, Before::Vault))
+            .or_else(|| other(&self.pending_index).then_some(Before::Here))
+    }
+
+    /// How many signatures are remembered: what the open vaults held and what waits, each once.
+    #[must_use]
+    pub fn remembered(&self) -> usize {
+        if self.active() { self.remembered } else { 0 }
+    }
+
+    /// Goes up whenever the history changes: a check made at an older one is compared again.
+    #[must_use]
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    /// The transactions noted here and not yet in a vault, for the seal.
+    #[must_use]
+    pub fn pending(&self) -> &[([u8; 32], Vec<NonceEntry>)] {
+        &self.pending
+    }
+
+    /// Whether the history holds nothing at all.
+    fn is_empty(&self) -> bool {
+        self.held.is_empty() && self.pending.is_empty() && self.unread.is_empty()
+    }
+
+    /// Costs a walk of every held map and of the waiting one. Counts the distinct entries again.
+    fn recount(&mut self) {
+        let mut seen = BTreeSet::new();
+        for index in self
+            .held
+            .iter()
+            .map(|(_, h)| h)
+            .chain([&self.pending_index])
+        {
+            for ((key, r), msgs) in index.iter() {
+                for msg in msgs {
+                    seen.insert((*key, *r, *msg));
+                }
+            }
+        }
+        self.remembered = seen.len();
+    }
+
+    /// Takes in what open vault `id` holds, in place of what it was read to hold before, and how
+    /// many of its nonce records do not read. Nothing is read with the setting off (`main`'s
+    /// `take_held`).
+    pub fn read_vault(&mut self, id: VaultId, entries: &[NonceEntry], unreadable: usize) {
+        if !self.on {
+            return;
+        }
+        let mut index = Index::new();
+        for e in entries {
+            add(&mut index, e);
+        }
+        self.held.retain(|(v, _)| *v != Some(id));
+        self.unread.retain(|(v, _)| *v != id);
+        self.held.push((Some(id), Arc::new(index)));
+        if unreadable > 0 {
+            self.unread.push((id, unreadable));
+        }
+        self.generation += 1;
+        self.recount();
+    }
+
+    /// Adds the entries of `tx` not yet noted, with the setting on and a vault open; whether any
+    /// was added, which decides `Changed::Nonces`. `pending` holds at most [`NONCE_CAP`]
+    /// entries: past it the oldest transaction goes first, the one just noted last, cut to the
+    /// cap if it alone passes it (`main`'s `note`).
+    pub fn note(&mut self, tx: [u8; 32], entries: &[NonceEntry]) -> bool {
+        if !self.active() || entries.is_empty() {
+            return false;
+        }
+        let pending = Arc::make_mut(&mut self.pending);
+        let at = match pending.iter().position(|(t, _)| *t == tx) {
+            Some(at) => at,
+            None => {
+                pending.push((tx, Vec::new()));
+                pending.len() - 1
+            }
+        };
+        let mut added = false;
+        for e in entries {
+            if !pending[at].1.contains(e) {
+                pending[at].1.push(*e);
+                add(Arc::make_mut(&mut self.pending_index), e);
+                added = true;
+            }
+        }
+        if !added {
+            if pending[at].1.is_empty() {
+                pending.remove(at);
+            }
+            return false;
+        }
+        self.trim(at);
+        self.generation += 1;
+        self.recount();
+        true
+    }
+
+    /// Keeps `pending` to the cap; the transaction at `latest` is the last to go.
+    fn trim(&mut self, mut latest: usize) {
+        let total = |p: &Waiting| p.iter().map(|(_, e)| e.len()).sum::<usize>();
+        if total(&self.pending) <= NONCE_CAP {
+            return;
+        }
+        let pending = Arc::make_mut(&mut self.pending);
+        while total(pending) > NONCE_CAP && pending.len() > 1 {
+            let first = usize::from(latest == 0);
+            pending.remove(first);
+            if first < latest {
+                latest -= 1;
+            }
+        }
+        let over = total(pending).saturating_sub(NONCE_CAP);
+        if over > 0 {
+            let entries = &mut pending[0].1;
+            entries.truncate(entries.len() - over);
+        }
+        let mut index = Index::new();
+        for e in pending.iter().flat_map(|(_, es)| es) {
+            add(&mut index, e);
+        }
+        self.pending_index = Arc::new(index);
+    }
+
+    /// `open` are the vaults open now: what the history holds of any other leaves, and with no
+    /// vault open at all what waits goes too (`main`'s `sync_open`). Whether anything went.
+    pub fn keep_open(&mut self, open: &[VaultId]) -> bool {
+        let before = self.held.len() + self.unread.len();
+        self.held
+            .retain(|(v, _)| v.is_some_and(|v| open.contains(&v)));
+        self.unread.retain(|(v, _)| open.contains(v));
+        let mut changed = self.held.len() + self.unread.len() != before;
+        if open.is_empty() && !self.pending.is_empty() {
+            self.pending = Arc::default();
+            self.pending_index = Arc::default();
+            changed = true;
+        }
+        if changed {
+            self.generation += 1;
+            self.recount();
+        }
+        changed
+    }
+
+    /// The setting, as the owner reads it: off keeps what waits, unused; nothing is noted,
+    /// compared or written until it is on again. Whether it changed.
+    pub fn set_on(&mut self, on: bool) -> bool {
+        if self.on == on {
+            return false;
+        }
+        self.on = on;
+        if !on {
+            // What was read from the vaults is read again when it is on.
+            self.held.clear();
+            self.unread.clear();
+            self.recount();
+        }
+        self.generation += 1;
+        true
+    }
+
+    /// The setting as last set.
+    #[must_use]
+    pub fn is_on(&self) -> bool {
+        self.on
+    }
+
+    /// One open vault holding `entries`, for a feature's tests.
+    #[cfg(any(test, feature = "testkit"))]
+    #[must_use]
+    pub fn of_entries(entries: &[NonceEntry]) -> Nonces {
+        let mut index = Index::new();
+        for e in entries {
+            add(&mut index, e);
+        }
+        let mut n = Nonces {
+            on: true,
+            held: vec![(None, Arc::new(index))],
+            ..Nonces::default()
+        };
+        n.recount();
+        n
+    }
+}
+
+impl AtLock for Nonces {
+    fn holds(&self) -> Holds {
+        Holds {
+            session: !self.is_empty(),
+            ..Holds::NONE
+        }
+    }
+
+    fn hide(&mut self) {}
+
+    /// Empty: not secret, and carried by no entry (03 §7.5).
+    fn at_lock(&mut self) {
+        *self = Nonces::default();
+    }
+}

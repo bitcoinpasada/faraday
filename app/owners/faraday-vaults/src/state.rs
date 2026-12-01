@@ -1,5 +1,5 @@
 use faraday_crypto::work::Compute;
-use faraday_kernel::vaults::{self, LockBlock};
+use faraday_kernel::vaults::{self, LockBlock, Nonces};
 use faraday_kernel::{AtLock, Carried, Ctx, Edits, Feature, Gate, Holds, Loss, Public};
 use faraday_keys::vault::{OpenVaults, SEAL_RANDOM_LEN, VaultId};
 use faraday_text::Text;
@@ -92,9 +92,20 @@ pub struct Open {
     /// The key files the next seals write and the files that go with them, until the seal
     /// settles each (`main`'s `key_outbox` and `key_chosen`).
     pub(crate) key_files: Vec<KeyPend>,
+    /// The open vaults a seal would write waiting nonce entries into: counted as changed, so the
+    /// Lock sheet and the seal agree (03 §7.5).
+    nonce_marks: Vec<VaultId>,
 }
 
 impl Open {
+    /// The vaults the waiting nonce entries would change are `marks`.
+    pub(crate) fn set_nonce_marks(&mut self, marks: Vec<VaultId>) {
+        if self.nonce_marks != marks {
+            self.nonce_marks = marks;
+            self.read.clear();
+        }
+    }
+
     /// An item moved from `from` into `to` waits for `to`'s seal.
     pub(crate) fn moved_add(&mut self, from: VaultId, to: VaultId) {
         self.moved.push((from, to));
@@ -194,7 +205,9 @@ impl Open {
     /// `changes > 0` or `rekeyed`, and not read-only).
     pub fn changed(&self, id: VaultId) -> bool {
         self.store.read_only(id).is_none()
-            && (self.each.iter().any(|o| o.id == id && o.changes > 0) || self.store.rekeyed(id))
+            && (self.each.iter().any(|o| o.id == id && o.changes > 0)
+                || self.store.rekeyed(id)
+                || self.nonce_marks.contains(&id))
     }
 
     /// A record of vault `id` was put in, changed or taken out.
@@ -324,6 +337,7 @@ impl Open {
         let each = &self.each;
         self.moved
             .retain(|&(o, t)| each.iter().any(|e| e.id == o) && each.iter().any(|e| e.id == t));
+        self.nonce_marks.retain(|m| each.iter().any(|e| e.id == *m));
     }
 }
 
@@ -359,6 +373,7 @@ impl AtLock for Open {
         self.moved.clear();
         self.from_codes = false;
         self.key_files.clear();
+        self.nonce_marks.clear();
     }
 }
 
@@ -386,6 +401,9 @@ pub struct State {
     /// The device check's gates asked for the children, by the child that asked.
     #[lock(public)]
     pub(crate) gates: Gates,
+    /// The nonce history (03 §7.5): not secret, carried by no entry, emptied after the seal.
+    #[lock(session)]
+    pub(crate) nonces: Nonces,
 }
 
 impl State {
@@ -400,6 +418,7 @@ impl State {
             open: Open::default(),
             summaries: Summaries::default(),
             gates: Gates::default(),
+            nonces: Nonces::default(),
         }
     }
 }
@@ -410,6 +429,7 @@ impl State {
 pub(crate) struct Reader<'a> {
     pub(crate) open: &'a Open,
     pub(crate) current: Option<VaultId>,
+    pub(crate) nonces: &'a Nonces,
 }
 
 impl vaults::Read for Reader<'_> {
@@ -432,6 +452,10 @@ impl vaults::Read for Reader<'_> {
     fn seal_answers(&self) -> usize {
         self.open.answers
     }
+
+    fn nonces(&self) -> Nonces {
+        self.nonces.clone()
+    }
 }
 
 impl vaults::Read for State {
@@ -453,6 +477,10 @@ impl vaults::Read for State {
 
     fn seal_answers(&self) -> usize {
         self.open.answers
+    }
+
+    fn nonces(&self) -> Nonces {
+        self.nonces.clone()
     }
 }
 

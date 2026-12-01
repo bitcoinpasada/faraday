@@ -13,6 +13,7 @@
 
 mod model;
 mod msg;
+pub mod nonces;
 mod outcome;
 mod page;
 pub mod plan;
