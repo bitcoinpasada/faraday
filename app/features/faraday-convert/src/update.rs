@@ -686,8 +686,13 @@ impl StepFlow for Convert {
                 // A split codex32 set is made without the identifiers other sets carry, which
                 // `main` passed: not offered until they are (Open).
                 Press::K(_) | Press::N(_) => Some(Refusal::NotOffered),
-                Press::Parts(_) | Press::Slip(_) | Press::Make => {
+                Press::Parts(_) | Press::Make => {
                     (self.at != Step::Settings || !self.settings).then_some(Refusal::NotOffered)
+                }
+                // A shape the randomness cannot pay for is a press the card does not draw.
+                Press::Slip(by) => {
+                    (self.at != Step::Settings || !self.settings || !self.slip_offered(view, *by))
+                        .then_some(Refusal::NotOffered)
                 }
                 Press::Part(_) => self.part_of().is_none().then_some(Refusal::NotOffered),
                 Press::Show => None,
