@@ -5442,6 +5442,15 @@ mod search {
             (f.counter, f.account, f.address.as_str()),
             (counter, account, address.as_str())
         );
+        // A find that sits first in a round, reached from the round before it.
+        let fx = give(
+            &mut state,
+            &cx,
+            5,
+            search(key, SearchDial::Account, "bc1qqq", counter - 32),
+        );
+        let fx = finished(&mut state, &cx, fx);
+        assert_eq!(found(&fx, 5).counter, counter);
         // The next search starts just past a find.
         let fx = give(
             &mut state,
