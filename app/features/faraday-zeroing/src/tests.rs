@@ -8,7 +8,7 @@ use faraday_port::storage::{
 };
 use faraday_port::{Answer, Ask, Failure, Text};
 
-use crate::{Kind, Msg, Out, Press, Refusal, Said, State, Why, Zeroing};
+use crate::{Kind, Msg, Out, Press, Pulled, Refusal, Said, State, Why, Zeroing};
 
 type Reply = Box<dyn FnOnce(StorageAnswer) -> Msg>;
 
@@ -455,4 +455,51 @@ fn a_failed_delete_and_a_failed_step_say_why() {
     assert!(stopped_words.contains(&worded(&v, &Failure::ReadOnly)));
     assert_ne!(worded(&v, &Failure::Gone), worded(&v, &Failure::ReadOnly));
     assert!(state.zeroing().is_none());
+}
+
+/// Invariant: The line the visit's log keeps (made when it was said) is the line drawn for the same thing, for every line zeroing says and every failure it names.
+/// Regression: The log line was worded apart from the drawn one, so a failure's reason in the visit's log read otherwise than the kernel's words for it.
+/// Owner: app
+#[test]
+fn the_logged_line_is_the_drawn_line() {
+    let v = view();
+    let n = || Text::of("a.txt");
+    let kinds = || {
+        vec![
+            Kind::Unsupported,
+            Kind::Unavailable,
+            Kind::Busy,
+            Kind::Silent,
+            Kind::Gone,
+            Kind::TooLarge,
+            Kind::NoRoom,
+            Kind::ReadOnly,
+            Kind::NotFat,
+            Kind::Malformed,
+            Kind::Empty,
+            Kind::Declined,
+            Kind::Adapter,
+            Kind::LeftBehind(Text::of("left.txt")),
+            Kind::Os(5),
+        ]
+    };
+    let mut lines = vec![
+        Said::Deleted(n()),
+        Said::NameOnly(n()),
+        Said::FreeZeroed(n()),
+        Said::PartitionZeroed(n()),
+        Said::PartitionPasses(n(), 2),
+        Said::Stopped(40),
+        Said::StoppedBy(7, Why::Pulled(Pulled::Stick)),
+        Said::StoppedBy(7, Why::Pulled(Pulled::SdCard)),
+    ];
+    for kind in kinds() {
+        lines.push(Said::NotDeleted(n(), kind));
+    }
+    for kind in kinds() {
+        lines.push(Said::StoppedBy(7, Why::Failed(kind)));
+    }
+    for line in &lines {
+        assert_eq!(line.line().as_str(), worded(&v, line));
+    }
 }

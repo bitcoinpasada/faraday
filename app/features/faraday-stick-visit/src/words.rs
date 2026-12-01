@@ -155,6 +155,7 @@ pub(crate) fn logged(s: &Strings, m: Medium, line: &Logged) -> (Text, bool) {
         ),
         Logged::NotWritten(name, w) => (not_written(s, m, name, why(s, *w)), false),
         Logged::Given(name) => (not_written(s, m, name, s.visit_taken_name_taken), false),
+        Logged::Said(line, ok) => (line.clone(), *ok),
     }
 }
 

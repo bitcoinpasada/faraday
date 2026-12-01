@@ -146,6 +146,9 @@ pub enum Logged {
     NotWritten(Text, Why),
     /// A write given up: the name was taken and the answer was Cancel, or the stick was pulled.
     Given(Text),
+    /// A line zeroing said of a delete or a zeroing, worded when it was said, and whether it went
+    /// well.
+    Said(Text, bool),
 }
 
 /// One file of the last write: what became of it.

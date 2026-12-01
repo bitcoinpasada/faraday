@@ -1536,3 +1536,73 @@ fn an_outbox_and_an_inbox_file_of_one_name_are_both_answered() {
     let asked_about: Vec<(FileId, bool)> = state.names.iter().map(|t| (t.id, t.inbox)).collect();
     assert_eq!(asked_about, vec![(out_id, false), (in_id, true)]);
 }
+
+/// Invariant: A file zeroing deleted from the stick shown is no longer ticked to copy, whether the visit or the person ticked it; the same name on another stick stays ticked.
+/// Regression: The visit had no message for a deleted file, so Copy went on to read a file that was gone.
+/// Owner: app
+#[test]
+fn a_deleted_file_leaves_the_ticks_of_its_stick_only() {
+    let view = TestView::device().with_sticks(vec![
+        stick("a", false, &[("x.txt", 1), ("y.txt", 1)]),
+        stick("b", false, &[("x.txt", 1)]),
+    ]);
+    let ticked = |state: &mut State| {
+        state.inn = vec![Text::of("x.txt"), Text::of("y.txt")];
+        state.inn_own = vec![Text::of("x.txt")];
+    };
+    let delete = |stick: &str| Msg::Deleted {
+        stick: id(stick),
+        name: Text::of("x.txt"),
+    };
+    let mut state = State::new(None);
+    ticked(&mut state);
+    let _ = run(&mut state, &view, delete("a"));
+    assert_eq!(state.inn, vec![Text::of("y.txt")]);
+    assert!(state.inn_own.is_empty());
+
+    ticked(&mut state);
+    let _ = run(&mut state, &view, delete("b"));
+    assert_eq!(state.inn.len(), 2);
+    assert_eq!(state.inn_own.len(), 1);
+}
+
+/// Invariant: A line zeroing said reaches the visit's log as it was said, good or bad, and is drawn there beside the lines of a write or a copy.
+/// Regression: A failed delete or a stopped zeroing was not in the visit's log, so the person was never told it had failed.
+/// Owner: app
+#[test]
+fn what_zeroing_said_is_in_the_visits_log() {
+    let view = TestView::device().with_sticks(vec![stick("a", false, &[("x.txt", 1)])]);
+    let mut state = State::new(None);
+    let _ = run(
+        &mut state,
+        &view,
+        Msg::Said(Text::of("x.txt could not be deleted: gone"), false),
+    );
+    let _ = run(
+        &mut state,
+        &view,
+        Msg::Said(Text::of("Stopped at 40%"), false),
+    );
+    let _ = run(
+        &mut state,
+        &view,
+        Msg::Said(Text::of("y.txt deleted"), true),
+    );
+    let words: Vec<(String, bool)> = state
+        .log
+        .iter()
+        .map(|l| {
+            let (t, ok) =
+                crate::words::logged(&faraday_strings::EN, faraday_port::values::Medium::Stick, l);
+            (t.as_str().to_owned(), ok)
+        })
+        .collect();
+    assert_eq!(
+        words,
+        vec![
+            ("x.txt could not be deleted: gone".to_owned(), false),
+            ("Stopped at 40%".to_owned(), false),
+            ("y.txt deleted".to_owned(), true),
+        ]
+    );
+}

@@ -58,6 +58,13 @@ pub enum Msg {
     /// An Outbox file's removal after it was written, or the Inbox's after a secret was
     /// refused: the owner's answer.
     Marked,
+    /// A file was deleted from `stick` (zeroing's answer): it is no longer chosen to copy.
+    Deleted {
+        stick: StickId,
+        name: Text,
+    },
+    /// A line of the log from zeroing, made when it was said, and whether it went well.
+    Said(Text, bool),
 }
 
 /// What the Inbox did with a file the visit put there.

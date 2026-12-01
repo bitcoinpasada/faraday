@@ -11,7 +11,7 @@ use faraday_present::{Present, offer};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
-use crate::msg::{Said, What, Why};
+use crate::msg::{Kind, Said, What, Why};
 use crate::rules::{holds, key_file_only};
 use crate::state::{Delete, Zero};
 use crate::{HOLD, Model, Msg, Press, Refusal, State, Zeroing, scroll};
@@ -49,39 +49,72 @@ fn text_of(line: &Line) -> Text {
 
 impl Worded for Said {
     fn words(&self, show: &Show<'_>) -> Line {
-        let s = show.strings();
-        let one = |template: &str, a: &Text| Line::Filled(Text::fill(template, &[a.as_str()]));
+        Line::Filled(self.text(show.strings(), &|kind| text_of(&kind.failure().words(show))))
+    }
+}
+
+impl Said {
+    /// The line as the visit's log keeps it, made when it is said (`main` made it so): a failure
+    /// is worded as the kernel words `port::Failure`.
+    #[must_use]
+    pub fn line(&self) -> Text {
+        self.text(&faraday_strings::EN, &|kind| {
+            failure_words(&faraday_strings::EN, kind)
+        })
+    }
+
+    fn text(&self, s: &Strings, failed: &dyn Fn(&Kind) -> Text) -> Text {
+        let one = |template: &str, a: &Text| Text::fill(template, &[a.as_str()]);
         match self {
             Said::Deleted(n) => one(s.stick_wipe_deleted, n),
             Said::NameOnly(n) => one(s.stick_wipe_name_only, n),
-            Said::NotDeleted(n, why) => Line::Filled(Text::fill(
+            Said::NotDeleted(n, why) => Text::fill(
                 s.stick_wipe_not_deleted,
-                &[n.as_str(), text_of(&why.failure().words(show)).as_str()],
-            )),
+                &[n.as_str(), failed(why).as_str()],
+            ),
             Said::FreeZeroed(label) => one(s.stick_wipe_free_space, label),
             Said::PartitionZeroed(label) => one(s.stick_wipe_s_partition_zeroed, label),
-            Said::PartitionPasses(label, n) => Line::Filled(Text::fill(
+            Said::PartitionPasses(label, n) => Text::fill(
                 s.stick_wipe_s_partition,
                 &[label.as_str(), Text::num(u64::from(*n)).as_str()],
-            )),
-            Said::Stopped(percent) => Line::Filled(Text::fill(
+            ),
+            Said::Stopped(percent) => Text::fill(
                 s.stick_wipe_stopped_percent,
                 &[Text::num(u64::from(*percent)).as_str()],
-            )),
+            ),
             Said::StoppedBy(percent, why) => {
                 let why = match why {
                     Why::Pulled(pulled) => {
                         Text::fill(s.stick_wipe_the_was, &[noun(s, Medium::from(*pulled))])
                     }
-                    Why::Failed(kind) => text_of(&kind.failure().words(show)),
+                    Why::Failed(kind) => failed(kind),
                 };
-                Line::Filled(Text::fill(
+                Text::fill(
                     s.stick_wipe_stopped,
                     &[Text::num(u64::from(*percent)).as_str(), why.as_str()],
-                ))
+                )
             }
         }
     }
+}
+
+/// The words the kernel gives a failure (`faraday-kernel`'s `Worded for Failure`), for a line made
+/// without a `Show`. A failure that names a file is that name.
+fn failure_words(s: &Strings, kind: &Kind) -> Text {
+    Text::of(match kind {
+        Kind::Unsupported => s.storage_no_host_read,
+        Kind::Unavailable | Kind::Adapter | Kind::Empty | Kind::Os(_) => s.fat_io,
+        Kind::Busy => s.storage_stick_busy,
+        Kind::Silent => s.storage_disk_silent,
+        Kind::Gone => s.disk_gone,
+        Kind::TooLarge => s.fat_too_large,
+        Kind::NoRoom => s.fat_full,
+        Kind::ReadOnly => s.files_read_only,
+        Kind::NotFat => s.fat_boot_signature,
+        Kind::Malformed => s.storage_answer_malformed,
+        Kind::Declined => s.files_denied,
+        Kind::LeftBehind(name) => name.as_str(),
+    })
 }
 
 /// Minutes, at least one, as words.

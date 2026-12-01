@@ -11,9 +11,9 @@ pub enum Msg {
     BootImport(faraday_boot_import::Msg),
     StickVisit(faraday_stick_visit::Msg),
     Zeroing(faraday_zeroing::Msg),
-    /// A line zeroing says (a delete done or failed, a zeroing ended or stopped), told to the
-    /// person as a note: the visit has no log message to take it.
-    ZeroingSaid(faraday_zeroing::Said, bool),
+    /// A file zeroing deleted from a stick: the boot import's list and the visit's chosen files
+    /// drop it, one after the other.
+    ZeroingDeleted(faraday_port::storage::StickId, faraday_text::Text),
     /// A press on a child's page or the Files page, as it is drawn: `From<Press>` makes the
     /// message the press means.
     Press(Press),
