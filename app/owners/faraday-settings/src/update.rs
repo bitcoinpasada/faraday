@@ -395,7 +395,7 @@ mod tests {
         let mut state = started();
         let _ = given(&mut state, Choice::IdleLock(0));
         let _ = given(&mut state, Choice::Zone(-210));
-        let _ = given(&mut state, Choice::SealAmounts(true));
+        let _ = given(&mut state, Choice::SealAmounts(false));
         state.settings_mut().offset_secs = -42;
         state.settings_mut().checked = true;
         let mut carried = Carried::empty();
@@ -405,7 +405,7 @@ mod tests {
         let kept = next.settings_mut();
         assert_eq!(kept.idle_lock_min, 0);
         assert_eq!(kept.zone_min, Some(-210));
-        assert!(kept.seal_amounts && kept.checked);
+        assert!(!kept.seal_amounts && kept.checked);
         assert_eq!(kept.offset_secs, -42);
 
         // An entry that cannot be read starts the defaults.

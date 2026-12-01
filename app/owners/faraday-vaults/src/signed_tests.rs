@@ -282,3 +282,73 @@ fn what_waits_is_carried_across_a_lock_and_read_back_at_start() {
     assert_eq!(refused(&later, 8, &[3]), None);
     assert_eq!(refused(&later, 9, &[2]), None);
 }
+
+/// Invariant: a vault sealed with a transaction's record is read when opened with the setting off, and the same transaction stating other amounts is refused naming the vault.
+/// Regression: the open read a vault only with the setting on, so a person who turned the memory off for one session signed a transaction again with other amounts.
+/// Owner: app
+#[test]
+fn a_vault_opened_with_the_setting_off_is_still_read() {
+    let (on, off) = (settings(true), settings(false));
+    let view = TestView::device().with_selftest_passed();
+    let mut cx = view.ctx();
+    cx.view.settings = &on;
+    let mut state = start(&view);
+    let id = open(&mut state, &cx, "a.kdbx", 7, 1);
+    note(&mut state, &cx, 9, &[5000, 700]);
+    sealing_close(&mut state, &cx);
+    assert_eq!(written(&state, id).len(), 1);
+    cx.view.settings = &off;
+    let mut later = start(&view);
+    let _ = seen(Vaults::update(
+        &mut later,
+        Msg::Opened(Box::new(reopened(&mut state, id, "a.kdbx", 1))),
+        &cx,
+    ));
+    let id = later
+        .open
+        .each()
+        .last()
+        .map(|o| o.id)
+        .unwrap_or_else(|| unreachable!());
+    assert_eq!(refused(&later, 9, &[5000, 701]), Some(Before::Vault(id)));
+}
+
+/// Invariant: a carried entry of what waits that cannot be read (cut short) starts the next build with nothing noted and nothing refused, and a whole one is read.
+/// Regression: a cut entry was half applied, so a start noted a transaction with amounts that were never signed (rule R22).
+/// Owner: app
+#[test]
+fn a_carried_entry_that_cannot_be_read_notes_nothing() {
+    use faraday_kernel::CarryValue;
+    use faraday_vault_seal::amounts::Waiting;
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let good = Waiting(vec![SignedAmounts {
+        tx: [9; 32],
+        amounts: vec![1, 2],
+    }])
+    .encode();
+    let bytes = good.expose().to_vec();
+    assert!(Waiting::decode(&bytes[..bytes.len() - 1]).is_none());
+    let carry = |kept: Vec<u8>| {
+        faraday_kernel::Carried::from_carry(
+            faraday_port::storage::Carry {
+                inbox: Vec::new(),
+                outbox: Vec::new(),
+                kept: vec![(
+                    faraday_text::Text::of(WAITING_NAME),
+                    faraday_port::bytes::Bytes::new(kept),
+                )],
+            },
+            false,
+        )
+    };
+    let mut cut = carry(bytes[..bytes.len() - 1].to_vec());
+    let later = State::start(&mut cut, &cx);
+    assert_eq!(vaults::Read::amounts(&later).remembered(), 0);
+    assert_eq!(refused(&later, 9, &[3]), None);
+    let mut whole = carry(bytes);
+    let later = State::start(&mut whole, &cx);
+    assert_eq!(refused(&later, 9, &[3]), Some(Before::Here));
+}
+
+const WAITING_NAME: &str = "vault-seal.signed-amounts";
