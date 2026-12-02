@@ -265,6 +265,8 @@ pub enum Press {
     KeyAsk,
     /// The key file dialog's three rows and its Cancel.
     KeyMake,
+    /// The hold the Make a key file dialog asks.
+    KeyHold,
     KeyChoose,
     KeyRemove,
     KeyCancel,

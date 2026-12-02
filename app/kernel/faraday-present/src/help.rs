@@ -1,8 +1,14 @@
 //! The helpers every `present` shares (04 §2).
 
 use faraday_kernel::{Feature, JobKind, Line, Refused, Running, Show, View};
-use faraday_organisms::{BusyModel, Offered, PassModel, PassView, Pressed, Shown};
+use faraday_organisms::content::Block;
+use faraday_organisms::{
+    BusyModel, HoldModel, HoldTone, Offered, PassModel, PassView, Pressed, Shown,
+};
 use faraday_pass_field::Press as PassPress;
+use faraday_port::values::{Anchor, Medium};
+use faraday_strings::Strings;
+use faraday_text::Text;
 
 /// A control's press or why not, from the one gate (A10, V11).
 pub fn offer<P: Pressed, F: Feature>(
@@ -15,6 +21,40 @@ pub fn offer<P: Pressed, F: Feature>(
         None => Offered::Yes(press),
         Some(refusal) => Offered::Refused(press, refused(&refusal)),
     }
+}
+
+/// The blocks that ask **Save without encryption?** (F129) before a secret file goes to the stick
+/// or card: what goes where, how safe that is, and the hold `offered` carries. Every sender of a
+/// secret file asks through this one; a page declares the files' `names` and the hold's `id`.
+pub fn plain_hold<'s, P: Pressed>(
+    s: &'static Strings,
+    medium: Medium,
+    names: &Text,
+    id: Anchor,
+    offered: Offered<P>,
+) -> Vec<Block<'s, P>> {
+    let noun = match medium {
+        Medium::SdCard => s.medium_card_or_stick_inline,
+        _ => s.medium_stick_inline,
+    };
+    vec![
+        Block::Headline(Shown::plain(s.plain_title)),
+        Block::Heading(Shown::made(Text::fill(
+            s.plain_goes_on,
+            &[names.as_str(), noun, noun],
+        ))),
+        Block::Heading(Shown::made(Text::fill(s.plain_as_safe, &[noun]))),
+        Block::Heading(Shown::made(Text::fill(
+            s.plain_stick_exposed,
+            &[noun, noun],
+        ))),
+        Block::Hold(HoldModel {
+            label: Shown::plain(s.plain_hold),
+            tone: HoldTone::Warning,
+            id,
+            offered,
+        }),
+    ]
 }
 
 /// A worded line as the kit's text.

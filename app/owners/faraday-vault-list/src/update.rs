@@ -195,12 +195,36 @@ fn press_on(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
                 state.create.focus = None;
             }
         }
-        Press::Go => return go(state),
+        // A vault with a key file drawn for it is made only by the hold that saves the key file
+        // without encryption: Create's plain press asks for none.
+        Press::Go => {
+            if !state
+                .create
+                .form
+                .as_ref()
+                .is_some_and(|f| matches!(f.key, KeyChoice::Make))
+            {
+                return go(state);
+            }
+        }
+        Press::GoHold => {
+            if state
+                .create
+                .form
+                .as_ref()
+                .is_some_and(|f| matches!(f.key, KeyChoice::Make))
+                && !state.busy()
+            {
+                state.held_go = true;
+                return go(state);
+            }
+        }
     }
     Effects::none()
 }
 
 fn set_key(state: &mut State, key: KeyChoice) {
+    state.held_go = false;
     if let Some(form) = state.create.form.as_mut() {
         form.key = key;
         form.error = None;
@@ -440,6 +464,7 @@ pub(crate) fn begin_make(state: &mut State, free: Option<u32>, cx: &Ctx<'_>) -> 
         return None;
     };
     let key = matches!(form.key, KeyChoice::Make);
+    let held = key && core::mem::take(&mut state.held_go);
     let file = match &form.key {
         KeyChoice::File(file, _) => Some(*file),
         KeyChoice::None | KeyChoice::Make => None,
@@ -451,6 +476,7 @@ pub(crate) fn begin_make(state: &mut State, free: Option<u32>, cx: &Ctx<'_>) -> 
         id: [0; 16],
         typed: form.name.clone(),
         key,
+        held,
         file,
         cost: Cost {
             memory_kib,
@@ -577,7 +603,11 @@ fn made(
     }
     // A key file Create made is kept with the vault or not at all: its KeePass document must
     // reach the Outbox, else no vault is kept.
-    let document = if making.key {
+    let document = if making.key && !making.held {
+        // No completed hold: no key file leaves and no vault is kept.
+        form.error = Some(Problem::KeyNotKept);
+        return Effects::none();
+    } else if making.key {
         match stretched.key_file_document(Reveal::OutboxFile(Part::KeyFile)) {
             Some(held) => Some(Bytes::new(held.to_vec())),
             None if stretched.error().is_some() => None,
@@ -629,9 +659,8 @@ fn made(
                             .chain(cx.view.session.inbox())
                             .any(|f| f.name.as_str().eq_ignore_ascii_case(n))
                     });
-                    // A key file is a secret let out. Faraday draws it and no hold is asked
-                    // today: `Consent::held` here would require one.
-                    let secret = Consent::vault_key_file(cx.compute, doc.expose());
+                    // A key file is a secret let out, held for first (F129): `making.held`.
+                    let secret = Consent::held(cx.compute, &[doc.expose().as_slice()]);
                     Effects::none().change(
                         PutOutbox {
                             name: keyx,
@@ -646,6 +675,27 @@ fn made(
             }
         }
     }
+}
+
+/// The name the key file drawn for a vault typed as `typed` is put under: a free `.keyx` against
+/// the Outbox and Files, next to the vault's own free name.
+pub(crate) fn key_file_name(typed: &str, view: &View<'_>) -> Text {
+    let taken = |n: &str| {
+        view.session
+            .outbox()
+            .iter()
+            .chain(view.session.inbox())
+            .any(|f| f.name.as_str().eq_ignore_ascii_case(n))
+    };
+    let name = free_vault_name(
+        &vault_stem(typed),
+        view.session
+            .outbox()
+            .iter()
+            .chain(view.session.inbox())
+            .map(|f| f.name.as_str()),
+    );
+    faraday_vault::file::free_keyx(&name, taken)
 }
 
 fn put_vault(state: &mut State) -> Effects<Msg, Out> {

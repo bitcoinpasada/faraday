@@ -146,16 +146,41 @@ pub(crate) fn words_line(m: &Mnemonic) -> Zeroizing<Vec<u8>> {
     v
 }
 
-/// The name seed form `what` of the seed with fingerprint `fp` is written as on a stick:
-/// `seed-{fp}.txt`, `seedqr-{fp}.png`, the fingerprint in lower case (`main`'s
-/// `seed_stick_name`).
-pub(crate) fn seed_name(what: What, fp: &str) -> Option<Text> {
-    let fp: Text = fp.chars().flat_map(char::to_lowercase).collect();
+/// The name seed form `what` is written as on a stick, the `n`th: `seed-{n}.txt`,
+/// `seedqr-{n}.png`. A secret file's name says nothing of whose it is: no fingerprint, no wallet
+/// name (owner, 2026-12-02).
+pub(crate) fn seed_name(what: What, n: u32) -> Option<Text> {
     match what {
-        What::Words => Some(Text::fill("seed-{}.txt", &[&fp])),
-        What::SeedQr => Some(Text::fill("seedqr-{}.png", &[&fp])),
+        What::Words => Some(Text::fill(
+            "seed-{}.txt",
+            &[&Text::formatted(format_args!("{n}"))],
+        )),
+        What::SeedQr => Some(Text::fill(
+            "seedqr-{}.png",
+            &[&Text::formatted(format_args!("{n}"))],
+        )),
         _ => None,
     }
+}
+
+/// The least number whose words and SeedQR names no file of the Outbox or Files has, so that a
+/// second seed saved is never written over the first.
+fn free_seed_number(view: &faraday_kernel::View<'_>) -> u32 {
+    let taken = |n: &str| {
+        view.session
+            .outbox()
+            .iter()
+            .chain(view.session.inbox())
+            .any(|f| f.name.as_str().eq_ignore_ascii_case(n))
+    };
+    (1u32..)
+        .find(|n| {
+            [What::Words, What::SeedQr]
+                .into_iter()
+                .filter_map(|w| seed_name(w, *n))
+                .all(|name| !taken(name.as_str()))
+        })
+        .unwrap_or(1)
 }
 
 /// A wallet's name in lower case, anything but letters and digits a hyphen: what its public files
@@ -195,9 +220,7 @@ pub(crate) fn open(state: &mut State, cx: &Ctx<'_>) {
     };
     let lines = match r.kind() {
         kind::KEY => {
-            let Some(fp) = state.place.found.of(id, version, i).map(|k| k.1.clone()) else {
-                return;
-            };
+            let n = free_seed_number(&cx.view);
             // Only a key with words: the language is read here and the words dropped at once.
             let Some(language) = store
                 .words_of(cx.compute, r, Reveal::BackupStick(Part::Words))
@@ -211,7 +234,7 @@ pub(crate) fn open(state: &mut State, cx: &Ctx<'_>) {
                 .filter_map(|w| {
                     Some(Line {
                         what: w,
-                        names: vec![seed_name(w, fp.as_str())?],
+                        names: vec![seed_name(w, n)?],
                         made: Vec::new(),
                         ticked: true,
                     })

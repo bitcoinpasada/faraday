@@ -33,6 +33,9 @@ pub(crate) enum More {
     Key,
     /// **Choose a file**: the list of files in Files.
     Pick,
+    /// **Make a key file**: the hold that saves its file without encryption (F129), asked before
+    /// the key is drawn.
+    Hold,
 }
 
 /// What the page asks the store of a vault's key file. It holds a key or a file's bytes: no
@@ -147,6 +150,9 @@ struct Wait {
 #[derive(Default)]
 pub(crate) struct KeyFiles {
     pub(crate) more: Option<More>,
+    /// The hold was completed for the key file under way: the one Outbox put it ends in takes
+    /// it, and nothing else does. Not kept past a lock, a cancel or the put.
+    held: bool,
     ticket: u32,
     wait: Option<Wait>,
 }
@@ -239,6 +245,15 @@ pub(crate) fn key_ask(state: &mut State, cx: &Ctx<'_>) {
 /// The dialog is given up, whichever way.
 pub(crate) fn cancel(state: &mut State) {
     state.key.more = None;
+    state.key.held = false;
+}
+
+/// **Make a key file**: the hold that saves its file without encryption is asked first.
+pub(crate) fn make(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    if target(state, &cx.view).is_some() && state.key.more == Some(More::Key) && !state.key.busy() {
+        state.key.more = Some(More::Hold);
+    }
+    Effects::none()
 }
 
 /// The name `{stem}.keyx` in the Outbox: a number after the stem where another file of Files or
@@ -253,15 +268,22 @@ fn free_keyx(view: &View<'_>, vault_file: &str) -> Text {
     })
 }
 
-/// **Make a key file**: 32 bytes are drawn from the session.
-pub(crate) fn make(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    let Some(id) = target(state, &cx.view).filter(|_| state.key.more == Some(More::Key)) else {
+/// The name the key file made for vault `id` will be put under, for the hold that asks first.
+pub(crate) fn keyx_name(state: &State, view: &View<'_>, id: VaultId) -> Option<Text> {
+    let file = state.place.each.iter().find(|e| e.0 == id)?;
+    Some(free_keyx(view, file.1.as_str()))
+}
+
+/// The hold of **Make a key file** completed: 32 bytes are drawn from the session.
+pub(crate) fn hold(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some(id) = target(state, &cx.view).filter(|_| state.key.more == Some(More::Hold)) else {
         return Effects::none();
     };
     if state.key.busy() {
         return Effects::none();
     }
     state.key.more = None;
+    state.key.held = true;
     let ticket = state.key.begin(id, Stage::Draw);
     Effects::none().change(
         Draw {
@@ -288,7 +310,10 @@ pub(crate) fn drew(
     };
     let bytes = match drew {
         Ok(bytes) if bytes.expose().len() == 32 => bytes,
-        _ => return Effects::none().note(Said::NoRandomness),
+        _ => {
+            state.key.held = false;
+            return Effects::none().note(Said::NoRandomness);
+        }
     };
     let mut random = Zeroizing::new([0u8; 32]);
     random.copy_from_slice(bytes.expose());
@@ -396,14 +421,17 @@ pub(crate) fn applied(
             let keyx = free_keyx(&cx.view, file.as_str());
             let mut document = document;
             let bytes = Bytes::new(core::mem::take(&mut *document));
-            let secret = Consent::vault_key_file(cx.compute, bytes.expose());
+            // The hold just completed is for this key file and no other.
+            if !core::mem::take(&mut state.key.held) {
+                return undo(state, wait.vault);
+            }
+            let secret = Consent::held(cx.compute, &[bytes.expose().as_slice()]);
             let ticket = state.key.begin(wait.vault, Stage::Put);
             Effects::none().change(
                 PutOutbox {
                     name: keyx,
                     bytes,
-                    // A key file is a secret let out. Faraday draws it and no hold is asked
-                    // today: `Consent::held` here would require one.
+                    // A key file is a secret let out, held for first (F129).
                     secret,
                 },
                 ticket,
@@ -425,6 +453,7 @@ pub(crate) fn applied(
 
 /// The key made cannot be kept: it is taken back.
 fn undo(state: &mut State, vault: VaultId) -> Effects<Msg, Out> {
+    state.key.held = false;
     let ticket = state.key.begin(vault, Stage::Undo);
     Effects::none().out(Out::KeyFile(ticket, vault, Box::new(KeyEdit::Unmake)))
 }

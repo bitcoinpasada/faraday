@@ -846,15 +846,6 @@ impl Consent {
         }
     }
 
-    /// Costs a SHA-256. A vault's key file, which Faraday draws and the person holds nothing for
-    /// today. This is the one place that passes without a hold: requiring the hold there is a
-    /// change of its call to [`Consent::held`].
-    pub fn vault_key_file(c: &Compute, bytes: &[u8]) -> Consent {
-        Consent {
-            digests: vec![sha256_whole(c, bytes)],
-        }
-    }
-
     /// Whether a hold was completed for the file of this digest.
     #[must_use]
     pub fn covers(&self, digest: &[u8; 32]) -> bool {

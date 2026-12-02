@@ -10,6 +10,7 @@ use faraday_text::Text;
 use faraday_vault::file::Error;
 use faraday_vault::kdbx::{Error as Kdbx, Unsupported};
 
+use crate::CREATE_HOLD;
 use crate::cost::{PRESETS, SIZES};
 use crate::form::{Card, CreateForm, Focus};
 use crate::steps;
@@ -305,10 +306,32 @@ fn create<'s>(
             size: faraday_organisms::CautionSize::Body,
         }));
     }
-    blocks.push(Block::Buttons(vec![
-        button(state, view, s.vault_create_vault, Style::Filled, Press::Go),
-        button(state, view, s.vault_cancel, Style::Text, Press::Leave),
-    ]));
+    if matches!(form.key, crate::form::KeyChoice::Make) {
+        // The key file drawn is saved without encryption: the hold asks first and makes the vault.
+        let names = crate::update::key_file_name(&form.name, view);
+        blocks.extend(faraday_present::plain_hold(
+            s,
+            view.facts.medium,
+            &names,
+            CREATE_HOLD,
+            gate(state, view, Press::GoHold),
+        ));
+    } else {
+        blocks.push(Block::Buttons(vec![button(
+            state,
+            view,
+            s.vault_create_vault,
+            Style::Filled,
+            Press::Go,
+        )]));
+    }
+    blocks.push(Block::Buttons(vec![button(
+        state,
+        view,
+        s.vault_cancel,
+        Style::Text,
+        Press::Leave,
+    )]));
     Content(blocks)
 }
 
