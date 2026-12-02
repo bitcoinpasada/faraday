@@ -110,6 +110,8 @@ pub struct MenuPageModel<'s, A: Pressed> {
     pub on_placed: Option<OnPlaced<A>>,
     /// The session pane glides to its new place when the pair moves, keyed by this anchor.
     pub glide: Option<Anchor>,
+    /// The scroll of the tile in a pair, within the window's height.
+    pub tile_scroll: Option<Anchor>,
     /// The page's own left pane where its [`Panes`] say `Left::Own`: drawn at `(x, y, w)`,
     /// returns its height.
     pub own: Option<OwnFn<'s, A>>,
@@ -663,7 +665,7 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
                 details: m.details.as_ref(),
                 guide: None,
                 on_placed: m.on_placed,
-                scroll: Some(panes.tile_scroll),
+                scroll: m.tile_scroll,
                 glide: m.glide,
             };
             crate::panes::draw_with(panes, ui, (0.0, cw), y, parts, tile)
@@ -709,6 +711,7 @@ mod tests {
             details: None,
             on_placed: None,
             glide: None,
+            tile_scroll: None,
             own: None,
         }
     }
@@ -1008,10 +1011,6 @@ mod tests {
             tile: Tile::Card,
             stacks: false,
             narrow: Narrow::OneColumn,
-            tile_scroll: Anchor {
-                scope: "menu",
-                n: 9,
-            },
         });
         m.own = Some(&own);
         let presses = presses_at(&m, false);

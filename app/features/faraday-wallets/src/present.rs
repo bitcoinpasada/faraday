@@ -267,6 +267,7 @@ pub fn page<'s>(
                 details: None,
                 on_placed: None,
                 glide: None,
+                tile_scroll: None,
                 own: None,
             },
         }

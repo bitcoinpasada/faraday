@@ -197,6 +197,7 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, _show: &Show<'s>)
                     details: None,
                     on_placed: None,
                     glide: None,
+                    tile_scroll: None,
                     own: None,
                 },
             }))

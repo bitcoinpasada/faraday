@@ -726,7 +726,8 @@ pub struct WaysModel<'s, A> {
 /// Gives the box (x, y, w, h) its height: level 1 and, at High contrast, an outline.
 fn raise<A: Pressed>(how: Option<Raise>, ui: &mut Ui<'_, A>, (x, y, w, h): (f32, f32, f32, f32)) {
     let Some(how) = how else { return };
-    if how == Raise::Level {
+    // A flow on screen drops every height but its own card's (F331).
+    if how == Raise::Level && !ui.flow_shown() {
         ui.shadow(x, y, w, h, h / 2.0, ELEVATION_SHEET);
     }
     if ui.theme.is_high_contrast() {
@@ -1053,7 +1054,7 @@ const MARK_H: f32 = 32.0;
 /// on the mark, its capitals 9 tall, each tab a touch target tall as an icon and label in a row
 /// (the current one on a pill), Scan under the last, the lock tag at the foot.
 pub fn draw_sidebar<A: Pressed>(m: &SidebarModel<'_, A>, ui: &mut Ui<'_, A>, h: f32) {
-    if m.raised {
+    if m.raised && !ui.flow_shown() {
         ui.shadow(0.0, 0.0, m.w, h, 0.0, ELEVATION_SHEET);
     }
     ui.fill(0.0, 0.0, m.w, h, 0.0, Role::SurfaceContainerLow);

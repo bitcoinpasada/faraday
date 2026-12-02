@@ -507,48 +507,69 @@ fn wide<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f32
         (None, Width::Full) => (MARGIN_WIDE, cw - 2.0 * MARGIN_WIDE),
     };
     let under = pair.is_none();
-    let top = PAGE_TOP_BAR;
-    let raised = pair.is_some();
-    // The raised card stands a padding round its content.
-    let (cy, inset) = if raised { (top + PAD, PAD) } else { (top, 0.0) };
-    let view = (x - inset, top, w + 2.0 * inset, h - top);
-    if raised {
-        let inner = ui.measured(|ui| column(m, ui, (x, 0.0, w), (false, under)));
-        let bh = (inner + 2.0 * PAD).min(view.3 - GAP);
-        ui.fill(view.0, top, view.2, bh, SHAPE_L, Role::SurfaceContainerLow);
-        // The raised card is outlined at High contrast alone.
-        if ui.theme.is_high_contrast() {
-            ui.stroke(view.0, top, view.2, bh, SHAPE_L, Role::Outline);
+    // The flow's one card, raised at level 3 (F331): round both panes of the pair, round the
+    // one column otherwise. Its content starts half a padding lower than a flat page's.
+    let content_top = PAGE_TOP_BAR + PAD / 2.0;
+    let (_, clip_end) = panes::limits(true, false, content_top, h);
+    // What scrolls stands in the card's flat part, a corner's radius inside its foot, so a moved
+    // frame moves nothing of the card's shape.
+    let view_end = clip_end - SHAPE_L;
+    let alone = pair.is_none() && (m.lead.is_some() || !m.choices.is_empty());
+    let column_need = ui.measured(|ui| {
+        let mut used = column(m, ui, (x, 0.0, w), (false, under));
+        // The room holds no pair: Your choices stand under the card.
+        if alone {
+            used += GAP + choices(m, ui, (x, used + GAP, w), (false, false));
         }
-    }
+        used
+    });
+    let pane_need = pair.map_or(0.0, |p| {
+        let (px, pw) = (p.pane_x + CHOICES_INSET, p.pane_w - 2.0 * CHOICES_INSET);
+        ui.measured(|ui| choices(m, ui, (px, 0.0, pw), (true, true)))
+    });
+    // The card ends level, where the longer side ends, at most a padding above the window's foot.
+    let longer = panes::level(column_need, pane_need, clip_end - PAD - content_top);
+    let (left, right) = pair.map_or((x, x + w), |p| (p.pane_x, x + w));
+    panes::pair_card(ui, (left, right), (content_top, content_top + longer));
     ui.anchor(m.step);
     ui.set_step(m.step);
-    let clip = ui.rect(view.0, view.1, view.2, view.3);
-    let open = ui.region_open(Region::new(card_scroll(m.step), clip));
-    let mut used = column(m, ui, (x, cy, w), (false, under));
-    // The room holds no pair: Your choices stand under the card.
-    if pair.is_none() && (m.lead.is_some() || !m.choices.is_empty()) {
-        used += GAP + choices(m, ui, (x, cy + used + GAP, w), (false, false));
+    let on_card = |region: Region| {
+        region
+            .on(Role::SurfaceContainerLow)
+            .fades_into(Role::SurfaceContainerLow)
+    };
+    // The step's side runs from the divider (a padding outside the column where there is none)
+    // to the card's right edge.
+    let from = pair.map_or(x - PAD, |p| x - p.gap / 2.0);
+    let clip = ui.rect(
+        from,
+        content_top,
+        x + w + PAD - from,
+        view_end - content_top,
+    );
+    let open = ui.region_open(on_card(Region::new(card_scroll(m.step), clip)));
+    let mut used = column(m, ui, (x, content_top, w), (false, under));
+    if alone {
+        used += GAP + choices(m, ui, (x, content_top + used + GAP, w), (false, false));
     }
-    ui.region_close(open, cy + used + FLOW_END_PAD - (view.1 + view.3));
+    ui.region_close(open, content_top + used + FLOW_END_PAD - clip_end);
     if let Some(p) = pair {
         let (px, pw) = (p.pane_x + CHOICES_INSET, p.pane_w - 2.0 * CHOICES_INSET);
-        let clip = ui.rect(p.pane_x, top, p.pane_w, h - top);
         let id = Anchor {
             scope: "flow choices",
             n: m.step.n,
         };
-        let open = ui.region_open(Region::new(id, clip));
-        let used = choices(m, ui, (px, cy, pw), (true, true));
-        ui.region_close(open, cy + used + CHOICES_INSET - h);
-        ui.fill(
-            p.pane_x + p.pane_w + p.gap / 2.0,
-            top,
-            1.0,
-            h - top - GAP,
-            0.0,
-            Role::OutlineVariant,
+        let divider = p.pane_x + p.pane_w + p.gap / 2.0;
+        let clip = ui.rect(
+            p.pane_x - PAD,
+            content_top,
+            divider - p.pane_x + PAD,
+            view_end - content_top,
         );
+        let open = ui.region_open(on_card(Region::new(id, clip)));
+        let used = choices(m, ui, (px, content_top, pw), (true, true));
+        ui.region_close(open, content_top + used + CHOICES_INSET - clip_end);
+        panes::divider(ui, (divider, content_top - PAD, content_top + longer + PAD));
     }
 }
 
@@ -718,6 +739,7 @@ mod tests {
         let mut c = canvas_sized(160, (1000, 700));
         let out = frame(&mut c, &at_rest(None), |ui| {
             ui.compact = false;
+            ui.clear(Role::Surface);
             if high {
                 ui.theme = faraday_atoms::Theme::all()
                     .find(|t| t.is_high_contrast())
@@ -746,7 +768,7 @@ mod tests {
         let m = flow(2);
         let place = panes::pair(1000.0).expect("the pair fits");
         let x = (place.card_x + 100.0) as i32;
-        let edge = 16; // the card's top: the page's top margin
+        let edge = 8; // the card's top: a padding above its content
         let (std, _) = wide_frame(&m, false);
         let (hc, _) = wide_frame(&m, true);
         let on_edge = |px: &[u8]| {
@@ -755,8 +777,24 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         let inside = |px: &[u8]| pixel_at(px, (x, edge + 6));
-        assert!(on_edge(&std).iter().skip(1).all(|p| *p == inside(&std)));
+        assert!(on_edge(&std).iter().skip(2).all(|p| *p == inside(&std)));
         assert!(on_edge(&hc).iter().any(|p| *p != inside(&hc)));
+    }
+
+    /// Invariant: The pair is one raised card: a pixel just above its top edge is darker than the page, and the divider between the panes runs from the card's content top to where the taller side ends, not to the window's foot.
+    /// Regression: The card drawn flat, or only round the step column, or the divider drawn from the top bar to the window's foot.
+    /// Owner: kit
+    #[test]
+    fn the_pair_is_one_card_with_a_shadow_and_a_short_divider() {
+        let m = flow(2);
+        let place = panes::pair(1000.0).expect("the pair fits");
+        let (px, _) = wide_frame(&m, false);
+        // Just above the card's top, where its shadow falls, against the page far above it.
+        assert_ne!(pixel_at(&px, (600, 7)), pixel_at(&px, (600, 0)));
+        let at = (place.pane_x + place.pane_w + place.gap / 2.0) as i32;
+        let line = pixel_at(&px, (at, 100));
+        assert_ne!(line, pixel_at(&px, (at, 690)));
+        assert_ne!(line, pixel_at(&px, (at, 8)));
     }
 
     /// Invariant: The row of the open step is drawn in the secondary container, a row of another step is not.
