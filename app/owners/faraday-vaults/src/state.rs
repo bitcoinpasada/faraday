@@ -93,6 +93,8 @@ pub struct Open {
     unsealed: Vec<Text>,
     /// Each open vault by the name it shows, as read with `unsealed`.
     names: Vec<Text>,
+    /// The file each open vault was opened from, in the order of `names`.
+    sources: Vec<faraday_kernel::FileId>,
     /// What the vaults and the session were when [`Open::kept_in`] was read.
     kept_read: Option<(Vec<(VaultId, u64)>, Edits)>,
     /// Which open vault holds each session wallet and key, as read.
@@ -257,6 +259,7 @@ impl Open {
     /// It costs a look-up of each open vault's label record, and works nothing else out.
     pub(crate) fn refresh_unsealed(&mut self) {
         self.names = self.each.iter().map(|o| self.vault_label(o)).collect();
+        self.sources = self.each.iter().map(|o| o.source).collect();
         self.unsealed = self
             .each
             .iter()
@@ -625,6 +628,7 @@ impl AtLock for Open {
         self.answers = 0;
         self.unsealed.clear();
         self.names.clear();
+        self.sources.clear();
         self.kept_read = None;
         self.kept_in.clear();
         self.keys_done.clear();
@@ -753,6 +757,10 @@ impl vaults::Read for Reader<'_> {
         &self.open.names
     }
 
+    fn open_sources(&self) -> &[faraday_kernel::FileId] {
+        &self.open.sources
+    }
+
     fn key_file_pending(&self, file: faraday_kernel::FileId) -> bool {
         self.open.key_file_pending(file)
     }
@@ -774,7 +782,23 @@ impl vaults::Read for State {
     fn last_seal(&self) -> vaults::LastSeal {
         let last = self.seal.last();
         vaults::LastSeal {
-            lost: last.lost(),
+            lost: last.0.iter().any(|o| {
+                matches!(
+                    o.how,
+                    faraday_vault_seal::How::Lost(
+                        faraday_vault_seal::Why::Full(_)
+                            | faraday_vault_seal::Why::CannotWrite
+                            | faraday_vault_seal::Why::Memory(_)
+                            | faraday_vault_seal::Why::Failed
+                    )
+                )
+            }),
+            no_seed: last.0.iter().any(|o| {
+                matches!(
+                    o.how,
+                    faraday_vault_seal::How::Lost(faraday_vault_seal::Why::NoSeed)
+                )
+            }),
             step_dropped: last.0.iter().any(|o| {
                 matches!(
                     o.how,
@@ -817,6 +841,10 @@ impl vaults::Read for State {
 
     fn open_names(&self) -> &[Text] {
         &self.open.names
+    }
+
+    fn open_sources(&self) -> &[faraday_kernel::FileId] {
+        &self.open.sources
     }
 
     fn key_file_pending(&self, file: faraday_kernel::FileId) -> bool {
