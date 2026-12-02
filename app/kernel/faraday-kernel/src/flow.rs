@@ -48,11 +48,12 @@ pub trait StepFlow: AtLock + Sized + 'static {
     fn refuses(&self, m: &Self::Own, view: &View<'_>) -> Option<Self::Refusal>;
     /// What the flow owes others once its page is done, whether or not a page is behind it: the
     /// order to a session owner to forget what it holds on the flow's behalf (an aezeed, a set of
-    /// shares), never a key, a vault or a file. The runner asks it, then calls `left`, at a
-    /// cancel, at a Back that leaves and at `Notice::Left`. A flow that finishes ends through its
-    /// product's Back, which leaves the page and so reaches `Notice::Left`.
-    fn owes(&mut self) -> FlowFx<Self> {
-        Effects::none()
+    /// shares), never a key, a vault or a file: `Owed` holds only changes of the `Forget` kind, so
+    /// nothing else can be said. The runner asks it, then calls `left`, at a cancel, at a Back that
+    /// leaves and at `Notice::Left`. A flow that finishes ends through its product's Back, which
+    /// leaves the page and so reaches `Notice::Left`.
+    fn owes(&mut self) -> Owed<Self> {
+        Owed::none()
     }
     /// The flow is cancelled. No effects of its own: what it owes is `owes`.
     fn cancelled(&mut self) -> Ending;
@@ -78,6 +79,42 @@ pub enum FlowMsg<S, M> {
 
 pub type FlowFx<F> =
     Effects<FlowMsg<<F as StepFlow>::Step, <F as StepFlow>::Own>, <F as StepFlow>::Out>;
+
+mod sealed {
+    pub trait Sealed {}
+    impl Sealed for crate::shared::session::ForgetAezeed {}
+    impl Sealed for crate::shared::session::ForgetSet {}
+}
+
+/// A session change that only makes the session forget something it holds for a flow (A29). Only
+/// the kernel names them, so a flow cannot offer a change of a key, a vault or a file as owed.
+pub trait Forget: sealed::Sealed + crate::shared::Change<Done = ()> + 'static {}
+impl Forget for crate::shared::session::ForgetAezeed {}
+impl Forget for crate::shared::session::ForgetSet {}
+
+/// What a flow owes at its ending: orders to forget what a session owner holds on its behalf, and
+/// nothing else. It cannot be made from effects, so a Cancel or a page left cannot remove a key,
+/// a vault or a file (A29).
+pub struct Owed<F: StepFlow>(FlowFx<F>);
+
+impl<F: StepFlow> Owed<F> {
+    /// Nothing owed.
+    #[must_use]
+    pub fn none() -> Self {
+        Owed(Effects::none())
+    }
+
+    /// One more thing to forget; `then` is the message the answer becomes.
+    #[must_use]
+    pub fn forget<R: Forget>(self, what: R, then: fn(u8, ()) -> FlowMsg<F::Step, F::Own>) -> Self {
+        Owed(self.0.change(what, 0u8, then))
+    }
+
+    /// The orders, for the runner to send.
+    pub fn into_effects(self) -> FlowFx<F> {
+        self.0
+    }
+}
 
 impl<S: Public, M: Message> Message for FlowMsg<S, M> {
     fn kind(&self) -> &'static str {
@@ -142,7 +179,7 @@ impl<F: StepFlow> Flow<F> {
     /// The page is done by a cancel or a Back that leaves, with or without a page behind it:
     /// what the flow owes is asked, then its secrets go.
     fn ended(&mut self) -> FlowFx<F> {
-        let owed = self.inner.owes();
+        let owed = self.inner.owes().into_effects();
         self.inner.left();
         self.inner.hide();
         owed
@@ -308,7 +345,7 @@ impl<F: StepFlow> Feature for F {
         let mut fx = state.inner.notice(notice, cx);
         match notice {
             Notice::Left => {
-                fx = fx.and(state.inner.owes());
+                fx = fx.and(state.inner.owes().into_effects());
                 state.inner.left();
                 state.inner.hide();
             }

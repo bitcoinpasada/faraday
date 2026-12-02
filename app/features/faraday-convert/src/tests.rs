@@ -855,11 +855,19 @@ mod aezeed {
     fn a_cancel_pays_the_forget_without_a_page_left() {
         let v = holding_view();
         let mut c = on_aezeed(&v);
-        assert!(forgets(&mut seen(StepFlow::owes(&mut c))));
+        assert!(forgets(&mut seen(StepFlow::owes(&mut c).into_effects())));
         let _ = StepFlow::cancelled(&mut c);
-        assert!(seen(StepFlow::owes(&mut c)).changes.is_empty());
+        assert!(
+            seen(StepFlow::owes(&mut c).into_effects())
+                .changes
+                .is_empty()
+        );
         let mut none = Convert::new(None);
-        assert!(seen(StepFlow::owes(&mut none)).changes.is_empty());
+        assert!(
+            seen(StepFlow::owes(&mut none).into_effects())
+                .changes
+                .is_empty()
+        );
     }
 
     /// Invariant: A press on a row of the held aezeed makes the conversion from it: its 16 bytes of entropy are the seed hex, and a SLIP-39 set on it asks for the randomness of a 16-byte seed.

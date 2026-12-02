@@ -2162,6 +2162,47 @@ fn leaving_check_a_seed_empties_the_words_typed_there() {
     assert!(!after, "the words are gone when the page is shown again");
 }
 
+/// Invariant: Words typed on Check a seed's page are not drawn again when the person leaves by Back and comes back by Forward.
+/// Regression: A page left by the navigation's Back or Forward was not told to its area (only Open was), so the typed seed words stayed held and drawn until a lock.
+/// Owner: app
+#[test]
+fn leaving_check_a_seed_by_back_empties_the_words_typed_there() {
+    let mut run = Run::start();
+    run.watch_text();
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Place(faraday_home::Place::Check),
+    ))));
+    let tile = Press::App(AppPress::Device(faraday_device::Press::Checks(
+        faraday_checks_area::Press::Check(faraday_kernel::Tool::SeedCheck),
+    )));
+    run.scroll_to(&tile);
+    run.touch(&tile);
+    run.rest();
+    run.bring_where(|p| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Checks(
+                faraday_checks_area::Press::SeedChecks(faraday_present::FlowPress::Own(
+                    faraday_seed_checks::Press::Type
+                ))
+            )))
+        )
+    });
+    run.rest();
+    for c in "abandon".chars() {
+        run.input(Input::Key(faraday_port::event::Key::Char(c)));
+    }
+    run.rest();
+    let before = run.texts().iter().any(|t| t.contains("abandon"));
+    run.input(Input::Back);
+    run.rest();
+    run.input(Input::Forward);
+    run.rest();
+    let after = run.texts().iter().any(|t| t.contains("abandon"));
+    assert!(before, "the words typed are drawn on the page");
+    assert!(!after, "the words are gone when the page is shown again");
+}
+
 /// Invariant: A message typed on Sign a message's page is not drawn again when the person leaves for Home and comes back.
 /// Regression: Leaving a Signing page sent its flows no `Notice::Left`, so the typed message and the signature made stayed held and drawn until a lock.
 /// Owner: app

@@ -999,7 +999,7 @@ pub struct Seen<M, O> {
 pub fn left<F: faraday_kernel::StepFlow>(flow: &mut F, cx: &Ctx<'_>) -> faraday_kernel::FlowFx<F> {
     let fx = flow
         .notice(&faraday_kernel::Notice::Left, cx)
-        .and(flow.owes());
+        .and(flow.owes().into_effects());
     flow.left();
     fx
 }

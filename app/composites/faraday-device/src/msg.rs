@@ -62,9 +62,10 @@ impl Msg {
 
     /// A page of the device was left (A13): the area that owns it is told, so every page of
     /// every area sends its flows `Notice::Left` through this one place, whatever the page and
-    /// however it was left. Pages that hold no flow (Home, the Tools catalog, the Check
-    /// menu, Files) tell no one: the flow of the page just opened is begun before this reaches the
-    /// area, and a Left then would end it.
+    /// however it was left. The menu pages that hold nothing (Home, the Tools catalog, the Check
+    /// menu) tell no one: the flow of the page just opened is begun before this reaches the
+    /// area, and a Left then would end it. Files has one page, so it is never opened by the
+    /// page it leaves, and is told.
     #[must_use]
     pub fn page_left(page: &Page) -> Option<Msg> {
         use faraday_checks_area::Page as C;
@@ -79,7 +80,8 @@ impl Msg {
             Page::Tools(T::Tools | T::Lightning | T::Invoice | T::OtsCheck) => {
                 Some(Msg::Tools(faraday_tools_area::Msg::Left))
             }
-            Page::Checks(C::Check) | Page::Tools(T::Catalog) | Page::Home | Page::Files(_) => None,
+            Page::Files(_) => Some(Msg::Files(faraday_files_area::Msg::Left)),
+            Page::Checks(C::Check) | Page::Tools(T::Catalog) | Page::Home => None,
         }
     }
 

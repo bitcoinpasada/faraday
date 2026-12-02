@@ -222,9 +222,11 @@ impl StepFlow for Two {
     fn left(&mut self) {
         self.lefts += 1;
     }
-    fn owes(&mut self) -> FlowFx<Two> {
+    fn owes(&mut self) -> faraday_kernel::Owed<Two> {
         self.owed += 1;
-        Effects::none().then(FlowMsg::Own(Own::Go))
+        faraday_kernel::Owed::none().forget(faraday_kernel::session::ForgetSet, |_, ()| {
+            FlowMsg::Own(Own::Go)
+        })
     }
     fn refuses(&self, m: &Own, _view: &View<'_>) -> Option<Nope> {
         (self.on(GO_DENIED) && matches!(m, Own::Go)).then_some(Nope)
@@ -279,7 +281,7 @@ fn paid(flow: &mut Flow<Two>, msg: Msg) -> (usize, usize) {
     let tv = TestView::device();
     let cx = tv.ctx();
     let s = seen(route::<Two>(flow, msg, &cx));
-    (s.thens.len(), s.outs.len())
+    (s.changes.len(), s.outs.len())
 }
 
 fn at(flow: &Flow<Two>) -> Step {
@@ -443,7 +445,7 @@ fn every_ending_of_a_flow_pays_what_it_owes_and_empties_it() {
         &Notice::Left,
         &tv.ctx(),
     ));
-    assert_eq!((sent_on.thens.len(), gone.inner().lefts), (1, 1));
+    assert_eq!((sent_on.changes.len(), gone.inner().lefts), (1, 1));
 }
 
 /// Invariant: At a lock a flow carries only what its own `carry` puts in, and the wipe leaves nothing of it in the state.

@@ -566,7 +566,7 @@ fn a_lock_leaves_the_flow_empty_and_its_state_unprintable() {
 }
 
 /// Invariant: A page left (`left`, which the runner calls at the notice) empties a key being made on the card, its entry and its passphrase pair; the answers of the creation stay and the card is gone.
-/// Regression: Make a new wallet kept the key-on-card's entries and passphrase after its page was left, because the runner only hid and the flow's own notice was free to ignore the left page.
+/// Regression: A flow that kept its key-on-card's entries and passphrase after its page was left would show them again on return; `left` is the one place that empties them, and the runner now calls it.
 /// Owner: app
 #[test]
 fn a_page_left_empties_the_key_on_the_card_and_keeps_the_answers() {

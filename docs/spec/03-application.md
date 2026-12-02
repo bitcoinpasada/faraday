@@ -190,8 +190,9 @@ pub enum FactsChanged { Sticks, Display, Cameras, Time, Downloads, System }
 ```
 
 - **Rule A13.** A screen left drops what it held, however it was left: the root's navigation
-  sends `Notice::Left` to the feature whose page was left, through its composites (the device
-  composite's `Msg::page_left` is the one rule for every area's page), and the
+  sends `Notice::Left` to the area whose page was left, which tells each of its features
+  (the device composite's `Msg::page_left` is the one rule for every area's page; only the
+  menu pages that hold nothing, Home, the Tools catalog and the Check menu, send nothing), and the
   feature wipes every typed secret and every shown value the screen needed. A flow begun keeps
   its answers (it is resumed later) but empties its passphrase fields and hides. Held by
   `StepFlow::left` having no default (the runner calls it at `Notice::Left`, a cancel and a Back
@@ -1839,10 +1840,10 @@ could forget.
   - on Cancel: `Now` ends at once with `cancelled()`; `Ask(loss)` keeps `asking` until
     `CancelSure` or `CancelNot`; `NotOffered` refuses. `cancelled()` has no effects, so a Cancel
     can never remove a key, a vault or a file held: those go only by a change the person asked for.
-    What a flow owes at its ending is `owes()`, and it is only the order to a session owner to
-    forget what it holds on the flow's behalf (an aezeed, a set of shares; never a key, a vault
-    or a file); the runner sends it at a Cancel, a confirmed Cancel, a Back that leaves and
-    `Notice::Left`, then calls `left()`, which empties every typed secret of the flow;
+    What a flow owes at its ending is `owes()`, which returns `Owed`: a list of changes of the
+    sealed `Forget` kind only (the session forgets the aezeed or the set of shares it holds on
+    the flow's behalf), with no way to say a change of a key, a vault or a file; the runner sends
+    it at a Cancel, a confirmed Cancel, a Back that leaves and `Notice::Left`, then calls `left()`, which empties every typed secret of the flow;
   - refuses Forward too while `running()`, so a second press cannot send a second change (fail
     closed);
   - remembers a step `open` answered false for, in `shut`, until the step changes, and refuses
@@ -1853,8 +1854,10 @@ could forget.
     changed, by any way (Back, Forward, Open, an answer, a choice that moves on by itself, F103);
   - calls `hide()` at `Notice::Left`, a Cancel that ends the flow, a Back that leaves, and
     `Notice::Hide`.
-  Held by the blanket impl (a flow cannot write another `update`) and the kernel's update tests of
-  the runner over a test flow.
+  Held by the blanket impl (a flow cannot write another `update`), by the `Owed` type (it has no
+  constructor from effects and takes only a `Forget` change, a trait sealed to the kernel's two
+  forget changes, so what a flow owes cannot be a key, a vault or a file) and the kernel's update
+  tests of the runner over a test flow.
 - **Built:** the runner, `FlowMsg`'s `Message`, `FlowRefusal`'s words, and the refusals above.
   **Open:** the step's fade (the runtime's, 04 V19).
 - A step that exists only after something is made holds what it made in its own variant (below),
