@@ -34,7 +34,9 @@ pub enum Own {
 /// A count stepped up or down.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Count {
+    /// One fewer.
     Fewer,
+    /// One more.
     More,
 }
 
@@ -72,13 +74,21 @@ impl core::convert::From<Ending> for Out {
 /// What a press on one of the flow's own controls sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
+    /// Pick a kind of wallet by its place in the list.
     Kind(u8),
+    /// Show more kinds of wallet.
     MoreKinds,
+    /// Step the number of signatures needed.
     Signatures(Count),
+    /// Step the number of keys.
     Keys(Count),
+    /// Go on to the seeds.
     Seeds,
+    /// Fill the open slot by typing its words.
     SlotWords,
+    /// Open the slot's form by its place in the list.
     SlotForm(u8),
+    /// Show the slot's other forms.
     SlotForms,
 }
 

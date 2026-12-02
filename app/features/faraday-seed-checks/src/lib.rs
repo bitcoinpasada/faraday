@@ -44,7 +44,9 @@ pub type State = faraday_kernel::Flow<SeedChecks>;
 /// Its screens (06 §4.2).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Page {
+    /// The seed check page.
     SeedCheck,
+    /// The multisig setup check page.
     MultisigCheck,
 }
 

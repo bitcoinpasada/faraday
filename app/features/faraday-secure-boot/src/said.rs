@@ -27,12 +27,16 @@ pub enum Said {
     Failed(Failure),
     /// This many enrolment files wait for the stick (`card`: the card or stick).
     Enrolled {
+        /// The number of enrolment files.
         n: u32,
+        /// Whether they wait for the card rather than the stick.
         card: bool,
     },
     /// The signed image waits for the stick under its own name.
     Signed {
+        /// The signed image's name.
         name: Text,
+        /// Whether it waits for the card rather than the stick.
         card: bool,
     },
     /// The release check refused the image.

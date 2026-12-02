@@ -30,7 +30,9 @@ pub struct StarterAppearance;
 /// Its screens (06 §4.2).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Page {
+    /// The Appearance page.
     Appearance,
+    /// The About page.
     About,
 }
 

@@ -27,8 +27,11 @@ pub enum ForSpendBackup {
 /// The form a seed was read in, for the sheet's title.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum ReadAs {
+    /// A SeedQR.
     SeedQr,
+    /// Seed words.
     Words,
+    /// A compact SeedQR.
     Compact,
 }
 
@@ -43,6 +46,7 @@ pub enum Source {
 
 /// How a seed read comes to the sheet.
 pub struct Opening {
+    /// The words the seed is read from.
     pub source: Source,
     /// For a seed read by a wallet's key scanner: the wallet, whose missing keys alone it may
     /// load as, and why the sheet asks.

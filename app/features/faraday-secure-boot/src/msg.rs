@@ -11,14 +11,18 @@ use crate::state::Subject;
 /// Which of an image's files a taking is of.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Part {
+    /// The image file.
     Image,
+    /// The checksums file.
     Sums,
+    /// The signature file.
     Signature,
 }
 
 #[derive(Message)]
 /// What the feature's `update` takes.
 pub enum Msg {
+    /// A press on one of the sheet's controls.
     Press(Press),
     /// The sheet over an open vault's Secure Boot record, as the record's page opens it. `waits`
     /// is whether the key waits for its backup.
@@ -30,7 +34,9 @@ pub enum Msg {
     /// Make an owner's keys for the backup flow's Make. `by` is the flow's own mark, which the
     /// answer carries back. The owner is as typed.
     Make {
+        /// The flow's own mark for the ask.
         by: u32,
+        /// The owner as typed.
         owner: Text,
     },
     /// The session's randomness for a ticket's ask.
