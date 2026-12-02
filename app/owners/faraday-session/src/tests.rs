@@ -4406,6 +4406,8 @@ fn a_kept_check_wipes_at_lock_as_any_key() {
 }
 
 mod compare {
+    mod origin;
+
     use super::*;
     use faraday_app_test::work;
     use faraday_bip::bitcoin::bip32::{DerivationPath, Xpub};
