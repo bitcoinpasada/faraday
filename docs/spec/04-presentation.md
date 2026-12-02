@@ -1241,15 +1241,20 @@ This completes §7.1's reach order. A field declares its keys with its model: `k
 (`KeyFn::new(Press::Key)`), which takes a `Typed` (the key and `KeyBy`, a hardware key or the
 on-screen keyboard's) and becomes a `#[withheld]` message (V6), lifted like every press. It also
 names the field's `KeyKind` (text, words, hex, path) and whether the field takes Tab in this frame
-(`KeyFn::tab`: a words field whose letters can become one word only). `KeyFn::root()` declares
+(`KeyFn::tab`: a words field whose letters can become one word only; the lists typed on a
+keyboard of their own, the non-Latin ones, have no Tab key and take a whole word by themselves,
+so Tab finishes a word on a Latin list alone). `KeyFn::root()` declares
 no route: a page not yet on it, whose keys still reach `Root::input`.
 
 The field typing goes to is the runtime's, in the top layer alone: a sheet, a dialog or the idle
 warning clears the fields under it with its hits (`Ui::clear_hits`), so a covered field takes no
 key, and the focus comes back to it when the sheet is put away. It is the field the focus ring
 (`Pointer::focused`) is on; else, while the ring is on no field, the field the page draws focused.
+The same field takes the keys from the real keyboard and from the on-screen one: the screen
+template fills the on-screen keyboard from it (`Ui::typing_field`), and its kind is that field's.
 Where the ring is on a field the page has not focused, the field's own press goes before the key,
-so the keys follow the ring; a field touched takes the typing from the ring. An update moves the
+typed or tapped on a drawn key (`FrameOut::keyboard`), so the keys follow the ring; a tap on a
+drawn key never moves the ring, and a field touched takes the typing from the ring. An update moves the
 focus with `Fx::View(ViewOrder::Focus(anchor))`.
 
 A key goes, in order:
@@ -1277,12 +1282,12 @@ A key goes, in order:
   layouts it rises while the focus is on a field that takes typing, and on a press on a bar that
   takes typing with no field to focus; on the wide layout only from the bar's keyboard button,
   whose state the frame keeps. It is put away by its button or by leaving the page. Its keys are
-  the focused field's `keys`, its kind (path, address, passphrase) the field's, and the page has
-  the room that kind leaves (the runtime lends the last frame's `KeyKind`). It is not drawn over a
-  sheet with no field of its own. Show and Hide press nothing on a field's keyboard; Shift and
-  the symbol layer are the product's. Held by
-  `lint-layers` (the keyboard organism drawn outside the screen template) and a product test that
-  types on the Pi's panel by drawn keys.
+  the `keys` of the field typing goes to (the ring's field before the one drawn focused), its
+  kind (path, address, passphrase) that field's, and the page has the room that kind leaves
+  (the runtime lends the last frame's `KeyKind`). It is not drawn over a sheet with no field of
+  its own. Show and Hide press nothing on a field's keyboard; Shift and the symbol layer are the
+  product's. Held by `lint-layers` (the keyboard organism drawn outside the screen template) and product tests that
+  type on the Pi's panel by drawn keys, after Tab as well.
 
 #### 12.6.8 Holds
 

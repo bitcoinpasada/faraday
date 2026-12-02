@@ -399,17 +399,22 @@ pub fn draw<'s, R: Pressed, O>(
         keyboard_button(b, ui);
     }
     // The keyboard over everything the page and its sheets drew, at the foot of the page's area:
-    // the focused field's of the top layer, so none over a sheet with no field of its own.
-    let route = ui.focus_keys().cloned();
+    // the keys of the field of the top layer typing goes to, the one the focus ring is on before
+    // the one drawn focused, so none over a sheet with no field of its own (04 §12.6.7).
+    let route = ui.typing_field();
     if let (Some(k), Some(kind)) = (osk, kb_kind)
         && (k.always || route.is_some())
     {
+        let from = ui.hits_drawn();
         keyboard::draw(
             &k.model,
             ui,
             (side_w, h - kb_h, area_w),
-            (kind, route.as_ref()),
+            (kind, route.as_ref().map(|(_, keys)| keys)),
         );
+        if let Some((field, _)) = route {
+            ui.keyboard_types_into(field, from);
+        }
     }
     // What was plugged in at start, over the page and any sheet at the foot of the window (above
     // the keyboard), the first lowest; the page's note above them.

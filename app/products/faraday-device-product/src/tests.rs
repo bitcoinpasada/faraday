@@ -2734,7 +2734,7 @@ fn lightning_node_key_takes_the_caret_and_the_passphrase() {
     );
 }
 
-/// Invariant: With a typed field focused the on-screen keyboard is drawn on the small panel, its keys type into that field alone, and Shift gives one capital.
+/// Invariant: With a typed field focused the on-screen keyboard is drawn on the small panel, its keys type into that field alone, and Shift gives capitals until pressed again.
 /// Regression: The product declared no keyboard, so nothing was typed without a hardware keyboard, and Shift pressed nothing.
 /// Owner: app
 #[test]
@@ -2915,6 +2915,94 @@ fn tab_finishes_a_word_and_the_keys_follow_the_ring() {
     assert!(
         run.draws_where(seed_press(|p| matches!(p, SeedOwn::Other))),
         "the two boxes match, so the passphrase is used and the account card is open"
+    );
+}
+
+/// Invariant: The on-screen keyboard types into the field the focus ring is on, as the real keyboard does: on the passphrase pair Tab to the repeat box and its keys fill the repeat box, the first unchanged; on Lightning node key Tab to the passphrase and its keys fill the passphrase, the words unchanged.
+/// Regression: The on-screen keyboard was filled from the field the page drew focused, so after Tab its keys went into the first box (or the words) while the real keyboard's went to the box the ring was on.
+/// Owner: app
+#[test]
+fn the_on_screen_keyboard_follows_the_ring() {
+    use faraday_port::event::{Key, KeyBy};
+    use faraday_seed_checks::Field;
+    let pass = |c: char| {
+        seed_press(
+            move |p| matches!(p, SeedOwn::Key(Field::Pass, t) if t.by == KeyBy::Screen && t.key == Key::Char(c)),
+        )
+    };
+    // The pair: "pw" typed in the first box, Tab past its eye to the repeat box, the same typed
+    // there on the drawn keys.
+    let mut run = at_seed_pass();
+    keys_of(&mut run, "pw");
+    key(&mut run, Key::Tab);
+    key(&mut run, Key::Tab);
+    run.touch_where(pass('p'));
+    run.touch_where(pass('w'));
+    run.rest();
+    run.bring_where(seed_press(|p| {
+        matches!(p, SeedOwn::Pass(faraday_pass_field::Press::Eye))
+    }));
+    run.rest();
+    assert!(
+        shows(&run, "pw") && !run.texts().iter().any(|t| t.contains("pwpw")),
+        "the first box is unchanged: {:?}",
+        run.texts()
+    );
+    run.bring_where(seed_press(|p| matches!(p, SeedOwn::UsePass)));
+    run.rest();
+    assert!(
+        run.draws_where(seed_press(|p| matches!(p, SeedOwn::Other))),
+        "the repeat box took the keys, the two match and the account card is open"
+    );
+
+    // Lightning node key: the words typed, then Tab until the ring is on the passphrase, whose
+    // keyboard is the one drawn.
+    let mut run = Run::start();
+    run.watch_text();
+    tools_tile(&mut run, faraday_kernel::Tool::LightningNode);
+    run.bring_where(lightning_press(|p| {
+        matches!(
+            p,
+            faraday_present::FlowPress::Own(faraday_lightning::LightningPress::Pick(
+                faraday_lightning::NodeSource::CoreLightning
+            ))
+        )
+    }));
+    run.rest();
+    keys_of(&mut run, "ab");
+    let pass = |c: char| {
+        lightning_press(move |p| {
+            matches!(p, faraday_present::FlowPress::Own(faraday_lightning::LightningPress::PassKey(t))
+                if t.by == KeyBy::Screen && t.key == Key::Char(c))
+        })
+    };
+    for _ in 0..4 {
+        if run.draws_where(pass('p')) {
+            break;
+        }
+        key(&mut run, Key::Tab);
+    }
+    run.touch_where(pass('p'));
+    run.touch_where(pass('w'));
+    run.rest();
+    assert!(
+        shows(&run, "ab") && !run.texts().iter().any(|t| t.contains("pw")),
+        "the words are unchanged and the passphrase is withheld: {:?}",
+        run.texts()
+    );
+    run.touch_where(lightning_press(|p| {
+        matches!(
+            p,
+            faraday_present::FlowPress::Own(faraday_lightning::LightningPress::Pass(
+                faraday_pass_field::Press::Eye
+            ))
+        )
+    }));
+    run.rest();
+    assert!(
+        shows(&run, "pw"),
+        "the passphrase took the keys: {:?}",
+        run.texts()
     );
 }
 

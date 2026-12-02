@@ -371,6 +371,7 @@ impl<A: Pressed> Ui<'_, A> {
     pub fn clear_hits(&mut self) {
         self.fields.clear();
         self.focus_keys = None;
+        self.keyboard = None;
         self.hits.clear();
         self.tab.clear();
         self.tips.clear();

@@ -930,6 +930,18 @@ impl<R: Root> Runtime<R> {
                     if field {
                         self.frame.pointer.focused = None;
                     }
+                    // A key of the on-screen keyboard types into the field it was filled for:
+                    // where the page has not drawn that field focused (the ring moved to it), the
+                    // field's own press goes first, as for a key typed on the real keyboard. The
+                    // ring stays where it is.
+                    let to = self.frame.out.as_ref().and_then(|out| {
+                        let (to, keys) = out.keyboard.as_ref()?;
+                        let on_key = out.hits.get(keys.clone())?.iter().any(|h| h.press == up);
+                        (on_key && out.drawn_focus.as_ref() != Some(to)).then(|| to.clone())
+                    });
+                    if let Some(to) = to {
+                        self.pressed(to);
+                    }
                     self.pressed(up);
                 }
             }

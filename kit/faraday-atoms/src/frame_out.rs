@@ -36,6 +36,9 @@ pub struct FrameOut<R: Pressed> {
     /// The press of the routed field of the top layer drawn focused, which typing goes to while
     /// the focus ring is on no field.
     pub drawn_focus: Option<R>,
+    /// The field the on-screen keyboard types into and its keys' indices in `hits`: a tap on
+    /// one of them goes to that field, wherever the page draws its focus (04 §12.6.7).
+    pub keyboard: Option<(R, core::ops::Range<usize>)>,
     /// The tooltip anchors the frame drew and the screen template did not take (`Ui::take_tips`):
     /// where each control with a tooltip is, its press and its text.
     pub tips: Vec<crate::icon_button::TipAnchor<R>>,

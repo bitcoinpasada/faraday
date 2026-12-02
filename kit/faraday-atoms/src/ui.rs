@@ -143,9 +143,10 @@ pub struct Ui<'f, A: Pressed> {
     pub focus_box: Option<Rect>,
     /// The press that field is pressed with: tells one focused field from another.
     pub focus_action: Option<A>,
-    /// How a key typed in that field becomes a press (04 §12.6.7): the route the on-screen
-    /// keyboard is filled from.
+    /// How a key typed in that field becomes a press (04 §12.6.7).
     pub focus_keys: Option<crate::field::KeyFn<A>>,
+    /// The field the on-screen keyboard types into and its keys' indices in `hits`.
+    pub(crate) keyboard: Option<(A, core::ops::Range<usize>)>,
     /// What the field typing went to in the frame before takes, when one was focused: the
     /// runtime lends it, and the screen template raises the on-screen keyboard of that kind on
     /// the small panel while it holds.
@@ -250,6 +251,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             focus_box: None,
             focus_action: None,
             focus_keys: None,
+            keyboard: None,
             typing: None,
             label_at: None,
             primaries: 0,
@@ -281,10 +283,36 @@ impl<'f, A: Pressed> Ui<'f, A> {
         self.typing
     }
 
-    /// The press a key of the focused field makes, when one is focused and has a route: what
-    /// the screen template fills the on-screen keyboard from.
+    /// The press a key of the field drawn focused makes, when one is focused and has a route.
     pub fn focus_keys(&self) -> Option<&crate::field::KeyFn<A>> {
         self.focus_keys.as_ref().filter(|k| k.routed())
+    }
+
+    /// The routed field of the top layer typing goes to, as the runtime sends a key typed on
+    /// the real keyboard (04 §12.6.7): the one the focus ring is on, else the one drawn focused;
+    /// none while the ring is on a typed line with no route of its own. Its press and how its
+    /// keys become presses: what the screen template fills the on-screen keyboard from.
+    pub fn typing_field(&self) -> Option<(A, crate::field::KeyFn<A>)> {
+        match self.fields.iter().find(|f| self.is_focused(&f.action)) {
+            Some(f) if f.keys.routed() => Some((f.action.clone(), f.keys.clone())),
+            Some(_) => None,
+            None => match (&self.focus_action, self.focus_keys()) {
+                (Some(action), Some(keys)) => Some((action.clone(), keys.clone())),
+                _ => None,
+            },
+        }
+    }
+
+    /// How many presses this frame has drawn so far: where the on-screen keyboard's keys begin.
+    pub fn hits_drawn(&self) -> usize {
+        self.hits.len()
+    }
+
+    /// The presses drawn since `from` are the on-screen keyboard's keys, typing into `field`:
+    /// the runtime presses that field before a tap on one of them where the page has not drawn
+    /// it focused, so the keys follow the focus ring (04 §12.6.7). The screen template's only.
+    pub fn keyboard_types_into(&mut self, field: A, from: usize) {
+        self.keyboard = Some((field, from..self.hits.len()));
     }
 
     /// A grid of cells that is a typed field of its own marks itself the field typing goes to:
@@ -338,6 +366,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             typed,
             keyed,
             drawn_focus,
+            keyboard: self.keyboard,
             tips: self.tips,
             holds: self.keeps.holds,
             held: self.keeps.held,
@@ -432,6 +461,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             focus_box: None,
             focus_action: None,
             focus_keys: None,
+            keyboard: None,
             typing: None,
             label_at: None,
             primaries: 0,
