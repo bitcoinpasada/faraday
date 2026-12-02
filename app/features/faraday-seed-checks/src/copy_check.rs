@@ -147,7 +147,7 @@ impl WordCheck {
     #[must_use]
     pub fn passphrase() -> WordCheck {
         WordCheck {
-            into: Into::Passphrase(pass::State::new(pass::Kind::Bip39)),
+            into: Into::Passphrase(pass::State::new(pass::Kind::Bip39, pass::Where::CopyCheck)),
             error: None,
             count: 0,
             part: None,
@@ -341,6 +341,14 @@ impl AtLock for Into {
         match self {
             Into::Words(g) => AtLock::hide(g),
             Into::Passphrase(p) => AtLock::hide(p),
+            Into::Value(_) => {}
+        }
+    }
+
+    fn stick_arrived(&mut self) {
+        match self {
+            Into::Words(g) => AtLock::stick_arrived(g),
+            Into::Passphrase(p) => AtLock::stick_arrived(p),
             Into::Value(_) => {}
         }
     }

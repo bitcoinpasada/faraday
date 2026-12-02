@@ -7,8 +7,8 @@ use std::sync::Arc;
 use faraday_crypto::work::Compute;
 use faraday_kernel::shared::Owner;
 use faraday_kernel::{
-    AtLock, ChangeId, Ctx, Effects, Fault, Feature, Fx, Job, Message, Notice, Running, Top, route,
-    session, shared, vaults,
+    AtLock, ChangeId, Ctx, Effects, FactsChanged, Fault, Feature, Fx, Job, Message, Notice,
+    Running, Top, route, session, shared, vaults,
 };
 use faraday_port as port;
 
@@ -440,25 +440,33 @@ impl<R: Root> Runtime<R> {
             Addr::App(m) => self.log_message(m),
             Addr::Outside(m) => self.log_message(m),
         }
-        self.deliver(part, Some(addr), None);
+        self.deliver(part, Some(addr), None, false);
     }
 
     /// One notice to its top state (§2.3).
     pub(crate) fn dispatch_notice(&mut self, part: Part, pending: Pending) {
+        let arrived = matches!(pending, Pending::Arrived);
         let notice = match &pending {
             Pending::Left => Notice::Left,
             Pending::Hide => Notice::Hide,
             Pending::Stopped => Notice::LockStopped,
             Pending::Shared(changed) => Notice::Shared(changed),
             Pending::Facts(facts) => Notice::Facts(*facts),
+            Pending::Arrived => Notice::Facts(FactsChanged::Sticks),
         };
-        self.deliver(part, None, Some(&notice));
+        self.deliver(part, None, Some(&notice), arrived);
     }
 
     /// Lend `View` to one top state, as 04 §4.1 and R13 say, and hand it a message or a notice:
     /// the top state is borrowed `&mut`, every other is lent `&`, and the slot of the one being
     /// dispatched to, and every slot of the part outside the scope, hold the empty reader.
-    fn deliver(&mut self, part: Part, msg: Option<Addr<R>>, notice: Option<&Notice<'_>>) {
+    fn deliver(
+        &mut self,
+        part: Part,
+        msg: Option<Addr<R>>,
+        notice: Option<&Notice<'_>>,
+        arrived: bool,
+    ) {
         let Some(mode) = self.mode else {
             self.fault("a dispatch before the model was built");
             return;
@@ -511,7 +519,7 @@ impl<R: Root> Runtime<R> {
                     Some(Addr::Settings(m)) => Some(m),
                     _ => None,
                 };
-                let fx = step::<R::Settings>(state, message, notice, &cx);
+                let fx = step::<R::Settings>(state, message, notice, arrived, &cx);
                 self.walk(Part::Settings, fx, Addr::Settings);
             }
             Part::Session => {
@@ -539,7 +547,7 @@ impl<R: Root> Runtime<R> {
                     Some(Addr::Session(m)) => Some(m),
                     _ => None,
                 };
-                let fx = step::<R::Session>(state, message, notice, &cx);
+                let fx = step::<R::Session>(state, message, notice, arrived, &cx);
                 self.walk(Part::Session, fx, Addr::Session);
             }
             Part::Vaults => {
@@ -567,7 +575,7 @@ impl<R: Root> Runtime<R> {
                     Some(Addr::Vaults(m)) => Some(m),
                     _ => None,
                 };
-                let fx = step::<R::Vaults>(state, message, notice, &cx);
+                let fx = step::<R::Vaults>(state, message, notice, arrived, &cx);
                 self.walk(Part::Vaults, fx, Addr::Vaults);
             }
             Part::App => {
@@ -598,7 +606,7 @@ impl<R: Root> Runtime<R> {
                     Some(Addr::App(m)) => Some(m),
                     _ => None,
                 };
-                let fx = step::<R::App>(state, message, notice, &cx);
+                let fx = step::<R::App>(state, message, notice, arrived, &cx);
                 self.walk(Part::App, fx, Addr::App);
             }
             Part::Outside => {
@@ -623,24 +631,31 @@ impl<R: Root> Runtime<R> {
                     Some(Addr::Outside(m)) => Some(m),
                     _ => None,
                 };
-                let fx = step::<R::Outside>(state, message, notice, &cx);
+                let fx = step::<R::Outside>(state, message, notice, arrived, &cx);
                 self.walk(Part::Outside, fx, Addr::Outside);
             }
         }
     }
 }
 
-/// One top state's turn: a message through `route`, or a notice (with `hide` after a `Hide`).
+/// One top state's turn: a message through `route`, or a notice (with `hide` after a `Hide`, and
+/// `stick_arrived` before the notice of a stick's arrival).
 fn step<F: Feature>(
     state: &mut F::State,
     msg: Option<F::Msg>,
     notice: Option<&Notice<'_>>,
+    arrived: bool,
     cx: &Ctx<'_>,
 ) -> Effects<F::Msg, F::Out> {
     if let Some(msg) = msg {
         return route::<F>(state, msg, cx);
     }
     if let Some(notice) = notice {
+        // The one place a stick's arrival reaches every passphrase field of the top state, before
+        // its feature hears of it: no owner sends it (`AtLock::stick_arrived`).
+        if arrived {
+            state.stick_arrived();
+        }
         let effects = F::notice(state, notice, cx);
         if matches!(notice, Notice::Hide) {
             state.hide();

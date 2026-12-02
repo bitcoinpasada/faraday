@@ -146,7 +146,10 @@ impl LightningFlow {
             source: None,
             chosen: None,
             words: faraday_text_field::State::new(Rules::latin().capped(WORDS_MAX)),
-            pass: faraday_pass_field::State::new(Kind::Lightning),
+            pass: faraday_pass_field::State::new(
+                Kind::Lightning,
+                faraday_pass_field::Where::Lightning,
+            ),
             node: Wiped::new(None, |n| Holds::secret(n.is_some()), |n| *n = None),
             error: None,
             shown: Shown::Hidden,

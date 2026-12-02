@@ -219,6 +219,7 @@ fn a_stick_arriving_empties_what_was_typed_and_closes_the_read() {
     fill(&mut k, &v, Slot::Make, "another");
     assert!(k.read_pass.holds_any() && k.text.holds_any() && k.make_pass.holds_any());
     let stuck = view().with_stick_attached();
+    faraday_kernel::AtLock::stick_arrived(&mut k);
     let _ = StepFlow::notice(
         &mut k,
         &Notice::Facts(faraday_kernel::FactsChanged::Sticks),

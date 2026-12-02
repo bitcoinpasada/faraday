@@ -1,8 +1,8 @@
 use faraday_kernel::session::Changed;
 use faraday_kernel::shared::Changed as Shared;
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, Loss, Notice, StepFlow,
-    Steps, View, Width,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Loss, Notice, StepFlow, Steps, View,
+    Width,
 };
 
 use crate::cards::reveal;
@@ -487,18 +487,6 @@ impl StepFlow for MakeWallet {
 
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<MakeWallet> {
         match n {
-            // A stick arriving empties the passphrase pair (`main`'s `pass_field::stick_arrived`).
-            Notice::Facts(FactsChanged::Sticks)
-                if cx.view.facts.sticks.attached || !cx.view.facts.sticks.listed.is_empty() =>
-            {
-                if let Some(card) = self.card.as_mut() {
-                    let _ = faraday_pass_field::update(
-                        card.making.pass_mut(),
-                        faraday_pass_field::Msg::Clear,
-                        cx,
-                    );
-                }
-            }
             // A key removed from the session is taken out of the flow's slots (fix 083d29bc5).
             Notice::Shared(Shared::Session(Changed::KeyGone(_))) => {
                 let keys = cx.view.session.keys();

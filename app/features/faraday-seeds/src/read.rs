@@ -110,7 +110,7 @@ pub struct Sheet {
 
 impl Sheet {
     pub(crate) fn new(o: Opening, plain: Option<Fingerprint>, adding: bool) -> Sheet {
-        let pass = pass::State::pair(pass::Kind::Bip39);
+        let pass = pass::State::pair(pass::Kind::Bip39, pass::Where::SeedRead);
         let words = match &o.source {
             Source::Words(w) => w.as_str().split_whitespace().count(),
             Source::Loaded(_) => 0,
@@ -272,6 +272,12 @@ impl AtLock for Read {
     fn hide(&mut self) {
         if let Some(s) = self.sheet.as_mut() {
             AtLock::hide(&mut s.pass);
+        }
+    }
+
+    fn stick_arrived(&mut self) {
+        if let Some(s) = self.sheet.as_mut() {
+            AtLock::stick_arrived(&mut s.pass);
         }
     }
 

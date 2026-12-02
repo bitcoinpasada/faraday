@@ -110,7 +110,6 @@ fn stick_arrived(state: &mut State, cx: &Ctx<'_>) -> bool {
     if !(sticks.attached || !sticks.listed.is_empty()) {
         return false;
     }
-    let _ = pass::update(&mut state.pass, pass::Msg::Clear, cx);
     state.pending.phrase = None;
     if matches!(
         state.stage,

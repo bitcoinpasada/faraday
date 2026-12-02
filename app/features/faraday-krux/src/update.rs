@@ -781,13 +781,6 @@ impl StepFlow for Krux {
                 self.seal.forget();
                 self.read = None;
                 self.made = None;
-                for slot in [Slot::Read, Slot::Text, Slot::Make] {
-                    let _ = faraday_pass_field::update(
-                        self.pass_mut(slot),
-                        faraday_pass_field::Msg::Clear,
-                        cx,
-                    );
-                }
             }
             Notice::Left => {
                 let out = self.read.as_ref().is_some_and(Read::working);

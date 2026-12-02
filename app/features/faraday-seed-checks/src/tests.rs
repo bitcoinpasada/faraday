@@ -218,6 +218,7 @@ fn a_stick_arriving_clears_the_words_and_passphrase() {
     press(&mut s, Press::AddPass, &none);
     send(&mut s, Msg::Own(Own::Key(Key::Char('x'))), &none);
     assert!(s.holds().typed);
+    faraday_kernel::AtLock::stick_arrived(&mut s);
     let _ = seen(<SeedChecks as Feature>::notice(
         &mut s,
         &Notice::Facts(FactsChanged::Sticks),

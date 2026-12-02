@@ -117,7 +117,10 @@ impl CreateForm {
             preset: Some(preset),
             memory: CUSTOM_START_MIB,
             name: Text::default(),
-            phrases: vec![PassField::pair(Kind::Vault)],
+            phrases: vec![PassField::pair(
+                Kind::Vault,
+                faraday_pass_field::Where::VaultCreate,
+            )],
             from_dice: vec![None],
             error: None,
             key: KeyChoice::None,
@@ -392,6 +395,14 @@ impl AtLock for Create {
         if let Some(form) = self.form.as_mut() {
             for field in &mut form.phrases {
                 AtLock::hide(field);
+            }
+        }
+    }
+
+    fn stick_arrived(&mut self) {
+        if let Some(form) = self.form.as_mut() {
+            for field in &mut form.phrases {
+                AtLock::stick_arrived(field);
             }
         }
     }

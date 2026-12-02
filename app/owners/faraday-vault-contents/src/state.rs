@@ -230,13 +230,6 @@ impl Loads {
         }
     }
 
-    /// A stick is in the way: what was typed for a load is emptied.
-    pub(crate) fn stick_arrived(&mut self, cx: &faraday_kernel::Ctx<'_>) {
-        if let Some(p) = self.prompt.as_mut() {
-            let _ = faraday_pass_field::update(&mut p.pass, faraday_pass_field::Msg::Clear, cx);
-        }
-    }
-
     /// The records of vault `id` moved (a Delete, a Rename): what names one of its records by
     /// place is dropped, and a load of another vault goes on.
     pub(crate) fn drop_vault(&mut self, id: VaultId) {
@@ -284,6 +277,12 @@ impl AtLock for Loads {
     fn hide(&mut self) {
         if let Some(p) = self.prompt.as_mut() {
             AtLock::hide(&mut p.pass);
+        }
+    }
+
+    fn stick_arrived(&mut self) {
+        if let Some(p) = self.prompt.as_mut() {
+            AtLock::stick_arrived(&mut p.pass);
         }
     }
 

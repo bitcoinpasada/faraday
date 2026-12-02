@@ -8,7 +8,7 @@ use faraday_port::storage::{StickId, StickInfo};
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
-use crate::{By, Kind, Last, Msg, Press, Refused, State, Which, differ, ready, update};
+use crate::{By, Kind, Last, Msg, Press, Refused, State, Where, Which, differ, ready, update};
 
 const PHRASE: &str = "correct horse battery staple";
 
@@ -44,13 +44,13 @@ fn with_stick() -> TestView {
 #[test]
 fn each_kind_takes_the_characters_of_its_standard() {
     for kind in [Kind::Bip39, Kind::KefMake, Kind::Lightning] {
-        let mut s = State::new(kind);
+        let mut s = State::new(kind, Where::AddKey);
         assert_eq!(key(&mut s, Key::Char('é')), Last::Refused(Refused::Ascii));
         assert_eq!(key(&mut s, Key::Char('a')), Last::Typed);
         assert_eq!(s.secret().as_str(), "a");
     }
     for kind in [Kind::KefRead, Kind::Vault, Kind::Kdbx, Kind::CoreWallet] {
-        let mut s = State::new(kind);
+        let mut s = State::new(kind, Where::AddKey);
         assert_eq!(key(&mut s, Key::Char('é')), Last::Typed);
         assert_eq!(key(&mut s, Key::Char('\u{7}')), Last::Ignored);
         assert_eq!(s.secret().as_str(), "é");
@@ -62,13 +62,13 @@ fn each_kind_takes_the_characters_of_its_standard() {
 /// Owner: app
 #[test]
 fn only_an_item_field_takes_a_line_break() {
-    let mut s = State::new(Kind::Item);
+    let mut s = State::new(Kind::Item, Where::AddKey);
     assert_eq!(key(&mut s, Key::Char('a')), Last::Typed);
     assert_eq!(key(&mut s, Key::Char('\n')), Last::Typed);
     assert_eq!(key(&mut s, Key::Char('\u{7}')), Last::Ignored);
     assert_eq!(s.secret().as_str(), "a\n");
     for kind in [Kind::Bip39, Kind::Vault, Kind::KefRead, Kind::CoreWallet] {
-        let mut s = State::new(kind);
+        let mut s = State::new(kind, Where::AddKey);
         assert_eq!(key(&mut s, Key::Char('\n')), Last::Ignored);
         assert_eq!(s.secret().as_str(), "");
     }
@@ -87,7 +87,7 @@ fn a_character_past_the_most_is_refused_and_a_kind_without_a_most_takes_it() {
         (Kind::Vault, None),
     ];
     for (kind, most) in cases {
-        let mut s = State::new(kind);
+        let mut s = State::new(kind, Where::AddKey);
         type_in(&mut s, &"a".repeat(most.unwrap_or(1300)), By::Screen);
         assert_eq!(s.bytes(), most.unwrap_or(1300));
         let last = key(&mut s, Key::Char('b'));
@@ -105,7 +105,7 @@ fn a_character_past_the_most_is_refused_and_a_kind_without_a_most_takes_it() {
 fn a_stick_in_the_way_refuses_every_key_that_would_change_the_field() {
     let view = with_stick();
     let cx = view.ctx();
-    let mut s = State::pair(Kind::Bip39);
+    let mut s = State::pair(Kind::Bip39, Where::AddKey);
     for k in [
         Key::Char('a'),
         Key::Backspace,
@@ -130,7 +130,7 @@ fn a_stick_in_the_way_refuses_every_key_that_would_change_the_field() {
 /// Owner: app
 #[test]
 fn a_pair_is_ready_only_when_both_are_alike_and_not_empty() {
-    let mut s = State::pair(Kind::Vault);
+    let mut s = State::pair(Kind::Vault, Where::AddKey);
     assert!(!s.ready() && !s.differ() && !s.differs_now());
     type_in(&mut s, "abc", By::Screen);
     assert_eq!(key(&mut s, Key::Tab), Last::Typed);
@@ -148,7 +148,7 @@ fn a_pair_is_ready_only_when_both_are_alike_and_not_empty() {
             && !differ(&sec(""), &sec(""))
             && differ(&sec("a"), &sec("ab"))
     );
-    let mut single = State::new(Kind::Vault);
+    let mut single = State::new(Kind::Vault, Where::AddKey);
     assert!(!single.ready() && !single.differ());
     type_in(&mut single, "x", By::Screen);
     assert!(single.ready());
@@ -162,7 +162,7 @@ fn a_pair_is_ready_only_when_both_are_alike_and_not_empty() {
 fn a_hardware_passphrase_waits_for_the_eye_to_be_opened_once() {
     let view = TestView::device();
     let cx = view.ctx();
-    let mut s = State::new(Kind::Bip39).waiting_for_eye();
+    let mut s = State::new(Kind::Bip39, Where::AddKey).waiting_for_eye();
     type_in(&mut s, "a", By::Screen);
     assert!(!s.waits());
     type_in(&mut s, "b", By::Hardware);
@@ -172,11 +172,11 @@ fn a_hardware_passphrase_waits_for_the_eye_to_be_opened_once() {
     let _ = seen(update(&mut s, Msg::Press(Press::Eye), &cx));
     assert!(!s.shown() && !s.waits());
 
-    let mut plain = State::new(Kind::Bip39);
+    let mut plain = State::new(Kind::Bip39, Where::AddKey);
     type_in(&mut plain, "ab", By::Hardware);
     assert!(!plain.waits());
 
-    let mut s = State::new(Kind::Bip39).waiting_for_eye();
+    let mut s = State::new(Kind::Bip39, Where::AddKey).waiting_for_eye();
     type_in(&mut s, "a", By::Hardware);
     let _ = key(&mut s, Key::Backspace);
     assert!(!s.waits());
@@ -189,7 +189,7 @@ fn a_hardware_passphrase_waits_for_the_eye_to_be_opened_once() {
 fn a_lock_empties_both_texts_and_hide_only_closes_the_eye() {
     let view = TestView::device();
     let cx = view.ctx();
-    let mut s = State::pair(Kind::Vault).waiting_for_eye();
+    let mut s = State::pair(Kind::Vault, Where::AddKey).waiting_for_eye();
     type_in(&mut s, PHRASE, By::Hardware);
     let _ = key(&mut s, Key::Tab);
     type_in(&mut s, PHRASE, By::Screen);
@@ -214,7 +214,7 @@ fn a_lock_empties_both_texts_and_hide_only_closes_the_eye() {
 fn a_clear_empties_both_texts_and_a_take_leaves_the_field_empty() {
     let view = TestView::device();
     let cx = view.ctx();
-    let mut s = State::pair(Kind::Bip39);
+    let mut s = State::pair(Kind::Bip39, Where::AddKey);
     type_in(&mut s, "one", By::Screen);
     let taken = s.take();
     assert_eq!(taken.as_str(), "one");
@@ -250,7 +250,7 @@ fn the_passphrase_is_never_cloned_printed_or_logged() {
     }
     assert!(!Probe::<State>::is_clone());
 
-    let mut s = State::pair(Kind::Vault);
+    let mut s = State::pair(Kind::Vault, Where::AddKey);
     type_in(&mut s, PHRASE, By::Screen);
     let printed = format!("{s:?}");
     assert!(
@@ -277,7 +277,7 @@ fn a_fill_is_withheld_from_the_log() {
         assert!(!format!("{msg:?}").contains("horse"));
     }
     let view = TestView::device();
-    let mut s = State::pair(Kind::Vault);
+    let mut s = State::pair(Kind::Vault, Where::AddKey);
     let _ = seen(update(
         &mut s,
         Msg::Fill(SecretText::of(PHRASE)),
@@ -292,26 +292,26 @@ fn a_fill_is_withheld_from_the_log() {
 /// Owner: app
 #[test]
 fn the_chip_is_offered_only_in_practice_and_over_nothing_typed() {
-    let pair = State::pair(Kind::Vault);
+    let pair = State::pair(Kind::Vault, Where::AddKey);
     assert!(pair.read(Which::First, true, true).chip());
     assert!(pair.read(Which::Again, true, true).chip());
     assert!(!pair.read(Which::First, true, false).chip());
     assert!(
-        !State::pair(Kind::Kdbx)
+        !State::pair(Kind::Kdbx, Where::AddKey)
             .read(Which::First, true, true)
             .chip()
     );
 
-    let mut typed = State::pair(Kind::Vault);
+    let mut typed = State::pair(Kind::Vault, Where::AddKey);
     type_in(&mut typed, "ab", By::Screen);
     assert!(!typed.read(Which::First, true, true).chip());
     assert!(!typed.read(Which::Again, true, true).chip());
-    let mut again_typed = State::pair(Kind::Vault);
+    let mut again_typed = State::pair(Kind::Vault, Where::AddKey);
     let _ = key(&mut again_typed, Key::Tab);
     type_in(&mut again_typed, "ab", By::Screen);
     assert!(!again_typed.read(Which::First, true, true).chip());
     assert!(
-        State::new(Kind::Vault)
+        State::new(Kind::Vault, Where::AddKey)
             .read(Which::First, true, true)
             .chip()
     );
@@ -324,7 +324,7 @@ fn the_chip_is_offered_only_in_practice_and_over_nothing_typed() {
 fn the_read_view_gives_the_text_only_while_the_eye_is_open() {
     let view = TestView::device();
     let cx = view.ctx();
-    let mut s = State::pair(Kind::Vault);
+    let mut s = State::pair(Kind::Vault, Where::AddKey);
     type_in(&mut s, "é1", By::Screen);
     let first = s.read(Which::First, true, false);
     assert_eq!(first.count(), 2);

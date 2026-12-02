@@ -26,7 +26,7 @@ pub(crate) struct OnCard {
 impl OnCard {
     pub(crate) fn new(slot: u8) -> OnCard {
         // A key made for a wallet's slot asks a passphrase, and starts on the one way drawn.
-        let mut making = faraday_key_making::State::new(true);
+        let mut making = faraday_key_making::State::new(true, faraday_pass_field::Where::MakeSlot);
         making.choose(faraday_key_making::Way::Device);
         OnCard {
             slot,
@@ -120,6 +120,12 @@ impl AtLock for MakeWallet {
         if let Some(card) = self.card.as_mut() {
             AtLock::hide(&mut card.making);
             card.revealing = false;
+        }
+    }
+
+    fn stick_arrived(&mut self) {
+        if let Some(card) = self.card.as_mut() {
+            AtLock::stick_arrived(&mut card.making);
         }
     }
 

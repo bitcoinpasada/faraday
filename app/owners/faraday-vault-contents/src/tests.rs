@@ -1255,6 +1255,7 @@ fn a_stick_arriving_empties_the_load_passphrase() {
         id,
         second,
     };
+    faraday_kernel::AtLock::stick_arrived(&mut state);
     let _ = seen(VaultContents::notice(
         &mut state,
         &Notice::Facts(faraday_kernel::FactsChanged::Sticks),

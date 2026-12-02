@@ -143,7 +143,7 @@ impl Flow {
             words: SecretText::new(),
             typed: false,
             adding: false,
-            pass: pass::State::pair(pass::Kind::Bip39),
+            pass: pass::State::pair(pass::Kind::Bip39, pass::Where::SeedCheck),
             problem: None,
             keys,
             keeping: Waiting::default(),
@@ -233,6 +233,11 @@ impl AtLock for Flow {
     fn hide(&mut self) {
         AtLock::hide(&mut self.pass);
         AtLock::hide(&mut self.ways);
+    }
+
+    fn stick_arrived(&mut self) {
+        AtLock::stick_arrived(&mut self.pass);
+        AtLock::stick_arrived(&mut self.ways);
     }
 
     fn at_lock(&mut self) {

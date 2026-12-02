@@ -95,7 +95,7 @@ pub struct State {
 impl State {
     pub(crate) fn new() -> State {
         State {
-            pass: PassField::new(Kind::Vault),
+            pass: PassField::new(Kind::Vault, faraday_pass_field::Where::Unlock),
             pending: Pending::default(),
             held: Held::default(),
             made_parts: MadeParts::default(),

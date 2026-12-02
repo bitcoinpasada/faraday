@@ -449,6 +449,7 @@ fn a_stick_in_the_way_refuses_the_field_and_empties_it() {
     ));
     assert!(Seeds::refuses(&state, &msg, &ready().ctx().view).is_none());
     let cx = with.ctx();
+    faraday_kernel::AtLock::stick_arrived(&mut state);
     let _ = Seeds::notice(
         &mut state,
         &Notice::Facts(faraday_kernel::FactsChanged::Sticks),
@@ -1165,6 +1166,7 @@ fn press_around_the_add(
     assert!(state.read().sheet().is_some_and(|s| s.busy()));
     let view = view.with_sticks(vec![a_stick()]);
     let cx = view.ctx();
+    faraday_kernel::AtLock::stick_arrived(state);
     let _ = Seeds::notice(
         state,
         &Notice::Facts(faraday_kernel::FactsChanged::Sticks),

@@ -97,7 +97,7 @@ impl Form {
         let mut fields = Vec::new();
         for (number, secret) in rows {
             let slot = if *secret {
-                let mut pass = PassField::new(Kind::Item);
+                let mut pass = PassField::new(Kind::Item, faraday_pass_field::Where::VaultItem);
                 if let (Some(i), Some(part)) =
                     (record.filter(|_| existing.is_some()), part_of(k, *number))
                 {
@@ -328,6 +328,16 @@ impl AtLock for Forms {
             for x in &mut f.fields {
                 if let Slot::Secret(p) = &mut x.slot {
                     AtLock::hide(p);
+                }
+            }
+        }
+    }
+
+    fn stick_arrived(&mut self) {
+        if let Some(f) = self.form.as_mut() {
+            for x in &mut f.fields {
+                if let Slot::Secret(p) = &mut x.slot {
+                    AtLock::stick_arrived(p);
                 }
             }
         }

@@ -8,6 +8,7 @@ use faraday_text::secret::SecretText;
 use crate::eye::Eye;
 use crate::kind::{Kind, Refused};
 use crate::pair;
+use crate::place::Where;
 
 /// Which of a pair's two fields.
 #[derive(Public, Copy, PartialEq, Eq)]
@@ -41,6 +42,7 @@ pub enum Last {
 /// lengths only.
 pub struct State {
     pub(crate) kind: Kind,
+    pub(crate) at: Where,
     pub(crate) text: SecretText,
     /// Some for a passphrase being made, typed twice.
     pub(crate) again: Option<SecretText>,
@@ -55,9 +57,10 @@ pub struct State {
 
 impl State {
     /// A passphrase typed once.
-    pub fn new(kind: Kind) -> State {
+    pub fn new(kind: Kind, at: Where) -> State {
         State {
             kind,
+            at,
             text: SecretText::new(),
             again: None,
             on_again: false,
@@ -68,10 +71,10 @@ impl State {
     }
 
     /// A passphrase being made, typed twice.
-    pub fn pair(kind: Kind) -> State {
+    pub fn pair(kind: Kind, at: Where) -> State {
         State {
             again: Some(SecretText::new()),
-            ..State::new(kind)
+            ..State::new(kind, at)
         }
     }
 
@@ -80,6 +83,11 @@ impl State {
     pub fn waiting_for_eye(mut self) -> State {
         self.waits_for_eye = true;
         self
+    }
+
+    /// The place the field lives.
+    pub fn at(&self) -> Where {
+        self.at
     }
 
     /// What the field takes.
@@ -220,6 +228,11 @@ impl AtLock for State {
     }
 
     fn at_lock(&mut self) {
+        self.clear();
+    }
+
+    /// A stick arrived: the field empties, at every place alike (`docs/KEYS.md` §2).
+    fn stick_arrived(&mut self) {
         self.clear();
     }
 }

@@ -52,7 +52,7 @@ impl CoreImport {
     pub(crate) fn new() -> CoreImport {
         CoreImport {
             at: Step::File,
-            pass: pass::State::new(pass::Kind::CoreWallet),
+            pass: pass::State::new(pass::Kind::CoreWallet, pass::Where::CoreWallet),
             chosen: Wiped::new(None, |f| Holds::secret(f.is_some()), |f| *f = None),
             name: Text::new(),
             done: None,
@@ -66,7 +66,7 @@ impl CoreImport {
     /// The tickets' count goes on.
     pub(crate) fn tidy(&mut self) {
         self.at = Step::File;
-        self.pass = pass::State::new(pass::Kind::CoreWallet);
+        self.pass = pass::State::new(pass::Kind::CoreWallet, pass::Where::CoreWallet);
         *self.chosen = None;
         self.name = Text::new();
         self.done = None;

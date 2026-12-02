@@ -20,6 +20,11 @@ pub trait AtLock {
     /// Wipe what a lock wipes. Called after the seal and the carry, before the scope's states
     /// are dropped (05 §7.2).
     fn at_lock(&mut self);
+    /// A stick arrived: every passphrase field this state holds empties (`docs/KEYS.md` §2). The
+    /// runtime calls it on every top state before the notice; `#[derive(AtLock)]` reaches every
+    /// marked child, and a hand-written impl that holds a child forwards it. Only the pass
+    /// field's own state acts on it. Nothing by default.
+    fn stick_arrived(&mut self) {}
     /// Add the names of the files this state holds for something under way (a file in a backup).
     /// Only reads and keeps no copy of a name past the call; apart from `at_lock`, which it
     /// leaves as it is. Holds no file by default.
@@ -512,6 +517,12 @@ impl<T: AtLock> AtLock for Option<T> {
         *self = None;
     }
 
+    fn stick_arrived(&mut self) {
+        if let Some(v) = self {
+            v.stick_arrived();
+        }
+    }
+
     fn held_files(&self, into: &mut HeldFiles) {
         if let Some(v) = self {
             v.held_files(into);
@@ -534,6 +545,10 @@ impl<T: AtLock> AtLock for Vec<T> {
         self.clear();
     }
 
+    fn stick_arrived(&mut self) {
+        self.iter_mut().for_each(AtLock::stick_arrived);
+    }
+
     fn held_files(&self, into: &mut HeldFiles) {
         self.iter().for_each(|v| v.held_files(into));
     }
@@ -551,6 +566,10 @@ impl<T: AtLock, const N: usize> AtLock for [T; N] {
 
     fn at_lock(&mut self) {
         self.iter_mut().for_each(AtLock::at_lock);
+    }
+
+    fn stick_arrived(&mut self) {
+        self.iter_mut().for_each(AtLock::stick_arrived);
     }
 
     fn held_files(&self, into: &mut HeldFiles) {
@@ -572,6 +591,10 @@ macro_rules! at_lock_tuples {
 
                 fn at_lock(&mut self) {
                     $(self.$i.at_lock();)+
+                }
+
+                fn stick_arrived(&mut self) {
+                    $(self.$i.stick_arrived();)+
                 }
 
                 fn held_files(&self, into: &mut HeldFiles) {

@@ -199,6 +199,10 @@ impl<F: StepFlow> AtLock for Flow<F> {
         self.inner.at_lock();
     }
 
+    fn stick_arrived(&mut self) {
+        self.inner.stick_arrived();
+    }
+
     fn held_files(&self, into: &mut HeldFiles) {
         self.inner.held_in(into);
     }

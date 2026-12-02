@@ -175,9 +175,9 @@ impl State {
     pub(crate) fn begin(begun: Begin) -> State {
         let pair = Self::asks_twice(&begun);
         let pass = if pair {
-            pass::State::pair(pass::Kind::Bip39)
+            pass::State::pair(pass::Kind::Bip39, pass::Where::AddKey)
         } else {
-            pass::State::new(pass::Kind::Bip39)
+            pass::State::new(pass::Kind::Bip39, pass::Where::AddKey)
         };
         State {
             ways: ways::State::new(begun.on_keys),

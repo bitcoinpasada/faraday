@@ -458,14 +458,8 @@ impl StepFlow for CoreImport {
         }
     }
 
-    fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<CoreImport> {
+    fn notice(&mut self, n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<CoreImport> {
         match n {
-            // A stick arriving: the passphrase field loses what was typed.
-            Notice::Facts(faraday_kernel::FactsChanged::Sticks) => {
-                if stick(&cx.view) {
-                    let _ = pass::update(&mut self.pass, pass::Msg::Clear, cx);
-                }
-            }
             Notice::Left
             | Notice::Hide
             | Notice::Facts(_)

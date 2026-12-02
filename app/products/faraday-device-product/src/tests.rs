@@ -370,8 +370,13 @@ fn back_from_a_vault_page_tells_the_vault_owner() {
 /// stick yet, so the product is started with the file already in the session, as a lock leaves
 /// the Outbox.
 fn with_the_vault(run_at: (u16, u16, u16)) -> Run {
+    with_the_vault_and_kit(run_at, Path::new(""))
+}
+
+/// As `with_the_vault`, with the stick folders of `kit` plugged in from the start.
+fn with_the_vault_and_kit(run_at: (u16, u16, u16), kit: &Path) -> Run {
     let file = faraday_testkit::test_vault().unwrap_or_default();
-    let mut fixtures = Fixtures::device(Path::new(""));
+    let mut fixtures = Fixtures::device(kit);
     fixtures.display_of(run_at.0, run_at.1, run_at.2);
     fixtures.carrying(faraday_port::storage::Carry {
         inbox: Vec::new(),
@@ -466,6 +471,54 @@ fn a_typed_passphrase_on_unlock_opens_the_vault() {
     });
     let contents = faraday_vaults::ANCHORS[2];
     assert_eq!(run.page(), (contents.scope, contents.n));
+}
+
+/// Invariant: A stick's arrival empties the passphrase typed on Unlock; a stick pulled out leaves what was typed, so pressing Unlock after the pull opens the vault.
+/// Regression: Each owner of a passphrase field sent its own clear at a stick's arrival, so a field whose owner forgot kept what was typed (the kernel's stick_arrived).
+/// Owner: app
+#[test]
+fn a_stick_arriving_empties_the_passphrase_typed_on_unlock() {
+    let kit = Kit::with_a_psbt();
+    let stick = faraday_port::storage::StickId(faraday_text::Text::of("stick"));
+    let unlock_press = |p: &Press| {
+        matches!(
+            p,
+            Press::Vaults(faraday_vaults::Press::Unlock(
+                faraday_vault_unlock::Press::Unlock
+            ))
+        )
+    };
+    let unlock = faraday_vaults::ANCHORS[1];
+    let contents = faraday_vaults::ANCHORS[2];
+    let start = |kit: &Kit| {
+        let mut run = with_the_vault_and_kit((480, 640, 286), &kit.0);
+        // The stick of the kit is pulled out, so the passphrase is typed.
+        run.fixtures.input(&[Scripted::Stick(stick.clone(), false)]);
+        run.settle();
+        run.touch(&Press::App(AppPress::Open(Page::Device(
+            faraday_device::Page::Home,
+        ))));
+        run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+            faraday_home::Press::Place(faraday_home::Place::Vaults),
+        ))));
+        open_the_vault(&mut run);
+        run.typed("test vault");
+        run
+    };
+    // A stick pulled out leaves it: Unlock opens the vault.
+    let mut run = start(&kit);
+    run.touch_where(unlock_press);
+    assert_eq!(run.page(), (contents.scope, contents.n));
+    // A stick put in empties it, whether or not it is pulled out again.
+    let mut run = start(&kit);
+    run.fixtures.input(&[Scripted::Stick(stick.clone(), true)]);
+    run.settle();
+    run.fixtures.input(&[Scripted::Stick(stick, false)]);
+    run.settle();
+    // The arrival raised the Lock sheet for the file waiting for the stick: Cancel keeps working.
+    run.touch_where(|p| p.kind() == "faraday-power.Away");
+    run.touch_where(unlock_press);
+    assert_eq!(run.page(), (unlock.scope, unlock.n));
 }
 
 type Contents = faraday_vault_contents::Press;
