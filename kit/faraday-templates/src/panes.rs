@@ -66,6 +66,9 @@ pub struct Panes<'s, A> {
     /// Whether the tile stands under This session's card where the window has the height.
     pub stacks: bool,
     pub narrow: Narrow,
+    /// Where the tile's scroll stands where the tile is taller than the pair's height: a page that
+    /// declares a pair declares this with it.
+    pub tile_scroll: Anchor,
 }
 
 /// A pane the page draws itself, at `(x, y, w)`; returns its height.
@@ -735,6 +738,10 @@ mod tests {
             tile,
             stacks,
             narrow,
+            tile_scroll: Anchor {
+                scope: "panes.test",
+                n: 0,
+            },
         }
     }
 

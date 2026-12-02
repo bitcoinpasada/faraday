@@ -1038,11 +1038,18 @@ impl<R: Root> Runtime<R> {
         let f = self.scale().max(0.1);
         let out = self.frame.out.as_ref()?;
         let top = out.hits.iter().map(|hit| hit.layer).max().unwrap_or(0);
+        // A region is reported once it is drawn, so one inside another comes first: the
+        // innermost that has somewhere to go takes the wheel and the fingers, else the outermost.
         let region = out
             .regions
             .iter()
-            .rev()
-            .find(|region| region.layer == top && region.view.contains(at.x, at.y))?;
+            .find(|r| r.layer == top && r.view.contains(at.x, at.y) && r.extent.h > r.view.h)
+            .or_else(|| {
+                out.regions
+                    .iter()
+                    .rev()
+                    .find(|r| r.layer == top && r.view.contains(at.x, at.y))
+            })?;
         let max = (region.extent.h - region.view.h).max(0) as f32 / f;
         Some((
             ComponentId(out.page, region.id),
