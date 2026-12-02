@@ -172,19 +172,30 @@ impl Leak {
     /// since a thread armed; call it when the other armed threads are idle or ended.
     #[must_use]
     pub fn live() -> bool {
+        Leak::copies() > 0
+    }
+
+    /// How many live blocks of the armed threads hold a watched form: the copies of the secret
+    /// the app keeps. A flow compares it before a reveal and after it closed, since the store
+    /// itself keeps one copy of what it protects. Same reading rules as `live`.
+    #[must_use]
+    pub fn copies() -> usize {
         assert!(
             !FULL.load(Ordering::Relaxed),
             "the leak table filled: its answer would not be whole"
         );
         locked(|| {
-            TABLE.iter().any(|slot| {
-                let ptr = slot.ptr.load(Ordering::Relaxed);
-                if ptr == EMPTY || ptr == FREED || slot.owner.load(Ordering::Relaxed) == 0 {
-                    return false;
-                }
-                // SAFETY: a block in the table is allocated, and freeing it waits for the lock.
-                unsafe { holds(ptr, slot.size.load(Ordering::Relaxed)) }
-            })
+            TABLE
+                .iter()
+                .filter(|slot| {
+                    let ptr = slot.ptr.load(Ordering::Relaxed);
+                    if ptr == EMPTY || ptr == FREED || slot.owner.load(Ordering::Relaxed) == 0 {
+                        return false;
+                    }
+                    // SAFETY: a block in the table is allocated, and freeing it waits for the lock.
+                    unsafe { holds(ptr, slot.size.load(Ordering::Relaxed)) }
+                })
+                .count()
         })
     }
 
