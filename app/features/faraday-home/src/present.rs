@@ -60,13 +60,10 @@ impl Present for Home {
             (None, wide(state, view, show, lead))
         };
         Model {
-            page: MenuPageModel {
-                scroll: SCROLL,
-                row,
-                most_columns: 2,
-                fixed_columns: None,
-                bar_still: false,
-                panes: Some(Panes {
+            page: MenuPageModel::new(SCROLL, 2, sections)
+                .with_row(row)
+                .with_above(above)
+                .with_panes(Panes {
                     left: Left::Session(SessionPaneModel::empty(
                         Shown::plain(s.home_box_heading),
                         Shown::plain(s.session_nothing_loaded),
@@ -78,14 +75,6 @@ impl Present for Home {
                     narrow: Narrow::OneColumn,
                     tile_scroll: TILE_SCROLL,
                 }),
-                sections,
-                above,
-                results: None,
-                details: None,
-                on_placed: None,
-                glide: None,
-                own: None,
-            },
         }
     }
 }

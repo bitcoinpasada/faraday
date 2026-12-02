@@ -103,9 +103,8 @@ impl Tools {
     fn catalog<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
         let s = show.strings();
         Model {
-            page: MenuPageModel {
-                scroll: SCROLL,
-                row: Some(BarSearch {
+            page: MenuPageModel::new(SCROLL, usize::MAX, sections(state, view, show))
+                .with_row(Some(BarSearch {
                     field: SearchBarModel {
                         typed: Shown::plain(state.find()),
                         hint: Shown::plain(s.home_search_hint),
@@ -115,11 +114,8 @@ impl Tools {
                         raise: Some(Raise::Level),
                     },
                     ways: None,
-                }),
-                most_columns: usize::MAX,
-                fixed_columns: None,
-                bar_still: false,
-                panes: Some(Panes {
+                }))
+                .with_panes(Panes {
                     left: Left::Session(SessionPaneModel::empty(
                         Shown::plain(s.home_box_heading),
                         Shown::plain(s.session_nothing_loaded),
@@ -131,14 +127,6 @@ impl Tools {
                     narrow: Narrow::OneColumn,
                     tile_scroll: TILE_SCROLL,
                 }),
-                sections: sections(state, view, show),
-                above: None,
-                results: None,
-                details: None,
-                on_placed: None,
-                glide: None,
-                own: None,
-            },
         }
     }
 }

@@ -68,9 +68,11 @@ counts.
   width rule (`Tile::Fill` for Tools and Check), whether the tile stacks
   under This session's card, and what a narrow room gets. With these come
   `details` (an open row's details, in the tile's place), `on_placed` (the
-  laid fact saying where the page stood, 04 §7.3), `glide` and
-  `tile_scroll` (the session pane's glide and the tile's scroll, each keyed
-  by an `Anchor` in the motion store, 04 §8.1).
+  laid fact saying where the page stood, 04 §7.3) and
+  `tile_scroll` (the tile's scroll, keyed by an `Anchor` in the motion store,
+  04 §8.1). The session pane's glide is the pane container's, not the page's.
+  The model's fields are private: a page is built by `MenuPageModel::new`
+  and its `with_*` calls.
 - **A typed search's results** (`results: Option<Results>`): sections in
   the place of the page's own, placed as the page is (§4).
 

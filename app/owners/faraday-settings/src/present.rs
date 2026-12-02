@@ -115,24 +115,15 @@ fn settings_page<'s>(
         },
         ways: None,
     };
-    MenuPageModel {
-        scroll: crate::SCROLL,
-        row: Some(search),
-        most_columns: 2,
-        fixed_columns: None,
-        bar_still: false,
-        panes: None,
-        sections: vec![Section {
+    MenuPageModel::new(
+        crate::SCROLL,
+        2,
+        vec![Section {
             label: None,
             body: Body::Cards(cards),
         }],
-        above: None,
-        results: None,
-        details: None,
-        on_placed: None,
-        glide: None,
-        own: None,
-    }
+    )
+    .with_row(Some(search))
 }
 
 fn card<'s>(state: &State, view: &View<'s>, show: &Show<'s>, p: Part) -> Content<'s, Press> {

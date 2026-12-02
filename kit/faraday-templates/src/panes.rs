@@ -93,9 +93,6 @@ pub struct Parts<'a, 's, A: Pressed> {
     pub on_placed: Option<OnPlaced<A>>,
     /// The scroll of the tile in a pair, which scrolls within the window's height.
     pub scroll: Option<Anchor>,
-    /// The session pane glides to its new place when the pair moves (a change of window or of
-    /// page layout), keyed by this anchor.
-    pub glide: Option<Anchor>,
 }
 
 impl<A: Pressed> Parts<'_, '_, A> {
@@ -107,7 +104,6 @@ impl<A: Pressed> Parts<'_, '_, A> {
             guide: None,
             on_placed: None,
             scroll: None,
-            glide: None,
         }
     }
 }
@@ -565,7 +561,7 @@ pub fn draw_with<A: Pressed>(
             let pane_need = session_pane::page_content_h(left, ui, p.pane_w);
             let both = level(pane_need, tile_need, avail);
             let at = (x0 + p.pane_x, y, p.pane_w, both);
-            let at = glided(ui, parts.glide, at);
+            let at = glided(ui, at);
             session_pane::draw_page(left, ui, at);
             both
         }
@@ -592,14 +588,14 @@ pub fn draw_with<A: Pressed>(
     both
 }
 
-/// The box `at` of the session pane, or, where the page asks for a glide, where the pane stands
-/// on its way from its last place ([`Ui::glide_rect`], a step's time).
-fn glided<A: Pressed>(
-    ui: &mut Ui<'_, A>,
-    id: Option<Anchor>,
-    at: (f32, f32, f32, f32),
-) -> (f32, f32, f32, f32) {
-    let Some(id) = id else { return at };
+/// The box `at` of the session pane, where the pane stands on its way from its last place when
+/// the pair moves (a change of window or of page layout): the container keys the glide itself,
+/// under the page's own id ([`Ui::glide_rect`], a step's time).
+fn glided<A: Pressed>(ui: &mut Ui<'_, A>, at: (f32, f32, f32, f32)) -> (f32, f32, f32, f32) {
+    let id = Anchor {
+        scope: "panes",
+        n: 1,
+    };
     let to = ui.rect(at.0, at.1, at.2, at.3);
     let r = ui.glide_rect(id, to, STEP_MS);
     let f = ui.f;
@@ -892,7 +888,7 @@ mod tests {
         }
     }
 
-    /// Invariant: A pair that moves glides its session pane from its old place, and one that asks for no glide stands at its place at once.
+    /// Invariant: A pair that moves glides its session pane from its old place, under the container's own anchor.
     /// Regression: The pane jumping when the window changes size, or never reaching its place.
     /// Owner: kit
     #[test]
@@ -904,10 +900,6 @@ mod tests {
             let out = frame_in(&mut c, &at_rest(None), (&mut store, now), |ui| {
                 let m = panes(Tile::Card, false, Narrow::OneColumn);
                 let mut parts = Parts::none();
-                parts.glide = Some(Anchor {
-                    scope: "panes",
-                    n: 1,
-                });
                 draw_with(&m, ui, (0.0, room), 8.0, parts, |_, _| 120.0);
             });
             hits.push(format!("{:?}", out.pace));

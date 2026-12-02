@@ -86,34 +86,125 @@ pub struct Section<'s, A> {
 /// The model: what a menu page declares of itself.
 pub struct MenuPageModel<'s, A: Pressed> {
     /// The page's scroll, keyed in the motion store.
-    pub scroll: Anchor,
+    scroll: Anchor,
     /// The search row the small panel's page draws; on the wide layout the bar holds it.
-    pub row: Option<BarSearch<'s, A>>,
+    row: Option<BarSearch<'s, A>>,
     /// The most columns the page takes.
-    pub most_columns: usize,
+    most_columns: usize,
     /// Columns the page holds whatever the minimum says (the Pi's panel Home: places two to a
     /// row).
-    pub fixed_columns: Option<usize>,
+    fixed_columns: Option<usize>,
     /// The search row stands still while the sections scroll under it.
-    pub bar_still: bool,
+    bar_still: bool,
     /// The page's panes on the wide layout: a session pane beside its tile; none where the page
     /// has no pane.
-    pub panes: Option<Panes<'s, A>>,
-    pub sections: Vec<Section<'s, A>>,
+    panes: Option<Panes<'s, A>>,
+    sections: Vec<Section<'s, A>>,
     /// What stands above the search bar (Home's lead), across the page's width.
-    pub above: Option<Content<'s, A>>,
+    above: Option<Content<'s, A>>,
     /// What a typed search shows in place of the sections.
-    pub results: Option<Results<'s, A>>,
+    results: Option<Results<'s, A>>,
     /// The open row's details, which stand in the tile's place beside or under This session.
-    pub details: Option<RowDetailsModel<'s, A>>,
+    details: Option<RowDetailsModel<'s, A>>,
     /// Where the page stood, reported as `Laid::Placed`.
-    pub on_placed: Option<OnPlaced<A>>,
-    /// The session pane glides to its new place when the pair moves, keyed by this anchor.
-    pub glide: Option<Anchor>,
+    on_placed: Option<OnPlaced<A>>,
     /// The page's own left pane where its [`Panes`] say `Left::Own`: drawn at `(x, y, w)`,
     /// returns its height.
-    pub own: Option<OwnFn<'s, A>>,
+    own: Option<OwnFn<'s, A>>,
 }
+
+impl<'s, A: Pressed> MenuPageModel<'s, A> {
+    /// A page of `sections`, at most `most_columns` wide, its scroll keyed by `scroll`; all else
+    /// is declared with the `with_*` calls.
+    pub fn new(scroll: Anchor, most_columns: usize, sections: Vec<Section<'s, A>>) -> Self {
+        MenuPageModel {
+            scroll,
+            row: None,
+            most_columns,
+            fixed_columns: None,
+            bar_still: false,
+            panes: None,
+            sections,
+            above: None,
+            results: None,
+            details: None,
+            on_placed: None,
+            own: None,
+        }
+    }
+
+    /// The search row the small panel's page draws (none: the page has no search).
+    pub fn with_row(mut self, row: Option<BarSearch<'s, A>>) -> Self {
+        self.row = row;
+        self
+    }
+
+    /// The columns the page holds whatever the minimum says.
+    pub fn with_fixed_columns(mut self, columns: usize) -> Self {
+        self.fixed_columns = Some(columns);
+        self
+    }
+
+    /// The search row stands still while the sections scroll under it.
+    pub fn with_bar_still(mut self) -> Self {
+        self.bar_still = true;
+        self
+    }
+
+    /// The page's panes on the wide layout.
+    pub fn with_panes(mut self, panes: Panes<'s, A>) -> Self {
+        self.panes = Some(panes);
+        self
+    }
+
+    /// What stands above the search bar (none: nothing does).
+    pub fn with_above(mut self, above: Option<Content<'s, A>>) -> Self {
+        self.above = above;
+        self
+    }
+
+    /// What a typed search shows in place of the sections.
+    pub fn with_results(mut self, results: Results<'s, A>) -> Self {
+        self.results = Some(results);
+        self
+    }
+
+    /// The open row's details, which stand in the tile's place.
+    pub fn with_details(mut self, details: RowDetailsModel<'s, A>) -> Self {
+        self.details = Some(details);
+        self
+    }
+
+    /// Reports where the page stood, as `Laid::Placed`.
+    pub fn with_on_placed(mut self, on_placed: OnPlaced<A>) -> Self {
+        self.on_placed = Some(on_placed);
+        self
+    }
+
+    /// The page's own left pane where its [`Panes`] say `Left::Own`.
+    pub fn with_own(mut self, own: OwnFn<'s, A>) -> Self {
+        self.own = Some(own);
+        self
+    }
+}
+
+/// The page's fields are private: a page is built only through `new` and `with_*`.
+///
+/// ```compile_fail,E0616
+/// use faraday_templates::menu_page::MenuPageModel;
+/// fn f(mut m: MenuPageModel<'_, faraday_atoms::ui::testing::P>) {
+///     m.bar_still = true;
+/// }
+/// ```
+///
+/// ```compile_fail,E0609
+/// use faraday_templates::menu_page::MenuPageModel;
+/// fn f(m: MenuPageModel<'_, faraday_atoms::ui::testing::P>) {
+///     let _ = m.glide;
+/// }
+/// ```
+#[cfg(doctest)]
+struct MenuPageModelIsBuiltThroughItsCalls;
 
 /// A page's own pane as the model holds it: drawn through a shared reference, once a frame.
 pub type OwnFn<'s, A> = &'s dyn Fn(&mut Ui<'_, A>, (f32, f32, f32)) -> f32;
@@ -664,7 +755,6 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
                 guide: None,
                 on_placed: m.on_placed,
                 scroll: Some(panes.tile_scroll),
-                glide: m.glide,
             };
             crate::panes::draw_with(panes, ui, (0.0, cw), y, parts, tile)
         }
@@ -693,24 +783,14 @@ mod tests {
     }
 
     fn page<'s>(sections: Vec<Section<'s, P>>) -> MenuPageModel<'s, P> {
-        MenuPageModel {
-            scroll: Anchor {
+        MenuPageModel::new(
+            Anchor {
                 scope: "menu",
                 n: 0,
             },
-            row: None,
-            most_columns: 3,
-            fixed_columns: None,
-            bar_still: false,
-            panes: None,
+            3,
             sections,
-            above: None,
-            results: None,
-            details: None,
-            on_placed: None,
-            glide: None,
-            own: None,
-        }
+        )
     }
 
     /// Invariant: Two or three cards divide into columns so that the columns come out the shortest, then closest in height, read down the first column and on to the next.

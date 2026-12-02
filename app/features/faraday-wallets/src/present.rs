@@ -254,21 +254,7 @@ pub fn page<'s>(
             }
         }
         Model {
-            page: MenuPageModel {
-                scroll: SCROLL,
-                row: None,
-                most_columns: usize::MAX,
-                fixed_columns: None,
-                bar_still: false,
-                panes: None,
-                sections,
-                above: None,
-                results: None,
-                details: None,
-                on_placed: None,
-                glide: None,
-                own: None,
-            },
+            page: MenuPageModel::new(SCROLL, usize::MAX, sections),
         }
     }
 }
