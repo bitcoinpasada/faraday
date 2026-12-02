@@ -428,6 +428,15 @@ Held by `lint-layers`: an edge from domain or adapter to the kit is refused unle
   lint fails when a count rises and says so when one falls, and the ceiling is lowered in that
   change. K6 alone does not hold K22, since a template still takes a page's closures and options
   (04 §12.4, **Open**).
+- **Rule K9.** The component rules, each a "missing component" ratchet in
+  `tools/lint-layers-k9.json`, read in the app layer and the kit: (a) a passphrase-named
+  `SecretText` or text box field, or a printable-ASCII key filter on a passphrase line, outside
+  `faraday-pass-field` (function parameters, `msg.rs` and the kernel's `shared/` job and message
+  copies stay outside); (b) a hand list of two or more key forms outside `faraday-forms` and the
+  ways-in part; (c) a way in (a form or Other forms press of the ways-in part, Type the words,
+  Type, and the Scan beside them) built in a `present` or `page` module outside the ways-in part;
+  (d) accent text (`Role::Primary`) beside a status, tag, chip or badge name; (e) a call of the
+  outlined `pill` or `pill_in`, a label that takes no press (a fact is a tag). Test code is not read.
 
 ### 6.5 Kit models
 
