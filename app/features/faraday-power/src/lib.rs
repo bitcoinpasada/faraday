@@ -1,6 +1,7 @@
 //! A feature of the app: Lock, Power, the idle lock and warning, held for backup.
 //! Section 09 §4.4 and §4.6, §4.7: the feature's shape.
 
+#![warn(missing_docs)]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -28,7 +29,9 @@ pub use update::Refusal;
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct Power;
 
+/// The kernel jobs this feature starts: none.
 pub const JOBS: &[JobKind] = &[];
+/// The entries this feature carries over a lock: the lock state.
 pub const CARRY: &[CarryName] = &[LOCKED];
 /// The Power sheet's Hold to restart and Hold to leave.
 pub(crate) const HOLD_RESTART: Anchor = Anchor {

@@ -12,13 +12,17 @@ use crate::{Kind, Out, Own, Restore, Slot};
 /// The flow's steps, in order.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Step {
+    /// The step where the kind of wallet is chosen.
     Kind,
     /// A multisig's quorum.
     Quorum,
+    /// The step where the wallet's description is given.
     Description,
     /// The seeds, one for each key of the wallet.
     Seeds,
+    /// The step where the restored wallet is checked.
     Check,
+    /// The step where the wallet is made.
     Done,
 }
 
@@ -33,11 +37,21 @@ pub enum Answer {
     /// The kind chosen.
     Kind(Kind),
     /// The signatures needed, of the keys.
-    Quorum { m: u8, n: u8 },
+    Quorum {
+        /// The signatures needed.
+        m: u8,
+        /// The number of keys.
+        n: u8,
+    },
     /// No description: the wallet comes from the seeds alone.
     NoDescription,
     /// Slots filled, of all.
-    Filled { here: u8, all: u8 },
+    Filled {
+        /// The slots filled.
+        here: u8,
+        /// The slots in all.
+        all: u8,
+    },
 }
 
 impl Restore {

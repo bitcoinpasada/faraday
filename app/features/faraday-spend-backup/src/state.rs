@@ -95,11 +95,13 @@ impl Lines {
     }
 
     #[must_use]
+    /// The receive addresses.
     pub fn receive(&self) -> &[Text] {
         &self.receive
     }
 
     #[must_use]
+    /// The change addresses.
     pub fn change(&self) -> &[Text] {
         &self.change
     }
@@ -159,21 +161,25 @@ impl SpendBackup {
     // What `present` and the composite read.
 
     #[must_use]
+    /// How the wallet was opened.
     pub fn route(&self) -> Option<Route> {
         self.route
     }
 
     #[must_use]
+    /// The card open.
     pub fn open(&self) -> Option<Open> {
         self.open
     }
 
     #[must_use]
+    /// Whether the page is closed.
     pub fn closed(&self, page: Page) -> bool {
         self.closed[page.code()]
     }
 
     #[must_use]
+    /// Whether the list of what each thing looks like is open.
     pub fn help(&self) -> bool {
         self.help
     }
@@ -185,56 +191,67 @@ impl SpendBackup {
     }
 
     #[must_use]
+    /// The addresses shown on each chain beyond the first three.
     pub fn addresses(&self) -> u32 {
         self.addresses
     }
 
     #[must_use]
+    /// The wallet chosen to spend from.
     pub fn wallet(&self) -> Option<WalletId> {
         self.wallet
     }
 
     #[must_use]
+    /// The last refusal.
     pub fn error(&self) -> Option<&Refusal> {
         self.error.as_ref()
     }
 
     #[must_use]
+    /// Whether the walk-through is shown although something is loaded already.
     pub fn walkthrough(&self) -> bool {
         self.walkthrough
     }
 
     #[must_use]
+    /// Whether the sheet on screen was opened by Start over.
     pub fn start_over_asked(&self) -> bool {
         self.start_over_asked
     }
 
     #[must_use]
+    /// Whether the tab was entered on a wallet already open.
     pub fn from_card(&self) -> bool {
         self.from_card
     }
 
     #[must_use]
+    /// The screen the tab was opened from, for Back.
     pub fn from(&self) -> Option<From> {
         self.from
     }
 
     #[must_use]
+    /// What came in on What do you have?, newest last.
     pub fn came(&self) -> &[Came] {
         &self.came
     }
 
     #[must_use]
+    /// Each key made with a passphrase, with the plain seed it replaced.
     pub fn plain_of(&self) -> &[(Fingerprint, Fingerprint)] {
         &self.plain_of
     }
 
     #[must_use]
+    /// Whether That's everything was pressed on one seed.
     pub fn everything(&self) -> bool {
         self.everything
     }
 
     #[must_use]
+    /// Whether I can't find one was pressed.
     pub fn no_description(&self) -> bool {
         self.no_description
     }

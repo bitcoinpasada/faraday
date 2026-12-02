@@ -30,8 +30,11 @@ const WORDS_MAX: usize = 250;
 /// The card the flow is on.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum LightningStep {
+    /// The Lightning keys flow's first step: where the node key comes from.
     Source,
+    /// The Lightning keys flow's step for entering the seed words and passphrase.
     Words,
+    /// The Lightning keys flow's last step: the node key.
     Node,
 }
 
@@ -153,14 +156,17 @@ impl LightningFlow {
         }
     }
 
+    /// The source of the node key picked on the first step, if any.
     pub fn source(&self) -> Option<NodeSource> {
         self.source
     }
 
+    /// The state of the seed words field.
     pub fn words(&self) -> &faraday_text_field::State {
         &self.words
     }
 
+    /// The state of the passphrase field.
     pub fn pass(&self) -> &faraday_pass_field::State {
         &self.pass
     }
@@ -170,10 +176,12 @@ impl LightningFlow {
         self.node.as_ref()
     }
 
+    /// The refusal shown on the flow, if any.
     pub fn error(&self) -> Option<&Text> {
         self.error.as_ref()
     }
 
+    /// Whether the node key is shown rather than hidden.
     pub fn shown(&self) -> bool {
         matches!(self.shown, Shown::On)
     }

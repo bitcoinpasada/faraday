@@ -1,6 +1,7 @@
 //! A feature of the app: the Wallets tab and cards.
 //! Section 09 §4.4 and §4.6, §4.7: the feature's shape.
 
+#![warn(missing_docs)]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -32,8 +33,11 @@ pub use update::Refusal;
 /// built is drawn dimmed and takes no press (a page that is not built has nothing to show).
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub struct Ways {
+    /// Whether Create a wallet is built.
     pub create: bool,
+    /// Whether Restore a wallet is built.
     pub restore: bool,
+    /// Whether Spend from a backup is built.
     pub spend_backup: bool,
 }
 
@@ -43,7 +47,9 @@ pub struct Wallets;
 /// Its screens (06 §4.2).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Page {
+    /// The Wallets start page, listing the ways in.
     WalletsStart,
+    /// The list of the wallets held.
     Wallets,
 }
 
@@ -53,7 +59,9 @@ pub(crate) const SCROLL: Anchor = Anchor {
     n: 2,
 };
 
+/// The kernel jobs this feature starts.
 pub const JOBS: &[JobKind] = &[];
+/// The entries this feature carries over a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Each page and sheet (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[

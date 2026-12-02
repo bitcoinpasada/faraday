@@ -1,6 +1,7 @@
 //! A feature of the app: sticks coming and going: the visit in Files.
 //! Section 09 §4.4 and §4.6, §4.7: the feature's shape.
 
+#![warn(missing_docs)]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -51,6 +52,7 @@ pub use wait::{WRITE_WAITING, WriteWait};
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct StickVisit;
 
+/// The kernel jobs this feature starts.
 pub const JOBS: &[JobKind] = &[];
 /// What a lock carries: a "Lock and write", by names and hashes.
 pub const CARRY: &[CarryName] = &[WRITE_WAITING];

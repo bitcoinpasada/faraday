@@ -17,9 +17,13 @@ pub(crate) const JOB_BYTES: usize = 3 << 20;
 /// A hash, as the proof's operations name it.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum HashName {
+    /// SHA-1.
     Sha1,
+    /// RIPEMD-160.
     Ripemd160,
+    /// SHA-256.
     Sha256,
+    /// Keccak-256.
     Keccak256,
 }
 
@@ -46,32 +50,59 @@ impl HashName {
 /// Why a proof, a header or a digest is refused, or a file cannot be used.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Why {
+    /// The proof's version is not one that is read.
     Version(u8),
+    /// The proof is larger than is read.
     ProofTooLarge,
+    /// The proof has more entries than is read.
     TooManyEntries,
+    /// The proof asks for more work than is done.
     TooMuchWork,
+    /// The file does not begin with the proof's magic bytes.
     BadMagic,
+    /// The proof ends before it is complete.
     Truncated,
+    /// Bytes follow the end of the proof.
     TrailingBytes,
+    /// The hash the proof names for the file is not a file hash.
     BadFileHashOp,
+    /// The proof names Keccak-256 as the file's hash.
     FileHashKeccak256,
+    /// An operation is repeated where it may not be.
     RepeatedOperation,
+    /// The proof holds an operation that is not known.
     UnknownOp,
+    /// An operation's argument is empty.
     EmptyArgument,
+    /// An operation's argument is too long.
     ArgumentTooLong,
+    /// An operation's result is too long.
     ResultTooLong,
+    /// The proof nests deeper than is read.
     TooDeep,
+    /// A number in the proof is too long.
     VaruintTooLong,
+    /// A block height in the proof is too large.
     HeightTooLarge,
+    /// An attestation's payload is too long.
     PayloadTooLong,
+    /// Bytes follow an attestation's payload.
     PayloadTrailingBytes,
+    /// A calendar address is too long.
     UriTooLong,
+    /// A calendar address is not valid.
     UriInvalid,
+    /// The header is not 80 bytes.
     HeaderLength,
+    /// The header's target is not valid.
     HeaderTarget,
+    /// The header's target is easier than the network allows.
     HeaderTargetTooEasy,
+    /// The header does not carry the work its target asks.
     HeaderWork,
+    /// The text is not a block header.
     NotAHeader,
+    /// The text is not a hash.
     NotAHash,
     /// The file is no longer held (new: `main` kept the file's bytes).
     FileGone,

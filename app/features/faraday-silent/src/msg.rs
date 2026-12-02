@@ -76,11 +76,13 @@ impl core::convert::From<Press> for Own {
 /// What a toast says.
 #[derive(Public)]
 pub enum Toast {
+    /// No vault is open to take the record.
     NoVault,
     /// The vault refused the record, and the label of the vault it went to (none where it has none).
     Refused(PutRefusal, Option<Text>),
     /// The scan key of this key is in the vault, under its note's title.
     InVault(Fingerprint),
+    /// The record was added.
     Added,
     /// The session refused the wallet: its own refusal, worded where it is shown.
     NotAdded(Box<faraday_keys::Refusal>),

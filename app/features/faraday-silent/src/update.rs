@@ -60,6 +60,7 @@ pub enum Refusal {
 /// The value an answered step shows in Your choices.
 #[derive(Public)]
 pub enum Answer {
+    /// The key the step is about.
     Key(Fingerprint),
 }
 

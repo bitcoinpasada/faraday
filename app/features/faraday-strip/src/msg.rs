@@ -6,7 +6,9 @@ use faraday_present::Pressed;
 use crate::state::{Menu, Pick};
 
 #[derive(Message)]
+/// What the feature's `update` takes.
 pub enum Msg {
+    /// A press on one of the page's controls.
     Press(Press),
     /// The ticked sample wallets' descriptions, read by the load's job: the sample's place and
     /// the wallet, `None` where it did not read.

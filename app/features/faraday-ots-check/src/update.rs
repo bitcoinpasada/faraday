@@ -18,9 +18,13 @@ use crate::{HASH, Msg, OtsCheck, Out, Own};
 /// The flow's steps, in order.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Step {
+    /// The step for the proof.
     Proof,
+    /// The step for the file.
     File,
+    /// The step for the block header.
     Header,
+    /// The step that shows the result.
     Result,
 }
 
@@ -40,7 +44,9 @@ pub enum Refusal {
 /// The value an answered step shows in Your choices.
 #[derive(Public)]
 pub enum Answer {
+    /// Where a value came from.
     Named(Named),
+    /// How the result stands.
     Verdict(Verdict),
 }
 

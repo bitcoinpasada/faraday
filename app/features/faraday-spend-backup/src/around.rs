@@ -31,6 +31,7 @@ pub struct Around {
 
 impl Around {
     #[must_use]
+    /// What stands around the tab, worked out from its state and the session's view.
     pub fn of(state: &SpendBackup, view: &View<'_>) -> Around {
         let chosen = state.wallet().and_then(|id| view.session.wallet(id));
         let seeds_here = state

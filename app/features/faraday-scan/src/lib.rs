@@ -1,6 +1,7 @@
 //! A feature of the app: the scan sheet, its read card and the QR view.
 //! Section 09 §4.4 and §4.6, §4.7: the feature's shape.
 
+#![warn(missing_docs)]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -30,7 +31,9 @@ pub use words::{fact, label, made, note, progress, way, why_text};
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct Scan;
 
+/// The kernel jobs this feature starts.
 pub const JOBS: &[JobKind] = &[];
+/// The entries this feature carries over a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Each page and sheet (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[

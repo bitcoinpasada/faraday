@@ -7,7 +7,9 @@ use crate::Page;
 use crate::chart::{Field, NoteChange};
 
 #[derive(Message)]
+/// What the feature's `update` takes.
 pub enum Msg {
+    /// A press on one of the page's controls.
     Press(Press),
     /// A key of the computer's keyboard, while a new name or a chart's passphrase is typed. A
     /// character of a passphrase is a secret, so withheld.
@@ -20,15 +22,20 @@ pub enum Msg {
     /// makes the key's fingerprint. An answer of another ticket, or for a chart no longer open,
     /// is dropped.
     PassChecked {
+        /// The ticket of the check this answers.
         ticket: u32,
+        /// Whether the passphrase makes the key's fingerprint.
         matched: bool,
     },
     /// The keys the person ticked on the register sheet of a wallet just registered: `from` is the
     /// policy the sheet asked about and `ticks` one flag per key of it. Each ticked key marks the
     /// wallet's key that equals it as checked by the person; nothing is added or changed.
     Ticked {
+        /// The wallet just registered.
         wallet: WalletId,
+        /// The policy the sheet asked about.
         from: Box<WalletPolicy>,
+        /// One flag per key of the policy: whether the person ticked it.
         ticks: Vec<bool>,
     },
     /// The vaults' answer to the ticks written into them. `main` told the person nothing of it,
@@ -76,10 +83,20 @@ pub enum Press {
     SpendBackup,
     /// The person's tick of key `key` of a wallet's keys, as compared with its own device. The
     /// wallet is named by its id and the key by its place in that wallet's own keys.
-    Tick { wallet: WalletId, key: u8 },
+    Tick {
+        /// The wallet the key belongs to.
+        wallet: WalletId,
+        /// The key's place among the wallet's keys.
+        key: u8,
+    },
     /// Rename a wallet: its name opens for typing.
     Rename(WalletId),
     /// A field of a wallet's chart opens: a holder's name, a vault's name or a passphrase to be
     /// compared with a key's.
-    Chart { wallet: WalletId, field: Field },
+    Chart {
+        /// The wallet whose chart it is.
+        wallet: WalletId,
+        /// The field that opens.
+        field: Field,
+    },
 }

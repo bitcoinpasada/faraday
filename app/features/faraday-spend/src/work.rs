@@ -379,6 +379,7 @@ impl Work {
     }
 
     #[must_use]
+    /// The number of signatures the wallet's policy needs.
     pub fn needed_for(policy: &faraday_bip::policy::WalletPolicy) -> usize {
         needed(policy)
     }

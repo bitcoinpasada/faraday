@@ -17,15 +17,23 @@ pub enum Codes {
     /// `text` as pictures keep it: one code while it fits, else BBQr parts, one code each. The
     /// file is `{stem}.png` for one code, else `{stem}{joiner}{j}-of-{k}.png` for each part.
     Text {
+        /// The file name's stem.
         stem: String,
+        /// What joins the stem to the part number in a file name.
         joiner: &'static str,
+        /// The text the codes hold.
         text: String,
     },
     /// Numbered parts already split (Specter DIY's), one code and one file name each; the count
     /// of names and of codes agree because they are one list.
     Parts(Vec<(String, String)>),
     /// One code of `text`, the file named `name`.
-    Whole { name: String, text: String },
+    Whole {
+        /// The picture's file name.
+        name: String,
+        /// The text the code holds.
+        text: String,
+    },
 }
 
 impl Codes {
@@ -75,6 +83,7 @@ pub struct Picture {
     /// The lines under the title, one statement each; the caller puts the numbered part line
     /// ([`part_line`]) first where there is more than one code.
     pub lines: Vec<String>,
+    /// What the picture's codes hold and how their files are named.
     pub codes: Codes,
 }
 

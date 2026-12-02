@@ -8,6 +8,7 @@
 //! signing are `faraday-keys`' and `faraday-sb`'s: this crate never holds a key, builds no
 //! signing job and reaches the private keys only through the open vaults' own calls.
 
+#![warn(missing_docs)]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -44,7 +45,9 @@ pub struct SecureBoot;
 /// The keys made on the pool: three RSA key generations and the enrolment's signatures.
 pub(crate) const JOB_MAKE: JobKind = JobKind("secure-boot.make");
 
+/// The kernel jobs this feature starts.
 pub const JOBS: &[JobKind] = &[JOB_MAKE];
+/// The entries this feature carries over a lock.
 pub const CARRY: &[CarryName] = &[];
 
 /// Where a page's scroll stands.
