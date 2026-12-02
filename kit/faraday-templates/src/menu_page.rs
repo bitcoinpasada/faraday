@@ -133,6 +133,11 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
         }
     }
 
+    /// The sections the page declares, as given.
+    pub fn sections(&self) -> &[Section<'s, A>] {
+        &self.sections
+    }
+
     /// The search row the small panel's page draws (none: the page has no search).
     pub fn with_row(mut self, row: Option<BarSearch<'s, A>>) -> Self {
         self.row = row;
