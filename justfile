@@ -1,7 +1,7 @@
 # The check. Recipes for tests and the lints come with the code they check.
 import 'build/build.just'
 
-default: check clippy fmt deny vet test lint
+default: check clippy fmt deny vet test test-i686 lint
 
 check:
     cargo check --workspace --all-targets --locked
@@ -15,6 +15,12 @@ fmt:
 # Every test of the workspace, each run to its end (07 TS21).
 test:
     cargo nextest run --workspace --locked --no-fail-fast
+    # The vendored QR reader is not a workspace member; its tests guard Faraday's patches against crafted frames.
+    cargo nextest run --locked --no-fail-fast -p rqrr
+
+# The tests of the parsers of untrusted input as a 32-bit program: the Pi is 32-bit, and a usize that wraps there is a crash or a wrong bound. Needs gcc-multilib.
+test-i686:
+    cargo nextest run --locked --no-fail-fast --target i686-unknown-linux-gnu -p faraday-sb -p faraday-fat -p faraday-files -p faraday-disk -p faraday-codec -p faraday-psbt -p faraday-bip -p rqrr
 
 # Advisories, licences, duplicates and sources, against deny.toml.
 deny:
