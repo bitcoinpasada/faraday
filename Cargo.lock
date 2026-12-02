@@ -2265,6 +2265,7 @@ dependencies = [
  "faraday-text",
  "faraday-ways-in",
  "faraday-word-grid",
+ "serde_json",
  "zeroize",
 ]
 
