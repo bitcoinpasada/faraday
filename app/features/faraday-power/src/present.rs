@@ -169,8 +169,31 @@ fn idle_loses<'a>(view: &'a View<'_>) -> Vec<&'a Text> {
     view.vaults
         .unsealed()
         .iter()
-        .filter(|name| all || blocks.iter().any(|b| b.loses() && b.name == **name))
+        .filter(|name| {
+            all || blocks
+                .iter()
+                .any(|b| b.name == **name && chain_loses(&blocks, b))
+        })
         .collect()
+}
+
+/// Whether the idle lock loses a block: it loses itself, or its item moved to a vault whose
+/// chain ends at one that is lost (a `short` target stops the lock rather than losing).
+fn chain_loses(
+    blocks: &[faraday_kernel::vaults::LockBlock],
+    start: &faraday_kernel::vaults::LockBlock,
+) -> bool {
+    let mut at = start;
+    for _ in 0..=blocks.len() {
+        match &at.moved {
+            None => return at.loses(),
+            Some(target) => match blocks.iter().find(|b| b.name == *target) {
+                Some(next) => at = next,
+                None => return false,
+            },
+        }
+    }
+    false
 }
 
 /// The Power sheet's Kept list: each open vault with no changes a seal would write and a copy
@@ -759,7 +782,12 @@ mod tests {
                 .chain(sheet.body.0.iter().map(|b| match b {
                     Block::Headline(t) => format!("headline:{}", t.as_str()),
                     Block::Heading(t) => format!("heading:{}", t.as_str()),
-                    Block::Fact { label, .. } => format!("fact:{}", label.as_str()),
+                    Block::Fact { label, value, .. } if value.as_str().is_empty() => {
+                        format!("fact:{}", label.as_str())
+                    }
+                    Block::Fact { label, value, .. } => {
+                        format!("fact:{}={}", label.as_str(), value.as_str())
+                    }
                     Block::Lost(c) => format!("lost:{}", c.text.as_str()),
                     Block::Caution(c) => format!("caution:{}", c.text.as_str()),
                     Block::Hold(h) => format!("hold:{}", h.label.as_str()),
@@ -1201,6 +1229,19 @@ mod tests {
             body.iter()
                 .any(|l| l.starts_with("caution:A vault was sealed at its earlier memory"))
         );
+        // An idle lock with no randomness says so, and not that the changes did not fit.
+        let view = TestView::device().with_last_seal(LastSeal {
+            lost: false,
+            no_seed: true,
+            step_dropped: false,
+        });
+        let (body, _) = read_state(&view, &locked);
+        assert!(
+            body.iter().any(|l| l
+                .starts_with("lost:Changes to a vault were not saved. There was no randomness")),
+            "{body:?}"
+        );
+        assert!(!body.iter().any(|l| l.contains("did not fit")), "{body:?}");
     }
 
     /// Invariant: The idle warning counts the open vaults and names the vaults whose changes the idle lock seals, or says they are not sealed where there is no seed to seal with; no vault it lists as kept nowhere is also listed as sealed.
@@ -1215,16 +1256,33 @@ mod tests {
                 .with_open_vaults(&["Home", "Work"])
                 .with_unsealed_vaults(&["Home"])
         };
+        // Each row the idle warning has, by its name, as `label=value`.
+        let row = |body: &[String], label: &str| -> Option<String> {
+            body.iter()
+                .find_map(|l| l.strip_prefix(&format!("fact:{label}=")).map(str::to_owned))
+        };
+        let nowhere = |body: &[String]| -> Option<String> {
+            body.iter()
+                .find_map(|l| l.strip_prefix("lost:Kept nowhere: ").map(str::to_owned))
+        };
+        // A seed and answers: the change is sealed, nothing is lost, and both vaults are counted.
         let (body, _) = read_state(&base().with_seeded().with_answers(5), &warn);
-        assert!(
-            body.iter().any(|l| l.starts_with("fact:Sealed")),
+        assert_eq!(
+            row(&body, "Sealed").as_deref(),
+            Some("Home \u{b7} for the stick"),
             "{body:?}"
         );
-        assert!(!body.contains(&"fact:Not sealed".to_owned()), "{body:?}");
-        let (body, _) = read_state(&base(), &warn);
-        assert!(body.contains(&"fact:Not sealed".to_owned()), "{body:?}");
+        assert_eq!(row(&body, "Not sealed"), None, "{body:?}");
         assert!(
-            !body.iter().any(|l| l.starts_with("fact:Sealed")),
+            row(&body, "Wiped").is_some_and(|v| v.contains("2 open vaults")),
+            "{body:?}"
+        );
+        // No seed: nothing is sealed, and the changed vault is lost.
+        let (body, _) = read_state(&base(), &warn);
+        assert_eq!(row(&body, "Sealed"), None, "{body:?}");
+        assert_eq!(
+            row(&body, "Not sealed").as_deref(),
+            Some("Home"),
             "{body:?}"
         );
         // Past the ceiling with a seed: lost, so under Not sealed and not under Sealed.
@@ -1234,24 +1292,60 @@ mod tests {
             short: None,
             moved: None,
         };
-        let over = base()
-            .with_seeded()
-            .with_answers(5)
-            .with_vault_seal(vec![block()], 1);
+        let seeded = || base().with_seeded().with_answers(5);
+        let over = seeded().with_vault_seal(vec![block()], 1);
         let (body, _) = read_state(&over, &warn);
-        assert!(body.contains(&"fact:Not sealed".to_owned()), "{body:?}");
-        assert!(
-            !body.iter().any(|l| l.starts_with("fact:Sealed")),
+        assert_eq!(
+            row(&body, "Not sealed").as_deref(),
+            Some("Home"),
             "{body:?}"
         );
-        // Another vault the lock does seal is still named as sealed.
-        let both = over.with_unsealed_vaults(&["Home", "Work"]);
-        let (body, _) = read_state(&both, &warn);
-        assert!(body.contains(&"fact:Not sealed".to_owned()), "{body:?}");
-        assert!(
-            body.iter().any(|l| l.starts_with("fact:Sealed")),
+        assert_eq!(row(&body, "Sealed"), None, "{body:?}");
+        // Another vault the lock does seal is named as sealed, and only that one.
+        let both = || seeded().with_unsealed_vaults(&["Home", "Work"]);
+        let (body, _) = read_state(&both().with_vault_seal(vec![block()], 1), &warn);
+        assert_eq!(
+            row(&body, "Not sealed").as_deref(),
+            Some("Home"),
             "{body:?}"
         );
+        assert_eq!(
+            row(&body, "Sealed").as_deref(),
+            Some("Work \u{b7} for the stick"),
+            "{body:?}"
+        );
+        // An item moved from Work into Home, past the ceiling: the idle lock lets Work go with
+        // Home, so both are lost, neither is sealed, and both are kept nowhere else.
+        let moved = LockBlock {
+            name: Text::of("Work"),
+            over: None,
+            short: None,
+            moved: Some(Text::of("Home")),
+        };
+        let both_lost = both().with_vault_seal(vec![block(), moved.clone()], 1);
+        let (body, _) = read_state(&both_lost, &warn);
+        assert_eq!(
+            row(&body, "Not sealed").as_deref(),
+            Some("Home, Work"),
+            "{body:?}"
+        );
+        assert_eq!(row(&body, "Sealed"), None, "{body:?}");
+        let kept_nowhere = nowhere(&body).unwrap_or_default();
+        assert!(
+            kept_nowhere.contains("Home") && kept_nowhere.contains("Work"),
+            "{body:?}"
+        );
+        // Moved into a vault that is only short of memory: the idle lock stops rather than
+        // letting Work go, so Work is not named lost.
+        let short = LockBlock {
+            name: Text::of("Home"),
+            over: None,
+            short: Some(64),
+            moved: None,
+        };
+        let held = both().with_vault_seal(vec![short, moved], 1);
+        let (body, _) = read_state(&held, &warn);
+        assert_eq!(row(&body, "Not sealed"), None, "{body:?}");
     }
 
     /// Invariant: The Power sheet's Kept list has a line for each open vault a power off leaves as it is (a copy outside the Outbox, no changes), and none for one with changes or one whose only copy is in the Outbox, which are on the wiped list.
