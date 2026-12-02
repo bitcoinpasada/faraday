@@ -622,11 +622,14 @@ impl StepFlow for OtsCheck {
 
     fn notice(&mut self, n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<OtsCheck> {
         match n {
-            // The tool ends once it is not on show.
-            Notice::Left => self.reset(),
-            Notice::Hide | Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
+            Notice::Left | Notice::Hide | Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
         }
         FlowFx::<OtsCheck>::none()
+    }
+
+    /// The tool ends once it is not on show.
+    fn left(&mut self) {
+        self.reset();
     }
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {

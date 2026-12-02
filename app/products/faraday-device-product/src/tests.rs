@@ -1719,6 +1719,52 @@ fn in_make_a_wallet(run: &Run) -> bool {
     has(run, &create_flow(faraday_present::FlowPress::Cancel))
 }
 
+/// Make a new wallet opened by Home's tile, with its kind and backup chosen and a key opened on
+/// the card for the first slot, a passphrase typed into the card's pair.
+fn a_key_on_the_card_with_a_passphrase_typed() -> Run {
+    use faraday_create::{BackupForm, NewKind, Press as C};
+    let mut run = Run::start();
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Make,
+    ))));
+    for press in [
+        C::Kind(NewKind::NativeSegwit.index()),
+        C::Backup(BackupForm::Words.index()),
+        C::KeyOnCard(0),
+    ] {
+        run.rest();
+        let press = create_press(press);
+        run.scroll_to(&press);
+        run.touch(&press);
+    }
+    run.rest();
+    run.typed("typed passphrase");
+    run
+}
+
+/// Invariant: Leaving Make a new wallet by Home empties the key being made on the card: coming back to the creation, the card is put away with what was typed in it, and the key is opened afresh.
+/// Regression: The creation kept the key-on-card's entries and passphrase after its page was left, so a typed passphrase was still held, and drawn, when the person came back.
+/// Owner: app
+#[test]
+fn leaving_make_a_new_wallet_empties_the_key_on_its_card() {
+    let mut run = a_key_on_the_card_with_a_passphrase_typed();
+    let away = create_press(faraday_create::Press::CardAway);
+    run.scroll_to(&away);
+    assert!(has(&run, &away), "the key's card is open");
+    run.touch(&Press::App(AppPress::Open(Page::Device(
+        faraday_device::Page::Home,
+    ))));
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Make,
+    ))));
+    run.rest();
+    assert!(in_make_a_wallet(&run), "the creation is resumed");
+    assert!(!has(&run, &away), "the card is put away");
+    let open = create_press(faraday_create::Press::KeyOnCard(0));
+    run.scroll_to(&open);
+    assert!(has(&run, &open), "the slot offers a key on the card again");
+}
+
 /// Invariant: The idle lock holds off while a new wallet's key is kept nowhere: the idle time passes with the flow still up, no warning sheet and the device on; once the creation is cancelled the idle warning comes before the lock.
 /// Regression: The idle lock never holds off for Make a new wallet, so a key that exists nowhere else is wiped by an idle lock before it is backed up.
 /// Owner: app

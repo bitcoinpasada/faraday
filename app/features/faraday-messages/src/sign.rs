@@ -712,6 +712,12 @@ impl StepFlow for SignFlow {
         FlowFx::<SignFlow>::none()
     }
 
+    /// The page is left: the message typed, its marked copy and its signature go, and the flow
+    /// starts afresh with its ticket moved on.
+    fn left(&mut self) {
+        self.renew();
+    }
+
     fn refuses(&self, m: &SignOwn, view: &View<'_>) -> Option<SignRefusal> {
         // While the session owner signs, only its answer and a new beginning are taken.
         if self.signing && !matches!(m, SignOwn::Signed(..) | SignOwn::Begin { .. }) {

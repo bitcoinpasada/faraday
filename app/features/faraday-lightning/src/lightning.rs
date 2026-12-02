@@ -451,11 +451,14 @@ impl StepFlow for LightningFlow {
                     LightningStep::Source
                 };
             }
-            // Leaving drops the node, the words and the passphrase (A13).
-            Notice::Left => self.reset(),
-            Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
+            Notice::Left | Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
         }
         FlowFx::<LightningFlow>::none()
+    }
+
+    /// Leaving drops the node, the words and the passphrase (A13).
+    fn left(&mut self) {
+        self.reset();
     }
 
     fn refuses(&self, m: &LightningOwn, view: &View<'_>) -> Option<LightningRefusal> {

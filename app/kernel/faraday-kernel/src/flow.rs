@@ -41,6 +41,10 @@ pub trait StepFlow: AtLock + Sized + 'static {
     fn open(&mut self, s: Self::Step) -> bool;
     fn own(&mut self, m: Self::Own, cx: &Ctx<'_>) -> FlowFx<Self>;
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Self>;
+    /// The page is left (`Notice::Left`, A13): empty every typed secret and passphrase field the
+    /// flow holds, keeping the answers of a flow begun. Required, with no default, so a flow
+    /// cannot forget it; the runner calls it after `notice`, then `hide`.
+    fn left(&mut self);
     fn refuses(&self, m: &Self::Own, view: &View<'_>) -> Option<Self::Refusal>;
     /// The flow is cancelled. No effects: a Cancel can order nothing.
     fn cancelled(&mut self) -> Ending;
@@ -280,7 +284,11 @@ impl<F: StepFlow> Feature for F {
         let before = state.inner.at();
         let fx = state.inner.notice(notice, cx);
         match notice {
-            Notice::Left | Notice::Hide => state.inner.hide(),
+            Notice::Left => {
+                state.inner.left();
+                state.inner.hide();
+            }
+            Notice::Hide => state.inner.hide(),
             Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {
                 if state.inner.at() != before {
                     state.inner.hide();

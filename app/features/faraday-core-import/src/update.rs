@@ -460,17 +460,20 @@ impl StepFlow for CoreImport {
 
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<CoreImport> {
         match n {
-            // The page is gone: the file chosen, the passphrase and the read go (`main`'s `tidy`).
-            Notice::Left => self.tidy(),
             // A stick arriving: the passphrase field loses what was typed.
             Notice::Facts(faraday_kernel::FactsChanged::Sticks) => {
                 if stick(&cx.view) {
                     let _ = pass::update(&mut self.pass, pass::Msg::Clear, cx);
                 }
             }
-            Notice::Hide | Notice::Facts(_) | Notice::Shared(_) | Notice::LockStopped => {}
+            Notice::Left | Notice::Hide | Notice::Facts(_) | Notice::Shared(_) | Notice::LockStopped => {}
         }
         FlowFx::<CoreImport>::none()
+    }
+
+    /// The page is gone: the file chosen, the passphrase and the read go.
+    fn left(&mut self) {
+        self.tidy();
     }
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {

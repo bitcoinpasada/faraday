@@ -699,6 +699,11 @@ impl StepFlow for Silent {
         FlowFx::<Silent>::none()
     }
 
+    /// The page is left: the transaction files being read for a check go.
+    fn left(&mut self) {
+        self.gather = None;
+    }
+
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
         let Own::Press(p) = m else {
             return None;

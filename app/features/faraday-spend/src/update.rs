@@ -151,6 +151,11 @@ impl StepFlow for Spend {
         FlowFx::<Spend>::none()
     }
 
+    /// The page is left: the spend stays, a flow in progress, with its MuSig2 round (its nonces
+    /// are never made again and are no typed text); the flow holds no typed field.
+    fn left(&mut self) {
+    }
+
     fn refuses(&self, m: &Own, _view: &View<'_>) -> Option<Refusal> {
         match m {
             Own::Press(_) | Own::Collect { .. } if self.open.is_none() => Some(Refusal::NoSpend),

@@ -788,7 +788,6 @@ impl StepFlow for Krux {
             Notice::Left => {
                 let out = self.read.as_ref().is_some_and(Read::working);
                 let sealing = self.seal.live();
-                self.reset();
                 if out {
                     return FlowFx::<Krux>::none()
                         .change(StopKef(KefJob::Open), (), |(), ()| FlowMsg::Own(Own::Ended));
@@ -806,6 +805,11 @@ impl StepFlow for Krux {
             Notice::Facts(_) | Notice::Shared(_) | Notice::LockStopped => {}
         }
         FlowFx::<Krux>::none()
+    }
+
+    /// The page is left (after `notice` stopped what ran): every typed secret and the read go.
+    fn left(&mut self) {
+        self.reset();
     }
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {

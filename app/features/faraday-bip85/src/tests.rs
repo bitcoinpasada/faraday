@@ -332,7 +332,7 @@ fn a_shown_child_goes_and_a_late_answer_shows_nothing() {
 
         to_value(&mut flow, fp, 0, 24, cx);
         assert!(eye(&mut flow, cx).is_some());
-        let _ = flow.notice(&Notice::Left, cx);
+        let _ = faraday_app_test::left(&mut flow, cx);
         assert!(!flow.shown());
 
         to_value(&mut flow, fp, 0, 24, cx);

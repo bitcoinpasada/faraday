@@ -99,6 +99,7 @@ struct Two {
     at: usize,
     setup: u8,
     hides: u32,
+    lefts: u32,
     notices: u32,
     went: u32,
     mark: u8,
@@ -169,6 +170,7 @@ impl StepFlow for Two {
             at: 0,
             setup,
             hides: 0,
+            lefts: 0,
             notices: 0,
             went: 0,
             mark: 7,
@@ -214,6 +216,9 @@ impl StepFlow for Two {
     fn notice(&mut self, _n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<Two> {
         self.notices += 1;
         Effects::none()
+    }
+    fn left(&mut self) {
+        self.lefts += 1;
     }
     fn refuses(&self, m: &Own, _view: &View<'_>) -> Option<Nope> {
         (self.on(GO_DENIED) && matches!(m, Own::Go)).then_some(Nope)
@@ -378,8 +383,8 @@ fn cancel_asks_where_the_flow_asks() {
     assert_eq!(sent(&mut none, FlowMsg::Cancel).0, 1);
 }
 
-/// Invariant: Every notice reaches the flow, and a notice that the flow's pages were left or that secrets must go takes its secrets off the screen.
-/// Regression: The blanket impl answered notices with nothing, or hid only at a step change.
+/// Invariant: Every notice reaches the flow, and a notice that the flow's pages were left or that secrets must go takes its secrets off the screen; the page left also calls the flow's `left`, once, and no other notice does.
+/// Regression: The blanket impl answered notices with nothing, or hid only at a step change, or the runner never called `left`, so a flow's typed entries and passphrase outlived its page.
 /// Owner: app
 #[test]
 fn notices_reach_the_flow_and_left_hides() {
@@ -391,6 +396,7 @@ fn notices_reach_the_flow_and_left_hides() {
     let _ = <Two as Feature>::notice(&mut flow, &Notice::Left, &cx);
     let _ = <Two as Feature>::notice(&mut flow, &Notice::Hide, &cx);
     assert_eq!((flow.inner().notices, flow.inner().hides), (3, 2));
+    assert_eq!(flow.inner().lefts, 1);
 }
 
 /// Invariant: At a lock a flow carries only what its own `carry` puts in, and the wipe leaves nothing of it in the state.

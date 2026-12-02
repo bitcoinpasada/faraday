@@ -522,21 +522,22 @@ impl StepFlow for MakeWallet {
                     self.taken_back();
                 }
             }
-            // The screen is left: what only it needed goes. A creation begun keeps its answers
-            // and is resumed later, with its passphrase fields empty and the words put away,
-            // unless the session's answer to a key is still awaited.
-            Notice::Left => {
-                if let Some(card) = self.card.as_mut()
-                    && !card.adding
-                {
-                    AtLock::at_lock(&mut card.making);
-                    self.card = None;
-                }
-                self.close_xpub();
-            }
-            Notice::Facts(_) | Notice::Hide | Notice::Shared(_) | Notice::LockStopped => {}
+            Notice::Left | Notice::Facts(_) | Notice::Hide | Notice::Shared(_) | Notice::LockStopped => {}
         }
         FlowFx::<MakeWallet>::none()
+    }
+
+    /// The screen is left: what only it needed goes. A creation begun keeps its answers and is
+    /// resumed later, with the key-on-card's entries and passphrase pair empty and the words put
+    /// away, unless the session's answer to a key is still awaited.
+    fn left(&mut self) {
+        if let Some(card) = self.card.as_mut()
+            && !card.adding
+        {
+            AtLock::at_lock(&mut card.making);
+            self.card = None;
+        }
+        self.close_xpub();
     }
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {

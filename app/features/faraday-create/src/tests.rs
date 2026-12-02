@@ -565,6 +565,44 @@ fn a_lock_leaves_the_flow_empty_and_its_state_unprintable() {
     <Own as NotClone<_>>::probe();
 }
 
+/// Invariant: A page left (`left`, which the runner calls at the notice) empties a key being made on the card, its entry and its passphrase pair; the answers of the creation stay and the card is gone.
+/// Regression: Make a new wallet kept the key-on-card's entries and passphrase after its page was left, because the runner only hid and the flow's own notice was free to ignore the left page.
+/// Owner: app
+#[test]
+fn a_page_left_empties_the_key_on_the_card_and_keeps_the_answers() {
+    let (tv, s) = (view(), Session::of(&[0]));
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::new();
+    multi_keys(&mut f, &c);
+    here(&mut f, &c, 1, s.fp(0));
+    let _ = press(&mut f, &c, Press::KeyOnCard(0));
+    let _ = StepFlow::own(
+        &mut f,
+        Own::Making(faraday_key_making::Msg::Press(
+            faraday_key_making::Press::Draw,
+        )),
+        &c,
+    );
+    let _ = StepFlow::own(
+        &mut f,
+        Own::Making(faraday_key_making::Msg::Drawn(Ok(
+            faraday_port::bytes::Bytes::new(vec![5; 32]),
+        ))),
+        &c,
+    );
+    let _ = faraday_pass_field::update(
+        f.card.as_mut().expect("the card").making.pass_mut(),
+        faraday_pass_field::Msg::Fill(faraday_text::secret::SecretText::of("typed passphrase")),
+        &c,
+    );
+    assert!(f.card.as_ref().is_some_and(|k| k.making.entered_any()));
+    assert!(AtLock::holds(&f).typed);
+    StepFlow::left(&mut f);
+    assert!(f.card.is_none(), "the card and its entries are gone");
+    assert!(!AtLock::holds(&f).typed, "no typed secret is held");
+    assert!(f.draft.filled() >= 1, "the answers of the creation stay");
+}
+
 /// A flow with the two keys in their slots, made as wallet 0 against a session with no wallet.
 fn made_two(tv: &TestView, s: &Session) -> MakeWallet {
     let c = cx(tv, s);

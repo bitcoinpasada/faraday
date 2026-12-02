@@ -1072,7 +1072,6 @@ impl StepFlow for Convert {
         match n {
             Notice::Left => {
                 fx = self.forget_aezeed();
-                self.reset(None);
             }
             Notice::Hide | Notice::LockStopped => {}
             Notice::Facts(FactsChanged::Sticks) => {
@@ -1138,6 +1137,11 @@ impl StepFlow for Convert {
             }
         }
         fx
+    }
+
+    /// The page is left (after `notice` ended the aezeed's ask): the typed copy and the keys go.
+    fn left(&mut self) {
+        self.reset(None);
     }
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {

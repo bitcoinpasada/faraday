@@ -273,6 +273,12 @@ impl StepFlow for BackupFlow {
         FlowFx::<BackupFlow>::none()
     }
 
+    /// The page is left: the codex32 string offered to be typed in place goes, here and in the
+    /// flows beside.
+    fn left(&mut self) {
+        self.forget_typed();
+    }
+
     fn refuses(&self, _m: &Own, _view: &View<'_>) -> Option<Refusal> {
         None
     }
