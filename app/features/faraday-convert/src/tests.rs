@@ -1168,6 +1168,25 @@ mod slip39_set {
         assert!(c.set.is_none() && !c.holds_value());
         assert!(forgets(&mut left(&mut c)));
     }
+
+    /// Invariant: Practice refuses a typed share of a set, as it refuses any key typed in; a view off Practice takes it and asks the session to hold it.
+    /// Regression: Convert's source took a set's shares in Practice, where no key a person could take away is made.
+    /// Owner: app
+    #[test]
+    fn practice_refuses_a_typed_share() {
+        let own = Own::HoldShare(SecretText::of(A));
+        let practice = TestView::demo();
+        let c = Convert::new(None);
+        assert_eq!(
+            StepFlow::refuses(&c, &own, &practice.ctx().view),
+            Some(Refusal::Practice)
+        );
+        assert!(c.set.is_none());
+        let v = base();
+        assert!(StepFlow::refuses(&c, &own, &v.ctx().view).is_none());
+        let mut c = Convert::new(None);
+        let _ = typed(&mut c, &v, A);
+    }
 }
 
 mod vault_key {
