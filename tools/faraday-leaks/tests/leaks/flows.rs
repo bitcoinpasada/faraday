@@ -8,6 +8,12 @@ use crate::harness::{self, Run};
 /// A published 24-word BIP-39 test vector (Trezor's, entropy `f585c11a…9d8f`).
 const WORDS: &str = "void come effort suffer camp survey warrior heavy shoot primary clutch crush open amazing screen patrol group space point ten exist slush involve unfold";
 
+/// A passphrase of plain letters and digits.
+const PASSPHRASE: &str = "Quartz7Lantern";
+
+/// BIP-32's first test vector seed, in hex.
+const SEED_HEX: &str = "000102030405060708090a0b0c0d0e0f";
+
 fn explore(press: ExplorePress) -> impl Fn(&faraday_device_product::Press) -> bool {
     harness::device(D::Wallets(faraday_wallets_area::Press::Addresses(
         faraday_addresses::Press::Explore(press),
@@ -122,4 +128,56 @@ fn explore_xprv_eye() {
 #[test]
 fn explore_wif_eye() {
     eye_closed_leaves_nothing(Eye::Wif, &[("L3Nvgh", 52)], "the address's private key");
+}
+
+/// Invariant: A key's passphrase shown behind Explore's eye is not live in any block once the eye is closed, nor after a lock.
+/// Regression: The passphrase shown was kept in a string the page held after the eye closed.
+/// Owner: app
+#[test]
+fn explore_passphrase_eye() {
+    let mut run = Run::tall();
+    harness::add_key_with_passphrase(&mut run, WORDS, PASSPHRASE);
+    explore_path(&mut run);
+    harness::watch(&[PASSPHRASE.as_bytes()]);
+    let before = harness::copies();
+    run.ink(true);
+    run.bring_where(explore_eye(Eye::Secret));
+    harness::understood(&mut run);
+    run.rest();
+    assert!(
+        run.shows(PASSPHRASE),
+        "the eye drew no passphrase: the flow does not reach the reveal"
+    );
+    run.ink(false);
+    run.bring_where(explore_eye(Eye::Secret));
+    run.rest();
+    harness::no_more_than("passphrase after the eye closed", before);
+    harness::lock(&mut run);
+    harness::nothing_live("passphrase after a lock");
+}
+
+/// Invariant: The seed of a key added without words, shown behind Explore's eye, is not live in any block once the eye is closed, nor after a lock.
+/// Regression: The seed shown was kept in a string the page held after the eye closed.
+/// Owner: app
+#[test]
+fn explore_seed_eye() {
+    let mut run = Run::tall();
+    harness::add_line_key(&mut run, faraday_forms::Form::HexSeed, SEED_HEX);
+    explore_path(&mut run);
+    harness::watch(&[SEED_HEX.as_bytes()]);
+    let before = harness::copies();
+    run.ink(true);
+    run.bring_where(explore_eye(Eye::Secret));
+    harness::understood(&mut run);
+    run.rest();
+    assert!(
+        run.shows(&SEED_HEX[..16]),
+        "the eye drew no seed: the flow does not reach the reveal"
+    );
+    run.ink(false);
+    run.bring_where(explore_eye(Eye::Secret));
+    run.rest();
+    harness::no_more_than("seed after the eye closed", before);
+    harness::lock(&mut run);
+    harness::nothing_live("seed after a lock");
 }

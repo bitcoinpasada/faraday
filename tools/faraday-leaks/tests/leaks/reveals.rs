@@ -11,7 +11,7 @@ use faraday_keys::{Part, Reveal};
 fn flows(reveal: Reveal) -> &'static [&'static str] {
     match reveal {
         Reveal::Words => &["explore_words_eye"],
-        Reveal::Passphrase => &[],
+        Reveal::Passphrase => &["explore_passphrase_eye"],
         Reveal::SeedQr => &[],
         Reveal::CopyByHand => &[],
         Reveal::PaperForm => &[],
@@ -22,7 +22,7 @@ fn flows(reveal: Reveal) -> &'static [&'static str] {
         Reveal::VaultLent(_) => &[],
         Reveal::OutboxFile(_) => &[],
         Reveal::BackupStick(_) => &[],
-        Reveal::SeedShown => &[],
+        Reveal::SeedShown => &["explore_seed_eye"],
         Reveal::ExtendedPrivateKey => &["explore_xprv_eye"],
         Reveal::AddressKey => &["explore_wif_eye"],
         Reveal::KefCode => &[],

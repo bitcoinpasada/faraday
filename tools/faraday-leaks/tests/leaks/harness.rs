@@ -91,6 +91,7 @@ impl Run {
     }
 
     /// Touches the control of the top layer whose press `is`.
+    #[track_caller]
     pub fn touch_where(&mut self, is: impl Fn(&Press) -> bool) {
         let top = self.runtime.hits().iter().map(|h| h.layer).max();
         let hit = self
@@ -116,6 +117,7 @@ impl Run {
     }
 
     /// Wheels the page down, then back up, until a control whose press `is` is drawn, then touches it.
+    #[track_caller]
     pub fn bring_where(&mut self, is: impl Fn(&Press) -> bool) {
         for step in 0..120 {
             if self.runtime.hits().iter().any(|h| is(&h.press)) {
@@ -201,6 +203,56 @@ pub fn add_key(run: &mut Run, words: &str) {
         run.touch_where(device(faraday_device::Press::Published(
             PublishedPress::Keep,
         )));
+    }
+    run.rest();
+}
+
+/// `words` added with `passphrase` typed in the passphrase field, twice, with the eye opened once
+/// between (a passphrase typed on the keyboard waits for the eye).
+pub fn add_key_with_passphrase(run: &mut Run, words: &str, passphrase: &str) {
+    open_tool(run, faraday_kernel::Tool::AddKey);
+    run.typed(words);
+    let pass = |press| {
+        device(faraday_device::Press::Keys(
+            faraday_keys_area::Press::AddKey(faraday_add_key::Press::Pass(press)),
+        ))
+    };
+    run.touch_where(pass(faraday_pass_field::Press::Box(
+        faraday_pass_field::Which::First,
+    )));
+    run.typed(passphrase);
+    run.touch_where(pass(faraday_pass_field::Press::Eye));
+    run.touch_where(pass(faraday_pass_field::Press::Box(
+        faraday_pass_field::Which::Again,
+    )));
+    run.typed(passphrase);
+    run.touch_where(|p| p.kind() == "faraday-add-key.Add");
+    answer_published(run);
+}
+
+/// A key added from one line of the form `form` (an extended private key, a hex seed).
+pub fn add_line_key(run: &mut Run, form: faraday_forms::Form, line: &str) {
+    open_tool(run, faraday_kernel::Tool::AddKey);
+    let ways = |press| {
+        device(faraday_device::Press::Keys(
+            faraday_keys_area::Press::AddKey(faraday_add_key::Press::Ways(press)),
+        ))
+    };
+    let form_press = ways(faraday_ways_in::Press::Form(form.code()));
+    if !run.draws_where(&form_press) {
+        run.touch_where(ways(faraday_ways_in::Press::OtherForms));
+        run.rest();
+    }
+    run.touch_where(form_press);
+    run.typed(line);
+    run.touch_where(|p| p.kind() == "faraday-add-key.Recover");
+    answer_published(run);
+}
+
+fn answer_published(run: &mut Run) {
+    let keep = device(faraday_device::Press::Published(PublishedPress::Keep));
+    if run.draws_where(&keep) {
+        run.touch_where(&keep);
     }
     run.rest();
 }

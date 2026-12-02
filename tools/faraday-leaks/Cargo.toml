@@ -28,6 +28,11 @@ faraday-wallets-area = { path = "../../app/composites/faraday-wallets-area" }
 faraday-addresses = { path = "../../app/features/faraday-addresses" }
 faraday-app-test = { path = "../faraday-app-test" }
 faraday-devices = { path = "../../app/features/faraday-devices" }
+faraday-keys-area = { path = "../../app/composites/faraday-keys-area" }
+faraday-add-key = { path = "../../app/features/faraday-add-key" }
+faraday-ways-in = { path = "../../app/parts/faraday-ways-in" }
+faraday-forms = { path = "../../core/faraday-forms" }
+faraday-pass-field = { path = "../../app/parts/faraday-pass-field" }
 
 [lints]
 workspace = true

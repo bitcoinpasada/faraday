@@ -28,8 +28,6 @@ GAPS = {
     ("flows", "SeedQr"): "not asked by any flow on next",
     ("flows", "CopyByHand"): "not asked by any flow on next",
     ("flows", "KefCode"): "not asked by any flow on next",
-    ("flows", "Passphrase"): "no flow yet: Explore's secret eye shows it, with a key added with a passphrase",
-    ("flows", "SeedShown"): "no flow yet: Explore's secret eye shows it for a key added without words",
     ("flows", "PaperForm"): "no flow yet: the paper forms of Convert, the codex32 shares and the backup",
     ("flows", "Bip85Child"): "no flow yet: the BIP-85 child's page",
     ("flows", "LightningKey"): "no flow yet: the Lightning node key's page",
