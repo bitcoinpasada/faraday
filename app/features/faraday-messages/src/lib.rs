@@ -6,8 +6,7 @@
 //! sign (a feature builds no signing job, rule A35), takes only the answer of the live ask, and
 //! shows a signature only once it verifies for the receive address asked for and the message
 //! written. Check a signed message parses a text, judges its signature and looks for its address
-//! among the loaded wallets. Both draw the signed text with its hidden characters marked. The
-//! composite does not yet route `Msg::Messages` to the feature.
+//! among the loaded wallets. Both draw the signed text with its hidden characters marked.
 
 #![cfg_attr(
     not(test),

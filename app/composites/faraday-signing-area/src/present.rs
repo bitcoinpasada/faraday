@@ -7,6 +7,7 @@ use crate::{Body, Over, Page, Refusal, State};
 impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
         match self {
+            Refusal::Spend(r) => r.words(show),
             Refusal::Decode(r) => r.words(show),
         }
     }
@@ -17,8 +18,15 @@ impl Refused for Refusal {}
 /// What `present` works out for the page the frame's navigation shows.
 pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) -> Body<'s> {
     let decode = || <faraday_decode::Decode as Present>::present(&state.decode, view, show);
+    let messages = || <faraday_messages::Messages as Present>::present(&state.messages, view, show);
     match page {
-        Page::Spend | Page::Message | Page::CheckMessage => todo!(),
+        Page::Spend => Body::Spend(Box::new(<faraday_spend::Spend as Present>::present(
+            &state.spend,
+            view,
+            show,
+        ))),
+        Page::Message => Body::Message(messages()),
+        Page::CheckMessage => Body::CheckMessage(messages()),
         Page::Decode => Body::Decode(decode()),
         Page::NonceCheck => Body::NonceCheck(decode()),
         Page::SignerCheck => Body::SignerCheck(decode()),

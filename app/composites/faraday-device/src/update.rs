@@ -95,7 +95,10 @@ impl Feature for Device {
                 Page::Tools(p) => {
                     Self::update(state, Msg::Tools(faraday_tools_area::Msg::Key(p, key)), cx)
                 }
-                Page::Home | Page::Signing(_) | Page::Checks(_) | Page::Files(_) => Effects::none(),
+                Page::Signing(p) => {
+                    Self::update(state, Msg::Signing(faraday_signing_area::Msg::Key(p, key)), cx)
+                }
+                Page::Home | Page::Checks(_) | Page::Files(_) => Effects::none(),
             },
             Msg::Keys(m) => {
                 if matches!(m, faraday_keys_area::Msg::Left) {
@@ -199,7 +202,17 @@ impl Feature for Device {
                 None => Effects::none(),
             },
             Msg::Signing(m) => {
-                route::<Signing>(&mut state.signing, m, cx).lift(Msg::Signing, signing_out)
+                // The page the area is told of opens beside that message, as Wallets' does.
+                let shown = match &m {
+                    faraday_signing_area::Msg::Show(page) => Some(*page),
+                    _ => None,
+                };
+                let fx =
+                    route::<Signing>(&mut state.signing, m, cx).lift(Msg::Signing, signing_out);
+                match shown {
+                    Some(page) => fx.out(Out::Open(Page::Signing(page))),
+                    None => fx,
+                }
             }
             Msg::Checks(m) => when(built::CHECKS, || {
                 route::<Checks>(&mut state.checks, m, cx).lift(Msg::Checks, checks_out)
@@ -428,8 +441,9 @@ pub(crate) fn home_out(out: faraday_home::Out) -> Route<Msg, Out> {
             i,
         ))),
         H::Guide => Route::To(Msg::Guide(faraday_guide_sheet::Msg::Open(home_place()))),
-        // A PSBT in Files and an unfinished backup are opened by the Spend and Back up flows,
-        // which are not built here: the lead's press shows the page that holds the PSBT.
+        // The Spend flow has no way in for a PSBT yet (its Open line), so the lead's press shows
+        // the Spend page and the file's handle goes no further; an unfinished backup is opened by
+        // the Back up flow, which is not built here.
         H::SignPsbt(_) => Route::Up(Out::Open(Page::Signing(faraday_signing_area::Page::Spend))),
         H::FinishBackup(_) => Route::Up(Out::Open(Page::WALLETS)),
         H::Place(place) => match place {
@@ -531,6 +545,8 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
         S::Open(page) => Route::Up(Out::Open(Page::Signing(page))),
         S::Leave(ending) => Route::Up(Out::Leave(ending)),
         S::Scan(scan) => Route::To(Msg::AreaAsked(Area::Signing, Ask::Scan(scan))),
+        // The wallet's page opens as one the Core wallet import took.
+        S::Wallet(id) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::open_wallet(id))),
     }
 }
 
@@ -580,8 +596,17 @@ fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
         T::NonceCheck => Page::Signing(faraday_signing_area::Page::NonceCheck),
         T::SignerCheck => Page::Signing(faraday_signing_area::Page::SignerCheck),
         T::Decode => Page::Signing(faraday_signing_area::Page::Decode),
-        T::SignMessage => Page::Signing(faraday_signing_area::Page::Message),
-        T::CheckMessage => Page::Signing(faraday_signing_area::Page::CheckMessage),
+        // The message pages are told they are shown: Sign a message begins afresh on its page.
+        T::SignMessage => {
+            return Route::To(Msg::Signing(faraday_signing_area::Msg::Show(
+                faraday_signing_area::Page::Message,
+            )));
+        }
+        T::CheckMessage => {
+            return Route::To(Msg::Signing(faraday_signing_area::Msg::Show(
+                faraday_signing_area::Page::CheckMessage,
+            )));
+        }
         T::Check => Page::Checks(faraday_checks_area::Page::Check),
         T::NewKey => Page::Keys(faraday_keys_area::Page::KeyGen),
         T::AddKey => Page::Keys(faraday_keys_area::Page::Entry),

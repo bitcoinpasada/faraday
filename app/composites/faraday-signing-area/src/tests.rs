@@ -1,4 +1,4 @@
-//! What the signing composite does with Decode, the one child built.
+//! What the signing composite does with its children's messages, notices and scans.
 
 use faraday_app_test::{TestView, seen};
 use faraday_kernel::{AtLock, Carried, Feature, Notice, ScanFor};
@@ -19,7 +19,7 @@ fn decode(press: faraday_decode::Press) -> Msg {
 }
 
 /// Invariant: A message for Decode reaches it: Type it opens the field on the page the composite draws.
-/// Regression: The composite left Decode marked as not built, so a press on its page was dropped and the page stayed on the files.
+/// Regression: The composite dropped what it was sent for Decode, so a press on its page did nothing and the page stayed on the files.
 /// Owner: app
 #[test]
 fn a_message_reaches_decode() {
@@ -51,11 +51,11 @@ fn a_lock_wipes_what_decode_holds() {
     assert_eq!(field(&view, &state), None);
 }
 
-/// Invariant: A notice to the composite reaches Decode and not a child that is not built, so leaving its pages drops the field and a hide or a lock stopping does not reach a stub's `todo!()`.
-/// Regression: The composite sent every notice to all its children, and the first one panicked in a stub.
+/// Invariant: A notice to the composite reaches every child, so leaving its pages drops Decode's field and a hide or a lock stopping is taken by Spend, Decode and the messages alike.
+/// Regression: The composite sent a notice to Decode alone while the other children were marked as not built, so a hide or a lock stopping never reached a spend or a message in progress.
 /// Owner: app
 #[test]
-fn a_notice_reaches_decode_only() {
+fn a_notice_reaches_every_child() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = Signing::start(&mut Carried::empty(), &cx).0;
