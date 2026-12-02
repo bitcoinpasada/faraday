@@ -7,6 +7,7 @@ use faraday_strings::EN;
 use faraday_text::Text;
 
 use crate::checklist::{Kind, Row, Title};
+use crate::codex32::C32Onward;
 use crate::state::Stage;
 use crate::{Answer, BackUp, Press, Refusal, Step};
 
@@ -103,6 +104,7 @@ impl ShowFlow for BackUp {
         match at {
             Step::Plan => s.plan_make_the_checklist,
             Step::Checklist => s.flow_done,
+            Step::Item if self.open_c32_onward() != C32Onward::Item => s.item_action_continue,
             Step::Item => match self
                 .open_row()
                 .and_then(|n| self.rows().get(n).map(|r| (n, r)))

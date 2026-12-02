@@ -29,6 +29,12 @@ where
         show.strings().flow_continue
     }
 
+    /// The word on the Continue where it carries a value (Vanity's "Search for {prefix}"); the
+    /// step's `onward_label` stands where this says none.
+    fn onward_text(&self, _at: Self::Step, _view: &View<'_>, _show: &Show<'_>) -> Option<Text> {
+        None
+    }
+
     /// One line of Your choices: never a secret (`Answer: Public`).
     fn choice(&self, a: &Self::Answer, show: &Show<'_>) -> ChoiceLine;
 
@@ -139,6 +145,22 @@ where
     }
 }
 
+/// The word on the step's Continue: its filled text where it has one, else its label.
+fn onward_shown<'s, F: ShowFlow>(
+    inner: &F,
+    at: F::Step,
+    view: &View<'_>,
+    show: &Show<'s>,
+) -> Shown<'s>
+where
+    <F as StepFlow>::Own: From<<F as ShowFlow>::Press>,
+{
+    match inner.onward_text(at, view, show) {
+        Some(text) => Shown::made(text),
+        None => Shown::plain(inner.onward_label(at, view, show)),
+    }
+}
+
 /// The step's Continue as the container draws it, from the step's own state: none for a step of
 /// one choice, live where `forward` would accept, refused with its reason otherwise. (`fill`
 /// puts the flow's own gate on it too, so it is refused while a step runs.) A feature's tests
@@ -161,7 +183,7 @@ where
         ),
     };
     Some(ButtonModel {
-        label: Shown::plain(inner.onward_label(inner.at(), view, show)),
+        label: onward_shown(inner, inner.at(), view, show),
         style: Style::Filled,
         offered,
         chosen: false,
@@ -237,7 +259,7 @@ where
     }
     if !matches!(inner.onward(view), Onward::Hidden) {
         model = model.with_forward(ButtonsModel::row(vec![ButtonModel {
-            label: Shown::plain(inner.onward_label(at, view, show)),
+            label: onward_shown(inner, at, view, show),
             style: Style::Filled,
             offered: match gate(FlowMsg::Forward, FlowPress::Forward(Seal::drawn())) {
                 // Drawn refused with the step's reason; the press still reaches `forward`, whose

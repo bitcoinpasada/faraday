@@ -445,14 +445,7 @@ impl MakeWallet {
             blocks.push(Block::Heading(Shown::plain(s.create_make_the_wallet)));
             blocks.push(self.buttons(
                 view,
-                vec![
-                    (
-                        Shown::plain(s.create_continue),
-                        Style::Filled,
-                        Press::Confirm,
-                    ),
-                    (Shown::plain(s.create_clear), Style::Text, Press::Decline),
-                ],
+                vec![(Shown::plain(s.create_clear), Style::Text, Press::Decline)],
             ));
         }
         blocks
@@ -735,6 +728,7 @@ impl ShowFlow for MakeWallet {
     fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
         let s = show.strings();
         match at {
+            Step::Keys if self.confirm.is_some() => s.create_continue,
             Step::Keys => s.create_make_the_wallet,
             Step::Check => s.create_it_matches,
             Step::Kind | Step::Quorum | Step::BackupForm => s.create_continue,

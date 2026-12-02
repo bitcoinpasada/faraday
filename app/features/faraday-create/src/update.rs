@@ -193,9 +193,7 @@ impl MakeWallet {
                 (self.at != Step::Check || self.draft.moving.is_none() || !self.draft.built())
                     .then_some(Refusal::NotOffered)
             }
-            Press::Confirm | Press::Decline => {
-                self.confirm.is_none().then_some(Refusal::NotOffered)
-            }
+            Press::Decline => self.confirm.is_none().then_some(Refusal::NotOffered),
         }
     }
 
@@ -280,7 +278,6 @@ impl MakeWallet {
                     return FlowFx::<MakeWallet>::none().out(Out::MoveMoney { from });
                 }
             }
-            Press::Confirm => return self.confirm_sheet(),
             Press::Decline => self.confirm = None,
         }
         FlowFx::<MakeWallet>::none()
@@ -402,12 +399,12 @@ impl StepFlow for MakeWallet {
     /// Quorum holds several values, so it has Continue. Kind and the backup form are one choice
     /// each and move on by themselves. Keys is the act of making the wallet and Check's is the
     /// person's answer that it matches: each has its own word. While the make waits on its
-    /// Confirm sheet, the sheet's own Continue stands instead.
+    /// Confirm sheet, the container's Continue confirms it.
     fn onward(&self, view: &View<'_>) -> Onward<Refusal> {
         match self.at {
             Step::Kind | Step::BackupForm => Onward::Hidden,
             Step::Quorum => Onward::Ready,
-            Step::Keys if self.confirm.is_some() => Onward::Hidden,
+            Step::Keys if self.confirm.is_some() => Onward::Ready,
             Step::Keys => Onward::of(self.keys_unready(view)),
             Step::Check if self.draft.made.is_some() => Onward::Ready,
             Step::Check => Onward::Hidden,
@@ -434,6 +431,7 @@ impl StepFlow for MakeWallet {
                 self.at = Step::Keys;
                 Ok(FlowFx::<MakeWallet>::none())
             }
+            Step::Keys if self.confirm.is_some() => Ok(self.confirm_sheet()),
             Step::Keys if self.draft.built() => {
                 self.at = Step::Check;
                 Ok(FlowFx::<MakeWallet>::none())

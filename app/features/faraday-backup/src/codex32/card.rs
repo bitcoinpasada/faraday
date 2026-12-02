@@ -214,11 +214,6 @@ impl BackUp {
                         ),
                     ]));
                 }
-                blocks.push(Block::Buttons(vec![button(
-                    EN.item_action_continue,
-                    Style::Filled,
-                    Press::SetCounted,
-                )]));
             }
             SetStep::Destroying { held, out } => {
                 let all: Vec<usize> = held.iter().map(|&(j, _)| j).collect();
@@ -489,7 +484,6 @@ impl BackUp {
                     blocks.push(Block::Buttons(buttons));
                 }
                 blocks.push(Block::Buttons(vec![
-                    button(EN.item_action_continue, Style::Filled, Press::StringNext),
                     button(EN.codex32_skip, Style::Outlined, Press::StringSkip),
                     button(EN.c32_all_strings, Style::Outlined, Press::StringList),
                 ]));

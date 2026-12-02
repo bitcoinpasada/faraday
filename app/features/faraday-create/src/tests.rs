@@ -447,7 +447,7 @@ fn a_refused_wallet_is_not_made() {
     let _ = StepFlow::own(&mut f, own_of(msg), &c);
     assert_eq!(f.at, Step::Keys);
     assert!(f.confirm.is_some());
-    let mut fx = press(&mut f, &c, Press::Confirm);
+    let mut fx = forward(&mut f, &c).expect("the sheet's Continue confirms");
     let after = answer(
         &mut f,
         &c,
@@ -480,26 +480,84 @@ fn a_codex32_single_key_is_not_made_on_the_keys_card() {
     assert!(refused(&words, &c, Press::KeyOnCard(0)).is_none());
 }
 
-/// Invariant: The container's Continue is declared by the step (F103): none on Kind and the backup form, which move on at the choice; on Quorum, which holds several values; on Keys while the slots are filled, refused until then; and on Check only once the wallet is made.
-/// Regression: Keys and Check never declared a Continue, so a new wallet could not be finished by touch or click.
+/// The Continue the flow container draws on the open step: its label and whether it is live,
+/// refused (with a reason drawn) or absent.
+fn drawn_continue(f: &MakeWallet, tv: &TestView, s: &Session) -> Option<(String, &'static str)> {
+    let c = cx(tv, s);
+    faraday_app_test::with_show(|show| {
+        faraday_present::onward_button(f, &c.view, show).map(|b| {
+            let label = b.label.as_str().to_string();
+            match b.offered {
+                faraday_organisms::Offered::Yes(_) => (label, "live"),
+                faraday_organisms::Offered::Refused(..) => (label, "refused"),
+                faraday_organisms::Offered::No => (label, "dimmed"),
+            }
+        })
+    })
+}
+
+/// Invariant: A multisig is walked to its end by what the screen draws: Kind draws no Continue, Quorum a live one, Keys a refused one until the slots are filled by drawn key rows and a live "Make the wallet" after, and Check a live one only once the wallet is made.
+/// Regression: Keys and Check never declared a Continue, or Keys' Continue was live with a slot empty, so a new wallet could not be finished by touch or was offered when it would be refused.
 /// Owner: app
 #[test]
-fn each_step_declares_its_continue() {
-    let (tv, s) = (view(), Session::of(&[0]));
+fn a_multisig_is_walked_by_what_the_container_draws() {
+    let (tv, s) = (view(), Session::of(&[0, 1]));
     let c = cx(&tv, &s);
     let mut f = MakeWallet::new();
-    assert!(matches!(f.onward(&c.view), Onward::Hidden));
-    let _ = press(&mut f, &c, Press::Kind(NewKind::Taproot.index()));
-    assert!(matches!(f.onward(&c.view), Onward::Hidden));
-    let _ = press(&mut f, &c, Press::Backup(BackupForm::Words.index()));
+    assert_eq!(drawn_continue(&f, &tv, &s), None, "Kind: a choice moves on");
+    let _ = press(&mut f, &c, Press::Kind(NewKind::Multi.index()));
+    assert_eq!(f.at, Step::Quorum);
+    let (label, state) = drawn_continue(&f, &tv, &s).expect("Quorum draws Continue");
+    assert_eq!(
+        (label.as_str(), state),
+        (faraday_strings::EN.create_continue, "live")
+    );
+    let _ = press(&mut f, &c, Press::N(-1));
+    let _ = forward(&mut f, &c).expect("Quorum's Continue");
     assert_eq!(f.at, Step::Keys);
+    let make = faraday_strings::EN.create_make_the_wallet;
+    assert_eq!(drawn_continue(&f, &tv, &s), Some((make.into(), "refused")));
+    for key in 0..2 {
+        let (row, _) = drawn_keys(&f, &tv, &s)
+            .into_iter()
+            .find(|(p, _)| matches!(p, Press::SlotHere(_, fp) if *fp == s.fp(key)))
+            .expect("the key's row is drawn");
+        let _ = press(&mut f, &c, row);
+    }
+    assert_eq!(drawn_continue(&f, &tv, &s), Some((make.into(), "live")));
+    let mut fx = forward(&mut f, &c).expect("Keys' Continue makes the wallet");
+    assert_eq!(f.at, Step::Keys, "the make waits for the session");
+    let _ = answer(
+        &mut f,
+        &c,
+        &mut fx,
+        session_done(Done::AddWallet(Ok(WalletId::minted(0)))),
+        |_| {},
+    );
+    assert_eq!(f.at, Step::Check);
+    let matches = faraday_strings::EN.create_it_matches;
+    assert_eq!(drawn_continue(&f, &tv, &s), Some((matches.into(), "live")));
+}
+
+/// Invariant: Keys' Continue is refused, as drawn, for the checks that cost nothing (an empty slot, a slot left for later) and live once every slot is filled.
+/// Regression: Keys' Continue copied the make's checks and so drew live where the make refused.
+/// Owner: app
+#[test]
+fn keys_continue_is_refused_until_the_slots_are_ready() {
+    let (tv, s) = (view(), Session::of(&[0, 1]));
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::new();
+    multi_keys(&mut f, &c);
+    here(&mut f, &c, 0, s.fp(0));
+    let make = faraday_strings::EN.create_make_the_wallet;
+    assert_eq!(drawn_continue(&f, &tv, &s), Some((make.into(), "refused")));
+    let _ = press(&mut f, &c, Press::SlotLater(1));
     assert!(matches!(
         f.onward(&c.view),
-        Onward::Refused(Refusal::SlotEmpty(0))
+        Onward::Refused(Refusal::SlotLater(1))
     ));
-    let mut multi = MakeWallet::new();
-    let _ = press(&mut multi, &c, Press::Kind(NewKind::Multi.index()));
-    assert!(matches!(multi.onward(&c.view), Onward::Ready));
+    here(&mut f, &c, 1, s.fp(1));
+    assert!(matches!(f.onward(&c.view), Onward::Ready));
 }
 
 /// Invariant: Continue needs a kind, then goes Kind, Quorum, Keys, Check for a multisig and Kind, Backup form, Keys, Check for a single key; Back walks the same list in reverse and leaves from Kind.

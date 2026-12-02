@@ -8,7 +8,7 @@ use faraday_plan::xor::Xor;
 use faraday_plan::{Answers, Item};
 
 use crate::checklist::Title;
-use crate::codex32::SetAction;
+use crate::codex32::{C32Onward, SetAction};
 use crate::state::Stage;
 use crate::{BackUp, Out, Own, Page};
 
@@ -128,6 +128,16 @@ impl StepFlow for BackUp {
             (Stage::Plan, _) => self.make_checklist(cx),
             (Stage::Checklist, Some(n)) => {
                 let item = self.rows().get(n).map(|r| r.item);
+                if let Some(Item::Codex32(i)) = item {
+                    match self.c32_onward(i) {
+                        C32Onward::Counted => return Ok(self.set_action(SetAction::Counted)),
+                        C32Onward::String => {
+                            self.c32_next(cx);
+                            return Ok(FlowFx::<BackUp>::none());
+                        }
+                        C32Onward::Item => {}
+                    }
+                }
                 self.next(item.ok_or(Refusal::NotListed)?)?;
                 Ok(FlowFx::<BackUp>::none())
             }
@@ -142,12 +152,9 @@ impl StepFlow for BackUp {
         match (self.stage(), self.open_row()) {
             (Stage::Plan, _) => Onward::of(self.checklist_refusal()),
             (Stage::Checklist, Some(n)) => match self.rows().get(n).map(|r| r.item) {
-                // A string typed back is settled by its own card.
-                Some(Item::Codex32(i))
-                    if self.codex().item(i).is_some_and(|s| s.at().is_some()) =>
-                {
-                    Onward::Hidden
-                }
+                // A string typed back and the old strings counted are settled by the item's own
+                // card, through this Continue (`forward`).
+                Some(Item::Codex32(i)) if self.c32_onward(i) != C32Onward::Item => Onward::Ready,
                 Some(item) => Onward::of(self.next_refusal(item)),
                 None => Onward::Hidden,
             },

@@ -384,6 +384,15 @@ impl ShowFlow for Vanity {
         }
     }
 
+    fn onward_text(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> Option<Text> {
+        (at == Step::Prefix).then(|| {
+            Text::fill(
+                show.strings().vanity_search_prefix,
+                &[&Text::of(self.prefix())],
+            )
+        })
+    }
+
     fn title(&self, st: Step, show: &Show<'_>) -> Line {
         let s = show.strings();
         Line::Fixed(match st {

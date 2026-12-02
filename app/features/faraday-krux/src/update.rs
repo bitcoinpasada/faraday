@@ -151,6 +151,13 @@ impl Krux {
         }
     }
 
+    /// A code opened from Files stands on Read, its text or bytes on show.
+    pub(crate) fn showing_code(&self) -> bool {
+        self.read
+            .as_ref()
+            .is_some_and(|r| matches!(r.stage(), Stage::Note | Stage::Bytes))
+    }
+
     /// Why Make the code is refused, in `main`'s order: a stick, the passphrase typed twice and
     /// one Faraday writes, then the options (`compute.rs:729-745`, `worker/kef_make.rs:74-87`).
     /// What `forward` refuses with on the open step, and so what Continue is drawn refused with.
@@ -702,6 +709,10 @@ impl StepFlow for Krux {
     }
 
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<Krux>, Refusal> {
+        // A code on show: the container's Done closes it, as the read's own Done did.
+        if self.at == Step::Read && self.showing_code() {
+            return Ok(self.press(Press::CancelRead, cx));
+        }
         if let Some(why) = self.forward_refusal(&cx.view) {
             return Err(why);
         }

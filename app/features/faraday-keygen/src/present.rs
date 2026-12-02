@@ -404,13 +404,6 @@ impl KeyGen {
                 Style::Filled,
                 Press::Making(Making::Retry),
             )]));
-        } else {
-            blocks.push(Block::Buttons(vec![self.button(
-                view,
-                Shown::plain(s.keygen_continue),
-                Style::Filled,
-                Press::Making(Making::Answer),
-            )]));
         }
         if making.skip_asked() {
             blocks.push(Block::Heading(Shown::plain(s.keygen_quiz_skip_warning)));
@@ -435,7 +428,8 @@ impl ShowFlow for KeyGen {
             Step::Enter if self.making.made() => s.keygen_continue,
             Step::Enter => s.keygen_make_the_words,
             Step::Words => s.keygen_i_wrote_them,
-            Step::Quiz => s.keygen_done,
+            Step::Quiz if self.making.backed_up() => s.keygen_done,
+            Step::Quiz => s.keygen_continue,
             _ => s.keygen_continue,
         }
     }

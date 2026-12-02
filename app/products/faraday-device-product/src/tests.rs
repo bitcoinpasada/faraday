@@ -2054,9 +2054,18 @@ fn a_refused_continue_says_why_and_stays() {
     open_keys_page(&mut run, faraday_kernel::Tool::KruxCode);
     press_krux_continue(&mut run);
     // Contents with no text: Continue is refused.
-    let before = run.last.clone();
+    run.watch_text();
+    let reason = faraday_strings::EN.kef_refuse_empty;
+    assert!(
+        !run.texts().iter().any(|t| t == reason),
+        "no reason is drawn before the press"
+    );
     press_krux_continue(&mut run);
-    assert_ne!(run.last, before, "the reason is drawn");
+    assert!(
+        run.texts().iter().any(|t| t == reason),
+        "the reason {reason:?} is drawn after it: {:?}",
+        run.texts()
+    );
     assert!(has(&run, &krux_continue()), "the step stays on Contents");
 }
 
@@ -2518,7 +2527,7 @@ fn lock_sheet(run: &mut Run) -> Vec<String> {
 #[test]
 fn the_lock_sheet_names_a_key_kept_nowhere_and_a_vault_the_seals_cannot_write() {
     let mut run = making_a_wallet_on(key_typed_on(with_a_vault_change(), ORDINARY));
-    assert!(in_make_a_wallet(&run));
+    assert!(in_make_a_wallet(&mut run));
     let lines = lock_sheet(&mut run);
     let drawn = lines.join(" | ");
     let count = |what: &str| lines.iter().filter(|l| l.contains(what)).count();

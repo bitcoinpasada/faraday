@@ -282,10 +282,14 @@ impl StepFlow for KeyGen {
             Step::Enter if making.made() || making.ready() => Onward::Ready,
             Step::Enter => Onward::Hidden,
             Step::Words => Onward::Ready,
-            // Done stands once the quiz is skipped or passed; before it the answers press.
+            // Done stands once the quiz is skipped or passed; before it the same button answers
+            // the word asked, and Ask again stands where the answer was wrong.
             Step::Quiz => match making.quiz() {
                 Some(q) if making.skipped() || q.state() == QuizState::Passed => Onward::Ready,
-                _ => Onward::Hidden,
+                Some(q) if q.state() == QuizState::Wrong => Onward::Hidden,
+                Some(q) if q.picked().is_some() => Onward::Ready,
+                Some(_) => Onward::Refused(Refusal::QuizOpen),
+                None => Onward::Hidden,
             },
             Step::Start | Step::Length | Step::Source | Step::Key => Onward::Hidden,
         }
@@ -337,7 +341,12 @@ impl StepFlow for KeyGen {
             }
             Step::Quiz => {
                 if !self.making.backed_up() {
-                    return Err(Refusal::QuizOpen);
+                    // Not yet done: Continue answers the word asked.
+                    let picked = self.making.quiz().is_some_and(|q| q.picked().is_some());
+                    if !picked {
+                        return Err(Refusal::QuizOpen);
+                    }
+                    return Ok(self.making_msg(faraday_key_making::Msg::Press(Making::Answer), cx));
                 }
                 Ok(FlowFx::<KeyGen>::none().out(Out::Leave(Ending::Finished)))
             }

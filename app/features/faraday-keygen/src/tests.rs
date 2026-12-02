@@ -807,7 +807,7 @@ fn next_buttons(kg: &KeyGen) -> Vec<(String, bool)> {
     })
 }
 
-/// Invariant: Entries draws no foot button until the last entry is in, then Make the words; Words draws I wrote them down; Quiz draws Done only once every word is answered or the quiz skipped, as `main`'s cards did.
+/// Invariant: Entries draws no foot button until the last entry is in, then Make the words; Words draws I wrote them down; Quiz draws Continue to answer the word (refused until one is picked) and Done only once every word is answered or the quiz skipped.
 /// Regression: A card drew no Next, so a touch screen could not move on from Entries, Words or Quiz, or Done was offered with the quiz still open.
 /// Owner: app
 #[test]
@@ -830,9 +830,11 @@ fn each_step_draws_the_next_main_drew() {
     );
     let _ = StepFlow::own(&mut kg, flows_own(msg), &v.ctx());
     assert_eq!(kg.at, Step::Quiz);
-    assert!(next_buttons(&kg).is_empty());
+    // The container's one button answers the word asked: refused until a word is picked.
+    let answer = [("Continue".to_owned(), false)];
+    assert_eq!(next_buttons(&kg), answer);
     let _ = making(&mut kg, Making::Skip);
-    assert!(next_buttons(&kg).is_empty());
+    assert_eq!(next_buttons(&kg), answer);
     let _ = making(&mut kg, Making::Skip);
     assert_eq!(next_buttons(&kg), [("Done".to_owned(), true)]);
 }

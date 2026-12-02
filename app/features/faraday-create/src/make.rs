@@ -23,7 +23,7 @@ impl MakeWallet {
     /// longer in the session refuses, and two slots with the same key are refused whatever their
     /// origins (disjoint derivations of one key stay allowed).
     pub(crate) fn key_texts(&self, cx: &Ctx<'_>) -> Result<Vec<Text>, Refusal> {
-        if let Some(refusal) = self.cheap_refusal(cx.view) {
+        if let Some(refusal) = self.cheap_refusal(&cx.view) {
             return Err(refusal);
         }
         let keys = cx.view.session.keys();
@@ -108,16 +108,15 @@ impl MakeWallet {
                 _ => None,
             })
             .collect();
-        let mut seen = here.clone();
-        seen.sort();
-        seen.dedup();
+        let key_twice = here
+            .iter()
+            .enumerate()
+            .any(|(i, fp)| here[..i].contains(fp));
         let mut texts = cosigners.clone();
         texts.sort();
         texts.dedup();
-        (seen.len() != here.len()
-            || texts.len() != cosigners.len()
-            || !repeated_key_texts(&cosigners).is_empty())
-        .then_some(Refusal::Cosigner(CosignerRefusal::SameKeyTwice))
+        (key_twice || texts.len() != cosigners.len() || !repeated_key_texts(&cosigners).is_empty())
+            .then_some(Refusal::Cosigner(CosignerRefusal::SameKeyTwice))
     }
 
     /// Keys' Continue: the wallet the slots make, added to the session. The step runs until the

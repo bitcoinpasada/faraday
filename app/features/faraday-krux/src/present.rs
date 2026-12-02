@@ -274,28 +274,18 @@ impl Krux {
                 if read.retried {
                     blocks.push(Block::Heading(Shown::plain(s.kef_retried)));
                 }
-                blocks.push(Block::Buttons(vec![
-                    button(
-                        self,
-                        view,
-                        if read.eye.is_open() {
-                            s.krux_hide
-                        } else {
-                            s.krux_show
-                        },
-                        Style::Tonal,
-                        Press::Eye,
-                        read.eye.is_open(),
-                    ),
-                    button(
-                        self,
-                        view,
-                        s.kef_done,
-                        Style::Filled,
-                        Press::CancelRead,
-                        false,
-                    ),
-                ]));
+                blocks.push(Block::Buttons(vec![button(
+                    self,
+                    view,
+                    if read.eye.is_open() {
+                        s.krux_hide
+                    } else {
+                        s.krux_show
+                    },
+                    Style::Tonal,
+                    Press::Eye,
+                    read.eye.is_open(),
+                )]));
             }
         }
         blocks
@@ -551,6 +541,7 @@ impl ShowFlow for Krux {
     fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
         let s = show.strings();
         match at {
+            Step::Read if self.showing_code() => s.kef_done,
             Step::Read | Step::Contents => s.flow_continue,
             Step::Make => s.kef_form_make,
             Step::Code => s.flow_done,
