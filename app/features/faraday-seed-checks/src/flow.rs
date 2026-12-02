@@ -223,7 +223,7 @@ impl AtLock for Flow {
             kept: self.keys.check_facts().is_some(),
             typed: !self.words.is_empty() || self.pass.holds_any() || self.ways.grid().holds_any(),
             session: false,
-            asks_first: None,
+            asks_first: faraday_kernel::Losses::NONE,
             holds_idle_off: false,
         }
     }

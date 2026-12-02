@@ -345,14 +345,14 @@ fn a_vault_with_changes_asks_first_and_a_lock_leaves_nothing() {
     let mut state = start(&view);
     let id = kept_open(&mut state, "a.kdbx");
     assert!(state.holds().kept);
-    assert!(state.holds().asks_first.is_none());
+    assert!(state.holds().asks_first.is_empty());
     // An edit asks, and taken back it does not; a new passphrase asks on its own.
     state.open.edited(id);
-    assert!(state.holds().asks_first.is_some());
+    assert!(!state.holds().asks_first.is_empty());
     state.open.taken_back(id);
-    assert!(state.holds().asks_first.is_none());
+    assert!(state.holds().asks_first.is_empty());
     assert!(state.open.store.set_passphrase(id, SecretText::of("new")));
-    assert!(state.holds().asks_first.is_some());
+    assert!(!state.holds().asks_first.is_empty());
     state.at_lock();
     assert!(!state.open.is_open());
     assert!(state.open.store.vault_id(id).is_none());
@@ -508,7 +508,7 @@ fn a_close_that_cannot_seal_is_answered_as_stopped_and_keeps_the_vault() {
     ));
     assert_eq!(fx.notes.len(), 1);
     assert!(state.open.is_open() && state.open.store.vault_id(id).is_some());
-    assert!(state.holds().asks_first.is_some());
+    assert!(!state.holds().asks_first.is_empty());
 }
 
 /// Invariant: the Lock sheet reads, never works out, what a sealing Lock cannot seal: a vault past the ceiling is named by the name it shows (its label) with its overflow once a wall second has passed after its edit, and the answers its seal draws are counted.
@@ -1237,7 +1237,7 @@ fn an_edit_from_the_contents_page_counts_the_vault_changed_where_it_was_made() {
     assert_eq!(state.open.each()[0].changes, 2);
     assert!(state.open.store.records(id).get(first).is_none());
     // A change a lock would write: the vault asks first.
-    assert!(faraday_kernel::AtLock::holds(&state).asks_first.is_some());
+    assert!(!faraday_kernel::AtLock::holds(&state).asks_first.is_empty());
 }
 
 /// Two vaults open and shown on the contents page, the first with a mail entry the page has chosen.

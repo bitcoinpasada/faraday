@@ -176,7 +176,8 @@ fn wiped_block<'s>(line: Wiped) -> Block<'s, Press> {
     }
 }
 
-/// What a sealing Lock would lose, one line each in the error tone: the seals wait for randomness
+/// What a sealing Lock would lose, one line each in the error tone: each loss the session asks
+/// first about, in the words its feature gave it; the seals wait for randomness
 /// (`main`'s `waiting_for_randomness`), or a vault is named with how far past the ceiling its
 /// changes are, or that it cannot be written as it is.
 fn loss_blocks<'s>(s: &Strings, view: &View<'_>, blocks: &mut Vec<Block<'s, Press>>) {
@@ -186,6 +187,17 @@ fn loss_blocks<'s>(s: &Strings, view: &View<'_>, blocks: &mut Vec<Block<'s, Pres
             size: CautionSize::Body,
         })
     };
+    // A loss a sealing Lock keeps is not this Lock's (05 §1.1): the seal and block lines below
+    // name a vault's changes where they are lost.
+    for loss in view
+        .facts
+        .holds
+        .asks_first
+        .iter()
+        .filter(|l| !l.sealed_keeps())
+    {
+        blocks.push(line(Text::of(&fill(s.lock_sheet_loses, &[loss.words(s)]))));
+    }
     if seal_waits(view) {
         blocks.push(line(Text::of(s.waiting_for_randomness)));
     }
@@ -682,6 +694,36 @@ mod tests {
             );
             // Neither sheet offers a lock without sealing: no vault can be open.
             assert!(foot.iter().all(|(label, _)| !label.contains("without")));
+        }
+    }
+
+    /// Invariant: The Lock sheet does not say a Lock loses what a sealing Lock keeps (a vault's changes) while the answers are pooled, and names a loss its Lock does cost.
+    /// Regression: The sheet drew a line for every loss the session asks first about, so it told the person a sealing Lock loses a vault's changes when it seals them.
+    /// Owner: app
+    #[test]
+    fn the_lock_sheet_leaves_out_what_a_sealing_lock_keeps() {
+        use faraday_kernel::{Holds, Loss, Losses};
+        let changes = Holds {
+            asks_first: Losses::one(
+                Loss::new("vaults.changes", |s| s.flow_loss_vault_changes).kept_by_seal(),
+            ),
+            ..Holds::NONE
+        };
+        let keys = Holds {
+            asks_first: Losses::one(Loss::new("create.keys", |s| s.flow_loss_key_nowhere)),
+            ..Holds::NONE
+        };
+        for mode in [Some(2), None] {
+            let (body, _) = read(&TestView::device().with_holds(changes), mode);
+            assert!(
+                body.iter().all(|l| !l.contains("a vault with changes")),
+                "{body:?}"
+            );
+            let (body, _) = read(&TestView::device().with_holds(changes.merge(keys)), mode);
+            assert!(
+                body.contains(&"lost:Lock loses a key kept nowhere".to_owned()),
+                "{body:?}"
+            );
         }
     }
 

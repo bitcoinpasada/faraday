@@ -1546,12 +1546,24 @@ macro_rules! words_common {
     flow_refused_back_stop: "This step cannot be reopened",
     /// The note when a step flow's row of Your choices cannot be opened from the open step.
     flow_refused_not_open: "This step cannot be opened now",
-    /// Headline of a step flow's Cancel dialog whose loss has no wording of its own.
-    flow_cancel_asks: "Cancel this flow?",
-    /// A Cancel dialog's loss: a key held nowhere else.
+    /// A loss, in the Cancel dialog and on the Lock sheet: a key held nowhere else.
     flow_loss_key_nowhere: "a key kept nowhere",
-    /// A Cancel dialog's loss: a vault with changes not yet sealed.
+    /// A loss: a vault with changes not yet sealed.
     flow_loss_vault_changes: "a vault with changes",
+    /// A loss: what was typed in Make a key.
+    flow_loss_keygen_entries: "the entries typed for this key",
+    /// A loss: what was typed in the Krux flow.
+    flow_loss_krux_typed: "what was typed for the Krux key",
+    /// A loss: what was typed in Make a wallet.
+    flow_loss_create_entries: "the entries typed for this wallet",
+    /// A loss: what was answered in Make a wallet.
+    flow_loss_create_answers: "the answers given for this wallet",
+    /// A loss: the spend in progress.
+    flow_loss_spend: "the spend in progress",
+    /// A loss: a key made in a backup and not yet written.
+    flow_loss_backup_key: "a key made and not yet written",
+    /// One line of the Lock sheet. `{}`: what the lock would lose.
+    lock_sheet_loses: "Lock loses {}",
     /// The note when a step flow's Cancel is pressed where the flow offers none.
     flow_refused_not_offered: "This cannot be cancelled",
         }

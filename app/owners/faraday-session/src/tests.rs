@@ -84,13 +84,13 @@ fn a_lock_leaves_the_session_holding_nothing() {
         }),
     );
     let held = state.holds();
-    assert!(held.kept && held.session && held.asks_first.is_none());
+    assert!(held.kept && held.session && held.asks_first.is_empty());
     assert!(state.seeded() && !state.waiting().is_empty());
 
     state.at_lock();
 
     let after = state.holds();
-    assert!(!after.kept && !after.typed && !after.session && after.asks_first.is_none());
+    assert!(!after.kept && !after.typed && !after.session && after.asks_first.is_empty());
     assert!(state.keys().is_empty());
     assert!(state.key(key).is_none());
     assert!(state.waiting().is_empty());

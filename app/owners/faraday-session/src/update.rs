@@ -504,7 +504,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 state,
                 &cx.view.mode,
                 cx.view.started,
-                cx.view.facts.holds.asks_first.is_some(),
+                !cx.view.facts.holds.asks_first.is_empty(),
                 follow.0,
             );
             let mode = match followed {

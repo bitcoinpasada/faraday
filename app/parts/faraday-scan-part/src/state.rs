@@ -575,7 +575,7 @@ impl AtLock for State {
                 || self.fed.is_some()
                 || self.gone.is_some(),
             session: self.card.is_some() || self.note.is_some() || self.reads > 0,
-            asks_first: None,
+            asks_first: faraday_kernel::Losses::NONE,
             holds_idle_off: false,
         }
     }

@@ -279,7 +279,7 @@ impl AtLock for Exports {
                 .as_ref()
                 .is_some_and(|p| AtLock::holds(&p.pass).typed),
             session: false,
-            asks_first: None,
+            asks_first: faraday_kernel::Losses::NONE,
             holds_idle_off: false,
         }
     }

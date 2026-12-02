@@ -583,7 +583,7 @@ impl AtLock for Store {
             session: self.any_held(),
             // `main` asks first at a lock only for what a lock loses of the flows and the
             // vaults; a held key alone does not (its hold is the backup flow's).
-            asks_first: None,
+            asks_first: faraday_kernel::Losses::NONE,
             holds_idle_off: false,
         }
     }
