@@ -12,6 +12,5 @@ own: its example is a descriptor template with placeholders.
 |---|---|---|---|
 | `bip-0087.mediawiki` | 2026-11-09 | `c5e9806d644d4737166e3e840509969bd3a027bec8eb86ecceafbaf78b49b942` | `core/faraday-bip/tests/all/core_bip87.rs`, which reads the path's levels from the BIP's text |
 
-`faraday/faraday-core/tests/all/create_wallet.rs` checks a wallet made at
-this path against rust-bitcoin's own derivation of the same test seeds,
-which Faraday did not write.
+The wallet maker (`app/features/faraday-create/`) builds a wallet at this path; no
+test of next compares one with another implementation's derivation.

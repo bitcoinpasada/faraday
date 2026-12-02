@@ -71,6 +71,53 @@ fn no_bip375_psbt_opens_and_a_valid_one_is_refused_as_a_silent_payments() {
     }
 }
 
+/// Invariant: A version 0 PSBT carrying one BIP-375 field (global 0x07, input 0x1d or output 0x09, which version 0 holds only among its unknown fields) opens no spend and is refused as a silent payment's, each field alone.
+/// Regression: Spend's version 0 refusal of silent payment fields is removed or narrowed to one kind of field, so a version 0 file carrying BIP-375 fields opens, and signs without the ECDH shares the sender needs.
+/// Owner: app
+#[test]
+fn a_version_0_psbt_with_a_bip375_field_opens_no_spend() {
+    use faraday_psbt::bitcoin::psbt::raw::Key;
+    let file: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../tools/vectors/bip375/bip375_test_vectors.json"
+    ))
+    .unwrap();
+    let tv = TestView::device();
+    let cx = tv.ctx();
+    // A valid vector's transaction as version 0, which leaves the version 2 silent fields out.
+    let plain = file["valid"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find_map(|e| {
+            faraday_psbt::v2::PsbtV2::parse_base64(cx.compute, e["psbt"].as_str().unwrap())
+                .ok()?
+                .to_v0(cx.compute)
+                .ok()
+        })
+        .expect("a valid vector with a script on every output");
+    assert!(crate::read_psbt_kept(&cx, &plain.to_bytes()).is_some());
+    for (field, kind) in [("global", 0x07u8), ("input", 0x1d), ("output", 0x09)] {
+        let mut p = plain.clone();
+        let key = Key {
+            type_value: kind,
+            key: vec![],
+        };
+        let inner = p.inner_mut();
+        match field {
+            "global" => inner.unknown.insert(key, vec![0]),
+            "input" => inner.inputs[0].unknown.insert(key, vec![0]),
+            _ => inner.outputs[0].unknown.insert(key, vec![0]),
+        };
+        let bytes = p.to_bytes();
+        assert!(crate::read_psbt_kept(&cx, &bytes).is_none(), "{field}");
+        assert_eq!(
+            Spend::why_not(&cx, &bytes),
+            crate::NotOpened::SilentPayments,
+            "{field}"
+        );
+    }
+}
+
 /// Invariant: A PSBT opens as a spend with Review owed, and its wallet step done.
 /// Regression: A spend opens already reviewed, so its signed file could go out without Review.
 /// Owner: app

@@ -98,7 +98,7 @@ fn refusal(ms: &str, tap: bool) -> Error {
 /// Regression: A rule of the wallet reader's miniscript check (types, sanity, timelock mixing, repeated keys) loosened or tightened away from Core's, a valid wallet refused or an unspendable one accepted.
 /// Owner: domain
 #[test]
-fn bitcoin_cores_miniscripts_are_read_as_core_reads_them() {
+fn the_wallet_reader_tells_cores_valid_miniscripts_from_its_invalid_ones() {
     let data: Value = serde_json::from_str(VECTORS).expect("the vector file");
     let flag = |name: &str| data["flags"][name].as_u64().expect("a flag");
     let (valid, nonmal, needsig, mix, wsh_invalid, tap_invalid) = (
