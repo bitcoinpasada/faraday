@@ -1058,7 +1058,10 @@ pub struct KeyboardModel<'s, A> {
 }
 
 /// The keyboard of a focused routed field: the kind its route declares, else the model's own.
-pub fn kind_for<A: 'static>(own: KeyboardKind, typing: Option<&faraday_atoms::KeyFn<A>>) -> KeyboardKind {
+pub fn kind_for<A: 'static>(
+    own: KeyboardKind,
+    typing: Option<&faraday_atoms::KeyFn<A>>,
+) -> KeyboardKind {
     use faraday_atoms::KeyKind;
     match typing.map(faraday_atoms::KeyFn::kind) {
         None => own,
