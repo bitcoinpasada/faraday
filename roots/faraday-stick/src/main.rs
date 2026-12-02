@@ -2,6 +2,8 @@
 //! 02 §1 (09 §7).
 
 #[cfg(test)]
+mod inittab;
+#[cfg(test)]
 mod journey;
 mod options;
 
