@@ -425,6 +425,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::More => key_file::ask(state, cx),
         Press::KeyAsk => key_file::key_ask(state, cx),
         Press::KeyMake => return key_file::make(state, cx),
+        Press::KeyHold => return key_file::hold(state, cx),
         Press::KeyChoose => key_file::choose(state, cx),
         Press::KeyRemove => return key_file::remove(state, cx),
         Press::KeyCancel => key_file::cancel(state),

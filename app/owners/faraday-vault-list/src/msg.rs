@@ -105,6 +105,9 @@ pub enum Press {
     DiceClose,
     /// Make the vault.
     Go,
+    /// The hold that makes the vault with a key file drawn for it: the key file is saved
+    /// without encryption (F129), so only this hold makes such a vault.
+    GoHold,
     /// Leave Create.
     Leave,
     /// Open the vault file `FileId`: it is unlocked, or opens if it is.
