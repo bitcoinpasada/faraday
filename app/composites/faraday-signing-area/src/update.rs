@@ -163,6 +163,7 @@ impl Feature for Signing {
                 }
             },
             Msg::Key(page, key) => typed(state, page, key, cx),
+            Msg::Left => Self::notice(state, &Notice::Left, cx),
         }
     }
 
@@ -199,7 +200,8 @@ impl Feature for Signing {
             | Msg::Asked(_)
             | Msg::Scanned(_)
             | Msg::Show(_)
-            | Msg::Key(..) => None,
+            | Msg::Key(..)
+            | Msg::Left => None,
         }
     }
 }

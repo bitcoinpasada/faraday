@@ -46,9 +46,11 @@ pub trait StepFlow: AtLock + Sized + 'static {
     /// cannot forget it; the runner calls it after `notice`, then `hide`.
     fn left(&mut self);
     fn refuses(&self, m: &Self::Own, view: &View<'_>) -> Option<Self::Refusal>;
-    /// What the flow owes others once its page is done, whether or not a page is behind it (a
-    /// secret a session owner holds for it). The runner asks it, then calls `left`, at a
-    /// cancel, at a Back that leaves and at `Notice::Left`, so no ending skips it.
+    /// What the flow owes others once its page is done, whether or not a page is behind it: the
+    /// order to a session owner to forget what it holds on the flow's behalf (an aezeed, a set of
+    /// shares), never a key, a vault or a file. The runner asks it, then calls `left`, at a
+    /// cancel, at a Back that leaves and at `Notice::Left`. A flow that finishes ends through its
+    /// product's Back, which leaves the page and so reaches `Notice::Left`.
     fn owes(&mut self) -> FlowFx<Self> {
         Effects::none()
     }
@@ -303,9 +305,10 @@ impl<F: StepFlow> Feature for F {
         cx: &Ctx<'_>,
     ) -> Effects<Self::Msg, Self::Out> {
         let before = state.inner.at();
-        let fx = state.inner.notice(notice, cx);
+        let mut fx = state.inner.notice(notice, cx);
         match notice {
             Notice::Left => {
+                fx = fx.and(state.inner.owes());
                 state.inner.left();
                 state.inner.hide();
             }

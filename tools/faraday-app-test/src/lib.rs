@@ -995,9 +995,11 @@ pub struct Seen<M, O> {
 }
 
 /// The page of a flow left, as the flow runner does it: the flow's `notice` of `Left`, then its
-/// `left`.
+/// `owes` and `left`.
 pub fn left<F: faraday_kernel::StepFlow>(flow: &mut F, cx: &Ctx<'_>) -> faraday_kernel::FlowFx<F> {
-    let fx = flow.notice(&faraday_kernel::Notice::Left, cx);
+    let fx = flow
+        .notice(&faraday_kernel::Notice::Left, cx)
+        .and(flow.owes());
     flow.left();
     fx
 }

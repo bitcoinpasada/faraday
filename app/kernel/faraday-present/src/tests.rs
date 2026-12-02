@@ -224,7 +224,7 @@ impl StepFlow for Two {
     }
     fn owes(&mut self) -> FlowFx<Two> {
         self.owed += 1;
-        Effects::none()
+        Effects::none().then(FlowMsg::Own(Own::Go))
     }
     fn refuses(&self, m: &Own, _view: &View<'_>) -> Option<Nope> {
         (self.on(GO_DENIED) && matches!(m, Own::Go)).then_some(Nope)
@@ -272,6 +272,14 @@ fn sent(flow: &mut Flow<Two>, msg: Msg) -> (usize, Vec<Ending>) {
     let s = seen(route::<Two>(flow, msg, &cx));
     let ends = s.outs.into_iter().map(|Out::Ended(e)| e).collect();
     (s.notes.len(), ends)
+}
+
+/// One message through `route`: how many of what the flow owes were sent on, and the endings.
+fn paid(flow: &mut Flow<Two>, msg: Msg) -> (usize, usize) {
+    let tv = TestView::device();
+    let cx = tv.ctx();
+    let s = seen(route::<Two>(flow, msg, &cx));
+    (s.thens.len(), s.outs.len())
 }
 
 fn at(flow: &Flow<Two>) -> Step {
@@ -405,27 +413,37 @@ fn notices_reach_the_flow_and_left_hides() {
     assert_eq!(flow.inner().lefts, 1);
 }
 
-/// Invariant: A flow's page ending by a cancel, a confirmed cancel or a Back that leaves, with no page behind it to send `Notice::Left`, asks what the flow owes and empties its secrets, once each; a step's Back does neither.
-/// Regression: Only `Notice::Left` reached `left`, so a cancelled flow's aezeed or set stayed held in the session until the next read, a forget or a lock.
+/// Invariant: A flow's page ending by a cancel, a confirmed cancel or a Back that leaves, with no page behind it to send `Notice::Left`, asks what the flow owes, sends it on and empties its secrets, once each, as does the page left; a step's Back does neither.
+/// Regression: Only `Notice::Left` reached `left`, or the runner dropped what the flow owed, so a cancelled flow's aezeed or set stayed held in the session until the next read, a forget or a lock.
 /// Owner: app
 #[test]
 fn every_ending_of_a_flow_pays_what_it_owes_and_empties_it() {
     let mut cancel = started(0);
-    assert_eq!(sent(&mut cancel, FlowMsg::Cancel).1.len(), 1);
-    assert_eq!((cancel.inner().owed, cancel.inner().lefts), (1, 1));
+    assert_eq!(paid(&mut cancel, FlowMsg::Cancel), (1, 1));
+    assert_eq!(cancel.inner().lefts, 1);
 
     let mut sure = started(CANCEL_ASKS);
-    assert!(sent(&mut sure, FlowMsg::Cancel).1.is_empty());
-    assert_eq!((sure.inner().owed, sure.inner().lefts), (0, 0));
-    assert_eq!(sent(&mut sure, FlowMsg::CancelSure).1.len(), 1);
-    assert_eq!((sure.inner().owed, sure.inner().lefts), (1, 1));
+    assert_eq!(paid(&mut sure, FlowMsg::Cancel), (0, 0));
+    assert_eq!(sure.inner().lefts, 0);
+    assert_eq!(paid(&mut sure, FlowMsg::CancelSure), (1, 1));
+    assert_eq!(sure.inner().lefts, 1);
 
     let mut back = started(0);
-    sent(&mut back, FlowMsg::Forward);
-    sent(&mut back, FlowMsg::Back);
-    assert_eq!((back.inner().owed, back.inner().lefts), (0, 0));
-    assert_eq!(sent(&mut back, FlowMsg::Back).1.len(), 1);
-    assert_eq!((back.inner().owed, back.inner().lefts), (1, 1));
+    paid(&mut back, FlowMsg::Forward);
+    assert_eq!(paid(&mut back, FlowMsg::Back), (0, 0));
+    assert_eq!(back.inner().lefts, 0);
+    assert_eq!(paid(&mut back, FlowMsg::Back), (1, 1));
+    assert_eq!(back.inner().lefts, 1);
+
+    // The page left: what is owed is sent on beside what the notice itself asked.
+    let mut gone = started(0);
+    let tv = TestView::device();
+    let sent_on = seen(<Two as Feature>::notice(
+        &mut gone,
+        &Notice::Left,
+        &tv.ctx(),
+    ));
+    assert_eq!((sent_on.thens.len(), gone.inner().lefts), (1, 1));
 }
 
 /// Invariant: At a lock a flow carries only what its own `carry` puts in, and the wipe leaves nothing of it in the state.

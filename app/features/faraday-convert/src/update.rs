@@ -1068,12 +1068,10 @@ impl StepFlow for Convert {
     }
 
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Convert> {
-        let mut fx = FlowFx::<Convert>::none();
+        let fx = FlowFx::<Convert>::none();
         match n {
-            Notice::Left => {
-                fx = self.forget_aezeed();
-            }
-            Notice::Hide | Notice::LockStopped => {}
+            // The forget the flow owes is the runner's to ask (`owes`), at this notice too.
+            Notice::Left | Notice::Hide | Notice::LockStopped => {}
             Notice::Facts(FactsChanged::Sticks) => {
                 // A stick attached: the copy typed goes.
                 if stick_in_the_way(&cx.view) {
@@ -1139,8 +1137,8 @@ impl StepFlow for Convert {
         fx
     }
 
-    /// The aezeed and the SLIP-39 set the session holds for this flow go when it ends by a
-    /// cancel too, where no page behind it sends `Notice::Left`.
+    /// The aezeed and the SLIP-39 set the session holds for this flow go when the page is left
+    /// and when it ends by a cancel, where no page behind it sends `Notice::Left`.
     fn owes(&mut self) -> FlowFx<Convert> {
         self.forget_aezeed()
     }
