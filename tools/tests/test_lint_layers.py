@@ -489,6 +489,16 @@ class K9(Base):
         "a filter helper": ("a", "src/update.rs", "fn printable(c: char) -> bool { matches!(c, ' '..='~') }\nfn f(pass: &str) { let _ = pass.chars().all(printable); let _ = printable(pass.chars().next().unwrap_or(' ')); }\n"),
         "a pass model": ("a", "src/present.rs", "fn f() { let _ = PassModel { view, focused: true }; }\n"),
         "a pass view": ("a", "src/present.rs", "fn f(t: &str) { let _ = PassView::revealed(t); }\n"),
+        "a model use rename": ("a", "src/present.rs", "use faraday_organisms::{PassModel as Field, PassView as V};\nfn f(t: &str) { let _ = Field { view: V::revealed(t), focused: true }; }\n"),
+        "a model type alias": ("a", "src/present.rs", "type F<'s, A> = faraday_organisms::PassModel<'s, A>;\nfn f() { let _ = F { view, focused: true }; }\n"),
+        "a view type alias": ("a", "src/present.rs", "type V<'s> = faraday_organisms::PassView<'s>;\nfn f(t: &str) { let _ = V::revealed(t); }\n"),
+        "a doc says passphrase": ("a", "src/read.rs", "pub struct Read {\n    /// A passphrase carried from an opened code.\n    pub(crate) carried: Option<SecretText>,\n}\n"),
+        "a job pass name": ("a", "src/read.rs", "pub struct Read { pub(crate) job_pass: Option<SecretText>, }\n"),
+        "a pass struct": ("a", "src/update.rs", "struct PassCheck { id: u32, typed: SecretText, }\n"),
+        "a work in state": ("a", "src/state.rs", "pub struct Work { pass: SecretText, }\n"),
+        "a work held": ("a", "src/update.rs", "struct Work { pass: SecretText, }\npub struct State { work: Option<Work>, }\n"),
+        "c way model type alias": ("c", "src/present.rs", "type W<'s, A> = faraday_organisms::ways_in::WaysInModel<'s, A>;\nfn f() { let _ = W { first, others }; }\n"),
+        "c way model use rename": ("c", "src/present.rs", "use faraday_organisms::ways_in::WaysInModel as Ways;\nfn f() { let _ = Ways { first, others }; }\n"),
         "b array": ("b", "src/present.rs", "fn f() { let _ = [Form::Words, Form::Slip39]; }\n"),
         "b local enum": ("b", "src/rows.rs", "pub const OTHER: [Backup; 2] = [Backup::Slip39, Backup::Xor];\n"),
         "b tuples": ("b", "src/present.rs", "fn f() { let _ = [(Form::Words, 1), (Form::Slip39, 2)]; }\n"),
@@ -545,6 +555,15 @@ class K9(Base):
         for label, (rule, path, bad) in self.BAD.items():
             items, _ = self.k9({path: bad})
             self.assertTrue(any(f"rule {rule}," in i[2] for i in items), f"{label}: {items}")
+
+    def test_reexported_models_are_refused(self):
+        """Invariant: A pass field or way-in model built under a name a crate re-exports from its root is refused like the original.
+        Regression: One `pub use ... as Field` line in `lib.rs` hands a page its own passphrase field or way-in list.
+        Owner: tool"""
+        for rule, ty, lit in (("a", "faraday_organisms::PassModel", "Field { view, focused: true }"), ("c", "faraday_organisms::ways_in::WaysInModel", "Field { first, others }")):
+            files = {"src/lib.rs": f"pub use {ty} as Field;\n", "src/present.rs": f"use crate::Field;\nfn f() {{ let _ = {lit}; }}\n"}
+            items, _ = self.k9(files)
+            self.assertTrue(any(f"rule {rule}," in i[2] for i in items), f"{rule}: {items}")
 
     def test_each_exception_and_mend_passes(self):
         """Invariant: What a rule leaves outside (a function parameter, a message variant, a worker's `Work`, a registry list, a match arm, a press's own handling) and the mended source pass.

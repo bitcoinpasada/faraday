@@ -433,11 +433,14 @@ Held by `lint-layers`: an edge from domain or adapter to the kit is refused unle
   that change. Four are a "missing component" and one a "not template-owned", read in the app
   layer (d and e also in the kit): (a) a passphrase held in a `SecretText` or text box field (named
   `pass*`, `*passphrase*`, `*password*`, `*phrase`, `pp` or `again`, under `Option`, `Box`, an array,
-  a tuple struct, a type alias or a renamed import), a `PassModel` or `PassView` built, or a
-  printable-ASCII key filter beside a passphrase, outside `faraday-pass-field` and the one
-  `pass_model` of `faraday-present` that maps its read view to the kit's model (function
-  parameters, the variants of the top-level `msg.rs`'s enums, the kernel's `shared/` job and
-  message copies and a struct named exactly `Work` or `Job` stay outside); (b) a hand list of two or
+  a tuple struct, a type alias or a renamed import; or any `SecretText` field whose doc comment says
+  it holds a passphrase, or in a struct named for one), a `PassModel` or `PassView` built under any
+  name (a rename, a type alias or a re-export), or a printable-ASCII key filter beside a
+  passphrase, outside `faraday-pass-field` and the one `pass_model` of `faraday-present` that maps
+  its read view to the kit's model (function parameters, the variants of the top-level `msg.rs`'s
+  enums, the kernel's `shared/` job and message copies and a worker's payload stay outside: a
+  struct named exactly `Work` or `Job`, not in `state.rs` and held as a field by no struct, since a
+  payload is moved into its job and never kept); (b) a hand list of two or
   more key forms, under any enum or row type, in an array, slice or `vec!` (nested calls, tuples,
   rows, aliases and `Form::*` included), outside `faraday-forms` and the ways-in part; (c) a way in
   built in an app crate outside the ways-in part ("not template-owned"): a form or Other forms

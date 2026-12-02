@@ -1082,7 +1082,7 @@ K9_KIND = {"a": "missing component", "b": "missing component", "c": "not templat
 # maps the pass field's read view to the kit's model. b: the forms registry and the ways-in part
 # (its openers are the lists). c: the ways-in part itself and a `match` arm or pattern that handles
 # the press. d and e: `#[cfg(test)]` code, which the reader drops.
-K9_PASS_NAME = re.compile(r"^(pass\w*|\w*passphrase\w*|\w*password\w*|\w*phrase|pp|again)$")
+K9_PASS_NAME = re.compile(r"^(\w*pass\w*|\w*passphrase\w*|\w*password\w*|\w*phrase|pp|again)$")
 K9_TAG_PARTS = ("tag", "tags", "status", "chip", "chips", "badge", "badges")
 K9_FORMS = ("Words", "Slip39", "Codex32", "Xor", "Krux", "Xprv", "HexSeed", "SeedQr")
 K9_HELD = ("SecretText", "TextBox")
@@ -1168,17 +1168,68 @@ def _type_span(toks, j):
     return toks[j:k], ""
 
 
+def _type_alias_at(toks, i):
+    """`type Name<..> = ty;` at `i`: (Name, the tokens of ty), or None."""
+    if toks[i].text != "type" or i + 1 >= len(toks) or toks[i + 1].kind != "id":
+        return None
+    k = i + 2
+    while k < len(toks) and toks[k].text not in ("=", ";", "{"):
+        k += 1
+    if k >= len(toks) or toks[k].text != "=":
+        return None
+    return toks[i + 1].text, _type_span(toks, k + 1)[0]
+
+
 def _held_names(sf):
     """The names that stand for `SecretText` or a text box in a file: the types, `use ... as` renames
     and `type X = ...;` aliases."""
     held = set(K9_HELD)
     held |= {n for n, p in sf.amap.items() if p and p[-1] in K9_HELD}
     for i, t in enumerate(sf.rest):
-        if t.text == "type" and i + 2 < len(sf.rest) and sf.rest[i + 2].text == "=":
-            span, _ = _type_span(sf.rest, i + 3)
-            if any(x.text in held for x in span):
-                held.add(sf.rest[i + 1].text)
+        alias = _type_alias_at(sf.rest, i)
+        if alias and any(x.text in held for x in alias[1]):
+            held.add(alias[0])
     return held
+
+
+def _k9_local_names(sfs, targets):
+    """Every name the crate's files give a type in `targets`: the type itself, a `use ... as` rename
+    or a re-export of one (`pub use ... as X`, then `use crate::X`), and a `type X = ...;` alias."""
+    names = set(targets)
+    for _ in range(3):
+        for sf in sfs:
+            names |= {n for n, p in sf.amap.items() if p and p[-1] in names}
+            for i, t in enumerate(sf.rest):
+                alias = _type_alias_at(sf.rest, i)
+                if alias and any(x.text in names for x in alias[1]):
+                    names.add(alias[0])
+    return names
+
+
+def _k9_held_by_struct(sfs):
+    """The type names some struct holds as a field (a worker's payload is moved into its job, never held)."""
+    out = set()
+    for sf in sfs:
+        toks, encl = sf.rest, _enclosing(sf.rest)
+        for i, t in enumerate(toks):
+            if t.kind == "id" and i + 2 < len(toks) and toks[i + 1].text == ":" and toks[i + 2].text != ":":
+                o = encl[i]
+                if o >= 0 and toks[o].text == "{" and _head_of(toks, o, "struct"):
+                    out |= {x.text for x in _type_span(toks, i + 2)[0] if x.kind == "id"}
+    return out
+
+
+def _k9_doc_says_pass(sf, line):
+    """Does the doc comment directly above source line `line` say it holds a passphrase?"""
+    try:
+        lines = sf.f.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return False
+    k, text = line - 2, ""
+    while 0 <= k < len(lines) and lines[k].strip().startswith(("///", "#[")):
+        text += lines[k]
+        k -= 1
+    return bool(re.search(r"\b(a|the|its) passphrase\b(?! card)", text.lower()))
 
 
 def _k9_ascii_shape(toks, i):
@@ -1201,6 +1252,8 @@ def _k9_a(c, sfs):
     out = []
     kernel = c.name == K9_KERNEL_CRATE
     helpers = {}
+    models, views = _k9_local_names(sfs, ("PassModel",)), _k9_local_names(sfs, ("PassView",))
+    held_work = _k9_held_by_struct(sfs)
     for sf in sfs:
         encl = _enclosing(sf.rest)
         for i in range(len(sf.rest)):
@@ -1222,16 +1275,22 @@ def _k9_a(c, sfs):
                 out.append(("a", where))
             if t.kind != "id":
                 continue
-            if t.text == "PassModel" and i + 1 < len(toks) and toks[i + 1].text == "{":
+            if t.text in models and i + 1 < len(toks) and toks[i + 1].text == "{":
                 out.append(("a", where))
-            elif t.text == "PassView" and i + 2 < len(toks) and toks[i + 1].text == "::" and toks[i + 2].text in ("dots", "revealed", "public"):
+            elif t.text in views and i + 2 < len(toks) and toks[i + 1].text == "::" and toks[i + 2].text in ("dots", "revealed", "public"):
                 out.append(("a", where))
-            held_field = (K9_PASS_NAME.match(t.text) or t.text == "text") and i + 1 < len(toks) and toks[i + 1].text == ":"
+            is_field = i + 2 < len(toks) and toks[i + 1].text == ":" and toks[i + 2].text != ":"
+            by_name = bool(K9_PASS_NAME.match(t.text))
+            by_what = is_field and (
+                _k9_doc_says_pass(sf, t.line)
+                or "pass" in _parts(_head_of(toks, encl[i], "struct") if encl[i] >= 0 and toks[encl[i]].text == "{" else "")
+            )
+            held_field = is_field and (by_name or by_what or t.text == "text")
             tuple_field = t.text == "struct" and i + 2 < len(toks) and toks[i + 2].text == "("
             if not (held_field or tuple_field):
                 continue
             span, end = _type_span(toks, i + 2 if held_field else i + 3)
-            ok_held = held if (not held_field or K9_PASS_NAME.match(t.text)) else {"TextBox"}
+            ok_held = held if (not held_field or by_name or by_what) else {"TextBox"}
             held_type = any(
                 x.kind == "id" and x.text in ok_held and not (k + 1 < len(span) and span[k + 1].text in ("::", "(", "."))
                 for k, x in enumerate(span)
@@ -1244,7 +1303,7 @@ def _k9_a(c, sfs):
                 continue
             o = encl[i]
             holder = _head_of(toks, o, "struct") if o >= 0 and toks[o].text == "{" else ""
-            if holder in ("Work", "Job"):
+            if holder in ("Work", "Job") and Path(sf.f).name != "state.rs" and holder not in held_work:
                 continue
             if rel == "msg.rs" and any(_head_of(toks, a, "enum") for a in _ancestors(encl, i)):
                 continue
@@ -1280,6 +1339,7 @@ def _k9_b(c, sfs):
 def _k9_c(c, sfs):
     """Rule c: a way in built in an app crate: the ways-in presses, Scan beside them, a filled `WaysInModel`."""
     out = []
+    way_models = _k9_local_names(sfs, K9_WAY_MODELS)
     for sf in sfs:
         toks = sf.rest
         way_in, scans = False, []
@@ -1288,7 +1348,7 @@ def _k9_c(c, sfs):
                 continue
             where = f"{sf.where}:{t.line}"
             full = lex.resolve((t.text,), sf.amap)
-            if full[-1] in K9_WAY_MODELS and i + 1 < len(toks) and (toks[i + 1].text == "{" or toks[i + 1].text == "::" and i + 2 < len(toks) and toks[i + 2].text == "<"):
+            if t.text in way_models and i + 1 < len(toks) and (toks[i + 1].text == "{" or toks[i + 1].text == "::" and i + 2 < len(toks) and toks[i + 2].text == "<"):
                 way_in = True
                 out.append(("c", where))
                 continue
