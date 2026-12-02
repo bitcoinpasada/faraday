@@ -11,6 +11,7 @@
 //!
 //! `no_std` + `alloc`.
 
+#![warn(missing_docs)]
 #![no_std]
 #![warn(clippy::arithmetic_side_effects)]
 

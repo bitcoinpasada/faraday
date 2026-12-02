@@ -6,6 +6,7 @@
 //! fails to compile wherever a fact about it is not said. The table's order
 //! is its codes: a form goes at the end and none is moved or removed.
 
+#![warn(missing_docs)]
 use faraday_keys::Makes;
 use faraday_strings::EN;
 

@@ -31,6 +31,7 @@
 //! `walletdescriptorckey` record is opened with the master key and
 //! checked the same way. They are never given here, only pass or fail.
 
+#![warn(missing_docs)]
 use faraday_bip::descriptor::{descriptor_checksum, key_facts, verify_checksum};
 use faraday_bip::keys::Network;
 use faraday_crypto::sha256;

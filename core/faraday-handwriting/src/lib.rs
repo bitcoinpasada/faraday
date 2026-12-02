@@ -9,6 +9,7 @@
 //! token (`docs/COMPUTE.md`): like the QR scanner's worker, they run on a
 //! worker thread of the caller's.
 
+#![warn(missing_docs)]
 #![forbid(unsafe_code)]
 
 use core::fmt;

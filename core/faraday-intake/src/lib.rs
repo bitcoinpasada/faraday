@@ -14,6 +14,7 @@
 //! key's among them (`faraday_bip::slip132` reads the key); the JSON those
 //! readers read is `faraday_bip::json`.
 
+#![warn(missing_docs)]
 pub mod caravan;
 pub mod electrum;
 mod names;

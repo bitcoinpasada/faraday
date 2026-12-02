@@ -18,12 +18,15 @@ use crate::system::{SystemAnswer, SystemAsk};
 /// asks with generation 0. `n` counts asks within one generation.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct AskId {
+    /// The lock scope's generation the ask was made in.
     pub generation: u32,
+    /// The ask's count within its generation.
     pub n: u32,
 }
 
 /// Every ask's own type implements this; the answer type is the ask's.
 pub trait Request: Into<Ask> {
+    /// The type the adapter answers this ask with.
     type Answer;
     /// Takes this ask's answer out of the port's enum; any other variant
     /// is the adapter's fault.
@@ -89,53 +92,87 @@ macro_rules! request {
 }
 pub(crate) use request;
 
+/// Every kind of ask the runtime makes of an adapter.
 pub enum Ask {
+    /// Ask the disk and storage adapter.
     Storage(StorageAsk),
+    /// Keep a value in the host's memory for the session.
     Keep(Carry),
+    /// Drop what `Keep` held.
     Forget,
+    /// Ask the host process.
     Host(HostAsk),
+    /// Start the camera.
     Camera(camera::On),
+    /// Read the clipboard.
     Clipboard,
+    /// Print a PDF.
     Print(PrintJob),
+    /// Ask for random bytes from the device.
     Entropy,
+    /// Ask how much memory is free.
     Memory,
+    /// Write a setting by its text.
     Settings(Text),
+    /// Ask the operating system.
     System(SystemAsk),
 }
 
+/// The adapter's answer to each kind of ask.
 pub enum Answer {
+    /// The storage adapter's answer.
     Storage(StorageAnswer),
+    /// Whether the kept value was stored; on failure the value comes back.
     Kept(Result<(), (Failure, Carry)>),
+    /// Whether the kept value was dropped.
     Forgotten(Result<(), Failure>),
+    /// The host process's answer.
     Host(HostAnswer),
+    /// The camera started, or why it did not.
     Camera(Result<camera::Started, camera::Failure>),
+    /// The clipboard's text, or why there is none.
     Clipboard(Result<SecretText, Failure>),
     /// Where the PDF went.
     Printed(Result<Text, Failure>),
+    /// The device's random bytes, or why there are none.
     Entropy(Result<EntropyAnswer, Failure>),
     /// MiB free now.
     Memory(Option<u32>),
+    /// Whether the setting was written.
     Settings(Result<(), Failure>),
+    /// The operating system's answer.
     System(SystemAnswer),
 }
 
 /// The variant names of an `Ask`, which the runtime logs (P15).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum AskKind {
+    /// A storage ask.
     Storage,
+    /// A keep ask.
     Keep,
+    /// A forget ask.
     Forget,
+    /// A host ask.
     Host,
+    /// A camera ask.
     Camera,
+    /// A clipboard ask.
     Clipboard,
+    /// A print ask.
     Print,
+    /// An entropy ask.
     Entropy,
+    /// A memory ask.
     Memory,
+    /// A settings ask.
     Settings,
+    /// A system ask.
     System,
 }
 
 impl Ask {
+    /// The kind of this ask, without its payload.
     pub fn kind(&self) -> AskKind {
         match self {
             Ask::Storage(_) => AskKind::Storage,
@@ -229,8 +266,11 @@ request!(Settings => Result<(), Failure>;
 
 /// What to print, and `Ask::Print`'s own type (02 §4.6).
 pub struct PrintJob {
+    /// The print job's name.
     pub name: Text,
+    /// The PDF to print.
     pub pdf: crate::bytes::Bytes,
+    /// Whether the PDF holds a secret.
     pub holds_secret: bool,
 }
 request!(PrintJob => Result<Text, Failure>;
@@ -251,9 +291,13 @@ pub enum Failure {
     Silent,
     /// The stick, the file or the device went.
     Gone,
+    /// The value is larger than the target holds.
     TooLarge,
+    /// The target has no room left.
     NoRoom,
+    /// The target is read-only.
     ReadOnly,
+    /// The target is not a FAT file system.
     NotFat,
     /// An answer from the disk process the adapter could not read.
     Malformed,

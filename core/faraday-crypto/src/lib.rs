@@ -31,9 +31,16 @@
 //! Signing and curve operations are deliberately absent for now; they
 //! arrive with the `secp256k1` decision.
 
+#![warn(missing_docs)]
 #![no_std]
 // Test code copies freely: the refusal in clippy.toml is for what ships.
-#![cfg_attr(test, allow(clippy::disallowed_methods, reason = "tests and examples mint their own work token and keys; library code does not"))]
+#![cfg_attr(
+    test,
+    allow(
+        clippy::disallowed_methods,
+        reason = "tests and examples mint their own work token and keys; library code does not"
+    )
+)]
 
 extern crate alloc;
 

@@ -1,7 +1,10 @@
 //! The identity a save into a vault keeps for a key record
 //! (`Keys::saved_identity`) is the one the vault works out from the record
 //! itself: a vault never shows another fingerprint than the record's.
-#![allow(clippy::disallowed_methods, reason = "tests and examples mint their own work token and keys; library code does not")]
+#![allow(
+    clippy::disallowed_methods,
+    reason = "tests and examples mint their own work token and keys; library code does not"
+)]
 
 use faraday_bip::keys::{Fingerprint, Network};
 use faraday_crypto::work::Compute;

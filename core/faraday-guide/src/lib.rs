@@ -9,6 +9,7 @@
 //! desktop app and the stick carry only the address of the guide for
 //! this computer ([`guide_address`]), not its text.
 
+#![warn(missing_docs)]
 use faraday_strings::EN;
 
 pub mod block;

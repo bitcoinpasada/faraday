@@ -41,11 +41,15 @@
 //! exists but is confined to non-secret data. `tools/lint-secrets.sh`
 //! keeps the files that hold secrets free of heap text (its header lists them).
 
+#![warn(missing_docs)]
 #![no_std]
 // clippy.toml has the refusal; this crate holds public
 // data besides keys, so only its secret files turn the refusal on, each with
 // its own `#![cfg_attr(not(test), warn(clippy::disallowed_methods))]`.
-#![allow(clippy::disallowed_methods, reason = "only the secret files turn the refusal on, each with its own warn")]
+#![allow(
+    clippy::disallowed_methods,
+    reason = "only the secret files turn the refusal on, each with its own warn"
+)]
 
 extern crate alloc;
 

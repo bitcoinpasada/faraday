@@ -19,6 +19,7 @@
 //! The `name` of a sample is the name of its string in
 //! `faraday-strings`; the strings are not here.
 
+#![warn(missing_docs)]
 mod data;
 pub mod types;
 

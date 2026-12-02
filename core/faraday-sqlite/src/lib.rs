@@ -51,6 +51,7 @@
 //! it can see the folder (Files): [`refusing_siblings`] names the files.
 //! This crate is given bytes only.
 
+#![warn(missing_docs)]
 #![forbid(unsafe_code)]
 
 use std::fmt;
