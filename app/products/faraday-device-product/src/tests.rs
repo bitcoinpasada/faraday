@@ -2406,3 +2406,128 @@ fn the_lock_sheet_names_a_key_kept_nowhere_and_a_vault_the_seals_cannot_write() 
     assert_eq!(count("Waiting for randomness"), 1, "{drawn}");
     assert_eq!(count("a vault with changes"), 0, "{drawn}");
 }
+
+/// Opens Home's place: its tile on the small panel, the navigation bar's entry on a wide window.
+fn at_place(run: &mut Run, place: Option<faraday_home::Place>) -> Press {
+    use faraday_home::Place;
+    let Some(place) = place else {
+        return Press::App(AppPress::Open(Page::Device(faraday_device::Page::Home)));
+    };
+    let tile = Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Place(place),
+    )));
+    let nav = |page| Press::App(AppPress::Open(page));
+    let way = match place {
+        Place::Tools => nav(Page::Device(faraday_device::Page::Tools(
+            faraday_tools_area::Page::Catalog,
+        ))),
+        Place::Check => nav(Page::Device(faraday_device::Page::Checks(
+            faraday_checks_area::Page::Check,
+        ))),
+        Place::Wallets => nav(Page::Device(faraday_device::Page::Wallets(
+            faraday_wallets_area::Page::WalletsStart,
+        ))),
+        Place::Settings => settings_row(),
+        Place::Files | Place::Vaults => tile.clone(),
+    };
+    let press = if has(run, &way) { way.clone() } else { tile };
+    run.scroll_to(&press);
+    run.touch(&press);
+    way
+}
+
+/// Every press the top layer draws on the open page, the page scrolled to its end.
+fn drawn_presses(run: &mut Run) -> Vec<Press> {
+    let mut all: Vec<Press> = Vec::new();
+    for _ in 0..40 {
+        let top = run.runtime.hits().iter().map(|h| h.layer).max();
+        let before = all.len();
+        for h in run.runtime.hits().iter().filter(|h| Some(h.layer) == top) {
+            if !all.contains(&h.press) {
+                all.push(h.press.clone());
+            }
+        }
+        run.input(Input::Wheel {
+            at: faraday_port::values::Point { x: 240, y: 320 },
+            dy: 40,
+        });
+        for _ in 0..4 {
+            run.fixtures.advance(100);
+            run.settle();
+        }
+        if all.len() == before && !all.is_empty() {
+            break;
+        }
+    }
+    all
+}
+
+/// Invariant: Every tile, button and way the Home, Tools, Check, Wallets start and Settings pages draw does something when pressed at the small panel and at a laptop window: a page opens, a sheet comes up or the screen changes, and nothing panics.
+/// Regression: A tile whose feature was not built was drawn, and pressing it panicked (Sign a transaction) or did nothing (Spend from a backup, tiles the composite dropped).
+/// Owner: app
+#[test]
+fn every_drawn_press_of_the_menu_pages_does_something() {
+    use faraday_home::Place;
+    for (w, h, dpi) in [(480, 640, 286), (1366, 768, 96)] {
+        for place in [
+            None,
+            Some(Place::Tools),
+            Some(Place::Check),
+            Some(Place::Wallets),
+            Some(Place::Settings),
+        ] {
+            let mut run = Run::start_at(w, h, dpi);
+            let here = at_place(&mut run, place);
+            let presses = drawn_presses(&mut run);
+            assert!(!presses.is_empty(), "{w}x{h} {place:?}: nothing drawn");
+            for press in presses {
+                // The navigation entry of the page already open has nowhere to go.
+                if press == here {
+                    continue;
+                }
+                let mut run = Run::start_at(w, h, dpi);
+                at_place(&mut run, place);
+                run.scroll_to(&press);
+                if !has(&run, &press) {
+                    continue;
+                }
+                let before = (run.page(), run.sheets(), run.last.clone());
+                run.touch(&press);
+                let after = (run.page(), run.sheets(), run.last.clone());
+                assert!(
+                    before != after,
+                    "{w}x{h} {place:?}: pressing {} changed nothing",
+                    press.kind()
+                );
+            }
+        }
+    }
+}
+
+/// Invariant: Sign a transaction opens the Spend page from Tools; Spend from a backup, whose page is not wired, is drawn on neither Home nor Tools.
+/// Regression: The Sign a transaction tile and Home's Spend from a backup opened a page whose drawing was a `todo!()`, and Spend from a backup opened the wrong page.
+/// Owner: app
+#[test]
+fn sign_a_transaction_opens_spend_and_spend_from_a_backup_is_not_drawn() {
+    let mut run = Run::start();
+    assert!(!run.draws_where(|p| matches!(
+        p,
+        Press::App(AppPress::Device(faraday_device::Press::Home(
+            faraday_home::Press::SpendBackup
+        )))
+    )));
+    let _ = at_place(&mut run, Some(faraday_home::Place::Tools));
+    let sign = Press::App(AppPress::Device(faraday_device::Press::Tools(
+        faraday_tools_area::Press::Catalog(faraday_kernel::Tool::Sign),
+    )));
+    run.scroll_to(&sign);
+    run.touch(&sign);
+    assert_eq!(run.page(), ("device.Signing", 0));
+    let mut run = Run::start();
+    let _ = at_place(&mut run, Some(faraday_home::Place::Tools));
+    let spend_backup = Press::App(AppPress::Device(faraday_device::Press::Tools(
+        faraday_tools_area::Press::Catalog(faraday_kernel::Tool::SpendBackup),
+    )));
+    run.scroll_to(&spend_backup);
+    assert!(!has(&run, &spend_backup));
+}

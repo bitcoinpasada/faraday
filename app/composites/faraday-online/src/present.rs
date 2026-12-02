@@ -102,11 +102,16 @@ fn ways<'s, R: Pressed>(
         icon: Some(icon),
     };
     WaysModel {
-        pills: vec![
-            button(Icon::Flag, s.home_ways_new_short, H::Make),
-            button(Icon::Wallet, s.home_ways_restore_short, H::Restore),
-            button(Icon::Sign, s.home_ways_spend_short, H::SpendBackup),
-        ],
+        pills: [
+            Some(button(Icon::Flag, s.home_ways_new_short, H::Make)),
+            Some(button(Icon::Wallet, s.home_ways_restore_short, H::Restore)),
+            // A way whose page is not wired is not drawn (`faraday_kernel::wired`).
+            faraday_kernel::wired::SPEND_BACKUP
+                .then(|| button(Icon::Sign, s.home_ways_spend_short, H::SpendBackup)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect(),
         start: ButtonModel {
             label: Shown::plain(s.home_ways_start),
             style: Style::Filled,

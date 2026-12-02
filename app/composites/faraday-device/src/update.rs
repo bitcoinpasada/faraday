@@ -437,7 +437,11 @@ pub(crate) fn home_out(out: faraday_home::Out) -> Route<Msg, Out> {
         H::RestoreWallet => Route::Up(Out::Open(Page::Wallets(
             faraday_wallets_area::Page::Restore,
         ))),
-        H::SpendBackup => Route::Up(Out::Open(Page::Signing(faraday_signing_area::Page::Spend))),
+        // Home draws the way only while the page is wired (`faraday_kernel::wired`).
+        H::SpendBackup if faraday_kernel::wired::SPEND_BACKUP => Route::Up(Out::Open(
+            Page::Wallets(faraday_wallets_area::Page::SpendBackup),
+        )),
+        H::SpendBackup => Route::Drop,
         H::GuideWord(i) => Route::To(Msg::Guide(faraday_guide_sheet::Msg::OpenWord(
             home_place(),
             i,
@@ -586,6 +590,10 @@ pub(crate) fn tools_out(out: faraday_tools_area::Out) -> Route<Msg, Out> {
 /// which opens its page; Explore is told it is shown, so its reading is worked out.
 fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
     use faraday_kernel::Tool as T;
+    // A tool that is not wired has no tile; a stale press of one opens nothing.
+    if !tool.wired() {
+        return Route::Drop;
+    }
     let page = match tool {
         T::SeedCheck => return Route::To(Msg::Checks(faraday_checks_area::Msg::begin(false))),
         T::MultisigCheck => return Route::To(Msg::Checks(faraday_checks_area::Msg::begin(true))),

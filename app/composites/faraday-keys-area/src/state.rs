@@ -14,7 +14,7 @@ pub(crate) mod built {
     pub(crate) const BIP85: bool = true;
     pub(crate) const CONVERT: bool = true;
     pub(crate) const VANITY: bool = true;
-    pub(crate) const SECURE_BOOT: bool = false;
+    pub(crate) const SECURE_BOOT: bool = faraday_kernel::wired::SECURE_BOOT;
 }
 
 #[derive(AtLock)]

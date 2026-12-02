@@ -1185,7 +1185,8 @@ Cancel, Lock and what changes how the screen is drawn (03 A29), so the controls 
 
 The owner (2026-12-02): nothing on screen does nothing, so a button whose way on is not built is
 not drawn at all, rather than drawn dimmed. A child cannot see how its parent routes its outs
-(A7), so the channel is the child's own `built` constants, which the composite routes by.
+(A7), so the channel is the kernel's `wired` module (`Tool::wired` and the constants it holds),
+which the composite routes by and every feature draws by.
 
 - **Rule V28.** No out a press makes is dropped: `lint-layers` refuses `Route::Drop` in a
   composite's out routing but for the outs it lists as quiet, with a reason, none of which a press
@@ -1196,6 +1197,13 @@ not drawn at all, rather than drawn dimmed. A child cannot see how its parent ro
   walk (a drawn control whose press changes nothing fails, 07).
 - `Offered::No` stays what it is: a control drawn dimmed for a state of the page (nothing chosen
   yet), never for work not built.
+
+  **Built:** Tools' tiles and Find a tool, Check's rows, Home's Spend from a backup way and its
+  pill read `kernel::wired` (a tool not wired is not drawn, found or routed; the composite's `go`
+  drops it, and a stale press of it does nothing). Home's Spend from a backup opens the Wallets
+  page of that name, not Spend. **Open:** `Route::Drop` of an out a press makes is not yet
+  refused by a lint: the press of Restore's open slot (Add a key) is drawn and not pressable, and
+  the backup flow's Lock and write card is the flow container's Continue (its own ticket).
 
 #### 12.6.5 Back over a sheet
 

@@ -40,7 +40,9 @@ fn check<'s>(state: &State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
         .filter_map(|(label, rows)| {
             let faces: Vec<_> = rows
                 .into_iter()
-                .filter(|row| row.built())
+                .filter(|row| {
+                    row.built() && !matches!(row.press(), Press::Check(tool) if !tool.wired())
+                })
                 .map(|row| {
                     let (name, line) = row.words(s);
                     Face {

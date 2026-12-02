@@ -12,7 +12,7 @@ use faraday_templates::menu_page::{Body as Sections, Face, Mark, MenuPageModel, 
 use faraday_templates::panes::{Left, Narrow, Panes, Tile};
 use faraday_templates::screen::BarSearch;
 
-use crate::catalog::{TILES, found, groups, tile};
+use crate::catalog::{drawn, found, groups, tile};
 use crate::needs::{Need, need};
 use crate::{Body, Model, Msg, Over, Page, Press, Refusal, SCROLL, State, TILE_SCROLL, Tools};
 
@@ -84,9 +84,7 @@ fn sections<'s>(state: &State, view: &View<'s>, show: &Show<'s>) -> Vec<Section<
     groups(s)
         .into_iter()
         .filter_map(|group| {
-            let faces: Vec<_> = TILES
-                .iter()
-                .copied()
+            let faces: Vec<_> = drawn()
                 .filter(|&t| tile(s, t).group == group && (!typed || hits.contains(&t)))
                 .map(|t| face(state, view, show, t))
                 .collect();

@@ -20,6 +20,7 @@ pub mod message;
 pub mod nav;
 pub mod secret;
 pub mod shared;
+pub mod wired;
 pub mod words;
 
 /// What the derives name; `lint-secrets` refuses this path anywhere but in derive output (A14).
