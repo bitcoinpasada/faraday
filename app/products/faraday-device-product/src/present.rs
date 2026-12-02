@@ -7,7 +7,7 @@ use faraday_organisms::nav::{
 use faraday_organisms::{ButtonModel, Icon, NameSuffix, Offered, Shown, Style};
 use faraday_port::values::Anchor;
 use faraday_present::{Present, ScreenModel, offer};
-use faraday_templates::screen::{BarSearch, FrameModel, Nav, Notice, SIDEBAR_W, Side, nav_of};
+use faraday_templates::screen::{BarSearch, Keyboard, FrameModel, Nav, Notice, SIDEBAR_W, Side, nav_of};
 
 use crate::{App, AppPress, Body, DeviceApp, Msg, Over, Page, Press, Refusal};
 
@@ -249,6 +249,15 @@ fn more<'s>(
 
 /// The navigation, the top app bar and, on the wide layout, the bar's search (06 §4.4). Home's
 /// model holds the page's search row only, so the bar's is built here from the same state.
+/// The on-screen keyboard's Shift and symbol layer, as presses of the app.
+fn osk_press(press: faraday_organisms::keyboard::OskPress) -> Press {
+    use faraday_organisms::keyboard::OskPress;
+    Press::App(match press {
+        OskPress::Symbols => AppPress::Symbols,
+        _ => AppPress::Shift,
+    })
+}
+
 fn frame_model<'s>(app: &'s DeviceApp, view: &View<'s>, show: &Show<'s>) -> FrameModel<'s, Press> {
     let s = show.strings();
     let shown = app.frame().nav().shown();
@@ -378,7 +387,11 @@ fn frame_model<'s>(app: &'s DeviceApp, view: &View<'s>, show: &Show<'s>) -> Fram
         busy: None,
         search,
         side,
-        keyboard: None,
+        keyboard: Some(Keyboard::for_fields(
+            Shown::plain(s.app_done),
+            app.osk(),
+            osk_press,
+        )),
         pills: None,
         tip: None,
         // The keyboards held back, named until a key is typed on a keyboard or the × is pressed.

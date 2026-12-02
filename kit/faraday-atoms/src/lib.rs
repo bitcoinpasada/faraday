@@ -45,7 +45,7 @@ pub use faraday_port::values::Anchor;
 pub use faraday_tokens::{TextSize, Theme};
 
 pub use button::{Look, Style};
-pub use field::KeyFn;
+pub use field::{KeyFn, KeyKind};
 pub use focus::step as focus_step;
 pub use frame_out::{FrameOut, Laid, Placement};
 pub use hits::{Hit, Plain, PressMark, Ring, Shape, Unpressed, hit_at};

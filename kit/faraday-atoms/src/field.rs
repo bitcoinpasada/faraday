@@ -24,11 +24,25 @@ use faraday_tokens::type_roles::TypeRole;
 /// focused field (04 §12.6.7). A page declares it with its field and never reads a key itself;
 /// the runtime sends each key the focused field takes through it, and the screen template fills
 /// the on-screen keyboard from it.
-pub struct KeyFn<A>(Option<Arc<dyn Fn(Typed) -> A + Send + Sync>>);
+pub struct KeyFn<A>(Option<Arc<dyn Fn(Typed) -> A + Send + Sync>>, KeyKind);
+
+/// What a routed field takes, so the on-screen keyboard raised for it is the one that fits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum KeyKind {
+    /// Any printable text: a passphrase, a name.
+    #[default]
+    Text,
+    /// BIP-39 words.
+    Words,
+    /// Hex digits.
+    Hex,
+    /// A derivation path.
+    Path,
+}
 
 impl<A> Clone for KeyFn<A> {
     fn clone(&self) -> Self {
-        KeyFn(self.0.clone())
+        KeyFn(self.0.clone(), self.1)
     }
 }
 
@@ -44,6 +58,9 @@ impl<A> core::fmt::Debug for KeyFn<A> {
 
 impl<A> PartialEq for KeyFn<A> {
     fn eq(&self, other: &Self) -> bool {
+        if self.1 != other.1 {
+            return false;
+        }
         match (&self.0, &other.0) {
             (Some(a), Some(b)) => Arc::ptr_eq(a, b),
             (None, None) => true,
@@ -57,14 +74,26 @@ impl<A> Eq for KeyFn<A> {}
 impl<A: 'static> KeyFn<A> {
     /// The press a key makes, as the page's press variant takes it (`KeyFn::new(Press::Key)`).
     pub fn new(press: fn(Typed) -> A) -> KeyFn<A> {
-        KeyFn(Some(Arc::new(press)))
+        KeyFn(Some(Arc::new(press)), KeyKind::Text)
     }
 
     /// No route of its own: the key goes to the root's `input` as before. A field declared so is
     /// one a page has not moved onto the route yet; `lint-layers` counts it and the count only
     /// falls.
     pub fn root() -> KeyFn<A> {
-        KeyFn(None)
+        KeyFn(None, KeyKind::Text)
+    }
+
+    /// The field takes `kind`: the keyboard that rises for it is that kind's.
+    #[must_use]
+    pub fn of(mut self, kind: KeyKind) -> KeyFn<A> {
+        self.1 = kind;
+        self
+    }
+
+    /// What the field takes.
+    pub fn kind(&self) -> KeyKind {
+        self.1
     }
 
     /// Whether the field has a route.
@@ -83,6 +112,7 @@ impl<A: 'static> KeyFn<A> {
             self.0
                 .clone()
                 .map(|f| Arc::new(move |t| lift(f(t))) as Arc<dyn Fn(Typed) -> B + Send + Sync>),
+            self.1,
         )
     }
 }

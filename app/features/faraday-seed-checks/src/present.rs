@@ -321,7 +321,8 @@ fn typing_blocks<'s>(
         never: Shown::plain(""),
         candidates: Shown::made(Text::formatted(format_args!("{line}"))),
         none_match,
-        keys: faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::Key(t))),
+        keys: faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::Key(t)))
+            .of(faraday_organisms::KeyKind::Words),
     }));
     if read.keys().is_some() {
         let words = candidates
@@ -439,7 +440,8 @@ fn account_card<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Bl
         return blocks;
     }
     blocks.push(Block::Field(FieldModel {
-        keys: faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::Key(t))),
+        keys: faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::Key(t)))
+            .of(faraday_organisms::KeyKind::Path),
         edit: None,
         label: Some(Shown::plain(s.seed_check_path)),
         text: Shown::plain(&f.path),

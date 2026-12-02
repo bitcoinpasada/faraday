@@ -1057,6 +1057,18 @@ pub struct KeyboardModel<'s, A> {
     pub act: Option<fn(OskPress) -> A>,
 }
 
+/// The keyboard of a focused routed field: the kind its route declares, else the model's own.
+pub fn kind_for<A: 'static>(own: KeyboardKind, typing: Option<&faraday_atoms::KeyFn<A>>) -> KeyboardKind {
+    use faraday_atoms::KeyKind;
+    match typing.map(faraday_atoms::KeyFn::kind) {
+        None => own,
+        Some(KeyKind::Text) => KeyboardKind::Passphrase,
+        Some(KeyKind::Words) => KeyboardKind::Bip39,
+        Some(KeyKind::Hex) => KeyboardKind::Hex,
+        Some(KeyKind::Path) => KeyboardKind::Path,
+    }
+}
+
 /// The keyboard's height, design units, on a `compact` panel or not.
 pub fn height(kind: KeyboardKind, compact: bool) -> f32 {
     rows(kind) as f32 * row(kind, compact) + 8.0
@@ -1088,7 +1100,7 @@ pub fn draw<A: Pressed>(
     // panel (`docs/TEXT-SIZE.md` §3). Where a field is focused its route gives the typing keys
     // their press (04 §12.6.7); no page builds one.
     ui.fixed_text(|ui| keys_drawn(m, ui, at, typing));
-    height(m.kind, m.compact)
+    height(kind_for(m.kind, typing), m.compact || ui.compact)
 }
 
 fn keys_drawn<A: Pressed>(
@@ -1097,24 +1109,25 @@ fn keys_drawn<A: Pressed>(
     (x, y, w): (f32, f32, f32),
     typing: Option<&faraday_atoms::KeyFn<A>>,
 ) {
-    let (kind, keys) = (m.kind, m.keys);
+    let compact = m.compact || ui.compact;
+    let (kind, keys) = (kind_for(m.kind, typing), m.keys);
     let n_rows = rows(kind) as f32;
     ui.fill(
         x,
         y,
         w,
-        n_rows * row(kind, m.compact) + 8.0,
+        n_rows * row(kind, compact) + 8.0,
         0.0,
         Role::SurfaceContainer,
     );
     ui.fill(x, y, w, 1.0, 0.0, Role::OutlineVariant);
-    let kw = if m.compact { w } else { w.min(KEYS_MAX_W) };
+    let kw = if compact { w } else { w.min(KEYS_MAX_W) };
     let kx = x + (w - kw) / 2.0;
     let area = Rect::new(
         (kx + 4.0) as i32,
         (y + 6.0) as i32,
         (kw - 4.0) as i32,
-        (n_rows * row(kind, m.compact)) as i32,
+        (n_rows * row(kind, compact)) as i32,
     );
     let ctx = KeyLayout::new(Scale::new(160));
     let mods = Modifiers {

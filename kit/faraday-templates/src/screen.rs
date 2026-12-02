@@ -111,6 +111,31 @@ pub struct Keyboard<'s, R> {
     pub always: bool,
 }
 
+impl<'s, R> Keyboard<'s, R> {
+    /// The keyboard of a product's frame: it rises for a focused typed field, its kind is the
+    /// field's, its typing keys are the field's route, and Shift and the symbol layer press
+    /// `act`'s presses with the layers as the product keeps them.
+    pub fn for_fields(
+        done: Shown<'s>,
+        keys: keyboard::Keys,
+        act: fn(keyboard::OskPress) -> R,
+    ) -> Keyboard<'s, R> {
+        Keyboard {
+            model: KeyboardModel {
+                kind: keyboard::KeyboardKind::Passphrase,
+                keys,
+                compact: false,
+                done,
+                enabled: keyboard::ALL_KEYS,
+                scramble: None,
+                act: Some(act),
+            },
+            lift: 0.0,
+            always: false,
+        }
+    }
+}
+
 /// A note that stays until it is closed (what was plugged in at start, the keyboards waiting):
 /// its words and the press of its ×.
 pub struct Notice<'s, R> {
@@ -231,7 +256,12 @@ pub fn draw<'s, R: Pressed, O>(
         .keyboard
         .as_ref()
         .filter(|k| k.always || (ui.compact && ui.typing()));
-    let kb_h = osk.map_or(0.0, |k| keyboard::height(k.model.kind, ui.compact));
+    let kb_h = osk.map_or(0.0, |k| {
+        keyboard::height(
+            keyboard::kind_for(k.model.kind, ui.focus_keys()),
+            ui.compact,
+        )
+    });
     // The small panel's keyboard takes the foot, so the page stands above it; the wide one
     // stands over the page.
     let kb_foot = if ui.compact { kb_h } else { 0.0 };
