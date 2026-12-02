@@ -1,6 +1,7 @@
 //! My seed makes my wallet: the Seed, Passphrase, Account and Result cards, the refusals a stick
 //! makes, the cards a step back drops, and what a lock leaves. The published vectors are
-//! `tools/vectors/addresses`.
+//! `tools/vectors/addresses` and, for Bitcoin Core's BIP-44 account, `tools/vectors/seed-check`
+//! (all of Core's rows are read in core/faraday-bip/tests/all/core_accounts.rs).
 
 use faraday_app_test::{TestView, seen};
 use faraday_bip::keys::Network;
@@ -112,12 +113,19 @@ fn the_published_bip84_account_gives_its_xpub_and_addresses() {
 /// Owner: app
 #[test]
 fn each_published_account_gives_its_standard_xpub_and_first_receive_address() {
+    // BIP-44's row is what Bitcoin Core derives, read from its vector file.
+    let core: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../tools/vectors/seed-check/vectors.json"
+    ))
+    .expect("json");
+    let bip44 = |k: &str| core["bip44"][k].as_str().expect(k).to_owned();
+    let (legacy_xpub, legacy_receive) = (bip44("xpub"), bip44("receive"));
     let cases = [
         (
             Network::Mainnet,
             Account::Legacy,
-            "xpub6BosfCnifzxcFwrSzQiqu2DBVTshkCXacvNsWGYJVVhhawA7d4R5WSWGFNbi8Aw6ZRc1brxMyWMzG3DSSSSoekkudhUd9yLb6qx39T9nMdj",
-            "1LqBGSKuX5yYUonjxT5qGfpUsXKYYWeabA",
+            legacy_xpub.as_str(),
+            legacy_receive.as_str(),
         ),
         (
             Network::Testnet,

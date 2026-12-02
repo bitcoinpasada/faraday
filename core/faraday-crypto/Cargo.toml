@@ -37,6 +37,8 @@ blake2 = { version = "0.11", default-features = false, features = ["zeroize"] }
 [dev-dependencies]
 # A token that counts nothing, for the tests (docs/COMPUTE.md §3).
 faraday-crypto = { path = ".", features = ["unchecked"] }
+# The published Argon2id known answer is read from tools/vectors at test time.
+serde_json.workspace = true
 
 # `mlock`/`munlock` for the `pin-pages` feature, and nothing else. Unix
 # only, so a Windows or wasm build with the feature on still compiles and

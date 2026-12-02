@@ -25,6 +25,7 @@ zeroize = { workspace = true }
 
 [dev-dependencies]
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
+serde_json.workspace = true
 
 [lints]
 workspace = true

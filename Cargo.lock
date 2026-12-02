@@ -1148,6 +1148,7 @@ dependencies = [
  "hmac",
  "libc",
  "pbkdf2",
+ "serde_json",
  "sha2",
  "subtle",
  "zeroize",
@@ -2266,6 +2267,7 @@ dependencies = [
  "faraday-text",
  "faraday-ways-in",
  "faraday-word-grid",
+ "serde_json",
  "zeroize",
 ]
 
@@ -2410,6 +2412,7 @@ dependencies = [
  "faraday-strings",
  "faraday-templates",
  "faraday-testkit",
+ "serde_json",
 ]
 
 [[package]]
