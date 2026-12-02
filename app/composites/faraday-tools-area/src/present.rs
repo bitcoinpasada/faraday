@@ -3,7 +3,6 @@ use faraday_kernel::{Line, Refused, Show, Tool, View, Worded};
 use faraday_lightning::Lightning;
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::nav::{Raise, SearchBarModel};
-use faraday_organisms::session_pane::SessionPaneModel;
 use faraday_organisms::{Offered, Shown};
 use faraday_ots_check::OtsCheck;
 use faraday_port::values::Anchor;
@@ -103,42 +102,30 @@ impl Tools {
     fn catalog<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
         let s = show.strings();
         Model {
-            page: MenuPageModel {
-                scroll: SCROLL,
-                row: Some(BarSearch {
-                    field: SearchBarModel {
-                        typed: Shown::plain(state.find()),
-                        hint: Shown::plain(s.home_search_hint),
-                        focused: state.focused(),
-                        here: Press::Focus,
-                        clear: (Press::Clear, Shown::plain(s.vault_search_clear)),
-                        raise: Some(Raise::Level),
-                    },
-                    ways: None,
-                }),
-                most_columns: usize::MAX,
-                fixed_columns: None,
-                bar_still: false,
-                panes: Some(Panes {
-                    left: Left::Session(SessionPaneModel::empty(
-                        Shown::plain(s.home_box_heading),
-                        Shown::plain(s.session_nothing_loaded),
-                        false,
-                    )),
+            page: MenuPageModel::new(
+                SCROLL,
+                usize::MAX,
+                sections(state, view, show),
+                Panes {
+                    left: Left::Session,
                     tile: Tile::Fill,
                     // The stacked arm is not built.
                     stacks: false,
                     narrow: Narrow::OneColumn,
                     tile_scroll: TILE_SCROLL,
-                }),
-                sections: sections(state, view, show),
-                above: None,
-                results: None,
-                details: None,
-                on_placed: None,
-                glide: None,
-                own: None,
-            },
+                },
+            )
+            .with_row(Some(BarSearch {
+                field: SearchBarModel {
+                    typed: Shown::plain(state.find()),
+                    hint: Shown::plain(s.home_search_hint),
+                    focused: state.focused(),
+                    here: Press::Focus,
+                    clear: (Press::Clear, Shown::plain(s.vault_search_clear)),
+                    raise: Some(Raise::Level),
+                },
+                ways: None,
+            })),
         }
     }
 }

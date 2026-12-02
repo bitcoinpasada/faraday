@@ -1,6 +1,5 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content, Organism};
-use faraday_organisms::session_pane::SessionPaneModel;
 use faraday_organisms::sheet::{DialogModel, SheetModel};
 use faraday_organisms::ways_in::{WayModel, WaysInModel};
 use faraday_organisms::{ButtonModel, ButtonsModel, Look, Offered, Shown, Style};
@@ -64,32 +63,19 @@ fn check<'s>(state: &State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
         })
         .collect();
     Model {
-        page: MenuPageModel {
-            scroll: SCROLL,
-            row: None,
-            most_columns: usize::MAX,
-            fixed_columns: None,
-            bar_still: false,
-            panes: Some(Panes {
-                left: Left::Session(SessionPaneModel::empty(
-                    Shown::plain(s.home_box_heading),
-                    Shown::plain(s.session_nothing_loaded),
-                    false,
-                )),
+        page: MenuPageModel::new(
+            SCROLL,
+            usize::MAX,
+            sections,
+            Panes {
+                left: Left::Session,
                 tile: Tile::Fill,
                 // The stacked arm is not built.
                 stacks: false,
                 narrow: Narrow::OneColumn,
                 tile_scroll: TILE_SCROLL,
-            }),
-            sections,
-            above: None,
-            results: None,
-            details: None,
-            on_placed: None,
-            glide: None,
-            own: None,
-        },
+            },
+        ),
     }
 }
 

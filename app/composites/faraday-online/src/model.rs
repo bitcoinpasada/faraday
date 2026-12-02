@@ -1,3 +1,6 @@
+use faraday_organisms::session_pane::SessionPaneModel;
+use faraday_present::SessionPress;
+
 /// The page under the sheets: one variant per page this composite presents. An owner's page is
 /// the product's to present (06 §4.2), so it has no variant here.
 pub enum Body<'s> {
@@ -11,4 +14,13 @@ pub enum Over<'s> {
     Device(faraday_device::Over<'s>),
     Strip(Box<faraday_strip::Model<'s>>),
     Frame(faraday_device::frame::FrameSheetModel<'s>),
+}
+
+impl<'s> Body<'s> {
+    /// The frame fills the session pane into the page that declares one.
+    pub fn fill_session(&mut self, pane: SessionPaneModel<'s, SessionPress>) {
+        if let Body::Device(b) = self {
+            b.fill_session(pane);
+        }
+    }
 }

@@ -871,8 +871,8 @@ fn the_page_offers_the_ways_in_and_each_asks_for_its_flow() {
             show,
         );
         // No wallet held: the ways alone.
-        assert_eq!(model.page.sections.len(), 1);
-        let Body::Tiles(ways) = &model.page.sections[0].body else {
+        assert_eq!(model.page.sections().len(), 1);
+        let Body::Tiles(ways) = &model.page.sections()[0].body else {
             panic!("the ways are tiles");
         };
         assert!(matches!(ways[0].offered, Offered::No));
@@ -885,8 +885,8 @@ fn the_page_offers_the_ways_in_and_each_asks_for_its_flow() {
     faraday_app_test::with_show(|show| {
         let model = <Wallets as faraday_present::Present>::present(&state, &cx.view, show);
         // A wallet held: its section first, then the ways.
-        assert_eq!(model.page.sections.len(), 2);
-        assert!(model.page.sections[0].label.is_some());
+        assert_eq!(model.page.sections().len(), 2);
+        assert!(model.page.sections()[0].label.is_some());
     });
     for (press, want) in [
         (Press::Make, 0),
@@ -925,7 +925,7 @@ fn a_wallet_row_opens_its_card_with_a_tick_for_each_key_to_check() {
             &cx.view,
             show,
         );
-        let Body::Tiles(rows) = &start.page.sections[0].body else {
+        let Body::Tiles(rows) = &start.page.sections()[0].body else {
             panic!("the wallets are tiles");
         };
         assert!(matches!(
@@ -948,7 +948,7 @@ fn a_wallet_row_opens_its_card_with_a_tick_for_each_key_to_check() {
             &cx.view,
             show,
         );
-        let Body::Block(content) = &page.page.sections[0].body else {
+        let Body::Block(content) = &page.page.sections()[0].body else {
             panic!("the card is a block");
         };
         let [
@@ -1041,7 +1041,7 @@ fn a_loaded_key_with_its_backup_done_reads_yours_on_the_chart() {
             &cx.view,
             show,
         );
-        let Body::Block(content) = &page.page.sections[0].body else {
+        let Body::Block(content) = &page.page.sections()[0].body else {
             panic!("the card is a block");
         };
         let [_, Block::Part(Organism::Chart(chart))] = content.0.as_slice() else {
@@ -1073,7 +1073,7 @@ fn a_loaded_key_held_for_its_backup_reads_that_it_signs_after_it() {
             &cx.view,
             show,
         );
-        let Body::Block(content) = &page.page.sections[0].body else {
+        let Body::Block(content) = &page.page.sections()[0].body else {
             panic!("the card is a block");
         };
         let [_, Block::Part(Organism::Chart(chart))] = content.0.as_slice() else {

@@ -79,10 +79,14 @@ impl Run {
             if self.runtime.hits().iter().any(|h| h.press == *press) {
                 return;
             }
-            self.input(Input::Wheel {
-                at: faraday_port::values::Point { x: 240, y: 320 },
-                dy: 40,
-            });
+            // On a wide window the tile scrolls apart from the page: the wheel turns over the
+            // page at the left and over the tile where the window is wide enough to hold one.
+            for x in [240, 900] {
+                self.input(Input::Wheel {
+                    at: faraday_port::values::Point { x, y: 320 },
+                    dy: 40,
+                });
+            }
             // The scroll glides over the frames after it.
             for _ in 0..4 {
                 self.fixtures.advance(100);
@@ -428,7 +432,11 @@ impl Run {
 
 /// The product on the small panel with the test vault in the session, at the vault list.
 fn at_vaults() -> Run {
-    let mut run = with_the_vault((480, 640, 286));
+    at_vaults_at((480, 640, 286))
+}
+
+fn at_vaults_at(size: (u16, u16, u16)) -> Run {
+    let mut run = with_the_vault(size);
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Place(faraday_home::Place::Vaults),
     ))));
@@ -993,14 +1001,34 @@ fn open_keys_page(run: &mut Run, tool: faraday_kernel::Tool) {
     run.touch(&Press::App(AppPress::Open(Page::Device(
         faraday_device::Page::Home,
     ))));
-    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
-        faraday_home::Press::Place(faraday_home::Place::Tools),
-    ))));
+    go_to(
+        run,
+        faraday_device::Page::Tools(faraday_tools_area::Page::Catalog),
+        faraday_home::Place::Tools,
+    );
     let tile = Press::App(AppPress::Device(faraday_device::Press::Tools(
         faraday_tools_area::Press::Catalog(tool),
     )));
     run.scroll_to(&tile);
+    // On a wide window a tile just come into view may stand under the window's edge: one more
+    // turn brings it in.
+    if run
+        .runtime
+        .hits()
+        .iter()
+        .any(|h| session_press(&h.press).is_some())
+    {
+        run.input(Input::Wheel {
+            at: faraday_port::values::Point { x: 900, y: 320 },
+            dy: 40,
+        });
+        for _ in 0..4 {
+            run.fixtures.advance(100);
+            run.settle();
+        }
+    }
     run.touch(&tile);
+    run.rest();
 }
 
 /// 12 words whose key is published by no standard and no sample.
@@ -1026,14 +1054,32 @@ fn published(press: PublishedPress) -> impl Fn(&Press) -> bool {
 
 /// The device started and `words` typed in on Add key, and its Add pressed.
 fn with_typed(words: &str) -> Run {
-    key_typed_on(Run::start(), words)
+    with_typed_at((480, 640, 286), words)
+}
+
+/// The page of the device app by its destination where one is drawn, else by Home's place.
+fn go_to(run: &mut Run, page: faraday_device::Page, place: faraday_home::Place) {
+    let open = Press::App(AppPress::Open(Page::Device(page)));
+    if has(run, &open) {
+        run.touch(&open);
+    } else {
+        run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+            faraday_home::Press::Place(place),
+        ))));
+    }
+}
+
+fn with_typed_at(size: (u16, u16, u16), words: &str) -> Run {
+    key_typed_on(Run::start_at(size.0, size.1, size.2), words)
 }
 
 /// `words` typed in on Add key of a run, and its Add pressed.
 fn key_typed_on(mut run: Run, words: &str) -> Run {
-    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
-        faraday_home::Press::Place(faraday_home::Place::Tools),
-    ))));
+    go_to(
+        &mut run,
+        faraday_device::Page::Tools(faraday_tools_area::Page::Catalog),
+        faraday_home::Place::Tools,
+    );
     let tile = Press::App(AppPress::Device(faraday_device::Press::Tools(
         faraday_tools_area::Press::Catalog(faraday_kernel::Tool::AddKey),
     )));
@@ -1056,7 +1102,11 @@ fn with_the_key_loaded() -> Run {
 /// The test vault unlocked and everything its Load sheet offers loaded into the session: its key
 /// is one of Faraday's public samples.
 fn with_the_vault_loaded() -> Run {
-    let mut run = at_vaults();
+    with_the_vault_loaded_at((480, 640, 286))
+}
+
+fn with_the_vault_loaded_at(size: (u16, u16, u16)) -> Run {
+    let mut run = at_vaults_at(size);
     open_the_vault(&mut run);
     run.typed("test vault");
     run.touch_where(|p| {
@@ -1376,9 +1426,13 @@ fn new_key_is_walked_to_lock_in_by_presses_alone() {
 
 /// Vanity on the loaded key, its search on the account dial for `bc1q` and one character begun.
 fn vanity_searched(c: char) -> Run {
+    vanity_searched_on(with_the_key_loaded(), c)
+}
+
+/// `vanity_searched` on a run that already holds a key.
+fn vanity_searched_on(mut run: Run, c: char) -> Run {
     use faraday_present::FlowPress;
     use faraday_vanity::Press as P;
-    let mut run = with_the_key_loaded();
     open_keys_page(&mut run, faraday_kernel::Tool::Vanity);
     run.touch_where(keys_press(|k| {
         matches!(k, KeysPress::Vanity(FlowPress::Own(P::Key(_))))
@@ -2335,6 +2389,76 @@ fn a_message_is_signed_with_a_wallets_address_and_the_signature_verifies() {
         faraday_psbt::message::verify(&address, "hello!", signature).is_err(),
         "it verifies for no other text"
     );
+}
+
+/// Whether `p` is a press on a row of the session pane, as Home, Tools or Check carries it.
+fn session_press(p: &Press) -> Option<&faraday_present::SessionPress> {
+    use faraday_device::Press as D;
+    match p {
+        Press::App(AppPress::Device(
+            D::Home(faraday_home::Press::Session(s))
+            | D::Tools(faraday_tools_area::Press::Session(s))
+            | D::Checks(faraday_checks_area::Press::Session(s))
+            | D::Wallets(faraday_wallets_area::Press::Wallets(faraday_wallets::Press::Session(s))),
+        ))
+        | Press::Settings(faraday_settings::Press::Session(s)) => Some(s),
+        _ => None,
+    }
+}
+
+/// Invariant: With a key loaded, Home, Tools, Check, Wallets and Settings each show them as rows of the session pane, on a wide window, and a press on a row opens nothing.
+/// Regression: A page that declares the session pane is drawn with no model filled by the frame, so the pane is missing or reads Nothing loaded while the session holds a key.
+/// Owner: app
+#[test]
+fn home_tools_and_check_show_the_session_in_its_pane() {
+    // The phone's compact layout draws no pane (04 §12.4: the small panel's box is not built).
+    for size in [(1366, 768, 96)] {
+        // A key typed in, and a wallet over it made by Vanity's Use, so the pane holds both.
+        let mut run = vanity_searched_on(with_typed_at(size, ORDINARY), 'q');
+        run.touch(&vanity_press(faraday_vanity::Press::Use));
+        run.rest();
+        for page in 0..5 {
+            match page {
+                0 => home(&mut run),
+                1 => go_to(
+                    &mut run,
+                    faraday_device::Page::Tools(faraday_tools_area::Page::Catalog),
+                    faraday_home::Place::Tools,
+                ),
+                2 => go_to(
+                    &mut run,
+                    faraday_device::Page::Checks(faraday_checks_area::Page::Check),
+                    faraday_home::Place::Check,
+                ),
+                3 => go_to(
+                    &mut run,
+                    faraday_device::Page::Wallets(faraday_wallets_area::Page::WalletsStart),
+                    faraday_home::Place::Wallets,
+                ),
+                _ => run.touch(&settings_row()),
+            }
+            run.rest();
+            let before = run.page();
+            let rows = |run: &Run, want: fn(&faraday_present::SessionPress) -> bool| {
+                run.runtime
+                    .hits()
+                    .iter()
+                    .find(|h| session_press(&h.press).is_some_and(want))
+                    .map(|h| h.press.clone())
+            };
+            let key = rows(&run, |s| matches!(s, faraday_present::SessionPress::Key(_)));
+            let wallet = rows(&run, |s| {
+                matches!(s, faraday_present::SessionPress::Wallet(_))
+            });
+            let key = key.unwrap_or_else(|| panic!("{size:?}: page {page}: no key row"));
+            let wallet = wallet.unwrap_or_else(|| panic!("{size:?}: page {page}: no wallet row"));
+            for row in [key, wallet] {
+                run.touch(&row);
+                assert_eq!(run.page(), before, "{size:?}: page {page}");
+            }
+            assert_eq!(run.sheets(), 0, "{size:?}: page {page}");
+        }
+    }
 }
 
 /// The test vault unlocked with one record added by the contents page's own Add, so it holds a

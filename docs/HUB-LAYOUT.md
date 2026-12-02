@@ -16,22 +16,21 @@ the pair's sizes and the stack are F322's.
 
 ## 1. How a page declares its panes
 
-A page or a flow gives one `Panes<'s, A>` in its model, filled by its `present`:
+A page or a flow gives one `Panes` in its model, filled by its `present`; a menu page cannot be built without it (`MenuPageModel::new` takes it, `Results` carries one):
 
 | Field | What it says |
 |---|---|
-| `left` | what stands at the left: the session pane (`Left::Session`, holding the session pane organism's model in the page's mode, which the container draws), or a pane the page draws itself at the place it is given (`Left::Own`: Your choices, Explore's and Lightning's keys, Check an address' scanner frame) |
+| `left` | what stands at the left: the session pane (`Left::Session`, which holds no model: the session owner presents the pane, the product frame fills it into the page's `MenuPageModel` through the composites' `fill_session` in the page's own press, and the container draws it in the page's mode), or a pane the page draws itself at the place it is given (`Left::Own`: Your choices, Explore's and Lightning's keys, Check an address' scanner frame) |
 | `tile` | the width rule of what stands at its right: `Tile::Card`, a flow's step card, up to `COLUMN_MAX`; `Tile::Fill`, the room in two columns or more, up to `MENU_TILE_WIDE_MAX` (Tools and Check); `Tile::Detail`, a detail beside a list pane: the pane at the left margin, the detail to the right margin, none where the room holds less than both (List and detail); `Tile::Equal`, two columns as wide as each other a `VISIT_GAP` apart, in `READING_VISIT_W` between two `PAGE_INSET`s, centred in the room, none under the pair's least (Files) |
 | `stacks` | whether the tile stands under This session's card where the window has the height |
 | `narrow` | what a room too narrow for the pair gets: `Narrow::PaneAtRight` (a flow: the card, then its pane at the right) or `Narrow::OneColumn` (no pair) |
 
-`Panes` is a field of the page's model (`MenuPageModel::panes`, `Results::panes`), not a
-constant beside the code as on `main`, because `left` carries the session pane's model; it holds
-no coordinate (spec 04 V9). What a page gives besides its panes is `Parts`, never a field of
+`Panes` is a field of the page's model (`MenuPageModel::panes`, `Results::panes`), declared in
+the page's `present` beside its code; it holds no model (the frame fills the session pane) and no coordinate (spec 04 V9). What a page gives besides its panes is `Parts`, never a field of
 `Panes` (spec 04 §12.4): its own left pane (`own`, drawn at `(x, y, w)`), an open row's details,
-Guide's pane, the anchor whose `Laid::Placed` it wants (`on_placed`), the tile's scroll and the
-session pane's glide. A menu page gives them through its `MenuPageModel` (`own`, `details`,
-`on_placed`, `tile_scroll`, `glide`); the menu-page template passes them on.
+Guide's pane, the anchor whose `Laid::Placed` it wants (`on_placed`), and the tile's scroll. A menu page gives them through its `MenuPageModel` (`with_own`, `with_details`,
+`with_on_placed`, `tile_scroll`), built only through `new` and `with_*`; the menu-page template passes
+them on. The session pane's glide is the container's own: it keys its anchor and times the move.
 
 | Who (crate) | `left` | `tile` | `stacks` | `narrow` |
 |---|---|---|---|---|
@@ -48,11 +47,10 @@ session pane's glide. A menu page gives them through its `MenuPageModel` (`own`,
 | Vaults (`faraday-vault-list`) | `Session`: Vaults' mode | `Card` | no | `OneColumn` |
 | A page whose work fills the room, its list a panel at the right (the backup board, `faraday-backup`) | `Own` | `Card` | no | `PaneAtRight`, asking only `pane_beside_work` |
 
-Settings has no pane (`docs/WORKSPACE.md` §4 rule 7 on `main`). On the small panel no page has
+Settings declares `Session` with `Fill` (its cards are the tile); Files declares its row's `Own` with `Equal`, with or without a stick, and shows no session pane. On the small panel no page has
 panes: the templates draw the compact layouts (spec 04 V10).
 
-Built: Tools, Check and Home declare theirs, with `stacks` off and Home's pair always standing; no
-other page declares its panes.
+Built: Tools, Check, Home, Wallets, Files and Settings declare theirs, with `stacks` off and Home's pair always standing; the other pages do not yet. Files' own pane (In Faraday) is declared but not yet drawn.
 
 ## 2. What it answers
 
@@ -90,8 +88,7 @@ page that does not stack is measured as a pair.
 `draw` and `draw_with` draw the panes placed: stacked, side by side, or the pane above the tile in
 the menu page's one column; the session pane through its organism, the page's own pane, an open
 row's details in the tile's place (both panes the window's height) and Guide's pane through
-`Parts`. `draw_alone` draws a typed search's results with no pane beside them, raised and padded
-in the pair's place (a search typed in a flow, every height at level 1: F331 point 6 on `main`).
+`Parts`. A typed search's results stand in the tile beside the page's pane: every menu page declares its panes.
 What fills the tile is the page's (`docs/MENU-PAGE.md` on `main`, the menu-page template).
 
 Where the page stood comes back as `Laid::Placed` (`Stacked`, `Beside` or `OneColumn`) for the
@@ -151,7 +148,7 @@ anchor the page names (spec 04 §7.3), in place of `main`'s memo written while d
   bar, the search and the pills never go through the surface.
 - **The glide.** Into a flow and out of it, and between pages that are not both menu pages, the
   session pane glides from its place on the old page to its place on the new one in `STEP_MS`
-  (`Parts::glide`, the motion store's `Glide`, spec 04 §8.1); with Motion Off it stands at once
+  (the container's own anchor, the motion store's `Glide`, spec 04 §8.1); with Motion Off it stands at once
   where it would after the glide.
 
 ## 4. Where the code is

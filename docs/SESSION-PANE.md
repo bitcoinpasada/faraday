@@ -1,7 +1,7 @@
 # The session pane
 
 **Kind:** Spec
-**Open:** No page shows what the session holds yet: Home, Tools and Check give the pane an empty model, Wallets and Vaults have no pane, a row's press opens nothing, and the Waiting jobs, the page modes, the vault marks, a row's details, the scan in the pane, the small panel's box, the glide and the flows' pick are not built.
+**Open:** The window's compact layout draws no pane (Home, Tools and Check show the session in it on a wide window, filled by the frame, as do Wallets and Settings), Files declares a pane of its own and Vaults declares none, a row's press opens nothing, and the Waiting jobs, the page modes, the vault marks, a row's details, the scan in the pane, the small panel's box, the glide and the flows' pick are not built.
 
 The session pane is the one organism that draws what the session holds as rows: the keys and
 wallets loaded, the flows in progress, the files Faraday holds and what waits for the person. It
@@ -146,10 +146,9 @@ container draws in the tile's place (`Parts::details`, `MenuPageModel::details`)
 `selected` in the secondary container. Which row is open is the page's state; a lock drops it
 with the rest.
 
-**Open:** every page fills `Left::Session` with `SessionPaneModel::empty`, so the pane reads
-"Nothing loaded" whatever is held; `stacks` is false on Tools and Check; there are no modes, no
-Files or In progress group, no file row buttons, no Add a key, no vault marks (Vaults and Wallets
-have no pane), and no page fills `details`. The tile beside the pane gives no `tile_scroll`, so a
+**Open:** `stacks` is false on Tools and Check; there are no modes, no
+Files or In progress group, no file row buttons, no Add a key, no vault marks (Vaults
+has no pane), and no page fills `details`. The tile beside the pane gives no `tile_scroll`, so a
 tall tile is cut, not scrolled (`docs/HUB-LAYOUT.md`).
 
 ### The scan in the pane

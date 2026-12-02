@@ -53,6 +53,12 @@ pub(crate) const SCROLL: Anchor = Anchor {
     n: 2,
 };
 
+/// Where the tile's scroll stands beside the session pane on the wide layout.
+pub(crate) const TILE_SCROLL: Anchor = Anchor {
+    scope: "wallets.WalletsStart",
+    n: 3,
+};
+
 pub const JOBS: &[JobKind] = &[];
 pub const CARRY: &[CarryName] = &[];
 /// Each page and sheet (06 §4.2).

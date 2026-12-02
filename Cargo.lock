@@ -1306,6 +1306,7 @@ dependencies = [
  "faraday-vault-list",
  "faraday-vault-unlock",
  "faraday-vaults",
+ "faraday-wallets",
  "faraday-wallets-area",
 ]
 

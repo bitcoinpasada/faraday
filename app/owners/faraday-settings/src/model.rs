@@ -1,4 +1,6 @@
 use faraday_organisms::content::Content;
+use faraday_organisms::session_pane::SessionPaneModel;
+use faraday_present::SessionPress;
 use faraday_templates::menu_page::MenuPageModel;
 
 use crate::Press;
@@ -9,4 +11,14 @@ pub enum Model<'s> {
     Settings(Box<MenuPageModel<'s, Press>>),
     /// Set the time: the clock, the zone, the fields and the buttons, or the list of zones.
     SetTime(Content<'s, Press>),
+}
+
+impl<'s> Model<'s> {
+    /// The frame fills the session pane into Settings' page, in the page's own press; Set the
+    /// time has none.
+    pub fn fill_session(&mut self, pane: SessionPaneModel<'s, SessionPress>) {
+        if let Model::Settings(page) = self {
+            page.fill_session(pane.map(Press::Session));
+        }
+    }
 }
