@@ -1611,3 +1611,68 @@ fn a_flow_raises_its_card_and_drops_the_sidebars_shadow() {
         "the sidebar's shadow is back after Back"
     );
 }
+
+/// The product on the small panel with the test wallet's unsigned spend waiting for the stick,
+/// as a lock leaves a file of the Outbox.
+fn with_a_psbt_waiting() -> Run {
+    let kit = faraday_testkit::kits().remove(1);
+    let psbt = faraday_testkit::unsigned(&kit).unwrap_or_default();
+    let mut fixtures = Fixtures::device(Path::new(""));
+    fixtures.display_of(480, 640, 286);
+    fixtures.carrying(faraday_port::storage::Carry {
+        inbox: Vec::new(),
+        outbox: vec![(
+            faraday_text::Text::of("spend.psbt"),
+            faraday_port::bytes::Bytes::new(psbt),
+        )],
+        kept: Vec::new(),
+    });
+    let runtime = Runtime::new(Device, Arc::new(NoWake), Workers::Inline);
+    let mut run = Run {
+        runtime,
+        fixtures,
+        last: Vec::new(),
+    };
+    run.settle();
+    run
+}
+
+fn files_press(is: impl Fn(&faraday_files_area::FilesPress) -> bool) -> impl Fn(&Press) -> bool {
+    move |p| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Files(
+                faraday_files_area::Press::Files(f)
+            ))) if is(f)
+        )
+    }
+}
+
+/// Invariant: Home's Files place opens the Files page, which lists a file waiting for the stick; a press on its row opens its menu, and the menu's Check a signer leaves Files for the page that takes the file.
+/// Regression: The device composite dropped every message of the Files area while its switch was off, so a file's row did nothing and no offer reached the feature that takes the file.
+/// Owner: app
+#[test]
+fn a_press_on_a_files_row_opens_its_offer() {
+    let mut run = with_a_psbt_waiting();
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Place(faraday_home::Place::Files),
+    ))));
+    let files = faraday_device::anchor(faraday_device::Page::FILES);
+    assert_eq!(run.page(), (files.scope, files.n));
+    run.watch_text();
+    eprintln!("PROBE {:?}", run.texts());
+    run.touch_where(files_press(|f| {
+        matches!(f, faraday_files_area::FilesPress::Menu(_))
+    }));
+    run.touch_where(files_press(|f| {
+        matches!(
+            f,
+            faraday_files_area::FilesPress::Offer(faraday_files_area::Offer::CheckSigner(_))
+        )
+    }));
+    for _ in 0..5 {
+        run.rest();
+    }
+    eprintln!("PROBE {:?} {:?} sheets {}", run.page(), run.texts(), run.sheets());
+    assert_ne!(run.page(), (files.scope, files.n));
+}

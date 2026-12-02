@@ -210,9 +210,7 @@ impl Feature for Device {
                 }
                 route::<Tools>(&mut state.tools, m, cx).lift(Msg::Tools, tools_out)
             }
-            Msg::Files(m) => when(built::FILES, || {
-                route::<Files>(&mut state.files, m, cx).lift(Msg::Files, files_out)
-            }),
+            Msg::Files(m) => route::<Files>(&mut state.files, m, cx).lift(Msg::Files, files_out),
             Msg::Offered(offer) => match offer_route(offer) {
                 Some((page, msg)) => {
                     let fx = Effects::none().then(msg);
@@ -277,9 +275,7 @@ impl Feature for Device {
                 <Tools as Feature>::notice(&mut state.tools, notice, cx)
                     .lift(Msg::Tools, tools_out),
             )
-            .and(when(built::FILES, || {
-                <Files as Feature>::notice(&mut state.files, notice, cx).lift(Msg::Files, files_out)
-            }))
+            .and(<Files as Feature>::notice(&mut state.files, notice, cx).lift(Msg::Files, files_out))
     }
 
     /// Each child that is built puts what it carries, in the order the composite holds them
@@ -305,9 +301,7 @@ impl Feature for Device {
             Msg::Keys(m) => Keys::refuses(&state.keys, m, view).map(Refusal::Keys),
             Msg::Wallets(m) => WalletsArea::refuses(&state.wallets, m, view).map(Refusal::Wallets),
             Msg::Signing(m) => Signing::refuses(&state.signing, m, view).map(Refusal::Signing),
-            Msg::Files(m) if built::FILES => {
-                Files::refuses(&state.files, m, view).map(Refusal::Files)
-            }
+            Msg::Files(m) => Files::refuses(&state.files, m, view).map(Refusal::Files),
             Msg::Tools(m) => Tools::refuses(&state.tools, m, view).map(Refusal::Tools),
             // The Secret out sheet refuses nothing: a press it cannot act on is answered on it.
             Msg::Secrets(_) | Msg::SecretsLeft => None,

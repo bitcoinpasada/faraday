@@ -28,6 +28,7 @@ faraday-keys-area = { path = "../../composites/faraday-keys-area" }
 faraday-tools-area = { path = "../../composites/faraday-tools-area" }
 faraday-wallets-area = { path = "../../composites/faraday-wallets-area" }
 faraday-addresses = { path = "../../features/faraday-addresses" }
+faraday-files-area = { path = "../../composites/faraday-files-area" }
 faraday-bip85 = { path = "../../features/faraday-bip85" }
 faraday-vanity = { path = "../../features/faraday-vanity" }
 faraday-keygen = { path = "../../features/faraday-keygen" }
