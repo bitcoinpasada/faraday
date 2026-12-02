@@ -282,6 +282,10 @@ impl OtsCheck {
 impl ShowFlow for OtsCheck {
     type Press = Press;
 
+    fn onward_label(&self, _at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        show.strings().flow_done
+    }
+
     fn title(&self, step: Step, show: &Show<'_>) -> Line {
         let s = show.strings();
         Line::Fixed(match step {

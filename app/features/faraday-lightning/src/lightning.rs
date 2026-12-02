@@ -8,7 +8,7 @@
 
 use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, Gate, Holds, Message,
-    Notice, Public, StepFlow, Steps, View, Width, Wiped,
+    Notice, Onward, Public, StepFlow, Steps, View, Width, Wiped,
 };
 use faraday_keys::Reveal;
 use faraday_keys::hsm_node::{NodeRefusal, WordsRefusal};
@@ -344,9 +344,21 @@ impl StepFlow for LightningFlow {
         (LightningFlow::new(), FlowFx::<LightningFlow>::none())
     }
 
+    fn onward(&self, _view: &View<'_>) -> Onward<LightningRefusal> {
+        match self.at {
+            // A source is one choice: a press on it moves on.
+            LightningStep::Source => Onward::Hidden,
+            LightningStep::Words | LightningStep::Node => Onward::Ready,
+        }
+    }
+
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<LightningFlow>, LightningRefusal> {
-        if self.at == LightningStep::Words {
-            self.read(cx);
+        match self.at {
+            LightningStep::Words => self.read(cx),
+            LightningStep::Node => {
+                return Ok(FlowFx::<LightningFlow>::none().out(Out::Leave(Ending::Finished)));
+            }
+            LightningStep::Source => {}
         }
         Ok(FlowFx::<LightningFlow>::none())
     }

@@ -5,8 +5,8 @@ use faraday_kernel::session::{
 };
 use faraday_kernel::shared::Changed;
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, Gate, Notice, Public, StepFlow,
-    Steps, Ticket, View, Width,
+    Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, Gate, Notice, Onward, Public,
+    StepFlow, Steps, Ticket, View, Width,
 };
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
@@ -348,6 +348,30 @@ impl Convert {
         self.set = Some(SetState::fresh(identifier));
         self.done[Step::From.index()] = ready;
         self.at = Step::From;
+    }
+
+    /// What `forward` refuses with on the open step, and so what Continue is drawn refused with.
+    fn forward_refusal(&self, view: &View<'_>) -> Option<Refusal> {
+        match self.at {
+            Step::From => (!self.done[Step::From.index()]).then_some(Refusal::NoKey),
+            Step::To if self.set.is_some() => self
+                .set
+                .as_ref()
+                .is_none_or(|s| s.act.is_none())
+                .then_some(Refusal::NoTarget),
+            Step::Settings if self.set.is_some() => {
+                let held = set_facts(self, view.session.keys());
+                let waits = match (&self.set, held) {
+                    (Some(x), Some(f)) if x.act == Some(SetAct::Rotate) => !set::rotate_ready(f, x),
+                    (Some(x), Some(_)) => x.act.is_none(),
+                    (Some(_), None) => true,
+                    (None, _) => false,
+                };
+                waits.then_some(Refusal::NotOffered)
+            }
+            Step::To | Step::Settings => self.target.is_none().then_some(Refusal::NoTarget),
+            Step::Result => None,
+        }
     }
 
     /// The Settings card of `act`.
@@ -705,7 +729,12 @@ impl Convert {
                 }
             }
             Press::VaultKey(fp) => return self.load_vault_key(fp),
-            Press::Onward => return self.forward(cx).unwrap_or_else(|_| none()),
+            // The row of the aezeed or the set held, drawn once From is answered: it opens To.
+            Press::Held => {
+                if self.done[Step::From.index()] {
+                    self.at = Step::To;
+                }
+            }
             Press::OtherForms => self.other_forms = !self.other_forms,
             Press::To(place) => {
                 let Some(target) = row_for(self, &cx.view, place) else {
@@ -745,15 +774,6 @@ impl Convert {
                 let (t, slip) = slip_after(self.slip_t, &self.slip, by);
                 if slip_need(len, t, &slip) <= TAKE_MAX {
                     (self.slip_t, self.slip) = (t, slip);
-                }
-            }
-            Press::Make => {
-                if self.set.is_some() {
-                    if self.settings {
-                        return self.make_set(cx);
-                    }
-                } else if let Some(target) = self.target.filter(|_| self.settings) {
-                    return self.make(target, cx);
                 }
             }
             Press::Part(d) => {
@@ -859,11 +879,6 @@ impl Convert {
                 });
                 self.reset(key);
                 return forgot;
-            }
-            Press::Done => {
-                let forgot = self.forget_aezeed();
-                self.reset(None);
-                return forgot.out(Out::Leave(Ending::Finished));
             }
         }
         none()
@@ -972,23 +987,27 @@ impl StepFlow for Convert {
         (flow, FlowFx::<Convert>::none())
     }
 
+    fn onward(&self, view: &View<'_>) -> Onward<Refusal> {
+        match self.at {
+            // One choice each: a key, a target or an action moves on by itself.
+            Step::From | Step::To => Onward::Hidden,
+            Step::Settings => Onward::of(self.forward_refusal(view)),
+            Step::Result => Onward::Ready,
+        }
+    }
+
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<Convert>, Refusal> {
+        if let Some(why) = self.forward_refusal(&cx.view) {
+            return Err(why);
+        }
         match self.at {
             Step::From => {
-                if self.done[Step::From.index()] {
-                    self.at = Step::To;
-                    Ok(FlowFx::<Convert>::none())
-                } else {
-                    Err(Refusal::NoKey)
-                }
+                self.at = Step::To;
+                Ok(FlowFx::<Convert>::none())
             }
             Step::To if self.set.is_some() => {
-                if self.set.as_ref().and_then(|s| s.act).is_some() {
-                    self.at = Step::Settings;
-                    Ok(FlowFx::<Convert>::none())
-                } else {
-                    Err(Refusal::NoTarget)
-                }
+                self.at = Step::Settings;
+                Ok(FlowFx::<Convert>::none())
             }
             Step::Settings if self.set.is_some() => Ok(self.make_set(cx)),
             Step::To => match self.target {
@@ -1190,7 +1209,7 @@ impl StepFlow for Convert {
                             .then_some(Refusal::NotOffered)
                     }
                 }
-                Press::OtherForms | Press::Another | Press::Done | Press::Onward => None,
+                Press::OtherForms | Press::Another | Press::Held => None,
                 // Nothing made, or nothing a practice session makes: nothing to offer.
                 Press::Save => {
                     (self.held.is_none() || !makes_secrets(view) || self.at != Step::Result)
@@ -1229,19 +1248,6 @@ impl StepFlow for Convert {
                 Press::K(_) | Press::N(_) => Some(Refusal::NotOffered),
                 Press::Parts(_) => {
                     (self.at != Step::Settings || !self.settings || self.set.is_some())
-                        .then_some(Refusal::NotOffered)
-                }
-                Press::Make => {
-                    let held = set_facts(self, view.session.keys());
-                    let waits = match (&self.set, held) {
-                        (Some(x), Some(f)) if x.act == Some(SetAct::Rotate) => {
-                            !set::rotate_ready(f, x)
-                        }
-                        (Some(x), Some(_)) => x.act.is_none(),
-                        (Some(_), None) => true,
-                        (None, _) => false,
-                    };
-                    (self.at != Step::Settings || !self.settings || waits)
                         .then_some(Refusal::NotOffered)
                 }
                 // A shape the randomness cannot pay for is a press the card does not draw.

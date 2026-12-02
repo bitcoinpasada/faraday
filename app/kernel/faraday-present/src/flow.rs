@@ -52,10 +52,30 @@ where
 /// One line of Your choices, worded.
 pub struct ChoiceLine(pub Line);
 
+/// What only the flow container can make: it stands in `FlowPress::Forward`, so no page can build
+/// a Continue of its own (A42; a card holds `FlowPress::Own` and the like, never this).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Seal(());
+
+impl Seal {
+    fn drawn() -> Seal {
+        Seal(())
+    }
+}
+
+impl<S, P> FlowPress<S, P> {
+    /// The Continue the container draws, for a test to find among the drawn hits and press. A
+    /// page never names it (A42).
+    pub fn continue_hit() -> Self {
+        FlowPress::Forward(Seal::drawn())
+    }
+}
+
 /// A step flow's presses.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum FlowPress<S, P> {
-    Forward,
+    /// The container's Continue. Holds a `Seal` only this crate can make, so a card cannot build it.
+    Forward(Seal),
     Back,
     ForwardAgain,
     Open(S),
@@ -68,7 +88,7 @@ pub enum FlowPress<S, P> {
 impl<S, M: From<P>, P> From<FlowPress<S, P>> for FlowMsg<S, M> {
     fn from(press: FlowPress<S, P>) -> Self {
         match press {
-            FlowPress::Forward => FlowMsg::Forward,
+            FlowPress::Forward(_) => FlowMsg::Forward,
             FlowPress::Back => FlowMsg::Back,
             FlowPress::ForwardAgain => FlowMsg::ForwardAgain,
             FlowPress::Open(step) => FlowMsg::Open(step),
@@ -122,8 +142,8 @@ where
 {
     let offered = match inner.onward(view) {
         Onward::Hidden => return None,
-        Onward::Ready => Offered::Yes(FlowPress::Forward),
-        Onward::Refused(why) => Offered::Refused(FlowPress::Forward, crate::help::refused(&why)),
+        Onward::Ready => Offered::Yes(FlowPress::Forward(Seal::drawn())),
+        Onward::Refused(why) => Offered::Refused(FlowPress::Forward(Seal::drawn()), crate::help::refused(&why)),
     };
     Some(ButtonModel {
         label: Shown::plain(inner.onward_label(inner.at(), view, show)),
@@ -204,7 +224,15 @@ where
         model = model.with_forward(ButtonsModel::row(vec![ButtonModel {
             label: Shown::plain(inner.onward_label(at, view, show)),
             style: Style::Filled,
-            offered: gate(FlowMsg::Forward, FlowPress::Forward),
+            offered: match gate(FlowMsg::Forward, FlowPress::Forward(Seal::drawn())) {
+                // Drawn refused with the step's reason; the press still reaches `forward`, whose
+                // refusal fills the foot.
+                Offered::Yes(press) => match inner.onward(view) {
+                    Onward::Refused(why) => Offered::Refused(press, crate::help::refused(&why)),
+                    Onward::Hidden | Onward::Ready => Offered::Yes(press),
+                },
+                other => other,
+            },
             chosen: false,
             icon: None,
         }]));

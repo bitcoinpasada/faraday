@@ -2,8 +2,8 @@
 //! `screens/check_message.rs`).
 
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Message, Notice, Public, StepFlow,
-    Steps, View, WalletId, Width,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Message, Notice, Onward, Public,
+    StepFlow, Steps, View, WalletId, Width,
 };
 use faraday_port::Text;
 use faraday_psbt::bitcoin::Address;
@@ -243,8 +243,19 @@ impl StepFlow for CheckFlow {
         (CheckFlow::new(), FlowFx::<CheckFlow>::none())
     }
 
+    fn onward(&self, _view: &View<'_>) -> Onward<CheckRefusal> {
+        match self.at {
+            // Bringing a message is a choice: a file or a scan moves on by itself.
+            CheckStep::Pick => Onward::Hidden,
+            CheckStep::Result => Onward::Ready,
+        }
+    }
+
     fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<CheckFlow>, CheckRefusal> {
-        Ok(FlowFx::<CheckFlow>::none())
+        match self.at {
+            CheckStep::Pick => Ok(FlowFx::<CheckFlow>::none()),
+            CheckStep::Result => Ok(FlowFx::<CheckFlow>::none().out(Out::Leave(Ending::Finished))),
+        }
     }
 
     fn back(&mut self) -> Back {

@@ -707,6 +707,11 @@ def _wherever_rules(c, sf, crates, r, port, values_mod):
             # A42: the flow container draws Continue; a feature names no `FlowPress::Forward`.
             for line in sf.hits("faraday_present", ("FlowPress", "Forward")):
                 r.add("A42", f"{sf.where}:{line}", "a feature names `FlowPress::Forward`; the flow container draws Continue from `StepFlow::onward`")
+            # A42, the type's twin: `FlowPress::Forward` holds a `Seal` only the container makes, so a
+            # card cannot build it; the one named way for a test is `continue_hit`, never in a page.
+            for t in sf.toks:
+                if t.kind == "id" and t.text == "continue_hit" and c.name != "faraday-present":
+                    r.add("A42", f"{sf.where}:{t.line}", "a feature names `continue_hit`, the test's way to find the container's Continue")
             if c.name != "faraday-vaults":
                 for line in sf.hits("faraday_kernel", ("vaults", "Close")):
                     r.add("A22", f"{sf.where}:{line}", "no application crate but the vault owner's names `vaults::Close`")

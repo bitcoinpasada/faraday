@@ -1,7 +1,7 @@
 use faraday_bip::keys::{Network, ScriptType};
 use faraday_kernel::session::{KeepCheck, NotKept};
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, KeyId, Notice,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, KeyId, Notice, Onward,
     Public, ScanFor, SelfTest, StepFlow, Steps, Ticket, View, Width,
 };
 use faraday_keys::Keys;
@@ -94,6 +94,10 @@ impl StepFlow for Flow {
 
     fn start(_carried: &mut Carried, cx: &Ctx<'_>) -> (Flow, FlowFx<Flow>) {
         (Flow::idle(fresh_keys(&cx.view)), FlowFx::<Flow>::none())
+    }
+
+    fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
+        Onward::Hidden
     }
 
     /// Nothing draws Forward: each card has its own buttons.

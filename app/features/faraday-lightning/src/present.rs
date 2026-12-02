@@ -454,10 +454,11 @@ impl InvoiceFlow {
                 anchor: e.anchor,
             }),
         })];
-        blocks.push(Block::Buttons(vec![
-            button(s.invoice_scan, Style::Tonal, InvoicePress::Scan),
-            button(s.invoice_decode, Style::Filled, InvoicePress::Decode),
-        ]));
+        blocks.push(Block::Buttons(vec![button(
+            s.invoice_scan,
+            Style::Tonal,
+            InvoicePress::Scan,
+        )]));
         if !self.field().is_empty() {
             blocks.push(Block::Buttons(vec![button(
                 s.invoice_clear,
@@ -471,6 +472,13 @@ impl InvoiceFlow {
 
 impl ShowFlow for InvoiceFlow {
     type Press = InvoicePress;
+
+    fn onward_label(&self, at: InvoiceStep, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        match at {
+            InvoiceStep::Input => show.strings().invoice_decode,
+            InvoiceStep::Result => show.strings().flow_done,
+        }
+    }
 
     fn title(&self, step: InvoiceStep, show: &Show<'_>) -> Line {
         let s = show.strings();
@@ -627,13 +635,6 @@ impl LightningFlow {
         if let Some(line) = self.error() {
             blocks.push(lost_line(line.duplicate()));
         }
-        blocks.push(Block::Buttons(vec![node_button(
-            self,
-            view,
-            Shown::plain(s.lightning_read_button),
-            Style::Filled,
-            LightningPress::Read,
-        )]));
         blocks
     }
 
@@ -690,6 +691,13 @@ impl LightningFlow {
 
 impl ShowFlow for LightningFlow {
     type Press = LightningPress;
+
+    fn onward_label(&self, at: LightningStep, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        match at {
+            LightningStep::Words => show.strings().lightning_read_button,
+            LightningStep::Source | LightningStep::Node => show.strings().flow_done,
+        }
+    }
 
     fn title(&self, step: LightningStep, show: &Show<'_>) -> Line {
         let s = show.strings();

@@ -45,7 +45,6 @@ impl From<Ending> for Out {
 /// What a press on Decode a Lightning invoice's own controls sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum InvoicePress {
-    Decode,
     Scan,
     Clear,
 }
@@ -53,7 +52,6 @@ pub enum InvoicePress {
 impl From<InvoicePress> for InvoiceOwn {
     fn from(press: InvoicePress) -> InvoiceOwn {
         match press {
-            InvoicePress::Decode => InvoiceOwn::Decode,
             InvoicePress::Scan => InvoiceOwn::Scan,
             InvoicePress::Clear => InvoiceOwn::Clear,
         }
@@ -71,7 +69,6 @@ pub enum Press {
 #[derive(Clone, PartialEq, Pressed)]
 pub enum LightningPress {
     Pick(NodeSource),
-    Read,
     Show,
     Hide,
     Another,
@@ -85,7 +82,6 @@ impl From<LightningPress> for LightningOwn {
     fn from(press: LightningPress) -> LightningOwn {
         match press {
             LightningPress::Pick(s) => LightningOwn::Pick(s),
-            LightningPress::Read => LightningOwn::Read,
             LightningPress::Show => LightningOwn::Show,
             LightningPress::Hide => LightningOwn::Hide,
             LightningPress::Another => LightningOwn::Another,

@@ -3,7 +3,8 @@ use faraday_kernel::session::{
     StopKef, TakeFile,
 };
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, Loss, Notice, Public,
+    Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, Loss, Notice, Onward,
+    Public,
     StepFlow, Steps, View, Width,
 };
 use faraday_kernel::{Gate, ScanFor, Ticket};
@@ -153,6 +154,32 @@ impl Krux {
 
     /// Why Make the code is refused, in `main`'s order: a stick, the passphrase typed twice and
     /// one Faraday writes, then the options (`compute.rs:729-745`, `worker/kef_make.rs:74-87`).
+    /// What `forward` refuses with on the open step, and so what Continue is drawn refused with.
+    fn forward_refusal(&self, view: &View<'_>) -> Option<Refusal> {
+        match self.at {
+            Step::Read | Step::Code => None,
+            Step::Contents => {
+                match self.source {
+                    Source::Typed => {
+                        if self.text.is_empty() {
+                            return Some(Refusal::Empty);
+                        }
+                        if self.text.bytes() > TEXT_MAX {
+                            return Some(Refusal::TooLong);
+                        }
+                    }
+                    Source::Key(id, fp) => {
+                        if key_offer(view, id).map(|(f, _)| f) != Some(fp) {
+                            return Some(Refusal::NoKey);
+                        }
+                    }
+                }
+                stick(view).then_some(Refusal::Stick)
+            }
+            Step::Make => self.make_refusal(view),
+        }
+    }
+
     fn make_refusal(&self, view: &View<'_>) -> Option<Refusal> {
         if stick(view) {
             return Some(Refusal::Stick);
@@ -216,7 +243,6 @@ impl Krux {
                 }
                 Some(_) | None => none,
             },
-            Press::Make => self.make(),
             Press::Hex => {
                 if let Some(read) = self.read.as_mut()
                     && read.stage() == crate::read::Stage::Ask
@@ -677,41 +703,25 @@ impl StepFlow for Krux {
     }
 
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<Krux>, Refusal> {
+        if let Some(why) = self.forward_refusal(&cx.view) {
+            return Err(why);
+        }
         match self.at {
             Step::Read => {
                 self.at = Step::Contents;
                 Ok(FlowFx::<Krux>::none())
             }
             Step::Contents => {
-                match self.source {
-                    Source::Typed => {
-                        if self.text.is_empty() {
-                            return Err(Refusal::Empty);
-                        }
-                        if self.text.bytes() > TEXT_MAX {
-                            return Err(Refusal::TooLong);
-                        }
-                    }
-                    Source::Key(id, fp) => {
-                        if key_offer(&cx.view, id).map(|(f, _)| f) != Some(fp) {
-                            return Err(Refusal::NoKey);
-                        }
-                    }
-                }
-                if stick(&cx.view) {
-                    return Err(Refusal::Stick);
-                }
                 self.at = Step::Make;
                 Ok(FlowFx::<Krux>::none())
             }
-            Step::Make => {
-                if let Some(why) = self.make_refusal(&cx.view) {
-                    return Err(why);
-                }
-                Ok(self.make())
-            }
-            Step::Code => Ok(FlowFx::<Krux>::none()),
+            Step::Make => Ok(self.make()),
+            Step::Code => Ok(FlowFx::<Krux>::none().out(Out::Leave(Ending::Finished))),
         }
+    }
+
+    fn onward(&self, view: &View<'_>) -> Onward<Refusal> {
+        Onward::of(self.forward_refusal(view))
     }
 
     fn back(&mut self) -> Back {
@@ -835,7 +845,6 @@ impl StepFlow for Krux {
             {
                 Some(Refusal::NoKey)
             }
-            Own::Press(Press::Make) => self.make_refusal(view),
             Own::Press(_)
             | Own::Pass(..)
             | Own::Taken { .. }

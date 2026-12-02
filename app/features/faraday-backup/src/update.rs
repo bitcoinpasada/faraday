@@ -1,6 +1,6 @@
 use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Public, ScanFor, StepFlow, Steps,
+    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Onward, Public, ScanFor, StepFlow, Steps,
     View, Width,
 };
 use faraday_plan::sets;
@@ -135,6 +135,23 @@ impl StepFlow for BackUp {
                 Ok(FlowFx::<BackUp>::none().out(self.finished()))
             }
             (Stage::Checklist, None) => Err(Refusal::ItemsLeft),
+        }
+    }
+
+    fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
+        match (self.stage(), self.open_row()) {
+            (Stage::Plan, _) => Onward::of(self.checklist_refusal()),
+            (Stage::Checklist, Some(n)) => match self.rows().get(n).map(|r| r.item) {
+                // A string typed back is settled by its own card.
+                Some(Item::Codex32(i)) if self.codex().item(i).is_some_and(|s| s.at().is_some()) => {
+                    Onward::Hidden
+                }
+                Some(item) => Onward::of(self.next_refusal(item)),
+                None => Onward::Hidden,
+            },
+            // The rows are choices; the backup ends once every one is done.
+            (Stage::Checklist, None) if self.all_done() => Onward::Ready,
+            (Stage::Checklist, None) => Onward::Hidden,
         }
     }
 

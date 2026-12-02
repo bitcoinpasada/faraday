@@ -38,10 +38,10 @@ pub trait StepFlow: AtLock + Sized + 'static {
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<Self>, Self::Refusal>;
     /// The open step's Continue, from the step's own state: the container draws it (F-owned
     /// here, never a feature's button). `Hidden` where the step goes on by its own presses.
-    /// `Refused` must be what `forward` would refuse with.
-    fn onward(&self, _view: &View<'_>) -> Onward<Self::Refusal> {
-        Onward::Hidden
-    }
+    /// `Refused` must be what `forward` would refuse with: a flow computes both from one check.
+    /// Required, with no default, so a flow that forgets to declare its steps does not compile
+    /// (a silent `Hidden` left Krux and Silent payments with no way to their end).
+    fn onward(&self, view: &View<'_>) -> Onward<Self::Refusal>;
     fn back(&mut self) -> Back;
     /// A row of Your choices; false: not reachable.
     fn open(&mut self, s: Self::Step) -> bool;
@@ -390,13 +390,9 @@ impl<F: StepFlow> Feature for F {
         match msg {
             FlowMsg::CancelSure | FlowMsg::CancelNot => None,
             FlowMsg::Forward => {
-                if inner.running() {
-                    return Some(FlowRefusal::Running);
-                }
-                match inner.onward(view) {
-                    Onward::Refused(why) => Some(FlowRefusal::Own(why)),
-                    Onward::Hidden | Onward::Ready => None,
-                }
+                // A step's own refusal is not answered here as a note: the press reaches
+                // `forward`, whose refusal fills the foot (F339) and which `onward` declares.
+                inner.running().then_some(FlowRefusal::Running)
             }
             FlowMsg::Back => {
                 if inner.running() {

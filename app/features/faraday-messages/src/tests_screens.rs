@@ -70,7 +70,7 @@ fn a_format_the_script_cannot_carry_is_refused_when_pressed() {
             FlowMsg::Own(SignOwn::Message(Text::of("Hello"))),
             cx,
         ));
-        let _ = press(&mut state, cx, Press::Sign(FlowPress::Forward));
+        let _ = press(&mut state, cx, Press::Sign(FlowPress::continue_hit()));
         let out = press(&mut state, cx, sign(SignPress::Format(Format::Bip322)));
         assert_eq!(state.sign.inner().format(), Format::Bip137);
         assert_eq!(out.notes.len(), 1);
@@ -95,7 +95,7 @@ fn the_signature_card_asks_the_session_to_sign() {
             FlowMsg::Own(SignOwn::Message(Text::of("Hello"))),
             cx,
         ));
-        let _ = press(&mut state, cx, Press::Sign(FlowPress::Forward));
+        let _ = press(&mut state, cx, Press::Sign(FlowPress::continue_hit()));
         let _ = press(&mut state, cx, sign(SignPress::Format(Format::Bip322)));
         let asked = press(&mut state, cx, sign(SignPress::Sign));
         assert_eq!(asked.changes.len(), 1);

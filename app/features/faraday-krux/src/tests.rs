@@ -147,6 +147,22 @@ fn press(k: &mut Krux, v: &TestView, p: Press) -> Seen {
     seen(StepFlow::own(k, Own::from(p), &v.ctx()))
 }
 
+/// The Continue of the open step, pressed through the container's `forward`.
+fn forward(k: &mut Krux, v: &TestView) -> Seen {
+    match StepFlow::forward(k, &v.ctx()) {
+        Ok(fx) => seen(fx),
+        Err(_) => seen(faraday_kernel::FlowFx::<Krux>::none()),
+    }
+}
+
+/// What the open step's Continue is drawn refused with.
+fn refused_at(k: &Krux, view: &faraday_kernel::View<'_>) -> Option<Refusal> {
+    match StepFlow::onward(k, view) {
+        faraday_kernel::Onward::Refused(why) => Some(why),
+        _ => None,
+    }
+}
+
 fn fill(k: &mut Krux, v: &TestView, slot: Slot, text: &str) {
     let _ = seen(StepFlow::own(
         k,
@@ -896,7 +912,7 @@ fn make_draws_then_seals_and_draws_the_code() {
     let strings = &faraday_strings::EN;
     let v = view();
     let mut k = on_make(&v);
-    let (change, answer) = asked(press(&mut k, &v, Press::Make));
+    let (change, answer) = asked(forward(&mut k, &v));
     let Change::Draw(draw) = change else {
         panic!("a draw")
     };
@@ -942,13 +958,13 @@ fn make_is_refused_as_main_refused_and_a_late_seal_is_dropped() {
     let mut k = on_make(&v);
     let stuck = view().with_stick_attached();
     assert!(matches!(
-        StepFlow::refuses(&k, &Own::from(Press::Make), &stuck.ctx().view),
+        refused_at(&k, &stuck.ctx().view),
         Some(Refusal::Stick)
     ));
     let mut bare = Krux::new();
     bare.at = Step::Make;
     assert!(matches!(
-        StepFlow::refuses(&bare, &Own::from(Press::Make), &v.ctx().view),
+        refused_at(&bare, &v.ctx().view),
         Some(Refusal::Passphrase)
     ));
     let mut odd = on_make(&v);
@@ -959,13 +975,13 @@ fn make_is_refused_as_main_refused_and_a_late_seal_is_dropped() {
         let _ = give(&mut odd, &v, Own::Pass(Slot::Make, msg));
     }
     assert!(matches!(
-        StepFlow::refuses(&odd, &Own::from(Press::Make), &v.ctx().view),
+        refused_at(&odd, &v.ctx().view),
         Some(Refusal::Passphrase)
     ));
-    let (_, answer) = asked(press(&mut k, &v, Press::Make));
+    let (_, answer) = asked(forward(&mut k, &v));
     let _ = give(&mut k, &v, answer(Done::Draw(Err(NoRandomness::System))));
     assert!(drawn(&k, &v).contains(&Drawn::Lost(strings.kef_form_need_random.to_string())));
-    let (_, answer) = asked(press(&mut k, &v, Press::Make));
+    let (_, answer) = asked(forward(&mut k, &v));
     let fx = give(&mut k, &v, answer(Done::Draw(Ok(Bytes::new(vec![7; 24])))));
     let (_, sealed) = asked(fx);
     let refusal = faraday_keys::kef::SealError::Duplicate { instead: 20 };
@@ -980,7 +996,7 @@ fn make_is_refused_as_main_refused_and_a_late_seal_is_dropped() {
     );
     assert!(drawn(&k, &v).contains(&Drawn::Lost(said.as_str().to_string())));
     // A seal that is cancelled, and one that a lock comes before, is not taken.
-    let (_, answer) = asked(press(&mut k, &v, Press::Make));
+    let (_, answer) = asked(forward(&mut k, &v));
     let fx = give(&mut k, &v, answer(Done::Draw(Ok(Bytes::new(vec![7; 24])))));
     let (_, cancelled) = asked(fx);
     let (stop, _) = asked(press(&mut k, &v, Press::CancelMake));
@@ -992,7 +1008,7 @@ fn make_is_refused_as_main_refused_and_a_late_seal_is_dropped() {
     ));
     let _ = give(&mut k, &v, cancelled(Done::SealKef(Ok(unhex(CODE_20)))));
     assert!(k.made.is_none() && k.at == Step::Make);
-    let (_, answer) = asked(press(&mut k, &v, Press::Make));
+    let (_, answer) = asked(forward(&mut k, &v));
     let fx = give(&mut k, &v, answer(Done::Draw(Ok(Bytes::new(vec![7; 24])))));
     let (_, late) = asked(fx);
     k.at_lock();
@@ -1008,7 +1024,7 @@ fn a_running_draw_or_seal_holds_the_text_and_options_and_can_be_stopped() {
     let strings = &faraday_strings::EN;
     let v = view();
     let mut k = on_make(&v);
-    let (_, answer) = asked(press(&mut k, &v, Press::Make));
+    let (_, answer) = asked(forward(&mut k, &v));
     assert!(k.running());
     let labels: Vec<_> = drawn(&k, &v)
         .into_iter()
@@ -1034,7 +1050,7 @@ fn a_running_draw_or_seal_holds_the_text_and_options_and_can_be_stopped() {
     assert_eq!(k.at, Step::Code);
     // Left while a seal runs sends the stop.
     let mut k = on_make(&v);
-    let (_, answer) = asked(press(&mut k, &v, Press::Make));
+    let (_, answer) = asked(forward(&mut k, &v));
     let _ = give(&mut k, &v, answer(Done::Draw(Ok(Bytes::new(vec![7; 24])))));
     let (stop, _) = asked(seen(faraday_app_test::left(&mut k, &v.ctx())));
     assert!(matches!(
@@ -1045,7 +1061,7 @@ fn a_running_draw_or_seal_holds_the_text_and_options_and_can_be_stopped() {
     ));
     // The passphrase changed before the draw answered is not sealed.
     let mut k = on_make(&v);
-    let (_, answer) = asked(press(&mut k, &v, Press::Make));
+    let (_, answer) = asked(forward(&mut k, &v));
     let _ = faraday_pass_field::update(
         k.pass_mut(Slot::Make),
         PassMsg::FillFirst(SecretText::of("onex")),
@@ -1118,7 +1134,7 @@ fn code_card_of_key(v: &TestView, pick: impl Fn(&Krux, &TestView) -> Press) -> V
     ] {
         let _ = give(&mut k, v, Own::Pass(Slot::Make, msg));
     }
-    let (change, answer) = asked(press(&mut k, v, Press::Make));
+    let (change, answer) = asked(forward(&mut k, v));
     assert!(matches!(change, Change::Draw(_)));
     let fx = give(
         &mut k,
@@ -1203,7 +1219,7 @@ fn a_code_is_sealed_from_the_loaded_key_under_its_fingerprint() {
     ] {
         let _ = give(&mut k, &v, Own::Pass(Slot::Make, msg));
     }
-    let (change, answer) = asked(press(&mut k, &v, Press::Make));
+    let (change, answer) = asked(forward(&mut k, &v));
     let Change::Draw(draw) = change else {
         panic!("a draw")
     };
@@ -1249,7 +1265,7 @@ fn the_making_card_draws_the_job_once_and_no_bar_without_one() {
             view()
         };
         let mut k = on_make(&v);
-        let _ = press(&mut k, &v, Press::Make);
+        let _ = forward(&mut k, &v);
         assert!(k.making());
         let card = drawn(&k, &v);
         assert_eq!(

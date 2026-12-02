@@ -1538,6 +1538,8 @@ macro_rules! words_common {
     lock_keep_lost: "What the lock carried over was lost.",
     /// Back button of a step flow's page.
     flow_back: "Back",
+    /// Done button the step-flow container draws on a flow's last step.
+    flow_done: "Done",
     /// Continue button the step-flow container draws where a step names no word of its own.
     flow_continue: "Continue",
     /// Headline of a step flow's Cancel dialog. `{}`: what the cancel loses.

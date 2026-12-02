@@ -473,6 +473,10 @@ impl CheckFlow {
 impl ShowFlow for CheckFlow {
     type Press = CheckPress;
 
+    fn onward_label(&self, _at: CheckStep, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        show.strings().flow_done
+    }
+
     fn title(&self, step: CheckStep, show: &Show<'_>) -> Line {
         let s = show.strings();
         Line::Fixed(match step {

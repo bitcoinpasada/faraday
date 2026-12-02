@@ -140,12 +140,8 @@ impl core::convert::From<Ending> for Out {
 /// What a press on one of the flow's own controls sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
-    /// Make the checklist.
-    Checklist,
     /// Open the row of this item.
     Open(Item),
-    /// This item is done: on to the next.
-    Next(Item),
     /// A press on the board (boxed: the largest press would otherwise size every page's model).
     Board(Box<BoardPress>),
     /// String `j` of the codex32 item is to be typed back.
@@ -193,9 +189,7 @@ pub enum Press {
 impl core::convert::From<Press> for Own {
     fn from(press: Press) -> Own {
         match press {
-            Press::Checklist => Own::Checklist,
             Press::Open(n) => Own::Open(n),
-            Press::Next(n) => Own::Next(n),
             Press::Board(p) => Own::Board(*p),
             Press::OpenString(j) => Own::OpenString(j),
             Press::StringNext => Own::StringNext,

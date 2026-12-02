@@ -89,8 +89,6 @@ pub enum Press {
     NotEncrypted,
     /// The note's or bytes' eye: show them, or hide them.
     Eye,
-    /// Make the code.
-    Make,
     /// The passphrase as hex bytes or as text.
     Hex,
     /// Cancel on the read: stops the open under way, else closes the read.

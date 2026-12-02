@@ -233,14 +233,6 @@ impl Vanity {
                 false,
             ));
         }
-        blocks.push(Block::Buttons(vec![self.button(
-            view,
-            Said::made(Text::fill(
-                s.vanity_search_prefix,
-                &[&Text::of(self.prefix())],
-            )),
-            Press::Start,
-        )]));
         blocks
     }
 
@@ -314,7 +306,6 @@ impl Vanity {
                 )),
             }
             buttons.push(self.button(view, Said::plain(s.vanity_another), Press::Another));
-            buttons.push(self.button(view, Said::plain(s.vanity_done), Press::Done));
             blocks.push(Block::Buttons(buttons));
             if let Some(why) = &self.failed {
                 blocks.push(fact(
@@ -376,14 +367,6 @@ impl Vanity {
                     false,
                 ));
             }
-            blocks.push(Block::Buttons(vec![self.button(
-                view,
-                Said::made(Text::fill(
-                    s.vanity_search_prefix,
-                    &[&Text::of(self.prefix())],
-                )),
-                Press::Start,
-            )]));
         }
         blocks
     }
@@ -391,6 +374,15 @@ impl Vanity {
 
 impl ShowFlow for Vanity {
     type Press = Press;
+
+    fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        let s = show.strings();
+        match at {
+            Step::Prefix => s.vanity_search,
+            Step::Search => s.vanity_done,
+            Step::Key | Step::Dial | Step::Script => s.flow_continue,
+        }
+    }
 
     fn title(&self, st: Step, show: &Show<'_>) -> Line {
         let s = show.strings();

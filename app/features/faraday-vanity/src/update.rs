@@ -5,7 +5,7 @@ use faraday_kernel::session::{
     AddFound, AddRefusal, AddWallet, Hold, Search, SearchDial, Searched, StopSearch, WalletSource,
 };
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, Gate, KeyId, Notice,
+    Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, Gate, KeyId, Notice, Onward,
     Public, StepFlow, Steps, View, Width,
 };
 use faraday_keys::{Refusal as KeysRefusal, Spec};
@@ -470,6 +470,17 @@ impl StepFlow for Vanity {
         }
     }
 
+    fn onward(&self, view: &View<'_>) -> Onward<Refusal> {
+        match self.at {
+            // One choice each: a key, a dial or a kind of address moves on by itself.
+            Step::Key | Step::Dial | Step::Script => Onward::Hidden,
+            Step::Prefix => Onward::of(self.start_refusal(view)),
+            // Done once something is found; while it runs the step has Stop.
+            Step::Search if self.found.is_some() => Onward::Ready,
+            Step::Search => Onward::Hidden,
+        }
+    }
+
     fn back(&mut self) -> Back {
         let before = self.at;
         self.at = match before {
@@ -530,13 +541,6 @@ impl StepFlow for Vanity {
                         }
                         Fx::none()
                     }
-                    Press::Start => match self.start_search(cx) {
-                        Ok(fx) => fx,
-                        Err(r) => {
-                            self.error = Some(r);
-                            Fx::none()
-                        }
-                    },
                     Press::Stop => {
                         if self.found.is_none() {
                             self.at = Step::Prefix;
@@ -561,7 +565,6 @@ impl StepFlow for Vanity {
                         self.reset_prefix(cx);
                         stopped
                     }
-                    Press::Done => Fx::none().out(Out::Leave(Ending::Finished)),
                     Press::AddKey => Fx::none().out(Out::AddKey),
                     Press::Field(p) => self.typed(FieldMsg::Press(p), cx),
                 }
@@ -668,7 +671,6 @@ impl StepFlow for Vanity {
                 == Some(&Dial::Passphrase)
                 && !words(view, self.key))
             .then_some(Refusal::NoWords),
-            Own::Press(Press::Start) => self.start_refusal(view),
             Own::Press(Press::Use) => {
                 if self.found.is_none() {
                     Some(Refusal::NoFind)

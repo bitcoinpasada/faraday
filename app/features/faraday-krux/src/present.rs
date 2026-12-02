@@ -418,14 +418,6 @@ impl Krux {
         if let Some(said) = self.said {
             blocks.push(lost_filled(said, s));
         }
-        blocks.push(Block::Buttons(vec![button(
-            self,
-            view,
-            s.kef_form_make,
-            Style::Filled,
-            Press::Make,
-            false,
-        )]));
         blocks
     }
 }
@@ -555,6 +547,15 @@ impl Krux {
 
 impl ShowFlow for Krux {
     type Press = Press;
+
+    fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        let s = show.strings();
+        match at {
+            Step::Read | Step::Contents => s.flow_continue,
+            Step::Make => s.kef_form_make,
+            Step::Code => s.flow_done,
+        }
+    }
 
     fn title(&self, step: Step, show: &Show<'_>) -> Line {
         let s = show.strings();

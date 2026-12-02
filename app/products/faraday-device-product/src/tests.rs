@@ -1150,13 +1150,13 @@ fn a_digit_typed_on_child_keys_reaches_its_index() {
         matches!(k, KeysPress::Bip85(FlowPress::Own(P::Pick(_))))
     }));
     run.touch_where(keys_press(|k| {
-        matches!(k, KeysPress::Bip85(FlowPress::Forward))
+        matches!(k, KeysPress::Bip85(FlowPress::Forward(_)))
     }));
     run.touch_where(keys_press(|k| {
         matches!(k, KeysPress::Bip85(FlowPress::Own(P::App(0))))
     }));
     run.touch_where(keys_press(|k| {
-        matches!(k, KeysPress::Bip85(FlowPress::Forward))
+        matches!(k, KeysPress::Bip85(FlowPress::Forward(_)))
     }));
     run.rest();
     let before = run.last.clone();
@@ -1365,7 +1365,7 @@ fn new_key_is_walked_to_lock_in_by_presses_alone() {
         run.touch(&tails);
     }
     run.rest();
-    let next = on_card(FlowPress::Forward);
+    let next = on_card(FlowPress::continue_hit());
     run.scroll_to(&next);
     run.touch(&next);
     run.rest();
@@ -2016,7 +2016,7 @@ fn a_new_single_key_wallet_is_finished_by_presses_alone() {
     use faraday_present::FlowPress;
     let mut run = making_a_wallet_with_a_key();
     // Keys: the slot is filled, so Continue is offered.
-    let forward = create_flow(FlowPress::Forward);
+    let forward = create_flow(FlowPress::continue_hit());
     run.scroll_to(&forward);
     run.touch(&forward);
     run.rest();

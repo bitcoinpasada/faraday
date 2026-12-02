@@ -3,7 +3,7 @@
 use faraday_app_test::{TestView, seen, with_show};
 use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, CarryName, CarryValue, Ctx, Drawn, Effects, Ending,
-    Feature, Flow, FlowFx, FlowMsg, FlowRefusal, Holds, Line, Loss, Message, Notice, Public,
+    Feature, Flow, FlowFx, FlowMsg, FlowRefusal, Holds, Line, Loss, Message, Notice, Onward, Public,
     Refused, Show, StepFlow, Steps, View, Width, Worded, route,
 };
 use faraday_organisms::Pressed;
@@ -179,6 +179,10 @@ impl StepFlow for Two {
         };
         (two, Effects::none())
     }
+    fn onward(&self, _view: &View<'_>) -> Onward<Nope> {
+        Onward::Hidden
+    }
+
     fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<Two>, Nope> {
         if self.on(FORWARD_BLOCKED) {
             return Err(Nope);

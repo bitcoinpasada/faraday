@@ -104,9 +104,7 @@ pub enum Press {
     /// A change to the SLIP-39 shape.
     Slip(Slip),
     /// A From row that is the whole answer (the aezeed or the SLIP-39 set held): opens To.
-    Onward,
-    /// Make the result from the settings.
-    Make,
+    Held,
     /// The next or previous share of a result of several.
     Part(i8),
     /// Show or hide the value.
@@ -133,7 +131,6 @@ pub enum Press {
     Save,
     /// Start again on the same key.
     Another,
-    Done,
 }
 
 impl core::convert::From<Press> for Own {

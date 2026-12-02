@@ -7,8 +7,8 @@ use faraday_kernel::session::{
 use faraday_kernel::shared::Changed;
 use faraday_kernel::vaults::{self, LabelsRefusal, Put, PutRefusal, RaiseLabels, Unraised};
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Notice, Public, StepFlow,
-    Steps, View, Width,
+    Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Notice, Onward, Public,
+    StepFlow, Steps, View, Width,
 };
 use faraday_keys::silent::Receiver;
 use faraday_keys::{Part, Reveal};
@@ -593,6 +593,14 @@ impl StepFlow for Silent {
                 Ok(FlowFx::<Silent>::none())
             }
             Step::Check => Ok(FlowFx::<Silent>::none().out(Out::Leave(Ending::Finished))),
+        }
+    }
+
+    fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
+        match self.at {
+            // One choice: a press on a key opens Address.
+            Step::Key => Onward::Hidden,
+            Step::Address | Step::ScanKey | Step::Check => Onward::Ready,
         }
     }
 

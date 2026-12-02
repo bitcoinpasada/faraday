@@ -8,7 +8,7 @@
 
 use faraday_codec::{bolt11, bolt12};
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Message, Notice, Public,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Message, Notice, Onward, Public,
     ScanFor, StepFlow, Steps, View, Width,
 };
 use faraday_port::event::Key;
@@ -212,7 +212,15 @@ impl StepFlow for InvoiceFlow {
         (InvoiceFlow::new(), FlowFx::<InvoiceFlow>::none())
     }
 
+    fn onward(&self, _view: &View<'_>) -> Onward<InvoiceRefusal> {
+        // Decode with an empty field reads nothing and refuses nothing.
+        Onward::Ready
+    }
+
     fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<InvoiceFlow>, InvoiceRefusal> {
+        if self.at == InvoiceStep::Result {
+            return Ok(FlowFx::<InvoiceFlow>::none().out(Out::Leave(Ending::Finished)));
+        }
         self.decode();
         Ok(FlowFx::<InvoiceFlow>::none())
     }
