@@ -431,10 +431,10 @@ Held by `lint-layers`: an edge from domain or adapter to the kit is refused unle
 - **Rule K9.** The component rules, each a ratchet per crate in `tools/lint-layers-k9.json`: a
   crate's count above its ceiling fails, and one below it fails until the ceiling is lowered in
   that change. Four are a "missing component" and one a "not template-owned", read in the app
-  layer (d and e also in the kit): (a) a passphrase held in a `SecretText` or text box field (named
-  `pass*`, `*passphrase*`, `*password*`, `*phrase`, `pp` or `again`, under `Option`, `Box`, an array,
+  layer (d and e also in the kit): (a) a passphrase held in a `SecretText` or text box field (named with
+  "pass" anywhere in it, case-insensitive, or ending in `phrase`, or `pp` or `again`, under `Option`, `Box`, an array,
   a tuple struct, a type alias or a renamed import; or any `SecretText` field or tuple variant whose
-  doc comment says it holds a passphrase, or in a struct or enum named for one), a `PassModel` or `PassView` built under any
+  doc comment says it holds a passphrase, or in a struct or enum, or a struct-like variant of one, named for one), a `PassModel` or `PassView` built under any
   name (a rename, a type alias or a re-export), or a printable-ASCII key filter beside a
   passphrase, outside `faraday-pass-field` and the one `pass_model` of `faraday-present` that maps
   its read view to the kit's model (function parameters, the variants of the top-level `msg.rs`'s

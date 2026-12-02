@@ -1081,7 +1081,7 @@ K9_KIND = {"a": "missing component", "b": "missing component", "c": "not templat
 # maps the pass field's read view to the kit's model. b: the forms registry and the ways-in part
 # (its openers are the lists). c: the ways-in part itself and a `match` arm or pattern that handles
 # the press. d and e: `#[cfg(test)]` code, which the reader drops.
-K9_PASS_NAME = re.compile(r"^(\w*pass\w*|\w*passphrase\w*|\w*password\w*|\w*phrase|pp|again)$")
+K9_PASS_NAME = re.compile(r"^(\w*pass\w*|\w*passphrase\w*|\w*password\w*|\w*phrase|pp|again)$", re.I)
 K9_TAG_PARTS = ("tag", "tags", "status", "chip", "chips", "badge", "badges")
 K9_FORMS = ("Words", "Slip39", "Codex32", "Xor", "Krux", "Xprv", "HexSeed", "SeedQr")
 K9_HELD = ("SecretText", "TextBox")
@@ -1269,6 +1269,7 @@ def _k9_a(c, sfs):
             by_what = is_field and (
                 _k9_doc_says_pass(sf, t.line)
                 or "pass" in _parts(_head_of(toks, encl[i], "struct") if encl[i] >= 0 and toks[encl[i]].text == "{" else "")
+                or any("pass" in _parts(_head_of(toks, a, "enum")) for a in _ancestors(encl, i) if toks[a].text == "{")
             )
             held_field = is_field and (by_name or by_what or t.text == "text")
             tuple_field = t.text == "struct" and i + 2 < len(toks) and toks[i + 2].text == "("

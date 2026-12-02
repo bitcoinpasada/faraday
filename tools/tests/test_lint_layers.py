@@ -499,6 +499,7 @@ class K9(Base):
         "a work": ("a", "src/update.rs", "struct Work { passphrase: SecretText, }\n"),
         "a work variant": ("a", "src/state.rs", "struct Work { pass: SecretText }\nenum Step { Running(Work) }\n"),
         "a variant field": ("a", "src/state.rs", "enum Step { Running { pass: SecretText } }\n"),
+        "a variant struct field": ("a", "src/state.rs", "enum PassStep { Typing { text: SecretText } }\n"),
         "a variant tuple": ("a", "src/state.rs", "enum Step { PassTyped(SecretText) }\n"),
         "a work tuple": ("a", "src/update.rs", "struct Work(SecretText);\npub struct State { w: Option<Work> }\n"),
         "a work alias": ("a", "src/update.rs", "type W = SecretText;\nstruct Work { pass: W }\n"),
