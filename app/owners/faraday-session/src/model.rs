@@ -6,3 +6,10 @@ use crate::Press;
 pub struct Model<'s> {
     pub(crate) pane: SessionPaneModel<'s, Press>,
 }
+
+impl<'s> Model<'s> {
+    /// The pane, for the frame to fill a page with (`SessionPaneModel::map`).
+    pub fn into_pane(self) -> SessionPaneModel<'s, Press> {
+        self.pane
+    }
+}

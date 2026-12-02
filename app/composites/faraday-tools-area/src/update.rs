@@ -259,6 +259,8 @@ impl Feature for Tools {
             Msg::OtsCheck(m) => when(built::OTS_CHECK, || {
                 route::<OtsCheck>(&mut state.ots_check, m, cx).lift(Msg::OtsCheck, ots_check_out)
             }),
+            // The session answers a press on its pane's rows with nothing (04 §12.4).
+            Msg::Press(Press::Session(_)) => Effects::none(),
             Msg::Press(Press::Focus) => {
                 state.focus();
                 search(state)

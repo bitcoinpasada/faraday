@@ -1,7 +1,6 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::nav::{Raise, SearchBarModel, WaysModel};
-use faraday_organisms::session_pane::SessionPaneModel;
 use faraday_organisms::{ButtonModel, Icon, Offered, Shown, Style};
 use faraday_present::{Present, offer};
 use faraday_templates::menu_page::{Body, Face, Mark, MenuPageModel, Section};
@@ -64,11 +63,7 @@ impl Present for Home {
                 .with_row(row)
                 .with_above(above)
                 .with_panes(Panes {
-                    left: Left::Session(SessionPaneModel::empty(
-                        Shown::plain(s.home_box_heading),
-                        Shown::plain(s.session_nothing_loaded),
-                        false,
-                    )),
+                    left: Left::Session,
                     tile: Tile::Fill,
                     // The stacked arm is not built.
                     stacks: false,

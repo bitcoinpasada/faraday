@@ -38,7 +38,9 @@ impl From<Press> for Msg {
             Press::Calculators(p) => Msg::Calculators(p.into()),
             Press::Lightning(p) => Msg::Lightning(p.into()),
             Press::OtsCheck(p) => Msg::OtsCheck(p.into()),
-            Press::Catalog(_) | Press::Focus | Press::Clear => Msg::Press(press),
+            Press::Catalog(_) | Press::Focus | Press::Clear | Press::Session(_) => {
+                Msg::Press(press)
+            }
         }
     }
 }
@@ -66,6 +68,9 @@ pub enum Out {
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
     Catalog(Tool),
+    /// A row of the session pane, which the frame filled in: the session answers none, and so
+    /// does the page.
+    Session(faraday_present::SessionPress),
     /// Find a tool is pressed: the typing goes to it.
     Focus,
     /// Find a tool's x.

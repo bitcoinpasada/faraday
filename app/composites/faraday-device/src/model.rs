@@ -1,3 +1,6 @@
+use faraday_organisms::session_pane::SessionPaneModel;
+use faraday_present::SessionPress;
+
 /// The page under the sheets: one variant per child's page.
 pub enum Body<'s> {
     Home(Box<faraday_home::Model<'s>>),
@@ -22,4 +25,17 @@ pub enum Over<'s> {
     Published(faraday_organisms::sheet::DialogModel<'s, crate::Press>),
     /// The Secret out sheet, or the ask for the hold that saves its secret unprotected.
     Secrets(Box<faraday_organisms::sheet::DialogModel<'s, crate::Press>>),
+}
+
+impl<'s> Body<'s> {
+    /// The frame fills the session pane into the page that declares one (Home, Tools, Check), in
+    /// the page's own press.
+    pub fn fill_session(&mut self, pane: SessionPaneModel<'s, SessionPress>) {
+        match self {
+            Body::Home(m) => m.fill_session(pane),
+            Body::Checks(b) => b.fill_session(pane),
+            Body::Tools(b) => b.fill_session(pane),
+            Body::Keys(_) | Body::Wallets(_) | Body::Signing(_) | Body::Files(_) => {}
+        }
+    }
 }

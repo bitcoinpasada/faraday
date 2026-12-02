@@ -3,7 +3,6 @@ use faraday_kernel::{Line, Refused, Show, Tool, View, Worded};
 use faraday_lightning::Lightning;
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::nav::{Raise, SearchBarModel};
-use faraday_organisms::session_pane::SessionPaneModel;
 use faraday_organisms::{Offered, Shown};
 use faraday_ots_check::OtsCheck;
 use faraday_port::values::Anchor;
@@ -116,11 +115,7 @@ impl Tools {
                     ways: None,
                 }))
                 .with_panes(Panes {
-                    left: Left::Session(SessionPaneModel::empty(
-                        Shown::plain(s.home_box_heading),
-                        Shown::plain(s.session_nothing_loaded),
-                        false,
-                    )),
+                    left: Left::Session,
                     tile: Tile::Fill,
                     // The stacked arm is not built.
                     stacks: false,

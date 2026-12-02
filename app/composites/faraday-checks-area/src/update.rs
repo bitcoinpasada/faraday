@@ -123,6 +123,8 @@ fn press_on(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
         Press::Check(Tool::SeedCheck) => Effects::none().then(Msg::begin(false)),
         Press::Check(Tool::MultisigCheck) => Effects::none().then(Msg::begin(true)),
         Press::Check(tool) => Effects::none().out(Out::Go(tool)),
+        // The session answers a press on its pane's rows with nothing (04 §12.4).
+        Press::Session(_) => Effects::none(),
         Press::Backup => {
             state.set_menu(Menu::Up);
             Effects::none()

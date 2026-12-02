@@ -428,7 +428,11 @@ impl Run {
 
 /// The product on the small panel with the test vault in the session, at the vault list.
 fn at_vaults() -> Run {
-    let mut run = with_the_vault((480, 640, 286));
+    at_vaults_at((480, 640, 286))
+}
+
+fn at_vaults_at(size: (u16, u16, u16)) -> Run {
+    let mut run = with_the_vault(size);
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Place(faraday_home::Place::Vaults),
     ))));
@@ -1052,7 +1056,11 @@ fn with_the_key_loaded() -> Run {
 /// The test vault unlocked and everything its Load sheet offers loaded into the session: its key
 /// is one of Faraday's public samples.
 fn with_the_vault_loaded() -> Run {
-    let mut run = at_vaults();
+    with_the_vault_loaded_at((480, 640, 286))
+}
+
+fn with_the_vault_loaded_at(size: (u16, u16, u16)) -> Run {
+    let mut run = at_vaults_at(size);
     open_the_vault(&mut run);
     run.typed("test vault");
     run.touch_where(|p| {
@@ -2288,4 +2296,75 @@ fn a_message_is_signed_with_a_wallets_address_and_the_signature_verifies() {
         faraday_psbt::message::verify(&address, "hello!", signature).is_err(),
         "it verifies for no other text"
     );
+}
+
+/// Whether `p` is a press on a row of the session pane, as Home, Tools or Check carries it.
+fn is_session_row(p: &Press) -> bool {
+    use faraday_device::Press as D;
+    matches!(
+        p,
+        Press::App(AppPress::Device(
+            D::Home(faraday_home::Press::Session(_))
+                | D::Tools(faraday_tools_area::Press::Session(_))
+                | D::Checks(faraday_checks_area::Press::Session(_))
+        ))
+    )
+}
+
+/// Invariant: With a key and a wallet loaded, Home, Tools and Check each show them as rows of the session pane, at the phone's size and the laptop's, and a press on a row opens nothing.
+/// Regression: A page that declares the session pane is drawn with no model filled by the frame, so the pane is missing or reads Nothing loaded while the session holds a key.
+/// Owner: app
+#[test]
+fn home_tools_and_check_show_the_session_in_its_pane() {
+    for size in [(480, 640, 286), (1366, 768, 96)] {
+        let mut run = with_the_vault_loaded_at(size);
+        let to = |run: &mut Run, page: Page, place: faraday_home::Place| {
+            let open = Press::App(AppPress::Open(Page::Device(page)));
+            if has(run, &open) {
+                run.touch(&open);
+            } else {
+                home(run);
+                run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+                    faraday_home::Press::Place(place),
+                ))));
+            }
+        };
+        let pages = [
+            (faraday_device::Page::Home, faraday_home::Place::Vaults),
+            (
+                faraday_device::Page::Tools(faraday_tools_area::Page::Catalog),
+                faraday_home::Place::Tools,
+            ),
+            (
+                faraday_device::Page::Checks(faraday_checks_area::Page::Check),
+                faraday_home::Place::Check,
+            ),
+        ];
+        for (page, place) in pages {
+            if page == faraday_device::Page::Home {
+                home(&mut run);
+            } else {
+                to(&mut run, page, place);
+            }
+            let shown = run
+                .runtime
+                .hits()
+                .iter()
+                .filter(|h| is_session_row(&h.press))
+                .count();
+            assert!(shown >= 2, "{size:?}: {shown} session rows");
+            let before = run.page();
+            let row = run
+                .runtime
+                .hits()
+                .iter()
+                .find(|h| is_session_row(&h.press))
+                .map(|h| h.press.clone());
+            if let Some(row) = row {
+                run.touch(&row);
+            }
+            assert_eq!(run.page(), before, "{size:?}");
+            assert_eq!(run.sheets(), 0, "{size:?}");
+        }
+    }
 }

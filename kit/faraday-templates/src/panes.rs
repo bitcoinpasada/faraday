@@ -42,9 +42,10 @@ pub enum Tile {
 }
 
 /// What stands at a pair's left.
-pub enum Left<'s, A> {
-    /// The session pane, drawn by the container.
-    Session(SessionPaneModel<'s, A>),
+pub enum Left {
+    /// The session pane, drawn by the container from what the frame fills in ([`Parts::session`]):
+    /// a page declares it and holds no model of it.
+    Session,
     /// A pane the page draws itself at the place it is given ([`Parts::own`]).
     Own,
 }
@@ -60,8 +61,8 @@ pub enum Narrow {
 
 /// A page's panes, declared once beside its code: what stands at the left (the session pane's
 /// model, or a pane of the page's own) and the width rule of the tile.
-pub struct Panes<'s, A> {
-    pub left: Left<'s, A>,
+pub struct Panes {
+    pub left: Left,
     pub tile: Tile,
     /// Whether the tile stands under This session's card where the window has the height.
     pub stacks: bool,
@@ -93,6 +94,9 @@ pub struct Parts<'a, 's, A: Pressed> {
     pub on_placed: Option<OnPlaced<A>>,
     /// The scroll of the tile in a pair, which scrolls within the window's height.
     pub scroll: Option<Anchor>,
+    /// The session pane the frame filled in, which a pair's `Left::Session` draws; none where
+    /// the frame holds no session.
+    pub session: Option<&'a SessionPaneModel<'s, A>>,
 }
 
 impl<A: Pressed> Parts<'_, '_, A> {
@@ -104,6 +108,7 @@ impl<A: Pressed> Parts<'_, '_, A> {
             guide: None,
             on_placed: None,
             scroll: None,
+            session: None,
         }
     }
 }
@@ -325,7 +330,7 @@ pub fn pane_at_right(room: f32, guide: bool) -> Place {
     }
 }
 
-impl<A> Panes<'_, A> {
+impl Panes {
     /// Where the panes stand side by side in a `room` wide; `None` where the page has one
     /// column there.
     pub fn place(&self, room: f32) -> Option<Place> {
@@ -467,7 +472,7 @@ pub fn divider<A: Pressed>(ui: &mut Ui<'_, A>, (at, top, end): (f32, f32, f32)) 
 /// page's width, centred). `tile` draws the tile in the place it is given, `(x, y, w)`, and
 /// returns its height. Returns the height of both.
 pub fn draw<A: Pressed>(
-    m: &Panes<'_, A>,
+    m: &Panes,
     ui: &mut Ui<'_, A>,
     (x0, room): (f32, f32),
     y: f32,
@@ -479,7 +484,7 @@ pub fn draw<A: Pressed>(
 /// [`draw`] with what the page gives besides its panes: its own left pane, the open row's
 /// details, Guide's pane, the report of where the page stood and the tile's scroll.
 pub fn draw_with<A: Pressed>(
-    m: &Panes<'_, A>,
+    m: &Panes,
     ui: &mut Ui<'_, A>,
     (x0, room): (f32, f32),
     y: f32,
@@ -506,7 +511,7 @@ pub fn draw_with<A: Pressed>(
         row_details::content_h(d, ui, w - 2.0 * PAD) + 2.0 * PAD
     };
     // Stacked: the tile under This session's card where it all fits.
-    if let Left::Session(left) = &m.left
+    if let (Left::Session, Some(left)) = (&m.left, parts.session)
         && m.stacks
     {
         let card_h = session_pane::height(left, ui, hw);
@@ -517,7 +522,7 @@ pub fn draw_with<A: Pressed>(
         if let Some(under) = m.stack(y, card_h, tile_h, h) {
             report(ui, &parts, Placement::Stacked);
             let first = session_pane::draw_stacked(left, ui, (x0 + hx, y, hw), h - y - MARGIN_WIDE);
-            let under = if left.scan.is_some() {
+            let under = if left.has_scan() {
                 y + first + SPACER
             } else {
                 under
@@ -535,7 +540,7 @@ pub fn draw_with<A: Pressed>(
     let placed = m.place_in_area(room, (0.0, beside), guide);
     let Some(p) = placed else {
         report(ui, &parts, Placement::OneColumn);
-        return one_column(m, ui, (x0, room), y, &tile);
+        return one_column(m, parts.session, ui, (x0, room), y, &tile);
     };
     report(ui, &parts, Placement::Beside);
     let tx = x0 + p.card_x;
@@ -543,8 +548,10 @@ pub fn draw_with<A: Pressed>(
     // A row's details stand in the tile's place, both panes the window's height.
     if let Some(d) = parts.details {
         match &m.left {
-            Left::Session(left) => {
-                session_pane::draw_page(left, ui, (x0 + p.pane_x, y, p.pane_w, avail))
+            Left::Session => {
+                if let Some(left) = parts.session {
+                    session_pane::draw_page(left, ui, (x0 + p.pane_x, y, p.pane_w, avail));
+                }
             }
             Left::Own => {
                 if let Some(own) = parts.own.as_deref_mut() {
@@ -557,12 +564,16 @@ pub fn draw_with<A: Pressed>(
     }
     let tile_need = ui.measured(|ui| tile(ui, (0.0, 0.0, p.card_w)));
     let both = match &m.left {
-        Left::Session(left) => {
-            let pane_need = session_pane::page_content_h(left, ui, p.pane_w);
+        Left::Session => {
+            let pane_need = parts
+                .session
+                .map_or(0.0, |left| session_pane::page_content_h(left, ui, p.pane_w));
             let both = level(pane_need, tile_need, avail);
             let at = (x0 + p.pane_x, y, p.pane_w, both);
             let at = glided(ui, at);
-            session_pane::draw_page(left, ui, at);
+            if let Some(left) = parts.session {
+                session_pane::draw_page(left, ui, at);
+            }
             both
         }
         Left::Own => {
@@ -609,7 +620,8 @@ fn glided<A: Pressed>(ui: &mut Ui<'_, A>, at: (f32, f32, f32, f32)) -> (f32, f32
 
 /// The pane above the tile in the menu page's one column, centred.
 fn one_column<A: Pressed>(
-    m: &Panes<'_, A>,
+    m: &Panes,
+    session: Option<&SessionPaneModel<'_, A>>,
     ui: &mut Ui<'_, A>,
     (x0, room): (f32, f32),
     y: f32,
@@ -621,7 +633,7 @@ fn one_column<A: Pressed>(
         (0.0, room)
     };
     let above = match &m.left {
-        Left::Session(left) => session_pane::draw(left, ui, (x0 + ox, y, w)),
+        Left::Session => session.map_or(0.0, |left| session_pane::draw(left, ui, (x0 + ox, y, w))),
         // A page with a pane of its own draws it in the column itself.
         Left::Own => 0.0,
     };
@@ -728,9 +740,9 @@ mod tests {
         )
     }
 
-    fn panes<'s>(tile: Tile, stacks: bool, narrow: Narrow) -> Panes<'s, P> {
+    fn panes(tile: Tile, stacks: bool, narrow: Narrow) -> Panes {
         Panes {
-            left: Left::Session(session()),
+            left: Left::Session,
             tile,
             stacks,
             narrow,
@@ -899,7 +911,9 @@ mod tests {
         for (now, room) in [(0, 1366.0_f32), (10, 1920.0), (5000, 1920.0)] {
             let out = frame_in(&mut c, &at_rest(None), (&mut store, now), |ui| {
                 let m = panes(Tile::Card, false, Narrow::OneColumn);
-                let parts = Parts::none();
+                let pane = session();
+                let mut parts = Parts::none();
+                parts.session = Some(&pane);
                 draw_with(&m, ui, (0.0, room), 8.0, parts, |_, _| 120.0);
             });
             hits.push(format!("{:?}", out.pace));

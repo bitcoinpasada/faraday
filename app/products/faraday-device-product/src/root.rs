@@ -274,10 +274,19 @@ impl Root for Device {
         let Some(app) = tops.app() else {
             return;
         };
-        let Some(screen) = crate::present::screen(app, tops.settings(), tops.vaults(), view, show)
+        let Some(mut screen) =
+            crate::present::screen(app, tops.settings(), tops.vaults(), view, show)
         else {
             return;
         };
+        // The page declares its session pane; the frame fills it with the session owner's.
+        if let Some(session) = tops.session() {
+            let pane = <faraday_session::Session as faraday_present::Present>::present(
+                session, view, show,
+            )
+            .into_pane();
+            screen.body.fill_session(pane);
+        }
         faraday_present::draw(&screen, ui);
     }
 }

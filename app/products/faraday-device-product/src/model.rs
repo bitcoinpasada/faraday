@@ -14,3 +14,16 @@ pub enum Over<'s> {
     Vaults(faraday_vaults::SheetModel<'s>),
     Frame(FrameSheetModel<'s>),
 }
+
+impl<'s> Body<'s> {
+    /// The frame fills the session pane the session owner presents into the page that declares
+    /// one; an owner's page (Settings, Vaults) has none.
+    pub fn fill_session(
+        &mut self,
+        pane: faraday_organisms::session_pane::SessionPaneModel<'s, faraday_present::SessionPress>,
+    ) {
+        if let Body::Device(b) = self {
+            b.fill_session(pane);
+        }
+    }
+}

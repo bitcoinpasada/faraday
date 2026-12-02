@@ -14,7 +14,7 @@ use faraday_atoms::{Anchor, Glyph, Offered, Pressed, Shown, Ui};
 use faraday_organisms::content::{self, Content};
 use faraday_organisms::nav;
 use faraday_organisms::row_details::RowDetailsModel;
-use faraday_organisms::session_pane::{self, SessionRow};
+use faraday_organisms::session_pane::{self, SessionPaneModel, SessionRow};
 use faraday_tokens::dims::{
     BODY_L, BODY_M, CATALOG_TILE_MIN, CHEVRON, DISABLED_CONTAINER, DISABLED_CONTENT, GAP, GRID,
     HOME_BOX_KEYS, HOME_BOX_MIN_ROWS, HOME_RESULTS_ROWS, HOME_TILE_GLYPH, LABEL_S, LEAD_MAX,
@@ -98,7 +98,10 @@ pub struct MenuPageModel<'s, A: Pressed> {
     bar_still: bool,
     /// The page's panes on the wide layout: a session pane beside its tile; none where the page
     /// has no pane.
-    panes: Option<Panes<'s, A>>,
+    panes: Option<Panes>,
+    /// The session pane the frame filled in where the panes say `Left::Session`
+    /// ([`MenuPageModel::fill_session`]): a page declares the pane and never holds one of its own.
+    session: Option<SessionPaneModel<'s, A>>,
     sections: Vec<Section<'s, A>>,
     /// What stands above the search bar (Home's lead), across the page's width.
     above: Option<Content<'s, A>>,
@@ -124,6 +127,7 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
             fixed_columns: None,
             bar_still: false,
             panes: None,
+            session: None,
             sections,
             above: None,
             results: None,
@@ -157,7 +161,7 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
     }
 
     /// The page's panes on the wide layout.
-    pub fn with_panes(mut self, panes: Panes<'s, A>) -> Self {
+    pub fn with_panes(mut self, panes: Panes) -> Self {
         self.panes = Some(panes);
         self
     }
@@ -184,6 +188,13 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
     pub fn with_on_placed(mut self, on_placed: OnPlaced<A>) -> Self {
         self.on_placed = Some(on_placed);
         self
+    }
+
+    /// The frame fills the session pane into the page it draws: what the session owner built, in
+    /// this page's press. Drawn where the page's panes say `Left::Session`; the page declares
+    /// that and holds no model.
+    pub fn fill_session(&mut self, pane: SessionPaneModel<'s, A>) {
+        self.session = Some(pane);
     }
 
     /// The page's own left pane where its [`Panes`] say `Left::Own`.
@@ -218,7 +229,7 @@ pub type OwnFn<'s, A> = &'s dyn Fn(&mut Ui<'_, A>, (f32, f32, f32)) -> f32;
 /// as `panes` where the page has none of its own.
 pub struct Results<'s, A> {
     pub sections: Vec<Section<'s, A>>,
-    pub panes: Option<Panes<'s, A>>,
+    pub panes: Option<Panes>,
 }
 
 /// Whether the page down to the search bar stays still while a search is typed, only the results
@@ -760,6 +771,7 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
                 guide: None,
                 on_placed: m.on_placed,
                 scroll: Some(panes.tile_scroll),
+                session: m.session.as_ref(),
             };
             crate::panes::draw_with(panes, ui, (0.0, cw), y, parts, tile)
         }
