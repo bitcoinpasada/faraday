@@ -170,22 +170,21 @@ pub enum KeptOf {
 }
 
 /// One thing the session holds and an open vault holds a copy of, with the vault's name.
-    /// The amounts of the inputs.
 /// One thing the session holds, with a vault that holds a copy.
-/// What is held in the vault.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeptIn {
+    /// What is held in the vault.
     pub of: KeptOf,
     /// The vault's label, else the file it was opened from.
     pub vault: Text,
 }
 
-/// A record put into an open vault.
 /// A record into an open vault, from a feature outside the vault area (`None`: the current one).
-/// The vault to put it in, or the current one.
+/// A record put into an open vault.
 pub struct Put {
-    /// The record.
+    /// The vault to put it in, or the current one.
     pub vault: Option<VaultId>,
+    /// The record.
     pub record: Record,
     /// The person has said yes to saving a codex32 share where the vault already holds a share of
     /// the same set at the same index (the same threshold, identifier, share index and key) under
@@ -193,10 +192,10 @@ pub struct Put {
     pub also: bool,
 }
 
-/// The change that closes the open vaults.
 /// The only change no feature gives: only the runtime gives it, at a lock (05 §7.2).
-/// Whether the vaults are sealed as they close.
+/// The change that closes the open vaults.
 pub struct Close {
+    /// Whether the vaults are sealed as they close.
     pub seal: bool,
     /// The lock is the idle timer's: no one is there to ask, so a vault that cannot be sealed is
     /// let go (`main`'s `idle_locked_after`).
@@ -215,20 +214,20 @@ pub enum PlanChange {
     Notes(Box<PlanNotes>),
 }
 
-/// A plan to save.
 /// A plan to save, in owned parts (the owner builds the record).
+/// A plan to save.
 pub struct PlanSave {
     /// The wallet as the vault keeps it (its checksummed descriptor).
-    /// The policy of the wallet.
     pub wallet_text: String,
+    /// The policy of the wallet.
     pub policy: faraday_bip::policy::WalletPolicy,
     /// Fingerprints of the keys made here with their backup pending.
-    /// The plan's shape.
     pub held: Vec<faraday_bip::keys::Fingerprint>,
+    /// The plan's shape.
     pub shape: faraday_plan::Shape,
     /// The medium files move on, as the map names it.
-    /// The answers the plan was made with.
     pub medium: String,
+    /// The answers the plan was made with.
     pub answers: faraday_plan::Answers,
     /// The places' names.
     pub names: Vec<String>,
@@ -253,10 +252,10 @@ pub struct PlanSave {
 
 /// A change of the chart to a wallet's notes.
 /// A change of the chart to a wallet's notes.
-/// The policy of the wallet.
 pub struct PlanNotes {
-    /// What the chart changes.
+    /// The policy of the wallet.
     pub policy: faraday_bip::policy::WalletPolicy,
+    /// What the chart changes.
     pub edit: NoteEdit,
     /// The plan the chart shows, saved into the current vault with the note where no open vault
     /// keeps the wallet's plan (`main`'s `chart_notes_change`).
@@ -267,10 +266,10 @@ pub struct PlanNotes {
 pub enum NoteEdit {
     /// Things of the map checked on a date.
     /// Things of the map checked on a date.
-    /// The things checked.
     Check {
-        /// The date of the check.
+        /// The things checked.
         things: Vec<(faraday_plan::At, faraday_plan::What)>,
+        /// The date of the check.
         date: Text,
     },
     /// The holder's name of a key; empty takes it away.
@@ -280,21 +279,22 @@ pub enum NoteEdit {
 }
 
 /// The signatures a nonce check found valid in one transaction, to be noted in the history
-/// The signatures a nonce check found valid in one transaction.
 /// (03 §7.5). Answered `()` in every case: what is not noted is not an error.
-/// The transaction's hash.
+/// The signatures a nonce check found valid in one transaction.
 pub struct NoteNonces {
-    /// The signatures found.
+    /// The transaction's hash.
     pub tx: [u8; 32],
+    /// The signatures found.
     pub entries: Vec<NonceEntry>,
 }
 
 /// What a transaction signed here stated for its inputs, to be noted (03 §7.7). Answered `()` in
-/// What a transaction signed here stated for its inputs.
 /// every case: what is not noted is not an error.
-/// The transaction's hash.
+/// What a transaction signed here stated for its inputs.
 pub struct NoteAmounts {
+    /// The transaction's hash.
     pub tx: [u8; 32],
+    /// The amounts of the inputs.
     pub amounts: Vec<u64>,
 }
 
@@ -547,14 +547,14 @@ change!(Vaults, KeepTicks => Result<(), TicksRefusal>, Err(TicksRefusal::NoVault
 /// BIP-340's `R.x`; a MuSig2 partial's first public nonce) and the message it verified against
 /// (its sighash; for a MuSig2 partial, SHA-256 of the sighash and the aggregate nonce). Not
 /// secret.
-    /// The message signed.
 /// A signature a nonce check found valid.
-/// The signing key.
 #[derive(Public, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct NonceEntry {
-    /// The nonce.
+    /// The signing key.
     pub key: [u8; 32],
+    /// The nonce.
     pub r: [u8; 32],
+    /// The message signed.
     pub msg: [u8; 32],
 }
 

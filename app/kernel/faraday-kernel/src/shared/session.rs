@@ -425,7 +425,6 @@ pub enum MessageAt {
 
 /// Why `SignMessage` signed nothing: `main`'s refusals of its two signing calls and of the
 /// press, typed. Public data only.
-    /// The passphrase to check.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum MessageRefusal {
     /// The key is held for its backup (`message_waits_backup`).
@@ -451,12 +450,12 @@ pub enum MessageRefusal {
     /// The signing's own refusal (a format the script cannot sign).
     Format(faraday_psbt::message::Error),
 }
-/// Takes a key into the session.
 
-/// The key to add.
+/// Takes a key into the session.
 pub struct AddKey {
-    /// The passphrase to apply to it, if any.
+    /// The key to add.
     pub key: KeyInput,
+    /// The passphrase to apply to it, if any.
     pub passphrase: Option<SecretText>,
 }
 
@@ -464,12 +463,12 @@ pub struct AddKey {
 /// passphrase search found, `SearchFound.suffix`), as `main`'s `Keys::add_with_suffix`. The suffix
 /// is moved in and wipes as it drops; the new key is answered by its handle. Refused as `AddKey`
 /// is (a stick attached, Practice, a key already held) and for a key not loaded or with no words.
-/// The loaded key the new one is made from.
 pub struct AddFound {
-    /// The suffix added to its words.
+    /// The loaded key the new one is made from.
     pub key: KeyId,
-    /// The name of the new key.
+    /// The suffix added to its words.
     pub suffix: SecretText,
+    /// The name of the new key.
     pub label: Text,
 }
 
@@ -480,14 +479,14 @@ pub struct AddFound {
 /// recorded as a child seed of it only when `record`. The new key is answered by its handle.
 /// Refused as `AddKey` is (a stick attached, a key already held, not a sample in Practice, a
 /// moving session) and as `Words` for a key not loaded or a length or index BIP-85 does not take.
-/// The key it is made from, by master fingerprint.
 pub struct AddChild {
-    /// The number of words of the new key.
+    /// The key it is made from, by master fingerprint.
     pub parent: Fingerprint,
-    /// The index the new key is made at.
+    /// The number of words of the new key.
     pub words: u8,
-    /// Whether the child is recorded with the session.
+    /// The index the new key is made at.
     pub index: u32,
+    /// Whether the child is recorded with the session.
     pub record: bool,
 }
 
@@ -499,43 +498,43 @@ pub struct KeepCheck(pub faraday_keys::TakenCheck);
 /// `KeepCheck`'s refusal: `main`'s refusal, and the check moved back whole where it was not kept,
 /// for the flow to hold again. A session that is moving (the lock that follows wipes all) and a
 /// change that faults drop the check, wiped, and give `None`.
-/// Why the key was not kept.
 pub struct NotKept {
-    /// The check taken of the key, if any.
+    /// Why the key was not kept.
     pub why: Refusal,
+    /// The check taken of the key, if any.
     pub check: Option<faraday_keys::TakenCheck>,
 }
-/// Takes a key out of the session.
 
+/// Takes a key out of the session.
 pub struct RemoveKey(pub KeyId);
 
 /// Keep the published key for testing: the caution does not come again for it this session.
 pub struct KeepPublished(pub KeyId);
+
 /// Takes every key out of the session.
-
 pub struct RemoveAll;
-/// Adds a wallet to the session.
 
-/// The policy of the wallet.
+/// Adds a wallet to the session.
 pub struct AddWallet {
-    /// The name to give it, if any.
+    /// The policy of the wallet.
     pub policy: WalletPolicy,
-    /// Where it came from.
+    /// The name to give it, if any.
     pub name: Option<Text>,
+    /// Where it came from.
     pub source: WalletSource,
 }
-/// Confirms a wallet the person was shown.
 
+/// Confirms a wallet the person was shown.
 pub struct ConfirmWallet(pub Confirm);
 
 /// The named way a wallet comes in with no sheet (F254, `main`'s `add_kept`): the person's own
 /// records, a vault's wallets and the public samples. The session's other refusals stand.
-/// The policy of the wallet.
 pub struct AddKept {
-    /// The name of the wallet, if any.
+    /// The policy of the wallet.
     pub policy: WalletPolicy,
-    /// Where it came from.
+    /// The name of the wallet, if any.
     pub name: Option<Text>,
+    /// Where it came from.
     pub source: WalletSource,
 }
 
@@ -547,34 +546,35 @@ pub struct AddLoaded(pub faraday_keys::job::KeysLoaded);
 
 /// What `AddLoaded` added: the handles of the keys that joined, in the order they came, and why
 /// each key of the load was left out.
-/// The keys the wallet loaded.
 pub struct Loaded {
-    /// The refusals of the keys that were not loaded.
+    /// The keys the wallet loaded.
     pub keys: Vec<KeyId>,
+    /// The refusals of the keys that were not loaded.
     pub refused: Vec<Refusal>,
 }
+
 /// Takes a wallet out of the session.
-
 pub struct RemoveWallet(pub WalletId);
-/// Renames a wallet.
 
-/// The wallet to rename.
+/// Renames a wallet.
 pub struct RenameWallet {
-    /// Its new name.
+    /// The wallet to rename.
     pub wallet: WalletId,
+    /// Its new name.
     pub name: Text,
 }
-/// Marks a wallet as checked.
 
+/// Marks a wallet as checked.
 pub struct MarkChecked(pub WalletId);
 
 /// Whether the passphrase makes the fingerprint `key` from the words of the loaded key with that
 /// fingerprint: the session works it out in a job of its own (a key's words never leave it), and
 /// answers `true` for a match; false for a key not loaded or with no words. The passphrase is
 /// moved in and wiped when the job ends.
-/// The master fingerprint of the key.
 pub struct CheckPassphrase {
+    /// The master fingerprint of the key.
     pub key: [u8; 4],
+    /// The passphrase to check.
     pub passphrase: SecretText,
 }
 
@@ -842,7 +842,6 @@ pub enum Searched {
 }
 
 /// What `WithPassphrase` does with the key the words and the passphrase make.
-    /// The passphrase to apply.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum PassphraseThen {
     /// Answer its fingerprint and add nothing.
@@ -854,9 +853,10 @@ pub enum PassphraseThen {
 /// Works out the key a loaded key's words and a typed passphrase make (03 §7.3). The key is
 /// named by its fingerprint, as `CheckPassphrase` names it; the key made is labelled "<the loaded
 /// key's label> · passphrase" by the session.
-/// The master fingerprint of the key.
 pub struct WithPassphrase {
+    /// The master fingerprint of the key.
     pub key: [u8; 4],
+    /// The passphrase to apply.
     pub passphrase: SecretText,
     /// What to do with the passphrased key.
     pub then: PassphraseThen,

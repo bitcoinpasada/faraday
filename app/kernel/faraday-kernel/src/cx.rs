@@ -301,15 +301,15 @@ pub struct PracticeSamples {
 }
 
 /// One sample New key hands out: the word it is made of, its word count and its two fingerprints.
-    /// The key's master fingerprint with its passphrase.
-/// The handout's name.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct Handout {
-    /// The number of words.
+    /// The handout's name.
     pub name: &'static str,
-    /// The key's master fingerprint without a passphrase.
+    /// The number of words.
     pub words: u8,
+    /// The key's master fingerprint without a passphrase.
     pub plain: [u8; 4],
+    /// The key's master fingerprint with its passphrase.
     pub with_passphrase: [u8; 4],
 }
 
