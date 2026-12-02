@@ -899,7 +899,7 @@ mod tests {
         for (now, room) in [(0, 1366.0_f32), (10, 1920.0), (5000, 1920.0)] {
             let out = frame_in(&mut c, &at_rest(None), (&mut store, now), |ui| {
                 let m = panes(Tile::Card, false, Narrow::OneColumn);
-                let mut parts = Parts::none();
+                let parts = Parts::none();
                 draw_with(&m, ui, (0.0, room), 8.0, parts, |_, _| 120.0);
             });
             hits.push(format!("{:?}", out.pace));
