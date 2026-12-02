@@ -2406,3 +2406,197 @@ fn the_lock_sheet_names_a_key_kept_nowhere_and_a_vault_the_seals_cannot_write() 
     assert_eq!(count("Waiting for randomness"), 1, "{drawn}");
     assert_eq!(count("a vault with changes"), 0, "{drawn}");
 }
+
+// The key route (04 §12.6.7): a typed key reaches the focused field through one route from the
+// root, and the on-screen keyboard types through the same route.
+
+type SeedOwn = faraday_seed_checks::Press;
+
+fn seed_press(is: impl Fn(&SeedOwn) -> bool) -> impl Fn(&Press) -> bool {
+    move |p| {
+        matches!(p, Press::App(AppPress::Device(faraday_device::Press::Checks(
+            faraday_checks_area::Press::SeedChecks(faraday_present::FlowPress::Own(s))
+        ))) if is(s))
+    }
+}
+
+fn tools_tile(run: &mut Run, tool: faraday_kernel::Tool) {
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Place(faraday_home::Place::Tools),
+    ))));
+    let tile = Press::App(AppPress::Device(faraday_device::Press::Tools(
+        faraday_tools_area::Press::Catalog(tool),
+    )));
+    run.scroll_to(&tile);
+    run.touch(&tile);
+    run.rest();
+}
+
+fn keys_of(run: &mut Run, text: &str) {
+    for c in text.chars() {
+        run.input(Input::Key(faraday_port::event::Key::Char(c)));
+    }
+    run.rest();
+}
+
+/// Check a seed's Type way, on the small panel.
+fn at_seed_type() -> Run {
+    let mut run = Run::start();
+    run.watch_text();
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Place(faraday_home::Place::Check),
+    ))));
+    let tile = Press::App(AppPress::Device(faraday_device::Press::Checks(
+        faraday_checks_area::Press::Check(faraday_kernel::Tool::SeedCheck),
+    )));
+    run.scroll_to(&tile);
+    run.touch(&tile);
+    run.rest();
+    run.bring_where(seed_press(|p| matches!(p, SeedOwn::Type)));
+    run.rest();
+    run
+}
+
+const SEED_WORDS: &str =
+    "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+
+/// Invariant: On Check my seed the words, the passphrase and the path are typed with the keyboard: each box takes the keys, and Enter takes the words.
+/// Regression: The Checks area routed no key, so a seed's words, passphrase and path could not be typed.
+/// Owner: app
+#[test]
+fn check_a_seed_takes_its_words_passphrase_and_path_typed() {
+    let mut run = at_seed_type();
+    for w in SEED_WORDS.split(' ') {
+        keys_of(&mut run, w);
+        run.input(Input::Key(faraday_port::event::Key::Enter));
+    }
+    run.rest();
+    assert!(
+        run.texts().iter().any(|t| t == "abandon"),
+        "the words are drawn: {:?}",
+        run.texts()
+    );
+    run.bring_where(seed_press(|p| matches!(p, SeedOwn::Words)));
+    run.rest();
+    run.bring_where(seed_press(|p| matches!(p, SeedOwn::AddPass)));
+    run.rest();
+    run.bring_where(seed_press(|p| {
+        matches!(p, SeedOwn::Pass(faraday_pass_field::Press::Eye))
+    }));
+    run.rest();
+    keys_of(&mut run, "hunter2");
+    assert!(
+        run.texts().iter().any(|t| t.contains("hunter2")),
+        "the passphrase typed is drawn"
+    );
+    run.bring_where(seed_press(|p| {
+        matches!(
+            p,
+            SeedOwn::Pass(faraday_pass_field::Press::Box(
+                faraday_pass_field::Which::Again
+            ))
+        )
+    }));
+    keys_of(&mut run, "hunter2");
+    run.bring_where(seed_press(|p| matches!(p, SeedOwn::UsePass)));
+    run.rest();
+    run.bring_where(seed_press(|p| matches!(p, SeedOwn::Other)));
+    run.rest();
+    run.bring_where(seed_press(|p| matches!(p, SeedOwn::PathField)));
+    keys_of(&mut run, "84h");
+    assert!(
+        run.texts().iter().any(|t| t.contains("84h")),
+        "the path typed is drawn"
+    );
+}
+
+/// Invariant: A key typed on Lightning node key's words goes where the caret is (Home moves it), and its passphrase takes typing too.
+/// Regression: Arrows, Home and End never reached a field, and the node key's passphrase took no key.
+/// Owner: app
+#[test]
+fn lightning_node_key_takes_the_caret_and_the_passphrase() {
+    let mut run = Run::start();
+    run.watch_text();
+    tools_tile(&mut run, faraday_kernel::Tool::LightningNode);
+    run.bring_where(lightning_press(|p| {
+        matches!(
+            p,
+            faraday_present::FlowPress::Own(faraday_lightning::LightningPress::Pick(
+                faraday_lightning::NodeSource::CoreLightning
+            ))
+        )
+    }));
+    run.rest();
+    keys_of(&mut run, "ab");
+    run.input(Input::Key(faraday_port::event::Key::Home));
+    keys_of(&mut run, "c");
+    assert!(run.texts().iter().any(|t| t == "cab"), "{:?}", run.texts());
+    for press in [
+        faraday_pass_field::Press::Eye,
+        faraday_pass_field::Press::Box(faraday_pass_field::Which::First),
+    ] {
+        run.bring_where(lightning_press(move |p| {
+            matches!(
+                p,
+                faraday_present::FlowPress::Own(faraday_lightning::LightningPress::Pass(q))
+                    if *q == press
+            )
+        }));
+        run.rest();
+    }
+    keys_of(&mut run, "pw12");
+    assert!(
+        run.texts().iter().any(|t| t.contains("pw12")),
+        "{:?}",
+        run.texts()
+    );
+}
+
+/// Invariant: With a typed field focused the on-screen keyboard is drawn on the small panel, its keys type into the field and Shift gives capitals.
+/// Regression: The product declared no keyboard, so nothing was typed without a hardware keyboard, and Shift pressed nothing.
+/// Owner: app
+#[test]
+fn the_on_screen_keyboard_types_into_the_focused_field() {
+    use faraday_port::event::{Key, KeyBy};
+    let typed = |c: char| {
+        seed_press(
+            move |p| matches!(p, SeedOwn::Key(t) if t.by == KeyBy::Screen && t.key == Key::Char(c)),
+        )
+    };
+    let mut run = at_seed_type();
+    assert!(
+        run.draws_where(typed('a')),
+        "the keyboard is up for the words"
+    );
+    run.touch_where(typed('a'));
+    run.rest();
+    assert!(run.texts().iter().any(|t| t.contains('a')));
+
+    let mut run = Run::start();
+    run.watch_text();
+    tools_tile(&mut run, faraday_kernel::Tool::LightningNode);
+    run.bring_where(lightning_press(|p| {
+        matches!(
+            p,
+            faraday_present::FlowPress::Own(faraday_lightning::LightningPress::Pick(
+                faraday_lightning::NodeSource::CoreLightning
+            ))
+        )
+    }));
+    run.rest();
+    let key = |c: char| {
+        lightning_press(move |p| {
+            matches!(p, faraday_present::FlowPress::Own(faraday_lightning::LightningPress::WordsKey(t))
+                if t.by == KeyBy::Screen && t.key == Key::Char(c))
+        })
+    };
+    assert!(run.draws_where(key('q')) && !run.draws_where(key('Q')));
+    run.touch(&Press::App(AppPress::Shift));
+    assert!(
+        run.draws_where(key('Q')) && !run.draws_where(key('q')),
+        "Shift gives capitals"
+    );
+    run.touch_where(key('Q'));
+    run.rest();
+    assert!(run.texts().iter().any(|t| t == "Q"), "{:?}", run.texts());
+}

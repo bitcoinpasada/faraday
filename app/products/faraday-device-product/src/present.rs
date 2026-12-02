@@ -7,7 +7,9 @@ use faraday_organisms::nav::{
 use faraday_organisms::{ButtonModel, Icon, NameSuffix, Offered, Shown, Style};
 use faraday_port::values::Anchor;
 use faraday_present::{Present, ScreenModel, offer};
-use faraday_templates::screen::{BarSearch, Keyboard, FrameModel, Nav, Notice, SIDEBAR_W, Side, nav_of};
+use faraday_templates::screen::{
+    BarSearch, FrameModel, Keyboard, Nav, Notice, SIDEBAR_W, Side, nav_of,
+};
 
 use crate::{App, AppPress, Body, DeviceApp, Msg, Over, Page, Press, Refusal};
 
