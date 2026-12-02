@@ -579,6 +579,7 @@ impl AtLock for Store {
             // `main` asks first at a lock only for what a lock loses of the flows and the
             // vaults; a held key alone does not (its hold is the backup flow's).
             asks_first: None,
+            holds_idle_off: false,
         }
     }
 

@@ -125,11 +125,11 @@ pub(crate) fn tick(state: &mut State, cx: &Ctx<'_>) -> Fx {
 
 /// Whether the idle lock holds off (`main`'s `lock_held`, `in_progress.rs:1130`): a Make a new
 /// wallet flow begun with its keys kept nowhere, and nothing else: a key held for its backup is
-/// idle-locked like any other. Open: no state says so yet (`faraday-create`'s `MakeWallet` is a
-/// skeleton), so the idle lock never holds off; when it is built the Lock sheet's ask
-/// (`lock_asks`) reads the same fact, as `main`'s `lock_ends_create` does.
-fn lock_held(_view: &View<'_>) -> bool {
-    false
+/// idle-locked like any other. A state sets `Holds::holds_idle_off` for it (`faraday-create`'s), worked
+/// out where the flow's state lives; the Lock sheet's ask (`lock_asks`) reads the same fact, as
+/// `main`'s `lock_ends_create` does.
+fn lock_held(view: &View<'_>) -> bool {
+    view.facts.holds.holds_idle_off
 }
 
 /// The idle warning comes up over any sheet but a lock's own (a code on the QR sheet goes too),
@@ -271,7 +271,7 @@ mod tests {
         assert!(locked_idle(&tick_at(&mut state, &later).outs));
     }
 
-    /// Invariant: A key held for its backup is idle-locked like any other: the warning comes and the lock follows; only a Make a new wallet flow with its keys kept nowhere holds the idle lock off, and that is not built.
+    /// Invariant: A key held for its backup is idle-locked like any other: the warning comes and the lock follows; only a Make a new wallet flow with its keys kept nowhere holds the idle lock off, and that flag is `Holds::holds_idle_off`.
     /// Regression: A held key keeps the device from ever locking, so it stays in memory while the person is away.
     /// Owner: app
     /// Holds: main `in_progress.rs:1130` (`lock_held` is the Create flow alone) and `state.rs:2572`.
@@ -338,6 +338,37 @@ mod tests {
             crate::Msg::Press(crate::Press::Away),
             &view.ctx(),
         ))
+    }
+
+    /// Invariant: The idle lock holds off while a state sets the hold-off flag, even when a vault's changes are also named; a lost-changes ask alone does not hold it off, and the lock fires.
+    /// Regression: The idle lock holds on any named loss, so a vault's unsealed changes stop it, or it ignores the flag and wipes a new wallet's keys that exist nowhere else.
+    /// Owner: app
+    #[test]
+    fn only_the_hold_off_flag_holds_the_idle_lock_off() {
+        let keys = Holds {
+            asks_first: Some(Loss("create.keys")),
+            holds_idle_off: true,
+            ..Holds::NONE
+        };
+        let vault = Holds {
+            asks_first: Some(Loss("a vault with changes")),
+            ..Holds::NONE
+        };
+        let idles = |hold: Holds| {
+            let mut state = State::new(None);
+            let at = |now| {
+                TestView::device()
+                    .with_idle(30, 60)
+                    .with_holds(hold)
+                    .with_now(now)
+            };
+            let _ = tick_at(&mut state, &at(0));
+            locked_idle(&tick_at(&mut state, &at(40 * MIN)).outs)
+        };
+        assert!(!idles(keys));
+        assert!(!idles(vault.merge(keys)));
+        assert!(!idles(keys.merge(vault)));
+        assert!(idles(vault), "a loss alone does not hold the idle lock off");
     }
 
     /// Invariant: The device powers off at the idle power-off time only when offline, with nothing lockable and the Outbox empty; a waiting file keeps the Locked sheet up instead.

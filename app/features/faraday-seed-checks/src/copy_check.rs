@@ -333,6 +333,7 @@ impl AtLock for Into {
             },
             session: false,
             asks_first: None,
+            holds_idle_off: false,
         }
     }
 

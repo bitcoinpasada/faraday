@@ -576,6 +576,7 @@ impl AtLock for State {
                 || self.gone.is_some(),
             session: self.card.is_some() || self.note.is_some() || self.reads > 0,
             asks_first: None,
+            holds_idle_off: false,
         }
     }
 

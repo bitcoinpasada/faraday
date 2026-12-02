@@ -224,6 +224,7 @@ impl AtLock for Flow {
             typed: !self.words.is_empty() || self.pass.holds_any() || self.ways.grid().holds_any(),
             session: false,
             asks_first: None,
+            holds_idle_off: false,
         }
     }
 

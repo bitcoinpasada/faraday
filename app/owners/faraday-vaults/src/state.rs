@@ -606,6 +606,7 @@ impl AtLock for Open {
                 .iter()
                 .any(|o| self.changed(o.id))
                 .then_some(Loss("a vault with changes")),
+            holds_idle_off: false,
         }
     }
 

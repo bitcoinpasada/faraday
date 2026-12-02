@@ -86,6 +86,7 @@ impl AtLock for Held {
             typed: self.any(),
             session: false,
             asks_first: None,
+            holds_idle_off: false,
         }
     }
 

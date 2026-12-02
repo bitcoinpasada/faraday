@@ -187,6 +187,7 @@ impl<P: Place> AtLock for ProbeState<P> {
             typed: self.typed,
             session: false,
             asks_first: None,
+            holds_idle_off: false,
         }
     }
 

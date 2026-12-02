@@ -648,6 +648,7 @@ impl AtLock for State {
             typed: self.entered_any(),
             session: false,
             asks_first: None,
+            holds_idle_off: false,
         }
     }
 

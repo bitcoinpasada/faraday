@@ -97,7 +97,7 @@ pub(crate) fn lock(state: &mut State, seal: bool, idle: bool) -> Fx {
 /// `Msg::ModeLock`, whether or not anything would be lost (its file case is inside it).
 fn lock_asks(view: &View<'_>) -> bool {
     // A vault with changes a seal would write (the vault owner names it) and a Create flow whose
-    // keys are kept nowhere (`lock_ends_create`; open: that state sets none yet): what the
+    // keys are kept nowhere (`lock_ends_create`; `faraday-create`'s state sets it): what the
     // states name in `Holds::asks_first`. A held key alone does not ask (the session owner's
     // `asks_first` is none for it).
     let loses = view.facts.holds.asks_first.is_some();

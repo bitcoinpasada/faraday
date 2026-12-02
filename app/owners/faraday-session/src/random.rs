@@ -243,6 +243,7 @@ impl AtLock for Random {
             typed: false,
             session: self.own.is_some(),
             asks_first: None,
+            holds_idle_off: false,
         }
     }
 

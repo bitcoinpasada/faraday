@@ -61,6 +61,7 @@ impl AtLock for Shape {
             typed: false,
             session: !self.keys.is_empty() || self.cosigner_typed(),
             asks_first: None,
+            holds_idle_off: false,
         }
     }
 

@@ -318,6 +318,7 @@ impl AtLock for Forms {
             typed: self.typed(),
             session: false,
             asks_first: None,
+            holds_idle_off: false,
         }
     }
 

@@ -111,6 +111,7 @@ impl AtLock for MakeWallet {
             typed,
             session: false,
             asks_first: self.keys_kept_nowhere().then_some(KEYS_KEPT_NOWHERE),
+            holds_idle_off: self.keys_kept_nowhere(),
         }
     }
 

@@ -79,6 +79,7 @@ impl AtLock for Codes {
             typed: self.any(),
             session: false,
             asks_first: None,
+            holds_idle_off: false,
         }
     }
 

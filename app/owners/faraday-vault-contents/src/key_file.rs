@@ -158,6 +158,7 @@ impl AtLock for KeyFiles {
             typed: false,
             session: false,
             asks_first: None,
+            holds_idle_off: false,
         }
     }
 

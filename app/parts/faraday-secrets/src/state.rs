@@ -147,6 +147,7 @@ impl AtLock for State {
             typed: self.out.as_ref().is_some_and(|o| !o.to_visit),
             session: false,
             asks_first: None,
+            holds_idle_off: false,
         }
     }
 

@@ -202,6 +202,7 @@ impl AtLock for Held {
             typed: self.parts.is_some() || self.vault.is_some(),
             session: false,
             asks_first: None,
+            holds_idle_off: false,
         }
     }
 
@@ -223,6 +224,7 @@ impl AtLock for MadeParts {
             typed: self.0.is_some(),
             session: false,
             asks_first: None,
+            holds_idle_off: false,
         }
     }
 

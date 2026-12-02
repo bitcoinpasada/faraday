@@ -35,6 +35,9 @@ pub struct Holds {
     pub session: bool,
     /// A lock would lose this; the Lock sheet names it and asks first.
     pub asks_first: Option<Loss>,
+    /// A lock the idle timer starts would lose this for good, so the idle lock holds off while
+    /// it is set (a person's own Lock still asks first). Merged by or.
+    pub holds_idle_off: bool,
 }
 
 impl Holds {
@@ -44,6 +47,7 @@ impl Holds {
         typed: false,
         session: false,
         asks_first: None,
+        holds_idle_off: false,
     };
 
     /// A secret on its way where `held`, nothing else.
@@ -63,6 +67,7 @@ impl Holds {
             typed: self.typed || other.typed,
             session: self.session || other.session,
             asks_first: self.asks_first.or(other.asks_first),
+            holds_idle_off: self.holds_idle_off || other.holds_idle_off,
         }
     }
 

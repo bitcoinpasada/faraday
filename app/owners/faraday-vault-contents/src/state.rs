@@ -96,6 +96,7 @@ impl AtLock for Place {
             typed: false,
             session: false,
             asks_first: None,
+            holds_idle_off: false,
         }
     }
 
@@ -167,6 +168,7 @@ impl AtLock for Secrets {
             typed: self.any(),
             session: false,
             asks_first: None,
+            holds_idle_off: false,
         }
     }
 
@@ -274,6 +276,7 @@ impl AtLock for Loads {
                 .is_some_and(|p| AtLock::holds(&p.pass).typed),
             session: false,
             asks_first: None,
+            holds_idle_off: false,
         }
     }
 

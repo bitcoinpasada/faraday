@@ -259,6 +259,7 @@ impl AtLock for Wallets {
             typed: false,
             session: !self.views.is_empty() || !self.asked.is_empty(),
             asks_first: None,
+            holds_idle_off: false,
         }
     }
 

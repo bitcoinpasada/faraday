@@ -104,6 +104,7 @@ impl AtLock for Pending {
             typed: self.phrase.is_some() || self.job_key.is_some(),
             session: false,
             asks_first: None,
+            holds_idle_off: false,
         }
     }
 
@@ -153,6 +154,7 @@ impl AtLock for Waiting {
             typed: self.file.is_some() || self.parts.is_some(),
             session: false,
             asks_first: None,
+            holds_idle_off: false,
         }
     }
 

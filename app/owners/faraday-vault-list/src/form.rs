@@ -383,6 +383,7 @@ impl AtLock for Create {
             typed: self.form.as_ref().is_some_and(CreateForm::holds_secret) || self.dice.holds(),
             session: false,
             asks_first: None,
+            holds_idle_off: false,
         }
     }
 

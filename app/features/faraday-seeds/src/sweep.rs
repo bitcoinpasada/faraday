@@ -231,6 +231,7 @@ impl AtLock for Sweep {
             typed,
             session: false,
             asks_first: None,
+            holds_idle_off: false,
         }
     }
 

@@ -1618,6 +1618,89 @@ fn a_flow_raises_its_card_and_drops_the_sidebars_shadow() {
     );
 }
 
+/// A press on Make a new wallet's own controls.
+fn create_press(press: faraday_create::Press) -> Press {
+    use faraday_present::FlowPress;
+    Press::App(AppPress::Device(faraday_device::Press::Wallets(
+        faraday_wallets_area::Press::Create(FlowPress::Own(press)),
+    )))
+}
+
+fn create_flow(
+    press: faraday_present::FlowPress<faraday_create::Step, faraday_create::Press>,
+) -> Press {
+    Press::App(AppPress::Device(faraday_device::Press::Wallets(
+        faraday_wallets_area::Press::Create(press),
+    )))
+}
+
+/// Make a new wallet begun with a key the session holds put in its first slot: the creation is
+/// under way and nothing has backed it up. (The fixtures give the device no randomness yet, so
+/// the key is not drawn on the card.)
+fn making_a_wallet_with_a_key() -> Run {
+    use faraday_create::{BackupForm, NewKind, Press as C};
+    let mut run = with_the_key_loaded();
+    run.touch(&Press::App(AppPress::Open(Page::Device(
+        faraday_device::Page::Home,
+    ))));
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Make,
+    ))));
+    for press in [
+        C::Kind(NewKind::NativeSegwit.index()),
+        C::Backup(BackupForm::Words.index()),
+    ] {
+        run.rest();
+        let press = create_press(press);
+        run.scroll_to(&press);
+        run.touch(&press);
+    }
+    run.rest();
+    run.touch_where(|p| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Wallets(
+                faraday_wallets_area::Press::Create(faraday_present::FlowPress::Own(
+                    faraday_create::Press::SlotHere(0, _)
+                ))
+            )))
+        )
+    });
+    run
+}
+
+/// Whether the person is still in Make a new wallet: its Cancel is drawn.
+fn in_make_a_wallet(run: &Run) -> bool {
+    has(run, &create_flow(faraday_present::FlowPress::Cancel))
+}
+
+/// Invariant: The idle lock holds off while a new wallet's key is kept nowhere: the idle time passes with the flow still up, no warning sheet and the device on; once the creation is cancelled the idle warning comes before the lock.
+/// Regression: The idle lock never holds off for Make a new wallet, so a key that exists nowhere else is wiped by an idle lock before it is backed up.
+/// Owner: app
+/// Holds: main `in_progress.rs:1130` (`lock_held_on`), F58.
+#[test]
+fn the_idle_lock_holds_off_while_a_new_wallets_key_is_kept_nowhere() {
+    let mut run = making_a_wallet_with_a_key();
+    assert!(in_make_a_wallet(&run));
+    run.fixtures.advance(1_000);
+    run.settle();
+    run.fixtures.advance(45 * 60_000);
+    run.settle();
+    assert!(in_make_a_wallet(&run), "the flow and its key stay");
+    assert_eq!(run.sheets(), 0, "no warning or Locked sheet came up");
+    assert!(!run.fixtures.ended());
+
+    // The creation is cancelled: nothing holds the lock off any longer.
+    run.touch(&create_flow(faraday_present::FlowPress::Cancel));
+    run.touch(&create_flow(faraday_present::FlowPress::CancelSure));
+    assert!(!in_make_a_wallet(&run));
+    run.fixtures.advance(1_000);
+    run.settle();
+    run.fixtures.advance(26 * 60_000);
+    run.settle();
+    assert_eq!(run.sheets(), 1, "the idle warning came up");
+}
+
 /// Opens `page` from the navigation on a short wide window and wheels over the right-hand pane, counting the
 /// distinct tool rows `is` accepts before and after.
 fn wheeled_over_the_tile(
