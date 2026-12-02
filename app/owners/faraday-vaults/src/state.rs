@@ -91,6 +91,8 @@ pub struct Open {
     answers: usize,
     /// Each open vault holding changes a seal would write, by the name it shows, as read.
     unsealed: Vec<Text>,
+    /// Each open vault by the name it shows, as read with `unsealed`.
+    names: Vec<Text>,
     /// What the vaults and the session were when [`Open::kept_in`] was read.
     kept_read: Option<(Vec<(VaultId, u64)>, Edits)>,
     /// Which open vault holds each session wallet and key, as read.
@@ -254,6 +256,7 @@ impl Open {
     /// of every update and notice, so that a power off right after a save or a note reads them.
     /// It costs a look-up of each open vault's label record, and works nothing else out.
     pub(crate) fn refresh_unsealed(&mut self) {
+        self.names = self.each.iter().map(|o| self.vault_label(o)).collect();
         self.unsealed = self
             .each
             .iter()
@@ -621,6 +624,7 @@ impl AtLock for Open {
         self.blocked.clear();
         self.answers = 0;
         self.unsealed.clear();
+        self.names.clear();
         self.kept_read = None;
         self.kept_in.clear();
         self.keys_done.clear();
@@ -745,6 +749,10 @@ impl vaults::Read for Reader<'_> {
         &self.open.unsealed
     }
 
+    fn open_names(&self) -> &[Text] {
+        &self.open.names
+    }
+
     fn key_file_pending(&self, file: faraday_kernel::FileId) -> bool {
         self.open.key_file_pending(file)
     }
@@ -761,6 +769,22 @@ impl vaults::Read for Reader<'_> {
 impl vaults::Read for State {
     fn open(&self) -> &OpenVaults {
         &self.open.store
+    }
+
+    fn last_seal(&self) -> vaults::LastSeal {
+        let last = self.seal.last();
+        vaults::LastSeal {
+            lost: last.lost(),
+            step_dropped: last.0.iter().any(|o| {
+                matches!(
+                    o.how,
+                    faraday_vault_seal::How::Sealed {
+                        step_dropped: true,
+                        ..
+                    }
+                )
+            }),
+        }
     }
 
     fn current(&self) -> Option<VaultId> {
@@ -789,6 +813,10 @@ impl vaults::Read for State {
 
     fn unsealed(&self) -> &[Text] {
         &self.open.unsealed
+    }
+
+    fn open_names(&self) -> &[Text] {
+        &self.open.names
     }
 
     fn key_file_pending(&self, file: faraday_kernel::FileId) -> bool {

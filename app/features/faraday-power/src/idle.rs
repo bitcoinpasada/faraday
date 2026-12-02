@@ -42,7 +42,7 @@ pub(crate) fn idle_ms(state: &State, view: &View<'_>) -> u64 {
 
 /// The idle time the power-off comes after, where the device will power off by itself: offline,
 /// nothing lockable and no file waiting (`main`'s `idle_off_at`, `stick/settings.rs:414`). Open:
-/// the `flow_screen` guard is not read.
+/// the `flow_screen` guard is not read (no `View` fact says a flow screen is up).
 pub(crate) fn power_off_ms(view: &View<'_>, files_wait: bool) -> Option<u64> {
     (view.settings.idle_off_min > 0 && !view.mode.online && !view.facts.holds.any() && !files_wait)
         .then(|| u64::from(view.settings.idle_off_min) * MINUTE)
