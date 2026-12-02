@@ -15,6 +15,8 @@ pub enum Msg {
     /// The camera's answer to the scan in flight.
     #[withheld]
     Scanned(SecretText),
+    /// A page of the area was left (A13): the seed checks drop what they held.
+    Left,
 }
 
 impl Msg {

@@ -82,6 +82,15 @@ pub struct Dropped {
 }
 
 impl BackupFlow {
+    /// The codex32 string offered to be typed in place is wiped, in this flow and in the flows
+    /// beside it (the page is left, A13).
+    pub(crate) fn forget_typed(&mut self) {
+        self.live.wish = None;
+        for other in &mut self.beside {
+            other.forget_typed();
+        }
+    }
+
     /// A new flow at Where with `kind`'s own plan.
     pub(crate) fn new(kind: Kind) -> BackupFlow {
         BackupFlow::with_plan(kind, Plan::key_default())

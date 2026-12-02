@@ -364,11 +364,11 @@ fn cancel_and_leaving_drop_what_was_entered() {
     assert_eq!(StepFlow::cancelled(&mut kg), Ending::Cancelled);
     assert!(!kg.making().made());
     let mut left = entered(false);
-    let _ = StepFlow::notice(&mut left, &Notice::Left, &v.ctx());
+    let _ = faraday_app_test::left(&mut left, &v.ctx());
     assert!(!left.making().made() && !StepFlow::begun(&left));
     let mut waiting = entered(false);
     let _ = StepFlow::own(&mut waiting, Own::from(Press::Lock), &v.ctx());
-    let _ = StepFlow::notice(&mut waiting, &Notice::Left, &v.ctx());
+    let _ = faraday_app_test::left(&mut waiting, &v.ctx());
     assert!(waiting.making().made() && waiting.adding());
 }
 

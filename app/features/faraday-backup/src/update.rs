@@ -216,6 +216,11 @@ impl StepFlow for BackUp {
         }
     }
 
+    /// The page is left: the codex32 strings typed back or made go.
+    fn left(&mut self) {
+        self.forget_typed();
+    }
+
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
         match m {
             Own::Begin { wallet, .. } => view

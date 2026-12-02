@@ -217,14 +217,12 @@ fn left_page(left: Option<Page>, state: &DeviceApp) -> Effects<Msg, Top> {
         Some(Page::Vaults(_)) if !matches!(shown, Page::Vaults(_)) => {
             Effects::none().out(Top::VaultsLeft)
         }
-        // A keys page (New key, Add a key): the codex32 worksheet over New key holds secrets and
-        // goes with the page, and an ask of the page's waits no more.
-        Some(Page::Device(page @ faraday_device::Page::Keys(_))) if !matches!(shown, Page::Device(p) if p == page) => {
-            Effects::none().then(Msg::Device(faraday_device::Msg::keys_left()))
-        }
-        // A wallets page: what an ask of it waits for goes with the page.
-        Some(Page::Device(page @ faraday_device::Page::Wallets(_))) if !matches!(shown, Page::Device(p) if p == page) => {
-            Effects::none().then(Msg::Device(faraday_device::Msg::wallets_left()))
+        // A page of the device left for another: its area is told, by the one rule (A13).
+        Some(Page::Device(page)) if !matches!(shown, Page::Device(p) if p == page) => {
+            match faraday_device::Msg::page_left(&page) {
+                Some(msg) => Effects::none().then(Msg::Device(msg)),
+                None => Effects::none(),
+            }
         }
         _ => Effects::none(),
     }

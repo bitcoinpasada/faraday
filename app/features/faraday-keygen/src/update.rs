@@ -411,9 +411,6 @@ impl StepFlow for KeyGen {
                     cx,
                 );
             }
-            // The screen is left: what only it needed goes, the words and entries too, unless
-            // the session's answer to the key is still awaited.
-            Notice::Left if !self.adding => *self = KeyGen::new(false),
             Notice::Left
             | Notice::Hide
             | Notice::Shared(_)
@@ -421,6 +418,14 @@ impl StepFlow for KeyGen {
             | Notice::LockStopped => {}
         }
         FlowFx::<KeyGen>::none()
+    }
+
+    /// The screen is left: what only it needed goes, the words and entries too, unless the
+    /// session's answer to the key is still awaited.
+    fn left(&mut self) {
+        if !self.adding {
+            *self = KeyGen::new(false);
+        }
     }
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {

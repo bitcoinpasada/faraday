@@ -266,6 +266,20 @@ fn remove_asks_the_session_for_that_file_and_closes_the_menu() {
     ));
 }
 
+/// Invariant: The navigation's message that the Files page was left takes down the file's sheet.
+/// Regression: Files was the one area `page_left` told nothing, so a menu, a Rename or the boot import's typed passphrase stayed up when the person went Home and came back.
+/// Owner: app
+#[test]
+fn the_page_left_message_takes_down_the_file_sheet() {
+    let view = TestView::device().with_outbox_named("a.txt");
+    let mut state = start(&view);
+    let id = outbox(&view)[0];
+    open_rename(&mut state, &view, id);
+    assert!(rename_open(&state, &view));
+    let _ = seen(Files::update(&mut state, Msg::Left, &view.ctx()));
+    assert!(!rename_open(&state, &view));
+}
+
 /// Invariant: A file leaving the session, or another page being shown, takes down its menu, popup or sheet, and a lock leaves none of them.
 /// Regression: A popup for a file that was removed stayed up and its Rename asked the session for a file it no longer held.
 /// Owner: app

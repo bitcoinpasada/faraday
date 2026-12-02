@@ -228,6 +228,7 @@ impl Feature for Files {
             Msg::Put(asked, kind, answer) => state.loader.put(asked, kind, answer),
             Msg::Fetched(id, kind, answer) => state.loader.fetched(id, kind, answer, cx),
             Msg::Loaded(kind, ok) => state.loader.loaded(kind, ok),
+            Msg::Left => Self::notice(state, &Notice::Left, cx),
             Msg::Arrived(Ok(None)) | Msg::Removed(Ok(())) => Effects::none(),
             Msg::Arrived(Err(why)) => Effects::none().note(Refusal::NotKept(why)),
             Msg::Removed(Err(why)) => Effects::none().note(Refusal::NotRemoved(why)),
@@ -357,7 +358,8 @@ impl Feature for Files {
             | Msg::Fetched(..)
             | Msg::Loaded(..)
             | Msg::Arrived(_)
-            | Msg::Removed(_) => None,
+            | Msg::Removed(_)
+            | Msg::Left => None,
         }
     }
 }

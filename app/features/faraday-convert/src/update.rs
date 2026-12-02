@@ -228,18 +228,21 @@ impl Convert {
     /// The session is told to drop the aezeed and the SLIP-39 set it holds, whichever this flow
     /// holds or asked for.
     fn forget_aezeed(&mut self) -> FlowFx<Convert> {
-        let mut fx = FlowFx::<Convert>::none();
+        self.forgets().into_effects()
+    }
+
+    /// The same, as what the flow owes.
+    fn forgets(&mut self) -> faraday_kernel::Owed<Convert> {
+        let mut fx = faraday_kernel::Owed::<Convert>::none();
         if self.owed || self.aezeed || self.reading.live() {
             self.owed = false;
-            fx = fx.change(ForgetAezeed, 0u8, |_, ()| {
+            fx = fx.forget(ForgetAezeed, |_, ()| {
                 faraday_kernel::FlowMsg::Own(Own::Forgot)
             });
         }
         if self.owed_set || self.set.is_some() || self.sharing.live() {
             self.owed_set = false;
-            fx = fx.change(ForgetSet, 0u8, |_, ()| {
-                faraday_kernel::FlowMsg::Own(Own::Forgot)
-            });
+            fx = fx.forget(ForgetSet, |_, ()| faraday_kernel::FlowMsg::Own(Own::Forgot));
         }
         fx
     }
@@ -1068,13 +1071,10 @@ impl StepFlow for Convert {
     }
 
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Convert> {
-        let mut fx = FlowFx::<Convert>::none();
+        let fx = FlowFx::<Convert>::none();
         match n {
-            Notice::Left => {
-                fx = self.forget_aezeed();
-                self.reset(None);
-            }
-            Notice::Hide | Notice::LockStopped => {}
+            // The forget the flow owes is the runner's to ask (`owes`), at this notice too.
+            Notice::Left | Notice::Hide | Notice::LockStopped => {}
             Notice::Facts(FactsChanged::Sticks) => {
                 // A stick attached: the copy typed goes.
                 if stick_in_the_way(&cx.view) {
@@ -1138,6 +1138,17 @@ impl StepFlow for Convert {
             }
         }
         fx
+    }
+
+    /// The aezeed and the SLIP-39 set the session holds for this flow go when the page is left
+    /// and when it ends by a cancel, where no page behind it sends `Notice::Left`.
+    fn owes(&mut self) -> faraday_kernel::Owed<Convert> {
+        self.forgets()
+    }
+
+    /// The page is left (after `notice` ended the aezeed's ask): the typed copy and the keys go.
+    fn left(&mut self) {
+        self.reset(None);
     }
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {

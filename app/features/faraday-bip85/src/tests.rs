@@ -6,7 +6,7 @@ use faraday_bip::keys::{Fingerprint, Network};
 use faraday_kernel::session::{self, FileView, KeyView, WaitingItem, WalletView};
 use faraday_kernel::shared::AnyChange;
 use faraday_kernel::vaults::{self, Change as VaultChange};
-use faraday_kernel::{AtLock, Ctx, Edits, KeyId, Line, Notice, StepFlow, WalletId, Worded};
+use faraday_kernel::{AtLock, Ctx, Edits, KeyId, Line, StepFlow, WalletId, Worded};
 use faraday_keys::Keys;
 use faraday_keys::vault::{OpenVaults, VaultId};
 use faraday_organisms::Offered;
@@ -332,7 +332,7 @@ fn a_shown_child_goes_and_a_late_answer_shows_nothing() {
 
         to_value(&mut flow, fp, 0, 24, cx);
         assert!(eye(&mut flow, cx).is_some());
-        let _ = flow.notice(&Notice::Left, cx);
+        let _ = faraday_app_test::left(&mut flow, cx);
         assert!(!flow.shown());
 
         to_value(&mut flow, fp, 0, 24, cx);

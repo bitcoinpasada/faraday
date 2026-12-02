@@ -763,7 +763,7 @@ fn an_open_answered_after_a_leave_a_stick_or_a_lock_is_dropped() {
         let (_, answer) = opening(&mut k, &v);
         match how {
             0 => {
-                let fx = seen(StepFlow::notice(&mut k, &Notice::Left, &v.ctx()));
+                let fx = seen(faraday_app_test::left(&mut k, &v.ctx()));
                 assert!(matches!(fx.changes.len(), 1), "Left stops the open out");
             }
             1 => {
@@ -1036,7 +1036,7 @@ fn a_running_draw_or_seal_holds_the_text_and_options_and_can_be_stopped() {
     let mut k = on_make(&v);
     let (_, answer) = asked(press(&mut k, &v, Press::Make));
     let _ = give(&mut k, &v, answer(Done::Draw(Ok(Bytes::new(vec![7; 24])))));
-    let (stop, _) = asked(seen(StepFlow::notice(&mut k, &Notice::Left, &v.ctx())));
+    let (stop, _) = asked(seen(faraday_app_test::left(&mut k, &v.ctx())));
     assert!(matches!(
         stop,
         Change::StopKef(faraday_kernel::session::StopKef(

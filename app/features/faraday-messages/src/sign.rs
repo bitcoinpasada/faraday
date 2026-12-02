@@ -712,6 +712,20 @@ impl StepFlow for SignFlow {
         FlowFx::<SignFlow>::none()
     }
 
+    /// The page is left: the message typed, its marked copy and its signature go, and the
+    /// answers (the wallet, the index, the format) stay as A13 says; the ticket moves on, so an
+    /// answer of a signing still out is never live, and a step that needs the message goes back
+    /// to the text.
+    fn left(&mut self) {
+        self.field = faraday_text_field::State::new(Rules::any().capped(MESSAGE_MOST));
+        self.shown = SecretText::new();
+        self.drop_signature();
+        self.done[SignStep::Text.index()] = false;
+        if matches!(self.at, SignStep::Format | SignStep::Signature) {
+            self.at = SignStep::Text;
+        }
+    }
+
     fn refuses(&self, m: &SignOwn, view: &View<'_>) -> Option<SignRefusal> {
         // While the session owner signs, only its answer and a new beginning are taken.
         if self.signing && !matches!(m, SignOwn::Signed(..) | SignOwn::Begin { .. }) {
