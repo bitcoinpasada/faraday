@@ -656,7 +656,7 @@ fn the_vault_owners_unlock_answer_goes_down_to_the_files_area() {
 fn the_stick_visits_outs_show_the_page_and_ask_the_lock() {
     use crate::update::files_out;
     use faraday_files_area::Out as F;
-    use faraday_kernel::{Holds, Loss, Route, Top};
+    use faraday_kernel::{Holds, Route, Top};
     let to = |out| match files_out(out) {
         Route::To(msg) => msg,
         _ => panic!("the out is a message of the device's"),
@@ -681,7 +681,9 @@ fn the_stick_visits_outs_show_the_page_and_ask_the_lock() {
     assert!(state.power().sheet().is_none());
 
     let holding = TestView::device().with_holds(Holds {
-        asks_first: Some(Loss("a key kept nowhere")),
+        asks_first: faraday_kernel::Losses::one(faraday_kernel::Loss::new("test.loss", |s| {
+            s.flow_loss_key_nowhere
+        })),
         ..Holds::NONE
     });
     let cx = holding.ctx();

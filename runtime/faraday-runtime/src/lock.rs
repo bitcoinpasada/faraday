@@ -131,7 +131,7 @@ impl Worded for KeepLost {
 
 /// Whether a state holds nothing at all: what A12 asserts after the wipe.
 fn holds_nothing(holds: Holds) -> bool {
-    !holds.kept && !holds.typed && !holds.session && holds.asks_first.is_none()
+    !holds.kept && !holds.typed && !holds.session && holds.asks_first.is_empty()
 }
 
 impl<R: Root> Runtime<R> {

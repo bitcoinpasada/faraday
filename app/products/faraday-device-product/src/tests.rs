@@ -1285,6 +1285,45 @@ fn a_digit_typed_on_new_keys_dice_step_changes_what_is_drawn() {
     assert_ne!(run.last, before);
 }
 
+/// Invariant: Cancel in New key with entries typed asks first and the dialog names what the cancel loses in keygen's own words.
+/// Regression: The dialog fell back to a generic line, or named a loss matched by its sentence, so the person was not told what the entries were.
+/// Owner: app
+#[test]
+fn cancel_in_new_key_with_entries_typed_names_the_loss() {
+    use faraday_key_making::{Press as M, Way};
+    use faraday_keygen::Press as P;
+    use faraday_present::FlowPress;
+    let mut run = with_the_key_loaded();
+    run.watch_text();
+    open_keys_page(&mut run, faraday_kernel::Tool::NewKey);
+    run.touch_where(keys_press(|k| {
+        matches!(k, KeysPress::KeyGen(FlowPress::Own(P::Start(0))))
+    }));
+    run.rest();
+    run.touch_where(keys_press(|k| {
+        matches!(
+            k,
+            KeysPress::KeyGen(FlowPress::Own(P::Making(M::Words(12))))
+        )
+    }));
+    let dice = Way::DiceHashed.index();
+    run.touch_where(keys_press(
+        |k| matches!(k, KeysPress::KeyGen(FlowPress::Own(P::Making(M::Way(w)))) if *w == dice),
+    ));
+    run.rest();
+    run.input(Input::Key(faraday_port::event::Key::Char('3')));
+    run.rest();
+    run.touch_where(keys_press(|k| {
+        matches!(k, KeysPress::KeyGen(FlowPress::Cancel))
+    }));
+    run.rest();
+    let drawn = run.texts().join(" ");
+    assert!(
+        drawn.contains("Cancel and lose the entries typed for this key?"),
+        "{drawn}"
+    );
+}
+
 /// Invariant: A person with a touch screen alone reaches New key's Entries step by choosing a way, enters flips by their pads, makes the words with the card's own Next and reaches Lock in.
 /// Regression: No card drew a Next control and a way chosen did not move on, so the Entries step and everything after it was reached only by typing Enter.
 /// Owner: app

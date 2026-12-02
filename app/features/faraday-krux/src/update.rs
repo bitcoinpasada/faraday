@@ -14,6 +14,9 @@ use crate::rules::{Code, IdChoice, Problem, sizes};
 use crate::state::{Made, Said, Slot, Source, key_offer};
 use crate::{Krux, Out, Own, Press};
 
+/// What Cancel in the Krux flow loses.
+const TYPED: Loss = Loss::new("krux.typed", |s| s.flow_loss_krux_typed);
+
 /// The most bytes of typed text a code holds (`faraday_kef::COMPRESS_MAX`).
 pub(crate) const TEXT_MAX: usize = faraday_kef::COMPRESS_MAX;
 
@@ -657,7 +660,7 @@ impl StepFlow for Krux {
 
     fn cancel(&self) -> CancelOffer {
         if self.text.holds_any() || self.make_pass.holds_any() || self.read_pass.holds_any() {
-            CancelOffer::Ask(Loss("krux.typed"))
+            CancelOffer::Ask(TYPED)
         } else {
             CancelOffer::Now
         }

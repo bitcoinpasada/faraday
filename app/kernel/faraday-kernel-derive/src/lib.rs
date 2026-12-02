@@ -627,7 +627,7 @@ pub fn at_lock(input: TokenStream) -> TokenStream {
         return errors.parse().unwrap_or_default();
     }
     let mut holds = String::from(
-        "let mut h = ::faraday_kernel::Holds { kept: false, typed: false, session: false, asks_first: ::core::option::Option::None, holds_idle_off: false };",
+        "let mut h = ::faraday_kernel::Holds { kept: false, typed: false, session: false, asks_first: ::faraday_kernel::Losses::NONE, holds_idle_off: false };",
     );
     let mut hide = String::new();
     let mut wipe = String::new();
@@ -642,7 +642,7 @@ pub fn at_lock(input: TokenStream) -> TokenStream {
     for n in &marked {
         let f = format!("self.{n}");
         holds.push_str(&format!(
-            "let c = ::faraday_kernel::AtLock::holds(&{f}); h.kept |= c.kept; h.typed |= c.typed; h.session |= c.session; h.asks_first = h.asks_first.or(c.asks_first); h.holds_idle_off |= c.holds_idle_off;"
+            "let c = ::faraday_kernel::AtLock::holds(&{f}); h.kept |= c.kept; h.typed |= c.typed; h.session |= c.session; h.asks_first = h.asks_first.merge(c.asks_first); h.holds_idle_off |= c.holds_idle_off;"
         ));
         hide.push_str(&format!("::faraday_kernel::AtLock::hide(&mut {f});"));
         wipe.push_str(&format!("::faraday_kernel::AtLock::at_lock(&mut {f});"));

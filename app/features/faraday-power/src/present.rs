@@ -176,7 +176,8 @@ fn wiped_block<'s>(line: Wiped) -> Block<'s, Press> {
     }
 }
 
-/// What a sealing Lock would lose, one line each in the error tone: the seals wait for randomness
+/// What a sealing Lock would lose, one line each in the error tone: each loss the session asks
+/// first about, in the words its feature gave it; the seals wait for randomness
 /// (`main`'s `waiting_for_randomness`), or a vault is named with how far past the ceiling its
 /// changes are, or that it cannot be written as it is.
 fn loss_blocks<'s>(s: &Strings, view: &View<'_>, blocks: &mut Vec<Block<'s, Press>>) {
@@ -186,6 +187,9 @@ fn loss_blocks<'s>(s: &Strings, view: &View<'_>, blocks: &mut Vec<Block<'s, Pres
             size: CautionSize::Body,
         })
     };
+    for loss in view.facts.holds.asks_first.iter() {
+        blocks.push(line(Text::of(&fill(s.lock_sheet_loses, &[loss.words(s)]))));
+    }
     if seal_waits(view) {
         blocks.push(line(Text::of(s.waiting_for_randomness)));
     }
@@ -682,6 +686,28 @@ mod tests {
             );
             // Neither sheet offers a lock without sealing: no vault can be open.
             assert!(foot.iter().all(|(label, _)| !label.contains("without")));
+        }
+    }
+
+    /// Invariant: The Lock sheet names every loss the session asks first about, each in the words its feature gave it, where two states each hold one.
+    /// Regression: The session kept only the first loss it was told of, or the sheet drew none of them, so a Lock lost what the person was never told of.
+    /// Owner: app
+    #[test]
+    fn the_lock_sheet_names_each_loss_the_session_asks_about() {
+        use faraday_kernel::{Holds, Loss, Losses};
+        let keys = Holds {
+            asks_first: Losses::one(Loss::new("test.keys", |s| s.flow_loss_key_nowhere)),
+            ..Holds::NONE
+        };
+        let typed = Holds {
+            asks_first: Losses::one(Loss::new("test.typed", |s| s.flow_loss_keygen_entries)),
+            ..Holds::NONE
+        };
+        let view = TestView::device().with_holds(keys.merge(typed));
+        for mode in [Some(2), None] {
+            let (body, _) = read(&view, mode);
+            assert!(body.contains(&"lost:Lock loses a key kept nowhere".to_owned()));
+            assert!(body.contains(&"lost:Lock loses the entries typed for this key".to_owned()));
         }
     }
 

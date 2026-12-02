@@ -5,7 +5,7 @@ use faraday_crypto::work::Compute;
 use faraday_kernel::vaults::{
     self, Amounts, KeptIn, KeptOf, LockBlock, Nonces, VaultKey, VaultKeys,
 };
-use faraday_kernel::{AtLock, Carried, Ctx, Edits, Feature, Gate, Holds, Loss, Public};
+use faraday_kernel::{AtLock, Carried, Ctx, Edits, Feature, Gate, Holds, Loss, Losses, Public};
 use faraday_keys::vault::{OpenVaults, SEAL_RANDOM_LEN, VaultId};
 use faraday_text::Text;
 use faraday_vault::records::{field, kind};
@@ -601,11 +601,10 @@ impl AtLock for Open {
             // asks first, as `main`'s `lock_ask` does for any vault with `changes > 0`
             // (`idle.rs:228`). `main`'s `lock_would_lose` is the other check, made by the lock
             // after the sheet (open: `seal_waits`, `cannot_seal`).
-            asks_first: self
-                .each
-                .iter()
-                .any(|o| self.changed(o.id))
-                .then_some(Loss("a vault with changes")),
+            asks_first: Losses::when(
+                self.each.iter().any(|o| self.changed(o.id)),
+                Loss::new("vaults.changes", |s| s.flow_loss_vault_changes),
+            ),
             holds_idle_off: false,
         }
     }

@@ -117,7 +117,7 @@ fn a_noted_nonce_is_found_used_before_after_a_seal_and_a_reopen() {
         Some(Before::Here)
     );
     // The vault is not changed by an edit, yet the Lock sheet asks about it.
-    assert!(state.holds().asks_first.is_some());
+    assert!(!state.holds().asks_first.is_empty());
     assert!(state.open.changed(id));
     let fx = close(&mut state, &cx, true);
     assert!(fx.dones.len() + fx.changes.len() + fx.jobs.len() > 0);

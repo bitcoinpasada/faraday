@@ -258,7 +258,7 @@ impl AtLock for Wallets {
             kept: false,
             typed: false,
             session: !self.views.is_empty() || !self.asked.is_empty(),
-            asks_first: None,
+            asks_first: faraday_kernel::Losses::NONE,
             holds_idle_off: false,
         }
     }

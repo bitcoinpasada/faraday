@@ -163,7 +163,7 @@ pub(crate) fn warning_away(state: &mut State) {
 #[cfg(test)]
 mod tests {
     use faraday_app_test::{Seen, TestView, seen};
-    use faraday_kernel::{FactsChanged, Feature, Holds, JobKind, Lock, Loss, Notice};
+    use faraday_kernel::{FactsChanged, Feature, Holds, JobKind, Lock, Notice};
 
     use super::*;
     use crate::Power;
@@ -346,12 +346,16 @@ mod tests {
     #[test]
     fn only_the_hold_off_flag_holds_the_idle_lock_off() {
         let keys = Holds {
-            asks_first: Some(Loss("create.keys")),
+            asks_first: faraday_kernel::Losses::one(faraday_kernel::Loss::new("test.loss", |s| {
+                s.flow_loss_key_nowhere
+            })),
             holds_idle_off: true,
             ..Holds::NONE
         };
         let vault = Holds {
-            asks_first: Some(Loss("a vault with changes")),
+            asks_first: faraday_kernel::Losses::one(faraday_kernel::Loss::new("test.vault", |s| {
+                s.flow_loss_vault_changes
+            })),
             ..Holds::NONE
         };
         let idles = |hold: Holds| {
@@ -391,7 +395,10 @@ mod tests {
         assert!(outs.is_empty());
         let (outs, _) = off(&|| {
             TestView::device().with_holds(Holds {
-                asks_first: Some(Loss("a key kept nowhere")),
+                asks_first: faraday_kernel::Losses::one(faraday_kernel::Loss::new(
+                    "test.loss",
+                    |s| s.flow_loss_key_nowhere,
+                )),
                 ..Holds::NONE
             })
         });

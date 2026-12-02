@@ -186,7 +186,7 @@ impl AtLock for Copying {
             // A record waiting at the dialog may be a key.
             typed: self.hold.is_some(),
             session: false,
-            asks_first: None,
+            asks_first: faraday_kernel::Losses::NONE,
             holds_idle_off: false,
         }
     }

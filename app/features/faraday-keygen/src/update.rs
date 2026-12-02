@@ -10,6 +10,9 @@ use crate::steps::{Answer, MADE, Step};
 use crate::why::Why;
 use crate::{KeyGen, Out, Own, Press};
 
+/// What Cancel in Make a key loses.
+const ENTRIES: Loss = Loss::new("keygen.entries", |s| s.flow_loss_keygen_entries);
+
 /// The gate the words' Show is asked under: the device check answers it before they show.
 pub(crate) fn reveal() -> Gate {
     Gate::app(1)
@@ -255,7 +258,7 @@ impl StepFlow for KeyGen {
 
     fn cancel(&self) -> CancelOffer {
         if self.making.entered_any() && !self.making.locked() {
-            CancelOffer::Ask(Loss("keygen.entries"))
+            CancelOffer::Ask(ENTRIES)
         } else {
             CancelOffer::Now
         }

@@ -49,7 +49,7 @@ fn leave(view: &View<'_>) -> End {
 /// is held until its backup is written, and Restart is not offered (Faraday Demo).
 fn nothing_waits(view: &View<'_>) -> bool {
     !view.facts.abilities.restart_computer
-        && view.facts.holds.asks_first.is_none()
+        && view.facts.holds.asks_first.is_empty()
         && view.session.outbox().is_empty()
         && !view
             .session
@@ -100,7 +100,7 @@ fn lock_asks(view: &View<'_>) -> bool {
     // keys are kept nowhere (`lock_ends_create`; `faraday-create`'s state sets it): what the
     // states name in `Holds::asks_first`. A held key alone does not ask (the session owner's
     // `asks_first` is none for it).
-    let loses = view.facts.holds.asks_first.is_some();
+    let loses = !view.facts.holds.asks_first.is_empty();
     // Open: unsaved keys or wallets (`main`'s `unsaved_now`, `idle.rs:228`): nothing reads them
     // here.
     let open_vault_unsaved = false;
@@ -291,7 +291,9 @@ mod tests {
         ));
 
         let view = TestView::device().with_holds(faraday_kernel::Holds {
-            asks_first: Some(faraday_kernel::Loss("a key kept nowhere")),
+            asks_first: faraday_kernel::Losses::one(faraday_kernel::Loss::new("test.loss", |s| {
+                s.flow_loss_key_nowhere
+            })),
             ..faraday_kernel::Holds::NONE
         });
         let mut state = State::new(None);
@@ -424,7 +426,9 @@ mod tests {
         assert_eq!(ended(&outs), Some(End::Quit));
         assert_eq!(state.sheet(), None);
         let loses = faraday_kernel::Holds {
-            asks_first: Some(faraday_kernel::Loss("a key kept nowhere")),
+            asks_first: faraday_kernel::Losses::one(faraday_kernel::Loss::new("test.loss", |s| {
+                s.flow_loss_key_nowhere
+            })),
             ..faraday_kernel::Holds::NONE
         };
         for view in [

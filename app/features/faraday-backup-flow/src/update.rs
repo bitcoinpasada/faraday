@@ -10,6 +10,9 @@ use crate::kept::{KEPT, Kept};
 use crate::kind::Kind;
 use crate::{BackupFlow, Out, Own, Said, Step};
 
+/// What Cancel in a backup loses.
+const KEY_NOT_WRITTEN: Loss = Loss::new("backup.key", |s| s.flow_loss_backup_key);
+
 /// Why a step or a message is refused.
 #[derive(Public)]
 pub enum Refusal {
@@ -123,7 +126,7 @@ impl StepFlow for BackupFlow {
     /// A key made and not yet written has no other copy: the Cancel asks first.
     fn cancel(&self) -> CancelOffer {
         if self.waiting() {
-            CancelOffer::Ask(Loss("A key made and not yet written"))
+            CancelOffer::Ask(KEY_NOT_WRITTEN)
         } else {
             CancelOffer::Now
         }

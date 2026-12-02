@@ -103,7 +103,7 @@ impl AtLock for Pending {
             kept: false,
             typed: self.phrase.is_some() || self.job_key.is_some(),
             session: false,
-            asks_first: None,
+            asks_first: faraday_kernel::Losses::NONE,
             holds_idle_off: false,
         }
     }
@@ -153,7 +153,7 @@ impl AtLock for Waiting {
             kept: false,
             typed: self.file.is_some() || self.parts.is_some(),
             session: false,
-            asks_first: None,
+            asks_first: faraday_kernel::Losses::NONE,
             holds_idle_off: false,
         }
     }
