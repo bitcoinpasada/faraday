@@ -36,8 +36,11 @@ impl Parts {
 /// how many parts of how many, and which are missing (numbered from 1, at most eight named).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Progress {
+    /// Which kind of transfer.
     pub what: Which,
+    /// The parts that are in.
     pub have: usize,
+    /// The parts in all.
     pub total: usize,
     /// The parts not read yet; the line names the first eight.
     pub missing: Vec<usize>,

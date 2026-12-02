@@ -17,6 +17,7 @@ pub enum Stage {
     Vault,
 }
 
+/// The messages of the vault list.
 #[derive(Message)]
 pub enum Msg {
     /// A press on the page.

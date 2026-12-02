@@ -35,7 +35,9 @@ impl Demo {
 /// `--text` (the starting text size) and `--transfer` (Transfer shown first).
 #[derive(Public)]
 pub struct DemoOptions {
+    /// The starting text size.
     pub text: Option<TextSize>,
+    /// Whether Transfer is shown first.
     pub transfer: bool,
 }
 
@@ -43,6 +45,7 @@ pub struct DemoOptions {
 /// The modes the product offers (S9), the list every `Mode` of `MODES` carries.
 const OFFERED: Modes = Modes::new(&[0, 2, 3, 4]);
 
+/// The modes the product runs in.
 pub const MODES: &[Mode] = &[
     Mode {
         network: Network::Testnet,

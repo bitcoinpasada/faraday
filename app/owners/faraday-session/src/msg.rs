@@ -3,6 +3,7 @@ use faraday_port::Failure;
 use faraday_port::bytes::Entropy;
 use faraday_present::Pressed;
 
+/// The messages of the session owner.
 #[derive(Message)]
 #[expect(
     clippy::large_enum_variant,

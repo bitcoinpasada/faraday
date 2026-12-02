@@ -17,6 +17,7 @@ pub enum Press {
     Grid(grid::Press),
 }
 
+/// The messages of the ways in.
 #[derive(Message)]
 pub enum Msg {
     /// A press on the part.
@@ -31,6 +32,7 @@ impl From<Press> for Msg {
     }
 }
 
+/// Handles one message and gives the effects.
 pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> {
     match msg {
         Msg::Press(Press::Form(code)) => {

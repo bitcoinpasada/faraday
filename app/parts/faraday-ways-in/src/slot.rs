@@ -13,6 +13,7 @@ use faraday_text::Text;
 /// them, the path and the whole extended public key (both public, as text).
 #[derive(Public, PartialEq, Eq)]
 pub struct SlotKey {
+    /// The fingerprint the slot's key names.
     pub fingerprint: Fingerprint,
     /// The path and the extended public key of the slot.
     pub key: Option<(Text, Text)>,

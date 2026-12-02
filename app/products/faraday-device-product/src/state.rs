@@ -27,11 +27,13 @@ impl DeviceApp {
         }
     }
 
+    /// The device app's state.
     #[must_use]
     pub fn device(&self) -> &faraday_device::State {
         &self.device
     }
 
+    /// The frame around the pages.
     #[must_use]
     pub fn frame(&self) -> &Frame<Page> {
         &self.frame

@@ -20,6 +20,7 @@ pub struct NoOptions;
 /// The modes the product offers (S9), the list every `Mode` of `MODES` carries.
 const OFFERED: Modes = Modes::new(&[1, 2, 3, 4]);
 
+/// The modes the product runs in.
 pub const MODES: &[Mode] = &[
     Mode {
         network: Network::Mainnet,

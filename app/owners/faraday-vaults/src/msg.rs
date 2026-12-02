@@ -2,6 +2,7 @@ use faraday_kernel::{AnyChange, ChangeId, FileId, Message};
 use faraday_present::Pressed;
 use faraday_text::Text;
 
+/// The messages of the vault area.
 #[derive(Message)]
 #[expect(
     clippy::large_enum_variant,

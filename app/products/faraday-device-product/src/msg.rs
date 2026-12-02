@@ -3,8 +3,10 @@ use faraday_present::Pressed;
 
 use crate::Page;
 
+/// The messages of the device product.
 #[derive(Message)]
 pub enum Msg {
+    /// A message for the device app.
     Device(faraday_device::Msg),
     /// The app's own presses: Back and Forward.
     Press(AppPress),
@@ -16,7 +18,9 @@ pub enum Msg {
     Open(Page),
     /// Home's search field changed (from the composite's `Out::Search`): the bar shows it.
     Find {
+        /// The text typed.
         typed: faraday_text::Text,
+        /// Whether the field has focus.
         focused: bool,
     },
 }
@@ -50,7 +54,9 @@ impl Msg {
 /// `device_app::Press`).
 #[derive(Clone, PartialEq, Pressed)]
 pub enum AppPress {
+    /// A press on the device app.
     Device(faraday_device::Press),
+    /// Opens a page.
     Open(Page),
     /// The top bar's Power control and the ⋮ menu's Power off: the Power sheet.
     Power,
@@ -58,15 +64,21 @@ pub enum AppPress {
     Lock,
     /// The top bar's ⋮: the menu comes up (06 §4.5).
     More,
+    /// Goes back.
     Back,
+    /// Goes forward.
     Forward,
 }
 
 /// One variant per top state's press (`Root::Press`, 06 §4.2).
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
+    /// A press on the Settings page.
     Settings(faraday_settings::Press),
+    /// A press on the session pane.
     Session(faraday_session::Press),
+    /// A press in the vault area.
     Vaults(faraday_vaults::Press),
+    /// A press on a part of the app.
     App(AppPress),
 }

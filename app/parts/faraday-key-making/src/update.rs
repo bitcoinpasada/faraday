@@ -78,6 +78,7 @@ impl fmt::Debug for Press {
     }
 }
 
+/// The messages of the key-making part.
 #[derive(Message)]
 pub enum Msg {
     /// A press on the part. The entries it carries are secrets: withheld from the log.
@@ -103,6 +104,7 @@ impl From<Press> for Msg {
     }
 }
 
+/// Handles one message and gives the effects.
 pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> {
     match msg {
         Msg::Press(Press::Draw) => {

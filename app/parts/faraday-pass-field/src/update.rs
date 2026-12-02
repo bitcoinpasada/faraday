@@ -20,10 +20,13 @@ pub enum Press {
 /// opened once, the on-screen keyboard's does not.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum By {
+    /// The key came from a hardware keyboard.
     Hardware,
+    /// The key came from the on-screen keyboard.
     Screen,
 }
 
+/// The messages of the passphrase field.
 #[derive(Message)]
 pub enum Msg {
     /// A press on the part.
@@ -61,6 +64,7 @@ fn stick(cx: &Ctx<'_>) -> bool {
     sticks.attached || !sticks.listed.is_empty()
 }
 
+/// Handles one message and gives the effects.
 pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> {
     let stick = stick(cx);
     match msg {

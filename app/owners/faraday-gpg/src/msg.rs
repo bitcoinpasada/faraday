@@ -7,6 +7,7 @@ use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_present::Pressed;
 
+/// The messages of the GPG page.
 #[derive(Message)]
 pub enum Msg {
     /// A press on the page.

@@ -10,6 +10,7 @@ use faraday_present::Pressed;
 use crate::edit::{Done, Edit, Refused as EditRefused};
 use crate::key_file::{KeyApplied, KeyEdit, KeyRefused};
 
+/// The messages of the vault's contents.
 #[derive(Message)]
 pub enum Msg {
     /// A press on the page.

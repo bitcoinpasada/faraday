@@ -7,6 +7,7 @@ use faraday_port::bytes::Bytes;
 use faraday_present::Pressed;
 use faraday_text::Text;
 
+/// The messages of the seal.
 #[derive(Message)]
 pub enum Msg {
     /// A press on the page.

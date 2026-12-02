@@ -6,6 +6,7 @@ use faraday_present::Pressed;
 use crate::clock::Focus;
 use crate::kept::ModeAsked;
 
+/// The messages of the settings page.
 #[derive(Message)]
 #[expect(
     clippy::large_enum_variant,

@@ -23,15 +23,22 @@ pub enum Answer {
 #[derive(Public, PartialEq, Eq)]
 pub enum Finished {
     /// The secret went into the open vault as `what` (a file's name, or a key's label).
-    SavedToVault { what: Text },
+    SavedToVault {
+        /// The file's name or the key's label.
+        what: Text,
+    },
     /// The secret went to the Outbox unprotected: this many files.
     Unprotected {
+        /// The names of the files.
         names: Vec<Text>,
         /// An earlier file of the same name could not be removed: it is still in the Outbox.
         old_stays: bool,
     },
     /// An Inbox file on its way to another stick: ticked on the visit, written from the Inbox.
-    ToVisit { name: Text },
+    ToVisit {
+        /// The name of the file.
+        name: Text,
+    },
     /// The hold was held for something the owner does.
     Held(Then),
     /// Nothing chosen: the secret was dropped; a plan's file asked about leaves the plan, which

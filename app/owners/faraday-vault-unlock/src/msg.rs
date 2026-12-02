@@ -29,6 +29,7 @@ pub struct Import {
     pub passphrase: faraday_kernel::feature::UnlockText,
 }
 
+/// The messages of the unlock page.
 #[derive(Message)]
 pub enum Msg {
     /// A press on the page.

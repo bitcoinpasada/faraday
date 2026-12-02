@@ -123,9 +123,21 @@ impl Around {
 pub enum Fact {
     /// "Share C of NAME · 2 needed": which share of which set a share read is, and how many make
     /// the key.
-    Share { index: Text, id: Text, needed: Text },
+    Share {
+        /// The share's index.
+        index: Text,
+        /// The set's identifier.
+        id: Text,
+        /// How many shares make the key.
+        needed: Text,
+    },
     /// "73c5da0a · m/48h/1h/0h/2h": an account key's master and path.
-    Account { master: Text, path: Option<Text> },
+    Account {
+        /// The key's master fingerprint.
+        master: Text,
+        /// The account's path, if it has one.
+        path: Option<Text>,
+    },
 }
 
 /// The read card.
@@ -144,11 +156,16 @@ pub struct Card {
 
 /// What a way over takes with it when the card goes.
 pub struct Gone {
+    /// The way the card was taken in.
     pub way: Way,
+    /// The kind of secret.
     pub kind: Kind,
     code: Bytes,
+    /// The name the file was given, if any.
     pub named: Option<Text>,
+    /// The file's extension.
     pub ext: &'static str,
+    /// The place of the file in the list, if it was filed.
     pub filed: Option<usize>,
 }
 

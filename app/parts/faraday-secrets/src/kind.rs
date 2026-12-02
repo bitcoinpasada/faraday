@@ -64,21 +64,38 @@ pub fn may_be_secret(kind: FileKind) -> bool {
 /// names, and `Wallet` for a wallet file holding a secret.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SecretKind {
+    /// Seed words.
     SeedWords,
+    /// A SeedQR.
     SeedQr,
+    /// A compact SeedQR.
     CompactSeedQr,
+    /// A codex32 secret.
     Codex32Secret,
+    /// A codex32 share.
     Codex32Share,
+    /// A SLIP-39 share.
     Slip39Share,
+    /// A code whose checksum is wrong.
     BadChecksum,
+    /// An aezeed.
     Aezeed,
+    /// A key in wallet import format.
     Wif,
+    /// An extended private key.
     Xprv,
+    /// A seed in a UR code.
     UrSeed,
+    /// A Nostr key.
     Nostr,
+    /// A spend key.
     SpendKey,
+    /// A paperkey.
     Paperkey,
+    /// A TOTP secret.
     Totp,
+    /// A file of entries.
     Entries,
+    /// A wallet.
     Wallet,
 }
