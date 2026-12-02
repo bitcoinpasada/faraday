@@ -466,6 +466,52 @@ class K8(Base):
         self.assertTrue(any("lower it" in n for n in notes))
 
 
+class K9(Base):
+    KERNEL = app("faraday-kernel", "kernel")
+    CASES = {
+        "a": ("state", "pub struct S { pass: SecretText, }\n", "pub struct S { pass: Held, }\n"),
+        "b": ("present", "fn f() { let _ = [Form::Words, Form::Slip39]; }\n", "fn f() { let _ = Form::ALL; let _ = a | Form::Words | Form::Xor; }\n"),
+        "c": (
+            "present",
+            "fn f() { b(Press::Ways(faraday_ways_in::Press::Form(c))); }\n",
+            "fn f(p: Press) { match p { Press::Ways(faraday_ways_in::Press::Form(_)) => {} _ => {} } }\n",
+        ),
+        "d": ("present", "fn f() { let status = text(Role::Primary); }\n", "fn f() { let status = text(Role::OnSurface); }\n"),
+        "e": ("present", "fn f(ui: &mut Ui) { ui.pill(0.0, 0.0, 1.0, l); }\n", "fn f(ui: &mut Ui) { ui.tag(l); }\n"),
+    }
+
+    def k9(self, files, ceiling=None):
+        crates = [self.KERNEL, app("f", "feature", deps=["faraday-kernel"], files=files)]
+        ws = Workspace(crates)
+        self.addCleanup(ws.close)
+        if ceiling is not None:
+            (Path(ws.root) / "tools").mkdir()
+            (Path(ws.root) / ll.K9_FILE).write_text(json.dumps(ceiling))
+        _, items = ll.run(ws.meta, ws.root)
+        return [i for i in items if i[0] == "K9"], ll.run.notes
+
+    def test_each_rule_refuses_its_hit_and_passes_its_mend(self):
+        """Invariant: A screen holding a passphrase itself, listing key forms, building a way in, setting accent text in a status or drawing an outlined pill is refused as a missing component; the mended source passes.
+        Regression: A page hand-builds a passphrase field, key-form list or way-in list, or tags, which only the owning component may draw.
+        Owner: tool"""
+        for k, (module, bad, good) in self.CASES.items():
+            items, _ = self.k9({f"src/{module}.rs": bad})
+            self.assertTrue(any(f"rule {k}:" in i[2] for i in items), f"{k}: {items}")
+            self.assertIn(ll.K9_KIND[k], items[0][2])
+            self.assertEqual(self.k9({f"src/{module}.rs": good})[0], [], k)
+
+    def test_ratchet_rise_fails_and_fall_passes(self):
+        """Invariant: A K9 count above its ceiling fails, one at it passes, and one below it passes and says to lower the ceiling.
+        Regression: A new hand-built way in lands while the ceiling stands, or a fixed hit leaves the ceiling high.
+        Owner: tool"""
+        src = {"src/present.rs": self.CASES["e"][1]}
+        self.assertTrue(self.k9(src, {"e": 0})[0])
+        self.assertEqual(self.k9(src, {"e": 1})[0], [])
+        items, notes = self.k9(src, {"e": 2})
+        self.assertEqual(items, [])
+        self.assertTrue(any("K9 rule e" in n and "lower it" in n for n in notes))
+
+
 class ModuleRule(Base):
     KERNEL = app("faraday-kernel", "kernel")
 
