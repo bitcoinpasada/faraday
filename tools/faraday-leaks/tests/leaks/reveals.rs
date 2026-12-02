@@ -14,7 +14,7 @@ fn flows(reveal: Reveal) -> &'static [&'static str] {
         Reveal::Passphrase => &["explore_passphrase_eye"],
         Reveal::SeedQr => &[],
         Reveal::CopyByHand => &[],
-        Reveal::PaperForm => &[],
+        Reveal::PaperForm => &["convert_paper_words"],
         Reveal::Bip85Child => &["child_keys_eye"],
         Reveal::LightningKey => &["lightning_node_key"],
         Reveal::GpgPaperkey => &[],

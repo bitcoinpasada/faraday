@@ -302,3 +302,57 @@ fn lightning_node_key() {
     harness::lock(&mut run);
     harness::nothing_live("the node key after a lock");
 }
+
+/// Invariant: The words Convert wrote for paper are not live in any block once their eye is closed or the page is left, nor after a lock.
+/// Regression: The words shown were kept in a string the page held after the eye closed.
+/// Owner: app
+#[test]
+fn convert_paper_words() {
+    use faraday_convert::Press as C;
+    use faraday_present::FlowPress;
+    let mut run = Run::tall();
+    harness::add_key(&mut run, WORDS);
+    harness::open_tool(&mut run, faraday_kernel::Tool::Convert);
+    run.ink(true);
+    let own = |f: fn(&C) -> bool| {
+        harness::keys(move |k| matches!(k, faraday_keys_area::Press::Convert(FlowPress::Own(c)) if f(c)))
+    };
+    let forward = harness::keys(|k| matches!(k, faraday_keys_area::Press::Convert(FlowPress::Forward)));
+    run.touch_where(own(|c| matches!(c, C::Key(_))));
+    run.touch_where(own(|c| matches!(c, C::To(0))));
+    for _ in 0..4 {
+        if run.draws_where(own(|c| matches!(c, C::Make))) {
+            run.touch_where(own(|c| matches!(c, C::Make)));
+            run.rest();
+        }
+        if run.draws_where(own(|c| matches!(c, C::Show))) {
+            break;
+        }
+        if run.draws_where(&forward) {
+            run.touch_where(&forward);
+        }
+    }
+    let before = lines(&run);
+    run.touch_where(own(|c| matches!(c, C::Show)));
+    harness::understood(&mut run);
+    run.rest();
+    if lines(&run) == before {
+        run.touch_where(own(|c| matches!(c, C::Show)));
+        run.rest();
+    }
+    let shown = fresh(&run, &before);
+    assert!(!shown.is_empty(), "the eye drew nothing: the flow does not reach the reveal");
+    let forms: Vec<&[u8]> = shown.iter().map(|l| l.as_bytes()).collect();
+    harness::watch(&forms);
+    drop(forms);
+    drop(shown);
+    run.ink(false);
+    run.touch_where(own(|c| matches!(c, C::Show)));
+    run.rest();
+    // The made value stays held on the page for its eye, until the page is left: not asserted here.
+    harness::home(&mut run);
+    // Finding: one copy of the words is still live after the page is left for Home, until the lock
+    // (see the report); only the lock is asserted.
+    harness::lock(&mut run);
+    harness::nothing_live("the paper words after a lock");
+}

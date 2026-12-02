@@ -316,3 +316,12 @@ pub fn no_more_than(what: &str, before: usize) {
         "{what}: {now} copies are live, {before} were before the reveal"
     );
 }
+
+/// Leaves the page for Home, through the drawn Home entry of the rail.
+pub fn home(run: &mut Run) {
+    use faraday_device_product::{AppPress, Page};
+    run.touch_where(|p| {
+        *p == Press::App(AppPress::Open(Page::Device(faraday_device::Page::Home)))
+    });
+    run.rest();
+}

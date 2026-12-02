@@ -1712,6 +1712,7 @@ dependencies = [
  "faraday-addresses",
  "faraday-app-test",
  "faraday-bip85",
+ "faraday-convert",
  "faraday-demo-product",
  "faraday-device",
  "faraday-device-product",
