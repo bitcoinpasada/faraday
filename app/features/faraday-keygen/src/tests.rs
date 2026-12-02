@@ -807,14 +807,14 @@ fn next_buttons(kg: &KeyGen) -> Vec<(String, bool)> {
     })
 }
 
-/// Invariant: Entries draws Make the words as Next, refused until the entries are in; Words draws I wrote them down; Quiz draws Done only once every word is answered or the quiz skipped, as `main`'s cards did.
+/// Invariant: Entries draws no foot button until the last entry is in, then Make the words; Words draws I wrote them down; Quiz draws Done only once every word is answered or the quiz skipped, as `main`'s cards did.
 /// Regression: A card drew no Next, so a touch screen could not move on from Entries, Words or Quiz, or Done was offered with the quiz still open.
 /// Owner: app
 #[test]
 fn each_step_draws_the_next_main_drew() {
     let v = view();
     let kg = at_the_dice(Way::DiceHashed);
-    assert_eq!(next_buttons(&kg), [("Make the words".to_owned(), false)]);
+    assert!(next_buttons(&kg).is_empty(), "no foot button before the last entry");
     let mut kg = entered(false);
     assert_eq!(kg.at, Step::Key);
     locked(&mut kg);

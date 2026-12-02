@@ -431,6 +431,8 @@ impl ShowFlow for KeyGen {
     fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
         let s = show.strings();
         match at {
+            // Continue where the words showed as they came in, else Make the words.
+            Step::Enter if self.making.made() => s.keygen_continue,
             Step::Enter => s.keygen_make_the_words,
             Step::Words => s.keygen_i_wrote_them,
             Step::Quiz => s.keygen_done,

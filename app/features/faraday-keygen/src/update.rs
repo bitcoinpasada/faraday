@@ -278,13 +278,9 @@ impl StepFlow for KeyGen {
     fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
         let making = &self.making;
         match self.at {
-            Step::Enter => {
-                let (have, need) = making.progress();
-                Onward::of(
-                    (!making.made() && !making.ready())
-                        .then_some(Refusal::EntriesShort { have, need }),
-                )
-            }
+            // The foot button appears with the last entry (FLOWS: Make a new key, Enter).
+            Step::Enter if making.made() || making.ready() => Onward::Ready,
+            Step::Enter => Onward::Hidden,
             Step::Words => Onward::Ready,
             // Done stands once the quiz is skipped or passed; before it the answers press.
             Step::Quiz => match making.quiz() {
