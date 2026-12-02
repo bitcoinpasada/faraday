@@ -3,6 +3,7 @@
 //! removed.
 
 use std::fs;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use faraday_crypto::{Secret, Zeroize};
@@ -100,7 +101,12 @@ fn write_all(dir: &Path, carry: &Carry) -> Result<(), Failure> {
 /// there is whole until the new one is.
 fn write_replacing(dir: &Path, name: &str, bytes: &Secret<Vec<u8>>) -> std::io::Result<()> {
     let tmp = dir.join(format!(".{name}.tmp"));
-    let wrote = fs::write(&tmp, bytes.expose()).and_then(|()| fs::rename(&tmp, dir.join(name)));
+    let wrote = fs::File::create(&tmp)
+        .and_then(|mut f| {
+            f.write_all(bytes.expose())?;
+            f.sync_all()
+        })
+        .and_then(|()| fs::rename(&tmp, dir.join(name)));
     if wrote.is_err() {
         let _ = fs::remove_file(&tmp);
     }
@@ -139,12 +145,79 @@ fn remove_all(dir: &Path) {
                 && meta.is_file()
                 && let Ok(mut file) = fs::OpenOptions::new().write(true).open(&path)
             {
-                use std::io::Write;
                 let mut zeros = vec![0u8; usize::try_from(meta.len()).unwrap_or(0)];
                 let _ = file.write_all(&zeros).and_then(|()| file.sync_all());
                 zeros.zeroize();
             }
             let _ = fs::remove_file(&path);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("faraday-keep-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn files(names: &[&str]) -> Files {
+        names
+            .iter()
+            .map(|n| (Text::of(n), Secret::new(n.as_bytes().to_vec())))
+            .collect()
+    }
+
+    fn empty() -> Carry {
+        Carry {
+            inbox: Vec::new(),
+            outbox: Vec::new(),
+            kept: Vec::new(),
+        }
+    }
+
+    /// Invariant: a failed keep leaves no file or temporary file, and the carry comes back.
+    /// Regression: a write that fails removes what it wrote (main 535390cc8d).
+    /// Owner: adapter
+    #[test]
+    fn a_failed_keep_leaves_nothing_and_hands_the_carry_back() {
+        let root = scratch("failed");
+        // A folder where the second file belongs: its rename fails after the first was kept.
+        fs::create_dir_all(root.join("kept").join("b")).unwrap();
+        let mut keeping = Keeping::Dir(root.clone());
+        let carry = Carry {
+            kept: files(&["a", "b"]),
+            ..empty()
+        };
+        let Err((_, back)) = keeping.keep(carry) else {
+            panic!("the keep over a folder succeeded");
+        };
+        assert_eq!(back.kept.len(), 2);
+        let left: Vec<String> = fs::read_dir(root.join("kept"))
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(left, vec!["b".to_string()], "only the folder stays");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// Invariant: a cut-off keep's temporary file is never carried; whole files are.
+    /// Regression: a power cut between the temporary file and its rename.
+    /// Owner: adapter
+    #[test]
+    fn a_cut_off_keeps_temporary_file_is_not_carried() {
+        let root = scratch("cut");
+        fs::create_dir_all(root.join("kept")).unwrap();
+        fs::write(root.join("kept").join("mode"), b"whole").unwrap();
+        fs::write(root.join("kept").join(".mode.tmp"), b"par").unwrap();
+        let carry = Keeping::Dir(root.clone()).take().unwrap();
+        assert_eq!(carry.kept.len(), 1);
+        assert_eq!(carry.kept[0].1.expose().as_slice(), b"whole");
+        let _ = fs::remove_dir_all(&root);
     }
 }
