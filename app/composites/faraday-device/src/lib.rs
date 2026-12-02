@@ -24,6 +24,7 @@ use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;
 
 pub use asked::{Area, Ask};
+pub use faraday_guide_sheet::GuideSheet;
 pub use frame::FailedModel;
 pub use model::{Body, Over};
 pub use msg::{Msg, Out, Press};

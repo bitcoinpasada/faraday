@@ -1462,3 +1462,95 @@ fn open_wallets(run: &mut Run) {
         faraday_home::Press::Place(faraday_home::Place::Wallets),
     ))));
 }
+
+/// Invariant: The Guide row of the Pi's Home opens the guide as a sheet the frame draws, and Back puts it away.
+/// Regression: The frame's Guide sheet arm was a `todo!()`, so opening the guide panicked and ended the session on the device.
+/// Owner: app
+#[test]
+fn the_guide_row_opens_a_sheet_that_draws() {
+    let mut run = Run::start();
+    let guide = Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Guide,
+    )));
+    run.scroll_to(&guide);
+    run.touch(&guide);
+    assert_eq!(run.sheets(), 1);
+    run.input(Input::Back);
+    assert_eq!(run.sheets(), 0);
+}
+
+/// Invariant: With the self-test failed and the frame on its page, the screen draws the check that failed and the one way out, which powers off.
+/// Regression: The failed self-test page was a `todo!()` in the device product, so the page drew nothing and panicked instead of naming the failed check.
+/// Owner: app
+#[test]
+fn the_failed_self_test_page_draws_its_check_and_exit() {
+    use faraday_app_test::{TestView, hits_of};
+    use faraday_kernel::{Carried, Clock, Facts, Feature, SelfTest, Sticks, SystemFacts, View};
+
+    use crate::{App, Body};
+    let view = TestView::device();
+    let cx = view.ctx();
+    let (mut app, _) = <App as Feature>::start(&mut Carried::empty(), &cx);
+    let (settings, _) = <faraday_settings::Settings as Feature>::start(&mut Carried::empty(), &cx);
+    let _ = app.parts().1.nav_mut().open(Page::SelfTestFailed);
+    let now = &cx.view;
+    let failed = Facts {
+        display: now.facts.display,
+        medium: now.facts.medium,
+        abilities: now.facts.abilities,
+        machine: now.facts.machine.clone(),
+        root_read_only: None,
+        sticks: Sticks {
+            attached: false,
+            listed: Vec::new(),
+            boot_medium: None,
+            problems: Vec::new(),
+        },
+        cameras: Vec::new(),
+        downloads: None,
+        entropy_source: None,
+        selftest: SelfTest::Failed("aes"),
+        clean: true,
+        holds: now.facts.holds,
+        held_files: faraday_kernel::shared::HeldFiles::none(),
+        system: SystemFacts {
+            computer: None,
+            disks: Vec::new(),
+            no_writer: false,
+            installed: None,
+            dev_image: None,
+            images_wanted: Vec::new(),
+            concerns: Vec::new(),
+            other_encryption: None,
+            boot_entry: None,
+        },
+    };
+    let view_failed = View {
+        session: now.session,
+        vaults: now.vaults,
+        settings: now.settings,
+        facts: &failed,
+        mode: now.mode,
+        clock: Clock {
+            now_ms: now.clock.now_ms,
+            unix_secs: now.clock.unix_secs,
+            offset_secs: now.clock.offset_secs,
+            set: now.clock.set,
+            last_input_ms: now.clock.last_input_ms,
+        },
+        running: now.running,
+        started: now.started,
+    };
+    faraday_app_test::with_show(|show| {
+        let screen = crate::present::screen(&app, &settings, None, &view_failed, show);
+        let Some(screen) = screen else {
+            panic!("the failed page presented nothing");
+        };
+        assert!(matches!(screen.body, Body::SelfTestFailed(_)));
+        let hits = hits_of((480, 640), |ui| faraday_present::draw(&screen, ui));
+        let off = Press::App(AppPress::Device(faraday_device::Press::Power(
+            faraday_power::Press::PowerOff,
+        )));
+        assert!(hits.iter().any(|h| h.press == off));
+    });
+}

@@ -1106,3 +1106,32 @@ fn a_file_offer_reaches_the_feature_that_takes_the_file() {
         assert_eq!(offer.routed(), offer_route(offer).is_some());
     }
 }
+
+/// Invariant: A scan an area asked for opens the scan feature's sheet, and the composite draws it with the scan's own presses and a way out.
+/// Regression: The composite's `Over::Scan` arm was a `todo!()`, so drawing the scan's sheet panicked and ended the session on the device.
+/// Owner: app
+#[test]
+fn the_scan_sheet_draws_through_the_device_composite() {
+    use faraday_app_test::{hits_of, with_show};
+    use faraday_present::Present as _;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Device::start(&mut Carried::empty(), &cx).0;
+    let form = faraday_keys_area::Msg::AddKey(faraday_add_key::Msg::Form(Form::Xprv.code()));
+    let _ = settle(&mut state, keys(form), &cx);
+    let ask = keys(faraday_keys_area::Msg::Asked(faraday_keys_area::Ask::Scan(
+        faraday_keys_area::Asker::AddKey,
+        faraday_kernel::ScanFor::Key,
+    )));
+    let _ = settle(&mut state, ask, &cx);
+    let drawn = with_show(|show| {
+        let model = faraday_scan::Scan::present(&state.scan, &cx.view, show);
+        assert!(!matches!(model, faraday_scan::Model::Closed));
+        let over = crate::Over::Scan(model);
+        hits_of((480, 640), |ui| {
+            <crate::Over<'_> as faraday_present::Drawn<crate::Press>>::draw(&over, ui);
+        })
+        .len()
+    });
+    assert!(drawn > 0);
+}

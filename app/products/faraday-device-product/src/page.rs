@@ -1,3 +1,4 @@
+use faraday_device::GuideSheet;
 use faraday_device::frame::FrameSheetModel;
 use faraday_organisms::Ui;
 use faraday_power::Power;
@@ -20,8 +21,10 @@ impl Drawn<Press> for Body<'_> {
             Body::Vaults(model) => ui.within(Press::Vaults, |ui| {
                 <faraday_vaults::Vaults as Page>::draw(model, ui);
             }),
-            // The failed self-test page is not built yet.
-            Body::SelfTestFailed(_) => todo!(),
+            Body::SelfTestFailed(model) => ui.within(
+                |p| device_press(faraday_device::Press::Power(p)),
+                |ui| Power::draw_failed(model, ui),
+            ),
         }
     }
 }
@@ -57,8 +60,10 @@ impl Drawn<Press> for Over<'_> {
                     },
                 );
             }
-            // The guide's sheet is not built yet.
-            Over::Frame(FrameSheetModel::Guide(_)) => todo!(),
+            Over::Frame(FrameSheetModel::Guide(model)) => ui.within(
+                |p| device_press(faraday_device::Press::Guide(p)),
+                |ui| GuideSheet::draw(model, ui),
+            ),
         }
     }
 }

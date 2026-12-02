@@ -62,8 +62,16 @@ pub(crate) fn screen<'s>(
             let anchor = faraday_vaults::anchor(&model);
             (Body::Vaults(model), anchor)
         }
-        // The failed self-test page is not built into the frame yet.
-        Page::SelfTestFailed => todo!(),
+        // The failed self-test page: the power feature's, as the online app draws it. A power
+        // state that did not fail has nothing to draw.
+        Page::SelfTestFailed => (
+            Body::SelfTestFailed(faraday_power::Power::failed(
+                app.device().power(),
+                view,
+                show,
+            )?),
+            faraday_power::ANCHORS[0],
+        ),
     };
     let mut over: Vec<(Anchor, Over<'s>)> = faraday_device::over(app.device(), view, show)
         .into_iter()

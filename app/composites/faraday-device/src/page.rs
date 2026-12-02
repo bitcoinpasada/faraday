@@ -24,7 +24,6 @@ impl Drawn<Press> for Over<'_> {
             Over::Keys(over) => ui.within(Press::Keys, |ui| over.draw(ui)),
             Over::Wallets(over) => ui.within(Press::Wallets, |ui| over.draw(ui)),
             Over::Signing(over) => ui.within(Press::Signing, |ui| over.draw(ui)),
-            // No sheet of the scan feature or the other areas comes up yet.
             Over::Checks(over) => ui.within(Press::Checks, |ui| over.draw(ui)),
             Over::Tools(over) => ui.within(Press::Tools, |ui| over.draw(ui)),
             Over::Files(over) => ui.within(Press::Files, |ui| over.draw(ui)),
@@ -37,8 +36,9 @@ impl Drawn<Press> for Over<'_> {
                 let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
                 faraday_organisms::sheet::dialog(dialog, ui, (0.0, w, h));
             }
-            // No sheet of the scan feature comes up yet.
-            Over::Scan(_) => todo!(),
+            Over::Scan(model) => ui.within(Press::Scan, |ui| {
+                <faraday_scan::Scan as Page>::draw(model, ui);
+            }),
         }
     }
 }
