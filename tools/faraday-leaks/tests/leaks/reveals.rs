@@ -16,7 +16,7 @@ fn flows(reveal: Reveal) -> &'static [&'static str] {
         Reveal::CopyByHand => &[],
         Reveal::PaperForm => &[],
         Reveal::Bip85Child => &["child_keys_eye"],
-        Reveal::LightningKey => &[],
+        Reveal::LightningKey => &["lightning_node_key"],
         Reveal::GpgPaperkey => &[],
         Reveal::VaultEntry(_) => &[],
         Reveal::VaultLent(_) => &[],

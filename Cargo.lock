@@ -1723,6 +1723,7 @@ dependencies = [
  "faraday-keys",
  "faraday-keys-area",
  "faraday-leak-scan",
+ "faraday-lightning",
  "faraday-pass-field",
  "faraday-port",
  "faraday-power",

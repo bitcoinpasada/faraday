@@ -245,3 +245,60 @@ fn child_keys_eye() {
     harness::lock(&mut run);
     harness::nothing_live("the child after a lock");
 }
+
+/// A press of the tools area's page.
+fn tools(is: impl Fn(&faraday_tools_area::Press) -> bool) -> impl Fn(&faraday_device_product::Press) -> bool {
+    use faraday_device_product::{AppPress, Press};
+    move |p| matches!(p, Press::App(AppPress::Device(faraday_device::Press::Tools(t))) if is(t))
+}
+
+/// Invariant: The Lightning node's private key shown on its page is not live in any block once it is hidden or the page is left, nor after a lock.
+/// Regression: The key shown was kept in a string the page held after Hide.
+/// Owner: app
+#[test]
+fn lightning_node_key() {
+    use faraday_lightning::{LightningPress as L, NodeSource};
+    use faraday_present::FlowPress;
+    let mut run = Run::tall();
+    harness::add_key(&mut run, WORDS);
+    harness::open_tool(&mut run, faraday_kernel::Tool::LightningNode);
+    run.ink(true);
+    let own = |f: fn(&L) -> bool| {
+        tools(move |t| matches!(t, faraday_tools_area::Press::Lightning(faraday_lightning::Press::Lightning(FlowPress::Own(l))) if f(l)))
+    };
+    run.touch_where(own(|l| matches!(l, L::Pick(NodeSource::Key(_)))));
+    let forward = tools(|t| matches!(t, faraday_tools_area::Press::Lightning(faraday_lightning::Press::Lightning(FlowPress::Forward))));
+    for _ in 0..4 {
+        if run.draws_where(own(|l| matches!(l, L::Show))) {
+            break;
+        }
+        if run.draws_where(own(|l| matches!(l, L::Read))) {
+            run.touch_where(own(|l| matches!(l, L::Read)));
+        } else if run.draws_where(&forward) {
+            run.touch_where(&forward);
+        }
+    }
+    let before = lines(&run);
+    run.touch_where(own(|l| matches!(l, L::Show)));
+    harness::understood(&mut run);
+    run.rest();
+    if run.draws_where(own(|l| matches!(l, L::Show))) {
+        run.touch_where(own(|l| matches!(l, L::Show)));
+        run.rest();
+    }
+    let shown = fresh(&run, &before);
+    assert!(!shown.is_empty(), "the eye drew nothing: the flow does not reach the reveal");
+    let forms: Vec<&[u8]> = shown.iter().map(|l| l.as_bytes()).collect();
+    harness::watch(&forms);
+    drop(forms);
+    drop(shown);
+    run.ink(false);
+    run.touch_where(own(|l| matches!(l, L::Hide)));
+    run.rest();
+    harness::no_more_than("the node key after Hide", 0);
+    run.input(faraday_port::event::Input::Back);
+    run.rest();
+    harness::no_more_than("the node key after the page was left", 0);
+    harness::lock(&mut run);
+    harness::nothing_live("the node key after a lock");
+}

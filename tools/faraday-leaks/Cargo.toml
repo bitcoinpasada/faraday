@@ -34,6 +34,7 @@ faraday-ways-in = { path = "../../app/parts/faraday-ways-in" }
 faraday-forms = { path = "../../core/faraday-forms" }
 faraday-pass-field = { path = "../../app/parts/faraday-pass-field" }
 faraday-bip85 = { path = "../../app/features/faraday-bip85" }
+faraday-lightning = { path = "../../app/features/faraday-lightning" }
 
 [lints]
 workspace = true
