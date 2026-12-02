@@ -47,6 +47,11 @@ const NAMED: &[&str] = &[
 /// - backup_flow `Sealed`: the hash and name of a sealed vault file
 /// - plan `Seed`: a seed as the plan sees it: name and flags
 /// - plan `Item`: one line of the checklist
+/// - settings clock.rs `Key`: a key of the Set the time field (a character, Erase, Tab, Enter,
+///   Escape)
+/// - guide construction.rs `Item`: a paragraph or a table of the guide's text
+/// - handwriting order.rs `Item`: a word box and the line number read beside it
+/// - vault-contents msg.rs `Secret`: which secret of a record an eye is on, a tag that holds no byte
 const NAMED_OK: &[(&str, &str)] = &[
     ("core/faraday-bip/src/slip132.rs", "Key"),
     ("kit/faraday-draw/src/fonts.rs", "Key"),
@@ -54,6 +59,10 @@ const NAMED_OK: &[(&str, &str)] = &[
     ("app/features/faraday-backup-flow/src/sticks.rs", "Sealed"),
     ("core/faraday-plan/src/lib.rs", "Seed"),
     ("core/faraday-plan/src/lib.rs", "Item"),
+    ("app/owners/faraday-settings/src/clock.rs", "Key"),
+    ("core/faraday-guide/src/construction.rs", "Item"),
+    ("core/faraday-handwriting/src/order.rs", "Item"),
+    ("app/owners/faraday-vault-contents/src/msg.rs", "Secret"),
 ];
 
 /// The types that keep a derive: file, type, the derives it excepts
@@ -139,6 +148,36 @@ const KEPT: &[(&str, &str, &str, &str)] = &[
         "Refusal",
         "Debug,PartialEq",
         "holds KeyName, whose Debug and PartialEq are its own, written by hand over the name as text, not derived over its bytes",
+    ),
+    (
+        "app/owners/faraday-vault-contents/src/msg.rs",
+        "Press",
+        "Clone,PartialEq",
+        "holds Secret, which of a record's secrets an eye is on: a tag of seven names that holds no byte; the press is a copy of that name and an index",
+    ),
+    (
+        "app/features/faraday-addresses/src/lib.rs",
+        "Why",
+        "PartialEq",
+        "holds Secret, which kind of secret was pasted (words, a private key, a seed QR, a share): a tag that holds no byte of the text, which was emptied from the field",
+    ),
+    (
+        "app/parts/faraday-ways-in/src/slot.rs",
+        "Wants",
+        "PartialEq",
+        "holds SlotKey, a slot's path and extended public key, which are public data; Restore's Slot compares Wants",
+    ),
+    (
+        "app/parts/faraday-scan-part/src/state.rs",
+        "Fed",
+        "Debug",
+        "holds Whole, whose Debug is its own and prints its kind and length only",
+    ),
+    (
+        "app/parts/faraday-nonce-check/src/compare.rs",
+        "Review",
+        "Clone,Copy",
+        "for it is Copy: it borrows the PSBT under review, its inspection and the files, and holds no copy of any",
     ),
     (
         "core/faraday-vault/src/qr.rs",

@@ -34,8 +34,17 @@ pub(crate) const SCROLL: Anchor = Anchor {
     n: 1,
 };
 
-/// Each page and sheet (06 §4.2).
-pub const ANCHORS: &[Anchor] = &[Anchor {
+/// Where the right-hand pane's scroll stands on the wide layout.
+pub(crate) const TILE_SCROLL: Anchor = Anchor {
     scope: "home.Home",
-    n: 0,
-}];
+    n: 2,
+};
+
+/// Each page and sheet (06 §4.2).
+pub const ANCHORS: &[Anchor] = &[
+    Anchor {
+        scope: "home.Home",
+        n: 0,
+    },
+    TILE_SCROLL,
+];
