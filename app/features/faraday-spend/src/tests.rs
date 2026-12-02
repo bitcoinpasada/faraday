@@ -2,7 +2,7 @@
 //! needs, when Review is owed again, and what a lock or a leave does to the spend and its round.
 
 use faraday_app_test::TestView;
-use faraday_kernel::{AtLock, Ctx, Notice, StepFlow};
+use faraday_kernel::{AtLock, Ctx, StepFlow};
 use faraday_port::bytes::Bytes;
 use faraday_psbt::MusigSession;
 use faraday_strings::EN;

@@ -296,8 +296,7 @@ impl StepFlow for CheckFlow {
 
     /// The page is left: the flow holds no typed field (the name and outcome are public, the text
     /// checked is the Files area's).
-    fn left(&mut self) {
-    }
+    fn left(&mut self) {}
 
     fn refuses(&self, m: &CheckOwn, _view: &View<'_>) -> Option<CheckRefusal> {
         match m {

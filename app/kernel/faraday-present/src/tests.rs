@@ -100,6 +100,7 @@ struct Two {
     setup: u8,
     hides: u32,
     lefts: u32,
+    owed: u32,
     notices: u32,
     went: u32,
     mark: u8,
@@ -171,6 +172,7 @@ impl StepFlow for Two {
             setup,
             hides: 0,
             lefts: 0,
+            owed: 0,
             notices: 0,
             went: 0,
             mark: 7,
@@ -219,6 +221,10 @@ impl StepFlow for Two {
     }
     fn left(&mut self) {
         self.lefts += 1;
+    }
+    fn owes(&mut self) -> FlowFx<Two> {
+        self.owed += 1;
+        Effects::none()
     }
     fn refuses(&self, m: &Own, _view: &View<'_>) -> Option<Nope> {
         (self.on(GO_DENIED) && matches!(m, Own::Go)).then_some(Nope)
@@ -397,6 +403,29 @@ fn notices_reach_the_flow_and_left_hides() {
     let _ = <Two as Feature>::notice(&mut flow, &Notice::Hide, &cx);
     assert_eq!((flow.inner().notices, flow.inner().hides), (3, 2));
     assert_eq!(flow.inner().lefts, 1);
+}
+
+/// Invariant: A flow's page ending by a cancel, a confirmed cancel or a Back that leaves, with no page behind it to send `Notice::Left`, asks what the flow owes and empties its secrets, once each; a step's Back does neither.
+/// Regression: Only `Notice::Left` reached `left`, so a cancelled flow's aezeed or set stayed held in the session until the next read, a forget or a lock.
+/// Owner: app
+#[test]
+fn every_ending_of_a_flow_pays_what_it_owes_and_empties_it() {
+    let mut cancel = started(0);
+    assert_eq!(sent(&mut cancel, FlowMsg::Cancel).1.len(), 1);
+    assert_eq!((cancel.inner().owed, cancel.inner().lefts), (1, 1));
+
+    let mut sure = started(CANCEL_ASKS);
+    assert!(sent(&mut sure, FlowMsg::Cancel).1.is_empty());
+    assert_eq!((sure.inner().owed, sure.inner().lefts), (0, 0));
+    assert_eq!(sent(&mut sure, FlowMsg::CancelSure).1.len(), 1);
+    assert_eq!((sure.inner().owed, sure.inner().lefts), (1, 1));
+
+    let mut back = started(0);
+    sent(&mut back, FlowMsg::Forward);
+    sent(&mut back, FlowMsg::Back);
+    assert_eq!((back.inner().owed, back.inner().lefts), (0, 0));
+    assert_eq!(sent(&mut back, FlowMsg::Back).1.len(), 1);
+    assert_eq!((back.inner().owed, back.inner().lefts), (1, 1));
 }
 
 /// Invariant: At a lock a flow carries only what its own `carry` puts in, and the wipe leaves nothing of it in the state.

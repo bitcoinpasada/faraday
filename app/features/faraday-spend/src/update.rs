@@ -153,8 +153,7 @@ impl StepFlow for Spend {
 
     /// The page is left: the spend stays, a flow in progress, with its MuSig2 round (its nonces
     /// are never made again and are no typed text); the flow holds no typed field.
-    fn left(&mut self) {
-    }
+    fn left(&mut self) {}
 
     fn refuses(&self, m: &Own, _view: &View<'_>) -> Option<Refusal> {
         match m {

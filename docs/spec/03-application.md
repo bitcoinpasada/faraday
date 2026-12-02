@@ -1772,7 +1772,10 @@ pub trait StepFlow: AtLock + Sized + 'static {
     fn own(&mut self, m: Self::Own, cx: &Ctx<'_>) -> FlowFx<Self>;
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Self>;
     fn refuses(&self, m: &Self::Own, view: &View<'_>) -> Option<Self::Refusal>;
-    /// The flow is cancelled. No effects: a Cancel can order nothing.
+    fn left(&mut self);                             // required: empty every typed secret (A13)
+    /// What the flow owes others at any ending, a cancel with no page behind it included.
+    fn owes(&mut self) -> FlowFx<Self> { Effects::none() }
+    /// The flow is cancelled. No effects of its own: what it owes is `owes`.
     fn cancelled(&mut self) -> Ending;
     /// At a lock: what the next build's `start` needs (§2.1). Most flows carry nothing.
     fn carry(&mut self, into: &mut Carried) {}

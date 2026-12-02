@@ -270,8 +270,7 @@ impl StepFlow for Restore {
     }
 
     /// The page is left: the flow holds nothing secret (the words go to the keys area at once).
-    fn left(&mut self) {
-    }
+    fn left(&mut self) {}
 
     fn refuses(&self, _m: &Own, _view: &View<'_>) -> Option<Refusal> {
         None

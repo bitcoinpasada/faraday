@@ -3,7 +3,7 @@
 
 use faraday_app_test::{TestView, test_compute};
 use faraday_kernel::session::{self, FileKind, FileView, HeldDigest};
-use faraday_kernel::{AtLock, Ctx, FileId, Notice, StepFlow, Ticket};
+use faraday_kernel::{AtLock, Ctx, FileId, StepFlow, Ticket};
 use faraday_organisms::content::Block;
 use faraday_ots::HashOp;
 use faraday_port::Text;

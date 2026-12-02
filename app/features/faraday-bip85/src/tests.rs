@@ -6,7 +6,7 @@ use faraday_bip::keys::{Fingerprint, Network};
 use faraday_kernel::session::{self, FileView, KeyView, WaitingItem, WalletView};
 use faraday_kernel::shared::AnyChange;
 use faraday_kernel::vaults::{self, Change as VaultChange};
-use faraday_kernel::{AtLock, Ctx, Edits, KeyId, Line, Notice, StepFlow, WalletId, Worded};
+use faraday_kernel::{AtLock, Ctx, Edits, KeyId, Line, StepFlow, WalletId, Worded};
 use faraday_keys::Keys;
 use faraday_keys::vault::{OpenVaults, VaultId};
 use faraday_organisms::Offered;

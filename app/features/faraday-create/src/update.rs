@@ -522,7 +522,11 @@ impl StepFlow for MakeWallet {
                     self.taken_back();
                 }
             }
-            Notice::Left | Notice::Facts(_) | Notice::Hide | Notice::Shared(_) | Notice::LockStopped => {}
+            Notice::Left
+            | Notice::Facts(_)
+            | Notice::Hide
+            | Notice::Shared(_)
+            | Notice::LockStopped => {}
         }
         FlowFx::<MakeWallet>::none()
     }

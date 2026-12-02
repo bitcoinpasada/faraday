@@ -1139,6 +1139,12 @@ impl StepFlow for Convert {
         fx
     }
 
+    /// The aezeed and the SLIP-39 set the session holds for this flow go when it ends by a
+    /// cancel too, where no page behind it sends `Notice::Left`.
+    fn owes(&mut self) -> FlowFx<Convert> {
+        self.forget_aezeed()
+    }
+
     /// The page is left (after `notice` ended the aezeed's ask): the typed copy and the keys go.
     fn left(&mut self) {
         self.reset(None);

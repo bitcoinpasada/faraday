@@ -848,6 +848,20 @@ mod aezeed {
         assert!(forgets(&mut left(&mut c)));
     }
 
+    /// Invariant: A Convert that holds an aezeed or a SLIP-39 set owes the session the forget at its cancel itself, where no page behind it sends `Notice::Left`; one that holds none owes nothing.
+    /// Regression: The forget was sent only at `Notice::Left`, which a cancel with no page behind Convert never raises, so the secret stayed held in the session.
+    /// Owner: app
+    #[test]
+    fn a_cancel_pays_the_forget_without_a_page_left() {
+        let v = holding_view();
+        let mut c = on_aezeed(&v);
+        assert!(forgets(&mut seen(StepFlow::owes(&mut c))));
+        let _ = StepFlow::cancelled(&mut c);
+        assert!(seen(StepFlow::owes(&mut c)).changes.is_empty());
+        let mut none = Convert::new(None);
+        assert!(seen(StepFlow::owes(&mut none)).changes.is_empty());
+    }
+
     /// Invariant: A press on a row of the held aezeed makes the conversion from it: its 16 bytes of entropy are the seed hex, and a SLIP-39 set on it asks for the randomness of a 16-byte seed.
     /// Regression: The flow looks the source up as a loaded key's place, so the aezeed makes nothing and a set on it is sized for 32 bytes.
     /// Owner: app

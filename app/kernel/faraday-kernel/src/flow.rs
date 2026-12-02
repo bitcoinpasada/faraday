@@ -46,7 +46,13 @@ pub trait StepFlow: AtLock + Sized + 'static {
     /// cannot forget it; the runner calls it after `notice`, then `hide`.
     fn left(&mut self);
     fn refuses(&self, m: &Self::Own, view: &View<'_>) -> Option<Self::Refusal>;
-    /// The flow is cancelled. No effects: a Cancel can order nothing.
+    /// What the flow owes others once its page is done, whether or not a page is behind it (a
+    /// secret a session owner holds for it). The runner asks it, then calls `left`, at a
+    /// cancel, at a Back that leaves and at `Notice::Left`, so no ending skips it.
+    fn owes(&mut self) -> FlowFx<Self> {
+        Effects::none()
+    }
+    /// The flow is cancelled. No effects of its own: what it owes is `owes`.
     fn cancelled(&mut self) -> Ending;
     /// At a lock: what the next build's `start` needs. Most flows carry nothing.
     fn carry(&mut self, _into: &mut Carried) {}
@@ -129,6 +135,15 @@ impl<F: StepFlow> Flow<F> {
     /// Whether the flow has answered that it cannot open this step from the current one.
     pub fn shut(&self, s: F::Step) -> bool {
         self.shut.contains(&s)
+    }
+
+    /// The page is done by a cancel or a Back that leaves, with or without a page behind it:
+    /// what the flow owes is asked, then its secrets go.
+    fn ended(&mut self) -> FlowFx<F> {
+        let owed = self.inner.owes();
+        self.inner.left();
+        self.inner.hide();
+        owed
     }
 }
 
@@ -230,7 +245,7 @@ impl<F: StepFlow> Feature for F {
                     state.again = Some(before);
                     Effects::none()
                 }
-                Back::Leave => Effects::none().out(Ending::Left.into()),
+                Back::Leave => state.ended().out(Ending::Left.into()),
             },
             FlowMsg::ForwardAgain => match state.again.take() {
                 Some(step) => {
@@ -249,7 +264,10 @@ impl<F: StepFlow> Feature for F {
                 Effects::none()
             }
             FlowMsg::Cancel => match state.inner.cancel() {
-                CancelOffer::Now => Effects::none().out(state.inner.cancelled().into()),
+                CancelOffer::Now => {
+                    let owed = state.ended();
+                    owed.out(state.inner.cancelled().into())
+                }
                 CancelOffer::Ask(loss) => {
                     state.asking = Some(loss);
                     Effects::none()
@@ -257,7 +275,10 @@ impl<F: StepFlow> Feature for F {
                 CancelOffer::NotOffered => Effects::none(),
             },
             FlowMsg::CancelSure => match state.asking.take() {
-                Some(_) => Effects::none().out(state.inner.cancelled().into()),
+                Some(_) => {
+                    let owed = state.ended();
+                    owed.out(state.inner.cancelled().into())
+                }
                 None => Effects::none(),
             },
             FlowMsg::CancelNot => {

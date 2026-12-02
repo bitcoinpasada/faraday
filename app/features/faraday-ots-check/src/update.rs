@@ -622,7 +622,11 @@ impl StepFlow for OtsCheck {
 
     fn notice(&mut self, n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<OtsCheck> {
         match n {
-            Notice::Left | Notice::Hide | Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
+            Notice::Left
+            | Notice::Hide
+            | Notice::Shared(_)
+            | Notice::Facts(_)
+            | Notice::LockStopped => {}
         }
         FlowFx::<OtsCheck>::none()
     }

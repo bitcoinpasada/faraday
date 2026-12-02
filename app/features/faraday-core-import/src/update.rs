@@ -466,7 +466,11 @@ impl StepFlow for CoreImport {
                     let _ = pass::update(&mut self.pass, pass::Msg::Clear, cx);
                 }
             }
-            Notice::Left | Notice::Hide | Notice::Facts(_) | Notice::Shared(_) | Notice::LockStopped => {}
+            Notice::Left
+            | Notice::Hide
+            | Notice::Facts(_)
+            | Notice::Shared(_)
+            | Notice::LockStopped => {}
         }
         FlowFx::<CoreImport>::none()
     }
