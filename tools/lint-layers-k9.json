@@ -1,1 +1,7 @@
-{"a": 0, "b": 0, "c": 9, "d": 0, "e": 4}
+{
+  "a": {"faraday-core-import": 1, "faraday-randomness": 1, "faraday-seeds": 1, "faraday-vault-list": 1, "faraday-vault-unlock": 1},
+  "b": {"faraday-checks-area": 2, "faraday-convert": 1, "faraday-create": 1, "faraday-keygen": 2, "faraday-vault-contents": 1},
+  "c": {"faraday-add-key": 2, "faraday-checks-area": 3, "faraday-decode": 2, "faraday-device": 1, "faraday-seed-checks": 2, "faraday-spend-backup": 5},
+  "d": {},
+  "e": {"faraday-atoms": 3, "faraday-molecules": 1}
+}

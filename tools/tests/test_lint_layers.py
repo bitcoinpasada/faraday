@@ -468,20 +468,68 @@ class K8(Base):
 
 class K9(Base):
     KERNEL = app("faraday-kernel", "kernel")
-    CASES = {
-        "a": ("state", "pub struct S { pass: SecretText, }\n", "pub struct S { pass: Held, }\n"),
-        "b": ("present", "fn f() { let _ = [Form::Words, Form::Slip39]; }\n", "fn f() { let _ = Form::ALL; let _ = a | Form::Words | Form::Xor; }\n"),
-        "c": (
-            "present",
-            "fn f() { b(Press::Ways(faraday_ways_in::Press::Form(c))); }\n",
-            "fn f(p: Press) { match p { Press::Ways(faraday_ways_in::Press::Form(_)) => {} _ => {} } }\n",
-        ),
-        "d": ("present", "fn f() { let status = text(Role::Primary); }\n", "fn f() { let status = text(Role::OnSurface); }\n"),
-        "e": ("present", "fn f(ui: &mut Ui) { ui.pill(0.0, 0.0, 1.0, l); }\n", "fn f(ui: &mut Ui) { ui.tag(l); }\n"),
-    }
+    # Per rule: (rule, file, a violating source, a clean source). Every shape the rule must see and
+    # every renamed or wrapped form of it, each a source that fails.
+    BAD = {
+        "a field": ("a", "src/state.rs", "pub struct S { pass: SecretText, }\n"),
+        "a phrase name": ("a", "src/state.rs", "pub struct S { phrase: SecretText, }\n"),
+        "a option": ("a", "src/state.rs", "pub struct S { pass: Option<SecretText>, }\n"),
+        "a boxed": ("a", "src/state.rs", "pub struct S { pass: Box<SecretText>, }\n"),
+        "a array": ("a", "src/state.rs", "pub struct S { pass: [SecretText; 2], }\n"),
+        "a tuple struct": ("a", "src/state.rs", "pub struct Typed(SecretText);\n"),
+        "a type alias": ("a", "src/state.rs", "type P = SecretText;\npub struct S { pass: P, }\n"),
+        "a use rename": ("a", "src/state.rs", "use faraday_text::SecretText as Held;\npub struct S { pass: Held, }\n"),
+        "a feature shared": ("a", "src/shared/state.rs", "pub struct S { pass: SecretText, }\n"),
+        "a job wrapper": ("a", "src/state.rs", "pub(crate) struct UnlockWork { pass: SecretText, }\n"),
+        "a msg struct": ("a", "src/msg.rs", "pub struct S { pass: SecretText, }\n"),
+        "a filter": ("a", "src/update.rs", "fn f(pass: &str) -> bool { pass.chars().all(|c| matches!(c, ' '..='~')) }\n"),
+        "a filter hex": ("a", "src/update.rs", "fn f(pass: &str) { let _ = pass.chars().all(|c| matches!(c, '\\x20'..='\\x7e')); }\n"),
+        "a filter range": ("a", "src/update.rs", "fn f(pass: &str) { let _ = pass.chars().all(|c| (32..=126).contains(&(c as u32))); }\n"),
+        "a filter graphic": ("a", "src/update.rs", "fn f(pass: &str) { let _ = pass.chars().all(|c| c.is_ascii_graphic() || c == ' '); }\n"),
+        "a filter helper": ("a", "src/update.rs", "fn printable(c: char) -> bool { matches!(c, ' '..='~') }\nfn f(pass: &str) { let _ = pass.chars().all(printable); let _ = printable(pass.chars().next().unwrap_or(' ')); }\n"),
+        "a pass model": ("a", "src/present.rs", "fn f() { let _ = PassModel { view, focused: true }; }\n"),
+        "a pass view": ("a", "src/present.rs", "fn f(t: &str) { let _ = PassView::revealed(t); }\n"),
+        "b array": ("b", "src/present.rs", "fn f() { let _ = [Form::Words, Form::Slip39]; }\n"),
+        "b local enum": ("b", "src/rows.rs", "pub const OTHER: [Backup; 2] = [Backup::Slip39, Backup::Xor];\n"),
+        "b tuples": ("b", "src/present.rs", "fn f() { let _ = [(Form::Words, 1), (Form::Slip39, 2)]; }\n"),
+        "b nested call": ("b", "src/start.rs", "const S: [Start; 2] = [Start::Make(Form::Words), Start::Type(Form::Codex32)];\n"),
+        "b rows": ("b", "src/present.rs", "fn f() { let _ = [Row { form: Form::Words }, Row { form: Form::Xor }]; }\n"),
+        "b alias": ("b", "src/present.rs", "use faraday_forms::Form as F;\nfn f() { let _ = [F::Words, F::Slip39]; }\n"),
+        "b glob": ("b", "src/present.rs", "use faraday_forms::Form::*;\nfn f() { let _ = [Words, Slip39]; }\n"),
+        "c ways form": ("c", "src/present.rs", "fn f() { b(Press::Ways(faraday_ways_in::Press::Form(c))); }\n"),
+        "c other module": ("c", "src/rows.rs", "fn f() { b(Press::OtherForms); }\n"),
+        "c alias": ("c", "src/present.rs", "use faraday_ways_in::Press as WaysPress;\nfn f() { b(WaysPress::Form(c)); }\n"),
+        "c bare import": ("c", "src/present.rs", "use faraday_ways_in::Press;\nfn f() { b(Press::Form(c)); }\n"),
+        "c type it and scan": ("c", "src/page.rs", "fn f() { b(Press::TypeIt); b(Press::Scan); }\n"),
+        "c way model": ("c", "src/present.rs", "fn f() { let _ = WayModel { label, look, press }; }\n"),
+        "c ways model": ("c", "src/present.rs", "fn f() { let _ = WaysInModel { first, others }; }\n"),
+        "d line": ("d", "src/present.rs", "fn f() { let status = text(Role::Primary); }\n"),
+        "d apart": ("d", "src/present.rs", "fn f(ui: &mut Ui) {\n    let ink = Role::Primary;\n    let x = 1;\n    ui.tag(l, ink);\n}\n"),
+        "d literal": ("d", "src/present.rs", "fn f() {\n    let _ = TagModel {\n        label,\n        ink: Role::Primary,\n    };\n}\n"),
+        "e method": ("e", "src/present.rs", "fn f(ui: &mut Ui) { ui.pill(0.0, 0.0, 1.0, l); }\n"),
+        "e path": ("e", "src/present.rs", "fn f(ui: &mut Ui) { Ui::pill(ui, 0.0, 0.0, 1.0, l); }\n"),
+        "e atom": ("e", "src/present.rs", "fn f(ui: &mut Ui) { faraday_atoms::pill::draw(&m, ui, at); }\n"),
+    }  # fmt: skip
+    GOOD = {
+        "a fn parameter": ("src/update.rs", "fn f(pass: SecretText) {}\n"),
+        "a held elsewhere": ("src/state.rs", "pub struct S { pass: Held, key: SecretText }\n"),
+        "a work": ("src/update.rs", "struct Work { passphrase: SecretText, }\n"),
+        "a msg variant": ("src/msg.rs", "pub enum Msg { Go { pass: SecretText }, Take(SecretText) }\n"),
+        "a constructor call": ("src/update.rs", "fn f() { let _ = S { pass: SecretText::new() }; }\n"),
+        "a ascii elsewhere": ("src/update.rs", "fn f(s: &str) { let _ = s.chars().all(|c| matches!(c, ' '..='~')); }\n"),
+        "b registry": ("src/present.rs", "fn f() { let _ = Form::ALL; let _ = a | Form::Words | Form::Xor; }\n"),
+        "b one form": ("src/present.rs", "fn f() { let _ = [Form::Words, x]; }\n"),
+        "b not forms": ("src/present.rs", "fn f() { let _ = [App::Words, App::Xprv]; }\n"),
+        "c arm": ("src/present.rs", "fn f(p: Press) { match p { Press::Ways(faraday_ways_in::Press::Form(_)) => {} Press::TypeIt => {} _ => {} } }\n"),
+        "c own press": ("src/update.rs", "fn f() { let _ = Own::TypeWords; let _ = BoardPress::Form(1); }\n"),
+        "c scan alone": ("src/page.rs", "fn f() { b(Press::Scan); }\n"),
+        "d neutral": ("src/present.rs", "fn f() { let status = text(Role::OnSurface); }\n"),
+        "d accent press": ("src/present.rs", "fn f() { let ink = Role::Primary; let go = button(ink); }\n"),
+        "e tag": ("src/present.rs", "fn f(ui: &mut Ui) { ui.tag(l); }\n"),
+    }  # fmt: skip
 
-    def k9(self, files, ceiling=None):
-        crates = [self.KERNEL, app("f", "feature", deps=["faraday-kernel"], files=files)]
+    def k9(self, files, ceiling=None, name="f", extra=()):
+        crates = [self.KERNEL, app(name, "feature", deps=["faraday-kernel"], files=files), *extra]
         ws = Workspace(crates)
         self.addCleanup(ws.close)
         if ceiling is not None:
@@ -490,26 +538,48 @@ class K9(Base):
         _, items = ll.run(ws.meta, ws.root)
         return [i for i in items if i[0] == "K9"], ll.run.notes
 
-    def test_each_rule_refuses_its_hit_and_passes_its_mend(self):
-        """Invariant: A screen holding a passphrase itself, listing key forms, building a way in, setting accent text in a status or drawing an outlined pill is refused as a missing component; the mended source passes.
-        Regression: A page hand-builds a passphrase field, key-form list or way-in list, or tags, which only the owning component may draw.
+    def test_each_shape_is_refused(self):
+        """Invariant: A screen holding a passphrase, building the kit's pass field or filtering it, listing key forms, building or filling a way in, setting accent text in a status or drawing an outlined pill is refused, whatever the names, wrappers and modules it uses.
+        Regression: A rename (another name, an alias, a wrapper, a tuple, another module or enum) hides a hand-built passphrase field, key-form list, way in or tag from its rule.
         Owner: tool"""
-        for k, (module, bad, good) in self.CASES.items():
-            items, _ = self.k9({f"src/{module}.rs": bad})
-            self.assertTrue(any(f"rule {k}:" in i[2] for i in items), f"{k}: {items}")
-            self.assertIn(ll.K9_KIND[k], items[0][2])
-            self.assertEqual(self.k9({f"src/{module}.rs": good})[0], [], k)
+        for label, (rule, path, bad) in self.BAD.items():
+            items, _ = self.k9({path: bad})
+            self.assertTrue(any(f"rule {rule}," in i[2] for i in items), f"{label}: {items}")
 
-    def test_ratchet_rise_fails_and_fall_passes(self):
-        """Invariant: A K9 count above its ceiling fails, one at it passes, and one below it passes and says to lower the ceiling.
-        Regression: A new hand-built way in lands while the ceiling stands, or a fixed hit leaves the ceiling high.
+    def test_each_exception_and_mend_passes(self):
+        """Invariant: What a rule leaves outside (a function parameter, a message variant, a worker's `Work`, a registry list, a match arm, a press's own handling) and the mended source pass.
+        Regression: A rule grows past its named exceptions and refuses the owning component's own code.
         Owner: tool"""
-        src = {"src/present.rs": self.CASES["e"][1]}
-        self.assertTrue(self.k9(src, {"e": 0})[0])
-        self.assertEqual(self.k9(src, {"e": 1})[0], [])
-        items, notes = self.k9(src, {"e": 2})
-        self.assertEqual(items, [])
-        self.assertTrue(any("K9 rule e" in n and "lower it" in n for n in notes))
+        for label, (path, good) in self.GOOD.items():
+            self.assertEqual(self.k9({path: good})[0], [], label)
+
+    def test_kinds_say_which_gap(self):
+        """Invariant: A way in a page fills is refused as not template-owned and the other rules as a missing component.
+        Regression: Every rule says "missing component" and the owner cannot tell a page that fills a part from a part that does not exist.
+        Owner: tool"""
+        items, _ = self.k9({"src/present.rs": self.BAD["c way model"][2]})
+        self.assertIn("not template-owned", items[0][2])
+        items, _ = self.k9({"src/present.rs": self.BAD["e method"][2]})
+        self.assertIn("missing component", items[0][2])
+
+    def test_owning_crates_stay_outside(self):
+        """Invariant: The ways-in part builds its own way in and the pass field its own field.
+        Regression: The rule refuses the component it points a screen to.
+        Owner: tool"""
+        ways = app("faraday-ways-in", "part", deps=["faraday-kernel"], files={"src/present.rs": self.BAD["c ways model"][2]})
+        field = app("faraday-pass-field", "part", deps=["faraday-kernel"], files={"src/state.rs": self.BAD["a field"][2]})
+        self.assertEqual(self.k9({"src/lib.rs": ""}, extra=(ways, field))[0], [])
+
+    def test_ratchet_is_per_crate(self):
+        """Invariant: A crate's count above its ceiling fails, one at it passes, one below it fails until the ceiling is lowered, and another crate's room does not carry over.
+        Regression: A way in moves onto the part in one crate and a new one lands in another while the total stands, or a fixed hit leaves the ceiling high.
+        Owner: tool"""
+        src = {"src/present.rs": self.BAD["e method"][2]}
+        self.assertTrue(self.k9(src, {"e": {"f": 0}})[0])
+        self.assertEqual(self.k9(src, {"e": {"f": 1}})[0], [])
+        self.assertTrue(self.k9(src, {"e": {"g": 1}})[0])
+        items, _ = self.k9(src, {"e": {"f": 2}})
+        self.assertTrue(any("lower it" in i[2] for i in items))
 
 
 class ModuleRule(Base):

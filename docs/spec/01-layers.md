@@ -428,15 +428,24 @@ Held by `lint-layers`: an edge from domain or adapter to the kit is refused unle
   lint fails when a count rises and says so when one falls, and the ceiling is lowered in that
   change. K6 alone does not hold K22, since a template still takes a page's closures and options
   (04 §12.4, **Open**).
-- **Rule K9.** The component rules, each a "missing component" ratchet in
-  `tools/lint-layers-k9.json`, read in the app layer and the kit: (a) a passphrase-named
-  `SecretText` or text box field, or a printable-ASCII key filter on a passphrase line, outside
-  `faraday-pass-field` (function parameters, `msg.rs` and the kernel's `shared/` job and message
-  copies stay outside); (b) a hand list of two or more key forms outside `faraday-forms` and the
-  ways-in part; (c) a way in (a form or Other forms press of the ways-in part, Type the words,
-  Type, and the Scan beside them) built in a `present` or `page` module outside the ways-in part;
-  (d) accent text (`Role::Primary`) beside a status, tag, chip or badge name; (e) a call of the
-  outlined `pill` or `pill_in`, a label that takes no press (a fact is a tag). Test code is not read.
+- **Rule K9.** The component rules, each a ratchet per crate in `tools/lint-layers-k9.json`: a
+  crate's count above its ceiling fails, and one below it fails until the ceiling is lowered in
+  that change. Four are a "missing component" and one a "not template-owned", read in the app
+  layer (d and e also in the kit): (a) a passphrase held in a `SecretText` or text box field (named
+  `pass*`, `*passphrase*`, `*password*`, `*phrase`, `pp` or `again`, under `Option`, `Box`, an array,
+  a tuple struct, a type alias or a renamed import), a `PassModel` or `PassView` built, or a
+  printable-ASCII key filter beside a passphrase, outside `faraday-pass-field` and the one
+  `pass_model` of `faraday-present` that maps its read view to the kit's model (function
+  parameters, the variants of the top-level `msg.rs`'s enums, the kernel's `shared/` job and
+  message copies and a struct named exactly `Work` or `Job` stay outside); (b) a hand list of two or
+  more key forms, under any enum or row type, in an array, slice or `vec!` (nested calls, tuples,
+  rows, aliases and `Form::*` included), outside `faraday-forms` and the ways-in part; (c) a way in
+  built in an app crate outside the ways-in part ("not template-owned"): a form or Other forms
+  press, Type the words, Type, and the Scan beside them, however the enum is imported, and a
+  `WaysInModel` or `WayModel` filled; (d) accent text (`Role::Primary`) within two lines of, or
+  inside the literal of, a status, tag, chip or badge name; (e) a call of the outlined `pill` or
+  `pill_in` or of the pill atom's `draw`, a label that takes no press (a fact is a tag). A `match`
+  arm or pattern handling a press is not a way in. Test code is not read.
 
 ### 6.5 Kit models
 
