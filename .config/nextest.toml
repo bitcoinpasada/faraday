@@ -1,0 +1,13 @@
+# Configuration of `cargo nextest run`.
+
+# Tests that assert a wall-clock limit run one at a time: beside other tests
+# on a loaded machine their time is not the code's.
+[test-groups]
+wall-clock = { max-threads = 1 }
+
+[[profile.default.overrides]]
+filter = '''
+    (package(faraday-grant) & test(an_hdmi_screen_slow_to_read_connected_wins_over_the_panel_also_attached))
+  | (package(faraday-grant) & test(a_controller_that_answers_late_is_found_within_the_wait))
+'''
+test-group = 'wall-clock'
