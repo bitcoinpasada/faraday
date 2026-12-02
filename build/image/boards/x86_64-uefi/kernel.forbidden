@@ -1,0 +1,89 @@
+# What this board does not have, on top of common/kernel.forbidden.
+
+DRM                     the firmware hands Linux a plain framebuffer; the kernel-mode-setting stack draws nothing here
+KCMP                    comparing another process's kernel objects; only DRM would select it, and it is not built (F153)
+SOUND                   the machine's speaker is not used and the app makes no sound
+THUNDERBOLT             a Thunderbolt or USB4 port is a PCIe slot on the outside of the case; without this driver it carries USB and DisplayPort and nothing that speaks PCIe
+MICROCODE_LATE_LOADING  replacing the microcode of a running CPU, which this image has no blob to do with anyway
+X86_MSR                 the model-specific registers as a file to read and write, which is DEVMEM by another name
+X86_CPUID               as X86_MSR
+EFIVAR_FS               the firmware's own variable store, mounted writable; the stick changes nothing about the machine it is plugged into
+PM                      the machine is on or it is off, and runtime power management is what SUSPEND and HIBERNATION are built on
+HYPERVISOR_GUEST        this is a kernel for a laptop; it boots in QEMU as a plain emulated PC
+VGA_CONSOLE             a machine booted through UEFI is in a graphics mode from the firmware onwards
+LDISC_AUTOLOAD          a terminal line discipline loaded because a process asked for it
+CACHESTAT_SYSCALL       a system call that probes the page cache, which nothing here calls
+PCIEPORTBUS             nothing here is hot-plugged, and the controllers are found by enumeration without it
+ATA                     the laptop's own SATA or IDE disk; without the driver the kernel never sees it, so nothing on it can be read, written or mounted
+BLK_DEV_NVME            the laptop's own NVMe disk, for the same reason
+NVME_CORE               the layer BLK_DEV_NVME sits on, named so a driver cannot come back under another menu
+MMC                     the laptop's eMMC and its SD card reader, which are a disk and a card this device does not read
+SCSI_LOWLEVEL           the SAS, iSCSI, fibre-channel and RAID controllers a disk can be behind; the USB stick is behind none of them
+
+# Faraday (docs/SECURITY-MODEL.md "What the kernel can reach"): no filesystem on a stick is parsed by the kernel.
+FAT_FS        a stick's FAT is read by faraday-disk, unprivileged, never by the kernel
+VFAT_FS       as FAT_FS
+MSDOS_FS      as FAT_FS
+EXFAT_FS      a filesystem a stick could carry, and nothing here reads it
+NTFS3_FS      as EXFAT_FS
+ISO9660_FS    as EXFAT_FS
+UDF_FS        as EXFAT_FS
+HFSPLUS_FS    as EXFAT_FS
+
+# Faraday (docs/SECURITY-MODEL.md "What the kernel can reach"): USB drivers for storage, HID, video and hubs only.
+USB_PRINTER   a printer interface has nothing to bind to here
+USB_MON       the USB traffic monitor would show every key a USB keyboard sends
+USB_SERIAL    a serial adapter is a way in, not a device this signs with
+USB_ACM       as USB_SERIAL
+
+# Faraday (docs/SECURITY-MODEL.md "Stateless"): no process's memory is ever written to a file.
+COREDUMP      a crash would write the app's memory, keys included, to a file
+
+# Upstream hardening, at 96e2144.
+IA32_EMULATION          the whole 32-bit system call table; the shell is a static 64-bit binary
+MODIFY_LDT_SYSCALL      16-bit segments, for Wine and DOSEMU
+X86_16BIT               as MODIFY_LDT_SYSCALL
+X86_IOPL_IOPERM         raw I/O port access from a process
+DEVPORT                 /dev/port, DEVMEM's sibling for I/O ports
+HIDRAW                  raw HID reports; input reaches the shell through evdev
+USB_HIDDEV              as HIDRAW
+VIRTIO                  a PCIe device can present virtio IDs, and VIRTIO_BLK is a block device on a machine whose only storage is the stick
+BLK_DEV_SR              binds to any USB device presenting a CD-ROM and parses what it sends
+CDROM                   the layer under BLK_DEV_SR, named so it cannot come back under another driver
+HID_APPLE               each vendor HID driver binds to IDs any USB device can claim and parses its reports with its own code; HID_GENERIC covers the input
+HID_A4TECH              as HID_APPLE
+HID_BELKIN              as HID_APPLE
+HID_CHERRY              as HID_APPLE
+HID_CHICONY             as HID_APPLE
+HID_CYPRESS             as HID_APPLE
+HID_EZKEY               as HID_APPLE
+HID_GYRATION            as HID_APPLE
+HID_ITE                 as HID_APPLE
+HID_KENSINGTON          as HID_APPLE
+HID_LOGITECH            as HID_APPLE
+HID_REDRAGON            as HID_APPLE
+HID_MICROSOFT           as HID_APPLE
+HID_MONTEREY            as HID_APPLE
+HID_NTRIG               as HID_APPLE
+HID_PANTHERLORD         as HID_APPLE
+HID_PETALYNX            as HID_APPLE
+HID_SAMSUNG             as HID_APPLE
+HID_SONY                as HID_APPLE
+HID_SUNPLUS             as HID_APPLE
+HID_TOPSEED             as HID_APPLE
+HID_PID                 as HID_APPLE
+HOTPLUG_PCI             nothing here is hot-plugged
+ACPI_TABLE_UPGRADE      replacing ACPI tables at boot, which nothing here needs
+EFI_CUSTOM_SSDT_OVERLAYS as ACPI_TABLE_UPGRADE
+EFI_RUNTIME_MAP         the EFI memory map in sysfs, which exists for kexec
+
+# Faraday (docs/DECISIONS.md F5): the release string is the Faraday version and
+# commit run-build.sh puts in CONFIG_LOCALVERSION, which the Starter reads.
+LOCALVERSION_AUTO  a suffix from the kernel tree's own version control, which would make the release string depend on where the tree was unpacked
+
+CHR_DEV_SG              raw SCSI commands from a process to any disk
+NVRAM                   /dev/nvram, the real-time clock's battery-backed memory, a byte store no process here reads or writes
+PCCARD                  CardBus and PC Card sockets, a bus whose cards can read memory, on a laptop with no such socket
+YENTA                   the CardBus bridge driver, which follows PCCARD
+HUGETLBFS               huge pages as a filesystem, which memfd_create also reaches; nothing here maps a huge page
+QUOTA                   disk quotas, on a device that mounts no disk filesystem
