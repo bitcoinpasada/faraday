@@ -294,7 +294,8 @@ for f in files:
         fail(f, 1, "Kind is not Reference, Spec or Record")
     kind = kinds[0].split()[-1] if kinds else ""
     if kind == "Record":
-        for key in ("Status", "Area"):
+        # The index (DECISIONS.md) is a Record with a status; each decision file has an area too.
+        for key in (("Status", "Area") if f.startswith("docs/decisions/") else ("Status",)):
             if not any(l.startswith(f"**{key}:**") and len(l) > len(key) + 6 for l in head):
                 fail(f, 1, f"no `**{key}:**` line in the first 12 lines of a Record")
     opens = [l for l in head if l.startswith("**Open:**")]
@@ -359,7 +360,7 @@ def check_span(f, line, span):
             or re.sub(r"[:#].*$", "", p) in root_files | ROOT_NAMES):
         return
     p = re.sub(r"#.*$", "", p)
-    p = re.sub(r":\d+(-\d+)?$", "", p)
+    p = re.sub(r":~?\d+(?:-~?\d+)?$", "", p)
     p = re.sub(r"[.,;:)\]]+$", "", p)
     if p.startswith("out/") or p.endswith("/target"):
         return
