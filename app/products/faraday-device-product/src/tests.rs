@@ -548,6 +548,15 @@ fn the_wheel_brings_the_last_wallet_of_a_long_list_into_view() {
 /// Wheels the page to its end, counting each distinct control `is` accepts on the way; the count named
 /// before the first notch and after the last.
 fn wheeled_through(run: &mut Run, is: impl Fn(&Press) -> bool) -> (usize, usize) {
+    wheeled_at(run, faraday_port::values::Point { x: 240, y: 320 }, is)
+}
+
+/// [`wheeled_through`] with the wheel over `at`.
+fn wheeled_at(
+    run: &mut Run,
+    at: faraday_port::values::Point,
+    is: impl Fn(&Press) -> bool,
+) -> (usize, usize) {
     let mut seen: Vec<Press> = Vec::new();
     let mut note = |run: &Run| {
         for h in run.runtime.hits() {
@@ -559,10 +568,7 @@ fn wheeled_through(run: &mut Run, is: impl Fn(&Press) -> bool) -> (usize, usize)
     };
     let before = note(run);
     for _ in 0..120 {
-        run.input(Input::Wheel {
-            at: faraday_port::values::Point { x: 240, y: 320 },
-            dy: 40,
-        });
+        run.input(Input::Wheel { at, dy: 40 });
         for _ in 0..4 {
             run.fixtures.advance(100);
             run.settle();
@@ -1693,4 +1699,57 @@ fn the_idle_lock_holds_off_while_a_new_wallets_key_is_kept_nowhere() {
     run.fixtures.advance(26 * 60_000);
     run.settle();
     assert_eq!(run.sheets(), 1, "the idle warning came up");
+}
+
+/// Opens `page` from the navigation on a short wide window and wheels over the right-hand pane, counting the
+/// distinct tool rows `is` accepts before and after.
+fn wheeled_over_the_tile(
+    page: faraday_device::Page,
+    is: impl Fn(&Press) -> bool,
+) -> (usize, usize) {
+    let mut run = Run::start_at(1366, 400, 160);
+    run.touch(&Press::App(AppPress::Open(Page::Device(page))));
+    wheeled_at(
+        &mut run,
+        faraday_port::values::Point { x: 1000, y: 250 },
+        is,
+    )
+}
+
+/// Invariant: On the wide layout the Check page's right-hand pane scrolls by the wheel, so the checks below the first screenful are brought into view.
+/// Regression: The pane's tile had no scroll anchor, so a page taller than the window was cut off and the wheel moved nothing.
+/// Owner: app
+#[test]
+fn the_wheel_scrolls_the_check_pane_on_the_wide_layout() {
+    let (before, after) = wheeled_over_the_tile(faraday_device::Page::CHECK, |p| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Checks(
+                faraday_checks_area::Press::Check(_)
+            )))
+        )
+    });
+    assert!(
+        after > before,
+        "the wheel brought no further check into view"
+    );
+}
+
+/// Invariant: On the wide layout the Tools page's right-hand pane scrolls by the wheel, so the tools below the first screenful are brought into view.
+/// Regression: The pane's tile had no scroll anchor, so a page taller than the window was cut off and the wheel moved nothing.
+/// Owner: app
+#[test]
+fn the_wheel_scrolls_the_tools_pane_on_the_wide_layout() {
+    let (before, after) = wheeled_over_the_tile(faraday_device::Page::TOOLS, |p| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Tools(
+                faraday_tools_area::Press::Catalog(_)
+            )))
+        )
+    });
+    assert!(
+        after > before,
+        "the wheel brought no further tool into view"
+    );
 }

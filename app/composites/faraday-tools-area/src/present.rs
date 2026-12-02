@@ -14,7 +14,7 @@ use faraday_templates::screen::BarSearch;
 
 use crate::catalog::{TILES, found, groups, tile};
 use crate::needs::{Need, need};
-use crate::{Body, Model, Msg, Over, Page, Press, Refusal, SCROLL, State, Tools};
+use crate::{Body, Model, Msg, Over, Page, Press, Refusal, SCROLL, State, TILE_SCROLL, Tools};
 
 impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
@@ -129,6 +129,7 @@ impl Tools {
                     // The stacked arm is not built.
                     stacks: false,
                     narrow: Narrow::OneColumn,
+                    tile_scroll: TILE_SCROLL,
                 }),
                 sections: sections(state, view, show),
                 above: None,
@@ -136,7 +137,6 @@ impl Tools {
                 details: None,
                 on_placed: None,
                 glide: None,
-                tile_scroll: None,
                 own: None,
             },
         }
