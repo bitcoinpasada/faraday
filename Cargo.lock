@@ -1262,6 +1262,7 @@ dependencies = [
  "faraday-app-test",
  "faraday-bip",
  "faraday-bip85",
+ "faraday-checks-area",
  "faraday-codex-shares",
  "faraday-device",
  "faraday-devices",
