@@ -22,7 +22,6 @@
 //! cannot change what it computes, which is what the checks are here to
 //! confirm.
 
-#![warn(missing_docs)]
 #![no_std]
 
 extern crate alloc;

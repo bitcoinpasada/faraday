@@ -11,7 +11,6 @@
 //! trusting arithmetic. Nothing here knows a place's name: names live in
 //! the vault alone and are put on screen by the caller.
 
-#![warn(missing_docs)]
 pub mod age;
 pub mod codex32;
 mod copies;

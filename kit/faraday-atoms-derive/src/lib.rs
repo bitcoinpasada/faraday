@@ -8,7 +8,6 @@
 //! templates crates, which re-export the trait (K7), and on no atoms crate. Section 09 §3.2 does
 //! not say which path the derive writes.
 
-#![warn(missing_docs)]
 use proc_macro::{Delimiter, TokenStream, TokenTree};
 
 /// What a derive needs of the item it is on: its name, its generics as written (bounds kept,

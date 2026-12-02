@@ -20,6 +20,7 @@ faraday-leak-scan = { path = "../../tools/faraday-leak-scan" }
 
 [lints.rust]
 unsafe_code = "deny"
+missing_docs = "warn"
 
 [lints.clippy]
 # The workspace's: a function over the complexity threshold carries an expect,

@@ -1,7 +1,6 @@
 //! A feature of the app: the scan sheet, its read card and the QR view.
 //! Section 09 §4.4 and §4.6, §4.7: the feature's shape.
 
-#![warn(missing_docs)]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)

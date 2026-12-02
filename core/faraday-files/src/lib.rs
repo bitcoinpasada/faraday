@@ -17,7 +17,6 @@
 //!
 //! [`proto`] is how the app's shell and the disk process talk.
 
-#![warn(missing_docs)]
 #![warn(clippy::arithmetic_side_effects)]
 
 pub mod proto;

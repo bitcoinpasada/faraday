@@ -5,7 +5,6 @@
 //! stick is a folder of the test kit, read once when the fixtures are made; what a journey
 //! writes to a stick stays in memory and is listed by `written`, so the kit is never changed.
 
-#![warn(missing_docs)]
 
 use std::collections::{BTreeMap, VecDeque};
 use std::fs;

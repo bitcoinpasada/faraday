@@ -28,7 +28,6 @@
 //! the footer), and its memory is the stream's dictionary, at most
 //! [`MEMORY_LIMIT_KIB`]. No image is ever held in memory whole.
 
-#![warn(missing_docs)]
 mod decode;
 mod file;
 mod images;

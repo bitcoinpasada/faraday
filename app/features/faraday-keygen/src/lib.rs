@@ -3,7 +3,6 @@
 //!
 //! Makes a BIP-39 key from the person's own entropy or this device's generator (the making is the
 //! part `faraday-key-making`), adds it to the session at Lock in and ends on the quiz.
-#![warn(missing_docs)]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)

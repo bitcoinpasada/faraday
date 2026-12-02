@@ -57,7 +57,6 @@
 //! are cautions for the user, never hard blocks, except `too_few`. The
 //! crate is `no_std` and does not allocate.
 
-#![warn(missing_docs)]
 #![no_std]
 // Test code copies freely: the refusal in clippy.toml is for what ships.
 #![cfg_attr(

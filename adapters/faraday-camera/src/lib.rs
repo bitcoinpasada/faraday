@@ -1,6 +1,5 @@
 //! An adapter: frames, NV12, scaling, the list (09 §6).
 
-#![warn(missing_docs)]
 
 pub mod nv12;
 pub mod scale;

@@ -35,7 +35,6 @@
 //!
 //! [`Secret`]: faraday_crypto::Secret
 
-#![warn(missing_docs)]
 #![cfg_attr(not(feature = "decode"), no_std)]
 
 extern crate alloc;

@@ -1,6 +1,5 @@
 //! The kit's atoms level: the rest of core/faraday-draw. Section 09 §3.2.
 
-#![warn(missing_docs)]
 #![no_std]
 
 extern crate alloc;

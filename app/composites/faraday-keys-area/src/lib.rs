@@ -1,6 +1,5 @@
 //! The keys composite of the device app: New key, randomness, codex32 shares, Add a key, Krux codes, BIP-85, Convert, Vanity and Secure Boot keys.
 //! Section 09 §4.6: the composite's shape (03 §6, 06 §4.2).
-#![warn(missing_docs)]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)

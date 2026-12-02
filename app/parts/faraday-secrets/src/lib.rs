@@ -7,7 +7,6 @@
 //! the Outbox as a plain file. `classify` says what a file holds and `exposure` who may read it;
 //! `check` says whether a text holds a secret.
 
-#![warn(missing_docs)]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)

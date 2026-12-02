@@ -1,6 +1,5 @@
 //! The online composite: the device composite, the Demo's strip and Transfer.
 //! Section 09 §4.7: the composite's shape (06 §1, §4.1, §4.2).
-#![warn(missing_docs)]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)

@@ -3,7 +3,6 @@
 //! feature depends on another. The rollers hold the logic only: their drawing is the host
 //! feature's, because a part names no kit crate.
 
-#![warn(missing_docs)]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)

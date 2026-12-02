@@ -5,7 +5,6 @@
 //! is one the session holds, one made here on the Keys card (the making is the part
 //! `faraday-key-making`) or a cosigner's account key whose origin is given; a bare xpub is
 //! refused. The model, the rules and the refusals are here; the screens are `present`'s.
-#![warn(missing_docs)]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)

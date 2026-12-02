@@ -4,7 +4,6 @@
 //! The list of every wallet's backups: each wallet's places, what each holds, what this device saw
 //! of it, and the records a lock keeps. The model and the rules are built; the screen's drawing and
 //! the composite's reads are not (the spec's Open line).
-#![warn(missing_docs)]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)

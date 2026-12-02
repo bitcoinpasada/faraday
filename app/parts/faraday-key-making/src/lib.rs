@@ -8,7 +8,6 @@
 //! here wipes on drop, is never printed and never copied except into the wiping type that goes
 //! to the session.
 
-#![warn(missing_docs)]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)

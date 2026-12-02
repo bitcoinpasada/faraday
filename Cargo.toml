@@ -159,6 +159,7 @@ repository = "https://github.com/bitcoinpasada/faraday"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+missing_docs = "warn"
 
 # A function has no length limit: it is split by what it does. What keeps one
 # from becoming several jobs is its cognitive complexity (branching and

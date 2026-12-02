@@ -79,70 +79,143 @@ pub enum NotChecked {
 /// is named as the review names a key (`SignaturePresent::name`). Each
 /// variant's fields are the values its id's wording states.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[allow(
-    missing_docs,
-    reason = "each variant's fields are the values its id's wording states"
-)]
 pub enum Kind {
     /// T1: the version.
-    Version { sent: i32, returned: i32 },
+    Version {
+        /// The value in the PSBT sent to the signer.
+        sent: i32,
+        /// The value in the PSBT the signer returned.
+        returned: i32,
+    },
     /// T2: the locktime.
-    Locktime { sent: u32, returned: u32 },
+    Locktime {
+        /// The value in the PSBT sent to the signer.
+        sent: u32,
+        /// The value in the PSBT the signer returned.
+        returned: u32,
+    },
     /// T3: the number of inputs.
-    InputCount { sent: usize, returned: usize },
+    InputCount {
+        /// The value in the PSBT sent to the signer.
+        sent: usize,
+        /// The value in the PSBT the signer returned.
+        returned: usize,
+    },
     /// T4: the number of outputs.
-    OutputCount { sent: usize, returned: usize },
+    OutputCount {
+        /// The value in the PSBT sent to the signer.
+        sent: usize,
+        /// The value in the PSBT the signer returned.
+        returned: usize,
+    },
     /// T5: the outpoint an input spends.
-    Spends { sent: OutPoint, returned: OutPoint },
+    Spends {
+        /// The value in the PSBT sent to the signer.
+        sent: OutPoint,
+        /// The value in the PSBT the signer returned.
+        returned: OutPoint,
+    },
     /// T6: an input's sequence.
-    Sequence { sent: u32, returned: u32 },
+    Sequence {
+        /// The value in the PSBT sent to the signer.
+        sent: u32,
+        /// The value in the PSBT the signer returned.
+        returned: u32,
+    },
     /// T7: an output's amount, in satoshis.
-    OutputAmount { sent: u64, returned: u64 },
+    OutputAmount {
+        /// The value in the PSBT sent to the signer.
+        sent: u64,
+        /// The value in the PSBT the signer returned.
+        returned: u64,
+    },
     /// T8: an output's script.
     OutputScript {
+        /// The value in the PSBT sent to the signer.
         sent: ScriptBuf,
+        /// The value in the PSBT the signer returned.
         returned: ScriptBuf,
     },
     /// S1: an added signature that is not a signature of this transaction.
-    SignatureInvalid { key: String },
+    SignatureInvalid {
+        /// The signing key, as the review names it.
+        key: String,
+    },
     /// S2: an added signature that was not checked.
-    SignatureUnchecked { key: String, reason: NotChecked },
+    SignatureUnchecked {
+        /// The signing key, as the review names it.
+        key: String,
+        /// Why the signature could not be checked.
+        reason: NotChecked,
+    },
     /// S3: an added signature under a key the sent PSBT does not name.
-    SignatureUnnamed { key: String },
+    SignatureUnnamed {
+        /// The signing key, as the review names it.
+        key: String,
+    },
     /// S3l: an added script-path signature over a leaf the sent PSBT does
     /// not hold.
-    SignatureLeafUnknown { key: String },
+    SignatureLeafUnknown {
+        /// The signing key, as the review names it.
+        key: String,
+    },
     /// S4: an added signature made under another sighash than asked.
     SighashOther {
+        /// The signing key, as the review names it.
         key: String,
+        /// The sighash the signature was made under.
         signed: SighashKind,
+        /// The sighash the sent PSBT asked for.
         asked: SighashKind,
     },
     /// S4n: the same, where the sighash commits to no output.
     SighashNone {
+        /// The signing key, as the review names it.
         key: String,
+        /// The sighash the signature was made under.
         signed: SighashKind,
+        /// The sighash the sent PSBT asked for.
         asked: SighashKind,
     },
     /// S4m: the same, where the sighash commits to more than asked.
     SighashStricter {
+        /// The signing key, as the review names it.
         key: String,
+        /// The sighash the signature was made under.
         signed: SighashKind,
+        /// The sighash the sent PSBT asked for.
         asked: SighashKind,
     },
     /// S5: one nonce in more than one place, under one key or several (`key`
     /// names them).
-    RepeatedNonce { key: String, inputs: Vec<usize> },
+    RepeatedNonce {
+        /// The signing key, as the review names it.
+        key: String,
+        /// The inputs that hold the nonce.
+        inputs: Vec<usize>,
+    },
     /// S6: a signature that RFC 6979 and BIP-340 with zero auxiliary
     /// randomness do not reproduce under a loaded key.
-    NonceNotDeterministic { fingerprint: Fingerprint },
+    NonceNotDeterministic {
+        /// The master fingerprint of the loaded key.
+        fingerprint: Fingerprint,
+    },
     /// S6u: a signature under a loaded key's master that could not be
     /// recomputed (no result for its bytes).
-    NonceNotRecomputed { fingerprint: Fingerprint },
+    NonceNotRecomputed {
+        /// The master fingerprint of the loaded key.
+        fingerprint: Fingerprint,
+    },
     /// S7: a signature on the sent PSBT that is gone.
-    SignatureRemoved { key: String },
+    SignatureRemoved {
+        /// The signing key, as the review names it.
+        key: String,
+    },
     /// S8: a signature on both, with other bytes.
-    SignatureChanged { key: String },
+    SignatureChanged {
+        /// The signing key, as the review names it.
+        key: String,
+    },
     /// S9: nothing was added and nothing finalized.
     NoSignatureAdded,
     /// F1: the final fields differ from what Faraday's finalizer writes.
@@ -163,35 +236,59 @@ pub enum Kind {
     FieldRemoved(FieldName),
     /// P1: an unknown pair added.
     UnknownAdded {
+        /// The pair's type byte.
         type_value: u8,
+        /// The length of the pair's key, in bytes.
         key_len: usize,
+        /// The length of the pair's value, in bytes.
         value_len: usize,
     },
     /// P2: an unknown pair's value changed.
     UnknownChanged {
+        /// The pair's type byte.
         type_value: u8,
+        /// The value's length on the sent PSBT, in bytes.
         from: usize,
+        /// The value's length on the returned PSBT, in bytes.
         to: usize,
     },
     /// P3: a proprietary pair added.
     ProprietaryAdded {
+        /// The length of the proprietary prefix, in bytes.
         prefix_len: usize,
+        /// The proprietary subtype.
         subtype: u64,
+        /// The length of the pair's value, in bytes.
         value_len: usize,
     },
     /// P4: a proprietary pair's value changed.
     ProprietaryChanged {
+        /// The length of the proprietary prefix, in bytes.
         prefix_len: usize,
+        /// The proprietary subtype.
         subtype: u64,
+        /// The value's length on the sent PSBT, in bytes.
         from: usize,
+        /// The value's length on the returned PSBT, in bytes.
         to: usize,
     },
     /// P5: an unknown pair removed.
-    UnknownRemoved { type_value: u8 },
+    UnknownRemoved {
+        /// The pair's type byte.
+        type_value: u8,
+    },
     /// P6: a proprietary pair removed.
-    ProprietaryRemoved { prefix_len: usize, subtype: u64 },
+    ProprietaryRemoved {
+        /// The length of the proprietary prefix, in bytes.
+        prefix_len: usize,
+        /// The proprietary subtype.
+        subtype: u64,
+    },
     /// E1: bytes in the returned file its fields do not account for.
-    UnaccountedBytes { count: usize },
+    UnaccountedBytes {
+        /// The number of bytes.
+        count: usize,
+    },
     /// A difference the spec names no id for, at Danger (SIGNER-CHECK
     /// §10.1): the field `compare` found it in.
     Unnamed(Field),
@@ -265,20 +362,29 @@ impl Finding {
 
 /// A line the report states that is not a finding.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[allow(
-    missing_docs,
-    reason = "each variant's fields are the values its id's wording states"
-)]
 pub enum Info {
     /// A MuSig2 public nonce was added for this participant.
-    NonceAdded { input: usize, key: String },
+    NonceAdded {
+        /// The input's index.
+        input: usize,
+        /// The signing key, as the review names it.
+        key: String,
+    },
     /// An input was finalized and nothing else is wrong with it.
-    Finalized { input: usize },
+    Finalized {
+        /// The input's index.
+        input: usize,
+    },
     /// A field the signer added that is checked in full against the
     /// unchanged transaction or Sent alone (F199, SIGNER-CHECK §6.9).
     /// The words must never say the signer "changed" or that the field is
     /// "mine": whether a signer adds such a field is itself a signal.
-    FieldStated { at: Where, field: Stated },
+    FieldStated {
+        /// Where the field is.
+        at: Where,
+        /// Which field was stated.
+        field: Stated,
+    },
 }
 
 /// An added field that can be checked in full, and was (F199). Each is
@@ -309,16 +415,22 @@ pub enum Stated {
 
 /// What the check came to, in the screen's terms (SIGNER-CHECK §5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[allow(
-    missing_docs,
-    reason = "each variant's fields are the values its id's wording states"
-)]
 pub enum Verdict {
     /// No finding: only signatures (and nonces) were added, and `finalized`
     /// inputs were finalized from them.
-    Clean { finalized: usize, nonces: bool },
+    Clean {
+        /// How many inputs were finalized.
+        finalized: usize,
+        /// Whether nonces were added.
+        nonces: bool,
+    },
     /// Findings: how many, and the worst level among them.
-    Findings { count: usize, worst: Level },
+    Findings {
+        /// The number of unaccounted bytes.
+        count: usize,
+        /// The highest level among the findings.
+        worst: Level,
+    },
     /// The two PSBTs have no input in common.
     NotSameTransaction,
 }

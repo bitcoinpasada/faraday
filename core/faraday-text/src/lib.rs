@@ -11,7 +11,6 @@
 //! template the way `faraday_strings::fill` does, and [`Num`] writes a
 //! number on the stack.
 
-#![warn(missing_docs)]
 #![no_std]
 
 extern crate alloc;

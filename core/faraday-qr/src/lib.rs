@@ -11,7 +11,6 @@
 //! arrived, a refusal with its reason, or nothing it knows, which the app
 //! reads as before.
 
-#![warn(missing_docs)]
 pub mod bbqr;
 pub use faraday_codec::cbor;
 pub mod envelope;

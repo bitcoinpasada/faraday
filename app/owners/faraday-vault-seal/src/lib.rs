@@ -6,7 +6,6 @@
 //! outcomes carried across it. The store is the vault composite's, so the steps are plain
 //! functions that take it (`lock`, `lock_one`, `drive`) and the composite calls them.
 
-#![warn(missing_docs)]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)

@@ -24,7 +24,6 @@
 //!
 //! Holds no secrets. `no_std` + `alloc`.
 
-#![warn(missing_docs)]
 #![no_std]
 #![forbid(unsafe_code)]
 

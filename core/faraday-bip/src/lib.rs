@@ -41,7 +41,6 @@
 //! exists but is confined to non-secret data. `tools/lint-secrets.sh`
 //! keeps the files that hold secrets free of heap text (its header lists them).
 
-#![warn(missing_docs)]
 #![no_std]
 // clippy.toml has the refusal; this crate holds public
 // data besides keys, so only its secret files turn the refusal on, each with

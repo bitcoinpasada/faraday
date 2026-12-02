@@ -8,7 +8,6 @@
 //! written. Check a signed message parses a text, judges its signature and looks for its address
 //! among the loaded wallets. Both draw the signed text with its hidden characters marked.
 
-#![warn(missing_docs)]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)

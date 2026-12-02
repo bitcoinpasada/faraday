@@ -6,7 +6,6 @@
 //! `Start::carried`) and the memory read (`Memory`). `Host` and `Print` are the desktops' and
 //! answer `Unsupported`.
 
-#![warn(missing_docs)]
 
 mod disk;
 mod keep;

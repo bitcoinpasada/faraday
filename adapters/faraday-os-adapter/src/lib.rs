@@ -1,7 +1,6 @@
 //! An adapter: `SystemAsk`, `SystemFact`, `settings.txt`, the colour scheme, writing a stick
 //! (09 §6; 02 §4.10).
 
-#![warn(missing_docs)]
 
 use std::sync::Arc;
 

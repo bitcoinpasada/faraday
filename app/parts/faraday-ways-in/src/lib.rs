@@ -7,7 +7,6 @@
 //! first; the rest are under Other forms. The part holds the form being typed and the word grid
 //! under it.
 
-#![warn(missing_docs)]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)

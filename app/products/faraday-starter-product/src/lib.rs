@@ -2,7 +2,6 @@
 //! scope; the session, the vaults and the online app inside it.
 //! Section 09 §4.8: the product's shape (06 §2, §4, §5.3).
 
-#![warn(missing_docs)]
 #![expect(dead_code, reason = "the fields are read once the bodies are written")]
 #![cfg_attr(
     not(test),

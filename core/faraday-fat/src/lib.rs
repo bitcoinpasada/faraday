@@ -30,7 +30,6 @@
 //!
 //! `no_std` + `alloc`.
 
-#![warn(missing_docs)]
 #![no_std]
 
 extern crate alloc;

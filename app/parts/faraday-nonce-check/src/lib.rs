@@ -5,7 +5,6 @@
 //! says it), and it keeps no secret: a nonce entry is public and a file's bytes are borrowed
 //! for one call.
 
-#![warn(missing_docs)]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)

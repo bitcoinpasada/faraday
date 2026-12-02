@@ -4,7 +4,6 @@
 //! A loaded key written in another standard, the same wallet: every conversion is
 //! `faraday-keys`' and reads its result back first (a SeedQR once more through the scanner's
 //! decoder); this flow holds the result until it is left or the session locks.
-#![warn(missing_docs)]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)

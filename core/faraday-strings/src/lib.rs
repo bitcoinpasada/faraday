@@ -6,7 +6,6 @@
 //! [`fill`], in order. The guide's pages and the self-test's check names are
 //! the two exceptions (CLAUDE.md).
 
-#![warn(missing_docs)]
 
 pub mod bip;
 mod en;

@@ -13,7 +13,6 @@
 //!
 //! `no_std` + `alloc`.
 
-#![warn(missing_docs)]
 #![no_std]
 // clippy.toml has the refusal of a copy, text or second buffer of a secret
 // (docs/SECRET-LEAKS.md §6); it is on for the whole crate outside tests. A

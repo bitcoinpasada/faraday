@@ -86,7 +86,6 @@
 //! the heap by this crate; `Xpriv` derivation intermediates inside
 //! `bitcoin` are stack copies outside our reach (`faraday_bip::keys`).
 
-#![warn(missing_docs)]
 #![no_std]
 
 extern crate alloc;

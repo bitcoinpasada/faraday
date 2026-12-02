@@ -1,6 +1,5 @@
 //! A feature of the app: the Starter's install.
 //! Section 09 §4.4 and §4.6, §4.7: the feature's shape.
-#![warn(missing_docs)]
 #![expect(dead_code, reason = "the fields are read once the bodies are written")]
 #![cfg_attr(
     not(test),

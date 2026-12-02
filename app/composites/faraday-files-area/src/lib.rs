@@ -1,6 +1,5 @@
 //! The files composite of the device app: Files, the file menu, the boot import, sticks coming and going, delete and zeroing.
 //! Section 09 §4.6: the composite's shape (03 §6, 06 §4.2).
-#![warn(missing_docs)]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)

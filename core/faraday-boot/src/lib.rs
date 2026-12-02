@@ -18,7 +18,6 @@
 //! medium it started from (F174, `docs/STICK-IDENTITY.md` §5): the device
 //! finds its own stick with [`holds_release`].
 
-#![warn(missing_docs)]
 pub mod layout;
 pub mod medium;
 

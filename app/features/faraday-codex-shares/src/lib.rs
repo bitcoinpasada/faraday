@@ -1,6 +1,5 @@
 //! A feature of the app: codex32 shares: the worksheet in KeyGen and Entry.
 //! Section 09 §4.4 and §4.6, §4.7: the feature's shape.
-#![warn(missing_docs)]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)

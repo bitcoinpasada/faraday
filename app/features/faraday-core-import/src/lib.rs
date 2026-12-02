@@ -1,7 +1,6 @@
 //! A step-flow feature of the app: reading a Bitcoin Core wallet file from Files
 //! (`main`'s `core_wallet/`). The file is untrusted input from the online side.
 //! Section 09 §4.4: the `StepFlow` type in place of the unit struct, and its `Step`.
-#![warn(missing_docs)]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
