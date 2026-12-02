@@ -539,9 +539,8 @@ fn nothing_is_signed_until_the_wallets_check_is_done() {
     assert_eq!(signings(press(&mut s, &tv, Press::SignHere)).len(), 1);
 }
 
-/// The flow state of `bytes` offered and taken through every step before Sign by pressing each
-/// step's drawn Continue, so Review's own Continue records what Review showed.
-fn continued_to_sign(tv: &TestView, bytes: Vec<u8>) -> State {
+/// The flow state with `bytes` offered, on its first step.
+pub(crate) fn offered_flow(tv: &TestView, bytes: Vec<u8>) -> State {
     let cx = tv.ctx();
     let mut flow = <Spend as Feature>::start(&mut Carried::empty(), &cx).0;
     let _ = route::<Spend>(
@@ -552,11 +551,35 @@ fn continued_to_sign(tv: &TestView, bytes: Vec<u8>) -> State {
         }),
         &cx,
     );
+    flow
+}
+
+/// Presses the Continue the open step's card draws, through the flow's root.
+pub(crate) fn tap_continue(flow: &mut State, tv: &TestView) {
+    let drawn = tv.showing(|view, show| {
+        ShowFlow::card(flow.inner(), view, show)
+            .0
+            .into_iter()
+            .any(|block| match block {
+                Block::Buttons(list) => list
+                    .into_iter()
+                    .any(|b| matches!(b.offered, Offered::Yes(FlowPress::Forward))),
+                _ => false,
+            })
+    });
+    assert!(drawn, "Continue is drawn");
+    let _ = route::<Spend>(flow, FlowPress::<Step, Press>::Forward.into(), &tv.ctx());
+}
+
+/// The flow state of `bytes` offered and taken through every step before Sign by pressing each
+/// step's drawn Continue, so Review's own Continue records what Review showed.
+fn continued_to_sign(tv: &TestView, bytes: Vec<u8>) -> State {
+    let mut flow = offered_flow(tv, bytes);
     for _ in 0..8 {
         if flow.inner().at() == Step::Sign {
             return flow;
         }
-        let _ = route::<Spend>(&mut flow, FlowMsg::Forward, &cx);
+        tap_continue(&mut flow, tv);
     }
     panic!("Continue never reached Sign");
 }

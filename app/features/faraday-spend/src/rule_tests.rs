@@ -198,7 +198,7 @@ fn parsed_for(bytes: &[u8]) -> faraday_bip::bitcoin::Psbt {
         .clone()
 }
 
-/// Invariant: An input that states more than twenty distinct key places has no wallet read from it: its spend opens without a Check step owed, and an input within the cap still finds its wallet.
+/// Invariant: An input that states more than twenty distinct key places has no wallet read from it, and an input within the cap still finds its wallet.
 /// Regression: A PSBT whose input states thousands of key places makes the device derive a script for each one before the person sees anything, stalling an offline device on a file from the online side.
 /// Owner: app
 #[test]
@@ -212,14 +212,15 @@ fn an_input_with_too_many_key_places_finds_no_wallet() {
         .1
         .len() as u32;
     let wallet_of = |extra: u32| {
-        let s = crate::review_tests::at_review(&tv, with_more_places(kit, extra));
-        let work = &s.open().expect("opened").work;
-        (work.wallet, work.review_owed().map(|(n, _)| n))
+        let mut flow = crate::sign_tests::offered_flow(&tv, with_more_places(kit, extra));
+        crate::sign_tests::tap_continue(&mut flow, &tv);
+        let work = &flow.inner().open().expect("opened").work;
+        (work.wallet, work.review_owed(), work.reviewed_now())
     };
     // Twenty places in all: still read.
     assert!(wallet_of(20 - real).0.is_some());
-    // Twenty-one: none is read, so no wallet is found and no Check step is owed.
-    let (wallet, owed) = wallet_of(21 - real);
+    // Twenty-one: none is read, so no wallet is found.
+    let (wallet, owed, reviewed) = wallet_of(21 - real);
     assert!(wallet.is_none());
-    assert_ne!(owed, Some(crate::Step::Check));
+    assert!(owed.is_none() && reviewed);
 }
