@@ -1,4 +1,4 @@
-use faraday_kernel::session::{self, Draw, FileKind, PutOutbox, TakeFile};
+use faraday_kernel::session::{self, Consent, Draw, FileKind, PutOutbox, TakeFile};
 use faraday_kernel::shared::Changed;
 use faraday_kernel::{Carried, Ctx, Effects, Feature, FileId, Job, Notice, Public, View, vaults};
 use faraday_keys::Refusal as KeysRefusal;
@@ -430,7 +430,7 @@ fn put_all(state: &mut State, files: Vec<(Text, Vec<u8>)>, what: Put) -> Fx {
             PutOutbox {
                 name,
                 bytes: Bytes::new(bytes),
-                secret: false,
+                secret: Consent::none(),
             },
             ticket,
             Msg::Put,

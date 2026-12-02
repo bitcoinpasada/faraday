@@ -3,7 +3,7 @@
 
 use faraday_crypto::Zeroizing;
 use faraday_crypto::work::Compute;
-use faraday_kernel::session::{Draw, FileKind, PutOutbox, RemoveFile, TakeFile};
+use faraday_kernel::session::{Consent, Draw, FileKind, PutOutbox, RemoveFile, TakeFile};
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Job, Notice, Public, View};
 use faraday_keys::job::StretchJob;
 use faraday_keys::vault::SEAL_RANDOM_LEN;
@@ -629,12 +629,14 @@ fn made(
                             .chain(cx.view.session.inbox())
                             .any(|f| f.name.as_str().eq_ignore_ascii_case(n))
                     });
+                    // A key file is a secret let out. Faraday draws it and no hold is asked
+                    // today: `Consent::held` here would require one.
+                    let secret = Consent::vault_key_file(cx.compute, doc.expose());
                     Effects::none().change(
                         PutOutbox {
                             name: keyx,
                             bytes: doc,
-                            // A key file is a secret (`outbox_secret`).
-                            secret: true,
+                            secret,
                         },
                         Stage::KeyFile,
                         Msg::Put,
@@ -654,7 +656,7 @@ fn put_vault(state: &mut State) -> Effects<Msg, Out> {
         PutOutbox {
             name,
             bytes: file,
-            secret: false,
+            secret: Consent::none(),
         },
         Stage::Vault,
         Msg::Put,
