@@ -250,9 +250,6 @@ impl Drop for Machine {
     }
 }
 
-/// Invariant: While the app is clean every USB or SD partition but a boot partition goes to the disk process.
-/// Regression: A boot partition is handed out, or a data partition is held back while the app is clean.
-/// Owner: adapter
 #[test]
 fn a_stick_is_handed_out_while_clean_and_the_boot_partition_never() {
     let m = Machine::new("hand");
@@ -306,9 +303,6 @@ fn a_stick_is_handed_out_while_clean_and_the_boot_partition_never() {
     assert_eq!(owners.by_node.get("sdd1"), None);
 }
 
-/// Invariant: Nothing is handed out until the app is clean, and every handed partition is taken back when it is not.
-/// Regression: A partition stays with the disk process after the app stops being clean.
-/// Owner: adapter
 #[test]
 fn nothing_is_handed_out_until_clean_and_everything_comes_back_when_it_is_not() {
     let m = Machine::new("clean");
@@ -335,9 +329,6 @@ fn nothing_is_handed_out_until_clean_and_everything_comes_back_when_it_is_not() 
     assert_eq!(g.decided["sdb1#4"].1, Decision::Handed);
 }
 
-/// Invariant: A Faraday boot partition is never owned by any process but root.
-/// Regression: A stick's boot partition is given to the disk process or the app.
-/// Owner: adapter
 #[test]
 fn a_faraday_boot_partition_is_never_handed_to_any_process() {
     let m = Machine::new("boot");
@@ -432,9 +423,6 @@ impl Machine {
     }
 }
 
-/// Invariant: A stick that presents itself as a keyboard is not handed out as one.
-/// Regression: A mass-storage stick with a keyboard interface is treated as an input device.
-/// Owner: adapter
 #[test]
 fn a_stick_that_says_it_is_a_keyboard_types_nothing() {
     let m = Machine::new("usb");
@@ -465,9 +453,6 @@ fn a_stick_that_says_it_is_a_keyboard_types_nothing() {
     );
 }
 
-/// Invariant: A webcam's video node is handed to the camera's owner.
-/// Regression: A webcam is left unreadable by the app.
-/// Owner: adapter
 #[test]
 fn a_webcam_comes_up_as_a_camera() {
     let m = Machine::new("webcam");
@@ -483,9 +468,6 @@ fn a_webcam_comes_up_as_a_camera() {
     assert_eq!(owners.cameras, ["1-3", "1-5"]);
 }
 
-/// Invariant: A webcam whose interfaces appear a tick apart still comes up as a camera.
-/// Regression: The first interface seen decides and a late interface is lost.
-/// Owner: adapter
 #[test]
 fn a_webcam_whose_interfaces_appear_a_tick_apart_comes_up_as_a_camera() {
     let m = Machine::new("webcam-late");
@@ -500,9 +482,6 @@ fn a_webcam_whose_interfaces_appear_a_tick_apart_comes_up_as_a_camera() {
     assert_eq!(owners.cameras, ["1-3"]);
 }
 
-/// Invariant: A keyboard or camera plugged in after start can be read by the app.
-/// Regression: Devices that appear after the first scan are never granted.
-/// Owner: adapter
 #[test]
 fn a_keyboard_or_camera_plugged_in_later_can_be_read_by_the_app() {
     let m = Machine::new("nodes");
@@ -533,9 +512,6 @@ fn settled(f: &mut Finder) -> Record {
     f.look(SETTLE).expect("decided once settled")
 }
 
-/// Invariant: The finder names the one stick that holds the running build.
-/// Regression: The finder names no stick or the wrong one when exactly one matches.
-/// Owner: adapter
 #[test]
 fn the_pc_finds_the_one_stick_of_its_own_build() {
     let m = Machine::new("find-one");
@@ -554,9 +530,6 @@ fn the_pc_finds_the_one_stick_of_its_own_build() {
     );
 }
 
-/// Invariant: A stick whose disk sequence cannot be read gives a record that matches no disk.
-/// Regression: An unreadable sequence number produces a record that matches a real disk.
-/// Owner: adapter
 #[test]
 fn a_stick_whose_disk_sequence_cannot_be_read_gives_a_record_that_matches_no_disk() {
     let m = Machine::new("no-diskseq");
@@ -571,9 +544,6 @@ fn a_stick_whose_disk_sequence_cannot_be_read_gives_a_record_that_matches_no_dis
 /// before the end.
 const STICK_SECTORS: u64 = 524_288;
 
-/// Invariant: A stick laid out for its size is recognised and any other layout is not.
-/// Regression: A stick with another layout is taken for the boot medium.
-/// Owner: adapter
 #[test]
 fn a_stick_made_for_its_size_is_known_and_another_layout_is_not() {
     let last_usable = STICK_SECTORS - 34;
@@ -616,9 +586,6 @@ fn a_stick_made_for_its_size_is_known_and_another_layout_is_not() {
     }
 }
 
-/// Invariant: When two sticks hold the running build neither is chosen and no medium is recorded.
-/// Regression: One of two matching sticks is chosen as the boot medium.
-/// Owner: adapter
 #[test]
 fn two_sticks_of_its_build_are_neither_and_none_is_said() {
     let m = Machine::new("find-two");
@@ -648,9 +615,6 @@ fn two_sticks_of_its_build_are_neither_and_none_is_said() {
     assert_eq!(f.look(GIVE_UP), Some(Record::NotFound));
 }
 
-/// Invariant: A second stick put in while the finder settles is waited for before it decides.
-/// Regression: The finder decides before a second matching stick appears.
-/// Owner: adapter
 #[test]
 fn a_second_stick_put_in_while_settling_is_waited_for() {
     let m = Machine::new("find-late");
@@ -662,9 +626,6 @@ fn a_second_stick_put_in_while_settling_is_waited_for() {
     assert_eq!(f.look(SETTLE * 2), Some(Record::Two));
 }
 
-/// Invariant: Every boot partition is kept back and nothing is handed out before the medium is known.
-/// Regression: A partition is handed out while the boot medium is still unknown.
-/// Owner: adapter
 #[test]
 fn every_boot_partition_is_kept_back_and_nothing_goes_before_the_medium_is_known() {
     let m = Machine::new("keep");
@@ -742,9 +703,6 @@ fn stick_from_entry_two(m: &Machine, port: &str, disk: &str, seq: &str, release:
     }
 }
 
-/// Invariant: The boot partition of a stick whose partitions count from two is kept back.
-/// Regression: A stick numbered from two has its boot partition handed out.
-/// Owner: adapter
 #[test]
 fn the_boot_partition_of_a_stick_numbered_from_two_is_kept_back() {
     let m = Machine::new("from-two");
@@ -778,9 +736,6 @@ fn the_boot_partition_of_a_stick_numbered_from_two_is_kept_back() {
     assert!(matches!(owner, None | Some("root")), "{owner:?}");
 }
 
-/// Invariant: The finder may read a stick's boot partition and no other node.
-/// Regression: The finder is given a data partition or any other node.
-/// Owner: adapter
 #[test]
 fn the_finder_may_read_a_sticks_boot_partition_and_no_other_node() {
     let m = Machine::new("finder-reach");
@@ -828,9 +783,6 @@ fn card_seq(m: &Machine) -> PathBuf {
     dir.join("diskseq")
 }
 
-/// Invariant: The Pi's card coming up late is recorded with its disk number.
-/// Regression: A late card is recorded without its number.
-/// Owner: adapter
 #[test]
 fn the_pis_card_coming_up_late_is_recorded_with_its_number() {
     let m = Machine::new("card-late");
@@ -852,9 +804,6 @@ fn the_pis_card_coming_up_late_is_recorded_with_its_number() {
     );
 }
 
-/// Invariant: A Pi card that never has a disk number is recorded by its node alone.
-/// Regression: A card without a number is left out of the record or waited on forever.
-/// Owner: adapter
 #[test]
 fn the_pis_card_that_never_has_a_number_is_recorded_by_its_node_alone() {
     let m = Machine::new("card-never");

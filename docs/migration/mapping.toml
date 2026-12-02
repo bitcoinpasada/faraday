@@ -501,7 +501,12 @@ changed = [
 main = "faraday/faraday-disk"
 fate = "copy"
 next = ["adapters/faraday-disk"]
-changed = []
+changed = [
+    "`Cargo.toml`: zeroize and libc from the workspace's dependencies; the `[package.metadata.faraday]` block",
+    "`src/lib.rs`: a failure carries next's `Kind` (`failed`, `kind_of`)",
+    "`src/main.rs`: the test token minted with `Compute::new(HOOKS)`, and `failed` at the failure sites",
+    "`tests/disks.rs`: matches on `Failed { .. }`; each test has its header; the binary round-trip test",
+]
 
 [[module]]
 main = "faraday/faraday-disk/tests/leak.rs"
@@ -512,7 +517,11 @@ why = "07 §6.1 (F336): a scan of the blocks a file's read and write free, a fre
 main = "faraday/faraday-grant"
 fate = "copy"
 next = ["adapters/faraday-grant"]
-changed = []
+changed = [
+    "`Cargo.toml`: `unsafe_code = \"deny\"` in place of `allow` (the unsafe list, U2); the `[package.metadata.faraday]` block",
+    "`src/main.rs`: `#[allow(unsafe_code)]` on `drop_bounding`, `set_caps` and `drop_privilege`",
+    "`tests/screen_probe.rs`: the script's path is `build/image/common/rootfs-overlay/etc/init.d/screen`; `tests/grant.rs` is listed in `tools/test-headers.copied`",
+]
 
 [[module]]
 main = "faraday/shells/camera"

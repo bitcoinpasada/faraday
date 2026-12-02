@@ -13,7 +13,7 @@ use std::time::Duration;
 
 fn script() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../image/common/rootfs-overlay/etc/init.d/screen")
+        .join("../../build/image/common/rootfs-overlay/etc/init.d/screen")
 }
 
 /// A stand-in system, in its own directory.
@@ -159,9 +159,6 @@ fn controller_in(root: &Path, bus: &str, addr: &str, name: &str) {
 /// Owner: adapter
 #[test]
 fn an_hdmi_screen_wins_over_the_panel_also_attached() {
-    if !script().exists() {
-        return;
-    }
     let rig = Rig::new("hdmi");
     rig.hdmi("connected");
     rig.controller("i2c-gpio", "5d", "Goodix");
@@ -176,9 +173,6 @@ fn an_hdmi_screen_wins_over_the_panel_also_attached() {
 /// Owner: adapter
 #[test]
 fn a_connected_monitor_with_a_framebuffer_is_left_alone() {
-    if !script().exists() {
-        return;
-    }
     let rig = Rig::new("hdmi-up");
     rig.hdmi("connected");
     rig.framebuffer("1920,1080");
@@ -193,9 +187,6 @@ fn a_connected_monitor_with_a_framebuffer_is_left_alone() {
 /// Owner: adapter
 #[test]
 fn a_connected_monitor_with_no_framebuffer_is_forced_on() {
-    if !script().exists() {
-        return;
-    }
     let rig = Rig::new("hdmi-no-modes");
     rig.hdmi("connected");
     let (args, log) = rig.run();
@@ -210,9 +201,6 @@ fn a_connected_monitor_with_no_framebuffer_is_forced_on() {
 /// Owner: adapter
 #[test]
 fn a_panel_with_hdmi_unplugged_does_not_force_the_connector() {
-    if !script().exists() {
-        return;
-    }
     let rig = Rig::new("hdmi-unplugged");
     rig.controller("i2c-gpio", "5d", "Goodix");
     rig.framebuffer("480,640");
@@ -226,9 +214,6 @@ fn a_panel_with_hdmi_unplugged_does_not_force_the_connector() {
 /// Owner: adapter
 #[test]
 fn an_hdmi_screen_slow_to_read_connected_wins_over_the_panel_also_attached() {
-    if !script().exists() {
-        return;
-    }
     let rig = Rig::new("hdmi-slow");
     rig.controller("i2c-gpio", "5d", "Goodix");
     rig.framebuffer("1920,1080");
@@ -257,9 +242,6 @@ fn an_hdmi_screen_slow_to_read_connected_wins_over_the_panel_also_attached() {
 /// Owner: adapter
 #[test]
 fn the_2_8_inch_gt911_answering_gives_its_screen() {
-    if !script().exists() {
-        return;
-    }
     let rig = Rig::new("gt911");
     rig.controller("i2c-gpio", "5d", "Goodix");
     rig.framebuffer("480,640");
@@ -273,9 +255,6 @@ fn the_2_8_inch_gt911_answering_gives_its_screen() {
 /// Owner: adapter
 #[test]
 fn a_controller_of_another_name_address_or_bus_is_not_the_screen() {
-    if !script().exists() {
-        return;
-    }
     for (bus, addr, name) in [
         ("i2c-gpio", "5d", "Other"),
         ("i2c-gpio", "27", "Goodix"),
@@ -295,9 +274,6 @@ fn a_controller_of_another_name_address_or_bus_is_not_the_screen() {
 /// Owner: adapter
 #[test]
 fn a_controller_that_answers_late_is_found_within_the_wait() {
-    if !script().exists() {
-        return;
-    }
     let rig = Rig::new("late");
     rig.framebuffer("480,640");
     let root = rig.root.clone();
@@ -315,9 +291,6 @@ fn a_controller_that_answers_late_is_found_within_the_wait() {
 /// Owner: adapter
 #[test]
 fn a_rebind_leaving_no_framebuffer_starts_on_hdmi() {
-    if !script().exists() {
-        return;
-    }
     let rig = Rig::new("nofb");
     rig.controller("i2c-gpio", "5d", "Goodix");
     let (args, log) = rig.run();
@@ -331,9 +304,6 @@ fn a_rebind_leaving_no_framebuffer_starts_on_hdmi() {
 /// Owner: adapter
 #[test]
 fn a_framebuffer_at_another_mode_starts_on_hdmi() {
-    if !script().exists() {
-        return;
-    }
     let rig = Rig::new("mode");
     rig.controller("i2c-gpio", "5d", "Goodix");
     rig.framebuffer("1920,1080");
@@ -346,9 +316,6 @@ fn a_framebuffer_at_another_mode_starts_on_hdmi() {
 /// Owner: adapter
 #[test]
 fn nothing_found_is_hdmi_and_the_overlays_are_gone() {
-    if !script().exists() {
-        return;
-    }
     let rig = Rig::new("none");
     let (args, log) = rig.run();
     assert_eq!(args, HDMI);
@@ -361,9 +328,6 @@ fn nothing_found_is_hdmi_and_the_overlays_are_gone() {
 /// Owner: adapter
 #[test]
 fn the_gt911_at_the_overlays_other_address_is_found_too() {
-    if !script().exists() {
-        return;
-    }
     let rig = Rig::new("addr14");
     rig.controller("i2c-gpio", "14", "Goodix");
     rig.framebuffer("480,640");
@@ -376,9 +340,6 @@ fn the_gt911_at_the_overlays_other_address_is_found_too() {
 /// Owner: adapter
 #[test]
 fn a_configfs_that_stays_mounted_is_logged() {
-    if !script().exists() {
-        return;
-    }
     let rig = Rig::new("umount");
     let r = &rig.root;
     let ok = Command::new("sh")
