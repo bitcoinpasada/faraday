@@ -34,7 +34,7 @@ names and the top-level layout are the skeleton manifest's (section 09 in
   built goes to `docs/history/`; a document or decision is moved there,
   never deleted. Held by `lint-docs` and the impact pair
   `docs.no-silent-delete`.
-- `docs/README.md` (on `main`) says which document answers which
+- `docs/README.md` says which document answers which
   question: open it first, then read only the section you need. Its
   "Every document" list is made by `python3 -I -B tools/docs-index.py
   write` from each document's header, never by hand; a document added,
@@ -52,7 +52,7 @@ names and the top-level layout are the skeleton manifest's (section 09 in
   (`docs/spec/08-conventions.md` §4.4, §4.6). How `d89dde5de` stays
   reachable is section 10 in `docs/spec/`.
 - Faraday's decisions are numbered F1 onward, one file each
-  (`docs/decisions/F<n>.md`), indexed in `docs/DECISIONS.md` (on `main`):
+  (`docs/decisions/F<n>.md`), indexed in `docs/DECISIONS.md`:
   read the index, then only the decision you need. `next` keeps `main`'s
   record as written and goes on above F335; a number is used once across
   both branches, never reused, and a number missing from `main`'s series
@@ -125,7 +125,7 @@ names and the top-level layout are the skeleton manifest's (section 09 in
   line `Checked against Material 3: <the Material pages>`. The only
   trailer the repository's tools read is `Impact-skip: <rule>: <reason>`.
   Held by review.
-- `docs/DEVELOPING.md` (on `main`) is how anyone builds, checks,
+- `docs/DEVELOPING.md` is how anyone builds, checks,
   reproduces and tries Faraday. A change to any of that (a recipe, a
   prerequisite, a dev-image feature, an output path) changes it in the
   same commit, and every command it shows runs as written (the impact
@@ -155,7 +155,7 @@ names and the top-level layout are the skeleton manifest's (section 09 in
 
 ## Keys, cryptography and what the app takes in
 
-- What the app takes in is `docs/STANDARDS.md` (on `main`) §0: a
+- What the app takes in is `docs/STANDARDS.md` §0: a
   published standard, followed and checked against an implementation
   Faraday did not write, or Faraday's own rule that fails closed; work on
   an unpublished standard or an unreviewed construction stays in the
@@ -181,9 +181,9 @@ names and the top-level layout are the skeleton manifest's (section 09 in
 - A check that keeps keys or money safe has no way past it unless a
   decision names a legitimate case (a hold naming it, STANDARDS §0, F136;
   `lint-standards`). Key material lives in `faraday-keys` and leaves only
-  through its named reveals (F70, `docs/KEYS.md` on `main`; its API and
+  through its named reveals (F70, `docs/KEYS.md`; its API and
   `lint-leak-reveals`); a new reveal is in `docs/KEYS.md` and
-  `docs/AUDIT.md` (both on `main`) and names its leak test (the impact
+  `docs/AUDIT.md` and names its leak test (the impact
   pair `keys.new-reveal`). A dependency passes `cargo vet --locked` (F71) and
   has its `docs/deps/` page (`lint-deps`, the impact pair `deps.page`);
   builds and checks pass `--locked`.
@@ -204,7 +204,7 @@ names and the top-level layout are the skeleton manifest's (section 09 in
   frame, and the memo holds only `Public` models (the compiler). Every
   feature's state implements `AtLock`, saying what a lock wipes; a lock
   drops the model and restarts (the kernel's `Feature` bound).
-- **Security scope** (`docs/SECURITY-MODEL.md` on `main`, "What this does not defend
+- **Security scope** (`docs/SECURITY-MODEL.md`, "What this does not defend
   against"). The rules above are sized by it. Faraday is an offline
   computer, used in a secure place and powered off after use. Everything
   from the online side is untrusted (the host or coordinator, a PSBT, a
@@ -304,10 +304,9 @@ The layers, what each may depend on and what holds each rule are
 ## By area
 
 - **Screens and design:** every app follows Material 3 (F92, F91), drawn
-  with Faraday's own look (the kit): `docs/DESIGN.md` (on `main`; the
+  with Faraday's own look (the kit): `docs/DESIGN.md` (the
   design system, its §5 screens, §4 components by atomic level),
-  `docs/LAYOUT.md` (on `main`), and for the Starter `docs/STARTER.md` (on
-  `main`) §3. Colours are the palette's roles (`lint-themes`); a new
+  `docs/LAYOUT.md`, and for the Starter `docs/STARTER.md` §3. Colours are the palette's roles (`lint-themes`); a new
   dimension is a name in the tokens crate (`lint-tokens`: counts only
   fall). A difference from Material needs a decision; a screen review
   names the Material page it was checked against. A new component is in
@@ -324,17 +323,16 @@ The layers, what each may depend on and what holds each rule are
   (`docs/SESSION-PANE.md` on `main`); no page keeps a list of its own.
   Held by `lint-layers`.
 - **Key forms and passphrases:** a key form is a row of the registry
-  (`faraday-forms`, `forms::Form`) and of `docs/KEY-FORMS.md` (on `main`;
-  the impact pair `keys.forms-registry`); a way in to a key is drawn by
+  (`faraday-forms`, `forms::Form`) and of `docs/KEY-FORMS.md` (the
+  impact pair `keys.forms-registry`); a way in to a key is drawn by
   the ways-in organism, its state the ways-in part; a typed passphrase is
-  held and filtered only by the passphrase field part (`docs/KEYS.md` on
-  `main`, §2; `lint-layers`' module rule), and a vault whose passphrase
+  held and filtered only by the passphrase field part (`docs/KEYS.md`, §2; `lint-layers`' module rule), and a vault whose passphrase
   was just set ends locked and is unlocked once with it (F301; a test of
   the vault feature's update).
 - **Drawing and costly work:** `draw` reads its model and does not work
   things out; costly work is done in `update` with `Ctx`'s token or in a
-  job, and its result is state (`docs/SPEED.md` on `main`, §3.3 and §7;
-  `docs/COMPUTE.md` on `main`; the signatures and `costs-lint`). A change
+  job, and its result is state (`docs/SPEED.md`, §3.3 and §7;
+  `docs/COMPUTE.md`; the signatures and `costs-lint`). A change
   that adds work to a `present`, a memo or a page is timed once in a
   late-flow state before it lands, and the time and how it was measured
   are in the commit message. A named costly operation is held by an

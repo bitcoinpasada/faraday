@@ -1,5 +1,8 @@
 # Developing Faraday
 
+**Kind:** Spec
+**Open:** the check, the desktop app and the other images' recipes, which are added to `build/build.just` as they are ported.
+
 How anyone builds, checks and tries Faraday. This file holds the stick image
 so far; the check, the desktop app and the other images are added as their
 recipes come to `build/build.just`.

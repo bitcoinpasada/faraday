@@ -832,7 +832,7 @@ changed = []
 main = "tools/docs-index.py"
 fate = "copy"
 next = ["tools/docs-index.py"]
-changed = []
+changed = ["the entry reads the `**Open:**` line of a Spec and takes no `**Status:**` from a Reference (08 §4.1)"]
 
 [[module]]
 main = "tools/fuzz-common.sh"
@@ -1022,31 +1022,31 @@ changed = []
 main = "docs/STANDARDS.md"
 fate = "copy"
 next = ["docs/STANDARDS.md"]
-changed = []
+changed = ["kind and Open line (DOC5)", "paths to next's tree"]
 
 [[module]]
 main = "docs/ESTABLISHED.md"
 fate = "copy"
 next = ["docs/ESTABLISHED.md"]
-changed = []
+changed = ["kind and Open line (DOC5)", "paths to next's tree"]
 
 [[module]]
 main = "docs/AUDIT.md"
 fate = "copy"
 next = ["docs/AUDIT.md"]
-changed = []
+changed = ["kind and Open line (DOC5)", "paths to next's tree"]
 
 [[module]]
 main = "docs/AUDIT-SUBMISSIONS.md"
 fate = "copy"
 next = ["docs/AUDIT-SUBMISSIONS.md"]
-changed = []
+changed = ["kind and Open line (DOC5)", "paths to next's tree"]
 
 [[module]]
 main = "docs/KEYS.md"
 fate = "copy"
 next = ["docs/KEYS.md"]
-changed = []
+changed = ["kind and Open line (DOC5)", "paths to next's tree"]
 
 [[module]]
 main = "docs/VAULT.md"
@@ -1088,19 +1088,19 @@ changed = []
 main = "docs/CRYPTO-LEARN.md"
 fate = "copy"
 next = ["docs/CRYPTO-LEARN.md"]
-changed = []
+changed = ["kind and Open line (DOC5)", "paths to next's tree"]
 
 [[module]]
 main = "docs/CROSSCHECK.md"
 fate = "copy"
 next = ["docs/CROSSCHECK.md"]
-changed = []
+changed = ["kind and Open line (DOC5)", "paths to next's tree"]
 
 [[module]]
 main = "docs/KERNEL-PATCHES.md"
 fate = "copy"
 next = ["docs/KERNEL-PATCHES.md"]
-changed = []
+changed = ["paths to next's tree"]
 
 [[module]]
 main = "docs/HARDWARE.md"
@@ -1130,163 +1130,163 @@ changed = []
 main = "docs/DESIGN.md"
 fate = "copy"
 next = ["docs/DESIGN.md"]
-changed = []
+changed = ["kind and Open line (DOC5)", "paths to next's tree"]
 
 [[module]]
 main = "docs/LAYOUT.md"
 fate = "copy"
 next = ["docs/LAYOUT.md"]
-changed = []
+changed = ["kind and Open line (DOC5)"]
 
 [[module]]
 main = "docs/THEMES.md"
 fate = "copy"
 next = ["docs/THEMES.md"]
-changed = []
+changed = ["kind and Open line (DOC5)"]
 
 [[module]]
 main = "docs/TEXT-SIZE.md"
 fate = "copy"
 next = ["docs/TEXT-SIZE.md"]
-changed = []
+changed = ["kind and Open line (DOC5)", "paths to next's tree"]
 
 [[module]]
 main = "docs/TEXT-CURSOR.md"
 fate = "copy"
 next = ["docs/TEXT-CURSOR.md"]
-changed = []
+changed = ["kind and Open line (DOC5)", "paths to next's tree"]
 
 [[module]]
 main = "docs/MOTION.md"
 fate = "copy"
 next = ["docs/MOTION.md"]
-changed = []
+changed = ["kind and Open line (DOC5)", "paths to next's tree"]
 
 [[module]]
 main = "docs/M3-CHECKS.md"
 fate = "copy"
 next = ["docs/M3-CHECKS.md"]
-changed = []
+changed = ["kind and Open line (DOC5)"]
 
 [[module]]
 main = "docs/ORIENTATION.md"
 fate = "copy"
 next = ["docs/ORIENTATION.md"]
-changed = []
+changed = ["kind and Open line (DOC5)", "paths to next's tree"]
 
 [[module]]
 main = "docs/DRAW-COST.md"
 fate = "copy"
 next = ["docs/DRAW-COST.md"]
-changed = []
+changed = ["kind and Open line (DOC5)", "paths to next's tree"]
 
 [[module]]
 main = "docs/FLOWS.md"
 fate = "copy"
 next = ["docs/FLOWS.md"]
-changed = []
+changed = ["kind and Open line (DOC5)", "paths to next's tree"]
 
 [[module]]
 main = "docs/BACKUP-FLOW.md"
 fate = "copy"
 next = ["docs/BACKUP-FLOW.md"]
-changed = []
+changed = ["kind and Open line (DOC5)", "paths to next's tree"]
 
 [[module]]
 main = "docs/SPEND-FROM-BACKUP.md"
 fate = "copy"
 next = ["docs/SPEND-FROM-BACKUP.md"]
-changed = []
+changed = ["kind and Open line (DOC5)"]
 
 [[module]]
 main = "docs/SIGNER-CHECK.md"
 fate = "copy"
 next = ["docs/SIGNER-CHECK.md"]
-changed = []
+changed = ["kind and Open line (DOC5)", "paths to next's tree"]
 
 [[module]]
 main = "docs/WALLETS.md"
 fate = "copy"
 next = ["docs/WALLETS.md"]
-changed = []
+changed = ["kind and Open line (DOC5)", "paths to next's tree"]
 
 [[module]]
 main = "docs/HOME.md"
 fate = "copy"
 next = ["docs/HOME.md"]
-changed = []
+changed = ["kind and Open line (DOC5)", "paths to next's tree"]
 
 [[module]]
 main = "docs/QR.md"
 fate = "copy"
 next = ["docs/QR.md"]
-changed = []
+changed = ["kind and Open line (DOC5)"]
 
 [[module]]
 main = "docs/SCANNING.md"
 fate = "copy"
 next = ["docs/SCANNING.md"]
-changed = []
+changed = ["kind and Open line (DOC5)", "paths to next's tree"]
 
 [[module]]
 main = "docs/TOTP.md"
 fate = "copy"
 next = ["docs/TOTP.md"]
-changed = []
+changed = ["kind and Open line (DOC5)", "paths to next's tree"]
 
 [[module]]
 main = "docs/OWN-RANDOMNESS.md"
 fate = "copy"
 next = ["docs/OWN-RANDOMNESS.md"]
-changed = []
+changed = ["kind and Open line (DOC5)", "paths to next's tree"]
 
 [[module]]
 main = "docs/STICK-SETUP.md"
 fate = "copy"
 next = ["docs/STICK-SETUP.md"]
-changed = []
+changed = ["kind and Open line (DOC5)", "paths to next's tree"]
 
 [[module]]
 main = "docs/KEY-FORMS.md"
 fate = "copy"
 next = ["docs/KEY-FORMS.md"]
-changed = []
+changed = ["kind and Open line (DOC5)", "paths to next's tree"]
 
 [[module]]
 main = "docs/MODES.md"
 fate = "copy"
 next = ["docs/MODES.md"]
-changed = []
+changed = ["kind and Open line (DOC5)", "paths to next's tree"]
 
 [[module]]
 main = "docs/DEMO.md"
 fate = "copy"
 next = ["docs/DEMO.md"]
-changed = []
+changed = ["kind and Open line (DOC5)", "paths to next's tree"]
 
 [[module]]
 main = "docs/DESKTOP-HOST.md"
 fate = "copy"
 next = ["docs/DESKTOP-HOST.md"]
-changed = []
+changed = ["kind and Open line (DOC5)"]
 
 [[module]]
 main = "docs/STARTER.md"
 fate = "copy"
 next = ["docs/STARTER.md"]
-changed = []
+changed = ["kind and Open line (DOC5)", "paths to next's tree", "a citation of the private board dropped (the commit hook refuses it)"]
 
 [[module]]
 main = "docs/GUIDE-IN-APP.md"
 fate = "copy"
 next = ["docs/GUIDE-IN-APP.md"]
-changed = []
+changed = ["kind and Open line (DOC5)", "paths to next's tree"]
 
 [[module]]
 main = "docs/WORKSPACE.md"
 fate = "copy"
 next = ["docs/WORKSPACE.md"]
-changed = []
+changed = ["kind and Open line (DOC5)", "paths to next's tree"]
 
 [[module]]
 main = "docs/DEVELOPING.md"
