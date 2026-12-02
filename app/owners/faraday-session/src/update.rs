@@ -54,6 +54,7 @@ impl Feature for Session {
         let files = Files::carried(cx.compute, carried);
         let mut state = State::new(cx.view.mode.network, files);
         state.store.set_stick(stick_in_the_way(cx.view.facts));
+        state.store.set_self_test(self_test_passed(cx));
         state.store.restore(carried);
         if cx.view.mode.practice {
             state.store.practice(cx.view.mode.samples);
@@ -71,6 +72,9 @@ impl Feature for Session {
     }
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        // The store takes no key while the self-test has not passed, whichever change or answer
+        // brings one: what it holds is the facts' latest word, read before anything is handled.
+        state.store.set_self_test(self_test_passed(cx));
         let before = session::Read::edits(&*state);
         let fx = match msg {
             Msg::Press(_) => Effects::none(),

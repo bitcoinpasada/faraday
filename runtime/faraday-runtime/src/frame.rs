@@ -987,6 +987,14 @@ impl<R: Root> Runtime<R> {
 
     /// `Root::input`, and whether the root took it: it gave a message to send.
     fn root_takes(&mut self, input: &Input) -> bool {
+        // A failed self-test leaves only Power off (06 §7), which is a drawn control the focus
+        // ring and the touch reach: the root takes no key, so no page behind it moves or types.
+        if matches!(
+            self.facts.facts.selftest,
+            faraday_kernel::SelfTest::Failed(_)
+        ) {
+            return false;
+        }
         let Some(tops) = Tops::lend(&self.tops) else {
             return false;
         };

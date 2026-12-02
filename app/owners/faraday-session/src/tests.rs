@@ -4198,6 +4198,31 @@ fn a_kept_check_is_refused_as_add_a_key_refuses_and_comes_back() {
     assert!(state.store.keys().is_empty());
 }
 
+/// Invariant: A key a passphrase makes, and a key a check keeps, are refused once the self-test has failed (a re-run), and nothing is added.
+/// Regression: A way a key joins the session other than Add a key (Keep, a passphrase's Add) had no self-test refusal of its own, so a failed re-run left it open.
+/// Owner: app
+#[test]
+fn no_passphrase_key_and_no_kept_check_joins_after_the_self_test_fails() {
+    use faraday_kernel::session::PassphraseThen::Add;
+    let view = TestView::device().with_selftest_passed();
+    let failed = TestView::device().with_selftest_failed("aes");
+    let (cx, late) = (view.ctx(), failed.ctx());
+    let mut state = started(&view);
+    add_words(&mut state, &cx, 1);
+    let plain = loaded_fingerprint(&state);
+    assert!(matches!(
+        with_passphrase(&mut state, &late, 2, plain, "TREZOR", Add),
+        Err(Refusal::SelfTest)
+    ));
+    assert_eq!(state.store.keys().len(), 1);
+    let _ = state.store.remove_all();
+    let mut flow = faraday_keys::Keys::on(state.store.keys().network());
+    assert!(flow.check_read(cx.compute, WORDS, "").is_ok());
+    let fx = keep_check(&mut state, &late, 3, &mut flow);
+    assert!(matches!(kept(&fx), Err((Refusal::SelfTest, true))));
+    assert!(state.store.keys().is_empty());
+}
+
 /// A codex32 set of `seed`, split 2 of 3: its strings.
 fn codex_set(seed: &[u8], random: u8) -> Vec<String> {
     let c = faraday_app_test::test_compute();

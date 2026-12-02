@@ -1561,35 +1561,49 @@ fn the_failed_self_test_page_draws_its_check_and_exit() {
     });
 }
 
-/// Invariant: While the self-test has failed the frame draws the failed page alone, whatever page the navigation is on: no destination, no sheet and no control but Power off has a hit.
-/// Regression: The product presents the navigation's page and its bar whatever the self-test said, so a failed device still offers every page and every key load.
+/// Invariant: While the self-test has failed, the window shows the failed page alone: the one drawn control is Power off, no key moves the page behind it or types into it, and pressing the control powers the device off.
+/// Regression: The product presents the navigation's page and its bar, and routes keys to it, whatever the self-test said, so a failed device still offers every page and every key load.
 /// Owner: app
 #[test]
-fn a_failed_self_test_draws_its_page_alone_over_any_page() {
-    use faraday_app_test::{TestView, hits_of};
-    use faraday_kernel::Feature;
-
-    use crate::{App, Body};
-    let view = TestView::device().with_selftest_failed("aes");
-    let cx = view.ctx();
-    let (app, _) = <App as Feature>::start(&mut faraday_kernel::Carried::empty(), &cx);
-    let (settings, _) =
-        <faraday_settings::Settings as Feature>::start(&mut faraday_kernel::Carried::empty(), &cx);
-    assert_eq!(
-        app.frame().nav().shown(),
-        Page::Device(faraday_device::Page::Home)
-    );
-    faraday_app_test::with_show(|show| {
-        let screen = crate::present::screen(&app, &settings, None, &cx.view, show)
-            .expect("the failed page is drawn");
-        assert!(matches!(screen.body, Body::SelfTestFailed(_)));
-        assert!(screen.over.is_empty());
-        let hits = hits_of((480, 640), |ui| faraday_present::draw(&screen, ui));
-        let off = Press::App(AppPress::Device(faraday_device::Press::Power(
-            faraday_power::Press::PowerOff,
-        )));
-        assert!(!hits.is_empty() && hits.iter().all(|h| h.press == off));
-    });
+fn a_failed_self_test_leaves_only_power_off() {
+    let mut fixtures = Fixtures::device(Path::new(""));
+    fixtures.display_of(480, 640, 286);
+    fixtures.root_writable();
+    let runtime = Runtime::new(Device, Arc::new(NoWake), Workers::Inline);
+    let mut run = Run {
+        runtime,
+        fixtures,
+        last: Vec::new(),
+    };
+    run.settle();
+    let failed = faraday_power::ANCHORS[0];
+    assert_eq!(run.page(), (failed.scope, failed.n));
+    assert_eq!(run.sheets(), 0);
+    let off = Press::App(AppPress::Device(faraday_device::Press::Power(
+        faraday_power::Press::PowerOff,
+    )));
+    let hits = |run: &Run| {
+        run.runtime
+            .hits()
+            .iter()
+            .map(|h| h.press.clone())
+            .collect::<Vec<_>>()
+    };
+    assert!(!hits(&run).is_empty() && hits(&run).iter().all(|p| *p == off));
+    for input in [
+        Input::Back,
+        Input::Forward,
+        Input::Key(faraday_port::event::Key::Escape),
+        Input::Key(faraday_port::event::Key::Char('a')),
+        Input::Key(faraday_port::event::Key::Enter),
+    ] {
+        run.input(input);
+        assert_eq!(run.page(), (failed.scope, failed.n));
+        assert_eq!(run.sheets(), 0);
+        assert!(hits(&run).iter().all(|p| *p == off));
+    }
+    run.touch(&off);
+    assert_eq!(run.runtime.phase(), Phase::Ended);
 }
 
 /// The picture's pixel at (x, y), on a display 1366 wide.
