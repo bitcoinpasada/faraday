@@ -151,8 +151,14 @@ fn the_part_files_answer_is_dropped_when_the_waiting_file_changed() {
 /// (chain 0, indexes from 5000) under keys of no wallet.
 fn with_more_places(kit: &faraday_testkit::TestWallet, extra: u32) -> Vec<u8> {
     use faraday_bip::bitcoin::bip32::{ChildNumber, DerivationPath};
-    use faraday_bip::bitcoin::secp256k1::{Secp256k1, SecretKey};
+    use faraday_bip::bitcoin::secp256k1::{PublicKey, Scalar, Secp256k1};
     let secp = Secp256k1::new();
+    let generator = PublicKey::from_slice(&[
+        0x02, 0x79, 0xbe, 0x66, 0x7e, 0xf9, 0xdc, 0xbb, 0xac, 0x55, 0xa0, 0x62, 0x95, 0xce, 0x87,
+        0x0b, 0x07, 0x02, 0x9b, 0xfc, 0xdb, 0x2d, 0xce, 0x28, 0xd9, 0x59, 0xf2, 0x81, 0x5b, 0x16,
+        0xf8, 0x17, 0x98,
+    ])
+    .expect("the generator");
     let mut psbt = parsed_for(&unsigned(kit).expect("a spend"));
     let (fp, path) = psbt.inputs[0]
         .bip32_derivation
@@ -170,12 +176,17 @@ fn with_more_places(kit: &faraday_testkit::TestWallet, extra: u32) -> Vec<u8> {
     let parent: Vec<ChildNumber> = path.into_iter().copied().collect();
     let parent = &parent[..parent.len() - 1];
     for i in 0..extra {
-        let key = SecretKey::from_slice(&[(i + 1) as u8; 32]).expect("a key");
+        let key = generator
+            .mul_tweak(
+                &secp,
+                &Scalar::from_be_bytes([(i + 1) as u8; 32]).expect("a scalar"),
+            )
+            .expect("a key");
         let mut p = parent.to_vec();
         p.push(ChildNumber::from_normal_idx(5000 + i).expect("an index"));
         psbt.inputs[0]
             .bip32_derivation
-            .insert(key.public_key(&secp), (fp, DerivationPath::from(p)));
+            .insert(key, (fp, DerivationPath::from(p)));
     }
     psbt.serialize()
 }
@@ -202,10 +213,13 @@ fn an_input_with_too_many_key_places_finds_no_wallet() {
         .len() as u32;
     let wallet_of = |extra: u32| {
         let s = crate::review_tests::at_review(&tv, with_more_places(kit, extra));
-        s.open().expect("opened").work.wallet
+        let work = &s.open().expect("opened").work;
+        (work.wallet, work.review_owed().map(|(n, _)| n))
     };
     // Twenty places in all: still read.
-    assert!(wallet_of(20 - real).is_some());
-    // Twenty-one: none is read, so no wallet is found.
-    assert!(wallet_of(21 - real).is_none());
+    assert!(wallet_of(20 - real).0.is_some());
+    // Twenty-one: none is read, so no wallet is found and no Check step is owed.
+    let (wallet, owed) = wallet_of(21 - real);
+    assert!(wallet.is_none());
+    assert_ne!(owed, Some(crate::Step::Check));
 }

@@ -5,7 +5,7 @@ use faraday_app_test::TestView;
 use faraday_kernel::session::{NotSigned, SignRefusal, Signed};
 use faraday_kernel::shared::AnyChange;
 use faraday_kernel::shared::session::Change;
-use faraday_kernel::{FlowFx, StepFlow};
+use faraday_kernel::{Carried, Feature, FlowFx, FlowMsg, StepFlow, route};
 use faraday_keys::Refusal as KeyRefusal;
 use faraday_organisms::Offered;
 use faraday_organisms::content::Block;
@@ -17,7 +17,7 @@ use faraday_strings::EN;
 use faraday_testkit::{kits, musig_unsigned, registrable, spend, test_seeds, unsigned};
 
 use crate::review_tests::{at_review, drawn_lines, tweaked};
-use crate::{Own, Press, Spend, Step};
+use crate::{Own, Press, Spend, State, Step};
 
 /// The spend with Review gone through, as far as the steps before Sign, and Sign open.
 pub(crate) fn reviewed(tv: &TestView, bytes: Vec<u8>) -> Spend {
@@ -539,8 +539,47 @@ fn nothing_is_signed_until_the_wallets_check_is_done() {
     assert_eq!(signings(press(&mut s, &tv, Press::SignHere)).len(), 1);
 }
 
-/// Invariant: A re-inspection that shows a warning or a key Review never showed undoes Review, and the person goes through it again before Sign; one that shows the same warnings and keys leaves it as it was.
-/// Regression: A wallet that is no longer loaded, or a key that joined, changes what the spend says after Review, and Sign goes on on a Review of a different transaction.
+/// The flow state of `bytes` offered and taken through every step before Sign by pressing each
+/// step's drawn Continue, so Review's own Continue records what Review showed.
+fn continued_to_sign(tv: &TestView, bytes: Vec<u8>) -> State {
+    let cx = tv.ctx();
+    let mut flow = <Spend as Feature>::start(&mut Carried::empty(), &cx).0;
+    let _ = route::<Spend>(
+        &mut flow,
+        FlowMsg::Own(Own::Offer {
+            name: Text::of("spend.psbt"),
+            bytes: Bytes::new(bytes),
+        }),
+        &cx,
+    );
+    for _ in 0..8 {
+        if flow.inner().at() == Step::Sign {
+            return flow;
+        }
+        let _ = route::<Spend>(&mut flow, FlowMsg::Forward, &cx);
+    }
+    panic!("Continue never reached Sign");
+}
+
+/// The Sign here press, which the card must draw, sent through the flow's root.
+fn sign_here(flow: &mut State, tv: &TestView) -> FlowFx<Spend> {
+    let drawn = tv.showing(|view, show| {
+        let mut found = false;
+        for block in ShowFlow::card(flow.inner(), view, show).0 {
+            if let Block::Buttons(list) = block {
+                found |= list
+                    .into_iter()
+                    .any(|b| matches!(b.offered, Offered::Yes(FlowPress::Own(Press::SignHere))));
+            }
+        }
+        found
+    });
+    assert!(drawn, "Sign here is drawn");
+    route::<Spend>(flow, FlowMsg::Own(Own::Press(Press::SignHere)), &tv.ctx())
+}
+
+/// Invariant: A re-inspection that shows a warning Review never showed undoes Review, and the person goes through it again before Sign; one that shows the same warnings and keys leaves it as it was. Review's baseline is recorded by its own Continue.
+/// Regression: A wallet that is no longer loaded changes what the spend says after Review, and Sign goes on on a Review of a different transaction; or the baseline is never recorded, so Review never lapses.
 /// Owner: app
 #[test]
 fn review_is_reopened_by_a_new_warning_and_not_by_the_same_ones() {
@@ -550,23 +589,45 @@ fn review_is_reopened_by_a_new_warning_and_not_by_the_same_ones() {
             .with_key(test_seeds()[0])
             .with_loaded_wallet(kits()[0].clone())
     };
-    let mut s = reviewed(&loaded(), bytes);
-    // What Review showed is what the lapse compares against.
-    s.open.as_mut().expect("opened").work.mark_reviewed();
+    let mut flow = continued_to_sign(&loaded(), bytes);
     // The session changed and the inspection says the same: Review stands.
     let mut same = loaded();
     same.edit_session();
-    let _ = press(&mut s, &same, Press::SignHere);
-    let o = s.open().expect("opened");
+    let _ = sign_here(&mut flow, &same);
+    let o = flow.inner().open().expect("opened");
     assert!(o.work.reviewed.is_some());
     assert!(o.work.done[Step::Transaction.index()]);
     // The wallet is gone from the session: the inspection shows a warning Review never showed.
     let mut gone = TestView::demo().with_key(test_seeds()[0]);
     gone.edit_session();
     gone.edit_session();
-    let fx = press(&mut s, &gone, Press::SignHere);
+    let fx = sign_here(&mut flow, &gone);
     assert!(signings(fx).is_empty());
-    let o = s.open().expect("opened");
+    let o = flow.inner().open().expect("opened");
+    assert!(o.work.reviewed.is_none());
+    assert!(!o.work.done[Step::Transaction.index()]);
+    assert!(o.work.review_owed().is_some());
+}
+
+/// Invariant: A re-inspection that shows a key Review never showed (one that can sign an input) undoes Review, and nothing is signed before the person goes through it again.
+/// Regression: A cosigner's key joins the session after Review, and Sign goes on on the Review the person read before it joined.
+/// Owner: app
+#[test]
+fn review_is_reopened_by_a_key_that_joins_after_it() {
+    let bytes = registrable(&kits()[0]).expect("a spend");
+    let before = TestView::demo()
+        .with_key(test_seeds()[0])
+        .with_loaded_wallet(kits()[0].clone());
+    let mut flow = continued_to_sign(&before, bytes);
+    assert!(flow.inner().open().expect("opened").work.reviewed.is_some());
+    let mut joined = TestView::demo()
+        .with_key(test_seeds()[0])
+        .with_key(test_seeds()[1])
+        .with_loaded_wallet(kits()[0].clone());
+    joined.edit_session();
+    let fx = sign_here(&mut flow, &joined);
+    assert!(signings(fx).is_empty());
+    let o = flow.inner().open().expect("opened");
     assert!(o.work.reviewed.is_none());
     assert!(!o.work.done[Step::Transaction.index()]);
     assert!(o.work.review_owed().is_some());
