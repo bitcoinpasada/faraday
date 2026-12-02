@@ -13,6 +13,7 @@ use faraday_bip::bip39::{Language, Mnemonic};
 use faraday_bip::policy::{Template, Wrapper};
 use faraday_codec::{png, seedqr};
 use faraday_crypto::Zeroizing;
+use faraday_forms::{Form, Medium, Writing};
 use faraday_kernel::session::{Consent, PutOutbox};
 use faraday_kernel::{AtLock, Ctx, Effects, FileId, Holds};
 use faraday_keys::session::{Part, Reveal};
@@ -24,9 +25,18 @@ use faraday_vault::records::{field, kind};
 use crate::said::Said;
 use crate::{Msg, Out, State};
 
-/// The files a seed's Save writes, in order: its words, then its SeedQR.
+/// The files a seed's Save writes: what the key's form is written as on a stick, in the
+/// registry's order.
 fn seed_files() -> impl Iterator<Item = What> {
-    core::iter::once(What::Words).chain(core::iter::once(What::SeedQr))
+    Form::Words
+        .outputs()
+        .iter()
+        .filter(|o| o.medium == Medium::File)
+        .filter_map(|o| match o.writing {
+            Writing::Words => Some(What::Words),
+            Writing::SeedQr => Some(What::SeedQr),
+            _ => None,
+        })
 }
 
 /// What a file of the popup is made from.
