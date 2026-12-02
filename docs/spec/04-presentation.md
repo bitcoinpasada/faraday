@@ -256,10 +256,10 @@ where
     fn choice(&self, a: &Self::Answer, show: &Show<'_>) -> ChoiceLine;
     /// The current step's card: the content organism's blocks.
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>)
-        -> Content<'s, FlowPress<Self::Step, <Self as ShowFlow>::Press>>;
+        -> Content<'s, CardPress<Self::Step, <Self as ShowFlow>::Press>>;   // no Forward, Back or Cancel (V25)
     /// What stands under Your choices and the foot pinned in the pane (FLOW-CONTAINER §1 on main).
     fn under<'s>(&'s self, view: &View<'s>, show: &Show<'s>)
-        -> Option<Content<'s, FlowPress<Self::Step, <Self as ShowFlow>::Press>>> { None }
+        -> Option<Content<'s, CardPress<Self::Step, <Self as ShowFlow>::Press>>> { None }
 }
 
 /// In the presentation kernel: a step flow's presses.
@@ -725,8 +725,8 @@ note reaches the runtime from the top state it came out of.
 - A note may name a key (`Worded::names_key`: a key added by Add key, Keep in the seed checks or Load as a key in Child keys, a key loaded from a vault). When a key
   is removed the feature sends `Fx::DropNotes(fingerprint)`: the notes that name it, the one up
   and those waiting, are withdrawn, and if the one up goes the next waiting comes up at once.
-  Every other note keeps its turn: a key that is gone is no longer news, but a refusal the person
-  has not yet seen still is.
+  Every other note keeps its turn: a key that is gone is no longer news. A refused press's
+  reason is not a note and is never in this queue (§12.6.2).
 
 **Decision: notes are words at the root, from a queue the runtime keeps.** Reason: a note's
 timing is the runtime's clock (V18), and wording it in `present` keeps V8. Turned down: the

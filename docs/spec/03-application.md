@@ -99,8 +99,8 @@ nothing else; otherwise it calls `F::update`.
   given a message `refuses` refuses and does not check again. Held by `lint-layers`' module rule:
   outside the kernel, only the feature's own crate names its `update` (its tests included).
 - **Rule A10.** `present` asks `refuses` for each control it offers and draws a refused one dimmed
-  (or, where the refusal says `Drawn::AsUsual`, as usual: an eye or a Show button that answers
-  with the note). A control drawn enabled is never refused, and one refused is never drawn
+  (or, where the refusal says `Drawn::AsUsual`, as usual: an eye or a Show button whose press
+  gives the refusal, its reason at the foot, section 04 §12.6.2). A control drawn enabled is never refused, and one refused is never drawn
   enabled, since both read one function. Held by the signature (`refuses` takes `&View`, which
   `present` has) and by an update test of each refusal (section 07).
 - `refuses` decides from state, the message and `View` only. A message that is an answer (an
@@ -1838,7 +1838,8 @@ could forget.
     closed);
   - remembers a step `open` answered false for, in `shut`, until the step changes, and refuses
     an Open of it (`FlowRefusal::NotOpen`), so its row of Your choices is drawn not live;
-  - keeps a refusal from `forward` in `refused` until the next message, for the foot to show;
+  - keeps a refusal from `forward` in `refused` until the next press, for the foot to show
+    (section 04 §12.6.2);
   - compares `at()` before and after every call into the flow and calls `hide()` when the step
     changed, by any way (Back, Forward, Open, an answer, a choice that moves on by itself, F103);
   - calls `hide()` at `Notice::Left` and `Notice::Hide`.
