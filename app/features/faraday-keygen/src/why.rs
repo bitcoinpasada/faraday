@@ -15,6 +15,8 @@ pub enum Why {
     Network(Network, Network),
     /// The session is moving to another network and takes no key until it has (03 §7.4).
     Moving,
+    /// The self-test has not passed: no key is taken before it has.
+    SelfTest,
     WrongKey {
         wanted: Text,
         got: Text,
@@ -48,6 +50,7 @@ impl Why {
             R::NotAllowed(t) => Why::NotAllowed(t.clone()),
             R::Network { offered, loaded } => Why::Network(*offered, *loaded),
             R::Moving => Why::Moving,
+            R::SelfTest => Why::SelfTest,
             R::WrongKey { wanted, got } => Why::WrongKey {
                 wanted: wanted.clone(),
                 got: got.clone(),

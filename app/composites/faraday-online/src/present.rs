@@ -1,4 +1,4 @@
-use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_kernel::{Line, Refused, SelfTest, Show, View, Worded};
 use faraday_organisms::menu::MenuLine;
 use faraday_organisms::nav::WaysModel;
 use faraday_organisms::nav::{
@@ -24,9 +24,20 @@ impl Worded for Refusal {
 
 impl Refused for Refusal {}
 
-/// The page the online app's `Nav` shows; an owner's is the product's to present (06 §4.2).
-pub fn shown(app: &OnlineApp) -> Page {
-    app.frame().nav().shown()
+/// Whether the self-test failed: the frame then draws its page alone (06 §7).
+pub fn self_test_failed(view: &View<'_>) -> bool {
+    matches!(view.facts.selftest, SelfTest::Failed(_))
+}
+
+/// The page the online app's `Nav` shows; an owner's is the product's to present (06 §4.2). A
+/// failed self-test shows its page whatever the `Nav` holds: nothing else is drawn, so no other
+/// hit target exists (06 §7).
+pub fn shown(app: &OnlineApp, view: &View<'_>) -> Page {
+    if self_test_failed(view) {
+        Page::SelfTestFailed
+    } else {
+        app.frame().nav().shown()
+    }
 }
 
 /// The destinations of the online app (06 §4.3), in the bar's order. Transfer is not one.
@@ -132,7 +143,7 @@ fn more<'s, R: Pressed>(
             Press::Open(dest_page(Dest_::Settings)),
         ));
     }
-    if small && shown(app) != Page::Device(faraday_device::Page::Home) {
+    if small && app.frame().nav().shown() != Page::Device(faraday_device::Page::Home) {
         let holds = view.facts.holds;
         if holds.kept || holds.typed || holds.session {
             last.push(row(s.compact_lock, Press::Lock));
@@ -165,7 +176,10 @@ pub fn frame_model<'s, R: Pressed>(
     lift: fn(Press) -> R,
 ) -> FrameModel<'s, R> {
     let s = show.strings();
-    let page = shown(app);
+    if self_test_failed(view) {
+        return FrameModel::alone(Shown::plain(s.nav_badge_many));
+    }
+    let page = shown(app, view);
     let here = under(page);
     // The navigation the window gets: the Pi's menu, the bar, the rail or the sidebar.
     let d = &view.facts.display;
@@ -299,7 +313,7 @@ pub fn frame_model<'s, R: Pressed>(
 /// The shown page's model; `None` when the shown page is an owner's, and for Transfer, which
 /// nothing opens in this build.
 pub fn body<'s>(app: &'s OnlineApp, view: &View<'s>, show: &Show<'s>) -> Option<Body<'s>> {
-    match shown(app) {
+    match shown(app, view) {
         Page::Device(page) => Some(Body::Device(Box::new(faraday_device::body(
             app.device(),
             page,
@@ -317,6 +331,10 @@ pub fn body<'s>(app: &'s OnlineApp, view: &View<'s>, show: &Show<'s>) -> Option<
 /// model is always there, and the product draws it along the foot and over it the Samples sheet
 /// where one is open.
 pub fn over<'s>(app: &'s OnlineApp, view: &View<'s>, show: &Show<'s>) -> Vec<(Anchor, Over<'s>)> {
+    // A failed self-test draws its page alone: no sheet, the strip's included.
+    if self_test_failed(view) {
+        return Vec::new();
+    }
     let mut over: Vec<(Anchor, Over<'s>)> = faraday_device::over(app.device(), view, show)
         .into_iter()
         .map(|(anchor, sheet)| (anchor, Over::Device(sheet)))

@@ -47,6 +47,7 @@ fn refusal_words(s: &'static Strings, why: &faraday_keys::Refusal) -> Text {
         R::AccountUnchosen => Text::of(s.wallet_account_unchosen),
         R::MuSigOneSeed => Text::of(s.wallet_musig_one_seed),
         R::Moving => Text::of(s.wallet_moving),
+        R::SelfTest => Text::of(s.vault_load_after_selftest),
         R::NameTaken(_)
         | R::NoSuchFile
         | R::OtherBytes(_)

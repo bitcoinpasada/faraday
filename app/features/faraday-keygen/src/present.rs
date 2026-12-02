@@ -67,6 +67,7 @@ impl Why {
                 ],
             ),
             Why::Moving => Text::of(s.wallet_moving),
+            Why::SelfTest => Text::of(s.vault_load_after_selftest),
             Why::WrongKey { wanted, got } => Text::fill(s.wallet_these_words_give, &[got, wanted]),
             Why::NotOfWallet { got, wallet } => Text::fill(s.wallet_these_words, &[got, wallet]),
             Why::NotAWallet(e) => Text::fill(s.wallet_not_a_wallet, &[e]),

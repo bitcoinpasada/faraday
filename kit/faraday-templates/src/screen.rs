@@ -151,6 +151,41 @@ pub struct FrameModel<'s, R> {
     pub held: Option<R>,
 }
 
+impl<'s, R> FrameModel<'s, R> {
+    /// The frame of a page that stands alone (the failed self-test's): no destination, no bar
+    /// control, no sheet, no notice, so no hit target but the page's own. `many` is the
+    /// navigation's badge word, which nothing draws here.
+    pub fn alone(many: Shown<'s>) -> Self {
+        FrameModel {
+            nav: NavModel {
+                dests: Vec::new(),
+                many,
+            },
+            top: TopBarModel {
+                back: None,
+                title: Shown::plain(""),
+                pill_w: 0.0,
+                item_name: false,
+                in_sheet: false,
+                under: None,
+                right: f32::MAX,
+                power: None,
+                tools: Vec::new(),
+                more: None,
+            },
+            busy: None,
+            search: None,
+            side: Side::None,
+            keyboard: None,
+            pills: None,
+            tip: None,
+            notices: Vec::new(),
+            keyboard_button: None,
+            held: None,
+        }
+    }
+}
+
 /// The room the page has, `(width, height)` in units, read inside the body closure of [`draw`]:
 /// the area between the top app bar and what stands at the foot.
 pub fn page_room<A: Pressed>(ui: &Ui<'_, A>) -> (f32, f32) {

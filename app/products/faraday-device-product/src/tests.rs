@@ -1561,6 +1561,51 @@ fn the_failed_self_test_page_draws_its_check_and_exit() {
     });
 }
 
+/// Invariant: While the self-test has failed, the window shows the failed page alone: the one drawn control is Power off, no key moves the page behind it or types into it, and pressing the control powers the device off.
+/// Regression: The product presents the navigation's page and its bar, and routes keys to it, whatever the self-test said, so a failed device still offers every page and every key load.
+/// Owner: app
+#[test]
+fn a_failed_self_test_leaves_only_power_off() {
+    let mut fixtures = Fixtures::device(Path::new(""));
+    fixtures.display_of(480, 640, 286);
+    fixtures.root_writable();
+    let runtime = Runtime::new(Device, Arc::new(NoWake), Workers::Inline);
+    let mut run = Run {
+        runtime,
+        fixtures,
+        last: Vec::new(),
+    };
+    run.settle();
+    let failed = faraday_power::ANCHORS[0];
+    assert_eq!(run.page(), (failed.scope, failed.n));
+    assert_eq!(run.sheets(), 0);
+    let off = Press::App(AppPress::Device(faraday_device::Press::Power(
+        faraday_power::Press::PowerOff,
+    )));
+    let hits = |run: &Run| {
+        run.runtime
+            .hits()
+            .iter()
+            .map(|h| h.press.clone())
+            .collect::<Vec<_>>()
+    };
+    assert!(!hits(&run).is_empty() && hits(&run).iter().all(|p| *p == off));
+    for input in [
+        Input::Back,
+        Input::Forward,
+        Input::Key(faraday_port::event::Key::Escape),
+        Input::Key(faraday_port::event::Key::Char('a')),
+        Input::Key(faraday_port::event::Key::Enter),
+    ] {
+        run.input(input);
+        assert_eq!(run.page(), (failed.scope, failed.n));
+        assert_eq!(run.sheets(), 0);
+        assert!(hits(&run).iter().all(|p| *p == off));
+    }
+    run.touch(&off);
+    assert_eq!(run.runtime.phase(), Phase::Ended);
+}
+
 /// The picture's pixel at (x, y), on a display 1366 wide.
 fn pixel(rgba: &[u8], (x, y): (usize, usize)) -> [u8; 3] {
     let i = (y * 1366 + x) * 4;

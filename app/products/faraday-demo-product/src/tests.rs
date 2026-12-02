@@ -130,3 +130,50 @@ fn a_public_sample_is_refused_on_mainnet() {
         );
     }
 }
+
+/// Invariant: While the self-test has failed, the Demo's window shows the failed page alone: the one drawn control is Quit, no key moves the page behind it or types into it, and pressing the control ends the Demo.
+/// Regression: The Demo presents the navigation's page and its bar, and routes keys to it, whatever the self-test said, so a failed Demo still offers every page and every key load.
+/// Owner: app
+#[test]
+fn a_failed_self_test_leaves_only_quit() {
+    use faraday_port::event::{Input, Key};
+    let mut fixtures = Fixtures::demo(Path::new(""));
+    fixtures.display_of(1024, 600, 170);
+    fixtures.root_writable();
+    let demo = Demo::new(DemoOptions {
+        text: None,
+        transfer: false,
+    });
+    let runtime = Runtime::new(demo, Arc::new(NoWake), Workers::Inline);
+    let mut run = Run { runtime, fixtures };
+    run.settle();
+    let failed = faraday_power::ANCHORS[0];
+    assert_eq!(run.page(), (failed.scope, failed.n));
+    let quit = Press::App(faraday_online::Press::Device(faraday_device::Press::Power(
+        faraday_power::Press::PowerOff,
+    )));
+    let hits = |run: &Run| {
+        run.runtime
+            .hits()
+            .iter()
+            .map(|h| h.press.clone())
+            .collect::<Vec<_>>()
+    };
+    assert!(!hits(&run).is_empty() && hits(&run).iter().all(|p| *p == quit));
+    for input in [
+        Input::Back,
+        Input::Forward,
+        Input::Key(Key::Escape),
+        Input::Key(Key::Char('a')),
+        Input::Key(Key::Enter),
+    ] {
+        for effect in run.runtime.event(faraday_port::event::Event::Input(input)) {
+            run.fixtures.carry(effect);
+        }
+        run.settle();
+        assert_eq!(run.page(), (failed.scope, failed.n));
+        assert!(hits(&run).iter().all(|p| *p == quit));
+    }
+    run.touch(&quit);
+    assert_eq!(run.runtime.phase(), faraday_runtime::Phase::Ended);
+}

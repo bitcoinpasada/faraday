@@ -1803,6 +1803,38 @@ fn key(runtime: &mut Runtime<Device>, key: port::event::Key, down: bool) {
     }));
 }
 
+/// Invariant: While the self-test has failed no key reaches the root, so no page behind the failed page moves or takes typing; with it passed the same keys do reach the root.
+/// Regression: A failed self-test left the root taking Escape, Back and typed characters for pages that are not drawn.
+/// Owner: runtime
+#[test]
+fn a_failed_self_test_gives_the_root_no_key() {
+    use port::event::{Input, Key};
+    let keys = [
+        Input::Back,
+        Input::Forward,
+        Input::Key(Key::Escape),
+        Input::Key(Key::Char('a')),
+        Input::Key(Key::Tab),
+        Input::Key(Key::Enter),
+    ];
+    let inputs = |read_only: Option<bool>| {
+        let mut runtime = Runtime::new(Device::new(), Arc::new(NoWake), Workers::Inline);
+        runtime.frame.skip = true;
+        let Event::Start(mut start) = start_event() else {
+            panic!("a start")
+        };
+        start.root_read_only = read_only;
+        runtime.event(Event::Start(start));
+        let before = ROOT_INPUTS.with(std::cell::Cell::get);
+        for input in &keys {
+            runtime.event(Event::Input(*input));
+        }
+        ROOT_INPUTS.with(std::cell::Cell::get) - before
+    };
+    assert_eq!(inputs(Some(false)), 0);
+    assert!(inputs(None) > 0);
+}
+
 /// Invariant: Enter or Space held down on a focused hold fills it over the hold's time and sends its press once at the end; a key let go early sends nothing, and a repeat of the key does not begin the fill again.
 /// Regression: A hold has no keyboard way; or a key repeat restarts the fill so it never completes; or the press is sent again at the key's lift.
 /// Owner: runtime

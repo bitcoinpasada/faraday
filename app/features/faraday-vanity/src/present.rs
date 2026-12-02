@@ -20,6 +20,7 @@ fn session_words(s: &'static Strings, why: &faraday_keys::Refusal) -> Text {
         R::Words(t) => Text::fill(s.wallet_not_a_valid, &[t]),
         R::Duplicate(fp) => Text::fill(s.wallet_is_already_loaded, &[&Text::of(&fp.to_string())]),
         R::Moving => Text::of(s.wallet_moving),
+        R::SelfTest => Text::of(s.vault_load_after_selftest),
         R::Unconfirmed => Text::of(s.wallet_confirm_unconfirmed),
         other => other
             .file_text()
