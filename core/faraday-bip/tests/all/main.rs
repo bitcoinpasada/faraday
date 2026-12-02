@@ -14,6 +14,7 @@ mod codex32_correct;
 mod codex32_sheets;
 mod coldcard;
 mod common;
+mod core_accounts;
 mod core_import;
 mod crosscheck;
 mod descriptor;
