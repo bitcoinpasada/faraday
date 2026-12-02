@@ -951,3 +951,64 @@ fn the_key_card_opens_on_the_generator() {
     assert!(drawn.contains(&Press::Making(P::Way(Way::Device.index()))));
     assert!(drawn.contains(&Press::Making(P::Draw)));
 }
+
+/// Invariant: Of each file other wallets write (`tools/vectors/interop/outcomes.txt`), the key a slot of each wallet kind takes is the one the file's `slot` lines record, and a slot no line names takes none.
+/// Regression: A key file's key goes into the slot of another kind, or a slot takes a key at a path the file does not hold for it.
+/// Owner: app
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test reads the repository's vector files"
+)]
+fn the_slots_a_wallets_key_file_fills_are_those_the_outcomes_record() {
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tools/vectors/interop");
+    let recorded = std::fs::read_to_string(root.join("outcomes.txt")).expect("outcomes");
+    let kinds = [
+        NewKind::NativeSegwit,
+        NewKind::NestedSegwit,
+        NewKind::Legacy,
+        NewKind::Multi,
+        NewKind::MultiNested,
+        NewKind::MultiLegacy,
+        NewKind::Taproot,
+        NewKind::TapMulti,
+        NewKind::MuSig,
+    ];
+    let mut files: Vec<(&str, Vec<&str>)> = Vec::new();
+    for line in recorded.lines() {
+        if let Some(name) = line.strip_prefix("== ") {
+            files.push((name, Vec::new()));
+        } else if line.starts_with("slot ") {
+            files.last_mut().expect("a file first").1.push(line);
+        }
+    }
+    let mut slots = 0;
+    let mut differ = Vec::new();
+    for (name, want) in &files {
+        let text =
+            String::from_utf8_lossy(&std::fs::read(root.join(name)).expect("file")).into_owned();
+        let mut want = want.clone();
+        want.sort_unstable();
+        let mut got: Vec<String> = kinds
+            .iter()
+            .filter_map(|k| {
+                key_for_slot(*k, false, &text)
+                    .ok()
+                    .map(|key| format!("slot {k:?} {}", key.as_str()))
+            })
+            .collect();
+        got.sort_unstable();
+        slots += got.len();
+        if got != want {
+            differ.push(format!("== {name}\nwanted: {want:#?}\ngot: {got:#?}"));
+        }
+    }
+    assert!(
+        differ.is_empty(),
+        "{} differ:\n{}",
+        differ.len(),
+        differ.join("\n")
+    );
+    assert_eq!(slots, 38, "the slot lines the outcomes record");
+}

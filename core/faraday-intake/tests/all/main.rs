@@ -2,9 +2,11 @@
 
 mod arrival;
 mod common;
+mod multisig_first_address;
 mod secret_buf;
 mod secret_text;
 mod seed_codes;
 mod split_seed;
 mod wallet_bare_xpub;
 mod wallet_files;
+mod wallet_files_other;
