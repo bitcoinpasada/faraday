@@ -56,6 +56,16 @@ pub fn pass_model<'s, A: Pressed>(
     v: faraday_pass_field::Read<'s>,
     to: fn(PassPress) -> A,
 ) -> PassModel<'s, A> {
+    pass_model_keyed(v, to, faraday_organisms::KeyFn::root())
+}
+
+/// [`pass_model`] with the route a key typed in the field takes (04 §12.6.7): the page declares
+/// it, the runtime sends the keys through it and the on-screen keyboard is filled from it.
+pub fn pass_model_keyed<'s, A: Pressed>(
+    v: faraday_pass_field::Read<'s>,
+    to: fn(PassPress) -> A,
+    keys: faraday_organisms::KeyFn<A>,
+) -> PassModel<'s, A> {
     let typing = v.typing();
     let view = match v.revealed() {
         Some(text) => PassView::revealed(text),
@@ -82,6 +92,7 @@ pub fn pass_model<'s, A: Pressed>(
         eye_tip: Shown::plain(tip),
         press: offer(PassPress::Box(v.which())),
         eye: offer(PassPress::Eye),
+        keys,
     }
 }
 

@@ -99,6 +99,9 @@ pub enum Press {
     CancelMake,
     /// A press of a passphrase field.
     Pass(Slot, PassPress),
+    /// A key typed in a passphrase field, from the route the runtime sends keys through
+    /// (04 §12.6.7).
+    Key(Slot, faraday_port::event::Typed),
     /// A version, 20 or 5, in Options.
     Version(u8),
     /// Low error correction, in Options.
@@ -117,6 +120,8 @@ impl core::convert::From<Press> for Own {
     fn from(press: Press) -> Own {
         match press {
             Press::Pass(slot, p) => Own::Pass(slot, PassMsg::Press(p)),
+            // A typed key can be a secret: it becomes the part's withheld message.
+            Press::Key(slot, t) => Own::Pass(slot, PassMsg::Key(t.key, t.by.into())),
             other => Own::Press(other),
         }
     }

@@ -237,6 +237,7 @@ impl SignFlow {
         let s = show.strings();
         let field = self.message();
         let mut blocks = vec![Block::Field(faraday_organisms::FieldModel {
+            keys: faraday_organisms::KeyFn::root(),
             label: Some(Shown::plain(s.app_message)),
             text: Shown::made(Text::of(&field.read(0).shown())),
             focused: true,

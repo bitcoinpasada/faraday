@@ -300,6 +300,7 @@ fn restore_blocks<'s>(
     });
     if !live.complete() {
         blocks.push(Block::Field(FieldModel {
+            keys: faraday_organisms::KeyFn::root(),
             edit: None,
             label: Some(Shown::plain(s.gpg_restore_card)),
             text: Shown::secret(live.typed.as_str()),

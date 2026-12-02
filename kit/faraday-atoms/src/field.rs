@@ -3,6 +3,10 @@
 use faraday_draw::Rect;
 use faraday_tokens::palette::{Paint, Role};
 
+use std::sync::Arc;
+
+use faraday_port::event::Typed;
+
 use crate::Pressed;
 use crate::hits::Shape;
 use crate::offered::Offered;
@@ -15,6 +19,67 @@ use faraday_tokens::dims::{
     FIELD_PAD, FIELD_RADIUS,
 };
 use faraday_tokens::type_roles::TypeRole;
+
+/// How a key typed becomes a press of the field's page: the one route from the root to the
+/// focused field (04 §12.6.7). A page declares it with its field and never reads a key itself;
+/// the runtime sends each key the focused field takes through it, and the screen template fills
+/// the on-screen keyboard from it.
+pub struct KeyFn<A>(Option<Arc<dyn Fn(Typed) -> A + Send + Sync>>);
+
+impl<A> Clone for KeyFn<A> {
+    fn clone(&self) -> Self {
+        KeyFn(self.0.clone())
+    }
+}
+
+impl<A> core::fmt::Debug for KeyFn<A> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(if self.0.is_some() { "KeyFn(routed)" } else { "KeyFn(root)" })
+    }
+}
+
+impl<A> PartialEq for KeyFn<A> {
+    fn eq(&self, other: &Self) -> bool {
+        match (&self.0, &other.0) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        }
+    }
+}
+
+impl<A> Eq for KeyFn<A> {}
+
+impl<A: 'static> KeyFn<A> {
+    /// The press a key makes, as the page's press variant takes it (`KeyFn::new(Press::Key)`).
+    pub fn new(press: fn(Typed) -> A) -> KeyFn<A> {
+        KeyFn(Some(Arc::new(press)))
+    }
+
+    /// No route of its own: the key goes to the root's `input` as before. A field declared so is
+    /// one a page has not moved onto the route yet; `lint-layers` counts it and the count only
+    /// falls.
+    pub fn root() -> KeyFn<A> {
+        KeyFn(None)
+    }
+
+    /// Whether the field has a route.
+    pub fn routed(&self) -> bool {
+        self.0.is_some()
+    }
+
+    /// The press of one key, when the field has a route.
+    pub fn press(&self, typed: Typed) -> Option<A> {
+        self.0.as_ref().map(|f| f(typed))
+    }
+
+    /// The same route lifted to the parent's press, as every press is lifted.
+    pub fn lifted<B: 'static>(&self, lift: fn(A) -> B) -> KeyFn<B> {
+        KeyFn(self.0.clone().map(|f| {
+            Arc::new(move |t| lift(f(t))) as Arc<dyn Fn(Typed) -> B + Send + Sync>
+        }))
+    }
+}
 
 /// A text field: its label above, its box, the line typed in it and an error line under it
 /// (04 §12.1).
@@ -31,6 +96,8 @@ pub struct FieldModel<'s, A> {
     /// starts, when the field's owner keeps them (the text-field part does); `None` reads
     /// [`Ui::edit`].
     pub edit: Option<FieldEdit>,
+    /// How a key typed becomes a press of the page.
+    pub keys: KeyFn<A>,
 }
 
 /// A field's caret and selection as its owner keeps them, for a `text` that may be only a window
@@ -94,6 +161,12 @@ pub fn draw<A: Pressed>(
                     m.focused,
                     action,
                 );
+                for f in &mut ui.fields[before..] {
+                    f.keys = m.keys.clone();
+                }
+                if m.focused {
+                    ui.focus_keys = Some(m.keys.clone());
+                }
                 if let (Some(e), Some(host)) = (m.edit, host) {
                     ui.edit = host;
                     for f in &mut ui.fields[before..] {
@@ -199,6 +272,8 @@ pub struct FieldAt<A> {
     /// The pixel rows the line stands in, top and bottom, for a field
     /// of several lines ([`Ui::typed_lines`]); `None` for one line.
     pub band: Option<(i32, i32)>,
+    /// How a key typed in it becomes a press; set by the field part that drew it.
+    pub keys: KeyFn<A>,
 }
 
 impl<A> FieldAt<A> {
@@ -356,6 +431,7 @@ impl<A: Pressed> Ui<'_, A> {
             first: from,
             edges,
             band: None,
+            keys: KeyFn::root(),
         });
         edge[to] - edge[from]
     }
@@ -532,6 +608,7 @@ mod tests {
         frame(&mut canvas, &at_rest(None), |ui| {
             ui.clear(page());
             let m = crate::field::FieldModel {
+                keys: crate::KeyFn::root(),
                 label: None,
                 text: crate::Shown::plain("abcde"),
                 focused: true,

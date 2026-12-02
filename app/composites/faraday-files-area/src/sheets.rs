@@ -77,6 +77,7 @@ pub(crate) fn sheet<'s>(state: &State, view: &View<'s>) -> Option<DialogModel<'s
                 &[file.name.as_str()],
             ))),
             Block::Field(FieldModel {
+                keys: faraday_organisms::KeyFn::root(),
                 edit: None,
                 label: None,
                 text: Shown::made(Text::of(r.stem.as_str())),

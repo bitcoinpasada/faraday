@@ -201,6 +201,7 @@ impl Vanity {
         let read = self.field.read(view.clock.now_ms);
         let edit = read.window_edit();
         let mut blocks = vec![Block::Field(FieldModel {
+            keys: faraday_organisms::KeyFn::root(),
             label: Some(Said::plain(s.vanity_characters)),
             text: Said::made(Text::of(read.window())),
             focused: true,

@@ -23,6 +23,7 @@ impl<A: Pressed> Ui<'_, A> {
         let kept = (
             self.focus_box,
             self.focus_action.clone(),
+            self.focus_keys.clone(),
             self.primaries,
             self.caret_drawn,
             self.caret_foot,
@@ -42,6 +43,7 @@ impl<A: Pressed> Ui<'_, A> {
         (
             self.focus_box,
             self.focus_action,
+            self.focus_keys,
             self.primaries,
             self.caret_drawn,
             self.caret_foot,

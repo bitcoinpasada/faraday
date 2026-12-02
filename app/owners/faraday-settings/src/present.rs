@@ -603,6 +603,7 @@ fn set_time_page<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Cont
         (s.set_time_time, form.time(), Focus::Time),
     ] {
         blocks.push(Block::Field(FieldModel {
+            keys: faraday_organisms::KeyFn::root(),
             edit: None,
             label: Some(Shown::plain(label)),
             text: Shown::plain(text),

@@ -100,12 +100,15 @@ pub enum Side<'s, R> {
     Sidebar(SidebarModel<'s, R>),
 }
 
-/// The on-screen keyboard: on the small panel it takes the foot and the page stands above it; on
-/// the wide window it stands over the page's foot, which keeps its height and is drawn `lift`
-/// units up to keep the focused field in view.
+/// The on-screen keyboard: on the small panel it takes the foot and the page stands above it,
+/// while a typed field is focused (04 §12.6.7, K20); its typing keys are the focused field's
+/// route and no page builds a press for them. On the wide window it stands over the page's foot,
+/// which keeps its height and is drawn `lift` units up to keep the focused field in view.
 pub struct Keyboard<'s, R> {
     pub model: KeyboardModel<'s, R>,
     pub lift: f32,
+    /// Up whether or not a typed field is focused (a keyboard of a page that is only a keypad).
+    pub always: bool,
 }
 
 /// A note that stays until it is closed (what was plugged in at start, the keyboards waiting):
@@ -223,10 +226,12 @@ pub fn draw<'s, R: Pressed, O>(
         Side::Sidebar(s) => s.w,
     };
     let area_w = w - side_w;
-    let kb_h = frame
+    // The keyboard rises on the small panel while a typed field is focused (K20).
+    let osk = frame
         .keyboard
         .as_ref()
-        .map_or(0.0, |k| keyboard::height(k.model.kind, ui.compact));
+        .filter(|k| k.always || (ui.compact && ui.typing()));
+    let kb_h = osk.map_or(0.0, |k| keyboard::height(k.model.kind, ui.compact));
     // The small panel's keyboard takes the foot, so the page stands above it; the wide one
     // stands over the page.
     let kb_foot = if ui.compact { kb_h } else { 0.0 };
@@ -247,7 +252,7 @@ pub fn draw<'s, R: Pressed, O>(
 
     // The page, under the top app bar, which the page scrolls under, beside the rail or sidebar.
     let (ox, oy) = (ui.ox, ui.oy);
-    let lift = frame.keyboard.as_ref().map_or(0.0, |k| k.lift);
+    let lift = osk.map_or(0.0, |k| k.lift);
     ui.ox = ox + side_w;
     ui.oy = oy + strip;
     let clip = ui.rect(0.0, top, area_w, page_h);
@@ -366,8 +371,9 @@ pub fn draw<'s, R: Pressed, O>(
         keyboard_button(b, ui);
     }
     // The keyboard over everything the page and its sheets drew, at the foot of the page's area.
-    if let Some(k) = &frame.keyboard {
-        keyboard::draw(&k.model, ui, (side_w, h - kb_h, area_w));
+    if let Some(k) = osk {
+        let route = ui.focus_keys().cloned();
+        keyboard::draw(&k.model, ui, (side_w, h - kb_h, area_w), route.as_ref());
     }
     // What was plugged in at start, over the page and any sheet at the foot of the window (above
     // the keyboard), the first lowest; the page's note above them.
@@ -605,9 +611,10 @@ mod tests {
                 done: faraday_atoms::Shown::plain("Done"),
                 enabled: keyboard::ALL_KEYS,
                 scramble: None,
-                act,
+                act: Some(act),
             },
             lift: 0.0,
+            always: true,
         });
         let (room, out) = room_of(&m, true);
         let kb = keyboard::height(keyboard::KeyboardKind::Pin, true);

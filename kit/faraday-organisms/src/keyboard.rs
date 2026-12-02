@@ -1051,8 +1051,10 @@ pub struct KeyboardModel<'s, A> {
     pub enabled: KeyMask,
     /// The PIN pad's scramble seed; none for the natural order.
     pub scramble: Option<u32>,
-    /// What a key's press sends.
-    pub act: fn(OskPress) -> A,
+    /// What the keys that are not typing (Shift, the symbol layer, Show, Hide) send; `None` for
+    /// a keyboard the screen template raises for the focused field, whose layers are not kept
+    /// yet: those keys are drawn and press nothing.
+    pub act: Option<fn(OskPress) -> A>,
 }
 
 /// The keyboard's height, design units, on a `compact` panel or not.
@@ -1079,11 +1081,13 @@ fn row(kind: KeyboardKind, compact: bool) -> f32 {
 pub fn draw<A: Pressed>(
     m: &KeyboardModel<'_, A>,
     ui: &mut Ui<'_, A>,
-    (x, y, w): (f32, f32, f32),
+    at: (f32, f32, f32),
+    typing: Option<&faraday_atoms::KeyFn<A>>,
 ) -> f32 {
     // The keys keep their size whatever the text size: they are set by what must fit on the
-    // panel (`docs/TEXT-SIZE.md` §3).
-    ui.fixed_text(|ui| keys_drawn(m, ui, (x, y, w)));
+    // panel (`docs/TEXT-SIZE.md` §3). Where a field is focused its route gives the typing keys
+    // their press (04 §12.6.7); no page builds one.
+    ui.fixed_text(|ui| keys_drawn(m, ui, at, typing));
     height(m.kind, m.compact)
 }
 
@@ -1091,6 +1095,7 @@ fn keys_drawn<A: Pressed>(
     m: &KeyboardModel<'_, A>,
     ui: &mut Ui<'_, A>,
     (x, y, w): (f32, f32, f32),
+    typing: Option<&faraday_atoms::KeyFn<A>>,
 ) {
     let (kind, keys) = (m.kind, m.keys);
     let n_rows = rows(kind) as f32;
@@ -1150,7 +1155,23 @@ fn keys_drawn<A: Pressed>(
         };
         let look = look.when(cap.enabled);
         let shape = (kx, ky, Some(kw), kh, tokens::RADIUS_SMALL);
-        ui.key_in(shape, &label, look, (m.act)(press));
+        let typed = |key| {
+            typing.and_then(|route| {
+                route.press(faraday_atoms::Typed {
+                    key,
+                    by: faraday_atoms::KeyBy::Screen,
+                })
+            })
+        };
+        use faraday_atoms::Key;
+        let action = match press {
+            OskPress::Char(c) => typed(Key::Char(c)),
+            OskPress::Back => typed(Key::Backspace),
+            OskPress::Done => typed(Key::Enter),
+            _ => None,
+        }
+        .or_else(|| m.act.map(|act| act(press)));
+        ui.key_in(shape, &label, look, action);
         let mid = |dx: f32| (kx + kw / 2.0 - dx, ky + kh / 2.0 - dx);
         let (ix, iy) = mid(9.0);
         match cap.input {
@@ -1739,7 +1760,7 @@ mod tests {
                 done: Shown::plain("Done"),
                 enabled: ALL_KEYS,
                 scramble: None,
-                act: |_| P(1),
+                act: Some(|_| P(1)),
             };
             said = draw(&m, ui, (0.0, 0.0, 300.0));
         });

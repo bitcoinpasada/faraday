@@ -830,6 +830,7 @@ impl Convert {
         let n = typed.chars().count();
         vec![
             Block::Field(FieldModel {
+                keys: faraday_organisms::KeyFn::root(),
                 label: Some(Shown::made(Text::fill(
                     s.convert_your_copy,
                     &[&Text::num(n as u64)],

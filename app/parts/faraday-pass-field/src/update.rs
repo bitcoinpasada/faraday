@@ -24,6 +24,15 @@ pub enum By {
     Screen,
 }
 
+impl From<faraday_port::event::KeyBy> for By {
+    fn from(by: faraday_port::event::KeyBy) -> By {
+        match by {
+            faraday_port::event::KeyBy::Hardware => By::Hardware,
+            faraday_port::event::KeyBy::Screen => By::Screen,
+        }
+    }
+}
+
 #[derive(Message)]
 pub enum Msg {
     /// A press on the part.

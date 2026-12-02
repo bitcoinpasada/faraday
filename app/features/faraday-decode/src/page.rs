@@ -50,6 +50,7 @@ fn landing<'a>(l: &'a Landing<'a>) -> Content<'a, Press> {
     match &l.typed {
         Some(t) => {
             blocks.push(Block::Field(FieldModel {
+                keys: faraday_organisms::KeyFn::root(),
                 edit: Some(t.edit),
                 label: Some(Shown::plain(w.field)),
                 text: Shown::secret(t.text),

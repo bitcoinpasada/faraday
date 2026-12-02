@@ -79,6 +79,10 @@ pub enum LightningPress {
     Words(faraday_text_field::Press),
     /// The passphrase's box or eye.
     Pass(faraday_pass_field::Press),
+    /// A key typed in the words' box, from the route the runtime sends keys through (04 §12.6.7).
+    WordsKey(faraday_port::event::Typed),
+    /// A key typed in the passphrase's box, by the same route.
+    PassKey(faraday_port::event::Typed),
 }
 
 impl From<LightningPress> for LightningOwn {
@@ -91,6 +95,11 @@ impl From<LightningPress> for LightningOwn {
             LightningPress::Another => LightningOwn::Another,
             LightningPress::Words(p) => LightningOwn::Words(faraday_text_field::Msg::Press(p)),
             LightningPress::Pass(p) => LightningOwn::Pass(faraday_pass_field::Msg::Press(p)),
+            // A typed key can be a secret: it becomes the part's withheld message.
+            LightningPress::WordsKey(t) => LightningOwn::Words(faraday_text_field::Msg::Key(t.key)),
+            LightningPress::PassKey(t) => {
+                LightningOwn::Pass(faraday_pass_field::Msg::Key(t.key, t.by.into()))
+            }
         }
     }
 }

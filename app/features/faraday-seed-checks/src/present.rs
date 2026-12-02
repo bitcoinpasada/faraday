@@ -6,7 +6,7 @@ use faraday_organisms::{
     WordCell, WordGridModel,
 };
 use faraday_pass_field as pass;
-use faraday_present::{ChoiceLine, FlowPress, ShowFlow, pass_model};
+use faraday_present::{ChoiceLine, FlowPress, ShowFlow, pass_model_keyed};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
@@ -313,10 +313,15 @@ fn typing_blocks<'s>(
         boxes,
         cells,
         current,
-        offered: Offered::No,
+        offered: if f.typing {
+            Offered::Yes(FlowPress::Own(Press::WordsField))
+        } else {
+            Offered::No
+        },
         never: Shown::plain(""),
         candidates: Shown::made(Text::formatted(format_args!("{line}"))),
         none_match,
+        keys: faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::Key(t))),
     }));
     if read.keys().is_some() {
         let words = candidates
@@ -383,13 +388,16 @@ fn passphrase_card<'s>(
         ])];
     }
     let typing = view.facts.may_load_keys();
-    let mut blocks = vec![Block::Pass(pass_model(
+    let keys = || faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::Key(t)));
+    let mut blocks = vec![Block::Pass(pass_model_keyed(
         f.pass.read(pass::Which::First, typing, view.mode.practice),
         |p| FlowPress::Own(Press::Pass(p)),
+        keys(),
     ))];
-    blocks.push(Block::Pass(pass_model(
+    blocks.push(Block::Pass(pass_model_keyed(
         f.pass.read(pass::Which::Again, typing, view.mode.practice),
         |p| FlowPress::Own(Press::Pass(p)),
+        keys(),
     )));
     blocks.push(Block::Buttons(vec![button(
         f,
@@ -431,6 +439,7 @@ fn account_card<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Bl
         return blocks;
     }
     blocks.push(Block::Field(FieldModel {
+        keys: faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::Key(t))),
         edit: None,
         label: Some(Shown::plain(s.seed_check_path)),
         text: Shown::plain(&f.path),

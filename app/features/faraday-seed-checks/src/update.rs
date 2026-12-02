@@ -6,7 +6,7 @@ use faraday_kernel::{
 };
 use faraday_keys::Keys;
 use faraday_pass_field as pass;
-use faraday_port::event::Key;
+use faraday_port::event::{Key, Typed};
 use faraday_port::values::Medium;
 use faraday_text::secret::SecretText;
 use faraday_ways_in as ways;
@@ -578,6 +578,9 @@ fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
             f.problem = None;
         }
         Press::PathField => f.path_focus = true,
+        // The grid is focused by its own caret; the press has nothing more to do.
+        Press::WordsField => {}
+        Press::Key(t) => return typed(f, t, cx),
         Press::Script(i) => {
             if let Some(&t) = ScriptType::ALL.get(usize::from(i)) {
                 f.script = t;
@@ -654,7 +657,8 @@ fn kept(f: &mut Flow, ticket: Ticket, done: Result<KeyId, NotKept>, cx: &Ctx<'_>
 
 /// A key typed goes to the field the open card shows: the word grid, the passphrase pair or the
 /// path.
-fn typed(f: &mut Flow, key: Key, cx: &Ctx<'_>) -> FlowFx<Flow> {
+fn typed(f: &mut Flow, typed: Typed, cx: &Ctx<'_>) -> FlowFx<Flow> {
+    let key = typed.key;
     if !f.begun {
         return FlowFx::<Flow>::none();
     }
@@ -663,7 +667,7 @@ fn typed(f: &mut Flow, key: Key, cx: &Ctx<'_>) -> FlowFx<Flow> {
             let _ = grid::update(f.ways.grid_mut(), grid::Msg::Key(key, false), cx);
         }
         step::PASSPHRASE if f.adding => {
-            let _ = pass::update(&mut f.pass, pass::Msg::Key(key, pass::By::Screen), cx);
+            let _ = pass::update(&mut f.pass, pass::Msg::Key(key, typed.by.into()), cx);
             match f.pass.last() {
                 pass::Last::Enter => return press(f, Press::UsePass, cx),
                 pass::Last::Typed => f.problem = None,

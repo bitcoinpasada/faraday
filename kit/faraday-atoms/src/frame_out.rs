@@ -30,6 +30,12 @@ pub struct FrameOut<R: Pressed> {
     /// The presses of the typed lines the frame drew: a key that edits or moves a caret is
     /// theirs when one is focused.
     pub typed: Vec<R>,
+    /// Of those, each with how a key typed in it becomes a press (04 §12.6.7); a line with no
+    /// route of its own is left out.
+    pub keyed: Vec<(R, crate::field::KeyFn<R>)>,
+    /// The press of the routed field drawn focused, which typing goes to while the pointer has
+    /// focused none.
+    pub drawn_focus: Option<R>,
     /// The tooltip anchors the frame drew and the screen template did not take (`Ui::take_tips`):
     /// where each control with a tooltip is, its press and its text.
     pub tips: Vec<crate::icon_button::TipAnchor<R>>,

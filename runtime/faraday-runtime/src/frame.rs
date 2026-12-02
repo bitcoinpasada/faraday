@@ -157,6 +157,9 @@ pub(crate) struct Painted<R: Root> {
     pub(crate) hold_ready: Option<R::Press>,
     /// The press of the hold sent for the contact now down: a contact sends it once.
     hold_sent: bool,
+    /// A typed field was drawn focused in the last frame: the screen template raises the
+    /// on-screen keyboard while it holds (04 §12.6.7).
+    typing: bool,
     /// The focused hold Enter or Space is held down on: it fills as a held pointer fills it.
     key_hold: Option<R::Press>,
     /// The region the fingers are moving.
@@ -208,6 +211,7 @@ impl<R: Root> Painted<R> {
             whole_only: false,
             hold_ready: None,
             hold_sent: false,
+            typing: false,
             key_hold: None,
             pan: None,
             drag_last: None,
@@ -270,6 +274,19 @@ impl<R: Root> Painted<R> {
             (Since::Moved(was), Some(m)) => then(was, m).map_or(Since::Whole, Since::Moved),
             _ => Since::Whole,
         };
+    }
+
+    /// Whether a typed field is focused in the last frame: the pointer's focus on a typed line,
+    /// or a routed field drawn focused.
+    pub(crate) fn typing_now(&self) -> bool {
+        self.out.as_ref().is_some_and(|out| {
+            out.drawn_focus.is_some()
+                || self
+                    .pointer
+                    .focused
+                    .as_ref()
+                    .is_some_and(|f| out.keyed.iter().any(|(p, _)| p == f))
+        })
     }
 
     /// A frame is wanted by something that is not a region's motion.
@@ -763,6 +780,7 @@ impl<R: Root> Runtime<R> {
         ui.set_kept(&lent_frosts);
         ui.set_rows(&lent_rows);
         ui.set_now_ms(clock.now_ms);
+        ui.set_typing(frame.typing);
         ui.set_reduce_motion(settings.appearance.motion == Some(settings::MotionStyle::Off));
         ui.size_class();
         root.frame(&lent_tops, &view, &show, &mut ui);
@@ -797,6 +815,12 @@ impl<R: Root> Runtime<R> {
         frame.finish_hold();
         frame.wanted = false;
         frame.motion_only = false;
+        // The keyboard rises or goes with the focus on a typed field: one more frame shows it.
+        let typing = frame.typing_now();
+        if typing != frame.typing {
+            frame.typing = typing;
+            frame.want();
+        }
         if settled {
             frame.want();
         }
@@ -908,6 +932,11 @@ impl<R: Root> Runtime<R> {
     /// (§2.2), and so is Enter with no control to press. Tab and Back-tab go to the root first, and
     /// the focus moves only if the root takes nothing (`root_takes` says whether it did).
     fn key(&mut self, key: Key) {
+        // The one route to the focused field (04 §12.6.7): a key the field takes goes through its
+        // declared press, from the real keyboard here and from the on-screen one by its own hits.
+        if self.field_takes(key) {
+            return;
+        }
         match key {
             Key::Tab | Key::BackTab => {
                 self.frame.key_hold = None;
@@ -939,6 +968,54 @@ impl<R: Root> Runtime<R> {
             }
             _ => self.root_input(&Input::Key(key)),
         }
+    }
+
+    /// Sends `key` to the focused typed field through its route, if there is one and it takes
+    /// the key: the field the pointer focused, or the one drawn focused while the pointer has
+    /// focused none. Enter goes only to a field that is itself focused, never over a focused
+    /// control. Tab and Escape are not the field's.
+    fn field_takes(&mut self, key: Key) -> bool {
+        if !matches!(
+            key,
+            Key::Char(_)
+                | Key::Backspace
+                | Key::Delete
+                | Key::Left
+                | Key::Right
+                | Key::Home
+                | Key::End
+                | Key::Up
+                | Key::Down
+                | Key::Enter
+                | Key::SelectAll
+                | Key::Paste
+        ) {
+            return false;
+        }
+        let Some(out) = self.frame.out.as_ref() else {
+            return false;
+        };
+        let focused = self.frame.pointer.focused.clone();
+        let route = |press: &R::Press| out.keyed.iter().find(|(p, _)| p == press).map(|(_, k)| k);
+        let field = match &focused {
+            Some(f) => route(f),
+            None => None,
+        }
+        .or_else(|| match (&focused, key) {
+            (Some(_), Key::Enter) => None,
+            _ => out.drawn_focus.as_ref().and_then(route),
+        });
+        let Some(press) = field.and_then(|k| {
+            k.press(port::event::Typed {
+                key,
+                by: port::event::KeyBy::Hardware,
+            })
+        }) else {
+            return false;
+        };
+        self.frame.key_hold = None;
+        self.pressed(press);
+        true
     }
 
     /// A key let go: the hold it was filling empties, and sends nothing if it was not full.

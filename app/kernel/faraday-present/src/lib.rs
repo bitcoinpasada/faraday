@@ -17,7 +17,7 @@ pub mod stages;
 pub use faraday_organisms::Pressed;
 
 pub use flow::{ChoiceLine, FlowPress, PressOf, ShowFlow, fill};
-pub use help::{busy, line, offer, pass_model, refused};
+pub use help::{busy, line, offer, pass_model, pass_model_keyed, refused};
 pub use screen::{Drawn, ScreenModel, draw};
 pub use stages::{Page, Present};
 

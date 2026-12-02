@@ -62,6 +62,7 @@ fn card<'a>(c: &'a CardView<'a>) -> Vec<Block<'a, Press>> {
     if let Some((text, shown)) = c.masked {
         // The text sits in a field that takes no typing, as `main`'s secret field did.
         blocks.push(Block::Field(FieldModel {
+            keys: faraday_organisms::KeyFn::root(),
             edit: None,
             label: None,
             text: if shown {

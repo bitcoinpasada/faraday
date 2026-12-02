@@ -4,7 +4,7 @@ use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, Offered, QrModel, RowModel, Shown, Style,
 };
 use faraday_pass_field::Which;
-use faraday_present::{ChoiceLine, FlowPress, ShowFlow, pass_model};
+use faraday_present::{ChoiceLine, FlowPress, ShowFlow, pass_model_keyed};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
@@ -60,10 +60,23 @@ fn lost<'s>(text: &'static str) -> Block<'s, Pressed> {
 fn pass<'s>(flow: &'s Krux, slot: Slot, which: Which, view: &View<'_>) -> Block<'s, Pressed> {
     let typing = view.facts.may_load_keys();
     let read = flow.pass(slot).read(which, typing, view.mode.practice);
+    use faraday_organisms::KeyFn;
     Block::Pass(match slot {
-        Slot::Read => pass_model(read, |p| FlowPress::Own(Press::Pass(Slot::Read, p))),
-        Slot::Text => pass_model(read, |p| FlowPress::Own(Press::Pass(Slot::Text, p))),
-        Slot::Make => pass_model(read, |p| FlowPress::Own(Press::Pass(Slot::Make, p))),
+        Slot::Read => pass_model_keyed(
+            read,
+            |p| FlowPress::Own(Press::Pass(Slot::Read, p)),
+            KeyFn::new(|t| FlowPress::Own(Press::Key(Slot::Read, t))),
+        ),
+        Slot::Text => pass_model_keyed(
+            read,
+            |p| FlowPress::Own(Press::Pass(Slot::Text, p)),
+            KeyFn::new(|t| FlowPress::Own(Press::Key(Slot::Text, t))),
+        ),
+        Slot::Make => pass_model_keyed(
+            read,
+            |p| FlowPress::Own(Press::Pass(Slot::Make, p)),
+            KeyFn::new(|t| FlowPress::Own(Press::Key(Slot::Make, t))),
+        ),
     })
 }
 

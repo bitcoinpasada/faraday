@@ -1,7 +1,7 @@
 use faraday_kernel::session::NotKept;
 use faraday_kernel::{Ending, FlowMsg, KeyId, Message, ScanFor, Ticket};
 use faraday_pass_field as pass;
-use faraday_port::event::Key;
+use faraday_port::event::Typed;
 use faraday_present::Pressed;
 use faraday_text::secret::SecretText;
 use faraday_ways_in as ways;
@@ -19,7 +19,7 @@ pub enum Own {
     Press(Press),
     /// A key typed: a word, a passphrase or the path. A secret, so withheld.
     #[withheld]
-    Key(Key),
+    Key(Typed),
     /// Open the flow: My seed makes my wallet, or its Check a multisig setup form; `on_keys` when
     /// the words are typed on an on-screen keyboard.
     Begin {
@@ -49,7 +49,11 @@ pub enum Own {
 
 impl From<Press> for Own {
     fn from(press: Press) -> Own {
-        Own::Press(press)
+        match press {
+            // A typed key can be a secret: it becomes the withheld message.
+            Press::Key(typed) => Own::Key(typed),
+            press => Own::Press(press),
+        }
     }
 }
 
@@ -97,6 +101,11 @@ pub enum Press {
     Other,
     /// The path field takes the keys.
     PathField,
+    /// The words typed take the keys: a press on the grid focuses it.
+    WordsField,
+    /// A key typed in a field of this page, from the route the runtime sends keys through
+    /// (04 §12.6.7): the words, the passphrase pair or the path.
+    Key(Typed),
     /// The script of another path, by its place in the list.
     Script(u8),
     /// Use the path typed.
