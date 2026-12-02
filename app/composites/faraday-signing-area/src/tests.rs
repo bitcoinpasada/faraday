@@ -51,20 +51,51 @@ fn a_lock_wipes_what_decode_holds() {
     assert_eq!(field(&view, &state), None);
 }
 
-/// Invariant: A notice to the composite reaches every child, so leaving its pages drops Decode's field and a hide or a lock stopping is taken by Spend, Decode and the messages alike.
-/// Regression: The composite sent a notice to Decode alone while the other children were marked as not built, so a hide or a lock stopping never reached a spend or a message in progress.
+/// Invariant: A message page's scan is answered to the page that asked, once, and leaving the pages ends the ask: an answer after it goes nowhere.
+/// Regression: A scan of a signed message reached Sign a message (or the reverse), or an answer that came after the person left the pages was still taken.
 /// Owner: app
 #[test]
-fn a_notice_reaches_every_child() {
+fn a_message_scan_is_answered_to_its_page_and_ends_when_the_pages_are_left() {
+    use crate::state::Asker;
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = Signing::start(&mut Carried::empty(), &cx).0;
-    let _ = Signing::update(&mut state, decode(faraday_decode::Press::TypeIt), &cx);
-    let fx = Signing::notice(&mut state, &Notice::Left, &cx);
-    assert!(seen(fx).order.is_empty());
-    assert_eq!(field(&view, &state), None);
-    let fx = Signing::notice(&mut state, &Notice::Hide, &cx);
-    assert!(seen(fx).order.is_empty());
+    let fx = Signing::update(&mut state, Msg::Asked(ScanFor::Message), &cx);
+    assert!(matches!(
+        seen(fx).outs.as_slice(),
+        [Out::Scan(ScanFor::Message)]
+    ));
+    assert!(matches!(state.scan, Some(Asker::Message)));
+    let _ = Signing::update(&mut state, Msg::Asked(ScanFor::CheckMessage), &cx);
+    assert!(matches!(state.scan, Some(Asker::CheckMessage)));
+    let _ = Signing::notice(&mut state, &Notice::Hide, &cx);
+    assert!(state.scan.is_some(), "a hide leaves the ask");
+    let _ = Signing::notice(&mut state, &Notice::Left, &cx);
+    assert!(state.scan.is_none());
+    let _ = Signing::update(&mut state, Msg::Asked(ScanFor::Message), &cx);
+    let _ = Signing::update(&mut state, Msg::Scanned(SecretText::of("hello")), &cx);
+    assert!(state.scan.is_none(), "the answer is taken once");
+}
+
+/// Invariant: Each message page draws its own flow, whichever page the area was last told of: Back or Forward to Sign a message after Check a signed message draws Sign's cards.
+/// Regression: Both pages drew the flow of the page last shown by a tile, so Back from Check a signed message showed Check's cards on Sign a message's page.
+/// Owner: app
+#[test]
+fn a_message_page_draws_its_own_flow_after_the_other_was_shown() {
+    use faraday_messages::Model as M;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Signing::start(&mut Carried::empty(), &cx).0;
+    let _ = Signing::update(&mut state, Msg::Show(Page::CheckMessage), &cx);
+    let draws = |page| {
+        view.showing(|v, s| match body(&state, page, v, s) {
+            Body::Message(M::Sign(_)) | Body::CheckMessage(M::Sign(_)) => "sign",
+            Body::Message(M::Check(_)) | Body::CheckMessage(M::Check(_)) => "check",
+            _ => "other",
+        })
+    };
+    assert_eq!(draws(Page::Message), "sign");
+    assert_eq!(draws(Page::CheckMessage), "check");
 }
 
 /// Invariant: Decode's Scan is asked up through the composite and its answer comes back to Decode once, its transaction taken apart; an answer with no scan asked is dropped.

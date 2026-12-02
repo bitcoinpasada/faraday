@@ -328,11 +328,11 @@ fn a_published_signature_checks_for_its_message_alone() {
     });
 }
 
-/// Invariant: A signed message a scan read is checked like one that came by file and is shown under the scan's own name, not under an empty or a file's name.
-/// Regression: The scan's answer reached Check a signed message under a name of the parent's making, so a scan was either unnamed or the page held strings outside its presenter.
+/// Invariant: A signed message a scan read is checked like one that came by file and stands as a scan, not under a file's name.
+/// Regression: The scan's answer reached Check a signed message under a name worded by its parent, so a scan was unnamed or the name was fixed in English when it was taken.
 /// Owner: app
 #[test]
-fn a_scanned_signed_message_is_checked_and_named_as_a_scan() {
+fn a_scanned_signed_message_is_checked_and_stands_as_a_scan() {
     let s = main_session();
     with_cx(&s, |cx| {
         let mut flow = CheckFlow::new();
@@ -341,11 +341,7 @@ fn a_scanned_signed_message_is_checked_and_named_as_a_scan() {
             checked(&flow).map(|r| r.verdict),
             Some(Verdict::Valid(Format::Bip137))
         );
-        let name = flow.shown().map(|(name, _)| name.as_str().to_string());
-        assert_eq!(
-            name.as_deref(),
-            Some(faraday_strings::EN.decode_scanned_source)
-        );
+        assert!(matches!(flow.shown(), Some((crate::Source::Scanned, _))));
     });
 }
 

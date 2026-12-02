@@ -1828,10 +1828,13 @@ fn a_message_is_signed_with_a_wallets_address_and_the_signature_verifies() {
     run.rest();
     run.open_tool(faraday_kernel::Tool::SignMessage);
     assert_eq!(run.page().0, "device.Signing", "the tile opened the page");
+    // The Address card's receive address 0 is the value under its own label; the label and the
+    // line that follows the value are read from the strings, not written here.
+    let label = faraday_text::Text::fill(faraday_strings::EN.message_receive_address, &["0"]);
     let address = joined(
         &run.texts(),
-        |t| t.starts_with("Receive address"),
-        |t| t == "Previous address",
+        |t| t == label.as_str(),
+        |t| t == faraday_strings::EN.messages_previous_address,
     );
     assert!(
         address.starts_with("bc1q"),

@@ -562,11 +562,26 @@ fn explore_is_told_it_is_shown_and_the_wallets_area_can_open_a_tool() {
         outs.as_slice(),
         [Out::Open(crate::Page::Wallets(p))] if *p == explore
     ));
+    // Sign a message is told it is shown (it begins afresh), and the device adds the page's
+    // opening beside that message.
     assert!(matches!(
         wallets_out(faraday_wallets_area::Out::Go(Tool::SignMessage)),
-        Route::Up(Out::Open(crate::Page::Signing(
+        Route::To(Msg::Signing(faraday_signing_area::Msg::Show(
             faraday_signing_area::Page::Message
         )))
+    ));
+    let outs = settle(
+        &mut state,
+        Msg::Signing(faraday_signing_area::Msg::Show(
+            faraday_signing_area::Page::Message,
+        )),
+        &cx,
+    );
+    assert!(matches!(
+        outs.as_slice(),
+        [Out::Open(crate::Page::Signing(
+            faraday_signing_area::Page::Message
+        ))]
     ));
 }
 

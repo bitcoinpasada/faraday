@@ -121,13 +121,30 @@ pub struct CheckFlow {
     at: CheckStep,
     /// The name the message came under (a file's name, or the made message's).
     #[lock(session)]
-    name: Option<Text>,
+    name: Option<Source>,
     /// What the check made of the text on show: public, and gone at a lock.
     #[lock(session)]
     outcome: Option<Outcome>,
 }
 
 faraday_kernel::plain_at_lock!(Outcome);
+faraday_kernel::plain_at_lock!(Source);
+
+/// What a message on show came under: a name, or a scan, which `present` words.
+#[derive(Public, PartialEq, Eq)]
+pub enum Source {
+    Named(Text),
+    Scanned,
+}
+
+impl Source {
+    fn duplicate(&self) -> Source {
+        match self {
+            Source::Named(name) => Source::Named(name.duplicate()),
+            Source::Scanned => Source::Scanned,
+        }
+    }
+}
 
 /// The flow's own messages.
 #[derive(Message)]
@@ -165,7 +182,7 @@ impl CheckFlow {
     }
 
     /// The name and the outcome on show.
-    pub fn shown(&self) -> Option<(&Text, &Outcome)> {
+    pub fn shown(&self) -> Option<(&Source, &Outcome)> {
         Some((self.name.as_ref()?, self.outcome.as_ref()?))
     }
 
@@ -183,7 +200,7 @@ impl StepFlow for CheckFlow {
     type Own = CheckOwn;
     type Out = Out;
     type Refusal = CheckRefusal;
-    type Answer = Text;
+    type Answer = Source;
 
     fn steps(&self) -> Steps<CheckStep> {
         Steps {
@@ -197,7 +214,7 @@ impl StepFlow for CheckFlow {
     }
 
     /// The pick is answered once a message is on show, by the name it came under.
-    fn answer(&self, s: CheckStep) -> Option<Text> {
+    fn answer(&self, s: CheckStep) -> Option<Source> {
         let (name, _) = self.shown()?;
         (s == CheckStep::Pick).then(|| name.duplicate())
     }
@@ -257,12 +274,8 @@ impl StepFlow for CheckFlow {
 
     fn own(&mut self, m: CheckOwn, cx: &Ctx<'_>) -> FlowFx<CheckFlow> {
         match m {
-            CheckOwn::Brought { name, text } => self.bring(cx, name, &text),
-            CheckOwn::Scanned(text) => self.bring(
-                cx,
-                Text::of(faraday_strings::EN.decode_scanned_source),
-                &text,
-            ),
+            CheckOwn::Brought { name, text } => self.bring(cx, Source::Named(name), &text),
+            CheckOwn::Scanned(text) => self.bring(cx, Source::Scanned, &text),
             CheckOwn::Another => {
                 self.again();
                 FlowFx::<CheckFlow>::none()
@@ -299,7 +312,7 @@ impl StepFlow for CheckFlow {
 
 impl CheckFlow {
     /// A message came in under a name: checked, and its result on show.
-    fn bring(&mut self, cx: &Ctx<'_>, name: Text, text: &Text) -> FlowFx<CheckFlow> {
+    fn bring(&mut self, cx: &Ctx<'_>, name: Source, text: &Text) -> FlowFx<CheckFlow> {
         self.outcome = Some(match check_message(cx, text) {
             Some(report) => Outcome::Checked(Box::new(report)),
             None => Outcome::NotSigned,

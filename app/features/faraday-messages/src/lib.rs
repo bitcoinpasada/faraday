@@ -32,7 +32,7 @@ use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;
 
 pub use check::{
-    CheckFlow, CheckOwn, CheckRefusal, CheckStep, Found, Outcome, Report, Verdict, Why,
+    CheckFlow, CheckOwn, CheckRefusal, CheckStep, Found, Outcome, Report, Source, Verdict, Why,
 };
 pub use model::Model;
 pub use msg::{CheckPress, Msg, Out, Press, SignPress};

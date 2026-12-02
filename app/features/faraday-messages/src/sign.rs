@@ -683,6 +683,8 @@ impl StepFlow for SignFlow {
                 self.drop_signature();
                 self.mark_message();
             }
+            // Only the Text card shows the field: a key on another card is not the message's.
+            SignOwn::Field(_) if self.at != SignStep::Text => return none,
             SignOwn::Field(m) => return self.typed(m, cx),
             SignOwn::Signed(ticket, answer) => self.signed(ticket, answer, cx),
             SignOwn::Scan => return none.out(Out::Scan(ScanFor::Message)),
