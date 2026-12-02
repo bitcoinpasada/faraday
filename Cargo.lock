@@ -905,6 +905,7 @@ dependencies = [
  "bip39",
  "bitcoin",
  "faraday-crypto",
+ "faraday-leak-scan",
  "faraday-text",
  "miniscript",
  "serde",
@@ -982,6 +983,7 @@ dependencies = [
 name = "faraday-camera"
 version = "0.0.0"
 dependencies = [
+ "faraday-leak-scan",
  "zeroize",
 ]
 
@@ -1010,6 +1012,7 @@ dependencies = [
  "bitcoin",
  "faraday-bip",
  "faraday-crypto",
+ "faraday-leak-scan",
  "faraday-text",
  "png",
  "rqrr",
@@ -1152,6 +1155,7 @@ dependencies = [
  "base16ct",
  "blake2",
  "faraday-crypto",
+ "faraday-leak-scan",
  "faraday-text",
  "hmac",
  "libc",
@@ -1387,6 +1391,7 @@ dependencies = [
  "bip39",
  "faraday-bip",
  "faraday-crypto",
+ "faraday-leak-scan",
  "serde_json",
 ]
 
@@ -1991,6 +1996,7 @@ dependencies = [
  "base64ct",
  "ed25519-dalek",
  "faraday-crypto",
+ "faraday-leak-scan",
  "faraday-text",
  "sha1",
  "sha2",
@@ -2075,6 +2081,7 @@ dependencies = [
  "bitcoin",
  "faraday-bip",
  "faraday-crypto",
+ "faraday-leak-scan",
  "faraday-text",
  "miniscript",
  "serde_json",
@@ -2109,6 +2116,7 @@ dependencies = [
  "faraday-codec",
  "faraday-crypto",
  "faraday-files",
+ "faraday-leak-scan",
  "faraday-text",
  "miniz_oxide 0.8.9",
  "zeroize",
@@ -2749,6 +2757,7 @@ dependencies = [
 name = "faraday-text"
 version = "0.1.0"
 dependencies = [
+ "faraday-leak-scan",
  "subtle",
  "zeroize",
 ]
