@@ -47,6 +47,11 @@ pub(crate) const SCROLL: Anchor = Anchor {
     scope: "settings.Settings",
     n: 1,
 };
+/// Where the tile's scroll stands beside the session pane on the wide layout.
+pub(crate) const TILE_SCROLL: Anchor = Anchor {
+    scope: "settings.Settings",
+    n: 2,
+};
 /// Where Set the time's scroll stands, beside the page's own anchor.
 pub(crate) const SCROLL_TIME: Anchor = Anchor {
     scope: "settings.SetTime",

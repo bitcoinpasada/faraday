@@ -2325,11 +2325,15 @@ fn is_session_row(p: &Press) -> bool {
             D::Home(faraday_home::Press::Session(_))
                 | D::Tools(faraday_tools_area::Press::Session(_))
                 | D::Checks(faraday_checks_area::Press::Session(_))
-        ))
+                | D::Wallets(faraday_wallets_area::Press::Wallets(
+                    faraday_wallets::Press::Session(_)
+                ))
+                | D::Files(faraday_files_area::Press::Session(_))
+        )) | Press::Settings(faraday_settings::Press::Session(_))
     )
 }
 
-/// Invariant: With a key loaded, Home, Tools and Check each show them as rows of the session pane, on a wide window, and a press on a row opens nothing.
+/// Invariant: With a key loaded, Home, Tools, Check, Wallets, Files and Settings each show them as rows of the session pane, on a wide window, and a press on a row opens nothing.
 /// Regression: A page that declares the session pane is drawn with no model filled by the frame, so the pane is missing or reads Nothing loaded while the session holds a key.
 /// Owner: app
 #[test]
@@ -2337,22 +2341,29 @@ fn home_tools_and_check_show_the_session_in_its_pane() {
     // The phone's compact layout draws no pane (04 §12.4: the small panel's box is not built).
     for size in [(1366, 768, 96)] {
         let mut run = with_typed_at(size, ORDINARY);
-        let pages = [
-            (faraday_device::Page::Home, faraday_home::Place::Tools),
-            (
-                faraday_device::Page::Tools(faraday_tools_area::Page::Catalog),
-                faraday_home::Place::Tools,
-            ),
-            (
-                faraday_device::Page::Checks(faraday_checks_area::Page::Check),
-                faraday_home::Place::Check,
-            ),
-        ];
-        for (page, place) in pages {
-            if page == faraday_device::Page::Home {
-                home(&mut run);
-            } else {
-                go_to(&mut run, page, place);
+        for page in 0..6 {
+            match page {
+                0 => home(&mut run),
+                1 => go_to(
+                    &mut run,
+                    faraday_device::Page::Tools(faraday_tools_area::Page::Catalog),
+                    faraday_home::Place::Tools,
+                ),
+                2 => go_to(
+                    &mut run,
+                    faraday_device::Page::Checks(faraday_checks_area::Page::Check),
+                    faraday_home::Place::Check,
+                ),
+                3 => open_wallets(&mut run),
+                4 => {
+                    run.touch(&Press::App(AppPress::Open(Page::Device(
+                        faraday_device::Page::Home,
+                    ))));
+                    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+                        faraday_home::Press::Place(faraday_home::Place::Files),
+                    ))));
+                }
+                _ => run.touch(&settings_row()),
             }
             let shown = run
                 .runtime
@@ -2360,7 +2371,7 @@ fn home_tools_and_check_show_the_session_in_its_pane() {
                 .iter()
                 .filter(|h| is_session_row(&h.press))
                 .count();
-            assert!(shown >= 1, "{size:?}: {shown} session rows");
+            assert!(shown >= 1, "{size:?}: page {page}: {shown} session rows");
             run.rest();
             let before = run.page();
             let row = run
@@ -2372,8 +2383,8 @@ fn home_tools_and_check_show_the_session_in_its_pane() {
             if let Some(row) = row {
                 run.touch(&row);
             }
-            assert_eq!(run.page(), before, "{size:?}");
-            assert_eq!(run.sheets(), 0, "{size:?}");
+            assert_eq!(run.page(), before, "{size:?}: page {page}");
+            assert_eq!(run.sheets(), 0, "{size:?}: page {page}");
         }
     }
 }

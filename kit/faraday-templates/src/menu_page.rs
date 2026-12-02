@@ -96,9 +96,9 @@ pub struct MenuPageModel<'s, A: Pressed> {
     fixed_columns: Option<usize>,
     /// The search row stands still while the sections scroll under it.
     bar_still: bool,
-    /// The page's panes on the wide layout: a session pane beside its tile; none where the page
-    /// has no pane.
-    panes: Option<Panes>,
+    /// The page's panes, declared with it: drawn on the wide layout; the small panel draws the
+    /// compact layout and none.
+    panes: Panes,
     /// The session pane the frame filled in where the panes say `Left::Session`
     /// ([`MenuPageModel::fill_session`]): a page declares the pane and never holds one of its own.
     session: Option<SessionPaneModel<'s, A>>,
@@ -117,16 +117,22 @@ pub struct MenuPageModel<'s, A: Pressed> {
 }
 
 impl<'s, A: Pressed> MenuPageModel<'s, A> {
-    /// A page of `sections`, at most `most_columns` wide, its scroll keyed by `scroll`; all else
-    /// is declared with the `with_*` calls.
-    pub fn new(scroll: Anchor, most_columns: usize, sections: Vec<Section<'s, A>>) -> Self {
+    /// A page of `sections`, at most `most_columns` wide, its scroll keyed by `scroll`, its
+    /// `panes` declared (a page cannot be made without them); all else is declared with the
+    /// `with_*` calls.
+    pub fn new(
+        scroll: Anchor,
+        most_columns: usize,
+        sections: Vec<Section<'s, A>>,
+        panes: Panes,
+    ) -> Self {
         MenuPageModel {
             scroll,
             row: None,
             most_columns,
             fixed_columns: None,
             bar_still: false,
-            panes: None,
+            panes,
             session: None,
             sections,
             above: None,
@@ -157,12 +163,6 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
     /// The search row stands still while the sections scroll under it.
     pub fn with_bar_still(mut self) -> Self {
         self.bar_still = true;
-        self
-    }
-
-    /// The page's panes on the wide layout.
-    pub fn with_panes(mut self, panes: Panes) -> Self {
-        self.panes = Some(panes);
         self
     }
 
@@ -204,7 +204,19 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
     }
 }
 
-/// The page's fields are private: a page is built only through `new` and `with_*`.
+/// The page's fields are private: a page is built only through `new` and `with_*`, and `new`
+/// takes its panes: a page without them does not build.
+///
+/// ```compile_fail,E0061
+/// use faraday_templates::menu_page::MenuPageModel;
+/// fn f() -> MenuPageModel<'static, faraday_atoms::ui::testing::P> {
+///     MenuPageModel::new(
+///         faraday_atoms::Anchor { scope: "x", n: 0 },
+///         1,
+///         Vec::new(),
+///     )
+/// }
+/// ```
 ///
 /// ```compile_fail,E0616
 /// use faraday_templates::menu_page::MenuPageModel;
@@ -229,7 +241,7 @@ pub type OwnFn<'s, A> = &'s dyn Fn(&mut Ui<'_, A>, (f32, f32, f32)) -> f32;
 /// as `panes` where the page has none of its own.
 pub struct Results<'s, A> {
     pub sections: Vec<Section<'s, A>>,
-    pub panes: Option<Panes>,
+    pub panes: Panes,
 }
 
 /// Whether the page down to the search bar stays still while a search is typed, only the results
@@ -708,21 +720,9 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
     let compact = ui.compact;
     let (x, width) = page_span(compact, 0.0, cw);
     let row = m.row.as_ref().filter(|_| compact);
-    let panes = m
-        .results
-        .as_ref()
-        .and_then(|r| r.panes.as_ref())
-        .or(m.panes.as_ref())
-        .filter(|_| !compact);
+    let panes = m.results.as_ref().map_or(&m.panes, |r| &r.panes);
+    let panes = (!compact).then_some(panes);
     let all: &[Section<'_, A>] = m.results.as_ref().map_or(&m.sections, |r| &r.sections);
-    // A search typed on a wide page with no pane: its results alone, in a card's place.
-    if let (false, Some(r), None) = (compact, &m.results, panes) {
-        let body = |ui: &mut Ui<'_, A>, (bx, by): (f32, f32), bw: f32| {
-            sections(m, &r.sections, ui, (bx, by), bw, None)
-        };
-        crate::panes::draw_alone(ui, m.scroll, (0.0, cw, h), false, body);
-        return;
-    }
     let above_h = match (&m.above, panes) {
         (Some(a), None) => content::height(a, ui, width),
         _ => 0.0,
@@ -807,7 +807,22 @@ mod tests {
             },
             3,
             sections,
+            test_panes(),
         )
+    }
+
+    fn test_panes() -> Panes {
+        use crate::panes::{Left, Narrow, Tile};
+        Panes {
+            left: Left::Own,
+            tile: Tile::Card,
+            stacks: false,
+            narrow: Narrow::OneColumn,
+            tile_scroll: Anchor {
+                scope: "menu",
+                n: 8,
+            },
+        }
     }
 
     /// Invariant: Two or three cards divide into columns so that the columns come out the shortest, then closest in height, read down the first column and on to the next.
@@ -947,7 +962,7 @@ mod tests {
                 label: None,
                 body: Body::Tiles(vec![face("Result", 2)]),
             }],
-            panes: None,
+            panes: test_panes(),
         });
         let presses = presses_of(&m);
         assert!(presses.contains(&2));
@@ -1059,33 +1074,11 @@ mod tests {
         assert!(region_top(1600) > region_top(300));
     }
 
-    /// Invariant: A typed search on a wide page with no pane shows its results alone in a card's place: they take presses and the sections do not.
-    /// Regression: The results of a search on a page with no pane left out, or drawn under the sections.
-    /// Owner: kit
-    #[test]
-    fn a_search_on_a_wide_page_with_no_pane_stands_alone() {
-        let mut m = page(vec![Section {
-            label: None,
-            body: Body::Tiles(vec![face("Section", 1)]),
-        }]);
-        m.results = Some(Results {
-            sections: vec![Section {
-                label: None,
-                body: Body::Tiles(vec![face("Result", 2)]),
-            }],
-            panes: None,
-        });
-        let presses = presses_at(&m, false);
-        assert!(presses.contains(&2));
-        assert!(!presses.contains(&1));
-    }
-
     /// Invariant: A page whose panes say its left pane is its own has it drawn at the place the pair gives, beside the tile.
     /// Regression: The page's own pane never drawn on a menu page.
     /// Owner: kit
     #[test]
     fn a_pages_own_left_pane_is_drawn_beside_its_tile() {
-        use crate::panes::{Left, Narrow, Tile};
         let drawn = std::cell::Cell::new(false);
         let own = |ui: &mut Ui<'_, P>, (x, y, w): (f32, f32, f32)| {
             drawn.set(true);
@@ -1100,16 +1093,6 @@ mod tests {
             label: None,
             body: Body::Tiles(vec![face("Section", 1)]),
         }]);
-        m.panes = Some(Panes {
-            left: Left::Own,
-            tile: Tile::Card,
-            stacks: false,
-            narrow: Narrow::OneColumn,
-            tile_scroll: Anchor {
-                scope: "menu",
-                n: 9,
-            },
-        });
         m.own = Some(&own);
         let presses = presses_at(&m, false);
         assert!(drawn.get());

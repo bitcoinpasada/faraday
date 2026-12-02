@@ -183,6 +183,8 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange) -> Effects<Msg, Out
 /// A press: the mode sheet's, a choice of Settings, or a step of Set the time.
 fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match press {
+        // The session answers a press on its pane's rows with nothing (04 §12.4).
+        Press::Session(_) => Effects::none(),
         Press::Mode(m) => {
             state.ask_mode(Some(m));
             Effects::none()

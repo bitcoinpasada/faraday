@@ -202,6 +202,8 @@ impl Feature for Files {
                 route::<faraday_stick_visit::StickVisit>(&mut state.stick_visit, m, cx)
                     .lift(Msg::StickVisit, visit_out)
             }
+            // The session answers a press on its pane's rows with nothing (04 §12.4).
+            Msg::Press(crate::Press::Session(_)) => Effects::none(),
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
             Msg::File(press) => file(state, press, cx),
             Msg::Key(key) => typed(state, key, cx),
@@ -326,6 +328,7 @@ impl Feature for Files {
                 },
                 FilesPress::Close | FilesPress::Field | FilesPress::RenameGo => None,
             },
+            Msg::Press(crate::Press::Session(_)) => None,
             Msg::Press(crate::Press::StickVisit(p)) => {
                 visit_refuses(state, &faraday_stick_visit::Msg::from(p.clone()), view)
             }

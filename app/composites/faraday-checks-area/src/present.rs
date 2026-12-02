@@ -63,7 +63,7 @@ fn check<'s>(state: &State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
         })
         .collect();
     Model {
-        page: MenuPageModel::new(SCROLL, usize::MAX, sections).with_panes(Panes {
+        page: MenuPageModel::new(SCROLL, usize::MAX, sections, Panes {
             left: Left::Session,
             tile: Tile::Fill,
             // The stacked arm is not built.

@@ -6,9 +6,22 @@ use faraday_organisms::{Icon, Offered, Shown};
 use faraday_present::{Present, offer};
 use faraday_strings::Strings;
 use faraday_templates::menu_page::{Body, Face, Mark, MenuPageModel, Section};
+use faraday_templates::panes::{Left, Narrow, Panes, Tile};
 use faraday_text::Text;
 
-use crate::{Model, Msg, Press, Refusal, SCROLL, State, Wallets, Ways};
+use crate::{Model, Msg, Press, Refusal, SCROLL, State, TILE_SCROLL, Wallets, Ways};
+
+/// The panes Wallets and a wallet's page declare: This session at the left, the page's tile at
+/// the right (`docs/HUB-LAYOUT.md` §1).
+fn panes() -> Panes {
+    Panes {
+        left: Left::Session,
+        tile: Tile::Card,
+        stacks: false,
+        narrow: Narrow::OneColumn,
+        tile_scroll: TILE_SCROLL,
+    }
+}
 
 impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
@@ -254,7 +267,7 @@ pub fn page<'s>(
             }
         }
         Model {
-            page: MenuPageModel::new(SCROLL, usize::MAX, sections),
+            page: MenuPageModel::new(SCROLL, usize::MAX, sections, panes()),
         }
     }
 }

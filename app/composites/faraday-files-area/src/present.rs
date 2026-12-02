@@ -5,10 +5,23 @@ use faraday_port::values::Anchor;
 use faraday_present::{Present, offer};
 use faraday_strings::EN;
 use faraday_templates::menu_page::{Body as Section_, Face, Mark, MenuPageModel, Section};
+use faraday_templates::panes::{Left, Narrow, Panes, Tile};
 use faraday_text::Text;
 
 use crate::sheets;
-use crate::{Body, Files, FilesPress, Model, Msg, Over, Page, Press, Refusal, SCROLL, State};
+use crate::{Body, Files, FilesPress, Model, Msg, Over, Page, Press, Refusal, SCROLL, State, TILE_SCROLL};
+
+/// The panes the Files page declares: This session at the left, the page's tile at the right
+/// (`docs/HUB-LAYOUT.md` §1).
+fn panes() -> Panes {
+    Panes {
+        left: Left::Session,
+        tile: Tile::Fill,
+        stacks: false,
+        narrow: Narrow::OneColumn,
+        tile_scroll: TILE_SCROLL,
+    }
+}
 
 impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
@@ -195,7 +208,7 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
                 });
             }
             Body::Files(Box::new(Model {
-                page: MenuPageModel::new(SCROLL, usize::MAX, sections),
+                page: MenuPageModel::new(SCROLL, usize::MAX, sections, panes()),
             }))
         }
     }

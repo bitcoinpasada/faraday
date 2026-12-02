@@ -102,7 +102,16 @@ impl Tools {
     fn catalog<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
         let s = show.strings();
         Model {
-            page: MenuPageModel::new(SCROLL, usize::MAX, sections(state, view, show))
+            page: MenuPageModel::new(SCROLL, usize::MAX, sections(state, view, show),
+Panes {
+            left: Left::Session,
+            tile: Tile::Fill,
+            // The stacked arm is not built.
+            stacks: false,
+            narrow: Narrow::OneColumn,
+            tile_scroll: TILE_SCROLL,
+        },
+)
                 .with_row(Some(BarSearch {
                     field: SearchBarModel {
                         typed: Shown::plain(state.find()),
@@ -113,15 +122,7 @@ impl Tools {
                         raise: Some(Raise::Level),
                     },
                     ways: None,
-                }))
-                .with_panes(Panes {
-                    left: Left::Session,
-                    tile: Tile::Fill,
-                    // The stacked arm is not built.
-                    stacks: false,
-                    narrow: Narrow::OneColumn,
-                    tile_scroll: TILE_SCROLL,
-                }),
+                })),
         }
     }
 }

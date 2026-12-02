@@ -13,6 +13,7 @@ use faraday_present::{Present, offer};
 use faraday_strings::{Strings, fill};
 use faraday_templates::Theme;
 use faraday_templates::menu_page::{Body, MenuPageModel, Section};
+use faraday_templates::panes::{Left, Narrow, Panes, Tile};
 use faraday_templates::screen::BarSearch;
 use faraday_text::Text;
 
@@ -122,6 +123,14 @@ fn settings_page<'s>(
             label: None,
             body: Body::Cards(cards),
         }],
+        // Settings' cards stand in the tile, This session beside it (`docs/HUB-LAYOUT.md` §1).
+        Panes {
+            left: Left::Session,
+            tile: Tile::Fill,
+            stacks: false,
+            narrow: Narrow::OneColumn,
+            tile_scroll: crate::TILE_SCROLL,
+        },
     )
     .with_row(Some(search))
 }
