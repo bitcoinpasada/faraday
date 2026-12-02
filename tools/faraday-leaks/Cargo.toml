@@ -26,6 +26,7 @@ faraday-power = { path = "../../app/features/faraday-power" }
 faraday-tools-area = { path = "../../app/composites/faraday-tools-area" }
 faraday-wallets-area = { path = "../../app/composites/faraday-wallets-area" }
 faraday-addresses = { path = "../../app/features/faraday-addresses" }
+faraday-app-test = { path = "../faraday-app-test" }
 faraday-devices = { path = "../../app/features/faraday-devices" }
 
 [lints]

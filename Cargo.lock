@@ -1709,6 +1709,7 @@ name = "faraday-leaks"
 version = "0.0.0"
 dependencies = [
  "faraday-addresses",
+ "faraday-app-test",
  "faraday-demo-product",
  "faraday-device",
  "faraday-device-product",
