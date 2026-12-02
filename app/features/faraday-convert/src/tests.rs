@@ -745,6 +745,7 @@ mod aezeed {
         assert_eq!((c.key, c.aezeed), (Some(key), false));
 
         let mut c = holding(&v, fp);
+        c.at = Step::Result;
         let mut fx = forward(&mut c, &v);
         assert!(matches!(fx.outs.as_slice(), [Out::Leave(_)]));
         assert!(forgets(&mut fx));
@@ -1177,6 +1178,7 @@ mod slip39_set {
         assert!(forgets(&mut press(&mut c, &v, Press::Key(fp(&v, 0)))));
         assert_eq!((c.set.is_none(), c.key.is_some()), (true, true));
         let mut c = on_set(&v);
+        c.at = Step::Result;
         assert!(forgets(&mut forward(&mut c, &v)));
         let mut c = Convert::new(None);
         assert!(press(&mut c, &v, Press::Another).changes.is_empty());

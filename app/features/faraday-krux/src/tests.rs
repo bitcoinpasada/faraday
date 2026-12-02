@@ -10,7 +10,7 @@ use crate::{Krux, Out, Own, Press, Refusal, Slot, Source, Step};
 use faraday_app_test::{TestView, done, seen};
 use faraday_kernel::Waiting;
 use faraday_kernel::session::{Done, FileKind};
-use faraday_kernel::{Done as Answer, FlowMsg, Notice, StepFlow};
+use faraday_kernel::{Done as Answer, FlowMsg, Notice, Onward, StepFlow};
 use faraday_pass_field::Msg as PassMsg;
 use faraday_present::ShowFlow;
 use faraday_text::secret::SecretText;
@@ -504,22 +504,21 @@ fn the_make_card_marks_the_choice_pressed_and_draws_make_the_code() {
     let _ = press(&mut k, &v, ecb);
     let card = drawn(&k, &v);
     assert!(chosen(&card, strings.kef_mode_ecb) && !chosen(&card, strings.kef_mode_gcm));
-    assert!(card.contains(&Drawn::Button(
-        strings.kef_form_make.to_string(),
-        false,
-        false
-    )));
+    // Make is the container's Continue: refused while the passphrase is missing.
+    assert!(matches!(
+        StepFlow::onward(&k, &v.ctx().view),
+        Onward::Refused(_)
+    ));
     for msg in [
         PassMsg::Fill(SecretText::of("one")),
         PassMsg::FillAgain(SecretText::of("one")),
     ] {
         let _ = seen(StepFlow::own(&mut k, Own::Pass(Slot::Make, msg), &v.ctx()));
     }
-    assert!(drawn(&k, &v).contains(&Drawn::Button(
-        strings.kef_form_make.to_string(),
-        true,
-        false
-    )));
+    assert!(matches!(
+        StepFlow::onward(&k, &v.ctx().view),
+        Onward::Ready
+    ));
 }
 
 /// Invariant: Contents draws the text's field under its heading.
