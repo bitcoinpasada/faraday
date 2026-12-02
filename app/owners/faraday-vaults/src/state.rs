@@ -603,7 +603,7 @@ impl AtLock for Open {
             // after the sheet (open: `seal_waits`, `cannot_seal`).
             asks_first: Losses::when(
                 self.each.iter().any(|o| self.changed(o.id)),
-                Loss::new("vaults.changes", |s| s.flow_loss_vault_changes),
+                Loss::new("vaults.changes", |s| s.flow_loss_vault_changes).kept_by_seal(),
             ),
             holds_idle_off: false,
         }

@@ -187,7 +187,15 @@ fn loss_blocks<'s>(s: &Strings, view: &View<'_>, blocks: &mut Vec<Block<'s, Pres
             size: CautionSize::Body,
         })
     };
-    for loss in view.facts.holds.asks_first.iter() {
+    // A loss a sealing Lock keeps is not this Lock's (05 §1.1): the seal and block lines below
+    // name a vault's changes where they are lost.
+    for loss in view
+        .facts
+        .holds
+        .asks_first
+        .iter()
+        .filter(|l| !l.sealed_keeps())
+    {
         blocks.push(line(Text::of(&fill(s.lock_sheet_loses, &[loss.words(s)]))));
     }
     if seal_waits(view) {
@@ -689,25 +697,33 @@ mod tests {
         }
     }
 
-    /// Invariant: The Lock sheet names every loss the session asks first about, each in the words its feature gave it, where two states each hold one.
-    /// Regression: The session kept only the first loss it was told of, or the sheet drew none of them, so a Lock lost what the person was never told of.
+    /// Invariant: The Lock sheet does not say a Lock loses what a sealing Lock keeps (a vault's changes) while the answers are pooled, and names a loss its Lock does cost.
+    /// Regression: The sheet drew a line for every loss the session asks first about, so it told the person a sealing Lock loses a vault's changes when it seals them.
     /// Owner: app
     #[test]
-    fn the_lock_sheet_names_each_loss_the_session_asks_about() {
+    fn the_lock_sheet_leaves_out_what_a_sealing_lock_keeps() {
         use faraday_kernel::{Holds, Loss, Losses};
+        let changes = Holds {
+            asks_first: Losses::one(
+                Loss::new("vaults.changes", |s| s.flow_loss_vault_changes).kept_by_seal(),
+            ),
+            ..Holds::NONE
+        };
         let keys = Holds {
-            asks_first: Losses::one(Loss::new("test.keys", |s| s.flow_loss_key_nowhere)),
+            asks_first: Losses::one(Loss::new("create.keys", |s| s.flow_loss_key_nowhere)),
             ..Holds::NONE
         };
-        let typed = Holds {
-            asks_first: Losses::one(Loss::new("test.typed", |s| s.flow_loss_keygen_entries)),
-            ..Holds::NONE
-        };
-        let view = TestView::device().with_holds(keys.merge(typed));
         for mode in [Some(2), None] {
-            let (body, _) = read(&view, mode);
-            assert!(body.contains(&"lost:Lock loses a key kept nowhere".to_owned()));
-            assert!(body.contains(&"lost:Lock loses the entries typed for this key".to_owned()));
+            let (body, _) = read(&TestView::device().with_holds(changes), mode);
+            assert!(
+                body.iter().all(|l| !l.contains("a vault with changes")),
+                "{body:?}"
+            );
+            let (body, _) = read(&TestView::device().with_holds(changes.merge(keys)), mode);
+            assert!(
+                body.contains(&"lost:Lock loses a key kept nowhere".to_owned()),
+                "{body:?}"
+            );
         }
     }
 

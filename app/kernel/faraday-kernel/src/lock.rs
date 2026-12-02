@@ -86,12 +86,31 @@ impl Holds {
 pub struct Loss {
     name: &'static str,
     words: fn(&Strings) -> &'static str,
+    sealed_keeps: bool,
 }
 
 impl Loss {
     #[must_use]
     pub const fn new(name: &'static str, words: fn(&Strings) -> &'static str) -> Loss {
-        Loss { name, words }
+        Loss {
+            name,
+            words,
+            sealed_keeps: false,
+        }
+    }
+
+    /// This loss, which a sealing Lock keeps (a vault's changes): its feature declares it so, and
+    /// the Lock sheet leaves it to the lines that name what a Lock loses (05 §1.1).
+    #[must_use]
+    pub const fn kept_by_seal(mut self) -> Loss {
+        self.sealed_keeps = true;
+        self
+    }
+
+    /// Whether a sealing Lock keeps what is lost.
+    #[must_use]
+    pub fn sealed_keeps(self) -> bool {
+        self.sealed_keeps
     }
 
     /// The loss's name.
@@ -161,7 +180,9 @@ impl Losses {
             if out.iter().any(|l| l == loss) {
                 continue;
             }
-            if let Some(slot) = out.all.iter_mut().find(|s| s.is_none()) {
+            let slot = out.all.iter_mut().find(|s| s.is_none());
+            debug_assert!(slot.is_some(), "more than MOST_LOSSES distinct losses");
+            if let Some(slot) = slot {
                 *slot = Some(loss);
             }
         }
@@ -661,5 +682,24 @@ impl<T> AtLock for Wiped<T> {
     fn at_lock(&mut self) {
         (self.wipe)(&mut self.value);
         self.spent = true;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Invariant: A scope holding as many distinct losses as a scope may declare names every one of them; none is dropped.
+    /// Regression: `merge` dropped a loss past the cap without saying so, so a Lock or Cancel dialog left a loss unnamed while still asking.
+    /// Owner: app
+    #[test]
+    fn a_scope_holding_the_most_losses_names_each() {
+        const NAMES: [&str; MOST_LOSSES] = ["a", "b", "c", "d", "e", "f", "g", "h"];
+        let all = NAMES.iter().fold(Losses::NONE, |all, name| {
+            all.merge(Losses::one(Loss::new(name, |s| s.flow_loss_spend)))
+        });
+        assert_eq!(all.iter().map(Loss::name).collect::<Vec<_>>(), NAMES);
+        let again = all.merge(all);
+        assert_eq!(again, all, "a loss named twice is named once");
     }
 }
