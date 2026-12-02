@@ -39,9 +39,40 @@ impl Run {
     /// The product on a display of `width` by `height` pixels at `dpi`, started with the scan
     /// armed over this thread, so every block the run keeps is listed from the first.
     pub fn start_at(width: u16, height: u16, dpi: u16) -> Run {
+        Run::start_with(width, height, dpi, None)
+    }
+
+    /// The tall display with the test vault already in the session's files, as a lock leaves the
+    /// Outbox.
+    pub fn tall_with_vault() -> Run {
+        let file = faraday_testkit::test_vault().unwrap_or_default();
+        Run::start_with(
+            480,
+            2400,
+            286,
+            Some(faraday_port::storage::Carry {
+                inbox: Vec::new(),
+                outbox: vec![(
+                    faraday_text::Text::of("test.kdbx"),
+                    faraday_port::bytes::Bytes::new(file),
+                )],
+                kept: Vec::new(),
+            }),
+        )
+    }
+
+    fn start_with(
+        width: u16,
+        height: u16,
+        dpi: u16,
+        carry: Option<faraday_port::storage::Carry>,
+    ) -> Run {
         Leak::arm();
         let mut fixtures = Fixtures::device(Path::new(""));
         fixtures.display_of(width, height, dpi);
+        if let Some(carry) = carry {
+            fixtures.carrying(carry);
+        }
         let runtime = Runtime::new(Device, Arc::new(NoWake), Workers::Inline);
         let wheel_at = Point {
             x: i32::from(width) * 3 / 4,
@@ -91,6 +122,7 @@ impl Run {
     }
 
     /// Touches the control of the top layer whose press `is`.
+    #[track_caller]
     pub fn touch_where(&mut self, is: impl Fn(&Press) -> bool) {
         let top = self.runtime.hits().iter().map(|h| h.layer).max();
         let hit = self
@@ -116,6 +148,7 @@ impl Run {
     }
 
     /// Wheels the page down, then back up, until a control whose press `is` is drawn, then touches it.
+    #[track_caller]
     pub fn bring_where(&mut self, is: impl Fn(&Press) -> bool) {
         for step in 0..120 {
             if self.runtime.hits().iter().any(|h| is(&h.press)) {
@@ -173,6 +206,11 @@ pub fn device(press: faraday_device::Press) -> impl Fn(&Press) -> bool {
     move |p| *p == Press::App(AppPress::Device(press.clone()))
 }
 
+/// A press of the keys area's page.
+pub fn keys(is: impl Fn(&faraday_keys_area::Press) -> bool) -> impl Fn(&Press) -> bool {
+    move |p| matches!(p, Press::App(AppPress::Device(faraday_device::Press::Keys(k))) if is(k))
+}
+
 /// The Tools tile of `tool`, wheeled into view and touched.
 pub fn open_tool(run: &mut Run, tool: faraday_kernel::Tool) {
     let rail = |p: &Press| matches!(p, Press::App(AppPress::Open(Page::Device(d))) if *d == faraday_device::Page::TOOLS);
@@ -201,6 +239,56 @@ pub fn add_key(run: &mut Run, words: &str) {
         run.touch_where(device(faraday_device::Press::Published(
             PublishedPress::Keep,
         )));
+    }
+    run.rest();
+}
+
+/// `words` added with `passphrase` typed in the passphrase field, twice, with the eye opened once
+/// between (a passphrase typed on the keyboard waits for the eye).
+pub fn add_key_with_passphrase(run: &mut Run, words: &str, passphrase: &str) {
+    open_tool(run, faraday_kernel::Tool::AddKey);
+    run.typed(words);
+    let pass = |press| {
+        device(faraday_device::Press::Keys(
+            faraday_keys_area::Press::AddKey(faraday_add_key::Press::Pass(press)),
+        ))
+    };
+    run.touch_where(pass(faraday_pass_field::Press::Box(
+        faraday_pass_field::Which::First,
+    )));
+    run.typed(passphrase);
+    run.touch_where(pass(faraday_pass_field::Press::Eye));
+    run.touch_where(pass(faraday_pass_field::Press::Box(
+        faraday_pass_field::Which::Again,
+    )));
+    run.typed(passphrase);
+    run.touch_where(|p| p.kind() == "faraday-add-key.Add");
+    answer_published(run);
+}
+
+/// A key added from one line of the form `form` (an extended private key, a hex seed).
+pub fn add_line_key(run: &mut Run, form: faraday_forms::Form, line: &str) {
+    open_tool(run, faraday_kernel::Tool::AddKey);
+    let ways = |press| {
+        device(faraday_device::Press::Keys(
+            faraday_keys_area::Press::AddKey(faraday_add_key::Press::Ways(press)),
+        ))
+    };
+    let form_press = ways(faraday_ways_in::Press::Form(form.code()));
+    if !run.draws_where(&form_press) {
+        run.touch_where(ways(faraday_ways_in::Press::OtherForms));
+        run.rest();
+    }
+    run.touch_where(form_press);
+    run.typed(line);
+    run.touch_where(|p| p.kind() == "faraday-add-key.Recover");
+    answer_published(run);
+}
+
+fn answer_published(run: &mut Run) {
+    let keep = device(faraday_device::Press::Published(PublishedPress::Keep));
+    if run.draws_where(&keep) {
+        run.touch_where(&keep);
     }
     run.rest();
 }
@@ -258,4 +346,11 @@ pub fn no_more_than(what: &str, before: usize) {
         now <= before,
         "{what}: {now} copies are live, {before} were before the reveal"
     );
+}
+
+/// Leaves the page for Home, through the drawn Home entry of the rail.
+pub fn home(run: &mut Run) {
+    use faraday_device_product::{AppPress, Page};
+    run.touch_where(|p| *p == Press::App(AppPress::Open(Page::Device(faraday_device::Page::Home))));
+    run.rest();
 }
