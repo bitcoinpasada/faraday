@@ -1654,7 +1654,7 @@ fn files_press(is: impl Fn(&faraday_files_area::FilesPress) -> bool) -> impl Fn(
     }
 }
 
-/// Invariant: Home's Files place opens the Files page, which lists a file waiting for the stick; a press on its row opens its menu, and the menu's Check a signer leaves Files for the page that takes the file.
+/// Invariant: Home's Files place opens the Files page, which lists a file waiting for the stick; a press on its row opens its menu, and the menu's Decode leaves Files for the Decode page.
 /// Regression: The device composite dropped every message of the Files area while its switch was off, so a file's row did nothing and no offer reached the feature that takes the file.
 /// Owner: app
 #[test]
@@ -1672,13 +1672,100 @@ fn a_press_on_a_files_row_opens_its_offer() {
     run.touch_where(files_press(|f| {
         matches!(
             f,
-            faraday_files_area::FilesPress::Offer(faraday_files_area::Offer::CheckSigner(_))
+            faraday_files_area::FilesPress::Offer(faraday_files_area::Offer::Decode(_))
         )
     }));
     for _ in 0..5 {
         run.rest();
     }
-    assert_ne!(run.page(), (files.scope, files.n));
+    let decode = faraday_device::anchor(faraday_device::Page::Signing(
+        faraday_signing_area::Page::Decode,
+    ));
+    assert_eq!(run.page(), (decode.scope, decode.n));
+}
+
+/// A stick in a folder of its own holding the test wallet's unsigned spend, taken away with the guard.
+struct Kit(std::path::PathBuf);
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the fixture stick is a folder the test makes and takes away"
+)]
+impl Kit {
+    fn with_a_psbt() -> Kit {
+        let dir = std::env::temp_dir().join(format!("device-product-files-{}", std::process::id()));
+        let stick = dir.join("stick");
+        std::fs::create_dir_all(&stick).expect("the kit folder");
+        let kit = faraday_testkit::kits().remove(1);
+        let psbt = faraday_testkit::unsigned(&kit).expect("the unsigned spend");
+        std::fs::write(stick.join("spend.psbt"), psbt).expect("the file");
+        Kit(dir)
+    }
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the fixture stick is a folder the test makes and takes away"
+)]
+impl Drop for Kit {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Invariant: A stick put in shows the visit on Files, the file on it is copied into the Inbox by Copy, and once the stick is out the file's row offers Decode, which opens the Decode page.
+/// Regression: The Files page drew no stick visit, so a stick in showed nothing of its files and nothing could be brought in from it.
+/// Owner: app
+#[test]
+fn a_file_brought_in_from_the_stick_is_offered_to_decode() {
+    let kit = Kit::with_a_psbt();
+    let mut run = Run::start_kit(&kit.0, 480, 640, 286);
+    run.watch_text();
+    run.touch(&Press::App(AppPress::Open(Page::Device(
+        faraday_device::Page::FILES,
+    ))));
+    run.rest();
+    assert!(
+        run.texts()
+            .iter()
+            .any(|t| t == faraday_strings::EN.visit_in_faraday),
+        "the visit's In Faraday is not drawn: {:?}",
+        run.texts()
+    );
+    run.touch_where(files_press_visit(|p| {
+        matches!(p, faraday_stick_visit::Press::Copy)
+    }));
+    run.rest();
+    run.fixtures.input(&[Scripted::Stick(
+        faraday_port::storage::StickId(faraday_text::Text::of("stick")),
+        false,
+    )]);
+    run.rest();
+    run.touch_where(files_press(|f| {
+        matches!(f, faraday_files_area::FilesPress::Menu(_))
+    }));
+    run.touch_where(files_press(|f| {
+        matches!(
+            f,
+            faraday_files_area::FilesPress::Offer(faraday_files_area::Offer::Decode(_))
+        )
+    }));
+    run.rest();
+    let decode = faraday_device::anchor(faraday_device::Page::Signing(
+        faraday_signing_area::Page::Decode,
+    ));
+    assert_eq!(run.page(), (decode.scope, decode.n));
+}
+
+fn files_press_visit(is: impl Fn(&faraday_stick_visit::Press) -> bool) -> impl Fn(&Press) -> bool {
+    move |p| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Files(
+                faraday_files_area::Press::StickVisit(v)
+            ))) if is(v)
+        )
+    }
 }
 
 /// Opens `page` from the navigation on a short wide window and wheels over the right-hand pane, counting the

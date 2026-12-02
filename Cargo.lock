@@ -1287,6 +1287,8 @@ dependencies = [
  "faraday-runtime",
  "faraday-session",
  "faraday-settings",
+ "faraday-signing-area",
+ "faraday-stick-visit",
  "faraday-strings",
  "faraday-templates",
  "faraday-testkit",

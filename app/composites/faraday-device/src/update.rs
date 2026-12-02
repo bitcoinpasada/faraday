@@ -275,7 +275,10 @@ impl Feature for Device {
                 <Tools as Feature>::notice(&mut state.tools, notice, cx)
                     .lift(Msg::Tools, tools_out),
             )
-            .and(<Files as Feature>::notice(&mut state.files, notice, cx).lift(Msg::Files, files_out))
+            .and(
+                <Files as Feature>::notice(&mut state.files, notice, cx)
+                    .lift(Msg::Files, files_out),
+            )
     }
 
     /// Each child that is built puts what it carries, in the order the composite holds them
@@ -658,19 +661,14 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
 }
 
 /// The page and the message that give a file's offer to its feature, for the offers a feature
-/// built here takes (`Offer::routed`). Decode and Check a signer show their own page once the
-/// file is read; Check an address and Read a wallet file open their page and choose the file on
+/// built here takes (`Offer::routed`). Decode opens its page and is given the file; Check an address and Read a wallet file open their page and choose the file on
 /// it. `None` for an offer no feature takes yet.
 pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Page>, Msg)> {
     use faraday_files_area::Offer as O;
     match offer {
         O::Decode(id) => Some((
-            None,
+            Some(Page::Signing(faraday_signing_area::Page::Decode)),
             Msg::Signing(faraday_signing_area::Msg::decode_file(id, false)),
-        )),
-        O::CheckSigner(id) => Some((
-            None,
-            Msg::Signing(faraday_signing_area::Msg::decode_file(id, true)),
         )),
         O::CheckAddress(id) => Some((
             Some(Page::Wallets(faraday_wallets_area::Page::CheckAddress)),
@@ -680,7 +678,10 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
             Some(Page::Wallets(faraday_wallets_area::Page::CoreWallet)),
             Msg::Wallets(faraday_wallets_area::Msg::read_wallet_file(id)),
         )),
-        O::LoadWallet(_)
+        // Check a signer and Load the wallet are not built (the signer check; the wallet's public
+        // files): their offers are not drawn.
+        O::CheckSigner(_)
+        | O::LoadWallet(_)
         | O::SpendFromBackup(_)
         | O::UseKey(_)
         | O::LoadKey(_)

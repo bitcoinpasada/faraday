@@ -1040,7 +1040,7 @@ fn a_press_with_no_sheet_open_does_nothing() {
     assert!(secret_presses(&state, &cx).is_empty());
 }
 
-/// Invariant: A file's offer the Files area sends up opens the feature that takes the file: Decode and Check a signer are given the file at once, Check an address and Read a wallet file open their page and then choose the file on it, and an offer no feature takes is not drawn by the Files area (`routed`) and routes nowhere.
+/// Invariant: A file's offer the Files area sends up opens the feature that takes the file: Decode opens its page and is given the file, Check an address and Read a wallet file open their page and then choose the file on it, and an offer no feature takes is not drawn by the Files area (`routed`) and routes nowhere.
 /// Regression: The device dropped every offer of a file's menu, so Decode, Check a signer, Check an address and Read a wallet file did nothing for a file of the Inbox.
 /// Owner: app
 #[test]
@@ -1057,15 +1057,22 @@ fn a_file_offer_reaches_the_feature_that_takes_the_file() {
         files_out(faraday_files_area::Out::Open(Offer::Decode(id))),
         Route::To(Msg::Offered(Offer::Decode(f))) if f == id
     ));
-    // Decode and Check a signer give the file to Decode, which shows its page once it has read it.
-    for offer in [Offer::Decode(id), Offer::CheckSigner(id)] {
-        let fx = seen(Device::update(&mut state, Msg::Offered(offer), &cx));
-        assert!(fx.outs.is_empty());
-        assert!(matches!(
-            fx.thens.as_slice(),
-            [Msg::Signing(faraday_signing_area::Msg::Decode(_))]
-        ));
-    }
+    // Decode opens its page and is given the file.
+    let fx = seen(Device::update(
+        &mut state,
+        Msg::Offered(Offer::Decode(id)),
+        &cx,
+    ));
+    assert!(matches!(
+        fx.outs.as_slice(),
+        [Out::Open(crate::Page::Signing(
+            faraday_signing_area::Page::Decode
+        ))]
+    ));
+    assert!(matches!(
+        fx.thens.as_slice(),
+        [Msg::Signing(faraday_signing_area::Msg::Decode(_))]
+    ));
     // Check an address and Read a wallet file open their page, then choose the file on it.
     for (offer, page) in [
         (

@@ -544,10 +544,7 @@ fn each_kind_offers_what_main_offered_and_a_press_sends_its_out() {
         [i[0], i[1], i[2], i[3], i[4]]
     });
     let menu = menu_of(&mut state, &view, psbt);
-    assert_eq!(
-        offers_of(&menu),
-        vec![Offer::CheckSigner(psbt), Offer::Decode(psbt)]
-    );
+    assert_eq!(offers_of(&menu), vec![Offer::Decode(psbt)]);
     // A words file, a share and a signed message have offers of features not built here: the menu
     // draws none of them (`Offer::routed`).
     for id in [words, share, message, other] {
@@ -555,7 +552,7 @@ fn each_kind_offers_what_main_offered_and_a_press_sends_its_out() {
     }
     assert_eq!(
         offers_of(&menu_of(&mut state, &view, a)),
-        vec![Offer::CheckSigner(a), Offer::Decode(a)]
+        vec![Offer::Decode(a)]
     );
     // A press sends its out and closes the menu.
     let _ = press(&mut state, &view, FilesPress::Menu(psbt));
