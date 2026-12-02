@@ -814,7 +814,10 @@ fn next_buttons(kg: &KeyGen) -> Vec<(String, bool)> {
 fn each_step_draws_the_next_main_drew() {
     let v = view();
     let kg = at_the_dice(Way::DiceHashed);
-    assert!(next_buttons(&kg).is_empty(), "no foot button before the last entry");
+    assert!(
+        next_buttons(&kg).is_empty(),
+        "no foot button before the last entry"
+    );
     let mut kg = entered(false);
     assert_eq!(kg.at, Step::Key);
     locked(&mut kg);

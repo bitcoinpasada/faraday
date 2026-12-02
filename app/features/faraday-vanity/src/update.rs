@@ -5,8 +5,8 @@ use faraday_kernel::session::{
     AddFound, AddRefusal, AddWallet, Hold, Search, SearchDial, Searched, StopSearch, WalletSource,
 };
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, Gate, KeyId, Notice, Onward,
-    Public, StepFlow, Steps, View, Width,
+    Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, Gate, KeyId, Notice,
+    Onward, Public, StepFlow, Steps, View, Width,
 };
 use faraday_keys::{Refusal as KeysRefusal, Spec};
 use faraday_port::Text;

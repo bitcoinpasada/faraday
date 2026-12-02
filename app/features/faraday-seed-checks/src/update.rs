@@ -1,8 +1,8 @@
 use faraday_bip::keys::{Network, ScriptType};
 use faraday_kernel::session::{KeepCheck, NotKept};
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, KeyId, Notice, Onward,
-    Public, ScanFor, SelfTest, StepFlow, Steps, Ticket, View, Width,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, KeyId, Notice,
+    Onward, Public, ScanFor, SelfTest, StepFlow, Steps, Ticket, View, Width,
 };
 use faraday_keys::Keys;
 use faraday_pass_field as pass;

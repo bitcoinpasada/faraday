@@ -515,10 +515,7 @@ fn the_make_card_marks_the_choice_pressed_and_draws_make_the_code() {
     ] {
         let _ = seen(StepFlow::own(&mut k, Own::Pass(Slot::Make, msg), &v.ctx()));
     }
-    assert!(matches!(
-        StepFlow::onward(&k, &v.ctx().view),
-        Onward::Ready
-    ));
+    assert!(matches!(StepFlow::onward(&k, &v.ctx().view), Onward::Ready));
 }
 
 /// Invariant: Contents draws the text's field under its heading.

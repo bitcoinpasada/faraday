@@ -8,8 +8,8 @@
 
 use faraday_codec::{bolt11, bolt12};
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Message, Notice, Onward, Public,
-    ScanFor, StepFlow, Steps, View, Width,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Message, Notice, Onward,
+    Public, ScanFor, StepFlow, Steps, View, Width,
 };
 use faraday_port::event::Key;
 use faraday_text::Text;

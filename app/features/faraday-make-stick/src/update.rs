@@ -1,5 +1,6 @@
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Onward, Public, StepFlow, Steps, View, Width,
+    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Onward, Public, StepFlow, Steps, View,
+    Width,
 };
 
 use crate::{MakeStick, Out, Own};

@@ -4,7 +4,8 @@ use faraday_app_test::{Seen, TestView, changed, seen};
 use faraday_kernel::session::{self, Change, SearchFound, Searched};
 use faraday_kernel::shared::{AnyChange, Done};
 use faraday_kernel::{
-    AtLock, Carried, ChangeReply, Ctx, Ending, Feature, FlowMsg, FlowRefusal, Gate, KeyId, Notice, Onward,
+    AtLock, Carried, ChangeReply, Ctx, Ending, Feature, FlowMsg, FlowRefusal, Gate, KeyId, Notice,
+    Onward,
 };
 use faraday_keys::Refusal as KeysRefusal;
 use faraday_port::Text;

@@ -143,7 +143,10 @@ where
     let offered = match inner.onward(view) {
         Onward::Hidden => return None,
         Onward::Ready => Offered::Yes(FlowPress::Forward(Seal::drawn())),
-        Onward::Refused(why) => Offered::Refused(FlowPress::Forward(Seal::drawn()), crate::help::refused(&why)),
+        Onward::Refused(why) => Offered::Refused(
+            FlowPress::Forward(Seal::drawn()),
+            crate::help::refused(&why),
+        ),
     };
     Some(ButtonModel {
         label: Shown::plain(inner.onward_label(inner.at(), view, show)),

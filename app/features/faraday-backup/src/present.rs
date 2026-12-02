@@ -103,7 +103,10 @@ impl ShowFlow for BackUp {
         match at {
             Step::Plan => s.plan_make_the_checklist,
             Step::Checklist => s.flow_done,
-            Step::Item => match self.open_row().and_then(|n| self.rows().get(n).map(|r| (n, r))) {
+            Step::Item => match self
+                .open_row()
+                .and_then(|n| self.rows().get(n).map(|r| (n, r)))
+            {
                 Some((n, r))
                     if n + 1 == self.rows().len()
                         || (matches!(r.item, Item::Templates) && !r.done) =>

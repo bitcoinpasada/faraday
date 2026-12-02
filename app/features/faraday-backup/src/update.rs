@@ -1,7 +1,7 @@
 use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Onward, Public, ScanFor, StepFlow, Steps,
-    View, Width,
+    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Onward, Public, ScanFor, StepFlow,
+    Steps, View, Width,
 };
 use faraday_plan::sets;
 use faraday_plan::xor::Xor;
@@ -143,7 +143,9 @@ impl StepFlow for BackUp {
             (Stage::Plan, _) => Onward::of(self.checklist_refusal()),
             (Stage::Checklist, Some(n)) => match self.rows().get(n).map(|r| r.item) {
                 // A string typed back is settled by its own card.
-                Some(Item::Codex32(i)) if self.codex().item(i).is_some_and(|s| s.at().is_some()) => {
+                Some(Item::Codex32(i))
+                    if self.codex().item(i).is_some_and(|s| s.at().is_some()) =>
+                {
                     Onward::Hidden
                 }
                 Some(item) => Onward::of(self.next_refusal(item)),

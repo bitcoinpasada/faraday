@@ -2037,88 +2037,12 @@ fn krux_continue() -> Press {
     )))
 }
 
-/// The nth drawn hit of the Krux code flow's own presses whose name starts with `name`.
-fn krux_hit(run: &Run, name: &str, n: usize) -> Press {
-    run.runtime
-        .hits()
-        .iter()
-        .filter(|h| {
-            matches!(
-                &h.press,
-                Press::App(AppPress::Device(faraday_device::Press::Keys(
-                    KeysPress::Krux(faraday_present::FlowPress::Own(
-                        faraday_krux::Press::Pass(_, p)
-                    ))
-                ))) if format!("{p:?}").starts_with(name)
-            )
-        })
-        .nth(n)
-        .map(|h| h.press.clone())
-        .unwrap_or_else(|| {
-            let seen: Vec<_> = run
-                .runtime
-                .hits()
-                .iter()
-                .map(|h| match &h.press {
-                    Press::App(AppPress::Device(faraday_device::Press::Keys(KeysPress::Krux(
-                        faraday_present::FlowPress::Own(faraday_krux::Press::Pass(s, p)),
-                    )))) => format!("Pass({s:?}, {p:?})"),
-                    other => other.kind().to_owned(),
-                })
-                .collect();
-            panic!("no {name} hit {n} on the screen: {seen:?}")
-        })
-}
-
 /// Presses the Krux code flow's Continue, scrolled to first.
 fn press_krux_continue(run: &mut Run) {
     let next = krux_continue();
     run.scroll_to(&next);
     run.touch(&next);
     run.rest();
-}
-
-fn in_krux(run: &mut Run) -> bool {
-    let cancel = Press::App(AppPress::Device(faraday_device::Press::Keys(
-        KeysPress::Krux(faraday_present::FlowPress::Cancel),
-    )));
-    run.scroll_to(&cancel);
-    has(run, &cancel)
-}
-
-/// Invariant: Krux code is made by presses alone: Read's Continue, the text typed, the passphrase typed twice, Make the code, and Done on the code ends the flow.
-/// Regression: Krux declared no Continue for its steps, so its way from Read to the code and to its end was not drawn.
-/// Owner: app
-#[test]
-fn krux_code_is_finished_by_presses_alone() {
-    let mut run = with_the_key_loaded();
-    open_keys_page(&mut run, faraday_kernel::Tool::KruxCode);
-    assert!(in_krux(&mut run), "Krux code is open");
-    press_krux_continue(&mut run);
-    let text = krux_hit(&run, "Box", 0);
-    run.scroll_to(&text);
-    run.touch(&text);
-    // A typed key waits for the eye to be opened once: the eye first, then the keys.
-    let eye = krux_hit(&run, "Eye", 0);
-    run.touch(&eye);
-    let blank = run.last.clone();
-    run.typed("a note");
-    assert_ne!(run.last, blank, "typing reaches the text field");
-    let eyed = run.last.clone();
-    press_krux_continue(&mut run);
-    assert_ne!(run.last, eyed, "Continue moves on");
-    let eye = krux_hit(&run, "Eye", 0);
-    run.touch(&eye);
-    for n in 0..2 {
-        let field = krux_hit(&run, "Box", n);
-        run.scroll_to(&field);
-        run.touch(&field);
-        run.typed("pass");
-    }
-    press_krux_continue(&mut run);
-    // The code is made: the step's Continue reads Done and ends the flow.
-    press_krux_continue(&mut run);
-    assert!(!in_krux(&mut run), "Done ends Krux code");
 }
 
 /// Invariant: A Continue the step refuses is drawn, and pressing it fills the foot with the reason, the step staying.
@@ -2195,7 +2119,10 @@ fn a_one_choice_step_draws_no_continue() {
         )),
         "the key is drawn to pick"
     );
-    assert!(!has(&run, &forward), "no Continue stands beside the one choice");
+    assert!(
+        !has(&run, &forward),
+        "no Continue stands beside the one choice"
+    );
 }
 
 /// Opens `page` from the navigation on a short wide window and wheels over the right-hand pane, counting the

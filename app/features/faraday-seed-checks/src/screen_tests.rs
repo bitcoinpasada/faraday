@@ -132,7 +132,10 @@ pub(crate) fn tap(state: &mut State, view: &TestView, label: &str) -> bool {
         .find(|(l, _)| l == label);
     let Some(found) = found else {
         // The Continue is the flow container's: found by what the step declares.
-        assert!(onward_labels.contains(&label), "no control {label} on the screen");
+        assert!(
+            onward_labels.contains(&label),
+            "no control {label} on the screen"
+        );
         return match faraday_kernel::StepFlow::onward(state.inner(), &view.ctx().view) {
             faraday_kernel::Onward::Ready => {
                 let hit: faraday_present::FlowPress<Step, crate::msg::Press> =
