@@ -262,6 +262,10 @@ pub enum Said {
         /// The person's ticks of the wallet's keys, one per key, for the wallets' key checks.
         ticks: Vec<bool>,
     },
+    /// A file asked for does not open as a spend.
+    NotOpened(crate::NotOpened),
+    /// The file asked for is no longer held.
+    NoSuchFile,
 }
 
 impl Spend {

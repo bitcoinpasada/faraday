@@ -1026,7 +1026,11 @@ fn published(press: PublishedPress) -> impl Fn(&Press) -> bool {
 
 /// The device started and `words` typed in on Add key, and its Add pressed.
 fn with_typed(words: &str) -> Run {
-    let mut run = Run::start();
+    with_typed_on(Run::start(), words)
+}
+
+/// [`with_typed`] on a run already started.
+fn with_typed_on(mut run: Run, words: &str) -> Run {
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Place(faraday_home::Place::Tools),
     ))));
@@ -1333,9 +1337,13 @@ fn new_key_is_walked_to_lock_in_by_presses_alone() {
 
 /// Vanity on the loaded key, its search on the account dial for `bc1q` and one character begun.
 fn vanity_searched(c: char) -> Run {
+    vanity_searched_on(with_the_key_loaded(), c)
+}
+
+/// [`vanity_searched`] over a run that has its key loaded.
+fn vanity_searched_on(mut run: Run, c: char) -> Run {
     use faraday_present::FlowPress;
     use faraday_vanity::Press as P;
-    let mut run = with_the_key_loaded();
     open_keys_page(&mut run, faraday_kernel::Tool::Vanity);
     run.touch_where(keys_press(|k| {
         matches!(k, KeysPress::Vanity(FlowPress::Own(P::Key(_))))
@@ -1979,6 +1987,25 @@ fn joined(lines: &[String], from: impl Fn(&str) -> bool, until: impl Fn(&str) ->
         .collect()
 }
 
+/// The receive address 0 of the wallet Sign a message offers, read from its Address card: the
+/// value under its own label (the label and the line that follows the value are read from the
+/// strings, not written here).
+fn receive_address(run: &mut Run) -> String {
+    run.open_tool(faraday_kernel::Tool::SignMessage);
+    assert_eq!(run.page().0, "device.Signing", "the tile opened the page");
+    let label = faraday_text::Text::fill(faraday_strings::EN.message_receive_address, &["0"]);
+    let address = joined(
+        &run.texts(),
+        |t| t == label.as_str(),
+        |t| t == faraday_strings::EN.messages_previous_address,
+    );
+    assert!(
+        address.starts_with("bc1q"),
+        "the card shows the address: {address}"
+    );
+    address
+}
+
 /// Invariant: A person signs a message with a loaded key's wallet on the device: Tools' Sign a message opens its page, the wallet's receive address, the typed text and a format are carried to Sign, and the signature that is drawn verifies for that address and that text alone.
 /// Regression: The signing area's messages arm was switched off and dropped every message, so Sign a message opened no page and no signature was ever made on the device.
 /// Owner: app
@@ -1992,20 +2019,7 @@ fn a_message_is_signed_with_a_wallets_address_and_the_signature_verifies() {
     run.watch_text();
     run.touch(&vanity_press(faraday_vanity::Press::Use));
     run.rest();
-    run.open_tool(faraday_kernel::Tool::SignMessage);
-    assert_eq!(run.page().0, "device.Signing", "the tile opened the page");
-    // The Address card's receive address 0 is the value under its own label; the label and the
-    // line that follows the value are read from the strings, not written here.
-    let label = faraday_text::Text::fill(faraday_strings::EN.message_receive_address, &["0"]);
-    let address = joined(
-        &run.texts(),
-        |t| t == label.as_str(),
-        |t| t == faraday_strings::EN.messages_previous_address,
-    );
-    assert!(
-        address.starts_with("bc1q"),
-        "the card shows the address: {address}"
-    );
+    let address = receive_address(&mut run);
     run.bring_where(sign_press(|s| matches!(s, F::Forward)));
     run.rest();
     for c in "hello".chars() {
@@ -2042,4 +2056,160 @@ fn a_message_is_signed_with_a_wallets_address_and_the_signature_verifies() {
         faraday_psbt::message::verify(&address, "hello!", signature).is_err(),
         "it verifies for no other text"
     );
+}
+
+/// The product with a single-sig wallet in the session (Add key typed words, Vanity's Use) and a
+/// PSBT spending from that wallet waiting in the Inbox as `spend.psbt`. The wallet's account is
+/// the search's find, so a first run reads its address and the PSBT is made for it.
+fn with_a_wallet_and_its_psbt_in_the_inbox() -> Run {
+    let mut first = vanity_searched('q');
+    first.watch_text();
+    first.touch(&vanity_press(faraday_vanity::Press::Use));
+    first.rest();
+    let address = receive_address(&mut first);
+    let psbt = faraday_testkit::unsigned_for_address(ORDINARY, &address)
+        .expect("the spend is made")
+        .expect("an account of the key makes the address");
+    let mut fixtures = Fixtures::device(Path::new(""));
+    fixtures.display_of(480, 640, 286);
+    fixtures.carrying(faraday_port::storage::Carry {
+        inbox: vec![(
+            faraday_text::Text::of("spend.psbt"),
+            faraday_port::bytes::Bytes::new(psbt),
+        )],
+        outbox: Vec::new(),
+        kept: Vec::new(),
+    });
+    let runtime = Runtime::new(Device, Arc::new(NoWake), Workers::Inline);
+    let mut run = Run {
+        runtime,
+        fixtures,
+        last: Vec::new(),
+    };
+    run.settle();
+    let mut run = vanity_searched_on(with_typed_on(run, ORDINARY), 'q');
+    run.watch_text();
+    run.touch(&vanity_press(faraday_vanity::Press::Use));
+    run.rest();
+    run
+}
+
+type SpendPress = faraday_present::FlowPress<faraday_spend::Step, faraday_spend::Press>;
+
+fn spend_press(is: impl Fn(&SpendPress) -> bool) -> impl Fn(&Press) -> bool {
+    move |p| {
+        matches!(p, Press::App(AppPress::Device(faraday_device::Press::Signing(
+            faraday_signing_area::Press::Spend(s)
+        ))) if is(s))
+    }
+}
+
+/// Invariant: A PSBT in the Inbox for a wallet the device holds is signed end to end by touch: Home's Sign opens Spend on the file, its review is gone through to Sign, and the signed PSBT left in the Outbox carries a signature of the wallet's key that is valid for the transaction.
+/// Regression: Home's Sign press dropped the file's handle and Spend had no way in for a PSBT, so no transaction was ever signed on the device.
+/// Owner: app
+#[test]
+fn a_psbt_is_signed_from_homes_sign_and_the_signature_verifies() {
+    use faraday_present::FlowPress as F;
+    let mut run = with_a_wallet_and_its_psbt_in_the_inbox();
+    run.touch(&Press::App(AppPress::Open(Page::Device(
+        faraday_device::Page::Home,
+    ))));
+    run.touch_where(|p| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Home(
+                faraday_home::Press::Sign(_)
+            )))
+        )
+    });
+    run.rest();
+    let spend = faraday_device::anchor(faraday_device::Page::Signing(
+        faraday_signing_area::Page::Spend,
+    ));
+    assert_eq!(run.page(), (spend.scope, spend.n), "Sign opened Spend");
+    let sign = spend_press(|s| matches!(s, F::Own(faraday_spend::Press::SignHere)));
+    let forward = spend_press(|s| matches!(s, F::Forward));
+    for _ in 0..30 {
+        if run.draws_where(&sign) {
+            break;
+        }
+        run.bring_where(&forward);
+        run.rest();
+    }
+    run.bring_where(&sign);
+    run.rest();
+    // The lock keeps the Outbox: the signed PSBT is read back from what it kept.
+    run.touch(&Press::App(AppPress::More));
+    run.touch(&Press::App(AppPress::Lock));
+    let sealing = |p: &Press| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Power(
+                faraday_power::Press::Lock | faraday_power::Press::LockWithoutSealing
+            )))
+        )
+    };
+    if run.draws_where(sealing) {
+        run.touch_where(sealing);
+    }
+    let kept = run.fixtures.kept().expect("the lock kept the Outbox");
+    let signed = kept
+        .outbox
+        .iter()
+        .filter_map(|(_, bytes)| faraday_testkit::read_psbt(bytes.expose()))
+        .find(|p| !p.inputs[0].partial_sigs.is_empty())
+        .expect("the Outbox holds a signed PSBT");
+    let input = &signed.inputs[0];
+    let secp = faraday_psbt::bitcoin::secp256k1::Secp256k1::verification_only();
+    let mut cache = faraday_psbt::bitcoin::sighash::SighashCache::new(&signed.unsigned_tx);
+    let (message, _) = signed
+        .sighash_ecdsa(0, &mut cache)
+        .expect("the input's sighash");
+    for (key, sig) in &input.partial_sigs {
+        assert!(
+            input.bip32_derivation.contains_key(&key.inner),
+            "the signing key is the wallet's"
+        );
+        assert!(
+            secp.verify_ecdsa(&message, &sig.signature, &key.inner)
+                .is_ok(),
+            "the signature is valid for the transaction"
+        );
+    }
+}
+
+/// Invariant: A PSBT in the Inbox is signed from Files too: its row's Sign offer opens Spend on the file, whose flow is drawn and goes on.
+/// Regression: The Files area offered a PSBT only Decode and Check a signer, so Files reached no Spend.
+/// Owner: app
+#[test]
+fn a_psbt_in_files_offers_sign_and_opens_spend() {
+    let mut run = with_a_wallet_and_its_psbt_in_the_inbox();
+    run.touch(&Press::App(AppPress::Open(Page::Device(
+        faraday_device::Page::Home,
+    ))));
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Place(faraday_home::Place::Files),
+    ))));
+    run.touch_where(files_press(|f| {
+        matches!(f, faraday_files_area::FilesPress::Menu(_))
+    }));
+    run.touch_where(files_press(|f| {
+        matches!(
+            f,
+            faraday_files_area::FilesPress::Offer(faraday_files_area::Offer::Sign(_))
+        )
+    }));
+    for _ in 0..5 {
+        run.rest();
+    }
+    let spend = faraday_device::anchor(faraday_device::Page::Signing(
+        faraday_signing_area::Page::Spend,
+    ));
+    assert_eq!(run.page(), (spend.scope, spend.n), "Sign opened Spend");
+    // The flow of the file is drawn: its Continue is brought into view and goes on a step.
+    run.bring_where(spend_press(|s| {
+        matches!(s, faraday_present::FlowPress::Forward)
+    }));
+    run.rest();
+    assert_eq!(run.page(), (spend.scope, spend.n), "Spend stays open");
 }

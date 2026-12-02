@@ -57,6 +57,47 @@ pub(crate) fn key(n: usize, path: &str) -> Result<Text, Text> {
     ))
 }
 
+/// The unsigned spend of the mainnet single-sig wallet over `words` whose first receive address
+/// is `address`: the native SegWit account of BIP-84 that makes it, looked for among the first
+/// `ACCOUNTS`, as a PSBT. `None` where no account makes it.
+pub(crate) fn unsigned_for_address(words: &str, address: &str) -> Result<Option<Psbt>, Text> {
+    /// How many accounts are tried.
+    const ACCOUNTS: u32 = 4096;
+    let c = compute();
+    let mnemonic =
+        Mnemonic::parse(&c, Language::English, &Text::of(words)).map_err(|e| text!("{e:?}"))?;
+    let seed = mnemonic.to_seed(&c, b"").map_err(|e| text!("{e:?}"))?;
+    let master = MasterKey::from_seed(&c, &seed, Network::Mainnet);
+    for account in 0..ACCOUNTS {
+        let path = format!("m/84'/0'/{account}'");
+        let p: DerivationPath = path.parse().map_err(|e| text!("{e}"))?;
+        let shown = Text::replaced(path.trim_start_matches("m/"), "'", "h");
+        let key = text!(
+            "[{}/{}]{}",
+            master.fingerprint(),
+            shown.as_str(),
+            master.derive(&c, &p).to_xpub(&c)
+        );
+        let descriptor = format!("wpkh({}/<0;1>/*)", key.as_str());
+        let policy = WalletPolicy::parse_any(&c, &descriptor).map_err(|e| text!("{e:?}"))?;
+        let first = definite(&policy, false, 0)?;
+        let here = first
+            .address(faraday_bip::bitcoin::Network::Bitcoin)
+            .map_err(|e| text!("{e}"))?;
+        if here.to_string() == address {
+            let kit = TestWallet {
+                id: "single",
+                name: "Single",
+                descriptor,
+                cosigner: None,
+                fee: 1_410,
+            };
+            return unsigned_psbt(&kit).map(Some);
+        }
+    }
+    Ok(None)
+}
+
 /// The wallet at one address, as a coordinator fills a PSBT from it. A
 /// `sortedmulti_a` is written as the `multi_a` over its keys in the order
 /// the sorted script puts them at this index, since `miniscript` has no

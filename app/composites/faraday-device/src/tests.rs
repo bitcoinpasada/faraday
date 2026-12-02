@@ -1087,6 +1087,20 @@ fn a_file_offer_reaches_the_feature_that_takes_the_file() {
             [Msg::Signing(faraday_signing_area::Msg::Decode(_))]
         ));
     }
+    // Sign opens Spend and gives it the file.
+    let fx = seen(Device::update(
+        &mut state,
+        Msg::Offered(Offer::Sign(id)),
+        &cx,
+    ));
+    assert!(matches!(
+        fx.outs.as_slice(),
+        [Out::Open(p)] if *p == crate::Page::Signing(faraday_signing_area::Page::Spend)
+    ));
+    assert!(matches!(
+        fx.thens.as_slice(),
+        [Msg::Signing(faraday_signing_area::Msg::Spend(_))]
+    ));
     // Check an address and Read a wallet file open their page, then choose the file on it.
     for (offer, page) in [
         (
@@ -1104,6 +1118,7 @@ fn a_file_offer_reaches_the_feature_that_takes_the_file() {
     }
     // The area draws exactly the offers the device routes.
     for offer in [
+        Offer::Sign(id),
         Offer::Decode(id),
         Offer::CheckSigner(id),
         Offer::LoadWallet(id),

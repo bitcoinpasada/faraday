@@ -443,10 +443,9 @@ pub(crate) fn home_out(out: faraday_home::Out) -> Route<Msg, Out> {
             i,
         ))),
         H::Guide => Route::To(Msg::Guide(faraday_guide_sheet::Msg::Open(home_place()))),
-        // The Spend flow has no way in for a PSBT yet (its Open line), so the lead's press shows
-        // the Spend page and the file's handle goes no further; an unfinished backup is opened by
-        // the Back up flow, which is not built here.
-        H::SignPsbt(_) => Route::Up(Out::Open(Page::Signing(faraday_signing_area::Page::Spend))),
+        // The lead's press is Files' Sign offer: Spend opens on the file. An unfinished backup is
+        // opened by the Back up flow, which is not built here.
+        H::SignPsbt(id) => Route::To(Msg::Offered(faraday_files_area::Offer::Sign(id))),
         H::FinishBackup(_) => Route::Up(Out::Open(Page::WALLETS)),
         H::Place(place) => match place {
             faraday_home::Place::Wallets => Route::Up(Out::Open(Page::WALLETS)),
@@ -697,6 +696,10 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
 pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Page>, Msg)> {
     use faraday_files_area::Offer as O;
     match offer {
+        O::Sign(id) => Some((
+            Some(Page::Signing(faraday_signing_area::Page::Spend)),
+            Msg::Signing(faraday_signing_area::Msg::spend_file(id)),
+        )),
         O::Decode(id) => Some((
             Some(Page::Signing(faraday_signing_area::Page::Decode)),
             Msg::Signing(faraday_signing_area::Msg::decode_file(id, false)),

@@ -1,5 +1,5 @@
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::session::{NotSigned, Sign, SignRefusal, WaitingItem};
+use faraday_kernel::session::{NotSigned, Sign, SignRefusal, TakeFile, WaitingItem};
 use faraday_kernel::vaults::{NoteAmounts, SignedAmounts};
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Loss, Notice, Public, StepFlow,
@@ -14,6 +14,7 @@ use crate::kind::{Kind, opens_round};
 use crate::open::Open;
 use crate::paths::PathView;
 use crate::problem::{Cause, NotOpened, Problem};
+use crate::register::Said;
 use crate::review::review_stop;
 use crate::state::Pending;
 use crate::work::Work;
@@ -210,6 +211,20 @@ impl Spend {
             }
             Own::Registered(done) => self.registered(done, cx),
             Own::Confirmed(done) => self.confirmed(done, cx),
+            Own::File(id) => FlowFx::<Spend>::none().change(TakeFile(id), id, |id, done| {
+                FlowMsg::Own(Own::Taken(id, done))
+            }),
+            Own::Taken(id, Ok(bytes)) => {
+                let Some(name) = file_name(cx, id) else {
+                    return FlowFx::<Spend>::none().note(Said::NoSuchFile);
+                };
+                if self.offer(&name, &bytes, cx) {
+                    FlowFx::<Spend>::none()
+                } else {
+                    FlowFx::<Spend>::none().note(Said::NotOpened(Self::why_not(cx, bytes.expose())))
+                }
+            }
+            Own::Taken(_, Err(_)) => FlowFx::<Spend>::none().note(Said::NoSuchFile),
             Own::Offer { name, bytes } => {
                 self.offer(&name, &bytes, cx);
                 FlowFx::<Spend>::none()
@@ -302,9 +317,9 @@ impl Spend {
 
     /// Opens `bytes` as a spend: a file that is no PSBT, or a silent payment's, is refused with
     /// its words in the error of nothing (the caller says it) and no spend opens.
-    fn offer(&mut self, name: &Text, bytes: &Bytes, cx: &Ctx<'_>) {
+    fn offer(&mut self, name: &Text, bytes: &Bytes, cx: &Ctx<'_>) -> bool {
         let Some((psbt, v2)) = crate::read::read_psbt_kept(cx, bytes.expose()) else {
-            return;
+            return false;
         };
         let held = Held::of(cx);
         let mut spend = crate::spend::Spending::new_kept(psbt, v2, name.as_str());
@@ -314,6 +329,7 @@ impl Spend {
         // What waited for the replaced spend is no file of this one.
         self.outs.clear();
         self.refresh(cx);
+        true
     }
 
     /// Why an offered file does not open: not a PSBT, or a silent payment's.
@@ -537,4 +553,14 @@ fn refusal_problem(why: SignRefusal) -> (Problem, Option<Step>) {
         // The session's refusal, with no step to open (03 §7.7): `main`'s words.
         SignRefusal::OtherAmounts => (Problem::OtherAmounts, None),
     }
+}
+
+/// The name of a held file (Inbox or Outbox), or `None` once it is gone.
+fn file_name(cx: &Ctx<'_>, id: faraday_kernel::FileId) -> Option<Text> {
+    let s = cx.view.session;
+    s.inbox()
+        .iter()
+        .chain(s.outbox())
+        .find(|f| f.id == id)
+        .map(|f| f.name.clone())
 }

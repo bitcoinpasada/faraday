@@ -1291,6 +1291,7 @@ dependencies = [
  "faraday-session",
  "faraday-settings",
  "faraday-signing-area",
+ "faraday-spend",
  "faraday-stick-visit",
  "faraday-strings",
  "faraday-templates",

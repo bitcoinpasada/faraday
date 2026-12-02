@@ -1,6 +1,6 @@
-use faraday_kernel::WalletId;
 use faraday_kernel::session::{AddRefusal, NotSigned, Signed};
 use faraday_kernel::{Ending, FlowMsg, Message, ScanFor, Ticket};
+use faraday_kernel::{FileId, WalletId};
 use faraday_keys::Refusal as KeyRefusal;
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
@@ -17,6 +17,11 @@ pub type Msg = FlowMsg<Step, Own>;
 pub enum Own {
     /// A press on one of the flow's own controls.
     Press(Press),
+    /// A held file is asked for to open as a spend: its bytes come back as `Taken`.
+    File(FileId),
+    /// The held file's bytes (or why there are none).
+    #[withheld]
+    Taken(FileId, Result<Bytes, KeyRefusal>),
     /// A PSBT offered to open as a spend: the name of the file or scan it came from, and its
     /// bytes.
     #[withheld]

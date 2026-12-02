@@ -29,6 +29,12 @@ pub enum Msg {
 }
 
 impl Msg {
+    /// A held PSBT is given to Spend: the file is read and the flow opens on it.
+    #[must_use]
+    pub fn spend_file(id: faraday_kernel::FileId) -> Msg {
+        Msg::Spend(faraday_kernel::FlowMsg::Own(faraday_spend::Own::File(id)))
+    }
+
     /// A held transaction or PSBT is given to Decode (its Decode page, or Check a signer's with
     /// `signer_check`): the file is read and the page opens on it.
     #[must_use]

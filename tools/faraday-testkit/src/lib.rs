@@ -209,6 +209,21 @@ pub fn unsigned(kit: &TestWallet) -> Result<Vec<u8>, KitError> {
     Ok(psbts::unsigned_psbt(kit)?.to_bytes())
 }
 
+/// The unsigned spend, as PSBT bytes, of the mainnet single-sig wallet (native SegWit, BIP-84)
+/// over `words` whose first receive address is `address`; none where no account of the first few
+/// thousand makes that address.
+pub fn unsigned_for_address(words: &str, address: &str) -> Result<Option<Vec<u8>>, KitError> {
+    Ok(psbts::unsigned_for_address(words, address)?.map(|p| p.to_bytes()))
+}
+
+/// A PSBT's bytes read back, for a test to look at what a signing wrote.
+#[must_use]
+pub fn read_psbt(bytes: &[u8]) -> Option<faraday_psbt::bitcoin::Psbt> {
+    faraday_psbt::Psbt::parse_bytes(&compute(), bytes)
+        .ok()
+        .map(faraday_psbt::Psbt::into_inner)
+}
+
 /// A spend of the multisig wallet with its cosigners' keys and origins in the PSBT's global map:
 /// the PSBT whose wallet it offers to register, as PSBT bytes.
 pub fn registrable(kit: &TestWallet) -> Result<Vec<u8>, KitError> {

@@ -57,6 +57,8 @@ impl Worded for Said {
                     ),
                 })
             }
+            Said::NotOpened(why) => Line::Fixed(why.words(show.strings())),
+            Said::NoSuchFile => Line::Fixed(show.strings().decode_file_gone),
         }
     }
 }
