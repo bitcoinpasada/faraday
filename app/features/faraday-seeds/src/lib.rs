@@ -7,7 +7,6 @@
 //! private key. A typed passphrase is held and filtered only by `faraday-pass-field`.
 
 #![warn(missing_docs)]
-
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)

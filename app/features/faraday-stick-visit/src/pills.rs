@@ -43,9 +43,11 @@ pub struct Pill {
 
 /// What the pills are worked out from.
 pub struct PillsFor<'a> {
+    /// The sticks that are in.
     pub sticks: &'a [StickInfo],
     /// The sticks are folders in a host (`Abilities::names_sticks` is false).
     pub folders: bool,
+    /// The stick the app wants, if any.
     pub wanted: Option<Wanted>,
     /// The Pull sheet stands: it asks for every stick that is in to be pulled.
     pub pulling: bool,

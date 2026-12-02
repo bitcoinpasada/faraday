@@ -5,7 +5,6 @@
 //! through the session's `Sign`, collecting other devices' signatures and finishing.
 
 #![warn(missing_docs)]
-
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)

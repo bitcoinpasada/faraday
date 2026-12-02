@@ -2,7 +2,6 @@
 //! Section 09 §4.4: the `StepFlow` type in place of the unit struct, and its `Step`.
 
 #![warn(missing_docs)]
-
 #![expect(dead_code, reason = "the fields are read once the bodies are written")]
 #![cfg_attr(
     not(test),
