@@ -11,8 +11,11 @@ use faraday_draw::icons::Icon;
 
 /// The floating action button: nothing is drawn where it is not offered.
 pub struct FabModel<'s, A> {
+    /// The icon.
     pub icon: Icon,
+    /// The text shown.
     pub label: Shown<'s>,
+    /// Whether the press is offered, and how it shows.
     pub offered: Offered<A>,
 }
 

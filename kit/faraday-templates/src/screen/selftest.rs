@@ -24,12 +24,15 @@ const EXIT_W: f32 = 140.0;
 
 /// The failed self-test's words and the press of Exit.
 pub struct SelftestFailed<'s, R> {
+    /// The title.
     pub title: Shown<'s>,
     /// The label over the check's name.
     pub check_row: Shown<'s>,
     /// Which check failed.
     pub check: Shown<'s>,
+    /// The exit label.
     pub exit_label: Shown<'s>,
+    /// The exit.
     pub exit: R,
 }
 

@@ -34,7 +34,9 @@ impl Status {
 
 /// A status tag: a rounded label with a dot.
 pub struct TagModel<'s> {
+    /// The text shown.
     pub label: Shown<'s>,
+    /// The status.
     pub status: Status,
 }
 

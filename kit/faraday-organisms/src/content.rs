@@ -34,7 +34,9 @@ use crate::worksheet::WorksheetModel;
 /// A column of blocks, drawn in order in the width given.
 pub struct Content<'s, A>(pub Vec<Block<'s, A>>);
 
+/// One block of a column.
 pub enum Block<'s, A> {
+    /// A heading.
     Heading(Shown<'s>),
     /// A headline: a dialog's head in Material's headline (headline small, title large on a
     /// small panel), for a feature that says "headline" without naming a type role.
@@ -45,9 +47,13 @@ pub enum Block<'s, A> {
     Lost(CautionModel<'s>),
     /// A line in the good tone: a strength reached (the dice entry's strength at 77 bits).
     Good(CautionModel<'s>),
+    /// A labelled fact.
     Fact {
+        /// The text shown.
         label: Shown<'s>,
+        /// The value.
         value: Shown<'s>,
+        /// Whether mono.
         mono: bool,
     },
     /// List items: icon, headline, line, tags, chevron, press.
@@ -65,16 +71,21 @@ pub enum Block<'s, A> {
     Field(FieldModel<'s, A>),
     /// The passphrase field part's drawing, from its read view.
     Pass(PassModel<'s, A>),
+    /// A grid of words.
     Words(WordGridModel<'s, A>),
     /// Dice, cards, coin.
     Pad(PadModel<A>),
+    /// A QR code.
     Code(QrModel<'s>),
     /// An address whole and wrapped; its press, where the row opens its code.
     Address(AddressModel<'s>, Offered<A>),
     /// Each with its `Style` and `Offered`.
     Buttons(Vec<ButtonModel<'s, A>>),
+    /// A press-and-hold control.
     Hold(HoldModel<'s, A>),
+    /// A busy line.
     Busy(BusyModel<'s>),
+    /// A caution line.
     Caution(CautionModel<'s>),
     /// A bespoke organism: worksheet, chart, board, ways-in.
     Part(Organism<'s, A>),
@@ -83,14 +94,23 @@ pub enum Block<'s, A> {
 /// The bespoke organisms a `Block::Part` holds, one variant per model: every organism a step's
 /// card draws, since a card is content alone (09 §3.3).
 pub enum Organism<'s, A> {
+    /// A worksheet.
     Worksheet(WorksheetModel<'s, A>),
+    /// A dice sheet.
     DiceSheet(DiceSheetModel<'s, A>),
+    /// Boxes of string characters.
     StringBoxes(StringBoxesModel<'s, A>),
+    /// A chart.
     Chart(ChartModel<'s, A>),
+    /// A wallet card.
     WalletCard(WalletCardModel<'s, A>),
+    /// A board.
     Board(BoardModel<'s, A>),
+    /// The ways in to a key.
     WaysIn(WaysInModel<'s, A>),
+    /// A grid of QR codes.
     QrGrid(QrGridModel<'s, A>),
+    /// A part shown in Faraday Demo only.
     DemoOnly(DemoOnlyModel<'s, A>),
 }
 

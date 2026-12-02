@@ -27,7 +27,9 @@ pub enum StickState {
 pub struct StickPillModel<'s> {
     /// The stick's tone, counted from the boot stick's, which is 0.
     pub n: usize,
+    /// The state.
     pub state: StickState,
+    /// The text shown.
     pub label: Shown<'s>,
 }
 

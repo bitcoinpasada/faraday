@@ -27,7 +27,9 @@ pub enum Kind {
 
 /// One entry of a field: a paragraph of its own.
 pub struct Line<'s> {
+    /// The text.
     pub text: Shown<'s>,
+    /// The kind.
     pub kind: Kind,
 }
 
@@ -37,7 +39,9 @@ pub enum FieldBody<'s> {
     Lines(Vec<Line<'s>>),
     /// The cross-check: the independence lines first, then what it says.
     Cross {
+        /// The independence.
         independence: Vec<Line<'s>>,
+        /// The outcome.
         outcome: Cross<'s>,
     },
 }
@@ -49,50 +53,66 @@ pub enum Cross<'s> {
     /// The area's parts: the heading, the area's line and each part, a part's name in the medium
     /// face over its lines.
     Area {
+        /// The heading.
         heading: Shown<'s>,
+        /// The area.
         area: Shown<'s>,
+        /// The parts.
         parts: Vec<(Shown<'s>, Vec<Line<'s>>)>,
     },
 }
 
 /// A field: its label and what it holds.
 pub struct Field<'s> {
+    /// The text shown.
     pub label: Shown<'s>,
+    /// The body text.
     pub body: FieldBody<'s>,
 }
 
 /// One action's block: its name in Title S, then its fields in order.
 pub struct HowBlock<'s> {
+    /// The name.
     pub name: Shown<'s>,
+    /// The fields.
     pub fields: Vec<Field<'s>>,
 }
 
 /// A table: its heads in Title S, its cells in Body M.
 pub struct Table<'s> {
+    /// The head line.
     pub head: Vec<Shown<'s>>,
+    /// The rows.
     pub rows: Vec<Vec<Shown<'s>>>,
 }
 
 /// What a section of a construction holds.
 pub enum Item<'s> {
+    /// A paragraph.
     Para(Shown<'s>),
+    /// A table.
     Table(Table<'s>),
 }
 
 /// A construction's section: its heading and its paragraphs and tables.
 pub struct Section<'s> {
+    /// The heading.
     pub heading: Shown<'s>,
+    /// The items.
     pub items: Vec<Item<'s>>,
 }
 
 /// A construction: its title and its sections.
 pub struct Construction<'s> {
+    /// The title.
     pub title: Shown<'s>,
+    /// The sections.
     pub sections: Vec<Section<'s>>,
 }
 
 /// What follows what, top down.
 pub enum Part<'s> {
+    /// One block of a how-to.
     Block(HowBlock<'s>),
     /// Drawn after the last block of the actions it belongs to.
     Construction(Construction<'s>),
@@ -124,7 +144,9 @@ impl PageLook {
 
 /// The How tab's body.
 pub struct HowModel<'s> {
+    /// The parts.
     pub parts: Vec<Part<'s>>,
+    /// How it looks.
     pub look: PageLook,
     /// Keys the parts' heights in the motion store, which `draw` writes and reads (04 V15).
     pub id: Anchor,

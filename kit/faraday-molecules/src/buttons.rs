@@ -9,6 +9,7 @@ use faraday_tokens::dims::{BUTTON_H, BUTTON_PAD, BUTTON_PAD_V, DIALOG_ACTION_GAP
 /// A row of buttons (04 §12.3): the sheet, the dialog and the compact menu all draw theirs
 /// through it.
 pub struct ButtonsModel<'s, A> {
+    /// The items.
     pub items: Vec<ButtonModel<'s, A>>,
     /// At the end of the row, each as wide as its label (a dialog's actions), the last at the
     /// right edge; one under another where they do not fit.

@@ -17,6 +17,7 @@ use faraday_tokens::palette::Role;
 
 /// The note on show: its words.
 pub struct SnackbarModel<'s> {
+    /// The text.
     pub text: Shown<'s>,
 }
 
@@ -51,6 +52,7 @@ pub struct OnShow<A> {
     pub id: Anchor,
     /// Milliseconds of its time left.
     pub left_ms: u64,
+    /// What a press to close sends.
     pub close: Option<A>,
 }
 

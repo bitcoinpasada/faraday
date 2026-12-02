@@ -750,6 +750,7 @@ impl<A: Pressed> Ui<'_, A> {
         }
     }
 
+    /// The font at a size and weight.
     pub fn font(&self, size: f32, w: W) -> Font {
         // Nothing is drawn under Material's smallest size.
         let size = match w {

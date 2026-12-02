@@ -33,11 +33,20 @@ pub enum Tone {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Places {
     /// Between each of the word's characters, the first at `first` of the text.
-    Chars { first: usize },
+    Chars {
+        /// The first.
+        first: usize,
+    },
     /// At the word's start and its end, the start at `first` of the text.
-    Ends { first: usize },
+    Ends {
+        /// The first.
+        first: usize,
+    },
     /// At the word's end alone, at `index` of the text.
-    End { index: usize },
+    End {
+        /// The index.
+        index: usize,
+    },
 }
 
 /// One cell of the grid.
@@ -73,8 +82,11 @@ pub struct Listed<'s> {
 pub enum WordGridModel<'s, A> {
     /// Numbered cells, as many as `boxes`; the cell the typing goes to is `current`.
     Cells {
+        /// The layout.
         layout: Layout,
+        /// The boxes.
         boxes: usize,
+        /// The cells.
         cells: Vec<WordCell<'s>>,
         /// The cell typing goes to; its edge is the focused one.
         current: usize,
@@ -95,6 +107,7 @@ pub enum WordGridModel<'s, A> {
         line: Shown<'s>,
         /// The line over the pills that says to press one; empty for none.
         hint: Shown<'s>,
+        /// The words.
         words: Vec<Pill<'s, A>>,
     },
     /// The seed's words in columns, four to the row, two on a small panel.

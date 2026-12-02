@@ -9,15 +9,26 @@ use faraday_tokens::palette::Role;
 /// Which of the two ways the zone is shown and changed.
 pub enum TimeZoneKind<'s, A> {
     /// The row: its label and a button that reads the zone and opens the list.
-    Row { label: Shown<'s>, open: Offered<A> },
+    Row {
+        /// The text shown.
+        label: Shown<'s>,
+        /// What a press to open sends.
+        open: Offered<A>,
+    },
     /// The zone between a minus and a plus button.
-    Steps { minus: Offered<A>, plus: Offered<A> },
+    Steps {
+        /// The minus.
+        minus: Offered<A>,
+        /// The plus.
+        plus: Offered<A>,
+    },
 }
 
 /// A time zone as a row or as steppers.
 pub struct TimeZoneModel<'s, A> {
     /// The zone as it reads ("UTC+01:00", or that it is not set), made by `present`.
     pub value: Shown<'s>,
+    /// The kind.
     pub kind: TimeZoneKind<'s, A>,
 }
 

@@ -12,9 +12,11 @@ use faraday_tokens::dims::{ICON_GAP, ICON_GLYPH_BUTTON, SEGMENT_PAD, shape_full}
 
 /// A segmented button: its options, each with its press, and the one chosen.
 pub struct SegmentedModel<'s, A> {
+    /// The options.
     pub options: &'s [(Shown<'s>, A)],
     /// Options by index that are disabled: no press (one past its end is enabled).
     pub off: &'s [bool],
+    /// The index chosen, if any.
     pub chosen: Option<usize>,
     /// While the choice moves, where the fill is, in segments from the first.
     pub slide: Option<f32>,

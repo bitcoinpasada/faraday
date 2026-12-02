@@ -19,11 +19,13 @@ use faraday_tokens::type_roles::TypeRole;
 /// A text field: its label above, its box, the line typed in it and an error line under it
 /// (04 §12.1).
 pub struct FieldModel<'s, A> {
+    /// The text shown.
     pub label: Option<Shown<'s>>,
     /// What is typed (dots already for a masked field).
     pub text: Shown<'s>,
     /// The typing goes to it: primary edge, caret.
     pub focused: bool,
+    /// The error line, if any.
     pub error: Option<Shown<'s>>,
     /// The press that focuses it.
     pub offered: Offered<A>,

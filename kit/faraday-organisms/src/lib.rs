@@ -2,6 +2,7 @@
 //! demo; faraday-core's screens/session_pane/, ways_in, scan_frame.rs, worksheet, chart and
 //! board drawing. Section 09 §3.3.
 
+#![warn(missing_docs)]
 pub mod board;
 pub mod chart;
 pub mod content;

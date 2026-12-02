@@ -23,9 +23,11 @@ pub struct FrameOut<R: Pressed> {
     pub step: Option<Anchor>,
     /// The screen's back link and the index in `hits` of its own press: the mouse's back button.
     pub back: Option<(R, usize)>,
+    /// The anchors.
     pub anchors: Vec<(Anchor, Rect)>,
     /// Id, view, extent: what a wheel or a finger moves.
     pub regions: Vec<Scrolled>,
+    /// The laid.
     pub laid: Vec<(Anchor, Laid, R)>,
     /// The presses of the typed lines the frame drew: a key that edits or moves a caret is
     /// theirs when one is focused.
@@ -62,15 +64,23 @@ pub struct FrameOut<R: Pressed> {
 /// A layout answer, never a coordinate (04 §7.3).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Laid {
+    /// How the parts are placed.
     Placed(Placement),
+    /// Whether there is room for it.
     Room(bool),
+    /// Whether it fits.
     Fits(bool),
+    /// How many rows it takes.
     Rows(u16),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+/// How parts stand to each other.
 pub enum Placement {
+    /// One above the other.
     Stacked,
+    /// Side by side.
     Beside,
+    /// In a single column.
     OneColumn,
 }

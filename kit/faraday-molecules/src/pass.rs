@@ -59,6 +59,7 @@ impl<'s> PassView<'s> {
 /// takes no typing: a disabled outline, its dots and its eye at the disabled ink, and no press on
 /// the eye.
 pub struct PassModel<'s, A> {
+    /// The visible rectangle.
     pub view: PassView<'s>,
     /// Typing goes to the field.
     pub focused: bool,

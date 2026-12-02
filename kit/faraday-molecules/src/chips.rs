@@ -12,6 +12,7 @@ use faraday_tokens::palette::{Color, Role, ThemeName};
 
 /// One theme's chip: the theme, its name, and what a press on it sends.
 pub struct ThemeChip<'s, A> {
+    /// The name.
     pub name: ThemeName,
     /// What it reads: the theme's name.
     pub label: Shown<'s>,
@@ -23,6 +24,7 @@ pub struct ThemeChip<'s, A> {
 pub struct ChipsModel<'s, A> {
     /// The scheme on screen: the chosen theme, and the mode and contrast every chip is drawn in.
     pub current: Theme,
+    /// The items.
     pub items: Vec<ThemeChip<'s, A>>,
     /// The mark the theme a first start is in carries after its name.
     pub default_mark: Shown<'s>,

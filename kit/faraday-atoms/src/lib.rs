@@ -1,6 +1,7 @@
 //! The kit's atoms level: faraday-ui's lib.rs, controls, press, region, hold, mark.
 //! Section 09 §3.2; `Ui` and the frame's output are 04 §7.1.
 
+#![warn(missing_docs)]
 // The derive names `::faraday_organisms::Pressed`, which a feature's crate has; here it is this crate.
 #[cfg(test)]
 extern crate self as faraday_organisms;
@@ -72,10 +73,12 @@ pub trait Pressed: Clone + PartialEq + Send + 'static {
 pub mod kind_probe {
     use super::Pressed;
 
+    /// Wraps a reference so a probe can choose by the value's type.
     pub struct Probe<'a, T>(pub &'a T);
 
     /// Chosen for a value that is a press.
     pub trait Deeper {
+        /// The press's kind: the held press's own, or `own`.
         fn kind_of(&self, own: &'static str) -> &'static str;
     }
 
@@ -87,6 +90,7 @@ pub mod kind_probe {
 
     /// Chosen for any other value, by one more step of auto-reference.
     pub trait Leaf {
+        /// The press's kind: `own`.
         fn kind_of(&self, own: &'static str) -> &'static str;
     }
 

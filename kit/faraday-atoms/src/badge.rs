@@ -9,8 +9,11 @@ use faraday_draw::icons::Icon;
 
 /// A step's number badge: done, open or neither.
 pub struct BadgeModel<'s> {
+    /// The text shown.
     pub label: Shown<'s>,
+    /// Whether it is done.
     pub done: bool,
+    /// What a press to open sends.
     pub open: bool,
 }
 

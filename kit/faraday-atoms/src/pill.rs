@@ -11,7 +11,9 @@ use faraday_tokens::dims::TAG_H;
 
 /// A pill: an outlined label, or a word that a press takes when one is offered.
 pub struct PillModel<'s, A> {
+    /// The text shown.
     pub label: Shown<'s>,
+    /// Whether the press is offered, and how it shows.
     pub offered: Option<Offered<A>>,
 }
 

@@ -36,9 +36,11 @@ pub enum TipKind {
 
 /// An icon button: Material's outlined one, or its filled tonal one (04 §12.1).
 pub struct IconButtonModel<'s, A> {
+    /// The icon.
     pub icon: Icon,
     /// Its plain tooltip.
     pub tip: Shown<'s>,
+    /// Whether the press is offered, and how it shows.
     pub offered: Offered<A>,
     /// The filled tonal one rather than the outlined one.
     pub tonal: bool,

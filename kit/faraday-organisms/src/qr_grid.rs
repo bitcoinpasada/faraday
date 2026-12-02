@@ -86,13 +86,17 @@ pub struct QrGridModel<'s, A> {
 
 /// The words the grid carries.
 pub struct GridWords<'s> {
+    /// The blocks.
     pub blocks: Shown<'s>,
+    /// The rows.
     pub rows: Shown<'s>,
     /// The key for the grey squares.
     pub printed: Shown<'s>,
     /// The key for the squares to draw.
     pub draw: Shown<'s>,
+    /// The previous.
     pub previous: Shown<'s>,
+    /// The next.
     pub next: Shown<'s>,
 }
 

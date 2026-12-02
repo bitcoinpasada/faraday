@@ -1041,7 +1041,9 @@ impl Keys {
 /// The keyboard to draw: its kind, its layers, whether the panel is compact, the words of its Done
 /// key, the keys that can be pressed and what each press sends. It holds no typed text.
 pub struct KeyboardModel<'s, A> {
+    /// The kind.
     pub kind: KeyboardKind,
+    /// The keys.
     pub keys: Keys,
     /// The panel is a small one: a row of keys is [`KEY_ROW_COMPACT`] tall.
     pub compact: bool,

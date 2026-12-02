@@ -46,15 +46,20 @@ impl HeadTone {
 
 /// A sheet's title: its icon and its words.
 pub struct Head<'s> {
+    /// The icon.
     pub icon: Glyph,
+    /// The tone.
     pub tone: Paint,
+    /// The title.
     pub title: Shown<'s>,
 }
 
 /// A sheet on a small panel (04 §12.3): its head, what it holds, its buttons at its foot, the
 /// press beside it that closes it, and the scroll of what is above the foot.
 pub struct SheetModel<'s, A> {
+    /// The head line.
     pub head: Option<Head<'s>>,
+    /// The body text.
     pub body: Content<'s, A>,
     /// Kept at the sheet's foot, outside what scrolls.
     pub foot: ButtonsModel<'s, A>,
@@ -67,7 +72,9 @@ pub struct SheetModel<'s, A> {
 /// A dialog (Material's basic dialog, `docs/DESIGN.md` §4.11): a sheet whose actions are at its
 /// end on a wide panel, `want` wide where that is between [`DIALOG_MIN`] and [`DIALOG_MAX`].
 pub struct DialogModel<'s, A> {
+    /// The sheet's anchor.
     pub sheet: SheetModel<'s, A>,
+    /// The want.
     pub want: f32,
 }
 
@@ -76,11 +83,15 @@ pub struct DialogModel<'s, A> {
 /// no scrim, so what lies beside it stays as it is and takes presses. Drawn at rest: `Ui` has no
 /// frame time to slide it in by.
 pub struct SideSheetModel<'s, A> {
+    /// The head line.
     pub head: Head<'s>,
     /// At the header's end, as a text button.
     pub close: ButtonModel<'s, A>,
+    /// The body text.
     pub body: Content<'s, A>,
+    /// The foot.
     pub foot: ButtonsModel<'s, A>,
+    /// The scroll.
     pub scroll: Anchor,
 }
 

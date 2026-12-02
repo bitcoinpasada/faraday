@@ -10,9 +10,13 @@ use faraday_tokens::dims::*;
 
 /// A stepper: a label, a count between two icon buttons, and what the two presses are.
 pub struct StepperModel<'s, A> {
+    /// The text shown.
     pub label: Shown<'s>,
+    /// The value.
     pub value: usize,
+    /// The minus.
     pub minus: A,
+    /// The plus.
     pub plus: A,
     /// The tips of the minus and the plus button.
     pub tips: (&'s str, &'s str),

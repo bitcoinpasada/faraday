@@ -40,11 +40,17 @@ pub enum Mark {
 /// What a tile shows: its icon, its name, the line under it, whether the line is a warning, its
 /// small tags and what a press does.
 pub struct Face<'s, A> {
+    /// The mark.
     pub mark: Mark,
+    /// The name.
     pub name: Shown<'s>,
+    /// The line of text.
     pub line: Shown<'s>,
+    /// Whether warn.
     pub warn: bool,
+    /// The tags.
     pub tags: Vec<Shown<'s>>,
+    /// Whether the press is offered, and how it shows.
     pub offered: Offered<A>,
 }
 
@@ -65,8 +71,11 @@ pub enum Body<'s, A> {
 /// The box of what is loaded: a heading, the lead card, the rows, then as many key rows as the
 /// room holds.
 pub struct RowsBox<'s, A> {
+    /// The heading.
     pub heading: Shown<'s>,
+    /// The lead, if any.
     pub lead: Option<Content<'s, A>>,
+    /// The rows.
     pub rows: Vec<SessionRow<'s, A>>,
     /// Key rows, shown after the rows up to `HOME_BOX_KEYS` and as many as the room holds.
     pub keys: Vec<SessionRow<'s, A>>,
@@ -79,7 +88,9 @@ pub struct RowsBox<'s, A> {
 
 /// An optional label over one body.
 pub struct Section<'s, A> {
+    /// The text shown.
     pub label: Option<Shown<'s>>,
+    /// The body text.
     pub body: Body<'s, A>,
 }
 
@@ -99,6 +110,7 @@ pub struct MenuPageModel<'s, A: Pressed> {
     /// The page's panes on the wide layout: a session pane beside its tile; none where the page
     /// has no pane.
     pub panes: Option<Panes<'s, A>>,
+    /// The sections.
     pub sections: Vec<Section<'s, A>>,
     /// What stands above the search bar (Home's lead), across the page's width.
     pub above: Option<Content<'s, A>>,
@@ -121,7 +133,9 @@ pub type OwnFn<'s, A> = &'s dyn Fn(&mut Ui<'_, A>, (f32, f32, f32)) -> f32;
 /// A typed search's results: sections in the place of the page's own, placed as the page is, or
 /// as `panes` where the page has none of its own.
 pub struct Results<'s, A> {
+    /// The sections.
     pub sections: Vec<Section<'s, A>>,
+    /// The panes, if any.
     pub panes: Option<Panes<'s, A>>,
 }
 

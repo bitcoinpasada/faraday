@@ -27,9 +27,13 @@ pub struct Seen {
 
 /// The camera's picture: its size, its luma and, where the camera gives one, its NV12 chroma.
 pub struct Picture<'s> {
+    /// The width.
     pub width: u16,
+    /// The height.
     pub height: u16,
+    /// The luma.
     pub luma: &'s [u8],
+    /// The chroma, if any.
     pub chroma: Option<&'s [u8]>,
 }
 

@@ -1,6 +1,7 @@
 //! The kit's templates level: faraday-core's screens/hub_layout/, flow.rs, flow/,
 //! screens/menu_page.rs, the frame of screens/mod.rs. Section 09 §3.3.
 
+#![warn(missing_docs)]
 pub mod flow;
 pub mod menu_page;
 pub mod panes;

@@ -25,6 +25,7 @@ pub struct StatusModel<'s> {
 
 /// The line that says what the work that runs is, with the progress indicator under it.
 pub struct BusyModel<'s> {
+    /// The line of text.
     pub line: Shown<'s>,
     /// How much is done, 0 to 1, or none for work with no count.
     pub done: Option<f32>,

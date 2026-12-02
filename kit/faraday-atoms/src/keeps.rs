@@ -11,16 +11,22 @@ use crate::Pressed;
 /// was drawn.
 #[derive(Clone, Copy)]
 pub struct KeptFrost<'a> {
+    /// The sheet's anchor.
     pub sheet: Anchor,
+    /// The page's anchor.
     pub page: Anchor,
+    /// The pixels.
     pub pixels: &'a [u8],
 }
 
 /// A frosted page a frame made under `sheet` for the runtime to keep. The runtime moves the
 /// pixels into a wiping buffer and refuses them when the frame showed a secret.
 pub struct MadeFrost {
+    /// The sheet's anchor.
     pub sheet: Anchor,
+    /// The page's anchor.
     pub page: Anchor,
+    /// The pixels.
     pub pixels: Vec<u8>,
 }
 
@@ -30,20 +36,30 @@ pub struct MadeFrost {
 /// bar. The runtime lends none unless nothing but a region's motion asked for the frame.
 #[derive(Clone, Copy)]
 pub struct KeptRows<'a> {
+    /// The page's anchor.
     pub page: Anchor,
+    /// The region's anchor.
     pub region: Anchor,
+    /// The visible rectangle.
     pub view: Rect,
+    /// The offset in pixels.
     pub px: i32,
+    /// The rows.
     pub rows: &'a [u8],
 }
 
 /// The rows a frame took of a region for the runtime to keep. The runtime moves them into a
 /// wiping buffer and refuses them when the frame showed a secret or a sheet.
 pub struct MadeRows {
+    /// The page's anchor.
     pub page: Anchor,
+    /// The region's anchor.
     pub region: Anchor,
+    /// The visible rectangle.
     pub view: Rect,
+    /// The offset in pixels.
     pub px: i32,
+    /// The rows.
     pub rows: Vec<u8>,
 }
 

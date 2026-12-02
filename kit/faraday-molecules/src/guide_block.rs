@@ -66,7 +66,9 @@ pub enum GuideBody<'s, A> {
     Page(GuidePage<'s, A>),
     /// The contents: the groups that matched, or `none` where none did.
     Contents {
+        /// The groups.
         groups: Vec<GuideGroup<'s, A>>,
+        /// The none, if any.
         none: Option<GuideNone<'s, A>>,
     },
 }

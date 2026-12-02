@@ -51,11 +51,14 @@ impl HoldTone {
 
 /// A hold-to-confirm button (04 §12.1).
 pub struct HoldModel<'s, A> {
+    /// The text shown.
     pub label: Shown<'s>,
+    /// The tone.
     pub tone: HoldTone,
     /// The hold's place in the motion store (K10): the page's anchor and this make its
     /// `Motion::Hold`, which fills it while its press is held.
     pub id: Anchor,
+    /// Whether the press is offered, and how it shows.
     pub offered: Offered<A>,
 }
 

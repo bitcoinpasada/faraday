@@ -61,10 +61,13 @@ pub enum Narrow {
 /// A page's panes, declared once beside its code: what stands at the left (the session pane's
 /// model, or a pane of the page's own) and the width rule of the tile.
 pub struct Panes<'s, A> {
+    /// The left.
     pub left: Left<'s, A>,
+    /// The tile.
     pub tile: Tile,
     /// Whether the tile stands under This session's card where the window has the height.
     pub stacks: bool,
+    /// The narrow.
     pub narrow: Narrow,
     /// Where the tile's scroll stands where the tile is taller than the pair's height: a page that
     /// declares a pair declares this with it.
@@ -115,10 +118,15 @@ impl<A: Pressed> Parts<'_, '_, A> {
 /// Where a pair's two panes stand, from the room's left edge.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Place {
+    /// The card x.
     pub card_x: f32,
+    /// The card w.
     pub card_w: f32,
+    /// The pane x.
     pub pane_x: f32,
+    /// The pane w.
     pub pane_w: f32,
+    /// The gap.
     pub gap: f32,
 }
 
@@ -669,8 +677,11 @@ pub fn draw_alone<A: Pressed>(
 /// How a change of page looks under the Motion setting.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Motion {
+    /// Pages slide smoothly.
     Smooth,
+    /// Pages cross-fade.
     Crossfade,
+    /// Pages change at once.
     Off,
 }
 

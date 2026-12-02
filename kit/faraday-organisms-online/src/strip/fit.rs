@@ -16,6 +16,7 @@ pub struct Widths<'a> {
     pub fixed: f32,
     /// Size with the size's name, and alone.
     pub size: f32,
+    /// Size, with a shortened name.
     pub size_short: f32,
 }
 
@@ -35,6 +36,7 @@ pub enum Sticks {
 /// What stays in the strip.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Fit {
+    /// The sticks the strip shows.
     pub sticks: Sticks,
     /// Size reads "Size" alone.
     pub size_short: bool,

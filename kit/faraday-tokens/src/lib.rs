@@ -1,6 +1,7 @@
 //! The kit's tokens level: core/faraday-draw/src/tokens.rs; faraday-ui's pal, theme.
 //! Constants and their helpers only (K2). Section 09 §3.2.
 
+#![warn(missing_docs)]
 #![no_std]
 
 extern crate alloc;

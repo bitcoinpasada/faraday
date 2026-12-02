@@ -14,8 +14,11 @@ use faraday_tokens::palette::Role;
 
 /// One thing the open item offers: its words, its icon where it has one and what a press does.
 pub struct OfferModel<'s, A> {
+    /// The text shown.
     pub label: Shown<'s>,
+    /// The icon.
     pub icon: Option<Icon>,
+    /// What a press sends.
     pub press: A,
     /// The press opens a page or a flow: the row ends in a chevron.
     pub opens: bool,
@@ -25,7 +28,9 @@ pub struct OfferModel<'s, A> {
 
 /// What is known of the open item: its name, then a line under it.
 pub struct FactsModel<'s> {
+    /// The head line.
     pub head: Shown<'s>,
+    /// The line of text.
     pub line: Shown<'s>,
     /// The name is set in mono (a key's fingerprint).
     pub mono: bool,
@@ -33,9 +38,13 @@ pub struct FactsModel<'s> {
 
 /// The details of the open row.
 pub struct RowDetailsModel<'s, A> {
+    /// The offers heading.
     pub offers_heading: Shown<'s>,
+    /// The offers.
     pub offers: Vec<OfferModel<'s, A>>,
+    /// The facts heading.
     pub facts_heading: Shown<'s>,
+    /// The facts.
     pub facts: Option<FactsModel<'s>>,
     /// Keys the scroll of the card's content.
     pub scroll: Anchor,

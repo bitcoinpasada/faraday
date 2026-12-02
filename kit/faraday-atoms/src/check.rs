@@ -9,7 +9,9 @@ use faraday_draw::icons::Icon;
 
 /// The checkbox: its press is the row's, so the model says whether it is enabled.
 pub struct CheckModel<'s, A> {
+    /// Whether it is on.
     pub on: bool,
+    /// Whether the press is offered, and how it shows.
     pub offered: Offered<A>,
     /// The row's label, which the row draws.
     pub label: core::marker::PhantomData<&'s ()>,

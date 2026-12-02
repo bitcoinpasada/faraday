@@ -28,8 +28,11 @@ use crate::screen::page_room;
 /// presentation kernel, since the kit may not name the kernel (04 §5).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Width {
+    /// The column's width.
     Column,
+    /// A wide card.
     Wide,
+    /// The full width.
     Full,
 }
 
@@ -49,6 +52,7 @@ pub struct ChoiceRow<'s, A> {
 
 /// The chip at the head of the card: where the flow goes next.
 pub struct Chip<'s, A> {
+    /// The text shown.
     pub label: Shown<'s>,
     /// What a press on it does; none for a chip that only says.
     pub offered: Option<Offered<A>>,
@@ -57,14 +61,18 @@ pub struct Chip<'s, A> {
 /// A step's pick as the pane holds it in place of Your choices: the question, then groups of
 /// rows each under a heading.
 pub struct Pick<'s, A> {
+    /// The question.
     pub question: Shown<'s>,
+    /// The groups.
     pub groups: Vec<(Shown<'s>, Vec<RowModel<'s, A>>)>,
 }
 
 /// The last step's take-away as the pane holds it in place of Your choices: a heading over
 /// content (rows, and the button that writes them).
 pub struct Take<'s, A> {
+    /// The head line.
     pub head: Shown<'s>,
+    /// The body text.
     pub body: Content<'s, A>,
 }
 
