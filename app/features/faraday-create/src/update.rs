@@ -1,8 +1,8 @@
 use faraday_kernel::session::Changed;
 use faraday_kernel::shared::Changed as Shared;
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, Loss, Notice, StepFlow,
-    Steps, View, Width,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, Loss, Notice, Onward,
+    StepFlow, Steps, View, Width,
 };
 
 use crate::cards::reveal;
@@ -406,6 +406,21 @@ impl StepFlow for MakeWallet {
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (MakeWallet, FlowFx<MakeWallet>) {
         (MakeWallet::new(), FlowFx::<MakeWallet>::none())
+    }
+
+    /// Quorum holds several values, so it has Continue. Kind and the backup form are one choice
+    /// each and move on by themselves. Keys is the act of making the wallet and Check's is the
+    /// person's answer that it matches: each has its own word. While the make waits on its
+    /// Confirm sheet, the sheet's own Continue stands instead.
+    fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
+        match self.at {
+            Step::Kind | Step::BackupForm => Onward::Hidden,
+            Step::Quorum => Onward::Ready,
+            Step::Keys if self.confirm.is_some() => Onward::Hidden,
+            Step::Keys => Onward::of(self.keys_unready()),
+            Step::Check if self.draft.made.is_some() => Onward::Ready,
+            Step::Check => Onward::Hidden,
+        }
     }
 
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<MakeWallet>, Refusal> {

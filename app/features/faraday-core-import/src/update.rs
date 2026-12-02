@@ -3,8 +3,8 @@ use faraday_core_wallet::{Passphrase, read_file};
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{AddRefusal, AddWallet, FileKind, TakeFile, WalletSource};
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Job, JobKind, Notice, Public,
-    StepFlow, Steps, Ticket, View, Width,
+    Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Job, JobKind, Notice, Onward,
+    Public, StepFlow, Steps, Ticket, View, Width,
 };
 use faraday_pass_field as pass;
 use faraday_port::Text;
@@ -415,6 +415,14 @@ impl StepFlow for CoreImport {
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (CoreImport, FlowFx<CoreImport>) {
         (CoreImport::new(), FlowFx::<CoreImport>::none())
+    }
+
+    fn onward(&self, view: &View<'_>) -> Onward<Refusal> {
+        match self.at {
+            Step::File => Onward::of(self.blocked(view)),
+            Step::Result if self.wallet().is_some() => Onward::Ready,
+            Step::Result => Onward::Hidden,
+        }
     }
 
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<CoreImport>, Refusal> {

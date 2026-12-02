@@ -332,7 +332,7 @@ impl Convert {
                 ))),
                 line: Shown::plain(s.convert_from_aezeed),
                 on: true,
-                press: FlowPress::Forward,
+                press: FlowPress::Own(Press::Onward),
                 tip: None,
             });
         }
@@ -353,7 +353,7 @@ impl Convert {
                     ],
                 )),
                 on: true,
-                press: FlowPress::Forward,
+                press: FlowPress::Own(Press::Onward),
                 tip: None,
             });
         }

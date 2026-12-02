@@ -103,6 +103,8 @@ pub enum Press {
     N(i8),
     /// A change to the SLIP-39 shape.
     Slip(Slip),
+    /// A From row that is the whole answer (the aezeed or the SLIP-39 set held): opens To.
+    Onward,
     /// Make the result from the settings.
     Make,
     /// The next or previous share of a result of several.

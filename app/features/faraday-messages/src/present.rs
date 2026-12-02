@@ -141,20 +141,6 @@ fn sign_button<'s>(
     }
 }
 
-/// Continue: the flow's Forward, refused as the flow refuses it.
-fn forward<'s>(label: &'static str, why: Option<SignRefusal>) -> ButtonModel<'s, SignOf> {
-    ButtonModel {
-        label: Shown::plain(label),
-        style: Style::Filled,
-        offered: match why {
-            None => Offered::Yes(FlowPress::Forward),
-            Some(why) => Offered::Refused(FlowPress::Forward, faraday_present::refused(&why)),
-        },
-        chosen: false,
-        icon: None,
-    }
-}
-
 impl SignFlow {
     /// The Address card: a row for each wallet, dimmed with its reason where it cannot sign, and
     /// the receive index.
@@ -227,8 +213,6 @@ impl SignFlow {
                 ),
             ]));
         }
-        let none = self.chosen().is_none().then_some(SignRefusal::NoneChosen);
-        blocks.push(Block::Buttons(vec![forward(s.message_continue, none)]));
         blocks
     }
 
@@ -250,20 +234,14 @@ impl SignFlow {
                 &[&Text::num(field.chars() as u64)],
             ))));
         }
-        blocks.push(Block::Buttons(vec![
-            sign_button(
-                self,
-                view,
-                s.message_scan,
-                Style::Tonal,
-                SignPress::Scan,
-                false,
-            ),
-            forward(
-                s.message_continue,
-                field.is_empty().then_some(SignRefusal::NotWritten),
-            ),
-        ]));
+        blocks.push(Block::Buttons(vec![sign_button(
+            self,
+            view,
+            s.message_scan,
+            Style::Tonal,
+            SignPress::Scan,
+            false,
+        )]));
         blocks
     }
 
@@ -331,6 +309,10 @@ impl SignFlow {
 
 impl ShowFlow for SignFlow {
     type Press = SignPress;
+
+    fn onward_label(&self, _at: SignStep, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        show.strings().message_continue
+    }
 
     fn title(&self, step: SignStep, show: &Show<'_>) -> Line {
         let s = show.strings();

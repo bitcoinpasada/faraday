@@ -9,8 +9,8 @@
 
 use faraday_kernel::session::{MessageAt, MessageRefusal, SignMessage, WaitingItem, WalletView};
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Message, Notice, Public,
-    ScanFor, StepFlow, Steps, View, WalletId, Width,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Message, Notice, Onward,
+    Public, ScanFor, StepFlow, Steps, View, WalletId, Width,
 };
 use faraday_port::Text;
 use faraday_psbt::message::{Error, Format as Standard, Signed, verify};
@@ -613,6 +613,17 @@ impl StepFlow for SignFlow {
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (SignFlow, FlowFx<SignFlow>) {
         (SignFlow::new(), FlowFx::<SignFlow>::none())
+    }
+
+    fn onward(&self, _view: &View<'_>) -> Onward<SignRefusal> {
+        match self.at {
+            SignStep::Address => {
+                Onward::of(self.wallet.is_none().then_some(SignRefusal::NoneChosen))
+            }
+            SignStep::Text => Onward::of(self.field.is_empty().then_some(SignRefusal::NotWritten)),
+            // A single choice moves on by itself; the signature is the end.
+            SignStep::Format | SignStep::Signature => Onward::Hidden,
+        }
     }
 
     fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<SignFlow>, SignRefusal> {

@@ -36,6 +36,12 @@ pub trait StepFlow: AtLock + Sized + 'static {
 
     fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (Self, FlowFx<Self>);
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<Self>, Self::Refusal>;
+    /// The open step's Continue, from the step's own state: the container draws it (F-owned
+    /// here, never a feature's button). `Hidden` where the step goes on by its own presses.
+    /// `Refused` must be what `forward` would refuse with.
+    fn onward(&self, _view: &View<'_>) -> Onward<Self::Refusal> {
+        Onward::Hidden
+    }
     fn back(&mut self) -> Back;
     /// A row of Your choices; false: not reachable.
     fn open(&mut self, s: Self::Step) -> bool;
@@ -63,6 +69,26 @@ pub trait StepFlow: AtLock + Sized + 'static {
     /// (`AtLock::held_files`, which `Flow` calls through this).
     fn held_in(&self, into: &mut HeldFiles) {
         AtLock::held_files(self, into);
+    }
+}
+
+/// Whether the open step has a Continue, and whether it is pressable.
+pub enum Onward<R> {
+    /// The step has none.
+    Hidden,
+    /// `forward` would accept.
+    Ready,
+    /// `forward` would refuse with this.
+    Refused(R),
+}
+
+impl<R> Onward<R> {
+    /// `Ready` where there is no refusal, else the refusal.
+    pub fn of(refusal: Option<R>) -> Onward<R> {
+        match refusal {
+            None => Onward::Ready,
+            Some(why) => Onward::Refused(why),
+        }
     }
 }
 
@@ -363,7 +389,15 @@ impl<F: StepFlow> Feature for F {
         let inner = &state.inner;
         match msg {
             FlowMsg::CancelSure | FlowMsg::CancelNot => None,
-            FlowMsg::Forward => inner.running().then_some(FlowRefusal::Running),
+            FlowMsg::Forward => {
+                if inner.running() {
+                    return Some(FlowRefusal::Running);
+                }
+                match inner.onward(view) {
+                    Onward::Refused(why) => Some(FlowRefusal::Own(why)),
+                    Onward::Hidden | Onward::Ready => None,
+                }
+            }
             FlowMsg::Back => {
                 if inner.running() {
                     return Some(FlowRefusal::Running);

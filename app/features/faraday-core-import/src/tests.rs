@@ -216,8 +216,11 @@ fn read_is_refused_while_a_stick_is_in_the_way() {
     let mut state = chosen(&cx);
     let refused = <CoreImport as Feature>::refuses(&state, &FlowMsg::Forward, &cx.view);
     assert!(
-        refused.is_none(),
-        "the flow's own refusal comes from forward"
+        matches!(
+            refused,
+            Some(faraday_kernel::FlowRefusal::Own(Refusal::Stick(_)))
+        ),
+        "the container's Continue is drawn refused with the stick's words"
     );
     let fx = send(&mut state, &cx, FlowMsg::Forward);
     assert!(fx.changes.is_empty());

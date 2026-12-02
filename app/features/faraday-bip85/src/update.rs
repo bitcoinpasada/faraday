@@ -5,8 +5,8 @@ use faraday_bip::bip85::MAX_INDEX;
 use faraday_kernel::session::AddChild;
 use faraday_kernel::vaults::{Put, PutRefusal};
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Gate, Notice, Public, StepFlow,
-    Steps, View, Width,
+    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Gate, Notice, Onward, Public,
+    StepFlow, Steps, View, Width,
 };
 use faraday_keys::Reveal;
 use faraday_keys::bip85::App as KeysApp;
@@ -28,6 +28,17 @@ pub enum Step {
 }
 
 pub(crate) const ORDER: [Step; 4] = [Step::Key, Step::App, Step::Index, Step::Value];
+
+impl Bip85 {
+    /// Why the open step cannot go on: no key picked, or an index BIP-85 does not take.
+    fn onward_refusal(&self) -> Option<Refusal> {
+        match self.at {
+            Step::Key if self.key.is_none() => Some(Refusal::NoKey),
+            Step::Index if self.index().is_none() => Some(Refusal::BadIndex),
+            _ => None,
+        }
+    }
+}
 
 impl Step {
     pub(crate) fn place(self) -> usize {
@@ -404,11 +415,18 @@ impl StepFlow for Bip85 {
         (Bip85::new(), FlowFx::<Bip85>::none())
     }
 
-    fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<Bip85>, Refusal> {
+    fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
         match self.at {
-            Step::Key if self.key.is_none() => return Err(Refusal::NoKey),
-            Step::Index if self.index().is_none() => return Err(Refusal::BadIndex),
-            _ => {}
+            // A step of one choice moves on by itself (a WIF or xprv has no length to set).
+            Step::Value => Onward::Hidden,
+            Step::App if matches!(self.app, App::Wif | App::Xprv) => Onward::Hidden,
+            _ => Onward::of(self.onward_refusal()),
+        }
+    }
+
+    fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<Bip85>, Refusal> {
+        if let Some(why) = self.onward_refusal() {
+            return Err(why);
         }
         self.done[self.at.place()] = true;
         if let Some(next) = ORDER.get(self.at.place() + 1) {

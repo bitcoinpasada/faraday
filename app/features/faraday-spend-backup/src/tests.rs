@@ -905,6 +905,14 @@ fn drawn_in(flow: &SpendBackup, cx: &Ctx<'_>) -> Vec<(String, FlowPress<Step, Pr
                 }
             }
         }
+        // The container's Continue stands with the card's controls.
+        if let Some(b) = faraday_present::onward_button(flow, &cx.view, show) {
+            match b.offered {
+                Offered::Yes(p) => out.push((b.label.as_str().to_owned(), p, true)),
+                Offered::Refused(p, _) => out.push((b.label.as_str().to_owned(), p, false)),
+                Offered::No => {}
+            }
+        }
         out
     })
 }
@@ -923,6 +931,9 @@ fn said_in(flow: &SpendBackup, cx: &Ctx<'_>) -> Vec<String> {
                 }
                 _ => {}
             }
+        }
+        if let Some(b) = faraday_present::onward_button(flow, &cx.view, show) {
+            out.push(b.label.as_str().to_owned());
         }
         out
     })

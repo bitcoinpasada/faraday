@@ -1,6 +1,6 @@
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Loss, Notice, Public, StepFlow, Steps,
-    View, Width,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Loss, Notice, Onward, Public,
+    StepFlow, Steps, View, Width,
 };
 
 use crate::edit::{self, Gated};
@@ -151,6 +151,26 @@ impl StepFlow for BackupFlow {
             flow.take_holds(holds);
         }
         (flow, fx)
+    }
+
+    fn onward(&self, view: &View<'_>) -> Onward<Refusal> {
+        match self.shown() {
+            Step::Where => {
+                let min = self.kind.min_places();
+                Onward::of((self.plan.stick_places().len() < min).then_some(Refusal::AtLeast(min)))
+            }
+            // An earlier card of the flow, looked at again, has none: the step's own moves on.
+            // A session still holding what was made or typed brings in no stick.
+            Step::Sticks if !view.facts.clean => Onward::Refused(Refusal::Waiting),
+            Step::Sticks if self.step != Step::Sticks => Onward::Hidden,
+            Step::Sticks => Onward::of((!self.sticks_ready()).then_some(Refusal::Waiting)),
+            // Not wired to the session yet: drawn refused.
+            Step::Vaults | Step::Make | Step::Lock | Step::Write => {
+                Onward::Refused(Refusal::Waiting)
+            }
+            Step::Done if self.all_written() => Onward::Ready,
+            Step::Done => Onward::Hidden,
+        }
     }
 
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<BackupFlow>, Refusal> {

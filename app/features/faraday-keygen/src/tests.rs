@@ -790,29 +790,20 @@ fn typed_entries_make_the_words_tapped_entries_make() {
     });
 }
 
-/// What the card's buttons offer as the flow's Next: the label of each button that sends Forward and whether it is live.
+/// What the container's Continue offers on the step: its label and whether it is live; none where
+/// the step has no Continue.
 fn next_buttons(kg: &KeyGen) -> Vec<(String, bool)> {
     use faraday_organisms::Offered;
-    use faraday_organisms::content::Block;
-    use faraday_present::{FlowPress, ShowFlow};
     view().showing(|view, show| {
-        let mut out = Vec::new();
-        for block in kg.card(view, show).0 {
-            if let Block::Buttons(buttons) = block {
-                for b in buttons {
-                    match b.offered {
-                        Offered::Yes(FlowPress::Forward) => {
-                            out.push((b.label.as_str().to_owned(), true))
-                        }
-                        Offered::Refused(FlowPress::Forward, _) => {
-                            out.push((b.label.as_str().to_owned(), false))
-                        }
-                        _ => {}
-                    }
-                }
-            }
-        }
-        out
+        faraday_present::onward_button(kg, view, show)
+            .map(|b| {
+                (
+                    b.label.as_str().to_owned(),
+                    matches!(b.offered, Offered::Yes(_)),
+                )
+            })
+            .into_iter()
+            .collect()
     })
 }
 

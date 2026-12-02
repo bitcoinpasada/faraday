@@ -2,8 +2,8 @@ use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::{NotSigned, Sign, SignRefusal, WaitingItem};
 use faraday_kernel::vaults::{NoteAmounts, SignedAmounts};
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Loss, Notice, Public, StepFlow,
-    Steps, Ticket, View, Width,
+    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Loss, Notice, Onward, Public,
+    StepFlow, Steps, Ticket, View, Width,
 };
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
@@ -111,6 +111,24 @@ impl StepFlow for Spend {
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (Spend, FlowFx<Spend>) {
         (Spend::new(), FlowFx::<Spend>::none())
+    }
+
+    fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
+        if self.open.is_none() {
+            return Onward::Hidden;
+        }
+        match self.at() {
+            // Signing and finishing press their own acts (Sign here, the files out).
+            Step::Sign | Step::Finish => Onward::Hidden,
+            Step::Wallet
+            | Step::Check
+            | Step::Transaction
+            | Step::Txid
+            | Step::Signers
+            | Step::Collect
+            | Step::Path
+            | Step::Nonces => Onward::Ready,
+        }
     }
 
     fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<Spend>, Refusal> {

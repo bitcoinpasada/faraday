@@ -1679,6 +1679,11 @@ A vault that gains a record is changed, and is sealed as any changed vault is; `
   unreadable record and a read-only vault (§7.5's reason) and the ceiling's trim of signed amounts
   (a made vault cannot be brought to its ceiling).
 
+- **Rule A42.** A step flow declares each step's Continue in `StepFlow::onward` (`Hidden` for a
+  step of one choice, `Ready` or `Refused(reason)` for a step of several values or whose press is
+  the act, F338); the flow container draws it and no feature names `FlowPress::Forward`. Held by
+  `lint-layers` and by the update tests of each flow's `onward`.
+
 **Open:** built: `Amounts`, `NoteAmounts`, `vaults::Read::amounts`, the record's codec and the write
 at a sealing `Close` and at a vault's own Lock (`faraday-vault-seal` `amounts`, `faraday-vaults`
 `signed`), read where the owner keeps what Unlock opened and followed at `Settings(Choices)`, with what waits carried across a lock, and the refusal itself: the session's `Sign` calls `view.vaults.amounts().refused(&tx_hash,
@@ -1774,6 +1779,9 @@ pub trait StepFlow: AtLock + Sized + 'static {
 
     // What the runner calls.
     fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (Self, FlowFx<Self>);
+    /// The open step's Continue, drawn by the container (F338): `Hidden` for a step of one choice,
+    /// `Ready` or `Refused(what forward would refuse with)` for a step of several values or an act.
+    fn onward(&self, view: &View<'_>) -> Onward<Self::Refusal> { Onward::Hidden }
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<Self>, Self::Refusal>;
     fn back(&mut self) -> Back;                     // Stepped | Leave
     fn open(&mut self, s: Self::Step) -> bool;      // a row of Your choices; false: not reachable
@@ -2065,6 +2073,7 @@ hold a secret (P14).
 | A36 | only a feature that carries its item sends `Follow`, and carries it on `Moves` | update tests of each such feature and of the session |
 | A37, A38 | the nonce history is the vault owner's, kept only while the setting is on and a vault is open, written at a sealing lock | `lint-layers` (owner edges); `clippy.toml`; update tests of the vault owner |
 | A39 | a silent payments wallet's label count in a vault is raised, never lowered | update tests of the vault owner |
+| A42 | the flow container draws Continue from the step's `onward`; no feature names `FlowPress::Forward` | `lint-layers` |
 | A40, A41 | the signed amounts are the vault owner's, compared and noted whatever the setting says, written (setting on only) at a sealing lock and at a vault's own Lock, never over a record the vault holds | `lint-layers` (owner edges); `clippy.toml`; update tests of the vault owner |
 
 ## Changes asked of earlier sections

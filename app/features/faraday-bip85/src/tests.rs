@@ -6,7 +6,7 @@ use faraday_bip::keys::{Fingerprint, Network};
 use faraday_kernel::session::{self, FileView, KeyView, WaitingItem, WalletView};
 use faraday_kernel::shared::AnyChange;
 use faraday_kernel::vaults::{self, Change as VaultChange};
-use faraday_kernel::{AtLock, Ctx, Edits, KeyId, Line, StepFlow, WalletId, Worded};
+use faraday_kernel::{AtLock, Ctx, Edits, KeyId, Line, Notice, Onward, StepFlow, WalletId, Worded};
 use faraday_keys::Keys;
 use faraday_keys::vault::{OpenVaults, VaultId};
 use faraday_organisms::Offered;
@@ -419,7 +419,10 @@ fn an_invalid_index_does_not_open_the_value_card_and_enter_continues() {
             let _ = flow.own(Own::Key(Key::Char(c)), cx);
         }
         assert!(flow.index().is_none());
-        assert_eq!(drawn(&flow, cx, EN.bip85_continue), Some(Drawn::Off));
+        assert!(matches!(
+            flow.onward(&cx.view),
+            Onward::Refused(Refusal::BadIndex)
+        ));
         let _ = flow.open(Step::Value);
         assert_eq!(flow.at, Step::Index, "the Value row opens nothing");
         let _ = flow.own(Own::Key(Key::Enter), cx);
@@ -441,7 +444,10 @@ fn the_key_is_needed_and_save_names_the_open_vault() {
     let tv = TestView::device_on(Network::Mainnet);
     with_cx(&s, &tv, |cx| {
         let mut flow = Bip85::new();
-        assert_eq!(drawn(&flow, cx, EN.bip85_continue), Some(Drawn::Off));
+        assert!(matches!(
+            flow.onward(&cx.view),
+            Onward::Refused(Refusal::NoKey)
+        ));
         assert!(matches!(flow.forward(cx), Err(Refusal::NoKey)));
         to_value(&mut flow, fp, 0, 12, cx);
         assert_eq!(drawn(&flow, cx, EN.bip85_save), Some(Drawn::Refused));

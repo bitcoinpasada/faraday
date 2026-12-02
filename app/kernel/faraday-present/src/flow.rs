@@ -1,6 +1,8 @@
 //! The step-flow template filled from `StepFlow` (04 §5).
 
-use faraday_kernel::{CancelOffer, Flow, FlowMsg, Line, Loss, Show, StepFlow, View, Width, Worded};
+use faraday_kernel::{
+    CancelOffer, Flow, FlowMsg, Line, Loss, Onward, Show, StepFlow, View, Width, Worded,
+};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
 use faraday_organisms::{ButtonModel, ButtonsModel, Offered, Pressed, Shown, Style, Ui};
@@ -20,6 +22,12 @@ where
     type Press: Pressed;
 
     fn title(&self, s: Self::Step, show: &Show<'_>) -> Line;
+
+    /// The word on the container's Continue where the step has one; the step names its own
+    /// where the specification does (Spend's signers count).
+    fn onward_label(&self, _at: Self::Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        show.strings().flow_continue
+    }
 
     /// One line of Your choices: never a secret (`Answer: Public`).
     fn choice(&self, a: &Self::Answer, show: &Show<'_>) -> ChoiceLine;
@@ -100,6 +108,32 @@ where
     }
 }
 
+/// The step's Continue as the container draws it, from the step's own state: none for a step of
+/// one choice, live where `forward` would accept, refused with its reason otherwise. (`fill`
+/// puts the flow's own gate on it too, so it is refused while a step runs.) A feature's tests
+/// read the button here, the one place it is made.
+pub fn onward_button<'s, F: ShowFlow>(
+    inner: &F,
+    view: &View<'_>,
+    show: &Show<'s>,
+) -> Option<ButtonModel<'s, PressOf<F>>>
+where
+    <F as StepFlow>::Own: From<<F as ShowFlow>::Press>,
+{
+    let offered = match inner.onward(view) {
+        Onward::Hidden => return None,
+        Onward::Ready => Offered::Yes(FlowPress::Forward),
+        Onward::Refused(why) => Offered::Refused(FlowPress::Forward, crate::help::refused(&why)),
+    };
+    Some(ButtonModel {
+        label: Shown::plain(inner.onward_label(inner.at(), view, show)),
+        style: Style::Filled,
+        offered,
+        chosen: false,
+        icon: None,
+    })
+}
+
 /// Fills the step-flow template's model from `StepFlow` and `ShowFlow`, once, for every flow.
 #[allow(
     clippy::disallowed_methods,
@@ -165,6 +199,15 @@ where
     model = model.with_choices(choices);
     if let Some(under) = inner.under(view, show) {
         model = model.with_under(under);
+    }
+    if !matches!(inner.onward(view), Onward::Hidden) {
+        model = model.with_forward(ButtonsModel::row(vec![ButtonModel {
+            label: Shown::plain(inner.onward_label(at, view, show)),
+            style: Style::Filled,
+            offered: gate(FlowMsg::Forward, FlowPress::Forward),
+            chosen: false,
+            icon: None,
+        }]));
     }
     if inner.cancel() != CancelOffer::NotOffered {
         model = model.with_cancel(gate(FlowMsg::Cancel, FlowPress::Cancel));

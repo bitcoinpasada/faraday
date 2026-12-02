@@ -331,6 +331,16 @@ them. The end card counts in "Step N of M" and the back stop applies to it (Make
 card included). A flow's forward action (`FlowModel::with_forward`) ends its last card on the wide
 layout and stands in the pin bar on the small panel.
 
+**The container draws Continue** (F338). A feature's card holds no Continue button; each step
+declares its kind and the container draws the button from it, pressable where the flow's `forward`
+would accept and otherwise drawn refused with its reason. A step that asks one thing (a kind, Yes
+or No, a format, a size) has none: the choice moves on and pressing the option chosen already moves
+on too (F103). A step of several values (steppers, ticks, typing), or one whose press is itself the
+act (the words quiz's answer), has Continue. A deliberate act (Sign with, writing a stick, making a
+key, making a wallet, wiping) is a named button; where it is the step's forward press the container
+words it with the step's own word ("Make the wallet", "It matches", Spend's "Continue" under the
+signers count).
+
 A flow whose last step makes something names its take-away (`FlowModel::with_take`, `flow::Take`:
 the files made, by name in the outbox with the SHA-256 of their bytes, and the codes to scan). Where
 the pair stands the pane draws it in place of Your choices: the heading "Take with you", each file a
@@ -345,7 +355,7 @@ lock first (signing leaves keys in memory) and the flow ends with the lock, so "
 flow, the next steps in the pane, the pane settling back after a write, the ticks kept through the
 lock and the button writing only the files of its own rows are not built on `main`. *Not built on
 next:* the template draws a take-away in the pane (04 §12.3); `ShowFlow` gives none, the fill calls
-neither `with_take` nor `with_forward`, and Sign a message (`faraday-messages`) fills no take-away.
+no `with_take`, and Sign a message (`faraday-messages`) fills no take-away.
 
 ## 8. The flows and how each maps
 

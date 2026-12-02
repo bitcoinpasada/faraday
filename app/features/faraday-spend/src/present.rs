@@ -172,17 +172,6 @@ impl Spend {
         }
     }
 
-    /// Continue: the open step's own move on.
-    fn go<'s>(&self, s: &'static Strings) -> Block<'s, P> {
-        Block::Buttons(vec![ButtonModel {
-            label: Shown::plain(s.signers_count_continue),
-            style: Style::Filled,
-            offered: Offered::Yes(FlowPress::Forward),
-            chosen: false,
-            icon: None,
-        }])
-    }
-
     fn fact<'s>(label: &'static str, value: Text) -> Block<'s, P> {
         Block::Fact {
             label: Shown::plain(label),
@@ -460,6 +449,10 @@ impl Spend {
 impl ShowFlow for Spend {
     type Press = Press;
 
+    fn onward_label(&self, _at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        show.strings().signers_count_continue
+    }
+
     fn title(&self, step: Step, show: &Show<'_>) -> Line {
         Line::Fixed(name(show.strings(), step))
     }
@@ -499,7 +492,6 @@ impl ShowFlow for Spend {
                             .map_or(s.step_no_loaded_wallet, |name| name.as_str()),
                     ),
                 ));
-                blocks.push(self.go(s));
             }
             Step::Check => {
                 blocks.push(Self::fact(
@@ -507,7 +499,6 @@ impl ShowFlow for Spend {
                     summary(s, w, Step::Wallet),
                 ));
                 blocks.push(Block::Heading(Shown::plain(s.step_summary_addresses)));
-                blocks.push(self.go(s));
             }
             Step::Transaction => {
                 blocks.push(Self::fact(
@@ -575,18 +566,15 @@ impl ShowFlow for Spend {
                         offered: self.offered(view, Press::Hold),
                     }));
                 }
-                blocks.push(self.go(s));
             }
             Step::Txid => {
                 blocks.push(Self::fact(
                     s.spend_panel_txid,
                     Text::of(&w.spend.txid.to_string()),
                 ));
-                blocks.push(self.go(s));
             }
             Step::Signers => {
                 blocks.push(Self::fact(s.app_signers, summary(s, w, Step::Signers)));
-                blocks.push(self.go(s));
             }
             Step::Sign => {
                 blocks.push(Self::fact(s.app_sign, summary(s, w, Step::Sign)));
@@ -608,7 +596,6 @@ impl ShowFlow for Spend {
                         ],
                     ),
                 ));
-                blocks.push(self.go(s));
             }
             Step::Finish => {
                 blocks.push(Self::fact(s.app_finish, summary(s, w, Step::Finish)));
@@ -629,7 +616,6 @@ impl ShowFlow for Spend {
             }
             Step::Path | Step::Nonces => {
                 blocks.push(Self::fact(name(s, self.at()), summary(s, w, self.at())));
-                blocks.push(self.go(s));
             }
         }
         Content(blocks)

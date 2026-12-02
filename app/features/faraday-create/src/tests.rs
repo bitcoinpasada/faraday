@@ -9,7 +9,7 @@ use faraday_kernel::session::{
     AddRefusal, Confirm, Done, Follow, Followed, KeyView, WalletSource, WalletView,
 };
 use faraday_kernel::shared::{AnyChange, Done as Reply};
-use faraday_kernel::{AtLock, Ctx, Edits, FlowMsg, KeyId, StepFlow, WalletId, session};
+use faraday_kernel::{AtLock, Ctx, Edits, FlowMsg, KeyId, Onward, StepFlow, WalletId, session};
 use faraday_keys::Keys;
 use faraday_organisms::content::Block;
 use faraday_present::{FlowPress, ShowFlow};
@@ -478,6 +478,28 @@ fn a_codex32_single_key_is_not_made_on_the_keys_card() {
     let _ = press(&mut words, &c, Press::Kind(NewKind::NativeSegwit.index()));
     let _ = press(&mut words, &c, Press::Backup(BackupForm::Words.index()));
     assert!(refused(&words, &c, Press::KeyOnCard(0)).is_none());
+}
+
+/// Invariant: The container's Continue is declared by the step (F103): none on Kind and the backup form, which move on at the choice; on Quorum, which holds several values; on Keys while the slots are filled, refused until then; and on Check only once the wallet is made.
+/// Regression: Keys and Check never declared a Continue, so a new wallet could not be finished by touch or click.
+/// Owner: app
+#[test]
+fn each_step_declares_its_continue() {
+    let (tv, s) = (view(), Session::of(&[0]));
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::new();
+    assert!(matches!(f.onward(&c.view), Onward::Hidden));
+    let _ = press(&mut f, &c, Press::Kind(NewKind::Taproot.index()));
+    assert!(matches!(f.onward(&c.view), Onward::Hidden));
+    let _ = press(&mut f, &c, Press::Backup(BackupForm::Words.index()));
+    assert_eq!(f.at, Step::Keys);
+    assert!(matches!(
+        f.onward(&c.view),
+        Onward::Refused(Refusal::SlotEmpty(0))
+    ));
+    let mut multi = MakeWallet::new();
+    let _ = press(&mut multi, &c, Press::Kind(NewKind::Multi.index()));
+    assert!(matches!(multi.onward(&c.view), Onward::Ready));
 }
 
 /// Invariant: Continue needs a kind, then goes Kind, Quorum, Keys, Check for a multisig and Kind, Backup form, Keys, Check for a single key; Back walks the same list in reverse and leaves from Kind.

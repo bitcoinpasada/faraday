@@ -49,6 +49,8 @@ fn offers(f: &BackupFlow, view: &View<'_>) -> Vec<Offered<P>> {
                 _ => {}
             }
         }
+        // The container's Continue stands last, as it does on the screen.
+        all.extend(faraday_present::onward_button(f, view, show).map(|b| b.offered));
     });
     all
 }

@@ -1,9 +1,9 @@
 use faraday_kernel::session::Hold;
 use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, Gate, KeyId,
-    Loss, Notice, Public, StepFlow, Steps, View, Width,
+    Loss, Notice, Onward, Public, StepFlow, Steps, View, Width,
 };
-use faraday_key_making::{COUNTS, LockRefusal, Press as Making};
+use faraday_key_making::{COUNTS, LockRefusal, Press as Making, QuizState};
 
 use crate::start::Start;
 use crate::steps::{Answer, MADE, Step};
@@ -273,6 +273,26 @@ impl StepFlow for KeyGen {
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (KeyGen, FlowFx<KeyGen>) {
         (KeyGen::new(false), FlowFx::<KeyGen>::none())
+    }
+
+    fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
+        let making = &self.making;
+        match self.at {
+            Step::Enter => {
+                let (have, need) = making.progress();
+                Onward::of(
+                    (!making.made() && !making.ready())
+                        .then_some(Refusal::EntriesShort { have, need }),
+                )
+            }
+            Step::Words => Onward::Ready,
+            // Done stands once the quiz is skipped or passed; before it the answers press.
+            Step::Quiz => match making.quiz() {
+                Some(q) if making.skipped() || q.state() == QuizState::Passed => Onward::Ready,
+                _ => Onward::Hidden,
+            },
+            Step::Start | Step::Length | Step::Source | Step::Key => Onward::Hidden,
+        }
     }
 
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<KeyGen>, Refusal> {

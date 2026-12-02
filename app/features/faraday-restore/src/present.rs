@@ -172,13 +172,6 @@ impl Restore {
                     n < crate::kind::MAX_KEYS,
                 ),
             ]),
-            Block::Buttons(vec![ButtonModel {
-                label: Shown::plain(s.restore_continue),
-                style: Style::Filled,
-                offered: Offered::Yes(FlowPress::Forward),
-                chosen: false,
-                icon: None,
-            }]),
         ]
     }
 
@@ -276,6 +269,10 @@ use crate::Kind;
 
 impl ShowFlow for Restore {
     type Press = Press;
+
+    fn onward_label(&self, _at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        show.strings().restore_continue
+    }
 
     fn title(&self, step: Step, show: &Show<'_>) -> Line {
         let s = show.strings();

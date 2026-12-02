@@ -1762,7 +1762,9 @@ fn making_a_wallet_on(mut run: Run) -> Run {
 }
 
 /// Whether the person is still in Make a new wallet: its Cancel is drawn.
-fn in_make_a_wallet(run: &Run) -> bool {
+fn in_make_a_wallet(run: &mut Run) -> bool {
+    // Cancel stands below the card on the small panel: scroll to it before looking.
+    run.scroll_to(&create_flow(faraday_present::FlowPress::Cancel));
     has(run, &create_flow(faraday_present::FlowPress::Cancel))
 }
 
@@ -1819,19 +1821,20 @@ fn leaving_make_a_new_wallet_empties_the_key_on_its_card() {
 #[test]
 fn the_idle_lock_holds_off_while_a_new_wallets_key_is_kept_nowhere() {
     let mut run = making_a_wallet_with_a_key();
-    assert!(in_make_a_wallet(&run));
+    assert!(in_make_a_wallet(&mut run));
     run.fixtures.advance(1_000);
     run.settle();
     run.fixtures.advance(45 * 60_000);
     run.settle();
-    assert!(in_make_a_wallet(&run), "the flow and its key stay");
+    assert!(in_make_a_wallet(&mut run), "the flow and its key stay");
     assert_eq!(run.sheets(), 0, "no warning or Locked sheet came up");
     assert!(!run.fixtures.ended());
 
     // The creation is cancelled: nothing holds the lock off any longer.
+    run.scroll_to(&create_flow(faraday_present::FlowPress::Cancel));
     run.touch(&create_flow(faraday_present::FlowPress::Cancel));
     run.touch(&create_flow(faraday_present::FlowPress::CancelSure));
-    assert!(!in_make_a_wallet(&run));
+    assert!(!in_make_a_wallet(&mut run));
     run.fixtures.advance(1_000);
     run.settle();
     run.fixtures.advance(26 * 60_000);
@@ -2018,14 +2021,14 @@ fn a_new_single_key_wallet_is_finished_by_presses_alone() {
     run.touch(&forward);
     run.rest();
     // Check is open: its Back and Cancel are drawn.
-    assert!(in_make_a_wallet(&run), "Keys' Continue opens Check");
+    assert!(in_make_a_wallet(&mut run), "Keys' Continue opens Check");
     assert!(has(&run, &create_flow(faraday_present::FlowPress::Back)));
     // Check: Continue marks the wallet checked and Back up begins.
     run.scroll_to(&forward);
     run.touch(&forward);
     run.rest();
     assert!(
-        !in_make_a_wallet(&run),
+        !in_make_a_wallet(&mut run),
         "Check's Continue ends Make a new wallet"
     );
 }

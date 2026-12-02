@@ -1,7 +1,7 @@
 use faraday_kernel::shared::Changed;
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Public, StepFlow, Steps, View, Width,
-    session,
+    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Onward, Public, StepFlow, Steps, View,
+    Width, session,
 };
 use faraday_ways_in::Opening;
 
@@ -202,6 +202,16 @@ impl StepFlow for Restore {
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (Restore, FlowFx<Restore>) {
         (Restore::new(), FlowFx::<Restore>::none())
+    }
+
+    fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
+        // The quorum holds several values; Kind is one choice and moves on by itself.
+        match self.at {
+            Step::Quorum => Onward::Ready,
+            Step::Kind | Step::Seeds | Step::Description | Step::Check | Step::Done => {
+                Onward::Hidden
+            }
+        }
     }
 
     fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<Restore>, Refusal> {

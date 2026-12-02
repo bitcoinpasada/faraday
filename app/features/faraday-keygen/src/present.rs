@@ -136,21 +136,6 @@ impl KeyGen {
         }
     }
 
-    /// The step's forward control: Next as the flow container sends it, refused as the flow's
-    /// own Forward would refuse it.
-    fn next<'s>(&self, label: &'static str, refusal: Option<Refusal>) -> Block<'s, Pressing> {
-        Block::Buttons(vec![ButtonModel {
-            label: Shown::plain(label),
-            style: Style::Filled,
-            offered: match refusal {
-                None => Offered::Yes(FlowPress::Forward),
-                Some(why) => Offered::Refused(FlowPress::Forward, faraday_present::refused(&why)),
-            },
-            chosen: false,
-            icon: None,
-        }])
-    }
-
     fn rows<'s>(&self, rows: Vec<OptionRow<'s, Pressing>>) -> Block<'s, Pressing> {
         Block::Choose(ChoiceModel {
             rows,
@@ -305,9 +290,6 @@ impl KeyGen {
                 own(Making::Clear),
             ),
         ]));
-        let short =
-            (!making.made() && !making.ready()).then_some(Refusal::EntriesShort { have, need });
-        blocks.push(self.next(s.keygen_make_the_words, short));
         blocks
     }
 
@@ -375,7 +357,6 @@ impl KeyGen {
             blocks.push(Block::Heading(Shown::made(note_line(s, note))));
         }
         blocks.push(self.show_button(view, s));
-        blocks.push(self.next(s.keygen_i_wrote_them, None));
         blocks
     }
 
@@ -388,7 +369,6 @@ impl KeyGen {
         let (done, all) = q.progress();
         if making.skipped() {
             blocks.push(Block::Heading(Shown::plain(s.keygen_quiz_skipped)));
-            blocks.push(self.next(s.keygen_done, None));
             return blocks;
         }
         if q.state() == QuizState::Passed {
@@ -396,7 +376,6 @@ impl KeyGen {
                 s.keygen_entry_count,
                 &[&Text::num(done as u64), &Text::num(all as u64)],
             ))));
-            blocks.push(self.next(s.keygen_done, None));
             return blocks;
         }
         blocks.push(Block::Heading(Shown::made(Text::fill(
@@ -448,6 +427,16 @@ impl KeyGen {
 
 impl ShowFlow for KeyGen {
     type Press = Press;
+
+    fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        let s = show.strings();
+        match at {
+            Step::Enter => s.keygen_make_the_words,
+            Step::Words => s.keygen_i_wrote_them,
+            Step::Quiz => s.keygen_done,
+            _ => s.keygen_continue,
+        }
+    }
 
     fn title(&self, s: Step, show: &Show<'_>) -> Line {
         let w = show.strings();

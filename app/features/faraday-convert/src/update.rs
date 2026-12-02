@@ -705,6 +705,7 @@ impl Convert {
                 }
             }
             Press::VaultKey(fp) => return self.load_vault_key(fp),
+            Press::Onward => return self.forward(cx).unwrap_or_else(|_| none()),
             Press::OtherForms => self.other_forms = !self.other_forms,
             Press::To(place) => {
                 let Some(target) = row_for(self, &cx.view, place) else {
@@ -1189,7 +1190,7 @@ impl StepFlow for Convert {
                             .then_some(Refusal::NotOffered)
                     }
                 }
-                Press::OtherForms | Press::Another | Press::Done => None,
+                Press::OtherForms | Press::Another | Press::Done | Press::Onward => None,
                 // Nothing made, or nothing a practice session makes: nothing to offer.
                 Press::Save => {
                     (self.held.is_none() || !makes_secrets(view) || self.at != Step::Result)
