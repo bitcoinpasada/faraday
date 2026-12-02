@@ -11,7 +11,10 @@ pub enum Whose {
     /// wallet of the person's.
     Others,
     /// Verified as the wallet's own: change on the change chain, or an address that receives.
-    Own { change: bool, index: u32 },
+    Own {
+        change: bool,
+        index: u32,
+    },
 }
 
 /// The wallet of the person's an output pays into (`main`'s `own_wallet_name`), as facts: `present`

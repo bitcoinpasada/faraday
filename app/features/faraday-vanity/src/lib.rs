@@ -1,6 +1,8 @@
 //! A step-flow feature of the app: Vanity address search.
 //! Section 09 §4.4: the `StepFlow` type in place of the unit struct, and its `Step`.
 
+#![warn(missing_docs)]
+
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -22,7 +24,9 @@ pub use msg::{Msg, Out, Own, Press};
 pub use state::{State, Vanity};
 pub use update::{Answer, Dial, Refusal, Step};
 
+/// The kernel jobs this feature starts.
 pub const JOBS: &[JobKind] = &[];
+/// The entries this feature carries over a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Each page (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[Anchor {

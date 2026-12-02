@@ -17,6 +17,7 @@ pub enum What {
 }
 
 #[derive(Message)]
+/// What the feature's `update` takes.
 pub enum Msg {
     Press(Press),
     /// Delete files, or the visit's notice of secret files, or the file menu's Delete, or the

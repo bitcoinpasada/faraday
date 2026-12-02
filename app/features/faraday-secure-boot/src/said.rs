@@ -26,9 +26,15 @@ pub enum Said {
     /// The keys' crate refused.
     Failed(Failure),
     /// This many enrolment files wait for the stick (`card`: the card or stick).
-    Enrolled { n: u32, card: bool },
+    Enrolled {
+        n: u32,
+        card: bool,
+    },
     /// The signed image waits for the stick under its own name.
-    Signed { name: Text, card: bool },
+    Signed {
+        name: Text,
+        card: bool,
+    },
     /// The release check refused the image.
     Refused(Judged),
     /// An image's check: its name and what the signature is.

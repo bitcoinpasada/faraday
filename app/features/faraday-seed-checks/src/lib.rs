@@ -1,6 +1,8 @@
 //! A feature of the app: the seed checks.
 //! Section 09 §4.4 and §4.6, §4.7: the feature's shape.
 
+#![warn(missing_docs)]
+
 #![expect(dead_code, reason = "the fields are read once the bodies are written")]
 #![cfg_attr(
     not(test),
@@ -46,7 +48,9 @@ pub enum Page {
     MultisigCheck,
 }
 
+/// The kernel jobs this feature starts.
 pub const JOBS: &[JobKind] = &[];
+/// The entries this feature carries over a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Each page and sheet (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[

@@ -8,6 +8,8 @@
 //! written. Check a signed message parses a text, judges its signature and looks for its address
 //! among the loaded wallets. Both draw the signed text with its hidden characters marked.
 
+#![warn(missing_docs)]
+
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -46,11 +48,15 @@ pub struct Messages;
 /// Its screens (06 §4.2).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Page {
+    /// The sign-a-message flow.
     Message,
+    /// The check-a-message flow.
     CheckMessage,
 }
 
+/// The kernel jobs this feature starts.
 pub const JOBS: &[JobKind] = &[];
+/// The entries this feature carries over a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Each page and sheet (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[

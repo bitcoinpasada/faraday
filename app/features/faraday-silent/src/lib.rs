@@ -1,6 +1,8 @@
 //! A step-flow feature of the app: silent payments.
 //! Section 09 §4.4: the `StepFlow` type in place of the unit struct, and its `Step`.
 
+#![warn(missing_docs)]
+
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -24,7 +26,9 @@ pub use payment::{Checked, Paid, Verdict};
 pub use state::{Silent, State};
 pub use update::{Answer, Refusal, Step};
 
+/// The kernel jobs this feature starts.
 pub const JOBS: &[JobKind] = &[];
+/// The entries this feature carries over a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Each page (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[Anchor {

@@ -105,7 +105,9 @@ pub enum FileTaken {
     UseWallet,
     /// A split sheet: the sheets merge; with no wallet ready, the wallet is rebuilt when they
     /// are whole.
-    Sheet { rebuild: bool },
+    Sheet {
+        rebuild: bool,
+    },
     /// A public key: it shows the wallet and cannot sign.
     PublicKey,
     /// A transaction to sign, kept for later.

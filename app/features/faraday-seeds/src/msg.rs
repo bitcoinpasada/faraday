@@ -18,7 +18,9 @@ pub enum Step {
     /// The key the two fields make, for the sheet to show.
     With,
     /// The key a choice loads: Plain, or with the passphrase.
-    Choose { with_pass: bool },
+    Choose {
+        with_pass: bool,
+    },
 }
 
 /// Where a code the camera read came from.
@@ -61,6 +63,7 @@ pub enum Made {
 }
 
 #[derive(Message)]
+/// What the feature's `update` takes.
 pub enum Msg {
     Press(Press),
     /// A key typed: a character of a passphrase, of the private key or of a box. A secret, so

@@ -4,6 +4,8 @@
 //! This part holds the spend's model and rules: opening a PSBT, Review and its stops, signing
 //! through the session's `Sign`, collecting other devices' signatures and finishing.
 
+#![warn(missing_docs)]
+
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -64,7 +66,9 @@ pub use warnings::warning_words;
 pub use words::shape_line;
 pub use work::Work;
 
+/// The kernel jobs this feature starts.
 pub const JOBS: &[JobKind] = &[];
+/// The entries this feature carries over a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Each page (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[Anchor {

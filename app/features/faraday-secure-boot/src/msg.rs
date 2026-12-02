@@ -17,6 +17,7 @@ pub enum Part {
 }
 
 #[derive(Message)]
+/// What the feature's `update` takes.
 pub enum Msg {
     Press(Press),
     /// The sheet over an open vault's Secure Boot record, as the record's page opens it. `waits`

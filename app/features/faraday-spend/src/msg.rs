@@ -20,10 +20,16 @@ pub enum Own {
     /// A PSBT offered to open as a spend: the name of the file or scan it came from, and its
     /// bytes.
     #[withheld]
-    Offer { name: Text, bytes: Bytes },
+    Offer {
+        name: Text,
+        bytes: Bytes,
+    },
     /// Another device's PSBT to merge into the spend: its name and bytes.
     #[withheld]
-    Collect { name: Text, bytes: Bytes },
+    Collect {
+        name: Text,
+        bytes: Bytes,
+    },
     /// The session's answer to a signing: the ticket it was asked under.
     #[withheld]
     Signed {
@@ -33,7 +39,10 @@ pub enum Own {
     /// The nonce check holds the spend (or no longer does).
     NonceHold(bool),
     /// The Outbox took, or refused, a file: the ticket it was put under.
-    Put { ticket: u32, ok: bool },
+    Put {
+        ticket: u32,
+        ok: bool,
+    },
     /// The file waiting in the Outbox under a name, read before one goes beside it.
     #[withheld]
     Waiting {

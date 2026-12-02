@@ -7,6 +7,7 @@ use crate::Page;
 use crate::chart::{Field, NoteChange};
 
 #[derive(Message)]
+/// What the feature's `update` takes.
 pub enum Msg {
     Press(Press),
     /// A key of the computer's keyboard, while a new name or a chart's passphrase is typed. A
@@ -76,10 +77,16 @@ pub enum Press {
     SpendBackup,
     /// The person's tick of key `key` of a wallet's keys, as compared with its own device. The
     /// wallet is named by its id and the key by its place in that wallet's own keys.
-    Tick { wallet: WalletId, key: u8 },
+    Tick {
+        wallet: WalletId,
+        key: u8,
+    },
     /// Rename a wallet: its name opens for typing.
     Rename(WalletId),
     /// A field of a wallet's chart opens: a holder's name, a vault's name or a passphrase to be
     /// compared with a key's.
-    Chart { wallet: WalletId, field: Field },
+    Chart {
+        wallet: WalletId,
+        field: Field,
+    },
 }

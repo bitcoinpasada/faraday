@@ -82,9 +82,15 @@ pub enum Then {
     /// Hashed for the "Lock and write" a take-away's write asks for through the lock.
     Plan,
     /// Written again after the name-taken sheet's answer: the bytes must still be those first sent.
-    Again { sent: Sha256, on_taken: Answer },
+    Again {
+        sent: Sha256,
+        on_taken: Answer,
+    },
     /// Compared with the stick's file of this name and size, whose hash came.
-    Compare { sha: Sha256, size: u64 },
+    Compare {
+        sha: Sha256,
+        size: u64,
+    },
 }
 
 /// The name-taken sheet's answer.

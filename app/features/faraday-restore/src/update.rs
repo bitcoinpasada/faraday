@@ -33,11 +33,17 @@ pub enum Answer {
     /// The kind chosen.
     Kind(Kind),
     /// The signatures needed, of the keys.
-    Quorum { m: u8, n: u8 },
+    Quorum {
+        m: u8,
+        n: u8,
+    },
     /// No description: the wallet comes from the seeds alone.
     NoDescription,
     /// Slots filled, of all.
-    Filled { here: u8, all: u8 },
+    Filled {
+        here: u8,
+        all: u8,
+    },
 }
 
 impl Restore {

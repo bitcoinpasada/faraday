@@ -14,7 +14,9 @@ pub type Msg = FlowMsg<Step, Own>;
 #[derive(Message)]
 pub enum Own {
     /// Begin Spend from a backup (03 §6.1).
-    Begin { from: WalletId },
+    Begin {
+        from: WalletId,
+    },
     /// Scan the QR codes you have: the intake scanner.
     Scan,
     /// Scan the PSBT.

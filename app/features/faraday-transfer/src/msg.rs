@@ -2,6 +2,7 @@ use faraday_kernel::Message;
 use faraday_present::Pressed;
 
 #[derive(Message)]
+/// What the feature's `update` takes.
 pub enum Msg {
     Press(Press),
 }

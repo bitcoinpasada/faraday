@@ -8,6 +8,7 @@ use faraday_text::Text;
 use crate::state::{Ask, Logged, Origin, Send, Sent};
 
 #[derive(Message)]
+/// What the feature's `update` takes.
 pub enum Msg {
     Press(Press),
     /// A visit of the stick is asked for from a page: Files opens on it.

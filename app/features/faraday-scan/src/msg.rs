@@ -8,6 +8,7 @@ use crate::QrShow;
 use faraday_text::secret::SecretText;
 
 #[derive(Message)]
+/// What the feature's `update` takes.
 pub enum Msg {
     Press(Press),
     /// A parent asks for a thing to be shown as a QR code. Withheld: it may be a secret.
