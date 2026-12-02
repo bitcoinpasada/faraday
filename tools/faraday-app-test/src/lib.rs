@@ -46,6 +46,9 @@ struct TestVaults {
     answers: usize,
     kept: Vec<vaults::KeptIn>,
     unsealed: Vec<faraday_port::Text>,
+    names: Vec<faraday_port::Text>,
+    sources: Vec<faraday_kernel::FileId>,
+    last: vaults::LastSeal,
     key_files: Vec<faraday_port::Text>,
 }
 
@@ -76,6 +79,18 @@ impl vaults::Read for TestVaults {
 
     fn unsealed(&self) -> &[faraday_port::Text] {
         &self.unsealed
+    }
+
+    fn open_names(&self) -> &[faraday_port::Text] {
+        &self.names
+    }
+
+    fn open_sources(&self) -> &[faraday_kernel::FileId] {
+        &self.sources
+    }
+
+    fn last_seal(&self) -> vaults::LastSeal {
+        self.last
     }
 
     fn key_files_used(&self) -> &[faraday_port::Text] {
@@ -209,6 +224,9 @@ pub struct TestView {
     vault_answers: usize,
     /// The open vaults holding changes a seal would write, by name.
     vault_unsealed: Vec<faraday_port::Text>,
+    vault_names: Vec<faraday_port::Text>,
+    vault_sources: Vec<faraday_kernel::FileId>,
+    vault_last: vaults::LastSeal,
     /// The files chosen as a key file since power-on, by name.
     vault_key_files: Vec<faraday_port::Text>,
     /// What an open vault holds of the session: the vault's name, the loaded wallets (by place)
@@ -314,6 +332,9 @@ impl TestView {
             vault_blocks: Vec::new(),
             vault_answers: 0,
             vault_unsealed: Vec::new(),
+            vault_names: Vec::new(),
+            vault_sources: Vec::new(),
+            vault_last: vaults::LastSeal::NONE,
             vault_key_files: Vec::new(),
             vault_holds: Vec::new(),
             from_vault: Vec::new(),
@@ -502,6 +523,9 @@ impl TestView {
             answers: self.vault_answers,
             kept,
             unsealed: self.vault_unsealed.clone(),
+            names: self.vault_names.clone(),
+            sources: self.vault_sources.clone(),
+            last: self.vault_last,
             key_files: self.vault_key_files.clone(),
         });
     }
@@ -519,6 +543,42 @@ impl TestView {
     pub fn with_answers(mut self, answers: usize) -> Self {
         self.answers = answers;
         self.rebuild_session();
+        self
+    }
+
+    /// The open vaults, by the name each shows (`vaults::Read::open_names`).
+    #[must_use]
+    pub fn with_open_vaults(mut self, names: &[&str]) -> Self {
+        self.vault_names = names.iter().map(|n| faraday_port::Text::of(n)).collect();
+        self.vault_sources = (100..)
+            .map(faraday_kernel::FileId::minted)
+            .take(names.len())
+            .collect();
+        self.rebuild_vaults();
+        self
+    }
+
+    /// An open vault named `name`, unlocked from its file in the Outbox (`with_outbox_vault`
+    /// first): the only copy there is.
+    #[must_use]
+    pub fn with_open_vault_from_outbox(mut self, name: &str) -> Self {
+        let at = self
+            .outbox
+            .iter()
+            .position(|n| n == name)
+            .expect("the vault's file is in the Outbox");
+        self.vault_names.push(faraday_port::Text::of(name));
+        self.vault_sources
+            .push(faraday_kernel::FileId::minted(at as u32));
+        self.rebuild_vaults();
+        self
+    }
+
+    /// What the lock before this build did to the vaults (`vaults::Read::last_seal`).
+    #[must_use]
+    pub fn with_last_seal(mut self, last: vaults::LastSeal) -> Self {
+        self.vault_last = last;
+        self.rebuild_vaults();
         self
     }
 

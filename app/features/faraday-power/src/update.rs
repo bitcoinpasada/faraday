@@ -101,9 +101,10 @@ fn lock_asks(view: &View<'_>) -> bool {
     // states name in `Holds::asks_first`. A held key alone does not ask (the session owner's
     // `asks_first` is none for it).
     let loses = !view.facts.holds.asks_first.is_empty();
-    // Open: unsaved keys or wallets (`main`'s `unsaved_now`, `idle.rs:228`): nothing reads them
-    // here.
-    let open_vault_unsaved = false;
+    // An open vault with a key or wallet saved nowhere else (`main`'s `unsaved_now`,
+    // `idle.rs:228`): the vault is where the person would keep it, and a Lock loses it.
+    let open_vault_unsaved =
+        !view.vaults.open_names().is_empty() && faraday_present::lock_read::kept_nowhere(view);
     loses || open_vault_unsaved
 }
 
@@ -303,6 +304,34 @@ mod tests {
             [Out::Front(Some(faraday_kernel::FrameSheet::LockAsk))]
         ));
         assert_eq!(state.sheet(), Some(Which::LockAsk));
+    }
+
+    /// Invariant: With a vault open, a Lock the person asks for shows the Lock sheet first while a key is saved nowhere else, and locks at once once an open vault holds it.
+    /// Regression: The open-vault case read as false, so a Lock lost a key the person thought the open vault kept.
+    /// Owner: app
+    #[test]
+    fn lock_asks_first_for_a_key_kept_nowhere_while_a_vault_is_open() {
+        let seed = faraday_testkit::test_seeds()[0];
+        let asks = |view: &TestView| {
+            let mut state = State::new(None);
+            let outs = run(view, &mut state, Msg::Lock { asks_first: true }).outs;
+            !matches!(outs.as_slice(), [Out::Top(Top::Lock(_))])
+        };
+        // A key held and no vault open: the session owner's rule, no sheet.
+        assert!(!asks(&TestView::device().with_key(seed)));
+        // A vault open that holds nothing of the key.
+        assert!(asks(
+            &TestView::device()
+                .with_key(seed)
+                .with_open_vaults(&["Home"])
+        ));
+        // The open vault holds the key.
+        assert!(!asks(
+            &TestView::device()
+                .with_key(seed)
+                .with_open_vaults(&["Home"])
+                .with_vault_holding("Home", &[], &[0])
+        ));
     }
 
     /// Invariant: Lock without saving begins a lock that does not seal; Lock on the same sheet seals.

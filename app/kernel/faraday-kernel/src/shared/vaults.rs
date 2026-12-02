@@ -50,6 +50,22 @@ pub trait Read {
     fn unsealed(&self) -> &[Text] {
         &[]
     }
+    /// Each open vault by the name it shows, as read when a vault changed: the vaults a Lock
+    /// seals or lets go, which the Power sheet's Kept list and the idle warning count (`main`'s
+    /// `vaults.open`). Empty outside the vault owner.
+    fn open_names(&self) -> &[Text] {
+        &[]
+    }
+    /// Each open vault's source file, in the order of `open_names`: a vault unlocked from a file
+    /// in the Outbox has no other copy, and a power off wipes the Outbox.
+    fn open_sources(&self) -> &[crate::FileId] {
+        &[]
+    }
+    /// What the lock before this build did to the vaults it held, for the Locked sheet (`main`'s
+    /// `vaults().unsaved` and `step_dropped`). Nothing outside the vault owner.
+    fn last_seal(&self) -> LastSeal {
+        LastSeal::NONE
+    }
     /// The names of the files chosen as a key file since the last lock, kept so that deleting one from
     /// a stick takes a hold (`main`'s `key_files_used`). Empty outside the vault owner.
     fn key_files_used(&self) -> &[Text] {
@@ -98,6 +114,27 @@ pub trait Read {
     fn vault_copies(&self, sha: &[u8; 32]) -> Vec<[u8; 32]> {
         vec![*sha]
     }
+}
+
+/// What the lock before this build did to the open vaults, as the Locked sheet says it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LastSeal {
+    /// A vault's changes were not written (they did not fit, or the vault could not be written).
+    pub lost: bool,
+    /// A vault's changes were not written because no randomness had arrived to seal them with.
+    pub no_seed: bool,
+    /// A vault was sealed at its earlier memory step: the computer had not the memory for the new
+    /// one.
+    pub step_dropped: bool,
+}
+
+impl LastSeal {
+    /// Nothing lost and no step dropped.
+    pub const NONE: LastSeal = LastSeal {
+        lost: false,
+        no_seed: false,
+        step_dropped: false,
+    };
 }
 
 /// An open vault a sealing Lock names: its changes would be lost (it is past the ceiling, or
