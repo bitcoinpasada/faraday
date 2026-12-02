@@ -288,19 +288,21 @@ impl<'f, A: Pressed> Ui<'f, A> {
         self.focus_keys.as_ref().filter(|k| k.routed())
     }
 
-    /// The routed field of the top layer typing goes to, as the runtime sends a key typed on
-    /// the real keyboard (04 §12.6.7): the one the focus ring is on, else the one drawn focused;
-    /// none while the ring is on a typed line with no route of its own. Its press and how its
-    /// keys become presses: what the screen template fills the on-screen keyboard from.
+    /// The routed field of the top layer typing goes to in this frame (04 §12.6.7, decided by
+    /// [`crate::focus::typing_field`]): its press and how its keys become presses, what the
+    /// screen template fills the on-screen keyboard from.
     pub fn typing_field(&self) -> Option<(A, crate::field::KeyFn<A>)> {
-        match self.fields.iter().find(|f| self.is_focused(&f.action)) {
-            Some(f) if f.keys.routed() => Some((f.action.clone(), f.keys.clone())),
-            Some(_) => None,
-            None => match (&self.focus_action, self.focus_keys()) {
-                (Some(action), Some(keys)) => Some((action.clone(), keys.clone())),
-                _ => None,
-            },
-        }
+        let drawn = self
+            .focus_action
+            .as_ref()
+            .filter(|_| self.focus_keys().is_some());
+        crate::focus::typing_field(
+            self.fields.iter().map(|f| (&f.action, Some(&f.keys))),
+            (&self.hits, &self.tab),
+            |p| self.is_focused(p),
+            drawn,
+        )
+        .map(|(press, keys)| (press.clone(), keys.clone()))
     }
 
     /// How many presses this frame has drawn so far: where the on-screen keyboard's keys begin.

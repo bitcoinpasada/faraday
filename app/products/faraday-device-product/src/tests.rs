@@ -2126,13 +2126,14 @@ fn sign_press(is: impl Fn(&SignPress) -> bool) -> impl Fn(&Press) -> bool {
 impl Run {
     /// Scrolls until a control whose press `is` is drawn, then touches it.
     fn bring_where(&mut self, is: impl Fn(&Press) -> bool) {
-        for _ in 0..60 {
+        for i in 0..120 {
             if self.runtime.hits().iter().any(|h| is(&h.press)) {
                 break;
             }
+            // Down the page first, then back up where the control was above.
             self.input(Input::Wheel {
-                at: faraday_port::values::Point { x: 240, y: 320 },
-                dy: 40,
+                at: faraday_port::values::Point { x: 240, y: 200 },
+                dy: if i < 60 { 40 } else { -40 },
             });
             for _ in 0..4 {
                 self.fixtures.advance(100);
@@ -2600,7 +2601,13 @@ fn to_seed_type(run: &mut Run) {
 
 /// Check a seed's passphrase card, the words typed, the first box focused.
 fn at_seed_pass() -> Run {
-    let mut run = at_seed_type();
+    at_seed_pass_on(Run::start())
+}
+
+/// The same, on the window `run` stands in.
+fn at_seed_pass_on(mut run: Run) -> Run {
+    run.watch_text();
+    to_seed_type(&mut run);
     for w in SEED_WORDS.split(' ') {
         keys_of(&mut run, w);
         run.input(Input::Key(faraday_port::event::Key::Enter));
@@ -3002,6 +3009,69 @@ fn the_on_screen_keyboard_follows_the_ring() {
     assert!(
         shows(&run, "pw"),
         "the passphrase took the keys: {:?}",
+        run.texts()
+    );
+}
+
+/// Invariant: Where the field the focus ring is on is moved out of view, the real keyboard and the on-screen one type into the same field, the one drawn focused, and the keyboard drawn is that field's.
+/// Regression: With the ring's box scrolled out of view the on-screen keyboard still typed into it while the real keyboard typed into the box drawn focused.
+/// Owner: app
+#[test]
+fn both_keyboards_type_into_one_field_when_the_ring_s_is_out_of_view() {
+    use faraday_pass_field::{Press as Pass, Which};
+    use faraday_port::event::{Key, KeyBy};
+    use faraday_seed_checks::Field;
+    let first = seed_press(|p| matches!(p, SeedOwn::Pass(Pass::Box(Which::First))));
+    let again = seed_press(|p| matches!(p, SeedOwn::Pass(Pass::Box(Which::Again))));
+    let eye = seed_press(|p| matches!(p, SeedOwn::Pass(Pass::Eye)));
+    // A short window, so the pair and the keyboard do not fit and the page scrolls: "pw" in each
+    // box, the repeat box drawn focused, then Shift+Tab past the eye puts the ring on the first.
+    let mut run = at_seed_pass_on(Run::start_at(640, 400, 286));
+    keys_of(&mut run, "pw");
+    run.touch_where(&again);
+    run.rest();
+    keys_of(&mut run, "pw");
+    key(&mut run, Key::BackTab);
+    key(&mut run, Key::BackTab);
+    // The page moved until the first box, the ring's, has no hit.
+    let wheel = |run: &mut Run, dy: i16| {
+        run.input(Input::Wheel {
+            at: faraday_port::values::Point { x: 240, y: 200 },
+            dy,
+        });
+        for _ in 0..4 {
+            run.fixtures.advance(100);
+            run.settle();
+        }
+    };
+    for _ in 0..30 {
+        if !run.draws_where(&first) {
+            break;
+        }
+        wheel(&mut run, 40);
+    }
+    assert!(!run.draws_where(&first), "the first box is out of view");
+    assert!(
+        run.draws_where(seed_osk(Field::Pass)),
+        "the keyboard drawn is the passphrase's"
+    );
+    key(&mut run, Key::Char('x'));
+    run.touch_where(seed_press(
+        |p| matches!(p, SeedOwn::Key(Field::Pass, t) if t.by == KeyBy::Screen && t.key == Key::Char('y')),
+    ));
+    run.rest();
+    // Back up to the boxes, and the passphrase shown.
+    for _ in 0..30 {
+        if run.draws_where(&first) && run.draws_where(&eye) {
+            break;
+        }
+        wheel(&mut run, -40);
+    }
+    run.touch_where(&eye);
+    run.rest();
+    assert!(
+        shows(&run, "pwxy") && !shows(&run, "pwy"),
+        "both keys went into the repeat box, after its \"pw\": {:?}",
         run.texts()
     );
 }

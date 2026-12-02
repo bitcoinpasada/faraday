@@ -1246,16 +1246,18 @@ keyboard of their own, the non-Latin ones, have no Tab key and take a whole word
 so Tab finishes a word on a Latin list alone). `KeyFn::root()` declares
 no route: a page not yet on it, whose keys still reach `Root::input`.
 
-The field typing goes to is the runtime's, in the top layer alone: a sheet, a dialog or the idle
-warning clears the fields under it with its hits (`Ui::clear_hits`), so a covered field takes no
-key, and the focus comes back to it when the sheet is put away. It is the field the focus ring
-(`Pointer::focused`) is on; else, while the ring is on no field, the field the page draws focused.
-The same field takes the keys from the real keyboard and from the on-screen one: the screen
-template fills the on-screen keyboard from it (`Ui::typing_field`), and its kind is that field's.
-Where the ring is on a field the page has not focused, the field's own press goes before the key,
-typed or tapped on a drawn key (`FrameOut::keyboard`), so the keys follow the ring; a tap on a
-drawn key never moves the ring, and a field touched takes the typing from the ring. An update moves the
-focus with `Fx::View(ViewOrder::Focus(anchor))`.
+The field typing goes to is in the top layer alone: a sheet, a dialog or the idle warning clears
+the fields under it with its hits (`Ui::clear_hits`), so a covered field takes no key, and the
+focus comes back to it when the sheet is put away. It is the field the focus ring
+(`Pointer::focused`) is on while its press is among the frame's Tab-reachable hits; else (the
+ring on no field, or on one scrolled out of reach) the field the page draws focused. One function
+decides it, `faraday_atoms::typing_field`, for every use: the real keyboard's route (the
+runtime, on the last frame), the on-screen keyboard's keys (the screen template, through
+`Ui::typing_field`), its kind (the runtime lends the last frame's) and the field a tapped key
+goes to. Where that field is not the one the page has focused, the field's own press goes before
+the key, typed or tapped on a drawn key (`FrameOut::keyboard`), so the keys follow the ring; a
+tap on a drawn key never moves the ring, and a field touched takes the typing from the ring. An
+update moves the focus with `Fx::View(ViewOrder::Focus(anchor))`.
 
 A key goes, in order:
 

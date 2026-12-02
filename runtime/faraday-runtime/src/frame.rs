@@ -288,17 +288,20 @@ impl<R: Root> Painted<R> {
         })
     }
 
-    /// The typed field of the top layer typing goes to (04 §12.6.7): the one the focus ring is
-    /// on, else the one drawn focused. `None` where the ring is on a typed line with no route of
-    /// its own (its keys are the root's), or no field is focused.
+    /// The typed field of the top layer typing goes to in the last frame, as
+    /// `faraday_atoms::typing_field` decides it (04 §12.6.7).
     fn typing_field(&self) -> Option<&faraday_atoms::Keyed<R::Press>> {
         let out = self.out.as_ref()?;
-        let routed = |p: &R::Press| out.keyed.iter().find(|k| k.press == *p);
-        match self.ring() {
-            Some(f) if routed(f).is_some() => routed(f),
-            Some(f) if out.typed.contains(f) => None,
-            _ => out.drawn_focus.as_ref().and_then(routed),
-        }
+        let route = |p: &R::Press| out.keyed.iter().find(|k| k.press == *p);
+        let fields = out.typed.iter().map(|p| (p, route(p).map(|k| &k.keys)));
+        let ring = self.pointer.focused.as_ref();
+        let (press, _) = faraday_atoms::typing_field(
+            fields,
+            (&out.hits, &out.reach),
+            |p| ring == Some(p),
+            out.drawn_focus.as_ref(),
+        )?;
+        route(press)
     }
 
     /// What the field typing goes to in the last frame takes, when there is one.
